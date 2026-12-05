@@ -1,0 +1,119 @@
+-----------------------------------------------------------------------------
+-- s3dss.script - parameters of 3D shader scopes (3DSS) for OGSR
+-- Simplified port of ogsr_3dss.script from OGSR GA resources (xrSimpodin).
+-- Only weapons with "3dss_enabled = true" in their own section use it,
+-- so scopes on other weapons (models without lens) keep the 2D texture.
+-- Parameters are read from the weapon section, then from the scope section.
+-- Hook: call it every frame from actor_binder:update (bind_stalker.script):
+--     if s3dss then s3dss.update() end
+-----------------------------------------------------------------------------
+local ini = system_ini()
+local active = false
+local last_key = nil
+local SCOPE_FLAG = 1   -- eWeaponAddonScope
+
+local function has(sec, key)
+	return sec and ini:section_exist(sec) and ini:line_exist(sec, key)
+end
+local function rd_bool(secs, key, def)
+	for _, s in ipairs(secs) do if has(s, key) then return ini:r_bool(s, key) end end
+	return def
+end
+local function rd_float(secs, key, def)
+	for _, s in ipairs(secs) do if has(s, key) then return ini:r_float(s, key) end end
+	return def
+end
+local function rd_vec(secs, key, def)
+	for _, s in ipairs(secs) do if has(s, key) then return ini:r_vector(s, key) end end
+	return def
+end
+-- "x, y" -> two 12-bit values packed into one float (decoded in 3dss_reticle.ps), 0 = no offset
+local function rd_offset(secs, key)
+	for _, s in ipairs(secs) do
+		if has(s, key) then
+			local x, y = string.match(ini:r_string(s, key), "([%-%d%.]+)%s*,%s*([%-%d%.]+)")
+			x, y = tonumber(x), tonumber(y)
+			if not x or not y then return 0 end
+			local function q(v)
+				local k = math.floor((v + 0.1) / 0.2 * 4095 + 0.5)
+				if k < 0 then k = 0 elseif k > 4095 then k = 4095 end
+				return k
+			end
+			return q(x) * 4096 + q(y)
+		end
+	end
+	return 0
+end
+
+local function reset()
+	if active then
+		-- w = 0 tells the engine that no 3D scope is active (2D texture is used again)
+		shader_set_custom_param("s3ds_param_2", 0, 0, 0, 0)
+		shader_set_custom_param("mark_number", 0, 0, 0, 0)
+		active = false
+	end
+	last_key = nil
+end
+
+local function apply(secs)
+	local reticle_size = rd_float(secs, "3d_reticle_size", 4)
+	local eye_relief   = rd_float(secs, "3d_eye_relief", 4)
+	local exit_pupil   = rd_float(secs, "3d_exit_pupil", 0.3)
+	local ffp          = rd_float(secs, "3d_ffp", 0)
+	local zoom         = rd_float(secs, "3d_zoom_factor", 4)
+	local min_zoom_1x  = rd_float(secs, "3d_min_zoom", 0)
+	local hue          = rd_float(secs, "3d_reflection_hue", 0)
+	local image_type   = rd_float(secs, "3d_image_type", 0)
+	local reticle_type = rd_float(secs, "3d_reticle_type", 0)
+	local dirt         = rd_float(secs, "3d_dirt_intensity", 0)
+	local chroma       = rd_float(secs, "3d_chroma_power", 0.02)
+	local lens_color   = rd_vec(secs, "3d_lens_color", vector():set(1, 1, 1))
+	local lg           = rd_float(secs, "3d_liquid_glass", 0)          -- liquid glass rim strength (0 = off)
+	local lg_width     = rd_float(secs, "3d_liquid_glass_width", 0.075) -- rim width, fraction of lens diameter
+	local ret_offset   = rd_offset(secs, "3d_reticle_offset")            -- aim-point correction of the reticle texture
+	local settings = (rd_bool(secs, "3d_nvg_blur", false) and 1 or 0)
+		+ (rd_bool(secs, "3d_parallax_shadow", true) and 2 or 0)
+		+ (rd_bool(secs, "3d_see_through", true) and 4 or 0)
+		+ (rd_bool(secs, "3d_thermal_pixelation", true) and 8 or 0)
+		+ (rd_bool(secs, "3d_chromatism", true) and 16 or 0)
+
+	shader_set_custom_param("s3ds_param_1", reticle_size, eye_relief, exit_pupil, ffp)
+	shader_set_custom_param("s3ds_param_2", hue, zoom, min_zoom_1x, zoom)
+	shader_set_custom_param("s3ds_param_3", image_type, reticle_type, dirt, chroma)
+	shader_set_custom_param("s3ds_param_4", lens_color.x, lens_color.y, lens_color.z, settings)
+	shader_set_custom_param("mark_number", 0, lg, lg_width, ret_offset)   -- y, z: liquid glass, w: reticle offset (3dss_reticle.ps)
+	active = true
+end
+
+function update()
+	local actor = db.actor
+	if not actor or not actor:alive() or not get_console():get_bool("g_3d_scopes") then
+		reset() return
+	end
+	local wpn = actor:active_item()
+	if not wpn then reset() return end
+	local sec = wpn:section()
+	if not (has(sec, "3dss_enabled") and ini:r_bool(sec, "3dss_enabled")) then reset() return end
+	-- get_gl_mode() logs an error for weapons without a grenade launcher class, so ask only when the section has one
+	local gl = has(sec, "grenade_launcher_status") and ini:r_u32(sec, "grenade_launcher_status") or 0
+	if gl ~= 0 and wpn:get_gl_mode() then reset() return end
+
+	local status = has(sec, "scope_status") and ini:r_u32(sec, "scope_status") or 0
+	local scope
+	if status == 1 then
+		scope = sec
+	elseif status == 2 then
+		if bit_and(wpn:get_addon_flags(), SCOPE_FLAG) == 0 then reset() return end
+		scope = ini:r_string(sec, "scope_name")
+	else
+		reset() return
+	end
+
+	local key = wpn:id() .. "|" .. scope
+	if active and key == last_key then
+		-- params may be reset by the engine (e.g. after loading a save) - re-apply then
+		if shader_get_custom_param_vector("s3ds_param_2").w ~= 0 then return end
+	end
+	apply({ sec, scope })
+	last_key = key
+end

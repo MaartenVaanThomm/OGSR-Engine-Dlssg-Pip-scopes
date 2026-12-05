@@ -1,8 +1,19 @@
 #include "common.h"
 #include "sload.h"
 
+uniform float4 s3ds_pip_params;
+
 f_deffer main(p_flat I)
 {
+    if (s3ds_pip_params.x > 0.5 && I.tcdh.x > 1.5)
+        discard;
+
+    if (s3ds_pip_params.y > 0.5 && s3ds_pip_params.w > 1.001 && I.tcdh.x <= 1.5)
+    {
+        if (length(I.tcdh.xy - 0.5) > 0.48)
+            discard;
+    }
+
     // diffuse
     float3 D = tbase(I.tcdh); // IN:  rgb.a
 
@@ -33,7 +44,7 @@ f_deffer main(p_flat I)
 
     f_deffer O = pack_gbuffer(Ne, float4(I.position.xyz + Ne.xyz * def_virtualh / 2.h, ms), float4(D.rgb, def_gloss));
 
-    // Здесь не нужно записывать вектор движения
+    // No motion vector write for scope lens
     // O.Velocity = get_motion_vector(I.hpos_curr, I.hpos_old);
 
     return O;

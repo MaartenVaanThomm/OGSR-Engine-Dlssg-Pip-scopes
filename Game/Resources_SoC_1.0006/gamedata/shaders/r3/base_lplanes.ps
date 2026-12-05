@@ -11,6 +11,10 @@ struct v2p
 // Pixel
 float4 main(v2p I) : SV_Target
 {
+    // s3dss addon: scope body pictures (u >= 1.5, see 3dss_reticle.ps) are shown only through the scope
+    if (I.tc0.x > 1.5)
+        discard;
+
     // float4 t_base = tex2D (s_base,I.tc0);
     float4 t_base = s_base.Sample(smp_base, I.tc0);
 

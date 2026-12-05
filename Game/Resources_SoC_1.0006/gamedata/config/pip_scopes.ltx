@@ -1,0 +1,25 @@
+; =====================================================================
+;  PiP scopes - optional per-weapon settings (OGSR PiP/DLSS-G fork)
+; =====================================================================
+;  Section = weapon section (the console command r_3dss_pip_cfg_info prints
+;  the section of the weapon in hands). Every key is optional; a missing key
+;  or weapon uses the console value.
+;
+;  lens_scale = 1.0 .. 2.5     glass scale (like r_3dss_pip_lens_scale)
+;  body       = 0 .. 1         how much of that scale the 3D scope body gets
+;                              (like r_3dss_pip_eyecup_body; SUSAT and PSO lenses)
+;  z_offset   = -0.15 .. 0.20  weapon offset along the view axis, metres
+;                              (like r_3dss_pip_z_offset)
+;
+;  Tuning in game, weapon raised to the eye:
+;    r_3dss_pip_cfg 0           (file ignored, console values are used)
+;    r_3dss_pip_lens_scale / r_3dss_pip_eyecup_body / r_3dss_pip_z_offset
+;    r_3dss_pip_cfg_save        (writes these three values for the weapon in hands)
+;    r_3dss_pip_cfg 1
+;  After editing this file by hand during a game: r_3dss_pip_cfg_reload.
+;
+;  Example:
+;  [wpn_svd]
+;  lens_scale = 1.35
+;  z_offset   = 0.0
+; =====================================================================
