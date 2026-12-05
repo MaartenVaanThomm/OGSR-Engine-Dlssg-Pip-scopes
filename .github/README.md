@@ -1,3 +1,21 @@
+> ## This fork: OGSR + true 3D PiP scopes + DLSS Frame Generation
+>
+> Based on OGSR main at commit `034e05a` (14.11.2026), Shadow of Chernobyl branch. Everything below this box is the original OGSR README.
+>
+> **What it adds**
+> * **True picture-in-picture 3D scopes** for weapons that use Shader 3D Scopes: the lens shows a real second render of the scene at the scope's magnification, while the rest of the screen stays at normal FOV. The scope body and weapon around the lens stay real 3D geometry.
+> * **3D eyecup and exit pupil**: the scope's own rubber eyecup and body grow together with the enlarged glass (SUSAT and PSO lenses), and a dynamic exit pupil shadow reacts to turning and moving.
+> * **NVIDIA DLSS Frame Generation (DLSS-G)** in the DX11 renderer, through a D3D11 to D3D12 bridge with its own frame pacer. It is tuned and tested in 2x mode.
+>
+> **What you need**
+> * DLSS-G: an NVIDIA GPU that supports DLSS Frame Generation, and `nvngx_dlssg.dll` next to the exe. The DLSS SDK is fetched by `Update_Components.cmd`, as in upstream OGSR.
+> * PiP scopes: weapons with 3D scope lenses (a lens mesh in the HUD model, `3dss_enabled = true` and the `3d_*` parameters in the weapon config), and `s3dss.script` called every frame from `bind_stalker.script`. **On vanilla weapons, scopes stay 2D.**
+>
+> Console commands, config keys and modding notes: [PIP_DLSSG.md](PIP_DLSSG.md).
+>
+> **Credits**: OGSR team (engine); LVutner and party_50 ([Shader 3D Scopes](https://www.moddb.com/mods/stalker-anomaly/addons/shader-3d-scopes)), whose shaders the PiP shaders are based on; xrSimpodin (original `ogsr_3dss.script`). This software contains source code provided by NVIDIA Corporation.
+> License: see [LICENSE.md](../LICENSE.md) (GSC Game World code; non-commercial use only).
+
 
 ![logo](https://github.com/OGSR/OGSR-Engine/assets/16670637/980c7b2c-03cb-4c89-b132-424254faa398)
 

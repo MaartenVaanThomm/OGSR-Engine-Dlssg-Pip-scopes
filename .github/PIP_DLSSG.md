@@ -1,0 +1,100 @@
+# OGSR fork: PiP scopes and DLSS-G
+
+Engine changes on top of OGSR main `034e05a` (Shadow of Chernobyl). They have been tested on one setup only: SoC 1.0006, an NVIDIA RTX GPU, and a 120 Hz display.
+
+## Files
+
+| Part | Where |
+| :--- | :--- |
+| Engine | `ogsr_engine/` (43 files: renderer, DX11 device, game code) |
+| PiP shaders | `Game/Resources_SoC_1.0006/gamedata/shaders/r3/` (`3dss*`, `pip_*.h`, `deffer_model_hud_bump.vs`, `deffer_model_hud_flat.vs`, `base_lplanes.ps`) |
+| Scope parameters script | `Game/Resources_SoC_1.0006/gamedata/scripts/s3dss.script` |
+| Per-weapon PiP settings (optional) | `Game/Resources_SoC_1.0006/gamedata/config/pip_scopes.ltx` |
+| DLSS-G runtime | `nvngx_dlssg.dll` from the DLSS SDK (`3rd_party/Src/NVIDIA_DLSS`, fetched by `Update_Components.cmd`), placed next to the exe |
+
+After updating shaders, clear `_appdata_\shaders_cache`.
+
+## DLSS Frame Generation
+
+The DX11 renderer presents through a D3D12 swap chain. DLSS-G (NGX) runs there, with a frame pacer that starts each engine frame just in time and samples mouse input late. ReShade (addon API) is optional; when present, its effects run once per presented frame. If the bridge cannot start, the engine falls back to the normal DX11 swap chain. The `-nodlssg` launch switch turns it off completely.
+
+| Command | Default | Meaning |
+| :--- | :--- | :--- |
+| `r_dlssg` | `2x` | `off` / `2x` (`3x`, `4x` exist, but the pacer is built and tested for 2x) |
+| `r_dlssg_fps` | 117 | Output frame rate target (the base frame rate is half of it) |
+| `r_dlssg_latency_margin` | 2.0 | Pacer safety margin, ms |
+| `r_dlssg_limit` | 0 | 1 = hard limit to `r_dlssg_fps` |
+| `r_dlssg_log` | 0 | 1 = timing log in `$logs$\dlssg_pacing.csv` |
+
+## PiP scopes
+
+When a weapon with a 3D scope is raised to the eye, the scene is rendered a second time through the lens at the scope's magnification. The main view keeps the normal FOV and the scope body stays real geometry.
+
+A weapon gets PiP only when:
+1. its HUD model has a 3D scope lens (shader `models_lense_scope`, as in Shader 3D Scopes);
+2. its config has `3dss_enabled = true` and the `3d_*` lens parameters (read by `s3dss.script`);
+3. `s3dss.script` is called every frame, for example in `actor_binder:update` of `bind_stalker.script`:
+   `if s3dss then s3dss.update() end`;
+4. `g_3d_scopes 1` and `r_3dss_pip 1` are set.
+
+Shader routing in `3dss.s` goes by lens texture name: `susat` → `3dss_reticle_susat`; `g36`, `fn2000`, `ft2000`, `f2000`, `rpg`, `pgo`, `bino` → `3dss_reticle`; any other lens → `3dss_reticle_pso`. The 3D eyecup (the scope's own eyecup growing with the glass) and the exit pupil shadow work only on lenses whose texture name contains `susat` or `3dss_pso`.
+
+### Main commands
+
+| Command | Default | Meaning |
+| :--- | :--- | :--- |
+| `r_3dss_pip` | 0 | 1 = true PiP |
+| `r_3dss_pip_3d_body` | 1 | Real 3D scope body and weapon around the lens |
+| `r_3dss_pip_res_scale` | 0.80 | Resolution scale of the scope view (0.35 to 1) |
+| `r_3dss_pip_lens_scale` | 1.85 | Glass diameter scale (1 to 2.5) |
+| `r_3dss_pip_scope_size` | 0.55 | Scope size on screen, used when `r_3dss_pip_hud_fov` is 0 |
+| `r_3dss_pip_hud_fov` | 55 | Fixed HUD FOV while aiming through PiP (0 = size from `r_3dss_pip_scope_size`) |
+| `r_3dss_pip_z_offset` | 0 | Weapon distance from the eye, m (-0.15 to 0.20) |
+| `r_3dss_pip_zoom_sens` | 1 | Mouse slowdown while zoomed (1 = classic) |
+| `r_3dss_pip_details` | 1 | Grass inside the scope |
+| `r_3dss_pip_smaa` | 0 | SMAA on the scope view |
+| `r_3dss_pip_scissor` | 1 | GPU scissor outside the lens |
+| `r_3dss_pip_share_sun` / `_share_rain` | 0 | 1 = reuse the main view's sun shadows / rain map (faster, less exact) |
+| `r_3dss_pip_lens_ramp` | 0.5 | Part of the raise-to-eye motion from which PiP starts and the glass grows |
+
+### 3D eyecup
+
+| Command | Default | Meaning |
+| :--- | :--- | :--- |
+| `r_3dss_pip_eyecup` | 1 | Real eyecup grows with the glass |
+| `r_3dss_pip_eyecup_body` | 1 | How much of the glass scale the whole scope body gets |
+| `r_3dss_pip_eyecup_flare` | 0.5 | Part of the eyecup height that flares out with the glass (0 to 1) |
+| `r_3dss_pip_eyecup_fit`, `_radius`, `_depth` | 0 | Manual overrides of the automatic eyecup fit (0 = automatic) |
+
+### Exit pupil shadow
+
+| Command | Default | Meaning |
+| :--- | :--- | :--- |
+| `r_3dss_pip_pupil` | 1 | Strength (0 = off, the static PSO/SUSAT funnel returns) |
+| `r_3dss_pip_pupil_deadzone` | 15 | Turn speed (deg/s) at which the shadow starts |
+| `r_3dss_pip_pupil_full` | 250 | Turn speed (deg/s) giving 100% coverage |
+| `r_3dss_pip_pupil_turn` | 1 | Turn sensitivity; negative = shadow on the opposite side |
+| `r_3dss_pip_pupil_move` | 1 | Body movement sensitivity |
+| `r_3dss_pip_pupil_move_deadzone` / `_move_full` | 0.6 / 6 | Head speed (m/s) where the shadow starts / reaches 100% |
+| `r_3dss_pip_pupil_curve` | 1 | Coverage = intensity^curve |
+| `r_3dss_pip_pupil_attack` | 0.03 | Rise time, s |
+| `r_3dss_pip_pupil_time` | 0.45 | Recentering time, s |
+| `r_3dss_pip_pupil_spring` | 0 | 1 = spring (overshoot to the other side) |
+| `r_3dss_pip_pupil_soft` | 0.35 | Penumbra width |
+| `r_3dss_pip_pupil_cap` | 1 | Maximum coverage |
+| `r_3dss_pip_pupil_info` | | Prints current and peak coverage |
+
+### Per-weapon settings
+
+`pip_scopes.ltx`: section = weapon section, keys `lens_scale`, `body`, `z_offset`. The related commands are `r_3dss_pip_cfg 0/1`, `r_3dss_pip_cfg_info`, `r_3dss_pip_cfg_save` and `r_3dss_pip_cfg_reload`. The file header describes them.
+
+### Shader options
+
+`shaders/r3/pip_optics_config.h` holds the glass, dispersion, rim and funnel parameters, and can override `PIP_PUPIL_RINGS`, `PIP_PUPIL_RING_LIGHT` and `PIP_SCOPE_TRANSMISSION` (light transmission, 0.90 = 90%).
+
+## Credits
+
+* OGSR team: engine.
+* LVutner, party_50: [Shader 3D Scopes](https://www.moddb.com/mods/stalker-anomaly/addons/shader-3d-scopes). The PiP shaders are based on their shaders shipped with OGSR.
+* xrSimpodin: `ogsr_3dss.script`, the base of `s3dss.script`.
+* This software contains source code provided by NVIDIA Corporation. DLSS is used under the NVIDIA RTX SDKs license.
