@@ -16,6 +16,8 @@
 
 //#define LOG_SECOND_THREAD_STATS
 
+extern void DlssGBridge_WaitBeforeInput();
+
 ENGINE_API CRenderDevice Device;
 ENGINE_API CLoadScreenRenderer load_screen_renderer;
 
@@ -394,6 +396,9 @@ void CRenderDevice::message_loop()
 
     while (msg.message != WM_QUIT)
     {
+        // Just-in-time frame pacing & GPU queue cap BEFORE sampling Windows/DirectInput mouse events
+        DlssGBridge_WaitBeforeInput();
+
         // Разбираем всю очередь сообщений за кадр, а не по одному - иначе ввод (WM_MOUSEMOVE и т.п.) отстаёт на N кадров
         while (PeekMessage(&msg, nullptr, 0U, 0U, PM_REMOVE))
         {

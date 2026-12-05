@@ -220,6 +220,12 @@ public:
     ~CRenderTarget();
 
     void reset_target_dimensions();
+    void ResetPipFrameMarks()
+    {
+        dwAccumulatorClearMark = 0;
+        dwFlareClearMark = 0;
+        m_bHasActiveVolumetric = false;
+    }
 
     void accum_point_geom_create();
     void accum_point_geom_destroy();

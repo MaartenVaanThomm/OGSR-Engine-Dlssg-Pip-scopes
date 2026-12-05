@@ -88,6 +88,18 @@ public:
     virtual BOOL PickBone(IKinematics::pick_result& r, float dist, const Fvector& start, const Fvector& dir, u16 bone_id) = 0;
     virtual void FillVertices(const Fmatrix& view, CSkeletonWallmark& wm, const Fvector& normal, float size, u16 bone_id) = 0;
 
+    // [PiP eyecup] odczyt kopii wierzcholkow trzymanych na CPU przez _Load_hw (bez zmian w buforach GPU)
+    CKinematics* PipGetParent() const { return Parent; }
+    // Nazwa modelu do logu (CSkeletonX jest friend klasy CKinematics, getDebugName() jest tam protected)
+    const char* PipModelName() const { return Parent ? Parent->dbg_name.c_str() : ""; }
+    // Dopasowanie afiniczne UV -> pozycja (przestrzen bind) dla wierzcholkow soczewki (u <= 1.5).
+    // c = pozycja dla UV (0.5, 0.5), du/dv = zmiana pozycji na jednostke u/v, bone = dominujaca kosc.
+    bool PipLensFit(Fvector& c, Fvector& du, Fvector& dv, u16& bone, float& rms);
+    // Dopisuje pozycje wszystkich wierzcholkow w aktualnej pozie (przestrzen modelu).
+    void PipGatherPosed(xr_vector<Fvector>& out);
+    // Klucz danych wierzcholkow (wspolna pamiec modelu) i ich liczba.
+    const void* PipDataKey(u32& count);
+
 protected:
     void _DuplicateIndices(const char* N, IReader* data);
 

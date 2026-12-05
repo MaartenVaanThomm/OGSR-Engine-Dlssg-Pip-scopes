@@ -74,7 +74,7 @@ void CRT::create(LPCSTR Name, u32 w, u32 h, DXGI_FORMAT f, u32 SampleCount /*= 1
             /*u32 idx;
             char const* str = strrchr(Name, '_');
             sscanf(++str, "%u", &idx);*/
-            R_CHK(HW.m_pSwapChain->GetBuffer(0, IID_PPV_ARGS(&pSurface)));
+            R_CHK(HW.AcquireBackBufferSurface(&pSurface));
         }
     }
 

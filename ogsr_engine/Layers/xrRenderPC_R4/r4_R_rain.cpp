@@ -35,6 +35,7 @@ void render_rain::init()
         rain_factor = g_pGamePersistent->Environment().wetness_factor;
 
     o.active = ps_r2_ls_flags.test(R3FLAG_DYN_WET_SURF) && !fis_zero(rain_factor, EPS_L);
+    last_active = o.active;
 
     if (!o.active)
         return;
@@ -64,7 +65,8 @@ void render_rain::calculate()
         if (ps_ssfx_gloss_method == 0)
             fRainFar = ps_r3_dyn_wet_surf_far;
 
-        ex_project.build_projection(deg2rad(Device.fFOV /* * Device.fASPECT*/), Device.fASPECT, VIEWPORT_NEAR, fRainFar);
+        const float rain_fov = (RImplementation.IsRenderingPipScope() && ps_r_3dss_pip_share_rain) ? RImplementation.GetPipSavedFov() : Device.fFOV;
+        ex_project.build_projection(deg2rad(rain_fov /* * Device.fASPECT*/), Device.fASPECT, VIEWPORT_NEAR, fRainFar);
         ex_full.mul(ex_project, Device.mView);
 
         XMStoreFloat4x4(reinterpret_cast<XMFLOAT4X4*>(&ex_full_inverse), XMMatrixInverse(nullptr, XMLoadFloat4x4(reinterpret_cast<XMFLOAT4X4*>(&ex_full))));
@@ -74,8 +76,8 @@ void render_rain::calculate()
             //	b^2 = 2RH, B - side enge of the pyramid, h = height
             //	R = b^2/(2*H)
             const float H = fRainFar;
-            const float a = tanf(deg2rad(Device.fFOV) / 2);
-            const float c = tanf(deg2rad(Device.fFOV * Device.fASPECT) / 2);
+            const float a = tanf(deg2rad(rain_fov) / 2);
+            const float c = tanf(deg2rad(rain_fov * Device.fASPECT) / 2);
             const float b_2 = H * H * (1.0f + a * a + c * c);
             fBoundingSphereRadius = b_2 / (2.0f * H);
         }
@@ -278,6 +280,36 @@ void render_rain::flush()
             nullptr, 
             RImplementation.Target->rt_Base_Depth);
 
+        if (RImplementation.IsRenderingPipScope())
+            RImplementation.ApplyPipScissor(cmd_list_imm, true);
+
         RImplementation.Target->draw_rain(cmd_list_imm, RainLight);
     }
+}
+
+void render_rain::apply_only(CBackend& cmd_list)
+{
+    if (!last_active)
+        return;
+
+    PIX_EVENT(render_rain_apply_only);
+
+    cmd_list.Invalidate();
+    cmd_list.set_xform_world(Fidentity);
+    cmd_list.set_xform_view(Device.mView);
+    cmd_list.set_xform_project(Device.mProject);
+
+    cmd_list.set_pass_targets(
+        RImplementation.Target->rt_Color,
+        nullptr,
+        nullptr,
+        nullptr,
+        RImplementation.Target->rt_Base_Depth);
+
+    RImplementation.Target->draw_rain(cmd_list, RainLight);
+
+    cmd_list.Invalidate();
+    cmd_list.set_xform_world(Fidentity);
+    cmd_list.set_xform_view(Device.mView);
+    cmd_list.set_xform_project(Device.mProject);
 }

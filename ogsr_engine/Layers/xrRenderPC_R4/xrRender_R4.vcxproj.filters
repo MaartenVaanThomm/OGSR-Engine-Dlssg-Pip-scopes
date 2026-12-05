@@ -637,6 +637,8 @@
     <ClInclude Include="..\xrRenderDX10\imgui\imgui_styles.hpp">
       <Filter>imgui_render</Filter>
     </ClInclude>
+    <ClInclude Include="..\xrRenderDX10\dx11_dlssg_bridge.h" />
+    <ClInclude Include="..\xrRenderDX10\dlssg_ngx_wrapper.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="stdafx.cpp">
@@ -1155,5 +1157,7 @@
     <ClCompile Include="r4_imgui.cpp">
       <Filter>imgui_render</Filter>
     </ClCompile>
+    <ClCompile Include="..\xrRenderDX10\dx11_dlssg_bridge.cpp" />
+    <ClCompile Include="..\xrRenderDX10\dlssg_ngx_wrapper.cpp" />
   </ItemGroup>
 </Project>

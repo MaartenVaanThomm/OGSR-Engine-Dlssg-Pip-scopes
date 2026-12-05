@@ -4,6 +4,7 @@
 #include "../xrRender/FBasicVisual.h"
 #include "../../xr_3da/XR_IOConsole.h"
 #include "../../xr_3da/xr_ioc_cmd.h"
+#include "../../xr_3da/environment.h"
 
 float g_fSCREEN;
 
@@ -24,6 +25,7 @@ void render_main::calculate_static()
     static_waiter = TTAPI->submit([] {
         ZoneScoped;
 
+        if (!RImplementation.IsRenderingPipScope())
         RImplementation.HOM.DispatchRender();
 
         auto& dsgraph_main = RImplementation.get_imm_context();
@@ -312,7 +314,8 @@ void CRender::ExportLights()
         light* L = smart_cast<light*>(spatial->dcast_Light());
         R_ASSERT(L);
 
-        if (Device.dwFrame == L->frame_render)
+        const u32 light_frame = m_bRenderingPipScope ? (Device.dwFrame | 0x80000000u) : Device.dwFrame;
+        if (light_frame == L->frame_render)
             continue;
 
         update_sector(light_sectors_xrc, spatial);
@@ -372,7 +375,192 @@ void CRender::UpdateSectors()
     }
 }
 
+void CRender::ApplyPipScissor(CBackend& cmd_list, bool enable) const
+{
+    if (enable && ps_r_3dss_pip_scissor)
+    {
+        Irect r = m_PipScissorRect;
+        cmd_list.set_Scissor(&r);
+        cmd_list.StateManager.OverrideScissoring(true, TRUE);
+    }
+    else
+    {
+        cmd_list.StateManager.OverrideScissoring(false, FALSE);
+        cmd_list.set_Scissor(nullptr);
+    }
+}
+
+void CRender::ApplyPipScissorScaled(CBackend& cmd_list, float divisor) const
+{
+    if (!ps_r_3dss_pip_scissor)
+        return;
+
+    const float div = _max(1.f, divisor);
+    const int rw = int(Target->GetRenderWidth());
+    const int rh = int(Target->GetRenderHeight());
+    Irect r{};
+    r.x1 = _max<int>(0, iFloor(float(m_PipScissorRect.x1) / div) - 4);
+    r.y1 = _max<int>(0, iFloor(float(m_PipScissorRect.y1) / div) - 4);
+    r.x2 = _min<int>(rw, iCeil(float(m_PipScissorRect.x2) / div) + 4);
+    r.y2 = _min<int>(rh, iCeil(float(m_PipScissorRect.y2) / div) + 4);
+    cmd_list.set_Scissor(&r);
+    cmd_list.StateManager.OverrideScissoring(true, TRUE);
+}
+
+void CRender::RenderPipScopePass()
+{
+    extern bool Is3dssZoomed;
+    extern float g_3dss_pip_fov;
+    extern float g_3dss_pip_res_scale_eff;
+
+    m_bPipScopeReady = false;
+    m_bPipSunShadowsReady = false;
+    m_bPipRainReady = false;
+    g_3dss_pip_res_scale_eff = 1.f;
+
+    if (!ps_r_3dss_pip || !Is3dssZoomed || g_3dss_pip_fov <= 1.f)
+        return;
+
+    if (!g_pGameLevel || m_bFirstFrameAfterReset || Device.dwPrecacheFrame || ShouldSkipRender())
+        return;
+
+    if (!g_pGamePersistent || !g_pGamePersistent->Environment().CurrentEnv)
+        return;
+
+    const float saved_fov = Device.fFOV;
+    const Fmatrix saved_proj = Device.mProject;
+    const Fmatrix saved_full = Device.mFullTransform;
+    const Fmatrix saved_inv_full = Device.mInvFullTransform;
+    const CFrustum saved_viewbase = ViewBase;
+
+    // Preserve exact old-frame view/proj matrices currently cached in RCache before PiP touches contexts
+    Fmatrix saved_v_old = RCache.xforms.m_v_old;
+    Fmatrix saved_p_old = RCache.xforms.m_p_old;
+
+    m_mPipSunInvFull = saved_inv_full;
+    m_fPipSavedFov = saved_fov;
+
+    // Resolution scale inside the scope via FOV-scaling + matching UV zoom in 3dss_reticle.ps
+    float rs = ps_r_3dss_pip_res_scale;
+    clamp(rs, 0.35f, 1.0f);
+    const float scope_tan = tanf(deg2rad(g_3dss_pip_fov) * 0.5f);
+    float pip_fov = 2.f * atanf(scope_tan / rs) * (180.f / PI);
+    if (pip_fov > 110.f)
+    {
+        pip_fov = 110.f;
+        rs = scope_tan / tanf(deg2rad(pip_fov) * 0.5f);
+    }
+    g_3dss_pip_res_scale_eff = rs;
+
+    // Tight scissor rect & culling frustum around the scope glass (scales automatically with r_3dss_pip_lens_scale)
+    extern float g_3dss_pip_lens_scale_eff; // [PiP okular v3] konsola albo config broni, z narastaniem
+    const float ls = ps_r_3dss_pip_3d_body ? clampr(g_3dss_pip_lens_scale_eff, 1.0f, 2.5f) : 1.0f;
+    float base_hy = (ps_r_3dss_pip_hud_fov > 1.f)
+        ? (0.17f * ls + 0.13f)
+        : (0.38f * ps_r_3dss_pip_scope_size * ls + 0.08f);
+    clamp(base_hy, 0.24f, 0.50f);
+    // [PiP okular v4] w trakcie ruchu broni do oka szklo nie jest jeszcze na srodku ekranu: pelny zakres PiP
+    extern float g_3dss_pip_aim_k;
+    if (g_3dss_pip_aim_k < 0.999f)
+        base_hy = 0.50f;
+    const float base_hx = _min(0.50f, base_hy * Device.fASPECT + 0.06f);
+    const float sc_hy = _min(0.50f, base_hy * rs + 0.03f);
+    const float sc_hx = _min(0.50f, base_hx * rs + 0.03f);
+
+    const u32 rw = Target->GetRenderWidth();
+    const u32 rh = Target->GetRenderHeight();
+    m_PipScissorRect.x1 = _max<int>(0, iFloor((0.5f - sc_hx) * float(rw)));
+    m_PipScissorRect.y1 = _max<int>(0, iFloor((0.5f - sc_hy) * float(rh)));
+    m_PipScissorRect.x2 = _min<int>(int(rw), iCeil((0.5f + sc_hx) * float(rw)));
+    m_PipScissorRect.y2 = _min<int>(int(rh), iCeil((0.5f + sc_hy) * float(rh)));
+
+    r_main.sync();
+    r_main.reset_static_frame();
+    HW.get_context(CHW::IMM_CTX_ID)->ClearState();
+    cleanup_contexts();
+    Target->ResetPipFrameMarks();
+
+    m_bRenderingPipScope = true;
+
+    const float far_plane = g_pGamePersistent->Environment().CurrentEnv->far_plane;
+    Device.fFOV = pip_fov;
+    Device.mProject.build_projection(deg2rad(Device.fFOV), Device.fASPECT, VIEWPORT_NEAR, far_plane);
+    Device.mFullTransform.mul(Device.mProject, Device.mView);
+    Device.mInvFullTransform.invert_44(Device.mFullTransform);
+
+    // Tight culling frustum (ViewBase) matching only the scope lens cone instead of full 16:9
+    const float cull_tan_y = scope_tan * _min(1.0f, base_hy * 2.2f);
+    const float cull_tan_x = (scope_tan / _max(Device.fASPECT, 0.1f)) * _min(1.0f, base_hx * 2.2f);
+    const float cull_fovy = 2.f * atanf(cull_tan_y);
+    const float cull_aspect = cull_tan_y / _max(cull_tan_x, 1e-4f);
+    Fmatrix cull_proj{}, cull_full{};
+    cull_proj.build_projection(cull_fovy, cull_aspect, VIEWPORT_NEAR, far_plane);
+    cull_full.mul(cull_proj, Device.mView);
+    ViewBase.CreateFromMatrix(cull_full, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
+
+    SetCacheXform(Device.mView, Device.mProject);
+    SetCacheXformOld(saved_v_old, saved_p_old);
+    for (auto& ctx : contexts_pool)
+    {
+        ctx.cmd_list.set_xform_world(Fidentity);
+        ctx.cmd_list.set_xform_world_old(Fidentity);
+    }
+    Target->reset_target_dimensions();
+
+    CalculateInternal();
+    Render();
+
+    ApplyPipScissor(get_imm_context().cmd_list, false);
+    r_main.sync();
+    r_main.reset_static_frame();
+    HW.get_context(CHW::IMM_CTX_ID)->ClearState();
+    cleanup_contexts();
+    Target->ResetPipFrameMarks();
+
+    if (ps_r_3dss_pip_share_sun && m_bPipSunShadowsReady)
+        r_sun.o.active = true;
+
+    m_bRenderingPipScope = false;
+    m_bPipScopeReady = true;
+
+    Device.fFOV = saved_fov;
+    Device.mProject = saved_proj;
+    Device.mFullTransform = saved_full;
+    Device.mInvFullTransform = saved_inv_full;
+    ViewBase = saved_viewbase;
+    SetCacheXform(Device.mView, Device.mProject);
+    SetCacheXformOld(saved_v_old, saved_p_old);
+    for (auto& ctx : contexts_pool)
+    {
+        ctx.cmd_list.set_xform_world(Fidentity);
+        ctx.cmd_list.set_xform_world_old(Fidentity);
+    }
+    Target->reset_target_dimensions();
+
+    // Re-initialize dedicated static render worker context for the main 68-deg pass
+    if (!ShouldSkipRender())
+    {
+        r_main.init();
+        r_main.calculate_static();
+    }
+}
+
 void CRender::Calculate()
+{
+    if (!g_pGameLevel)
+        return;
+
+    if (!m_bFirstFrameAfterReset)
+    {
+        std::copy(std::begin(grass_shader_data.pos), std::end(grass_shader_data.pos), std::begin(grass_shader_data_old.pos));
+        std::copy(std::begin(grass_shader_data.dir), std::end(grass_shader_data.dir), std::begin(grass_shader_data_old.dir));
+    }
+
+    RenderPipScopePass();
+    CalculateInternal();
+}
+
+void CRender::CalculateInternal()
 {
     if (!g_pGameLevel)
         return;
@@ -409,10 +597,9 @@ void CRender::Calculate()
     if (m_bFirstFrameAfterReset)
         return;
 
-    std::copy(std::begin(grass_shader_data.pos), std::end(grass_shader_data.pos), std::begin(grass_shader_data_old.pos));
-    std::copy(std::begin(grass_shader_data.dir), std::end(grass_shader_data.dir), std::begin(grass_shader_data_old.dir));
-
-    //
+    // Update sun only once per frame when sharing sun shadowmaps; otherwise full native sun per pass
+    const bool reuse_pip_sun = (!m_bRenderingPipScope && ps_r_3dss_pip_share_sun && m_bPipSunShadowsReady);
+    if (!reuse_pip_sun)
     Lights.UpdateSun();
 
     // Clear selection
@@ -423,22 +610,33 @@ void CRender::Calculate()
         return;
     }
 
+    if (!m_bRenderingPipScope)
+    {
     calculate_particles_async();
     calculate_bones_async();
+    }
 
     update_sectors_awaiter = TTAPI->submit([this] { UpdateSectors(); });
     light_waiter = TTAPI->submit([this] { ExportLights(); });
 
-    if (ps_r2_ls_flags.test(R2FLAG_EXP_MT_RAIN))
+    if ((m_bRenderingPipScope || !m_bPipScopeReady) && ps_r2_ls_flags.test(R2FLAG_EXP_MT_RAIN))
     {
         g_pGamePersistent->Environment().StartCalculateAsync();
     }
 
+    if (!reuse_pip_sun)
+    {
     r_sun.init();
+        r_sun.run();
+    }
+
+    const bool reuse_pip_rain = (!m_bRenderingPipScope && ps_r_3dss_pip_share_rain && m_bPipRainReady);
+    if (!reuse_pip_rain)
+    {
     r_rain.init();
 
     r_rain.run();
-    r_sun.run();
+    }
 }
 
 

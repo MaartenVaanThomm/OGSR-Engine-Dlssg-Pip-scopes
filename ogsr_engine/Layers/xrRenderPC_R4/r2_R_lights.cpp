@@ -28,7 +28,7 @@ void CRender::render_lights_shadowed_one(light_ctx& task)
         light* L = task.lights[task.curr];
 
         // use smapvis only for static light sources
-        if (!ps_r2_ls_flags_ext.test(R2FLAGEXT_DISABLE_SMAPVIS) && !L->get_moveable())
+        if (!m_bRenderingPipScope && !ps_r2_ls_flags_ext.test(R2FLAGEXT_DISABLE_SMAPVIS) && !L->get_moveable())
         {
             L->svis[dsgraph.context_id].begin();
         }
@@ -67,7 +67,7 @@ void CRender::render_lights_shadowed_one(light_ctx& task)
                     }
                 }
 
-                if (!ps_r2_ls_flags_ext.test(R2FLAGEXT_DISABLE_SMAPVIS) && !L->get_moveable())
+                if (!m_bRenderingPipScope && !ps_r2_ls_flags_ext.test(R2FLAGEXT_DISABLE_SMAPVIS) && !L->get_moveable())
                 {
                     L->svis[dsgraph.context_id].end();
                 }
@@ -89,7 +89,7 @@ void CRender::render_lights_shadowed_one(light_ctx& task)
         {
             stats.s_finalclip++;
 
-            if (!ps_r2_ls_flags_ext.test(R2FLAGEXT_DISABLE_SMAPVIS) && !L->get_moveable())
+            if (!m_bRenderingPipScope && !ps_r2_ls_flags_ext.test(R2FLAGEXT_DISABLE_SMAPVIS) && !L->get_moveable())
             {
                 L->svis[dsgraph.context_id].end();
             }
@@ -123,7 +123,7 @@ void CRender::render_lights_shadowed(light_Package& LP)
         {
             light* L = source[it];
             // L->vis_update();
-            if (!L->vis.visible)
+            if (!m_bRenderingPipScope && !L->vis.visible)
             {
                 source.erase(source.begin() + it);
                 it--;
@@ -132,7 +132,7 @@ void CRender::render_lights_shadowed(light_Package& LP)
             {
                 L->optimize_smap_size();
 
-                if (!ps_r2_ls_flags_ext.test(R2FLAGEXT_DISABLE_SMAPVIS) && !L->get_moveable())
+                if (!m_bRenderingPipScope && !ps_r2_ls_flags_ext.test(R2FLAGEXT_DISABLE_SMAPVIS) && !L->get_moveable())
                 {
                     Lights_LastFrame.push_back(L);
                 }
@@ -230,6 +230,9 @@ void CRender::render_lights_shadowed(light_Package& LP)
         }
 
     calc:
+        if (m_bRenderingPipScope && !ps_r2_ls_flags.test(R2FLAG_EXP_MT_LIGHTS))
+            ApplyPipScissor(get_imm_context().cmd_list, false);
+
         for (auto& task : light_tasks)
         {
             Target->phase_smap_spot_clear(get_context(task.context_id).cmd_list);
@@ -259,6 +262,8 @@ void CRender::render_lights_shadowed(light_Package& LP)
         }
 
         cmd_list.Invalidate();
+        if (m_bRenderingPipScope)
+            ApplyPipScissor(cmd_list, true);
 
         light_tasks.clear();
         std::ranges::sort(L_spot_s, light_cmp);
@@ -308,7 +313,7 @@ void CRender::render_lights(light_Package& LP)
 
             for (auto* p_light : LP.v_point)
             {
-                if (p_light->vis.visible)
+                if (m_bRenderingPipScope || p_light->vis.visible)
                 {
                     Target->accum_point(cmd_list, p_light);
                 }
@@ -327,7 +332,7 @@ void CRender::render_lights(light_Package& LP)
             for (auto* p_light : LP.v_spot)
             {
                 //p_light->vis_update();
-                if (p_light->vis.visible)
+                if (m_bRenderingPipScope || p_light->vis.visible)
                 {
                     p_light->optimize_smap_size();
                     Target->accum_spot(cmd_list, p_light);

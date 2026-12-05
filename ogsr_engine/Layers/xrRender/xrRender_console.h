@@ -6,12 +6,60 @@ extern ECORE_API u32 r2_SmapCascade0Size, /*r2_SmapCascade1Size,*/ r2_SmapCascad
 extern ECORE_API u32 ps_r_pp_aa_mode;
 extern ECORE_API u32 ps_r_dlss_preset;
 extern ECORE_API u32 ps_r_dlss_quality;
+extern ECORE_API u32 ps_r_dlssg_mode;
+extern float ps_r_dlssg_fps; // [DLSS-G pacer v2] output frame rate target (base = half)
+extern float ps_r_dlssg_latency_margin; // [DLSS-G pacer v2] ms between "frame ready" and its display slot
+extern int ps_r_dlssg_limit; // [DLSS-G pacer v2] 1 = just-in-time frame start, 0 = off
+extern int ps_r_dlssg_log; // [DLSS-G pacer v2] 1 = $logs$\dlssg_pacing.csv
+
+enum : u32
+{
+    DLSSG_MODE_OFF = 0,
+    DLSSG_MODE_2X  = 1,
+    DLSSG_MODE_3X  = 2,
+    DLSSG_MODE_4X  = 3,
+};
 
 bool R_dlss_is_preset_available(u32 preset);
 void R_dlss_refresh_available_presets();
 extern char ps_r_dlss_dll_version[64];
 extern ECORE_API u32 ps_r_fsr3_quality;
 extern float ps_r_dlss_3dss_scale_factor;
+extern int ps_r_3dss_pip;
+extern int ps_r_3dss_pip_3d_body;
+extern int ps_r_3dss_pip_smaa;
+extern int ps_r_3dss_pip_details;
+extern int ps_r_3dss_pip_scissor;
+extern int ps_r_3dss_pip_share_sun;
+extern int ps_r_3dss_pip_share_rain;
+extern float ps_r_3dss_pip_res_scale;
+extern float ps_r_3dss_pip_lens_scale;
+extern float ps_r_3dss_pip_scope_size;
+extern float ps_r_3dss_pip_hud_fov;
+extern float ps_r_3dss_pip_z_offset;
+extern float ps_r_3dss_pip_zoom_sens;
+extern int ps_r_3dss_pip_eyecup; // [PiP eyecup] 1 = prawdziwa muszla oczna rosnie razem z soczewka (SUSAT)
+extern float ps_r_3dss_pip_eyecup_flare; // [PiP eyecup] 0 = muszla rosnie rowno, 1 = rozszerza sie od obudowy do krawedzi
+extern float ps_r_3dss_pip_eyecup_fit; // [PiP eyecup] 0 = auto (otwor muszli), 0.8..1.2 = promien szkla w promieniach soczewki
+extern float ps_r_3dss_pip_eyecup_radius; // [PiP eyecup] 0 = auto, >= 1 = promien muszli w promieniach soczewki
+extern float ps_r_3dss_pip_eyecup_depth; // [PiP eyecup] 0 = auto, > 0 = dlugosc muszli w promieniach soczewki
+extern float ps_r_3dss_pip_eyecup_body; // [PiP eyecup v2] 0 = tylko muszla (jak v1), 1 = caly korpus lunety rosnie razem ze szklem
+extern float ps_r_3dss_pip_lens_ramp; // [PiP okular v4] od jakiej czesci ruchu broni do oka dziala PiP i rosnie skala
+extern int ps_r_3dss_pip_cfg; // [PiP okular v3] config broni pip_scopes.ltx wl./wyl.
+extern float ps_r_3dss_pip_pupil; // [PiP okular v3] sila dynamicznego cienia zrenicy
+extern float ps_r_3dss_pip_pupil_max; // [PiP okular v3] od v5 nieuzywane (zostaje, zeby wpis w user.ltx nie dawal bledu)
+extern float ps_r_3dss_pip_pupil_time; // [PiP okular v4] czas uspokojenia oka po ruchu [s]
+extern float ps_r_3dss_pip_pupil_turn; // [PiP okular v4c] czulosc na obrot kamery (> 0: cien po stronie obrotu, < 0: po przeciwnej)
+extern float ps_r_3dss_pip_pupil_move; // [PiP okular v4] czulosc na ruch ciala
+extern int ps_r_3dss_pip_pupil_spring; // [PiP okular v4b] 0 = bez sprezynowania (domyslnie), 1 = sprezyna
+extern float ps_r_3dss_pip_pupil_deadzone; // [PiP okular v5] obrot [deg/s], od ktorego soczewka zaczyna sie decentrowac
+extern float ps_r_3dss_pip_pupil_full; // [PiP okular v5] obrot [deg/s] dajacy 100% zakrycia
+extern float ps_r_3dss_pip_pupil_move_deadzone; // [PiP okular v5] ruch glowy [m/s], od ktorego zaczyna sie cien
+extern float ps_r_3dss_pip_pupil_move_full; // [PiP okular v5] ruch glowy [m/s] dajacy 100% zakrycia
+extern float ps_r_3dss_pip_pupil_curve; // [PiP okular v5] krzywa: zakrycie = natezenie^krzywa
+extern float ps_r_3dss_pip_pupil_attack; // [PiP okular v5] czas narastania cienia [s]
+extern float ps_r_3dss_pip_pupil_soft; // [PiP okular v5] szerokosc polcienia [R]
+extern float ps_r_3dss_pip_pupil_cap; // [PiP okular v5] najwieksze zakrycie (1 = 100%)
 
 enum : u32
 {

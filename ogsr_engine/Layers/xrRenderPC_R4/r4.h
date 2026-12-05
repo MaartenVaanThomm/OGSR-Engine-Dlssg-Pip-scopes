@@ -36,6 +36,7 @@ struct render_main /*: public i_render_phase*/
     void wait_dynamic() const;
 
     void sync() const;
+    void reset_static_frame() { static_calc_frame = 0; }
 
 private:
     std::future<void> static_waiter;
@@ -132,6 +133,21 @@ public:
 
     bool b_loaded{};
     bool m_bFirstFrameAfterReset; // Determines weather the frame is the first after resetting device.
+    bool m_bRenderingPipScope{};
+    bool m_bPipScopeReady{};
+    bool m_bPipSunShadowsReady{};
+    bool m_bPipRainReady{};
+    float m_fPipSavedFov{67.5f};
+    Fmatrix m_mPipSunInvFull{};
+    Irect m_PipScissorRect{};
+    bool IsRenderingPipScope() const { return m_bRenderingPipScope; }
+    bool IsPipScopeReady() const { return m_bPipScopeReady; }
+    const Fmatrix& GetPipSunInvFull() const { return m_mPipSunInvFull; }
+    float GetPipSavedFov() const { return m_fPipSavedFov; }
+    void ApplyPipScissor(CBackend& cmd_list, bool enable) const;
+    void ApplyPipScissorScaled(CBackend& cmd_list, float divisor) const;
+    void CalculateInternal();
+    void RenderPipScopePass();
 
     xr_vector<sun::cascade> m_sun_cascades;
 

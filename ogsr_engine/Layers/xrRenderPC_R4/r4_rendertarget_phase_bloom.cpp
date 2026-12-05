@@ -75,6 +75,7 @@ void CRenderTarget::phase_bloom(CBackend& cmd_list)
 
         // Perform combine (all scalers must account for 4 samples + final diffuse multiply);
         float s = ps_r2_ls_bloom_threshold; // scale
+        if (!RImplementation.IsRenderingPipScope())
         f_bloom_factor = .9f * f_bloom_factor + .1f * ps_r2_ls_bloom_speed * Device.fTimeDelta; // speed
         cmd_list.set_Element(s_bloom->E[0]);
         cmd_list.set_c("b_params", s, s, s, f_bloom_factor);
@@ -83,6 +84,7 @@ void CRenderTarget::phase_bloom(CBackend& cmd_list)
     }
 
     // Capture luminance values
+    if (!RImplementation.IsRenderingPipScope())
     phase_luminance(cmd_list);
 }
 

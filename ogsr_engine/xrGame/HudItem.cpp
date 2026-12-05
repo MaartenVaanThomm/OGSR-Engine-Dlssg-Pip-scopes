@@ -831,6 +831,15 @@ void CHudItem::UpdateInertion(Fmatrix& trans)
 
         pitch *= GetInertionFactor();
 
+        extern int ps_r_3dss_pip;
+        if (ps_r_3dss_pip)
+        {
+            if (auto* wpn = smart_cast<CWeapon*>(this); wpn && wpn->IsScopeAttached() && wpn->Is3dssEnabled())
+            {
+                pitch *= (1.f - wpn->GetZRotatingFactor());
+            }
+        }
+
         // Отдаление\приближение
         origin.mad(xform.k, -pitch * inertion_data.m_pitch_offset_d);
 

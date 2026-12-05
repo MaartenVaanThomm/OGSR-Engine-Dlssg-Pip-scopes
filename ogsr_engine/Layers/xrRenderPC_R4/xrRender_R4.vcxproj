@@ -127,6 +127,7 @@
     <ClInclude Include="..\..\Include\xrRender\KinematicsAnimated.h" />
     <ClInclude Include="..\..\Include\xrRender\LensFlareRender.h" />
     <ClInclude Include="..\..\Include\xrRender\ParticleCustom.h" />
+    <ClInclude Include="..\xrRenderDX10\dlssg_ngx_wrapper.h" />
     <ClInclude Include="..\xrRenderDX10\imgui\Stratum2_Bold.hpp" />
     <ClInclude Include="..\xrRenderDX10\imgui\imgui_styles.hpp" />
     <ClInclude Include="..\xrRenderDX10\imgui_impl_win32.h" />
@@ -158,6 +159,7 @@
     <ClInclude Include="..\xrRenderDX10\dx10r_constants_cache.h" />
     <ClInclude Include="..\xrRenderDX10\dx10StateUtils.h" />
     <ClInclude Include="..\xrRenderDX10\DXCommonTypes.h" />
+    <ClInclude Include="..\xrRenderDX10\dx11_dlssg_bridge.h" />
     <ClInclude Include="..\xrRenderDX10\imgui_impl_dx11.h" />
     <ClInclude Include="..\xrRenderDX10\StateManager\dx10SamplerStateCache.h" />
     <ClInclude Include="..\xrRenderDX10\StateManager\dx10ShaderResourceStateCache.h" />
@@ -278,6 +280,7 @@
     <ClInclude Include="stdafx.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\xrRenderDX10\dlssg_ngx_wrapper.cpp" />
     <ClCompile Include="..\xrRenderDX10\imgui_impl_win32.cpp" />
     <ClCompile Include="..\xrRender\ParticleEffectActions.cpp" />
     <ClCompile Include="..\xrRenderDX10\3DFluid\blender_fluid.cpp" />
@@ -375,6 +378,7 @@
     <ClCompile Include="..\xrRender\RenderTargetRenderScreenQuad.cpp" />
     <ClCompile Include="..\xrRender\RenderTargetPhaseRainDrops.cpp" />
     <ClCompile Include="..\xrRender\RenderTargetPhaseAA.cpp" />
+    <ClCompile Include="..\xrRenderDX10\dx11_dlssg_bridge.cpp" />
     <ClCompile Include="..\xrRender\RenderTargetPhaseSSSS.cpp" />
     <ClCompile Include="..\xrRender\rendertarget_phase_nightvision.cpp" />
     <ClCompile Include="..\xrRender\rendertarget_phase_thermalvision.cpp" />

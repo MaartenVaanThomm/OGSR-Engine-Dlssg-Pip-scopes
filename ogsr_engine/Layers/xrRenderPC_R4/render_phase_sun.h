@@ -93,8 +93,11 @@ struct render_rain : public i_render_phase
     void render() override;
     void flush() override;
 
+    void apply_only(CBackend& cmd_list);
+
     light RainLight;
     u32 context_id{CHW::INVALID_CONTEXT_ID};
+    bool last_active{};
 };
 
 struct render_sun : public i_render_phase
@@ -107,6 +110,8 @@ struct render_sun : public i_render_phase
     void flush() override;
 
     void accumulate_cascade(u32 cascade_ind);
+    void accumulate_only(CBackend& cmd_list);
+    bool last_active{};
 
     sun::cascade m_sun_cascades[R__NUM_SUN_CASCADES]{};
     light* sun{nullptr};

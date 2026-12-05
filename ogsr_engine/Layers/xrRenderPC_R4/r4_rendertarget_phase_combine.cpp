@@ -4,6 +4,8 @@
 #include "../../xr_3da/xr_efflensflare.h"
 #include "../../xr_3da/CustomHUD.h"
 #include "../xrRender/dxEnvironmentRender.h"
+#include "../xrRenderDX10/dx11_dlssg_bridge.h"
+#include <cstring>
 
 void CRenderTarget::phase_combine(CBackend& cmd_list)
 {
@@ -99,6 +101,30 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
     {
         PIX_EVENT(PHASE_SSR_BLUR);
 
+        if (RImplementation.IsRenderingPipScope())
+        {
+            // Zero temporal weight (z = 0) so PiP puddles never read/pollute main 68-deg rt_ssr1 or m_saved_viewproj
+            Fvector4 pip_ssr_setup = ps_ssfx_ssr_1;
+            pip_ssr_setup.z = 0.0f;
+
+            RImplementation.ApplyPipScissorScaled(cmd_list, pip_ssr_setup.x);
+            RenderScreenTriangle(cmd_list, rt_ssr2, s_ssr->E[0], [&]() {
+                cmd_list.set_c("ssr_setup", pip_ssr_setup);
+                cmd_list.set_c("ssfx_ssr_2", ps_ssfx_ssr_2);
+                cmd_list.set_c("m_current", Device.mProject);
+                cmd_list.set_c("m_previous", Device.mProject);
+            });
+
+            RImplementation.ApplyPipScissor(cmd_list, true);
+            RenderScreenTriangle(cmd_list, rt_Generic_scene_scratch, s_ssr->E[1], [&]() {
+                cmd_list.set_c("ssr_setup", pip_ssr_setup);
+                cmd_list.set_c("ssfx_ssr_2", ps_ssfx_ssr_2);
+            });
+
+            HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_Generic_0->pSurface, rt_Generic_scene_scratch->pSurface);
+        }
+        else
+        {
         Fmatrix m_previous{}, m_current{};
         {
             static Fmatrix m_saved_viewproj;
@@ -124,6 +150,7 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
 
         HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_Generic_0->pSurface, rt_Generic_scene_scratch->pSurface);
     }
+    }
 
     // Forward rendering
     {
@@ -140,7 +167,7 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
 
     auto& dsgraph = RImplementation.get_imm_context();
 
-    if (g_hud && g_hud->RenderActiveItemUIQuery())
+    if (!RImplementation.IsRenderingPipScope() && g_hud && g_hud->RenderActiveItemUIQuery())
         dsgraph.r_dsgraph_render_hud_ui();
 
     //	Igor: for volumetric lights
@@ -169,9 +196,15 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
     }
 
     {
+        if (RImplementation.IsRenderingPipScope())
+            RImplementation.ApplyPipScissor(cmd_list, false);
+
         // Perform blooming filter and distortion if needed
         cmd_list.set_Stencil(FALSE);
         phase_bloom(cmd_list); // HDR RT invalidated here
+
+        if (RImplementation.IsRenderingPipScope())
+            RImplementation.ApplyPipScissor(cmd_list, true);
     }
 
     {
@@ -187,7 +220,50 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
     if (need_heatvision)
         phase_heatvision(cmd_list);
 
-    const bool upscaled_3dss = (need_3dss && Phase3DSSUpscale(cmd_list));
+    if (RImplementation.IsRenderingPipScope())
+    {
+        {
+            PIX_EVENT(PiP_Bullets);
+            u_setrt(cmd_list, rt_Generic_0, nullptr, nullptr, nullptr, rt_Base_Depth->pZRT[cmd_list.context_id]);
+            RImplementation.rmNormal(cmd_list);
+            cmd_list.set_xform_world(Fidentity);
+            cmd_list.set_xform_view(Device.mView);
+            cmd_list.set_xform_project(Device.mProject);
+            cmd_list.set_Stencil(FALSE);
+            cmd_list.set_ColorWriteEnable();
+            extern void RenderPipBullets();
+            RenderPipBullets();
+        }
+
+        if (ps_r_3dss_pip_smaa && GetRenderWidth() == Device.dwWidth && GetRenderHeight() == Device.dwHeight)
+        {
+            ProcessSMAA(cmd_list);
+        }
+
+        RImplementation.ApplyPipScissor(cmd_list, false);
+
+        if (rt_Generic_combine_scope)
+        {
+            if (rt_Generic_combine_scope->dwWidth == rt_Generic_0->dwWidth && rt_Generic_combine_scope->dwHeight == rt_Generic_0->dwHeight)
+            {
+                HW.get_context(cmd_list.context_id)->CopyResource(rt_Generic_combine_scope->pSurface, rt_Generic_0->pSurface);
+            }
+            else
+            {
+                u_setrt(cmd_list, rt_Generic_combine_scope, nullptr, nullptr, nullptr, nullptr);
+                RImplementation.rmNormal(cmd_list);
+                RenderScreenTriangle(cmd_list, rt_Generic_combine_scope, s_temporal_resolve->E[0]);
+            }
+        }
+
+        t_LUM_src->surface_set(nullptr);
+        t_LUM_dest->surface_set(nullptr);
+        EndTemporalUpscaleInput();
+        return;
+    }
+
+    const bool pip_ready = RImplementation.IsPipScopeReady();
+    const bool upscaled_3dss = pip_ready || (need_3dss && Phase3DSSUpscale(cmd_list));
 
     bool temporalOutput{false};
     if (ps_r_pp_aa_mode) // должно быть перед 3DSS
@@ -216,6 +292,22 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
 #pragma todo("Simp: Ощущение что есть микроподергивания лучей (из-за TAA jitter?)")
         PIX_EVENT(phase_ss_ss);
         PhaseSSSS(cmd_list);
+    }
+
+    if (pip_ready)
+    {
+        PIX_EVENT(Main_Bullets_Before_PiP);
+        u_setrt(cmd_list, rt_Postprocess_0, nullptr, nullptr, nullptr, nullptr);
+        RImplementation.rmNormal(cmd_list);
+        cmd_list.set_xform_world(Fidentity);
+        cmd_list.set_xform_view(Device.mView);
+        cmd_list.set_xform_project(Device.mProject);
+        cmd_list.set_Stencil(FALSE);
+        cmd_list.set_ColorWriteEnable();
+        extern void RenderPipBullets();
+        extern bool g_3dss_pip_bullets_rendered;
+        RenderPipBullets();
+        g_3dss_pip_bullets_rendered = true;
     }
 
     if (need_3dss)
@@ -254,7 +346,7 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
 
 #pragma todo("Simp: эффект шлема багует в прицеле, надо бы придумать решение получше")
     extern bool Is3dssZoomed;
-    if (!Is3dssZoomed &&
+    if ((!Is3dssZoomed || ps_r_3dss_pip) &&
         ((ps_r2_ls_flags_ext.test(R2FLAGEXT_VISOR_REFL_CONTROL) && ps_r2_ls_flags_ext.test(R2FLAGEXT_VISOR_REFL)) ||
          (ps_r2_ls_flags_ext.test(R2FLAGEXT_MASK_CONTROL) && ps_r2_ls_flags_ext.test(R2FLAGEXT_MASK))))
     {
@@ -325,6 +417,100 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
 
     u_setrt(cmd_list, Device.dwWidth, Device.dwHeight, get_base_rt(), nullptr, nullptr, nullptr);
     RImplementation.rmNormal(cmd_list);
+
+    // Export main-pass Depth, Motion Vectors & Camera matrices to DLSS-G Bridge
+    if (HW.m_dlssgBridge.IsActive())
+    {
+        HW.m_dlssgBridge.SetFrameGenMode(ps_r_dlssg_mode);
+
+        static bool s_prevZoomed = false;
+        static u32 s_lastDlssgFrame = 0;
+        static Fvector s_prevCamPos = {0.f, 0.f, 0.f};
+        static Fvector s_prevCamDir = {0.f, 0.f, 1.f};
+        static Fmatrix s_prevFullTransform = Fidentity;
+        static Fmatrix s_prevInvFullTransform = Fidentity;
+
+        const bool zoomChanged = (Is3dssZoomed != s_prevZoomed);
+        s_prevZoomed = Is3dssZoomed;
+
+        const bool discontinuous = (s_lastDlssgFrame == 0) || (Device.dwFrame != s_lastDlssgFrame + 1);
+        s_lastDlssgFrame = Device.dwFrame;
+
+        constexpr float kCameraCutDistSqr = 25.0f; // 5.0m teleport / load cut
+        constexpr float kCameraCutDirDot = 0.25f;
+        const bool cameraCut =
+            discontinuous ||
+            (Device.vCameraPosition.distance_to_sqr(s_prevCamPos) > kCameraCutDistSqr) ||
+            (Device.vCameraDirection.dotproduct(s_prevCamDir) < kCameraCutDirDot);
+
+        s_prevCamPos = Device.vCameraPosition;
+        s_prevCamDir = Device.vCameraDirection;
+
+        const Fmatrix currFull = Device.mFullTransform;
+        Fmatrix currInvFull{};
+        currInvFull.invert_44(currFull);
+
+        if (!Device.Paused() && ps_r_dlssg_mode != DLSSG_MODE_OFF && rt_zbuffer && rt_Velocity)
+        {
+            const bool resetNow = zoomChanged || cameraCut;
+
+            Fmatrix invProj{};
+            invProj.invert_44(Device.mProject);
+
+            Fmatrix clipToPrev{}, prevToClip{};
+            if (resetNow)
+            {
+                clipToPrev.identity();
+                prevToClip.identity();
+            }
+            else
+            {
+                clipToPrev.mul(s_prevFullTransform, currInvFull);
+                prevToClip.mul(currFull, s_prevInvFullTransform);
+            }
+
+            DlssGCameraData cam{};
+            std::memcpy(cam.viewToClip, Device.mProject.m, sizeof(cam.viewToClip));
+            std::memcpy(cam.clipToView, invProj.m, sizeof(cam.clipToView));
+            std::memcpy(cam.clipToPrevClip, clipToPrev.m, sizeof(cam.clipToPrevClip));
+            std::memcpy(cam.prevClipToClip, prevToClip.m, sizeof(cam.prevClipToClip));
+
+            cam.jitterOffset[0] = (ps_r_taa_jitter.z >= 0.0f) ? ps_r_taa_jitter.x : 0.0f;
+            cam.jitterOffset[1] = (ps_r_taa_jitter.z >= 0.0f) ? ps_r_taa_jitter.y : 0.0f;
+            cam.mvecScale[0] = -0.5f;
+            cam.mvecScale[1] = 0.5f;
+
+            cam.cameraPos[0] = Device.vCameraPosition.x;
+            cam.cameraPos[1] = Device.vCameraPosition.y;
+            cam.cameraPos[2] = Device.vCameraPosition.z;
+
+            cam.cameraUp[0] = Device.vCameraTop.x;
+            cam.cameraUp[1] = Device.vCameraTop.y;
+            cam.cameraUp[2] = Device.vCameraTop.z;
+
+            cam.cameraRight[0] = Device.vCameraRight.x;
+            cam.cameraRight[1] = Device.vCameraRight.y;
+            cam.cameraRight[2] = Device.vCameraRight.z;
+
+            cam.cameraFwd[0] = Device.vCameraDirection.x;
+            cam.cameraFwd[1] = Device.vCameraDirection.y;
+            cam.cameraFwd[2] = Device.vCameraDirection.z;
+
+            cam.cameraNear = VIEWPORT_NEAR;
+            cam.cameraFar = (g_pGamePersistent && g_pGamePersistent->Environment().CurrentEnv)
+                ? g_pGamePersistent->Environment().CurrentEnv->far_plane
+                : 1000.0f;
+            cam.cameraFovRad = deg2rad(Device.fFOV);
+            cam.cameraAspect = Device.fASPECT;
+            cam.resetHistory = resetNow;
+            cam.depthInverted = false;
+
+            HW.m_dlssgBridge.CaptureSceneInputs(rt_zbuffer->pSurface, rt_Velocity->pSurface, cam);
+        }
+
+        s_prevFullTransform = currFull;
+        s_prevInvFullTransform = currInvFull;
+    }
 
 #ifdef DEBUG
     cmd_list.set_CullMode(CULL_CCW);

@@ -1041,6 +1041,14 @@ void player_hud::update(const Fmatrix& cam_trans)
     m_transform.mul(trans, m_attach_offset);
     m_transform_2.mul(trans_2, m_attach_offset_2);
 
+    extern int ps_r_3dss_pip;
+    extern float g_3dss_pip_z_shift;
+    if (ps_r_3dss_pip && !fis_zero(g_3dss_pip_z_shift))
+    {
+        m_transform.c.mad(Device.vCameraDirection, g_3dss_pip_z_shift);
+        m_transform_2.c.mad(Device.vCameraDirection, g_3dss_pip_z_shift);
+    }
+
     bool hasHands = (m_attached_items[0] && m_attached_items[0]->m_has_separated_hands) || (m_attached_items[1] && m_attached_items[1]->m_has_separated_hands);
     if (hasHands || script_anim_item_model)
     {

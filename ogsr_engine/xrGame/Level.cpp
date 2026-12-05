@@ -429,6 +429,19 @@ extern void draw_wnds_rects();
 extern bool use_reshade;
 extern void render_reshade_effects();
 
+bool g_3dss_pip_bullets_rendered{};
+
+void RenderPipBullets()
+{
+    if (!g_pGameLevel)
+        return;
+
+    const bool prev_ui = ::Render->ui_is_rendering;
+    ::Render->ui_is_rendering = true;
+    Level().BulletManager().Render();
+    ::Render->ui_is_rendering = prev_ui;
+}
+
 void CLevel::OnRender()
 {
     inherited::OnRender();
@@ -439,8 +452,11 @@ void CLevel::OnRender()
     ::Render->ui_is_rendering = true;
 
     //отрисовать трассы пуль
+    extern bool g_3dss_pip_bullets_rendered;
     // Device.Statistic->TEST1.Begin();
+    if (!g_3dss_pip_bullets_rendered)
     BulletManager().Render();
+    g_3dss_pip_bullets_rendered = false;
     // Device.Statistic->TEST1.End();
 
     if (use_reshade)

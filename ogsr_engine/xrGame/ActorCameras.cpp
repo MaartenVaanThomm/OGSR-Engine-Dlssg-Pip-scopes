@@ -281,6 +281,9 @@ void CActor::cam_Update(float dt, float fFOV)
     // HUD FOV Update --#SM+#--
     if (this == Level().CurrentControlEntity())
     {
+        extern float g_3dss_pip_z_shift;
+        g_3dss_pip_z_shift = 0.f;
+
         auto pItem = smart_cast<CHudItem*>(inventory().ActiveItem());
         auto pDet = smart_cast<CHudItem*>(inventory().ItemFromSlot(DETECTOR_SLOT));
         if (eacFirstEye == cam_active)

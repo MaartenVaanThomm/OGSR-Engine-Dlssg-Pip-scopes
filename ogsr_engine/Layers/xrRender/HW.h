@@ -9,6 +9,7 @@
 #include "hwcaps.h"
 
 #include "stats_manager.h"
+#include "../xrRenderDX10/dx11_dlssg_bridge.h"
 
 class CHW
     : public pureAppActivate,
@@ -65,6 +66,12 @@ public:
 
     bool ThisInstanceIsGlobal() const;
     void WaitOnSwapChain() const;
+
+    HRESULT AcquireBackBufferSurface(ID3D11Texture2D** ppSurface);
+    void PresentSwapChain(u32 syncInterval, u32 flags);
+    void ResizeSwapChainBuffers(u32 width, u32 height);
+
+    CDx11DlssGBridge m_dlssgBridge{};
 
 private:
     bool b_modern{};

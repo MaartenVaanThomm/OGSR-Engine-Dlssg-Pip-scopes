@@ -77,6 +77,7 @@ void InitSettings()
     shader_exports.set_custom_params("s3ds_param_2", {});
     shader_exports.set_custom_params("s3ds_param_3", {});
     shader_exports.set_custom_params("s3ds_param_4", {});
+    shader_exports.set_custom_params("s3ds_pip_params", {});
     //
 
     if (pSettings->section_exist("shader_params_export"))
@@ -218,6 +219,7 @@ void Startup()
     }
 
     // Initialize APP
+    use_reshade = init_reshade();
 
     Device.Create();
     LALib.OnCreate();

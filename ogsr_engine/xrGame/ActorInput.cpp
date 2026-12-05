@@ -315,8 +315,14 @@ void CActor::IR_OnMouseMove(int dx, int dy)
 
     float LookFactor = GetLookFactor();
 
+    extern int ps_r_3dss_pip;
+    extern float ps_r_3dss_pip_zoom_sens;
+    extern float g_3dss_pip_fov;
     CCameraBase* C = cameras[cam_active];
-    float scale = (C->f_fov / g_fov) * psMouseSens * psMouseSensScale / 50.f / LookFactor;
+    extern float g_3dss_pip_aim_k; // [PiP okular v4] czulosc zmienia sie plynnie razem z ruchem broni do oka
+    const float pip_fov = g_fov + (g_3dss_pip_fov - g_fov) * ps_r_3dss_pip_zoom_sens * g_3dss_pip_aim_k;
+    const float eff_fov = (ps_r_3dss_pip && g_3dss_pip_fov > 1.f) ? pip_fov : C->f_fov;
+    float scale = (eff_fov / g_fov) * psMouseSens * psMouseSensScale / 50.f / LookFactor;
     if (dx)
     {
         float d = float(dx) * scale;

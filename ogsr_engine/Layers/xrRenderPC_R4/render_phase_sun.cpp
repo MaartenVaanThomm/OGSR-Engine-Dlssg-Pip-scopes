@@ -23,6 +23,7 @@ void render_sun::init()
 
     const Fcolor sun_color = sun->color;
     o.active = ps_r2_ls_flags.test(R2FLAG_SUN) && (u_diffuse2s(sun_color.r, sun_color.g, sun_color.b) > EPS);
+    last_active = o.active;
 
     if (!o.active)
         return;
@@ -48,7 +49,7 @@ void render_sun::calculate()
         m_sun_cascades[R__NUM_SUN_CASCADES - 1].reset_chain = true;
 
     // Lets begin from base frustum
-    Fmatrix fullxform_inv = Device.mInvFullTransform;
+    Fmatrix fullxform_inv = (RImplementation.IsRenderingPipScope() && ps_r_3dss_pip_share_sun) ? RImplementation.GetPipSunInvFull() : Device.mInvFullTransform;
 
     // Create approximate ortho-xform
     // view: auto find 'up' and 'right' vectors
@@ -350,6 +351,9 @@ void render_sun::accumulate_cascade(u32 cascade_ind)
     stats[cascade_ind] = dsgraph.cmd_list.stat;
 
     {
+        if (RImplementation.IsRenderingPipScope())
+            RImplementation.ApplyPipScissor(dsgraph.cmd_list, true);
+
         if (cascade_ind == 0)
         {
             PIX_EVENT_CTX(dsgraph.cmd_list, SE_SUN_NEAR);
@@ -371,8 +375,53 @@ void render_sun::accumulate_cascade(u32 cascade_ind)
                 , m_sun_cascades[cascade_ind - 1].cull_xform
                 , m_sun_cascades[cascade_ind].bias);
         }
+
+        if (RImplementation.IsRenderingPipScope())
+            RImplementation.ApplyPipScissor(dsgraph.cmd_list, false);
     }
 
     dsgraph.cmd_list.submit(); // TODO: move into release (rename to submit?)
     RImplementation.release_context(dsgraph.context_id);
+}
+
+void render_sun::accumulate_only(CBackend& cmd_list)
+{
+    PIX_EVENT(render_sun_accumulate_only);
+
+    cmd_list.set_xform_world(Fidentity);
+    cmd_list.set_xform_view(Device.mView);
+    cmd_list.set_xform_project(Device.mProject);
+
+    light* fuckingsun = smart_cast<light*>(RImplementation.Lights.sun_adapted._get());
+    if (fuckingsun)
+    {
+        for (u32 c = 0; c < R__NUM_SUN_CASCADES; ++c)
+        {
+            const s32 limit = RImplementation.o.sun_cascades_smapsize[c] - 1;
+            fuckingsun->X.D[c].minX = 0;
+            fuckingsun->X.D[c].maxX = limit;
+            fuckingsun->X.D[c].minY = 0;
+            fuckingsun->X.D[c].maxY = limit;
+            fuckingsun->X.D[c].combine = m_sun_cascades[c].cull_xform;
+        }
+    }
+
+    {
+        PIX_EVENT_CTX(cmd_list, SE_SUN_NEAR);
+        RImplementation.Target->accum_direct_cascade(cmd_list, SE_SUN_NEAR, m_sun_cascades[0].cull_xform, m_sun_cascades[0].cull_xform, m_sun_cascades[0].bias);
+    }
+    {
+        PIX_EVENT_CTX(cmd_list, SE_SUN_MIDDLE);
+        RImplementation.Target->accum_direct_cascade(cmd_list, SE_SUN_MIDDLE, m_sun_cascades[1].cull_xform, m_sun_cascades[0].cull_xform, m_sun_cascades[1].bias);
+    }
+    {
+        PIX_EVENT_CTX(cmd_list, SE_SUN_FAR);
+        RImplementation.Target->accum_direct_cascade(cmd_list, SE_SUN_FAR, m_sun_cascades[2].cull_xform, m_sun_cascades[1].cull_xform, m_sun_cascades[2].bias);
+    }
+
+    cmd_list.Invalidate();
+
+    cmd_list.set_xform_world(Fidentity);
+    cmd_list.set_xform_view(Device.mView);
+    cmd_list.set_xform_project(Device.mProject);
 }

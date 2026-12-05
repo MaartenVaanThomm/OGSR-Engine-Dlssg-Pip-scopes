@@ -29,6 +29,8 @@
 #include "GamePersistent.h"
 #include "../xr_3da/x_ray.h"
 
+float PipScope_ZOffset(const CWeapon* w); // [PiP okular v3] config broni (na koncu pliku)
+
 #define ROTATION_TIME 0.25f
 
 //////////////////////////////////////////////////////////////////////
@@ -2123,8 +2125,51 @@ float CWeapon::GetHudFov()
 
     if (m_fZoomRotationFactor > 0.0f)
     {
-        if (Is3dssEnabled() && m_f3dssHudFov > 0.0f)
+        if (IsScopeAttached() && Is3dssEnabled() && m_f3dssHudFov > 0.0f)
         {
+            extern int ps_r_3dss_pip;
+            extern float ps_r_3dss_pip_scope_size;
+            extern float ps_r_3dss_pip_hud_fov;
+            extern float ps_r_3dss_pip_z_offset;
+            extern float g_3dss_pip_z_shift;
+            if (ps_r_3dss_pip)
+            {
+                const float scope_fov = Core.Features.test(xrCore::Feature::ogse_wpn_zoom_system)
+                    ? atanf(tanf(g_fov * (0.5f * PI / 180.f)) / GetZoomFactor()) / (0.5f * PI / 180.f)
+                    : GetZoomFactor() * 0.75f;
+                const float base_hf_deg = (last_nw_hf <= 1.f) ? (last_nw_hf * g_fov) : last_nw_hf;
+                const float scope_hf_deg = (m_f3dssHudFov <= 1.f) ? (m_f3dssHudFov * scope_fov) : m_f3dssHudFov;
+
+                float target_hf_deg = scope_hf_deg;
+                float dz_target = PipScope_ZOffset(this); // [PiP okular v3] r_3dss_pip_z_offset albo z_offset z pip_scopes.ltx
+
+                if (ps_r_3dss_pip_hud_fov > 1.f)
+                {
+                    target_hf_deg = ps_r_3dss_pip_hud_fov;
+                    clamp(target_hf_deg, 15.f, 75.f);
+
+                    // Normalize high-zoom scopes (4x/6x pushed far forward in S3DSS configs) back to natural 2x eye-relief
+                    const float er = shader_exports.get_custom_params("s3ds_param_1").y;
+                    if (er > 4.2f)
+                    {
+                        const float dz_auto = -(er - 4.2f) * 0.020f;
+                        dz_target += dz_auto;
+                    }
+                    clamp(dz_target, -0.25f, 0.25f);
+                }
+                else
+                {
+                    float size_k = ps_r_3dss_pip_scope_size;
+                    clamp(size_k, 0.35f, 1.2f);
+                    target_hf_deg = 2.f * atanf(tanf(deg2rad(scope_hf_deg) * 0.5f) / size_k) * (180.f / PI);
+                    clamp(target_hf_deg, 1.01f, 75.f);
+                }
+
+                g_3dss_pip_z_shift = dz_target * m_fZoomRotationFactor;
+
+                const float res_deg = target_hf_deg + ((base_hf_deg - target_hf_deg) * (1.f - m_fZoomRotationFactor));
+                return _max(res_deg, 1.01f);
+            }
             // В линзе зума
             const float fDiff = last_nw_hf - m_f3dssHudFov;
             return m_f3dssHudFov + (fDiff * (1 - m_fZoomRotationFactor));
@@ -2273,3 +2318,332 @@ void CWeapon::on_a_hud_attach()
 }
 
 void CWeapon::on_b_hud_detach() { inherited::on_b_hud_detach(); }
+
+//////////////////////////////////////////////////////////////////////
+// [PiP okular v3/v4] Osobny config lunet dla kazdej broni + skala szkla rosnaca razem z ruchem broni do oka.
+// Plik: gamedata\config\pip_scopes.ltx, sekcja = sekcja broni (np. [wpn_lr300_m1]).
+// Klucze (kazdy opcjonalny; brak klucza = wartosc z konsoli):
+//   lens_scale = 1.0 .. 2.5     jak r_3dss_pip_lens_scale (wszystkie lunety PiP)
+//   body       = 0 .. 1         jak r_3dss_pip_eyecup_body (tylko SUSAT)
+//   z_offset   = -0.15 .. 0.20  jak r_3dss_pip_z_offset (wszystkie lunety PiP)
+// Konsola: r_3dss_pip_cfg 0/1, r_3dss_pip_cfg_save, r_3dss_pip_cfg_reload, r_3dss_pip_cfg_info.
+//////////////////////////////////////////////////////////////////////
+extern int ps_r_3dss_pip;
+extern float ps_r_3dss_pip_lens_scale;
+extern float ps_r_3dss_pip_eyecup_body;
+extern float ps_r_3dss_pip_z_offset;
+extern float ps_r_3dss_pip_lens_ramp;
+extern int ps_r_3dss_pip_cfg;
+
+float g_3dss_pip_lens_scale_eff{1.f}; // skala szkla w tej klatce (konsola albo config broni, z narastaniem); czyta render
+float g_3dss_pip_body_eff{1.f}; // r_3dss_pip_eyecup_body albo body z configu broni; czyta render
+float g_3dss_pip_aim_k{}; // [v4] postep powiekszenia 0..1 wg ruchu broni do oka; czyta render (PiP) i mysz
+
+namespace
+{
+struct SPipScopeCfg
+{
+    float lens{-1.f}; // < 0 = brak w pliku
+    float body{-1.f}; // < 0 = brak w pliku
+    float z{-100.f}; // < -50 = brak w pliku
+};
+
+xr_map<xr_string, SPipScopeCfg> g_pip_cfg;
+bool g_pip_cfg_loaded{};
+
+const char* pip_cfg_keys[3]{"lens_scale", "body", "z_offset"};
+
+xr_string pip_lower(const char* s)
+{
+    xr_string r(s ? s : "");
+    for (char& ch : r)
+        ch = (char)tolower((unsigned char)ch);
+    return r;
+}
+
+xr_string pip_trim(const xr_string& s)
+{
+    size_t b = 0, e = s.size();
+    while (b < e && (s[b] == ' ' || s[b] == '\t'))
+        ++b;
+    while (e > b && (s[e - 1] == ' ' || s[e - 1] == '\t' || s[e - 1] == '\r' || s[e - 1] == '\n'))
+        --e;
+    return s.substr(b, e - b);
+}
+
+void pip_cfg_path(string_path& fn) { FS.update_path(fn, "$game_config$", "pip_scopes.ltx"); }
+
+void pip_cfg_load()
+{
+    g_pip_cfg.clear();
+    g_pip_cfg_loaded = true;
+
+    string_path fn;
+    pip_cfg_path(fn);
+    if (!FS.exist(fn))
+    {
+        Msg("* [PiP cfg] brak %s - wszystkie bronie biora wartosci z konsoli", fn);
+        return;
+    }
+
+    CInifile ini(fn, TRUE, TRUE, FALSE);
+    for (const auto& item : ini.sections_ordered())
+    {
+        const CInifile::Sect* S = item.second;
+        if (!S)
+            continue;
+        SPipScopeCfg c;
+        if (S->line_exist("lens_scale"))
+            c.lens = clampr(ini.r_float(item.first, "lens_scale"), 1.f, 2.5f);
+        if (S->line_exist("body"))
+            c.body = clampr(ini.r_float(item.first, "body"), 0.f, 1.f);
+        if (S->line_exist("z_offset"))
+            c.z = clampr(ini.r_float(item.first, "z_offset"), -0.15f, 0.20f);
+        g_pip_cfg[pip_lower(item.first.c_str())] = c;
+    }
+    Msg("* [PiP cfg] wczytano %s: %u broni", fn, u32(g_pip_cfg.size()));
+}
+
+const SPipScopeCfg* pip_cfg_find(const CWeapon* w)
+{
+    if (!w || !ps_r_3dss_pip_cfg)
+        return nullptr;
+    if (!g_pip_cfg_loaded)
+        pip_cfg_load();
+    const auto it = g_pip_cfg.find(pip_lower(w->cNameSect().c_str()));
+    return (it == g_pip_cfg.end()) ? nullptr : &it->second;
+}
+
+CWeapon* pip_cfg_active_weapon()
+{
+    if (!g_pGameLevel)
+        return nullptr;
+    CActor* A = smart_cast<CActor*>(Level().CurrentEntity());
+    return A ? smart_cast<CWeapon*>(A->inventory().ActiveItem()) : nullptr;
+}
+
+// Zapis wartosci z konsoli do sekcji broni; reszta pliku (komentarze, inne bronie) zostaje bez zmian.
+bool pip_cfg_save(const char* sect_name)
+{
+    string_path fn;
+    pip_cfg_path(fn);
+    const xr_string sect = pip_lower(sect_name);
+
+    xr_vector<xr_string> lines;
+    if (FS.exist(fn))
+    {
+        IReader* R = FS.r_open(fn);
+        if (R)
+        {
+            string4096 buf;
+            while (!R->eof())
+            {
+                R->r_string(buf, sizeof(buf));
+                lines.emplace_back(buf);
+            }
+            FS.r_close(R);
+        }
+    }
+    if (lines.empty())
+    {
+        lines.emplace_back("; [PiP okular] osobne ustawienia lunet PiP dla kazdej broni");
+        lines.emplace_back("; sekcja = sekcja broni; brak klucza = wartosc z konsoli");
+        lines.emplace_back("");
+    }
+
+    char v[3][64];
+    xr_sprintf(v[0], "lens_scale = %.3f", clampr(ps_r_3dss_pip_lens_scale, 1.f, 2.5f));
+    xr_sprintf(v[1], "body = %.3f", clampr(ps_r_3dss_pip_eyecup_body, 0.f, 1.f));
+    xr_sprintf(v[2], "z_offset = %.3f", clampr(ps_r_3dss_pip_z_offset, -0.15f, 0.20f));
+
+    // znajdz sekcje
+    size_t head = size_t(-1), end = lines.size();
+    for (size_t i = 0; i < lines.size(); ++i)
+    {
+        const xr_string t = pip_trim(lines[i]);
+        if (t.empty() || t[0] != '[')
+            continue;
+        if (head != size_t(-1))
+        {
+            end = i;
+            break;
+        }
+        const size_t close = t.find(']');
+        if (close != xr_string::npos && pip_lower(t.substr(1, close - 1).c_str()) == sect)
+            head = i;
+    }
+
+    if (head == size_t(-1))
+    {
+        if (!pip_trim(lines.back()).empty())
+            lines.emplace_back("");
+        lines.emplace_back("[" + sect + "]");
+        for (const char* l : v)
+            lines.emplace_back(l);
+    }
+    else
+    {
+        // usun stare klucze z tej sekcji, nowe wstaw zaraz pod naglowkiem
+        xr_vector<xr_string> body_lines;
+        for (size_t i = head + 1; i < end; ++i)
+        {
+            const xr_string t = pip_trim(lines[i]);
+            const size_t eq = t.find('=');
+            bool ours = false;
+            if (eq != xr_string::npos && !t.empty() && t[0] != ';')
+            {
+                const xr_string key = pip_lower(pip_trim(t.substr(0, eq)).c_str());
+                for (const char* k : pip_cfg_keys)
+                    ours = ours || (key == k);
+            }
+            if (!ours)
+                body_lines.push_back(lines[i]);
+        }
+        xr_vector<xr_string> out(lines.begin(), lines.begin() + head + 1);
+        for (const char* l : v)
+            out.emplace_back(l);
+        out.insert(out.end(), body_lines.begin(), body_lines.end());
+        out.insert(out.end(), lines.begin() + end, lines.end());
+        lines.swap(out);
+    }
+
+    IWriter* W = FS.w_open(fn);
+    if (!W)
+    {
+        Msg("! [PiP cfg] nie mozna zapisac %s", fn);
+        return false;
+    }
+    for (const xr_string& l : lines)
+        W->w_string(l.c_str());
+    FS.w_close(W);
+    return true;
+}
+} // namespace
+
+// Co klatke z CActor::UpdateCL: wartosci efektywne dla renderu i narastanie skali po przylozeniu do oka.
+void PipScope_UpdateFrame(CWeapon* w, bool zoomed)
+{
+    float lens = ps_r_3dss_pip_lens_scale;
+    float body = ps_r_3dss_pip_eyecup_body;
+    if (const SPipScopeCfg* c = pip_cfg_find(w))
+    {
+        if (c->lens > 0.f)
+            lens = c->lens;
+        if (c->body >= 0.f)
+            body = c->body;
+    }
+    clamp(lens, 1.f, 2.5f);
+    clamp(body, 0.f, 1.f);
+
+    // [v4] Skala rosnie razem z ruchem broni do oka (od r_3dss_pip_lens_ramp czesci ruchu do konca)
+    // i maleje przy opuszczaniu - powiekszenie chowa sie w ruchu broni, nie dzieje sie po jego koncu.
+    float t = 0.f;
+    if (zoomed && w)
+    {
+        const float thr = clampr(ps_r_3dss_pip_lens_ramp, 0.f, 0.95f);
+        t = clampr((w->GetZRotatingFactor() - thr) / (1.f - thr), 0.f, 1.f);
+    }
+    const float r = t * t * (3.f - 2.f * t);
+
+    g_3dss_pip_aim_k = r;
+    g_3dss_pip_lens_scale_eff = 1.f + (lens - 1.f) * r;
+    g_3dss_pip_body_eff = body;
+}
+
+// [v4] PiP (obraz w szkle, powiekszenie, muszla, cien zrenicy) juz od r_3dss_pip_lens_ramp czesci ruchu broni do oka
+// i jeszcze w trakcie opuszczania. Przy opuszczaniu bron zeruje juz przyblizenie, wiec FOV lunety jest zapamietany.
+void PipScope_UpdateZoom(CWeapon* w, bool& zoomed, float& pip_fov)
+{
+    static const CWeapon* s_w{};
+    static float s_fov{};
+
+    if (!w || !w->IsScopeAttached() || !w->Is3dssEnabled())
+        return;
+
+    if (zoomed && pip_fov > 1.f)
+    {
+        s_w = w;
+        s_fov = pip_fov;
+        return;
+    }
+
+    const float f = w->GetZRotatingFactor();
+    if (zoomed || f <= clampr(ps_r_3dss_pip_lens_ramp, 0.f, 0.95f))
+        return;
+
+    float fov = 0.f;
+    if (w->IsZoomed())
+    {
+        fov = Core.Features.test(xrCore::Feature::ogse_wpn_zoom_system)
+            ? atanf(tanf(g_fov * (0.5f * PI / 180.f)) / w->GetZoomFactor()) / (0.5f * PI / 180.f)
+            : w->GetZoomFactor() * 0.75f;
+        clamp(fov, 2.f, g_fov);
+    }
+    else if (s_w == w)
+        fov = s_fov;
+
+    if (fov > 1.f)
+    {
+        zoomed = true;
+        pip_fov = fov;
+    }
+}
+
+float PipScope_ZOffset(const CWeapon* w)
+{
+    if (const SPipScopeCfg* c = pip_cfg_find(w); c && c->z > -50.f)
+        return c->z;
+    return ps_r_3dss_pip_z_offset;
+}
+
+// Komendy konsoli z xrRender_console.cpp: 0 = info, 1 = zapis, 2 = ponowne wczytanie
+void PipScopeCfg_Command(int what)
+{
+    if (what == 2)
+    {
+        pip_cfg_load();
+        return;
+    }
+
+    CWeapon* w = pip_cfg_active_weapon();
+    if (!w)
+    {
+        Msg("! [PiP cfg] brak broni w rekach");
+        return;
+    }
+    const shared_str sect_name = w->cNameSect(); // cNameSect() zwraca kopie
+    const char* sect = sect_name.c_str();
+
+    if (what == 1)
+    {
+        if (pip_cfg_save(sect))
+        {
+            pip_cfg_load();
+            Msg("* [PiP cfg] zapisano [%s]: lens_scale %.3f, body %.3f, z_offset %.3f", sect, ps_r_3dss_pip_lens_scale, ps_r_3dss_pip_eyecup_body,
+                ps_r_3dss_pip_z_offset);
+            if (!ps_r_3dss_pip_cfg)
+                Msg("* [PiP cfg] wlacz r_3dss_pip_cfg 1, zeby gra uzywala zapisanych wartosci");
+        }
+        return;
+    }
+
+    if (!g_pip_cfg_loaded)
+        pip_cfg_load();
+    const auto it = g_pip_cfg.find(pip_lower(sect));
+    if (it == g_pip_cfg.end())
+        Msg("* [PiP cfg] bron [%s]: brak w pip_scopes.ltx (wartosci z konsoli)", sect);
+    else
+    {
+        const SPipScopeCfg& c = it->second;
+        string64 a{"-"}, b{"-"}, z{"-"};
+        if (c.lens > 0.f)
+            xr_sprintf(a, "%.3f", c.lens);
+        if (c.body >= 0.f)
+            xr_sprintf(b, "%.3f", c.body);
+        if (c.z > -50.f)
+            xr_sprintf(z, "%.3f", c.z);
+        Msg("* [PiP cfg] bron [%s] w pip_scopes.ltx: lens_scale %s, body %s, z_offset %s", sect, a, b, z);
+    }
+    Msg("* [PiP cfg] teraz: lens_scale %.3f (powiekszenie %.0f%%), body %.3f, z_offset %.3f, r_3dss_pip_cfg %d", g_3dss_pip_lens_scale_eff,
+        g_3dss_pip_aim_k * 100.f, g_3dss_pip_body_eff, PipScope_ZOffset(w), ps_r_3dss_pip_cfg);
+}

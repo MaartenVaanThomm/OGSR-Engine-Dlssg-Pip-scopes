@@ -9,6 +9,7 @@
 #include "flod.h"
 #include "particlegroup.h"
 #include "FTreeVisual.h"
+#include "PipEyecup.h"
 #include "../xr_3da/x_ray.h"
 
 using namespace R_dsgraph;
@@ -244,6 +245,7 @@ void R_dsgraph_structure::r_dsgraph_insert_dynamic(IRenderable* root, dxRender_V
         {
             if (Is3dssZoomed)
             {
+                PipEyecup_OnLensInserted(pVisual, xform); // [PiP eyecup] srodek/os soczewki dla prawdziwej muszli ocznej
                 mapHUD.insert_anyway(EPS, _MatrixItemS({SSA, root, pVisual, xform, &*pVisual->shader->E[0]}));
                 mapScopeHUD.insert_anyway(dist_sqr, _MatrixItemS({SSA, root, pVisual, xform, &*pVisual->shader->E[1]}));
                 // Simp: этот костыль пусть работает только в OGSR GA, там прицелы с ним приемлемо выглядят.

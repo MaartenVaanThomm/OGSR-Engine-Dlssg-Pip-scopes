@@ -116,6 +116,10 @@ void CRenderTarget::u_setrt(CBackend& cmd_list, const ref_rt& _1, const ref_rt& 
 
 void CRenderTarget::u_setrt(CBackend& cmd_list, u32 W, u32 H, ID3DRenderTargetView* _1, ID3DRenderTargetView* _2, ID3DRenderTargetView* _3, ID3DDepthStencilView* zb)
 {
+    // [DLSS-G pacer v3] first bind of the shared backbuffer in a frame: deferred wait for the previous DLSS-G evaluation
+    if (_1 && cmd_list.context_id == CHW::IMM_CTX_ID && _1 == get_base_rt())
+        HW.m_dlssgBridge.BeforeBackbufferWrite();
+
     dwWidth[cmd_list.context_id] = W;
     dwHeight[cmd_list.context_id] = H;
 

@@ -129,7 +129,17 @@ void CHW::CreateSwapChain2(HWND hw)
     fullscreen_desc.RefreshRate = {0, 1};
 
     IDXGIFactory2* pFactory2{};
-    m_pAdapter->GetParent(IID_PPV_ARGS(& pFactory2));
+    m_pAdapter->GetParent(IID_PPV_ARGS(&pFactory2));
+
+    if (m_dlssgBridge.InitDevice(m_pAdapter, pDevice, d3d_contexts_pool[CHW::IMM_CTX_ID]) &&
+        m_dlssgBridge.CreateSwapChain(pFactory2, hw, desc, fullscreen_desc, &m_pSwapChain, &m_ChainDesc))
+    {
+        _RELEASE(pFactory2);
+        m_frameLatencyWaitableObject = nullptr;
+        return;
+    }
+
+    m_dlssgBridge.Destroy();
 
     IDXGISwapChain1* swapchain{};
     R_CHK(pFactory2->CreateSwapChainForHwnd(pDevice, hw, &desc, &fullscreen_desc, nullptr, &swapchain));
@@ -197,11 +207,13 @@ void CHW::CreateDevice(HWND m_hWnd)
 
     CreateSwapChain2(m_hWnd);
 
-    //// https://habr.com/ru/post/308980/
-    //IDXGIDevice1* pDeviceDXGI = nullptr;
-    //R_CHK(pDevice->QueryInterface(IID_PPV_ARGS(&pDeviceDXGI)));
-    //R_CHK(pDeviceDXGI->SetMaximumFrameLatency(1));
-    //_RELEASE(pDeviceDXGI);
+    // Enforce 1-frame maximum queue depth on D3D11 device for minimum input latency
+    IDXGIDevice1* pDeviceDXGI = nullptr;
+    if (SUCCEEDED(pDevice->QueryInterface(IID_PPV_ARGS(&pDeviceDXGI))) && pDeviceDXGI)
+    {
+        pDeviceDXGI->SetMaximumFrameLatency(1);
+        _RELEASE(pDeviceDXGI);
+    }
 
     _SHOW_REF("* CREATE: DeviceREF:", pDevice);
 
@@ -283,8 +295,12 @@ void CHW::DestroyDevice()
     BSManager.ClearStateArray();
     SSManager.ClearStateArray();
 
+    m_dlssgBridge.PreSwapChainRelease();
+
     _SHOW_REF("refCount:m_pSwapChain", m_pSwapChain);
     _RELEASE(m_pSwapChain);
+
+    m_dlssgBridge.Destroy();
 
     for (auto& id : d3d_contexts_pool)
     {
@@ -328,7 +344,7 @@ void CHW::ResetDevice(HWND m_hWnd)
     SelectResolution(desc.Width, desc.Height);
 
     CHK_DX(m_pSwapChain->ResizeTarget(&desc));
-    CHK_DX(m_pSwapChain->ResizeBuffers(cd.BufferCount, desc.Width, desc.Height, desc.Format, DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH | DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING | DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT));
+    ResizeSwapChainBuffers(desc.Width, desc.Height);
 
     SetFullscreenState(psDeviceFlags.test(rsFullscreen));
 
@@ -375,13 +391,14 @@ bool CHW::ThisInstanceIsGlobal() const
 
 void CHW::WaitOnSwapChain() const 
 { 
+    if (m_dlssgBridge.IsActive())
+    {
+        const_cast<CDx11DlssGBridge&>(m_dlssgBridge).OnFrameEndWait();
+        return;
+    }
     // https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitforsingleobject
-
-    /*
-       [in] dwMilliseconds
-
-       If dwMilliseconds is zero, the function does not enter a wait state if the object is not signaled; it always returns immediately.
-    */
+    if (!m_frameLatencyWaitableObject)
+        return;
 
     while (WaitForSingleObject(m_frameLatencyWaitableObject, 0))
     {
@@ -639,10 +656,59 @@ void CHW::ApplyWindowedMode()
     const u32 gameWidth = psCurrentVidMode[0];
     const u32 gameHeight = psCurrentVidMode[1];
 
-    CHK_DX(m_pSwapChain->ResizeBuffers(m_ChainDesc.BufferCount, gameWidth, gameHeight, m_ChainDesc.BufferDesc.Format, DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH | DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING | DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT));
-
-    m_ChainDesc.BufferDesc.Width = gameWidth;
-    m_ChainDesc.BufferDesc.Height = gameHeight;
+    if (!m_dlssgBridge.IsActive() ||
+        m_ChainDesc.BufferDesc.Width != gameWidth ||
+        m_ChainDesc.BufferDesc.Height != gameHeight)
+    {
+        ResizeSwapChainBuffers(gameWidth, gameHeight);
+    }
 
     UpdateWindowProps(Device.m_hWnd);
+}
+
+HRESULT CHW::AcquireBackBufferSurface(ID3D11Texture2D** ppSurface)
+{
+    if (m_dlssgBridge.IsActive())
+    {
+        return m_dlssgBridge.AcquireBackBufferD3D11(ppSurface);
+    }
+    return m_pSwapChain->GetBuffer(0, IID_PPV_ARGS(ppSurface));
+}
+
+void CHW::PresentSwapChain(u32 syncInterval, u32 flags)
+{
+    if (!m_pSwapChain)
+        return;
+
+    if (m_dlssgBridge.IsActive())
+    {
+        m_dlssgBridge.Present(syncInterval, flags);
+        return;
+    }
+
+    m_pSwapChain->Present(syncInterval, flags);
+}
+
+void CHW::ResizeSwapChainBuffers(u32 width, u32 height)
+{
+    if (!m_pSwapChain)
+        return;
+
+    if (m_dlssgBridge.IsActive())
+    {
+        CHK_DX(m_dlssgBridge.ResizeBuffers(width, height, &m_ChainDesc));
+        m_ChainDesc.BufferDesc.Width = width;
+        m_ChainDesc.BufferDesc.Height = height;
+        return;
+    }
+
+    CHK_DX(m_pSwapChain->ResizeBuffers(
+        m_ChainDesc.BufferCount,
+        width,
+        height,
+        m_ChainDesc.BufferDesc.Format,
+        DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH | DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING | DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT));
+
+    m_ChainDesc.BufferDesc.Width = width;
+    m_ChainDesc.BufferDesc.Height = height;
 }

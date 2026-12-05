@@ -168,7 +168,7 @@ void CRender::main_pass_dynamic(R_dsgraph_structure& dsgraph, bool fill_lights)
     std::sort(lstRenderables.begin(), lstRenderables.end(), pred_sp_sort);
 
     // Determine visibility for dynamic part of scene
-    if (dsgraph.phase == PHASE_NORMAL)
+    if (dsgraph.phase == PHASE_NORMAL && !m_bRenderingPipScope)
     {
         // update light-vis for current entity / actor
         CObject* O = g_pGameLevel->CurrentViewEntity();
@@ -254,7 +254,7 @@ void CRender::main_pass_dynamic(R_dsgraph_structure& dsgraph, bool fill_lights)
         }
     }
 
-    if (g_pGameLevel && g_hud)
+    if (g_pGameLevel && g_hud && !m_bRenderingPipScope)
     {
         if (dsgraph.phase == PHASE_NORMAL)
         {
@@ -300,13 +300,17 @@ void CRender::Render()
 
     constexpr float temporalCameraCutDistance = 5.f;
     constexpr float temporalCameraCutDirectionDot = 0.25f;
-    if (Device.vCameraPosition.distance_to_sqr(Device.vCameraPositionSaved) > _sqr(temporalCameraCutDistance) ||
-        Device.vCameraDirection.dotproduct(Device.vCameraDirectionSaved) < temporalCameraCutDirectionDot)
+    if (m_bRenderingPipScope)
+        ApplyPipScissor(cmd_list, true);
+
+    if (!m_bRenderingPipScope &&
+        (Device.vCameraPosition.distance_to_sqr(Device.vCameraPositionSaved) > _sqr(temporalCameraCutDistance) ||
+         Device.vCameraDirection.dotproduct(Device.vCameraDirectionSaved) < temporalCameraCutDirectionDot))
     {
         Target->ResetTemporalHistory();
     }
 
-    if (ps_r_pp_aa_mode == DLSS || ps_r_pp_aa_mode == FSR3 || ps_r_pp_aa_mode == TAA || ps_r2_ls_flags.test(R2FLAG_DBG_TAA_JITTER_ENABLE))
+    if (!m_bRenderingPipScope && (ps_r_pp_aa_mode == DLSS || ps_r_pp_aa_mode == FSR3 || ps_r_pp_aa_mode == TAA || ps_r2_ls_flags.test(R2FLAG_DBG_TAA_JITTER_ENABLE)))
     {
         const u32 renderWidth = Target->GetRenderWidth();
         const u32 renderHeight = Target->GetRenderHeight();
@@ -374,6 +378,7 @@ void CRender::Render()
 
     const light_Package& LP_normal = Lights.package;
 
+    if (!m_bRenderingPipScope)
     {
         PIX_EVENT(DEFER_TEST_LIGHT_VIS);
 
@@ -396,8 +401,9 @@ void CRender::Render()
         // level
         Target->phase_scene_begin(cmd_list);
         dsgraph.r_dsgraph_render_lods();
-        if (Details)
+        if (Details && (!m_bRenderingPipScope || ps_r_3dss_pip_details))
             Details->Render(cmd_list);
+        if (!m_bRenderingPipScope)
         {
             {
                 PIX_EVENT(copy_zbuffer_scope);
@@ -439,18 +445,43 @@ void CRender::Render()
     }
 
     {
-        //	TODO: DX10: Implement DX10 rain.
+        //	Default: independent native r_rain.sync() per pass (4x sharper roof occlusion in PiP, 100% vanilla in main)
         PIX_EVENT(DEFER_RAIN);
+        if (!m_bRenderingPipScope && ps_r_3dss_pip_share_rain && m_bPipRainReady)
+        {
+            r_rain.apply_only(cmd_list);
+            m_bPipRainReady = false;
+        }
+        else
+        {
         r_rain.sync();
+            if (m_bRenderingPipScope)
+            {
+                m_bPipRainReady = (ps_r_3dss_pip_share_rain != 0) && r_rain.last_active;
+                ApplyPipScissor(cmd_list, true);
+            }
+        }
     }
 
-    // Directional light - fucking sun
+    // Directional light - fucking sun (default: independent native r_sun.sync() per pass for rock-solid global lighting)
     if (bSUN)
     {
         PIX_EVENT(DEFER_SUN);
         stats.l_visible++;
+        if (!m_bRenderingPipScope && ps_r_3dss_pip_share_sun && m_bPipSunShadowsReady)
+        {
+            r_sun.accumulate_only(cmd_list);
+            r_sun.o.active = false;
+            m_bPipSunShadowsReady = false;
+        }
+        else
         {
             r_sun.sync();
+            if (m_bRenderingPipScope)
+            {
+                m_bPipSunShadowsReady = (ps_r_3dss_pip_share_sun != 0) && r_sun.last_active;
+                ApplyPipScissor(cmd_list, true);
+            }
         }
         Target->accum_direct_blend(cmd_list);
     }
@@ -469,7 +500,7 @@ void CRender::Render()
         cmd_list.set_CullMode(CULL_CCW);
         cmd_list.set_ColorWriteEnable();
 
-        if (ps_r2_ls_flags.test(R2FLAG_SSFX_BLOOM))
+        if (!m_bRenderingPipScope && ps_r2_ls_flags.test(R2FLAG_SSFX_BLOOM))
         {
             dsgraph.r_dsgraph_render_emissive(false);
 
@@ -484,8 +515,8 @@ void CRender::Render()
         }
     }
 
-    // Update incremental shadowmap-visibility solver
-    if (!Lights_LastFrame.empty() && !ps_r2_ls_flags_ext.test(R2FLAGEXT_DISABLE_SMAPVIS))
+    // Update incremental shadowmap-visibility solver (only in main pass!)
+    if (!m_bRenderingPipScope && !Lights_LastFrame.empty() && !ps_r2_ls_flags_ext.test(R2FLAGEXT_DISABLE_SMAPVIS))
     {
         ZoneScopedN("Lights_LastFrame/flushoccq");
 
@@ -529,8 +560,14 @@ void CRender::Render()
     if (Details)
         Details->Clear();
 
-    // wait occ results for next frame lights
+    // wait occ results for next frame lights (only in main 68-deg pass!)
+    if (!m_bRenderingPipScope)
+    {
     LP_normal.vis_update();
+        m_bPipScopeReady = false;
+        m_bPipSunShadowsReady = false;
+        m_bPipRainReady = false;
+    }
 
     VERIFY(0 == mapDistort.size());
 }

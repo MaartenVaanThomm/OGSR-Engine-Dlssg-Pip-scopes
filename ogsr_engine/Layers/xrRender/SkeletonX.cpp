@@ -9,6 +9,15 @@
 #include "SkeletonCustom.h"
 #include "../../xr_3da/fmesh.h"
 #include "../../xrCDB/cl_intersect.h"
+#include "PipEyecup.h"
+#include <mutex>
+#include <atomic>
+
+namespace
+{
+// [PiP eyecup v2] ustawia pip_eyecup_d dla biezacego drawa (definicja na koncu pliku)
+void pec_set_draw_constant(CBackend& cmd_list, const CSkeletonX* X);
+} // namespace
 
 //////////////////////////////////////////////////////////////////////
 // Body Part
@@ -63,6 +72,7 @@ void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iO
 {
     Parent->StoreVisualMatrix(cmd_list.xforms.m_w);
     cmd_list.set_xform_world_old(Parent->mOldWorldMartrix);
+    pec_set_draw_constant(cmd_list, this); // [PiP eyecup v2] czy ten draw to korpus lunety (SUSAT, od v6 takze PSO)
 
     cmd_list.stat.r.s_dynamic.add(vCount);
     switch (RenderMode)
@@ -574,4 +584,1147 @@ void CSkeletonX::_DuplicateIndices(const char* N, IReader* data)
     //u32 size = iCount * 2;
     //u32 crc = crc32(data->pointer(), size);
     m_Indices.create(iCount, (u16*)data->pointer());
+}
+
+//////////////////////////////////////////////////////////////////////
+// [PiP eyecup] PiP 3D okular - patrz PipEyecup.h
+//////////////////////////////////////////////////////////////////////
+namespace
+{
+struct SPipVert
+{
+    Fvector P; // pozycja w przestrzeni bind modelu
+    float u, v;
+    u32 nb; // liczba kosci
+    u16 bone[4];
+    float w[4];
+};
+
+void pip_vert(const vertBoned1W& s, SPipVert& d)
+{
+    d.P = s.P;
+    d.u = s.u;
+    d.v = s.v;
+    d.nb = 1;
+    d.bone[0] = u16(s.matrix);
+    d.w[0] = 1.f;
+}
+void pip_vert(const vertBoned2W& s, SPipVert& d)
+{
+    d.P = s.P;
+    d.u = s.u;
+    d.v = s.v;
+    d.nb = 2;
+    d.bone[0] = s.matrix0;
+    d.bone[1] = s.matrix1;
+    d.w[0] = 1.f - s.w; // jak vertHW_2W::get_pos_bones: lerp(P0, P1, w)
+    d.w[1] = s.w;
+}
+void pip_vert(const vertBoned3W& s, SPipVert& d)
+{
+    d.P = s.P;
+    d.u = s.u;
+    d.v = s.v;
+    d.nb = 3;
+    for (u32 i = 0; i < 3; ++i)
+        d.bone[i] = s.m[i];
+    d.w[0] = s.w[0];
+    d.w[1] = s.w[1];
+    d.w[2] = 1.f - s.w[0] - s.w[1];
+}
+void pip_vert(const vertBoned4W& s, SPipVert& d)
+{
+    d.P = s.P;
+    d.u = s.u;
+    d.v = s.v;
+    d.nb = 4;
+    for (u32 i = 0; i < 4; ++i)
+        d.bone[i] = s.m[i];
+    d.w[0] = s.w[0];
+    d.w[1] = s.w[1];
+    d.w[2] = s.w[2];
+    d.w[3] = 1.f - s.w[0] - s.w[1] - s.w[2];
+}
+
+u16 pip_dominant_bone(const SPipVert& v)
+{
+    u32 best = 0;
+    for (u32 i = 1; i < v.nb; ++i)
+        if (v.w[i] > v.w[best])
+            best = i;
+    return v.bone[best];
+}
+} // namespace
+
+bool CSkeletonX::PipLensFit(Fvector& c, Fvector& du, Fvector& dv, u16& bone, float& rms)
+{
+    // Najmniejsze kwadraty: P = c + (u - 0.5) * du + (v - 0.5) * dv  (mapowanie planarne tarczy soczewki)
+    double M[3][3]{}, B[3][3]{};
+    u32 used{};
+    xr_vector<std::pair<u16, u32>> votes;
+
+    const auto for_each_vertex = [this](auto&& body) {
+        SPipVert pv;
+        for (u32 i = 0, n = Vertices1W.size(); i < n; ++i)
+        {
+            pip_vert(Vertices1W[i], pv);
+            body(pv);
+        }
+        for (u32 i = 0, n = Vertices2W.size(); i < n; ++i)
+        {
+            pip_vert(Vertices2W[i], pv);
+            body(pv);
+        }
+        for (u32 i = 0, n = Vertices3W.size(); i < n; ++i)
+        {
+            pip_vert(Vertices3W[i], pv);
+            body(pv);
+        }
+        for (u32 i = 0, n = Vertices4W.size(); i < n; ++i)
+        {
+            pip_vert(Vertices4W[i], pv);
+            body(pv);
+        }
+    };
+
+    for_each_vertex([&](const SPipVert& pv) {
+        if (pv.u <= 1.5f) // nakladka 2D korpusu ma u > 1.5 (jak w 3dss_*.gs)
+        {
+            const double x[3] = {1.0, double(pv.u) - 0.5, double(pv.v) - 0.5};
+            for (int i = 0; i < 3; ++i)
+            {
+                for (int j = 0; j < 3; ++j)
+                    M[i][j] += x[i] * x[j];
+                B[i][0] += x[i] * pv.P.x;
+                B[i][1] += x[i] * pv.P.y;
+                B[i][2] += x[i] * pv.P.z;
+            }
+            const u16 b = pip_dominant_bone(pv);
+            auto it = std::find_if(votes.begin(), votes.end(), [b](const std::pair<u16, u32>& e) { return e.first == b; });
+            if (it == votes.end())
+                votes.emplace_back(b, 1u);
+            else
+                ++it->second;
+            ++used;
+        }
+    });
+
+    rms = -1.f; // brak wierzcholkow tarczy (np. sama nakladka 2D korpusu)
+    if (used < 6)
+        return false;
+
+    const double det = M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1]) - M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0]) +
+        M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0]);
+    if (std::abs(det) < 1e-12)
+        return false;
+
+    double I[3][3];
+    I[0][0] = (M[1][1] * M[2][2] - M[1][2] * M[2][1]) / det;
+    I[0][1] = (M[0][2] * M[2][1] - M[0][1] * M[2][2]) / det;
+    I[0][2] = (M[0][1] * M[1][2] - M[0][2] * M[1][1]) / det;
+    I[1][0] = (M[1][2] * M[2][0] - M[1][0] * M[2][2]) / det;
+    I[1][1] = (M[0][0] * M[2][2] - M[0][2] * M[2][0]) / det;
+    I[1][2] = (M[0][2] * M[1][0] - M[0][0] * M[1][2]) / det;
+    I[2][0] = (M[1][0] * M[2][1] - M[1][1] * M[2][0]) / det;
+    I[2][1] = (M[0][1] * M[2][0] - M[0][0] * M[2][1]) / det;
+    I[2][2] = (M[0][0] * M[1][1] - M[0][1] * M[1][0]) / det;
+
+    Fvector S[3];
+    for (int i = 0; i < 3; ++i)
+    {
+        double s[3]{};
+        for (int k = 0; k < 3; ++k)
+            for (int a = 0; a < 3; ++a)
+                s[a] += I[i][k] * B[k][a];
+        S[i].set(float(s[0]), float(s[1]), float(s[2]));
+    }
+    c = S[0];
+    du = S[1];
+    dv = S[2];
+
+    u32 best_votes{};
+    for (const auto& [b, n] : votes)
+        if (n > best_votes)
+        {
+            best_votes = n;
+            bone = b;
+        }
+
+    double err{};
+    for_each_vertex([&](const SPipVert& pv) {
+        if (pv.u <= 1.5f)
+        {
+            Fvector f;
+            f.mad(c, du, pv.u - 0.5f).mad(dv, pv.v - 0.5f);
+            err += double(f.distance_to_sqr(pv.P));
+        }
+    });
+    rms = float(std::sqrt(err / double(used)));
+    return true;
+}
+
+void CSkeletonX::PipGatherPosed(xr_vector<Fvector>& out)
+{
+    if (!Parent)
+        return;
+    const u16 bone_count = Parent->LL_BoneCount();
+    const auto add = [&](const SPipVert& pv) {
+        Fvector p{}, t;
+        bool ok = true;
+        for (u32 k = 0; k < pv.nb; ++k)
+        {
+            if (pv.bone[k] >= bone_count)
+            {
+                ok = false;
+                break;
+            }
+            Parent->LL_GetTransform_R(pv.bone[k]).transform_tiny(t, pv.P);
+            p.mad(t, pv.w[k]);
+        }
+        if (ok)
+            out.push_back(p);
+    };
+    SPipVert pv;
+    for (u32 i = 0, n = Vertices1W.size(); i < n; ++i)
+    {
+        pip_vert(Vertices1W[i], pv);
+        add(pv);
+    }
+    for (u32 i = 0, n = Vertices2W.size(); i < n; ++i)
+    {
+        pip_vert(Vertices2W[i], pv);
+        add(pv);
+    }
+    for (u32 i = 0, n = Vertices3W.size(); i < n; ++i)
+    {
+        pip_vert(Vertices3W[i], pv);
+        add(pv);
+    }
+    for (u32 i = 0, n = Vertices4W.size(); i < n; ++i)
+    {
+        pip_vert(Vertices4W[i], pv);
+        add(pv);
+    }
+}
+
+const void* CSkeletonX::PipDataKey(u32& count)
+{
+    if ((count = Vertices1W.size()) != 0)
+        return *Vertices1W;
+    if ((count = Vertices2W.size()) != 0)
+        return *Vertices2W;
+    if ((count = Vertices3W.size()) != 0)
+        return *Vertices3W;
+    if ((count = Vertices4W.size()) != 0)
+        return *Vertices4W;
+    return nullptr;
+}
+
+extern float g_3dss_pip_lens_scale_eff; // [PiP okular v3] xrGame\Weapon.cpp: konsola albo config broni, z narastaniem
+extern float g_3dss_pip_body_eff; // [PiP okular v3] xrGame\Weapon.cpp: r_3dss_pip_eyecup_body albo body z configu broni
+extern float g_3dss_pip_aim_k; // [PiP okular v4] xrGame\Weapon.cpp: postep ruchu broni do oka 0..1
+
+namespace
+{
+struct SPecCalib
+{
+    const void* key{};
+    u32 count{};
+    u32 used_stamp{};
+    bool ok{};
+    u16 bone{};
+    Fvector c{}, du{}, dv{}, n{}; // przestrzen bind; n wskazuje strone oka
+    float h_rim{0.25f}; // tylna krawedz muszli [R od srodka soczewki, + w strone oka]
+    float rho_cup{1.25f}; // promien zewnetrzny pierscienia muszli [R]
+    float rho_tube{1.1f}; // promien tuby przed pierscieniem [R]
+    float h_ring{0.45f}; // poczatek pierscienia (od strony obudowy) [R]
+    float rho_in{1.f}; // promien otworu muszli przy krawedzi [R]
+    float h_face{-1.f}; // sciana obudowy, z ktorej wychodzi muszla [R]
+    u32 body_cnt{}; // [v2] podmeshe korpusu lunety (te, w ktorych lezy pierscien muszli)
+    u16 body_idx[4]{}; // [v2] indeksy w CKinematics::children (takie same w kazdej kopii modelu)
+};
+
+struct SPecFrame
+{
+    u32 frame{u32(-1)};
+    Fvector c_w{}, n_w{}; // swiat HUD-a
+    Fvector du_w{}, dv_w{}; // [v3] osie u/v szkla w swiecie HUD-a (cien zrenicy)
+    float R{}, K{};
+    Fvector4 s{}, t{};
+    Fvector4 b{}, d{}; // [v2] stale korpusu: pip_eyecup_b (binder) i pip_eyecup_d (per draw)
+    u32 body_cnt{};
+    const CSkeletonX* body[4]{}; // [v2] podmeshe korpusu w biezacej kopii modelu HUD
+};
+
+struct SPecView
+{
+    u32 frame{u32(-1)}; // klatka, dla ktorej policzono v[]
+    bool had_reg{}; // czy v[] policzono juz po rejestracji soczewki w tej klatce
+    Fvector4 v[PEC_COUNT]{};
+    bool cur_ok{}, last_ok{};
+    u32 cur_frame{u32(-1)}, last_frame{u32(-1)};
+    Fvector4 cur_c{}, cur_a{}, last_c{}, last_a{}; // biezaca i poprzednia klatka (wektory ruchu)
+    u32 pupil_frame{u32(-1)}; // [v3] klatka, w ktorej policzono cien zrenicy
+    bool pupil_ok{};
+    Fvector2 pupil_base{}; // [v4] stale przesuniecie oka (ustawienie broni), znika powoli
+    Fvector2 cam_w{}; // [v4] wygladzony obrot kamery [rad/s] w osiach ekranu
+    Fvector2 cam_v{}; // [v4b] wygladzona predkosc kamery [m/s] w osiach ekranu
+    Fvector2 cov_x{}, cov_v{}; // [v5] zakrycie od ruchu: wektor (dlugosc = czesc powierzchni szkla 0..1, kierunek przesuniecia pola) i jego predkosc
+    Fvector2 geo_s{}, geo_v{}; // [v5] przesuniecie pola od prawdziwego polozenia oka wzgledem osi szkla [R] i jego predkosc
+    float info_cov_max{}, info_w_max{}, info_v_max{}, info_i_max{}; // [v5] szczyty dla r_3dss_pip_pupil_info
+    float info_cov{}; // [v5] biezace zakrycie
+    Fvector cam_pos{}, cam_dir{}, cam_vel{}; // [v4] kamera z poprzedniej klatki
+    Fvector4 pupil_p{};
+};
+
+std::mutex g_pec_lock;
+xr_vector<SPecCalib> g_pec_cache;
+u32 g_pec_stamp{};
+SPecFrame g_pec_reg;
+SPecView g_pec_view;
+std::atomic<u32> g_pec_draw_frame{u32(-1)}; // [v2] klatka, w ktorej stan per-draw (g_pec_reg.body/d) jest gotowy
+
+// [v6] lunety z prawdziwa muszla rosnaca ze szklem i cieniem zrenicy: rodzina SUSAT i PSO (ta sama regula co w 3dss.s:
+// soczewka "wpn_3dss_susat" -> 3dss_reticle_susat, "wpn_3dss_pso1" -> 3dss_reticle_pso; G36/F2000 maja wlasne tekstury)
+bool pec_is_eyecup_scope(const shared_str& tex)
+{
+    if (!tex.size())
+        return false;
+    char low[512];
+    u32 i = 0;
+    for (const char* s = tex.c_str(); *s && i + 1 < sizeof(low); ++s, ++i)
+        low[i] = char(tolower(u8(*s)));
+    low[i] = 0;
+    return strstr(low, "susat") != nullptr || strstr(low, "3dss_pso") != nullptr;
+}
+
+bool pec_is_scope_lense(dxRender_Visual* v)
+{
+    if (!v || !v->shader._get())
+        return false;
+    const ShaderElement* e = v->shader->E[0]._get();
+    return e && e->flags.iScopeLense;
+}
+
+void pec_calibrate(SPecCalib& cal, CSkeletonX* X, const Fmatrix& xform)
+{
+    cal.ok = false;
+    CKinematics* Kin = X->PipGetParent();
+    if (!Kin)
+        return;
+
+    float rms{};
+    if (!X->PipLensFit(cal.c, cal.du, cal.dv, cal.bone, rms) || cal.bone >= Kin->LL_BoneCount())
+    {
+        if (rms >= 0.f) // nakladka 2D korpusu (u > 1.5) to nie blad
+            Msg("! [PiP eyecup] %s: nie udalo sie dopasowac soczewki 3DSS", X->PipModelName());
+        return;
+    }
+
+    Fvector n;
+    n.crossproduct(cal.du, cal.dv);
+    const float R_bind = 0.25f * (cal.du.magnitude() + cal.dv.magnitude());
+    if (n.magnitude() < EPS_S || R_bind < EPS_S)
+        return;
+    n.normalize();
+
+    // Soczewka w aktualnej pozie (przestrzen modelu)
+    const Fmatrix& Rb = Kin->LL_GetTransform_R(cal.bone);
+    Fvector cp, np, dup, dvp;
+    Rb.transform_tiny(cp, cal.c);
+    Rb.transform_dir(np, n);
+    np.normalize_safe();
+    Rb.transform_dir(dup, cal.du);
+    Rb.transform_dir(dvp, cal.dv);
+    const float Rp = 0.25f * (dup.magnitude() + dvp.magnitude());
+    if (Rp < EPS_S)
+        return;
+
+    // Os ma wskazywac oko: pozycja kamery HUD-a przeniesiona do przestrzeni modelu
+    Fmatrix iv, ix;
+    if (!iv.invert_b(Device.mView_hud) || !ix.invert_b(xform))
+        return;
+    Fvector eye_m;
+    ix.transform_tiny(eye_m, iv.c);
+    Fvector to_eye;
+    to_eye.sub(eye_m, cp);
+    if (to_eye.dotproduct(np) < 0.f)
+    {
+        n.invert();
+        np.invert();
+    }
+    cal.n = n;
+
+    // Wierzcholki pozostalych czesci modelu (bez soczewki i nakladki 2D) w ukladzie soczewki, jednostki R
+    static xr_vector<Fvector> pts;
+    pts.clear();
+    struct SChildRange
+    {
+        u16 idx;
+        u32 beg, end;
+    };
+    static xr_vector<SChildRange> ranges; // [v2] ktore wierzcholki pochodza z ktorego podmeshu
+    ranges.clear();
+    u16 child_idx = 0;
+    for (dxRender_Visual* ch : Kin->children)
+    {
+        const u16 ci = child_idx++;
+        if (pec_is_scope_lense(ch))
+            continue;
+        CSkeletonX* S = dynamic_cast<CSkeletonX*>(ch);
+        if (S)
+        {
+            const u32 beg = u32(pts.size());
+            S->PipGatherPosed(pts);
+            ranges.push_back({ci, beg, u32(pts.size())});
+        }
+    }
+
+    Fvector e1, e2;
+    const Fvector ref = (_abs(np.y) < 0.9f) ? Fvector{0.f, 1.f, 0.f} : Fvector{1.f, 0.f, 0.f};
+    e1.crossproduct(np, ref).normalize();
+    e2.crossproduct(np, e1);
+
+    struct SL
+    {
+        float h, rho;
+        int sec;
+    };
+    static xr_vector<SL> L;
+    L.clear();
+    L.reserve(pts.size());
+    for (const Fvector& p : pts)
+    {
+        Fvector d;
+        d.sub(p, cp);
+        const float h = d.dotproduct(np);
+        Fvector q;
+        q.mad(d, np, -h);
+        const float ang = atan2f(q.dotproduct(e2), q.dotproduct(e1));
+        L.push_back({h / Rp, q.magnitude() / Rp, iFloor((ang + PI) / PI_MUL_2 * 8.f) & 7});
+    }
+
+    // Przekroje co 0.05R wzdluz osi, w 8 kierunkach wokol osi: najwiekszy i najmniejszy promien.
+    // Przekroj jest "osiowy", gdy cos jest w co najmniej 5 kierunkach (muszla, tuba),
+    // a nie tylko z jednej strony (daszek, montaz, kolba). Promien przekroju = mediana kierunkow.
+    constexpr float BS = 0.05f, HMIN = -6.f, HMAX = 4.f;
+    constexpr int NB = 200;
+    static float smax[NB][8], smin[NB][8], bhmin[NB], bhmax[NB];
+    for (int b = 0; b < NB; ++b)
+    {
+        for (int s = 0; s < 8; ++s)
+        {
+            smax[b][s] = -1.f;
+            smin[b][s] = 9.f;
+        }
+        bhmin[b] = 9.f;
+        bhmax[b] = -9.f;
+    }
+    for (const SL& l : L)
+    {
+        if (l.rho >= 2.3f || l.h < HMIN || l.h >= HMAX)
+            continue;
+        const int b = iFloor((l.h - HMIN) / BS);
+        if (b < 0 || b >= NB)
+            continue;
+        smax[b][l.sec] = _max(smax[b][l.sec], l.rho);
+        smin[b][l.sec] = _min(smin[b][l.sec], l.rho);
+        bhmin[b] = _min(bhmin[b], l.h);
+        bhmax[b] = _max(bhmax[b], l.h);
+    }
+    const auto bin_h = [&](int b) { return HMIN + float(b) * BS; };
+    const auto sectors = [&](int b) {
+        int c = 0;
+        for (int s = 0; s < 8; ++s)
+            c += (smax[b][s] >= 0.f) ? 1 : 0;
+        return c;
+    };
+    const auto axial = [&](int b) { return sectors(b) >= 5; };
+    const auto median_of = [](float* v, int c) {
+        std::sort(v, v + c);
+        return v[(c - 1) / 2];
+    };
+    const auto env = [&](int b) {
+        float v[8];
+        int c = 0;
+        for (int s = 0; s < 8; ++s)
+            if (smax[b][s] >= 0.f)
+                v[c++] = smax[b][s];
+        return c ? median_of(v, c) : -1.f;
+    };
+    const auto inner = [&](int b) {
+        float v[8];
+        int c = 0;
+        for (int s = 0; s < 8; ++s)
+            if (smin[b][s] > 0.6f && smin[b][s] < 9.f)
+                v[c++] = smin[b][s];
+        return c ? median_of(v, c) : -1.f;
+    };
+
+    // 1. tylna krawedz muszli: najdalej w strone oka polozony przekroj osiowy
+    int b_rim = -1;
+    for (int b = NB - 1; b >= 0 && b_rim < 0; --b)
+        if (axial(b) && env(b) <= 2.2f && bin_h(b) <= 4.f)
+            b_rim = b;
+    if (b_rim < 0)
+    {
+        Msg("! [PiP eyecup] %s: nie znaleziono muszli wokol soczewki", X->PipModelName());
+        return;
+    }
+    const float h_rim = bhmax[b_rim];
+
+    // 2. promien zewnetrzny pierscienia: najszerszy przekroj osiowy do 0.4R od krawedzi
+    float r_ring = 0.f;
+    for (int b = b_rim; b >= 0 && bin_h(b + 1) >= h_rim - 0.4f; --b)
+        if (axial(b))
+            r_ring = _max(r_ring, env(b));
+    clamp(r_ring, 1.02f, 2.2f);
+
+    // 3. pierscien: idac do przodu, dopoki przekroje osiowe sa tak szerokie jak pierscien
+    int b_top = -1;
+    for (int b = b_rim; b >= 0 && bin_h(b + 1) >= h_rim - 0.4f && b_top < 0; --b)
+        if (axial(b) && env(b) >= r_ring - 0.06f)
+            b_top = b;
+    int b_low = (b_top >= 0) ? b_top : b_rim;
+    for (int b = b_low - 1; b >= 0 && bin_h(b) >= h_rim - 1.f; --b)
+    {
+        if (!axial(b))
+            continue;
+        if (env(b) >= r_ring - 0.06f)
+            b_low = b;
+        else
+            break;
+    }
+    const float h_ring = bhmin[b_low] - 0.02f;
+
+    // 4. tuba przed pierscieniem (do 2R)
+    float r_tube = -1.f;
+    for (int b = 0; b < NB; ++b)
+        if (axial(b) && bin_h(b + 1) <= h_ring && bin_h(b) >= h_ring - 2.f)
+            r_tube = _max(r_tube, env(b));
+    if (r_tube < 0.f)
+        r_tube = r_ring;
+    r_tube = clampr(r_tube, 0.9f, r_ring);
+
+    // 5. otwor muszli: najmniejszy promien wewnetrzny przekrojow od pierscienia do krawedzi
+    float rho_in = flt_max;
+    for (int b = b_low; b <= b_rim; ++b)
+        if (axial(b))
+        {
+            const float v = inner(b);
+            if (v > 0.f)
+                rho_in = _min(rho_in, v);
+        }
+    if (rho_in == flt_max)
+        rho_in = 1.f;
+
+    // 6. sciana obudowy: idac do przodu od pierscienia, pierwszy przekroj, w ktorym cos
+    //    szerszego niz pierscien otacza os z co najmniej 3 z 8 stron
+    static u8 wmask[NB];
+    static float wmax[NB];
+    for (int b = 0; b < NB; ++b)
+    {
+        wmask[b] = 0;
+        wmax[b] = -flt_max;
+    }
+    const float thr = r_ring * 1.1f + 0.05f;
+    for (const SL& l : L)
+    {
+        if (l.rho <= thr || l.rho >= 2.6f || l.h < HMIN || l.h >= HMAX)
+            continue;
+        const int b = iFloor((l.h - HMIN) / BS);
+        if (b < 0 || b >= NB)
+            continue;
+        wmask[b] |= u8(1u << l.sec);
+        wmax[b] = _max(wmax[b], l.h);
+    }
+    float h_face = h_ring - 1.5f;
+    bool face_found = false;
+    for (int b = iFloor((h_ring - HMIN) / BS) - 1; b >= 0 && !face_found; --b)
+    {
+        const u32 m = u32(wmask[b]) | (b > 0 ? u32(wmask[b - 1]) : 0u);
+        u32 cnt = 0;
+        for (u32 bit = m; bit; bit &= bit - 1)
+            ++cnt;
+        if (cnt >= 3)
+        {
+            h_face = (wmax[b] > -flt_max) ? wmax[b] : wmax[b - 1];
+            face_found = true;
+        }
+    }
+    h_face = _min(h_face, h_ring - 0.05f);
+
+    // 7. [v2] korpus lunety: podmeshe, w ktorych lezy pierscien muszli
+    cal.body_cnt = 0;
+    u32 body_verts = 0;
+    char body_list[64]{};
+    int body_pos = 0;
+    for (const SChildRange& r : ranges)
+    {
+        u32 hits = 0;
+        for (u32 i = r.beg; i < r.end && i < L.size(); ++i)
+        {
+            const SL& l = L[i];
+            if (l.h >= h_ring - 0.02f && l.h <= h_rim + 0.02f && l.rho > 0.9f * rho_in && l.rho < r_ring + 0.1f)
+                ++hits;
+        }
+        if (hits >= 8 && cal.body_cnt < 4)
+        {
+            cal.body_idx[cal.body_cnt++] = r.idx;
+            body_verts += r.end - r.beg;
+            const int w = snprintf(body_list + body_pos, sizeof(body_list) - body_pos, "%s%u", body_pos ? "," : "", u32(r.idx));
+            if (w > 0 && body_pos + w < int(sizeof(body_list)))
+                body_pos += w;
+        }
+    }
+
+    cal.h_rim = h_rim;
+    cal.rho_cup = r_ring;
+    cal.rho_tube = r_tube;
+    cal.h_ring = h_ring;
+    cal.rho_in = rho_in;
+    cal.h_face = h_face;
+    cal.ok = true;
+
+    Msg("* [PiP eyecup] %s: soczewka R=%.4f (kosc %u, blad %.3fR); muszla: krawedz h=%.2fR, pierscien od h=%.2fR promien %.2fR, tuba %.2fR, otwor %.2fR; "
+        "obudowa h=%.2fR%s; wierzcholkow %u",
+        X->PipModelName(), Rp, u32(cal.bone), rms / R_bind, h_rim, h_ring, r_ring, r_tube, rho_in, h_face, face_found ? "" : " (domyslna)",
+        u32(L.size()));
+
+    // Profil (diagnostyka z logu): h:promien przekroju/liczba kierunkow, co 0.1R od krawedzi do przodu
+    char prof[1024]{};
+    int pos = 0;
+    for (int i = 0; i < 40 && pos < int(sizeof(prof)) - 24; ++i)
+    {
+        const int b = b_rim - 2 * i;
+        if (b < 0)
+            break;
+        int bb = b;
+        if (sectors(bb) == 0 && bb > 0 && sectors(bb - 1) > 0)
+            bb = b - 1;
+        const int w = (sectors(bb) == 0) ? snprintf(prof + pos, sizeof(prof) - pos, " %.1f:-", bin_h(b))
+                                         : snprintf(prof + pos, sizeof(prof) - pos, " %.1f:%.2f/%d", bin_h(b), env(bb), sectors(bb));
+        if (w <= 0)
+            break;
+        pos += w;
+    }
+    Msg("* [PiP eyecup] profil h:promien/kierunki [R]:%s", prof);
+
+    if (cal.body_cnt)
+        Msg("* [PiP eyecup] korpus lunety: podmesh %s, wierzcholkow %u", body_list, body_verts);
+    else
+        Msg("! [PiP eyecup] %s: nie znaleziono podmeshu korpusu lunety - rosnie tylko muszla", X->PipModelName());
+}
+
+SPecCalib* pec_find_or_calibrate(CSkeletonX* X, const Fmatrix& xform)
+{
+    u32 count{};
+    const void* key = X->PipDataKey(count);
+    if (!key)
+        return nullptr;
+
+    ++g_pec_stamp;
+    for (SPecCalib& c : g_pec_cache)
+        if (c.key == key && c.count == count)
+        {
+            c.used_stamp = g_pec_stamp;
+            return &c;
+        }
+
+    if (g_pec_cache.size() >= 16)
+    {
+        auto oldest = std::min_element(g_pec_cache.begin(), g_pec_cache.end(),
+                                       [](const SPecCalib& a, const SPecCalib& b) { return a.used_stamp < b.used_stamp; });
+        g_pec_cache.erase(oldest);
+    }
+
+    SPecCalib& cal = g_pec_cache.emplace_back();
+    cal.key = key;
+    cal.count = count;
+    cal.used_stamp = g_pec_stamp;
+    pec_calibrate(cal, X, xform);
+    return &cal;
+}
+
+// [v5] Geometria cienia zrenicy (ta sama co w 3dss_reticle_susat.ps): szklo to kolo |q| <= 1, pole widzenia
+// to kolo o srodku s (|s| = d) i krawedzi |q - s| = 1, za ktora cien narasta: alfa = smootherstep(1, 1 + w, |q - s|).
+float pec_pupil_alpha(float r, float w)
+{
+    const float x = clampr((r - 1.f) / w, 0.f, 1.f);
+    return x * x * x * (x * (x * 6.f - 15.f) + 10.f);
+}
+
+// dlugosc luku okregu o promieniu rho (srodek w odleglosci d od srodka szkla) lezacego wewnatrz szkla
+float pec_arc_in_lens(float rho, float d)
+{
+    if (d < 1e-6f)
+        return (rho <= 1.f) ? 2.f * PI * rho : 0.f;
+    const float c = (rho * rho + d * d - 1.f) / (2.f * rho * d);
+    if (c <= -1.f)
+        return 2.f * PI * rho;
+    if (c >= 1.f)
+        return 0.f;
+    return 2.f * rho * acosf(c);
+}
+
+// pole wspolne kol o promieniach r1, r2, ktorych srodki dzieli d
+float pec_circle_overlap(float r1, float r2, float d)
+{
+    if (d >= r1 + r2)
+        return 0.f;
+    if (d <= _abs(r1 - r2))
+    {
+        const float r = _min(r1, r2);
+        return PI * r * r;
+    }
+    const float a = acosf(clampr((d * d + r1 * r1 - r2 * r2) / (2.f * d * r1), -1.f, 1.f));
+    const float b = acosf(clampr((d * d + r2 * r2 - r1 * r1) / (2.f * d * r2), -1.f, 1.f));
+    const float k = (-d + r1 + r2) * (d + r1 - r2) * (d - r1 + r2) * (d + r1 + r2);
+    return r1 * r1 * a + r2 * r2 * b - 0.5f * _sqrt(_max(k, 0.f));
+}
+
+// czesc powierzchni szkla (0..1) zakryta cieniem przy przesunieciu pola o d [R] (polcien liczony proporcjonalnie)
+float pec_soft_cover(float d, float w)
+{
+    if (d <= 0.f)
+        return 0.f;
+    if (d >= 2.f + w)
+        return 1.f;
+    // polcien: Simpson po promieniu od srodka pola, od 1 do min(1 + w, 1 + d)
+    const float b = _min(1.f + w, 1.f + d);
+    const int N = 64; // parzyste
+    const float h = (b - 1.f) / float(N);
+    float acc = 0.f;
+    for (int i = 0; i <= N; ++i)
+    {
+        const float rho = 1.f + h * float(i);
+        const float f = pec_pupil_alpha(rho, w) * pec_arc_in_lens(rho, d);
+        acc += f * ((i == 0 || i == N) ? 1.f : ((i & 1) ? 4.f : 2.f));
+    }
+    float area = acc * h / 3.f;
+    // pelny cien dalej niz 1 + w od srodka pola
+    if (d > w)
+        area += PI - pec_circle_overlap(1.f, 1.f + w, d);
+    return clampr(area / PI, 0.f, 1.f);
+}
+
+// odwrotnie: przesuniecie pola dla zadanej czesci zakrytej (pec_soft_cover rosnie z d)
+float pec_shift_of_cover(float c, float w)
+{
+    if (c <= 0.f)
+        return 0.f;
+    if (c >= 1.f)
+        return 2.f + w;
+    float lo = 0.f, hi = 2.f + w;
+    for (int i = 0; i < 30; ++i)
+    {
+        const float m = 0.5f * (lo + hi);
+        if (pec_soft_cover(m, w) < c)
+            lo = m;
+        else
+            hi = m;
+    }
+    return 0.5f * (lo + hi);
+}
+
+void pec_update_view()
+{
+    SPecView& V = g_pec_view;
+    const u32 F = Device.dwFrame;
+    if (V.cur_frame != F)
+    {
+        V.last_ok = V.cur_ok;
+        V.last_frame = V.cur_frame;
+        V.last_c = V.cur_c;
+        V.last_a = V.cur_a;
+        V.cur_ok = false;
+        V.cur_frame = F;
+    }
+    V.frame = F;
+    V.had_reg = (g_pec_reg.frame == F);
+
+    const bool on = ps_r_3dss_pip_eyecup && V.had_reg && g_pec_reg.K > 1.001f;
+    if (!on)
+    {
+        for (Fvector4& v : V.v)
+            v.set(0.f, 0.f, 0.f, 0.f);
+        V.cur_ok = false;
+        return;
+    }
+
+    Fvector cv, nv;
+    Device.mView_hud.transform_tiny(cv, g_pec_reg.c_w);
+    Device.mView_hud.transform_dir(nv, g_pec_reg.n_w);
+    nv.normalize_safe();
+
+    V.v[PEC_C].set(cv.x, cv.y, cv.z, g_pec_reg.K);
+    V.v[PEC_A].set(nv.x, nv.y, nv.z, g_pec_reg.R);
+    V.v[PEC_S] = g_pec_reg.s;
+    V.v[PEC_T] = g_pec_reg.t;
+    V.v[PEC_B] = g_pec_reg.b;
+
+    // [v4] Cien zrenicy: "oko" wzgledem osi szkla jako sprezyna z tlumieniem. Napedzaja ja:
+    //  - prawdziwe boczne polozenie oka wzgledem osi szkla (takze w trakcie przykladania i opuszczania broni),
+    //  - obrot kamery (rozgladanie, odrzut, kolysanie przy celowaniu): bron zostaje w tyle,
+    //  - przyspieszenie kamery (kucanie, wstawanie, ladowanie, kroki, strafe): glowa przesuwa sie wzgledem broni.
+    // Jednostki: promienie R, osie u/v szkla. Liczony raz na klatke.
+    if (V.pupil_frame != F)
+    {
+        const float strength = clampr(ps_r_3dss_pip_pupil, 0.f, 2.f);
+        Fvector uv_, vv_, E, ev;
+        Device.mView_hud.transform_dir(uv_, g_pec_reg.du_w);
+        Device.mView_hud.transform_dir(vv_, g_pec_reg.dv_w);
+        uv_.normalize_safe();
+        vv_.normalize_safe();
+        E.invert(cv);
+        ev.mad(E, nv, -E.dotproduct(nv));
+        const float invR = 1.f / _max(g_pec_reg.R, EPS_S);
+        const Fvector2 e{ev.dotproduct(uv_) * invR, ev.dotproduct(vv_) * invR};
+
+        const float dt = Device.fTimeDelta;
+        const bool cont = V.pupil_ok && V.pupil_frame + 1 == F && dt > 0.f && dt < 0.25f;
+        const Fvector& cp = Device.vCameraPosition;
+        const Fvector& cd = Device.vCameraDirection;
+        if (!cont)
+        {
+            // poczatek celowania: oko tam, gdzie naprawde jest (bron jeszcze w drodze -> ciemno, potem sie rozjasnia)
+            V.pupil_base.set(0.f, 0.f);
+            V.cam_w.set(0.f, 0.f);
+            V.cam_v.set(0.f, 0.f);
+            V.cam_vel.set(0.f, 0.f, 0.f);
+        }
+        else
+        {
+            // obrot [rad/s] i predkosc [m/s] kamery w osiach ekranu (x w prawo, y w gore), lekko wygladzone
+            Fvector dd;
+            dd.sub(cd, V.cam_dir);
+            const float wx = clampr(dd.dotproduct(Device.vCameraRight) / dt, -12.f, 12.f);
+            const float wy = clampr(dd.dotproduct(Device.vCameraTop) / dt, -12.f, 12.f);
+            Fvector vel;
+            vel.sub(cp, V.cam_pos).div(dt);
+            if (vel.square_magnitude() > 30.f * 30.f)
+                vel = V.cam_vel; // teleport albo skok pozycji
+            V.cam_vel = vel;
+            const float kw = 1.f - expf(-dt / 0.03f);
+            const float ka = 1.f - expf(-dt / 0.05f);
+            V.cam_w.x += (wx - V.cam_w.x) * kw;
+            V.cam_w.y += (wy - V.cam_w.y) * kw;
+            V.cam_v.x += (clampr(vel.dotproduct(Device.vCameraRight), -15.f, 15.f) - V.cam_v.x) * ka;
+            V.cam_v.y += (clampr(vel.dotproduct(Device.vCameraTop), -15.f, 15.f) - V.cam_v.y) * ka;
+
+            // stale, nieruchome przesuniecie oka (ustawienie broni) znika w ~2 s; tylko gdy bron juz stoi przy oku
+            if (g_3dss_pip_aim_k >= 0.999f)
+            {
+                const float kb = 1.f - expf(-dt / 2.f);
+                V.pupil_base.x += (e.x - V.pupil_base.x) * kb;
+                V.pupil_base.y += (e.y - V.pupil_base.y) * kb;
+            }
+        }
+        V.cam_pos = cp;
+        V.cam_dir = cd;
+
+        // [v5] Cien zrenicy wprost jako czesc POWIERZCHNI szkla (0..100%), bez sztucznego limitu glebokosci.
+        //  - natezenie ruchu: kazde zrodlo daje (predkosc - prog) / (predkosc pelnego zacmienia - prog), 1 = pelne;
+        //    obrot kamery (rozgladanie, odrzut) i ruch glowy w plaszczyznie ekranu (kucanie, wstawanie, strafe,
+        //    wychyly, skok). Wklady sumuja sie jak wektory, wiec kierunek cienia wynika z kierunku ruchu.
+        //  - zakrycie = limit * min(1, natezenie)^krzywa; narasta w r_3dss_pip_pupil_attack, wraca w r_3dss_pip_pupil_time
+        //    (krytycznie tlumione; r_3dss_pip_pupil_spring 1 = lekkie odbicie).
+        //  - procent -> przesuniecie pola przez dokladne pole cienia na szkle z tym samym polcieniem co w shaderze:
+        //    40% to 40% powierzchni szkla, 100% to calkiem czarno.
+        //  - prawdziwe przesuniecie oka wzgledem osi szkla (przykladanie, kolysanie, animacje odrzutu) dochodzi osobno,
+        //    fizycznie i bez limitu.
+        // Strony jak w v4c: obrot w prawo -> cien z prawej (ujemne r_3dss_pip_pupil_turn odwraca), kucniecie -> u gory,
+        // wstawanie -> u dolu, strafe -> od strony przeciwnej do ruchu.
+        const bool spring = ps_r_3dss_pip_pupil_spring != 0;
+        const float G = 0.8f * strength; // przesuniecie oka [R] -> przesuniecie pola
+        const float soft = clampr(ps_r_3dss_pip_pupil_soft, 0.02f, 1.f);
+        const float cap = clampr(ps_r_3dss_pip_pupil_cap, 0.f, 1.f);
+        const float turn = clampr(ps_r_3dss_pip_pupil_turn, -3.f, 3.f);
+        const float move = clampr(ps_r_3dss_pip_pupil_move, 0.f, 3.f);
+
+        // natezenie od obrotu [deg/s]
+        const float w_rad = _sqrt(V.cam_w.x * V.cam_w.x + V.cam_w.y * V.cam_w.y);
+        const float w_deg = w_rad * (180.f / PI);
+        const float w_dz = clampr(ps_r_3dss_pip_pupil_deadzone, 0.f, 180.f);
+        const float w_full = _max(ps_r_3dss_pip_pupil_full, w_dz + 1.f);
+        const float i_rot = _max(w_deg * _abs(turn) - w_dz, 0.f) / (w_full - w_dz);
+        // natezenie od ruchu glowy [m/s] (ruch do przodu i do tylu nie przesuwa oka w bok)
+        const float v_ms = _sqrt(V.cam_v.x * V.cam_v.x + V.cam_v.y * V.cam_v.y);
+        const float v_dz = clampr(ps_r_3dss_pip_pupil_move_deadzone, 0.f, 10.f);
+        const float v_full = _max(ps_r_3dss_pip_pupil_move_full, v_dz + 0.05f);
+        const float i_mov = _max(v_ms * move - v_dz, 0.f) / (v_full - v_dz);
+
+        // wektor natezenia w osiach ekranu = kierunek przesuniecia pola (cien wchodzi od przeciwnej strony)
+        Fvector2 iv{0.f, 0.f};
+        if (i_rot > 0.f && w_rad > 1e-6f)
+        {
+            const float k = (turn >= 0.f ? -1.f : 1.f) * i_rot / w_rad;
+            iv.x += V.cam_w.x * k;
+            iv.y += V.cam_w.y * k;
+        }
+        if (i_mov > 0.f && v_ms > 1e-6f)
+        {
+            iv.x += V.cam_v.x * (i_mov / v_ms);
+            iv.y += V.cam_v.y * (i_mov / v_ms);
+        }
+        iv.x *= strength;
+        iv.y *= strength;
+        const float il = _sqrt(iv.x * iv.x + iv.y * iv.y);
+        const float cov_t = (il > 1e-6f) ? cap * powf(_min(il, 1.f), clampr(ps_r_3dss_pip_pupil_curve, 0.2f, 4.f)) : 0.f;
+        Fvector2 tg{0.f, 0.f};
+        if (il > 1e-6f)
+            tg.set(iv.x * (cov_t / il), iv.y * (cov_t / il));
+
+        if (cont)
+        {
+            const float xl = _sqrt(V.cov_x.x * V.cov_x.x + V.cov_x.y * V.cov_x.y);
+            if (cov_t >= xl)
+            {
+                // narastanie: szybkie (szarpniecie bronia -> od razu ciemno)
+                const float at = clampr(ps_r_3dss_pip_pupil_attack, 0.f, 1.f);
+                const float kt = (at > 1e-4f) ? 1.f - expf(-dt / at) : 1.f;
+                const Fvector2 nx{V.cov_x.x + (tg.x - V.cov_x.x) * kt, V.cov_x.y + (tg.y - V.cov_x.y) * kt};
+                V.cov_v.set((nx.x - V.cov_x.x) / dt, (nx.y - V.cov_x.y) / dt);
+                V.cov_x = nx;
+            }
+            else
+            {
+                // powrot w r_3dss_pip_pupil_time: krytycznie tlumiony (albo sprezyna z lekkim odbiciem)
+                const float T = clampr(ps_r_3dss_pip_pupil_time, 0.05f, 3.f);
+                const float zeta = spring ? 0.7f : 1.f;
+                const float w0 = 4.f / (zeta * T);
+                int n = iCeil(dt * w0 / 0.25f);
+                n = (n < 1) ? 1 : ((n > 64) ? 64 : n);
+                const float h = dt / float(n);
+                for (int i = 0; i < n; ++i)
+                {
+                    V.cov_v.x += (w0 * w0 * (tg.x - V.cov_x.x) - 2.f * zeta * w0 * V.cov_v.x) * h;
+                    V.cov_v.y += (w0 * w0 * (tg.y - V.cov_x.y) - 2.f * zeta * w0 * V.cov_v.y) * h;
+                    V.cov_x.x += V.cov_v.x * h;
+                    V.cov_x.y += V.cov_v.y * h;
+                }
+            }
+            const float nl = _sqrt(V.cov_x.x * V.cov_x.x + V.cov_x.y * V.cov_x.y);
+            if (nl > cap && nl > 1e-6f)
+            {
+                V.cov_x.x *= cap / nl;
+                V.cov_x.y *= cap / nl;
+            }
+
+            // prawdziwe polozenie oka wzgledem osi szkla, bez limitu; jak w v4 przez sprezyne z czasem
+            // r_3dss_pip_pupil_time (glowa uklada sie na kolbie, kolysanie HUD-a nie migocze)
+            const Fvector2 gt{(e.x - V.pupil_base.x) * G, (e.y - V.pupil_base.y) * G};
+            const float T = clampr(ps_r_3dss_pip_pupil_time, 0.05f, 3.f);
+            const float zeta = spring ? 0.7f : 1.f;
+            const float w0 = 4.f / (zeta * T);
+            int n = iCeil(dt * w0 / 0.25f);
+            n = (n < 1) ? 1 : ((n > 64) ? 64 : n);
+            const float h = dt / float(n);
+            for (int i = 0; i < n; ++i)
+            {
+                V.geo_v.x += (w0 * w0 * (gt.x - V.geo_s.x) - 2.f * zeta * w0 * V.geo_v.x) * h;
+                V.geo_v.y += (w0 * w0 * (gt.y - V.geo_s.y) - 2.f * zeta * w0 * V.geo_v.y) * h;
+                V.geo_s.x += V.geo_v.x * h;
+                V.geo_s.y += V.geo_v.y * h;
+            }
+        }
+        else
+        {
+            // poczatek celowania: oko tam, gdzie naprawde jest (bron jeszcze w drodze -> ciemno, potem sie rozjasnia)
+            V.cov_x.set(0.f, 0.f);
+            V.cov_v.set(0.f, 0.f);
+            V.geo_s.set(e.x * G, e.y * G);
+            V.geo_v.set(0.f, 0.f);
+        }
+        V.pupil_ok = true;
+
+        // przesuniecie pola w osiach szkla: geometria + zakrycie od ruchu przeliczone na przesuniecie
+        float sx = V.geo_s.x, sy = V.geo_s.y;
+        const float cl = _sqrt(V.cov_x.x * V.cov_x.x + V.cov_x.y * V.cov_x.y);
+        if (cl > 1e-6f)
+        {
+            const float d = pec_shift_of_cover(cl, soft);
+            const float ox = V.cov_x.x * (d / cl), oy = V.cov_x.y * (d / cl); // osie ekranu
+            sx += ox * uv_.x + oy * uv_.y;
+            sy += ox * vv_.x + oy * vv_.y;
+        }
+        float sl = _sqrt(sx * sx + sy * sy);
+        const float s_lim = 2.f + soft + 0.25f; // dalej niz pelne zacmienie nic sie juz nie zmienia
+        if (sl > s_lim)
+        {
+            sx *= s_lim / sl;
+            sy *= s_lim / sl;
+            sl = s_lim;
+        }
+        if (strength <= 0.001f)
+            sx = sy = sl = 0.f;
+        V.pupil_p.set(sx, sy, strength > 0.001f ? 1.f : 0.f, soft);
+        V.pupil_frame = F;
+
+        // r_3dss_pip_pupil_info: biezace zakrycie i szczyty od ostatniego sprawdzenia
+        V.info_cov = pec_soft_cover(sl, soft);
+        V.info_cov_max = _max(V.info_cov_max, V.info_cov);
+        V.info_w_max = _max(V.info_w_max, w_deg);
+        V.info_v_max = _max(V.info_v_max, v_ms);
+        V.info_i_max = _max(V.info_i_max, il);
+    }
+    V.v[PEC_P] = V.pupil_p;
+
+    if (V.last_ok && V.last_frame + 1 == F)
+    {
+        V.v[PEC_C_OLD] = V.last_c;
+        V.v[PEC_A_OLD] = V.last_a;
+    }
+    else
+    {
+        V.v[PEC_C_OLD] = V.v[PEC_C];
+        V.v[PEC_A_OLD] = V.v[PEC_A];
+    }
+
+    V.cur_ok = true;
+    V.cur_c = V.v[PEC_C];
+    V.cur_a = V.v[PEC_A];
+}
+
+// [v2] Wolane z CSkeletonX::_Render przed kazdym drawem. Stala pip_eyecup_d nie ma bindera
+// (bindery odpalaja sie tylko przy zmianie tablicy stalych), wiec ustawiamy ja tu: 1 dla podmeshu
+// korpusu lunety, 0 dla reszty (rece, komora, dzwignia). Bez SUSAT-a przy oku nic nie robi.
+void pec_set_draw_constant(CBackend& cmd_list, const CSkeletonX* X)
+{
+    const u32 F = Device.dwFrame;
+    if (g_pec_draw_frame.load(std::memory_order_acquire) != F)
+        return; // shadery HUD-a i tak nic nie deformuja (pip_eyecup_c.w == 0)
+
+    static const shared_str s_const{"pip_eyecup_d"};
+    ref_constant C = cmd_list.get_c(s_const);
+    if (!C)
+        return; // shader bez deformacji HUD-a (swiat, cienie itd.)
+
+    thread_local u32 t_frame{u32(-1)};
+    thread_local u32 t_cnt{};
+    thread_local Fvector4 t_d{};
+    thread_local const CSkeletonX* t_body[4]{};
+    if (t_frame != F)
+    {
+        std::scoped_lock lock(g_pec_lock);
+        t_frame = F;
+        t_cnt = g_pec_reg.body_cnt;
+        t_d = g_pec_reg.d;
+        for (u32 i = 0; i < 4; ++i)
+            t_body[i] = g_pec_reg.body[i];
+    }
+
+    for (u32 i = 0; i < t_cnt; ++i)
+        if (t_body[i] == X)
+        {
+            cmd_list.set_c(&*C, t_d);
+            return;
+        }
+    cmd_list.set_c(&*C, 0.f, 0.f, 0.f, 0.f);
+}
+} // namespace
+
+void PipEyecup_OnLensInserted(dxRender_Visual* lens_visual, const Fmatrix& xform)
+{
+    if (!ps_r_3dss_pip || !ps_r_3dss_pip_3d_body || !ps_r_3dss_pip_eyecup)
+        return;
+
+    const float K = clampr(g_3dss_pip_lens_scale_eff, 1.0f, 2.5f); // [v3] konsola albo config broni, z narastaniem
+    if (K <= 1.001f || !lens_visual || !lens_visual->shader._get())
+        return;
+
+    std::scoped_lock lock(g_pec_lock);
+
+    if (g_pec_reg.frame == Device.dwFrame)
+        return; // juz zarejestrowane w tej klatce
+
+    if (!pec_is_eyecup_scope(lens_visual->shader->dbg_texture_name))
+        return; // SUSAT (TRs 301, IL 86, SGI 5k, Gauss) i PSO (AK-74, Abakan, Grom, Wal, SWD, SWU, Wintoriez, RPG-7)
+
+    CSkeletonX* X = dynamic_cast<CSkeletonX*>(lens_visual);
+    if (!X || !X->PipGetParent())
+        return;
+
+    const SPecCalib* cal = pec_find_or_calibrate(X, xform);
+    if (!cal || !cal->ok)
+        return;
+
+    CKinematics* Kin = X->PipGetParent();
+    if (cal->bone >= Kin->LL_BoneCount())
+        return;
+
+    Fmatrix M;
+    M.mul_43(xform, Kin->LL_GetTransform_R(cal->bone));
+
+    Fvector c_w, n_w, du_w, dv_w;
+    M.transform_tiny(c_w, cal->c);
+    M.transform_dir(n_w, cal->n);
+    M.transform_dir(du_w, cal->du);
+    M.transform_dir(dv_w, cal->dv);
+    n_w.normalize_safe();
+    const float R = 0.25f * (du_w.magnitude() + dv_w.magnitude());
+    if (R < EPS_S)
+        return;
+
+    // Ksztalt deformacji (jednostki R): tylko muszla (pierscien + tuba), reszta broni bez zmian
+    const float h_rim = cal->h_rim;
+    const float r_ring = (ps_r_3dss_pip_eyecup_radius >= 1.0f) ? ps_r_3dss_pip_eyecup_radius : cal->rho_cup;
+    const float r_tube = _min(cal->rho_tube, r_ring);
+    const float h_face = (ps_r_3dss_pip_eyecup_depth > 0.01f) ? (h_rim - ps_r_3dss_pip_eyecup_depth) : cal->h_face;
+    // od plaszczyzny szkla do krawedzi zawsze pelna skala (inaczej miedzy szklem a guma bylaby szpara)
+    const float h_full = _min(-0.05f, cal->h_ring);
+    float h_lo = h_full - _max(ps_r_3dss_pip_eyecup_flare * (h_full - h_face), 0.03f);
+    h_lo = _min(_max(h_lo, h_face + 0.02f), h_full - 0.01f);
+
+    g_pec_reg.frame = Device.dwFrame;
+    g_pec_reg.c_w = c_w;
+    g_pec_reg.n_w = n_w;
+    g_pec_reg.du_w = du_w;
+    g_pec_reg.dv_w = dv_w;
+    g_pec_reg.R = R;
+    g_pec_reg.K = K;
+    g_pec_reg.s.set(r_ring + 0.05f, h_lo, h_full, r_tube + 0.05f);
+    // szklo konczy sie na wewnetrznej krawedzi gumy (auto) albo na wartosci z konsoli
+    const float fit = (ps_r_3dss_pip_eyecup_fit >= 0.5f) ? clampr(ps_r_3dss_pip_eyecup_fit, 0.8f, 1.2f) : clampr(cal->rho_in, 0.85f, 1.0f);
+    g_pec_reg.t.set(h_rim + 0.5f, h_rim + 1.5f, fit, cal->h_ring);
+
+    // [v2] korpus lunety rosnie razem ze szklem (r_3dss_pip_eyecup_body: 0 = tylko muszla jak v1, 1 = cala luneta).
+    // Oko patrzy wzdluz osi szkla, wiec rowne skalowanie wokol osi powieksza widok lunety z 1x jak lupa:
+    // kazda czesc rosnie o ten sam kat, kolejnosc zaslaniania sie nie zmienia, bez sciskania montazu.
+    // Daleko z przodu (granatnik, tlumik w tym samym podmeshu; zza obudowy niewidoczne) plynny powrot do 1.
+    // [v3] Kb, promien przejscia muszla->korpus i powrot do 1 liczy shader z pip_eyecup_c.w (K), wiec przy
+    // narastaniu skali poprzednia klatka (wektory ruchu) dostaje dokladnie swoja geometrie.
+    const float body = clampr(g_3dss_pip_body_eff, 0.f, 1.f);
+    g_pec_reg.b.set(body, 0.f, h_face - 9.f, h_face - 5.5f);
+    g_pec_reg.d.set(1.f, 5.5f, 0.f, 0.f); // korpus SUSAT miesci sie w ~4.7R, PSO w ~3.7R (90% wierzcholkow); od 5.5R powrot do 1
+    g_pec_reg.body_cnt = 0;
+    if (body > 0.001f)
+        for (u32 i = 0; i < cal->body_cnt; ++i)
+            if (cal->body_idx[i] < Kin->children.size())
+                if (const CSkeletonX* S = dynamic_cast<const CSkeletonX*>(Kin->children[cal->body_idx[i]]))
+                    g_pec_reg.body[g_pec_reg.body_cnt++] = S;
+    g_pec_draw_frame.store(Device.dwFrame, std::memory_order_release);
+}
+
+Fvector4 PipEyecup_GetConstant(u32 which)
+{
+    std::scoped_lock lock(g_pec_lock);
+    // licz raz na klatke; ponownie tylko gdy soczewke zarejestrowano dopiero po pierwszym odczycie
+    if (g_pec_view.frame != Device.dwFrame || (!g_pec_view.had_reg && g_pec_reg.frame == Device.dwFrame))
+        pec_update_view();
+    return which < PEC_COUNT ? g_pec_view.v[which] : Fvector4{};
+}
+
+// [v5] r_3dss_pip_pupil_info (xrRender_console.cpp): biezace zakrycie, szczyty od ostatniego wywolania i ustawienia
+void PipEyecup_PupilInfo()
+{
+    std::scoped_lock lock(g_pec_lock);
+    SPecView& V = g_pec_view;
+    Msg("[PiP okular] cien zrenicy: teraz %.0f%% | od ostatniego sprawdzenia: max %.0f%%, obrot max %.0f deg/s, ruch glowy max %.2f m/s, natezenie max %.2f",
+        V.info_cov * 100.f, V.info_cov_max * 100.f, V.info_w_max, V.info_v_max, V.info_i_max);
+    Msg("[PiP okular] obrot: od %.0f do %.0f deg/s (x%.2f) | ruch: od %.2f do %.2f m/s (x%.2f) | krzywa %.2f, narastanie %.2f s, powrot %.2f s, polcien %.2f, limit %.0f%%, sila %.2f, sprezyna %d",
+        ps_r_3dss_pip_pupil_deadzone, ps_r_3dss_pip_pupil_full, ps_r_3dss_pip_pupil_turn, ps_r_3dss_pip_pupil_move_deadzone, ps_r_3dss_pip_pupil_move_full,
+        ps_r_3dss_pip_pupil_move, ps_r_3dss_pip_pupil_curve, ps_r_3dss_pip_pupil_attack, ps_r_3dss_pip_pupil_time, ps_r_3dss_pip_pupil_soft,
+        ps_r_3dss_pip_pupil_cap * 100.f, ps_r_3dss_pip_pupil, ps_r_3dss_pip_pupil_spring);
+    V.info_cov_max = V.info_w_max = V.info_v_max = V.info_i_max = 0.f;
 }

@@ -130,6 +130,7 @@ void CRenderTarget::accum_direct_cascade(CBackend& cmd_list, u32 sub_phase, Fmat
             clamp(w_speed, 0.1f, 1.0f);
             Fvector normal;
             normal.setHP(-w_dir, 0);
+            if (!RImplementation.IsRenderingPipScope())
             w_shift -= 0.005f * w_speed * Device.fTimeDelta;
             Fvector position;
             position.set(0, 0, 0);
@@ -225,7 +226,7 @@ void CRenderTarget::accum_direct_cascade(CBackend& cmd_list, u32 sub_phase, Fmat
         cmd_list.Render(D3DPT_TRIANGLELIST, Offset, 0, 8, i_offset, 16);
 
         // Igor: draw volumetric here
-        if ((ps_r_sunshafts_mode & SS_VOLUMETRIC) && sub_phase == SE_SUN_FAR)
+        if (!RImplementation.IsRenderingPipScope() && (ps_r_sunshafts_mode & SS_VOLUMETRIC) && sub_phase == SE_SUN_FAR)
             accum_direct_volumetric(cmd_list, sub_phase, Offset, i_offset, m_shadow);
     }
 }
