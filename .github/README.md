@@ -15,6 +15,17 @@
 >
 > Documentation: [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) (how the fork works, developer guide), [docs/MODDING.md](../docs/MODDING.md) (adding PiP to a weapon), [docs/BUILDING_AND_TESTING.md](../docs/BUILDING_AND_TESTING.md) (build and test install).
 >
+
+>Build steps:
+>1. S.T.A.L.K.E.R. Shadow of Chernobyl 1.0006 – vanilla game
+>2. OGSR PiP DLSS-G
+>3. ZRP 1.09 + (optionally - polish localization)
+>4. Merge ZRP + OGSR
+>5. SWR 1.5 + scopes
+
+> 2 - 5 bundled pack is available here: https://mega.nz/file/WZRS0BrA#PPwTGuAv49FtpuD9O_mpA0LINfCrBrvb4MHnixqMvZ8
+> ogsr_user.ltx with preconfigured settings: https://mega.nz/file/fcI0QBZQ#u0EVQXxBaoyqUkSys0s2K-NXP4P8oAzZ2UCIw4lbOGU
+
 > **Credits**: OGSR team (engine); LVutner and party_50 ([Shader 3D Scopes](https://www.moddb.com/mods/stalker-anomaly/addons/shader-3d-scopes)), whose shaders the PiP shaders are based on; xrSimpodin (original `ogsr_3dss.script`). This software contains source code provided by NVIDIA Corporation.
 > License: see [LICENSE.md](../LICENSE.md) (GSC Game World code; non-commercial use only).
 
