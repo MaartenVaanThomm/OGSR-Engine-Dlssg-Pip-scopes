@@ -2552,6 +2552,30 @@ void PipScope_UpdateFrame(CWeapon* w, bool zoomed)
 
 // [v4] PiP (obraz w szkle, powiekszenie, muszla, cien zrenicy) juz od r_3dss_pip_lens_ramp czesci ruchu broni do oka
 // i jeszcze w trakcie opuszczania. Przy opuszczaniu bron zeruje juz przyblizenie, wiec FOV lunety jest zapamietany.
+// [PiP + GA] FOV of the scope view. Scopes with script-driven dynamic zoom (GA ogsr_3dss.script: the current zoom is in
+// s3ds_param_2.w, the engine zoom factor stays 1.0) get a true optical zoom: FOV = base FOV / zoom. The lens shader then
+// skips its own digital zoom and parallax (s3ds_pip_params.y = 2). Other scopes keep the engine zoom factor.
+bool g_3dss_pip_optical{};
+float PipScope_ScopeFov(const CWeapon* w, bool* optical)
+{
+    if (optical)
+        *optical = false;
+    if (w->IsScopeDynamicZoom())
+    {
+        const float zoom = shader_exports.get_custom_params("s3ds_param_2").w;
+        if (zoom > 1.0f)
+        {
+            if (optical)
+                *optical = true;
+            return clampr(atanf(tanf(g_fov * (0.5f * PI / 180.f)) / zoom) / (0.5f * PI / 180.f), 2.f, g_fov);
+        }
+    }
+    const float fov = Core.Features.test(xrCore::Feature::ogse_wpn_zoom_system)
+        ? atanf(tanf(g_fov * (0.5f * PI / 180.f)) / w->GetZoomFactor()) / (0.5f * PI / 180.f)
+        : w->GetZoomFactor() * 0.75f;
+    return clampr(fov, 2.f, g_fov);
+}
+
 void PipScope_UpdateZoom(CWeapon* w, bool& zoomed, float& pip_fov)
 {
     static const CWeapon* s_w{};
@@ -2573,12 +2597,7 @@ void PipScope_UpdateZoom(CWeapon* w, bool& zoomed, float& pip_fov)
 
     float fov = 0.f;
     if (w->IsZoomed())
-    {
-        fov = Core.Features.test(xrCore::Feature::ogse_wpn_zoom_system)
-            ? atanf(tanf(g_fov * (0.5f * PI / 180.f)) / w->GetZoomFactor()) / (0.5f * PI / 180.f)
-            : w->GetZoomFactor() * 0.75f;
-        clamp(fov, 2.f, g_fov);
-    }
+        fov = PipScope_ScopeFov(w, &g_3dss_pip_optical);
     else if (s_w == w)
         fov = s_fov;
 

@@ -278,6 +278,7 @@ public:
     virtual void OnZoomChanged() {}
 
     IC float GetZoomFactor() const { return m_fZoomFactor; }
+    IC bool IsScopeDynamicZoom() const { return m_bScopeDynamicZoom; }
     virtual float CurrentZoomFactor();
 
     //показывает, что оружие находится в соостоянии поворота для приближенного прицеливания

@@ -21,7 +21,7 @@ The DX11 renderer presents through a D3D12 swap chain. DLSS-G (NGX) runs there, 
 | Command | Default | Meaning |
 | :--- | :--- | :--- |
 | `r_dlssg` | `2x` | `off` / `2x` (`3x`, `4x` exist, but the pacer is built and tested for 2x) |
-| `r_dlssg_fps` | 117 | Output frame rate target (the base frame rate is half of it) |
+| `r_dlssg_fps` | 0 | Output frame rate target (the base frame rate is half of it); 0 = auto, about 97% of the monitor refresh rate (30 to 360) |
 | `r_dlssg_latency_margin` | 2.0 | Pacer safety margin, ms |
 | `r_dlssg_limit` | 0 | 1 = hard limit to `r_dlssg_fps` |
 | `r_dlssg_log` | 0 | 1 = timing log in `$logs$\dlssg_pacing.csv` |
@@ -37,7 +37,9 @@ A weapon gets PiP only when:
    `if s3dss then s3dss.update() end`;
 4. `g_3d_scopes 1` and `r_3dss_pip 1` are set.
 
-Shader routing in `3dss.s` goes by lens texture name: `susat` → `3dss_reticle_susat`; `g36`, `fn2000`, `ft2000`, `f2000`, `rpg`, `pgo`, `bino` → `3dss_reticle`; any other lens → `3dss_reticle_pso`. The 3D eyecup (the scope's own eyecup growing with the glass) and the exit pupil shadow work only on lenses whose texture name contains `susat` or `3dss_pso`.
+Scopes with script-driven dynamic zoom (`scope_dynamic_zoom = true`, as in OGSR GA, where the script keeps the current zoom in `s3ds_param_2.w` and the engine zoom factor stays 1.0) get a true optical zoom: the scope view is rendered at the base FOV divided by that zoom, and the lens shader skips its digital zoom and parallax. Other scopes use the engine zoom factor as before.
+
+Shader routing in `3dss.s` goes by lens texture name: `susat` → `3dss_reticle_susat`; `3dss_pso` (PSO-1 family) → `3dss_reticle_pso`; any other lens (`g36`, `fn2000`, `ft2000`, `f2000`, `rpg`, `pgo`, `bino` and the rest) → `3dss_reticle`. The 3D eyecup (the scope's own eyecup growing with the glass) and the exit pupil shadow work only on lenses whose texture name contains `susat` or `3dss_pso`.
 
 ### Main commands
 

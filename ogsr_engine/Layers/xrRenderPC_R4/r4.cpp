@@ -62,10 +62,11 @@ class cl_custom_export final : public R_constant_setup
         {
             extern float g_3dss_pip_res_scale_eff;
             extern float g_3dss_pip_lens_scale_eff; // [PiP okular v3] konsola albo config broni, z narastaniem
+            extern bool g_3dss_pip_optical;
             const float ls = (ps_r_3dss_pip && ps_r_3dss_pip_3d_body) ? clampr(g_3dss_pip_lens_scale_eff, 1.0f, 2.5f) : 1.0f;
             const Fvector4 val{
                 (ps_r_3dss_pip && ps_r_3dss_pip_3d_body) ? 1.f : 0.f,
-                ps_r_3dss_pip ? 1.f : 0.f,
+                ps_r_3dss_pip ? (g_3dss_pip_optical ? 2.f : 1.f) : 0.f, // 2 = true optical zoom (GA dynamic zoom): no digital zoom or parallax in the lens shader
                 ps_r_3dss_pip ? g_3dss_pip_res_scale_eff : 1.f,
                 ls
             };

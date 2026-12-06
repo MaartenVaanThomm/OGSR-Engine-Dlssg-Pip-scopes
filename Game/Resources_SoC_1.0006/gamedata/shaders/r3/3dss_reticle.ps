@@ -811,6 +811,12 @@ float4 main(vf I) : SV_Target
     float2 screen_tc = I.hpos.xy * screen_res.zw;
     float zoom = lerp(1, IMAGE_SIZE, m_hud_params.x);
     float shift = lerp(0, IMAGE_PROJECT, m_hud_params.x);
+    if (s3ds_pip_params.y > 1.5)
+    {
+        // true optical zoom (engine renders the scope view at FOV / zoom): no digital zoom, no fake parallax
+        zoom = 1.0;
+        shift = 0.0;
+    }
     float2 scope_tc = (1.0 / zoom) * (screen_tc.xy - 0.5) + 0.5;
     V_tangent.x = V_tangent.x / screen_res.x * screen_res.y;
     scope_tc = scope_tc + V_tangent.xy * shift;
