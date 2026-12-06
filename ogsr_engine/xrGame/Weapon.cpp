@@ -4,6 +4,7 @@
 #include "stdafx.h"
 
 #include "Weapon.h"
+#include "../Include/pip_dlssg_math.h"
 #include "ParticlesObject.h"
 #include "entity_alive.h"
 #include "player_hud.h"
@@ -2353,23 +2354,9 @@ bool g_pip_cfg_loaded{};
 
 const char* pip_cfg_keys[3]{"lens_scale", "body", "z_offset"};
 
-xr_string pip_lower(const char* s)
-{
-    xr_string r(s ? s : "");
-    for (char& ch : r)
-        ch = (char)tolower((unsigned char)ch);
-    return r;
-}
+xr_string pip_lower(const char* s) { return pipdlssg::ToLowerAscii<xr_string>(s); }
 
-xr_string pip_trim(const xr_string& s)
-{
-    size_t b = 0, e = s.size();
-    while (b < e && (s[b] == ' ' || s[b] == '\t'))
-        ++b;
-    while (e > b && (s[e - 1] == ' ' || s[e - 1] == '\t' || s[e - 1] == '\r' || s[e - 1] == '\n'))
-        --e;
-    return s.substr(b, e - b);
-}
+xr_string pip_trim(const xr_string& s) { return pipdlssg::TrimLtx(s); }
 
 void pip_cfg_path(string_path& fn) { FS.update_path(fn, "$game_config$", "pip_scopes.ltx"); }
 
@@ -2394,11 +2381,11 @@ void pip_cfg_load()
             continue;
         SPipScopeCfg c;
         if (S->line_exist("lens_scale"))
-            c.lens = clampr(ini.r_float(item.first, "lens_scale"), 1.f, 2.5f);
+            c.lens = clampr(ini.r_float(item.first, "lens_scale"), pipdlssg::kLensScaleMin, pipdlssg::kLensScaleMax);
         if (S->line_exist("body"))
-            c.body = clampr(ini.r_float(item.first, "body"), 0.f, 1.f);
+            c.body = clampr(ini.r_float(item.first, "body"), pipdlssg::kBodyMin, pipdlssg::kBodyMax);
         if (S->line_exist("z_offset"))
-            c.z = clampr(ini.r_float(item.first, "z_offset"), -0.15f, 0.20f);
+            c.z = clampr(ini.r_float(item.first, "z_offset"), pipdlssg::kZOffsetMin, pipdlssg::kZOffsetMax);
         g_pip_cfg[pip_lower(item.first.c_str())] = c;
     }
     Msg("* [PiP cfg] wczytano %s: %u broni", fn, u32(g_pip_cfg.size()));
@@ -2567,13 +2554,13 @@ float PipScope_ScopeFov(const CWeapon* w, bool* optical)
         {
             if (optical)
                 *optical = true;
-            return clampr(atanf(tanf(g_fov * (0.5f * PI / 180.f)) / zoom) / (0.5f * PI / 180.f), 2.f, g_fov);
+            return pipdlssg::ClampScopeFov(pipdlssg::FovFromOpticalZoom(g_fov, zoom), g_fov);
         }
     }
     const float fov = Core.Features.test(xrCore::Feature::ogse_wpn_zoom_system)
-        ? atanf(tanf(g_fov * (0.5f * PI / 180.f)) / w->GetZoomFactor()) / (0.5f * PI / 180.f)
+        ? pipdlssg::FovFromOpticalZoom(g_fov, w->GetZoomFactor())
         : w->GetZoomFactor() * 0.75f;
-    return clampr(fov, 2.f, g_fov);
+    return pipdlssg::ClampScopeFov(fov, g_fov);
 }
 
 void PipScope_UpdateZoom(CWeapon* w, bool& zoomed, float& pip_fov)
