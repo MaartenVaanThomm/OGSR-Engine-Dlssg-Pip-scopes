@@ -2,6 +2,7 @@
 
 #include "dx11_dlssg_bridge.h"
 #include "../xrRender/HW.h"
+#include "../../Include/pip_dlssg_math.h"
 #include "../../../3rd_party/Src/reshade/reshade_api.hpp"
 
 #include <d3d11_4.h>
@@ -261,7 +262,7 @@ void CDx11DlssGBridge::UpdateMonitorRefreshRate()
     float resolvedFps = ps_r_dlssg_fps;
     if (resolvedFps <= 0.0f)
     {
-        resolvedFps = (detectedHz >= 30) ? static_cast<float>(static_cast<int>(detectedHz * 0.97f)) : 117.0f;
+        resolvedFps = pipdlssg::AutoOutputFps(detectedHz);
         Msg("* [DLSS-G Bridge] r_dlssg_fps=0 (auto): using %.0f fps (~97%% of refresh).", resolvedFps);
     }
 
@@ -271,14 +272,8 @@ void CDx11DlssGBridge::UpdateMonitorRefreshRate()
 
 int64_t CDx11DlssGBridge::TargetFramePeriodQpc() const
 {
-    float fps = ps_r_dlssg_fps;
-    if (fps <= 0.0f)
-    {
-        const UINT hz = m_monitorRefreshHz.load(std::memory_order_relaxed);
-        fps = (hz >= 30) ? static_cast<float>(static_cast<int>(hz * 0.97f)) : 117.0f;
-    }
-    fps = std::clamp(fps, 30.0f, 360.0f);
-    return static_cast<int64_t>(static_cast<double>(m_qpcFreq) * 2.0 / static_cast<double>(fps));
+    const UINT hz = m_monitorRefreshHz.load(std::memory_order_relaxed);
+    return pipdlssg::RenderedFramePeriodQpc(m_qpcFreq, pipdlssg::ResolveOutputFps(ps_r_dlssg_fps, hz));
 }
 
 void CDx11DlssGBridge::PrecisionWaitUntilQpc(HANDLE hTimer, HANDLE hWakeEvent, int64_t targetQpc) const

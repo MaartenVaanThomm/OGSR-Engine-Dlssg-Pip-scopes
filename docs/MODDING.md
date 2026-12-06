@@ -103,7 +103,13 @@ z_offset   = 0.0     ; like r_3dss_pip_z_offset, -0.15..0.20 m
 
 Used only when `r_3dss_pip_cfg 1` (default). In game, with the weapon raised to the eye: `r_3dss_pip_cfg 0`, adjust the console values, `r_3dss_pip_cfg_save` writes them for the weapon in hands, `r_3dss_pip_cfg 1` re-enables the file. `r_3dss_pip_cfg_info` prints the section and current values; after hand-editing the file during a game use `r_3dss_pip_cfg_reload`.
 
-## 7. Troubleshooting
+## 7. Reference pack: SWR scopes
+
+A worked example of everything above is `scopes_swr.zip` in the [`scopes` release](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/releases/tag/scopes): HUD models with lens meshes, weapon configs with `3dss_enabled` and the `3d_*` keys, and SWR's `unique_items.ltx` scope keys, on top of SWR 1.5. It needs SWR 1.5: its weapon HUDs use SWR's separated hands (`[actor_hud*]` in SWR's `actor.ltx`, `wpn_hand_*.ogf`); on vanilla SoC without SWR the game crashes in `player_hud_motion_container::load` ([player_hud.cpp:37](../ogsr_engine/xrGame/player_hud.cpp#L37), null model dereferenced at :118) when the first weapon is drawn.
+
+To test a modded weapon the same way: build the SWR test install with your pack (`tools\setup_swr_test.ps1 -LensPack <pack>`), spawn the weapon in game (`cfg_load pip_test`, then attach the scope), and scan the log with `tools\check_scope_test_log.ps1` — see [SCOPE_TEST_PLAN.md](SCOPE_TEST_PLAN.md).
+
+## 8. Troubleshooting
 
 | Symptom | Likely cause / fix |
 | :--- | :--- |

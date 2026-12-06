@@ -8,6 +8,16 @@ on:
       - created
 
 jobs:
+  tests:
+    runs-on: windows-2022
+    steps:
+    - uses: actions/checkout@v7.0.1
+
+    - name: Unit tests (MSVC only, no engine build, no third-party deps)
+      shell: cmd
+      run: |
+        tests\run_tests.cmd
+
   build:
     runs-on: windows-2022
     strategy:
