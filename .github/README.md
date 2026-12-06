@@ -13,6 +13,8 @@
 >
 > Console commands, config keys and modding notes: [PIP_DLSSG.md](PIP_DLSSG.md).
 >
+> Documentation: [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) (how the fork works, developer guide), [docs/MODDING.md](../docs/MODDING.md) (adding PiP to a weapon), [docs/BUILDING_AND_TESTING.md](../docs/BUILDING_AND_TESTING.md) (build and test install).
+>
 > **Credits**: OGSR team (engine); LVutner and party_50 ([Shader 3D Scopes](https://www.moddb.com/mods/stalker-anomaly/addons/shader-3d-scopes)), whose shaders the PiP shaders are based on; xrSimpodin (original `ogsr_3dss.script`). This software contains source code provided by NVIDIA Corporation.
 > License: see [LICENSE.md](../LICENSE.md) (GSC Game World code; non-commercial use only).
 

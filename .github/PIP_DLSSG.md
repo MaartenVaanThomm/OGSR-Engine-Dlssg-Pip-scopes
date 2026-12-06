@@ -2,11 +2,13 @@
 
 Engine changes on top of OGSR main `034e05a` (Shadow of Chernobyl). They have been tested on one setup only: SoC 1.0006, an NVIDIA RTX GPU, and a 120 Hz display.
 
+For modders: a step-by-step guide to adding PiP to a weapon is in [docs/MODDING.md](../docs/MODDING.md); the engine internals are in [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md); build/test instructions in [docs/BUILDING_AND_TESTING.md](../docs/BUILDING_AND_TESTING.md).
+
 ## Files
 
 | Part | Where |
 | :--- | :--- |
-| Engine | `ogsr_engine/` (43 files: renderer, DX11 device, game code) |
+| Engine | `ogsr_engine/` (47 files: renderer, DX11 device, game code) |
 | PiP shaders | `Game/Resources_SoC_1.0006/gamedata/shaders/r3/` (`3dss*`, `pip_*.h`, `deffer_model_hud_bump.vs`, `deffer_model_hud_flat.vs`, `base_lplanes.ps`) |
 | Scope parameters script | `Game/Resources_SoC_1.0006/gamedata/scripts/s3dss.script` |
 | Per-weapon PiP settings (optional) | `Game/Resources_SoC_1.0006/gamedata/config/pip_scopes.ltx` |
