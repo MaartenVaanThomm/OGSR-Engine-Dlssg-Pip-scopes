@@ -537,12 +537,9 @@ void CRender::RenderPipScopePass()
     }
     Target->reset_target_dimensions();
 
-    // Re-initialize dedicated static render worker context for the main 68-deg pass
-    if (!ShouldSkipRender())
-    {
-        r_main.init();
-        r_main.calculate_static();
-    }
+    // Static pass for the main view is started by Render() -> ensure_calculate_static(), after
+    // CalculateInternal() has restored g_fSCREEN / r_ssa* for the main FOV. Launching it here
+    // would race with CalculateInternal() and cull/LOD the main view with PiP thresholds.
 }
 
 void CRender::Calculate()

@@ -815,10 +815,13 @@ void CKinematics::CalculateWallmarks(const bool hud) // called on render
 {
     ZoneScoped;
 
-    if (wm_frame == Device.dwFrame)
+    // The PiP scope pass runs in the same frame as the main pass and its skeleton_items list is
+    // cleared after rendering, so tag the PiP pass separately or the main view loses these wallmarks.
+    const u32 frame_tag = RImplementation.IsRenderingPipScope() ? (Device.dwFrame | 0x80000000u) : Device.dwFrame;
+    if (wm_frame == frame_tag)
         return;
 
-    wm_frame = Device.dwFrame;
+    wm_frame = frame_tag;
 
     wallmarks_lock.lock();
 

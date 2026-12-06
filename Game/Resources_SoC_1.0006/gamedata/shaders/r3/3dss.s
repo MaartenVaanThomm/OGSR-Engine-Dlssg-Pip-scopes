@@ -21,14 +21,9 @@ end
 local function models_scope_reticle(rendertarget_name, shader, t_base, t_second, t_detail)
     local t_low = (t_base ~= nil) and string.lower(t_base) or ""
     local is_susat = (string.find(t_low, "susat") ~= nil)
-    local is_non_pso = (string.find(t_low, "g36") ~= nil)
-        or (string.find(t_low, "fn2000") ~= nil)
-        or (string.find(t_low, "ft2000") ~= nil)
-        or (string.find(t_low, "f2000") ~= nil)
-        or (string.find(t_low, "rpg") ~= nil)
-        or (string.find(t_low, "pgo") ~= nil)
-        or (string.find(t_low, "bino") ~= nil)
-    local is_pso = (not is_susat) and (not is_non_pso)
+    -- ta sama regula co pec_is_eyecup_scope w SkeletonX.cpp: PSO tylko dla "3dss_pso", reszta (g36, fn2000,
+    -- rpg, pgo, bino i kazda inna soczewka) dostaje ogolny 3dss_reticle
+    local is_pso = (string.find(t_low, "3dss_pso") ~= nil)
     local gs_name = is_susat and "3dss_reticle_susat" or "3dss_reticle"
     local ps_name = is_susat and "3dss_reticle_susat" or (is_pso and "3dss_reticle_pso" or "3dss_reticle")
     shader:begin("3dss_reticle", gs_name, ps_name)
@@ -62,7 +57,7 @@ function element_2(...)
 end
 
 function element_3(shader, t_base, t_second, t_detail)
-    shader:begin("model_def_lplanes", "base_lplanes")
+    shader:begin("model_def_lplanes", "3dss_lplanes")
     : fog(false)
     : zb(true,false)
     : blend(true,blend.srcalpha,blend.one)

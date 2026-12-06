@@ -16,6 +16,7 @@ HINSTANCE hInstance = (HINSTANCE)&__ImageBase;
 extern bool DlssGBridge_IsActive();
 extern void DlssGBridge_OnInitEffectRuntime(reshade::api::effect_runtime* runtime);
 extern void DlssGBridge_OnDestroyEffectRuntime(reshade::api::effect_runtime* runtime);
+extern void DlssGBridge_SetEffectsState(reshade::api::effect_runtime* runtime, bool state);
 extern bool DlssGBridge_RenderReShadeEffects(reshade::api::effect_runtime* runtime);
 
 static bool s_addon_registered = false;
@@ -122,7 +123,12 @@ void unregister_reshade()
 
 void disable_reshade(bool v)
 {
-    if (m_runtime)
+    if (!m_runtime)
+        return;
+
+    if (DlssGBridge_IsActive())
+        DlssGBridge_SetEffectsState(m_runtime, !v); // takes the bridge's presentMutex
+    else
         m_runtime->set_effects_state(!v);
 }
 

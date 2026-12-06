@@ -22,6 +22,7 @@
 #include <dxgi1_4.h>
 #include <cstdint>
 #include <cstdio>
+#include <atomic>
 #include "dlssg_ngx_wrapper.h"
 
 struct ID3D11Device;
@@ -82,6 +83,7 @@ public:
     // Mid-frame ReShade HDR ITM pass + DLSSG.HUDLess capture
     void OnInitReShadeRuntime(reshade::api::effect_runtime* runtime);
     void OnDestroyReShadeRuntime(reshade::api::effect_runtime* runtime);
+    void SetEffectsState(reshade::api::effect_runtime* runtime, bool state); // takes presentMutex
     bool RenderReShadeEffectsAndCaptureHudless(reshade::api::effect_runtime* runtime);
 
     // Per-frame 3D scene inputs from R4 main pass (Depth + Motion Vectors + Camera)
@@ -189,6 +191,8 @@ private:
     bool m_bSceneInputsValidThisFrame{};
     bool m_bForceResetNextEval{true};
     bool m_bRecreateFeatureRequested{true};
+    uint32_t m_featureCreateFailures{};    // consecutive NGX feature creation failures
+    int64_t m_nextFeatureRetryQpc{};    // no new creation attempt before this QPC time (backoff)
     uint32_t m_lastFeatDisplayW{};
     uint32_t m_lastFeatDisplayH{};
     uint32_t m_lastFeatRenderW{};
@@ -197,8 +201,8 @@ private:
     uint64_t m_backbufferFrameId{};
     DlssGCameraData m_capturedCamera{};
 
-    // Timing (main thread side)
-    UINT m_monitorRefreshHz{120};
+    // Timing (main thread side); refresh is atomic: written at init/resize, read by the pacer thread
+    std::atomic<UINT> m_monitorRefreshHz{120};
     int64_t m_qpcFreq{1};
     int64_t m_frameStartQpc{};       // QPC when the current frame started (input sampled right after)
     int64_t m_midFrameWaitQpc{};     // time spent waiting for the ReShade ordering rule in this frame
@@ -281,4 +285,6 @@ private:
     FILE* m_pLogFile{};
     int64_t m_logStartQpc{};
     uint32_t m_logLinesSinceFlush{};
+
+    int64_t m_lastReShadeOrderWarnQpc{}; // rate limit (1/s) for the ReShade ordering timeout warning
 };

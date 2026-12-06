@@ -27,7 +27,7 @@
 #endif
 
 // Console variables (xrRender_console.cpp)
-extern float ps_r_dlssg_fps;            // r_dlssg_fps            - output frame rate target (base = half)
+extern float ps_r_dlssg_fps;            // r_dlssg_fps            - output frame rate target (base = half); 0 = auto (~97% of monitor refresh)
 extern float ps_r_dlssg_latency_margin; // r_dlssg_latency_margin - ms of safety between "frame ready" and its display slot
 extern int ps_r_dlssg_limit;            // r_dlssg_limit          - 1 = just-in-time frame start (base frame cap), 0 = off
 extern int ps_r_dlssg_log;              // r_dlssg_log            - 1 = write $logs$\dlssg_pacing.csv
@@ -51,6 +51,17 @@ void SafeCloseKernelHandle(HANDLE& h)
         CloseHandle(h);
         h = nullptr;
     }
+}
+
+// Logs only the FIRST ignored fence Wait/Signal failure (site name + hr); later ones stay silent.
+std::atomic<bool> s_fenceHrWarned{false};
+
+void CheckFenceHr(HRESULT hr, const char* what)
+{
+    if (SUCCEEDED(hr) || s_fenceHrWarned.exchange(true, std::memory_order_relaxed))
+        return;
+    Msg("! [DLSS-G Bridge] Fence operation failed (ignored): %s (hr=0x%08X).",
+        what, static_cast<unsigned int>(hr));
 }
 
 DXGI_FORMAT GetDepthSrvFormat(DXGI_FORMAT texFormat)
@@ -119,6 +130,25 @@ int64_t QueryQpcNow()
     QueryPerformanceCounter(&li);
     return li.QuadPart;
 }
+
+// Waits for a D3D12 fence value without an event object (used on threads that must not share
+// the fence wait events owned by other threads).
+void SpinWaitFence(ID3D12Fence* pFence, UINT64 value)
+{
+    while (pFence && pFence->GetCompletedValue() < value)
+        Sleep(1);
+}
+
+// Non-zero while this thread holds PacerState::presentMutex. ReShade addon callbacks
+// (init/destroy_effect_runtime) re-enter the bridge from inside Present()/render_effects(),
+// which run with presentMutex held by the calling thread; those callbacks must not lock it again.
+thread_local int t_presentMutexDepth = 0;
+
+struct PresentMutexScopeGuard
+{
+    PresentMutexScopeGuard() { ++t_presentMutexDepth; }
+    ~PresentMutexScopeGuard() { --t_presentMutexDepth; }
+};
 } // namespace
 
 // One rendered frame handed to the pacer: present Interp, then (half a period later) Real.
@@ -187,6 +217,11 @@ void DlssGBridge_OnDestroyEffectRuntime(reshade::api::effect_runtime* runtime)
     HW.m_dlssgBridge.OnDestroyReShadeRuntime(runtime);
 }
 
+void DlssGBridge_SetEffectsState(reshade::api::effect_runtime* runtime, bool state)
+{
+    HW.m_dlssgBridge.SetEffectsState(runtime, state);
+}
+
 bool DlssGBridge_RenderReShadeEffects(reshade::api::effect_runtime* runtime)
 {
     return HW.m_dlssgBridge.RenderReShadeEffectsAndCaptureHudless(runtime);
@@ -221,14 +256,28 @@ void CDx11DlssGBridge::UpdateMonitorRefreshRate()
         detectedHz = dm.dmDisplayFrequency;
     }
 
-    m_monitorRefreshHz = detectedHz;
+    m_monitorRefreshHz.store(detectedHz, std::memory_order_relaxed);
+
+    float resolvedFps = ps_r_dlssg_fps;
+    if (resolvedFps <= 0.0f)
+    {
+        resolvedFps = (detectedHz >= 30) ? static_cast<float>(static_cast<int>(detectedHz * 0.97f)) : 117.0f;
+        Msg("* [DLSS-G Bridge] r_dlssg_fps=0 (auto): using %.0f fps (~97%% of refresh).", resolvedFps);
+    }
+
     Msg("* [DLSS-G Bridge] Display Refresh=%u Hz, output target r_dlssg_fps=%.1f (base %.1f).",
-        m_monitorRefreshHz, ps_r_dlssg_fps, ps_r_dlssg_fps * 0.5f);
+        detectedHz, resolvedFps, resolvedFps * 0.5f);
 }
 
 int64_t CDx11DlssGBridge::TargetFramePeriodQpc() const
 {
-    const float fps = std::clamp(ps_r_dlssg_fps, 30.0f, 360.0f);
+    float fps = ps_r_dlssg_fps;
+    if (fps <= 0.0f)
+    {
+        const UINT hz = m_monitorRefreshHz.load(std::memory_order_relaxed);
+        fps = (hz >= 30) ? static_cast<float>(static_cast<int>(hz * 0.97f)) : 117.0f;
+    }
+    fps = std::clamp(fps, 30.0f, 360.0f);
     return static_cast<int64_t>(static_cast<double>(m_qpcFreq) * 2.0 / static_cast<double>(fps));
 }
 
@@ -427,6 +476,9 @@ void CDx11DlssGBridge::PacerThreadMain(CDx11DlssGBridge* self)
 
             {
                 std::lock_guard<std::mutex> presentLock(pacer->presentMutex);
+                // GPU-side dependency: the PRESENT-queue copies must not run before the WORK queue finished
+                // this batch (the CPU wait above may have timed out).
+                CheckFenceHr(self->m_pPresentQueue12->Wait(self->m_pWorkFence12, b.evalDoneFence), "PresentQueue.Wait(evalDone)");
                 interpCall = QueryQpcNow();
                 self->PresentTextureLocked(slot.pInterp, b.syncInterval, b.presentFlags, b.suppressReShade, nullptr);
                 interpRet = QueryQpcNow();
@@ -458,6 +510,8 @@ void CDx11DlssGBridge::PacerThreadMain(CDx11DlssGBridge* self)
         UINT64 realPresentFence = 0;
         {
             std::lock_guard<std::mutex> presentLock(pacer->presentMutex);
+            if (!b.hasInterp)
+                CheckFenceHr(self->m_pPresentQueue12->Wait(self->m_pWorkFence12, b.evalDoneFence), "PresentQueue.Wait(evalDone)");
             realCall = QueryQpcNow();
             self->PresentTextureLocked(slot.pReal, b.syncInterval, b.presentFlags, b.suppressReShade, &realPresentFence);
             realRet = QueryQpcNow();
@@ -510,6 +564,11 @@ void CDx11DlssGBridge::DrainPendingPresents(bool expedite)
     if (!m_pPacer)
         return;
 
+    // Never wait for the pacer from the pacer thread itself (ReShade runtime teardown re-enters
+    // here from inside PresentTextureLocked): it would block forever.
+    if (m_pPacer->worker.get_id() == std::this_thread::get_id())
+        return;
+
     if (expedite)
     {
         m_pPacer->expedite.store(true, std::memory_order_release);
@@ -519,9 +578,32 @@ void CDx11DlssGBridge::DrainPendingPresents(bool expedite)
 
     {
         std::unique_lock<std::mutex> lock(m_pPacer->queueMutex);
-        m_pPacer->doneCv.wait_for(lock, std::chrono::milliseconds(1000), [this] {
-            return m_pPacer->queue.empty() && !m_pPacer->busy;
-        });
+        // Wait until the queue is empty AND no batch is in flight (or the pacer is stopped):
+        // callers (ResizeBuffers/PreSwapChainRelease/WaitForGpuIdle) release resources the
+        // pacer still uses, so giving up after a timeout would race with it.
+        const auto drainStart = std::chrono::steady_clock::now();
+        bool drainWarned = false;
+        while (!(m_pPacer->queue.empty() && !m_pPacer->busy) && !m_pPacer->stop)
+        {
+            if (m_pPacer->doneCv.wait_for(lock, std::chrono::milliseconds(50)) == std::cv_status::no_timeout)
+                continue;
+            if (!drainWarned && std::chrono::steady_clock::now() - drainStart >= std::chrono::seconds(1))
+            {
+                Msg("! [DLSS-G Bridge] DrainPendingPresents: pacer still busy after 1 s, waiting (queue=%u, busy=%d).",
+                    static_cast<unsigned>(m_pPacer->queue.size()), m_pPacer->busy ? 1 : 0);
+                drainWarned = true;
+            }
+            // Callers free resources the pacer still uses: continuing past this wait would be a
+            // use-after-free, so after 5 s the only safe way out is a fatal error.
+            if (std::chrono::steady_clock::now() - drainStart >= std::chrono::seconds(5))
+            {
+                const unsigned queueSize = static_cast<unsigned>(m_pPacer->queue.size());
+                const int busy = m_pPacer->busy ? 1 : 0;
+                lock.unlock(); // queueMutex must be released before the fatal error
+                FATAL("[DLSS-G Bridge] DrainPendingPresents: pacer did not become idle within 5 s (queue=%u, busy=%d).",
+                    queueSize, busy);
+            }
+        }
         m_pPacer->prevRealTargetQpc = 0;
         m_pPacer->lastRealBatchId = 0;
         m_pPacer->lastRealTargetQpc = 0;
@@ -602,7 +684,7 @@ void CDx11DlssGBridge::BeforeBackbufferWrite()
     if (m_pendingD3D11WaitFence == 0 || !m_pContext11_4 || !m_pWorkFence11)
         return;
 
-    m_pContext11_4->Wait(m_pWorkFence11, m_pendingD3D11WaitFence);
+    CheckFenceHr(m_pContext11_4->Wait(m_pWorkFence11, m_pendingD3D11WaitFence), "Context11.Wait(pendingWork)");
     m_pendingD3D11WaitFence = 0;
 }
 
@@ -913,6 +995,15 @@ bool CDx11DlssGBridge::CreateSwapChain(
     }
 
     m_ngxDlssG.Initialize(m_pDevice12);
+
+    if (!m_ngxDlssG.IsSupported() && !strstr(Core.Params, "-forcedlssgbridge"))
+    {
+        Msg("* [DLSS-G Bridge] Frame generation not supported on this GPU, using native D3D11 path.");
+        SafeCloseKernelHandle(m_hWaitableLatencyObj);
+        SafeReleaseCom(*ppOutSwapChain);
+        SafeReleaseCom(m_pSwapChain3);
+        return false; // caller runs Destroy(), which releases the rest (incl. pacer thread)
+    }
 
     m_bActive = true;
     m_bForceResetNextEval = true;
@@ -1403,6 +1494,20 @@ void CDx11DlssGBridge::OnInitReShadeRuntime(reshade::api::effect_runtime* runtim
     if (m_hWnd && runtime->get_hwnd() && runtime->get_hwnd() != static_cast<void*>(m_hWnd))
         return;
 
+    // init_effect_runtime can fire on the pacer thread (inside PresentTextureLocked) or on a
+    // thread already inside Present()/render_effects() with presentMutex held - do not lock it
+    // again there, it is not recursive.
+    if (!m_pPacer || m_pPacer->worker.get_id() == std::this_thread::get_id() || t_presentMutexDepth > 0)
+    {
+        if (m_pActiveReShadeRuntime != runtime)
+        {
+            ReleaseReShadeResources();
+            m_pActiveReShadeRuntime = runtime;
+        }
+        return;
+    }
+
+    std::lock_guard<std::mutex> presentLock(m_pPacer->presentMutex);
     if (m_pActiveReShadeRuntime != runtime)
     {
         ReleaseReShadeResources();
@@ -1415,9 +1520,37 @@ void CDx11DlssGBridge::OnDestroyReShadeRuntime(reshade::api::effect_runtime* run
     if (!runtime || m_pActiveReShadeRuntime != runtime)
         return;
 
+    // destroy_effect_runtime can fire on the pacer thread (inside PresentTextureLocked, with
+    // presentMutex held by that thread) or on a thread already inside Present()/render_effects().
+    // There WaitForGpuIdle must not run: DrainPendingPresents would wait for the pacer itself
+    // and its presentMutex lock would self-deadlock. Wait for the queues directly instead.
+    if (!m_pPacer || m_pPacer->worker.get_id() == std::this_thread::get_id() || t_presentMutexDepth > 0)
+    {
+        SpinWaitFence(m_pWorkFence12, m_workFenceValue);
+        SpinWaitFence(m_pPresentFence12, m_presentFenceValue);
+        ReleaseReShadeResources();
+        m_pActiveReShadeRuntime = nullptr;
+        return;
+    }
+
+    // Other threads: let the pacer finish everything first, then swap the state under presentMutex.
     WaitForGpuIdle();
-    ReleaseReShadeResources();
-    m_pActiveReShadeRuntime = nullptr;
+    std::lock_guard<std::mutex> presentLock(m_pPacer->presentMutex);
+    if (m_pActiveReShadeRuntime == runtime)
+    {
+        ReleaseReShadeResources();
+        m_pActiveReShadeRuntime = nullptr;
+    }
+}
+
+void CDx11DlssGBridge::SetEffectsState(reshade::api::effect_runtime* runtime, bool state)
+{
+    if (!m_pPacer || !runtime)
+        return;
+
+    // set_effects_state races with the pacer's ReShade present inside presentMutex; take it too.
+    std::lock_guard<std::mutex> presentLock(m_pPacer->presentMutex);
+    runtime->set_effects_state(state);
 }
 
 void CDx11DlssGBridge::ReleaseReShadeResources()
@@ -1536,9 +1669,19 @@ bool CDx11DlssGBridge::RenderReShadeEffectsAndCaptureHudless(reshade::api::effec
         const int64_t t0 = QueryQpcNow();
         {
             std::unique_lock<std::mutex> lock(m_pPacer->queueMutex);
-            m_pPacer->doneCv.wait_for(lock, std::chrono::milliseconds(150), [this] {
+            const bool ordered = m_pPacer->doneCv.wait_for(lock, std::chrono::milliseconds(150), [this] {
                 return m_pPacer->lastRealSubmittedBatchId >= m_lastEnqueuedBatchId || m_pPacer->stop;
             });
+            if (!ordered)
+            {
+                const int64_t now = QueryQpcNow();
+                if (m_lastReShadeOrderWarnQpc == 0 || now - m_lastReShadeOrderWarnQpc >= m_qpcFreq) // rate limit: 1/s
+                {
+                    m_lastReShadeOrderWarnQpc = now;
+                    Msg("! [DLSS-G Bridge] ReShade ordering wait timed out after 150 ms (batch %llu).",
+                        static_cast<unsigned long long>(m_lastEnqueuedBatchId));
+                }
+            }
         }
         m_midFrameWaitQpc += QueryQpcNow() - t0;
     }
@@ -1555,6 +1698,7 @@ bool CDx11DlssGBridge::RenderReShadeEffectsAndCaptureHudless(reshade::api::effec
     {
         std::lock_guard<std::mutex> presentLock(m_pPacer->presentMutex);
 
+        PresentMutexScopeGuard presentMutexScope; // render_effects() re-enters via begin_effects
         if (!EnsureReShadeResources(runtime))
             return false;
 
@@ -1634,10 +1778,10 @@ bool CDx11DlssGBridge::RenderReShadeEffectsAndCaptureHudless(reshade::api::effec
 
         ++m_presentFenceValue;
         reshadeDoneFence = m_presentFenceValue;
-        m_pPresentQueue12->Signal(m_pPresentFence12, reshadeDoneFence);
+        CheckFenceHr(m_pPresentQueue12->Signal(m_pPresentFence12, reshadeDoneFence), "PresentQueue.Signal(reshadeDone)");
     }
 
-    m_pContext11_4->Wait(m_pPresentFence11, reshadeDoneFence);
+    CheckFenceHr(m_pContext11_4->Wait(m_pPresentFence11, reshadeDoneFence), "Context11.Wait(reshadeDone)");
 
     m_bHudlessCapturedThisFrame = true;
     m_bReShadeRenderedThisFrame = true;
@@ -1726,6 +1870,7 @@ HRESULT CDx11DlssGBridge::PresentTextureLocked(
     if (!m_pSwapChain3 || !m_pPresentQueue12 || !m_pPresentCmdList12 || !pSrcTex12)
         return E_FAIL;
 
+    PresentMutexScopeGuard presentMutexScope; // ReShade callbacks re-enter from Present()
     const UINT allocIdx = AcquireNextPresentAllocator();
 
     const UINT backBufIdx = m_pSwapChain3->GetCurrentBackBufferIndex();
@@ -1778,7 +1923,7 @@ HRESULT CDx11DlssGBridge::PresentTextureLocked(
     }
 
     ++m_presentFenceValue;
-    m_pPresentQueue12->Signal(m_pPresentFence12, m_presentFenceValue);
+    CheckFenceHr(m_pPresentQueue12->Signal(m_pPresentFence12, m_presentFenceValue), "PresentQueue.Signal(present)");
     m_presentAllocFenceValues[allocIdx] = m_presentFenceValue;
     if (pOutPresentFence)
         *pOutPresentFence = m_presentFenceValue;
@@ -1834,11 +1979,11 @@ HRESULT CDx11DlssGBridge::Present(UINT syncInterval, UINT presentFlags)
         HRESULT phr = S_OK;
         {
             std::lock_guard<std::mutex> presentLock(m_pPacer->presentMutex);
-            m_pPresentQueue12->Wait(m_pFence11To12_12, finalUiFence);
+            CheckFenceHr(m_pPresentQueue12->Wait(m_pFence11To12_12, finalUiFence), "PresentQueue.Wait(finalUi)");
             phr = PresentTextureLocked(m_pSharedBackbuffer12, syncInterval, sanitizedFlags, m_bReShadeRenderedThisFrame, &releaseFence);
         }
         if (releaseFence)
-            m_pContext11_4->Wait(m_pPresentFence11, releaseFence);
+            CheckFenceHr(m_pContext11_4->Wait(m_pPresentFence11, releaseFence), "Context11.Wait(release)");
         return phr;
     };
 
@@ -1874,6 +2019,16 @@ HRESULT CDx11DlssGBridge::Present(UINT syncInterval, UINT presentFlags)
         (m_lastFeatRenderH != m_capturedCamera.renderHeight) ||
         (m_lastFeatFormat != m_backbufferFormat);
 
+    // After a failed creation, don't retry (and stall on WaitForGpuIdle) every frame: back off
+    // unless something changed that explicitly requests recreation.
+    if (!m_ngxDlssG.IsFeatureCreated() && !m_bRecreateFeatureRequested && QueryQpcNow() < m_nextFeatureRetryQpc)
+    {
+        m_bForceResetNextEval = true;
+        hr = presentPassthrough();
+        finishFrameFlags();
+        return hr;
+    }
+
     // (Re)create the NGX DLSS-G feature when settings/dimensions change
     if (!m_ngxDlssG.IsFeatureCreated() || m_bRecreateFeatureRequested || dimsChanged)
     {
@@ -1888,7 +2043,7 @@ HRESULT CDx11DlssGBridge::Present(UINT syncInterval, UINT presentFlags)
         m_workAllocators12[initAlloc]->Reset();
         m_pWorkCmdList12->Reset(m_workAllocators12[initAlloc], nullptr);
 
-        m_pWorkQueue12->Wait(m_pFence11To12_12, finalUiFence);
+        CheckFenceHr(m_pWorkQueue12->Wait(m_pFence11To12_12, finalUiFence), "WorkQueue.Wait(finalUi)");
         const bool created = m_ngxDlssG.EnsureFeature(
             m_pWorkCmdList12,
             m_proxyWidth,
@@ -1906,17 +2061,25 @@ HRESULT CDx11DlssGBridge::Present(UINT syncInterval, UINT presentFlags)
             m_pWorkQueue12->ExecuteCommandLists(1, initLists);
         }
         ++m_workFenceValue;
-        m_pWorkQueue12->Signal(m_pWorkFence12, m_workFenceValue);
+        CheckFenceHr(m_pWorkQueue12->Signal(m_pWorkFence12, m_workFenceValue), "WorkQueue.Signal(work)");
         m_workAllocFenceValues[initAlloc] = m_workFenceValue;
 
         if (!created)
         {
+            // Exponential backoff: 1, 2, 4 ... 30 s between attempts.
+            m_featureCreateFailures = std::min<uint32_t>(m_featureCreateFailures + 1u, 6u);
+            const int64_t backoffSec = std::min<int64_t>(int64_t(1) << (m_featureCreateFailures - 1u), 30);
+            m_nextFeatureRetryQpc = QueryQpcNow() + backoffSec * m_qpcFreq;
+            Msg("! [DLSS-G Bridge] DLSS-G feature creation failed (%u in a row), next attempt in %lld s.",
+                m_featureCreateFailures, static_cast<long long>(backoffSec));
             hr = presentPassthrough();
             finishFrameFlags();
             return hr;
         }
 
         WaitForGpuIdle();
+        m_featureCreateFailures = 0;
+        m_nextFeatureRetryQpc = 0;
         m_lastFeatDisplayW = m_proxyWidth;
         m_lastFeatDisplayH = m_proxyHeight;
         m_lastFeatRenderW = m_capturedCamera.renderWidth;
@@ -1932,12 +2095,37 @@ HRESULT CDx11DlssGBridge::Present(UINT syncInterval, UINT presentFlags)
     // Target slot must be free (normally already ensured in OnBeforeInputWait)
     const UINT slotIdx = m_nextSlotIdx;
     UINT64 slotFreeFence = 0;
+    bool slotFree = true;
     {
         std::unique_lock<std::mutex> lock(m_pPacer->queueMutex);
         m_pPacer->doneCv.wait_for(lock, std::chrono::milliseconds(250), [this, slotIdx] {
             return !m_fgSlots[slotIdx].inUseByPacer || m_pPacer->stop;
         });
         slotFreeFence = m_fgSlots[slotIdx].presentDoneFenceValue;
+        // Check the wait result: if the pacer still owns the slot, this frame must not use it.
+        slotFree = !m_fgSlots[slotIdx].inUseByPacer;
+    }
+    if (!slotFree)
+    {
+        // The pacer still owns the target slot (its wait timed out): never reuse a slot it may
+        // still be copying out of. Drain the pacer (waits until it is idle, so the slot is released
+        // and queued frames keep their order), then continue normally.
+        Msg("! [DLSS-G Bridge] FG slot %u still owned by the pacer after 250 ms, draining.", slotIdx);
+        DrainPendingPresents(true);
+        bool stillBusy = false;
+        {
+            std::lock_guard<std::mutex> lock(m_pPacer->queueMutex);
+            stillBusy = m_fgSlots[slotIdx].inUseByPacer;
+            slotFreeFence = m_fgSlots[slotIdx].presentDoneFenceValue;
+        }
+        if (stillBusy) // pacer stopped
+        {
+            m_bForceResetNextEval = true;
+            m_bLastFrameUsedFg = false;
+            hr = presentPassthrough();
+            finishFrameFlags();
+            return hr;
+        }
     }
     m_nextSlotIdx = (slotIdx + 1u) % NUM_FG_SLOTS;
     FgOutputSlot& slot = m_fgSlots[slotIdx];
@@ -1958,8 +2146,8 @@ HRESULT CDx11DlssGBridge::Present(UINT syncInterval, UINT presentFlags)
     //  - the pacer's last copy out of this slot (PRESENT queue)
     //  - the final D3D11 frame
     if (slotFreeFence != 0)
-        m_pWorkQueue12->Wait(m_pPresentFence12, slotFreeFence);
-    m_pWorkQueue12->Wait(m_pFence11To12_12, finalUiFence);
+        CheckFenceHr(m_pWorkQueue12->Wait(m_pPresentFence12, slotFreeFence), "WorkQueue.Wait(slotFree)");
+    CheckFenceHr(m_pWorkQueue12->Wait(m_pFence11To12_12, finalUiFence), "WorkQueue.Wait(finalUi)");
 
     ID3D12Resource* const pHudless = m_bHudlessCapturedThisFrame ? m_pDlssgHudless12 : nullptr;
     constexpr D3D12_RESOURCE_STATES kShaderReadState =
@@ -2016,7 +2204,7 @@ HRESULT CDx11DlssGBridge::Present(UINT syncInterval, UINT presentFlags)
 
     ++m_workFenceValue;
     const UINT64 evalDoneFence = m_workFenceValue;
-    m_pWorkQueue12->Signal(m_pWorkFence12, evalDoneFence);
+    CheckFenceHr(m_pWorkQueue12->Signal(m_pWorkFence12, evalDoneFence), "WorkQueue.Signal(evalDone)");
     m_workAllocFenceValues[evalAlloc] = evalDoneFence;
     m_lastEvalDoneFence = evalDoneFence;
 
@@ -2073,10 +2261,10 @@ void CDx11DlssGBridge::WaitForGpuIdle()
 
     if (m_pWorkQueue12 && m_pWorkFence12)
     {
-        m_pWorkQueue12->Wait(m_pFence11To12_12, d3d11Done);
+        CheckFenceHr(m_pWorkQueue12->Wait(m_pFence11To12_12, d3d11Done), "WorkQueue.Wait(d3d11Done)");
         ++m_workFenceValue;
         const UINT64 workDone = m_workFenceValue;
-        m_pWorkQueue12->Signal(m_pWorkFence12, workDone);
+        CheckFenceHr(m_pWorkQueue12->Signal(m_pWorkFence12, workDone), "WorkQueue.Signal(workDone)");
         WaitCpuForFence(m_pWorkFence12, workDone, m_hWorkFenceEventMain, 2000);
     }
 
@@ -2085,10 +2273,10 @@ void CDx11DlssGBridge::WaitForGpuIdle()
         UINT64 presentDone = 0;
         {
             std::lock_guard<std::mutex> presentLock(m_pPacer->presentMutex);
-            m_pPresentQueue12->Wait(m_pFence11To12_12, d3d11Done);
+            CheckFenceHr(m_pPresentQueue12->Wait(m_pFence11To12_12, d3d11Done), "PresentQueue.Wait(d3d11Done)");
             ++m_presentFenceValue;
             presentDone = m_presentFenceValue;
-            m_pPresentQueue12->Signal(m_pPresentFence12, presentDone);
+            CheckFenceHr(m_pPresentQueue12->Signal(m_pPresentFence12, presentDone), "PresentQueue.Signal(presentDone)");
         }
         WaitCpuForFence(m_pPresentFence12, presentDone, m_hPresentFenceEventMain, 2000);
     }
@@ -2131,8 +2319,8 @@ void CDx11DlssGBridge::PreSwapChainRelease()
 
 void CDx11DlssGBridge::Destroy()
 {
-    PreSwapChainRelease();
-
+    // Stop and join the pacer BEFORE releasing the swapchain, command lists, allocators, slots
+    // and fences: PresentTextureLocked on the pacer thread uses all of them.
     if (m_pPacer)
     {
         {
@@ -2147,7 +2335,12 @@ void CDx11DlssGBridge::Destroy()
 
         if (m_pPacer->worker.joinable())
             m_pPacer->worker.join();
+    }
 
+    PreSwapChainRelease();
+
+    if (m_pPacer)
+    {
         SafeCloseKernelHandle(m_pPacer->hTimer);
         SafeCloseKernelHandle(m_pPacer->hWakeEvent);
         SafeCloseKernelHandle(m_pPacer->hEvalEvent);

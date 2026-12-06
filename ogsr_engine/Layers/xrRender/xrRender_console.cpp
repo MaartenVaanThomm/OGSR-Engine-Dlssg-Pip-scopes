@@ -66,9 +66,9 @@ constexpr xr_token dlss_quality_token[]{
 };
 
 u32 ps_r_dlssg_mode = DLSSG_MODE_2X;
-float ps_r_dlssg_fps{117.f}; // [DLSS-G pacer v2]
+float ps_r_dlssg_fps{0.f}; // [DLSS-G pacer v2] 0 = auto (~97% of monitor refresh)
 float ps_r_dlssg_latency_margin{2.0f}; // [DLSS-G pacer v2]
-int ps_r_dlssg_limit{0}; // [DLSS-G pacer v2] v3: default 0 (more headroom when the GPU is near its limit)
+int ps_r_dlssg_limit{0}; // [DLSS-G pacer v2] v3: default 0 (more headroom when the GPU is near its limit); 1 = just-in-time frame-start wait, not the output cap (see r_dlssg_fps)
 int ps_r_dlssg_log{0}; // [DLSS-G pacer v2]
 constexpr xr_token dlssg_mode_token[]{
     {"off", DLSSG_MODE_OFF},
@@ -997,7 +997,7 @@ void xrRender_initconsole()
     CMD3(CCC_Token, "r_aa_mode", &ps_r_pp_aa_mode, pp_aa_mode_token);
     CMD3(CCC_DlssQuality, "r_aa_dlss_quality", &ps_r_dlss_quality, dlss_quality_token);
     CMD3(CCC_DlssGMode, "r_dlssg", &ps_r_dlssg_mode, dlssg_mode_token);
-    CMD4(CCC_Float, "r_dlssg_fps", &ps_r_dlssg_fps, 30.f, 360.f); // [DLSS-G pacer v2]
+    CMD4(CCC_Float, "r_dlssg_fps", &ps_r_dlssg_fps, 0.f, 360.f); // [DLSS-G pacer v2] 0 = auto (~97% of monitor refresh)
     CMD4(CCC_Float, "r_dlssg_latency_margin", &ps_r_dlssg_latency_margin, 0.f, 10.f); // [DLSS-G pacer v2]
     CMD4(CCC_Integer, "r_dlssg_limit", &ps_r_dlssg_limit, 0, 1); // [DLSS-G pacer v2]
     CMD4(CCC_Integer, "r_dlssg_log", &ps_r_dlssg_log, 0, 1); // [DLSS-G pacer v2]
