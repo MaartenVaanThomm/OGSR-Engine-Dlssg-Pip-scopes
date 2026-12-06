@@ -37,6 +37,10 @@ jobs:
     - name: MSBuild
       shell: cmd
       run: |
+        rem Map the workspace to a short drive: the FidelityFX shader headers have 113-char names and the
+        rem checkout path of this fork (263 chars) exceeds MAX_PATH, which cl.exe cannot open.
+        subst W: "%GITHUB_WORKSPACE%"
+        cd /d W:\
         set APPVEYOR_BUILD_VERSION=3.${{ github.run_number }}
         set APPVEYOR_REPO_NAME=${{ github.repository }}
         set CONFIGURATION_GA=${{ matrix.Configuration }}

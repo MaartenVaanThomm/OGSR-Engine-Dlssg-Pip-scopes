@@ -1,0 +1,275 @@
+# Architecture of this fork (OGSR + PiP scopes + DLSS-G)
+
+Developer guide, written from the code. Base: upstream OGSR main at commit `034e05a` (S.T.A.L.K.E.R. SoC, C++/DX11). The fork adds two features:
+
+1. **DLSS Frame Generation (DLSS-G)** in the DX11 renderer via a D3D11.4 -> D3D12 bridge with a frame pacer.
+2. **True picture-in-picture (PiP) 3D scopes**: a second scene render through the scope lens.
+
+User-facing commands and config keys are documented in [.github/PIP_DLSSG.md](../.github/PIP_DLSSG.md); modding steps in [MODDING.md](MODDING.md); build/test in [BUILDING_AND_TESTING.md](BUILDING_AND_TESTING.md).
+
+All paths below are relative to the repo root; citations are `path:line`.
+
+---
+
+## 1. DLSS-G bridge (D3D11 -> D3D12)
+
+### 1.1 Where it hooks into the device
+
+`CHW` owns a `CDx11DlssGBridge m_dlssgBridge` member ([ogsr_engine/Layers/xrRender/HW.h:74](../ogsr_engine/Layers/xrRender/HW.h#L74)). In `CHW::CreateSwapChain2` the bridge is tried first ([ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:134](../ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp#L134)):
+
+```
+InitDevice(adapter, d3d11 device, immediate ctx)  ->  CreateSwapChain(factory2, hwnd, desc, ...)
+   | success: D3D12 swap chain on the PRESENT queue, m_bActive = true
+   | failure: m_dlssgBridge.Destroy(); native IDXGIFactory2::CreateSwapChainForHwnd(pDevice, ...) on D3D11
+```
+
+So the fallback to a plain D3D11 swap chain is automatic whenever the bridge cannot start (no D3D12, LUID mismatch, no DLSS-G support, `-nodlssg`). When the bridge is active, all backbuffer access goes through wrappers:
+
+| Wrapper (dx10HW.cpp) | Bridge active | Native |
+| :--- | :--- | :--- |
+| `AcquireBackBufferSurface` (:671) | `AcquireBackBufferD3D11` — shared display-sized D3D11 texture | `m_pSwapChain->GetBuffer(0)` |
+| `PresentSwapChain` (:680) | `bridge.Present(...)` | `m_pSwapChain->Present(...)` |
+| `ResizeSwapChainBuffers` (:694) | `bridge.ResizeBuffers(...)` | `m_pSwapChain->ResizeBuffers(...)` |
+
+Call sites: backbuffer RT creation uses `HW.AcquireBackBufferSurface` ([ogsr_engine/Layers/xrRenderDX10/dx10SH_RT.cpp:77](../ogsr_engine/Layers/xrRenderDX10/dx10SH_RT.cpp#L77)), present in `CRender::End` uses `HW.PresentSwapChain` ([ogsr_engine/Layers/xrRenderPC_R4/r4.cpp:1091](../ogsr_engine/Layers/xrRenderPC_R4/r4.cpp#L1091), [:1095](../ogsr_engine/Layers/xrRenderPC_R4/r4.cpp#L1095)), resize via `ResizeSwapChainBuffers` (dx10HW.cpp:349, :665). On the bridge path the D3D11 device gets `SetMaximumFrameLatency(1)` (dx10HW.cpp:216); the swap chain itself gets latency 2 + a frame-latency waitable object ([ogsr_engine/Layers/xrRenderDX10/dx11_dlssg_bridge.cpp:986](../ogsr_engine/Layers/xrRenderDX10/dx11_dlssg_bridge.cpp#L986)).
+
+Launch switches (checked in `InitDevice`/`CreateSwapChain`):
+
+- `-nodlssg` — bridge disabled entirely, native D3D11 swap chain ([dx11_dlssg_bridge.cpp:775](../ogsr_engine/Layers/xrRenderDX10/dx11_dlssg_bridge.cpp#L775)).
+- `-forcedlssgbridge` — keep the D3D12 swap chain even when NGX reports frame generation unsupported ([dx11_dlssg_bridge.cpp:999](../ogsr_engine/Layers/xrRenderDX10/dx11_dlssg_bridge.cpp#L999)); frames are then presented passthrough (see 1.5).
+- `-dx12dbg` — enable the D3D12 debug layer ([dx11_dlssg_bridge.cpp:829](../ogsr_engine/Layers/xrRenderDX10/dx11_dlssg_bridge.cpp#L829)).
+
+### 1.2 D3D11.4 / D3D12 interop, queues and fences
+
+`InitDevice` ([dx11_dlssg_bridge.cpp:771](../ogsr_engine/Layers/xrRenderDX10/dx11_dlssg_bridge.cpp#L771)):
+
+- Requires `ID3D11Device5` and `ID3D11DeviceContext4` (fence `Signal`/`Wait`) on the existing D3D11 device (:805-818).
+- Creates a D3D12 device (feature level 12_0) on the **same adapter**, verified by comparing the D3D12 adapter LUID with the DXGI adapter LUID (:836-846).
+- Creates two D3D12 command queues on that device:
+  - **PRESENT queue** — `D3D12_COMMAND_LIST_TYPE_DIRECT`, priority HIGH (falls back to NORMAL) — owns the swap chain, ReShade pass, copies and `Present` (:852-868).
+  - **WORK queue** — DIRECT, priority NORMAL — GPU-waits for D3D11 and runs NGX feature creation/evaluation (:870-880).
+- Creates **three shared fences**, each shared between D3D12 and D3D11 via a kernel handle (`CreateSharedFence`, :754):
+  - `m_pFence11To12` — signalled by D3D11 (`ID3D11DeviceContext4::Signal`), waited on by both D3D12 queues. Carries "D3D11 finished writing the shared resources".
+  - `m_pWorkFence` — signalled by the WORK queue after each DLSS-G evaluation.
+  - `m_pPresentFence` — signalled by the PRESENT queue after copies/presents out of an FG slot and after the ReShade pass.
+  - All fence values grow monotonically per queue ([dx11_dlssg_bridge.h:266-277](../ogsr_engine/Layers/xrRenderDX10/dx11_dlssg_bridge.h#L266)).
+- Starts the **pacer thread** (`PacerThreadMain`, :914; thread body :376).
+
+`CreateSwapChain` (:921) builds the flip-model swap chain with `CreateSwapChainForHwnd` **on the D3D12 PRESENT queue** (buffer count raised to >= 4 for FLIP_DISCARD, tearing flag kept only if supported), acquires all swap chain buffers as D3D12 resources, and creates a display-sized **shared backbuffer** (`m_pSharedBackbuffer11/12`) that D3D11 renders into and D3D12 copies/presents. Scene inputs (depth, motion vectors) are shared textures `m_pSharedDepth11/12`, `m_pSharedMVecs11/12` created on demand at render resolution (`EnsureSharedSceneBuffers`, :1233).
+
+The engine's render loop therefore never touches the swap chain buffers directly while the bridge is active: D3D11 renders into the shared backbuffer; `Present` copies it into a swap chain buffer on the PRESENT queue.
+
+### 1.3 Per-frame flow
+
+```
+message loop top (device.cpp:400 -> OnBeforeInputWait, bridge.cpp:622)
+   just-in-time frame start (pacing), input sampled right after
+render: 3D scene into engine RTs; at phase_pp (u_setrt of base RT, r4_rendertarget.cpp:121
+   and CRender::Clear, r4.cpp:1015) BeforeBackbufferWrite() inserts the deferred
+   D3D11 wait for the *previous* frame's DLSS-G evaluation (bridge.cpp:682)
+phase_combine end (r4_rendertarget_phase_combine.cpp:421-515):
+   camera data assembled; CaptureSceneInputs(depth, velocity, cam) -> shared textures (bridge.cpp:1414)
+   optional mid-frame ReShade pass: RenderReShadeEffectsAndCaptureHudless (bridge.cpp:1650)
+CRender::End -> PresentSwapChain -> bridge.Present (bridge.cpp:1937):
+   signal D3D11 fence, enqueue DLSS-G evaluation on WORK queue (EvaluateSingleFrame),
+   copy the real frame into slot.pReal, push a batch {slot, evalDoneFence, timing} to the pacer
+pacer thread (PacerThreadMain, bridge.cpp:376):
+   wait for evaluation done, then present slot.pInterp (generated) and slot.pReal (real)
+   half a period apart on the PRESENT queue
+```
+
+Key design points (v3, see the header comment at [dx11_dlssg_bridge.h:1-18](../ogsr_engine/Layers/xrRenderDX10/dx11_dlssg_bridge.h#L1)):
+
+- D3D11 does **not** wait for the DLSS-G evaluation of frame N right after presenting it. The GPU wait is deferred to `BeforeBackbufferWrite()` (:682), fired when frame N+1 first binds the base RT (phase_pp). The whole 3D scene of frame N+1 overlaps the evaluation of frame N. `m_pendingD3D11WaitFence` carries the WORK fence value.
+- Two FG output slots (`NUM_FG_SLOTS = 2`, dx11_dlssg_bridge.h:56): while the pacer presents frame N from slot A, frame N+1 is rendered/evaluated into slot B.
+- 2x mode only: `multiCount = 1` (one generated frame per rendered frame), `SetFrameGenMode` clamps anything above 1 to 1 ([dx11_dlssg_bridge.h:96](../ogsr_engine/Layers/xrRenderDX10/dx11_dlssg_bridge.h#L96)); the console command also clamps to `GetMaxFrameGenMode()` ([ogsr_engine/Layers/xrRender/xrRender_console.cpp:519-540](../ogsr_engine/Layers/xrRender/xrRender_console.cpp#L519)). `r_dlssg` accepts `off/2x/3x/4x` tokens but 3x/4x are clamped to 2x (xrRender_console.cpp:73-77, header comment dx11_dlssg_bridge.h:5).
+
+### 1.4 Frame pacer and target fps
+
+- `UpdateMonitorRefreshRate` (:239) reads the current display frequency via `EnumDisplaySettingsW`; with `r_dlssg_fps = 0` (auto) the output target is **~97% of the refresh rate** (e.g. 120 Hz -> 116 fps), clamped to [30, 360] (:266-268, :272-282). Logged as `* [DLSS-G Bridge] r_dlssg_fps=0 (auto): using ...` and `Display Refresh=... output target ... (base ...)`.
+- `TargetFramePeriodQpc` (:272) returns **2 / fps** in QPC ticks — the period of a *rendered* frame, because in 2x mode the base frame rate is half the output rate.
+- `OnBeforeInputWait` (:622, called from the message loop top at [ogsr_engine/xr_3da/device.cpp:400](../ogsr_engine/xr_3da/device.cpp#L400), before Windows/DirectInput messages are pumped, so mouse input is sampled late) optionally sleeps the main thread "just in time" when `r_dlssg_limit = 1`: the next frame is started so that it finishes right before its display slot, minus the smoothed work time and `r_dlssg_latency_margin` ms (:645-668). `r_dlssg_limit = 0` (default) skips this wait — the pacer alone paces output (comment at [xrRender_console.cpp:71](../ogsr_engine/Layers/xrRender/xrRender_console.cpp#L71)).
+- The pacer thread (:376) owns the display timeline: it waits (CPU, `WaitCpuForFence`) for the WORK-queue evaluation of each batch, updates smoothed `framePeriodQpc`/`workQpc`, then presents the generated frame (`slot.pInterp`) as soon as possible but not earlier than half a period after the previous real frame, and the real frame (`slot.pReal`) half a period later (:470-530). Anchoring is on the target, so the cadence does not drift.
+- `PrecisionWaitUntilQpc` (:284) waits on a high-resolution waitable timer plus a spin margin (~0.6 ms), with an expedite event.
+- Timing log: `r_dlssg_log 1` writes `$logs$\dlssg_pacing.csv` (pacer thread only; header `batch,slot,interp,frame_start_ms,eval_done_ms,work_ms,period_ms,interp_target_ms,interp_call_ms,interp_ret_ms,real_target_ms,real_call_ms,real_ret_ms,reshade_wait_ms,queue_len`) — `LogOpenIfNeeded` at [dx11_dlssg_bridge.cpp:338](../ogsr_engine/Layers/xrRenderDX10/dx11_dlssg_bridge.cpp#L338), CSV line at :545-560.
+
+Console commands (registered at [ogsr_engine/Layers/xrRender/xrRender_console.cpp:999-1003](../ogsr_engine/Layers/xrRender/xrRender_console.cpp#L999)):
+
+| Command | Default | Range | Meaning |
+| :--- | :--- | :--- | :--- |
+| `r_dlssg` | `2x` | `off`, `2x`, `3x`, `4x` (clamped to `off`/`2x` at runtime) | frame gen mode |
+| `r_dlssg_fps` | 0 | 0-360 | output fps target; 0 = auto (~97% of refresh); base rate = half of it |
+| `r_dlssg_latency_margin` | 2.0 | 0-10 | pacer safety margin, ms |
+| `r_dlssg_limit` | 0 | 0-1 | 1 = just-in-time frame-start wait on the main thread |
+| `r_dlssg_log` | 0 | 0-1 | 1 = write `dlssg_pacing.csv` |
+
+### 1.5 NGX feature lifecycle, retry backoff, fallback
+
+`CNgxDlssGWrapper` ([ogsr_engine/Layers/xrRenderDX10/dlssg_ngx_wrapper.h](../ogsr_engine/Layers/xrRenderDX10/dlssg_ngx_wrapper.h)) wraps the NGX D3D12 API:
+
+- `Initialize` (dlssg_ngx_wrapper.cpp:46): `NVSDK_NGX_D3D12_Init` with app id `kOgsrNgxAppId` (:29), then capability parameters — `FrameGeneration_Available`, `NeedsUpdatedDriver`, `MultiFrameCountMax` (capped at 3).
+- `EnsureFeature` (:105): creates the DLSS-G feature on the WORK command list at display size + render size + format (HDR flag for R10G10B10A2/R16G16B16A16).
+- `EvaluateSingleFrame` (:177): one evaluation per rendered frame into `slot.pInterp`, with camera data, depth, motion vectors, optional HUD-less color, frame id and `resetHistory`.
+- `ReleaseFeature` (:274), `Shutdown` (:289).
+
+In `Present` (:1937):
+
+- If `canRunFg` is false (mode off, no scene inputs, NGX unsupported, missing shared depth/mvecs) the frame is presented **passthrough** (copy shared backbuffer to the current swap chain buffer and Present) after draining pending FG presents (:1991-2006).
+- The feature is (re)created when it doesn't exist, was requested, or display/render dims or format changed (:2030-2040); before recreation the pacer is drained and the GPU idled.
+- On feature-creation failure an **exponential backoff** applies: 1, 2, 4, ... capped at 30 s between attempts, logged as `! [DLSS-G Bridge] DLSS-G feature creation failed (N in a row), next attempt in S s.` (:2069-2074). While backing off, frames go passthrough (:2024-2030).
+- History reset (`resetHistory`) is forced on mode changes, camera cuts (teleport > 5 m or direction change, computed in r4_rendertarget_phase_combine.cpp:429-447) and after fallbacks; on a reset frame the evaluation only primes NGX and its output is not shown (`hasInterp = evalOk && !resetHistory`, :2195).
+- At most one evaluation is in flight (:2088-2089); if the pacer still owns the target slot after 250 ms, the pacer is drained (`! [DLSS-G Bridge] FG slot %u still owned by the pacer after 250 ms, draining.`, :2113).
+
+If NGX reports frame generation unsupported and `-forcedlssgbridge` is absent, `CreateSwapChain` fails and dx10HW falls back to the **native D3D11 swap chain** for the whole session ([dx11_dlssg_bridge.cpp:999-1006](../ogsr_engine/Layers/xrRenderDX10/dx11_dlssg_bridge.cpp#L999), [dx10HW.cpp:134-141](../ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp#L134)).
+
+### 1.6 ReShade integration
+
+`xr_3da/ReShadeCompat.cpp` registers a ReShade addon and now distinguishes runtimes by API ([ReShadeCompat.cpp:33](../ogsr_engine/xr_3da/ReShadeCompat.cpp#L33), :60): a **D3D12** runtime (the one on the bridge's PRESENT queue) is handed to the bridge via the global C++ hooks `DlssGBridge_OnInitEffectRuntime` / `DlssGBridge_OnDestroyEffectRuntime` / `DlssGBridge_SetEffectsState` / `DlssGBridge_RenderReShadeEffects` (bridge.cpp:200-227). `render_reshade_effects()` routes to `DlssGBridge_RenderReShadeEffects` when the bridge is active (ReShadeCompat.cpp:79-83), and `disable_reshade` routes to `DlssGBridge_SetEffectsState` (:129-131).
+
+Bridge side:
+
+- `OnInitReShadeRuntime` (:1489) caches the runtime and pre-creates RTVs; it deliberately does not take `presentMutex` when called from the pacer thread or from inside `Present` (non-recursive mutex, :1500-1510).
+- `RenderReShadeEffectsAndCaptureHudless` (:1650) runs the mid-frame effects pass on the current swap chain buffer of the PRESENT queue: copy shared backbuffer -> swap chain buffer, `render_effects()`, then copy the result to both the swap chain buffer and `m_pDlssgHudless12` (HUD-less copy fed to DLSS-G), signal the PRESENT fence. Effects therefore run **once per presented frame**.
+- Ordering rule (:1668-1687): the mid-frame pass of frame N waits up to **150 ms** for the pacer to have submitted the last Present of frame N-1 (`lastRealSubmittedBatchId >= lastEnqueuedBatchId`); on timeout it logs `! [DLSS-G Bridge] ReShade ordering wait timed out after 150 ms (batch ...)` rate-limited to 1/s. The wait time is accumulated into `m_midFrameWaitQpc` and reported in the CSV as `reshade_wait_ms`.
+- `SetEffectsState` (:1546) forwards `set_effects_state` under `presentMutex`.
+- ReShade is optional: with no ReShade present, `m_bHudlessCapturedThisFrame` stays false and the HUD-less input to DLSS-G is null (:2176).
+
+### 1.7 Shutdown
+
+`CHW::DestroyDevice` calls `m_dlssgBridge.PreSwapChainRelease()` before releasing the swap chain, then `Destroy()` (dx10HW.cpp:300-306). `Destroy` (:2320) **stops and joins the pacer thread first** (the pacer's `PresentTextureLocked` uses the swap chain, lists, slots and fences), then `PreSwapChainRelease` (:2285): `DrainPendingPresents(true)` + `WaitForGpuIdle()` (:2247, signals both queues and waits on both fences), release the NGX feature, shared scene buffers, swap chain buffers/proxy, command lists/allocators, fences, timers. `DrainPendingPresents` (:562) waits until the pacer queue is empty and not busy; after 1 s it warns (`DrainPendingPresents: pacer still busy after 1 s`) and after 5 s it is a **FATAL** error, because callers then free resources the pacer still uses (:582-608). It never waits from the pacer thread itself (:568-571). Fence operation failures are logged once as `! [DLSS-G Bridge] Fence operation failed (ignored): ...` (`CheckFenceHr`, :59-66).
+
+---
+
+## 2. PiP scopes (second scene render through the lens)
+
+### 2.1 Game-side state: when PiP is active and what FOV the scope view gets
+
+Per frame, `CActor::UpdateCL` ([ogsr_engine/xrGame/Actor.cpp:820-846](../ogsr_engine/xrGame/Actor.cpp#L820)):
+
+- `Is3dssZoomed = !IsRotatingToZoom() && IsScopeAttached() && Is3dssEnabled()` (:837). `CWeapon::Is3dssEnabled()` ([ogsr_engine/xrGame/Weapon.cpp:2092-2096](../ogsr_engine/xrGame/Weapon.cpp#L2092)) is true when the script-set shader param `s3ds_param_2.w != 0`, not in grenade-launcher mode, and `g_3d_scopes` is on (`AF_3D_SCOPES`, [ogsr_engine/xrGame/console_commands.cpp:1684](../ogsr_engine/xrGame/console_commands.cpp#L1684)). `s3dss.script` writes `s3ds_param_2 = (hue, zoom, min_zoom, zoom)` from the weapon/scope config keys `3d_*` ([Game/Resources_SoC_1.0006/gamedata/scripts/s3dss.script:81](../Game/Resources_SoC_1.0006/gamedata/scripts/s3dss.script#L81)) and zeroes it when no 3D scope is active (:51).
+- With `r_3dss_pip 1`, `g_3dss_pip_fov = PipScope_ScopeFov(weapon, &g_3dss_pip_optical)` (:840) and `PipScope_UpdateZoom` keeps PiP alive from `r_3dss_pip_lens_ramp` of the raise-to-eye motion onwards and while lowering the weapon ([Weapon.cpp:2579-2609](../ogsr_engine/xrGame/Weapon.cpp#L2579)).
+- `CActor::currentFOV` returns plain `g_fov` while PiP-zoomed (the main view keeps the normal FOV; only the lens view is magnified) ([Actor.cpp:765-777](../ogsr_engine/xrGame/Actor.cpp#L765)).
+- Mouse sensitivity while zoomed blends toward `g_3dss_pip_fov` by `r_3dss_pip_zoom_sens * g_3dss_pip_aim_k` ([ogsr_engine/xrGame/ActorInput.cpp:320-325](../ogsr_engine/xrGame/ActorInput.cpp#L320)).
+- HUD: `CWeapon::GetHudFov` ([Weapon.cpp:2122-2176](../ogsr_engine/xrGame/Weapon.cpp#L2122)) computes the HUD FOV while aiming (fixed `r_3dss_pip_hud_fov` if > 1, else derived from `r_3dss_pip_scope_size`) and `g_3dss_pip_z_shift = z_offset * zoomRotationFactor`, applied to the HUD transform in [ogsr_engine/xrGame/player_hud.cpp:1044-1050](../ogsr_engine/xrGame/player_hud.cpp#L1044) and reset each camera update ([ActorCameras.cpp:284-286](../ogsr_engine/xrGame/ActorCameras.cpp#L284)). Pitch inertion is damped while raising a PiP scope ([HudItem.cpp:834-842](../ogsr_engine/xrGame/HudItem.cpp#L834)).
+
+**Scope view FOV** — `PipScope_ScopeFov` ([Weapon.cpp:2559-2577](../ogsr_engine/xrGame/Weapon.cpp#L2559)):
+
+- **Script-driven dynamic zoom** (`scope_dynamic_zoom = true`, parsed in [WeaponMagazined.cpp:1220-1236](../ogsr_engine/xrGame/WeaponMagazined.cpp#L1220); OGSR GA style, where the script keeps the *current* zoom in `s3ds_param_2.w` and the engine zoom factor stays 1.0): `fov = atan(tan(g_fov/2) / zoom) * 2`, i.e. base FOV divided by the zoom — a **true optical zoom**; `g_3dss_pip_optical = true`, which makes the engine export `s3ds_pip_params.y = 2` so the lens shader skips its digital zoom and parallax ([r4.cpp:61-72](../ogsr_engine/Layers/xrRenderPC_R4/r4.cpp#L61); shader branch [3dss_reticle.ps:814-819](../Game/Resources_SoC_1.0006/gamedata/shaders/r3/3dss_reticle.ps#L814)).
+- **Other scopes**: engine zoom factor — `atan(tan(g_fov/2)/zoomFactor)*2` with the `ogse_wpn_zoom_system` feature, else `zoomFactor * 0.75` — clamped to [2, g_fov].
+
+### 2.2 The second render pass
+
+`CRender::Calculate` ([ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp:545-557](../ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp#L545)) calls `RenderPipScopePass()` (:410) **before** the main `CalculateInternal()`. The pass runs only when `ps_r_3dss_pip && Is3dssZoomed && g_3dss_pip_fov > 1.f` and not on the first frame after reset / precache / skipped frames (:419-424).
+
+`RenderPipScopePass` (:410-543):
+
+1. Saves FOV, projection, view-proj caches and `ViewBase`.
+2. Computes the PiP FOV from `g_3dss_pip_fov` and `r_3dss_pip_res_scale`: the scope view is rendered at `pip_fov = 2*atan(tan(scope_fov/2)/rs)` (capped at 110 deg), i.e. the resolution scale is implemented as FOV scaling, and the matching UV zoom happens in the lens pixel shader via `s3ds_pip_params.z` (:446-456, 3dss_reticle.ps:825-826). The effective value is exported as `g_3dss_pip_res_scale_eff`.
+3. Computes a tight **scissor rect** and **culling frustum** around the lens on screen (size derived from `r_3dss_pip_hud_fov`/`r_3dss_pip_scope_size` times `g_3dss_pip_lens_scale_eff`, clamped; full-screen rect while the weapon is still moving to the eye, `g_3dss_pip_aim_k < 0.999`) (:458-480). The rect lives in `m_PipScissorRect`; `ApplyPipScissor`/`ApplyPipScissorScaled` (:378-408) set the GPU scissor when `r_3dss_pip_scissor` is on.
+4. Sets `m_bRenderingPipScope = true`, sets `Device.fFOV = pip_fov`, rebuilds projection with the environment far plane, builds the culling frustum, resets contexts and per-frame target marks (`ResetPipFrameMarks`, r4_rendertarget.h:223), then runs a full `CalculateInternal()` + `Render()` — the entire scene is rendered a second time through the lens.
+5. Restores everything and sets `m_bPipScopeReady = true`.
+
+What differs inside the PiP pass (`m_bRenderingPipScope` / `IsRenderingPipScope()`):
+
+- HOM (vis occlusion) is bypassed — everything visible ([HOM.cpp:290](../ogsr_engine/Layers/xrRender/HOM.cpp#L290), :327).
+- The static pass skips `HOM.DispatchRender` (:28 in r2_R_calculate.cpp); static calculation for the main view is skipped while PiP-zoomed ([r4.cpp:977-980](../ogsr_engine/Layers/xrRenderPC_R4/r4.cpp#L977)).
+- Lights are tagged with `Device.dwFrame | 0x80000000` during the PiP pass so they are re-exported instead of skipped ([Light_DB.cpp:127-130](../ogsr_engine/Layers/xrRender/Light_DB.cpp#L127), r2_R_calculate.cpp:317).
+- Sun: cascades are computed against the **main view's** inverse transform when sharing (`GetPipSunInvFull`, [render_phase_sun.cpp:52](../ogsr_engine/Layers/xrRenderPC_R4/render_phase_sun.cpp#L52)); scissored accumulation (:353-381); `accumulate_only` re-uses the PiP sun shadowmaps in the main pass when `r_3dss_pip_share_sun` (:388-420, used at [r4_R_render.cpp:471](../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L471)).
+- Rain: same sharing via `r_rain.apply_only` when `r_3dss_pip_share_rain` ([r4_R_render.cpp:450-464](../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L450)); in the PiP pass rain splash animation uses `dt = 0` and rain calculation runs once per frame total ([dxRainRender.cpp:127](../ogsr_engine/Layers/xrRender/dxRainRender.cpp#L127), :203).
+- Details/grass render in the PiP pass only if `r_3dss_pip_details` ([r4_R_render.cpp:404](../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L404)); shadow-map visibility solver and light-vis updates run only in the main pass ([r4_R_render.cpp:381](../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L381), [r2_R_lights.cpp:31](../ogsr_engine/Layers/xrRenderPC_R4/r2_R_lights.cpp#L31), :233, :265).
+- TAA/DLSS jitter and temporal history reset are skipped in the PiP pass ([r4_R_render.cpp:303-315](../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L303)); SSR in the PiP pass writes zero temporal weight so it never pollutes the main SSR targets ([r4_rendertarget_phase_combine.cpp:104-125](../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_combine.cpp#L104)).
+- Sky motion-vector history is kept per pass so the main view doesn't get zero sky mvecs ([dxEnvironmentRender.cpp:198-201](../ogsr_engine/Layers/xrRender/dxEnvironmentRender.cpp#L198)).
+- Wallmark lifetime is advanced only by the main pass ([WallmarksEngine.cpp:429-452](../ogsr_engine/Layers/xrRender/WallmarksEngine.cpp#L429)).
+- HUD UI query and actor/world light-vis are not rendered in the PiP pass ([r4_R_render.cpp:171](../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L171), :257; phase_combine.cpp:170).
+
+### 2.3 Combine: getting the PiP image into the lens
+
+In `CRenderTarget::phase_combine` ([r4_rendertarget_phase_combine.cpp](../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_combine.cpp)):
+
+- **PiP pass** (:223-267): bullet tracers are rendered into the PiP frame (`RenderPipBullets`, defined in [Level.cpp:432-443](../ogsr_engine/xrGame/Level.cpp#L432)), optional SMAA if `r_3dss_pip_smaa` and full display size (:240), then the combined PiP frame is copied/resolved into `rt_Generic_combine_scope` (`$user$generic_combine_scope`, [r2_types.h:27](../ogsr_engine/Layers/xrRenderPC_R4/r2_types.h#L27), :245-257).
+- **Main pass** (:265-311): when `IsPipScopeReady()`, `upscaled_3dss` is forced true (the 3DSS upscale path is replaced by the real PiP texture) and bullets are rendered into `rt_Postprocess_0` before the scope HUD (:297-311); `g_3dss_pip_bullets_rendered` prevents double rendering in `CLevel::OnRender` ([Level.cpp:455-459](../ogsr_engine/xrGame/Level.cpp#L455)).
+- The lens element (element_4 of the `3dss` shader) samples `$user$generic_combine_scope` as `s_prev_frame` ([3dss.s:70-71](../Game/Resources_SoC_1.0006/gamedata/shaders/r3/3dss.s#L70)); element_2 uses `$user$generic_combine` (:55-56) for the non-PiP path.
+
+### 2.4 Shader side
+
+Files under [Game/Resources_SoC_1.0006/gamedata/shaders/r3/](../Game/Resources_SoC_1.0006/gamedata/shaders/r3/):
+
+- `3dss.s` — shader script. `element_0` is the lens mesh pass with `: scopelense(true)` (:5) — this flag (`iScopeLense`, [Shader.h:122](../ogsr_engine/Layers/xrRender/Shader.h#L122)) is what the engine uses to recognize the lens (`pec_is_scope_lense`, SkeletonX.cpp:901). `element_1` writes depth through the stencil mask. The reticle elements route **by lens texture name** (:23-28): contains `susat` -> `3dss_reticle_susat` (GS+PS); contains `3dss_pso` -> `3dss_reticle_pso` (PS); anything else -> `3dss_reticle`. `models_lense_scope.s` just re-exports `3dss` (a HUD model can name the shader `models_lense_scope`).
+- `3dss_reticle.ps` / `3dss_reticle_pso.ps` / `3dss_reticle_susat.ps` — the lens pixel shaders (based on Shader 3D Scopes by LVutner/party_50). They read `s_prev_frame` (the PiP/main combine RT), `s_main_scene` (`$user$generic0`) for the 3D-lit scope ring, and `s3ds_pip_params` (:57): `x` = 3D body on, `y` = 0 off / 1 PiP / **2 = true optical zoom** (skips digital zoom and fake parallax, :814-819), `z` = res scale, `w` = lens scale (:500, :559, :825). With `y <= 0.5` they fall back to the classic 2D-upscale behavior. Glass bend, dispersion, mirror rim, SUSAT/PSO funnel parameters come from `pip_optics_config.h` (can override `PIP_PUPIL_RINGS`, `PIP_PUPIL_RING_LIGHT`, `PIP_SCOPE_TRANSMISSION`).
+- `pip_eyecup.h` — shared vertex-shader code for the 3D eyecup: radial scale of the eyecup mesh around the lens center/axis/radius, with ramps, plus tangent/normal fixup; used by `deffer_model_hud_bump.vs` and `deffer_model_hud_flat.vs` (both deform eye-space position and motion vectors with current and previous frame constants).
+
+### 2.5 3D eyecup and exit pupil
+
+- When the lens visual is inserted into the HUD dsgraph while zoomed, `PipEyecup_OnLensInserted` is called ([r__dsgraph_build.cpp:248](../ogsr_engine/Layers/xrRender/r__dsgraph_build.cpp#L248) -> [SkeletonX.cpp:1627](../ogsr_engine/Layers/xrRender/SkeletonX.cpp#L1627)).
+- [SkeletonX.cpp](../ogsr_engine/Layers/xrRender/SkeletonX.cpp) fits the lens geometry on the CPU from the shared vertex copy: `PipLensFit` (:659) does an affine UV->position fit (`c, du, dv, dominant bone, rms`) for vertices with `u <= 1.5` (the 2D overlay has u > 1.5); `pec_calibrate` (:909) derives lens center, axis, radius (0.25*(|du|+|dv|)), eyecup rim/ring/tube radii and the scope-body submesh.
+- Only lenses whose texture name contains `susat` or `3dss_pso` get the growing eyecup and pupil shadow — `pec_is_eyecup_scope` (:887-901), the same rule as the shader routing in 3dss.s.
+- Per frame `pec_update_view` (:1330) computes the `pip_eyecup_*` constants (lens center/axis/radius/scale K in HUD view space, previous-frame copies for motion vectors, body scale) and the **exit pupil shadow** `pip_eyecup_p` (:1371-1571): coverage driven by camera turn speed (`r_3dss_pip_pupil_deadzone`/`_full`, deg/s) and head speed in the screen plane (`_move_deadzone`/`_move_full`, m/s), shaped by `r_3dss_pip_pupil_curve`, rising in `r_3dss_pip_pupil_attack` s and recentering in `r_3dss_pip_pupil_time` s (critically damped, or spring overshoot with `r_3dss_pip_pupil_spring 1`), with penumbra `r_3dss_pip_pupil_soft` and cap `r_3dss_pip_pupil_cap`; `r_3dss_pip_pupil 0` disables it (static funnel returns). `r_3dss_pip_pupil_info` prints current/peak coverage.
+- The constants are bound to shaders in [Blender_Recorder_StandartBinding.cpp:421-422](../ogsr_engine/Layers/xrRender/Blender_Recorder_StandartBinding.cpp#L421) and registered at :885-892 (`pip_eyecup_c/a/s/t/c_old/a_old/b`, per-draw `pip_eyecup_d` set in `CSkeletonX::_Render`, `pip_eyecup_p`).
+- The lens/body scale ramps with the raise-to-eye motion: `PipScope_UpdateFrame` ([Weapon.cpp:2524-2550](../ogsr_engine/xrGame/Weapon.cpp#L2524)) sets `g_3dss_pip_aim_k` (0..1 from `r_3dss_pip_lens_ramp`), `g_3dss_pip_lens_scale_eff = 1 + (lens_scale-1)*k`, `g_3dss_pip_body_eff`; the renderer reads these in `RenderPipScopePass` and the `s3ds_pip_params` export (r4.cpp:61-72).
+
+### 2.6 Per-weapon config (`pip_scopes.ltx`)
+
+`$game_config$\pip_scopes.ltx` ([Weapon.cpp:2374](../ogsr_engine/xrGame/Weapon.cpp#L2374); template at [Game/Resources_SoC_1.0006/gamedata/config/pip_scopes.ltx](../Game/Resources_SoC_1.0006/gamedata/config/pip_scopes.ltx)): section = weapon section; keys `lens_scale` (1..2.5), `body` (0..1, eyecup_body for SUSAT/PSO), `z_offset` (-0.15..0.20 m). Used only when `r_3dss_pip_cfg 1` (default; xrRender_console.cpp:112), looked up by `pip_cfg_find` (:2407) in `PipScope_ZOffset` (:2611), `PipScope_UpdateFrame` (:2528). Console: `r_3dss_pip_cfg_info` / `r_3dss_pip_cfg_save` / `r_3dss_pip_cfg_reload` ([xrRender_console.cpp:1030-1032](../ogsr_engine/Layers/xrRender/xrRender_console.cpp#L1030), implemented in `PipScopeCfg_Command` [Weapon.cpp:2619-2670](../ogsr_engine/xrGame/Weapon.cpp#L2619)).
+
+---
+
+## 3. File map (changes vs upstream `034e05a`)
+
+Engine — DLSS-G bridge:
+
+| File | Role |
+| :--- | :--- |
+| `ogsr_engine/Layers/xrRenderDX10/dx11_dlssg_bridge.h/.cpp` | The bridge: D3D11.4<->D3D12 interop, two queues, three shared fences, pacer thread, NGX lifecycle + backoff, ReShade pass, CSV log, shutdown |
+| `ogsr_engine/Layers/xrRenderDX10/dlssg_ngx_wrapper.h/.cpp` | Thin wrapper over NVSDK NGX D3D12 (`Init`/`EnsureFeature`/`EvaluateSingleFrame`/`ReleaseFeature`/`Shutdown`) + `DlssGCameraData` |
+| `ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp` | Tries the bridge in `CreateSwapChain2`, native fallback, `AcquireBackBufferSurface`/`PresentSwapChain`/`ResizeSwapChainBuffers` wrappers, `SetMaximumFrameLatency(1)` on bridge path, teardown order |
+| `ogsr_engine/Layers/xrRenderDX10/dx10SH_RT.cpp` | Base RT uses `HW.AcquireBackBufferSurface` |
+| `ogsr_engine/Layers/xrRender/HW.h` | `CHW::m_dlssgBridge` member + wrapper declarations |
+| `ogsr_engine/xr_3da/device.cpp` | `DlssGBridge_WaitBeforeInput()` at the top of the message loop, before input sampling |
+| `ogsr_engine/xr_3da/ReShadeCompat.cpp` | ReShade addon: routes D3D12 runtime, effects and effects-state to the bridge hooks |
+| `ogsr_engine/xr_3da/x_ray.cpp` | `init_reshade()` in `Startup`; resets the `s3ds_pip_params` export |
+| `ogsr_engine/xr_3da/Xr_input.cpp` | mouse buffer 64 -> 4096 (late input sampling with the pacer) |
+| `ogsr_engine/Layers/xrRenderPC_R4/r4.cpp` | `s3ds_pip_params` constant export; skip static pass while PiP-zoomed; `BeforeBackbufferWrite` in `Clear`; `PresentSwapChain` in `End` |
+| `ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget.cpp` | `BeforeBackbufferWrite` on first base-RT bind (phase_pp) |
+| `ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_combine.cpp` | PiP branches in `phase_combine`; DLSS-G camera capture + `CaptureSceneInputs`; PiP RT -> `rt_Generic_combine_scope` |
+| `ogsr_engine/Layers/xrRenderPC_R4/xrRender_R4.vcxproj(.filters)` | adds the bridge/wrapper sources to the R4 project |
+
+Engine — PiP scopes:
+
+| File | Role |
+| :--- | :--- |
+| `ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp` | `RenderPipScopePass`, `Calculate`/`CalculateInternal` split, scissor helpers, PiP-aware light export/static pass |
+| `ogsr_engine/Layers/xrRenderPC_R4/r4.h` | PiP state members (`m_bRenderingPipScope`, scissor rect, ready flags) + accessors |
+| `ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp` | pass guards (details, jitter, light-vis, sun/rain sharing, scissor) in `Render` |
+| `ogsr_engine/Layers/xrRenderPC_R4/r2_R_lights.cpp` | skip shadow-map visibility in the PiP pass, scissor around shadow maps |
+| `ogsr_engine/Layers/xrRenderPC_R4/render_phase_sun.cpp/.h` | `accumulate_only`, `last_active`, PiP sun frustum from the saved main-view transform, scissored cascades |
+| `ogsr_engine/Layers/xrRenderPC_R4/r4_R_rain.cpp` | rain in the PiP pass uses the saved main-view FOV when sharing, `apply_only` for reuse, scissor |
+| `ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_accum_direct.cpp`, `r4_rendertarget_phase_bloom.cpp` | skip volumetric sunshafts / bloom in the PiP pass |
+| `ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget.h` | `ResetPipFrameMarks`, `rt_Generic_combine_scope` |
+| `ogsr_engine/Layers/xrRender/HOM.cpp` | HOM bypassed during the PiP pass |
+| `ogsr_engine/Layers/xrRender/Light_DB.cpp` | light re-export tag for the PiP pass |
+| `ogsr_engine/Layers/xrRender/WallmarksEngine.cpp` | wallmark aging only in the main pass |
+| `ogsr_engine/Layers/xrRender/dxEnvironmentRender.cpp` | per-pass sky motion-vector history |
+| `ogsr_engine/Layers/xrRender/dxRainRender.cpp` | rain calc once per frame, splash dt=0 in PiP pass |
+| `ogsr_engine/Layers/xrRender/r__dsgraph_build.cpp` | lens insert hook `PipEyecup_OnLensInserted`; scope HUD routing |
+| `ogsr_engine/Layers/xrRender/SkeletonX.cpp/.h`, `PipEyecup.h` | eyecup calibration (CPU vertex copy, UV fit), per-frame constants, exit-pupil simulation, per-draw body flag |
+| `ogsr_engine/Layers/xrRender/SkeletonCustom.cpp` | per-pass frame tag for animated wallmarks so the PiP pass doesn't hide them in the main view |
+| `ogsr_engine/Layers/xrRender/Blender_Recorder_StandartBinding.cpp` | binds `pip_eyecup_*` constants |
+| `ogsr_engine/Layers/xrRender/xrRender_console.cpp/.h` | all `r_dlssg*` / `r_3dss_pip*` / `r_3dss_pip_pupil*` commands, `DLSSG_MODE_*`, `CCC_DlssGMode` clamping |
+| `ogsr_engine/xrGame/Actor.cpp` | `Is3dssZoomed`, `g_3dss_pip_fov`, PiP `currentFOV`, per-frame updates |
+| `ogsr_engine/xrGame/Weapon.cpp/.h` | `Is3dssEnabled`, `GetHudFov` PiP branch, `PipScope_ScopeFov`/`UpdateZoom`/`UpdateFrame`/`ZOffset`, `pip_scopes.ltx` load/save, cfg commands |
+| `ogsr_engine/xrGame/ActorInput.cpp` | mouse sensitivity blend while PiP-zoomed |
+| `ogsr_engine/xrGame/ActorCameras.cpp`, `HudItem.cpp`, `player_hud.cpp`, `Level.cpp` | z-shift reset/apply, pitch inertion damping, `RenderPipBullets` |
+
+Resources:
+
+| File | Role |
+| :--- | :--- |
+| `Game/Resources_SoC_1.0006/gamedata/shaders/r3/3dss.s` | lens/reticle shader script, texture-name routing (`susat`/`3dss_pso`/generic), `s_prev_frame` RT binding |
+| `.../r3/3dss_base.gs/.ps`, `3dss_zwrite.ps`, `3dss_lplanes.ps`, `3dss_reticle.gs/.ps`, `3dss_reticle_pso.ps`, `3dss_reticle_susat.gs/.ps` | lens and reticle shaders (based on Shader 3D Scopes) |
+| `.../r3/pip_eyecup.h`, `pip_optics_config.h` | eyecup vertex deformation shared code; optics tuning constants |
+| `.../r3/deffer_model_hud_bump.vs`, `deffer_model_hud_flat.vs` | HUD vertex shaders applying the eyecup deformation |
+| `.../r3/models_lense_scope.s` | alias so HUD models can use shader name `models_lense_scope` (= `3dss`) |
+| `Game/Resources_SoC_1.0006/gamedata/scripts/s3dss.script` | reads `3dss_enabled` + `3d_*` from weapon/scope sections, exports `s3ds_param_1..4`/`mark_number`; call `s3dss.update()` every frame |
+| `Game/Resources_SoC_1.0006/gamedata/config/pip_scopes.ltx` | optional per-weapon `lens_scale`/`body`/`z_offset` |
+
+Docs: `.github/README.md` (fork box), `.github/PIP_DLSSG.md` (user-facing reference).

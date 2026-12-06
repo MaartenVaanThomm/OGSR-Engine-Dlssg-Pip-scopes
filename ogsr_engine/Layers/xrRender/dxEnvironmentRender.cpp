@@ -195,7 +195,10 @@ void dxEnvironmentRender::RenderSky(CBackend& cmd_list, CEnvironment& env)
     dxEnvDescriptorMixerRender& mixRen = *smart_cast<dxEnvDescriptorMixerRender*>(&*env.CurrentEnv->m_pDescriptorMixer);
 
     // draw sky box
-    static Fmatrix mSky = Fidentity;
+    // Separate history per pass: the PiP scope pass renders the sky in the same frame as the main
+    // pass, and sharing one history would give the main view zero sky motion vectors.
+    static Fmatrix mSkyPerPass[2] = {Fidentity, Fidentity};
+    Fmatrix& mSky = mSkyPerPass[RImplementation.IsRenderingPipScope() ? 1 : 0];
     const Fmatrix mSkyOld = mSky;
 
     mSky.rotateY(env.CurrentEnv->sky_rotation);

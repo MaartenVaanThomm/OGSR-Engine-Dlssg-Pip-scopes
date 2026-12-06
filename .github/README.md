@@ -12,6 +12,9 @@
 > * PiP scopes: weapons with 3D scope lenses (a lens mesh in the HUD model, `3dss_enabled = true` and the `3d_*` parameters in the weapon config), and `s3dss.script` called every frame from `bind_stalker.script`. **On vanilla weapons, scopes stay 2D.**
 >
 > Console commands, config keys and modding notes: [PIP_DLSSG.md](PIP_DLSSG.md).
+>
+> Documentation: [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) (how the fork works, developer guide), [docs/MODDING.md](../docs/MODDING.md) (adding PiP to a weapon), [docs/BUILDING_AND_TESTING.md](../docs/BUILDING_AND_TESTING.md) (build and test install).
+>
 
 >Build steps:
 >1. S.T.A.L.K.E.R. Shadow of Chernobyl 1.0006 – vanilla game

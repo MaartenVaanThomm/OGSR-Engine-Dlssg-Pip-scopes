@@ -426,6 +426,9 @@ void CWallmarksEngine::Render()
         FVF::LIT *w_verts, *w_start;
         BeginStream(hGeom, w_offset, w_verts, w_start);
         // static wallmarks
+        // Lifetime is advanced only by the main pass; the narrow-FOV PiP pass would otherwise
+        // age almost every wallmark at the full "not visible" rate.
+        const bool age_wallmarks = !RImplementation.IsRenderingPipScope();
         for (auto w_it = slot->static_items.begin(); w_it != slot->static_items.end();)
         {
             static_wallmark* W = *w_it;
@@ -444,9 +447,10 @@ void CWallmarksEngine::Render()
                     }
                     static_wm_render(W, w_verts);
                 }
-                W->ttl -= 0.1f * Device.fTimeDelta; // visible wallmarks fade much slower
+                if (age_wallmarks)
+                    W->ttl -= 0.1f * Device.fTimeDelta; // visible wallmarks fade much slower
             }
-            else
+            else if (age_wallmarks)
             {
                 W->ttl -= Device.fTimeDelta;
             }

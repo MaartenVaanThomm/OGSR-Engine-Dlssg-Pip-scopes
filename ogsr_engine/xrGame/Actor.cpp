@@ -759,6 +759,8 @@ float g_3dss_pip_z_shift{};
 float g_3dss_pip_res_scale_eff{1.f};
 void PipScope_UpdateFrame(CWeapon* w, bool zoomed); // [PiP okular v3] Weapon.cpp
 void PipScope_UpdateZoom(CWeapon* w, bool& zoomed, float& pip_fov); // [PiP okular v4] Weapon.cpp
+float PipScope_ScopeFov(const CWeapon* w, bool* optical); // Weapon.cpp
+extern bool g_3dss_pip_optical;
 
 float CActor::currentFOV()
 {
@@ -817,6 +819,7 @@ void CActor::UpdateCL()
 
     Is3dssZoomed = false;
     g_3dss_pip_fov = 0.f;
+    g_3dss_pip_optical = false;
     m_bZoomAimingMode = false;
 
     if (CWeapon* pWeapon = smart_cast<CWeapon*>(inventory().ActiveItem()))
@@ -834,11 +837,7 @@ void CActor::UpdateCL()
             Is3dssZoomed = !pWeapon->IsRotatingToZoom() && pWeapon->IsScopeAttached() && pWeapon->Is3dssEnabled();
             if (ps_r_3dss_pip && Is3dssZoomed)
             {
-                float scope_fov = Core.Features.test(xrCore::Feature::ogse_wpn_zoom_system)
-                    ? atanf(tanf(g_fov * (0.5f * PI / 180.f)) / pWeapon->GetZoomFactor()) / (0.5f * PI / 180.f)
-                    : pWeapon->GetZoomFactor() * 0.75f;
-                clamp(scope_fov, 2.f, g_fov);
-                g_3dss_pip_fov = scope_fov;
+                g_3dss_pip_fov = PipScope_ScopeFov(pWeapon, &g_3dss_pip_optical);
         }
         }
 

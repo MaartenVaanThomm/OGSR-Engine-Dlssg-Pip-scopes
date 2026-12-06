@@ -208,10 +208,12 @@ void CHW::CreateDevice(HWND m_hWnd)
     CreateSwapChain2(m_hWnd);
 
     // Enforce 1-frame maximum queue depth on D3D11 device for minimum input latency
+    // (only on the DLSS-G bridge path; native path keeps the engine default)
     IDXGIDevice1* pDeviceDXGI = nullptr;
     if (SUCCEEDED(pDevice->QueryInterface(IID_PPV_ARGS(&pDeviceDXGI))) && pDeviceDXGI)
     {
-        pDeviceDXGI->SetMaximumFrameLatency(1);
+        if (m_dlssgBridge.IsActive())
+            pDeviceDXGI->SetMaximumFrameLatency(1);
         _RELEASE(pDeviceDXGI);
     }
 

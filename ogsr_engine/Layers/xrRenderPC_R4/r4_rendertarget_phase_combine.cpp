@@ -475,8 +475,9 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
             std::memcpy(cam.clipToPrevClip, clipToPrev.m, sizeof(cam.clipToPrevClip));
             std::memcpy(cam.prevClipToClip, prevToClip.m, sizeof(cam.prevClipToClip));
 
-            cam.jitterOffset[0] = (ps_r_taa_jitter.z >= 0.0f) ? ps_r_taa_jitter.x : 0.0f;
-            cam.jitterOffset[1] = (ps_r_taa_jitter.z >= 0.0f) ? ps_r_taa_jitter.y : 0.0f;
+            // NGX expects jitter in render-target pixels (same as DLSS SR / FSR3), not NDC.
+            cam.jitterOffset[0] = (ps_r_taa_jitter.z >= 0.0f) ? ps_r_taa_jitter_full.x : 0.0f;
+            cam.jitterOffset[1] = (ps_r_taa_jitter.z >= 0.0f) ? ps_r_taa_jitter_full.y : 0.0f;
             cam.mvecScale[0] = -0.5f;
             cam.mvecScale[1] = 0.5f;
 
@@ -501,7 +502,8 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
                 ? g_pGamePersistent->Environment().CurrentEnv->far_plane
                 : 1000.0f;
             cam.cameraFovRad = deg2rad(Device.fFOV);
-            cam.cameraAspect = Device.fASPECT;
+            // X-Ray's fASPECT is height / width (see Fmatrix::build_projection_HAT); NGX wants width / height.
+            cam.cameraAspect = (Device.fASPECT > EPS) ? 1.0f / Device.fASPECT : 1.0f;
             cam.resetHistory = resetNow;
             cam.depthInverted = false;
 
