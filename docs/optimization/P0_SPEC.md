@@ -146,7 +146,7 @@ At each segment start: `TracyMessageL`-style message `pip_bench seg <i> pip <0|1
 
 ## Revision 1 (after the gpt-6.2-sol review) — wins over everything above
 
-R1. **Launch line**: `xrEngine.exe -$cfg_load pip_bench -load <save>`. No space after `-$` (the `-$` sscanf in `Level_start.cpp:178` starts right after `$`); `-load` last because `x_ray.cpp:216` executes everything after `-load ` as the console command. `run_scope_bench.ps1` defaults `-Save` to `test` and checks `<game>\_appdata_\savedgames\<save>.sav` exists before deploying anything.
+R1. **Launch line** (corrected in phase 1: `-load` crashes, see `docs/BUILDING_AND_TESTING.md`): `xrEngine.exe -$cfg_load pip_bench -start server(<save>/single/alife/load) client(localhost)`, `-start` last for the same reason as below. Original text: `xrEngine.exe -$cfg_load pip_bench -load <save>`. No space after `-$` (the `-$` sscanf in `Level_start.cpp:178` starts right after `$`); `-load` last because `x_ray.cpp:216` executes everything after `-load ` as the console command. `run_scope_bench.ps1` defaults `-Save` to `test` and checks `<game>\_appdata_\savedgames\<save>.sav` exists before deploying anything.
 
 R2. **Loading-screen keypress**: the run script sets `keypress_on_start off` in `<game>\_appdata_\user_ogsr.ltx` before launch (GA has it `on`, which pauses the game until a key press).
 

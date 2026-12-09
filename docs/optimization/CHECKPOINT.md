@@ -19,7 +19,7 @@ Plan: [../SCOPE_OPTIMIZATION_PLAN.md](../SCOPE_OPTIMIZATION_PLAN.md). Phase 0 co
 | Tracy sub-zones | `pip_tracy_zones.h`, `r4_R_render.cpp`, `r2_R_lights.cpp`, `r4_rendertarget_phase_combine.cpp`; table in `docs/TRACY_SCOPE_PROFILING.md` | each `rr_`/`rl_` zone has a `pip_` twin active only in the PiP pass |
 | Scripts | `tools/run_scope_bench.ps1`, `tools/compare_scope_bench.ps1` | run manifest JSON per launch; verdict better / worse / no measurable change / inconclusive, threshold = noise_base + noise_opt |
 
-Launch line used by the script: `xrEngine.exe -$cfg_load pip_bench -load test` (no space after `-$`; `-load` must be last). The script sets `keypress_on_start off` in the GA `user_ogsr.ltx`.
+Launch line used by the script: `xrEngine.exe -$cfg_load pip_bench -start server(test/single/alife/load) client(localhost)` (no space after `-$`; `-start` must be last). Phase 1 found that `-load test` crashes at startup (null luabind allocator, upstream bug), so it was replaced. The script sets `keypress_on_start off` in the GA `user_ogsr.ltx`.
 
 ## Worker outcomes (phase 0)
 

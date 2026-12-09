@@ -14,8 +14,9 @@
   Each run writes <Install>\_appdata_\pip_bench.ltx (Latin-1): variant cvar lines, then
   "pip_bench <tag> quit". Unless -NoTracy, tracy-capture is started in the background before
   the game (stopped in a finally block if anything fails). The game is launched with
-  "-$cfg_load pip_bench -load <save>" (-load last: the engine executes everything after
-  "-load " as the console command). After the game exits, tracy-csvexport writes a CPU
+  "-$cfg_load pip_bench -start server(<save>/single/alife/load) client(localhost)" (-start
+  last: the engine executes everything after "-start " as the console command; "-load" crashes
+  because "load" initializes the script engine before the renderer has set luabind's allocator). After the game exits, tracy-csvexport writes a CPU
   aggregate CSV and a GPU per-event CSV.
 
   Every launch writes a run manifest <Install>\_appdata_\logs\pip_run_<tag>_<time>.json with
@@ -307,10 +308,11 @@ function Invoke-BenchRun {
 
     $gameExitCode = $null; $launchTime = $null; $gameProc = $null
     try {
-        # launch: -$cfg_load pip_bench -load <save> (no space after -$; -load last: everything
-        # after "-load " is executed as the console command)
+        # launch: -$cfg_load pip_bench -start server(<save>/single/alife/load) client(localhost)
+        # (no space after -$; -start last: everything after "-start " is the console command;
+        # not -load: "load" runs ai() -> luabind::open before luabind's allocator exists -> crash)
         $binDst = Join-Path $Install 'bin_x64'
-        $gameArgs = "-`$cfg_load pip_bench -load $Save" # no -forcedlssgbridge: the bridge pacer must not shape frame times
+        $gameArgs = "-`$cfg_load pip_bench -start server($Save/single/alife/load) client(localhost)" # no -forcedlssgbridge: the bridge pacer must not shape frame times
         $launchTime = Get-Date
         Step "Launching: xrEngine.exe $gameArgs"
         $gameProc = Start-Process -FilePath (Join-Path $binDst 'xrEngine.exe') -ArgumentList $gameArgs -WorkingDirectory $binDst -PassThru
@@ -411,7 +413,7 @@ function Invoke-BenchRun {
         exe_variant        = $Exe
         exe_hash           = $exeHash
         save               = $Save
-        launch_args        = "-`$cfg_load pip_bench -load $Save"
+        launch_args        = $gameArgs
         start_time         = $launchTime.ToString('yyyy-MM-ddTHH:mm:ss')
         end_time           = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss')
         game_exit_code     = $gameExitCode

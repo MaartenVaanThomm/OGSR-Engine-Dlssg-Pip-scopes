@@ -47,7 +47,7 @@ The exe lands in `bin_x64\xrEngine.exe`.
    xrEngine.exe -start server(all/single/alife/new) client(localhost)
    ```
 
-   `-load <text>` executes `<text>` as a console command at startup too (e.g. loading a save).
+   `-load <text>` executes `<text>` as a console command at startup too, but `-load <save>` crashes: it runs before `Device.Create()`, and the `load` command initializes the script engine (`ai()` -> `luabind::open`) before the renderer has set luabind's allocator, so it calls a null pointer. To start straight into a save use `-start server(<save>/single/alife/load) client(localhost)` (what `load` itself runs once the script engine exists, `xrGame/console_commands.cpp:641`).
 
    `-ltx <file>` selects an alternative fsgame.ltx (`x_ray.cpp:109-112`). For DLSS-G: `-nodlssg` disables the bridge, `-forcedlssgbridge` keeps the D3D12 swap chain even without FG support, `-dx12dbg` enables the D3D12 debug layer.
 
