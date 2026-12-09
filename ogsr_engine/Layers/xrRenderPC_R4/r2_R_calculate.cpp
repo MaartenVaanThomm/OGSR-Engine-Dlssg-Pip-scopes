@@ -427,6 +427,8 @@ void CRender::RenderPipScopePass()
     if (!g_pGamePersistent || !g_pGamePersistent->Environment().CurrentEnv)
         return;
 
+    ZoneScopedN("pip_scope_pass");
+
     const float saved_fov = Device.fFOV;
     const Fmatrix saved_proj = Device.mProject;
     const Fmatrix saved_full = Device.mFullTransform;
@@ -451,6 +453,7 @@ void CRender::RenderPipScopePass()
         rs = scope_tan / tanf(deg2rad(pip_fov) * 0.5f);
     }
     g_3dss_pip_res_scale_eff = rs;
+    TracyPlot("pip_res_scale", rs);
 
     // Tight scissor rect & culling frustum around the scope glass (scales automatically with r_3dss_pip_lens_scale)
     extern float g_3dss_pip_lens_scale_eff; // [PiP okular v3] konsola albo config broni, z narastaniem
@@ -461,6 +464,7 @@ void CRender::RenderPipScopePass()
     clamp(base_hy, 0.24f, 0.50f);
     // [PiP okular v4] w trakcie ruchu broni do oka szklo nie jest jeszcze na srodku ekranu: pelny zakres PiP
     extern float g_3dss_pip_aim_k;
+    TracyPlot("pip_aim_k", g_3dss_pip_aim_k);
     if (g_3dss_pip_aim_k < 0.999f)
         base_hy = 0.50f;
     const float base_hx = _min(0.50f, base_hy * Device.fASPECT + 0.06f);
@@ -507,8 +511,15 @@ void CRender::RenderPipScopePass()
     }
     Target->reset_target_dimensions();
 
-    CalculateInternal();
-    Render();
+    {
+        ZoneScopedN("pip_inner_scene");
+
+        CalculateInternal();
+        {
+            TracyD3D11Zone(HW.profiler_ctx, "pip_render");
+            Render();
+        }
+    }
 
     ApplyPipScissor(get_imm_context().cmd_list, false);
     r_main.sync();
