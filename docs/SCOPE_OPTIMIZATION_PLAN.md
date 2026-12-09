@@ -129,22 +129,25 @@ What you need: the GA install (`E:\Gry\OGSR-GA`), the test save with the AK-74 +
 
 ### Steps
 
-1. Close the game. In the repo folder:
+1. Close the game. Point the script at the Tracy CLI tools once per shell (they ship in `%LOCALAPPDATA%\Programs\Tracy-<version>` on this machine):
+   ```powershell
+   $env:OGSR_TRACY_DIR = "$env:LOCALAPPDATA\Programs\Tracy-0.11.2"   # folder with tracy-capture.exe and tracy-csvexport.exe
+   ```
+   (or pass `-TracyDir <folder>`; without Tracy tools the runs work too, only with `-NoTracy`). In the repo folder:
    ```powershell
    pwsh tools\run_scope_bench.ps1 -Install E:\Gry\OGSR-GA -Exe base
    ```
-   The game starts and loads the save.
-2. When the level is loaded: aim with the PSO at the agreed spot (the bench asks for it on screen; same spot as in phase 1, the save starts you facing it). Open the console (`~`), type `cfg_load pip_bench`, close the console, aim again if needed.
-3. Wait for "BENCH DONE" (about 2.5 minutes). Don't move or touch the mouse. If the text says "aim lost", the segment is repeated automatically.
-4. Quit the game (console: `quit`). The script prints the summary and saves the trace.
-5. Repeat steps 1-4 with `-Exe opt`.
-6. Run:
+   The game starts by itself and loads the save (`test` by default, `-Save <name>` to change).
+2. Don't move or touch the mouse for about 2.5 minutes while the bench runs (the save starts you facing the test spot). If the on-screen text says "aim lost", the segment is repeated automatically.
+3. The game quits by itself when the bench is done ("BENCH DONE", then `quit`). The script prints the summary, saves the Tracy trace + CSV exports and writes a run manifest.
+4. Repeat steps 1-3 with `-Exe opt`.
+5. Run:
    ```powershell
    pwsh tools\compare_scope_bench.ps1 -Install E:\Gry\OGSR-GA
    ```
    It writes `docs/SCOPE_OPTIMIZATION_RESULTS.md` and prints the verdict.
-7. Image check: in the `opt` run, the bench takes a screenshot at the end of each `on` segment (`_appdata_\screenshots`). The compare script puts base and opt screenshots side by side in the results file. Look at them; note any difference.
-8. Optional ablation (if the result is unclear or something looks wrong): `pwsh tools\run_scope_bench.ps1 -Install E:\Gry\OGSR-GA -Exe opt -Ablate` runs the bench once per optimization cvar turned off. Takes ~3 min per cvar.
+6. Image check: each run's bench takes a screenshot at the end of each `on` segment (`_appdata_\screenshots`). The compare script writes a `Screenshots` table in the results file pairing the base and opt shots side by side by on-segment order (1, 3, 5), one image per cell, missing ones marked. Look at them; note any difference.
+7. Optional ablation (if the result is unclear or something looks wrong): `pwsh tools\run_scope_bench.ps1 -Install E:\Gry\OGSR-GA -Exe opt -Ablate` runs the bench once per optimization cvar turned off. Takes ~3 min per cvar.
 
 Report back: the verdict line, the results file, any visual difference with the screenshot names.
 

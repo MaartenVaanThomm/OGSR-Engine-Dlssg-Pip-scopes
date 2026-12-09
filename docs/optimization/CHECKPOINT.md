@@ -1,45 +1,63 @@
 # PiP scope optimization: checkpoint
 
-Plan: [../SCOPE_OPTIMIZATION_PLAN.md](../SCOPE_OPTIMIZATION_PLAN.md). A fresh session reads the plan, then this file.
+Plan: [../SCOPE_OPTIMIZATION_PLAN.md](../SCOPE_OPTIMIZATION_PLAN.md). Phase 0 contract: [P0_SPEC.md](P0_SPEC.md) (its "Revision 1" section wins over the text above it). A fresh session reads the plan, then this file.
 
-## Status (2026-12-09)
+## Status (2026-12-09, late evening)
 
-- Phase: **phase 0 in progress** (user go-ahead given 2026-12-09).
-- Git: branch `pip-scope-optimization` created from `pip-scope-profiling` (`2ebce1b11`); plan + this file committed there.
-- No agents launched. `orchestrator_capabilities` already called in the planning thread; call it again in a new session before the first `delegate_task`.
+- **Phase 0 done** (harness, sub-zones, scripts, baseline exe). **Phase 1 (human baseline capture) is next**, waiting for the user.
+- Branch `pip-scope-optimization` (from `pip-scope-profiling`). Commits: `33bc22322` plan + checkpoint; phase 0 commit = the one that adds this version of the file (`git log -1 -- docs/optimization/CHECKPOINT.md`).
+- Baseline exe: `bin_x64\xrEngine.pipbase.exe` (ReleaseTracyProfiler, SHA-256 prefix `c3aff8326ba692b3`; `bin_x64` is gitignored, so the exe is local only). `bin_x64\xrEngine.exe` is the same build right now. A plain Release build of the same tree was kept in the scratchpad only (not needed later).
+- Gate at commit: `tests\run_tests.cmd` 43 tests pass; `Release` and `ReleaseTracyProfiler` (`CONFIGURATION_GA=ReleaseTracyProfiler`, `-t:Rebuild` when switching configs) build with exit 0; `pip_rr_*` zone names present in the Tracy exe.
 
-## Decisions (user-confirmed)
+## What phase 0 built
 
-| Topic | Decision | Reason |
+| Part | Files | Notes |
 |---|---|---|
-| Test save | `test` in the GA install (`E:\Gry\OGSR-GA`, AK-74 + PSO attached) | user confirmed |
-| Tracy tools | `tracy-capture.exe` / `tracy-csvexport.exe` from `%LOCALAPPDATA%\Temp\opencode\tracy-protocol72\build72-{capture,csvexport}\Release` (protocol 72); GUI in `%LOCALAPPDATA%\Programs\Tracy-0.11.2`. Phase 0 copies the two tools next to the GUI; scripts take `-TracyDir` / `$env:OGSR_TRACY_DIR` | Temp can be cleaned; the `build-*` (non-72) folders are another protocol; no machine paths in tracked files |
-| Holding aim | `pip_bench` keeps the weapon zoomed via a dev cvar | user approved |
-| Brainstorm timing | after the phase 1 baseline capture | models should argue about measured numbers |
-| Human A/B | two launches: `xrEngine.pipbase.exe` vs `xrEngine.pipopt.exe`, both with the harness + zones; each runs the interleaved PiP off/on bench | user asked for "start without and with optimizations" |
-| Coordinator | Claude Opus 5.5 medium (this role); writes briefs, runs `msbuild` + `tests\run_tests.cmd` gate, synthesizes; does not edit engine code, review fixes go to workers | LESSONS rule for coordinator + cheap workers |
-| Brainstorm models | `codex`/`gpt-6.2-astra` medium + `antigravity`/`gemini-4-neon` medium; no Claude brainstormer | coordinator's view enters at synthesis; two families enough |
-| P0a/P0c/P0d, docs | `acpRegistry_mistral_vibe`/`mistral-large-4-0`, `thinking: low` | specified tasks with gates |
-| P0b (bench command, forced zoom) | `mistral-large-4-0`, `thinking: high` | riskiest P0 task (weapon state in `xrGame`, GA zooms via its own script) |
-| P3 shared-state optimizations | `muse`/`muse-spark-1.3`, `reasoningEffort: high` (pass explicitly), fallback `qwen4-max(openai)` high | cross-pass invariants |
-| P3 simple optimizations | `acpRegistry_glm_agent`/`glm-5.3-flash` (Z.ai, not Mistral-hosted), `thought_level: high` (pass explicitly), fallback `acpRegistry_qwen_tokenplan`/`qwen3.8-max(openai)` medium | user: GLM goes through Z.ai; fallback on another provider |
-| P0 step-up | Mistral Large -> Copilot `mai-code-2` medium -> `muse-spark-1.3` high | spreads load off Mistral Vibe |
-| Review | `codex`/`gpt-6.2-sol` medium, fix re-checks low; focus checklist + `COVERED:` line | different family from coordinator |
-| Excluded | Gemini CLI (out of quota); Claude/Codex/Gemini as implementation workers | user |
-| Checkpoints | after each phase: update this file, commit with the phase, ask the user to `/compact` or `/clear` | save tokens |
+| Bench stats, sequencer, frame driver (pure, tested) | `ogsr_engine/Include/pip_dlssg_math.h` (bench section), `tests/test_pip_bench.cpp` | `BenchFrameDriver` pairs each `fTimeDeltaReal` sample with the render snapshot of the frame it measures (callback at `dwFrame` F describes render F-1) |
+| `pip_bench <tag> [quit]` / `pip_bench stop`, `pip_bench_hold_zoom` | `ogsr_engine/xrGame/pip_bench.{h,cpp}`, hooks in `Actor.cpp`, `console_commands.cpp`, `Level_network.cpp` (unload), `GamePersistent.cpp` (app exit) | arms until actor + scoped weapon ready (60 s), 8 s delay, 5 s warm-up, 6x20 s off/on, 1 s settle, retry <90% counted, forces fps lock/vsync/DLSS-G off and restores, forced zoom via the normal zoom action, screenshots mid on-segment, auto-quit |
+| Render snapshot + pass CPU timer | `r2_R_calculate.cpp` (`g_pip_bench_snap`, `PipBench_UnbindRenderTargets`) | always compiled |
+| Tracy sub-zones | `pip_tracy_zones.h`, `r4_R_render.cpp`, `r2_R_lights.cpp`, `r4_rendertarget_phase_combine.cpp`; table in `docs/TRACY_SCOPE_PROFILING.md` | each `rr_`/`rl_` zone has a `pip_` twin active only in the PiP pass |
+| Scripts | `tools/run_scope_bench.ps1`, `tools/compare_scope_bench.ps1` | run manifest JSON per launch; verdict better / worse / no measurable change / inconclusive, threshold = noise_base + noise_opt |
 
-## Usage snapshot (AI Meter, 2026-12-09 10:26)
+Launch line used by the script: `xrEngine.exe -$cfg_load pip_bench -load test` (no space after `-$`; `-load` must be last). The script sets `keypress_on_start off` in the GA `user_ogsr.ltx`.
 
-Claude 3% of 5 h / 40% of week; OpenAI 28% week; Antigravity Gemini 10% of 5 h / 48% week; Muse 1% of 5 h / 16% week; Mistral Vibe 25% month; Qwen 10% month; Copilot ~0% month; Grok 32% week; Z.ai 96% week at 10:26; user reported it reset later that day, so Z.ai GLM is used without fallback in phase 3. Re-check before each phase. Routing table observed 2026-12-07 (current month, OK).
+## Worker outcomes (phase 0)
 
-## Next step: phase 0
+| Task | Model | Result |
+|---|---|---|
+| P0a stats + tests | Mistral Large 4, low | pass first try |
+| P0b bench command | Mistral Large 4, high | review: 3 blockers + issues; fix round 1 (Mistral high) partly failed re-check + HW.h compile fix (Mistral low) -> stepped up: Copilot `mai-code-2` medium for fix rounds 3-4, passed |
+| P0c zones | Mistral Large 4, low | review fixes OK; Tracy `__LINE__` collision fixed in one more Mistral low pass |
+| P0d scripts | Mistral Large 4, low | review + re-check failures -> stepped up to Mistral high for rounds 3-4, passed (tested with fake exes) |
+| Review | `codex`/`gpt-6.2-sol` medium, re-checks low (2) | 13 findings -> spec Revision 1 (R1-R16); second re-check found a screenshot regression, fixed; coordinator verified the last small round itself (diff + gate) instead of a 4th review |
 
-1. Create branch `pip-scope-optimization`, commit the plan + this checkpoint.
-2. Re-check AI Meter; call `orchestrator_capabilities`.
-3. Write briefs and launch P0a (stats + tests), P0b (bench command), P0c (Tracy sub-zones), P0d (scripts + Tracy tool copy) with the models above, file ownership as in the plan's "Rules for the run". P0a and P0b share the bench feature: run P0a first or give P0b the P0a header API in its brief.
-4. Gate: coordinator builds `Release` and `ReleaseTracyProfiler` (`CONFIGURATION_GA=ReleaseTracyProfiler`), runs `tests\run_tests.cmd`.
-5. Review the P0 diff with `gpt-6.2-sol`; fixes via workers.
-6. Build the baseline exe as `xrEngine.pipbase.exe`; update this checkpoint; hand phase 1 (baseline capture) to the user.
+Lesson: workers can't build the engine, so compile errors in Tracy-only code surface only at the coordinator's `ReleaseTracyProfiler` build — always build both configs at the gate.
+
+## Decisions (user-confirmed, unchanged from planning)
+
+| Topic | Decision |
+|---|---|
+| Test save | `test` in `E:\Gry\OGSR-GA` (AK-74 + PSO) |
+| Tracy tools | CLI copied to `%LOCALAPPDATA%\Programs\Tracy-0.11.2` next to the GUI; scripts use `-TracyDir` / `$env:OGSR_TRACY_DIR` |
+| Brainstorm (phase 2) | after the baseline; `codex`/`gpt-6.2-astra` medium + `antigravity`/`gemini-4-neon` medium; board `docs/optimization/BOARD.md`, rounds per plan |
+| P3 workers | shared-state: `muse`/`muse-spark-1.3` high; simple: `acpRegistry_glm_agent`/`glm-5.3-flash` (Z.ai) `thought_level: high` — Z.ai quota reset 2026-12-09, no fallback needed (user) |
+| Review | `codex`/`gpt-6.2-sol` medium, re-checks low |
+| Coordinator | does not edit engine code; checkpoints + compact after each phase |
+
+## Next step: phase 1 (human)
+
+1. In pwsh, repo root: `$env:OGSR_TRACY_DIR = "$env:LOCALAPPDATA\Programs\Tracy-0.11.2"`
+2. `pwsh tools\run_scope_bench.ps1 -Install E:\Gry\OGSR-GA -Exe base`
+3. Don't touch mouse/keyboard ~3 min; the game loads the save, the bench zooms, runs, shows "BENCH DONE" and quits.
+4. Send the script's printed summary + the manifest path (`E:\Gry\OGSR-GA\_appdata_\logs\pip_run_base_*.json`) to the coordinator.
+
+Then the coordinator: checks the manifest + Tracy CSV exports (first real check of the csvexport parsing), adds the "fixed-camera capture" section to `docs/SCOPE_PROFILING_REPORT.md`, sets the real target (plan "Goal"), updates this file, asks to compact, and starts phase 2 (brainstorm brief in `docs/optimization/BOARD.md`).
+
+If the run fails: the newest `E:\Gry\OGSR-GA\_appdata_\logs\*.log` (lines `[pip_bench]`) + the script output.
+
+## Usage snapshot (AI Meter, 2026-12-09 ~20:00)
+
+Mistral Vibe 28% month; Z.ai 0% week; Claude 8% 5 h / 43% week; OpenAI 37% week; Antigravity 50% week; Muse 33% week; Copilot ~0%; Qwen 10% month. Re-check before phase 2.
 
 ## Open questions
 

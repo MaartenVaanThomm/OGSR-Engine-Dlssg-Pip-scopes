@@ -43,6 +43,7 @@
 #endif // DEBUG
 
 #include "hudmanager.h"
+#include "pip_bench.h"
 #include "../xr_3da/x_ray.h"
 #include <filesystem>
 
@@ -1815,4 +1816,7 @@ void CCC_RegisterCommands()
 
     extern BOOL bSenvironmentXrExport;
     CMD4(CCC_Integer, "senvironment_xr_export", &bSenvironmentXrExport, FALSE, TRUE);
+
+    // PiP scope bench harness (pip_bench.cpp): pip_bench command + pip_bench_hold_zoom cvar
+    PipBench_RegisterCommands();
 }

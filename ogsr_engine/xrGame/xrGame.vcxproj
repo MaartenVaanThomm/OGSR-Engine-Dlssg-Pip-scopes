@@ -974,6 +974,7 @@
     <ClInclude Include="..\COMMON_AI\script_reader.h" />
     <ClInclude Include="fs_registrator.h" />
     <ClInclude Include="console_registrator.h" />
+    <ClInclude Include="pip_bench.h" />
     <ClInclude Include="base_client_classes.h" />
     <ClInclude Include="base_client_classes_wrappers.h" />
     <ClInclude Include="script_callback_ex.h" />
@@ -2176,6 +2177,7 @@
     <ClCompile Include="ParticlesObject.cpp" />
     <ClCompile Include="xrGame.cpp" />
     <ClCompile Include="console_commands.cpp" />
+    <ClCompile Include="pip_bench.cpp" />
     <ClCompile Include="date_time.cpp" />
     <ClCompile Include="xrgame_dll_detach.cpp" />
     <ClCompile Include="..\COMMON_AI\object_factory.cpp" />

@@ -8,6 +8,8 @@
 
 #include "FidelityFX/host/ffx_fsr3.h"
 
+#include "pip_tracy_zones.h"
+
 IC bool pred_sp_sort(ISpatial* _1, ISpatial* _2)
 {
     const float d1 = _1->spatial.sphere.P.distance_to_sqr(Device.vCameraPosition);
@@ -328,6 +330,7 @@ void CRender::Render()
     }
 
     {
+        RR_PIP_ZONE("rr_sky");
         PIX_EVENT(SKY_RENDER);
 
         cmd_list.ClearZB(Target->get_base_zb(), 1.0f, 0);
@@ -355,31 +358,41 @@ void CRender::Render()
     // r_main.sync();
     // Main calc end
 
-    Target->phase_scene_prepare();
-
     {
-        PIX_EVENT(DEFER_PART0_SPLIT);
+        RR_PIP_ZONE("rr_gbuffer");
 
-        r_main.ensure_calculate_static();
-        r_main.wait_static();
+        Target->phase_scene_prepare();
 
-        r_main.calculate_dynamic();
+        {
+            RR_PIP_GPU_ZONE("rr_gpu_gbuffer");
 
-        Target->phase_scene_begin(cmd_list);
-        dsgraph.r_dsgraph_render_graph_static(0);
+            PIX_EVENT(DEFER_PART0_SPLIT);
 
-        r_main.wait_dynamic();
+            r_main.ensure_calculate_static();
+            r_main.wait_static();
 
-        dsgraph.r_dsgraph_render_graph_dynamic(0);
+            r_main.calculate_dynamic();
+
+            Target->phase_scene_begin(cmd_list);
+            dsgraph.r_dsgraph_render_graph_static(0);
+
+            r_main.wait_dynamic();
+
+            dsgraph.r_dsgraph_render_graph_dynamic(0);
+        }
     }
 
     // wait light export
-    light_waiter.wait();
+    {
+        RR_PIP_ZONE("rr_light_wait");
+        light_waiter.wait();
+    }
 
     const light_Package& LP_normal = Lights.package;
 
     if (!m_bRenderingPipScope)
     {
+        RR_PIP_ZONE("rr_occq");
         PIX_EVENT(DEFER_TEST_LIGHT_VIS);
 
         //******* Occlusion testing of volume-limited light-sources
@@ -396,6 +409,7 @@ void CRender::Render()
 
     //******* Main render :: PART-1 (second)
     {
+        RR_PIP_ZONE("rr_scene_part1");
         PIX_EVENT(DEFER_PART1_SPLIT);
 
         // level
@@ -427,6 +441,7 @@ void CRender::Render()
     }
 
     {
+        RR_PIP_ZONE("rr_copy_zbuffer");
         PIX_EVENT(copy_zbuffer);
 
         ID3D11Resource* res{};
@@ -438,6 +453,7 @@ void CRender::Render()
     // Wall marks
     if (Wallmarks)
     {
+        RR_PIP_ZONE("rr_wallmarks");
         PIX_EVENT(DEFER_WALLMARKS);
 
         Target->phase_wallmarks(cmd_list);
@@ -446,6 +462,7 @@ void CRender::Render()
 
     {
         //	Default: independent native r_rain.sync() per pass (4x sharper roof occlusion in PiP, 100% vanilla in main)
+        RR_PIP_ZONE("rr_rain");
         PIX_EVENT(DEFER_RAIN);
         if (!m_bRenderingPipScope && ps_r_3dss_pip_share_rain && m_bPipRainReady)
         {
@@ -466,6 +483,7 @@ void CRender::Render()
     // Directional light - fucking sun (default: independent native r_sun.sync() per pass for rock-solid global lighting)
     if (bSUN)
     {
+        RR_PIP_ZONE("rr_sun");
         PIX_EVENT(DEFER_SUN);
         stats.l_visible++;
         if (!m_bRenderingPipScope && ps_r_3dss_pip_share_sun && m_bPipSunShadowsReady)
@@ -487,6 +505,7 @@ void CRender::Render()
     }
 
     {
+        RR_PIP_ZONE("rr_emissive");
         PIX_EVENT(DEFER_SELF_ILLUM);
         Target->phase_accumulator(cmd_list);
 
@@ -540,33 +559,43 @@ void CRender::Render()
 
     // Lighting
     {
-        PIX_EVENT(DEFER_LIGHT);
+        RR_PIP_ZONE("rr_lights");
+        {
+            RR_PIP_GPU_ZONE("rr_gpu_lights");
 
-        light_Package LP_normal_copy = LP_normal;
+            PIX_EVENT(DEFER_LIGHT);
 
-        //LP_normal_copy.vis_update();
-        LP_normal_copy.sort();
+            light_Package LP_normal_copy = LP_normal;
 
-        Target->phase_accumulator(cmd_list); // init accum here
-        render_lights(LP_normal_copy);
+            //LP_normal_copy.vis_update();
+            LP_normal_copy.sort();
+
+            Target->phase_accumulator(cmd_list); // init accum here
+            render_lights(LP_normal_copy);
+        }
     }
 
     // Postprocess
     {
+        RR_PIP_ZONE("rr_combine");
         PIX_EVENT(DEFER_COMBINE);
         Target->phase_combine(cmd_list); // calls CRender::render_forward()
     }
 
-    if (Details)
-        Details->Clear();
-
-    // wait occ results for next frame lights (only in main 68-deg pass!)
-    if (!m_bRenderingPipScope)
     {
-    LP_normal.vis_update();
+        RR_PIP_ZONE("rr_tail");
+
+        if (Details)
+            Details->Clear();
+
+        // wait occ results for next frame lights (only in main 68-deg pass!)
+        if (!m_bRenderingPipScope)
+        {
+        LP_normal.vis_update();
         m_bPipScopeReady = false;
         m_bPipSunShadowsReady = false;
         m_bPipRainReady = false;
+        }
     }
 
     VERIFY(0 == mapDistort.size());

@@ -15,6 +15,7 @@
 #include "seniority_hierarchy_holder.h"
 #include "script_vars_storage.h"
 #include "LevelDebugScript.h"
+#include "pip_bench.h"
 
 constexpr int max_objects_size = 2 * 1024;
 constexpr int max_objects_size_in_save = 6 * 1024;
@@ -128,6 +129,9 @@ extern void show_animation_stats();
 
 void CLevel::net_Stop()
 {
+    // [pip_bench] R7: finish a running bench before the level objects are destroyed
+    PipBench_OnLevelUnload();
+
     Msg("- Disconnect");
     bReady = false;
     m_bGameConfigStarted = FALSE;

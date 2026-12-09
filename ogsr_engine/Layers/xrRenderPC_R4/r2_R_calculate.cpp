@@ -5,8 +5,24 @@
 #include "../../xr_3da/XR_IOConsole.h"
 #include "../../xr_3da/xr_ioc_cmd.h"
 #include "../../xr_3da/environment.h"
+#include "../../xrGame/pip_bench.h" // SPipBenchSnapshot (shared with the bench in xrGame\pip_bench.cpp)
 
 float g_fSCREEN;
+
+// [pip_bench] R5: per-rendered-frame snapshot, read by the bench per-frame update in
+// xrGame\pip_bench.cpp to pair each fTimeDeltaReal sample with the frame it measures.
+// Frame-order relation (xr_3da/device.cpp, CRenderDevice::on_idle): FrameMove() increments
+// dwFrame, samples fTimeDeltaReal and runs seqFrame; the render (seqRender -> CLevel::OnRender
+// -> CRender::Calculate -> RenderPipScopePass) runs afterwards in the same on_idle iteration
+// and stamps snap.frame = dwFrame. Hence the fTimeDeltaReal sampled at dwFrame == F measures
+// the frame rendered with dwFrame == F-1, and the bench pairs a sample with the snapshot
+// stamped F-1 (written during the previous iteration's render). A skipped render (window
+// inactive, no level) leaves an older stamp and the bench marks the sample snap_ok=0.
+SPipBenchSnapshot g_pip_bench_snap{};
+
+// [pip_bench] R10: unbind the back buffer before Render->Screenshot() (a resource bound as
+// RTV must not be a copy source). Lives here because HW.h does not compile in xrGame TUs.
+void PipBench_UnbindRenderTargets() { HW.get_context(CHW::IMM_CTX_ID)->OMSetRenderTargets(0, nullptr, nullptr); }
 
 extern float r_dtex_paralax_range;
 extern float r_ssaDISCARD;
@@ -411,7 +427,18 @@ void CRender::RenderPipScopePass()
 {
     extern bool Is3dssZoomed;
     extern float g_3dss_pip_fov;
+    extern float g_3dss_pip_aim_k;
     extern float g_3dss_pip_res_scale_eff;
+
+    // [pip_bench] R5: entry snapshot of the frame being rendered (see g_pip_bench_snap above);
+    // written on every call, also on the early-outs below (ran stays false, cpuMs 0)
+    g_pip_bench_snap.frame = Device.dwFrame;
+    g_pip_bench_snap.pipCvar = ps_r_3dss_pip != 0;
+    g_pip_bench_snap.zoomed = Is3dssZoomed;
+    g_pip_bench_snap.aimK = g_3dss_pip_aim_k;
+    g_pip_bench_snap.ran = false;
+    g_pip_bench_snap.cpuMs = 0.f;
+    g_pip_bench_snap.fov = g_3dss_pip_fov;
 
     m_bPipScopeReady = false;
     m_bPipSunShadowsReady = false;
@@ -426,6 +453,10 @@ void CRender::RenderPipScopePass()
 
     if (!g_pGamePersistent || !g_pGamePersistent->Environment().CurrentEnv)
         return;
+
+    // [pip_bench] QPC timer around the whole pass (always compiled, not Tracy-only)
+    CTimer pip_pass_timer;
+    pip_pass_timer.Start();
 
     ZoneScopedN("pip_scope_pass");
 
@@ -463,7 +494,6 @@ void CRender::RenderPipScopePass()
         : (0.38f * ps_r_3dss_pip_scope_size * ls + 0.08f);
     clamp(base_hy, 0.24f, 0.50f);
     // [PiP okular v4] w trakcie ruchu broni do oka szklo nie jest jeszcze na srodku ekranu: pelny zakres PiP
-    extern float g_3dss_pip_aim_k;
     TracyPlot("pip_aim_k", g_3dss_pip_aim_k);
     if (g_3dss_pip_aim_k < 0.999f)
         base_hy = 0.50f;
@@ -551,6 +581,11 @@ void CRender::RenderPipScopePass()
     // Static pass for the main view is started by Render() -> ensure_calculate_static(), after
     // CalculateInternal() has restored g_fSCREEN / r_ssa* for the main FOV. Launching it here
     // would race with CalculateInternal() and cull/LOD the main view with PiP thresholds.
+
+    // [pip_bench] R5: the pass actually ran - record it with its QPC CPU time (the timer below
+    // covers the pass body, from after the early-outs to the end of the function)
+    g_pip_bench_snap.ran = true;
+    g_pip_bench_snap.cpuMs = pip_pass_timer.GetElapsed_ms_total();
 }
 
 void CRender::Calculate()

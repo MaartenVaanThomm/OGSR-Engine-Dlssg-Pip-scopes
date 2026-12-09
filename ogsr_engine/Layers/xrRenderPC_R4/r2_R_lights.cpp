@@ -1,5 +1,7 @@
 #include "stdafx.h"
 
+#include "pip_tracy_zones.h"
+
 static bool check_grass_shadow(const light* L, const CFrustum& VB)
 {
     // Inside the range?
@@ -113,12 +115,26 @@ void CRender::render_lights_shadowed_one(light_ctx& task)
 
 void CRender::render_lights_shadowed(light_Package& LP)
 {
+    RR_PIP_ZONE("rl_shadowed");
+
+    if (m_bRenderingPipScope)
+    {
+        TracyPlot("pip_rl_shadowed_lights", static_cast<double>(LP.v_shadowed.size()));
+        TracyPlot("pip_rl_unshadowed_lights", static_cast<double>(LP.v_point.size() + LP.v_spot.size()));
+    }
+    else
+    {
+        TracyPlot("rl_shadowed_lights", static_cast<double>(LP.v_shadowed.size()));
+        TracyPlot("rl_unshadowed_lights", static_cast<double>(LP.v_point.size() + LP.v_spot.size()));
+    }
+
     auto& source = LP.v_shadowed;
 
     // Refactor order based on ability to pack shadow-maps
 
     // 1. calculate area + sort in descending order
     {
+        RR_PIP_ZONE("rl_shadowed_prepare");
         for (u32 it = 0; it < source.size(); it++)
         {
             light* L = source[it];
@@ -157,6 +173,13 @@ void CRender::render_lights_shadowed(light_Package& LP)
     // if (has_spot_shadowed)
     while (!source.empty())
     {
+        static xr_vector<light*> L_spot_s;
+
+        auto& cmd_list = get_imm_context().cmd_list;
+
+        // R16: rl_shadowmap_gen ends before rl_shadowed_accum starts (no nesting)
+        {
+        RR_PIP_ZONE("rl_shadowmap_gen");
         stats.s_used++;
 
         static xr_vector<light_ctx> light_tasks;
@@ -241,10 +264,6 @@ void CRender::render_lights_shadowed(light_Package& LP)
 
         light_pool.wait_for_tasks();
 
-        static xr_vector<light*> L_spot_s;
-
-        auto& cmd_list = get_imm_context().cmd_list;
-
         {
             PIX_EVENT_CTX(cmd_list, SHADOWED_LIGHTS);
 
@@ -267,28 +286,32 @@ void CRender::render_lights_shadowed(light_Package& LP)
 
         light_tasks.clear();
         std::ranges::sort(L_spot_s, light_cmp);
+        }
 
         // Spot lighting (shadowed)
         if (!L_spot_s.empty())
         {
             PIX_EVENT_CTX(cmd_list, SPOT_LIGHTS_ACCUM_VOLUMETRIC);
 
-            ZoneScopedN("render_lights spot shadowed");
-            ZoneValue(L_spot_s.size());
-
-            const bool needVolumetric = ps_r2_ls_flags.is(R2FLAG_VOLUMETRIC_LIGHTS);
-
-            for (light* p_light : L_spot_s)
+            RR_PIP_ZONE("rl_shadowed_accum");
             {
-                Target->rt_smap_lights->set_slice_read(p_light->vis.smap_ID);
-                Target->accum_spot(cmd_list, p_light);
-                if (needVolumetric)
-                {
-                    Target->accum_volumetric(cmd_list, p_light);
-                }
-            }
+                ZoneScopedN("render_lights spot shadowed");
+                ZoneValue(L_spot_s.size());
 
-            L_spot_s.clear();
+                const bool needVolumetric = ps_r2_ls_flags.is(R2FLAG_VOLUMETRIC_LIGHTS);
+
+                for (light* p_light : L_spot_s)
+                {
+                    Target->rt_smap_lights->set_slice_read(p_light->vis.smap_ID);
+                    Target->accum_spot(cmd_list, p_light);
+                    if (needVolumetric)
+                    {
+                        Target->accum_volumetric(cmd_list, p_light);
+                    }
+                }
+
+                L_spot_s.clear();
+            }
         }
     }
 }

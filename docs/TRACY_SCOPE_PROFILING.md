@@ -77,3 +77,38 @@ So the change is safe for the shipping `Release` CI artifact ([push.yml:27](../.
 ---
 
 *Investigation performed by: **Qwen4 35B-A3B Q4_K_M (llama.cpp, 130k)** (`llamacpp/qwen4-35b-q4_k_m-130k`), max reasoning.*
+
+---
+
+## Sub-zones (phase 0)
+
+Finer zones added under `CRender::Render` / `render_lights_shadowed` / `phase_combine` (P0c). All compile to nothing in plain `Release`. Prefixes: `rr_` = render, `rl_` = lights.
+
+Each zone is emitted under two names chosen by Tracy's `active` flag (R13): the plain name while rendering the main pass, and the `pip_`-prefixed name while `m_bRenderingPipScope` is set (PiP pass, nesting under `pip_scope_pass` / `pip_render`). So whole-trace aggregates split cleanly into main-pass and PiP-pass timings; the `pip_*` aggregates also include the bench warm-up frames (acceptable, documented). The two light-count plots use `pip_rl_shadowed_lights` / `pip_rl_unshadowed_lights` in the PiP pass.
+
+| Zone (main pass) | PiP-pass name | CPU/GPU | Location | Covers |
+|---|---|---|---|---|
+| `rr_sky` | `pip_rr_sky` | CPU | [r4_R_render.cpp:343](../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L343) | Sky render + RT/ZB clears |
+| `rr_gbuffer` | `pip_rr_gbuffer` | CPU | [r4_R_render.cpp:372](../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L372) | `phase_scene_prepare` (R16), static/dynamic calculate + waits, graph static/dynamic submission |
+| `rr_gpu_gbuffer` | `pip_rr_gpu_gbuffer` | GPU | [r4_R_render.cpp:377](../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L377) | GPU time of the gbuffer block above |
+| `rr_light_wait` | `pip_rr_light_wait` | CPU | [r4_R_render.cpp:397](../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L397) | `light_waiter.wait()` |
+| `rr_occq` | `pip_rr_occq` | CPU | [r4_R_render.cpp:405](../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L405) | Occlusion queries + light vis prepare (main pass only in practice) |
+| `rr_scene_part1` | `pip_rr_scene_part1` | CPU | [r4_R_render.cpp:422](../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L422) | LODs, details, scope/HUD z-buffer copies |
+| `rr_copy_zbuffer` | `pip_rr_copy_zbuffer` | CPU | [r4_R_render.cpp:454](../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L454) | Z-buffer copy to `rt_zbuffer` |
+| `rr_wallmarks` | `pip_rr_wallmarks` | CPU | [r4_R_render.cpp:466](../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L466) | Wallmarks phase + render |
+| `rr_rain` | `pip_rr_rain` | CPU | [r4_R_render.cpp:475](../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L475) | Rain sync/apply |
+| `rr_sun` | `pip_rr_sun` | CPU | [r4_R_render.cpp:496](../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L496) | Sun shadow sync/apply + direct accumulate |
+| `rr_emissive` | `pip_rr_emissive` | CPU | [r4_R_render.cpp:518](../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L518) | Accumulator phase + emissive/self-illum |
+| `rr_lights` | `pip_rr_lights` | CPU | [r4_R_render.cpp:572](../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L572) | Light package sort + `render_lights` (all light groups) |
+| `rr_gpu_lights` | `pip_rr_gpu_lights` | GPU | [r4_R_render.cpp:574](../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L574) | GPU time of shadow maps + light accumulation |
+| `rr_combine` | `pip_rr_combine` | CPU | [r4_R_render.cpp:590](../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L590) | `phase_combine` call |
+| `rr_gpu_combine` | `pip_rr_gpu_combine` | GPU | [r4_rendertarget_phase_combine.cpp:23](../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_combine.cpp#L23) | GPU time of the whole combine/postprocess |
+| `rr_tail` | `pip_rr_tail` | CPU | [r4_R_render.cpp:596](../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L596) | Details clear + `vis_update` bookkeeping |
+| `rl_shadowed` | `pip_rl_shadowed` | CPU | [r2_R_lights.cpp:125](../ogsr_engine/Layers/xrRenderPC_R4/r2_R_lights.cpp#L125) | Whole `render_lights_shadowed` call |
+| `rl_shadowed_prepare` | `pip_rl_shadowed_prepare` | CPU | [r2_R_lights.cpp:144](../ogsr_engine/Layers/xrRenderPC_R4/r2_R_lights.cpp#L144) | Visibility filter + shadow-map size optimize |
+| `rl_shadowmap_gen` | `pip_rl_shadowmap_gen` | CPU | [r2_R_lights.cpp:189](../ogsr_engine/Layers/xrRenderPC_R4/r2_R_lights.cpp#L189) | Per-pack loop: smap packing, shadow-map render, worker wait, submission (R16: ends before `rl_shadowed_accum` starts, no nesting) |
+| `rl_shadowed_accum` | `pip_rl_shadowed_accum` | CPU | [r2_R_lights.cpp:303](../ogsr_engine/Layers/xrRenderPC_R4/r2_R_lights.cpp#L303) | Shadowed spot/volumetric accumulation into the accumulator |
+| `rl_shadowed_lights` | `pip_rl_shadowed_lights` | plot | [r2_R_lights.cpp:129](../ogsr_engine/Layers/xrRenderPC_R4/r2_R_lights.cpp#L129) | Shadowed lights processed per call |
+| `rl_unshadowed_lights` | `pip_rl_unshadowed_lights` | plot | [r2_R_lights.cpp:130](../ogsr_engine/Layers/xrRenderPC_R4/r2_R_lights.cpp#L130) | Unshadowed (point+spot) lights processed per call |
+
+The unshadowed point/spot groups in `render_lights` keep their existing zones (`render_lights point unshadowed`, `render_lights spot unshadowed`, [r2_R_lights.cpp:303,325](../ogsr_engine/Layers/xrRenderPC_R4/r2_R_lights.cpp#L303)).
