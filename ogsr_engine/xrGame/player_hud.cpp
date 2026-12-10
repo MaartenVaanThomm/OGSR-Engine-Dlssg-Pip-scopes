@@ -237,6 +237,7 @@ void attachable_hud_item::update(bool bForce)
     m_attach_offset.translate_over(m_measures.m_item_attach[0]);
 
     m_parent->calc_transform(m_attach_place_idx, m_attach_offset, m_item_transform);
+    m_parent->sync_item_sway(m_attach_place_idx);
     m_upd_firedeps_frame = Device.dwFrame;
 
     IKinematicsAnimated* ka = m_model->dcast_PKinematicsAnimated();
@@ -290,17 +291,23 @@ void attachable_hud_item::setup_firedeps(firedeps& fd)
 
     // B1: clean (unswayed) ballistic ray. The pair above follows the visible muzzle for particles,
     // sounds, lights and detector UI; the shot itself, the near-wall ray and the laser fallback use this.
-    // Both pairs are derived from the same m_item_transform in one call, so they agree by construction
-    // no matter which alternating pass computed them.
+    // The un-sway applies only when m_item_transform actually contains the stored W: the tag travels
+    // with the transform (inner pass clears it for raw transforms; script_anim overrides clear it when
+    // they replace trans), so the live module state can never counter-sway a stale transform.
     fd.vShotPoint = fd.vLastShootPoint;
     fd.vShotFD = fd.vLastFD;
-    if (CImmersionMotion::IsEnabled() && m_measures.m_prop_flags.test(hud_item_measures::e_fire_point))
+    if (m_item_swayed && m_measures.m_prop_flags.test(hud_item_measures::e_fire_point))
     {
-        Fmatrix sway_world;
-        if (CImmersionMotion::Get().GetSwayWorld(m_parent_hud_item, sway_world))
+        // Derivation: UpdateWeapon sways trans as T_s = T_c * M, with T_c the post-vanilla
+        // pre-collision root. Nearwall C, attach offset A, script/movement blends B and the
+        // anchor/offset chain O all multiply on the RIGHT: m_item = T_c * M * C * A * B * O.
+        // The cached W = T_c * M * T_c^-1, hence W^-1 * m_item = T_c * C * A * B * O, i.e. exactly
+        // the vanilla+nearwall item transform. The 3dss pip_z_shift adds a world-frame translation
+        // p to m_transform (.c.mad after the build); it rides through as (R_w - I) * p with p at
+        // mm scale, i.e. sub-mm -- accepted, and exactly 0 at full PiP zoom where the sway is 0 (B2).
         {
             Fmatrix sway_inv;
-            sway_inv.invert(sway_world);
+            sway_inv.invert(m_item_sway_world);
             Fmatrix clean_item;
             clean_item.mul(sway_inv, m_item_transform);
 
@@ -1031,6 +1038,26 @@ void player_hud::update(const Fmatrix& cam_trans)
     else
         trans_2 = trans;
 
+    // B1: tag each slot transform with the exact sway it was built from. Only the outer pass
+    // (need_update_collision_local) runs UpdateWeapon, so only it can set the tag; the inner
+    // pass builds raw transforms and clears it. The query below reflects this very pass: in the
+    // outer pass UpdateWeapon just ran for the slot (or cleared it on opt-out/suppression).
+    if (need_update_collision_local)
+    {
+        for (u16 i = 0; i < 2; ++i)
+        {
+            m_transform_swayed[i] = false;
+            if (m_attached_items[i] &&
+                CImmersionMotion::Get().GetSwayWorld(m_attached_items[i]->m_parent_hud_item, m_transform_sway[i]))
+                m_transform_swayed[i] = true;
+        }
+    }
+    else
+    {
+        m_transform_swayed[0] = false;
+        m_transform_swayed[1] = false;
+    }
+
     {
         // override hand offset for single hand animation
         if (script_anim_part == 2 || (script_anim_part && !m_attached_items[0] && !m_attached_items[1]))
@@ -1042,6 +1069,9 @@ void player_hud::update(const Fmatrix& cam_trans)
 
             trans = trans_b;
             trans_2 = trans_b;
+            // B1: the sway is discarded with trans, so the tags no longer describe m_transform/_2
+            m_transform_swayed[0] = false;
+            m_transform_swayed[1] = false;
         }
         else if (script_anim_offset_factor != 0.f)
         {
@@ -1055,11 +1085,15 @@ void player_hud::update(const Fmatrix& cam_trans)
             {
                 trans_b.inertion(trans, script_anim_offset_factor);
                 trans = trans_b;
+                // B1: blended with the raw trans_b, so this is no longer exactly the tagged sway
+                m_transform_swayed[0] = false;
             }
             else
             {
                 trans_b.inertion(trans_2, script_anim_offset_factor);
                 trans_2 = trans_b;
+                // B1: blended with the raw trans_b, so this is no longer exactly the tagged sway
+                m_transform_swayed[1] = false;
             }
         }
     }

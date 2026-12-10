@@ -306,6 +306,11 @@ public:
     // runtime positioning
     Fmatrix m_attach_offset;
     Fmatrix m_item_transform;
+    // B1: world-space sway contained in m_item_transform above + whether it is present.
+    // Copied from the slot tag at the same moment m_item_transform is recomputed, so the two
+    // always describe the same transform (unlike the live module state across the double pass).
+    Fmatrix m_item_sway_world;
+    bool m_item_swayed{};
 
     // props
     u32 m_upd_firedeps_frame;
@@ -370,6 +375,18 @@ public:
     }
 
     void calc_transform(u16 attach_slot_idx, const Fmatrix& offset, Fmatrix& result);
+    // B1: copy the slot sway tag into the attached item, alongside its m_item_transform
+    void sync_item_sway(u16 attach_slot_idx)
+    {
+        if (attach_slot_idx < 2)
+        {
+            if (attachable_hud_item* att = attached_item(attach_slot_idx))
+            {
+                att->m_item_sway_world.set(m_transform_sway[attach_slot_idx]);
+                att->m_item_swayed = m_transform_swayed[attach_slot_idx];
+            }
+        }
+    }
     void tune(const Ivector& values);
 
     u32 motion_length(const motion_params& P, const motion_descr& M, const CMotionDef*& md, IKinematicsAnimated* itemModel, float speed);
@@ -447,6 +464,11 @@ private:
     shared_str m_sect_name;
     Fmatrix m_attach_offset, m_attach_offset_2;
     Fmatrix m_transform, m_transform_2;
+    // B1: world-space sway contained in m_transform/m_transform_2 + whether it is present.
+    // Set when the transform is built in the outer pass from a trans UpdateWeapon swayed;
+    // cleared in the inner pass (raw transforms) and when script_anim overrides replace trans.
+    Fmatrix m_transform_sway[2];
+    bool m_transform_swayed[2]{};
     IKinematicsAnimated *m_model{}, *m_model_2{};
     xr_vector<u16> m_ancors;
     attachable_hud_item* m_attached_items[2]{};
