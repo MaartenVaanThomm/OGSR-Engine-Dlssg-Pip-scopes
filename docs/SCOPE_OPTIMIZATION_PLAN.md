@@ -10,15 +10,15 @@ Reduce the frame-time cost of the PiP scope pass (`CRender::RenderPipScopePass`,
 
 The result is measured, not modeled. Cost = (frame time with PiP on) - (frame time with PiP off), same exe, same spot, same view.
 
-| Metric | Source | Target (to confirm after phase 1) |
+| Metric | Source | Target (confirmed after phase 1; baseline in brackets) |
 |---|---|---|
-| PiP cost, mean frame time delta | bench CSV | -30% vs baseline |
-| Average FPS while aimed | bench CSV | higher than baseline, beyond run-to-run noise |
-| 1% low FPS while aimed | bench CSV | not worse |
-| `pip_scope_pass` CPU / `pip_render` GPU mean | Tracy | lower |
+| PiP cost, mean frame time delta | bench CSV | -30% vs baseline: <= 2.37 ms [3.39 ms] |
+| Average FPS while aimed | bench CSV | higher than baseline, beyond run-to-run noise [101.7] |
+| 1% low FPS while aimed | bench CSV | not worse [75.5] |
+| `pip_scope_pass` CPU / `pip_render` GPU mean | Tracy | lower [2.99 ms / 3.76 ms] |
 | Image | screenshots A/B | no visible difference for default-on changes |
 
-The -30% target is a placeholder; set it once phase 1 shows the real PiP cost and noise.
+Phase 1 (2026-12-10) confirmed the -30% target: the baseline cost is 3.39 ms with a 0.15 ms noise band, so a 1.02 ms saving is about 3.4x the base + opt verdict threshold (~0.30 ms). Details: `docs/SCOPE_PROFILING_REPORT.md`, section "Fixed-camera baseline (phase 1)".
 
 ## Phases
 
