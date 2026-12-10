@@ -2569,6 +2569,12 @@ void PipScope_UpdateFrame(CWeapon* w, bool zoomed)
     }
     g_pip_hud_hold = pipdlssg::PipHudHoldNext(g_pip_hud_hold, motion);
     g_3dss_pip_weapon_settled = aimed_idle && g_pip_hud_hold == 0;
+#ifdef TRACY_ENABLE
+    // lens_bounds gate diagnostics; "settled" is before this frame's HUD motion check (pip_gate_hud_motion)
+    TracyPlot("pip_gate_aimed_idle", aimed_idle ? 1.0 : 0.0);
+    TracyPlot("pip_gate_actor_motion", aimed_idle && motion ? 1.0 : 0.0);
+    TracyPlot("pip_gate_settled", g_3dss_pip_weapon_settled ? 1.0 : 0.0);
+#endif
 }
 
 // player_hud::update (same CActor::UpdateCL, after PipScope_UpdateFrame): the HUD transform

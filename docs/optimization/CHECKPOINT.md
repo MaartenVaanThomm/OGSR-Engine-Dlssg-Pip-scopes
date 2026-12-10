@@ -55,6 +55,23 @@ PiP off 155.2 FPS / 6.44 ms, on 101.7 FPS / 9.83 ms, **cost 3.39 ms** (noise 0.1
 3. Human visual A/B per the watch list above; any item with a visible change gets default 0.
 4. If the target is missed: opt-in #8 `point_shadows_off`, #9 `lod_bias` (glm), #10 `hom` (muse, from 2026-12-14).
 
+## Phase 4 bench 1 (2026-12-10)
+
+Run `pip_run_opt_20261210_112912`: PiP cost **3.09 ms** (noise 0.11) vs 3.39 baseline, target 2.37 missed. `pip_lens_bounds_fallback` = 1 on all 6866 PiP frames although aimed (`pip_aim_k` 1.0), bounds stuck at 0.68 x 0.95, `light_faces` rejected 0: `lens_bounds`, `light_faces`, `combine_direct`, `sun_frustum` inactive; the 0.30 ms came from `skip_dead`, `mrt_trim`, `details_cull`. Fix round 4 (brief `briefs/P3_FIX4.md`, Claude Sonnet 5.5 high): diagnose the gate, then fix; if sway is the cause, item #11 `r_3dss_pip_opt_lens_motion_pad` (graded padding from measured motion instead of a binary fallback). Plots: `tracy-csvexport -u -p -f pip_scope_pass <trace>`.
+
+**Fix round 4 result (uncommitted, under review `briefs/P3_REVIEW4.md`, gpt-6.2-sol medium):** cause was a missing lens registration, not sway: only `susat` / `3dss_pso` eyecup lenses registered a disc, GA's PSO uses the generic `3dss_reticle` (`pip_lens_bounds_reason` = no registration on 6917/6917 frames; `pip_gate_hud_motion` 0.6%, `d_pos`/`d_rot` ~0). Fix: all 3DSS lenses register (radius 0.5 x lens scale, up to 4 meshes unioned), Specter pad only for the Specter reticle type. #11 `lens_motion_pad` not needed (no continuous motion). Run `pip_run_opt_20261210_120518`: **PiP cost 1.36 ms** (noise 0.10), target 2.37 met; fallback 0.012; rect 0.265 x 0.408; shadowed lights in PiP 60 -> 13, light faces drawn 54 -> 12. Tests 80/80, Release + Tracy clean, `pipopt.exe` `3a11133d96128263`. New gate plots: `pip_lens_bounds_reason`, `pip_gate_*`. A/B: the tight path and its dependents run on a common scope for the first time.
+
+## Later test coverage (user request, 2026-12-10)
+
+1. Other scopes: extend the test script to spawn and equip more scopes (not only AK-74 + PSO).
+2. Different zoom levels, ideally scripted.
+3. Movement in game: scripted strafe right/left and forward/back, switching every few seconds so the player stays around a center point.
+4. The SWR install case (`tools\setup_swr_test.ps1`).
+
+## After phase 4 (user request, 2026-12-10)
+
+Another review / brainstorm round for missed optimizations, with the phase 4 bench and ablation data (where the remaining PiP cost sits) as input. Include online research first: how shipped games and engines render PiP scopes and related secondary views (mirrors, portals, planar reflections, security cameras), e.g. GDC/SIGGRAPH talks, engine docs, postmortems. Look for an established modern approach we missed, and compare each technique with what this fork does. Plan: [RESEARCH_ROUND_PLAN.md](RESEARCH_ROUND_PLAN.md) (structure C: lead + three specialists, staged rounds, output `BOARD2.md`; chosen 2026-12-10).
+
 ## Open questions
 
 - None.

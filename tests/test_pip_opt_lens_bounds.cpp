@@ -241,6 +241,16 @@ TEST(PipLensBounds, SpecterShiftWidensOnlyX)
     CHECK_NEAR(out.scHy, 0.21f, 1e-6);
 }
 
+TEST(PipLensBounds, SpecterPadOnlyForSpecterReticle)
+{
+    CHECK_NEAR(PipLensSpecterPad(float(kPipLensReticleSpecter)), kPipLensSpecterShiftUv, 1e-9);
+    CHECK_NEAR(PipLensSpecterPad(4.5f), kPipLensSpecterShiftUv, 1e-9); // the shader truncates to 4
+    CHECK_NEAR(PipLensSpecterPad(0.f), 0.f, 1e-9);
+    CHECK_NEAR(PipLensSpecterPad(3.f), 0.f, 1e-9);
+    CHECK_NEAR(PipLensSpecterPad(5.f), 0.f, 1e-9);
+    CHECK_NEAR(PipLensSpecterPad(std::nanf("")), kPipLensSpecterShiftUv, 1e-9); // unknown: pad
+}
+
 TEST(PipLensBounds, TestSettingsEstimate)
 {
     // AK-74 + PSO at ls 1.85, rs 1.0: glass ~19% x ~34% (BOARD), with the engine pads

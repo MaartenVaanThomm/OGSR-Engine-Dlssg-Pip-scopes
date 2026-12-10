@@ -69,12 +69,24 @@ inline float ClampScopeFov(float fovDeg, float baseFovDeg)
 // ---------------------------------------------------------------------------------------------
 // PiP tight lens bounds (r_3dss_pip_opt_lens_bounds, RenderPipScopePass)
 // Screen UV: (0,0) is the top-left, (0.5,0.5) the screen center, matching the PiP scissor mapping.
+// Return path of the tight-bounds attempt (Tracy plot pip_lens_bounds_reason).
+enum class PipLensReason : int
+{
+    Tight = 0,  // tight rect taken
+    NoDisc,     // no lens registration at all
+    Behind,     // lens center behind the camera
+    NotAllowed, // caller gate: not fully aimed, engine zoom, or weapon not settled
+    NearPlane,  // disc crosses the near plane
+    Unsteady,   // registration or history not from the previous frame, zoom change, or fast motion
+    Rejected,   // PipLensTight: degenerate, off-screen, or cull wider than the formula one
+};
+
 struct PipLensUvRect
 {
     float u0 = 0.f, v0 = 0.f, u1 = 0.f, v1 = 0.f;
 };
 // Safety pad added on each side of the projected lens disc, in screen UV. It covers every
-// outward PiP-RT sample offset of the eyecup lens shaders (3dss_reticle_pso.ps /
+// outward PiP-RT sample offset of the lens shaders (3dss_reticle.ps / 3dss_reticle_pso.ps /
 // 3dss_reticle_susat.ps in true-optical mode): thick-glass bend and dispersion only move
 // samples inward, the tube-wall reflection reaches at most ~0.01 of the glass diameter past
 // the glass edge, and the NVG blur kernel reaches 0.012 RT UV (= 0.012 / resScale screen UV,
@@ -84,10 +96,17 @@ struct PipLensUvRect
 constexpr float kPipLensPadUv = 0.04f;
 // RT_SPECTER shift in the same shaders (3dss_reticle_pso.ps:1051, susat likewise): scope_tc.x
 // moves by up to 0.20 * resScale in PiP RT UV, i.e. 0.20 in screen UV, before the thick-glass
-// / direct sample. The reticle type comes from the weapon section (s3dss.script reads
-// 3d_reticle_type into s3ds_param_3.y), so the engine cannot prove a PSO/SUSAT-textured lens
-// never runs it; the X pad therefore carries this bound on top of kPipLensPadUv.
+// / direct sample. The reticle type is the custom shader param s3ds_param_3.y (set by the scope
+// script from 3d_reticle_type), which the engine reads back, so the X pad carries this bound on
+// top of kPipLensPadUv only for that type.
 constexpr float kPipLensSpecterShiftUv = 0.20f;
+constexpr int kPipLensReticleSpecter = 4; // RT_SPECTER in 3dss_reticle*.ps
+// reticleType = s3ds_param_3.y; the shader truncates it to int. A non-finite value pads.
+inline float PipLensSpecterPad(float reticleType)
+{
+    const bool notSpecter = std::isfinite(reticleType) && (reticleType <= float(kPipLensReticleSpecter - 1) || reticleType >= float(kPipLensReticleSpecter + 1));
+    return notSpecter ? 0.f : kPipLensSpecterShiftUv;
+}
 // Largest accepted 1-frame motion of the lens center (current projection vs the last valid
 // observation), in screen UV. Larger shifts fall back to the formula (fast flicks, recoil
 // kicks); the fallback is always safe, only slower.
@@ -151,7 +170,7 @@ struct PipLensTightInput
     float centerU = 0.5f, centerV = 0.5f; // projected (predicted) lens center, main-screen UV
     float clipW = 0.f;                    // clip-space w of the center (> 0 means in front)
     float padUv = kPipLensPadUv;
-    float padUvX = kPipLensPadUv; // X pad; the engine adds kPipLensSpecterShiftUv here
+    float padUvX = kPipLensPadUv; // X pad; the engine adds PipLensSpecterPad here
     float resScale = 1.f;                      // r_3dss_pip_res_scale (maps screen UV into PiP RT UV)
     float pipTanHalfY = 1.f, pipTanHalfX = 1.f; // tangents of the actual PiP projection (Device.mProject during the pass)
     float maxCullTanY = 0.f, maxCullTanX = 0.f; // formula cull tangents (the tight cull must stay inside)

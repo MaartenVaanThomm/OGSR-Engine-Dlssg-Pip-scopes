@@ -1276,6 +1276,9 @@ void player_hud::update(const Fmatrix& cam_trans)
             s_prev_rel = rel;
             s_prev_item = item;
             s_have_prev = true;
+            TracyPlot("pip_gate_hud_motion", moved ? 1.0 : 0.0);
+            TracyPlot("pip_gate_hud_d_pos", d_pos);
+            TracyPlot("pip_gate_hud_d_rot", d_rot);
             PipScope_NoteHudMotion(moved);
         }
         else

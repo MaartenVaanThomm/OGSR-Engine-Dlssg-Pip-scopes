@@ -7,7 +7,7 @@
 #include "../../xr_3da/environment.h"
 #include "../../xrGame/pip_bench.h" // SPipBenchSnapshot (shared with the bench in xrGame\pip_bench.cpp)
 #include "../../Include/pip_dlssg_math.h" // PipLensTight / PipLensSteady (r_3dss_pip_opt_lens_bounds)
-#include "../xrRender/PipEyecup.h" // PipLensPrevDisc: previous frame's lens registration
+#include "../xrRender/PipEyecup.h" // PipLensPrevDiscs: previous frame's lens registration
 
 float g_fSCREEN;
 
@@ -445,9 +445,16 @@ bool PipTryTightLensBounds(bool allowTight, float rs, float pip_fov, float scope
     float& cull_tan_y, float& cull_tan_x, pipdlssg::PipLensUvRect& tight_rect)
 {
     using namespace pipdlssg;
-    SPipLensDisc disc{};
-    if (!PipLensPrevDisc(disc))
-        return false; // no bounds: non-eyecup scope, body/eyecup off, nothing registered yet
+    // Return path of this call, for the Tracy plot pip_lens_bounds_reason.
+    auto leave = [](PipLensReason reason) {
+        TracyPlot("pip_lens_bounds_reason", double(reason));
+        return reason == PipLensReason::Tight;
+    };
+    SPipLensDisc discs[kPipMaxLensDiscs]{};
+    const u32 disc_count = PipLensPrevDiscs(discs);
+    TracyPlot("pip_lens_bounds_discs", double(disc_count));
+    if (!disc_count)
+        return leave(PipLensReason::NoDisc); // no bounds: non-eyecup scope, body/eyecup off, nothing registered yet
 
     // Previous-frame disc in HUD world space, current-frame camera. Project the center and
     // the disc's perimeter points with the full matrix: camera/weapon roll makes the old
@@ -461,13 +468,19 @@ bool PipTryTightLensBounds(bool allowTight, float rs, float pip_fov, float scope
         v = 0.5f - 0.5f * (p.x * H._12 + p.y * H._22 + p.z * H._32 + H._42) / w;
         return std::isfinite(u) && std::isfinite(v);
     };
+    // Center of all lens discs: the observation the steadiness test follows (order independent).
+    Fvector center{};
+    u32 disc_frame = discs[0].frame;
+    for (u32 d = 0; d < disc_count; ++d)
+        center.add(discs[d].center);
+    center.div(float(disc_count));
     float cu = 0.f, cv = 0.f, w = 0.f;
-    if (!project(disc.center, cu, cv, w))
-        return false; // lens center behind the camera: no valid observation this frame
+    if (!project(center, cu, cv, w))
+        return leave(PipLensReason::Behind); // lens center behind the camera: no valid observation this frame
 
     static PipLensPrevState s_prev; // last valid observation (recorded every frame, see header)
     const u32 frame = Device.dwFrame;
-    const bool steady = PipLensSteady(disc.frame, frame, s_prev, cu, cv, scope_tan, rs);
+    const bool steady = PipLensSteady(disc_frame, frame, s_prev, cu, cv, scope_tan, rs);
     float shift = 0.f;
     if (s_prev.hasObs && s_prev.frame + 1 == frame)
     {
@@ -479,25 +492,29 @@ bool PipTryTightLensBounds(bool allowTight, float rs, float pip_fov, float scope
         PipLensPredictCenter(s_prev, cu, cv, predU, predV);
     PipLensRecord(s_prev, frame, cu, cv, scope_tan, rs); // before deciding: fallback keeps history
     if (!allowTight)
-        return false; // observation recorded above; this frame uses the formula
+        return leave(PipLensReason::NotAllowed); // observation recorded above; this frame uses the formula
 
-    // Perimeter of the scaled glass disc in the lens plane (axes carry the eyecup scale).
-    const float s = 0.5f * disc.scaleK * disc.fit;
+    // Perimeter of every scaled glass disc in its lens plane (axes carry the eyecup scale).
     float pu0 = cu, pv0 = cv, pu1 = cu, pv1 = cv;
-    for (int i = 0; i < 32; ++i)
+    for (u32 d = 0; d < disc_count; ++d)
     {
-        const float a = float(i) * (2.f * PI / 32.f);
-        Fvector p = disc.center;
-        p.x += (disc.axisU.x * cosf(a) + disc.axisV.x * sinf(a)) * s;
-        p.y += (disc.axisU.y * cosf(a) + disc.axisV.y * sinf(a)) * s;
-        p.z += (disc.axisU.z * cosf(a) + disc.axisV.z * sinf(a)) * s;
-        float u = 0.f, v = 0.f, pw = 0.f;
-        if (!project(p, u, v, pw))
-            return false; // disc crosses the near plane: projection unbounded, fall back
-        pu0 = _min(pu0, u);
-        pu1 = _max(pu1, u);
-        pv0 = _min(pv0, v);
-        pv1 = _max(pv1, v);
+        const SPipLensDisc& disc = discs[d];
+        const float s = 0.5f * disc.scaleK * disc.fit;
+        for (int i = 0; i < 32; ++i)
+        {
+            const float a = float(i) * (2.f * PI / 32.f);
+            Fvector p = disc.center;
+            p.x += (disc.axisU.x * cosf(a) + disc.axisV.x * sinf(a)) * s;
+            p.y += (disc.axisU.y * cosf(a) + disc.axisV.y * sinf(a)) * s;
+            p.z += (disc.axisU.z * cosf(a) + disc.axisV.z * sinf(a)) * s;
+            float u = 0.f, v = 0.f, pw = 0.f;
+            if (!project(p, u, v, pw))
+                return leave(PipLensReason::NearPlane); // disc crosses the near plane: projection unbounded, fall back
+            pu0 = _min(pu0, u);
+            pu1 = _max(pu1, u);
+            pv0 = _min(pv0, v);
+            pv1 = _max(pv1, v);
+        }
     }
     const float du = predU - cu, dv = predV - cv; // predicted motion shifts the whole disc
     PipLensTightInput in;
@@ -509,7 +526,8 @@ bool PipTryTightLensBounds(bool allowTight, float rs, float pip_fov, float scope
     in.centerV = predV;
     in.clipW = w;
     in.padUv = kPipLensPadUv + _min(shift, kPipLensMaxShiftUv);
-    in.padUvX = in.padUv + kPipLensSpecterShiftUv; // RT_SPECTER x shift, see pip_dlssg_math.h
+    // s3ds_param_3.y is the lens shader's RETICLE_TYPE: only RT_SPECTER shifts the sample in x.
+    in.padUvX = in.padUv + PipLensSpecterPad(shader_exports.get_custom_params("s3ds_param_3").y);
     in.resScale = rs;
     // Tangents of the actual PiP projection used for the pass (Device.mProject is built from
     // pip_fov and Device.fASPECT below; fASPECT is height/width, so tanX = tanY / fASPECT).
@@ -522,13 +540,13 @@ bool PipTryTightLensBounds(bool allowTight, float rs, float pip_fov, float scope
 
     PipLensTightResult out;
     if (!PipLensTight(in, out))
-        return false;
+        return leave(steady ? PipLensReason::Rejected : PipLensReason::Unsteady);
     sc_hx = out.scHx;
     sc_hy = out.scHy;
     cull_tan_y = out.cullTanY;
     cull_tan_x = out.cullTanX;
     tight_rect = out.rectUv;
-    return true;
+    return leave(PipLensReason::Tight);
 }
 } // namespace
 
@@ -630,6 +648,7 @@ void CRender::RenderPipScopePass()
         // tight at once; allowTight carries those gates.
         const bool allow_tight = g_3dss_pip_aim_k >= 0.999f && g_3dss_pip_optical && g_3dss_pip_weapon_settled;
         pip_tight_bounds = PipTryTightLensBounds(allow_tight, rs, pip_fov, scope_tan, sc_hx, sc_hy, cull_tan_y, cull_tan_x, pip_tight_rect);
+        TracyPlot("pip_gate_optical", g_3dss_pip_optical ? 1.0 : 0.0);
     }
 
     const u32 rw = Target->GetRenderWidth();

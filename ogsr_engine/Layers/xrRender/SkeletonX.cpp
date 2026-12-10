@@ -709,7 +709,7 @@ bool CSkeletonX::PipLensFit(Fvector& c, Fvector& du, Fvector& dv, u16& bone, flo
         }
     });
 
-    rms = -1.f; // brak wierzcholkow tarczy (np. sama nakladka 2D korpusu)
+    rms = used ? 0.f : -1.f; // -1: brak wierzcholkow tarczy (np. sama nakladka 2D korpusu)
     if (used < 6)
         return false;
 
@@ -883,6 +883,118 @@ u32 g_pec_stamp{};
 SPecFrame g_pec_reg;
 SPecView g_pec_view;
 std::atomic<u32> g_pec_draw_frame{u32(-1)}; // [v2] klatka, w ktorej stan per-draw (g_pec_reg.body/d) jest gotowy
+
+// r_3dss_pip_opt_lens_bounds: glass discs of every 3DSS HUD lens, also for scopes without the 3D
+// eyecup (their lens GS scales the glass to radius 0.5 * K in lens UV, see 3dss_reticle.gs). Used
+// only for the PiP scissor / cull bounds, never for shader constants. Guarded by g_pec_lock.
+struct SPipLensFitCache
+{
+    const void* key{};
+    u32 count{};
+    bool ok{}; // disc fitted
+    bool has_disc{}; // the mesh has lens disc vertices (false: pure 2D body overlay)
+    u16 bone{};
+    Fvector c{}, du{}, dv{}; // bind space
+    float fit{1.f}; // glass radius factor, > 1 covers vertices off the fitted plane
+};
+struct SPipLensFrame
+{
+    u32 frame{u32(-1)};
+    bool invalid{}; // a lens that may sample the PiP image could not be bounded this frame
+    u32 count{};
+    const dxRender_Visual* visual[kPipMaxLensDiscs]{};
+    SPipLensDisc disc[kPipMaxLensDiscs]{};
+};
+xr_vector<SPipLensFitCache> g_pip_lens_cache;
+SPipLensFrame g_pip_lens;
+
+const SPipLensFitCache& pip_lens_fit(CSkeletonX* X, const char* tex)
+{
+    u32 count{};
+    const void* key = X->PipDataKey(count);
+    for (const SPipLensFitCache& e : g_pip_lens_cache)
+        if (e.key == key && e.count == count)
+            return e;
+
+    if (g_pip_lens_cache.size() >= 64)
+        g_pip_lens_cache.clear();
+    SPipLensFitCache e;
+    e.key = key;
+    e.count = count;
+    float rms{};
+    e.ok = X->PipLensFit(e.c, e.du, e.dv, e.bone, rms);
+    e.has_disc = e.ok || rms >= 0.f;
+    if (e.ok)
+    {
+        const float R = 0.25f * (e.du.magnitude() + e.dv.magnitude());
+        e.ok = R > EPS_S;
+        if (e.ok)
+            e.fit = 1.02f + _min(3.f * rms / R, 0.25f);
+    }
+    Msg("* [PiP lens bounds] %s, texture %s: %s, fit %.3f", X->PipModelName(), tex,
+        e.ok ? "lens disc fitted" : (e.has_disc ? "lens disc fit FAILED, formula bounds" : "2D overlay, ignored"), e.fit);
+    return g_pip_lens_cache.emplace_back(e);
+}
+
+// Called for every 3DSS lens visual inserted into the HUD graph while zoomed.
+void pip_lens_register(dxRender_Visual* lens_visual, const Fmatrix& xform)
+{
+    if (!ps_r_3dss_pip || !ps_r_3dss_pip_opt_lens_bounds || !ps_r_3dss_pip_3d_body || !lens_visual || !lens_visual->shader._get())
+        return;
+    const float K = clampr(g_3dss_pip_lens_scale_eff, 1.0f, 2.5f); // = s3ds_pip_params.w of the lens shader
+    if (K <= 1.001f)
+        return;
+
+    std::scoped_lock lock(g_pec_lock);
+    SPipLensFrame& F = g_pip_lens;
+    if (F.frame != Device.dwFrame)
+    {
+        F.frame = Device.dwFrame;
+        F.invalid = false;
+        F.count = 0;
+    }
+
+    CSkeletonX* X = dynamic_cast<CSkeletonX*>(lens_visual);
+    CKinematics* Kin = X ? X->PipGetParent() : nullptr;
+    if (!Kin)
+    {
+        F.invalid = true;
+        return;
+    }
+    const SPipLensFitCache& fit = pip_lens_fit(X, lens_visual->shader->dbg_texture_name.c_str());
+    if (!fit.has_disc)
+        return;
+    if (!fit.ok || fit.bone >= Kin->LL_BoneCount())
+    {
+        F.invalid = true;
+        return;
+    }
+
+    Fmatrix M;
+    M.mul_43(xform, Kin->LL_GetTransform_R(fit.bone));
+    SPipLensDisc d{};
+    M.transform_tiny(d.center, fit.c);
+    M.transform_dir(d.axisU, fit.du);
+    M.transform_dir(d.axisV, fit.dv);
+    d.radius = 0.25f * (d.axisU.magnitude() + d.axisV.magnitude());
+    if (!(d.radius > EPS_S))
+        return; // collapsed (hidden) bone: nothing is rasterized
+    d.scaleK = K;
+    d.fit = fit.fit;
+    d.frame = Device.dwFrame;
+
+    u32 i = 0;
+    while (i < F.count && F.visual[i] != lens_visual)
+        ++i;
+    if (i >= kPipMaxLensDiscs)
+    {
+        F.invalid = true;
+        return;
+    }
+    F.visual[i] = lens_visual;
+    F.disc[i] = d;
+    F.count = _max(F.count, i + 1);
+}
 
 // [v6] lunety z prawdziwa muszla rosnaca ze szklem i cieniem zrenicy: rodzina SUSAT i PSO (ta sama regula co w 3dss.s:
 // soczewka "wpn_3dss_susat" -> 3dss_reticle_susat, "wpn_3dss_pso1" -> 3dss_reticle_pso; G36/F2000 maja wlasne tekstury)
@@ -1626,6 +1738,8 @@ void pec_set_draw_constant(CBackend& cmd_list, const CSkeletonX* X)
 
 void PipEyecup_OnLensInserted(dxRender_Visual* lens_visual, const Fmatrix& xform)
 {
+    pip_lens_register(lens_visual, xform); // r_3dss_pip_opt_lens_bounds: all lenses, eyecup or not
+
     if (!ps_r_3dss_pip || !ps_r_3dss_pip_3d_body || !ps_r_3dss_pip_eyecup)
         return;
 
@@ -1715,19 +1829,28 @@ Fvector4 PipEyecup_GetConstant(u32 which)
     return which < PEC_COUNT ? g_pec_view.v[which] : Fvector4{};
 }
 
-bool PipLensPrevDisc(SPipLensDisc& out)
+u32 PipLensPrevDiscs(SPipLensDisc (&out)[kPipMaxLensDiscs])
 {
     std::scoped_lock lock(g_pec_lock);
-    if (g_pec_reg.frame == u32(-1) || g_pec_reg.K <= 1.001f || !(g_pec_reg.R > EPS_S))
-        return false;
-    out.center = g_pec_reg.c_w;
-    out.axisU = g_pec_reg.du_w;
-    out.axisV = g_pec_reg.dv_w;
-    out.radius = g_pec_reg.R;
-    out.scaleK = g_pec_reg.K;
-    out.fit = g_pec_reg.t.z;
-    out.frame = g_pec_reg.frame;
-    return true;
+    // The eyecup registration (it drives the lens shader constants) wins when it is as fresh as
+    // the generic one; a stale one from an earlier eyecup scope does not.
+    const bool eyecup = g_pec_reg.frame != u32(-1) && g_pec_reg.K > 1.001f && g_pec_reg.R > EPS_S;
+    if (eyecup && (g_pip_lens.frame == u32(-1) || g_pec_reg.frame >= g_pip_lens.frame))
+    {
+        out[0].center = g_pec_reg.c_w;
+        out[0].axisU = g_pec_reg.du_w;
+        out[0].axisV = g_pec_reg.dv_w;
+        out[0].radius = g_pec_reg.R;
+        out[0].scaleK = g_pec_reg.K;
+        out[0].fit = g_pec_reg.t.z;
+        out[0].frame = g_pec_reg.frame;
+        return 1;
+    }
+    if (g_pip_lens.frame == u32(-1) || g_pip_lens.invalid)
+        return 0;
+    for (u32 i = 0; i < g_pip_lens.count; ++i)
+        out[i] = g_pip_lens.disc[i];
+    return g_pip_lens.count;
 }
 
 // [v5] r_3dss_pip_pupil_info (xrRender_console.cpp): biezace zakrycie, szczyty od ostatniego wywolania i ustawienia

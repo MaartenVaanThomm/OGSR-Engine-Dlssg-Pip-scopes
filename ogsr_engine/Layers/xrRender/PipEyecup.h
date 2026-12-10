@@ -23,21 +23,23 @@ class dxRender_Visual;
 // Wolane z r_dsgraph_insert_dynamic dla soczewki 3DSS na HUD-zie (tylko gdy Is3dssZoomed).
 void PipEyecup_OnLensInserted(dxRender_Visual* lens_visual, const Fmatrix& xform);
 
-// Poprzednia rejestracja soczewki dla r_3dss_pip_opt_lens_bounds (RenderPipScopePass dziala
-// przed rejestracja HUD tej klatki, wiec czyta klatke wczesniejsza i doklada pad na ruch).
+// Lens glass discs of the previous registration for r_3dss_pip_opt_lens_bounds (RenderPipScopePass
+// runs before this frame's HUD is inserted, so it reads the previous frame and adds a motion pad).
 struct SPipLensDisc
 {
-    Fvector center; // srodek soczewki, swiat HUD-a
-    Fvector axisU;  // os u szkla, swiat HUD-a (dlugosc ~2R)
-    Fvector axisV;  // os v szkla, swiat HUD-a (dlugosc ~2R)
-    float radius;   // promien szkla R (bez skali), jednostki swiata HUD-a
-    float scaleK;   // skala soczewki K z rejestracji
-    float fit;      // dopasowanie szkla w R (pip_eyecup_t.z)
-    u32 frame;      // Device.dwFrame rejestracji
+    Fvector center; // lens center, HUD world space
+    Fvector axisU;  // glass u axis, HUD world space (length ~2R)
+    Fvector axisV;  // glass v axis, HUD world space (length ~2R)
+    float radius;   // glass radius R without the scale, HUD world units
+    float scaleK;   // lens scale K at registration
+    float fit;      // glass size relative to R (pip_eyecup_t.z for eyecup scopes)
+    u32 frame;      // Device.dwFrame of the registration
 };
-// Kopiuje ostatnia rejestracje pod krotkim lockiem, bez dotykania cache widoku klatki
-// (bezpieczne w PiP). False, gdy nic uzytecznego nie zarejestrowano.
-bool PipLensPrevDisc(SPipLensDisc& out);
+constexpr u32 kPipMaxLensDiscs = 4;
+// Copies the last registration under a short lock without touching the frame's view cache (safe in
+// PiP). Returns the number of discs; 0 when nothing usable is registered or a lens could not be
+// bounded.
+u32 PipLensPrevDiscs(SPipLensDisc (&out)[kPipMaxLensDiscs]);
 
 enum EPipEyecupConst : u32
 {
