@@ -1,0 +1,1043 @@
+-- wpn_attach_menu.script (v1.1)
+-- Menu szybkiej wymiany dodatkow broni w locie (styl S.T.A.L.K.E.R. 2) dla OGSR-Engine
+-- 100% skryptowe (Lua), zero rekompilacji EXE.
+-- Konfiguracja: gamedata\config\misc\wpn_attach_menu.ltx (oraz kontrolki w samym oknie menu).
+-- Hook: gamedata\scripts\_custom_ext.script -> on_add_actor() -> wpn_attach_menu.start()
+
+local CFG_REL_PATH = "misc\\wpn_attach_menu.ltx"
+local CFG_SECTION  = "wpn_attach_menu"
+
+local PSTOR_KEY    = "wpn_attach_key"
+local PSTOR_HOLD   = "wpn_attach_hold"
+
+-- Domyslne ustawienia (nadpisywane przez misc\wpn_attach_menu.ltx oraz pstor)
+local cfg = {
+	key_name    = "DIK_B",
+	key_dik     = DIK_keys.DIK_B,
+	hold_mode   = true,
+	play_sounds = true,
+	show_empty  = true,
+}
+
+-- Stany CHudItem / CWeapon (HudItem.h) blokujace montaz w trakcie animacji
+local BUSY_STATES = {
+	[3]  = true, -- eReload
+	[4]  = true, -- eShowing
+	[5]  = true, -- eHiding
+	[6]  = true, -- eHidden
+	[7]  = true, -- eMisfire
+	[9]  = true, -- eSwitch (przelaczanie granatnika)
+	[13] = true, -- eDeviceSwitch
+}
+
+-- Odwrotna mapa DIK -> nazwa klucza z tabeli DIK_keys (do zapisu i wyswietlania)
+local dik_to_name_map = nil
+local function ensure_dik_map()
+	if dik_to_name_map then return end
+	dik_to_name_map = {}
+	if DIK_keys then
+		for name, code in pairs(DIK_keys) do
+			if type(name) == "string" and type(code) == "number" and string.sub(name, 1, 4) == "DIK_" then
+				if not string.find(name, "^DIK_MOUSE") then
+					if not dik_to_name_map[code] or #name < #dik_to_name_map[code] then
+						dik_to_name_map[code] = name
+					end
+				end
+			end
+		end
+	end
+end
+
+local function dik_label(dik, fallback_name)
+	ensure_dik_map()
+	local n = dik_to_name_map[dik] or fallback_name or "DIK_B"
+	return string.gsub(n, "^DIK_", "")
+end
+
+local function is_key_down(dik)
+	if not dik or dik <= 0 then return false end
+	local v = key_state(dik)
+	return v == true or (type(v) == "number" and v ~= 0)
+end
+
+local function safe_call(obj, method, ...)
+	if not obj then return false, nil end
+	local fn = obj[method]
+	if type(fn) ~= "function" then return false, nil end
+	return pcall(fn, obj, ...)
+end
+
+local function set_orig_rect(st, x, y, w, h)
+	local ok = pcall(function() st:SetOriginalRect(x, y, w, h) end)
+	if not ok and Frect then
+		pcall(function() st:SetOriginalRect(Frect():set(x, y, x + w, y + h)) end)
+	end
+end
+
+local function set_v_center(st)
+	if CGameFont and CGameFont.valCenter then
+		safe_call(st, "SetVTextAlign", CGameFont.valCenter)
+	end
+end
+
+-- ---------------------------------------------------------------------------
+-- Konfiguracja: odczyt/zapis misc\wpn_attach_menu.ltx + pstor aktora
+-- ---------------------------------------------------------------------------
+local function load_cfg()
+	cfg.key_name    = "DIK_B"
+	cfg.key_dik     = DIK_keys.DIK_B
+	cfg.hold_mode   = true
+	cfg.play_sounds = true
+	cfg.show_empty  = true
+
+	local ok_ini, ini = pcall(ini_file, CFG_REL_PATH)
+	if ok_ini and ini and ini:section_exist(CFG_SECTION) then
+		if ini:line_exist(CFG_SECTION, "key") then
+			local kn = ini:r_string(CFG_SECTION, "key")
+			if kn and DIK_keys and type(DIK_keys[kn]) == "number" then
+				cfg.key_name = kn
+				cfg.key_dik  = DIK_keys[kn]
+			end
+		end
+		if ini:line_exist(CFG_SECTION, "hold_mode") then
+			cfg.hold_mode = ini:r_bool(CFG_SECTION, "hold_mode")
+		end
+		if ini:line_exist(CFG_SECTION, "play_sounds") then
+			cfg.play_sounds = ini:r_bool(CFG_SECTION, "play_sounds")
+		end
+		if ini:line_exist(CFG_SECTION, "show_empty") then
+			cfg.show_empty = ini:r_bool(CFG_SECTION, "show_empty")
+		end
+	end
+
+	-- Ewentualne nadpisanie zapisane przez gracza bezposrednio z kontrolki w menu
+	if db.actor and xr_logic and xr_logic.pstor_retrieve then
+		local pk = xr_logic.pstor_retrieve(db.actor, PSTOR_KEY, nil)
+		if type(pk) == "string" and DIK_keys and type(DIK_keys[pk]) == "number" then
+			cfg.key_name = pk
+			cfg.key_dik  = DIK_keys[pk]
+		end
+		local ph = xr_logic.pstor_retrieve(db.actor, PSTOR_HOLD, nil)
+		if type(ph) == "number" then
+			cfg.hold_mode = (ph ~= 0)
+		end
+	end
+end
+
+local function save_cfg()
+	if db.actor and xr_logic and xr_logic.pstor_store then
+		pcall(xr_logic.pstor_store, db.actor, PSTOR_KEY, cfg.key_name)
+		pcall(xr_logic.pstor_store, db.actor, PSTOR_HOLD, cfg.hold_mode and 1 or 0)
+	end
+
+	pcall(function()
+		if not io or not io.open or not getFS then return end
+		local fs = getFS()
+		local full_path = fs:update_path("$game_config$", CFG_REL_PATH)
+		if not full_path or full_path == "" then return end
+		local f = io.open(full_path, "w")
+		if not f then return end
+		f:write("; Konfiguracja menu dodatkow broni w locie (wpn_attach_menu.script)\n")
+		f:write("; Mozesz zmieniac klawisz i tryb tutaj albo klikajac kontrolki na dole okna w grze.\n")
+		f:write("[" .. CFG_SECTION .. "]\n")
+		f:write("key         = " .. tostring(cfg.key_name) .. "\n")
+		f:write("hold_mode   = " .. (cfg.hold_mode and "true" or "false") .. "\n")
+		f:write("play_sounds = " .. (cfg.play_sounds and "true" or "false") .. "\n")
+		f:write("show_empty  = " .. (cfg.show_empty and "true" or "false") .. "\n")
+		f:close()
+	end)
+end
+
+-- ---------------------------------------------------------------------------
+-- Pomocniki gry: dzwieki, nazwy, ikony, analiza dodatkow aktywnej broni
+-- ---------------------------------------------------------------------------
+local function play_ui_sound(kind)
+	if not cfg.play_sounds then return end
+	local candidates = (kind == "attach")
+		and { "interface\\inv_attach_addon", "weapons\\generic_checkout" }
+		or  { "interface\\inv_detach_addon", "weapons\\generic_checkout" }
+
+	local fs = getFS and getFS() or nil
+	for _, snd_path in ipairs(candidates) do
+		local exists = true
+		if fs then
+			exists = (fs:exist("$game_sounds$", snd_path .. ".ogg") ~= nil)
+		end
+		if exists then
+			local ok = pcall(function()
+				local snd = sound_object(snd_path)
+				if snd and db.actor then
+					snd:play_no_feedback(db.actor, sound_object.s2d, 0, vector(), 1.0)
+				end
+			end)
+			if ok then return end
+		end
+	end
+end
+
+local function get_item_display_name(section)
+	if not section or section == "" then return "" end
+	local sini = system_ini()
+	if not sini or not sini:section_exist(section) then return section end
+	local key = nil
+	if sini:line_exist(section, "inv_name_short") then
+		key = sini:r_string(section, "inv_name_short")
+	elseif sini:line_exist(section, "inv_name") then
+		key = sini:r_string(section, "inv_name")
+	end
+	if key and key ~= "" then
+		local tr = game.translate_string(key)
+		if tr and tr ~= "" then return tr end
+	end
+	return section
+end
+
+local function get_icon_grid(section)
+	local sini = system_ini()
+	if not sini or not section or not sini:section_exist(section) then return nil end
+	if not sini:line_exist(section, "inv_grid_x") then return nil end
+	return {
+		x = sini:r_u32(section, "inv_grid_x"),
+		y = sini:r_u32(section, "inv_grid_y"),
+		w = sini:r_u32(section, "inv_grid_width"),
+		h = sini:r_u32(section, "inv_grid_height"),
+	}
+end
+
+local function get_aspect_kx()
+	local dev = device()
+	if not dev or dev.width <= 0 or dev.height <= 0 then return 0.75 end
+	local kx = (dev.height / dev.width) * (4.0 / 3.0)
+	if kx < 0.45 then kx = 0.45 end
+	if kx > 1.20 then kx = 1.20 end
+	return kx
+end
+
+local function split_csv(str)
+	local out = {}
+	if not str or str == "" then return out end
+	for tok in string.gmatch(str, "[^,%s]+") do
+		table.insert(out, tok)
+	end
+	return out
+end
+
+local function get_inv_item_ptr(obj)
+	if not obj then return nil end
+	local ok, ptr = safe_call(obj, "get_inventory_item")
+	if ok and ptr then return ptr end
+	return obj
+end
+
+-- Tworzy prostokatny panel na bazie CUIStatic (zawsze obsluguje InitTexture i SetColor)
+local function make_rect_static(parent, x, y, w, h, tex, argb)
+	local st = CUIStatic()
+	st:SetAutoDelete(true)
+	st:Init(x, y, w, h)
+	st:InitTexture(tex)
+	st:SetStretchTexture(true)
+	if argb then
+		st:SetColor(argb)
+	end
+	parent:AttachChild(st)
+	return st
+end
+
+-- Zbiera pelny opis 3 slotow dodatkow dla trzymanej broni
+local function inspect_weapon_addons(wpn_obj, pending_consumed)
+	local res = {
+		wpn_obj  = wpn_obj,
+		wpn_name = get_item_display_name(wpn_obj:section()),
+		slots    = {},
+	}
+
+	local ok_w, w   = safe_call(wpn_obj, "get_weapon")
+	local ok_m, wm  = safe_call(wpn_obj, "get_weapon_m")
+	if not ok_w or not w or not ok_m or not wm then
+		return nil
+	end
+
+	local sini = system_ini()
+	local wsect = wpn_obj:section()
+	local ok_fl, flags = safe_call(wpn_obj, "get_addon_flags")
+	flags = (ok_fl and type(flags) == "number") and flags or 0
+
+	-- 1. Zbierz dozwolone sekcje z konfiguracji i silnika
+	local scope_list = {}
+	local scope_seen = {}
+	local function add_scope_sect(s)
+		if s and s ~= "" and not scope_seen[s] and sini:section_exist(s) then
+			scope_seen[s] = true
+			table.insert(scope_list, s)
+		end
+	end
+	if w.scope_status == 2 then
+		local ok_sn, sn = pcall(function() return w.scope_name end)
+		if ok_sn and sn then add_scope_sect(sn) end
+		if sini:line_exist(wsect, "scope_names") then
+			for _, s in ipairs(split_csv(sini:r_string(wsect, "scope_names"))) do
+				add_scope_sect(s)
+			end
+		end
+	end
+
+	local sil_sect = nil
+	if w.silencer_status == 2 then
+		local ok_s, s = pcall(function() return w.silencer_name end)
+		if ok_s and s and s ~= "" then sil_sect = s end
+	end
+
+	local gl_sect = nil
+	if w.grenade_launcher_status == 2 then
+		local ok_g, g = pcall(function() return w.grenade_launcher_name end)
+		if ok_g and g and g ~= "" then gl_sect = g end
+	end
+
+	-- 2. Skanuj plecak aktora (z pominieciem przedmiotow dopiero co zuzytych)
+	local now = time_global()
+	local bag_by_sect = {}
+	if db.actor then
+		db.actor:iterate_inventory(function(_, item)
+			if not item then return end
+			local id = item:id()
+			if pending_consumed and pending_consumed[id] and pending_consumed[id] > now then
+				return
+			end
+			local s = item:section()
+			if not bag_by_sect[s] then
+				bag_by_sect[s] = {}
+			end
+			table.insert(bag_by_sect[s], item)
+
+			-- Auto-wykrywanie dodatkowych celownikow akceptowanych przez silnik
+			if w.scope_status == 2 then
+				local ok_is, is_sc = safe_call(item, "is_scope")
+				if ok_is and is_sc and not scope_seen[s] then
+					local iptr = get_inv_item_ptr(item)
+					local ok_ca, can_a = safe_call(wm, "can_attach_addon", iptr)
+					if ok_ca and can_a then
+						add_scope_sect(s)
+					end
+				end
+			end
+		end, db.actor)
+	end
+
+	-- 3. Zbuduj stan slotu CELOWNIK (1)
+	local scope_slot = {
+		id         = "scope",
+		hotkey     = "1",
+		title      = "CELOWNIK",
+		status     = w.scope_status or 0,
+		attached   = false,
+		attached_s = nil,
+		candidates = {},
+	}
+	if scope_slot.status == 2 then
+		local ok_sn, cur_sn = pcall(function() return w.scope_name end)
+		if ok_sn and cur_sn and cur_sn ~= "" then
+			local ok_cd, can_d = safe_call(wm, "can_detach_addon", cur_sn)
+			if (ok_cd and can_d) or (bit_and(flags, 1) ~= 0) then
+				scope_slot.attached   = true
+				scope_slot.attached_s = cur_sn
+			end
+		end
+		for _, s in ipairs(scope_list) do
+			local list = bag_by_sect[s]
+			local cnt  = list and #list or 0
+			table.insert(scope_slot.candidates, {
+				sect  = s,
+				count = cnt,
+				obj   = (cnt > 0) and list[1] or nil,
+			})
+		end
+	end
+
+	-- 4. Zbuduj stan slotu TLUMIK (2)
+	local sil_slot = {
+		id         = "silencer",
+		hotkey     = "2",
+		title      = "TLUMIK",
+		status     = w.silencer_status or 0,
+		attached   = false,
+		attached_s = nil,
+		candidates = {},
+	}
+	if sil_slot.status == 2 and sil_sect then
+		local ok_cd, can_d = safe_call(wm, "can_detach_addon", sil_sect)
+		if (ok_cd and can_d) or (bit_and(flags, 4) ~= 0) then
+			sil_slot.attached   = true
+			sil_slot.attached_s = sil_sect
+		end
+		local list = bag_by_sect[sil_sect]
+		local cnt  = list and #list or 0
+		table.insert(sil_slot.candidates, {
+			sect  = sil_sect,
+			count = cnt,
+			obj   = (cnt > 0) and list[1] or nil,
+		})
+	end
+
+	-- 5. Zbuduj stan slotu GRANATNIK (3)
+	local gl_slot = {
+		id         = "launcher",
+		hotkey     = "3",
+		title      = "GRANATNIK",
+		status     = w.grenade_launcher_status or 0,
+		attached   = false,
+		attached_s = nil,
+		candidates = {},
+	}
+	if gl_slot.status == 2 and gl_sect then
+		local ok_cd, can_d = safe_call(wm, "can_detach_addon", gl_sect)
+		if (ok_cd and can_d) or (bit_and(flags, 2) ~= 0) then
+			gl_slot.attached   = true
+			gl_slot.attached_s = gl_sect
+		end
+		local list = bag_by_sect[gl_sect]
+		local cnt  = list and #list or 0
+		table.insert(gl_slot.candidates, {
+			sect  = gl_sect,
+			count = cnt,
+			obj   = (cnt > 0) and list[1] or nil,
+		})
+	end
+
+	res.slots[1] = scope_slot
+	res.slots[2] = sil_slot
+	res.slots[3] = gl_slot
+	return res
+end
+
+-- ---------------------------------------------------------------------------
+-- Okno UI w stylu S.T.A.L.K.E.R. 2 (3 taktyczne karty wokol broni + kontrolki)
+-- ---------------------------------------------------------------------------
+local active_wnd   = nil
+local wait_release = false
+local started      = false
+
+class "CUIWpnAttachMenu" (CUIScriptWnd)
+
+function CUIWpnAttachMenu:__init() super()
+	self.open_time        = time_global()
+	self.closing          = false
+	self.rebinding        = false
+	self.rebind_armed_at  = 0
+	self.refresh_at       = 0
+	self.cooldown_until   = 0
+	self.pending_consumed = {}
+	self.slot_sel_idx     = { [1] = 1, [2] = 1, [3] = 1 }
+	self.cards            = {}
+	self.data             = nil
+
+	self:Init(0, 0, 1024, 768)
+	self:SetFont(GetFontLetterica16Russian())
+	self:BuildLayout()
+	self:RefreshUI(true)
+end
+
+function CUIWpnAttachMenu:__finalize()
+end
+
+function CUIWpnAttachMenu:BuildLayout()
+	local kx = get_aspect_kx()
+
+	local card_w = math.floor(252 * kx + 0.5)
+	local card_h = 148
+	local cx     = 512
+	local cy     = 384
+
+	local positions = {
+		[1] = { x = math.floor(cx - card_w * 0.5), y = 110 },                           -- GORA: CELOWNIK
+		[2] = { x = math.floor(cx + 150 * kx),     y = math.floor(cy - card_h * 0.5) }, -- PRAWO: TLUMIK
+		[3] = { x = math.floor(cx - card_w * 0.5), y = 514 },                           -- DOL: GRANATNIK
+	}
+
+	local tex_bg  = "ui_frame_03_back"
+	local tex_bar = "ui_button_ordinary_e"
+
+	for idx = 1, 3 do
+		local pos = positions[idx]
+		local c   = {}
+
+		-- Zewnetrzna cienka ramka (1px) w kolorze statusu
+		c.border = make_rect_static(self, pos.x - 1, pos.y - 1, card_w + 2, card_h + 2, tex_bar, GetARGB(160, 120, 130, 145))
+
+		-- Ciemne polprzezroczyste tlo karty (czysty CUIStatic)
+		c.frame = make_rect_static(self, pos.x, pos.y, card_w, card_h, tex_bg, GetARGB(225, 175, 185, 195))
+
+		-- Gorny pasek akcentu statusu (bursztynowy / zielony / szary)
+		c.accent = make_rect_static(self, pos.x + 2, pos.y + 2, card_w - 4, 24, tex_bar, GetARGB(210, 95, 105, 118))
+
+		-- Tytul slotu: "[1] CELOWNIK"
+		c.title = CUIStatic()
+		c.title:SetAutoDelete(true)
+		c.title:Init(pos.x + 10, pos.y + 5, card_w - 20, 20)
+		c.title:SetFont(GetFontLetterica16Russian())
+		c.title:SetTextColor(255, 240, 245, 250)
+		c.title:SetTextAlign(CGameFont.alLeft)
+		self:AttachChild(c.title)
+
+		-- Badge stanu po prawej stronie paska
+		c.badge = CUIStatic()
+		c.badge:SetAutoDelete(true)
+		c.badge:Init(pos.x + 10, pos.y + 5, card_w - 20, 20)
+		c.badge:SetFont(GetFontLetterica16Russian())
+		c.badge:SetTextColor(255, 255, 220, 120)
+		c.badge:SetTextAlign(CGameFont.alRight)
+		self:AttachChild(c.badge)
+
+		-- Obszar ikony dodatku (z ui\ui_icon_equipment)
+		c.icon_box = {
+			x = pos.x + 12,
+			y = pos.y + 32,
+			w = card_w - 24,
+			h = 70,
+		}
+		c.icon = CUIStatic()
+		c.icon:SetAutoDelete(true)
+		c.icon:Init(c.icon_box.x, c.icon_box.y, c.icon_box.w, c.icon_box.h)
+		c.icon:InitTexture("ui\\ui_icon_equipment")
+		c.icon:SetStretchTexture(true)
+		c.icon:Show(false)
+		self:AttachChild(c.icon)
+
+		-- Nazwa konkretnego dodatku
+		c.name = CUIStatic()
+		c.name:SetAutoDelete(true)
+		c.name:Init(pos.x + 8, pos.y + 104, card_w - 16, 20)
+		c.name:SetFont(GetFontLetterica16Russian())
+		c.name:SetTextColor(255, 232, 236, 242)
+		c.name:SetTextAlign(CGameFont.alCenter)
+		self:AttachChild(c.name)
+
+		-- Podpowiedz akcji
+		c.hint = CUIStatic()
+		c.hint:SetAutoDelete(true)
+		c.hint:Init(pos.x + 8, pos.y + 124, card_w - 16, 18)
+		c.hint:SetFont(GetFontLetterica16Russian())
+		c.hint:SetTextColor(220, 170, 182, 195)
+		c.hint:SetTextAlign(CGameFont.alCenter)
+		self:AttachChild(c.hint)
+
+		-- Przezroczysty przycisk klikalny pokrywajacy cala karte
+		c.btn = CUIButton()
+		c.btn:SetAutoDelete(true)
+		c.btn:Init(pos.x, pos.y, card_w, card_h)
+		local btn_name = "btn_slot_" .. idx
+		self:AttachChild(c.btn)
+		self:Register(c.btn, btn_name)
+		self:AddCallback(btn_name, ui_events.BUTTON_CLICKED, function()
+			self:OnSlotAction(idx)
+		end, self)
+
+		-- Przyciski "<" i ">" do wyboru wariantu celownika (tylko przy wielu lunetach)
+		if idx == 1 then
+			local aw = math.floor(32 * kx + 0.5)
+			c.btn_prev = CUIButton()
+			c.btn_prev:SetAutoDelete(true)
+			c.btn_prev:Init(pos.x - aw - math.floor(6 * kx), pos.y + 54, aw, 38)
+			c.btn_prev:InitTexture(tex_bar)
+			c.btn_prev:SetStretchTexture(true)
+			c.btn_prev:SetColor(GetARGB(220, 150, 165, 180))
+			c.btn_prev:SetText("<")
+			c.btn_prev:SetFont(GetFontLetterica18Russian())
+			c.btn_prev:SetTextColor(255, 245, 248, 252)
+			c.btn_prev:SetTextAlign(CGameFont.alCenter)
+			set_v_center(c.btn_prev)
+			c.btn_prev:Show(false)
+			self:AttachChild(c.btn_prev)
+			self:Register(c.btn_prev, "btn_scope_prev")
+			self:AddCallback("btn_scope_prev", ui_events.BUTTON_CLICKED, function()
+				self:CycleScope(-1)
+			end, self)
+
+			c.btn_next = CUIButton()
+			c.btn_next:SetAutoDelete(true)
+			c.btn_next:Init(pos.x + card_w + math.floor(6 * kx), pos.y + 54, aw, 38)
+			c.btn_next:InitTexture(tex_bar)
+			c.btn_next:SetStretchTexture(true)
+			c.btn_next:SetColor(GetARGB(220, 150, 165, 180))
+			c.btn_next:SetText(">")
+			c.btn_next:SetFont(GetFontLetterica18Russian())
+			c.btn_next:SetTextColor(255, 245, 248, 252)
+			c.btn_next:SetTextAlign(CGameFont.alCenter)
+			set_v_center(c.btn_next)
+			c.btn_next:Show(false)
+			self:AttachChild(c.btn_next)
+			self:Register(c.btn_next, "btn_scope_next")
+			self:AddCallback("btn_scope_next", ui_events.BUTTON_CLICKED, function()
+				self:CycleScope(1)
+			end, self)
+		end
+
+		self.cards[idx] = c
+	end
+
+	-- Dolny dyskretny pasek: nazwa broni + kontrolka zmiany klawisza + przelacznik trybu
+	local bar_w = math.floor(600 * kx + 0.5)
+	local bar_h = 48
+	local bar_x = math.floor(cx - bar_w * 0.5)
+	local bar_y = 694
+
+	self.bar_border = make_rect_static(self, bar_x - 1, bar_y - 1, bar_w + 2, bar_h + 2, tex_bar, GetARGB(140, 115, 125, 138))
+	self.bar_frame  = make_rect_static(self, bar_x, bar_y, bar_w, bar_h, tex_bg, GetARGB(225, 165, 175, 185))
+
+	local b1_w = math.floor(124 * kx + 0.5)
+	local b2_w = math.floor(132 * kx + 0.5)
+	local b_h  = 28
+	local b_y  = bar_y + 10
+	local text_w = bar_w - b1_w - b2_w - 28
+
+	self.lbl_wpn = CUIStatic()
+	self.lbl_wpn:SetAutoDelete(true)
+	self.lbl_wpn:Init(bar_x + 12, bar_y + 5, text_w, 18)
+	self.lbl_wpn:SetFont(GetFontLetterica18Russian())
+	self.lbl_wpn:SetTextColor(255, 245, 212, 140)
+	self.lbl_wpn:SetTextAlign(CGameFont.alLeft)
+	self:AttachChild(self.lbl_wpn)
+
+	self.lbl_info = CUIStatic()
+	self.lbl_info:SetAutoDelete(true)
+	self.lbl_info:Init(bar_x + 12, bar_y + 25, text_w, 18)
+	self.lbl_info:SetFont(GetFontLetterica16Russian())
+	self.lbl_info:SetTextColor(220, 185, 195, 205)
+	self.lbl_info:SetTextAlign(CGameFont.alLeft)
+	self:AttachChild(self.lbl_info)
+
+	-- Kontrolka zmiany klawisza wywolania (np. "Klawisz: B")
+	self.btn_rebind = CUIButton()
+	self.btn_rebind:SetAutoDelete(true)
+	self.btn_rebind:Init(bar_x + bar_w - b1_w - b2_w - 14, b_y, b1_w, b_h)
+	self.btn_rebind:InitTexture(tex_bar)
+	self.btn_rebind:SetStretchTexture(true)
+	self.btn_rebind:SetColor(GetARGB(225, 130, 150, 170))
+	self.btn_rebind:SetFont(GetFontLetterica16Russian())
+	self.btn_rebind:SetTextColor(255, 245, 248, 252)
+	self.btn_rebind:SetTextAlign(CGameFont.alCenter)
+	set_v_center(self.btn_rebind)
+	self:AttachChild(self.btn_rebind)
+	self:Register(self.btn_rebind, "btn_rebind")
+	self:AddCallback("btn_rebind", ui_events.BUTTON_CLICKED, self.OnRebindClick, self)
+
+	-- Przelacznik trybu: Trzymaj / Przelacz
+	self.btn_mode = CUIButton()
+	self.btn_mode:SetAutoDelete(true)
+	self.btn_mode:Init(bar_x + bar_w - b2_w - 8, b_y, b2_w, b_h)
+	self.btn_mode:InitTexture(tex_bar)
+	self.btn_mode:SetStretchTexture(true)
+	self.btn_mode:SetColor(GetARGB(225, 130, 150, 170))
+	self.btn_mode:SetFont(GetFontLetterica16Russian())
+	self.btn_mode:SetTextColor(255, 245, 248, 252)
+	self.btn_mode:SetTextAlign(CGameFont.alCenter)
+	set_v_center(self.btn_mode)
+	self:AttachChild(self.btn_mode)
+	self:Register(self.btn_mode, "btn_mode")
+	self:AddCallback("btn_mode", ui_events.BUTTON_CLICKED, self.OnModeClick, self)
+end
+
+function CUIWpnAttachMenu:UpdateBottomBar()
+	local ktxt = dik_label(cfg.key_dik, cfg.key_name)
+	if self.rebinding then
+		self.btn_rebind:SetText("Nacisnij...")
+		self.btn_rebind:SetColor(GetARGB(240, 225, 155, 55))
+		self.lbl_info:SetText("Nacisnij nowy klawisz na klawiaturze (ESC = anuluj)")
+	else
+		self.btn_rebind:SetText("Klawisz: " .. ktxt)
+		self.btn_rebind:SetColor(GetARGB(225, 130, 150, 170))
+		local close_hint = cfg.hold_mode and ("Pusc " .. ktxt .. " aby zamknac") or (ktxt .. " / ESC aby zamknac")
+		self.lbl_info:SetText("LPM lub 1/2/3: zamontuj/zdejmij  |  " .. close_hint)
+	end
+	self.btn_mode:SetText(cfg.hold_mode and "Tryb: Trzymaj" or "Tryb: Przelacz")
+end
+
+function CUIWpnAttachMenu:SetCardIcon(c, section, alpha)
+	local grid = get_icon_grid(section)
+	if not grid then
+		c.icon:Show(false)
+		return
+	end
+	local kx = get_aspect_kx()
+	local px_w = grid.w * 50
+	local px_h = grid.h * 50
+	local draw_w = px_w * kx
+	local draw_h = px_h
+	local scale = math.min(c.icon_box.w / math.max(draw_w, 1), c.icon_box.h / math.max(draw_h, 1))
+	if scale > 1.25 then scale = 1.25 end
+	local fw = math.floor(draw_w * scale + 0.5)
+	local fh = math.floor(draw_h * scale + 0.5)
+	local fx = math.floor(c.icon_box.x + (c.icon_box.w - fw) * 0.5)
+	local fy = math.floor(c.icon_box.y + (c.icon_box.h - fh) * 0.5)
+
+	c.icon:Init(fx, fy, fw, fh)
+	set_orig_rect(c.icon, grid.x * 50, grid.y * 50, px_w, px_h)
+	c.icon:SetColor(GetARGB(alpha or 255, 255, 255, 255))
+	c.icon:Show(true)
+end
+
+function CUIWpnAttachMenu:RefreshUI(reset_sel)
+	local actor = db.actor
+	local wpn_obj = actor and actor:active_item() or nil
+	if not wpn_obj or not safe_call(wpn_obj, "is_weapon_magazined") then
+		self:CloseMenu()
+		return
+	end
+
+	local data = inspect_weapon_addons(wpn_obj, self.pending_consumed)
+	if not data then
+		self:CloseMenu()
+		return
+	end
+	self.data = data
+	self.lbl_wpn:SetText(data.wpn_name)
+	self:UpdateBottomBar()
+
+	for idx = 1, 3 do
+		local slot = data.slots[idx]
+		local c    = self.cards[idx]
+
+		local cand_count = #slot.candidates
+		if reset_sel or self.slot_sel_idx[idx] < 1 or self.slot_sel_idx[idx] > cand_count then
+			self.slot_sel_idx[idx] = 1
+			if slot.attached and slot.attached_s then
+				for ci, cand in ipairs(slot.candidates) do
+					if cand.sect == slot.attached_s then
+						self.slot_sel_idx[idx] = ci
+						break
+					end
+				end
+			else
+				for ci, cand in ipairs(slot.candidates) do
+					if cand.count > 0 then
+						self.slot_sel_idx[idx] = ci
+						break
+					end
+				end
+			end
+		end
+
+		local sel = (cand_count > 0) and slot.candidates[self.slot_sel_idx[idx]] or nil
+		c.title:SetText("[" .. slot.hotkey .. "] " .. slot.title)
+
+		local visible = true
+		if slot.status == 0 and not cfg.show_empty then
+			visible = false
+		end
+
+		c.border:Show(visible)
+		c.frame:Show(visible)
+		c.accent:Show(visible)
+		c.title:Show(visible)
+		c.badge:Show(visible)
+		c.name:Show(visible)
+		c.hint:Show(visible)
+		c.btn:Show(visible)
+
+		if idx == 1 and c.btn_prev and c.btn_next then
+			local show_arrows = visible and (slot.status == 2) and (cand_count > 1)
+			c.btn_prev:Show(show_arrows)
+			c.btn_next:Show(show_arrows)
+		end
+
+		if not visible then
+			c.icon:Show(false)
+		elseif slot.status == 0 then
+			c.border:SetColor(GetARGB(120, 90, 96, 105))
+			c.accent:SetColor(GetARGB(165, 80, 86, 94))
+			c.badge:SetText("BRAK")
+			c.badge:SetTextColor(185, 165, 170, 178)
+			c.name:SetText("Nieobslugiwany")
+			c.name:SetTextColor(175, 150, 156, 165)
+			c.hint:SetText("")
+			c.icon:Show(false)
+		elseif slot.status == 1 then
+			c.border:SetColor(GetARGB(165, 110, 140, 175))
+			c.accent:SetColor(GetARGB(195, 95, 125, 160))
+			c.badge:SetText("STALY")
+			c.badge:SetTextColor(255, 195, 220, 245)
+			c.name:SetText("Zintegrowany")
+			c.name:SetTextColor(235, 205, 220, 235)
+			c.hint:SetText("Nie mozna zdjac")
+			c.icon:Show(false)
+		else
+			local is_sel_attached = (slot.attached and sel and sel.sect == slot.attached_s)
+			local disp_sect = (sel and sel.sect) or slot.attached_s
+
+			if is_sel_attached then
+				-- AKTYWNIE ZALOZONY (bursztynowy akcent w stylu STALKER 2)
+				c.border:SetColor(GetARGB(235, 230, 158, 52))
+				c.accent:SetColor(GetARGB(235, 210, 138, 42))
+				c.badge:SetText("ZALOZONY")
+				c.badge:SetTextColor(255, 255, 240, 195)
+				c.name:SetText(get_item_display_name(disp_sect))
+				c.name:SetTextColor(255, 252, 246, 232)
+				c.hint:SetText("Kliknij, aby zdjac")
+				c.hint:SetTextColor(240, 240, 200, 125)
+				self:SetCardIcon(c, disp_sect, 255)
+			elseif sel and sel.count > 0 then
+				-- DOSTEPNY W PLECAKU (chlodna zielen gotowosci)
+				c.border:SetColor(GetARGB(220, 72, 185, 120))
+				c.accent:SetColor(GetARGB(225, 58, 158, 102))
+				local cnt_txt = (sel.count > 1) and ("PLECAK x" .. sel.count) or "W PLECAKU"
+				c.badge:SetText(cnt_txt)
+				c.badge:SetTextColor(255, 205, 255, 220)
+				c.name:SetText(get_item_display_name(sel.sect))
+				c.name:SetTextColor(255, 232, 248, 238)
+				c.hint:SetText(slot.attached and "Kliknij, aby podmienic" or "Kliknij, aby zalozyc")
+				c.hint:SetTextColor(235, 175, 240, 195)
+				self:SetCardIcon(c, sel.sect, 240)
+			else
+				-- BRAK TEGO DODATKU W PLECAKU
+				c.border:SetColor(GetARGB(140, 100, 108, 118))
+				c.accent:SetColor(GetARGB(175, 88, 96, 106))
+				c.badge:SetText("BRAK")
+				c.badge:SetTextColor(200, 175, 182, 190)
+				c.name:SetText(get_item_display_name(disp_sect))
+				c.name:SetTextColor(190, 170, 176, 184)
+				c.hint:SetText("Nie masz w plecaku")
+				c.hint:SetTextColor(180, 155, 162, 170)
+				self:SetCardIcon(c, disp_sect, 95)
+			end
+		end
+	end
+end
+
+function CUIWpnAttachMenu:CycleScope(delta)
+	if not self.data then return end
+	local slot = self.data.slots[1]
+	if not slot or #slot.candidates <= 1 then return end
+	local n = #slot.candidates
+	local cur = self.slot_sel_idx[1] or 1
+	cur = cur + delta
+	if cur < 1 then cur = n end
+	if cur > n then cur = 1 end
+	self.slot_sel_idx[1] = cur
+	self:RefreshUI(false)
+end
+
+function CUIWpnAttachMenu:OnSlotAction(idx)
+	if self.rebinding then return end
+	local now = time_global()
+	if now < self.cooldown_until then return end
+
+	local actor = db.actor
+	local wpn_obj = actor and actor:active_item() or nil
+	if not wpn_obj then self:CloseMenu() return end
+
+	local ok_st, st = safe_call(wpn_obj, "get_hud_item_state")
+	if ok_st and st and BUSY_STATES[st] then
+		self.lbl_info:SetText("Poczekaj na zakonczenie animacji broni...")
+		return
+	end
+
+	local data = inspect_weapon_addons(wpn_obj, self.pending_consumed)
+	if not data then self:CloseMenu() return end
+	self.data = data
+
+	local slot = data.slots[idx]
+	if not slot or slot.status ~= 2 then return end
+
+	local ok_m, wm = safe_call(wpn_obj, "get_weapon_m")
+	if not ok_m or not wm then return end
+
+	local sel = slot.candidates[self.slot_sel_idx[idx]]
+	local is_sel_attached = (slot.attached and sel and sel.sect == slot.attached_s)
+
+	if is_sel_attached then
+		local ok_det, det_res = safe_call(wm, "detach_addon", slot.attached_s, true)
+		if ok_det and det_res ~= false then
+			play_ui_sound("detach")
+			self.cooldown_until = now + 220
+			self.refresh_at     = now + 130
+			self:RefreshUI(false)
+		end
+	elseif sel and sel.obj then
+		if slot.attached and slot.attached_s then
+			safe_call(wm, "detach_addon", slot.attached_s, true)
+		end
+		local iptr = get_inv_item_ptr(sel.obj)
+		local ok_att, att_res = safe_call(wm, "attach_addon", iptr, true)
+		if ok_att and att_res ~= false then
+			self.pending_consumed[sel.obj:id()] = now + 600
+			play_ui_sound("attach")
+			self.cooldown_until = now + 220
+			self.refresh_at     = now + 130
+			self:RefreshUI(false)
+		end
+	end
+end
+
+function CUIWpnAttachMenu:OnRebindClick()
+	if self.rebinding then
+		self.rebinding = false
+	else
+		self.rebinding = true
+		self.rebind_armed_at = time_global() + 180
+	end
+	self:UpdateBottomBar()
+end
+
+function CUIWpnAttachMenu:OnModeClick()
+	cfg.hold_mode = not cfg.hold_mode
+	save_cfg()
+	self:UpdateBottomBar()
+end
+
+function CUIWpnAttachMenu:CloseMenu()
+	if self.closing then return end
+	self.closing = true
+	self.rebinding = false
+	if is_key_down(cfg.key_dik) then
+		wait_release = true
+	end
+	active_wnd = nil
+	local ok = pcall(function() level.start_stop_menu(self, true) end)
+	if not ok then
+		pcall(function() self:GetHolder():start_stop_menu(self, true) end)
+	end
+end
+
+function CUIWpnAttachMenu:Update()
+	CUIScriptWnd.Update(self)
+	if self.closing then return end
+
+	local now = time_global()
+	local actor = db.actor
+	if not actor or not actor:alive() then
+		self:CloseMenu()
+		return
+	end
+
+	-- Automatyczne zamkniecie po puszczeniu klawisza w trybie "Trzymaj"
+	if cfg.hold_mode and not self.rebinding and (now - self.open_time) > 100 then
+		if not is_key_down(cfg.key_dik) then
+			self:CloseMenu()
+			return
+		end
+	end
+
+	-- Opoznione odswiezenie po przetworzeniu GE_DESTROY / spawn dodatku przez silnik
+	if self.refresh_at > 0 and now >= self.refresh_at then
+		self.refresh_at = 0
+		self:RefreshUI(false)
+	end
+end
+
+function CUIWpnAttachMenu:OnKeyboard(dik, keyboard_action)
+	CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
+
+	if self.rebinding then
+		if keyboard_action == ui_events.WINDOW_KEY_PRESSED and time_global() >= self.rebind_armed_at then
+			if dik == DIK_keys.DIK_ESCAPE then
+				self.rebinding = false
+				self:UpdateBottomBar()
+				return true
+			end
+			ensure_dik_map()
+			local new_name = dik_to_name_map[dik]
+			if new_name then
+				cfg.key_dik  = dik
+				cfg.key_name = new_name
+				self.rebinding = false
+				wait_release = true
+				save_cfg()
+				self:UpdateBottomBar()
+			end
+		end
+		return true
+	end
+
+	if keyboard_action == ui_events.WINDOW_KEY_RELEASED then
+		if cfg.hold_mode and dik == cfg.key_dik then
+			self:CloseMenu()
+			return true
+		end
+	elseif keyboard_action == ui_events.WINDOW_KEY_PRESSED then
+		if dik == DIK_keys.DIK_ESCAPE then
+			self:CloseMenu()
+			return true
+		elseif not cfg.hold_mode and dik == cfg.key_dik and (time_global() - self.open_time) > 160 then
+			self:CloseMenu()
+			return true
+		elseif dik == DIK_keys.DIK_1 then
+			self:OnSlotAction(1)
+			return true
+		elseif dik == DIK_keys.DIK_2 then
+			self:OnSlotAction(2)
+			return true
+		elseif dik == DIK_keys.DIK_3 then
+			self:OnSlotAction(3)
+			return true
+		elseif dik == DIK_keys.DIK_LEFT or dik == DIK_keys.DIK_Q then
+			self:CycleScope(-1)
+			return true
+		elseif dik == DIK_keys.DIK_RIGHT or dik == DIK_keys.DIK_E then
+			self:CycleScope(1)
+			return true
+		end
+	end
+
+	return true
+end
+
+-- ---------------------------------------------------------------------------
+-- Glowna petla monitorujaca klawisz (bez kolizji z callback.on_key_press!)
+-- ---------------------------------------------------------------------------
+local was_down = false
+
+local function can_open_menu()
+	local actor = db.actor
+	if not actor or not actor:alive() then return false end
+	if level.main_input_receiver() then return false end
+	local ok_z, zoomed = safe_call(actor, "zoom_mode")
+	if ok_z and zoomed then return false end
+	local item = actor:active_item()
+	if not item then return false end
+	local ok_w, is_wpn = safe_call(item, "is_weapon_magazined")
+	if not ok_w or not is_wpn then return false end
+	local ok_st, st = safe_call(item, "get_hud_item_state")
+	if ok_st and st and BUSY_STATES[st] then return false end
+	return true
+end
+
+local function poll_update()
+	if not db.actor then return false end
+
+	if active_wnd and active_wnd.closing then
+		active_wnd = nil
+	end
+
+	local down = is_key_down(cfg.key_dik)
+	if wait_release then
+		if not down then
+			wait_release = false
+		end
+		was_down = down
+		return false
+	end
+
+	local pressed = down and not was_down
+	was_down = down
+
+	if pressed and not active_wnd then
+		if can_open_menu() then
+			local wnd = CUIWpnAttachMenu()
+			if not wnd.closing then
+				active_wnd = wnd
+				level.start_stop_menu(wnd, false)
+			end
+		end
+	end
+
+	return false
+end
+
+function start()
+	load_cfg()
+	active_wnd   = nil
+	wait_release = false
+	was_down     = false
+	if started then return end
+	started = true
+	level.add_call(poll_update, function() end)
+end

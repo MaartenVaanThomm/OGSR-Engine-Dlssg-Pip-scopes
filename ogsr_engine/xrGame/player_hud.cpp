@@ -7,8 +7,111 @@
 #include "ui_base.h"
 #include "level.h"
 #include "weapon.h"
+#include "HUDManager.h"
+#include "ui/UIDialogWnd.h"
 
 player_hud* g_player_hud{};
+
+int g_attach_pose_enable{1};
+int g_attach_pose_onehand{1};
+bool g_attach_pose_active{false};
+float g_attach_pose_blend{0.f};
+float g_attach_pose_yaw{-44.f};
+float g_attach_pose_pitch{-34.f};
+float g_attach_pose_roll{-24.f};
+float g_attach_pose_x{0.00f};
+float g_attach_pose_y{0.09f};
+float g_attach_pose_z{0.26f};
+float g_attach_pose_pivot_z{0.38f};
+float g_attach_pose_speed{8.0f};
+
+Fvector2 GetHudAttachAnchorScreen(int slot_idx)
+{
+    Fvector2 invalid{-1.f, -1.f};
+    if (!g_player_hud || !g_pGameLevel)
+        return invalid;
+
+    attachable_hud_item* hi = g_player_hud->attached_item(0);
+    if (!hi || !hi->m_model)
+        return invalid;
+
+    IKinematics* K = hi->m_model;
+    const Fmatrix& W = hi->m_item_transform;
+
+    // 1. Koniec lufy (fire_point w fire_bone)
+    Fvector p_muzzle{};
+    if (hi->m_measures.m_prop_flags.test(hud_item_measures::e_fire_point))
+    {
+        const Fmatrix& fm = K->LL_GetTransform(hi->m_measures.m_fire_bone);
+        fm.transform_tiny(p_muzzle, hi->m_measures.m_fire_point_offset);
+        W.transform_tiny(p_muzzle);
+    }
+    else
+    {
+        p_muzzle.mad(W.c, W.k, 0.35f);
+    }
+
+    // 2. Srodek korpusu / komory zamkowej (wpn_body -> fallback shell_bone -> root)
+    Fvector p_body{};
+    u16 body_bone = K->LL_BoneID("wpn_body");
+    if (body_bone == BI_NONE && hi->m_measures.m_prop_flags.test(hud_item_measures::e_shell_point))
+        body_bone = hi->m_measures.m_shell_bone;
+    if (body_bone == BI_NONE)
+        body_bone = K->LL_GetBoneRoot();
+
+    if (body_bone != BI_NONE)
+    {
+        p_body.set(K->LL_GetTransform(body_bone).c);
+        W.transform_tiny(p_body);
+    }
+    else
+    {
+        p_body.set(W.c);
+    }
+
+    Fvector axis{};
+    axis.sub(p_muzzle, p_body);
+    if (axis.square_magnitude() < 0.0025f)
+    {
+        // Fallback dla krotkich modeli z bardzo bliskim wpn_body: uzyj osi forward broni
+        axis.mul(W.k, 0.30f);
+        p_body.sub(p_muzzle, axis);
+    }
+
+    // Punkty 3D na broni:
+    //   1 = Tlumik    -> sam koniec lufy
+    //   2 = Granatnik -> srodek lufy z lekkim offsetem ku srodkowi broni (0.42 od komory)
+    //   3 = Celownik  -> okolice spustu / poczatek kolby (-0.20 za komora)
+    Fvector p_rel{};
+    if (slot_idx == 1)
+        p_rel.set(p_muzzle);
+    else if (slot_idx == 2)
+        p_rel.mad(p_body, axis, 0.42f);
+    else if (slot_idx == 3)
+        p_rel.mad(p_body, axis, -0.20f);
+    else
+        return invalid;
+
+    // Przestrzen kamery (View Space)
+    Fvector p_view{};
+    Device.mView.transform_dir(p_view, p_rel);
+    if (p_view.z < 0.05f)
+        return invalid;
+
+    // Dokladna projekcja HUD (taka sama jak w rendererze broni)
+    extern ENGINE_API float psHUD_FOV;
+    const float hud_fov_deg = (psHUD_FOV <= 1.f) ? (psHUD_FOV * Device.fFOV) : psHUD_FOV;
+    Fmatrix hud_proj;
+    hud_proj.build_projection(deg2rad(hud_fov_deg), Device.fASPECT, HUD_VIEWPORT_NEAR, 100.f);
+
+    const float ndc_x = (p_view.x * hud_proj._11) / p_view.z;
+    const float ndc_y = (p_view.y * hud_proj._22) / p_view.z;
+
+    Fvector2 out{};
+    out.x = (ndc_x * 0.5f + 0.5f) * 1024.f;
+    out.y = (0.5f - ndc_y * 0.5f) * 768.f;
+    return out;
+}
 
 
 // Рассчитать стартовую секунду анимации --#SM+#--
@@ -1035,6 +1138,65 @@ void player_hud::update(const Fmatrix& cam_trans)
         {
             // m_bobbing привазан к айтему только что б получить zoom factor. Зумится может только основной предмет в руках потому можно считать только по нему
             m_attached_items[0]->m_parent_hud_item->m_bobbing->Update(m_attach_offset, m_attach_offset_2);
+        }
+    }
+
+    if (need_update_collision_local)
+    {
+        bool want_pose = false;
+        if (g_attach_pose_enable && g_pGameLevel && g_hud && HUD().GetUI())
+        {
+            CUIDialogWnd* mir = HUD().GetUI()->MainInputReceiver();
+            if (mir && mir->IsShown() && mir->UseWeaponInspectPose() && m_attached_items[0] && m_attached_items[0]->m_parent_hud_item)
+            {
+                if (auto* wpn = smart_cast<CWeapon*>(m_attached_items[0]->m_parent_hud_item); wpn && !wpn->IsZoomed())
+                    want_pose = true;
+            }
+        }
+        g_attach_pose_active = want_pose;
+
+        const float step = Device.fTimeDelta * clampr(g_attach_pose_speed, 1.f, 25.f);
+        if (want_pose)
+            g_attach_pose_blend += step;
+        else
+            g_attach_pose_blend -= step;
+        clamp(g_attach_pose_blend, 0.f, 1.f);
+    }
+
+    if (g_attach_pose_blend > EPS)
+    {
+        // Smooth cubic ease-in/out (Crysis 2 style rigid camera-space tilt around weapon receiver pivot)
+        const float b = g_attach_pose_blend;
+        const float t = b * b * (3.f - 2.f * b);
+
+        Fmatrix M_pose, tmp;
+        M_pose.rotateZ(deg2rad(g_attach_pose_roll * t));
+        tmp.rotateX(deg2rad(g_attach_pose_pitch * t));
+        M_pose.mulA_43(tmp);
+        tmp.rotateY(deg2rad(g_attach_pose_yaw * t));
+        M_pose.mulA_43(tmp);
+
+        const Fvector pivot{0.10f, -0.10f, g_attach_pose_pivot_z};
+        const Fvector pos_off{g_attach_pose_x * t, g_attach_pose_y * t, g_attach_pose_z * t};
+        Fvector rP;
+        M_pose.transform_dir(rP, pivot);
+        M_pose.c.set(pivot).add(pos_off).sub(rP);
+
+        trans.mulB_43(M_pose);
+
+        if (g_attach_pose_onehand && !m_attached_items[1])
+        {
+            // Plynne zejscie lewej reki z loza broni w dol poza kadr (bron trzymana jedna reka jak w Crysis 2)
+            Fmatrix M_lhand, ltmp;
+            M_lhand.rotateZ(deg2rad(16.f * t));
+            ltmp.rotateX(deg2rad(32.f * t));
+            M_lhand.mulA_43(ltmp);
+            M_lhand.c.set(-0.18f * t, -0.44f * t, -0.14f * t);
+            trans_2.mulB_43(M_lhand);
+        }
+        else
+        {
+            trans_2.mulB_43(M_pose);
         }
     }
 

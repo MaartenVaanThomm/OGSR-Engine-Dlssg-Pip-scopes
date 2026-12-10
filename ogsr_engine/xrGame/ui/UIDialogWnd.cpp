@@ -10,10 +10,32 @@
 #include "../level.h"
 #include "../GameObject.h"
 
+static bool is_dialog_movement_action(EGameActions act)
+{
+    switch (act)
+    {
+    case kFWD:
+    case kBACK:
+    case kL_STRAFE:
+    case kR_STRAFE:
+    case kCROUCH:
+    case kACCEL:
+    case kSPRINT_TOGGLE:
+    case kJUMP:
+    case kL_LOOKOUT:
+    case kR_LOOKOUT:
+        return true;
+    default:
+        return false;
+    }
+}
+
 CUIDialogWnd::CUIDialogWnd()
 {
     m_pHolder = NULL;
     m_bWorkInPause = false;
+    m_bAllowMovement = false;
+    m_bWeaponInspectPose = false;
     Hide();
 }
 
@@ -45,16 +67,20 @@ bool CUIDialogWnd::IR_OnKeyboardHold(int dik)
 
     if (!StopAnyMove() && g_pGameLevel)
     {
-        CObject* O = Level().CurrentEntity();
-        if (O)
+        const EGameActions act = get_binded_action(dik);
+        if (!m_bAllowMovement || is_dialog_movement_action(act))
         {
-            IInputReceiver* IR = smart_cast<IInputReceiver*>(smart_cast<CGameObject*>(O));
-            if (!IR)
-                return (false);
-            IR->IR_OnKeyboardHold(get_binded_action(dik));
+            CObject* O = Level().CurrentEntity();
+            if (O)
+            {
+                IInputReceiver* IR = smart_cast<IInputReceiver*>(smart_cast<CGameObject*>(O));
+                if (!IR)
+                    return (false);
+                IR->IR_OnKeyboardHold(act);
+            }
         }
     }
-    return false;
+    return m_bAllowMovement;
 }
 
 #define DOUBLE_CLICK_TIME 250
@@ -75,7 +101,7 @@ bool CUIDialogWnd::IR_OnKeyboardPress(int dik)
                 action = WINDOW_LBUTTON_DB_CLICK;
             m_dwLastClickTime = dwCurTime;
         }
-        if (OnMouse(cp.x, cp.y, action))
+        if (OnMouse(cp.x, cp.y, action) || m_bAllowMovement)
             return true;
     }
 
@@ -84,16 +110,20 @@ bool CUIDialogWnd::IR_OnKeyboardPress(int dik)
 
     if (!StopAnyMove() && g_pGameLevel)
     {
-        CObject* O = Level().CurrentEntity();
-        if (O)
+        const EGameActions act = get_binded_action(dik);
+        if (!m_bAllowMovement || is_dialog_movement_action(act))
         {
-            IInputReceiver* IR = smart_cast<IInputReceiver*>(smart_cast<CGameObject*>(O));
-            if (!IR)
-                return (false);
-            IR->IR_OnKeyboardPress(get_binded_action(dik));
+            CObject* O = Level().CurrentEntity();
+            if (O)
+            {
+                IInputReceiver* IR = smart_cast<IInputReceiver*>(smart_cast<CGameObject*>(O));
+                if (!IR)
+                    return (false);
+                IR->IR_OnKeyboardPress(act);
+            }
         }
     }
-    return false;
+    return m_bAllowMovement;
 }
 
 bool CUIDialogWnd::IR_OnKeyboardRelease(int dik)
@@ -106,7 +136,7 @@ bool CUIDialogWnd::IR_OnKeyboardRelease(int dik)
     {
         Fvector2 cp = GetUICursor()->GetCursorPosition();
         EUIMessages action = (dik == MOUSE_1) ? WINDOW_LBUTTON_UP : (dik == MOUSE_2) ? WINDOW_RBUTTON_UP : WINDOW_CBUTTON_UP;
-        if (OnMouse(cp.x, cp.y, action))
+        if (OnMouse(cp.x, cp.y, action) || m_bAllowMovement)
             return true;
     }
 
@@ -115,16 +145,20 @@ bool CUIDialogWnd::IR_OnKeyboardRelease(int dik)
 
     if (!StopAnyMove() && g_pGameLevel)
     {
-        CObject* O = Level().CurrentEntity();
-        if (O)
+        const EGameActions act = get_binded_action(dik);
+        if (!m_bAllowMovement || is_dialog_movement_action(act))
         {
-            IInputReceiver* IR = smart_cast<IInputReceiver*>(smart_cast<CGameObject*>(O));
-            if (!IR)
-                return (false);
-            IR->IR_OnKeyboardRelease(get_binded_action(dik));
+            CObject* O = Level().CurrentEntity();
+            if (O)
+            {
+                IInputReceiver* IR = smart_cast<IInputReceiver*>(smart_cast<CGameObject*>(O));
+                if (!IR)
+                    return (false);
+                IR->IR_OnKeyboardRelease(act);
+            }
         }
     }
-    return false;
+    return m_bAllowMovement;
 }
 
 bool CUIDialogWnd::IR_OnMouseWheel(int direction)

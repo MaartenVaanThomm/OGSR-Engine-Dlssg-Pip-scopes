@@ -41,6 +41,8 @@ CGameFont* GetFontCustom(LPCSTR section) { return mngr().InitializeCustomFont(se
 
 int GetARGB(u16 a, u16 r, u16 g, u16 b) { return color_argb(a, r, g, b); }
 
+extern Fvector2 GetHudAttachAnchorScreen(int slot_idx);
+
 Frect get_texture_rect(LPCSTR icon_name) { return CUITextureMaster::GetTextureRect(icon_name); }
 
 LPCSTR get_texture_name(LPCSTR icon_name) { return CUITextureMaster::GetTextureFileName(icon_name); }
@@ -77,7 +79,7 @@ void CUIWindow::create_ui_snd(ref_sound& S, LPCSTR fName)
 
 void CUIWindow::script_register(lua_State* L)
 {
-    module(L)[(def("GetARGB", &GetARGB),
+    module(L)[(def("GetARGB", &GetARGB), def("get_hud_attach_anchor", &GetHudAttachAnchorScreen),
 
               def("GetFontSmall", &GetFontSmall), def("GetFontMedium", &GetFontMedium), def("GetFontDI", &GetFontDI), def("GetFontGraffiti19Russian", &GetFontGraffiti19Russian),
               def("GetFontGraffiti22Russian", &GetFontGraffiti22Russian), def("GetFontLetterica16Russian", &GetFontLetterica16Russian),
@@ -146,7 +148,13 @@ void CUIWindow::script_register(lua_State* L)
                   .def("AddDialogToRender", &CDialogHolder::AddDialogToRender)
                   .def("RemoveDialogToRender", &CDialogHolder::RemoveDialogToRender),
 
-              class_<CUIDialogWnd, CUIWindow>("CUIDialogWnd").def("GetHolder", &CUIDialogWnd::GetHolder).def("SetHolder", &CUIDialogWnd::SetHolder),
+              class_<CUIDialogWnd, CUIWindow>("CUIDialogWnd")
+                  .def("GetHolder", &CUIDialogWnd::GetHolder)
+                  .def("SetHolder", &CUIDialogWnd::SetHolder)
+                  .def("SetAllowMovement", &CUIDialogWnd::SetAllowMovement)
+                  .def("GetAllowMovement", &CUIDialogWnd::GetAllowMovement)
+                  .def("SetWeaponInspectPose", &CUIDialogWnd::SetWeaponInspectPose)
+                  .def("UseWeaponInspectPose", &CUIDialogWnd::UseWeaponInspectPose),
 
               class_<CUIFrameWindow, CUIWindow>("CUIFrameWindow")
                   .def(constructor<>())

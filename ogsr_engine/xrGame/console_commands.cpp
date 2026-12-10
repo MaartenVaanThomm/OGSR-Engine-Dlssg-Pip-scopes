@@ -1683,6 +1683,27 @@ void CCC_RegisterCommands()
 
     CMD3(CCC_Mask, "g_3d_scopes", &psActorFlags, AF_3D_SCOPES);
 
+    extern int g_attach_pose_enable;
+    extern int g_attach_pose_onehand;
+    extern float g_attach_pose_yaw;
+    extern float g_attach_pose_pitch;
+    extern float g_attach_pose_roll;
+    extern float g_attach_pose_x;
+    extern float g_attach_pose_y;
+    extern float g_attach_pose_z;
+    extern float g_attach_pose_pivot_z;
+    extern float g_attach_pose_speed;
+    CMD4(CCC_Integer, "g_attach_pose_enable", &g_attach_pose_enable, 0, 1);
+    CMD4(CCC_Integer, "g_attach_pose_onehand", &g_attach_pose_onehand, 0, 1);
+    CMD4(CCC_Float, "g_attach_pose_yaw", &g_attach_pose_yaw, -90.f, 90.f);
+    CMD4(CCC_Float, "g_attach_pose_pitch", &g_attach_pose_pitch, -90.f, 90.f);
+    CMD4(CCC_Float, "g_attach_pose_roll", &g_attach_pose_roll, -90.f, 90.f);
+    CMD4(CCC_Float, "g_attach_pose_x", &g_attach_pose_x, -0.5f, 0.5f);
+    CMD4(CCC_Float, "g_attach_pose_y", &g_attach_pose_y, -0.5f, 0.5f);
+    CMD4(CCC_Float, "g_attach_pose_z", &g_attach_pose_z, -0.5f, 0.5f);
+    CMD4(CCC_Float, "g_attach_pose_pivot_z", &g_attach_pose_pivot_z, 0.0f, 1.0f);
+    CMD4(CCC_Float, "g_attach_pose_speed", &g_attach_pose_speed, 1.0f, 25.0f);
+
     CMD3(CCC_Mask, "g_crosshair_dbg", &psActorFlags, AF_CROSSHAIR_DBG);
     CMD3(CCC_Mask, "g_camera_collision", &psActorFlags, AF_CAM_COLLISION);
     CMD3(CCC_Mask, "g_camera_collision_cop_mode", &psActorFlags, AF_CAM_COLLISION_COP);
