@@ -36,6 +36,8 @@ struct SPipLensDisc
     float expMul = 1.f; // H5: GS-expansion multiplier on top of scaleK*fit (never < 1)
     float gsE = 0.f;    // H5: largest triangle-center offset from the fitted center (bind units)
     float gsD = 0.f;    // H5: largest vertex distance from its own triangle's center (bind units)
+    float passR = 0.f;  // fix round 9 (K2): plain-positions bound around the fitted center (bind units)
+    float gsStretch = 1.f; // fix round 9 (K1): register-time bind->world stretch upper bound
     bool gsSusat = false; // H5: the SUSAT GS branch scales this mesh (texture name match)
     u32 frame;      // Device.dwFrame of the registration
     const dxRender_Visual* visual{}; // lens mesh (set signature: which lens this disc is)

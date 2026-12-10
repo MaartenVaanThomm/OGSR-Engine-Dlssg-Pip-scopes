@@ -885,6 +885,10 @@ bool CSkeletonX::PipLensGsBound(SPipLensGsBound& b, const Fvector& c)
             b.passR = _max(b.passR, v[k].P.distance_to(c));
         }
     }
+    // Fix round 9 (K2): the whole index stream was walked, so passR covers every kept
+    // triangle. The early returns above leave traversed false: their partial passR
+    // bounds nothing at any scale.
+    b.traversed = true;
     return b.expansionOk;
 }
 
@@ -1138,6 +1142,9 @@ const SPipLensFitCache& pip_lens_fit(CSkeletonX* X, const char* tex)
         // plain positions stay bounded (used when the GS passes through, S == 1).
         e.susat = pip_lens_is_susat(tex);
         e.triOk = X->PipLensGsBound(e.gsCls, e.c);
+        // Fix round 9 (K2): an early index-traversal failure leaves a partial passR
+        // that bounds nothing, so the fit is unusable at every scale (formula path).
+        e.ok = pipdlssg::PipLensFitUsable(e.ok, e.gsCls.traversed);
         e.passR = e.gsCls.passR;
         e.gsE = e.gsCls.expE;
         e.gsD = e.gsCls.expD;
@@ -1206,6 +1213,18 @@ void pip_lens_register(dxRender_Visual* lens_visual, const Fmatrix& xform)
 
     Fmatrix M;
     M.mul_43(xform, Kin->LL_GetTransform_R(fit.bone));
+    // Fix round 9 (K1): gsE/gsD/passR are bind-space but the disc is HUD-world. The
+    // mesh-to-world map stretches bind distances by at most the Gershgorin bound of
+    // its 3x3 (exact for rotations and uniform scales), so the world-space mesh
+    // radius is stretch * the bind-space one. A non-finite or degenerate map bounds
+    // nothing: formula path for this frame.
+    const float stretch = pipdlssg::PipStretchBoundGershgorin(
+        M.m[0][0], M.m[0][1], M.m[0][2], M.m[1][0], M.m[1][1], M.m[1][2], M.m[2][0], M.m[2][1], M.m[2][2]);
+    if (!(stretch > 0.f) || !std::isfinite(stretch))
+    {
+        F.invalid = true;
+        return;
+    }
     SPipLensDisc d{};
     M.transform_tiny(d.center, fit.c);
     M.transform_dir(d.axisU, fit.du);
@@ -1217,13 +1236,15 @@ void pip_lens_register(dxRender_Visual* lens_visual, const Fmatrix& xform)
     d.fit = fit.fit;
     d.frame = Device.dwFrame;
     d.visual = lens_visual;
-    // H5 + J2: fold the GS expansion into a multiplier on the disc. The multiplier
-    // never goes below 1; at S == 1 it stays 1 (passR fits inside the fitted disc).
+    // H5 + J2 + fix round 9 (K1/K2): fold the GS expansion into a multiplier on the
+    // disc. rExp is HUD-world now; the multiplier never goes below 1.
     const float rBase = K * d.fit * d.radius;
-    const float rExp = pipdlssg::PipGsBoundRadius(fit.passR, fit.gsE, fit.gsD, gsS);
+    const float rExp = stretch * pipdlssg::PipGsBoundRadius(fit.passR, fit.gsE, fit.gsD, gsS);
     d.expMul = (rExp > rBase && rBase > 0.f) ? rExp / rBase : 1.f;
     d.gsE = fit.gsE;
     d.gsD = fit.gsD;
+    d.passR = fit.passR;
+    d.gsStretch = stretch;
     d.gsSusat = fit.susat;
 
     u32 i = 0;
@@ -2133,9 +2154,13 @@ u32 PipLensPrevDiscs(SPipLensDisc (&out)[kPipMaxLensDiscs], PipLensFrameStatus& 
                 out[i].fit = _max(out[i].fit, g_pec_reg.t.z);
                 // H5: same expansion bound for the calibration geometry (same lens, so the
                 // generic triangle data transfers up to the center-swap approximation).
+                // Fix round 9 (K1/K2): gsE/gsD/passR are bind-space, so they scale by
+                // the register-time stretch into HUD-world units; the passthrough
+                // bound caps the expansion from below; the center distance goes on top.
                 const float s2 = pipdlssg::PipGsMeshScale(g_pec_reg.K, out[i].gsSusat, g_pec_reg.t.z);
                 const float rBase2 = g_pec_reg.K * out[i].fit * g_pec_reg.R;
-                const float rExp2 = cDist + out[i].gsE + s2 * out[i].gsD;
+                const float rExp2 =
+                    cDist + out[i].gsStretch * pipdlssg::PipGsBoundRadius(out[i].passR, out[i].gsE, out[i].gsD, s2);
                 out[i].expMul = (rExp2 > rBase2 && rBase2 > 0.f) ? rExp2 / rBase2 : 1.f;
                 out[i].frame = g_pec_reg.frame;
                 break;

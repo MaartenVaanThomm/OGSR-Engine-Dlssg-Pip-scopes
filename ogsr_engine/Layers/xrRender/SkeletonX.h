@@ -105,6 +105,7 @@ public:
     // (valid only when expansionOk). Body triangles (any UV u > 1.5) never reach the
     // PiP-sampling branch and are counted in nBody, not bounded. False when the mesh
     // cannot be bounded (unusable index data, or an unbounded expansion with S > 1).
+    // traversed is false on unusable index data: the partial passR is unusable too.
     struct SPipLensGsBound
     {
         float expE = 0.f; // largest triangle-center offset from c (S-scaled separately)
@@ -112,6 +113,9 @@ public:
         float passR = 0.f; // largest plain vertex distance from c (all non-body triangles)
         u32 nBody = 0, nPass = 0, nExp = 0, nUnstable = 0; // triangle classes, for the fit log
         bool expansionOk = true; // false when a kept triangle has an unbounded expansion
+        // Fix round 9 (K2): false when the index walk bailed early. passR then covers
+        // only the walked prefix and bounds nothing at any scale (not even S == 1).
+        bool traversed = false;
     };
     bool PipLensGsBound(SPipLensGsBound& b, const Fvector& c);
     // Dopisuje pozycje wszystkich wierzcholkow w aktualnej pozie (przestrzen modelu).

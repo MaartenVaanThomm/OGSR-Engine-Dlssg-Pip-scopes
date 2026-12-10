@@ -4,10 +4,10 @@ Plan: [../SCOPE_OPTIMIZATION_PLAN.md](../SCOPE_OPTIMIZATION_PLAN.md). Phase 0 co
 
 ## Status (2026-12-10)
 
-- **Phases 0-3 done; phase 4 in progress.** Bench 1 found `lens_bounds` never running; fix rounds 4-5 fixed it (target met). Fix round 6 (shader-side clamp, user-approved) committed; fix round 7 committed (bench pending: GPU reserved by the user); fix round 8 committed; **fix round 9 in progress** (two radius fixes from re-check 8, no game launch); then bench + human A/B, no further review loop.
+- **Phases 0-3 done; phase 4 in progress.** Bench 1 found `lens_bounds` never running; fix rounds 4-5 fixed it (target met). Fix round 6 (shader-side clamp, user-approved) committed; fix round 7 committed (bench pending: GPU reserved by the user); fix rounds 8-9 committed; review loop closed. **Next: bench of rounds 7-9 (waiting for the user to free the GPU), then per-cvar ablation and human A/B.**
 - Branch `pip-scope-optimization`. Commits: `33bc22322` plan; `595774975` phase 0; `2892d9b38` `-start` launch fix; `9f760a2b9` compare-script CSV fix; `766fd44fe` bench screenshot-frame fix; `ff630c492` phase 1 docs; `ceabcf497` phase 2 (BOARD.md); `fe1801e2f` phase 3; `13cbc6f28` model-escalation rule; `42f2faab5` fix round 3; `99a546fc0` fix round 4 (+ research plan); fix round 5 = the commit that adds this version of the file (re-check 5 findings open). The `fork` remote is archived (push returns 403): commits are local only.
 - Baseline exe: `bin_x64\xrEngine.pipbase.exe` = build of `766fd44fe`, ReleaseTracyProfiler, SHA-256 prefix `ba97f50a3d704050`.
-- Optimized exe: `bin_x64\xrEngine.pipopt.exe` = phase 3 tree, ReleaseTracyProfiler (`CONFIGURATION_GA=ReleaseTracyProfiler`, `-t:Rebuild`), SHA-256 prefix `bb04f6fa313353db` (fix round 8, not benched; round 7 was `6ee30b9223f50587`, round 6 was `95d246756b110cb6`, round 5 was `3946ac17f59efe0e`, round 4 was `3a11133d96128263`, round 3 `767b8c3fdaa434c9`). Both local only (`bin_x64` is gitignored). Switching between Release and Tracy configs needs `-t:Rebuild` (intermediates are shared).
+- Optimized exe: `bin_x64\xrEngine.pipopt.exe` = phase 3 tree, ReleaseTracyProfiler (`CONFIGURATION_GA=ReleaseTracyProfiler`, `-t:Rebuild`), SHA-256 prefix `6eb6c8c10e3868b5` (fix round 9, not benched; round 8 was `bb04f6fa313353db`, round 7 was `6ee30b9223f50587`, round 6 was `95d246756b110cb6`, round 5 was `3946ac17f59efe0e`, round 4 was `3a11133d96128263`, round 3 `767b8c3fdaa434c9`). Both local only (`bin_x64` is gitignored). Switching between Release and Tracy configs needs `-t:Rebuild` (intermediates are shared).
 
 ## Phase 3 outcome
 
@@ -86,6 +86,12 @@ Run `pip_run_opt_20261210_112912`: PiP cost **3.09 ms** (noise 0.11) vs 3.39 bas
 **Round 8** (`briefs/P3_FIX8.md`, `muse-spark-1.3` high, no game launch): J1 eyecup center distance added to the expanded radius, sphere envelope projection (`PipLensEllipseMax`, `PipLensProjectSphere`, near plane -> formula); J2 body triangles skipped, passthrough bound `passR` cached separately (tight path now possible at `K <= 1.001`), per-fit log with triangle class counts; J3 rect + readiness published only after the scope target is written (`m_bPipScopeTargetWritten`). Coordinator verified 96/96 tests, exe `bb04f6fa313353db`.
 
 **Re-check 8** (`briefs/P3_RECHECK8.md`, gpt-6.2-sol low, declared last review round): bugs: bind-space `gsE/gsD/passR` vs HUD-world radius (bone scale > 1); expanded bound omits passthrough (near-zero-determinant) triangles. Risk: sphere corner-box slack and `InvalidFit` on GA PSO -> check in bench (rect w/h, `NearPlane`, `InvalidFit`, fit log unstable count, PiP GPU time). Fix round 9: `briefs/P3_FIX9.md` (K1-K2), coordinator verifies the diff itself instead of another re-check.
+
+## Fix round 9 (2026-12-10)
+
+`briefs/P3_FIX9.md`, `muse-spark-1.3` medium, no game launch. K1 bind-space radii scaled to HUD-world by a stretch bound; the worker first used the Frobenius norm (1.73 at identity, would have inflated every lens radius by 73%), coordinator sent it back for `PipStretchBoundGershgorin` (sqrt of the max abs row sum of A'A: exact for rotations and uniform scale, upper bound on the max singular value); degenerate / non-finite -> formula. K2 expanded radius = `max(passR, gsE + S*gsD)`, incomplete index traversal -> fit unusable. Coordinator verified the diff, 99/99 tests, exe `6eb6c8c10e3868b5`. No re-check (loop closed; bench + A/B are the gate).
+
+**Bench checklist for rounds 7-9** (install already holds the round 7 shaders; the exe needs no redeploy, `pipopt.exe` is run from `bin_x64`): PiP cost vs 1.36 ms (round 6), noise; `pip_lens_bounds_fallback` near 0; reason histogram with `InvalidFit` and `NearPlane` near 0; mean `pip_lens_bounds_w/h` vs 0.272 / 0.416 (sphere envelope and stretch only widen); game log fit line for the GA PSO (`tri ... unstable 0`, accepted); no shader compile errors.
 
 ## After fix round 5: project write-up (user request, 2026-12-10)
 

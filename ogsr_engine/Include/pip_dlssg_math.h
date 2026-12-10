@@ -554,16 +554,51 @@ inline PipGsLensCenterResult PipGsLensCenter(float u0x, float u0y, float u1x, fl
     r.w2 = w2;
     return r;
 }
-// Fix round 8 (J2): expanded-bound vs passthrough-bound selection. At meshScale <= 1
-// the GS passes every triangle through unscaled (3dss_reticle.gs / susat likewise),
-// so the plain-positions bound applies even when the expansion analysis failed; above
-// 1 the caller passes a validated expansion. A non-positive or non-finite scale counts
-// as passthrough: never an expansion the CPU verified.
+// Fix round 8 (J2) + round 9 (K2): expanded-bound vs passthrough-bound selection.
+// At meshScale <= 1 the GS passes every triangle through unscaled
+// (3dss_reticle.gs / susat likewise), so the plain-positions bound applies even when
+// the expansion analysis failed; above 1 the caller passes a validated expansion. A
+// non-positive or non-finite scale counts as passthrough: never an expansion the CPU
+// verified. Above 1 the bound is the wider of the two: a passthrough triangle
+// (near-zero UV determinant) still draws at its plain positions, which the expanded
+// shape alone can underestimate.
 inline float PipGsBoundRadius(float passR, float expE, float expD, float meshScale)
 {
     if (!(meshScale > 1.f))
         return passR;
-    return expE + meshScale * expD;
+    return std::max(passR, expE + meshScale * expD);
+}
+
+// Fix round 9 (K1, Gershgorin tightening): upper bound on how much a bind-space
+// radius widens in HUD-world units under a mesh-to-world matrix. The linear 3x3
+// part (row-major m00..m22, no translation) stretches any distance by at most its
+// largest singular value, i.e. sqrt of the largest eigenvalue of B = A'A. B is
+// symmetric, so its spectral radius is bounded by the largest absolute row sum
+// (Gershgorin circle theorem). This is exact (1.0) for rotations and s for uniform
+// scale s, unlike the Frobenius norm (sqrt(3) at identity). Non-finite input
+// yields a non-finite result (the caller falls back); a zero matrix yields 0.
+inline float PipStretchBoundGershgorin(
+    float m00, float m01, float m02, float m10, float m11, float m12, float m20, float m21, float m22)
+{
+    // B = A'A (symmetric): b_ij = dot of columns i and j of A.
+    const float b00 = m00 * m00 + m10 * m10 + m20 * m20;
+    const float b01 = m00 * m01 + m10 * m11 + m20 * m21;
+    const float b02 = m00 * m02 + m10 * m12 + m20 * m22;
+    const float b11 = m01 * m01 + m11 * m11 + m21 * m21;
+    const float b12 = m01 * m02 + m11 * m12 + m21 * m22;
+    const float b22 = m02 * m02 + m12 * m12 + m22 * m22;
+    const float r0 = std::fabs(b00) + std::fabs(b01) + std::fabs(b02);
+    const float r1 = std::fabs(b01) + std::fabs(b11) + std::fabs(b12);
+    const float r2 = std::fabs(b02) + std::fabs(b12) + std::fabs(b22);
+    return std::sqrt(std::max(r0, std::max(r1, r2)));
+}
+
+// Fix round 9 (K2): a fit whose index traversal failed early bounds nothing at any
+// scale. Its partial passR covered only the prefix walked so far, so even the
+// S == 1 passthrough path must not use it: the mesh is formula-only.
+inline bool PipLensFitUsable(bool discOk, bool traversed)
+{
+    return discOk && traversed;
 }
 
 // ---------------------------------------------------------------------------------------------

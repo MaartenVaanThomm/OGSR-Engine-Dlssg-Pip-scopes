@@ -673,6 +673,60 @@ TEST(PipLensGs, BoundRadiusSelectsPassthrough)
     CHECK_NEAR(PipGsBoundRadius(1.3f, 0.2f, 5.f, std::nanf("")), 1.3, 1e-6);
     CHECK_NEAR(PipGsBoundRadius(1.3f, 0.2f, 5.f, 0.5f), 1.3, 1e-6);
     // Above 1 the validated expansion applies.
-    CHECK_NEAR(PipGsBoundRadius(1.3f, 0.2f, 0.5f, 2.f), 1.2, 1e-6);
-    CHECK_NEAR(PipGsBoundRadius(1.3f, 0.2f, 0.5f, 1.5f), 0.95, 1e-6);
+    CHECK_NEAR(PipGsBoundRadius(0.5f, 0.2f, 0.5f, 2.f), 1.2, 1e-6);
+    CHECK_NEAR(PipGsBoundRadius(0.5f, 0.2f, 0.5f, 1.5f), 0.95, 1e-6);
+}
+
+// Fix round 9 (K2): above 1 the expanded radius is the wider of the passthrough
+// bound and the expanded shape, so passthrough triangles stay covered.
+TEST(PipLensGs, PassthroughBoundsExpandedRadius)
+{
+    // Passthrough bound wider than the expanded shape: it wins.
+    CHECK_NEAR(PipGsBoundRadius(1.3f, 0.2f, 0.5f, 2.f), 1.3, 1e-6);
+    CHECK_NEAR(PipGsBoundRadius(1.3f, 0.2f, 0.5f, 1.5f), 1.3, 1e-6);
+    // Expanded shape wider: it wins.
+    CHECK_NEAR(PipGsBoundRadius(0.4f, 0.2f, 0.5f, 2.f), 1.2, 1e-6);
+    // At S == 1 the passthrough bound still applies alone.
+    CHECK_NEAR(PipGsBoundRadius(1.3f, 0.2f, 0.5f, 1.f), 1.3, 1e-6);
+}
+
+// Fix round 9 (K1, Gershgorin tightening): bind-space radii widen into HUD-world
+// units by at most the Gershgorin bound of A'A, exact for rotations and uniform
+// scales so the normal case pays no 73% tax.
+TEST(PipLensGs, StretchBoundWidensWithScale)
+{
+    // Identity stretches nothing.
+    CHECK_NEAR(PipStretchBoundGershgorin(1.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f), 1.f, 1e-6f);
+    // Pure rotation stretches nothing either.
+    CHECK_NEAR(
+        PipStretchBoundGershgorin(0.f, -1.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f), 1.f, 1e-5f);
+    // Uniform bone scale 1.3: exact.
+    CHECK_NEAR(
+        PipStretchBoundGershgorin(1.3f, 0.f, 0.f, 0.f, 1.3f, 0.f, 0.f, 0.f, 1.3f), 1.3f, 1e-5f);
+    // Non-uniform scale diag(1, 1, 2): the largest stretch wins, exact.
+    CHECK_NEAR(
+        PipStretchBoundGershgorin(1.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 2.f), 2.f, 1e-6f);
+    // Shear [[1,1,0],[0,1,0],[0,0,1]]: A'A = [[1,1,0],[1,2,0],[0,0,1]], row sums
+    // 2, 3, 1, so the bound is sqrt(3); the true largest singular value is
+    // sqrt((3 + sqrt(5)) / 2) ~= 1.618, covered with margin.
+    const float sh =
+        PipStretchBoundGershgorin(1.f, 1.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f);
+    CHECK_NEAR(sh, 1.7320508f, 1e-5f);
+    CHECK(sh >= 1.618034f);
+    // Scaled world radius still covers the scaled bind radius.
+    CHECK(1.3f * PipGsBoundRadius(1.f, 0.2f, 0.5f, 2.f) >= 1.3f * 1.f);
+    // Degenerate and non-finite maps: the caller falls back, never scales by them.
+    CHECK(PipStretchBoundGershgorin(0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f) <= 0.f);
+    CHECK(!std::isfinite(PipStretchBoundGershgorin(
+        std::nanf(""), 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f)));
+}
+
+// Fix round 9 (K2): an early index-traversal failure invalidates the fit at every
+// scale, since the partial passR covered only the walked prefix.
+TEST(PipLensGs, IncompleteTraversalInvalidatesFit)
+{
+    CHECK(PipLensFitUsable(true, true));
+    CHECK(!PipLensFitUsable(true, false));
+    CHECK(!PipLensFitUsable(false, true));
+    CHECK(!PipLensFitUsable(false, false));
 }
