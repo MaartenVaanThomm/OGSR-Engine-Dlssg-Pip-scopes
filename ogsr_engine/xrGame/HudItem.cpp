@@ -786,6 +786,28 @@ void CHudItem::UpdateInertion(Fmatrix& trans)
     if (CImmersionMotion::IsEnabled())
     {
         inert_st_last_dir = trans.k;
+        // S9: the dynamic sway below is owned by ImmersionMotion; keep the static hip-fire pitch
+        // framing (looking steeply up/down) so it is not lost while the module is on. Per-item
+        // opt-outs (S8) skip even this, exactly like vanilla.
+        if (HudInertionEnabled() && HudInertionAllowed())
+        {
+            float pitch = angle_normalize_signed(trans.k.getP());
+            pitch *= GetInertionFactor();
+
+            extern int ps_r_3dss_pip;
+            if (ps_r_3dss_pip)
+            {
+                if (auto* wpn = smart_cast<CWeapon*>(this); wpn && wpn->IsScopeAttached() && wpn->Is3dssEnabled())
+                    pitch *= (1.f - wpn->GetZRotatingFactor());
+            }
+
+            Fvector& origin = trans.c;
+            origin.mad(trans.k, -pitch * inertion_data.m_pitch_offset_d);
+            origin.mad(trans.i, -pitch * inertion_data.m_pitch_offset_r);
+
+            clamp(pitch, inertion_data.m_pitch_low_limit, PI);
+            origin.mad(trans.j, -pitch * inertion_data.m_pitch_offset_n);
+        }
         return;
     }
 
@@ -1188,7 +1210,28 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
     //====================================================//
 
     if (CImmersionMotion::IsEnabled())
-        CImmersionMotion::Get().UpdateAndApplyWeapon(this, pActor, trans);
+    {
+        // S9: the vanilla strafe/jump/move/walk accumulators are unused while the module owns the
+        // sway -- decay them so toggling the module off mid-motion doesn't restore a stale offset.
+        const float hold = 1.f - clampr(Device.fTimeDelta * 6.f, 0.f, 1.f);
+        current_strafe[0].mul(hold);
+        current_strafe[1].mul(hold);
+        current_jump[0].mul(hold);
+        current_jump[1].mul(hold);
+        current_move[0].mul(hold);
+        current_move[1].mul(hold);
+        current_walk[0].mul(hold);
+        current_walk[1].mul(hold);
+
+        // S8: per-item opt-outs (allow_inertion / zoom_inertion_allow) and CPda / CMissile -- where
+        // vanilla zeroes the stance/walk offsets -- get no sway, so they stay on the vanilla shot ray.
+        const bool allow_sway = HudInertionEnabled() && HudInertionAllowed() && !smart_cast<CPda*>(this) && !smart_cast<CMissile*>(this);
+        if (allow_sway)
+            // Non-const actor: CActor::active_cam() lacks a const overload (S6 camera-mode check)
+            CImmersionMotion::Get().UpdateWeapon(this, smart_cast<CActor*>(object().H_Parent()), trans);
+        else
+            CImmersionMotion::Get().ClearWeapon(this);
+    }
 
     UpdateCollision(trans);
 }
