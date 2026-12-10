@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "ImmersionMotion.h"
+#include "../Include/pip_dlssg_math.h"
 
 #include "Actor.h"
 #include "Weapon.h"
@@ -31,6 +32,13 @@ float g_immersion_ads_wpn_scale{1.0f};
 
 namespace
 {
+inline float ReadImmersionFloat(float value, float defaultValue, float minValue, float maxValue)
+{
+    if (!std::isfinite(value))
+        return defaultValue;
+    return clampr(value, minValue, maxValue);
+}
+
 inline float SmoothStep01(float edge0, float edge1, float x)
 {
     if (edge1 <= edge0)
@@ -77,42 +85,9 @@ float SImmersionSpring::Step(float target, float omega, float zeta, float dt)
     if (dt <= 1e-6f || omega <= 1e-4f)
         return x;
 
-    const float x0 = x - target;
-    const float v0 = v;
     float x1 = 0.f;
     float v1 = 0.f;
-
-    if (zeta < 0.999f)
-    {
-        const float wd = omega * std::sqrt(1.f - zeta * zeta);
-        const float e = std::exp(-zeta * omega * dt);
-        const float c = std::cos(wd * dt);
-        const float s = std::sin(wd * dt);
-        const float A = x0;
-        const float B = (v0 + zeta * omega * x0) / wd;
-        x1 = e * (A * c + B * s);
-        v1 = e * ((B * wd - A * zeta * omega) * c - (A * wd + B * zeta * omega) * s);
-    }
-    else if (zeta <= 1.001f)
-    {
-        const float e = std::exp(-omega * dt);
-        const float A = x0;
-        const float B = v0 + omega * x0;
-        x1 = e * (A + B * dt);
-        v1 = e * (v0 - omega * B * dt);
-    }
-    else
-    {
-        const float sq = std::sqrt(zeta * zeta - 1.f);
-        const float r1 = -omega * (zeta - sq);
-        const float r2 = -omega * (zeta + sq);
-        const float c2 = (v0 - r1 * x0) / (r2 - r1);
-        const float c1 = x0 - c2;
-        const float e1 = std::exp(r1 * dt);
-        const float e2 = std::exp(r2 * dt);
-        x1 = c1 * e1 + c2 * e2;
-        v1 = c1 * r1 * e1 + c2 * r2 * e2;
-    }
+    pipdlssg::AnalyticDampedSpringStep(x, v, target, omega, zeta, dt, x1, v1);
 
     if (!_valid(x1) || !_valid(v1))
     {
@@ -307,9 +282,9 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
 
         // S2: one-shot kicks scale with the user scales -- 0 means no kick, not the same kick.
         // Roll kicks additionally respect g_immersion_wpn_roll 0.
-        const float cam_imp = clampr(g_immersion_cam_scale, 0.f, 2.5f);
-        const float wpn_imp = clampr(g_immersion_wpn_scale, 0.f, 2.5f);
-        const float roll_imp = wpn_imp * clampr(g_immersion_wpn_roll, 0.f, 2.5f);
+        const float cam_imp = ReadImmersionFloat(g_immersion_cam_scale, 1.0f, 0.f, 2.5f);
+        const float wpn_imp = ReadImmersionFloat(g_immersion_wpn_scale, 1.0f, 0.f, 2.5f);
+        const float roll_imp = wpn_imp * ReadImmersionFloat(g_immersion_wpn_roll, 1.0f, 0.f, 2.5f);
 
         if (in_air && !on_ladder)
         {
@@ -403,10 +378,10 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
         m_ui_blend += (ui_tgt - m_ui_blend) * EmaAlpha(rdt, 0.06f);
 
         // 5. Step camera 2nd-order springs
-        const float c_stiff = clampr(g_immersion_cam_stiffness, 0.4f, 2.5f);
-        const float ads_keep = is_3dss_pip_scope ? 0.f : clampr(g_immersion_ads_keep, 0.f, 0.35f);
+        const float c_stiff = ReadImmersionFloat(g_immersion_cam_stiffness, 1.0f, 0.4f, 2.5f);
+        const float ads_keep = is_3dss_pip_scope ? 0.f : ReadImmersionFloat(g_immersion_ads_keep, 0.0f, 0.0f, 0.35f);
         const float cam_ads_mult = 1.f - SmoothStep01(0.0f, 0.85f, m_ads_blend) * (1.f - ads_keep);
-        const float cam_scale = clampr(g_immersion_cam_scale, 0.f, 2.5f) * cam_ads_mult;
+        const float cam_scale = ReadImmersionFloat(g_immersion_cam_scale, 1.0f, 0.f, 2.5f) * cam_ads_mult;
 
         // Horizon roll: responsive mouse turn banking + strafe lean (extra physical presence when unarmed)
         // X-Ray sign: negative dangle.z tilts head/horizon to the RIGHT
@@ -446,7 +421,7 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
 
     // 6. Apply camera springs to point & dangle (consumed immediately by C->Update -> ApplyDevice -> OnCameraUpdated)
     // S2: the ADS fade is applied ONCE, in the targets above. This is only the master-scale gate.
-    const float apply_mult = (clampr(g_immersion_cam_scale, 0.f, 2.5f) > 0.f) ? 1.f : 0.f;
+    const float apply_mult = (ReadImmersionFloat(g_immersion_cam_scale, 1.0f, 0.f, 2.5f) > 0.f) ? 1.f : 0.f;
 
     if (apply_mult > 1e-4f)
     {
@@ -513,7 +488,7 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         is_pip_scope = wpn->IsScopeAttached() && wpn->Is3dssEnabled();
     }
     const float z = SmoothStep01(0.0f, 0.85f, zoom_f);
-    const float ads_sc = g_immersion_ads_wpn ? clampr(g_immersion_ads_wpn_scale, 0.f, 2.0f) : 0.f;
+    const float ads_sc = g_immersion_ads_wpn ? ReadImmersionFloat(g_immersion_ads_wpn_scale, 1.0f, 0.f, 2.0f) : 0.f;
 
     // B2: with an active PiP scope the weapon sway must reach exactly 0 at full zoom (no snap:
     // the springs keep tracking underneath while the blended output fades). At z == 1 pip_still is
@@ -565,12 +540,12 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
 
         const float mass = ComputeMassFactor(item);
         const float inv_sqrt_mass = 1.f / std::sqrt(mass);
-        const float w_scale = clampr(g_immersion_wpn_scale, 0.f, 2.5f) * m_ui_blend;
-        const float w_stiff = clampr(g_immersion_wpn_stiffness, 0.4f, 2.5f);
-        const float w_damp = clampr(g_immersion_wpn_damping, 0.5f, 1.8f);
+        const float w_scale = ReadImmersionFloat(g_immersion_wpn_scale, 1.0f, 0.f, 2.5f) * m_ui_blend;
+        const float w_stiff = ReadImmersionFloat(g_immersion_wpn_stiffness, 1.0f, 0.4f, 2.5f);
+        const float w_damp = ReadImmersionFloat(g_immersion_wpn_damping, 1.0f, 0.5f, 1.8f);
 
         const float amp = w_scale * mass;
-        const float roll_amp = amp * clampr(g_immersion_wpn_roll, 0.f, 2.5f);
+        const float roll_amp = amp * ReadImmersionFloat(g_immersion_wpn_roll, 1.0f, 0.f, 2.5f);
 
         // Movement-driven stride disruption ONLY while walking/strafing on ground in ADS (strictly 0.0 when standing still!)
         const float horiz_speed = std::sqrt(m_local_vel_ema.x * m_local_vel_ema.x + m_local_vel_ema.z * m_local_vel_ema.z);
@@ -584,7 +559,7 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         }
         const float crouch_k = m_prev_crouch ? 0.62f : 1.0f;
         const float stride_ads = z * (ads_sc > 0.f ? 1.f : 0.f) * move_weight * crouch_k * amp;
-        const float stride_roll = stride_ads * clampr(g_immersion_wpn_roll, 0.f, 2.5f);
+        const float stride_roll = stride_ads * ReadImmersionFloat(g_immersion_wpn_roll, 1.0f, 0.f, 2.5f);
 
         const float st_yaw = std::cos(S.stride_phase) * deg2rad(1.35f) * stride_ads;
         const float st_pitch = std::sin(2.f * S.stride_phase - 0.5f) * deg2rad(1.55f) * stride_ads;
@@ -631,7 +606,7 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         S.z.Step(tgt_z, omega_pos, zeta_pos, cdt);
     }
 
-    if ((mult_roll <= 1e-4f && mult_rot <= 1e-4f && mult_xy <= 1e-4f && mult_z <= 1e-4f) || g_immersion_wpn_scale <= 1e-4f)
+    if ((mult_roll <= 1e-4f && mult_rot <= 1e-4f && mult_xy <= 1e-4f && mult_z <= 1e-4f) || ReadImmersionFloat(g_immersion_wpn_scale, 1.0f, 0.f, 2.5f) <= 1e-4f)
     {
         // Fully faded (ADS with g_immersion_ads_wpn 0, or exact-0 PiP zoom -- B2): trans stays unswayed.
         S.sway_valid = false;

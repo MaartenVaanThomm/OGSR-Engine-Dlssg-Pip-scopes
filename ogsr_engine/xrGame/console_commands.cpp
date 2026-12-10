@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "ImmersionMotion.h"
 #include "..\xr_3da\XR_IOConsole.h"
 #include "..\xr_3da\xr_ioc_cmd.h"
 #include "../xr_3da/customhud.h"
@@ -1816,17 +1817,6 @@ void CCC_RegisterCommands()
     extern BOOL bSenvironmentXrExport;
     CMD4(CCC_Integer, "senvironment_xr_export", &bSenvironmentXrExport, FALSE, TRUE);
 
-    extern int g_immersion_motion;
-    extern int g_immersion_weight_scale;
-    extern float g_immersion_cam_scale;
-    extern float g_immersion_wpn_scale;
-    extern float g_immersion_wpn_roll;
-    extern float g_immersion_wpn_stiffness;
-    extern float g_immersion_wpn_damping;
-    extern float g_immersion_cam_stiffness;
-    extern float g_immersion_ads_keep;
-    extern int g_immersion_ads_wpn;
-    extern float g_immersion_ads_wpn_scale;
     CMD4(CCC_Integer, "g_immersion_motion", &g_immersion_motion, 0, 1);
     CMD4(CCC_Integer, "g_immersion_weight_scale", &g_immersion_weight_scale, 0, 1);
     CMD4(CCC_Float, "g_immersion_cam_scale", &g_immersion_cam_scale, 0.0f, 2.5f);
