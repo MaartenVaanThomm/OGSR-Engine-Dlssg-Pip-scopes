@@ -45,6 +45,7 @@ PiP off 155.2 FPS / 6.44 ms, on 101.7 FPS / 9.83 ms, **cost 3.39 ms** (noise 0.1
 | Tracy tools | CLI in `%LOCALAPPDATA%\Programs\Tracy-0.11.2`; scripts use `$env:OGSR_TRACY_DIR` |
 | P3 workers | shared-state: `muse`/`muse-spark-1.3` `reasoningEffort: high`; simple: `acpRegistry_glm_agent`/`glm-5.3-flash` (Z.ai) `thought_level: high` |
 | Review | `codex`/`gpt-6.2-sol` medium, re-checks low |
+| Model escalation | `T0` models (`muse-wonder-1.0`, `gpt-6.2-astra`, `claude-opus-5-5`, `gemini-4-carbon`) only with explicit user approval; escalate by raising effort on the same model first (`muse-spark-1.3` `max`). Muse weekly quota exhausted until 2026-12-14 |
 | Coordinator | does not edit engine code (tools/docs one-liners OK); checkpoints + compact after each phase |
 
 ## Next step: phase 4
