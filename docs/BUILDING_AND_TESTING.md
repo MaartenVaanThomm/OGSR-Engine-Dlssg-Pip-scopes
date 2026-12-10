@@ -121,6 +121,8 @@ pwsh tools\check_scope_test_log.ps1                        # after closing the g
 
 The scenarios, expected results and what to report are in [SCOPE_TEST_PLAN.md](SCOPE_TEST_PLAN.md).
 
+To test a build from CI (a branch, commit, pull request or release) instead of your own, see [TESTING_CI_BUILDS.md](TESTING_CI_BUILDS.md).
+
 Second install, SWR (Stalker Weapon Reanimation 1.5): different weapon models, HUD hands and animations than GA, on vanilla SoC data, with fixed-zoom `s3dss.script` scopes instead of GA's dynamic zoom. SWR itself has 2D scopes only; the 3D lenses come from a separate scope pack, `scopes_swr.zip` in the [`scopes` release](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/releases/tag/scopes) (HUD models with lens meshes, weapon configs with `3dss_enabled` and `3d_*` keys, SWR's `unique_items.ltx` with the unique weapons' scope keys, vanilla `bind_stalker.script` plus the `s3dss.update()` and `swr_hud_fov` calls). The setup downloads it. The same release has `scopes_swr_zrp.zip`, the original pack for SWR on ZRP 1.09 (its `bind_stalker.script` and `unique_items.ltx` need ZRP); the setup does not use it. Download `SWR_SoC_1.5.rar` in a browser from [ModDB](https://www.moddb.com/games/stalker/addons/stalker-weapon-reanimation-soc-ogsr) (it blocks scripted downloads), then:
 
 ```powershell
