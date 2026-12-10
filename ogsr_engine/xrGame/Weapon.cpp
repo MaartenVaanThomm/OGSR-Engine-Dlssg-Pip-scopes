@@ -197,6 +197,7 @@ void CWeapon::UpdateFireDependencies_internal()
             // B1: no HUD sway in third person, so the clean pair equals the visible one
             m_current_firedeps.vShotPoint = m_current_firedeps.vLastShootPoint;
             m_current_firedeps.vShotFD = m_current_firedeps.vLastFD;
+            m_current_firedeps.bShotClean = false;
 
             m_current_firedeps.m_FireParticlesXForm.set(parent);
             VERIFY(_valid(m_current_firedeps.m_FireParticlesXForm));
