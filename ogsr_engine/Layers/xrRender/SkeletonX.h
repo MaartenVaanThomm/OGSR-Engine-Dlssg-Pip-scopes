@@ -99,10 +99,21 @@ public:
     // that the bones move together in the current pose). usedBones = every bone weighting
     // a disc vertex (for that check).
     bool PipLensFit(Fvector& c, Fvector& du, Fvector& dv, u16& bone, float& rms, float& maxRes, bool& rigid, xr_vector<u16>& usedBones);
-    // H5: GS-expansion bound over the glass triangles (bind space, see PipLensGsBound in
-    // SkeletonX.cpp): maxE = largest triangle-center offset from c, maxD = largest vertex
-    // distance from its own triangle's center. False when the mesh cannot be bounded.
-    bool PipLensGsBound(float& maxE, float& maxD, const Fvector& c);
+    // H5 + fix round 8 (J2): GS-expansion bound over the glass triangles (bind space,
+    // see PipLensGsBound in SkeletonX.cpp). passR bounds the plain positions of every
+    // non-body triangle (valid at any K); expE/expD bound the GS-expanded positions
+    // (valid only when expansionOk). Body triangles (any UV u > 1.5) never reach the
+    // PiP-sampling branch and are counted in nBody, not bounded. False when the mesh
+    // cannot be bounded (unusable index data, or an unbounded expansion with S > 1).
+    struct SPipLensGsBound
+    {
+        float expE = 0.f; // largest triangle-center offset from c (S-scaled separately)
+        float expD = 0.f; // largest vertex distance from its own triangle's center
+        float passR = 0.f; // largest plain vertex distance from c (all non-body triangles)
+        u32 nBody = 0, nPass = 0, nExp = 0, nUnstable = 0; // triangle classes, for the fit log
+        bool expansionOk = true; // false when a kept triangle has an unbounded expansion
+    };
+    bool PipLensGsBound(SPipLensGsBound& b, const Fvector& c);
     // Dopisuje pozycje wszystkich wierzcholkow w aktualnej pozie (przestrzen modelu).
     void PipGatherPosed(xr_vector<Fvector>& out);
     // Klucz danych wierzcholkow (wspolna pamiec modelu) i ich liczba.

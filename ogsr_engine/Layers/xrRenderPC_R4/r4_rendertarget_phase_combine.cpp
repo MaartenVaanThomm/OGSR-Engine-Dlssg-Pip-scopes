@@ -267,6 +267,7 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
                 // to the rect instead of shading the full frame.
                 PIX_EVENT(combine_tonemap);
                 RenderScreenTriangle(cmd_list, rt_Generic_combine_scope, s_combine->E[2]);
+                RImplementation.MarkPipScopeTargetWritten(); // J3: direct combine feeds the lens
             }
 
             {
@@ -294,12 +295,14 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
                 if (rt_Generic_combine_scope->dwWidth == rt_Generic_0->dwWidth && rt_Generic_combine_scope->dwHeight == rt_Generic_0->dwHeight)
                 {
                     HW.get_context(cmd_list.context_id)->CopyResource(rt_Generic_combine_scope->pSurface, rt_Generic_0->pSurface);
+                    RImplementation.MarkPipScopeTargetWritten(); // J3: copy feeds the lens
                 }
                 else
                 {
                     u_setrt(cmd_list, rt_Generic_combine_scope, nullptr, nullptr, nullptr, nullptr);
                     RImplementation.rmNormal(cmd_list);
                     RenderScreenTriangle(cmd_list, rt_Generic_combine_scope, s_temporal_resolve->E[0]);
+                    RImplementation.MarkPipScopeTargetWritten(); // J3: resolve feeds the lens
                 }
             }
     

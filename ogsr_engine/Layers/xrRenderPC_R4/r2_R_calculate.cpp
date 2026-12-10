@@ -498,25 +498,23 @@ bool PipTryTightLensBounds(bool allowTight, float rs, float pip_fov, float scope
     {
         const SPipLensDisc& disc = discs[d];
         const float s = 0.5f * disc.scaleK * disc.fit * disc.expMul; // H5: GS expansion
-        float u = 0.f, v = 0.f, pw = 0.f;
-        if (!project(disc.center, u, v, pw))
-            return leave(PipLensReason::NearPlane); // disc center behind the near plane, fall back
-        dx0[d] = dx1[d] = u;
-        dy0[d] = dy1[d] = v;
-        for (int i = 0; i < 32; ++i)
-        {
-            const float a = float(i) * (2.f * PI / 32.f);
-            Fvector p = disc.center;
-            p.x += (disc.axisU.x * cosf(a) + disc.axisV.x * sinf(a)) * s;
-            p.y += (disc.axisU.y * cosf(a) + disc.axisV.y * sinf(a)) * s;
-            p.z += (disc.axisU.z * cosf(a) + disc.axisV.z * sinf(a)) * s;
-            if (!project(p, u, v, pw))
-                return leave(PipLensReason::NearPlane); // disc crosses the near plane: projection unbounded, fall back
-            dx0[d] = _min(dx0[d], u);
-            dx1[d] = _max(dx1[d], u);
-            dy0[d] = _min(dy0[d], v);
-            dy1[d] = _max(dy1[d], v);
-        }
+        // J1: conservative 3D envelope. The expanded extent is a 3D radius around the
+        // center (off-plane vertices included), and an expanded vertex nearer the camera
+        // projects outside the flat in-plane ring, so project the bounding sphere of the
+        // drawn glass (exact in-plane ellipse radius, near side included) instead of
+        // ring samples. A sphere the projection cannot bound falls back to the formula.
+        const float eMax = PipLensEllipseMax(
+            disc.axisU.square_magnitude(), disc.axisV.square_magnitude(), disc.axisU.dotproduct(disc.axisV));
+        PipLensSphereUv sb;
+        if (!(eMax > 0.f) ||
+            !PipLensProjectSphere(H._11, H._21, H._31, H._41, H._12, H._22, H._32, H._42,
+                H._14, H._24, H._34, H._44,
+                disc.center.x, disc.center.y, disc.center.z, s * eMax, sb))
+            return leave(PipLensReason::NearPlane); // envelope crosses the near plane: projection unbounded, fall back
+        dx0[d] = sb.u0;
+        dx1[d] = sb.u1;
+        dy0[d] = sb.v0;
+        dy1[d] = sb.v1;
     }
 
     // Same weapon, same active lens set: visual pointers in stored order plus the weapon key
@@ -631,6 +629,7 @@ void CRender::RenderPipScopePass()
     g_pip_bench_snap.fov = g_3dss_pip_fov;
 
     m_bPipScopeReady = false;
+    m_bPipScopeTargetWritten = false; // J3: set only where the scope target is written
     m_bPipSunShadowsReady = false;
     m_bPipRainReady = false;
     m_bPipTightSunFrustum = false;
@@ -751,19 +750,8 @@ void CRender::RenderPipScopePass()
     TracyPlot("pip_lens_bounds_h", float(m_PipScissorRect.y2 - m_PipScissorRect.y1) / float(rh));
     TracyPlot("pip_lens_bounds_fallback", pip_tight_bounds ? 0.f : 1.f);
 
-    // H2: clamp rect for the lens shaders, published only when a completed tight pass
-    // feeds this frame's lens draw. Otherwise the sentinel stays: the shader samples
-    // exactly as before the clamp existed (cvar 0, formula frames, skipped PiP and
-    // legacy lenses). No CPU inset work runs when the clamp stays inactive.
-    if (ps_r_3dss_pip_opt_lens_bounds != 0 && pip_tight_bounds)
-    {
-        const float rwF = float(rw), rhF = float(rh);
-        const pipdlssg::PipLensUvRect clampRect = pipdlssg::PipLensClampInset(
-            float(m_PipScissorRect.x1) / rwF, float(m_PipScissorRect.y1) / rhF,
-            float(m_PipScissorRect.x2) / rwF, float(m_PipScissorRect.y2) / rhF, rwF, rhF);
-        g_pip_lens_clamp_rect_rt.set(clampRect.u0, clampRect.v0, clampRect.u1, clampRect.v1);
-    }
-
+    // J3: the clamp rect is published at the end of the pass (see below), only after
+    // the scope target was actually written. The H2 sentinel above stays until then.
     r_main.sync();
     r_main.reset_static_frame();
     HW.get_context(CHW::IMM_CTX_ID)->ClearState();
@@ -846,7 +834,24 @@ void CRender::RenderPipScopePass()
 
     m_bRenderingPipScope = false;
     m_bPipLightFrustum = false;
-    m_bPipScopeReady = true;
+    // J3: publish the clamp rect and the readiness only after the scope target has
+    // actually been written this frame (flag set in phase_combine at the copy / direct
+    // combine that feeds the lens). A Render() early return in between (ShouldSkipRender,
+    // first frame after reset) leaves the sentinel (clamp off) and PiP not ready.
+    // H2: the clamp rect is published only on completed tight passes; otherwise the
+    // sentinel stays and the shader samples exactly as before the clamp existed.
+    if (m_bPipScopeTargetWritten)
+    {
+        if (ps_r_3dss_pip_opt_lens_bounds != 0 && pip_tight_bounds)
+        {
+            const float rwF = float(rw), rhF = float(rh);
+            const pipdlssg::PipLensUvRect clampRect = pipdlssg::PipLensClampInset(
+                float(m_PipScissorRect.x1) / rwF, float(m_PipScissorRect.y1) / rhF,
+                float(m_PipScissorRect.x2) / rwF, float(m_PipScissorRect.y2) / rhF, rwF, rhF);
+            g_pip_lens_clamp_rect_rt.set(clampRect.u0, clampRect.v0, clampRect.u1, clampRect.v1);
+        }
+        m_bPipScopeReady = true;
+    }
 
     Device.fFOV = saved_fov;
     Device.mProject = saved_proj;

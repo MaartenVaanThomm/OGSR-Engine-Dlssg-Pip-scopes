@@ -4,10 +4,10 @@ Plan: [../SCOPE_OPTIMIZATION_PLAN.md](../SCOPE_OPTIMIZATION_PLAN.md). Phase 0 co
 
 ## Status (2026-12-10)
 
-- **Phases 0-3 done; phase 4 in progress.** Bench 1 found `lens_bounds` never running; fix rounds 4-5 fixed it (target met). Fix round 6 (shader-side clamp, user-approved) committed; fix round 7 committed (bench pending: GPU reserved by the user); **fix round 8 in progress** (re-check 7 findings, no game launch).
+- **Phases 0-3 done; phase 4 in progress.** Bench 1 found `lens_bounds` never running; fix rounds 4-5 fixed it (target met). Fix round 6 (shader-side clamp, user-approved) committed; fix round 7 committed (bench pending: GPU reserved by the user); fix round 8 committed; **fix round 9 in progress** (two radius fixes from re-check 8, no game launch); then bench + human A/B, no further review loop.
 - Branch `pip-scope-optimization`. Commits: `33bc22322` plan; `595774975` phase 0; `2892d9b38` `-start` launch fix; `9f760a2b9` compare-script CSV fix; `766fd44fe` bench screenshot-frame fix; `ff630c492` phase 1 docs; `ceabcf497` phase 2 (BOARD.md); `fe1801e2f` phase 3; `13cbc6f28` model-escalation rule; `42f2faab5` fix round 3; `99a546fc0` fix round 4 (+ research plan); fix round 5 = the commit that adds this version of the file (re-check 5 findings open). The `fork` remote is archived (push returns 403): commits are local only.
 - Baseline exe: `bin_x64\xrEngine.pipbase.exe` = build of `766fd44fe`, ReleaseTracyProfiler, SHA-256 prefix `ba97f50a3d704050`.
-- Optimized exe: `bin_x64\xrEngine.pipopt.exe` = phase 3 tree, ReleaseTracyProfiler (`CONFIGURATION_GA=ReleaseTracyProfiler`, `-t:Rebuild`), SHA-256 prefix `6ee30b9223f50587` (fix round 7, not benched; round 6 was `95d246756b110cb6`, round 5 was `3946ac17f59efe0e`, round 4 was `3a11133d96128263`, round 3 `767b8c3fdaa434c9`). Both local only (`bin_x64` is gitignored). Switching between Release and Tracy configs needs `-t:Rebuild` (intermediates are shared).
+- Optimized exe: `bin_x64\xrEngine.pipopt.exe` = phase 3 tree, ReleaseTracyProfiler (`CONFIGURATION_GA=ReleaseTracyProfiler`, `-t:Rebuild`), SHA-256 prefix `bb04f6fa313353db` (fix round 8, not benched; round 7 was `6ee30b9223f50587`, round 6 was `95d246756b110cb6`, round 5 was `3946ac17f59efe0e`, round 4 was `3a11133d96128263`, round 3 `767b8c3fdaa434c9`). Both local only (`bin_x64` is gitignored). Switching between Release and Tracy configs needs `-t:Rebuild` (intermediates are shared).
 
 ## Phase 3 outcome
 
@@ -80,6 +80,12 @@ Run `pip_run_opt_20261210_112912`: PiP cost **3.09 ms** (noise 0.11) vs 3.39 bas
 **Round 7** (`briefs/P3_FIX7.md`, `muse-spark-1.3` high): H1 clamped reads via `smp_rtlinear` + `SampleLevel 0` only when active; H2 sentinel rect `(0,0,-1,-1)` = clamp off except on completed tight passes; H3 tight path off with `r_3dss_pip_scissor 0` or a resized scope target (DLSS/FSR upscale, `r_3dss_scale_factor > 1`; GA DLAA is same-size); H4 not fixable pre-pass (A/B list); H5 fit-time CPU replica of the GS expansion (`PipGsMeshScale`, `PipGsLensCenter`); H6 `|2*power + zoomMul|`. Coordinator verified 91/91 tests, exe `6ee30b9223f50587`. **Bench not run**: user paused it (GPU needed for local AI); install holds the round 7 exe + shaders. Bench must confirm the tight path still runs on GA PSO (fallback near 0, no `InvalidFit`).
 
 **Re-check 7** (`briefs/P3_RECHECK7.md`, gpt-6.2-sol low): bug: eyecup override reuses `gsE` from the generic center; flat-ring projection of a 3D radius. Risks: one weight>4 triangle rejects the whole fit (also at `K <= 1.001`); rect/readiness published before the scope target is written; H4 lag (A/B). Fix round 8: `briefs/P3_FIX8.md` (J1-J3, no game launch).
+
+## Fix round 8 and re-check 8 (2026-12-10)
+
+**Round 8** (`briefs/P3_FIX8.md`, `muse-spark-1.3` high, no game launch): J1 eyecup center distance added to the expanded radius, sphere envelope projection (`PipLensEllipseMax`, `PipLensProjectSphere`, near plane -> formula); J2 body triangles skipped, passthrough bound `passR` cached separately (tight path now possible at `K <= 1.001`), per-fit log with triangle class counts; J3 rect + readiness published only after the scope target is written (`m_bPipScopeTargetWritten`). Coordinator verified 96/96 tests, exe `bb04f6fa313353db`.
+
+**Re-check 8** (`briefs/P3_RECHECK8.md`, gpt-6.2-sol low, declared last review round): bugs: bind-space `gsE/gsD/passR` vs HUD-world radius (bone scale > 1); expanded bound omits passthrough (near-zero-determinant) triangles. Risk: sphere corner-box slack and `InvalidFit` on GA PSO -> check in bench (rect w/h, `NearPlane`, `InvalidFit`, fit log unstable count, PiP GPU time). Fix round 9: `briefs/P3_FIX9.md` (K1-K2), coordinator verifies the diff itself instead of another re-check.
 
 ## After fix round 5: project write-up (user request, 2026-12-10)
 

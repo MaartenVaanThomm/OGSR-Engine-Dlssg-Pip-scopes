@@ -135,6 +135,7 @@ public:
     bool m_bFirstFrameAfterReset; // Determines weather the frame is the first after resetting device.
     bool m_bRenderingPipScope{};
     bool m_bPipScopeReady{};
+    bool m_bPipScopeTargetWritten{}; // J3: the scope target was written by this PiP pass (copy / direct combine)
     bool m_bPipSunShadowsReady{};
     bool m_bPipRainReady{};
     float m_fPipSavedFov{67.5f};
@@ -146,6 +147,7 @@ public:
     Irect m_PipScissorRect{};
     bool IsRenderingPipScope() const { return m_bRenderingPipScope; }
     bool IsPipScopeReady() const { return m_bPipScopeReady; }
+    void MarkPipScopeTargetWritten() { m_bPipScopeTargetWritten = true; } // J3: called where phase_combine writes the scope target
     const Fmatrix& GetPipSunInvFull() const { return m_mPipSunInvFull; }
     const Fmatrix& GetPipTightSunInvFull() const { return m_mPipTightSunInvFull; }
     bool UsePipTightSunFrustum() const { return m_bPipTightSunFrustum; }

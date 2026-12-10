@@ -602,3 +602,77 @@ TEST(PipLensGs, LensCenterReplicatesGsExtrapolation)
     const PipGsLensCenterResult bad = PipGsLensCenter(0.f, 0.f, std::nanf(""), 0.f, 0.f, 1.f);
     CHECK(!bad.ok);
 }
+
+// Fix round 8 (J1): the conservative 3D projection envelope and the in-plane ellipse radius.
+TEST(PipLensSphere, EllipseMaxCircleAndSkew)
+{
+    // Circle of radius 2: every direction reaches 2.
+    CHECK_NEAR(PipLensEllipseMax(4.f, 4.f, 0.f), 2.f, 1e-6);
+    // Perpendicular axes of length 3 and 2: the longer wins.
+    CHECK_NEAR(PipLensEllipseMax(9.f, 4.f, 0.f), 3.f, 1e-6);
+    // Collinear axes of length 2 and 1: cos/sin peak 90 deg apart, so sqrt(4 + 1).
+    CHECK_NEAR(PipLensEllipseMax(4.f, 1.f, 2.f), std::sqrt(5.f), 1e-6);
+    // Degenerate and invalid input: the caller falls back.
+    CHECK_EQ(PipLensEllipseMax(0.f, 0.f, 0.f), 0.f);
+    CHECK_EQ(PipLensEllipseMax(-1.f, 4.f, 0.f), 0.f);
+    CHECK_EQ(PipLensEllipseMax(std::nanf(""), 4.f, 0.f), 0.f);
+}
+
+TEST(PipLensSphere, CenteredSphereIsSymmetric)
+{
+    // u = 0.5 + 0.5 * x / z, v = 0.5 - 0.5 * y / z; sphere at (0,0,10) radius 1.
+    // w in [9, 11], so u1 = 0.5 + 0.5 * 1 / 9 and u0 mirrors it.
+    PipLensSphereUv out;
+    CHECK(PipLensProjectSphere(
+        1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f,
+        0.f, 0.f, 10.f, 1.f, out));
+    CHECK_NEAR(out.u0, 0.5 - 0.5 / 9.0, 1e-6);
+    CHECK_NEAR(out.u1, 0.5 + 0.5 / 9.0, 1e-6);
+    CHECK_NEAR(out.v0, 0.5 - 0.5 / 9.0, 1e-6);
+    CHECK_NEAR(out.v1, 0.5 + 0.5 / 9.0, 1e-6);
+}
+
+TEST(PipLensSphere, NearSideWidensPastFlatRing)
+{
+    // The J1 case: sphere radius 5 around (0,0,10) reaches u1 = 0.5 + 0.5*5/5 = 1,
+    // while the flat in-plane ring point (5,0,10) only reaches 0.75.
+    PipLensSphereUv out;
+    CHECK(PipLensProjectSphere(
+        1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f,
+        0.f, 0.f, 10.f, 5.f, out));
+    CHECK_NEAR(out.u1, 1.0, 1e-6);
+    CHECK(out.u1 > 0.75);
+}
+
+TEST(PipLensSphere, NearPlaneCrossingFails)
+{
+    PipLensSphereUv out;
+    // Sphere around (0,0,1) radius 2 reaches w = -1: must fall back.
+    CHECK(!PipLensProjectSphere(
+        1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f,
+        0.f, 0.f, 1.f, 2.f, out));
+    // Grazing the threshold is still a fallback (rule: never shrink the rect to pass).
+    CHECK(!PipLensProjectSphere(
+        1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f,
+        0.f, 0.f, 0.5f, 1.f, out));
+    // Degenerate and non-finite input fails too.
+    CHECK(!PipLensProjectSphere(
+        1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f,
+        0.f, 0.f, 10.f, 0.f, out));
+    CHECK(!PipLensProjectSphere(
+        1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f,
+        std::nanf(""), 0.f, 10.f, 1.f, out));
+}
+
+// Fix round 8 (J2): expanded-bound vs passthrough-bound selection.
+TEST(PipLensGs, BoundRadiusSelectsPassthrough)
+{
+    // At S == 1 (and on invalid scales) the plain-positions bound applies, even with
+    // an unbounded expansion recorded.
+    CHECK_NEAR(PipGsBoundRadius(1.3f, 0.2f, 5.f, 1.f), 1.3, 1e-6);
+    CHECK_NEAR(PipGsBoundRadius(1.3f, 0.2f, 5.f, std::nanf("")), 1.3, 1e-6);
+    CHECK_NEAR(PipGsBoundRadius(1.3f, 0.2f, 5.f, 0.5f), 1.3, 1e-6);
+    // Above 1 the validated expansion applies.
+    CHECK_NEAR(PipGsBoundRadius(1.3f, 0.2f, 0.5f, 2.f), 1.2, 1e-6);
+    CHECK_NEAR(PipGsBoundRadius(1.3f, 0.2f, 0.5f, 1.5f), 0.95, 1e-6);
+}

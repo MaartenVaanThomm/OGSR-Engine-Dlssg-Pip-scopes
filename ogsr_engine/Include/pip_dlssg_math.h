@@ -148,6 +148,74 @@ inline float PipLensChromaPadRt(float chromaPower, float fovDeg)
 // The shader does a plain clamp; the inset here keeps its min/max ordered even for a
 // sub-texel rect. At cvar 0 the input is the full (formula) PiP rect, so the shader
 // clamp is a no-op there apart from the half-texel edge inset.
+// ---------------------------------------------------------------------------------------------
+// Fix round 8 (J1): conservative 3D projection envelope for the tight bounds. The expanded
+// extent (gsE + S*gsD around the fit center, plus the plane residual folded into `fit`)
+// is a 3D radius: an expanded vertex can sit off the lens plane, nearer the camera, and
+// then projects outside the flat in-plane ring. The envelope below bounds the sphere
+// around the disc center instead and reports failure when it can cross the near plane
+// (the caller falls back to the formula).
+constexpr float kPipLensNearW = 1e-4f; // same clip-space w threshold as the engine project()
+// Largest radius of the ellipse {U * cos a + V * sin a}: the in-plane extent of the
+// drawn glass. uu/vv/uv are |U|^2, |V|^2 and U.V (HUD world units). Zero on invalid
+// input (the caller falls back).
+inline float PipLensEllipseMax(float uu, float vv, float uv)
+{
+    if (!std::isfinite(uu) || !std::isfinite(vv) || !std::isfinite(uv) || uu < 0.f || vv < 0.f)
+        return 0.f;
+    const float mid = 0.5f * (uu + vv);
+    const float half = 0.5f * (uu - vv);
+    const float disc = half * half + uv * uv;
+    if (!std::isfinite(disc) || disc < 0.f)
+        return 0.f;
+    return std::sqrt(std::max(mid + std::sqrt(disc), 0.f));
+}
+struct PipLensSphereUv
+{
+    float u0 = 0.f, u1 = 0.f, v0 = 0.f, v1 = 0.f;
+};
+// Conservative screen-UV bounds of the sphere around (cx, cy, cz) with `radius` under
+// the HUD projection (u/v numerator rows ru/rv and the w row rw passed explicitly).
+// The sphere image in (N, w) space sits inside the corner box, and N/w is monotonic in
+// each argument while w stays positive, so the min/max over the four corners provably
+// contain every sphere point. False when the box can reach w <= kPipLensNearW (the
+// sphere may cross the near plane): the caller falls back to the formula.
+inline bool PipLensProjectSphere(
+    float ru0, float ru1, float ru2, float ru3,
+    float rv0, float rv1, float rv2, float rv3,
+    float rw0, float rw1, float rw2, float rw3,
+    float cx, float cy, float cz, float radius, PipLensSphereUv& out)
+{
+    if (!(radius > 0.f) || !std::isfinite(cx) || !std::isfinite(cy) || !std::isfinite(cz))
+        return false;
+    const float nu = ru0 * cx + ru1 * cy + ru2 * cz + ru3;
+    const float nv = rv0 * cx + rv1 * cy + rv2 * cz + rv3;
+    const float w = rw0 * cx + rw1 * cy + rw2 * cz + rw3;
+    const float eu = radius * std::sqrt(ru0 * ru0 + ru1 * ru1 + ru2 * ru2);
+    const float ev = radius * std::sqrt(rv0 * rv0 + rv1 * rv1 + rv2 * rv2);
+    const float ew = radius * std::sqrt(rw0 * rw0 + rw1 * rw1 + rw2 * rw2);
+    if (!std::isfinite(nu) || !std::isfinite(nv) || !std::isfinite(w) ||
+        !std::isfinite(eu) || !std::isfinite(ev) || !std::isfinite(ew))
+        return false;
+    if (!(w - ew > kPipLensNearW))
+        return false;
+    const float ua = 0.5f + 0.5f * (nu - eu) / (w - ew);
+    const float ub = 0.5f + 0.5f * (nu - eu) / (w + ew);
+    const float uc = 0.5f + 0.5f * (nu + eu) / (w - ew);
+    const float ud = 0.5f + 0.5f * (nu + eu) / (w + ew);
+    const float va = 0.5f - 0.5f * (nv - ev) / (w - ew);
+    const float vb = 0.5f - 0.5f * (nv - ev) / (w + ew);
+    const float vc = 0.5f - 0.5f * (nv + ev) / (w - ew);
+    const float vd = 0.5f - 0.5f * (nv + ev) / (w + ew);
+    if (!std::isfinite(ua) || !std::isfinite(ub) || !std::isfinite(uc) || !std::isfinite(ud) ||
+        !std::isfinite(va) || !std::isfinite(vb) || !std::isfinite(vc) || !std::isfinite(vd))
+        return false;
+    out.u0 = std::min(std::min(ua, ub), std::min(uc, ud));
+    out.u1 = std::max(std::max(ua, ub), std::max(uc, ud));
+    out.v0 = std::min(std::min(va, vb), std::min(vc, vd));
+    out.v1 = std::max(std::max(va, vb), std::max(vc, vd));
+    return true;
+}
 inline PipLensUvRect PipLensClampInset(float u0, float v0, float u1, float v1, float texW, float texH)
 {
     const float hx = (texW > 0.f && std::isfinite(texW)) ? 0.5f / texW : 0.f;
@@ -485,6 +553,17 @@ inline PipGsLensCenterResult PipGsLensCenter(float u0x, float u0y, float u1x, fl
     r.w1 = w1;
     r.w2 = w2;
     return r;
+}
+// Fix round 8 (J2): expanded-bound vs passthrough-bound selection. At meshScale <= 1
+// the GS passes every triangle through unscaled (3dss_reticle.gs / susat likewise),
+// so the plain-positions bound applies even when the expansion analysis failed; above
+// 1 the caller passes a validated expansion. A non-positive or non-finite scale counts
+// as passthrough: never an expansion the CPU verified.
+inline float PipGsBoundRadius(float passR, float expE, float expD, float meshScale)
+{
+    if (!(meshScale > 1.f))
+        return passR;
+    return expE + meshScale * expD;
 }
 
 // ---------------------------------------------------------------------------------------------
