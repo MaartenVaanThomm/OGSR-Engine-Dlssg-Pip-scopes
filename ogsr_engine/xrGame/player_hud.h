@@ -315,7 +315,7 @@ public:
     // props
     u32 m_upd_firedeps_frame;
 
-    attachable_hud_item(player_hud* pparent) : m_parent(pparent), m_upd_firedeps_frame(u32(-1)) {}
+    attachable_hud_item(player_hud* pparent) : m_parent(pparent), m_upd_firedeps_frame(u32(-1)) { m_item_sway_world.identity(); }
     ~attachable_hud_item();
 
     void load(const shared_str& sect_name);
@@ -375,16 +375,30 @@ public:
     }
 
     void calc_transform(u16 attach_slot_idx, const Fmatrix& offset, Fmatrix& result);
-    // B1: copy the slot sway tag into the attached item, alongside its m_item_transform
+    // B1: which primary transform an attached item derives from (mirrored by sync_item_sway;
+    // without separated hands every item transform derives from m_transform)
+    bool item_uses_first_transform(u16 attach_slot_idx) const
+    {
+        const attachable_hud_item* att = (attach_slot_idx < 2) ? m_attached_items[attach_slot_idx] : nullptr;
+        return !(att && (att->m_has_separated_hands || script_anim_item_model));
+    }
+    // B1: copy the sway tag of the matrix calc_transform used into the attached item,
+    // alongside its m_item_transform
     void sync_item_sway(u16 attach_slot_idx)
     {
-        if (attach_slot_idx < 2)
+        if (attach_slot_idx >= 2)
+            return;
+        if (attachable_hud_item* att = attached_item(attach_slot_idx))
         {
-            if (attachable_hud_item* att = attached_item(attach_slot_idx))
+            // B1: only copy the matrix when the tag is set (the matrices start as identity)
+            const u16 tag_slot = item_uses_first_transform(attach_slot_idx) ? 0 : attach_slot_idx;
+            if (m_transform_swayed[tag_slot])
             {
-                att->m_item_sway_world.set(m_transform_sway[attach_slot_idx]);
-                att->m_item_swayed = m_transform_swayed[attach_slot_idx];
+                att->m_item_sway_world.set(m_transform_sway[tag_slot]);
+                att->m_item_swayed = true;
             }
+            else
+                att->m_item_swayed = false;
         }
     }
     void tune(const Ivector& values);

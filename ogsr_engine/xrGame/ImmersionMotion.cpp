@@ -194,8 +194,10 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
 
     // Detect level change, save load, actor respawn/recreate or teleport -> clean re-init without impulse spike.
     // The actor pointer catches same-level quick loads that reuse the actor ID within metres and frames (S6).
+    // A skipped hook frame (short third-person/holder excursion, quickload) leaves stale samples behind,
+    // so re-seed instead of differentiating across the gap.
     const bool need_reinit = !m_initialized || (actor != m_last_actor_ptr) || (actor->ID() != m_last_actor_id) || (cur_pos.distance_to_sqr(m_prev_pos) > 6.25f) ||
-        (Device.dwFrame > m_last_cam_frame + 12);
+        (Device.dwFrame > m_last_cam_frame + 1);
 
     if (need_reinit)
     {
@@ -273,7 +275,32 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
         const float a_acc = EmaAlpha(rdt, 0.050f);
         m_local_accel_ema.lerp(m_local_accel_ema, raw_accel, a_acc);
 
-        // 3. Landing & crouch transition detection (smooth velocity impulses, zero hard snaps)
+        // 3. Smooth ADS & UI attenuation factors (critical for True PiP Scopes eyebox stability!).
+        // Computed before the impulses so one-shot kicks use the same ADS attenuation as the targets (S2).
+        float target_ads = actor->IsZoomAimingMode() ? 1.f : 0.f;
+        bool is_3dss_pip_scope = false;
+        if (const auto* wpn = smart_cast<const CWeapon*>(actor->inventory().ActiveItem()))
+        {
+            const float zf = wpn->GetZRotatingFactor();
+            if (zf > target_ads)
+                target_ads = zf;
+            if (wpn->IsZoomed() && target_ads < 0.01f)
+                target_ads = 1.f;
+            is_3dss_pip_scope = wpn->IsScopeAttached() && wpn->Is3dssEnabled();
+        }
+        // Track fast when entering ADS (instant eyebox stabilization), smooth when leaving
+        const float ads_tau = (target_ads > m_ads_blend) ? 0.025f : 0.08f;
+        m_ads_blend += (target_ads - m_ads_blend) * EmaAlpha(rdt, ads_tau);
+        clamp(m_ads_blend, 0.f, 1.f);
+
+        // S8: a dialog owning the cursor stills the hands completely, not to 15%
+        const float ui_tgt = ui_open ? 0.f : 1.0f;
+        m_ui_blend += (ui_tgt - m_ui_blend) * EmaAlpha(rdt, 0.06f);
+
+        const float ads_keep = is_3dss_pip_scope ? 0.f : ReadImmersionFloat(g_immersion_ads_keep, 0.0f, 0.0f, 0.35f);
+        const float cam_ads_mult = 1.f - SmoothStep01(0.0f, 0.85f, m_ads_blend) * (1.f - ads_keep);
+
+        // 4. Landing & crouch transition detection (smooth velocity impulses, zero hard snaps)
         auto* mv = actor->character_physics_support() ? actor->character_physics_support()->movement() : nullptr;
         const bool in_air = mv ? (mv->Environment() == CPHMovementControl::peInAir) : ((mstate & (mcFall | mcJump)) != 0);
         const bool on_ladder = mv && (mv->Environment() == CPHMovementControl::peAtWall);
@@ -281,8 +308,9 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
         const bool is_crouch = (mstate & mcCrouch) != 0;
 
         // S2: one-shot kicks scale with the user scales -- 0 means no kick, not the same kick.
-        // Roll kicks additionally respect g_immersion_wpn_roll 0.
-        const float cam_imp = ReadImmersionFloat(g_immersion_cam_scale, 1.0f, 0.f, 2.5f);
+        // Roll kicks additionally respect g_immersion_wpn_roll 0. Camera kicks use the same ADS
+        // attenuation as the continuous targets (computed above).
+        const float cam_imp = ReadImmersionFloat(g_immersion_cam_scale, 1.0f, 0.f, 2.5f) * cam_ads_mult;
         const float wpn_imp = ReadImmersionFloat(g_immersion_wpn_scale, 1.0f, 0.f, 2.5f);
         const float roll_imp = wpn_imp * ReadImmersionFloat(g_immersion_wpn_roll, 1.0f, 0.f, 2.5f);
 
@@ -356,31 +384,8 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
         m_prev_landing = is_landing;
         m_prev_crouch = is_crouch;
 
-        // 4. Smooth ADS & UI attenuation factors (critical for True PiP Scopes eyebox stability!)
-        float target_ads = actor->IsZoomAimingMode() ? 1.f : 0.f;
-        bool is_3dss_pip_scope = false;
-        if (const auto* wpn = smart_cast<const CWeapon*>(actor->inventory().ActiveItem()))
-        {
-            const float zf = wpn->GetZRotatingFactor();
-            if (zf > target_ads)
-                target_ads = zf;
-            if (wpn->IsZoomed() && target_ads < 0.01f)
-                target_ads = 1.f;
-            is_3dss_pip_scope = wpn->IsScopeAttached() && wpn->Is3dssEnabled();
-        }
-        // Track fast when entering ADS (instant eyebox stabilization), smooth when leaving
-        const float ads_tau = (target_ads > m_ads_blend) ? 0.025f : 0.08f;
-        m_ads_blend += (target_ads - m_ads_blend) * EmaAlpha(rdt, ads_tau);
-        clamp(m_ads_blend, 0.f, 1.f);
-
-        // S8: a dialog owning the cursor stills the hands completely, not to 15%
-        const float ui_tgt = ui_open ? 0.f : 1.0f;
-        m_ui_blend += (ui_tgt - m_ui_blend) * EmaAlpha(rdt, 0.06f);
-
         // 5. Step camera 2nd-order springs
         const float c_stiff = ReadImmersionFloat(g_immersion_cam_stiffness, 1.0f, 0.4f, 2.5f);
-        const float ads_keep = is_3dss_pip_scope ? 0.f : ReadImmersionFloat(g_immersion_ads_keep, 0.0f, 0.0f, 0.35f);
-        const float cam_ads_mult = 1.f - SmoothStep01(0.0f, 0.85f, m_ads_blend) * (1.f - ads_keep);
         const float cam_scale = ReadImmersionFloat(g_immersion_cam_scale, 1.0f, 0.f, 2.5f) * cam_ads_mult;
 
         // Horizon roll: responsive mouse turn banking + strafe lean (extra physical presence when unarmed)
@@ -477,14 +482,14 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
 
     const float cdt = clampr(Device.fTimeDelta, 0.0005f, 0.05f);
 
-    // Detect zoom factor and whether an active 3D True PiP scope is mounted
+    // Detect zoom factor and whether an active 3D True PiP scope is mounted.
+    // B2: for weapons the interpolated zoom-rotation factor is the only source (the same one
+    // HudItem uses for aim blending), so fade-in and fade-out stay continuous; boolean seeds snap.
     float zoom_f = actor->IsZoomAimingMode() ? 1.f : 0.f;
     bool is_pip_scope = false;
     if (const auto* wpn = smart_cast<const CWeapon*>(item))
     {
-        zoom_f = _max(zoom_f, wpn->GetZRotatingFactor());
-        if (wpn->IsZoomed() && zoom_f < 0.01f)
-            zoom_f = 1.f;
+        zoom_f = wpn->GetZRotatingFactor();
         is_pip_scope = wpn->IsScopeAttached() && wpn->Is3dssEnabled();
     }
     const float z = SmoothStep01(0.0f, 0.85f, zoom_f);
@@ -656,12 +661,15 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         return r;
     };
 
-    const Fvector ads_sep_piv = S.has_aim_pivot ? ConjPivot(Fvector{S.aim_pivot.x, S.aim_pivot.y, 0.24f}) : Fvector{0.08f, -0.02f, 0.24f};
-    const Fvector ads_roll_piv = S.has_aim_pivot ? ConjPivot(Fvector{S.aim_pivot.x, S.aim_pivot.y, 0.32f}) : Fvector{0.08f, -0.02f, 0.32f};
+    // S4: slot 1 is the left hand -- mirror the right-hand hip pivots on X, otherwise a detector
+    // swings in an arc around the right-hand bore. Per-item ADS pivots already carry their own side.
+    const float mirror_x = (slot == 1) ? -1.f : 1.f;
+    const Fvector ads_sep_piv = S.has_aim_pivot ? ConjPivot(Fvector{S.aim_pivot.x, S.aim_pivot.y, 0.24f}) : Fvector{0.08f * mirror_x, -0.02f, 0.24f};
+    const Fvector ads_roll_piv = S.has_aim_pivot ? ConjPivot(Fvector{S.aim_pivot.x, S.aim_pivot.y, 0.32f}) : Fvector{0.08f * mirror_x, -0.02f, 0.32f};
 
     Fvector sep_pivot{}, roll_pivot{};
-    sep_pivot.lerp(Fvector{0.06f, -0.08f, 0.24f}, ads_sep_piv, z);
-    roll_pivot.lerp(Fvector{0.095f, -0.055f, 0.36f}, ads_roll_piv, z);
+    sep_pivot.lerp(Fvector{0.06f * mirror_x, -0.08f, 0.24f}, ads_sep_piv, z);
+    roll_pivot.lerp(Fvector{0.095f * mirror_x, -0.055f, 0.36f}, ads_roll_piv, z);
 
     // 1. Yaw + Pitch + XYZ separation
     Fmatrix M_sep, tmp;

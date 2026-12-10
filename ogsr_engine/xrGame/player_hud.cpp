@@ -740,6 +740,8 @@ player_hud::player_hud()
 {
     m_transform.identity();
     m_transform_2.identity();
+    m_transform_sway[0].identity();
+    m_transform_sway[1].identity();
 
     script_anim_part = u8(-1);
     script_anim_offset_factor = 0.f;
@@ -1058,6 +1060,20 @@ void player_hud::update(const Fmatrix& cam_trans)
         m_transform_swayed[1] = false;
     }
 
+    // B1: with a single attached item the other primary matrix is built from the same trans,
+    // so it carries the same sway: left-only puts slot-1 sway into m_transform (trans = trans_2),
+    // right-only puts slot-0 sway into m_transform_2 (trans_2 = trans).
+    if (!m_attached_items[0] && m_attached_items[1])
+    {
+        m_transform_sway[0].set(m_transform_sway[1]);
+        m_transform_swayed[0] = m_transform_swayed[1];
+    }
+    else if (m_attached_items[0] && !m_attached_items[1])
+    {
+        m_transform_sway[1].set(m_transform_sway[0]);
+        m_transform_swayed[1] = m_transform_swayed[0];
+    }
+
     {
         // override hand offset for single hand animation
         if (script_anim_part == 2 || (script_anim_part && !m_attached_items[0] && !m_attached_items[1]))
@@ -1085,14 +1101,16 @@ void player_hud::update(const Fmatrix& cam_trans)
             {
                 trans_b.inertion(trans, script_anim_offset_factor);
                 trans = trans_b;
-                // B1: blended with the raw trans_b, so this is no longer exactly the tagged sway
+                // B1: blended with the raw trans_b, so this is no longer exactly the tagged sway;
+                // the shot uses the visible pair while blending.
                 m_transform_swayed[0] = false;
             }
             else
             {
                 trans_b.inertion(trans_2, script_anim_offset_factor);
                 trans_2 = trans_b;
-                // B1: blended with the raw trans_b, so this is no longer exactly the tagged sway
+                // B1: blended with the raw trans_b, so this is no longer exactly the tagged sway;
+                // the shot uses the visible pair while blending.
                 m_transform_swayed[1] = false;
             }
         }
@@ -1496,9 +1514,9 @@ void player_hud::detach_item(CHudItem* item)
 
 void player_hud::calc_transform(u16 attach_slot_idx, const Fmatrix& offset, Fmatrix& result)
 {
-    bool hasHands = m_attached_items[attach_slot_idx] && m_attached_items[attach_slot_idx]->m_has_separated_hands;
-
-    if (hasHands || script_anim_item_model)
+    // B1: the first-transform condition lives in item_uses_first_transform so sync_item_sway
+    // copies the tag of the matrix actually used here.
+    if (!item_uses_first_transform(attach_slot_idx))
     {
         IKinematics* kin = (attach_slot_idx == 0) ? m_model->dcast_PKinematics() : m_model_2->dcast_PKinematics();
         Fmatrix ancor_m = kin->LL_GetTransform(m_ancors.at(attach_slot_idx));
