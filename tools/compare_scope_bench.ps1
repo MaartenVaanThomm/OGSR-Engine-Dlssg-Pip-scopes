@@ -129,6 +129,17 @@ foreach ($p in $summaryProblems) { Info "WARNING: $p" }
 # GPU export (-g): header "name,src_file,Time from start of program,GPU execution time", one row
 # per event; mean per zone name is aggregated here. Both converted ns -> ms.
 
+# tracy-csvexport does not quote fields, and zone names can contain commas (C++ templates,
+# e.g. "xr_fixed_map<float,...>::resize"). The name is always column 0 and no other column
+# contains a comma, so merge the surplus leading pieces back into the name.
+function Split-TracyRow([string]$Line, [int]$ColumnCount) {
+    $cols = $Line -split ','
+    $extra = $cols.Count - $ColumnCount
+    if ($extra -le 0) { return ,$cols }
+    $name = ($cols[0..$extra]) -join ','
+    return ,(@($name) + $cols[($extra + 1)..($cols.Count - 1)])
+}
+
 function Get-CpuZoneMeans([string]$CsvPath) {
     if (-not $CsvPath -or -not (Test-Path -LiteralPath $CsvPath)) { return $null }
     Info "tracy cpu csv: $CsvPath"
@@ -141,7 +152,7 @@ function Get-CpuZoneMeans([string]$CsvPath) {
     $result = @{}
     foreach ($line in $lines[1..($lines.Count - 1)]) {
         if ([string]::IsNullOrWhiteSpace($line)) { continue }
-        $cols = $line -split ','
+        $cols = Split-TracyRow $line $header.Count
         if ($cols.Count -le [Math]::Max($nameIdx, $meanIdx)) { continue }
         $name = $cols[$nameIdx].Trim().Trim('"')
         $ns = [double]::Parse($cols[$meanIdx].Trim().Trim('"'), [System.Globalization.CultureInfo]::InvariantCulture)
@@ -162,7 +173,7 @@ function Get-GpuZoneMeans([string]$CsvPath) {
     $sum = @{}; $cnt = @{}
     foreach ($line in $lines[1..($lines.Count - 1)]) {
         if ([string]::IsNullOrWhiteSpace($line)) { continue }
-        $cols = $line -split ','
+        $cols = Split-TracyRow $line $header.Count
         if ($cols.Count -le [Math]::Max($nameIdx, $execIdx)) { continue }
         $name = $cols[$nameIdx].Trim().Trim('"')
         $ns = [double]::Parse($cols[$execIdx].Trim().Trim('"'), [System.Globalization.CultureInfo]::InvariantCulture)
