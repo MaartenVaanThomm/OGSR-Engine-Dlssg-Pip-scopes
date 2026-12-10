@@ -45,18 +45,52 @@ public:
     // Called from CActor::cam_Update() strictly BEFORE C->Update(point, dangle) and Device.OnCameraUpdated(true)
     void UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, float dt, Fvector& point, Fvector& dangle);
 
-    // Called from CHudItem::UpdateHudAdditional() once per frame (need_update_collision == true)
-    void UpdateAndApplyWeapon(CHudItem* item, const CActor* actor, Fmatrix& trans);
+    // Steps the sway springs for the HUD slot holding `item` (called from CHudItem::UpdateHudAdditional
+    // once per frame). B1: this deliberately does NOT touch `trans` -- the sway is kept out of the fire
+    // dependencies (setup_firedeps / get_LastFD / get_LastShootPoint) and the near-wall collision ray, so
+    // hip-fire with hard crosshair still goes to screen centre. The cached world-space sway is applied to
+    // the rendered HUD only, via ApplySway().
+    void UpdateWeapon(CHudItem* item, CActor* actor, const Fmatrix& trans);
+
+    // Marks the slot holding `item` sway-free for this frame (per-item opt-outs: allow_inertion /
+    // zoom_inertion_allow, CPda / CMissile -- S8). Springs are kept, so re-allowing is snap-free.
+    void ClearWeapon(const CHudItem* item);
+
+    // Premultiplies the cached world-space sway onto a render matrix (no-op when the slot has no valid
+    // sway: suppressed, opted out, or fully faded PiP zoom -- the last one is exactly identity, B2).
+    void ApplySway(const CHudItem* item, Fmatrix& m) const;
 
 private:
     CImmersionMotion() = default;
 
+    // True HUD slot (0/1) currently holding `item`, or -1 when detached / player_hud unavailable
+    int SlotForItem(const CHudItem* item) const;
+
+    // Per-slot weapon sway state (S4: slots no longer share springs, pivots or stride phase)
+    struct SWeaponSlot
+    {
+        SImmersionSpring yaw;
+        SImmersionSpring pitch;
+        SImmersionSpring roll;
+        SImmersionSpring x;
+        SImmersionSpring y;
+        SImmersionSpring z;
+        u32 last_frame{u32(-1)};
+        u16 last_item_id{u16(-1)};
+        Fvector aim_pivot{0.08f, -0.02f, 0.30f};
+        Fvector aim_rot{};
+        bool has_aim_pivot{false};
+        float stride_phase{0.f};
+        Fmatrix sway_world;
+        bool sway_valid{false};
+    };
+    SWeaponSlot m_wpn[2];
+
     // Frame / continuity tracking
     bool m_initialized{false};
     u32 m_last_cam_frame{0};
-    u32 m_last_wpn_frame{0};
+    const CActor* m_last_actor_ptr{nullptr};
     u16 m_last_actor_id{u16(-1)};
-    u16 m_last_wpn_id{u16(-1)};
 
     // Previous kinematic state
     float m_prev_yaw{0.f};
@@ -67,6 +101,7 @@ private:
     bool m_prev_crouch{false};
     bool m_prev_landing{false};
     float m_peak_air_down_speed{0.f};
+    bool m_landing_armed{false}; // S3: single landing edge, disarmed on first trigger
 
     // Low-pass filtered kinematic inputs (removes micro-jitter for DLSS-G Optical Flow)
     float m_yaw_vel_ema{0.f};
@@ -76,17 +111,10 @@ private:
     float m_ads_blend{0.f};
     float m_ui_blend{1.f};
 
-    // Camera 2nd-order springs (roll, pitch, vertical mass dip, forward/back braking surge)
+    // Camera 2nd-order springs (roll, pitch, vertical mass dip, forward/back braking surge, lateral sway)
     SImmersionSpring m_cam_roll;
     SImmersionSpring m_cam_pitch;
     SImmersionSpring m_cam_y;
     SImmersionSpring m_cam_surge;
-
-    // Weapon hipfire separation 2nd-order springs (yaw, pitch, roll, local XYZ)
-    SImmersionSpring m_wpn_yaw;
-    SImmersionSpring m_wpn_pitch;
-    SImmersionSpring m_wpn_roll;
-    SImmersionSpring m_wpn_x;
-    SImmersionSpring m_wpn_y;
-    SImmersionSpring m_wpn_z;
+    SImmersionSpring m_cam_lat;
 };
