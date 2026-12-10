@@ -174,26 +174,13 @@ struct PipLensSphereUv
 {
     float u0 = 0.f, u1 = 0.f, v0 = 0.f, v1 = 0.f;
 };
-// Conservative screen-UV bounds of the sphere around (cx, cy, cz) with `radius` under
-// the HUD projection (u/v numerator rows ru/rv and the w row rw passed explicitly).
-// The sphere image in (N, w) space sits inside the corner box, and N/w is monotonic in
-// each argument while w stays positive, so the min/max over the four corners provably
-// contain every sphere point. False when the box can reach w <= kPipLensNearW (the
-// sphere may cross the near plane): the caller falls back to the formula.
-inline bool PipLensProjectSphere(
-    float ru0, float ru1, float ru2, float ru3,
-    float rv0, float rv1, float rv2, float rv3,
-    float rw0, float rw1, float rw2, float rw3,
-    float cx, float cy, float cz, float radius, PipLensSphereUv& out)
+// Corner box of the (N, w) image of a convex set around (nu, nv, w) with per-row
+// half-extents (eu, ev, ew). N/w is monotonic in each argument while w stays
+// positive, so the min/max over the four corners provably contain every point.
+// False when the box can reach w <= kPipLensNearW (the set may cross the near
+// plane): the caller falls back to the formula. `out` is written only on success.
+inline bool PipLensCornerBox(float nu, float nv, float w, float eu, float ev, float ew, PipLensSphereUv& out)
 {
-    if (!(radius > 0.f) || !std::isfinite(cx) || !std::isfinite(cy) || !std::isfinite(cz))
-        return false;
-    const float nu = ru0 * cx + ru1 * cy + ru2 * cz + ru3;
-    const float nv = rv0 * cx + rv1 * cy + rv2 * cz + rv3;
-    const float w = rw0 * cx + rw1 * cy + rw2 * cz + rw3;
-    const float eu = radius * std::sqrt(ru0 * ru0 + ru1 * ru1 + ru2 * ru2);
-    const float ev = radius * std::sqrt(rv0 * rv0 + rv1 * rv1 + rv2 * rv2);
-    const float ew = radius * std::sqrt(rw0 * rw0 + rw1 * rw1 + rw2 * rw2);
     if (!std::isfinite(nu) || !std::isfinite(nv) || !std::isfinite(w) ||
         !std::isfinite(eu) || !std::isfinite(ev) || !std::isfinite(ew))
         return false;
@@ -215,6 +202,110 @@ inline bool PipLensProjectSphere(
     out.v0 = std::min(std::min(va, vb), std::min(vc, vd));
     out.v1 = std::max(std::max(va, vb), std::max(vc, vd));
     return true;
+}
+// Conservative screen-UV bounds of the sphere around (cx, cy, cz) with `radius` under
+// the HUD projection (u/v numerator rows ru/rv and the w row rw passed explicitly).
+// The sphere image in (N, w) space sits inside the corner box (see PipLensCornerBox).
+// False when the box can reach w <= kPipLensNearW (the sphere may cross the near
+// plane): the caller falls back to the formula.
+inline bool PipLensProjectSphere(
+    float ru0, float ru1, float ru2, float ru3,
+    float rv0, float rv1, float rv2, float rv3,
+    float rw0, float rw1, float rw2, float rw3,
+    float cx, float cy, float cz, float radius, PipLensSphereUv& out)
+{
+    if (!(radius > 0.f) || !std::isfinite(cx) || !std::isfinite(cy) || !std::isfinite(cz))
+        return false;
+    const float nu = ru0 * cx + ru1 * cy + ru2 * cz + ru3;
+    const float nv = rv0 * cx + rv1 * cy + rv2 * cz + rv3;
+    const float w = rw0 * cx + rw1 * cy + rw2 * cz + rw3;
+    const float eu = radius * std::sqrt(ru0 * ru0 + ru1 * ru1 + ru2 * ru2);
+    const float ev = radius * std::sqrt(rv0 * rv0 + rv1 * rv1 + rv2 * rv2);
+    const float ew = radius * std::sqrt(rw0 * rw0 + rw1 * rw1 + rw2 * rw2);
+    return PipLensCornerBox(nu, nv, w, eu, ev, ew, out);
+}
+// Fix round 10 (L1): conservative screen-UV bounds of a lens slab under the HUD
+// projection (same row convention as PipLensProjectSphere): an in-plane disc of
+// radius `rDisc` around (cx, cy, cz) in the lens plane spanned by the glass axes
+// (aux, auy, auz) / (avx, avy, avz), plus an off-plane half-thickness `thick` along
+// the lens normal. The drawn glass of a planar, face-on lens has almost no depth
+// extent, so this drops the sphere envelope's depth inflation while still bounding
+// tilted glass and tube walls through `thick`.
+//
+// The per-row support of the slab is e_row = rDisc * |(row.û, row.v̂)| + thick *
+// |row.n|, where (û, v̂, n) is an orthonormal basis of the lens plane (û along
+// axisU, n along axisU x axisV, v̂ = n x û); the in-plane norm is basis-independent
+// (it is the length of the row's in-plane projection), so any orthonormal basis of
+// the same plane gives the same bound. The slab image in (N, w) space sits inside
+// the corner box (see PipLensCornerBox). False when no bound can be proven:
+// non-positive or non-finite radius, negative (missing) or non-finite thickness,
+// degenerate (parallel or zero-length) or non-finite axes, or the box reaching
+// w <= kPipLensNearW. The caller keeps the sphere envelope or the formula then,
+// never a smaller rect.
+inline bool PipLensProjectSlab(
+    float ru0, float ru1, float ru2, float ru3,
+    float rv0, float rv1, float rv2, float rv3,
+    float rw0, float rw1, float rw2, float rw3,
+    float cx, float cy, float cz, float rDisc, float thick,
+    float aux, float auy, float auz, float avx, float avy, float avz,
+    PipLensSphereUv& out)
+{
+    if (!(rDisc > 0.f) || !(thick >= 0.f) || !std::isfinite(thick))
+        return false;
+    if (!std::isfinite(cx) || !std::isfinite(cy) || !std::isfinite(cz) ||
+        !std::isfinite(aux) || !std::isfinite(auy) || !std::isfinite(auz) ||
+        !std::isfinite(avx) || !std::isfinite(avy) || !std::isfinite(avz))
+        return false;
+    const float ulen2 = aux * aux + auy * auy + auz * auz;
+    if (!(ulen2 > 0.f) || !std::isfinite(ulen2))
+        return false;
+    const float vlen2 = avx * avx + avy * avy + avz * avz;
+    if (!(vlen2 > 0.f) || !std::isfinite(vlen2))
+        return false;
+    const float ulen = std::sqrt(ulen2);
+    // û along axisU.
+    const float uh0 = aux / ulen, uh1 = auy / ulen, uh2 = auz / ulen;
+    // n along axisU x axisV. The sine of the axis angle must clear 1e-3: a
+    // near-parallel pair spans no stable plane (a 1-ulp cross product of exactly
+    // parallel axes points anywhere), so the slab has no proven normal there and
+    // the caller keeps the sphere envelope instead.
+    const float nx = auy * avz - auz * avy;
+    const float ny = auz * avx - aux * avz;
+    const float nz = aux * avy - auy * avx;
+    const float nlen2 = nx * nx + ny * ny + nz * nz;
+    if (!(nlen2 > ulen2 * vlen2 * 1e-6f) || !std::isfinite(nlen2))
+        return false;
+    const float nlen = std::sqrt(nlen2);
+    const float nh0 = nx / nlen, nh1 = ny / nlen, nh2 = nz / nlen;
+    // v̂ = n x û (unit: n and û are orthonormal).
+    const float vh0 = nh1 * uh2 - nh2 * uh1;
+    const float vh1 = nh2 * uh0 - nh0 * uh2;
+    const float vh2 = nh0 * uh1 - nh1 * uh0;
+    if (!std::isfinite(uh0) || !std::isfinite(uh1) || !std::isfinite(uh2) ||
+        !std::isfinite(vh0) || !std::isfinite(vh1) || !std::isfinite(vh2) ||
+        !std::isfinite(nh0) || !std::isfinite(nh1) || !std::isfinite(nh2))
+        return false;
+    const float nu = ru0 * cx + ru1 * cy + ru2 * cz + ru3;
+    const float nv = rv0 * cx + rv1 * cy + rv2 * cz + rv3;
+    const float w = rw0 * cx + rw1 * cy + rw2 * cz + rw3;
+    // Per-row support of the slab: in-plane disc radius times the row's in-plane
+    // length, plus the half-thickness times the row's off-plane component.
+    const float ruu = ru0 * uh0 + ru1 * uh1 + ru2 * uh2;
+    const float ruv = ru0 * vh0 + ru1 * vh1 + ru2 * vh2;
+    const float run = ru0 * nh0 + ru1 * nh1 + ru2 * nh2;
+    const float rvu = rv0 * uh0 + rv1 * uh1 + rv2 * uh2;
+    const float rvv = rv0 * vh0 + rv1 * vh1 + rv2 * vh2;
+    const float rvn = rv0 * nh0 + rv1 * nh1 + rv2 * nh2;
+    const float rwu = rw0 * uh0 + rw1 * uh1 + rw2 * uh2;
+    const float rwv = rw0 * vh0 + rw1 * vh1 + rw2 * vh2;
+    const float rwn = rw0 * nh0 + rw1 * nh1 + rw2 * nh2;
+    const float eui = std::sqrt(ruu * ruu + ruv * ruv);
+    const float evi = std::sqrt(rvu * rvu + rvv * rvv);
+    const float ewi = std::sqrt(rwu * rwu + rwv * rwv);
+    const float eu = rDisc * eui + thick * std::fabs(run);
+    const float ev = rDisc * evi + thick * std::fabs(rvn);
+    const float ew = rDisc * ewi + thick * std::fabs(rwn);
+    return PipLensCornerBox(nu, nv, w, eu, ev, ew, out);
 }
 inline PipLensUvRect PipLensClampInset(float u0, float v0, float u1, float v1, float texW, float texH)
 {

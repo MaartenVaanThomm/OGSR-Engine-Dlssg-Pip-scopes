@@ -808,12 +808,35 @@ bool CSkeletonX::PipLensFit(Fvector& c, Fvector& du, Fvector& dv, u16& bone, flo
 // weight array (the index replica would be ambiguous), missing or inconsistent index
 // data, or an unstable center extrapolation (the caller falls back to the formula,
 // except at S == 1 where passR still applies).
-bool CSkeletonX::PipLensGsBound(SPipLensGsBound& b, const Fvector& c)
+bool CSkeletonX::PipLensGsBound(SPipLensGsBound& b, const Fvector& c, const Fvector& du, const Fvector& dv)
 {
     b = SPipLensGsBound{};
+    // Fix round 10 (L1): the lens-plane normal for the slab half-thickness. It needs
+    // the same stable-plane test as the projection (PipLensProjectSlab): a
+    // near-parallel axis pair has no proven normal, so tOk stays false and the
+    // caller keeps the sphere envelope.
+    Fvector n;
+    n.crossproduct(du, dv);
+    if (n.square_magnitude() > du.square_magnitude() * dv.square_magnitude() * 1e-6f)
+    {
+        n.normalize();
+        b.tOk = true;
+    }
     const u32 n1 = Vertices1W.size(), n2 = Vertices2W.size(), n3 = Vertices3W.size(), n4 = Vertices4W.size();
     if ((n1 ? 1 : 0) + (n2 ? 1 : 0) + (n3 ? 1 : 0) + (n4 ? 1 : 0) != 1)
         return false;
+    // Fix round 10 (L1): off-plane |distance from the lens plane| accumulator
+    // (bind units). A non-finite offset bounds nothing: it unproves the thickness
+    // (the radius path is untouched and keeps its own behavior).
+    Fvector d;
+    const auto noteOff = [&](const Fvector& P, const Fvector& org, float& acc) {
+        d.sub(P, org);
+        const float o = _abs(d.dotproduct(n));
+        if (!std::isfinite(o))
+            b.tOk = false;
+        else if (b.tOk)
+            acc = _max(acc, o);
+    };
     const u32 vCount = n1 + n2 + n3 + n4; // exactly one array is populated
     const u32 iCount = m_Indices.size();
     if (iCount < 3 || (iCount % 3) != 0)
@@ -863,14 +886,20 @@ bool CSkeletonX::PipLensGsBound(SPipLensGsBound& b, const Fvector& c)
             ++b.nUnstable;
             b.expansionOk = false;
             for (int k = 0; k < 3; ++k)
+            {
                 b.passR = _max(b.passR, v[k].P.distance_to(c));
+                noteOff(v[k].P, c, b.tPass);
+            }
             continue;
         }
         if (!lc.expand)
         {
             ++b.nPass;
             for (int k = 0; k < 3; ++k)
+            {
                 b.passR = _max(b.passR, v[k].P.distance_to(c));
+                noteOff(v[k].P, c, b.tPass);
+            }
             continue;
         }
         ++b.nExp;
@@ -879,16 +908,23 @@ bool CSkeletonX::PipLensGsBound(SPipLensGsBound& b, const Fvector& c)
         C.y = lc.w0 * v[0].P.y + lc.w1 * v[1].P.y + lc.w2 * v[2].P.y;
         C.z = lc.w0 * v[0].P.z + lc.w1 * v[1].P.z + lc.w2 * v[2].P.z;
         b.expE = _max(b.expE, C.distance_to(c));
+        noteOff(C, c, b.tE);
         for (int k = 0; k < 3; ++k)
         {
             b.expD = _max(b.expD, v[k].P.distance_to(C));
             b.passR = _max(b.passR, v[k].P.distance_to(c));
+            noteOff(v[k].P, c, b.tPass);
+            noteOff(v[k].P, C, b.tD);
         }
     }
     // Fix round 9 (K2): the whole index stream was walked, so passR covers every kept
     // triangle. The early returns above leave traversed false: their partial passR
     // bounds nothing at any scale.
     b.traversed = true;
+    // Fix round 10 (L1): the accumulated thickness must be finite, else it bounds
+    // nothing (the caller keeps the sphere envelope).
+    if (!std::isfinite(b.tE + b.tD + b.tPass))
+        b.tOk = false;
     return b.expansionOk;
 }
 
@@ -1033,6 +1069,8 @@ struct SPipLensFitCache
     bool triOk{}; // H5: per-triangle GS-expansion analysis passed (see PipLensGsBound)
     float gsE{}, gsD{}; // H5: expanded-bound shape (drawn radius = gsE + S*gsD)
     float passR{}; // J2: plain-positions bound around c (used when the GS passes through)
+    float tE{}, tD{}, tPass{}; // fix round 10 (L1): slab off-plane shape (bind units)
+    bool tOk{}; // fix round 10 (L1): the off-plane shape has a proven normal
     CSkeletonX::SPipLensGsBound gsCls{}; // J2: expansion bound + triangle classes, for the fit log
     bool susat{}; // H5: the SUSAT GS branch scales this mesh (texture name match)
 };
@@ -1141,17 +1179,22 @@ const SPipLensFitCache& pip_lens_fit(CSkeletonX* X, const char* tex)
         // unstable triangle invalidates the expansion only (used when S > 1), while
         // plain positions stay bounded (used when the GS passes through, S == 1).
         e.susat = pip_lens_is_susat(tex);
-        e.triOk = X->PipLensGsBound(e.gsCls, e.c);
+        e.triOk = X->PipLensGsBound(e.gsCls, e.c, e.du, e.dv);
         // Fix round 9 (K2): an early index-traversal failure leaves a partial passR
         // that bounds nothing, so the fit is unusable at every scale (formula path).
         e.ok = pipdlssg::PipLensFitUsable(e.ok, e.gsCls.traversed);
         e.passR = e.gsCls.passR;
         e.gsE = e.gsCls.expE;
         e.gsD = e.gsCls.expD;
+        e.tE = e.gsCls.tE;
+        e.tD = e.gsCls.tD;
+        e.tPass = e.gsCls.tPass;
+        e.tOk = e.gsCls.tOk;
     }
-    Msg("* [PiP lens bounds] %s, texture %s: %s, fit %.3f (rms %.4f, max %.4f of R %.4f, %s, %u bones, gs %s E %.4f D %.4f pass %.4f, tri body %u/pass %u/exp %u/unstable %u)", X->PipModelName(), tex,
+    Msg("* [PiP lens bounds] %s, texture %s: %s, fit %.3f (rms %.4f, max %.4f of R %.4f, %s, %u bones, gs %s E %.4f D %.4f pass %.4f, thick %sE %.4f D %.4f pass %.4f, tri body %u/pass %u/exp %u/unstable %u)", X->PipModelName(), tex,
         e.ok ? "lens disc fitted" : (e.has_disc ? "lens disc fit FAILED, formula bounds" : "2D overlay, ignored"), e.fit, rms, maxRes, R,
         e.rigid ? "rigid" : "skinned, pose-checked", u32(usedBones.size()), e.triOk ? (e.susat ? "susat" : "generic") : "UNBOUNDED", e.gsE, e.gsD, e.passR,
+        e.tOk ? "" : "N/A ", e.tE, e.tD, e.tPass,
         e.gsCls.nBody, e.gsCls.nPass, e.gsCls.nExp, e.gsCls.nUnstable);
     return g_pip_lens_cache.emplace_back(e);
 }
@@ -1241,6 +1284,17 @@ void pip_lens_register(dxRender_Visual* lens_visual, const Fmatrix& xform)
     const float rBase = K * d.fit * d.radius;
     const float rExp = stretch * pipdlssg::PipGsBoundRadius(fit.passR, fit.gsE, fit.gsD, gsS);
     d.expMul = (rExp > rBase && rBase > 0.f) ? rExp / rBase : 1.f;
+    // Fix round 10 (L1): slab off-plane half-thickness in HUD-world units. The mesh
+    // scale applies to the expanded part (mirroring PipGsBoundRadius), converted
+    // with the same stretch as the radius. Missing or non-finite -> -1: the
+    // projection keeps the sphere envelope instead of a smaller rect.
+    d.thick = -1.f;
+    if (fit.tOk)
+    {
+        const float tWorld = stretch * _max(fit.tPass, fit.tE + gsS * fit.tD);
+        if (std::isfinite(tWorld) && tWorld >= 0.f)
+            d.thick = tWorld;
+    }
     d.gsE = fit.gsE;
     d.gsD = fit.gsD;
     d.passR = fit.passR;
@@ -2144,7 +2198,8 @@ u32 PipLensPrevDiscs(SPipLensDisc (&out)[kPipMaxLensDiscs], PipLensFrameStatus& 
                 // J1: gsE was measured around the generic fit center, but the disc is
                 // re-centered on the calibration center: carry the center distance, so
                 // the expanded extent still covers the glass around the new center.
-                const float cDist = out[i].center.distance_to(g_pec_reg.c_w);
+                const Fvector oldC = out[i].center;
+                const float cDist = oldC.distance_to(g_pec_reg.c_w);
                 out[i].center = g_pec_reg.c_w;
                 out[i].axisU = g_pec_reg.du_w;
                 out[i].axisV = g_pec_reg.dv_w;
@@ -2162,6 +2217,29 @@ u32 PipLensPrevDiscs(SPipLensDisc (&out)[kPipMaxLensDiscs], PipLensFrameStatus& 
                 const float rExp2 =
                     cDist + out[i].gsStretch * pipdlssg::PipGsBoundRadius(out[i].passR, out[i].gsE, out[i].gsD, s2);
                 out[i].expMul = (rExp2 > rBase2 && rBase2 > 0.f) ? rExp2 / rBase2 : 1.f;
+                // Fix round 10 (L1): the re-centering moves the slab off-plane with the
+                // center: only the offset along the new lens normal widens the
+                // half-thickness (the in-plane part is already inside expMul through
+                // the full center distance above). A degenerate new plane or a
+                // non-finite result drops the thickness: the projection keeps the
+                // sphere envelope.
+                if (out[i].thick >= 0.f)
+                {
+                    Fvector nW;
+                    nW.crossproduct(g_pec_reg.du_w, g_pec_reg.dv_w);
+                    const float refW2 =
+                        g_pec_reg.du_w.square_magnitude() * g_pec_reg.dv_w.square_magnitude();
+                    if (nW.square_magnitude() > refW2 * 1e-6f)
+                    {
+                        nW.normalize();
+                        Fvector sh;
+                        sh.sub(g_pec_reg.c_w, oldC);
+                        const float tNew = out[i].thick + _abs(sh.dotproduct(nW));
+                        out[i].thick = (std::isfinite(tNew) && tNew >= 0.f) ? tNew : -1.f;
+                    }
+                    else
+                        out[i].thick = -1.f;
+                }
                 out[i].frame = g_pec_reg.frame;
                 break;
             }

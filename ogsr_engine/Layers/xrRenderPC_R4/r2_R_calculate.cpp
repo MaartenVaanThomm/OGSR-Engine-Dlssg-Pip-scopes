@@ -503,13 +503,26 @@ bool PipTryTightLensBounds(bool allowTight, float rs, float pip_fov, float scope
         // projects outside the flat in-plane ring, so project the bounding sphere of the
         // drawn glass (exact in-plane ellipse radius, near side included) instead of
         // ring samples. A sphere the projection cannot bound falls back to the formula.
+        // Fix round 10 (L1): slab first. The GA PSO lens is planar and faces the
+        // camera, so its depth extent is near zero and the sphere inflates the rect;
+        // the slab keeps the same in-plane disc and adds only the fit-time off-plane
+        // half-thickness. Missing thickness or a degenerate lens plane keeps the
+        // sphere; an unboundable envelope falls back to the formula.
         const float eMax = PipLensEllipseMax(
             disc.axisU.square_magnitude(), disc.axisV.square_magnitude(), disc.axisU.dotproduct(disc.axisV));
         PipLensSphereUv sb;
-        if (!(eMax > 0.f) ||
-            !PipLensProjectSphere(H._11, H._21, H._31, H._41, H._12, H._22, H._32, H._42,
+        bool bound = false;
+        if (eMax > 0.f)
+            bound = PipLensProjectSlab(H._11, H._21, H._31, H._41, H._12, H._22, H._32, H._42,
                 H._14, H._24, H._34, H._44,
-                disc.center.x, disc.center.y, disc.center.z, s * eMax, sb))
+                disc.center.x, disc.center.y, disc.center.z, s * eMax, disc.thick,
+                disc.axisU.x, disc.axisU.y, disc.axisU.z,
+                disc.axisV.x, disc.axisV.y, disc.axisV.z, sb);
+        if (!bound &&
+            (!(eMax > 0.f) ||
+                !PipLensProjectSphere(H._11, H._21, H._31, H._41, H._12, H._22, H._32, H._42,
+                    H._14, H._24, H._34, H._44,
+                    disc.center.x, disc.center.y, disc.center.z, s * eMax, sb)))
             return leave(PipLensReason::NearPlane); // envelope crosses the near plane: projection unbounded, fall back
         dx0[d] = sb.u0;
         dx1[d] = sb.u1;

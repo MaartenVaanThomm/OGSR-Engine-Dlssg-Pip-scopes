@@ -39,6 +39,7 @@ struct SPipLensDisc
     float passR = 0.f;  // fix round 9 (K2): plain-positions bound around the fitted center (bind units)
     float gsStretch = 1.f; // fix round 9 (K1): register-time bind->world stretch upper bound
     bool gsSusat = false; // H5: the SUSAT GS branch scales this mesh (texture name match)
+    float thick = -1.f; // fix round 10 (L1): slab off-plane half-thickness, HUD-world units (-1: missing -> sphere envelope)
     u32 frame;      // Device.dwFrame of the registration
     const dxRender_Visual* visual{}; // lens mesh (set signature: which lens this disc is)
 };

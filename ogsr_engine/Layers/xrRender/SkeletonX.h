@@ -111,13 +111,22 @@ public:
         float expE = 0.f; // largest triangle-center offset from c (S-scaled separately)
         float expD = 0.f; // largest vertex distance from its own triangle's center
         float passR = 0.f; // largest plain vertex distance from c (all non-body triangles)
+        // Fix round 10 (L1): off-plane half-extent of the lens slab (bind space):
+        // largest |distance from the lens plane through c| over the plain positions
+        // (tPass, every non-body triangle) and over the GS-expanded positions
+        // (tE + S * tD, mirroring expE/expD). tOk is false when the fitted axes
+        // span no stable plane (then there is no proven normal).
+        float tE = 0.f;
+        float tD = 0.f;
+        float tPass = 0.f;
+        bool tOk = false;
         u32 nBody = 0, nPass = 0, nExp = 0, nUnstable = 0; // triangle classes, for the fit log
         bool expansionOk = true; // false when a kept triangle has an unbounded expansion
         // Fix round 9 (K2): false when the index walk bailed early. passR then covers
         // only the walked prefix and bounds nothing at any scale (not even S == 1).
         bool traversed = false;
     };
-    bool PipLensGsBound(SPipLensGsBound& b, const Fvector& c);
+    bool PipLensGsBound(SPipLensGsBound& b, const Fvector& c, const Fvector& du, const Fvector& dv);
     // Dopisuje pozycje wszystkich wierzcholkow w aktualnej pozie (przestrzen modelu).
     void PipGatherPosed(xr_vector<Fvector>& out);
     // Klucz danych wierzcholkow (wspolna pamiec modelu) i ich liczba.

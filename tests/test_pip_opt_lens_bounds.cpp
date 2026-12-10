@@ -664,6 +664,177 @@ TEST(PipLensSphere, NearPlaneCrossingFails)
         std::nanf(""), 0.f, 10.f, 1.f, out));
 }
 
+// Fix round 10 (L1): the slab envelope. Identity rows: u = 0.5 + 0.5 * x / z,
+// v = 0.5 - 0.5 * y / z, w = z.
+TEST(PipLensSlab, FaceOnPlanarDiscHasNoDepthInflation)
+{
+    // Flat face-on disc at (0,0,10), in-plane radius 1, zero thickness: the exact
+    // flat projection 0.5 +/- 0.5 * 1 / 10, while the sphere of radius 1 around
+    // the same center reaches 0.5 +/- 0.5 / 9 through its near side.
+    PipLensSphereUv slab;
+    CHECK(PipLensProjectSlab(
+        1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f,
+        0.f, 0.f, 10.f, 1.f, 0.f,
+        2.f, 0.f, 0.f, 0.f, 2.f, 0.f, slab));
+    CHECK_NEAR(slab.u0, 0.45, 1e-6);
+    CHECK_NEAR(slab.u1, 0.55, 1e-6);
+    CHECK_NEAR(slab.v0, 0.45, 1e-6);
+    CHECK_NEAR(slab.v1, 0.55, 1e-6);
+    PipLensSphereUv sphere;
+    CHECK(PipLensProjectSphere(
+        1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f,
+        0.f, 0.f, 10.f, 1.f, sphere));
+    CHECK(slab.u0 > sphere.u0);
+    CHECK(slab.u1 < sphere.u1);
+    CHECK(slab.v0 > sphere.v0);
+    CHECK(slab.v1 < sphere.v1);
+}
+
+namespace
+{
+// CPU replica of the engine project() for the slab containment tests below:
+// returns false when the point is behind the clip (w <= threshold).
+bool SlabTestProject(float ru0, float ru1, float ru2, float ru3,
+    float rv0, float rv1, float rv2, float rv3,
+    float rw0, float rw1, float rw2, float rw3,
+    float px, float py, float pz, float& u, float& v)
+{
+    const float nu = ru0 * px + ru1 * py + ru2 * pz + ru3;
+    const float nv = rv0 * px + rv1 * py + rv2 * pz + rv3;
+    const float w = rw0 * px + rw1 * py + rw2 * pz + rw3;
+    if (!(w > 1e-4f))
+        return false;
+    u = 0.5f + 0.5f * nu / w;
+    v = 0.5f - 0.5f * nv / w;
+    return std::isfinite(u) && std::isfinite(v);
+}
+
+// Deterministic PRNG (fixed seed LCG): the containment tests must not depend on
+// rand() or on any shared global state.
+float SlabTestRand(std::uint32_t& s)
+{
+    s = s * 1664525u + 1013904223u;
+    return float(s >> 8) * (1.f / 16777216.f);
+}
+} // namespace
+
+// A tilted disc (30 deg about x) and a disc with thickness contain random sampled
+// 3D points of the slab: with zero thickness the slab rect also sits inside the
+// sphere rect for the same center and radius (same box center, smaller extents).
+TEST(PipLensSlab, TiltedAndThickDiscsContainSampledPoints)
+{
+    // Camera rolled 20 deg about the view axis; w row exact.
+    const float c20 = 0.9396926f, s20 = 0.3420201f;
+    const float ru0 = c20, ru1 = s20, ru2 = 0.f, ru3 = 0.f;
+    const float rv0 = -s20, rv1 = c20, rv2 = 0.f, rv3 = 0.f;
+    const float rw0 = 0.f, rw1 = 0.f, rw2 = 1.f, rw3 = 0.f;
+    // Lens plane tilted 30 deg about x: axisU along x, axisV in the y/z plane.
+    const float c30 = 0.8660254f, s30 = 0.5f;
+    const float aux = 2.f, auy = 0.f, auz = 0.f;
+    const float avx = 0.f, avy = 2.f * c30, avz = 2.f * s30;
+    const float cx = 0.3f, cy = -0.2f, cz = 10.f;
+    const float rDisc = 1.2f;
+    for (int thickCase = 0; thickCase < 2; ++thickCase)
+    {
+        const float thick = thickCase == 0 ? 0.f : 0.35f;
+        PipLensSphereUv slab;
+        CHECK(PipLensProjectSlab(
+            ru0, ru1, ru2, ru3, rv0, rv1, rv2, rv3, rw0, rw1, rw2, rw3,
+            cx, cy, cz, rDisc, thick, aux, auy, auz, avx, avy, avz, slab));
+        // With zero thickness the slab box sits inside the sphere box (same
+        // center, per-row extents no wider), so its rect does too.
+        if (thick == 0.f)
+        {
+            PipLensSphereUv sphere;
+            CHECK(PipLensProjectSphere(
+                ru0, ru1, ru2, ru3, rv0, rv1, rv2, rv3, rw0, rw1, rw2, rw3,
+                cx, cy, cz, rDisc, sphere));
+            CHECK(slab.u0 >= sphere.u0 - 1e-6f);
+            CHECK(slab.u1 <= sphere.u1 + 1e-6f);
+            CHECK(slab.v0 >= sphere.v0 - 1e-6f);
+            CHECK(slab.v1 <= sphere.v1 + 1e-6f);
+        }
+        // Sample the slab: random in-plane disc points at random off-plane
+        // offsets in [-thick, +thick]. All must project inside the rect.
+        const float ulen = std::sqrt(aux * aux + auy * auy + auz * auz);
+        const float uh0 = aux / ulen, uh1 = auy / ulen, uh2 = auz / ulen;
+        float nx = auy * avz - auz * avy, ny = auz * avx - aux * avz, nz = aux * avy - auy * avx;
+        const float nlen = std::sqrt(nx * nx + ny * ny + nz * nz);
+        nx /= nlen;
+        ny /= nlen;
+        nz /= nlen;
+        const float vh0 = ny * uh2 - nz * uh1, vh1 = nz * uh0 - nx * uh2, vh2 = nx * uh1 - ny * uh0;
+        std::uint32_t rng = 0x12345678u + std::uint32_t(thickCase);
+        for (int k = 0; k < 200; ++k)
+        {
+            const float ang = SlabTestRand(rng) * 2.f * 3.14159265f;
+            const float rho = SlabTestRand(rng) * rDisc;
+            const float h = (SlabTestRand(rng) * 2.f - 1.f) * thick;
+            const float ca = std::cos(ang), sa = std::sin(ang);
+            const float px = cx + rho * (ca * uh0 + sa * vh0) + h * nx;
+            const float py = cy + rho * (ca * uh1 + sa * vh1) + h * ny;
+            const float pz = cz + rho * (ca * uh2 + sa * vh2) + h * nz;
+            float u = 0.f, v = 0.f;
+            CHECK(SlabTestProject(
+                ru0, ru1, ru2, ru3, rv0, rv1, rv2, rv3, rw0, rw1, rw2, rw3, px, py, pz, u, v));
+            CHECK(u >= slab.u0 - 1e-5f);
+            CHECK(u <= slab.u1 + 1e-5f);
+            CHECK(v >= slab.v0 - 1e-5f);
+            CHECK(v <= slab.v1 + 1e-5f);
+        }
+    }
+}
+
+// The near-plane rule still applies to the slab: a w extent reaching the
+// threshold falls back instead of shrinking the rect.
+TEST(PipLensSlab, NearPlaneCrossingFails)
+{
+    PipLensSphereUv out;
+    // Face-on disc at (0,0,1) with in-plane radius 2 under a sheared w row:
+    // w = 0.9 * x + z reaches 1 - 1.8 < 0 over the disc -> fallback.
+    CHECK(!PipLensProjectSlab(
+        1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.9f, 0.f, 1.f, 0.f,
+        0.f, 0.f, 1.f, 2.f, 0.f,
+        2.f, 0.f, 0.f, 0.f, 2.f, 0.f, out));
+}
+
+// Degenerate axes, a missing thickness, or non-finite input prove no bound: the
+// caller keeps the sphere envelope (or the formula), never a smaller rect.
+TEST(PipLensSlab, DegenerateAxesOrMissingThickFails)
+{
+    PipLensSphereUv out;
+    // Zero-length axisU.
+    CHECK(!PipLensProjectSlab(
+        1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f,
+        0.f, 0.f, 10.f, 1.f, 0.f,
+        0.f, 0.f, 0.f, 0.f, 2.f, 0.f, out));
+    // Zero-length axisV.
+    CHECK(!PipLensProjectSlab(
+        1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f,
+        0.f, 0.f, 10.f, 1.f, 0.f,
+        2.f, 0.f, 0.f, 0.f, 0.f, 0.f, out));
+    // Exactly parallel axes span no stable plane (1-ulp cross products point
+    // anywhere), so the slab has no proven normal.
+    CHECK(!PipLensProjectSlab(
+        1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f,
+        0.f, 0.f, 10.f, 1.f, 0.f,
+        2.f, 0.f, 0.f, 4.f, 0.f, 0.f, out));
+    // Missing thickness (fit without a proven normal): keep the sphere.
+    CHECK(!PipLensProjectSlab(
+        1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f,
+        0.f, 0.f, 10.f, 1.f, -1.f,
+        2.f, 0.f, 0.f, 0.f, 2.f, 0.f, out));
+    // Non-finite thickness or center: no bound.
+    CHECK(!PipLensProjectSlab(
+        1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f,
+        0.f, 0.f, 10.f, 1.f, std::nanf(""),
+        2.f, 0.f, 0.f, 0.f, 2.f, 0.f, out));
+    CHECK(!PipLensProjectSlab(
+        1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f,
+        std::nanf(""), 0.f, 10.f, 1.f, 0.f,
+        2.f, 0.f, 0.f, 0.f, 2.f, 0.f, out));
+}
+
 // Fix round 8 (J2): expanded-bound vs passthrough-bound selection.
 TEST(PipLensGs, BoundRadiusSelectsPassthrough)
 {
