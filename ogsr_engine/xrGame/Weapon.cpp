@@ -1029,7 +1029,7 @@ void CWeapon::UpdateLaser()
                     CorrectDirFromWorldToHud(laser_dir);
                     // B1: when a clean ballistic ray exists, the beam points where the bullets go
                     // (origin stays at the visible bone). Otherwise the bone direction is the shot.
-                    if (const attachable_hud_item* hi = HudItemData(); hi && hi->m_item_swayed)
+                    if (IsShotClean())
                         laser_dir = get_ShotFD();
                 }
             }

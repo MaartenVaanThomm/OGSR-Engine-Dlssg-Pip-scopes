@@ -296,6 +296,7 @@ void attachable_hud_item::setup_firedeps(firedeps& fd)
     // they replace trans), so the live module state can never counter-sway a stale transform.
     fd.vShotPoint = fd.vLastShootPoint;
     fd.vShotFD = fd.vLastFD;
+    fd.bShotClean = false;
     if (m_item_swayed && m_measures.m_prop_flags.test(hud_item_measures::e_fire_point))
     {
         // Derivation: UpdateWeapon sways trans as T_s = T_c * M, with T_c the post-vanilla
@@ -335,6 +336,8 @@ void attachable_hud_item::setup_firedeps(firedeps& fd)
                 fd.vShotPoint = fd.vLastShootPoint;
                 fd.vShotFD = fd.vLastFD;
             }
+            else
+                fd.bShotClean = true;
         }
     }
 

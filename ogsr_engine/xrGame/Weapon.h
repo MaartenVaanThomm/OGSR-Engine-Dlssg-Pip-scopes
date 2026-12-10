@@ -366,6 +366,12 @@ public:
         UpdateFireDependencies_internal();
         return m_current_firedeps.vShotPoint;
     }
+    // B1: whether the clean pair above was actually recovered (false = follows the visible pair)
+    IC bool IsShotClean()
+    {
+        UpdateFireDependencies_internal();
+        return m_current_firedeps.bShotClean;
+    }
 
     virtual const Fvector& get_CurrentFirePoint() { return get_LastFP(); }
     virtual const Fvector& get_CurrentFirePoint2() { return get_LastFP2(); }

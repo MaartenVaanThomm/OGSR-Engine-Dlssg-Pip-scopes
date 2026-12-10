@@ -379,8 +379,11 @@ public:
     // without separated hands every item transform derives from m_transform)
     bool item_uses_first_transform(u16 attach_slot_idx) const
     {
+        // B1: exactly the pre-PR calc_transform condition, so both calc_transform and sync_item_sway
+        // (and vanilla behaviour with the module off) follow the same result.
         const attachable_hud_item* att = (attach_slot_idx < 2) ? m_attached_items[attach_slot_idx] : nullptr;
-        return !(att && (att->m_has_separated_hands || script_anim_item_model));
+        const bool anchored = (att && att->m_has_separated_hands) || script_anim_item_model;
+        return !anchored;
     }
     // B1: copy the sway tag of the matrix calc_transform used into the attached item,
     // alongside its m_item_transform
