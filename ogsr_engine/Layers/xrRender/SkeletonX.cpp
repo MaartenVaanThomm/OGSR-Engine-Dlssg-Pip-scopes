@@ -1715,6 +1715,21 @@ Fvector4 PipEyecup_GetConstant(u32 which)
     return which < PEC_COUNT ? g_pec_view.v[which] : Fvector4{};
 }
 
+bool PipLensPrevDisc(SPipLensDisc& out)
+{
+    std::scoped_lock lock(g_pec_lock);
+    if (g_pec_reg.frame == u32(-1) || g_pec_reg.K <= 1.001f || !(g_pec_reg.R > EPS_S))
+        return false;
+    out.center = g_pec_reg.c_w;
+    out.axisU = g_pec_reg.du_w;
+    out.axisV = g_pec_reg.dv_w;
+    out.radius = g_pec_reg.R;
+    out.scaleK = g_pec_reg.K;
+    out.fit = g_pec_reg.t.z;
+    out.frame = g_pec_reg.frame;
+    return true;
+}
+
 // [v5] r_3dss_pip_pupil_info (xrRender_console.cpp): biezace zakrycie, szczyty od ostatniego wywolania i ustawienia
 void PipEyecup_PupilInfo()
 {

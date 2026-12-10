@@ -100,7 +100,12 @@ private:
             vis.clear();
         }
     };
-    class vis_list_inner : public xr_vector<SlotItemVec*>
+    struct SlotVisEntry
+    {
+        SlotItemVec* items{}; // r_items of one slot part
+        Fsphere sphere{}; // bounding sphere of the owning slot
+    };
+    class vis_list_inner : public xr_vector<SlotVisEntry>
     {
     public:
         u32 instance_count{};
@@ -114,7 +119,7 @@ private:
     DetailSlot DS_empty;
 
     xr_vector<CDetail> objects;
-    xr_vector<vis_list_inner> m_visibles; // per object store vector of pointer to draw items
+    xr_vector<vis_list_inner> m_visibles; // per object: pointer lists of draw items with slot bounds
 
     xrXRC xrc;
     CacheSlot1** cache_level1;
@@ -130,7 +135,7 @@ private:
 
     void hw_Render(CBackend& cmd_list, bool shadows, light* L);
 
-    static u32 render_items(CBackend& cmd_list, const CDetail& object, const vis_list_inner& vis_list, bool shadows, light* L);
+    static u32 render_items(CBackend& cmd_list, const CDetail& object, const vis_list_inner& vis_list, bool shadows, light* L, bool pip_cull_slots, float pip_bend_margin);
 
     std::future<void> awaiter;
     std::atomic_bool async_started{};

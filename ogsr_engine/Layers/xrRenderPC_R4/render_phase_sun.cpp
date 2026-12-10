@@ -2,6 +2,7 @@
 
 #include "render_phase_sun.h"
 #include "r4_R_sun_support.h"
+#include "../../Include/pip_dlssg_math.h" // PipSunUseTightFrustum (r_3dss_pip_opt_sun_frustum)
 
 using namespace DirectX;
 
@@ -49,7 +50,17 @@ void render_sun::calculate()
         m_sun_cascades[R__NUM_SUN_CASCADES - 1].reset_chain = true;
 
     // Lets begin from base frustum
+    // r_3dss_pip_opt_sun_frustum: in the PiP pass with share_sun 0 and item 1's tight path
+    // taken, ADD caster-culling planes extruded from the tight PiP view toward the sun.
+    // The full rays below always drive cascade fitting (lightXZshift), cascade chaining
+    // and the snapped shadow transform, so tight and fallback frames produce identical
+    // shadow maps for visible receivers; only casters outside the tight sun-extruded
+    // volume are dropped. Main pass and share_sun 1 keep today's path entirely.
+    const bool pip_tight_sun = pipdlssg::PipSunUseTightFrustum(ps_r_3dss_pip_opt_sun_frustum != 0,
+        RImplementation.IsRenderingPipScope(), ps_r_3dss_pip_share_sun != 0, RImplementation.UsePipTightSunFrustum());
     Fmatrix fullxform_inv = (RImplementation.IsRenderingPipScope() && ps_r_3dss_pip_share_sun) ? RImplementation.GetPipSunInvFull() : Device.mInvFullTransform;
+    const Fmatrix tightxform_inv = pip_tight_sun ? RImplementation.GetPipTightSunInvFull() : Fmatrix{};
+    xr_vector<sun::ray> tight_chain; // tight rays advanced to the next cascade (mirrors the full chain)
 
     // Create approximate ortho-xform
     // view: auto find 'up' and 'right' vectors
@@ -158,6 +169,50 @@ void render_sun::calculate()
         if (cascade_ind < R__NUM_SUN_CASCADES - 1)
             m_sun_cascades[cascade_ind + 1].rays = light_cuboid.view_frustum_rays;
 
+        // r_3dss_pip_opt_sun_frustum: extra culling planes from the tight view only. A
+        // throwaway cuboid replays the same extrusion on tight rays; its shift and its
+        // advanced rays are discarded (fitting/chaining above stay on the full rays), and
+        // only its planes join the caster query frustum built from cull_planes below.
+        if (pip_tight_sun)
+        {
+            t_cuboid tight_cuboid;
+            if (cascade_ind == 0 || m_sun_cascades[cascade_ind].reset_chain)
+            {
+                tight_cuboid.view_frustum_rays.reserve(4);
+                for (int p = 0; p < 4; p++)
+                {
+                    Fvector3 near_p = wform(tightxform_inv, sun::corners[sun::facetable[4][p]]);
+                    Fvector3 edge_vec = wform(tightxform_inv, sun::corners[sun::facetable[5][p]]);
+                    edge_vec.sub(near_p);
+                    edge_vec.normalize();
+                    tight_cuboid.view_frustum_rays.emplace_back(near_p, edge_vec);
+                }
+            }
+            else
+                tight_cuboid.view_frustum_rays = tight_chain;
+            tight_cuboid.view_ray.P = Device.vCameraPosition;
+            tight_cuboid.view_ray.D = Device.vCameraDirection;
+            tight_cuboid.light_ray.P = L_pos;
+            tight_cuboid.light_ray.D = L_dir;
+            for (int p = 0; p < LIGHT_CUBOIDVERTICES_COUNT; ++p)
+                tight_cuboid.light_cuboid_points[p] = light_cuboid.light_cuboid_points[p];
+            for (int plane = 0; plane < LIGHT_CUBOIDSIDEPOLYS_COUNT; ++plane)
+                tight_cuboid.light_cuboid_polys[plane] = light_cuboid.light_cuboid_polys[plane];
+
+            xr_vector<Fplane> tight_planes;
+            Fvector tight_shift;
+            tight_cuboid.compute_caster_model_fixed(tight_planes, tight_shift, m_sun_cascades[cascade_ind].size,
+                m_sun_cascades[cascade_ind].reset_chain);
+            tight_chain = tight_cuboid.view_frustum_rays;
+            // Keep the original planes untouched; add only the tight edge/near planes (drop the
+            // trailing cuboid planes) and only if all of them fit the CFrustum plane array.
+            // Otherwise skip the extra cull entirely (today's behavior).
+            const int extra = pipdlssg::PipSunTightExtraPlaneCount(int(tight_planes.size()), int(LIGHT_CUBOIDSIDEPOLYS_COUNT));
+            if (pipdlssg::PipSunCanAppendPlanes(int(cull_planes.size()), extra, FRUSTUM_MAXPLANES))
+                for (int i = 0; i < extra; ++i)
+                    cull_planes.push_back(tight_planes[i]);
+        }
+
 #ifdef DEBUG
         static bool draw_debug = false;
         if (draw_debug && cascade_ind == 0)
@@ -256,6 +311,20 @@ void render_sun::calculate()
             process_cascade(cascade_ind);
         }
     }
+
+#ifdef TRACY_ENABLE
+    if (RImplementation.IsRenderingPipScope())
+    {
+        // Cheap caster count: visuals submitted into the PiP sun cascade graphs (total over cascades).
+        u32 pip_sun_casters = 0;
+        for (int cascade_ind = 0; cascade_ind < R__NUM_SUN_CASCADES; ++cascade_ind)
+        {
+            auto& dsgraph = RImplementation.get_context(contexts_ids[cascade_ind]);
+            pip_sun_casters += dsgraph.mapNormalCount + dsgraph.mapMatrixCount;
+        }
+        TracyPlot("pip_sun_casters", static_cast<float>(pip_sun_casters));
+    }
+#endif
 }
 
 void render_sun::render()

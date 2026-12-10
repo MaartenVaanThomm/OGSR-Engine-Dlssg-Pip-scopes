@@ -14,6 +14,7 @@
 #include "xrserver_objects_alife_items.h"
 
 #include "actor.h"
+#include "CharacterPhysicsSupport.h" // GetVelocityActual (PiP HUD motion gate)
 #include "actoreffector.h"
 #include "level.h"
 
@@ -2339,6 +2340,9 @@ extern int ps_r_3dss_pip_cfg;
 float g_3dss_pip_lens_scale_eff{1.f}; // skala szkla w tej klatce (konsola albo config broni, z narastaniem); czyta render
 float g_3dss_pip_body_eff{1.f}; // r_3dss_pip_eyecup_body albo body z configu broni; czyta render
 float g_3dss_pip_aim_k{}; // [v4] postep powiekszenia 0..1 wg ruchu broni do oka; czyta render (PiP) i mysz
+bool g_3dss_pip_weapon_settled{}; // bron w stanie idle (bez ognia/przeladowania) i HUD nieruchomy; czyta render (opt lens_bounds)
+static int g_pip_hud_hold{pipdlssg::kPipHudHoldFrames}; // klatki do "settled" po ruchu HUD / aktora (starts unsettled)
+static u32 g_pip_prev_mstate{}; // poprzedni MovingState aktora (wykrywanie zmian pozy)
 
 namespace
 {
@@ -2535,6 +2539,46 @@ void PipScope_UpdateFrame(CWeapon* w, bool zoomed)
     g_3dss_pip_aim_k = r;
     g_3dss_pip_lens_scale_eff = 1.f + (lens - 1.f) * r;
     g_3dss_pip_body_eff = body;
+    // Settled = fully aimed on a weapon doing nothing else: firing or reloading kicks the
+    // HUD lens by an amount the previous frame's registration cannot predict, so the tight
+    // lens bounds in the render pass fall back for those frames. The same goes for actor
+    // movement (walk/strafe/jump/fall/land/sprint/climb/lookout, speed >= 0.2 m/s, any change of
+    // the crouch/accel/lookout state): those drive HUD bobbing, strafe/jump/lookout offsets
+    // and idle-moving animations that start while the weapon is still eIdle. HUD transform
+    // motion (inertia, movement/script layers, z shift) is added by PipScope_NoteHudMotion
+    // later in the same actor update. After any such motion the weapon stays unsettled for
+    // pipdlssg::kPipHudHoldFrames frames.
+    const bool aimed_idle = zoomed && w && r >= 0.999f && w->GetState() == CHUDState::eIdle;
+    bool motion = !aimed_idle;
+    if (w)
+    {
+        if (CActor* a = smart_cast<CActor*>(w->H_Parent()))
+        {
+            using namespace ACTOR_DEFS;
+            constexpr u32 active_mask = mcAnyAction | mcSprint | mcClimb | mcLookout;
+            constexpr u32 track_mask = active_mask | mcCrouch | mcAccel;
+            const u32 st = a->MovingState();
+            motion = motion || (st & active_mask) != 0 || (st & track_mask) != (g_pip_prev_mstate & track_mask);
+            if (CCharacterPhysicsSupport* ps = a->character_physics_support())
+                if (CPHMovementControl* mc = ps->movement())
+                    motion = motion || mc->GetVelocityActual() >= pipdlssg::kPipActorMoveSpeed;
+            g_pip_prev_mstate = st;
+        }
+        else
+            motion = true;
+    }
+    g_pip_hud_hold = pipdlssg::PipHudHoldNext(g_pip_hud_hold, motion);
+    g_3dss_pip_weapon_settled = aimed_idle && g_pip_hud_hold == 0;
+}
+
+// player_hud::update (same CActor::UpdateCL, after PipScope_UpdateFrame): the HUD transform
+// relative to the camera changed this frame, so the previous frame's lens registration is stale.
+void PipScope_NoteHudMotion(bool moved)
+{
+    if (!moved)
+        return;
+    g_pip_hud_hold = pipdlssg::kPipHudHoldFrames;
+    g_3dss_pip_weapon_settled = false;
 }
 
 // [v4] PiP (obraz w szkle, powiekszenie, muszla, cien zrenicy) juz od r_3dss_pip_lens_ramp czesci ruchu broni do oka

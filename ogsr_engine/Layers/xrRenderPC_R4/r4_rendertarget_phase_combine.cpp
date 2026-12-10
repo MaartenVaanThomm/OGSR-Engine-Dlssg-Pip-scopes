@@ -160,7 +160,12 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
         {
             PIX_EVENT(render_forward);
     
-            u_setrt(cmd_list, rt_Generic_0, rt_heat, nullptr, nullptr, rt_Base_Depth->pZRT[cmd_list.context_id]); // LDR RT
+            // PiP: outside thermal modes nothing reads rt_heat in the scope pass
+            // (phase_heatvision needs it and keeps it bound); the main pass clears and
+            // rewrites rt_heat itself. Unbound MRT slots discard pixel shader writes.
+            const bool pip_forward_skip_heat = RImplementation.IsRenderingPipScope() && ps_r_3dss_pip_opt_mrt_trim && ps_pnv_mode != 2 && ps_pnv_mode != 3;
+
+            u_setrt(cmd_list, rt_Generic_0, pip_forward_skip_heat ? ref_rt{} : rt_heat, nullptr, nullptr, rt_Base_Depth->pZRT[cmd_list.context_id]); // LDR RT
     
             cmd_list.set_CullMode(CULL_CCW);
             cmd_list.set_Stencil(FALSE);
@@ -200,17 +205,42 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
         }
     
         {
-            if (RImplementation.IsRenderingPipScope())
-                RImplementation.ApplyPipScissor(cmd_list, false);
-    
-            // Perform blooming filter and distortion if needed
+            // PiP: rt_Bloom_1 has no reader inside the scope pass (combine_tonemap does not
+            // sample it, the lens shader does not, and the main pass re-runs phase_bloom
+            // before combine_2_naa reads it), so with the cvar the pass skips it entirely.
+            const bool skip_pip_bloom = RImplementation.IsRenderingPipScope() && ps_r_3dss_pip_opt_skip_dead;
+
             cmd_list.set_Stencil(FALSE);
-            phase_bloom(cmd_list); // HDR RT invalidated here
-    
-            if (RImplementation.IsRenderingPipScope())
-                RImplementation.ApplyPipScissor(cmd_list, true);
+
+            if (!skip_pip_bloom)
+            {
+                if (RImplementation.IsRenderingPipScope())
+                    RImplementation.ApplyPipScissor(cmd_list, false);
+
+                // Perform blooming filter and distortion if needed
+                phase_bloom(cmd_list); // HDR RT invalidated here
+
+                if (RImplementation.IsRenderingPipScope())
+                    RImplementation.ApplyPipScissor(cmd_list, true);
+            }
         }
     
+        // PiP fast path: tonemap and bullets render straight into rt_Generic_combine_scope,
+        // skipping both full-screen RGBA16F copies (rt_Generic_0 <- scratch and
+        // rt_Generic_combine_scope <- rt_Generic_0). Only when the scope target is a drop-in
+        // replacement for rt_Generic_0 and nothing in between needs rt_Generic_0: heatvision
+        // post-processes it, PiP SMAA filters it, the dims-mismatch path resolves from it.
+        // It also requires item 1's tight path this frame: pixels outside the scissor keep the
+        // previous PiP frame, which is safe only when the padded rect bounds every lens sample
+        // (formula frames and engine-zoom scopes can sample outside it -> copy path).
+        const bool pip_combine_direct = RImplementation.IsRenderingPipScope() && ps_r_3dss_pip_opt_combine_direct
+            && RImplementation.IsPipTightLensBounds()
+            && ps_pnv_mode != 2 && ps_pnv_mode != 3
+            && !(ps_r_3dss_pip_smaa && GetRenderWidth() == Device.dwWidth && GetRenderHeight() == Device.dwHeight)
+            && rt_Generic_combine_scope && rt_Generic_combine_scope->fmt == rt_Generic_0->fmt
+            && rt_Generic_combine_scope->dwWidth == rt_Generic_0->dwWidth && rt_Generic_combine_scope->dwHeight == rt_Generic_0->dwHeight;
+
+        if (!pip_combine_direct)
         {
             PIX_EVENT(combine_tonemap);
             RenderScreenTriangle(cmd_list, rt_Generic_scene_scratch, s_combine->E[2]);
@@ -226,9 +256,22 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
     
         if (RImplementation.IsRenderingPipScope())
         {
+            if (pip_combine_direct)
+            {
+                // Tonemap straight into the scope target through the inherited pip scissor
+                // (the same rect the copy-path tonemap draws through). Pixels outside the
+                // rect keep the previous PiP frame's content instead of the stale scratch
+                // pixels the removed copies used to carry there; that is safe only because
+                // the lens shader samples stay inside the padded scissor rect
+                // (r_3dss_pip_opt_lens_bounds). It also keeps the tonemap cost proportional
+                // to the rect instead of shading the full frame.
+                PIX_EVENT(combine_tonemap);
+                RenderScreenTriangle(cmd_list, rt_Generic_combine_scope, s_combine->E[2]);
+            }
+
             {
                 PIX_EVENT(PiP_Bullets);
-                u_setrt(cmd_list, rt_Generic_0, nullptr, nullptr, nullptr, rt_Base_Depth->pZRT[cmd_list.context_id]);
+                u_setrt(cmd_list, pip_combine_direct ? rt_Generic_combine_scope : rt_Generic_0, nullptr, nullptr, nullptr, rt_Base_Depth->pZRT[cmd_list.context_id]);
                 RImplementation.rmNormal(cmd_list);
                 cmd_list.set_xform_world(Fidentity);
                 cmd_list.set_xform_view(Device.mView);
@@ -238,15 +281,15 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
                 extern void RenderPipBullets();
                 RenderPipBullets();
             }
-    
-            if (ps_r_3dss_pip_smaa && GetRenderWidth() == Device.dwWidth && GetRenderHeight() == Device.dwHeight)
+
+            if (!pip_combine_direct && ps_r_3dss_pip_smaa && GetRenderWidth() == Device.dwWidth && GetRenderHeight() == Device.dwHeight)
             {
                 ProcessSMAA(cmd_list);
             }
-    
+
             RImplementation.ApplyPipScissor(cmd_list, false);
-    
-            if (rt_Generic_combine_scope)
+
+            if (!pip_combine_direct && rt_Generic_combine_scope)
             {
                 if (rt_Generic_combine_scope->dwWidth == rt_Generic_0->dwWidth && rt_Generic_combine_scope->dwHeight == rt_Generic_0->dwHeight)
                 {

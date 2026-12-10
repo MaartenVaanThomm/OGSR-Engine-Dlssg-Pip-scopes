@@ -337,10 +337,17 @@ void CRender::Render()
 
         const Fcolor color{}; // black
 
-        cmd_list.ClearRT(Target->rt_Generic_0->pRT, color);
-        cmd_list.ClearRT(Target->rt_Velocity->pRT, color);
+        // PiP: motion vectors written into rt_Velocity are only consumed by TAA/DLSS/FSR3/
+        // DLSS-G, which never run in the scope pass, and the main pass clears and rewrites
+        // rt_Velocity itself. Leave the slot unbound and skip the clear (unbound MRT slots
+        // discard pixel shader writes).
+        const bool pip_mrt_trim = m_bRenderingPipScope && ps_r_3dss_pip_opt_mrt_trim;
 
-        Target->u_setrt(cmd_list, Target->rt_Generic_0, Target->rt_Velocity, nullptr, nullptr, Target->rt_Base_Depth->pZRT[cmd_list.context_id]);
+        cmd_list.ClearRT(Target->rt_Generic_0->pRT, color);
+        if (!pip_mrt_trim)
+            cmd_list.ClearRT(Target->rt_Velocity->pRT, color);
+
+        Target->u_setrt(cmd_list, Target->rt_Generic_0, pip_mrt_trim ? ref_rt{} : Target->rt_Velocity, nullptr, nullptr, Target->rt_Base_Depth->pZRT[cmd_list.context_id]);
 
         cmd_list.set_CullMode(CULL_NONE);
         cmd_list.set_Stencil(FALSE);
@@ -444,10 +451,31 @@ void CRender::Render()
         RR_PIP_ZONE("rr_copy_zbuffer");
         PIX_EVENT(copy_zbuffer);
 
-        ID3D11Resource* res{};
-        Target->get_base_zb()->GetResource(&res);
-        HW.get_context(cmd_list.context_id)->CopyResource(Target->rt_zbuffer->pSurface, res);
-        _RELEASE(res);
+        // PiP: the copied depth is only read inside the scope pass by the puddle shader
+        // (SSLR, wet weather). Skip when no puddle can draw this pass - same conditions as
+        // the puddle loop in render_forward(). The main pass always needs the copy (TAA /
+        // DLSS / FSR3 input depth, DLSS-G capture), so it is untouched.
+        bool copy_zbuffer_needed = !m_bRenderingPipScope || !ps_r_3dss_pip_opt_skip_dead;
+        if (!copy_zbuffer_needed && ps_r2_ls_flags_ext.test(R2FLAGEXT_SSLR) && !fis_zero(g_pGamePersistent->Environment().wetness_factor))
+        {
+            const Fvector& cam_pos = Device.vCameraPositionSaved;
+            for (const auto& puddle : current_level_puddles)
+            {
+                if (cam_pos.distance_to_sqr(puddle.xform.c) <= PUDDLES_RENDER_RANGE_SQR && ViewBase.testSphere_dirty(puddle.xform.c, puddle.radius))
+                {
+                    copy_zbuffer_needed = true;
+                    break;
+                }
+            }
+        }
+
+        if (copy_zbuffer_needed)
+        {
+            ID3D11Resource* res{};
+            Target->get_base_zb()->GetResource(&res);
+            HW.get_context(cmd_list.context_id)->CopyResource(Target->rt_zbuffer->pSurface, res);
+            _RELEASE(res);
+        }
     }
 
     // Wall marks

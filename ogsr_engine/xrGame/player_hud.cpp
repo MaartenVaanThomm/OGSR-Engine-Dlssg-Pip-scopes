@@ -7,6 +7,7 @@
 #include "ui_base.h"
 #include "level.h"
 #include "weapon.h"
+#include "../Include/pip_dlssg_math.h" // PipHudMotionExceeds (r_3dss_pip_opt_lens_bounds)
 
 player_hud* g_player_hud{};
 
@@ -1219,6 +1220,39 @@ void player_hud::update(const Fmatrix& cam_trans)
             script_anim_offset_factor -= Device.fTimeDelta * 5.f;
 
         clamp(script_anim_offset_factor, 0.f, 1.f);
+    }
+
+    // PiP lens bounds (r_3dss_pip_opt_lens_bounds): the render pass projects the previous
+    // frame's lens registration, so any change of the final HUD transform relative to the
+    // camera since last frame (bobbing, inertia, strafe/jump/lookout/crouch offsets, movement
+    // and script layers, hand-attach animation, z shift: everything above ends up in
+    // m_transform) marks the weapon unsettled. Runs only in the full update (the inner call
+    // skips additional offsets and bobbing); PipScope_UpdateFrame ran earlier this frame.
+    if (need_update_collision_local && m_attached_items[0])
+    {
+        extern int ps_r_3dss_pip;
+        extern void PipScope_NoteHudMotion(bool moved);
+        static Fmatrix s_prev_rel;
+        static bool s_have_prev{};
+        if (ps_r_3dss_pip)
+        {
+            Fmatrix inv_cam, rel;
+            inv_cam.invert(cam_trans);
+            rel.mul_43(inv_cam, m_transform);
+            bool moved = !s_have_prev;
+            if (s_have_prev)
+            {
+                const float d_pos = Fvector{}.sub(rel.c, s_prev_rel.c).magnitude();
+                const float d_rot = _max(_max(Fvector{}.sub(rel.i, s_prev_rel.i).magnitude(), Fvector{}.sub(rel.j, s_prev_rel.j).magnitude()),
+                    Fvector{}.sub(rel.k, s_prev_rel.k).magnitude());
+                moved = pipdlssg::PipHudMotionExceeds(d_pos, d_rot);
+            }
+            s_prev_rel = rel;
+            s_have_prev = true;
+            PipScope_NoteHudMotion(moved);
+        }
+        else
+            s_have_prev = false;
     }
 }
 

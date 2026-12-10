@@ -10,10 +10,16 @@ void CRenderTarget::phase_scene_prepare()
     {
         const Fcolor color{}; // black
 
+        // PiP: outside thermal modes nothing reads rt_heat in the scope pass (thermal
+        // phase_heatvision needs it, so it keeps the clear and the binding); the main pass
+        // clears rt_heat again anyway.
+        const bool pip_skip_heat = RImplementation.IsRenderingPipScope() && ps_r_3dss_pip_opt_mrt_trim && ps_pnv_mode != 2 && ps_pnv_mode != 3;
+
         RCache.ClearRT(rt_Position->pRT, color);
         RCache.ClearRT(rt_Color->pRT, color);
         RCache.ClearRT(rt_Accumulator->pRT, color);
-        RCache.ClearRT(rt_heat->pRT, color);
+        if (!pip_skip_heat)
+            RCache.ClearRT(rt_heat->pRT, color);
 
         //очистка Z-буфера перенесена на этап до начала рендера неба
         //RCache.ClearZB(get_base_zb(), 1.0f, 0);
@@ -29,7 +35,13 @@ void CRenderTarget::phase_scene_begin(CBackend& cmd_list)
 {
     // Targets, use accumulator for temporary storage
     {
-        u_setrt(cmd_list, rt_Position, rt_Color, rt_Velocity, rt_heat, rt_Base_Depth->pZRT[cmd_list.context_id]);
+        // PiP: leave rt_Velocity unbound always (only TAA/DLSS/FSR3/DLSS-G read it, and the
+        // main pass clears and rewrites it) and rt_heat outside thermal modes. Unbound MRT
+        // slots discard pixel shader writes; the slot order of the remaining targets is kept.
+        const bool pip_mrt_trim = RImplementation.IsRenderingPipScope() && ps_r_3dss_pip_opt_mrt_trim;
+        const bool pip_skip_heat = pip_mrt_trim && ps_pnv_mode != 2 && ps_pnv_mode != 3;
+
+        u_setrt(cmd_list, rt_Position, rt_Color, pip_mrt_trim ? ref_rt{} : rt_Velocity, pip_skip_heat ? ref_rt{} : rt_heat, rt_Base_Depth->pZRT[cmd_list.context_id]);
     }
 
     // Stencil - write 0x1 at pixel pos

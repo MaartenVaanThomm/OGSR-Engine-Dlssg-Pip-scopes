@@ -56,9 +56,16 @@ Shader routing in `3dss.s` goes by lens texture name: `susat` → `3dss_reticle_
 | `r_3dss_pip_z_offset` | 0 | Weapon distance from the eye, m (-0.15 to 0.20) |
 | `r_3dss_pip_zoom_sens` | 1 | Mouse slowdown while zoomed (1 = classic) |
 | `r_3dss_pip_details` | 1 | Grass inside the scope |
+| `r_3dss_pip_opt_details_cull` | 1 | Optimization; 0 = old behavior. Culls grass slots against the PiP scope frustum (0 to 1) |
 | `r_3dss_pip_smaa` | 0 | SMAA on the scope view |
 | `r_3dss_pip_scissor` | 1 | GPU scissor outside the lens |
 | `r_3dss_pip_share_sun` / `_share_rain` | 0 | 1 = reuse the main view's sun shadows / rain map (faster, less exact) |
+| `r_3dss_pip_opt_lens_bounds` | 1 | Optimization; 1 = PiP scissor and culling frustum from the projected scope-lens disc (padded; falls back to the fixed formula unless fully aimed with optical zoom and the weapon, actor and HUD are still); 0 = old behavior |
+| `r_3dss_pip_opt_combine_direct` | 1 | Optimization; 0 = old behavior. Renders the tonemapped scope image and PiP bullet tracers straight into the scope texture instead of copying them; used only on frames where `r_3dss_pip_opt_lens_bounds` took its tight path (0 to 1) |
+| `r_3dss_pip_opt_skip_dead` | 1 | Optimization; 0 = old behavior. Skips the PiP bloom pass and the PiP depth copy when nothing reads them (0 to 1) |
+| `r_3dss_pip_opt_mrt_trim` | 1 | Optimization; 0 = old behavior. Skips unused G-buffer targets (motion vectors, heat mask outside thermal modes) and their clears in the PiP pass (0 to 1) |
+| `r_3dss_pip_opt_sun_frustum` | 1 | Optimization; 0 = old behavior. PiP sun cascades cull shadow casters from the tight lens view instead of the full PiP projection (only with `r_3dss_pip_share_sun 0`, 0 to 1) |
+| `r_3dss_pip_opt_light_faces` | 1 | Optimization; 0 = old behavior. Skips shadowed point-light cube faces fully outside the PiP scope frustum before shadow-map packing (0 to 1) |
 | `r_3dss_pip_lens_ramp` | 0.5 | Part of the raise-to-eye motion from which PiP starts and the glass grows |
 
 ### 3D eyecup

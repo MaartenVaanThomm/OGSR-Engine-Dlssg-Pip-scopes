@@ -6,6 +6,8 @@
 #include "../../xr_3da/xr_ioc_cmd.h"
 #include "../../xr_3da/environment.h"
 #include "../../xrGame/pip_bench.h" // SPipBenchSnapshot (shared with the bench in xrGame\pip_bench.cpp)
+#include "../../Include/pip_dlssg_math.h" // PipLensTight / PipLensSteady (r_3dss_pip_opt_lens_bounds)
+#include "../xrRender/PipEyecup.h" // PipLensPrevDisc: previous frame's lens registration
 
 float g_fSCREEN;
 
@@ -423,6 +425,113 @@ void CRender::ApplyPipScissorScaled(CBackend& cmd_list, float divisor) const
     cmd_list.StateManager.OverrideScissoring(true, TRUE);
 }
 
+namespace
+{
+// Tight PiP scissor/cull from the projected scope-lens disc (r_3dss_pip_opt_lens_bounds).
+// The PiP pass runs before this frame's HUD registration, so the disc comes from the previous
+// frame and is projected with the current HUD matrices. Every valid observation is recorded
+// before the tight/formula decision (PipLensRecord), the center is predicted one observed
+// shift ahead, and the pad grows by that shift. Only eyecup scopes register a disc, and only
+// their shaders (3dss_reticle_pso.ps / 3dss_reticle_susat.ps, picked by lens texture like the
+// registration itself) reach the thick-glass path whose outward footprint the pad bounds.
+// The RT_SPECTER shift in those files (0.20 screen UV in x) is covered by the X pad, since
+// the reticle type is a per-weapon config value the engine cannot tie to the lens texture.
+// True optical zoom only: there the lens shader reads scope_tc = (screen_tc - 0.5) * rs + 0.5
+// (zoom 1, no parallax shift). allowTight is false when the caller already knows this frame
+// must use the formula (not fully aimed, engine zoom, weapon not settled); the observation
+// is still recorded so the next allowed frame can go tight without a restart frame.
+// Returns false to use the formula path below; fills sc/cull/rect on success.
+bool PipTryTightLensBounds(bool allowTight, float rs, float pip_fov, float scope_tan, float& sc_hx, float& sc_hy,
+    float& cull_tan_y, float& cull_tan_x, pipdlssg::PipLensUvRect& tight_rect)
+{
+    using namespace pipdlssg;
+    SPipLensDisc disc{};
+    if (!PipLensPrevDisc(disc))
+        return false; // no bounds: non-eyecup scope, body/eyecup off, nothing registered yet
+
+    // Previous-frame disc in HUD world space, current-frame camera. Project the center and
+    // the disc's perimeter points with the full matrix: camera/weapon roll makes the old
+    // diagonal-only radii (r * H._11 / w, r * H._22 / w) shrink, the perimeter bounds cannot.
+    const Fmatrix& H = Device.mFullTransform_hud;
+    auto project = [&H](const Fvector& p, float& u, float& v, float& w) {
+        w = p.x * H._14 + p.y * H._24 + p.z * H._34 + H._44;
+        if (!(w > 1e-4f))
+            return false;
+        u = 0.5f + 0.5f * (p.x * H._11 + p.y * H._21 + p.z * H._31 + H._41) / w;
+        v = 0.5f - 0.5f * (p.x * H._12 + p.y * H._22 + p.z * H._32 + H._42) / w;
+        return std::isfinite(u) && std::isfinite(v);
+    };
+    float cu = 0.f, cv = 0.f, w = 0.f;
+    if (!project(disc.center, cu, cv, w))
+        return false; // lens center behind the camera: no valid observation this frame
+
+    static PipLensPrevState s_prev; // last valid observation (recorded every frame, see header)
+    const u32 frame = Device.dwFrame;
+    const bool steady = PipLensSteady(disc.frame, frame, s_prev, cu, cv, scope_tan, rs);
+    float shift = 0.f;
+    if (s_prev.hasObs && s_prev.frame + 1 == frame)
+    {
+        const float du = cu - s_prev.centerU, dv = cv - s_prev.centerV;
+        shift = sqrtf(du * du + dv * dv);
+    }
+    float predU = cu, predV = cv;
+    if (steady)
+        PipLensPredictCenter(s_prev, cu, cv, predU, predV);
+    PipLensRecord(s_prev, frame, cu, cv, scope_tan, rs); // before deciding: fallback keeps history
+    if (!allowTight)
+        return false; // observation recorded above; this frame uses the formula
+
+    // Perimeter of the scaled glass disc in the lens plane (axes carry the eyecup scale).
+    const float s = 0.5f * disc.scaleK * disc.fit;
+    float pu0 = cu, pv0 = cv, pu1 = cu, pv1 = cv;
+    for (int i = 0; i < 32; ++i)
+    {
+        const float a = float(i) * (2.f * PI / 32.f);
+        Fvector p = disc.center;
+        p.x += (disc.axisU.x * cosf(a) + disc.axisV.x * sinf(a)) * s;
+        p.y += (disc.axisU.y * cosf(a) + disc.axisV.y * sinf(a)) * s;
+        p.z += (disc.axisU.z * cosf(a) + disc.axisV.z * sinf(a)) * s;
+        float u = 0.f, v = 0.f, pw = 0.f;
+        if (!project(p, u, v, pw))
+            return false; // disc crosses the near plane: projection unbounded, fall back
+        pu0 = _min(pu0, u);
+        pu1 = _max(pu1, u);
+        pv0 = _min(pv0, v);
+        pv1 = _max(pv1, v);
+    }
+    const float du = predU - cu, dv = predV - cv; // predicted motion shifts the whole disc
+    PipLensTightInput in;
+    in.projU0 = pu0 + du;
+    in.projU1 = pu1 + du;
+    in.projV0 = pv0 + dv;
+    in.projV1 = pv1 + dv;
+    in.centerU = predU;
+    in.centerV = predV;
+    in.clipW = w;
+    in.padUv = kPipLensPadUv + _min(shift, kPipLensMaxShiftUv);
+    in.padUvX = in.padUv + kPipLensSpecterShiftUv; // RT_SPECTER x shift, see pip_dlssg_math.h
+    in.resScale = rs;
+    // Tangents of the actual PiP projection used for the pass (Device.mProject is built from
+    // pip_fov and Device.fASPECT below; fASPECT is height/width, so tanX = tanY / fASPECT).
+    const float pip_tan_y = tanf(deg2rad(pip_fov) * 0.5f);
+    in.pipTanHalfY = pip_tan_y;
+    in.pipTanHalfX = pip_tan_y / _max(Device.fASPECT, 0.01f);
+    in.maxCullTanY = cull_tan_y; // formula values: the tight cull must stay inside them
+    in.maxCullTanX = cull_tan_x;
+    in.steady = steady;
+
+    PipLensTightResult out;
+    if (!PipLensTight(in, out))
+        return false;
+    sc_hx = out.scHx;
+    sc_hy = out.scHy;
+    cull_tan_y = out.cullTanY;
+    cull_tan_x = out.cullTanX;
+    tight_rect = out.rectUv;
+    return true;
+}
+} // namespace
+
 void CRender::RenderPipScopePass()
 {
     extern bool Is3dssZoomed;
@@ -443,6 +552,8 @@ void CRender::RenderPipScopePass()
     m_bPipScopeReady = false;
     m_bPipSunShadowsReady = false;
     m_bPipRainReady = false;
+    m_bPipTightSunFrustum = false;
+    m_bPipLightFrustum = false;
     g_3dss_pip_res_scale_eff = 1.f;
 
     if (!ps_r_3dss_pip || !Is3dssZoomed || g_3dss_pip_fov <= 1.f)
@@ -498,15 +609,48 @@ void CRender::RenderPipScopePass()
     if (g_3dss_pip_aim_k < 0.999f)
         base_hy = 0.50f;
     const float base_hx = _min(0.50f, base_hy * Device.fASPECT + 0.06f);
-    const float sc_hy = _min(0.50f, base_hy * rs + 0.03f);
-    const float sc_hx = _min(0.50f, base_hx * rs + 0.03f);
+    float sc_hy = _min(0.50f, base_hy * rs + 0.03f);
+    float sc_hx = _min(0.50f, base_hx * rs + 0.03f);
+    // Formula cull tangents; the tight path below may only narrow them, never widen.
+    float cull_tan_y = scope_tan * _min(1.0f, base_hy * 2.2f);
+    float cull_tan_x = (scope_tan / _max(Device.fASPECT, 0.1f)) * _min(1.0f, base_hx * 2.2f);
+
+    // r_3dss_pip_opt_lens_bounds: scissor + cull from the projected lens disc instead of the
+    // fixed formula above. Engine-zoom scopes keep the formula: their lens-shader parallax
+    // shift is not covered by the pad, and a firing/reloading weapon kicks the lens by an
+    // amount the previous frame cannot predict. With the cvar at 0 this block never runs.
+    extern bool g_3dss_pip_optical; // true optical zoom: shader reads (screen_tc - 0.5) * rs + 0.5
+    extern bool g_3dss_pip_weapon_settled; // Weapon.cpp: aimed and idle (no fire/reload kick)
+    bool pip_tight_bounds = false;
+    pipdlssg::PipLensUvRect pip_tight_rect;
+    if (ps_r_3dss_pip_opt_lens_bounds != 0)
+    {
+        // Called even on formula frames (not aimed / engine zoom / weapon not settled) so
+        // PipTryTightLensBounds records the observation and the next allowed frame can go
+        // tight at once; allowTight carries those gates.
+        const bool allow_tight = g_3dss_pip_aim_k >= 0.999f && g_3dss_pip_optical && g_3dss_pip_weapon_settled;
+        pip_tight_bounds = PipTryTightLensBounds(allow_tight, rs, pip_fov, scope_tan, sc_hx, sc_hy, cull_tan_y, cull_tan_x, pip_tight_rect);
+    }
 
     const u32 rw = Target->GetRenderWidth();
     const u32 rh = Target->GetRenderHeight();
-    m_PipScissorRect.x1 = _max<int>(0, iFloor((0.5f - sc_hx) * float(rw)));
-    m_PipScissorRect.y1 = _max<int>(0, iFloor((0.5f - sc_hy) * float(rh)));
-    m_PipScissorRect.x2 = _min<int>(int(rw), iCeil((0.5f + sc_hx) * float(rw)));
-    m_PipScissorRect.y2 = _min<int>(int(rh), iCeil((0.5f + sc_hy) * float(rh)));
+    if (!pip_tight_bounds)
+    {
+        m_PipScissorRect.x1 = _max<int>(0, iFloor((0.5f - sc_hx) * float(rw)));
+        m_PipScissorRect.y1 = _max<int>(0, iFloor((0.5f - sc_hy) * float(rh)));
+        m_PipScissorRect.x2 = _min<int>(int(rw), iCeil((0.5f + sc_hx) * float(rw)));
+        m_PipScissorRect.y2 = _min<int>(int(rh), iCeil((0.5f + sc_hy) * float(rh)));
+    }
+    else
+    {
+        m_PipScissorRect.x1 = _max<int>(0, iFloor(((pip_tight_rect.u0 - 0.5f) * rs + 0.5f) * float(rw)));
+        m_PipScissorRect.y1 = _max<int>(0, iFloor(((pip_tight_rect.v0 - 0.5f) * rs + 0.5f) * float(rh)));
+        m_PipScissorRect.x2 = _min<int>(int(rw), iCeil(((pip_tight_rect.u1 - 0.5f) * rs + 0.5f) * float(rw)));
+        m_PipScissorRect.y2 = _min<int>(int(rh), iCeil(((pip_tight_rect.v1 - 0.5f) * rs + 0.5f) * float(rh)));
+    }
+    TracyPlot("pip_lens_bounds_w", float(m_PipScissorRect.x2 - m_PipScissorRect.x1) / float(rw));
+    TracyPlot("pip_lens_bounds_h", float(m_PipScissorRect.y2 - m_PipScissorRect.y1) / float(rh));
+    TracyPlot("pip_lens_bounds_fallback", pip_tight_bounds ? 0.f : 1.f);
 
     r_main.sync();
     r_main.reset_static_frame();
@@ -523,14 +667,41 @@ void CRender::RenderPipScopePass()
     Device.mInvFullTransform.invert_44(Device.mFullTransform);
 
     // Tight culling frustum (ViewBase) matching only the scope lens cone instead of full 16:9
-    const float cull_tan_y = scope_tan * _min(1.0f, base_hy * 2.2f);
-    const float cull_tan_x = (scope_tan / _max(Device.fASPECT, 0.1f)) * _min(1.0f, base_hx * 2.2f);
+    // (cull_tan_* are the formula values above, or the tight ones when r_3dss_pip_opt_lens_bounds is on)
     const float cull_fovy = 2.f * atanf(cull_tan_y);
     const float cull_aspect = cull_tan_y / _max(cull_tan_x, 1e-4f);
     Fmatrix cull_proj{}, cull_full{};
     cull_proj.build_projection(cull_fovy, cull_aspect, VIEWPORT_NEAR, far_plane);
     cull_full.mul(cull_proj, Device.mView);
     ViewBase.CreateFromMatrix(cull_full, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
+
+    // r_3dss_pip_opt_sun_frustum: sun caster culling from the tight PiP view. Only when
+    // item 1's tight path was taken; otherwise the sun code keeps today's full-projection path.
+    m_bPipTightSunFrustum = pip_tight_bounds;
+    if (pip_tight_bounds)
+        m_mPipTightSunInvFull.invert_44(cull_full);
+
+    // r_3dss_pip_opt_light_faces: frustum covering the whole scissor rect plus the sampled
+    // margin, for point-light face tests (the light pass shades the scissor, which can
+    // extend past ViewBase). Set only during this pass and only while scissoring is on;
+    // the light code skips its face cull when this is not available. Not built at all with
+    // the cvar at 0 (m_bPipLightFrustum stays false, set at the top of the pass).
+    m_bPipLightFrustum = ps_r_3dss_pip_opt_light_faces != 0 && ps_r_3dss_pip_scissor != 0;
+    if (m_bPipLightFrustum)
+    {
+        const float tan_y = 1.f / _max(Device.mProject._22, 1e-6f); // actual PiP projection
+        const float tan_x = 1.f / _max(Device.mProject._11, 1e-6f);
+        const float ex = _max(_abs(2.f * float(m_PipScissorRect.x1) / float(rw) - 1.f),
+            _abs(2.f * float(m_PipScissorRect.x2) / float(rw) - 1.f));
+        const float ey = _max(_abs(2.f * float(m_PipScissorRect.y1) / float(rh) - 1.f),
+            _abs(2.f * float(m_PipScissorRect.y2) / float(rh) - 1.f));
+        const float lt_y = pipdlssg::PipScissorCullTan(ey, tan_y, 0.05f, 0.02f);
+        const float lt_x = pipdlssg::PipScissorCullTan(ex, tan_x, 0.05f, 0.02f);
+        Fmatrix light_proj{}, light_full{};
+        light_proj.build_projection(2.f * atanf(lt_y), lt_y / _max(lt_x, 1e-4f), VIEWPORT_NEAR, far_plane);
+        light_full.mul(light_proj, Device.mView);
+        m_PipLightFrustum.CreateFromMatrix(light_full, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
+    }
 
     SetCacheXform(Device.mView, Device.mProject);
     SetCacheXformOld(saved_v_old, saved_p_old);
@@ -562,6 +733,7 @@ void CRender::RenderPipScopePass()
         r_sun.o.active = true;
 
     m_bRenderingPipScope = false;
+    m_bPipLightFrustum = false;
     m_bPipScopeReady = true;
 
     Device.fFOV = saved_fov;

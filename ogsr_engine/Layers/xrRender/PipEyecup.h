@@ -23,6 +23,22 @@ class dxRender_Visual;
 // Wolane z r_dsgraph_insert_dynamic dla soczewki 3DSS na HUD-zie (tylko gdy Is3dssZoomed).
 void PipEyecup_OnLensInserted(dxRender_Visual* lens_visual, const Fmatrix& xform);
 
+// Poprzednia rejestracja soczewki dla r_3dss_pip_opt_lens_bounds (RenderPipScopePass dziala
+// przed rejestracja HUD tej klatki, wiec czyta klatke wczesniejsza i doklada pad na ruch).
+struct SPipLensDisc
+{
+    Fvector center; // srodek soczewki, swiat HUD-a
+    Fvector axisU;  // os u szkla, swiat HUD-a (dlugosc ~2R)
+    Fvector axisV;  // os v szkla, swiat HUD-a (dlugosc ~2R)
+    float radius;   // promien szkla R (bez skali), jednostki swiata HUD-a
+    float scaleK;   // skala soczewki K z rejestracji
+    float fit;      // dopasowanie szkla w R (pip_eyecup_t.z)
+    u32 frame;      // Device.dwFrame rejestracji
+};
+// Kopiuje ostatnia rejestracje pod krotkim lockiem, bez dotykania cache widoku klatki
+// (bezpieczne w PiP). False, gdy nic uzytecznego nie zarejestrowano.
+bool PipLensPrevDisc(SPipLensDisc& out);
+
 enum EPipEyecupConst : u32
 {
     PEC_C = 0, // xyz: srodek soczewki (widok HUD), w: skala K (0 = wylaczone)

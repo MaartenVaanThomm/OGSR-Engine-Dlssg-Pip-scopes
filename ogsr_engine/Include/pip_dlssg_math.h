@@ -67,6 +67,213 @@ inline float ClampScopeFov(float fovDeg, float baseFovDeg)
 }
 
 // ---------------------------------------------------------------------------------------------
+// PiP tight lens bounds (r_3dss_pip_opt_lens_bounds, RenderPipScopePass)
+// Screen UV: (0,0) is the top-left, (0.5,0.5) the screen center, matching the PiP scissor mapping.
+struct PipLensUvRect
+{
+    float u0 = 0.f, v0 = 0.f, u1 = 0.f, v1 = 0.f;
+};
+// Safety pad added on each side of the projected lens disc, in screen UV. It covers every
+// outward PiP-RT sample offset of the eyecup lens shaders (3dss_reticle_pso.ps /
+// 3dss_reticle_susat.ps in true-optical mode): thick-glass bend and dispersion only move
+// samples inward, the tube-wall reflection reaches at most ~0.01 of the glass diameter past
+// the glass edge, and the NVG blur kernel reaches 0.012 RT UV (= 0.012 / resScale screen UV,
+// at most ~0.034 at resScale 0.35). The engine adds the last observed 1-frame center shift
+// on top of this pad (see PipTryTightLensBounds), since the disc is projected from the
+// previous frame's registration.
+constexpr float kPipLensPadUv = 0.04f;
+// RT_SPECTER shift in the same shaders (3dss_reticle_pso.ps:1051, susat likewise): scope_tc.x
+// moves by up to 0.20 * resScale in PiP RT UV, i.e. 0.20 in screen UV, before the thick-glass
+// / direct sample. The reticle type comes from the weapon section (s3dss.script reads
+// 3d_reticle_type into s3ds_param_3.y), so the engine cannot prove a PSO/SUSAT-textured lens
+// never runs it; the X pad therefore carries this bound on top of kPipLensPadUv.
+constexpr float kPipLensSpecterShiftUv = 0.20f;
+// Largest accepted 1-frame motion of the lens center (current projection vs the last valid
+// observation), in screen UV. Larger shifts fall back to the formula (fast flicks, recoil
+// kicks); the fallback is always safe, only slower.
+constexpr float kPipLensMaxShiftUv = 0.02f;
+// Last valid lens observation. The engine records one on EVERY frame that has a fresh disc
+// projection, before deciding tight vs formula, so the steady test below depends on the last
+// valid observation and never on a previous tight frame: the first observed frame falls
+// back, the second steady frame can go tight, and a fallback frame does not break the chain.
+struct PipLensPrevState
+{
+    bool hasObs = false; // a valid observation was recorded (any outcome, tight or fallback)
+    unsigned frame = 0;  // Device.dwFrame of that observation
+    float centerU = 0.5f, centerV = 0.5f; // projected lens center of that observation
+    float scopeTan = 0.f;   // tan(scope_fov / 2) of that frame (zoom-change detection)
+    float resScale = 0.f;   // r_3dss_pip_res_scale of that frame
+};
+// Continuity gate: steady when the last valid observation is from the immediately previous
+// frame, the disc registration is from the previous frame, zoom and res scale are unchanged
+// and the center moved by at most kPipLensMaxShiftUv. Plain inputs only, so the engine keeps
+// its per-frame state and this stays unit-testable.
+inline bool PipLensSteady(unsigned discFrame, unsigned frame, const PipLensPrevState& prev, float centerU, float centerV, float scopeTan,
+    float resScale)
+{
+    if (!prev.hasObs || prev.frame + 1 != frame || discFrame + 1 != frame)
+        return false;
+    if (prev.scopeTan != scopeTan || prev.resScale != resScale)
+        return false;
+    const float du = centerU - prev.centerU, dv = centerV - prev.centerV;
+    return (du * du + dv * dv) <= kPipLensMaxShiftUv * kPipLensMaxShiftUv;
+}
+// Records the current frame's observation. Called unconditionally (before the tight/formula
+// decision) whenever a fresh disc projection exists, so history survives fallback frames.
+inline void PipLensRecord(PipLensPrevState& prev, unsigned frame, float centerU, float centerV, float scopeTan, float resScale)
+{
+    prev.hasObs = true;
+    prev.frame = frame;
+    prev.centerU = centerU;
+    prev.centerV = centerV;
+    prev.scopeTan = scopeTan;
+    prev.resScale = resScale;
+}
+// Center predicted for the frame being rendered: current projection plus the last observed
+// 1-frame shift, clamped to kPipLensMaxShiftUv. Covers continuous sway/turn motion during
+// the one frame the registration lags behind; a kick that starts this frame is instead
+// caught by the settled gate in the engine and by PipLensSteady on the next frame.
+inline void PipLensPredictCenter(const PipLensPrevState& prev, float centerU, float centerV, float& predU, float& predV)
+{
+    float du = centerU - prev.centerU, dv = centerV - prev.centerV;
+    const float len = std::sqrt(du * du + dv * dv);
+    if (len > kPipLensMaxShiftUv)
+    {
+        du *= kPipLensMaxShiftUv / len;
+        dv *= kPipLensMaxShiftUv / len;
+    }
+    predU = centerU + du;
+    predV = centerV + dv;
+}
+struct PipLensTightInput
+{
+    float projU0 = 0.f, projV0 = 0.f, projU1 = 0.f, projV1 = 0.f; // projected disc bounds, main-screen UV
+    float centerU = 0.5f, centerV = 0.5f; // projected (predicted) lens center, main-screen UV
+    float clipW = 0.f;                    // clip-space w of the center (> 0 means in front)
+    float padUv = kPipLensPadUv;
+    float padUvX = kPipLensPadUv; // X pad; the engine adds kPipLensSpecterShiftUv here
+    float resScale = 1.f;                      // r_3dss_pip_res_scale (maps screen UV into PiP RT UV)
+    float pipTanHalfY = 1.f, pipTanHalfX = 1.f; // tangents of the actual PiP projection (Device.mProject during the pass)
+    float maxCullTanY = 0.f, maxCullTanX = 0.f; // formula cull tangents (the tight cull must stay inside)
+    bool steady = false;                        // from PipLensSteady
+};
+struct PipLensTightResult
+{
+    PipLensUvRect rectUv; // padded + clamped, main-screen UV
+    float scHx = 0.f, scHy = 0.f; // scissor half-extents in PiP RT UV (formula-compatible)
+    float cullTanY = 0.f, cullTanX = 0.f;
+    float centerU = 0.5f, centerV = 0.5f; // store into PipLensPrevState for the next frame
+};
+// Builds the tight scissor/cull from the projected lens disc. Returns false when the caller
+// must fall back to the formula: unsteady history, degenerate or off-screen projection, or a
+// cull frustum that would exceed today's (the cull must stay consistent with the scissor and
+// never wider than the formula one).
+inline bool PipLensTight(const PipLensTightInput& in, PipLensTightResult& out)
+{
+    if (!in.steady || !(in.clipW > 0.f) || !std::isfinite(in.centerU) || !std::isfinite(in.centerV) ||
+        !std::isfinite(in.projU0) || !std::isfinite(in.projV0) || !std::isfinite(in.projU1) || !std::isfinite(in.projV1))
+        return false;
+    const float projW = in.projU1 - in.projU0, projH = in.projV1 - in.projV0;
+    if (!(projW > 0.f) || !(projH > 0.f) || projW > 1.5f || projH > 1.5f)
+        return false;
+    if (!(in.resScale > 0.f) || !(in.pipTanHalfY > 0.f) || !(in.pipTanHalfX > 0.f))
+        return false;
+    const float pad = in.padUv < 0.f ? 0.f : in.padUv;
+    const float padX = in.padUvX < 0.f ? 0.f : in.padUvX;
+    float u0 = in.projU0 - padX;
+    float u1 = in.projU1 + padX;
+    float v0 = in.projV0 - pad;
+    float v1 = in.projV1 + pad;
+    u0 = u0 < 0.f ? 0.f : u0;
+    v0 = v0 < 0.f ? 0.f : v0;
+    u1 = u1 > 1.f ? 1.f : u1;
+    v1 = v1 > 1.f ? 1.f : v1;
+    if (!(u1 > u0) || !(v1 > v0))
+        return false; // fully off-screen
+    // Cull tangents from the padded rectangle expressed in PiP render-target UV and the
+    // actual PiP projection tangents: RT UV (u - 0.5) * resScale + 0.5 maps to NDC
+    // (u - 0.5) * 2 * resScale, and a direction at NDC edge e has tangent e * tanHalf.
+    // The cull projection stays centered (as the formula one), so the farther RT edge wins;
+    // this only ever widens the cull past the scissor, never the other way round, so the
+    // cull contains every pixel inside the scissor.
+    const float su0 = (u0 - 0.5f) * in.resScale + 0.5f, su1 = (u1 - 0.5f) * in.resScale + 0.5f;
+    const float sv0 = (v0 - 0.5f) * in.resScale + 0.5f, sv1 = (v1 - 0.5f) * in.resScale + 0.5f;
+    const float ex = (2.f * su1 - 1.f) > (1.f - 2.f * su0) ? (2.f * su1 - 1.f) : (1.f - 2.f * su0);
+    const float ey = (2.f * sv1 - 1.f) > (1.f - 2.f * sv0) ? (2.f * sv1 - 1.f) : (1.f - 2.f * sv0);
+    const float cullY = ey * in.pipTanHalfY;
+    const float cullX = ex * in.pipTanHalfX;
+    if (!(cullY > 0.f) || !(cullX > 0.f))
+        return false;
+    if (cullY > in.maxCullTanY * 1.001f || cullX > in.maxCullTanX * 1.001f)
+        return false; // never wider than today: fall back instead
+    out.rectUv = PipLensUvRect{u0, v0, u1, v1};
+    out.scHx = (su1 - su0) * 0.5f;
+    out.scHy = (sv1 - sv0) * 0.5f;
+    out.cullTanY = cullY;
+    out.cullTanX = cullX;
+    out.centerU = in.centerU;
+    out.centerV = in.centerV;
+    return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// PiP sun tight frustum (r_3dss_pip_opt_sun_frustum, render_phase_sun.cpp)
+// The PiP sun cascades add tight-view caster-culling planes only when the opt is on, this
+// is the PiP pass, the main-view sun maps are not shared, and item 1's tight path was
+// actually taken this frame. Cascade fitting, chaining and snapping always keep the full
+// rays; anything else keeps today's path entirely.
+inline bool PipSunUseTightFrustum(bool optEnabled, bool renderingPip, bool shareSun, bool tightTaken)
+{
+    return optEnabled && renderingPip && !shareSun && tightTaken;
+}
+
+// compute_caster_model_fixed appends `cuboidPlanes` light-cuboid side planes after the view
+// edge / near planes. The tight pass must add only the edge / near part: the cuboid planes of
+// the throwaway tight cuboid bound a differently aligned box than the one the cascade is
+// rendered with. Returns how many leading planes of `total` to keep (0 when the call returned
+// early with no planes).
+inline int PipSunTightExtraPlaneCount(int total, int cuboidPlanes)
+{
+    return total > cuboidPlanes ? total - cuboidPlanes : 0;
+}
+
+// The caster query frustum (CFrustum) holds `capacity` planes (FRUSTUM_MAXPLANES). The extra
+// tight planes are appended only if they all fit next to the original ones; otherwise the
+// extra cull is skipped entirely (today's behavior). Never a partial append.
+inline bool PipSunCanAppendPlanes(int existing, int extra, int capacity)
+{
+    return extra > 0 && existing >= 0 && existing + extra <= capacity;
+}
+
+// ---------------------------------------------------------------------------------------------
+// PiP HUD motion gate (r_3dss_pip_opt_lens_bounds, Weapon.cpp / player_hud.cpp)
+// The tight lens bounds project the PREVIOUS frame's lens registration, so any HUD motion that
+// starts this frame (bobbing, inertia, strafe/jump/lookout/crouch offsets, movement and script
+// animation layers, z shift) is invisible to PipLensSteady on its first frame. The gate keeps
+// the weapon "unsettled" (formula path) while the HUD moves relative to the camera, while the
+// actor moves or changes movement state, and for kPipHudHoldFrames frames afterwards.
+constexpr int kPipHudHoldFrames = 4;
+// Per-frame HUD transform change (relative to the camera) that counts as motion. A rotation of
+// 0.0008 rad moves a lens ~0.4 m from the weapon origin by ~0.3 mm; both limits stay well
+// inside kPipLensPadUv at HUD distances.
+constexpr float kPipHudMaxDeltaPos = 0.0003f; // metres
+constexpr float kPipHudMaxDeltaRot = 0.0008f; // radians (max axis difference of the rotation)
+// Actor speed (m/s) from which the actor counts as moving; the engine itself treats
+// GetVelocityActual() < 0.2 as "not moving" (Actor_Movement.cpp).
+constexpr float kPipActorMoveSpeed = 0.2f;
+
+inline bool PipHudMotionExceeds(float deltaPos, float deltaRot)
+{
+    return !(deltaPos <= kPipHudMaxDeltaPos) || !(deltaRot <= kPipHudMaxDeltaRot); // NaN counts as motion
+}
+// Per-frame hold-off counter: motion (or an unsettled weapon) re-arms it, quiet frames count it
+// down. The weapon is settled for the lens bounds only when it reaches 0.
+inline int PipHudHoldNext(int hold, bool motion)
+{
+    if (motion)
+        return kPipHudHoldFrames;
+    return hold > 0 ? hold - 1 : 0;
+}
 // pip_scopes.ltx (Weapon.cpp)
 // ---------------------------------------------------------------------------------------------
 
@@ -570,6 +777,84 @@ inline bool BenchTagValid(const std::string& tag) // [A-Za-z0-9_-]{1,32}
     {
         const bool ok = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '-';
         if (!ok)
+            return false;
+    }
+    return true;
+}
+// ---------------------------------------------------------------------------------------------
+// PiP omni-face culling (r_3dss_pip_opt_light_faces, render_lights_shadowed)
+// ---------------------------------------------------------------------------------------------
+// A shadowed POINT light is exported as 6 OMNIPART faces. Face f shades exactly the pixels
+// covered by its drawn volume: the light sphere (radius = range) clipped to the face's own
+// 90-degree pyramid (the du_sphere_part geometry, drawn per face with that face's shadow
+// matrix, so there is no cross-face sampling). A face whose volume cannot cover a PiP pixel
+// is skipped before atlas packing: no slot, no shadow map and no accumulation draw, so no
+// stale data from an earlier frame or the main pass can be sampled through it.
+struct PipOmniFaceBound
+{
+    float cx = 0.f, cy = 0.f, cz = 0.f; // light pos + face dir * range / 2
+    float r = 0.f; // covers the whole pyramid cap: kPipOmniFaceBoundR * range
+};
+// Max distance from the bound center to any volume point: the pyramid corners
+// (|R*(1,1,1)/sqrt(3) - (0,0,R/2)| = R*sqrt(2/3 + (1/sqrt(3)-1/2)^2) ~= 0.8202*R).
+// Apex and cap center are R/2 away, edge midpoints ~0.766*R; the extra 0.001 covers float error.
+constexpr float kPipOmniFaceBoundR = 0.821f;
+
+// Conservative bound of one face volume from light position, face direction and range.
+// The direction is normalized defensively (the engine stores a unit vector); a zero vector
+// falls back to +Z. The caller keeps the face on degenerate input (see PipBoundMayBeVisible).
+inline PipOmniFaceBound PipOmniFaceBoundFromDir(
+    float px, float py, float pz, float dx, float dy, float dz, float range)
+{
+    float len = std::sqrt(dx * dx + dy * dy + dz * dz);
+    if (!(len > 1e-6f))
+    {
+        dx = 0.f;
+        dy = 0.f;
+        dz = 1.f;
+        len = 1.f;
+    }
+    const float h = range * 0.5f / len;
+    PipOmniFaceBound b;
+    b.cx = px + dx * h;
+    b.cy = py + dy * h;
+    b.cz = pz + dz * h;
+    b.r = range * kPipOmniFaceBoundR;
+    return b;
+}
+
+// One frustum plane in CFrustum convention: outside where a*x + b*y + c*z + d > 0
+// (mirrors CFrustum::testSphere_dirty, whose planes CreateFromMatrix normalizes).
+struct PipFrustumPlane
+{
+    float a = 0.f, b = 0.f, c = 0.f, d = 0.f;
+};
+
+// Cull tangent for one axis of the PiP light-face frustum: the farthest scissor edge in
+// NDC (0..1), expanded by a relative plus an absolute margin (the sampled margin: shadow
+// texel footprint and the few extra pixels ApplyPipScissorScaled draws), clamped to the
+// full PiP frustum edge, times the actual PiP projection tangent for that axis.
+inline float PipScissorCullTan(float ndcEdge, float projTan, float marginFrac, float marginAbs)
+{
+    float e = ndcEdge * (1.f + marginFrac) + marginAbs;
+    e = e > 1.f ? 1.f : e;
+    return e * projTan;
+}
+
+// True when the bound may cover a pixel inside the frustum: only false when fully outside
+// one plane. Degenerate input (empty frustum, non-positive radius, non-finite distance)
+// keeps the face: never wrongly reject.
+inline bool PipBoundMayBeVisible(const PipOmniFaceBound& b, const PipFrustumPlane* planes, int planeCount)
+{
+    if (!planes || planeCount <= 0 || !(b.r > 0.f))
+        return true;
+    for (int i = 0; i < planeCount; ++i)
+    {
+        const float dist =
+            planes[i].a * b.cx + planes[i].b * b.cy + planes[i].c * b.cz + planes[i].d;
+        if (!std::isfinite(dist))
+            return true;
+        if (dist > b.r)
             return false;
     }
     return true;
