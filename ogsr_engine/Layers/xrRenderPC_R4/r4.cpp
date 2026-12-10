@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../xrGame/ImmersionReplay.h"
 #include "r4.h"
 #include "../xrRender/fbasicvisual.h"
 #include "../../xr_3da/CustomHUD.h"
@@ -1085,6 +1086,13 @@ void CRender::End()
     {
         ZoneScopedN("Present");
 
+        if (ImmersionReplay::FlashFrame())
+        {
+            // Clear the actual present surface after scene, HUD and editor rendering.
+            HW.m_dlssgBridge.BeforeBackbufferWrite();
+            RCache.ClearRT(Target->get_base_rt(), Fcolor{1.f, 1.f, 1.f, 1.f});
+        }
+
         if (psDeviceFlags.test(rsVSync))
             {
                 // 512: DXGI_PRESENT_ALLOW_TEARING - allows for true V-Sync off with flip model
@@ -1096,6 +1104,7 @@ void CRender::End()
             }
     }
 
+    ImmersionReplay::OnPresentedFrame();
     TracyD3D11Collect(HW.profiler_ctx);
 
     Target->reset_target_dimensions();

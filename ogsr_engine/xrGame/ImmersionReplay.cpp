@@ -1,0 +1,621 @@
+#include "stdafx.h"
+#include "ImmersionReplay.h"
+#include "../Include/immersion_replay_script.h"
+
+#include "Actor.h"
+#include "Inventory.h"
+#include "Level.h"
+#include "Weapon.h"
+#include "xr_level_controller.h"
+#include "../xr_3da/CameraBase.h"
+#include "../xr_3da/XR_IOConsole.h"
+#include "../xr_3da/xr_ioc_cmd.h"
+
+#include <shellapi.h>
+#include <array>
+#include <chrono>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <locale>
+
+#pragma comment(lib, "shell32.lib")
+
+extern bool Is3dssZoomed;
+extern float g_3dss_pip_fov;
+extern int ps_r_3dss_pip;
+
+namespace ImmersionReplay
+{
+namespace
+{
+using namespace immersion_replay;
+using Clock = std::chrono::steady_clock;
+namespace fs = std::filesystem;
+
+constexpr unsigned FlashFrames = 3;
+constexpr std::array ChannelNames{
+    "cam_roll", "cam_pitch_s", "cam_y", "cam_surge", "cam_lat",
+    "wpn_yaw", "wpn_pitch", "wpn_roll", "wpn_x", "wpn_y", "wpn_z"};
+static_assert(ChannelNames.size() == static_cast<size_t>(Channel::Count));
+
+struct Sample
+{
+    float target{};
+    float x{};
+    float v{};
+    float output{};
+    bool stepped{};
+    bool softClamped{};
+    bool outputClamped{};
+};
+
+struct Frame
+{
+    std::array<Sample, ChannelNames.size()> samples{};
+    std::int64_t dx{};
+    std::int64_t dy{};
+    float cameraDt{};
+    float weaponDt{};
+    float z{};
+    std::string marker;
+};
+
+struct HeldAction
+{
+    EGameActions id;
+    std::string name;
+    bool stopSprintOnRelease{};
+};
+
+struct Replay
+{
+    fs::path scriptPath;
+    fs::path outputPath;
+    Script script;
+    std::vector<EGameActions> actionIds;
+    std::ofstream csv;
+    std::vector<HeldAction> held;
+    CLevel* level{};
+    CActor* actor{};
+    Clock::time_point readySince{};
+    Clock::time_point firstPresent{};
+    Frame frame;
+    size_t frames{};
+    size_t nextCommand{};
+    double elapsedMs{};
+    u32 cameraFrame{u32(-1)};
+    bool pendingFrame{};
+    bool finishAfterFrame{};
+    bool quitAfterFrame{};
+};
+
+std::unique_ptr<Replay> replay;
+
+std::string Utf8(const fs::path& path)
+{
+    const auto value = path.u8string();
+    return {value.begin(), value.end()};
+}
+
+fs::path ConsolePath(std::string_view path)
+{
+    return fs::path(std::u8string(path.begin(), path.end()));
+}
+
+void Error(const std::string& message)
+{
+    Log("immersion_replay: error " + message);
+}
+
+bool Reduced(float before, float after)
+{
+    return std::fabs(after) < std::fabs(before) * 0.99f;
+}
+
+void Release(CActor& actor, const HeldAction& action)
+{
+    actor.IR_OnKeyboardRelease(action.id);
+    // The engine exposes sprint as a toggle. The script's "sprint" alias holds it
+    // momentarily, without canceling sprint that was already toggled on by the player.
+    if (action.stopSprintOnRelease && (actor.get_state_wishful() & mcSprint))
+        actor.IR_OnKeyboardPress(kSPRINT_TOGGLE);
+}
+
+void Finish()
+{
+    auto finished = std::move(replay);
+    if (!finished || !finished->csv.is_open())
+        return;
+
+    if (finished->actor && Actor() == finished->actor)
+    {
+        for (const auto& action : finished->held)
+            Release(*finished->actor, action);
+    }
+
+    finished->csv.close();
+    if (!finished->csv)
+        Error("could not write " + Utf8(finished->outputPath));
+    Log("immersion_replay: done frames=" + std::to_string(finished->frames) + " csv=" + Utf8(finished->outputPath));
+}
+
+void Arm(fs::path scriptPath, fs::path outputPath = {})
+{
+    if (replay)
+    {
+        Error("a replay is already armed or running");
+        return;
+    }
+
+    string_path root;
+    FS.update_path(root, "$app_data_root$", "");
+    const fs::path appData{root};
+
+    auto next = std::make_unique<Replay>();
+    next->scriptPath = scriptPath.is_absolute() ? scriptPath : appData / scriptPath;
+    if (!outputPath.empty())
+        next->outputPath = outputPath.is_absolute() ? outputPath : appData / outputPath;
+
+    std::ifstream input(next->scriptPath, std::ios::binary);
+    if (!input)
+    {
+        Error("could not open " + Utf8(next->scriptPath));
+        return;
+    }
+    std::string error;
+    if (!ParseScript(input, next->script, error))
+    {
+        Error(Utf8(next->scriptPath) + ": " + error);
+        return;
+    }
+
+    next->actionIds.resize(next->script.commands.size(), kNOTBINDED);
+    for (size_t i = 0; i < next->script.commands.size(); ++i)
+    {
+        const auto& command = next->script.commands[i];
+        if (command.op != Op::Down && command.op != Op::Up)
+            continue;
+
+        const bool sprint = _stricmp(command.text.c_str(), "sprint") == 0;
+        const char* name = sprint ? "sprint_toggle" : command.text.c_str();
+        // Search the bounded binding table. Actor input receives the action ID after
+        // physical-key dispatch, so the script works even when the action is unbound.
+        const auto action = std::find_if(actions.begin(), actions.end(),
+            [name](const _action& binding) { return _stricmp(binding.action_name, name) == 0; });
+        if (action == actions.end())
+        {
+            Error(Utf8(next->scriptPath) + ": line " + std::to_string(command.line) + ": unknown action " + command.text);
+            return;
+        }
+        next->actionIds[i] = action->id;
+    }
+    replay = std::move(next);
+}
+
+bool OpenCsv(Replay& run)
+{
+    std::error_code error;
+    const bool defaultPath = run.outputPath.empty();
+    if (defaultPath)
+    {
+        string_path root;
+        FS.update_path(root, "$app_data_root$", "");
+        const std::time_t now = std::time(nullptr);
+        std::tm local{};
+        localtime_s(&local, &now);
+        char timestamp[32]{};
+        std::strftime(timestamp, sizeof(timestamp), "%Y%m%d_%H%M%S", &local);
+        auto fileName = run.scriptPath.stem();
+        fileName += std::string{"_"} + timestamp + ".csv";
+        run.outputPath = fs::path(root) / "immersion_replay" / fileName;
+    }
+
+    const auto absolute = fs::absolute(run.outputPath, error);
+    if (error)
+    {
+        Error("could not resolve CSV path " + Utf8(run.outputPath) + ": " + error.message());
+        return false;
+    }
+    run.outputPath = absolute.lexically_normal();
+    if (fs::exists(run.outputPath, error) &&
+        (defaultPath || fs::equivalent(run.scriptPath, run.outputPath, error)))
+    {
+        Error("CSV would replace an existing file: " + Utf8(run.outputPath));
+        return false;
+    }
+    fs::create_directories(run.outputPath.parent_path(), error);
+    if (error)
+    {
+        Error("could not create CSV directory: " + error.message());
+        return false;
+    }
+
+    run.csv.open(run.outputPath, std::ios::binary | std::ios::trunc);
+    if (!run.csv)
+    {
+        Error("could not open CSV " + Utf8(run.outputPath));
+        return false;
+    }
+
+    run.csv.imbue(std::locale::classic());
+    run.csv << std::setprecision(std::numeric_limits<float>::max_digits10);
+    run.csv << "frame,t_ms,dt,zoom,z,pip,in_dx,in_dy,cam_yaw,cam_pitch,actions,marker";
+    for (const char* name : ChannelNames)
+        for (const char* suffix : {".tgt", ".x", ".v", ".out", ".clamp"})
+            run.csv << ',' << name << suffix;
+    run.csv << '\n';
+    Log("immersion_replay: start " + Utf8(run.scriptPath) + " csv=" + Utf8(run.outputPath));
+    return true;
+}
+
+void WriteField(std::ostream& out, std::string_view text)
+{
+    if (text.find_first_of(",\"\r\n") == text.npos)
+    {
+        out << text;
+        return;
+    }
+    out << '"';
+    for (const auto ch : text)
+    {
+        if (ch == '"')
+            out << '"';
+        out << ch;
+    }
+    out << '"';
+}
+
+void SetAction(Replay& run, const Command& command, EGameActions id)
+{
+    auto found = std::find_if(run.held.begin(), run.held.end(),
+        [id](const HeldAction& action) { return action.id == id; });
+    if (command.op == Op::Up)
+    {
+        if (found != run.held.end())
+        {
+            Release(*run.actor, *found);
+            run.held.erase(found);
+        }
+        return;
+    }
+
+    if (found != run.held.end())
+        return;
+
+    const bool sprint = _stricmp(command.text.c_str(), "sprint") == 0;
+    const bool wasSprinting = (run.actor->get_state_wishful() & mcSprint) != 0;
+    if (!sprint || !wasSprinting)
+        run.actor->IR_OnKeyboardPress(id);
+    run.held.push_back({id, command.text, sprint && !wasSprinting});
+}
+
+void Mouse(Replay& run, const Command& command, double elapsedMs)
+{
+    const bool smooth = command.op == Op::MouseSmooth;
+    const int dx = MousePosition(command.dx, elapsedMs, command.ms, smooth) -
+        (command.ms ? MousePosition(command.dx, run.elapsedMs, command.ms, smooth) : 0);
+    const int dy = MousePosition(command.dy, elapsedMs, command.ms, smooth) -
+        (command.ms ? MousePosition(command.dy, run.elapsedMs, command.ms, smooth) : 0);
+    if (dx || dy)
+        run.actor->IR_OnMouseMove(dx, dy);
+    run.frame.dx += dx;
+    run.frame.dy += dy;
+}
+
+void PlayFrame(Replay& run)
+{
+    double budgetMs = run.frames == FlashFrames ? 0.0 :
+        1000.0 * (run.script.fixedDt > 0 ? run.script.fixedDt : Device.fTimeDeltaReal);
+    while (run.nextCommand < run.script.commands.size())
+    {
+        const auto& command = run.script.commands[run.nextCommand];
+        if (command.op == Op::Wait || command.op == Op::Mouse || command.op == Op::MouseSmooth)
+        {
+            const double advance = std::min(budgetMs, command.ms - run.elapsedMs);
+            const double elapsed = run.elapsedMs + advance;
+            if (command.op != Op::Wait)
+                Mouse(run, command, elapsed);
+            budgetMs -= advance;
+            run.elapsedMs = elapsed;
+            if (elapsed < command.ms)
+                break;
+            run.elapsedMs = 0;
+            ++run.nextCommand;
+            continue;
+        }
+
+        const size_t index = run.nextCommand++;
+        switch (command.op)
+        {
+        case Op::Console: {
+            // Console commands can stop this replay synchronously.
+            const auto text = command.text;
+            Console->Execute(text.c_str());
+            if (replay.get() != &run || !replay->pendingFrame)
+                return;
+            break;
+        }
+        case Op::Marker:
+            if (!run.frame.marker.empty())
+                run.frame.marker += '+';
+            run.frame.marker += command.text;
+            Log("immersion_replay: marker " + command.text + " frame=" + std::to_string(run.frames));
+            break;
+        case Op::Down:
+        case Op::Up:
+            SetAction(run, command, run.actionIds[index]);
+            break;
+        case Op::Quit:
+            run.quitAfterFrame = true;
+            run.nextCommand = run.script.commands.size();
+            break;
+        default:
+            break;
+        }
+    }
+
+    for (const auto& action : run.held)
+        run.actor->IR_OnKeyboardHold(action.id);
+    run.finishAfterFrame = run.nextCommand == run.script.commands.size();
+}
+
+class CCC_Replay final : public IConsole_Command
+{
+public:
+    explicit CCC_Replay(LPCSTR name) : IConsole_Command(name)
+    {
+        bLowerCaseArgs = FALSE;
+        bEmptyArgsHandled = TRUE;
+        SetCanSave(false);
+    }
+
+    void Execute(LPCSTR args) override
+    {
+        std::string_view rest{args};
+        std::string_view scriptPath, outputPath;
+        if (!TakeArgument(rest, scriptPath) || scriptPath.empty() ||
+            (!rest.empty() && (!TakeArgument(rest, outputPath) || outputPath.empty())) || !rest.empty())
+        {
+            Error("usage: immersion_replay <file> [csv_out]");
+            return;
+        }
+        Arm(ConsolePath(scriptPath), ConsolePath(outputPath));
+        if (replay)
+            Console->Hide();
+    }
+};
+
+class CCC_ReplayStop final : public IConsole_Command
+{
+public:
+    explicit CCC_ReplayStop(LPCSTR name) : IConsole_Command(name)
+    {
+        bEmptyArgsHandled = TRUE;
+        SetCanSave(false);
+    }
+
+    void Execute(LPCSTR args) override
+    {
+        if (*args)
+            Error("usage: immersion_replay_stop");
+        else
+            Finish();
+    }
+};
+
+void ArmFromCommandLine()
+{
+    int count{};
+    auto argv = CommandLineToArgvW(GetCommandLineW(), &count);
+    if (!argv)
+        return;
+
+    for (int i = 1; i < count; ++i)
+    {
+        if (std::wstring_view{argv[i]} != L"-immersion_replay")
+            continue;
+        if (i + 1 == count || !*argv[i + 1] || *argv[i + 1] == L'-')
+            Error("usage: -immersion_replay <file>");
+        else
+            Arm(fs::path(argv[i + 1]));
+        break;
+    }
+    LocalFree(argv);
+}
+} // namespace
+
+void RegisterCommands()
+{
+    CMD1(CCC_Replay, "immersion_replay");
+    CMD1(CCC_ReplayStop, "immersion_replay_stop");
+    ArmFromCommandLine();
+}
+
+void OnFrame()
+{
+    if (!replay || !Device.b_is_Active)
+        return;
+
+    auto& run = *replay;
+    const auto now = Clock::now();
+    auto* actor = Actor();
+    const bool ready = g_pGameLevel && g_pGameLevel->bReady && actor && actor->g_Alive() &&
+        Level().CurrentEntity() == actor;
+
+    if (!run.csv.is_open())
+    {
+        if (!ready || Device.Paused() || Device.dwPrecacheFrame)
+        {
+            run.level = nullptr;
+            run.actor = nullptr;
+            return;
+        }
+        if (run.level != &Level() || run.actor != actor)
+        {
+            run.level = &Level();
+            run.actor = actor;
+            run.readySince = now;
+        }
+        if (now - run.readySince < std::chrono::milliseconds(run.script.settleMs))
+            return;
+        if (!OpenCsv(run))
+        {
+            replay.reset();
+            return;
+        }
+    }
+    else if (!ready || run.level != &Level() || run.actor != actor)
+    {
+        Error("replay actor or level changed");
+        Finish();
+        return;
+    }
+
+    // A skipped Present does not consume any flash frames or replay commands.
+    if (run.pendingFrame)
+        return;
+    run.frame = {};
+    run.pendingFrame = true;
+    if (FlashFrame())
+        run.frame.marker = "flash";
+    else
+        PlayFrame(run);
+}
+
+void OnLevelUnload(CLevel& level)
+{
+    if (!replay || replay->level != &level)
+        return;
+    if (replay->csv.is_open())
+        Finish();
+    else
+    {
+        replay->level = nullptr;
+        replay->actor = nullptr;
+    }
+}
+
+bool FlashFrame()
+{
+    return Recording() && replay->frames < FlashFrames;
+}
+
+void OnPresentedFrame()
+{
+    if (!Recording())
+        return;
+
+    auto& run = *replay;
+    if (Actor() != run.actor)
+    {
+        Error("replay actor changed before present");
+        Finish();
+        return;
+    }
+
+    const auto now = Clock::now();
+    if (run.frames == 0)
+        run.firstPresent = now;
+    if (FlashFrame())
+        Log("immersion_replay: flash frame=" + std::to_string(run.frames));
+
+    const auto& frame = run.frame;
+    const auto* camera = run.actor->cam_Active();
+    const auto* weapon = smart_cast<const CWeapon*>(run.actor->inventory().ActiveItem());
+    const float zoom = weapon ? weapon->GetZRotatingFactor() : 0.f;
+    const bool pip = ps_r_3dss_pip && Is3dssZoomed && g_3dss_pip_fov > 1.f;
+    const float dt = run.script.fixedDt > 0 ? FixedDt() : (frame.cameraDt > 0 ? frame.cameraDt : frame.weaponDt);
+    run.csv << run.frames << ',' << std::chrono::duration<double, std::milli>(now - run.firstPresent).count() << ','
+            << dt << ',' << zoom << ',' << frame.z << ',' << pip << ',' << frame.dx << ',' << frame.dy << ','
+            << camera->yaw << ',' << camera->pitch << ',';
+
+    std::string held;
+    for (const auto& action : run.held)
+    {
+        if (!held.empty())
+            held += '+';
+        held += action.name;
+    }
+    WriteField(run.csv, held);
+    run.csv << ',';
+    WriteField(run.csv, frame.marker);
+    for (const auto& sample : frame.samples)
+    {
+        if (sample.stepped)
+            run.csv << ',' << sample.target << ',' << sample.x << ',' << sample.v << ',' << sample.output << ','
+                    << (sample.softClamped || sample.outputClamped);
+        else
+            run.csv << ",,,,,";
+    }
+    run.csv << '\n';
+
+    ++run.frames;
+    run.pendingFrame = false;
+    const bool quit = run.quitAfterFrame;
+    if (run.finishAfterFrame || !run.csv)
+        Finish();
+    if (quit)
+        Console->Execute("quit");
+}
+
+bool Recording()
+{
+    return replay && replay->pendingFrame;
+}
+
+float FixedDt()
+{
+    return Recording() ? static_cast<float>(replay->script.fixedDt) : 0.f;
+}
+
+bool TakeFixedCameraStep()
+{
+    if (replay->cameraFrame == Device.dwFrame)
+        return false;
+    replay->cameraFrame = Device.dwFrame;
+    return true;
+}
+
+void BeginCameraSample(float dt)
+{
+    if (!Recording())
+        return;
+    replay->frame.cameraDt = dt;
+    std::fill_n(replay->frame.samples.begin(), static_cast<size_t>(Channel::WpnYaw), Sample{});
+}
+
+void BeginWeaponSample(float dt, float z)
+{
+    replay->frame.weaponDt = dt;
+    replay->frame.z = z;
+    std::fill(replay->frame.samples.begin() + static_cast<size_t>(Channel::WpnYaw), replay->frame.samples.end(), Sample{});
+}
+
+void LogSoftClamp(Channel channel, float before, float after)
+{
+    if (Recording() && Reduced(before, after))
+        replay->frame.samples[static_cast<size_t>(channel)].softClamped = true;
+}
+
+void LogSpring(Channel channel, float target, float x, float v)
+{
+    if (!Recording())
+        return;
+    auto& sample = replay->frame.samples[static_cast<size_t>(channel)];
+    sample.target = target;
+    sample.x = x;
+    sample.v = v;
+    sample.stepped = true;
+}
+
+void LogOutput(Channel channel, float beforeLimit, float output)
+{
+    if (!Recording())
+        return;
+    auto& sample = replay->frame.samples[static_cast<size_t>(channel)];
+    sample.output = output;
+    sample.outputClamped = Reduced(beforeLimit, output);
+}
+} // namespace ImmersionReplay

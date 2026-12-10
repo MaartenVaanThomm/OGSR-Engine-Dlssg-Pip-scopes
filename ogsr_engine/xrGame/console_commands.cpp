@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "ImmersionReplay.h"
 #include "ImmersionMotion.h"
 #include "..\xr_3da\XR_IOConsole.h"
 #include "..\xr_3da\xr_ioc_cmd.h"
@@ -1531,6 +1532,7 @@ public:
 
 void CCC_RegisterCommands()
 {
+    ImmersionReplay::RegisterCommands();
     CMD1(CCC_MemStats, "stat_memory");
     CMD1(CCC_UI_Reload, "ui_reload");
 
