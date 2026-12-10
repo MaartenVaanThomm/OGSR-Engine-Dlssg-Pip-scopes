@@ -15,6 +15,7 @@
 #include "../xr_3da/x_ray.h"
 #include "../../xr_3da/igame_persistent.h"
 #include "Pda.h"
+#include "ImmersionMotion.h"
 
 ENGINE_API extern float psHUD_FOV_def;
 
@@ -782,6 +783,12 @@ void CHudItem::UpdateCollision(Fmatrix& trans)
 
 void CHudItem::UpdateInertion(Fmatrix& trans)
 {
+    if (CImmersionMotion::IsEnabled())
+    {
+        inert_st_last_dir = trans.k;
+        return;
+    }
+
     if (HudInertionEnabled() && HudInertionAllowed())
     {
         Fmatrix xform;
@@ -896,7 +903,7 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
 
     //============= Боковой стрейф с оружием =============//
     {
-        const bool bEnabled = m_strafe_offset[2][idx].x;
+        const bool bEnabled = !CImmersionMotion::IsEnabled() && !!m_strafe_offset[2][idx].x;
         if (bEnabled)
         {
             float fStrafeMaxTime = m_strafe_offset[2][idx].y; // Макс. время в секундах, за которое произойдет смещение худа при стрейфах
@@ -939,7 +946,7 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
 
     //=============== Эффекты прыжка ===============//
     {
-        const bool bEnabled = m_jump_offset[2][idx].x;
+        const bool bEnabled = !CImmersionMotion::IsEnabled() && !!m_jump_offset[2][idx].x;
         if (bEnabled)
         {
             float fJumpMaxTime = m_jump_offset[2][idx].y; // Макс. время в секундах, за которое произойдет смещение худа при прыжке
@@ -1040,7 +1047,7 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
 
     //=============== Эффекты стойки ===================//
     {
-        const bool bEnabled = m_move_offset[2].x;
+        const bool bEnabled = !CImmersionMotion::IsEnabled() && !!m_move_offset[2].x;
         if (bEnabled)
         {
             float fMoveMaxTime = m_move_offset[2].y; // Макс. время в секундах, за которое мы наклонимся из центрального положения
@@ -1092,7 +1099,7 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
 
     //=============== Эффекты ходьбы ===================//
     {
-        const bool bEnabled = m_walk_offset[2].x;
+        const bool bEnabled = !CImmersionMotion::IsEnabled() && !!m_walk_offset[2].x;
         if (bEnabled)
         {
             float fWalkMaxTime = m_walk_offset[2].y; // Макс. время в секундах, за которое мы наклонимся из центрального положения
@@ -1179,6 +1186,9 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
         trans.mulB_43(hud_rotation);
     }
     //====================================================//
+
+    if (CImmersionMotion::IsEnabled())
+        CImmersionMotion::Get().UpdateAndApplyWeapon(this, pActor, trans);
 
     UpdateCollision(trans);
 }

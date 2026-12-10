@@ -1183,6 +1183,7 @@
     <ClInclude Include="InfoDocument.h" />
     <ClInclude Include="hud_item_object.h" />
     <ClInclude Include="HudItem.h" />
+    <ClInclude Include="ImmersionMotion.h" />
     <ClInclude Include="HudSound.h" />
     <CustomBuildStep Include="Explosive.h">
       <ExcludedFromBuild>true</ExcludedFromBuild>
@@ -2126,6 +2127,7 @@
     <ClCompile Include="InfoDocument.cpp" />
     <ClCompile Include="hud_item_object.cpp" />
     <ClCompile Include="HudItem.cpp" />
+    <ClCompile Include="ImmersionMotion.cpp" />
     <ClCompile Include="HudSound.cpp" />
     <ClCompile Include="Explosive.cpp" />
     <ClCompile Include="ExplosiveItem.cpp" />
