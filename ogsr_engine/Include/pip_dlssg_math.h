@@ -72,13 +72,16 @@ inline float ClampScopeFov(float fovDeg, float baseFovDeg)
 // Return path of the tight-bounds attempt (Tracy plot pip_lens_bounds_reason).
 enum class PipLensReason : int
 {
-    Tight = 0,  // tight rect taken
-    NoDisc,     // no lens registration at all
-    Behind,     // lens center behind the camera
-    NotAllowed, // caller gate: not fully aimed, engine zoom, or weapon not settled
-    NearPlane,  // disc crosses the near plane
-    Unsteady,   // registration or history not from the previous frame, zoom change, or fast motion
-    Rejected,   // PipLensTight: degenerate, off-screen, or cull wider than the formula one
+    Tight = 0,         // tight rect taken
+    NoRegistration = 1, // no lens registration yet, or the last registration holds no lens disc
+    InvalidFit = 2,    // a lens mesh could not be bounded (bad plane fit, non-rigid skinning)
+    Overflow = 3,      // more than kPipLensMaxDiscs PiP-sampling meshes in one frame
+    SetChanged = 4,    // lens set signature or a per-disc extent changed (hold-off, see below)
+    Behind = 5,        // lens center behind the camera
+    NotAllowed = 6,    // caller gate: not fully aimed, engine zoom, or weapon not settled
+    NearPlane = 7,     // disc crosses the near plane
+    Unsteady = 8,      // registration or history not from the previous frame, zoom/res change, fast motion
+    Rejected = 9,      // PipLensTight: degenerate, off-screen, or cull wider than the formula one
 };
 
 struct PipLensUvRect
@@ -87,12 +90,20 @@ struct PipLensUvRect
 };
 // Safety pad added on each side of the projected lens disc, in screen UV. It covers every
 // outward PiP-RT sample offset of the lens shaders (3dss_reticle.ps / 3dss_reticle_pso.ps /
-// 3dss_reticle_susat.ps in true-optical mode): thick-glass bend and dispersion only move
-// samples inward, the tube-wall reflection reaches at most ~0.01 of the glass diameter past
-// the glass edge, and the NVG blur kernel reaches 0.012 RT UV (= 0.012 / resScale screen UV,
-// at most ~0.034 at resScale 0.35). The engine adds the last observed 1-frame center shift
-// on top of this pad (see PipTryTightLensBounds), since the disc is projected from the
-// previous frame's registration.
+// 3dss_reticle_susat.ps in true-optical mode), expressed in RT UV and divided by resScale:
+//   - NVG blur kernel (blur_sample: taps at 0.006 plus dither at 0.006, i.e. 0.009 per axis,
+//     bounded by 0.012 RT UV) and the thick-glass tangential jitter (PIP_GLASS_SOFTNESS
+//     0.004 in lens-tc units, sub-pixel in RT UV);
+//   - thick-glass bend and dispersion (pip_thick_glass_sample, PIP_GLASS_BEND 0.38) only move
+//     samples inward; the tube-wall reflection (pip_tube_wall_reflection) and the liquid-
+//     glass back sample (lg_back_sample, LG_DISPERSION 0.18) stay within ~0.01 of the glass
+//     diameter past the glass edge;
+//   - the NVG term dominates: 0.012 RT UV = 0.012 / resScale screen UV, at most ~0.034 at
+//     resScale 0.35, inside this pad at every res scale.
+// The Specter X shift (0.20 screen UV) and the chromatic spread (PipLensChromaPadRt, both
+// axes) are added on top by the engine when those shader paths are active. The engine also
+// adds the last observed 1-frame center shift on top of this pad (see PipTryTightLensBounds),
+// since the disc is projected from the previous frame's registration.
 constexpr float kPipLensPadUv = 0.04f;
 // RT_SPECTER shift in the same shaders (3dss_reticle_pso.ps:1051, susat likewise): scope_tc.x
 // moves by up to 0.20 * resScale in PiP RT UV, i.e. 0.20 in screen UV, before the thick-glass
@@ -101,58 +112,131 @@ constexpr float kPipLensPadUv = 0.04f;
 // top of kPipLensPadUv only for that type.
 constexpr float kPipLensSpecterShiftUv = 0.20f;
 constexpr int kPipLensReticleSpecter = 4; // RT_SPECTER in 3dss_reticle*.ps
-// reticleType = s3ds_param_3.y; the shader truncates it to int. A non-finite value pads.
+// reticleType = s3ds_param_3.y; the shader truncates it to int, so the engine pads the
+// whole [4,5) range. (3,4) truncates to 3 (not Specter) but pads too: conservative and
+// fine, the X pad only widens the rect. A non-finite value pads.
 inline float PipLensSpecterPad(float reticleType)
 {
     const bool notSpecter = std::isfinite(reticleType) && (reticleType <= float(kPipLensReticleSpecter - 1) || reticleType >= float(kPipLensReticleSpecter + 1));
     return notSpecter ? 0.f : kPipLensSpecterShiftUv;
 }
-// Largest accepted 1-frame motion of the lens center (current projection vs the last valid
-// observation), in screen UV. Larger shifts fall back to the formula (fast flicks, recoil
-// kicks); the fallback is always safe, only slower.
+// Chromatic aberration spread of the lens shaders (3dss_reticle.ps chroma_sample, same in
+// _pso/_susat): a fragment at glass offset d = lens_tc - 0.5 samples back_tc +
+// (step-0.5)*delta with delta = sign(d)*|d|^3.5*(2*power+zoomMul), step in [0,1].
+// Glass fragments have |d| <= 0.5 (the bezel path returns past the glass edge), so one
+// sample reaches at most 0.5*0.5^3.5*(2*power+1) past back_tc in PiP render-target UV
+// (zoomMul = min(1, 0.004*(180/fov)) <= 1). power = s3ds_param_3.w, zeroed by the shader
+// when the ST_CHROMATISM setting bit is off; the engine only calls this when that bit is
+// set and power is finite and positive. Returns 0 otherwise.
+inline float PipLensChromaPadRt(float chromaPower)
+{
+    if (!(chromaPower > 0.f) || !std::isfinite(chromaPower))
+        return 0.f;
+    return 0.5f * 0.0884f * (2.f * chromaPower + 1.f); // 0.5^3.5 = 0.0884
+}
+// Largest accepted 1-frame motion of one lens disc (current projection vs the last valid
+// observation), in screen UV per edge. Larger shifts fall back to the formula (fast flicks,
+// recoil kicks); the fallback is always safe, only slower.
 constexpr float kPipLensMaxShiftUv = 0.02f;
-// Last valid lens observation. The engine records one on EVERY frame that has a fresh disc
-// projection, before deciding tight vs formula, so the steady test below depends on the last
-// valid observation and never on a previous tight frame: the first observed frame falls
+// Max number of PiP-sampling lens discs tracked in one frame (mirrors kPipMaxLensDiscs in
+// PipEyecup.h; the engine static_asserts they match).
+constexpr std::uint32_t kPipLensMaxDiscs = 4;
+// Identity of the active lens set: FNV-1a over the disc count, the weapon key and the lens
+// visual pointers, in stored order. HUD visuals are per weapon instance, so the same set
+// also implies the same weapon; the weapon key is belt and braces (null when unarmed).
+inline std::uint64_t PipLensSetSignature(std::uint32_t count, const std::uint64_t* ids, std::uint64_t weaponKey)
+{
+    std::uint64_t h = 1469598103934665603ull;
+    const auto mix = [&h](std::uint64_t v) {
+        for (int i = 0; i < 8; ++i)
+        {
+            h ^= (v >> (i * 8)) & 0xFFull;
+            h *= 1099511628211ull;
+        }
+    };
+    mix(count);
+    mix(weaponKey);
+    for (std::uint32_t i = 0; i < count; ++i)
+        mix(ids[i]);
+    return h;
+}
+// Last valid lens-set observation. The engine records one on EVERY frame that has a fresh
+// disc projection, before deciding tight vs formula, so the steady test below depends on the
+// last valid observation and never on a previous tight frame: the first observed frame falls
 // back, the second steady frame can go tight, and a fallback frame does not break the chain.
-struct PipLensPrevState
+// Per-disc projected extents (not a mean center): opposite changes in two discs, or a newly
+// visible disc, must not slip through. A changed set falls back for kPipHudHoldFrames frames
+// (engine hold-off); a too-small rect would otherwise expose old pixels with combine_direct,
+// drop sun casters with sun_frustum and narrow the light_faces receiver volume.
+struct PipLensSetPrev
 {
     bool hasObs = false; // a valid observation was recorded (any outcome, tight or fallback)
     unsigned frame = 0;  // Device.dwFrame of that observation
-    float centerU = 0.5f, centerV = 0.5f; // projected lens center of that observation
+    std::uint64_t sig = 0; // PipLensSetSignature of that observation
+    std::uint32_t count = 0;
+    float u0[kPipLensMaxDiscs] = {}, u1[kPipLensMaxDiscs] = {};
+    float v0[kPipLensMaxDiscs] = {}, v1[kPipLensMaxDiscs] = {};
+    float centerU = 0.5f, centerV = 0.5f; // union center (motion prediction only, not steadiness)
     float scopeTan = 0.f;   // tan(scope_fov / 2) of that frame (zoom-change detection)
     float resScale = 0.f;   // r_3dss_pip_res_scale of that frame
 };
+// Per-disc extent comparison: every edge of every disc within kPipLensMaxShiftUv.
+inline bool PipLensSetExtentsSame(const PipLensSetPrev& prev, std::uint32_t count,
+    const float* u0, const float* u1, const float* v0, const float* v1)
+{
+    if (count > kPipLensMaxDiscs)
+        return false; // overflow: the engine falls back before this is consulted
+    for (std::uint32_t i = 0; i < count; ++i)
+    {
+        if (std::fabs(u0[i] - prev.u0[i]) > kPipLensMaxShiftUv || std::fabs(u1[i] - prev.u1[i]) > kPipLensMaxShiftUv ||
+            std::fabs(v0[i] - prev.v0[i]) > kPipLensMaxShiftUv || std::fabs(v1[i] - prev.v1[i]) > kPipLensMaxShiftUv)
+            return false;
+    }
+    return true;
+}
 // Continuity gate: steady when the last valid observation is from the immediately previous
-// frame, the disc registration is from the previous frame, zoom and res scale are unchanged
-// and the center moved by at most kPipLensMaxShiftUv. Plain inputs only, so the engine keeps
-// its per-frame state and this stays unit-testable.
-inline bool PipLensSteady(unsigned discFrame, unsigned frame, const PipLensPrevState& prev, float centerU, float centerV, float scopeTan,
-    float resScale)
+// frame, the disc registration is from the previous frame, the set signature and count are
+// unchanged, zoom and res scale are unchanged, and every per-disc extent edge moved by at
+// most kPipLensMaxShiftUv. Plain inputs only, so the engine keeps its per-frame state and
+// this stays unit-testable.
+inline bool PipLensSetSteady(unsigned discFrame, unsigned frame, const PipLensSetPrev& prev, std::uint64_t sig, std::uint32_t count,
+    const float* u0, const float* u1, const float* v0, const float* v1, float scopeTan, float resScale)
 {
     if (!prev.hasObs || prev.frame + 1 != frame || discFrame + 1 != frame)
         return false;
+    if (prev.sig != sig || prev.count != count)
+        return false;
     if (prev.scopeTan != scopeTan || prev.resScale != resScale)
         return false;
-    const float du = centerU - prev.centerU, dv = centerV - prev.centerV;
-    return (du * du + dv * dv) <= kPipLensMaxShiftUv * kPipLensMaxShiftUv;
+    return PipLensSetExtentsSame(prev, count, u0, u1, v0, v1);
 }
 // Records the current frame's observation. Called unconditionally (before the tight/formula
 // decision) whenever a fresh disc projection exists, so history survives fallback frames.
-inline void PipLensRecord(PipLensPrevState& prev, unsigned frame, float centerU, float centerV, float scopeTan, float resScale)
+inline void PipLensSetRecord(PipLensSetPrev& prev, unsigned frame, std::uint64_t sig, std::uint32_t count,
+    const float* u0, const float* u1, const float* v0, const float* v1,
+    float centerU, float centerV, float scopeTan, float resScale)
 {
     prev.hasObs = true;
     prev.frame = frame;
+    prev.sig = sig;
+    prev.count = count > kPipLensMaxDiscs ? kPipLensMaxDiscs : count;
+    for (std::uint32_t i = 0; i < prev.count; ++i)
+    {
+        prev.u0[i] = u0[i];
+        prev.u1[i] = u1[i];
+        prev.v0[i] = v0[i];
+        prev.v1[i] = v1[i];
+    }
     prev.centerU = centerU;
     prev.centerV = centerV;
     prev.scopeTan = scopeTan;
     prev.resScale = resScale;
 }
-// Center predicted for the frame being rendered: current projection plus the last observed
-// 1-frame shift, clamped to kPipLensMaxShiftUv. Covers continuous sway/turn motion during
-// the one frame the registration lags behind; a kick that starts this frame is instead
-// caught by the settled gate in the engine and by PipLensSteady on the next frame.
-inline void PipLensPredictCenter(const PipLensPrevState& prev, float centerU, float centerV, float& predU, float& predV)
+// Center predicted for the frame being rendered: current union projection plus the last
+// observed 1-frame shift, clamped to kPipLensMaxShiftUv. Covers continuous sway/turn motion
+// during the one frame the registration lags behind; a kick that starts this frame is
+// instead caught by the settled gate in the engine and by PipLensSetSteady on the next frame.
+inline void PipLensSetPredict(const PipLensSetPrev& prev, float centerU, float centerV, float& predU, float& predV)
 {
     float du = centerU - prev.centerU, dv = centerV - prev.centerV;
     const float len = std::sqrt(du * du + dv * dv);
@@ -174,14 +258,14 @@ struct PipLensTightInput
     float resScale = 1.f;                      // r_3dss_pip_res_scale (maps screen UV into PiP RT UV)
     float pipTanHalfY = 1.f, pipTanHalfX = 1.f; // tangents of the actual PiP projection (Device.mProject during the pass)
     float maxCullTanY = 0.f, maxCullTanX = 0.f; // formula cull tangents (the tight cull must stay inside)
-    bool steady = false;                        // from PipLensSteady
+    bool steady = false;                        // from PipLensSetSteady
 };
 struct PipLensTightResult
 {
-    PipLensUvRect rectUv; // padded + clamped, main-screen UV
+    PipLensUvRect rectUv; // padded + clamped, main-screen UV (edges may exceed [0,1]: the RT clamp bounds them)
     float scHx = 0.f, scHy = 0.f; // scissor half-extents in PiP RT UV (formula-compatible)
     float cullTanY = 0.f, cullTanX = 0.f;
-    float centerU = 0.5f, centerV = 0.5f; // store into PipLensPrevState for the next frame
+    float centerU = 0.5f, centerV = 0.5f; // store into PipLensSetPrev for the next frame
 };
 // Builds the tight scissor/cull from the projected lens disc. Returns false when the caller
 // must fall back to the formula: unsteady history, degenerate or off-screen projection, or a
@@ -199,24 +283,35 @@ inline bool PipLensTight(const PipLensTightInput& in, PipLensTightResult& out)
         return false;
     const float pad = in.padUv < 0.f ? 0.f : in.padUv;
     const float padX = in.padUvX < 0.f ? 0.f : in.padUvX;
-    float u0 = in.projU0 - padX;
-    float u1 = in.projU1 + padX;
-    float v0 = in.projV0 - pad;
-    float v1 = in.projV1 + pad;
-    u0 = u0 < 0.f ? 0.f : u0;
-    v0 = v0 < 0.f ? 0.f : v0;
-    u1 = u1 > 1.f ? 1.f : u1;
-    v1 = v1 > 1.f ? 1.f : v1;
-    if (!(u1 > u0) || !(v1 > v0))
+    // Clip the visible aperture (the unpadded projection) to the screen first: off-screen
+    // glass reads nothing. Then map to PiP render-target UV, expand by the shader read
+    // footprint there (pad_screen * resScale is the pad in RT UV), and clamp to the RT.
+    // Clamping the padded rect in screen space instead would clip valid RT samples near the
+    // screen edge: at resScale 0.35 a fragment at u = 0.995 maps to RT u = 0.67325 and its
+    // blur tap reaches 0.68225, past the screen-clamped scissor edge at 0.675.
+    float au0 = in.projU0 < 0.f ? 0.f : in.projU0;
+    float au1 = in.projU1 > 1.f ? 1.f : in.projU1;
+    float av0 = in.projV0 < 0.f ? 0.f : in.projV0;
+    float av1 = in.projV1 > 1.f ? 1.f : in.projV1;
+    if (!(au1 > au0) || !(av1 > av0))
         return false; // fully off-screen
+    const float rs = in.resScale;
+    float su0 = (au0 - 0.5f) * rs + 0.5f - padX * rs;
+    float su1 = (au1 - 0.5f) * rs + 0.5f + padX * rs;
+    float sv0 = (av0 - 0.5f) * rs + 0.5f - pad * rs;
+    float sv1 = (av1 - 0.5f) * rs + 0.5f + pad * rs;
+    su0 = su0 < 0.f ? 0.f : su0;
+    sv0 = sv0 < 0.f ? 0.f : sv0;
+    su1 = su1 > 1.f ? 1.f : su1;
+    sv1 = sv1 > 1.f ? 1.f : sv1;
+    if (!(su1 > su0) || !(sv1 > sv0))
+        return false; // nothing of the RT is covered
     // Cull tangents from the padded rectangle expressed in PiP render-target UV and the
     // actual PiP projection tangents: RT UV (u - 0.5) * resScale + 0.5 maps to NDC
     // (u - 0.5) * 2 * resScale, and a direction at NDC edge e has tangent e * tanHalf.
     // The cull projection stays centered (as the formula one), so the farther RT edge wins;
     // this only ever widens the cull past the scissor, never the other way round, so the
     // cull contains every pixel inside the scissor.
-    const float su0 = (u0 - 0.5f) * in.resScale + 0.5f, su1 = (u1 - 0.5f) * in.resScale + 0.5f;
-    const float sv0 = (v0 - 0.5f) * in.resScale + 0.5f, sv1 = (v1 - 0.5f) * in.resScale + 0.5f;
     const float ex = (2.f * su1 - 1.f) > (1.f - 2.f * su0) ? (2.f * su1 - 1.f) : (1.f - 2.f * su0);
     const float ey = (2.f * sv1 - 1.f) > (1.f - 2.f * sv0) ? (2.f * sv1 - 1.f) : (1.f - 2.f * sv0);
     const float cullY = ey * in.pipTanHalfY;
@@ -225,7 +320,10 @@ inline bool PipLensTight(const PipLensTightInput& in, PipLensTightResult& out)
         return false;
     if (cullY > in.maxCullTanY * 1.001f || cullX > in.maxCullTanX * 1.001f)
         return false; // never wider than today: fall back instead
-    out.rectUv = PipLensUvRect{u0, v0, u1, v1};
+    // Back to main-screen UV for the caller (the caller applies the res-scale mapping when
+    // it builds the scissor). Edges may lie outside [0,1] now: that is the screen-edge fix
+    // above, the RT clamp already bounds the scissor.
+    out.rectUv = PipLensUvRect{(su0 - 0.5f) / rs + 0.5f, (sv0 - 0.5f) / rs + 0.5f, (su1 - 0.5f) / rs + 0.5f, (sv1 - 0.5f) / rs + 0.5f};
     out.scHx = (su1 - su0) * 0.5f;
     out.scHy = (sv1 - sv0) * 0.5f;
     out.cullTanY = cullY;
@@ -268,7 +366,7 @@ inline bool PipSunCanAppendPlanes(int existing, int extra, int capacity)
 // PiP HUD motion gate (r_3dss_pip_opt_lens_bounds, Weapon.cpp / player_hud.cpp)
 // The tight lens bounds project the PREVIOUS frame's lens registration, so any HUD motion that
 // starts this frame (bobbing, inertia, strafe/jump/lookout/crouch offsets, movement and script
-// animation layers, z shift) is invisible to PipLensSteady on its first frame. The gate keeps
+// animation layers, z shift) is invisible to PipLensSetSteady on its first frame. The gate keeps
 // the weapon "unsettled" (formula path) while the HUD moves relative to the camera, while the
 // actor moves or changes movement state, and for kPipHudHoldFrames frames afterwards.
 constexpr int kPipHudHoldFrames = 4;

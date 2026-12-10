@@ -94,7 +94,11 @@ public:
     const char* PipModelName() const { return Parent ? Parent->dbg_name.c_str() : ""; }
     // Dopasowanie afiniczne UV -> pozycja (przestrzen bind) dla wierzcholkow soczewki (u <= 1.5).
     // c = pozycja dla UV (0.5, 0.5), du/dv = zmiana pozycji na jednostke u/v, bone = dominujaca kosc.
-    bool PipLensFit(Fvector& c, Fvector& du, Fvector& dv, u16& bone, float& rms);
+    // maxRes = worst vertex residual magnitude (bounds the whole surface, not just RMS),
+    // rigid = every vertex single-boned to the same bone (otherwise the caller must check
+    // that the bones move together in the current pose). usedBones = every bone weighting
+    // a disc vertex (for that check).
+    bool PipLensFit(Fvector& c, Fvector& du, Fvector& dv, u16& bone, float& rms, float& maxRes, bool& rigid, xr_vector<u16>& usedBones);
     // Dopisuje pozycje wszystkich wierzcholkow w aktualnej pozie (przestrzen modelu).
     void PipGatherPosed(xr_vector<Fvector>& out);
     // Klucz danych wierzcholkow (wspolna pamiec modelu) i ich liczba.

@@ -30,11 +30,15 @@ PipLensTightInput TightInput()
 }
 
 // One simulated engine frame: steady is judged against the last observation, then the
-// current observation is recorded unconditionally (fallback frames included).
-bool SimFrame(PipLensPrevState& hist, unsigned discFrame, unsigned frame, float cu, float cv, float scopeTan, float rs)
+// current observation is recorded unconditionally (fallback frames included). Single disc
+// centered at (cu, cv) with the TightInput glass size, identity visual, weapon key 7.
+bool SimFrame(PipLensSetPrev& hist, unsigned discFrame, unsigned frame, float cu, float cv, float scopeTan, float rs)
 {
-    const bool steady = PipLensSteady(discFrame, frame, hist, cu, cv, scopeTan, rs);
-    PipLensRecord(hist, frame, cu, cv, scopeTan, rs);
+    const float u0 = cu - 0.095f, u1 = cu + 0.095f, v0 = cv - 0.17f, v1 = cv + 0.17f;
+    const std::uint64_t id = 0x1234ull;
+    const std::uint64_t sig = PipLensSetSignature(1, &id, 7ull);
+    const bool steady = PipLensSetSteady(discFrame, frame, hist, sig, 1, &u0, &u1, &v0, &v1, scopeTan, rs);
+    PipLensSetRecord(hist, frame, sig, 1, &u0, &u1, &v0, &v1, cu, cv, scopeTan, rs);
     return steady;
 }
 } // namespace
@@ -87,6 +91,34 @@ TEST(PipLensBounds, ResScaleMapsScissorAndCull)
     CHECK_NEAR(out.cullTanY, 0.42f * 0.8f * 0.15f, 1e-6);
     CHECK_NEAR(out.cullTanX, 0.27f * 0.8f * (0.15f / 0.5625f), 1e-6);
     CHECK_NEAR(out.rectUv.u0, 0.5f - 0.135f, 1e-6); // the glass rect itself does not move
+}
+
+TEST(PipLensBounds, ScreenEdgeResScaleKeepsBlurTap)
+{
+    // G2: at resScale 0.35 a visible lens fragment at u = 0.995 maps to RT u = 0.67325 and
+    // its blur tap reaches 0.68225. Clamping the padded rect in screen UV would cut the
+    // scissor at 0.675; clip-then-map-then-expand keeps 0.68725.
+    PipLensTightInput in = TightInput();
+    in.resScale = 0.35f;
+    in.centerU = 0.9475f;
+    in.projU0 = 0.995f - 0.095f;
+    in.projU1 = 0.995f;
+    PipLensTightResult out;
+    CHECK(PipLensTight(in, out));
+    const float rtEdge = (out.rectUv.u1 - 0.5f) * in.resScale + 0.5f;
+    CHECK(rtEdge >= 0.68225f); // the blur tap stays inside the scissor
+    CHECK(rtEdge > 0.675f); // the old screen-clamped edge
+}
+
+TEST(PipLensBounds, ChromaPadOnlyWhenActive)
+{
+    CHECK_NEAR(PipLensChromaPadRt(0.f), 0.f, 1e-9);
+    CHECK_NEAR(PipLensChromaPadRt(-1.f), 0.f, 1e-9);
+    CHECK_NEAR(PipLensChromaPadRt(std::nanf("")), 0.f, 1e-9);
+    // Power 1 reaches 0.5 * 0.5^3.5 * (2*1+1) = 0.1326 RT UV past back_tc.
+    CHECK_NEAR(PipLensChromaPadRt(1.f), 0.5f * 0.0884f * 3.f, 1e-6);
+    CHECK(PipLensChromaPadRt(1.f) > PipLensChromaPadRt(0.5f));
+    CHECK(PipLensChromaPadRt(0.5f) > 0.f);
 }
 
 TEST(PipLensBounds, ProjectedBoundsUsedVerbatim)
@@ -163,7 +195,7 @@ TEST(PipLensBounds, CullNeverWiderThanFormula)
 
 TEST(PipLensBounds, StartupFirstFrameFallsBackSecondGoesTight)
 {
-    PipLensPrevState hist;
+    PipLensSetPrev hist;
     CHECK(!SimFrame(hist, 41, 42, 0.5f, 0.5f, 0.3f, 1.f)); // no observation yet: fallback
     CHECK(SimFrame(hist, 42, 43, 0.5f, 0.5f, 0.3f, 1.f)); // second steady frame: tight
     CHECK(SimFrame(hist, 43, 44, 0.5f, 0.5f, 0.3f, 1.f)); // consecutive frames stay tight
@@ -171,7 +203,7 @@ TEST(PipLensBounds, StartupFirstFrameFallsBackSecondGoesTight)
 
 TEST(PipLensBounds, RecoveryAfterFallback)
 {
-    PipLensPrevState hist;
+    PipLensSetPrev hist;
     CHECK(!SimFrame(hist, 41, 42, 0.5f, 0.5f, 0.3f, 1.f));
     CHECK(SimFrame(hist, 42, 43, 0.5f, 0.5f, 0.3f, 1.f));
     // Frame 44 falls back inside PipLensTight (e.g. degenerate bounds) but its observation
@@ -182,7 +214,7 @@ TEST(PipLensBounds, RecoveryAfterFallback)
 
 TEST(PipLensBounds, ZoomChangeFallsBackOnceThenRecovers)
 {
-    PipLensPrevState hist;
+    PipLensSetPrev hist;
     CHECK(!SimFrame(hist, 41, 42, 0.5f, 0.5f, 0.3f, 1.f));
     CHECK(SimFrame(hist, 42, 43, 0.5f, 0.5f, 0.3f, 1.f));
     CHECK(!SimFrame(hist, 43, 44, 0.5f, 0.5f, 0.31f, 1.f)); // zoom changed: fallback
@@ -193,24 +225,89 @@ TEST(PipLensBounds, ZoomChangeFallsBackOnceThenRecovers)
 
 TEST(PipLensBounds, SteadyGates)
 {
-    PipLensPrevState hist;
-    PipLensRecord(hist, 41, 0.5f, 0.5f, 0.3f, 1.f);
-    CHECK(PipLensSteady(41, 42, hist, 0.5f, 0.5f, 0.3f, 1.f));
-    CHECK(PipLensSteady(41, 42, hist, 0.5f + kPipLensMaxShiftUv, 0.5f, 0.3f, 1.f)); // on the edge
-    CHECK(!PipLensSteady(41, 42, hist, 0.5f + 2.f * kPipLensMaxShiftUv, 0.5f, 0.3f, 1.f)); // fast flick
-    CHECK(!PipLensSteady(40, 42, hist, 0.5f, 0.5f, 0.3f, 1.f)); // stale disc
-    CHECK(!PipLensSteady(41, 43, hist, 0.5f, 0.5f, 0.3f, 1.f)); // gap: no observation last frame
+    PipLensSetPrev hist;
+    const float su0 = 0.5f - 0.095f, su1 = 0.5f + 0.095f, sv0 = 0.5f - 0.17f, sv1 = 0.5f + 0.17f;
+    const std::uint64_t sid = 0x1234ull;
+    const std::uint64_t ssig = PipLensSetSignature(1, &sid, 7ull);
+    PipLensSetRecord(hist, 41, ssig, 1, &su0, &su1, &sv0, &sv1, 0.5f, 0.5f, 0.3f, 1.f);
+    CHECK(PipLensSetSteady(41, 42, hist, ssig, 1, &su0, &su1, &sv0, &sv1, 0.3f, 1.f));
+    const float eu0 = su0 + kPipLensMaxShiftUv - 1e-5f, eu1 = su1 + kPipLensMaxShiftUv - 1e-5f; // just inside
+    CHECK(PipLensSetSteady(41, 42, hist, ssig, 1, &eu0, &eu1, &sv0, &sv1, 0.3f, 1.f));
+    const float ou0 = su0 + kPipLensMaxShiftUv + 1e-5f; // just outside
+    CHECK(!PipLensSetSteady(41, 42, hist, ssig, 1, &ou0, &su1, &sv0, &sv1, 0.3f, 1.f));
+    const float fu0 = su0 + 2.f * kPipLensMaxShiftUv; // fast flick
+    CHECK(!PipLensSetSteady(41, 42, hist, ssig, 1, &fu0, &su1, &sv0, &sv1, 0.3f, 1.f));
+    CHECK(!PipLensSetSteady(40, 42, hist, ssig, 1, &su0, &su1, &sv0, &sv1, 0.3f, 1.f)); // stale disc
+    CHECK(!PipLensSetSteady(41, 43, hist, ssig, 1, &su0, &su1, &sv0, &sv1, 0.3f, 1.f)); // gap
+    CHECK(!PipLensSetSteady(41, 42, hist, ssig, 1, &su0, &su1, &sv0, &sv1, 0.31f, 1.f)); // zoom changed
+    CHECK(!PipLensSetSteady(41, 42, hist, ssig, 1, &su0, &su1, &sv0, &sv1, 0.3f, 0.8f)); // res scale changed
+    const std::uint64_t osig = PipLensSetSignature(1, &sid, 8ull); // same lens, other weapon
+    CHECK(!PipLensSetSteady(41, 42, hist, osig, 1, &su0, &su1, &sv0, &sv1, 0.3f, 1.f));
+}
+
+TEST(PipLensBounds, SetSignatureDistinguishesLensSets)
+{
+    const std::uint64_t a = 0x1111ull, b = 0x2222ull;
+    const std::uint64_t ab[2] = {a, b}, ba[2] = {b, a};
+    CHECK(PipLensSetSignature(1, &a, 7ull) != PipLensSetSignature(1, &b, 7ull)); // other visual
+    CHECK(PipLensSetSignature(1, &a, 7ull) != PipLensSetSignature(1, &a, 8ull)); // other weapon
+    CHECK(PipLensSetSignature(1, &a, 7ull) != PipLensSetSignature(2, ab, 7ull)); // other count
+    CHECK(PipLensSetSignature(2, ab, 7ull) != PipLensSetSignature(2, ba, 7ull)); // other order
+    CHECK(PipLensSetSignature(2, ab, 7ull) == PipLensSetSignature(2, ab, 7ull)); // stable
+}
+
+TEST(PipLensBounds, OppositeDiscShiftsAreNotSteady)
+{
+    // Two discs shift in opposite directions so the union mean center does not move. The old
+    // mean-center gate would go tight on a too-small rect; the per-disc gate must not.
+    PipLensSetPrev hist;
+    const std::uint64_t ids[2] = {0x1111ull, 0x2222ull};
+    const std::uint64_t sig = PipLensSetSignature(2, ids, 7ull);
+    const float u0[2] = {0.30f, 0.60f}, u1[2] = {0.40f, 0.70f}, v0[2] = {0.40f, 0.40f}, v1[2] = {0.60f, 0.60f};
+    PipLensSetRecord(hist, 41, sig, 2, u0, u1, v0, v1, 0.5f, 0.5f, 0.3f, 1.f);
+    const float e = 1.5f * kPipLensMaxShiftUv;
+    const float nu0[2] = {u0[0] + e, u0[1] - e}, nu1[2] = {u1[0] + e, u1[1] - e}; // mean fixed
+    CHECK(!PipLensSetSteady(41, 42, hist, sig, 2, nu0, nu1, v0, v1, 0.3f, 1.f));
+    CHECK(PipLensSetExtentsSame(hist, 2, u0, u1, v0, v1));
+    CHECK(!PipLensSetExtentsSame(hist, 2, nu0, nu1, v0, v1));
+}
+
+TEST(PipLensBounds, EyecupGenericUnionSteady)
+{
+    // Eyecup lens plus a second PiP-sampling mesh (G1): both discs must stay put, and a lost
+    // disc (newly hidden lens) changes the set even when the old disc does not move.
+    PipLensSetPrev hist;
+    const std::uint64_t ids[2] = {0x1111ull, 0x2222ull};
+    const std::uint64_t sig2 = PipLensSetSignature(2, ids, 7ull);
+    const float u0[2] = {0.40f, 0.55f}, u1[2] = {0.60f, 0.65f}, v0[2] = {0.35f, 0.40f}, v1[2] = {0.65f, 0.60f};
+    PipLensSetRecord(hist, 41, sig2, 2, u0, u1, v0, v1, 0.5f, 0.5f, 0.3f, 1.f);
+    CHECK(PipLensSetSteady(41, 42, hist, sig2, 2, u0, u1, v0, v1, 0.3f, 1.f)); // both still
+    const std::uint64_t sig1 = PipLensSetSignature(1, ids, 7ull); // second mesh hidden
+    CHECK(!PipLensSetSteady(41, 42, hist, sig1, 1, u0, u1, v0, v1, 0.3f, 1.f));
+}
+
+TEST(PipLensBounds, OverflowCountIsNotSteady)
+{
+    // More than kPipMaxLensDiscs discs: the pure gate refuses, the engine falls back with
+    // PipLensReason::Overflow before consulting history.
+    PipLensSetPrev hist;
+    const float u0[4] = {}, u1[4] = {}, v0[4] = {}, v1[4] = {};
+    CHECK(!PipLensSetSteady(41, 42, hist, 0ull, 5, u0, u1, v0, v1, 0.3f, 1.f));
+    CHECK(!PipLensSetExtentsSame(hist, 5, u0, u1, v0, v1));
 }
 
 TEST(PipLensBounds, PredictCenterExtrapolatesOneShift)
 {
-    PipLensPrevState hist;
-    PipLensRecord(hist, 41, 0.50f, 0.50f, 0.3f, 1.f);
+    PipLensSetPrev hist;
+    const float pu0 = 0.5f - 0.095f, pu1 = 0.5f + 0.095f, pv0 = 0.5f - 0.17f, pv1 = 0.5f + 0.17f;
+    const std::uint64_t pid = 0x1234ull;
+    const std::uint64_t psig = PipLensSetSignature(1, &pid, 7ull);
+    PipLensSetRecord(hist, 41, psig, 1, &pu0, &pu1, &pv0, &pv1, 0.50f, 0.50f, 0.3f, 1.f);
     float pu = 0.f, pv = 0.f;
-    PipLensPredictCenter(hist, 0.51f, 0.50f, pu, pv);
+    PipLensSetPredict(hist, 0.51f, 0.50f, pu, pv);
     CHECK_NEAR(pu, 0.52f, 1e-6);
     CHECK_NEAR(pv, 0.50f, 1e-6);
-    PipLensPredictCenter(hist, 0.60f, 0.50f, pu, pv); // clamped to the max shift
+    PipLensSetPredict(hist, 0.60f, 0.50f, pu, pv); // clamped to the max shift
     CHECK_NEAR(pu, 0.60f + kPipLensMaxShiftUv, 1e-6);
 }
 
@@ -247,6 +344,7 @@ TEST(PipLensBounds, SpecterPadOnlyForSpecterReticle)
     CHECK_NEAR(PipLensSpecterPad(4.5f), kPipLensSpecterShiftUv, 1e-9); // the shader truncates to 4
     CHECK_NEAR(PipLensSpecterPad(0.f), 0.f, 1e-9);
     CHECK_NEAR(PipLensSpecterPad(3.f), 0.f, 1e-9);
+    CHECK_NEAR(PipLensSpecterPad(3.5f), kPipLensSpecterShiftUv, 1e-9); // (3,4): truncates to 3, pads anyway
     CHECK_NEAR(PipLensSpecterPad(5.f), 0.f, 1e-9);
     CHECK_NEAR(PipLensSpecterPad(std::nanf("")), kPipLensSpecterShiftUv, 1e-9); // unknown: pad
 }

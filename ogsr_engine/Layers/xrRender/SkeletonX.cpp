@@ -656,12 +656,15 @@ u16 pip_dominant_bone(const SPipVert& v)
 }
 } // namespace
 
-bool CSkeletonX::PipLensFit(Fvector& c, Fvector& du, Fvector& dv, u16& bone, float& rms)
+bool CSkeletonX::PipLensFit(Fvector& c, Fvector& du, Fvector& dv, u16& bone, float& rms, float& maxRes, bool& rigid, xr_vector<u16>& usedBones)
 {
-    // Najmniejsze kwadraty: P = c + (u - 0.5) * du + (v - 0.5) * dv  (mapowanie planarne tarczy soczewki)
+    // Least squares: P = c + (u - 0.5) * du + (v - 0.5) * dv  (planar lens disc mapping)
     double M[3][3]{}, B[3][3]{};
     u32 used{};
     xr_vector<std::pair<u16, u32>> votes;
+    bool all_single = true; // every disc vertex single-boned (rigidity in bind space)
+    u16 first_bone = u16(-1);
+    usedBones.clear();
 
     const auto for_each_vertex = [this](auto&& body) {
         SPipVert pv;
@@ -705,13 +708,25 @@ bool CSkeletonX::PipLensFit(Fvector& c, Fvector& du, Fvector& dv, u16& bone, flo
                 votes.emplace_back(b, 1u);
             else
                 ++it->second;
+            if (pv.nb != 1)
+                all_single = false;
+            else if (first_bone == u16(-1))
+                first_bone = pv.bone[0];
+            else if (pv.bone[0] != first_bone)
+                all_single = false; // same weight count, different bone: not rigid in bind space
+            for (u32 k = 0; k < pv.nb; ++k)
+                if (std::find(usedBones.begin(), usedBones.end(), pv.bone[k]) == usedBones.end())
+                    usedBones.push_back(pv.bone[k]);
             ++used;
         }
     });
 
-    rms = used ? 0.f : -1.f; // -1: brak wierzcholkow tarczy (np. sama nakladka 2D korpusu)
+    rms = used ? 0.f : -1.f; // -1: no disc vertices (e.g. only the 2D body overlay)
+    maxRes = 0.f;
+    rigid = false;
     if (used < 6)
         return false;
+    // Set before every failure return below, so callers never read uninitialized outputs.
 
     const double det = M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1]) - M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0]) +
         M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0]);
@@ -750,16 +765,24 @@ bool CSkeletonX::PipLensFit(Fvector& c, Fvector& du, Fvector& dv, u16& bone, flo
             bone = b;
         }
 
-    double err{};
+    double err{}, worst{};
     for_each_vertex([&](const SPipVert& pv) {
         if (pv.u <= 1.5f)
         {
             Fvector f;
             f.mad(c, du, pv.u - 0.5f).mad(dv, pv.v - 0.5f);
-            err += double(f.distance_to_sqr(pv.P));
+            const double d2 = double(f.distance_to_sqr(pv.P));
+            err += d2;
+            if (d2 > worst)
+                worst = d2;
         }
     });
     rms = float(std::sqrt(err / double(used)));
+    // Residuals are linear in position, so the worst vertex residual bounds the whole
+    // surface (every triangle interior interpolates its vertices). A UV-degenerate triangle
+    // passes the GS through unscaled and stays inside the unscaled disc, also covered.
+    maxRes = float(std::sqrt(worst));
+    rigid = all_single;
     return true;
 }
 
@@ -847,6 +870,7 @@ struct SPecCalib
 struct SPecFrame
 {
     u32 frame{u32(-1)};
+    const dxRender_Visual* lens{}; // lens mesh this calibration was registered for
     Fvector c_w{}, n_w{}; // swiat HUD-a
     Fvector du_w{}, dv_w{}; // [v3] osie u/v szkla w swiecie HUD-a (cien zrenicy)
     float R{}, K{};
@@ -893,7 +917,11 @@ struct SPipLensFitCache
     u32 count{};
     bool ok{}; // disc fitted
     bool has_disc{}; // the mesh has lens disc vertices (false: pure 2D body overlay)
+    bool rigid{}; // every disc vertex single-boned to `bone` (else checked per pose below)
     u16 bone{};
+    u16 bones[8]{}; // all bones weighting disc vertices (move-together check when !rigid)
+    u32 bone_count{};
+    bool bones_complete{}; // false when more than 8 bones weight the disc: cannot be bounded
     Fvector c{}, du{}, dv{}; // bind space
     float fit{1.f}; // glass radius factor, > 1 covers vertices off the fitted plane
 };
@@ -901,10 +929,31 @@ struct SPipLensFrame
 {
     u32 frame{u32(-1)};
     bool invalid{}; // a lens that may sample the PiP image could not be bounded this frame
+    bool overflow{}; // more than kPipMaxLensDiscs such lenses in one frame
     u32 count{};
     const dxRender_Visual* visual[kPipMaxLensDiscs]{};
     SPipLensDisc disc[kPipMaxLensDiscs]{};
 };
+// True when every bone weighting the disc has (nearly) the same current transform as the
+// fit bone, so the mesh moves rigidly with it this frame and the fitted disc still bounds
+// it. A skinned lens whose bones part ways cannot be bounded: the caller falls back.
+bool pip_lens_bones_together(CKinematics* Kin, const SPipLensFitCache& fit)
+{
+    if (fit.bone >= Kin->LL_BoneCount())
+        return false;
+    const Fmatrix& ref = Kin->LL_GetTransform_R(fit.bone);
+    for (u32 i = 0; i < fit.bone_count; ++i)
+    {
+        if (fit.bones[i] >= Kin->LL_BoneCount())
+            return false;
+        const Fmatrix& m = Kin->LL_GetTransform_R(fit.bones[i]);
+        for (int r = 0; r < 3; ++r)
+            for (int c = 0; c < 4; ++c)
+                if (_abs(m.m[r][c] - ref.m[r][c]) > 1e-3f)
+                    return false;
+    }
+    return true;
+}
 xr_vector<SPipLensFitCache> g_pip_lens_cache;
 SPipLensFrame g_pip_lens;
 
@@ -921,18 +970,29 @@ const SPipLensFitCache& pip_lens_fit(CSkeletonX* X, const char* tex)
     SPipLensFitCache e;
     e.key = key;
     e.count = count;
-    float rms{};
-    e.ok = X->PipLensFit(e.c, e.du, e.dv, e.bone, rms);
+    float rms{}, maxRes{};
+    bool rigid{};
+    xr_vector<u16> usedBones;
+    e.ok = X->PipLensFit(e.c, e.du, e.dv, e.bone, rms, maxRes, rigid, usedBones);
     e.has_disc = e.ok || rms >= 0.f;
+    e.rigid = rigid;
+    e.bone_count = _min(u32(usedBones.size()), 8u);
+    for (u32 i = 0; i < e.bone_count; ++i)
+        e.bones[i] = usedBones[i];
+    e.bones_complete = u32(usedBones.size()) <= 8u;
+    float R = 0.f;
     if (e.ok)
     {
-        const float R = 0.25f * (e.du.magnitude() + e.dv.magnitude());
-        e.ok = R > EPS_S;
+        R = 0.25f * (e.du.magnitude() + e.dv.magnitude());
+        // The worst vertex residual bounds the whole surface (not RMS only): a nonplanar
+        // outlier or a degenerate triangle fan would otherwise escape the disc.
+        e.ok = R > EPS_S && maxRes <= 0.25f * R && e.bones_complete;
         if (e.ok)
-            e.fit = 1.02f + _min(3.f * rms / R, 0.25f);
+            e.fit = 1.02f + maxRes / R;
     }
-    Msg("* [PiP lens bounds] %s, texture %s: %s, fit %.3f", X->PipModelName(), tex,
-        e.ok ? "lens disc fitted" : (e.has_disc ? "lens disc fit FAILED, formula bounds" : "2D overlay, ignored"), e.fit);
+    Msg("* [PiP lens bounds] %s, texture %s: %s, fit %.3f (rms %.4f, max %.4f of R %.4f, %s, %u bones)", X->PipModelName(), tex,
+        e.ok ? "lens disc fitted" : (e.has_disc ? "lens disc fit FAILED, formula bounds" : "2D overlay, ignored"), e.fit, rms, maxRes, R,
+        e.rigid ? "rigid" : "skinned, pose-checked", u32(usedBones.size()));
     return g_pip_lens_cache.emplace_back(e);
 }
 
@@ -951,6 +1011,7 @@ void pip_lens_register(dxRender_Visual* lens_visual, const Fmatrix& xform)
     {
         F.frame = Device.dwFrame;
         F.invalid = false;
+        F.overflow = false;
         F.count = 0;
     }
 
@@ -969,6 +1030,12 @@ void pip_lens_register(dxRender_Visual* lens_visual, const Fmatrix& xform)
         F.invalid = true;
         return;
     }
+    // A skinned (non-rigid) lens is bounded only while all its bones move together.
+    if (!fit.rigid && !pip_lens_bones_together(Kin, fit))
+    {
+        F.invalid = true;
+        return;
+    }
 
     Fmatrix M;
     M.mul_43(xform, Kin->LL_GetTransform_R(fit.bone));
@@ -982,6 +1049,7 @@ void pip_lens_register(dxRender_Visual* lens_visual, const Fmatrix& xform)
     d.scaleK = K;
     d.fit = fit.fit;
     d.frame = Device.dwFrame;
+    d.visual = lens_visual;
 
     u32 i = 0;
     while (i < F.count && F.visual[i] != lens_visual)
@@ -989,6 +1057,7 @@ void pip_lens_register(dxRender_Visual* lens_visual, const Fmatrix& xform)
     if (i >= kPipMaxLensDiscs)
     {
         F.invalid = true;
+        F.overflow = true;
         return;
     }
     F.visual[i] = lens_visual;
@@ -1025,8 +1094,10 @@ void pec_calibrate(SPecCalib& cal, CSkeletonX* X, const Fmatrix& xform)
     if (!Kin)
         return;
 
-    float rms{};
-    if (!X->PipLensFit(cal.c, cal.du, cal.dv, cal.bone, rms) || cal.bone >= Kin->LL_BoneCount())
+    float rms{}, maxRes{};
+    bool rigid{};
+    xr_vector<u16> usedBones;
+    if (!X->PipLensFit(cal.c, cal.du, cal.dv, cal.bone, rms, maxRes, rigid, usedBones) || cal.bone >= Kin->LL_BoneCount())
     {
         if (rms >= 0.f) // nakladka 2D korpusu (u > 1.5) to nie blad
             Msg("! [PiP eyecup] %s: nie udalo sie dopasowac soczewki 3DSS", X->PipModelName());
@@ -1791,6 +1862,7 @@ void PipEyecup_OnLensInserted(dxRender_Visual* lens_visual, const Fmatrix& xform
     h_lo = _min(_max(h_lo, h_face + 0.02f), h_full - 0.01f);
 
     g_pec_reg.frame = Device.dwFrame;
+    g_pec_reg.lens = lens_visual;
     g_pec_reg.c_w = c_w;
     g_pec_reg.n_w = n_w;
     g_pec_reg.du_w = du_w;
@@ -1829,27 +1901,53 @@ Fvector4 PipEyecup_GetConstant(u32 which)
     return which < PEC_COUNT ? g_pec_view.v[which] : Fvector4{};
 }
 
-u32 PipLensPrevDiscs(SPipLensDisc (&out)[kPipMaxLensDiscs])
+u32 PipLensPrevDiscs(SPipLensDisc (&out)[kPipMaxLensDiscs], PipLensFrameStatus& status)
 {
     std::scoped_lock lock(g_pec_lock);
-    // The eyecup registration (it drives the lens shader constants) wins when it is as fresh as
-    // the generic one; a stale one from an earlier eyecup scope does not.
-    const bool eyecup = g_pec_reg.frame != u32(-1) && g_pec_reg.K > 1.001f && g_pec_reg.R > EPS_S;
-    if (eyecup && (g_pip_lens.frame == u32(-1) || g_pec_reg.frame >= g_pip_lens.frame))
+    // The whole generic set first: overflow or any invalid entry yields no disc, even when
+    // a fresh eyecup calibration exists (it must never hide the fallback or drop the other
+    // lenses of a multi-mesh HUD).
+    if (g_pip_lens.frame == u32(-1))
     {
-        out[0].center = g_pec_reg.c_w;
-        out[0].axisU = g_pec_reg.du_w;
-        out[0].axisV = g_pec_reg.dv_w;
-        out[0].radius = g_pec_reg.R;
-        out[0].scaleK = g_pec_reg.K;
-        out[0].fit = g_pec_reg.t.z;
-        out[0].frame = g_pec_reg.frame;
-        return 1;
-    }
-    if (g_pip_lens.frame == u32(-1) || g_pip_lens.invalid)
+        status = PipLensFrameStatus::None;
         return 0;
+    }
+    if (g_pip_lens.overflow)
+    {
+        status = PipLensFrameStatus::Overflow;
+        return 0;
+    }
+    if (g_pip_lens.invalid)
+    {
+        status = PipLensFrameStatus::Invalid;
+        return 0;
+    }
     for (u32 i = 0; i < g_pip_lens.count; ++i)
         out[i] = g_pip_lens.disc[i];
+    status = PipLensFrameStatus::Ready;
+    // A fresh eyecup calibration (it drives the lens shader constants) only upgrades the
+    // disc of its own visual inside the union. Stale, or for a visual outside the set: the
+    // generic discs stand (missing eyecup lens would mean an inconsistent set, but the
+    // generic union already bounds every registered lens, so ignoring it stays safe).
+    const bool eyecup = g_pec_reg.frame == g_pip_lens.frame && g_pec_reg.lens && g_pec_reg.K > 1.001f && g_pec_reg.R > EPS_S;
+    if (eyecup)
+    {
+        for (u32 i = 0; i < g_pip_lens.count; ++i)
+        {
+            if (g_pip_lens.visual[i] == g_pec_reg.lens)
+            {
+                out[i].center = g_pec_reg.c_w;
+                out[i].axisU = g_pec_reg.du_w;
+                out[i].axisV = g_pec_reg.dv_w;
+                out[i].radius = g_pec_reg.R;
+                out[i].scaleK = g_pec_reg.K;
+                // The generic fit was validated to cover the mesh; keep the wider of the two.
+                out[i].fit = _max(out[i].fit, g_pec_reg.t.z);
+                out[i].frame = g_pec_reg.frame;
+                break;
+            }
+        }
+    }
     return g_pip_lens.count;
 }
 

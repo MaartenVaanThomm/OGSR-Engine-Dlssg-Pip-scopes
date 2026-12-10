@@ -2339,6 +2339,7 @@ extern int ps_r_3dss_pip_cfg;
 
 float g_3dss_pip_lens_scale_eff{1.f}; // skala szkla w tej klatce (konsola albo config broni, z narastaniem); czyta render
 float g_3dss_pip_body_eff{1.f}; // r_3dss_pip_eyecup_body albo body z configu broni; czyta render
+std::uint64_t g_pip_lens_weapon_key{}; // last weapon seen by PipScope_UpdateFrame (lens-set signature)
 float g_3dss_pip_aim_k{}; // [v4] postep powiekszenia 0..1 wg ruchu broni do oka; czyta render (PiP) i mysz
 bool g_3dss_pip_weapon_settled{}; // bron w stanie idle (bez ognia/przeladowania) i HUD nieruchomy; czyta render (opt lens_bounds)
 static int g_pip_hud_hold{pipdlssg::kPipHudHoldFrames}; // klatki do "settled" po ruchu HUD / aktora (starts unsettled)
@@ -2514,6 +2515,8 @@ bool pip_cfg_save(const char* sect_name)
 // Co klatke z CActor::UpdateCL: wartosci efektywne dla renderu i narastanie skali po przylozeniu do oka.
 void PipScope_UpdateFrame(CWeapon* w, bool zoomed)
 {
+    extern int ps_r_3dss_pip_opt_lens_bounds;
+    g_pip_lens_weapon_key = std::uint64_t(std::uintptr_t(w));
     float lens = ps_r_3dss_pip_lens_scale;
     float body = ps_r_3dss_pip_eyecup_body;
     if (const SPipScopeCfg* c = pip_cfg_find(w))
@@ -2570,10 +2573,14 @@ void PipScope_UpdateFrame(CWeapon* w, bool zoomed)
     g_pip_hud_hold = pipdlssg::PipHudHoldNext(g_pip_hud_hold, motion);
     g_3dss_pip_weapon_settled = aimed_idle && g_pip_hud_hold == 0;
 #ifdef TRACY_ENABLE
-    // lens_bounds gate diagnostics; "settled" is before this frame's HUD motion check (pip_gate_hud_motion)
-    TracyPlot("pip_gate_aimed_idle", aimed_idle ? 1.0 : 0.0);
-    TracyPlot("pip_gate_actor_motion", aimed_idle && motion ? 1.0 : 0.0);
-    TracyPlot("pip_gate_settled", g_3dss_pip_weapon_settled ? 1.0 : 0.0);
+    // lens_bounds gate diagnostics; "settled" is before this frame's HUD motion check (pip_gate_hud_motion).
+    // Only while the opt is on and zoomed: elsewhere the tight path never runs, so the plots stay flat.
+    if (ps_r_3dss_pip_opt_lens_bounds != 0 && zoomed)
+    {
+        TracyPlot("pip_gate_aimed_idle", aimed_idle ? 1.0 : 0.0);
+        TracyPlot("pip_gate_actor_motion", aimed_idle && motion ? 1.0 : 0.0);
+        TracyPlot("pip_gate_settled", g_3dss_pip_weapon_settled ? 1.0 : 0.0);
+    }
 #endif
 }
 
