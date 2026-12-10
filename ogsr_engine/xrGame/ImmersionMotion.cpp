@@ -29,6 +29,7 @@ float g_immersion_cam_stiffness{1.0f};
 float g_immersion_ads_keep{0.0f};
 int g_immersion_ads_wpn{1};
 float g_immersion_ads_wpn_scale{1.0f};
+float g_immersion_wpn_look{0.35f};
 
 namespace
 {
@@ -551,6 +552,8 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
 
         const float amp = w_scale * mass;
         const float roll_amp = amp * ReadImmersionFloat(g_immersion_wpn_roll, 1.0f, 0.f, 2.5f);
+        // Mouse-look response scale (strafe/walk/stride/landing terms are unaffected)
+        const float look = ReadImmersionFloat(g_immersion_wpn_look, 0.35f, 0.f, 2.f);
 
         // Movement-driven stride disruption ONLY while walking/strafing on ground in ADS (strictly 0.0 when standing still!)
         const float horiz_speed = std::sqrt(m_local_vel_ema.x * m_local_vel_ema.x + m_local_vel_ema.z * m_local_vel_ema.z);
@@ -573,22 +576,22 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         const float st_y = std::cos(2.f * S.stride_phase) * 0.0075f * stride_ads;
         const float st_z = -std::fabs(std::sin(S.stride_phase)) * 0.0040f * stride_ads;
 
-        const float max_yaw = deg2rad(5.6f) * amp;
-        const float max_pitch = deg2rad(4.2f) * amp;
-        const float max_roll = deg2rad(11.5f) * roll_amp;
+        const float max_yaw = deg2rad(3.0f) * amp * look;
+        const float max_pitch = deg2rad(2.5f) * amp * look;
+        const float max_roll = deg2rad(5.0f) * roll_amp * look;
 
-        const float tgt_yaw = -SoftClamp(m_yaw_vel_ema * 0.0360f * amp, max_yaw) - SoftClamp(m_local_vel_ema.x * deg2rad(0.36f) * amp, deg2rad(2.0f) * amp) + st_yaw;
+        const float tgt_yaw = -SoftClamp(m_yaw_vel_ema * (0.0360f * look) * amp, max_yaw) - SoftClamp(m_local_vel_ema.x * deg2rad(0.36f) * amp, deg2rad(2.0f) * amp) + st_yaw;
 
-        const float tgt_pitch = -SoftClamp(m_pitch_vel_ema * 0.0300f * amp, max_pitch) - SoftClamp(m_local_accel_ema.z * deg2rad(0.13f) * amp, deg2rad(1.7f) * amp) + st_pitch;
+        const float tgt_pitch = -SoftClamp(m_pitch_vel_ema * (0.0300f * look) * amp, max_pitch) - SoftClamp(m_local_accel_ema.z * deg2rad(0.13f) * amp, deg2rad(1.7f) * amp) + st_pitch;
 
         // Metro-style axial pendulum roll (works both in hipfire and around optical axis in ADS):
         // Turning RIGHT (+yaw_vel) or strafing RIGHT (+local_vel.x) -> bottom lags LEFT (-roll) and catches up later.
         const float tgt_roll =
-            -SoftClamp(m_yaw_vel_ema * 0.0880f * roll_amp, max_roll) - SoftClamp(m_local_vel_ema.x * deg2rad(0.85f) * roll_amp, deg2rad(4.8f) * roll_amp) + st_roll;
+            -SoftClamp(m_yaw_vel_ema * (0.0880f * look) * roll_amp, max_roll) - SoftClamp(m_local_vel_ema.x * deg2rad(0.85f) * roll_amp, deg2rad(4.8f) * roll_amp) + st_roll;
 
-        const float tgt_x = -SoftClamp(m_yaw_vel_ema * 0.0115f * amp, 0.028f * amp) - SoftClamp(m_local_vel_ema.x * 0.0052f * amp, 0.026f * amp) + st_x;
+        const float tgt_x = -SoftClamp(m_yaw_vel_ema * (0.0115f * look) * amp, (0.028f * look) * amp) - SoftClamp(m_local_vel_ema.x * 0.0052f * amp, 0.026f * amp) + st_x;
 
-        const float tgt_y = SoftClamp(m_pitch_vel_ema * 0.0085f * amp, 0.022f * amp) - SoftClamp(m_local_vel_ema.y * 0.0040f * amp, 0.022f * amp) + st_y;
+        const float tgt_y = SoftClamp(m_pitch_vel_ema * (0.0085f * look) * amp, (0.022f * look) * amp) - SoftClamp(m_local_vel_ema.y * 0.0040f * amp, 0.022f * amp) + st_y;
 
         const float tgt_z = -SoftClamp(m_local_accel_ema.z * 0.0022f * amp, 0.024f * amp) - SoftClamp(m_local_vel_ema.z * 0.0020f * w_scale, 0.015f * w_scale) + st_z;
 
@@ -599,8 +602,8 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         const float omega_rot = 16.5f * w_stiff * ads_stiff_boost * inv_sqrt_mass;
         const float omega_roll = 10.8f * w_stiff * ads_stiff_boost * inv_sqrt_mass;
         const float omega_pos = 15.0f * w_stiff * ads_stiff_boost * inv_sqrt_mass;
-        const float zeta_rot = clampr(0.62f * w_damp * ads_damp_boost, 0.42f, 1.35f);
-        const float zeta_roll = clampr(0.58f * w_damp * ads_damp_boost, 0.40f, 1.35f);
+        const float zeta_rot = clampr(0.85f * w_damp * ads_damp_boost, 0.42f, 1.35f);
+        const float zeta_roll = clampr(0.80f * w_damp * ads_damp_boost, 0.40f, 1.35f);
         const float zeta_pos = clampr(0.68f * w_damp * ads_damp_boost, 0.45f, 1.35f);
 
         S.yaw.Step(tgt_yaw, omega_rot, zeta_rot, cdt);
@@ -619,14 +622,14 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     }
 
     // Smoothly interpolated safety clamps (strict PiP eyebox guard in full zoom even at high ADS scale)
-    const float lim_yaw = deg2rad(8.0f + ((is_pip_scope ? 1.4f : 2.6f) - 8.0f) * z);
-    const float lim_pitch = deg2rad(6.5f + ((is_pip_scope ? 1.3f : 2.4f) - 6.5f) * z);
-    const float lim_roll = deg2rad(15.0f + ((is_pip_scope ? 5.2f : 6.8f) - 15.0f) * z);
-    const float lim_x = 0.044f + ((is_pip_scope ? 0.0045f : 0.012f) - 0.044f) * z;
-    const float lim_y_dn = 0.045f + ((is_pip_scope ? 0.0045f : 0.012f) - 0.045f) * z;
-    const float lim_y_up = 0.032f + ((is_pip_scope ? 0.0040f : 0.010f) - 0.032f) * z;
-    const float lim_z_dn = 0.038f + ((is_pip_scope ? 0.0075f : 0.014f) - 0.038f) * z;
-    const float lim_z_up = 0.032f + ((is_pip_scope ? 0.0065f : 0.012f) - 0.032f) * z;
+    const float lim_yaw = deg2rad(3.5f + ((is_pip_scope ? 1.4f : 2.6f) - 3.5f) * z);
+    const float lim_pitch = deg2rad(3.0f + ((is_pip_scope ? 1.3f : 2.4f) - 3.0f) * z);
+    const float lim_roll = deg2rad(6.0f + ((is_pip_scope ? 5.2f : 6.8f) - 6.0f) * z);
+    const float lim_x = 0.018f + ((is_pip_scope ? 0.0045f : 0.012f) - 0.018f) * z;
+    const float lim_y_dn = 0.020f + ((is_pip_scope ? 0.0045f : 0.012f) - 0.020f) * z;
+    const float lim_y_up = 0.015f + ((is_pip_scope ? 0.0040f : 0.010f) - 0.015f) * z;
+    const float lim_z_dn = 0.020f + ((is_pip_scope ? 0.0075f : 0.014f) - 0.020f) * z;
+    const float lim_z_up = 0.016f + ((is_pip_scope ? 0.0065f : 0.012f) - 0.016f) * z;
 
     const float out_yaw = clampr(S.yaw.x * mult_rot, -lim_yaw, lim_yaw);
     const float out_pitch = clampr(S.pitch.x * mult_rot, -lim_pitch, lim_pitch);

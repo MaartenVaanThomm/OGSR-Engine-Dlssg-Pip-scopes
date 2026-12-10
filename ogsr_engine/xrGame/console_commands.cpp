@@ -1828,4 +1828,5 @@ void CCC_RegisterCommands()
     CMD4(CCC_Float, "g_immersion_ads_keep", &g_immersion_ads_keep, 0.0f, 0.35f);
     CMD4(CCC_Integer, "g_immersion_ads_wpn", &g_immersion_ads_wpn, 0, 1);
     CMD4(CCC_Float, "g_immersion_ads_wpn_scale", &g_immersion_ads_wpn_scale, 0.0f, 2.0f);
+    CMD4(CCC_Float, "g_immersion_wpn_look", &g_immersion_wpn_look, 0.0f, 2.0f);
 }

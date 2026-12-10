@@ -16,6 +16,7 @@ extern float g_immersion_cam_stiffness;
 extern float g_immersion_ads_keep;
 extern int g_immersion_ads_wpn;
 extern float g_immersion_ads_wpn_scale;
+extern float g_immersion_wpn_look;
 
 struct SImmersionSpring
 {

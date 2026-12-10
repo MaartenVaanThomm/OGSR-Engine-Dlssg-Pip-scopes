@@ -113,6 +113,7 @@ ImmersionMotion applies damped spring motion to the camera and HUD weapon. Hip-f
 | `g_immersion_ads_keep` | Float | 0.0 to 0.35 | 0.0 | Amount of camera motion retained in normal ADS; PiP scopes keep none. | `ogsr_engine/xrGame/console_commands.cpp:1828`; `ogsr_engine/xrGame/ImmersionMotion.cpp:29` |
 | `g_immersion_ads_wpn` | Integer | 0 to 1 | 1 | Enables ADS weapon-sway attenuation controls. | `ogsr_engine/xrGame/console_commands.cpp:1829`; `ogsr_engine/xrGame/ImmersionMotion.cpp:30` |
 | `g_immersion_ads_wpn_scale` | Float | 0.0 to 2.0 | 1.0 | Scale for weapon-sway attenuation while aiming. | `ogsr_engine/xrGame/console_commands.cpp:1830`; `ogsr_engine/xrGame/ImmersionMotion.cpp:31` |
+| `g_immersion_wpn_look` | Float | 0.0 to 2.0 | 0.35 | Scale for mouse-look-driven weapon sway (turn/pitch banking); strafe, stride and landing terms are unaffected. | `ogsr_engine/xrGame/console_commands.cpp:1831`; `ogsr_engine/xrGame/ImmersionMotion.cpp:32` |
 
 ## Credits
 
