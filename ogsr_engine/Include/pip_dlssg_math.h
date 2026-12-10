@@ -266,6 +266,28 @@ inline bool PipHudMotionExceeds(float deltaPos, float deltaRot)
 {
     return !(deltaPos <= kPipHudMaxDeltaPos) || !(deltaRot <= kPipHudMaxDeltaRot); // NaN counts as motion
 }
+// Change between two rigid transforms stored as row-major 4x4 float blocks (Fmatrix layout: rows
+// i, j, k, c; the 4th float of every row is padding and ignored). dPos and dRot are running
+// maxima: the translation row difference (metres) and the largest basis row difference
+// (max over i, j, k; radians for small angles). A NaN in either input makes the result NaN, and
+// it stays NaN, so PipHudMotionExceeds reports motion. Used for the final weapon attachment
+// transform and for every bone of the weapon model (bone-driven lens motion).
+inline void PipTransformDelta(const float* a, const float* b, float& dPos, float& dRot)
+{
+    auto rowDiff = [a, b](int row) {
+        const float dx = a[row * 4] - b[row * 4], dy = a[row * 4 + 1] - b[row * 4 + 1], dz = a[row * 4 + 2] - b[row * 4 + 2];
+        return std::sqrt(dx * dx + dy * dy + dz * dz);
+    };
+    auto accum = [](float& acc, float d) {
+        if (std::isnan(acc) || std::isnan(d))
+            acc = std::nanf("");
+        else if (d > acc)
+            acc = d;
+    };
+    accum(dPos, rowDiff(3));
+    for (int row = 0; row < 3; ++row)
+        accum(dRot, rowDiff(row));
+}
 // Per-frame hold-off counter: motion (or an unsettled weapon) re-arms it, quiet frames count it
 // down. The weapon is settled for the lens bounds only when it reaches 0.
 inline int PipHudHoldNext(int hold, bool motion)

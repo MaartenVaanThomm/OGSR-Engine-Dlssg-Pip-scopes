@@ -451,6 +451,7 @@ private:
     xr_vector<u16> m_ancors;
     attachable_hud_item* m_attached_items[2]{};
     xr_vector<attachable_hud_item*> m_pool;
+    xr_vector<Fmatrix> m_pip_prev_bones; // previous frame's weapon bone transforms (PiP lens motion check, player_hud::update)
 };
 
 extern player_hud* g_player_hud;

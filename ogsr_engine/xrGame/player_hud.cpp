@@ -1223,36 +1223,63 @@ void player_hud::update(const Fmatrix& cam_trans)
     }
 
     // PiP lens bounds (r_3dss_pip_opt_lens_bounds): the render pass projects the previous
-    // frame's lens registration, so any change of the final HUD transform relative to the
-    // camera since last frame (bobbing, inertia, strafe/jump/lookout/crouch offsets, movement
-    // and script layers, hand-attach animation, z shift: everything above ends up in
-    // m_transform) marks the weapon unsettled. Runs only in the full update (the inner call
-    // skips additional offsets and bobbing); PipScope_UpdateFrame ran earlier this frame.
-    if (need_update_collision_local && m_attached_items[0])
+    // frame's lens registration, so any change of the lens position since last frame marks the
+    // weapon unsettled. The lens sits at m_item_transform * (weapon model bone), so two things
+    // are measured, both after this frame's animation and bone update (the HUD item update
+    // above: UpdateTracks + CalculateBones(TRUE) with the final m_transform; nothing moves the
+    // item or its bones between here and the render's PiP pass):
+    //  1. the final attachment transform the weapon is drawn with (m_item_transform, the
+    //     calc_transform result) relative to the camera. For separated hands and script-anim
+    //     items it includes the anchor bone of the hands model, so a hand animation that moves
+    //     the weapon while m_transform stays still is seen; for plain items it carries
+    //     bobbing, inertia, strafe/jump/lookout/crouch offsets, movement and script layers,
+    //     hand-attach animation and the z shift (all end up in m_transform);
+    //  2. every bone of the weapon model in model space, which catches an idle/aim animation
+    //     that moves the lens bone inside the weapon (also on plain items, where the root stays
+    //     still). Bones that do not influence the lens only make the check more conservative.
+    // Runs only in the full update (the inner call skips additional offsets and bobbing),
+    // only while the scope is aimed, and only with the cvar on: no work with the cvar at 0.
+    // PipScope_UpdateFrame ran earlier this frame.
+    if (need_update_collision_local)
     {
         extern int ps_r_3dss_pip;
+        extern int ps_r_3dss_pip_opt_lens_bounds;
+        extern bool Is3dssZoomed;
         extern void PipScope_NoteHudMotion(bool moved);
         static Fmatrix s_prev_rel;
+        xr_vector<Fmatrix>& s_prev_bones = m_pip_prev_bones;
+        static const attachable_hud_item* s_prev_item{};
         static bool s_have_prev{};
-        if (ps_r_3dss_pip)
+        attachable_hud_item* item = m_attached_items[0];
+        if (ps_r_3dss_pip && ps_r_3dss_pip_opt_lens_bounds && Is3dssZoomed && item && item->m_model)
         {
             Fmatrix inv_cam, rel;
             inv_cam.invert(cam_trans);
-            rel.mul_43(inv_cam, m_transform);
-            bool moved = !s_have_prev;
-            if (s_have_prev)
+            rel.mul_43(inv_cam, item->m_item_transform);
+
+            const size_t bone_cnt = item->m_model->LL_BoneCount();
+            // New weapon (or first measurement): nothing to compare with yet, count as motion.
+            bool moved = !s_have_prev || s_prev_item != item || s_prev_bones.size() != bone_cnt;
+            float d_pos = 0.f, d_rot = 0.f;
+            if (!moved)
+                pipdlssg::PipTransformDelta(&rel.m[0][0], &s_prev_rel.m[0][0], d_pos, d_rot);
+            s_prev_bones.resize(bone_cnt);
+            for (size_t b = 0; b < bone_cnt; ++b)
             {
-                const float d_pos = Fvector{}.sub(rel.c, s_prev_rel.c).magnitude();
-                const float d_rot = _max(_max(Fvector{}.sub(rel.i, s_prev_rel.i).magnitude(), Fvector{}.sub(rel.j, s_prev_rel.j).magnitude()),
-                    Fvector{}.sub(rel.k, s_prev_rel.k).magnitude());
-                moved = pipdlssg::PipHudMotionExceeds(d_pos, d_rot);
+                const Fmatrix& cur = item->m_model->LL_GetTransform(static_cast<u16>(b));
+                if (!moved)
+                    pipdlssg::PipTransformDelta(&cur.m[0][0], &s_prev_bones[b].m[0][0], d_pos, d_rot);
+                s_prev_bones[b] = cur;
             }
+            if (!moved)
+                moved = pipdlssg::PipHudMotionExceeds(d_pos, d_rot);
             s_prev_rel = rel;
+            s_prev_item = item;
             s_have_prev = true;
             PipScope_NoteHudMotion(moved);
         }
         else
-            s_have_prev = false;
+            s_have_prev = false; // not measuring: the first frame after resuming counts as motion
     }
 }
 

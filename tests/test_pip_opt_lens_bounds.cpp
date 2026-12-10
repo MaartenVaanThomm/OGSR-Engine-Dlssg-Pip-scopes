@@ -291,3 +291,70 @@ TEST(PipHudMotion, HoldOffAfterMotion)
     hold = PipHudHoldNext(hold, true);
     CHECK(hold == kPipHudHoldFrames);
 }
+
+namespace
+{
+// Fmatrix layout: rows i, j, k, c, 4 floats each (the 4th is padding).
+struct Mat4
+{
+    float m[16] = {1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f};
+};
+} // namespace
+
+TEST(PipHudMotion, TransformDeltaDetectsBoneAndAttachMotion)
+{
+    Mat4 a, b;
+    float dPos = 0.f, dRot = 0.f;
+    PipTransformDelta(a.m, b.m, dPos, dRot);
+    CHECK_NEAR(dPos, 0.f, 1e-9);
+    CHECK_NEAR(dRot, 0.f, 1e-9);
+    CHECK(!PipHudMotionExceeds(dPos, dRot));
+
+    // Translation only (e.g. the anchor bone of a hands animation slides): position delta.
+    b.m[12] += 0.001f;
+    b.m[13] += 0.001f;
+    PipTransformDelta(a.m, b.m, dPos, dRot);
+    CHECK_NEAR(dPos, std::sqrt(2.f) * 0.001f, 1e-7);
+    CHECK_NEAR(dRot, 0.f, 1e-9);
+    CHECK(PipHudMotionExceeds(dPos, dRot));
+
+    // Rotation only: the largest basis-row difference counts, the padding column is ignored.
+    Mat4 c;
+    c.m[3] = 5.f; // padding of row i
+    c.m[4] = 0.01f; // row j.x
+    dPos = dRot = 0.f;
+    PipTransformDelta(a.m, c.m, dPos, dRot);
+    CHECK_NEAR(dPos, 0.f, 1e-9);
+    CHECK_NEAR(dRot, 0.01f, 1e-7);
+    CHECK(PipHudMotionExceeds(dPos, dRot));
+
+    // Running maxima over many bones: a quiet bone after a moving one must not reset the result.
+    Mat4 quiet;
+    PipTransformDelta(a.m, quiet.m, dPos, dRot);
+    CHECK_NEAR(dRot, 0.01f, 1e-7);
+}
+
+TEST(PipHudMotion, TransformDeltaSubThresholdAndNaN)
+{
+    Mat4 a, b;
+    b.m[12] = kPipHudMaxDeltaPos * 0.5f;
+    b.m[1] = kPipHudMaxDeltaRot * 0.5f;
+    float dPos = 0.f, dRot = 0.f;
+    PipTransformDelta(a.m, b.m, dPos, dRot);
+    CHECK(!PipHudMotionExceeds(dPos, dRot)); // tiny drift stays settled
+
+    // NaN is sticky: a later finite bone must not clear it.
+    Mat4 bad;
+    bad.m[13] = std::nanf("");
+    PipTransformDelta(a.m, bad.m, dPos, dRot);
+    Mat4 ok;
+    PipTransformDelta(a.m, ok.m, dPos, dRot);
+    CHECK(PipHudMotionExceeds(dPos, dRot));
+
+    float dPos2 = 0.f, dRot2 = 0.f;
+    Mat4 badRot;
+    badRot.m[2] = std::nanf("");
+    PipTransformDelta(a.m, badRot.m, dPos2, dRot2);
+    PipTransformDelta(a.m, ok.m, dPos2, dRot2);
+    CHECK(PipHudMotionExceeds(dPos2, dRot2));
+}

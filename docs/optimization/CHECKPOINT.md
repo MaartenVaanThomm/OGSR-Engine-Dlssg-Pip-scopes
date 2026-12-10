@@ -4,23 +4,23 @@ Plan: [../SCOPE_OPTIMIZATION_PLAN.md](../SCOPE_OPTIMIZATION_PLAN.md). Phase 0 co
 
 ## Status (2026-12-10)
 
-- **Phases 0-3 done.** **Phase 4 (human A/B) is next**, after a compact and the user's decision on the open `lens_bounds` finding (below).
-- Branch `pip-scope-optimization`. Commits: `33bc22322` plan; `595774975` phase 0; `2892d9b38` `-start` launch fix; `9f760a2b9` compare-script CSV fix; `766fd44fe` bench screenshot-frame fix; `ff630c492` phase 1 docs; `ceabcf497` phase 2 (BOARD.md); phase 3 = the commit that adds this version of the file.
+- **Phases 0-3 done** (including fix round 3). **Phase 4 (human A/B) is next**, after a compact.
+- Branch `pip-scope-optimization`. Commits: `33bc22322` plan; `595774975` phase 0; `2892d9b38` `-start` launch fix; `9f760a2b9` compare-script CSV fix; `766fd44fe` bench screenshot-frame fix; `ff630c492` phase 1 docs; `ceabcf497` phase 2 (BOARD.md); `fe1801e2f` phase 3; `13cbc6f28` model-escalation rule; fix round 3 = the commit that adds this version of the file. The `fork` remote is archived (push returns 403): commits are local only.
 - Baseline exe: `bin_x64\xrEngine.pipbase.exe` = build of `766fd44fe`, ReleaseTracyProfiler, SHA-256 prefix `ba97f50a3d704050`.
-- Optimized exe: `bin_x64\xrEngine.pipopt.exe` = phase 3 tree, ReleaseTracyProfiler (`CONFIGURATION_GA=ReleaseTracyProfiler`, `-t:Rebuild`), SHA-256 prefix `2f78984ee38dcc3f`. Both local only (`bin_x64` is gitignored). Switching between Release and Tracy configs needs `-t:Rebuild` (intermediates are shared).
+- Optimized exe: `bin_x64\xrEngine.pipopt.exe` = phase 3 tree, ReleaseTracyProfiler (`CONFIGURATION_GA=ReleaseTracyProfiler`, `-t:Rebuild`), SHA-256 prefix `767b8c3fdaa434c9` (after fix round 3). Both local only (`bin_x64` is gitignored). Switching between Release and Tracy configs needs `-t:Rebuild` (intermediates are shared).
 
 ## Phase 3 outcome
 
 - Seven default-on cvars `r_3dss_pip_opt_*` (all default 1; 0 = old behavior), documented in `.github/PIP_DLSSG.md`: `lens_bounds`, `light_faces`, `combine_direct`, `skip_dead`, `mrt_trim`, `details_cull`, `sun_frustum`. Opt-in #8-#10 not implemented (reserve if phase 4 misses the target).
-- Briefs and review write-ups: `docs/optimization/briefs/` (COMMON, P3_0x item briefs, P3_REVIEW, P3_FIX1, P3_FIX2).
-- Workers: muse-spark-1.3 high (#1, #2, #7), glm-5.3-flash Z.ai (#3-#6), fix round 1 muse-wonder-1.0 high (step-up after #1 shipped a never-running path) + glm; fix round 2 Claude Sonnet 5.5 high (user choice: Muse weekly quota exhausted until 2026-12-14). Reviews: gpt-6.2-sol medium, two low re-checks.
-- Gate: Release + ReleaseTracyProfiler full rebuilds clean; `tests\run_tests.cmd` 77/77.
+- Briefs and review write-ups: `docs/optimization/briefs/` (COMMON, P3_0x item briefs, P3_REVIEW, P3_FIX1, P3_FIX2, P3_FIX3).
+- Workers: muse-spark-1.3 high (#1, #2, #7), glm-5.3-flash Z.ai (#3-#6), fix round 1 muse-wonder-1.0 high (step-up after #1 shipped a never-running path) + glm; fix rounds 2 and 3 Claude Sonnet 5.5 high (user choice: Muse weekly quota exhausted until 2026-12-14). Reviews: gpt-6.2-sol medium, two low re-checks.
+- Gate: Release + ReleaseTracyProfiler full rebuilds clean; `tests\run_tests.cmd` 79/79.
 - Dependencies: `combine_direct` and `sun_frustum` act only on frames where `lens_bounds` took its tight path; the tight path needs the weapon aimed, idle and the HUD still for 4 frames (`g_3dss_pip_weapon_settled`, `Weapon.cpp`, `player_hud.cpp`), so walking while aimed falls back to the old cost. Tracy plot `pip_lens_bounds_fallback` shows how often.
 - Other Tracy plots: `pip_lens_bounds_w/h`, `pip_light_faces_in/rejected/drawn`, `pip_details_slots`, `pip_sun_casters`.
 
-## Open finding (re-check 2, gpt-6.2-sol)
+## Fix round 3 (re-check 2 finding, resolved)
 
-`lens_bounds`: the HUD motion detector measures the HUD root `m_transform` only; a separated-hands aimed-idle animation can move the attachment bone (and the lens) while the root is still (`player_hud.cpp:1241, 1459`). The coordinator's view: the steady gate also limits the registered lens-center shift between frames (`kPipLensMaxShiftUv` 0.02, covered by the pad), so only abrupt bone motion would escape; the failure is a visible lens-edge artifact, not a crash. Reviewer verdicts: `lens_bounds` fix needed, `combine_direct` and `sun_frustum` risky-keep-default-0 (they depend on it), the other four ok. Options: fix round 3 (compare the lens pose after bone updates), or phase 4 with an explicit lens-edge check and default 0 for any item that shows an artifact.
+`lens_bounds`: the HUD motion detector (`player_hud.cpp` end of `update`) now compares the final weapon attachment transform `m_item_transform` relative to the camera (covers the separated-hands anchor bone and script-anim items) plus every weapon-model bone in model space (covers aim/idle animations moving the lens bone), after this frame's `CalculateBones`. Runs only with `r_3dss_pip`, `r_3dss_pip_opt_lens_bounds` and zoom on. Helper `PipTransformDelta` in `pip_dlssg_math.h`, 2 new tests. Not re-reviewed (coordinator read the diff). A/B risk: weapons with a looping aimed-idle bone animation (breathing sway) stay on the formula path, so no `lens_bounds` saving on them; check `pip_lens_bounds_fallback` per weapon.
 
 ## Phase 4 A/B watch list (from worker and review reports)
 
@@ -50,12 +50,11 @@ PiP off 155.2 FPS / 6.44 ms, on 101.7 FPS / 9.83 ms, **cost 3.39 ms** (noise 0.1
 
 ## Next step: phase 4
 
-1. User decision on the open `lens_bounds` finding (fix round 3 first, or go straight to A/B).
-2. Bench: `run_scope_bench.ps1 -Exe opt` vs the baseline run; compare PiP cost (target <= 2.37 ms, baseline 3.39 ms).
-3. Per-cvar ablation (each `r_3dss_pip_opt_*` at 0 in turn) for its share of the saving.
-4. Human visual A/B per the watch list above; any item with a visible change gets default 0.
-5. If the target is missed: opt-in #8 `point_shadows_off`, #9 `lod_bias` (glm), #10 `hom` (muse, from 2026-12-14).
+1. Bench: `run_scope_bench.ps1 -Exe opt` vs the baseline run; compare PiP cost (target <= 2.37 ms, baseline 3.39 ms).
+2. Per-cvar ablation (each `r_3dss_pip_opt_*` at 0 in turn) for its share of the saving.
+3. Human visual A/B per the watch list above; any item with a visible change gets default 0.
+4. If the target is missed: opt-in #8 `point_shadows_off`, #9 `lod_bias` (glm), #10 `hom` (muse, from 2026-12-14).
 
 ## Open questions
 
-- `lens_bounds` open finding: fix round 3 or A/B first (see above).
+- None.
