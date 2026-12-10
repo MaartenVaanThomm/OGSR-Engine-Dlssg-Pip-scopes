@@ -67,6 +67,8 @@ struct BenchState
     int    pendingScreenshotAttempt = -1;
     int    screenshotRequestedSeg = -1;   // R10: most recently requested segment/attempt
     int    screenshotRequestedAttempt = -1;
+    u32    screenshotFrame = 0;          // render frame that took the bench screenshot
+    bool   screenshotFrameValid = false; // screenshotFrame is the frame of the last screenshot
 };
 
 BenchState g_bench;
@@ -362,6 +364,8 @@ void PipBench_TakePendingScreenshot()
     g_bench.screenshotRequestedSeg = seg;
     g_bench.screenshotRequestedAttempt = attempt;
     PipBench_UnbindRenderTargets();
+    g_bench.screenshotFrame = Device.dwFrame;
+    g_bench.screenshotFrameValid = true;
     Render->Screenshot(); // SM_NORMAL, lands in _appdata_\screenshots
     Msg("[pip_bench] screenshot seg=%d attempt=%d requested qpc=%lld wall=%04d%02d%02d_%02d%02d%02d.%03d",
         seg, attempt, qpc.QuadPart, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond,
@@ -418,6 +422,7 @@ void PipBench_OnFrame()
     // Device::on_idle() increments dwFrame, runs seqFrame, then renders the new dwFrame.
     // BenchFrameDriver keeps F-1's sequencing attribution until this callback, emits its row,
     // and returns the state/toggle for render F.
+    const std::uint32_t measuredFrame = Device.dwFrame > 0 ? Device.dwFrame - 1 : 0;
     pipdlssg::BenchRenderSnapshot pureSnap;
     pureSnap.frame = g_pip_bench_snap.frame;
     pureSnap.pipCvar = g_pip_bench_snap.pipCvar;
@@ -426,7 +431,7 @@ void PipBench_OnFrame()
     pureSnap.ran = g_pip_bench_snap.ran;
     pureSnap.cpuMs = g_pip_bench_snap.cpuMs;
     pureSnap.fov = g_pip_bench_snap.fov;
-    const std::uint32_t measuredFrame = Device.dwFrame > 0 ? Device.dwFrame - 1 : 0;
+    pureSnap.screenshot = g_bench.screenshotFrameValid && g_bench.screenshotFrame == measuredFrame;
     const pipdlssg::BenchDriverUpdate update = g_bench.driver.Update(dt, measuredFrame, pureSnap);
 
     // Emit the previous render before resetting counters for the render that follows.
@@ -658,6 +663,8 @@ void PipBench_Command(LPCSTR args)
     g_bench.pendingScreenshotAttempt = -1;
     g_bench.screenshotRequestedSeg = -1;
     g_bench.screenshotRequestedAttempt = -1;
+    g_bench.screenshotFrame = 0;
+    g_bench.screenshotFrameValid = false;
     for (int i = 0; i < pipdlssg::kBenchSegments; ++i)
         g_bench.segs[i] = BenchSegRecord{};
     g_bench.armTimer.Start();

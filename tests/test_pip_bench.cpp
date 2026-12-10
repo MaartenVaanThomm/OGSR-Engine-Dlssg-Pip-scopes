@@ -537,3 +537,68 @@ TEST(PipBench, FrameDriverUsesFinalCountedPredicateForRetryValidity)
     CHECK(!driver.completed());
     CHECK(driver.stage() == BenchStage::StartDelay);
 }
+
+TEST(PipBench, FrameDriverScreenshotFrameNotCountedAndSegmentStaysValid)
+{
+    // R10: the render that took the bench screenshot (~240 ms frame time) lands in the CSV with
+    // counted=0, but it still counts as aimed, so the segment's validity is unaffected.
+    BenchFrameDriver driver;
+    driver.Start();
+    bool cvarPip = false;
+    bool screenshotFed = false;
+    int screenshotRowIndex = -1;
+    bool seg1Valid = false, seg1Repeats = true;
+    std::vector<bool> seg1CountedRows; // counted flag of each seg-1 post-settle row, in order
+
+    for (std::uint32_t renderedFrame = 0; renderedFrame < 10000 && !driver.completed(); ++renderedFrame)
+    {
+        const BenchFrameInfo render = driver.nextFrame();
+        // One post-settle frame of the first PiP-on segment (seg 1) takes the screenshot.
+        const bool screenshotRender = !screenshotFed && render.stage == BenchStage::Segment &&
+            render.seg == 1 && std::fabs(render.tInStageS - 5.f) < 1e-5f;
+
+        BenchRenderSnapshot snap;
+        snap.frame = renderedFrame;
+        snap.pipCvar = cvarPip;
+        snap.zoomed = true;
+        snap.aimK = kBenchAimK;
+        snap.ran = cvarPip;
+        snap.cpuMs = 0.5f;
+        snap.screenshot = screenshotRender;
+
+        const BenchDriverUpdate update = driver.Update(screenshotRender ? 0.24f : 1.f, renderedFrame, snap);
+        if (screenshotRender)
+            screenshotFed = true;
+        if (update.setPip)
+            cvarPip = update.pipOn;
+
+        if (update.hasRow && update.row.frame.seg == 1 && update.row.frame.tInStageS >= kBenchSettleS)
+        {
+            if (screenshotRender)
+            {
+                screenshotRowIndex = static_cast<int>(seg1CountedRows.size());
+                CHECK(!update.row.counted);
+                CHECK(!update.row.frame.counted);
+                CHECK(update.row.aimed); // still aimed, so the aimed fraction keeps it
+                CHECK(update.row.snapOk);
+                CHECK(update.row.pipRan);
+                CHECK_NEAR(update.row.frameMs, 240.f, 1e-3);
+            }
+            seg1CountedRows.push_back(update.row.counted);
+        }
+        if (driver.segmentEnded() && driver.lastSegment() == 1)
+        {
+            seg1Valid = driver.lastSegmentValid();
+            seg1Repeats = driver.lastSegmentWillRepeat();
+        }
+    }
+
+    CHECK(screenshotFed);
+    CHECK(screenshotRowIndex >= 1); // a normal counted row exists before the screenshot
+    CHECK(seg1CountedRows.size() > static_cast<std::size_t>(screenshotRowIndex) + 1); // and after it
+    for (std::size_t i = 0; i < seg1CountedRows.size(); ++i)
+        CHECK_EQ(seg1CountedRows[i], i != static_cast<std::size_t>(screenshotRowIndex)); // neighbours counted
+    CHECK(seg1Valid);
+    CHECK(!seg1Repeats);
+    CHECK(driver.completed());
+}

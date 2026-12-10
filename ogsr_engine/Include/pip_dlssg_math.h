@@ -253,6 +253,7 @@ struct BenchRenderSnapshot
     bool ran = false;
     float cpuMs = 0.f;
     float fov = 0.f;
+    bool screenshot = false; // the render contained a bench screenshot; its frame time is excluded
 };
 
 class BenchSequencer
@@ -493,15 +494,18 @@ public:
             snap.ran == (renderFrame.stage == BenchStage::Segment && renderFrame.pipOn);
 
         const BenchFrameInfo finished = seq_.Update(dtS, qualityOk);
+        // qualityOk above keeps the screenshot frame aimed for validity; only its frame time is
+        // excluded from the statistics.
+        const bool counted = finished.counted && !snap.screenshot;
         BenchDriverUpdate out;
         out.hasRow = finished.stage == BenchStage::Segment;
         if (out.hasRow)
         {
             out.row.frame = renderFrame;
-            out.row.frame.counted = finished.counted;
+            out.row.frame.counted = counted;
             out.row.frameMs = dtS * 1000.f;
             out.row.aimed = aimed;
-            out.row.counted = finished.counted;
+            out.row.counted = counted;
             out.row.snapOk = snapOk;
             out.row.pipRan = snap.ran;
             out.row.pipCpuMs = snapOk ? snap.cpuMs : 0.f;
