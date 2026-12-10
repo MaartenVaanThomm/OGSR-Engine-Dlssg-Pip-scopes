@@ -89,7 +89,7 @@ private:
 
     // Frame / continuity tracking
     bool m_initialized{false};
-    u32 m_last_cam_frame{0};
+    u32 m_last_hook_time_ms{0}; // Device.dwTimeGlobal at the last camera-hook call (R7; u32 ms diffs are wrap-safe)
     const CActor* m_last_actor_ptr{nullptr};
     u16 m_last_actor_id{u16(-1)};
 

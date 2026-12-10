@@ -26,7 +26,7 @@ float g_immersion_wpn_roll{1.0f};
 float g_immersion_wpn_stiffness{1.0f};
 float g_immersion_wpn_damping{1.0f};
 float g_immersion_cam_stiffness{1.0f};
-float g_immersion_ads_keep{0.0f};
+float g_immersion_ads_keep{0.25f};
 int g_immersion_ads_wpn{1};
 float g_immersion_ads_wpn_scale{1.0f};
 float g_immersion_wpn_look{0.35f};
@@ -123,7 +123,8 @@ int CImmersionMotion::SlotForItem(const CHudItem* item) const
 void CImmersionMotion::Reset()
 {
     m_initialized = false;
-    m_last_cam_frame = 0;
+    // R7: the hook-time anchor is intentionally left alone -- the next hook call measures the real
+    // gap since the last one and re-inits on a true discontinuity (> 0.25 s).
     m_last_actor_ptr = nullptr;
     m_last_actor_id = u16(-1);
 
@@ -186,19 +187,27 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
     if (Device.Paused() || dt <= 1e-6f)
         return;
 
+    // R7: the hook runs on the scheduler with integer-ms dt (which can be 0), not every render frame.
+    // Measure real elapsed time between hook calls here (S1's intent; u32 ms subtraction is wrap-safe)
+    // and use it for all derivatives and EMAs. Only spring stepping uses the clamped value.
+    // The passed dt is ignored beyond the guard above.
+    const u32 now_ms = Device.dwTimeGlobal;
+    const float hook_dt = float(now_ms - m_last_hook_time_ms) / 1000.f;
+    if (hook_dt < 0.0005f && m_initialized)
+        return; // same-tick duplicate hook call: no time elapsed, nothing to differentiate
+
     // S1: real elapsed time for derivatives and smoothing; the clamped value only steps the springs.
-    const float rdt = _max(dt, 1e-6f);
-    const float cdt = clampr(dt, 0.0005f, 0.05f);
+    const float rdt = _max(hook_dt, 1e-6f);
+    const float cdt = clampr(hook_dt, 0.0005f, 0.05f);
     const Fvector cur_pos = actor->XFORM().c;
     const u32 mstate = actor->MovingState();
     const bool ui_open = (g_hud && HUD().GetUI() && HUD().GetUI()->MainInputReceiver() != nullptr);
 
     // Detect level change, save load, actor respawn/recreate or teleport -> clean re-init without impulse spike.
     // The actor pointer catches same-level quick loads that reuse the actor ID within metres and frames (S6).
-    // A skipped hook frame (short third-person/holder excursion, quickload) leaves stale samples behind,
-    // so re-seed instead of differentiating across the gap.
+    // Reinit on real discontinuities only: a 1-2 frame scheduler gap must NOT reset anything (R7).
     const bool need_reinit = !m_initialized || (actor != m_last_actor_ptr) || (actor->ID() != m_last_actor_id) || (cur_pos.distance_to_sqr(m_prev_pos) > 6.25f) ||
-        (Device.dwFrame > m_last_cam_frame + 1);
+        (hook_dt > 0.25f);
 
     if (need_reinit)
     {
@@ -206,7 +215,7 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
         m_initialized = true;
         m_last_actor_ptr = actor;
         m_last_actor_id = actor->ID();
-        m_last_cam_frame = Device.dwFrame;
+        m_last_hook_time_ms = now_ms;
         m_prev_yaw = cam->yaw;
         m_prev_pitch = cam->pitch;
         m_prev_pos = cur_pos;
@@ -215,11 +224,9 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
         return;
     }
 
-    const bool new_frame = (Device.dwFrame != m_last_cam_frame);
-    if (new_frame)
-    {
-        m_last_cam_frame = Device.dwFrame;
+    m_last_hook_time_ms = now_ms;
 
+    { // R7: per-hook-call sampling (runs on every scheduler hook call, not per render frame)
         // 1. Angular camera velocities (rad/s) directly from camera yaw/pitch -> 0 ms aim input lag
         float raw_yaw_vel = angle_difference_signed(cam->yaw, m_prev_yaw) / rdt;
         float raw_pitch_vel = angle_difference_signed(cam->pitch, m_prev_pitch) / rdt;
@@ -279,7 +286,6 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
         // 3. Smooth ADS & UI attenuation factors (critical for True PiP Scopes eyebox stability!).
         // Computed before the impulses so one-shot kicks use the same ADS attenuation as the targets (S2).
         float target_ads = actor->IsZoomAimingMode() ? 1.f : 0.f;
-        bool is_3dss_pip_scope = false;
         if (const auto* wpn = smart_cast<const CWeapon*>(actor->inventory().ActiveItem()))
         {
             const float zf = wpn->GetZRotatingFactor();
@@ -287,7 +293,6 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
                 target_ads = zf;
             if (wpn->IsZoomed() && target_ads < 0.01f)
                 target_ads = 1.f;
-            is_3dss_pip_scope = wpn->IsScopeAttached() && wpn->Is3dssEnabled();
         }
         // Track fast when entering ADS (instant eyebox stabilization), smooth when leaving
         const float ads_tau = (target_ads > m_ads_blend) ? 0.025f : 0.08f;
@@ -298,7 +303,9 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
         const float ui_tgt = ui_open ? 0.f : 1.0f;
         m_ui_blend += (ui_tgt - m_ui_blend) * EmaAlpha(rdt, 0.06f);
 
-        const float ads_keep = is_3dss_pip_scope ? 0.f : ReadImmersionFloat(g_immersion_ads_keep, 0.0f, 0.0f, 0.35f);
+        // R7: camera motion is safe for PiP (view, scope image, reticle and bullet all move together),
+        // so the camera keeps ads_keep in ADS including PiP -- only the weapon fades to exactly 0 (B2).
+        const float ads_keep = ReadImmersionFloat(g_immersion_ads_keep, 0.25f, 0.0f, 0.35f);
         const float cam_ads_mult = 1.f - SmoothStep01(0.0f, 0.85f, m_ads_blend) * (1.f - ads_keep);
 
         // 4. Landing & crouch transition detection (smooth velocity impulses, zero hard snaps)
@@ -389,14 +396,16 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
         const float c_stiff = ReadImmersionFloat(g_immersion_cam_stiffness, 1.0f, 0.4f, 2.5f);
         const float cam_scale = ReadImmersionFloat(g_immersion_cam_scale, 1.0f, 0.f, 2.5f) * cam_ads_mult;
 
-        // Horizon roll: responsive mouse turn banking + strafe lean (extra physical presence when unarmed)
-        // X-Ray sign: negative dangle.z tilts head/horizon to the RIGHT
+        // Horizon roll: strafe lean (keeps ads_keep) + responsive mouse turn banking (always leaves
+        // ADS -- turn lag makes aim floaty). X-Ray sign: negative dangle.z tilts head/horizon to the RIGHT
         const bool is_unarmed = (actor->inventory().ActiveItem() == nullptr);
         const float turn_boost = is_unarmed ? 1.45f : 1.0f;
+        const float cam_user = ReadImmersionFloat(g_immersion_cam_scale, 1.0f, 0.f, 2.5f);
+        const float turn_ads_mult = 1.f - SmoothStep01(0.0f, 0.85f, m_ads_blend);
         const float roll_from_strafe = -SoftClamp(m_local_vel_ema.x * deg2rad(0.36f), deg2rad(2.00f));
         const float roll_from_turn = -SoftClamp(m_yaw_vel_ema * deg2rad(0.72f) * turn_boost, deg2rad(2.25f) * (is_unarmed ? 1.32f : 1.0f));
-        const float tgt_cam_roll = (roll_from_strafe + roll_from_turn) * cam_scale;
-        const float tgt_cam_lat = SoftClamp(m_yaw_vel_ema * 0.0052f * turn_boost, 0.013f * turn_boost) * cam_scale;
+        const float tgt_cam_roll = roll_from_strafe * cam_scale + roll_from_turn * cam_user * turn_ads_mult;
+        const float tgt_cam_lat = SoftClamp(m_yaw_vel_ema * 0.0052f * turn_boost, 0.013f * turn_boost) * cam_user * turn_ads_mult;
 
         // Braking/acceleration pitch & surge (e.g. abrupt stop from sprint: soft nose dive & forward lean)
         // X-Ray sign: positive dangle.x dips camera nose DOWN
@@ -473,9 +482,11 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         return;
     }
 
-    // S6: the camera hook didn't run this frame -> EMAs are stale, so trans stays unswayed and the
-    // slot is invalidated (a stale W must never meet an unswayed transform in setup_firedeps).
-    if (m_last_cam_frame != Device.dwFrame || Device.Paused())
+    // R7: the HUD runs on render frames while the hook runs on the scheduler, so step/apply while
+    // the last hook call is fresh (< 0.25 s) instead of dropping a frame. Beyond that the EMAs are
+    // stale: trans stays unswayed and the slot is invalidated (a stale W must never meet an
+    // unswayed transform in setup_firedeps).
+    if (Device.dwTimeGlobal - m_last_hook_time_ms >= 250 || Device.Paused())
     {
         S.sway_valid = false;
         return;
