@@ -439,6 +439,8 @@ static_assert(pipdlssg::kPipLensMaxDiscs == kPipMaxLensDiscs, "lens disc limit m
 // footprint on top of the base pad: NVG blur (also the thick-glass tangential jitter),
 // the RT_SPECTER x shift (0.20 screen UV, s3ds_param_3.y) and the chromatic spread
 // (s3ds_param_3.w when the ST_CHROMATISM setting bit in s3ds_param_4.w is set).
+// The per-disc scale below also folds in the GS-expansion multiplier (H5): the drawn
+// lens is the GS-scaled mesh, not the bind disc.
 // True optical zoom only: there the lens shader reads scope_tc = (screen_tc - 0.5) * rs + 0.5
 // (zoom 1, no parallax shift). allowTight is false when the caller already knows this frame
 // must use the formula (not fully aimed, engine zoom, weapon not settled); the observation
@@ -495,7 +497,7 @@ bool PipTryTightLensBounds(bool allowTight, float rs, float pip_fov, float scope
     for (u32 d = 0; d < disc_count; ++d)
     {
         const SPipLensDisc& disc = discs[d];
-        const float s = 0.5f * disc.scaleK * disc.fit;
+        const float s = 0.5f * disc.scaleK * disc.fit * disc.expMul; // H5: GS expansion
         float u = 0.f, v = 0.f, pw = 0.f;
         if (!project(disc.center, u, v, pw))
             return leave(PipLensReason::NearPlane); // disc center behind the near plane, fall back
@@ -634,6 +636,9 @@ void CRender::RenderPipScopePass()
     m_bPipTightSunFrustum = false;
     m_bPipLightFrustum = false;
     g_3dss_pip_res_scale_eff = 1.f;
+    // H2: the clamp is inactive until a completed tight pass publishes its rect below,
+    // so a skipped pass (early-outs) can never feed the lens a stale rect.
+    g_pip_lens_clamp_rect_rt.set(0.f, 0.f, -1.f, -1.f);
 
     if (!ps_r_3dss_pip || !Is3dssZoomed || g_3dss_pip_fov <= 1.f)
         return;
@@ -707,7 +712,21 @@ void CRender::RenderPipScopePass()
         // Called even on formula frames (not aimed / engine zoom / weapon not settled) so
         // PipTryTightLensBounds records the observation and the next allowed frame can go
         // tight at once; allowTight carries those gates.
-        const bool allow_tight = g_3dss_pip_aim_k >= 0.999f && g_3dss_pip_optical && g_3dss_pip_weapon_settled;
+        // H3: the tight rect is published in source-RT (render-size) UV but the lens reads
+        // the scope target, so on the dims-mismatch resolve path (upscaling render scale,
+        // r_3dss_scale_factor > 1) boundary texels mix fresh and stale source pixels: the
+        // tight path is off there (clamp inactive, combine_direct off with it). With
+        // r_3dss_pip_scissor 0 no scissor is applied at all, so the nominal rect means
+        // nothing: tight off as well.
+        const bool pip_scope_same_dims = Target->rt_Generic_combine_scope &&
+            Target->rt_Generic_combine_scope->dwWidth == Target->rt_Generic_0->dwWidth &&
+            Target->rt_Generic_combine_scope->dwHeight == Target->rt_Generic_0->dwHeight;
+        // H6: a non-finite chroma power or setting word is unboundable (formula path).
+        const Fvector4& p3c = shader_exports.get_custom_params("s3ds_param_3");
+        const Fvector4& p4c = shader_exports.get_custom_params("s3ds_param_4");
+        const bool chromaFinite = std::isfinite(p3c.w) && std::isfinite(p4c.w);
+        const bool allow_tight = g_3dss_pip_aim_k >= 0.999f && g_3dss_pip_optical && g_3dss_pip_weapon_settled &&
+            ps_r_3dss_pip_scissor != 0 && pip_scope_same_dims && chromaFinite;
         pip_tight_bounds = PipTryTightLensBounds(allow_tight, rs, pip_fov, scope_tan, sc_hx, sc_hy, cull_tan_y, cull_tan_x, pip_tight_rect);
         TracyPlot("pip_gate_optical", g_3dss_pip_optical ? 1.0 : 0.0);
     }
@@ -732,10 +751,11 @@ void CRender::RenderPipScopePass()
     TracyPlot("pip_lens_bounds_h", float(m_PipScissorRect.y2 - m_PipScissorRect.y1) / float(rh));
     TracyPlot("pip_lens_bounds_fallback", pip_tight_bounds ? 0.f : 1.f);
 
-    // S1 clamp rect for the lens shaders: the RT-UV rect actually rendered this frame
-    // (tight scissor, or the full PiP rect on formula frames and at cvar 0), half-texel
-    // inset so bilinear taps never read outside. The lens shaders run in the main pass
-    // and read this through the pip_lens_clamp_rect binder.
+    // H2: clamp rect for the lens shaders, published only when a completed tight pass
+    // feeds this frame's lens draw. Otherwise the sentinel stays: the shader samples
+    // exactly as before the clamp existed (cvar 0, formula frames, skipped PiP and
+    // legacy lenses). No CPU inset work runs when the clamp stays inactive.
+    if (ps_r_3dss_pip_opt_lens_bounds != 0 && pip_tight_bounds)
     {
         const float rwF = float(rw), rhF = float(rh);
         const pipdlssg::PipLensUvRect clampRect = pipdlssg::PipLensClampInset(

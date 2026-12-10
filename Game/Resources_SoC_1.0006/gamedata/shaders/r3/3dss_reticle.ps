@@ -13,7 +13,6 @@
 #include "common.h"
 #include "nv_utils.h"
 #include "thermal_utils.h"
-#include "pip_lens_clamp.h"
 
 #define REFLECTIONS_FACTOR 0 // 0.25
 #define SPECULAR_FACTOR 4.0
@@ -49,6 +48,9 @@ Texture2D s_inside;
 Texture2D s_dirt;
 Texture2D s_heat_map;
 TextureCube s_reflection;
+
+// After the texture declarations: the clamp helpers sample s_prev_frame.
+#include "pip_lens_clamp.h"
 
 float4 m_hud_params;
 uniform float4 s3ds_param_1;
@@ -127,7 +129,7 @@ float4 blur_sample(float2 uv)
 
     for (int i = 0; i < 9; i++)
     {
-        color += s_prev_frame.Sample(smp_base, pip_sample_uv(uv + offsets[i] * blur_amount + dither)) * weights[i];
+        color += pip_prev_sample(uv + offsets[i] * blur_amount + dither) * weights[i];
     }
 
     return color;
@@ -150,7 +152,7 @@ float3 chroma_sample(float2 lens_tc, float2 back_tc, float current_fov, float po
         float3 weight = float3(step, 1.0 - abs(step + step - 1.0), 1.0 - step);
         weight = lerp(float3(0.5, 0.5, 0.5), weight, 2.0);
 
-        float3 color = s_prev_frame.Sample(smp_base, pip_sample_uv(coord)).rgb;
+        float3 color = pip_prev_sample(coord).rgb;
         color_sum += color * color * weight;
 
         weight_sum += weight;
@@ -171,7 +173,7 @@ float3 back_image_sample(float2 lens_tc, float2 back_tc, float current_fov, floa
         return chroma_sample(lens_tc, back_tc, current_fov, power);
     }
 
-    return s_prev_frame.Sample(smp_base, pip_sample_uv(back_tc)).rgb;
+    return pip_prev_sample(back_tc).rgb;
 }
 
 float3 apply_nvg(float2 tc, float3 img)
@@ -265,7 +267,7 @@ float3 lg_back_sample(float2 back_tc, float2 dtc, float2 a, float2 b, float det)
         float k = 1.0 + LG_DISPERSION * (2.0 * s - 1.0);
         float2 offset = lg_pixels(dtc * k, a, b, det) * screen_res.zw;
         float3 w = saturate(float3(1.0 - 2.0 * s, 1.0 - abs(2.0 * s - 1.0), 2.0 * s - 1.0)) + 0.15;
-        sum += s_prev_frame.SampleLevel(smp_base, pip_sample_uv(back_tc + offset), 0).rgb * w;
+        sum += pip_prev_sample0(back_tc + offset).rgb * w;
         wsum += w;
     }
 
@@ -306,7 +308,7 @@ float3 pip_thick_glass_sample(float2 back_tc, float r_norm, float2 dir, float uv
             saturate(2.0 * s - 0.75)
         ) + 0.14;
 
-        sum += s_prev_frame.SampleLevel(smp_base, pip_sample_uv(suv), 0).rgb * w;
+        sum += pip_prev_sample0(suv).rgb * w;
         wsum += w;
     }
 
@@ -369,7 +371,7 @@ float4 pip_tube_wall_reflection(float2 back_tc, float lg_r, float r_norm, float2
             float2 dtc = pt_norm * 0.5 - cur_dtc;
             float2 suv = clamp(back_tc + lg_pixels(dtc, a, b, det) * px_scale, float2(0.002, 0.002), float2(0.998, 0.998));
 
-            float3 g = pip_mirror_response(s_prev_frame.SampleLevel(smp_base, pip_sample_uv(suv), 0).rgb);
+            float3 g = pip_mirror_response(pip_prev_sample0(suv).rgb);
             float w = rw * tang_ws[ti];
             refl_accum += g * w;
             w_total += w;
@@ -876,7 +878,7 @@ float4 main(vf I) : SV_Target
             else
             {
                 // Flat, razor-sharp optical center
-                back = s_prev_frame.Sample(smp_base, pip_sample_uv(scope_tc)).rgb;
+                back = pip_prev_sample(scope_tc).rgb;
             }
 
             // Energy-conserving inner tube wall reflection (zero o-ring on bright uniform sky, vivid arcs on dark rims/night)

@@ -99,6 +99,10 @@ public:
     // that the bones move together in the current pose). usedBones = every bone weighting
     // a disc vertex (for that check).
     bool PipLensFit(Fvector& c, Fvector& du, Fvector& dv, u16& bone, float& rms, float& maxRes, bool& rigid, xr_vector<u16>& usedBones);
+    // H5: GS-expansion bound over the glass triangles (bind space, see PipLensGsBound in
+    // SkeletonX.cpp): maxE = largest triangle-center offset from c, maxD = largest vertex
+    // distance from its own triangle's center. False when the mesh cannot be bounded.
+    bool PipLensGsBound(float& maxE, float& maxD, const Fvector& c);
     // Dopisuje pozycje wszystkich wierzcholkow w aktualnej pozie (przestrzen modelu).
     void PipGatherPosed(xr_vector<Fvector>& out);
     // Klucz danych wierzcholkow (wspolna pamiec modelu) i ich liczba.

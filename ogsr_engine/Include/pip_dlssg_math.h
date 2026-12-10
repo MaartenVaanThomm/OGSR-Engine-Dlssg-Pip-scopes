@@ -125,20 +125,22 @@ inline float PipLensSpecterPad(float reticleType)
 // _pso/_susat): a fragment at glass offset d = lens_tc - 0.5 samples back_tc +
 // (step-0.5)*delta with delta = sign(d)*|d|^3.5*(2*power+zoomMul), step in [0,1].
 // Glass fragments have |d| <= 0.5 (the bezel path returns past the glass edge), so one
-// sample reaches at most 0.5*0.5^3.5*(2*power+zoomMul) past back_tc in PiP
+// sample reaches at most 0.5*0.5^3.5*|2*power+zoomMul| past back_tc in PiP
 // render-target UV (zoomMul = min(1, 0.004*(180/fovDeg)) <= 1, from the same per-frame
 // main-view FOV the shader reads as ogse_c_screen.x, including the power-0 FOV term).
 // power = s3ds_param_3.w, zeroed by the shader when the ST_CHROMATISM setting bit is
-// off; the engine only calls this when that bit is set. A non-finite power pads 0, a
-// non-finite or non-positive FOV falls back to zoomMul 1 (the old conservative bound).
+// off; the engine only calls this when that bit is set. The shader mirrors the offset
+// for a negative power, so the pad bounds the absolute value. A non-finite power pads 0
+// here; the engine treats non-finite chroma inputs as unboundable and falls back to the
+// formula instead. A non-finite or non-positive FOV falls back to zoomMul 1.
 inline float PipLensChromaPadRt(float chromaPower, float fovDeg)
 {
-    if (!std::isfinite(chromaPower) || chromaPower < 0.f)
+    if (!std::isfinite(chromaPower))
         return 0.f;
     float zoomMul = 1.f;
     if (std::isfinite(fovDeg) && fovDeg > 0.f)
         zoomMul = std::min(1.f, 0.004f * (180.f / fovDeg));
-    return 0.5f * 0.0884f * (2.f * chromaPower + zoomMul); // 0.5^3.5 = 0.0884
+    return 0.5f * 0.0884f * std::fabs(2.f * chromaPower + zoomMul); // 0.5^3.5 = 0.0884
 }
 // Clamp rect for the lens shaders (pip_lens_clamp.h): the PiP render-target UV rect that
 // was actually rendered this frame (tight scissor, or the full PiP rect on formula
@@ -404,6 +406,85 @@ inline bool PipLensTight(const PipLensTightInput& in, PipLensTightResult& out)
     out.centerU = in.centerU;
     out.centerV = in.centerV;
     return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Lens geometry-shader expansion bound (r_3dss_pip_opt_lens_bounds, SkeletonX.cpp fit time)
+// The lens GS (3dss_reticle.gs, 3dss_reticle_susat.gs) scales every non-body triangle
+// (all three UVs <= 1.5) about the extrapolated lens UV center by S_mesh and the CPU disc
+// must bound the expanded positions. A triangle whose UV center extrapolation is
+// unstable (tiny determinant, huge barycentric weights) can throw fragments anywhere:
+// the mesh is then unboundable and must use the formula path.
+constexpr float kPipGsMeshOne = 0.5f / 0.48f; // glass UV radius 0.48 maps to the 0.5 mesh radius
+constexpr float kPipGsMinDet = 1e-8f; // GS passes thinner triangles through unscaled (gs:46)
+constexpr float kPipGsMaxCenterWeight = 4.f; // bigger |w|: center too far from the triangle
+// S_mesh for the lens scale K: the generic bezel wall (1 + bezel_extra, gs:59-62), the
+// SUSAT constant wall (0.25 / K, susat gs:62-64), or the eyecup branch (K * fit) while an
+// eyecup calibration is active (eyecupFit >= 0). K <= 1.001 passes the GS through
+// unscaled. K is clamped to 2.5 (kLensScaleMax, defined below; the engine registers K
+// in [1, 2.5]); a non-finite K passes through (the caller falls back on non-finite
+// inputs anyway).
+inline float PipGsMeshScale(float K, bool susat, float eyecupFit)
+{
+    if (!std::isfinite(K) || K <= 1.001f)
+        return 1.f;
+    if (K > 2.5f)
+        K = 2.5f;
+    if (eyecupFit >= 0.f)
+        return K * eyecupFit * kPipGsMeshOne;
+    if (susat)
+    {
+        const float rim_t = std::min(std::max((K - 1.f) / 0.08f, 0.f), 1.f);
+        return K * (1.f + 0.25f * rim_t / K) * kPipGsMeshOne;
+    }
+    const float rim_t = std::min(std::max((K - 1.f) / 0.12f, 0.f), 1.f);
+    const float hard_t = std::min(std::max((K - 1.35f) / 0.15f, 0.f), 1.f);
+    return K * (1.f + (0.09f + 0.04f * hard_t) * rim_t) * kPipGsMeshOne;
+}
+// Lens UV-center weights of one glass triangle, replicating the GS extrapolation
+// (3dss_reticle.gs:43-59, susat likewise): u0d = uv0 - 0.5, w1/w2 divide by the UV
+// determinant, w0 = 1 - w1 - w2, center = w0*P0 + w1*P1 + w2*P2.
+// expand=false when |det| is below kPipGsMinDet: the GS passes the triangle through
+// unscaled, so the caller bounds its plain positions. ok=false when the extrapolation
+// is unbounded (non-finite input or a weight past kPipGsMaxCenterWeight): the mesh must
+// use the formula path. A determinant just above the threshold with tiny edges still
+// fails here through the weight cap, which is what bounds the expansion.
+struct PipGsLensCenterResult
+{
+    bool ok = false;     // weights usable
+    bool expand = false; // the GS expands this triangle (else it passes through unscaled)
+    float w0 = 0.f, w1 = 0.f, w2 = 0.f;
+};
+inline PipGsLensCenterResult PipGsLensCenter(float u0x, float u0y, float u1x, float u1y, float u2x, float u2y)
+{
+    PipGsLensCenterResult r;
+    if (!std::isfinite(u0x) || !std::isfinite(u0y) || !std::isfinite(u1x) || !std::isfinite(u1y) || !std::isfinite(u2x) ||
+        !std::isfinite(u2y))
+        return r;
+    const float du1x = u1x - u0x, du1y = u1y - u0y;
+    const float du2x = u2x - u0x, du2y = u2y - u0y;
+    const float det = du1x * du2y - du1y * du2x;
+    if (!std::isfinite(det))
+        return r;
+    if (std::fabs(det) < kPipGsMinDet)
+    {
+        r.ok = true; // GS passthrough: bound the plain positions
+        return r;
+    }
+    const float u0dx = u0x - 0.5f, u0dy = u0y - 0.5f;
+    const float w1 = -(u0dx * du2y - u0dy * du2x) / det;
+    const float w2 = -(-u0dx * du1y + u0dy * du1x) / det;
+    const float w0 = 1.f - w1 - w2;
+    if (!std::isfinite(w0) || !std::isfinite(w1) || !std::isfinite(w2))
+        return r;
+    if (std::fabs(w0) > kPipGsMaxCenterWeight || std::fabs(w1) > kPipGsMaxCenterWeight || std::fabs(w2) > kPipGsMaxCenterWeight)
+        return r;
+    r.ok = true;
+    r.expand = true;
+    r.w0 = w0;
+    r.w1 = w1;
+    r.w2 = w2;
+    return r;
 }
 
 // ---------------------------------------------------------------------------------------------

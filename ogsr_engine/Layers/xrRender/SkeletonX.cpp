@@ -14,7 +14,7 @@
 #include <mutex>
 #include <atomic>
 
-Fvector4 g_pip_lens_clamp_rect_rt{0.f, 0.f, 1.f, 1.f};
+Fvector4 g_pip_lens_clamp_rect_rt{0.f, 0.f, -1.f, -1.f}; // H2: u1 < u0 = clamp inactive
 
 namespace
 {
@@ -789,6 +789,93 @@ bool CSkeletonX::PipLensFit(Fvector& c, Fvector& du, Fvector& dv, u16& bone, flo
     return true;
 }
 
+// H5: replicate the lens GS expansion for the triangles that reach the PiP-sampling
+// branch. The GS (3dss_reticle.gs:20-81, susat likewise) scales every non-body triangle
+// (all three UVs <= 1.5) about the extrapolated lens UV center; body triangles (any UV
+// u > 1.5) take the body path, which returns before the scene read (3dss_reticle.ps:550),
+// so they are skipped. The opaque bezel (past the glass edge) only reads the main scene
+// and likewise returns before any PiP sample (3dss_reticle.ps:583-584); it stays inside
+// the expanded bound computed here, so including it only widens the disc, never shrinks.
+// Expanded positions are C + S*(P - C) with the per-triangle center C, so the drawn
+// radius from the fitted center c is maxE + S*maxD for the mesh scale S. A triangle the
+// GS passes through unscaled (|det| below the GS threshold) bounds its plain positions.
+// False when the mesh cannot be bounded: more than one populated weight array (the
+// index replica would be ambiguous), missing or inconsistent index data, or an unstable
+// center extrapolation (the caller falls back to the formula).
+bool CSkeletonX::PipLensGsBound(float& maxE, float& maxD, const Fvector& c)
+{
+    maxE = 0.f;
+    maxD = 0.f;
+    const u32 n1 = Vertices1W.size(), n2 = Vertices2W.size(), n3 = Vertices3W.size(), n4 = Vertices4W.size();
+    if ((n1 ? 1 : 0) + (n2 ? 1 : 0) + (n3 ? 1 : 0) + (n4 ? 1 : 0) != 1)
+        return false;
+    const u32 vCount = n1 + n2 + n3 + n4; // exactly one array is populated
+    const u32 iCount = m_Indices.size();
+    if (iCount < 3 || (iCount % 3) != 0)
+        return false;
+    for (u32 t = 0; t < iCount; t += 3)
+    {
+        const u32 ii[3] = {m_Indices[t], m_Indices[t + 1], m_Indices[t + 2]};
+        if (ii[0] >= vCount || ii[1] >= vCount || ii[2] >= vCount)
+            return false;
+        SPipVert v[3];
+        if (n1)
+        {
+            pip_vert(Vertices1W[ii[0]], v[0]);
+            pip_vert(Vertices1W[ii[1]], v[1]);
+            pip_vert(Vertices1W[ii[2]], v[2]);
+        }
+        else if (n2)
+        {
+            pip_vert(Vertices2W[ii[0]], v[0]);
+            pip_vert(Vertices2W[ii[1]], v[1]);
+            pip_vert(Vertices2W[ii[2]], v[2]);
+        }
+        else if (n3)
+        {
+            pip_vert(Vertices3W[ii[0]], v[0]);
+            pip_vert(Vertices3W[ii[1]], v[1]);
+            pip_vert(Vertices3W[ii[2]], v[2]);
+        }
+        else
+        {
+            pip_vert(Vertices4W[ii[0]], v[0]);
+            pip_vert(Vertices4W[ii[1]], v[1]);
+            pip_vert(Vertices4W[ii[2]], v[2]);
+        }
+        if (v[0].u > 1.5f || v[1].u > 1.5f || v[2].u > 1.5f)
+            continue; // GS body path: unscaled, no PiP read
+        const pipdlssg::PipGsLensCenterResult lc =
+            pipdlssg::PipGsLensCenter(v[0].u, v[0].v, v[1].u, v[1].v, v[2].u, v[2].v);
+        if (!lc.ok)
+            return false;
+        if (!lc.expand)
+        {
+            for (int k = 0; k < 3; ++k)
+            {
+                const float d = v[k].P.distance_to(c);
+                if (d > maxD)
+                    maxD = d;
+            }
+            continue;
+        }
+        Fvector C;
+        C.x = lc.w0 * v[0].P.x + lc.w1 * v[1].P.x + lc.w2 * v[2].P.x;
+        C.y = lc.w0 * v[0].P.y + lc.w1 * v[1].P.y + lc.w2 * v[2].P.y;
+        C.z = lc.w0 * v[0].P.z + lc.w1 * v[1].P.z + lc.w2 * v[2].P.z;
+        const float e = C.distance_to(c);
+        if (e > maxE)
+            maxE = e;
+        for (int k = 0; k < 3; ++k)
+        {
+            const float d = v[k].P.distance_to(C);
+            if (d > maxD)
+                maxD = d;
+        }
+    }
+    return true;
+}
+
 void CSkeletonX::PipGatherPosed(xr_vector<Fvector>& out)
 {
     if (!Parent)
@@ -927,6 +1014,9 @@ struct SPipLensFitCache
     bool bones_complete{}; // false when more than 8 bones weight the disc: cannot be bounded
     Fvector c{}, du{}, dv{}; // bind space
     float fit{1.f}; // glass radius factor, > 1 covers vertices off the fitted plane
+    bool triOk{}; // H5: per-triangle GS-expansion analysis passed (see PipLensGsBound)
+    float gsE{}, gsD{}; // H5: expanded-bound shape (drawn radius = gsE + S*gsD)
+    bool susat{}; // H5: the SUSAT GS branch scales this mesh
 };
 struct SPipLensFrame
 {
@@ -965,6 +1055,33 @@ bool pip_lens_bones_together(CKinematics* Kin, const SPipLensFitCache& fit)
 xr_vector<SPipLensFitCache> g_pip_lens_cache;
 SPipLensFrame g_pip_lens;
 
+// H5: which lens GS scales this mesh: SUSAT by texture name (same rule as 3dss.s),
+// everything else uses the generic GS. ASCII case-insensitive like pip_cfg (l10n-safe).
+bool pip_lens_is_susat(const char* tex)
+{
+    if (!tex)
+        return false;
+    for (const char* s = tex; *s; ++s)
+    {
+        const char c0 = (*s >= 'A' && *s <= 'Z') ? char(*s - 'A' + 'a') : *s;
+        if (c0 != 's')
+            continue;
+        const char* t = s + 1;
+        const char want[5] = {'u', 's', 'a', 't', 0};
+        int k = 0;
+        while (want[k] && t[k])
+        {
+            const char ck = (t[k] >= 'A' && t[k] <= 'Z') ? char(t[k] - 'A' + 'a') : t[k];
+            if (ck != want[k])
+                break;
+            ++k;
+        }
+        if (!want[k])
+            return true;
+    }
+    return false;
+}
+
 const SPipLensFitCache& pip_lens_fit(CSkeletonX* X, const char* tex)
 {
     u32 count{};
@@ -998,9 +1115,18 @@ const SPipLensFitCache& pip_lens_fit(CSkeletonX* X, const char* tex)
         if (e.ok)
             e.fit = 1.02f + maxRes / R;
     }
-    Msg("* [PiP lens bounds] %s, texture %s: %s, fit %.3f (rms %.4f, max %.4f of R %.4f, %s, %u bones)", X->PipModelName(), tex,
+    if (e.ok)
+    {
+        // H5: same texture rule as the lens GS choice in 3dss.s (susat by name, PSO and
+        // the rest use the generic GS). Unstable thin triangles or unusable index data
+        // invalidate the mesh: the drawn expansion cannot be bounded (formula path).
+        e.susat = pip_lens_is_susat(tex);
+        e.triOk = X->PipLensGsBound(e.gsE, e.gsD, e.c);
+        e.ok = e.triOk;
+    }
+    Msg("* [PiP lens bounds] %s, texture %s: %s, fit %.3f (rms %.4f, max %.4f of R %.4f, %s, %u bones, gs %s E %.4f D %.4f)", X->PipModelName(), tex,
         e.ok ? "lens disc fitted" : (e.has_disc ? "lens disc fit FAILED, formula bounds" : "2D overlay, ignored"), e.fit, rms, maxRes, R,
-        e.rigid ? "rigid" : "skinned, pose-checked", u32(usedBones.size()));
+        e.rigid ? "rigid" : "skinned, pose-checked", u32(usedBones.size()), e.triOk ? (e.susat ? "susat" : "generic") : "UNBOUNDED", e.gsE, e.gsD);
     return g_pip_lens_cache.emplace_back(e);
 }
 
@@ -1058,6 +1184,19 @@ void pip_lens_register(dxRender_Visual* lens_visual, const Fmatrix& xform)
     d.fit = fit.fit;
     d.frame = Device.dwFrame;
     d.visual = lens_visual;
+    // H5: fold the GS expansion into a multiplier on the disc. The calibration fit of
+    // this lens (same frame pair as the discs) selects the eyecup GS branch; otherwise
+    // the generic/SUSAT branch scales it. The multiplier never goes below 1.
+    float eyecupFit = -1.f;
+    if (g_pec_reg.lens == lens_visual && g_pec_reg.frame + 1 == Device.dwFrame && g_pec_reg.t.z > 0.f)
+        eyecupFit = g_pec_reg.t.z;
+    const float gsS = pipdlssg::PipGsMeshScale(K, fit.susat, eyecupFit);
+    const float rBase = K * d.fit * d.radius;
+    const float rExp = fit.gsE + gsS * fit.gsD;
+    d.expMul = (rExp > rBase && rBase > 0.f) ? rExp / rBase : 1.f;
+    d.gsE = fit.gsE;
+    d.gsD = fit.gsD;
+    d.gsSusat = fit.susat;
 
     u32 i = 0;
     while (i < F.count && F.visual[i] != lens_visual)
@@ -1960,6 +2099,12 @@ u32 PipLensPrevDiscs(SPipLensDisc (&out)[kPipMaxLensDiscs], PipLensFrameStatus& 
                 out[i].scaleK = g_pec_reg.K;
                 // The generic fit was validated to cover the mesh; keep the wider of the two.
                 out[i].fit = _max(out[i].fit, g_pec_reg.t.z);
+                // H5: same expansion bound for the calibration geometry (same lens, so the
+                // generic triangle data transfers up to the center-swap approximation).
+                const float s2 = pipdlssg::PipGsMeshScale(g_pec_reg.K, out[i].gsSusat, g_pec_reg.t.z);
+                const float rBase2 = g_pec_reg.K * out[i].fit * g_pec_reg.R;
+                const float rExp2 = out[i].gsE + s2 * out[i].gsD;
+                out[i].expMul = (rExp2 > rBase2 && rBase2 > 0.f) ? rExp2 / rBase2 : 1.f;
                 out[i].frame = g_pec_reg.frame;
                 break;
             }

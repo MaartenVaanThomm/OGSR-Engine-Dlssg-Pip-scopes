@@ -33,6 +33,10 @@ struct SPipLensDisc
     float radius;   // glass radius R without the scale, HUD world units
     float scaleK;   // lens scale K at registration
     float fit;      // glass size relative to R (pip_eyecup_t.z for eyecup scopes)
+    float expMul = 1.f; // H5: GS-expansion multiplier on top of scaleK*fit (never < 1)
+    float gsE = 0.f;    // H5: largest triangle-center offset from the fitted center (bind units)
+    float gsD = 0.f;    // H5: largest vertex distance from its own triangle's center (bind units)
+    bool gsSusat = false; // H5: the SUSAT GS branch scales this mesh (texture name match)
     u32 frame;      // Device.dwFrame of the registration
     const dxRender_Visual* visual{}; // lens mesh (set signature: which lens this disc is)
 };
@@ -46,10 +50,11 @@ enum class PipLensFrameStatus
     EyecupMismatch, // fresh eyecup calibration matches no registered lens disc
     Ready      // every registered disc is bounded (count may still be 0: overlays only)
 };
-// PiP render-target UV rect rendered this frame (tight scissor, or the full PiP rect on
-// formula frames), half-texel inset (see pipdlssg::PipLensClampInset). Read by the lens
-// shader binder (pip_lens_clamp_rect in pip_lens_clamp.h); (0,0,1,1) before the first
-// PiP pass so the shader clamp is a no-op there.
+// PiP render-target UV rect rendered by a completed tight pass this frame, half-texel
+// inset (see pipdlssg::PipLensClampInset). Read by the lens shader binder
+// (pip_lens_clamp_rect in pip_lens_clamp.h); (0,0,-1,-1) whenever the tight path did not
+// run (cvar 0, formula frame, skipped PiP, before the first pass), which the shader
+// reads as "clamp inactive: sample exactly as before the clamp existed".
 extern Fvector4 g_pip_lens_clamp_rect_rt;
 // Copies the last registration under a short lock without touching the frame's view cache (safe in
 // PiP). The whole generic set is validated first: overflow or any invalid entry yields 0 discs

@@ -121,8 +121,12 @@ TEST(PipLensBounds, ChromaPadMatchesShaderFormula)
     CHECK(PipLensChromaPadRt(0.5f, 60.f) > 0.f);
     // Power 0 keeps the shader's FOV term (zoom multiplier), not zero.
     CHECK_NEAR(PipLensChromaPadRt(0.f, 60.f), 0.5f * 0.0884f * 0.012f, 1e-7);
-    // Bad inputs: negative or NaN power pads 0; bad FOV falls back to zoomMul 1.
-    CHECK_NEAR(PipLensChromaPadRt(-1.f, 60.f), 0.f, 1e-9);
+    // H6: a negative power mirrors the shader offset instead of vanishing: the pad
+    // bounds the absolute value (0.012 is the 60-deg FOV term).
+    CHECK_NEAR(PipLensChromaPadRt(-0.1f, 60.f), 0.5f * 0.0884f * 0.188f, 1e-6);
+    CHECK_NEAR(PipLensChromaPadRt(-1.f, 60.f), 0.5f * 0.0884f * 1.988f, 1e-6);
+    // Bad inputs: NaN power pads 0 (the engine falls back to the formula instead);
+    // bad FOV falls back to zoomMul 1.
     CHECK_NEAR(PipLensChromaPadRt(std::nanf(""), 60.f), 0.f, 1e-9);
     CHECK_NEAR(PipLensChromaPadRt(1.f, 0.f), 0.5f * 0.0884f * 3.f, 1e-6);
     CHECK_NEAR(PipLensChromaPadRt(1.f, std::nanf("")), 0.5f * 0.0884f * 3.f, 1e-6);
@@ -540,4 +544,61 @@ TEST(PipHudMotion, TransformDeltaSubThresholdAndNaN)
     PipTransformDelta(a.m, badRot.m, dPos2, dRot2);
     PipTransformDelta(a.m, ok.m, dPos2, dRot2);
     CHECK(PipHudMotionExceeds(dPos2, dRot2));
+}
+
+TEST(PipLensGs, MeshScaleMatchesShaderBranches)
+{
+    // K <= 1.001 passes the GS through unscaled (gs:35-41); non-finite K is not a scale.
+    CHECK_NEAR(PipGsMeshScale(1.f, false, -1.f), 1.f, 1e-9);
+    CHECK_NEAR(PipGsMeshScale(1.001f, true, -1.f), 1.f, 1e-9);
+    CHECK_NEAR(PipGsMeshScale(std::nanf(""), false, -1.f), 1.f, 1e-9);
+    CHECK_NEAR(PipGsMeshScale(1e30f, false, -1.f), PipGsMeshScale(2.5f, false, -1.f), 1e-9); // clamped
+    // Generic branch (gs:59-62): K * (1 + bezel_extra) * (0.5/0.48). K = 2.5 saturates
+    // both ramps: bezel_extra = 0.09 + 0.04.
+    CHECK_NEAR(PipGsMeshScale(2.5f, false, -1.f), 2.5f * 1.13f * (0.5f / 0.48f), 1e-5);
+    // K = 1.2: rim_t saturates to 1, hard_t stays 0, bezel_extra = 0.09.
+    CHECK_NEAR(PipGsMeshScale(1.2f, false, -1.f), 1.2f * 1.09f * (0.5f / 0.48f), 1e-5);
+    // SUSAT branch (susat gs:62-64): K * (1 + 0.25 * rim_t / K) * (0.5/0.48).
+    CHECK_NEAR(PipGsMeshScale(2.5f, true, -1.f), (2.5f + 0.25f) * (0.5f / 0.48f), 1e-5);
+    CHECK_NEAR(PipGsMeshScale(1.f, true, -1.f), 1.f, 1e-9); // passthrough wins over susat
+    // Eyecup branch (gs:66, susat gs:65): K * fit * (0.5/0.48), either shader.
+    CHECK_NEAR(PipGsMeshScale(2.f, false, 1.f), 2.f * (0.5f / 0.48f), 1e-6);
+    CHECK_NEAR(PipGsMeshScale(2.f, true, 1.f), 2.f * (0.5f / 0.48f), 1e-6);
+    // The scale grows with K on every branch (the CPU takes the max over one K only).
+    CHECK(PipGsMeshScale(2.5f, false, -1.f) > PipGsMeshScale(1.5f, false, -1.f));
+    CHECK(PipGsMeshScale(2.5f, true, -1.f) > PipGsMeshScale(1.5f, true, -1.f));
+}
+
+TEST(PipLensGs, LensCenterReplicatesGsExtrapolation)
+{
+    // Right triangle holding the lens UV center (0.5, 0.5) on its hypotenuse, like a
+    // lens fan triangle: the GS weights recover it exactly.
+    const PipGsLensCenterResult c = PipGsLensCenter(0.f, 0.f, 1.f, 0.f, 0.f, 1.f);
+    CHECK(c.ok);
+    CHECK(c.expand);
+    CHECK_NEAR(c.w0, 0.f, 1e-6);
+    CHECK_NEAR(c.w1, 0.5f, 1e-6);
+    CHECK_NEAR(c.w2, 0.5f, 1e-6);
+    // A triangle containing the center keeps every weight in [0, 1].
+    const PipGsLensCenterResult inside = PipGsLensCenter(0.f, 0.f, 1.f, 0.f, 0.5f, 1.f);
+    CHECK(inside.ok);
+    CHECK(inside.expand);
+    CHECK(inside.w0 >= 0.f && inside.w0 <= 1.f && inside.w1 >= 0.f && inside.w1 <= 1.f && inside.w2 >= 0.f && inside.w2 <= 1.f);
+    CHECK_NEAR(inside.w0 + inside.w1 + inside.w2, 1.f, 1e-6);
+    // Degenerate UV triangle: the GS passes it through unscaled (bound plain positions).
+    const PipGsLensCenterResult flat = PipGsLensCenter(0.f, 0.f, 1.f, 1.f, 2.f, 2.f);
+    CHECK(flat.ok);
+    CHECK(!flat.expand);
+    // Just below the GS threshold: still passthrough, not invalid.
+    const PipGsLensCenterResult tiny = PipGsLensCenter(0.f, 0.f, 1e-5f, 0.f, 0.f, 5e-4f);
+    CHECK(tiny.ok); // det = 5e-9 < 1e-8
+    CHECK(!tiny.expand);
+    // Above the threshold with tiny edges: the center shoots far away, so the weight
+    // cap rejects the mesh instead of trusting the threshold alone (2x above 1e-8, so
+    // float rounding cannot flip the branch).
+    const PipGsLensCenterResult sliver = PipGsLensCenter(0.f, 0.f, 1e-4f, 0.f, 5e-5f, 2e-4f);
+    CHECK(!sliver.ok); // det = 2e-8, weights ~1e3
+    // Non-finite input is unbounded, never a passthrough.
+    const PipGsLensCenterResult bad = PipGsLensCenter(0.f, 0.f, std::nanf(""), 0.f, 0.f, 1.f);
+    CHECK(!bad.ok);
 }
