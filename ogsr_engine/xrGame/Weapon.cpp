@@ -194,6 +194,10 @@ void CWeapon::UpdateFireDependencies_internal()
             m_current_firedeps.vLastFD.set(0.f, 0.f, 1.f);
             parent.transform_dir(m_current_firedeps.vLastFD);
 
+            // B1: no HUD sway in third person, so the clean pair equals the visible one
+            m_current_firedeps.vShotPoint = m_current_firedeps.vLastShootPoint;
+            m_current_firedeps.vShotFD = m_current_firedeps.vLastFD;
+
             m_current_firedeps.m_FireParticlesXForm.set(parent);
             VERIFY(_valid(m_current_firedeps.m_FireParticlesXForm));
         }
@@ -1014,7 +1018,8 @@ void CWeapon::UpdateLaser()
         if (laser_light_render->get_active())
         {
             laser_pos = get_LastFP();
-            Fvector laser_dir = get_LastFD();
+            // B1: the beam starts at the visible muzzle but points where the bullets go
+            Fvector laser_dir = get_ShotFD();
 
             if (GetHUDmode())
             {

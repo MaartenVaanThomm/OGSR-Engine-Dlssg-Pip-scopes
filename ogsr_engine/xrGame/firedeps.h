@@ -8,6 +8,10 @@ struct firedeps
     Fvector vLastFD{}; // fire direction
     Fvector vLastSP{}; // shell point
     Fvector vLastShootPoint{}; // shoot point
+    // B1: ballistic ray without the ImmersionMotion sway (screen-centre with hard crosshair).
+    // Follows vLastShootPoint/vLastFD unless setup_firedeps recovers the clean pair from the sway.
+    Fvector vShotPoint{};
+    Fvector vShotFD{};
 
     firedeps() { m_FireParticlesXForm.identity(); }
 };

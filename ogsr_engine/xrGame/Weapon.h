@@ -355,6 +355,17 @@ public:
         UpdateFireDependencies_internal();
         return m_current_firedeps.vLastShootPoint;
     }
+    // B1: unswayed ballistic ray (defaults to the visible pair when the module is off)
+    IC const Fvector& get_ShotFD()
+    {
+        UpdateFireDependencies_internal();
+        return m_current_firedeps.vShotFD;
+    }
+    IC const Fvector& get_ShotPoint()
+    {
+        UpdateFireDependencies_internal();
+        return m_current_firedeps.vShotPoint;
+    }
 
     virtual const Fvector& get_CurrentFirePoint() { return get_LastFP(); }
     virtual const Fvector& get_CurrentFirePoint2() { return get_LastFP2(); }
@@ -542,8 +553,8 @@ protected:
 
 protected:
     virtual size_t GetWeaponTypeForCollision() const override { return CWeaponBase; }
-    virtual Fvector GetPositionForCollision() override { return get_LastShootPoint(); }
-    virtual Fvector GetDirectionForCollision() override { return get_LastFD(); }
+    virtual Fvector GetPositionForCollision() override { return get_ShotPoint(); }
+    virtual Fvector GetDirectionForCollision() override { return get_ShotFD(); }
 
 public:
     virtual void modify_holder_params(float& range, float& fov) const;

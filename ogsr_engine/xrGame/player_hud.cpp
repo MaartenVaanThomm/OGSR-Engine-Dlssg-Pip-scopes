@@ -288,6 +288,49 @@ void attachable_hud_item::setup_firedeps(firedeps& fd)
         VERIFY(_valid(fd.m_FireParticlesXForm));
     }
 
+    // B1: clean (unswayed) ballistic ray. The pair above follows the visible muzzle for particles,
+    // sounds, lights and detector UI; the shot itself, the near-wall ray and the laser fallback use this.
+    // Both pairs are derived from the same m_item_transform in one call, so they agree by construction
+    // no matter which alternating pass computed them.
+    fd.vShotPoint = fd.vLastShootPoint;
+    fd.vShotFD = fd.vLastFD;
+    if (CImmersionMotion::IsEnabled() && m_measures.m_prop_flags.test(hud_item_measures::e_fire_point))
+    {
+        Fmatrix sway_world;
+        if (CImmersionMotion::Get().GetSwayWorld(m_parent_hud_item, sway_world))
+        {
+            Fmatrix sway_inv;
+            sway_inv.invert(sway_world);
+            Fmatrix clean_item;
+            clean_item.mul(sway_inv, m_item_transform);
+
+            Fmatrix& fire_mat = m_model->LL_GetTransform(m_measures.m_fire_bone);
+            if (m_measures.useCopFirePoint)
+            {
+                fire_mat.transform_tiny(fd.vShotPoint, m_measures.m_shoot_point_offset);
+                clean_item.transform_tiny(fd.vShotPoint);
+                fd.vShotPoint.add(Device.vCameraPosition);
+            }
+            else
+            {
+                fire_mat.transform_tiny(fd.vShotPoint, m_measures.m_fire_point_offset);
+                clean_item.transform_tiny(fd.vShotPoint);
+                fd.vShotPoint.add(Device.vCameraPosition);
+            }
+
+            fd.vShotFD.set(0.f, 0.f, 1.f);
+            clean_item.transform_dir(fd.vShotFD);
+            if (m_measures.useCopFirePoint)
+                m_parent_hud_item->CorrectDirFromWorldToHud(fd.vShotFD);
+
+            if (!_valid(fd.vShotPoint) || !_valid(fd.vShotFD))
+            {
+                fd.vShotPoint = fd.vLastShootPoint;
+                fd.vShotFD = fd.vLastFD;
+            }
+        }
+    }
+
     if (m_measures.m_prop_flags.test(hud_item_measures::e_fire_point2))
     {
         Fmatrix& fire_mat = m_model->LL_GetTransform(m_measures.m_fire_bone2);
@@ -313,11 +356,7 @@ bool attachable_hud_item::need_renderable() { return m_parent_hud_item->need_ren
 
 void attachable_hud_item::render(u32 context_id, IRenderable* root)
 {
-    // B1: the immersion sway lives in the rendered HUD only -- firedeps stay vanilla.
-    Fmatrix item_xform = m_item_transform;
-    if (CImmersionMotion::IsEnabled())
-        CImmersionMotion::Get().ApplySway(m_parent_hud_item, item_xform);
-    ::Render->add_Visual(context_id, root, m_model->dcast_RenderVisual(), item_xform);
+    ::Render->add_Visual(context_id, root, m_model->dcast_RenderVisual(), m_item_transform);
     debug_draw_firedeps();
     m_parent_hud_item->render_hud_mode(context_id, root);
 }
@@ -885,18 +924,9 @@ void player_hud::render_hud(u32 context_id, IRenderable* root)
 
     if (b_has_hands || script_anim_part != u8(-1))
     {
-        // B1: the immersion sway lives in the rendered HUD only -- firedeps stay vanilla.
-        Fmatrix hand0 = m_transform, hand1 = m_transform_2;
-        if (CImmersionMotion::IsEnabled())
-        {
-            if (m_attached_items[0])
-                CImmersionMotion::Get().ApplySway(m_attached_items[0]->m_parent_hud_item, hand0);
-            if (m_attached_items[1])
-                CImmersionMotion::Get().ApplySway(m_attached_items[1]->m_parent_hud_item, hand1);
-        }
-        ::Render->add_Visual(context_id, root, m_model->dcast_RenderVisual(), hand0);
+        ::Render->add_Visual(context_id, root, m_model->dcast_RenderVisual(), m_transform);
 
-        ::Render->add_Visual(context_id, root, m_model_2->dcast_RenderVisual(), hand1);
+        ::Render->add_Visual(context_id, root, m_model_2->dcast_RenderVisual(), m_transform_2);
     }
 
     if (!script_override_item) // можно скрывать предметы в руках во время скриптовой анимаии, но выглядит кривовато

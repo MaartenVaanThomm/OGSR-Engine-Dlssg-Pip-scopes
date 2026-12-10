@@ -469,7 +469,7 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
     }
 }
 
-void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, const Fmatrix& trans)
+void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& trans)
 {
     const int slot = SlotForItem(item);
     if (slot < 0)
@@ -492,9 +492,13 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, const Fmatrix
         return;
     }
 
-    // S6: the camera hook didn't run this frame -> EMAs are stale, hold the last sway instead of stepping.
+    // S6: the camera hook didn't run this frame -> EMAs are stale, so trans stays unswayed and the
+    // slot is invalidated (a stale W must never meet an unswayed transform in setup_firedeps).
     if (m_last_cam_frame != Device.dwFrame || Device.Paused())
+    {
+        S.sway_valid = false;
         return;
+    }
 
     const float cdt = clampr(Device.fTimeDelta, 0.0005f, 0.05f);
 
@@ -629,7 +633,7 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, const Fmatrix
 
     if ((mult_roll <= 1e-4f && mult_rot <= 1e-4f && mult_xy <= 1e-4f && mult_z <= 1e-4f) || g_immersion_wpn_scale <= 1e-4f)
     {
-        // Fully faded (ADS with g_immersion_ads_wpn 0, or exact-0 PiP zoom -- B2): render stays identity.
+        // Fully faded (ADS with g_immersion_ads_wpn 0, or exact-0 PiP zoom -- B2): trans stays unswayed.
         S.sway_valid = false;
         return;
     }
@@ -701,10 +705,10 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, const Fmatrix
     M_roll.c.set(roll_pivot).sub(rR);
 
     // B1: compose the trans-frame sway M = M_sep * M_roll, then convert to a world-space sway
-    // W = trans * M * trans^-1. ApplySway() premultiplies W onto the CLEAN render matrix, which is
-    // exactly what the old code drew (W * trans_clean * attach == trans * M * attach) while the fire
-    // dependencies and the collision ray never see the sway. `trans` here is the post-vanilla,
-    // pre-collision HUD root -- matching the old application point, so the picture is unchanged.
+    // W = trans * M * trans^-1 and cache it. setup_firedeps() recovers the clean item transform as
+    // W^-1 * swayed for the ballistic ray (vShotPoint/vShotFD), while the visible HUD keeps the sway
+    // so the model, particles, sounds, laser origin and detector UI stay coherent. `trans` here is the
+    // post-vanilla, pre-collision HUD root -- the same application point as before.
     Fmatrix M;
     M.mul(M_sep, M_roll);
     Fmatrix invT;
@@ -713,6 +717,9 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, const Fmatrix
     TM.mul(trans, M);
     S.sway_world.mul(TM, invT);
     S.sway_valid = true;
+
+    trans.mulB_43(M_sep);
+    trans.mulB_43(M_roll);
 }
 
 void CImmersionMotion::ClearWeapon(const CHudItem* item)
@@ -722,14 +729,14 @@ void CImmersionMotion::ClearWeapon(const CHudItem* item)
         m_wpn[slot].sway_valid = false;
 }
 
-void CImmersionMotion::ApplySway(const CHudItem* item, Fmatrix& m) const
+bool CImmersionMotion::GetSwayWorld(const CHudItem* item, Fmatrix& out) const
 {
     if (!IsEnabled() || !item)
-        return;
+        return false;
     const int slot = SlotForItem(item);
-    if (slot < 0 || !m_wpn[slot].sway_valid)
-        return;
-    Fmatrix tmp;
-    tmp.mul(m_wpn[slot].sway_world, m);
-    m.set(tmp);
+    // A non-finite W (only possible via out-of-scope NaN console values) must never reach invert().
+    if (slot < 0 || !m_wpn[slot].sway_valid || !_valid(m_wpn[slot].sway_world))
+        return false;
+    out.set(m_wpn[slot].sway_world);
+    return true;
 }

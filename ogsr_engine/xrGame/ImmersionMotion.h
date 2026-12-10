@@ -46,19 +46,19 @@ public:
     void UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, float dt, Fvector& point, Fvector& dangle);
 
     // Steps the sway springs for the HUD slot holding `item` (called from CHudItem::UpdateHudAdditional
-    // once per frame). B1: this deliberately does NOT touch `trans` -- the sway is kept out of the fire
-    // dependencies (setup_firedeps / get_LastFD / get_LastShootPoint) and the near-wall collision ray, so
-    // hip-fire with hard crosshair still goes to screen centre. The cached world-space sway is applied to
-    // the rendered HUD only, via ApplySway().
-    void UpdateWeapon(CHudItem* item, CActor* actor, const Fmatrix& trans);
+    // once per frame) and applies the sway to `trans`, so the model, particles, sounds, laser origin and
+    // detector UI stay visually coherent. B1: the ballistic ray is kept clean separately -- setup_firedeps
+    // recovers the pre-sway item transform as sway_world^-1 * swayed and stores it as vShotPoint/vShotFD.
+    void UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& trans);
 
     // Marks the slot holding `item` sway-free for this frame (per-item opt-outs: allow_inertion /
     // zoom_inertion_allow, CPda / CMissile -- S8). Springs are kept, so re-allowing is snap-free.
     void ClearWeapon(const CHudItem* item);
 
-    // Premultiplies the cached world-space sway onto a render matrix (no-op when the slot has no valid
-    // sway: suppressed, opted out, or fully faded PiP zoom -- the last one is exactly identity, B2).
-    void ApplySway(const CHudItem* item, Fmatrix& m) const;
+    // Returns the cached world-space sway for the slot holding `item` (B1 ballistic ray:
+    // setup_firedeps recovers the clean item transform as sway_world^-1 * swayed).
+    // Returns false when the slot has no valid sway (module off, opted out, fully faded PiP zoom).
+    bool GetSwayWorld(const CHudItem* item, Fmatrix& out) const;
 
 private:
     CImmersionMotion() = default;
