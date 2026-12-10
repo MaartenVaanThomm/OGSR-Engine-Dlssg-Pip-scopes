@@ -7,6 +7,7 @@
 #include "ui_base.h"
 #include "level.h"
 #include "weapon.h"
+#include "ImmersionMotion.h"
 
 player_hud* g_player_hud{};
 
@@ -312,7 +313,11 @@ bool attachable_hud_item::need_renderable() { return m_parent_hud_item->need_ren
 
 void attachable_hud_item::render(u32 context_id, IRenderable* root)
 {
-    ::Render->add_Visual(context_id, root, m_model->dcast_RenderVisual(), m_item_transform);
+    // B1: the immersion sway lives in the rendered HUD only -- firedeps stay vanilla.
+    Fmatrix item_xform = m_item_transform;
+    if (CImmersionMotion::IsEnabled())
+        CImmersionMotion::Get().ApplySway(m_parent_hud_item, item_xform);
+    ::Render->add_Visual(context_id, root, m_model->dcast_RenderVisual(), item_xform);
     debug_draw_firedeps();
     m_parent_hud_item->render_hud_mode(context_id, root);
 }
@@ -880,9 +885,18 @@ void player_hud::render_hud(u32 context_id, IRenderable* root)
 
     if (b_has_hands || script_anim_part != u8(-1))
     {
-        ::Render->add_Visual(context_id, root, m_model->dcast_RenderVisual(), m_transform);
+        // B1: the immersion sway lives in the rendered HUD only -- firedeps stay vanilla.
+        Fmatrix hand0 = m_transform, hand1 = m_transform_2;
+        if (CImmersionMotion::IsEnabled())
+        {
+            if (m_attached_items[0])
+                CImmersionMotion::Get().ApplySway(m_attached_items[0]->m_parent_hud_item, hand0);
+            if (m_attached_items[1])
+                CImmersionMotion::Get().ApplySway(m_attached_items[1]->m_parent_hud_item, hand1);
+        }
+        ::Render->add_Visual(context_id, root, m_model->dcast_RenderVisual(), hand0);
 
-        ::Render->add_Visual(context_id, root, m_model_2->dcast_RenderVisual(), m_transform_2);
+        ::Render->add_Visual(context_id, root, m_model_2->dcast_RenderVisual(), hand1);
     }
 
     if (!script_override_item) // можно скрывать предметы в руках во время скриптовой анимаии, но выглядит кривовато
@@ -1031,10 +1045,12 @@ void player_hud::update(const Fmatrix& cam_trans)
 
     if (need_update_collision_local)
     {
-        if (m_attached_items[0] && m_attached_items[0]->m_parent_hud_item->HudBobbingAllowed())
+        // S9: while ImmersionMotion owns the ADS sway, the vanilla bobbing stays out of ADS with it
+        CHudItem* bob_item = m_attached_items[0] ? m_attached_items[0]->m_parent_hud_item : nullptr;
+        if (bob_item && bob_item->HudBobbingAllowed() && !(CImmersionMotion::IsEnabled() && bob_item->IsZoomed()))
         {
             // m_bobbing привазан к айтему только что б получить zoom factor. Зумится может только основной предмет в руках потому можно считать только по нему
-            m_attached_items[0]->m_parent_hud_item->m_bobbing->Update(m_attach_offset, m_attach_offset_2);
+            bob_item->m_bobbing->Update(m_attach_offset, m_attach_offset_2);
         }
     }
 
