@@ -2516,7 +2516,11 @@ bool pip_cfg_save(const char* sect_name)
 void PipScope_UpdateFrame(CWeapon* w, bool zoomed)
 {
     extern int ps_r_3dss_pip_opt_lens_bounds;
-    g_pip_lens_weapon_key = std::uint64_t(std::uintptr_t(w));
+    // The key feeds only the lens-bounds set signature; leave it alone at cvar 0 so a
+    // disabled opt does no per-frame work on the tight path's state. Toggling 0 -> 1
+    // only mismatches the first frames (set change -> formula + hold), never a wrong rect.
+    if (ps_r_3dss_pip_opt_lens_bounds != 0)
+        g_pip_lens_weapon_key = std::uint64_t(std::uintptr_t(w));
     float lens = ps_r_3dss_pip_lens_scale;
     float body = ps_r_3dss_pip_eyecup_body;
     if (const SPipScopeCfg* c = pip_cfg_find(w))

@@ -4,10 +4,10 @@ Plan: [../SCOPE_OPTIMIZATION_PLAN.md](../SCOPE_OPTIMIZATION_PLAN.md). Phase 0 co
 
 ## Status (2026-12-10)
 
-- **Phases 0-3 done; phase 4 in progress.** Bench 1 found `lens_bounds` never running; fix rounds 4-5 fixed it (target met). **Pending user decision: fix round 6 approach** (see "Fix round 5 and re-check 5" below).
+- **Phases 0-3 done; phase 4 in progress.** Bench 1 found `lens_bounds` never running; fix rounds 4-5 fixed it (target met). Fix round 6 (shader-side clamp, user-approved) committed; **fix round 7 in progress** (re-check 6 findings).
 - Branch `pip-scope-optimization`. Commits: `33bc22322` plan; `595774975` phase 0; `2892d9b38` `-start` launch fix; `9f760a2b9` compare-script CSV fix; `766fd44fe` bench screenshot-frame fix; `ff630c492` phase 1 docs; `ceabcf497` phase 2 (BOARD.md); `fe1801e2f` phase 3; `13cbc6f28` model-escalation rule; `42f2faab5` fix round 3; `99a546fc0` fix round 4 (+ research plan); fix round 5 = the commit that adds this version of the file (re-check 5 findings open). The `fork` remote is archived (push returns 403): commits are local only.
 - Baseline exe: `bin_x64\xrEngine.pipbase.exe` = build of `766fd44fe`, ReleaseTracyProfiler, SHA-256 prefix `ba97f50a3d704050`.
-- Optimized exe: `bin_x64\xrEngine.pipopt.exe` = phase 3 tree, ReleaseTracyProfiler (`CONFIGURATION_GA=ReleaseTracyProfiler`, `-t:Rebuild`), SHA-256 prefix `3946ac17f59efe0e` (fix round 5; round 4 was `3a11133d96128263`, round 3 `767b8c3fdaa434c9`). Both local only (`bin_x64` is gitignored). Switching between Release and Tracy configs needs `-t:Rebuild` (intermediates are shared).
+- Optimized exe: `bin_x64\xrEngine.pipopt.exe` = phase 3 tree, ReleaseTracyProfiler (`CONFIGURATION_GA=ReleaseTracyProfiler`, `-t:Rebuild`), SHA-256 prefix `95d246756b110cb6` (fix round 6; round 5 was `3946ac17f59efe0e`, round 4 was `3a11133d96128263`, round 3 `767b8c3fdaa434c9`). Both local only (`bin_x64` is gitignored). Switching between Release and Tracy configs needs `-t:Rebuild` (intermediates are shared).
 
 ## Phase 3 outcome
 
@@ -69,6 +69,12 @@ Run `pip_run_opt_20261210_112912`: PiP cost **3.09 ms** (noise 0.11) vs 3.39 bas
 
 **Coordinator proposal for round 6 (awaiting user OK):** stop proving every shader read on the CPU (each review finds another path). Pass the tight RT rect to the lens shaders and clamp every PiP sample to it in one helper used by `3dss_reticle.ps`, `_pso.ps`, `_susat.ps` (closes chroma, thermal, thick glass, blur, future effects); then CPU bounds only cover where the lens is drawn, and the chroma / footprint pads shrink to a small margin (should recover most of 1.36 -> 1.83 ms). Also fix the G3 translation bug, unmatched eyecup -> formula, match discs by identity, gate the weapon-key store, registration-level tests. Costs: shaders change, so the install needs them redeployed (check that `prepare_scope_test.ps1` copies gamedata shaders); mod shaders without the clamp still rely on CPU bounds. Worker `muse-spark-1.3` high, then a low re-check, then commit, then the write-up below.
 
+## Fix round 6 and re-check 6 (2026-12-10)
+
+**Round 6** (`briefs/P3_FIX6.md`, `muse-spark-1.3` high; needed one nudge to write its report): new `shaders/r3/pip_lens_clamp.h`, all 23 `s_prev_frame` reads in the three reticle PS files clamped to the published scissor rect (`pip_lens_clamp_rect`, half-texel inset CPU-side); exact chroma pad (~0.0023 RT UV); R1 rigidity includes translation; R2 `EyecupMismatch` (reason 10) -> formula; R3 identity-matched set; R5 key store gated; R6 `PipLensFrameResolve` + tests. Coordinator verified: 89/89 tests, no unrouted `s_prev_frame.Sample`, exe `95d246756b110cb6`, run manifest present. Run `pip_run_opt_20261210_142511`: **PiP cost 1.36 ms** (noise 0.07), fallback 0.0066, rect 0.272 x 0.416. `prepare_scope_test.ps1` already mirrors shaders and clears `shaders_cache`.
+
+**Re-check 6** (`briefs/P3_RECHECK6.md`, gpt-6.2-sol low): bugs: anisotropic wrap sampler `smp_base` taps past the clamp; clamp active on legacy 3DSS, cvar 0, formula frames and after skipped PiP (stale rect); rect in source-RT space while the lens may read a linearly resolved copy (DLSS/FSR scaling, `r_3dss_scale_factor > 1`), and `r_3dss_pip_scissor 0` publishes an unapplied scissor. Risks: one-frame visibility lag; GS bezel / thin-triangle expansion vs the 0.04 pad; negative chroma power. Fix round 7: `briefs/P3_FIX7.md` (H1-H6).
+
 ## After fix round 5: project write-up (user request, 2026-12-10)
 
 Write `docs/optimization/SUMMARY.md` (linked from the plan, this file and `docs/ARCHITECTURE.md`): what was done per phase and fix round; what was explored, measured and dropped (with reasons); decisions and who made them; every model used, in which role, effort, outcome and evaluation (first-try success, step-ups, review findings, quota cost); every configurable cvar (`r_3dss_pip_opt_*` and related PiP cvars, defaults, effect, dependencies; verify in `xrRender_console.cpp`); test setup (GA install, save, bench and compare scripts, Tracy tools and plot export, unit tests, exe variants and hashes, known noise); bench history (baseline, bench 1, fix 4, fix 5); open risks and the A/B watch list; lessons (e.g. the 100% fallback found only by plotting the gate, reviews catching never-running paths); what is next (phase 4 A/B, test coverage list, research round).
@@ -86,4 +92,3 @@ Another review / brainstorm round for missed optimizations, with the phase 4 ben
 
 ## Open questions
 
-- Fix round 6: shader-side clamp (coordinator recommendation) or another CPU-only round?

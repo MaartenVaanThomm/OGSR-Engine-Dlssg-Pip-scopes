@@ -82,6 +82,7 @@ enum class PipLensReason : int
     NearPlane = 7,     // disc crosses the near plane
     Unsteady = 8,      // registration or history not from the previous frame, zoom/res change, fast motion
     Rejected = 9,      // PipLensTight: degenerate, off-screen, or cull wider than the formula one
+    EyecupMismatch = 10, // fresh eyecup calibration matches no registered lens disc (invalid set -> formula)
 };
 
 struct PipLensUvRect
@@ -124,15 +125,37 @@ inline float PipLensSpecterPad(float reticleType)
 // _pso/_susat): a fragment at glass offset d = lens_tc - 0.5 samples back_tc +
 // (step-0.5)*delta with delta = sign(d)*|d|^3.5*(2*power+zoomMul), step in [0,1].
 // Glass fragments have |d| <= 0.5 (the bezel path returns past the glass edge), so one
-// sample reaches at most 0.5*0.5^3.5*(2*power+1) past back_tc in PiP render-target UV
-// (zoomMul = min(1, 0.004*(180/fov)) <= 1). power = s3ds_param_3.w, zeroed by the shader
-// when the ST_CHROMATISM setting bit is off; the engine only calls this when that bit is
-// set and power is finite and positive. Returns 0 otherwise.
-inline float PipLensChromaPadRt(float chromaPower)
+// sample reaches at most 0.5*0.5^3.5*(2*power+zoomMul) past back_tc in PiP
+// render-target UV (zoomMul = min(1, 0.004*(180/fovDeg)) <= 1, from the same per-frame
+// main-view FOV the shader reads as ogse_c_screen.x, including the power-0 FOV term).
+// power = s3ds_param_3.w, zeroed by the shader when the ST_CHROMATISM setting bit is
+// off; the engine only calls this when that bit is set. A non-finite power pads 0, a
+// non-finite or non-positive FOV falls back to zoomMul 1 (the old conservative bound).
+inline float PipLensChromaPadRt(float chromaPower, float fovDeg)
 {
-    if (!(chromaPower > 0.f) || !std::isfinite(chromaPower))
+    if (!std::isfinite(chromaPower) || chromaPower < 0.f)
         return 0.f;
-    return 0.5f * 0.0884f * (2.f * chromaPower + 1.f); // 0.5^3.5 = 0.0884
+    float zoomMul = 1.f;
+    if (std::isfinite(fovDeg) && fovDeg > 0.f)
+        zoomMul = std::min(1.f, 0.004f * (180.f / fovDeg));
+    return 0.5f * 0.0884f * (2.f * chromaPower + zoomMul); // 0.5^3.5 = 0.0884
+}
+// Clamp rect for the lens shaders (pip_lens_clamp.h): the PiP render-target UV rect that
+// was actually rendered this frame (tight scissor, or the full PiP rect on formula
+// frames), inset by half a texel so bilinear taps never read outside the rendered area.
+// The shader does a plain clamp; the inset here keeps its min/max ordered even for a
+// sub-texel rect. At cvar 0 the input is the full (formula) PiP rect, so the shader
+// clamp is a no-op there apart from the half-texel edge inset.
+inline PipLensUvRect PipLensClampInset(float u0, float v0, float u1, float v1, float texW, float texH)
+{
+    const float hx = (texW > 0.f && std::isfinite(texW)) ? 0.5f / texW : 0.f;
+    const float hy = (texH > 0.f && std::isfinite(texH)) ? 0.5f / texH : 0.f;
+    float au0 = u0 + hx, au1 = u1 - hx, av0 = v0 + hy, av1 = v1 - hy;
+    if (au1 < au0)
+        au0 = au1 = 0.5f * (au0 + au1);
+    if (av1 < av0)
+        av0 = av1 = 0.5f * (av0 + av1);
+    return PipLensUvRect{au0, av0, au1, av1};
 }
 // Largest accepted 1-frame motion of one lens disc (current projection vs the last valid
 // observation), in screen UV per edge. Larger shifts fall back to the formula (fast flicks,
@@ -142,8 +165,10 @@ constexpr float kPipLensMaxShiftUv = 0.02f;
 // PipEyecup.h; the engine static_asserts they match).
 constexpr std::uint32_t kPipLensMaxDiscs = 4;
 // Identity of the active lens set: FNV-1a over the disc count, the weapon key and the lens
-// visual pointers, in stored order. HUD visuals are per weapon instance, so the same set
-// also implies the same weapon; the weapon key is belt and braces (null when unarmed).
+// visual pointers, sorted so a registration order swap does not restart the hold (discs
+// are matched by visual identity, below). HUD visuals are per weapon instance, so the
+// same set also implies the same weapon; the weapon key is belt and braces (null when
+// unarmed).
 inline std::uint64_t PipLensSetSignature(std::uint32_t count, const std::uint64_t* ids, std::uint64_t weaponKey)
 {
     std::uint64_t h = 1469598103934665603ull;
@@ -156,9 +181,48 @@ inline std::uint64_t PipLensSetSignature(std::uint32_t count, const std::uint64_
     };
     mix(count);
     mix(weaponKey);
-    for (std::uint32_t i = 0; i < count; ++i)
-        mix(ids[i]);
+    // Insertion sort (count <= kPipLensMaxDiscs = 4): order-free signature.
+    std::uint64_t sorted[kPipLensMaxDiscs]{};
+    for (std::uint32_t i = 0; i < count && i < kPipLensMaxDiscs; ++i)
+        sorted[i] = ids[i];
+    for (std::uint32_t i = 1; i < count && i < kPipLensMaxDiscs; ++i)
+    {
+        const std::uint64_t v = sorted[i];
+        std::uint32_t j = i;
+        while (j > 0 && sorted[j - 1] > v)
+        {
+            sorted[j] = sorted[j - 1];
+            --j;
+        }
+        sorted[j] = v;
+    }
+    for (std::uint32_t i = 0; i < count && i < kPipLensMaxDiscs; ++i)
+        mix(sorted[i]);
     return h;
+}
+// Registration outcome (pure decision behind PipLensPrevDiscs): the whole generic set is
+// validated first (overflow or any invalid entry yields no disc even with a fresh eyecup
+// calibration), and a fresh eyecup calibration with no matching generic disc makes the
+// set invalid instead of being silently dropped.
+enum class PipLensFrameDecision
+{
+    None,           // no lens registration yet
+    Overflow,       // more than kPipLensMaxDiscs PiP-sampling meshes in one frame
+    Invalid,        // a lens mesh could not be bounded (bad fit, non-rigid skinning)
+    EyecupMismatch, // fresh eyecup calibration matches no registered lens disc
+    Ready           // every registered disc is bounded (count may still be 0: overlays only)
+};
+inline PipLensFrameDecision PipLensFrameResolve(bool hasFrame, bool overflow, bool invalid, bool eyecupFresh, bool eyecupMatched)
+{
+    if (!hasFrame)
+        return PipLensFrameDecision::None;
+    if (overflow)
+        return PipLensFrameDecision::Overflow;
+    if (invalid)
+        return PipLensFrameDecision::Invalid;
+    if (eyecupFresh && !eyecupMatched)
+        return PipLensFrameDecision::EyecupMismatch;
+    return PipLensFrameDecision::Ready;
 }
 // Last valid lens-set observation. The engine records one on EVERY frame that has a fresh
 // disc projection, before deciding tight vs formula, so the steady test below depends on the
@@ -174,33 +238,41 @@ struct PipLensSetPrev
     unsigned frame = 0;  // Device.dwFrame of that observation
     std::uint64_t sig = 0; // PipLensSetSignature of that observation
     std::uint32_t count = 0;
+    std::uint64_t id[kPipLensMaxDiscs] = {}; // visual identity per slot (order-swap matching)
     float u0[kPipLensMaxDiscs] = {}, u1[kPipLensMaxDiscs] = {};
     float v0[kPipLensMaxDiscs] = {}, v1[kPipLensMaxDiscs] = {};
     float centerU = 0.5f, centerV = 0.5f; // union center (motion prediction only, not steadiness)
     float scopeTan = 0.f;   // tan(scope_fov / 2) of that frame (zoom-change detection)
     float resScale = 0.f;   // r_3dss_pip_res_scale of that frame
 };
-// Per-disc extent comparison: every edge of every disc within kPipLensMaxShiftUv.
-inline bool PipLensSetExtentsSame(const PipLensSetPrev& prev, std::uint32_t count,
+// Per-disc extent comparison, matched by visual identity (not stored index): an order swap
+// or a visibility-only change must not slip through, and a new or lost disc never matches.
+// Every edge of every matched disc within kPipLensMaxShiftUv.
+inline bool PipLensSetExtentsSame(const PipLensSetPrev& prev, std::uint32_t count, const std::uint64_t* ids,
     const float* u0, const float* u1, const float* v0, const float* v1)
 {
-    if (count > kPipLensMaxDiscs)
+    if (count > kPipLensMaxDiscs || prev.count > kPipLensMaxDiscs)
         return false; // overflow: the engine falls back before this is consulted
     for (std::uint32_t i = 0; i < count; ++i)
     {
-        if (std::fabs(u0[i] - prev.u0[i]) > kPipLensMaxShiftUv || std::fabs(u1[i] - prev.u1[i]) > kPipLensMaxShiftUv ||
-            std::fabs(v0[i] - prev.v0[i]) > kPipLensMaxShiftUv || std::fabs(v1[i] - prev.v1[i]) > kPipLensMaxShiftUv)
+        std::uint32_t j = 0;
+        while (j < prev.count && prev.id[j] != ids[i])
+            ++j;
+        if (j >= prev.count)
+            return false; // new disc (or a lost one on the other side): not steady
+        if (std::fabs(u0[i] - prev.u0[j]) > kPipLensMaxShiftUv || std::fabs(u1[i] - prev.u1[j]) > kPipLensMaxShiftUv ||
+            std::fabs(v0[i] - prev.v0[j]) > kPipLensMaxShiftUv || std::fabs(v1[i] - prev.v1[j]) > kPipLensMaxShiftUv)
             return false;
     }
     return true;
 }
 // Continuity gate: steady when the last valid observation is from the immediately previous
 // frame, the disc registration is from the previous frame, the set signature and count are
-// unchanged, zoom and res scale are unchanged, and every per-disc extent edge moved by at
-// most kPipLensMaxShiftUv. Plain inputs only, so the engine keeps its per-frame state and
-// this stays unit-testable.
+// unchanged, zoom and res scale are unchanged, and every per-disc extent edge (matched by
+// visual identity) moved by at most kPipLensMaxShiftUv. Plain inputs only, so the engine
+// keeps its per-frame state and this stays unit-testable.
 inline bool PipLensSetSteady(unsigned discFrame, unsigned frame, const PipLensSetPrev& prev, std::uint64_t sig, std::uint32_t count,
-    const float* u0, const float* u1, const float* v0, const float* v1, float scopeTan, float resScale)
+    const std::uint64_t* ids, const float* u0, const float* u1, const float* v0, const float* v1, float scopeTan, float resScale)
 {
     if (!prev.hasObs || prev.frame + 1 != frame || discFrame + 1 != frame)
         return false;
@@ -208,12 +280,12 @@ inline bool PipLensSetSteady(unsigned discFrame, unsigned frame, const PipLensSe
         return false;
     if (prev.scopeTan != scopeTan || prev.resScale != resScale)
         return false;
-    return PipLensSetExtentsSame(prev, count, u0, u1, v0, v1);
+    return PipLensSetExtentsSame(prev, count, ids, u0, u1, v0, v1);
 }
 // Records the current frame's observation. Called unconditionally (before the tight/formula
 // decision) whenever a fresh disc projection exists, so history survives fallback frames.
 inline void PipLensSetRecord(PipLensSetPrev& prev, unsigned frame, std::uint64_t sig, std::uint32_t count,
-    const float* u0, const float* u1, const float* v0, const float* v1,
+    const std::uint64_t* ids, const float* u0, const float* u1, const float* v0, const float* v1,
     float centerU, float centerV, float scopeTan, float resScale)
 {
     prev.hasObs = true;
@@ -222,6 +294,7 @@ inline void PipLensSetRecord(PipLensSetPrev& prev, unsigned frame, std::uint64_t
     prev.count = count > kPipLensMaxDiscs ? kPipLensMaxDiscs : count;
     for (std::uint32_t i = 0; i < prev.count; ++i)
     {
+        prev.id[i] = ids[i];
         prev.u0[i] = u0[i];
         prev.u1[i] = u1[i];
         prev.v0[i] = v0[i];

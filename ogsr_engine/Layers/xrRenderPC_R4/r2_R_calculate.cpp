@@ -461,6 +461,8 @@ bool PipTryTightLensBounds(bool allowTight, float rs, float pip_fov, float scope
         return leave(PipLensReason::Overflow); // > 4 PiP-sampling meshes: formula, never a shrunk rect
     if (frameStatus == PipLensFrameStatus::Invalid)
         return leave(PipLensReason::InvalidFit); // a lens could not be bounded (bad fit, skinned apart)
+    if (frameStatus == PipLensFrameStatus::EyecupMismatch)
+        return leave(PipLensReason::EyecupMismatch); // fresh eyecup calibration matches no registered disc
     if (frameStatus != PipLensFrameStatus::Ready || !disc_count)
         return leave(PipLensReason::NoRegistration); // nothing registered yet, or only 2D overlays
 
@@ -526,8 +528,8 @@ bool PipTryTightLensBounds(bool allowTight, float rs, float pip_fov, float scope
     static int s_set_hold = 0; // formula hold-off after a set change (kPipHudHoldFrames frames)
     const u32 frame = Device.dwFrame;
     const bool sigSame = s_prev.hasObs && s_prev.sig == sig && s_prev.count == disc_count;
-    const bool extentsSame = s_prev.hasObs && PipLensSetExtentsSame(s_prev, disc_count, dx0, dx1, dy0, dy1);
-    const bool steady = PipLensSetSteady(disc_frame, frame, s_prev, sig, disc_count, dx0, dx1, dy0, dy1, scope_tan, rs);
+    const bool extentsSame = s_prev.hasObs && PipLensSetExtentsSame(s_prev, disc_count, ids, dx0, dx1, dy0, dy1);
+    const bool steady = PipLensSetSteady(disc_frame, frame, s_prev, sig, disc_count, ids, dx0, dx1, dy0, dy1, scope_tan, rs);
     float shift = 0.f;
     if (s_prev.hasObs && s_prev.frame + 1 == frame)
     {
@@ -537,7 +539,7 @@ bool PipTryTightLensBounds(bool allowTight, float rs, float pip_fov, float scope
     float predU = cu, predV = cv;
     if (steady)
         PipLensSetPredict(s_prev, cu, cv, predU, predV);
-    PipLensSetRecord(s_prev, frame, sig, disc_count, dx0, dx1, dy0, dy1, cu, cv, scope_tan, rs); // before deciding: fallback keeps history
+    PipLensSetRecord(s_prev, frame, sig, disc_count, ids, dx0, dx1, dy0, dy1, cu, cv, scope_tan, rs); // before deciding: fallback keeps history
     if (!steady)
     {
         if (!sigSame || !extentsSame)
@@ -575,12 +577,15 @@ bool PipTryTightLensBounds(bool allowTight, float rs, float pip_fov, float scope
     // s3ds_param_4.w carries that setting bit (ST_CHROMATISM = 4 in 3dss_reticle.ps).
     // Non-finite values pad (fail safe, like the Specter type); the RT spread is divided by
     // resScale back into the screen-space pad (PipLensTight expands it in RT again).
+    // Device.fFOV here is still the main-view FOV (the PiP projection is set below): the
+    // same value the shader reads as ogse_c_screen.x for its zoom multiplier, including
+    // the power-0 FOV term.
     const Fvector4& p3 = shader_exports.get_custom_params("s3ds_param_3");
     const Fvector4& p4 = shader_exports.get_custom_params("s3ds_param_4");
     constexpr int kChromatismBit = 1 << 4;
     const bool chromaOn = std::isfinite(p4.w) ? ((int(p4.w) & kChromatismBit) != 0) : true;
     const float chromaP = std::isfinite(p3.w) ? p3.w : 1.f;
-    const float chromaRt = (chromaOn && chromaP > 0.f) ? PipLensChromaPadRt(chromaP) : 0.f;
+    const float chromaRt = chromaOn ? PipLensChromaPadRt(chromaP, Device.fFOV) : 0.f;
     in.padUv = kPipLensPadUv + _min(shift, kPipLensMaxShiftUv) + chromaRt / rs;
     // s3ds_param_3.y is the lens shader's RETICLE_TYPE: only RT_SPECTER shifts the sample in x.
     in.padUvX = in.padUv + PipLensSpecterPad(p3.y);
@@ -726,6 +731,18 @@ void CRender::RenderPipScopePass()
     TracyPlot("pip_lens_bounds_w", float(m_PipScissorRect.x2 - m_PipScissorRect.x1) / float(rw));
     TracyPlot("pip_lens_bounds_h", float(m_PipScissorRect.y2 - m_PipScissorRect.y1) / float(rh));
     TracyPlot("pip_lens_bounds_fallback", pip_tight_bounds ? 0.f : 1.f);
+
+    // S1 clamp rect for the lens shaders: the RT-UV rect actually rendered this frame
+    // (tight scissor, or the full PiP rect on formula frames and at cvar 0), half-texel
+    // inset so bilinear taps never read outside. The lens shaders run in the main pass
+    // and read this through the pip_lens_clamp_rect binder.
+    {
+        const float rwF = float(rw), rhF = float(rh);
+        const pipdlssg::PipLensUvRect clampRect = pipdlssg::PipLensClampInset(
+            float(m_PipScissorRect.x1) / rwF, float(m_PipScissorRect.y1) / rhF,
+            float(m_PipScissorRect.x2) / rwF, float(m_PipScissorRect.y2) / rhF, rwF, rhF);
+        g_pip_lens_clamp_rect_rt.set(clampRect.u0, clampRect.v0, clampRect.u1, clampRect.v1);
+    }
 
     r_main.sync();
     r_main.reset_static_frame();

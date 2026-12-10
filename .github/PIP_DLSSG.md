@@ -60,7 +60,7 @@ Shader routing in `3dss.s` goes by lens texture name: `susat` → `3dss_reticle_
 | `r_3dss_pip_smaa` | 0 | SMAA on the scope view |
 | `r_3dss_pip_scissor` | 1 | GPU scissor outside the lens |
 | `r_3dss_pip_share_sun` / `_share_rain` | 0 | 1 = reuse the main view's sun shadows / rain map (faster, less exact) |
-| `r_3dss_pip_opt_lens_bounds` | 1 | Optimization; 1 = PiP scissor and culling frustum from the projected scope-lens glass of any 3DSS scope, with or without the 3D eyecup (padded, wider in X for Specter reticles and around the glass for chromatic aberration when the scope uses it; the tight rect is clipped in screen space and expanded in render-target UV, so edge glass stays covered at small `r_3dss_pip_res_scale`; non-planar or skinned-apart lenses and changed lens sets fall back to the fixed formula unless fully aimed with optical zoom and the weapon, actor and HUD are still); 0 = old behavior |
+| `r_3dss_pip_opt_lens_bounds` | 1 | Optimization; 1 = PiP scissor and culling frustum from the projected scope-lens glass of any 3DSS scope, with or without the 3D eyecup (padded, wider in X for Specter reticles and around the glass for the exact chromatic-aberration spread when the scope uses it; the tight rect is clipped in screen space and expanded in render-target UV, so edge glass stays covered at small `r_3dss_pip_res_scale`; every lens-shader PiP sample is additionally clamped to the rendered rect in-shader, so thermal snap and thick-glass/tube taps outside the CPU footprint read edge pixels instead of stale ones; non-planar or skinned-apart lenses, an unmatched eyecup calibration and changed lens sets fall back to the fixed formula unless fully aimed with optical zoom and the weapon, actor and HUD are still); 0 = old behavior |
 | `r_3dss_pip_opt_combine_direct` | 1 | Optimization; 0 = old behavior. Renders the tonemapped scope image and PiP bullet tracers straight into the scope texture instead of copying them; used only on frames where `r_3dss_pip_opt_lens_bounds` took its tight path (0 to 1) |
 | `r_3dss_pip_opt_skip_dead` | 1 | Optimization; 0 = old behavior. Skips the PiP bloom pass and the PiP depth copy when nothing reads them (0 to 1) |
 | `r_3dss_pip_opt_mrt_trim` | 1 | Optimization; 0 = old behavior. Skips unused G-buffer targets (motion vectors, heat mask outside thermal modes) and their clears in the PiP pass (0 to 1) |
@@ -102,6 +102,8 @@ Shader routing in `3dss.s` goes by lens texture name: `susat` → `3dss_reticle_
 ### Shader options
 
 `shaders/r3/pip_optics_config.h` holds the glass, dispersion, rim and funnel parameters, and can override `PIP_PUPIL_RINGS`, `PIP_PUPIL_RING_LIGHT` and `PIP_SCOPE_TRANSMISSION` (light transmission, 0.90 = 90%).
+
+Custom reticle shaders that sample the PiP target (s_prev_frame) must route every such sample through pip_sample_uv() from shaders/r3/pip_lens_clamp.h: on tight frames the pixels outside the rendered rect are stale, and only the helper keeps them clamped to the nearest rendered pixel. Without the helper a custom shader relies on the wider CPU bounds alone.
 
 ## Credits
 

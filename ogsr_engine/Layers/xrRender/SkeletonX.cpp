@@ -10,8 +10,11 @@
 #include "../../xr_3da/fmesh.h"
 #include "../../xrCDB/cl_intersect.h"
 #include "PipEyecup.h"
+#include "../../Include/pip_dlssg_math.h" // PipLensFrameResolve (pure registration decision)
 #include <mutex>
 #include <atomic>
+
+Fvector4 g_pip_lens_clamp_rect_rt{0.f, 0.f, 1.f, 1.f};
 
 namespace
 {
@@ -951,6 +954,11 @@ bool pip_lens_bones_together(CKinematics* Kin, const SPipLensFitCache& fit)
             for (int c = 0; c < 4; ++c)
                 if (_abs(m.m[r][c] - ref.m[r][c]) > 1e-3f)
                     return false;
+        // Translation lives in row 3 (Fmatrix i/j/k/c layout, m[3][0..2]); rows 0..2
+        // alone miss a bone that kept its orientation but moved.
+        for (int c = 0; c < 3; ++c)
+            if (_abs(m.m[3][c] - ref.m[3][c]) > 1e-3f)
+                return false;
     }
     return true;
 }
@@ -1906,30 +1914,39 @@ u32 PipLensPrevDiscs(SPipLensDisc (&out)[kPipMaxLensDiscs], PipLensFrameStatus& 
     std::scoped_lock lock(g_pec_lock);
     // The whole generic set first: overflow or any invalid entry yields no disc, even when
     // a fresh eyecup calibration exists (it must never hide the fallback or drop the other
-    // lenses of a multi-mesh HUD).
-    if (g_pip_lens.frame == u32(-1))
+    // lenses of a multi-mesh HUD). A fresh eyecup calibration with no matching generic
+    // disc means an inconsistent set (wrong texture routing or a missed registration), so
+    // it invalidates the set instead of being silently dropped.
+    const bool hasFrame = g_pip_lens.frame != u32(-1);
+    const bool eyecup = hasFrame && g_pec_reg.frame == g_pip_lens.frame && g_pec_reg.lens && g_pec_reg.K > 1.001f && g_pec_reg.R > EPS_S;
+    bool eyecupMatched = false;
+    if (eyecup)
+        for (u32 i = 0; i < g_pip_lens.count; ++i)
+            if (g_pip_lens.visual[i] == g_pec_reg.lens)
+                eyecupMatched = true;
+    switch (pipdlssg::PipLensFrameResolve(hasFrame, g_pip_lens.overflow, g_pip_lens.invalid, eyecup, eyecupMatched))
     {
-        status = PipLensFrameStatus::None;
-        return 0;
-    }
-    if (g_pip_lens.overflow)
-    {
+    case pipdlssg::PipLensFrameDecision::Overflow:
         status = PipLensFrameStatus::Overflow;
         return 0;
-    }
-    if (g_pip_lens.invalid)
-    {
+    case pipdlssg::PipLensFrameDecision::Invalid:
         status = PipLensFrameStatus::Invalid;
         return 0;
+    case pipdlssg::PipLensFrameDecision::EyecupMismatch:
+        status = PipLensFrameStatus::EyecupMismatch;
+        return 0;
+    case pipdlssg::PipLensFrameDecision::None:
+        status = PipLensFrameStatus::None;
+        return 0;
+    default:
+        break;
     }
     for (u32 i = 0; i < g_pip_lens.count; ++i)
         out[i] = g_pip_lens.disc[i];
     status = PipLensFrameStatus::Ready;
     // A fresh eyecup calibration (it drives the lens shader constants) only upgrades the
-    // disc of its own visual inside the union. Stale, or for a visual outside the set: the
-    // generic discs stand (missing eyecup lens would mean an inconsistent set, but the
-    // generic union already bounds every registered lens, so ignoring it stays safe).
-    const bool eyecup = g_pec_reg.frame == g_pip_lens.frame && g_pec_reg.lens && g_pec_reg.K > 1.001f && g_pec_reg.R > EPS_S;
+    // disc of its own visual inside the union. Stale eyecup data is ignored: the generic
+    // union already bounds every registered lens.
     if (eyecup)
     {
         for (u32 i = 0; i < g_pip_lens.count; ++i)

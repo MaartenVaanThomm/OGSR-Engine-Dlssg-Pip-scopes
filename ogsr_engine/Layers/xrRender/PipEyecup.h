@@ -43,8 +43,14 @@ enum class PipLensFrameStatus
     None,     // no lens registration yet
     Overflow,  // more than kPipMaxLensDiscs PiP-sampling meshes in one frame
     Invalid,   // a lens mesh could not be bounded (bad fit, non-rigid skinning)
+    EyecupMismatch, // fresh eyecup calibration matches no registered lens disc
     Ready      // every registered disc is bounded (count may still be 0: overlays only)
 };
+// PiP render-target UV rect rendered this frame (tight scissor, or the full PiP rect on
+// formula frames), half-texel inset (see pipdlssg::PipLensClampInset). Read by the lens
+// shader binder (pip_lens_clamp_rect in pip_lens_clamp.h); (0,0,1,1) before the first
+// PiP pass so the shader clamp is a no-op there.
+extern Fvector4 g_pip_lens_clamp_rect_rt;
 // Copies the last registration under a short lock without touching the frame's view cache (safe in
 // PiP). The whole generic set is validated first: overflow or any invalid entry yields 0 discs
 // with that status, even when a fresh eyecup calibration exists. A fresh eyecup calibration

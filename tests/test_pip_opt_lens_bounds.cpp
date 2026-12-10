@@ -37,8 +37,8 @@ bool SimFrame(PipLensSetPrev& hist, unsigned discFrame, unsigned frame, float cu
     const float u0 = cu - 0.095f, u1 = cu + 0.095f, v0 = cv - 0.17f, v1 = cv + 0.17f;
     const std::uint64_t id = 0x1234ull;
     const std::uint64_t sig = PipLensSetSignature(1, &id, 7ull);
-    const bool steady = PipLensSetSteady(discFrame, frame, hist, sig, 1, &u0, &u1, &v0, &v1, scopeTan, rs);
-    PipLensSetRecord(hist, frame, sig, 1, &u0, &u1, &v0, &v1, cu, cv, scopeTan, rs);
+    const bool steady = PipLensSetSteady(discFrame, frame, hist, sig, 1, &id, &u0, &u1, &v0, &v1, scopeTan, rs);
+    PipLensSetRecord(hist, frame, sig, 1, &id, &u0, &u1, &v0, &v1, cu, cv, scopeTan, rs);
     return steady;
 }
 } // namespace
@@ -110,15 +110,26 @@ TEST(PipLensBounds, ScreenEdgeResScaleKeepsBlurTap)
     CHECK(rtEdge > 0.675f); // the old screen-clamped edge
 }
 
-TEST(PipLensBounds, ChromaPadOnlyWhenActive)
+TEST(PipLensBounds, ChromaPadMatchesShaderFormula)
 {
-    CHECK_NEAR(PipLensChromaPadRt(0.f), 0.f, 1e-9);
-    CHECK_NEAR(PipLensChromaPadRt(-1.f), 0.f, 1e-9);
-    CHECK_NEAR(PipLensChromaPadRt(std::nanf("")), 0.f, 1e-9);
-    // Power 1 reaches 0.5 * 0.5^3.5 * (2*1+1) = 0.1326 RT UV past back_tc.
-    CHECK_NEAR(PipLensChromaPadRt(1.f), 0.5f * 0.0884f * 3.f, 1e-6);
-    CHECK(PipLensChromaPadRt(1.f) > PipLensChromaPadRt(0.5f));
-    CHECK(PipLensChromaPadRt(0.5f) > 0.f);
+    // Re-check 5 reference point: at power 0.02 and 60 deg main FOV the shader's max
+    // offset is 0.5 * 0.5^3.5 * (2*0.02 + 0.012) ~= 0.0023 RT UV.
+    CHECK_NEAR(PipLensChromaPadRt(0.02f, 60.f), 0.5f * 0.0884f * (0.04f + 0.012f), 1e-6);
+    // Power 1 at 60 deg: 0.5 * 0.0884 * (2 + 0.012).
+    CHECK_NEAR(PipLensChromaPadRt(1.f, 60.f), 0.5f * 0.0884f * 2.012f, 1e-6);
+    CHECK(PipLensChromaPadRt(1.f, 60.f) > PipLensChromaPadRt(0.5f, 60.f));
+    CHECK(PipLensChromaPadRt(0.5f, 60.f) > 0.f);
+    // Power 0 keeps the shader's FOV term (zoom multiplier), not zero.
+    CHECK_NEAR(PipLensChromaPadRt(0.f, 60.f), 0.5f * 0.0884f * 0.012f, 1e-7);
+    // Bad inputs: negative or NaN power pads 0; bad FOV falls back to zoomMul 1.
+    CHECK_NEAR(PipLensChromaPadRt(-1.f, 60.f), 0.f, 1e-9);
+    CHECK_NEAR(PipLensChromaPadRt(std::nanf(""), 60.f), 0.f, 1e-9);
+    CHECK_NEAR(PipLensChromaPadRt(1.f, 0.f), 0.5f * 0.0884f * 3.f, 1e-6);
+    CHECK_NEAR(PipLensChromaPadRt(1.f, std::nanf("")), 0.5f * 0.0884f * 3.f, 1e-6);
+    // Narrow FOV shrinks zoomMul (same 0.004*(180/fov) as the shader): 0.004*36 = 0.144.
+    CHECK_NEAR(PipLensChromaPadRt(0.f, 5.f), 0.5f * 0.0884f * 0.144f, 1e-6);
+    // Tiny FOV clamps zoomMul at 1 (same min() as the shader): 0.004*360 = 1.44.
+    CHECK_NEAR(PipLensChromaPadRt(0.f, 0.5f), 0.5f * 0.0884f * 1.f, 1e-6);
 }
 
 TEST(PipLensBounds, ProjectedBoundsUsedVerbatim)
@@ -229,20 +240,22 @@ TEST(PipLensBounds, SteadyGates)
     const float su0 = 0.5f - 0.095f, su1 = 0.5f + 0.095f, sv0 = 0.5f - 0.17f, sv1 = 0.5f + 0.17f;
     const std::uint64_t sid = 0x1234ull;
     const std::uint64_t ssig = PipLensSetSignature(1, &sid, 7ull);
-    PipLensSetRecord(hist, 41, ssig, 1, &su0, &su1, &sv0, &sv1, 0.5f, 0.5f, 0.3f, 1.f);
-    CHECK(PipLensSetSteady(41, 42, hist, ssig, 1, &su0, &su1, &sv0, &sv1, 0.3f, 1.f));
+    PipLensSetRecord(hist, 41, ssig, 1, &sid, &su0, &su1, &sv0, &sv1, 0.5f, 0.5f, 0.3f, 1.f);
+    CHECK(PipLensSetSteady(41, 42, hist, ssig, 1, &sid, &su0, &su1, &sv0, &sv1, 0.3f, 1.f));
     const float eu0 = su0 + kPipLensMaxShiftUv - 1e-5f, eu1 = su1 + kPipLensMaxShiftUv - 1e-5f; // just inside
-    CHECK(PipLensSetSteady(41, 42, hist, ssig, 1, &eu0, &eu1, &sv0, &sv1, 0.3f, 1.f));
+    CHECK(PipLensSetSteady(41, 42, hist, ssig, 1, &sid, &eu0, &eu1, &sv0, &sv1, 0.3f, 1.f));
     const float ou0 = su0 + kPipLensMaxShiftUv + 1e-5f; // just outside
-    CHECK(!PipLensSetSteady(41, 42, hist, ssig, 1, &ou0, &su1, &sv0, &sv1, 0.3f, 1.f));
+    CHECK(!PipLensSetSteady(41, 42, hist, ssig, 1, &sid, &ou0, &su1, &sv0, &sv1, 0.3f, 1.f));
     const float fu0 = su0 + 2.f * kPipLensMaxShiftUv; // fast flick
-    CHECK(!PipLensSetSteady(41, 42, hist, ssig, 1, &fu0, &su1, &sv0, &sv1, 0.3f, 1.f));
-    CHECK(!PipLensSetSteady(40, 42, hist, ssig, 1, &su0, &su1, &sv0, &sv1, 0.3f, 1.f)); // stale disc
-    CHECK(!PipLensSetSteady(41, 43, hist, ssig, 1, &su0, &su1, &sv0, &sv1, 0.3f, 1.f)); // gap
-    CHECK(!PipLensSetSteady(41, 42, hist, ssig, 1, &su0, &su1, &sv0, &sv1, 0.31f, 1.f)); // zoom changed
-    CHECK(!PipLensSetSteady(41, 42, hist, ssig, 1, &su0, &su1, &sv0, &sv1, 0.3f, 0.8f)); // res scale changed
+    CHECK(!PipLensSetSteady(41, 42, hist, ssig, 1, &sid, &fu0, &su1, &sv0, &sv1, 0.3f, 1.f));
+    CHECK(!PipLensSetSteady(40, 42, hist, ssig, 1, &sid, &su0, &su1, &sv0, &sv1, 0.3f, 1.f)); // stale disc
+    CHECK(!PipLensSetSteady(41, 43, hist, ssig, 1, &sid, &su0, &su1, &sv0, &sv1, 0.3f, 1.f)); // gap
+    CHECK(!PipLensSetSteady(41, 42, hist, ssig, 1, &sid, &su0, &su1, &sv0, &sv1, 0.31f, 1.f)); // zoom changed
+    CHECK(!PipLensSetSteady(41, 42, hist, ssig, 1, &sid, &su0, &su1, &sv0, &sv1, 0.3f, 0.8f)); // res scale changed
     const std::uint64_t osig = PipLensSetSignature(1, &sid, 8ull); // same lens, other weapon
-    CHECK(!PipLensSetSteady(41, 42, hist, osig, 1, &su0, &su1, &sv0, &sv1, 0.3f, 1.f));
+    CHECK(!PipLensSetSteady(41, 42, hist, osig, 1, &sid, &su0, &su1, &sv0, &sv1, 0.3f, 1.f));
+    const std::uint64_t other = 0x5678ull; // same geometry, other visual: identity mismatch
+    CHECK(!PipLensSetSteady(41, 42, hist, ssig, 1, &other, &su0, &su1, &sv0, &sv1, 0.3f, 1.f));
 }
 
 TEST(PipLensBounds, SetSignatureDistinguishesLensSets)
@@ -252,7 +265,8 @@ TEST(PipLensBounds, SetSignatureDistinguishesLensSets)
     CHECK(PipLensSetSignature(1, &a, 7ull) != PipLensSetSignature(1, &b, 7ull)); // other visual
     CHECK(PipLensSetSignature(1, &a, 7ull) != PipLensSetSignature(1, &a, 8ull)); // other weapon
     CHECK(PipLensSetSignature(1, &a, 7ull) != PipLensSetSignature(2, ab, 7ull)); // other count
-    CHECK(PipLensSetSignature(2, ab, 7ull) != PipLensSetSignature(2, ba, 7ull)); // other order
+    // A registration order swap is the same set: it must not restart the hold.
+    CHECK(PipLensSetSignature(2, ab, 7ull) == PipLensSetSignature(2, ba, 7ull)); // order-free
     CHECK(PipLensSetSignature(2, ab, 7ull) == PipLensSetSignature(2, ab, 7ull)); // stable
 }
 
@@ -264,12 +278,12 @@ TEST(PipLensBounds, OppositeDiscShiftsAreNotSteady)
     const std::uint64_t ids[2] = {0x1111ull, 0x2222ull};
     const std::uint64_t sig = PipLensSetSignature(2, ids, 7ull);
     const float u0[2] = {0.30f, 0.60f}, u1[2] = {0.40f, 0.70f}, v0[2] = {0.40f, 0.40f}, v1[2] = {0.60f, 0.60f};
-    PipLensSetRecord(hist, 41, sig, 2, u0, u1, v0, v1, 0.5f, 0.5f, 0.3f, 1.f);
+    PipLensSetRecord(hist, 41, sig, 2, ids, u0, u1, v0, v1, 0.5f, 0.5f, 0.3f, 1.f);
     const float e = 1.5f * kPipLensMaxShiftUv;
     const float nu0[2] = {u0[0] + e, u0[1] - e}, nu1[2] = {u1[0] + e, u1[1] - e}; // mean fixed
-    CHECK(!PipLensSetSteady(41, 42, hist, sig, 2, nu0, nu1, v0, v1, 0.3f, 1.f));
-    CHECK(PipLensSetExtentsSame(hist, 2, u0, u1, v0, v1));
-    CHECK(!PipLensSetExtentsSame(hist, 2, nu0, nu1, v0, v1));
+    CHECK(!PipLensSetSteady(41, 42, hist, sig, 2, ids, nu0, nu1, v0, v1, 0.3f, 1.f));
+    CHECK(PipLensSetExtentsSame(hist, 2, ids, u0, u1, v0, v1));
+    CHECK(!PipLensSetExtentsSame(hist, 2, ids, nu0, nu1, v0, v1));
 }
 
 TEST(PipLensBounds, EyecupGenericUnionSteady)
@@ -280,10 +294,27 @@ TEST(PipLensBounds, EyecupGenericUnionSteady)
     const std::uint64_t ids[2] = {0x1111ull, 0x2222ull};
     const std::uint64_t sig2 = PipLensSetSignature(2, ids, 7ull);
     const float u0[2] = {0.40f, 0.55f}, u1[2] = {0.60f, 0.65f}, v0[2] = {0.35f, 0.40f}, v1[2] = {0.65f, 0.60f};
-    PipLensSetRecord(hist, 41, sig2, 2, u0, u1, v0, v1, 0.5f, 0.5f, 0.3f, 1.f);
-    CHECK(PipLensSetSteady(41, 42, hist, sig2, 2, u0, u1, v0, v1, 0.3f, 1.f)); // both still
+    PipLensSetRecord(hist, 41, sig2, 2, ids, u0, u1, v0, v1, 0.5f, 0.5f, 0.3f, 1.f);
+    CHECK(PipLensSetSteady(41, 42, hist, sig2, 2, ids, u0, u1, v0, v1, 0.3f, 1.f)); // both still
     const std::uint64_t sig1 = PipLensSetSignature(1, ids, 7ull); // second mesh hidden
-    CHECK(!PipLensSetSteady(41, 42, hist, sig1, 1, u0, u1, v0, v1, 0.3f, 1.f));
+    CHECK(!PipLensSetSteady(41, 42, hist, sig1, 1, ids, u0, u1, v0, v1, 0.3f, 1.f));
+}
+
+TEST(PipLensBounds, OrderSwapStaysSteady)
+{
+    // Registration order swap (R3): same visuals, same extents, swapped slots. The old
+    // index-compared gate restarted the hold; the identity-matched gate stays steady.
+    PipLensSetPrev hist;
+    const std::uint64_t ids[2] = {0x1111ull, 0x2222ull};
+    const std::uint64_t sig = PipLensSetSignature(2, ids, 7ull);
+    const float u0[2] = {0.30f, 0.60f}, u1[2] = {0.40f, 0.70f}, v0[2] = {0.40f, 0.40f}, v1[2] = {0.60f, 0.60f};
+    PipLensSetRecord(hist, 41, sig, 2, ids, u0, u1, v0, v1, 0.5f, 0.5f, 0.3f, 1.f);
+    const std::uint64_t swapped[2] = {0x2222ull, 0x1111ull};
+    const float su0[2] = {u0[1], u0[0]}, su1[2] = {u1[1], u1[0]}, sv0[2] = {v0[1], v0[0]}, sv1[2] = {v1[1], v1[0]};
+    const std::uint64_t ssig = PipLensSetSignature(2, swapped, 7ull);
+    CHECK(ssig == sig);
+    CHECK(PipLensSetSteady(41, 42, hist, ssig, 2, swapped, su0, su1, sv0, sv1, 0.3f, 1.f));
+    CHECK(PipLensSetExtentsSame(hist, 2, swapped, su0, su1, sv0, sv1));
 }
 
 TEST(PipLensBounds, OverflowCountIsNotSteady)
@@ -291,9 +322,53 @@ TEST(PipLensBounds, OverflowCountIsNotSteady)
     // More than kPipMaxLensDiscs discs: the pure gate refuses, the engine falls back with
     // PipLensReason::Overflow before consulting history.
     PipLensSetPrev hist;
+    const std::uint64_t ids[4] = {1ull, 2ull, 3ull, 4ull};
     const float u0[4] = {}, u1[4] = {}, v0[4] = {}, v1[4] = {};
-    CHECK(!PipLensSetSteady(41, 42, hist, 0ull, 5, u0, u1, v0, v1, 0.3f, 1.f));
-    CHECK(!PipLensSetExtentsSame(hist, 5, u0, u1, v0, v1));
+    CHECK(!PipLensSetSteady(41, 42, hist, 0ull, 5, ids, u0, u1, v0, v1, 0.3f, 1.f));
+    CHECK(!PipLensSetExtentsSame(hist, 5, ids, u0, u1, v0, v1));
+}
+
+TEST(PipLensBounds, FrameResolveCoversRegistrationPath)
+{
+    // Pure decision behind PipLensPrevDiscs: the whole generic set is validated first,
+    // and a fresh eyecup calibration with no matching disc is EyecupMismatch (R2), never
+    // silently dropped.
+    using D = PipLensFrameDecision;
+    CHECK(PipLensFrameResolve(false, false, false, false, false) == D::None);
+    CHECK(PipLensFrameResolve(false, true, true, true, false) == D::None); // no frame wins
+    CHECK(PipLensFrameResolve(true, true, false, false, false) == D::Overflow);
+    CHECK(PipLensFrameResolve(true, true, true, true, true) == D::Overflow); // overflow first
+    CHECK(PipLensFrameResolve(true, false, true, false, false) == D::Invalid);
+    CHECK(PipLensFrameResolve(true, false, false, true, false) == D::EyecupMismatch);
+    CHECK(PipLensFrameResolve(true, false, false, true, true) == D::Ready); // matched upgrade
+    CHECK(PipLensFrameResolve(true, false, false, false, false) == D::Ready); // no eyecup
+    CHECK(PipLensFrameResolve(true, false, false, false, true) == D::Ready); // stale match ignored
+    CHECK(PipLensFrameResolve(true, false, true, true, false) == D::Invalid); // invalid first
+}
+
+TEST(PipLensBounds, ClampInsetKeepsHalfTexelInside)
+{
+    // Engine mapping: scissor pixels -> RT UV, inset by half a texel (1920x1080 target).
+    const PipLensUvRect r = PipLensClampInset(100.f / 1920.f, 200.f / 1080.f, 1820.f / 1920.f, 880.f / 1080.f, 1920.f, 1080.f);
+    CHECK_NEAR(r.u0, 100.5f / 1920.f, 1e-7);
+    CHECK_NEAR(r.v0, 200.5f / 1080.f, 1e-7);
+    CHECK_NEAR(r.u1, 1819.5f / 1920.f, 1e-7);
+    CHECK_NEAR(r.v1, 879.5f / 1080.f, 1e-7);
+    // At cvar 0 the input is the full (formula) PiP rect: the clamp is a no-op apart
+    // from the half-texel edge inset.
+    const PipLensUvRect full = PipLensClampInset(0.f, 0.f, 1.f, 1.f, 1920.f, 1080.f);
+    CHECK_NEAR(full.u0, 0.5f / 1920.f, 1e-9);
+    CHECK_NEAR(full.v0, 0.5f / 1080.f, 1e-9);
+    CHECK_NEAR(full.u1, 1.f - 0.5f / 1920.f, 1e-9);
+    CHECK_NEAR(full.v1, 1.f - 0.5f / 1080.f, 1e-9);
+    // Degenerate input stays ordered (the shader does a plain clamp).
+    const PipLensUvRect tiny = PipLensClampInset(0.5f, 0.5f, 0.5f, 0.5f, 1920.f, 1080.f);
+    CHECK(tiny.u1 >= tiny.u0);
+    CHECK(tiny.v1 >= tiny.v0);
+    // Unknown target size: no inset, rect passes through.
+    const PipLensUvRect raw = PipLensClampInset(0.1f, 0.2f, 0.9f, 0.8f, 0.f, 0.f);
+    CHECK_NEAR(raw.u0, 0.1f, 1e-9);
+    CHECK_NEAR(raw.v1, 0.8f, 1e-9);
 }
 
 TEST(PipLensBounds, PredictCenterExtrapolatesOneShift)
@@ -302,7 +377,7 @@ TEST(PipLensBounds, PredictCenterExtrapolatesOneShift)
     const float pu0 = 0.5f - 0.095f, pu1 = 0.5f + 0.095f, pv0 = 0.5f - 0.17f, pv1 = 0.5f + 0.17f;
     const std::uint64_t pid = 0x1234ull;
     const std::uint64_t psig = PipLensSetSignature(1, &pid, 7ull);
-    PipLensSetRecord(hist, 41, psig, 1, &pu0, &pu1, &pv0, &pv1, 0.50f, 0.50f, 0.3f, 1.f);
+    PipLensSetRecord(hist, 41, psig, 1, &pid, &pu0, &pu1, &pv0, &pv1, 0.50f, 0.50f, 0.3f, 1.f);
     float pu = 0.f, pv = 0.f;
     PipLensSetPredict(hist, 0.51f, 0.50f, pu, pv);
     CHECK_NEAR(pu, 0.52f, 1e-6);
