@@ -110,3 +110,7 @@ Another review / brainstorm round for missed optimizations, with the phase 4 ben
 
 ## Open questions
 
+
+## Bench of rounds 7-9 and fix round 10 (2026-12-10)
+
+Bench `pip_run_opt_20261210_183254` (exe `6eb6c8c10e3868b5`): PiP cost 1.81 ms (noise 0.06) vs 1.36 ms in round 6. Tight path intact: reasons Tight 8057, NotAllowed 33, SetChanged 28, NoRegistration 1 (of 8119); fallback 0.0076; PSO fit `unstable 0`, `tri body 0/pass 0/exp 60`; no shader errors. Cause: mean rect 0.352 x 0.559 vs 0.272 x 0.416 (about 1.7x area) from the round 8 sphere envelope (depth inflation of a flat, face-on lens) plus the round 7 GS expansion. Fix round 10 (`briefs/P3_FIX10.md`, `muse-spark-1.3` medium, bench allowed): slab envelope (in-plane disc + fit-time off-plane thickness). Note: `tracy-csvexport -u -p` also writes every zone (168 GB); pipe through `grep -a "^pip_lens"`.
