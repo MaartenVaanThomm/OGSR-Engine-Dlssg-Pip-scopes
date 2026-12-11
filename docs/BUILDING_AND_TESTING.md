@@ -47,7 +47,7 @@ The exe lands in `bin_x64\xrEngine.exe`.
    xrEngine.exe -start server(all/single/alife/new) client(localhost)
    ```
 
-   `-load <text>` executes `<text>` as a console command at startup too (e.g. loading a save).
+   `-load <text>` executes `<text>` as a console command at startup too. For loading a save, the reliable form is `-start server(<save>/single/alife/load) client(localhost)`, placed last.
 
    `-ltx <file>` selects an alternative fsgame.ltx (`x_ray.cpp:109-112`). For DLSS-G: `-nodlssg` disables the bridge, `-forcedlssgbridge` keeps the D3D12 swap chain even without FG support, `-dx12dbg` enables the D3D12 debug layer.
 
