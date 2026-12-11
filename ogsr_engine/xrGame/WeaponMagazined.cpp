@@ -18,6 +18,11 @@
 #include "object_broker.h"
 #include "string_table.h"
 #include "WeaponBinoculars.h"
+#include "ImmersionMotion.h"
+#include "../xr_3da/Render.h"
+#include "../Include/pip_dlssg_math.h"
+
+extern int ps_r_3dss_pip;
 #include "WeaponBinocularsVision.h"
 #include "ai_object_location.h"
 
@@ -824,6 +829,17 @@ void CWeaponMagazined::OnShot()
 
     // Camera
     AddShotEffector();
+
+    // PiP scope: visual kick of the weapon (bullets, recoil and the PiP image unchanged; ImmersionMotion.h)
+    // and a shot marker for the pupil log (SkeletonX.cpp, r_3dss_pip_pupil_log)
+    if (ParentIsActor() && GetHUDmode() && IsZoomed() && ps_r_3dss_pip && IsScopeAttached() && Is3dssEnabled())
+    {
+        if (g_pip_kick > 0.f)
+            CImmersionMotion::Get().OnShotKick(this, g_pip_kick * pipdlssg::PipKickRecoilScale(rad2deg(camDispersion)));
+        Fvector4 shot = shader_exports.get_custom_params("s3ds_pip_shot");
+        shot.x += 1.f;
+        shader_exports.set_custom_params("s3ds_pip_shot", shot);
+    }
 
     // Animation
     PlayAnimShoot();

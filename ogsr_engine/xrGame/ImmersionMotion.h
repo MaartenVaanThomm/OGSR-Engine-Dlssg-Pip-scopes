@@ -20,6 +20,12 @@ extern float g_immersion_ads_wpn_scale;
 // included; 0 = rule B1 (shots ignore the sway). Used in Actor_Weapon.cpp (g_fireParams) and Actor.cpp
 // (PipScope_UpdateAxis).
 extern int g_immersion_shot_axis;
+// PiP scopes. Aim-in: sideways/up-down position and rotation converge this many times faster than the
+// distance (1 = vanilla), so the scope reaches the eye axis first (HudItem.cpp). Kick: strength of the
+// visual kick when firing through a PiP scope (0 = off); it moves only the visible weapon, never the
+// shot ray or the PiP image (applied after the cached sway, see CImmersionMotion::OnShotKick).
+extern float g_pip_aim_align;
+extern float g_pip_kick;
 
 // camDir turned by the arc from the clean (unswayed) barrel direction to the visible one, normalized.
 // Returns camDir when the arc is undefined (see pipdlssg::RotateByArc).
@@ -63,6 +69,12 @@ public:
     // zoom_inertion_allow, CPda / CMissile -- S8). Springs are kept, so re-allowing is snap-free.
     void ClearWeapon(const CHudItem* item);
 
+    // A shot through a PiP scope: starts a short visual kick of the weapon in the slot holding `item`
+    // (towards the eye, eyepiece down, muzzle up), `amp` = 1 for a medium rifle. Applied in UpdateWeapon
+    // AFTER sway_world is cached, so setup_firedeps' clean transform keeps it and the scope-axis arc
+    // (clean -> visible) does not: bullets, recoil and the PiP image are unchanged.
+    void OnShotKick(const CHudItem* item, float amp);
+
     // Returns the cached world-space sway for the slot holding `item` (B1 ballistic ray:
     // setup_firedeps recovers the clean item transform as sway_world^-1 * swayed).
     // Returns false when the slot has no valid sway (including ADS with weapon sway disabled or zero user scale).
@@ -91,6 +103,11 @@ private:
         float stride_phase{0.f};
         Fmatrix sway_world;
         bool sway_valid{false};
+        // PiP shot kick (critically damped, peaks ~40 ms after the shot)
+        SImmersionSpring kick_z;
+        SImmersionSpring kick_y;
+        SImmersionSpring kick_pitch;
+        u32 kick_frame{u32(-1)};
     };
     SWeaponSlot m_wpn[2];
 

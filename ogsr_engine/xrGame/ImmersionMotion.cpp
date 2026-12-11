@@ -31,6 +31,8 @@ float g_immersion_ads_keep{0.0f};
 int g_immersion_ads_wpn{1};
 float g_immersion_ads_wpn_scale{1.0f};
 int g_immersion_shot_axis{0};
+float g_pip_aim_align{3.0f};
+float g_pip_kick{1.0f};
 
 namespace
 {
@@ -553,6 +555,9 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
             S.x.Reset();
             S.y.Reset();
             S.z.Reset();
+            S.kick_z.Reset();
+            S.kick_y.Reset();
+            S.kick_pitch.Reset();
         }
 
         // Cache exact optical/sight centerline in pre-aim space (-aim_hud_offset_pos) so ADS/PiP roll
@@ -762,6 +767,38 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
 
     trans.mulB_43(M_sep);
     trans.mulB_43(M_roll);
+
+    // PiP shot kick: after sway_world, so it stays out of the shot ray and the scope-axis arc (OnShotKick)
+    if (S.kick_frame != Device.dwFrame)
+    {
+        S.kick_frame = Device.dwFrame;
+        constexpr float kKickOmega = 25.f;
+        S.kick_z.Step(0.f, kKickOmega, 1.f, cdt);
+        S.kick_y.Step(0.f, kKickOmega, 1.f, cdt);
+        S.kick_pitch.Step(0.f, kKickOmega, 1.f, cdt);
+    }
+    if (_abs(S.kick_z.x) + _abs(S.kick_y.x) + _abs(S.kick_pitch.x) > 1e-6f)
+    {
+        Fmatrix K;
+        K.rotateX(-S.kick_pitch.x); // muzzle up (rotateX(+a) turns forward points down)
+        Fvector rK{};
+        K.transform_dir(rK, sep_pivot);
+        K.c.set(sep_pivot).add(Fvector{0.f, -S.kick_y.x, -S.kick_z.x}).sub(rK);
+        trans.mulB_43(K);
+    }
+}
+
+void CImmersionMotion::OnShotKick(const CHudItem* item, float amp)
+{
+    const int slot = SlotForItem(item);
+    if (slot < 0 || !(amp > 0.f))
+        return;
+    SWeaponSlot& S = m_wpn[slot];
+    constexpr float kKickOmega = 25.f;
+    // peaks for amp = 1: 20 mm towards the eye, eyepiece 4 mm down, muzzle 1.5 deg up
+    S.kick_z.Impulse(pipdlssg::CriticalImpulseForPeak(0.020f * amp, kKickOmega));
+    S.kick_y.Impulse(pipdlssg::CriticalImpulseForPeak(0.004f * amp, kKickOmega));
+    S.kick_pitch.Impulse(pipdlssg::CriticalImpulseForPeak(deg2rad(1.5f) * amp, kKickOmega));
 }
 
 void CImmersionMotion::ClearWeapon(const CHudItem* item)

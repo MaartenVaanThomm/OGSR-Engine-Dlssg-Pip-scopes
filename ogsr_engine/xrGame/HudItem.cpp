@@ -16,6 +16,9 @@
 #include "../../xr_3da/igame_persistent.h"
 #include "Pda.h"
 #include "ImmersionMotion.h"
+#include "../Include/pip_dlssg_math.h"
+
+extern int ps_r_3dss_pip;
 
 ENGINE_API extern float psHUD_FOV_def;
 
@@ -909,11 +912,29 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
 
         clamp(m_fZoomRotationFactor, 0.f, 1.f);
 
-        if (!zr_offs.similar(current_difference[0], EPS))
-            current_difference[0].lerp(current_difference[0], zr_offs, factor * 2.f);
+        // PiP scope aim-in (g_pip_aim_align > 1): sideways/up-down position and the rotation reach the aim
+        // pose faster than the distance, so the scope comes onto the eye axis first and then towards the
+        // eye -- the exit-pupil shadow (SkeletonX.cpp pec_update_view) then shows a tunnel instead of a black
+        // glass that opens only at the very end. The aim-in still ends when the distance settles.
+        const auto* pip_wpn = smart_cast<const CWeapon*>(this);
+        const bool pip_aim_in = IsZoomed() && ps_r_3dss_pip && g_pip_aim_align > 1.f && pip_wpn && pip_wpn->IsScopeAttached() && pip_wpn->Is3dssEnabled();
+        if (pip_aim_in)
+        {
+            float k_lat{}, k_dep{};
+            pipdlssg::PipAimInFactors(factor * 2.f, g_pip_aim_align, k_lat, k_dep);
+            current_difference[0].x += (zr_offs.x - current_difference[0].x) * k_lat;
+            current_difference[0].y += (zr_offs.y - current_difference[0].y) * k_lat;
+            current_difference[0].z += (zr_offs.z - current_difference[0].z) * k_dep;
+            current_difference[1].lerp(current_difference[1], zr_rot, k_lat);
+        }
+        else
+        {
+            if (!zr_offs.similar(current_difference[0], EPS))
+                current_difference[0].lerp(current_difference[0], zr_offs, factor * 2.f);
 
-        if (!zr_rot.similar(current_difference[1], EPS))
-            current_difference[1].lerp(current_difference[1], zr_rot, factor * 2.f);
+            if (!zr_rot.similar(current_difference[1], EPS))
+                current_difference[1].lerp(current_difference[1], zr_rot, factor * 2.f);
+        }
 
         summary_offset.add(current_difference[0]);
     }

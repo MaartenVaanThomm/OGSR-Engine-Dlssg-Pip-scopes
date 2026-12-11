@@ -114,6 +114,7 @@ float ps_r_3dss_pip_pupil{1.0f}; // [PiP okular v3] sila dynamicznego cienia zre
 float ps_r_3dss_pip_pupil_exit{0.2f}; // [PiP okular v7] promien zrenicy wyjsciowej [promienie szkla]; mniejsza = czulsza na ruch oka
 float ps_r_3dss_pip_pupil_edge{0.1f}; // [PiP okular v7] szerokosc krawedzi cienia [czesc promienia zrenicy]
 float ps_r_3dss_pip_pupil_relief{1.0f}; // [PiP okular v7] ile liczy sie zmiana odleglosci oka od szkla (tunel); 0 = wcale
+int ps_r_3dss_pip_pupil_log{0}; // [PiP okular v7] 1 = zapis cienia klatka po klatce do logu: 1.5 s od wejscia w celowanie i 0.6 s po kazdym strzale
 float ps_r_3dss_pip_pupil_rest{0.1f}; // [PiP okular v7] o ile oko jest za daleko przy pelnym celowaniu (0.1 = 10%); 0 = boczne przesuniecie ciemni cale szklo naraz
 float ps_r_3dss_pip_pupil_time{0.2f}; // [PiP okular v4] w ile sekund cien od ruchu glowy wraca po ruchu
 float ps_r_3dss_pip_pupil_turn{1.0f}; // [PiP okular v4c] czulosc cienia na obrot kamery; > 0: cien po stronie obrotu, < 0: po przeciwnej
@@ -1037,6 +1038,7 @@ void xrRender_initconsole()
     CMD4(CCC_Float, "r_3dss_pip_pupil_edge", &ps_r_3dss_pip_pupil_edge, 0.01f, 1.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_relief", &ps_r_3dss_pip_pupil_relief, 0.f, 3.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_rest", &ps_r_3dss_pip_pupil_rest, 0.f, 0.5f);
+    CMD4(CCC_Integer, "r_3dss_pip_pupil_log", &ps_r_3dss_pip_pupil_log, 0, 1);
     CMD4(CCC_Float, "r_3dss_pip_pupil_time", &ps_r_3dss_pip_pupil_time, 0.05f, 3.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_turn", &ps_r_3dss_pip_pupil_turn, -3.f, 3.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_move", &ps_r_3dss_pip_pupil_move, 0.f, 3.f);

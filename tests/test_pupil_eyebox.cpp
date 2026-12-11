@@ -75,3 +75,43 @@ TEST(PupilEyebox, ReliefRatio)
     CHECK_NEAR(EyeboxReliefRatio(0.f, 0.10f, 1.f, 0.1f), 1.f / 1.1f, 1e-6f); // unknown rest distance
     CHECK_NEAR(EyeboxReliefRatio(0.08f, 1.f, 1.f, 0.f), kEyeboxReliefMin, 1e-6f);
 }
+
+TEST(PipKick, CriticalImpulsePeaksAtRequestedValue)
+{
+    // integrate x'' = -2w x' - w^2 x from rest with v0 and find the maximum
+    const float w = 25.f, peak = 0.02f;
+    float x = 0.f, v = CriticalImpulseForPeak(peak, w), best = 0.f, best_t = 0.f;
+    const float h = 1e-5f;
+    for (int i = 1; i <= 20000; ++i)
+    {
+        v += (-2.f * w * v - w * w * x) * h;
+        x += v * h;
+        if (x > best)
+        {
+            best = x;
+            best_t = float(i) * h;
+        }
+    }
+    CHECK_NEAR(best, peak, peak * 0.01f);
+    CHECK_NEAR(best_t, 1.f / w, 0.002f);
+}
+
+TEST(PipKick, RecoilScale)
+{
+    CHECK_NEAR(PipKickRecoilScale(0.5f), 1.f, 1e-6f);
+    CHECK_NEAR(PipKickRecoilScale(0.15f), 0.6f, 1e-6f); // AK-74 cam_dispersion: floor
+    CHECK_NEAR(PipKickRecoilScale(2.0f), 1.6f, 1e-6f); // SVD: ceiling
+    CHECK_NEAR(PipKickRecoilScale(-1.f), 0.6f, 1e-6f);
+}
+
+TEST(PipAimIn, LateralFasterThanDepth)
+{
+    float lat = 0.f, dep = 0.f;
+    PipAimInFactors(0.1f, 3.f, lat, dep);
+    CHECK_NEAR(dep, 0.1f, 1e-6f);
+    CHECK_NEAR(lat, 0.3f, 1e-6f);
+    PipAimInFactors(0.5f, 3.f, lat, dep);
+    CHECK_NEAR(lat, 1.f, 1e-6f); // clamped
+    PipAimInFactors(0.1f, 0.5f, lat, dep);
+    CHECK_NEAR(lat, 0.1f, 1e-6f); // align below 1 counts as 1 (vanilla)
+}

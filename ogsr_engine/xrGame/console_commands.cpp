@@ -1831,4 +1831,6 @@ void CCC_RegisterCommands()
     CMD4(CCC_Integer, "g_immersion_ads_wpn", &g_immersion_ads_wpn, 0, 1);
     CMD4(CCC_Float, "g_immersion_ads_wpn_scale", &g_immersion_ads_wpn_scale, 0.0f, 2.0f);
     CMD4(CCC_Integer, "g_immersion_shot_axis", &g_immersion_shot_axis, 0, 1);
+    CMD4(CCC_Float, "g_pip_aim_align", &g_pip_aim_align, 1.f, 6.f);
+    CMD4(CCC_Float, "g_pip_kick", &g_pip_kick, 0.f, 3.f);
 }

@@ -878,6 +878,8 @@ struct SPecView
     float info_cov_max{}, info_w_max{}, info_v_max{}, info_i_max{}; // [v5] szczyty dla r_3dss_pip_pupil_info
     float info_cov{}; // [v5] biezace zakrycie
     float info_e{}, info_k{}, info_dist{}, info_rest{}; // [v7] eye offset [R], relief ratio, eye distance and rest distance [R]
+    float log_until{-1.f}, log_t0{}; // [v7] r_3dss_pip_pupil_log: logging window end and its start time [s]
+    float log_shots{}; // [v7] last seen shot counter (shader_exports "s3ds_pip_shot")
     Fvector cam_pos{}, cam_dir{}, cam_vel{}; // [v4] kamera z poprzedniej klatki
     Fvector4 pupil_p{};
 };
@@ -1491,6 +1493,36 @@ void pec_update_view()
         V.info_k = k;
         V.info_dist = dist * invR;
         V.info_rest = rest_ok ? cal->rest_d * invR : 0.f;
+
+        // r_3dss_pip_pupil_log: one line per frame for 1.5 s from the first PiP frame of an aim and 0.6 s after
+        // each shot through the scope, to tune the shadow from real numbers. Columns: time since the window
+        // started [s], aim factor, eye offset used for the shadow (glass axes, R; geometry against rest +
+        // head motion) and its length, eye distance / rest distance, relief ratio k, dark part of the glass,
+        // head-motion part (0..1); "STRZAL" marks the frame a shot arrived.
+        {
+            const float now = Device.fTimeGlobal;
+            const float shots = shader_exports.get_custom_params("s3ds_pip_shot").x;
+            const bool shot = cont && shots != V.log_shots;
+            V.log_shots = shots;
+            if (ps_r_3dss_pip_pupil_log)
+            {
+                if (!cont)
+                {
+                    V.log_t0 = now;
+                    V.log_until = now + 1.5f;
+                    Msg("[PiP log] --- wejscie w celowanie: oko przy pelnym celowaniu %s", rest_ok ? "znane" : "jeszcze nieznane (pierwsze celowanie ta luneta)");
+                }
+                if (shot)
+                {
+                    if (now > V.log_until)
+                        V.log_t0 = now;
+                    V.log_until = _max(V.log_until, now + 0.6f);
+                }
+                if (now <= V.log_until)
+                    Msg("[PiP log] t=%.3f aim=%.2f oko=%.3f,%.3f |%.3f| odl=%.3f k=%.3f ciemne=%.0f%% ruch=%.2f%s", now - V.log_t0, g_3dss_pip_aim_k, ex, ey,
+                        _sqrt(ex * ex + ey * ey), rest_ok ? dist / _max(cal->rest_d, EPS_S) : -1.f, k, V.info_cov * 100.f, cl, shot ? " STRZAL" : "");
+            }
+        }
     }
     V.v[PEC_P] = V.pupil_p;
 

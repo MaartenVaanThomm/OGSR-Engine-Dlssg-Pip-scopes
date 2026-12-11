@@ -284,6 +284,34 @@ inline float EyeboxOffsetFullDark(float k, float pupil, float edge)
 }
 
 // ---------------------------------------------------------------------------------------------
+// PiP shot kick and aim-in (ImmersionMotion.cpp, HudItem.cpp)
+// ---------------------------------------------------------------------------------------------
+
+// Initial velocity that makes a critically damped spring (x'' = -2w x' - w^2 x) starting at rest peak at
+// `peak` (reached at t = 1/w): x(t) = v0 * t * exp(-w t), maximum v0 / (w e).
+inline float CriticalImpulseForPeak(float peak, float omega)
+{
+    return peak * omega * 2.718281828f;
+}
+
+// Strength of the visual kick from the weapon's camera recoil per shot (cam_dispersion, degrees):
+// sqrt(deg / 0.5), kept within 0.6..1.6, so light rifles still kick a little and heavy ones not wildly.
+inline float PipKickRecoilScale(float camDispersionDeg)
+{
+    const float s = std::sqrt((std::max)(camDispersionDeg, 0.f) / 0.5f);
+    return (std::min)((std::max)(s, 0.6f), 1.6f);
+}
+
+// Aim-in lerp factors for a PiP scope: sideways/up-down position and rotation converge `align` times
+// faster than the distance, so the scope reaches the eye axis first and then comes to the eye.
+// base = the vanilla per-frame factor (2 * dt / zoom_rotate_time); both results are clamped to 1.
+inline void PipAimInFactors(float base, float align, float& lateral, float& depth)
+{
+    depth = (std::min)((std::max)(base, 0.f), 1.f);
+    lateral = (std::min)(depth * (std::max)(align, 1.f), 1.f);
+}
+
+// ---------------------------------------------------------------------------------------------
 // pip_scopes.ltx (Weapon.cpp)
 // ---------------------------------------------------------------------------------------------
 
