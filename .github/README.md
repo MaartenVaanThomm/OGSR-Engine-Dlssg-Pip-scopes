@@ -16,7 +16,7 @@
 >
 > Documentation: [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) (how the fork works, developer guide), [docs/MODDING.md](../docs/MODDING.md) (adding PiP to a weapon), [docs/BUILDING_AND_TESTING.md](../docs/BUILDING_AND_TESTING.md) (build and test install).
 >
-> Testing: unit tests via `tests\run_tests.cmd`; human scope tests on an OGSR GA install (`tools\prepare_scope_test.ps1`) or an SWR 1.5 install (`tools\setup_swr_test.ps1`), checked with `tools\check_scope_test_log.ps1`; in-game replay autotests with A/B motion and video comparison in `tools\immersion_test`. Pull requests that change in-game behaviour follow [docs/PR_TESTING.md](../docs/PR_TESTING.md). See [docs/SCOPE_TEST_PLAN.md](../docs/SCOPE_TEST_PLAN.md) and [docs/BUILDING_AND_TESTING.md](../docs/BUILDING_AND_TESTING.md).
+> Testing: unit tests via `tests\run_tests.cmd`; human scope tests on an OGSR GA install (`tools\prepare_scope_test.ps1`) or an SWR 1.5 install (`tools\setup_swr_test.ps1`), checked with `tools\check_scope_test_log.ps1` — see [docs/SCOPE_TEST_PLAN.md](../docs/SCOPE_TEST_PLAN.md) and [docs/BUILDING_AND_TESTING.md](../docs/BUILDING_AND_TESTING.md); CI builds per branch, commit or PR: [docs/TESTING_CI_BUILDS.md](../docs/TESTING_CI_BUILDS.md); in-game replay autotests with A/B motion and video comparison in `tools\immersion_test`. Pull requests that change in-game behaviour follow [docs/PR_TESTING.md](../docs/PR_TESTING.md).
 >
 > Sample 3D-scope pack for SWR 1.5 in the [`scopes` release](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/releases/tag/scopes): `scopes_swr.zip` needs only SWR 1.5 + this fork; `scopes_swr_zrp.zip` is the older variant that needs ZRP 1.09.
 >
