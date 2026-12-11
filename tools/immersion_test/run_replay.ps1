@@ -1,6 +1,25 @@
 [CmdletBinding(SupportsShouldProcess)]
-param([string]$Install=$env:OGSR_TEST_INSTALL,[Parameter(Mandatory)][string]$Exe,[Parameter(Mandatory)][string]$Scenario,[Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_.-]+$')][string]$Label,[Parameter(Mandatory)][string]$OutDir,[string]$Save,[int]$Fps=60,[int]$TimeoutSec=120,[string]$ExtraArgs='')
+param([string]$Install=$env:OGSR_TEST_INSTALL,[Parameter(Mandatory)][string]$Exe,[Parameter(Mandatory)][string]$Scenario,[Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_.-]+$')][string]$Label,[Parameter(Mandatory)][string]$OutDir,[string]$Save,[int]$Fps=60,[int]$TimeoutSec=120,[string]$ExtraArgs='',[switch]$StrictInstall)
 $ErrorActionPreference='Stop'
+function Test-InstallFiles($Install,[switch]$StrictInstall) {
+ $repo=Split-Path (Split-Path $PSScriptRoot); $source=Join-Path $repo 'Game/Resources_SoC_1.0006/gamedata'
+ $files=@(Get-ChildItem (Join-Path $source 'shaders/r3') -File -Recurse | Where-Object { $_.Name -like '3dss*' -or $_.Name -like 'pip_*' }) + @(Get-Item (Join-Path $source 'config/pip_scopes.ltx'))
+ $missing=@(); $different=@()
+ foreach ($file in $files) {
+  $relative=[IO.Path]::GetRelativePath($source,$file.FullName); $target=Join-Path (Join-Path $Install 'gamedata') $relative
+  if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { $missing+=$relative }
+  elseif ((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash) { $different+=$relative }
+ }
+ if ($missing.Count -or $different.Count) {
+  $paths=@($missing | ForEach-Object { "missing: $_" }) + @($different | ForEach-Object { "different: $_" })
+  $message="Install differs from checkout: $($missing.Count) missing, $($different.Count) different.`n$(($paths | Select-Object -First 10) -join "`n")`nCopy the branch's files into a separate install for this branch (docs/PR_TESTING.md rule 4)."
+  if ($StrictInstall) { throw $message }; Write-Warning $message
+ } else { Write-Host 'Install files match the checkout.' }
+}
+function Write-InstallLogWarnings($LogPath,$Dest) {
+ $hits=@(Get-Content -LiteralPath $LogPath | Where-Object { $_ -match 'Unknown command' -and $_ -match 'r_3dss_pip_|g_immersion_|pip_bench_|immersion_replay' })
+ if ($hits.Count) { $hits | Set-Content -Encoding utf8 (Join-Path $Dest 'install_warnings.txt'); Write-Warning "The install's settings/shaders belong to another build:`n$(($hits | Select-Object -First 5) -join "`n")" }
+}
 if (-not $Install) { throw 'Pass -Install or set OGSR_TEST_INSTALL.' }
 $Install=(Resolve-Path -LiteralPath $Install).Path; $Exe=(Resolve-Path -LiteralPath $Exe).Path; $Scenario=(Resolve-Path -LiteralPath $Scenario).Path
 $bin=Join-Path $Install 'bin_x64'; $app=Join-Path $Install '_appdata_'; $dest=Join-Path $OutDir $Label
@@ -9,6 +28,7 @@ if (-not $Save) { $s=Get-ChildItem (Join-Path $app 'savedgames') -Filter '*.sav'
 $gameExe=Join-Path $bin 'xrEngine_immersion.exe'; $scenarioName=Split-Path $Scenario -Leaf; $scenarioDest=Join-Path $app "immersion_replay\$scenarioName"
 $gameArgs="-nodlssg $ExtraArgs -immersion_replay immersion_replay\$scenarioName -start server($Save/single/alife/load) client(localhost)"
 Write-Host "Copy $Exe -> $gameExe`nCopy $Scenario -> $scenarioDest`nLaunch: $gameExe $gameArgs`nCapture: ffmpeg ddagrab client rectangle at $Fps fps, h264_nvenc cq 23 -> $dest\video.mp4"
+Test-InstallFiles $Install -StrictInstall:$StrictInstall
 if (-not $PSCmdlet.ShouldProcess($Install,'Launch and record replay')) { return }
 if (Test-Path $dest) { throw "Output already exists: $dest" }
 New-Item -ItemType Directory -Force $dest,(Split-Path $scenarioDest) | Out-Null
@@ -68,7 +88,7 @@ try {
   try { if ($ff -and -not $ff.HasExited) { try { $ff.StandardInput.WriteLine('q') } catch {}; if (-not $ff.WaitForExit(10000)) { $ff.Kill(); $ff.WaitForExit() } } }
   finally { if ($configExisted) { Copy-Item -LiteralPath $configBackup -Destination $config -Force; Remove-Item -LiteralPath $configBackup } elseif (Test-Path -LiteralPath $config) { Remove-Item -LiteralPath $config -Force } }
  }
- if ($log) { Copy-Item -LiteralPath $log.FullName -Destination (Join-Path $dest 'game.log') -Force }; if ($csvPath -and (Test-Path -LiteralPath $csvPath)) { Copy-Item -LiteralPath $csvPath -Destination $dest -Force }
+ if ($log) { Copy-Item -LiteralPath $log.FullName -Destination (Join-Path $dest 'game.log') -Force; Write-InstallLogWarnings (Join-Path $dest 'game.log') $dest }; if ($csvPath -and (Test-Path -LiteralPath $csvPath)) { Copy-Item -LiteralPath $csvPath -Destination $dest -Force }
  @{label=$Label;exe=$Exe;exe_sha256=(Get-FileHash -LiteralPath $Exe -Algorithm SHA256).Hash;scenario=$Scenario;start_time=$start.ToString('o');exit_reason=$reason;window_rect=$rect;ffmpeg_command=$ffCommand} | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 (Join-Path $dest 'meta.json')
 }
 if ($reason -ne 'done' -or -not $csvPath -or -not (Test-Path -LiteralPath $csvPath)) { throw "Replay did not produce a CSV: $reason" }

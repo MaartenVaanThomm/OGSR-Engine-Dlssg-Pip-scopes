@@ -49,6 +49,7 @@ Yes: pull requests that change in-game behaviour should come with in-game automa
 - One install per branch. Copy that branch's `Game/Resources_SoC_1.0006/gamedata/shaders` and `config/pip_scopes.ltx` into it. Archives can be shared as read-only hard links or junctions. Give the install its own `_appdata_` (save and `user_ogsr.ltx` only), so settings from another branch don't carry over.
 - Don't reuse an install that other work depends on (for example one set up for another branch's benchmarks); make a new one. Pass its path explicitly to the test scripts (`-Install`) instead of relying on `OGSR_TEST_INSTALL`.
 - Before trusting a run, check `game.log` for `Unknown command` lines naming the fork's own commands (`r_3dss_pip_*`, `g_immersion_*`, `pip_bench_*`). Any hit means the install's settings or shaders belong to a different build.
+- `tools/immersion_test/run_replay.ps1` automatically checks the install files before launch and the game log for unknown fork commands after a run.
 - Before attributing a visual artefact to the code, reproduce it on a clean install.
 
 ### 5. Check the images, not only the numbers

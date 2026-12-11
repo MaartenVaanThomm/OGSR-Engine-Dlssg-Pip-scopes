@@ -15,6 +15,7 @@ Requires Windows, PowerShell 7, Python 3 (standard library), ffmpeg with ddagrab
 | `-Fps` | Capture frame rate, default 60. |
 | `-TimeoutSec` | Overall timeout, default 120 seconds. |
 | `-ExtraArgs` | Additional engine command line. |
+| `-StrictInstall` | Stop if install files differ from the checkout. |
 
 Example, using paths for your own install and builds:
 
@@ -24,7 +25,7 @@ pwsh tools/immersion_test/run_replay.ps1 -Install <install> -Exe <branch-exe> -S
 python -I tools/immersion_test/analyze.py <runs>/A <runs>/B --out <comparison>
 ```
 
-**Use an install whose gamedata matches the branch under test.** Loose `gamedata\shaders` and `gamedata\config\pip_scopes.ltx` from another branch can render wrong lens frames (for example single flat-colour frames inside the scope) that look like a regression in both builds. Keep one install per branch, copy the branch's `Game/Resources_SoC_1.0006/gamedata/shaders` and `config/pip_scopes.ltx` into it, and check `game.log` for `Unknown command: r_3dss_pip_*` or `g_immersion_*`, which means the install's settings belong to another build.
+**Use an install whose gamedata matches the branch under test.** Loose `gamedata\shaders` and `gamedata\config\pip_scopes.ltx` from another branch can render wrong lens frames (for example single flat-colour frames inside the scope) that look like a regression in both builds. Keep one install per branch, copy the branch's `Game/Resources_SoC_1.0006/gamedata/shaders` and `config/pip_scopes.ltx` into it, The runner checks the relevant loose shaders and config against the checkout before launch, including with `-WhatIf`; it warns by default or stops with `-StrictInstall`. After a run, it checks `game.log` for unknown fork commands and saves any hits to `install_warnings.txt`.
 
 Omit the second run for a single-run report. Run `pwsh tools/immersion_test/selftest/selftest.ps1` to regenerate synthetic runs and analyze them.
 
