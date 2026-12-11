@@ -457,6 +457,14 @@ void OnFrame()
             run.level = &Level();
             run.actor = actor;
             run.readySince = now;
+            while (run.nextCommand < run.script.commands.size() &&
+                run.script.commands[run.nextCommand].op == Op::Console)
+            {
+                const auto text = run.script.commands[run.nextCommand++].text;
+                Console->Execute(text.c_str());
+                if (replay.get() != &run)
+                    return;
+            }
         }
         if (now - run.readySince < std::chrono::milliseconds(run.script.settleMs))
             return;
@@ -472,6 +480,9 @@ void OnFrame()
         Finish();
         return;
     }
+
+    if (Device.Paused())
+        return;
 
     // A skipped Present does not consume any flash frames or replay commands.
     if (run.pendingFrame)
@@ -499,12 +510,13 @@ void OnLevelUnload(CLevel& level)
 
 bool FlashFrame()
 {
-    return Recording() && replay->frames < FlashFrames;
+    return Recording() && (replay->frames < FlashFrames ||
+        Clock::now() - replay->firstPresent < std::chrono::milliseconds(100));
 }
 
 void OnPresentedFrame()
 {
-    if (!Recording())
+    if (!Recording() || Device.Paused())
         return;
 
     auto& run = *replay;
@@ -529,7 +541,7 @@ void OnPresentedFrame()
     const float dt = run.script.fixedDt > 0 ? FixedDt() : (frame.cameraDt > 0 ? frame.cameraDt : frame.weaponDt);
     run.csv << run.frames << ',' << std::chrono::duration<double, std::milli>(now - run.firstPresent).count() << ','
             << dt << ',' << zoom << ',' << frame.z << ',' << pip << ',' << frame.dx << ',' << frame.dy << ','
-            << camera->yaw << ',' << camera->pitch << ',';
+            << (camera ? camera->yaw : 0.f) << ',' << (camera ? camera->pitch : 0.f) << ',';
 
     std::string held;
     for (const auto& action : run.held)
