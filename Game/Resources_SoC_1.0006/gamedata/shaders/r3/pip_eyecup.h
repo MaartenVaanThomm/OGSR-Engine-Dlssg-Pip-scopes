@@ -18,7 +18,7 @@ uniform float4 pip_eyecup_c_old; // jak wyzej, poprzednia klatka (wektory ruchu)
 uniform float4 pip_eyecup_a_old;
 uniform float4 pip_eyecup_b; // [v3] x: body (Kb = 1 + (K-1)*body), z/w: rampa wzdluz osi h0..h1 [R]
 uniform float4 pip_eyecup_d; // [v2] per draw: x = 1 dla podmeshu korpusu lunety, y: od tego promienia [R] powrot do 1
-uniform float4 pip_eyecup_p; // [v3] cien zrenicy: xy przesuniecie pola widzenia (1 = promien szkla), z: 1 = wl., w: miekkosc brzegu
+uniform float4 pip_eyecup_p; // [v7] exit-pupil eyebox: m = |q * z + xy| (q: glass position, 1 = glass radius), seen below 1; w: edge width (0 = shadow off)
 
 bool pip_eyecup_active() { return pip_eyecup_c.w > 1.001; }
 bool pip_eyecup_body_draw() { return pip_eyecup_d.x > 0.5; }

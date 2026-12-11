@@ -32,7 +32,7 @@ enum EPipEyecupConst : u32
     PEC_C_OLD, // jak PEC_C, poprzednia klatka (wektory ruchu)
     PEC_A_OLD, // jak PEC_A, poprzednia klatka
     PEC_B, // [v3] x: body (Kb = 1 + (K-1)*body, liczone w shaderze), z/w: rampa wzdluz osi h0..h1 [R]
-    PEC_P, // [v3] cien zrenicy: xy przesuniecie pola widzenia (1 = promien szkla), z sila (0 = wyl.), w miekkosc brzegu
+    PEC_P, // [v7] exit-pupil eyebox: m = |q * z + xy| (seen below 1), w: edge width (0 = shadow off)
     PEC_COUNT
 };
 

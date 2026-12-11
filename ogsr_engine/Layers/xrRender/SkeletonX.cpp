@@ -10,6 +10,7 @@
 #include "../../xr_3da/fmesh.h"
 #include "../../xrCDB/cl_intersect.h"
 #include "PipEyecup.h"
+#include "../../Include/pip_dlssg_math.h"
 #include <mutex>
 #include <atomic>
 
@@ -842,6 +843,9 @@ struct SPecCalib
     float h_face{-1.f}; // sciana obudowy, z ktorej wychodzi muszla [R]
     u32 body_cnt{}; // [v2] podmeshe korpusu lunety (te, w ktorych lezy pierscien muszli)
     u16 body_idx[4]{}; // [v2] indeksy w CKinematics::children (takie same w kazdej kopii modelu)
+    bool rest_ok{}; // [v7] eye position at full aim known for this scope model
+    Fvector2 rest_e{}; // [v7] sideways eye offset at full aim [R] (how the weapon sits; not a shadow)
+    float rest_d{}; // [v7] eye distance at full aim (the eye relief the weapon is set up for)
 };
 
 struct SPecFrame
@@ -854,6 +858,8 @@ struct SPecFrame
     Fvector4 b{}, d{}; // [v2] stale korpusu: pip_eyecup_b (binder) i pip_eyecup_d (per draw)
     u32 body_cnt{};
     const CSkeletonX* body[4]{}; // [v2] podmeshe korpusu w biezacej kopii modelu HUD
+    const void* key{}; // [v7] SPecCalib of this lens (rest eye position)
+    u32 key_count{};
 };
 
 struct SPecView
@@ -866,13 +872,12 @@ struct SPecView
     Fvector4 cur_c{}, cur_a{}, last_c{}, last_a{}; // biezaca i poprzednia klatka (wektory ruchu)
     u32 pupil_frame{u32(-1)}; // [v3] klatka, w ktorej policzono cien zrenicy
     bool pupil_ok{};
-    Fvector2 pupil_base{}; // [v4] stale przesuniecie oka (ustawienie broni), znika powoli
     Fvector2 cam_w{}; // [v4] wygladzony obrot kamery [rad/s] w osiach ekranu
     Fvector2 cam_v{}; // [v4b] wygladzona predkosc kamery [m/s] w osiach ekranu
-    Fvector2 cov_x{}, cov_v{}; // [v5] zakrycie od ruchu: wektor (dlugosc = czesc powierzchni szkla 0..1, kierunek przesuniecia pola) i jego predkosc
-    Fvector2 geo_s{}, geo_v{}; // [v5] przesuniecie pola od prawdziwego polozenia oka wzgledem osi szkla [R] i jego predkosc
+    Fvector2 cov_x{}, cov_v{}; // [v5] darkness from head motion: vector (length 0..1 = share of a fully dark glass, direction = eye offset in screen axes) and its velocity
     float info_cov_max{}, info_w_max{}, info_v_max{}, info_i_max{}; // [v5] szczyty dla r_3dss_pip_pupil_info
     float info_cov{}; // [v5] biezace zakrycie
+    float info_e{}, info_k{}, info_dist{}, info_rest{}; // [v7] eye offset [R], relief ratio, eye distance and rest distance [R]
     Fvector cam_pos{}, cam_dir{}, cam_vel{}; // [v4] kamera z poprzedniej klatki
     Fvector4 pupil_p{};
 };
@@ -1246,87 +1251,6 @@ SPecCalib* pec_find_or_calibrate(CSkeletonX* X, const Fmatrix& xform)
     return &cal;
 }
 
-// [v5] Geometria cienia zrenicy (ta sama co w 3dss_reticle_susat.ps): szklo to kolo |q| <= 1, pole widzenia
-// to kolo o srodku s (|s| = d) i krawedzi |q - s| = 1, za ktora cien narasta: alfa = smootherstep(1, 1 + w, |q - s|).
-float pec_pupil_alpha(float r, float w)
-{
-    const float x = clampr((r - 1.f) / w, 0.f, 1.f);
-    return x * x * x * (x * (x * 6.f - 15.f) + 10.f);
-}
-
-// dlugosc luku okregu o promieniu rho (srodek w odleglosci d od srodka szkla) lezacego wewnatrz szkla
-float pec_arc_in_lens(float rho, float d)
-{
-    if (d < 1e-6f)
-        return (rho <= 1.f) ? 2.f * PI * rho : 0.f;
-    const float c = (rho * rho + d * d - 1.f) / (2.f * rho * d);
-    if (c <= -1.f)
-        return 2.f * PI * rho;
-    if (c >= 1.f)
-        return 0.f;
-    return 2.f * rho * acosf(c);
-}
-
-// pole wspolne kol o promieniach r1, r2, ktorych srodki dzieli d
-float pec_circle_overlap(float r1, float r2, float d)
-{
-    if (d >= r1 + r2)
-        return 0.f;
-    if (d <= _abs(r1 - r2))
-    {
-        const float r = _min(r1, r2);
-        return PI * r * r;
-    }
-    const float a = acosf(clampr((d * d + r1 * r1 - r2 * r2) / (2.f * d * r1), -1.f, 1.f));
-    const float b = acosf(clampr((d * d + r2 * r2 - r1 * r1) / (2.f * d * r2), -1.f, 1.f));
-    const float k = (-d + r1 + r2) * (d + r1 - r2) * (d - r1 + r2) * (d + r1 + r2);
-    return r1 * r1 * a + r2 * r2 * b - 0.5f * _sqrt(_max(k, 0.f));
-}
-
-// czesc powierzchni szkla (0..1) zakryta cieniem przy przesunieciu pola o d [R] (polcien liczony proporcjonalnie)
-float pec_soft_cover(float d, float w)
-{
-    if (d <= 0.f)
-        return 0.f;
-    if (d >= 2.f + w)
-        return 1.f;
-    // polcien: Simpson po promieniu od srodka pola, od 1 do min(1 + w, 1 + d)
-    const float b = _min(1.f + w, 1.f + d);
-    const int N = 64; // parzyste
-    const float h = (b - 1.f) / float(N);
-    float acc = 0.f;
-    for (int i = 0; i <= N; ++i)
-    {
-        const float rho = 1.f + h * float(i);
-        const float f = pec_pupil_alpha(rho, w) * pec_arc_in_lens(rho, d);
-        acc += f * ((i == 0 || i == N) ? 1.f : ((i & 1) ? 4.f : 2.f));
-    }
-    float area = acc * h / 3.f;
-    // pelny cien dalej niz 1 + w od srodka pola
-    if (d > w)
-        area += PI - pec_circle_overlap(1.f, 1.f + w, d);
-    return clampr(area / PI, 0.f, 1.f);
-}
-
-// odwrotnie: przesuniecie pola dla zadanej czesci zakrytej (pec_soft_cover rosnie z d)
-float pec_shift_of_cover(float c, float w)
-{
-    if (c <= 0.f)
-        return 0.f;
-    if (c >= 1.f)
-        return 2.f + w;
-    float lo = 0.f, hi = 2.f + w;
-    for (int i = 0; i < 30; ++i)
-    {
-        const float m = 0.5f * (lo + hi);
-        if (pec_soft_cover(m, w) < c)
-            lo = m;
-        else
-            hi = m;
-    }
-    return 0.5f * (lo + hi);
-}
-
 void pec_update_view()
 {
     SPecView& V = g_pec_view;
@@ -1363,11 +1287,16 @@ void pec_update_view()
     V.v[PEC_T] = g_pec_reg.t;
     V.v[PEC_B] = g_pec_reg.b;
 
-    // [v4] Cien zrenicy: "oko" wzgledem osi szkla jako sprezyna z tlumieniem. Napedzaja ja:
-    //  - prawdziwe boczne polozenie oka wzgledem osi szkla (takze w trakcie przykladania i opuszczania broni),
-    //  - obrot kamery (rozgladanie, odrzut, kolysanie przy celowaniu): bron zostaje w tyle,
-    //  - przyspieszenie kamery (kucanie, wstawanie, ladowanie, kroki, strafe): glowa przesuwa sie wzgledem broni.
-    // Jednostki: promienie R, osie u/v szkla. Liczony raz na klatke.
+    // [v7] Exit-pupil eyebox (pipdlssg::Eyebox*, Include/pip_dlssg_math.h): a point of the glass is seen when the
+    // ray from it to the eye passes through the exit pupil. Everything is instant, without a spring: the smoothing
+    // is the weapon's own motion. Inputs:
+    //  - the real sideways eye offset from the glass axis and the real eye distance, both against their values at
+    //    full aim, remembered per scope model (rest). A weapon still on its way to the eye shows a tunnel, a weapon
+    //    pushed into the face shrinks it from the other side;
+    //  - camera turning and head movement as an extra eye offset in the direction the head moves relative to the
+    //    lagging weapon (r_3dss_pip_pupil_turn / _move); it rises in r_3dss_pip_pupil_attack and returns in
+    //    r_3dss_pip_pupil_time.
+    // Units: glass radii R, glass axes u/v. Computed once per frame.
     if (V.pupil_frame != F)
     {
         const float strength = clampr(ps_r_3dss_pip_pupil, 0.f, 2.f);
@@ -1377,9 +1306,18 @@ void pec_update_view()
         uv_.normalize_safe();
         vv_.normalize_safe();
         E.invert(cv);
-        ev.mad(E, nv, -E.dotproduct(nv));
+        const float dist = E.dotproduct(nv); // eye distance along the glass axis (nv points to the eye)
+        ev.mad(E, nv, -dist);
         const float invR = 1.f / _max(g_pec_reg.R, EPS_S);
         const Fvector2 e{ev.dotproduct(uv_) * invR, ev.dotproduct(vv_) * invR};
+
+        SPecCalib* cal = nullptr;
+        for (SPecCalib& c : g_pec_cache)
+            if (c.key == g_pec_reg.key && c.count == g_pec_reg.key_count)
+            {
+                cal = &c;
+                break;
+            }
 
         const float dt = Device.fTimeDelta;
         const bool cont = V.pupil_ok && V.pupil_frame + 1 == F && dt > 0.f && dt < 0.25f;
@@ -1387,15 +1325,15 @@ void pec_update_view()
         const Fvector& cd = Device.vCameraDirection;
         if (!cont)
         {
-            // poczatek celowania: oko tam, gdzie naprawde jest (bron jeszcze w drodze -> ciemno, potem sie rozjasnia)
-            V.pupil_base.set(0.f, 0.f);
             V.cam_w.set(0.f, 0.f);
             V.cam_v.set(0.f, 0.f);
             V.cam_vel.set(0.f, 0.f, 0.f);
+            V.cov_x.set(0.f, 0.f);
+            V.cov_v.set(0.f, 0.f);
         }
         else
         {
-            // obrot [rad/s] i predkosc [m/s] kamery w osiach ekranu (x w prawo, y w gore), lekko wygladzone
+            // camera turn [rad/s] and velocity [m/s] in screen axes (x right, y up), lightly smoothed
             Fvector dd;
             dd.sub(cd, V.cam_dir);
             const float wx = clampr(dd.dotproduct(Device.vCameraRight) / dt, -12.f, 12.f);
@@ -1403,7 +1341,7 @@ void pec_update_view()
             Fvector vel;
             vel.sub(cp, V.cam_pos).div(dt);
             if (vel.square_magnitude() > 30.f * 30.f)
-                vel = V.cam_vel; // teleport albo skok pozycji
+                vel = V.cam_vel; // teleport or position jump
             V.cam_vel = vel;
             const float kw = 1.f - expf(-dt / 0.03f);
             const float ka = 1.f - expf(-dt / 0.05f);
@@ -1411,56 +1349,60 @@ void pec_update_view()
             V.cam_w.y += (wy - V.cam_w.y) * kw;
             V.cam_v.x += (clampr(vel.dotproduct(Device.vCameraRight), -15.f, 15.f) - V.cam_v.x) * ka;
             V.cam_v.y += (clampr(vel.dotproduct(Device.vCameraTop), -15.f, 15.f) - V.cam_v.y) * ka;
-
-            // stale, nieruchome przesuniecie oka (ustawienie broni) znika w ~2 s; tylko gdy bron juz stoi przy oku
-            if (g_3dss_pip_aim_k >= 0.999f)
-            {
-                const float kb = 1.f - expf(-dt / 2.f);
-                V.pupil_base.x += (e.x - V.pupil_base.x) * kb;
-                V.pupil_base.y += (e.y - V.pupil_base.y) * kb;
-            }
         }
         V.cam_pos = cp;
         V.cam_dir = cd;
 
-        // [v5] Cien zrenicy wprost jako czesc POWIERZCHNI szkla (0..100%), bez sztucznego limitu glebokosci.
-        //  - natezenie ruchu: kazde zrodlo daje (predkosc - prog) / (predkosc pelnego zacmienia - prog), 1 = pelne;
-        //    obrot kamery (rozgladanie, odrzut) i ruch glowy w plaszczyznie ekranu (kucanie, wstawanie, strafe,
-        //    wychyly, skok). Wklady sumuja sie jak wektory, wiec kierunek cienia wynika z kierunku ruchu.
-        //  - zakrycie = limit * min(1, natezenie)^krzywa; narasta w r_3dss_pip_pupil_attack, wraca w r_3dss_pip_pupil_time
-        //    (krytycznie tlumione; r_3dss_pip_pupil_spring 1 = lekkie odbicie).
-        //  - procent -> przesuniecie pola przez dokladne pole cienia na szkle z tym samym polcieniem co w shaderze:
-        //    40% to 40% powierzchni szkla, 100% to calkiem czarno.
-        //  - prawdziwe przesuniecie oka wzgledem osi szkla (przykladanie, kolysanie, animacje odrzutu) dochodzi osobno,
-        //    fizycznie i bez limitu.
-        // Strony jak w v4c: obrot w prawo -> cien z prawej (ujemne r_3dss_pip_pupil_turn odwraca), kucniecie -> u gory,
-        // wstawanie -> u dolu, strafe -> od strony przeciwnej do ruchu.
+        // rest values at full aim: taken at once the first time this scope model is aimed, then followed in ~2 s
+        if (cal && g_3dss_pip_aim_k >= 0.999f && dist > EPS_S)
+        {
+            if (!cal->rest_ok)
+            {
+                cal->rest_ok = true;
+                cal->rest_e = e;
+                cal->rest_d = dist;
+            }
+            else if (cont)
+            {
+                const float kb = 1.f - expf(-dt / 2.f);
+                cal->rest_e.x += (e.x - cal->rest_e.x) * kb;
+                cal->rest_e.y += (e.y - cal->rest_e.y) * kb;
+                cal->rest_d += (dist - cal->rest_d) * kb;
+            }
+        }
+        const bool rest_ok = cal && cal->rest_ok;
+        const Fvector2 base = rest_ok ? cal->rest_e : Fvector2{0.f, 0.f};
+        const float k = pipdlssg::EyeboxReliefRatio(rest_ok ? cal->rest_d : 0.f, dist, clampr(ps_r_3dss_pip_pupil_relief, 0.f, 3.f),
+                                                    clampr(ps_r_3dss_pip_pupil_rest, 0.f, 0.5f));
+        const float pupil = clampr(ps_r_3dss_pip_pupil_exit, 0.05f, 1.5f);
+        const float edge = clampr(ps_r_3dss_pip_pupil_edge, 0.01f, 1.f);
+
+        // Head motion as an eye offset. Intensity per source = (speed - threshold) / (speed of full darkness -
+        // threshold); the sources add up as vectors, so the direction follows the motion. Darkness =
+        // limit * min(1, intensity)^curve, mapped between the offsets of the first dark point and a fully dark glass.
         const bool spring = ps_r_3dss_pip_pupil_spring != 0;
-        const float G = 0.8f * strength; // przesuniecie oka [R] -> przesuniecie pola
-        const float soft = clampr(ps_r_3dss_pip_pupil_soft, 0.02f, 1.f);
         const float cap = clampr(ps_r_3dss_pip_pupil_cap, 0.f, 1.f);
         const float turn = clampr(ps_r_3dss_pip_pupil_turn, -3.f, 3.f);
         const float move = clampr(ps_r_3dss_pip_pupil_move, 0.f, 3.f);
 
-        // natezenie od obrotu [deg/s]
         const float w_rad = _sqrt(V.cam_w.x * V.cam_w.x + V.cam_w.y * V.cam_w.y);
         const float w_deg = w_rad * (180.f / PI);
         const float w_dz = clampr(ps_r_3dss_pip_pupil_deadzone, 0.f, 180.f);
         const float w_full = _max(ps_r_3dss_pip_pupil_full, w_dz + 1.f);
         const float i_rot = _max(w_deg * _abs(turn) - w_dz, 0.f) / (w_full - w_dz);
-        // natezenie od ruchu glowy [m/s] (ruch do przodu i do tylu nie przesuwa oka w bok)
-        const float v_ms = _sqrt(V.cam_v.x * V.cam_v.x + V.cam_v.y * V.cam_v.y);
+        const float v_ms = _sqrt(V.cam_v.x * V.cam_v.x + V.cam_v.y * V.cam_v.y); // forward/back motion is not sideways
         const float v_dz = clampr(ps_r_3dss_pip_pupil_move_deadzone, 0.f, 10.f);
         const float v_full = _max(ps_r_3dss_pip_pupil_move_full, v_dz + 0.05f);
         const float i_mov = _max(v_ms * move - v_dz, 0.f) / (v_full - v_dz);
 
-        // wektor natezenia w osiach ekranu = kierunek przesuniecia pola (cien wchodzi od przeciwnej strony)
+        // direction of the eye offset in screen axes: turning right moves the eye right of the lagging weapon
+        // (negative r_3dss_pip_pupil_turn flips it), the head moving down moves it down
         Fvector2 iv{0.f, 0.f};
         if (i_rot > 0.f && w_rad > 1e-6f)
         {
-            const float k = (turn >= 0.f ? -1.f : 1.f) * i_rot / w_rad;
-            iv.x += V.cam_w.x * k;
-            iv.y += V.cam_w.y * k;
+            const float kr = (turn >= 0.f ? 1.f : -1.f) * i_rot / w_rad;
+            iv.x += V.cam_w.x * kr;
+            iv.y += V.cam_w.y * kr;
         }
         if (i_mov > 0.f && v_ms > 1e-6f)
         {
@@ -1480,7 +1422,7 @@ void pec_update_view()
             const float xl = _sqrt(V.cov_x.x * V.cov_x.x + V.cov_x.y * V.cov_x.y);
             if (cov_t >= xl)
             {
-                // narastanie: szybkie (szarpniecie bronia -> od razu ciemno)
+                // rise: fast (a jerk of the weapon darkens at once)
                 const float at = clampr(ps_r_3dss_pip_pupil_attack, 0.f, 1.f);
                 const float kt = (at > 1e-4f) ? 1.f - expf(-dt / at) : 1.f;
                 const Fvector2 nx{V.cov_x.x + (tg.x - V.cov_x.x) * kt, V.cov_x.y + (tg.y - V.cov_x.y) * kt};
@@ -1489,7 +1431,7 @@ void pec_update_view()
             }
             else
             {
-                // powrot w r_3dss_pip_pupil_time: krytycznie tlumiony (albo sprezyna z lekkim odbiciem)
+                // return in r_3dss_pip_pupil_time: critically damped (or a spring with a light bounce)
                 const float T = clampr(ps_r_3dss_pip_pupil_time, 0.05f, 3.f);
                 const float zeta = spring ? 0.7f : 1.f;
                 const float w0 = 4.f / (zeta * T);
@@ -1510,63 +1452,45 @@ void pec_update_view()
                 V.cov_x.x *= cap / nl;
                 V.cov_x.y *= cap / nl;
             }
-
-            // prawdziwe polozenie oka wzgledem osi szkla, bez limitu; jak w v4 przez sprezyne z czasem
-            // r_3dss_pip_pupil_time (glowa uklada sie na kolbie, kolysanie HUD-a nie migocze)
-            const Fvector2 gt{(e.x - V.pupil_base.x) * G, (e.y - V.pupil_base.y) * G};
-            const float T = clampr(ps_r_3dss_pip_pupil_time, 0.05f, 3.f);
-            const float zeta = spring ? 0.7f : 1.f;
-            const float w0 = 4.f / (zeta * T);
-            int n = iCeil(dt * w0 / 0.25f);
-            n = (n < 1) ? 1 : ((n > 64) ? 64 : n);
-            const float h = dt / float(n);
-            for (int i = 0; i < n; ++i)
-            {
-                V.geo_v.x += (w0 * w0 * (gt.x - V.geo_s.x) - 2.f * zeta * w0 * V.geo_v.x) * h;
-                V.geo_v.y += (w0 * w0 * (gt.y - V.geo_s.y) - 2.f * zeta * w0 * V.geo_v.y) * h;
-                V.geo_s.x += V.geo_v.x * h;
-                V.geo_s.y += V.geo_v.y * h;
-            }
-        }
-        else
-        {
-            // poczatek celowania: oko tam, gdzie naprawde jest (bron jeszcze w drodze -> ciemno, potem sie rozjasnia)
-            V.cov_x.set(0.f, 0.f);
-            V.cov_v.set(0.f, 0.f);
-            V.geo_s.set(e.x * G, e.y * G);
-            V.geo_v.set(0.f, 0.f);
         }
         V.pupil_ok = true;
 
-        // przesuniecie pola w osiach szkla: geometria + zakrycie od ruchu przeliczone na przesuniecie
-        float sx = V.geo_s.x, sy = V.geo_s.y;
+        // eye offset in glass axes: real geometry against rest, plus the head-motion part converted from screen axes
+        float ex = (e.x - base.x) * strength, ey = (e.y - base.y) * strength;
+        const float full = pipdlssg::EyeboxOffsetFullDark(k, pupil, edge);
         const float cl = _sqrt(V.cov_x.x * V.cov_x.x + V.cov_x.y * V.cov_x.y);
         if (cl > 1e-6f)
         {
-            const float d = pec_shift_of_cover(cl, soft);
-            const float ox = V.cov_x.x * (d / cl), oy = V.cov_x.y * (d / cl); // osie ekranu
-            sx += ox * uv_.x + oy * uv_.y;
-            sy += ox * vv_.x + oy * vv_.y;
+            const float first = pipdlssg::EyeboxOffsetFirstDark(k, pupil);
+            const float d = first + (full - first) * _min(cl, 1.f);
+            const float ox = V.cov_x.x * (d / cl), oy = V.cov_x.y * (d / cl);
+            ex += ox * uv_.x + oy * uv_.y;
+            ey += ox * vv_.x + oy * vv_.y;
         }
-        float sl = _sqrt(sx * sx + sy * sy);
-        const float s_lim = 2.f + soft + 0.25f; // dalej niz pelne zacmienie nic sie juz nie zmienia
-        if (sl > s_lim)
+        const float el = _sqrt(ex * ex + ey * ey), e_lim = full + 0.5f; // beyond a fully dark glass nothing changes
+        if (el > e_lim)
         {
-            sx *= s_lim / sl;
-            sy *= s_lim / sl;
-            sl = s_lim;
+            ex *= e_lim / el;
+            ey *= e_lim / el;
         }
-        if (strength <= 0.001f)
-            sx = sy = sl = 0.f;
-        V.pupil_p.set(sx, sy, strength > 0.001f ? 1.f : 0.f, soft);
+
+        const pipdlssg::EyeboxParams P = pipdlssg::EyeboxFromEye(ex, ey, k, pupil);
+        if (strength > 0.001f)
+            V.pupil_p.set(P.bx, P.by, P.a, edge); // w > 0: shadow on (pip_eyecup.h)
+        else
+            V.pupil_p.set(0.f, 0.f, 0.f, 0.f);
         V.pupil_frame = F;
 
-        // r_3dss_pip_pupil_info: biezace zakrycie i szczyty od ostatniego sprawdzenia
-        V.info_cov = pec_soft_cover(sl, soft);
+        // r_3dss_pip_pupil_info: current state and peaks since the last check
+        V.info_cov = (strength > 0.001f) ? pipdlssg::EyeboxCoverage(P, edge, 16) : 0.f;
         V.info_cov_max = _max(V.info_cov_max, V.info_cov);
         V.info_w_max = _max(V.info_w_max, w_deg);
         V.info_v_max = _max(V.info_v_max, v_ms);
         V.info_i_max = _max(V.info_i_max, il);
+        V.info_e = _sqrt(ex * ex + ey * ey);
+        V.info_k = k;
+        V.info_dist = dist * invR;
+        V.info_rest = rest_ok ? cal->rest_d * invR : 0.f;
     }
     V.v[PEC_P] = V.pupil_p;
 
@@ -1683,6 +1607,8 @@ void PipEyecup_OnLensInserted(dxRender_Visual* lens_visual, const Fmatrix& xform
     g_pec_reg.dv_w = dv_w;
     g_pec_reg.R = R;
     g_pec_reg.K = K;
+    g_pec_reg.key = cal->key;
+    g_pec_reg.key_count = cal->count;
     g_pec_reg.s.set(r_ring + 0.05f, h_lo, h_full, r_tube + 0.05f);
     // szklo konczy sie na wewnetrznej krawedzi gumy (auto) albo na wartosci z konsoli
     const float fit = (ps_r_3dss_pip_eyecup_fit >= 0.5f) ? clampr(ps_r_3dss_pip_eyecup_fit, 0.8f, 1.2f) : clampr(cal->rho_in, 0.85f, 1.0f);
@@ -1715,16 +1641,19 @@ Fvector4 PipEyecup_GetConstant(u32 which)
     return which < PEC_COUNT ? g_pec_view.v[which] : Fvector4{};
 }
 
-// [v5] r_3dss_pip_pupil_info (xrRender_console.cpp): biezace zakrycie, szczyty od ostatniego wywolania i ustawienia
+// [v5] r_3dss_pip_pupil_info (xrRender_console.cpp): current state, peaks since the last call and the settings
 void PipEyecup_PupilInfo()
 {
     std::scoped_lock lock(g_pec_lock);
     SPecView& V = g_pec_view;
     Msg("[PiP okular] cien zrenicy: teraz %.0f%% | od ostatniego sprawdzenia: max %.0f%%, obrot max %.0f deg/s, ruch glowy max %.2f m/s, natezenie max %.2f",
         V.info_cov * 100.f, V.info_cov_max * 100.f, V.info_w_max, V.info_v_max, V.info_i_max);
-    Msg("[PiP okular] obrot: od %.0f do %.0f deg/s (x%.2f) | ruch: od %.2f do %.2f m/s (x%.2f) | krzywa %.2f, narastanie %.2f s, powrot %.2f s, polcien %.2f, limit %.0f%%, sila %.2f, sprezyna %d",
-        ps_r_3dss_pip_pupil_deadzone, ps_r_3dss_pip_pupil_full, ps_r_3dss_pip_pupil_turn, ps_r_3dss_pip_pupil_move_deadzone, ps_r_3dss_pip_pupil_move_full,
-        ps_r_3dss_pip_pupil_move, ps_r_3dss_pip_pupil_curve, ps_r_3dss_pip_pupil_attack, ps_r_3dss_pip_pupil_time, ps_r_3dss_pip_pupil_soft,
-        ps_r_3dss_pip_pupil_cap * 100.f, ps_r_3dss_pip_pupil, ps_r_3dss_pip_pupil_spring);
+    Msg("[PiP okular] oko: przesuniecie %.3f R, odleglosc %.2f R (przy pelnym celowaniu %.2f R), stosunek eye relief %.3f",
+        V.info_e, V.info_dist, V.info_rest, V.info_k);
+    Msg("[PiP okular] zrenica %.2f R, krawedz %.2f, odleglosc x%.2f, oko za daleko o %.0f%% | obrot: od %.0f do %.0f deg/s (x%.2f) | ruch: od %.2f do %.2f m/s (x%.2f) | krzywa %.2f, narastanie %.2f s, powrot %.2f s, limit %.0f%%, sila %.2f, sprezyna %d",
+        ps_r_3dss_pip_pupil_exit, ps_r_3dss_pip_pupil_edge, ps_r_3dss_pip_pupil_relief, ps_r_3dss_pip_pupil_rest * 100.f, ps_r_3dss_pip_pupil_deadzone,
+        ps_r_3dss_pip_pupil_full, ps_r_3dss_pip_pupil_turn, ps_r_3dss_pip_pupil_move_deadzone, ps_r_3dss_pip_pupil_move_full, ps_r_3dss_pip_pupil_move,
+        ps_r_3dss_pip_pupil_curve, ps_r_3dss_pip_pupil_attack, ps_r_3dss_pip_pupil_time, ps_r_3dss_pip_pupil_cap * 100.f, ps_r_3dss_pip_pupil,
+        ps_r_3dss_pip_pupil_spring);
     V.info_cov_max = V.info_w_max = V.info_v_max = V.info_i_max = 0.f;
 }

@@ -11,7 +11,7 @@
 - `CRender::RenderPipScopePass` ([r2_R_calculate.cpp:410-543](../ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp#L410)) contains **no** `ZoneScoped`/`TracyD3D11Zone` at all.
 - It runs a full `CalculateInternal()` (:510) + `Render()` (:511). Those emit `ZoneScopedN("r2_calculate")` ([r2_R_calculate.cpp:567](../ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp#L567)) and `ZoneScoped` + `TracyD3D11Zone(HW.profiler_ctx, "Render")` ([r4_R_render.cpp:268-270](../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L268)). Since `CRender::Calculate` calls `RenderPipScopePass()` **before** the main `CalculateInternal()` ([r2_R_calculate.cpp:556-557](../ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp#L556)), a PiP frame shows **two identically-named `r2_calculate` / `Render` zone pairs**, distinguishable only by timeline order.
 - Same duplication for `phase_combine`: one anonymous `ZoneScoped` at [r4_rendertarget_phase_combine.cpp:12](../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_combine.cpp#L12); the function runs twice per PiP frame (PiP branch :223-263, main branch :265+).
-- `pec_update_view` ([SkeletonX.cpp:1330](../ogsr_engine/Layers/xrRender/SkeletonX.cpp#L1330)) has no zone either — but see Q2: it is O(1) per frame, not the expensive part.
+- `pec_update_view` ([SkeletonX.cpp:1254](../ogsr_engine/Layers/xrRender/SkeletonX.cpp#L1254)) has no zone either — but see Q2: it is O(1) per frame, not the expensive part.
 
 ## Q2 — Minimal zone/plot insertion points
 
@@ -25,7 +25,7 @@
 
 Tracy nests CPU zones by thread/time, so #2's children (the inner `r2_calculate`, `Render`, lights zones) automatically appear under `pip_scope_pass` — no signature changes to `CalculateInternal` needed.
 
-**Skip `pec_update_view`** in the minimal set: it is guarded once-per-frame ([SkeletonX.cpp:1371](../ogsr_engine/Layers/xrRender/SkeletonX.cpp#L1371) `V.pupil_frame != F`), cost is a few transforms + spring sim, independent of scene complexity. It will not answer "what does the scope cost" (that is the second scene render). Add a zone there later only if eye-cup tuning shows CPU spikes.
+**Skip `pec_update_view`** in the minimal set: it is guarded once-per-frame ([SkeletonX.cpp:1300](../ogsr_engine/Layers/xrRender/SkeletonX.cpp#L1300) `V.pupil_frame != F`), cost is a few transforms, a small spring sim and a 16x16 coverage sample for `r_3dss_pip_pupil_info`, independent of scene complexity. It will not answer "what does the scope cost" (that is the second scene render). Add a zone there later only if eye-cup tuning shows CPU spikes.
 
 **GPU (`TracyD3D11Zone`) — works fine with the bridge:**
 

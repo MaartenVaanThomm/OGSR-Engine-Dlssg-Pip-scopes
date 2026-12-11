@@ -20,13 +20,16 @@
 
 #define PIP_SUSAT_FUNNEL_WIDTH 0.03     // szerokosc ciemnego lejka 3D wewnatrz rimu SUSAT (0.14 smukly .. 0.25 gleboki; 0 = wyl.)
 #define PIP_SUSAT_FUNNEL_DEPTH 0.64     // glebokosc 3D stozka lejka i sila paralaksy (0.25 plycej .. 0.65 glebiej)
-#define PIP_SUSAT_FUNNEL_BAFFLES 1   // wyrazistosc koncentrycznych pierscieni antyodblaskowych wewnatrz lejka (0..1)
+#define PIP_SUSAT_FUNNEL_BAFFLES 0   // wyrazistosc koncentrycznych pierscieni antyodblaskowych wewnatrz lejka (0..1)
 #define PIP_SUSAT_FUNNEL_SPILL 0.35     // subtelny odblask swiatla z wnetrza soczewki na sciance lejka przy szkle (0..0.35)
 
 
 #define PIP_PSO_FUNNEL_WIDTH 0.09       // szerokosc ciemnego lejka 3D wewnatrz gumy PSO (0.14 smukly .. 0.24 gleboki; 0 = wyl.)
 #define PIP_PSO_FUNNEL_DEPTH 0.46       // glebokosc 3D stozka lejka PSO i sila paralaksy (0.25 plycej .. 0.65 glebiej)
-#define PIP_PSO_FUNNEL_BAFFLES 0.75     // wyrazistosc koncentrycznych pierscieni antyodblaskowych wewnatrz PSO (0..1)
+#define PIP_PSO_FUNNEL_BAFFLES 0        // wyrazistosc koncentrycznych pierscieni antyodblaskowych wewnatrz PSO (0..1)
 #define PIP_PSO_FUNNEL_SPILL 0.18       // subtelny odblask swiatla z wnetrza soczewki na sciance lejka PSO (0..0.35)
+
+// Cien zrenicy wyjsciowej PSO i SUSAT (r_3dss_pip_pupil > 0); ksztalt cienia ustawia sie w konsoli (r_3dss_pip_pupil_*)
+#define PIP_PUPIL_WALL_LIGHT 0.10       // jak bardzo guma muszli podswietla ciemne wnetrze lunety za krawedzia zrenicy (0 = czysta czern)
 
 #endif

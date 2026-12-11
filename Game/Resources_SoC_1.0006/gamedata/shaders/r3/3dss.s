@@ -42,7 +42,6 @@ local function models_scope_reticle(rendertarget_name, shader, t_base, t_second,
     shader:dx10texture("s_blur_2", "$user$blur_2")
     shader:dx10texture("s_inside", "shaders\\scope_utility\\inside")
     shader:dx10texture("s_dirt", "shaders\\scope_utility\\dirt")
-    shader:dx10texture("s_reflection", "shaders\\scope_utility\\reflection")
     shader:dx10texture("s_heat_map", "shaders\\scope_utility\\heat_map")
     if is_susat then
         shader:dx10texture("s_bezel", "wpn\\wpn_upgrade")

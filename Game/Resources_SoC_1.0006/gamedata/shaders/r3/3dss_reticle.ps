@@ -14,7 +14,6 @@
 #include "nv_utils.h"
 #include "thermal_utils.h"
 
-#define REFLECTIONS_FACTOR 0 // 0.25
 #define SPECULAR_FACTOR 4.0
 
 #define PI 3.1415926
@@ -47,7 +46,6 @@ Texture2D s_main_scene;
 Texture2D s_inside;
 Texture2D s_dirt;
 Texture2D s_heat_map;
-TextureCube s_reflection;
 
 float4 m_hud_params;
 uniform float4 s3ds_param_1;
@@ -391,26 +389,6 @@ float4 sample_specular(float3 pnt, float3 normal, float3 light_direction)
 {
     float w = pow(abs(dot(normalize(pnt + light_direction), normal)), 1024);
     return float4(L_sun_color.rgb * w, w);
-}
-
-float3 sample_reflections(float2 tc, float parallax_factor, float fov_factor, float dirt_factor, float3x3 TBNw_inv, float3 w_pos, float3 w_nrm, float lum)
-{
-    float3 normalmap = float3(tc - 0.5, 1);
-    normalmap.xy *= fov_factor;
-    float3 lensnormal = normalize(float3(dot(normalmap, TBNw_inv[0]), dot(normalmap, TBNw_inv[1]), dot(normalmap, TBNw_inv[2])));
-
-    float3 reflections = s_reflection.SampleLevel(smp_base, reflect(normalize(normalize(w_pos - eye_position) - normalize(w_nrm) * parallax_factor), lensnormal), 0).rgb;
-    return reflections * normalize(0.3 + L_ambient.rgb + L_hemi_color.rgb);
-}
-
-float sample_reflections_weight(float dirt_factor, float3 w_pos, float3 w_nrm, float lum, bool see_through)
-{
-    float angle_factor = smoothstep(0, 0.03, (dot(normalize(w_pos - eye_position), normalize(w_nrm)) + 1) / 2);
-    if (!see_through)
-    {
-        angle_factor = lerp(1, angle_factor, m_hud_params.x);
-    }
-    return angle_factor * smoothstep(0, 1, lum) * pow(1 - dirt_factor, 10) * REFLECTIONS_FACTOR;
 }
 
 float3 sample_specular(float2 tc, float parallax_factor, float fov_factor, float specular_factor, float dirt_factor, float3x3 TBNw_inv, float3 w_pos, float3 w_nrm,
@@ -925,16 +903,11 @@ float4 main(vf I) : SV_Target
         back = apply_nvg(scope_tc, back);
     }
 
-    // Reflections
+    // Glass highlight colours (specular)
     float3 layer1_color = HSVtoRGB(float3(REFLECTION_HUE, 0.2, 1));
     float3 layer2_color = HSVtoRGB(float3(REFLECTION_HUE - 0.1, 0.9, 1));
     float3 layer3_color = HSVtoRGB(float3(REFLECTION_HUE + 0.1, 0.5, 1));
 
-    float4 reflections;
-    reflections.a = sample_reflections_weight(dirt.a, I.w_P, I.w_N, lum, SETTING(SETTINGS, ST_SEE_THROUGH));
-    reflections.rgb = sample_reflections(lens_tc, 0, 1, dirt.a, TBNw_inv, I.w_P, I.w_N, lum) * layer1_color;
-    reflections.rgb += sample_reflections(lens_tc, 100, 2, dirt.a, TBNw_inv, I.w_P, I.w_N, lum) * layer2_color;
-    reflections.rgb += sample_reflections(lens_tc, 40, -3, dirt.a, TBNw_inv, I.w_P, I.w_N, lum) * layer3_color;
 
     // Specular
     float3 specular = sample_specular(lens_tc, 0, 1, SPECULAR_FACTOR, dirt.a, TBNw_inv, I.w_P, I.w_N, SETTING(SETTINGS, ST_SEE_THROUGH)) * layer1_color;
@@ -993,7 +966,6 @@ float4 main(vf I) : SV_Target
         }
     }
     final_scope_2 = rgba_blend(final_scope_2, zoom_switch_shadow);
-    final_scope_2 = rgba_blend(final_scope_2, reflections);
 
     float4 final_scope_3 = float4(0, 0, 0, 0);
     final_scope_3 = rgba_blend(final_scope_3, dirt);

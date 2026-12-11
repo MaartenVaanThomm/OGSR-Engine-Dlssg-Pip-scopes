@@ -15,7 +15,6 @@
 #include "thermal_utils.h"
 #include "pip_eyecup.h"
 
-#define REFLECTIONS_FACTOR 0 // 0.25
 #define SPECULAR_FACTOR 4.0
 
 #define PI 3.1415926
@@ -48,7 +47,6 @@ Texture2D s_main_scene;
 Texture2D s_inside;
 Texture2D s_dirt;
 Texture2D s_heat_map;
-TextureCube s_reflection;
 Texture2D s_bezel;
 Texture2D s_bezel_bump;
 
@@ -249,11 +247,8 @@ float current_lum()
 #include "pip_optics_config.h"
 
 // [PiP okular v3] dynamiczny cien zrenicy (mozna nadpisac w pip_optics_config.h)
-#ifndef PIP_PUPIL_RINGS
-#define PIP_PUPIL_RINGS 5.0 // ile przeslon (ryflowania) tubusa widac w cieniu
-#endif
-#ifndef PIP_PUPIL_RING_LIGHT
-#define PIP_PUPIL_RING_LIGHT 0.70 // jasnosc krawedzi przeslon (0 = gladka czarna scianka)
+#ifndef PIP_PUPIL_WALL_LIGHT
+#define PIP_PUPIL_WALL_LIGHT 0.10 // [PiP okular v7] how much the dark inside of the scope past the exit-pupil edge is lit by the eyecup rubber (0 = pure black)
 #endif
 #ifndef PIP_SCOPE_TRANSMISSION
 #define PIP_SCOPE_TRANSMISSION 0.90 // [PiP okular v5] ile swiatla przepuszcza luneta (0.90 = 90%); tylko obraz swiata, bez siatki i termo/noktowizji
@@ -405,26 +400,6 @@ float4 sample_specular(float3 pnt, float3 normal, float3 light_direction)
 {
     float w = pow(abs(dot(normalize(pnt + light_direction), normal)), 1024);
     return float4(L_sun_color.rgb * w, w);
-}
-
-float3 sample_reflections(float2 tc, float parallax_factor, float fov_factor, float dirt_factor, float3x3 TBNw_inv, float3 w_pos, float3 w_nrm, float lum)
-{
-    float3 normalmap = float3(tc - 0.5, 1);
-    normalmap.xy *= fov_factor;
-    float3 lensnormal = normalize(float3(dot(normalmap, TBNw_inv[0]), dot(normalmap, TBNw_inv[1]), dot(normalmap, TBNw_inv[2])));
-
-    float3 reflections = s_reflection.SampleLevel(smp_base, reflect(normalize(normalize(w_pos - eye_position) - normalize(w_nrm) * parallax_factor), lensnormal), 0).rgb;
-    return reflections * normalize(0.3 + L_ambient.rgb + L_hemi_color.rgb);
-}
-
-float sample_reflections_weight(float dirt_factor, float3 w_pos, float3 w_nrm, float lum, bool see_through)
-{
-    float angle_factor = smoothstep(0, 0.03, (dot(normalize(w_pos - eye_position), normalize(w_nrm)) + 1) / 2);
-    if (!see_through)
-    {
-        angle_factor = lerp(1, angle_factor, m_hud_params.x);
-    }
-    return angle_factor * smoothstep(0, 1, lum) * pow(1 - dirt_factor, 10) * REFLECTIONS_FACTOR;
 }
 
 float3 sample_specular(float2 tc, float parallax_factor, float fov_factor, float specular_factor, float dirt_factor, float3x3 TBNw_inv, float3 w_pos, float3 w_nrm,
@@ -668,34 +643,6 @@ float3 render_susat_funnel(
 
     return col;
 }
-// [PiP okular v3] Cien zrenicy wyjsciowej jak przy patrzeniu w rure: krawedz okularu to okrag |q| = 1,
-// krawedz pola widzenia to okrag |q - s| = 1 (s z silnika: oko zeszlo z osi). Przeslona na glebokosci t
-// (0 = okular, 1 = krawedz pola) lezy na okregu |q - t*s| = 1. t < 1: widac scianke tubusa, t >= 1: obraz.
-float pip_pupil_depth(float2 q, float2 s)
-{
-    float ss = dot(s, s);
-    if (ss < 1e-6)
-        return 1.0;
-    float qs = dot(q, s);
-    return (qs + sqrt(max(qs * qs + ss * (1.0 - dot(q, q)), 0.0))) / ss;
-}
-
-// Matowa czarna scianka tubusa z przeslonami. Swiatlo: prawdziwa guma muszli obok szkla (zero w nocy),
-// dolna scianka (patrzy w gore) jasniejsza, glebiej ciemniej, odrobina swiatla z pola widzenia przy jego brzegu.
-float3 pip_pupil_wall(float t, float ring_fw, float up, float3 ref_col, float3 img_col)
-{
-    float ph = t * PIP_PUPIL_RINGS;
-    float f = frac(ph);
-    float aa = saturate(1.25 - ring_fw * 1.1); // przeslony ciensze niz ok. piksel -> gladka scianka bez migotania
-    float w0 = 0.08 + ring_fw;
-    float lip = smoothstep(0.0, w0, f) * (1.0 - smoothstep(w0 + 0.05, w0 + 0.30, f)); // krawedz przeslony zwrocona do oka
-    float groove = 1.0 - 0.5 * smoothstep(0.30, 0.95, f); // matowy rowek za krawedzia
-    float depth = lerp(1.0, 0.28, t);
-    float base = (0.12 + 0.14 * up) * depth * lerp(0.78, groove, aa);
-    float3 col = ref_col * (base + PIP_PUPIL_RING_LIGHT * lip * aa * depth * (0.55 + 0.45 * up));
-    col += img_col * (0.10 * t * t * t);
-    return col;
-}
 
 float4 main(vf I) : SV_Target
 {
@@ -743,7 +690,7 @@ float4 main(vf I) : SV_Target
     // [PiP eyecup] silnik powieksza prawdziwa muszle oczna modelu: bez malowanej obreczy, szklo do outer_lim
     bool eyecup3d = pip_eyecup_active() && (pip_lens_scale > 1.001);
     // [PiP okular v3] dynamiczny cien zrenicy zamiast statycznego lejka (r_3dss_pip_pupil > 0)
-    bool pupil3d = eyecup3d && (pip_eyecup_p.z > 0.5);
+    bool pupil3d = eyecup3d && (pip_eyecup_p.w > 0.0); // [v7] w = edge width, 0 = shadow off
     if (pip_lens_scale > 1.001)
     {
         // Outer authentic SUSAT rim wall (0.25 * R3D, synced with 3dss_reticle_susat.gs - unchanged!)
@@ -781,10 +728,8 @@ float4 main(vf I) : SV_Target
     float seam_aa_outer = max(fwidth(r_mesh), 0.0005);
     float seam_aa_inner = max(fwidth(r_glass), 0.0005);
 
-    // [PiP okular v3] glebokosc w tubusie dla cienia zrenicy i jej pochodna - przed kazdym wczesnym wyjsciem
+    // glass position for the exit-pupil shadow (1 = glass radius)
     float2 pupil_q = (lens_tc - 0.5) * 2.0;
-    float pupil_t = pupil3d ? pip_pupil_depth(pupil_q, pip_eyecup_p.xy) : 1.0;
-    float pupil_ring_fw = fwidth(saturate(pupil_t) * PIP_PUPIL_RINGS);
 #if SCOPE_PRECISION_MODE
     float3x3 TBN = float3x3(I.v_T + 0.0039, I.v_B + 0.0039, I.v_N);
 #else
@@ -1180,16 +1125,11 @@ float4 main(vf I) : SV_Target
         back = apply_nvg(scope_tc, back);
     }
 
-    // Reflections
+    // Glass highlight colours (specular)
     float3 layer1_color = HSVtoRGB(float3(REFLECTION_HUE, 0.2, 1));
     float3 layer2_color = HSVtoRGB(float3(REFLECTION_HUE - 0.1, 0.9, 1));
     float3 layer3_color = HSVtoRGB(float3(REFLECTION_HUE + 0.1, 0.5, 1));
 
-    float4 reflections;
-    reflections.a = sample_reflections_weight(dirt.a, I.w_P, I.w_N, lum, SETTING(SETTINGS, ST_SEE_THROUGH));
-    reflections.rgb = sample_reflections(lens_tc, 0, 1, dirt.a, TBNw_inv, I.w_P, I.w_N, lum) * layer1_color;
-    reflections.rgb += sample_reflections(lens_tc, 100, 2, dirt.a, TBNw_inv, I.w_P, I.w_N, lum) * layer2_color;
-    reflections.rgb += sample_reflections(lens_tc, 40, -3, dirt.a, TBNw_inv, I.w_P, I.w_N, lum) * layer3_color;
 
     // Specular
     float3 specular = sample_specular(lens_tc, 0, 1, SPECULAR_FACTOR, dirt.a, TBNw_inv, I.w_P, I.w_N, SETTING(SETTINGS, ST_SEE_THROUGH)) * layer1_color;
@@ -1248,7 +1188,6 @@ float4 main(vf I) : SV_Target
         }
     }
     final_scope_2 = rgba_blend(final_scope_2, zoom_switch_shadow);
-    final_scope_2 = rgba_blend(final_scope_2, reflections);
 
     float4 final_scope_3 = float4(0, 0, 0, 0);
     final_scope_3 = rgba_blend(final_scope_3, dirt);
@@ -1270,16 +1209,18 @@ float4 main(vf I) : SV_Target
     }
     final_scope = lerp(final_scope, final_scope_2.rgb, final_scope_2.a);
 
-    // [PiP okular v3] dynamiczny cien zrenicy: przyciemniony brzeg pola i wewnetrzna scianka tubusa z przeslonami.
-    // Pod spodem zostaja obraz i siatka; brud i odblaski szkla okularu (nizej) leza na wierzchu.
+    // [PiP okular v7] exit-pupil shadow. Underneath stay the image and the reticle; dirt and glass highlights (below) lie on top.
     if (pupil3d)
     {
-        // [v5] polcien na zewnatrz krawedzi pola, szerokosc pip_eyecup_p.w (r_3dss_pip_pupil_soft); ta sama funkcja co
-        // pec_pupil_alpha w silniku, wiec procent zakrycia z silnika to dokladnie zakryta czesc szkla
-        float pupil_x = saturate((length(pupil_q - pip_eyecup_p.xy) - 1.0) / max(pip_eyecup_p.w, 1e-3));
+        // [v7] exit-pupil eyebox (engine: pec_update_view, Include/pip_dlssg_math.h): m = |q * a + b| in exit-pupil radii,
+        // seen below 1, dark from 1 + edge (pip_eyecup_p.w), the same smootherstep as pipdlssg::EyeboxDarkness
+        float pupil_m = length(pupil_q * pip_eyecup_p.z + pip_eyecup_p.xy);
+        float pupil_x = saturate((pupil_m - 1.0) / max(pip_eyecup_p.w, 1e-3));
         float pupil_a = pupil_x * pupil_x * pupil_x * (pupil_x * (pupil_x * 6.0 - 15.0) + 10.0);
         if (pupil_a > 0.001)
         {
+            // past the edge the eye sees the dark inside of the scope, faintly lit by the eyecup rubber next to the glass;
+            // the lower wall (facing up) a bit brighter, black further from the edge
             float3 pupil_ref = sample_real_housing_light(screen_tc_pre, I.tc0, max(r_mesh, 1e-4), outer_lim, body_dx, body_dy);
             float pupil_up = 0.5;
             if (abs(lg_det) > 1e-14)
@@ -1287,9 +1228,8 @@ float4 main(vf I) : SV_Target
                 float2 q_px = lg_pixels(pupil_q, lg_a, lg_b, lg_det);
                 pupil_up = saturate(0.5 + 0.5 * q_px.y / max(length(q_px), 1e-5)); // +y ekranu w dol: dolna scianka patrzy w gore
             }
-            float3 wall = pip_pupil_wall(saturate(pupil_t), pupil_ring_fw, pupil_up, pupil_ref, final_scope);
-            // [v5] przy pelnym zacmieniu scianka tubusa gasnie do czerni (oko widzi juz tylko ciemnosc), cien kryje w 100%
-            wall *= 1.0 - smoothstep(1.5, 2.0 + pip_eyecup_p.w, length(pip_eyecup_p.xy));
+            float3 wall = pupil_ref * (PIP_PUPIL_WALL_LIGHT * (0.6 + 0.8 * pupil_up));
+            wall *= 1.0 - smoothstep(1.0, 2.0, pupil_m - pip_eyecup_p.w);
             final_scope = lerp(final_scope, wall, pupil_a);
         }
     }

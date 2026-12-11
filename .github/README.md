@@ -4,7 +4,7 @@
 >
 > **What it adds**
 > * **True picture-in-picture 3D scopes** for weapons that use Shader 3D Scopes: the lens shows a real second render of the scene at the scope's magnification, while the rest of the screen stays at normal FOV. The scope body and weapon around the lens stay real 3D geometry.
-> * **3D eyecup and exit pupil**: the scope's own rubber eyecup and body grow together with the enlarged glass (SUSAT and PSO lenses), and a dynamic exit pupil shadow reacts to turning and moving.
+> * **3D eyecup and exit pupil**: the scope's own rubber eyecup and body grow together with the enlarged glass (SUSAT and PSO lenses), and an exit-pupil eyebox darkens the glass or narrows it to a tunnel when the eye leaves the exit pupil, driven by the real weapon position and head motion.
 > * **NVIDIA DLSS Frame Generation (DLSS-G)** in the DX11 renderer, through a D3D11 to D3D12 bridge with its own frame pacer. It is tuned and tested in 2x mode.
 > * **ImmersionMotion**: camera and HUD weapon spring motion with a clean unswayed hip-fire shot ray, a still camera while aiming, and reduced weapon sway inside PiP scopes. See [ImmersionMotion](PIP_DLSSG.md#immersionmotion).
 >
