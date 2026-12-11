@@ -489,7 +489,7 @@ void OnFrame()
         return;
     run.frame = {};
     run.pendingFrame = true;
-    if (FlashFrame())
+    if (run.frames < FlashFrames || now - run.firstPresent < std::chrono::milliseconds(100))
         run.frame.marker = "flash";
     else
         PlayFrame(run);
@@ -510,8 +510,7 @@ void OnLevelUnload(CLevel& level)
 
 bool FlashFrame()
 {
-    return Recording() && (replay->frames < FlashFrames ||
-        Clock::now() - replay->firstPresent < std::chrono::milliseconds(100));
+    return Recording() && replay->frame.marker == "flash";
 }
 
 void OnPresentedFrame()
