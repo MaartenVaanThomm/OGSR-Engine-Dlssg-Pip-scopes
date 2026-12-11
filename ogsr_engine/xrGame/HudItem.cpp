@@ -513,7 +513,8 @@ bool CHudItem::TryPlayAnimIdle()
     {
         if (auto pActor = smart_cast<CActor*>(object().H_Parent()))
         {
-            const u32 State = pActor->get_state();
+            extern bool g_attach_pose_active;
+            const u32 State = g_attach_pose_active ? (pActor->get_state() & ~mcSprint) : pActor->get_state();
             if (State & mcSprint)
             {
                 if (!SprintType)
@@ -526,6 +527,11 @@ bool CHudItem::TryPlayAnimIdle()
             }
             else if (SprintType)
             {
+                if (g_attach_pose_active)
+                {
+                    SprintType = false;
+                    return false;
+                }
                 SwitchState(eSprintEnd);
                 return true;
             }
@@ -749,8 +755,10 @@ void CHudItem::UpdateCollision(Fmatrix& trans)
     auto curr_offs = Fvector{}.mul(m_nearwall_target_hud_offset, dist_coef), curr_rot = Fvector{}.mul(m_nearwall_target_hud_rotate, dist_coef);
 
     // Плавный переход между смещением от коллизии и прицеливания
-    curr_offs.mul(!IsZoomed());
-    curr_rot.mul(!IsZoomed());
+    extern bool g_attach_pose_active;
+    const bool suppress_nw = IsZoomed() || g_attach_pose_active;
+    curr_offs.mul(!suppress_nw);
+    curr_rot.mul(!suppress_nw);
 
     //auto wpn = smart_cast<CWeapon*>(this);
     //curr_offs.mul(wpn && !wpn->LoweredActive);
