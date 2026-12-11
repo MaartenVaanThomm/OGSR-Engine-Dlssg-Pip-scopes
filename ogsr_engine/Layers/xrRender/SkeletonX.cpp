@@ -877,7 +877,7 @@ struct SPecView
     Fvector2 cov_x{}, cov_v{}; // [v5] darkness from head motion: vector (length 0..1 = share of a fully dark glass, direction = eye offset in screen axes) and its velocity
     float info_cov_max{}, info_w_max{}, info_v_max{}, info_i_max{}; // [v5] szczyty dla r_3dss_pip_pupil_info
     float info_cov{}; // [v5] biezace zakrycie
-    float info_e{}, info_k{}, info_dist{}, info_rest{}; // [v7] eye offset [R], relief ratio, eye distance and rest distance [R]
+    float info_e{}, info_k{}, info_dist{}, info_rest{}; // [v8] eye offset from the axis [R], field radius, eye distance and rest distance [R]
     float log_until{-1.f}, log_t0{}; // [v7] r_3dss_pip_pupil_log: logging window end and its start time [s]
     float log_shots{}; // [v7] last seen shot counter (shader_exports "s3ds_pip_shot")
     Fvector cam_pos{}, cam_dir{}, cam_vel{}; // [v4] kamera z poprzedniej klatki
@@ -1289,16 +1289,17 @@ void pec_update_view()
     V.v[PEC_T] = g_pec_reg.t;
     V.v[PEC_B] = g_pec_reg.b;
 
-    // [v7] Exit-pupil eyebox (pipdlssg::Eyebox*, Include/pip_dlssg_math.h): a point of the glass is seen when the
-    // ray from it to the eye passes through the exit pupil. Everything is instant, without a spring: the smoothing
-    // is the weapon's own motion. Inputs:
-    //  - the real sideways eye offset from the glass axis and the real eye distance, both against their values at
-    //    full aim, remembered per scope model (rest). A weapon still on its way to the eye shows a tunnel, a weapon
-    //    pushed into the face shrinks it from the other side;
-    //  - camera turning and head movement as an extra eye offset in the direction the head moves relative to the
-    //    lagging weapon (r_3dss_pip_pupil_turn / _move); it rises in r_3dss_pip_pupil_attack and returns in
+    // [v8] Exit-pupil "tube" (pipdlssg::Tube*, Include/pip_dlssg_math.h): like looking into a tube, the image and the
+    // reticle fill a field circle that slides off centre when the eye leaves the scope axis; the uncovered part of
+    // the glass shows the dark inside of the scope. Everything is instant, without a spring: the smoothing is the
+    // weapon's own motion. Inputs:
+    //  - the real sideways eye offset from the glass axis against its value at full aim (rest, remembered per scope
+    //    model), times r_3dss_pip_pupil_shift -> image shift towards the eye's side;
+    //  - the real eye distance against rest -> the field circle shrinks (tunnel, r_3dss_pip_pupil_relief);
+    //  - camera turning and head movement as an extra shift in the direction the head moves relative to the lagging
+    //    weapon (r_3dss_pip_pupil_turn / _move); it rises in r_3dss_pip_pupil_attack and returns in
     //    r_3dss_pip_pupil_time.
-    // Units: glass radii R, glass axes u/v. Computed once per frame.
+    // Units: glass radii, glass axes u/v. Computed once per frame.
     if (V.pupil_frame != F)
     {
         const float strength = clampr(ps_r_3dss_pip_pupil, 0.f, 2.f);
@@ -1374,14 +1375,13 @@ void pec_update_view()
         }
         const bool rest_ok = cal && cal->rest_ok;
         const Fvector2 base = rest_ok ? cal->rest_e : Fvector2{0.f, 0.f};
-        const float k = pipdlssg::EyeboxReliefRatio(rest_ok ? cal->rest_d : 0.f, dist, clampr(ps_r_3dss_pip_pupil_relief, 0.f, 3.f),
-                                                    clampr(ps_r_3dss_pip_pupil_rest, 0.f, 0.5f));
-        const float pupil = clampr(ps_r_3dss_pip_pupil_exit, 0.05f, 1.5f);
+        const float field = pipdlssg::TubeFieldRadius(rest_ok ? cal->rest_d : 0.f, dist, clampr(ps_r_3dss_pip_pupil_relief, 0.f, 3.f));
+        const float gain = clampr(ps_r_3dss_pip_pupil_shift, 0.f, 5.f);
         const float edge = clampr(ps_r_3dss_pip_pupil_edge, 0.01f, 1.f);
 
         // Head motion as an eye offset. Intensity per source = (speed - threshold) / (speed of full darkness -
         // threshold); the sources add up as vectors, so the direction follows the motion. Darkness =
-        // limit * min(1, intensity)^curve, mapped between the offsets of the first dark point and a fully dark glass.
+        // limit * min(1, intensity)^curve; 1 = an image shift that leaves the whole glass dark.
         const bool spring = ps_r_3dss_pip_pupil_spring != 0;
         const float cap = clampr(ps_r_3dss_pip_pupil_cap, 0.f, 1.f);
         const float turn = clampr(ps_r_3dss_pip_pupil_turn, -3.f, 3.f);
@@ -1457,48 +1457,49 @@ void pec_update_view()
         }
         V.pupil_ok = true;
 
-        // eye offset in glass axes: real geometry against rest, plus the head-motion part converted from screen axes
-        float ex = (e.x - base.x) * strength, ey = (e.y - base.y) * strength;
-        const float full = pipdlssg::EyeboxOffsetFullDark(k, pupil, edge);
+        // Image shift in glass axes: the eye offset from the axis against rest, times r_3dss_pip_pupil_shift, plus the
+        // head-motion part converted from screen axes. The image goes towards the eye's side (far end of a tube),
+        // so the dark appears on the side the eye left.
+        const float full = pipdlssg::TubeShiftFullDark(field, edge);
+        float sx = (e.x - base.x) * gain * strength, sy = (e.y - base.y) * gain * strength;
         const float cl = _sqrt(V.cov_x.x * V.cov_x.x + V.cov_x.y * V.cov_x.y);
         if (cl > 1e-6f)
         {
-            const float first = pipdlssg::EyeboxOffsetFirstDark(k, pupil);
-            const float d = first + (full - first) * _min(cl, 1.f);
+            const float d = full * _min(cl, 1.f);
             const float ox = V.cov_x.x * (d / cl), oy = V.cov_x.y * (d / cl);
-            ex += ox * uv_.x + oy * uv_.y;
-            ey += ox * vv_.x + oy * vv_.y;
+            sx += ox * uv_.x + oy * uv_.y;
+            sy += ox * vv_.x + oy * vv_.y;
         }
-        const float el = _sqrt(ex * ex + ey * ey), e_lim = full + 0.5f; // beyond a fully dark glass nothing changes
-        if (el > e_lim)
+        const float sl = _sqrt(sx * sx + sy * sy); // beyond a fully dark glass nothing changes
+        if (sl > full)
         {
-            ex *= e_lim / el;
-            ey *= e_lim / el;
+            sx *= full / sl;
+            sy *= full / sl;
         }
 
-        const pipdlssg::EyeboxParams P = pipdlssg::EyeboxFromEye(ex, ey, k, pupil);
+        const pipdlssg::TubeParams P{sx, sy, field};
         if (strength > 0.001f)
-            V.pupil_p.set(P.bx, P.by, P.a, edge); // w > 0: shadow on (pip_eyecup.h)
+            V.pupil_p.set(sx, sy, field, edge); // w > 0: shadow on (pip_eyecup.h)
         else
             V.pupil_p.set(0.f, 0.f, 0.f, 0.f);
         V.pupil_frame = F;
 
         // r_3dss_pip_pupil_info: current state and peaks since the last check
-        V.info_cov = (strength > 0.001f) ? pipdlssg::EyeboxCoverage(P, edge, 16) : 0.f;
+        V.info_cov = (strength > 0.001f) ? pipdlssg::TubeCoverage(P, edge, 16) : 0.f;
         V.info_cov_max = _max(V.info_cov_max, V.info_cov);
         V.info_w_max = _max(V.info_w_max, w_deg);
         V.info_v_max = _max(V.info_v_max, v_ms);
         V.info_i_max = _max(V.info_i_max, il);
-        V.info_e = _sqrt(ex * ex + ey * ey);
-        V.info_k = k;
+        V.info_e = _sqrt((e.x - base.x) * (e.x - base.x) + (e.y - base.y) * (e.y - base.y));
+        V.info_k = field;
         V.info_dist = dist * invR;
         V.info_rest = rest_ok ? cal->rest_d * invR : 0.f;
 
         // r_3dss_pip_pupil_log: one line per frame for 1.5 s from the first PiP frame of an aim and 0.6 s after
         // each shot through the scope, to tune the shadow from real numbers. Columns: time since the window
-        // started [s], aim factor, eye offset used for the shadow (glass axes, R; geometry against rest +
-        // head motion) and its length, eye distance / rest distance, relief ratio k, dark part of the glass,
-        // head-motion part (0..1); "STRZAL" marks the frame a shot arrived.
+        // started [s], aim factor, image shift (glass axes, glass radii; eye geometry against rest + head motion)
+        // and its length, eye offset from the axis [R], eye distance / rest distance, field radius, dark part of
+        // the glass, head-motion part (0..1); "STRZAL" marks the frame a shot arrived.
         {
             const float now = Device.fTimeGlobal;
             const float shots = shader_exports.get_custom_params("s3ds_pip_shot").x;
@@ -1519,8 +1520,8 @@ void pec_update_view()
                     V.log_until = _max(V.log_until, now + 0.6f);
                 }
                 if (now <= V.log_until)
-                    Msg("[PiP log] t=%.3f aim=%.2f oko=%.3f,%.3f |%.3f| odl=%.3f k=%.3f ciemne=%.0f%% ruch=%.2f%s", now - V.log_t0, g_3dss_pip_aim_k, ex, ey,
-                        _sqrt(ex * ex + ey * ey), rest_ok ? dist / _max(cal->rest_d, EPS_S) : -1.f, k, V.info_cov * 100.f, cl, shot ? " STRZAL" : "");
+                    Msg("[PiP log] t=%.3f aim=%.2f obraz=%.3f,%.3f |%.3f| oko=%.3f odl=%.3f pole=%.2f ciemne=%.0f%% ruch=%.2f%s", now - V.log_t0, g_3dss_pip_aim_k, sx, sy,
+                        _sqrt(sx * sx + sy * sy), V.info_e, rest_ok ? dist / _max(cal->rest_d, EPS_S) : -1.f, field, V.info_cov * 100.f, cl, shot ? " STRZAL" : "");
             }
         }
     }
@@ -1680,10 +1681,10 @@ void PipEyecup_PupilInfo()
     SPecView& V = g_pec_view;
     Msg("[PiP okular] cien zrenicy: teraz %.0f%% | od ostatniego sprawdzenia: max %.0f%%, obrot max %.0f deg/s, ruch glowy max %.2f m/s, natezenie max %.2f",
         V.info_cov * 100.f, V.info_cov_max * 100.f, V.info_w_max, V.info_v_max, V.info_i_max);
-    Msg("[PiP okular] oko: przesuniecie %.3f R, odleglosc %.2f R (przy pelnym celowaniu %.2f R), stosunek eye relief %.3f",
+    Msg("[PiP okular] oko: przesuniecie od osi %.3f R, odleglosc %.2f R (przy pelnym celowaniu %.2f R), promien pola %.2f",
         V.info_e, V.info_dist, V.info_rest, V.info_k);
-    Msg("[PiP okular] zrenica %.2f R, krawedz %.2f, odleglosc x%.2f, oko za daleko o %.0f%% | obrot: od %.0f do %.0f deg/s (x%.2f) | ruch: od %.2f do %.2f m/s (x%.2f) | krzywa %.2f, narastanie %.2f s, powrot %.2f s, limit %.0f%%, sila %.2f, sprezyna %d",
-        ps_r_3dss_pip_pupil_exit, ps_r_3dss_pip_pupil_edge, ps_r_3dss_pip_pupil_relief, ps_r_3dss_pip_pupil_rest * 100.f, ps_r_3dss_pip_pupil_deadzone,
+    Msg("[PiP okular] przesuniecie obrazu x%.2f, krawedz %.2f, tunel x%.2f | obrot: od %.0f do %.0f deg/s (x%.2f) | ruch: od %.2f do %.2f m/s (x%.2f) | krzywa %.2f, narastanie %.2f s, powrot %.2f s, limit %.0f%%, sila %.2f, sprezyna %d",
+        ps_r_3dss_pip_pupil_shift, ps_r_3dss_pip_pupil_edge, ps_r_3dss_pip_pupil_relief, ps_r_3dss_pip_pupil_deadzone,
         ps_r_3dss_pip_pupil_full, ps_r_3dss_pip_pupil_turn, ps_r_3dss_pip_pupil_move_deadzone, ps_r_3dss_pip_pupil_move_full, ps_r_3dss_pip_pupil_move,
         ps_r_3dss_pip_pupil_curve, ps_r_3dss_pip_pupil_attack, ps_r_3dss_pip_pupil_time, ps_r_3dss_pip_pupil_cap * 100.f, ps_r_3dss_pip_pupil,
         ps_r_3dss_pip_pupil_spring);

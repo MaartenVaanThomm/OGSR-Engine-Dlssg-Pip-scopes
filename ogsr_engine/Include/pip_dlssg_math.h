@@ -195,64 +195,44 @@ inline bool ScopeAxisOffsets(const Vec3f& dirCam, float p11, float p22, float ta
 }
 
 // ---------------------------------------------------------------------------------------------
-// Exit-pupil eyebox (SkeletonX.cpp pec_update_view, shaders 3dss_reticle_pso.ps / 3dss_reticle_susat.ps)
+// Exit-pupil "tube" (SkeletonX.cpp pec_update_view, shaders 3dss_reticle_pso.ps / 3dss_reticle_susat.ps)
 // ---------------------------------------------------------------------------------------------
 //
-// Lens units: 1 = radius of the eyepiece glass. The exit pupil is a disk of radius `pupil` on the lens
-// axis, at the eye relief in front of the glass. A point q of the glass (|q| <= 1) is seen when the ray
-// from q to the eye passes through that disk. With the eye at lateral offset e from the axis and k =
-// eye relief / eye distance, the ray crosses the pupil plane at q * (1 - k) + e * k, so the point is seen
-// when |q * (1 - k) + e * k| < pupil. Consequences: with the eye at the right distance (k = 1) a sideways
-// eye offset dims the whole glass at once; slightly off, the seen area is a large circle whose almost
-// straight edge sweeps across the glass; far off (weapon still on its way to the eye, or kicked into the
-// face) the seen area shrinks to a tunnel.
-//
-// The shader evaluates m(q) = |q * a + b| with a = (1 - k) / pupil and b = e * k / pupil: seen when
-// m < 1, dark from m = 1 + edge on (edge in units of the pupil radius).
+// Lens units: 1 = radius of the eyepiece glass, q = position on the glass. Looking into a scope is like
+// looking into a tube: the image (with the reticle, which sits inside the scope) fills a field circle of
+// radius `field` centred at `shift`; outside it the eye sees the dark inside of the scope. The image and the
+// reticle move with the shift, so an eye that leaves the axis sees the picture slide off centre and the
+// dark appear on the side it left. The shift follows the eye offset from the lens axis (towards the eye's
+// side, as the far end of a tube does) and head motion; the field circle shrinks when the eye distance
+// leaves its value at full aim (tunnel).
 
-struct EyeboxParams
+struct TubeParams
 {
-    float a{};
-    float bx{}, by{};
+    float dx{}, dy{}; // image / field-circle shift [lens radii]
+    float field{1.f}; // field-circle radius [lens radii]
 };
 
-constexpr float kEyeboxReliefMin = 0.2f, kEyeboxReliefMax = 5.f;
-
-// k = eye relief / eye distance. restDist is the eye distance at full aim (the eye relief the weapon is
-// set up for), dist the current one; gain scales how much a distance change counts; restError puts the
-// eye that much farther than the ideal relief at rest (0.1 = 10%), so a sideways offset makes a sweeping
-// edge instead of a uniform dimming. Returns 1 / (1 + restError) when the distances are not usable.
-inline float EyeboxReliefRatio(float restDist, float dist, float gain, float restError)
+// Field radius from the eye distance: 1 at the distance of full aim, 1 / (1 + 8 * relief * |dist/rest - 1|)
+// otherwise (relief 1: 7% closer -> 0.64). 1 when the distances are not usable.
+inline float TubeFieldRadius(float restDist, float dist, float relief)
 {
-    const float rest = 1.f / (1.f + (std::max)(restError, 0.f));
     if (!(restDist > 1e-5f) || !(dist > 1e-5f))
-        return rest;
-    const float k = (1.f + (restDist / dist - 1.f) * gain) * rest;
-    return (std::min)((std::max)(k, kEyeboxReliefMin), kEyeboxReliefMax);
+        return 1.f;
+    const float dev = std::fabs(dist / restDist - 1.f);
+    return 1.f / (1.f + 8.f * (std::max)(relief, 0.f) * dev);
 }
 
-inline EyeboxParams EyeboxFromEye(float ex, float ey, float k, float pupil)
+// 0 = image, 1 = dark; smootherstep from the field edge outwards over `edge` (the same curve as the shader).
+inline float TubeDarkness(const TubeParams& p, float qx, float qy, float edge)
 {
-    const float p = (std::max)(pupil, 1e-3f);
-    return EyeboxParams{(1.f - k) / p, ex * k / p, ey * k / p};
-}
-
-inline float EyeboxMetric(const EyeboxParams& p, float qx, float qy)
-{
-    const float x = qx * p.a + p.bx, y = qy * p.a + p.by;
-    return std::sqrt(x * x + y * y);
-}
-
-// 0 = seen, 1 = dark; smootherstep from m = 1 to m = 1 + edge (the same curve as the shader).
-inline float EyeboxDarkness(float m, float edge)
-{
-    float x = (m - 1.f) / (std::max)(edge, 1e-3f);
-    x = (std::min)((std::max)(x, 0.f), 1.f);
-    return x * x * x * (x * (x * 6.f - 15.f) + 10.f);
+    const float x = qx - p.dx, y = qy - p.dy;
+    float t = (std::sqrt(x * x + y * y) - p.field) / (std::max)(edge, 1e-3f);
+    t = (std::min)((std::max)(t, 0.f), 1.f);
+    return t * t * t * (t * (t * 6.f - 15.f) + 10.f);
 }
 
 // Dark part of the glass (0..1), sampled on an n x n grid over the unit disk.
-inline float EyeboxCoverage(const EyeboxParams& p, float edge, int n)
+inline float TubeCoverage(const TubeParams& p, float edge, int n)
 {
     n = (std::max)(n, 2);
     float acc = 0.f;
@@ -264,23 +244,16 @@ inline float EyeboxCoverage(const EyeboxParams& p, float edge, int n)
             const float qy = -1.f + (2.f * float(j) + 1.f) / float(n);
             if (qx * qx + qy * qy > 1.f)
                 continue;
-            acc += EyeboxDarkness(EyeboxMetric(p, qx, qy), edge);
+            acc += TubeDarkness(p, qx, qy, edge);
             ++cnt;
         }
     return cnt ? acc / float(cnt) : 0.f;
 }
 
-// Sideways eye offset [lens units] at which the first point of the glass starts to darken (0 when the
-// glass already shows a tunnel with the eye on the axis) ...
-inline float EyeboxOffsetFirstDark(float k, float pupil)
+// Shift at which the field circle has fully left the glass (whole glass dark).
+inline float TubeShiftFullDark(float field, float edge)
 {
-    return (std::max)(pupil - std::fabs(1.f - k), 0.f) / (std::max)(k, 1e-3f);
-}
-
-// ... and at which the whole glass is dark.
-inline float EyeboxOffsetFullDark(float k, float pupil, float edge)
-{
-    return (pupil * (1.f + (std::max)(edge, 0.f)) + std::fabs(1.f - k)) / (std::max)(k, 1e-3f);
+    return 1.f + (std::max)(field, 0.f) + (std::max)(edge, 0.f);
 }
 
 // ---------------------------------------------------------------------------------------------

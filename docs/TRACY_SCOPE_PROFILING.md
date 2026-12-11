@@ -25,7 +25,7 @@
 
 Tracy nests CPU zones by thread/time, so #2's children (the inner `r2_calculate`, `Render`, lights zones) automatically appear under `pip_scope_pass` — no signature changes to `CalculateInternal` needed.
 
-**Skip `pec_update_view`** in the minimal set: it is guarded once-per-frame ([SkeletonX.cpp:1302](../ogsr_engine/Layers/xrRender/SkeletonX.cpp#L1302) `V.pupil_frame != F`), cost is a few transforms, a small spring sim and a 16x16 coverage sample for `r_3dss_pip_pupil_info`, independent of scene complexity. It will not answer "what does the scope cost" (that is the second scene render). Add a zone there later only if eye-cup tuning shows CPU spikes.
+**Skip `pec_update_view`** in the minimal set: it is guarded once-per-frame ([SkeletonX.cpp:1303](../ogsr_engine/Layers/xrRender/SkeletonX.cpp#L1303) `V.pupil_frame != F`), cost is a few transforms, a small spring sim and a 16x16 coverage sample for `r_3dss_pip_pupil_info`, independent of scene complexity. It will not answer "what does the scope cost" (that is the second scene render). Add a zone there later only if eye-cup tuning shows CPU spikes.
 
 **GPU (`TracyD3D11Zone`) — works fine with the bridge:**
 

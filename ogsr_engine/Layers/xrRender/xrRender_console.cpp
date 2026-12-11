@@ -111,13 +111,12 @@ float ps_r_3dss_pip_eyecup_body{1.0f};
 float ps_r_3dss_pip_lens_ramp{0.5f}; // [PiP okular v4] od jakiej czesci ruchu broni do oka dziala PiP i rosnie skala (0..0.95)
 int ps_r_3dss_pip_cfg{1}; // [PiP okular v3] 1 = wartosci z gamedata\config\pip_scopes.ltx dla broni, ktore tam sa
 float ps_r_3dss_pip_pupil{1.0f}; // [PiP okular v3] sila dynamicznego cienia zrenicy: mnozy przesuniecie oka (0 = wyl., wraca statyczny lejek)
-float ps_r_3dss_pip_pupil_exit{0.2f}; // [PiP okular v7] promien zrenicy wyjsciowej [promienie szkla]; mniejsza = czulsza na ruch oka
-float ps_r_3dss_pip_pupil_edge{0.1f}; // [PiP okular v7] szerokosc krawedzi cienia [czesc promienia zrenicy]
-float ps_r_3dss_pip_pupil_relief{1.0f}; // [PiP okular v7] ile liczy sie zmiana odleglosci oka od szkla (tunel); 0 = wcale
+float ps_r_3dss_pip_pupil_shift{1.6f}; // [PiP okular v8] przesuniecie obrazu w lunecie na kazdy promien szkla przesuniecia oka od osi (0 = obraz stoi)
+float ps_r_3dss_pip_pupil_edge{0.08f}; // [PiP okular v8] szerokosc krawedzi pola obrazu [promienie szkla]
+float ps_r_3dss_pip_pupil_relief{1.0f}; // [PiP okular v8] tunel: jak bardzo zmiana odleglosci oka od szkla zmniejsza pole obrazu; 0 = wcale
 int ps_r_3dss_pip_pupil_log{0}; // [PiP okular v7] 1 = zapis cienia klatka po klatce do logu: 1.5 s od wejscia w celowanie i 0.6 s po kazdym strzale
-float ps_r_3dss_pip_pupil_rest{0.1f}; // [PiP okular v7] o ile oko jest za daleko przy pelnym celowaniu (0.1 = 10%); 0 = boczne przesuniecie ciemni cale szklo naraz
 float ps_r_3dss_pip_pupil_time{0.2f}; // [PiP okular v4] w ile sekund cien od ruchu glowy wraca po ruchu
-float ps_r_3dss_pip_pupil_turn{1.0f}; // [PiP okular v4c] czulosc cienia na obrot kamery; > 0: cien po stronie obrotu, < 0: po przeciwnej
+float ps_r_3dss_pip_pupil_turn{1.0f}; // [PiP okular v8] czulosc na obrot kamery; > 0: obraz w strone obrotu, cien po przeciwnej; < 0: odwrotnie
 float ps_r_3dss_pip_pupil_move{1.0f}; // [PiP okular v4] czulosc cienia na ruch ciala (kucanie, kroki, skok, strafe)
 int ps_r_3dss_pip_pupil_spring{0}; // [PiP okular v4b] 0 = cien po jednej stronie i gasnie, 1 = sprezyna (odbicia na druga strone)
 float ps_r_3dss_pip_pupil_deadzone{5.f}; // [PiP okular v5] obrot [deg/s], od ktorego soczewka zaczyna sie decentrowac
@@ -1034,10 +1033,9 @@ void xrRender_initconsole()
     CMD2(CCC_PipScopeCfg, "r_3dss_pip_cfg_save", 1);
     CMD2(CCC_PipScopeCfg, "r_3dss_pip_cfg_reload", 2);
     CMD4(CCC_Float, "r_3dss_pip_pupil", &ps_r_3dss_pip_pupil, 0.f, 2.f);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_exit", &ps_r_3dss_pip_pupil_exit, 0.05f, 1.5f);
+    CMD4(CCC_Float, "r_3dss_pip_pupil_shift", &ps_r_3dss_pip_pupil_shift, 0.f, 5.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_edge", &ps_r_3dss_pip_pupil_edge, 0.01f, 1.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_relief", &ps_r_3dss_pip_pupil_relief, 0.f, 3.f);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_rest", &ps_r_3dss_pip_pupil_rest, 0.f, 0.5f);
     CMD4(CCC_Integer, "r_3dss_pip_pupil_log", &ps_r_3dss_pip_pupil_log, 0, 1);
     CMD4(CCC_Float, "r_3dss_pip_pupil_time", &ps_r_3dss_pip_pupil_time, 0.05f, 3.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_turn", &ps_r_3dss_pip_pupil_turn, -3.f, 3.f);

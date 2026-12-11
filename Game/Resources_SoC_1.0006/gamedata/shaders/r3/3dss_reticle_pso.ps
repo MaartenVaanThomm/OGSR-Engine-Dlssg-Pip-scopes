@@ -661,7 +661,7 @@ float4 main(vf I) : SV_Target
     // [PiP eyecup v6] silnik powieksza prawdziwa gumowa muszle PSO z modelu: bez malowanej gumy, szklo do outer_lim
     bool eyecup3d = pip_eyecup_active() && (pip_lens_scale > 1.001);
     // [PiP okular v6] dynamiczny cien zrenicy zamiast statycznego lejka (r_3dss_pip_pupil > 0)
-    bool pupil3d = eyecup3d && (pip_eyecup_p.w > 0.0); // [v7] w = edge width, 0 = shadow off
+    bool pupil3d = eyecup3d && (pip_eyecup_p.w > 0.0); // [v8] w = edge width, 0 = shadow off
 
     float funnel_active = 0.0;
     if (pip_lens_scale > 1.001)
@@ -703,6 +703,8 @@ float4 main(vf I) : SV_Target
 
     // glass position for the exit-pupil shadow (1 = glass radius)
     float2 pupil_q = (lens_tc - 0.5) * 2.0;
+    // [v8] exit-pupil tube: the image and the reticle slide inside the glass by pip_eyecup_p.xy (glass radii; 0 when off)
+    float2 tube_shift = pupil3d ? pip_eyecup_p.xy : float2(0, 0);
 #if SCOPE_PRECISION_MODE
     float3x3 TBN = float3x3(I.v_T + 0.0039, I.v_B + 0.0039, I.v_N);
 #else
@@ -849,8 +851,8 @@ float4 main(vf I) : SV_Target
     {
         float rigid_scale = clamp(orig_reticle_size / (1.0 + RETICLE_PROJECT / max(orig_eye_relief, 0.1)), 0.5, 2.5);
         float zoom_scale = (FFP || RETICLE_TYPE == RT_GIPERON) ? current_zoom : 1.0;
-        reticle_lens_tc = (lens_tc - 0.5) / rigid_scale + 0.5;
-        reticle_tc = (lens_tc - 0.5) / (rigid_scale * zoom_scale) + 0.5;
+        reticle_lens_tc = (lens_tc - 0.5 - tube_shift * 0.5) / rigid_scale + 0.5;
+        reticle_tc = (lens_tc - 0.5 - tube_shift * 0.5) / (rigid_scale * zoom_scale) + 0.5;
     }
     else
     {
@@ -998,6 +1000,9 @@ float4 main(vf I) : SV_Target
     // and look at the aim direction (xy) instead. All zero when off.
     if (s3ds_pip_params.y > 0.5)
         scope_tc += s3ds_pip_axis.xy - pip_res_scale * s3ds_pip_axis.zw / max(zoom, 0.01);
+    // [v8] exit-pupil tube: the image slides with the field circle; glass radii -> lens tc (x 0.5) -> screen pixels -> scope tc
+    if (pupil3d && abs(lg_det) > 1e-14)
+        scope_tc -= (pip_res_scale / max(zoom, 0.01)) * lg_pixels(tube_shift * 0.5, lg_a, lg_b, lg_det) * screen_res.zw;
 
     if (RETICLE_TYPE == RT_SPECTER)
     {
@@ -1184,10 +1189,10 @@ float4 main(vf I) : SV_Target
     // [PiP okular v7] exit-pupil shadow. Underneath stay the image and the reticle; dirt and glass highlights (below) lie on top.
     if (pupil3d)
     {
-        // [v7] exit-pupil eyebox (engine: pec_update_view, Include/pip_dlssg_math.h): m = |q * a + b| in exit-pupil radii,
-        // seen below 1, dark from 1 + edge (pip_eyecup_p.w), the same smootherstep as pipdlssg::EyeboxDarkness
-        float pupil_m = length(pupil_q * pip_eyecup_p.z + pip_eyecup_p.xy);
-        float pupil_x = saturate((pupil_m - 1.0) / max(pip_eyecup_p.w, 1e-3));
+        // [v8] exit-pupil tube (engine: pec_update_view, Include/pip_dlssg_math.h): the image fills the field circle of
+        // radius pip_eyecup_p.z around tube_shift; dark outside it over the edge width w (pipdlssg::TubeDarkness)
+        float tube_r = length(pupil_q - tube_shift);
+        float pupil_x = saturate((tube_r - pip_eyecup_p.z) / max(pip_eyecup_p.w, 1e-3));
         float pupil_a = pupil_x * pupil_x * pupil_x * (pupil_x * (pupil_x * 6.0 - 15.0) + 10.0);
         if (pupil_a > 0.001)
         {
@@ -1201,7 +1206,7 @@ float4 main(vf I) : SV_Target
                 pupil_up = saturate(0.5 + 0.5 * q_px.y / max(length(q_px), 1e-5)); // +y ekranu w dol: dolna scianka patrzy w gore
             }
             float3 wall = pupil_ref * (PIP_PUPIL_WALL_LIGHT * (0.6 + 0.8 * pupil_up));
-            wall *= 1.0 - smoothstep(1.0, 2.0, pupil_m - pip_eyecup_p.w);
+            wall *= 1.0 - smoothstep(0.0, 0.5, tube_r - pip_eyecup_p.z - pip_eyecup_p.w);
             final_scope = lerp(final_scope, wall, pupil_a);
         }
     }

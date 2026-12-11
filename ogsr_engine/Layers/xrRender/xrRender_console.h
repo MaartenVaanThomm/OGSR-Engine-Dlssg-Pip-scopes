@@ -47,11 +47,10 @@ extern float ps_r_3dss_pip_eyecup_body; // [PiP eyecup v2] 0 = tylko muszla (jak
 extern float ps_r_3dss_pip_lens_ramp; // [PiP okular v4] od jakiej czesci ruchu broni do oka dziala PiP i rosnie skala
 extern int ps_r_3dss_pip_cfg; // [PiP okular v3] config broni pip_scopes.ltx wl./wyl.
 extern float ps_r_3dss_pip_pupil; // [PiP okular v3] sila dynamicznego cienia zrenicy
-extern float ps_r_3dss_pip_pupil_exit; // [PiP okular v7] promien zrenicy wyjsciowej [promienie szkla]
-extern float ps_r_3dss_pip_pupil_edge; // [PiP okular v7] szerokosc krawedzi cienia [czesc promienia zrenicy]
-extern float ps_r_3dss_pip_pupil_relief; // [PiP okular v7] waga zmiany odleglosci oka (tunel)
+extern float ps_r_3dss_pip_pupil_shift; // [PiP okular v8] przesuniecie obrazu na promien szkla przesuniecia oka
+extern float ps_r_3dss_pip_pupil_edge; // [PiP okular v8] szerokosc krawedzi pola obrazu [promienie szkla]
+extern float ps_r_3dss_pip_pupil_relief; // [PiP okular v8] tunel od odleglosci oka
 extern int ps_r_3dss_pip_pupil_log; // [PiP okular v7] zapis cienia klatka po klatce do logu
-extern float ps_r_3dss_pip_pupil_rest; // [PiP okular v7] o ile oko jest za daleko przy pelnym celowaniu
 extern float ps_r_3dss_pip_pupil_time; // [PiP okular v4] czas powrotu cienia od ruchu glowy [s]
 extern float ps_r_3dss_pip_pupil_turn; // [PiP okular v4c] czulosc na obrot kamery (> 0: cien po stronie obrotu, < 0: po przeciwnej)
 extern float ps_r_3dss_pip_pupil_move; // [PiP okular v4] czulosc na ruch ciala

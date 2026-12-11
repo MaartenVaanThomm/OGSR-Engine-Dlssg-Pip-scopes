@@ -101,7 +101,8 @@ The script finds `cl.exe` through `vswhere` if it is not on `PATH`, builds `test
 | `PipFov` | scope view FOV = true optical zoom (`atan(tan(fov/2) / zoom)`), clamp to [2, base FOV] | `FovFromOpticalZoom`, `ClampScopeFov` |
 | `PipCfgStrings`, `PipCfgValidator`, `PipCfgShipped` | `pip_scopes.ltx` string helpers, a strict validator (unknown keys, ranges, duplicates), and the shipped `pip_scopes.ltx` itself | `ToLowerAscii`, `TrimLtx`, `tests/pip_cfg_check.h` |
 | `ShotAxis` | scope axis: shortest-arc turn, screen and PiP UV offsets, PiP half-FOV | `RotateByArc`, `ScopeAxisOffsets`, `PipHalfTan` |
-| `PupilEyebox` | exit-pupil eyebox: darkness curve, uniform dimming at the right eye distance, tunnel when far, mirrored side when too close, first/full dark offsets, relief ratio | `EyeboxReliefRatio`, `EyeboxFromEye`, `EyeboxMetric`, `EyeboxDarkness`, `EyeboxCoverage`, `EyeboxOffsetFirstDark`, `EyeboxOffsetFullDark` |
+| `PupilTube` | exit-pupil tube: centred field, shift uncovering the far side, edge curve, fully dark shift, field radius from the eye distance | `TubeFieldRadius`, `TubeDarkness`, `TubeCoverage`, `TubeShiftFullDark` |
+| `PipKick`, `PipAimIn` | shot kick impulse peaking at the requested size, recoil scale limits, aim-in lateral/depth factors | `CriticalImpulseForPeak`, `PipKickRecoilScale`, `PipAimInFactors` |
 
 How it works:
 
@@ -109,7 +110,7 @@ How it works:
 - `tests\mini_test.h` is a ~100-line framework (`TEST`, `CHECK`, `CHECK_EQ`, `CHECK_NEAR`); add a `tests\test_*.cpp` file and it is picked up automatically.
 - `PipCfgValidator` is intentionally stricter than the engine, which silently clamps out-of-range values (`Weapon.cpp`, `pip_cfg_load`). The engine's `CInifile` parser itself is not tested.
 
-Not covered (needs a GPU / the game): the frame pacer thread, fences and D3D12 interop, the PiP render passes and shaders, the per-frame pupil update in `SkeletonX.cpp` (`pec_update_view`; its eyebox math is covered by `PupilEyebox`). Candidate for the next extraction into the same header: the NGX retry backoff.
+Not covered (needs a GPU / the game): the frame pacer thread, fences and D3D12 interop, the PiP render passes and shaders, the per-frame pupil update in `SkeletonX.cpp` (`pec_update_view`; its tube math is covered by `PupilTube`). Candidate for the next extraction into the same header: the NGX retry backoff.
 
 ## 6. Human scope test
 

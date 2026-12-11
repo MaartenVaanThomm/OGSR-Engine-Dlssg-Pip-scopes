@@ -72,29 +72,28 @@ Shader routing in `3dss.s` goes by lens texture name: `susat` → `3dss_reticle_
 
 ### Exit pupil shadow
 
-PSO and SUSAT lenses only. The shadow is an exit-pupil eyebox: a point of the glass is seen when the ray from it to the eye passes through the exit pupil, a small disk on the lens axis at the eye relief. With the eye at the right distance a sideways offset dims the whole glass at once; slightly off, an almost straight edge sweeps across the glass; far off, only a tunnel is left. It is driven, without delay, by the real eye position against the lens (sideways offset and distance, both relative to their values at full aim, remembered per scope model) plus an extra sideways offset from camera turning and head movement. Formula and limits: `Eyebox*` in `ogsr_engine/Include/pip_dlssg_math.h`.
+PSO and SUSAT lenses only. The shadow works like looking into a tube: the image and the reticle fill a field circle that slides off centre inside the glass when the eye leaves the scope axis, and the uncovered part shows the dark inside of the scope. The slide follows, without delay, the real sideways eye offset from the lens axis (relative to its value at full aim, remembered per scope model; the image goes towards the eye's side, the dark appears on the side the eye left) plus an extra offset from camera turning and head movement. When the eye distance leaves its value at full aim (aim-in, shot kick) the field circle shrinks into a tunnel. Formula: `Tube*` in `ogsr_engine/Include/pip_dlssg_math.h`.
 
 | Command | Range | Default | Meaning |
 | :--- | :--- | :--- | :--- |
-| `r_3dss_pip_pupil` | 0 to 2 | 1 | Strength: scales the eye offset (0 = off, the static PSO/SUSAT funnel returns) |
-| `r_3dss_pip_pupil_exit` | 0.05 to 1.5 | 0.2 | Exit pupil radius, in glass radii; smaller = more sensitive to eye movement |
-| `r_3dss_pip_pupil_edge` | 0.01 to 1 | 0.1 | Edge width, as a part of the exit pupil radius |
-| `r_3dss_pip_pupil_relief` | 0 to 3 | 1 | How much a change of the eye distance counts (tunnel); 0 = ignored |
-| `r_3dss_pip_pupil_rest` | 0 to 0.5 | 0.1 | How much too far the eye sits at full aim (0.1 = 10%); 0 = a sideways offset dims the whole glass at once |
-| `r_3dss_pip_pupil_deadzone` | 0 to 180 | 5 | Turn speed (deg/s) at which the head-motion offset starts |
+| `r_3dss_pip_pupil` | 0 to 2 | 1 | Strength: scales the image shift (0 = off, the static PSO/SUSAT funnel returns) |
+| `r_3dss_pip_pupil_shift` | 0 to 5 | 1.6 | Image shift, in glass radii, per glass radius of eye offset from the axis (0 = the image stays, head motion only) |
+| `r_3dss_pip_pupil_edge` | 0.01 to 1 | 0.08 | Width of the image edge, in glass radii |
+| `r_3dss_pip_pupil_relief` | 0 to 3 | 1 | Tunnel: field radius = 1 / (1 + 8 * relief * eye distance change); 0 = no tunnel |
+| `r_3dss_pip_pupil_deadzone` | 0 to 180 | 5 | Turn speed (deg/s) at which the head-motion shift starts |
 | `r_3dss_pip_pupil_full` | 10 to 2000 | 120 | Turn speed (deg/s) giving a fully dark glass |
-| `r_3dss_pip_pupil_turn` | -3 to 3 | 1 | Turn sensitivity; positive = shadow on the side of the turn, negative = opposite |
-| `r_3dss_pip_pupil_move` | 0 to 3 | 1 | Head movement sensitivity; the shadow appears on the side the head moves to |
-| `r_3dss_pip_pupil_move_deadzone` / `_move_full` | 0 to 10 / 0.1 to 30 | 0.6 / 6 | Head speed (m/s) where the head-motion offset starts / gives a fully dark glass |
+| `r_3dss_pip_pupil_turn` | -3 to 3 | 1 | Turn sensitivity; positive = image towards the turn, dark on the other side; negative = the opposite |
+| `r_3dss_pip_pupil_move` | 0 to 3 | 1 | Head movement sensitivity; the image goes with the head, the dark appears on the other side |
+| `r_3dss_pip_pupil_move_deadzone` / `_move_full` | 0 to 10 / 0.1 to 30 | 0.6 / 6 | Head speed (m/s) where the head-motion shift starts / gives a fully dark glass |
 | `r_3dss_pip_pupil_curve` | 0.2 to 4 | 1 | Darkness = intensity^curve |
-| `r_3dss_pip_pupil_attack` | 0 to 1 | 0 | Rise time of the head-motion offset, s |
-| `r_3dss_pip_pupil_time` | 0.05 to 3 | 0.2 | Return time of the head-motion offset, s |
+| `r_3dss_pip_pupil_attack` | 0 to 1 | 0 | Rise time of the head-motion shift, s |
+| `r_3dss_pip_pupil_time` | 0.05 to 3 | 0.2 | Return time of the head-motion shift, s |
 | `r_3dss_pip_pupil_spring` | 0 or 1 | 0 | 1 = the return overshoots to the other side |
 | `r_3dss_pip_pupil_cap` | 0 to 1 | 1 | Maximum darkness from head motion |
-| `r_3dss_pip_pupil_info` | | | Prints dark share of the glass (now and peak), eye offset, eye distance, rest distance and relief ratio |
-| `r_3dss_pip_pupil_log` | 0 or 1 | 0 | 1 = one log line per frame for 1.5 s from the first PiP frame of an aim and 0.6 s after each shot through the scope: time, aim factor, eye offset, eye distance / rest distance, relief ratio, dark share, head-motion part; `STRZAL` marks a shot |
+| `r_3dss_pip_pupil_info` | | | Prints dark share of the glass (now and peak), eye offset from the axis, eye distance, rest distance and field radius |
+| `r_3dss_pip_pupil_log` | 0 or 1 | 0 | 1 = one log line per frame for 1.5 s from the first PiP frame of an aim and 0.6 s after each shot through the scope: time, aim factor, image shift, eye offset, eye distance / rest distance, field radius, dark share, head-motion part; `STRZAL` marks a shot |
 
-Sources: `ogsr_engine/Layers/xrRender/xrRender_console.cpp:113-129` (values), `:1035-1053` (commands); `pec_update_view` in `ogsr_engine/Layers/xrRender/SkeletonX.cpp:1256`. The PiP image (and with it the shadow) starts at `r_3dss_pip_lens_ramp` of the raise-to-eye motion, so a lower value shows more of the approach.
+Sources: `ogsr_engine/Layers/xrRender/xrRender_console.cpp:113-128` (values), `:1035-1051` (commands); `pec_update_view` in `ogsr_engine/Layers/xrRender/SkeletonX.cpp:1256`. The PiP image (and with it the shadow) starts at `r_3dss_pip_lens_ramp` of the raise-to-eye motion, so a lower value shows more of the approach.
 
 ### Per-weapon settings
 
@@ -102,7 +101,7 @@ Sources: `ogsr_engine/Layers/xrRender/xrRender_console.cpp:113-129` (values), `:
 
 ### Shader options
 
-`shaders/r3/pip_optics_config.h` holds the glass, dispersion, rim and funnel parameters and `PIP_PUPIL_WALL_LIGHT` (how much the dark inside of the scope past the exit-pupil edge is lit; 0 = pure black), and can override `PIP_SCOPE_TRANSMISSION` (light transmission, 0.90 = 90%).
+`shaders/r3/pip_optics_config.h` holds the glass, dispersion, rim and funnel parameters and `PIP_PUPIL_WALL_LIGHT` (how much the dark inside of the scope outside the image is lit; 0 = pure black), and can override `PIP_SCOPE_TRANSMISSION` (light transmission, 0.90 = 90%).
 
 ## ImmersionMotion
 
