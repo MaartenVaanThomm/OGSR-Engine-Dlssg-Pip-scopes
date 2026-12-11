@@ -16,7 +16,7 @@ Fork of the OGSR engine (S.T.A.L.K.E.R. Shadow of Chernobyl, C++/DX11), based on
 
 - `.github/README.md` — fork box at the top (keep it accurate), then the untouched upstream OGSR README below it.
 - `.github/PIP_DLSSG.md` — user-facing console commands, config keys, modding notes.
-- `docs/ARCHITECTURE.md` — developer guide to the fork internals (DLSS-G bridge, PiP render path, eyecup/pupil, file map), with `path:line` citations.
+- `docs/ARCHITECTURE.md` — developer guide to the fork internals (DLSS-G bridge, PiP render path, eyecup/pupil, ImmersionMotion rules, file map), with `path:line` citations.
 - `docs/MODDING.md` — step-by-step: adding PiP to a weapon.
 - `docs/BUILDING_AND_TESTING.md` — build, test install, autostart flags, log lines.
 - `docs/SCOPE_TEST_PLAN.md` — human in-game test scenarios; prepared with `tools\prepare_scope_test.ps1` (OGSR GA install) or `tools\setup_swr_test.ps1` (SWR install), checked with `tools\check_scope_test_log.ps1`.

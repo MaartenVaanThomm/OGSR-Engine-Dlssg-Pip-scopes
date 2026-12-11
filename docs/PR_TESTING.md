@@ -27,6 +27,8 @@ Yes: pull requests that change in-game behaviour should come with in-game automa
 
 - If the feature has an author's spec (tuning values, limits, which effects are on in which mode), put it in the repo: a doc section or named constants that a test checks.
 - Review fixes must not change spec values or spec behaviour without the author's agreement in the pull request. A reviewer who thinks the spec is wrong says so in a comment; the fix keeps the spec until the author agrees.
+- Give reviewers the spec. Before a review starts, look for it outside the pull request too (wiki, linked documents); in PR #8 it was a document on the wiki. The review brief links it, and each finding is labelled either "bug" or "changes intended behaviour". Only bugs go to the fixers directly.
+- Record the rules the code must keep in [ARCHITECTURE.md](ARCHITECTURE.md), so the next reviewer sees them.
 
 ### 2. Ship a replay scenario with the feature
 
@@ -38,6 +40,7 @@ Yes: pull requests that change in-game behaviour should come with in-game automa
 
 - The reference is the pull request's original head (the author's version) or the base branch, whichever defines the intended behaviour.
 - Run every scenario on the reference and on the new head, with `tools/immersion_test/analyze.py`.
+- Measure the noise first: run the reference twice. The difference between those two runs is the noise floor for each channel, and the thresholds come from it. Scenarios with real-time physics are noisier: in PR #8 the forward/back weapon peak in `ads_walk` varied by about 1 mm between runs, because walking runs on real time even with `fixed_dt`.
 - Each difference in the report is either expected and explained, or a bug. "Within noise" means a stated RMS or peak threshold, not a visual guess.
 - Re-run after each fix round that touches behaviour, not only at the end.
 
@@ -65,6 +68,22 @@ Post one comment per test round with:
 
 Give the tester a build only after rules 1–6 pass, with a short checklist of what to look for and what changed since their last build.
 
+### 8. Turn feedback into a measurement before changing code
+
+When the tester reports that something looks or feels wrong:
+
+- Write a scenario that reproduces it and name the channel and number that shows it.
+- Run it on the reference too. If the reference shows the same thing, the feedback is about the specification: take it to the author instead of re-tuning.
+- Only then change code, and re-run the A/B (rule 3).
+
+In PR #8, rounds 6 and 7 re-tuned from feel feedback without this step. The tuning moved away from the spec and hid a timing bug.
+
+## Pull request hygiene
+
+- **Keep the description current.** When later rounds change what the pull request does, update the description, or put a pinned summary comment at the top of it and link it. PR #8's description still described the original version after four rounds, and readers had to piece the current state together from comments.
+- **Disclose the AI models used.** Each fix-round comment has a table of the models and their roles: reviewers whose findings led to changes, implementers, re-checkers and the coordinator.
+- **Commit trailers name the model that wrote the code.** A coordinator that rewrites history (rebase, amend) keeps the original author's trailer and does not add its own to commits it didn't write.
+
 ## Checklist for the pull request description
 
 - [ ] Spec written down, or "no spec: behaviour defined by this PR".
@@ -74,3 +93,4 @@ Give the tester a build only after rules 1–6 pass, with a short checklist of w
 - [ ] Frame check on the videos: no broken frames.
 - [ ] Unit tests pass; CI green.
 - [ ] Human in-game check done, by whom, on which install and GPU.
+- [ ] Description current; AI models and their roles listed; commit trailers match who wrote each commit.
