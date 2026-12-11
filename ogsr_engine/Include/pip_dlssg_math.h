@@ -64,6 +64,67 @@ inline float ClampScopeFov(float fovDeg, float baseFovDeg)
 }
 
 // ---------------------------------------------------------------------------------------------
+// Immersion motion (SImmersionSpring::Step)
+// ---------------------------------------------------------------------------------------------
+
+// Analytic 2nd-order damped spring step. outX/outV are the next position and velocity.
+// This mirrors the engine implementation exactly; `dt <= 0` is a no-op.
+inline void AnalyticDampedSpringStep(
+    float x,
+    float v,
+    float target,
+    float omega,
+    float zeta,
+    float dt,
+    float& outX,
+    float& outV)
+{
+    if (dt <= 0.f)
+    {
+        outX = x;
+        outV = v;
+        return;
+    }
+
+    const float x0 = x - target;
+    const float v0 = v;
+
+    if (zeta < 0.999f)
+    {
+        const float wd = omega * std::sqrt(1.f - zeta * zeta);
+        const float e = std::exp(-zeta * omega * dt);
+        const float c = std::cos(wd * dt);
+        const float s = std::sin(wd * dt);
+        const float A = x0;
+        const float B = (v0 + zeta * omega * x0) / wd;
+        outX = e * (A * c + B * s);
+        outV = e * ((B * wd - A * zeta * omega) * c - (A * wd + B * zeta * omega) * s);
+    }
+    else if (zeta <= 1.001f)
+    {
+        const float e = std::exp(-omega * dt);
+        const float A = x0;
+        const float B = v0 + omega * x0;
+        outX = e * (A + B * dt);
+        outV = e * (v0 - omega * B * dt);
+    }
+    else
+    {
+        const float sq = std::sqrt(zeta * zeta - 1.f);
+        const float r1 = -omega * (zeta - sq);
+        const float r2 = -omega * (zeta + sq);
+        const float c2 = (v0 - r1 * x0) / (r2 - r1);
+        const float c1 = x0 - c2;
+        const float e1 = std::exp(r1 * dt);
+        const float e2 = std::exp(r2 * dt);
+        outX = c1 * e1 + c2 * e2;
+        outV = c1 * r1 * e1 + c2 * r2 * e2;
+    }
+
+    outX += target;
+}
+
+// ---------------------------------------------------------------------------------------------
 // pip_scopes.ltx (Weapon.cpp)
 // ---------------------------------------------------------------------------------------------
 

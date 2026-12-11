@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "ImmersionReplay.h"
 #include "Level.h"
 #include "Level_Bullet_Manager.h"
 #include "xrserver.h"
@@ -128,6 +129,7 @@ extern void show_animation_stats();
 
 void CLevel::net_Stop()
 {
+    ImmersionReplay::OnLevelUnload(*this);
     Msg("- Disconnect");
     bReady = false;
     m_bGameConfigStarted = FALSE;

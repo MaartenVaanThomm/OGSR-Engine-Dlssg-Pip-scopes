@@ -96,6 +96,34 @@ Shader routing in `3dss.s` goes by lens texture name: `susat` → `3dss_reticle_
 
 `shaders/r3/pip_optics_config.h` holds the glass, dispersion, rim and funnel parameters, and can override `PIP_PUPIL_RINGS`, `PIP_PUPIL_RING_LIGHT` and `PIP_SCOPE_TRANSMISSION` (light transmission, 0.90 = 90%).
 
+## ImmersionMotion
+
+ImmersionMotion applies damped spring motion to the camera and HUD weapon. Hip-fire shots stay on the unswayed weapon ray. While aiming, the camera motion fades to `g_immersion_ads_keep` (always 0 with a 3D PiP scope), and the weapon keeps a reduced sway and roll: with a PiP scope roll ×0.34, rotation ×0.16, X/Y ×0.15 and Z ×0.22, limited to 1.4° yaw, 1.3° pitch, 5.2° roll and 4.5 mm (`ogsr_engine/xrGame/ImmersionMotion.cpp:530-533`, `:670-677`).
+
+| Command | Type | Range | Default | Description | Source |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `g_immersion_motion` | Integer | 0 to 1 | 1 | Enables ImmersionMotion; 0 disables it. | `ogsr_engine/xrGame/console_commands.cpp:1822`; `ogsr_engine/xrGame/ImmersionMotion.cpp:22` |
+| `g_immersion_weight_scale` | Integer | 0 to 1 | 1 | Enables weapon-mass scaling for weapon motion. | `ogsr_engine/xrGame/console_commands.cpp:1823`; `ogsr_engine/xrGame/ImmersionMotion.cpp:23` |
+| `g_immersion_cam_scale` | Float | 0.0 to 2.5 | 1.0 | Master scale for camera movement and impulses. | `ogsr_engine/xrGame/console_commands.cpp:1824`; `ogsr_engine/xrGame/ImmersionMotion.cpp:24` |
+| `g_immersion_wpn_scale` | Float | 0.0 to 2.5 | 1.0 | Master scale for HUD weapon movement and impulses. | `ogsr_engine/xrGame/console_commands.cpp:1825`; `ogsr_engine/xrGame/ImmersionMotion.cpp:25` |
+| `g_immersion_wpn_roll` | Float | 0.0 to 2.5 | 1.0 | Scale for weapon roll motion and roll impulses. | `ogsr_engine/xrGame/console_commands.cpp:1826`; `ogsr_engine/xrGame/ImmersionMotion.cpp:26` |
+| `g_immersion_wpn_stiffness` | Float | 0.4 to 2.5 | 1.0 | Stiffness multiplier for weapon springs. | `ogsr_engine/xrGame/console_commands.cpp:1827`; `ogsr_engine/xrGame/ImmersionMotion.cpp:27` |
+| `g_immersion_wpn_damping` | Float | 0.5 to 1.8 | 1.0 | Damping multiplier for weapon springs. | `ogsr_engine/xrGame/console_commands.cpp:1828`; `ogsr_engine/xrGame/ImmersionMotion.cpp:28` |
+| `g_immersion_cam_stiffness` | Float | 0.4 to 2.5 | 1.0 | Stiffness multiplier for camera springs. | `ogsr_engine/xrGame/console_commands.cpp:1829`; `ogsr_engine/xrGame/ImmersionMotion.cpp:29` |
+| `g_immersion_ads_keep` | Float | 0.0 to 0.35 | 0.0 | Amount of camera motion retained in ADS; PiP ADS forces it to zero. | `ogsr_engine/xrGame/console_commands.cpp:1830`; `ogsr_engine/xrGame/ImmersionMotion.cpp:30` |
+| `g_immersion_ads_wpn` | Integer | 0 to 1 | 1 | Enables weapon motion while aiming; 0 fades it to zero (rigid ADS). | `ogsr_engine/xrGame/console_commands.cpp:1831`; `ogsr_engine/xrGame/ImmersionMotion.cpp:31` |
+| `g_immersion_ads_wpn_scale` | Float | 0.0 to 2.0 | 1.0 | Scale for weapon motion while aiming. | `ogsr_engine/xrGame/console_commands.cpp:1832`; `ogsr_engine/xrGame/ImmersionMotion.cpp:32` |
+
+### Replay autotest commands
+
+These drive the in-game replay tests in `tools/immersion_test/` (see its [README](../tools/immersion_test/README.md) and [CONTRACT.md](../tools/immersion_test/CONTRACT.md)).
+
+| Command | Description | Source |
+| :--- | :--- | :--- |
+| `immersion_replay <file> [csv_out]` | Runs a `.imr` replay script and writes one CSV row per frame. Relative paths resolve against `_appdata_`. | `ogsr_engine/xrGame/ImmersionReplay.cpp:431` |
+| `immersion_replay_stop` | Aborts a running replay and releases held actions. | `ogsr_engine/xrGame/ImmersionReplay.cpp:432` |
+| `-immersion_replay <file>` (command line) | Arms a replay that starts once a level is loaded and the actor exists. Put `-start server(<save>/single/alife/load) client(localhost)` last. | `ogsr_engine/xrGame/ImmersionReplay.cpp:417` |
+
 ## Credits
 
 * OGSR team: engine.

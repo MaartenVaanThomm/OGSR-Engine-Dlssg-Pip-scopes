@@ -51,6 +51,13 @@ Use a green run whose commit matches what you want to test. `gh run view <run id
 
 If you build the commit yourself instead, skip step 3.
 
+What the archive's `gamedata\` is for: it is the repo's `Game/Resources_SoC_1.0006/gamedata`, the fork's files for a fresh install. For testing, only two parts matter:
+
+- The scope shaders (`shaders\r3\3dss*`, `pip_*.h`) must come from the same commit as the exe; a mismatch can render wrong scope images. `prepare_scope_test.ps1` and `setup_swr_test.ps1` copy them from the checkout, and `tools/immersion_test/run_replay.ps1` warns when an install's copies differ ([PR_TESTING.md](PR_TESTING.md), rule 4).
+- `config\pip_scopes.ltx` is needed only if the install has none. An existing one holds tuned per-weapon values, so `prepare_scope_test.ps1` leaves it alone.
+
+The rest (scripts, other configs, textures) would replace a mod's own files, which is why step 3 says not to extract it over an install.
+
 ## 4. OGSR GA install
 
 The main test install: OGSR Gunslinger Addon (GA) with GA's own dynamic-zoom scopes. GA forces `hud_crosshair_hard` on (`ogsr_engine/xrGame/console_commands.cpp:1567-1568`).

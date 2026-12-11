@@ -7,6 +7,7 @@
 #include "ui_base.h"
 #include "level.h"
 #include "weapon.h"
+#include "ImmersionMotion.h"
 
 player_hud* g_player_hud{};
 
@@ -236,6 +237,7 @@ void attachable_hud_item::update(bool bForce)
     m_attach_offset.translate_over(m_measures.m_item_attach[0]);
 
     m_parent->calc_transform(m_attach_place_idx, m_attach_offset, m_item_transform);
+    m_parent->sync_item_sway(m_attach_place_idx);
     m_upd_firedeps_frame = Device.dwFrame;
 
     IKinematicsAnimated* ka = m_model->dcast_PKinematicsAnimated();
@@ -285,6 +287,58 @@ void attachable_hud_item::setup_firedeps(firedeps& fd)
         fd.m_FireParticlesXForm.k.set(fd.vLastFD);
         Fvector::generate_orthonormal_basis_normalized(fd.m_FireParticlesXForm.k, fd.m_FireParticlesXForm.j, fd.m_FireParticlesXForm.i);
         VERIFY(_valid(fd.m_FireParticlesXForm));
+    }
+
+    // B1: clean (unswayed) ballistic ray. The pair above follows the visible muzzle for particles,
+    // sounds, lights and detector UI; the shot itself, the near-wall ray and the laser fallback use this.
+    // The un-sway applies only when m_item_transform actually contains the stored W: the tag travels
+    // with the transform (inner pass clears it for raw transforms; script_anim overrides clear it when
+    // they replace trans), so the live module state can never counter-sway a stale transform.
+    fd.vShotPoint = fd.vLastShootPoint;
+    fd.vShotFD = fd.vLastFD;
+    fd.bShotClean = false;
+    if (m_item_swayed && m_measures.m_prop_flags.test(hud_item_measures::e_fire_point))
+    {
+        // Derivation: UpdateWeapon sways trans as T_s = T_c * M, with T_c the post-vanilla
+        // pre-collision root. Nearwall C, attach offset A, script/movement blends B and the
+        // anchor/offset chain O all multiply on the RIGHT: m_item = T_c * M * C * A * B * O.
+        // The cached W = T_c * M * T_c^-1, hence W^-1 * m_item = T_c * C * A * B * O, i.e. exactly
+        // the vanilla+nearwall item transform. The 3dss pip_z_shift adds a world-frame translation
+        // p to m_transform (.c.mad after the build); it rides through as (R_w - I) * p with p at
+        // mm scale, i.e. sub-mm -- accepted, and exactly 0 at full PiP zoom where the sway is 0 (B2).
+        {
+            Fmatrix sway_inv;
+            sway_inv.invert(m_item_sway_world);
+            Fmatrix clean_item;
+            clean_item.mul(sway_inv, m_item_transform);
+
+            Fmatrix& fire_mat = m_model->LL_GetTransform(m_measures.m_fire_bone);
+            if (m_measures.useCopFirePoint)
+            {
+                fire_mat.transform_tiny(fd.vShotPoint, m_measures.m_shoot_point_offset);
+                clean_item.transform_tiny(fd.vShotPoint);
+                fd.vShotPoint.add(Device.vCameraPosition);
+            }
+            else
+            {
+                fire_mat.transform_tiny(fd.vShotPoint, m_measures.m_fire_point_offset);
+                clean_item.transform_tiny(fd.vShotPoint);
+                fd.vShotPoint.add(Device.vCameraPosition);
+            }
+
+            fd.vShotFD.set(0.f, 0.f, 1.f);
+            clean_item.transform_dir(fd.vShotFD);
+            if (m_measures.useCopFirePoint)
+                m_parent_hud_item->CorrectDirFromWorldToHud(fd.vShotFD);
+
+            if (!_valid(fd.vShotPoint) || !_valid(fd.vShotFD))
+            {
+                fd.vShotPoint = fd.vLastShootPoint;
+                fd.vShotFD = fd.vLastFD;
+            }
+            else
+                fd.bShotClean = true;
+        }
     }
 
     if (m_measures.m_prop_flags.test(hud_item_measures::e_fire_point2))
@@ -689,6 +743,8 @@ player_hud::player_hud()
 {
     m_transform.identity();
     m_transform_2.identity();
+    m_transform_sway[0].identity();
+    m_transform_sway[1].identity();
 
     script_anim_part = u8(-1);
     script_anim_offset_factor = 0.f;
@@ -987,6 +1043,40 @@ void player_hud::update(const Fmatrix& cam_trans)
     else
         trans_2 = trans;
 
+    // B1: tag each slot transform with the exact sway it was built from. Only the outer pass
+    // (need_update_collision_local) runs UpdateWeapon, so only it can set the tag; the inner
+    // pass builds raw transforms and clears it. The query below reflects this very pass: in the
+    // outer pass UpdateWeapon just ran for the slot (or cleared it on opt-out/suppression).
+    if (need_update_collision_local)
+    {
+        for (u16 i = 0; i < 2; ++i)
+        {
+            m_transform_swayed[i] = false;
+            if (m_attached_items[i] &&
+                CImmersionMotion::Get().GetSwayWorld(m_attached_items[i]->m_parent_hud_item, m_transform_sway[i]))
+                m_transform_swayed[i] = true;
+        }
+    }
+    else
+    {
+        m_transform_swayed[0] = false;
+        m_transform_swayed[1] = false;
+    }
+
+    // B1: with a single attached item the other primary matrix is built from the same trans,
+    // so it carries the same sway: left-only puts slot-1 sway into m_transform (trans = trans_2),
+    // right-only puts slot-0 sway into m_transform_2 (trans_2 = trans).
+    if (!m_attached_items[0] && m_attached_items[1])
+    {
+        m_transform_sway[0].set(m_transform_sway[1]);
+        m_transform_swayed[0] = m_transform_swayed[1];
+    }
+    else if (m_attached_items[0] && !m_attached_items[1])
+    {
+        m_transform_sway[1].set(m_transform_sway[0]);
+        m_transform_swayed[1] = m_transform_swayed[0];
+    }
+
     {
         // override hand offset for single hand animation
         if (script_anim_part == 2 || (script_anim_part && !m_attached_items[0] && !m_attached_items[1]))
@@ -998,6 +1088,9 @@ void player_hud::update(const Fmatrix& cam_trans)
 
             trans = trans_b;
             trans_2 = trans_b;
+            // B1: the sway is discarded with trans, so the tags no longer describe m_transform/_2
+            m_transform_swayed[0] = false;
+            m_transform_swayed[1] = false;
         }
         else if (script_anim_offset_factor != 0.f)
         {
@@ -1011,11 +1104,17 @@ void player_hud::update(const Fmatrix& cam_trans)
             {
                 trans_b.inertion(trans, script_anim_offset_factor);
                 trans = trans_b;
+                // B1: blended with the raw trans_b, so this is no longer exactly the tagged sway;
+                // the shot uses the visible pair while blending.
+                m_transform_swayed[0] = false;
             }
             else
             {
                 trans_b.inertion(trans_2, script_anim_offset_factor);
                 trans_2 = trans_b;
+                // B1: blended with the raw trans_b, so this is no longer exactly the tagged sway;
+                // the shot uses the visible pair while blending.
+                m_transform_swayed[1] = false;
             }
         }
     }
@@ -1031,10 +1130,12 @@ void player_hud::update(const Fmatrix& cam_trans)
 
     if (need_update_collision_local)
     {
-        if (m_attached_items[0] && m_attached_items[0]->m_parent_hud_item->HudBobbingAllowed())
+        // S9: while ImmersionMotion owns the ADS sway, the vanilla bobbing stays out of ADS with it
+        CHudItem* bob_item = m_attached_items[0] ? m_attached_items[0]->m_parent_hud_item : nullptr;
+        if (bob_item && bob_item->HudBobbingAllowed() && !(CImmersionMotion::IsEnabled() && bob_item->IsZoomed()))
         {
             // m_bobbing привазан к айтему только что б получить zoom factor. Зумится может только основной предмет в руках потому можно считать только по нему
-            m_attached_items[0]->m_parent_hud_item->m_bobbing->Update(m_attach_offset, m_attach_offset_2);
+            bob_item->m_bobbing->Update(m_attach_offset, m_attach_offset_2);
         }
     }
 
@@ -1416,9 +1517,9 @@ void player_hud::detach_item(CHudItem* item)
 
 void player_hud::calc_transform(u16 attach_slot_idx, const Fmatrix& offset, Fmatrix& result)
 {
-    bool hasHands = m_attached_items[attach_slot_idx] && m_attached_items[attach_slot_idx]->m_has_separated_hands;
-
-    if (hasHands || script_anim_item_model)
+    // B1: the first-transform condition lives in item_uses_first_transform so sync_item_sway
+    // copies the tag of the matrix actually used here.
+    if (!item_uses_first_transform(attach_slot_idx))
     {
         IKinematics* kin = (attach_slot_idx == 0) ? m_model->dcast_PKinematics() : m_model_2->dcast_PKinematics();
         Fmatrix ancor_m = kin->LL_GetTransform(m_ancors.at(attach_slot_idx));
