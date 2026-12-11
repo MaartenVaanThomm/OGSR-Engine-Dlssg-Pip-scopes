@@ -1,0 +1,23 @@
+fixed_dt 0.016667
+settle 3000
+cmd r_fps_lock fpslock60
+marker turn_zoom_in
+action wpn_zoom down
+mouse_smooth 120 0 800
+marker turn_zoom_out
+action wpn_zoom up
+mouse_smooth -120 0 800
+marker strafe_zoom_in
+action lstrafe down
+action wpn_zoom down
+wait 800
+marker strafe_zoom_out
+action wpn_zoom up
+wait 800
+action lstrafe up
+marker flick_zoom
+mouse 400 0 150
+action wpn_zoom down
+wait 1200
+action wpn_zoom up
+quit

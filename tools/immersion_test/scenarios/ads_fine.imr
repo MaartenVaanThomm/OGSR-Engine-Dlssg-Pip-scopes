@@ -1,0 +1,32 @@
+fixed_dt 0.016667
+settle 3000
+cmd r_fps_lock fpslock60
+action wpn_zoom down
+wait 800
+marker slow_right
+mouse_smooth 40 0 800
+marker slow_left
+mouse_smooth -40 0 800
+marker slow_down
+mouse_smooth 0 30 800
+marker slow_up
+mouse_smooth 0 -30 800
+marker jitter
+mouse 8 0 100
+mouse -8 0 100
+mouse 0 8 100
+mouse 0 -8 100
+marker walk_turn
+action forward down
+mouse_smooth 80 0 2000
+action forward up
+marker strafe_left
+action lstrafe down
+wait 2000
+action lstrafe up
+marker strafe_right
+action rstrafe down
+wait 2000
+action rstrafe up
+action wpn_zoom up
+quit
