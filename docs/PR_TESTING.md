@@ -4,12 +4,14 @@ This applies to any pull request that changes what the player sees or feels: cam
 
 ## Why this exists
 
-PR #8 (ImmersionMotion) went through two review rounds and a fix round before anyone ran it in-game:
+PR #8 (ImmersionMotion) went through seven review-fix rounds, all checked by reading the code. Nobody measured the motion until after the tester reported that it felt wrong.
 
-1. **The review fixes changed the feature away from the author's specification.** The review was source-only. Its fixes removed all weapon sway inside PiP scopes at full zoom, cut mouse-look weapon sway to 35% with a new setting, and kept 25% of the camera motion in ADS, PiP included. The author's spec (the parameter document for the feature) said otherwise. Nothing in the pull request recorded the spec or measured the motion, so the change was only noticed when the tester said it felt wrong.
-2. **The first automated comparison ran on an install that belonged to another branch.** Its loose shaders and settings came from the optimization branch. Both builds showed flat-colour frames inside the scope, which looked like a regression in the code. Re-running on a clean install for the branch removed them.
+1. **A review fix removed a deliberate design choice.** The source review treated the weapon sway inside PiP scopes as a bug (B2), and the fix faded it to zero at full zoom. The author's specification (the parameter document for the feature) defines that sway with its own multipliers and limits. Nothing in the pull request recorded the specification, so neither the reviewers nor the fixers could see they were changing it.
+2. **Feel feedback was answered by re-tuning, not by measuring.** When the tester said the hip-fire sway felt too strong, the next rounds guessed at causes. They added a mouse-look sway scale (`g_immersion_wpn_look`, 0.35), halved the hip-fire limits, raised the weapon damping from 0.62/0.58 to 0.85/0.80, and kept 25% of the camera motion while aiming, PiP included. None of this was compared with the author's build.
+3. **One fix round added a real bug that the re-tuning hid.** Round 7 changed the camera hook timing, including an early return that skipped same-tick duplicate calls without re-applying the camera state. The first A/B replay showed about 3× more hip-fire camera roll than the author's build. After the camera state was applied on every call again, hip-fire motion matched the author's build exactly (RMS difference 0).
+4. **The first automated comparison ran on an install that belonged to another branch.** Its loose shaders and settings came from the optimization branch. Both builds showed flat-colour frames inside the scope, which looked like a regression in the code. Re-running on a clean install for the branch removed them.
 
-Both problems are cheap to catch with an in-game replay test, an A/B comparison against a fixed reference, and a clean install.
+The A/B replay test found all of this within one session: once it existed, the fix was to restore the specification and fix one timing bug. The rest of this document makes that test the first step instead of the last.
 
 ## Recommendation
 
