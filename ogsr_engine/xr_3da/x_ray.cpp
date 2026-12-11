@@ -79,6 +79,7 @@ void InitSettings()
     shader_exports.set_custom_params("s3ds_param_3", {});
     shader_exports.set_custom_params("s3ds_param_4", {});
     shader_exports.set_custom_params("s3ds_pip_params", {});
+    shader_exports.set_custom_params("s3ds_pip_axis", {}); // scope axis: PiP image offsets (Actor.cpp PipScope_UpdateAxis)
     //
 
     if (pSettings->section_exist("shader_params_export"))

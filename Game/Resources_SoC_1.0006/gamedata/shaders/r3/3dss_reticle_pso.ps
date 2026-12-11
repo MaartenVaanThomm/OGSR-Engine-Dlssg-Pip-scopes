@@ -56,6 +56,7 @@ uniform float4 s3ds_param_2;
 uniform float4 s3ds_param_3;
 uniform float4 s3ds_param_4;
 uniform float4 s3ds_pip_params;
+uniform float4 s3ds_pip_axis; // scope axis (g_immersion_shot_axis): xy = aim direction in the PiP image, zw = the same on screen
 uniform float4 mark_number;
 uniform float4 mark_color;
 // uniform float4 shader_param_8;
@@ -1047,6 +1048,11 @@ float4 main(vf I) : SV_Target
     // PiP scope resolution slider (r_3dss_pip_res_scale)
     float pip_res_scale = (s3ds_pip_params.y > 0.5 && s3ds_pip_params.z > 0.1) ? s3ds_pip_params.z : 1.0;
     scope_tc = (scope_tc - 0.5) * pip_res_scale + 0.5;
+    // Scope axis (g_immersion_shot_axis): show the PiP image from where the scope points. The screen-fixed mapping
+    // above would leave the image in place while the lens sways; take the lens centre's screen offset (zw) back out
+    // and look at the aim direction (xy) instead. All zero when off.
+    if (s3ds_pip_params.y > 0.5)
+        scope_tc += s3ds_pip_axis.xy - pip_res_scale * s3ds_pip_axis.zw / max(zoom, 0.01);
 
     if (RETICLE_TYPE == RT_SPECTER)
     {

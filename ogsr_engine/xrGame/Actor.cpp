@@ -63,6 +63,9 @@
 #include "location_manager.h"
 #include "PHCapture.h"
 #include "CustomDetector.h"
+#include "Weapon.h"
+#include "ImmersionMotion.h"
+#include "../Include/pip_dlssg_math.h"
 
 // Tip for action for object we're looking at
 constexpr const char* m_sCarCharacterUseAction = "car_character_use";
@@ -782,6 +785,34 @@ float CActor::currentFOV()
 
 bool Is3dssZoomed{};
 
+// [scope axis] With g_immersion_shot_axis 1 the PiP image comes from where the scope points, the same direction
+// the shot takes while aiming (Actor_Weapon.cpp g_fireParams). Exported as s3ds_pip_axis: xy = that direction as
+// a UV offset in the PiP image, zw = where the same direction sits on screen, i.e. where the swaying lens centre
+// went (the lens shaders take it out of their screen-fixed mapping). All zero when off, so the shaders add nothing.
+// Called after g_player_hud->update(), so the sway is the one drawn in this frame.
+static void PipScope_UpdateAxis(CWeapon* w, bool focused)
+{
+    Fvector4 axis{};
+    if (g_immersion_shot_axis && ps_r_3dss_pip && Is3dssZoomed && focused && g_3dss_pip_fov > 1.f && w && w->GetHUDmode())
+    {
+        if (attachable_hud_item* hi = w->HudItemData())
+        {
+            firedeps fd;
+            hi->setup_firedeps(fd);
+            if (fd.bShotClean)
+            {
+                const Fvector d = ImmersionShotAxisTurn(Device.vCameraDirection, fd.vShotFD, fd.vLastFD);
+                const pipdlssg::Vec3f dir_cam{d.dotproduct(Device.vCameraRight), d.dotproduct(Device.vCameraTop), d.dotproduct(Device.vCameraDirection)};
+                pipdlssg::ScopeAxisUv uv{};
+                if (pipdlssg::ScopeAxisOffsets(dir_cam, Device.mProject._11, Device.mProject._22, tanf(deg2rad(Device.fFOV) * 0.5f),
+                                               pipdlssg::PipHalfTan(g_3dss_pip_fov, g_3dss_pip_res_scale_eff), uv))
+                    axis.set(uv.pipU, uv.pipV, uv.screenU, uv.screenV);
+            }
+        }
+    }
+    shader_exports.set_custom_params("s3ds_pip_axis", axis);
+}
+
 void CActor::UpdateCL()
 {
     if (m_feel_touch_characters > 0)
@@ -912,6 +943,7 @@ void CActor::UpdateCL()
         trans.c.sub(Device.vCameraPosition);
         g_player_hud->update(trans);
     }
+    PipScope_UpdateAxis(smart_cast<CWeapon*>(inventory().ActiveItem()), IsFocused());
 
     {
         float outfit_cond{-1.f}, wpn_cond{-1.f};

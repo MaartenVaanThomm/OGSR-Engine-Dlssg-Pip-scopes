@@ -17,6 +17,7 @@
 #include "../xr_3da/CustomHUD.h"
 #include "WeaponKnife.h"
 #include "WeaponBinoculars.h"
+#include "ImmersionMotion.h"
 
 constexpr float VEL_MAX = 10.f;
 constexpr float VEL_A_MAX = 10.f;
@@ -82,7 +83,25 @@ void CActor::g_fireParams(CHudItem* pHudItem, Fvector& fire_pos, Fvector& fire_d
     else if (auto weapon = smart_cast<CWeapon*>(pHudItem);
              weapon && !smart_cast<CWeaponKnife*>(pHudItem) && !smart_cast<CMissile*>(pHudItem) && !smart_cast<CWeaponBinoculars*>(pHudItem))
     {
-        if (psHUD_Flags.test(HUD_CROSSHAIR_HARD) && !(weapon->IsZoomed() && !weapon->IsRotatingToZoom()))
+        const bool aimed = weapon->IsZoomed() && !weapon->IsRotatingToZoom();
+        if (g_immersion_shot_axis && active_cam() == eacFirstEye && weapon->GetHUDmode())
+        {
+            // Scope axis: the shot goes where the visible weapon points, sway included.
+            if (!aimed)
+            {
+                // Hip fire: along the visible barrel (sway, hand animations and HUD FOV correction included).
+                fire_dir = weapon->get_LastFD();
+                fire_pos = weapon->get_LastShootPoint();
+                fire_dir.normalize_safe();
+            }
+            else if (weapon->IsShotClean())
+            {
+                // Aiming: the camera centre turned by the weapon's current sway (clean -> visible barrel).
+                // At rest the sway is zero, so the sights keep their zero on the screen centre.
+                fire_dir = ImmersionShotAxisTurn(fire_dir, weapon->get_ShotFD(), weapon->get_LastFD());
+            }
+        }
+        else if (psHUD_Flags.test(HUD_CROSSHAIR_HARD) && !aimed)
         {
             // B1: the ballistic ray ignores the ImmersionMotion sway (screen-centre with hard crosshair)
             fire_dir = weapon->get_ShotFD();

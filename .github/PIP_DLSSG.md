@@ -113,6 +113,15 @@ ImmersionMotion applies damped spring motion to the camera and HUD weapon. Hip-f
 | `g_immersion_ads_keep` | Float | 0.0 to 0.35 | 0.0 | Amount of camera motion retained in ADS; PiP ADS forces it to zero. | `ogsr_engine/xrGame/console_commands.cpp:1830`; `ogsr_engine/xrGame/ImmersionMotion.cpp:30` |
 | `g_immersion_ads_wpn` | Integer | 0 to 1 | 1 | Enables weapon motion while aiming; 0 fades it to zero (rigid ADS). | `ogsr_engine/xrGame/console_commands.cpp:1831`; `ogsr_engine/xrGame/ImmersionMotion.cpp:31` |
 | `g_immersion_ads_wpn_scale` | Float | 0.0 to 2.0 | 1.0 | Scale for weapon motion while aiming. | `ogsr_engine/xrGame/console_commands.cpp:1832`; `ogsr_engine/xrGame/ImmersionMotion.cpp:32` |
+| `g_immersion_shot_axis` | Integer | 0 to 1 | 0 | Scope axis: 1 = shots and the PiP scope image follow the visible weapon, sway included (see below); 0 = shots ignore the sway. | `ogsr_engine/xrGame/console_commands.cpp:1833`; `ogsr_engine/xrGame/ImmersionMotion.cpp:33` |
+
+### Scope axis (`g_immersion_shot_axis 1`)
+
+- Hip fire: the shot leaves along the visible barrel, with the sway, the hand animations and the HUD FOV correction; `hud_crosshair_hard` is not needed (`ogsr_engine/xrGame/Actor_Weapon.cpp:86-96`).
+- Aiming: the shot goes through the screen centre turned by the weapon's current ImmersionMotion sway (clean to visible barrel). At rest the sway is zero, so the sights keep their zero (`Actor_Weapon.cpp:97-102`).
+- PiP scopes: the lens shows the image from that same direction. `Actor.cpp:793` exports `s3ds_pip_axis` (xy: the direction in the PiP image, zw: the same direction on screen); the lens shaders shift their image by it (`3dss_reticle.ps:832`, `3dss_reticle_pso.ps:1055`, `3dss_reticle_susat.ps:1083`), and the PiP scissor rect and culling cone grow by the offset (`ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp:471-477`, `:501-504`). With the sway, the scene moves inside the tube by about the scope's magnification times the weapon's turn, and the reticle stays on the point the shot goes to.
+- With the crosshair on (`hud_crosshair 1`, and `g_crosshair_dbg 1` while aiming), the crosshair marks where the shot goes.
+- After changing the shaders, clear `_appdata_\shaders_cache`.
 
 ### Replay autotest commands
 

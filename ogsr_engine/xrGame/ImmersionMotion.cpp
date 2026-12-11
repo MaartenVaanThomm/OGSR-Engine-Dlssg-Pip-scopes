@@ -30,6 +30,7 @@ float g_immersion_cam_stiffness{1.0f};
 float g_immersion_ads_keep{0.0f};
 int g_immersion_ads_wpn{1};
 float g_immersion_ads_wpn_scale{1.0f};
+int g_immersion_shot_axis{0};
 
 namespace
 {
@@ -780,4 +781,15 @@ bool CImmersionMotion::GetSwayWorld(const CHudItem* item, Fmatrix& out) const
         return false;
     out.set(m_wpn[slot].sway_world);
     return true;
+}
+
+Fvector ImmersionShotAxisTurn(const Fvector& camDir, const Fvector& clean, const Fvector& visible)
+{
+    const pipdlssg::Vec3f r = pipdlssg::RotateByArc(pipdlssg::Vec3f{camDir.x, camDir.y, camDir.z}, pipdlssg::Vec3f{clean.x, clean.y, clean.z},
+                                                    pipdlssg::Vec3f{visible.x, visible.y, visible.z});
+    Fvector out{r.x, r.y, r.z};
+    if (!_valid(out) || out.square_magnitude() < EPS_S)
+        return camDir;
+    out.normalize_safe();
+    return out;
 }

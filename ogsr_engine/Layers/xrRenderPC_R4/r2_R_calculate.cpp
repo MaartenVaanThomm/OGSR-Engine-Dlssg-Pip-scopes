@@ -468,8 +468,13 @@ void CRender::RenderPipScopePass()
     if (g_3dss_pip_aim_k < 0.999f)
         base_hy = 0.50f;
     const float base_hx = _min(0.50f, base_hy * Device.fASPECT + 0.06f);
-    const float sc_hy = _min(0.50f, base_hy * rs + 0.03f);
-    const float sc_hx = _min(0.50f, base_hx * rs + 0.03f);
+    // [scope axis] with g_immersion_shot_axis the lens samples the PiP image around 0.5 + s3ds_pip_axis.xy
+    // (Actor.cpp PipScope_UpdateAxis): widen the scissor rect and the culling cone by that offset
+    const Fvector4 pip_axis = shader_exports.get_custom_params("s3ds_pip_axis");
+    const float axis_u = _min(0.25f, _abs(pip_axis.x) * 1.1f);
+    const float axis_v = _min(0.25f, _abs(pip_axis.y) * 1.1f);
+    const float sc_hy = _min(0.50f, base_hy * rs + 0.03f + axis_v);
+    const float sc_hx = _min(0.50f, base_hx * rs + 0.03f + axis_u);
 
     const u32 rw = Target->GetRenderWidth();
     const u32 rh = Target->GetRenderHeight();
@@ -493,8 +498,10 @@ void CRender::RenderPipScopePass()
     Device.mInvFullTransform.invert_44(Device.mFullTransform);
 
     // Tight culling frustum (ViewBase) matching only the scope lens cone instead of full 16:9
-    const float cull_tan_y = scope_tan * _min(1.0f, base_hy * 2.2f);
-    const float cull_tan_x = (scope_tan / _max(Device.fASPECT, 0.1f)) * _min(1.0f, base_hx * 2.2f);
+    // PiP image UV offset -> tangent offset: 2 * u * (scope_tan / rs), horizontally also / aspect
+    const float axis_tan = 2.f * scope_tan / rs;
+    const float cull_tan_y = scope_tan * _min(1.0f, base_hy * 2.2f) + axis_v * axis_tan;
+    const float cull_tan_x = (scope_tan / _max(Device.fASPECT, 0.1f)) * _min(1.0f, base_hx * 2.2f) + axis_u * axis_tan / _max(Device.fASPECT, 0.1f);
     const float cull_fovy = 2.f * atanf(cull_tan_y);
     const float cull_aspect = cull_tan_y / _max(cull_tan_x, 1e-4f);
     Fmatrix cull_proj{}, cull_full{};

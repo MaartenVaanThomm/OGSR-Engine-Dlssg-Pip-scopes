@@ -16,6 +16,14 @@ extern float g_immersion_cam_stiffness;
 extern float g_immersion_ads_keep;
 extern int g_immersion_ads_wpn;
 extern float g_immersion_ads_wpn_scale;
+// Scope axis: 1 = shots (hip fire and aiming) and the PiP scope image follow the visible weapon, its sway
+// included; 0 = rule B1 (shots ignore the sway). Used in Actor_Weapon.cpp (g_fireParams) and Actor.cpp
+// (PipScope_UpdateAxis).
+extern int g_immersion_shot_axis;
+
+// camDir turned by the arc from the clean (unswayed) barrel direction to the visible one, normalized.
+// Returns camDir when the arc is undefined (see pipdlssg::RotateByArc).
+Fvector ImmersionShotAxisTurn(const Fvector& camDir, const Fvector& clean, const Fvector& visible);
 
 struct SImmersionSpring
 {

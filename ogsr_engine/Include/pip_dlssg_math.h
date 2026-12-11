@@ -125,6 +125,76 @@ inline void AnalyticDampedSpringStep(
 }
 
 // ---------------------------------------------------------------------------------------------
+// Scope axis (g_immersion_shot_axis): shots and the PiP image follow the visible weapon
+// (Actor_Weapon.cpp g_fireParams, Actor.cpp PipScope_UpdateAxis)
+// ---------------------------------------------------------------------------------------------
+
+struct Vec3f
+{
+    float x, y, z;
+};
+
+inline float Dot(const Vec3f& a, const Vec3f& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+
+inline Vec3f Cross(const Vec3f& a, const Vec3f& b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
+
+// Turns v by the shortest-arc rotation that takes direction `from` onto direction `to` (Rodrigues).
+// from/to need not be unit length. v is returned unchanged when from or to is zero, when they are
+// parallel (nothing to turn), and when they are 90 degrees or more apart (the weapon sway is a few
+// degrees; a larger arc means bad input, and an anti-parallel pair has no defined axis).
+inline Vec3f RotateByArc(const Vec3f& v, const Vec3f& from, const Vec3f& to)
+{
+    const float lf = std::sqrt(Dot(from, from));
+    const float lt = std::sqrt(Dot(to, to));
+    if (!(lf > 1e-12f) || !(lt > 1e-12f))
+        return v;
+    const Vec3f a{from.x / lf, from.y / lf, from.z / lf};
+    const Vec3f b{to.x / lt, to.y / lt, to.z / lt};
+    const Vec3f c = Cross(a, b);
+    const float s = std::sqrt(Dot(c, c)); // sin of the angle
+    const float co = Dot(a, b); // cos of the angle
+    if (s < 1e-7f || !(co > 0.f))
+        return v;
+    const Vec3f k{c.x / s, c.y / s, c.z / s};
+    const Vec3f kxv = Cross(k, v);
+    const float kv = Dot(k, v) * (1.f - co);
+    return {v.x * co + kxv.x * s + k.x * kv, v.y * co + kxv.y * s + k.y * kv, v.z * co + kxv.z * s + k.z * kv};
+}
+
+// Half-angle tangent of the PiP render view: the scope FOV widened by the resolution scale, as in
+// CRender::RenderPipScopePass (r2_R_calculate.cpp). Also exact in the 110-degree clamp branch, because
+// there the pass recomputes the effective scale as scope_tan / tan(55 deg).
+inline float PipHalfTan(float scopeFovDeg, float resScaleEff)
+{
+    return std::tan(scopeFovDeg * kHalfDegToRad) / std::max(resScaleEff, 1e-3f);
+}
+
+struct ScopeAxisUv
+{
+    float pipU, pipV; // the direction in the PiP image, UV offset from its centre
+    float screenU, screenV; // the same direction on screen (main view), UV offset from the centre
+};
+
+// UV offsets of a direction given in camera axes (x right, y up, z forward). p11/p22 are the main
+// projection's _11/_22; tanHalfMain and tanHalfPip are the half-FOV tangents of the main and PiP views
+// (both views share the aspect ratio, so one ratio scales both axes). UV v grows downwards.
+// Returns false (all zero) when the direction does not point forward.
+inline bool ScopeAxisOffsets(const Vec3f& dirCam, float p11, float p22, float tanHalfMain, float tanHalfPip, ScopeAxisUv& out)
+{
+    out = {0.f, 0.f, 0.f, 0.f};
+    if (!(dirCam.z > 0.1f) || !(tanHalfPip > 1e-6f))
+        return false;
+    const float tx = dirCam.x / dirCam.z;
+    const float ty = dirCam.y / dirCam.z;
+    out.screenU = 0.5f * p11 * tx;
+    out.screenV = -0.5f * p22 * ty;
+    const float k = tanHalfMain / tanHalfPip;
+    out.pipU = out.screenU * k;
+    out.pipV = out.screenV * k;
+    return true;
+}
+
+// ---------------------------------------------------------------------------------------------
 // pip_scopes.ltx (Weapon.cpp)
 // ---------------------------------------------------------------------------------------------
 
