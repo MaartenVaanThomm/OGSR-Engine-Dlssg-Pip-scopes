@@ -24,6 +24,8 @@ pwsh tools/immersion_test/run_replay.ps1 -Install <install> -Exe <branch-exe> -S
 python -I tools/immersion_test/analyze.py <runs>/A <runs>/B --out <comparison>
 ```
 
+**Use an install whose gamedata matches the branch under test.** Loose `gamedata\shaders` and `gamedata\config\pip_scopes.ltx` from another branch can render wrong lens frames (for example single flat-colour frames inside the scope) that look like a regression in both builds. Keep one install per branch, copy the branch's `Game/Resources_SoC_1.0006/gamedata/shaders` and `config/pip_scopes.ltx` into it, and check `game.log` for `Unknown command: r_3dss_pip_*` or `g_immersion_*`, which means the install's settings belong to another build.
+
 Omit the second run for a single-run report. Run `pwsh tools/immersion_test/selftest/selftest.ps1` to regenerate synthetic runs and analyze them.
 
 Each run contains `video.mp4`, the replay CSV, `game.log`, and `meta.json`. A comparison contains `report.html`, marker strips, `side_by_side.mp4` and `side_by_side_slow.mp4`. The report plots `.out` in contract units and mouse counts. Its settling threshold is 5% of the channel's whole-run peak, measured through the end of the run; later moves can therefore affect settling. RMS compares nearest timestamps within half a sample period. Clamp shading combines channels within each plotted group. Videos align to the start of the brightest run of at least two consecutive bright frames (YAVG >= 230); inspect for false positives or a missed flash if the scene itself is bright. Frame capture rate and render rate differ, so the alignment is limited by capture sampling.

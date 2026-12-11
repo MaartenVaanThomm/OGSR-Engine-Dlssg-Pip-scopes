@@ -20,6 +20,8 @@ Fork of the OGSR engine (S.T.A.L.K.E.R. Shadow of Chernobyl, C++/DX11), based on
 - `docs/MODDING.md` — step-by-step: adding PiP to a weapon.
 - `docs/BUILDING_AND_TESTING.md` — build, test install, autostart flags, log lines.
 - `docs/SCOPE_TEST_PLAN.md` — human in-game test scenarios; prepared with `tools\prepare_scope_test.ps1` (OGSR GA install) or `tools\setup_swr_test.ps1` (SWR install), checked with `tools\check_scope_test_log.ps1`.
+- `docs/PR_TESTING.md` — what a pull request that changes in-game behaviour must test and report (spec, in-game replay A/B, clean install, human check).
+- `tools/immersion_test/` — in-game replay autotests (`README.md`, `CONTRACT.md`); one install per branch with that branch's gamedata.
 
 ## Conventions
 

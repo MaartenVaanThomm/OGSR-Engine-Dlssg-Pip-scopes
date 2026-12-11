@@ -1,4 +1,6 @@
-# ImmersionMotion autotest — shared contract (A1 engine, A2 scripts)
+# ImmersionMotion replay autotest contract
+
+The interface between the engine replay code (`ogsr_engine/xrGame/ImmersionReplay.cpp`) and the scripts in this folder.
 
 ## Replay script (`.imr`, UTF-8 text, one command per line, `#` starts a comment)
 

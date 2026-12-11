@@ -129,3 +129,12 @@ pwsh tools\check_scope_test_log.ps1 -Install <game folder>
 ```
 
 It builds the install from vanilla SoC 1.0006 `gamedata.db*` (hard links on the same drive), the repo's gamedata and DLLs, SWR's gamedata and the scope pack on top; then lists the weapons with `3dss_enabled = true` and runs `prepare_scope_test.ps1` with the base weapons (without the `_m1`/`_arena`/`_coll`/`_luckygun` variant suffixes), their scopes and ammo as the spawn list, and `-NoBackup` (the install has no older exe for the A/B rows). Missing inputs are looked up (`$env:OGSR_SOC_DIR`, Steam/GOG paths, `Downloads\SWR*`, `$env:OGSR_SWR_LENS_PACK`) or asked for. The pack download is cached in `%LOCALAPPDATA%\OGSR-scope-test` and fetched again when the release asset's size changes. Re-runs only redeploy, except that a pack not applied yet is added to an existing install; `-Force` rebuilds. SWR's own `bin_x64` and `Optional Features`, and Explorer's `desktop.ini`/`Thumbs.db`, are skipped. The pack must not depend on ZRP or other mods (no `_z`, `dbglog`, `_custom_items.ltx`): the install has only vanilla, SWR and the fork. It does need SWR 1.5: its weapon HUDs use SWR's separated hands (`[actor_hud*]` in SWR's `actor.ltx`, `wpn_hand_*.ogf`); on vanilla SoC without SWR the game crashes in `player_hud.cpp:118` when the first weapon is drawn. Verified 2026-12-06 with the rebased pack: a new game loads (`all.sav` written) and runs with the bridge active and no script errors; the only problem line is a missing `terrain_escape_puddles_mask` texture. The PiP image itself is unverified there until a human runs [SCOPE_TEST_PLAN.md](SCOPE_TEST_PLAN.md).
+
+## 7. In-game replay autotests
+
+`tools\immersion_test\` replays scripted mouse and key input in a running game, records a per-frame CSV of the ImmersionMotion springs and a desktop video, and compares two builds (A/B). It needs a real install and an NVIDIA GPU, so it runs locally, not in CI.
+
+- Usage, parameters and requirements: [tools/immersion_test/README.md](../tools/immersion_test/README.md).
+- Script format, console commands, log lines and CSV columns: [tools/immersion_test/CONTRACT.md](../tools/immersion_test/CONTRACT.md).
+- Use a separate install per branch, with that branch's shaders and `pip_scopes.ltx`; see the warning in the README.
+- When a pull request needs these tests: [PR_TESTING.md](PR_TESTING.md).
