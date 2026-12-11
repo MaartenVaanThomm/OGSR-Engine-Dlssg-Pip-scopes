@@ -32,9 +32,9 @@ def load(path):
             if i - start >= 2: runs.append((sum(v for _, v in frames[start:i]) / (i-start), start))
             start = None
     if not runs: raise ValueError(f'{path}: no consecutive bright flash frames found')
-    _, flash_index = max(runs)
+    _, flash_index = max(runs, key=lambda r: (r[0], -r[1]))
     flash = frames[flash_index][0]
-    return {'path':path,'rows':rows,'label':str(meta.get('label',path.name)),'flash':flash,'flash_index':flash_index,'markers':[(r['marker'],float(r['t_ms'])) for r in rows if r.get('marker') and r['marker'] != 'flash']}
+    return {'path':path,'rows':rows,'label':str(meta.get('label',path.name)),'flash':flash,'flash_index':flash_index,'last_frame':frames[-1][0],'markers':[(r['marker'],float(r['t_ms'])) for r in rows if r.get('marker') and r['marker'] != 'flash']}
 
 def esc(s): return html.escape(str(s))
 def fftext(s): return s.replace('\\','\\\\').replace(':','\\:').replace("'", "\\'").replace('%','\\%')
@@ -97,10 +97,13 @@ def main():
             t=next((t for n,t in x['markers'] if n==name),None)
             if t is None: continue
             for offset in (0,50,100,150,250,400,700):
-                inputs += ['-ss',str(x['flash']+(t+offset)/1000),'-i',str(x['path']/'video.mp4')]
+                seek = max(0, x['flash']+(t+offset)/1000)
+                if seek > x['last_frame']: continue
+                inputs += ['-ss',str(seek),'-i',str(x['path']/'video.mp4')]
                 idx=len(indices); indices.append(idx); filters.append(f'[{idx}:v]scale=320:-2,setsar=1,drawtext=fontfile=\'{font}\':text=\'{fftext(x["label"])} +{offset}ms\':x=4:y=4:fontsize=14:fontcolor=white:box=1:boxcolor=black@0.6[f{idx}]')
         if indices:
-            filters.append(''.join(f'[f{i}]' for i in indices)+f'xstack=inputs={len(indices)}:layout='+ '|'.join(f'{"+".join(["w0"] * (i % 7)) or "0"}_{"+".join(["h0"] * (i // 7)) or "0"}' for i in indices)+'[v]')
+            if len(indices) == 1: filters.append('[f0]null[v]')
+            else: filters.append(''.join(f'[f{i}]' for i in indices)+f'xstack=inputs={len(indices)}:layout='+ '|'.join(f'{"+".join(["w0"] * (i % 7)) or "0"}_{"+".join(["h0"] * (i // 7)) or "0"}' for i in indices)+'[v]')
             safe=re.sub(r'[^A-Za-z0-9_.-]','_',name)
             run(['ffmpeg','-y','-loglevel','error',*inputs,'-filter_complex',';'.join(filters),'-map','[v]','-frames:v','1',str(out/f'strip_{safe}.png')])
     sections=[plot(runs,['in_dx','in_dy'],'Injected mouse counts')]

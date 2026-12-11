@@ -196,8 +196,7 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
     // The passed dt is ignored beyond the guard above.
     const u32 now_ms = Device.dwTimeGlobal;
     const float hook_dt = float(now_ms - m_last_hook_time_ms) / 1000.f;
-    if (fixedDt == 0.f && hook_dt < 0.0005f && m_initialized)
-        return; // same-tick duplicate hook call: no time elapsed, nothing to differentiate
+    const bool same_tick = fixedDt == 0.f && hook_dt < 0.0005f && m_initialized;
 
     // S1: real elapsed time for derivatives and smoothing; the clamped value only steps the springs.
     const float rdt = fixedDt > 0.f ? fixedDt : _max(hook_dt, 1e-6f);
@@ -210,7 +209,7 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
     // The actor pointer catches same-level quick loads that reuse the actor ID within metres and frames (S6).
     // Reinit on real discontinuities only: a 1-2 frame scheduler gap must NOT reset anything (R7).
     const bool need_reinit = !m_initialized || (actor != m_last_actor_ptr) || (actor->ID() != m_last_actor_id) || (cur_pos.distance_to_sqr(m_prev_pos) > 6.25f) ||
-        (hook_dt > 0.25f);
+        (fixedDt == 0.f && hook_dt > 0.25f);
 
     if (need_reinit)
     {
@@ -231,7 +230,7 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
 
     // A fixed step is charged at most once per rendered frame. Other scheduler
     // calls still apply the current spring position and keep the real-time anchor fresh.
-    if (fixedDt == 0.f || ImmersionReplay::TakeFixedCameraStep())
+    if (!same_tick && (fixedDt == 0.f || ImmersionReplay::TakeFixedCameraStep()))
     {
         ImmersionReplay::BeginCameraSample(cdt);
         // 1. Angular camera velocities (rad/s) directly from camera yaw/pitch -> 0 ms aim input lag
@@ -505,13 +504,13 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     // the last hook call is fresh (< 0.25 s) instead of dropping a frame. Beyond that the EMAs are
     // stale: trans stays unswayed and the slot is invalidated (a stale W must never meet an
     // unswayed transform in setup_firedeps).
-    if (Device.dwTimeGlobal - m_last_hook_time_ms >= 250 || Device.Paused())
+    const float fixedDt = ImmersionReplay::FixedDt();
+    if ((fixedDt == 0.f && Device.dwTimeGlobal - m_last_hook_time_ms >= 250) || Device.Paused())
     {
         S.sway_valid = false;
         return;
     }
 
-    const float fixedDt = ImmersionReplay::FixedDt();
     const float cdt = fixedDt > 0.f ? fixedDt : clampr(Device.fTimeDelta, 0.0005f, 0.05f);
     const bool recordWeapon = ImmersionReplay::Recording() && actor->inventory().ActiveItem() == &item->item();
 

@@ -57,7 +57,7 @@ public:
 
     // Returns the cached world-space sway for the slot holding `item` (B1 ballistic ray:
     // setup_firedeps recovers the clean item transform as sway_world^-1 * swayed).
-    // Returns false when the slot has no valid sway (module off, opted out, fully faded PiP zoom).
+    // Returns false when the slot has no valid sway (including ADS with weapon sway disabled or zero user scale).
     bool GetSwayWorld(const CHudItem* item, Fmatrix& out) const;
 
 private:
