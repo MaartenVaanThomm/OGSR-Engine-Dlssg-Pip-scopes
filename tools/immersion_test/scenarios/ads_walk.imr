@@ -1,0 +1,18 @@
+fixed_dt 0.016667
+settle 3000
+cmd r_fps_lock fpslock60
+# Raw mouse counts may need tuning in-game.
+action wpn_zoom down
+wait 800
+marker walk_forward
+action forward down
+wait 2000
+action forward up
+marker strafe_left
+action lstrafe down
+wait 1000
+action lstrafe up
+marker stop
+wait 1500
+action wpn_zoom up
+quit

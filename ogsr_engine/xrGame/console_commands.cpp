@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "ImmersionReplay.h"
+#include "ImmersionMotion.h"
 #include "..\xr_3da\XR_IOConsole.h"
 #include "..\xr_3da\xr_ioc_cmd.h"
 #include "../xr_3da/customhud.h"
@@ -1531,6 +1533,7 @@ public:
 
 void CCC_RegisterCommands()
 {
+    ImmersionReplay::RegisterCommands();
     CMD1(CCC_MemStats, "stat_memory");
     CMD1(CCC_UI_Reload, "ui_reload");
 
@@ -1819,4 +1822,15 @@ void CCC_RegisterCommands()
 
     // PiP scope bench harness (pip_bench.cpp): pip_bench command + pip_bench_hold_zoom cvar
     PipBench_RegisterCommands();
+    CMD4(CCC_Integer, "g_immersion_motion", &g_immersion_motion, 0, 1);
+    CMD4(CCC_Integer, "g_immersion_weight_scale", &g_immersion_weight_scale, 0, 1);
+    CMD4(CCC_Float, "g_immersion_cam_scale", &g_immersion_cam_scale, 0.0f, 2.5f);
+    CMD4(CCC_Float, "g_immersion_wpn_scale", &g_immersion_wpn_scale, 0.0f, 2.5f);
+    CMD4(CCC_Float, "g_immersion_wpn_roll", &g_immersion_wpn_roll, 0.0f, 2.5f);
+    CMD4(CCC_Float, "g_immersion_wpn_stiffness", &g_immersion_wpn_stiffness, 0.4f, 2.5f);
+    CMD4(CCC_Float, "g_immersion_wpn_damping", &g_immersion_wpn_damping, 0.5f, 1.8f);
+    CMD4(CCC_Float, "g_immersion_cam_stiffness", &g_immersion_cam_stiffness, 0.4f, 2.5f);
+    CMD4(CCC_Float, "g_immersion_ads_keep", &g_immersion_ads_keep, 0.0f, 0.35f);
+    CMD4(CCC_Integer, "g_immersion_ads_wpn", &g_immersion_ads_wpn, 0, 1);
+    CMD4(CCC_Float, "g_immersion_ads_wpn_scale", &g_immersion_ads_wpn_scale, 0.0f, 2.0f);
 }

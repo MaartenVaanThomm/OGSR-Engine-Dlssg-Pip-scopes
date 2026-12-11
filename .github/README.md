@@ -6,6 +6,7 @@
 > * **True picture-in-picture 3D scopes** for weapons that use Shader 3D Scopes: the lens shows a real second render of the scene at the scope's magnification, while the rest of the screen stays at normal FOV. The scope body and weapon around the lens stay real 3D geometry.
 > * **3D eyecup and exit pupil**: the scope's own rubber eyecup and body grow together with the enlarged glass (SUSAT and PSO lenses), and a dynamic exit pupil shadow reacts to turning and moving.
 > * **NVIDIA DLSS Frame Generation (DLSS-G)** in the DX11 renderer, through a D3D11 to D3D12 bridge with its own frame pacer. It is tuned and tested in 2x mode.
+> * **ImmersionMotion**: camera and HUD weapon spring motion with a clean unswayed hip-fire shot ray, a still camera while aiming, and reduced weapon sway inside PiP scopes. See [ImmersionMotion](PIP_DLSSG.md#immersionmotion).
 >
 > **What you need**
 > * DLSS-G: an NVIDIA GPU that supports DLSS Frame Generation, and `nvngx_dlssg.dll` next to the exe. The DLSS SDK is fetched by `Update_Components.cmd`, as in upstream OGSR.
@@ -15,7 +16,7 @@
 >
 > Documentation: [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) (how the fork works, developer guide), [docs/MODDING.md](../docs/MODDING.md) (adding PiP to a weapon), [docs/BUILDING_AND_TESTING.md](../docs/BUILDING_AND_TESTING.md) (build and test install).
 >
-> Testing: unit tests via `tests\run_tests.cmd`; human scope tests on an OGSR GA install (`tools\prepare_scope_test.ps1`) or an SWR 1.5 install (`tools\setup_swr_test.ps1`), checked with `tools\check_scope_test_log.ps1` — see [docs/SCOPE_TEST_PLAN.md](../docs/SCOPE_TEST_PLAN.md) and [docs/BUILDING_AND_TESTING.md](../docs/BUILDING_AND_TESTING.md).
+> Testing: unit tests via `tests\run_tests.cmd`; human scope tests on an OGSR GA install (`tools\prepare_scope_test.ps1`) or an SWR 1.5 install (`tools\setup_swr_test.ps1`), checked with `tools\check_scope_test_log.ps1` — see [docs/SCOPE_TEST_PLAN.md](../docs/SCOPE_TEST_PLAN.md) and [docs/BUILDING_AND_TESTING.md](../docs/BUILDING_AND_TESTING.md); CI builds per branch, commit or PR: [docs/TESTING_CI_BUILDS.md](../docs/TESTING_CI_BUILDS.md); in-game replay autotests with A/B motion and video comparison in `tools\immersion_test`. Pull requests that change in-game behaviour follow [docs/PR_TESTING.md](../docs/PR_TESTING.md).
 >
 > Sample 3D-scope pack for SWR 1.5 in the [`scopes` release](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/releases/tag/scopes): `scopes_swr.zip` needs only SWR 1.5 + this fork; `scopes_swr_zrp.zip` is the older variant that needs ZRP 1.09.
 >

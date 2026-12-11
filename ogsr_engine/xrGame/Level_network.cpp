@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "ImmersionReplay.h"
 #include "Level.h"
 #include "Level_Bullet_Manager.h"
 #include "xrserver.h"
@@ -132,6 +133,7 @@ void CLevel::net_Stop()
     // [pip_bench] R7: finish a running bench before the level objects are destroyed
     PipBench_OnLevelUnload();
 
+    ImmersionReplay::OnLevelUnload(*this);
     Msg("- Disconnect");
     bReady = false;
     m_bGameConfigStarted = FALSE;

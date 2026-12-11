@@ -1,9 +1,10 @@
 # Architecture of this fork (OGSR + PiP scopes + DLSS-G)
 
-Developer guide, written from the code. Base: upstream OGSR main at commit `034e05a` (S.T.A.L.K.E.R. SoC, C++/DX11). The fork adds two features:
+Developer guide, written from the code. Base: upstream OGSR main at commit `034e05a` (S.T.A.L.K.E.R. SoC, C++/DX11). The fork adds three features:
 
 1. **DLSS Frame Generation (DLSS-G)** in the DX11 renderer via a D3D11.4 -> D3D12 bridge with a frame pacer.
 2. **True picture-in-picture (PiP) 3D scopes**: a second scene render through the scope lens.
+3. **ImmersionMotion**: damped-spring motion for the first-person camera and the HUD weapon.
 
 User-facing commands and config keys are documented in [.github/PIP_DLSSG.md](../.github/PIP_DLSSG.md); modding steps in [MODDING.md](MODDING.md); build/test in [BUILDING_AND_TESTING.md](BUILDING_AND_TESTING.md).
 
@@ -215,7 +216,38 @@ The string helpers and ranges now live in [ogsr_engine/Include/pip_dlssg_math.h]
 
 ---
 
-## 3. File map (changes vs upstream `034e05a`)
+## 3. ImmersionMotion (camera and HUD weapon motion)
+
+Damped-spring motion for the first-person camera and the HUD weapon, in `xrGame` only (no renderer or shader changes). Console commands and the PiP sway values are in [.github/PIP_DLSSG.md](../.github/PIP_DLSSG.md) (section ImmersionMotion). The feature author's parameter document is the specification: the values below are spec, not free tuning (see [PR_TESTING.md](PR_TESTING.md), rule 1).
+
+### 3.1 Hooks
+
+| Function | Called from | What it does |
+| :--- | :--- | :--- |
+| `CImmersionMotion::UpdateAndApplyCamera` (`ogsr_engine/xrGame/ImmersionMotion.cpp:173`) | `ogsr_engine/xrGame/ActorCameras.cpp:437` | Steps the camera springs and adds their offset to the camera `point`/`dangle` |
+| `CImmersionMotion::UpdateWeapon` (`ImmersionMotion.cpp:480`) | `ogsr_engine/xrGame/HudItem.cpp:1231` | Steps the per-slot weapon springs and sways the HUD transform |
+| `CImmersionMotion::GetSwayWorld` (`ImmersionMotion.cpp:773`) | `ogsr_engine/xrGame/player_hud.cpp:1056` | Returns the sway applied to a HUD slot, used to recover the unswayed shot ray |
+| `SImmersionSpring::Step` (`ImmersionMotion.cpp:86`) | the springs | Calls `pipdlssg::AnalyticDampedSpringStep` (`ogsr_engine/Include/pip_dlssg_math.h:72`), unit-tested in `tests/test_immersion_spring.cpp` |
+
+### 3.2 Rules the code must keep
+
+1. **The camera hook runs on the scheduler, not once per rendered frame.** It can be called several times within the same millisecond (`same_tick`, `ImmersionMotion.cpp:199`). A repeated call skips the spring step (`:233`) but must still apply the current spring state to `point`/`dangle` (the block after it). An early return that skips the apply makes the motion depend on how often the scheduler calls the hook: in PR #8, fix round 7 did this and produced about 3x the hip-fire camera roll.
+2. **Derivatives use the real elapsed time; only the spring step uses the clamped time** (`rdt`, `cdt`, `:202-203`). Replays use a fixed step (`ImmersionReplay::FixedDt`).
+3. **Shots use the unswayed ray.** Only the visible weapon (model, muzzle flash, attachments) sways. `player_hud.cpp:297-340` rebuilds `vShotPoint`/`vShotFD` from the swayed transform and `GetSwayWorld`; the actor fires along it (`ogsr_engine/xrGame/Actor_Weapon.cpp:88-89`) and the laser follows it (`ogsr_engine/xrGame/Weapon.cpp:1023-1034`). Without a sway record (`bShotClean` false) the visible pair is used.
+4. **Weapon sway inside a PiP scope while aiming is intended.** It is reduced, not removed: multipliers at `ImmersionMotion.cpp:530-533`, limits at `:670-677`. A review in PR #8 treated it as a bug and removed it; the specification defines it.
+5. **The camera stays still while aiming.** `g_immersion_ads_keep` defaults to 0 and is forced to 0 with a 3D PiP scope (`:314`, `:449`).
+6. **Spring constants from the specification:** rotation omega 16.5, zeta 0.62; roll omega 10.8, zeta 0.58; position omega 15, zeta 0.68 (`:637-642`), before the mass, stiffness and ADS factors.
+7. **The springs re-seed without an impulse** on a level change, quick load, actor change, teleport or a hook gap over 0.25 s (`:211-227`).
+
+### 3.3 Testing
+
+- Unit tests: spring maths and replay-script parsing (`tests/test_immersion_spring.cpp`, `tests/test_immersion_replay.cpp`).
+- In game: replay scenarios in `tools/immersion_test/scenarios/` (hip-fire and ADS flicks at 30/60/144 FPS, fine aiming, walking while aiming, zoom transitions, firing, movement), compared between two builds with `tools/immersion_test/analyze.py`. See the [README](../tools/immersion_test/README.md) and [CONTRACT.md](../tools/immersion_test/CONTRACT.md).
+- Any change to motion behaviour needs an A/B against the reference build first: [PR_TESTING.md](PR_TESTING.md).
+
+---
+
+## 4. File map (changes vs upstream `034e05a`)
 
 Engine — DLSS-G bridge:
 
@@ -262,6 +294,16 @@ Engine — PiP scopes:
 | `ogsr_engine/xrGame/ActorInput.cpp` | mouse sensitivity blend while PiP-zoomed |
 | `ogsr_engine/xrGame/ActorCameras.cpp`, `HudItem.cpp`, `player_hud.cpp`, `Level.cpp` | z-shift reset/apply, pitch inertion damping, `RenderPipBullets` |
 
+Engine — ImmersionMotion:
+
+| File | Role |
+| :--- | :--- |
+| `ogsr_engine/xrGame/ImmersionMotion.h/.cpp` | Camera and weapon springs, hooks, per-slot sway record |
+| `ogsr_engine/xrGame/ImmersionReplay.h/.cpp` | Replay scripts, fixed step, per-frame CSV for the in-game autotests |
+| `ogsr_engine/xrGame/firedeps.h` | `vShotPoint`/`vShotFD`/`bShotClean`: the unswayed shot pair |
+| `ogsr_engine/xrGame/ActorCameras.cpp`, `HudItem.cpp`, `player_hud.cpp`, `Actor_Weapon.cpp`, `Weapon.cpp/.h` | Hook call sites, clean shot ray, laser direction |
+| `ogsr_engine/xrGame/console_commands.cpp` | `g_immersion_*` and `immersion_replay*` commands |
+
 Resources:
 
 | File | Role |
@@ -284,5 +326,7 @@ Shared pure logic, tests, test tooling:
 | `tools/setup_swr_test.ps1` | builds the SWR 1.5 scope-test install (vanilla SoC + fork + SWR 1.5 + `scopes_swr.zip` from the `scopes` release) |
 | `tools/check_scope_test_log.ps1` | scans the newest game log for the known problem lines of [BUILDING_AND_TESTING.md](BUILDING_AND_TESTING.md) section 4; exit code = number of failed checks |
 | `docs/SCOPE_TEST_PLAN.md` | human in-game test scenarios (rendered image, input feel, bridge under real use) |
+| `tools/immersion_test/` | ImmersionMotion in-game replay autotests: `run_replay.ps1`, `analyze.py`, `scenarios/*.imr` |
+| `docs/PR_TESTING.md` | what a pull request that changes in-game behaviour must test and report |
 
 Docs: `.github/README.md` (fork box), `.github/PIP_DLSSG.md` (user-facing reference), [BUILDING_AND_TESTING.md](BUILDING_AND_TESTING.md) (build, test installs, unit tests), [SCOPE_TEST_PLAN.md](SCOPE_TEST_PLAN.md) (human scenarios), [MODDING.md](MODDING.md) (adding PiP to a weapon).
