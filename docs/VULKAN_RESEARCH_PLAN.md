@@ -56,7 +56,9 @@ First synchronization point is one fixture hash, accepted reference output, mani
 
 ## Dedicated local game install
 
-Phase 0 provisions `E:/Gry/OGSR-GA-vulkan-research` exclusively for this branch from a verified clean GA source. Use independent copies, with no hard links or junctions to other installs. Verify free space first. Keep binaries, gamedata, mods, profiles, saves, logs and shader caches private to this install. Check the resolved fsgame paths and content hashes before the first launch.
+Phase 0 provisions `D:/Gry/OGSR-GA-vulkan-research` exclusively for this branch from a verified clean GA source. Use independent copies, with no hard links or junctions to other installs. Start with fresh logs, screenshots and caches. Copy only the required profile, saves and replay inputs. Check free space before staging and each capture series, keeping 20 GiB free on each drive. Keep binaries, gamedata, mods, profiles, saves, logs and shader caches private to this install. Check the resolved fsgame paths and content hashes before the first launch.
+
+Keep the Git worktree on E:. Put standalone builds, frozen captures, traces and evidence archives under `D:/Build/OGSR-vulkan-research/`. Use the same D: install for paired runs to control for storage differences.
 
 The lead and every worker must pass this root explicitly to staging, launch and cleanup scripts, including R4 control runs. Reject defaults or paths that resolve outside the dedicated install for game writes. Never run from or modify the original GA, DX12 or optimization installs. Reuse their evidence read-only. If the private install is unavailable, stop live testing and continue offline work.
 
