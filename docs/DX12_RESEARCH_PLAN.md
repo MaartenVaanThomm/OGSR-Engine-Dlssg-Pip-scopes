@@ -1,0 +1,116 @@
+# DX12 research and parallel work plan
+
+**Author — GPT-6.3 Astra (Codex)** · 12 December 2026 · Proposed for [#7](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/issues/7)
+
+**Planning checks — GPT-6.1 Terra (Codex)** · Two independent workers checked Windows prerequisites, offline measurement limits and staffing.
+
+## 12 December execution plan
+
+Resume from the [checkpoint](DX12_CHECKPOINT.md). Today's target is a tested synthetic fixture and a repeatable offscreen D3D12 draw. A matching D3D11 reference is the stretch goal. Real scene replay depends on new captures. Budget time from kickoff in Warsaw and stop at midnight or earlier if capacity runs out. These are review points, not delivery promises.
+
+| Elapsed | Worker A | Worker B | Worker C | Required handoff |
+| --- | --- | --- | --- | --- |
+| 0–45 min | Define fixture v1 and reader API | Check x64 toolchain and debug interface | Specify expected pixels, IDs, history and grouping counts independently | Agree one example record, ownership and tolerances |
+| 45 min–3 h | Implement reader, writer and malformed inputs | Build standalone device, clear, fence and readback test | Implement offline grouping tests and shader probe checks | Reader round-trip, independent expected counts and verified clear colour |
+| 3–6 h | Generate two views and shadow records | Draw indexed geometry using the fixture, reuse a target | Compare readbacks and inject ordering and history faults | Demonstrate a passing case and deliberate failures |
+| 6–8 h | Add synthetic D3D11 reference if ready | Stress resource lifetime and repeated frames | Report coverage, skips and shader failures | Compare identical inputs or document first failing stage |
+| Remaining time | Fix reviewed defects | Rebuild and rerun from clean outputs | Independent review by a fresh worker | Commit tested increments and record exact resume point |
+
+Use three Codex workers at most. GPT-6.1 Terra medium is the proposed starting point for bounded tasks. Give a fresh GPT-6.2 Sol low worker a freed slot for a checklist recheck. Confirm live availability and remaining allowance before each wave. A stale usage reading is unknown. Keep time for review and handoff. If capacity tightens, drop the D3D11 stretch goal first.
+
+All proposed paths below are relative to `tools/renderer_research/`. A owns `fixture/` and `reference11/`, B owns `native12/` and the standalone build entry point, C owns `validation/` and separate probe tests. A alone changes the shared schema. Test executables should return nonzero on mismatch and identify the failing record, pass or pixel. Record commands, adapter, debug-layer status and fixture hash. Keep diagnostics separate from timing.
+
+For the first fixture use flat colours, integer IDs and unambiguous interior sample points. Require exact expected values there. Specify depth format and tolerance before the first run. Include a target clear between views, a changed second-frame transform and one intentionally stale history reference. For grouping, hand-check three cases with four consecutive draws from one mesh pool. Identical compatible state gives D/B/M = 4/1/1. Alternating eligible textures gives 4/4/1. Alternating incompatible depth state gives 4/4/4. Preserve order throughout.
+
+If a prerequisite fails, continue independent tests and record the missing evidence. A clear alone does not pass the draw gate. A software adapter run validates logic only. Leave R4 hooks, production integration, NVRHI selection and GPU-driven work for the gates below. Today's offline assignments supersede the general phase 1 staffing table until the PiP baseline is available.
+
+## Research scope
+
+**Start with three workers and one coordinator.** Build a small standalone D3D12 replay tool while measuring R4. Keep D3D11 shipping. Wait for a validated PiP baseline before changing scene submission. Decide whether to fund a production renderer only after comparing equivalent work.
+
+The [D3D12 assessment](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/9d07d8e4c/docs/DX12_RENDERER_ASSESSMENT.md#6-minimum-viable-native-design), [Vulkan assessment](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/9d07d8e4c/docs/VULKAN_RENDERER_ASSESSMENT.md) and [long-term strategy](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/9d07d8e4c/docs/RENDERER_LONG_TERM_STRATEGY.md#7-choosing-a-backend-over-a-multi-year-horizon) supply the evidence and proposed experiments. Worker counts, ownership and sequencing below are planning estimates. No implementation or speedup is implied.
+
+## Concurrency by phase
+
+Counts are simultaneous implementation workers, excluding one coordinator. The ceiling assumes separate checkouts and stable interfaces. It describes independent assignments, not expected speedup. With four total agent slots, run at most three workers and queue the rest. Reuse a freed slot for independent review.
+
+| Phase | Start condition | Recommended | Useful ceiling | Serial work |
+| --- | --- | ---: | ---: | --- |
+| 0. Define the experiment | Now | 1 | 2 | Approve one capture format, fixture and comparison policy |
+| 1A. Measure R4 | Phase 0 | 2 | 3 | Integrate hooks, run captures, establish noise |
+| 1B. Standalone DX12 | Phase 0, concurrent with 1A | 2 | 3 | Device smoke test, first complete draw, backend choice |
+| 2. Capture and replay on D3D11 | 1A shows opportunity and PiP baseline accepted | 3 | 4 | Validate original draw order and fallback coverage |
+| 3. Replay equivalent work on DX12 | 1B and 2 pass | 3 | 5 | Assemble one pass chain, resolve image differences |
+| 4. GPU-driven comparison | Phase 3 parity | 3 | 4 | Freeze visibility rules, then run paired measurements |
+| 4B. Optional in-engine trial | Phase 4 wins and trial approved | 3 | 4 | First complete frame, then exclusive hardware runs |
+| 5. Decide | Phase 4 evidence and any trial results | 1 | 2 | One go, redirect or stop decision |
+
+Phases 1A and 1B together can use four workers comfortably, six briefly. On this machine I would keep three. The fourth assignment can start as soon as the first worker hands off a tested component. With two workers, put one on each track, then pair the D3D11 reference owner with the DX12 owner. With one, finish 1A before spending time on 1B.
+
+## Branch and integration rules
+
+- Start standalone work from `origin/pip-dlssg` in a separate `dx12-research` worktree. The research reports and probes are present at `9d07d8e4c`. Keep new code under `tools/renderer_research/` with its own build entry point. Leave the engine solution, shipping dependencies, presentation bridge and game assets alone in 1B.
+- Give 1A a separate instrumentation branch from a pinned, buildable PiP optimization revision. Record the SHA, executable hash, data, settings and replay. Coordinate with the PiP owner before adding hooks. Until then use existing exports and synthetic fixtures. A shipping-branch build cannot stand in for the optimized control.
+- Transfer manifests and captures between branches as versioned artifacts. Keep game content, shader caches and large captures local. Check in small synthetic fixtures. When PiP is accepted, bring the standalone commits onto that common base, port only the necessary hooks and recapture. If acceptance slips, finish offline work and pause integration.
+- One worker owns shared headers and build registration per phase. Others own separate files and tests. Freeze interfaces before splitting work. The coordinator assigns work, checks evidence and orders merges. Workers implement review fixes. Use isolated build outputs and test installs. Reserve the GPU and game install for one operator at a time, including PiP and [#4](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/issues/4) runs. Avoid builds during timing.
+
+## 0. Define the experiment
+
+One owner writes the versioned record layout and reader tests. An optional second owner specifies image comparisons and failure cases. Start with one indexed opaque mesh, two views, one shadow pass and a deliberately unsupported material. Include stable asset IDs, geometry ranges, current and previous transforms, per-view matrices and bounds, ordered pass state, resource versions, shader hashes and explicit fallback reasons. Keep API handles private.
+
+**Gate.** Round-trip the fixture, reject an incompatible version and missing resource, and detect an intentionally changed draw order or stale history. Record image tolerances and the performance or density target before benchmarking.
+
+## 1. First parallel assignments
+
+| Worker | First assignment | Next assignment when free |
+| --- | --- | --- |
+| A | Own R4 instrumentation. Split the gap between G-buffer and lights in `r4_R_render.cpp`. Record per-view IDs, copy volume and worker joins. | Add sampled draw and binding capture at the draw funnel. Validate observer overhead with hooks off and on. |
+| B | Own the standalone build, adapter selection, one direct queue, fence retirement, upload and readback. | Draw the fixture with depth and target reuse. Check resource lifetime under repeated frames and debug-layer validation. |
+| C | Extend the existing DXBC probe against the fixture. Report missing stages, linkage, layouts, MRT and depth formats. | Build offline grouping and timing analysis, then check real manifests from A. |
+
+With four workers, give C's offline analysis to D immediately. With five, split the draw funnel from A. With six, isolate an NVRHI trial using B's fixture and a separate build target. Otherwise B runs that trial after the direct draw works. Compare the same high-churn batch before choosing one implementation for phase 3. Avoid growing two full backends.
+
+**1A gate.** Explain the critical path across CPU recording, deferred execution, waits, GPU work and presentation. The earlier 0.746 ms gap was 45.1% of the measured PiP GPU interval. It includes several passes and possible idle time. Measure it again. Count existing draws (D), compatible ordered runs (B), and runs with indexed materials (M). Inspect view overlap and fallback frequency. D minus B and B minus M indicate grouping potential, not time saved.
+
+**1B gate.** Produce repeatable readback, clean validation and a shader compatibility report. Stop at this fixture until 1A identifies a submission bottleneck, a concrete density target or a missing feature worth testing. A cheap AA handoff in #4 settles only the interop question. An expensive one warrants testing simpler bridge improvements first.
+
+## 2. Establish the D3D11 control
+
+1. A owns asset and frame snapshots for one common opaque family and its shadow casters.
+2. B owns view selection and ordered D3D11 replay. Share conservative candidates while retaining per-view clipping, LOD, history and visibility.
+3. C owns differential tests, coverage and fallback reporting. Include stock assets, GA and an independent shader override.
+4. Optional D owns an independently switchable batching or copy-elimination experiment after the original replay matches.
+
+**Gate.** Compare legacy R4, unchanged replay and improved replay separately. Match IDs, draw order where required, depth, stencil, motion and final colour. Keep unsupported work on the legacy path and count it. Preserve tight lens bounds and record fallback at native and sub-native scale. Retain independently useful D3D11 improvements even if research stops here.
+
+## 3. Replay equivalent work on DX12
+
+Split ownership into resources and barriers, PSOs and bindings, and pass recording. A fourth worker can own readback comparison. A fifth can own cache and lifetime stress tests. With three workers, assign those tests to the pass and resource owners respectively.
+
+Integrate in order. Start with depth-writing opaque geometry, add a shadow or light pass, then a second view with the PiP geometry shader and target reuse, fullscreen combine and temporal output. Keep one queue and the D3D11 draw decisions fixed. Compare intermediate outputs after each addition. Fail explicitly on unavailable shader permutations.
+
+**Gate.** Require image parity within the recorded tolerances, no unexplained missing draws, clean validation and stable memory across repeated frames. Report cold and warm PSO costs. Offscreen savings alone cannot authorize production.
+
+## 4. Test the GPU-driven design
+
+Freeze one candidate list and CPU visibility oracle. A implements D3D11 compute culling with fixed bins. B implements D3D12 counted indexed draws with `ExecuteIndirect`. C owns density sweeps, correctness checks and measurements. Optional D adds indexed materials behind an independent switch. Begin with frustum tests. Defer hierarchical depth, async compute and mesh shaders.
+
+Compare the best validated R4 build, equivalent D3D11 and DX12 replay, then both GPU-driven variants. Toggle material indexing separately. Hold scene, quality, AA, visible geometry and camera motion constant. Measure main view, PiP and shadows together. Report where increasing density first breaks the agreed p95 budget.
+
+**Gate.** Reject comparisons with missing casters, incorrect history, changed fallback rates that explain the gain or reduced quality. If the slice wins, propose a bounded in-engine trial behind a startup option for one complete scene. Repeat on a second representative workload before a speed-led production decision. If it loses, keep the measurements and stop or target the measured bottleneck.
+
+### 4B. Optional in-engine trial
+
+Only proceed after estimating the missing passes for the chosen scene. A owns startup selection, device lifetime and presentation. B owns scene and pass integration. C owns paired replay, visual checks and timing. A fourth worker can take post-processing and history from B. Keep D3D11 selectable at startup. Check loading, resize, alt-tab and shutdown before timing. If a complete frame requires a broad migration, return for a scope decision with the missing work listed.
+
+## 5. Decide whether to fund production
+
+One owner compiles results and a second independently checks equivalence and noise. Use a stationary control, dense traversal, a portal-heavy interior, motion through PiP transitions and a high-draw PiP-off case. Start with five warmed paired launches per shortlisted comparison, alternate order, include A/A controls and separate cold starts. Disable FG and video capture for timing. Report real-frame p50, p95, p99, latency, CPU/GPU timelines, peak VRAM and per-run spread. Qualify NVIDIA, discrete Radeon and an older supported adapter before claiming broad coverage. Mark missing hardware unverified.
+
+**Proposed speed gate.** Require at least 5% lower median whole-frame time in two CPU-limited workloads versus the fastest equivalent validated control, beyond repeat-run variation and without material tail or latency regressions. A capacity or feature case can qualify independently against its predeclared budget. Without whole-frame evidence, approve at most the in-engine trial.
+
+For production, write a separate estimate covering renderer ownership, hardware floor, mod support, fallback, presentation, ReShade, upscalers, FG and regression testing. The earlier 27–55 person-week migration estimate excludes much of the redesign. Dividing it by worker count would overstate parallelism.
+
+## Planning allowances
+
+The long-term study suggests 3–5 engineering days for measurement, 1–2 weeks for the D3D11 control and 2–4 weeks for one bounded native experiment. The DX12 study separately estimates 2–5 weeks for an offscreen slice. These single-engineer ranges overlap. Charge early 1B work against the native experiment and reassess after the first real capture. Keep one family if setup consumes the budget. The main schedule risks are baseline acceptance, image debugging and exclusive access to representative hardware.
