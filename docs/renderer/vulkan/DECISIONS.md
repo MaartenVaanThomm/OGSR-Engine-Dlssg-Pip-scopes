@@ -28,4 +28,12 @@ DXBC identifies bytes but cannot uniquely recover source files, defines and comp
 
 ## VK-006 · Keep correctness and speed experiments separate · accepted through Phase 4
 
-The current fixture waits per pass and uses broad barriers. Keep it as a diagnostic control while testing multiple submissions in flight separately. Compare the same work with direct draws before changing visibility, indirect submission or material indexing. An optimization that changes visible work must pass selection, history and attachment checks again. Retain a correct direct path for 4B even if the indirect result is negative. [Decision thresholds](../../VULKAN_RESEARCH_PLAN.md#test-discipline-and-decision-thresholds).
+The initial fixture at 7abfda0f9 waits per pass and uses broad barriers. Keep it as a diagnostic control while testing multiple submissions in flight separately. Compare the same work with direct draws before changing visibility, indirect submission or material indexing. An optimization that changes visible work must pass selection, history and attachment checks again. Retain a correct direct path for 4B even if the indirect result is negative. [Decision thresholds](../../VULKAN_RESEARCH_PLAN.md#test-discipline-and-decision-thresholds).
+
+## VK-007 · Retire batches at observed fences · Phase 1B
+
+Use six distinct submission slots, shared images and one queue. This makes outstanding host ownership deterministic even when a driver completes the first pass before the CPU queues the sixth. Reject deliberate early writes before making an invalid Vulkan call. The test can establish that the allocator refuses an unsafe request. It cannot establish that the driver or validation layer would detect a host overwrite. Keep explicit synchronization validation enabled for the legal commands. Revisit batch draining for real replay and latency measurements.
+
+## VK-008 · Preserve the original fixture and add a separate orientation control
+
+A centered rectangle matches after vertical reflection. Translate the probe by +0.25 in world Y, then rotate the 64 readback rows down by eight before the existing oracle runs. All rows remain observable and covered geometry stays away from the wrap. A flipped viewport now moves coverage to the opposite side. Never export normalized probe data as the direct D3D11 comparison.

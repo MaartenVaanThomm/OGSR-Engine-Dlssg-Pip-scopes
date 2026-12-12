@@ -1,4 +1,6 @@
+#include "dump.h"
 #include "replay.h"
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstdio>
@@ -47,7 +49,8 @@ struct Constants {
   uint32_t id;
   uint32_t padding[3];
 };
-void run(const renderer_replay::Scene &scene, unsigned repeat) {
+void run(const renderer_replay::Scene &scene, unsigned repeat,
+         const std::string &dump, const std::string &fault, bool shifted) {
   const char *layers[] = {"VK_LAYER_KHRONOS_validation"};
   const char *extensions[] = {VK_EXT_DEBUG_UTILS_EXTENSION_NAME,
                               VK_EXT_VALIDATION_FEATURES_EXTENSION_NAME};
@@ -167,9 +170,7 @@ void run(const renderer_replay::Scene &scene, unsigned repeat) {
                    BufferUsageFlagBits::eVertexBuffer);
   auto ib = buffer(scene.indices.size() * sizeof(scene.indices[0]),
                    BufferUsageFlagBits::eIndexBuffer);
-  auto uniform = buffer(sizeof(Constants), BufferUsageFlagBits::eUniformBuffer);
   const DeviceSize imageBytes = DeviceSize(scene.width) * scene.height * 4;
-  auto readback = buffer(imageBytes * 4, BufferUsageFlagBits::eTransferDst);
   auto upload = [&](Buffer &b, const void *src, size_t n) {
     void *p = d.mapMemory(*b.memory, 0, n);
     std::memcpy(p, src, n);
@@ -184,14 +185,35 @@ void run(const renderer_replay::Scene &scene, unsigned repeat) {
                                          ShaderStageFlagBits::eFragment);
   auto setLayout = d.createDescriptorSetLayoutUnique({{}, binding});
   auto layout = d.createPipelineLayoutUnique({{}, *setLayout});
-  DescriptorPoolSize ps(DescriptorType::eUniformBuffer, 1);
-  auto pool = d.createDescriptorPoolUnique({{}, 1, ps});
-  auto set = d.allocateDescriptorSets({*pool, *setLayout}).front();
-  DescriptorBufferInfo bi(*uniform.buffer, 0, sizeof(Constants));
-  d.updateDescriptorSets(WriteDescriptorSet(set, 0, 0, 1,
-                                            DescriptorType::eUniformBuffer,
-                                            nullptr, &bi),
-                         {});
+
+  // Six pass submissions per two-frame batch plus a spare for the skipped draw
+  // control.
+  constexpr unsigned count = 6;
+  DescriptorPoolSize ps(DescriptorType::eUniformBuffer, count + 1);
+  auto pool = d.createDescriptorPoolUnique({{}, count + 1, ps});
+  std::array<Buffer, count + 1> uniforms;
+  std::array<DescriptorSet, count + 1> sets;
+  std::array<unsigned, count + 1> descriptorOwner{}, uploadOwner{};
+  for (unsigned i = 0; i <= count; ++i) {
+    uniforms[i] =
+        buffer(sizeof(Constants), BufferUsageFlagBits::eUniformBuffer);
+    sets[i] = d.allocateDescriptorSets({*pool, *setLayout}).front();
+  }
+  auto prepare = [&](unsigned descriptor, unsigned storage,
+                     const Constants &data, unsigned ticket) {
+    if (descriptorOwner.at(descriptor))
+      throw std::runtime_error("descriptor reuse before retirement");
+    if (uploadOwner.at(storage))
+      throw std::runtime_error("upload reuse before retirement");
+    auto &uniform = uniforms[storage];
+    upload(uniform, &data, sizeof(data));
+    DescriptorBufferInfo bi(*uniform.buffer, 0, sizeof(Constants));
+    d.updateDescriptorSets(WriteDescriptorSet(sets[descriptor], 0, 0, 1,
+                                              DescriptorType::eUniformBuffer,
+                                              nullptr, &bi),
+                           {});
+    descriptorOwner[descriptor] = uploadOwner[storage] = ticket;
+  };
   auto vs = shader(d, std::string(NATIVEVK_SHADER_DIR) + "/fixture.vert.spv");
   auto fs = shader(d, std::string(NATIVEVK_SHADER_DIR) + "/fixture.frag.spv");
   std::array<PipelineShaderStageCreateInfo, 2> stages{
@@ -203,6 +225,10 @@ void run(const renderer_replay::Scene &scene, unsigned repeat) {
   PipelineInputAssemblyStateCreateInfo ia({}, PrimitiveTopology::eTriangleList);
   Viewport viewport(0, float(scene.height), float(scene.width),
                     -float(scene.height), 0, 1);
+  if (fault == "viewport") {
+    viewport.y = 0;
+    viewport.height = float(scene.height);
+  }
   Rect2D scissor({0, 0}, {scene.width, scene.height});
   PipelineViewportStateCreateInfo vp({}, viewport, scissor);
   PipelineRasterizationStateCreateInfo rs(
@@ -229,10 +255,21 @@ void run(const renderer_replay::Scene &scene, unsigned repeat) {
   auto shadowPipeline = d.createGraphicsPipelineUnique({}, pc).value;
   auto commandPool = d.createCommandPoolUnique(
       {CommandPoolCreateFlagBits::eResetCommandBuffer, family});
-  auto cmd =
-      d.allocateCommandBuffers({*commandPool, CommandBufferLevel::ePrimary, 1})
-          .front();
-  auto fence = d.createFenceUnique({});
+
+  auto commands = d.allocateCommandBuffers(
+      {*commandPool, CommandBufferLevel::ePrimary, count});
+  std::array<Buffer, count> readbacks;
+  std::array<UniqueFence, count> fences;
+  for (unsigned i = 0; i < count; ++i) {
+    readbacks[i] = buffer(imageBytes * 4, BufferUsageFlagBits::eTransferDst);
+    fences[i] = d.createFenceUnique({});
+  }
+  // Faults may unwind while prior passes are still queued.
+  struct Drain {
+    Device device;
+    ~Drain() { vkDeviceWaitIdle(device); }
+  } drain{d};
+  CommandBuffer cmd;
   auto transition = [&](Target &t, ImageLayout next, ImageAspectFlags aspect) {
     ImageMemoryBarrier b;
     b.oldLayout = t.layout;
@@ -250,12 +287,25 @@ void run(const renderer_replay::Scene &scene, unsigned repeat) {
                         nullptr, b);
     t.layout = next;
   };
-  for (unsigned iteration = 0; iteration < repeat; ++iteration)
+
+  if (scene.frames.size() != 2)
+    throw std::runtime_error("expected two frames");
+  for (unsigned iteration = 0; iteration < repeat; ++iteration) {
+    std::array<renderer_validation::FrameResult, 2> results;
+    unsigned submitted = 0;
     for (const auto &frame : scene.frames) {
-      auto result = renderer_replay::metadata(frame);
+      if (frame.passes.size() != 3)
+        throw std::runtime_error("expected three passes");
+      auto &result = results.at(frame.number);
+      result = renderer_replay::metadata(frame);
       for (size_t pi = 0; pi < frame.passes.size(); ++pi) {
         const auto &pass = frame.passes[pi];
         bool shadow = pass.kind == renderer_validation::Pass::shadow;
+        unsigned slot = submitted++;
+        unsigned storage = (slot + iteration) % count;
+        cmd = commands[slot];
+        auto &readback = readbacks[slot];
+        auto &fence = fences[slot];
         if (pass.depth_target != "depth" ||
             (shadow &&
              (pass.color_target != "none" || pass.id_target != "none")) ||
@@ -263,33 +313,10 @@ void run(const renderer_replay::Scene &scene, unsigned repeat) {
                          (pass.color_target != "main_color" &&
                           pass.color_target != "pip_color"))))
           throw std::runtime_error("unsupported pass targets");
-        Target &ct = pass.color_target == "pip_color" ? pip : color;
-        for (const auto &draw : pass.draws) {
-          result.passes[pi].draws.push_back(draw.identity);
-          if (draw.skipped) {
-            result.passes[pi].skipped.push_back(draw.identity);
-            std::printf("frame %u pass %zu skip %u: %s\n", frame.number, pi,
-                        draw.identity, draw.fallback_reason.c_str());
-          }
-        }
-        // One supported draw per pass. Reject additional draws rather than
-        // overwriting a live uniform.
-        const renderer_replay::Draw *selected = nullptr;
-        for (const auto &draw : pass.draws)
-          if (!draw.skipped) {
-            if (selected)
-              throw std::runtime_error("multiple active draws unsupported");
-            selected = &draw;
-          }
-        if (!selected)
-          throw std::runtime_error("missing active draw");
-        Constants constants{};
-        std::memcpy(constants.world, selected->current.data(), 64);
-        std::memcpy(constants.view, pass.view.data(), 64);
-        for (int c = 0; c < 4; ++c)
-          constants.color[c] = selected->color[c] / 255.f;
-        constants.id = selected->object_id;
-        upload(uniform, &constants, sizeof(constants));
+
+        Target &ct =
+            pass.color_target == "pip_color" && fault != "alias" ? pip : color;
+        auto &observed = result.passes[pi];
         cmd.reset();
         cmd.begin({CommandBufferUsageFlagBits::eOneTimeSubmit});
         transition(depth, ImageLayout::eDepthAttachmentOptimal,
@@ -333,13 +360,61 @@ void run(const renderer_replay::Scene &scene, unsigned repeat) {
         cmd.beginRendering(ri);
         cmd.bindPipeline(PipelineBindPoint::eGraphics,
                          shadow ? *shadowPipeline : *mainPipeline);
-        cmd.bindDescriptorSets(PipelineBindPoint::eGraphics, *layout, 0, set,
-                               {});
+
         DeviceSize offset = 0;
         cmd.bindVertexBuffers(0, *vb.buffer, offset);
         cmd.bindIndexBuffer(*ib.buffer, 0, IndexType::eUint32);
-        cmd.drawIndexed(selected->index_count, 1, selected->first_index,
-                        selected->base_vertex, 0);
+        unsigned issued = 0;
+        for (const auto &draw : pass.draws) {
+          observed.draws.push_back(draw.identity);
+          if (draw.skipped && !(fault == "skip" && slot == 1)) {
+            if (draw.fallback_reason != "unsupported_material")
+              throw std::runtime_error("unexpected fallback reason");
+            observed.skipped.push_back(draw.identity);
+            continue;
+          }
+          if (!draw.skipped && ++issued != 1)
+            throw std::runtime_error("multiple active draws unsupported");
+          auto mesh = fault == "missing" ? std::string{} : draw.mesh;
+          auto shaderName = fault == "permutation" ? "wrong" : draw.shader;
+          if (mesh != scene.mesh)
+            throw std::runtime_error("missing mesh resource");
+          if (shaderName != "flat")
+            throw std::runtime_error("unknown shader permutation");
+          Constants constants{};
+          std::memcpy(constants.world, draw.current.data(), 64);
+          std::memcpy(constants.view, pass.view.data(), 64);
+          if (shifted)
+            constants.world[13] += .25f;
+          for (int c = 0; c < 4; ++c)
+            constants.color[c] = draw.color[c] / 255.f;
+          constants.id = draw.object_id;
+          if (slot == 1) {
+            if (fault == "color")
+              constants.color[0] = 0;
+            if (fault == "id")
+              ++constants.id;
+            if (fault == "depth")
+              constants.world[14] += .125f;
+          }
+          unsigned descriptor = draw.skipped ? count : slot;
+          unsigned backing = draw.skipped ? count : storage;
+          if (iteration == 1 && slot == 4) {
+            if (fault == "descriptor")
+              descriptor = 0;
+            if (fault == "upload")
+              backing = iteration % count;
+          }
+          prepare(descriptor, backing, constants, slot + 1);
+          if (fault == "binding" && slot == 2)
+            descriptor = 1;
+          cmd.bindDescriptorSets(PipelineBindPoint::eGraphics, *layout, 0,
+                                 sets[descriptor], {});
+          cmd.drawIndexed(draw.index_count, 1, draw.first_index,
+                          draw.base_vertex, 0);
+        }
+        if (!issued)
+          throw std::runtime_error("missing active draw");
         cmd.endRendering();
         auto copy = [&](Target &t, ImageAspectFlags aspect, DeviceSize off) {
           transition(t, ImageLayout::eTransferSrcOptimal, aspect);
@@ -363,8 +438,21 @@ void run(const renderer_replay::Scene &scene, unsigned repeat) {
         cmd.end();
         d.resetFences(*fence);
         queue.submit(SubmitInfo({}, {}, cmd), *fence);
+      }
+    }
+    for (auto &result : results) {
+      for (size_t pi = 0; pi < result.passes.size(); ++pi) {
+        auto &pass = result.passes[pi];
+        bool shadow = pass.pass == renderer_validation::Pass::shadow;
+        unsigned slot = result.frame * 3 + static_cast<unsigned>(pi);
+        auto &fence = fences[slot];
+        auto &readback = readbacks[slot];
         if (d.waitForFences(*fence, true, UINT64_MAX) != Result::eSuccess)
           throw std::runtime_error("fence wait failed");
+        for (auto *owners : {&descriptorOwner, &uploadOwner})
+          for (auto &owner : *owners)
+            if (owner == slot + 1)
+              owner = 0;
         auto bytes = static_cast<const unsigned char *>(
             d.mapMemory(*readback.memory, 0, imageBytes * 4));
         auto &pixels = result.passes[pi].image.pixels;
@@ -376,7 +464,7 @@ void run(const renderer_replay::Scene &scene, unsigned repeat) {
           }
           std::memcpy(&pixels[i].depth, bytes + imageBytes * 2 + i * 4, 4);
         }
-        if (pass.kind == renderer_validation::Pass::pip)
+        if (pass.pass == renderer_validation::Pass::pip)
           for (size_t i = 0; i < pixels.size(); ++i)
             if (std::memcmp(bytes + imageBytes * 3 + i * 4,
                             result.passes[1].image.pixels[i].color.data(), 4)) {
@@ -385,12 +473,30 @@ void run(const renderer_replay::Scene &scene, unsigned repeat) {
             }
         d.unmapMemory(*readback.memory);
       }
+
+      // Translate the asymmetric probe back by eight rows, preserving every
+      // pixel.
+      if (shifted)
+        for (auto &pass : result.passes) {
+          auto &pixels = pass.image.pixels;
+          std::rotate(pixels.begin(), pixels.end() - 8 * scene.width,
+                      pixels.end());
+        }
+      if (fault == "order")
+        std::swap(result.passes[1], result.passes[2]);
+      if (fault == "main-history" && result.frame)
+        result.main_history.reset();
+      if (fault == "pip-history" && result.frame)
+        result.pip_history.reset();
       auto mismatches = renderer_validation::compare(result);
       for (const auto &e : mismatches)
-        std::fprintf(stderr, "frame %u: %s\n", frame.number, e.c_str());
+        std::fprintf(stderr, "frame %u: %s\n", result.frame, e.c_str());
       if (!mismatches.empty())
         throw std::runtime_error("comparison failed");
+      if (!dump.empty() && iteration + 1 == repeat)
+        renderer_validation::dump_frame(result, dump);
     }
+  }
   d.waitIdle();
 }
 void verify(unsigned repeat, size_t frames) {
@@ -401,11 +507,18 @@ void verify(unsigned repeat, size_t frames) {
 } // namespace
 int main(int argc, char **argv) {
   try {
-    std::string path;
+    std::string path, dump, fault;
+    bool shifted = false;
     unsigned repeat = 1;
     for (int i = 1; i < argc; ++i) {
       if (!std::strcmp(argv[i], "--fixture") && i + 1 < argc)
         path = argv[++i];
+      else if (!std::strcmp(argv[i], "--dump") && i + 1 < argc)
+        dump = argv[++i];
+      else if (!std::strcmp(argv[i], "--fault") && i + 1 < argc)
+        fault = argv[++i];
+      else if (!std::strcmp(argv[i], "--shift"))
+        shifted = true;
       else if (!std::strcmp(argv[i], "--repeat") && i + 1 < argc) {
         char *end = nullptr;
         const char *s = argv[++i];
@@ -415,7 +528,8 @@ int main(int argc, char **argv) {
         repeat = static_cast<unsigned>(n);
       } else
         throw std::runtime_error(
-            "usage: nativevk_fixture --fixture path [--repeat N]");
+            "usage: nativevk_fixture --fixture path [--repeat N] [--dump dir | "
+            "--shift | --fault name]");
     }
     if (path.empty())
       throw std::runtime_error("fixture path required");
@@ -423,7 +537,11 @@ int main(int argc, char **argv) {
     if (!in)
       throw std::runtime_error("cannot open fixture");
     const auto scene = renderer_replay::decode(renderer_fixture::read(in));
-    run(scene, repeat);
+    if (!dump.empty() && (shifted || !fault.empty()))
+      throw std::runtime_error("dump requires unmodified replay");
+    run(scene, repeat, dump, fault, shifted || fault == "viewport");
+    if (!fault.empty())
+      throw std::runtime_error("fault undetected: " + fault);
     verify(repeat, scene.frames.size());
     return 0;
   } catch (const std::exception &e) {

@@ -18,6 +18,17 @@ The lead must run GPU work under the shared test lock, after checking for existi
 if ($LASTEXITCODE) { throw "nativevk_fixture failed ($LASTEXITCODE)" }
 ```
 
-It visits shadow, main and PiP in fixture order, uses indexed geometry, compares color, ID and depth against the CPU oracle and checks that main color survives PiP. It requires exactly one non-skipped draw per pass. It serializes every pass with a fence before updating the single uniform and reading the output. The shared decoder checks fixture history; this does not implement temporal image history. Validation errors cause failure. Compare against reference11 separately; this program does not load reference11 readbacks.
+## Paired validation
 
-The [first locked run](../../../docs/renderer/vulkan/STANDALONE.md) passed eight repetitions on the RTX 3090. Fault injection for skipped draws, aliased targets, viewport, bindings, readbacks and history is not implemented. Descriptor and upload retirement stress with multiple frames in flight is not implemented. Repeating this serialized path is not a retirement stress test. Record those requirements as open, not as passing. This fixture has no textures, stencil, temporal accumulation or production shaders.
+Use the [standalone build commands](../../../docs/renderer/vulkan/STANDALONE.md) to build the WARP control, fault binary and Vulkan replay together. From the repository root run the following in PowerShell 7. The script acquires the shared lock internally. Do not nest it in another lock.
+
+~~~powershell
+python -B tools/vulkan_research/test_compare_fixture.py
+pwsh -NoProfile -File tools/vulkan_research/run_fixture.ps1
+~~~
+
+Each batch submits shadow, main and PiP twice before the first host wait. Each command buffer has a fence, readback buffer and descriptor set. Its binding rotates across six host-coherent constant buffers between batches. A seventh set and buffer support the skipped draw fault. Shared attachments retain explicit layout transitions and barriers. Reuse starts only after the owner fence has been observed. The program drains the device on exceptions.
+
+Both programs accept `--dump <existing-directory>`. Use separate empty directories. Each contains f0 and f1, each with shadow.depth and main and pip color, id and depth (for example `f1-pip.id`). Each file has 4096 top-down four-byte pixels in little-endian order. The [offline comparator](../../vulkan_research/compare_fixture.py) requires exactly 14 files per side. Every batch must pass the shared CPU oracle. The final unmodified pair supplies the direct comparison.
+
+Vulkan `--shift` translates geometry upward by eight rows and undoes that translation on readback. The [runner](../../vulkan_research/run_fixture.ps1) lists the individual `--fault` switches and required diagnostics. Faults require exit 1 plus the expected diagnostic. A validation message disqualifies a negative control. No texture, stencil, temporal accumulation, production shader or throughput claims follow from this synthetic fixture.

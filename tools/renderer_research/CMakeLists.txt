@@ -19,6 +19,8 @@ endif()
 if(BUILD_TESTING)
     find_package(Python3 3.10 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
+        add_test(NAME vulkan_compare_fixture_tests
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/../vulkan_research/test_compare_fixture.py")
         foreach(suite IN ITEMS timing probe runs overlap override trace_audit etw)
             add_test(NAME ${suite}_python_tests
                 COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover

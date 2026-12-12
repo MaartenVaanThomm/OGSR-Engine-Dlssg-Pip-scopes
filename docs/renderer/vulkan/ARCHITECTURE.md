@@ -4,7 +4,7 @@
 
 [Decisions](DECISIONS.md) · [Contributors and performance](CONTRIBUTORS.md) · [Reviews](REVIEWS.md) · [Retrospective](RETROSPECTIVE.md) · [Plan](../../VULKAN_RESEARCH_PLAN.md)
 
-## What runs at 7abfda0f9
+## Standalone programs
 
 The opt-in build produces two standalone Vulkan programs. Neither registers an engine renderer. The game still supplies R4 evidence through the shared research infrastructure. The first intended game path is Windows, one complete scene, selectable as `renderer_r5_vk` in Phase 4B.
 
@@ -13,18 +13,19 @@ The opt-in build produces two standalone Vulkan programs. Neither registers an e
 | Synthetic scene | [Fixture reader](../../../tools/renderer_research/fixture/) → [replay decoder](../../../tools/renderer_research/replay/) | Decode the original versioned records once per process. Reject stale references and invalid geometry before graphics submission. [CPU results](CPU_TESTS.md) |
 | Expected result | [Validation](../../../tools/renderer_research/validation/) → both replay programs | The CPU oracle defines per-pixel rectangles, order and history independently of GPU output. [Contract](CONTRACT.md) |
 | D3D11 control | [reference11](../../../tools/renderer_research/reference11/) → debug WARP staging | Eight repeats and four negative controls. A software comparison supplies no hardware timing baseline. |
-| Vulkan control | [nativevk](../../../tools/renderer_research/nativevk/fixture.cpp) → host readback | One graphics queue with dynamic rendering and synchronization validation. The first run selected the RTX 3090. Both backends currently compare separately against the oracle. [Results](STANDALONE.md) |
+| Vulkan control | [nativevk](../../../tools/renderer_research/nativevk/fixture.cpp) → host readback | One graphics queue with dynamic rendering and synchronization validation. The first run selected the RTX 3090. Both backends compare against the oracle and export the final pair for direct comparison. [Results](STANDALONE.md) |
 | Historical R4 shaders | [Sweep](../../../tools/vulkan_research/sweep.py) → [depth probe](../../../tools/vulkan_research/depth.cpp) | DXC SPIR-V for a pinned VS/GS/PS chain, stage-local parameters, D32/S8 readback. Separate from the synthetic GLSL shaders. [Sweep](SHADERS.md) |
 | Stationary controls | R4 logs → [ledger audit](../../../tools/vulkan_research/audit_stationary.py) | Scope, selection, fallback and attachment records are launch-local. [Frozen workload](../../VULKAN_CHECKPOINT.md#stationary-workload) |
 
 ## One synthetic submission
 
-1. Select the first compatible Vulkan 1.3 graphics device. Allocate shared vertex and index buffers, one uniform buffer, one descriptor set and a host-visible readback buffer. The descriptor at set 0 binding 0 supplies current world, view, color and object ID. The GLSL vertex shader multiplies view × world × position using the column interpretation of the supplied row-major bytes. A negative viewport height implements the D3D Y convention.
+1. Select the first compatible Vulkan 1.3 graphics device. Allocate shared vertex and index buffers, six submission slots and a spare uniform and set for fault injection. The descriptor at set 0 binding 0 supplies current world, view, color and object ID. The GLSL vertex shader multiplies view × world × position using the column interpretation of the supplied row-major bytes. A negative viewport height implements the D3D Y convention.
 2. Visit shadow, main and PiP for each of two frames. Each pass accepts one active indexed draw. Shadow uses a depth-only pipeline. Main and PiP have distinct RGBA8 targets and reuse the R32_UINT ID and D32 depth attachments after clears. The skipped material must remain visible in the submission record.
 3. Transition each attachment from its tracked layout. Copy active outputs to separate four-byte-per-pixel regions of the readback buffer. After PiP, copy main color again into the fourth region. Compare this copy against the saved main result, so accidental aliasing is observable.
-4. Make transfer writes visible to the host and wait for the submission fence before mapping or reusing storage. Compare all pixels against the oracle. Check validation errors after device teardown. The broad barriers and per-pass fence simplify diagnosis and serialize work. Timing this path would primarily measure the control design.
+4. Queue all six submissions before waiting. A submission owns a command buffer, descriptor, uniform allocation, readback and fence. The uniform index is (pass slot + batch index) modulo six. This forces descriptor rewrites across batches. Each descriptor and upload owner table uses zero for free and the one-based submission number otherwise. The host checks both before writing either. Fence observation releases the corresponding entries. Batch draining makes ticket reuse unambiguous. This bounded test does not model a queue that grows indefinitely.
+5. The host maps coherent transfer output after the transfer-to-host barrier and fence. Compare every frame against the shared oracle. A device idle guard keeps queued resources alive on errors. Check validation after teardown. Keep timing out of this path because the shared targets, broad barriers and readbacks constrain overlap.
 
-The fixture validates decoded history metadata. Its shader does not sample a prior image. Skip accounting currently walks the records separately from draw selection. A negative test must show that submitting the skipped draw changes the result. A vertically symmetric rectangle can survive a Y flip, so add an asymmetric diagnostic before claiming orientation fault coverage.
+The same branch records a skip or issues the draw. The skip fault submits a nearer blue quad with its own constants. Missing mesh and permutation controls test lookup rejection. Wrong binding uses a valid descriptor for the wrong view. History and order faults mutate observed records. The shader never samples a previous image. A separate translated run detects a vertical flip that the centered quad hides.
 
 ## Planned boundaries and failure modes
 
