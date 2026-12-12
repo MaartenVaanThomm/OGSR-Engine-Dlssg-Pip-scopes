@@ -33,3 +33,7 @@ Append a dated entry for each review, including a clean review or an unavailable
 | VK-R2 · medium | Positive logs could contain warnings. Error checking existed, but its callback lacked a negative control. | Require PASS and no validation diagnostics for both positive Vulkan logs. An injected debug-utils error must reach the callback and fail verification. |
 | VK-R3 · medium | The previous guard tracked writers only. Full batch draining prevented unsafe reuse in the measured run. | Transfer ownership at bind. The wrong-binding control checks that after ticket 2 retires, ticket 3 still owns both resources, then requires the wrong PiP pixel. |
 | VK-R4 · low | Original audit notes predated the wider census and conflicted with the tracker. | Aligned timing, coverage, plan and tracker with the seven-launch stationary scope. No additional workload credit. |
+
+## Phase 2 integration review · GPT-6.3 Astra (Codex)
+
+At 8c79f88a7 the lead checked the two wrapper setters and raw invalidation paths against the source audit, compared the private sidecars and reproduced the alias with FXC. The [paired controls](OPAQUE.md) exercise all five attachments per archive. The cache and wrapper claims are limited to the recorded opaque path. No external Phase 2 review has been performed. Review the later DX12 linked capture changes before import, especially any changes to the freeze bridge or issue parser.

@@ -43,3 +43,15 @@ pwsh -NoProfile -File "$t/run_proof_replay.ps1" -Cold "$r/cold-a" -Warm "$r/warm
 Candidate mode emits untrusted evidence for review. Default verification requires the committed pin. The manifest joins log, run metadata, CSV, draw and sidecar hashes per launch. The private TSV sidecar starts with vkproof1 and the compiler SHA-256, then VS and PS records. Each stage lists wrapper, entry, profile, flags, source, ordered macros, includes, preprocessed hash, optional compilation traversal and hit or miss with DXBC digest. Parent zero denotes root and positive parents refer to prior one-based include events in that traversal. Names and values here are plain ASCII without tabs or newlines. Unsupported shader configurations require a new contract.
 
 Five offline test groups passed including the real alias, changed macro, stale preprocessing, changed include, wrong stage, wrong cache mode, changed DXBC, missing data and invalid schema. The CPU registry test forced shared hardware identity, deletion, reset and inconsistent bindings. The reflection validator detected all seven faults on each archive. This establishes the D3D11 binding and source contract for these draws. Translated reflection, resource format interpretation, image layout transitions and Vulkan rendering remain Phase 3 work.
+
+## Detached D3D11 reference · paired-a
+
+The original frozen11 executable SHA-256 was `ddaac34ffce4676048696c5cdb577d2f61202d229f6374c11bb076a6030c3cf1`. Each archive passed two separate normal launches with zero mismatched bytes across all five outputs. The two faults exited 1 per archive. Skipping the draw left all pixels unchanged and mismatched four outputs. Substituting current WVP for old WVP changed velocity only. RT3 stayed intact throughout. The local eight transcripts and executable digest are indexed in `paired-a/replays.json`.
+
+| Attachment | Cold changed pixels | Warm changed pixels | Skip mismatched bytes cold / warm | WVP fault mismatched bytes cold / warm |
+| --- | ---: | ---: | ---: | ---: |
+| RT0 | 1,006,126 | 1,004,911 | 8,037,488 / 8,027,759 | 0 / 0 |
+| RT1 | 1,006,126 | 1,004,911 | 4,024,490 / 4,019,634 | 0 / 0 |
+| RT2 | 1,006,059 | 1,004,911 | 2,019,675 / 1,997,993 | 2,982,904 / 3,021,488 |
+| RT3 | 0 | 0 | 0 / 0 | 0 / 0 |
+| Depth and stencil | 1,006,126 | 1,004,911 | 4,016,660 / 4,011,873 | 0 / 0 |

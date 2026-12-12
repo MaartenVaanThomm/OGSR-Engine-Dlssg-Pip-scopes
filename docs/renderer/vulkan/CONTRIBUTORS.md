@@ -55,3 +55,13 @@ Antigravity gemini-4-neon-medium identified four [review items](REVIEWS.md#findi
 | gpt-6.1-terra medium | DXBC checker at c925eb3e4 accepted the real capture and rejected seven injected faults on first delivery. | Lead wired CMake, formatted and independently reran all eight paths with diagnostic checks. Bounds alone cannot prove translated layout. |
 | gpt-6.1-terra low | [Source audit](PROVENANCE_AUDIT.md) at c925eb3e4 found the wrapper selection shortcut and cache evidence gap. Accepted as offline guidance. | Hardware identity sharing was considered possible and remains unmeasured. No runtime tests assigned. |
 | gpt-6.3-astra medium | Integrated cd3c4f40f at 7443098cb, verified CPU and detached controls, implemented digest and transcript gates at c925eb3e4. | First fault invocation exited 2 because PowerShell splatted a scalar string. Forced array construction and reran all four cases. Added a missing string header after the digest build failed. No source attribution credit. |
+
+## Phase 2 · Paired captures · 12 December 2026
+
+| Codex model | Assignment and result | Integration and limits |
+| --- | --- | --- |
+| gpt-6.1-terra medium | Implemented immediate-context wrapper tracking and raw/reset invalidation at 8c79f88a7. Both live selections and the forced shared-pointer CPU test passed. | The worker correctly identified the direct-context limitation. Lead added the compiler registry and hardware and DXBC checks. No independent hardware test by worker. |
+| gpt-6.1-terra medium | Wrote the cold and warm launcher at 8c79f88a7. Both runs completed on first launch. | Lead added the opt-in flag, historical input checks and disk reserve, used hidden launch, moved log analysis outside the mutex and required the sidecar. Worker tested parsing only. |
+| gpt-6.3-astra medium | Implemented source and compiler tracing, registry, manifest verifier, alias and fault controls, detached replay gate, Release build and all runtime tests. | The first build needed the documented LuaJIT environment fix. The standalone proof test exposed an implicit string include. Three suites first built in a separate CPU tree needed building in the standalone tree before the combined nine-suite pass. |
+
+These assignments ran in parallel with build preparation. They removed two disjoint implementation tasks from the lead's path. No controlled single-worker timing or per-task spend is available.

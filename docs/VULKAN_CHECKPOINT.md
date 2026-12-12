@@ -6,11 +6,17 @@
 
 [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md#task-outcomes-through-1ed11743a) · [Independent reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md)
 
-## Phase 2 in progress · 14 of 32 milestones
+## Phase 2 complete · 16 of 32 milestones
+
+At 8c79f88a7 two isolated R4 captures resolve the bound VS and PS to deffer_impl_flat_d, including an independently verified cache hit. The [paired record](renderer/vulkan/OPAQUE.md) pins the shader inputs, both archives, frame mapping and attachment digests. Both stage binaries rebuilt exactly. The second VS alias also produced the same bytes and failed the provenance check. Nine CPU suites, five private proof test groups and all seven reflection controls on each draw passed. Four detached D3D11 replays matched five outputs each. Each launch and replay used a separate shared test lock through cleanup.
+
+Begin Phase 3 with cold-a. Check DXC SPIR-V reflection against the captured layout, reconstruct formats and initial state, and compare every target and packed depth against its own reference. Validate on warm-a independently. No Vulkan rendering of this draw or Vulkan game run yet. Before implementing linked PiP and moving history, review the new DX12 work through 848a5c0cb, including its unresolved lens outlier. Retain the pinned historical gate.
+
+### Earlier Phase 2 checkpoint · 14 of 32 milestones
 
 At 7443098cb the branch adopted the published DX12 frozen archive, producer, issue verifier and replay tools. At c925eb3e4 the [historical opaque control](renderer/vulkan/HANDOFF.md) passed four CPU suites and two separate hardware D3D11 launches with zero differing bytes on all five outputs. Both draw faults and seven offline reflection faults gave the expected diagnostics. Each GPU process acquired and released the shared mutex separately. The dedicated game installation was untouched.
 
-Milestones 2.3 and 2.4 remain open. The [source audit](renderer/vulkan/PROVENANCE_AUDIT.md) identifies a wrapper change that can bypass a hardware rebind. Next record the selected creation at wrapper level, verify source, includes, macros, compiler, cache and bytecode together, then recapture under lock in the isolated D: install. Exercise the same-bytecode aliases, wrong permutations and stale provenance. Preserve the historical archive separately.
+At this earlier checkpoint milestones 2.3 and 2.4 remained open. The [source audit](renderer/vulkan/PROVENANCE_AUDIT.md) identifies a wrapper change that can bypass a hardware rebind. Next record the selected creation at wrapper level, verify source, includes, macros, compiler, cache and bytecode together, then recapture under lock in the isolated D: install. Exercise the same-bytecode aliases, wrong permutations and stale provenance. Preserve the historical archive separately.
 
 ## Phase 1B complete · 12 of 32 milestones
 

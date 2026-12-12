@@ -2,7 +2,7 @@
 
 **Author — GPT-6.3 Astra (Codex, medium reasoning)** · 12 December 2026
 
-**Approved · Phases 1A and 1B complete, Phase 2 in progress.** Local branch `vulkan-research` starts at the published DX12 Phase 2 checkpoint `712683f1d93733d9b0211f5e79afb27cc7f19fd8`. See [live progress](VULKAN_PROGRESS.md) for verified milestones. No production migration is included.
+**Approved · Phases 1A, 1B and 2 complete, Phase 3 next.** Local branch `vulkan-research` starts at the published DX12 Phase 2 checkpoint `712683f1d93733d9b0211f5e79afb27cc7f19fd8`. See [live progress](VULKAN_PROGRESS.md) for verified milestones. No production migration is included.
 
 ## Decision to make
 

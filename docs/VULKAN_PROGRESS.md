@@ -6,11 +6,11 @@
 
 ![Vulkan milestone chart](renderer/vulkan/progress.svg)
 
-**Next up · Phase 2** — Capture exact shader provenance on a fresh compile and a verified cache hit.
+**Next up · Phase 3** — Translate the verified opaque shaders and replay the cold draw on Vulkan.
 
-Two detached D3D11 launches matched all five archived outputs byte for byte. Both draw faults and seven reflection faults were detected. Two vertex shader names share identical bytecode. No Vulkan game run yet.
+Two isolated R4 launches proved the same shader selection on compile and cache hit. Four detached D3D11 replays matched all five outputs exactly against their respective captures. The two launches have different initial velocity data and separate reference hashes. Vulkan game integration remains ahead.
 
-[Frozen reference](renderer/vulkan/HANDOFF.md) · [Source audit](renderer/vulkan/PROVENANCE_AUDIT.md) · [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md) · [Reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md) · [Stationary workload](VULKAN_CHECKPOINT.md#stationary-workload) · [Timing](renderer/vulkan/TIMING.md) · [GPU results](renderer/vulkan/STANDALONE.md) · [Fixture contract](renderer/vulkan/CONTRACT.md) · [CPU tests](renderer/vulkan/CPU_TESTS.md) · [Shader sweep](renderer/vulkan/SHADERS.md)
+[Paired captures](renderer/vulkan/OPAQUE.md) · [Frozen reference](renderer/vulkan/HANDOFF.md) · [Source audit](renderer/vulkan/PROVENANCE_AUDIT.md) · [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md) · [Reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md) · [Stationary workload](VULKAN_CHECKPOINT.md#stationary-workload) · [Timing](renderer/vulkan/TIMING.md) · [GPU results](renderer/vulkan/STANDALONE.md) · [Fixture contract](renderer/vulkan/CONTRACT.md) · [CPU tests](renderer/vulkan/CPU_TESTS.md) · [Shader sweep](renderer/vulkan/SHADERS.md)
 
 ## How to read the chart
 
@@ -49,8 +49,8 @@ Freeze one real draw and its independent reference.
 
 - [x] Adopt the published frozen format and verify the issue ledger.
 - [x] Reproduce one real draw in detached D3D11.
-- [ ] Resolve its exact HLSL and verify reflection against the captured bindings.
-- [ ] Reject missing resources and wrong permutations, then freeze the input hash and D3D11 outputs.
+- [x] Resolve its exact HLSL and verify reflection against the captured bindings.
+- [x] Reject missing resources and wrong permutations, then freeze the input hash and D3D11 outputs.
 
 ### 3 · Equivalent replay
 
