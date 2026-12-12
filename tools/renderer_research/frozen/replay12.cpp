@@ -122,6 +122,7 @@ void run(const std::vector<frozen::Draw>& draws, bool skip, bool stationaryVeloc
     for (const auto& target : first.targets) { auto view = rtv(target); auto tex = t.upload(target.before, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, D3D12_RESOURCE_STATE_RENDER_TARGET); auto handle = rh->GetCPUDescriptorHandleForHeapStart(); handle.ptr += SIZE_T(handles.size()) * device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV); device->CreateRenderTargetView(tex.Get(), &view, handle); targets.push_back(tex); handles.push_back(handle); }
     frozen::Gpu depth; D3D12_CPU_DESCRIPTOR_HANDLE depthHandle{};
     if (!first.depthBefore.data.empty()) { auto view = dsv(first); hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV; hd.NumDescriptors = 1; check(device->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&dh)), "create DSV heap"); depth = t.upload(first.depthBefore, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL, D3D12_RESOURCE_STATE_DEPTH_WRITE); depthHandle = dh->GetCPUDescriptorHandleForHeapStart(); device->CreateDepthStencilView(depth.Get(), &view, depthHandle); }
+    std::vector<unsigned char> previousVelocity;
     for (size_t index = 0; index < draws.size(); ++index) {
         const auto& draw = draws[index];
         geometry(draw); require(draw.targets.size() <= D3D12_SIMULTANEOUS_RENDER_TARGET_COUNT, "too many targets"); require(!draw.targets.empty() || !draw.depthBefore.data.empty(), "no outputs"); require(!draw.depthBefore.data.empty() || draw.depthAfter.data.empty(), "missing initial depth");
@@ -134,7 +135,7 @@ void run(const std::vector<frozen::Draw>& draws, bool skip, bool stationaryVeloc
         if (!(skip && index + 1 == draws.size())) list->DrawIndexedInstanced(draw.count, 1, draw.start, draw.base, 0);
         for (size_t i = 0; i < targets.size(); ++i) t.readback(targets[i].Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, draw.targets[i].before, draw.targets[i].after, "target " + std::to_string(i));
         if (depth) t.readback(depth.Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE, draw.depthBefore, draw.depthAfter, "depth");
-        check(list->Close(), "close command list"); ID3D12CommandList* lists[]{list.Get()}; queue->ExecuteCommandLists(1, lists); native12::retire(queue.Get(), fence.Get(), device, event.value, static_cast<UINT64>(index + 1)); t.compare(stationaryVelocity);
+        check(list->Close(), "close command list"); ID3D12CommandList* lists[]{list.Get()}; queue->ExecuteCommandLists(1, lists); native12::retire(queue.Get(), fence.Get(), device, event.value, static_cast<UINT64>(index + 1)); t.compare(stationaryVelocity, stationaryVelocity ? &previousVelocity : nullptr);
         if (index + 1 < draws.size()) {
             t.outputs.clear(); t.keep.clear();
             check(allocator->Reset(), "reset allocator"); check(list->Reset(allocator.Get(), nullptr), "reset command list");

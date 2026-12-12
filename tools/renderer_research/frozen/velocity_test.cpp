@@ -63,4 +63,24 @@ int main()
     CHECK(policy.aboveThreshold == 1 && policy.unchangedMismatch == 2);
     policy.add(nan, nan, 0, 0, 0, 2, 2, true);
     CHECK(policy.nonfinite == 1);
+
+    // A prior accepted discrepancy must survive unchanged depth, including stencil-only changes.
+    VelocityStats continuity;
+    continuity.add(subnormal, expected, 0, 0, 0, 2, 2, false, subnormal, expected);
+    CHECK(continuity.differing == 1 && continuity.unchangedMismatch == 0 && continuity.aboveThreshold == 0);
+    continuity.add(expected, expected, 0, 0, 0, 2, 2, false, subnormal, expected);
+    CHECK(continuity.unchangedMismatch == 1); // Actual changed even though the discrepancy disappeared.
+    continuity.add(subnormal, subnormal, 0, 0, 0, 2, 2, false, subnormal, expected);
+    CHECK(continuity.unchangedMismatch == 2); // Reference changed independently.
+    continuity.add(signedZero, expected, 0, 0, 0, 2, 2,
+        depthCovered(depthBefore, stencilChanged), expected, expected);
+    CHECK(continuity.unchangedMismatch == 3);
+    continuity.add(subnormal, expected, 0, 0, 0, 2, 2,
+        depthCovered(depthBefore, depthChanged), expected, expected);
+    CHECK(continuity.unchangedMismatch == 3); // New bounded difference is allowed inside coverage.
+    continuity.add(above, expected, 0, 0, 0, 2, 2, true, expected, expected);
+    CHECK(continuity.aboveThreshold == 1);
+    continuity.add(nan, nan, 0, 0, 0, 2, 2, false, nan, nan);
+    CHECK(continuity.nonfinite == 1 && continuity.unchangedMismatch == 3);
+
 }

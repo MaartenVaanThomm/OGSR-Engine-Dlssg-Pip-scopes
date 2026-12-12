@@ -148,7 +148,7 @@ void Transfers::readback(ID3D12Resource* source, D3D12_RESOURCE_STATES current, 
     }
     transition(list, source, D3D12_RESOURCE_STATE_COPY_SOURCE, current);
 }
-void Transfers::compare(bool stationaryVelocity)
+void Transfers::compare(bool stationaryVelocity, std::vector<unsigned char>* previousVelocity)
 {
     const Output* oracleDepth = nullptr;
     if (stationaryVelocity)
@@ -176,6 +176,10 @@ void Transfers::compare(bool stationaryVelocity)
         }
         oracleDepth = &outputs[4];
     }
+    const bool subsequent = stationaryVelocity && previousVelocity && !previousVelocity->empty();
+    if (subsequent) require(previousVelocity->size() == outputs[2].after.data[0].size(), "previous velocity byte count mismatch");
+    std::vector<unsigned char> currentVelocity;
+    if (stationaryVelocity && previousVelocity) currentVelocity.resize(outputs[2].after.data[0].size());
     size_t totalChanged = 0, totalMismatch = 0, exactMismatch = 0;
     bool positionChanged = false, depthChanged = false, velocityAccepted = true;
     for (const auto& out : outputs)
@@ -204,7 +208,12 @@ void Transfers::compare(bool stationaryVelocity)
                         const bool covered = !stationaryVelocity || out.name != "target 2" ||
                             depthCovered(oracleDepth->before.data[0].data() + y * size_t(oracleDepth->rowBytes[0]) + x,
                                 oracleDepth->after.data[0].data() + y * size_t(oracleDepth->rowBytes[0]) + x);
-                        velocityStats.add(row + x, expected + x, i, x / 4, y, width, height, covered);
+                        const size_t offset = y * size_t(out.rowBytes[i]) + x;
+                        velocityStats.add(row + x, expected + x, i, x / 4, y, width, height, covered,
+                            subsequent ? previousVelocity->data() + offset : nullptr,
+                            subsequent ? initial + x : nullptr);
+                        if (stationaryVelocity && previousVelocity && out.name == "target 2")
+                            std::memcpy(currentVelocity.data() + offset, row + x, 4);
                     }
                     bool differs = false;
                     for (size_t k = 0; k < unit; ++k)
@@ -248,11 +257,12 @@ void Transfers::compare(bool stationaryVelocity)
     }
     if (stationaryVelocity)
     {
-        std::cout << "stationary velocity tolerance: target 2 finite components, absolute error <= 1/256 pixel per component; unchanged pixels byte-exact; other outputs byte-exact. Total mismatched bytes=" << totalMismatch << ", exact-required mismatched bytes=" << exactMismatch << '\n';
+        std::cout << "stationary velocity tolerance: target 2 finite components, absolute error <= 1/256 pixel per component; unchanged pixels preserve previous actual and reference bytes (first draw byte-exact); other outputs byte-exact. Total mismatched bytes=" << totalMismatch << ", exact-required mismatched bytes=" << exactMismatch << '\n';
         require(exactMismatch == 0 && velocityAccepted, "stationary velocity output mismatch");
-        require(positionChanged && depthChanged, "stationary velocity requires changed position and depth pixels");
+        if (!subsequent) require(positionChanged && depthChanged, "stationary velocity requires changed position and depth pixels");
+        if (previousVelocity) *previousVelocity = std::move(currentVelocity);
     }
     else require(totalMismatch == 0, "output mismatch");
-    require(totalChanged != 0, "all outputs unchanged");
+    if (!subsequent) require(totalChanged != 0, "all outputs unchanged");
 }
 }
