@@ -2,7 +2,7 @@
 
 **Author — GPT-6.3 Astra (Codex, medium reasoning)** · 12 December 2026
 
-**Approved · Phase 0 started.** Local branch `vulkan-research` starts at the published DX12 Phase 2 checkpoint `712683f1d93733d9b0211f5e79afb27cc7f19fd8`. See [live progress](VULKAN_PROGRESS.md) for verified milestones. No production migration is included.
+**Approved · Phase 0 complete.** Local branch `vulkan-research` starts at the published DX12 Phase 2 checkpoint `712683f1d93733d9b0211f5e79afb27cc7f19fd8`. See [live progress](VULKAN_PROGRESS.md) for verified milestones. No production migration is included.
 
 ## Decision to make
 
@@ -83,6 +83,6 @@ Use `docs/VULKAN_PROGRESS.md`, `docs/VULKAN_CHECKPOINT.md` and `docs/renderer/vu
 
 The repository already serves DX12 at the [Pages root](https://maartenvaanthomm.github.io/OGSR-Engine-Dlssg-Pip-scopes/). The [Vulkan tracker](https://murzinio.github.io/ogsr-vulkan-research/) has a dedicated [Pages repository](https://github.com/Murzinio/ogsr-vulkan-research). The original Pages environment allows only dx12-research and pip-dlssg. Separate sites prevent either deployment replacing the other. The Vulkan publisher uploads only generated HTML. It needs no shared workflow edits, deploy keys or game files.
 
-Run `python -B docs/renderer/progress.py --vulkan`, then `python -B docs/renderer/vulkan/publish.py` to validate. After pushing use the same publisher with `--publish`. It checks the public branch head and uses the existing page blob SHA to reject concurrent changes. Check the live revision and score on both sites. The Pages site updates at publication, not on arbitrary source pushes.
+Run `python -B docs/renderer/progress.py --vulkan`, then `python -B docs/renderer/vulkan/publish.py` to validate. After pushing use the same publisher with `--publish`. It checks the public branch head and uses the existing page blob SHA to reject concurrent changes. Run it with `--verify` after Pages deploys and check the scores on both sites. The Pages site updates at publication, not on arbitrary source pushes.
 
 At each major phase, record the checkpoint, update checked milestones and regenerate and validate the chart. Commit them with the evidence, push `vulkan-research`, verify the remote SHA, workflow and both live pages, then post a short handoff and request compaction before the next phase. Report failed deployments separately from renderer results.

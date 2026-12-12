@@ -6,7 +6,7 @@
 
 ![Vulkan milestone chart](renderer/vulkan/progress.svg)
 
-**Next up · Phase 0** — Verify both public dashboards.
+**Next up · Phase 1A** — Audit the stationary R4 evidence while Phase 1B checks Vulkan depth and stencil on both adapters.
 
 Three shared CPU suites passed. The offline sweep reproduced 323 validated R4 modules from 332 FXC successes. No new game or draw results yet.
 
@@ -23,7 +23,7 @@ Fix the inputs and comparisons before drawing.
 - [x] Pin revisions, toolchain, hardware and test install.
 - [x] Agree fixture, shader manifest, scene, tolerances and timing protocol.
 - [x] Run shared CPU tests and inject corrupt records.
-- [ ] Publish and verify both dashboard paths.
+- [x] Publish and verify both dashboard paths. See the [deployment record](VULKAN_CHECKPOINT.md#publication).
 
 ### 1A · R4 evidence
 

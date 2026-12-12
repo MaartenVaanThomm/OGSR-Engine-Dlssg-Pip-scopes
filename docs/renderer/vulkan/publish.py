@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+from urllib.request import urlopen
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -21,7 +22,9 @@ def command(*args, data=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--publish", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--publish", action="store_true")
+    mode.add_argument("--verify", action="store_true", help="compare live sites with published revisions")
     args = parser.parse_args()
     revision = command("git", "rev-parse", "HEAD")
     source = (HERE.parents[1] / "VULKAN_PROGRESS.md").read_text(encoding="utf-8")
@@ -30,6 +33,18 @@ def main():
     page = render(source, revision, True)
     if "dx12-research" in page or "R5 (Vulkan)" not in page or page.count("<details ") != 8:
         raise SystemExit("Wrong dashboard")
+    if args.verify:
+        with urlopen(f"https://murzinio.github.io/ogsr-vulkan-research/?v={revision}", timeout=30) as response:
+            if response.read().decode().replace("\r\n", "\n") != page:
+                raise SystemExit("Vulkan Pages has not served the expected HTML yet")
+        dx = command("gh", "api", f"repos/{SOURCE}/commits/dx12-research", "--jq", ".sha")
+        with urlopen(f"https://maartenvaanthomm.github.io/OGSR-Engine-Dlssg-Pip-scopes/?v={dx}",
+                     timeout=30) as response:
+            control = response.read().decode()
+            if "R5 (DX12)" not in control or f"/commit/{dx}" not in control:
+                raise SystemExit("Check DX12 Pages against its current branch head")
+        print("Verified Vulkan", revision, "and DX12", dx)
+        return
     if not args.publish:
         print("Validated Vulkan tracker", revision)
         return

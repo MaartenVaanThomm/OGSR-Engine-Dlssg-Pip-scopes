@@ -4,7 +4,7 @@
 
 [Dashboard](https://murzinio.github.io/ogsr-vulkan-research/) · [Milestones](VULKAN_PROGRESS.md) · [Plan](VULKAN_RESEARCH_PLAN.md) · [Contributors](renderer/vulkan/CONTRIBUTORS.md)
 
-## Phase 0 · Initial publication
+## Phase 0 complete · 5 of 32 milestones
 
 The branch starts at DX12 Phase 2, 712683f1d. The [comparison contract](renderer/vulkan/CONTRACT.md) fixes the synthetic oracle and fault controls before implementation. The shared [CPU suites](renderer/vulkan/CPU_TESTS.md) passed 3/3 on b124dca9e. The [offline shader sweep](renderer/vulkan/SHADERS.md) reproduced the 323/332 result against the historical corpus. This advances one Phase 1B milestone. Live shader permutations, capture provenance and rendering parity remain open.
 
@@ -20,4 +20,8 @@ PowerShell 7 under the shared lock ran vulkaninfo --summary after the other OGSR
 
 ### Publication
 
-Vulkan has a dedicated Pages repository. The original DX12 workflow, branch and environment are untouched. Verify both live URLs before awarding the publication milestone.
+Vulkan has a dedicated Pages repository. The original DX12 workflow, branch and environment are untouched. The [first successful deployment](https://github.com/Murzinio/ogsr-vulkan-research/actions/runs/49009313571) served the expected Vulkan HTML for 9aafb3f19. Verified DX12 still served 712683f1d at 16/32. The shared generator rendered identical DX12 HTML against the original template and rejected a missing check, a wrong phase and an external evidence link. Use `python -B docs/renderer/vulkan/publish.py --verify` to check the published revision after each deployment.
+
+## Next phase
+
+Audit stationary overhead and coverage in 1A alongside standalone Vulkan depth and fixture work in 1B. Keep GPU and focus work serialized through the shared wrapper until cleanup. Leave frozen draw adoption to Phase 2 once DX12 publishes a tested revision. No live Vulkan game or performance conclusion yet.
