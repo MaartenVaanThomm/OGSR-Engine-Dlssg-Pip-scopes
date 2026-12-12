@@ -27,29 +27,45 @@ $controls=[ordered]@{
   descriptor='descriptor reuse before retirement'
   upload='upload reuse before retirement'
 }
-& "$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1" -Owner 'OGSR Vulkan / paired fixture' -WaitSeconds 600 -Run {
-  $jobs='xrEngine','vulkan_depth','nativevk_fixture','reference11_replay','reference11_faults','PresentMon','RenderDocCmd','replay11','replay12','native12_replay','vulkaninfo'
-  if (Get-Process -Name $jobs -ErrorAction SilentlyContinue) { throw 'Existing graphics process' }
-  try {
-    ctest --test-dir $Build -C Release -R '^reference11_' -j 1 --output-on-failure
-    if ($LASTEXITCODE) { throw 'Reference controls failed' }
-    & $warp --fixture $fixture --warp --repeat 2 --dump "$Output/warp" *> "$Output/warp.log"
-    if ($LASTEXITCODE) { throw "WARP failed, see $Output/warp.log" }
-    & $vk --fixture $fixture --repeat 128 --dump "$Output/vk" *> "$Output/vk.log"
-    if ($LASTEXITCODE) { throw "Vulkan failed, see $Output/vk.log" }
-    & $vk --fixture $fixture --repeat 2 --shift *> "$Output/shift.log"
-    if ($LASTEXITCODE) { throw "Orientation failed, see $Output/shift.log" }
-    foreach($name in $controls.Keys) {
-      & $vk --fixture $fixture --repeat 2 --fault $name *> "$Output/$name.log"
-      $code=$LASTEXITCODE
-      $log=Get-Content "$Output/$name.log" -Raw
-      if ($code -ne 1 -or !$log.Contains($controls[$name]) -or $log.Contains('validation: ') -or
-          ($name -eq 'skip' -and !$log.Contains('pass 1: fallback mismatch'))) { throw "Unexpected $name result $code $log" }
-      Write-Host "Detected $name"
+function Invoke-FixtureTest([string]$Label, [scriptblock]$TestBody) {
+  & "$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1" -Owner "OGSR Vulkan / $Label" -WaitSeconds 600 -Run {
+    $jobs='frozen11','frozen12','xrEngine','vulkan_depth','nativevk_fixture','reference11_replay','reference11_faults','PresentMon','RenderDocCmd','replay11','replay12','native12_replay','vulkaninfo'
+    if (Get-Process -Name $jobs -ErrorAction SilentlyContinue) { throw 'Existing graphics process' }
+    try { & $TestBody }
+    finally {
+      if (Get-Process -Name $jobs -ErrorAction SilentlyContinue) { throw 'Check remaining processes' }
     }
-  } finally {
-    if (Get-Process -Name $jobs -ErrorAction SilentlyContinue) { throw 'Check remaining processes' }
   }
+}
+foreach($case in 'warp_replay','fault_skipped-draw','fault_alias-main','fault_debug-unavailable','fault_debug-error') {
+  Invoke-FixtureTest $case {
+    ctest --test-dir $Build -C Release -R "^reference11_${case}$" -j 1 --output-on-failure --no-tests=error
+    if ($LASTEXITCODE) { throw 'Reference control failed' }
+  }
+}
+Invoke-FixtureTest 'WARP dump' {
+  & $warp --fixture $fixture --warp --repeat 2 --dump "$Output/warp" *> "$Output/warp.log"
+  if ($LASTEXITCODE) { throw "WARP failed, see $Output/warp.log" }
+}
+Invoke-FixtureTest 'Vulkan stress' {
+  & $vk --fixture $fixture --repeat 128 --dump "$Output/vk" *> "$Output/vk.log"
+  if ($LASTEXITCODE) { throw "Vulkan failed, see $Output/vk.log" }
+}
+Invoke-FixtureTest 'orientation' {
+  & $vk --fixture $fixture --repeat 2 --shift *> "$Output/shift.log"
+  if ($LASTEXITCODE) { throw "Orientation failed, see $Output/shift.log" }
+}
+foreach($name in $controls.Keys) {
+  Invoke-FixtureTest $name {
+    & $vk --fixture $fixture --repeat 2 --fault $name *> "$Output/$name.log"
+    if ($LASTEXITCODE -ne 1) { throw "Unexpected exit $LASTEXITCODE for $name, see $Output/$name.log" }
+  }
+}
+foreach($name in $controls.Keys) {
+  $log=Get-Content "$Output/$name.log" -Raw
+  if (!$log.Contains($controls[$name]) -or $log.Contains('validation: ') -or
+      ($name -eq 'skip' -and !$log.Contains('pass 1: fallback mismatch'))) { throw "Unexpected $name result $log" }
+  Write-Host "Detected $name"
 }
 python -B "$PSScriptRoot/compare_fixture.py" "$Output/warp" "$Output/vk"
 if ($LASTEXITCODE) { throw 'Attachment comparison failed' }

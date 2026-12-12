@@ -64,12 +64,12 @@ The lead and every worker must pass this root explicitly to staging, launch and 
 
 ## Test discipline and decision thresholds
 
-- Every operator reads `C:/Users/kpawe/.t3/projects/t3-setup/test-lock/README.md`. The lead runs live tests by default. Every game, GPU, WARP, adapter probe, GPU CTest, benchmark or focus test uses the same PowerShell 7 wrapper. Check for surviving games, runners and capture tools inside the block. Run synchronously, check exit codes, wait for children, restore files and verify hashes in finally before releasing. Hold one lock for a paired series. Never nest locks or bypass a busy holder. Build, run CPU-only tests and analyze offline outside the lock. Avoid concurrent builds during timing.
+- Every operator reads `C:/Users/kpawe/.t3/projects/t3-setup/test-lock/README.md`. The lead runs live tests by default. Every game, GPU, WARP, adapter probe, GPU CTest, benchmark or focus test uses the same PowerShell 7 wrapper. Check for surviving games, runners and capture tools inside the block. Run synchronously, check exit codes, wait for children, restore files and verify hashes in finally before releasing. Release immediately after each test and cleanup. Reacquire for each separate run. Keep idle sessions, readiness waits, retries and reporting outside. Only an uninterrupted benchmark series constitutes one test. Apply the same rule to workers. Never nest locks or bypass a busy holder. Build, run CPU-only tests and analyze offline outside the lock. Avoid concurrent builds during timing.
 
   ```powershell
   $mutex = "$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1"
-  & $mutex -Owner 'OGSR R5 Vulkan / paired replay' -WaitSeconds 600 -Run {
-      # Check processes, run the series, wait and clean up here.
+  & $mutex -Owner 'OGSR R5 Vulkan / single replay' -WaitSeconds 600 -Run {
+      # Check processes, run one test, wait and clean up here.
   }
   ```
 

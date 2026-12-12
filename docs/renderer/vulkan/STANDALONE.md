@@ -14,7 +14,7 @@ cmake -S tools/renderer_research -B $b -G 'Visual Studio 17 2022' -A x64 -DRESEA
 cmake --build $b --config Release --target vulkan_depth reference11_replay reference11_faults nativevk_fixture
 ~~~
 
-Both live blocks used the shared wrapper, checked for existing graphics processes and waited synchronously through cleanup. The first covered depth and reference11, the second the indexed fixture. Combined reproduction follows.
+Both live blocks used the shared wrapper, checked for existing graphics processes and waited synchronously through cleanup. The first covered depth and reference11, the second the indexed fixture. For a fresh reproduction, run the depth probe below and use the [paired fixture runner](../../../tools/vulkan_research/run_fixture.ps1) separately. It reacquires the lock per executable, including each WARP test.
 
 ~~~powershell
 & "$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1" -Owner 'OGSR Vulkan / standalone' -WaitSeconds 600 -Run {
@@ -27,10 +27,6 @@ Both live blocks used the shared wrapper, checked for existing graphics processe
         & "$b/Release/vulkan_depth.exe"
         if ($LASTEXITCODE) { throw 'depth failed' }
     } finally { Pop-Location; $env:VK_LAYER_VALIDATE_SYNC = $previous }
-    ctest --test-dir $b -C Release -R '^reference11_' -j 1 --output-on-failure
-    if ($LASTEXITCODE) { throw 'reference failed' }
-    & "$b/nativevk/Release/nativevk_fixture.exe" --fixture tools/renderer_research/fixture/example.fixture --repeat 8
-    if ($LASTEXITCODE) { throw 'indexed fixture failed' }
     if (Get-Process -Name $jobs -ErrorAction SilentlyContinue) { throw 'Check remaining processes' }
 }
 ~~~
