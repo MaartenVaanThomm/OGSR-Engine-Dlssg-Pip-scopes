@@ -188,13 +188,16 @@ def frame_stats(P, fi):
 
 def flat_check(P, opts):
     """Zoom-gated flat lens detection. Does not require the pip flag, so a build that fails to set pip is still checked."""
-    seen = set(); order = []; zoomed_rows = pip0 = 0
+    seen = set(); order = []; breaks = []; zoomed_rows = pip0 = 0; separated = True
     for r in P['rows']:
-        if not r['zoomed']: continue
+        if not r['zoomed']:
+            separated = True; continue
         zoomed_rows += 1
         if r['pip'] == 0: pip0 += 1
-        if r['fi'] is None or r['fi'] in seen: continue
-        seen.add(r['fi']); order.append(r)
+        if r['fi'] is None:
+            separated = True; continue
+        if r['fi'] in seen: continue
+        seen.add(r['fi']); order.append(r); breaks.append(separated); separated = False
     # Two criteria: strictly flat (ROI std below flat_std; never legitimate) or detail-flat (median |Laplacian| <= flat_lap, so reticle/rim/
     # vignette cannot hide it) lasting at least flat_run consecutive zoomed frames (healthy scenes dip for at most a few frames).
     stats = [frame_stats(P, r['fi']) for r in order]
@@ -204,11 +207,12 @@ def flat_check(P, opts):
     while i < len(raw):
         if not raw[i]: i += 1; continue
         j = i
-        while j < len(raw) and raw[j]: j += 1
+        while j < len(raw) and raw[j] and (j == i or not breaks[j]): j += 1
         if j - i >= opts['flat_run']: keep[i:j] = [True] * (j - i)
         i = j
     flat = {}; longest = run_len = changing = 0; prev_mean = None
-    for r, st, k in zip(order, stats, keep):
+    for r, st, k, separated in zip(order, stats, keep, breaks):
+        if separated: run_len = 0; prev_mean = None
         if k:
             flat[r['fi']] = st; run_len += 1; longest = max(longest, run_len)
             if prev_mean is not None and abs(prev_mean - st[0]) > opts['flat_jump']: changing += 1

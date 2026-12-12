@@ -88,6 +88,31 @@ def analyze(a, b, out, *extra):
     if r.returncode: raise AssertionError(r.stderr + r.stdout)
     return json.loads((Path(out) / 'summary.json').read_text(encoding='utf-8')), r.stdout
 
+class FlatContinuityTests(unittest.TestCase):
+    def test_runs_break_at_unzoomed_and_unmapped_rows(self):
+        sys.path.insert(0, str(HERE.parent))
+        try:
+            import lens_bench
+        finally:
+            sys.path.pop(0)
+        rows = [dict(fi=i, zoomed=i < 4 or i >= 8, pip=1) for i in range(12)]
+        p = dict(label='two short entries', stats_cache={}, thumbs=[bytes(range(48)) * 48] * 12, rows=rows)
+        self.assertEqual(lens_bench.flat_check(p, lens_bench.DEFAULTS)['flat_frames'], 0)
+        for gap in (dict(fi=4, zoomed=False, pip=1), dict(fi=None, zoomed=True, pip=1)):
+            with self.subTest(gap=gap):
+                rows = [dict(fi=i, zoomed=True, pip=1) for i in range(4)] + [gap] + [dict(fi=i, zoomed=True, pip=1) for i in range(4, 8)]
+                p = dict(label='gap', stats_cache={i: (i * 20, 0, 0) for i in range(8)}, thumbs=[], rows=rows)
+                result = lens_bench.flat_check(p, lens_bench.DEFAULTS)
+                self.assertEqual(result['flat_frames'], 8)
+                self.assertEqual(result['longest_flat_run'], 4)
+                self.assertEqual(result['flat_changing'], 6)
+                p['stats_cache'] = {i: (i * 20, lens_bench.DEFAULTS['flat_std'] + 1, 0) for i in range(8)}
+                self.assertEqual(lens_bench.flat_check(p, lens_bench.DEFAULTS)['flat_frames'], 0)
+        rows = [dict(fi=i // 2, zoomed=True, pip=1) for i in range(16)]
+        p = dict(label='duplicates', stats_cache={i: (i * 20, 0, 0) for i in range(8)}, thumbs=[], rows=rows)
+        result = lens_bench.flat_check(p, lens_bench.DEFAULTS)
+        self.assertEqual((result['flat_frames'], result['longest_flat_run'], result['flat_changing']), (8, 8, 7))
+
 class AnalyzeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
