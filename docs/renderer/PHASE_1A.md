@@ -296,3 +296,55 @@ The median paired p95 change was +0.0205 ms with alignment alone and −0.0490 m
 **Critical path for this stationary case.** PiP often waits for deferred recording. Main normally overlaps most of it with other work. Flush finalizes each list and queues playback in order. The three playback brackets account for nearly the entire measured sun interval. Additional CPU recording on the render thread shortens the subsequent swap wait in every pair. A CPU join alone therefore overstates the opportunity for a frame-time improvement. Process-specific queue starvation, the division between shader work and stalls, and the causes of the slower tail remain unresolved. Keep the system trace diagnostic separate from the capture-free timing comparison.
 
 The next control must use the visually accepted PiP revision. Compare identical uninstrumented launches first, then compare an uninstrumented build to the same revision with dormant hooks and recheck the effect of active recording. Keep the independent review and Phase 2 integration pending until that qualification.
+
+## Accepted stationary baseline
+
+On 12 December 2026 the owner explicitly approved `d023920dfb2d46fdd849715adb1f136cb0996006` for the renderer baseline. This approval applies to the committed PiP tree. Local optimization edits and the earlier pre-merge executable are outside this comparison. The renderer work does not change the optimization branch's own release checklist.
+
+The uninstrumented executable came from a Git archive of that commit, with separate copies of the 13 dependency revisions in the [build record](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/da8a2d365/docs/R4_CAPTURE.md#build-and-isolate). Both binaries use VS 2022 x64 Release without Tracy. The clean build required clearing `NoDefaultCurrentDirectoryInExePath` for the LuaJIT and DirectXTex batch steps. Compiler warnings included C4756 and C4723. The instrumented binary is the same one used in the earlier dispatch experiment.
+
+| Build | SHA-256 |
+| --- | --- |
+| Clean R4 at `d023920df` | `59ec2ff5aacf84608468393159eef6801a7f55ca819f860b7aa1d64fafc059f2` |
+| R4 with hooks at `6adaf6860` | `81984bae9fb8f446d6ebc04e7aacdc36a9190fc53d935bf612a07d7f852997d1` |
+
+### Comparison protocol
+
+The [serial runner](../../tools/renderer_research/timing/RUN_OVERHEAD.md) uses the same disposable installation for both binaries. The [analyzer](../../tools/renderer_research/timing/OVERHEAD.md) checks two warmups and five blocks of six launches. It excludes both warmups from the results. Each launch contributes one mean and three nearest-rank percentiles from play frames 314 through 569. The experimental unit is a launch. Treating every frame as an independent replicate would understate uncertainty.
+
+A and B repeat the clean executable. C runs the instrumented executable with every capture switch absent. D adds frame alignment. Q adds paired queries and copy accounting. S adds gap and cascade timestamps and CPU sun records. Compare B−A for repeatability, C−A for the effect of switching binaries, D−C for alignment, Q−D for query capture and S−Q for detailed profiling. C−A includes any compiler and code layout effects of the two builds. S−Q combines several observers.
+
+The clean replay format lacks an engine frame ID. Its [validator](../../tools/renderer_research/timing/LEGACY.md) matches the log markers and counted play frames. Only the aligned runs establish an explicit engine-frame mapping. A fixed replay script and a successful aimed PiP check do not prove pixel equivalence. The renderer parity tests remain a separate Phase 2 requirement.
+
+### Observer effects on the approved baseline
+
+All 32 launches passed. The [evidence table](evidence/2026-12-12-overhead.csv) records the raw log, CSV and manifest digests, including warmups. The local archive is `E:/Build/r4-overhead-1797089620007`. The [content hash](../../tools/renderer_research/timing/run_overhead.ps1) was `7abc9df4097de5913b9ce77086f4e9f0c4226b96d9eb7df14a3490d47dc50b72` before and after the series. This covers the loose gamedata, mods, root game archives, bin DLLs and fsgame.ltx. It excludes the mutable shader cache. Profile, save and replay hashes match the earlier stationary series. Each game log confirms the command, RTX 3090 and native D3D11 swap chain with frame generation disabled. The runner restored the original executable and user profile byte for byte.
+
+Values are milliseconds. Each column except the range gives the median of five within-block differences. The last row compares the full observer with clean A directly. Medians of differences need not add up.
+
+| Change | Mean | Mean range | p50 | p95 | p99 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| B−A, repeat clean | −0.0117 | −0.0556 to +0.0677 | +0.0180 | +0.0278 | −0.0741 |
+| C−A, dormant | +0.0105 | −0.0881 to +0.0646 | +0.0499 | −0.0609 | +0.2053 |
+| D−C, alignment | +0.0028 | −0.0265 to +0.0563 | −0.0074 | +0.0579 | −0.1187 |
+| Q−D, queries | −0.0467 | −0.2885 to +0.0105 | −0.0735 | −0.0439 | +0.0771 |
+| S−Q, detailed sun | +0.0368 | −0.0441 to +0.3426 | +0.0265 | +0.0109 | +0.3205 |
+| S−A, full observer | +0.0045 | −0.0238 to +0.0414 | +0.0291 | −0.0405 | +0.1641 |
+
+The clean runs qualify the stationary timing control for this setup. Their observed range is descriptive and cannot bound future noise. Switching the clean comparator from A to B moves the dormant median from +0.0105 to −0.0025 ms. No consistent dormant cost is resolved. Query-only runs 1Q and 5Q were unusually fast, so adding queries appears to save time and adding sun detail appears to cost time in those blocks. Retain both. Use clean timing launches for performance decisions and separate captures for diagnosis. A small S−A median does not establish zero observer effect, especially in the tail.
+
+Across five S launches, the median PiP sun share of the G-buffer-to-lights interval was 96.68% (96.48–96.87%). The median main share was 65.42% (60.23–67.60%). These are ratios of summed intervals within each launch. They reproduce the provisional PiP result and leave the division between execution and stalls unresolved.
+
+### Dispatch replication
+
+The [dispatch runner](../../tools/renderer_research/timing/RUN_DISPATCH.md) completed 12 launches in each mode. Each series warmed both profiles and then alternated five pairs. The local archives use the overhead directory name with `-control` and `-cpu-detail` suffixes. The executable and content digest matched the instrumented overhead runs. The profiles differed by exactly the bytes changing `r_mt_sun_draw on` to `off`. All 24 end profiles matched the intended switch. In each detailed launch, the CPU records confirmed the requested recording path in both views for all 256 frames.
+
+| Inline minus asynchronous, ms | [Aligned control](evidence/2026-12-12-repeat-control.csv) | [CPU detail](evidence/2026-12-12-repeat-cpu-detail.csv) |
+| --- | ---: | ---: |
+| Median change in mean frame time | −0.0009 | +0.0170 |
+| Range of mean changes | −0.2987 to +0.0119 | −0.0363 to +0.1072 |
+| Median change in p95 | −0.0216 | −0.0028 |
+
+Block three of the aligned control improved by 0.2987 ms. The two subsequent pairs went the opposite way. The detailed runs again showed increased combined sun synchronization in every pair (median +0.5040 ms) and decreased swap-chain wait in every pair (−0.4809 ms). Median Present CPU time changed by −0.0038 ms. An independent calculation from the raw QPC records gave +0.5153 ms from PiP start to main view end and +0.0259 ms from PiP start through Present return.
+
+Keep [asynchronous recording](decisions/0009-sun-dispatch.md) as the control. This repeat shows no reliable frame-time win from the switch. No images were compared and no visual equivalence or input-to-display latency claim follows. Prioritize a correct ordered D3D11 replay before testing renderer changes.
