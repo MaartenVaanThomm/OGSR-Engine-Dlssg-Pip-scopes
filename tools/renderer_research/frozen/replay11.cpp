@@ -2,6 +2,7 @@
 #define NOMINMAX
 #endif
 #include "format.h"
+#include "history.h"
 #include <d3d11.h>
 #include <d3d11sdklayers.h>
 #include <wrl/client.h>
@@ -144,11 +145,11 @@ void run(const frozen::Draw& draw, bool skip, ID3D11Device* d, ID3D11DeviceConte
 }
 }
 int wmain(int argc, wchar_t** argv) {
-    if(argc<2 || argc>3 || (argc==3 && std::wstring(argv[2])!=L"--skip-draw")) { std::wcerr << L"usage: replay11 <file> [--skip-draw]\n"; return 2; }
+    if(argc<2 || argc>3 || (argc==3 && std::wstring(argv[2])!=L"--skip-draw" && std::wstring(argv[2])!=L"--current-as-history")) { std::wcerr << L"usage: replay11 <file> [--skip-draw | --current-as-history]\n"; return 2; }
     ComPtr<ID3D11InfoQueue> queue; int result=1;
-    try { auto draw=frozen::read(argv[1]); ComPtr<ID3D11Device> device; ComPtr<ID3D11DeviceContext> context;
+    try { auto draw=frozen::read(argv[1]); if (argc==3 && std::wstring(argv[2])==L"--current-as-history") frozen::current_as_history(draw); ComPtr<ID3D11Device> device; ComPtr<ID3D11DeviceContext> context;
         check(D3D11CreateDevice(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,D3D11_CREATE_DEVICE_DEBUG,nullptr,0,D3D11_SDK_VERSION,&device,nullptr,&context),"D3D11CreateDevice");
-        check(device.As(&queue),"ID3D11InfoQueue required"); run(draw,argc==3,device.Get(),context.Get()); result=0;
+        check(device.As(&queue),"ID3D11InfoQueue required"); run(draw,argc==3 && std::wstring(argv[2])==L"--skip-draw",device.Get(),context.Get()); result=0;
     } catch(const std::exception& e) { std::cerr << "replay failed: " << e.what() << '\n'; }
     if(queue) try { debug(queue.Get()); } catch(const std::exception& e) { std::cerr << e.what() << '\n'; result=1; }
     return result;
