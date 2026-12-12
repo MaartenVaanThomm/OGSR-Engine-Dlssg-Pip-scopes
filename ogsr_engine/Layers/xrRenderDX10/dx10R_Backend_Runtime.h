@@ -4,6 +4,7 @@
 #include "StateManager/dx10ShaderResourceStateCache.h"
 
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+#include "../../../tools/renderer_research/frozen/metadata.h"
 #include "../xrRenderPC_R4/r4_draw_capture.h"
 #include "../xrRenderPC_R4/r4_casters.h"
 #include "../xrRenderPC_R4/r4_snapshot.h"
@@ -591,6 +592,11 @@ IC void CBackend::ApplyVertexLayout()
             m_pInputSignature->GetBufferSize(),
             &pLayout);
 
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+        if (pLayout && frozen::enabled() &&
+            !frozen::save_layout(pLayout, decl->dx10_dcl_code.data(), static_cast<UINT>(decl->dx10_dcl_code.size() - 1)))
+            Msg("! r4_freeze: failed to save input layout metadata");
+#endif
         decl->vs_to_layout.insert({m_pInputSignature, pLayout});
     }
 
