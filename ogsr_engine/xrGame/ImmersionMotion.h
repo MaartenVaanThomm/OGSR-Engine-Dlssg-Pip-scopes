@@ -33,7 +33,7 @@ extern float g_immersion_ads_damping;
 extern float g_immersion_aim_settle;
 extern float g_immersion_aim_settle_time;
 // Aim-in mount (any sight): the weapon goes forward on the arms while the stock is brought to the shoulder, then
-// back to the eye (pipdlssg::AimMountProfile). Scale of the push (0 = off) and of its timing (1 = ~0.55 s still)
+// back to the eye in one smooth move (pipdlssg::AimMountProfile). Scale of the push (0 = off) and of its time (1 = 0.5 s still)
 extern float g_immersion_aim_mount;
 extern float g_immersion_aim_mount_time;
 // 1 = one log line per frame for 1.2 s from the aim click: the path of the weapon to the eye (HudItem.cpp)
@@ -148,16 +148,13 @@ private:
         float settle_omega{10.f};
         u32 aim_count{0};
         bool was_zoomed{false};
-        // Aim-in mount (pipdlssg::AimMountProfile): forward push and side offset held for mount_hold seconds from
-        // the click, moved by their own spring
-        SImmersionSpring mount_z;
-        SImmersionSpring mount_x;
+        // Aim-in mount (pipdlssg::AimMountProfile): forward push and side offset at the click, brought back to the
+        // eye over mount_time by pipdlssg::AimMountDecay
         float mount_push{0.f};
         float mount_side{0.f};
-        float mount_hold{0.f};
+        float mount_time{0.5f};
         float mount_t{0.f};
-        float mount_omega{13.f};
-        float mount_zeta{0.85f};
+        float mount_k{0.f}; // share of the push left this frame
         // ADS factor for the sway amounts (multipliers, limits, damping): follows the aim factor with a lag on the
         // way in, so the motion from before aiming carries into the aim-in
         float z_mult{0.f};
@@ -176,9 +173,7 @@ private:
             settle_z.Reset();
             settle_yaw.Reset();
             settle_pitch.Reset();
-            mount_z.Reset();
-            mount_x.Reset();
-            mount_push = mount_side = mount_hold = mount_t = 0.f;
+            mount_push = mount_side = mount_t = mount_k = 0.f;
             was_zoomed = false;
             z_mult = 0.f;
         }

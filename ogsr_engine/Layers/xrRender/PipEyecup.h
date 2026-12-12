@@ -33,6 +33,8 @@ enum EPipEyecupConst : u32
     PEC_A_OLD, // jak PEC_A, poprzednia klatka
     PEC_B, // [v3] x: body (Kb = 1 + (K-1)*body, liczone w shaderze), z/w: rampa wzdluz osi h0..h1 [R]
     PEC_P, // [v8] exit-pupil tube: xy image shift, z field-circle radius (1 = glass radius), w edge width (0 = shadow off)
+    PEC_E, // [v13] exit-pupil model: xy eye offset [exit-pupil radii, glass axes], z axial term k, w dim (pipdlssg::PupilVisibility)
+    PEC_F, // [v13] x tube-end parallax (ring), y defocus blur radius [R], z -, w model (2 = exit pupil)
     PEC_COUNT
 };
 

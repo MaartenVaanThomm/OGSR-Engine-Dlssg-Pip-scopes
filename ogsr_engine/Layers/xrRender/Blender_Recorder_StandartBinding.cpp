@@ -419,7 +419,8 @@ public:
     void setup(CBackend& cmd_list, R_constant* C) override { cmd_list.set_c(C, PipEyecup_GetConstant(m_which)); }
 };
 static cl_pip_eyecup binder_pip_eyecup_c{PEC_C}, binder_pip_eyecup_a{PEC_A}, binder_pip_eyecup_s{PEC_S}, binder_pip_eyecup_t{PEC_T},
-    binder_pip_eyecup_c_old{PEC_C_OLD}, binder_pip_eyecup_a_old{PEC_A_OLD}, binder_pip_eyecup_b{PEC_B}, binder_pip_eyecup_p{PEC_P};
+    binder_pip_eyecup_c_old{PEC_C_OLD}, binder_pip_eyecup_a_old{PEC_A_OLD}, binder_pip_eyecup_b{PEC_B}, binder_pip_eyecup_p{PEC_P},
+    binder_pip_eyecup_e{PEC_E}, binder_pip_eyecup_f{PEC_F};
 
 static class cl_ogsr_game_time final : public R_constant_setup
 {
@@ -890,6 +891,8 @@ void CBlender_Compile::SetMapping() const
     r_Constant("pip_eyecup_a_old", &binder_pip_eyecup_a_old);
     r_Constant("pip_eyecup_b", &binder_pip_eyecup_b); // [v2] korpus lunety; pip_eyecup_d ustawia CSkeletonX::_Render
     r_Constant("pip_eyecup_p", &binder_pip_eyecup_p); // [v3] cien zrenicy
+    r_Constant("pip_eyecup_e", &binder_pip_eyecup_e); // [v13] zrenica wyjsciowa
+    r_Constant("pip_eyecup_f", &binder_pip_eyecup_f);
 
     r_Constant("ogsr_game_time", &binder_ogsr_game_time);
 

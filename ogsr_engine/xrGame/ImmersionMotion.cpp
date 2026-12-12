@@ -24,8 +24,8 @@ int g_immersion_weight_scale{1};
 float g_immersion_cam_scale{1.0f};
 float g_immersion_wpn_scale{1.0f};
 float g_immersion_wpn_roll{1.0f};
-float g_immersion_wpn_stiffness{0.75f}; // hip only (Dec 2026: heavier than PR #8's 1.0)
-float g_immersion_wpn_damping{1.2f}; // hip only (PR #8: 1.0)
+float g_immersion_wpn_stiffness{0.65f}; // hip only (Dec 2026: heavier than PR #8's 1.0)
+float g_immersion_wpn_damping{1.3f}; // hip only (PR #8: 1.0)
 float g_immersion_cam_stiffness{1.0f};
 float g_immersion_ads_keep{0.0f};
 int g_immersion_ads_wpn{1};
@@ -607,8 +607,8 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         const float mass = ComputeMassFactor(item);
         const float inv_sqrt_mass = 1.f / std::sqrt(mass);
         const float w_scale = ReadImmersionFloat(g_immersion_wpn_scale, 1.0f, 0.f, 2.5f) * m_ui_blend;
-        const float w_stiff = ReadImmersionFloat(g_immersion_wpn_stiffness, 0.75f, 0.4f, 2.5f);
-        const float w_damp = ReadImmersionFloat(g_immersion_wpn_damping, 1.2f, 0.5f, 1.8f);
+        const float w_stiff = ReadImmersionFloat(g_immersion_wpn_stiffness, 0.65f, 0.4f, 2.5f);
+        const float w_damp = ReadImmersionFloat(g_immersion_wpn_damping, 1.3f, 0.5f, 1.8f);
 
         const float amp = w_scale * mass;
         const float roll_amp = amp * ReadImmersionFloat(g_immersion_wpn_roll, 1.0f, 0.f, 2.5f);
@@ -674,9 +674,10 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
             S.settle_x.v = S.settle_y.v = S.settle_z.v = S.settle_yaw.v = S.settle_pitch.v = 0.f;
             S.settle_omega = a.omega / ReadImmersionFloat(g_immersion_aim_settle_time, 1.0f, 0.3f, 3.f);
 
-            // Aim-in mount: the weapon goes forward on the arms while the stock is brought to the shoulder, holds
-            // there and comes back to the eye -- from the motion, the turn and the stance of the last ~0.5 s and from
-            // where the weapon already is (z: a quick re-aim with the stock still at the shoulder gets almost none).
+            // Aim-in mount: as the weapon leaves the hip it also goes forward on the arms, then comes back in one
+            // smooth move until the stock beds at the shoulder -- from the motion, the turn and the stance of the
+            // last ~0.5 s and from where the weapon already is (z: a quick re-aim with the stock still at the
+            // shoulder gets almost none).
             float mrnd[3];
             for (u32 i = 0; i < 3; ++i)
                 mrnd[i] = pipdlssg::HashUnit(S.aim_count, u32(slot) * 16u + 8u + i);
@@ -688,9 +689,7 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
             const float mtime = ReadImmersionFloat(g_immersion_aim_mount_time, 1.0f, 0.3f, 3.f);
             S.mount_push = mp.push * msc;
             S.mount_side = mp.side * msc;
-            S.mount_hold = mp.hold * mtime;
-            S.mount_omega = mp.omega / mtime;
-            S.mount_zeta = mp.zeta;
+            S.mount_time = mp.time * mtime;
             S.mount_t = 0.f;
         }
         S.was_zoomed = zoomed;
@@ -700,11 +699,10 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         S.settle_z.Step(0.f, S.settle_omega, kSettleZeta, cdt);
         S.settle_yaw.Step(0.f, S.settle_omega, kSettleZeta, cdt);
         S.settle_pitch.Step(0.f, S.settle_omega, kSettleZeta, cdt);
-        // The mount holds its push while aiming until mount_hold, then the spring brings the weapon to the eye
+        // The mount: full at the click, then one smooth move back to the eye (pipdlssg::AimMountDecay); shown with
+        // the aim factor (z below), so the forward part rises with the move from the hip. Leaving the aim drops it.
         S.mount_t += cdt;
-        const bool mount_holding = zoomed && S.mount_t < S.mount_hold;
-        S.mount_z.Step(mount_holding ? S.mount_push : 0.f, S.mount_omega, S.mount_zeta, cdt);
-        S.mount_x.Step(mount_holding ? S.mount_side : 0.f, S.mount_omega, S.mount_zeta, cdt);
+        S.mount_k = zoomed ? pipdlssg::AimMountDecay(S.mount_t / _max(S.mount_time, 0.05f)) : 0.f;
 
         const float tgt_yaw =
             turn_sign * SoftClamp(Channel::WpnYaw, m_yaw_vel_ema * 0.0360f * amp, max_yaw, recordWeapon)
@@ -787,9 +785,9 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     const float out_yaw = clampr(S.yaw.x * mult_rot, -lim_yaw, lim_yaw) + S.settle_yaw.x * z;
     const float out_pitch = clampr(S.pitch.x * mult_rot, -lim_pitch, lim_pitch) + S.settle_pitch.x * z;
     const float out_roll = clampr(S.roll.x * mult_roll, -lim_roll, lim_roll);
-    const float out_x = clampr(S.x.x * mult_xy, -lim_x, lim_x) + (S.settle_x.x + S.mount_x.x) * z;
+    const float out_x = clampr(S.x.x * mult_xy, -lim_x, lim_x) + (S.settle_x.x + S.mount_side * S.mount_k) * z;
     const float out_y = clampr(S.y.x * mult_xy, -lim_y_dn, lim_y_up) + S.settle_y.x * z;
-    const float out_z = clampr(S.z.x * mult_z, -lim_z_dn, lim_z_up) + (S.settle_z.x + S.mount_z.x) * z;
+    const float out_z = clampr(S.z.x * mult_z, -lim_z_dn, lim_z_up) + (S.settle_z.x + S.mount_push * S.mount_k) * z;
 
     if (recordWeapon)
     {

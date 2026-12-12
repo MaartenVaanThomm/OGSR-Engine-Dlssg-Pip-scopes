@@ -383,26 +383,25 @@ inline float PipKickRecoilScale(float camDispersionDeg)
     return (std::min)((std::max)(s, 0.6f), 1.6f);
 }
 
-// Aim-in mount (any sight): the weapon goes forward on the arms while the stock is brought to the shoulder, holds
-// there, then comes back to the eye. Per aim, from the instant kinetics of the actor and the actor-weapon pair:
-//  - move: actor velocity in camera axes [m/s] (x right, z forward); walking/running pushes further, holds
-//    longer and is less even (a softer spring),
+// Aim-in mount (any sight): as the weapon leaves the hip it also goes forward on the arms, then comes back in one
+// smooth move until the stock beds at the shoulder and the eyepiece is at the eye -- no hold, no back-and-forth.
+// Offset over time = push * AimMountDecay(t / time), shown as the weapon comes up (x the aim factor), so it rises
+// with the move from the hip. Per aim, from the instant kinetics of the actor and the actor-weapon pair:
+//  - move: actor velocity in camera axes [m/s] (x right, z forward); walking/running pushes further and takes longer,
 //  - turn: camera turn speed [rad/s] (yaw right +); the weapon comes from the side of the turn (x, the sign of
-//    AimApproachError) and holds a little longer,
-//  - crouch: shorter and steadier,
+//    AimApproachError) and takes a little longer,
+//  - crouch: less and shorter,
 //  - aimAtClick: how far the weapon already is in its aim pose (0 = at the hip, 1 = at the eye); with the stock
 //    still at the shoulder (a quick re-aim) there is almost no push,
-//  - weight: hook for a per-weapon term (1 = the same for every weapon; heavier would push as far but hold longer
-//    and move slower),
-//  - rnd[0..2] in -1..1: per-aim variation (push, hold, side).
-// Units: m (hands frame, +z away from the eye, +x right), s, rad/s.
+//  - weight: hook for a per-weapon term (1 = the same for every weapon; heavier would push as far but take longer),
+//  - rnd[0..2] in -1..1: per-aim variation (push, time, side).
+// Units: m (hands frame, +z away from the eye, +x right), s.
 struct AimMount
 {
-    float push, side, hold, omega, zeta;
+    float push, side, time;
 };
 constexpr float kMountPush = 0.045f; // [m] still, standing, from the hip
-constexpr float kMountHold = 0.34f;  // [s]
-constexpr float kMountOmega = 16.f;  // [rad/s]
+constexpr float kMountTime = 0.5f;   // [s] from the click until the stock is bedded
 inline AimMount AimMountProfile(float move_x, float move_z, float turn_yaw, float turn_pitch, bool crouch, float aimAtClick, float weight, const float rnd[3])
 {
     auto c01 = [](float v) { return (std::min)((std::max)(v, 0.f), 1.f); };
@@ -415,10 +414,51 @@ inline AimMount AimMountProfile(float move_x, float move_z, float turn_yaw, floa
     AimMount m{};
     m.push = kMountPush * (1.f + 0.35f * mv + 0.15f * tv) * (1.f + 0.15f * rnd[0]) * st * from_hip * from_hip;
     m.side = -0.010f * ty * (1.f + 0.2f * rnd[2]) * st * from_hip;
-    m.hold = kMountHold * (1.f + 0.6f * mv + 0.4f * tv) * (1.f + 0.15f * rnd[1]) * (crouch ? 0.75f : 1.f) * from_hip * w;
-    m.omega = kMountOmega / std::sqrt(w);
-    m.zeta = 0.85f - 0.2f * mv;
+    m.time = kMountTime * (1.f + 0.4f * mv + 0.25f * tv) * (1.f + 0.12f * rnd[1]) * (crouch ? 0.8f : 1.f) * w;
     return m;
+}
+
+// Share of the mount push left at u = t / time: 1 at the click, falling smoothly (smootherstep) to 0 at u = 1,
+// with no slope at either end -- the weapon starts forward with the move from the hip and beds without a bump.
+inline float AimMountDecay(float u)
+{
+    const float x = (std::min)((std::max)(u, 0.f), 1.f);
+    return 1.f - x * x * x * (x * (x * 6.f - 15.f) + 10.f);
+}
+
+// Exit-pupil model (r_3dss_pip_pupil_tunnel 2), after the GAMMA reference: the image is seen through a small exit
+// pupil, so it fades and emerges smoothly instead of being cut by a field circle. Glass point q (1 = glass radius),
+// eye offset E against the aim pose in exit-pupil radii (glass axes), axial term k = (eye distance / aim-pose
+// distance - 1) / depth tolerance. The bundle of q lands k*q off the eye's ideal spot; s = how far it misses the
+// eye, plus dim*k (the whole image dims while the eye is too far or too near). Visible 1 - smoothstep(0, 1, s):
+// fading as soon as the eye leaves, gone one exit-pupil radius away. On top the far end of the tube in parallax
+// (centre ring*E) cuts a sharp crescent over the edge width on the side opposite the eye. Mirrored in
+// 3dss_reticle_*.ps (pip_pupil_visibility in pip_eyecup.h).
+inline float PupilVisibility(float qx, float qy, float ex, float ey, float k, float dim, float ring, float edge)
+{
+    const float bx = k * qx - ex, by = k * qy - ey, dk = dim * k;
+    const float s = (std::min)(std::sqrt(bx * bx + by * by + dk * dk), 1.f);
+    const float soft = 1.f - s * s * (3.f - 2.f * s);
+    const float rx = qx - ring * ex, ry = qy - ring * ey;
+    const float t = (std::min)((std::max)((std::sqrt(rx * rx + ry * ry) - 1.f) / (std::max)(edge, 1e-3f), 0.f), 1.f);
+    return soft * (1.f - t * t * (3.f - 2.f * t));
+}
+
+// Dark share of the glass with PupilVisibility (n x n grid inside the unit disk).
+inline float PupilCoverage(float ex, float ey, float k, float dim, float ring, float edge, int n)
+{
+    double acc = 0.0;
+    int cnt = 0;
+    for (int j = 0; j < n; ++j)
+        for (int i = 0; i < n; ++i)
+        {
+            const float qx = -1.f + (2.f * float(i) + 1.f) / float(n), qy = -1.f + (2.f * float(j) + 1.f) / float(n);
+            if (qx * qx + qy * qy > 1.f)
+                continue;
+            acc += 1.0 - double(PupilVisibility(qx, qy, ex, ey, k, dim, ring, edge));
+            ++cnt;
+        }
+    return cnt ? float(acc / cnt) : 0.f;
 }
 
 // Hip and aiming spring settings blended by the aim factor zm (0 = hip, 1 = full aim).

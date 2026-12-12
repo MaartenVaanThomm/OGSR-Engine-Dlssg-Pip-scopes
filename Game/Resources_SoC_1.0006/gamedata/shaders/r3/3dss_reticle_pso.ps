@@ -1058,6 +1058,21 @@ float4 main(vf I) : SV_Target
                 back = s_prev_frame.Sample(smp_base, scope_tc).rgb;
             }
 
+            // [v13] defocus while the eye is out of place (pip_eyecup_f.y glass radii, 0 in place): the image comes sharp
+            // as the eye comes to its place
+            if (pupil3d && pip_eyecup_f.y > 0.002)
+            {
+                float2 dfu = lg_pixels(float2(pip_eyecup_f.y * 0.5, 0.0), lg_a, lg_b, lg_det) * screen_res.zw * uv_scale;
+                float2 dfv = lg_pixels(float2(0.0, pip_eyecup_f.y * 0.5), lg_a, lg_b, lg_det) * screen_res.zw * uv_scale;
+                float3 dacc = back;
+                [unroll] for (int di = 0; di < 8; ++di)
+                {
+                    float dang = di * 0.7853982;
+                    dacc += s_prev_frame.SampleLevel(smp_base, scope_tc + cos(dang) * dfu + sin(dang) * dfv, 0).rgb;
+                }
+                back = dacc / 9.0;
+            }
+
             // Energy-conserving inner tube wall reflection (zero o-ring on bright uniform sky, vivid arcs on dark rims/night)
             if (r_norm > PIP_MIRROR_START)
             {
@@ -1195,6 +1210,10 @@ float4 main(vf I) : SV_Target
         float tube_r = length(pupil_q - tube_shift);
         float pupil_x = saturate((tube_r - pip_eyecup_p.z) / max(pip_eyecup_p.w, 1e-3));
         float pupil_a = pupil_x * pupil_x * pupil_x * (pupil_x * (pupil_x * 6.0 - 15.0) + 10.0);
+        // [v13] exit-pupil model: no field circle -- the image fades and emerges smoothly, with a sharp crescent of the
+        // far tube end (pip_pupil_visibility); what is not seen is the dim inside of the scope, glass highlights on top
+        if (pip_pupil_exit_model())
+            pupil_a = 1.0 - pip_pupil_visibility(pupil_q, pip_eyecup_p.w);
         if (pupil_a > 0.001)
         {
             // past the edge the eye sees the dark inside of the scope, faintly lit by the eyecup rubber next to the glass;
