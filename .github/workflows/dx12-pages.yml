@@ -3,12 +3,6 @@ name: DX12 research dashboard
 on:
   push:
     branches: [dx12-research]
-    paths:
-      - docs/DX12_PROGRESS.md
-      - docs/DX12_CHECKPOINT.md
-      - docs/renderer/progress.*
-      - docs/renderer/dashboard.*
-      - .github/workflows/dx12-pages.yml
 
 permissions:
   contents: read
@@ -24,6 +18,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout: docs
       - name: Check milestones and generate the public page
         run: |
           python3 docs/renderer/progress.py --check

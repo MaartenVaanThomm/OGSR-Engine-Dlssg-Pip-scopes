@@ -3,6 +3,7 @@ import argparse
 from html import escape
 from pathlib import Path
 import re
+import subprocess
 from string import Template
 from urllib.parse import urljoin
 
@@ -10,6 +11,13 @@ from progress import HERE, read_scores
 
 REPO = "https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes"
 DOCS = REPO + "/blob/dx12-research/docs/"
+BRANCH_BASE = "9d07d8e4c57587dfcabf8cb5cd09fb721c439f1c"
+
+
+def commit_count(revision):
+    return int(subprocess.check_output(
+        ["git", "rev-list", "--count", "--first-parent", f"{BRANCH_BASE}..{revision}"],
+        cwd=HERE))
 
 
 def inline(line):
@@ -56,6 +64,7 @@ def render(source, revision):
     template = Template((HERE / "dashboard.html").read_text(encoding="utf-8"))
     return template.substitute(
         repo=REPO, docs=DOCS, revision=escape(revision), short=escape(revision[:9]),
+        commits=commit_count(revision), base=BRANCH_BASE[:9],
         updated=escape(updated), heading=escape(heading[2:]), task=inline(task),
         status=inline(status), evidence=inline(evidence), done=done, total=total, percent=round(100*done/total),
         rows="\n".join(rows))
