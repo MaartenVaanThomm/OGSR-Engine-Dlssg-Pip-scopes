@@ -88,7 +88,7 @@ void stage(ID3D11Device* d, ID3D11DeviceContext* c, const frozen::Stage& s, int 
     for (const auto& x:s.samplers) { require(x.slot<D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT,"sampler slot out of range"); ComPtr<ID3D11SamplerState> v; check(d->CreateSamplerState(&x.desc,&v),"CreateSamplerState"); ID3D11SamplerState* p=v.Get(); if(which==0)c->VSSetSamplers(x.slot,1,&p); else if(which==1)c->PSSetSamplers(x.slot,1,&p); else c->GSSetSamplers(x.slot,1,&p); }
 }
 struct Counts { size_t changed=0, mismatch=0; };
-Counts compare(ID3D11Device* d, ID3D11DeviceContext* c, ID3D11Texture2D* source, const frozen::Texture& before, const frozen::Texture& after) {
+Counts compare(ID3D11Device* d, ID3D11DeviceContext* c, ID3D11Texture2D* source, const frozen::Texture& before, const frozen::Texture& after, frozen::Texture* capture = nullptr) {
     validate(before); validate(after);
     auto a=before.desc, b=after.desc;
     require(a.Width==b.Width && a.Height==b.Height && a.MipLevels==b.MipLevels && a.ArraySize==b.ArraySize && a.Format==b.Format && a.SampleDesc.Count==b.SampleDesc.Count && a.SampleDesc.Quality==b.SampleDesc.Quality, "output descriptors differ");
@@ -101,6 +101,7 @@ Counts compare(ID3D11Device* d, ID3D11DeviceContext* c, ID3D11Texture2D* source,
         D3D11_MAPPED_SUBRESOURCE map{}; check(c->Map(staging.Get(),i,D3D11_MAP_READ,0,&map),"Map output");
         if (map.RowPitch<l.row) { c->Unmap(staging.Get(),i); throw std::runtime_error("mapped row too short"); }
         for(size_t y=0;y<l.rows;++y) { auto p=static_cast<const unsigned char*>(map.pData)+y*map.RowPitch; auto initial=before.data[i].data()+y*l.row; auto expected=after.data[i].data()+y*l.row;
+            if (capture) std::memcpy(capture->data[i].data()+y*l.row,p,l.row);
             for(size_t x=0;x<l.row;x+=l.unit) { if(std::memcmp(p+x,initial+x,l.unit)) ++counts.changed; for(size_t k=0;k<l.unit;++k) if(p[x+k]!=expected[x+k]) ++counts.mismatch; }
         }
         c->Unmap(staging.Get(),i);
@@ -111,7 +112,7 @@ void debug(ID3D11InfoQueue* q) {
     bool bad=false; for(UINT64 i=0;i<q->GetNumStoredMessagesAllowedByRetrievalFilter();++i) { SIZE_T n=0; check(q->GetMessage(i,nullptr,&n),"GetMessage size"); std::vector<char> storage(n); auto m=reinterpret_cast<D3D11_MESSAGE*>(storage.data()); check(q->GetMessage(i,m,&n),"GetMessage"); if(m->Severity==D3D11_MESSAGE_SEVERITY_CORRUPTION || m->Severity==D3D11_MESSAGE_SEVERITY_ERROR) { std::cerr << "D3D11 error: " << m->pDescription << '\n'; bad=true; } }
     require(!bad,"D3D11 debug errors");
 }
-void run(const frozen::Draw& draw, bool skip, ID3D11Device* d, ID3D11DeviceContext* c) {
+void run(const frozen::Draw& draw, bool skip, ID3D11Device* d, ID3D11DeviceContext* c, frozen::Draw* diagnostic = nullptr) {
     require(!draw.vs.code.empty() && !draw.ps.code.empty(),"missing required shader");
     require(draw.targets.size()<=D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT,"too many render targets");
     require(draw.elements.size()<=D3D11_IA_VERTEX_INPUT_STRUCTURE_ELEMENT_COUNT,"too many input elements");
@@ -139,17 +140,32 @@ void run(const frozen::Draw& draw, bool skip, ID3D11Device* d, ID3D11DeviceConte
     c->OMSetRenderTargets(static_cast<UINT>(raw.size()),raw.data(),dv.Get()); if(!skip)c->DrawIndexed(draw.count,draw.start,draw.base);
     c->OMSetRenderTargets(0,nullptr,nullptr);
     size_t changed=0, mismatch=0;
-    for(size_t i=0;i<textures.size();++i) { auto n=compare(d,c,textures[i].Get(),draw.targets[i].before,draw.targets[i].after); std::cout << "target " << i << ": changed pixels " << n.changed << ", mismatched bytes " << n.mismatch << '\n'; changed+=n.changed; mismatch+=n.mismatch; }
-    if(depth) { auto n=compare(d,c,depth.Get(),draw.depthBefore,draw.depthAfter); std::cout << "depth: changed pixels " << n.changed << ", mismatched bytes " << n.mismatch << '\n'; changed+=n.changed; mismatch+=n.mismatch; }
-    require(changed!=0,"no output pixels changed"); require(mismatch==0,"output mismatch");
+    for(size_t i=0;i<textures.size();++i) { auto n=compare(d,c,textures[i].Get(),draw.targets[i].before,draw.targets[i].after,diagnostic ? &diagnostic->targets[i].after : nullptr); std::cout << "target " << i << ": changed pixels " << n.changed << ", mismatched bytes " << n.mismatch << '\n'; changed+=n.changed; mismatch+=n.mismatch; }
+    if(depth) { auto n=compare(d,c,depth.Get(),draw.depthBefore,draw.depthAfter,diagnostic ? &diagnostic->depthAfter : nullptr); std::cout << "depth: changed pixels " << n.changed << ", mismatched bytes " << n.mismatch << '\n'; changed+=n.changed; mismatch+=n.mismatch; }
+    require(changed!=0,"no output pixels changed"); if (!diagnostic) require(mismatch==0,"output mismatch");
 }
 }
 int wmain(int argc, wchar_t** argv) {
-    if(argc<2 || argc>3 || (argc==3 && std::wstring(argv[2])!=L"--skip-draw" && std::wstring(argv[2])!=L"--current-as-history")) { std::wcerr << L"usage: replay11 <file> [--skip-draw | --current-as-history]\n"; return 2; }
+    const bool linear = argc==4 && std::wstring(argv[2])==L"--diagnostic-linear";
+    if(!linear && (argc<2 || argc>3 || (argc==3 && std::wstring(argv[2])!=L"--skip-draw" && std::wstring(argv[2])!=L"--current-as-history"))) { std::wcerr << L"usage: replay11 <file> [--skip-draw | --current-as-history | --diagnostic-linear new.bin]\n"; return 2; }
     ComPtr<ID3D11InfoQueue> queue; int result=1;
     try { auto draw=frozen::read(argv[1]); if (argc==3 && std::wstring(argv[2])==L"--current-as-history") frozen::current_as_history(draw); ComPtr<ID3D11Device> device; ComPtr<ID3D11DeviceContext> context;
         check(D3D11CreateDevice(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,D3D11_CREATE_DEVICE_DEBUG,nullptr,0,D3D11_SDK_VERSION,&device,nullptr,&context),"D3D11CreateDevice");
-        check(device.As(&queue),"ID3D11InfoQueue required"); run(draw,argc==3 && std::wstring(argv[2])==L"--skip-draw",device.Get(),context.Get()); result=0;
+        check(device.As(&queue),"ID3D11InfoQueue required");
+        if (linear) {
+            // Derive an independent sampler control. Never replace a reference archive.
+            auto& sampler = draw.ps.samplers.at(1);
+            require(sampler.slot==1 && sampler.desc.Filter==D3D11_FILTER_ANISOTROPIC, "expected anisotropic s1");
+            sampler.desc.Filter=D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+            sampler.desc.MaxAnisotropy=1;
+            auto output=draw;
+            run(draw,false,device.Get(),context.Get(),&output);
+            debug(queue.Get());
+            require(GetFileAttributesW(argv[3])==INVALID_FILE_ATTRIBUTES, "output already exists");
+            frozen::write(argv[3],output);
+            std::cout << "Diagnostic linear archive only, no parity claim\n";
+        } else run(draw,argc==3 && std::wstring(argv[2])==L"--skip-draw",device.Get(),context.Get());
+        result=0;
     } catch(const std::exception& e) { std::cerr << "replay failed: " << e.what() << '\n'; }
     if(queue) try { debug(queue.Get()); } catch(const std::exception& e) { std::cerr << e.what() << '\n'; result=1; }
     return result;

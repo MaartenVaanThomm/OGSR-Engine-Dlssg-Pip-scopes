@@ -1,0 +1,46 @@
+#requires -Version 7.0
+param(
+    [switch]$FusedTransform,
+    [ValidateSet('cold','warm')][string]$Capture='cold',
+    [ValidateSet('normal','skip')][string]$Mode='normal',
+    [Parameter(Mandatory)][string]$Output
+)
+$ErrorActionPreference='Stop'
+$PSNativeCommandUseErrorActionPreference=$false
+$root='D:/Build/OGSR-vulkan-research'
+$exe="$root/standalone/nativevk/Release/nativevk_opaque.exe"
+$archive="$root/$Capture-a/draw.bin"
+$shaders="$root/translation"
+$vs='65e04cd740413e759f75482a0ecf7339772dd49925abb6b40eb13a22e566f6c4'
+if($FusedTransform){
+    $shaders="$root/translation-fma"
+    $vs='fb91d03bd88aebeed6c0cd32084314d157bbe065de6018cf2e3461af4b55c2cf'
+}
+$pin=Get-Content "$PSScriptRoot/opaque_proof.json" -Raw | ConvertFrom-Json
+$inputs=@{
+    $archive=$pin.$Capture.issue.archive_sha256
+    "$shaders/vs.spv"=$vs
+    "$shaders/ps.spv"='ab42b27f24c801a9810d3987f66010c7917b6e571d0d67b4dc52c5f999d4ab13'
+}
+foreach($file in $inputs.Keys){
+    if((Get-FileHash $file).Hash -ne $inputs[$file]){throw "Unknown input $file"}
+}
+& "$root/standalone/nativevk/Release/opaque_state_test.exe" $archive
+if($LASTEXITCODE){throw 'Fixed state preflight failed'}
+$dir=(New-Item -ItemType Directory -Path $Output).FullName
+Get-FileHash -Path (@($inputs.Keys)+$exe) | ConvertTo-Json | Set-Content "$dir/inputs.json"
+$jobs='xrEngine','opaque_vs11','frozen11','frozen12','nativevk_opaque','nativevk_fixture','reference11_replay','PresentMon','RenderDocCmd','vulkan_depth'
+$result = & "$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1" -Owner "OGSR Vulkan / opaque $Capture $Mode" -WaitSeconds 600 -Run {
+    if(Get-Process -Name $jobs -ErrorAction SilentlyContinue){throw 'Existing graphics process'}
+    & $exe $archive $shaders $Mode $dir *> "$dir/log"
+    $status=$LASTEXITCODE
+    if(Get-Process -Name $jobs -ErrorAction SilentlyContinue){throw 'Check remaining processes'}
+    if($status -notin 0,1){throw "Unexpected exit $status"}
+    $status
+}
+$lines=Get-Content "$dir/log"
+$lines
+if(($lines -match 'validation: ') -or @($lines -match '^output [0-4] ').Count -ne 5){throw 'Validation or execution failure'}
+if($Mode -eq 'skip'){
+    if($result -ne 1 -or @($lines -match ' changed 0 ').Count -ne 5 -or @($lines -match 'mismatched bytes [1-9]').Count -ne 4){throw 'Skip control failed'}
+} elseif($result -ne 0 -or !($lines -match '^PASS: exact opaque replay$')){throw 'Opaque parity failed'}
