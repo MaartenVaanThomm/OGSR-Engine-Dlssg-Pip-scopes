@@ -2,7 +2,7 @@
 >
 > Based on OGSR main at commit `034e05a` (14.11.2026), Shadow of Chernobyl branch. Everything below this box is the original OGSR README.
 >
-> **DX12 research:** [Live progress and evidence](../docs/DX12_CHECKPOINT.md#live-progress).
+> **DX12 research:** [Live progress and evidence](../docs/DX12_PROGRESS.md).
 >
 > **What it adds**
 > * **True picture-in-picture 3D scopes** for weapons that use Shader 3D Scopes: the lens shows a real second render of the scene at the scope's magnification, while the rest of the screen stays at normal FOV. The scope body and weapon around the lens stay real 3D geometry.
