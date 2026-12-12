@@ -1,0 +1,171 @@
+#include "stdafx.h"
+#include "r4_twin.h"
+#include <wrl/client.h>
+#include <shellapi.h>
+#include <array>
+#include <algorithm>
+#include <cstring>
+#include <cwchar>
+#include <cstdint>
+
+#pragma comment(lib, "shell32.lib")
+namespace r4twin {
+namespace {
+using Microsoft::WRL::ComPtr;
+struct Attachment {
+    ComPtr<ID3D11View> original;
+    ComPtr<ID3D11Texture2D> source, twin;
+    ComPtr<ID3D11RenderTargetView> rt;
+    ComPtr<ID3D11DepthStencilView> depth;
+    D3D11_TEXTURE2D_DESC desc{};
+    unsigned mip = 0, slice = 0, bytes = 0;
+};
+struct Scope {
+    Attachment a[5];
+    unsigned frame = 0, draws = 0;
+    int cascade = -1;
+    bool pip = false, active = false, initialized = false, failed = false, bound = false, sealed = false;
+};
+std::array<Scope, R__NUM_CONTEXTS> scopes;
+const char* role(const Scope& s, unsigned i) {
+    static const char* names[] = {"rt0", "rt1", "rt2", "rt3", "depth"};
+    static const char* sun[] = {"sun0", "sun1", "sun2"};
+    return i == 4 && s.cascade >= 0 && s.cascade < 3 ? sun[s.cascade] : names[i];
+}
+void error(const Scope& s, unsigned i, const char* reason) {
+    Msg("R4TWIN error %u %s %s %s", s.frame, s.pip ? "pip" : "main", role(s, i), reason);
+}
+bool fault() {
+    static const bool result = [] {
+        int argc = 0; auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        bool found = false;
+        if (argv) { for (int i = 1; i < argc; ++i) if (!std::wcscmp(argv[i], L"-r4_twin_fault")) found = true; LocalFree(argv); }
+        return found;
+    }();
+    return result;
+}
+unsigned pixelBytes(DXGI_FORMAT f) {
+    switch (f) {
+    case DXGI_FORMAT_R16G16B16A16_FLOAT: return 8;
+    case DXGI_FORMAT_R8G8B8A8_UNORM: case DXGI_FORMAT_R16G16_FLOAT:
+    case DXGI_FORMAT_R24G8_TYPELESS: return 4;
+    default: return 0;
+    }
+}
+bool create(Scope& s, unsigned i, ID3D11View* view, ID3D11DeviceContext* ctx) {
+    if (!view) return true;
+    auto& a = s.a[i]; a.original = view;
+    ComPtr<ID3D11Resource> resource; view->GetResource(resource.GetAddressOf());
+    if (!resource || FAILED(resource.As(&a.source))) { error(s, i, "resource_type"); return false; }
+    a.source->GetDesc(&a.desc); a.bytes = pixelBytes(a.desc.Format);
+    if (!a.bytes || a.desc.SampleDesc.Count != 1 || a.desc.SampleDesc.Quality ||
+        a.desc.Usage != D3D11_USAGE_DEFAULT || a.desc.MiscFlags) {
+        error(s, i, "unsupported_resource"); return false;
+    }
+    D3D11_RENDER_TARGET_VIEW_DESC rd{}; D3D11_DEPTH_STENCIL_VIEW_DESC dd{};
+    if (i < 4) {
+        static_cast<ID3D11RenderTargetView*>(view)->GetDesc(&rd);
+        if (rd.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2D) a.mip = rd.Texture2D.MipSlice;
+        else if (rd.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2DARRAY && rd.Texture2DArray.ArraySize == 1) {
+            a.mip = rd.Texture2DArray.MipSlice; a.slice = rd.Texture2DArray.FirstArraySlice;
+        } else { error(s, i, "view_dimension"); return false; }
+    } else {
+        static_cast<ID3D11DepthStencilView*>(view)->GetDesc(&dd);
+        if (dd.ViewDimension == D3D11_DSV_DIMENSION_TEXTURE2D) a.mip = dd.Texture2D.MipSlice;
+        else if (dd.ViewDimension == D3D11_DSV_DIMENSION_TEXTURE2DARRAY && dd.Texture2DArray.ArraySize == 1) {
+            a.mip = dd.Texture2DArray.MipSlice; a.slice = dd.Texture2DArray.FirstArraySlice;
+        } else { error(s, i, "view_dimension"); return false; }
+    }
+    if (a.mip >= a.desc.MipLevels || a.slice >= a.desc.ArraySize) { error(s, i, "subresource"); return false; }
+    ComPtr<ID3D11Device> device; ctx->GetDevice(device.GetAddressOf());
+    HRESULT hr = device->CreateTexture2D(&a.desc, nullptr, a.twin.GetAddressOf());
+    if (SUCCEEDED(hr)) hr = i < 4 ? device->CreateRenderTargetView(a.twin.Get(), &rd, a.rt.GetAddressOf()) :
+        device->CreateDepthStencilView(a.twin.Get(), &dd, a.depth.GetAddressOf());
+    if (FAILED(hr)) { error(s, i, "create_clone_or_view"); return false; }
+    ctx->CopyResource(a.twin.Get(), a.source.Get());
+    return true;
+}
+void read(Scope& s, unsigned i, ID3D11DeviceContext* ctx) {
+    auto& a = s.a[i]; if (!a.original) return;
+    const unsigned w = (std::max)(1u, a.desc.Width >> a.mip), h = (std::max)(1u, a.desc.Height >> a.mip);
+    D3D11_TEXTURE2D_DESC d{}; d.Width = w; d.Height = h; d.MipLevels = d.ArraySize = 1;
+    d.Format = a.desc.Format; d.SampleDesc.Count = 1; d.Usage = D3D11_USAGE_STAGING; d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    ComPtr<ID3D11Device> dev; ctx->GetDevice(dev.GetAddressOf());
+    ComPtr<ID3D11Texture2D> x, y;
+    if (FAILED(dev->CreateTexture2D(&d, nullptr, x.GetAddressOf())) || FAILED(dev->CreateTexture2D(&d, nullptr, y.GetAddressOf()))) {
+        error(s, i, "create_staging"); return;
+    }
+    const unsigned sub = D3D11CalcSubresource(a.mip, a.slice, a.desc.MipLevels);
+    ctx->CopySubresourceRegion(x.Get(), 0, 0, 0, 0, a.source.Get(), sub, nullptr);
+    ctx->CopySubresourceRegion(y.Get(), 0, 0, 0, 0, a.twin.Get(), sub, nullptr);
+    D3D11_MAPPED_SUBRESOURCE mx{}, my{};
+    if (FAILED(ctx->Map(x.Get(), 0, D3D11_MAP_READ, 0, &mx))) { error(s, i, "map_original"); return; }
+    if (FAILED(ctx->Map(y.Get(), 0, D3D11_MAP_READ, 0, &my))) { ctx->Unmap(x.Get(), 0); error(s, i, "map_twin"); return; }
+    uint64_t different = 0; unsigned firstX = 0, firstY = 0;
+    for (unsigned row = 0; row < h; ++row) {
+        const auto* px = static_cast<const unsigned char*>(mx.pData) + size_t(row) * mx.RowPitch;
+        const auto* py = static_cast<const unsigned char*>(my.pData) + size_t(row) * my.RowPitch;
+        for (unsigned col = 0; col < w; ++col) if (std::memcmp(px + size_t(col)*a.bytes, py + size_t(col)*a.bytes, a.bytes)) {
+            if (!different) { firstX = col; firstY = row; } ++different;
+        }
+    }
+    ctx->Unmap(y.Get(), 0); ctx->Unmap(x.Get(), 0);
+    Msg("R4TWIN diff %u %s %s %u %u %u %u %llu %u %u", s.frame, s.pip ? "pip" : "main", role(s, i), w, h,
+        unsigned(a.desc.Format), s.draws, static_cast<unsigned long long>(different), firstX, firstY);
+}
+}
+void begin(unsigned context, unsigned frame, bool pip, int cascade) {
+    if (context >= scopes.size()) { Msg("R4TWIN error invalid_context"); return; }
+    auto& s = scopes[context];
+    if (s.active || s.sealed || s.bound) { error(s, 4, "scope_in_use"); return; }
+    s = Scope{}; s.frame = frame; s.pip = pip; s.cascade = cascade;
+    if (cascade < -1 || cascade > 2) { error(s, 4, "invalid_cascade"); return; }
+    s.active = true;
+}
+bool bind(CBackend& cmd) {
+    const unsigned id = cmd.context_id; if (id >= scopes.size()) return false;
+    auto& s = scopes[id]; if (!s.active || s.failed) return false;
+    if (s.bound) { error(s, 4, "already_bound"); s.failed = true; return false; }
+    ID3D11View* views[5] = {cmd.get_RT(0), cmd.get_RT(1), cmd.get_RT(2), cmd.get_RT(3), cmd.get_ZB()};
+    auto* ctx = HW.get_context(id);
+    if (!s.initialized) {
+        s.initialized = true;
+        for (unsigned i = 0; i < 5; ++i) if (!create(s, i, views[i], ctx)) { s.failed = true; return false; }
+        for (unsigned i = 0; i < 5; ++i) for (unsigned j = 0; j < i; ++j)
+            if (s.a[i].source && s.a[i].source.Get() == s.a[j].source.Get()) { error(s, i, "aliased_attachments"); s.failed = true; return false; }
+        if (!views[4] && !views[0] && !views[1] && !views[2] && !views[3]) { error(s, 4, "no_attachments"); s.failed = true; return false; }
+    } else for (unsigned i = 0; i < 5; ++i) if (s.a[i].original.Get() != views[i]) {
+        error(s, i, "attachments_changed"); s.failed = true; return false;
+    }
+    ID3D11RenderTargetView* rt[4] = {s.a[0].rt.Get(), s.a[1].rt.Get(), s.a[2].rt.Get(), s.a[3].rt.Get()};
+    ctx->OMSetRenderTargets(4, rt, s.a[4].depth.Get()); s.bound = true; return true;
+}
+void restore(unsigned context) {
+    if (context >= scopes.size()) return; auto& s = scopes[context];
+    if (!s.bound) { error(s, 4, "restore_without_bind"); s.failed = true; return; }
+    ID3D11RenderTargetView* rt[4] = {static_cast<ID3D11RenderTargetView*>(s.a[0].original.Get()), static_cast<ID3D11RenderTargetView*>(s.a[1].original.Get()), static_cast<ID3D11RenderTargetView*>(s.a[2].original.Get()), static_cast<ID3D11RenderTargetView*>(s.a[3].original.Get())};
+    HW.get_context(context)->OMSetRenderTargets(4, rt, static_cast<ID3D11DepthStencilView*>(s.a[4].original.Get()));
+    s.bound = false; ++s.draws;
+}
+void seal(unsigned context) {
+    if (context >= scopes.size()) return; auto& s = scopes[context];
+    if (!s.active || s.bound) { error(s, 4, "invalid_seal"); s.failed = true; if (s.bound) restore(context); }
+    s.active = false; s.sealed = true;
+}
+void compare(unsigned context) {
+    if (context >= scopes.size()) return; auto& s = scopes[context];
+    if (!s.sealed) { error(s, 4, "compare_before_seal"); return; }
+    if (!s.failed && !s.draws) { error(s, 4, "no_draws"); s.failed = true; }
+    if (!s.failed) {
+        auto* ctx = HW.get_context(CHW::IMM_CTX_ID);
+        if (fault()) {
+            D3D11_DEPTH_STENCIL_VIEW_DESC depthDesc{};
+            if (s.a[4].depth) s.a[4].depth->GetDesc(&depthDesc);
+            if (s.a[4].depth && !(depthDesc.Flags & D3D11_DSV_READ_ONLY_DEPTH)) ctx->ClearDepthStencilView(s.a[4].depth.Get(), D3D11_CLEAR_DEPTH, 0.f, 0);
+            else { error(s, 4, "fault_no_depth"); s.failed = true; }
+        }
+        if (!s.failed) for (unsigned i = 0; i < 5; ++i) read(s, i, ctx);
+    }
+    s = Scope{};
+}
+}
