@@ -118,6 +118,8 @@ The [Phase 1A measurement guide](renderer/PHASE_1A.md) records the historical tr
 
 **1A gate.** Explain the critical path across CPU recording, deferred execution, waits, GPU work and presentation. The earlier 0.746 ms gap was 45.1% of the measured PiP GPU interval. It includes several passes and possible idle time. Measure it again. Count existing draws (D), compatible ordered runs (B), and runs with indexed materials (M). Inspect view overlap and fallback frequency. D minus B and B minus M indicate grouping potential, not time saved.
 
+The [Phase 1A review](renderer/PHASE_1A.md#independent-phase-1a-review) cleared the ordered Phase 2 control on the approved baseline. That control needs a reproducible timing window and an accounting of the submitted calls. Before selecting an optimization workload, repeat the draw census across frames and launches. Resolve GPU occupancy before making any claim that a particular scheduling change removes idle time.
+
 **1B gate.** Produce repeatable readback, clean validation and a shader compatibility report. Use Phase 1A measurements to select the workload for real scene replay. A cheap AA handoff in #4 settles only the interop question. An expensive one warrants testing simpler bridge improvements first.
 
 ## 2. Establish the D3D11 control

@@ -203,6 +203,20 @@ The [instrumentation branch](https://github.com/MaartenVaanThomm/OGSR-Engine-Dls
 - [Decision 0009](renderer/decisions/0009-sun-dispatch.md) keeps asynchronous recording and selects the static opaque family and its shadow casters for investigation after qualification.
 - Release verification passed 131/131 engine tests, the standalone CPU sun test, 8/8 WARP adapter cases and 32/32 research CTests. Existing physics C4756 and harness C4996 warnings remain.
 
+## Phase 1A stationary control
+
+**12/32 milestones (38%).** The owner approved `d023920df` for the renderer baseline on 12 December. This pins the committed optimization tree and excludes subsequent working edits. The [accepted baseline](renderer/PHASE_1A.md#accepted-stationary-baseline) and [dispatch repeat](renderer/PHASE_1A.md#dispatch-replication) are recorded at `34ec39996`. The [instrumented build](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/da8a2d365/docs/R4_CAPTURE.md) uses code at `6adaf6860`.
+
+The isolated clean Release x64 build and all 32 research CTests passed. All 56 serial launches validated, including six warmups. A second calculation from the raw CSVs matched the overhead reporter for all 30 measured launches. Raw QPC intervals confirm the shift between sun synchronization and swap-chain wait in all five CPU pairs. The disposable profile and executable were restored and their hashes verified. Game and GPU released. The optimization checkout and active installs were left untouched.
+
+- The median paired mean difference with dormant hooks was +0.0105 ms. Clean repeats ranged from −0.0556 to +0.0677 ms. Detailed observers changed some tails and query-only launches varied substantially. Keep clean timing separate from diagnostic captures.
+- Moving sun recording inline added 0.5040 ms to combined sun synchronization and reduced swap-chain wait by 0.4809 ms across the median paired differences. Aligned mean frame time changed by −0.0009 ms. Retain asynchronous recording.
+- These results qualify one stationary D3D11 workload. GPU execution versus stalls, visual parity, motion and other adapters remain open. No R5 speedup or playable build is claimed. The first runnable R5 game remains mandatory in Phase 4B.
+
+**[Independent review](renderer/PHASE_1A.md#independent-phase-1a-review)** — Claude Opus 5.5 passed Phase 1A for the ordered D3D11 control only. The 400-frame recheck confirmed window sensitivity. Exclude p99 from this decision. Repeat the draw census across multiple frames in at least three launches before optimization selection. Carry GPU occupancy and stall attribution forward.
+
 ## Resume
 
-The PiP checkpoint still reported visual acceptance pending on 12 December. Confirm acceptance and pin the accepted revision before qualifying the stationary control. Reserve the game and adapter again for live work. Use an uninstrumented A/A pair, then measure dormant hook cost, active instrumentation overhead and the dispatch comparison. Request the independent Phase 1A review before starting Phase 2 integration. A change in the accepted workload or results can reopen the provisional workload decision.
+Start [Phase 2](DX12_RESEARCH_PLAN.md#2-establish-the-d3d11-control) on the approved `d023920df` base in isolation. A merge simulation against research `34ec39996` was clean and left engine and game content identical to the approved revision. Directly merging the entire instrumentation branch instead conflicted in `queries/timestamp_collector.cpp` and its header. Keep the timing harness reproducible on its own branch. Bring across the immediate submission ledger, view identity and stationary alignment as needed. Do not silently drop gap and sun support if reusing the profiling adapter.
+
+Capture one priority-zero static opaque family and identify actual casters independently in each of three cascades. Reconcile all fallbacks with submitted calls before replay. Preserve per-view visibility, LOD, history and original order. Compare intermediate attachments before changing batching. Reserve the game and adapter again before live work.

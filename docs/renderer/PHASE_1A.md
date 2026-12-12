@@ -348,3 +348,30 @@ The [dispatch runner](../../tools/renderer_research/timing/RUN_DISPATCH.md) comp
 Block three of the aligned control improved by 0.2987 ms. The two subsequent pairs went the opposite way. The detailed runs again showed increased combined sun synchronization in every pair (median +0.5040 ms) and decreased swap-chain wait in every pair (−0.4809 ms). Median Present CPU time changed by −0.0038 ms. An independent calculation from the raw QPC records gave +0.5153 ms from PiP start to main view end and +0.0259 ms from PiP start through Present return.
 
 Keep [asynchronous recording](decisions/0009-sun-dispatch.md) as the control. This repeat shows no reliable frame-time win from the switch. No images were compared and no visual equivalence or input-to-display latency claim follows. Prioritize a correct ordered D3D11 replay before testing renderer changes.
+
+### Independent Phase 1A review
+
+Claude Opus 5.5 reviewed `34ec39996` against the instrumented code at `6adaf6860`. **Pass for the ordered D3D11 control only.** The reviewer reproduced the 30 measured launch means and p99s, the additional S−A and C−B comparisons, and the dispatch results. The coordinator checked the GPU interval shares separately. The review did not independently verify them.
+
+#### Window sensitivity
+
+The coordinator recomputed both windows from the same 30 measured CSVs. The primary 256 frames coincide with the capture window. The full 400 include frames outside active collection, so they test sensitivity to selection. Each cell gives the median of five differences in mean frame time, in milliseconds.
+
+| Comparison | Play frames 314–569 | Play frames 250–649 |
+| --- | ---: | ---: |
+| Clean repeat B−A | −0.0117 | −0.0098 |
+| Dormant C−A | +0.0105 | +0.0175 |
+| Alignment D−C | +0.0028 | +0.0350 |
+| Queries Q−D | −0.0467 | −0.0710 |
+| Detailed sun S−Q | +0.0368 | +0.0168 |
+| Full observer S−A | +0.0045 | +0.0057 |
+
+All five full-window Q−D differences were negative (−0.3188 to −0.0325 ms). Four full-window D−C differences were positive. The short window alone obscures that pattern. Capture changes execution conditions and launch order was only partly counterbalanced. These data cannot establish that queries accelerate rendering. Keep clean runs for timing. In 1C, three frames exceeded 12 ms (maximum 20.8783 ms), moving that block's C−A p99 by +5.3164 ms. Retain the raw data and exclude p99 from this decision.
+
+The asynchronous input profile was recovered from the pinned local source after the series and archived as `async.ltx` beside each `inline.ltx`. Its digest matched all measured A manifests and the byte comparison confirmed the single switch change. Both dispatch archives passed revalidation.
+
+#### Limits carried into Phase 2
+
+- The submitted draw ledger samples one aligned frame, play frame 314. Treat its grouping and overlap counts as a starting case. Before choosing an optimization workload, repeat the census across multiple play frames in at least three launches, including fallbacks and actual shadow casters.
+- The GPU timeline bounds elapsed work. Queue occupancy and execution versus stalls remain open. Require calibrated, process-specific evidence correlated with cascade playback before attributing idle time or selecting an optimization on that basis.
+- Capture the original order and test attachment parity first. The review authorizes no performance, image equivalence or production conclusion.
