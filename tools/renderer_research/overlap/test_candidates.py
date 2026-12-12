@@ -63,3 +63,14 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual(struct.unpack('<I6f', raw[272:]), (1, 0, 0, 0, 1, 1, 1))
         data['views']['main']['scopes'].clear()
         self.assertEqual(candidates.geometry(data), raw)
+
+    def test_packed_geometry_cross_check(self):
+        import struct
+        data, oracle = candidates.freeze(fixture())
+        raw = bytearray(candidates.geometry(data))
+        candidates.verify_geometry(raw, 42, oracle)
+        with self.assertRaises(ValueError):
+            candidates.verify_geometry(raw[:-1], 42, oracle)
+        struct.pack_into('<f', raw, 16 + 12 * 4, 10.0)
+        with self.assertRaisesRegex(ValueError, 'pip'):
+            candidates.verify_geometry(raw, 42, oracle)

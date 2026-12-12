@@ -91,6 +91,31 @@ def geometry(data):
     return bytes(result)
 
 
+def verify_geometry(blob, frame, reference):
+    """Check packed input via view-projection planes and box support points."""
+    magic, version, captured, count = struct.unpack_from('<4sIII', blob)
+    if (magic, version, captured) != (b'R5VS', 1, frame) or not count or len(blob) != 272 + 28 * count:
+        raise ValueError('invalid geometry header or length')
+    for index, name in enumerate(('pip', 'main')):
+        view = struct.unpack_from('<16f', blob, 16 + index * 128)
+        proj = struct.unpack_from('<16f', blob, 80 + index * 128)
+        columns = [[sum(view[4*i+k] * proj[4*k+j] for k in range(4))
+                    for i in range(4)] for j in range(4)]
+        planes = [columns[2]]  # z >= 0
+        for axis, sign in ((0, 1), (0, -1), (1, 1), (1, -1), (2, -1)):
+            planes.append([w + sign*x for w, x in zip(columns[3], columns[axis])])
+
+        def support(plane, box):
+            # One corner maximizes the plane equation over this whole box.
+            return plane[3] + sum(plane[i] * box[i + (3 if plane[i] > 0 else 0)]
+                                  for i in range(3))
+
+        ids = [leaf for leaf, *box in struct.iter_unpack('<I6f', blob[272:])
+               if all(support(plane, box) >= -frustum.TOLERANCE for plane in planes)]
+        if ids != reference[name]['visible']:
+            raise ValueError('packed geometry disagrees with corner test for ' + name)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('log', type=Path)
@@ -98,10 +123,11 @@ def main():
     args = parser.parse_args()
     raw = args.log.read_bytes()
     data, reference = freeze(raw.decode().splitlines())
-    args.destination.mkdir()
     summary = dict(frame=data['frame'], leaves=len(data['candidates']),
                    log_sha256=hashlib.sha256(raw).hexdigest())
     blob = geometry(data)
+    verify_geometry(blob, data['frame'], reference)
+    args.destination.mkdir()
     (args.destination / 'geometry.bin').write_bytes(blob)
     summary['geometry_sha256'] = hashlib.sha256(blob).hexdigest()
     for name, result in [('input', data), ('reference', reference)]:

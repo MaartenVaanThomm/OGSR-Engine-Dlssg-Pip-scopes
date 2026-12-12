@@ -48,3 +48,13 @@ one plane by more than 0.0001 homogeneous clip units. This conservative
 test can retain boxes outside a frustum edge. It does not evaluate portals,
 occlusion, LOD, lens scissor or shadow visibility. No box culled by both
 original views can enter this population. See [decision 0017](../../../docs/renderer/decisions/0017-visibility.md).
+The exporter cross-checks the packed blob before creating the destination.
+It multiplies view and projection, extracts six planes from the columns and
+chooses the most positive box corner for each plane. The ordered IDs must
+match the eight-corner calculation for both views. This catches transposed
+matrices, wrong camera offsets and disagreement at the clip boundary. It
+does not independently check the correctness of the engine's boxes.
+
+The engine uses the fallback reason `bounds` if an otherwise eligible draw
+has no valid box. Keep these records in the ledger and reject such captures
+for the initial comparison. Without draw capture the bounds switch is inert.
