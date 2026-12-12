@@ -111,7 +111,50 @@ void debug(ID3D11InfoQueue* q) {
     bool bad=false; for(UINT64 i=0;i<q->GetNumStoredMessagesAllowedByRetrievalFilter();++i) { SIZE_T n=0; check(q->GetMessage(i,nullptr,&n),"GetMessage size"); std::vector<char> storage(n); auto m=reinterpret_cast<D3D11_MESSAGE*>(storage.data()); check(q->GetMessage(i,m,&n),"GetMessage"); if(m->Severity==D3D11_MESSAGE_SEVERITY_CORRUPTION || m->Severity==D3D11_MESSAGE_SEVERITY_ERROR) { std::cerr << "D3D11 error: " << m->pDescription << '\n'; bad=true; } }
     require(!bad,"D3D11 debug errors");
 }
-void run(const frozen::Draw& draw, bool skip, ID3D11Device* d, ID3D11DeviceContext* c) {
+bool same_desc(const D3D11_TEXTURE2D_DESC& a, const D3D11_TEXTURE2D_DESC& b) {
+    return a.Width==b.Width && a.Height==b.Height && a.MipLevels==b.MipLevels && a.ArraySize==b.ArraySize && a.Format==b.Format &&
+        a.SampleDesc.Count==b.SampleDesc.Count && a.SampleDesc.Quality==b.SampleDesc.Quality && a.Usage==b.Usage &&
+        a.BindFlags==b.BindFlags && a.CPUAccessFlags==b.CPUAccessFlags && a.MiscFlags==b.MiscFlags;
+}
+void continuity(const frozen::Texture& a, const frozen::Texture& b) {
+    validate(a); validate(b);
+    require(same_desc(a.desc,b.desc),"sequence texture descriptor changed");
+    require(a.data==b.data,"sequence output bytes are discontinuous");
+}
+void validate_sequence(const std::vector<frozen::Draw>& draws) {
+    if(draws.size()==1) return;
+    for(size_t i=0;i<draws.size();++i) {
+        const auto& d=draws[i];
+        require(d.ordinal!=UINT_MAX,"invalid opaque ordinal");
+        for(const auto& t:d.targets) {
+            validate(t.before); validate(t.after);
+            require(same_desc(t.before.desc,t.after.desc),"draw target descriptor changed");
+        }
+        require(d.depthBefore.data.empty()==d.depthAfter.data.empty(),"draw depth presence changed");
+        if(!d.depthBefore.data.empty()) {
+            validate(d.depthBefore); validate(d.depthAfter);
+            require(same_desc(d.depthBefore.desc,d.depthAfter.desc),"draw depth descriptor changed");
+        }
+        if(!i) continue;
+        const auto& p=draws[i-1];
+        require(d.frame==p.frame && d.view==p.view,"sequence frame or view changed");
+        require(p.ordinal<UINT_MAX-1 && d.ordinal==p.ordinal+1,"sequence ordinal gap or overflow");
+        require(d.targets.size()==p.targets.size(),"sequence target count changed");
+        for(size_t j=0;j<d.targets.size();++j) {
+            require(std::memcmp(&p.targets[j].view,&d.targets[j].view,sizeof(d.targets[j].view))==0,"sequence target view changed");
+            continuity(p.targets[j].after,d.targets[j].before);
+        }
+        require(p.depthAfter.data.empty()==d.depthBefore.data.empty(),"sequence depth presence changed");
+        if(!d.depthBefore.data.empty()) {
+            require(std::memcmp(&p.dsv,&d.dsv,sizeof(d.dsv))==0,"sequence depth view changed");
+            continuity(p.depthAfter,d.depthBefore);
+        }
+    }
+}
+struct Outputs { std::vector<ComPtr<ID3D11Texture2D>> targets; ComPtr<ID3D11Texture2D> depth; };
+void run(const frozen::Draw& draw, bool skip, ID3D11Device* d, ID3D11DeviceContext* c, Outputs& outputs, bool first) {
+    c->ClearState();
+    std::cout << "draw ordinal " << draw.ordinal << ", view " << draw.view << ", GS bytes " << draw.gs.code.size() << '\n';
     require(!draw.vs.code.empty() && !draw.ps.code.empty(),"missing required shader");
     require(draw.targets.size()<=D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT,"too many render targets");
     require(draw.elements.size()<=D3D11_IA_VERTEX_INPUT_STRUCTURE_ELEMENT_COUNT,"too many input elements");
@@ -131,25 +174,44 @@ void run(const frozen::Draw& draw, bool skip, ID3D11Device* d, ID3D11DeviceConte
     ComPtr<ID3D11RasterizerState> rs; ComPtr<ID3D11BlendState> bs; ComPtr<ID3D11DepthStencilState> ds;
     check(d->CreateRasterizerState(&draw.raster,&rs),"CreateRasterizerState"); check(d->CreateBlendState(&draw.blend,&bs),"CreateBlendState"); check(d->CreateDepthStencilState(&draw.depth,&ds),"CreateDepthStencilState");
     c->RSSetState(rs.Get()); c->RSSetViewports(1,&draw.viewport); c->RSSetScissorRects(1,&draw.scissor); c->OMSetBlendState(bs.Get(),draw.factor,draw.mask); c->OMSetDepthStencilState(ds.Get(),draw.reference);
-    std::vector<ComPtr<ID3D11Texture2D>> textures; std::vector<ComPtr<ID3D11RenderTargetView>> views; std::vector<ID3D11RenderTargetView*> raw;
-    for(const auto& t:draw.targets) { validate(t.after); textures.push_back(texture(d,t.before,D3D11_BIND_RENDER_TARGET)); ComPtr<ID3D11RenderTargetView> v; check(d->CreateRenderTargetView(textures.back().Get(),&t.view,&v),"CreateRenderTargetView"); views.push_back(v); raw.push_back(v.Get()); }
-    ComPtr<ID3D11Texture2D> depth; ComPtr<ID3D11DepthStencilView> dv;
-    if(!draw.depthBefore.data.empty()) { validate(draw.depthAfter); depth=texture(d,draw.depthBefore,D3D11_BIND_DEPTH_STENCIL); check(d->CreateDepthStencilView(depth.Get(),&draw.dsv,&dv),"CreateDepthStencilView"); }
+    std::vector<ComPtr<ID3D11RenderTargetView>> views; std::vector<ID3D11RenderTargetView*> raw;
+    for(const auto& t:draw.targets) { validate(t.after); if(first) outputs.targets.push_back(texture(d,t.before,D3D11_BIND_RENDER_TARGET)); ComPtr<ID3D11RenderTargetView> v; check(d->CreateRenderTargetView(outputs.targets[raw.size()].Get(),&t.view,&v),"CreateRenderTargetView"); views.push_back(v); raw.push_back(v.Get()); }
+    ComPtr<ID3D11DepthStencilView> dv;
+    if(!draw.depthBefore.data.empty()) { validate(draw.depthAfter); if(first) outputs.depth=texture(d,draw.depthBefore,D3D11_BIND_DEPTH_STENCIL); check(d->CreateDepthStencilView(outputs.depth.Get(),&draw.dsv,&dv),"CreateDepthStencilView"); }
     else require(draw.depthAfter.data.empty(),"missing initial depth texture");
     c->OMSetRenderTargets(static_cast<UINT>(raw.size()),raw.data(),dv.Get()); if(!skip)c->DrawIndexed(draw.count,draw.start,draw.base);
     c->OMSetRenderTargets(0,nullptr,nullptr);
     size_t changed=0, mismatch=0;
-    for(size_t i=0;i<textures.size();++i) { auto n=compare(d,c,textures[i].Get(),draw.targets[i].before,draw.targets[i].after); std::cout << "target " << i << ": changed pixels " << n.changed << ", mismatched bytes " << n.mismatch << '\n'; changed+=n.changed; mismatch+=n.mismatch; }
-    if(depth) { auto n=compare(d,c,depth.Get(),draw.depthBefore,draw.depthAfter); std::cout << "depth: changed pixels " << n.changed << ", mismatched bytes " << n.mismatch << '\n'; changed+=n.changed; mismatch+=n.mismatch; }
+    for(size_t i=0;i<outputs.targets.size();++i) { auto n=compare(d,c,outputs.targets[i].Get(),draw.targets[i].before,draw.targets[i].after); std::cout << "target " << i << ": changed pixels " << n.changed << ", mismatched bytes " << n.mismatch << '\n'; changed+=n.changed; mismatch+=n.mismatch; }
+    if(outputs.depth) { auto n=compare(d,c,outputs.depth.Get(),draw.depthBefore,draw.depthAfter); std::cout << "depth: changed pixels " << n.changed << ", mismatched bytes " << n.mismatch << '\n'; changed+=n.changed; mismatch+=n.mismatch; }
     require(changed!=0,"no output pixels changed"); require(mismatch==0,"output mismatch");
 }
 }
 int wmain(int argc, wchar_t** argv) {
-    if(argc<2 || argc>3 || (argc==3 && std::wstring(argv[2])!=L"--skip-draw" && std::wstring(argv[2])!=L"--current-as-history")) { std::wcerr << L"usage: replay11 <file> [--skip-draw | --current-as-history]\n"; return 2; }
+    std::vector<const wchar_t*> paths; bool skip=false, history=false, valid=argc>=2;
+    if(valid) paths.push_back(argv[1]);
+    if(valid && std::wstring(argv[1]).rfind(L"--",0)==0) valid=false;
+    for(int i=2;valid && i<argc;++i) {
+        std::wstring arg=argv[i];
+        if(arg==L"--next") {
+            if(++i>=argc || std::wstring(argv[i]).rfind(L"--",0)==0 || paths.size()>=8) valid=false;
+            else paths.push_back(argv[i]);
+        } else if(arg==L"--skip-draw" && !skip && !history) skip=true;
+        else if(arg==L"--current-as-history" && !history && !skip) history=true;
+        else valid=false;
+    }
+    if(!valid) { std::wcerr << L"usage: replay11 <file> [--next <file> ...] [--skip-draw | --current-as-history]\n"; return 2; }
     ComPtr<ID3D11InfoQueue> queue; int result=1;
-    try { auto draw=frozen::read(argv[1]); if (argc==3 && std::wstring(argv[2])==L"--current-as-history") frozen::current_as_history(draw); ComPtr<ID3D11Device> device; ComPtr<ID3D11DeviceContext> context;
+    try {
+        std::vector<frozen::Draw> draws; for(auto path:paths) draws.push_back(frozen::read(path));
+        validate_sequence(draws);
+        if(history) for(auto& draw:draws) frozen::current_as_history(draw);
+        ComPtr<ID3D11Device> device; ComPtr<ID3D11DeviceContext> context;
         check(D3D11CreateDevice(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,D3D11_CREATE_DEVICE_DEBUG,nullptr,0,D3D11_SDK_VERSION,&device,nullptr,&context),"D3D11CreateDevice");
-        check(device.As(&queue),"ID3D11InfoQueue required"); run(draw,argc==3 && std::wstring(argv[2])==L"--skip-draw",device.Get(),context.Get()); result=0;
+        check(device.As(&queue),"ID3D11InfoQueue required");
+        Outputs outputs;
+        for(size_t i=0;i<draws.size();++i) run(draws[i],skip && i+1==draws.size(),device.Get(),context.Get(),outputs,i==0);
+        result=0;
     } catch(const std::exception& e) { std::cerr << "replay failed: " << e.what() << '\n'; }
     if(queue) try { debug(queue.Get()); } catch(const std::exception& e) { std::cerr << e.what() << '\n'; result=1; }
     return result;
