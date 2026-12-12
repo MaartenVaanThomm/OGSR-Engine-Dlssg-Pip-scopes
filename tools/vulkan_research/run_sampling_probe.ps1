@@ -1,7 +1,7 @@
 #requires -Version 7.0
 param(
     [ValidateSet('cold','warm')][string]$Capture='cold',
-    [ValidateSet('linear','motion','sampling','derivatives','sampler')][string]$Suite='linear',
+    [ValidateSet('linear','motion','sampling','derivatives','sampler','mips')][string]$Suite='linear',
     [Parameter(Mandatory)][string]$Output
 )
 $ErrorActionPreference='Stop'
@@ -39,12 +39,13 @@ function Invoke-Probe([string]$Label,[string]$Exe,[string[]]$Options) {
 }
 if($Suite -ne 'linear'){
     $names=switch($Suite){
+        'mips' {'implicit','coarse','level'}
         'motion' {'div-nocontract','rcp-mul','rcp-nocontract','rcp-fma'}
         'sampler' {'zero-bias','1','2','4','8'}
         'derivatives' {'coarse-x','coarse-y','coarse','fine'}
         'sampling' {'uv','dx','dy','implicit','level','gradient'}
     }
-    $shaderGroup=if($Suite -eq 'derivatives'){'sampling'}else{$Suite}
+    $shaderGroup=if($Suite -in 'derivatives','mips'){'sampling'}else{$Suite}
     foreach($name in $names){
         $shaders="$root/$shaderGroup/$name"
         if($Suite -eq 'sampler'){$shaders="$root/motion/rcp-fma"}
@@ -61,7 +62,9 @@ if($Suite -ne 'linear'){
             $files+=@($dx,$inputDraw)
         }elseif($shaderGroup -eq 'sampling'){
             $inputDraw="$out/probe.bin"
-            Invoke-Probe "$name-derive" $dx @($archive,'--diagnostic-ps',$inputDraw,"$shaders/ps.dxbc")
+            $flag=if($Suite -eq 'mips'){'--diagnostic-mips'}else{'--diagnostic-ps'}
+            Invoke-Probe "$name-derive" $dx @($archive,$flag,$inputDraw,"$shaders/ps.dxbc")
+            if($Suite -eq 'mips' -and 't2 BC1 mip tags 12' -notin (Get-Content "$dir/$name-derive.log")){throw 'Missing mip tags'}
             Invoke-Probe "$name-repeat" $dx @($inputDraw)
             $files+=@($dx,$inputDraw,"$shaders/ps.dxbc")
         }

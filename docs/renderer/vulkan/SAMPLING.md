@@ -49,3 +49,16 @@ foreach($cap in 'cold','warm'){
 }
 pwsh -File tools/vulkan_research/run_sampling_probe.ps1 -Capture cold -Suite sampler -Output "$r/sampler-cold-2"
 ~~~
+
+## Solid-color mip control
+
+Replace only the t2 BC1 payload in each paired lookup experiment. Every block selects the same RGB565 endpoint within a level. The red field is 2 × level + 1 and green alternates between 0 and 63. Keep all 12 levels, the existing texture dimensions and the original 16× sampler. Each D3D11 reference repeated exactly. Both APIs produced RGBA8 (8, 0, 0, 255) across the entire covered region at explicit level zero.
+
+Implicit sampling differed at 56,444 of 1,006,126 cold pixels and 56,362 of 1,004,911 warm pixels. The explicit coarse images were byte-identical to their respective implicit images within each API. Maximum absolute differences were 9 red and 128 green codes on both runs. No differences outside coverage. Spatial variation within a mip is unnecessary to reproduce the discrepancy. The experiment implicates the effective blend of mip levels but does not distinguish an LOD calculation from a filtering optimization. Next vary the gradient magnitude and aspect ratio independently using known inputs.
+
+~~~powershell
+foreach($cap in 'cold','warm'){
+    pwsh -File tools/vulkan_research/run_sampling_probe.ps1 -Capture $cap -Suite mips -Output "$r/mips-$cap-1"
+}
+& "$r/analysis/Scripts/python.exe" -B tools/vulkan_research/analyze_mips.py "$r/mips-cold-1" "$r/mips-warm-1"
+~~~

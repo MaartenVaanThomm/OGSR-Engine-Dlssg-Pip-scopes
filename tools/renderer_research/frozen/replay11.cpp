@@ -150,14 +150,31 @@ void run(const frozen::Draw& draw, bool skip, ID3D11Device* d, ID3D11DeviceConte
 int wmain(int argc, wchar_t** argv) {
     const bool linear = argc==4 && std::wstring(argv[2])==L"--diagnostic-linear";
     const bool sampling = argc==5 && std::wstring(argv[2])==L"--diagnostic-sampler";
-    const bool probe = argc==5 && std::wstring(argv[2])==L"--diagnostic-ps";
-    if(!linear && !probe && !sampling && (argc<2 || argc>3 || (argc==3 && std::wstring(argv[2])!=L"--skip-draw" && std::wstring(argv[2])!=L"--current-as-history"))) { std::wcerr << L"usage: replay11 <file> [--skip-draw | --current-as-history | --diagnostic-linear new.bin | --diagnostic-ps new.bin shader.dxbc | --diagnostic-sampler new.bin zero-bias|1|2|4|8]\n"; return 2; }
+    const bool mips = argc==5 && std::wstring(argv[2])==L"--diagnostic-mips";
+    const bool probe = mips || (argc==5 && std::wstring(argv[2])==L"--diagnostic-ps");
+    if(!linear && !probe && !sampling && (argc<2 || argc>3 || (argc==3 && std::wstring(argv[2])!=L"--skip-draw" && std::wstring(argv[2])!=L"--current-as-history"))) { std::wcerr << L"usage: replay11 <file> [--skip-draw | --current-as-history | --diagnostic-linear new.bin | --diagnostic-ps new.bin shader.dxbc | --diagnostic-mips new.bin shader.dxbc | --diagnostic-sampler new.bin zero-bias|1|2|4|8]\n"; return 2; }
     ComPtr<ID3D11InfoQueue> queue; int result=1;
     try { auto draw=frozen::read(argv[1]); if (argc==3 && std::wstring(argv[2])==L"--current-as-history") frozen::current_as_history(draw); ComPtr<ID3D11Device> device; ComPtr<ID3D11DeviceContext> context;
         check(D3D11CreateDevice(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,D3D11_CREATE_DEVICE_DEBUG,nullptr,0,D3D11_SDK_VERSION,&device,nullptr,&context),"D3D11CreateDevice");
         check(device.As(&queue),"ID3D11InfoQueue required");
         if (linear || probe || sampling) {
             if (probe) {
+                if (mips) {
+                    auto& r=draw.ps.resources.at(2);
+                    require(r.slot==2 && r.view.Format==DXGI_FORMAT_BC1_UNORM && r.texture.data.size()==12,
+                            "expected 12-level BC1 detail map");
+                    // Each BC1 block selects endpoint zero. Red encodes mip index,
+                    // green alternates to expose fractional mixing between levels.
+                    for (size_t level=0; level<r.texture.data.size(); ++level) {
+                        auto& bytes=r.texture.data[level];
+                        require(!bytes.empty() && bytes.size()%8==0,"invalid BC1 payload");
+                        const uint16_t endpoint=static_cast<uint16_t>(((2*level+1)<<11) | ((level%2)*0x7e0));
+                        std::fill(bytes.begin(),bytes.end(),0);
+                        for (size_t i=0; i<bytes.size(); i+=8)
+                            std::memcpy(bytes.data()+i,&endpoint,sizeof(endpoint));
+                    }
+                    std::cout << "t2 BC1 mip tags 12" << std::endl;
+                }
                 std::ifstream file(std::filesystem::path(argv[4]),std::ios::binary | std::ios::ate);
                 const auto n=file.tellg();
                 require(n>0 && n<=1048576,"invalid probe shader size");
