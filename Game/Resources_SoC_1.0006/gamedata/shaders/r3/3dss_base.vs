@@ -10,6 +10,8 @@ v2p_flat _main(v_model I)
     v2p_flat O;
     float3 Pe = mul(m_WV, I.P);
     O.hpos = mul(m_WVP, I.P);
+    // The geometry shader forwards RDrops, so initialize it here.
+    O.RDrops = 0;
     O.hpos_curr = O.hpos;
     O.hpos_old = mul(m_WVP_old, I.P_old);
     // O.hpos.xy = get_taa_jitter(O.hpos); //здесь не нужен
