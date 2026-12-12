@@ -4,7 +4,7 @@
 
 ## Starting point
 
-Merge `8b70fb06b` brought the approved `d023920df` into the research branch. The engine, solution, third-party tree and game data matched that revision before the port. The timing experiments remain on the separate instrumentation branch. Use the [Phase 1A input identities and run constraints](PHASE_1A.md) for reproduction. The current experiment measures submission coverage only.
+Merge `8b70fb06b` brought the approved `d023920df` into the research branch. The engine, solution, third-party tree and game data matched that revision before the port. The timing experiments remain on the separate instrumentation branch. Use the [Phase 1A input identities and run constraints](PHASE_1A.md) for reproduction. The first experiment measures submission coverage. The [ordered control](#ordered-issue-control) adds live packet issue and attachment diagnostics.
 
 ## Sampling the opaque graphs
 
@@ -74,3 +74,35 @@ The [snapshot bank](../../ogsr_engine/Layers/xrRenderPC_R4/r4_snapshot.cpp) reta
 - The current projections differed. Both views supplied the same old projection. [PiP setup and restoration](../../ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp#L820) both set the saved previous matrices. Reproduce the observed inputs first. Equality of those inputs cannot establish motion-vector correctness.
 - The recorder emits the opaque block then the caster block. Actual playback order within each block is preserved. The blocks do **not** encode global order across views. Use live invocation and cascade boundaries for ordered replay.
 - This is a frame-local snapshot of the non-instanced static normal family. COM references preserve object lifetime only. They do not freeze mutable contents. The log lacks texture contents, constant-buffer versions, complete fixed-function state and shader binaries. Replay must preserve these at the original call sites or capture them separately. No saved log can independently render the scene. The next comparison needs the same per-view visibility, scissor, LOD, targets, history, fallback sequence and intermediate attachment reads.
+
+## Ordered issue control
+
+Release x64 `32347e706` on the same GA install and RTX 3090. The [decision](decisions/0010-live-issue.md) limits this experiment to the original issue points. The existing per-view and per-cascade traversal selects eligible static draws. The packet supplies the indexed arguments once on the same context. Dynamic, instanced, unsupported and accumulation draws retain the original path. This tests live D3D11 submission, without a detached resource archive or new culling algorithm.
+
+Add `-r4_snapshot -r4_readback` to the [sampling command](#sampling-the-opaque-graphs) for legacy L and repeat A. Add `-r4_ordered` as well for R. Use the same executable for every launch, restore the pinned profile before each and run one process at a time. Verify the stationary CSV as above, then run both checks with the corresponding mode.
+
+```powershell
+$mode = 'ordered'  # use 'legacy' for L and A
+python -B tools/renderer_research/overlap/attachments.py $log --mode $mode
+python -B tools/renderer_research/overlap/selection.py $log --mode $mode
+```
+
+[Seven launch identities and full attachment hashes](evidence/2026-12-12-ordered.csv). Local archive under `E:/Build/r4-p2-ordered-32347e706/<run>/` contains run.json, game.log, bench CSV, check.json, verified.json and selection.json. The two diagnostic scripts at `33e6587ac` check different properties. [Attachment validation](../../tools/renderer_research/overlap/ATTACHMENTS.md) includes issue records, arguments and all ten scope totals. [Selection reconstruction](../../tools/renderer_research/overlap/SELECTION.md) expands a shared offline leaf table back to each original selection, preserving fallback positions and history.
+
+| Run | Play frame | Scoped calls | Eligible | Legacy fallback | Shadow-only leaves |
+|---|---:|---:|---:|---:|---:|
+| L64 | 314 | 7,089 | 4,142 | 2,947 | 516 |
+| A64 | 314 | 7,075 | 4,141 | 2,934 | 519 |
+| R64 | 314 | 7,085 | 4,143 | 2,942 | 517 |
+| R192 | 442 | 7,080 | 4,141 | 2,939 | 515 |
+| L192 | 442 | 7,065 | 4,140 | 2,925 | 516 |
+| L319 | 569 | 7,069 | 4,141 | 2,928 | 516 |
+| R319 | 569 | 7,065 | 4,142 | 2,923 | 516 |
+
+All 12,426 eligible packets in R took the ordered route. The remaining 8,804 submissions stayed on R4. Each launch reproduced its own slot sequence. Each contained 1,180–1,182 unique eligible leaves, including 515–519 absent from **both** opaque sets. The current projection differed between views while both used the same saved history. Removing one issue, attachment, Pold matrix, opaque fallback or caster fallback independently invalidated the R64 log. A stale but well-formed matrix in the source log still requires an independent reference.
+
+### Image comparison is unresolved
+
+Each launch returned 14 hashes. PiP supplied position, colour, depth/stencil and three cascade depths. Main also supplied velocity and heat. The G-buffer was 2560×1440. Cascade sides were 2048, 2048 and 1024. The probes read full resources before reuse. No debug-layer qualification or final-colour check was performed for this live build.
+
+**Zero of 14 hashes matched even in L64 versus A64.** The same play frame had different current and previous view matrices and different submitted counts. Each L/R pair also had zero matching hashes. Neither draw-order equality between launches nor visual parity follows from within-launch reconciliation. Do not average away these differences. Next compare identical inputs within one frame, preserving pre-pass contents, stencil, motion and lens bounds. Keep this blocking probe out of performance tests.

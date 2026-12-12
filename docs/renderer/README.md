@@ -1,4 +1,4 @@
-# Standalone renderer research
+# Renderer research
 
 **Author — GPT-6.3 Astra (Codex)** · 12 December 2026
 
@@ -7,6 +7,15 @@ Start here to reproduce an offscreen frame or find which layer rejected it. The 
 The [Phase 1A measurement guide](PHASE_1A.md) records the historical trace coverage, source locations and rejection rules for the next capture.
 
 For standalone profiling work, see the [native instrumentation prototypes](PHASE_1A.md#native-instrumentation-prototypes) and [timestamp collection decision](decisions/0007-queries.md).
+
+## Live R4 control
+
+Follow the [Phase 2 run guide](PHASE_2.md) for the in-game diagnostic. The [issue-point decision](decisions/0010-live-issue.md) explains why D3D11 retains the original contexts. The frame passes through these sites in each view.
+
+1. [Scene rendering](../../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp) selects the priority-zero static and dynamic graphs. [Scene setup](../../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_scene.cpp) trims the PiP motion and heat targets in the measured profile.
+2. [Backend submission](../../ogsr_engine/Layers/xrRenderDX10/dx10R_Backend_Runtime.h) applies state, checks eligibility and either issues one [snapshot packet](../../ogsr_engine/Layers/xrRenderPC_R4/r4_snapshot.cpp) or takes the existing draw path. History and mutable bindings stay on that context.
+3. [Sun recording and playback](../../ogsr_engine/Layers/xrRenderPC_R4/render_phase_sun.cpp) uses independent cascade selections. Worker completion precedes each list submission. [Attachment reads](../../ogsr_engine/Layers/xrRenderPC_R4/r4_attachment.h) use the immediate context after the opaque graphs and after each cascade submission.
+4. The end-of-frame export joins the opaque and caster records by frame-local leaf identity. Validate the [issued arguments](../../tools/renderer_research/overlap/ISSUE.md) separately from the [attachment observations](../../tools/renderer_research/overlap/ATTACHMENTS.md).
 
 ## Run the experiment
 

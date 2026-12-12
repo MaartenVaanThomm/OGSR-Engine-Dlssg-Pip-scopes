@@ -4,11 +4,11 @@
 
 ![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
-**Next up · Phase 2** — Replay the captured static family in D3D11 at the original submission points. Preserve per-view visibility, shadow selection and history.
+**Next up · Phase 2** — Compare intermediate outputs on identical same-frame inputs. Repeat across assets and scales.
 
-Three snapshot launches reconciled 12,422 eligible draws and 8,802 fallbacks. Each view needs its own shadow caster lists. Image parity and performance remain open. The first runnable R5 game build remains mandatory at [Phase 4B, milestone 3](DX12_RESEARCH_PLAN.md#4b-first-runnable-build).
+Ordered D3D11 replay issued 12,426 static packets and preserved 8,804 fallback calls. Two legacy launches differed on all 14 attachment hashes, so image parity remains open. The first runnable R5 game build remains mandatory at [Phase 4B, milestone 3](DX12_RESEARCH_PLAN.md#4b-first-runnable-build).
 
-[Snapshots](renderer/PHASE_2.md#frame-local-snapshots) [Caster coverage](renderer/PHASE_2.md#three-paired-captures) [Evidence](renderer/evidence/2026-12-12-phase2.csv) [Verification](DX12_CHECKPOINT.md#phase-2-frame-snapshots)
+[Ordered replay](renderer/PHASE_2.md#ordered-issue-control) [Image comparison](renderer/PHASE_2.md#image-comparison-is-unresolved) [Evidence](renderer/evidence/2026-12-12-ordered.csv) [Verification](DX12_CHECKPOINT.md#phase-2-ordered-issue)
 
 ## How to read the chart
 
@@ -40,7 +40,7 @@ Each required phase has four equally weighted milestones. Overall progress count
 ### 2 · D3D11 control
 
 - [x] [Snapshot an opaque family and its shadow casters](renderer/PHASE_2.md#frame-local-snapshots).
-- [ ] Replay ordered draws with independent view selection and history.
+- [x] [Replay ordered draws with independent view selection and history](renderer/PHASE_2.md#ordered-issue-control).
 - [ ] Check intermediate outputs and fallback coverage across assets and scales.
 - [ ] [Compare legacy, unchanged and improved D3D11 paths](DX12_RESEARCH_PLAN.md#2-establish-the-d3d11-control).
 

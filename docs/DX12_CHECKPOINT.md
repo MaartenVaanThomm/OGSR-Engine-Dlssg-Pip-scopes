@@ -225,6 +225,14 @@ Merged approved baseline `d023920df` into research at `8b70fb06b`. GPT-6.1 Terra
 - `f64465a62` sampled three opaque frames. `86e83b111` added actual deferred sun playback. `02bbe3245` retained frame-local resources and matrices. Rechecked all three snapshot logs with `13dd495bc` including deliberate missing records. The captures reconcile 21,224 scoped submissions across three launches.
 - This qualifies the first static family capture only. Ordered replay, image and motion parity, content variants and timing are open. Request the independent Phase 2 review at the full gate.
 
+## Phase 2 ordered issue
+
+12 December 2026 · Phase 2 milestone 2 of 4 · overall 14 of 32. [Run guide](renderer/PHASE_2.md#ordered-issue-control) · [seven manifests and hashes](renderer/evidence/2026-12-12-ordered.csv) · [decision 0010](renderer/decisions/0010-live-issue.md).
+
+- GPT-6.1 Terra implemented live issue and readback through `32347e706` and offline checks through `33e6587ac`. GPT-6.3 Astra coordinated, built Release x64, ran the disposable install and verified the captures. All 131 engine tests and 32 research CTests passed. Existing engine compiler warnings remain.
+- Four legacy and three ordered launches reconciled within their own selected frames. The three ordered runs issued 12,426 static packets and 8,804 fallback calls. All seven passed offline selection reconstruction. The game executable and profile were restored and verified by hash.
+- This milestone covers synchronous packet replay under R4's existing selections and history. The shared candidate table is offline only. The repeated legacy launch at play frame 314 changed view matrices, draw counts and all 14 attachment hashes. The L/R comparisons also differ. No image, speedup or DX12 game claim.
+
 ## Resume
 
-Continue Phase 2 ordered D3D11 replay in the research checkout. The user authorized serial game runs throughout Phase 2 in the disposable install. Keep `d023920df` as the accepted baseline. Preserve the observed old projection and per-cascade visibility. Capture or retain mutable bindings at the original issue points before changing submission. Verify actual ordering and attachment contents before any batching experiment. See [replay constraints](renderer/PHASE_2.md#replay-constraints).
+Continue Phase 2 in the research checkout with a same-frame comparison using identical initial attachments and draw inputs. Check depth, stencil, motion, lens bounds and final colour before comparing content variants and scales. Keep unsupported draws on R4 and defer batching until parity. The approved baseline is `d023920df`. Serial disposable game runs remain authorized throughout Phase 2. Request the independent review at the full Phase 2 gate.

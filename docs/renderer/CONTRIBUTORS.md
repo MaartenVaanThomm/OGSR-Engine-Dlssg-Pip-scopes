@@ -67,3 +67,10 @@ All rows below used Codex. Astra means GPT-6.3 Astra (`gpt-6.3-astra`, medium), 
 | `4db102cfd` | Terra medium and Astra | Terra tightened scheduler boundary validation. Astra rechecked both saved traces and the shared suite. |
 | `1e12f2206`, `680334ca4`, `d773f65a8`, `fab741ac7`, `4c558bfb4`, `658d27fcb` | Terra medium and Astra | Terra built the original-format validator, serial overhead and dispatch runners, paired analysis and tests. Astra specified the experiment, built clean R4 from the owner-approved revision, identified the revision and switch mismatches, ran the series, independently checked the raw CSV and log data and documented the decision. |
 | Review of `34ec39996` and instrumentation `6adaf6860` | Claude Opus 5.5 medium and GPT-6.3 Astra | Opus passed the ordered D3D11 control and flagged sample scope, window sensitivity, p99 spikes, partial counterbalancing and unresolved GPU occupancy. Astra [rechecked both windows and archived the matching profiles](PHASE_1A.md#independent-phase-1a-review). |
+
+## Phase 2 · D3D11 control
+
+| Revisions | Contributors | Responsibilities |
+|---|---|---|
+| `7e3ec923e` through `13dd495bc` | GPT-6.1 Terra medium and GPT-6.3 Astra | Terra implemented immediate and deferred ledgers, COM retention, snapshots and validators. Astra integrated the approved baseline and verified nine captures. |
+| `4d025b261`, `57e010f4a`, `32347e706`, `901151844`, `33e6587ac` | GPT-6.1 Terra medium and GPT-6.3 Astra | Terra implemented synchronous packet issue, readbacks, offline selection reconstruction and checks. Astra designed the A/A control, built and ran seven launches, checked raw matrices and negative cases, and documented [decision 0010](decisions/0010-live-issue.md). |
