@@ -3,6 +3,8 @@
 #include <evntcons.h>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <limits>
 #include <set>
@@ -19,7 +21,7 @@ struct Row {
     uint64_t context = 0, command = 0, packet = 0, dma = 0, queue = 0, fence = 0;
     uint32_t packet_type = 0, sequence = 0;
 };
-struct State { unsigned pid; std::vector<Row> rows; std::string error; };
+struct State { unsigned pid; std::vector<Row> rows; std::string error; std::ofstream* schedule = nullptr; };
 struct Reader {
     const unsigned char* p; size_t size, offset = 0; bool ok = true;
     template<class T> T get() {
@@ -34,6 +36,34 @@ void WINAPI on_event(PEVENT_RECORD e) {
     const bool direct = IsEqualGUID(e->EventHeader.ProviderId, d3d) != 0;
     const bool kernel = IsEqualGUID(e->EventHeader.ProviderId, dxg) != 0;
     auto id = e->EventHeader.EventDescriptor.Id;
+    if (kernel && id == 432 && s.schedule) {
+        const auto flags = e->EventHeader.Flags;
+        if (e->EventHeader.EventDescriptor.Version != 0 || !(flags & EVENT_HEADER_FLAG_64_BIT_HEADER) || (flags & EVENT_HEADER_FLAG_32_BIT_HEADER)) {
+            s.error = "unsupported event version or non-x64 event header (event 432)"; return;
+        }
+        Reader r{static_cast<const unsigned char*>(e->UserData), e->UserDataLength};
+        const auto adapter = r.get<uint64_t>();
+        const auto node = r.get<uint32_t>(), engine = r.get<uint32_t>();
+        const auto cpu0 = r.get<uint64_t>(), gpu0 = r.get<uint64_t>();
+        const auto cpu1 = r.get<uint64_t>(), gpu1 = r.get<uint64_t>();
+        const auto bytes = r.get<uint32_t>();
+        if (!r.ok || bytes != r.size - r.offset || bytes % 32 != 0) {
+            s.error = "unsupported payload size for event 432: " + std::to_string(r.size); return;
+        }
+        unsigned index = 0;
+        while (r.offset < r.size) {
+            const auto gpu = r.get<uint64_t>();
+            const auto op = r.get<uint32_t>(); (void)r.get<uint32_t>();
+            const auto context = r.get<uint64_t>();
+            const auto state = r.get<uint32_t>(); (void)r.get<uint32_t>();
+            if (!r.ok || op != 0 || state > 3) { s.error = "unsupported scheduling log entry"; return; }
+            *s.schedule << e->EventHeader.TimeStamp.QuadPart << ',' << e->EventHeader.ProcessId << ',' << e->EventHeader.ThreadId << ','
+                << index++ << ',' << adapter << ',' << node << ',' << engine << ',' << cpu0 << ',' << gpu0 << ',' << cpu1 << ',' << gpu1
+                << ',' << gpu << ',' << context << ',' << state << '\n';
+        }
+        if (!*s.schedule) s.error = "schedule CSV write failed";
+        return;
+    }
     if (!(direct && (id == 42 || id == 43)) && !(kernel && (id == 178 || id == 450 || id == 451))) return;
     if (id != 451 && e->EventHeader.ProcessId != s.pid) return;
     const auto version = e->EventHeader.EventDescriptor.Version;
@@ -57,13 +87,22 @@ void WINAPI on_event(PEVENT_RECORD e) {
 }
 }
 int wmain(int argc, wchar_t** argv) {
-    if (argc != 3) { std::cerr << "Usage: etl_export <trace.etl> <pid> > events.csv\n"; return 2; }
+    if (argc != 3 && !(argc == 5 && std::wstring(argv[3]) == L"--schedule")) { std::cerr << "Usage: etl_export <trace.etl> <pid> [--schedule <path>] > events.csv\n"; return 2; }
     wchar_t* end = nullptr; errno = 0;
     unsigned long pid = wcstoul(argv[2], &end, 10);
     if (errno || !*argv[2] || *end || !pid || pid > std::numeric_limits<unsigned>::max() || *argv[2] == L'-') {
         std::cerr << "Invalid PID\n"; return 2;
     }
     State state{static_cast<unsigned>(pid), {}, {}};
+    std::ofstream schedule;
+    if (argc == 5) {
+        std::error_code ec;
+        if (std::filesystem::equivalent(argv[1], argv[4], ec) && !ec) { std::cerr << "Schedule path is the input trace\n"; return 2; }
+        schedule.open(std::filesystem::path(argv[4]), std::ios::out | std::ios::trunc);
+        if (!schedule) { std::cerr << "Cannot open schedule CSV\n"; return 1; }
+        schedule << "qpc,pid,tid,entry_index,adapter,node,engine,cpu_timestamp0,gpu_timestamp0,cpu_timestamp1,gpu_timestamp1,gpu_timestamp,context,state\n";
+        state.schedule = &schedule;
+    }
     EVENT_TRACE_LOGFILEW log{}; log.LogFileName = argv[1];
     log.ProcessTraceMode = PROCESS_TRACE_MODE_EVENT_RECORD | PROCESS_TRACE_MODE_RAW_TIMESTAMP;
     log.EventRecordCallback = on_event; log.Context = &state;
@@ -76,6 +115,7 @@ int wmain(int argc, wchar_t** argv) {
     }
     auto status = ProcessTrace(&trace, 1, nullptr, nullptr);
     CloseTrace(trace);
+    if (state.schedule) { schedule.close(); if (!schedule) state.error = "schedule CSV write failed"; }
     if (status != ERROR_SUCCESS || !state.error.empty() || log.EventsLost) {
         std::cerr << "Trace processing failed: status=" << status << ", lost=" << log.EventsLost << " " << state.error << '\n'; return 1;
     }

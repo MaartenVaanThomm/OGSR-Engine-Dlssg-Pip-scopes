@@ -1,0 +1,13 @@
+# Scheduling log export
+
+Author: GPT-6.1-Terra
+
+Add `--schedule schedule.csv` after the PID to write a separate CSV while retaining the usual event CSV on stdout. This exports all DxgKrnl event 432 records, regardless of their header PID; the PID argument still filters the usual events. Discard both output files on failure, since either can be partial. The schedule output path must differ from the input ETL and the redirected stdout file.
+
+Each row is one log entry in ETW processing order and original entry order. `qpc`, `pid`, and `tid` are the event header values; `entry_index` is zero-based within that event. `adapter`, `node`, and `engine` identify its source. `cpu_timestamp0`, `gpu_timestamp0`, `cpu_timestamp1`, and `gpu_timestamp1` are the raw calibration pairs from the event, and `gpu_timestamp` is the entry's raw GPU timestamp. `context` is the entry's opaque context value; `state` is 0 idle, 1 running, 2 ready, or 3 ready standby. Values are decimal integers. The exporter rejects unsupported versions, non-x64 headers, invalid lengths, unknown operations, and unknown states. It validates the expected layout, not the trace's embedded schema.
+
+The local `Get-WinEvent -ListProvider Microsoft-Windows-DxgKrnl` manifest describes the version 0 event header and binary length; the 32-byte entry follows Microsoft's [DXGK_SCHEDULING_LOG_ENTRY](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmddi/ns-d3dkmddi-_dxgk_scheduling_log_entry) and [context state](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmddi/ne-d3dkmddi-_dxgk_scheduling_log_context_state) definitions. No identity between event 432 and event 178 contexts is assumed, nor any correspondence between GPU timestamps and QPC or between different GPU clocks. Calibration pairs are provided without conversion. State changes alone do not establish complete execution intervals across missing entries, trace boundaries, or independent clocks.
+
+## Supplied trace check
+
+For `sun-20261212155750/sun.etl`, PID 78976, the exporter returned successfully with QPC frequency 10,000,000 Hz. The ordinary CSV had 12,893 event 178 records and four distinct context values; 32,796 schedule entries had 11 distinct contexts, with **zero exact numeric matches**. Schedule states were 16,399 running and 16,397 idle, all on one adapter/node/engine. Raw schedule GPU timestamps ranged from 1797087420047188992 to 1797087487208406592; their event-header QPCs ranged from 1674316087219 to 1674408517920. Event 178 QPCs ranged from 1674238562313 to 1674412233863. These overlapping header ranges and lack of an exact context match do not establish or exclude a relationship between the event types. Trace loss counters cannot establish completeness.
