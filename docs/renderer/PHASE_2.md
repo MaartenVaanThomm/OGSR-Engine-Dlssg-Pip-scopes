@@ -151,3 +151,52 @@ Both routes produced these counts. All 56 attachment comparisons passed. The loc
 The `formula` series repeats the two control launches with only `r_3dss_pip_opt_lens_bounds 0` changed in each input profile. Both launches reported the formula path with scissoring enabled. At native scale the rectangle measured 1742 × 1368 pixels and the ledger contained 4,767 packets plus 3,432 fallbacks. At 0.65 it measured 1186 × 920 with 4,682 packets plus 3,481 fallbacks. All 28 comparisons passed. This exercises an explicitly disabled optimization. It does not show whether an unsettled moving lens automatically switches paths at the right moment.
 
 Across all 12 positive launches, 50,455 ordered packets and 36,191 fallback calls reconciled. The 96 accumulation calls are included in fallback totals and excluded from mirrored draw counts. The 168 comparisons covered 580,386,816 logical pixels with zero differences. Each comparison tests one pair of corresponding attachments **within** a launch. Do not compare output bytes between different assets, scales or launches. No performance result can be derived from the synchronous readback runs.
+
+## Three issue paths and final colour
+
+The [output-boundary decision](decisions/0012-output-boundaries.md) defines the comparison. Use the same disposable GA installation and the stationary command above with offset 64, play frame 314. Add the common switches below. Keep the 2560 × 1440 output, frame generation off and the profile configured for DLAA. Do not select frames by matching the engine frame number across launches.
+
+```text
+-r4_snapshot -r4_readback -r4_twin -r4_final -r4_lens_trace
+```
+
+| Prefix | Extra switches | Issue mode | Final verifier mode |
+|---|---|---|---|
+| L | None | legacy | legacy |
+| R | `-r4_ordered` | ordered | ordered |
+| C | `-r4_ordered -r4_compact` | ordered | compact |
+| F | `-r4_ordered -r4_compact -r4_final_fault` | ordered | compact, expect rejection |
+
+N selects the native profile. S changes only `r_3dss_pip_res_scale` to 0.65. The suffix is the offset from the still marker. Restore the input profile before each launch. Keep the original argument list and SHA-256 manifest alongside each log and its bench CSV. Run these checks from the repository root with the modes in the table.
+
+```powershell
+$tools = 'tools/renderer_research'
+python -B "$tools/timing/stationary.py" $log $csv --mode draw --draw-offset 64
+python -B "$tools/overlap/selection.py" $log --mode $issue
+python -B "$tools/overlap/transition.py" $log
+python -B "$tools/overlap/lens.py" $log --scale $scale --mode $issue --trace $log
+python -B "$tools/overlap/final.py" $log --mode $mode
+```
+
+[Final verification](../../tools/renderer_research/overlap/FINAL.md) includes the twin checks. Inspect the reason for the expected F rejection. Require successful intermediate checks and a nonzero final difference. [Transition verification](../../tools/renderer_research/overlap/TRANSITION.md) checks the sequence from zoom-in to exit. The selected rectangle must match the independent trace record for that engine frame. Both records observe the same engine decision. Only the selected frame has a pixel comparison.
+
+### Final comparison results
+
+Release x64 engine `f66ce15a6` ran in order CN64, LN64, RN64, RS64, LS64, CS64, FN64. The [evidence table](evidence/2026-12-12-final.csv) identifies each archive under `E:/Build/r4-p2-final-f66ce15a6`. The two profile hashes distinguish the scales. Each run used the same executable, save, replay and game content. The runner verified content before and after the series and restored the original executable and profile by hash.
+
+| Issue path | Native packets / fallback | 0.65 packets / fallback | Unequal intermediate pixels | Unequal final pixels |
+|---|---:|---:|---:|---:|
+| Legacy | 4,142 / 2,948 | 4,060 / 2,907 | 0 | 0 |
+| Ordered | 4,142 / 2,941 | 4,063 / 2,913 | 0 | 0 |
+| Compact | 4,140 / 2,937 | 4,060 / 2,925 | 0 | 0 |
+
+These are six within-frame comparisons. Counts vary between launches. Each reconciled the selected frame with the bench CSV, expanded the submitted candidates back to their ordered slots and matched 14 intermediate pairs plus a 45-draw final mirror. Across the six launches the checks covered 24,607 eligible packets and 17,571 fallback calls, 290,193,408 intermediate pixels and 22,118,400 final pixels. The negative control matched the intermediates and failed on all 3,686,400 final pixels, starting at (0,0).
+
+All six traces followed inactive → formula → tight → formula → tight → formula → inactive with automatic bounds enabled. Formula applied for 45–51 invocations per launch. The selected frame used tight bounds each time. This establishes that the fallback occurs during the transition. It does not show that every switch is visually optimal.
+
+| Compact run | Packets | Binding sets | Per-packet references | Shared references | Reduction |
+|---|---:|---:|---:|---:|---:|
+| Native | 4,140 | 3,072 | 27,918 | 19,818 | 29.0% |
+| 0.65 | 4,060 | 3,031 | 27,444 | 19,572 | 28.7% |
+
+For an independent check, group the snapshot records by opaque scope or cascade list. Read the eleven binding IDs from VB to DSV. Sum nonzero slots once per packet, then once per consecutive run of identical tuples within each group. This reproduced both compact totals and the fault run. It is an archive cross-check specific to these captures. Context reuse across lists could yield different boundaries elsewhere. Keep the compact switch for experiments. Do not enable it as a production optimization on these numbers.

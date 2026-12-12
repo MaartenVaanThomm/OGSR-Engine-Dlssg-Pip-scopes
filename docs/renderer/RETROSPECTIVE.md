@@ -2,7 +2,7 @@
 
 **Working evidence log · 12 December 2026 · GPT-6.3 Astra (OpenAI Codex)**
 
-The [research plan](../DX12_RESEARCH_PLAN.md#r5-retrospective-and-engineering-handoff) requires the full report after Phase 5, including a decision to defer or stop. The notes below cover work through Phase 2 milestone 3. R5 game performance, the production decision and the value of the full AI effort remain open.
+The [research plan](../DX12_RESEARCH_PLAN.md#r5-retrospective-and-engineering-handoff) requires the full report after Phase 5, including a decision to defer or stop. The notes below cover work through the Phase 2 comparison. R5 game performance, the production decision and the value of the full AI effort remain open.
 
 ## What to preserve during development
 
@@ -45,6 +45,12 @@ During the fence tests a worker reported amending its own whitespace cleanup aft
 
 For parallel workers sharing a checkout, use path-scoped commits and put cleanups in a new commit. Give independent history edits their own checkout. Record integration incidents even when all tests pass.
 
+### A smaller ownership count answers one narrow question
+
+A Terra worker reduced repeated COM ownership. The first implementation kept eleven empty pointer slots in every compact packet as well as a shared vector. A second pass removed the duplicate storage and used one indexed representation for both controls. The coordinator reconstructed the totals independently from live binding IDs. [Two measured frames](PHASE_2.md#final-comparison-results) retained 29.0% and 28.7% fewer references. Allocation capacity, CPU cost and game frame time remain separate questions. Before spending a benchmark series on this change, determine whether the candidate production path even needs persistent COM references per draw.
+
+The six zoom traces all briefly returned to formula bounds after first acquiring tight bounds. A single settled sample would have hidden that switch. Compare the transition against actual lens coverage before treating it as a defect. The final image mirror caught a deliberate corruption after all intermediate checks passed, but still shares upstream postprocessing. Keep the first divergent output and the shared inputs explicit in every subsequent comparison.
+
 ## Required final report
 
 Write a short decision summary followed by detailed chapters and reproducible appendices. Replace provisional conclusions where later evidence changes them and retain links to the original findings.
@@ -61,7 +67,7 @@ Write a short decision summary followed by detailed chapters and reproducible ap
 
 | Priority | Question and suggested owner | Next evidence and decision trigger |
 |---|---|---|
-| Before Phase 2 closes | Can ordered work preserve final colour and lens transitions? Renderer and validation owners | Compare matched inputs through presentation and exercise automatic bounds changes. Investigate the first differing stage before accepting parity. |
+| Before extending temporal output | Does formula fallback track actual coverage through the brief tight-to-formula switch? Renderer and validation owners | The [stationary series](PHASE_2.md#final-comparison-results) observed the transition in both scales. Compare coverage on the moving frames and instrument history validity before accepting temporal parity. |
 | Before selecting a scheduling change | How much of the sun interval is execution versus waiting? Profiling owner | Correlate queue activity and cascade playback in one clock domain. Leave attribution open if identity or clock alignment fails. |
 | Before generalizing compatibility | Do stock level geometry and other mod stacks behave like the tested GA scene? Content test owner | Qualify a separate reproducible scene with known asset provenance and check equivalent work across views. |
 | At closeout | Which worker splits reduced elapsed time after integration? Coordinator | Reconcile task histories and build and run timestamps. Report qualitative findings where matched comparisons are unavailable. |
