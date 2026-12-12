@@ -123,3 +123,6 @@ The project owner requested Muse workers from this phase onward.
 | 075c51fc8 | Muse Spark 1.3, medium | Implemented the independent eight-corner CPU frustum test and 14 unit tests. |
 | d09e35240 | Muse Spark 1.3, medium | Copied actual static visual bounds into the optional immediate-view issue log. |
 | d434d5994, c7c03bc60 | OpenAI Codex GPT-6.3 Astra | Defined the candidate population, froze both view streams, separately packed the GPU input and cross-checked it with the support-point method. |
+| 7bbb86713 | Muse Spark 1.3, medium | Implemented the hardware D3D11 debug device, SM5 per-camera masks and staging readback. |
+| da7f3b65c | Muse Spark 1.3, medium | Implemented the geometry reader and CPU rejection cases. |
+| ecdaebf30, ae1a62041, 759df1b96, bf01e3b92 | OpenAI Codex GPT-6.3 Astra | Implemented fixed-capacity GPU bins and the independent checker. Bounded the reader before allocation, corrected first-seen ID handling, ran hardware tests and recorded the results. |

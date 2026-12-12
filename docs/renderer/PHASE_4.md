@@ -69,3 +69,49 @@ then check the original view-specific slots separately. Preserve the one
 exception and all fallbacks. The three stationary frames provide little
 negative coverage for the main camera. Include synthetic outside-plane and
 boundary controls for both cameras before accepting GPU culling.
+
+## D3D11 compute culling
+
+The [D3D11 tool](../../tools/renderer_research/visibility/README.md)
+classified both views with one dispatch per archive. Each group handles
+64 consecutive leaves. A shared-memory prefix sum keeps visible IDs in
+candidate order. Fixed capacity makes overflow testable and leaves counts
+available for comparison with the upcoming D3D12 indirect path. Readback
+synchronizes the GPU for validation, so these runs cannot establish cost.
+
+On the NVIDIA GeForce RTX 3090 at feature level 11.1, the GPU matched
+all 3,986 game-derived CPU decisions and all 66 game-derived bin counts
+and ordered ID lists. The D3D11 debug layer reported no errors or warnings.
+The [run ledger](evidence/2026-12-13-compute.csv) includes hashes of the
+executable, shader sources, geometry, masks, logs and routed slots.
+
+| Frame | PiP selected / fallback / control | Main selected / fallback / control | Extra PiP leaves without slots |
+|---:|---:|---:|---:|
+| 893 | 212 / 100 / 1 | 664 / 527 / 0 | 375 |
+| 1007 | 212 / 100 / 1 | 665 / 529 / 0 | 377 |
+| 1139 | 212 / 100 / 1 | 661 / 529 / 0 | 374 |
+
+The offline checker accounted for 4,514 original draw slots across the
+three frames. Each PiP exception was the known static slot 4, leaf 3.
+All three remain on the control path. No extra leaf became a draw.
+The GPU selected geometric candidates only. The offline routes describe
+expected submissions and preserve recorded history for later comparison.
+
+The synthetic run tested 257 leaves with descending IDs. It included
+outside, grazing and straddling boxes for all six planes in both views.
+It produced 82 PiP and 83 main positives. Exchanging the cameras triggered
+the expected failure against the original reference. The entire swapped
+result matched the opposite reference, including the full, empty and
+partial bins. Counts alone would miss reordering inside a bin.
+
+### Handoff to indirect issue
+
+Use the same geometry, camera order and tolerance. Map visible IDs back
+to each view's original slots before generating commands. Preserve all
+duplicates, exceptions and unsupported work. Split command ranges at
+fallback and state boundaries. Contiguous visibility bins confer no
+material compatibility. Validate argument contents, execution counts
+and observable output independently. Geometry alone contains no textures
+or pipeline state. A diagnostic draw proves command execution only.
+Qualify real frozen draws separately and qualify deferred casters before
+any combined timing result.

@@ -298,6 +298,14 @@ The reporting milestone finished before the image validation milestone.
 - The Release engine build at d09e35240 passed. MSBuild warned about the isolated output path and existing constant overflows. The actual executable hash is in the ledger. CPU research CTests passed 25/25, including 92 overlap tests. The disposable install content hash matched before and after the series, the executable and profile were restored and each game run released the shared lock.
 - Both CPU methods agreed on 3,986 tests. Keep PiP static slot 4 on the control path pending a direct omission test. The main and PiP masks do not replace portal, lens or occlusion decisions. No GPU culling or performance claim yet.
 
+## Phase 4 compute culling
+
+13 December 2026 · Phase 4 has 2 of 4 milestones · overall 22 of 32 (68.75%).
+
+- [Results](renderer/PHASE_4.md#d3d11-compute-culling) and [hashes](renderer/evidence/2026-12-13-compute.csv) cover three frozen inputs, synthetic planes and swapped cameras. Both hardware series matched byte for byte on masks and debug logs. The RTX 3090 D3D11 debug layer was clean. Each test released its own GPU lock. No game launch was needed.
+- Hardware output lives in E:/Build/r5-p4-compute-bf01e3b92. The earlier series is in E:/Build/r5-p4-compute-759df1b96. Use the [runner and contract](../tools/renderer_research/visibility/README.md) to reproduce them. Release CPU research CTests passed 26/26 and overlap tests passed 96/96.
+- All 3,986 real decisions and 66 bin streams agreed. Offline routing preserved all 4,514 original opaque slots. PiP static slot 4 remains on the control path in each frame. GPU draw execution and timing are still untested.
+
 ## Resume
 
-Use Muse workers. For D3D11 compute read geometry.bin in each local E:/Build/r4-p4-bounds-d09e35240/L0{64,192,319}/visibility directory. Compare every ordered ID with reference.json, include synthetic boundary cases and check the per-view slots in input.json separately. See [decision 0017](renderer/decisions/0017-visibility.md). Phase 4 game and GPU tests are authorized through Phase 4 with the shared lock held per active test only. Qualify shadows before combined measurement. Use the same precision overlay for lens comparisons in every arm. Phase 4B still requires a runnable R5 game.
+Use Muse workers. Implement D3D12 counted indexed ExecuteIndirect against the same geometric masks and original view slots. Read [the handoff](renderer/PHASE_4.md#handoff-to-indirect-issue) and [decision 0017](renderer/decisions/0017-visibility.md). Geometry, input and reference files are in E:/Build/r4-p4-bounds-d09e35240/L0{64,192,319}/visibility. Phase 4 game and GPU tests remain authorized with the shared lock held per active test only. Qualify shadows before combined measurement. Use the same precision overlay for lens comparisons in every arm. Phase 4B requires a runnable R5 game.

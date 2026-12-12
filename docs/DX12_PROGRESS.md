@@ -1,14 +1,14 @@
 # R5 (DX12) research progress
 
-**Updated 12 December 2026** · [Interactive dashboard](https://murzinio.github.io/ogsr-dx12-research/) · [Checkpoint](DX12_CHECKPOINT.md) · [Plan](DX12_RESEARCH_PLAN.md) · [History](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commits/dx12-research/docs/DX12_PROGRESS.md)
+**Updated 13 December 2026** · [Interactive dashboard](https://murzinio.github.io/ogsr-dx12-research/) · [Checkpoint](DX12_CHECKPOINT.md) · [Plan](DX12_RESEARCH_PLAN.md) · [History](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commits/dx12-research/docs/DX12_PROGRESS.md)
 
 ![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
-**Next up · Phase 4** — Compare D3D11 compute culling with the frozen CPU masks. Preserve the PiP near-plane exception and all fallbacks.
+**Next up · Phase 4** — Validate D3D12 indexed indirect draws against the same candidate lists and view-specific draw order.
 
-Two CPU methods agreed on all 3,986 visibility tests across three game launches. The broad PiP frustum included 374–377 extra objects per launch. The first runnable R5 game remains mandatory in Phase 4B.
+D3D11 compute matched all 3,986 geometric decisions and 66 ordered bins on the RTX 3090. The PiP near-plane exception stays on the control path. Draw execution and speed remain open. The first runnable R5 game is mandatory in Phase 4B.
 
-[Visibility results](renderer/PHASE_4.md#results) [Capture contract](renderer/decisions/0017-visibility.md) [Checkpoint](DX12_CHECKPOINT.md#phase-4-opaque-visibility)
+[Compute results](renderer/PHASE_4.md#d3d11-compute-culling) [Run ledger](renderer/evidence/2026-12-13-compute.csv) [Checkpoint](DX12_CHECKPOINT.md#phase-4-compute-culling)
 
 ## How to read the chart
 
@@ -66,7 +66,7 @@ Compare selected DX12 draws with the DX11 reference, including the main lighting
 Test whether the GPU can select visible objects and issue draws more efficiently while preserving geometry and shadows in every view. The results determine which path goes into R5. If GPU-driven rendering is slower, Phase 4B still goes ahead with the Phase 3 path.
 
 - [x] [Freeze the candidate list and CPU visibility reference](renderer/PHASE_4.md#frozen-opaque-candidates).
-- [ ] Validate D3D11 compute culling.
+- [x] [Validate D3D11 compute culling](renderer/PHASE_4.md#d3d11-compute-culling).
 - [ ] Validate D3D12 indirect draws against the same reference.
 - [ ] [Compare density limits and quality across all views](DX12_RESEARCH_PLAN.md#4-test-the-gpu-driven-design).
 
