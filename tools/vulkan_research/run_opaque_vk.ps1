@@ -1,6 +1,7 @@
 #requires -Version 7.0
 param(
     [switch]$FusedTransform,
+    [switch]$FusedMotion,
     [ValidateSet('cold','warm')][string]$Capture='cold',
     [ValidateSet('normal','skip')][string]$Mode='normal',
     [Parameter(Mandatory)][string]$Output
@@ -12,15 +13,20 @@ $exe="$root/standalone/nativevk/Release/nativevk_opaque.exe"
 $archive="$root/$Capture-a/draw.bin"
 $shaders="$root/translation"
 $vs='65e04cd740413e759f75482a0ecf7339772dd49925abb6b40eb13a22e566f6c4'
-if($FusedTransform){
+$psHash='ab42b27f24c801a9810d3987f66010c7917b6e571d0d67b4dc52c5f999d4ab13'
+if($FusedTransform -or $FusedMotion){
     $shaders="$root/translation-fma"
     $vs='fb91d03bd88aebeed6c0cd32084314d157bbe065de6018cf2e3461af4b55c2cf'
+}
+if($FusedMotion){
+    $shaders="$root/motion/rcp-fma"
+    $psHash='530b721ba9fe1e70ddbee9afc57bb234f3d07695b9260eb43e31ddb21d53634a'
 }
 $pin=Get-Content "$PSScriptRoot/opaque_proof.json" -Raw | ConvertFrom-Json
 $inputs=@{
     $archive=$pin.$Capture.issue.archive_sha256
     "$shaders/vs.spv"=$vs
-    "$shaders/ps.spv"='ab42b27f24c801a9810d3987f66010c7917b6e571d0d67b4dc52c5f999d4ab13'
+    "$shaders/ps.spv"=$psHash
 }
 foreach($file in $inputs.Keys){
     if((Get-FileHash $file).Hash -ne $inputs[$file]){throw "Unknown input $file"}

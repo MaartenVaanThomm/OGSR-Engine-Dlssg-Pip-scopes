@@ -11,6 +11,8 @@
 #include <climits>
 #include <cstdint>
 #include <iostream>
+#include <fstream>
+#include <filesystem>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -147,23 +149,44 @@ void run(const frozen::Draw& draw, bool skip, ID3D11Device* d, ID3D11DeviceConte
 }
 int wmain(int argc, wchar_t** argv) {
     const bool linear = argc==4 && std::wstring(argv[2])==L"--diagnostic-linear";
-    if(!linear && (argc<2 || argc>3 || (argc==3 && std::wstring(argv[2])!=L"--skip-draw" && std::wstring(argv[2])!=L"--current-as-history"))) { std::wcerr << L"usage: replay11 <file> [--skip-draw | --current-as-history | --diagnostic-linear new.bin]\n"; return 2; }
+    const bool sampling = argc==5 && std::wstring(argv[2])==L"--diagnostic-sampler";
+    const bool probe = argc==5 && std::wstring(argv[2])==L"--diagnostic-ps";
+    if(!linear && !probe && !sampling && (argc<2 || argc>3 || (argc==3 && std::wstring(argv[2])!=L"--skip-draw" && std::wstring(argv[2])!=L"--current-as-history"))) { std::wcerr << L"usage: replay11 <file> [--skip-draw | --current-as-history | --diagnostic-linear new.bin | --diagnostic-ps new.bin shader.dxbc | --diagnostic-sampler new.bin zero-bias|1|2|4|8]\n"; return 2; }
     ComPtr<ID3D11InfoQueue> queue; int result=1;
     try { auto draw=frozen::read(argv[1]); if (argc==3 && std::wstring(argv[2])==L"--current-as-history") frozen::current_as_history(draw); ComPtr<ID3D11Device> device; ComPtr<ID3D11DeviceContext> context;
         check(D3D11CreateDevice(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,D3D11_CREATE_DEVICE_DEBUG,nullptr,0,D3D11_SDK_VERSION,&device,nullptr,&context),"D3D11CreateDevice");
         check(device.As(&queue),"ID3D11InfoQueue required");
-        if (linear) {
-            // Derive an independent sampler control. Never replace a reference archive.
-            auto& sampler = draw.ps.samplers.at(1);
-            require(sampler.slot==1 && sampler.desc.Filter==D3D11_FILTER_ANISOTROPIC, "expected anisotropic s1");
-            sampler.desc.Filter=D3D11_FILTER_MIN_MAG_MIP_LINEAR;
-            sampler.desc.MaxAnisotropy=1;
+        if (linear || probe || sampling) {
+            if (probe) {
+                std::ifstream file(std::filesystem::path(argv[4]),std::ios::binary | std::ios::ate);
+                const auto n=file.tellg();
+                require(n>0 && n<=1048576,"invalid probe shader size");
+                draw.ps.code.resize(static_cast<size_t>(n));
+                file.seekg(0);
+                require(!!file.read(reinterpret_cast<char*>(draw.ps.code.data()),n),"probe shader read");
+            } else {
+                auto& sampler = draw.ps.samplers.at(1);
+                require(sampler.slot==1 && sampler.desc.Filter==D3D11_FILTER_ANISOTROPIC, "expected anisotropic s1");
+                if (linear) {
+                    sampler.desc.Filter=D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+                    sampler.desc.MaxAnisotropy=1;
+                } else {
+                    const std::wstring mode=argv[4];
+                    if (mode==L"zero-bias") sampler.desc.MipLODBias=0;
+                    else {
+                        require(mode==L"1" || mode==L"2" || mode==L"4" || mode==L"8", "invalid diagnostic sampler");
+                        sampler.desc.MaxAnisotropy=static_cast<UINT>(mode[0]-L'0');
+                    }
+                }
+                std::cout << "s1 filter " << sampler.desc.Filter << " max " << sampler.desc.MaxAnisotropy
+                          << " bias " << sampler.desc.MipLODBias << std::endl;
+            }
             auto output=draw;
             run(draw,false,device.Get(),context.Get(),&output);
             debug(queue.Get());
             require(GetFileAttributesW(argv[3])==INVALID_FILE_ATTRIBUTES, "output already exists");
             frozen::write(argv[3],output);
-            std::cout << "Diagnostic linear archive only, no parity claim\n";
+            std::cout << "Diagnostic archive only, no parity claim\n";
         } else run(draw,argc==3 && std::wstring(argv[2])==L"--skip-draw",device.Get(),context.Get());
         result=0;
     } catch(const std::exception& e) { std::cerr << "replay failed: " << e.what() << '\n'; }

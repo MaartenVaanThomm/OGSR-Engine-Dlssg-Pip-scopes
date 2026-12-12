@@ -50,3 +50,7 @@ The two candidate VS paths really do rebuild to identical DXBC. A cheap source a
 ## Phase 3.1 lesson · Test before and after each pipeline boundary
 
 A clean offline shader validator missed the runtime extension requirement. Identical stencil coverage in the warm draw concealed nearly a million different depth pixels. Observing the real VS output identified a matching accumulation order without tuning to final images. The matched linear sampler experiment then separated a large filtering discrepancy from much smaller arithmetic residuals. Retain the failed original test beside every simplified control.
+
+## Phase 3.1 lesson · Assert the intervention
+
+A mode name in a directory cannot prove the sampler changed. The first sampler sweep exercised linear filtering repeatedly. Require evidence of the edited descriptor before accepting a derived archive. Also compare bit patterns upstream of filtering. Explicit coarse gradients matched while the samples still diverged. The earlier linear success alone could not distinguish these cases.

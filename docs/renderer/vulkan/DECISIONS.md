@@ -53,3 +53,7 @@ Adopt [the paired manifest](OPAQUE.md) for the stationary ordinal-zero draw. Req
 ## VK-012 · Preserve the original sampler and distinguish diagnostic shaders
 
 Keep the DXC baseline and explicit fused variant separate. Pin both SPIR-V hashes and retain the same PS. Require exact stencil, depth and initial-state controls. The linear experiment derives its own D3D11 reference and never overwrites an input. [The results](OPAQUE_REPLAY.md) justify investigating anisotropy and derivative precision. They do not justify reducing quality or widening the original gate. No production shader rewrite is approved.
+
+## VK-013 · Keep a pinned arithmetic variant for detached replay
+
+Use the [explicit reciprocal and fused subtraction](MOTION_PROBE.md) with the fused VS as the new diagnostic baseline. Require exact RT2 on these inputs. The PS substitution is hash-specific and never modifies a game shader. Preserve the original sampler and report both remaining target failures. Recheck the arithmetic on moving captures before considering a general lowering rule.

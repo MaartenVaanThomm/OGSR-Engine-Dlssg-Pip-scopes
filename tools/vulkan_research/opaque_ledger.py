@@ -13,7 +13,7 @@ def digest(path):
 def rows(root):
     for capture in ("cold", "warm"):
         archive = digest(root / (capture + "-a") / "draw.bin")
-        cases = ["normal-2", "skip-2", "fma-1", "linear"]
+        cases = ["normal-2", "skip-2", "fma-1", "linear", "motion-1"]
         if capture == "cold":
             cases.append("normal-3")
         for case in cases:
@@ -34,6 +34,14 @@ def rows(root):
                     raise ValueError(f"skip changed attachment {prefix}")
                 if case == "normal-3" and actual != digest(root / "vk-cold-normal-2" / f"{i}.vk"):
                     raise ValueError("unstable cold replay")
+                if case == "motion-1":
+                    repeat = root / f"motion-{capture}-1" / "rcp-fma"
+                    if actual != digest(repeat / f"{i}.vk") or ref != digest(repeat / f"{i}.ref"):
+                        raise ValueError("unstable motion replay")
+                    if i >= 2 and actual != ref:
+                        raise ValueError("motion, RT3 or depth regression")
+                    if i != 2 and actual != digest(root / f"vk-{capture}-fma-1" / f"{i}.vk"):
+                        raise ValueError("motion probe changed another output")
                 if linear:
                     source = digest(directory / "linear.bin")
                 else:

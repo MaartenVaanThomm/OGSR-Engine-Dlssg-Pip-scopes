@@ -1,6 +1,7 @@
 #requires -Version 7.0
 param(
     [ValidateSet('cold','warm')][string]$Capture='cold',
+    [ValidateSet('linear','motion','sampling','derivatives','sampler')][string]$Suite='linear',
     [Parameter(Mandatory)][string]$Output
 )
 $ErrorActionPreference='Stop'
@@ -26,8 +27,48 @@ function Invoke-Probe([string]$Label,[string]$Exe,[string[]]$Options) {
     }
     $lines=Get-Content $log
     $lines
-    if($lines -match 'validation: |D3D11 error:' -or ($status -and $Label -ne 'linear-vk')){throw "Probe failed $Label"}
-    if($Label -eq 'linear-vk' -and @($lines -match '^output [0-4] ').Count -ne 5){throw 'Missing outputs'}
+    if($lines -match 'validation: |D3D11 error:' -or ($status -and !$Label.EndsWith('-vk'))){throw "Probe failed $Label"}
+    if($Label.EndsWith('-vk')){
+        if(!($lines -match 'synchronization validation enabled')){throw 'Missing validation'}
+        foreach($i in 0..4){
+            if(@($lines -match "^output $i ").Count -ne 1){throw "Missing or duplicate output $i"}
+        }
+        if($status -eq 1 -and !($lines -match '^FAIL: pixel comparison failed$')){throw 'Unexpected failure'}
+        if($status -eq 0 -and !($lines -match '^PASS: exact opaque replay$')){throw 'Missing pass'}
+    }
+}
+if($Suite -ne 'linear'){
+    $names=switch($Suite){
+        'motion' {'div-nocontract','rcp-mul','rcp-nocontract','rcp-fma'}
+        'sampler' {'zero-bias','1','2','4','8'}
+        'derivatives' {'coarse-x','coarse-y','coarse','fine'}
+        'sampling' {'uv','dx','dy','implicit','level','gradient'}
+    }
+    $shaderGroup=if($Suite -eq 'derivatives'){'sampling'}else{$Suite}
+    foreach($name in $names){
+        $shaders="$root/$shaderGroup/$name"
+        if($Suite -eq 'sampler'){$shaders="$root/motion/rcp-fma"}
+        if((Get-FileHash "$shaders/vs.spv").Hash -ne 'fb91d03bd88aebeed6c0cd32084314d157bbe065de6018cf2e3461af4b55c2cf'){throw 'Unknown VS'}
+        $out=(New-Item -ItemType Directory -Path "$dir/$name").FullName
+        $inputDraw=$archive
+        $files=@($archive,$vk,"$shaders/vs.spv","$shaders/ps.spv")
+        if($Suite -eq 'sampler'){
+            $inputDraw="$out/probe.bin"
+            Invoke-Probe "$name-derive" $dx @($archive,'--diagnostic-sampler',$inputDraw,$name)
+            $expected=if($name -eq 'zero-bias'){'s1 filter 85 max 16 bias 0'}else{"s1 filter 85 max $name bias -0.5"}
+            if($expected -notin (Get-Content "$dir/$name-derive.log")){throw 'Sampler mismatch'}
+            Invoke-Probe "$name-repeat" $dx @($inputDraw)
+            $files+=@($dx,$inputDraw)
+        }elseif($shaderGroup -eq 'sampling'){
+            $inputDraw="$out/probe.bin"
+            Invoke-Probe "$name-derive" $dx @($archive,'--diagnostic-ps',$inputDraw,"$shaders/ps.dxbc")
+            Invoke-Probe "$name-repeat" $dx @($inputDraw)
+            $files+=@($dx,$inputDraw,"$shaders/ps.dxbc")
+        }
+        Get-FileHash -Path $files | ConvertTo-Json | Set-Content "$out/inputs.json"
+        Invoke-Probe "$name-vk" $vk @($inputDraw,$shaders,'normal',$out)
+    }
+    return
 }
 Invoke-Probe stream $so @($archive,"$dir/stream.bin")
 Invoke-Probe original $dx @($archive)

@@ -2,7 +2,7 @@
 
 **Author — GPT-6.3 Astra (Codex)** · 12 December 2026 · implementation a4addbb7d
 
-**Phase 3.1 remains open.** Two [pinned R4 draws](OPAQUE.md) ran on RTX 3090 with Vulkan 1.3 dynamic rendering and synchronization validation. The fused vertex variant matches all packed depth and stencil bytes, the untouched RT3 and the reference coverage on both archives. Three other targets differ. The exact reference gate still rejects both launches. This is detached replay only.
+**Phase 3.1 remains open.** Two [pinned R4 draws](OPAQUE.md) ran on RTX 3090 with Vulkan 1.3 dynamic rendering and synchronization validation. The fused vertex variant matches all packed depth and stencil bytes, the untouched RT3 and the reference coverage on both archives. Three other targets differed in this first experiment. The subsequent [motion probe](MOTION_PROBE.md) recovered exact RT2. [Filtering](SAMPLING.md) remains open. The exact reference gate still rejects both launches. This is detached replay only.
 
 ## Differing pixels out of 3,686,400
 
@@ -48,6 +48,6 @@ python -B tools/vulkan_research/opaque_ledger.py $r "$r/rebuilt.csv"
 
 Offline diagnostics used NumPy 2.5.5 in the local analysis venv. The ledger hashes raw logs, so line endings and driver messages matter. The local raw dumps remain private. All nine named CPU suites passed. Both archive-specific fixed-state tests passed, including rejection cases. The refactored standalone fixture completed 128 two-frame repetitions with all 14 attachments matching archived WARP.
 
-## Next discriminating tests
+## Follow-up
 
-Compare sampled values, UVs and gradients using a small diagnostic PS on both APIs, starting with the base and detail textures. Isolate single-mip and explicit-LOD paths before comparing implicit anisotropic filtering. Check the original sampler state and driver overrides. Separately test projection division and contraction with the verified VS. Repeat the original captures after any fix. Keep shadow, PiP and linked history work downstream of a documented parity decision.
+See [paired samples](SAMPLING.md) and [motion arithmetic](MOTION_PROBE.md) for the next experiments and the additional ten ledger rows. Keep shadow, PiP and linked history work downstream of a documented parity decision.

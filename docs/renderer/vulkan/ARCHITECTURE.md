@@ -56,3 +56,7 @@ Limit this claim to the stationary immediate-context VS/PS path. A populated GS 
 The [native replay](../../../tools/renderer_research/nativevk/opaque.cpp) shares Vulkan instance, validation, device and allocation code with the fixture. The hardware path uses dynamic rendering, BC textures, anisotropic sampling and maintenance4. Keep the shader pair, descriptor map, vertex signature and two archive hashes together. POSITION supplies three floats with implicit w=1. The packed tangent frame is UNORM8 and TEXCOORD0 is signed 16-bit. TEXCOORD1 is unused. The negative viewport height performs the single Y inversion.
 
 Reuse FROZEN11 and the DX12 split-depth helper. Upload complete mip chains and initialize all outputs before LOAD. Execute one indexed draw on one queue and wait for readback. Repack D24 and S8 before comparison. This allocation-per-resource, full-barrier path targets correctness on trusted pinned captures. It has no persistent pools, cross-frame reuse or timing claim. See [measurements](OPAQUE_REPLAY.md).
+
+## Probe boundary
+
+The [sampling probes](SAMPLING.md) use the existing FROZEN11 layout. The optional D3D11 diagnostic path replaces a pixel shader or one sampler in memory and writes a new archive with the actual attachments. Each derived archive must replay exactly through the ordinary D3D11 reader. The Vulkan probe uses the corresponding SPIR-V, retains all original bindings and compares all five readbacks. Probe failures remain separate from the [pinned archive gate](MOTION_PROBE.md).
