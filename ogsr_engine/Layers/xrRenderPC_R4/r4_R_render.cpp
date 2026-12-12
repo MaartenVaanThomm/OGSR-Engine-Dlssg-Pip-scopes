@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "r4_capture.h"
 #include "r4_draw_capture.h"
+#include "r4_cpu.h"
 #include "../../xr_3da/igame_persistent.h"
 #include "../xrRender/FBasicVisual.h"
 #include "../../xr_3da/customhud.h"
@@ -272,6 +273,8 @@ void CRender::Render()
     // Capture each render pass separately, including the scope pass.
     r4capture::begin(Device.dwFrame, m_bRenderingPipScope);
     r4draw::begin(Device.dwFrame, m_bRenderingPipScope);
+    // CPU spans measure time in the named calls, including blocking, not GPU time or worker duration.
+    r4cpu::begin(Device.dwFrame, m_bRenderingPipScope);
     r4capture::mark(0);
     ZoneScoped;
 
@@ -296,6 +299,7 @@ void CRender::Render()
         rmNormal(cmd_list);
         r4capture::cancel();
         r4draw::cancel();
+        r4cpu::cancel();
         return;
     }
 
@@ -307,6 +311,7 @@ void CRender::Render()
         rmNormal(cmd_list);
         r4capture::cancel();
         r4draw::cancel();
+        r4cpu::cancel();
         return;
     }
 
@@ -387,7 +392,9 @@ void CRender::Render()
             PIX_EVENT(DEFER_PART0_SPLIT);
 
             r_main.ensure_calculate_static();
+            r4cpu::start(r4cpu::Span::Static);
             r_main.wait_static();
+            r4cpu::stop(r4cpu::Span::Static);
 
             r_main.calculate_dynamic();
 
@@ -397,7 +404,9 @@ void CRender::Render()
             dsgraph.r_dsgraph_render_graph_static(0);
             r4draw::endGraph();
 
+            r4cpu::start(r4cpu::Span::Dynamic);
             r_main.wait_dynamic();
+            r4cpu::stop(r4cpu::Span::Dynamic);
 
             r4draw::graph(true);
             dsgraph.r_dsgraph_render_graph_dynamic(0);
@@ -409,7 +418,9 @@ void CRender::Render()
     // wait light export
     {
         RR_PIP_ZONE("rr_light_wait");
+        r4cpu::start(r4cpu::Span::Light);
         light_waiter.wait();
+        r4cpu::stop(r4cpu::Span::Light);
     }
 
     const light_Package& LP_normal = Lights.package;
@@ -519,12 +530,16 @@ void CRender::Render()
         PIX_EVENT(DEFER_RAIN);
         if (!m_bRenderingPipScope && ps_r_3dss_pip_share_rain && m_bPipRainReady)
         {
+            r4cpu::start(r4cpu::Span::RainApply);
             r_rain.apply_only(cmd_list);
+            r4cpu::stop(r4cpu::Span::RainApply);
             m_bPipRainReady = false;
         }
         else
         {
-        r_rain.sync();
+            r4cpu::start(r4cpu::Span::RainSync);
+            r_rain.sync();
+            r4cpu::stop(r4cpu::Span::RainSync);
             if (m_bRenderingPipScope)
             {
                 m_bPipRainReady = (ps_r_3dss_pip_share_rain != 0) && r_rain.last_active;
@@ -541,13 +556,17 @@ void CRender::Render()
         stats.l_visible++;
         if (!m_bRenderingPipScope && ps_r_3dss_pip_share_sun && m_bPipSunShadowsReady)
         {
+            r4cpu::start(r4cpu::Span::SunApply);
             r_sun.accumulate_only(cmd_list);
+            r4cpu::stop(r4cpu::Span::SunApply);
             r_sun.o.active = false;
             m_bPipSunShadowsReady = false;
         }
         else
         {
+            r4cpu::start(r4cpu::Span::SunSync);
             r_sun.sync();
+            r4cpu::stop(r4cpu::Span::SunSync);
             if (m_bRenderingPipScope)
             {
                 m_bPipSunShadowsReady = (ps_r_3dss_pip_share_sun != 0) && r_sun.last_active;
@@ -658,6 +677,7 @@ void CRender::Render()
     VERIFY(0 == mapDistort.size());
     r4capture::mark(7);
     r4draw::finish();
+    r4cpu::finish();
 }
 
 void CRender::render_forward()

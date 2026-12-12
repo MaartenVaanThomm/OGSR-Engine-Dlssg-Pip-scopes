@@ -3,6 +3,7 @@
 #include "r4.h"
 #include "r4_capture.h"
 #include "r4_draw_capture.h"
+#include "r4_cpu.h"
 #include "../xrRender/fbasicvisual.h"
 #include "../../xr_3da/CustomHUD.h"
 #include "../../xr_3da/igame_persistent.h"
@@ -151,6 +152,7 @@ void CRender::destroy()
     // Release capture resources before renderer resources disappear.
     r4capture::shutdown();
     r4draw::shutdown();
+    r4cpu::shutdown();
 #ifdef DX10_FLUID_ENABLE
     FluidManager.Destroy();
 #endif
@@ -177,6 +179,7 @@ void CRender::reset_begin()
     // Capture resources reference targets that are released during reset.
     r4capture::shutdown();
     r4draw::shutdown();
+    r4cpu::shutdown();
     r_main.sync();
     r_sun.sync();
     r_rain.sync();
@@ -981,7 +984,10 @@ void CRender::OnCameraUpdated(bool from_actor)
     {
         if (g_pGameLevel)
         {
+            // Camera updates may occur outside a captured render pass.
+            r4cpu::start(r4cpu::Span::Static);
             r_main.wait_static();
+            r4cpu::stop(r4cpu::Span::Static);
 
             extern bool Is3dssZoomed;
             extern float g_3dss_pip_fov;
@@ -1104,11 +1110,15 @@ void CRender::End()
         if (psDeviceFlags.test(rsVSync))
             {
                 // 512: DXGI_PRESENT_ALLOW_TEARING - allows for true V-Sync off with flip model
+                r4cpu::start(r4cpu::Span::Present);
                 HW.PresentSwapChain(1, 0);
+                r4cpu::stop(r4cpu::Span::Present);
             }
         else
             {
+                r4cpu::start(r4cpu::Span::Present);
                 HW.PresentSwapChain(0, DXGI_PRESENT_ALLOW_TEARING);
+                r4cpu::stop(r4cpu::Span::Present);
             }
     }
 
@@ -1116,6 +1126,7 @@ void CRender::End()
     // Close the immediate frame even when no scene render ran.
     r4capture::endFrame();
     r4draw::endFrame();
+    r4cpu::endFrame(Device.dwFrame);
     TracyD3D11Collect(HW.profiler_ctx);
 
     Target->reset_target_dimensions();
