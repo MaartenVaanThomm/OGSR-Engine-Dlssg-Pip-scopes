@@ -182,6 +182,8 @@ python -B "$tools/overlap/final.py" $log --mode $mode
 
 ### Final comparison results
 
+**Scope of the first series.** Ordered consumes only indexed draw arguments from the packet. Compact in this series changes host reference ownership alone. Both use the bindings already installed by R4. These controls check argument fidelity and host accounting. They do not test an improved GPU replay. The final mirror is A/A in each launch. Final-colour agreement across routes is an inference from equal intermediates and the assumption of a deterministic shared suffix. We never compare two independently computed DLAA histories.
+
 Release x64 engine `f66ce15a6` ran in order CN64, LN64, RN64, RS64, LS64, CS64, FN64. The [evidence table](evidence/2026-12-12-final.csv) identifies each archive under `E:/Build/r4-p2-final-f66ce15a6`. The two profile hashes distinguish the scales. Each run used the same executable, save, replay and game content. The runner verified content before and after the series and restored the original executable and profile by hash.
 
 | Issue path | Native packets / fallback | 0.65 packets / fallback | Unequal intermediate pixels | Unequal final pixels |
@@ -200,3 +202,47 @@ All six traces followed inactive → formula → tight → formula → tight →
 | 0.65 | 4,060 | 3,031 | 27,444 | 19,572 | 28.7% |
 
 For an independent check, group the snapshot records by opaque scope or cascade list. Read the eleven binding IDs from VB to DSV. Sum nonzero slots once per packet, then once per consecutive run of identical tuples within each group. This reproduced both compact totals and the fault run. It is an archive cross-check specific to these captures. Context reuse across lists could yield different boundaries elsewhere. Keep the compact switch for experiments. Do not enable it as a production optimization on these numbers.
+
+## Independent Phase 2 review
+
+Claude Opus 5.5 reviewed `8b70fb06b..0ee85420f`, reproduced the archive hash and comparison checks on all seven launches and ran 11 focused tests. The review cleared the selection, issue arguments and fallback census as a starting point for opaque D3D12 replay. It raised three limits.
+
+- Compact ownership by itself changes no GPU command. The first series now identifies that result as host bookkeeping. A separate binding experiment below tests a change to the replay command stream.
+- Final colour was checked with an A/A mirror. The inference across paths assumes equal writes from the changed work and a deterministic common suffix. The negative control establishes readback sensitivity to a full clear.
+- The six logged matrices are observations. Live R4 supplies history to both sides, so a stale but consistent history can pass. The [Phase 3 handoff](../DX12_RESEARCH_PLAN.md#3-replay-equivalent-work-on-dx12) requires complete state capture and moving-frame validation. PiP in this profile has no velocity attachment.
+
+The scope remains one GA scene, one steady frame per scale and arm in this series, and a Release device. Formula bounds were forced in the earlier image control. The brief automatic switch back to formula during settle deserves separate moving-frame coverage.
+
+## Packet binding experiment
+
+Use the R and C variants above with `-r4_rebind`. Replay now calls the seven IA and shader setters with values from the retained packet. R does this for every eligible indexed draw. C skips the extra setter group only for the same context and device, identical retained set, stride and topology. The original R4 state cache still prepares every draw. Correctness on a skip depends on that preparation, including after any intervening fallback. This is a reduction relative to unconditional packet reconstruction. It removes no calls from stock R4.
+
+At offset 64 add `-r4_rebind_stress`. After the direct mirror draw, clear the affected state before each group that will actually be applied. Restore VB slot zero at offset zero, the R16 index buffer at offset zero, the input layout, primitive topology and VS, PS and GS without class instances. At offset 192 omit the stress switch. Pass the corresponding offset to the stationary checker and add `--rebind stress` or `--rebind normal` to the final verifier. Targets, textures, constants, sampler and fixed-function state remain live. Do not compare the two offsets to estimate stress overhead.
+
+### Rebinding results
+
+Release x64 `740e9f3bd` ran CN64, RN64, RS64, CS64, RN192, CN192, CS192 and RS192 serially. [Archive hashes and counters](evidence/2026-12-12-rebind.csv) refer to `E:/Build/r4-p2-rebind-740e9f3bd`. The same content and input checks passed, including profile and executable restoration. The coordinator verified each frame, replay selection, scale, transition trace, attachment pair, final mirror and binding report.
+
+| Mode | Packets | Applied | Skipped | Deliberate clears | Fallback calls |
+|---|---:|---:|---:|---:|---:|
+| Unconditional | 16,401 | 16,401 | 0 | 8,198 | 11,722 |
+| Compact | 16,397 | 12,205 | 4,192 | 6,103 | 11,708 |
+
+The compact path omitted 25.6% of the additional setter groups, or 29,344 setter calls relative to reconstructing all seven inputs on each of its own packets. The runs also matched the direct mirror on all 112 intermediate pairs. The eight final A/A mirrors matched with 45 draws at offset 64 and 41 at offset 192. To reproduce the skip counts from these logs, extend each eleven-ID binding tuple with stride and topology. Count consecutive equal tuples within each opaque scope or cascade list. This independently reproduced every applied, skipped and cleared count for this data. The live test uses the device and context identity, which a general archive would also need to preserve.
+
+Keep this switch as a reconstruction control. It demonstrates that a subset of state can be restored. The live R4 route has no reason to introduce extra calls just to remove some of them. There is no production speedup claim.
+
+### Recheck and decision
+
+Claude Opus 5.5 rechecked the changes through `740e9f3bd` and the four offset-64 archives. The recheck cleared the scoped reference subject to publishing the results and attribution. GPT-6.3 Astra verified the normal runs separately. See the [contributor history](CONTRIBUTORS.md).
+
+| Offset and scale | R applied / skipped | C applied / skipped | R / C groups cleared |
+|---|---:|---:|---:|
+| 64 native | 4,143 / 0 | 3,072 / 1,069 | 4,143 / 3,072 |
+| 64 reduced | 4,055 / 0 | 3,031 / 1,029 | 4,055 / 3,031 |
+| 192 native | 4,142 / 0 | 3,071 / 1,067 | 0 / 0 |
+| 192 reduced | 4,061 / 0 | 3,031 / 1,027 | 0 / 0 |
+
+Only applied groups at offset 64 were disturbed. Skipped groups relied on live preparation. The 192 runs provide call counts only. Matching the reconstructed counters checks accounting consistency. It gives no additional evidence of state correctness. Faults covered depth and final colour. A deliberately omitted binding restoration is still untested.
+
+Proceed to Phase 3 opaque capture. The reference fixes selection, ordered arguments, fallback coverage and the observed output boundaries. A complete independently driven draw and moving temporal parity remain open.

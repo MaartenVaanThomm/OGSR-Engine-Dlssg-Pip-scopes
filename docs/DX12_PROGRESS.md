@@ -4,11 +4,11 @@
 
 ![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
-**Next up · Phase 2** — Compare the original, ordered and improved D3D11 paths through final colour. Check the result independently before Phase 3.
+**Next up · Phase 3** — Capture the complete state of one real opaque draw. Rebuild it on D3D11 and compare the same frozen inputs on D3D12.
 
-Same-frame replay matched all 168 intermediate attachments across 12 GA launches with two PiP scales, two lens paths and a shader override. Deliberate depth corruption failed the check. The first runnable R5 game build remains mandatory at [Phase 4B, milestone 3](DX12_RESEARCH_PLAN.md#4b-first-runnable-build).
+Phase 2 established the live D3D11 reference for a static opaque family and its shadow casters. Same-frame checks covered two PiP scales and the final output pass. Temporal processing was shared. The first runnable R5 game build remains mandatory at [Phase 4B, milestone 3](DX12_RESEARCH_PLAN.md#4b-first-runnable-build).
 
-[Comparison method](renderer/decisions/0011-same-frame.md) [Results](renderer/PHASE_2.md#same-frame-intermediate-comparison) [Asset checks](renderer/evidence/2026-12-12-variants.csv) [Verification](DX12_CHECKPOINT.md#phase-2-intermediate-outputs)
+[Results](renderer/PHASE_2.md#final-comparison-results) [Binding experiment](renderer/PHASE_2.md#packet-binding-experiment) [Independent review](renderer/PHASE_2.md#independent-phase-2-review) [Checkpoint](DX12_CHECKPOINT.md#phase-2-d3d11-control)
 
 ## How to read the chart
 
@@ -50,7 +50,7 @@ Capture real R4 draws and replay them on DX11 with the same inputs. Matching the
 - [x] [Snapshot an opaque family and its shadow casters](renderer/PHASE_2.md#frame-local-snapshots).
 - [x] [Replay ordered draws with independent view selection and history](renderer/PHASE_2.md#ordered-issue-control).
 - [x] [Check intermediate outputs and fallback coverage across assets and scales](renderer/PHASE_2.md#same-frame-intermediate-comparison).
-- [ ] [Compare legacy, unchanged and improved D3D11 paths](DX12_RESEARCH_PLAN.md#2-establish-the-d3d11-control).
+- [x] [Compare legacy, ordered and reduced-binding D3D11 replay](renderer/PHASE_2.md#packet-binding-experiment).
 
 ### 3 · DX12 parity
 

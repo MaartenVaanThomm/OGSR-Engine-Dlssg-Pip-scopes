@@ -51,6 +51,10 @@ A Terra worker reduced repeated COM ownership. The first implementation kept ele
 
 The six zoom traces all briefly returned to formula bounds after first acquiring tight bounds. A single settled sample would have hidden that switch. Compare the transition against actual lens coverage before treating it as a defect. The final image mirror caught a deliberate corruption after all intermediate checks passed, but still shares upstream postprocessing. Keep the first divergent output and the shared inputs explicit in every subsequent comparison.
 
+### Review changed what the experiment measured
+
+Opus identified that the compact bank never supplied bindings to the driver. Its host reference counts could not establish a replay command reduction. Terra split the follow-up between packet reconstruction and offline counting. Astra added the deliberate unbind case and independently counted matching groups from the archives. See the [review](PHASE_2.md#independent-phase-2-review) and [binding experiment](PHASE_2.md#packet-binding-experiment). Next time, specify which recorded values must drive an API call and which inherited state to disrupt before implementing the capture. A test that inherits the right state can pass with a broken reconstruction.
+
 ## Required final report
 
 Write a short decision summary followed by detailed chapters and reproducible appendices. Replace provisional conclusions where later evidence changes them and retain links to the original findings.

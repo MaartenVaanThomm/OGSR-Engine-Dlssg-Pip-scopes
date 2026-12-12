@@ -131,7 +131,13 @@ The [Phase 1A review](renderer/PHASE_1A.md#independent-phase-1a-review) cleared 
 
 **Gate.** Compare legacy R4, unchanged replay and improved replay separately. Match IDs, draw order where required, depth, stencil, motion and final colour. Keep unsupported work on the legacy path and count it. Preserve tight lens bounds and record fallback at native and sub-native scale. Retain independently useful D3D11 improvements.
 
+**Evidence boundary from the [Phase 2 review](renderer/PHASE_2.md#independent-phase-2-review).** Compare pixels directly at the outputs of the changed work. The separate pre-Present A/A mirror checks the common output pass. Any final-colour equivalence inferred from identical inputs to that suffix depends on unchanged downstream state and deterministic processing. Preserve independent temporal and final-colour checks for Phase 3. Keep the comparison scoped to the tested family, assets and views.
+
 ## 3. Replay equivalent work on DX12
+
+**First handoff.** Freeze a complete state record for one submitted opaque draw and reproduce it on D3D11 without relying on the original bindings. Capture shader bytecode and input declarations at creation, geometry data and ranges, SRV contents and views, samplers, versioned constants, fixed-function state, stencil reference, blend factors, sample mask, viewport, scissor and initial attachment contents. Preserve the actual view and draw IDs. Reject missing inputs. Keep game bytes local. Use the same frozen inputs on D3D12 and compare readbacks before expanding coverage. The Phase 2 log alone cannot drive this test.
+
+**Temporal handoff.** Use at least two consecutive moving-camera frames. Drive the reference and replay from the captured current and previous per-view transforms, check main velocity and test stale history deliberately. Preserve the measured PiP target layout. Repeat across the tight and formula transitions before accepting moving output.
 
 Split ownership into resources and barriers, PSOs and bindings, and pass recording. A fourth worker can own readback comparison. A fifth can own cache and lifetime stress tests. With three workers, assign those tests to the pass and resource owners respectively.
 
