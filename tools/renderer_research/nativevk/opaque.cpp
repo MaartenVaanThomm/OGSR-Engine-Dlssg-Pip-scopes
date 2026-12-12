@@ -2,21 +2,22 @@
 namespace {
 void replay(const frozen::Draw &a, const std::string &dir, bool skip,
             const std::filesystem::path &dump) {
-  require(a.targets.size() == 4 &&
+  const bool shadow = a.targets.empty();
+  require((shadow || a.targets.size() == 4) &&
               a.dsv.Format == DXGI_FORMAT_D24_UNORM_S8_UINT && !a.dsv.Flags &&
               a.gs.code.empty(),
           "unsupported attachments/stages");
-  require(a.stride == 32 && a.indexFormat == DXGI_FORMAT_R16_UINT &&
+  require(a.stride == (shadow ? 12 : 32) && a.indexFormat == DXGI_FORMAT_R16_UINT &&
               a.topology == D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST &&
               a.mask == ~0u,
           "IA or sample state");
   require(a.vs.constants.size() == 1 && a.vs.resources.empty() &&
-              a.vs.samplers.empty() && a.ps.constants.size() == 2 &&
-              a.ps.resources.size() == 14 && a.ps.samplers.size() == 2,
+              a.vs.samplers.empty() && a.ps.constants.size() == (shadow ? 0 : 2) &&
+              a.ps.resources.size() == (shadow ? 0 : 14) && a.ps.samplers.size() == (shadow ? 0 : 2),
           "resource count");
   const auto w = a.depthBefore.desc.Width, h = a.depthBefore.desc.Height;
   const size_t pixels = size_t(w) * h;
-  require(w == 2560 && h == 1440, "unexpected extent");
+  require(shadow ? w == 2048 && h == 2048 : w == 2560 && h == 1440, "unexpected extent");
   withDevice(
       "", true,
       [&](Device d, Queue queue, uint32_t family, auto allocate, auto buffer) {
@@ -48,7 +49,7 @@ void replay(const frozen::Draw &a, const std::string &dir, bool skip,
               ImageLayout::eUndefined, AttachmentLoadOp::eLoad,
               AttachmentStoreOp::eStore);
         };
-        for (unsigned i = 0; i < 4; i++) {
+        for (unsigned i = 0; i < a.targets.size(); i++) {
           auto &rt = a.targets[i];
           require(rt.view.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2D &&
                       !rt.view.Texture2D.MipSlice,
@@ -78,6 +79,7 @@ void replay(const frozen::Draw &a, const std::string &dir, bool skip,
             {67, samp, 1, frag}};
         for (auto slot : textures)
           bindings.emplace_back(slot, tex, 1, frag);
+        if (shadow) bindings.resize(1);
         auto sl = d.createDescriptorSetLayoutUnique({{}, bindings});
         auto layout = d.createPipelineLayoutUnique({{}, *sl});
         std::array<DescriptorPoolSize, 3> sizes = {
@@ -93,10 +95,12 @@ void replay(const frozen::Draw &a, const std::string &dir, bool skip,
               WriteDescriptorSet(set, binding, 0, 1, ub, nullptr, &bi), {});
         };
         constant(a.vs.constants[0], 0, 0, 464);
-        constant(a.ps.constants[0], 0, 16, 464);
-        constant(a.ps.constants[1], 1, 18, 608);
+        if (!shadow) {
+          constant(a.ps.constants[0], 0, 16, 464);
+          constant(a.ps.constants[1], 1, 18, 608);
+        }
         std::vector<Target> inputs;
-        for (unsigned i = 0; i < 14; i++) {
+        for (unsigned i = 0; i < a.ps.resources.size(); i++) {
           auto &r = a.ps.resources[i];
           require(r.slot == i &&
                       r.view.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D &&
@@ -109,7 +113,7 @@ void replay(const frozen::Draw &a, const std::string &dir, bool skip,
               WriteDescriptorSet(set, textures[i], 0, 1, tex, &ii), {});
         }
         std::vector<UniqueSampler> samplers;
-        for (unsigned i = 0; i < 2; i++) {
+        for (unsigned i = 0; i < a.ps.samplers.size(); i++) {
           auto &s = a.ps.samplers[i];
           require(s.slot == i, "sampler slot");
           auto &sampler = samplers.emplace_back(
@@ -119,8 +123,9 @@ void replay(const frozen::Draw &a, const std::string &dir, bool skip,
               WriteDescriptorSet(set, 66 + i, 0, 1, samp, &ii), {});
         }
         auto vs = shader(d, dir + "/vs.spv"), ps = shader(d, dir + "/ps.spv");
-        std::array<PipelineShaderStageCreateInfo, 2> stages = {
-            {{{}, vert, *vs, "main"}, {{}, frag, *ps, "main"}}};
+        std::vector<PipelineShaderStageCreateInfo> stages = {{{}, vert, *vs, "main"}};
+        // The pinned dumb.ps writes only an unbound colour target.
+        if (!shadow) stages.emplace_back(PipelineShaderStageCreateFlags{}, frag, *ps, "main");
         VertexInputBindingDescription binding(0, a.stride);
         std::vector<VertexInputAttributeDescription> attrs;
         auto attribute = [&](unsigned loc, unsigned i, const char *name,
@@ -132,11 +137,16 @@ void replay(const frozen::Draw &a, const std::string &dir, bool skip,
                   "vertex element");
           attrs.emplace_back(loc, 0, format, e.offset);
         };
-        attribute(0, 1, "NORMAL", 28, Format::eR8G8B8A8Unorm);
-        attribute(1, 2, "TANGENT", 28, Format::eR8G8B8A8Unorm);
-        attribute(2, 3, "BINORMAL", 28, Format::eR8G8B8A8Unorm);
-        attribute(3, 4, "TEXCOORD", 38, Format::eR16G16Sint);
-        attribute(4, 0, "POSITION", 6, Format::eR32G32B32Sfloat);
+        if (shadow) {
+          attribute(0, 0, "POSITION", 6, Format::eR32G32B32Sfloat);
+          require(a.depthBefore.data != a.depthAfter.data, "empty shadow reference");
+        } else {
+          attribute(0, 1, "NORMAL", 28, Format::eR8G8B8A8Unorm);
+          attribute(1, 2, "TANGENT", 28, Format::eR8G8B8A8Unorm);
+          attribute(2, 3, "BINORMAL", 28, Format::eR8G8B8A8Unorm);
+          attribute(3, 4, "TEXCOORD", 38, Format::eR16G16Sint);
+          attribute(4, 0, "POSITION", 6, Format::eR32G32B32Sfloat);
+        }
         PipelineVertexInputStateCreateInfo vi({}, binding, attrs);
         PipelineInputAssemblyStateCreateInfo ia(
             {}, PrimitiveTopology::eTriangleList);
@@ -167,7 +177,7 @@ void replay(const frozen::Draw &a, const std::string &dir, bool skip,
           cmd.drawIndexed(a.count, 1, a.start, a.base, 0);
         cmd.endRendering();
         std::array<Buffer, 6> reads;
-        for (unsigned i = 0; i < 6; i++) {
+        for (unsigned i = shadow ? 4 : 0; i < 6; i++) {
           auto &t = targets[std::min(i, 4u)];
           if (i < 5)
             transition(cmd, t, i == 4 ? packed : ImageAspectFlags(color),
@@ -192,7 +202,7 @@ void replay(const frozen::Draw &a, const std::string &dir, bool skip,
           return data;
         };
         size_t total = 0;
-        for (unsigned i = 0; i < 5; i++) {
+        for (unsigned i = shadow ? 4 : 0; i < 5; i++) {
           const auto &before =
               (i == 4 ? a.depthBefore : a.targets[i].before).data.at(0);
           const auto &after =
@@ -261,7 +271,7 @@ int wmain(int argc, wchar_t **argv) {
     replay(draw, std::filesystem::path(argv[2]).string(),
            mode == L"skip", std::wstring(argv[4]) == L"-" ? L"" : argv[4]);
     require(!errors, "validation errors");
-    std::puts(bias ? "PASS: bias control" : "PASS: exact opaque replay");
+    std::puts(bias ? "PASS: bias control" : draw.targets.empty() ? "PASS: exact sun replay" : "PASS: exact opaque replay");
     return 0;
   } catch (const std::exception &e) {
     std::fprintf(stderr, "FAIL: %s\n", e.what());

@@ -247,14 +247,27 @@ public:
     IC void set_Pass(SPass* P);
     void set_Pass(const ref_pass& P) { set_Pass(&*P); }
 
+    // Shader provenance selection: immediate context -> thread_local slot (original behaviour),
+    // deferred context -> its own slot. No-op unless OGSR_VK_PROOF=1.
+    ICF void proof_select(char stage, const void* wrapper, const void* hardware) const
+    {
+        if (context_id == CHW::IMM_CTX_ID) vkproof::select(stage, wrapper, hardware);
+        else vkproof::select(context_id, stage, wrapper, hardware);
+    }
+    ICF void proof_invalidate() const
+    {
+        if (context_id == CHW::IMM_CTX_ID) vkproof::invalidate();
+        else vkproof::invalidate(context_id);
+    }
+
     ICF void set_PS(const ref_ps& _ps)
     {
-        if (context_id == CHW::IMM_CTX_ID) vkproof::select('p', &*_ps, _ps->sh);
+        proof_select('p', &*_ps, _ps->sh);
         set_PS(_ps->sh, _ps->cName.c_str(), true);
     }
     ICF void set_GS(const ref_gs& _gs)
     {
-        if (context_id == CHW::IMM_CTX_ID) vkproof::select('g', &*_gs, _gs->sh);
+        proof_select('g', &*_gs, _gs->sh);
         set_GS(_gs->sh, _gs->cName.c_str(), true);
     }
     ICF void set_HS(const ref_hs& _hs) { set_HS(_hs->sh, _hs->cName.c_str()); }
@@ -301,6 +314,7 @@ public:
 
     IC void set_Scissor(Irect* rect = nullptr);
 
+    mutable D3D_VIEWPORT recordedViewport{};
     IC void SetViewport(const D3D_VIEWPORT& viewport) const;
 
     float o_hemi;
@@ -585,6 +599,7 @@ public:
 #endif
             HW.get_context(CHW::IMM_CTX_ID)->ExecuteCommandList(pCommandList, false);
             vkproof::invalidate();
+            vkproof::invalidate(context_id); // the deferred context is reset by FinishCommandList(false)
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
             r4casters::executed(context_id, pCommandList);
 #endif

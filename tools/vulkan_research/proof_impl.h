@@ -102,6 +102,45 @@ static std::string stage(char kind, const void* actual, const frozen::Bytes& cod
     return it->second.text + it->second.dxbc + "\n";
 }
 
+static std::string compilerHash()
+{
+    wchar_t file[MAX_PATH]{};
+    auto module = GetModuleHandleW(L"d3dcompiler_47.dll");
+    if (!module || GetModuleFileNameW(module, file, MAX_PATH) >= MAX_PATH || !*file)
+        throw std::runtime_error("compiler unavailable");
+    std::ifstream input(file, std::ios::binary);
+    std::vector<char> image((std::istreambuf_iterator<char>(input)), {});
+    if (image.empty() || input.bad()) throw std::runtime_error("compiler read failed");
+    return hash(image.data(), image.size());
+}
+
+// Deferred-context stage proof: the selection recorded on `contextId` must name a wrapper whose
+// compile record produced exactly `actual`. With `code` the DXBC hash is also checked against it.
+static std::string stage(unsigned contextId, char kind, const void* actual, const frozen::Bytes* code)
+{
+    const auto selection = bound(contextId, kind);
+    std::lock_guard lock(guard);
+    const auto it = records.find(selection.wrapper);
+    if (!actual || !selection.wrapper || selection.hardware != actual || it == records.end() ||
+        it->second.hardware != actual || (code && it->second.dxbc != hash(code->data(), code->size())))
+        throw std::runtime_error("unverified shader selection");
+    return it->second.text + it->second.dxbc + "\n";
+}
+
+// Proof for a draw recorded on deferred context `contextId` with the original bound hardware shaders
+// (as returned by VSGetShader/PSGetShader/GSGetShader on that context; gs may be null). `draw` is
+// optional; when given, its DXBC and geometry-stage presence are cross-checked. Throws
+// std::runtime_error("unverified shader selection") when the selection is missing or stale.
+static std::string snapshot(unsigned contextId, ID3D11VertexShader* vs, ID3D11PixelShader* ps,
+    ID3D11GeometryShader* gs, const frozen::Draw* draw = nullptr)
+{
+    if (draw && bool(gs) != !draw->gs.code.empty()) throw std::runtime_error("geometry binding mismatch");
+    return "vkproof1\t" + compilerHash() + "\n" +
+        stage(contextId, 'v', vs, draw ? &draw->vs.code : nullptr) +
+        (gs ? stage(contextId, 'g', gs, draw ? &draw->gs.code : nullptr) : std::string{}) +
+        stage(contextId, 'p', ps, draw ? &draw->ps.code : nullptr);
+}
+
 static std::string snapshot(ID3D11DeviceContext* context, const frozen::Draw& draw)
 {
     ID3D11GeometryShader* gs{};
@@ -115,14 +154,7 @@ static std::string snapshot(ID3D11DeviceContext* context, const frozen::Draw& dr
     // The immediate context retains the bindings.
     if (vs) vs->Release();
     if (ps) ps->Release();
-    wchar_t file[MAX_PATH]{};
-    auto module = GetModuleHandleW(L"d3dcompiler_47.dll");
-    if (!module || GetModuleFileNameW(module, file, MAX_PATH) >= MAX_PATH || !*file)
-        throw std::runtime_error("compiler unavailable");
-    std::ifstream input(file, std::ios::binary);
-    std::vector<char> image((std::istreambuf_iterator<char>(input)), {});
-    if (image.empty() || input.bad()) throw std::runtime_error("compiler read failed");
-    return "vkproof1\t" + hash(image.data(), image.size()) + "\n" +
+    return "vkproof1\t" + compilerHash() + "\n" +
         stage('v', vs, draw.vs.code) + (gs ? stage('g', gs, draw.gs.code) : std::string{}) +
         stage('p', ps, draw.ps.code);
 }

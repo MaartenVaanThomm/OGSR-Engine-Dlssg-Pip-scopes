@@ -40,6 +40,17 @@ public:
 
     void EnableScissoring(BOOL bEnable = TRUE);
 
+    //	Read-only access to the state that the next Apply() would send (or already sent).
+    //	Resolves pending desc edits (m_b*Changed) on a copy; does not create state objects
+    //	and does not change any flag. Valid before or after Apply().
+    void GetEffectiveRasterizerDesc(D3D_RASTERIZER_DESC& out) const;
+    void GetEffectiveDepthStencilDesc(D3D_DEPTH_STENCIL_DESC& out) const;
+    void GetEffectiveBlendDesc(D3D_BLEND_DESC& out) const;
+    UINT GetStencilRef() const { return m_uiStencilRef; }
+    UINT GetSampleMask() const { return m_uiSampleMask; }
+    //	Apply() always passes a zero blend factor (constexpr in Apply); no cached value exists.
+    static void GetBlendFactor(FLOAT out[4]) { out[0] = out[1] = out[2] = out[3] = 0.f; }
+
     //	Functions which override value even if new state was set up.
     //	Reset value to current state's value if override is disabled.
     void OverrideScissoring(bool bOverride = true, BOOL bValue = TRUE);

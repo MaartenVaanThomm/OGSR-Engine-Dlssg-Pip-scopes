@@ -157,6 +157,42 @@ void dx10StateManager::ValidateBDesc()
     }
 }
 
+void dx10StateManager::GetEffectiveRasterizerDesc(D3D_RASTERIZER_DESC& out) const
+{
+    if (m_bRSChanged)
+        out = m_RDesc; // pending edit; Apply() creates the state through RSManager (ValidateState is a no-op for RS)
+    else if (m_pRState)
+        m_pRState->GetDesc(&out);
+    else
+        dx10StateUtils::ResetDescription(out);
+}
+
+void dx10StateManager::GetEffectiveDepthStencilDesc(D3D_DEPTH_STENCIL_DESC& out) const
+{
+    if (m_bDSSChanged)
+    {
+        out = m_DSDesc;
+        dx10StateUtils::ValidateState(out); // same normalisation as DSSManager.GetState(desc)
+    }
+    else if (m_pDepthStencilState)
+        m_pDepthStencilState->GetDesc(&out);
+    else
+        dx10StateUtils::ResetDescription(out);
+}
+
+void dx10StateManager::GetEffectiveBlendDesc(D3D_BLEND_DESC& out) const
+{
+    if (m_bBSChanged)
+    {
+        out = m_BDesc;
+        dx10StateUtils::ValidateState(out); // same normalisation as BSManager.GetState(desc)
+    }
+    else if (m_pBlendState)
+        m_pBlendState->GetDesc(&out);
+    else
+        dx10StateUtils::ResetDescription(out);
+}
+
 //	Sends states to DX10 runtime, creates new state objects if nessessary
 void dx10StateManager::Apply()
 {

@@ -299,3 +299,4 @@ bool finish() noexcept {
     } catch (...) { error("unexpected exception during finalization"); return false; }
 }
 }
+#include "r4_shadow_capture.h"

@@ -37,3 +37,12 @@ void restore();
 void compare();
 void reset();
 }
+
+namespace r4shadow {
+void begin(unsigned context, unsigned frame, bool pip);
+bool wanted(unsigned context);
+bool before(CBackend&, ID3D11Buffer* vb, ID3D11Buffer* ib, unsigned stride, ID3D11VertexShader* vs,
+            ID3D11PixelShader* ps, unsigned count, unsigned start, int base);
+void after(unsigned context, ID3D11DeviceContext*);
+void finish(unsigned context, ID3D11DeviceContext*);
+}

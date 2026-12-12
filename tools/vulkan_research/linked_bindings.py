@@ -39,7 +39,7 @@ def bindings(archive, role, directory=OUT.parent / 'translation-linked'):
                 require(outputs.get(item['location']) == (item['type'], item['name'].removeprefix('in.var.')),
                         f'{stage} input mismatch {item}')
         outputs = {item['location']: (item['type'], item['name'].removeprefix('out.var.'))
-                   for item in module['outputs']}
+                   for item in module.get('outputs', [])}
         slots = {}
         for group, kind in [('ubos', 0), ('separate_images', 2), ('separate_samplers', 3)]:
             for item in module.get(group, []):

@@ -8,7 +8,7 @@ DEST = OUT.parent / "translation-fma"
 VS = "65e04cd740413e759f75482a0ecf7339772dd49925abb6b40eb13a22e566f6c4"
 
 
-def lower(source, *, lens=False):
+def lower(source, *, lens=False, sun=False):
     lines = []
     replaced = []
     for line in source.splitlines():
@@ -38,7 +38,7 @@ def lower(source, *, lens=False):
             line = "%80 = OpExtInst %v2float %glsl Fma %77 %ww %74"
         lines.append(line)
     expected = (["%65", "%68", "%76", "%77", "%78", "%81", "%89", "%90", "%91"]
-                if lens else ["%63", "%66", "%69", "jitter"])
+                if lens else ["%22"] if sun else ["%63", "%66", "%69", "jitter"])
     if replaced != expected:
         raise ValueError(f"unrecognized VS disassembly {replaced}")
     return "\n".join(lines) + "\n"

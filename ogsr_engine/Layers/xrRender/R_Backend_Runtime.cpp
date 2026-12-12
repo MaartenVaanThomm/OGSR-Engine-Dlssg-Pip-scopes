@@ -31,7 +31,7 @@ void CBackend::OnFrameBegin()
 
 void CBackend::Invalidate()
 {
-    if (context_id == CHW::IMM_CTX_ID) vkproof::invalidate();
+    proof_invalidate();
     pRT[0] = nullptr;
     pRT[1] = nullptr;
     pRT[2] = nullptr;

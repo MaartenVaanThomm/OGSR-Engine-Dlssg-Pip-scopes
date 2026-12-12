@@ -65,3 +65,7 @@ For 3.1 accept the [pinned terrain translation](TERRAIN.md) on the recorded RTX 
 ## VK-015 · Require a live producer for the linked lens
 
 Keep the [linked PiP reference](LINKED.md) separate from the terrain gate. Require a producer-to-sampled-image transition and use that output for the lens. Verify a poisoned producer affects the lens. Retain the strict game comparison alongside detached results because detached D3D11 itself differs on a small number of lens pixels. Do not silently adopt the DX12 diagnostic bounds for Vulkan.
+
+## VK-016 · Preserve deferred shadow issue order
+
+[Record staging copies](SUN.md) around the original indexed draw. Map only after submission on the immediate context. Moving the cascade onto the immediate graph would change the path being measured. Preserve per-view image identity before map reuse. Restrict vertex-only replay to the pinned resource-free constant-colour PS and unbound colour outputs. Reject a shader or state change until separately validated.

@@ -33,7 +33,8 @@ void texture(const std::string& label, const frozen::Texture& t)
 int wmain(int argc, wchar_t** argv)
 {
     const bool linked = argc == 3 && std::wstring(argv[2]) == L"--linked";
-    if (!linked && argc != 2)
+    const bool shadow = argc == 3 && std::wstring(argv[2]) == L"--shadow";
+    if (!linked && !shadow && argc != 2)
         return 2;
     try
     {
@@ -41,8 +42,17 @@ int wmain(int argc, wchar_t** argv)
         digest("vs", draw.vs.code);
         if (linked && !draw.gs.code.empty()) digest("gs", draw.gs.code);
         digest("ps", draw.ps.code);
-        if (linked ? draw.targets.size() != 1 : (!draw.gs.code.empty() || draw.targets.size() != 4))
+        if (linked ? draw.targets.size() != 1 : (!draw.gs.code.empty() || draw.targets.size() != (shadow ? 0u : 4u)))
             throw std::runtime_error("Unexpected draw profile");
+        if (shadow) {
+            std::cout << std::dec << "sun " << draw.frame << " " << draw.view << " " << draw.ordinal << " " << draw.base << " "
+                      << draw.start << " " << draw.count << "\nstride " << draw.stride << " raster " << draw.raster.CullMode
+                      << " clip " << draw.raster.DepthClipEnable << " bias " << draw.raster.DepthBias << " "
+                      << draw.raster.SlopeScaledDepthBias << " depth " << draw.depth.DepthFunc << " mask " << draw.mask << "\n";
+            for (const auto& e : draw.elements)
+                std::cout << e.name << " " << e.format << " " << e.offset << "\n";
+            for (const auto& c : draw.vs.constants) digest("b" + std::to_string(c.slot), c.data);
+        }
         for (size_t i = 0; i < draw.targets.size(); ++i)
         {
             const auto name = "rt" + std::to_string(i);

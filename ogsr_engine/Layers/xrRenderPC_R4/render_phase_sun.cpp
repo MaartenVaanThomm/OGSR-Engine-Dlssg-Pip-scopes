@@ -350,6 +350,7 @@ void render_sun::render()
     const bool twin_pip = RImplementation.IsRenderingPipScope();
     const bool twin = r4attach::twinEnabled(twin_frame);
 
+    const bool shadowProbe = r4attach::enabled(twin_frame);
     // Render shadow-map
     const auto render_cascade = [&](const u32 cascade_ind) {
         // TracyD3D11Zone(HW.profiler_ctx, "render_sun::render_cascade");
@@ -364,6 +365,7 @@ void render_sun::render()
             dsgraph.cmd_list.set_xform_world(Fidentity);
             dsgraph.cmd_list.set_xform_view(Fidentity);
             dsgraph.cmd_list.set_xform_project(sun->X.D[cascade_ind].combine);
+            if (shadowProbe && !cascade_ind) r4shadow::begin(dsgraph.cmd_list.context_id, twin_frame, twin_pip);
             if (twin) r4twin::begin(dsgraph.cmd_list.context_id, twin_frame, twin_pip, int(cascade_ind));
             dsgraph.r_dsgraph_render_graph(0);
 
@@ -473,6 +475,7 @@ void render_sun::accumulate_cascade(u32 cascade_ind)
         r4twin::compare(dsgraph.cmd_list.context_id);
     if (r4attach_sun_rendered[cascade_ind] && r4attach::enabled(Device.dwFrame))
     {
+        if (!cascade_ind) r4shadow::finish(dsgraph.cmd_list.context_id, HW.get_context(CHW::IMM_CTX_ID));
         const char* roles[] = {"sun0", "sun1", "sun2"};
         r4attach::dsv(RImplementation.Target->rt_smap_sun_cascade[cascade_ind]->pZRT[dsgraph.cmd_list.context_id],
             Device.dwFrame, RImplementation.IsRenderingPipScope(), roles[cascade_ind]);

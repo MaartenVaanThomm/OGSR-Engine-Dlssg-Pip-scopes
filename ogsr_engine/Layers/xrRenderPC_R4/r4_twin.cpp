@@ -302,3 +302,39 @@ void compare() {
     reset();
 }
 }
+
+#include "r4_shadow_inputs.h"
+#include "r4_shadow_state.h"
+
+bool r4shadow::before(CBackend& cmd, ID3D11Buffer* vb, ID3D11Buffer* ib, unsigned stride, ID3D11VertexShader* vs,
+                      ID3D11PixelShader* ps, unsigned count, unsigned start, int base)
+{
+    const unsigned id = cmd.context_id;
+    State state{};
+    if (!readState(cmd, state)) { reject(id, "unavailable fixed state"); return false; }
+    for (unsigned i = 0; i < 4; ++i)
+        if (cmd.get_RT(i)) { reject(id, "colour target bound"); return false; }
+    Inputs input{};
+    input.context = HW.get_context(id);
+    input.vs = vs;
+    input.ps = ps;
+    input.vb = vb;
+    input.ib = ib;
+    input.layout = cmd.m_pInputLayout;
+    input.dsv = cmd.get_ZB();
+    input.stride = stride;
+    input.count = count;
+    input.start = start;
+    input.base = base;
+    input.raster = state.raster;
+    input.depth = state.depth;
+    input.stencil = state.stencil;
+    input.blend = state.blend;
+    std::memcpy(input.factor, state.factor, sizeof(input.factor));
+    input.mask = state.mask;
+    input.viewport = state.viewport;
+    input.scissor = state.scissor;
+    for (unsigned i = 0; i < CBackend::MaxCBuffers; ++i)
+        if (cmd.m_aVertexConstants[i]) input.constants[i] = cmd.m_aVertexConstants[i]->GetBuffer();
+    return record(id, input);
+}

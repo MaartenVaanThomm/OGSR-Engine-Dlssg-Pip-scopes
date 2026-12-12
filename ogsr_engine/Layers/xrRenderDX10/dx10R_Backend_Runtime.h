@@ -101,7 +101,7 @@ ICF void CBackend::set_Format(SDeclaration* _decl)
 
 ICF void CBackend::set_PS(ID3DPixelShader* _ps, LPCSTR _n, bool wrapper_selected)
 {
-    if (!wrapper_selected && context_id == CHW::IMM_CTX_ID) vkproof::select('p', nullptr, nullptr);
+    if (!wrapper_selected) proof_select('p', nullptr, nullptr);
     if (ps != _ps)
     {
         PGO(Msg("PGO:Pshader:%x", _ps));
@@ -118,7 +118,7 @@ ICF void CBackend::set_PS(ID3DPixelShader* _ps, LPCSTR _n, bool wrapper_selected
 
 ICF void CBackend::set_GS(ID3DGeometryShader* _gs, LPCSTR _n, bool wrapper_selected)
 {
-    if (!wrapper_selected && context_id == CHW::IMM_CTX_ID) vkproof::select('g', nullptr, nullptr);
+    if (!wrapper_selected) proof_select('g', nullptr, nullptr);
     if (gs != _gs)
     {
         PGO(Msg("PGO:Gshader:%x", _ps));
@@ -180,7 +180,7 @@ ICF void CBackend::set_CS(ID3D11ComputeShader* _cs, LPCSTR _n)
 
 ICF void CBackend::set_VS(ID3DVertexShader* _vs, LPCSTR _n, bool wrapper_selected)
 {
-    if (!wrapper_selected && context_id == CHW::IMM_CTX_ID) vkproof::select('v', nullptr, nullptr);
+    if (!wrapper_selected) proof_select('v', nullptr, nullptr);
     if (vs != _vs)
     {
         PGO(Msg("PGO:Vshader:%x", _vs));
@@ -197,7 +197,7 @@ ICF void CBackend::set_VS(ID3DVertexShader* _vs, LPCSTR _n, bool wrapper_selecte
 
 ICF void CBackend::set_VS(const ref_vs& _vs)
 {
-    if (context_id == CHW::IMM_CTX_ID) vkproof::select('v', &*_vs, _vs->sh);
+    proof_select('v', &*_vs, _vs->sh);
     m_pInputSignature = _vs->signature->signature;
     set_VS(_vs->sh, _vs->cName.c_str(), true);
 }
@@ -393,6 +393,9 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
         ? r4freeze::before(HW.get_context(context_id), freezeFrame, ~0u, true, iIndexCount, startI, static_cast<int>(baseV), true)
         : freezeScope && r4freeze::before(HW.get_context(context_id), freezeFrame,
             freezeOrdinal, freezeEligible, iIndexCount, startI, static_cast<int>(baseV), false, false, r4draw::freezePipView());
+    const bool shadowCopy = shadow && eligible && !gs && !hs && !ds && vs && ps &&
+        Topology == D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST && r4shadow::wanted(context_id) &&
+        r4shadow::before(*this, vb, ib, vb_stride, vs, ps, iIndexCount, startI, static_cast<int>(baseV));
     const bool replayed = !freezing && eligible && r4snapshot::replay(packet, context_id, HW.get_context(context_id));
     if (!replayed)
 #endif
@@ -409,6 +412,7 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
 #endif
     }
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+    if (shadowCopy) r4shadow::after(context_id, HW.get_context(context_id));
     // Independent counts reflect calls actually issued, including fallbacks.
     if (shadow) r4casters::submitted(context_id);
     else r4draw::submitted();
@@ -540,6 +544,7 @@ IC void CBackend::set_Scissor(Irect* R)
 
 IC void CBackend::SetViewport(const D3D_VIEWPORT& viewport) const
 {
+    recordedViewport = viewport;
     HW.get_context(context_id)->RSSetViewports(1, &viewport);
 }
 

@@ -7,6 +7,7 @@ param(
     [Parameter(Mandatory)][ValidateSet('cold','warm')][string]$Mode,
     [switch]$LinkedLens,
     [switch]$Precise,
+    [switch]$Shadow,
     [ValidateSet(101,192,217,273)][int]$Offset=192
 )
 Set-StrictMode -Version Latest
@@ -56,6 +57,11 @@ $ordinal = if ($LinkedLens) { 2 } else { 0 }
 if ($LinkedLens) {
     $arguments = $arguments.Replace('-r4_freeze ', '-r4_freeze -r4_freeze_lens -r4_freeze_link ').Replace('offset 64', "offset $Offset")
 }
+if ($env:OGSR_VK_SHADOW) { throw 'Unexpected shadow override' }
+if ($Shadow) {
+    if ($LinkedLens -or $Precise) { throw 'Shadow requires the baseline opaque profile' }
+    $arguments = $arguments.Replace('-r4_freeze ', '-r4_freeze -r4_readback ')
+}
 if ($env:OGSR_FREEZE_COUNT -or $env:OGSR_LENS_DUP) { throw 'Unexpected capture overrides' }
 $mutex = Join-Path $HOME '.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1'
 $launch = @{}
@@ -103,6 +109,7 @@ if ($Precise) {
         [IO.File]::Copy($profileSource, $profile, $true)
         $beforeLogs = @(Get-ChildItem -LiteralPath $logs -File -Filter 'xray*.log' | ForEach-Object Name)
         $beforeCsv = @(Get-ChildItem -LiteralPath (Split-Path -Parent $replay) -File -Filter '*.bench.csv' | ForEach-Object Name)
+        if ($Shadow) { $env:OGSR_VK_SHADOW = '1' }
         $env:OGSR_VK_PROOF = '1'
         $env:OGSR_FREEZE_PATH = Join-Path $outPath 'draw.bin'
         $env:OGSR_FREEZE_ORDINAL = [string]$ordinal
@@ -118,6 +125,7 @@ if ($Precise) {
                 if ((Get-FileHash $dest).Hash -ne $overlay[$dest].original) { throw "Restore failed" }
             } catch { $failed+=$dest }
         }
+        if ($Shadow) { Remove-Item Env:OGSR_VK_SHADOW -ErrorAction SilentlyContinue }
         $env:OGSR_VK_PROOF = $oldProof
         [Environment]::SetEnvironmentVariable('OGSR_FREEZE_PATH', $oldFreeze, 'Process')
         [Environment]::SetEnvironmentVariable('OGSR_FREEZE_ORDINAL', $oldOrdinal, 'Process')
@@ -141,7 +149,7 @@ $newLogs = @(Get-ChildItem -LiteralPath $logs -File -Filter 'xray*.log' | Where-
 $newCsv = @(Get-ChildItem -LiteralPath (Split-Path -Parent $replay) -File -Filter '*.bench.csv' | Where-Object { $_.Name -notin $beforeCsv })
 if ($newLogs.Count -eq 1) { Copy-Item -LiteralPath $newLogs[0].FullName -Destination (Join-Path $outPath 'game.log') }
 if ($newCsv.Count -eq 1) { Copy-Item -LiteralPath $newCsv[0].FullName -Destination (Join-Path $outPath $newCsv[0].Name) }
-[ordered]@{ mode=$Mode; precise=[bool]$Precise; exe_sha256=$exeHash; profile_sha256=$profileHash; save_sha256=$saveHash; replay_sha256=$replayHash; arguments=$arguments; ordinal=$ordinal; exit_code=$process.ExitCode; cache=$cachePath } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outPath 'run.json') -Encoding utf8NoBOM
+[ordered]@{ mode=$Mode; shadow=[bool]$Shadow; precise=[bool]$Precise; exe_sha256=$exeHash; profile_sha256=$profileHash; save_sha256=$saveHash; replay_sha256=$replayHash; arguments=$arguments; ordinal=$ordinal; exit_code=$process.ExitCode; cache=$cachePath } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outPath 'run.json') -Encoding utf8NoBOM
 if ($process.ExitCode -ne 0) { throw "Game exited with code $($process.ExitCode)." }
 if ($newLogs.Count -ne 1 -or $newCsv.Count -ne 1 -or -not (Test-Path -LiteralPath (Join-Path $outPath 'draw.bin') -PathType Leaf)) { throw 'Expected one new log, one CSV and draw.bin.' }
 if ($LinkedLens) {
@@ -152,3 +160,17 @@ if ($LinkedLens) {
     $ledger | Set-Content "$outPath/freeze.json"
 } elseif (@(Select-String -LiteralPath (Join-Path $outPath 'game.log') -Pattern 'R4FREEZE').Count -ne 1 -or @(Select-String -LiteralPath (Join-Path $outPath 'game.log') -Pattern 'R4FREEZE ok\s+\d+\s+1\s+0\s+').Count -ne 1) { throw 'Expected exactly one successful main-view ordinal-zero R4FREEZE line; inspect output.' }
 if (-not (Test-Path -LiteralPath (Join-Path $outPath 'draw.bin.provenance') -PathType Leaf)) { throw 'Missing shader proof' }
+if ($Shadow) {
+    $records = @(Select-String -LiteralPath "$outPath/game.log" -Pattern 'R4SHADOW ')
+    if ($records.Count -ne 2) { throw 'Missing shadow records' }
+    $frame = $null
+    foreach ($view in 'pip','main') {
+        $id = [int]($view -eq 'main')
+        if ($records[$id].Line -notmatch "R4SHADOW ok (\d+) $id \d+ -?\d+ \d+ [1-9]\d*$") { throw $records[$id].Line }
+        if ($id -and $frame -ne $Matches[1]) { throw 'Shadow frame mismatch' }
+        $frame = $Matches[1]
+        foreach ($suffix in '', '.provenance') {
+            if (!(Test-Path -LiteralPath "$outPath/draw.bin.sun-$view$suffix" -PathType Leaf)) { throw "Missing $view shadow output" }
+        }
+    }
+}
