@@ -7,5 +7,19 @@ if(MSVC)
   target_compile_options(reference11_replay PRIVATE /W4 /permissive-)
 endif()
 if(BUILD_TESTING)
+  # Fault injection is compiled into a separate binary, never the normal replay.
+  add_executable(reference11_faults replay.cpp)
+  target_compile_features(reference11_faults PRIVATE cxx_std_17)
+  target_compile_definitions(reference11_faults PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX REFERENCE11_TEST_FAULTS)
+  target_link_libraries(reference11_faults PRIVATE renderer_replay d3d11 dxgi d3dcompiler)
+  if(MSVC)
+    target_compile_options(reference11_faults PRIVATE /W4 /permissive-)
+  endif()
+  foreach(fault IN ITEMS skipped-draw alias-main debug-unavailable debug-error)
+    add_test(NAME reference11_fault_${fault} COMMAND ${CMAKE_COMMAND}
+      "-DPROGRAM=$<TARGET_FILE:reference11_faults>"
+      "-DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/../fixture/example.fixture"
+      "-DFAULT=${fault}" -P "${CMAKE_CURRENT_SOURCE_DIR}/assert_fault.cmake")
+  endforeach()
   add_test(NAME reference11_warp_replay COMMAND reference11_replay --fixture "${CMAKE_CURRENT_SOURCE_DIR}/../fixture/example.fixture" --warp --repeat 8)
 endif()

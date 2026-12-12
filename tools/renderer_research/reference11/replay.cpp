@@ -1,4 +1,5 @@
 #include "replay.h"
+#include <array>
 #include <cstring>
 #include <d3d11.h>
 #include <d3d11sdklayers.h>
@@ -95,14 +96,17 @@ void debug_errors(ID3D11InfoQueue *queue) {
   if (bad)
     throw std::runtime_error("D3D11 debug layer reported errors");
 }
-void run(const Scene &scene, unsigned repeat) {
+enum class Fault { none, skipped_draw, alias_main, debug_unavailable, debug_error };
+void run(const Scene &scene, unsigned repeat, Fault fault) {
   ComPtr<ID3D11Device> d;
   ComPtr<ID3D11DeviceContext> c;
   D3D_FEATURE_LEVEL level{};
-  check(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr,
+  // Simulate the same failure path as a missing Graphics Tools debug layer.
+  HRESULT creation = fault == Fault::debug_unavailable ? DXGI_ERROR_SDK_COMPONENT_MISSING :
+      D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr,
                           D3D11_CREATE_DEVICE_DEBUG, nullptr, 0,
-                          D3D11_SDK_VERSION, &d, &level, &c),
-        "Create debug WARP device");
+                          D3D11_SDK_VERSION, &d, &level, &c);
+  check(creation, "Create debug WARP device");
   ComPtr<ID3D11InfoQueue> queue;
   check(d.As(&queue), "Query debug info queue");
   std::cout << "Adapter: D3D11 WARP; debug layer: enabled" << '\n';
@@ -185,6 +189,7 @@ void run(const Scene &scene, unsigned repeat) {
   for (unsigned iteration = 0; iteration < repeat; ++iteration)
     for (const auto &frame : scene.frames) {
       auto result = renderer_replay::metadata(frame);
+      std::vector<std::array<unsigned char, 4>> savedMain;
       for (size_t p = 0; p < frame.passes.size(); ++p) {
         const auto &pass = frame.passes[p];
         bool shadow = pass.kind == renderer_validation::Pass::shadow;
@@ -204,8 +209,8 @@ void run(const Scene &scene, unsigned repeat) {
             color = &mainColor;
             colorView = mainColorView.Get();
           } else if (pass.color_target == "pip_color") {
-            color = &pipColor;
-            colorView = pipColorView.Get();
+            color = fault == Fault::alias_main ? &mainColor : &pipColor;
+            colorView = fault == Fault::alias_main ? mainColorView.Get() : pipColorView.Get();
           } else
             throw std::runtime_error("unsupported color target: " +
                                      pass.color_target);
@@ -230,7 +235,9 @@ void run(const Scene &scene, unsigned repeat) {
             result.passes[p].skipped.push_back(draw.identity);
             std::cout << "frame " << frame.number << " pass " << p << " skip "
                       << draw.identity << ": " << draw.fallback_reason << '\n';
-            continue;
+            // The test fault executes the skipped main draw without changing metadata.
+            if (fault != Fault::skipped_draw || pass.kind != renderer_validation::Pass::main)
+              continue;
           }
           Constants data{};
           data.world = draw.current;
@@ -280,6 +287,29 @@ void run(const Scene &scene, unsigned repeat) {
           c->Unmap(color->staging.Get(), 0);
           c->Unmap(id.staging.Get(), 0);
         }
+        if (pass.kind == renderer_validation::Pass::main) {
+          savedMain.clear();
+          for (const auto &pixel : pixels) savedMain.push_back(pixel.color);
+        } else if (pass.kind == renderer_validation::Pass::pip) {
+          if (savedMain.size() != pixels.size())
+            throw std::runtime_error("PiP pass has no preceding main color snapshot");
+          // Read the actual main texture after PiP, not its earlier staging copy.
+          c->CopyResource(mainColor.staging.Get(), mainColor.texture.Get());
+          D3D11_MAPPED_SUBRESOURCE mainMap{};
+          check(c->Map(mainColor.staging.Get(), 0, D3D11_MAP_READ, 0, &mainMap), "Map preserved main color");
+          size_t mismatch = savedMain.size();
+          for (unsigned y = 0; y < scene.height && mismatch == savedMain.size(); ++y)
+            for (unsigned x = 0; x < scene.width; ++x) {
+              size_t index = static_cast<size_t>(y) * scene.width + x;
+              const char *actual = static_cast<const char *>(mainMap.pData) + y * mainMap.RowPitch + x * 4;
+              if (std::memcmp(actual, savedMain[index].data(), 4) != 0) { mismatch = index; break; }
+            }
+          c->Unmap(mainColor.staging.Get(), 0);
+          if (mismatch != savedMain.size())
+            throw std::runtime_error("frame " + std::to_string(frame.number) + " pass " + std::to_string(p) +
+              ": main color changed after PiP at pixel (" + std::to_string(mismatch % scene.width) + "," +
+              std::to_string(mismatch / scene.width) + ")");
+        }
       }
       auto errors = renderer_validation::compare(result);
       for (const auto &e : errors)
@@ -289,6 +319,10 @@ void run(const Scene &scene, unsigned repeat) {
     }
   c->ClearState();
   c->Flush();
+#ifdef REFERENCE11_TEST_FAULTS
+  if (fault == Fault::debug_error)
+    check(queue->AddApplicationMessage(D3D11_MESSAGE_SEVERITY_ERROR, "injected reference11 error"), "Inject debug error");
+#endif
   debug_errors(queue.Get());
   std::cout << "Validation passed for " << repeat << " repetitions\n";
 }
@@ -297,6 +331,7 @@ int main(int argc, char **argv) {
   try {
     std::string fixture;
     bool warp = false;
+    Fault fault = Fault::none;
     unsigned repeat = 0;
     for (int i = 1; i < argc; ++i) {
       std::string arg = argv[i];
@@ -304,6 +339,16 @@ int main(int argc, char **argv) {
         fixture = argv[++i];
       else if (arg == "--warp")
         warp = true;
+#ifdef REFERENCE11_TEST_FAULTS
+      else if (arg == "--test-fault" && i + 1 < argc) {
+        std::string name = argv[++i];
+        if (name == "skipped-draw") fault = Fault::skipped_draw;
+        else if (name == "alias-main") fault = Fault::alias_main;
+        else if (name == "debug-unavailable") fault = Fault::debug_unavailable;
+        else if (name == "debug-error") fault = Fault::debug_error;
+        else throw std::runtime_error("unknown test fault: " + name);
+      }
+#endif
       else if (arg == "--repeat" && i + 1 < argc) {
         auto s = std::string(argv[++i]);
         size_t n = 0;
@@ -321,7 +366,7 @@ int main(int argc, char **argv) {
     std::ifstream input(fixture);
     if (!input)
       throw std::runtime_error("cannot open fixture: " + fixture);
-    run(renderer_replay::decode(renderer_fixture::read(input)), repeat);
+    run(renderer_replay::decode(renderer_fixture::read(input)), repeat, fault);
     return 0;
   } catch (const std::exception &e) {
     std::cerr << e.what() << '\n';
