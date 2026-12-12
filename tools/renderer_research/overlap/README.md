@@ -20,3 +20,13 @@ Each invocation has an independently supplied `expected_submitted` count and a `
 ## Output contract
 
 Each pair reports `unique_object_intersection`, the number of distinct eligible object IDs present on both sides, regardless of mesh or material. `exact_multiset_matches` sums the minimum multiplicity of each eligible `(object_id, mesh_id, material_id)` tuple on the two sides. `main_eligible_unmatched` and `pip_eligible_unmatched` count the remaining eligible records after exact matching. `fallback_counts` maps each reason to its record count independently for `main` and `pip`; an empty map means no fallbacks. Totals sum the per-pair numbers and reason counts, so the object intersection total is a sum, not a global distinct count. Matches never cross pair or frame boundaries. An empty input yields an empty pair list and zero totals.
+
+## R4DRAW diagnostic export
+
+Author: OpenAI GPT-6.1-Terra
+
+`python -B tools/renderer_research/overlap/r4_draw.py game.log fresh-output-dir` validates exactly one complete R4DRAW block in a mixed UTF-8 game log and creates a new output directory containing `grouping.txt` and `overlap.json`. Existing output directories are rejected. Run the latter through `analyze.py` and the former through the sibling grouping tool. These are diagnostic inputs, not evidence of renderer compatibility or GPU savings.
+
+Each marker must be a whitespace-delimited `R4DRAW` token, optionally preceded by a game log prefix. The block contains `begin frame`, then scopes in order `pip static`, `pip dynamic`, `main static`, `main dynamic`, each followed by exactly its `submitted` records, then `end frame total`. A scope header is `R4DRAW scope view family submitted`; records are `R4DRAW draw object mesh material pool pipeline passIndex` or `R4DRAW fallback reason`. Other block lines, additional blocks, count mismatches, dynamic draws and incomplete blocks are errors. Numeric tokens are decimal uint32; draw IDs are positive except passIndex, while frame and counts may be zero. Reasons contain lowercase ASCII letters and underscores.
+
+IDs are local to the captured frame. The exporter assigns distinct view IDs, one pair per family, and zero IDs to fallbacks. Grouping pass keys split at scope and selected-pass changes; pipeline keys combine pipeline and selected pass. Material supplies the texture key, pipeline supplies a conservative depth key, and material indexability is zero. These keys describe only the captured diagnostic fields: the exporter cannot establish uncaptured ordering boundaries or full renderer state.
