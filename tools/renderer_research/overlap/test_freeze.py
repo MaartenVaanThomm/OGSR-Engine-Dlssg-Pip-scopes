@@ -41,6 +41,49 @@ class FreezeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             freeze.analyze(text.splitlines(), archive(ordinal=4294967295, count=3, frame=43), light=True)
 
+    def test_lens_capture(self):
+        text = (issue_fixture() + 'R4LENSISSUE begin 42 3 128\n'
+                'R4FREEZE ok 42 1 4294967294 -2 7 12\nR4LENSISSUE end 42\n')
+        data = archive(ordinal=4294967294, count=12, start=7, base=-2)
+        result = freeze.analyze(text.splitlines(), data, lens=3)
+        self.assertEqual((result['capture'], result['lens_ordinal'], result['gs_bytes']), ('lens', 3, 128))
+        self.assertNotIn('object', result)
+        for bad in [text.replace('begin 42 3 128', 'begin 43 3 128'),
+                    text.replace('begin 42 3 128', 'begin 42 4 128'),
+                    text.replace('begin 42 3 128', 'begin 42 3 0'),
+                    text.replace('begin 42 3 128', 'begin 42 3 -1'),
+                    text.replace('end 42', 'end 43'),
+                    text.replace('R4LENSISSUE begin 42 3 128\n', ''),
+                    text + 'R4LENSISSUE end 42\n',
+                    text.replace('R4LENSISSUE end 42', 'R4LENSISSUE end 42 extra'),
+                    text.replace('4294967294', '4294967295'),
+                    text.replace('R4ISSUE legacy', 'R4ISSUE ordered', 1),
+                    text.replace('R4LENSISSUE begin 42 3 128\n', '').replace(
+                        'R4LENSISSUE end 42', 'R4LENSISSUE end 42\nR4LENSISSUE begin 42 3 128')]:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                freeze.analyze(bad.splitlines(), data, lens=3)
+        for kwargs in ({}, {'pip': True}, {'light': True}, {'lens': 3, 'pip': True},
+                       {'lens': 3, 'light': True}, {'lens': -1}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                freeze.analyze(text.splitlines(), data, **kwargs)
+        with self.assertRaises(ValueError):
+            freeze.analyze(text.splitlines(), archive(ordinal=4294967294, count=12, start=7, base=-2, frame=43), lens=3)
+
+    def test_lens_cli(self):
+        with tempfile.TemporaryDirectory() as temp:
+            lp, ap = Path(temp) / 'log', Path(temp) / 'draw'
+            lp.write_text(issue_fixture() + 'R4LENSISSUE begin 42 0 128\n'
+                          'R4FREEZE ok 42 1 4294967294 0 0 6\nR4LENSISSUE end 42\n', encoding='utf-8')
+            ap.write_bytes(archive(ordinal=4294967294))
+            cmd = [sys.executable, '-B', freeze.__file__, str(lp), str(ap), '--lens', '0']
+            run = subprocess.run(cmd, capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual(json.loads(run.stdout)['gs_bytes'], 128)
+            for extra in (['--light'], ['--pip'], ['--next', str(ap)]):
+                self.assertNotEqual(subprocess.run(cmd + extra, capture_output=True).returncode, 0)
+            for value in ('-1', '4294967296', 'abc'):
+                self.assertNotEqual(subprocess.run(cmd[:-1] + [value], capture_output=True).returncode, 0)
+
     def test_valid(self):
         result = freeze.analyze(log().splitlines(), archive())
         self.assertEqual((result['frame'], result['ordinal'], result['object'], result['material']), (42, 0, 1, 3))

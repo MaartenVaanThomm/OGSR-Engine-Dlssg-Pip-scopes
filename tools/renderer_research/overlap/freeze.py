@@ -12,19 +12,26 @@ import selection
 
 MARKER = re.compile(r'(?<!\S)R4FREEZE(?=\s|$)')
 LIGHT = re.compile(r'(?<!\S)R4LIGHT(?=\s|$)')
+LENS = re.compile(r'(?<!\S)R4LENSISSUE(?=\s|$)')
 HEADER = struct.Struct('<8sIQI')
 DRAW = struct.Struct('<IIIIIi')
 LIMIT = 1 << 30
 
 
-def analyze(lines, archive, light=False, pip=False):
-    if light and pip:
-        raise ValueError('light and pip modes are incompatible')
+def analyze(lines, archive, light=False, pip=False, lens=None):
+    if (light and pip) or (lens is not None and (light or pip)):
+        raise ValueError('capture modes are incompatible')
+    if lens is not None and (not isinstance(lens, int) or isinstance(lens, bool) or not 0 <= lens <= 0xffffffff):
+        raise ValueError('invalid lens ordinal')
     lines = list(lines)
     model = selection.reconstruct(lines, 'legacy')
     records = [line[m.start():].split() for line in lines if (m := MARKER.search(line))]
     lights = [(i, line[m.start():].split()) for i, line in enumerate(lines)
               if (m := LIGHT.search(line))]
+    lenses = [(i, line[m.start():].split()) for i, line in enumerate(lines)
+              if (m := LENS.search(line))]
+    if sum(len(LENS.findall(line)) for line in lines) != len(lenses):
+        raise ValueError('multiple capture records on one line')
     if sum(len(MARKER.findall(line)) for line in lines) != len(records) or sum(
             len(LIGHT.findall(line)) for line in lines) != len(lights):
         raise ValueError('multiple capture records on one line')
@@ -40,7 +47,21 @@ def analyze(lines, archive, light=False, pip=False):
     start, count = map(r4_draw.number, t[6:8])
     if frame != model['frame'] or view != (0 if pip else 1):
         raise ValueError('freeze frame or view mismatch')
-    if light:
+    if lens is not None:
+        freeze_index = next(i for i, line in enumerate(lines) if MARKER.search(line))
+        if (lights or len(lenses) != 2 or len(lenses[0][1]) != 5
+                or len(lenses[1][1]) != 3 or lenses[0][1][1] != 'begin'
+                or lenses[1][1][1] != 'end'
+                or not lenses[0][0] < freeze_index < lenses[1][0]
+                or r4_draw.number(lenses[0][1][2]) != frame
+                or r4_draw.number(lenses[0][1][3]) != lens
+                or r4_draw.number(lenses[1][1][2]) != frame
+                or ordinal != 0xfffffffe):
+            raise ValueError('invalid lens capture records')
+        gs_bytes = r4_draw.number(lenses[0][1][4], positive=True)
+    elif lenses:
+        raise ValueError('unexpected R4LENSISSUE record')
+    elif light:
         freeze_index = next(i for i, line in enumerate(lines) if MARKER.search(line))
         if (len(lights) != 2 or len(lights[0][1]) != 3 or len(lights[1][1]) != 3
                 or lights[0][1][1] != 'begin' or lights[1][1][1] != 'end'
@@ -67,7 +88,9 @@ def analyze(lines, archive, light=False, pip=False):
         raise ValueError('archive draw identity differs from freeze record')
     result = {'archive_sha256': hashlib.sha256(archive).hexdigest(), 'frame': frame,
               'view': view, 'ordinal': ordinal}
-    if light:
+    if lens is not None:
+        result.update({'capture': 'lens', 'lens_ordinal': lens, 'gs_bytes': gs_bytes})
+    elif light:
         result['capture'] = 'light'
     else:
         result.update({'object': args[0], 'material': args[1],
@@ -103,12 +126,16 @@ def main(argv=None):
     parser.add_argument('log', type=Path)
     parser.add_argument('archive', type=Path)
     parser.add_argument('--light', action='store_true', help='validate a main lighting capture')
+    parser.add_argument('--lens', type=lambda value: r4_draw.number(value), metavar='N',
+                        help='validate selected lens GS draw ordinal')
     parser.add_argument('--pip', action='store_true', help='validate a PIP static capture')
     parser.add_argument('--next', action='append', type=Path, default=[], metavar='PATH',
                         help='next archive in the ordered capture range (up to seven)')
     args = parser.parse_args(argv)
     if len(args.next) > 7:
         parser.error('at most seven --next paths are allowed')
+    if args.lens is not None and (args.light or args.pip or args.next):
+        parser.error('--lens cannot be combined with --light, --pip or --next')
     if args.light and (args.pip or args.next):
         parser.error('--light cannot be combined with --pip or --next')
     try:
@@ -116,7 +143,7 @@ def main(argv=None):
             if args.next:
                 result = analyze_range(stream, [p.read_bytes() for p in [args.archive, *args.next]], pip=args.pip)
             else:
-                result = analyze(stream, args.archive.read_bytes(), light=args.light, pip=args.pip)
+                result = analyze(stream, args.archive.read_bytes(), light=args.light, pip=args.pip, lens=args.lens)
         print(json.dumps(result, indent=2))
     except (OSError, UnicodeError, ValueError) as error:
         print(f'error: {error}', file=sys.stderr)
