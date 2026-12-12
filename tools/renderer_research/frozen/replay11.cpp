@@ -82,9 +82,9 @@ ComPtr<ID3D11Buffer> buffer(ID3D11Device* d, const frozen::Bytes& bytes, UINT bi
     D3D11_SUBRESOURCE_DATA init{}; init.pSysMem=bytes.data(); ComPtr<ID3D11Buffer> out;
     check(d->CreateBuffer(&desc,&init,&out),"CreateBuffer"); return out;
 }
-void stage(ID3D11Device* d, ID3D11DeviceContext* c, const frozen::Stage& s, int which) {
+void stage(ID3D11Device* d, ID3D11DeviceContext* c, const frozen::Stage& s, int which, UINT overrideSlot=UINT_MAX, ID3D11Texture2D* overrideTexture=nullptr) {
     for (const auto& x:s.constants) { require(x.slot<D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT,"constant slot out of range"); auto b=buffer(d,x.data,D3D11_BIND_CONSTANT_BUFFER); ID3D11Buffer* p=b.Get(); if(which==0)c->VSSetConstantBuffers(x.slot,1,&p); else if(which==1)c->PSSetConstantBuffers(x.slot,1,&p); else c->GSSetConstantBuffers(x.slot,1,&p); }
-    for (const auto& x:s.resources) { require(x.slot<D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT,"resource slot out of range"); auto t=texture(d,x.texture,D3D11_BIND_SHADER_RESOURCE); ComPtr<ID3D11ShaderResourceView> v; check(d->CreateShaderResourceView(t.Get(),&x.view,&v),"CreateShaderResourceView"); ID3D11ShaderResourceView* p=v.Get(); if(which==0)c->VSSetShaderResources(x.slot,1,&p); else if(which==1)c->PSSetShaderResources(x.slot,1,&p); else c->GSSetShaderResources(x.slot,1,&p); }
+    for (const auto& x:s.resources) { require(x.slot<D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT,"resource slot out of range"); ComPtr<ID3D11Texture2D> t; if(which==1 && x.slot==overrideSlot) t=overrideTexture; else t=texture(d,x.texture,D3D11_BIND_SHADER_RESOURCE); ComPtr<ID3D11ShaderResourceView> v; check(d->CreateShaderResourceView(t.Get(),&x.view,&v),"CreateShaderResourceView"); ID3D11ShaderResourceView* p=v.Get(); if(which==0)c->VSSetShaderResources(x.slot,1,&p); else if(which==1)c->PSSetShaderResources(x.slot,1,&p); else c->GSSetShaderResources(x.slot,1,&p); }
     for (const auto& x:s.samplers) { require(x.slot<D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT,"sampler slot out of range"); ComPtr<ID3D11SamplerState> v; check(d->CreateSamplerState(&x.desc,&v),"CreateSamplerState"); ID3D11SamplerState* p=v.Get(); if(which==0)c->VSSetSamplers(x.slot,1,&p); else if(which==1)c->PSSetSamplers(x.slot,1,&p); else c->GSSetSamplers(x.slot,1,&p); }
 }
 struct Counts { size_t changed=0, mismatch=0; };
@@ -125,7 +125,7 @@ void validate_sequence(const std::vector<frozen::Draw>& draws) {
     if(draws.size()==1) return;
     for(size_t i=0;i<draws.size();++i) {
         const auto& d=draws[i];
-        require(d.ordinal!=UINT_MAX,"invalid opaque ordinal");
+        require(d.ordinal<UINT_MAX-1,"invalid or reserved sequence ordinal");
         for(const auto& t:d.targets) {
             validate(t.before); validate(t.after);
             require(same_desc(t.before.desc,t.after.desc),"draw target descriptor changed");
@@ -152,7 +152,7 @@ void validate_sequence(const std::vector<frozen::Draw>& draws) {
     }
 }
 struct Outputs { std::vector<ComPtr<ID3D11Texture2D>> targets; ComPtr<ID3D11Texture2D> depth; };
-void run(const frozen::Draw& draw, bool skip, ID3D11Device* d, ID3D11DeviceContext* c, Outputs& outputs, bool first) {
+void run(const frozen::Draw& draw, bool skip, ID3D11Device* d, ID3D11DeviceContext* c, Outputs& outputs, bool first, bool producer=false, UINT overrideSlot=UINT_MAX, ID3D11Texture2D* overrideTexture=nullptr) {
     c->ClearState();
     std::cout << "draw ordinal " << draw.ordinal << ", view " << draw.view << ", GS bytes " << draw.gs.code.size() << '\n';
     require(!draw.vs.code.empty() && !draw.ps.code.empty(),"missing required shader");
@@ -170,12 +170,12 @@ void run(const frozen::Draw& draw, bool skip, ID3D11Device* d, ID3D11DeviceConte
     check(d->CreateVertexShader(draw.vs.code.data(),draw.vs.code.size(),nullptr,&vs),"CreateVertexShader"); check(d->CreatePixelShader(draw.ps.code.data(),draw.ps.code.size(),nullptr,&ps),"CreatePixelShader");
     if(!draw.gs.code.empty()) check(d->CreateGeometryShader(draw.gs.code.data(),draw.gs.code.size(),nullptr,&gs),"CreateGeometryShader");
     c->VSSetShader(vs.Get(),nullptr,0); c->PSSetShader(ps.Get(),nullptr,0); c->GSSetShader(gs.Get(),nullptr,0);
-    stage(d,c,draw.vs,0); stage(d,c,draw.ps,1); stage(d,c,draw.gs,2);
+    stage(d,c,draw.vs,0); stage(d,c,draw.ps,1,overrideSlot,overrideTexture); stage(d,c,draw.gs,2);
     ComPtr<ID3D11RasterizerState> rs; ComPtr<ID3D11BlendState> bs; ComPtr<ID3D11DepthStencilState> ds;
     check(d->CreateRasterizerState(&draw.raster,&rs),"CreateRasterizerState"); check(d->CreateBlendState(&draw.blend,&bs),"CreateBlendState"); check(d->CreateDepthStencilState(&draw.depth,&ds),"CreateDepthStencilState");
     c->RSSetState(rs.Get()); c->RSSetViewports(1,&draw.viewport); c->RSSetScissorRects(1,&draw.scissor); c->OMSetBlendState(bs.Get(),draw.factor,draw.mask); c->OMSetDepthStencilState(ds.Get(),draw.reference);
     std::vector<ComPtr<ID3D11RenderTargetView>> views; std::vector<ID3D11RenderTargetView*> raw;
-    for(const auto& t:draw.targets) { validate(t.after); if(first) outputs.targets.push_back(texture(d,t.before,D3D11_BIND_RENDER_TARGET)); ComPtr<ID3D11RenderTargetView> v; check(d->CreateRenderTargetView(outputs.targets[raw.size()].Get(),&t.view,&v),"CreateRenderTargetView"); views.push_back(v); raw.push_back(v.Get()); }
+    for(const auto& t:draw.targets) { validate(t.after); if(first) outputs.targets.push_back(texture(d,t.before,D3D11_BIND_RENDER_TARGET | (producer ? D3D11_BIND_SHADER_RESOURCE : 0))); ComPtr<ID3D11RenderTargetView> v; check(d->CreateRenderTargetView(outputs.targets[raw.size()].Get(),&t.view,&v),"CreateRenderTargetView"); views.push_back(v); raw.push_back(v.Get()); }
     ComPtr<ID3D11DepthStencilView> dv;
     if(!draw.depthBefore.data.empty()) { validate(draw.depthAfter); if(first) outputs.depth=texture(d,draw.depthBefore,D3D11_BIND_DEPTH_STENCIL); check(d->CreateDepthStencilView(outputs.depth.Get(),&draw.dsv,&dv),"CreateDepthStencilView"); }
     else require(draw.depthAfter.data.empty(),"missing initial depth texture");
@@ -188,7 +188,8 @@ void run(const frozen::Draw& draw, bool skip, ID3D11Device* d, ID3D11DeviceConte
 }
 }
 int wmain(int argc, wchar_t** argv) {
-    std::vector<const wchar_t*> paths; bool skip=false, history=false, valid=argc>=2;
+    std::vector<const wchar_t*> paths; const wchar_t* sourcePath=nullptr;
+    bool skip=false, history=false, poison=false, slotSet=false, valid=argc>=2; UINT slot=0;
     if(valid) paths.push_back(argv[1]);
     if(valid && std::wstring(argv[1]).rfind(L"--",0)==0) valid=false;
     for(int i=2;valid && i<argc;++i) {
@@ -196,21 +197,55 @@ int wmain(int argc, wchar_t** argv) {
         if(arg==L"--next") {
             if(++i>=argc || std::wstring(argv[i]).rfind(L"--",0)==0 || paths.size()>=8) valid=false;
             else paths.push_back(argv[i]);
-        } else if(arg==L"--skip-draw" && !skip && !history) skip=true;
-        else if(arg==L"--current-as-history" && !history && !skip) history=true;
+        } else if(arg==L"--source" && !sourcePath) {
+            if(++i>=argc || std::wstring(argv[i]).rfind(L"--",0)==0) valid=false;
+            else sourcePath=argv[i];
+        } else if(arg==L"--slot" && !slotSet) {
+            if(++i>=argc) valid=false;
+            else {
+                std::wstring value=argv[i];
+                if(value.empty() || value.find_first_not_of(L"0123456789")!=std::wstring::npos) valid=false;
+                else try { auto n=std::stoull(value); if(n>=D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT) valid=false; else { slot=static_cast<UINT>(n); slotSet=true; } } catch(const std::exception&) { valid=false; }
+            }
+        } else if(arg==L"--skip-draw" && !skip && !history && !poison) skip=true;
+        else if(arg==L"--current-as-history" && !history && !skip && !poison) history=true;
+        else if(arg==L"--poison-source" && !poison && !skip && !history) poison=true;
         else valid=false;
     }
-    if(!valid) { std::wcerr << L"usage: replay11 <file> [--next <file> ...] [--skip-draw | --current-as-history]\n"; return 2; }
+    if((sourcePath!=nullptr)!=slotSet || (sourcePath && (paths.size()!=1 || history)) || (poison && !sourcePath)) valid=false;
+    if(!valid) { std::wcerr << L"usage: replay11 <file> [--next <file> ...] [--skip-draw | --current-as-history] | replay11 <lens> --source <file> --slot <N> [--poison-source | --skip-draw]\n"; return 2; }
     ComPtr<ID3D11InfoQueue> queue; int result=1;
     try {
         std::vector<frozen::Draw> draws; for(auto path:paths) draws.push_back(frozen::read(path));
         validate_sequence(draws);
+        frozen::Draw source;
+        if(sourcePath) {
+            source=frozen::read(sourcePath); const auto& lens=draws[0];
+            require(source.frame==lens.frame && source.view==0 && lens.view==1,"source and lens frame or view mismatch");
+            require(source.ordinal==UINT_MAX-2 && lens.ordinal==UINT_MAX-1,"invalid source or lens ordinal");
+            require(source.targets.size()==1,"source must have one render target");
+            require(!lens.gs.code.empty(),"lens geometry shader required");
+            const frozen::Resource* selected=nullptr;
+            for(const auto& resource:lens.ps.resources) if(resource.slot==slot) { require(!selected,"duplicate lens resource slot"); selected=&resource; }
+            require(selected!=nullptr,"lens PS resource slot missing");
+            validate(source.targets[0].before); validate(source.targets[0].after);
+            require(same_desc(source.targets[0].before.desc,source.targets[0].after.desc),"source target descriptor changed");
+            continuity(source.targets[0].after,selected->texture);
+        }
         if(history) for(auto& draw:draws) frozen::current_as_history(draw);
         ComPtr<ID3D11Device> device; ComPtr<ID3D11DeviceContext> context;
         check(D3D11CreateDevice(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,D3D11_CREATE_DEVICE_DEBUG,nullptr,0,D3D11_SDK_VERSION,&device,nullptr,&context),"D3D11CreateDevice");
         check(device.As(&queue),"ID3D11InfoQueue required");
         Outputs outputs;
-        for(size_t i=0;i<draws.size();++i) run(draws[i],skip && i+1==draws.size(),device.Get(),context.Get(),outputs,i==0);
+        if(sourcePath) {
+            Outputs produced; run(source,false,device.Get(),context.Get(),produced,true,true);
+            if(poison) {
+                ComPtr<ID3D11RenderTargetView> view;
+                check(device->CreateRenderTargetView(produced.targets[0].Get(),&source.targets[0].view,&view),"Create poison RTV");
+                const FLOAT magenta[4]={1.f,0.f,1.f,1.f}; context->ClearRenderTargetView(view.Get(),magenta);
+            }
+            run(draws[0],skip,device.Get(),context.Get(),outputs,true,false,slot,produced.targets[0].Get());
+        } else for(size_t i=0;i<draws.size();++i) run(draws[i],skip && i+1==draws.size(),device.Get(),context.Get(),outputs,i==0);
         result=0;
     } catch(const std::exception& e) { std::cerr << "replay failed: " << e.what() << '\n'; }
     if(queue) try { debug(queue.Get()); } catch(const std::exception& e) { std::cerr << e.what() << '\n'; result=1; }
