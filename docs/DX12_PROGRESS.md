@@ -4,11 +4,11 @@
 
 ![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
-**Next up · Phase 1A** — Trace sun-task completion and cascade playback against GPU queue activity. Repeat the [stationary controls](renderer/PHASE_1A.md#repeated-control-experiment) on the accepted PiP build.
+**Next up · Phase 1A** — Qualify the stationary D3D11 control once the PiP baseline is visually accepted. Measure dormant hook overhead and repeat the dispatch comparison.
 
-Across five provisional measurements, the sun interval covered a median 96.64% of the PiP gap. The split between GPU work and idle time remains open. The first runnable R5 game build is required at [Phase 4B, milestone 3](DX12_RESEARCH_PLAN.md#4b-first-runnable-build).
+Moving sun recording inline added 0.513 ms to CPU synchronization and shortened the swap-chain wait by 0.482 ms across five pairs, using median differences. Keep asynchronous recording for the next experiment. The first runnable R5 game build remains mandatory at [Phase 4B, milestone 3](DX12_RESEARCH_PLAN.md#4b-first-runnable-build).
 
-[GPU breakdown](renderer/PHASE_1A.md#gpu-gap-breakdown) [20 control launches](renderer/PHASE_1A.md#repeated-control-experiment) [Counted draws](renderer/PHASE_1A.md#stationary-alignment-on-provisional-r4) [Verification](DX12_CHECKPOINT.md#counted-stationary-profiling-campaign)
+[Dispatch experiment](renderer/PHASE_1A.md#draw-dispatch-and-presentation) [Windows traces](renderer/PHASE_1A.md#independent-windows-traces) [Workload decision](renderer/decisions/0009-sun-dispatch.md) [Verification](DX12_CHECKPOINT.md#sun-recording-and-presentation)
 
 ## How to read the chart
 
@@ -28,7 +28,7 @@ Each required phase has four equally weighted milestones. Overall progress count
 - [x] [Audit historical coverage](DX12_CHECKPOINT.md#phase-1a-historical-coverage) and [map the capture points](renderer/PHASE_1A.md).
 - [ ] Qualify the stationary control and measure instrumentation overhead.
 - [x] [Capture real draw grouping, view overlap, copies and fallback rates](renderer/PHASE_1A.md#live-opaque-draw-capture) for the first opaque pass and depth-copy sites.
-- [ ] Explain the CPU, GPU and presentation critical path and select the next experiment.
+- [x] Explain the [CPU, GPU and presentation critical path](renderer/PHASE_1A.md#draw-dispatch-and-presentation) for the provisional stationary case and [select the next experiment](renderer/decisions/0009-sun-dispatch.md).
 
 ### 1B · Standalone replay
 

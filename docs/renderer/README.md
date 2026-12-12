@@ -10,7 +10,7 @@ For standalone profiling work, see the [native instrumentation prototypes](PHASE
 
 ## Run the experiment
 
-Use PowerShell 7 from the repository root with CMake 3.20+, VS 2022 Desktop C++ x64, Windows SDK, WARP and the D3D11 and D3D12 debug layers. Use Python 3.10+ for full coverage. CMake registers the five offline Python suites when it finds the interpreter. No game installation or shader cache is needed for these commands. Keep graphics tests serial.
+Use PowerShell 7 from the repository root with CMake 3.20+, VS 2022 Desktop C++ x64, Windows SDK, WARP and the D3D11 and D3D12 debug layers. Use Python 3.10+ for full coverage. CMake registers the six offline Python suites when it finds the interpreter. The [ETW reader](../../tools/renderer_research/etw/README.md) builds on Windows x64. Its offline unit tests use synthetic records. No game installation or shader cache is needed for these commands. Keep graphics tests serial.
 
 ```powershell
 $out = Join-Path $env:LOCALAPPDATA "ogsr-research-$([guid]::NewGuid())"

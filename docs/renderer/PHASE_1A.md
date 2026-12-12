@@ -237,3 +237,62 @@ The table reports median per-launch means in milliseconds. Each detailed launch 
 | Ordinary query gap | 0.7202 | 1.4391 |
 
 The main sun interval accounted for a median 63.42% of its gap. The next experiment should correlate sun task scheduling, per-cascade command-list execution and queue occupancy in one launch. If the queue stays busy through playback, inspect the cascade workloads. If it drains before playback, investigate the worker completion and submission order first. The provisional measurements cannot decide between those cases. Repeat the controls after visual acceptance and before selecting the phase 2 workload.
+
+## Sun recording and playback
+
+The [instrumentation build](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/da8a2d365/docs/R4_CAPTURE.md#sun-workers-and-cascade-playback) recorded task dispatch, recording, render-thread joins and each cascade's deferred command list in one launch. Read [the timing contract](../../tools/renderer_research/timing/README.md) before comparing the clocks. The same pinned replay, save and original profile were used on the RTX 3090. All numbers below are provisional.
+
+After one excluded warmup, alternate gap-only G and extra sun profiling S in order GS, SG, GS, SG, GS. Each launch passed all 256 matched frames. [Archive hashes](evidence/2026-12-12-sun.csv) identify the original files in `sunpairs-20261212155815`. Mean frame differences S minus G were −0.0015, −0.0100, −0.0175, +0.0237 and −0.0160 ms. The median was −0.0100 ms. The PiP sun interval itself was longer in all five S launches. Treat the extra markers as a potential perturbation even when whole-frame changes are small.
+
+Values below are medians of the five S launch means in milliseconds. Concurrent worker durations overlap. Each GPU interval includes elapsed time between adjacent timestamp commands. The medians of components need not add to a median total.
+
+| Observation | PiP | Main |
+| --- | ---: | ---: |
+| Calculation dispatch to start | 0.0085 | 0.0104 |
+| Calculation | 0.4819 | 0.5234 |
+| Draw dispatch to start | 0.0059 | 0.0053 |
+| Draw task including cascade joins | 0.5471 | 0.5280 |
+| Recording cascade 0 / 1 / 2 | 0.1219 / 0.2735 / 0.5250 | 0.1120 / 0.2323 / 0.5025 |
+| Render thread entering sync to ready | 0.4642 | 0.0115 |
+| Draw completion after sync entry, clipped at zero | 0.4562 | 0.0108 |
+| CPU flush including three lists | 0.1016 | 0.0810 |
+| GPU bracket 0 / 1 / 2 | 0.2038 / 0.2811 / 0.2588 | 0.3596 / 0.3561 / 0.2106 |
+| Entire GPU sun interval | 0.7413 | 0.9366 |
+
+For each launch, count views where draw completion followed sync entry, then take the median count. That happened in 254 of 256 PiP views and 11 of 256 main views. On PiP, most of the wait elapsed before recording completed. The longest recording job was the far cascade by median duration. The largest PiP GPU bracket was the middle cascade. A change to CPU scheduling and a change to shadow workload test different hypotheses.
+
+### Independent Windows traces
+
+Two separate S launches used the [ETW exporter and CPU verifier](../../tools/renderer_research/etw/README.md). Each contained exactly 768 PiP and 768 main cascade correlations with zero reported trace losses. For each cascade, the D3D11 event pair began inside FinishCommandList and ended at or after the return from ExecuteCommandList. The pair is a lifetime observation. The CPU call brackets and GPU queries separate the stages.
+
+| Local trace | PID | Unique 450/451 pairs | ETL SHA-256 |
+| --- | ---: | ---: | --- |
+| `sun-20261212155750` | 78976 | 1,578 | `1cb0872f6f1705e922e7c186127518bddbe03e1340185b8f1110fd5f0a7aa463` |
+| `mapped-20261212160158` | 26612 | 1,586 | `92bdbad9ad956ced7c7f411c8c17555901f56f31ed152a0c4c565d3acefe1708` |
+
+The [scheduler diagnostic](../../tools/renderer_research/etw/OCCUPANCY.md) found a running context on node 0, engine 0 for 98.01% and 96.86% of PiP sun ticks **if** the device and scheduler GPU timestamps share an epoch and rate. Shifting by ±10 microseconds barely changed those shares. Main coverage varied from 86.86% to 99.47%. Extra resource events linked devices to contexts and queues in the second trace, but the scheduler identifiers did not match the game's queue handles. These ratios cannot identify process-specific busy time, GPU utilization or an empty queue.
+
+A separate clock sensitivity check used each event 432 calibration point within five seconds of the first and last measured GPU timestamps. At 1 GHz GPU and 10 MHz QPC, compute each offset as GPU ticks minus 100 times CPU ticks. For the first trace the offsets spanned 110,584 ns and for the second 110,432 ns. Even using the largest observed offset, subtracting converted CPU flush end from the same view's GPU sun start gave a minimum PiP lead of 10.02 and 10.18 ms respectively. The observed points do not bracket every frame. This extrapolation assumes a common GPU clock and cannot prove causality. It makes a direct one-for-one conversion of a CPU wait into same-frame GPU idle time especially doubtful.
+
+## Draw dispatch and presentation
+
+**Keep asynchronous recording enabled.** The extra CPU work from starting draw recording at the join largely coincided with less time spent waiting for the swap chain. Changing dispatch produced no consistent whole-frame benefit across the two measurement modes. [Decision 0009](decisions/0009-sun-dispatch.md) selects the next experiment and lists observations that would change this conclusion.
+
+The only intended profile difference was `r_mt_sun_draw on` (A) versus `off` (B). Both retained `r_mt_sun on`, so the three cascade tasks could still run in parallel. The disposable profile was restored. The B profile SHA-256 was `599b8b666bbf38a43ac0b7ad80cb8adca1dcac09de2b018e9b9e7d99d84fef7b`. Both series ran the same executable, save and replay. The recorded revision changed from `6adaf6860` to `da8a2d365` for documentation only.
+
+Two preliminary S captures confirmed inline draw start at or after sync entry with equal enqueue and start ticks on all 512 B views and zero A views. Exclude these from the comparisons. The [paired reporter](../../tools/renderer_research/timing/SUN_PAIRS.md) revalidates the ten alignment-only launches in [sunorder-20261212160615](evidence/2026-12-12-sun-order.csv) and ten CPU detail launches in [sunpresent-20261212161010](evidence/2026-12-12-sun-present.csv). Both used AB, BA, AB, BA, AB. Each cell below is the B minus A difference in launch means for the same 256 play frames, in ms. The final row is the median of those differences.
+
+| Pair | Frame, alignment only | Frame, CPU detail | PiP sync | Main sync | Both syncs | Swap wait | Present |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | −0.0162 | −0.0471 | +0.0109 | +0.4657 | +0.4766 | −0.3111 | −0.0095 |
+| 2 | +0.0117 | −0.0938 | +0.0764 | +0.4986 | +0.5750 | −0.9239 | +0.0225 |
+| 3 | +0.0356 | −0.0487 | +0.0215 | +0.4887 | +0.5102 | −0.3910 | +0.0140 |
+| 4 | −0.2933 | −0.0328 | +0.0517 | +0.5060 | +0.5578 | −0.7394 | +0.0025 |
+| 5 | −0.1426 | −0.0365 | +0.0332 | +0.4802 | +0.5134 | −0.4818 | −0.0095 |
+| **Median** | **−0.0162** | **−0.0471** | **+0.0332** | **+0.4887** | **+0.5134** | **−0.4818** | **+0.0025** |
+
+The median paired p95 change was +0.0205 ms with alignment alone and −0.0490 ms with CPU detail. The largest alignment-only difference was retained. In CPU detail, subtracting PiP view start from main view end in each frame gave a median paired increase of 0.4892 ms. Extending the same interval to Present return gave −0.0032 ms. These are elapsed CPU intervals. They exclude simulation before the first view and do not measure display latency.
+
+**Critical path for this stationary case.** PiP often waits for deferred recording. Main normally overlaps most of it with other work. Flush finalizes each list and queues playback in order. The three playback brackets account for nearly the entire measured sun interval. Additional CPU recording on the render thread shortens the subsequent swap wait in every pair. A CPU join alone therefore overstates the opportunity for a frame-time improvement. Process-specific queue starvation, the division between shader work and stalls, and the causes of the slower tail remain unresolved. Keep the system trace diagnostic separate from the capture-free timing comparison.
+
+The next control must use the visually accepted PiP revision. Compare identical uninstrumented launches first, then compare an uninstrumented build to the same revision with dormant hooks and recheck the effect of active recording. Keep the independent review and Phase 2 integration pending until that qualification.

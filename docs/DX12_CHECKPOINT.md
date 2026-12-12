@@ -192,6 +192,17 @@ The [provisional branch](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-P
 
 The dashboard stays at 10/32, with 1A at 2/4. The unaccepted PiP baseline and missing queue evidence preclude closing the remaining milestones. There is no runnable R5 game yet. Phase 4B remains mandatory.
 
+## Sun recording and presentation
+
+**11/32 milestones (34%), Phase 1A 3/4.** This closes the critical-path investigation for the provisional stationary workload. Baseline qualification and independent Phase 1A review remain open. No R5 game is runnable yet.
+
+The [instrumentation branch](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/da8a2d365/docs/R4_CAPTURE.md#sun-workers-and-cascade-playback) is at `da8a2d365`. Research includes the [ETW tools](../tools/renderer_research/etw/README.md), [paired analyzer](../tools/renderer_research/timing/SUN_PAIRS.md) and [contributor record](renderer/CONTRIBUTORS.md). The disposable install completed 36 further serial launches. These comprised one ETW pilot on the prior build, two combined traces, eleven profiling launches, two dispatch checks and twenty paired launches. Game and GPU released. The optimization worktree and active installs were left untouched.
+
+- Both traces matched all 1,536 cascade command-list lifetimes. Scheduler coverage depends on a common GPU clock and cannot assign engine activity to a process. Do not equate elapsed GPU intervals with shader time.
+- [Five paired CPU captures](renderer/PHASE_1A.md#draw-dispatch-and-presentation) showed a median +0.5134 ms in combined sun synchronization and −0.4818 ms in swap-chain wait when recording inline. The separate alignment-only comparison changed sign across pairs. No renderer speedup follows.
+- [Decision 0009](renderer/decisions/0009-sun-dispatch.md) keeps asynchronous recording and selects the static opaque family and its shadow casters for investigation after qualification.
+- Release verification passed 131/131 engine tests, the standalone CPU sun test, 8/8 WARP adapter cases and 32/32 research CTests. Existing physics C4756 and harness C4996 warnings remain.
+
 ## Resume
 
-Reserve the game and adapter again before live work. In isolation, correlate sun-task enqueue and execution with each cascade's command-list finalization, playback and GPU queue activity. Check the optimization branch's visual acceptance before qualifying the [stationary D3D11 A/A control](DX12_RESEARCH_PLAN.md#renderer-autotests). Pin the accepted revision and measure dormant hook cost against an uninstrumented build. Repeat the matched controls and investigate why the additional markers perturb timing. Request the independent Phase 1A review when the critical path and workload decision are ready.
+The PiP checkpoint still reported visual acceptance pending on 12 December. Confirm acceptance and pin the accepted revision before qualifying the stationary control. Reserve the game and adapter again for live work. Use an uninstrumented A/A pair, then measure dormant hook cost, active instrumentation overhead and the dispatch comparison. Request the independent Phase 1A review before starting Phase 2 integration. A change in the accepted workload or results can reopen the provisional workload decision.
