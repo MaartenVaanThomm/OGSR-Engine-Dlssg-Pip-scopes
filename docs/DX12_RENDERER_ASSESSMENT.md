@@ -2,6 +2,8 @@
 
 **Issue [#7](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/issues/7) · Research assessment · 12 December 2026**
 
+[Follow-up on long-term benefits](RENDERER_LONG_TERM_STRATEGY.md) covers shared scene data, GPU-driven rendering and the case for a wider rewrite.
+
 **Decision today — retain R4 on D3D11.** Approve measuring the existing renderer and the AA round trip in [#4](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/issues/4). Defer a production port and a full-scene D3D11On12 experiment. Keep #7 open for the missing measurements. A native backend is technically plausible. The evidence so far does not establish a performance return for the work required.
 
 The most promising native option is a **D3D12 implementation of the existing R4 passes**, using NVRHI for device-level operations, retaining FXC, reflection and the current material scripts initially. Test it against a small direct D3D12 control. OpenXRay's frame graph is useful design evidence. Adopting its entire renderer would also change the material system, hardware requirements and render passes, making the result a poor test of the benefit of switching API.

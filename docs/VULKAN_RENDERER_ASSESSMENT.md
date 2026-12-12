@@ -2,6 +2,8 @@
 
 **Dedicated investigation · 12 December 2026 · Companion to [issue #7](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/issues/7) and the [D3D12 assessment](DX12_RENDERER_ASSESSMENT.md)**
 
+[Follow-up on long-term benefits](RENDERER_LONG_TERM_STRATEGY.md) covers shared scene data, GPU-driven rendering and the case for a wider rewrite.
+
 **Recommendation — keep the D3D11 renderer and measure [#4](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/issues/4) first.** Vulkan is a credible way to run these shaders. It has a weak business case as a Windows-only optimization for this fork. D3D12 can reuse more of the working presentation stack and shader compiler. Neither backend has demonstrated a frame-time advantage here. Reopen native Vulkan if a specific portability target, a measured driver problem or a shared backend project justifies owning a second presentation and shader path.
 
 The result that most changes my view is a **real Vulkan draw with three unmodified OGSR shaders**. On an RTX 3090 and an integrated Radeon, the PiP depth pass matched the predicted depth and stencil at every pixel in six controlled cases. That makes a broad HLSL rewrite hard to justify up front. It leaves the hardest product question open. Can we preserve frame generation, pacing, temporal history and mod compatibility at a cost that beats the existing renderer?
