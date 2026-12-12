@@ -11,13 +11,13 @@ def fixture():
         inside = i < 400
         rows.append(dict(seg='0' if inside else '-1', pip='1', frame_ms='10', aimed='1',
                          counted='1' if inside else '0', snap_ok='1', pip_ran='1',
-                         replay_frame=str(i + 250), engine_frame=str(i + 1000),
+                         replay_frame=str(i + 267), play_frame=str(i + 250), engine_frame=str(i + 1000),
                          seg_name='still' if inside else '', marker='seg:still' if i == 0 else 'seg_end' if i == 400 else '',
                          flash='0', zoomed='1', last_sample='1' if i == 401 else '0'))
     lines = ['immersion_replay: start c:\\test.imr csv=c:\\replay.csv',
              '[pip_bench] replay started tag=test fixed_dt=0.010000 csv=c:\\bench.csv',
-             'immersion_replay: marker seg:still frame=250', 'R4ALIGN start 1000',
-             'immersion_replay: marker seg_end frame=650',
+             'immersion_replay: marker seg:still frame=267', 'R4ALIGN start 1000',
+             'immersion_replay: marker seg_end frame=667',
              '[pip_bench] replay finished reason=replay_done completed=1 csv_ok=1 rows=402 counted=400 tag=test csv=c:\\bench.csv',
              'immersion_replay: done frames=402 csv=c:\\replay.csv']
     return lines, rows
@@ -43,7 +43,7 @@ def cpu():
         frame, t = 1064 + i, 100 * i
         for view in ('pip', 'main'):
             mode = 'sync' if view == 'pip' else 'apply'
-            lines.append(f'R4CPU view {frame} {view} {t} {t+1} {t+2} {t+3} {t+4} {t+5} {t+6} {mode} {t+7} {t+8} {mode} {t+9} {t+10} {t+11}')
+            lines.append(f'R4CPU view {frame} {view} {t} {t+1} {t+2} {t+3} {t+4} {t+5} {t+6} {mode} {t+7} {t+9} {mode} {t+10} {t+13} {t+14}')
             t += 20
         lines.append(f'R4CPU present {frame} {t} {t+1}')
     return lines + ['R4CPU end 1319 256']
@@ -67,7 +67,11 @@ class StationaryTests(unittest.TestCase):
             row['frame_ms'] = '20'
         report = self.check(lines + cpu(), rows, 'cpu')
         self.assertEqual(report['matched_frame_ms'], {'count': 256, 'mean_ms': 20, 'p95_ms': 20})
-        self.assertEqual(report['capture']['views']['main']['light_apply']['count'], 256)
+        for view, rain in [('pip', 'rain_sync'), ('main', 'rain_apply')]:
+            spans = report['capture']['views'][view]
+            self.assertEqual(spans['light'], {'count': 256, 'mean_ms': 1, 'p95_ms': 1})
+            self.assertEqual(spans[rain], {'count': 256, 'mean_ms': 2, 'p95_ms': 2})
+            self.assertEqual(spans['sun_sync' if view == 'pip' else 'sun_apply']['mean_ms'], 3)
         self.assertEqual(report['capture']['present_cpu']['mean_ms'], 1)
 
     def test_cpu_rejections(self):
@@ -96,6 +100,18 @@ class StationaryTests(unittest.TestCase):
 
     def test_pinned_scenario(self):
         lines, rows = fixture()
+        self.assertEqual(self.check(lines, rows)['start_replay_frame'], 267)
+        shifted = deepcopy(rows)
+        for row in shifted:
+            row['replay_frame'] = str(int(row['replay_frame']) - 1)
+        shifted_lines = [line.replace('frame=267', 'frame=266').replace('frame=667', 'frame=666') for line in lines]
+        self.assertEqual(self.check(shifted_lines, shifted)['start_replay_frame'], 266)
+        shifted[0]['play_frame'] = '251'
+        with self.assertRaises(ValueError):
+            self.check(shifted_lines, shifted)
+        shifted[0].pop('play_frame')
+        with self.assertRaises(ValueError):
+            self.check(shifted_lines, shifted)
         with self.assertRaises(ValueError):
             self.check([line.replace('0.010000', '0.016667') for line in lines], rows)
         for row in rows:
@@ -124,7 +140,7 @@ class StationaryTests(unittest.TestCase):
         cases = [lines + ['R4ALIGN start 1000'], [x for x in lines if not x.startswith('R4ALIGN')],
                  lines + ['R4ALIGN nope'], lines + ['immersion_replay: error bad'],
                  [x.replace('counted=400', 'counted=399') for x in lines],
-                 [x.replace('frame=650', 'frame=409') for x in lines], lines + draw()]
+                 [x.replace('frame=667', 'frame=409') for x in lines], lines + draw()]
         for case in cases:
             with self.subTest(case=case[-1]), self.assertRaises(ValueError):
                 self.check(case, rows)

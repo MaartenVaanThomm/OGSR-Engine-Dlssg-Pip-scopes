@@ -70,8 +70,8 @@ def cpu_capture(records, first):
             require(previous <= timeline[0] and all(a <= b for a, b in zip(timeline, timeline[1:])), 'CPU ticks out of order')
             previous = timeline[-1]
             spans = [('view', ticks[0], ticks[11]), ('static', ticks[1], ticks[2]),
-                     ('dynamic', ticks[3], ticks[4]), ('light_' + parts[11], ticks[5], ticks[6]),
-                     ('rain', ticks[7], ticks[8])]
+                     ('dynamic', ticks[3], ticks[4]), ('light', ticks[5], ticks[6]),
+                     ('rain_' + parts[11], ticks[7], ticks[8])]
             if parts[14] != 'off':
                 spans.append(('sun_' + parts[14], ticks[9], ticks[10]))
             for name, start, end in spans:
@@ -92,7 +92,7 @@ def validate(lines, rows, mode, csv_path):
     require(mode in ('control', 'queries', 'draw', 'cpu'), 'invalid mode')
     require(rows, 'empty CSV')
     required = {'seg', 'pip', 'frame_ms', 'aimed', 'counted', 'snap_ok', 'pip_ran',
-                'replay_frame', 'seg_name', 'marker', 'flash', 'zoomed', 'last_sample', 'engine_frame'}
+                'replay_frame', 'play_frame', 'seg_name', 'marker', 'flash', 'zoomed', 'last_sample', 'engine_frame'}
     require(required <= rows[0].keys(), 'missing CSV columns: ' + ', '.join(sorted(required - rows[0].keys())))
     for i, row in enumerate(rows):
         require(required <= row.keys() and None not in row and all(v is not None for v in row.values()), f'row {i}: malformed CSV')
@@ -110,7 +110,7 @@ def validate(lines, rows, mode, csv_path):
     start, end = starts[0], ends[0]
     require(end == start + 400, 'still segment must contain exactly 400 consecutive rows')
     segment = rows[start:end]
-    require([int(row['replay_frame']) for row in segment] == list(range(250, 650)), 'still replay frames must be 250..649')
+    require([uint(row['play_frame'], 'play_frame') for row in segment] == list(range(250, 650)), 'still play frames must be 250..649')
     require(all(row['seg'] == '0' and row['seg_name'] == 'still' and row['counted'] == '1'
                 and all(row[name] == '1' for name in ('aimed', 'snap_ok', 'pip', 'pip_ran', 'zoomed'))
                 and row['flash'] == row['last_sample'] == '0' for row in segment), 'invalid still row')
