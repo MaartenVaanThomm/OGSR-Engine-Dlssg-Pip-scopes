@@ -1,5 +1,11 @@
 import unittest
+import csv
+import json
+import subprocess
+import sys
+import tempfile
 from copy import deepcopy
+from pathlib import Path
 
 import stationary
 from test_r4_log import ENABLED, SUMMARY, sample, copies
@@ -313,6 +319,46 @@ class StationaryTests(unittest.TestCase):
                             (draw() + draw(), 'draw'), (draw() + queries(), 'draw')]:
             with self.subTest(mode=mode), self.assertRaises(ValueError):
                 self.check(lines + extra, rows, mode)
+
+    def test_draw_offset(self):
+        lines, rows = fixture()
+        for offset in (64, 100, 319):
+            frame = rows[offset]['engine_frame']
+            capture = [line.replace('1064', frame) for line in draw()]
+            report = stationary.validate(lines + capture, rows, 'draw', r'c:\bench.csv', draw_offset=offset)
+            self.assertEqual(report['capture_start_engine_frame'], int(frame))
+            self.assertEqual({pair['frame_id'] for pair in report['capture']['pairs']}, {int(frame)})
+        for offset in (63, 320, -1, 64.0, True):
+            with self.subTest(offset=offset), self.assertRaises(ValueError):
+                stationary.validate(lines + draw(), rows, 'draw', r'c:\bench.csv', draw_offset=offset)
+        with self.assertRaises(ValueError):
+            stationary.validate(lines + draw(), rows, 'draw', r'c:\bench.csv', draw_offset=100)
+        with self.assertRaises(ValueError):
+            stationary.validate(lines + draw() + draw(), rows, 'draw', r'c:\bench.csv')
+        with self.assertRaises(ValueError):
+            stationary.validate(lines, rows, 'control', r'c:\bench.csv', draw_offset=100)
+
+    def test_draw_offset_cli(self):
+        lines, rows = fixture()
+        with tempfile.TemporaryDirectory() as directory:
+            bench = Path(directory) / 'bench.csv'
+            log = Path(directory) / 'game.log'
+            with bench.open('w', encoding='utf-8', newline='') as stream:
+                writer = csv.DictWriter(stream, fieldnames=rows[0].keys())
+                writer.writeheader()
+                writer.writerows(rows)
+            log.write_text('\n'.join(line.replace(r'c:\bench.csv', str(bench.resolve())) for line in
+                                     lines + [line.replace('1064', '1319') for line in draw()]), encoding='utf-8')
+            command = [sys.executable, '-B', str(Path(stationary.__file__)), str(log), str(bench)]
+            good = subprocess.run(command + ['--mode', 'draw', '--draw-offset', '319'], capture_output=True, text=True)
+            self.assertEqual(good.returncode, 0, good.stdout + good.stderr)
+            self.assertEqual(json.loads(good.stdout)['capture_start_engine_frame'], 1319)
+            for args in (['--mode', 'draw', '--draw-offset', '320'],
+                         ['--mode', 'draw', '--draw-offset', '64'],
+                         ['--mode', 'control', '--draw-offset', '64']):
+                result = subprocess.run(command + args, capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(json.loads(result.stdout)['qualified'])
 
 
 if __name__ == '__main__':

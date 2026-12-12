@@ -221,8 +221,10 @@ def cpu_capture(records, first, detailed=False):
     return result
 
 
-def validate(lines, rows, mode, csv_path):
+def validate(lines, rows, mode, csv_path, draw_offset=64):
     require(mode in ('control', 'queries', 'gap', 'draw', 'cpu', 'cpu-detail', 'sun'), 'invalid mode')
+    require(type(draw_offset) is int and 64 <= draw_offset <= 319, 'draw offset must be an integer in 64..319')
+    require(mode == 'draw' or draw_offset == 64, 'draw offset is only valid for draw mode')
     require(rows, 'empty CSV')
     required = {'seg', 'pip', 'frame_ms', 'aimed', 'counted', 'snap_ok', 'pip_ran',
                 'replay_frame', 'play_frame', 'seg_name', 'marker', 'flash', 'zoomed', 'last_sample', 'engine_frame'}
@@ -321,7 +323,8 @@ def validate(lines, rows, mode, csv_path):
     elif mode == 'draw':
         require(not records['R4CAP'], 'draw has query records')
         _, capture = r4_draw.convert(lines)
-        require(all(pair['frame_id'] == frame + 64 for pair in capture['pairs']), 'R4DRAW frame mismatch')
+        draw_frame = int(segment[draw_offset]['engine_frame'])
+        require(all(pair['frame_id'] == draw_frame for pair in capture['pairs']), 'R4DRAW frame mismatch')
     else:
         require(not records['R4CAP'] and not records['R4DRAW'], 'cpu has capture records')
         if mode == 'cpu-detail':
@@ -332,7 +335,8 @@ def validate(lines, rows, mode, csv_path):
     ordered = sorted(times)
     return {'qualified': True, 'mode': mode, 'rows': len(rows), 'counted': len(segment),
             'start_engine_frame': frame, 'start_replay_frame': int(segment[0]['replay_frame']),
-            'capture_start_engine_frame': frame + 64 if mode != 'control' else None,
+            'capture_start_engine_frame': (int(segment[draw_offset]['engine_frame']) if mode == 'draw'
+                                           else frame + 64 if mode != 'control' else None),
             'frame_ms_mean': sum(times) / len(times), 'frame_ms_p95': ordered[math.ceil(.95 * len(ordered)) - 1],
             'matched_frame_ms': stats(times[64:320]), 'capture': capture}
 
@@ -342,15 +346,18 @@ def main(argv=None):
     parser.add_argument('log', type=Path)
     parser.add_argument('bench_csv', type=Path)
     parser.add_argument('--mode', required=True, choices=('control', 'queries', 'gap', 'draw', 'cpu', 'cpu-detail', 'sun'))
+    parser.add_argument('--draw-offset', type=int, default=None, metavar='N', help='draw capture row offset from seg:still (64..319; default 64)')
     args = parser.parse_args(argv)
     try:
+        require(args.draw_offset is None or args.mode == 'draw', '--draw-offset is only valid for draw mode')
         with args.log.open(encoding='utf-8-sig', errors='replace') as stream:
             lines = stream.readlines()
         with args.bench_csv.open(encoding='utf-8-sig', newline='') as stream:
             reader = csv.DictReader(stream, strict=True)
             require(reader.fieldnames and len(reader.fieldnames) == len(set(reader.fieldnames)), 'missing or duplicate CSV header')
             rows = list(reader)
-        report = validate(lines, rows, args.mode, args.bench_csv.resolve())
+        report = validate(lines, rows, args.mode, args.bench_csv.resolve(),
+                          draw_offset=64 if args.draw_offset is None else args.draw_offset)
         print(json.dumps(report, indent=2, allow_nan=False))
         return 0
     except (OSError, UnicodeError, csv.Error, ValueError) as exc:
