@@ -25,6 +25,18 @@ Microsoft::WRL::ComPtr<ID3D11DepthStencilView> retainedDepth;
 frozen::Draw draw;
 Microsoft::WRL::ComPtr<ID3D11Texture2D> duplicate;
 std::wstring path;
+
+// A separate discovery launch locates observable contiguous ranges. Only
+// the later archive and per-draw readbacks can qualify their actual pixels.
+struct SurveyDraw {
+    unsigned frame, ordinal;
+    Microsoft::WRL::ComPtr<ID3D11Query> query;
+    UINT64 samples = 0;
+};
+bool survey = false;
+std::vector<SurveyDraw> observations;
+Microsoft::WRL::ComPtr<ID3D11DeviceContext> surveyContext;
+
 void releaseOutputs() {
     for (auto& target : retainedTargets) target.Reset();
     retainedDepth.Reset();
@@ -168,6 +180,12 @@ void configure(bool valid, bool light, bool pip, bool lens, bool link, bool moti
         if (lens && captureCount != 1) { error("lens requires count 1"); return; }
         if (light && captureCount != 1) { error("conflicting light and count"); return; }
         if (!light && selected > (std::numeric_limits<unsigned>::max)() - (captureCount - 1)) { error("ordinal range overflow"); return; }
+        survey = environment(L"OGSR_FREEZE_SURVEY") == L"1";
+        if (survey) {
+            if (motion || light || lens || link || selected || captureCount != 1)
+                error("survey requires static ordinal zero and count one");
+            return;
+        }
         path = environment(L"OGSR_FREEZE_PATH");
         if (!absolute(path)) error("OGSR_FREEZE_PATH must be absolute");
     } catch (...) { error("unexpected exception during configuration"); }
@@ -207,6 +225,21 @@ bool before(ID3D11DeviceContext* context, unsigned frame, unsigned ordinal, bool
     unsigned count, unsigned start, int base, bool light, bool lens, bool pipView) noexcept {
     try {
         if (done || !frozen::enabled() || light != lightMode || lens != lensMode) return false;
+        if (survey) {
+            if (!eligible) return false;
+            if (observations.size() >= 4096 || (surveyContext && surveyContext.Get() != context)) {
+                error("invalid survey context or capacity"); return false;
+            }
+            surveyContext = context;
+            Microsoft::WRL::ComPtr<ID3D11Device> device;
+            context->GetDevice(&device);
+            D3D11_QUERY_DESC desc{D3D11_QUERY_OCCLUSION, 0};
+            SurveyDraw sample{frame, ordinal, {}};
+            if (FAILED(device->CreateQuery(&desc, &sample.query))) { error("survey query creation"); return false; }
+            observations.push_back(std::move(sample));
+            context->Begin(observations.back().query.Get());
+            return true;
+        }
         if (!light) {
             const unsigned expected = selected + (motionMode ? 0 : captured);
             if (motionMode && pipView != (captured % 2 == 0)) return false;
@@ -263,6 +296,7 @@ bool before(ID3D11DeviceContext* context, unsigned frame, unsigned ordinal, bool
     return false;
 }
 void after(ID3D11DeviceContext* context) noexcept {
+    if (survey) { context->End(observations.back().query.Get()); return; }
     struct DrawReset { ~DrawReset() { draw = {}; } } reset;
     bool reserved = false;
     std::wstring output;
@@ -296,6 +330,29 @@ void after(ID3D11DeviceContext* context) noexcept {
 }
 bool finish() noexcept {
     try {
+        if (survey) {
+            bool valid = !done && !observations.empty();
+            const auto deadline = GetTickCount64() + 10000;
+            if (valid) surveyContext->Flush();
+            for (auto& sample : observations) {
+                if (!valid) break;
+                HRESULT hr;
+                while ((hr = surveyContext->GetData(sample.query.Get(), &sample.samples,
+                    sizeof(sample.samples), D3D11_ASYNC_GETDATA_DONOTFLUSH)) == S_FALSE &&
+                    GetTickCount64() < deadline) Sleep(1);
+                valid = hr == S_OK;
+            }
+            if (valid) {
+                for (const auto& sample : observations)
+                    Msg("R4SURVEY %u %u %u %llu", sample.frame, pipMode ? 0u : 1u, sample.ordinal, sample.samples);
+                Msg("R4SURVEY end %zu", observations.size());
+            } else Msg("R4SURVEY error");
+            observations.clear();
+            surveyContext.Reset();
+            survey = false;
+            done = true;
+            return valid;
+        }
         if (motionMode && !done && (captured == 2 || captured == 4)) return true;
         if (!done && frozen::enabled()) error(lightMode ? "lighting draw was not captured" : lensMode ? "selected lens GS draw was not captured" : "selected ordinal range was not captured");
         return motionMode ? captured == 4 : done;
