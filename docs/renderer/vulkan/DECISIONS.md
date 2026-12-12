@@ -49,3 +49,7 @@ Use the published FROZEN11 v1 archive and original detached reader without chang
 ## VK-011 · Pin the shader pair and keep two reference images · accepted at 8c79f88a7
 
 Adopt [the paired manifest](OPAQUE.md) for the stationary ordinal-zero draw. Require direct source and include verification, both cache modes, independent FXC recompile, reflected bindings and the committed manifest. A new candidate requires review. The captured wrapper resolves the same-bytecode VS ambiguity in these two launches. Preserve the earlier archive independently. Equal play frame and shader hashes did not imply equal previous velocity or final G-buffer values. Each replay must consume its own initial data and compare against its own outputs.
+
+## VK-012 · Preserve the original sampler and distinguish diagnostic shaders
+
+Keep the DXC baseline and explicit fused variant separate. Pin both SPIR-V hashes and retain the same PS. Require exact stencil, depth and initial-state controls. The linear experiment derives its own D3D11 reference and never overwrites an input. [The results](OPAQUE_REPLAY.md) justify investigating anisotropy and derivative precision. They do not justify reducing quality or widening the original gate. No production shader rewrite is approved.

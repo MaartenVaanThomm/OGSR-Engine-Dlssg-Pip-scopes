@@ -38,7 +38,7 @@ def main():
             if response.read().decode().replace("\r\n", "\n") != page:
                 raise SystemExit("Vulkan Pages has not served the expected HTML yet")
         dx = command("gh", "api", f"repos/{SOURCE}/commits/dx12-research", "--jq", ".sha")
-        with urlopen(f"https://maartenvaanthomm.github.io/OGSR-Engine-Dlssg-Pip-scopes/?v={dx}",
+        with urlopen(f"https://murzinio.github.io/ogsr-dx12-research/?v={dx}",
                      timeout=30) as response:
             control = response.read().decode()
             if "R5 (DX12)" not in control or f"/commit/{dx}" not in control:

@@ -65,3 +65,9 @@ Antigravity gemini-4-neon-medium identified four [review items](REVIEWS.md#findi
 | gpt-6.3-astra medium | Implemented source and compiler tracing, registry, manifest verifier, alias and fault controls, detached replay gate, Release build and all runtime tests. | The first build needed the documented LuaJIT environment fix. The standalone proof test exposed an implicit string include. Three suites first built in a separate CPU tree needed building in the standalone tree before the combined nine-suite pass. |
 
 These assignments ran in parallel with build preparation. They removed two disjoint implementation tasks from the lead's path. No controlled single-worker timing or per-task spend is available.
+
+## Phase 3.1 · a4addbb7d
+
+Two parallel Codex gpt-6.1-terra medium workers ran offline. One translated both stages and identified the nonuniform register remap. The original reflection metadata passed SPIR-V validation but failed device validation. The lead removed the optional flag and pinned the runtime hashes. The other supplied checked fixed state and CPU tests. Cold passed in scratch and both passed after integration. Neither worker used the GPU.
+
+Codex gpt-6.3-astra medium integrated the replay, shared device setup and DX12 transfer helpers, implemented both cross-API probes, ran all hardware tests and generated the ledger. The first stream-output build needed an explicit string include. Stream output identified a reproducible vertex fix and the sampler control separated the largest remaining error. Exact parity is unresolved. No measured model speedup or cost comparison.

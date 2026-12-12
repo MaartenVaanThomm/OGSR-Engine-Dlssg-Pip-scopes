@@ -6,11 +6,19 @@
 
 [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md#task-outcomes-through-1ed11743a) · [Independent reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md)
 
-## Phase 2 complete · 16 of 32 milestones
+## Phase 3.1 investigation · 16 of 32 milestones
+
+At a4addbb7d [the first real Vulkan replay](renderer/vulkan/OPAQUE_REPLAY.md) restored both frozen archives, including 14 textures, all mips, four initial color targets and D24S8. Two Codex workers supplied [translation](renderer/vulkan/TRANSLATION.md) and fixed state. Nine CPU suites and both archive state checks passed. The refactored indexed fixture matched all 14 WARP outputs over the final two frames of 128 batches.
+
+Explicit fused vertex arithmetic recovered exact packed depth, stencil and coverage on both captures. A separate linear-filter control eliminated the RT1 differences. The original 16× sampler still produces substantial differences. RT2 differs by up to one binary16 subnormal step. The [45-row ledger](renderer/vulkan/opaque_replay.csv) preserves the failures and controls. No tolerance changes, milestone credit or game integration. All hardware launches acquired the PowerShell 7 mutex separately. The DX12 branch now advertises its [independent dashboard](https://murzinio.github.io/ogsr-dx12-research/). The Vulkan publisher checks that destination and writes only the separate Vulkan site.
+
+Next compare UVs, gradients and individual sampled values across APIs, then isolate projection arithmetic. Recheck both original archives before considering Phase 3.1 complete. Review linked DX12 changes through 848a5c0cb before PiP integration.
+
+### Phase 2 complete · 16 of 32 milestones
 
 At 8c79f88a7 two isolated R4 captures resolve the bound VS and PS to deffer_impl_flat_d, including an independently verified cache hit. The [paired record](renderer/vulkan/OPAQUE.md) pins the shader inputs, both archives, frame mapping and attachment digests. Both stage binaries rebuilt exactly. The second VS alias also produced the same bytes and failed the provenance check. Nine CPU suites, five private proof test groups and all seven reflection controls on each draw passed. Four detached D3D11 replays matched five outputs each. Each launch and replay used a separate shared test lock through cleanup.
 
-Begin Phase 3 with cold-a. Check DXC SPIR-V reflection against the captured layout, reconstruct formats and initial state, and compare every target and packed depth against its own reference. Validate on warm-a independently. No Vulkan rendering of this draw or Vulkan game run yet. Before implementing linked PiP and moving history, review the new DX12 work through 848a5c0cb, including its unresolved lens outlier. Retain the pinned historical gate.
+At the Phase 2 handoff the next task was to begin with cold-a. Check DXC SPIR-V reflection against the captured layout, reconstruct formats and initial state, and compare every target and packed depth against its own reference. Validate on warm-a independently. At that checkpoint neither this draw nor the game had run on Vulkan. Before implementing linked PiP and moving history, review the new DX12 work through 848a5c0cb, including its unresolved lens outlier. Retain the pinned historical gate.
 
 ### Earlier Phase 2 checkpoint · 14 of 32 milestones
 

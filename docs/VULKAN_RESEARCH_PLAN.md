@@ -2,7 +2,7 @@
 
 **Author — GPT-6.3 Astra (Codex, medium reasoning)** · 12 December 2026
 
-**Approved · Phases 1A, 1B and 2 complete, Phase 3 next.** Local branch `vulkan-research` starts at the published DX12 Phase 2 checkpoint `712683f1d93733d9b0211f5e79afb27cc7f19fd8`. See [live progress](VULKAN_PROGRESS.md) for verified milestones. No production migration is included.
+**Approved · Phases 1A, 1B and 2 complete, Phase 3 underway.** Local branch `vulkan-research` starts at the published DX12 Phase 2 checkpoint `712683f1d93733d9b0211f5e79afb27cc7f19fd8`. See [live progress](VULKAN_PROGRESS.md) for verified milestones. No production migration is included.
 
 ## Decision to make
 
@@ -91,7 +91,7 @@ After the final experiment and decision, complete the detailed retrospective eve
 
 Use `docs/VULKAN_PROGRESS.md`, `docs/VULKAN_CHECKPOINT.md` and `docs/renderer/vulkan/` for the chart, phase reports, decisions, evidence, contributors and retrospective. Track current phase, blockers, tested SHAs, run manifests, failures, next dependency and last verified deployment.
 
-The repository already serves DX12 at the [Pages root](https://maartenvaanthomm.github.io/OGSR-Engine-Dlssg-Pip-scopes/). The [Vulkan tracker](https://murzinio.github.io/ogsr-vulkan-research/) has a dedicated [Pages repository](https://github.com/Murzinio/ogsr-vulkan-research). The original Pages environment allows only dx12-research and pip-dlssg. Separate sites prevent either deployment replacing the other. The Vulkan publisher uploads only generated HTML. It needs no shared workflow edits, deploy keys or game files.
+The [DX12 dashboard](https://murzinio.github.io/ogsr-dx12-research/) and [Vulkan tracker](https://murzinio.github.io/ogsr-vulkan-research/) now use independent Pages repositories. Keep upstream Pages on GitHub Actions. Selecting a source branch for legacy deployment replaced the root with a 404 during Phase 3. The Vulkan deployment rule alone does not partition a shared artifact. Separate sites prevent either deployment replacing the other. The Vulkan publisher uploads only generated HTML. It needs no shared workflow edits, deploy keys or game files.
 
 Run `python -B docs/renderer/progress.py --vulkan`, then `python -B docs/renderer/vulkan/publish.py` to validate. After pushing use the same publisher with `--publish`. It checks the public branch head and uses the existing page blob SHA to reject concurrent changes. Run it with `--verify` after Pages deploys and check the scores on both sites. The Pages site updates at publication, not on arbitrary source pushes.
 

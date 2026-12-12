@@ -46,3 +46,7 @@ The lead initially mutated order and history after readback. Neon caught that th
 ## Phase 2 lesson · Separate shader and draw identities
 
 The two candidate VS paths really do rebuild to identical DXBC. A cheap source audit caught the ambiguity early enough to instrument the wrapper setter before pointer suppression. The next trap was using the same stationary play frame as an image key. RT2 already differed before the draw, and the engine and replay indices also differed between runs. Keep input identity, wrapper identity and the final readback tied to the same launch. Reuse this separation for moving history and PiP. The [team log](CONTRIBUTORS.md) distinguishes worker implementation from integration and execution.
+
+## Phase 3.1 lesson · Test before and after each pipeline boundary
+
+A clean offline shader validator missed the runtime extension requirement. Identical stencil coverage in the warm draw concealed nearly a million different depth pixels. Observing the real VS output identified a matching accumulation order without tuning to final images. The matched linear sampler experiment then separated a large filtering discrepancy from much smaller arithmetic residuals. Retain the failed original test beside every simplified control.

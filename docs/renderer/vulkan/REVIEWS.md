@@ -37,3 +37,7 @@ Append a dated entry for each review, including a clean review or an unavailable
 ## Phase 2 integration review · GPT-6.3 Astra (Codex)
 
 At 8c79f88a7 the lead checked the two wrapper setters and raw invalidation paths against the source audit, compared the private sidecars and reproduced the alias with FXC. The [paired controls](OPAQUE.md) exercise all five attachments per archive. The cache and wrapper claims are limited to the recorded opaque path. No external Phase 2 review has been performed. Review the later DX12 linked capture changes before import, especially any changes to the freeze bridge or issue parser.
+
+## Phase 3.1 integration checks · GPT-6.3 Astra (Codex)
+
+The lead checked binding names, accepted the two worker contributions after the runtime metadata fix and tested [the replay and controls](OPAQUE_REPLAY.md). The linear archive is diagnostic only. No external assessment of the vertex lowering, filtering differences or remaining precision policy has been made.
