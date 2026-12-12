@@ -47,3 +47,11 @@ Record elapsed implementation, integration, waiting and verification time separa
 ## Review follow-up · 12 December 2026
 
 Antigravity gemini-4-neon-medium identified four [review items](REVIEWS.md#findings-log). The strongest finding exposed controls that only mutated results. The exact pass-reorder counterexample was less certain because the old unpacker used submission slots. GPT-6.3 Astra medium accepted the coverage gap, fixed the implementation at 59f1942cd and reran all tests in the paired runner. The first corrected run passed. A second run added a specific last-reader assertion. No measured task-level cost or independent second review.
+
+## Phase 2 · Historical reference · 12 December 2026
+
+| Codex model | Assignment and result | Integration and limits |
+| --- | --- | --- |
+| gpt-6.1-terra medium | DXBC checker at c925eb3e4 accepted the real capture and rejected seven injected faults on first delivery. | Lead wired CMake, formatted and independently reran all eight paths with diagnostic checks. Bounds alone cannot prove translated layout. |
+| gpt-6.1-terra low | [Source audit](PROVENANCE_AUDIT.md) at c925eb3e4 found the wrapper selection shortcut and cache evidence gap. Accepted as offline guidance. | Hardware identity sharing was considered possible and remains unmeasured. No runtime tests assigned. |
+| gpt-6.3-astra medium | Integrated cd3c4f40f at 7443098cb, verified CPU and detached controls, implemented digest and transcript gates at c925eb3e4. | First fault invocation exited 2 because PowerShell splatted a scalar string. Forced array construction and reran all four cases. Added a missing string header after the digest build failed. No source attribution credit. |

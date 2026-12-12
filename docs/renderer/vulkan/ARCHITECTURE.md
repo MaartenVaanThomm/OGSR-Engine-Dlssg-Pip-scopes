@@ -38,3 +38,7 @@ The same branch records a skip or issues the draw. The skip fault submits a near
 | 4B · integration | Engine owns renderer selection and game lifetime. Vulkan owns device, swapchain, per-frame resources and retirement. Define acquire, resize, presentation and shutdown behavior before timing. | Log unsupported configurations and failed transitions. Exercise fallback to R4, resize, focus changes and repeated shutdown. Count incomplete scenes explicitly. |
 
 Update this guide when a proposed boundary becomes executable. Link its implementation, test, unsupported cases and superseded decision. Keep source, captures, shader caches and timing artifacts separate. The [plan](../../VULKAN_RESEARCH_PLAN.md) defines the dedicated D: install and cross-project test lock.
+
+## Phase 2 · Executable reference boundary
+
+The [frozen producer and reader](../../../tools/renderer_research/frozen/README.md) remain shared with DX12. The offline issue parser joins the main static ordinal to actual draw arguments. The reader validates framing and payload before the [digest tool](../../../tools/vulkan_research/opaque_digest.cpp) hashes packed subresources or the [reflection tool](../../../tools/vulkan_research/reflect.cpp) checks stage linkage and slots. Only frozen11 creates a graphics device in this sequence. Its separate process reconstructs initial state from owned data and checks readbacks against the captured final state. The [reference record](HANDOFF.md) separates archive identity from provenance of the selected shader wrapper. The latter remains open.

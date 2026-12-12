@@ -6,11 +6,11 @@
 
 ![Vulkan milestone chart](renderer/vulkan/progress.svg)
 
-**Next up · Phase 2** — Adopt the frozen DX12 draw, reproduce it in detached D3D11 and disambiguate shader provenance.
+**Next up · Phase 2** — Capture exact shader provenance on a fresh compile and a verified cache hit.
 
-All 14 attachments matched WARP. The RTX 3090 passed 128 two-frame batches and all 15 fault controls after independent review. Two source candidates share identical vertex bytecode. No Vulkan game run yet.
+Two detached D3D11 launches matched all five archived outputs byte for byte. Both draw faults and seven reflection faults were detected. Two vertex shader names share identical bytecode. No Vulkan game run yet.
 
-[Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md) · [Reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md) · [Stationary workload](VULKAN_CHECKPOINT.md#stationary-workload) · [Timing](renderer/vulkan/TIMING.md) · [GPU results](renderer/vulkan/STANDALONE.md) · [Fixture contract](renderer/vulkan/CONTRACT.md) · [CPU tests](renderer/vulkan/CPU_TESTS.md) · [Shader sweep](renderer/vulkan/SHADERS.md)
+[Frozen reference](renderer/vulkan/HANDOFF.md) · [Source audit](renderer/vulkan/PROVENANCE_AUDIT.md) · [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md) · [Reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md) · [Stationary workload](VULKAN_CHECKPOINT.md#stationary-workload) · [Timing](renderer/vulkan/TIMING.md) · [GPU results](renderer/vulkan/STANDALONE.md) · [Fixture contract](renderer/vulkan/CONTRACT.md) · [CPU tests](renderer/vulkan/CPU_TESTS.md) · [Shader sweep](renderer/vulkan/SHADERS.md)
 
 ## How to read the chart
 
@@ -47,8 +47,8 @@ Establish native Vulkan correctness on known inputs.
 
 Freeze one real draw and its independent reference.
 
-- [ ] Adopt the published frozen format and verify the issue ledger.
-- [ ] Reproduce one real draw in detached D3D11.
+- [x] Adopt the published frozen format and verify the issue ledger.
+- [x] Reproduce one real draw in detached D3D11.
 - [ ] Resolve its exact HLSL and verify reflection against the captured bindings.
 - [ ] Reject missing resources and wrong permutations, then freeze the input hash and D3D11 outputs.
 

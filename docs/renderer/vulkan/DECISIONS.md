@@ -41,3 +41,7 @@ A centered rectangle matches after vertical reflection. Translate the probe by +
 ## VK-009 · Observe submitted work · accepted after review
 
 At 59f1942cd the history record advances on successful submission. Waiting for frame completion here would serialize the two-frame test. The next frame checks prior identity, view matrix and world transforms against the previous submitted source for that view. No GPU temporal images are sampled. Record passes in queue order and read each slot once. On a shared binding, transfer descriptor and backing ownership to the highest reader ticket. One queue and ordered fences make this sufficient. Multiple queues would require explicit dependency tracking.
+
+## VK-010 · Separate historical replay from shader attribution
+
+Use the published FROZEN11 v1 archive and original detached reader without changing its layout. Keep the two VS aliases as a mandatory regression. Track engine wrapper selection before the hardware pointer equality shortcut, then check the selected creation record against the captured stage and draw. A legacy cache CRC alone cannot establish compiler identity. Use a fresh private cache and prove a miss and a subsequent hit against recorded inputs. See the [audit](PROVENANCE_AUDIT.md) for reset, direct binding and stale-cache cases. This is a design decision pending an instrumented capture.

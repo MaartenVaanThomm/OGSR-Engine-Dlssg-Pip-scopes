@@ -2,7 +2,7 @@
 
 **Author — GPT-6.3 Astra (Codex, medium reasoning)** · 12 December 2026
 
-**Approved · Phases 1A and 1B complete, Phase 2 next.** Local branch `vulkan-research` starts at the published DX12 Phase 2 checkpoint `712683f1d93733d9b0211f5e79afb27cc7f19fd8`. See [live progress](VULKAN_PROGRESS.md) for verified milestones. No production migration is included.
+**Approved · Phases 1A and 1B complete, Phase 2 in progress.** Local branch `vulkan-research` starts at the published DX12 Phase 2 checkpoint `712683f1d93733d9b0211f5e79afb27cc7f19fd8`. See [live progress](VULKAN_PROGRESS.md) for verified milestones. No production migration is included.
 
 ## Decision to make
 
@@ -18,7 +18,7 @@ Paths below are relative to [tools/renderer_research](../tools/renderer_research
 | --- | --- | --- |
 | R4 opt-in hooks, replay scripts, timing, intervals, queries, ETW, overlap, grouping, override and caster checks | Pin accepted R4 `d023920df` and the instrumented build separately. Verify manifests and reuse stationary evidence within its coverage. Recapture changed inputs, motion and missing controls only. | A |
 | Fixture, reference11, validation, replay, CMake and CTest | Consume the same records, negative cases and expected images. Add Vulkan targets behind an option. Keep existing DX12 tests working without the Vulkan SDK. | A and C |
-| DX12 Phase 3 frozen draw, detached replay11, issue ledger and replay12 | Track the next published, tested handoff. Local DX12 work through `031897609` was in progress at planning time. Import reviewed dependencies by SHA and record provenance. Never copy a dirty tree or fork the serializer. If delayed, continue synthetic and shader work. | A |
+| DX12 Phase 3 frozen draw, detached replay11, issue ledger and replay12 | Adopted published `cd3c4f40f` at `7443098cb`. See [detached evidence](renderer/vulkan/HANDOFF.md). Import reviewed dependencies by SHA and record provenance. Never copy a dirty tree or fork the serializer. If delayed, continue synthetic and shader work. | A |
 | [Shader sweep and depth probe](../tools/vulkan_research/) plus caps | Reuse compiler invocation, corpus and known pixels. Replace fixed offsets with reflected stage-specific writes. Keep the original probe as an independent control. | B |
 | DX12 dashboard, progress checks, decisions, evidence and retrospective | Parameterize the generator inputs and links. Keep independent scores, bylines, history and evidence. | Lead |
 

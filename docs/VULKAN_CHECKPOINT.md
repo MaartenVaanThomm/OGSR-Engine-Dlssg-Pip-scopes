@@ -6,11 +6,17 @@
 
 [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md#task-outcomes-through-1ed11743a) · [Independent reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md)
 
+## Phase 2 in progress · 14 of 32 milestones
+
+At 7443098cb the branch adopted the published DX12 frozen archive, producer, issue verifier and replay tools. At c925eb3e4 the [historical opaque control](renderer/vulkan/HANDOFF.md) passed four CPU suites and two separate hardware D3D11 launches with zero differing bytes on all five outputs. Both draw faults and seven offline reflection faults gave the expected diagnostics. Each GPU process acquired and released the shared mutex separately. The dedicated game installation was untouched.
+
+Milestones 2.3 and 2.4 remain open. The [source audit](renderer/vulkan/PROVENANCE_AUDIT.md) identifies a wrapper change that can bypass a hardware rebind. Next record the selected creation at wrapper level, verify source, includes, macros, compiler, cache and bytecode together, then recapture under lock in the isolated D: install. Exercise the same-bytecode aliases, wrong permutations and stale provenance. Preserve the historical archive separately.
+
 ## Phase 1B complete · 12 of 32 milestones
 
 The [independent review](renderer/vulkan/REVIEWS.md#findings-log) reopened milestone 1B.4 after a366af5c1. The corrected run at 59f1942cd restored it. Runtime submission order, per-view history and last-reader ownership now have direct checks. [Paired results](renderer/vulkan/STANDALONE.md#phase-1b-paired-run) cover 128 two-frame batches under synchronization validation, 14 identical WARP and Vulkan attachments, 15 detected faults, five reference tests and four CPU suites. This is indexed offscreen rendering on the RTX 3090. No game launch, temporal image history or speed claim. Release the shared lock after each active test and cleanup. Reacquire for each later run.
 
-Next adopt the published DX12 frozen format, audit the producer and repeat the detached D3D11 comparison. [Offline handoff preflight](renderer/vulkan/HANDOFF.md) reproduced the issue ledger on a D: copy. Two shader cache names have identical VS payloads and different preprocessing checksums. Capture the selected source association for cache hits and misses. Keep the original archive as an independent control. No Phase 2 credit yet.
+[Offline handoff preflight](renderer/vulkan/HANDOFF.md) reproduced the issue ledger on a D: copy. Two shader cache names have identical VS payloads and different preprocessing checksums. Capture the selected source association for cache hits and misses. Keep the original archive as an independent control.
 
 ## Phase 1A complete · 11 of 32 milestones
 
