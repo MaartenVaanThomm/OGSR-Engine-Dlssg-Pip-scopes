@@ -1,6 +1,6 @@
 # Frozen draw tools
 
-These tools isolate one real R4 main-view indexed submission. See the
+These tools isolate R4 indexed submissions and selected connections between them. See the
 [Phase 3 experiment](../../../docs/renderer/PHASE_3.md) for the comparison rule.
 They run offscreen. Neither executable launches the game.
 
@@ -180,3 +180,21 @@ archive separately in strict mode. Test the main view with
 `--current-as-history` too. A changed input matrix alone cannot establish
 that the shader used it. Inspect the velocity image differences. Never
 qualify these frames with the stationary switch on frozen12.
+
+### Reproducing numerical checks
+
+For linked captures, keep the full strict transcript, then repeat with
+`--linked-colour`. Check the normal output before attributing any poison
+or skip failure to the perturbation. For the verified moving main archives
+only, follow the strict check with `frozen12 file.bin --moving-velocity`.
+Combine the latter with `--current-as-history` for the fault. The replay
+executable cannot establish camera motion from a single input. Check both
+frames against the motion report and replay CSV first. See
+[decision 0015](../../../docs/renderer/decisions/0015-linked-colour.md).
+
+For a discrepancy, set `OGSR_COLOUR_DUMP_BASE` to a new absolute prefix
+per API before running a linked comparison. Unset it after each test.
+The suffix `.0.bin` contains the producer and `.1.bin` the lens. Each
+pixel stores eight actual bytes followed by eight original bytes.
+Run `python -B compare_colour.py a.1.bin b.1.bin` offline to compare both
+replays with the same original and with each other. Keep these files private.

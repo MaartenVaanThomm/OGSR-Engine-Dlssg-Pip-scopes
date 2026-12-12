@@ -2,7 +2,7 @@
 
 **Working evidence log · 12 December 2026 · GPT-6.3 Astra (OpenAI Codex)**
 
-The [research plan](../DX12_RESEARCH_PLAN.md#r5-retrospective-and-engineering-handoff) requires the full report after Phase 5, including a decision to defer or stop. The notes below cover work through the first Phase 3 milestone. R5 game performance, the production decision and the value of the full AI effort remain open.
+The [research plan](../DX12_RESEARCH_PLAN.md#r5-retrospective-and-engineering-handoff) requires the full report after Phase 5, including a decision to defer or stop. The notes below cover work through the second Phase 3 milestone. R5 game performance, the production decision and the value of the full AI effort remain open.
 
 ## What to preserve during development
 
@@ -74,6 +74,28 @@ The [frozen draw experiment](PHASE_3.md#validation-results) exposed three integr
 Velocity differed in hundreds of thousands of pixels. Translating that difference to displacement and deliberately replacing a reflected matrix separated tiny numerical variation from the wrong-history failure. Carry both strict and numerical results forward. The stationary budget has no standing for moving scopes. Compare real depth coverage when classifying untouched pixels.
 
 The shared lock allowed other projects to use the GPU between runs. Its wait time is coordination overhead. Keep that separate from compilation and renderer timing in the final agent assessment. The [contributor log](CONTRIBUTORS.md#phase-3--one-opaque-submission) records implementation and integration roles.
+
+## Phase 3 · Ordering and temporal evidence
+
+The first pair looked suitable on paper. In the PiP graph its second draw
+changed no output. Issued calls, visible contributions and detectable faults
+are different counts. Retain the rejected ranges in the evidence. A later
+pair passed on both APIs and detected omission of the second draw.
+
+The GS runs during composition. Matching the source by identity at the
+consumer and poisoning it after the first pass made the dependency observable.
+Both detached APIs shared the only component beyond the numerical limit at
+offset 319. Comparing only the two new implementations would have missed
+the divergence from the original. Preserve all three images when diagnosing
+[linked colour](PHASE_3.md#the-direct-tonemap-and-lens-connection).
+
+Splitting the engine and log validator across workers exposed an ordering
+assumption. The producer waited for the second caster ledger before marking
+completion. The validator expected an earlier marker. Check a full live log
+before relying on synthetic tests. Repeated lock contention also showed why
+each independent launch should release immediately after child cleanup.
+Move the large install hashes outside that interval. Builds in separate output
+directories allowed work to continue without replacing a queued executable.
 
 ## Starting follow-up register
 

@@ -174,3 +174,132 @@ do not establish full-scene replay, moving history, or performance. Next
 extend the ordered range across fallback boundaries and keep target contents
 alive between submissions. Add PiP and its geometry shader, preserve execution
 order through shared depth reuse, then test connected combine and motion.
+
+## Ordered PiP and connected output
+
+**Experiment and analysis by GPT-6.3 Astra, implementation by GPT-6.1 Terra.**
+[Archive identities](evidence/2026-12-12-continuity.csv) ·
+[Continuity rule](decisions/0014-draw-continuity.md) ·
+[Colour and velocity rules](decisions/0015-linked-colour.md) ·
+[Commands](../../tools/renderer_research/frozen/README.md).
+
+### Consecutive submissions
+
+The bridge wrote a separate v1 archive per issued static draw. It retained
+output views while capturing the range. Each backend required byte continuity
+between archived images, then kept the actual output textures alive while
+replacing the draw inputs. On D3D12 each readback transitioned back to the
+rendering state before the next list. All runs used the original GA profile
+at native 2560 × 1440. Engine frame numbers are local to each launch.
+
+| View and frame | Ordinals | Position and depth pixels changed per draw | Result |
+|---|---|---|---|
+| Main 859 | 0, 1 | 1,006,916 and 363,537 | D3D11 exact. D3D12 exact except velocity, maximum 0.000077 px. Both passed their specified checks. |
+| PiP 893 | 0, 1 | 83,186 and 0 | Bytes matched but the second draw was invisible. Rejected for sensitivity. |
+| PiP 1003 | 0 through 2 requested | Two saved | Unsupported third draw. The verifier rejected the prefix. |
+| PiP 889 and 898 | 4, 5 and 14, 15 respectively | First draw changed zero pixels | Excluded before the second comparison. |
+| PiP 891 | 7, 8 | 18,272 and 11,483 | Both devices exact after both draws. Skipping the second mismatched 91,682 position bytes and 34,395 depth bytes on each. |
+
+Reversing the first main and PiP pairs failed the ordinal checks. PiP used
+two colour attachments and D24S8. D3D12 warned about discarded shader writes
+to unbound slots 2 and 3, consistent with the R4 trimmed layout. No extra
+render targets were added to suppress warnings. These are contiguous subsets
+in separate launches. Shared depth across entire views remains unverified.
+
+### Moving the camera
+
+Replace the 4000 ms wait after the alignment marker with
+`mouse 400 0 4000`. Keep the old marker name for row alignment only. The
+first pair covered play frames 314–315 and the fresh pair 442–443. All four
+rows were counted, aimed and rendered PiP. Synchronous resource capture
+took seconds per frame. Never use these launches for timing.
+
+The first log exposed an integration error. The verifier initially expected
+completion before the second ledger. R4 emits it after all shadow lists
+have been exported. The corrected verifier requires that stronger ordering.
+Both frame pairs (925–926 and 1022–1023) showed different consecutive view
+matrices. In each view the second previous world and view matched the
+first current values. Both previous projections matched the first **main**
+projection and differed from the first PiP projection. This preserves the
+existing engine choice. The PiP G-buffer has no velocity target.
+
+For the fresh pair, detached D3D11 matched both views exactly. PiP was exact
+on D3D12. Strict main D3D12 failed on velocity alone. The maximum absolute
+error was 0.000611 px horizontally and 0.000344 px vertically. Both draws
+passed the separate moving check. Replacing history with the current matrix
+exceeded 1/256 px on 960,507 and 959,197 pixels respectively. All skipped
+draws were detected. This tests static geometry under camera motion, with
+each frame driven by its own captured constants. It cannot validate an
+independently maintained DLAA history or a formula-to-tight transition.
+
+### The direct tonemap and lens connection
+
+The PiP static graph has no geometry shader on these leaves. The actual
+scope geometry shader runs in the main view after temporal processing.
+In the sorted scope pass, indexed GS ordinal 0 sampled a single 1024² texture,
+and ordinal 1 failed the live PS resource identity check. Ordinal 2 used a
+7,276-byte geometry shader and read the actual PiP tonemap output at PS t5.
+
+R4 retained COM identity across the two operations. Before replay, each
+tool required a byte-identical match between the producer after image and
+the saved t5 input. Both devices then rendered the fullscreen triangle,
+checked the intermediate, and bound that same GPU texture in the lens pass.
+D3D12 transitioned it to pixel shader resource state. The remaining lens
+inputs, including main colour, came from the archive. This is one connected
+dependency, not a reconstruction of every operation between the views.
+D3D12 warned about the absence of a depth view on the measured no-DSV path.
+
+The pilot was frame 878. The two fresh launches below used [decision
+0015](decisions/0015-linked-colour.md) at replay commit `17a211c91`. The table
+counts pixels differing from the original in at least one channel. A numerical
+pass can have differences. Neither launch passed the separate strict pipeline
+test on either API.
+
+| Offset and engine frame | API | Tonemap | Lens | Numerical result |
+|---|---|---:|---:|---|
+| 192 · 1030 | D3D11 | 0 | 341 | Pass |
+| 192 · 1030 | D3D12 | 530 | 9,852 | Pass |
+| 319 · 1145 | D3D11 | 0 | 297 | Fail |
+| 319 · 1145 | D3D12 | 537 | 7,941 | Fail |
+
+At 192 both devices rejected a skipped lens and a magenta clear inserted
+after the producer comparison. Poisoning changed the lens comparison to
+167,391 differing pixels on D3D11 and 172,431 on D3D12. At 319 the normal
+case already failed, so its fault cases cannot qualify sensitivity.
+
+**Open discrepancy.** At 319, the only component above eight binary16
+steps was blue at (1301, 728). Both tools returned 0.0226287841796875,
+against 0.0223541259765625 in the game. The distance was 18 steps. A new
+dump at `a5cabe5a9` verified identical reference images. Direct D3D11 to
+D3D12 maximum distances were 3, 2, 3 and 1 steps in RGBA respectively.
+That narrows the issue to a common difference from live rendering. It does
+not prove a cause. Keep the eight-step rule and preserve the failed sample.
+Next isolate resource contents, sampling state and shader arithmetic with
+a same-device live duplicate before relaxing any comparison.
+
+### Base shader linkage
+
+The original 2,616-byte VS declared TEXCOORD7 without writing it. The
+6,292-byte GS read all four components while forwarding the structure.
+D3D12 rejected this pipeline at creation. The captured PS did not consume
+that field. [The VS](../../Game/Resources_SoC_1.0006/gamedata/shaders/r3/3dss_base.vs)
+now initializes RDrops to zero in `d23fb9bea`. FXC verified all four writes
+for SKIN_0. A separate SKIN_NONE attempt failed on an existing P_old field
+mismatch. Do not generalize to that permutation.
+
+The disposable override produced a 2,660-byte VS at frame 869. D3D12
+created and executed the pipeline. Both APIs matched the unchanged target
+and rejected the sample for lack of visible pixels. This confirms linkage
+only. D3D12 reported the intentionally unbound additional outputs and depth
+view. For this row the evidence CSV records the baseline content hash and separate shader override hash. The original shader, profile and executable were restored. All other
+runs used unmodified game content.
+
+### What the second milestone covers
+
+Both backends now support ordered ranges, a real PiP-to-main texture
+handoff, post-temporal geometry shading and motion-vector output for two
+successive moving frames. The next milestone owns image, coverage and
+lifetime validation. It remains open for the shared outlier, transition
+frames, wider draw coverage, full-view depth reuse and explicit retirement
+stress. No independent DLAA, new shadow replay, performance gain or runnable
+R5 game is claimed.
