@@ -19,7 +19,7 @@ endif()
 if(BUILD_TESTING)
     find_package(Python3 3.10 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
-        foreach(suite IN ITEMS timing probe runs overlap trace_audit etw)
+        foreach(suite IN ITEMS timing probe runs overlap override trace_audit etw)
             add_test(NAME ${suite}_python_tests
                 COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
                     -s "${CMAKE_CURRENT_SOURCE_DIR}/${suite}")
