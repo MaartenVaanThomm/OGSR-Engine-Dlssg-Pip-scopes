@@ -1,0 +1,89 @@
+# R5 Vulkan research progress
+
+**Author — GPT-6.3 Astra (Codex)** · **Updated 12 December 2026**
+
+[Live dashboard](https://murzinio.github.io/ogsr-vulkan-research/) · [Plan](VULKAN_RESEARCH_PLAN.md) · [Checkpoint](VULKAN_CHECKPOINT.md)
+
+![Vulkan milestone chart](renderer/vulkan/progress.svg)
+
+**Next up · Phase 0** — Verify both public dashboards.
+
+Three shared CPU suites passed. The offline sweep reproduced 323 validated R4 modules from 332 FXC successes. No new game or draw results yet.
+
+[Fixture contract](renderer/vulkan/CONTRACT.md) · [CPU tests](renderer/vulkan/CPU_TESTS.md) · [Shader sweep](renderer/vulkan/SHADERS.md)
+
+## How to read the chart
+
+Each check counts once. The 32 checks measure evidence coverage. Phase 4B is the first runnable game build.
+
+### 0 · Contract
+
+Fix the inputs and comparisons before drawing.
+
+- [x] Pin revisions, toolchain, hardware and test install.
+- [x] Agree fixture, shader manifest, scene, tolerances and timing protocol.
+- [x] Run shared CPU tests and inject corrupt records.
+- [ ] Publish and verify both dashboard paths.
+
+### 1A · R4 evidence
+
+Reuse the stationary controls and identify missing observations.
+
+- [ ] Audit Phase 1A archives and overhead.
+- [ ] Reconcile draws, fallback counts and main, PiP and shadow IDs.
+- [ ] Check stationary versus moving coverage and capture gaps.
+- [ ] Freeze a representative opaque family and workloads with measured noise.
+
+### 1B · Vulkan standalone
+
+Establish native Vulkan correctness on known inputs.
+
+- [x] Reproduce the sweep and classify failures with DXC HLSL 2018 and SPIR-V validation.
+- [ ] Recheck adapter features and depth/stencil probe under synchronization validation.
+- [ ] Draw the shared indexed fixture on one graphics queue across two views and frames.
+- [ ] Match reference11 readbacks, detect order/history faults and stress descriptor and upload retirement.
+
+### 2 · Identical inputs
+
+Freeze one real draw and its independent reference.
+
+- [ ] Adopt the published frozen format and verify the issue ledger.
+- [ ] Reproduce one real draw in detached D3D11.
+- [ ] Resolve its exact HLSL and verify reflection against the captured bindings.
+- [ ] Reject missing resources and wrong permutations, then freeze the input hash and D3D11 outputs.
+
+### 3 · Equivalent replay
+
+Compare matching attachments over consecutive frames.
+
+- [ ] Match the opaque draw including initial contents and fixed state.
+- [ ] Add shadow and PiP with geometry stage, clipping and target reuse.
+- [ ] Add combine, velocity and independent temporal and final output over consecutive moving frames.
+- [ ] Check validation, memory growth, cold and warm pipelines and compare matching DX12 captures where available.
+
+### 4 · GPU-driven comparison
+
+Measure the value of reducing work separately from API parity.
+
+- [ ] Freeze a shared candidate list and CPU visibility oracle.
+- [ ] Compare ordered direct draws with counted indexed indirect draws, including full, one and zero visible.
+- [ ] Toggle indexed materials separately and verify casters, IDs and history.
+- [ ] Measure density at fixed p95 and quality against available shared controls. Carry the correct direct path into 4B if faster or simpler.
+
+### 4B · Runnable build
+
+Render one complete scene through renderer_r5_vk.
+
+- [ ] Select the smallest complete scene and inventory missing passes.
+- [ ] Implement opt-in startup, acquire, present, resize, alt-tab, retirement and shutdown.
+- [ ] Launch OGSR and render the complete scene with main and PiP on Vulkan.
+- [ ] Run paired game measurements and a bounded presentation and frame-generation feasibility test. Report unsupported features and hardware gaps.
+
+### 5 · Decision
+
+Decide whether a Windows production port is justified.
+
+- [ ] Recheck a second workload and hardware coverage.
+- [ ] Audit parity, timing, latency, memory, mods and feature gaps.
+- [ ] Obtain a fresh Codex review and resolve findings.
+- [ ] Publish go, redirect or stop, retained shared improvements and a separate production estimate.

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>R5 (DX12) research · OGSR</title>
+<title>R5 ($renderer) research · OGSR</title>
 <style>
 :root{color-scheme:dark;--line:#293846;--dim:#a6b8c9;--mint:#68ebbe;--sky:#86cbff}
 *{box-sizing:border-box}
@@ -65,8 +65,8 @@ ul{padding-left:50px;padding-right:14px}
 </style></head>
 <body><main>
 <nav><strong>OGSR / Renderer</strong><span>Updated $updated</span>
-<a href="${docs}DX12_RESEARCH_PLAN.md">Research plan ↗</a></nav>
-<h1>R5 (DX12) research progress</h1>
+<a href="${docs}${prefix}_RESEARCH_PLAN.md">Research plan ↗</a></nav>
+<h1>R5 ($renderer) research progress</h1>
 <section class="hero">
 <div class="ring"><strong>$percent%</strong></div>
 <div><div class="tag">Overall</div><div class="score">$done of $total</div>Required milestones
@@ -78,9 +78,9 @@ ul{padding-left:50px;padding-right:14px}
 <p>All $total milestones count equally, including the first runnable build in Phase 4B. Percentages measure research coverage, not time remaining.</p>
 <section class="proof"><h2>Validation</h2><p>$status</p>
 $evidence
-<a href="${docs}DX12_CHECKPOINT.md">Latest checkpoint</a>
-<a href="$repo/commits/dx12-research/docs/DX12_CHECKPOINT.md">Checkpoint history</a></section>
+<a href="${docs}${prefix}_CHECKPOINT.md">Latest checkpoint</a>
+<a href="$repo/commits/$branch/docs/${prefix}_CHECKPOINT.md">Checkpoint history</a></section>
 <footer><span>Dashboard by GPT-6.3 Astra · Tracker by GPT-6.1 Terra and GPT-6.3 Astra (Codex)</span>
-<a href="${docs}renderer/CONTRIBUTORS.md">Model contributions</a>
+<a href="${docs}renderer/${contributors}CONTRIBUTORS.md">Model contributions</a>
 <a href="$repo/commit/$revision">$short</a></footer>
 </main></body></html>

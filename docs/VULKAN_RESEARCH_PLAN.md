@@ -2,7 +2,7 @@
 
 **Author — GPT-6.3 Astra (Codex, medium reasoning)** · 12 December 2026
 
-**Awaiting approval.** Local branch `vulkan-research` starts at the published DX12 Phase 2 checkpoint `712683f1d93733d9b0211f5e79afb27cc7f19fd8`. No Vulkan milestones claimed. First action after approval is Phase 0. No production migration is included.
+**Approved · Phase 0 started.** Local branch `vulkan-research` starts at the published DX12 Phase 2 checkpoint `712683f1d93733d9b0211f5e79afb27cc7f19fd8`. See [live progress](VULKAN_PROGRESS.md) for verified milestones. No production migration is included.
 
 ## Decision to make
 
@@ -26,7 +26,7 @@ Paths below are relative to [tools/renderer_research](../tools/renderer_research
 
 ## Phases and acceptance
 
-Each numbered item in a row is one independently evidenced milestone. Proposed denominator is 32. Inherited DX12 results earn no automatic credit.
+Each numbered item in a row is one independently evidenced milestone. The denominator is 32. Inherited DX12 results earn no automatic credit.
 
 | Phase | Four milestones in dependency order |
 | --- | --- |
@@ -81,6 +81,8 @@ The lead and every worker must pass this root explicitly to staging, launch and 
 
 Use `docs/VULKAN_PROGRESS.md`, `docs/VULKAN_CHECKPOINT.md` and `docs/renderer/vulkan/` for the chart, phase reports, decisions, evidence, contributors and retrospective. Track current phase, blockers, tested SHAs, run manifests, failures, next dependency and last verified deployment.
 
-The repository already serves DX12 at the [Pages root](https://maartenvaanthomm.github.io/OGSR-Engine-Dlssg-Pip-scopes/). Proposed Vulkan path is `/OGSR-Engine-Dlssg-Pip-scopes/vulkan/`. Coordinate a small workflow change with the DX12 owner before enabling publication. Both branch triggers must serialize through one deployment group, fetch the latest published heads at build time and ship **one artifact containing both pages**. Keep the root intact. Build each dashboard against its own history with read-only permissions. Deploy only validated static output. Test both push directions, stale builds and missing input. If coordination is pending, keep the branch tracker current and report Pages as pending. Never deploy a Vulkan-only artifact over DX12.
+The repository already serves DX12 at the [Pages root](https://maartenvaanthomm.github.io/OGSR-Engine-Dlssg-Pip-scopes/). The [Vulkan tracker](https://murzinio.github.io/ogsr-vulkan-research/) has a dedicated [Pages repository](https://github.com/Murzinio/ogsr-vulkan-research). The original Pages environment allows only dx12-research and pip-dlssg. Separate sites prevent either deployment replacing the other. The Vulkan publisher uploads only generated HTML. It needs no shared workflow edits, deploy keys or game files.
+
+Run `python -B docs/renderer/progress.py --vulkan`, then `python -B docs/renderer/vulkan/publish.py` to validate. After pushing use the same publisher with `--publish`. It checks the public branch head and uses the existing page blob SHA to reject concurrent changes. Check the live revision and score on both sites. The Pages site updates at publication, not on arbitrary source pushes.
 
 At each major phase, record the checkpoint, update checked milestones and regenerate and validate the chart. Commit them with the evidence, push `vulkan-research`, verify the remote SHA, workflow and both live pages, then post a short handoff and request compaction before the next phase. Report failed deployments separately from renderer results.
