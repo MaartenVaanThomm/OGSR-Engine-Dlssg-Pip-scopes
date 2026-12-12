@@ -6,6 +6,7 @@
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
 #include "../../../tools/renderer_research/frozen/metadata.h"
 #include "../xrRenderPC_R4/r4_draw_capture.h"
+#include "../xrRenderPC_R4/r4_freeze_bridge.h"
 #include "../xrRenderPC_R4/r4_casters.h"
 #include "../xrRenderPC_R4/r4_snapshot.h"
 #include "../xrRenderPC_R4/r4_twin.h"
@@ -363,7 +364,12 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
     }
     // Replay synchronously before any state can change. All bindings and the
     // original view matrices remain in place; no packet leaves this scope.
-    const bool replayed = eligible && r4snapshot::replay(packet, context_id, HW.get_context(context_id));
+    unsigned freezeFrame = 0, freezeOrdinal = 0;
+    bool freezeEligible = false;
+    const bool freezeScope = !shadow && r4draw::freezeCandidate(freezeFrame, freezeOrdinal, freezeEligible);
+    const bool freezing = freezeScope && r4freeze::before(HW.get_context(context_id), freezeFrame,
+        freezeOrdinal, freezeEligible, iIndexCount, startI, static_cast<int>(baseV));
+    const bool replayed = !freezing && eligible && r4snapshot::replay(packet, context_id, HW.get_context(context_id));
     if (!replayed)
 #endif
     {
@@ -371,6 +377,9 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
             HW.get_context(context_id)->DrawIndexedInstanced(iIndexCount, inst_cnt, startI, baseV, 0);
         else
             HW.get_context(context_id)->DrawIndexed(iIndexCount, startI, baseV);
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+        if (freezing) r4freeze::after(HW.get_context(context_id));
+#endif
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
         if (eligible) r4snapshot::issued(packet, context_id, false, baseV, startI, iIndexCount, shadow);
 #endif

@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "r4_draw_capture.h"
+#include "r4_freeze_bridge.h"
 #include "r4_snapshot.h"
 #include "../../Include/r4_stationary.h"
 
@@ -38,6 +39,7 @@ const char* errorReason;
 
 void fail(const char* reason) {
     if (!errorReason) errorReason = reason;
+    r4freeze::finish();
     active = inView = inGraph = inLeaf = false;
     done = true;
 }
@@ -68,6 +70,7 @@ void init() {
         }
     }
     LocalFree(argv);
+    r4freeze::configure(capture && stationaryMode && snapshot && !conflict && !invalid);
     if (invalid || (offsetSeen && (!capture || !stationaryMode))) { fail("draw_offset"); return; }
     if (!capture) return;
     if (conflict) { fail("capture_conflict"); return; }
@@ -221,6 +224,13 @@ bool indexed(const void* vb, const void* ib, const void* layout, unsigned stride
     add(r);
     return snapshotMode && !r.reason && recordCount != before;
 }
+bool freezeCandidate(unsigned& frame, unsigned& ordinal, bool& eligible) {
+    if (!active || !inGraph || scopeCount != 3 || !recordCount) return false;
+    frame = captureFrame;
+    ordinal = scopes[2].submitted;
+    eligible = snapshotMode && !records[recordCount - 1].reason;
+    return true;
+}
 void attach(unsigned handle) { records[recordCount - 1].snapshot = handle; }
 void nonIndexed() {
     if (!active || !inGraph) return;
@@ -236,7 +246,7 @@ void cancel() { if (active) fail("cancelled"); }
 void endFrame() {
     if (active) {
         if (inView || inGraph || inLeaf || scopeCount != 4) fail("interrupted_frame");
-        else { exportPair(); active = false; done = true; }
+        else { r4freeze::finish(); exportPair(); active = false; done = true; }
     }
     if (errorReason) { Msg("R4DRAW error %s", errorReason); errorReason = nullptr; }
 }
@@ -257,6 +267,7 @@ bool selected(unsigned) { return false; } bool snapshotEnabled() { return false;
 void begin(unsigned, bool) {} void graph(bool) {} void endGraph() {}
 void leaf(const void*, const void*, unsigned, bool) {} void endLeaf() {} void submitted() {}
 bool indexed(const void*, const void*, const void*, unsigned, unsigned, unsigned, unsigned, unsigned, bool) { return false; }
+bool freezeCandidate(unsigned&, unsigned&, bool&) { return false; }
 void attach(unsigned) {}
 void nonIndexed() {} void finish() {} void cancel() {} void endFrame() {} void shutdown() {}
 }
