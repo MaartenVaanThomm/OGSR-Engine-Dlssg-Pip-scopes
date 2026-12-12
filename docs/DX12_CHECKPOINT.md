@@ -4,7 +4,7 @@
 
 ## Live progress
 
-[Interactive dashboard](https://maartenvaanthomm.github.io/OGSR-Engine-Dlssg-Pip-scopes/) · [DX12 progress tracker](DX12_PROGRESS.md) for phase status, evidence and next steps.
+[Interactive dashboard](https://murzinio.github.io/ogsr-dx12-research/) · [DX12 progress tracker](DX12_PROGRESS.md) for phase status, evidence and next steps.
 
 The [first runnable DX12 build](DX12_RESEARCH_PLAN.md#4b-first-runnable-build) is required at Phase 4B, milestone 3, even without a standalone speedup. Measure it in-engine before the Phase 5 production decision.
 

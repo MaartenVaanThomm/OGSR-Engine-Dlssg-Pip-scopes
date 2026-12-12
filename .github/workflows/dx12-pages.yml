@@ -29,6 +29,7 @@ jobs:
           path: ${{ runner.temp }}/public
 
   deploy:
+    if: vars.DX12_DEPLOY_UPSTREAM == 'true'
     needs: build
     runs-on: ubuntu-latest
     permissions:
