@@ -141,13 +141,51 @@ Exercise [the scope log checker](../tools/check_scope_test_log.ps1) with minimal
 3. Summarize the tested SHA, job outcomes, test totals, failed cases, shader permutations and archive links in GitHub Actions. Retain diagnostic artifacts on failure. Track median time to first failure, runner-minutes per PR revision and successful artifact delivery over comparable samples before and after rollout.
 4. Consider a headless integration target only if a narrow engine subsystem can initialize without game assets or a graphics device. Configuration parsing is a candidate. Document the dependencies and one regression it catches beyond existing tests before expanding it.
 
-## Phase 4 — Optional hardware workflow
+## Phase 4 — Running game and GPU tests
 
-Keep the [local pre-merge A/B procedure](PR_TESTING.md) and [human scope test plan](SCOPE_TEST_PLAN.md). Hosted checks cannot validate presentation timing, frame generation, actual render state or perceived motion.
+Run these checks locally for changes to player-visible behaviour under the [PR testing policy](PR_TESTING.md). Automating the hardware session is optional. Start with the existing scripts and a human operator. Hosted validation can catch broken inputs before a session, but cannot demonstrate correct presentation, motion or GPU performance.
 
-A future manually approved hardware run could consume exact reference and candidate artifacts, prepare separate clean installations, verify matching game resources, replay identical scenarios and produce the comparison report. Record both SHAs, install type, GPU, driver, frame cap and settings. Review unexplained differences before human evaluation.
+### Prepare a reproducible session
 
-Keep unreviewed public PR code off a persistent personal runner. Use an isolated environment, approved revisions, minimal permissions and sanitized outputs. Keep licensed game data local. Hardware automation is a separate decision and is unnecessary for phases 1–3.
+1. Identify the intended behaviour and choose the author's original head or the base branch as reference A. Record the exact candidate B. For each, save the actual checkout SHA, archive digest, variant and runtime DLL versions. Use matching build configurations.
+2. Follow [Testing CI builds](TESTING_CI_BUILDS.md) for a separate clean install per revision with that revision's shaders, scripts and configuration. Give each its own writable appdata. Use the same named save, scene, camera start, graphics preset and display mode. Pass each install explicitly. Never repurpose an ongoing benchmark install.
+3. Record GPU, driver, OS, resolution, refresh rate, frame cap, sync mode, upscaler, PiP and frame generation settings. Record simulation step and capture rate separately. A fixed simulation step does not lock GPU presentation timing.
+4. Preflight the [replay runner](../tools/immersion_test/README.md) with `-WhatIf`, then use `-StrictInstall` from the matching checkout. Select the save explicitly and use a new output label per attempt. The current capture path needs FFmpeg with ddagrab and NVENC, a visible game window on one monitor and an interactive desktop. Keep other windows and notifications out of capture.
+5. Give each run a fresh log or record its exact path and start time. Preserve logs on timeout. Treat a stale log, missing runtime, invalid capture or unavailable device as blocked coverage. A crash or hang after valid setup is a failure requiring investigation.
+
+### Runtime test matrix
+
+| Test | Exercise | Evidence and decision |
+| --- | --- | --- |
+| Startup and shutdown | Load the same save, reach a replay marker, finish and exit. Repeat after a clean restart. | Require a fresh log, expected markers, completion line, readable CSV and clean process exit. Fail on fatal errors, hangs or unknown fork commands. |
+| Motion and input | Run all shipped scenarios on both revisions, including the 30 and 144 fixed-step variants, transitions and movement. | Compare per-channel peak, RMS difference, clamp counts and settling. Inspect synchronized video at each marker. Explain intended differences against the spec. |
+| PiP image | Compare the main view and lens during entry, steady state and exit. Cover GA dynamic zoom, SWR fixed zoom and the plain SWR fallback separately. | Check for blank or stale lens content, flipped imagery, missing overlays, unintended changes outside the lens and history ghosting. Record the actual install and path reached. |
+| Temporal rendering | Repeat a reproducible camera sweep with the relevant AA or upscaling modes and a high-contrast background. | Review several frames before and after each transition. Look for one-frame corruption, flicker, ghost trails and incorrect main-view culling. |
+| Presentation paths | Exercise native D3D11, a forced bridge session without generation and a supported frame generation session separately. | Require evidence for each requested path. Record unsupported modes as uncovered. Bridge initialization alone cannot establish generated output. |
+| Recovery | Follow [scope test plan](SCOPE_TEST_PLAN.md) rows 10–13 for focus changes, display transitions, toggling and pacing. Run focus-loss checks outside the desktop replay capture. | Require restored output, responsive input and clean shutdown. Retain the last good frame, log and pacing trace on failure. |
+| Sustained load | Repeat a fixed scene and transitions over an agreed duration. Sample frame times and memory after warm-up. | Investigate persistent growth, progressive stalls, device removal or missed presents. Repeat against A before attributing drift to B. |
+
+### How to evaluate a run
+
+**Replay correctness.** Run A twice before B. Estimate a noise floor per scenario and channel from A/A, then state tolerances and units before interpreting A/B. Repeat unstable cases. Real-time physics can vary even at a fixed simulation step. Verify the [replay contract](../tools/immersion_test/CONTRACT.md), including flash synchronization, marker order, frame counts and termination. A missing marker invalidates the comparison. Re-run after each behaviour-changing fix round.
+
+**Image quality.** Use the existing analyzer's side-by-side video, slow playback and marker strips. Add automated checks for empty frames, persistent frozen regions during expected motion and missing detail in a known visible lens. Mask the synchronization flash, loading screens and intentional occlusion. Establish expected variation from repeated reference captures. Save the flagged frame plus neighbours and the matching reference. Review differences manually before declaring a regression. Coordinate reusable frame checks with [issue #10](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/issues/10).
+
+**Frame generation and pacing.** Run [check_scope_test_log.ps1](../tools/check_scope_test_log.ps1) with the explicit install and log file. Use `-ExpectFrameGen` when generation is required. The checker reports several positive signals without requiring them, so an empty log can miss the intended path. Require bridge and swap-chain evidence where applicable. For the generation case, verify the external runtime is present and collect the two-minute pacing trace described in the scope plan.
+
+The [bridge CSV writer](../ogsr_engine/Layers/xrRenderDX10/dx11_dlssg_bridge.cpp#L345) records interpolation flags, target times, present calls and returns. Check for sustained interpolated batches during active generation, compare consecutive real targets with the recorded period, and summarize late calls, long waits and queue growth. Separate mode transitions from steady state. These timestamps measure engine activity. Use an independent presentation trace when claiming displayed frame rate or diagnosing dropped output. Report base rendering and generated presentation rates separately.
+
+**Performance.** Run timing passes separately from video capture. Warm the same scene and shader caches, alternate A and B on one machine and collect multiple paired runs. Keep clocks, power policy and background load comparable. Use the same Tracy instrumentation on both sides for attribution and confirm player-facing changes with Release builds. Follow [Tracy scope profiling](TRACY_SCOPE_PROFILING.md). The optimization branch's benchmark scripts are candidates for repeatable capture once integrated.
+
+Report median and p95/p99 frame times in milliseconds, sample counts, run-to-run spread and CPU/GPU timings where available. Calculate percentiles from frame samples, not averages of profiler zones. Compare paired runs against reference variation and the agreed budget. If the result is within measurement noise, report it as inconclusive. Reject comparisons across different hardware, capture settings or scenes.
+
+### Reporting and optional automation
+
+For each scenario record both SHAs, environment, expected path, observed evidence, A/A variation, A/B difference, verdict and artifact location. Use **pass**, **fail**, **blocked** or **not run**. Clearly identify untested modes. A failed capture cannot certify the image. An unsupported feature cannot satisfy a required test. Include a human assessment of motion and visual quality before sign-off.
+
+Keep raw desktop recordings, installed game data, saves and full dumps local. Share sanitized summaries and selected stills in the PR as described in the testing policy. If the process hangs, retain available diagnostics before terminating only the test process. Do not retry until a failure disappears without recording the original result.
+
+A future manual workflow could accept approved reference and candidate SHAs, verify artifacts, reserve one isolated GPU session, enforce timeouts and restore settings after each run. Restrict execution to reviewed revisions and keep credentials and unrelated work off the machine. Pilot the workflow by verifying that a missing completion marker, wrong rendering path and broken capture each prevent a green result. Keep the existing local procedure available when hardware is busy.
 
 ## Delivery order
 
