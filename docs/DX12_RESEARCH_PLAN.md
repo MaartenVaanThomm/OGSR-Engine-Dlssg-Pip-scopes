@@ -104,6 +104,8 @@ One owner writes the versioned record layout and reader tests. An optional secon
 
 With four workers, give C's offline analysis to D immediately. With five, split the draw funnel from A. With six, isolate an NVRHI trial using B's fixture and a separate build target. Otherwise B runs that trial after the direct draw works. Compare the same high-churn batch before choosing one implementation for phase 3. Avoid growing two full backends.
 
+The [Phase 1A measurement guide](renderer/PHASE_1A.md) records the historical trace coverage, source locations and rejection rules for the next capture.
+
 **1A gate.** Explain the critical path across CPU recording, deferred execution, waits, GPU work and presentation. The earlier 0.746 ms gap was 45.1% of the measured PiP GPU interval. It includes several passes and possible idle time. Measure it again. Count existing draws (D), compatible ordered runs (B), and runs with indexed materials (M). Inspect view overlap and fallback frequency. D minus B and B minus M indicate grouping potential, not time saved.
 
 **1B gate.** Produce repeatable readback, clean validation and a shader compatibility report. Stop at this fixture until 1A identifies a submission bottleneck, a concrete density target or a missing feature worth testing. A cheap AA handoff in #4 settles only the interop question. An expensive one warrants testing simpler bridge improvements first.

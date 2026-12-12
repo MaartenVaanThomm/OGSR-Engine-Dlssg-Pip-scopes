@@ -43,3 +43,4 @@ All rows below used Codex. Astra means GPT-6.3 Astra (`gpt-6.3-astra`, medium), 
 | `4c2ece41a`, `bb82827ee` | Terra low | Ordered transcript and severity checks, binary draw input, distinct pass keys for non-draw boundaries and regression tests |
 | Integration check of `4c2ece41a` | Astra | Replayed saved raw Windows logs and identified a D3D11 header mismatch caused by CRLF handling |
 | `a63804383` | Terra | Fixed the Windows header comparison and tested raw CRLF transcripts for both backends. Astra verified all three live replay modes. |
+| Phase 1A historical coverage | Astra | Cross-checked GPU export hashes, matched child intervals to Render invocations, verified PiP wrapper containment and mapped future measurement points against the pinned optimization source. |
