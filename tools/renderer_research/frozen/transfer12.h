@@ -16,7 +16,8 @@ struct Transfers
     std::vector<Gpu> keep;
     Gpu upload(const Texture&, D3D12_RESOURCE_FLAGS flags, D3D12_RESOURCE_STATES finalState);
     void readback(ID3D12Resource*, D3D12_RESOURCE_STATES current, const Texture& before, const Texture& after, const std::string& name);
-    void compare(bool stationaryVelocity = false, std::vector<unsigned char>* previousVelocity = nullptr);
+    void compare(bool stationaryVelocity = false, std::vector<unsigned char>* previousVelocity = nullptr,
+        bool movingVelocity = false, const Draw* linkedColour = nullptr);
 
     struct Output
     {
