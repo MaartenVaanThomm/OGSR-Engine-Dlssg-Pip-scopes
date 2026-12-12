@@ -82,7 +82,7 @@ Unqualified filenames are in xrRenderPC_R4. Capture queue activity with a system
 1. Reserve the game and adapter. Pin the accepted build and [stationary D3D11 A/A inputs](../DX12_RESEARCH_PLAN.md#renderer-autotests). Establish variation with identical settings before enabling detailed tracing. Repeat with tracing enabled to measure overhead.
 2. Keep timing and draw capture separate. For each timed view reconcile the ordered GPU subintervals against the original endpoints. Report uncovered time separately. Reject overlapping siblings, unaccounted missing spans and mismatched frame IDs. Keep nested parent spans out of sums.
 3. For the draw capture collect per-context records, then flatten each list at its actual execution position. Reconcile against independent submitted draw counts before [grouping](../../tools/renderer_research/grouping/README.md). Split pass IDs across clears, copies and hazards. Preserve fallback reasons. Measure cross-view reuse by stable object, mesh and material identity, keeping visibility and history view-specific.
-4. Report whether a worker completion delays playback and whether the queue actually empties. If the observations cannot establish causality, retain the interval as unresolved. Keep the [phase 1B stop condition](../DX12_RESEARCH_PLAN.md#1-first-parallel-assignments) in force.
+4. Report whether a worker completion delays playback and whether the queue actually empties. If the observations cannot establish causality, retain the interval as unresolved. Use the [Phase 1A findings](../DX12_RESEARCH_PLAN.md#1-first-parallel-assignments) to select a representative replay workload. Phase 4B remains required regardless of speedup.
 
 ## Offline interval validation
 
@@ -109,3 +109,17 @@ Use the [overlap analyzer](../../tools/renderer_research/overlap/README.md) for 
 Assign invocation IDs from one namespace across both views within the frame. If timing keys use separate per-view counters, map the full timing key to a unique invocation ID before pairing. Reserve an out-of-band numeric ID for unknown fields on fallback records and keep the reason explicit. Exclude these placeholders from eligible records.
 
 For a first capture, restrict pairing to the same opaque pass family on both views. Retain the complete submission ledger separately. Check scheduled pairs against the export to detect a missing pair, then check each side against independent call counts. Include unmatched views in coverage reporting. Never manufacture an empty PiP list for an invocation that did not run.
+
+## Native instrumentation prototypes
+
+[Decision 0007](decisions/0007-queries.md) covers timing ownership and the existing profiler. The [D3D11 collector](../../tools/renderer_research/queries/README.md) records eight endpoints on the immediate context. The standalone test labels synthetic clears with the planned pass names. A real sample still needs the actual subpasses, a scheduler manifest, explicit handling of skipped work and an independent overhead control.
+
+The [depth-copy counter](../../tools/renderer_research/copies/README.md) covers three full-resource copy sites in the historical G-buffer to lights interval. Source and destination use render dimensions in `r4_rendertarget.cpp:217–228,286–288`. The source depth view comes from `r4_rendertarget.h:240`. Get the actual resource descriptors after allocation and refresh them after resize. A tight lens scissor changes raster coverage while a full copy still covers the resource.
+
+| View | Required decisions in order | Logical bytes read at 2560 × 1440 | Logical bytes written |
+| --- | --- | ---: | ---: |
+| Main | Before HUD, after HUD, final depth | 42.1875 MiB | 42.1875 MiB |
+| PiP with depth copy | Final depth issued | 14.0625 MiB | 14.0625 MiB |
+| PiP without depth copy | Final depth explicitly skipped | 0 | 0 |
+
+Use one bounded batch per frame. Preserve the frame, view and invocation fields explicitly across modules. Check the batch against scheduled invocations and count issued calls independently. Snapshot descriptors into storage valid through accounting. On this path the optimization can suppress the last PiP copy when no puddle needs it. Preserve the decision inputs if testing why it was skipped. The counter alone cannot verify the predicate. Report other copy sites and resolves separately. Logical byte totals cannot establish memory traffic or execution time.

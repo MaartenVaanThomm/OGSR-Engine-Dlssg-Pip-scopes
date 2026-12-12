@@ -2,13 +2,15 @@
 
 **Author — GPT-6.3 Astra (Codex)** · 12 December 2026
 
-Start here to reproduce an offscreen frame or find which layer rejected it. The two programs run independently on Windows. Neither loads R4, opens a window, presents a frame or shares GPU objects with the other. The [checkpoint](../DX12_CHECKPOINT.md) records tested revisions and hashes. The [plan](../DX12_RESEARCH_PLAN.md) defines the gates for real captures and integration.
+Start here to reproduce an offscreen frame or find which layer rejected it. The two replay programs run independently on Windows. Neither loads R4, opens a window, presents a frame or shares GPU objects with the other. The [checkpoint](../DX12_CHECKPOINT.md) records tested revisions and hashes. The [plan](../DX12_RESEARCH_PLAN.md) defines the gates for real captures and integration.
 
 The [Phase 1A measurement guide](PHASE_1A.md) records the historical trace coverage, source locations and rejection rules for the next capture.
 
+For standalone profiling work, see the [native instrumentation prototypes](PHASE_1A.md#native-instrumentation-prototypes) and [timestamp collection decision](decisions/0007-queries.md).
+
 ## Run the experiment
 
-Use PowerShell 7 from the repository root with CMake 3.20+, VS 2022 Desktop C++ x64, Windows SDK, WARP and the D3D11 and D3D12 debug layers. The offline report tests require Python. No game installation or shader cache is needed for these commands. Keep graphics tests serial.
+Use PowerShell 7 from the repository root with CMake 3.20+, VS 2022 Desktop C++ x64, Windows SDK, WARP and the D3D11 and D3D12 debug layers. Use Python 3.10+ for full coverage. CMake registers the five offline Python suites when it finds the interpreter. No game installation or shader cache is needed for these commands. Keep graphics tests serial.
 
 ```powershell
 $out = Join-Path $env:LOCALAPPDATA "ogsr-research-$([guid]::NewGuid())"
