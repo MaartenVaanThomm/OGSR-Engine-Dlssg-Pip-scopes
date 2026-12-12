@@ -37,8 +37,22 @@ For captures made with `-r4_capture_pip_window`, pass `--pip-window` to require 
 
 ## Stationary replay qualification
 
-`python tools/renderer_research/timing/stationary.py LOG BENCH_CSV --mode control|queries|draw` checks a replay recorded with `-r4_stationary`. It writes a JSON report to stdout and exits 0 on success; invalid input produces `qualified: false`, an error and exit 1. The input paths must be the same bench CSV named in the log. This is a CPU-only validator.
+`python tools/renderer_research/timing/stationary.py LOG BENCH_CSV --mode control|queries|draw|cpu` checks a replay recorded with `-r4_stationary`. It writes a JSON report to stdout and exits 0 on success; invalid input produces `qualified: false`, an error and exit 1. The input paths must be the same bench CSV named in the log. This is a CPU-only validator.
 
-The CSV must include the appended `engine_frame` on every row. The log must contain exactly one `R4ALIGN start <engineFrame>`, matching the first `seg:still` row. Replay and engine frames must each be consecutive throughout the CSV. Replay start, completion, marker and bench summary logs must agree with the CSV and report success. The 400 rows from `seg:still` to just before `seg_end` must be counted, aimed, snapped, PiP enabled and run, zoomed, and have neither flash nor last-sample flags. No other rows may be counted. The report includes the mean and nearest-rank p95 of these rows' `frame_ms` for diagnostics, not GPU timings.
+The CSV must include the appended `engine_frame` on every row. The log must contain exactly one `R4ALIGN start <engineFrame>`, matching the first `seg:still` row. Replay and engine frames must each be consecutive throughout the CSV. Replay start, completion, marker and bench summary logs must agree with the CSV and report success. The 400 rows from `seg:still` to just before `seg_end` must be counted, aimed, snapped, PiP enabled and run, zoomed, and have neither flash nor last-sample flags. The segment replay frames must be 250 through 649, and the logged fixed step must be 0.01 seconds. No other rows may be counted. The report includes the mean and nearest-rank p95 of these rows' `frame_ms` for diagnostics, not GPU timings. `matched_frame_ms` separately reports count, mean and nearest-rank p95 for the 256 rows at offsets 64 through 319 in every mode.
 
 Control permits no R4CAP or R4DRAW records. Queries requires one qualified `r4_log.py` PiP-window session and exactly one PiP/main pair on each of the 256 engine frames starting 64 frames after the marker. Draw requires one complete `overlap/r4_draw.py` block on that same first capture frame. Conflicting capture types, extra sessions or alignment records are rejected. These checks do not prove independent GPU submission coverage.
+
+
+CPU mode requires exactly one whitespace-delimited decimal QPC record sequence:
+
+```text
+R4CPU begin <firstFrame> <frequency>
+R4CPU view <frame> <pip|main> <begin> <static0> <static1> <dynamic0> <dynamic1> <light0> <light1> <sync|apply> <rain0> <rain1> <sync|apply|off> <sun0> <sun1> <end>
+R4CPU present <frame> <start> <end>
+R4CPU end <lastFrame> 256
+```
+
+The view and present records repeat for 256 consecutive frames at marker offsets 64–319, with PiP then main then Present for each frame. Frequency is positive; ticks and frequency fit nonnegative signed 64-bit integers. Ticks are nondecreasing across all active spans, views, Presents and frames. A disabled sun uses `off 0 0`; PiP cannot use `apply`. Errors, missing, extra or reordered records and other capture types reject the run. R4CPU records are rejected in other modes.
+
+The CPU capture reports call count, mean and nearest-rank p95 in milliseconds per view for the full view, static, dynamic, light by mode, rain and enabled sun by mode, plus Present CPU. These are CPU-side elapsed intervals; they do not attribute GPU latency.

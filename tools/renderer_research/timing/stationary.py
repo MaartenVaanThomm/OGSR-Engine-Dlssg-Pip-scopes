@@ -15,7 +15,7 @@ DRAW_PATH = Path(__file__).resolve().parent.parent / 'overlap' / 'r4_draw.py'
 spec = importlib.util.spec_from_file_location('r4_draw', DRAW_PATH)
 r4_draw = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(r4_draw)
-TOKEN = re.compile(r'(?<!\w)(R4ALIGN|R4CAP|R4DRAW)(?=\s|$)')
+TOKEN = re.compile(r'(?<!\w)(R4ALIGN|R4CAP|R4DRAW|R4CPU)(?=\s|$)')
 UINT = re.compile(r'[0-9]+\Z', re.ASCII)
 
 
@@ -31,8 +31,65 @@ def uint(value, name):
     return result
 
 
+def stats(values):
+    ordered = sorted(values)
+    return {'count': len(values), 'mean_ms': sum(values) / len(values),
+            'p95_ms': ordered[math.ceil(.95 * len(ordered)) - 1]}
+
+
+def cpu_capture(records, first):
+    require(len(records) == 770, 'invalid R4CPU record count')
+    begin = records[0].split()
+    require(len(begin) == 4 and begin[:2] == ['R4CPU', 'begin'], 'invalid R4CPU begin')
+    require(uint(begin[2], 'CPU first frame') == first, 'R4CPU first frame mismatch')
+    def tick(value):
+        require(UINT.fullmatch(value) is not None, 'invalid CPU tick')
+        result = int(value)
+        require(result <= 2**63 - 1, 'CPU tick out of range')
+        return result
+    frequency = tick(begin[3])
+    require(frequency > 0, 'invalid CPU frequency')
+    require(records[-1].split() == ['R4CPU', 'end', str(first + 255), '256'], 'invalid R4CPU end')
+    values = {view: {} for view in ('pip', 'main')}
+    present = []
+    previous = 0
+    for i in range(256):
+        frame = first + i
+        for j, view in enumerate(('pip', 'main')):
+            parts = records[1 + 3*i + j].split()
+            require(len(parts) == 18 and parts[:4] == ['R4CPU', 'view', str(frame), view], 'invalid R4CPU view')
+            require(parts[11] in ('sync', 'apply') and parts[14] in ('sync', 'apply', 'off'), 'invalid CPU mode')
+            require(view != 'pip' or (parts[11] != 'apply' and parts[14] != 'apply'), 'PiP apply is invalid')
+            raw = parts[4:11] + parts[12:14] + parts[15:18]
+            ticks = [tick(x) for x in raw]
+            if parts[14] == 'off':
+                require(ticks[9:11] == [0, 0], 'disabled sun must have zero ticks')
+                timeline = ticks[:9] + ticks[11:]
+            else:
+                timeline = ticks
+            require(previous <= timeline[0] and all(a <= b for a, b in zip(timeline, timeline[1:])), 'CPU ticks out of order')
+            previous = timeline[-1]
+            spans = [('view', ticks[0], ticks[11]), ('static', ticks[1], ticks[2]),
+                     ('dynamic', ticks[3], ticks[4]), ('light_' + parts[11], ticks[5], ticks[6]),
+                     ('rain', ticks[7], ticks[8])]
+            if parts[14] != 'off':
+                spans.append(('sun_' + parts[14], ticks[9], ticks[10]))
+            for name, start, end in spans:
+                values[view].setdefault(name, []).append((end - start) * 1000 / frequency)
+        parts = records[3 + 3*i].split()
+        require(len(parts) == 5 and parts[:3] == ['R4CPU', 'present', str(frame)], 'invalid R4CPU present')
+        start, end = map(tick, parts[3:])
+        require(previous <= start <= end, 'CPU ticks out of order')
+        previous = end
+        present.append((end - start) * 1000 / frequency)
+    return {'frequency_hz': frequency,
+            'views': {view: {name: stats(samples) for name, samples in spans.items()}
+                      for view, spans in values.items()},
+            'present_cpu': stats(present)}
+
+
 def validate(lines, rows, mode, csv_path):
-    require(mode in ('control', 'queries', 'draw'), 'invalid mode')
+    require(mode in ('control', 'queries', 'draw', 'cpu'), 'invalid mode')
     require(rows, 'empty CSV')
     required = {'seg', 'pip', 'frame_ms', 'aimed', 'counted', 'snap_ok', 'pip_ran',
                 'replay_frame', 'seg_name', 'marker', 'flash', 'zoomed', 'last_sample', 'engine_frame'}
@@ -53,6 +110,7 @@ def validate(lines, rows, mode, csv_path):
     start, end = starts[0], ends[0]
     require(end == start + 400, 'still segment must contain exactly 400 consecutive rows')
     segment = rows[start:end]
+    require([int(row['replay_frame']) for row in segment] == list(range(250, 650)), 'still replay frames must be 250..649')
     require(all(row['seg'] == '0' and row['seg_name'] == 'still' and row['counted'] == '1'
                 and all(row[name] == '1' for name in ('aimed', 'snap_ok', 'pip', 'pip_ran', 'zoomed'))
                 and row['flash'] == row['last_sample'] == '0' for row in segment), 'invalid still row')
@@ -68,7 +126,7 @@ def validate(lines, rows, mode, csv_path):
         times.append(value)
     frame = int(segment[0]['engine_frame'])
     require(frame + 319 < 2**32, 'capture frame out of range')
-    records = {'R4ALIGN': [], 'R4CAP': [], 'R4DRAW': []}
+    records = {'R4ALIGN': [], 'R4CAP': [], 'R4DRAW': [], 'R4CPU': []}
     for line in lines:
         matches = list(TOKEN.finditer(line))
         require(len(matches) <= 1, 'multiple R4 records on one line')
@@ -91,10 +149,17 @@ def validate(lines, rows, mode, csv_path):
     require(norm(bench_start[0][3]) == norm(finished[0][7]) == norm(csv_path), 'bench CSV path mismatch')
     require(norm(starts_log[0][2]) == norm(done[0][2]), 'replay CSV path mismatch')
     require(bench_start[0][1] == finished[0][6], 'replay tag mismatch')
+    try:
+        fixed_dt = float(bench_start[0][2])
+    except ValueError as exc:
+        raise ValueError('invalid fixed_dt') from exc
+    require(fixed_dt == 0.01, 'fixed_dt must be 0.01')
     markers = events(r'immersion_replay: marker (\S+) frame=([0-9]+)$')
     require(sum('immersion_replay: marker ' in line for line in lines) == 2, 'extra or malformed replay marker log')
     require([(m[1], int(m[2])) for m in markers] == [('seg:still', int(rows[start]['replay_frame'])), ('seg_end', int(rows[end]['replay_frame']))], 'replay marker logs mismatch')
     capture = None
+    if mode != 'cpu':
+        require(not records['R4CPU'], 'unexpected R4CPU records')
     if mode == 'control':
         require(not records['R4CAP'] and not records['R4DRAW'], 'control has capture records')
     elif mode == 'queries':
@@ -107,23 +172,26 @@ def validate(lines, rows, mode, csv_path):
         samples = [r4_log.parse_record(line[len('R4CAP '):])[1] for line in records['R4CAP'] if line.startswith('R4CAP sample ')]
         keys = {(s['frame'], s['view']) for s in samples}
         require(len(samples) == 512 and keys == {(f, view) for f in range(frame + 64, frame + 320) for view in ('pip', 'main')}, 'R4CAP must cover 256 paired aligned frames')
-    else:
+    elif mode == 'draw':
         require(not records['R4CAP'], 'draw has query records')
         _, capture = r4_draw.convert(lines)
         require(all(pair['frame_id'] == frame + 64 for pair in capture['pairs']), 'R4DRAW frame mismatch')
+    else:
+        require(not records['R4CAP'] and not records['R4DRAW'], 'cpu has capture records')
+        capture = cpu_capture(records['R4CPU'], frame + 64)
     ordered = sorted(times)
     return {'qualified': True, 'mode': mode, 'rows': len(rows), 'counted': len(segment),
             'start_engine_frame': frame, 'start_replay_frame': int(segment[0]['replay_frame']),
             'capture_start_engine_frame': frame + 64 if mode != 'control' else None,
             'frame_ms_mean': sum(times) / len(times), 'frame_ms_p95': ordered[math.ceil(.95 * len(ordered)) - 1],
-            'capture': capture}
+            'matched_frame_ms': stats(times[64:320]), 'capture': capture}
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('log', type=Path)
     parser.add_argument('bench_csv', type=Path)
-    parser.add_argument('--mode', required=True, choices=('control', 'queries', 'draw'))
+    parser.add_argument('--mode', required=True, choices=('control', 'queries', 'draw', 'cpu'))
     args = parser.parse_args(argv)
     try:
         with args.log.open(encoding='utf-8-sig', errors='replace') as stream:

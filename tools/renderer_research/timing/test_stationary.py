@@ -11,13 +11,13 @@ def fixture():
         inside = i < 400
         rows.append(dict(seg='0' if inside else '-1', pip='1', frame_ms='10', aimed='1',
                          counted='1' if inside else '0', snap_ok='1', pip_ran='1',
-                         replay_frame=str(i + 10), engine_frame=str(i + 1000),
+                         replay_frame=str(i + 250), engine_frame=str(i + 1000),
                          seg_name='still' if inside else '', marker='seg:still' if i == 0 else 'seg_end' if i == 400 else '',
                          flash='0', zoomed='1', last_sample='1' if i == 401 else '0'))
     lines = ['immersion_replay: start c:\\test.imr csv=c:\\replay.csv',
              '[pip_bench] replay started tag=test fixed_dt=0.010000 csv=c:\\bench.csv',
-             'immersion_replay: marker seg:still frame=10', 'R4ALIGN start 1000',
-             'immersion_replay: marker seg_end frame=410',
+             'immersion_replay: marker seg:still frame=250', 'R4ALIGN start 1000',
+             'immersion_replay: marker seg_end frame=650',
              '[pip_bench] replay finished reason=replay_done completed=1 csv_ok=1 rows=402 counted=400 tag=test csv=c:\\bench.csv',
              'immersion_replay: done frames=402 csv=c:\\replay.csv']
     return lines, rows
@@ -37,17 +37,71 @@ def draw():
             'R4DRAW scope main static 0', 'R4DRAW scope main dynamic 0', 'R4DRAW end 1064 0']
 
 
+def cpu():
+    lines = ['R4CPU begin 1064 1000']
+    for i in range(256):
+        frame, t = 1064 + i, 100 * i
+        for view in ('pip', 'main'):
+            mode = 'sync' if view == 'pip' else 'apply'
+            lines.append(f'R4CPU view {frame} {view} {t} {t+1} {t+2} {t+3} {t+4} {t+5} {t+6} {mode} {t+7} {t+8} {mode} {t+9} {t+10} {t+11}')
+            t += 20
+        lines.append(f'R4CPU present {frame} {t} {t+1}')
+    return lines + ['R4CPU end 1319 256']
+
+
 class StationaryTests(unittest.TestCase):
     def check(self, lines, rows, mode='control'):
         return stationary.validate(lines, rows, mode, r'c:\bench.csv')
 
     def test_valid_modes(self):
         lines, rows = fixture()
-        for mode, extra in [('control', []), ('queries', queries()), ('draw', draw())]:
+        for mode, extra in [('control', []), ('queries', queries()), ('draw', draw()), ('cpu', cpu())]:
             with self.subTest(mode=mode):
                 report = self.check(lines + extra, rows, mode)
                 self.assertEqual(report['counted'], 400)
                 self.assertEqual(report['frame_ms_p95'], 10)
+
+    def test_cpu_statistics_and_matched_window(self):
+        lines, rows = fixture()
+        for row in rows[64:320]:
+            row['frame_ms'] = '20'
+        report = self.check(lines + cpu(), rows, 'cpu')
+        self.assertEqual(report['matched_frame_ms'], {'count': 256, 'mean_ms': 20, 'p95_ms': 20})
+        self.assertEqual(report['capture']['views']['main']['light_apply']['count'], 256)
+        self.assertEqual(report['capture']['present_cpu']['mean_ms'], 1)
+
+    def test_cpu_rejections(self):
+        lines, rows = fixture()
+        good = cpu()
+        cases = [good[:-1], good + ['R4CPU error bad'],
+                 [good[0].replace('1000', '0')] + good[1:],
+                 good[:1] + [good[1].replace('pip', 'main')] + good[2:],
+                 good[:1] + [good[1].replace('sync', 'apply', 1)] + good[2:],
+                 good[:1] + [good[1].replace(' 0 1 2 ', ' -1 1 2 ')] + good[2:],
+                 good[:1] + [good[1].replace(' 0 1 2 ', ' 9223372036854775808 1 2 ')] + good[2:],
+                 good[:2] + [good[2].replace(' 20 21 ', ' 1 21 ')] + good[3:],
+                 good + draw(), good + queries()]
+        for records in cases:
+            with self.subTest(records=records[:2]), self.assertRaises(ValueError):
+                self.check(lines + records, rows, 'cpu')
+        for mode, extra in [('control', []), ('draw', draw()), ('queries', queries())]:
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                self.check(lines + extra + good, rows, mode)
+        off = good.copy()
+        off[1] = 'R4CPU view 1064 pip 0 1 2 3 4 5 6 sync 7 8 off 0 0 11'
+        self.check(lines + off, rows, 'cpu')
+        off[1] = off[1].replace('off 0 0', 'off 9 10')
+        with self.assertRaises(ValueError):
+            self.check(lines + off, rows, 'cpu')
+
+    def test_pinned_scenario(self):
+        lines, rows = fixture()
+        with self.assertRaises(ValueError):
+            self.check([line.replace('0.010000', '0.016667') for line in lines], rows)
+        for row in rows:
+            row['replay_frame'] = str(int(row['replay_frame']) + 1)
+        with self.assertRaises(ValueError):
+            self.check(lines, rows)
 
     def test_rows_rejected(self):
         lines, original = fixture()
@@ -70,7 +124,7 @@ class StationaryTests(unittest.TestCase):
         cases = [lines + ['R4ALIGN start 1000'], [x for x in lines if not x.startswith('R4ALIGN')],
                  lines + ['R4ALIGN nope'], lines + ['immersion_replay: error bad'],
                  [x.replace('counted=400', 'counted=399') for x in lines],
-                 [x.replace('frame=410', 'frame=409') for x in lines], lines + draw()]
+                 [x.replace('frame=650', 'frame=409') for x in lines], lines + draw()]
         for case in cases:
             with self.subTest(case=case[-1]), self.assertRaises(ValueError):
                 self.check(case, rows)
