@@ -94,3 +94,18 @@ Use the [timing contract and tests](../../tools/renderer_research/timing/README.
 - For each parent, check that the durations of its immediate children plus its uncovered ticks equal its duration. Keep the parent in the report for orientation. Never add it again when summing its descendants.
 
 The December CSVs contain converted nanoseconds and lack logical frame IDs and query status. They can supply realistic interval shapes for arithmetic tests. Synthetic keys or clock metadata assigned during those tests provide no evidence of real frame alignment or query health.
+
+## Pairing main and PiP submissions
+
+Use the [overlap analyzer](../../tools/renderer_research/overlap/README.md) for paired submission counts. [Decision 0006](decisions/0006-overlap.md) separates shared objects from matching draws. The following capture points refer to the same historical optimization revision as the timing table. Check them again on the accepted build.
+
+| Source under ogsr_engine/Layers | Producer responsibility |
+| --- | --- |
+| xrRenderPC_R4/r2_R_calculate.cpp:789–881 | Carry the frame key through PiP culling, the inner render, context resets and projection restoration. Preserve the actual invocation IDs. Pair by scheduler identity even when PiP renders first. |
+| xrRender/r__dsgraph_build.cpp:457–469 and 536–554 | Record candidate identity before dynamic and static LOD selection if measuring broad visibility. Keep these records separate from submissions. |
+| xrRender/r__dsgraph_render.cpp:76–82 and 163–190 | Carry instance identity and the selected pass and material into the visual render call. Resolve the actual geometry including LOD and submesh at emission. An object pointer alone can be recycled. Use a generation or a capture-local instance ID. |
+| xrRenderDX10/dx10R_Backend_Runtime.h:317–329, 361 and 384 | Count calls after early exits. Count an instanced call once. If several objects share one call, record a fallback until the schema supports instance lists. Reconcile deferred work at playback, excluding discarded lists and counting repeated executions. |
+
+Assign invocation IDs from one namespace across both views within the frame. If timing keys use separate per-view counters, map the full timing key to a unique invocation ID before pairing. Reserve an out-of-band numeric ID for unknown fields on fallback records and keep the reason explicit. Exclude these placeholders from eligible records.
+
+For a first capture, restrict pairing to the same opaque pass family on both views. Retain the complete submission ledger separately. Check scheduled pairs against the export to detect a missing pair, then check each side against independent call counts. Include unmatched views in coverage reporting. Never manufacture an empty PiP list for an invocation that did not run.

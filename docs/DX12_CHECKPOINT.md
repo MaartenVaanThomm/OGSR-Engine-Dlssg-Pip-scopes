@@ -159,6 +159,16 @@ Two independent checks exercised the API.
 
 This checks arithmetic and matching with [synthetic metadata](renderer/PHASE_1A.md#offline-interval-validation). Real query health, scheduling and attribution still need a live capture. The PiP checkpoint still lists visual acceptance as pending. No new milestone was earned.
 
+## Phase 1A view overlap
+
+**Implementation — GPT-6.1 Terra (Codex)** · **Verification and capture design — GPT-6.3 Astra (Codex)**
+
+All 31 offline Python tests passed, including six for overlap. The [overlap analyzer](../tools/renderer_research/overlap/README.md) compares explicitly paired submissions. [Decision 0006](renderer/decisions/0006-overlap.md) explains the two counts. The [capture guide](renderer/PHASE_1A.md#pairing-main-and-pip-submissions) maps identity, LOD choice and draw emission to the historical R4 source.
+
+For the independent control, generate all lists of length zero through three over five records. Start with an eligible (object, mesh, material) triple of (1,1,1). Add three variants changing one field at a time to 2, then a fallback with the original triple. For each of the 156 × 156 list pairs, remove one matching PiP occurrence per eligible main draw. Count each common eligible object once and check unmatched draws and fallbacks separately. All 24,336 cases agreed with the analyzer.
+
+This measures synthetic accounting only. Real overlap, pre-LOD candidate counts, copy volume and the cost of preparing shared objects remain unknown. The PiP optimization checkpoint still lists visual acceptance as pending. The next milestone requires the live control.
+
 ## Resume
 
 The synthetic correctness work is complete for this profile. Follow the [autotest plan](DX12_RESEARCH_PLAN.md#renderer-autotests) after the PiP baseline is accepted. Reserve the game and hardware with the PiP owner, pin the harness and build inputs, then qualify stationary D3D11 A/A before comparing renderers. Real scene capture, backend choice, cross-API hardware parity and performance remain open. No R4 hooks or game runs in this phase.

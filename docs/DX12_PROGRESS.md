@@ -8,7 +8,7 @@
 
 The first runnable DX12 build is planned for [optional Phase 4B, milestone 3](DX12_RESEARCH_PLAN.md#4b-optional-in-engine-trial). If approved, it will run one complete scene in the engine. Phase 5 decides whether to fund a full game build. So far, only standalone synthetic tests have passed on WARP and an RTX 3090. Game performance remains unmeasured.
 
-[GPU timing checks](DX12_CHECKPOINT.md#phase-1a-interval-validation) [Slow PiP views](renderer/PHASE_1A.md#slow-pip-views-in-the-historical-control) [22/22 tests passed](DX12_CHECKPOINT.md#offline-tool-review) [1,024 frames on RTX 3090](DX12_CHECKPOINT.md#d3d12-hardware-replay-at-698bd4cc9)
+[View overlap checks](DX12_CHECKPOINT.md#phase-1a-view-overlap) [GPU timing checks](DX12_CHECKPOINT.md#phase-1a-interval-validation) [Slow PiP views](renderer/PHASE_1A.md#slow-pip-views-in-the-historical-control) [22/22 tests passed](DX12_CHECKPOINT.md#offline-tool-review) [1,024 frames on RTX 3090](DX12_CHECKPOINT.md#d3d12-hardware-replay-at-698bd4cc9)
 
 ## How to read the chart
 
