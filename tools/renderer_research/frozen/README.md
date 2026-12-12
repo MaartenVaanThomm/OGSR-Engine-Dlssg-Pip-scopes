@@ -305,3 +305,25 @@ the debug queue before clearing it. The final queue report also runs after
 exceptions, including intentional comparison failures. For a negative control,
 verify the intended stage and failure reason, the fence number and a clean
 final queue. Never mix validation timings with performance measurements.
+
+### Finding an observable range
+
+Set `OGSR_FREEZE_SURVEY=1` on a separate stationary static capture with
+ordinal 0 and count 1. Select the view exactly as for a frozen static draw.
+The diagnostic replaces archive writing with one occlusion query per
+eligible issued draw, capped at 4096. After submission it flushes once
+and waits up to ten seconds for the set. This invalidates timing. Start
+a new process without the variable to capture the actual range.
+
+Run `python -B tools/renderer_research/overlap/survey.py game.log main`
+or use `pip`. It checks frame, view, ordinal and completeness against the
+ordered legacy ledger. A fallback or zero sample count breaks a run. It
+ranks windows up to eight draws by the smallest sample count and then
+the total. A passing sample is only a candidate. Draw ordering can change
+between launches, and passing the depth test need not change a pixel.
+Check the new archive ledger, every intermediate and omission sensitivity
+against the original game before using a range.
+
+The capture accepts a single per-vertex stream at slot zero. Unused
+bindings left by earlier draws are ignored only when the actual input
+layout references no other slot. A multi-stream layout is unsupported.
