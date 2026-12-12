@@ -1,0 +1,154 @@
+{
+  "frequency_hz": 1000000,
+  "disjoint": false,
+  "dropped_records": 0,
+  "expected_views": [
+    {
+      "key": {
+        "frame": 42,
+        "view": "pip",
+        "invocation": 1
+      },
+      "root": {
+        "id": "Render",
+        "children": [
+          {
+            "id": "gbuffer",
+            "children": []
+          },
+          {
+            "id": "gap",
+            "children": [
+              {
+                "id": "lod",
+                "children": []
+              },
+              {
+                "id": "copy",
+                "children": []
+              },
+              {
+                "id": "sun",
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "lights",
+            "children": []
+          },
+          {
+            "id": "combine",
+            "children": []
+          }
+        ]
+      }
+    }
+  ],
+  "observed_views": [
+    {
+      "key": {
+        "frame": 42,
+        "view": "pip",
+        "invocation": 1
+      },
+      "root": {
+        "id": "Render",
+        "key": {
+          "frame": 42,
+          "view": "pip",
+          "invocation": 1
+        },
+        "status": "enabled",
+        "start": 0,
+        "end": 1000,
+        "children": [
+          {
+            "id": "gbuffer",
+            "key": {
+              "frame": 42,
+              "view": "pip",
+              "invocation": 1
+            },
+            "status": "enabled",
+            "start": 20,
+            "end": 200,
+            "children": []
+          },
+          {
+            "id": "gap",
+            "key": {
+              "frame": 42,
+              "view": "pip",
+              "invocation": 1
+            },
+            "status": "enabled",
+            "start": 200,
+            "end": 600,
+            "children": [
+              {
+                "id": "lod",
+                "key": {
+                  "frame": 42,
+                  "view": "pip",
+                  "invocation": 1
+                },
+                "status": "enabled",
+                "start": 210,
+                "end": 300,
+                "children": []
+              },
+              {
+                "id": "copy",
+                "key": {
+                  "frame": 42,
+                  "view": "pip",
+                  "invocation": 1
+                },
+                "status": "disabled",
+                "reason": "not needed",
+                "children": []
+              },
+              {
+                "id": "sun",
+                "key": {
+                  "frame": 42,
+                  "view": "pip",
+                  "invocation": 1
+                },
+                "status": "enabled",
+                "start": 400,
+                "end": 550,
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "lights",
+            "key": {
+              "frame": 42,
+              "view": "pip",
+              "invocation": 1
+            },
+            "status": "enabled",
+            "start": 600,
+            "end": 800,
+            "children": []
+          },
+          {
+            "id": "combine",
+            "key": {
+              "frame": 42,
+              "view": "pip",
+              "invocation": 1
+            },
+            "status": "enabled",
+            "start": 820,
+            "end": 980,
+            "children": []
+          }
+        ]
+      }
+    }
+  ]
+}
