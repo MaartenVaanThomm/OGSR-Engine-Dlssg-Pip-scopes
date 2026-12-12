@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "r4_draw_capture.h"
+#include "../../Include/r4_stationary.h"
 
 #if defined(NDEBUG) && defined(_WIN64)
 #include <cctype>
@@ -20,7 +21,7 @@ Record records[maxRecords];
 Scope scopes[4];
 // Tables contain a record index plus one. Separate tables give separate ID spaces.
 unsigned tables[5][tableSize], ids[5][maxRecords], nextIds[5];
-bool checked, enabled, done, active, inView, inGraph, inLeaf, mainView;
+bool checked, enabled, done, active, inView, inGraph, inLeaf, mainView, stationaryMode;
 unsigned pipCount, captureFrame, scopeCount, recordCount;
 const void *leafVisual, *leafPass;
 unsigned leafPassIndex;
@@ -48,6 +49,7 @@ void init() {
     checked = true;
     if (!hasSwitch("-r4_draw_capture")) return;
     if (hasSwitch("-r4_capture")) { fail("capture_conflict"); return; }
+    stationaryMode = hasSwitch("-r4_stationary");
     enabled = true;
 }
 void add(const Record& record) {
@@ -118,7 +120,10 @@ void begin(unsigned frame, bool pip) {
         if (!inView && scopeCount == 2 && !pip && frame == captureFrame) { inView = mainView = true; return; }
         fail("interrupted_frame"); return;
     }
-    if (!pip || ++pipCount < 60) return;
+    if (!pip) return;
+    if (stationaryMode) {
+        if (!r4_stationary::startFrame || frame != r4_stationary::startFrame + 64u) return;
+    } else if (++pipCount < 60) return;
     active = inView = true; mainView = false;
     captureFrame = frame; scopeCount = recordCount = 0;
     std::memset(scopes, 0, sizeof(scopes));
@@ -192,6 +197,7 @@ void shutdown() {
     if (active) fail("interrupted_frame");
     if (errorReason) Msg("R4DRAW error %s", errorReason);
     checked = enabled = done = active = inView = inGraph = inLeaf = mainView = false;
+    stationaryMode = false;
     pipCount = captureFrame = scopeCount = recordCount = 0;
     errorReason = nullptr;
 }

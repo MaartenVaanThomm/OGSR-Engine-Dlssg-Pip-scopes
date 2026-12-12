@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "HW.h"
 #include "r4_capture.h"
+#include "r4_draw_capture.h"
+#include "r4_stationary.h"
 #include <d3d11sdklayers.h>
 #include <wrl/client.h>
 #include <windows.h>
@@ -35,10 +37,11 @@ static void require_line(const char* text) { require(count(text) == 1, text); }
 
 int main(int argc, char** argv) {
     const std::string mode = argc == 2 ? argv[1] : "";
-    require(argc == 1 || (argc == 2 && (mode == "--negative" || mode == "--window" || mode == "--interrupted")),
-        "usage: adapter_test [--negative|--window|--interrupted]");
+    require(argc == 1 || (argc == 2 && (mode == "--negative" || mode == "--window" || mode == "--interrupted" || mode == "--stationary")),
+        "usage: adapter_test [--negative|--window|--interrupted|--stationary]");
     const bool negative = mode == "--negative";
-    const bool window = mode == "--window" || mode == "--interrupted";
+    const bool stationary = mode == "--stationary";
+    const bool window = mode == "--window" || mode == "--interrupted" || stationary;
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11DeviceContext> context;
     D3D_FEATURE_LEVEL level{};
@@ -56,7 +59,7 @@ int main(int argc, char** argv) {
     Core.Params = "-r4_capture_pip_window";
     r4capture::begin(4, true); r4capture::shutdown();
     require(lines.empty(), "window switch alone must not enable capture");
-    Core.Params = window ? "-r4_capture -r4_capture_pip_window" : "-other -r4_capture -next";
+    Core.Params = stationary ? "-r4_capture -r4_capture_pip_window -r4_stationary" : window ? "-r4_capture -r4_capture_pip_window" : "-other -r4_capture -next";
 
     D3D11_TEXTURE2D_DESC desc{};
     desc.Width = 64; desc.Height = 64; desc.MipLevels = 1; desc.ArraySize = 1;
@@ -96,7 +99,14 @@ int main(int argc, char** argv) {
     if (window) {
         view(1, false); r4capture::endFrame();
         require(lines.empty(), "main before first PiP must be ignored");
-        const unsigned frames = mode == "--window" ? 256 : 3;
+        if (stationary) {
+            view(100, true); view(100, false); r4capture::endFrame();
+            r4_stationary::startFrame = 36;
+            for (unsigned frame = 37; frame < 100; ++frame) { view(frame, true); view(frame, false); r4capture::endFrame(); }
+            view(100, false); r4capture::endFrame();
+            require(lines.empty(), "stationary gate ignores unset marker, earlier PiPs and target main");
+        }
+        const unsigned frames = mode == "--interrupted" ? 3 : 256;
         for (unsigned i = 0; i < frames; ++i) {
             const unsigned frame = 100 + i;
             const size_t start = lines.size();
@@ -116,7 +126,7 @@ int main(int argc, char** argv) {
             }
             require(pipIndex < mainIndex && mainIndex < lines.size(), "PiP sample precedes main sample");
         }
-        if (mode == "--window") {
+        if (mode != "--interrupted") {
             require_line("R4CAP summary pending_estimate=0 dropped=0 invalid=0 errors=0 cancelled=0 skipped=256");
             require(count("R4CAP summary ") == 1, "exactly one window summary");
             const size_t afterWindow = lines.size();
@@ -159,6 +169,30 @@ int main(int argc, char** argv) {
     require_line(negative ? "R4CAP summary pending_estimate=0 dropped=0 invalid=0 errors=0 cancelled=1 skipped=1" :
                             "R4CAP summary pending_estimate=0 dropped=0 invalid=0 errors=0 cancelled=0 skipped=1");
     if (negative) require_line("R4CAP event reason=cancelled frame=9");
+    }
+    if (stationary) {
+        lines.clear();
+        Core.Params = "-r4_draw_capture -r4_stationary";
+        r4_stationary::startFrame = 0;
+        r4draw::begin(100, true); r4draw::endFrame();
+        r4_stationary::startFrame = 36;
+        for (unsigned frame = 37; frame < 100; ++frame) { r4draw::begin(frame, true); r4draw::endFrame(); }
+        r4draw::begin(100, false); r4draw::endFrame();
+        require(lines.empty(), "draw gate ignores unset marker, earlier PiPs and target main");
+        r4draw::begin(100, true);
+        for (int v = 0; v < 2; ++v) {
+            if (v) r4draw::begin(100, false);
+            r4draw::graph(false); r4draw::endGraph();
+            r4draw::graph(true); r4draw::endGraph(); r4draw::finish();
+        }
+        r4draw::endFrame();
+        require_line("R4DRAW begin 100"); require_line("R4DRAW end 100 0");
+        r4draw::shutdown(); lines.clear();
+        r4draw::begin(101, true); r4draw::endFrame(); r4draw::shutdown();
+        require(lines.empty(), "draw gate must not start late");
+        Core.Params = "-r4_capture -r4_capture_pip_window -r4_stationary";
+        view(101, true); view(101, false); r4capture::endFrame(); r4capture::shutdown();
+        require(lines.empty(), "window gate must not start late");
     }
     for (UINT64 i = 0; i < info->GetNumStoredMessagesAllowedByRetrievalFilter(); ++i) {
         SIZE_T size = 0; info->GetMessage(i, nullptr, &size);

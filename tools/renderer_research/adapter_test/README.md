@@ -1,6 +1,6 @@
 # R4 capture adapter WARP harness
 
-Builds the actual `r4_capture.cpp` with the real capture header, query collector and copy accounting code. CMake copies the adapter into a build-tree mirror so its relative includes resolve to copied headers and stub engine headers; no production files are changed. This targets Windows x64, C++17 and the D3D11 debug layer. Install the Windows Graphics Tools optional feature for the debug layer.
+Builds the actual `r4_capture.cpp` and `r4_draw_capture.cpp` with the real capture header, query collector and copy accounting code. CMake copies the adapter into a build-tree mirror so its relative includes resolve to copied headers and stub engine headers; no production files are changed. This targets Windows x64, C++17 and the D3D11 debug layer. Install the Windows Graphics Tools optional feature for the debug layer.
 
 From the repository root, using a VS 2022 developer environment:
 
@@ -11,11 +11,14 @@ cmake --build build/adapter_test --config Release
 .\build\adapter_test\Release\adapter_test.exe --negative
 .\build\adapter_test\Release\adapter_test.exe --window
 .\build\adapter_test\Release\adapter_test.exe --interrupted
+.\build\adapter_test\Release\adapter_test.exe --stationary
 ctest --test-dir build/adapter_test -C Release --output-on-failure
 ```
 
-The default run checks switch token boundaries, one paired PiP/main frame and one main-only frame, actual WARP depth copies between markers 2 and 3, marker queries, bounded polling, accounting and D3D11 debug errors. The negative run cancels an incomplete capture before the same successful sequence. The window run checks the window switch alone, ignored main frames before PiP, 256 paired frames with a harness-only flush and bounded drain per frame, one clean summary with 256 skipped copies, and an ignored 257th frame. The interrupted run shuts down after three drained pairs, checks the incomplete event and invalid summary, and verifies state resets across subsequent sessions. CTest registers all four modes as serial tests. Adapter records go unchanged to stdout; failures and debug errors go to stderr, with a nonzero exit code. The debug info queue is checked for corruption and error severity.
+The default run checks switch token boundaries, one paired PiP/main frame and one main-only frame, actual WARP depth copies between markers 2 and 3, marker queries, bounded polling, accounting and D3D11 debug errors. The negative run cancels an incomplete capture before the same successful sequence. The window run checks the window switch alone, ignored main frames before PiP, 256 paired frames with a harness-only flush and bounded drain per frame, one clean summary with 256 skipped copies, and an ignored 257th frame. The interrupted run shuts down after three drained pairs, checks the incomplete event and invalid summary, and verifies state resets across subsequent sessions. The stationary run simulates an unset marker, earlier PiPs, the target main view, and the target PiP at `startFrame + 64`; it verifies 256 paired window samples, a draw-capture pair, and no late start after a missed target. The harness supplies its own marker header. CTest registers all five modes as serial tests. Adapter records go unchanged to stdout; failures and debug errors go to stderr, with a nonzero exit code. The debug info queue is checked for corruption and error severity.
 
 WARP validates this isolated D3D11 path, not in-game hook placement, hardware-driver behavior, independent copy submission counting, or rendering output. Query availability and timestamp resolution depend on the platform. Release is required because the production adapter is compiled out in debug builds. Build verification only; graphics execution is a separate step.
 
 Implementation: OpenAI gpt-6.1-terra (Codex).
+
+With the exact `-r4_stationary` switch, `-r4_capture -r4_capture_pip_window` starts its 256-attempt window only on a PiP at unsigned `startFrame + 64`, provided `startFrame` is nonzero. Separately, `-r4_draw_capture -r4_stationary` starts its single pair on the same condition. If that PiP is missed, neither starts later. Without the switch, existing capture behavior is unchanged.

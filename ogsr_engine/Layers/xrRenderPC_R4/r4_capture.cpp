@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "r4_capture.h"
+#include "../../Include/r4_stationary.h"
 
 #if defined(NDEBUG) && defined(_WIN64)
 #include "../xrRender/HW.h"
@@ -21,7 +22,7 @@ struct Copies {
 std::unique_ptr<Collector> collector;
 bool checked = false, enabled = false, recording = false, waitingMain = false, inView = false, droppedPair = false;
 bool switchesChecked = false, captureSwitch = false, windowMode = false, windowStarted = false, windowDone = false;
-bool windowHasFrame = false, suppressMain = false;
+bool windowHasFrame = false, suppressMain = false, stationaryMode = false;
 unsigned windowFrame = 0, windowAttempts = 0;
 constexpr unsigned windowSize = 256;
 unsigned currentFrame = 0, nextMarker = 0;
@@ -113,9 +114,11 @@ void begin(unsigned frame, bool pip) {
         switchesChecked = true;
         captureSwitch = hasSwitch("-r4_capture");
         windowMode = captureSwitch && hasSwitch("-r4_capture_pip_window");
+        stationaryMode = windowMode && hasSwitch("-r4_stationary");
     }
     if (windowMode) {
-        if (windowDone || (!windowStarted && !pip)) return;
+        if (windowDone || (!windowStarted && (!pip || (stationaryMode &&
+            (!r4_stationary::startFrame || frame != r4_stationary::startFrame + 64u))))) return;
         if (windowHasFrame && frame == windowFrame) {
             if (waitingMain && recording && !inView && !pip) {
                 // The second view belongs to the already-counted attempt.
@@ -214,7 +217,7 @@ void shutdown() {
     }
     collector.reset(); checked = enabled = recording = waitingMain = inView = droppedPair = false;
     switchesChecked = captureSwitch = windowMode = windowStarted = windowDone = false;
-    windowHasFrame = suppressMain = false; windowFrame = windowAttempts = 0;
+    windowHasFrame = suppressMain = stationaryMode = false; windowFrame = windowAttempts = 0;
     pending = dropped = invalid = errors = cancelled = skipped = 0;
 }
 }
