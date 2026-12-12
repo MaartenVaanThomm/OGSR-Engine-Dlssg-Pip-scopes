@@ -136,10 +136,10 @@ bool capture(ID3D11DeviceContext* c, UINT count, UINT start, INT base, Draw& res
     for (const auto& element : d.elements)
         if (element.slot != 0 || element.classification != D3D11_INPUT_PER_VERTEX_DATA || element.step != 0)
             return fail(e,"multi-stream or instanced input layout unsupported");
-    ComPtr<ID3D11Buffer> vb;
-    c->IAGetVertexBuffers(0,1,&vb,&d.stride,&d.vbOffset);
-    if (!vb) return fail(e,"missing vertex buffer in slot 0");
-    if (!buffer(c,vb.Get(),d.vb,e)) return false;
+    ComPtr<ID3D11Buffer> vertexBuffer;
+    c->IAGetVertexBuffers(0,1,&vertexBuffer,&d.stride,&d.vbOffset);
+    if (!vertexBuffer) return fail(e,"missing vertex buffer in slot 0");
+    if (!buffer(c,vertexBuffer.Get(),d.vb,e)) return false;
     ComPtr<ID3D11Buffer> ib; c->IAGetIndexBuffer(&ib,&d.indexFormat,&d.ibOffset);
     if(d.indexFormat!=DXGI_FORMAT_R16_UINT && d.indexFormat!=DXGI_FORMAT_R32_UINT) return fail(e,"unsupported index format");
     if(!buffer(c,ib.Get(),d.ib,e)) return false;
