@@ -44,6 +44,10 @@ struct Context
     std::vector<Snapshot> snapshots;
     std::vector<Bindings> bindings; // Owns retained references until this context is reset.
     unsigned naiveRefs = 0;
+    unsigned replayPackets = 0, groupsApplied = 0, groupsSkipped = 0, stressClears = 0;
+    unsigned previousBinding = 0, previousStride = 0, previousTopology = 0;
+    ID3D11DeviceContext* previousDevice = nullptr; // Identity only; owned by renderer.
+    bool hasPreviousReplay = false;
 };
 std::array<std::unique_ptr<Context>, R__NUM_CONTEXTS> contexts;
 std::unordered_map<IUnknown*, unsigned> objectIds;
@@ -91,6 +95,36 @@ bool compactEnabled()
         bool found = false;
         for (int i = 1; i < argc; ++i)
             if (std::wcscmp(argv[i], L"-r4_compact") == 0) found = true;
+        LocalFree(argv);
+        return found;
+    }();
+    return enabled;
+}
+bool rebindEnabled()
+{
+    static const bool enabled = [] {
+        if (!orderedEnabled()) return false;
+        int argc = 0;
+        auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        if (!argv) return false;
+        bool found = false;
+        for (int i = 1; i < argc; ++i)
+            if (std::wcscmp(argv[i], L"-r4_rebind") == 0) found = true;
+        LocalFree(argv);
+        return found;
+    }();
+    return enabled;
+}
+bool rebindStressEnabled()
+{
+    static const bool enabled = [] {
+        if (!rebindEnabled()) return false;
+        int argc = 0;
+        auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        if (!argv) return false;
+        bool found = false;
+        for (int i = 1; i < argc; ++i)
+            if (std::wcscmp(argv[i], L"-r4_rebind_stress") == 0) found = true;
         LocalFree(argv);
         return found;
     }();
@@ -170,8 +204,47 @@ bool replay(unsigned handle, unsigned context, ID3D11DeviceContext* device)
     Snapshot* s = packet(handle, context);
     if (!s || !device || !orderedEnabled()) return false;
     // This is an immediate replay at the original call site, on the original
-    // context. COM retention does not freeze resource contents: no bindings,
-    // constants or captured per-view matrices may be changed before this call.
+    // context. Retention does not freeze resource contents or constants.
+    if (rebindEnabled()) {
+        auto& bank = *contexts[context];
+        ++bank.replayPackets;
+        const bool skip = compactEnabled() && bank.hasPreviousReplay && bank.previousDevice == device &&
+            bank.previousBinding == s->bindingIndex && bank.previousStride == s->stride &&
+            bank.previousTopology == s->topology;
+        if (skip) {
+            ++bank.groupsSkipped;
+        } else {
+            const UINT offset = 0;
+            if (rebindStressEnabled()) {
+                ID3D11Buffer* nullBuffer = nullptr;
+                const UINT zero = 0;
+                device->IASetVertexBuffers(0, 1, &nullBuffer, &zero, &zero);
+                device->IASetIndexBuffer(nullptr, DXGI_FORMAT_R16_UINT, 0);
+                device->IASetInputLayout(nullptr);
+                device->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_UNDEFINED);
+                device->VSSetShader(nullptr, nullptr, 0);
+                device->PSSetShader(nullptr, nullptr, 0);
+                device->GSSetShader(nullptr, nullptr, 0);
+                ++bank.stressClears;
+            }
+            const auto& b = bank.bindings[s->bindingIndex];
+            ID3D11Buffer* vb = b.vb.Get();
+            const UINT stride = s->stride;
+            device->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
+            device->IASetIndexBuffer(b.ib.Get(), DXGI_FORMAT_R16_UINT, 0);
+            device->IASetInputLayout(b.layout.Get());
+            device->IASetPrimitiveTopology(static_cast<D3D11_PRIMITIVE_TOPOLOGY>(s->topology));
+            device->VSSetShader(b.vs.Get(), nullptr, 0);
+            device->PSSetShader(b.ps.Get(), nullptr, 0);
+            device->GSSetShader(b.gs.Get(), nullptr, 0);
+            ++bank.groupsApplied;
+        }
+        bank.previousBinding = s->bindingIndex;
+        bank.previousStride = s->stride;
+        bank.previousTopology = s->topology;
+        bank.previousDevice = device;
+        bank.hasPreviousReplay = true;
+    }
     device->DrawIndexed(s->count, s->startI, s->baseV);
     issued(handle, context, true, s->baseV, s->startI, s->count, s->shadow);
     return true;
@@ -220,6 +293,16 @@ void emit(unsigned handle, unsigned object, unsigned material, unsigned passInde
 
 void reset()
 {
+    if (rebindEnabled()) {
+        unsigned packets = 0, applied = 0, skipped = 0, clears = 0;
+        for (const auto& bank : contexts) if (bank) {
+            packets += bank->replayPackets;
+            applied += bank->groupsApplied;
+            skipped += bank->groupsSkipped;
+            clears += bank->stressClears;
+        }
+        if (packets) Msg("R4BIND %u %u %u %u", packets, applied, skipped, clears);
+    }
     if (compactEnabled()) {
         unsigned packets = 0, sets = 0, retained = 0, naive = 0;
         for (const auto& bank : contexts) if (bank) {
