@@ -329,25 +329,38 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
     StateManager.Apply();
     constants.flush();
 
-    if (inst_cnt > 0)
-        HW.get_context(context_id)->DrawIndexedInstanced(iIndexCount, inst_cnt, startI, baseV, 0);
-    else
-        HW.get_context(context_id)->DrawIndexed(iIndexCount, startI, baseV);
-
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
-    // Count only issued immediate draws, independently of capture classification.
-    if (context_id == CHW::IMM_CTX_ID)
+    // Classify and capture after all state and constants are applied, but before
+    // issuance. The packet belongs to this context and this exact invocation.
+    const bool shadow = context_id != CHW::IMM_CTX_ID;
+    const bool eligible = !shadow
+        ? r4draw::indexed(vb, ib, m_pInputLayout, vb_stride, unsigned(Topology), baseV, startI, iIndexCount, inst_cnt > 0)
+        : r4casters::indexed(context_id, vb, ib, m_pInputLayout, vb_stride, unsigned(Topology), baseV, startI, iIndexCount, inst_cnt > 0);
+    unsigned packet = 0;
+    if (eligible)
     {
-        r4draw::submitted();
-        if (r4draw::indexed(vb, ib, m_pInputLayout, vb_stride, unsigned(Topology), baseV, startI, iIndexCount, inst_cnt > 0))
-            r4draw::attach(r4snapshot::capture(*this, vb, ib, vs, ps, gs, vb_stride, unsigned(Topology), baseV, startI, iIndexCount, countV, false));
+        packet = r4snapshot::capture(*this, vb, ib, vs, ps, gs, vb_stride, unsigned(Topology), baseV, startI, iIndexCount, countV, shadow);
+        if (shadow) r4casters::attach(context_id, packet);
+        else r4draw::attach(packet);
     }
-    else
+    // Replay synchronously before any state can change. All bindings and the
+    // original view matrices remain in place; no packet leaves this scope.
+    const bool replayed = eligible && r4snapshot::replay(packet, context_id, HW.get_context(context_id));
+    if (!replayed)
+#endif
     {
-        r4casters::submitted(context_id);
-        if (r4casters::indexed(context_id, vb, ib, m_pInputLayout, vb_stride, unsigned(Topology), baseV, startI, iIndexCount, inst_cnt > 0))
-            r4casters::attach(context_id, r4snapshot::capture(*this, vb, ib, vs, ps, gs, vb_stride, unsigned(Topology), baseV, startI, iIndexCount, countV, true));
+        if (inst_cnt > 0)
+            HW.get_context(context_id)->DrawIndexedInstanced(iIndexCount, inst_cnt, startI, baseV, 0);
+        else
+            HW.get_context(context_id)->DrawIndexed(iIndexCount, startI, baseV);
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+        if (eligible) r4snapshot::issued(packet, context_id, false, baseV, startI, iIndexCount, shadow);
+#endif
     }
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+    // Independent counts reflect calls actually issued, including fallbacks.
+    if (shadow) r4casters::submitted(context_id);
+    else r4draw::submitted();
 #endif
 
     PGO(Msg("PGO:DIP:%dv/%df", countV, PC));

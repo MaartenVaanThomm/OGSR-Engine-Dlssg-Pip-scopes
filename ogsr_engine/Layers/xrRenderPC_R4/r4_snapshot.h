@@ -14,6 +14,12 @@ unsigned capture(const CBackend& backend, ID3D11Buffer* vb, ID3D11Buffer* ib,
     ID3D11VertexShader* vs, ID3D11PixelShader* ps, ID3D11GeometryShader* gs,
     unsigned stride, unsigned topology, unsigned baseV, unsigned startI,
     unsigned count, unsigned vertexCount, bool shadow);
+// Only a valid packet from this context can be replayed. Replay is synchronous:
+// the caller has already applied all live bindings and constants, and must not
+// alter them or the view matrices between capture and this call.
+bool replay(unsigned handle, unsigned context, ID3D11DeviceContext* device);
+void issued(unsigned handle, unsigned context, bool ordered, unsigned baseV,
+    unsigned startI, unsigned count, bool shadow);
 void emit(unsigned handle, unsigned object, unsigned material, unsigned passIndex);
 void reset();
 }
