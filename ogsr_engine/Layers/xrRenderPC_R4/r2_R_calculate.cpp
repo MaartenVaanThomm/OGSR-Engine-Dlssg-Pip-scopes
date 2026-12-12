@@ -972,7 +972,7 @@ void CRender::CalculateInternal()
     if (!reuse_pip_sun)
     {
     r_sun.init();
-        r_sun.run();
+        r_sun.run(r4sunBegin(Device.dwFrame, m_bRenderingPipScope, r_sun.o.active));
     }
 
     const bool reuse_pip_rain = (!m_bRenderingPipScope && ps_r_3dss_pip_share_rain && m_bPipRainReady);

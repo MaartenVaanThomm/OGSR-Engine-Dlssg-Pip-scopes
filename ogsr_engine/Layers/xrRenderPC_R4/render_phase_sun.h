@@ -3,6 +3,11 @@
 #include "../xrRender/r_sun_cascades.h"
 #include "../xrRender/Light_DB.h"
 #include "r4_cpu.h"
+#include "r4_sun.h"
+
+r4sun::Tick r4sunTick();
+void r4sunComplete(r4sun::View* view);
+r4sun::View* r4sunBegin(unsigned frame, bool pip, bool active);
 
 // TODO: move it into separate file.
 struct i_render_phase
@@ -16,21 +21,30 @@ struct i_render_phase
 
     virtual ~i_render_phase() = default;
 
-    ICF void run()
+    ICF void run(r4sun::View* capture = nullptr)
     {
         if (!o.active)
             return;
 
+        sun_capture = capture;
         auto main = [this] {
+            if (sun_capture && o.mt_calc_enabled) sun_capture->calc_begin = r4sunTick();
             calculate();
+            if (sun_capture) sun_capture->calc_end = r4sunTick();
 
             if (o.mt_draw_enabled)
             {
-                draw_task = TTAPI->submit([this] { render(); });
+                if (sun_capture) sun_capture->draw_enqueue = r4sunTick();
+                draw_task = TTAPI->submit([this] {
+                    if (sun_capture) sun_capture->draw_begin = r4sunTick();
+                    render();
+                    if (sun_capture) sun_capture->draw_end = r4sunTick();
+                });
                 draw_task_started = true;
             }
         };
 
+        if (sun_capture) sun_capture->calc_enqueue = r4sunTick();
         if (o.mt_calc_enabled)
         {
             main_task = TTAPI->submit(main);
@@ -38,12 +52,14 @@ struct i_render_phase
         }
         else
         {
+            if (sun_capture) sun_capture->calc_begin = sun_capture->calc_enqueue;
             main();
         }
     }
 
     ICF void sync()
     {
+        if (sun_capture) sun_capture->sync_begin = r4sunTick();
         // Main-thread elapsed time only; worker execution is not measured.
         // The collector ignores these generic sync calls outside SunSync.
         if (main_task_started)
@@ -64,12 +80,16 @@ struct i_render_phase
         else
         {
             r4cpu::detailStart(r4cpu::Detail::Inline);
+            if (sun_capture) sun_capture->draw_enqueue = sun_capture->draw_begin = r4sunTick();
             render();
+            if (sun_capture) sun_capture->draw_end = r4sunTick();
             r4cpu::detailStop(r4cpu::Detail::Inline);
         }
 
+        if (sun_capture) sun_capture->ready = sun_capture->flush_begin = r4sunTick();
         r4cpu::detailStart(r4cpu::Detail::Flush);
         flush();
+        if (sun_capture) { sun_capture->flush_end = r4sunTick(); r4sunComplete(sun_capture); sun_capture = nullptr; }
         r4cpu::detailStop(r4cpu::Detail::Flush);
 
         o.active = false;
@@ -87,6 +107,7 @@ struct i_render_phase
         bool mt_draw_enabled;
     } o;
 
+    r4sun::View* sun_capture{};
     std::future<void> main_task;
     bool main_task_started{};
     std::future<void> draw_task;

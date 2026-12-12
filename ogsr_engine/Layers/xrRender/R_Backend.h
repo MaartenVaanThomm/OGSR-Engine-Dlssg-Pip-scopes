@@ -1,4 +1,5 @@
 #pragma once
+#include "../xrRenderPC_R4/r4_sun.h"
 
 //#define RBackend_PGO
 
@@ -559,15 +560,20 @@ public:
     ICF void Render(D3DPRIMITIVETYPE T, u32 startV, u32 PC);
     ICF void Render(const u32 Vcount);
 
-    ICF void submit()
+    ICF void submit(r4sun::Cascade* sun_timing = nullptr, unsigned sun_index = 0,
+        r4sun::Tick (*sun_tick)() = nullptr, void (*sun_marker)(unsigned) = nullptr)
     {
         R_ASSERT(context_id != CHW::IMM_CTX_ID);
         ID3D11CommandList* pCommandList{};
 
+        if (sun_timing) sun_timing->finish_begin = sun_tick();
         const auto hr = HW.get_context(context_id)->FinishCommandList(false, &pCommandList);
+        if (sun_timing) sun_timing->finish_end = sun_tick();
         if (!FAILED(hr))
         {
+            if (sun_timing) { sun_marker(2 * sun_index); sun_timing->execute_begin = sun_tick(); }
             HW.get_context(CHW::IMM_CTX_ID)->ExecuteCommandList(pCommandList, false);
+            if (sun_timing) { sun_timing->execute_end = sun_tick(); sun_marker(2 * sun_index + 1); }
         }
         else
         {

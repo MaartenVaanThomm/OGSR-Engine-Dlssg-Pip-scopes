@@ -2,6 +2,8 @@
 
 #include "render_phase_sun.h"
 #include "r4_R_sun_support.h"
+#include "r4_capture.h"
+namespace r4capture { void sun(unsigned); }
 #include "../../Include/pip_dlssg_math.h" // PipSunUseTightFrustum (r_3dss_pip_opt_sun_frustum)
 
 using namespace DirectX;
@@ -337,6 +339,7 @@ void render_sun::render()
 
     // Render shadow-map
     const auto render_cascade = [&](const u32 cascade_ind) {
+        if (sun_capture) sun_capture->cas[cascade_ind].begin = ps_r2_ls_flags.test(R2FLAG_EXP_MT_SUN) ? r4sunTick() : sun_capture->cas[cascade_ind].enqueue;
         // TracyD3D11Zone(HW.profiler_ctx, "render_sun::render_cascade");
 
         auto& dsgraph = RImplementation.get_context(contexts_ids[cascade_ind]);
@@ -359,12 +362,14 @@ void render_sun::render()
                 }
             }
         }
+        if (sun_capture) sun_capture->cas[cascade_ind].end = r4sunTick();
     };
 
     if (ps_r2_ls_flags.test(R2FLAG_EXP_MT_SUN))
     {
         for (int cascade_ind = 0; cascade_ind < R__NUM_SUN_CASCADES; ++cascade_ind)
         {
+            if (sun_capture) sun_capture->cas[cascade_ind].enqueue = r4sunTick();
             sun_cascade_pool.submit_detach(render_cascade, cascade_ind);
         }
 
@@ -374,6 +379,7 @@ void render_sun::render()
     {
         for (int cascade_ind = 0; cascade_ind < R__NUM_SUN_CASCADES; ++cascade_ind)
         {
+            if (sun_capture) sun_capture->cas[cascade_ind].enqueue = r4sunTick();
             render_cascade(cascade_ind);
         }
     }
@@ -449,7 +455,7 @@ void render_sun::accumulate_cascade(u32 cascade_ind)
             RImplementation.ApplyPipScissor(dsgraph.cmd_list, false);
     }
 
-    dsgraph.cmd_list.submit(); // TODO: move into release (rename to submit?)
+    dsgraph.cmd_list.submit(sun_capture ? &sun_capture->cas[cascade_ind] : nullptr, cascade_ind, r4sunTick, r4capture::sun); // sun-only timing and GPU markers
     RImplementation.release_context(dsgraph.context_id);
 }
 
@@ -493,4 +499,63 @@ void render_sun::accumulate_only(CBackend& cmd_list)
     cmd_list.set_xform_world(Fidentity);
     cmd_list.set_xform_view(Device.mView);
     cmd_list.set_xform_project(Device.mProject);
+}
+namespace {
+r4sun::View sun_views[256][2];
+unsigned sun_first = 0, sun_next = 0;
+bool sun_checked = false, sun_enabled = false, sun_failed = false, sun_done = false;
+r4sun::Tick sun_frequency = 0;
+}
+r4sun::Tick r4sunTick()
+{
+    LARGE_INTEGER t;
+    return QueryPerformanceCounter(&t) && t.QuadPart > 0 ? static_cast<r4sun::Tick>(t.QuadPart) : 0;
+}
+r4sun::View* r4sunBegin(unsigned frame, bool pip, bool active)
+{
+    if (!sun_checked) {
+        sun_checked = true;
+        sun_enabled = r4cpu::detail::hasSwitch("-r4_sun");
+        if (sun_enabled) {
+            LARGE_INTEGER f;
+            if (!r4cpu::detail::hasSwitch("-r4_stationary") || !r4cpu::detail::hasSwitch("-r4_capture") ||
+                !r4cpu::detail::hasSwitch("-r4_capture_pip_window") || !r4cpu::detail::hasSwitch("-r4_gap") ||
+                !QueryPerformanceFrequency(&f) || f.QuadPart <= 0) {
+                sun_failed = true;
+                Msg("R4SUN error prerequisites");
+            } else sun_frequency = static_cast<r4sun::Tick>(f.QuadPart);
+        }
+    }
+    if (!sun_enabled || sun_failed || sun_done || !r4_stationary::startFrame) return nullptr;
+    if (!sun_first) sun_first = r4_stationary::startFrame + 64u;
+    const unsigned offset = frame - sun_first;
+    if (offset >= 0x80000000u) return nullptr;
+    if (offset >= 256 || offset * 2 + (pip ? 0u : 1u) != sun_next || !active) {
+        sun_failed = true;
+        Msg("R4SUN error incomplete_or_unsupported");
+        return nullptr;
+    }
+    return &sun_views[offset][pip ? 0 : 1];
+}
+void r4sunComplete(r4sun::View* view)
+{
+    if (sun_failed || sun_done) return;
+    if (view != &sun_views[sun_next / 2][sun_next % 2] || !r4sun::valid(*view)) {
+        sun_failed = true;
+        Msg("R4SUN error invalid_timing");
+        return;
+    }
+    if (++sun_next != 512) return;
+    sun_done = true;
+    for (unsigned i = 0; i < 256; ++i) for (unsigned v = 0; v < 2; ++v) {
+        const auto& x = sun_views[i][v];
+        const char* name = v ? "main" : "pip";
+        Msg("R4SUN %u %s %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu", sun_first + i, name, sun_frequency,
+            x.calc_enqueue, x.calc_begin, x.calc_end, x.draw_enqueue, x.draw_begin, x.draw_end, x.sync_begin, x.ready, x.flush_begin, x.flush_end);
+        for (unsigned c = 0; c < 3; ++c) {
+            const auto& y = x.cas[c];
+            Msg("R4CAS %u %s %u %llu %llu %llu %llu %llu %llu %llu", sun_first + i, name, c,
+                y.enqueue, y.begin, y.end, y.finish_begin, y.finish_end, y.execute_begin, y.execute_end);
+        }
+    }
 }
