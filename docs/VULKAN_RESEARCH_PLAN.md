@@ -37,13 +37,13 @@ Each numbered item in a row is one independently evidenced milestone. The denomi
 | 3 · Equivalent Vulkan replay | 1. Match the opaque draw including initial contents and fixed state. 2. Add shadow and PiP with geometry stage, clipping and target reuse. 3. Add combine, velocity and independent temporal and final output over consecutive moving frames. 4. Check validation, memory growth, cold and warm pipelines and compare matching DX12 captures where available. |
 | 4 · GPU-driven comparison | 1. Freeze a shared candidate list and CPU visibility oracle. 2. Compare ordered direct draws with counted indexed indirect draws, including full, one and zero visible. 3. Toggle indexed materials separately and verify casters, IDs and history. 4. Measure density at fixed p95 and quality against available shared controls. Carry the correct direct path into 4B if faster or simpler. |
 | 4B · Runnable build | 1. Select the smallest complete scene and inventory missing passes. 2. Implement opt-in startup, acquire, present, resize, alt-tab, retirement and shutdown. 3. Launch OGSR and render the complete scene with main and PiP on Vulkan. 4. Run paired game measurements and a bounded presentation and frame-generation feasibility test. Report unsupported features and hardware gaps. |
-| 5 · Decision | 1. Recheck a second workload and hardware coverage. 2. Audit parity, timing, latency, memory, mods and feature gaps. 3. Obtain a fresh Codex review and resolve findings. 4. Publish go, redirect or stop, retained shared improvements, a separate production estimate and the final engineering and AI retrospective. |
+| 5 · Decision | 1. Recheck a second workload and hardware coverage. 2. Audit parity, timing, latency, memory, mods and feature gaps. 3. Obtain a fresh independent review and resolve findings. 4. Publish go, redirect or stop, retained shared improvements, a separate production estimate and the final engineering and AI retrospective. |
 
 Run 1A and 1B concurrently after 0. Start 2 preparation as soon as the shared handoff exists. Require both tracks and detached reference parity before real Vulkan comparisons. Keep API equivalence separate from work reduction. Use simple native Vulkan for the standalone test and revisit NVRHI against the DX12 choice before game integration. Avoid a dependency on vendor-specific descriptor heaps, async compute or mesh shaders.
 
-## Codex work split
+## Worker assignments
 
-Use up to three Codex workers plus the lead, with a fresh reviewer reusing a freed slot. Confirm availability before launch. The lead owns integration, build registration, shared interfaces, hardware scheduling, phase reviews, tracker and pushes. Workers own disjoint files and CPU tests. No worker changes the DX12 checkout.
+From Phase 3.2 onward use up to three Claude Sonnet or Haiku workers plus the Codex lead, with a fresh reviewer reusing a freed slot. Confirm availability before launch. The lead owns integration, build registration, shared interfaces, hardware scheduling, phase reviews, tracker and pushes. Workers own disjoint files and CPU tests. No worker changes the DX12 checkout.
 
 | Wave | A · capture and reference | B · Vulkan backend | C · independent checks |
 | --- | --- | --- | --- |
@@ -83,7 +83,7 @@ At each major phase, update the [architecture](renderer/vulkan/ARCHITECTURE.md) 
 
 Record actual assignments and acceptance outcomes in [model performance](renderer/vulkan/CONTRIBUTORS.md). Capture attempts, integration work, escaped defects, reviewer accuracy, time and cost when available. Add a lesson, limitation and next falsifying test to the [working retrospective](renderer/vulkan/RETROSPECTIVE.md). Link supporting revisions and evidence.
 
-After each of Phases 3, 4, 4B and 5, require an independent outside-model review. Use the [review schedule](renderer/vulkan/REVIEWS.md) to select independent challenges from the authorized agy Neon, Opus and Muse Wonder pool. The first combined review follows 1B. Record availability, actual model identity, findings, dispositions and rechecks. Preserve the fresh Phase 5 Codex review. Review activity alone earns no milestone.
+After each of Phases 3, 4, 4B and 5, require an independent outside-model review. Use the [review schedule](renderer/vulkan/REVIEWS.md) to select independent challenges from a fresh Claude Sonnet or Haiku session with no implementation role. The first combined review follows 1B. Record availability, actual model identity, findings, dispositions and rechecks. Use a fresh reviewer for Phase 5. Review activity alone earns no milestone.
 
 After the final experiment and decision, complete the detailed retrospective even if the result is to stop. Include the engineering handoff, model-by-role analysis, lessons and counterexamples, reviewer value, costs and verification gaps. Publish it with the closing checkpoint as part of Phase 5 milestone 4. Keep the 32-check denominator.
 

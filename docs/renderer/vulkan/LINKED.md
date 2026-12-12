@@ -41,3 +41,54 @@ pwsh -NoProfile -File tools/vulkan_research/run_linked11.ps1 -Cold "$r/link-cold
 ```
 
 The runner accepts a reported strict lens mismatch for investigation. Its exit code indicates the expected control behavior and bounded comparison. Inspect both strict transcripts for equality. The original opaque normal, repeat, skip and history transcripts still match under `control-20261212-220312`.
+
+## Vulkan linked experiment
+
+The [replayer](../../../tools/renderer_research/nativevk/linked.cpp) uses the real tonemap triangle, restores the lens destination before alpha blending and consumes the same producer image through binding 61. The pinned pair has no DSV. The captured depth and stencil settings therefore have no effect. The producer uses scissor [896,1658) × [388,1055). The lens uses the full viewport with depth range 0–0.02 and an active geometry shader. Source alpha and inverse source alpha weight both RGB and alpha. The first pair lacked the Vulkan 1.3 shader demotion feature required by the lens PS. Validation rejected both. They are excluded.
+
+The [ledger](linked.csv) covers fourteen corrected launches on RTX 3090 driver 2588573696 with synchronization validation and no reported diagnostics. Cold and warm refer to the R4 cache at capture time. Each experiment starts a fresh Vulkan process. Strict parity failed.
+
+| Cache | Stage | Pixels / bytes differing from game | Pixels differing from detached D3D11 | Max absolute error vs game | Max binary16 steps |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Cold | Producer | 496 / 498 | 496 | 0.00048828125 | 1 |
+| Warm | Producer | 547 / 549 | 547 | 0.00048828125 | 2 |
+| Cold | Lens | 32671 / 62447 | 32552 | 0.00714111328125 | 258 |
+| Warm | Lens | 33655 / 64024 | 33540 | 0.007232666015625 | 258 |
+
+Both lens runs changed one extra pixel at (1031,631) relative to their initial image. A change mask cannot distinguish a fragment that rewrites the previous value from one that never covered the pixel. Both largest absolute lens errors occur in red at (1140,915). Both maximum step distances occur in green at (1203,500).
+
+| Control | Cold / warm result | Interpretation |
+| --- | --- | --- |
+| Skip lens | Zero writes detected, initial hashes restored | The output comparison catches a missing draw. |
+| Clear the live producer to magenta after readback | 184074 / 184667 differing lens pixels against the game, both hashes changed from ordinary replay | The lens reads the produced image. |
+| Remove producer scissor | 3178146 extra writes outside the rectangle each time, identical lens hashes | A final lens comparison alone misses this clipping error. |
+| Replace live t5 with archived game texels | 32530 / 33560 differing lens pixels | Most discrepancies survive perfect producer input. This diagnostic cannot satisfy the live-link requirement. |
+| Ordered fused VS products | 31573 / 33655 differing lens pixels | Only the cold result improves. The worst step distance stays at 258. |
+| Change lens anisotropic s2 bias from −0.5 to −0.75 | Both original lens hashes unchanged | The terrain adjustment gives no benefit here. |
+
+Next isolate the lens PS and GS against the [DX12 precision experiment](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/8e14ed2e6/docs/renderer/decisions/0016-lens-precision.md) using matched inputs in all arms. Retain the original failures. Shadow, independent histories and multi-frame target recycling remain open.
+
+### Reproduce the diagnostic series
+
+Build nativevk_linked and linked_state_test in the existing standalone Release build. Use fresh directories. The normal and diagnostic launches below deliberately return nonzero on strict mismatch. Inspect the validation log before comparing the files. A clean validation log alone does not grant parity. Each launcher owns the mutex per process. Keep builds, shader lowering and NumPy comparisons outside it.
+
+```powershell
+$r='D:/Build/OGSR-vulkan-research'
+$py="$r/analysis/Scripts/python.exe"
+python -B tools/vulkan_research/lower_lens.py
+pwsh -NoProfile -File tools/vulkan_research/run_linked11.ps1 -Cold "$r/link-cold-a" -Warm "$r/link-warm-a" -Evidence "$r/d3d-repeat" -Dump
+foreach ($cache in 'cold','warm') {
+    $a="$r/link-$cache-a/draw.bin"
+    & "$r/standalone/nativevk/Release/linked_state_test.exe" "$a.source" $a
+    $base="$r/repeat-$cache"
+    pwsh -NoProfile -File tools/vulkan_research/run_linked_vk.ps1 -Capture $cache -Output $base
+    & $py -B tools/vulkan_research/analyze_linked.py $base --dump-base "$r/d3d-repeat/$cache"
+    foreach ($case in 'skip','poison','unclip','bias','archived') {
+        pwsh -NoProfile -File tools/vulkan_research/run_linked_vk.ps1 -Capture $cache -Output "$base-$case" -Mode $case -Baseline $base
+    }
+    pwsh -NoProfile -File tools/vulkan_research/run_linked_vk.ps1 -Capture $cache -Output "$base-fma" -FusedLens
+}
+& $py -B tools/vulkan_research/linked_ledger.py $r "$r/linked-check.csv"
+```
+
+The last command audits the original local evidence under vk-linked-{cache}-{case}-2, with suffix 3 for archived and bias after adding those diagnostic switches. The two interleaved D3D11 dumps per cache used stem linked-dump-{cache}-1/pair. The comparator checks every interleaved reference texel against the same game's reference before using the detached output.

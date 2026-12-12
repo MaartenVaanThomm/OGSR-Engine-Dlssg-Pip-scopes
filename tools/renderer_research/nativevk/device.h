@@ -44,14 +44,14 @@ struct Target {
   ImageLayout layout = ImageLayout::eUndefined;
 };
 template <class F>
-void withDevice(const std::string &fault, bool opaqueDraw, F work) {
+void withDevice(const std::string &fault, bool opaqueDraw, F work, bool geometry = false) {
   const char *layers[] = {"VK_LAYER_KHRONOS_validation"};
   const char *extensions[] = {VK_EXT_DEBUG_UTILS_EXTENSION_NAME,
                               VK_EXT_VALIDATION_FEATURES_EXTENSION_NAME};
   ValidationFeatureEnableEXT enables[] = {
       ValidationFeatureEnableEXT::eSynchronizationValidation};
   ValidationFeaturesEXT vf(1, enables);
-  ApplicationInfo app(opaqueDraw ? "nativevk_opaque" : "nativevk_fixture", 1,
+  ApplicationInfo app(geometry ? "nativevk_linked" : opaqueDraw ? "nativevk_opaque" : "nativevk_fixture", 1,
                       "research", 1, VK_API_VERSION_1_3);
   InstanceCreateInfo ici({}, &app, 1, layers, 2, extensions);
   ici.pNext = &vf;
@@ -125,6 +125,8 @@ void withDevice(const std::string &fault, bool opaqueDraw, F work) {
   features.dynamicRendering = true;
   PhysicalDeviceFeatures enabled;
   if (opaqueDraw) {
+    enabled.geometryShader = geometry;
+    features.shaderDemoteToHelperInvocation = geometry;
     enabled.textureCompressionBC = true;
     enabled.samplerAnisotropy = true;
     enabled.independentBlend = true;

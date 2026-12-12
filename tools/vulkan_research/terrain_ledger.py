@@ -11,11 +11,11 @@ PS = "ff04964259e5ddb2220980a4dd3a2807703b973fb27c83acfeda274861e334ec"
 DEVICE = "adapter: NVIDIA GeForce RTX 3090 driver: 2588573696; validation + synchronization validation enabled"
 
 
-def rows(root):
+def rows(root, binary=None):
     pin = json.loads(Path(__file__).with_name("opaque_proof.json").read_text())
     archives = {key: pin[key]["issue"]["archive_sha256"] for key in ("cold", "warm")}
     archives["historical"] = "c35bc355f3c548613e815c4dfb9514f890f860d23665aa0061f7b5b7b2d31932"
-    exe = digest(root / "standalone/nativevk/Release/nativevk_opaque.exe")
+    exe = digest(binary or root / "standalone/nativevk/Release/nativevk_opaque.exe")
     if digest(root / "terrain/vs.spv") != VS or digest(root / "terrain/ps.spv") != PS:
         raise ValueError("unrecognized terrain shaders")
     for cap, archive in archives.items():
@@ -51,7 +51,7 @@ def rows(root):
 
 
 if __name__ == "__main__":
-    data = list(rows(Path(sys.argv[1])))
+    data = list(rows(Path(sys.argv[1]), Path(sys.argv[3]) if len(sys.argv) == 4 else None))
     with Path(sys.argv[2]).open("w", newline="", encoding="utf-8") as file:
         writer = csv.writer(file, lineterminator="\n")
         writer.writerow("capture run output changed_pixels differing_pixels mismatched_bytes differences_on_unchanged_pixels initial_sha256 reference_sha256 actual_sha256 log_sha256 archive_sha256 exe_sha256".split())

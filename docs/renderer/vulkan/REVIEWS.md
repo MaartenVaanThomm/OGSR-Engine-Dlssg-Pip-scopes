@@ -6,7 +6,7 @@ At 1ed11743a the Vulkan branch has received lead integration checks and worker a
 
 ## Review points
 
-The project owner authorized agy Neon, Opus and Muse Wonder for independent reviews after major phases. An outside-model review is required after each of Phases 3, 4, 4B and 5. Record the reviewed commit, evidence, findings, fixes and unresolved issues before closing each phase. The Phase 5 external review supplements the fresh Codex review. Record the exact provider, executed model ID and effort from the actual run. Check availability, limits and current routing rules before dispatch. Choose independent expertise for the risk at hand. A repeated opinion on the same brief has less value than a separate reproduction or a concrete challenge to a decision.
+The project owner initially authorized agy Neon, Opus and Muse Wonder. From Phase 3.2 onward, use only Claude Sonnet or Haiku workers. Assign reviews to fresh sessions that did not implement the work. An outside-model review is required after each of Phases 3, 4, 4B and 5. Record the reviewed commit, evidence, findings, fixes and unresolved issues before closing each phase. Use a fresh independent reviewer for Phase 5. Record the exact provider, executed model ID and effort from the actual run. Check availability, limits and current routing rules before dispatch. Choose independent expertise for the risk at hand. A repeated opinion on the same brief has less value than a separate reproduction or a concrete challenge to a decision.
 
 | After | Review question | Requested evidence |
 | --- | --- | --- |
@@ -15,7 +15,7 @@ The project owner authorized agy Neon, Opus and Muse Wonder for independent revi
 | 3 | Can matching intermediate images conceal divergent final output? | Tolerance provenance, first divergent pixel, independent movement and history, caster and lighting controls |
 | 4 | Does work reduction preserve the chosen workload? | Ordered selection, visibility extremes, fallback accounting, density sweeps and CPU/GPU timing separation |
 | 4B | Can a user run, resize, recover and exit safely? | Complete scene inventory, device lifetime, fallback, presentation, paired clean measurements and hardware gaps |
-| 5 | Is the recommendation supported even under a competing explanation? | Fresh Codex review required by the plan, optional external challenge, production estimate and retrospective |
+| 5 | Is the recommendation supported even under a competing explanation? | Fresh independent outside review, production estimate and retrospective |
 
 ## Procedure and findings
 

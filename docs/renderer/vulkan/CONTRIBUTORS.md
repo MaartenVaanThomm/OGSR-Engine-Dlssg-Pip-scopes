@@ -83,3 +83,9 @@ GPT-6.3 Astra medium (Codex) implemented the mip colors, gradient grid, arithmet
 ## Phase 3.2 linked reference
 
 GPT-6.3 Astra medium (Codex) merged the published DX12 probes and reference replay, added GS provenance, extended reflection, verified the translation and ran the [private pair](LINKED.md). The first runner incorrectly assumed deterministic stderr ordering. A second series verified the numerical transcripts and both controls after the parser fix. No new reviewer participated in this integration. The independent outside review is required at the Phase 3 boundary.
+
+## Phase 3.2 linked replay
+
+Claude Sonnet 5.5 medium handled the archive inventory, semantic mapping, index bounds, sampler, blend and attachment checks. Both CPU draw pairs passed. It identified the unsupported linear min/mag with point mip filter before the first run. Claude Haiku 5.5 medium delivered the NumPy comparator and 12 passing synthetic tests. GPT-6.3 Astra medium (Codex) extended it to verify interleaved D3D11 dumps, added a thirteenth test, integrated the Vulkan pipeline and ran the controls. Both workers stayed offline. Their work was complementary, so no relative speed or quality ranking follows. No independent review is claimed for implementation work.
+
+The lead initially missed the shader demotion feature. Validation identified it before accepting any evidence. The first poison gate only checked for a strict failure, which the baseline already produced. The offline ledger and revised runner require a different lens hash and a stable producer readback. Record these checks in future experiments.

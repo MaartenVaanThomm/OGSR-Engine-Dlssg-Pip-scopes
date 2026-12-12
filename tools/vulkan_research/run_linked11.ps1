@@ -1,6 +1,7 @@
 #requires -Version 7.0
 param([Parameter(Mandatory)][string]$Cold, [Parameter(Mandatory)][string]$Warm,
       [Parameter(Mandatory)][string]$Evidence,
+      [switch]$Dump,
       [string]$Exe='D:/Build/OGSR-vulkan-research/standalone/frozen/Release/frozen11.exe')
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -19,8 +20,15 @@ foreach ($mode in 'cold','warm') {
         if ($fault) { $options += "--$case" }
         $output = "$Evidence/$mode-$case.txt"
         & "$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1" -Owner "OGSR Vulkan / linked11 $mode $case" -WaitSeconds 600 -Run {
-            if (Get-Process -Name xrEngine,frozen11,frozen12,nativevk_opaque,nativevk_fixture -ErrorAction SilentlyContinue) { throw 'Renderer still running' }
-            & $Exe @options 2>&1 | Set-Content $output
+            if (Get-Process -Name xrEngine,frozen11,frozen12,nativevk_linked,nativevk_opaque,nativevk_fixture -ErrorAction SilentlyContinue) { throw 'Renderer still running' }
+            try {
+                if ($Dump -and $case -eq 'linked-colour') {
+                    $env:OGSR_COLOUR_DUMP_BASE = [IO.Path]::GetFullPath("$Evidence/$mode")
+                }
+                & $Exe @options 2>&1 | Set-Content $output
+            } finally {
+                Remove-Item Env:OGSR_COLOUR_DUMP_BASE -ErrorAction SilentlyContinue
+            }
             if ($LASTEXITCODE -notin 0,1) { throw "Unexpected exit $LASTEXITCODE" }
             Add-Content $output "exit=$LASTEXITCODE"
         }

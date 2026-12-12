@@ -64,3 +64,7 @@ The [sampling probes](SAMPLING.md) use the existing FROZEN11 layout. The optiona
 ## Terrain translation boundary · 183f8e471
 
 The [terrain path](TERRAIN.md) selects two offline-generated modules via the strict launcher. Their inputs are pinned DXC modules. The VS expands the tangent basis as well as the clip transforms. The PS emits explicit normal and velocity arithmetic and an s1-specific mip correction. The frozen draw, descriptor conversion, vertex streams, target initialization and comparison are shared with the earlier replay. The experimental sampler override has a distinct mode and success message. Its outputs cannot satisfy the ordinary launcher.
+
+## Linked render targets
+
+[Linked replay](LINKED.md) shares device setup and image upload with terrain. The producer and lens each record one dynamic rendering pass. A queue idle wait keeps each pass's staging, descriptor and pipeline lifetimes simple. The producer target outlives the first submission. Readback leaves it in transfer-source layout. The second command buffer transitions it to shader read and binds the same view to the lens. The poison control inserts a transfer clear before that transition. The archived-input diagnostic deliberately bypasses this edge. The two serial submissions give no evidence of overlap or safe multi-frame allocation reuse.

@@ -40,10 +40,10 @@ foreach($cap in 'cold','warm','historical'){
     }
     pwsh -File tools/vulkan_research/run_opaque_vk.ps1 -Capture $cap -Terrain -Mode skip -Output "$r/vk-$cap-terrain-skip"
 }
-python -B tools/vulkan_research/terrain_ledger.py $r "$r/terrain-check.csv"
+python -B tools/vulkan_research/terrain_ledger.py $r "$r/terrain-check.csv" "$r/terrain/nativevk_opaque.exe"
 ~~~
 
-The ledger requires the same executable across launches. A rebuild may change its hash. To reproduce the exploratory grid and bias control separately, use the same archived shader tools and directory layout.
+The ledger requires the same executable across launches. The optional third argument selects the archived 3.1 executable. Omit it for new runs using the current build. A rebuild may change its hash. To reproduce the exploratory grid and bias control separately, use the same archived shader tools and directory layout.
 
 ~~~powershell
 python -B tools/vulkan_research/build_sampling.py

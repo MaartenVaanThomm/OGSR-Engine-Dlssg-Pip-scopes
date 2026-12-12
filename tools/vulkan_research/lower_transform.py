@@ -8,7 +8,7 @@ DEST = OUT.parent / "translation-fma"
 VS = "65e04cd740413e759f75482a0ecf7339772dd49925abb6b40eb13a22e566f6c4"
 
 
-def lower(source):
+def lower(source, *, lens=False):
     lines = []
     replaced = []
     for line in source.splitlines():
@@ -20,23 +20,26 @@ def lower(source):
             width = {"%v3float": 3, "%v4float": 4}[kind]
             replaced.append(dst)
             sums = []
+            rows = 3 if lens and matrix in ("%75", "%88") else 4
             for col in range(width):
                 p = f"%dot{dst[1:]}_{col}_"
-                for k in range(4):
+                for k in range(rows):
                     lines.append(f"{p}m{k} = OpCompositeExtract %float {matrix} {col} {k}")
                     lines.append(f"{p}v{k} = OpCompositeExtract %float {vertex} {k}")
                     if k == 0:
                         lines.append(f"{p}s0 = OpFMul %float {p}m0 {p}v0")
                     else:
                         lines.append(f"{p}s{k} = OpExtInst %float %glsl Fma {p}m{k} {p}v{k} {p}s{k-1}")
-                sums.append(p + "s3")
+                sums.append(p + f"s{rows-1}")
             line = f"{dst} = OpCompositeConstruct {kind} " + " ".join(sums)
         if words[:4] == ["%80", "=", "OpFAdd", "%v2float"]:
             replaced.append("jitter")
             lines.append("%ww = OpCompositeConstruct %v2float %78 %78")
             line = "%80 = OpExtInst %v2float %glsl Fma %77 %ww %74"
         lines.append(line)
-    if replaced != ["%63", "%66", "%69", "jitter"]:
+    expected = (["%65", "%68", "%76", "%77", "%78", "%81", "%89", "%90", "%91"]
+                if lens else ["%63", "%66", "%69", "jitter"])
+    if replaced != expected:
         raise ValueError(f"unrecognized VS disassembly {replaced}")
     return "\n".join(lines) + "\n"
 

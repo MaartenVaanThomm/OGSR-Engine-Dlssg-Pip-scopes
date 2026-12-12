@@ -58,3 +58,7 @@ A mode name in a directory cannot prove the sampler changed. The first sampler s
 ## Phase 3.1 lesson · Test sampling with constant mip colors
 
 Constant colors separated level selection from local texture detail. The grid reproduced the issue even at ratio one, despite the captured failures clustering around elongated footprints. Changing only the sampler was a useful diagnostic. Keeping the final correction in the pinned shader made the state boundary explicit. The historical DX12 input provided a third test after choosing the pair. It remains the same workload. Future portability tests need independent scenes and adapters.
+
+## Phase 3.2 lesson · Compare both ends of a dependency
+
+Removing the scissor changed more than three million producer pixels without altering the lens. Poisoning the producer changed the lens, even though strict comparison already failed on the baseline. Require per-stage readbacks and compare a fault with its ordinary run. The same failure exit on both runs cannot show that a fault was detected.
