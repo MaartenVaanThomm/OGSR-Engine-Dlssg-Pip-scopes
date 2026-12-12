@@ -31,7 +31,10 @@ float g_immersion_ads_keep{0.0f};
 int g_immersion_ads_wpn{1};
 float g_immersion_ads_wpn_scale{1.0f};
 int g_immersion_ads_lead{1};
-float g_immersion_hip_turn{2.f};
+float g_immersion_hip_turn{1.f};
+float g_immersion_hip_turn_soft{0.35f};
+float g_immersion_ads_damping{0.40f};
+float g_immersion_ads_stiffness{1.14f};
 float g_immersion_aim_settle{1.f};
 float g_immersion_aim_settle_time{1.f};
 Fvector g_immersion_kick_shoulder{0.f, -0.10f, -0.10f};
@@ -634,12 +637,16 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         // behaviour), from the hip and aiming alike. From the hip the turn rotation is scaled by g_immersion_hip_turn.
         // While aiming the weapon turns about the hand on the trigger and the turn no longer slides it sideways/up
         // (turn_slide), so the eyepiece swings off the eye axis.
+        // From the hip the lead is progressive: only g_immersion_hip_turn_soft of it on slow turns (a light sway),
+        // the full amount on fast flicks (1.5 -> 6 rad/s); aiming keeps it linear (the eyepiece's sensitivity).
         const float lead_k = g_immersion_ads_lead ? 1.f : -1.f;
-        const float hip_turn = ReadImmersionFloat(g_immersion_hip_turn, 2.0f, 0.f, 4.f);
+        const float turn_speed = std::sqrt(m_yaw_vel_ema * m_yaw_vel_ema + m_pitch_vel_ema * m_pitch_vel_ema);
+        const float hip_soft = ReadImmersionFloat(g_immersion_hip_turn_soft, 0.35f, 0.f, 1.f);
+        const float hip_turn = ReadImmersionFloat(g_immersion_hip_turn, 1.0f, 0.f, 4.f) * (hip_soft + (1.f - hip_soft) * SmoothStep01(1.5f, 6.0f, turn_speed));
         const float turn_gain = hip_turn + (1.f - hip_turn) * zm;
         const float turn_sign = lead_k * turn_gain;
         const float turn_slide = 1.f - zm;
-        const float max_yaw = deg2rad(5.6f) * amp; // before turn_gain: from the hip up to 11.2 deg at g_immersion_hip_turn 2
+        const float max_yaw = deg2rad(5.6f) * amp; // before turn_gain
         const float max_pitch = deg2rad(4.2f) * amp;
 
         // Aim-in approach error: when aiming starts the weapon is given an offset from its aim pose from the motion
@@ -698,10 +705,11 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
             -SoftClamp(Channel::WpnZ, m_local_accel_ema.z * 0.0022f * amp, 0.024f * amp, recordWeapon)
             - SoftClamp(Channel::WpnZ, m_local_vel_ema.z * 0.0020f * w_scale, 0.015f * w_scale, recordWeapon) + st_z;
 
-        // ADS: slightly stiffer, and softer damped (~0.40 instead of ~0.69, Dec 2026), so a turn that stops, the end
-        // of a burst or a step leaves the weapon bouncing a few times before it settles -- visible in the eyepiece.
-        const float ads_stiff_boost = 1.f + 0.14f * zm;
-        const float ads_damp = 1.f + (0.65f - 1.f) * zm;
+        // ADS springs of their own (Dec 2026): stiffness g_immersion_ads_stiffness (x the hip value, 1.14 = PR #8) and
+        // damping g_immersion_ads_damping (the yaw/pitch damping at full aim, 0.69 = PR #8; roll and position keep
+        // their ratios), so aiming can be tuned without touching the hip. The shot kick has its own springs.
+        const float ads_stiff_boost = 1.f + (ReadImmersionFloat(g_immersion_ads_stiffness, 1.14f, 0.4f, 2.5f) - 1.f) * zm;
+        const float ads_damp = 1.f + (ReadImmersionFloat(g_immersion_ads_damping, 0.40f, 0.3f, 1.2f) / 0.62f - 1.f) * zm;
 
         const float omega_rot = 16.5f * w_stiff * ads_stiff_boost * inv_sqrt_mass;
         const float omega_roll = 10.8f * w_stiff * ads_stiff_boost * inv_sqrt_mass;
@@ -736,8 +744,8 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     }
 
     // Smoothly interpolated safety clamps. ADS: the same for every sight, doubled in Dec 2026 (5.2 deg yaw, 24 mm
-    // sideways). Hip: yaw/pitch grow with g_immersion_hip_turn (8 / 6.5 deg at 1, 12 / 9.75 deg at 2).
-    const float hip_lim = (std::max)(ReadImmersionFloat(g_immersion_hip_turn, 2.0f, 0.f, 4.f), 1.f) - 1.f;
+    // sideways). Hip: PR #8 (8 / 6.5 deg), growing with g_immersion_hip_turn above 1 (12 / 9.75 deg at 2).
+    const float hip_lim = (std::max)(ReadImmersionFloat(g_immersion_hip_turn, 1.0f, 0.f, 4.f), 1.f) - 1.f;
     const float lim_yaw = deg2rad((8.0f + 4.0f * hip_lim) + (5.2f - (8.0f + 4.0f * hip_lim)) * zm);
     const float lim_pitch = deg2rad((6.5f + 3.25f * hip_lim) + (4.8f - (6.5f + 3.25f * hip_lim)) * zm);
     const float lim_roll = deg2rad(15.0f + (13.6f - 15.0f) * zm);

@@ -1844,6 +1844,9 @@ void CCC_RegisterCommands()
     CMD4(CCC_Float, "g_pip_kick", &g_pip_kick, 0.f, 3.f);
     CMD4(CCC_Integer, "g_immersion_ads_lead", &g_immersion_ads_lead, 0, 1);
     CMD4(CCC_Float, "g_immersion_hip_turn", &g_immersion_hip_turn, 0.f, 4.f);
+    CMD4(CCC_Float, "g_immersion_hip_turn_soft", &g_immersion_hip_turn_soft, 0.f, 1.f);
+    CMD4(CCC_Float, "g_immersion_ads_stiffness", &g_immersion_ads_stiffness, 0.4f, 2.5f);
+    CMD4(CCC_Float, "g_immersion_ads_damping", &g_immersion_ads_damping, 0.3f, 1.2f);
     CMD4(CCC_Float, "g_immersion_aim_settle", &g_immersion_aim_settle, 0.f, 3.f);
     CMD4(CCC_Float, "g_immersion_aim_settle_time", &g_immersion_aim_settle_time, 0.3f, 3.f);
     CMD4(CCC_Vector3, "g_immersion_kick_shoulder", &g_immersion_kick_shoulder, Fvector().set(-0.5f, -0.5f, -0.5f), Fvector().set(0.5f, 0.5f, 0.5f));

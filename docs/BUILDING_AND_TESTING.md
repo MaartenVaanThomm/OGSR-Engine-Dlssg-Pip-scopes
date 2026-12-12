@@ -41,7 +41,7 @@ The exe lands in `bin_x64\xrEngine.exe`.
 1. Use a writable game folder with `bin_x64\xrEngine.exe` + the DLLs from section 2.
 2. The repo does not ship `fsgame.ltx` — copy it from your S.T.A.L.K.E.R. SoC 1.0006 install next to the exe and make sure it points `$game_data$` at the gamedata folder and `$app_data_root$` at a writable folder (e.g. `<game>\_appdata_`). Put the fork's resources under it: `Game/Resources_SoC_1.0006/gamedata` contains `config/` (incl. `pip_scopes.ltx`), `scripts/s3dss.script`, `shaders/r3/3dss*` + `pip_*.h`, `shaders.xr`, etc.
 3. After any shader change, delete `_appdata_\shaders_cache` (the shader cache under the appdata root), otherwise the old compiled shaders are reused.
-4. Launch flags for a quick in-game test. `-start <cmd>` / `-load <cmd>` execute `<cmd>` as a console command at startup (`ogsr_engine/xr_3da/x_ray.cpp:211-219`; the `start` command itself is `CCC_Start`, `ogsr_engine/xr_3da/xr_ioc_cmd.cpp:491`, which parses `server(...) client(...)` and starts the game, x_ray.cpp:501-520):
+4. Launch flags for a quick in-game test. `-start <cmd>` / `-load <cmd>` execute `<cmd>` as a console command at startup (`ogsr_engine/xr_3da/x_ray.cpp:212-220`; the `start` command itself is `CCC_Start`, `ogsr_engine/xr_3da/xr_ioc_cmd.cpp:491`, which parses `server(...) client(...)` and starts the game, x_ray.cpp:501-520):
 
    ```text
    xrEngine.exe -start server(all/single/alife/new) client(localhost)
@@ -49,7 +49,7 @@ The exe lands in `bin_x64\xrEngine.exe`.
 
    `-load <text>` executes `<text>` as a console command at startup too. For loading a save, the reliable form is `-start server(<save>/single/alife/load) client(localhost)`, placed last.
 
-   `-ltx <file>` selects an alternative fsgame.ltx (`x_ray.cpp:109-112`). For DLSS-G: `-nodlssg` disables the bridge, `-forcedlssgbridge` keeps the D3D12 swap chain even without FG support, `-dx12dbg` enables the D3D12 debug layer.
+   `-ltx <file>` selects an alternative fsgame.ltx (`x_ray.cpp:110-113`). For DLSS-G: `-nodlssg` disables the bridge, `-forcedlssgbridge` keeps the D3D12 swap chain even without FG support, `-dx12dbg` enables the D3D12 debug layer.
 
 ## 4. What to check in the log
 
@@ -101,7 +101,7 @@ The script finds `cl.exe` through `vswhere` if it is not on `PATH`, builds `test
 | `PipFov` | scope view FOV = true optical zoom (`atan(tan(fov/2) / zoom)`), clamp to [2, base FOV] | `FovFromOpticalZoom`, `ClampScopeFov` |
 | `PipCfgStrings`, `PipCfgValidator`, `PipCfgShipped` | `pip_scopes.ltx` string helpers, a strict validator (unknown keys, ranges, duplicates), and the shipped `pip_scopes.ltx` itself | `ToLowerAscii`, `TrimLtx`, `tests/pip_cfg_check.h` |
 | `ShotAxis` | scope axis: shortest-arc turn, screen and PiP UV offsets, PiP half-FOV | `RotateByArc`, `ScopeAxisOffsets`, `PipHalfTan` |
-| `PupilTube` | exit-pupil tube: centred field, shift uncovering the far side, edge curve, fully dark shift, field radius from the eye distance (also with the first-aim default rest distance) | `TubeFieldRadius`, `kTubeDefaultRestRadii`, `TubeDarkness`, `TubeCoverage`, `TubeShiftFullDark` |
+| `PupilTube` | exit-pupil tube: centred field, shift uncovering the far side, edge curve, fully dark shift, field radius from the eye distance | `TubeFieldRadius`, `TubeDarkness`, `TubeCoverage`, `TubeShiftFullDark` |
 | `Kick`, `PipKick`, `PipAimIn`, `AimApproach` | shot kick impulse peaking at the requested size (critical and springy, which swings past rest), repeatable per-shot variation and its spread with motion and stance, recoil scale limits, aim-in lateral/depth factors, aim-in approach error (still: from below; moving: from the side, slower settle; lead/lag) | `SpringImpulseForPeak`, `HashUnit`, `ShotKickPeaks`, `PipKickRecoilScale`, `PipAimInFactors`, `AimApproachError`, `MotionLevel` |
 
 How it works:

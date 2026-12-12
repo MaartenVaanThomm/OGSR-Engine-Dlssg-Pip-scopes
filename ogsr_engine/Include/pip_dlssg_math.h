@@ -204,11 +204,8 @@ inline bool ScopeAxisOffsets(const Vec3f& dirCam, float p11, float p22, float ta
 // and stays, so an eye that leaves the axis sees the picture slide off centre behind the reticle and the dark
 // appear on the side it left. The shift follows the eye offset from the lens axis (towards the eye's side, as
 // the far end of a tube does); the field circle shrinks when the eye distance leaves its value at full aim
-// (tunnel). Only this geometry drives it: the weapon motion moves the glass.
-
-// Eye distance at full aim [lens radii] assumed before a scope model has been aimed fully once, so the first
-// aim-in already shows the tunnel. Measured in game (r_3dss_pip_pupil_info, Dec 2026: 13.84).
-constexpr float kTubeDefaultRestRadii = 13.8f;
+// (tunnel). Only this geometry drives it: the weapon motion moves the glass. "At full aim" is geometry too: the
+// eye against the glass with the weapon exactly in its aim pose (s3ds_pip_rest, CHudItem::UpdateHudAdditional).
 
 struct TubeParams
 {

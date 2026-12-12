@@ -314,6 +314,8 @@ private:
 
     Fvector m_strafe_offset[3][2]{}, m_lookout_offset[3][2]{}, m_jump_offset[3][2]{}, m_fall_offset[2][2]{}, m_landing_offset[2][2]{}, m_move_offset[3]{}, m_walk_offset[3]{};
     Fvector current_difference[2]{}, current_strafe[2]{}, current_lookout[2]{}, current_jump[2]{}, current_move[2]{}, current_walk[2]{};
+    Fmatrix pip_ideal_trans{}; // HUD transform with the aim offsets at their target (UpdateHudAdditional; PiP exit pupil)
+    u8 pip_aim_idx{0}; // hud offset type of the last aim (0 = never aimed), for pip_ideal_trans
 
     float m_base_fov{};
 

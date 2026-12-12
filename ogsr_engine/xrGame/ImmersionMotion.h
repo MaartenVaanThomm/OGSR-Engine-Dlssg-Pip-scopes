@@ -20,8 +20,13 @@ extern float g_immersion_ads_wpn_scale;
 // about the bore. Turn direction, from the hip and aiming: 1 = the front of the weapon leads a turn, 0 = it lags
 // behind (the PR #8 hip behaviour).
 extern int g_immersion_ads_lead;
-// Hip fire: scale of the turn-driven weapon rotation (1 = PR #8, default 2)
+// Hip fire: scale of the turn-driven weapon rotation (1 = the PR #8 amount) and the share of it on slow turns
+// (progressive: the full amount on fast flicks)
 extern float g_immersion_hip_turn;
+extern float g_immersion_hip_turn_soft;
+// Aiming: weapon spring stiffness (x the hip value) and yaw/pitch damping at full aim
+extern float g_immersion_ads_stiffness;
+extern float g_immersion_ads_damping;
 // Aim-in: scale of the approach error (where the weapon arrives from, from the motion before aiming; 0 = off)
 // and of its settle time (1 = ~0.4 s still, ~1 s after moving)
 extern float g_immersion_aim_settle;

@@ -17,6 +17,7 @@
 #include "Pda.h"
 #include "ImmersionMotion.h"
 #include "../Include/pip_dlssg_math.h"
+#include "../xr_3da/Render.h"
 
 extern int ps_r_3dss_pip;
 
@@ -899,6 +900,8 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
     const bool b_aiming = idx != hud_item_measures::m_hands_offset_type_normal;
     Fvector zr_offs = hi->m_measures.m_hands_offset[hud_item_measures::m_hands_offset_pos][idx];
     Fvector zr_rot = hi->m_measures.m_hands_offset[hud_item_measures::m_hands_offset_rot][idx];
+    if (b_aiming)
+        pip_aim_idx = idx; // kept while leaving the aim, so the exit is measured against the same aim pose
 
     //============= Поворот ствола во время аима =============//
     {
@@ -1225,6 +1228,24 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
 
         //Msg("--[%s] summary_offset: [%f,%f,%f]", __FUNCTION__, summary_offset.x, summary_offset.y, summary_offset.z);
 
+        // PiP exit pupil: the same transform with the aim offsets of the last aim at their target -- the weapon
+        // exactly in its aim pose (see the export after UpdateCollision)
+        if (pip_aim_idx != hud_item_measures::m_hands_offset_type_normal)
+        {
+            const Fvector& aim_pos = hi->m_measures.m_hands_offset[hud_item_measures::m_hands_offset_pos][pip_aim_idx];
+            const Fvector& aim_rot = hi->m_measures.m_hands_offset[hud_item_measures::m_hands_offset_rot][pip_aim_idx];
+            Fmatrix ideal_rot, part;
+            ideal_rot.rotateX(aim_rot.x);
+            part.rotateY(aim_rot.y);
+            ideal_rot.mulA_43(part);
+            part.rotateZ(aim_rot.z);
+            ideal_rot.mulA_43(part);
+            Fvector ideal_offset{summary_offset};
+            ideal_offset.sub(current_difference[0]).add(aim_pos);
+            ideal_rot.translate_over(ideal_offset);
+            pip_ideal_trans.mul_43(trans, ideal_rot);
+        }
+
         hud_rotation.translate_over(summary_offset);
         trans.mulB_43(hud_rotation);
     }
@@ -1255,6 +1276,25 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
     }
 
     UpdateCollision(trans);
+
+    // PiP exit pupil (SkeletonX.cpp pec_update_view): where the eye would be relative to the weapon if the weapon
+    // stood exactly in its aim pose. trans is now the visible pose (aim-in on its way, ImmersionMotion sway, aim-in
+    // approach error and kick, wall collision); G = trans * ideal^-1 carries the aim pose onto it, and the eye
+    // (camera-relative origin) carried along, G * 0, measured against the visible glass gives the aim-pose eye
+    // distance and offset. Only weapons write it; w = 0 before the weapon was ever aimed.
+    if (smart_cast<CWeapon*>(this))
+    {
+        Fvector4 rest{};
+        if (pip_aim_idx != hud_item_measures::m_hands_offset_type_normal)
+        {
+            Fmatrix inv;
+            inv.invert(pip_ideal_trans);
+            Fvector eye{};
+            trans.transform_tiny(eye, inv.c); // inv * 0 = inv.c: the eye in the aim-pose frame
+            rest.set(eye.x, eye.y, eye.z, 1.f);
+        }
+        shader_exports.set_custom_params("s3ds_pip_rest", rest);
+    }
 }
 
 float CHudItem::GetHudFov()

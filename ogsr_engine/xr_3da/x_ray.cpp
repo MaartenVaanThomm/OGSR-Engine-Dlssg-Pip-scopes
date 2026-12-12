@@ -81,6 +81,7 @@ void InitSettings()
     shader_exports.set_custom_params("s3ds_pip_params", {});
     shader_exports.set_custom_params("s3ds_pip_axis", {}); // scope axis: PiP image offsets (Actor.cpp PipScope_UpdateAxis)
     shader_exports.set_custom_params("s3ds_pip_shot", {}); // x: count of shots through a PiP scope (WeaponMagazined.cpp OnShot; pupil log)
+    shader_exports.set_custom_params("s3ds_pip_rest", {}); // xyz: eye in the weapon's aim pose, camera-relative world; w: 1 while aiming (HudItem.cpp; pupil)
     //
 
     if (pSettings->section_exist("shader_params_export"))

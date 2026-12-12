@@ -843,10 +843,6 @@ struct SPecCalib
     float h_face{-1.f}; // sciana obudowy, z ktorej wychodzi muszla [R]
     u32 body_cnt{}; // [v2] podmeshe korpusu lunety (te, w ktorych lezy pierscien muszli)
     u16 body_idx[4]{}; // [v2] indeksy w CKinematics::children (takie same w kazdej kopii modelu)
-    bool rest_ok{}; // [v7] eye position at full aim known for this scope model
-    Fvector2 rest_e{}; // [v7] sideways eye offset at full aim [R] (how the weapon sits; not a shadow)
-    float rest_d{}; // [v7] eye distance at full aim (the eye relief the weapon is set up for)
-    float rest_age{}; // [v10] time since rest was first learnt: it starts from the first-aim default and moves to the real value in ~1 s
 };
 
 struct SPecFrame
@@ -859,8 +855,6 @@ struct SPecFrame
     Fvector4 b{}, d{}; // [v2] stale korpusu: pip_eyecup_b (binder) i pip_eyecup_d (per draw)
     u32 body_cnt{};
     const CSkeletonX* body[4]{}; // [v2] podmeshe korpusu w biezacej kopii modelu HUD
-    const void* key{}; // [v7] SPecCalib of this lens (rest eye position)
-    u32 key_count{};
 };
 
 struct SPecView
@@ -876,10 +870,9 @@ struct SPecView
     float info_cov_max{}, info_shift_max{}; // [v9] peaks since the last r_3dss_pip_pupil_info
     float info_cov{}; // [v5] biezace zakrycie
     float info_e{}, info_k{}, info_dist{}, info_rest{}; // [v8] eye offset from the axis [R], field radius, eye distance and rest distance [R]
-    bool info_rest_known{}; // [v9] false: rest is still the first-aim default
+    bool info_rest_known{}; // [v11] false: no s3ds_pip_rest export this frame (not aiming)
     float log_until{-1.f}, log_t0{}; // [v7] r_3dss_pip_pupil_log: logging window end and its start time [s]
     float log_shots{}; // [v7] last seen shot counter (shader_exports "s3ds_pip_shot")
-    float full_aim_t{}, since_shot{100.f}, rest_shots{}; // [v10] time at full aim, time since the last shot, its counter (rest learning)
     Fvector4 pupil_p{};
 };
 
@@ -1292,13 +1285,14 @@ void pec_update_view()
     // a field circle that slides off centre when the eye leaves the scope axis; the uncovered part of the glass
     // shows the dark inside of the scope. The reticle is painted on the glass and stays. Only the geometry of the
     // eye against the glass drives it (the weapon's motion moves the glass), with no spring of its own:
-    //  - the sideways eye offset from the glass axis against its value at full aim (rest, remembered per scope
-    //    model), times r_3dss_pip_pupil_shift -> image shift towards the eye's side;
+    //  - the sideways eye offset from the glass axis against its value at rest, times r_3dss_pip_pupil_shift ->
+    //    image shift towards the eye's side;
     //  - the eye distance against rest -> the field circle shrinks (tunnel, r_3dss_pip_pupil_relief).
-    // Before a scope model has been aimed fully once, rest is pipdlssg::kTubeDefaultRestRadii glass radii on the
-    // axis, so the first aim-in already shows the tunnel. Rest is learnt only once the weapon has settled at full
-    // aim (the aim-in approach error of ImmersionMotion must not count). Units: glass radii, glass axes u/v. Once
-    // per frame.
+    // [v11] Rest is geometry, not learnt: the game exports where the eye would be relative to the weapon if the
+    // weapon stood exactly in its aim pose (s3ds_pip_rest, CHudItem::UpdateHudAdditional: every motion of this
+    // frame -- the aim-in still on its way, ImmersionMotion sway, approach error and kick, wall collision -- taken
+    // out). The same every frame, every aim and every game start, for any scope. Units: glass radii, glass axes
+    // u/v. Once per frame.
     if (V.pupil_frame != F)
     {
         const float strength = clampr(ps_r_3dss_pip_pupil, 0.f, 2.f);
@@ -1313,49 +1307,25 @@ void pec_update_view()
         const float invR = 1.f / _max(g_pec_reg.R, EPS_S);
         const Fvector2 e{ev.dotproduct(uv_) * invR, ev.dotproduct(vv_) * invR};
 
-        SPecCalib* cal = nullptr;
-        for (SPecCalib& c : g_pec_cache)
-            if (c.key == g_pec_reg.key && c.count == g_pec_reg.key_count)
-            {
-                cal = &c;
-                break;
-            }
-
         const float dt = Device.fTimeDelta;
         const bool cont = V.pupil_ok && V.pupil_frame + 1 == F && dt > 0.f && dt < 0.25f;
 
-        // rest values at full aim: learnt once the weapon has settled (kRestSettle s at full aim, kRestAfterShot s
-        // after a shot: the aim-in approach error and the kick must not be learnt as the rest). The first time they
-        // start from the first-aim default and move to the real values in ~1 s (no jump in the tunnel), then they
-        // are followed in ~2 s.
-        constexpr float kRestSettle = 1.2f, kRestAfterShot = 0.6f;
-        V.full_aim_t = (g_3dss_pip_aim_k >= 0.999f) ? (cont ? V.full_aim_t + dt : 0.f) : 0.f;
+        // Rest from geometry: the exported eye (camera-relative world, w = 1 while aiming) measured against this
+        // visible glass gives the eye distance and offset the weapon has in its aim pose. Without it (not aiming)
+        // rest is the eye itself: no shift, no tunnel.
+        const Fvector4 rest_x = shader_exports.get_custom_params("s3ds_pip_rest");
+        const bool rest_ok = rest_x.w > 0.5f;
+        Fvector2 base = e;
+        float rest_d = dist;
+        if (rest_ok)
         {
-            const float shots = shader_exports.get_custom_params("s3ds_pip_shot").x;
-            V.since_shot = (shots != V.rest_shots) ? 0.f : (cont ? V.since_shot + dt : V.since_shot);
-            V.rest_shots = shots;
+            Fvector rv{}, Er{}, er{};
+            Device.mView_hud.transform_tiny(rv, Fvector{rest_x.x, rest_x.y, rest_x.z});
+            Er.sub(rv, cv);
+            rest_d = Er.dotproduct(nv);
+            er.mad(Er, nv, -rest_d);
+            base.set(er.dotproduct(uv_) * invR, er.dotproduct(vv_) * invR);
         }
-        if (cal && V.full_aim_t >= kRestSettle && V.since_shot >= kRestAfterShot && dist > EPS_S)
-        {
-            if (!cal->rest_ok)
-            {
-                cal->rest_ok = true;
-                cal->rest_e = Fvector2{0.f, 0.f};
-                cal->rest_d = pipdlssg::kTubeDefaultRestRadii * g_pec_reg.R;
-                cal->rest_age = 0.f;
-            }
-            if (cont)
-            {
-                cal->rest_age += dt;
-                const float kb = 1.f - expf(-dt / (cal->rest_age < 1.5f ? 0.3f : 2.f));
-                cal->rest_e.x += (e.x - cal->rest_e.x) * kb;
-                cal->rest_e.y += (e.y - cal->rest_e.y) * kb;
-                cal->rest_d += (dist - cal->rest_d) * kb;
-            }
-        }
-        const bool rest_ok = cal && cal->rest_ok;
-        const Fvector2 base = rest_ok ? cal->rest_e : Fvector2{0.f, 0.f};
-        const float rest_d = rest_ok ? cal->rest_d : pipdlssg::kTubeDefaultRestRadii * g_pec_reg.R;
         const float field = pipdlssg::TubeFieldRadius(rest_d, dist, clampr(ps_r_3dss_pip_pupil_relief, 0.f, 3.f));
         const float gain = clampr(ps_r_3dss_pip_pupil_shift, 0.f, 5.f);
         const float edge = clampr(ps_r_3dss_pip_pupil_edge, 0.01f, 1.f);
@@ -1406,7 +1376,7 @@ void pec_update_view()
                 {
                     V.log_t0 = now;
                     V.log_until = now + 1.5f;
-                    Msg("[PiP log] --- wejscie w celowanie: oko przy pelnym celowaniu %s", rest_ok ? "znane" : "jeszcze nieznane (pierwsze celowanie ta luneta, przyblizenie)");
+                    Msg("[PiP log] --- wejscie w celowanie%s", rest_ok ? "" : " (brak pozy celowania z gry: bez tunelu)");
                 }
                 if (shot)
                 {
@@ -1535,8 +1505,6 @@ void PipEyecup_OnLensInserted(dxRender_Visual* lens_visual, const Fmatrix& xform
     g_pec_reg.dv_w = dv_w;
     g_pec_reg.R = R;
     g_pec_reg.K = K;
-    g_pec_reg.key = cal->key;
-    g_pec_reg.key_count = cal->count;
     g_pec_reg.s.set(r_ring + 0.05f, h_lo, h_full, r_tube + 0.05f);
     // szklo konczy sie na wewnetrznej krawedzi gumy (auto) albo na wartosci z konsoli
     const float fit = (ps_r_3dss_pip_eyecup_fit >= 0.5f) ? clampr(ps_r_3dss_pip_eyecup_fit, 0.8f, 1.2f) : clampr(cal->rho_in, 0.85f, 1.0f);
@@ -1577,7 +1545,7 @@ void PipEyecup_PupilInfo()
     Msg("[PiP okular] cien zrenicy: teraz %.0f%% | od ostatniego sprawdzenia: max %.0f%%, przesuniecie obrazu max %.3f R",
         V.info_cov * 100.f, V.info_cov_max * 100.f, V.info_shift_max);
     Msg("[PiP okular] oko: przesuniecie od osi %.3f R, odleglosc %.2f R (przy pelnym celowaniu %.2f R%s), promien pola %.2f",
-        V.info_e, V.info_dist, V.info_rest, V.info_rest_known ? "" : ", przyblizenie", V.info_k);
+        V.info_e, V.info_dist, V.info_rest, V.info_rest_known ? " z geometrii" : ", brak - nie celujesz", V.info_k);
     Msg("[PiP okular] przesuniecie obrazu x%.2f, krawedz %.2f, tunel x%.2f, sila %.2f", ps_r_3dss_pip_pupil_shift, ps_r_3dss_pip_pupil_edge,
         ps_r_3dss_pip_pupil_relief, ps_r_3dss_pip_pupil);
     V.info_cov_max = V.info_shift_max = 0.f;
