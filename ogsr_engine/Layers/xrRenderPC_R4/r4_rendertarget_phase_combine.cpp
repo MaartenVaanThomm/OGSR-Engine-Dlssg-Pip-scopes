@@ -376,7 +376,9 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
             cmd_list.set_Stencil(FALSE);
             cmd_list.set_ColorWriteEnable();
     
+            r4draw::beginLens(Device.dwFrame);
             dsgraph.r_dsgraph_render_scope_sorted(upscaled_3dss);
+            r4draw::endLens();
         }
     
         // Compute blur textures

@@ -8,7 +8,8 @@
 void __cdecl Msg(const char*, ...);
 namespace r4freeze {
 namespace {
-bool done = false, lightMode = false, pipMode = false, capturingLight = false;
+bool done = false, lightMode = false, pipMode = false, lensMode = false, capturingLight = false, capturingLens = false;
+unsigned lensSelected = 0;
 unsigned selected = 0, captureCount = 1, captured = 0;
 Microsoft::WRL::ComPtr<ID3D11RenderTargetView> retainedTargets[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT];
 Microsoft::WRL::ComPtr<ID3D11DepthStencilView> retainedDepth;
@@ -54,12 +55,12 @@ bool sameOutputs(ID3D11DeviceContext* context) {
     else { if (retainedDepth.Get() != depth) same = false; if (depth) depth->Release(); }
     return same;
 }
-void configure(bool valid, bool light, bool pip) noexcept {
-    lightMode = light; pipMode = pip;
+void configure(bool valid, bool light, bool pip, bool lens) noexcept {
+    lightMode = light; pipMode = pip; lensMode = lens;
     try {
         if (done || !frozen::enabled()) return;
         if (!valid) { error("requires -r4_draw_capture -r4_stationary -r4_snapshot"); return; }
-        if (light && pip) { error("conflicting light and pip modes"); return; }
+        if ((light && pip) || (lens && (light || pip))) { error("conflicting light, pip or lens modes"); return; }
         auto value = environment(L"OGSR_FREEZE_ORDINAL");
         if (!light && !value.empty() && !number(value, selected)) { error("invalid ordinal"); return; }
         SetLastError(ERROR_SUCCESS);
@@ -68,6 +69,7 @@ void configure(bool valid, bool light, bool pip) noexcept {
         if (countSize || countError != ERROR_ENVVAR_NOT_FOUND) {
             if (!number(environment(L"OGSR_FREEZE_COUNT"), captureCount) || captureCount < 1 || captureCount > 8) { error("invalid count"); return; }
         }
+        if (lens && captureCount != 1) { error("lens requires count 1"); return; }
         if (light && captureCount != 1) { error("conflicting light and count"); return; }
         if (!light && selected > (std::numeric_limits<unsigned>::max)() - (captureCount - 1)) { error("ordinal range overflow"); return; }
         path = environment(L"OGSR_FREEZE_PATH");
@@ -76,9 +78,9 @@ void configure(bool valid, bool light, bool pip) noexcept {
 }
 void rejectLight() noexcept { if (lightMode && frozen::enabled() && !done) error("lighting draw missed or wrong issue"); }
 bool before(ID3D11DeviceContext* context, unsigned frame, unsigned ordinal, bool eligible,
-    unsigned count, unsigned start, int base, bool light) noexcept {
+    unsigned count, unsigned start, int base, bool light, bool lens) noexcept {
     try {
-        if (done || !frozen::enabled() || light != lightMode) return false;
+        if (done || !frozen::enabled() || light != lightMode || lens != lensMode) return false;
         if (!light) {
             const unsigned expected = selected + captured;
             if (ordinal < expected) return false;
@@ -93,8 +95,11 @@ bool before(ID3D11DeviceContext* context, unsigned frame, unsigned ordinal, bool
         if (captureCount > 1 && !sameOutputs(context)) { error("output attachments changed"); return false; }
         std::string reason;
         if (!frozen::capture(context, count, start, base, draw, reason)) { error(reason.c_str()); return false; }
-        draw.frame = frame; draw.view = pipMode ? 0 : 1; draw.ordinal = ordinal;
-        capturingLight = light;
+        if (lens && draw.gs.code.empty()) { error("lens draw has no GS bytecode"); return false; }
+        draw.frame = frame; draw.view = pipMode ? 0 : 1;
+        draw.ordinal = lens ? (std::numeric_limits<unsigned>::max)() - 1 : ordinal;
+        lensSelected = ordinal;
+        capturingLight = light; capturingLens = lens;
         return true;
     } catch (const std::exception& e) { error(e.what()); }
       catch (...) { error("unexpected exception during capture"); }
@@ -113,14 +118,16 @@ void after(ID3D11DeviceContext* context) noexcept {
         CloseHandle(file); reserved = true;
         frozen::write(output.c_str(), draw);
         if (capturingLight) Msg("R4LIGHT begin %u", draw.frame);
+        if (capturingLens) Msg("R4LENSISSUE begin %u %u %zu", draw.frame, lensSelected, draw.gs.code.size());
         Msg("R4FREEZE ok %u %u %u %d %u %u", draw.frame, draw.view, draw.ordinal, draw.base, draw.start, draw.count);
+        if (capturingLens) Msg("R4LENSISSUE end %u", draw.frame);
         if (capturingLight) Msg("R4LIGHT end %u", draw.frame);
         if (++captured == captureCount) { done = true; releaseOutputs(); }
     } catch (const std::exception& e) { if (reserved) DeleteFileW(output.c_str()); error(e.what()); }
       catch (...) { if (reserved) DeleteFileW(output.c_str()); error("unexpected exception during write"); }
 }
 void finish() noexcept {
-    try { if (!done && frozen::enabled()) error(lightMode ? "lighting draw was not captured" : "selected ordinal range was not captured"); }
+    try { if (!done && frozen::enabled()) error(lightMode ? "lighting draw was not captured" : lensMode ? "selected lens GS draw was not captured" : "selected ordinal range was not captured"); }
     catch (...) { error("unexpected exception during finalization"); }
 }
 }

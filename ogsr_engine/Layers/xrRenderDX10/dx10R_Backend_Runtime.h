@@ -366,9 +366,23 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
     // original view matrices remain in place; no packet leaves this scope.
     unsigned freezeFrame = 0, freezeOrdinal = 0;
     bool freezeEligible = false;
+    bool lensScope = false;
+    if (!shadow && r4draw::lensActive())
+    {
+        // Query the immediate context: the selected ordinal counts bound GS draws only.
+        ID3D11GeometryShader* boundGS = nullptr;
+        HW.get_context(context_id)->GSGetShader(&boundGS, nullptr, nullptr);
+        if (boundGS)
+        {
+            boundGS->Release();
+            lensScope = r4draw::lensCandidate(freezeFrame, freezeOrdinal);
+        }
+    }
     const bool lightScope = !shadow && r4draw::lightCandidate(freezeFrame, unsigned(Topology), iIndexCount, startI, baseV, inst_cnt);
-    const bool freezeScope = !lightScope && !shadow && r4draw::freezeCandidate(freezeFrame, freezeOrdinal, freezeEligible);
-    const bool freezing = lightScope
+    const bool freezeScope = !lensScope && !lightScope && !shadow && r4draw::freezeCandidate(freezeFrame, freezeOrdinal, freezeEligible);
+    const bool freezing = lensScope
+        ? r4freeze::before(HW.get_context(context_id), freezeFrame, freezeOrdinal, inst_cnt == 0, iIndexCount, startI, static_cast<int>(baseV), false, true)
+        : lightScope
         ? r4freeze::before(HW.get_context(context_id), freezeFrame, ~0u, true, iIndexCount, startI, static_cast<int>(baseV), true)
         : freezeScope && r4freeze::before(HW.get_context(context_id), freezeFrame,
             freezeOrdinal, freezeEligible, iIndexCount, startI, static_cast<int>(baseV));
