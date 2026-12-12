@@ -1,4 +1,5 @@
 #include "transfer12.h"
+#include "depth_planes.h"
 #include <algorithm>
 #include <climits>
 #include <cstring>
@@ -55,8 +56,11 @@ Footprints footprints(ID3D12Device* device, const D3D12_RESOURCE_DESC& desc, con
         if (depth(desc.Format))
         {
             size_t j = i + base;
-            require(f.rows[j] == f.rows[i] && f.bytes[j] == f.bytes[i] && f.bytes[i] % 4 == 0 &&
-                f.bytes[j] <= f.layout[j].Footprint.RowPitch, "unsupported depth plane footprint");
+            require(f.layout[i].Footprint.Format == DXGI_FORMAT_R32_TYPELESS &&
+                f.layout[j].Footprint.Format == DXGI_FORMAT_R8_TYPELESS &&
+                f.rows[j] == f.rows[i] && f.bytes[i] % 4 == 0 &&
+                f.bytes[j] == f.bytes[i] / 4 && f.bytes[j] <= f.layout[j].Footprint.RowPitch,
+                "unsupported depth plane footprint");
         }
     }
     return f;
@@ -104,8 +108,7 @@ Gpu Transfers::upload(const Texture& t, D3D12_RESOURCE_FLAGS flags, D3D12_RESOUR
             auto* dst = mapped + f.layout[i].Offset + y * f.layout[i].Footprint.RowPitch;
             const auto* src = t.data[source].data() + y * size_t(f.bytes[source]);
             if (!depth(desc.Format)) std::memcpy(dst, src, size_t(f.bytes[i]));
-            else for (size_t x = 0; x < f.bytes[i]; x += 4)
-                if (stencil) dst[x + 3] = src[x + 3]; else std::memcpy(dst + x, src + x, 3);
+            else splitDepthStencilRow(src, dst, size_t(f.bytes[source]) / 4, stencil);
         }
     }
     staging->Unmap(0, nullptr);
@@ -165,7 +168,7 @@ void Transfers::compare()
                     bool differs = false;
                     for (size_t k = 0; k < unit; ++k)
                     {
-                        unsigned char value = ds && k == 3 ? stencil[x + k] : row[x + k];
+                        unsigned char value = ds ? depthStencilByte(row, stencil, x / 4, k) : row[x + k];
                         differs |= value != initial[x + k]; mismatch += value != expected[x + k];
                     }
                     changed += differs;
