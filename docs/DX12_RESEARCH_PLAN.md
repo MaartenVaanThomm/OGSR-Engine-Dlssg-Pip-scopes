@@ -2,7 +2,7 @@
 
 **Author — GPT-6.3 Astra (Codex)** · 12 December 2026 · Proposed for [#7](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/issues/7)
 
-**Planning checks — GPT-6.1 Terra (Codex)** · Two independent workers checked Windows prerequisites, offline measurement limits and staffing.
+**Planning checks and tracker rule — GPT-6.1 Terra (Codex)** · Two independent workers checked Windows prerequisites, offline measurement limits and staffing.
 
 ## 12 December execution plan
 
@@ -51,7 +51,7 @@ Phases 1A and 1B together can use four workers comfortably, six briefly. On this
 
 ## Branch and integration rules
 
-After each major phase, update [the checkpoint](DX12_CHECKPOINT.md) with the tested revisions, results, open issues and next step. Commit the phase work and checkpoint, push `dx12-research` to `origin`, and verify that the remote branch matches the local commit. Report any push failure explicitly.
+At each checkpoint, refresh [Live progress](DX12_CHECKPOINT.md#live-progress) in the checkpoint file and record tested revisions, results, open issues and the next step. Commit the phase work and checkpoint, push `dx12-research` to `origin`, verify that the remote branch matches the local commit, and check the pushed tracker URL and [checkpoint history](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commits/dx12-research/docs/DX12_CHECKPOINT.md). Report any push or verification failure explicitly.
 
 - Start standalone work from `origin/pip-dlssg` in a separate `dx12-research` worktree. The research reports and probes are present at `9d07d8e4c`. Keep new code under `tools/renderer_research/` with its own build entry point. Leave the engine solution, shipping dependencies, presentation bridge and game assets alone in 1B.
 - Give 1A a separate instrumentation branch from a pinned, buildable PiP optimization revision. Record the SHA, executable hash, data, settings and replay. Coordinate with the PiP owner before adding hooks. Until then use existing exports and synthetic fixtures. A shipping-branch build cannot stand in for the optimized control.
