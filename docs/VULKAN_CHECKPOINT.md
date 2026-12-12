@@ -4,6 +4,28 @@
 
 [Dashboard](https://murzinio.github.io/ogsr-vulkan-research/) · [Milestones](VULKAN_PROGRESS.md) · [Plan](VULKAN_RESEARCH_PLAN.md) · [Contributors](renderer/vulkan/CONTRIBUTORS.md)
 
+## Phase 1A complete · 11 of 32 milestones
+
+### Stationary workload
+
+Freeze the priority-zero non-instanced static normal indexed opaque family for this stationary GA control. Retain every other submission in order as fallback. The [coverage audit](renderer/vulkan/COVERAGE.md) identifies the first main draw by launch, frame 680, ordinal 0 and archive hash. Use that exact archive for the first detached comparison. Its 339 indices do not stand in for the whole family.
+
+For the wider census, pin all seven rows of the [ordered ledger](renderer/evidence/2026-12-12-ordered.csv) at 32347e706. Legacy and ordered controls cover offsets 64, 192 and 319, play frames 314, 442 and 569. The extra legacy repeat is at 64. Run this from the Vulkan checkout at 7abfda0f9 or later.
+
+~~~powershell
+python -B tools/vulkan_research/audit_stationary.py E:/Build/r4-p2-ordered-32347e706
+~~~
+
+Recomputed all 14 log and CSV digests, reconstructed ten scopes per launch with the shared selection checker and matched all 98 attachment hash records to the ledger. These are logged hashes, not a new readback. Each launch had 875–878 eligible opaque calls and 515–519 shadow-only leaves. Across opaque and shadow scopes each had 7,065–7,089 calls including 2,923–2,947 fallbacks. Preserve per-launch IDs, history and actual cascade order. Never equate offsets across launches.
+
+The separate [clean control](renderer/vulkan/TIMING.md) pins the aimed PiP window 314–569 and its measured launch-mean variation of −0.0556 to +0.0677 ms across five blocks. Diagnostic launches do not contribute timing samples. This freeze covers the stationary workload only. Independent moving history, motion through bounds transitions, PiP off and different sun modes still require dedicated controls before generalizing.
+
+### Concurrent Phase 1B
+
+[Standalone results](renderer/vulkan/STANDALONE.md) cover depth on two devices and indexed Vulkan draws on one. Reference11 also passed 5/5. Next compare raw fixture readbacks and exercise negative cases and multiple frames in flight. DX12 has now published its frozen handoff at cd3c4f40f. Phase 2 must still audit the producer, issue ledger, source provenance and detached reference.
+
+The dedicated Pages site remains active. The shared environment still allowed only dx12-research and pip-dlssg at this check. A new rule alone would not ensure both workflows preserve both paths.
+
 ## Phase 0 complete · 5 of 32 milestones
 
 The branch starts at DX12 Phase 2, 712683f1d. The [comparison contract](renderer/vulkan/CONTRACT.md) fixes the synthetic oracle and fault controls before implementation. The shared [CPU suites](renderer/vulkan/CPU_TESTS.md) passed 3/3 on b124dca9e. The [offline shader sweep](renderer/vulkan/SHADERS.md) reproduced the 323/332 result against the historical corpus. This advances one Phase 1B milestone. Live shader permutations, capture provenance and rendering parity remain open.
@@ -22,6 +44,6 @@ PowerShell 7 under the shared lock ran vulkaninfo --summary after the other OGSR
 
 Vulkan has a dedicated Pages repository. The original DX12 workflow, branch and environment are untouched. The [first successful deployment](https://github.com/Murzinio/ogsr-vulkan-research/actions/runs/49009313571) served the expected Vulkan HTML for 9aafb3f19. Verified DX12 still served 712683f1d at 16/32. The shared generator rendered identical DX12 HTML against the original template and rejected a missing check, a wrong phase and an external evidence link. Use `python -B docs/renderer/vulkan/publish.py --verify` to check the published revision after each deployment.
 
-## Next phase
+## Original Phase 0 handoff
 
 Audit stationary overhead and coverage in 1A alongside standalone Vulkan depth and fixture work in 1B. Keep GPU and focus work serialized through the shared wrapper until cleanup. Leave frozen draw adoption to Phase 2 once DX12 publishes a tested revision. No live Vulkan game or performance conclusion yet.

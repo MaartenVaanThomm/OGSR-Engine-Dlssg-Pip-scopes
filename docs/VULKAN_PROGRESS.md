@@ -6,11 +6,11 @@
 
 ![Vulkan milestone chart](renderer/vulkan/progress.svg)
 
-**Next up · Phase 1A** — Audit the stationary R4 evidence while Phase 1B checks Vulkan depth and stencil on both adapters.
+**Next up · Phase 1B** — Compare Vulkan and reference11 readbacks directly, inject faults and exercise multiple frames in flight.
 
-Three shared CPU suites passed. The offline sweep reproduced 323 validated R4 modules from 332 FXC successes. No new game or draw results yet.
+Seven R4 launch ledgers reconciled. Both adapters passed depth and stencil. The indexed Vulkan fixture passed eight repetitions on the RTX 3090. No Vulkan game run yet.
 
-[Fixture contract](renderer/vulkan/CONTRACT.md) · [CPU tests](renderer/vulkan/CPU_TESTS.md) · [Shader sweep](renderer/vulkan/SHADERS.md)
+[Stationary workload](VULKAN_CHECKPOINT.md#stationary-workload) · [Timing](renderer/vulkan/TIMING.md) · [GPU results](renderer/vulkan/STANDALONE.md) · [Fixture contract](renderer/vulkan/CONTRACT.md) · [CPU tests](renderer/vulkan/CPU_TESTS.md) · [Shader sweep](renderer/vulkan/SHADERS.md)
 
 ## How to read the chart
 
@@ -29,18 +29,18 @@ Fix the inputs and comparisons before drawing.
 
 Reuse the stationary controls and identify missing observations.
 
-- [ ] Audit Phase 1A archives and overhead.
-- [ ] Reconcile draws, fallback counts and main, PiP and shadow IDs.
-- [ ] Check stationary versus moving coverage and capture gaps.
-- [ ] Freeze a representative opaque family and workloads with measured noise.
+- [x] Audit Phase 1A archives and overhead.
+- [x] Reconcile draws, fallback counts and main, PiP and shadow IDs.
+- [x] Check stationary versus moving coverage and capture gaps.
+- [x] Freeze a representative opaque family and workloads with measured noise.
 
 ### 1B · Vulkan standalone
 
 Establish native Vulkan correctness on known inputs.
 
 - [x] Reproduce the sweep and classify failures with DXC HLSL 2018 and SPIR-V validation.
-- [ ] Recheck adapter features and depth/stencil probe under synchronization validation.
-- [ ] Draw the shared indexed fixture on one graphics queue across two views and frames.
+- [x] Recheck adapter features and depth/stencil probe under synchronization validation.
+- [x] Draw the shared indexed fixture on one graphics queue across two views and frames.
 - [ ] Match reference11 readbacks, detect order/history faults and stress descriptor and upload retirement.
 
 ### 2 · Identical inputs
