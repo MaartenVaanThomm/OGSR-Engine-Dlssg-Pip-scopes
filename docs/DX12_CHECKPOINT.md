@@ -99,6 +99,24 @@ $native = "$out/native12/Release"
 
 Both fault commands must exit 1. Submitting the skipped draw caused a pass 1 pixel mismatch. Aliasing PiP destroyed retained main colour. The [temporary colour mutation](renderer/README.md#diagnose-a-failure) on the normal executable with `--hardware --repeat 1` also failed in pass 1. All three diagnostics identified frame 0, pixel (8,16). No game, D3D11 hardware comparison, real shader replay or timing was involved.
 
+## Offline evidence tools at `0d653f2c3`
+
+**Implementation — GPT-6.1 Terra (Codex)** · **Integration and verification — GPT-6.3 Astra (Codex)**
+
+The [recorder and grouping commands](renderer/README.md#record-a-run-and-check-grouping) cover two independent inputs. See the [decision record](renderer/decisions/0004-evidence.md) before applying them to real scenes.
+
+- Clean VS 2022 x64 Release build, 22/22 serial CTests, 4/4 recorder tests and 3/3 probe tests passed. The recorder ran with `--hardware` and the default 32 repetitions. D3D11 WARP, D3D12 WARP and D3D12 on the RTX 3090 (617.42) all passed with debug layers enabled. The manifest reported a clean checkout. Independent file hashes matched the manifest. Reusing the output directory failed and left the manifest hash unchanged.
+- The example returned 4/1/1, 4/4/1 and 4/4/4 for eligible D/B/M. The total was 12/9/6 plus one unsupported material. A separate local cross-check enumerated all 5,460 sequences of lengths one through six over two texture IDs and both indexability flags. Mesh pool, pipeline and depth were constant. Each sequence ended with a fallback. An independent dynamic program minimized the number of valid contiguous partitions for each sequence, allowing mixed textures only for fully indexable material runs. All segment counts matched, with totals 30,948/18,204/16,382. This checks grouping logic on synthetic data only.
+
+## Offline tool review
+
+**Review — GPT-6.2 Sol (Codex)** · **Fixes — GPT-6.1 Terra (Codex)** · **Verification — GPT-6.3 Astra (Codex)**
+
+- `bb82827ee` requires the producer to change pass keys across clears, copies and other ordering boundaries. This keeps compatible draws apart without counting extra fallbacks. A literal Ctrl+Z followed by invalid input previously returned a valid prefix with exit 0. The rebuilt binary rejected the same file at line 3 with exit 1. The clean x64 Release build passed 22/22 serial CTests, including CRLF input and the pass split.
+- `4c2ece41a` checks the ordered skips and debug severity. D3D11 prints no repetition delimiter, so the recorder can verify only the concatenated sequence. All six mocked tests passed, but the original Windows D3D11 log exposed a trailing carriage return in the matched header.
+
+- `a63804383` fixed the Windows header comparison and added raw CRLF tests for both backends. Seven recorder and three probe tests passed. The original logs validated, and fresh 32-repetition runs passed on D3D11 WARP, D3D12 WARP and the RTX 3090 with debug layers enabled. A separate pair of otherwise identical draws split by pass key produced D/B/M of 2/2/2 and zero fallbacks. The reviewed Release binaries had SHA-256 values `b105c5bb6e11a998fd6b48a66d0fc87c567351a613c76aca5ba0c6005f8097f4` (D3D11) and `f95c388bdf7351f56678935484a3577ecda9a9bdbcd196a81bf0a18be2819953` (D3D12). Fixture bytes matched the earlier hardware run.
+
 ## Resume
 
 The synthetic correctness work is complete for this profile. Follow the [autotest plan](DX12_RESEARCH_PLAN.md#renderer-autotests) after the PiP baseline is accepted. Reserve the game and hardware with the PiP owner, pin the harness and build inputs, then qualify stationary D3D11 A/A before comparing renderers. Real scene capture, backend choice, cross-API hardware parity and performance remain open. No R4 hooks or game runs in this phase.

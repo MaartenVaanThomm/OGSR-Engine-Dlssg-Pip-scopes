@@ -37,3 +37,9 @@ All rows below used Codex. Astra means GPT-6.3 Astra (`gpt-6.3-astra`, medium), 
 | Review of `ddcbfaa53` and guides | Sol low | Found two missing fence precedence cases and an overbroad fatal-exit statement. Astra clarified the guide. |
 | `59a028d0d` | Terra low | Added event success with incomplete work and confirmed removal at the target fence value |
 | Hardware check of `698bd4cc9` | Astra | Ran RTX 3090 D3D12 replay, extended repetition and three negative controls. Recorded commands, hashes and limits. |
+| `cf1c86a43`, `0d653f2c3` | Terra | Serial replay recorder and CPU draw grouping CLI, tests and module guides |
+| Offline evidence integration | Astra | Clean build, three replay modes, log and hash checks, exhaustive short grouping sequences, [evidence decision](decisions/0004-evidence.md) and reproduction guide |
+| Review of `0d653f2c3` | Sol low | Found out-of-order skip acceptance, ambiguous debug severity parsing, missing non-draw boundary rules and Windows text-mode truncation |
+| `4c2ece41a`, `bb82827ee` | Terra low | Ordered transcript and severity checks, binary draw input, distinct pass keys for non-draw boundaries and regression tests |
+| Integration check of `4c2ece41a` | Astra | Replayed saved raw Windows logs and identified a D3D11 header mismatch caused by CRLF handling |
+| `a63804383` | Terra | Fixed the Windows header comparison and tested raw CRLF transcripts for both backends. Astra verified all three live replay modes. |

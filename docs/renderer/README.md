@@ -32,6 +32,24 @@ Check that both executables report WARP and debug validation, skip the unsupport
 
 For a hardware check, use the [RTX 3090 replay procedure](../DX12_CHECKPOINT.md#d3d12-hardware-replay-at-698bd4cc9). The native executable selects the first eligible hardware adapter. Verify the printed name on multi-GPU systems. D3D11 still uses WARP. Each pass waits for readback, so elapsed time includes forced synchronization and CPU validation.
 
+## Record a run and check grouping
+
+With the Release build above, run these from the repository root. Add `--hardware` to the recorder only when the GPU is available. It appends a native D3D12 run after the two WARP runs.
+
+```powershell
+$evidence = Join-Path $env:LOCALAPPDATA "ogsr-evidence-$([guid]::NewGuid())"
+python -B -m unittest discover -s "$src/runs" -p 'test_*.py' -v
+if ($LASTEXITCODE) { throw 'Recorder tests failed' }
+python -B "$src/runs/run.py" --build $out --output $evidence
+if ($LASTEXITCODE) { throw "Inspect $evidence" }
+& "$out/grouping/Release/renderer_grouping.exe" "$src/grouping/example.txt"
+if ($LASTEXITCODE) { throw 'Invalid draw export' }
+```
+
+Keep the [manifest and logs](../../tools/renderer_research/runs/README.md) together outside the worktree. Check the adapter, driver, command, executable and fixture hashes before comparing runs. Supply driver details separately. A clean checkout at launch cannot prove that the executable was built from it.
+
+The [ordered draw example](../../tools/renderer_research/grouping/README.md) is a separate CPU input. Expect 12 eligible draws, nine compatible batches, six material runs and one fallback across 13 records. The [evidence decision](decisions/0004-evidence.md) explains how to interpret these outputs.
+
 ## Follow one frame
 
 ```text
