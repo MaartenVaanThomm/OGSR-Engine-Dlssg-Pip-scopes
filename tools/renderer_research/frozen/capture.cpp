@@ -130,17 +130,22 @@ bool capture(ID3D11DeviceContext* c, UINT count, UINT start, INT base, Draw& res
     c->HSGetShader(&hs,nullptr,nullptr); c->DSGetShader(&ds,nullptr,nullptr); if(hs || ds) return fail(e,"tessellation unsupported");
     ID3D11Buffer* so[D3D11_SO_BUFFER_SLOT_COUNT]{}; c->SOGetTargets(_countof(so),so); bool hasSO=false; for(auto* p:so) hasSO |= p!=nullptr; release(so); if(hasSO) return fail(e,"stream output unsupported");
     ID3D11UnorderedAccessView* uav[D3D11_PS_CS_UAV_REGISTER_COUNT]{}; c->OMGetRenderTargetsAndUnorderedAccessViews(0,nullptr,nullptr,0,_countof(uav),uav); bool hasUAV=false; for(auto* p:uav) hasUAV |= p!=nullptr; release(uav); if(hasUAV) return fail(e,"output UAVs unsupported");
-    ID3D11Buffer* vbs[D3D11_IA_VERTEX_INPUT_RESOURCE_SLOT_COUNT]{}; UINT strides[_countof(vbs)]{}, offsets[_countof(vbs)]{};
-    c->IAGetVertexBuffers(0,_countof(vbs),vbs,strides,offsets); bool extra=false; for(size_t i=1;i<_countof(vbs);++i) extra |= vbs[i]!=nullptr;
-    if(extra || !vbs[0]) { release(vbs); return fail(e,"exactly one vertex buffer in slot 0 is required"); }
-    d.stride=strides[0]; d.vbOffset=offsets[0]; bool ok=buffer(c,vbs[0],d.vb,e); release(vbs); if(!ok) return false;
+    // Earlier instanced draws may leave an unused stream bound. Only
+    // input slots named by this layout can supply vertices to this draw.
+    ComPtr<ID3D11InputLayout> il; c->IAGetInputLayout(&il); if(!il || !layout(il.Get(),d.elements)) return fail(e,"input layout metadata unavailable");
+    for (const auto& element : d.elements)
+        if (element.slot != 0 || element.classification != D3D11_INPUT_PER_VERTEX_DATA || element.step != 0)
+            return fail(e,"multi-stream or instanced input layout unsupported");
+    ComPtr<ID3D11Buffer> vb;
+    c->IAGetVertexBuffers(0,1,&vb,&d.stride,&d.vbOffset);
+    if (!vb) return fail(e,"missing vertex buffer in slot 0");
+    if (!buffer(c,vb.Get(),d.vb,e)) return false;
     ComPtr<ID3D11Buffer> ib; c->IAGetIndexBuffer(&ib,&d.indexFormat,&d.ibOffset);
     if(d.indexFormat!=DXGI_FORMAT_R16_UINT && d.indexFormat!=DXGI_FORMAT_R32_UINT) return fail(e,"unsupported index format");
     if(!buffer(c,ib.Get(),d.ib,e)) return false;
     const size_t indexSize=d.indexFormat==DXGI_FORMAT_R16_UINT?2:4;
     if(d.ibOffset>d.ib.size() || size_t(start)> (d.ib.size()-d.ibOffset)/indexSize || size_t(count)> (d.ib.size()-d.ibOffset)/indexSize-start) return fail(e,"index range outside buffer");
     c->IAGetPrimitiveTopology(&d.topology); if(d.topology==D3D11_PRIMITIVE_TOPOLOGY_UNDEFINED || d.topology>=D3D11_PRIMITIVE_TOPOLOGY_1_CONTROL_POINT_PATCHLIST) return fail(e,"unsupported topology");
-    ComPtr<ID3D11InputLayout> il; c->IAGetInputLayout(&il); if(!il || !layout(il.Get(),d.elements)) return fail(e,"input layout metadata unavailable");
     ComPtr<ID3D11VertexShader> vs; ComPtr<ID3D11PixelShader> ps; ComPtr<ID3D11GeometryShader> gs;
     ID3D11ClassInstance* classes[256]{}; UINT n=_countof(classes); c->VSGetShader(&vs,classes,&n); bool dynamic=n!=0; release(classes);
     std::fill(std::begin(classes),std::end(classes),nullptr); n=_countof(classes); c->PSGetShader(&ps,classes,&n); dynamic |= n!=0; release(classes);
