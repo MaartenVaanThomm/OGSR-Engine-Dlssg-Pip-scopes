@@ -59,6 +59,59 @@ class SnapshotTests(unittest.TestCase):
             with self.subTest(case=case[:80]), self.assertRaises(ValueError):
                 snapshot.analyze(case.splitlines())
 
+    def test_opaque_geometry_identity_mappings(self):
+        lines = fixture().splitlines()
+        draws = [i for i, line in enumerate(lines) if 'R4DRAW draw' in line]
+        # Repeated geometry and IDs span passes and both views.
+        snapshot.analyze(lines)
+        last = draws[-1]
+        for field in ('vb', 'ib', 'layout', 'stride', 'topology', 'basev', 'starti', 'count'):
+            with self.subTest(field=field, direction='forward'):
+                bad = lines.copy()
+                values = bad[last + 2].split()
+                index = snapshot.FIELDS.index(field) + 2
+                values[index] = {'stride': '8', 'topology': '2', 'basev': '1',
+                                 'starti': '1', 'count': '5'}.get(field, '99')
+                # Keep the modified ranges within the synthetic buffers.
+                values[-2:] = ['256', '256']
+                bad[last + 2] = ' '.join(values)
+                with self.assertRaisesRegex(ValueError, 'identity mapping'):
+                    snapshot.analyze(bad)
+        for field, index in (('mesh', 3), ('pool', 5)):
+            with self.subTest(field=field, direction='reverse'):
+                bad = lines.copy()
+                values = bad[last].split()
+                # The original lines have a leading log prefix.
+                values[index + 1] = '99'
+                bad[last] = ' '.join(values)
+                with self.assertRaisesRegex(ValueError, f'inconsistent {field} identity mapping'):
+                    snapshot.analyze(bad)
+        # Vertex count is not part of either key, even for the same mesh.
+        good = lines.copy()
+        values = good[last + 2].split()
+        values[snapshot.FIELDS.index('vertexcount') + 2] = '2'
+        good[last + 2] = ' '.join(values)
+        snapshot.analyze(good)
+        # Distinct geometry may use distinct mesh and pool IDs.
+        good = lines.copy()
+        parent = good[last].split()
+        parent[4], parent[6] = '99', '99'
+        good[last] = ' '.join(parent)
+        values = good[last + 2].split()
+        values[snapshot.FIELDS.index('vb') + 2] = '99'
+        good[last + 2] = ' '.join(values)
+        snapshot.analyze(good)
+        # A new mesh range may share a pool; vertex count is not part of either key.
+        good = lines.copy()
+        parent = good[last].split()
+        parent[4] = '99'
+        good[last] = ' '.join(parent)
+        values = good[last + 2].split()
+        values[snapshot.FIELDS.index('count') + 2] = '5'
+        values[snapshot.FIELDS.index('vertexcount') + 2] = '2'
+        good[last + 2] = ' '.join(values)
+        snapshot.analyze(good)
+
     def test_shadow_identity_namespaces_and_conflicts(self):
         lines = fixture().splitlines()
         shadow_draws = [i for i, line in enumerate(lines) if line.startswith('R4CAST draw')]
@@ -112,4 +165,3 @@ class SnapshotTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
-

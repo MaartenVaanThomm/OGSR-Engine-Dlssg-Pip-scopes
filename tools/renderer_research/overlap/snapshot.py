@@ -26,7 +26,7 @@ def analyze(lines):
     pending = None
     matrix_names = []
     phase = 'draw'
-    identities = {kind: ({}, {}) for kind in ('layout', 'vb', 'ib')}
+    identities = {kind: ({}, {}) for kind in ('layout', 'vb', 'ib', 'mesh', 'pool')}
     for line_no, line in enumerate(lines, 1):
         match = RENDERER.search(line)
         if not match:
@@ -57,6 +57,16 @@ def analyze(lines):
                         expected.update(zip(('stride', 'topology', 'basev', 'starti', 'count'), parent[5:10]))
                     if any(values[k] != v for k, v in expected.items()):
                         raise ValueError('snapshot differs from parent draw')
+                    if pending['kind'] == 'opaque':
+                        pool_key = tuple(values[k] for k in ('vb', 'ib', 'layout', 'stride', 'topology'))
+                        mesh_key = pool_key + tuple(values[k] for k in ('basev', 'starti', 'count'))
+                        for kind, draw_id, key in (('mesh', parent[1], mesh_key), ('pool', parent[3], pool_key)):
+                            forward, reverse = identities[kind]
+                            if (draw_id in forward and forward[draw_id] != key or
+                                    key in reverse and reverse[key] != draw_id):
+                                raise ValueError(f'inconsistent {kind} identity mapping')
+                            forward[draw_id] = key
+                            reverse[key] = draw_id
                     if pending['kind'] == 'shadow':
                         for kind, cast_id in zip(('layout', 'vb', 'ib'), parent[2:5]):
                             snap_id = values[kind]
@@ -147,4 +157,3 @@ def main(argv=None):
 
 if __name__ == '__main__':
     sys.exit(main())
-
