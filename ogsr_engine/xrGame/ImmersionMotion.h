@@ -10,6 +10,7 @@ extern int g_immersion_weight_scale;
 extern float g_immersion_cam_scale;
 extern float g_immersion_wpn_scale;
 extern float g_immersion_wpn_roll;
+// Weapon springs from the hip (stiffness and damping multipliers; aiming has its own, g_immersion_ads_*)
 extern float g_immersion_wpn_stiffness;
 extern float g_immersion_wpn_damping;
 extern float g_immersion_cam_stiffness;
@@ -31,6 +32,12 @@ extern float g_immersion_ads_damping;
 // and of its settle time (1 = ~0.4 s still, ~1 s after moving)
 extern float g_immersion_aim_settle;
 extern float g_immersion_aim_settle_time;
+// Aim-in mount (any sight): the weapon goes forward on the arms while the stock is brought to the shoulder, then
+// back to the eye (pipdlssg::AimMountProfile). Scale of the push (0 = off) and of its timing (1 = ~0.55 s still)
+extern float g_immersion_aim_mount;
+extern float g_immersion_aim_mount_time;
+// 1 = one log line per frame for 1.2 s from the aim click: the path of the weapon to the eye (HudItem.cpp)
+extern int g_pip_aim_path_log;
 // Shot kick while aiming: the shoulder pivot of the muzzle rise, metres from the eye (right, up, forward)
 extern Fvector g_immersion_kick_shoulder;
 // Armed by g_immersion_hinge_info: the next full aim prints the hinge points
@@ -45,8 +52,6 @@ extern int g_immersion_shot_axis;
 // shot ray or the PiP image (applied after the cached sway, see CImmersionMotion::OnShotKick).
 extern float g_pip_aim_align;
 extern float g_pip_kick;
-// PiP scope: aim-in time (hip to eye) as a multiple of the weapon's zoom_rotate_time (HudItem.cpp)
-extern float g_pip_aim_time;
 
 // camDir turned by the arc from the clean (unswayed) barrel direction to the visible one, normalized.
 // Returns camDir when the arc is undefined (see pipdlssg::RotateByArc).
@@ -143,6 +148,16 @@ private:
         float settle_omega{10.f};
         u32 aim_count{0};
         bool was_zoomed{false};
+        // Aim-in mount (pipdlssg::AimMountProfile): forward push and side offset held for mount_hold seconds from
+        // the click, moved by their own spring
+        SImmersionSpring mount_z;
+        SImmersionSpring mount_x;
+        float mount_push{0.f};
+        float mount_side{0.f};
+        float mount_hold{0.f};
+        float mount_t{0.f};
+        float mount_omega{13.f};
+        float mount_zeta{0.85f};
         // ADS factor for the sway amounts (multipliers, limits, damping): follows the aim factor with a lag on the
         // way in, so the motion from before aiming carries into the aim-in
         float z_mult{0.f};
@@ -161,6 +176,9 @@ private:
             settle_z.Reset();
             settle_yaw.Reset();
             settle_pitch.Reset();
+            mount_z.Reset();
+            mount_x.Reset();
+            mount_push = mount_side = mount_hold = mount_t = 0.f;
             was_zoomed = false;
             z_mult = 0.f;
         }

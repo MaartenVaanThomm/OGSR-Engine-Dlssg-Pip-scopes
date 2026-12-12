@@ -257,6 +257,29 @@ inline float TubeShiftFullDark(float field, float edge)
     return 1.f + (std::max)(field, 0.f) + (std::max)(edge, 0.f);
 }
 
+// Closing tunnel (r_3dss_pip_pupil_tunnel 1): field radius from the eye distance that reaches 0. The eye nearer
+// than at full aim (dist < rest, e.g. the kick pushing the eyepiece to the eye) closes it at a deviation of
+// closeNear (share of the rest distance), the eye farther (e.g. the weapon forward on the arms during the aim-in)
+// at closeFar; in between (1 - dev * relief / close)^2. relief 0 = no tunnel. 1 when the distances are not usable.
+inline float TubeFieldRadiusClosing(float restDist, float dist, float relief, float closeNear, float closeFar)
+{
+    if (!(restDist > 1e-5f) || !(dist > 1e-5f))
+        return 1.f;
+    const float r = dist / restDist - 1.f;
+    const float close = (std::max)((r < 0.f) ? closeNear : closeFar, 1e-3f);
+    const float t = (std::min)(std::fabs(r) * (std::max)(relief, 0.f) / close, 1.f);
+    return (1.f - t) * (1.f - t);
+}
+
+// Field radius handed to the shader and TubeDarkness with a closing tunnel: the soft edge closes with the field,
+// so field 1 keeps the whole glass lit and field 0 is a fully dark glass (no lit dot of the edge width left).
+inline float TubeFieldWithEdge(float field, float edge)
+{
+    const float f = (std::min)((std::max)(field, 0.f), 1.f);
+    const float e = (std::max)(edge, 0.f);
+    return f * (1.f + e) - e;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Shot kick and aim-in (ImmersionMotion.cpp, HudItem.cpp)
 // ---------------------------------------------------------------------------------------------
@@ -358,6 +381,50 @@ inline float PipKickRecoilScale(float camDispersionDeg)
 {
     const float s = std::sqrt((std::max)(camDispersionDeg, 0.f) / 0.5f);
     return (std::min)((std::max)(s, 0.6f), 1.6f);
+}
+
+// Aim-in mount (any sight): the weapon goes forward on the arms while the stock is brought to the shoulder, holds
+// there, then comes back to the eye. Per aim, from the instant kinetics of the actor and the actor-weapon pair:
+//  - move: actor velocity in camera axes [m/s] (x right, z forward); walking/running pushes further, holds
+//    longer and is less even (a softer spring),
+//  - turn: camera turn speed [rad/s] (yaw right +); the weapon comes from the side of the turn (x, the sign of
+//    AimApproachError) and holds a little longer,
+//  - crouch: shorter and steadier,
+//  - aimAtClick: how far the weapon already is in its aim pose (0 = at the hip, 1 = at the eye); with the stock
+//    still at the shoulder (a quick re-aim) there is almost no push,
+//  - weight: hook for a per-weapon term (1 = the same for every weapon; heavier would push as far but hold longer
+//    and move slower),
+//  - rnd[0..2] in -1..1: per-aim variation (push, hold, side).
+// Units: m (hands frame, +z away from the eye, +x right), s, rad/s.
+struct AimMount
+{
+    float push, side, hold, omega, zeta;
+};
+constexpr float kMountPush = 0.045f; // [m] still, standing, from the hip
+constexpr float kMountHold = 0.34f;  // [s]
+constexpr float kMountOmega = 16.f;  // [rad/s]
+inline AimMount AimMountProfile(float move_x, float move_z, float turn_yaw, float turn_pitch, bool crouch, float aimAtClick, float weight, const float rnd[3])
+{
+    auto c01 = [](float v) { return (std::min)((std::max)(v, 0.f), 1.f); };
+    const float mv = c01(std::sqrt(move_x * move_x + move_z * move_z) / 2.5f);
+    const float tv = c01(std::sqrt(turn_yaw * turn_yaw + turn_pitch * turn_pitch) / 2.5f);
+    const float ty = (std::min)((std::max)(turn_yaw / 2.5f, -1.f), 1.f);
+    const float st = crouch ? 0.7f : 1.f;
+    const float from_hip = 1.f - c01(aimAtClick);
+    const float w = (std::max)(weight, 0.1f);
+    AimMount m{};
+    m.push = kMountPush * (1.f + 0.35f * mv + 0.15f * tv) * (1.f + 0.15f * rnd[0]) * st * from_hip * from_hip;
+    m.side = -0.010f * ty * (1.f + 0.2f * rnd[2]) * st * from_hip;
+    m.hold = kMountHold * (1.f + 0.6f * mv + 0.4f * tv) * (1.f + 0.15f * rnd[1]) * (crouch ? 0.75f : 1.f) * from_hip * w;
+    m.omega = kMountOmega / std::sqrt(w);
+    m.zeta = 0.85f - 0.2f * mv;
+    return m;
+}
+
+// Hip and aiming spring settings blended by the aim factor zm (0 = hip, 1 = full aim).
+inline float BlendHipAds(float hip, float ads, float zm)
+{
+    return hip + (ads - hip) * (std::min)((std::max)(zm, 0.f), 1.f);
 }
 
 // Aim-in lerp factors for a PiP scope: sideways/up-down position and rotation converge `align` times

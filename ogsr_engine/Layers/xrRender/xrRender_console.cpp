@@ -111,9 +111,12 @@ float ps_r_3dss_pip_eyecup_body{1.0f};
 float ps_r_3dss_pip_lens_ramp{0.5f}; // [PiP okular v4] od jakiej czesci ruchu broni do oka dziala PiP i rosnie skala (0..0.95)
 int ps_r_3dss_pip_cfg{1}; // [PiP okular v3] 1 = wartosci z gamedata\config\pip_scopes.ltx dla broni, ktore tam sa
 float ps_r_3dss_pip_pupil{1.0f}; // [PiP okular v3] sila dynamicznego cienia zrenicy: mnozy przesuniecie oka (0 = wyl., wraca statyczny lejek)
-float ps_r_3dss_pip_pupil_shift{1.6f}; // [PiP okular v8] przesuniecie obrazu w lunecie na kazdy promien szkla przesuniecia oka od osi (0 = obraz stoi)
+float ps_r_3dss_pip_pupil_shift{3.5f}; // [PiP okular v8, v12 3.5] przesuniecie obrazu w lunecie na kazdy promien szkla przesuniecia oka od osi (0 = obraz stoi)
 float ps_r_3dss_pip_pupil_edge{0.08f}; // [PiP okular v8] szerokosc krawedzi pola obrazu [promienie szkla]
 float ps_r_3dss_pip_pupil_relief{1.0f}; // [PiP okular v8] tunel: jak bardzo zmiana odleglosci oka od szkla zmniejsza pole obrazu; 0 = wcale
+int ps_r_3dss_pip_pupil_tunnel{1}; // [PiP okular v12] 1 = tunel domykany do zera, osobno dla oka za blisko i za daleko; 0 = krzywa sprzed v12
+float ps_r_3dss_pip_pupil_close_near{0.12f}; // [PiP okular v12] oko blizej niz w pozie celowania o ten ulamek odleglosci -> tunel zamkniety
+float ps_r_3dss_pip_pupil_close_far{1.0f}; // [PiP okular v12] oko dalej niz w pozie celowania o ten ulamek odleglosci -> tunel zamkniety
 int ps_r_3dss_pip_pupil_log{0}; // [PiP okular v7] 1 = zapis cienia klatka po klatce do logu: 1.5 s od wejscia w celowanie i 0.6 s po kazdym strzale
 
 u32 ps_r_sunshafts_mode = SS_SS_OGSE;
@@ -1022,9 +1025,12 @@ void xrRender_initconsole()
     CMD2(CCC_PipScopeCfg, "r_3dss_pip_cfg_save", 1);
     CMD2(CCC_PipScopeCfg, "r_3dss_pip_cfg_reload", 2);
     CMD4(CCC_Float, "r_3dss_pip_pupil", &ps_r_3dss_pip_pupil, 0.f, 2.f);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_shift", &ps_r_3dss_pip_pupil_shift, 0.f, 5.f);
+    CMD4(CCC_Float, "r_3dss_pip_pupil_shift", &ps_r_3dss_pip_pupil_shift, 0.f, 8.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_edge", &ps_r_3dss_pip_pupil_edge, 0.01f, 1.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_relief", &ps_r_3dss_pip_pupil_relief, 0.f, 3.f);
+    CMD4(CCC_Integer, "r_3dss_pip_pupil_tunnel", &ps_r_3dss_pip_pupil_tunnel, 0, 1);
+    CMD4(CCC_Float, "r_3dss_pip_pupil_close_near", &ps_r_3dss_pip_pupil_close_near, 0.02f, 1.f);
+    CMD4(CCC_Float, "r_3dss_pip_pupil_close_far", &ps_r_3dss_pip_pupil_close_far, 0.05f, 3.f);
     CMD4(CCC_Integer, "r_3dss_pip_pupil_log", &ps_r_3dss_pip_pupil_log, 0, 1);
     CMD1(CCC_PipPupilInfo, "r_3dss_pip_pupil_info");
 

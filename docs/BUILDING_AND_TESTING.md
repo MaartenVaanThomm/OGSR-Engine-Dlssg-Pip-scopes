@@ -76,11 +76,13 @@ DLSS-G bridge (`[DLSS-G Bridge]` / `[DLSS-G]` prefixes):
 
 Pacing CSV: set `r_dlssg_log 1`, then read `$logs$\dlssg_pacing.csv` — columns `batch,slot,interp,frame_start_ms,eval_done_ms,work_ms,period_ms,interp_target_ms,interp_call_ms,interp_ret_ms,real_target_ms,real_call_ms,real_ret_ms,reshade_wait_ms,queue_len` (times in ms relative to log start; dx11_dlssg_bridge.cpp:333-355, :539-545). Use it to verify the 2x cadence: `real_target` should advance by ~`period_ms`, with `interp_target` halfway between.
 
-PiP scopes (`[PiP eyecup]`, `[PiP cfg]` prefixes, from SkeletonX.cpp / Weapon.cpp):
+PiP scopes (`[PiP eyecup]`, `[PiP cfg]`, `[PiP log]`, `[PiP droga]` prefixes, from SkeletonX.cpp / Weapon.cpp / HudItem.cpp):
 
 - `* [PiP eyecup] <model>: soczewka R=... muszla: ...` — lens calibration succeeded (center/axis/radius, eyecup rim/ring/tube).
 - `! [PiP eyecup] <model>: nie udalo sie dopasowac soczewki 3DSS` / `nie znaleziono muszli wokol soczewki` / `nie znaleziono podmeshu korpusu lunety` — eyecup calibration failed (check lens UVs, lens texture name must contain `susat`/`3dss_pso`).
 - `* [PiP cfg] ...` — `r_3dss_pip_cfg_info` / `_save` / `_reload` output (current `lens_scale`, `body`, `z_offset`).
+- `[PiP log] ...` — `r_3dss_pip_pupil_log 1`: the exit-pupil shadow frame by frame after an aim-in and after shots (columns in [PIP_DLSSG.md](../.github/PIP_DLSSG.md#exit-pupil-shadow)).
+- `[PiP droga] ...` — `g_pip_aim_path_log 1`: the weapon's way to the eye frame by frame for 1.2 s from the aim click (columns in [PIP_DLSSG.md](../.github/PIP_DLSSG.md#immersionmotion)).
 
 Sanity check for PiP in game: `g_3d_scopes 1`, `r_3dss_pip 1`, raise a 3D-scope weapon to the eye — the lens should show a real magnified scene render, the scope body stays 3D, and mouse sensitivity drops via `r_3dss_pip_zoom_sens`.
 

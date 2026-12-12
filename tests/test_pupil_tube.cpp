@@ -161,3 +161,90 @@ TEST(PipAimIn, LateralFasterThanDepth)
     PipAimInFactors(0.1f, 0.5f, lat, dep);
     CHECK_NEAR(lat, 0.1f, 1e-6f); // align below 1 counts as 1 (vanilla)
 }
+
+TEST(PupilTube, ClosingTunnelNearAndFar)
+{
+    // at the aim-pose distance the whole field
+    CHECK_NEAR(TubeFieldRadiusClosing(0.1f, 0.1f, 1.f, 0.12f, 1.f), 1.f, 1e-6f);
+    // eye nearer: (1 - dev / closeNear)^2, closed at closeNear and beyond
+    CHECK_NEAR(TubeFieldRadiusClosing(0.1f, 0.094f, 1.f, 0.12f, 1.f), 0.25f, 1e-4f); // 6% nearer: half way
+    CHECK_NEAR(TubeFieldRadiusClosing(0.1f, 0.088f, 1.f, 0.12f, 1.f), 0.f, 1e-6f);
+    CHECK_NEAR(TubeFieldRadiusClosing(0.1f, 0.05f, 1.f, 0.12f, 1.f), 0.f, 1e-6f);
+    // eye farther: the gentler side (weapon forward on the arms), a third farther -> under half the glass
+    const float far3 = TubeFieldRadiusClosing(0.15f, 0.2f, 1.f, 0.12f, 1.f);
+    CHECK(far3 > 0.4f && far3 < 0.5f);
+    CHECK(TubeFieldRadiusClosing(0.1f, 0.106f, 1.f, 0.12f, 1.f) > TubeFieldRadiusClosing(0.1f, 0.094f, 1.f, 0.12f, 1.f));
+    // relief scales the deviation; 0 = no tunnel; unusable distances = whole field
+    CHECK_NEAR(TubeFieldRadiusClosing(0.1f, 0.094f, 2.f, 0.12f, 1.f), 0.f, 1e-6f);
+    CHECK_NEAR(TubeFieldRadiusClosing(0.1f, 0.05f, 0.f, 0.12f, 1.f), 1.f, 1e-6f);
+    CHECK_NEAR(TubeFieldRadiusClosing(0.f, 0.1f, 1.f, 0.12f, 1.f), 1.f, 1e-6f);
+    // monotonic on both sides
+    CHECK(TubeFieldRadiusClosing(0.1f, 0.095f, 1.f, 0.12f, 1.f) > TubeFieldRadiusClosing(0.1f, 0.093f, 1.f, 0.12f, 1.f));
+    CHECK(TubeFieldRadiusClosing(0.1f, 0.12f, 1.f, 0.12f, 1.f) > TubeFieldRadiusClosing(0.1f, 0.13f, 1.f, 0.12f, 1.f));
+}
+
+TEST(PupilTube, ClosedFieldIsAFullyDarkGlass)
+{
+    const float edge = 0.08f;
+    CHECK_NEAR(TubeFieldWithEdge(1.f, edge), 1.f, 1e-6f); // open: the glass as before
+    CHECK_NEAR(TubeFieldWithEdge(0.f, edge), -edge, 1e-6f);
+    CHECK_NEAR(TubeCoverage(TubeParams{0.f, 0.f, TubeFieldWithEdge(1.f, edge)}, edge, 32), 0.f, 1e-6f);
+    CHECK_NEAR(TubeCoverage(TubeParams{0.f, 0.f, TubeFieldWithEdge(0.f, edge)}, edge, 32), 1.f, 1e-6f); // no lit dot left
+    CHECK(TubeCoverage(TubeParams{0.f, 0.f, TubeFieldWithEdge(0.5f, edge)}, edge, 32) > 0.6f);
+    CHECK(TubeShiftFullDark(TubeFieldWithEdge(0.f, edge), edge) >= 1.f);
+}
+
+TEST(AimMount, PushHoldAndKinetics)
+{
+    const float r0[3] = {0, 0, 0};
+    const AimMount still = AimMountProfile(0.f, 0.f, 0.f, 0.f, false, 0.f, 1.f, r0);
+    CHECK_NEAR(still.push, kMountPush, 1e-6f); // forward, away from the eye
+    CHECK_NEAR(still.side, 0.f, 1e-9f);
+    CHECK_NEAR(still.hold, kMountHold, 1e-6f);
+    CHECK_NEAR(still.omega, kMountOmega, 1e-6f);
+    const AimMount walk = AimMountProfile(0.f, 1.5f, 0.f, 0.f, false, 0.f, 1.f, r0);
+    CHECK(walk.push > still.push && walk.hold > still.hold && walk.zeta < still.zeta); // further, longer, less even
+    const AimMount turn = AimMountProfile(0.f, 0.f, 2.f, 0.f, false, 0.f, 1.f, r0);
+    CHECK(turn.side < 0.f); // from the side of the turn, as AimApproachError
+    CHECK(turn.hold > still.hold);
+    const AimMount crouch = AimMountProfile(0.f, 0.f, 0.f, 0.f, true, 0.f, 1.f, r0);
+    CHECK(crouch.push < still.push && crouch.hold < still.hold);
+    const AimMount reaim = AimMountProfile(0.f, 0.f, 0.f, 0.f, false, 0.9f, 1.f, r0);
+    CHECK(reaim.push < still.push * 0.02f); // stock still at the shoulder: almost no push
+    const AimMount heavy = AimMountProfile(0.f, 0.f, 0.f, 0.f, false, 0.f, 2.f, r0);
+    CHECK_NEAR(heavy.push, still.push, 1e-6f); // the weight hook: as far, but longer and slower
+    CHECK(heavy.hold > still.hold && heavy.omega < still.omega);
+    const float r1[3] = {1.f, 1.f, 1.f};
+    const AimMount varied = AimMountProfile(0.f, 0.f, 0.f, 0.f, false, 0.f, 1.f, r1);
+    CHECK(varied.push > still.push && varied.hold > still.hold); // every aim differs
+}
+
+TEST(AimMount, StillTimelineLikeTheReference)
+{
+    // the weapon goes forward, holds, comes back to the eye: ~0.55 s with the default settings, still and standing
+    const float r0[3] = {0, 0, 0};
+    const AimMount m = AimMountProfile(0.f, 0.f, 0.f, 0.f, false, 0.f, 1.f, r0);
+    float x = 0.f, v = 0.f, peak = 0.f, back = -1.f;
+    const float dt = 1.f / 120.f;
+    for (int i = 0; i < 240; ++i)
+    {
+        const float t = float(i) * dt;
+        float nx = 0.f, nv = 0.f;
+        AnalyticDampedSpringStep(x, v, (t < m.hold) ? m.push : 0.f, m.omega, m.zeta, dt, nx, nv);
+        x = nx;
+        v = nv;
+        peak = (std::max)(peak, x);
+        if (t > m.hold && back < 0.f && x < 0.1f * m.push)
+            back = t + dt;
+    }
+    CHECK(peak > 0.9f * m.push && peak < 1.05f * m.push);
+    CHECK(back > 0.45f && back < 0.65f);
+}
+
+TEST(ImmersionSprings, HipAndAimApart)
+{
+    CHECK_NEAR(BlendHipAds(0.75f, 1.f, 0.f), 0.75f, 1e-6f); // hip: the hip setting only
+    CHECK_NEAR(BlendHipAds(0.75f, 1.f, 1.f), 1.f, 1e-6f); // full aim: the aim setting only
+    CHECK_NEAR(BlendHipAds(0.75f, 1.f, 0.5f), 0.875f, 1e-6f);
+    CHECK_NEAR(BlendHipAds(0.75f, 1.f, 2.f), 1.f, 1e-6f);
+}

@@ -50,6 +50,9 @@ extern float ps_r_3dss_pip_pupil; // [PiP okular v3] sila dynamicznego cienia zr
 extern float ps_r_3dss_pip_pupil_shift; // [PiP okular v8] przesuniecie obrazu na promien szkla przesuniecia oka
 extern float ps_r_3dss_pip_pupil_edge; // [PiP okular v8] szerokosc krawedzi pola obrazu [promienie szkla]
 extern float ps_r_3dss_pip_pupil_relief; // [PiP okular v8] tunel od odleglosci oka
+extern int ps_r_3dss_pip_pupil_tunnel; // [PiP okular v12] 1 = tunel domykany (za blisko / za daleko), 0 = krzywa sprzed v12
+extern float ps_r_3dss_pip_pupil_close_near; // [PiP okular v12] oko za blisko: przy jakim ulamku odleglosci tunel sie zamyka
+extern float ps_r_3dss_pip_pupil_close_far; // [PiP okular v12] oko za daleko: przy jakim ulamku odleglosci tunel sie zamyka
 extern int ps_r_3dss_pip_pupil_log; // [PiP okular v7] zapis cienia klatka po klatce do logu
 
 enum : u32

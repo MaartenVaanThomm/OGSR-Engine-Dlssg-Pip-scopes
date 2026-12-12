@@ -316,6 +316,9 @@ private:
     Fvector current_difference[2]{}, current_strafe[2]{}, current_lookout[2]{}, current_jump[2]{}, current_move[2]{}, current_walk[2]{};
     Fmatrix pip_ideal_trans{}; // HUD transform with the aim offsets at their target (UpdateHudAdditional; PiP exit pupil)
     u8 pip_aim_idx{0}; // hud offset type of the last aim (0 = never aimed), for pip_ideal_trans
+    // g_pip_aim_path_log: time since the aim click [s] (< 0: not logging) and the zoom state of the last frame
+    float pip_path_t{-1.f};
+    bool pip_path_was_zoomed{false};
 
     float m_base_fov{};
 

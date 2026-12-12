@@ -905,10 +905,7 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
 
     //============= Поворот ствола во время аима =============//
     {
-        // PiP scope: the way to the eye takes g_pip_aim_time x zoom_rotate_time (leaving the aim keeps its time)
-        const auto* pip_wpn = smart_cast<const CWeapon*>(this);
-        const bool pip_scope = ps_r_3dss_pip && pip_wpn && pip_wpn->IsScopeAttached() && pip_wpn->Is3dssEnabled();
-        const float factor = Device.fTimeDelta / (m_fZoomRotateTime * ((pip_scope && IsZoomed()) ? clampr(g_pip_aim_time, 0.5f, 3.f) : 1.f));
+        const float factor = Device.fTimeDelta / m_fZoomRotateTime;
 
         // I AM DEAD - Dirty hack from delayed exit from aim
         if (IsZoomed())
@@ -922,7 +919,8 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
         // pose faster than the distance, so the scope comes onto the eye axis first and then towards the
         // eye -- the exit-pupil shadow (SkeletonX.cpp pec_update_view) then shows a tunnel instead of a black
         // glass that opens only at the very end. The aim-in still ends when the distance settles.
-        const bool pip_aim_in = IsZoomed() && pip_scope && g_pip_aim_align > 1.f;
+        const auto* pip_wpn = smart_cast<const CWeapon*>(this);
+        const bool pip_aim_in = IsZoomed() && ps_r_3dss_pip && g_pip_aim_align > 1.f && pip_wpn && pip_wpn->IsScopeAttached() && pip_wpn->Is3dssEnabled();
         if (pip_aim_in)
         {
             float k_lat{}, k_dep{};
@@ -1296,6 +1294,54 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
             rest.set(eye.x, eye.y, eye.z, 1.f);
         }
         shader_exports.set_custom_params("s3ds_pip_rest", rest);
+    }
+
+    // g_pip_aim_path_log: one line per frame for 1.2 s from the aim click -- where the weapon is on its way to the eye,
+    // to compare weapons (the path differs with the aim offsets and the hands animations). trans is the visible pose
+    // and camera-relative (the eye is its origin); the weapon frame includes the hands animation
+    // (player_hud::item_frame_in_trans). Columns: time [s], aim factor, weapon origin and muzzle in camera axes
+    // [cm: right, up, forward], weapon forward axis against the view [deg: yaw right +, pitch up +].
+    if (const auto* path_wpn = smart_cast<const CWeapon*>(this); path_wpn && g_player_hud)
+    {
+        const bool zoomed = IsZoomed();
+        if (!g_pip_aim_path_log)
+            pip_path_t = -1.f;
+        else if (zoomed && !pip_path_was_zoomed)
+        {
+            pip_path_t = 0.f;
+            const attachable_hud_item* phi = HudItemData();
+            const Fvector& ap = phi ? phi->m_measures.m_hands_offset[hud_item_measures::m_hands_offset_pos][GetCurrentHudOffsetIdx()] : Fvector{};
+            const Fvector& ar = phi ? phi->m_measures.m_hands_offset[hud_item_measures::m_hands_offset_rot][GetCurrentHudOffsetIdx()] : Fvector{};
+            Msg("[PiP droga] --- %s: zoom_rotate_time %.3f, aim offset pos (%.4f, %.4f, %.4f) rot (%.5f, %.5f, %.5f)", object().cNameSect().c_str(), m_fZoomRotateTime,
+                ap.x, ap.y, ap.z, ar.x, ar.y, ar.z);
+        }
+        pip_path_was_zoomed = zoomed;
+        if (pip_path_t >= 0.f && pip_path_t <= 1.2f)
+        {
+            const attachable_hud_item* phi = HudItemData();
+            Fmatrix item_local;
+            Fvector hand{};
+            bool hand_found = false;
+            if (phi && g_player_hud->item_frame_in_trans(phi->m_attach_place_idx, item_local, hand, hand_found))
+            {
+                Fmatrix W;
+                W.mul_43(trans, item_local);
+                auto cam_cm = [](const Fvector& p) {
+                    return Fvector{p.dotproduct(Device.vCameraRight) * 100.f, p.dotproduct(Device.vCameraTop) * 100.f, p.dotproduct(Device.vCameraDirection) * 100.f};
+                };
+                Fvector muzzle{};
+                if (phi->m_model && phi->m_measures.m_prop_flags.test(hud_item_measures::e_fire_point))
+                {
+                    Fvector fp_item{};
+                    phi->m_model->LL_GetTransform(phi->m_measures.m_fire_bone).transform_tiny(fp_item, phi->m_measures.m_fire_point_offset);
+                    W.transform_tiny(muzzle, fp_item);
+                }
+                const Fvector o = cam_cm(W.c), m = cam_cm(muzzle), k = cam_cm(W.k);
+                Msg("[PiP droga] t=%.3f aim=%.2f bron=%.1f,%.1f,%.1f wylot=%.1f,%.1f,%.1f kat=%.2f,%.2f", pip_path_t, m_fZoomRotationFactor, o.x, o.y, o.z, m.x, m.y, m.z,
+                    rad2deg(atan2f(k.x, k.z)), rad2deg(atan2f(k.y, _sqrt(k.x * k.x + k.z * k.z))));
+            }
+            pip_path_t += Device.fTimeDelta;
+        }
     }
 }
 

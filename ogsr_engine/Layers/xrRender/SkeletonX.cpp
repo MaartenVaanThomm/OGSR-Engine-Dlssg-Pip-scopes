@@ -1287,7 +1287,8 @@ void pec_update_view()
     // eye against the glass drives it (the weapon's motion moves the glass), with no spring of its own:
     //  - the sideways eye offset from the glass axis against its value at rest, times r_3dss_pip_pupil_shift ->
     //    image shift towards the eye's side;
-    //  - the eye distance against rest -> the field circle shrinks (tunnel, r_3dss_pip_pupil_relief).
+    //  - the eye distance against rest -> the field circle shrinks (tunnel, r_3dss_pip_pupil_relief; since v12 it
+    //    closes to a dark glass, separately for the eye too near and too far, r_3dss_pip_pupil_tunnel).
     // [v11] Rest is geometry, not learnt: the game exports where the eye would be relative to the weapon if the
     // weapon stood exactly in its aim pose (s3ds_pip_rest, CHudItem::UpdateHudAdditional: every motion of this
     // frame -- the aim-in still on its way, ImmersionMotion sway, approach error and kick, wall collision -- taken
@@ -1326,15 +1327,24 @@ void pec_update_view()
             er.mad(Er, nv, -rest_d);
             base.set(er.dotproduct(uv_) * invR, er.dotproduct(vv_) * invR);
         }
-        const float field = pipdlssg::TubeFieldRadius(rest_d, dist, clampr(ps_r_3dss_pip_pupil_relief, 0.f, 3.f));
-        const float gain = clampr(ps_r_3dss_pip_pupil_shift, 0.f, 5.f);
+        // [v12] Tunnel: r_3dss_pip_pupil_tunnel 1 closes it to 0 -- the eye nearer than in the aim pose (the kick pushes
+        // the eyepiece to the eye) at r_3dss_pip_pupil_close_near, farther (the weapon forward on the arms during the
+        // aim-in) at r_3dss_pip_pupil_close_far; the soft edge closes with it, so 0 is a fully dark glass. 0 keeps the
+        // curve before v12 (1 / (1 + 8 * relief * deviation), never 0).
+        const float relief = clampr(ps_r_3dss_pip_pupil_relief, 0.f, 3.f);
         const float edge = clampr(ps_r_3dss_pip_pupil_edge, 0.01f, 1.f);
+        const bool closing = ps_r_3dss_pip_pupil_tunnel != 0;
+        const float field = closing ? pipdlssg::TubeFieldRadiusClosing(rest_d, dist, relief, clampr(ps_r_3dss_pip_pupil_close_near, 0.02f, 1.f),
+                                                                       clampr(ps_r_3dss_pip_pupil_close_far, 0.05f, 3.f)) :
+                                      pipdlssg::TubeFieldRadius(rest_d, dist, relief);
+        const float field_sh = closing ? pipdlssg::TubeFieldWithEdge(field, edge) : field; // what the shader draws
+        const float gain = clampr(ps_r_3dss_pip_pupil_shift, 0.f, 8.f);
 
         V.pupil_ok = true;
 
         // Image shift in glass axes: the eye offset from the axis against rest, times r_3dss_pip_pupil_shift. The
         // image goes towards the eye's side (far end of a tube), so the dark appears on the side the eye left.
-        const float full = pipdlssg::TubeShiftFullDark(field, edge);
+        const float full = pipdlssg::TubeShiftFullDark(field_sh, edge);
         float sx = (e.x - base.x) * gain * strength, sy = (e.y - base.y) * gain * strength;
         const float sl = _sqrt(sx * sx + sy * sy); // beyond a fully dark glass nothing changes
         if (sl > full)
@@ -1343,9 +1353,9 @@ void pec_update_view()
             sy *= full / sl;
         }
 
-        const pipdlssg::TubeParams P{sx, sy, field};
+        const pipdlssg::TubeParams P{sx, sy, field_sh};
         if (strength > 0.001f)
-            V.pupil_p.set(sx, sy, field, edge); // w > 0: shadow on (pip_eyecup.h)
+            V.pupil_p.set(sx, sy, field_sh, edge); // w > 0: shadow on (pip_eyecup.h)
         else
             V.pupil_p.set(0.f, 0.f, 0.f, 0.f);
         V.pupil_frame = F;
@@ -1546,7 +1556,8 @@ void PipEyecup_PupilInfo()
         V.info_cov * 100.f, V.info_cov_max * 100.f, V.info_shift_max);
     Msg("[PiP okular] oko: przesuniecie od osi %.3f R, odleglosc %.2f R (przy pelnym celowaniu %.2f R%s), promien pola %.2f",
         V.info_e, V.info_dist, V.info_rest, V.info_rest_known ? " z geometrii" : ", brak - nie celujesz", V.info_k);
-    Msg("[PiP okular] przesuniecie obrazu x%.2f, krawedz %.2f, tunel x%.2f, sila %.2f", ps_r_3dss_pip_pupil_shift, ps_r_3dss_pip_pupil_edge,
-        ps_r_3dss_pip_pupil_relief, ps_r_3dss_pip_pupil);
+    Msg("[PiP okular] przesuniecie obrazu x%.2f, krawedz %.2f, tunel x%.2f (%s, zamkniety: blizej %.2f / dalej %.2f), sila %.2f", ps_r_3dss_pip_pupil_shift,
+        ps_r_3dss_pip_pupil_edge, ps_r_3dss_pip_pupil_relief, ps_r_3dss_pip_pupil_tunnel ? "domykany" : "stary", ps_r_3dss_pip_pupil_close_near,
+        ps_r_3dss_pip_pupil_close_far, ps_r_3dss_pip_pupil);
     V.info_cov_max = V.info_shift_max = 0.f;
 }
