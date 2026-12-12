@@ -32,7 +32,7 @@ def analyze(directory):
     directory = Path(directory)
     series.require(directory.is_dir(), 'series directory missing')
     legacy = importlib.import_module('legacy')
-    runs, common, executables, previous_end = {}, None, {}, None
+    runs, common, executables, revisions, previous_end = {}, None, {}, {}, None
     for run_id in ORDER:
         folder = directory / run_id
         meta = json.loads((folder / 'run.json').read_text(encoding='utf-8-sig'), object_pairs_hook=series.unique_json)
@@ -41,12 +41,15 @@ def analyze(directory):
         series.require(isinstance(meta.get('revision'), str) and series.REV.fullmatch(meta['revision']), f'{run_id}: invalid revision')
         for field in ('exe_sha256', 'profile_sha256', 'save_sha256', 'imr_sha256', 'content_sha256', 'csv_sha256', 'log_sha256'):
             series.require(isinstance(meta.get(field), str) and series.HEX.fullmatch(meta[field]), f'{run_id}: invalid {field}')
-        identity = tuple(meta[k].lower() for k in ('revision', 'profile_sha256', 'save_sha256', 'imr_sha256', 'content_sha256'))
+        identity = tuple(meta[k].lower() for k in ('profile_sha256', 'save_sha256', 'imr_sha256', 'content_sha256'))
         if common is None:
             common = identity
         series.require(identity == common, f'{run_id}: input identity mismatch')
         arm = run_id[-1]
         exe_group = 'clean' if arm in 'ab' else 'instrumented'
+        revision = meta['revision'].lower()
+        revisions.setdefault(exe_group, revision)
+        series.require(revision == revisions[exe_group], f'{run_id}: revision mismatch')
         exe = meta['exe_sha256'].lower()
         executables.setdefault(exe_group, exe)
         series.require(exe == executables[exe_group], f'{run_id}: executable mismatch')
@@ -62,6 +65,10 @@ def analyze(directory):
         paths = [m.group(1) for line in lines if (m := series.LOG_PATH.search(line))]
         series.require(len(paths) == 1 and ntpath.basename(paths[0]).lower() == name.lower(), f'{run_id}: logged CSV basename mismatch')
         if arm in 'abc':
+            series.require(not any(stationary.TOKEN.search(line) for line in lines), f'{run_id}: unexpected R4 marker')
+            with csv_path.open(encoding='utf-8-sig', newline='') as stream:
+                header = next(csv.reader(stream, strict=True), [])
+            series.require('engine_frame' not in header, f'{run_id}: unexpected engine_frame column')
             values = legacy.validate(log, csv_path)
         else:
             with csv_path.open(encoding='utf-8-sig', newline='') as stream:
@@ -72,12 +79,13 @@ def analyze(directory):
             values = [float(row['frame_ms']) for row in rows if row.get('play_frame') in {str(i) for i in range(314, 570)}]
             series.require([row['play_frame'] for row in rows if row.get('play_frame') in {str(i) for i in range(314, 570)}] == list(map(str, range(314, 570))), f'{run_id}: invalid matched frames')
         runs[run_id] = stats(values)
+    series.require(revisions['clean'] != revisions['instrumented'], 'clean and instrumented revisions must differ')
     series.require(executables['clean'] != executables['instrumented'], 'clean and instrumented executables must differ')
     blocks = []
     for number in range(1, 6):
         blocks.append({name: {metric: runs[f'{number}{right}'][metric] - runs[f'{number}{left}'][metric] for metric in METRICS} for name, (right, left) in COMPARISONS.items()})
     summary = {name: {metric: {'median': statistics.median(v), 'min': min(v), 'max': max(v)} for metric in METRICS if (v := [block[name][metric] for block in blocks])} for name in COMPARISONS}
-    return {'qualified': True, 'order': ORDER, 'identity': dict(zip(('revision', 'profile_sha256', 'save_sha256', 'imr_sha256', 'content_sha256'), common)), 'executables': executables, 'runs': {k: v for k, v in runs.items() if not k.startswith('0')}, 'blocks': blocks, 'summary': summary, 'noise_reference': 'Compare each paired difference spread with B-A; descriptive only.'}
+    return {'qualified': True, 'order': ORDER, 'identity': dict(zip(('profile_sha256', 'save_sha256', 'imr_sha256', 'content_sha256'), common)), 'executables': executables, 'revisions': revisions, 'runs': {k: v for k, v in runs.items() if not k.startswith('0')}, 'blocks': blocks, 'summary': summary, 'noise_reference': 'Compare each paired difference spread with B-A; descriptive only.'}
 
 
 def main(argv=None):
