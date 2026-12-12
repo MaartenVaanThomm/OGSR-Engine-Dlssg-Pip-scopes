@@ -1,0 +1,181 @@
+#include "transfer12.h"
+#include <algorithm>
+#include <climits>
+#include <cstring>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+
+namespace frozen
+{
+namespace
+{
+void require(bool ok, const char* message) { if (!ok) throw std::runtime_error(message); }
+void check(HRESULT hr, const char* message)
+{
+    if (FAILED(hr)) throw std::runtime_error(std::string(message) + " HRESULT " + std::to_string(static_cast<unsigned long>(hr)));
+}
+bool depth(DXGI_FORMAT f) { return f == DXGI_FORMAT_R24G8_TYPELESS || f == DXGI_FORMAT_D24_UNORM_S8_UINT; }
+D3D12_RESOURCE_DESC description(const Texture& t, D3D12_RESOURCE_FLAGS flags)
+{
+    const auto& d = t.desc;
+    require(d.Width && d.Height && d.MipLevels && d.MipLevels <= 32 && d.ArraySize &&
+        d.MipLevels <= UINT16_MAX && d.ArraySize <= UINT16_MAX && d.SampleDesc.Count == 1 && d.SampleDesc.Quality == 0,
+        "invalid or multisampled texture");
+    require(t.data.size() == size_t(d.MipLevels) * d.ArraySize, "texture subresource count mismatch");
+    D3D12_RESOURCE_DESC r{};
+    r.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D; r.Width = d.Width; r.Height = d.Height;
+    r.DepthOrArraySize = static_cast<UINT16>(d.ArraySize); r.MipLevels = static_cast<UINT16>(d.MipLevels);
+    r.Format = d.Format; r.SampleDesc = {1, 0}; r.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN; r.Flags = flags;
+    return r;
+}
+struct Footprints
+{
+    std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> layout;
+    std::vector<UINT> rows;
+    std::vector<UINT64> bytes;
+    UINT64 size{};
+};
+Footprints footprints(ID3D12Device* device, const D3D12_RESOURCE_DESC& desc, const Texture& t)
+{
+    D3D12_FEATURE_DATA_FORMAT_INFO info{}; info.Format = desc.Format;
+    check(device->CheckFeatureSupport(D3D12_FEATURE_FORMAT_INFO, &info, sizeof(info)), "format plane count");
+    require(info.PlaneCount == (depth(desc.Format) ? 2 : 1), "unsupported planar texture format");
+    const size_t base = t.data.size();
+    require(base <= UINT_MAX / info.PlaneCount, "too many subresources");
+    const UINT count = static_cast<UINT>(base * info.PlaneCount);
+    Footprints f; f.layout.resize(count); f.rows.resize(count); f.bytes.resize(count);
+    device->GetCopyableFootprints(&desc, 0, count, 0, f.layout.data(), f.rows.data(), f.bytes.data(), &f.size);
+    require(f.size && f.size != UINT64_MAX && f.size <= SIZE_MAX, "invalid texture footprints");
+    for (size_t i = 0; i < base; ++i)
+    {
+        require(f.rows[i] && f.bytes[i] && f.bytes[i] <= f.layout[i].Footprint.RowPitch &&
+            f.bytes[i] <= SIZE_MAX / f.rows[i], "invalid texture footprint");
+        require(t.data[i].size() == size_t(f.bytes[i]) * f.rows[i], "texture data length mismatch");
+        if (depth(desc.Format))
+        {
+            size_t j = i + base;
+            require(f.rows[j] == f.rows[i] && f.bytes[j] == f.bytes[i] && f.bytes[i] % 4 == 0 &&
+                f.bytes[j] <= f.layout[j].Footprint.RowPitch, "unsupported depth plane footprint");
+        }
+    }
+    return f;
+}
+Gpu buffer(ID3D12Device* device, UINT64 size, D3D12_HEAP_TYPE type, D3D12_RESOURCE_STATES state)
+{
+    D3D12_HEAP_PROPERTIES heap{}; heap.Type = type; heap.CreationNodeMask = heap.VisibleNodeMask = 1;
+    D3D12_RESOURCE_DESC d{}; d.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER; d.Width = size;
+    d.Height = 1; d.DepthOrArraySize = 1; d.MipLevels = 1; d.SampleDesc.Count = 1; d.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    Gpu result; check(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &d, state, nullptr, IID_PPV_ARGS(&result)), "create transfer buffer");
+    return result;
+}
+void transition(ID3D12GraphicsCommandList* list, ID3D12Resource* resource, D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to)
+{
+    if (from == to) return;
+    D3D12_RESOURCE_BARRIER b{}; b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    b.Transition.pResource = resource; b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    b.Transition.StateBefore = from; b.Transition.StateAfter = to; list->ResourceBarrier(1, &b);
+}
+D3D12_TEXTURE_COPY_LOCATION placed(ID3D12Resource* resource, const D3D12_PLACED_SUBRESOURCE_FOOTPRINT& fp)
+{
+    D3D12_TEXTURE_COPY_LOCATION l{}; l.pResource = resource; l.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT; l.PlacedFootprint = fp; return l;
+}
+D3D12_TEXTURE_COPY_LOCATION subresource(ID3D12Resource* resource, UINT index)
+{
+    D3D12_TEXTURE_COPY_LOCATION l{}; l.pResource = resource; l.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX; l.SubresourceIndex = index; return l;
+}
+}
+Gpu Transfers::upload(const Texture& t, D3D12_RESOURCE_FLAGS flags, D3D12_RESOURCE_STATES finalState)
+{
+    require(device && list, "missing transfer device or command list");
+    auto desc = description(t, flags); auto f = footprints(device, desc, t);
+    D3D12_HEAP_PROPERTIES heap{}; heap.Type = D3D12_HEAP_TYPE_DEFAULT; heap.CreationNodeMask = heap.VisibleNodeMask = 1;
+    Gpu texture; check(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&texture)), "create texture");
+    auto staging = buffer(device, f.size, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ);
+    unsigned char* mapped = nullptr; D3D12_RANGE noRead{0, 0};
+    check(staging->Map(0, &noRead, reinterpret_cast<void**>(&mapped)), "map upload");
+    std::memset(mapped, 0, static_cast<size_t>(f.size));
+    const size_t base = t.data.size();
+    for (size_t i = 0; i < f.layout.size(); ++i)
+    {
+        const size_t source = i % base; const bool stencil = i >= base;
+        for (size_t y = 0; y < f.rows[i]; ++y)
+        {
+            auto* dst = mapped + f.layout[i].Offset + y * f.layout[i].Footprint.RowPitch;
+            const auto* src = t.data[source].data() + y * size_t(f.bytes[source]);
+            if (!depth(desc.Format)) std::memcpy(dst, src, size_t(f.bytes[i]));
+            else for (size_t x = 0; x < f.bytes[i]; x += 4)
+                if (stencil) dst[x + 3] = src[x + 3]; else std::memcpy(dst + x, src + x, 3);
+        }
+    }
+    staging->Unmap(0, nullptr);
+    keep.push_back(staging); keep.push_back(texture);
+    for (UINT i = 0; i < f.layout.size(); ++i)
+    {
+        auto dst = subresource(texture.Get(), i); auto src = placed(staging.Get(), f.layout[i]);
+        list->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+    }
+    transition(list, texture.Get(), D3D12_RESOURCE_STATE_COPY_DEST, finalState);
+    return texture;
+}
+void Transfers::readback(ID3D12Resource* source, D3D12_RESOURCE_STATES current, const Texture& before, const Texture& after, const std::string& name)
+{
+    require(device && list && source, "missing readback resource");
+    auto desc = description(before, D3D12_RESOURCE_FLAG_NONE); auto other = description(after, D3D12_RESOURCE_FLAG_NONE);
+    require(desc.Width == other.Width && desc.Height == other.Height && desc.DepthOrArraySize == other.DepthOrArraySize &&
+        desc.MipLevels == other.MipLevels && desc.Format == other.Format, "output descriptors differ");
+    auto actual = source->GetDesc();
+    require(actual.Dimension == desc.Dimension && actual.Width == desc.Width && actual.Height == desc.Height &&
+        actual.DepthOrArraySize == desc.DepthOrArraySize && actual.MipLevels == desc.MipLevels && actual.Format == desc.Format &&
+        actual.SampleDesc.Count == 1 && actual.SampleDesc.Quality == 0, "readback resource descriptor differs");
+    require(desc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT || desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM ||
+        desc.Format == DXGI_FORMAT_R16G16_FLOAT || depth(desc.Format), "unsupported output format");
+    auto f = footprints(device, desc, before); (void)footprints(device, desc, after);
+    Output out; out.buffer = buffer(device, f.size, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST);
+    out.before = before; out.after = after; out.name = name; out.footprints = std::move(f.layout);
+    out.rows = std::move(f.rows); out.rowBytes = std::move(f.bytes); out.size = f.size;
+    outputs.push_back(std::move(out)); keep.emplace_back(source); keep.push_back(outputs.back().buffer);
+    transition(list, source, current, D3D12_RESOURCE_STATE_COPY_SOURCE);
+    for (UINT i = 0; i < outputs.back().footprints.size(); ++i)
+    {
+        auto dst = placed(outputs.back().buffer.Get(), outputs.back().footprints[i]); auto src = subresource(source, i);
+        list->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+    }
+    transition(list, source, D3D12_RESOURCE_STATE_COPY_SOURCE, current);
+}
+void Transfers::compare()
+{
+    size_t totalChanged = 0, totalMismatch = 0;
+    for (const auto& out : outputs)
+    {
+        unsigned char* mapped = nullptr; D3D12_RANGE range{0, static_cast<SIZE_T>(out.size)};
+        check(out.buffer->Map(0, &range, reinterpret_cast<void**>(&mapped)), "map readback");
+        size_t changed = 0, mismatch = 0; const size_t base = out.before.data.size();
+        const bool ds = depth(out.before.desc.Format);
+        const size_t unit = out.before.desc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT ? 8 : 4;
+        for (size_t i = 0; i < base; ++i)
+            for (size_t y = 0; y < out.rows[i]; ++y)
+            {
+                const auto* row = mapped + out.footprints[i].Offset + y * out.footprints[i].Footprint.RowPitch;
+                const auto* stencil = ds ? mapped + out.footprints[i + base].Offset + y * out.footprints[i + base].Footprint.RowPitch : nullptr;
+                const auto* initial = out.before.data[i].data() + y * size_t(out.rowBytes[i]);
+                const auto* expected = out.after.data[i].data() + y * size_t(out.rowBytes[i]);
+                for (size_t x = 0; x < out.rowBytes[i]; x += unit)
+                {
+                    bool differs = false;
+                    for (size_t k = 0; k < unit; ++k)
+                    {
+                        unsigned char value = ds && k == 3 ? stencil[x + k] : row[x + k];
+                        differs |= value != initial[x + k]; mismatch += value != expected[x + k];
+                    }
+                    changed += differs;
+                }
+            }
+        D3D12_RANGE noWrite{0, 0}; out.buffer->Unmap(0, &noWrite);
+        std::cout << out.name << ": changed pixels=" << changed << " mismatched bytes=" << mismatch << '\n';
+        totalChanged += changed; totalMismatch += mismatch;
+    }
+    require(totalMismatch == 0, "output mismatch");
+    require(totalChanged != 0, "all outputs unchanged");
+}
+}
