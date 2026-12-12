@@ -12,9 +12,9 @@ import snapshot
 FALLBACKS = {'dynamic', 'instanced', 'missing', 'unsupported', 'nonindexed'}
 
 
-def analyze(lines):
+def analyze(lines, mode='ordered'):
     lines = list(lines)
-    ledger = attachments.analyze(lines, 'ordered')
+    ledger = attachments.analyze(lines, mode)
     expected = {}
     for scope in ledger['scopes']:
         labels = set(scope['fallbacks'])
