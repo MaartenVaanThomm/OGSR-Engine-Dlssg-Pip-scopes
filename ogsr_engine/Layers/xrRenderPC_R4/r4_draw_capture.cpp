@@ -11,6 +11,7 @@
 #pragma comment(lib, "shell32.lib")
 #include <cstdint>
 #include <cstring>
+#include <cmath>
 
 namespace r4draw {
 namespace {
@@ -20,6 +21,8 @@ struct Record {
     const void *visual, *pass, *vb, *ib, *layout;
     unsigned passIndex, stride, topology, baseV, startI, indexCount, snapshot;
     const char* reason;
+    float bounds[6];
+    bool hasBounds;
 };
 struct Scope { unsigned first, count, submitted; };
 Record records[maxRecords];
@@ -31,6 +34,8 @@ unsigned visualIds[tableSize], visualCount;
 bool visualTableReady;
 bool checked, enabled, done, active, inView, inGraph, inLeaf, mainView, stationaryMode, snapshotMode;
 bool lightMode, lightArmed, lightIssued, freezePip, lensMode, inLens, linkMode, sourceArmed, motionMode, motionPending;
+bool boundsMode, leafHasBox;
+float leafBox[6];
 unsigned motionFrame;
 unsigned lensOrdinal;
 unsigned pipCount, captureFrame, scopeCount, recordCount;
@@ -52,9 +57,10 @@ void init() {
     int argc = 0;
     auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (!argv) { fail("arguments"); return; }
-    bool capture = false, conflict = false, offsetSeen = false, invalid = false, snapshot = false, light = false, pip = false, lens = false, link = false, motion = false, ordered = false;
+    bool capture = false, conflict = false, offsetSeen = false, invalid = false, snapshot = false, light = false, pip = false, lens = false, link = false, motion = false, ordered = false, bounds = false;
     for (int i = 1; i < argc; ++i) {
         if (std::wcscmp(argv[i], L"-r4_draw_capture") == 0) capture = true;
+        else if (std::wcscmp(argv[i], L"-r4_bounds") == 0) bounds = true;
         else if (std::wcscmp(argv[i], L"-r4_snapshot") == 0) snapshot = true;
         else if (std::wcscmp(argv[i], L"-r4_freeze_motion") == 0) motion = true;
         else if (std::wcscmp(argv[i], L"-r4_ordered") == 0) ordered = true;
@@ -87,6 +93,8 @@ void init() {
     if (conflict) { fail("capture_conflict"); return; }
     enabled = true;
     snapshotMode = snapshot && stationaryMode;
+    if (bounds && !snapshotMode) { fail("bounds_configuration"); return; }
+    boundsMode = bounds;
 }
 void add(const Record& record) {
     if (recordCount == maxRecords) { fail("record_overflow"); return; }
@@ -157,6 +165,12 @@ void exportPair() {
             if (r.reason) { Msg("R4DRAW fallback %s", r.reason); continue; }
             const unsigned object = internVisual(r.visual), mesh = intern(1, i), material = intern(2, i);
             const unsigned pool = intern(3, i), pipeline = intern(4, i);
+            if (boundsMode && r.hasBounds) {
+                unsigned bits[6];
+                std::memcpy(bits, r.bounds, sizeof(bits));
+                Msg("R4BOX %u %08x %08x %08x %08x %08x %08x",
+                    object, bits[0], bits[1], bits[2], bits[3], bits[4], bits[5]);
+            }
             Msg("R4DRAW draw %u %u %u %u %u %u", object, mesh, material, pool, pipeline, r.passIndex);
             if (snapshotMode) r4snapshot::emit(r.snapshot, object, material, r.passIndex);
         }
@@ -206,7 +220,18 @@ void leaf(const void* visual, const void* pass, unsigned passIndex, bool normal)
     if (!active || !inGraph) return;
     if (!inView || !inGraph || inLeaf) { fail("leaf_state"); return; }
     inLeaf = true; leafVisual = visual; leafPass = pass; leafPassIndex = passIndex; leafNormal = normal;
+    if (boundsMode) leafHasBox = false;
 }
+void leafBounds(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
+    if (!boundsMode || !active || !inGraph || !inLeaf) return;
+    if (!std::isfinite(minX) || !std::isfinite(minY) || !std::isfinite(minZ) ||
+        !std::isfinite(maxX) || !std::isfinite(maxY) || !std::isfinite(maxZ) ||
+        minX > maxX || minY > maxY || minZ > maxZ) { leafHasBox = false; return; }
+    leafBox[0] = minX; leafBox[1] = minY; leafBox[2] = minZ;
+    leafBox[3] = maxX; leafBox[4] = maxY; leafBox[5] = maxZ;
+    leafHasBox = true;
+}
+bool boundsEnabled() { return boundsMode; }
 void endLeaf() {
     if (!active || !inGraph) return;
     if (!inView || !inGraph || !inLeaf) { fail("leaf_state"); return; }
@@ -231,6 +256,10 @@ bool indexed(const void* vb, const void* ib, const void* layout, unsigned stride
         r.visual = leafVisual; r.pass = leafPass; r.passIndex = leafPassIndex;
         r.vb = vb; r.ib = ib; r.layout = layout; r.stride = stride; r.topology = topology;
         r.baseV = baseV; r.startI = startI; r.indexCount = indexCount;
+        if (boundsMode) {
+            if (!leafHasBox) r.reason = "bounds";
+            else { std::memcpy(r.bounds, leafBox, sizeof(r.bounds)); r.hasBounds = true; }
+        }
     }
     const unsigned before = recordCount;
     add(r);
@@ -331,6 +360,7 @@ void shutdown() {
     checked = enabled = done = active = inView = inGraph = inLeaf = mainView = false;
     stationaryMode = snapshotMode = lightMode = lightArmed = lightIssued = freezePip = lensMode = inLens = false;
     lensOrdinal = 0; linkMode = sourceArmed = motionMode = motionPending = false; motionFrame = 0;
+    boundsMode = leafHasBox = false;
     visualTableReady = false;
     drawOffset = 64;
     pipCount = captureFrame = scopeCount = recordCount = 0;
@@ -341,7 +371,7 @@ void shutdown() {
 namespace r4draw {
 bool selected(unsigned) { return false; } bool snapshotEnabled() { return false; } unsigned objectId(const void*) { return 0; }
 void begin(unsigned, bool) {} void graph(bool) {} void endGraph() {}
-void leaf(const void*, const void*, unsigned, bool) {} void endLeaf() {} void submitted() {}
+void leaf(const void*, const void*, unsigned, bool) {} void leafBounds(float, float, float, float, float, float) {} bool boundsEnabled() { return false; } void endLeaf() {} void submitted() {}
 bool indexed(const void*, const void*, const void*, unsigned, unsigned, unsigned, unsigned, unsigned, bool) { return false; }
 bool freezeCandidate(unsigned&, unsigned&, bool&) { return false; }
 void armSource(unsigned) {} bool sourceCandidate(unsigned&, unsigned, unsigned, unsigned, unsigned, unsigned) { return false; } void disarmSource() {}

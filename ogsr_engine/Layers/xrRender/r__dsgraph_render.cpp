@@ -86,8 +86,14 @@ void R_dsgraph_structure::r_dsgraph_render_graph_static(const u32 _priority, con
 
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
                         // Deferred contexts must not alter immediate-context capture state.
-                        if (context_id == CHW::IMM_CTX_ID)
+                        if (context_id == CHW::IMM_CTX_ID) {
                             r4draw::leaf(item.pVisual, it->first, iPass, item.pVisual->Type == MT_NORMAL);
+                            if (r4draw::boundsEnabled()) {
+                                const vis_data& vis = item.pVisual->getVisData();
+                                r4draw::leafBounds(vis.box.min.x, vis.box.min.y, vis.box.min.z,
+                                    vis.box.max.x, vis.box.max.y, vis.box.max.z);
+                            }
+                        }
                         else
                             r4casters::leaf(context_id, item.pVisual, it->first, iPass, item.pVisual->Type == MT_NORMAL);
 #endif
