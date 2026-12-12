@@ -530,3 +530,22 @@ failed at the consumer on both APIs. D3D12 repeated this pair 32 times,
 retiring 64 submissions. This experiment does not isolate a particular
 compiler optimization. It does not show that the modified game and the
 unmodified game are visually interchangeable. The overlay stays opt-in.
+
+### Additional precision captures and GPU validation
+
+With the [same overlay](decisions/0016-lens-precision.md) the three new
+offsets 101, 217 and 273 passed on both APIs. The D3D11 lens peaked at
+one step in each run. D3D12 peaked at 1, 1 and 2. On frames 935, 1032
+and 1085 the D3D12 lens differed on 330, 256 and 257 pixels. All were
+inside the scissor. The six linked passes on each API met the complete
+numerical rules. All three paths were tight. The overlay hashes were
+verified along with the game logs, CSVs and both archived draws.
+
+D3D12 GPU-based validation passed the linked pair at offset 273 and the
+shared-depth pair on frame 921. Skipping the lens or poisoning its source
+failed the consumer at fence 2. Omitting the depth reset failed at fence 1.
+The debug queue showed no errors on all five paths. Warnings matched the
+unbound PiP outputs or absent lens DSV. The deliberate magenta clear also
+warned about a missing optimized colour clear value. The final queue drain
+already ran after exceptions at the reviewed revision. The explicit status
+line now makes that visible in each report.

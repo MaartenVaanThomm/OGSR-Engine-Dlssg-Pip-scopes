@@ -298,3 +298,10 @@ each replay with the corresponding modified game capture, never the old
 game reference. Only use `--lens-ps` for a PS-only experiment with the
 original upstream shaders. The combined overlay deliberately changes the
 vertex and geometry stages too.
+
+For D3D12 add `--gbv` to enable GPU-based validation before device creation.
+The run fails if the interface is unavailable. Each completed iteration checks
+the debug queue before clearing it. The final queue report also runs after
+exceptions, including intentional comparison failures. For a negative control,
+verify the intended stage and failure reason, the fence number and a clean
+final queue. Never mix validation timings with performance measurements.
