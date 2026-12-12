@@ -367,13 +367,23 @@ void replay(const frozen::Draw &a, const std::string &dir, bool skip,
 int wmain(int argc, wchar_t **argv) {
   try {
     require(argc == 5,
-            "usage: nativevk_opaque draw.bin shaderDir normal|skip dumpDir|-");
+            "usage: nativevk_opaque draw.bin shaderDir normal|skip|probe-bias dumpDir|-");
     std::wstring mode = argv[3];
-    require(mode == L"normal" || mode == L"skip", "bad mode");
-    replay(frozen::read(argv[1]), std::filesystem::path(argv[2]).string(),
+    const bool bias = mode == L"probe-bias";
+    require(mode == L"normal" || mode == L"skip" || bias, "bad mode");
+    auto draw = frozen::read(argv[1]);
+    if (bias) {
+      auto &s = draw.ps.samplers.at(1);
+      require(s.slot == 1 && s.desc.Filter == D3D11_FILTER_ANISOTROPIC &&
+                  s.desc.MaxAnisotropy == 16 && s.desc.MipLODBias == -0.5f,
+              "unexpected sampler for bias control");
+      s.desc.MipLODBias = -0.75f;
+      std::puts("Diagnostic only: s1 bias -0.75");
+    }
+    replay(draw, std::filesystem::path(argv[2]).string(),
            mode == L"skip", std::wstring(argv[4]) == L"-" ? L"" : argv[4]);
     require(!errors, "validation errors");
-    std::puts("PASS: exact opaque replay");
+    std::puts(bias ? "PASS: bias control" : "PASS: exact opaque replay");
     return 0;
   } catch (const std::exception &e) {
     std::fprintf(stderr, "FAIL: %s\n", e.what());

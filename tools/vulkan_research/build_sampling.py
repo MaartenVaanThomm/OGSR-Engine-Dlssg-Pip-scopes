@@ -5,7 +5,7 @@ from translate_opaque import BIN, HERE, OUT, run
 
 source = HERE / 'sampling.hlsl'
 fxc = sorted(Path('C:/Program Files (x86)/Windows Kits/10/bin').glob('*/x64/fxc.exe'))[-1]
-for mode, name in enumerate(('uv', 'dx', 'dy', 'implicit', 'level', 'gradient', 'coarse-x', 'coarse-y', 'coarse', 'fine')):
+for mode, name in enumerate(('uv', 'dx', 'dy', 'implicit', 'level', 'gradient', 'coarse-x', 'coarse-y', 'coarse', 'fine', 'grid')):
     folder = OUT.parent / 'sampling' / name
     folder.mkdir(exist_ok=True, parents=True)
     shutil.copyfile(OUT.parent / 'translation-fma/vs.spv', folder / 'vs.spv')
