@@ -62,6 +62,9 @@ def parse_record(text):
             if not DECIMAL.fullmatch(value):
                 raise ValueError('invalid integer ' + name)
             fields[name] = int(value)
+            bits = 32 if name in ('frame', 'detail') else 64
+            if fields[name] >= 1 << bits:
+                raise ValueError('integer out of range ' + name)
     if kind == 'sample' and not fields['frequency']:
         raise ValueError('zero frequency')
     if kind == 'copies' and fields['error'] > 9:
@@ -79,10 +82,9 @@ def _reconcile(sample):
     # The gap is a derived interval between adjacent named markers.
     spans = [('Gbuffer', ticks[1], ticks[2]), ('gap', ticks[2], ticks[3]),
              ('lights', ticks[3], ticks[4]), ('combine', ticks[5], ticks[6])]
-    # Reconciler requires positive spans; touching marker boundaries are valid.
-    if any(a > b for a, b in zip(ticks, ticks[1:])) or ticks[0] == ticks[7]:
-        raise ValidationError('markers out of order or empty render')
-    spans = [(name, start, end) for name, start, end in spans if start < end]
+    # Only the unnamed boundaries may coincide.
+    if any(a > b for a, b in zip(ticks, ticks[1:])) or any(start >= end for _, start, end in spans):
+        raise ValidationError('markers out of order or empty named span')
     schema = {'id': 'render', 'children': [{'id': name, 'children': []} for name, _, _ in spans]}
     root = {'id': 'render', 'key': key, 'status': 'enabled', 'start': ticks[0],
             'end': ticks[7], 'children': [dict(id=name, key=key, status='enabled',
@@ -98,7 +100,7 @@ def _reconcile(sample):
     return durations
 
 
-def parse_log(lines):
+def parse_log(lines, pip_window=False):
     sessions, global_diagnostics = [], []
     session = None
     for line_no, line in enumerate(lines, 1):
@@ -130,12 +132,12 @@ def parse_log(lines):
                 session['diagnostics'].append(f'line {line_no}: duplicate {kind} {key}')
             else:
                 bucket[key] = record
-    reports = [_report(s) for s in sessions]
+    reports = [_report(s, pip_window) for s in sessions]
     return {'qualified': bool(reports) and not global_diagnostics and all(s['qualified'] for s in reports),
             'diagnostics': global_diagnostics, 'sessions': reports}
 
 
-def _report(session):
+def _report(session, pip_window=False):
     diagnostics = session['diagnostics'][:]
     summary = session['summary']
     if summary is None:
@@ -163,6 +165,15 @@ def _report(session):
                                 views[0]['t7'] > views[1]['t0'] or
                                 views[0]['invocation'] >= views[1]['invocation']):
             diagnostics.append(f'frame {frame}: frequency, overlap or invocation order invalid')
+    if pip_window and samples:
+        ordered = sorted(samples.values(), key=lambda s: s['invocation'])
+        ids = [s['invocation'] for s in ordered]
+        if any(b != a + 1 for a, b in zip(ids, ids[1:])):
+            diagnostics.append('invocation IDs are not contiguous and unique')
+        if sum(s['view'] == 'main' for s in ordered) != 256:
+            diagnostics.append('PiP window requires 256 main frames')
+        if len(frames[ordered[0]['frame']]) != 2 or {s['view'] for s in frames[ordered[0]['frame']]} != {'pip', 'main'}:
+            diagnostics.append('first recorded frame must have a PiP/main pair')
     totals = {view: {'count': 0, 'read_bytes': 0, 'write_bytes': 0,
                      'spans_ms': defaultdict(float)} for view in ('pip', 'main')}
     for key in sorted(samples.keys() & copies.keys()):
@@ -170,8 +181,14 @@ def _report(session):
         if copy['error']:
             diagnostics.append(f"copy error {copy['error']} for {key}; totals invalid")
             continue
-        if copy['issued'] != copy['observed']:
-            diagnostics.append(f'copy issued/observed mismatch for {key}')
+        counts = (copy['observed'], copy['issued'], copy['skipped'])
+        valid_counts = ((3, 3, 0),) if key[1] == 'main' else ((1, 1, 0), (0, 0, 1))
+        size = copy['read_bytes']
+        if (counts not in valid_counts or size != copy['write_bytes'] or
+                (copy['issued'] == 0 and size != 0) or
+                (copy['issued'] > 0 and (size == 0 or size % 4 or
+                 size > copy['issued'] * 16384 * 16384 * 4))):
+            diagnostics.append(f'invalid successful copy record for {key}')
             continue
         try:
             durations = _reconcile(sample)
@@ -194,11 +211,12 @@ def _report(session):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--pip-window', action='store_true', help='validate a -r4_capture_pip_window session')
     parser.add_argument('input', help='mixed game log')
     args = parser.parse_args(argv)
     try:
         with open(args.input, encoding='utf-8-sig', errors='replace') as stream:
-            report = parse_log(stream)
+            report = parse_log(stream, pip_window=args.pip_window)
     except OSError as exc:
         print(json.dumps({'error': str(exc)}), file=sys.stderr)
         return 1

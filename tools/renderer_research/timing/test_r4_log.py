@@ -11,8 +11,9 @@ def sample(frame=1, view='main', invocation=1, base=0, frequency=1000):
 
 
 def copies(frame=1, view='main', invocation=1, error=0):
-    return (f'R4CAP copies frame={frame} view={view} invocation={invocation} observed=1 skipped=0 '
-            f'issued=1 read_bytes=128 write_bytes=128 error={error} independent=unavailable')
+    count = 3 if view == 'main' else 1
+    return (f'R4CAP copies frame={frame} view={view} invocation={invocation} observed={count} skipped=0 '
+            f'issued={count} read_bytes=128 write_bytes=128 error={error} independent=unavailable')
 
 
 class LogTests(unittest.TestCase):
@@ -59,10 +60,55 @@ class LogTests(unittest.TestCase):
         self.assertTrue(self.report(ENABLED, sample(), copies(), SUMMARY,
                                     ENABLED, sample(), copies(), SUMMARY)['qualified'])
 
-    def test_touching_boundaries(self):
-        result = self.report(ENABLED, sample().replace('t3=30', 't3=20'), copies(), SUMMARY)
-        self.assertTrue(result['qualified'], result)
-        self.assertEqual(result['sessions'][0]['views']['main']['spans_ms']['gap'], 0)
+    def test_marker_boundaries(self):
+        for left, right in ((0, 1), (4, 5), (6, 7)):
+            record = sample().replace(f't{right}={right * 10}', f't{right}={left * 10}')
+            self.assertTrue(self.report(ENABLED, record, copies(), SUMMARY)['qualified'])
+        for left, right in ((1, 2), (2, 3), (3, 4), (5, 6)):
+            record = sample().replace(f't{right}={right * 10}', f't{right}={left * 10}')
+            self.assertFalse(self.report(ENABLED, record, copies(), SUMMARY)['qualified'])
+
+    def test_copy_contract(self):
+        valid_skip = copies(view='pip').replace('observed=1 skipped=0 issued=1 read_bytes=128 write_bytes=128',
+                                                'observed=0 skipped=1 issued=0 read_bytes=0 write_bytes=0')
+        self.assertTrue(self.report(ENABLED, sample(view='pip'), valid_skip,
+                                    sample(invocation=2, base=100), copies(invocation=2),
+                                    SUMMARY.replace('skipped=0', 'skipped=1'))['qualified'])
+        for old, new in (('observed=3', 'observed=1'), ('skipped=0', 'skipped=1'),
+                         ('write_bytes=128', 'write_bytes=124'), ('read_bytes=128 write_bytes=128', 'read_bytes=0 write_bytes=0'),
+                         ('read_bytes=128 write_bytes=128', 'read_bytes=3 write_bytes=3'),
+                         ('read_bytes=128 write_bytes=128', f'read_bytes={3 * 16384**2 * 4 + 4} write_bytes={3 * 16384**2 * 4 + 4}')):
+            with self.subTest(new=new):
+                self.assertFalse(self.report(ENABLED, sample(), copies().replace(old, new), SUMMARY)['qualified'])
+
+    def test_integer_widths(self):
+        for record, field, bits in ((sample(), 'frame', 32), (ENABLED, 'detail', 32),
+                                    (sample(), 't0', 64), (copies(), 'read_bytes', 64),
+                                    (SUMMARY, 'dropped', 64)):
+            original = next(x for x in record.split() if x.startswith(field + '='))
+            for value, valid in ((2**bits - 1, True), (2**bits, False)):
+                text = record.replace(original, f'{field}={value}').removeprefix('R4CAP ')
+                with self.subTest(field=field, value=value):
+                    if valid:
+                        parse_record(text)
+                    else:
+                        with self.assertRaises(ValueError):
+                            parse_record(text)
+
+    def test_pip_window(self):
+        records = [ENABLED, sample(1, 'pip', 100), copies(1, 'pip', 100)]
+        for frame in range(1, 257):
+            records.extend((sample(frame, 'main', 100 + frame, frame * 100),
+                            copies(frame, 'main', 100 + frame)))
+        records.append(SUMMARY)
+        def check(items):
+            return parse_log(items, pip_window=True)['qualified']
+        self.assertTrue(check(records))
+        self.assertTrue(check([records[0], *reversed(records[1:-1]), records[-1]]))
+        self.assertFalse(check(records[:-3] + [SUMMARY]))
+        self.assertFalse(check([records[0], *records[3:]]))
+        self.assertFalse(check([r.replace('invocation=356', 'invocation=357') for r in records]))
+        self.assertTrue(parse_log([ENABLED, sample(), copies(), SUMMARY])['qualified'])
 
 
 if __name__ == '__main__':
