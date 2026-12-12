@@ -104,12 +104,15 @@ static std::string stage(char kind, const void* actual, const frozen::Bytes& cod
 
 static std::string snapshot(ID3D11DeviceContext* context, const frozen::Draw& draw)
 {
-    if (!draw.gs.code.empty()) throw std::runtime_error("proof requires opaque VS/PS");
+    ID3D11GeometryShader* gs{};
+    context->GSGetShader(&gs, nullptr, nullptr);
+    if (gs) gs->Release();
+    if (bool(gs) != !draw.gs.code.empty()) throw std::runtime_error("geometry binding mismatch");
     ID3D11VertexShader* vs{};
     ID3D11PixelShader* ps{};
     context->VSGetShader(&vs, nullptr, nullptr);
     context->PSGetShader(&ps, nullptr, nullptr);
-    // The immediate context retains both bindings.
+    // The immediate context retains the bindings.
     if (vs) vs->Release();
     if (ps) ps->Release();
     wchar_t file[MAX_PATH]{};
@@ -120,7 +123,8 @@ static std::string snapshot(ID3D11DeviceContext* context, const frozen::Draw& dr
     std::vector<char> image((std::istreambuf_iterator<char>(input)), {});
     if (image.empty() || input.bad()) throw std::runtime_error("compiler read failed");
     return "vkproof1\t" + hash(image.data(), image.size()) + "\n" +
-        stage('v', vs, draw.vs.code) + stage('p', ps, draw.ps.code);
+        stage('v', vs, draw.vs.code) + (gs ? stage('g', gs, draw.gs.code) : std::string{}) +
+        stage('p', ps, draw.ps.code);
 }
 
 static void write(const std::wstring& path, const std::string& text)

@@ -32,23 +32,28 @@ void texture(const std::string& label, const frozen::Texture& t)
 
 int wmain(int argc, wchar_t** argv)
 {
-    if (argc != 2)
+    const bool linked = argc == 3 && std::wstring(argv[2]) == L"--linked";
+    if (!linked && argc != 2)
         return 2;
     try
     {
         const auto draw = frozen::read(argv[1]);
         digest("vs", draw.vs.code);
+        if (linked && !draw.gs.code.empty()) digest("gs", draw.gs.code);
         digest("ps", draw.ps.code);
-        if (!draw.gs.code.empty() || draw.targets.size() != 4)
-            throw std::runtime_error("Unexpected opaque profile");
+        if (linked ? draw.targets.size() != 1 : (!draw.gs.code.empty() || draw.targets.size() != 4))
+            throw std::runtime_error("Unexpected draw profile");
         for (size_t i = 0; i < draw.targets.size(); ++i)
         {
             const auto name = "rt" + std::to_string(i);
             texture(name + "-before", draw.targets[i].before);
             texture(name + "-after", draw.targets[i].after);
         }
-        texture("depth-before", draw.depthBefore);
-        texture("depth-after", draw.depthAfter);
+        if (!linked || !draw.depthBefore.data.empty() || !draw.depthAfter.data.empty())
+        {
+            texture("depth-before", draw.depthBefore);
+            texture("depth-after", draw.depthAfter);
+        }
         return std::cout ? 0 : 1;
     }
     catch (const std::exception& e)

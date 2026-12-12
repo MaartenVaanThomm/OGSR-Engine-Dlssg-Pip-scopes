@@ -197,14 +197,20 @@ int wmain(int argc, wchar_t **argv) {
     bool badLink = argc == 3 && std::wstring(argv[2]) == L"--fault-linkage";
     if (argc == 3 && !badLink)
       fault(draw, argv[2]);
-    require(draw.gs.code.empty() && draw.gs.constants.empty() &&
-                draw.gs.resources.empty() && draw.gs.samplers.empty(),
-            "geometry stage unsupported");
+
     auto vs = validate(draw.vs, D3D11_SHVER_VERTEX_SHADER, "VS");
     auto ps = validate(draw.ps, D3D11_SHVER_PIXEL_SHADER, "PS");
     if (badLink)
       vs.desc.OutputParameters = 0;
-    linkage(vs, ps);
+    if (draw.gs.code.empty()) {
+      require(draw.gs.constants.empty() && draw.gs.resources.empty() &&
+                  draw.gs.samplers.empty(), "bindings without a geometry stage");
+      linkage(vs, ps);
+    } else {
+      auto gs = validate(draw.gs, D3D11_SHVER_GEOMETRY_SHADER, "GS");
+      linkage(vs, gs);
+      linkage(gs, ps);
+    }
     std::cout << "Reflection validation passed\n";
     return 0;
   } catch (const std::exception &e) {

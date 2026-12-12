@@ -31,17 +31,20 @@ def source(path, expected):
     return path
 
 
-def parse(text, hit, codes):
+def parse(text, hit, codes, profiles=("vs_5_0", "ps_5_0")):
     rows = iter([line.split("\t") for line in text.splitlines()])
     require(next(rows, None) == ["vkproof1", sha(COMPILER.read_bytes())], "compiler identity")
     stages = []
-    for profile, code in zip(("vs_5_0", "ps_5_0"), codes, strict=True):
+    for profile, code in zip(profiles, codes, strict=True):
         tag, name, entry, target, flags = next(rows)
         require((tag, entry, target, flags) == ("stage", "main", profile, "8"), "stage permutation")
         tag, path, digest = next(rows)
         require(tag == "source", "missing root")
         root = source(path, digest)
-        require(root.name.lower() == (name + "." + profile[:2]).lower(), "wrong wrapper source")
+        # _CreateVS appends the skinning mode to the wrapper and cache key only.
+        lens_skin = profile == "vs_5_0" and name == "3dss_reticle_0"
+        stem = "3dss_reticle" if lens_skin else name
+        require(root.name.lower() == (stem + "." + profile[:2]).lower(), "wrong wrapper source")
         macros, includes, compiled = [], [], []
         preprocessed = None
         for row in rows:
@@ -68,6 +71,9 @@ def parse(text, hit, codes):
             raise ValueError("incomplete stage")
         require(macros and includes and preprocessed and compiled == ([] if hit else includes),
                 "incomplete or inconsistent include trace")
+        if lens_skin:
+            require([pair for pair in macros if pair[0].startswith("SKIN_")] == [["SKIN_0", "1"]],
+                    "wrong lens skinning permutation")
         stages.append(dict(name=name, entry=entry, profile=profile, flags=int(flags),
                            source=root.relative_to(ROOT).as_posix(), sha256=digest, macros=macros,
                            includes=includes, preprocessed=preprocessed, dxbc=code))

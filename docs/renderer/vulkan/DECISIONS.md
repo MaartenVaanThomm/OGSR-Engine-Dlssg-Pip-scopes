@@ -61,3 +61,7 @@ Use the [explicit reciprocal and fused subtraction](MOTION_PROBE.md) with the fu
 ## VK-014 · Restrict terrain translation to the measured device
 
 For 3.1 accept the [pinned terrain translation](TERRAIN.md) on the recorded RTX 3090 driver. Require the original fixed-state path, unchanged captures, matching shader digests, exact readbacks and skip controls. The 16× sampler keeps its captured bias. The shader adds an empirically measured −0.25 at implicit s1 sites. Retain the uncorrected translation and sampler experiments. Revalidate on any new permutation, workload, hardware or driver. Never apply the offset globally.
+
+## VK-015 · Require a live producer for the linked lens
+
+Keep the [linked PiP reference](LINKED.md) separate from the terrain gate. Require a producer-to-sampled-image transition and use that output for the lens. Verify a poisoned producer affects the lens. Retain the strict game comparison alongside detached results because detached D3D11 itself differs on a small number of lens pixels. Do not silently adopt the DX12 diagnostic bounds for Vulkan.

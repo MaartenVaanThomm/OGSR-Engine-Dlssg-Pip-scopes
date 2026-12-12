@@ -1,4 +1,5 @@
-"""Translate the pinned opaque shader pair offline; no GPU or game required."""
+"""Translate pinned R4 shader stages offline."""
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -22,31 +23,39 @@ def run(cmd, log):
         raise RuntimeError(f'{cmd[0]} failed; see {log}')
     return result.stdout
 
-def main():
-    pin = json.loads((HERE / 'opaque_proof.json').read_text(encoding='utf-8'))
-    OUT.mkdir(parents=True, exist_ok=True)
-    for stage in pin['stages']:
+def translate(stages, out):
+    out.mkdir(parents=True, exist_ok=True)
+    for stage in stages:
         kind = stage['profile'][:2]
-        if kind not in ('vs', 'ps') or stage['entry'] != 'main' or stage['flags'] != 8:
+        if kind not in ('vs', 'gs', 'ps') or stage['entry'] != 'main' or stage['flags'] != 8:
             raise ValueError('unexpected pinned shader contract')
         source = check_source(stage['source'], stage['sha256'])
         for _, _, path, digest in stage['includes']:
             check_source(path, digest)
-        output = OUT / (kind + '.spv')
+        output = out / (kind + '.spv')
         output.unlink(missing_ok=True)
         cmd = [BIN / 'dxc.exe', '-spirv', '-fspv-target-env=vulkan1.3', '-fvk-use-dx-layout', '-fvk-auto-shift-bindings', '-T', kind + '_6_0', '-HV', '2018', '-E', 'main', '-Zpr', '-Fo', output]
-        shifts = {'b': 0 if kind == 'vs' else 16, 't': 32, 's': 64, 'u': 96}
+        shifts = {'b': {'vs': 0, 'ps': 16, 'gs': 128}[kind], 't': 32, 's': 64, 'u': 96}
         for reg, shift in shifts.items():
             cmd += ['-fvk-' + reg + '-shift', str(shift), '0']
         for key, value in stage['macros']:
             cmd += ['-D', key + '=' + value]
         cmd += ['-I', ROOT / 'r3', '-I', ROOT, source]
-        run(cmd, OUT / (kind + '.compile.log'))
-        run([BIN / 'spirv-val.exe', '--target-env', 'vulkan1.3', output], OUT / (kind + '.validate.log'))
-        reflection = run([BIN / 'spirv-cross.exe', output, '--reflect'], OUT / (kind + '.json'))
+        run(cmd, out / (kind + '.compile.log'))
+        run([BIN / 'spirv-val.exe', '--target-env', 'vulkan1.3', output], out / (kind + '.validate.log'))
+        reflection = run([BIN / 'spirv-cross.exe', output, '--reflect'], out / (kind + '.json'))
         json.loads(reflection)
-        run([BIN / 'spirv-dis.exe', output], OUT / (kind + '.spvasm'))
+        run([BIN / 'spirv-dis.exe', output], out / (kind + '.spvasm'))
         print(kind, hashlib.sha256(output.read_bytes()).hexdigest())
 
 if __name__ == '__main__':
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--linked', action='store_true')
+    args = parser.parse_args()
+    if args.linked:
+        pin = json.loads((HERE / 'linked_proof.json').read_text(encoding='utf-8'))
+        for role in ('producer', 'lens'):
+            translate(pin['stages'][role], OUT.parent / 'translation-linked' / role)
+    else:
+        pin = json.loads((HERE / 'opaque_proof.json').read_text(encoding='utf-8'))
+        translate(pin['stages'], OUT)

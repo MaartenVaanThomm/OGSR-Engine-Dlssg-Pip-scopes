@@ -29,5 +29,6 @@ bool replay(unsigned handle, unsigned context, ID3D11DeviceContext* device);
 void issued(unsigned handle, unsigned context, bool ordered, unsigned baseV,
     unsigned startI, unsigned count, bool shadow);
 void emit(unsigned handle, unsigned object, unsigned material, unsigned passIndex);
+bool complete();
 void reset();
 }

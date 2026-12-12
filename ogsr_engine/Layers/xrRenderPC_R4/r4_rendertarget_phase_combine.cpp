@@ -269,7 +269,9 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
                 // (r_3dss_pip_opt_lens_bounds). It also keeps the tonemap cost proportional
                 // to the rect instead of shading the full frame.
                 PIX_EVENT(combine_tonemap);
+                r4draw::armSource(Device.dwFrame);
                 RenderScreenTriangle(cmd_list, rt_Generic_combine_scope, s_combine->E[2]);
+                r4draw::disarmSource();
                 RImplementation.MarkPipScopeTargetWritten(); // J3: direct combine feeds the lens
             }
 
@@ -376,7 +378,9 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
             cmd_list.set_Stencil(FALSE);
             cmd_list.set_ColorWriteEnable();
     
+            r4draw::beginLens(Device.dwFrame);
             dsgraph.r_dsgraph_render_scope_sorted(upscaled_3dss);
+            r4draw::endLens();
         }
     
         // Compute blur textures

@@ -79,3 +79,7 @@ GPT-6.1 Terra medium (Codex) supplied four validated PS arithmetic variants and 
 ## Phase 3.1 completion · 183f8e471
 
 GPT-6.3 Astra medium (Codex) implemented the mip colors, gradient grid, arithmetic variants, strict launcher and evidence audit. The first grid shader omitted the captured position register packing and was rejected by the D3D11 debug layer. The corrected probe isolated the mip transition and the ordered vertex basis removed the last normal errors. The earlier Terra motion, fixed-state and shader work remained in the passing path. Five exact runs and three skip controls support the result. No independent review of this milestone or controlled model cost comparison yet.
+
+## Phase 3.2 linked reference
+
+GPT-6.3 Astra medium (Codex) merged the published DX12 probes and reference replay, added GS provenance, extended reflection, verified the translation and ran the [private pair](LINKED.md). The first runner incorrectly assumed deterministic stderr ordering. A second series verified the numerical transcripts and both controls after the parser fix. No new reviewer participated in this integration. The independent outside review is required at the Phase 3 boundary.

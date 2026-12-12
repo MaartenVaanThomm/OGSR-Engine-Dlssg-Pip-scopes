@@ -6,7 +6,7 @@ At 1ed11743a the Vulkan branch has received lead integration checks and worker a
 
 ## Review points
 
-The project owner authorized agy Neon, Opus and Muse Wonder for independent reviews after major phases. These are candidate reviewers. Record the exact provider, executed model ID and effort from the actual run. Check availability, limits and current routing rules before dispatch. Choose independent expertise for the risk at hand. A repeated opinion on the same brief has less value than a separate reproduction or a concrete challenge to a decision.
+The project owner authorized agy Neon, Opus and Muse Wonder for independent reviews after major phases. An outside-model review is required after each of Phases 3, 4, 4B and 5. Record the reviewed commit, evidence, findings, fixes and unresolved issues before closing each phase. The Phase 5 external review supplements the fresh Codex review. Record the exact provider, executed model ID and effort from the actual run. Check availability, limits and current routing rules before dispatch. Choose independent expertise for the risk at hand. A repeated opinion on the same brief has less value than a separate reproduction or a concrete challenge to a decision.
 
 | After | Review question | Requested evidence |
 | --- | --- | --- |

@@ -875,7 +875,7 @@ HRESULT CRender::shader_compile(LPCSTR name, DWORD const* pSrcData, UINT SrcData
     FS.update_path(file_name, fsgame::app_data_root, file);
 
     includer Includer;
-    Includer.trace = vkproof::active() && (pTarget[0] == 'v' || pTarget[0] == 'p');
+    Includer.trace = vkproof::active() && (pTarget[0] == 'v' || pTarget[0] == 'p' || pTarget[0] == 'g');
     if (Includer.trace)
     {
         vkproof::begin(name, pFunctionName, pTarget, Flags, pSrcData, SrcDataLen);
@@ -884,6 +884,7 @@ HRESULT CRender::shader_compile(LPCSTR name, DWORD const* pSrcData, UINT SrcData
     }
     const auto record = [&](const void* data, size_t size, bool hit) {
         const void* hardware = pTarget[0] == 'v' ? static_cast<void*>(static_cast<SVS*>(result)->sh)
+                                                : pTarget[0] == 'g' ? static_cast<void*>(static_cast<SGS*>(result)->sh)
                                                 : static_cast<void*>(static_cast<SPS*>(result)->sh);
         vkproof::compiled(result, hardware, data, size, hit);
     };
@@ -1153,9 +1154,11 @@ void CRender::End()
     }
 
     ImmersionReplay::OnPresentedFrame();
-    r4draw::endFrame();
-    r4casters::endFrame();
+    r4draw::endFrame(Device.dwFrame);
+    const bool castersOk = r4casters::endFrame();
+    const bool snapshotsOk = r4snapshot::complete();
     r4snapshot::reset();
+    r4draw::endFrameComplete(castersOk && snapshotsOk);
     TracyD3D11Collect(HW.profiler_ctx);
 
     Target->reset_target_dimensions();

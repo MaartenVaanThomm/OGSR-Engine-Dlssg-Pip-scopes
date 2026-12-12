@@ -1,0 +1,155 @@
+{
+  "producer": {
+    "vs": {
+      "sha256": "fc56e9eb2feb902b5cc86afee3c81b94c8351b12849658feb53d052f3e5dbc14",
+      "slots": {}
+    },
+    "ps": {
+      "sha256": "9408adf5c9ecf26a49fda1d550bb299bb052f2859f618ad5d64cc4d754b320cb",
+      "slots": {
+        "static_globals": [
+          0,
+          1,
+          18
+        ],
+        "$Globals": [
+          0,
+          0,
+          20
+        ],
+        "s_diffuse": [
+          2,
+          0,
+          52
+        ],
+        "s_accumulator": [
+          2,
+          1,
+          53
+        ],
+        "s_image": [
+          2,
+          2,
+          55
+        ],
+        "s_tonemap": [
+          2,
+          3,
+          56
+        ],
+        "smp_nofilter": [
+          3,
+          0,
+          64
+        ]
+      }
+    }
+  },
+  "lens": {
+    "vs": {
+      "sha256": "1cb10b41bd9ddb0ec55d64aff134c2c5ce4f72ea851f06a3a80820430ef8de19",
+      "slots": {
+        "dynamic_transforms": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "gs": {
+      "sha256": "7b548c9737741578b35796b5af3cda283f6295037a6ccc59e2b07fd9fd6526d6",
+      "slots": {
+        "$Globals": [
+          0,
+          0,
+          132
+        ]
+      }
+    },
+    "ps": {
+      "sha256": "c571f23985badb8e23eb4136a78f752f64b9b2c0f9cdf5da76565f69f693f717",
+      "slots": {
+        "dynamic_transforms": [
+          0,
+          1,
+          16
+        ],
+        "static_globals": [
+          0,
+          2,
+          18
+        ],
+        "$Globals": [
+          0,
+          0,
+          20
+        ],
+        "s_base": [
+          2,
+          0,
+          32
+        ],
+        "s_position": [
+          2,
+          1,
+          49
+        ],
+        "s_tonemap": [
+          2,
+          2,
+          56
+        ],
+        "s_blur_2": [
+          2,
+          3,
+          57
+        ],
+        "s_heat": [
+          2,
+          4,
+          60
+        ],
+        "s_prev_frame": [
+          2,
+          5,
+          61
+        ],
+        "s_main_scene": [
+          2,
+          6,
+          62
+        ],
+        "s_inside": [
+          2,
+          7,
+          63
+        ],
+        "s_dirt": [
+          2,
+          8,
+          69
+        ],
+        "s_heat_map": [
+          2,
+          9,
+          70
+        ],
+        "smp_nofilter": [
+          3,
+          0,
+          64
+        ],
+        "smp_rtlinear": [
+          3,
+          1,
+          65
+        ],
+        "smp_base": [
+          3,
+          2,
+          67
+        ]
+      }
+    }
+  }
+}

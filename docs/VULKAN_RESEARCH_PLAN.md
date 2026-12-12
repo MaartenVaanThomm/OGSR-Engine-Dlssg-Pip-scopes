@@ -83,7 +83,7 @@ At each major phase, update the [architecture](renderer/vulkan/ARCHITECTURE.md) 
 
 Record actual assignments and acceptance outcomes in [model performance](renderer/vulkan/CONTRIBUTORS.md). Capture attempts, integration work, escaped defects, reviewer accuracy, time and cost when available. Add a lesson, limitation and next falsifying test to the [working retrospective](renderer/vulkan/RETROSPECTIVE.md). Link supporting revisions and evidence.
 
-After major phases use the [review schedule](renderer/vulkan/REVIEWS.md) to select independent challenges from the authorized agy Neon, Opus and Muse Wonder pool. The first combined review follows 1B. Record availability, actual model identity, findings, dispositions and rechecks. Preserve the fresh Phase 5 Codex review. Review activity alone earns no milestone.
+After each of Phases 3, 4, 4B and 5, require an independent outside-model review. Use the [review schedule](renderer/vulkan/REVIEWS.md) to select independent challenges from the authorized agy Neon, Opus and Muse Wonder pool. The first combined review follows 1B. Record availability, actual model identity, findings, dispositions and rechecks. Preserve the fresh Phase 5 Codex review. Review activity alone earns no milestone.
 
 After the final experiment and decision, complete the detailed retrospective even if the result is to stop. Include the engineering handoff, model-by-role analysis, lessons and counterexamples, reviewer value, costs and verification gaps. Publish it with the closing checkpoint as part of Phase 5 milestone 4. Keep the 32-check denominator.
 

@@ -51,6 +51,7 @@ struct Context
 };
 std::array<std::unique_ptr<Context>, R__NUM_CONTEXTS> contexts;
 std::unordered_map<IUnknown*, unsigned> objectIds;
+bool emitFailed;
 
 unsigned objectId(IUnknown* object)
 {
@@ -265,6 +266,7 @@ void emit(unsigned handle, unsigned object, unsigned material, unsigned passInde
 {
     const unsigned ctx = handle >> slotBits, slot = handle & slotMask;
     if (!slot || ctx >= contexts.size() || !contexts[ctx] || slot > contexts[ctx]->snapshots.size()) {
+        emitFailed = true;
         Msg("R4SNAP error %s", handle ? "invalid_handle" : "capture_failed_or_overflow");
         Msg("R4ISSUE error invalid_snapshot");
         return;
@@ -283,6 +285,7 @@ void emit(unsigned handle, unsigned object, unsigned material, unsigned passInde
     for (unsigned i = 0; i != (s.shadow ? 3u : 6u); ++i) matrix(names[i], s.matrices[i]);
     if (s.issueCount != 1 || s.issueContextMismatch || s.issueBaseV != s.baseV ||
         s.issueStartI != s.startI || s.issueIndexCount != s.count || s.issueShadow != s.shadow) {
+        emitFailed = true;
         Msg("R4ISSUE error %s", s.issueCount == 0 ? "missing" :
             s.issueCount != 1 ? "double" : "mismatch");
         return;
@@ -291,8 +294,11 @@ void emit(unsigned handle, unsigned object, unsigned material, unsigned passInde
         object, material, passIndex, s.issueBaseV, s.issueStartI, s.issueIndexCount, unsigned(s.issueShadow));
 }
 
+bool complete() { return !emitFailed; }
+
 void reset()
 {
+    emitFailed = false;
     if (rebindEnabled()) {
         unsigned packets = 0, applied = 0, skipped = 0, clears = 0;
         for (const auto& bank : contexts) if (bank) {

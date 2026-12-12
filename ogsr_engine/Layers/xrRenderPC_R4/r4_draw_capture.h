@@ -35,12 +35,21 @@ bool indexed(const void* vb, const void* ib, const void* layout, unsigned stride
     unsigned baseV, unsigned startI, unsigned indexCount, bool instanced);
 void attach(unsigned handle);
 bool freezeCandidate(unsigned& frame, unsigned& ordinal, bool& eligible);
+void armSource(unsigned frame);
+bool sourceCandidate(unsigned& frame, unsigned topology, unsigned count, unsigned start, unsigned base, unsigned instances);
+void disarmSource();
+void beginLens(unsigned frame);
+void endLens();
+bool lensActive();
+bool lensCandidate(unsigned& frame, unsigned& ordinal);
 void armLight(bool immediate);
 bool lightCandidate(unsigned& frame, unsigned topology, unsigned count, unsigned start, unsigned base, unsigned instances);
 void disarmLight();
 void nonIndexed();
 void finish();
 void cancel();
-void endFrame();
+bool freezePipView();
+void endFrame(unsigned frame);
+void endFrameComplete(bool castersOk);
 void shutdown();
 }
