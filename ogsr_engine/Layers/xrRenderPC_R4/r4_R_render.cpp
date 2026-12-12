@@ -371,8 +371,6 @@ void CRender::Render()
     // r_main.sync();
     // Main calc end
 
-    // Match the existing g-buffer GPU zone boundaries.
-    r4capture::mark(1);
     {
         RR_PIP_ZONE("rr_gbuffer");
 
@@ -380,6 +378,7 @@ void CRender::Render()
 
         {
             RR_PIP_GPU_ZONE("rr_gpu_gbuffer");
+            r4capture::mark(1);
 
             PIX_EVENT(DEFER_PART0_SPLIT);
 
@@ -394,10 +393,9 @@ void CRender::Render()
             r_main.wait_dynamic();
 
             dsgraph.r_dsgraph_render_graph_dynamic(0);
+            r4capture::mark(2);
         }
     }
-
-    r4capture::mark(2);
 
     // wait light export
     {
@@ -603,13 +601,12 @@ void CRender::Render()
         Lights_LastFrame.clear();
     }
 
-    // Match the existing local-light GPU zone boundaries.
-    r4capture::mark(3);
     // Lighting
     {
         RR_PIP_ZONE("rr_lights");
         {
             RR_PIP_GPU_ZONE("rr_gpu_lights");
+            r4capture::mark(3);
 
             PIX_EVENT(DEFER_LIGHT);
 
@@ -620,10 +617,9 @@ void CRender::Render()
 
             Target->phase_accumulator(cmd_list); // init accum here
             render_lights(LP_normal_copy);
+            r4capture::mark(4);
         }
     }
-
-    r4capture::mark(4);
 
     // Postprocess
     {
