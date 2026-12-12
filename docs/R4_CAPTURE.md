@@ -148,3 +148,13 @@ For a repeated series, use the same executable for every launch. Restore the sam
 Use two identical alignment-only controls A and B, query mode Q and detailed CPU mode D. The fixed order is ABQD, DQBA, QADB, BDAQ, AQBD. Each mode occupies every position once in the first four blocks. The fifth block adds an extra observation. Keep the initial detailed smoke test outside this series. Never run two instances together. Retain the manifest and original outputs for every launch, including failures.
 
 GPT-6.1 Terra (Codex) implemented the detailed hooks, collector, parser and tests. GPT-6.3 Astra (Codex) built the engine and verified the exported synthetic transcript against the Python reader. All 19 standalone CPU tests passed. Removing any one of the 1,538 exported records caused rejection.
+
+## GPU intervals between G-buffer and lights
+
+At `5e5998adc`, start with the stationary query arguments and add `-r4_gap`. Validate with the research reader at `2b39bf0a4` or later using `--mode gap`. Keep the original query switches. With gap mode off the collector allocates the original 16 timestamp queries per paired slot. With gap mode on it allocates 30. Both views use the original disjoint query for the logical frame.
+
+Seven extra timestamps partition the existing interval into eight successive slices. The first ends after light export wait and optional occlusion preparation. The next covers the second scene block, including LODs, details and main-only HUD work. Subsequent edges follow the depth-copy decision, wallmarks, rain, sun including blend, and emissive rendering. The tail ends at the original lights timestamp. Optional sections keep their boundaries when skipped. A zero-width interval can reflect timestamp resolution. Read the copy decisions and execution modes separately.
+
+These are immediate-context timestamp intervals. Deferred lists contribute when submitted for playback. Delayed CPU submission may leave idle time inside a measured interval. The readings cannot establish how much work ran on a worker, how long the GPU was executing shaders or what performance a renderer change would recover.
+
+The Release x64 executable SHA-256 was `D3FA7D19F36392234C7510481A31CBDE5837C52FB16A8B02A35C4499C51489D7`. The WARP adapter suite passed 6/6. GPT-6.1 Terra (Codex) implemented the optional collector, boundaries, WARP test and reader. GPT-6.3 Astra (Codex) chose the boundaries, built both targets and ran the validation.
