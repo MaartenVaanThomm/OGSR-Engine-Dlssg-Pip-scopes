@@ -35,6 +35,22 @@ inline bool enabled(unsigned frame) {
     return false;
 #endif
 }
+// Twin comparisons require both explicit switches as well as readback selection.
+inline bool twinEnabled(unsigned frame) {
+    static const bool requested = [] {
+        int argc = 0; auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        bool twin = false, ordered = false;
+        if (argv) {
+            for (int i = 1; i < argc; ++i) {
+                if (!std::wcscmp(argv[i], L"-r4_twin")) twin = true;
+                else if (!std::wcscmp(argv[i], L"-r4_ordered")) ordered = true;
+            }
+            LocalFree(argv);
+        }
+        return twin && ordered;
+    }();
+    return requested && enabled(frame);
+}
 inline void read(ID3D11View* view, unsigned mip, unsigned slice, unsigned frame, bool pip, const char* role) {
     const char* v = pip ? "pip" : "main";
     if (!view) { Msg("R4ATTACH error %u %s %s null_view", frame, v, role); return; }

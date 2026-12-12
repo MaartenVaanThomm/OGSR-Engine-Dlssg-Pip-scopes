@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "r4_draw_capture.h"
 #include "r4_attachment.h"
+#include "r4_twin.h"
 #include "../../xr_3da/igame_persistent.h"
 #include "../xrRender/FBasicVisual.h"
 #include "../../xr_3da/customhud.h"
@@ -386,6 +387,8 @@ void CRender::Render()
             r_main.calculate_dynamic();
 
             Target->phase_scene_begin(cmd_list);
+            const bool twin = r4attach::twinEnabled(Device.dwFrame);
+            if (twin) r4twin::begin(cmd_list.context_id, Device.dwFrame, m_bRenderingPipScope, -1);
             r4draw::graph(false);
             dsgraph.r_dsgraph_render_graph_static(0);
             r4draw::endGraph();
@@ -395,6 +398,7 @@ void CRender::Render()
             r4draw::graph(true);
             dsgraph.r_dsgraph_render_graph_dynamic(0);
             r4draw::endGraph();
+            if (twin) { r4twin::seal(cmd_list.context_id); r4twin::compare(cmd_list.context_id); }
             r4attach::gbuffer(Device.dwFrame, m_bRenderingPipScope);
         }
     }

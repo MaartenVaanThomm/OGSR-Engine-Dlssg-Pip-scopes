@@ -3,6 +3,7 @@
 #include "render_phase_sun.h"
 #include "r4_draw_capture.h"
 #include "r4_attachment.h"
+#include "r4_twin.h"
 #include "r4_casters.h"
 #include "r4_R_sun_support.h"
 #include "../../Include/pip_dlssg_math.h" // PipSunUseTightFrustum (r_3dss_pip_opt_sun_frustum)
@@ -344,6 +345,11 @@ void render_sun::render()
     if (need_to_render_sunshafts)
         m_sun_cascades[R__NUM_SUN_CASCADES - 1].reset_chain = last_cascade_chain_mode;
 
+    // Capture controller-owned selection before the cascade workers start.
+    const unsigned twin_frame = Device.dwFrame;
+    const bool twin_pip = RImplementation.IsRenderingPipScope();
+    const bool twin = r4attach::twinEnabled(twin_frame);
+
     // Render shadow-map
     const auto render_cascade = [&](const u32 cascade_ind) {
         // TracyD3D11Zone(HW.profiler_ctx, "render_sun::render_cascade");
@@ -358,6 +364,7 @@ void render_sun::render()
             dsgraph.cmd_list.set_xform_world(Fidentity);
             dsgraph.cmd_list.set_xform_view(Fidentity);
             dsgraph.cmd_list.set_xform_project(sun->X.D[cascade_ind].combine);
+            if (twin) r4twin::begin(dsgraph.cmd_list.context_id, twin_frame, twin_pip, int(cascade_ind));
             dsgraph.r_dsgraph_render_graph(0);
 
             // иногда тут творится что то странное с ctable. попробуем пропускать рендеры травы для каскадов на префетче
@@ -368,6 +375,7 @@ void render_sun::render()
                     RImplementation.Details->Render(dsgraph.cmd_list, true);
                 }
             }
+            if (twin) r4twin::seal(dsgraph.cmd_list.context_id);
         }
     };
 
@@ -461,6 +469,8 @@ void render_sun::accumulate_cascade(u32 cascade_ind)
     }
 
     dsgraph.cmd_list.submit(); // TODO: move into release (rename to submit?)
+    if (r4attach_sun_rendered[cascade_ind] && r4attach::twinEnabled(Device.dwFrame))
+        r4twin::compare(dsgraph.cmd_list.context_id);
     if (r4attach_sun_rendered[cascade_ind] && r4attach::enabled(Device.dwFrame))
     {
         const char* roles[] = {"sun0", "sun1", "sun2"};

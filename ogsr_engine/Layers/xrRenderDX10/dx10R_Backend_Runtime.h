@@ -7,6 +7,7 @@
 #include "../xrRenderPC_R4/r4_draw_capture.h"
 #include "../xrRenderPC_R4/r4_casters.h"
 #include "../xrRenderPC_R4/r4_snapshot.h"
+#include "../xrRenderPC_R4/r4_twin.h"
 #endif
 
 IC void CBackend::set_pass_targets(const ref_rt& _1, const ref_rt& _2, const ref_rt& _3, const ref_rt& _4, const ref_rt& zb)
@@ -343,6 +344,14 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
         if (shadow) r4casters::attach(context_id, packet);
         else r4draw::attach(packet);
     }
+    if (r4twin::bind(*this))
+    {
+        if (inst_cnt > 0)
+            HW.get_context(context_id)->DrawIndexedInstanced(iIndexCount, inst_cnt, startI, baseV, 0);
+        else
+            HW.get_context(context_id)->DrawIndexed(iIndexCount, startI, baseV);
+        r4twin::restore(context_id);
+    }
     // Replay synchronously before any state can change. All bindings and the
     // original view matrices remain in place; no packet leaves this scope.
     const bool replayed = eligible && r4snapshot::replay(packet, context_id, HW.get_context(context_id));
@@ -393,6 +402,13 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 startV, u32 PC)
     StateManager.Apply();
     constants.flush();
 
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+    if (r4twin::bind(*this))
+    {
+        HW.get_context(context_id)->Draw(iVertexCount, startV);
+        r4twin::restore(context_id);
+    }
+#endif
     HW.get_context(context_id)->Draw(iVertexCount, startV);
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
     if (context_id == CHW::IMM_CTX_ID)
