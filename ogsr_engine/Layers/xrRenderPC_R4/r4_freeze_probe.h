@@ -115,7 +115,7 @@ void constants(ID3D11Device* d, ID3D11DeviceContext* c, const frozen::Stage& s, 
         } else if(stage==0)c->VSSetConstantBuffers(x.slot,1,&p); else if(stage==1)c->PSSetConstantBuffers(x.slot,1,&p); else c->GSSetConstantBuffers(x.slot,1,&p);
     }
 }
-void run(ID3D11DeviceContext* c, const frozen::Draw& draw, bool split = false) {
+void run(ID3D11DeviceContext* c, const frozen::Draw& draw, bool split, bool age) {
     results.clear();
     Saved saved(c);
     require(draw.targets.size()==1 && saved.target && !saved.depth && draw.depthBefore.data.empty(),"requires one RTV and no DSV");
@@ -126,15 +126,29 @@ void run(ID3D11DeviceContext* c, const frozen::Draw& draw, bool split = false) {
     ComPtr<ID3D11Device> d; c->GetDevice(&d);
     const char* names[]={"live","ps_srvs","constants","shaders","ia","combined"};
     const char* splitNames[]={"live","live2","vs","ps","gs","live3","t5","t6","t7","t8","t9","live4"};
-    const unsigned variants=split ? _countof(splitNames) : _countof(names);
+    const char* ageNames[]={"live","early","live2","ps","live3","t0","t1","t2","t3","t4","live4"};
+    const unsigned variants=age ? _countof(ageNames) : split ? _countof(splitNames) : _countof(names);
     for(unsigned variant=0;variant<variants;++variant) {
+        // Only bound slots have texture data. Record absent slots explicitly.
+        if (age && variant>=5 && variant<=9 && !saved.srv[variant-5]) {
+            Msg("R4ABSENT t%u %u",variant-5,draw.frame);
+            continue;
+        }
         Saved restore(c);
         desc.Usage=D3D11_USAGE_DEFAULT; desc.BindFlags=D3D11_BIND_RENDER_TARGET; desc.CPUAccessFlags=0; desc.MiscFlags=0;
         ComPtr<ID3D11Texture2D> clone; ComPtr<ID3D11RenderTargetView> rtv;
         check(d->CreateTexture2D(&desc,nullptr,&clone),"clone creation failed"); check(d->CreateRenderTargetView(clone.Get(),&view,&rtv),"clone view creation failed");
         c->CopyResource(clone.Get(),source.Get()); ID3D11RenderTargetView* target=rtv.Get(); c->OMSetRenderTargets(1,&target,nullptr);
-        if(split && variant>=6 && variant<=10) {
-            const unsigned slot=variant-1;
+        if (age && variant==1) {
+            ComPtr<ID3D11PixelShader> peer;
+            UINT size=sizeof(ID3D11PixelShader*);
+            require(restore.ps && draw.ps.code.size()==87008,"unexpected age probe shader");
+            check(restore.ps->GetPrivateData(frozen::peer_key,&size,peer.GetAddressOf()),"missing load-time PS");
+            require(peer && peer.Get()!=restore.ps.Get(),"invalid load-time peer");
+            c->PSSetShader(peer.Get(),nullptr,0);
+        }
+        if((age && variant>=5 && variant<=9) || (!age && split && variant>=6 && variant<=10)) {
+            const unsigned slot=age ? variant-5 : variant-1;
             require(restore.srv[slot], "missing live PS SRV slot");
             unsigned matches=0;
             for(const auto& x:draw.ps.resources) if(x.slot==slot) {
@@ -151,7 +165,7 @@ void run(ID3D11DeviceContext* c, const frozen::Draw& draw, bool split = false) {
             check(d->CreateShaderResourceView(t.Get(),&x.view,&v),"SRV creation failed"); ID3D11ShaderResourceView* p=v.Get(); c->PSSetShaderResources(x.slot,1,&p);
         }
         if(!split && (variant==2 || variant==5)) { constants(d.Get(),c,draw.vs,0,restore); constants(d.Get(),c,draw.ps,1,restore); constants(d.Get(),c,draw.gs,2,restore); }
-        if(split && variant>=2 && variant<=4) {
+        if((age && variant==3) || (!age && split && variant>=2 && variant<=4)) {
             if(variant==2) {
                 require(restore.vs && !draw.vs.code.empty(), "missing VS or bytecode");
                 ComPtr<ID3D11VertexShader> shader; check(d->CreateVertexShader(draw.vs.code.data(),draw.vs.code.size(),nullptr,&shader),"VS creation failed");
@@ -181,7 +195,7 @@ void run(ID3D11DeviceContext* c, const frozen::Draw& draw, bool split = false) {
             auto vb=buffer(d.Get(),draw.vb,D3D11_BIND_VERTEX_BUFFER), ib=buffer(d.Get(),draw.ib,D3D11_BIND_INDEX_BUFFER);
             ID3D11Buffer* p=vb.Get(); c->IASetVertexBuffers(0,1,&p,&draw.stride,&draw.vbOffset); c->IASetIndexBuffer(ib.Get(),draw.indexFormat,draw.ibOffset);
         }
-        c->DrawIndexed(draw.count,draw.start,draw.base); results.push_back({split ? splitNames[variant] : names[variant],clone});
+        c->DrawIndexed(draw.count,draw.start,draw.base); results.push_back({age ? ageNames[variant] : split ? splitNames[variant] : names[variant],clone});
     }
 }
 }

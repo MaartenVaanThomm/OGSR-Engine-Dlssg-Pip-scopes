@@ -569,6 +569,21 @@ static HRESULT create_shader(LPCSTR const pTarget, DWORD const* buffer, u32 cons
             DXUT_SetDebugName(sps_result->sh, dbg_name);
             if (frozen::enabled() && !frozen::save_shader(sps_result->sh, buffer, buffer_size))
                 Msg("! r4_freeze: failed to save PS bytecode [%s]", file_name);
+
+            // Restrict duplication to the observed 87,008-byte lens permutation.
+            // Private data ties the peer to its exact original, even on reload.
+            wchar_t probeMode[8]{};
+            if (frozen::enabled() && buffer_size == 87008 &&
+                GetEnvironmentVariableW(L"OGSR_LENS_DUP", probeMode, 8) == 3 && !wcscmp(probeMode, L"age"))
+            {
+                ID3D11PixelShader* peer = nullptr;
+                if (SUCCEEDED(HW.pDevice->CreatePixelShader(buffer, buffer_size, nullptr, &peer)))
+                {
+                    if (peer != sps_result->sh && SUCCEEDED(sps_result->sh->SetPrivateDataInterface(frozen::peer_key, peer)))
+                        Msg("R4PEER created [%s]", file_name);
+                    peer->Release();
+                }
+            }
         }
 
         ID3DShaderReflection* pReflection = nullptr;

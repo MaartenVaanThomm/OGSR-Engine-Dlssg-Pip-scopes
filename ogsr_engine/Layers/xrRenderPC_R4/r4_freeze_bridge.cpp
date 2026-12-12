@@ -10,6 +10,7 @@
 #include <wrl/client.h>
 
 void __cdecl Msg(const char*, ...);
+#include "../../../tools/renderer_research/frozen/colour.h"
 #include "r4_freeze_probe.h"
 namespace r4freeze {
 namespace {
@@ -99,18 +100,25 @@ void compareDuplicate(ID3D11DeviceContext* context, ID3D11Texture2D* image, cons
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if (FAILED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped))) { if (variant) throw std::runtime_error("readback failed"); duplicateError("readback failed"); return; }
     if (mapped.RowPitch < row) { context->Unmap(staging.Get(), 0); if (variant) throw std::runtime_error("invalid row pitch"); duplicateError("invalid row pitch"); return; }
+    struct Unmap {
+        ID3D11DeviceContext* context;
+        ID3D11Resource* resource;
+        ~Unmap() { context->Unmap(resource, 0); }
+    } unmap{context, staging.Get()};
+    frozen::ColourDump dump(variant && environment(L"OGSR_LENS_DUP") == L"age");
     size_t changed = 0, different = 0, bytes = 0;
     for (size_t y = 0; y < desc.Height; ++y) {
         const auto* actual = static_cast<const unsigned char*>(mapped.pData) + y * mapped.RowPitch;
         const auto* initial = before[0].data() + y * row;
         const auto* original = after[0].data() + y * row;
         for (size_t x = 0; x < row; x += 8) {
+            dump.add(actual + x, original + x);
             changed += std::memcmp(actual + x, initial + x, 8) != 0;
             different += std::memcmp(actual + x, original + x, 8) != 0;
             for (size_t b = 0; b < 8; ++b) bytes += actual[x + b] != original[x + b];
         }
     }
-    context->Unmap(staging.Get(), 0);
+    dump.finish();
     if (variant) Msg("R4PROBE %s %u %zu %zu %zu", variant, draw.frame, changed, different, bytes);
     else { Msg("R4DUP ok %u %zu %zu %zu", draw.frame, changed, different, bytes); duplicate.Reset(); }
 }
@@ -229,10 +237,10 @@ bool before(ID3D11DeviceContext* context, unsigned frame, unsigned ordinal, bool
         if (captureCount > 1 && !sameOutputs(context)) { error("output attachments changed"); return false; }
         std::string reason;
         if (!frozen::capture(context, count, start, base, draw, reason)) {
-            if (lens && linkMode) { const auto mode = environment(L"OGSR_LENS_DUP"); if (mode == L"probe" || mode == L"split") probe::reset(reason.c_str()); else if (!mode.empty()) duplicateError(reason.c_str()); }
+            if (lens && linkMode) { const auto mode = environment(L"OGSR_LENS_DUP"); if (mode == L"probe" || mode == L"split" || mode == L"age") probe::reset(reason.c_str()); else if (!mode.empty()) duplicateError(reason.c_str()); }
             error(reason.c_str()); return false;
         }
-        if (lens && draw.gs.code.empty()) { if (linkMode && (environment(L"OGSR_LENS_DUP") == L"probe" || environment(L"OGSR_LENS_DUP") == L"split")) probe::reset("lens draw has no GS bytecode"); error("lens draw has no GS bytecode"); return false; }
+        if (lens && draw.gs.code.empty()) { if (linkMode && (environment(L"OGSR_LENS_DUP") == L"probe" || environment(L"OGSR_LENS_DUP") == L"split" || environment(L"OGSR_LENS_DUP") == L"age")) probe::reset("lens draw has no GS bytecode"); error("lens draw has no GS bytecode"); return false; }
         draw.frame = frame; draw.view = (motionMode ? pipView : pipMode) ? 0 : 1;
         capturePip = pipView;
         draw.ordinal = lens ? (std::numeric_limits<unsigned>::max)() - 1 : ordinal;
@@ -243,8 +251,8 @@ bool before(ID3D11DeviceContext* context, unsigned frame, unsigned ordinal, bool
             if (mode == L"1" || mode == L"skip") {
                 try { duplicateDraw(context, mode == L"skip"); }
                 catch (...) { duplicateError("unexpected exception during duplicate draw"); }
-            } else if (mode == L"probe" || mode == L"split") {
-                try { probe::run(context, draw, mode == L"split"); }
+            } else if (mode == L"probe" || mode == L"split" || mode == L"age") {
+                try { probe::run(context, draw, mode != L"probe", mode == L"age"); }
                 catch (const std::exception& e) { probe::reset(e.what()); }
                 catch (...) { probe::reset("unexpected exception during probe"); }
             } else if (!mode.empty()) duplicateError("invalid OGSR_LENS_DUP");
