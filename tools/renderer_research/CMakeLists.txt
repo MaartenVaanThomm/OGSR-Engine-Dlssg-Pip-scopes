@@ -7,3 +7,19 @@ foreach(component IN ITEMS fixture validation replay native12 reference11)
     endif()
 endforeach()
 add_subdirectory(grouping)
+
+if(WIN32)
+    add_subdirectory(copies)
+    add_subdirectory(queries)
+endif()
+
+if(BUILD_TESTING)
+    find_package(Python3 3.10 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+        foreach(suite IN ITEMS timing probe runs overlap trace_audit)
+            add_test(NAME ${suite}_python_tests
+                COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
+                    -s "${CMAKE_CURRENT_SOURCE_DIR}/${suite}")
+        endforeach()
+    endif()
+endif()
