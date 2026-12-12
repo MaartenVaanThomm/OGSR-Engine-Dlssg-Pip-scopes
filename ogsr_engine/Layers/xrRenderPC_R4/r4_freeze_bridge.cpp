@@ -1,3 +1,6 @@
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include "r4_freeze_bridge.h"
 #include "../../../tools/renderer_research/frozen/capture.h"
 #include <cstring>
@@ -7,6 +10,7 @@
 #include <wrl/client.h>
 
 void __cdecl Msg(const char*, ...);
+#include "r4_freeze_probe.h"
 namespace r4freeze {
 namespace {
 bool done = false, lightMode = false, pipMode = false, lensMode = false, capturingLight = false, capturingLens = false;
@@ -79,22 +83,22 @@ void duplicateDraw(ID3D11DeviceContext* context, bool skip) {
     }
     duplicate = clone;
 }
-void compareDuplicate(ID3D11DeviceContext* context) {
+void compareDuplicate(ID3D11DeviceContext* context, ID3D11Texture2D* image, const char* variant = nullptr) {
     using Microsoft::WRL::ComPtr;
-    if (!duplicate) return;
+    if (!image) return;
     const auto& before = draw.targets[0].before.data;
     const auto& after = draw.targets[0].after.data;
-    D3D11_TEXTURE2D_DESC desc{}; duplicate->GetDesc(&desc);
+    D3D11_TEXTURE2D_DESC desc{}; image->GetDesc(&desc);
     const size_t row = size_t(desc.Width) * 8, size = row * desc.Height;
-    if (before.size() != 1 || after.size() != 1 || before[0].size() != size || after[0].size() != size) { duplicateError("capture size mismatch"); return; }
+    if (before.size() != 1 || after.size() != 1 || before[0].size() != size || after[0].size() != size) { if (variant) throw std::runtime_error("capture size mismatch"); duplicateError("capture size mismatch"); return; }
     desc.Usage = D3D11_USAGE_STAGING; desc.BindFlags = 0; desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ; desc.MiscFlags = 0;
     ComPtr<ID3D11Device> device; context->GetDevice(&device);
     ComPtr<ID3D11Texture2D> staging;
-    if (FAILED(device->CreateTexture2D(&desc, nullptr, &staging))) { duplicateError("staging creation failed"); return; }
-    context->CopyResource(staging.Get(), duplicate.Get());
+    if (FAILED(device->CreateTexture2D(&desc, nullptr, &staging))) { if (variant) throw std::runtime_error("staging creation failed"); duplicateError("staging creation failed"); return; }
+    context->CopyResource(staging.Get(), image);
     D3D11_MAPPED_SUBRESOURCE mapped{};
-    if (FAILED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped))) { duplicateError("readback failed"); return; }
-    if (mapped.RowPitch < row) { context->Unmap(staging.Get(), 0); duplicateError("invalid row pitch"); return; }
+    if (FAILED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped))) { if (variant) throw std::runtime_error("readback failed"); duplicateError("readback failed"); return; }
+    if (mapped.RowPitch < row) { context->Unmap(staging.Get(), 0); if (variant) throw std::runtime_error("invalid row pitch"); duplicateError("invalid row pitch"); return; }
     size_t changed = 0, different = 0, bytes = 0;
     for (size_t y = 0; y < desc.Height; ++y) {
         const auto* actual = static_cast<const unsigned char*>(mapped.pData) + y * mapped.RowPitch;
@@ -107,8 +111,8 @@ void compareDuplicate(ID3D11DeviceContext* context) {
         }
     }
     context->Unmap(staging.Get(), 0);
-    Msg("R4DUP ok %u %zu %zu %zu", draw.frame, changed, different, bytes);
-    duplicate.Reset();
+    if (variant) Msg("R4PROBE %s %u %zu %zu %zu", variant, draw.frame, changed, different, bytes);
+    else { Msg("R4DUP ok %u %zu %zu %zu", draw.frame, changed, different, bytes); duplicate.Reset(); }
 }
 
 }
@@ -225,10 +229,10 @@ bool before(ID3D11DeviceContext* context, unsigned frame, unsigned ordinal, bool
         if (captureCount > 1 && !sameOutputs(context)) { error("output attachments changed"); return false; }
         std::string reason;
         if (!frozen::capture(context, count, start, base, draw, reason)) {
-            if (lens && linkMode && !environment(L"OGSR_LENS_DUP").empty()) duplicateError(reason.c_str());
+            if (lens && linkMode) { const auto mode = environment(L"OGSR_LENS_DUP"); if (mode == L"probe") probe::reset(reason.c_str()); else if (!mode.empty()) duplicateError(reason.c_str()); }
             error(reason.c_str()); return false;
         }
-        if (lens && draw.gs.code.empty()) { error("lens draw has no GS bytecode"); return false; }
+        if (lens && draw.gs.code.empty()) { if (linkMode && environment(L"OGSR_LENS_DUP") == L"probe") probe::reset("lens draw has no GS bytecode"); error("lens draw has no GS bytecode"); return false; }
         draw.frame = frame; draw.view = (motionMode ? pipView : pipMode) ? 0 : 1;
         capturePip = pipView;
         draw.ordinal = lens ? (std::numeric_limits<unsigned>::max)() - 1 : ordinal;
@@ -239,6 +243,10 @@ bool before(ID3D11DeviceContext* context, unsigned frame, unsigned ordinal, bool
             if (mode == L"1" || mode == L"skip") {
                 try { duplicateDraw(context, mode == L"skip"); }
                 catch (...) { duplicateError("unexpected exception during duplicate draw"); }
+            } else if (mode == L"probe") {
+                try { probe::run(context, draw); }
+                catch (const std::exception& e) { probe::reset(e.what()); }
+                catch (...) { probe::reset("unexpected exception during probe"); }
             } else if (!mode.empty()) duplicateError("invalid OGSR_LENS_DUP");
         }
         return true;
@@ -253,8 +261,13 @@ void after(ID3D11DeviceContext* context) noexcept {
     try {
         output = capturingSource ? path + L".source" : motionMode ? path + L"." + std::to_wstring(captured / 2) + (capturePip ? L".pip" : L".main") : captured ? path + L"." + std::to_wstring(captured) : path;
         std::string reason;
-        if (!frozen::after(context, draw, reason)) { if (duplicate) duplicateError("capture after failed"); error(reason.c_str()); return; }
-        if (duplicate) { try { compareDuplicate(context); } catch (...) { duplicateError("unexpected exception during comparison"); } }
+        if (!frozen::after(context, draw, reason)) { if (duplicate) duplicateError("capture after failed"); if (!probe::results.empty()) probe::reset("capture after failed"); error(reason.c_str()); return; }
+        if (duplicate) { try { compareDuplicate(context, duplicate.Get()); } catch (...) { duplicateError("unexpected exception during comparison"); } }
+        if (!probe::results.empty()) {
+            try { for (const auto& result : probe::results) compareDuplicate(context, result.texture.Get(), result.name); probe::results.clear(); }
+            catch (const std::exception& e) { probe::reset(e.what()); }
+            catch (...) { probe::reset("unexpected exception during comparison"); }
+        }
         HANDLE file = CreateFileW(output.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (file == INVALID_HANDLE_VALUE) { error("cannot create new output file"); return; }
         CloseHandle(file); reserved = true;
