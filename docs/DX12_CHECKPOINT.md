@@ -138,6 +138,14 @@ python -B -m unittest discover -s tools/renderer_research/trace_audit -v &&
     python -B tools/renderer_research/trace_audit/audit.py @files
 ```
 
+## Phase 1A timing distributions
+
+**Analysis and verification — GPT-6.3 Astra (Codex)** · **Timing tool — GPT-6.1 Terra (Codex)**
+
+At `25519aa94` add `--timings` to the audit command above. All seven CPU tests passed. A separate chronological scan agreed on counts, means, nearest-rank percentiles, aggregate gap shares and slow-view means for both views across all eight hash-checked exports. The [control breakdown](renderer/PHASE_1A.md#slow-pip-views-in-the-historical-control) also reproduces the means independently using the PiP wrappers.
+
+The slowest 405 PiP Render invocations averaged 0.807 ms more than the full control population. Lights grew by 0.268 ms and the gap grew by 0.223 ms. Keep both in the next capture. PiP visual acceptance was pending at the optimization checkpoint on `d023920df` with local harness work. No live control or instrumentation overhead measurement ran. Phase 1A remains at one of four milestones.
+
 ## Resume
 
 The synthetic correctness work is complete for this profile. Follow the [autotest plan](DX12_RESEARCH_PLAN.md#renderer-autotests) after the PiP baseline is accepted. Reserve the game and hardware with the PiP owner, pin the harness and build inputs, then qualify stationary D3D11 A/A before comparing renderers. Real scene capture, backend choice, cross-API hardware parity and performance remain open. No R4 hooks or game runs in this phase.

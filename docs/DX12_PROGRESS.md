@@ -8,7 +8,7 @@
 
 The standalone renderer passed synthetic tests on WARP and an RTX 3090. There is no playable DX12 game build or measured game speedup yet.
 
-[22/22 tests passed](DX12_CHECKPOINT.md#offline-tool-review) [1,024 frames on RTX 3090](DX12_CHECKPOINT.md#d3d12-hardware-replay-at-698bd4cc9)
+[Slow PiP views](renderer/PHASE_1A.md#slow-pip-views-in-the-historical-control) [22/22 tests passed](DX12_CHECKPOINT.md#offline-tool-review) [1,024 frames on RTX 3090](DX12_CHECKPOINT.md#d3d12-hardware-replay-at-698bd4cc9)
 
 ## How to read the chart
 

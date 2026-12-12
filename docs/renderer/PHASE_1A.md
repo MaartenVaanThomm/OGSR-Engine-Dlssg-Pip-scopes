@@ -10,6 +10,57 @@ The eight GPU exports contain 147,342 complete main renders and 64,883 complete 
 
 A Render invocation is a view. The outer `pip_render` wraps a call to `Render()`, which emits its own GPU zone. In the control 7,948 of 8,095 wrappers have exactly the same start and end as their nested Render. Use inclusive containment and the view-specific child names. A view count cannot supply a presented frame count. These CSVs lack the keys to pair views with counted benchmark frames.
 
+## Slow PiP views in the historical control
+
+**Keep the lights interval alongside the gap in the next capture.** The gap occupies 45.08% of aggregate PiP Render time. It accounts for 27.63% of the difference between the slowest 405 views and the full set. Lights contributes more to that difference than the gap. A capture restricted to the gap would miss most of the additional elapsed time.
+
+The [historical control](../RENDERER_LONG_TERM_STRATEGY.md#8-reproduction-and-limits) has 8,095 complete PiP views. Select the slowest 5% by nested Render duration, rounding the count up and breaking ties by earlier start. Use that same selection for every column. Times are mean milliseconds. The last row includes the intervals before G-buffer, between lights and combine, and after combine.
+
+| GPU interval | All views | Slowest 405 | Difference |
+| --- | ---: | ---: | ---: |
+| Full Render | 1.655309 | 2.462514 | +0.807205 |
+| G-buffer | 0.210048 | 0.342901 | +0.132853 |
+| G-buffer end to lights start | 0.746137 | 0.969169 | +0.223032 |
+| Lights | 0.459439 | 0.727035 | +0.267596 |
+| Combine | 0.217069 | 0.393807 | +0.176738 |
+| Other intervals | 0.022615 | 0.029601 | +0.006986 |
+
+The nested Render excludes a small amount of wrapper time included in the earlier 1.655326 ms PiP mean. The control's Render p95 is 2.034688 ms and p99 is 2.997248 ms. The gap's own p95 is 1.001472 ms. Percentiles for different spans can select different views. Subtracting them would lose the shared population used above.
+
+Across all eight exports, the gap accounts for 16.84–29.85% of the difference using each run's own slowest 5%. Each configuration has one run. These figures describe elapsed intervals in the sampled views, including uncounted work. They cannot establish a recurring cause, identify GPU idle time or predict a DX12 speedup.
+
+For the next capture preserve all three named zones and their parent. Also record light counts, shadowed light counts and actual submissions per view alongside the planned gap breakdown. Compare the same view IDs across zones. Separate startup, steady state and transitions before interpreting slow views. Check the observer overhead against the stationary control first.
+
+### Independent control calculation
+
+Run the [containment audit](../../tools/renderer_research/trace_audit/README.md) first. Only the complete PiP population in this pinned control permits the sorted one-to-one pairing below. The main view has missing markers. The five output columns follow the first five table rows.
+
+```python
+from pathlib import Path
+import csv
+from bisect import bisect_left
+from statistics import mean
+
+path = Path("E:/Gry/OGSR-GA/_appdata_/logs/pip_opt_20261212_120358_gpu.csv")
+with path.open(encoding="utf-8-sig") as f:
+    rows = list(csv.reader(f))[1:]
+def zones(name):
+    return sorted((int(t), int(t)+int(d)) for n, _, t, d in rows if n == name)
+renders = dict(zones("Render"))
+windows = sorted(renders)
+samples = []
+for wrapper, g, l, c in zip(zones("pip_render"), zones("pip_rr_gpu_gbuffer"),
+                            zones("pip_rr_gpu_lights"), zones("pip_rr_gpu_combine"), strict=True):
+    start = windows[bisect_left(windows, wrapper[0])]
+    end = renders[start]
+    assert wrapper[0] <= start <= g[0] < g[1] <= l[0] < l[1] <= c[0] < c[1] <= end <= wrapper[1]
+    samples.append((end-start, g[1]-g[0], l[0]-g[1], l[1]-l[0], c[1]-c[0]))
+assert len(samples) == 8095
+tail = sorted(samples, key=lambda x: -x[0])[:405]
+for group in (samples, tail):
+    print(*(round(mean(column)/1e6, 6) for column in zip(*group)))
+```
+
 ## Where to instrument after baseline acceptance
 
 Source references below use the historical optimization commit `6c1fbddec3a1fa9a73a0e404f5d05b407dfe7855`. Inspect with `git show 6c1fbddec:ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp`. Recheck every location on the accepted revision. No hooks are installed by this document.
