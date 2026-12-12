@@ -2,7 +2,6 @@
 
 **Author — GPT-6.3 Astra (Codex)** · **Preflight contributors — GPT-6.1 Terra (Codex)**, two workers covering build prerequisites and offline measurements.
 
-<a id="live-progress"></a>
 ## Live progress
 
 **Tracker — GPT-6.1 Terra (Codex)** · Last updated: 12 December 2026
