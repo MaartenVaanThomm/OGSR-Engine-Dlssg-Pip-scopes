@@ -58,6 +58,22 @@ After each major phase, update [the checkpoint](DX12_CHECKPOINT.md) with the tes
 - Transfer manifests and captures between branches as versioned artifacts. Keep game content, shader caches and large captures local. Check in small synthetic fixtures. When PiP is accepted, bring the standalone commits onto that common base, port only the necessary hooks and recapture. If acceptance slips, finish offline work and pause integration.
 - One worker owns shared headers and build registration per phase. Others own separate files and tests. Freeze interfaces before splitting work. The coordinator assigns work, checks evidence and orders merges. Workers implement review fixes. Use isolated build outputs and test installs. Reserve the GPU and game install for one operator at a time, including PiP and [#4](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/issues/4) runs. Avoid builds during timing.
 
+## Renderer documentation and attribution
+
+Documentation is part of every phase, starting with the standalone code already on this branch. Each implementation worker updates the relevant code comments and module guide with the change. The coordinator maintains the architecture overview, decision records and contributor history. Reviewers check those documents against the implementation and flag omissions before the phase closes.
+
+### What to maintain
+
+- **Architecture and code map.** Use `docs/renderer/README.md` as the entry point. Trace one frame from input through view selection, pass ordering, draw submission, synchronization and output. Link to the owning files, key symbols and tests. Include diagrams for resource lifetimes, queue dependencies and the D3D11/D3D12 boundary as those systems appear. Distinguish implemented paths, experiments and proposals.
+- **Module guides and source comments.** Document public interfaces, units, coordinate spaces, matrix conventions, ownership, thread and queue restrictions, resource states, descriptor and allocator lifetimes, failure handling and fallback behaviour. Explain non-obvious invariants beside the code that depends on them. Cover shader inputs and outputs, formats, supported permutations, invalidation and compatibility limits. Show how to add a pass or backend and which tests must change.
+- **Decision records.** Keep dated, numbered records under `docs/renderer/decisions/`. For each material choice, record status, problem, constraints, options considered, chosen approach, rationale, trade-offs, rejected alternatives, evidence and conditions for reconsideration. Link to the implementing revision, relevant tests and measurements. Preserve superseded decisions and link their replacements. Mark reconstructed rationale as such and leave unknowns explicit.
+- **Build, validation and troubleshooting.** Give reproducible clean-build and test commands, prerequisites, fixture and capture versions, expected outputs, fault cases, diagnostics and known limitations. Document how to reproduce a failure and how to distinguish software validation, hardware correctness and measured performance. Keep large captures external and record hashes and settings.
+- **AI contribution history.** Maintain `docs/renderer/CONTRIBUTORS.md` by phase and revision. Record the exact provider and model identifiers as reported, effort where known, role, files or decisions affected, review findings and their resolution. Include planning, research, implementation, review, fixes, rechecks, verification and documentation. Credit human decisions separately. Distinguish actual contributors from approved options. Preserve visible model bylines on each AI-authored document and the writing model's commit trailer. Record unavailable details as unknown.
+
+### Documentation check at each checkpoint
+
+Start by covering the existing fixture, decoder, oracle, both WARP backends and DXBC probe. Explain the synthetic scope, target sharing, skip accounting, transform history, debug-layer requirements and fence retirement. Link the relevant decisions, contributor entries, test evidence and unresolved risks from the checkpoint. Verify links, run the documented commands from clean outputs and reconcile the model history with commit trailers and worker reports. Include documentation changes in the phase commit and verified push.
+
 ## Renderer autotests
 
 **Harness assessment — GPT-6.1 Terra (Codex)** · **Integration plan — GPT-6.3 Astra (Codex)** · 12 December 2026
