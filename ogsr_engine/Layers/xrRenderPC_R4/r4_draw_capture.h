@@ -1,0 +1,35 @@
+#pragma once
+
+// Default off; -r4_draw_capture is an exact, whitespace-delimited switch and
+// conflicts with -r4_capture. One pair is captured starting at the 60th PiP
+// invocation: PiP then main in the same frame, static graph then dynamic graph
+// in each view. Draw and leaf hooks outside those graphs are ignored.
+// All calls except shutdown are on the immediate-context thread.
+// begin/finish bracket each view; graph/endGraph bracket each graph; leaf and
+// endLeaf bracket a visual/pass. Each actual draw calls submitted once and also
+// indexed or nonIndexed once inside its graph (either order). Draws without a
+// leaf are recorded as fallback. endFrame closes the frame and exports the pair;
+// cancel, an incomplete frame, invalid nesting, count mismatch or capacity
+// overflow invalidates it. shutdown resets the one-shot capture and counter.
+// Only static normal leaves with non-instanced indexed draws and complete data
+// are eligible. Supported topologies are D3D primitive values 1 through 5.
+// Pointers are opaque identity tokens, never dereferenced or exported. They must
+// remain unique for their logical identity within the captured frame; no pointer
+// stability or ID correspondence across frames is assumed. IDs are local to the
+// capture. Pipeline identity is conservative (pass, pass index, topology, layout).
+// Implementation: OpenAI gpt-6.1-terra (Codex).
+namespace r4draw {
+void begin(unsigned frame, bool pip);
+void graph(bool dynamic);
+void endGraph();
+void leaf(const void* visual, const void* pass, unsigned passIndex, bool normal);
+void endLeaf();
+void submitted();
+void indexed(const void* vb, const void* ib, const void* layout, unsigned stride, unsigned topology,
+    unsigned baseV, unsigned startI, unsigned indexCount, bool instanced);
+void nonIndexed();
+void finish();
+void cancel();
+void endFrame();
+void shutdown();
+}

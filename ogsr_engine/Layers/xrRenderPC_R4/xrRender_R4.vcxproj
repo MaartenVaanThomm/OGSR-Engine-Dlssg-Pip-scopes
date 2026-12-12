@@ -272,6 +272,7 @@
     <ClInclude Include="light_smapvis.h" />
     <ClInclude Include="r2_types.h" />
     <ClInclude Include="r4_capture.h" />
+    <ClInclude Include="r4_draw_capture.h" />
     <ClInclude Include="r4.h" />
     <ClInclude Include="r4_rendertarget.h" />
     <ClInclude Include="r4_R_sun_support.h" />
@@ -429,6 +430,7 @@
     <ClCompile Include="r2_R_calculate.cpp" />
     <ClCompile Include="r2_R_lights.cpp" />
     <ClCompile Include="r4_capture.cpp" />
+    <ClCompile Include="r4_draw_capture.cpp" />
     <ClCompile Include="..\..\..\tools\renderer_research\queries\timestamp_collector.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
     <ClCompile Include="..\..\..\tools\renderer_research\copies\copies.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
     <ClCompile Include="r4.cpp" />

@@ -1,0 +1,206 @@
+#include "stdafx.h"
+#include "r4_draw_capture.h"
+
+#if defined(NDEBUG) && defined(_WIN64)
+#include <cctype>
+#include <cstdint>
+#include <cstring>
+
+namespace r4draw {
+namespace {
+constexpr unsigned maxRecords = 65536;
+constexpr unsigned tableSize = 131072; // power of two, at most half full
+struct Record {
+    const void *visual, *pass, *vb, *ib, *layout;
+    unsigned passIndex, stride, topology, baseV, startI, indexCount;
+    const char* reason;
+};
+struct Scope { unsigned first, count, submitted; };
+Record records[maxRecords];
+Scope scopes[4];
+// Tables contain a record index plus one. Separate tables give separate ID spaces.
+unsigned tables[5][tableSize], ids[5][maxRecords], nextIds[5];
+bool checked, enabled, done, active, inView, inGraph, inLeaf, mainView;
+unsigned pipCount, captureFrame, scopeCount, recordCount;
+const void *leafVisual, *leafPass;
+unsigned leafPassIndex;
+bool leafNormal;
+const char* errorReason;
+
+bool hasSwitch(const char* token) {
+    const char* p = Core.Params;
+    if (!p) return false;
+    const size_t n = strlen(token);
+    while ((p = strstr(p, token)) != nullptr) {
+        if ((p == Core.Params || std::isspace(static_cast<unsigned char>(p[-1]))) &&
+            (!p[n] || std::isspace(static_cast<unsigned char>(p[n])))) return true;
+        p += n;
+    }
+    return false;
+}
+void fail(const char* reason) {
+    if (!errorReason) errorReason = reason;
+    active = inView = inGraph = inLeaf = false;
+    done = true;
+}
+void init() {
+    if (checked) return;
+    checked = true;
+    if (!hasSwitch("-r4_draw_capture")) return;
+    if (hasSwitch("-r4_capture")) { fail("capture_conflict"); return; }
+    enabled = true;
+}
+void add(const Record& record) {
+    if (recordCount == maxRecords) { fail("record_overflow"); return; }
+    records[recordCount++] = record;
+    ++scopes[scopeCount - 1].count;
+}
+uint64_t mix(uint64_t h, uint64_t v) {
+    h ^= v + UINT64_C(0x9e3779b97f4a7c15) + (h << 6) + (h >> 2);
+    return h;
+}
+uint64_t ptr(const void* p) { return static_cast<uint64_t>(reinterpret_cast<uintptr_t>(p)); }
+uint64_t hashKey(unsigned kind, const Record& r) {
+    uint64_t h = 0;
+    if (kind == 0) return mix(h, ptr(r.visual));
+    if (kind == 2 || kind == 4) {
+        h = mix(mix(h, ptr(r.pass)), r.passIndex);
+        if (kind == 2) return h;
+        return mix(mix(h, r.topology), ptr(r.layout));
+    }
+    h = mix(mix(mix(mix(mix(h, ptr(r.vb)), ptr(r.ib)), ptr(r.layout)), r.stride), r.topology);
+    if (kind == 1) h = mix(mix(mix(h, r.baseV), r.startI), r.indexCount);
+    return h;
+}
+bool equalKey(unsigned kind, const Record& a, const Record& b) {
+    if (kind == 0) return a.visual == b.visual;
+    if (kind == 2 || kind == 4) {
+        if (a.pass != b.pass || a.passIndex != b.passIndex) return false;
+        return kind == 2 || (a.topology == b.topology && a.layout == b.layout);
+    }
+    if (a.vb != b.vb || a.ib != b.ib || a.layout != b.layout ||
+        a.stride != b.stride || a.topology != b.topology) return false;
+    return kind == 3 || (a.baseV == b.baseV && a.startI == b.startI && a.indexCount == b.indexCount);
+}
+unsigned intern(unsigned kind, unsigned index) {
+    unsigned slot = static_cast<unsigned>(hashKey(kind, records[index])) & (tableSize - 1);
+    while (tables[kind][slot]) {
+        const unsigned prior = tables[kind][slot] - 1;
+        if (equalKey(kind, records[index], records[prior])) return ids[kind][prior];
+        slot = (slot + 1) & (tableSize - 1);
+    }
+    tables[kind][slot] = index + 1;
+    ids[kind][index] = ++nextIds[kind];
+    return ids[kind][index];
+}
+void exportPair() {
+    std::memset(tables, 0, sizeof(tables));
+    std::memset(nextIds, 0, sizeof(nextIds));
+    Msg("R4DRAW begin %u", captureFrame);
+    for (unsigned s = 0; s < 4; ++s) {
+        const Scope& scope = scopes[s];
+        Msg("R4DRAW scope %s %s %u", s < 2 ? "pip" : "main", s % 2 ? "dynamic" : "static", scope.submitted);
+        for (unsigned i = scope.first; i < scope.first + scope.count; ++i) {
+            const Record& r = records[i];
+            if (r.reason) { Msg("R4DRAW fallback %s", r.reason); continue; }
+            const unsigned object = intern(0, i), mesh = intern(1, i), material = intern(2, i);
+            const unsigned pool = intern(3, i), pipeline = intern(4, i);
+            Msg("R4DRAW draw %u %u %u %u %u %u", object, mesh, material, pool, pipeline, r.passIndex);
+        }
+    }
+    Msg("R4DRAW end %u %u", captureFrame, recordCount);
+}
+}
+void begin(unsigned frame, bool pip) {
+    init();
+    if (!enabled || done) return;
+    if (active) {
+        if (!inView && scopeCount == 2 && !pip && frame == captureFrame) { inView = mainView = true; return; }
+        fail("interrupted_frame"); return;
+    }
+    if (!pip || ++pipCount < 60) return;
+    active = inView = true; mainView = false;
+    captureFrame = frame; scopeCount = recordCount = 0;
+    std::memset(scopes, 0, sizeof(scopes));
+}
+void graph(bool dynamic) {
+    if (!active) return;
+    if (!inView || inGraph || inLeaf || scopeCount >= 4 ||
+        (scopeCount % 2 != static_cast<unsigned>(dynamic)) ||
+        (mainView ? scopeCount < 2 : scopeCount >= 2)) { fail("graph_state"); return; }
+    scopes[scopeCount].first = recordCount;
+    ++scopeCount; inGraph = true;
+}
+void endGraph() {
+    if (!active) return;
+    if (!inView || !inGraph || inLeaf) { fail("graph_state"); return; }
+    const Scope& scope = scopes[scopeCount - 1];
+    if (scope.count != scope.submitted) { fail("count_mismatch"); return; }
+    inGraph = false;
+}
+void leaf(const void* visual, const void* pass, unsigned passIndex, bool normal) {
+    if (!active || !inGraph) return;
+    if (!inView || !inGraph || inLeaf) { fail("leaf_state"); return; }
+    inLeaf = true; leafVisual = visual; leafPass = pass; leafPassIndex = passIndex; leafNormal = normal;
+}
+void endLeaf() {
+    if (!active || !inGraph) return;
+    if (!inView || !inGraph || !inLeaf) { fail("leaf_state"); return; }
+    inLeaf = false;
+}
+void submitted() {
+    if (!active || !inGraph) return;
+    if (!inView || !inGraph) { fail("submission_state"); return; }
+    if (scopes[scopeCount - 1].submitted == maxRecords) { fail("submission_overflow"); return; }
+    ++scopes[scopeCount - 1].submitted;
+}
+void indexed(const void* vb, const void* ib, const void* layout, unsigned stride, unsigned topology,
+    unsigned baseV, unsigned startI, unsigned indexCount, bool instanced) {
+    if (!active || !inGraph) return;
+    if (!inView || !inGraph) { fail("record_state"); return; }
+    Record r{};
+    if (scopeCount % 2 == 0) r.reason = "dynamic";
+    else if (instanced) r.reason = "instanced";
+    else if (!inLeaf || !leafVisual || !leafPass || !vb || !ib || !layout) r.reason = "missing";
+    else if (!leafNormal || !stride || !indexCount || topology < 1 || topology > 5) r.reason = "unsupported";
+    else {
+        r.visual = leafVisual; r.pass = leafPass; r.passIndex = leafPassIndex;
+        r.vb = vb; r.ib = ib; r.layout = layout; r.stride = stride; r.topology = topology;
+        r.baseV = baseV; r.startI = startI; r.indexCount = indexCount;
+    }
+    add(r);
+}
+void nonIndexed() {
+    if (!active || !inGraph) return;
+    if (!inView || !inGraph) { fail("record_state"); return; }
+    Record r{}; r.reason = "nonindexed"; add(r);
+}
+void finish() {
+    if (!active) return;
+    if (!inView || inGraph || inLeaf || (scopeCount != (mainView ? 4u : 2u))) { fail("view_state"); return; }
+    inView = false;
+}
+void cancel() { if (active) fail("cancelled"); }
+void endFrame() {
+    if (active) {
+        if (inView || inGraph || inLeaf || scopeCount != 4) fail("interrupted_frame");
+        else { exportPair(); active = false; done = true; }
+    }
+    if (errorReason) { Msg("R4DRAW error %s", errorReason); errorReason = nullptr; }
+}
+void shutdown() {
+    if (active) fail("interrupted_frame");
+    if (errorReason) Msg("R4DRAW error %s", errorReason);
+    checked = enabled = done = active = inView = inGraph = inLeaf = mainView = false;
+    pipCount = captureFrame = scopeCount = recordCount = 0;
+    errorReason = nullptr;
+}
+}
+#else
+namespace r4draw {
+void begin(unsigned, bool) {} void graph(bool) {} void endGraph() {}
+void leaf(const void*, const void*, unsigned, bool) {} void endLeaf() {} void submitted() {}
+void indexed(const void*, const void*, const void*, unsigned, unsigned, unsigned, unsigned, unsigned, bool) {}
+void nonIndexed() {} void finish() {} void cancel() {} void endFrame() {} void shutdown() {}
+}
+#endif
