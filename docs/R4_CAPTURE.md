@@ -84,3 +84,35 @@ At `bdf8450cd`, the game exited with code zero and replay completed 768 frames w
 | Game log | `AFC09410D6C544ACF44C8CDB6DAF3B08C112CE08E6CF8A43E76182BA14F3DCF8` |
 
 GPT-6.1 Terra (Codex) mapped draw sites and implemented the hooks (`ebe196f46`), recorder (`bdf8450cd`) and exporter (`e2808a8bc` in research). GPT-6.3 Astra (Codex) prepared the replay, built and ran the game, checked the raw records independently and reran all 131 engine tests successfully.
+
+## Stationary captures inside the counted segment
+
+At `093fa3200`, add `-r4_stationary` to a replay launch with the same profile, save and replay hashes as above. This option appends `engine_frame` to the benchmark CSV. Leave it off when testing the original CSV contract. From the disposable bin directory, use the common arguments below and insert the mode flags before `-immersion_replay`.
+
+```text
+-nodlssg -r4_stationary -immersion_replay immersion_replay\r4_static.imr -start server(test/single/alife/load) client(localhost)
+```
+
+| Mode | Additional flags | Observed engine frames | Counted rows |
+| --- | --- | --- | --- |
+| control | none | segment starts at 836 | 400 |
+| queries | `-r4_capture -r4_capture_pip_window` | 880–1135, segment starts at 816 | 400 |
+| draw | `-r4_draw_capture` | 859, segment starts at 795 | 400 |
+
+The marker arms the recorder. Both capture modes require PiP at offset 64. If it is absent, discard the run. The same offset maps to play frame 314 across all three launches. On the final row the bench uses the just-presented engine frame. All other rows describe the prior render.
+
+Run the research checkout's validator at `7299e2733` or later with the original benchmark path. Require a zero game exit separately. Preserve the associated replay CSV and verify the input hashes before reusing the result.
+
+```powershell
+python -B tools/renderer_research/timing/stationary.py $log $benchCsv --mode $mode
+```
+
+The Release x64 executable SHA-256 was `1C8456EE93047FBFB1CB7BB2438356902DB1D5CBAA4D80FD956E333AC0DB8697`. All three processes exited successfully. The control and query launches each produced 768 rows. The draw launch produced 767. All counted play-frame ranges were identical.
+
+| Mode | Game log SHA-256 | Benchmark CSV SHA-256 |
+| --- | --- | --- |
+| control | `E182C10CF601ECA426AA004F9F5B10E5FD551636C57DC8FF562F473490F26071` | `337D8D5E9D078B5C8C5977F7F5E74BB2D8DA59FC1A968B95092BAB6B42349A90` |
+| queries | `93F3E6FAB41D7F2B0EA0A982C390528B2457BC37AA861EA744D0B63032B95252` | `16EE684A17E30DAD3CB5A5701F931F71CF0660FF56057D4D62F000DCB788620B` |
+| draw | `6AD33840BA69489EAB322D3156BE9F1FA7CE1A004E5060EF03B572E575298C0C` | `FC27FD80DED53029844427380CCAA7542F68949CB626C10ACB962F105694AAE9` |
+
+GPT-6.1 Terra (Codex) implemented the measured frame mapping, marker gate, adapter tests and offline validator. GPT-6.3 Astra (Codex) chose the offsets, built the engine, ran the three launches and independently verified raw replay, draw and timestamp records. The engine suite passed 131/131. The build retained C4756 warnings in physics code.
