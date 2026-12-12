@@ -105,4 +105,51 @@ int main()
     ColourStats signs; signs.add(opposite, positive, zero4, 0, 0, 0);
     CHECK(signs.channel[0].maxUlp == 2 && signs.unchangedMismatch == 0);
 
+    // Exercise each acceptance boundary independently at the required full-image count.
+    constexpr size_t colourPixels = 2560u * 1440u;
+    ColourStats acceptance;
+    CHECK(!acceptance.accepted());
+    acceptance.pixels = colourPixels;
+    CHECK(acceptance.accepted());
+    acceptance.pixels--;
+    CHECK(!acceptance.accepted());
+    acceptance.pixels += 2;
+    CHECK(!acceptance.accepted());
+    acceptance.pixels = colourPixels;
+    auto& c = acceptance.channel[0];
+    c.maxAbs = 1.0 / 512.0;
+    c.maxUlp = 8;
+    c.sumSquares = double(colourPixels) / (65536.0 * 65536.0);
+    CHECK(acceptance.accepted());
+    c.maxAbs = std::nextafter(c.maxAbs, std::numeric_limits<double>::infinity());
+    CHECK(!acceptance.accepted());
+    c.maxAbs = 1.0 / 512.0;
+    c.maxUlp = 9;
+    CHECK(!acceptance.accepted());
+    c.maxUlp = 8;
+    c.sumSquares = std::nextafter(c.sumSquares, std::numeric_limits<double>::infinity());
+    CHECK(!acceptance.accepted());
+    c.sumSquares = 0;
+    c.nonfinite = 1;
+    CHECK(!acceptance.accepted());
+    c.nonfinite = 0;
+    c.sumSquares = std::numeric_limits<double>::quiet_NaN();
+    CHECK(!acceptance.accepted());
+    c.sumSquares = 0;
+    c.maxAbs = std::numeric_limits<double>::infinity();
+    CHECK(!acceptance.accepted());
+
+    ColourStats scissor;
+    scissor.add(zero4, zero4, zero4, 0, 0, 0, false);
+    scissor.add(opposite, positive, zero4, 0, 1, 0, true);
+    CHECK(scissor.outsideScissorMismatch == 0);
+    scissor.add(opposite, positive, zero4, 0, 2, 0, false);
+    CHECK(scissor.outsideScissorMismatch == 1);
+    scissor.pixels = colourPixels;
+    CHECK(!scissor.accepted());
+    ColourStats nonfiniteAcceptance;
+    nonfiniteAcceptance.add(nonfinite4, nonfinite4, nonfinite4, 0, 0, 0);
+    nonfiniteAcceptance.pixels = colourPixels;
+    CHECK(!nonfiniteAcceptance.accepted());
+
 }

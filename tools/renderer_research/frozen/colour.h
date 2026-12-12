@@ -12,13 +12,14 @@ struct ColourChannel {
     bool hasWorst{};
 };
 struct ColourStats {
-    size_t pixels{}, differing{}, unchangedMismatch{};
+    size_t pixels{}, differing{}, unchangedMismatch{}, outsideScissorMismatch{};
     ColourChannel channel[4]{};
     void add(const unsigned char* actual, const unsigned char* expected, const unsigned char* before,
-        size_t subresource, size_t x, size_t y) {
+        size_t subresource, size_t x, size_t y, bool inside = true) {
         ++pixels;
         const bool different = std::memcmp(actual, expected, 8) != 0;
         differing += different;
+        outsideScissorMismatch += different && !inside;
         unchangedMismatch += different && std::memcmp(before, expected, 8) == 0;
         for (size_t c = 0; c < 4; ++c) {
             auto& s = channel[c];
@@ -40,9 +41,20 @@ struct ColourStats {
             }
         }
     }
+    bool accepted() const {
+        constexpr size_t sampleCount = 2560u * 1440u;
+        if (pixels != sampleCount || outsideScissorMismatch) return false;
+        for (const auto& s : channel) {
+            if (s.nonfinite || !std::isfinite(s.maxAbs) || !std::isfinite(s.sumSquares) ||
+                s.maxAbs > 1.0 / 512.0 || s.maxUlp > 8 ||
+                s.sumSquares > double(sampleCount) / (65536.0 * 65536.0)) return false;
+        }
+        return true;
+    }
     void print() const {
         std::cout << "  colour pixels=" << pixels << " differing=" << differing
-            << " unchanged-pixel-mismatches=" << unchangedMismatch << '\n';
+            << " unchanged-pixel-mismatches=" << unchangedMismatch
+            << " outside-scissor-mismatches=" << outsideScissorMismatch << '\n';
         const char* names[] = {"R", "G", "B", "A"};
         std::cout << std::scientific << std::setprecision(17);
         for (size_t c = 0; c < 4; ++c) {
