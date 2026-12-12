@@ -11,10 +11,12 @@ import transition
 
 MARKER = re.compile(r'(?<!\S)(R4DUP|R4PROBE)(?=\s|$)')
 VARIANTS = ('live', 'ps_srvs', 'constants', 'shaders', 'ia', 'combined')
+SPLIT_VARIANTS = ('live', 'live2', 'ps', 'gs', 'live3', 't5', 't6', 't7', 't8', 't9', 'live4')
+SPLIT_CONTROLS = ('live', 'live2', 'live3', 'live4')
 
 
 def analyze(lines, archive, source, lens, mode):
-    if mode not in ('live', 'skip', 'probe'):
+    if mode not in ('live', 'skip', 'probe', 'split'):
         raise ValueError('invalid mode')
     lines = list(lines)
     capture = freeze.analyze(lines, archive, lens=lens, source=source)
@@ -44,13 +46,20 @@ def analyze(lines, archive, source, lens, mode):
             if changed > pixels or different > pixels or not different <= byte_count <= different * 8:
                 raise ValueError('impossible comparison counts')
             records.append((tokens[0], tokens[1], dict(changed=changed, different=different, bytes=byte_count)))
-    if mode == 'probe':
-        if [(kind, name) for kind, name, _ in records] != [('R4PROBE', name) for name in VARIANTS]:
+    controls_exact = None
+    if mode in ('probe', 'split'):
+        variants = VARIANTS if mode == 'probe' else SPLIT_VARIANTS
+        if [(kind, name) for kind, name, _ in records] != [('R4PROBE', name) for name in variants]:
             raise ValueError('expected exactly one ordered record for each probe variant')
         results = {name: counts for _, name, counts in records}
         live = results['live']
-        if not live['changed'] or live['different'] or live['bytes']:
+        if mode == 'probe' and (not live['changed'] or live['different'] or live['bytes']):
             raise ValueError('live probe must have positive coverage and match exactly')
+        if mode == 'split':
+            if any(not results[name]['changed'] for name in SPLIT_CONTROLS):
+                raise ValueError('split controls must have positive coverage')
+            controls_exact = all(not results[name]['different'] and not results[name]['bytes']
+                                 for name in SPLIT_CONTROLS)
     else:
         if len(records) != 1 or records[0][:2] != ('R4DUP', 'ok'):
             raise ValueError('expected exactly one R4DUP ok record')
@@ -60,7 +69,10 @@ def analyze(lines, archive, source, lens, mode):
         if mode == 'skip' and (counts['changed'] or not counts['different'] or not counts['bytes']):
             raise ValueError('skipped duplicate must be unchanged and differ from original')
         results = counts
-    return {'mode': mode, 'capture': capture, 'path': selected[0], 'comparisons': results}
+    result = {'mode': mode, 'capture': capture, 'path': selected[0], 'comparisons': results}
+    if mode == 'split':
+        result['controls_exact'] = controls_exact
+    return result
 
 
 def main(argv=None):
@@ -69,7 +81,7 @@ def main(argv=None):
     parser.add_argument('archive', type=Path)
     parser.add_argument('--source', required=True, type=Path)
     parser.add_argument('--lens', required=True, type=r4_draw.number)
-    parser.add_argument('--mode', required=True, choices=('live', 'skip', 'probe'))
+    parser.add_argument('--mode', required=True, choices=('live', 'skip', 'probe', 'split'))
     args = parser.parse_args(argv)
     try:
         with args.log.open(encoding='utf-8') as stream:

@@ -22,6 +22,7 @@ SOURCE = archive(frame=42, view=0, ordinal=4294967293, count=3)
 LENS = archive(frame=42, ordinal=4294967294, count=12)
 PROBES = '\n'.join(f'R4PROBE {name} 42 100 {2 if name == "ia" else 0} {3 if name == "ia" else 0}'
                    for name in duplicate.VARIANTS)
+SPLIT = '\n'.join(f'R4PROBE {name} 42 100 0 0' for name in duplicate.SPLIT_VARIANTS)
 
 
 class DuplicateTests(unittest.TestCase):
@@ -32,6 +33,25 @@ class DuplicateTests(unittest.TestCase):
         self.assertEqual(self.check(fixture())['path']['path'], 'tight')
         self.assertEqual(self.check(fixture('R4DUP ok 42 0 100 200'), 'skip')['comparisons']['different'], 100)
         self.assertEqual(self.check(fixture(PROBES), 'probe')['comparisons']['ia']['bytes'], 3)
+        self.assertTrue(self.check(fixture(SPLIT), 'split')['controls_exact'])
+
+    def test_split_controls_and_order(self):
+        for name in duplicate.SPLIT_CONTROLS:
+            with self.subTest(control=name):
+                record = f'R4PROBE {name} 42 100 0 0'
+                mismatch = SPLIT.replace(record, f'R4PROBE {name} 42 100 1 1')
+                self.assertFalse(self.check(fixture(mismatch), 'split')['controls_exact'])
+                with self.assertRaises(ValueError):
+                    self.check(fixture(SPLIT.replace(record, f'R4PROBE {name} 42 0 0 0')), 'split')
+        for bad in (SPLIT.replace('R4PROBE live2', 'R4PROBE unknown'),
+                    SPLIT.replace('R4PROBE live2 42 100 0 0\n', ''),
+                    SPLIT + '\nR4PROBE live4 42 100 0 0',
+                    SPLIT.replace('R4PROBE ps 42 100 0 0\nR4PROBE gs 42 100 0 0',
+                                  'R4PROBE gs 42 100 0 0\nR4PROBE ps 42 100 0 0')):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.check(fixture(bad), 'split')
+        self.assertTrue(self.check(fixture(SPLIT.replace('R4PROBE ps 42 100 0 0',
+                                                       'R4PROBE ps 42 0 1 1')), 'split')['controls_exact'])
 
     def test_reject_invalid(self):
         good = fixture()
