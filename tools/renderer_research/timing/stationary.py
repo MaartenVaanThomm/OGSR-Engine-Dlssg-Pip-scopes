@@ -79,26 +79,37 @@ def sun_capture(records, gpu_records, gaps, samples):
     keys = {(s['frame'], s['view']) for s in samples}
     require(len(records) == len(keys) * 4, 'invalid R4SUN/R4CAS count')
     seen = set()
+    ordered_keys = sorted(keys, key=lambda key: (key[0], 0 if key[1] == 'pip' else 1))
+    previous_end = 0
+    frequency = None
     for offset in range(0, len(records), 4):
         p = records[offset].split()
         require(len(p) == 14 and p[0] == 'R4SUN', 'invalid R4SUN record')
         key = (uint(p[1], 'sun frame'), p[2])
         require(key in keys and key not in seen, 'unexpected or duplicate R4SUN key')
+        require(key == ordered_keys[offset // 4], 'sun CPU views out of order')
         seen.add(key)
         freq, ce, cb, cx, de, db, dx, sync, ready, fb, fe = map(number, p[3:])
-        require(freq > 0, 'invalid sun frequency')
+        require(freq > 0 and all((ce, cb, cx, de, db, dx, sync, ready, fb, fe)), 'invalid sun frequency or zero QPC tick')
+        require(frequency is None or freq == frequency, 'sun frequency changed')
+        frequency = freq
+        require(previous_end <= ce, 'sun CPU views overlap')
+        previous_end = fe
         require(ce <= cb <= cx <= de <= db <= dx, 'sun worker ticks out of order')
-        require(de <= sync <= ready <= fb <= fe and dx <= ready, 'sun synchronization ticks out of order')
+        require(ce <= sync <= ready <= fb <= fe and dx <= ready, 'sun synchronization ticks out of order')
         for name, duration in (('calc_schedule', cb-ce), ('calc_duration', cx-cb),
                                ('draw_schedule', db-de), ('draw_duration', dx-db),
                                ('wait', ready-sync), ('flush', fe-fb)):
             add(key[1], name, duration, freq)
+        previous_execute_end = fb
         for index in range(3):
             c = records[offset + index + 1].split()
             require(len(c) == 11 and c[0] == 'R4CAS' and c[1:3] == p[1:3] and c[3] == str(index), 'invalid R4CAS record or order')
             enqueue, begin, end, finish_begin, finish_end, execute_begin, execute_end = map(number, c[4:])
-            require(de <= enqueue <= begin <= finish_begin <= finish_end <= end <= ready, 'cascade worker ticks out of order')
-            require(finish_end <= execute_begin <= execute_end, 'cascade execute ticks out of order')
+            require(all((enqueue, begin, end, finish_begin, finish_end, execute_begin, execute_end)), 'zero cascade QPC tick')
+            require(db <= enqueue <= begin <= end <= dx, 'cascade worker ticks out of order')
+            require(previous_execute_end <= finish_begin <= finish_end <= execute_begin <= execute_end <= fe, 'cascade flush ticks out of order')
+            previous_execute_end = execute_end
             for name, duration in ((f'cascade_{index}_schedule', begin-enqueue),
                                    (f'cascade_{index}_duration', end-begin),
                                    (f'cascade_{index}_finish', finish_end-finish_begin),

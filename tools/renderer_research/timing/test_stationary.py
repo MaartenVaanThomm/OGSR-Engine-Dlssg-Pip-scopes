@@ -47,9 +47,11 @@ def sun():
     for i in range(256):
         for view, invocation, base in (('pip', 2*i+1, 0), ('main', 2*i+2, 100)):
             frame = 1064 + i
-            cpu_records.append(f'R4SUN {frame} {view} 1000 1 2 3 4 5 15 6 16 17 20')
+            t = 1 + (2*i + (view == 'main')) * 100
+            cpu_records.append(f'R4SUN {frame} {view} 1000 {t} {t+2} {t+3} {t+4} {t+5} {t+15} {t+1} {t+16} {t+17} {t+35}')
             for index in range(3):
-                cpu_records.append(f'R4CAS {frame} {view} {index} 5 6 12 8 10 18 19')
+                f = t + 18 + index * 5
+                cpu_records.append(f'R4CAS {frame} {view} {index} {t+5} {t+6} {t+12} {f} {f+2} {f+3} {f+4}')
             gpu_records.append(f'R4SUNGPU {frame} {view} {invocation} {base+24} {base+24} {base+24} {base+24} {base+24} {base+25}')
     return cpu_records + list(reversed(gpu_records))
 
@@ -88,14 +90,14 @@ class StationaryTests(unittest.TestCase):
         good = sun()
         capture = self.check(lines + queries() + gaps() + good, rows, 'sun')['capture']['sun_views']
         for view in ('pip', 'main'):
-            for name, duration in [('calc_schedule', 1), ('draw_duration', 10), ('wait', 10),
+            for name, duration in [('calc_schedule', 2), ('draw_duration', 10), ('wait', 15),
                                    ('cascade_0_finish', 2), ('cascade_2_execute', 1),
                                    ('gpu_cascade_2', 1), ('gpu_sun_remaining', 0)]:
                 self.assertEqual(capture[view][name], {'count': 256, 'mean_ms': duration, 'p95_ms': duration})
         cases = [good[:-1], good + [good[0]],
                  [good[0].replace(' 3 4 5 ', ' 5 4 5 ')] + good[1:],
                  good[:1] + [good[1].replace(' pip 0 ', ' pip 1 ')] + good[2:],
-                 good[:1] + [good[1].replace(' 8 10 ', ' 11 10 ')] + good[2:],
+                 good[:1] + [good[1].replace(' 19 21 ', ' 22 21 ')] + good[2:],
                  good[:-1] + [good[-1] + ' 0'],
                  good[:-1] + [good[-1].replace(' 24 25', ' 24 26')]]
         for case in cases:
@@ -105,6 +107,36 @@ class StationaryTests(unittest.TestCase):
                             ('draw', draw()), ('cpu', cpu()), ('cpu-detail', cpu_detail())]:
             with self.subTest(mode=mode), self.assertRaises(ValueError):
                 self.check(lines + extra + good, rows, mode)
+
+    def test_sun_cpu_causality(self):
+        samples = [{'frame': 1064 + i, 'view': view, 'invocation': 2*i+j,
+                    'frequency': 1000} for i in range(256)
+                   for view, j in (('pip', 1), ('main', 2))]
+        records = sun()
+        cpu_records, gpu_records = records[:2048], records[2048:]
+        def check(cpu):
+            return stationary.sun_capture(cpu, gpu_records, gaps(), samples)
+        check(cpu_records)  # sync precedes calc begin; cascade recording overlaps.
+        def changed(record_index, field, value):
+            result = cpu_records.copy()
+            parts = result[record_index].split()
+            parts[field] = str(value)
+            result[record_index] = ' '.join(parts)
+            return result
+        cases = [changed(0, 4, 0),       # zero QPC
+                 changed(1, 4, 0),       # zero cascade QPC
+                 changed(4, 3, 2000),    # frequency change
+                 changed(0, 4, 3),       # sync before enqueue (both positive)
+                 changed(1, 4, 5),       # enqueue before draw begin
+                 changed(1, 6, 17),      # recording after draw end
+                 changed(1, 7, 17),      # finish before flush
+                 changed(1, 10, 37),     # execute after flush
+                 changed(2, 7, 22),      # previous execute overlaps next finish
+                 changed(4, 4, 30),      # next view overlaps
+                 cpu_records[4:8] + cpu_records[:4] + cpu_records[8:]]
+        for case in cases:
+            with self.subTest(first=case[:5]), self.assertRaises(ValueError):
+                check(case)
 
     def test_gap_statistics_and_precision(self):
         lines, rows = fixture()
