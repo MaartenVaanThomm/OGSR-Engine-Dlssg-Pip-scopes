@@ -20,6 +20,11 @@ if(NOT result EQUAL 0 OR NOT out MATCHES "segment 1 frame=0 view=0 pass=0 D=4 B=
 endif()
 run_case(nonindex "draw-export 1\ndraw 0 0 0 0 1 1 1 1 1 1\ndraw 1 0 0 0 2 1 1 1 2 0\ndraw 2 0 0 0 3 1 1 1 2 1\n" "total eligible D=3 B=2 M=2 fallback=0 records=3")
 run_case(boundaries "draw-export 1\ndraw 0 0 0 0 1 1 1 1 1 1\ndraw 1 1 0 0 2 1 1 1 1 1\ndraw 2 1 1 0 3 1 1 1 1 1\ndraw 3 1 1 1 4 1 1 1 1 1\nfallback 4 1 1 1 unsupported\ndraw 5 1 1 1 5 1 1 1 1 1\n" "total eligible D=5 B=5 M=5 fallback=1 records=6")
+# A producer encodes a non-draw ordering boundary as a pass transition, not a fallback.
+run_case(nondraw_boundary "draw-export 1\ndraw 0 0 0 0 1 1 1 1 1 1\ndraw 1 0 0 1 2 1 1 1 1 1\n" "total eligible D=2 B=2 M=2 fallback=0 records=2")
+run_case(crlf "draw-export 1\r\ndraw 0 0 0 0 1 1 1 1 1 1\r\n" "total eligible D=1 B=1 M=1 fallback=0 records=1")
+string(ASCII 26 ctrl_z)
+reject(ctrl_z_suffix "draw-export 1\ndraw 0 0 0 0 1 1 1 1 1 1\n${ctrl_z}\ninvalid record\n")
 reject(version "draw-export 2\n")
 reject(missing_header "")
 reject(missing_field "draw-export 1\ndraw 0 0 0 0 1 1 1 1 1\n")

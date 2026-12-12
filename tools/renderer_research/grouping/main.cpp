@@ -72,6 +72,7 @@ void run(std::istream& in) {
 }
 int main(int argc, char** argv) {
     if (argc != 2) { std::cerr << "usage: renderer_grouping <export.txt>\n"; return 2; }
-    std::ifstream in(argv[1]); if (!in) { std::cerr << "cannot open input\n"; return 2; }
+    // Binary mode prevents Windows text-mode Ctrl+Z from hiding a malformed suffix.
+    std::ifstream in(argv[1], std::ios::binary); if (!in) { std::cerr << "cannot open input\n"; return 2; }
     try { run(in); } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }
