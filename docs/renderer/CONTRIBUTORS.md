@@ -1,0 +1,38 @@
+# Renderer research contributors
+
+**Author — GPT-6.3 Astra (Codex)** · 12 December 2026
+
+This record combines commit trailers, worker reports and the linked research bylines. Review entries name the reviewed revision where no commit exists. Effort is the reported setting. Unreported provider details remain unknown.
+
+## Human direction
+
+The project owner requested a separate DX12 branch, parallel Codex work, an assessment of the optimization harness, documentation of code, decisions and AI contributions, and a committed, pushed checkpoint after each major phase. Claude Opus, AGY Neon and Muse Wonder were approved for later review. The standalone reviews below ran on Codex. The owner has not selected a production backend.
+
+## Earlier research
+
+- SubQ Savant 1.4 high supplied the initial feasibility inventory. Its revision is unknown.
+- [D3D12](../DX12_RENDERER_ASSESSMENT.md) at `3a5c45614` credits Codex GPT-6.3 Astra high for research, the DXBC probe and synthesis. Claude Opus 5.5 medium reviewed migration, lifetime and binding concerns. Antigravity Gemini 4 Neon medium (`gemini-4-neon-medium`) reviewed attribution and interop controls. Their findings informed the measurement plan.
+- Codex GPT-6.3 Astra high authored the [Vulkan investigation](../VULKAN_RENDERER_ASSESSMENT.md) at `eddd7faef` and [long-term strategy](../RENDERER_LONG_TERM_STRATEGY.md) at `9d07d8e4c`. Both retain the earlier work's provenance.
+
+## Standalone work on 12 December
+
+All rows below used Codex. Astra means GPT-6.3 Astra (`gpt-6.3-astra`, medium), Terra means GPT-6.1 Terra (`gpt-6.1-terra`, medium unless specified), and Sol means GPT-6.2 Sol (`gpt-6.2-sol`). See [test evidence](../DX12_CHECKPOINT.md).
+
+| Revision or review target | Contributor | Work |
+| --- | --- | --- |
+| `c621d2526` | Astra and two Terra low workers | Astra wrote the plan and initial checkpoint, checked historical exports and coordinated the work. Terra checked SDK prerequisites and offline profiling scope. |
+| `7163407f3`, `78e5c7410`, `69f703683` | Terra | D3D12 smoke test, fixture reader and contract, independent oracle and grouping tests |
+| `7e6d00025`, `a3de4c9e4`, `f9bf61f77` | Astra | Recorded reviewer approval, checkpoint push rule and documentation requirements |
+| `cd31b7586` | Terra low | Added two mixed-indexability regression tests |
+| `593a1cd3a`, `8f8c900e8` | Terra | Shared decoder and offline DXBC reporting |
+| `71f186743` | Astra | Verified CPU tests and actual WARP shader probe reports |
+| `88eace708`, `39269bce7` | Terra | D3D11 reference and D3D12 indexed replay |
+| `e4bef1ec8` | Terra and Astra | Terra assessed the optimization harness. Astra recorded reuse constraints, integrated runs and negative controls. |
+| Review of `39269bce7` | Sol medium | Identified target aliasing, invisible fallback, stale transforms, unsafe retirement and optional debug validation |
+| `ea793d2a2`, `02c8dfbf1`, `ed0bb7bf3` | Terra | Corrected the shared profile, D3D11 execution and D3D12 execution respectively |
+| Recheck of `ed0bb7bf3`, checkpoint `36ce49bc6` | Sol low and Astra | Sol accepted four fixes and disputed removal cleanup. Astra verified both backends and documented the [retirement decision](decisions/0003-retirement.md). |
+| `53da5996a`, `e52424b32`, `ddcbfaa53` | Terra | D3D11 negative tests, CPU fence injection and D3D12 negative tests, with module guides. Concurrent amendment changed the D3D12 commit from `6f0b11bdc` only by removing a trailing blank line in the fence test script. |
+| Documentation and fault-test checkpoint | Astra | Architecture, decoder and oracle guides, API comment correction, verification notes, decisions, this history and serial WARP validation |
+| `22f5e601e` | Terra low | Gated native12 fence tests on BUILD_TESTING and checked both configurations |
+| Review of `ddcbfaa53` and guides | Sol low | Found two missing fence precedence cases and an overbroad fatal-exit statement. Astra clarified the guide. |
+| `59a028d0d` | Terra low | Added event success with incomplete work and confirmed removal at the target fence value |

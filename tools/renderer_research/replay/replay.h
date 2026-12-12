@@ -40,6 +40,6 @@ struct Scene {
 };
 // Throws std::runtime_error for invalid input or unsupported profile variants.
 Scene decode(const renderer_fixture::Fixture& fixture);
-// Carries ordered draw/skip IDs and per-view history; images are initially empty.
+// Seeds pass order and view history. Backends append visited IDs, skips and pixels.
 renderer_validation::FrameResult metadata(const Frame& frame);
 }

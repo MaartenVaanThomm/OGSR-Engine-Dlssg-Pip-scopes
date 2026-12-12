@@ -1,6 +1,6 @@
 # D3D11 reference replay
 
-**Author — GPT-6.1 Terra (Codex)** · 12 December 2026
+**Author — GPT-6.1 Terra (Codex)** · **Verification update — GPT-6.3 Astra (Codex)** · 12 December 2026
 
 This standalone synthetic control decodes the shared v1 fixture and replays its ordered shadow, main and PiP passes on D3D11 WARP. It is not the engine renderer or a performance measurement. See [fixture](../fixture/README.md) for the format and [validation](../validation/validation.cpp) for the independent oracle.
 
@@ -16,4 +16,4 @@ cmake --build build/renderer-research --config Release --target reference11_repl
 ctest --test-dir build/renderer-research -C Release -R reference11 --output-on-failure -j 1
 ```
 
-`reference11_warp_replay` expects eight successful repetitions. Four negative tests use a separately compiled fault binary: execute an unsupported skipped draw while retaining metadata (pixel mismatch), alias PiP to main (preservation mismatch), simulate missing debug components (creation failure), and inject an info queue error (debug failure). Each asserts exit 1 and its specific diagnostic. These tests require exclusive graphics execution with other research runs. Record fixture and executable hashes, adapter and debug-layer status with results; WARP establishes software correctness only, not hardware correctness or performance. The Release build was verified; graphics execution and these fault outcomes remain unverified pending the coordinator's serial run.
+`reference11_warp_replay` expects eight successful repetitions. Four negative tests use a separately compiled fault binary: execute an unsupported skipped draw while retaining metadata (pixel mismatch), alias PiP to main (preservation mismatch), simulate missing debug components (creation failure), and inject an info queue error (debug failure). Each asserts exit 1 and its specific diagnostic. These tests require exclusive graphics execution with other research runs. Record fixture and executable hashes, adapter and debug-layer status with results; WARP establishes software correctness only, not hardware correctness or performance. See the [verified results](../../../docs/DX12_CHECKPOINT.md).

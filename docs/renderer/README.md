@@ -1,0 +1,75 @@
+# Standalone renderer research
+
+**Author — GPT-6.3 Astra (Codex)** · 12 December 2026
+
+Start here to reproduce an offscreen frame or find which layer rejected it. The two programs run independently on Windows. Neither loads R4, opens a window, presents a frame or shares GPU objects with the other. The [checkpoint](../DX12_CHECKPOINT.md) records tested revisions and hashes. The [plan](../DX12_RESEARCH_PLAN.md) defines the gates for real captures and integration.
+
+## Run the experiment
+
+Use PowerShell 7 from the repository root with CMake 3.20+, VS 2022 Desktop C++ x64, Windows SDK, WARP and the D3D11 and D3D12 debug layers. The offline report tests require Python. No game installation or shader cache is needed for these commands. Keep graphics tests serial.
+
+```powershell
+$out = Join-Path $env:LOCALAPPDATA "ogsr-research-$([guid]::NewGuid())"
+$src = 'tools/renderer_research'
+$fixture = "$src/fixture/example.fixture"
+cmake -S $src -B $out -G "Visual Studio 17 2022" -A x64 &&
+    cmake --build $out --config Release --parallel 3 &&
+    ctest --test-dir $out -C Release -j 1 --output-on-failure --no-tests=error
+if ($LASTEXITCODE) { throw 'Build or CTest failed' }
+python -B -m unittest discover -s "$src/probe" -p 'test_*.py' -v
+if ($LASTEXITCODE) { throw 'Probe report tests failed' }
+git rev-parse HEAD
+Get-FileHash $fixture
+foreach ($api in 'reference11','native12') {
+    $exe = "$out/$api/Release/${api}_replay.exe"
+    Get-FileHash $exe
+    & $exe --fixture $fixture --warp --repeat 32
+    if ($LASTEXITCODE) { throw "$api replay failed" }
+}
+```
+
+Check that both executables report WARP and debug validation, skip the unsupported material and complete both frames per repetition. Keep stdout, stderr, exit status, revision and hashes together. A hash identifies the specific build or fixture bytes. Rebuilding or converting line endings can change it.
+
+## Follow one frame
+
+```text
+example.fixture -> read + validate -> decode -> Scene (CPU values)
+                                                 |
+                         +-----------------------+----------------------+
+                         v                                              v
+              reference11 process                              native12 process
+              immediate context                                direct queue
+              copy to staging                                  copy to readback
+              Map synchronizes                                 signal -> retire -> Map
+                         |                                              |
+                         v                                              v
+                 FrameResult -> compare                      FrameResult -> compare
+                                  ^                                           ^
+                         expected_frame(0)                           expected_frame(0)
+```
+
+1. The [fixture reader](../../tools/renderer_research/fixture/README.md) checks ordered records and references. The [decoder](../../tools/renderer_research/replay/README.md) selects the fixed profile. Frame 0 has no history. Frame 1 checks its previous matrices before submission.
+2. Each backend's `run` traverses shadow, main and PiP. It clears the active attachments, records visited identities and submits the opaque quad. The exotic material records a skip. The [D3D11 guide](../../tools/renderer_research/reference11/README.md) and [D3D12 guide](../../tools/renderer_research/native12/README.md) describe binding and readback.
+3. For main in frame 0, the first red pixel is (8,16), with object ID 11 and depth 0.25. PiP starts at (32,16) in green with ID 22. The [oracle](../../tools/renderer_research/validation/README.md) computes these independently. It can catch an error common to both APIs.
+4. Reuse starts only after the pass results have reached CPU memory. D3D12 serializes every pass through [fence retirement](../../tools/renderer_research/native12/FENCE.md). This deliberately eliminates overlap and makes these runs unsuitable for timing.
+
+```text
+attachment      shadow           main             PiP            next frame
+depth           clear/draw/copy  clear/draw/copy  clear/draw/copy   reuse
+main_id         unused           clear/draw/copy  clear/draw/copy   reuse
+main_color      unused           clear/draw/copy  preserve          reuse
+pip_color       unused           unused           clear/draw/copy   reuse
+```
+
+## Diagnose a failure
+
+- For `fixture:` errors, check record order, resource names and attachment roles. For `replay:` errors, inspect the supported profile and the prior frame. Reproduce with the CPU tests before debugging a GPU command.
+- For device creation or info queue failures, check Windows Graphics Tools and the reported HRESULT. A missing required layer invalidates the run. The smoke clear can emit an optimized clear value warning when alternating colours. Preserve all debug output.
+- To reproduce a pixel failure, copy the fixture outside the checkout, replace `255 0 0 255 11 draw` with `127 0 0 255 11 draw` and pass that path to each replay with `--warp --repeat 1`. Expect exit 1 and a frame 0, pass 1 mismatch at (8,16). If coverage shifts, check row pitch, viewport mapping and matrix order before changing tolerances.
+- The [DXBC pipeline probe](../../tools/renderer_research/probe/README.md) is a separate experiment using cached shaders. A parsed report may contain failed pipelines. The synthetic replays compile their own shaders and cannot validate the cache.
+
+## Extend the experiment
+
+For another backend, add a separate target to the [CMake project](../../tools/renderer_research/CMakeLists.txt), consume the same scene, populate observed results and run the same positive and negative controls. Keep the CPU expectations independent. For a new pass, version incompatible record changes, define its attachments, history and fallback rules, update the reader, decoder, pass enum, oracle and both backends together. Add a hand-calculated image and a failing case that would expose a missed binding. Retain the v1 tests.
+
+Read the decisions on [scope](decisions/0001-standalone.md), [observable work](decisions/0002-observability.md) and [retirement](decisions/0003-retirement.md). Update [contributor history](CONTRIBUTORS.md) and the checkpoint with every phase.
