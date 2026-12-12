@@ -4,11 +4,11 @@
 
 ![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
-**Next up · Phase 1A** — Awaiting PiP baseline acceptance. Reserve the game and GPU with the PiP owner, pin the harness and run the [stationary D3D11 A/A control](DX12_CHECKPOINT.md#resume) to measure repeatability.
+**Next up · Phase 1A** — Align captures to counted frames. After PiP acceptance, run the [stationary D3D11 A/A control](DX12_CHECKPOINT.md#resume) and measure instrumentation overhead.
 
-[Phase 4B, milestone 3](DX12_RESEARCH_PLAN.md#4b-first-runnable-build) requires a runnable R5 build that renders one complete scene in the engine. Phase 5 decides whether to expand it into a production renderer. So far, only standalone synthetic tests have passed on WARP and an RTX 3090. Game performance remains unmeasured.
+Two provisional R4 runs verified paired depth-copy accounting and 1,508 opaque draw submissions during warm-up. Performance remains open. The first runnable R5 game build is required at [Phase 4B, milestone 3](DX12_RESEARCH_PLAN.md#4b-first-runnable-build).
 
-[View overlap checks](DX12_CHECKPOINT.md#phase-1a-view-overlap) [GPU timing checks](DX12_CHECKPOINT.md#phase-1a-interval-validation) [Slow PiP views](renderer/PHASE_1A.md#slow-pip-views-in-the-historical-control) [22/22 tests passed](DX12_CHECKPOINT.md#offline-tool-review) [1,024 frames on RTX 3090](DX12_CHECKPOINT.md#d3d12-hardware-replay-at-698bd4cc9)
+[Live draw capture](renderer/PHASE_1A.md#live-opaque-draw-capture) [256 paired frames](renderer/PHASE_1A.md#provisional-r4-smoke-run) [31/31 research tests](DX12_CHECKPOINT.md#provisional-live-r4-capture) [DX12 hardware replay](DX12_CHECKPOINT.md#d3d12-hardware-replay-at-698bd4cc9)
 
 ## How to read the chart
 
@@ -27,7 +27,7 @@ Each required phase has four equally weighted milestones. Overall progress count
 
 - [x] [Audit historical coverage](DX12_CHECKPOINT.md#phase-1a-historical-coverage) and [map the capture points](renderer/PHASE_1A.md).
 - [ ] Qualify the stationary control and measure instrumentation overhead.
-- [ ] Capture real draw grouping, view overlap, copies and fallback rates.
+- [x] [Capture real draw grouping, view overlap, copies and fallback rates](renderer/PHASE_1A.md#live-opaque-draw-capture) for the first opaque pass and depth-copy sites.
 - [ ] Explain the CPU, GPU and presentation critical path and select the next experiment.
 
 ### 1B · Standalone replay

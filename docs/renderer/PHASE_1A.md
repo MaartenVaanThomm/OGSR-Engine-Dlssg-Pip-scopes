@@ -63,7 +63,7 @@ for group in (samples, tail):
 
 ## Where to instrument after baseline acceptance
 
-Source references below use the historical optimization commit `6c1fbddec3a1fa9a73a0e404f5d05b407dfe7855`. Inspect with `git show 6c1fbddec:ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp`. Recheck every location on the accepted revision. No hooks are installed by this document.
+Source references below use the historical optimization commit `6c1fbddec3a1fa9a73a0e404f5d05b407dfe7855`. Inspect with `git show 6c1fbddec:ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp`. Recheck every location on the accepted revision. The provisional hooks live on a [separate instrumentation branch](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/dx12-r4-instrumentation/docs/R4_CAPTURE.md).
 
 | Source under ogsr_engine/Layers | Observation to add | Why |
 | --- | --- | --- |
@@ -123,3 +123,31 @@ The [depth-copy counter](../../tools/renderer_research/copies/README.md) covers 
 | PiP without depth copy | Final depth explicitly skipped | 0 | 0 |
 
 Use one bounded batch per frame. Preserve the frame, view and invocation fields explicitly across modules. Check the batch against scheduled invocations and count issued calls independently. Snapshot descriptors into storage valid through accounting. On this path the optimization can suppress the last PiP copy when no puddle needs it. Preserve the decision inputs if testing why it was skipped. The counter alone cannot verify the predicate. Report other copy sites and resolves separately. Logical byte totals cannot establish memory traffic or execution time.
+
+## Provisional R4 smoke run
+
+**Integration and measurement — GPT-6.3 Astra (Codex)** · **Implementation — GPT-6.1 Terra (Codex)** · 12 December 2026
+
+The owner authorized an isolated build from `d023920df` while visual acceptance remained pending. The [build and run guide](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/e47778cf6/docs/R4_CAPTURE.md) identifies the dependencies, executable, save and log. No engine changes were applied to the optimization or research checkouts.
+
+The RTX 3090 run returned one valid session from the [R4 log reader](../../tools/renderer_research/timing/README.md#provisional-r4cap-game-logs). All 512 sample keys matched their copy records. The 256 consecutive frames had one PiP and one main view each, sharing a 1 GHz timestamp frequency. Each main invocation copied three 2560 × 1440 depth surfaces. PiP skipped the conditional depth copy in every captured invocation. The scale calculation above agrees with 44,236,800 bytes in each direction per main view. Independent driver-level copy counts remain unavailable.
+
+The window began at frame 1050 and ended at 1305. Its summary preceded the first benchmark segment by about 2.9 seconds. All six segments subsequently succeeded with 15,680 counted rows, but those rows do not overlap the query window. Treat the run as validation of the collection path. Align frame IDs with counted rows and measure the cost of the hooks against a matched control before using timings for a decision.
+
+## Live opaque draw capture
+
+A [separate stationary replay](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/7b50906f0a731dc5aee72a90d91f85c291dc6811/docs/R4_CAPTURE.md#stationary-draw-capture) at engine revision `bdf8450cd` sampled frame 656 on the 60th PiP invocation. It ran before the counted segment with timestamp capture disabled. The depth-copy observations above belong to a different launch. Do not join the two by frame number.
+
+| Priority-zero G-buffer scope | Submitted | Eligible draws D | Consecutive groups B | Groups M | Fallbacks |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| PiP static | 278 | 215 | 152 | 152 | 63 |
+| PiP dynamic | 37 | 0 | 0 | 0 | 37 |
+| Main static | 1,061 | 664 | 335 | 335 | 397 |
+| Main dynamic | 132 | 0 | 0 | 0 | 132 |
+| Total | 1,508 | 879 | 487 | 487 | 629 |
+
+Fallbacks accounted for 41.7% of issued calls, comprising 319 instanced, 169 dynamic and 141 other unsupported calls. Each instanced submission counts once. The eligible set covers non-instanced static normal leaves only. Among those, 214 distinct leaves occurred in both views. Matching leaf, selected geometry and material with multiplicity gave 214 matches out of 215 PiP and 664 main draws. One PiP draw and 450 main draws remained unmatched. Dynamic overlap is unknown.
+
+The [exporter](../../tools/renderer_research/overlap/r4_draw.py) preserves immediate-context order. An independent tally from the raw log checked each scope against the backend call counter, intersected draw multisets and counted consecutive runs with equal pool, pipeline, material and pass index, splitting at every fallback or scope change. All counts agreed. No material was certified indexable, so M equals B by construction.
+
+Static leaf addresses are assumed stable only within this pair. Geometry includes selected buffer ranges. Selected pass, layout and topology provide partial state keys. Neither complete state compatibility nor lifetime across frames has been established. These groups cannot predict how many calls a DX12 backend could eliminate. Later LODs, HUD, details, shadows, lighting and deferred playback are outside these scopes. Repeat in counted segments on the accepted baseline before drawing workload conclusions.

@@ -20,13 +20,17 @@ free -> recording -> pending -> all results available -> free
                          +--> GetData failure -> quarantined
 ```
 
-[Microsoft's D3D11 query guidance](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_query) recommends at most one disjoint query per frame. The standalone harness samples a single view per synthetic frame. For R4, use one owner for the clock window. Either sample one view in a frame with other GPU timing disabled, or share a single window across both sets of timestamps. The latter requires a frame-level collector before paired timing. Alternate-frame sampling cannot establish same-frame correlation. Inspect Tracy context creation in `xrRenderDX10/dx10HW.cpp:223` and collection in `xrRenderPC_R4/r4.cpp:1099` before enabling any new queries.
+[Microsoft's D3D11 query guidance](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_query) recommends at most one disjoint query per frame. The initial standalone harness sampled a single view per synthetic frame. For R4, use one owner for the clock window. Either sample one view in a frame with other GPU timing disabled, or share a single window across both sets of timestamps. The latter requires a frame-level collector before paired timing. Alternate-frame sampling cannot establish same-frame correlation. Inspect Tracy context creation in `xrRenderDX10/dx10HW.cpp:223` and collection in `xrRenderPC_R4/r4.cpp:1099` before enabling any new queries.
 
 ## Boundary validation
 
 The first version required every tick to advance. That would reject 210,703 historical views at the lights to combine boundary alone. With the [validation change](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/b2a2164cc9c1047046675373bf8ccf1c1bef7310), the Render edges may coincide with the outer named passes and combine may start as lights ends. Each named span still requires positive duration, including the gap. A future zero-length gap needs an explicit representation before it can enter this profile.
 
 The CPU control fed the eight endpoints of all 212,225 complete historical views into `timestamp11::validate` using one billion ticks per second for converted nanoseconds. All passed. This exercises the ordering predicate only. Sixteen fresh WARP exports also passed the [offline validator](../../../tools/renderer_research/timing/README.md). Each gap shared both required edges. For each Render, adding time before G-buffer, between lights and combine and after combine independently reproduced the reported residual.
+
+## Paired frame extension
+
+At `e852910a8`, the collector supports one or two ordered views per clock window. The provisional adapter opens a pair on a PiP begin and requires main in the same logical frame. A main-only begin uses eight markers. An incomplete pair closes its disjoint query and drains issued timestamps without returning a partial sample. Test cases cover cancellation, ring reuse, paired export and mismatched keys. This implements the shared window proposed above. The provisional build excludes coexistence with Tracy instrumentation.
 
 ## Reconsideration
 

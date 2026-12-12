@@ -171,6 +171,16 @@ For the independent control, generate all lists of length zero through three ove
 
 This measures synthetic accounting only. Real overlap, pre-LOD candidate counts, copy volume and the cost of preparing shared objects remain unknown. The PiP optimization checkpoint still lists visual acceptance as pending. The next milestone requires the live control.
 
+## Provisional live R4 capture
+
+The owner authorized isolated hooks and stationary runs while PiP visual acceptance remains pending. The [instrumentation branch](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/7b50906f0a731dc5aee72a90d91f85c291dc6811/docs/R4_CAPTURE.md) pins the build inputs, replay and hashes. The game and GPU were released after both launches. The active optimization checkout and installs remain separate.
+
+- The [query window](renderer/PHASE_1A.md#provisional-r4-smoke-run) reconciled 256 paired frames, 768 main depth copies and 256 PiP skips. All six benchmark segments completed after that window.
+- The [draw replay](renderer/PHASE_1A.md#live-opaque-draw-capture) reconciled all 1,508 priority-zero calls. Of 215 eligible PiP draws, 214 matched main draws. Fallbacks covered 629 calls across both views. Both captures were in warm-up.
+- At `e2808a8bc` the serial Release research suite passed 31/31. Engine tests passed 131/131 at `bdf8450cd`. The WARP adapter harness passed 4/4. The [contributors](renderer/CONTRIBUTORS.md) record worker and coordinator roles.
+
+This advances capture coverage to 2/4 profiling milestones and 10/32 overall. No performance comparison or R5 game build is available.
+
 ## Resume
 
-The synthetic correctness work is complete for this profile. Follow the [autotest plan](DX12_RESEARCH_PLAN.md#renderer-autotests) after the PiP baseline is accepted. Reserve the game and hardware with the PiP owner, pin the harness and build inputs, then qualify stationary D3D11 A/A before comparing renderers. Real scene capture, backend choice, cross-API hardware parity and performance remain open. No R4 hooks or game runs in this phase.
+Align capture windows to counted replay frames and add independent scheduling and overhead checks in isolation. After PiP visual acceptance, pin the accepted revision, reserve the game and GPU again, qualify the [stationary D3D11 A/A control](DX12_RESEARCH_PLAN.md#renderer-autotests) and repeat the measurements. Resolve CPU joins, GPU intervals and presentation costs before selecting the next experiment. Request the first independent phase review at that decision.
