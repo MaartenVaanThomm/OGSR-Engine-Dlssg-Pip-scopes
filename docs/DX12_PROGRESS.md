@@ -4,11 +4,11 @@
 
 ![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
-**Next up · Phase 2** — Compare intermediate outputs on identical same-frame inputs. Repeat across assets and scales.
+**Next up · Phase 2** — Compare the original, ordered and improved D3D11 paths through final colour. Check the result independently before Phase 3.
 
-Ordered D3D11 replay issued 12,426 static packets and preserved 8,804 fallback calls. Two legacy launches differed on all 14 attachment hashes, so image parity remains open. The first runnable R5 game build remains mandatory at [Phase 4B, milestone 3](DX12_RESEARCH_PLAN.md#4b-first-runnable-build).
+Same-frame replay matched all 168 intermediate attachments across 12 GA launches with two PiP scales, two lens paths and a shader override. Deliberate depth corruption failed the check. The first runnable R5 game build remains mandatory at [Phase 4B, milestone 3](DX12_RESEARCH_PLAN.md#4b-first-runnable-build).
 
-[Ordered replay](renderer/PHASE_2.md#ordered-issue-control) [Image comparison](renderer/PHASE_2.md#image-comparison-is-unresolved) [Evidence](renderer/evidence/2026-12-12-ordered.csv) [Verification](DX12_CHECKPOINT.md#phase-2-ordered-issue)
+[Comparison method](renderer/decisions/0011-same-frame.md) [Results](renderer/PHASE_2.md#same-frame-intermediate-comparison) [Asset checks](renderer/evidence/2026-12-12-variants.csv) [Verification](DX12_CHECKPOINT.md#phase-2-intermediate-outputs)
 
 ## How to read the chart
 
@@ -49,7 +49,7 @@ Capture real R4 draws and replay them on DX11 with the same inputs. Matching the
 
 - [x] [Snapshot an opaque family and its shadow casters](renderer/PHASE_2.md#frame-local-snapshots).
 - [x] [Replay ordered draws with independent view selection and history](renderer/PHASE_2.md#ordered-issue-control).
-- [ ] Check intermediate outputs and fallback coverage across assets and scales.
+- [x] [Check intermediate outputs and fallback coverage across assets and scales](renderer/PHASE_2.md#same-frame-intermediate-comparison).
 - [ ] [Compare legacy, unchanged and improved D3D11 paths](DX12_RESEARCH_PLAN.md#2-establish-the-d3d11-control).
 
 ### 3 · DX12 parity

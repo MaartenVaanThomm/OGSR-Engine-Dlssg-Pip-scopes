@@ -106,3 +106,48 @@ All 12,426 eligible packets in R took the ordered route. The remaining 8,804 sub
 Each launch returned 14 hashes. PiP supplied position, colour, depth/stencil and three cascade depths. Main also supplied velocity and heat. The G-buffer was 2560×1440. Cascade sides were 2048, 2048 and 1024. The probes read full resources before reuse. No debug-layer qualification or final-colour check was performed for this live build.
 
 **Zero of 14 hashes matched even in L64 versus A64.** The same play frame had different current and previous view matrices and different submitted counts. Each L/R pair also had zero matching hashes. Neither draw-order equality between launches nor visual parity follows from within-launch reconciliation. Do not average away these differences. Next compare identical inputs within one frame, preserving pre-pass contents, stencil, motion and lens bounds. Keep this blocking probe out of performance tests.
+
+## Same-frame intermediate comparison
+
+The [same-frame decision](decisions/0011-same-frame.md) replaces the failed cross-launch image control for this measurement. GPT-6.1 Terra implemented the mirror, the lens probe and their offline tests. GPT-6.3 Astra specified the experiment, built Release x64, ran it on the RTX 3090 and verified the archives. The original issue ledger still counts each production call once.
+
+Add `-r4_ordered -r4_readback -r4_twin` to the stationary snapshot invocation above. Set `r_3dss_pip_res_scale` in the input profile to 1 or 0.65. Keep the same save, replay, driver and GA content. Change only the scale and the selected offset for the six positive runs. Use `-r4_twin_fault` separately to clear cloned depth after rendering. The process can exit successfully with mismatches. Qualify the logs explicitly.
+
+```powershell
+python -B tools/renderer_research/timing/stationary.py $log $csv --mode draw --draw-offset $offset
+python -B tools/renderer_research/overlap/selection.py $log --mode ordered
+python -B tools/renderer_research/overlap/lens.py $log --scale $scale
+python -B tools/renderer_research/overlap/twin.py $log
+```
+
+See the [comparison contract](../../tools/renderer_research/overlap/TWIN.md), [lens contract](../../tools/renderer_research/overlap/LENS.md) and [input and result hashes](evidence/2026-12-12-twin.csv). The local archive is `E:/Build/r4-p2-twin-b519d0340`. R means native PiP, S means reduced PiP and F is the deliberate fault. The suffix is the offset from the still marker.
+
+| Scale | Play frames | Effective tight scissor | Ordered packets | Fallback calls | Different pixels |
+|---|---|---|---:|---:|---:|
+| 1.00 | 314, 442, 569 | 762 × 667–668 | 12,424 | 8,801 | 0 |
+| 0.65 | 314, 442, 569 | 500 × 436 | 12,181 | 8,734 | 0 |
+
+All six frames used tight bounds. The measured scale changed the projection and scissor within a 2560 × 1440 texture. Across 84 attachments the checker compared 290,193,408 logical pixels, including packed depth/stencil and main velocity. The trimmed PiP path has no velocity attachment. Eight accumulation calls per frame remained in the ledger outside shadow mirroring. Each frame retained 480–517 eligible shadow-only leaves. The F64 fault changed 26,247,168 pixels across all eight depth-bearing attachments. The checker rejected it on the first PiP depth comparison.
+
+The captures validate a stationary tight-lens case. The formula control below covers the alternate bounds calculation. Transitions, other scenes and downstream final colour require separate controls. In particular, identical inputs to one downstream pass cannot stand in for two independently observed final images.
+
+### Stock shader and independent override
+
+At `354b8a964` repeat offset 64 with `-r4_marker` on a separate full copy of the GA test tree. Use the same input profiles as R64 and S64. First run the stock OGSR flat material shader. Its normalized source matches upstream `034e05a`, Git blob `b1aab4aee743395ae69838645ae12892a07e293d`. The installed file matches the checkout byte for byte. The other content, including the GA level geometry, remains fixed. This is coverage of a stock shader asset on GA, without a claim about vanilla level geometry or an unmodified vanilla install.
+
+Replace only `gamedata/shaders/r3/deffer_base_flat.ps` in the disposable copy with the [independent shader](../../tools/renderer_research/override/deffer_base_flat.ps). Verify the content manifest reproduces the baseline hash when substituting the original shader hash. Record the actual modified manifest separately. Restore the original asset after the series. The shader changes RGBA in the colour attachment while preserving its output layout. Expect the modified image to differ from stock. Compare the two issue paths within each launch.
+
+Run [the marker check](../../tools/renderer_research/override/README.md) with `--absent` for the control and without it for the override. GPT-6.1 Terra wrote the shader and marker checks. GPT-6.3 Astra verified the installed sources, controlled the two series and checked the results.
+
+| Asset | Installed SHA-256 | PiP / main marked pixels at 1.00 | PiP / main at 0.65 |
+|---|---|---:|---:|
+| Stock flat | `87db635aaaa880b0f44bc60d06c5d5ea0e326871730a333f44f3810f777e7f9f` | 0 / 0 | 0 / 0 |
+| Marker | `e1ad3b9a7d38afe8e749a4f87d90f4f78a164c5a544417c48dbdebf247ea4e84` | 11,987 / 33,992 | 5,045 / 34,865 |
+
+Both routes produced these counts. All 56 attachment comparisons passed. The local archives use `E:/Build/r4-p2-<series>-354b8a964` with series names in the [evidence table](evidence/2026-12-12-variants.csv). The profile, content and executable hashes identify each configuration. The profile files, original log and CSV are retained locally.
+
+### Formula control and combined result
+
+The `formula` series repeats the two control launches with only `r_3dss_pip_opt_lens_bounds 0` changed in each input profile. Both launches reported the formula path with scissoring enabled. At native scale the rectangle measured 1742 × 1368 pixels and the ledger contained 4,767 packets plus 3,432 fallbacks. At 0.65 it measured 1186 × 920 with 4,682 packets plus 3,481 fallbacks. All 28 comparisons passed. This exercises an explicitly disabled optimization. It does not show whether an unsettled moving lens automatically switches paths at the right moment.
+
+Across all 12 positive launches, 50,455 ordered packets and 36,191 fallback calls reconciled. The 96 accumulation calls are included in fallback totals and excluded from mirrored draw counts. The 168 comparisons covered 580,386,816 logical pixels with zero differences. Each comparison tests one pair of corresponding attachments **within** a launch. Do not compare output bytes between different assets, scales or launches. No performance result can be derived from the synchronous readback runs.
