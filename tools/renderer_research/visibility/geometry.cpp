@@ -1,5 +1,6 @@
 #include "geometry.h"
 
+#include <unordered_set>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -44,8 +45,14 @@ Geometry read(const std::filesystem::path& path) {
     std::ifstream file(path, std::ios::binary);
     if (!file)
         fail("cannot open file");
-    std::vector<char> bytes((std::istreambuf_iterator<char>(file)),
-                            std::istreambuf_iterator<char>());
+    file.seekg(0, std::ios::end);
+    const auto size = file.tellg();
+    if (size < 0 || size > std::streamoff(kFixedSize + kMaxLeaves * kRowBytes))
+        fail("unreadable or oversized geometry");
+    file.seekg(0);
+    std::vector<char> bytes(static_cast<std::size_t>(size));
+    if (!file.read(bytes.data(), bytes.size()) || file.peek() != EOF || file.bad())
+        fail("incomplete or changing geometry");
     if (bytes.size() < kHeaderSize)
         fail("truncated header");
 
@@ -78,17 +85,14 @@ Geometry read(const std::filesystem::path& path) {
 
     out.leaves.reserve(count);
     const char* rows = data + kFixedSize;
-    std::uint32_t previous = 0;
+    std::unordered_set<std::uint32_t> seen;
     for (std::uint32_t n = 0; n < count; ++n) {
         const char* row = rows + n * kRowBytes;
         const std::uint32_t id = load_u32_le(row);
         if (id == 0)
             fail("zero leaf ID");
-        if (id == previous)
+        if (!seen.insert(id).second)
             fail("duplicate leaf ID");
-        if (id < previous)
-            fail("unordered leaf ID");
-        previous = id;
         Leaf leaf;
         leaf.id = id;
         for (int i = 0; i < 6; ++i) {

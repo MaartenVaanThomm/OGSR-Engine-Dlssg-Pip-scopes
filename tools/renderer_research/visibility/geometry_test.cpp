@@ -172,7 +172,7 @@ void test_rejections() {
         extra.push_back(0);
         rejects(extra, "extra data");
     }
-    { // Zero, duplicate and unordered IDs.
+    { // Reject zero and duplicate IDs, preserve first-seen order.
         auto blob = make_valid();
         blob[272] = 0; // First row ID 1 -> 0.
         rejects(blob, "zero ID");
@@ -184,8 +184,13 @@ void test_rejections() {
     }
     {
         auto blob = make_valid();
-        std::memcpy(&blob[272], &blob[272 + 28], 4); // First row ID 1 -> 2.
-        rejects(blob, "unordered ID");
+        blob[272] = 7;
+        TempFile temp;
+        write_blob(temp.path(), blob);
+        const auto geometry = visibility::read(temp.path());
+        require(geometry.leaves[0].id == 7 && geometry.leaves[1].id == 2, "first-seen order");
+        blob[272 + 56] = 7;
+        rejects(blob, "nonadjacent duplicate");
     }
     { // Nonfinite bound.
         auto blob = make_valid();

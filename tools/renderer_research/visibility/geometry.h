@@ -15,7 +15,7 @@ struct Leaf {
 // Frustum shader input decoded from geometry.bin (see
 // tools/renderer_research/overlap/CANDIDATES.md): PiP view, PiP projection,
 // main view, main projection, each 16 row-major binary32 values, followed by
-// ID-ordered leaf rows.
+// first-seen leaf rows.
 struct Geometry {
     std::uint32_t frame = 0;
     float matrices[4][16] = {};
@@ -23,7 +23,7 @@ struct Geometry {
 };
 
 // Reads and validates the whole file. Rejects malformed, duplicate or zero
-// IDs, nonfinite floats, unordered IDs or bounds, extra, missing or
+// IDs, nonfinite floats, unordered bounds, extra, missing or
 // truncated data, and leaf counts outside 1..65535. Throws
 // std::runtime_error on any violation. CPU-only.
 Geometry read(const std::filesystem::path& path);
