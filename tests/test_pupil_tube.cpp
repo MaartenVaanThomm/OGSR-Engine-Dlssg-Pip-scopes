@@ -47,7 +47,7 @@ TEST(PupilTube, FieldRadiusFromDistance)
     // first aim: the default rest distance gives the same tunnel as a learnt one of that value
     const float R = 0.02f;
     CHECK_NEAR(TubeFieldRadius(kTubeDefaultRestRadii * R, 1.1f * kTubeDefaultRestRadii * R, 1.f), 1.f / (1.f + 8.f * 0.1f), 1e-4f);
-    CHECK(kTubeDefaultRestRadii > 5.f && kTubeDefaultRestRadii < 30.f);
+    static_assert(kTubeDefaultRestRadii > 5.f && kTubeDefaultRestRadii < 30.f);
     CHECK(TubeFieldRadius(0.1f, 0.12f, 1.f) < TubeFieldRadius(0.1f, 0.11f, 1.f));
 }
 
