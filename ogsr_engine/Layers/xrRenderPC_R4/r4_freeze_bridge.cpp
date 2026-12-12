@@ -9,6 +9,9 @@ void __cdecl Msg(const char*, ...);
 namespace r4freeze {
 namespace {
 bool done = false, lightMode = false, pipMode = false, lensMode = false, capturingLight = false, capturingLens = false;
+bool linkMode = false, capturingSource = false, sourceComplete = false;
+unsigned sourceFrame = 0, linkSlot = 0;
+Microsoft::WRL::ComPtr<IUnknown> sourceIdentity;
 unsigned lensSelected = 0;
 unsigned selected = 0, captureCount = 1, captured = 0;
 Microsoft::WRL::ComPtr<ID3D11RenderTargetView> retainedTargets[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT];
@@ -18,6 +21,7 @@ std::wstring path;
 void releaseOutputs() {
     for (auto& target : retainedTargets) target.Reset();
     retainedDepth.Reset();
+    sourceIdentity.Reset();
 }
 void error(const char* reason) { done = true; releaseOutputs(); Msg("R4FREEZE error %s", reason); }
 std::wstring environment(const wchar_t* name) {
@@ -55,11 +59,12 @@ bool sameOutputs(ID3D11DeviceContext* context) {
     else { if (retainedDepth.Get() != depth) same = false; if (depth) depth->Release(); }
     return same;
 }
-void configure(bool valid, bool light, bool pip, bool lens) noexcept {
-    lightMode = light; pipMode = pip; lensMode = lens;
+void configure(bool valid, bool light, bool pip, bool lens, bool link) noexcept {
+    lightMode = light; pipMode = pip; lensMode = lens; linkMode = link;
     try {
         if (done || !frozen::enabled()) return;
         if (!valid) { error("requires -r4_draw_capture -r4_stationary -r4_snapshot"); return; }
+        if (link && !lens) { error("link requires lens mode"); return; }
         if ((light && pip) || (lens && (light || pip))) { error("conflicting light, pip or lens modes"); return; }
         auto value = environment(L"OGSR_FREEZE_ORDINAL");
         if (!light && !value.empty() && !number(value, selected)) { error("invalid ordinal"); return; }
@@ -76,6 +81,36 @@ void configure(bool valid, bool light, bool pip, bool lens) noexcept {
         if (!absolute(path)) error("OGSR_FREEZE_PATH must be absolute");
     } catch (...) { error("unexpected exception during configuration"); }
 }
+void rejectLink() noexcept { if (linkMode && frozen::enabled() && !done) error("invalid or missed source draw"); }
+bool beforeSource(ID3D11DeviceContext* context, unsigned frame, unsigned count, unsigned start, int base) noexcept {
+    try {
+        if (!linkMode || done || !frozen::enabled()) return false;
+        if (sourceComplete || capturingSource) { error("duplicate source draw"); return false; }
+        const std::wstring output = path + L".source";
+        DWORD attributes = GetFileAttributesW(output.c_str());
+        if (attributes != INVALID_FILE_ATTRIBUTES || (GetLastError() != ERROR_FILE_NOT_FOUND && GetLastError() != ERROR_PATH_NOT_FOUND)) {
+            error("source output path already exists or cannot be checked"); return false;
+        }
+        ID3D11RenderTargetView* targets[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT]{};
+        context->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, targets, nullptr);
+        Microsoft::WRL::ComPtr<ID3D11Resource> resource;
+        if (targets[0]) targets[0]->GetResource(&resource);
+        bool single = targets[0] != nullptr;
+        for (unsigned i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i) {
+            if (i && targets[i]) single = false;
+            if (targets[i]) targets[i]->Release();
+        }
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
+        if (!single || !resource || FAILED(resource.As(&texture)) || FAILED(texture.As(&sourceIdentity))) { error("source requires one texture render target"); return false; }
+        std::string reason;
+        if (!frozen::capture(context, count, start, base, draw, reason)) { error(reason.c_str()); return false; }
+        draw.frame = frame; draw.view = 0; draw.ordinal = (std::numeric_limits<unsigned>::max)() - 2;
+        capturingSource = true; sourceFrame = frame;
+        return true;
+    } catch (const std::exception& e) { error(e.what()); }
+      catch (...) { error("unexpected exception during source capture"); }
+    return false;
+}
 void rejectLight() noexcept { if (lightMode && frozen::enabled() && !done) error("lighting draw missed or wrong issue"); }
 bool before(ID3D11DeviceContext* context, unsigned frame, unsigned ordinal, bool eligible,
     unsigned count, unsigned start, int base, bool light, bool lens) noexcept {
@@ -85,6 +120,21 @@ bool before(ID3D11DeviceContext* context, unsigned frame, unsigned ordinal, bool
             const unsigned expected = selected + captured;
             if (ordinal < expected) return false;
             if (ordinal > expected) { error("ordinal gap"); return false; }
+        }
+        if (lens && linkMode) {
+            if (!sourceComplete || !sourceIdentity || sourceFrame != frame) { error("source missing or wrong frame"); return false; }
+            ID3D11ShaderResourceView* views[D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT]{};
+            context->PSGetShaderResources(0, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT, views);
+            unsigned matches = 0;
+            for (unsigned i = 0; i < D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT; ++i) {
+                if (!views[i]) continue;
+                Microsoft::WRL::ComPtr<ID3D11Resource> resource;
+                Microsoft::WRL::ComPtr<IUnknown> identity;
+                views[i]->GetResource(&resource);
+                if (resource && SUCCEEDED(resource.As(&identity)) && identity.Get() == sourceIdentity.Get()) { ++matches; linkSlot = i; }
+                views[i]->Release();
+            }
+            if (matches != 1) { error("source PS SRV slot missing or ambiguous"); return false; }
         }
         if (!eligible) { error("selected draw is not eligible or stationary snapshot is disabled"); return false; }
         const std::wstring output = captured ? path + L"." + std::to_wstring(captured) : path;
@@ -110,17 +160,22 @@ void after(ID3D11DeviceContext* context) noexcept {
     bool reserved = false;
     std::wstring output;
     try {
-        output = captured ? path + L"." + std::to_wstring(captured) : path;
+        output = capturingSource ? path + L".source" : captured ? path + L"." + std::to_wstring(captured) : path;
         std::string reason;
         if (!frozen::after(context, draw, reason)) { error(reason.c_str()); return; }
         HANDLE file = CreateFileW(output.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (file == INVALID_HANDLE_VALUE) { error("cannot create new output file"); return; }
         CloseHandle(file); reserved = true;
         frozen::write(output.c_str(), draw);
+        if (capturingSource) {
+            Msg("R4FREEZE ok %u %u %u %d %u %u", draw.frame, draw.view, draw.ordinal, draw.base, draw.start, draw.count);
+            capturingSource = false; sourceComplete = true; return;
+        }
         if (capturingLight) Msg("R4LIGHT begin %u", draw.frame);
         if (capturingLens) Msg("R4LENSISSUE begin %u %u %zu", draw.frame, lensSelected, draw.gs.code.size());
         Msg("R4FREEZE ok %u %u %u %d %u %u", draw.frame, draw.view, draw.ordinal, draw.base, draw.start, draw.count);
         if (capturingLens) Msg("R4LENSISSUE end %u", draw.frame);
+        if (capturingLens && linkMode) Msg("R4LINK ok %u %u", draw.frame, linkSlot);
         if (capturingLight) Msg("R4LIGHT end %u", draw.frame);
         if (++captured == captureCount) { done = true; releaseOutputs(); }
     } catch (const std::exception& e) { if (reserved) DeleteFileW(output.c_str()); error(e.what()); }

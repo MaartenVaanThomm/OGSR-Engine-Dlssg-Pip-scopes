@@ -30,7 +30,7 @@ const void* visualKeys[tableSize];
 unsigned visualIds[tableSize], visualCount;
 bool visualTableReady;
 bool checked, enabled, done, active, inView, inGraph, inLeaf, mainView, stationaryMode, snapshotMode;
-bool lightMode, lightArmed, lightIssued, freezePip, lensMode, inLens;
+bool lightMode, lightArmed, lightIssued, freezePip, lensMode, inLens, linkMode, sourceArmed;
 unsigned lensOrdinal;
 unsigned pipCount, captureFrame, scopeCount, recordCount;
 unsigned drawOffset = 64;
@@ -51,13 +51,14 @@ void init() {
     int argc = 0;
     auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (!argv) { fail("arguments"); return; }
-    bool capture = false, conflict = false, offsetSeen = false, invalid = false, snapshot = false, light = false, pip = false, lens = false;
+    bool capture = false, conflict = false, offsetSeen = false, invalid = false, snapshot = false, light = false, pip = false, lens = false, link = false;
     for (int i = 1; i < argc; ++i) {
         if (std::wcscmp(argv[i], L"-r4_draw_capture") == 0) capture = true;
         else if (std::wcscmp(argv[i], L"-r4_snapshot") == 0) snapshot = true;
         else if (std::wcscmp(argv[i], L"-r4_freeze_light") == 0) light = true;
         else if (std::wcscmp(argv[i], L"-r4_freeze_pip") == 0) pip = true;
         else if (std::wcscmp(argv[i], L"-r4_freeze_lens") == 0) lens = true;
+        else if (std::wcscmp(argv[i], L"-r4_freeze_link") == 0) link = true;
         else if (std::wcscmp(argv[i], L"-r4_capture") == 0) conflict = true;
         else if (std::wcscmp(argv[i], L"-r4_stationary") == 0) stationaryMode = true;
         else if (std::wcscmp(argv[i], L"-r4_draw_offset") == 0) {
@@ -75,8 +76,8 @@ void init() {
         }
     }
     LocalFree(argv);
-    lightMode = light; freezePip = pip; lensMode = lens;
-    r4freeze::configure(capture && stationaryMode && snapshot && !conflict && !invalid, light, pip, lens);
+    lightMode = light; freezePip = pip; lensMode = lens; linkMode = link;
+    r4freeze::configure(capture && stationaryMode && snapshot && !conflict && !invalid, light, pip, lens, link);
     if (invalid || (offsetSeen && (!capture || !stationaryMode))) { fail("draw_offset"); return; }
     if (!capture) return;
     if (conflict) { fail("capture_conflict"); return; }
@@ -237,6 +238,23 @@ bool freezeCandidate(unsigned& frame, unsigned& ordinal, bool& eligible) {
     eligible = snapshotMode && !records[recordCount - 1].reason;
     return true;
 }
+void armSource(unsigned frame) {
+    if (!linkMode || !active) return;
+    if (!inView || mainView || inGraph || inLeaf || scopeCount != 2 || frame != captureFrame || sourceArmed) {
+        r4freeze::rejectLink(); return;
+    }
+    sourceArmed = true;
+}
+bool sourceCandidate(unsigned& frame, unsigned topology, unsigned count, unsigned start, unsigned base, unsigned instances) {
+    if (!sourceArmed) return false;
+    sourceArmed = false;
+    if (!active || !inView || mainView || inGraph || inLeaf || scopeCount != 2 ||
+        topology != 4 || count != 3 || start != 0 || base != 0 || instances != 0) {
+        r4freeze::rejectLink(); return false;
+    }
+    frame = captureFrame; return true;
+}
+void disarmSource() { if (sourceArmed) { sourceArmed = false; r4freeze::rejectLink(); } }
 void beginLens(unsigned frame) {
     if (lensMode && active && inView && mainView && !inGraph && !inLeaf && scopeCount == 4 && frame == captureFrame) {
         inLens = true;
@@ -294,7 +312,7 @@ void shutdown() {
     if (errorReason) Msg("R4DRAW error %s", errorReason);
     checked = enabled = done = active = inView = inGraph = inLeaf = mainView = false;
     stationaryMode = snapshotMode = lightMode = lightArmed = lightIssued = freezePip = lensMode = inLens = false;
-    lensOrdinal = 0;
+    lensOrdinal = 0; linkMode = sourceArmed = false;
     visualTableReady = false;
     drawOffset = 64;
     pipCount = captureFrame = scopeCount = recordCount = 0;
@@ -308,6 +326,7 @@ void begin(unsigned, bool) {} void graph(bool) {} void endGraph() {}
 void leaf(const void*, const void*, unsigned, bool) {} void endLeaf() {} void submitted() {}
 bool indexed(const void*, const void*, const void*, unsigned, unsigned, unsigned, unsigned, unsigned, bool) { return false; }
 bool freezeCandidate(unsigned&, unsigned&, bool&) { return false; }
+void armSource(unsigned) {} bool sourceCandidate(unsigned&, unsigned, unsigned, unsigned, unsigned, unsigned) { return false; } void disarmSource() {}
 void beginLens(unsigned) {} void endLens() {} bool lensActive() { return false; }
 bool lensCandidate(unsigned&, unsigned&) { return false; }
 void armLight(bool immediate) {}

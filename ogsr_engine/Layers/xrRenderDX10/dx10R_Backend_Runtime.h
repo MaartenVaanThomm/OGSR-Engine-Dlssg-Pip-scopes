@@ -378,9 +378,12 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
             lensScope = r4draw::lensCandidate(freezeFrame, freezeOrdinal);
         }
     }
+    const bool sourceScope = !shadow && r4draw::sourceCandidate(freezeFrame, unsigned(Topology), iIndexCount, startI, baseV, inst_cnt);
     const bool lightScope = !shadow && r4draw::lightCandidate(freezeFrame, unsigned(Topology), iIndexCount, startI, baseV, inst_cnt);
     const bool freezeScope = !lensScope && !lightScope && !shadow && r4draw::freezeCandidate(freezeFrame, freezeOrdinal, freezeEligible);
-    const bool freezing = lensScope
+    const bool freezing = sourceScope
+        ? r4freeze::beforeSource(HW.get_context(context_id), freezeFrame, iIndexCount, startI, static_cast<int>(baseV))
+        : lensScope
         ? r4freeze::before(HW.get_context(context_id), freezeFrame, freezeOrdinal, inst_cnt == 0, iIndexCount, startI, static_cast<int>(baseV), false, true)
         : lightScope
         ? r4freeze::before(HW.get_context(context_id), freezeFrame, ~0u, true, iIndexCount, startI, static_cast<int>(baseV), true)
