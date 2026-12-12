@@ -147,3 +147,11 @@ work and cannot estimate the fraction of visible geometry in a typical scene.
 | At closeout | Which worker splits reduced elapsed time after integration? Coordinator | Reconcile task histories and build and run timestamps. Report qualitative findings where matched comparisons are unavailable. |
 
 At closeout, reconcile every open item against the final decision. Link any retained work to the relevant implementation and test. Publish the report, updated guides and follow-up register from the final checkpoint and progress page.
+## Counted draw lessons
+
+A valid mask and correct argument bytes did not guarantee the intended
+raster output. Reading the ID at every rank exposed an instance-index
+assumption that a visible-pixel count would have missed. Keep a small
+GPU test with full, empty, partial and camera-swapped bins alongside a
+real material test. Budget for driver validation when splitting work
+between a shader author and a host author.

@@ -115,3 +115,27 @@ and observable output independently. Geometry alone contains no textures
 or pipeline state. A diagnostic draw proves command execution only.
 Qualify real frozen draws separately and qualify deferred casters before
 any combined timing result.
+
+## Counted D3D12 indirect draws
+
+The [hardware ledger](evidence/2026-12-13-indirect.csv) records three
+stationary inputs and two synthetic controls. On the RTX 3090 the
+debug layer with GPU-based validation accepted the final implementation
+in E:/Build/r5-p4-v12-pilot3. All 3,986 geometric decisions and 66
+ordered bins matched the D3D11 reference. All 4,514 original opaque
+slots were accounted for offline. The three PiP near-plane exceptions
+remain on the CPU path.
+
+The compute pass lowers each 64-slot bin to indexed commands and a count.
+One ExecuteIndirect per bin writes visible leaf IDs to an integer target.
+The verifier compares counts, arguments, active pixels and untouched
+pixels. The swapped-camera control reversed the two synthetic populations.
+Omitting the first nonempty bin failed at slot zero (expected 9000, got
+zero). The ID target tests command execution and rank. The separate
+[real range protocol](decisions/0018-indirect.md) tests material draws.
+
+Early trials caught missing UAV permissions and an invalid root signature
+for an indexed-only command. StartInstanceLocation also failed to encode
+rank through SV_InstanceID as assumed. Three distinct indices per rank
+now encode it through SV_VertexID. Buffers can decay to COMMON between
+submissions. Fence retirement precedes CPU inspection and resource reuse.

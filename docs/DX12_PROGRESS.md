@@ -4,11 +4,11 @@
 
 ![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
-**Next up · Phase 4** — Validate D3D12 indexed indirect draws against the same candidate lists and view-specific draw order.
+**Next up · Phase 4** — Check real draw ranges and measure submission pressure against clean R4.
 
-D3D11 compute matched all 3,986 geometric decisions and 66 ordered bins on the RTX 3090. The PiP near-plane exception stays on the control path. Draw execution and speed remain open. The first runnable R5 game is mandatory in Phase 4B.
+D3D12 counted indirect draws reproduced the expected IDs for all 66 bins. Full workload equivalence and speed remain open.
 
-[Compute results](renderer/PHASE_4.md#d3d11-compute-culling) [Run ledger](renderer/evidence/2026-12-13-compute.csv) [Checkpoint](DX12_CHECKPOINT.md#phase-4-compute-culling)
+[Results](renderer/PHASE_4.md#counted-d3d12-indirect-draws) [Evidence](renderer/evidence/2026-12-13-indirect.csv) [Checkpoint](DX12_CHECKPOINT.md#phase-4-counted-indirect-execution)
 
 ## How to read the chart
 
@@ -67,7 +67,7 @@ Test whether the GPU can select visible objects and issue draws more efficiently
 
 - [x] [Freeze the candidate list and CPU visibility reference](renderer/PHASE_4.md#frozen-opaque-candidates).
 - [x] [Validate D3D11 compute culling](renderer/PHASE_4.md#d3d11-compute-culling).
-- [ ] Validate D3D12 indirect draws against the same reference.
+- [x] [Validate D3D12 indirect draws against the same reference](renderer/PHASE_4.md#counted-d3d12-indirect-draws).
 - [ ] [Compare density limits and quality across all views](DX12_RESEARCH_PLAN.md#4-test-the-gpu-driven-design).
 
 ### 4B · First runnable build

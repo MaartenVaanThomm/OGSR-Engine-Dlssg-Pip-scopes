@@ -306,6 +306,17 @@ The reporting milestone finished before the image validation milestone.
 - Hardware output lives in E:/Build/r5-p4-compute-bf01e3b92. The earlier series is in E:/Build/r5-p4-compute-759df1b96. Use the [runner and contract](../tools/renderer_research/visibility/README.md) to reproduce them. Release CPU research CTests passed 26/26 and overlap tests passed 96/96.
 - All 3,986 real decisions and 66 bin streams agreed. Offline routing preserved all 4,514 original opaque slots. PiP static slot 4 remains on the control path in each frame. GPU draw execution and timing are still untested.
 
+## Phase 4 counted indirect execution
+
+13 December 2026 · Phase 4 has 3 of 4 milestones · overall 23 of 32.
+
+[Hardware results](renderer/PHASE_4.md#counted-d3d12-indirect-draws)
+and [hashes](renderer/evidence/2026-12-13-indirect.csv) cover the ID
+diagnostic at 9819205e6. Hardware validation of frozen materials remains
+separate. No GPU-driven performance result qualifies yet.
+
 ## Resume
 
-Use Muse workers. Implement D3D12 counted indexed ExecuteIndirect against the same geometric masks and original view slots. Read [the handoff](renderer/PHASE_4.md#handoff-to-indirect-issue) and [decision 0017](renderer/decisions/0017-visibility.md). Geometry, input and reference files are in E:/Build/r4-p4-bounds-d09e35240/L0{64,192,319}/visibility. Phase 4 game and GPU tests remain authorized with the shared lock held per active test only. Qualify shadows before combined measurement. Use the same precision overlay for lens comparisons in every arm. Phase 4B requires a runnable R5 game.
+Finish the [pressure comparison](renderer/decisions/0018-indirect.md)
+and independent Phase 4 review. Follow the [overnight decisions](renderer/OVERNIGHT.md)
+through Phase 5, committing, pushing and publishing each milestone.

@@ -126,3 +126,6 @@ The project owner requested Muse workers from this phase onward.
 | 7bbb86713 | Muse Spark 1.3, medium | Implemented the hardware D3D11 debug device, SM5 per-camera masks and staging readback. |
 | da7f3b65c | Muse Spark 1.3, medium | Implemented the geometry reader and CPU rejection cases. |
 | ecdaebf30, ae1a62041, 759df1b96, bf01e3b92 | OpenAI Codex GPT-6.3 Astra | Implemented fixed-capacity GPU bins and the independent checker. Bounded the reader before allocation, corrected first-seen ID handling, ran hardware tests and recorded the results. |
+| bc3ec986e, 767e61af0 | Muse Spark 1.3 | Built the counted D3D12 ID diagnostic and live caster fault injection respectively. |
+| 285a74779, eb5918db6, 9819205e6 | OpenAI Codex GPT-6.3 Astra | Connected view slots to frozen ranges, implemented submission pressure and repaired indirect state and rank handling after GPU tests. |
+| 52daa8f82 | Muse Spark 1.3 | Implemented the first frozen argument generator and prepared CPU test cases. Hardware integration follows separately. |
