@@ -158,3 +158,28 @@ Seven extra timestamps partition the existing interval into eight successive sli
 These are immediate-context timestamp intervals. Deferred lists contribute when submitted for playback. Delayed CPU submission may leave idle time inside a measured interval. The readings cannot establish how much work ran on a worker, how long the GPU was executing shaders or what performance a renderer change would recover.
 
 The Release x64 executable SHA-256 was `D3FA7D19F36392234C7510481A31CBDE5837C52FB16A8B02A35C4499C51489D7`. The WARP adapter suite passed 6/6. GPT-6.1 Terra (Codex) implemented the optional collector, boundaries, WARP test and reader. GPT-6.3 Astra (Codex) chose the boundaries, built both targets and ran the validation.
+
+## Sun workers and cascade playback
+
+Release x64 at `6adaf68609e438e6179cd36c9acb3d29b3afa64f` produced SHA-256 `81984BAE9FB8F446D6EBC04E7AACDC36A9190FC53D935BF612A07D7F852997D1`. Reuse the stationary replay above. The complete profiling arguments are
+
+```text
+-nodlssg -r4_stationary -r4_capture -r4_capture_pip_window -r4_gap -r4_sun -immersion_replay immersion_replay\r4_static.imr -start server(test/single/alife/load) client(localhost)
+```
+
+Check the actual bench path and log with the [stationary reader](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/b18946721/tools/renderer_research/timing/README.md) using `--mode sun`. Expect one complete 256-frame window with PiP before main, three independent cascades per view and no shadow sharing. An inactive sun or a missing view makes the sample unsuitable. The capture is single-use per launch.
+
+### Thread and clock ownership
+
+1. `CalculateInternal` selects one of 512 fixed slots before scheduling the sun job. The calculation task records its own interval and dispatches the draw task. Each shadow recording job writes a separate cascade. The pool wait publishes cascade writes to the draw task. The future waits publish task writes to the render thread before validation. Preserve these joins when changing scheduling.
+2. The render thread can reach `sync` while calculation is still running. With `r_mt_sun_draw off`, it calls draw inline. That interval includes recording work and must not be interpreted as blocked time. The `r_mt_sun` switch separately governs parallel cascade work. Never sum overlapping cascade durations to estimate frame cost.
+3. Flush visits cascades 0, 1 and 2 in order. The CPU intervals bracket FinishCommandList and ExecuteCommandList separately. A pair of immediate-context GPU timestamps surrounds each Execute call outside its CPU bracket. The six stamps and seven gap markers use the original disjoint query. A paired slot has 42 timestamp queries in this mode, 30 with gap alone and 16 with neither.
+4. `R4SUN` and `R4CAS` use QueryPerformanceCounter ticks. The CPU block is written on the first eligible call at offset 263 or later, eight frames after the final measured pair. Use the matched 256 frames for timing. The 400-row segment includes log emission. `R4SUNGPU` arrives asynchronously in device ticks. Match by frame, view and invocation, regardless of line proximity. CPU and GPU timestamps have distinct epochs.
+
+### Reproducing the scheduler diagnostic
+
+The two trace launches used a private, uniquely named ETW session with the performance counter clock, 256 KiB buffers and 32–128 buffers. The provider file contained `Microsoft-Windows-Direct3D11 0x38 5` and `Microsoft-Windows-DxgKrnl 0x400c001 5`. The second launch used `0x400c041` for additional resource events. Start before launch, record the child PID, and stop only the session you created in a finally block. Keep trace data local. Reject lost events or buffers. Use the [offline readers](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/a3b271ab8/tools/renderer_research/etw) with the actual PID and reported QPC frequency.
+
+Both traces had zero reported losses. The command-list event pairs span creation through release. Their endpoints cannot replace the Execute timestamps. The separate scheduler export includes other processes. Matching by the most frequent context would silently assign another process's work if the workload changed.
+
+GPT-6.1 Terra (Codex) implemented the CPU hooks, GPU queries, delayed output and tests. GPT-6.3 Astra (Codex) specified the protocol, checked the thread boundaries, built Release and ran the isolated captures. The WARP adapter passed 8/8 including invalid marker sequencing. The standalone sun timing test passed with warnings treated as errors.
