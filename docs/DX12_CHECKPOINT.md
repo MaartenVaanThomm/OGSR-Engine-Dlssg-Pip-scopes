@@ -290,6 +290,14 @@ The reporting milestone finished before the image validation milestone.
 - [Precision results](renderer/PHASE_3.md#additional-precision-captures-and-gpu-validation) include three held-out linked launches, shared depth and a natural transition to the formula lens. The formula consumer passed within one half step on D3D12 and exactly on D3D11. The original shader still fails. Use the same overlay in every arm.
 - Release engine tests passed 131/131, CPU research CTests 25/25 and overlap tests 72/72. D3D12 GPU validation reported no errors on the selected ranges and formula lens, including faults. Local archives remain in E:/Build under r4-p3- followed by the series column. The disposable game executable, profile and shaders were restored. The temporary replay was removed and the shared GPU lock released.
 
+## Phase 4 opaque visibility
+
+12 December 2026 · Phase 4 has 1 of 4 milestones · overall 21 of 32 (65.625%).
+
+- [Results](renderer/PHASE_4.md#results) and [input hashes](renderer/evidence/2026-12-12-visibility.csv) freeze three independent stationary launches at offsets 64, 192 and 319. Muse Spark 1.3 implemented the static box capture and eight-corner reference. GPT-6.3 Astra integrated the exporter, ran the captures and checked the packed input using support points.
+- The Release engine build at d09e35240 passed. MSBuild warned about the isolated output path and existing constant overflows. The actual executable hash is in the ledger. CPU research CTests passed 25/25, including 92 overlap tests. The disposable install content hash matched before and after the series, the executable and profile were restored and each game run released the shared lock.
+- Both CPU methods agreed on 3,986 tests. Keep PiP static slot 4 on the control path pending a direct omission test. The main and PiP masks do not replace portal, lens or occlusion decisions. No GPU culling or performance claim yet.
+
 ## Resume
 
-Start [Phase 4](DX12_RESEARCH_PLAN.md#4-test-the-gpu-driven-design) with a frozen candidate list and independent CPU visibility reference. Preserve per-view ordering, object identities, history and fallbacks. Qualify shadow casters before the combined measurement. Measure the overlay separately before timing claims. Phase 3 game and GPU permission has ended. Reacquire permission for Phase 4 hardware tests and use the shared lock for each test. Phase 4B milestone 3 still requires a runnable R5 game even if the comparison shows no speedup.
+Use Muse workers. For D3D11 compute read geometry.bin in each local E:/Build/r4-p4-bounds-d09e35240/L0{64,192,319}/visibility directory. Compare every ordered ID with reference.json, include synthetic boundary cases and check the per-view slots in input.json separately. See [decision 0017](renderer/decisions/0017-visibility.md). Phase 4 game and GPU tests are authorized through Phase 4 with the shared lock held per active test only. Qualify shadows before combined measurement. Use the same precision overlay for lens comparisons in every arm. Phase 4B still requires a runnable R5 game.

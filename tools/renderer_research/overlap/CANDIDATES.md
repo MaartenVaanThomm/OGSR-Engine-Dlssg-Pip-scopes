@@ -15,7 +15,8 @@ python -B tools/renderer_research/overlap/candidates.py game.log fresh-directory
 python -B -m unittest discover -s tools/renderer_research/overlap
 ```
 
-Use the original replay CSV basename. Require the frame reported by the
+Use the original absolute replay CSV path recorded in the log. Check its
+SHA-256 against the archived copy. Require the frame reported by the
 stationary check to match the export. Retain the summary with the original
 log and input hashes. Reject incomplete exports, even if a partial output
 directory exists.

@@ -113,3 +113,13 @@ The owner requested an extensive retrospective after R5. OpenAI Codex GPT-6.3 As
 | Phase 3 review of 712683f1d through b61ef1d79 | Claude Opus 5.5 | Independently inspected barriers, retirement and evidence. Supported scoped opaque work subject to precision controls, wider visible ranges, formula coverage and validation. Requested shadow qualification before a combined comparison. |
 | daf4ab039, 3df44b075, 3a3d67efb | OpenAI Codex GPT-6.3 Astra | Enabled GPU-based validation, audited debug reporting on failures, tested held-out captures and surveyed contiguous visible draws. |
 | b75cf5640, 9d37a7b03 | OpenAI Codex GPT-6.3 Astra | Separated the copy-path lens from direct producer replay and checked omission sensitivity per draw. Coordinator rechecked the review conditions against the archived outputs. |
+
+## Phase 4 · Opaque visibility
+
+The project owner requested Muse workers from this phase onward.
+
+| Commit | Model | Work |
+|---|---|---|
+| 075c51fc8 | Muse Spark 1.3, medium | Implemented the independent eight-corner CPU frustum test and 14 unit tests. |
+| d09e35240 | Muse Spark 1.3, medium | Copied actual static visual bounds into the optional immediate-view issue log. |
+| d434d5994, c7c03bc60 | OpenAI Codex GPT-6.3 Astra | Defined the candidate population, froze both view streams, separately packed the GPU input and cross-checked it with the support-point method. |

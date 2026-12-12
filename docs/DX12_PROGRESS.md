@@ -4,11 +4,11 @@
 
 ![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
-**Next up · Phase 4** — Freeze the main and PiP candidate lists and compare GPU selection with a CPU visibility reference. Qualify shadow casters before measuring the combined workload.
+**Next up · Phase 4** — Compare D3D11 compute culling with the frozen CPU masks. Preserve the PiP near-plane exception and all fallbacks.
 
-D3D11 and D3D12 replayed 22 visible draws and detected each omission. The lens passed with the precision overlay. The original shader still exceeds the colour limit. The first runnable game build is due in [Phase 4B](DX12_RESEARCH_PLAN.md#4b-first-runnable-build).
+Two CPU methods agreed on all 3,986 visibility tests across three game launches. The broad PiP frustum included 374–377 extra objects per launch. The first runnable R5 game remains mandatory in Phase 4B.
 
-[Coverage tests](renderer/PHASE_3.md#visibility-and-omission-controls) [Lens results](renderer/PHASE_3.md#lens-path-at-zoom-release) [Checkpoint](DX12_CHECKPOINT.md#phase-3-image-validation)
+[Visibility results](renderer/PHASE_4.md#results) [Capture contract](renderer/decisions/0017-visibility.md) [Checkpoint](DX12_CHECKPOINT.md#phase-4-opaque-visibility)
 
 ## How to read the chart
 
@@ -65,7 +65,7 @@ Compare selected DX12 draws with the DX11 reference, including the main lighting
 
 Test whether the GPU can select visible objects and issue draws more efficiently while preserving geometry and shadows in every view. The results determine which path goes into R5. If GPU-driven rendering is slower, Phase 4B still goes ahead with the Phase 3 path.
 
-- [ ] Freeze the candidate list and CPU visibility reference.
+- [x] [Freeze the candidate list and CPU visibility reference](renderer/PHASE_4.md#frozen-opaque-candidates).
 - [ ] Validate D3D11 compute culling.
 - [ ] Validate D3D12 indirect draws against the same reference.
 - [ ] [Compare density limits and quality across all views](DX12_RESEARCH_PLAN.md#4-test-the-gpu-driven-design).
