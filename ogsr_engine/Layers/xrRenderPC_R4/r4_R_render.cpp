@@ -442,6 +442,8 @@ void CRender::Render()
         LP_normal.vis_prepare(cmd_list);
     }
 
+    r4capture::gap(0);
+
     //******* Main render :: PART-1 (second)
     {
         RR_PIP_ZONE("rr_scene_part1");
@@ -476,6 +478,8 @@ void CRender::Render()
             dsgraph.r_dsgraph_render_hud_scope_depth();
         }
     }
+
+    r4capture::gap(1);
 
     {
         RR_PIP_ZONE("rr_copy_zbuffer");
@@ -514,6 +518,8 @@ void CRender::Render()
         }
     }
 
+    r4capture::gap(2);
+
     // Wall marks
     if (Wallmarks)
     {
@@ -523,6 +529,8 @@ void CRender::Render()
         Target->phase_wallmarks(cmd_list);
         Wallmarks->Render(); // wallmarks has priority as normal geometry
     }
+
+    r4capture::gap(3);
 
     {
         //	Default: independent native r_rain.sync() per pass (4x sharper roof occlusion in PiP, 100% vanilla in main)
@@ -547,6 +555,8 @@ void CRender::Render()
             }
         }
     }
+
+    r4capture::gap(4);
 
     // Directional light - fucking sun (default: independent native r_sun.sync() per pass for rock-solid global lighting)
     if (bSUN)
@@ -575,6 +585,8 @@ void CRender::Render()
         }
         Target->accum_direct_blend(cmd_list);
     }
+
+    r4capture::gap(5);
 
     {
         RR_PIP_ZONE("rr_emissive");
@@ -605,6 +617,8 @@ void CRender::Render()
             dsgraph.r_dsgraph_render_emissive(true);
         }
     }
+
+    r4capture::gap(6);
 
     // Update incremental shadowmap-visibility solver (only in main pass!)
     if (!m_bRenderingPipScope && !Lights_LastFrame.empty() && !ps_r2_ls_flags_ext.test(R2FLAGEXT_DISABLE_SMAPVIS))

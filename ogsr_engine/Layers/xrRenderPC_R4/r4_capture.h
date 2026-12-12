@@ -25,6 +25,7 @@ struct ID3D11Resource;
 namespace r4capture {
 void begin(unsigned frame, bool pip);
 void mark(unsigned marker);
+void gap(unsigned index);
 void cancel();
 void depth(unsigned site, ID3D11Resource* source, ID3D11Resource* destination);
 void skipDepth();

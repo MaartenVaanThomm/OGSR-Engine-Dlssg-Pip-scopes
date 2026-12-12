@@ -10,6 +10,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <sstream>
+#include <cstdint>
 #include <vector>
 
 using Microsoft::WRL::ComPtr;
@@ -37,10 +39,11 @@ static void require_line(const char* text) { require(count(text) == 1, text); }
 
 int main(int argc, char** argv) {
     const std::string mode = argc == 2 ? argv[1] : "";
-    require(argc == 1 || (argc == 2 && (mode == "--negative" || mode == "--window" || mode == "--interrupted" || mode == "--stationary")),
-        "usage: adapter_test [--negative|--window|--interrupted|--stationary]");
+    require(argc == 1 || (argc == 2 && (mode == "--negative" || mode == "--window" || mode == "--interrupted" || mode == "--stationary" || mode == "--gap")),
+        "usage: adapter_test [--negative|--window|--interrupted|--stationary|--gap]");
     const bool negative = mode == "--negative";
-    const bool stationary = mode == "--stationary";
+    const bool gap = mode == "--gap";
+    const bool stationary = mode == "--stationary" || gap;
     const bool window = mode == "--window" || mode == "--interrupted" || stationary;
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11DeviceContext> context;
@@ -59,7 +62,7 @@ int main(int argc, char** argv) {
     Core.Params = "-r4_capture_pip_window";
     r4capture::begin(4, true); r4capture::shutdown();
     require(lines.empty(), "window switch alone must not enable capture");
-    Core.Params = stationary ? "-r4_capture -r4_capture_pip_window -r4_stationary" : window ? "-r4_capture -r4_capture_pip_window" : "-other -r4_capture -next";
+    Core.Params = gap ? "-r4_capture -r4_capture_pip_window -r4_stationary -r4_gap" : stationary ? "-r4_capture -r4_capture_pip_window -r4_stationary" : window ? "-r4_capture -r4_capture_pip_window" : "-other -r4_capture -next";
 
     D3D11_TEXTURE2D_DESC desc{};
     desc.Width = 64; desc.Height = 64; desc.MipLevels = 1; desc.ArraySize = 1;
@@ -78,6 +81,7 @@ int main(int argc, char** argv) {
         for (unsigned marker = 0; marker < 8; ++marker) {
             r4capture::mark(marker);
             if (marker == 2) {
+                for (unsigned index = 0; index < 7; ++index) r4capture::gap(index);
                 if (pip) r4capture::skipDepth();
                 else for (unsigned site = 0; site < 3; ++site) {
                     context->CopyResource(destinations[site].Get(), source.Get());
@@ -96,6 +100,14 @@ int main(int argc, char** argv) {
         }
         require(count("R4CAP sample ") == expected, "bounded frame drain");
     };
+    if (gap) {
+        Core.Params = "-r4_capture -r4_capture_pip_window -r4_stationary -r4_gap_extra";
+        r4_stationary::startFrame = 36;
+        view(100, true); view(100, false); drain(2); r4capture::shutdown();
+        require(count("R4GAP ") == 0, "gap switch requires exact token");
+        lines.clear(); r4_stationary::startFrame = 0;
+        Core.Params = "-r4_capture -r4_capture_pip_window -r4_stationary -r4_gap";
+    }
     if (window) {
         view(1, false); r4capture::endFrame();
         require(lines.empty(), "main before first PiP must be ignored");
@@ -125,6 +137,21 @@ int main(int argc, char** argv) {
                 if (lines[j].find(main) != std::string::npos) mainIndex = j;
             }
             require(pipIndex < mainIndex && mainIndex < lines.size(), "PiP sample precedes main sample");
+            if (gap) for (const size_t index : {pipIndex, mainIndex}) {
+                require(index + 1 < lines.size(), "gap follows sample");
+                unsigned long long sampleFrame, invocation, frequency, ticks[8];
+                char viewName[8]{};
+                require(std::sscanf(lines[index].c_str(), "R4CAP sample frame=%llu view=%7s invocation=%llu frequency=%llu t0=%llu t1=%llu t2=%llu t3=%llu t4=%llu t5=%llu t6=%llu t7=%llu",
+                    &sampleFrame, viewName, &invocation, &frequency, &ticks[0], &ticks[1], &ticks[2], &ticks[3], &ticks[4], &ticks[5], &ticks[6], &ticks[7]) == 12, "sample fields");
+                std::istringstream input(lines[index + 1]);
+                std::string tag, gapView, extra;
+                uint64_t gapFrame, gapInvocation, stamps[7];
+                require(bool(input >> tag >> gapFrame >> gapView >> gapInvocation), "gap header");
+                for (auto& stamp : stamps) require(bool(input >> stamp), "gap timestamp");
+                require(!(input >> extra) && tag == "R4GAP" && gapFrame == sampleFrame && gapView == viewName && gapInvocation == invocation, "exact gap fields and identity");
+                require(stamps[0] >= ticks[2] && stamps[6] <= ticks[3], "gap timestamps between t2 and t3");
+                for (unsigned n = 1; n < 7; ++n) require(stamps[n] >= stamps[n - 1], "ordered gap timestamps");
+            }
         }
         if (mode != "--interrupted") {
             require_line("R4CAP summary pending_estimate=0 dropped=0 invalid=0 errors=0 cancelled=0 skipped=256");
@@ -133,6 +160,7 @@ int main(int argc, char** argv) {
             view(356, true); view(356, false); r4capture::endFrame(); r4capture::shutdown();
             require(lines.size() == afterWindow, "257th frame and shutdown ignored after summary");
             require(count("R4CAP copies ") == 512, "all window copy records emitted");
+            require(count("R4GAP ") == (gap ? 512u : 0u), "exact gap record count");
         } else {
             r4capture::shutdown();
             require_line("R4CAP event reason=incomplete frame=102 detail=253");
