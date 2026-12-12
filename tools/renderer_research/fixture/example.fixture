@@ -1,0 +1,75 @@
+fixture 1
+viewport 64 64
+resources 6
+resource quad mesh 1 none
+resource flat shader 1 synthetic-flat-v1
+resource main_color target 1 none
+resource main_id target 1 none
+resource depth target 1 none
+resource pip_color target 1 none
+mesh quad 4 6
+vertex -0.75 0.5 0.25
+vertex 0 0.5 0.25
+vertex 0 -0.5 0.25
+vertex -0.75 -0.5 0.25
+index 0
+index 1
+index 2
+index 0
+index 2
+index 3
+materials 2
+material opaque opaque none
+material exotic unsupported unsupported_material
+frames 2
+frame 0 3
+pass shadow shadow none none none depth rgba8_unorm r32_uint d32_float 0 0 0 255 0 1 less none 2
+view 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1
+draw quad opaque flat 0 6 0 255 0 0 255 11 draw none triangles
+transform 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1
+bounds -0.75 -0.5 0.25 0 0.5 0.25
+draw quad exotic flat 0 6 0 255 0 0 255 11 skip unsupported_material triangles
+transform 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1
+bounds -0.75 -0.5 0.25 0 0.5 0.25
+pass main main none main_color main_id depth rgba8_unorm r32_uint d32_float 0 0 0 255 0 1 less none 2
+view 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1
+draw quad opaque flat 0 6 0 255 0 0 255 11 draw none triangles
+transform 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1
+bounds -0.75 -0.5 0.25 0 0.5 0.25
+draw quad exotic flat 0 6 0 255 0 0 255 11 skip unsupported_material triangles
+transform 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1
+bounds -0.75 -0.5 0.25 0 0.5 0.25
+pass pip pip none pip_color main_id depth rgba8_unorm r32_uint d32_float 0 0 0 255 0 1 less none 2
+view 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1
+draw quad opaque flat 0 6 0 0 255 0 255 22 draw none triangles
+transform 1 0 0 0 0 1 0 0 0 0 1 0 0.75 0 0 1 1 0 0 0 0 1 0 0 0 0 1 0 0.75 0 0 1
+bounds 0 -0.5 0.25 0.75 0.5 0.25
+draw quad exotic flat 0 6 0 0 255 0 255 22 skip unsupported_material triangles
+transform 1 0 0 0 0 1 0 0 0 0 1 0 0.75 0 0 1 1 0 0 0 0 1 0 0 0 0 1 0 0.75 0 0 1
+bounds 0 -0.5 0.25 0.75 0.5 0.25
+frame 1 3
+pass shadow shadow 0 none none depth rgba8_unorm r32_uint d32_float 0 0 0 255 0 1 less none 2
+view 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1
+draw quad opaque flat 0 6 0 255 0 0 255 11 draw none triangles
+transform 1 0 0 0 0 1 0 0 0 0 1 0 0.25 0 0 1 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1
+bounds -0.5 -0.5 0.25 0.25 0.5 0.25
+draw quad exotic flat 0 6 0 255 0 0 255 11 skip unsupported_material triangles
+transform 1 0 0 0 0 1 0 0 0 0 1 0 0.25 0 0 1 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1
+bounds -0.5 -0.5 0.25 0.25 0.5 0.25
+pass main main 0 main_color main_id depth rgba8_unorm r32_uint d32_float 0 0 0 255 0 1 less none 2
+view 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1
+draw quad opaque flat 0 6 0 255 0 0 255 11 draw none triangles
+transform 1 0 0 0 0 1 0 0 0 0 1 0 0.25 0 0 1 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1
+bounds -0.5 -0.5 0.25 0.25 0.5 0.25
+draw quad exotic flat 0 6 0 255 0 0 255 11 skip unsupported_material triangles
+transform 1 0 0 0 0 1 0 0 0 0 1 0 0.25 0 0 1 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1
+bounds -0.5 -0.5 0.25 0.25 0.5 0.25
+pass pip pip 0 pip_color main_id depth rgba8_unorm r32_uint d32_float 0 0 0 255 0 1 less none 2
+view 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1
+draw quad opaque flat 0 6 0 0 255 0 255 22 draw none triangles
+transform 1 0 0 0 0 1 0 0 0 0 1 0 0.5 0 0 1 1 0 0 0 0 1 0 0 0 0 1 0 0.75 0 0 1
+bounds -0.25 -0.5 0.25 0.5 0.5 0.25
+draw quad exotic flat 0 6 0 0 255 0 255 22 skip unsupported_material triangles
+transform 1 0 0 0 0 1 0 0 0 0 1 0 0.5 0 0 1 1 0 0 0 0 1 0 0 0 0 1 0 0.75 0 0 1
+bounds -0.25 -0.5 0.25 0.5 0.5 0.25
+end
