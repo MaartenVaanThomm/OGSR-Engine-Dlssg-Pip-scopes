@@ -8,7 +8,7 @@ HERE = Path(__file__).resolve().parent
 PHASES = ("0", "1A", "1B", "2", "3", "4", "4B", "5")
 
 
-def read_scores(markdown):
+def read_checklists(markdown):
     rows = []
     for section in markdown.split("\n### ")[1:]:
         heading, body = section.split("\n", 1)
@@ -16,17 +16,22 @@ def read_scores(markdown):
         checks = re.findall(r"^- \[([ xX])\] ", body, re.M)
         if len(checks) != 4:
             raise ValueError(f"{key} must have four milestones")
-        rows.append((key, label, sum(c != " " for c in checks)))
+        rows.append((key, label, tuple(c != " " for c in checks)))
     if tuple(row[0] for row in rows) != PHASES:
         raise ValueError("Unexpected phase list or order")
     return rows
+
+
+def read_scores(markdown):
+    return [(key, label, sum(checks)) for key, label, checks in read_checklists(markdown)]
 
 
 def totals(rows):
     return sum(n for _, _, n in rows), 4 * len(rows)
 
 
-def chart(rows):
+def chart(checklists):
+    rows = [(key, label, sum(checks)) for key, label, checks in checklists]
     done, total = totals(rows)
     pct = done * 100 / total
     white, muted, green, blue = "#f0f6fc", "#a9bbce", "#54e1b4", "#79c0ff"
@@ -50,13 +55,14 @@ def chart(rows):
     text(193, 103, f"{done} of {total} milestones", 34, weight=700)
     text(193, 134, f"{len(rows)} required phases   ·   First runnable build in 4B", 18, muted)
     svg.append('<path d="M32 173H768" stroke="#304156"/>')
-    for i, (key, label, n) in enumerate(rows):
+    for i, (key, label, checks) in enumerate(checklists):
+        n = sum(checks)
         y = 206 + 46 * i
         color = green if n == 4 else blue if n else muted
         text(36, y, key, 18, color, weight=700)
         text(89, y, label, 19)
         for j in range(4):
-            fill = color if j < n else "#293b52"
+            fill = color if checks[j] else "#293b52"
             svg.append(f'<rect x="{344 + j*71}" y="{y-13}" width="66" height="12" rx="4" fill="{fill}"/>')
         text(684, y, f"{n}/4", 17, muted, "end")
         text(762, y, f"{n*25}%", 19, color, "end", 700)
@@ -68,7 +74,7 @@ if __name__ == "__main__":
     parser.add_argument("--check", action="store_true", help="fail if the chart is stale")
     args = parser.parse_args()
     output = HERE / "progress.svg"
-    expected = chart(read_scores((HERE.parent / "DX12_PROGRESS.md").read_text(encoding="utf-8")))
+    expected = chart(read_checklists((HERE.parent / "DX12_PROGRESS.md").read_text(encoding="utf-8")))
     if args.check:
         if not output.exists() or output.read_text(encoding="utf-8") != expected:
             raise SystemExit("Refresh the tracker with python docs/renderer/progress.py")
