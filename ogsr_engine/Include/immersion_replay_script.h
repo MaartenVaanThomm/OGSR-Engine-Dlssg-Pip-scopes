@@ -152,6 +152,36 @@ inline bool ParseScript(std::istream& stream, Script& script, std::string& error
     return true;
 }
 
+// True for the console text "pip_bench replay" (the leading cmd line that switches the PiP bench
+// into replay mode). Case-insensitive, no further arguments.
+inline bool IsPipBenchReplayCommand(std::string_view text)
+{
+    const auto lower = [](std::string_view word) {
+        std::string out{word};
+        for (auto& ch : out)
+            if (ch >= 'A' && ch <= 'Z')
+                ch = static_cast<char>(ch - 'A' + 'a');
+        return out;
+    };
+    const auto first = TakeWord(text);
+    const auto second = TakeWord(text);
+    return lower(first) == "pip_bench" && lower(second) == "replay" && text.empty();
+}
+
+// True when one of the script's leading cmd lines (before the first non-cmd command) is
+// "pip_bench replay".
+inline bool HasLeadingPipBenchReplay(const Script& script)
+{
+    for (const auto& command : script.commands)
+    {
+        if (command.op != Op::Console)
+            return false;
+        if (IsPipBenchReplayCommand(command.text))
+            return true;
+    }
+    return false;
+}
+
 // Cumulative quantization carries fractional counts between frames, including negative deltas.
 inline int MousePosition(int total, double elapsedMs, std::uint32_t durationMs, bool smooth)
 {

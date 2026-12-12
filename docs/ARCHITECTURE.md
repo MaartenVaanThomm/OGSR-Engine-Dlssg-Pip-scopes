@@ -143,6 +143,8 @@ Bridge side:
 
 ## 2. PiP scopes (second scene render through the lens)
 
+See the [optimization report](optimization/SUMMARY.md) for lens bounds, sampling constraints, fallback conditions and benchmarks.
+
 ### 2.1 Game-side state: when PiP is active and what FOV the scope view gets
 
 Per frame, `CActor::UpdateCL` ([ogsr_engine/xrGame/Actor.cpp:820-846](../ogsr_engine/xrGame/Actor.cpp#L820)):

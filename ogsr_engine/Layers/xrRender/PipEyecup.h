@@ -23,6 +23,49 @@ class dxRender_Visual;
 // Wolane z r_dsgraph_insert_dynamic dla soczewki 3DSS na HUD-zie (tylko gdy Is3dssZoomed).
 void PipEyecup_OnLensInserted(dxRender_Visual* lens_visual, const Fmatrix& xform);
 
+// Lens glass discs of the previous registration for r_3dss_pip_opt_lens_bounds (RenderPipScopePass
+// runs before this frame's HUD is inserted, so it reads the previous frame and adds a motion pad).
+struct SPipLensDisc
+{
+    Fvector center; // lens center, HUD world space
+    Fvector axisU;  // glass u axis, HUD world space (length ~2R)
+    Fvector axisV;  // glass v axis, HUD world space (length ~2R)
+    float radius;   // glass radius R without the scale, HUD world units
+    float scaleK;   // lens scale K at registration
+    float fit;      // glass size relative to R (pip_eyecup_t.z for eyecup scopes)
+    float expMul = 1.f; // H5: GS-expansion multiplier on top of scaleK*fit (never < 1)
+    float gsE = 0.f;    // H5: largest triangle-center offset from the fitted center (bind units)
+    float gsD = 0.f;    // H5: largest vertex distance from its own triangle's center (bind units)
+    float passR = 0.f;  // fix round 9 (K2): plain-positions bound around the fitted center (bind units)
+    float gsStretch = 1.f; // fix round 9 (K1): register-time bind->world stretch upper bound
+    bool gsSusat = false; // H5: the SUSAT GS branch scales this mesh (texture name match)
+    float thick = -1.f; // fix round 10 (L1): slab off-plane half-thickness, HUD-world units (-1: missing -> sphere envelope)
+    u32 frame;      // Device.dwFrame of the registration
+    const dxRender_Visual* visual{}; // lens mesh (set signature: which lens this disc is)
+};
+constexpr u32 kPipMaxLensDiscs = 4;
+// What the last registration frame holds (PipLensPrevDiscs out-param).
+enum class PipLensFrameStatus
+{
+    None,     // no lens registration yet
+    Overflow,  // more than kPipMaxLensDiscs PiP-sampling meshes in one frame
+    Invalid,   // a lens mesh could not be bounded (bad fit, non-rigid skinning)
+    EyecupMismatch, // fresh eyecup calibration matches no registered lens disc
+    Ready      // every registered disc is bounded (count may still be 0: overlays only)
+};
+// PiP render-target UV rect rendered by a completed tight pass this frame, half-texel
+// inset (see pipdlssg::PipLensClampInset). Read by the lens shader binder
+// (pip_lens_clamp_rect in pip_lens_clamp.h); (0,0,-1,-1) whenever the tight path did not
+// run (cvar 0, formula frame, skipped PiP, before the first pass), which the shader
+// reads as "clamp inactive: sample exactly as before the clamp existed".
+extern Fvector4 g_pip_lens_clamp_rect_rt;
+// Copies the last registration under a short lock without touching the frame's view cache (safe in
+// PiP). The whole generic set is validated first: overflow or any invalid entry yields 0 discs
+// with that status, even when a fresh eyecup calibration exists. A fresh eyecup calibration
+// only upgrades the disc of its own visual inside the union, never replaces the set.
+// Returns the number of discs.
+u32 PipLensPrevDiscs(SPipLensDisc (&out)[kPipMaxLensDiscs], PipLensFrameStatus& status);
+
 enum EPipEyecupConst : u32
 {
     PEC_C = 0, // xyz: srodek soczewki (widok HUD), w: skala K (0 = wylaczone)

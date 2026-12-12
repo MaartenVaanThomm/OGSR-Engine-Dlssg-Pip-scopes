@@ -7,6 +7,7 @@
 #endif // DEBUG
 #include "alife_space.h"
 #include "hit.h"
+#include "pip_bench.h"
 #include "PHDestroyable.h"
 #include "Car.h"
 #include "xrserver_objects_alife_monsters.h"
@@ -872,6 +873,9 @@ void CActor::UpdateCL()
             shader_exports.set_hud_params({});
         }
     }
+
+    // [pip_bench] dev cvar pip_bench_hold_zoom: keep the local actor's weapon zoomed via the normal zoom path
+    PipBench_HoldZoomUpdate(this);
 
     // [PiP okular v3] skala szkla/lunety z configu broni + plynne narastanie po przylozeniu do oka
     if (Level().CurrentEntity() && this->ID() == Level().CurrentEntity()->ID())

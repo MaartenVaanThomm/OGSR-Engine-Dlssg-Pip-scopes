@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "ImmersionReplay.h"
 #include "../Include/immersion_replay_script.h"
+#include "pip_bench.h"
 
 #include "Actor.h"
 #include "Inventory.h"
@@ -86,12 +87,16 @@ struct Replay
     size_t nextCommand{};
     double elapsedMs{};
     u32 cameraFrame{u32(-1)};
+    unsigned played{};   // non-flash frames started so far
+    int playIndex{-1};   // index of the current frame among the non-flash frames, -1 for flash
+    bool benchReplay{};  // a leading "cmd pip_bench replay" asked for the PiP bench
     bool pendingFrame{};
     bool finishAfterFrame{};
     bool quitAfterFrame{};
 };
 
 std::unique_ptr<Replay> replay;
+bool leadingCommands = false;
 
 std::string Utf8(const fs::path& path)
 {
@@ -125,6 +130,8 @@ void Release(CActor& actor, const HeldAction& action)
 
 void Finish()
 {
+    // The bench CSV is closed here (or earlier, on the last frame) before the replay reports done.
+    PipBench_ReplayAbort("replay_finished");
     auto finished = std::move(replay);
     if (!finished || !finished->csv.is_open())
         return;
@@ -191,6 +198,7 @@ void Arm(fs::path scriptPath, fs::path outputPath = {})
         }
         next->actionIds[i] = action->id;
     }
+    next->benchReplay = HasLeadingPipBenchReplay(next->script);
     replay = std::move(next);
 }
 
@@ -304,9 +312,11 @@ void Mouse(Replay& run, const Command& command, double elapsedMs)
     run.frame.dy += dy;
 }
 
-void PlayFrame(Replay& run)
+void PlayFrame(Replay& run, bool firstPlayedFrame)
 {
-    double budgetMs = run.frames == FlashFrames ? 0.0 :
+    // The first non-flash frame consumes no script time, whatever the flash length was (it lasts
+    // at least FlashFrames frames and 100 ms, so a fast machine shows many more flash frames).
+    double budgetMs = firstPlayedFrame ? 0.0 :
         1000.0 * (run.script.fixedDt > 0 ? run.script.fixedDt : Device.fTimeDeltaReal);
     while (run.nextCommand < run.script.commands.size())
     {
@@ -341,6 +351,7 @@ void PlayFrame(Replay& run)
             if (!run.frame.marker.empty())
                 run.frame.marker += '+';
             run.frame.marker += command.text;
+            PipBench_ReplayOnMarker(command.text);
             Log("immersion_replay: marker " + command.text + " frame=" + std::to_string(run.frames));
             break;
         case Op::Down:
@@ -439,6 +450,7 @@ void OnFrame()
         return;
 
     auto& run = *replay;
+    PipBench_ReplayOnFrameStart();
     const auto now = Clock::now();
     auto* actor = Actor();
     const bool ready = g_pGameLevel && g_pGameLevel->bReady && actor && actor->g_Alive() &&
@@ -457,6 +469,11 @@ void OnFrame()
             run.level = &Level();
             run.actor = actor;
             run.readySince = now;
+            struct LeadingGuard
+            {
+                LeadingGuard() { leadingCommands = true; }
+                ~LeadingGuard() { leadingCommands = false; }
+            } leading;
             while (run.nextCommand < run.script.commands.size() &&
                 run.script.commands[run.nextCommand].op == Op::Console)
             {
@@ -470,8 +487,23 @@ void OnFrame()
             return;
         if (!OpenCsv(run))
         {
+            PipBench_ReplayAbort("replay_csv_failed");
             replay.reset();
             return;
+        }
+        if (run.benchReplay)
+        {
+            const PipBenchReplayInfo info{Utf8(run.scriptPath.stem()), Utf8(run.outputPath), run.script.fixedDt};
+            if (!PipBench_ReplayStart(info))
+            {
+                // No bench, no replay: a replay recorded without its timings is useless.
+                Error("pip_bench replay did not start");
+                run.csv.close();
+                std::error_code removeError;
+                fs::remove(run.outputPath, removeError);
+                replay.reset();
+                return;
+            }
         }
     }
     else if (!ready || run.level != &Level() || run.actor != actor)
@@ -489,10 +521,15 @@ void OnFrame()
         return;
     run.frame = {};
     run.pendingFrame = true;
+    run.playIndex = -1;
     if (run.frames < FlashFrames || now - run.firstPresent < std::chrono::milliseconds(100))
         run.frame.marker = "flash";
     else
-        PlayFrame(run);
+    {
+        const bool first = run.played == 0;
+        run.playIndex = static_cast<int>(run.played++);
+        PlayFrame(run, first);
+    }
 }
 
 void OnLevelUnload(CLevel& level)
@@ -503,6 +540,7 @@ void OnLevelUnload(CLevel& level)
         Finish();
     else
     {
+        PipBench_ReplayAbort("level_unload"); // armed but not started: drop the bench with the level
         replay->level = nullptr;
         replay->actor = nullptr;
     }
@@ -566,7 +604,11 @@ void OnPresentedFrame()
     run.pendingFrame = false;
     const bool quit = run.quitAfterFrame;
     if (run.finishAfterFrame || !run.csv)
+    {
+        // The bench takes the final frame's sample and closes its CSV before the replay is done.
+        PipBench_ReplayOnLastFrame(run.finishAfterFrame && run.csv);
         Finish();
+    }
     if (quit)
         Console->Execute("quit");
 }
@@ -574,6 +616,21 @@ void OnPresentedFrame()
 bool Recording()
 {
     return replay && replay->pendingFrame;
+}
+
+bool InLeadingCommands()
+{
+    return replay && leadingCommands;
+}
+
+unsigned FrameIndex()
+{
+    return replay ? static_cast<unsigned>(replay->frames) : 0u;
+}
+
+int PlayFrameIndex()
+{
+    return replay ? replay->playIndex : -1;
 }
 
 float FixedDt()
