@@ -78,14 +78,17 @@ def load_bench(path, opts):
         res['counted'] += 1
         pip = str(r.get('pip') or '?').strip(); seg = str(r.get('seg') or '?').strip()
         buckets.setdefault('all', []).append(v); buckets.setdefault((seg, pip), []).append(v)
-        if pip == '1' and str(r.get('pip_ran') or '').strip() == '0': pip_not_run += 1
+        # pip = cvar enabled. Counted rows may be unzoomed/transition frames (scope_cycles.imr), where no pass is expected.
+        # Require the pass only when aimed=1; rows without an aimed value keep the legacy rule (pip=1 => pass expected).
+        aimed = str(r.get('aimed') or '').strip()
+        if pip == '1' and aimed in ('', '1') and str(r.get('pip_ran') or '').strip() == '0': pip_not_run += 1
         if str(r.get('snap_ok') or '').strip() == '0': snap_bad += 1
     def natural(k): return (0, 0, '') if k == 'all' else (1, int(k[0]) if k[0].lstrip('-').isdigit() else 10**9, k[0] + k[1])
     for k in sorted(buckets, key=natural): res['groups'][group_label(k)] = timing_stats(buckets[k])
     if res['invalid']: flags.append(flag('warn', f'{res["invalid"]} counted bench rows have a missing, non-numeric or non-positive frame_ms (skipped)'))
     if not res['counted']: flags.append(flag('error', 'bench CSV has no valid counted frames'))
     elif res['counted'] < opts['min_bench_frames']: flags.append(flag('warn', f'only {res["counted"]} counted bench frames (< {opts["min_bench_frames"]}); percentiles are unreliable'))
-    if pip_not_run: flags.append(flag('error', f'{pip_not_run} counted pip=1 frames report pip_ran=0 (scope pass did not run)'))
+    if pip_not_run: flags.append(flag('error', f'{pip_not_run} counted aimed pip=1 frames report pip_ran=0 (scope pass did not run)'))
     if snap_bad: flags.append(flag('warn', f'{snap_bad} counted frames report snap_ok=0'))
     return res
 

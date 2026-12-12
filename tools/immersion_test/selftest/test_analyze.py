@@ -121,6 +121,19 @@ class AnalyzeTests(unittest.TestCase):
         self.assertIn('2 counted bench rows have a missing, non-numeric or non-positive frame_ms', texts)
         self.assertIn('pip_ran=0', texts)
 
+    def test_unaimed_pip_enabled_frames_need_no_pass_but_aimed_ones_do(self):
+        # Header and column order are the real BenchFrameCsvHeader(); pip=cvar enabled, aimed=zoomed in scope.
+        cycle = bench_rows(10.0, 130)
+        cycle += [[1, 0, 1, i, 25.0, 0.0, 0, 1, 0, 0, 1, 0] for i in range(10)]  # scope_cycles transition: pip=1 aimed=0 pip_ran=0
+        ok = self.root / 'cycle_a'; make_run(ok, 'cycle', build_rows(speed_a), cycle)
+        s, _ = analyze(ok, self.root / 'ok_b', self.root / 'o6')
+        self.assertFalse(any('pip_ran=0' in f['text'] for f in s['flags']))
+        self.assertEqual(s['bench'][0]['groups']['all counted']['n'], 140)  # transition timings are kept
+        bad = self.root / 'nopass_a'
+        make_run(bad, 'nopass', build_rows(speed_a), bench_rows(10.0, 130) + [[1, 0, 1, i, 10.0, 0.0, 1, 1, 10, 1, 1, 0] for i in range(3)])
+        s, _ = analyze(bad, self.root / 'ok_b', self.root / 'o7')
+        self.assertTrue(any(f['level'] == 'error' and '3 counted aimed pip=1 frames report pip_ran=0' in f['text'] for f in s['flags']))
+
     def test_flat_changing_lens_is_flagged_even_with_pip_flag_zero(self):
         s, out = analyze(self.root / 'ok_a', self.root / 'flat_b', self.root / 'o5')
         a, b = s['lens']
