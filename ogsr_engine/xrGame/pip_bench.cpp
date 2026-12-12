@@ -9,6 +9,7 @@
 #include "../xr_3da/gamefont.h"
 #include "../Include/pip_dlssg_math.h"
 
+#include "ImmersionReplay.h"
 #include "actor.h"
 #include "Actor_Flags.h"
 #include "Weapon.h"
@@ -16,6 +17,10 @@
 #include "level.h"
 #include "hudmanager.h"
 #include "xr_level_controller.h"
+
+#include <filesystem>
+#include <fstream>
+#include <locale>
 
 // Globals owned elsewhere (monolithic exe, extern works across xrGame/render)
 extern int ps_r_3dss_pip; // Layers/xrRender/xrRender_console.cpp
@@ -69,6 +74,15 @@ struct BenchState
     int    screenshotRequestedAttempt = -1;
     u32    screenshotFrame = 0;          // render frame that took the bench screenshot
     bool   screenshotFrameValid = false; // screenshotFrame is the frame of the last screenshot
+
+    // Replay mode (pip_bench replay, issue #10 step 3); the static bench fields above are unused.
+    bool   replayMode = false;        // armed by the leading cmd, or running
+    bool   replayStarted = false;     // replay CSV opened, bench CSV open, rows being written
+    bool   replayWriteFailed = false; // a bench CSV write failed
+    std::ofstream replayCsv;
+    std::string replayCsvPath;
+    pipdlssg::BenchReplayRecorder recorder;
+    LARGE_INTEGER frameStartQpc{};    // QPC at the start of the current replay frame
 };
 
 BenchState g_bench;
@@ -80,6 +94,9 @@ void PipBench_Finish(LPCSTR reason);
 void PipBench_StartRun();
 void PipBench_SegmentEnded();
 void PipBench_AttemptZoomRelease();
+void PipBench_ReplayFinish(LPCSTR reason, bool completed, bool stopReplay);
+void PipBench_ReplayOnFrame();
+void PipBench_ReplayCommand(LPCSTR extra);
 
 CWeapon* ActiveWeapon()
 {
@@ -258,6 +275,14 @@ void PipBench_Finish(LPCSTR reason)
     if (!g_bench.running)
         return;
 
+    if (g_bench.replayMode)
+    {
+        // Only an explicit "pip_bench stop" also stops the replay it was riding on; level unload,
+        // replay end and app exit are driven by the replay/engine themselves.
+        PipBench_ReplayFinish(reason, false, !xr_strcmp(reason, "stop"));
+        return;
+    }
+
     const bool completed = g_bench.completed;
     const bool quit = g_bench.quitRequested;
     WriteSummaryAndLog(completed);
@@ -393,6 +418,12 @@ void PipBench_OnFrame()
 {
     if (!g_bench.running)
         return;
+
+    if (g_bench.replayMode)
+    {
+        PipBench_ReplayOnFrame();
+        return;
+    }
 
     // R4: unsmoothed, uncapped real frame time (fTimeDelta is smoothed and clamped to >= 10 fps)
     const float dt = Device.fTimeDeltaReal;
@@ -533,7 +564,7 @@ void PipBench_OnFrame()
 
 void PipBench_OnRenderText()
 {
-    if (!g_bench.running || !g_hud || !HUD().GetUI())
+    if (!g_bench.running || g_bench.replayMode || !g_hud || !HUD().GetUI())
         return;
 
     CGameFont* F = HUD().Font().pFontGraffiti19Russian;
@@ -580,7 +611,7 @@ void PipBench_Command(LPCSTR args)
 
     if (!xr_strlen(tok1))
     {
-        Msg("! [pip_bench] usage: pip_bench <tag> [quit] | pip_bench stop");
+        Msg("! [pip_bench] usage: pip_bench <tag> [quit] | pip_bench stop | pip_bench replay");
         return;
     }
 
@@ -593,6 +624,12 @@ void PipBench_Command(LPCSTR args)
         }
         PipBench_Finish("stop");
         Msg("[pip_bench] stopped by user");
+        return;
+    }
+
+    if (!xr_strcmp(tok1, "replay"))
+    {
+        PipBench_ReplayCommand(tok2);
         return;
     }
 
@@ -678,12 +715,150 @@ void PipBench_Command(LPCSTR args)
         tag.c_str(), g_bench.quitRequested ? 1 : 0, g_bench.csvPath, pipdlssg::kBenchArmTimeoutS);
 }
 
+// ---- Replay mode (pip_bench replay) ---------------------------------------------------------
+
+pipdlssg::BenchRenderSnapshot ReplaySnapshot()
+{
+    pipdlssg::BenchRenderSnapshot s;
+    s.frame = g_pip_bench_snap.frame;
+    s.pipCvar = g_pip_bench_snap.pipCvar;
+    s.zoomed = g_pip_bench_snap.zoomed;
+    s.aimK = g_pip_bench_snap.aimK;
+    s.ran = g_pip_bench_snap.ran;
+    s.cpuMs = g_pip_bench_snap.cpuMs;
+    s.fov = g_pip_bench_snap.fov;
+    return s;
+}
+
+void ReplayWriteRow(const pipdlssg::BenchReplayRecorder::Step& step)
+{
+    if (!step.hasRow || !g_bench.replayCsv.is_open() || g_bench.replayWriteFailed)
+        return;
+    g_bench.replayCsv << pipdlssg::BenchReplayCsvRow(step.row) << '\n';
+    if (!g_bench.replayCsv)
+    {
+        g_bench.replayWriteFailed = true;
+        Msg("! [pip_bench] cannot write %s", g_bench.replayCsvPath.c_str());
+    }
+}
+
+// One idempotent cleanup for every replay-mode end (last frame, replay abort, stop, level unload,
+// app exit, write failure): closes the bench CSV, logs per-segment statistics, restores the cvars
+// and unregisters the frame client. `stopReplay` additionally stops the replay (bench-side
+// failures and "pip_bench stop"; a replay without its timings is useless).
+void PipBench_ReplayFinish(LPCSTR reason, bool completed, bool stopReplay)
+{
+    if (!g_bench.running || !g_bench.replayMode)
+        return;
+
+    bool csvOk = !g_bench.replayWriteFailed;
+    if (g_bench.replayCsv.is_open())
+    {
+        g_bench.replayCsv.flush();
+        csvOk = csvOk && static_cast<bool>(g_bench.replayCsv);
+        g_bench.replayCsv.close();
+        csvOk = csvOk && static_cast<bool>(g_bench.replayCsv);
+    }
+    const bool ok = completed && csvOk;
+
+    if (g_bench.replayStarted)
+    {
+        int idx = 0;
+        for (const pipdlssg::BenchReplaySegment& seg : g_bench.recorder.segments())
+        {
+            const pipdlssg::BenchStats s = pipdlssg::BenchComputeStats(seg.frameMs, seg.pipCpuMs, seg.discarded);
+            const double n = static_cast<double>(seg.frameMs.size());
+            Msg("[pip_bench] replay seg%d %s frames=%d discarded=%d aimed_pct=%.1f pip_ran_pct=%.1f avg_fps=%.4f low1_fps=%.4f mean_ms=%.4f p95_ms=%.4f p99_ms=%.4f pip_cpu_ms=%.4f",
+                idx, seg.name.c_str(), (int)s.frames, (int)s.discarded,
+                n > 0.0 ? 100.0 * static_cast<double>(seg.aimedFrames) / n : 0.0,
+                n > 0.0 ? 100.0 * static_cast<double>(seg.pipRanFrames) / n : 0.0,
+                s.avgFps, s.low1Fps, s.meanMs, s.p95Ms, s.p99Ms, s.pipCpuMs);
+            ++idx;
+        }
+    }
+
+    RestoreSavedCvars(); // r_fps_lock, rs_v_sync, r_dlssg, r_3dss_pip, pip_bench_hold_zoom
+    Device.seqFrame.Remove(&g_benchClient);
+    Msg("[pip_bench] replay finished reason=%s completed=%d csv_ok=%d rows=%d counted=%d tag=%s csv=%s", reason, ok ? 1 : 0,
+        csvOk ? 1 : 0, (int)g_bench.recorder.rows(), (int)g_bench.recorder.countedRows(), g_bench.tag.c_str(),
+        g_bench.replayCsvPath.c_str());
+
+    g_bench.running = false;
+    g_bench.replayMode = false;
+    g_bench.replayStarted = false;
+    g_bench.replayWriteFailed = false;
+    if (stopReplay)
+        Console->Execute("immersion_replay_stop");
+}
+
+void PipBench_ReplayOnFrame()
+{
+    if (!g_bench.replayStarted)
+        return;
+
+    // Callback F: Device.fTimeDeltaReal and g_pip_bench_snap describe render F-1, the replay frame
+    // that renders next (F) was already advanced by ImmersionReplay::OnFrame earlier this iteration.
+    const std::uint32_t measuredFrame = Device.dwFrame > 0 ? Device.dwFrame - 1 : 0;
+    pipdlssg::BenchReplayFrameState cur;
+    cur.active = ImmersionReplay::Recording() && !Device.Paused();
+    cur.flash = ImmersionReplay::FlashFrame();
+    cur.playFrame = ImmersionReplay::PlayFrameIndex();
+    cur.replayFrame = ImmersionReplay::FrameIndex();
+    ReplayWriteRow(g_bench.recorder.OnCallback(Device.fTimeDeltaReal, measuredFrame, ReplaySnapshot(), cur));
+    if (g_bench.replayWriteFailed)
+        PipBench_ReplayFinish("csv_write_error", false, true);
+}
+
+void PipBench_ReplayCommand(LPCSTR extra)
+{
+    if (xr_strlen(extra))
+    {
+        Msg("! [pip_bench] usage: pip_bench replay (no arguments)");
+        return;
+    }
+    if (!ImmersionReplay::InLeadingCommands())
+    {
+        Msg("! [pip_bench] 'pip_bench replay' is only valid as a leading cmd line of an immersion_replay script");
+        return;
+    }
+    if (g_bench.running)
+    {
+        Msg("! [pip_bench] already running - cannot start a replay bench");
+        return;
+    }
+    if (g_bench.zoomReleasePending)
+    {
+        PipBench_AttemptZoomRelease();
+        if (g_bench.zoomReleasePending)
+        {
+            Msg("! [pip_bench] previous zoom release is still pending - not starting a new run");
+            return;
+        }
+    }
+
+    g_bench.savedCvars.clear();
+    SaveCvar("r_fps_lock");
+    SaveCvar("rs_v_sync");
+    SaveCvar("r_dlssg");
+    SaveCvar("r_3dss_pip");
+    SaveCvar("pip_bench_hold_zoom");
+    g_bench.recorder.Start();
+    g_bench.tag.clear();
+    g_bench.replayCsvPath.clear();
+    g_bench.replayStarted = false;
+    g_bench.replayWriteFailed = false;
+    g_bench.running = true;
+    g_bench.replayMode = true;
+    Device.seqFrame.Add(&g_benchClient);
+    Msg("[pip_bench] replay armed (waiting for the replay to start)");
+}
+
 class CCC_PipBench : public IConsole_Command
 {
 public:
     CCC_PipBench(LPCSTR N) : IConsole_Command(N) {}
     void Execute(LPCSTR args) override { PipBench_Command(args ? args : ""); }
-    void Info(TInfo& I) override { strcpy_s(I, "run the PiP scope bench: pip_bench <tag> [quit] | pip_bench stop"); }
+    void Info(TInfo& I) override { strcpy_s(I, "run the PiP scope bench: pip_bench <tag> [quit] | pip_bench stop | pip_bench replay (leading cmd of an immersion_replay script)"); }
 };
 } // namespace
 
@@ -691,6 +866,88 @@ void PipBench_RegisterCommands()
 {
     CMD1(CCC_PipBench, "pip_bench");
     CMD4(CCC_Integer, "pip_bench_hold_zoom", &g_pip_bench_hold_zoom, 0, 1);
+}
+
+bool PipBench_ReplayArmed()
+{
+    return g_bench.running && g_bench.replayMode && !g_bench.replayStarted;
+}
+
+bool PipBench_ReplayStart(const PipBenchReplayInfo& info)
+{
+    if (!PipBench_ReplayArmed())
+    {
+        Msg("! [pip_bench] replay requested by the script but the bench is not armed (is 'pip_bench replay' a leading cmd line?)");
+        return false;
+    }
+
+    g_bench.tag = pipdlssg::BenchReplayTagFromStem(info.scriptStem);
+    g_bench.replayCsvPath = pipdlssg::BenchReplayCsvPath(info.replayCsvPath);
+    g_bench.replayCsv.open(std::filesystem::path(std::u8string(g_bench.replayCsvPath.begin(), g_bench.replayCsvPath.end())),
+        std::ios::binary | std::ios::trunc);
+    if (!g_bench.replayCsv)
+    {
+        Msg("! [pip_bench] cannot open %s for writing - aborting the replay", g_bench.replayCsvPath.c_str());
+        PipBench_ReplayFinish("start_failed", false, false);
+        return false;
+    }
+    g_bench.replayCsv.imbue(std::locale::classic());
+    g_bench.replayCsv << pipdlssg::BenchReplayCsvHeader() << '\n';
+
+    // Real, uncapped timing and no forced zoom; the previous values come back in PipBench_ReplayFinish.
+    // Done here, after all leading cmd lines, so a script cannot re-enable the FPS lock before the first frame.
+    Console->Execute("r_fps_lock nofpslock");
+    Console->Execute("rs_v_sync 0");
+    Console->Execute("r_dlssg off");
+    Console->Execute("pip_bench_hold_zoom 0");
+
+    g_bench.recorder.Start();
+    QueryPerformanceCounter(&g_bench.frameStartQpc);
+    g_bench.replayStarted = true;
+    Msg("[pip_bench] replay started tag=%s fixed_dt=%.6f csv=%s", g_bench.tag.c_str(), info.fixedDt, g_bench.replayCsvPath.c_str());
+    if (!(info.fixedDt > 0.0))
+        Msg("! [pip_bench] replay has no fixed_dt: injected input depends on the real frame time and is not repeatable");
+    CWeapon* wpn = ActiveWeapon();
+    if (!wpn || !wpn->IsScopeAttached() || !wpn->Is3dssEnabled())
+        Msg("! [pip_bench] replay: the active weapon has no attached 3D scope; segments will not exercise the PiP pass");
+    return true;
+}
+
+void PipBench_ReplayOnFrameStart()
+{
+    if (g_bench.running && g_bench.replayMode)
+        QueryPerformanceCounter(&g_bench.frameStartQpc);
+}
+
+void PipBench_ReplayOnMarker(const std::string& label)
+{
+    if (!g_bench.running || !g_bench.replayMode || !g_bench.replayStarted)
+        return;
+    if (g_bench.recorder.OnMarker(label) == pipdlssg::BenchSegMarkerKind::Invalid)
+        Msg("! [pip_bench] replay: ignored marker '%s' (segment names are [A-Za-z0-9_-]{1,32})", label.c_str());
+}
+
+void PipBench_ReplayOnLastFrame(bool normalEnd)
+{
+    if (!g_bench.running || !g_bench.replayMode)
+        return;
+    if (g_bench.replayStarted)
+    {
+        // The delta of this frame is only known at the next callback, which never comes: measure it
+        // from the frame start stamp to the end of its present, with its own render snapshot.
+        LARGE_INTEGER now, freq;
+        QueryPerformanceCounter(&now);
+        QueryPerformanceFrequency(&freq);
+        const float dt = static_cast<float>(static_cast<double>(now.QuadPart - g_bench.frameStartQpc.QuadPart) /
+                                            static_cast<double>(freq.QuadPart));
+        ReplayWriteRow(g_bench.recorder.OnLastFrame(dt, Device.dwFrame, ReplaySnapshot()));
+    }
+    PipBench_ReplayFinish(normalEnd ? "replay_done" : "replay_csv_error", normalEnd, false);
+}
+
+void PipBench_ReplayAbort(const char* reason)
+{
+    PipBench_ReplayFinish(reason, false, false);
 }
 
 bool PipBench_IsRunning()
@@ -729,7 +986,7 @@ void PipBench_HoldZoomUpdate(CActor* actor)
     if (!wpn)
         return;
 
-    if (g_bench.running && g_pip_bench_hold_zoom)
+    if (g_bench.running && !g_bench.replayMode && g_pip_bench_hold_zoom)
     {
         if (g_bench.zoomWeaponId == 0)
         {

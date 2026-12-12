@@ -1342,6 +1342,292 @@ inline bool BenchTagValid(const std::string& tag) // [A-Za-z0-9_-]{1,32}
     }
     return true;
 }
+
+// ---------------------------------------------------------------------------------------------
+// PiP bench replay mode (issue #10, step 3): "pip_bench replay" as a leading cmd line of an
+// ImmersionReplay .imr script. The replay owns input and timing; the script's markers delimit
+// the measured segments:
+//   marker seg:<name>   starts segment <name> ([A-Za-z0-9_-]{1,32}) on this frame, closing the open one
+//   marker seg_end      closes the open segment on this frame
+// Every other marker is only copied to the "marker" column. Frames outside a segment, flash
+// frames and frames without a matching render snapshot are written but never counted.
+// ---------------------------------------------------------------------------------------------
+
+// Bench tag for a replay: the script's file stem with every character outside the tag alphabet
+// replaced by '_', cut to 32 characters; "replay" when nothing is left.
+inline std::string BenchReplayTagFromStem(const std::string& stem)
+{
+    std::string tag;
+    for (char ch : stem)
+    {
+        const bool ok = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '-';
+        tag += ok ? ch : '_';
+        if (tag.size() == 32)
+            break;
+    }
+    return tag.empty() ? std::string("replay") : tag;
+}
+
+// Bench CSV beside the replay CSV: foo.csv -> foo.bench.csv (a path without ".csv" gets the suffix appended).
+inline std::string BenchReplayCsvPath(const std::string& replayCsvPath)
+{
+    std::string base = replayCsvPath;
+    if (base.size() >= 4)
+    {
+        const std::string tail = base.substr(base.size() - 4);
+        if ((tail[0] == '.') && (tail[1] == 'c' || tail[1] == 'C') && (tail[2] == 's' || tail[2] == 'S') &&
+            (tail[3] == 'v' || tail[3] == 'V'))
+            base.resize(base.size() - 4);
+    }
+    return base + ".bench.csv";
+}
+
+enum class BenchSegMarkerKind { None, Begin, End, Invalid };
+
+// Classifies one marker label; `name` receives the segment name for Begin (cleared otherwise).
+inline BenchSegMarkerKind BenchParseSegmentMarker(const std::string& label, std::string& name)
+{
+    name.clear();
+    if (label == "seg_end")
+        return BenchSegMarkerKind::End;
+    if (label.compare(0, 4, "seg:") != 0)
+        return BenchSegMarkerKind::None;
+    const std::string n = label.substr(4);
+    if (!BenchTagValid(n))
+        return BenchSegMarkerKind::Invalid;
+    name = n;
+    return BenchSegMarkerKind::Begin;
+}
+
+// A replay-mode frame is counted only inside a segment, while the replay is delivering a real
+// (non-flash) frame, when the render snapshot belongs to the measured frame and the delta is usable.
+inline bool BenchReplayFrameCounted(bool inSegment, bool replayActive, bool flash, bool snapOk, bool dtValid)
+{
+    return inSegment && replayActive && !flash && snapOk && dtValid;
+}
+
+// State of the replay frame that is about to be rendered, read in the seqFrame callback.
+struct BenchReplayFrameState
+{
+    bool active = false;             // the replay is delivering this frame (not paused, not idle)
+    bool flash = false;              // sync flash frame
+    int playFrame = -1;              // 0-based index among non-flash frames, -1 for flash frames
+    std::uint32_t replayFrame = 0;   // replay CSV "frame" column
+};
+
+struct BenchReplayRow
+{
+    int seg = -1;                    // segment index in marker order, -1 outside segments
+    int attempt = 0;                 // always 0 (no repeats in replay mode)
+    bool pip = false;                // r_3dss_pip in the measured render's snapshot (false without a snapshot)
+    float tMs = 0.f;                 // ms since segment start (segment rows) or since replay start (other rows)
+    float frameMs = 0.f;             // real, unsmoothed frame time of the measured render
+    float pipCpuMs = 0.f;
+    bool aimed = false;
+    bool counted = false;
+    float pipFov = 0.f;
+    float aimK = 0.f;
+    bool snapOk = false;
+    bool pipRan = false;
+    std::uint32_t replayFrame = 0;
+    int playFrame = -1;
+    std::string segName;
+    std::string marker;              // markers processed on this frame, joined with '+'
+    bool flash = false;
+    bool zoomed = false;
+    bool lastSample = false;         // dt measured at the end of the final present, not at the next frame
+};
+
+inline std::string BenchReplayCsvHeader()
+{
+    return BenchFrameCsvHeader() + ",replay_frame,play_frame,seg_name,marker,flash,zoomed,last_sample";
+}
+
+inline std::string BenchCsvField(const std::string& text)
+{
+    if (text.find_first_of(",\"\r\n") == std::string::npos)
+        return text;
+    std::string out = "\"";
+    for (char ch : text)
+    {
+        if (ch == '"')
+            out += '"';
+        out += ch;
+    }
+    return out + "\"";
+}
+
+// First 12 columns are exactly BenchFrameCsvHeader(); the rest are replay-mode extras.
+inline std::string BenchReplayCsvRow(const BenchReplayRow& r)
+{
+    return std::to_string(r.seg) + "," + std::to_string(r.attempt) + "," + (r.pip ? "1" : "0") + "," +
+           BenchFormatF4(r.tMs) + "," + BenchFormatF4(r.frameMs) + "," + BenchFormatF4(r.pipCpuMs) + "," +
+           (r.aimed ? "1" : "0") + "," + (r.counted ? "1" : "0") + "," + BenchFormatF4(r.pipFov) + "," +
+           BenchFormatF4(r.aimK) + "," + (r.snapOk ? "1" : "0") + "," + (r.pipRan ? "1" : "0") + "," +
+           std::to_string(r.replayFrame) + "," + std::to_string(r.playFrame) + "," + BenchCsvField(r.segName) + "," +
+           BenchCsvField(r.marker) + "," + (r.flash ? "1" : "0") + "," + (r.zoomed ? "1" : "0") + "," +
+           (r.lastSample ? "1" : "0");
+}
+
+struct BenchReplaySegment
+{
+    std::string name;
+    std::vector<float> frameMs;      // counted frames only
+    std::vector<float> pipCpuMs;     // same frames
+    size_t discarded = 0;            // rows inside the segment that were not counted
+    size_t aimedFrames = 0;          // counted frames that were aimed
+    size_t pipRanFrames = 0;         // counted frames in which the PiP pass ran
+    double elapsedMs = 0.0;          // real time of the rows consumed so far (segment-relative t_ms)
+};
+
+// Pure replay-mode recorder. Attribution follows the static bench's frame pairing: at callback F
+// (Device.fTimeDeltaReal / g_pip_bench_snap describe render F-1) the row for F-1 is built from the
+// attribution captured at callback F-1, then the state of the replay frame rendered next is captured.
+// Markers must be reported (OnMarker) while the replay processes frame F, i.e. before callback F.
+class BenchReplayRecorder
+{
+public:
+    struct Step
+    {
+        bool hasRow = false;
+        BenchReplayRow row;
+    };
+
+    void Start() { *this = BenchReplayRecorder{}; }
+
+    BenchSegMarkerKind OnMarker(const std::string& label)
+    {
+        std::string name;
+        const BenchSegMarkerKind kind = BenchParseSegmentMarker(label, name);
+        if (kind == BenchSegMarkerKind::Begin)
+        {
+            BenchReplaySegment s;
+            s.name = name;
+            segments_.push_back(std::move(s));
+            current_ = static_cast<int>(segments_.size()) - 1;
+        }
+        else if (kind == BenchSegMarkerKind::End)
+            current_ = -1;
+        if (!markerText_.empty())
+            markerText_ += '+';
+        markerText_ += label;
+        return kind;
+    }
+
+    // dtS/measuredFrame/snap: the previous render. cur: the replay frame that renders next.
+    Step OnCallback(float dtS, std::uint32_t measuredFrame, const BenchRenderSnapshot& snap, const BenchReplayFrameState& cur)
+    {
+        Step step = consume_(dtS, measuredFrame, snap, false);
+        pending_.valid = true;
+        pending_.active = cur.active;
+        pending_.flash = cur.flash;
+        pending_.playFrame = cur.playFrame;
+        pending_.replayFrame = cur.replayFrame;
+        pending_.seg = cur.active && !cur.flash ? current_ : -1;
+        pending_.segName = pending_.seg >= 0 ? segments_[static_cast<size_t>(pending_.seg)].name : std::string();
+        pending_.marker = markerText_;
+        markerText_.clear();
+        return step;
+    }
+
+    // The last rendered frame (replay finishing): dtS is measured at the end of its present,
+    // snap/renderedFrame are that frame's own. Consumes the pending attribution.
+    Step OnLastFrame(float dtS, std::uint32_t renderedFrame, const BenchRenderSnapshot& snap)
+    {
+        return consume_(dtS, renderedFrame, snap, true);
+    }
+
+    const std::vector<BenchReplaySegment>& segments() const { return segments_; }
+    size_t rows() const { return rows_; }
+    size_t countedRows() const { return countedRows_; }
+    bool hasPending() const { return pending_.valid; }
+
+private:
+    struct Pending
+    {
+        bool valid = false;
+        bool active = false;
+        bool flash = false;
+        int seg = -1;
+        int playFrame = -1;
+        std::uint32_t replayFrame = 0;
+        std::string segName;
+        std::string marker;
+    };
+
+    Step consume_(float dtS, std::uint32_t renderedFrame, const BenchRenderSnapshot& snap, bool last)
+    {
+        Step step;
+        if (!pending_.valid)
+            return step;
+        const Pending p = pending_;
+        pending_.valid = false;
+
+        const bool snapOk = snap.frame == renderedFrame;
+        const bool dtValid = std::isfinite(dtS) && dtS > 0.f;
+        const float ms = dtValid ? dtS * 1000.f : 0.f;
+        const bool counted = BenchReplayFrameCounted(p.seg >= 0, p.active, p.flash, snapOk, dtValid);
+
+        BenchReplayRow& r = step.row;
+        step.hasRow = true;
+        r.seg = p.seg;
+        r.segName = p.segName;
+        r.marker = p.marker;
+        r.replayFrame = p.replayFrame;
+        r.playFrame = p.playFrame;
+        r.flash = p.flash;
+        r.frameMs = ms;
+        r.snapOk = snapOk;
+        // A snapshot written by another frame says nothing about this one: report it as absent.
+        if (snapOk)
+        {
+            r.pip = snap.pipCvar;
+            r.zoomed = snap.zoomed;
+            r.aimed = BenchFrameAimed(snap.zoomed, snap.pipCvar, snap.aimK);
+            r.aimK = snap.aimK;
+            r.pipRan = snap.ran;
+            r.pipCpuMs = snap.cpuMs;
+            r.pipFov = snap.fov;
+        }
+        r.counted = counted;
+        r.lastSample = last;
+        r.tMs = static_cast<float>(p.seg >= 0 ? segments_[static_cast<size_t>(p.seg)].elapsedMs : totalMs_);
+
+        if (dtValid)
+        {
+            totalMs_ += ms;
+            if (p.seg >= 0)
+                segments_[static_cast<size_t>(p.seg)].elapsedMs += ms;
+        }
+        if (p.seg >= 0)
+        {
+            BenchReplaySegment& s = segments_[static_cast<size_t>(p.seg)];
+            if (counted)
+            {
+                s.frameMs.push_back(ms);
+                s.pipCpuMs.push_back(r.pipCpuMs);
+                if (r.aimed)
+                    ++s.aimedFrames;
+                if (r.pipRan)
+                    ++s.pipRanFrames;
+            }
+            else
+                ++s.discarded;
+        }
+        ++rows_;
+        if (counted)
+            ++countedRows_;
+        return step;
+    }
+
+    std::vector<BenchReplaySegment> segments_;
+    int current_ = -1;
+    std::string markerText_;
+    Pending pending_;
+    double totalMs_ = 0.0;
+    size_t rows_ = 0;
+    size_t countedRows_ = 0;
+};
 // ---------------------------------------------------------------------------------------------
 // PiP omni-face culling (r_3dss_pip_opt_light_faces, render_lights_shadowed)
 // ---------------------------------------------------------------------------------------------
