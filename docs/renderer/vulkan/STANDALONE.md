@@ -35,7 +35,7 @@ Both live blocks used the shared wrapper, checked for existing graphics processe
 
 The [unchanged probe](../../../tools/vulkan_research/depth.cpp) requires Vulkan 1.3, geometry shaders and dynamic rendering. Reflected set 0 bindings for VS, GS and PS were 0, 772 and 1028. The GS and PS PiP parameters were at offsets 144 and 0. With Khronos validation and sync requested, the RTX 3090 (617.42) and integrated Radeon (2.0.353) each wrote 1024, 1024, 0, 0, 984 and 0 pixels across the six cases. All 12,288 depth/stencil pairs matched, with zero validation errors. The three queried external D3D texture/resource formats required dedicated imports on both devices. Both reported importable D3D12 timeline fences. No interoperability transfer was attempted.
 
-Debug WARP passed 5/5, including eight reference repetitions and all four [fault assertions](../../../tools/renderer_research/reference11/assert_fault.cmake). The [indexed Vulkan fixture](../../../tools/renderer_research/nativevk/) explicitly enabled synchronization validation. On the RTX 3090 it completed eight repetitions of two frames, 48 indexed passes and 48 unsupported-material skips on one graphics queue. The shared CPU oracle accepted all readbacks and main color survived PiP. No validation diagnostics appeared. This covers the positive path only. Direct cross-backend readback comparison, deliberate Vulkan faults and in-flight descriptor/upload retirement remain open. No performance inference.
+Debug WARP passed 5/5, including eight reference repetitions and all four [fault assertions](../../../tools/renderer_research/reference11/assert_fault.cmake). The [indexed Vulkan fixture](../../../tools/renderer_research/nativevk/) explicitly enabled synchronization validation. On the RTX 3090 it completed eight repetitions of two frames, 48 indexed passes and 48 unsupported-material skips on one graphics queue. The shared CPU oracle accepted all readbacks and main color survived PiP. No validation diagnostics appeared. This covers the positive path only. The follow-up below supersedes this serialized control. No performance inference.
 
 | Binary | SHA-256 |
 | --- | --- |
@@ -43,3 +43,42 @@ Debug WARP passed 5/5, including eight reference repetitions and all four [fault
 | reference11_replay | f84251858b5baf61a1942b2beec0ede551c54dad3a761f2e73de488624534186 |
 | reference11_faults | b1e2fcd9c623d23b59792fe6b06b44273526c369f47ddedeed81954c84c55362 |
 | nativevk_fixture | dcb5ef3b8f203aaf4989dd14a83f2e2b848c78189a56d97a2695f101b3cbb055 |
+
+## Phase 1B paired run
+
+At c83386656 with the per-test lock runner at 48c7fdbc7, repeat the build above and run the following from the repository root. The [runner](../../../tools/vulkan_research/run_fixture.ps1) checks the source fixture digest, creates fresh directories, captures binary hashes and releases the shared mutex after each active run and cleanup. Analysis runs outside the mutex.
+
+~~~powershell
+python -B tools/vulkan_research/test_compare_fixture.py
+pwsh -NoProfile -File tools/vulkan_research/run_fixture.ps1
+~~~
+
+Local evidence directory D:/Build/OGSR-vulkan-research/pair-20261212-195534. Same toolchain, fixture and RTX 3090 as above. The three shared CPU suites and the comparator suite passed 4/4 with Vulkan disabled. The comparator covers four cases including nonfinite depths, tolerated drift and malformed file sets. Debug WARP passed 5/5 again and exported the second of two repeats. Native Vulkan passed 128 batches, 256 frames, 768 pass submissions and the post-PiP main checks. Each batch queued six submissions before waiting. Synchronization validation was enabled and emitted no diagnostics. See [retirement design](ARCHITECTURE.md) and [limits](DECISIONS.md).
+
+The final pair matched in all 57,344 attachment pixels across 14 files. Maximum absolute depth error was zero on all six depth images. Concatenating the raw files in lexicographic filename order produced SHA-256 `95a336bf4ebaa50920284af560831dbcd14fcfbaab404c0c66c0f0128b5a9768` independently on both sides. Every earlier batch passed the CPU oracle. No performance measurement was taken.
+
+| Input | SHA-256 |
+| --- | --- |
+| example.fixture | 43a0f359a2e229d0f1ed44c75d86ce233c3ae3c595019657c1aa1e044e445185 |
+| reference11_replay.exe | c37c3f180d8ba7068e127d229d8db6fda8d649b59fd9d426cbc77f053a677dae |
+| nativevk_fixture.exe | 0f598f7d511eae34e977802b16517adf9bc52630a9adcde60a7802ffa9f9450f |
+| fixture.vert.spv | 6c8f17403866344e5d1ea9bf382deb0c1bd28f52ca06f022a292f0fbe067c379 |
+| fixture.frag.spv | f4fcd86b5ace99695e67131c3cc8700b253a224a25ae4799cb3887b4cc6554ff |
+
+### Negative controls
+
+Each process returned 1 with the expected diagnostic and no validation messages. An unknown fault or an unrelated startup failure would fail the runner.
+
+| Injection | Observed rejection |
+| --- | --- |
+| Issue skipped draw with nearer depth | Main fallback mismatch and frame 0 main pixel (8,16) |
+| Route PiP to main color | Main color lost after PiP |
+| Reverse viewport after the separate eight-row shift | Shadow and main (8,16), PiP (32,16). Correct shifted orientation passed twice. |
+| Change color, ID or depth separately | Three independent frame 0 main pixel (8,16) failures |
+| Bind main constants for PiP | Frame 0 PiP pixel (8,16) |
+| Unknown permutation or absent mesh | Separate shader and mesh lookup failures before issue |
+| Swap observed main and PiP records | Pass 1 order mismatch |
+| Drop each view's previous frame separately | Frame 1 main and PiP history mismatches respectively |
+| Request occupied descriptor or upload in batch two | Two distinct pre-write retirement errors while earlier submissions were unretired |
+
+The last four rows exercise host-side checks. No invalid Vulkan commands were submitted deliberately. This does not test temporal accumulation, GPU execution order across queues, or actual game materials.

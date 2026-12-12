@@ -25,4 +25,4 @@ Append a dated entry for each review, including a clean review or an unavailable
 
 ## Findings log
 
-No external findings yet. First planned review covers the completed standalone gate and the stationary baseline together. No review credit has been awarded.
+12 December 2026 · Requested a read-only review from Antigravity gemini-4-neon at medium thought level, base 712683f1d through 48c7fdbc7. Scope covers the stationary workload and standalone gate, including false positives in draw, order, history and lifetime controls. Pending at checkpoint preparation. No review credit has been awarded.

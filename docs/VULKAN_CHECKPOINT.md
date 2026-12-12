@@ -6,6 +6,12 @@
 
 [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md#task-outcomes-through-1ed11743a) · [Independent reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md)
 
+## Phase 1B complete · 12 of 32 milestones
+
+Implementation c83386656 and runner 48c7fdbc7. [Paired results](renderer/vulkan/STANDALONE.md#phase-1b-paired-run) cover 128 two-frame batches under synchronization validation, 14 identical WARP and Vulkan attachments, 14 detected faults, five reference tests and four CPU suites. This is indexed offscreen rendering on the RTX 3090. No game launch, temporal image history or speed claim. Release the shared lock after each active test and cleanup. Reacquire for each later run.
+
+Next adopt the published DX12 frozen format, audit the producer and repeat the detached D3D11 comparison. [Offline handoff preflight](renderer/vulkan/HANDOFF.md) reproduced the issue ledger on a D: copy. Two shader cache names have identical VS payloads and different preprocessing checksums. Capture the selected source association for cache hits and misses. Keep the original archive as an independent control. No Phase 2 credit yet.
+
 ## Phase 1A complete · 11 of 32 milestones
 
 ### Stationary workload

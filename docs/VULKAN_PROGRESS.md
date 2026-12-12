@@ -6,9 +6,9 @@
 
 ![Vulkan milestone chart](renderer/vulkan/progress.svg)
 
-**Next up · Phase 1B** — Compare Vulkan and reference11 readbacks directly, inject faults and exercise multiple frames in flight.
+**Next up · Phase 2** — Adopt the frozen DX12 draw, reproduce it in detached D3D11 and disambiguate shader provenance.
 
-Seven R4 launch ledgers reconciled. Both adapters passed depth and stencil. The indexed Vulkan fixture passed eight repetitions on the RTX 3090. No Vulkan game run yet.
+All 14 attachments matched WARP. The RTX 3090 passed 128 two-frame batches and all 14 fault controls. Two source candidates share identical vertex bytecode. No Vulkan game run yet.
 
 [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md) · [Reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md) · [Stationary workload](VULKAN_CHECKPOINT.md#stationary-workload) · [Timing](renderer/vulkan/TIMING.md) · [GPU results](renderer/vulkan/STANDALONE.md) · [Fixture contract](renderer/vulkan/CONTRACT.md) · [CPU tests](renderer/vulkan/CPU_TESTS.md) · [Shader sweep](renderer/vulkan/SHADERS.md)
 
@@ -41,7 +41,7 @@ Establish native Vulkan correctness on known inputs.
 - [x] Reproduce the sweep and classify failures with DXC HLSL 2018 and SPIR-V validation.
 - [x] Recheck adapter features and depth/stencil probe under synchronization validation.
 - [x] Draw the shared indexed fixture on one graphics queue across two views and frames.
-- [ ] Match reference11 readbacks, detect order/history faults and stress descriptor and upload retirement.
+- [x] Match reference11 readbacks, detect order/history faults and stress descriptor and upload retirement.
 
 ### 2 · Identical inputs
 

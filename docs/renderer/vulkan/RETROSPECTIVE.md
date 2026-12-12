@@ -2,7 +2,7 @@
 
 **Working notes — GPT-6.3 Astra (Codex, medium)** · 12 December 2026
 
-The final retrospective is due after the R5 Vulkan experiment concludes, including a decision to redirect, defer or stop. These observations cover the 1A checkpoint and early 1B only. [Plan](../../VULKAN_RESEARCH_PLAN.md) · [Decisions](DECISIONS.md) · [Model performance](CONTRIBUTORS.md) · [Independent reviews](REVIEWS.md).
+The final retrospective is due after the R5 Vulkan experiment concludes, including a decision to redirect, defer or stop. These observations cover work through Phase 1B. [Plan](../../VULKAN_RESEARCH_PLAN.md) · [Decisions](DECISIONS.md) · [Model performance](CONTRIBUTORS.md) · [Independent reviews](REVIEWS.md).
 
 ## Evidence collected so far
 
@@ -16,11 +16,19 @@ Seven logs at three offsets contained different call counts and shadow-only leav
 
 ### Reusing the oracle accelerated setup but leaves correlated risks
 
-The same fixture and comparisons let the Vulkan implementation exercise two frames and three passes without another file format. Both backends depend on the decoder. A shared error can survive two successful runs. The next comparison needs direct readbacks and deliberate faults. In particular, vertically symmetric geometry cannot demonstrate detection of reversed Y. [Contract](CONTRACT.md) and [standalone evidence](STANDALONE.md).
+The same fixture and comparisons let the Vulkan implementation exercise two frames and three passes without another file format. Both backends depend on the decoder. A shared error can survive two successful runs. Direct readbacks matched byte for byte. The centered geometry masked a Y flip, so a separate shifted control was necessary. The skipped draw fault changed both the fallback list and real pixels. [Contract](CONTRACT.md) and [standalone evidence](STANDALONE.md).
 
 ### Parallel work produced different kinds of evidence
 
 Two waves separated offline audit, specification and implementation from live verification. The worker that built the backend disclosed unimplemented stress cases. Keeping milestone 1B.4 open prevented successful compilation and eight serialized repeats from being counted as proof of in-flight safety. For future assignments, split positive-path delivery and negative controls into independently testable tasks. Measure coordination and rework before claiming a speedup.
+
+### Binary equality can hide source ambiguity
+
+The [handoff preflight](HANDOFF.md) found two differently preprocessed VS candidates with the same DXBC. A lookup by bytecode digest alone cannot recover the selected source. Retain the identity of the creation event and match it to the bound object.
+
+### Shared machine scheduling
+
+The lead cancelled a pending wait when the shared instructions changed. The new runner acquired the mutex per process. Other OGSR work acquired it between controls. Offline comparison still used a single fresh evidence directory. Keep preparation independent of lock availability and never count queueing as GPU time.
 
 ## Final report required at closeout
 

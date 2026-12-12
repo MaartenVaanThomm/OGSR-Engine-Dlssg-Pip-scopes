@@ -28,6 +28,16 @@ Two waves of three Codex workers ran alongside the lead. Each row describes one 
 | Backend implementer · GPT-6.1 Terra medium | [Indexed Vulkan fixture](../../../tools/renderer_research/nativevk/) compiled. Integrated result passed eight repetitions under synchronization validation. | Partial delivery. The worker disclosed serialized submissions and missing faults. Lead formatted the code and moved the error check past teardown. Direct comparison and retirement stress remain open. |
 | Lead · GPT-6.3 Astra medium | Integrated both waves, found three content mismatches, reconciled seven ledgers, ran locked controls and verified both dashboards. [Checkpoint](../../VULKAN_CHECKPOINT.md). | The initial content copy required correction. The first fixture run establishes only a positive path. Independent external review is pending. |
 
+## Phase 1B completion · 12 December 2026
+
+Two parallel Codex assignments shared a 14-file format agreed before the work. Both were accepted on first integration at c83386656. No worker ran graphics tests. Elapsed worker time and cost were unavailable.
+
+| Model and role | Result and verification | Limits and corrections |
+| --- | --- | --- |
+| gpt-6.1-terra low · WARP export | Reference11 argument handling and shared dump writer compiled and produced all 14 files. | Lead built and exercised the code. No worker build claim. |
+| gpt-6.1-terra low · offline comparator | Four CPU cases passed independently and under CTest. The paired run returned zero mismatches. | Lead registered the suite and independently checked concatenated hashes. |
+| gpt-6.3-astra medium · Vulkan implementation and integration | Submission slots, rotated backing storage, shared export, translated probe, fault controls and locked validation. [Evidence](STANDALONE.md#phase-1b-paired-run). | Reworked the grouped runner at 48c7fdbc7 after the lock rule changed. The original waiter was cancelled before it ran. Lifetime guards detect host misuse before Vulkan writes. |
+
 ### How to extend this record
 
 For each substantial task record the phase, date, exact model ID and effort when available, provider, role, assigned scope, delivered revision, test commands or evidence, first acceptance result, retries, corrections by others and remaining risk. Record reviewer findings separately from author work and credit the person or model that verified the fix. Preserve unsuccessful tasks, unavailable providers and abandoned approaches.
