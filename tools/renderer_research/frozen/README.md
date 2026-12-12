@@ -279,3 +279,22 @@ fixed. A pass establishes compatibility on that input. It cannot show
 that a new live launch takes the same path. Do not mix substitution
 reports with unchanged replay evidence. Poison and skip tests require
 a separate invocation without substitution.
+
+### Reproduce the precision variant
+
+Use `python -B tools/renderer_research/frozen/lens_precision.py E:/Build/new-lens-overlay`
+from the research root. The output directory must be new. It contains only
+the three modified reticle sources. Use a disposable install with matching
+source contents, save all three originals, install the overlay before
+launch and restore the originals on exit. Verify hashes against the
+[exposure manifest](../../../docs/renderer/evidence/2026-12-12-exposure.csv).
+Do not distribute captures. Keep the unmodified game as a separate control.
+
+Use the same linked lens selection at ordinal 2 with `OGSR_LENS_DUP=probe`.
+Require the linked producer identity and validate the probe records. Run both
+detached tools with `--source <producer> --slot 5 --linked-colour`. Check
+skipped consumption and poisoned producer separately. These runs compare
+each replay with the corresponding modified game capture, never the old
+game reference. Only use `--lens-ps` for a PS-only experiment with the
+original upstream shaders. The combined overlay deliberately changes the
+vertex and geometry stages too.

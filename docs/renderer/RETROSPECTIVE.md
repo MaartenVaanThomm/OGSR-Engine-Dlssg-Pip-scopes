@@ -2,7 +2,7 @@
 
 **Working evidence log · 12 December 2026 · GPT-6.3 Astra (OpenAI Codex)**
 
-The [research plan](../DX12_RESEARCH_PLAN.md#r5-retrospective-and-engineering-handoff) requires the full report after Phase 5, including a decision to defer or stop. The notes below cover work through the second Phase 3 milestone. R5 game performance, the production decision and the value of the full AI effort remain open.
+The [research plan](../DX12_RESEARCH_PLAN.md#r5-retrospective-and-engineering-handoff) requires the full report after Phase 5, including a decision to defer or stop. The notes below cover work through the Phase 3 image tests. R5 game performance, the production decision and the value of the full AI effort remain open.
 
 ## What to preserve during development
 
@@ -110,6 +110,23 @@ that both the test and parser shared. Comparing the implementation against
 the producer caught the error. The fixture now enumerates the independent
 sequence and tests rejection when the VS line is missing. In future, use
 producer output or a separately written example for each handoff.
+
+## Phase 3 · Keep the original frame
+
+A new launch with a different way to sample the exposure texture passed
+at offset 319. Substituting that exact shader on the original failed
+frame reproduced the 18-step error on both APIs. The live game had
+changed between launches. A replay offset alone cannot control those
+inputs. Archive the failing frame before editing shaders, keep the same
+reference image, and check the candidate on that frame as well as a fresh
+capture. Separate identical mismatch counts from identical locations
+and pixel values. Here an image hash confirmed that four substitutions
+produced exactly the same bytes.
+
+For shared depth, the readback immediately after the clear matters.
+A later draw can hide a missed clear by replacing the affected pixels.
+Both omission controls failed at the intermediate check, before the
+second draw could change the evidence.
 
 ## Starting follow-up register
 

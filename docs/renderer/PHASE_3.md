@@ -440,3 +440,93 @@ Main D3D12 velocity differed by at most 0.000611 pixel per component.
 The two stale controls at the switch exceeded the limit on 953,993 and
 953,380 pixels. All reported pairs are independent captures. Replaying
 these selected opaque draws does not independently reconstruct DLAA.
+
+### Isolating the exposure input
+
+On frame 1139 the [age probe](../../tools/renderer_research/overlap/DUPLICATE.md)
+selected the 87,008-byte pixel shader from the 3dss_reticle.ps cache entry.
+Its reflection names t2 as s_tonemap. The resource is a one-pixel R32_FLOAT
+texture. The shader loads texel zero. Only the t2 replacement among t0–t4
+changed output. All four live controls agreed. Every variant changed 215,302
+pixels from the starting image.
+
+Three different substitutions produced the **same 318 differing pixels and
+375 differing bytes**. These were an unused shader made at load time, a
+shader made immediately before the draw, and the original shader with a
+reconstructed t2. The interleaved actual and game dumps from those three
+tests and the detached D3D11 lens all hash to
+`97dce7fd6f617c75d18419a92c07c745bf377205b1686f30442088e6de8ab8c0`.
+Creation time alone does not explain the difference. This experiment
+cannot distinguish driver specialization from other implementation details.
+
+The linked D3D12 lens differed from the game at 8,284 pixels. Of these,
+273 locations also differed in D3D11 and 259 had identical differing
+values. Both APIs had exactly one component over the limit, blue at
+(1301, 728), actual binary16 bits 9707 versus original 9689 in decimal.
+Both fail [decision 0015](decisions/0015-linked-colour.md).
+
+On frame 1149 a disposable override changed the return type of main to
+`precise float4`. Disassembly confirmed precise instructions. All six
+live controls and both detached D3D11 passes matched exactly. D3D12
+reached 178 steps on blue at (1046, 738). Reject that override. This
+was a different launch, so the two images cannot measure a visual change
+caused solely by the qualifier.
+
+### Full-size shared depth on the moving pairs
+
+The [depth reuse mode](../../tools/renderer_research/frozen/README.md#reuse-full-resolution-depth-across-views)
+in `3c3045ca8` verifies the initial clear bytes before submission. The
+first PiP draw writes the same D24S8 allocation subsequently bound for
+main. Between them a full clear resets depth to 1 and stencil to 0.
+A copy records the reset before main can overwrite evidence of stale data.
+
+| Frames | Pixels reset in each frame | Wrong bytes without clear on first frame |
+|---|---:|---:|
+| 921–922, natural exit | 72,282 and 588,834 | 288,585 |
+| 1027–1028, controlled entry | 619,476 and 78,476 | 2,473,146 |
+
+All four reset images matched the game across 3,686,400 pixels. All PiP
+outputs were exact and the main outputs passed the moving profile.
+Both fault runs failed after fence 1, before the main submission. The
+motion ledgers were checked again. The debug layer warned about the two
+trimmed PiP outputs. Supplying the typed optimized clear value removed
+the initial clear performance warning. This checks allocation reuse in
+the replay. It does not show that the game uses the same physical
+allocation, or reproduce the rest of either view.
+
+### Comparing lens precision variants
+
+The [capture ledger](evidence/2026-12-12-exposure.csv) records the shader
+hashes, unmodified content identity, run inputs, archives and replay reports.
+The table shows peak binary16 component distances from the game at offsets
+64, 192 and 319 in that order. Each column uses the same archived inputs
+for both APIs. The original decision 0015 limits apply throughout.
+
+| Variant | D3D11 lens | D3D12 lens | Conclusion |
+|---|---|---|---|
+| Sample exposure at the centre, point sampler and explicit LOD 0 | 18 / 5 / 5 | 1657 / 175 / 5 | Fails |
+| Precise reticle texture coordinates only | 1 / 1 / 0 | 5 / 170 / 175 | Fails |
+| Precise coordinates and precise clip, world and view position outputs in VS and GS | 1 / 1 / 1 | 1 / 1 / 1 | Passes for this variant |
+
+Using the original game PiP texture directly instead of the D3D12 producer
+gave the same peak distances for the first two rows. On the first row at
+64 the absolute green error reached 0.107788 at (1108, 665). Changing
+exposure sampling alone is insufficient. The offsets select replay time,
+not identical camera or shader inputs between launches.
+
+The [substitution control](../../tools/renderer_research/frozen/README.md#same-frame-lens-shader-substitution)
+kept frame 1139 fixed. Both alternate pixel shaders passed the reflection
+and signature checks. Exposure sampling still produced a peak of 18 steps
+on both APIs. The coordinate-only substitution also peaked at 18, with a
+new green error of 0.002197 at (1248, 776). Neither is a drop-in fix.
+
+The [combined variant](../../tools/renderer_research/frozen/README.md#reproduce-the-precision-variant)
+uses seven precise declarations across three shader stages. All linked
+producer passes and lens passes met the original thresholds on both APIs
+in the three test launches. In the 319 capture the D3D12 producer and
+lens differed on 516 and 301 pixels respectively. The debug layer warned
+about the deliberately absent depth view. The skip and poison controls
+failed at the consumer on both APIs. D3D12 repeated this pair 32 times,
+retiring 64 submissions. This experiment does not isolate a particular
+compiler optimization. It does not show that the modified game and the
+unmodified game are visually interchangeable. The overlay stays opt-in.

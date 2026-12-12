@@ -107,3 +107,6 @@ The owner requested an extensive retrospective after R5. OpenAI Codex GPT-6.3 As
 | `a430bfa84`, `a6f7fbd7e` | OpenAI Codex GPT-6.1 Terra medium | Added same-device retirement stress, PSO timings and per-iteration memory observations. |
 | `ab6964c3b` and Phase 3 probes | OpenAI Codex GPT-6.3 Astra | Moved the tracker to its own Pages site, designed the controls, tested device flags, built and ran the probes and moving replays, and checked archived evidence. |
 | `482cacbcc` | OpenAI Codex GPT-6.1 Terra low | Matched the SVG milestone order to the live checklist for out-of-order completion. |
+| `8678cc2fe`, `30a785b35` | OpenAI Codex GPT-6.3 Astra | Tested shader creation time and individual exposure inputs, added colour dumps and validated the ordered logs. |
+| `3c3045ca8`, `45421ac65` | OpenAI Codex GPT-6.3 Astra | Reused full-size depth, tested missing clears and added same-frame shader substitution and interface checks. |
+| `3b991df93`, `ae5831a31` and the precision overlay | OpenAI Codex GPT-6.3 Astra | Checked consumed vertex streams, corrected a local name collision, generated the precision variant and measured the original and modified profiles separately. |
