@@ -6,7 +6,7 @@
 
 **Next up · Phase 1A** — Awaiting PiP baseline acceptance. Reserve the game and GPU with the PiP owner, pin the harness and run the [stationary D3D11 A/A control](DX12_CHECKPOINT.md#resume) to measure repeatability.
 
-The standalone renderer passed synthetic tests on WARP and an RTX 3090. There is no playable DX12 game build or measured game speedup yet.
+The first runnable DX12 build is planned for [optional Phase 4B, milestone 3](DX12_RESEARCH_PLAN.md#4b-optional-in-engine-trial). If approved, it will run one complete scene in the engine. Phase 5 decides whether to fund a full game build. So far, only standalone synthetic tests have passed on WARP and an RTX 3090. Game performance remains unmeasured.
 
 [GPU timing checks](DX12_CHECKPOINT.md#phase-1a-interval-validation) [Slow PiP views](renderer/PHASE_1A.md#slow-pip-views-in-the-historical-control) [22/22 tests passed](DX12_CHECKPOINT.md#offline-tool-review) [1,024 frames on RTX 3090](DX12_CHECKPOINT.md#d3d12-hardware-replay-at-698bd4cc9)
 
@@ -58,11 +58,11 @@ Each required phase has four equally weighted milestones. Overall progress count
 - [ ] Validate D3D12 indirect draws against the same reference.
 - [ ] [Compare density limits and quality across all views](DX12_RESEARCH_PLAN.md#4-test-the-gpu-driven-design).
 
-### 4B · In-engine trial
+### 4B · First runnable build
 
 - [ ] [Scope one complete scene](DX12_RESEARCH_PLAN.md#4b-optional-in-engine-trial) and approve the optional trial.
 - [ ] Implement startup selection and presentation.
-- [ ] Integrate the scene and verify visual parity and lifecycle events.
+- [ ] Run one complete scene in the engine with DX12. Check visual parity, loading, resize, Alt+Tab and shutdown.
 - [ ] Measure paired runs in the engine.
 
 ### 5 · Production decision
