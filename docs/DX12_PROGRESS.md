@@ -4,11 +4,11 @@
 
 ![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
-**Next up · Phase 1A** — Align captures to counted frames. After PiP acceptance, run the [stationary D3D11 A/A control](DX12_CHECKPOINT.md#resume) and measure instrumentation overhead.
+**Next up · Phase 1A** — Trace sun-task completion and cascade playback against GPU queue activity. Repeat the [stationary controls](renderer/PHASE_1A.md#repeated-control-experiment) on the accepted PiP build.
 
-Two provisional R4 runs verified paired depth-copy accounting and 1,508 opaque draw submissions during warm-up. Performance remains open. The first runnable R5 game build is required at [Phase 4B, milestone 3](DX12_RESEARCH_PLAN.md#4b-first-runnable-build).
+Across five provisional measurements, the sun interval covered a median 96.64% of the PiP gap. The split between GPU work and idle time remains open. The first runnable R5 game build is required at [Phase 4B, milestone 3](DX12_RESEARCH_PLAN.md#4b-first-runnable-build).
 
-[Live draw capture](renderer/PHASE_1A.md#live-opaque-draw-capture) [256 paired frames](renderer/PHASE_1A.md#provisional-r4-smoke-run) [31/31 research tests](DX12_CHECKPOINT.md#provisional-live-r4-capture) [DX12 hardware replay](DX12_CHECKPOINT.md#d3d12-hardware-replay-at-698bd4cc9)
+[GPU breakdown](renderer/PHASE_1A.md#gpu-gap-breakdown) [20 control launches](renderer/PHASE_1A.md#repeated-control-experiment) [Counted draws](renderer/PHASE_1A.md#stationary-alignment-on-provisional-r4) [Verification](DX12_CHECKPOINT.md#counted-stationary-profiling-campaign)
 
 ## How to read the chart
 

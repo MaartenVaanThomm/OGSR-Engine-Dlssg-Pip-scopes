@@ -181,6 +181,17 @@ The owner authorized isolated hooks and stationary runs while PiP visual accepta
 
 This advances capture coverage to 2/4 profiling milestones and 10/32 overall. No performance comparison or R5 game build is available.
 
+## Counted stationary profiling campaign
+
+The [provisional branch](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/233646087/docs/R4_CAPTURE.md) completed 36 serial game launches in the disposable install. The game and GPU are released. The original PiP checkout and its installs were left untouched.
+
+- [Frame alignment](renderer/PHASE_1A.md#stationary-alignment-on-provisional-r4) now binds captures to actual counted play frames 314–569. The draw sample had 1,505 calls, 629 fallbacks and 212 matches among 213 eligible PiP draws.
+- [Five control blocks](renderer/PHASE_1A.md#repeated-control-experiment) showed substantial launch variation. Median PiP sun draw-task wait was 0.447 ms. Swap-chain wait and Present were measured separately.
+- [Five GPU pairs](renderer/PHASE_1A.md#gpu-gap-breakdown) located 96.64% of the PiP gap in the sun interval by median share. Extra timestamps and logging coincided with a median +0.042 ms frame difference. The cause of the elapsed interval remains open.
+- Release verification passed 131/131 engine tests, 19/19 CPU recorder tests, 6/6 WARP adapter cases and 31/31 research CTests, including 33 timing tests. The build retained C4756 warnings in physics code. See [contributors](renderer/CONTRIBUTORS.md) and [frame ownership](renderer/decisions/0008-stationary.md).
+
+The dashboard stays at 10/32, with 1A at 2/4. The unaccepted PiP baseline and missing queue evidence preclude closing the remaining milestones. There is no runnable R5 game yet. Phase 4B remains mandatory.
+
 ## Resume
 
-Align capture windows to counted replay frames and add independent scheduling and overhead checks in isolation. After PiP visual acceptance, pin the accepted revision, reserve the game and GPU again, qualify the [stationary D3D11 A/A control](DX12_RESEARCH_PLAN.md#renderer-autotests) and repeat the measurements. Resolve CPU joins, GPU intervals and presentation costs before selecting the next experiment. Request the first independent phase review at that decision.
+Reserve the game and adapter again before live work. In isolation, correlate sun-task enqueue and execution with each cascade's command-list finalization, playback and GPU queue activity. Check the optimization branch's visual acceptance before qualifying the [stationary D3D11 A/A control](DX12_RESEARCH_PLAN.md#renderer-autotests). Pin the accepted revision and measure dormant hook cost against an uninstrumented build. Repeat the matched controls and investigate why the additional markers perturb timing. Request the independent Phase 1A review when the critical path and workload decision are ready.

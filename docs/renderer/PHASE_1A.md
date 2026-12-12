@@ -178,3 +178,62 @@ The [CPU run record](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-s
 Present averaged 0.2059 ms with a p95 of 0.2443 ms per frame. The engine calls `HW.WaitOnSwapChain()` before frame limiting and Present. This first recording omitted both the earlier wait and frame limiting. It cannot measure end-to-end latency.
 
 The largest measured PiP call was `r_sun.sync()`. It can wait on calculation, wait on a draw task or render cascades inline, then flush deferred work. The separate GPU launch used a different binary and a different clock. Subtracting these CPU durations from the GPU gap would give a meaningless residual. Decompose the sun call before choosing a scheduling change. For the main view, measure when the static graph is submitted and when it actually runs relative to the wait. Keep worker execution, queue occupancy and presentation latency open until separately observed.
+
+## Repeated control experiment
+
+The [capture procedure](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/b105c5a12/docs/R4_CAPTURE.md#detailed-cpu-capture-and-repeated-controls) fixes the launch order. [Series validation](../../tools/renderer_research/timing/SERIES.md) and an independent calculation from the [20 archived input sets](evidence/2026-12-12-controls.csv) agreed. The CSV lists SHA-256 digests of the log, bench CSV, replay CSV and launch manifest. Original files remain local under `series-20261212153533`.
+
+All 20 launches used instrumentation revision `ed76788ab` on top of provisional R4, the same Release executable, profile, save and replay, and the same disposable installation. The log checks confirmed native D3D11, frame generation disabled, RTX 3090 and a 2560×1440 scope target. Windows reported NVIDIA driver 32.0.16.1742. V-sync and the frame cap were off. No builds ran alongside the series. These controls do not establish uniform CPU scheduling, clocks, shader cache state or image equivalence.
+
+The unit of replication is one launch. Each block contains two alignment-only controls A and B, one GPU query launch Q and one detailed CPU launch D. Each launch contributed 400 counted frames, with the same 256 offsets measured in each. The first four blocks balanced position. The fifth used AQBD. The initial smoke runs are excluded.
+
+| Mean frame time over matched offsets (ms) | A | B | Q | D |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 7.8764 | 7.7452 | 8.1093 | 8.1312 |
+| 2 | 7.9016 | 8.0890 | 7.8312 | 8.1178 |
+| 3 | 8.3187 | 8.1343 | 8.1737 | 7.8716 |
+| 4 | 7.9463 | 8.2267 | 8.1443 | 8.1826 |
+| 5 | 8.2289 | 8.1343 | 8.1795 | 8.1459 |
+
+| Within-block difference (ms) | Median mean difference | Range of mean differences | Median p95 difference | Median full-segment mean difference |
+| --- | ---: | ---: | ---: | ---: |
+| B − A | −0.0946 | −0.1844 to +0.2804 | −0.0011 | −0.0894 |
+| Q − mean(A,B) | −0.0021 | −0.1641 to +0.2985 | +0.0047 | −0.0036 |
+| D − mean(A,B) | +0.0961 | −0.3549 to +0.3204 | −0.0572 | +0.0793 |
+
+Both instrumentation differences changed sign. The data cannot resolve a small fixed cost. The single earlier +0.433 ms observation did not repeat consistently. Control 3A had a matched p99 of 11.8469 ms and remains in the sample. The comparison includes shared hook and alignment costs on both sides. A definitive A/A qualification still requires the accepted build and an uninstrumented comparison.
+
+Across five D launches the median of per-launch mean PiP sun sync times was 0.5550 ms. The draw-task wait alone ranged from 0.4288 to 0.4595 ms. Main static wait ranged from 0.4748 to 0.4891 ms. The separate swap-chain wait ranged from 2.5582 to 2.9659 ms, while Present ranged from 0.1812 to 0.1972 ms. Every measured sun sync took the draw-task path. The Q launches placed the PiP G-buffer-to-lights interval between 0.6638 and 0.7730 ms. These are separate observations. They cannot establish that the GPU was idle while the CPU waited.
+
+## GPU gap breakdown
+
+**The sun interval accounted for a median 96.64% of the PiP gap across five launches.** The range was 96.56–96.92%. This locates elapsed time between the marker after rain and the marker after sun blending. It includes possible queue starvation and the playback of deferred work. It does not show that the shaders consumed that fraction of GPU capacity or that eliminating this time is feasible.
+
+The [instrumentation guide](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/233646087/docs/R4_CAPTURE.md#gpu-intervals-between-g-buffer-and-lights) describes the seven additional timestamp boundaries. The [archive hashes](evidence/2026-12-12-gaps.csv) identify the original files in `gaps-20261212154232`. The engine was rebuilt at `5e5998adc`. All 11 launches used this same binary, driver and stationary input. Exclude the initial detailed warmup 0g. Alternate ordinary queries Q and detailed queries G in the order QG, GQ, QG, GQ, QG.
+
+| Pair | Q mean frame ms | G mean frame ms | G − Q ms |
+| --- | ---: | ---: | ---: |
+| 1 | 8.0963 | 8.0987 | +0.0024 |
+| 2 | 8.1221 | 8.1483 | +0.0262 |
+| 3 | 7.8848 | 8.2092 | +0.3244 |
+| 4 | 8.1502 | 8.1925 | +0.0423 |
+| 5 | 7.8731 | 8.2270 | +0.3539 |
+
+The additional instrumentation coincided with slower matched frame times in all five pairs. The median difference was +0.0423 ms. Both large differences occurred with Q first. Seven extra timestamps per view and extra log output can affect scheduling. Treat this as a localization experiment. No correction was applied.
+
+The table reports median per-launch means in milliseconds. Each detailed launch contributed 256 pairs. All 2,560 detailed views reconciled to their original endpoints in integer ticks. The median of each component is computed separately, so the displayed rows need not sum to the median total. An optional interval may represent a skipped path or unresolved timestamp precision.
+
+| GPU interval | PiP | Main |
+| --- | ---: | ---: |
+| Light wait and occlusion preparation | <0.0001 | 0.0021 |
+| Second scene block | 0.0245 | 0.4393 |
+| Depth-copy decision and any copy | <0.0001 | 0.0743 |
+| Wallmarks | <0.0001 | 0.0072 |
+| Rain | <0.0001 | <0.0001 |
+| Sun through blend | 0.6981 | 0.9058 |
+| Emissive | <0.0001 | 0.0015 |
+| Tail to lights | <0.0001 | <0.0001 |
+| **Detailed gap** | **0.7228** | **1.4403** |
+| Ordinary query gap | 0.7202 | 1.4391 |
+
+The main sun interval accounted for a median 63.42% of its gap. The next experiment should correlate sun task scheduling, per-cascade command-list execution and queue occupancy in one launch. If the queue stays busy through playback, inspect the cascade workloads. If it drains before playback, investigate the worker completion and submission order first. The provisional measurements cannot decide between those cases. Repeat the controls after visual acceptance and before selecting the phase 2 workload.
