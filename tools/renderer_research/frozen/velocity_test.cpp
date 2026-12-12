@@ -45,4 +45,15 @@ int main()
     boundaries.add(subnormal, subnormal, 0, 0, 0, 2, 2);
     CHECK(boundaries.pixels == 4 && boundaries.differing == 3 && boundaries.aboveThreshold == 1);
 
+    VelocityStats policy;
+    policy.add(threshold, expected, 0, 0, 0, 2, 2, threshold);
+    CHECK(policy.aboveThreshold == 0 && policy.unchangedMismatch == 0);
+    policy.add(threshold, expected, 0, 0, 0, 2, 2, expected);
+    CHECK(policy.unchangedMismatch == 1);
+    policy.add(signedZero, expected, 0, 0, 0, 2, 2, expected);
+    CHECK(policy.unchangedMismatch == 2);
+    policy.add(above, expected, 0, 0, 0, 2, 2, above);
+    CHECK(policy.aboveThreshold == 1 && policy.unchangedMismatch == 2);
+    policy.add(nan, nan, 0, 0, 0, 2, 2, nan);
+    CHECK(policy.nonfinite == 1);
 }

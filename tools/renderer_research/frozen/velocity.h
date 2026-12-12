@@ -23,13 +23,13 @@ struct VelocitySample
 };
 struct VelocityStats
 {
-    size_t pixels{}, differing{}, nonfinite{}, signedZeroOnly{}, aboveThreshold{};
+    size_t pixels{}, differing{}, nonfinite{}, signedZeroOnly{}, aboveThreshold{}, unchangedMismatch{};
     double maxNdc[2]{}, maxPixels[2]{}, sumSquares[2]{}, sumNdcSquares[2]{};
     bool hasFirst{}, hasWorst{};
     VelocitySample first{}, worst{};
     double worstError{};
     void add(const unsigned char* actual, const unsigned char* expected, size_t subresource,
-        size_t x, size_t y, size_t width, size_t height)
+        size_t x, size_t y, size_t width, size_t height, const unsigned char* before = nullptr)
     {
         VelocitySample s{}; s.subresource = subresource; s.x = x; s.y = y;
         bool differs = false, zerosOnly = true, finite = true;
@@ -42,6 +42,8 @@ struct VelocityStats
             finite &= std::isfinite(s.actual[c]) && std::isfinite(s.expected[c]);
         }
         ++pixels;
+        if (before && differs && halfBits(before) == halfBits(expected) &&
+            halfBits(before + 2) == halfBits(expected + 2)) ++unchangedMismatch;
         if (differs) { ++differing; if (zerosOnly) ++signedZeroOnly; if (!hasFirst) { first = s; hasFirst = true; } }
         if (!finite) ++nonfinite;
         double score = 0;

@@ -54,7 +54,21 @@ bool debug(ID3D12InfoQueue* q) {
     for (UINT64 i = 0; i < q->GetNumStoredMessagesAllowedByRetrievalFilter(); ++i) { SIZE_T n = 0; check(q->GetMessage(i, nullptr, &n), "debug message size"); std::vector<char> storage(n); auto m = reinterpret_cast<D3D12_MESSAGE*>(storage.data()); check(q->GetMessage(i, m, &n), "debug message"); if (m->Severity <= D3D12_MESSAGE_SEVERITY_WARNING) { std::cerr << "D3D12 " << (m->Severity == D3D12_MESSAGE_SEVERITY_WARNING ? "warning: " : "error: ") << m->pDescription << '\n'; if (m->Severity != D3D12_MESSAGE_SEVERITY_WARNING) bad = true; } }
     return bad;
 }
-void run(const frozen::Draw& draw, bool skip, ID3D12Device* device) {
+void stationaryProfile(const frozen::Draw& d) {
+    require(d.view == 1 && d.ordinal != UINT_MAX && d.targets.size() == 4, "stationary velocity requires main opaque draw with four targets");
+    require(d.viewport.TopLeftX == 0 && d.viewport.TopLeftY == 0 && d.viewport.Width == 2560 && d.viewport.Height == 1440 && d.viewport.MinDepth == 0 && d.viewport.MaxDepth == 1, "stationary velocity requires full viewport");
+    const DXGI_FORMAT formats[] = {DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R16G16_FLOAT, DXGI_FORMAT_R8G8B8A8_UNORM};
+    auto texture = [](const frozen::Texture& t, DXGI_FORMAT format) {
+        const auto& x = t.desc;
+        return x.Width == 2560 && x.Height == 1440 && x.MipLevels == 1 && x.ArraySize == 1 && x.Format == format && x.SampleDesc.Count == 1 && x.SampleDesc.Quality == 0 && t.data.size() == 1;
+    };
+    for (size_t i = 0; i < 4; ++i) {
+        const auto& t = d.targets[i];
+        require(texture(t.before, formats[i]) && texture(t.after, formats[i]) && t.view.Format == formats[i] && t.view.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2D && t.view.Texture2D.MipSlice == 0, "stationary velocity target profile mismatch");
+    }
+    require(texture(d.depthBefore, DXGI_FORMAT_R24G8_TYPELESS) && texture(d.depthAfter, DXGI_FORMAT_R24G8_TYPELESS) && d.dsv.Format == DXGI_FORMAT_D24_UNORM_S8_UINT && d.dsv.ViewDimension == D3D11_DSV_DIMENSION_TEXTURE2D && d.dsv.Texture2D.MipSlice == 0 && d.dsv.Flags == 0, "stationary velocity depth profile mismatch");
+}
+void run(const frozen::Draw& draw, bool skip, bool stationaryVelocity, ID3D12Device* device) {
     geometry(draw); require(draw.targets.size() <= D3D12_SIMULTANEOUS_RENDER_TARGET_COUNT, "too many targets"); require(!draw.targets.empty() || !draw.depthBefore.data.empty(), "no outputs"); require(!draw.depthBefore.data.empty() || draw.depthAfter.data.empty(), "missing initial depth");
     ComPtr<ID3D12CommandQueue> queue; D3D12_COMMAND_QUEUE_DESC q{}; q.Type = D3D12_COMMAND_LIST_TYPE_DIRECT; check(device->CreateCommandQueue(&q, IID_PPV_ARGS(&queue)), "create queue");
     ComPtr<ID3D12CommandAllocator> allocator; check(device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&allocator)), "create allocator");
@@ -74,17 +88,23 @@ void run(const frozen::Draw& draw, bool skip, ID3D12Device* device) {
     if (!skip) list->DrawIndexedInstanced(draw.count, 1, draw.start, draw.base, 0);
     for (size_t i = 0; i < targets.size(); ++i) t.readback(targets[i].Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, draw.targets[i].before, draw.targets[i].after, "target " + std::to_string(i));
     if (depth) t.readback(depth.Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE, draw.depthBefore, draw.depthAfter, "depth");
-    check(list->Close(), "close command list"); ID3D12CommandList* lists[]{list.Get()}; queue->ExecuteCommandLists(1, lists); native12::retire(queue.Get(), fence.Get(), device, event.value, 1); t.compare();
+    check(list->Close(), "close command list"); ID3D12CommandList* lists[]{list.Get()}; queue->ExecuteCommandLists(1, lists); native12::retire(queue.Get(), fence.Get(), device, event.value, 1); t.compare(stationaryVelocity);
 }
 }
 int wmain(int argc, wchar_t** argv) {
-    if (argc < 2 || argc > 3 || (argc == 3 && std::wstring(argv[2]) != L"--skip-draw" && std::wstring(argv[2]) != L"--current-as-history")) { std::wcerr << L"usage: frozen12 <file> [--skip-draw | --current-as-history]\n"; return 2; }
+    bool skip = false, history = false, stationaryVelocity = false, valid = argc >= 2;
+    for (int i = 2; i < argc; ++i) {
+        const std::wstring arg = argv[i];
+        bool* flag = arg == L"--skip-draw" ? &skip : arg == L"--current-as-history" ? &history : arg == L"--stationary-velocity" ? &stationaryVelocity : nullptr;
+        if (!flag || *flag) valid = false; else *flag = true;
+    }
+    if (!valid || (skip && history)) { std::wcerr << L"usage: frozen12 <file> [--skip-draw | --current-as-history] [--stationary-velocity]\n"; return 2; }
     ComPtr<ID3D12InfoQueue> info; int result = 1;
     try {
-        auto draw = frozen::read(argv[1]); if (argc == 3 && std::wstring(argv[2]) == L"--current-as-history") frozen::current_as_history(draw); ComPtr<ID3D12Debug> layer; check(D3D12GetDebugInterface(IID_PPV_ARGS(&layer)), "D3D12 debug layer required"); layer->EnableDebugLayer();
+        auto draw = frozen::read(argv[1]); if (stationaryVelocity) stationaryProfile(draw); if (history) frozen::current_as_history(draw); ComPtr<ID3D12Debug> layer; check(D3D12GetDebugInterface(IID_PPV_ARGS(&layer)), "D3D12 debug layer required"); layer->EnableDebugLayer();
         ComPtr<IDXGIFactory4> factory; check(CreateDXGIFactory1(IID_PPV_ARGS(&factory)), "create DXGI factory"); ComPtr<IDXGIAdapter1> adapter; ComPtr<ID3D12Device> device;
         for (UINT i = 0;; ++i) { ComPtr<IDXGIAdapter1> candidate; HRESULT hr = factory->EnumAdapters1(i, &candidate); if (hr == DXGI_ERROR_NOT_FOUND) break; check(hr, "enumerate adapters"); DXGI_ADAPTER_DESC1 desc{}; check(candidate->GetDesc1(&desc), "adapter description"); if (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) continue; if (SUCCEEDED(D3D12CreateDevice(candidate.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device)))) { adapter = candidate; std::wcout << L"adapter: " << desc.Description << L'\n'; break; } }
-        require(device != nullptr, "no hardware D3D12 adapter"); check(device.As(&info), "D3D12 info queue required"); run(draw, argc == 3 && std::wstring(argv[2]) == L"--skip-draw", device.Get()); result = 0;
+        require(device != nullptr, "no hardware D3D12 adapter"); check(device.As(&info), "D3D12 info queue required"); run(draw, skip, stationaryVelocity, device.Get()); result = 0;
     } catch (const std::exception& e) { std::cerr << "replay failed: " << e.what() << '\n'; }
     if (info) try { if (debug(info.Get())) result = 1; } catch (const std::exception& e) { std::cerr << "debug queue failed: " << e.what() << '\n'; result = 1; }
     return result;

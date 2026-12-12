@@ -148,9 +148,10 @@ void Transfers::readback(ID3D12Resource* source, D3D12_RESOURCE_STATES current, 
     }
     transition(list, source, D3D12_RESOURCE_STATE_COPY_SOURCE, current);
 }
-void Transfers::compare()
+void Transfers::compare(bool stationaryVelocity)
 {
-    size_t totalChanged = 0, totalMismatch = 0;
+    size_t totalChanged = 0, totalMismatch = 0, exactMismatch = 0;
+    bool positionChanged = false, depthChanged = false, velocityAccepted = true;
     for (const auto& out : outputs)
     {
         unsigned char* mapped = nullptr; D3D12_RANGE range{0, static_cast<SIZE_T>(out.size)};
@@ -174,7 +175,7 @@ void Transfers::compare()
                         const auto mip = i % out.before.desc.MipLevels;
                         const size_t width = (std::max)(size_t(1), size_t(out.before.desc.Width) >> mip);
                         const size_t height = (std::max)(size_t(1), size_t(out.before.desc.Height) >> mip);
-                        velocityStats.add(row + x, expected + x, i, x / 4, y, width, height);
+                        velocityStats.add(row + x, expected + x, i, x / 4, y, width, height, initial + x);
                     }
                     bool differs = false;
                     for (size_t k = 0; k < unit; ++k)
@@ -193,7 +194,8 @@ void Transfers::compare()
             std::cout << std::scientific << std::setprecision(17)
                 << "  velocity pixels=" << v.pixels << " differing=" << v.differing
                 << " nonfinite=" << v.nonfinite << " signed-zero-only=" << v.signedZeroOnly
-                << " above-1/256-pixel=" << v.aboveThreshold << '\n'
+                << " above-1/256-pixel=" << v.aboveThreshold
+                << " unchanged-pixel-mismatches=" << v.unchangedMismatch << '\n'
                 << "  max abs NDC=(" << v.maxNdc[0] << ", " << v.maxNdc[1]
                 << ") pixels=(" << v.maxPixels[0] << ", " << v.maxPixels[1]
                 << ") RMS NDC=(" << std::sqrt(v.sumNdcSquares[0] / v.pixels) << ", "
@@ -209,8 +211,19 @@ void Transfers::compare()
             std::cout << std::defaultfloat;
         }
         totalChanged += changed; totalMismatch += mismatch;
+        if (stationaryVelocity && out.name == "target 2")
+            velocityAccepted = velocity && velocityStats.nonfinite == 0 && velocityStats.aboveThreshold == 0 && velocityStats.unchangedMismatch == 0;
+        else exactMismatch += mismatch;
+        if (out.name == "target 0") positionChanged = changed != 0;
+        if (out.name == "depth") depthChanged = changed != 0;
     }
-    require(totalMismatch == 0, "output mismatch");
+    if (stationaryVelocity)
+    {
+        std::cout << "stationary velocity tolerance: target 2 finite components, absolute error <= 1/256 pixel per component; unchanged pixels byte-exact; other outputs byte-exact. Total mismatched bytes=" << totalMismatch << ", exact-required mismatched bytes=" << exactMismatch << '\n';
+        require(exactMismatch == 0 && velocityAccepted, "stationary velocity output mismatch");
+        require(positionChanged && depthChanged, "stationary velocity requires changed position and depth pixels");
+    }
+    else require(totalMismatch == 0, "output mismatch");
     require(totalChanged != 0, "all outputs unchanged");
 }
 }
