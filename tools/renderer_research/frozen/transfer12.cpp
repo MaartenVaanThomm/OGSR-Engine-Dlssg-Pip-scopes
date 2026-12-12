@@ -1,9 +1,11 @@
 #include "transfer12.h"
 #include "depth_planes.h"
+#include "velocity.h"
 #include <algorithm>
 #include <climits>
 #include <cstring>
 #include <iostream>
+#include <iomanip>
 #include <limits>
 #include <stdexcept>
 
@@ -155,6 +157,8 @@ void Transfers::compare()
         check(out.buffer->Map(0, &range, reinterpret_cast<void**>(&mapped)), "map readback");
         size_t changed = 0, mismatch = 0; const size_t base = out.before.data.size();
         const bool ds = depth(out.before.desc.Format);
+        const bool velocity = out.before.desc.Format == DXGI_FORMAT_R16G16_FLOAT;
+        VelocityStats velocityStats;
         const size_t unit = out.before.desc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT ? 8 : 4;
         for (size_t i = 0; i < base; ++i)
             for (size_t y = 0; y < out.rows[i]; ++y)
@@ -165,6 +169,13 @@ void Transfers::compare()
                 const auto* expected = out.after.data[i].data() + y * size_t(out.rowBytes[i]);
                 for (size_t x = 0; x < out.rowBytes[i]; x += unit)
                 {
+                    if (velocity)
+                    {
+                        const auto mip = i % out.before.desc.MipLevels;
+                        const size_t width = (std::max)(size_t(1), size_t(out.before.desc.Width) >> mip);
+                        const size_t height = (std::max)(size_t(1), size_t(out.before.desc.Height) >> mip);
+                        velocityStats.add(row + x, expected + x, i, x / 4, y, width, height);
+                    }
                     bool differs = false;
                     for (size_t k = 0; k < unit; ++k)
                     {
@@ -176,6 +187,27 @@ void Transfers::compare()
             }
         D3D12_RANGE noWrite{0, 0}; out.buffer->Unmap(0, &noWrite);
         std::cout << out.name << ": changed pixels=" << changed << " mismatched bytes=" << mismatch << '\n';
+        if (velocity)
+        {
+            const auto& v = velocityStats;
+            std::cout << std::scientific << std::setprecision(17)
+                << "  velocity pixels=" << v.pixels << " differing=" << v.differing
+                << " nonfinite=" << v.nonfinite << " signed-zero-only=" << v.signedZeroOnly
+                << " above-1/256-pixel=" << v.aboveThreshold << '\n'
+                << "  max abs NDC=(" << v.maxNdc[0] << ", " << v.maxNdc[1]
+                << ") pixels=(" << v.maxPixels[0] << ", " << v.maxPixels[1]
+                << ") RMS NDC=(" << std::sqrt(v.sumNdcSquares[0] / v.pixels) << ", "
+                << std::sqrt(v.sumNdcSquares[1] / v.pixels) << ") pixels=(" << std::sqrt(v.sumSquares[0] / v.pixels) << ", "
+                << std::sqrt(v.sumSquares[1] / v.pixels) << ")\n";
+            const auto printSample = [](const char* label, const VelocitySample& s) {
+                std::cout << "  " << label << " subresource=" << s.subresource << " (" << s.x << ", " << s.y
+                    << ") actual=(" << s.actual[0] << ", " << s.actual[1] << ") expected=("
+                    << s.expected[0] << ", " << s.expected[1] << ")\n";
+            };
+            if (v.hasFirst) printSample("first difference", v.first);
+            if (v.hasWorst) printSample("worst", v.worst);
+            std::cout << std::defaultfloat;
+        }
         totalChanged += changed; totalMismatch += mismatch;
     }
     require(totalMismatch == 0, "output mismatch");
