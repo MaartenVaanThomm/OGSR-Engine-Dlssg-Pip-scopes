@@ -17,7 +17,7 @@ def fixture():
     first = first.replace('R4SNAP matrix P 3f800000', 'R4SNAP matrix P 40400000', 2)
     records = lambda f: f'R4FREEZE ok {f} 0 0 0 0 6\nR4FREEZE ok {f} 1 0 0 0 6\n'
     return ('R4MOTION begin 42\n' + records(42) + first + records(43)
-            + 'R4MOTION end 43\n' + second)
+            + second + 'R4MOTION end 43\n')
 
 
 def archives():
@@ -34,6 +34,13 @@ class MotionTests(unittest.TestCase):
             self.assertFalse(history['Pold_matches_prior_pip_P'])
             self.assertTrue(history['Pold_matches_prior_main_P'])
 
+    def test_projection_history_comparisons_are_independent(self):
+        text = fixture().replace('R4SNAP matrix Pold 3f800000',
+                                 'R4SNAP matrix Pold 40400000')
+        for history in motion.analyze(text.splitlines(), archives())['history'].values():
+            self.assertTrue(history['Pold_matches_prior_pip_P'])
+            self.assertFalse(history['Pold_matches_prior_main_P'])
+
     def test_history_mismatch_is_reported(self):
         text = fixture().replace('R4SNAP matrix Wold 3f800000', 'R4SNAP matrix Wold 40000000')
         text = text.replace('R4SNAP matrix Vold 3f800000', 'R4SNAP matrix Vold 40000000')
@@ -47,7 +54,9 @@ class MotionTests(unittest.TestCase):
                  good + 'R4MOTION end 43\n',
                  good.replace('R4FREEZE ok 42 0', 'R4FREEZE ok 42 1', 1),
                  good.replace('R4FREEZE ok 43 1 0', 'R4FREEZE ok 43 1 1'),
-                 good.replace('R4MOTION end 43\n', '').replace('* R4DRAW begin 43', '* R4DRAW begin 43\nR4MOTION end 43'),
+                 good.replace('R4MOTION end 43\n', '').replace('* R4DRAW begin 43', 'R4MOTION end 43\n* R4DRAW begin 43'),
+                 good.replace('R4MOTION end 43\n', '').replace('R4CAST end 43 6', 'R4MOTION end 43\nR4CAST end 43 6'),
+                 good.replace('R4MOTION end 43\n', '').replace('R4CAST end 43 6', 'R4CAST end 43 6 R4MOTION end 43'),
                  good.replace('R4CAST end 42 6', 'R4CAST end 41 6'),
                  good.replace('R4SNAP matrix W 3f800000', 'R4SNAP matrix W 40000000', 1),
                  good.replace('R4SNAP matrix V 40000000', 'R4SNAP matrix V 3f800000')]

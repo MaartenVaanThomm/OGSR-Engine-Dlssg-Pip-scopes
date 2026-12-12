@@ -6,8 +6,8 @@ Run `python -B tools/renderer_research/overlap/motion.py game.log base.bin`.
 It reads `base.bin.0.pip`, `base.bin.0.main`, `base.bin.1.pip`, and
 `base.bin.1.main`, in that order. The log must contain `R4MOTION begin N`,
 the first frame's PiP and main static freezes, its complete R4DRAW and R4CAST
-ledgers, the second frame's PiP and main freezes, `R4MOTION end N+1`, and
-the second frame's complete R4DRAW and R4CAST ledgers, in that order.
+ledgers, the second frame's PiP and main freezes, its complete R4DRAW and
+R4CAST ledgers, and `R4MOTION end N+1`, in that order.
 
 Each freeze is validated against its archive and the corresponding legacy
 ledger using `freeze` and `selection`. All four must select the same ordinal

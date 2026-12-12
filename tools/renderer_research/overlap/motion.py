@@ -6,6 +6,7 @@ import re
 import struct
 import sys
 
+import casters
 import freeze
 import r4_draw
 import selection
@@ -23,7 +24,7 @@ def analyze(lines, archives):
     if len(archives) != 4:
         raise ValueError('expected four archives')
     # Reject duplicate or mixed markers even on otherwise ignored log lines.
-    patterns = (MOTION, freeze.MARKER, r4_draw.MARKER, freeze.LIGHT,
+    patterns = (MOTION, freeze.MARKER, r4_draw.MARKER, casters.MARKER, freeze.LIGHT,
                 freeze.LENS, freeze.LINK)
     for line in lines:
         if sum(len(p.findall(line)) for p in patterns) > 1:
@@ -33,7 +34,9 @@ def analyze(lines, archives):
     freezes = [i for i, line in enumerate(lines) if freeze.MARKER.search(line)]
     draws = [i for i, line in enumerate(lines) if r4_draw.MARKER.search(line)
              and line[r4_draw.MARKER.search(line).start():].split()[1:2] == ['begin']]
-    if (len(motions) != 2 or len(freezes) != 4 or len(draws) != 2
+    cast_ends = [i for i, line in enumerate(lines) if (m := casters.MARKER.search(line))
+                 and line[m.start():].split()[1:2] == ['end']]
+    if (len(motions) != 2 or len(freezes) != 4 or len(draws) != 2 or len(cast_ends) != 2
             or any(len(t) != 3 for _, t in motions)
             or motions[0][1][1] != 'begin' or motions[1][1][1] != 'end'):
         raise ValueError('expected two motion markers, four freezes and two draw ledgers')
@@ -41,7 +44,8 @@ def analyze(lines, archives):
     if first == r4_draw.MAX or second != first + 1:
         raise ValueError('motion frames must be consecutive')
     if not (motions[0][0] < freezes[0] < freezes[1] < draws[0] < freezes[2]
-            < freezes[3] < motions[1][0] < draws[1]):
+            < freezes[3] < draws[1] < cast_ends[1] < motions[1][0]
+            and draws[0] < cast_ends[0] < freezes[2]):
         raise ValueError('invalid motion capture order')
     # Each ledger must finish before the next capture starts. The per-frame
     # validators reject extra, incomplete, or out-of-order renderer records.
