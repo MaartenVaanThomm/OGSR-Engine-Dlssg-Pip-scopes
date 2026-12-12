@@ -1,4 +1,4 @@
-# DX12 research progress
+# R5 (DX12) research progress
 
 **Updated 12 December 2026** · [Interactive dashboard](https://maartenvaanthomm.github.io/OGSR-Engine-Dlssg-Pip-scopes/) · [Checkpoint](DX12_CHECKPOINT.md) · [Plan](DX12_RESEARCH_PLAN.md) · [History](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commits/dx12-research/docs/DX12_PROGRESS.md)
 
@@ -6,7 +6,7 @@
 
 **Next up · Phase 1A** — Awaiting PiP baseline acceptance. Reserve the game and GPU with the PiP owner, pin the harness and run the [stationary D3D11 A/A control](DX12_CHECKPOINT.md#resume) to measure repeatability.
 
-[Phase 4B, milestone 3](DX12_RESEARCH_PLAN.md#4b-first-runnable-build) requires a runnable DX12 build that renders one complete scene in the engine. Phase 5 decides whether to expand it into a production renderer. So far, only standalone synthetic tests have passed on WARP and an RTX 3090. Game performance remains unmeasured.
+[Phase 4B, milestone 3](DX12_RESEARCH_PLAN.md#4b-first-runnable-build) requires a runnable R5 build that renders one complete scene in the engine. Phase 5 decides whether to expand it into a production renderer. So far, only standalone synthetic tests have passed on WARP and an RTX 3090. Game performance remains unmeasured.
 
 [View overlap checks](DX12_CHECKPOINT.md#phase-1a-view-overlap) [GPU timing checks](DX12_CHECKPOINT.md#phase-1a-interval-validation) [Slow PiP views](renderer/PHASE_1A.md#slow-pip-views-in-the-historical-control) [22/22 tests passed](DX12_CHECKPOINT.md#offline-tool-review) [1,024 frames on RTX 3090](DX12_CHECKPOINT.md#d3d12-hardware-replay-at-698bd4cc9)
 
@@ -61,7 +61,7 @@ Each required phase has four equally weighted milestones. Overall progress count
 ### 4B · First runnable build
 
 - [ ] [Scope one complete scene](DX12_RESEARCH_PLAN.md#4b-first-runnable-build) and estimate the missing render passes.
-- [ ] Implement startup selection and presentation.
+- [ ] Add startup selection between R4 (DX11) and R5 (DX12) and implement R5 presentation.
 - [ ] Run one complete scene in the engine with DX12. Check visual parity, loading, resize, Alt+Tab and shutdown.
 - [ ] Measure paired runs in the engine.
 
