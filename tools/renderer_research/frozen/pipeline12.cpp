@@ -52,7 +52,7 @@ D3D12_PRIMITIVE_TOPOLOGY_TYPE topology(D3D11_PRIMITIVE_TOPOLOGY t)
     }
 }
 }
-void Pipeline::bind(Transfers& t, const Draw& d)
+void Pipeline::bind(Transfers& t, const Draw& d, ID3D12Resource* psOverride, UINT psSlot)
 {
     require(t.device && t.list && !root && !pso, "invalid transfers or pipeline already used");
     require(!d.vs.code.empty() && !d.ps.code.empty(), "missing required shader");
@@ -91,7 +91,7 @@ void Pipeline::bind(Transfers& t, const Draw& d)
             void* p=nullptr; D3D12_RANGE read{0,0}; check(b->Map(0,&read,&p),"map constant buffer"); std::memset(p,0,size); std::memcpy(p,c.data.data(),c.data.size()); b->Unmap(0,nullptr);
             D3D12_CONSTANT_BUFFER_VIEW_DESC cb{b->GetGPUVirtualAddress(),size}; t.device->CreateConstantBufferView(&cb,cpu(views.Get(),vi,i*142+c.slot)); constants.push_back(b);
         }
-        for(const auto& r:stages[i]->resources) { require(r.slot<128,"SRV slot out of range"); auto v=srv(r.view); auto resource=t.upload(r.texture,D3D12_RESOURCE_FLAG_NONE,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE|D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE); require(resource.Get()!=nullptr,"texture upload failed"); t.keep.push_back(resource); t.device->CreateShaderResourceView(resource.Get(),&v,cpu(views.Get(),vi,i*142+14+r.slot)); }
+        for(const auto& r:stages[i]->resources) { require(r.slot<128,"SRV slot out of range"); auto v=srv(r.view); Gpu resource; if (i==1 && psOverride && r.slot==psSlot) resource=psOverride; else resource=t.upload(r.texture,D3D12_RESOURCE_FLAG_NONE,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE|D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE); require(resource.Get()!=nullptr,"texture upload failed"); t.keep.push_back(resource); t.device->CreateShaderResourceView(resource.Get(),&v,cpu(views.Get(),vi,i*142+14+r.slot)); }
         for(const auto& s:stages[i]->samplers) { require(s.slot<16,"sampler slot out of range"); const auto& a=s.desc; D3D12_SAMPLER_DESC b{}; b.Filter=static_cast<D3D12_FILTER>(a.Filter); b.AddressU=static_cast<D3D12_TEXTURE_ADDRESS_MODE>(a.AddressU); b.AddressV=static_cast<D3D12_TEXTURE_ADDRESS_MODE>(a.AddressV); b.AddressW=static_cast<D3D12_TEXTURE_ADDRESS_MODE>(a.AddressW); b.MipLODBias=a.MipLODBias; b.MaxAnisotropy=a.MaxAnisotropy; b.ComparisonFunc=static_cast<D3D12_COMPARISON_FUNC>(a.ComparisonFunc); std::copy(a.BorderColor,a.BorderColor+4,b.BorderColor); b.MinLOD=a.MinLOD; b.MaxLOD=a.MaxLOD; t.device->CreateSampler(&b,cpu(samplers.Get(),si,i*16+s.slot)); }
     }
     std::vector<D3D12_INPUT_ELEMENT_DESC> input; for(const auto& e:d.elements) { require(std::memchr(e.name,0,sizeof(e.name)) && e.slot==0,"invalid input element"); input.push_back({e.name,e.semanticIndex,static_cast<DXGI_FORMAT>(e.format),e.slot,e.offset,static_cast<D3D12_INPUT_CLASSIFICATION>(e.classification),e.step}); }

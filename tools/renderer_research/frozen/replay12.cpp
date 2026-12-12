@@ -91,7 +91,7 @@ bool sameDsv(const D3D11_DEPTH_STENCIL_VIEW_DESC& a, const D3D11_DEPTH_STENCIL_V
 void sequence(const std::vector<frozen::Draw>& draws) {
     for (size_t i = 0; i < draws.size(); ++i) {
         const auto& d = draws[i];
-        require(d.ordinal != UINT_MAX, "sequence requires opaque ordinals");
+        require(d.ordinal < UINT_MAX - 2, "sequence requires opaque ordinals");
         if (!i) continue;
         const auto& prev = draws[i - 1];
         require(prev.ordinal < UINT_MAX - 1 && d.ordinal == prev.ordinal + 1 && d.frame == prev.frame && d.view == prev.view, "sequence frame, view or ordinal mismatch");
@@ -109,19 +109,33 @@ void sequence(const std::vector<frozen::Draw>& draws) {
         } else require(prev.depthAfter.data.empty() && d.depthAfter.data.empty(), "sequence depth presence changed");
     }
 }
-void run(const std::vector<frozen::Draw>& draws, bool skip, bool stationaryVelocity, ID3D12Device* device) {
+void sourceProfile(const frozen::Draw& source, const frozen::Draw& lens, UINT slot) {
+    require(source.frame == lens.frame && source.view == 0 && source.ordinal == UINT_MAX - 2 && source.targets.size() == 1, "invalid source capture");
+    require(lens.view == 1 && lens.ordinal == UINT_MAX - 1 && !lens.gs.code.empty(), "invalid lens capture");
+    const frozen::Resource* selected = nullptr;
+    for (const auto& r : lens.ps.resources) if (r.slot == slot) { require(!selected, "duplicate lens PS slot"); selected = &r; }
+    require(selected != nullptr, "lens PS slot not captured");
+    const auto& target = source.targets[0];
+    require(sameTexture(target.before, target.after) && sameTexture(target.after, selected->texture) && target.after.data == selected->texture.data, "source and lens texture differ");
+}
+void run(const std::vector<frozen::Draw>& draws, bool skip, bool stationaryVelocity, ID3D12Device* device, bool sourceMode = false, UINT slot = 0, bool poison = false) {
     const auto& first = draws.front();
     ComPtr<ID3D12CommandQueue> queue; D3D12_COMMAND_QUEUE_DESC q{}; q.Type = D3D12_COMMAND_LIST_TYPE_DIRECT; check(device->CreateCommandQueue(&q, IID_PPV_ARGS(&queue)), "create queue");
     ComPtr<ID3D12CommandAllocator> allocator; check(device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&allocator)), "create allocator");
     ComPtr<ID3D12GraphicsCommandList> list; check(device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocator.Get(), nullptr, IID_PPV_ARGS(&list)), "create command list");
     ComPtr<ID3D12Fence> fence; check(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)), "create fence"); Event event; require(event.value != nullptr, "create fence event failed");
     frozen::Transfers t{device, list.Get()};
-    ComPtr<ID3D12DescriptorHeap> rh, dh; D3D12_DESCRIPTOR_HEAP_DESC hd{}; hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV; hd.NumDescriptors = static_cast<UINT>(first.targets.size());
-    if (hd.NumDescriptors) check(device->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&rh)), "create RTV heap");
+    ComPtr<ID3D12DescriptorHeap> rh, dh, sourceRtvHeap;
     std::vector<frozen::Gpu> targets; std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> handles;
-    for (const auto& target : first.targets) { auto view = rtv(target); auto tex = t.upload(target.before, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, D3D12_RESOURCE_STATE_RENDER_TARGET); auto handle = rh->GetCPUDescriptorHandleForHeapStart(); handle.ptr += SIZE_T(handles.size()) * device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV); device->CreateRenderTargetView(tex.Get(), &view, handle); targets.push_back(tex); handles.push_back(handle); }
-    frozen::Gpu depth; D3D12_CPU_DESCRIPTOR_HANDLE depthHandle{};
-    if (!first.depthBefore.data.empty()) { auto view = dsv(first); hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV; hd.NumDescriptors = 1; check(device->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&dh)), "create DSV heap"); depth = t.upload(first.depthBefore, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL, D3D12_RESOURCE_STATE_DEPTH_WRITE); depthHandle = dh->GetCPUDescriptorHandleForHeapStart(); device->CreateDepthStencilView(depth.Get(), &view, depthHandle); }
+    frozen::Gpu depth, sourceTexture; D3D12_CPU_DESCRIPTOR_HANDLE depthHandle{};
+    auto initOutputs = [&](const frozen::Draw& d) {
+        targets.clear(); handles.clear(); depth.Reset(); rh.Reset(); dh.Reset();
+        D3D12_DESCRIPTOR_HEAP_DESC hd{}; hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV; hd.NumDescriptors = static_cast<UINT>(d.targets.size());
+        if (hd.NumDescriptors) check(device->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&rh)), "create RTV heap");
+        for (const auto& target : d.targets) { auto view = rtv(target); auto tex = t.upload(target.before, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, D3D12_RESOURCE_STATE_RENDER_TARGET); auto handle = rh->GetCPUDescriptorHandleForHeapStart(); handle.ptr += SIZE_T(handles.size()) * device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV); device->CreateRenderTargetView(tex.Get(), &view, handle); targets.push_back(tex); handles.push_back(handle); }
+        if (!d.depthBefore.data.empty()) { auto view = dsv(d); hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV; hd.NumDescriptors = 1; check(device->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&dh)), "create DSV heap"); depth = t.upload(d.depthBefore, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL, D3D12_RESOURCE_STATE_DEPTH_WRITE); depthHandle = dh->GetCPUDescriptorHandleForHeapStart(); device->CreateDepthStencilView(depth.Get(), &view, depthHandle); }
+    };
+    initOutputs(first);
     std::vector<unsigned char> previousVelocity;
     for (size_t index = 0; index < draws.size(); ++index) {
         const auto& draw = draws[index];
@@ -131,7 +145,7 @@ void run(const std::vector<frozen::Draw>& draws, bool skip, bool stationaryVeloc
         auto vb = buffer(device, draw.vb), ib = buffer(device, draw.ib);
         D3D12_VERTEX_BUFFER_VIEW vv{vb->GetGPUVirtualAddress() + draw.vbOffset, static_cast<UINT>(draw.vb.size() - draw.vbOffset), draw.stride};
         D3D12_INDEX_BUFFER_VIEW iv{ib->GetGPUVirtualAddress() + draw.ibOffset, static_cast<UINT>(draw.ib.size() - draw.ibOffset), draw.indexFormat}; list->IASetVertexBuffers(0, 1, &vv); list->IASetIndexBuffer(&iv);
-        list->OMSetRenderTargets(static_cast<UINT>(handles.size()), handles.data(), FALSE, depth ? &depthHandle : nullptr); p.bind(t, draw);
+        list->OMSetRenderTargets(static_cast<UINT>(handles.size()), handles.data(), FALSE, depth ? &depthHandle : nullptr); p.bind(t, draw, sourceMode && index == 1 ? sourceTexture.Get() : nullptr, slot);
         if (!(skip && index + 1 == draws.size())) list->DrawIndexedInstanced(draw.count, 1, draw.start, draw.base, 0);
         for (size_t i = 0; i < targets.size(); ++i) t.readback(targets[i].Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, draw.targets[i].before, draw.targets[i].after, "target " + std::to_string(i));
         if (depth) t.readback(depth.Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE, draw.depthBefore, draw.depthAfter, "depth");
@@ -139,29 +153,42 @@ void run(const std::vector<frozen::Draw>& draws, bool skip, bool stationaryVeloc
         if (index + 1 < draws.size()) {
             t.outputs.clear(); t.keep.clear();
             check(allocator->Reset(), "reset allocator"); check(list->Reset(allocator.Get(), nullptr), "reset command list");
+            if (sourceMode && index == 0) {
+                sourceTexture = targets[0]; sourceRtvHeap = rh;
+                if (poison) { const FLOAT magenta[]{1, 0, 1, 1}; list->ClearRenderTargetView(handles[0], magenta, 0, nullptr); }
+                D3D12_RESOURCE_BARRIER barrier{}; barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+                barrier.Transition.pResource = sourceTexture.Get(); barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+                barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET; barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+                list->ResourceBarrier(1, &barrier);
+                initOutputs(draws[1]);
+            }
         }
     }
 }
 }
 int wmain(int argc, wchar_t** argv) {
-    bool skip = false, history = false, stationaryVelocity = false, valid = argc >= 2;
+    bool skip = false, history = false, stationaryVelocity = false, valid = argc >= 2, poison = false, hasSlot = false;
+    const wchar_t* sourcePath = nullptr; UINT slot = 0;
     std::vector<const wchar_t*> paths; if (argc >= 2) paths.push_back(argv[1]);
     for (int i = 2; i < argc; ++i) {
         const std::wstring arg = argv[i];
+        if (arg == L"--source") { if (sourcePath || i + 1 >= argc || std::wstring(argv[i + 1]).rfind(L"--", 0) == 0) valid = false; else sourcePath = argv[++i]; continue; }
+        if (arg == L"--slot") { if (hasSlot || i + 1 >= argc) { valid = false; continue; } hasSlot = true; std::wstring value = argv[++i]; if (value.empty() || value.find_first_not_of(L"0123456789") != std::wstring::npos || value.size() > 3) valid = false; else { slot = static_cast<UINT>(std::stoul(value)); if (slot >= 128) valid = false; } continue; }
         if (arg == L"--next") { if (i + 1 >= argc || paths.size() >= 8 || std::wstring(argv[i + 1]).rfind(L"--", 0) == 0) valid = false; else paths.push_back(argv[++i]); continue; }
-        bool* flag = arg == L"--skip-draw" ? &skip : arg == L"--current-as-history" ? &history : arg == L"--stationary-velocity" ? &stationaryVelocity : nullptr;
+        bool* flag = arg == L"--poison-source" ? &poison : arg == L"--skip-draw" ? &skip : arg == L"--current-as-history" ? &history : arg == L"--stationary-velocity" ? &stationaryVelocity : nullptr;
         if (!flag || *flag) valid = false; else *flag = true;
     }
-    if (!valid || (skip && history)) { std::wcerr << L"usage: frozen12 <file> [--next <file> ...] [--skip-draw | --current-as-history] [--stationary-velocity]\n"; return 2; }
+    if (!valid || (skip && history) || (sourcePath != nullptr) != hasSlot || (poison && (!sourcePath || skip)) || (sourcePath && (paths.size() != 1 || history || stationaryVelocity))) { std::wcerr << L"usage: frozen12 <file> [--next <file> ...] [--skip-draw | --current-as-history] [--stationary-velocity] | <lens> --source <file> --slot <N> [--poison-source | --skip-draw]\n"; return 2; }
     ComPtr<ID3D12InfoQueue> info; int result = 1;
     try {
         std::vector<frozen::Draw> draws; for (const auto* path : paths) draws.push_back(frozen::read(path));
-        if (draws.size() > 1) sequence(draws);
+        if (sourcePath) { auto source = frozen::read(sourcePath); sourceProfile(source, draws[0], slot); draws.insert(draws.begin(), std::move(source)); }
+        else if (draws.size() > 1) sequence(draws);
         for (auto& draw : draws) { if (stationaryVelocity) stationaryProfile(draw); if (history) frozen::current_as_history(draw); }
         ComPtr<ID3D12Debug> layer; check(D3D12GetDebugInterface(IID_PPV_ARGS(&layer)), "D3D12 debug layer required"); layer->EnableDebugLayer();
         ComPtr<IDXGIFactory4> factory; check(CreateDXGIFactory1(IID_PPV_ARGS(&factory)), "create DXGI factory"); ComPtr<IDXGIAdapter1> adapter; ComPtr<ID3D12Device> device;
         for (UINT i = 0;; ++i) { ComPtr<IDXGIAdapter1> candidate; HRESULT hr = factory->EnumAdapters1(i, &candidate); if (hr == DXGI_ERROR_NOT_FOUND) break; check(hr, "enumerate adapters"); DXGI_ADAPTER_DESC1 desc{}; check(candidate->GetDesc1(&desc), "adapter description"); if (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) continue; if (SUCCEEDED(D3D12CreateDevice(candidate.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device)))) { adapter = candidate; std::wcout << L"adapter: " << desc.Description << L'\n'; break; } }
-        require(device != nullptr, "no hardware D3D12 adapter"); check(device.As(&info), "D3D12 info queue required"); run(draws, skip, stationaryVelocity, device.Get()); result = 0;
+        require(device != nullptr, "no hardware D3D12 adapter"); check(device.As(&info), "D3D12 info queue required"); run(draws, skip, stationaryVelocity, device.Get(), sourcePath != nullptr, slot, poison); result = 0;
     } catch (const std::exception& e) { std::cerr << "replay failed: " << e.what() << '\n'; }
     if (info) try { if (debug(info.Get())) result = 1; } catch (const std::exception& e) { std::cerr << "debug queue failed: " << e.what() << '\n'; result = 1; }
     return result;

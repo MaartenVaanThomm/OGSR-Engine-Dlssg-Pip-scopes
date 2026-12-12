@@ -10,7 +10,7 @@ struct Transfers;
 // fence completes. Throws std::runtime_error for unsupported or invalid input.
 struct Pipeline
 {
-    void bind(Transfers&, const Draw&);
+    void bind(Transfers&, const Draw&, ID3D12Resource* psOverride = nullptr, UINT psSlot = 0);
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pso;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> views, samplers;
