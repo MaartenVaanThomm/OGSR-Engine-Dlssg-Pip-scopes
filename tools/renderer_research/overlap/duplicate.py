@@ -11,7 +11,7 @@ import transition
 
 MARKER = re.compile(r'(?<!\S)(R4DUP|R4PROBE)(?=\s|$)')
 VARIANTS = ('live', 'ps_srvs', 'constants', 'shaders', 'ia', 'combined')
-SPLIT_VARIANTS = ('live', 'live2', 'ps', 'gs', 'live3', 't5', 't6', 't7', 't8', 't9', 'live4')
+SPLIT_VARIANTS = ('live', 'live2', 'vs', 'ps', 'gs', 'live3', 't5', 't6', 't7', 't8', 't9', 'live4')
 SPLIT_CONTROLS = ('live', 'live2', 'live3', 'live4')
 
 

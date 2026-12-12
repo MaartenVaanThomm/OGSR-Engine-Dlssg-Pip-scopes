@@ -22,7 +22,8 @@ SOURCE = archive(frame=42, view=0, ordinal=4294967293, count=3)
 LENS = archive(frame=42, ordinal=4294967294, count=12)
 PROBES = '\n'.join(f'R4PROBE {name} 42 100 {2 if name == "ia" else 0} {3 if name == "ia" else 0}'
                    for name in duplicate.VARIANTS)
-SPLIT = '\n'.join(f'R4PROBE {name} 42 100 0 0' for name in duplicate.SPLIT_VARIANTS)
+SPLIT = '\n'.join(f'R4PROBE {name} 42 100 0 0' for name in
+                  ('live', 'live2', 'vs', 'ps', 'gs', 'live3', 't5', 't6', 't7', 't8', 't9', 'live4'))
 
 
 class DuplicateTests(unittest.TestCase):
@@ -52,6 +53,10 @@ class DuplicateTests(unittest.TestCase):
                 self.check(fixture(bad), 'split')
         self.assertTrue(self.check(fixture(SPLIT.replace('R4PROBE ps 42 100 0 0',
                                                        'R4PROBE ps 42 0 1 1')), 'split')['controls_exact'])
+
+    def test_split_rejects_missing_vs(self):
+        with self.assertRaises(ValueError):
+            self.check(fixture(SPLIT.replace('R4PROBE vs 42 100 0 0\n', '')), 'split')
 
     def test_reject_invalid(self):
         good = fixture()

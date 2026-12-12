@@ -23,7 +23,7 @@ their differences without requiring them to match. Counts are pixels changed fro
 the initial target, pixels differing from the original, and differing bytes.
 
 `split` uses the same `R4PROBE` record grammar and requires the exact order
-`live`, `live2`, `ps`, `gs`, `live3`, `t5`, `t6`, `t7`, `t8`, `t9`, `live4`.
+`live`, `live2`, `vs`, `ps`, `gs`, `live3`, `t5`, `t6`, `t7`, `t8`, `t9`, `live4`.
 Each live control must have positive coverage. Mismatches are reported rather than
 rejected; `controls_exact` is true only when all four live controls match exactly.
 This validates recorded evidence, not the capture implementation or replay output.
