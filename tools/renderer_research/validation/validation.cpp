@@ -92,4 +92,3 @@ std::vector<std::string> compare_grouping(const std::vector<DrawState>& actual, 
     return errors;
 }
 }
-

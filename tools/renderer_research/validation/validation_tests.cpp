@@ -47,6 +47,10 @@ int main() {
     require(!compare_grouping(states, order, {4,4,4}).empty(), "missed grouping reorder");
     states = {{0,1,1,1,0,true},{1,1,1,1,1,false}};
     require(grouping(states).material_runs == 2, "unsupported texture indexing");
+    states = {{0,1,1,1,0,false},{1,1,1,1,0,true},{2,1,1,1,1,true}};
+    require(compare_grouping(states, {0,1,2}, {3,2,2}).empty(), "non-indexable draw before texture change");
+    states = {{0,1,1,1,0,true},{1,1,1,1,1,true},{2,1,1,1,1,false}};
+    require(compare_grouping(states, {0,1,2}, {3,2,2}).empty(), "non-indexable draw after texture change");
     require(grouping({}).draws == 0 && grouping({}).batches == 0, "empty grouping");
     std::cout << "validation tests passed\n";
 }

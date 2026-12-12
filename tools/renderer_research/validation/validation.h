@@ -34,7 +34,7 @@ struct DrawState {
 };
 struct Counts { unsigned draws, batches, material_runs; };
 // Counts consecutive compatible runs only. Material runs may ignore texture
-// differences only when both adjacent materials are indexable.
+// differences only when every draw in the material run is indexable.
 Counts grouping(const std::vector<DrawState>& draws);
 // Verifies the complete draw sequence as well as the three counts.
 std::vector<std::string> compare_grouping(const std::vector<DrawState>& actual,
