@@ -59,6 +59,43 @@ class SnapshotTests(unittest.TestCase):
             with self.subTest(case=case[:80]), self.assertRaises(ValueError):
                 snapshot.analyze(case.splitlines())
 
+    def test_shadow_identity_namespaces_and_conflicts(self):
+        lines = fixture().splitlines()
+        shadow_draws = [i for i, line in enumerate(lines) if line.startswith('R4CAST draw')]
+        # The same R4CAST number in each per-kind namespace can map independently.
+        for i in shadow_draws:
+            parent = lines[i].split()
+            parent[4:7] = ['1', '1', '1']
+            lines[i] = ' '.join(parent)
+            snap = lines[i + 2].split()
+            snap[5:8] = ['40', '50', '30']  # VB, IB, layout
+            lines[i + 2] = ' '.join(snap)
+        snapshot.analyze(lines)
+        for parent_index, snap_index in ((4, 7), (5, 5), (6, 6)):
+            with self.subTest(kind=parent_index, direction='forward'):
+                bad = lines.copy()
+                values = bad[shadow_draws[-1] + 2].split()
+                values[snap_index] = '99'
+                bad[shadow_draws[-1] + 2] = ' '.join(values)
+                with self.assertRaisesRegex(ValueError, 'identity mapping'):
+                    snapshot.analyze(bad)
+            with self.subTest(kind=parent_index, direction='reverse'):
+                bad = lines.copy()
+                values = bad[shadow_draws[-1]].split()
+                values[parent_index] = '2'
+                bad[shadow_draws[-1]] = ' '.join(values)
+                with self.assertRaisesRegex(ValueError, 'identity mapping'):
+                    snapshot.analyze(bad)
+
+    def test_block_order(self):
+        good = fixture()
+        cast_start = good.index('R4CAST begin')
+        draw, cast = good[:cast_start], good[cast_start:]
+        insert = draw.index('* R4DRAW scope main static')
+        for bad in (cast + draw, draw[:insert] + cast + draw[insert:]):
+            with self.subTest(prefix=bad[:100]), self.assertRaisesRegex(ValueError, 'block'):
+                snapshot.analyze(bad.splitlines())
+
     def test_cli(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / 'game.log'

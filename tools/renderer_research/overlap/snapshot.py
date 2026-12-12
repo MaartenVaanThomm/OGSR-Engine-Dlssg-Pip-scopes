@@ -25,6 +25,8 @@ def analyze(lines):
     scope = None
     pending = None
     matrix_names = []
+    phase = 'draw'
+    identities = {kind: ({}, {}) for kind in ('layout', 'vb', 'ib')}
     for line_no, line in enumerate(lines, 1):
         match = RENDERER.search(line)
         if not match:
@@ -32,6 +34,10 @@ def analyze(lines):
         tokens = line[match.start():].split()
         marker = tokens[0]
         try:
+            if marker == 'R4DRAW' and phase != 'draw':
+                raise ValueError('R4DRAW block must precede R4CAST block')
+            if marker == 'R4CAST' and phase != 'cast':
+                raise ValueError('R4CAST block must follow R4DRAW block')
             if pending is not None:
                 if marker != 'R4SNAP':
                     raise ValueError('expected snapshot immediately after draw or matrix')
@@ -48,9 +54,18 @@ def analyze(lines):
                     expected = {'object': parent[0], 'material': parent[2 if pending['kind'] == 'opaque' else 1],
                                 'passindex': parent[5 if pending['kind'] == 'opaque' else 10]}
                     if pending['kind'] == 'shadow':
-                        expected.update(zip(('layout', 'vb', 'ib', 'stride', 'topology', 'basev', 'starti', 'count'), parent[2:10]))
+                        expected.update(zip(('stride', 'topology', 'basev', 'starti', 'count'), parent[5:10]))
                     if any(values[k] != v for k, v in expected.items()):
                         raise ValueError('snapshot differs from parent draw')
+                    if pending['kind'] == 'shadow':
+                        for kind, cast_id in zip(('layout', 'vb', 'ib'), parent[2:5]):
+                            snap_id = values[kind]
+                            forward, reverse = identities[kind]
+                            if (cast_id in forward and forward[cast_id] != snap_id or
+                                    snap_id in reverse and reverse[snap_id] != cast_id):
+                                raise ValueError(f'inconsistent {kind} identity mapping')
+                            forward[cast_id] = snap_id
+                            reverse[snap_id] = cast_id
                     if (values['basev'] + values['vertexcount']) * values['stride'] > values['vb_bytes']:
                         raise ValueError('vertex range exceeds buffer')
                     if (values['starti'] + values['count']) * 2 > values['ib_bytes']:
@@ -73,6 +88,12 @@ def analyze(lines):
                 continue
             if marker == 'R4SNAP':
                 raise ValueError('orphan snapshot record')
+            if marker == 'R4DRAW' and tokens[1:2] == ['end']:
+                phase = 'cast'
+                scope = None
+            elif marker == 'R4CAST' and tokens[1:2] == ['end']:
+                phase = 'done'
+                scope = None
             if marker == 'R4DRAW' and tokens[1:2] == ['scope']:
                 scope = ('opaque', tokens[2], tokens[3])
             elif marker == 'R4CAST' and tokens[1:2] == ['list']:
