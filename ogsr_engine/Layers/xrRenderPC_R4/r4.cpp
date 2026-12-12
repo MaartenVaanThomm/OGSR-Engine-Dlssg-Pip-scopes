@@ -2,6 +2,7 @@
 #include "../../xrGame/ImmersionReplay.h"
 #include "r4.h"
 #include "r4_capture.h"
+#include "r4_draw_capture.h"
 #include "../xrRender/fbasicvisual.h"
 #include "../../xr_3da/CustomHUD.h"
 #include "../../xr_3da/igame_persistent.h"
@@ -149,6 +150,7 @@ void CRender::destroy()
 {
     // Release capture resources before renderer resources disappear.
     r4capture::shutdown();
+    r4draw::shutdown();
 #ifdef DX10_FLUID_ENABLE
     FluidManager.Destroy();
 #endif
@@ -174,6 +176,7 @@ void CRender::reset_begin()
 {
     // Capture resources reference targets that are released during reset.
     r4capture::shutdown();
+    r4draw::shutdown();
     r_main.sync();
     r_sun.sync();
     r_rain.sync();
@@ -1112,6 +1115,7 @@ void CRender::End()
     ImmersionReplay::OnPresentedFrame();
     // Close the immediate frame even when no scene render ran.
     r4capture::endFrame();
+    r4draw::endFrame();
     TracyD3D11Collect(HW.profiler_ctx);
 
     Target->reset_target_dimensions();

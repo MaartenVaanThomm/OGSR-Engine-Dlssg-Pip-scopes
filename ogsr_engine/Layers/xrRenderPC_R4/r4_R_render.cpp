@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "r4_capture.h"
+#include "r4_draw_capture.h"
 #include "../../xr_3da/igame_persistent.h"
 #include "../xrRender/FBasicVisual.h"
 #include "../../xr_3da/customhud.h"
@@ -270,6 +271,7 @@ void CRender::Render()
 {
     // Capture each render pass separately, including the scope pass.
     r4capture::begin(Device.dwFrame, m_bRenderingPipScope);
+    r4draw::begin(Device.dwFrame, m_bRenderingPipScope);
     r4capture::mark(0);
     ZoneScoped;
 
@@ -293,6 +295,7 @@ void CRender::Render()
         Target->u_setrt(cmd_list, Device.dwWidth, Device.dwHeight, Target->get_base_rt(), nullptr, nullptr, nullptr);
         rmNormal(cmd_list);
         r4capture::cancel();
+        r4draw::cancel();
         return;
     }
 
@@ -303,6 +306,7 @@ void CRender::Render()
         Target->u_setrt(cmd_list, Device.dwWidth, Device.dwHeight, Target->get_base_rt(), nullptr, nullptr, nullptr);
         rmNormal(cmd_list);
         r4capture::cancel();
+        r4draw::cancel();
         return;
     }
 
@@ -388,11 +392,16 @@ void CRender::Render()
             r_main.calculate_dynamic();
 
             Target->phase_scene_begin(cmd_list);
+            // Restrict draw classification to the first priority-0 G-buffer graphs.
+            r4draw::graph(false);
             dsgraph.r_dsgraph_render_graph_static(0);
+            r4draw::endGraph();
 
             r_main.wait_dynamic();
 
+            r4draw::graph(true);
             dsgraph.r_dsgraph_render_graph_dynamic(0);
+            r4draw::endGraph();
             r4capture::mark(2);
         }
     }
@@ -648,6 +657,7 @@ void CRender::Render()
 
     VERIFY(0 == mapDistort.size());
     r4capture::mark(7);
+    r4draw::finish();
 }
 
 void CRender::render_forward()

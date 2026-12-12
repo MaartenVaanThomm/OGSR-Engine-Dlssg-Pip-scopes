@@ -3,6 +3,10 @@
 #include "StateManager/dx10StateManager.h"
 #include "StateManager/dx10ShaderResourceStateCache.h"
 
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+#include "../xrRenderPC_R4/r4_draw_capture.h"
+#endif
+
 IC void CBackend::set_pass_targets(const ref_rt& _1, const ref_rt& _2, const ref_rt& _3, const ref_rt& _4, const ref_rt& zb)
 {
     if (_1)
@@ -328,6 +332,15 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
     else
         HW.get_context(context_id)->DrawIndexed(iIndexCount, startI, baseV);
 
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+    // Count only issued immediate draws, independently of capture classification.
+    if (context_id == CHW::IMM_CTX_ID)
+    {
+        r4draw::submitted();
+        r4draw::indexed(vb, ib, m_pInputLayout, vb_stride, unsigned(Topology), baseV, startI, iIndexCount, inst_cnt > 0);
+    }
+#endif
+
     PGO(Msg("PGO:DIP:%dv/%df", countV, PC));
 }
 
@@ -359,6 +372,13 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 startV, u32 PC)
     constants.flush();
 
     HW.get_context(context_id)->Draw(iVertexCount, startV);
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+    if (context_id == CHW::IMM_CTX_ID)
+    {
+        r4draw::submitted();
+        r4draw::nonIndexed();
+    }
+#endif
 
     PGO(Msg("PGO:DIP:%dv/%df", 3 * PC, PC));
 }
@@ -382,6 +402,13 @@ IC void CBackend::Render(const u32 Vcount)
     constants.flush();
 
     HW.get_context(context_id)->Draw(Vcount, 0);
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+    if (context_id == CHW::IMM_CTX_ID)
+    {
+        r4draw::submitted();
+        r4draw::nonIndexed();
+    }
+#endif
 }
 
 IC void CBackend::set_Geometry(SGeometry* _geom)
