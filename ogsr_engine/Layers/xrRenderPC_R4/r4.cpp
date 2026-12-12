@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "../../xrGame/ImmersionReplay.h"
 #include "r4.h"
+#include "../../../tools/renderer_research/frozen/metadata.h"
 #include "r4_draw_capture.h"
 #include "r4_snapshot.h"
 #include "r4_twin.h"
@@ -523,6 +524,8 @@ static HRESULT create_shader(LPCSTR const pTarget, DWORD const* buffer, u32 cons
     if (result->sh)
     {
         DXUT_SetDebugName(result->sh, dbg_name);
+        if (pTarget[0] == 'g' && frozen::enabled() && !frozen::save_shader(result->sh, buffer, buffer_size))
+            Msg("! r4_freeze: failed to save GS bytecode [%s]", file_name);
     }
 
     ID3DShaderReflection* pReflection = nullptr;
@@ -564,6 +567,8 @@ static HRESULT create_shader(LPCSTR const pTarget, DWORD const* buffer, u32 cons
         if (sps_result->sh)
         {
             DXUT_SetDebugName(sps_result->sh, dbg_name);
+            if (frozen::enabled() && !frozen::save_shader(sps_result->sh, buffer, buffer_size))
+                Msg("! r4_freeze: failed to save PS bytecode [%s]", file_name);
         }
 
         ID3DShaderReflection* pReflection = nullptr;
@@ -601,6 +606,8 @@ static HRESULT create_shader(LPCSTR const pTarget, DWORD const* buffer, u32 cons
         if (svs_result->sh)
         {
             DXUT_SetDebugName(svs_result->sh, dbg_name);
+            if (frozen::enabled() && !frozen::save_shader(svs_result->sh, buffer, buffer_size))
+                Msg("! r4_freeze: failed to save VS bytecode [%s]", file_name);
         }
 
         ID3DShaderReflection* pReflection = nullptr;

@@ -34,6 +34,10 @@ void submitted();
 bool indexed(const void* vb, const void* ib, const void* layout, unsigned stride, unsigned topology,
     unsigned baseV, unsigned startI, unsigned indexCount, bool instanced);
 void attach(unsigned handle);
+bool freezeCandidate(unsigned& frame, unsigned& ordinal, bool& eligible);
+void armLight(bool immediate);
+bool lightCandidate(unsigned& frame, unsigned topology, unsigned count, unsigned start, unsigned base, unsigned instances);
+void disarmLight();
 void nonIndexed();
 void finish();
 void cancel();

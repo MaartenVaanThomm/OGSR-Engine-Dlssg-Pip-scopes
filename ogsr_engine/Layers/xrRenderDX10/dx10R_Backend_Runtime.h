@@ -4,7 +4,9 @@
 #include "StateManager/dx10ShaderResourceStateCache.h"
 
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+#include "../../../tools/renderer_research/frozen/metadata.h"
 #include "../xrRenderPC_R4/r4_draw_capture.h"
+#include "../xrRenderPC_R4/r4_freeze_bridge.h"
 #include "../xrRenderPC_R4/r4_casters.h"
 #include "../xrRenderPC_R4/r4_snapshot.h"
 #include "../xrRenderPC_R4/r4_twin.h"
@@ -362,7 +364,15 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
     }
     // Replay synchronously before any state can change. All bindings and the
     // original view matrices remain in place; no packet leaves this scope.
-    const bool replayed = eligible && r4snapshot::replay(packet, context_id, HW.get_context(context_id));
+    unsigned freezeFrame = 0, freezeOrdinal = 0;
+    bool freezeEligible = false;
+    const bool lightScope = !shadow && r4draw::lightCandidate(freezeFrame, unsigned(Topology), iIndexCount, startI, baseV, inst_cnt);
+    const bool freezeScope = !lightScope && !shadow && r4draw::freezeCandidate(freezeFrame, freezeOrdinal, freezeEligible);
+    const bool freezing = lightScope
+        ? r4freeze::before(HW.get_context(context_id), freezeFrame, ~0u, true, iIndexCount, startI, static_cast<int>(baseV), true)
+        : freezeScope && r4freeze::before(HW.get_context(context_id), freezeFrame,
+            freezeOrdinal, freezeEligible, iIndexCount, startI, static_cast<int>(baseV));
+    const bool replayed = !freezing && eligible && r4snapshot::replay(packet, context_id, HW.get_context(context_id));
     if (!replayed)
 #endif
     {
@@ -370,6 +380,9 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
             HW.get_context(context_id)->DrawIndexedInstanced(iIndexCount, inst_cnt, startI, baseV, 0);
         else
             HW.get_context(context_id)->DrawIndexed(iIndexCount, startI, baseV);
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+        if (freezing) r4freeze::after(HW.get_context(context_id));
+#endif
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
         if (eligible) r4snapshot::issued(packet, context_id, false, baseV, startI, iIndexCount, shadow);
 #endif
@@ -591,6 +604,11 @@ IC void CBackend::ApplyVertexLayout()
             m_pInputSignature->GetBufferSize(),
             &pLayout);
 
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+        if (pLayout && frozen::enabled() &&
+            !frozen::save_layout(pLayout, decl->dx10_dcl_code.data(), static_cast<UINT>(decl->dx10_dcl_code.size() - 1)))
+            Msg("! r4_freeze: failed to save input layout metadata");
+#endif
         decl->vs_to_layout.insert({m_pInputSignature, pLayout});
     }
 

@@ -1,0 +1,111 @@
+#include "format.h"
+#include "history.h"
+#include "transfer12.h"
+#include "pipeline12.h"
+#include "../native12/fence_wait.h"
+#include <d3d12sdklayers.h>
+#include <dxgi1_4.h>
+#include <wrl/client.h>
+#include <climits>
+#include <cstring>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+using Microsoft::WRL::ComPtr;
+namespace {
+void require(bool ok, const char* text) { if (!ok) throw std::runtime_error(text); }
+void check(HRESULT hr, const char* text) { if (FAILED(hr)) throw std::runtime_error(std::string(text) + " HRESULT " + std::to_string(static_cast<unsigned long>(hr))); }
+struct Event { HANDLE value = CreateEventW(nullptr, FALSE, FALSE, nullptr); ~Event() { if (value) CloseHandle(value); } };
+ComPtr<ID3D12Resource> buffer(ID3D12Device* device, const frozen::Bytes& data) {
+    require(!data.empty() && data.size() <= UINT_MAX, "invalid geometry buffer size");
+    D3D12_HEAP_PROPERTIES heap{}; heap.Type = D3D12_HEAP_TYPE_UPLOAD; heap.CreationNodeMask = heap.VisibleNodeMask = 1;
+    D3D12_RESOURCE_DESC desc{}; desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER; desc.Width = data.size(); desc.Height = 1; desc.DepthOrArraySize = 1; desc.MipLevels = 1; desc.SampleDesc.Count = 1; desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    ComPtr<ID3D12Resource> result; check(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&result)), "create geometry buffer");
+    void* mapped = nullptr; D3D12_RANGE read{0, 0}; check(result->Map(0, &read, &mapped), "map geometry buffer"); std::memcpy(mapped, data.data(), data.size()); result->Unmap(0, nullptr); return result;
+}
+void geometry(const frozen::Draw& d) {
+    require(d.indexFormat == DXGI_FORMAT_R16_UINT || d.indexFormat == DXGI_FORMAT_R32_UINT, "invalid index format");
+    const size_t unit = d.indexFormat == DXGI_FORMAT_R16_UINT ? 2 : 4;
+    require(d.ibOffset % unit == 0 && d.ibOffset <= d.ib.size() && d.start <= (d.ib.size() - d.ibOffset) / unit && d.count <= (d.ib.size() - d.ibOffset) / unit - d.start, "index buffer range invalid");
+    require(d.stride && d.vbOffset < d.vb.size() && d.vb.size() <= UINT_MAX && d.ib.size() <= UINT_MAX, "invalid vertex buffer");
+    for (size_t i = 0; i < d.count; ++i) {
+        unsigned int index = 0; std::memcpy(&index, d.ib.data() + d.ibOffset + (size_t(d.start) + i) * unit, unit);
+        const int64_t vertex = int64_t(index) + d.base;
+        require(vertex >= 0 && uint64_t(vertex) < (d.vb.size() - d.vbOffset) / d.stride, "vertex index out of range");
+    }
+}
+D3D12_RENDER_TARGET_VIEW_DESC rtv(const frozen::Target& t) {
+    D3D12_RENDER_TARGET_VIEW_DESC v{}; v.Format = t.view.Format;
+    if (t.view.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2D) { v.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D; v.Texture2D.MipSlice = t.view.Texture2D.MipSlice; require(v.Texture2D.MipSlice < t.before.desc.MipLevels, "invalid RTV mip"); }
+    else if (t.view.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2DARRAY) { v.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2DARRAY; auto a = t.view.Texture2DArray; require(a.MipSlice < t.before.desc.MipLevels && a.ArraySize && a.FirstArraySlice < t.before.desc.ArraySize && a.ArraySize <= t.before.desc.ArraySize - a.FirstArraySlice, "invalid RTV array"); v.Texture2DArray.MipSlice = a.MipSlice; v.Texture2DArray.FirstArraySlice = a.FirstArraySlice; v.Texture2DArray.ArraySize = a.ArraySize; }
+    else throw std::runtime_error("unsupported RTV dimension"); return v;
+}
+D3D12_DEPTH_STENCIL_VIEW_DESC dsv(const frozen::Draw& d) {
+    D3D12_DEPTH_STENCIL_VIEW_DESC v{}; v.Format = d.dsv.Format; v.Flags = static_cast<D3D12_DSV_FLAGS>(d.dsv.Flags);
+    require(d.dsv.Flags == 0, "read-only DSV unsupported");
+    if (d.dsv.ViewDimension == D3D11_DSV_DIMENSION_TEXTURE2D) { v.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D; v.Texture2D.MipSlice = d.dsv.Texture2D.MipSlice; require(v.Texture2D.MipSlice < d.depthBefore.desc.MipLevels, "invalid DSV mip"); }
+    else if (d.dsv.ViewDimension == D3D11_DSV_DIMENSION_TEXTURE2DARRAY) { v.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2DARRAY; auto a = d.dsv.Texture2DArray; require(a.MipSlice < d.depthBefore.desc.MipLevels && a.ArraySize && a.FirstArraySlice < d.depthBefore.desc.ArraySize && a.ArraySize <= d.depthBefore.desc.ArraySize - a.FirstArraySlice, "invalid DSV array"); v.Texture2DArray.MipSlice = a.MipSlice; v.Texture2DArray.FirstArraySlice = a.FirstArraySlice; v.Texture2DArray.ArraySize = a.ArraySize; }
+    else throw std::runtime_error("unsupported DSV dimension"); return v;
+}
+bool debug(ID3D12InfoQueue* q) {
+    bool bad = false;
+    for (UINT64 i = 0; i < q->GetNumStoredMessagesAllowedByRetrievalFilter(); ++i) { SIZE_T n = 0; check(q->GetMessage(i, nullptr, &n), "debug message size"); std::vector<char> storage(n); auto m = reinterpret_cast<D3D12_MESSAGE*>(storage.data()); check(q->GetMessage(i, m, &n), "debug message"); if (m->Severity <= D3D12_MESSAGE_SEVERITY_WARNING) { std::cerr << "D3D12 " << (m->Severity == D3D12_MESSAGE_SEVERITY_WARNING ? "warning: " : "error: ") << m->pDescription << '\n'; if (m->Severity != D3D12_MESSAGE_SEVERITY_WARNING) bad = true; } }
+    return bad;
+}
+void stationaryProfile(const frozen::Draw& d) {
+    require(d.view == 1 && d.ordinal != UINT_MAX && d.targets.size() == 4, "stationary velocity requires main opaque draw with four targets");
+    require(d.viewport.TopLeftX == 0 && d.viewport.TopLeftY == 0 && d.viewport.Width == 2560 && d.viewport.Height == 1440 && d.viewport.MinDepth == 0 && d.viewport.MaxDepth == 1, "stationary velocity requires full viewport");
+    const DXGI_FORMAT formats[] = {DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R16G16_FLOAT, DXGI_FORMAT_R8G8B8A8_UNORM};
+    auto texture = [](const frozen::Texture& t, DXGI_FORMAT format) {
+        const auto& x = t.desc;
+        return x.Width == 2560 && x.Height == 1440 && x.MipLevels == 1 && x.ArraySize == 1 && x.Format == format && x.SampleDesc.Count == 1 && x.SampleDesc.Quality == 0 && t.data.size() == 1;
+    };
+    for (size_t i = 0; i < 4; ++i) {
+        const auto& t = d.targets[i];
+        require(texture(t.before, formats[i]) && texture(t.after, formats[i]) && t.view.Format == formats[i] && t.view.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2D && t.view.Texture2D.MipSlice == 0, "stationary velocity target profile mismatch");
+    }
+    require(texture(d.depthBefore, DXGI_FORMAT_R24G8_TYPELESS) && texture(d.depthAfter, DXGI_FORMAT_R24G8_TYPELESS) && d.dsv.Format == DXGI_FORMAT_D24_UNORM_S8_UINT && d.dsv.ViewDimension == D3D11_DSV_DIMENSION_TEXTURE2D && d.dsv.Texture2D.MipSlice == 0 && d.dsv.Flags == 0, "stationary velocity depth profile mismatch");
+}
+void run(const frozen::Draw& draw, bool skip, bool stationaryVelocity, ID3D12Device* device) {
+    geometry(draw); require(draw.targets.size() <= D3D12_SIMULTANEOUS_RENDER_TARGET_COUNT, "too many targets"); require(!draw.targets.empty() || !draw.depthBefore.data.empty(), "no outputs"); require(!draw.depthBefore.data.empty() || draw.depthAfter.data.empty(), "missing initial depth");
+    ComPtr<ID3D12CommandQueue> queue; D3D12_COMMAND_QUEUE_DESC q{}; q.Type = D3D12_COMMAND_LIST_TYPE_DIRECT; check(device->CreateCommandQueue(&q, IID_PPV_ARGS(&queue)), "create queue");
+    ComPtr<ID3D12CommandAllocator> allocator; check(device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&allocator)), "create allocator");
+    ComPtr<ID3D12GraphicsCommandList> list; check(device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocator.Get(), nullptr, IID_PPV_ARGS(&list)), "create command list");
+    ComPtr<ID3D12Fence> fence; check(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)), "create fence"); Event event; require(event.value != nullptr, "create fence event failed");
+    auto vb = buffer(device, draw.vb), ib = buffer(device, draw.ib);
+    D3D12_VERTEX_BUFFER_VIEW vv{vb->GetGPUVirtualAddress() + draw.vbOffset, static_cast<UINT>(draw.vb.size() - draw.vbOffset), draw.stride};
+    D3D12_INDEX_BUFFER_VIEW iv{ib->GetGPUVirtualAddress() + draw.ibOffset, static_cast<UINT>(draw.ib.size() - draw.ibOffset), draw.indexFormat}; list->IASetVertexBuffers(0, 1, &vv); list->IASetIndexBuffer(&iv);
+    frozen::Transfers t{device, list.Get()}; frozen::Pipeline p;
+    ComPtr<ID3D12DescriptorHeap> rh, dh; D3D12_DESCRIPTOR_HEAP_DESC hd{}; hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV; hd.NumDescriptors = static_cast<UINT>(draw.targets.size());
+    if (hd.NumDescriptors) check(device->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&rh)), "create RTV heap");
+    std::vector<frozen::Gpu> targets; std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> handles;
+    for (const auto& target : draw.targets) { auto view = rtv(target); auto tex = t.upload(target.before, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, D3D12_RESOURCE_STATE_RENDER_TARGET); auto handle = rh->GetCPUDescriptorHandleForHeapStart(); handle.ptr += SIZE_T(handles.size()) * device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV); device->CreateRenderTargetView(tex.Get(), &view, handle); targets.push_back(tex); handles.push_back(handle); }
+    frozen::Gpu depth; D3D12_CPU_DESCRIPTOR_HANDLE depthHandle{};
+    if (!draw.depthBefore.data.empty()) { auto view = dsv(draw); hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV; hd.NumDescriptors = 1; check(device->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&dh)), "create DSV heap"); depth = t.upload(draw.depthBefore, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL, D3D12_RESOURCE_STATE_DEPTH_WRITE); depthHandle = dh->GetCPUDescriptorHandleForHeapStart(); device->CreateDepthStencilView(depth.Get(), &view, depthHandle); }
+    list->OMSetRenderTargets(static_cast<UINT>(handles.size()), handles.data(), FALSE, depth ? &depthHandle : nullptr); p.bind(t, draw);
+    if (!skip) list->DrawIndexedInstanced(draw.count, 1, draw.start, draw.base, 0);
+    for (size_t i = 0; i < targets.size(); ++i) t.readback(targets[i].Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, draw.targets[i].before, draw.targets[i].after, "target " + std::to_string(i));
+    if (depth) t.readback(depth.Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE, draw.depthBefore, draw.depthAfter, "depth");
+    check(list->Close(), "close command list"); ID3D12CommandList* lists[]{list.Get()}; queue->ExecuteCommandLists(1, lists); native12::retire(queue.Get(), fence.Get(), device, event.value, 1); t.compare(stationaryVelocity);
+}
+}
+int wmain(int argc, wchar_t** argv) {
+    bool skip = false, history = false, stationaryVelocity = false, valid = argc >= 2;
+    for (int i = 2; i < argc; ++i) {
+        const std::wstring arg = argv[i];
+        bool* flag = arg == L"--skip-draw" ? &skip : arg == L"--current-as-history" ? &history : arg == L"--stationary-velocity" ? &stationaryVelocity : nullptr;
+        if (!flag || *flag) valid = false; else *flag = true;
+    }
+    if (!valid || (skip && history)) { std::wcerr << L"usage: frozen12 <file> [--skip-draw | --current-as-history] [--stationary-velocity]\n"; return 2; }
+    ComPtr<ID3D12InfoQueue> info; int result = 1;
+    try {
+        auto draw = frozen::read(argv[1]); if (stationaryVelocity) stationaryProfile(draw); if (history) frozen::current_as_history(draw); ComPtr<ID3D12Debug> layer; check(D3D12GetDebugInterface(IID_PPV_ARGS(&layer)), "D3D12 debug layer required"); layer->EnableDebugLayer();
+        ComPtr<IDXGIFactory4> factory; check(CreateDXGIFactory1(IID_PPV_ARGS(&factory)), "create DXGI factory"); ComPtr<IDXGIAdapter1> adapter; ComPtr<ID3D12Device> device;
+        for (UINT i = 0;; ++i) { ComPtr<IDXGIAdapter1> candidate; HRESULT hr = factory->EnumAdapters1(i, &candidate); if (hr == DXGI_ERROR_NOT_FOUND) break; check(hr, "enumerate adapters"); DXGI_ADAPTER_DESC1 desc{}; check(candidate->GetDesc1(&desc), "adapter description"); if (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) continue; if (SUCCEEDED(D3D12CreateDevice(candidate.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device)))) { adapter = candidate; std::wcout << L"adapter: " << desc.Description << L'\n'; break; } }
+        require(device != nullptr, "no hardware D3D12 adapter"); check(device.As(&info), "D3D12 info queue required"); run(draw, skip, stationaryVelocity, device.Get()); result = 0;
+    } catch (const std::exception& e) { std::cerr << "replay failed: " << e.what() << '\n'; }
+    if (info) try { if (debug(info.Get())) result = 1; } catch (const std::exception& e) { std::cerr << "debug queue failed: " << e.what() << '\n'; result = 1; }
+    return result;
+}

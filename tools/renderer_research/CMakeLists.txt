@@ -13,6 +13,7 @@ if(WIN32)
     add_subdirectory(queries)
     if(CMAKE_SIZEOF_VOID_P EQUAL 8)
         add_subdirectory(etw)
+        add_subdirectory(frozen)
     endif()
 endif()
 
