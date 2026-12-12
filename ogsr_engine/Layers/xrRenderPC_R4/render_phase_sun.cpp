@@ -2,6 +2,7 @@
 
 #include "render_phase_sun.h"
 #include "r4_draw_capture.h"
+#include "r4_attachment.h"
 #include "r4_casters.h"
 #include "r4_R_sun_support.h"
 #include "../../Include/pip_dlssg_math.h" // PipSunUseTightFrustum (r_3dss_pip_opt_sun_frustum)
@@ -333,6 +334,8 @@ void render_sun::calculate()
 #endif
 }
 
+namespace { bool r4attach_sun_rendered[R__NUM_SUN_CASCADES] = {}; }
+
 void render_sun::render()
 {
     if (!o.active)
@@ -348,6 +351,7 @@ void render_sun::render()
         auto& dsgraph = RImplementation.get_context(contexts_ids[cascade_ind]);
 
         const bool bNormal = dsgraph.mapNormalCount > 0 || dsgraph.mapMatrixCount > 0;
+        r4attach_sun_rendered[cascade_ind] = bNormal;
         if (bNormal)
         {
             RImplementation.Target->phase_smap_direct(dsgraph.cmd_list, sun, cascade_ind);
@@ -457,6 +461,12 @@ void render_sun::accumulate_cascade(u32 cascade_ind)
     }
 
     dsgraph.cmd_list.submit(); // TODO: move into release (rename to submit?)
+    if (r4attach_sun_rendered[cascade_ind] && r4attach::enabled(Device.dwFrame))
+    {
+        const char* roles[] = {"sun0", "sun1", "sun2"};
+        r4attach::dsv(RImplementation.Target->rt_smap_sun_cascade[cascade_ind]->pZRT[dsgraph.cmd_list.context_id],
+            Device.dwFrame, RImplementation.IsRenderingPipScope(), roles[cascade_ind]);
+    }
     RImplementation.release_context(dsgraph.context_id);
 }
 

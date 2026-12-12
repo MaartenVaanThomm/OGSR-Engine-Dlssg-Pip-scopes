@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "r4_draw_capture.h"
+#include "r4_attachment.h"
 #include "../../xr_3da/igame_persistent.h"
 #include "../xrRender/FBasicVisual.h"
 #include "../../xr_3da/customhud.h"
@@ -394,6 +395,7 @@ void CRender::Render()
             r4draw::graph(true);
             dsgraph.r_dsgraph_render_graph_dynamic(0);
             r4draw::endGraph();
+            r4attach::gbuffer(Device.dwFrame, m_bRenderingPipScope);
         }
     }
 
