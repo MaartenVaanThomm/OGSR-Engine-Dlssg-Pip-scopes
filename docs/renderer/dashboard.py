@@ -43,6 +43,9 @@ def render(source, revision):
     updated = source.split("**Updated ", 1)[1].split("**", 1)[0]
     rows = []
     for (key, label, n), section in zip(scores, source.split("\n### ")[1:], strict=True):
+        description = section.partition("\n- [")[0].partition("\n")[2].strip()
+        if not description:
+            raise ValueError(f"Missing description in phase {key}")
         checks = re.findall(r"^- \[([ xX])\] (.+)$", section, re.M)
         if len(checks) != 4:
             raise ValueError(f"Missing milestone text in phase {key}")
@@ -58,7 +61,8 @@ def render(source, revision):
         rows.append(f"""<details class="{state}"{opened}>
           <summary><b>{key}</b><strong>{escape(label)}</strong>
           <span class="bars">{bars}</span><span class="count">{n}/4</span>
-          <em>{n*25}%</em></summary><ul>{items}</ul></details>""")
+          <em>{n*25}%</em></summary>
+          <p>{inline(description)}</p><ul>{items}</ul></details>""")
     template = Template((HERE / "dashboard.html").read_text(encoding="utf-8"))
     return template.substitute(
         repo=REPO, docs=DOCS, revision=escape(revision), short=escape(revision[:9]),
