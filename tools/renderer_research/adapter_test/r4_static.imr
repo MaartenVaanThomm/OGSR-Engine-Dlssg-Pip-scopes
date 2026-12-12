@@ -1,0 +1,11 @@
+fixed_dt 0.01
+settle 3000
+cmd pip_bench replay
+action wpn_zoom down
+wait 2500
+marker seg:still
+wait 4000
+marker seg_end
+action wpn_zoom up
+wait 1000
+quit

@@ -53,3 +53,32 @@ Frames 1050 through 1305 contained 256 PiP/main pairs. No pending results, drops
 ## Implementation history
 
 GPT-6.1 Terra (Codex) implemented paired queries (`e852910a8` in the research checkout), depth accounting (`74b6ce3c6`), R4 markers (`3c8729efa`, `678f85f30`), session ownership (`5fece2475`, `edbeebb2d`), the WARP adapter harness (`ec0a02633`, `4ddc196a6`) and log validation (`b170de4e1`, `e5ebb6b13` in research). GPT-6.3 Astra (Codex) imported the standalone sources unchanged, corrected the marker specification, coordinated integration, built the engine and checked WARP and in-game outputs. The engine CPU suite passed 131 tests and all four adapter cases passed. Interrupted and cancelled logs failed validation as intended.
+
+## Stationary draw capture
+
+Copy [r4_static.imr](../tools/renderer_research/adapter_test/r4_static.imr) to the disposable profile under `_appdata_/immersion_replay`. Use the same save as above. Launch the Release x64 game with these arguments in a separate run. Timing capture and draw capture conflict because serializing the draw log perturbs timing.
+
+```text
+-nodlssg -r4_draw_capture -immersion_replay immersion_replay\r4_static.imr -start server(test/single/alife/load) client(localhost)
+```
+
+The [recorder](../ogsr_engine/Layers/xrRenderPC_R4/r4_draw_capture.cpp) starts at PiP invocation 60. It stores up to 65,536 records for one frame and prints local IDs after presentation. Reject overflow, broken scope order or differences between per-scope submission counts and record counts. Graph preparation runs on workers. The priority-zero static and dynamic graphs issue calls on the immediate context. The backend counts calls after early exits, once per instanced submission. This cannot detect a submission site that bypasses both hooks.
+
+From the research checkout at `e2808a8bc` or later, set $log to the game log path, $dest to a new directory and $build to the Release build tree.
+
+```powershell
+python -B tools/renderer_research/overlap/r4_draw.py $log $dest
+python -B tools/renderer_research/overlap/analyze.py "$dest/overlap.json"
+& "$build/grouping/Release/renderer_grouping.exe" "$dest/grouping.txt"
+```
+
+At `bdf8450cd`, the game exited with code zero and replay completed 768 frames with 400 counted rows. Frame 656 preceded the counted segment. The log contained 1,508 calls across four scopes, including 879 eligible static draws and 629 fallbacks. Only compare IDs within this pair. They assume stable static leaves and resources during the frame. The pass and input layout keys omit some pipeline state, so the resulting 487 groups are diagnostic estimates.
+
+| Input or output | SHA-256 |
+| --- | --- |
+| Executable | `5A4289E5759BA86546610F7F427C6D4944F3FF1B8E03307884F745BEF1A9CA46` |
+| Profile | `CDB53F3C46C0D79CBFDB695F99C92955AB1AD6DFE0F594DD05D231E63682C2D5` |
+| Replay | `61AB63E3A323733279CF7AA2AC7DADEE8FB14ACB3E3B80C4B89BC624892D5A9A` |
+| Game log | `AFC09410D6C544ACF44C8CDB6DAF3B08C112CE08E6CF8A43E76182BA14F3DCF8` |
+
+GPT-6.1 Terra (Codex) mapped draw sites and implemented the hooks (`ebe196f46`), recorder (`bdf8450cd`) and exporter (`e2808a8bc` in research). GPT-6.3 Astra (Codex) prepared the replay, built and ran the game, checked the raw records independently and reran all 131 engine tests successfully.
