@@ -270,6 +270,17 @@ Merged approved baseline `d023920df` into research at `8b70fb06b`. GPT-6.1 Terra
 - Moving frames 1022–1023 passed the recorded history and velocity checks. Both used the previous main projection. Strict D3D12 main velocity remains nonidentical. The shader fix `d23fb9bea` resolved the base GS linkage error for the live permutation. No visible contribution was detected on that draw. The SKIN_NONE offline compile issue remains open.
 - Release x64 engine tests passed 131/131. Research CTest passed 36/36 at the numerical policy revision. The game, profile and shader were restored. Each independent test now reacquires the shared mutex, with large content hashes outside. There is no full-scene timing, playable R5 build or independent temporal reconstruction yet.
 
+## Phase 3 repeated replay
+
+12 December 2026 · Phase 3 has 3 of 4 milestones · overall 19 of 32 (59%).
+The reporting milestone finished before the image validation milestone.
+
+- [Six hardware launches](renderer/PHASE_3.md#memory-and-pipeline-creation-report) each retired 64 submissions. Post-release DXGI memory was constant within each launch. Private usage fluctuated. First and repeat PSO creation costs cover process startup with the driver cache intact. These are short, serial tests.
+- [Same-device controls](renderer/PHASE_3.md#same-device-lens-investigation) isolated a 288-pixel difference when recreating only the PS on frame 1147. All four live controls matched. Individual t5–t9 replacements matched. Two new linked launches exceeded the original colour limit in both detached APIs. Keep decision 0015 unchanged.
+- [Moving geometry](renderer/PHASE_3.md#moving-across-lens-bounds) passed at natural zoom-out and a controlled reverse switch. History mutations failed. The brief natural zoom-in switch was not captured in consecutive selected frames.
+- The [manifest](renderer/evidence/2026-12-12-probes.csv) records 30 archive hashes. Release builds succeeded, 25 CPU CTests passed, and the final duplicate validator suite passed within 67 overlap tests. The disposable executable and profile were restored and the game lock released.
+- The [standalone dashboard](https://murzinio.github.io/ogsr-dx12-research/) is published with the [checkpoint instructions](DX12_RESEARCH_PLAN.md#branch-and-integration-rules). The former Vulkan subpage redirects there.
+
 ## Resume
 
-Continue Phase 3 milestone 3 on `dx12-research`. Start with [the linked colour failure](renderer/PHASE_3.md#the-direct-tonemap-and-lens-connection) in local `E:/Build/r4-p3-freshlink-6674fe592/L2319`. Compare a live same-device duplicate against the original and the detached tools. Preserve decision 0015. Check formula and tight transitions, cross-view depth reuse, missing draw coverage and resource lifetimes. Measure memory stability and cold and warm PSO costs before the independent phase review. The owner authorized disposable game and GPU tests through Phase 3 under the shared lock. Keep game bytes local. Phase 4B milestone 3 still requires a runnable R5 build.
+Stay on Phase 3 milestone 3. Start with frame 1147 in local E:/Build/r4-p3-split-8dcaccc3b/L2319. Compare the reconstructed PS against a second shader created at load time, and test remaining SRVs including t0. Compare actual mismatch locations. Preserve full image limits. Expand coverage and verify cross-view depth reuse. Obtain independent review before closing Phase 3. Disposable game and GPU tests remain authorized through Phase 3 under the shared lock. Keep game bytes local. Phase 4B milestone 3 still requires a runnable R5 build.

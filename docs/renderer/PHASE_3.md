@@ -303,3 +303,140 @@ lifetime validation. It remains open for the shared outlier, transition
 frames, wider draw coverage, full-view depth reuse and explicit retirement
 stress. No independent DLAA, new shadow replay, performance gain or runnable
 R5 game is claimed.
+
+### Repeated linked submission
+
+The [32-iteration series](evidence/2026-12-12-repeated.csv) uses the
+previously qualified offset 192 pair in the continuity manifest. The same
+device, direct queue and fence survive across iterations. The replay releases
+the per-iteration objects, samples memory and checks the debug queue after
+each pair. The Release frozen12 binary built from `a6f7fbd7e` had SHA-256
+`6e72bc89a94aca5753223f710cf0ea2202205380d2c2266a5a25a7c1f41c137f`.
+
+All 64 submissions retired in order with the colour limits from decision
+0015. The D3D12 layer issued the same warning for each pipeline about the
+unbound depth view. Neither pass has a depth attachment in this capture.
+There were no debug errors. DXGI reported 23,175,168 local bytes and
+32,432,128 nonlocal bytes after every release. Process private usage varied
+from 691,957,760 to 862,986,240 bytes and ended at 801,832,960. These are
+post-release samples, so they omit transient peaks and do not establish
+long-term stability under concurrent frames.
+
+QPC brackets only CreateGraphicsPipelineState. The first tonemap and lens
+calls took 3.9920 and 2.4934 ms. Median times for calls 2–32 were 0.9408
+and 1.8139 ms respectively. The experiment recreates each PSO. A retained
+PSO lookup would measure something different. The driver cache was left
+intact, so the first calls are cold only within this process. No game
+frame-time comparison follows from this microbenchmark.
+
+### Memory and pipeline creation report
+
+The same RTX 3090 ran two fresh processes per workload, each with 32
+iterations of two draws. The [full measurements](evidence/2026-12-12-repeated.csv)
+record raw QPC ticks and bytes after release. Use the
+[continuity manifest](evidence/2026-12-12-continuity.csv) for the inputs.
+Run frozen12 with `--repeat 32` and either `--next` for the geometry pair
+or `--source` and `--slot 5` for the linked pair. Keep the stationary
+velocity flag for main, strict mode for PiP and linked colour for the
+offset 192 pair. See the [replay guide](../../tools/renderer_research/frozen/README.md).
+
+Each cell in the timing columns gives first creation / median repeat
+in milliseconds for the corresponding draw index. Driver caches may
+already contain these shaders, and two draws may share pipeline state.
+
+| Workload and launch | Draw 0 | Draw 1 | Process private range, MiB | DXGI local, MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Tonemap → lens 1 | 3.992 / 0.941 | 2.493 / 1.814 | 660–823 | 22.10 |
+| Tonemap → lens 2 | 0.952 / 0.924 | 2.849 / 1.801 | 649–846 | 22.10 |
+| PiP 7–8, launch 1 | 3.181 / 1.092 | 0.992 / 1.030 | 778–997 | 14.79 |
+| PiP 7–8, launch 2 | 1.060 / 1.003 | 1.023 / 0.999 | 778–992 | 14.79 |
+| Main 0–1, launch 1 | 0.866 / 0.787 | 0.740 / 0.761 | 875–922 | 14.79 |
+| Main 0–1, launch 2 | 0.828 / 0.931 | 0.937 / 0.928 | 887–1,130 | 14.79 |
+
+Each process retired fence values 1–64. All 384 submissions passed their
+respective comparisons. DXGI local usage was constant within each process,
+and nonlocal usage was 30.93 MiB across all 192 samples. Private usage
+fluctuated, including a main peak of 1,130 MiB followed by a final sample
+of 896 MiB. There was no consistent upward trend across both trials of
+each workload. Retain the raw series for longer testing. These short
+runs do not exclude slow leaks.
+
+Main had no warnings. Each PiP run had 128 warnings for unbound outputs
+2 and 3. Each linked run had 64 warnings for the absent depth view.
+The layouts match the original bindings. No D3D12 debug errors occurred.
+This completes the reporting milestone independently of the open image
+and coverage checks. It does not establish parity for the failing lens
+captures or demonstrate that caching PSOs improves game frame time.
+
+### Same-device lens investigation
+
+[Capture identities](evidence/2026-12-12-probes.csv) cover the game logs,
+replays and archives, including the negative control. The original lens
+draw remains in place. Each diagnostic draws to an independently initialized
+copy before the original, then compares it against the captured original.
+The [offline checker](../../tools/renderer_research/overlap/DUPLICATE.md)
+validates record order, identity and the path at the selected frame.
+
+| Offset | Frame | Live changed pixels | Live differences | Detached D3D11 / D3D12 differing pixels | Maximum blue steps vs original |
+| --- | --- | --- | --- | --- | --- |
+| 192 | 1013 | 215,302 | 0 | 327 / 7,863 | 15 / 15 |
+| 319 | 1134 | 215,302 | 0 | 313 / 9,931 | 17 / 17 |
+| 64, skipped duplicate | 870 | 0 | 215,302 | Unmeasured | Unmeasured |
+
+Both positive captures fail the eight-step colour limit in both detached
+APIs. At frame 1134 the two replays agree on the exact value of both
+outlying components. Direct replay-to-replay distance is at most three
+steps. A temporary D3D11 diagnostic on the previous offset 319 archive
+also returned 297 differing pixels with feature levels 11.0 and 11.1,
+with and without the debug layer. A 2,048-draw warmup with the initial
+target restored before comparison still gave 297 differing pixels.
+
+On frame 1128, replacing all PS resources, all shaders or both together
+with reconstructed inputs each changed 296 pixels (349 bytes) relative
+to the game. Rebuilding constants alone or vertex and index buffers alone
+was exact. The matching counts do not prove identical locations.
+
+On frame 1147 four interleaved controls matched exactly. Recreating the
+pixel shader alone from its captured bytecode changed 288 pixels (320
+bytes). Recreating the VS, GS or each of t5 through t9 individually
+matched. All twelve draws changed 215,302 pixels from the initial image.
+This isolates a same-device difference without a D3D12 translation step.
+It leaves the driver mechanism and the collective SRV result open. Keep
+the original thresholds and strict failure records.
+
+### Moving across lens bounds
+
+The two motion scripts retain the 10 ms timestep and the alignment marker
+at play frame 250. For entry, delay zoom until 230 ms after the marker
+and move 377 mouse units over 3,770 ms. For exit, zoom 2,500 ms before
+the marker, move 320 units over 3,200 ms, release zoom and move another
+80 units over 800 ms. The marker name is inherited from the stationary
+fixture. These are moving-camera tests.
+
+| Capture | Engine frames | Play frames | Observed bounds | Stale main pixels over limit |
+| --- | --- | --- | --- | --- |
+| Entry offset 64 | 878–879 | 314–315 | formula → formula | 981,784 / 979,560 |
+| Exit offset 319 | 921–922 | 569–570 | tight → formula | 926,505 / 929,503 |
+
+Both views ran on the four frames above. Each used the same ordinal-zero
+geometry and matched the prior world and view in its own view. Previous
+projection matched the prior main projection in both. All eight D3D11
+draws and four D3D12 PiP draws matched exactly. D3D12 main passed the
+moving velocity check with a maximum component error of 0.001374 pixel
+or less. Every other attachment matched exactly. These are selected
+geometry outputs at the recorded transition, not full lens images.
+
+A second entry attempt at offset 69 also stayed on formula bounds. The
+first tight frame moved between launches, so we used a separate controlled
+transition. With zoom already settled, turn r_3dss_pip_opt_lens_bounds
+off at the marker, move 193 units over 1,930 ms, turn it on again and move
+207 units over 2,070 ms. The first pair at offset 192 stayed on formula.
+The next launch at offset 198 crossed from formula to tight on frames
+1027–1028 (play 448–449). This checks a forced switch after zoom settles.
+It does not reproduce the natural zoom-in oscillation.
+
+Both controlled pairs passed the same history and attachment checks.
+Main D3D12 velocity differed by at most 0.000611 pixel per component.
+The two stale controls at the switch exceeded the limit on 953,993 and
+953,380 pixels. All reported pairs are independent captures. Replaying
+these selected opaque draws does not independently reconstruct DLAA.

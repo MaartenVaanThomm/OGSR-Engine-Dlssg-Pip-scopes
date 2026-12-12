@@ -198,3 +198,45 @@ The suffix `.0.bin` contains the producer and `.1.bin` the lens. Each
 pixel stores eight actual bytes followed by eight original bytes.
 Run `python -B compare_colour.py a.1.bin b.1.bin` offline to compare both
 replays with the same original and with each other. Keep these files private.
+
+### Distinguishing live execution from detached reconstruction
+
+For the linked capture above, set `OGSR_LENS_DUP=1` in the game process.
+Before issuing the original lens draw, the bridge copies the original colour
+target to a separate texture and draws to that copy with the live inputs.
+It restores the original output binding before the normal draw. This
+diagnostic supports a single RGBA16_FLOAT RTV without depth or UAVs.
+Readback compares the logical rows after both draws, excluding padding.
+
+Require one `R4DUP ok FRAME CHANGED DIFFERENT BYTES` record at the linked frame.
+CHANGED counts duplicate pixels different from the initial image. DIFFERENT
+and BYTES count pixels and bytes different from the game result. For a live
+duplicate require positive coverage and both differences zero. In a separate
+launch use `OGSR_LENS_DUP=skip`. Require zero coverage and both differences
+positive. Reject any `R4DUP error`. An exact duplicate shows that switching the
+destination alone preserved the output. It does not test captured inputs.
+
+For repeated hardware replay append `--repeat 32` to a passing `frozen12`
+invocation. The valid range is 1 through 32. Unset `OGSR_COLOUR_DUMP_BASE`
+first. Every iteration recreates resources and pipelines on the same device
+and checks every output. One queue and fence survive across iterations.
+For two linked draws expect 32 completed iterations and a final fence of
+64. Review debug messages separately. This serial experiment has at most
+one outstanding submission and cannot qualify a multi-frame allocator.
+
+For more detail, select `OGSR_LENS_DUP=probe` or `OGSR_LENS_DUP=split`.
+The [duplicate verifier](../overlap/DUPLICATE.md) describes the exact
+order and which bindings change. Compare the live controls first. A
+failure in the split mode can refer to one shader object or one rebuilt
+shader resource. This experiment does not compare the underlying driver
+machine code. Recreating several resources at once can have a different
+effect from testing each in isolation.
+
+In repeat mode `diagnostic_pso` gives the iteration, draw index, ordinal,
+view, elapsed QPC ticks and clock frequency. Divide ticks by frequency
+for seconds. `diagnostic_memory` gives the completed fence, process
+private bytes, and per-process DXGI local and nonlocal usage for node
+zero on the selected adapter. Sample after each iteration releases its
+objects. Compare the same draw index across iterations. A different
+draw can share the same pipeline. The first call in a process can also
+benefit from the existing driver cache.

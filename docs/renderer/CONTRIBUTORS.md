@@ -102,3 +102,8 @@ The owner requested an extensive retrospective after R5. OpenAI Codex GPT-6.3 As
 | `e6b8de1da`, `7989c1d2c`, `4e871e2e8`, `5c90d6625`, `17a211c91`, `a5cabe5a9` | OpenAI Codex GPT-6.1 Terra medium | Fixed ledger completion ordering, added half-float diagnostics, bounded colour and moving checks and direct comparison of replay dumps. |
 | GS linkage investigation and `d23fb9bea` | OpenAI Codex GPT-6.1 Terra medium | Reflected the captured stages, identified the undefined output and verified the SKIN_0 fix with FXC. |
 | [Decision 0015](decisions/0015-linked-colour.md) | OpenAI Codex GPT-6.3 Astra | Defined limits, verified the disposable shader override, ran the independent captures and isolated the shared blue outlier. |
+| `e5b641e34`, `377962b9d`, `8dcaccc3b` | OpenAI Codex GPT-6.1 Terra medium | Added live duplicate, grouped and single-binding controls. A separate Terra worker inspected the captured pixel shader, samplers and device creation paths. |
+| `b8826a707`, `609ed9e71`, `891ca9e04` | OpenAI Codex GPT-6.1 Terra medium and low | Validated the probe records. Corrected the missing VS variant and made the fixture independent of the parser. |
+| `a430bfa84`, `a6f7fbd7e` | OpenAI Codex GPT-6.1 Terra medium | Added same-device retirement stress, PSO timings and per-iteration memory observations. |
+| `ab6964c3b` and Phase 3 probes | OpenAI Codex GPT-6.3 Astra | Moved the tracker to its own Pages site, designed the controls, tested device flags, built and ran the probes and moving replays, and checked archived evidence. |
+| `482cacbcc` | OpenAI Codex GPT-6.1 Terra low | Matched the SVG milestone order to the live checklist for out-of-order completion. |

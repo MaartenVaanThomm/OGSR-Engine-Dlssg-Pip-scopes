@@ -97,6 +97,20 @@ each independent launch should release immediately after child cleanup.
 Move the large install hashes outside that interval. Builds in separate output
 directories allowed work to continue without replacing a queued executable.
 
+## Phase 3 · Why the second probe mattered
+
+The grouped lens test alternated between exact results and 296 changed
+pixels. Four live controls interleaved with single replacements ruled out a
+simple odd/even effect in the second launch. A newly created pixel shader
+alone changed 288 pixels. Keep the driver explanation open. Pixel counts
+alone cannot establish that two discrepancies have the same location.
+
+The validator worker initially omitted the literal VS record from a list
+that both the test and parser shared. Comparing the implementation against
+the producer caught the error. The fixture now enumerates the independent
+sequence and tests rejection when the VS line is missing. In future, use
+producer output or a separately written example for each handoff.
+
 ## Starting follow-up register
 
 | Priority | Question and suggested owner | Next evidence and decision trigger |

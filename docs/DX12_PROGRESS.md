@@ -4,11 +4,11 @@
 
 ![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
-**Next up · Phase 3** — Investigate one shared lens outlier and validate more draws, transitions and resource lifetimes.
+**Next up · Phase 3** — Resolve the lens colour difference and check wider draw coverage and depth reuse between views.
 
-D3D12 replay now connects PiP tonemapping to the lens and checks motion across two frames. One of two fresh lens samples exceeded the colour limit on both APIs. The first runnable R5 game build remains mandatory at [Phase 4B, milestone 3](DX12_RESEARCH_PLAN.md#4b-first-runnable-build).
+Six D3D12 runs retired 384 submissions. GPU memory measured after release stayed constant within each run. Recreating the pixel shader alone changed 288 pixels on the original D3D11 device. Image validation remains open. A runnable game build is required in [Phase 4B](DX12_RESEARCH_PLAN.md#4b-first-runnable-build).
 
-[Results](renderer/PHASE_3.md#ordered-pip-and-connected-output) [Comparison rules](renderer/decisions/0015-linked-colour.md) [Capture guide](../tools/renderer_research/frozen/README.md) [Checkpoint](DX12_CHECKPOINT.md#phase-3-connected-replay)
+[Memory and pipeline report](renderer/PHASE_3.md#memory-and-pipeline-creation-report) [Lens investigation](renderer/PHASE_3.md#same-device-lens-investigation) [Checkpoint](DX12_CHECKPOINT.md#phase-3-repeated-replay)
 
 ## How to read the chart
 
@@ -59,7 +59,7 @@ Replay the captured scene on DX12 and compare intermediate images with the DX11 
 - [x] Replay real opaque and shadow or light passes. [Tested scope](renderer/PHASE_3.md#validation-results) covers one static leaf and the main lighting resolve.
 - [x] Add PiP, target reuse, combine and temporal output. [Tested scope](renderer/PHASE_3.md#ordered-pip-and-connected-output) covers consecutive draws, direct tonemap to lens and moving velocity.
 - [ ] Validate intermediate images, draw coverage and resource lifetime.
-- [ ] [Report memory stability and cold and warm pipeline costs](DX12_RESEARCH_PLAN.md#3-replay-equivalent-work-on-dx12).
+- [x] [Report memory stability and cold and warm pipeline costs](renderer/PHASE_3.md#memory-and-pipeline-creation-report). First-use measurements retain the driver cache.
 
 ### 4 · GPU-driven rendering
 
