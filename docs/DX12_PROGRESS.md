@@ -1,12 +1,14 @@
 # DX12 research progress
 
-**Updated 12 December 2026** · [Checkpoint](DX12_CHECKPOINT.md) · [Plan](DX12_RESEARCH_PLAN.md) · [History](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commits/dx12-research/docs/DX12_PROGRESS.md)
+**Updated 12 December 2026** · [Interactive dashboard](https://maartenvaanthomm.github.io/OGSR-Engine-Dlssg-Pip-scopes/) · [Checkpoint](DX12_CHECKPOINT.md) · [Plan](DX12_RESEARCH_PLAN.md) · [History](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commits/dx12-research/docs/DX12_PROGRESS.md)
 
 ![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
 **Next up · Phase 1A** — Awaiting PiP baseline acceptance. Reserve the game and GPU with the PiP owner, pin the harness and run the [stationary D3D11 A/A control](DX12_CHECKPOINT.md#resume) to measure repeatability.
 
 The standalone renderer passed synthetic tests on WARP and an RTX 3090. There is no playable DX12 game build or measured game speedup yet.
+
+[22/22 tests passed](DX12_CHECKPOINT.md#offline-tool-review) [1,024 frames on RTX 3090](DX12_CHECKPOINT.md#d3d12-hardware-replay-at-698bd4cc9)
 
 ## How to read the chart
 

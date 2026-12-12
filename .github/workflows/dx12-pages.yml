@@ -1,0 +1,46 @@
+name: DX12 research dashboard
+
+on:
+  push:
+    branches: [dx12-research]
+    paths:
+      - docs/DX12_PROGRESS.md
+      - docs/DX12_CHECKPOINT.md
+      - docs/renderer/progress.*
+      - docs/renderer/dashboard.*
+      - .github/workflows/dx12-pages.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dx12-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check milestones and generate the public page
+        run: |
+          python3 docs/renderer/progress.py --check
+          python3 docs/renderer/dashboard.py "$RUNNER_TEMP/public/index.html" "$GITHUB_SHA"
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ runner.temp }}/public
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

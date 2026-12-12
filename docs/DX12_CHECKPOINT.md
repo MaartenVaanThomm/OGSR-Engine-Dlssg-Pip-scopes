@@ -4,7 +4,7 @@
 
 ## Live progress
 
-[Open the DX12 progress tracker](DX12_PROGRESS.md) for phase status, evidence and next steps.
+[Interactive dashboard](https://maartenvaanthomm.github.io/OGSR-Engine-Dlssg-Pip-scopes/) · [DX12 progress tracker](DX12_PROGRESS.md) for phase status, evidence and next steps.
 
 Branch `dx12-research` starts at `origin/pip-dlssg` commit `9d07d8e4c`. The local worktree is `E:\Programming Projects\OGSR-dx12-research`. Planning commit `c621d2526`. The active PiP worktree remains separate. The [plan](DX12_RESEARCH_PLAN.md#12-december-execution-plan) records reviewer authorization.
 

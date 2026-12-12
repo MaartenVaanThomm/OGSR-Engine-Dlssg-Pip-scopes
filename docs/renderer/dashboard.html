@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DX12 research · OGSR</title>
+<style>
+:root{color-scheme:dark;--line:#293846;--dim:#a6b8c9;--mint:#68ebbe;--sky:#86cbff}
+*{box-sizing:border-box}
+body{margin:0;background:#0a1018;color:#eff6fc;font:16px/1.5 system-ui,sans-serif}
+main{width:min(980px,94%);margin:auto;padding:28px 0}
+a{color:var(--sky);text-underline-offset:3px}
+nav,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+nav,footer,.count,b,em,small,.tag{font:13px/1.5 ui-monospace,Consolas,monospace}
+nav,footer,p,.count{color:var(--dim)}
+nav a,footer a{color:inherit}
+nav strong,.tag{letter-spacing:.1em;color:var(--mint);text-transform:uppercase}
+h1{font-size:clamp(32px,5vw,52px);letter-spacing:-.05em;line-height:1.1;margin:30px 0 22px}
+h2{font-size:21px;letter-spacing:-.03em;margin:0}
+.hero,.phases,.proof{background:#101b27;border:1px solid var(--line);border-radius:16px}
+.hero{display:grid;grid-template-columns:auto 1fr 1.65fr;gap:24px;padding:26px;align-items:center;
+background:radial-gradient(ellipse at left top,#153235,transparent 70%),#101b27}
+.ring{display:grid;place-items:center;width:134px;aspect-ratio:1;border-radius:50%;
+background:conic-gradient(var(--mint) $percent%,#293d48 0)}
+.ring strong{display:grid;place-items:center;background:#12242c;border-radius:50%;width:86%;aspect-ratio:1;font-size:36px;letter-spacing:-.06em}
+.score{font-size:26px;font-weight:650;letter-spacing:-.04em}
+p{margin:5px 0 0;font-size:15px}
+.next{border-left:1px solid #354757;padding-left:24px}
+.next .tag{color:var(--sky)}
+.row{margin:26px 0 12px}
+.row p{margin:0;font-size:13px}
+details+details{border-top:1px solid var(--line)}
+details{--ink:var(--dim)}
+.complete{--ink:var(--mint)}
+.started{--ink:var(--sky)}
+summary{display:grid;align-items:center;grid-template-columns:38px 1.3fr 1fr 36px 48px 14px;gap:16px;padding:15px 22px;cursor:pointer}
+summary::-webkit-details-marker{display:none}
+summary:hover,details[open]{background:#ffffff05}
+summary::after{content:'+';color:var(--dim);font-size:18px;text-align:center}
+details[open] summary::after{content:'−'}
+b,em{color:var(--ink);font-weight:bold;font-size:15px}
+em,.count{text-align:right}
+small{display:inline-block;font-size:11px;color:var(--dim);margin-left:8px}
+.bars{display:flex;gap:4px}
+i{height:8px;background:#293b4c;border-radius:2px;flex:1}
+.filled{background:var(--ink)}
+ul{list-style:none;padding:0 24px 14px 98px;margin:0;color:#d0dfeb;font-size:14px}
+li{padding:4px 0;position:relative}
+li span{position:absolute;left:-22px;color:var(--dim)}
+.done span{color:var(--mint)}
+.proof{margin-top:22px;padding:20px 24px}
+.proof a{display:inline-block;margin:10px 24px 0 0;font-size:14px}
+footer{padding-top:22px;font-size:12px}
+@media(max-width:800px){
+.hero{grid-template-columns:auto 1fr;gap:16px;padding:20px}
+.next{grid-column:1/-1;border:0;border-top:1px solid var(--line);padding:14px 0 0}
+.ring{width:105px}.ring strong{font-size:29px}
+summary{gap:10px;padding:14px;grid-template-columns:30px 1.5fr 1fr 30px 44px 12px}
+ul{padding-left:75px}}
+@media(max-width:580px){
+summary{grid-template-columns:28px 1fr auto auto 12px;gap:8px;font-size:14px}
+.bars{grid-row:2;grid-column:2/5}i{height:5px}
+ul{padding-left:50px;padding-right:14px}
+.ring{width:88px}.ring strong{font-size:24px}.score{font-size:21px}
+.tag{font-size:11px}.hero,.proof{padding:16px}main{padding-top:16px}}
+</style></head>
+<body><main>
+<nav><strong>OGSR / Renderer</strong><span>Updated $updated</span>
+<a href="${docs}DX12_RESEARCH_PLAN.md">Research plan ↗</a></nav>
+<h1>DX12 research progress</h1>
+<section class="hero">
+<div class="ring"><strong>$percent%</strong></div>
+<div><div class="tag">Overall</div><div class="score">$done of $total</div>Required milestones</div>
+<div class="next"><strong class="tag">$heading</strong><p>$task</p></div>
+</section>
+<div class="row"><h2>Phases</h2><p>Expand a phase for milestones and evidence</p></div>
+<section class="phases">$rows</section>
+<p>Each required milestone counts equally. The optional trial is excluded. Percentages measure research coverage, not time remaining.</p>
+<section class="proof"><h2>Validation</h2><p>$status</p>
+$evidence
+<a href="${docs}DX12_CHECKPOINT.md">Latest checkpoint</a>
+<a href="$repo/commits/dx12-research/docs/DX12_CHECKPOINT.md">Checkpoint history</a></section>
+<footer><span>Dashboard by GPT-6.3 Astra · Tracker by GPT-6.1 Terra and GPT-6.3 Astra (Codex)</span>
+<a href="${docs}renderer/CONTRIBUTORS.md">Model contributions</a>
+<a href="$repo/commit/$revision">$short</a></footer>
+</main></body></html>
