@@ -69,3 +69,11 @@ Keep the [linked PiP reference](LINKED.md) separate from the terrain gate. Requi
 ## VK-016 · Preserve deferred shadow issue order
 
 [Record staging copies](SUN.md) around the original indexed draw. Map only after submission on the immediate context. Moving the cascade onto the immediate graph would change the path being measured. Preserve per-view image identity before map reuse. Restrict vertex-only replay to the pinned resource-free constant-colour PS and unbound colour outputs. Reject a shader or state change until separately validated.
+
+## VK-017 · Overnight execution through Phase 5
+
+13 December 2026 · GPT-6.3 Astra (Codex, medium)
+
+The user authorized autonomous research through the end of Phase 5. Keep the existing evidence requirements and the mandatory runnable-build attempt. The subsequent clarification requires a checkpoint, commit, push and verified tracker update at every milestone. Continue without waiting for input. Use the named outside reviewers at each major phase boundary. Record decisions here as they arise. Escalate only material questions that cannot be resolved safely. Continue to separate game and GPU work under the shared lock. Builds and offline work stay outside it.
+
+Use up to three Claude workers for independent tasks while capacity permits. Use the existing 25% session reserve as the switch point for implementation workers, and switch earlier if a task is likely to exhaust that margin or the weekly balance. Use Codex for overflow under the user's authorization. Recheck actual capacity before assigning work and reserve an independent outside model for reviews. Preserve negative results and mark unsupported claims open. The production decision remains evidence-driven even if the implementation encounters a blocker.

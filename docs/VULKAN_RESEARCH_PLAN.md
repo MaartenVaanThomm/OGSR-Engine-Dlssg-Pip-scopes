@@ -43,7 +43,7 @@ Run 1A and 1B concurrently after 0. Start 2 preparation as soon as the shared ha
 
 ## Worker assignments
 
-From Phase 3.2 onward use up to three Claude Sonnet or Haiku workers plus the Codex lead, with a fresh reviewer reusing a freed slot. Confirm availability before launch. The lead owns integration, build registration, shared interfaces, hardware scheduling, phase reviews, tracker and pushes. Workers own disjoint files and CPU tests. No worker changes the DX12 checkout.
+From Phase 3.2 onward use up to three Claude Sonnet or Haiku workers plus the Codex lead, switching workers to Codex when Claude capacity runs low, with a fresh reviewer reusing a freed slot. Confirm availability before launch. The lead owns integration, build registration, shared interfaces, hardware scheduling, phase reviews, tracker and pushes. Workers own disjoint files and CPU tests. No worker changes the DX12 checkout.
 
 | Wave | A · capture and reference | B · Vulkan backend | C · independent checks |
 | --- | --- | --- | --- |
@@ -83,7 +83,7 @@ At each major phase, update the [architecture](renderer/vulkan/ARCHITECTURE.md) 
 
 Record actual assignments and acceptance outcomes in [model performance](renderer/vulkan/CONTRIBUTORS.md). Capture attempts, integration work, escaped defects, reviewer accuracy, time and cost when available. Add a lesson, limitation and next falsifying test to the [working retrospective](renderer/vulkan/RETROSPECTIVE.md). Link supporting revisions and evidence.
 
-After each of Phases 3, 4, 4B and 5, require an independent outside-model review. Use the [review schedule](renderer/vulkan/REVIEWS.md) to select independent challenges from a fresh Claude Sonnet or Haiku session with no implementation role. The first combined review follows 1B. Record availability, actual model identity, findings, dispositions and rechecks. Use a fresh reviewer for Phase 5. Review activity alone earns no milestone.
+After each of Phases 3, 4, 4B and 5, require an independent outside-model review. Use the [review schedule](renderer/vulkan/REVIEWS.md) to select independent challenges from fresh agy Neon, Opus or Muse Wonder sessions with no implementation role. The first combined review follows 1B. Record availability, actual model identity, findings, dispositions and rechecks. Use a fresh reviewer for Phase 5. Review activity alone earns no milestone.
 
 After the final experiment and decision, complete the detailed retrospective even if the result is to stop. Include the engineering handoff, model-by-role analysis, lessons and counterexamples, reviewer value, costs and verification gaps. Publish it with the closing checkpoint as part of Phase 5 milestone 4. Keep the 32-check denominator.
 
@@ -95,4 +95,4 @@ The [DX12 dashboard](https://murzinio.github.io/ogsr-dx12-research/) and [Vulkan
 
 Run `python -B docs/renderer/progress.py --vulkan`, then `python -B docs/renderer/vulkan/publish.py` to validate. After pushing use the same publisher with `--publish`. It checks the public branch head and uses the existing page blob SHA to reject concurrent changes. Run it with `--verify` after Pages deploys and check the scores on both sites. The Pages site updates at publication, not on arbitrary source pushes.
 
-Continue routine investigations, tests and reviews without pausing. For Phase 3 defer the checkpoint and compaction request until the entire phase ends and its independent review is complete. Keep the tracker current on verified milestone changes. For later phases, only when the verified milestone count changes, record a checkpoint, update checked milestones and regenerate and validate the chart. Commit the checkpoint with the evidence, push `vulkan-research`, verify the remote SHA, workflow and both live pages, then post a short handoff and request compaction. Report failed deployments separately from renderer results.
+Proceed through Phase 5 without waiting for input except for a critical decision that cannot safely be made on the available evidence. Record assumptions, alternatives and decisions in [the decision log](renderer/vulkan/DECISIONS.md). Use the named independent reviewers after each full phase. At each verified milestone, checkpoint the evidence, regenerate the tracker, commit, push `vulkan-research`, verify the remote SHA, workflow and both live pages, then continue without a compaction pause. Report failed deployments separately from renderer results.

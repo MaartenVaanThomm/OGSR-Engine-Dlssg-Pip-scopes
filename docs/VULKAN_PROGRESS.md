@@ -1,16 +1,16 @@
 # R5 Vulkan research progress
 
-**Author — GPT-6.3 Astra (Codex)** · **Updated 12 December 2026**
+**Author — GPT-6.3 Astra (Codex)** · **Updated 13 December 2026**
 
 [Live dashboard](https://murzinio.github.io/ogsr-vulkan-research/) · [Plan](VULKAN_RESEARCH_PLAN.md) · [Checkpoint](VULKAN_CHECKPOINT.md)
 
 ![Vulkan milestone chart](renderer/vulkan/progress.svg)
 
-**Next up · Phase 3.2** — Isolate the lens shader mismatch and capture real shadow draws. The linked Vulkan replay runs with clean validation. Both captures fail strict pixel comparison.
+**Next up · Phase 3.2** — Isolate the remaining lens shader differences. Four real sun0 caster replays now match exactly. The shared CPU visibility inputs for Phase 4.1 were verified in parallel.
 
 The frozen terrain draw matched all five outputs byte for byte on the cold, warm and historical captures. Three skip controls detected the missing draw. The shader uses ordered arithmetic and an empirical mip correction specific to the tested RTX 3090 driver. This is detached replay only.
 
-[Linked PiP experiments](renderer/vulkan/LINKED.md) · [Exact terrain replay](renderer/vulkan/TERRAIN.md) · [Motion results](renderer/vulkan/MOTION_PROBE.md) · [Sampling controls](renderer/vulkan/SAMPLING.md) · [Opaque replay](renderer/vulkan/OPAQUE_REPLAY.md) · [Shader translation](renderer/vulkan/TRANSLATION.md) · [Paired captures](renderer/vulkan/OPAQUE.md) · [Frozen reference](renderer/vulkan/HANDOFF.md) · [Source audit](renderer/vulkan/PROVENANCE_AUDIT.md) · [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md) · [Reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md) · [Stationary workload](VULKAN_CHECKPOINT.md#stationary-workload) · [Timing](renderer/vulkan/TIMING.md) · [GPU results](renderer/vulkan/STANDALONE.md) · [Fixture contract](renderer/vulkan/CONTRACT.md) · [CPU tests](renderer/vulkan/CPU_TESTS.md) · [Shader sweep](renderer/vulkan/SHADERS.md)
+[Visibility inputs](renderer/vulkan/VISIBILITY_INPUTS.md) · [Shadow replay](renderer/vulkan/SUN.md) · [Linked PiP experiments](renderer/vulkan/LINKED.md) · [Exact terrain replay](renderer/vulkan/TERRAIN.md) · [Motion results](renderer/vulkan/MOTION_PROBE.md) · [Sampling controls](renderer/vulkan/SAMPLING.md) · [Opaque replay](renderer/vulkan/OPAQUE_REPLAY.md) · [Shader translation](renderer/vulkan/TRANSLATION.md) · [Paired captures](renderer/vulkan/OPAQUE.md) · [Frozen reference](renderer/vulkan/HANDOFF.md) · [Source audit](renderer/vulkan/PROVENANCE_AUDIT.md) · [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md) · [Reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md) · [Stationary workload](VULKAN_CHECKPOINT.md#stationary-workload) · [Timing](renderer/vulkan/TIMING.md) · [GPU results](renderer/vulkan/STANDALONE.md) · [Fixture contract](renderer/vulkan/CONTRACT.md) · [CPU tests](renderer/vulkan/CPU_TESTS.md) · [Shader sweep](renderer/vulkan/SHADERS.md)
 
 ## How to read the chart
 
@@ -65,7 +65,7 @@ Compare matching attachments over consecutive frames.
 
 Measure the value of reducing work separately from API parity.
 
-- [ ] Freeze a shared candidate list and CPU visibility oracle.
+- [x] Freeze a shared candidate list and CPU visibility oracle.
 - [ ] Compare ordered direct draws with counted indexed indirect draws, including full, one and zero visible.
 - [ ] Toggle indexed materials separately and verify casters, IDs and history.
 - [ ] Measure density at fixed p95 and quality against available shared controls. Carry the correct direct path into 4B if faster or simpler.

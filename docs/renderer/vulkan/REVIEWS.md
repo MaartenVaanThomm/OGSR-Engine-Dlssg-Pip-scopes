@@ -6,7 +6,7 @@ At 1ed11743a the Vulkan branch has received lead integration checks and worker a
 
 ## Review points
 
-The project owner initially authorized agy Neon, Opus and Muse Wonder. From Phase 3.2 onward, use only Claude Sonnet or Haiku workers. Assign reviews to fresh sessions that did not implement the work. An outside-model review is required after each of Phases 3, 4, 4B and 5. Record the reviewed commit, evidence, findings, fixes and unresolved issues before closing each phase. Use a fresh independent reviewer for Phase 5. Record the exact provider, executed model ID and effort from the actual run. Check availability, limits and current routing rules before dispatch. Choose independent expertise for the risk at hand. A repeated opinion on the same brief has less value than a separate reproduction or a concrete challenge to a decision.
+The project owner requested agy Neon, Opus and Muse Wonder for independent reviews. Implementation workers use Claude Sonnet or Haiku, with Codex authorized when that capacity runs low. Assign reviews to fresh sessions that did not implement the work. An outside-model review is required after each of Phases 3, 4, 4B and 5. Record the reviewed commit, evidence, findings, fixes and unresolved issues before closing each phase. Use a fresh independent reviewer for Phase 5. Record the exact provider, executed model ID and effort from the actual run. Check availability, limits and current routing rules before dispatch. Choose independent expertise for the risk at hand. A repeated opinion on the same brief has less value than a separate reproduction or a concrete challenge to a decision.
 
 | After | Review question | Requested evidence |
 | --- | --- | --- |

@@ -1,7 +1,8 @@
 #include "frozen_image.h"
+#include "lifetime.h"
 namespace {
 void replay(const frozen::Draw &a, const std::string &dir, bool skip,
-            const std::filesystem::path &dump) {
+            const std::filesystem::path &dumpOut, unsigned stress = 0) {
   const bool shadow = a.targets.empty();
   require((shadow || a.targets.size() == 4) &&
               a.dsv.Format == DXGI_FORMAT_D24_UNORM_S8_UINT && !a.dsv.Flags &&
@@ -21,6 +22,10 @@ void replay(const frozen::Draw &a, const std::string &dir, bool skip,
   withDevice(
       "", true,
       [&](Device d, Queue queue, uint32_t family, auto allocate, auto buffer) {
+        // One replay with fresh resources. Everything it creates dies with
+        // this scope; only the optional pipeline cache outlives it.
+        auto cycle = [&](PipelineCache pcache, int64_t &pipelineTicks,
+                         const std::filesystem::path &dump) {
         auto pool = d.createCommandPoolUnique({{}, family});
         auto cmd =
             d.allocateCommandBuffers({*pool, CommandBufferLevel::ePrimary, 1})
@@ -163,7 +168,9 @@ void replay(const frozen::Draw &a, const std::string &dir, bool skip,
         GraphicsPipelineCreateInfo pc({}, stages, &vi, &ia, nullptr, &vp, &rs,
                                       &ms, &ds, &cb, nullptr, *layout);
         pc.pNext = &rendering;
-        auto pipeline = d.createGraphicsPipelineUnique({}, pc).value;
+        const int64_t pipelineStart = lifetime::now();
+        auto pipeline = d.createGraphicsPipelineUnique(pcache, pc).value;
+        pipelineTicks = lifetime::now() - pipelineStart;
         auto vb = upload(a.vb, BufferUsageFlagBits::eVertexBuffer);
         auto ib = upload(a.ib, BufferUsageFlagBits::eIndexBuffer);
         DeviceSize offset = a.vbOffset;
@@ -249,16 +256,50 @@ void replay(const frozen::Draw &a, const std::string &dir, bool skip,
           }
         }
         require(!total && !skip, "pixel comparison failed");
+        };
+        if (!stress) {
+          int64_t ignored = 0;
+          cycle({}, ignored, dumpOut);
+          return;
+        }
+        require(!skip, "--stress needs normal mode");
+        auto cache = d.createPipelineCacheUnique(PipelineCacheCreateInfo{});
+        lifetime::Series series;
+        series.header();
+        for (unsigned i = 1; i <= stress; i++) {
+          lifetime::Cycle m;
+          const int64_t start = lifetime::now();
+          try {
+            cycle(*cache, m.pipelineTicks, i == 1 ? dumpOut : std::filesystem::path());
+          } catch (const std::exception &e) {
+            throw std::runtime_error("stress iteration " + std::to_string(i) + ": " + e.what());
+          }
+          m.cycleTicks = lifetime::now() - start;
+          d.waitIdle(); // all scope resources are destroyed; sample after retirement
+          m.privateBytes = lifetime::privateBytes();
+          m.cacheBytes = lifetime::cacheBytes(d, *cache);
+          m.gpu = lifetime::gpuMemory();
+          m.errors = errors;
+          series.add(m);
+          require(!errors, "validation errors");
+        }
+        series.summary();
       });
 }
 } // namespace
 int wmain(int argc, wchar_t **argv) {
   try {
-    require(argc == 5,
-            "usage: nativevk_opaque draw.bin shaderDir normal|skip|probe-bias dumpDir|-");
+    require(argc == 5 || argc == 7,
+            "usage: nativevk_opaque draw.bin shaderDir normal|skip|probe-bias dumpDir|- [--stress N]");
+    unsigned stress = 0;
+    if (argc == 7) {
+      require(std::wstring(argv[5]) == L"--stress", "unknown option");
+      stress = lifetime::parseCount(argv[6]);
+    }
     std::wstring mode = argv[3];
     const bool bias = mode == L"probe-bias";
     require(mode == L"normal" || mode == L"skip" || bias, "bad mode");
+    require(!stress || mode == L"normal", "--stress needs normal mode");
     auto draw = frozen::read(argv[1]);
     if (bias) {
       auto &s = draw.ps.samplers.at(1);
@@ -269,7 +310,9 @@ int wmain(int argc, wchar_t **argv) {
       std::puts("Diagnostic only: s1 bias -0.75");
     }
     replay(draw, std::filesystem::path(argv[2]).string(),
-           mode == L"skip", std::wstring(argv[4]) == L"-" ? L"" : argv[4]);
+           mode == L"skip", std::wstring(argv[4]) == L"-" ? L"" : argv[4], stress);
+    if (stress)
+      std::printf("PASS: stress %u exact replays\n", stress);
     require(!errors, "validation errors");
     std::puts(bias ? "PASS: bias control" : draw.targets.empty() ? "PASS: exact sun replay" : "PASS: exact opaque replay");
     return 0;

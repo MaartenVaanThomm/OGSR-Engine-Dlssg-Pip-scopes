@@ -1,10 +1,16 @@
 # R5 Vulkan checkpoint
 
-**Author — GPT-6.3 Astra (Codex)** · 12 December 2026
+**Author — GPT-6.3 Astra (Codex)** · 13 December 2026
 
 [Dashboard](https://murzinio.github.io/ogsr-vulkan-research/) · [Milestones](VULKAN_PROGRESS.md) · [Plan](VULKAN_RESEARCH_PLAN.md) · [Contributors](renderer/vulkan/CONTRIBUTORS.md)
 
 [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md#task-outcomes-through-1ed11743a) · [Independent reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md)
+
+## Phase 4.1 CPU reference frozen in parallel · 18 of 32 milestones
+
+The [visibility experiment](renderer/vulkan/VISIBILITY_INPUTS.md) uses published DX12 revision 70c6f65fe. Reverified 91 frozen files and all five CPU masks, including swapped cameras and controls. The three game lists contain 1993 leaves. The CPU reference is independent of the still-open Vulkan image comparison. No GPU visibility credit yet.
+
+Phase 3 remains active. At 9e4d06dbd, [four original sun0 draws](renderer/vulkan/SUN.md) matched the detached D3D11 reference with ordered fused transforms. Plain DXC failed. The [linked lens](renderer/vulkan/LINKED.md) still differs with the precision variant. Continue lens localization, moving capture, combine and lifetime work. Retain the shared lock, private D: install and independent Phase 3 review. Continue without pausing at checkpoints.
 
 ## Phase 3.1 complete · 17 of 32 milestones
 

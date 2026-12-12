@@ -8,7 +8,14 @@ param(
     [switch]$LinkedLens,
     [switch]$Precise,
     [switch]$Shadow,
-    [ValidateSet(101,192,217,273)][int]$Offset=192
+    [switch]$Light,
+    [ValidateSet(64,101,192,217,273)][int]$Offset=192,
+    # Opt-in moving capture (Phase 3.3): two successive frames x PiP/main; see docs/renderer/vulkan/MOVING_SETUP.md.
+    [switch]$Moving,
+    [ValidateRange(0,65535)][int]$Ordinal = 0,
+    [string]$ExpectVs,
+    [string]$ExpectPs,
+    [switch]$LensTrace
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -28,13 +35,34 @@ function NoLinks([string]$p) {
     }
 }
 $exePath = Full $Exe; $outPath = Full $Output; $cachePath = Full $Cache
+$movingRoot = 'D:\Build\OGSR-vulkan-research'
+$imrSource = 'E:\Build\r4-p3-motion-6674fe592\r5_motion.imr'
+$imrPinned = 'b43077c31d8aa8b9d0991b35103497221dd7aebf33fff6ccb88d75882f7015ff'
+if ($Moving) {
+    if ($LinkedLens -or $Precise -or $Shadow) { throw 'Moving excludes linked, precise and shadow captures.' }
+    if (-not $PSBoundParameters.ContainsKey('Offset')) { $Offset = 64 }
+    if ($Offset -notin 64,192) { throw 'Moving offset must be 64 or 192.' }
+    if ($PSBoundParameters.ContainsKey('ExpectVs') -ne $PSBoundParameters.ContainsKey('ExpectPs')) { throw 'Give both -ExpectVs and -ExpectPs, or neither.' }
+    foreach ($h in @($PSBoundParameters['ExpectVs'], $PSBoundParameters['ExpectPs'])) { if ($null -ne $h -and $h -cnotmatch '^[0-9a-f]{64}$') { throw 'Expected shader hashes must be 64 lowercase hex digits.' } }
+    if (-not $outPath.StartsWith($movingRoot + '\', [StringComparison]::OrdinalIgnoreCase)) { throw "Moving output must be under $movingRoot." }
+} else {
+    foreach ($name in 'Ordinal','ExpectVs','ExpectPs','LensTrace') { if ($PSBoundParameters.ContainsKey($name)) { throw "-$name requires -Moving." } }
+    if ($Offset -eq 64) { throw 'Offset 64 requires -Moving.' }
+}
 $engine = Join-Path $game 'bin_x64\xrEngine.exe'
 $profile = Join-Path $game '_appdata_\user_ogsr.ltx'
 $gameCache = Join-Path $game '_appdata_\shaders_cache'
 $logs = Join-Path $game '_appdata_\logs'
 $save = Join-Path $game '_appdata_\savedgames\test.sav'
 $replay = Join-Path $game '_appdata_\immersion_replay\r4_static.imr'
-foreach ($p in @($game, $exePath, $engine, $profile, $profileSource, $logs, $save, $replay, (Split-Path -Parent $outPath), (Split-Path -Parent $cachePath))) { NoLinks $p }
+$replayDir = Split-Path -Parent $replay
+$staged = Join-Path $replayDir 'r5_motion.imr'
+if ($Moving) {
+    # The pinned DX12 moving script is staged for the launch only; it must not already exist in the install.
+    $replay = $imrSource
+    if (Test-Path -LiteralPath $staged) { throw 'r5_motion.imr already exists in the install.' }
+}
+foreach ($p in @($game, $exePath, $engine, $profile, $profileSource, $logs, $save, $replay, $replayDir, (Split-Path -Parent $outPath), (Split-Path -Parent $cachePath))) { NoLinks $p }
 if ((Overlaps $outPath $game) -or (Overlaps $cachePath $game) -or (Overlaps $outPath $cachePath) -or (Overlaps $exePath $game) -or (Overlaps $exePath $outPath) -or (Overlaps $exePath $cachePath)) { throw 'Game, executable, output and cache paths must not overlap.' }
 if ([IO.Path]::GetPathRoot($cachePath) -ine [IO.Path]::GetPathRoot($game)) { throw 'Cache must be on the same volume as the game for directory moves.' }
 if (Test-Path -LiteralPath $outPath) { throw 'Output must not exist.' }
@@ -49,13 +77,22 @@ $profileHash = (Get-FileHash -LiteralPath $profileSource -Algorithm SHA256).Hash
 $saveHash = (Get-FileHash -LiteralPath $save -Algorithm SHA256).Hash
 $replayHash = (Get-FileHash -LiteralPath $replay -Algorithm SHA256).Hash
 $baseline = Get-Content 'E:/Build/r4-p3-freeze-8a0cc05c7-0/LN64/run.json' -Raw | ConvertFrom-Json
-if ($profileHash -ne $baseline.profile_sha256 -or $saveHash -ne $baseline.save_sha256 -or $replayHash -ne $baseline.imr_sha256) { throw 'Unexpected stationary inputs' }
+if ($profileHash -ne $baseline.profile_sha256 -or $saveHash -ne $baseline.save_sha256 -or $replayHash -ne $(if ($Moving) { $imrPinned } else { $baseline.imr_sha256 })) { throw 'Unexpected stationary inputs' }
 if ((Get-PSDrive D).Free -lt 20GB -or (Get-PSDrive E).Free -lt 20GB) { throw 'Insufficient capture reserve' }
 [IO.Directory]::CreateDirectory($outPath) | Out-Null
 $arguments = '-nodlssg -r4_stationary -r4_snapshot -r4_freeze -r4_draw_capture -r4_draw_offset 64 -immersion_replay immersion_replay\r4_static.imr -start server(test/single/alife/load) client(localhost)'
-$ordinal = if ($LinkedLens) { 2 } else { 0 }
+$captureOrdinal = if ($LinkedLens) { 2 } elseif ($Moving) { $Ordinal } else { 0 }
+if ($Moving) {
+    $arguments = '-nodlssg -r4_stationary -r4_snapshot -r4_freeze -r4_freeze_motion' + $(if ($LensTrace) { ' -r4_lens_trace' } else { '' }) +
+        " -r4_draw_capture -r4_draw_offset $Offset -immersion_replay immersion_replay\r5_motion.imr -start server(test/single/alife/load) client(localhost)"
+}
 if ($LinkedLens) {
     $arguments = $arguments.Replace('-r4_freeze ', '-r4_freeze -r4_freeze_lens -r4_freeze_link ').Replace('offset 64', "offset $Offset")
+}
+if ($Light) {
+    if ($Moving -or $LinkedLens -or $Shadow -or $Precise) { throw 'Light requires a standalone capture' }
+    $arguments = $arguments.Replace('-r4_freeze ', '-r4_freeze -r4_freeze_light ')
+    $captureOrdinal = 4294967295
 }
 if ($env:OGSR_VK_SHADOW) { throw 'Unexpected shadow override' }
 if ($Shadow) {
@@ -84,6 +121,7 @@ if ($Precise) {
 }
 & $mutex -Owner "OGSR Vulkan / $Mode capture" -WaitSeconds 600 -Run {
     if (Get-Process -Name xrEngine,frozen11,frozen12 -ErrorAction SilentlyContinue) { throw 'A game or frozen replay process is already running.' }
+    if ($Moving -and (Test-Path -LiteralPath $staged)) { throw 'r5_motion.imr appeared in the install during preflight.' }
     if ((Get-FileHash -LiteralPath $exePath -Algorithm SHA256).Hash -ne $exeHash -or (Get-FileHash -LiteralPath $profileSource -Algorithm SHA256).Hash -ne $profileHash -or (Get-FileHash -LiteralPath $save -Algorithm SHA256).Hash -ne $saveHash -or (Get-FileHash -LiteralPath $replay -Algorithm SHA256).Hash -ne $replayHash) { throw 'Capture inputs changed during preflight.' }
     if ($Mode -eq 'cold' -and (Test-Path -LiteralPath $cachePath)) { throw 'Cold cache path appeared during preflight.' }
     if ($Mode -eq 'warm') { NoLinks $cachePath }
@@ -95,7 +133,7 @@ if ($Precise) {
     $oldFreeze = [Environment]::GetEnvironmentVariable('OGSR_FREEZE_PATH', 'Process')
     $oldOrdinal = [Environment]::GetEnvironmentVariable('OGSR_FREEZE_ORDINAL', 'Process')
     $restore=@{}
-    $savedCache = $false; $activeCache = $false
+    $savedCache = $false; $activeCache = $false; $didStage = $false
     try {
         if (Test-Path -LiteralPath $gameCache) { Move-Item -LiteralPath $gameCache -Destination $backup; $savedCache = $true }
         if ($Mode -eq 'warm') { Move-Item -LiteralPath $cachePath -Destination $gameCache; $activeCache = $true }
@@ -107,12 +145,16 @@ if ($Precise) {
         }
         [IO.File]::Copy($exePath, $engine, $true)
         [IO.File]::Copy($profileSource, $profile, $true)
+        if ($Moving) {
+            [IO.File]::Copy($imrSource, $staged, $false); $didStage = $true
+            if ((Get-FileHash -LiteralPath $staged -Algorithm SHA256).Hash -ne $replayHash) { throw 'Staged replay differs from the pinned script.' }
+        }
         $beforeLogs = @(Get-ChildItem -LiteralPath $logs -File -Filter 'xray*.log' | ForEach-Object Name)
-        $beforeCsv = @(Get-ChildItem -LiteralPath (Split-Path -Parent $replay) -File -Filter '*.bench.csv' | ForEach-Object Name)
+        $beforeCsv = @(Get-ChildItem -LiteralPath $replayDir -File -Filter '*.bench.csv' | ForEach-Object Name)
         if ($Shadow) { $env:OGSR_VK_SHADOW = '1' }
         $env:OGSR_VK_PROOF = '1'
         $env:OGSR_FREEZE_PATH = Join-Path $outPath 'draw.bin'
-        $env:OGSR_FREEZE_ORDINAL = [string]$ordinal
+        $env:OGSR_FREEZE_ORDINAL = [string]$captureOrdinal
         $process = Start-Process -FilePath $engine -ArgumentList $arguments -WorkingDirectory (Join-Path $game 'bin_x64') -WindowStyle Hidden -PassThru -Wait
         $launch.process = $process
         $launch.logs = $beforeLogs
@@ -129,6 +171,10 @@ if ($Precise) {
         $env:OGSR_VK_PROOF = $oldProof
         [Environment]::SetEnvironmentVariable('OGSR_FREEZE_PATH', $oldFreeze, 'Process')
         [Environment]::SetEnvironmentVariable('OGSR_FREEZE_ORDINAL', $oldOrdinal, 'Process')
+        if ($didStage) {
+            try { Remove-Item -LiteralPath $staged -Force } catch { $failed += $staged }
+            if (Test-Path -LiteralPath $staged) { $failed += $staged }
+        }
         try { [IO.File]::WriteAllBytes($engine, $originalExe) } finally {
             try { [IO.File]::WriteAllBytes($profile, $originalProfile) } finally {
                 try {
@@ -146,19 +192,30 @@ $process = $launch.process
 $beforeLogs = $launch.logs
 $beforeCsv = $launch.csv
 $newLogs = @(Get-ChildItem -LiteralPath $logs -File -Filter 'xray*.log' | Where-Object { $_.Name -notin $beforeLogs })
-$newCsv = @(Get-ChildItem -LiteralPath (Split-Path -Parent $replay) -File -Filter '*.bench.csv' | Where-Object { $_.Name -notin $beforeCsv })
+$newCsv = @(Get-ChildItem -LiteralPath $replayDir -File -Filter '*.bench.csv' | Where-Object { $_.Name -notin $beforeCsv })
 if ($newLogs.Count -eq 1) { Copy-Item -LiteralPath $newLogs[0].FullName -Destination (Join-Path $outPath 'game.log') }
 if ($newCsv.Count -eq 1) { Copy-Item -LiteralPath $newCsv[0].FullName -Destination (Join-Path $outPath $newCsv[0].Name) }
-[ordered]@{ mode=$Mode; shadow=[bool]$Shadow; precise=[bool]$Precise; exe_sha256=$exeHash; profile_sha256=$profileHash; save_sha256=$saveHash; replay_sha256=$replayHash; arguments=$arguments; ordinal=$ordinal; exit_code=$process.ExitCode; cache=$cachePath } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outPath 'run.json') -Encoding utf8NoBOM
+$run = [ordered]@{ mode=$Mode; light=[bool]$Light; shadow=[bool]$Shadow; precise=[bool]$Precise; exe_sha256=$exeHash; profile_sha256=$profileHash; save_sha256=$saveHash; replay_sha256=$replayHash; arguments=$arguments; ordinal=$captureOrdinal; exit_code=$process.ExitCode; cache=$cachePath }
+if ($Moving) { $run.moving = $true; $run.offset = $Offset; $run.imr_sha256 = $replayHash; $run.lens_trace = [bool]$LensTrace; $run.expect_vs = $ExpectVs; $run.expect_ps = $ExpectPs }
+$run | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outPath 'run.json') -Encoding utf8NoBOM
 if ($process.ExitCode -ne 0) { throw "Game exited with code $($process.ExitCode)." }
+if ($Moving) {
+    if ($newLogs.Count -ne 1 -or $newCsv.Count -ne 1) { throw 'Expected one new log and one CSV.' }
+    $verifyArgs = @('-B', "$PSScriptRoot/moving.py", 'verify', $outPath)
+    if ($ExpectVs) { $verifyArgs += @('--expect-vs', $ExpectVs, '--expect-ps', $ExpectPs) }
+    $report = python @verifyArgs
+    if ($LASTEXITCODE) { throw 'Moving capture verification failed.' }
+    $report | Set-Content -LiteralPath (Join-Path $outPath 'moving.json') -Encoding utf8NoBOM
+    return
+}
 if ($newLogs.Count -ne 1 -or $newCsv.Count -ne 1 -or -not (Test-Path -LiteralPath (Join-Path $outPath 'draw.bin') -PathType Leaf)) { throw 'Expected one new log, one CSV and draw.bin.' }
 if ($LinkedLens) {
     $archive = Join-Path $outPath 'draw.bin'
     if (-not (Test-Path -LiteralPath "$archive.source.provenance" -PathType Leaf)) { throw 'Missing producer proof' }
-    $ledger = python -B "$PSScriptRoot/../renderer_research/overlap/freeze.py" "$outPath/game.log" $archive --lens $ordinal --source "$archive.source"
+    $ledger = python -B "$PSScriptRoot/../renderer_research/overlap/freeze.py" "$outPath/game.log" $archive --lens $captureOrdinal --source "$archive.source"
     if ($LASTEXITCODE -or ($ledger | ConvertFrom-Json).slot -ne 5) { throw 'Unexpected linked capture' }
     $ledger | Set-Content "$outPath/freeze.json"
-} elseif (@(Select-String -LiteralPath (Join-Path $outPath 'game.log') -Pattern 'R4FREEZE').Count -ne 1 -or @(Select-String -LiteralPath (Join-Path $outPath 'game.log') -Pattern 'R4FREEZE ok\s+\d+\s+1\s+0\s+').Count -ne 1) { throw 'Expected exactly one successful main-view ordinal-zero R4FREEZE line; inspect output.' }
+} elseif (@(Select-String -LiteralPath (Join-Path $outPath 'game.log') -Pattern 'R4FREEZE').Count -ne 1 -or @(Select-String -LiteralPath (Join-Path $outPath 'game.log') -Pattern "R4FREEZE ok\s+\d+\s+1\s+$captureOrdinal\s+").Count -ne 1) { throw 'Expected exactly one successful main-view requested ordinal R4FREEZE line; inspect output.' }
 if (-not (Test-Path -LiteralPath (Join-Path $outPath 'draw.bin.provenance') -PathType Leaf)) { throw 'Missing shader proof' }
 if ($Shadow) {
     $records = @(Select-String -LiteralPath "$outPath/game.log" -Pattern 'R4SHADOW ')
