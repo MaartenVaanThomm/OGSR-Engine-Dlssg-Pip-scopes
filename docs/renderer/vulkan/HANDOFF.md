@@ -1,8 +1,12 @@
-# Frozen draw handoff preflight
+# Frozen draw handoff and detached reference
 
 **Author — GPT-6.3 Astra (Codex, medium)** · 12 December 2026
 
-This offline preparation uses the published DX12 checkpoint [cd3c4f40f](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/cd3c4f40f109c152f75931a3cb7f4b18228cd03a/tools/renderer_research/frozen). It earns no Phase 2 milestones. The producer still needs review and integration. Detached D3D11 output and shader provenance remain unverified.
+**Current status** · The detached control below passed. Exact shader source attribution remains open.
+
+## Historical preflight
+
+The initial offline preparation used the published DX12 checkpoint [cd3c4f40f](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/cd3c4f40f109c152f75931a3cb7f4b18228cd03a/tools/renderer_research/frozen). At that point the producer had yet to be integrated and the detached control had yet to run.
 
 ## What was checked
 
@@ -51,7 +55,7 @@ The first four CPU suites passed. Reflection accepted the archived VS and PS, th
 
 The [runner](../../../tools/vulkan_research/run_opaque_control.ps1) checks the original log hash and full issue ledger, verifies two stage and ten attachment [SHA-256 digests](../../../tools/vulkan_research/opaque.sha256) offline, then takes a fresh mutex for each synchronous process. Each attachment line identifies role, numeric DXGI resource format, dimensions, byte count and hash of the single tightly packed subresource. These are archive digests. The detached hardware debug device independently copied its results to staging and compared every logical byte against those post-draw contents. It did not log its adapter identity. No performance inference follows.
 
-The first complete series is under D:/Build/OGSR-vulkan-research/control-20261212-201310. The executable SHA-256 was ddaac34ffce4676048696c5cdb577d2f61202d229f6374c11bb076a6030c3cf1. Both normal processes returned zero with zero differing bytes across all five outputs. The two faults exited 1 with the exact archived [transcripts](../../../tools/vulkan_research/opaque_control.json). No D3D11 error or corruption message appeared.
+The first complete series is under D:/Build/OGSR-vulkan-research/control-20261212-201310. The final runner with the offline digest gate repeated all four outcomes in control-20261212-201408. The executable SHA-256 was ddaac34ffce4676048696c5cdb577d2f61202d229f6374c11bb076a6030c3cf1. Both normal processes returned zero with zero differing bytes across all five outputs. The two faults exited 1 with the exact archived [transcripts](../../../tools/vulkan_research/opaque_control.json). No D3D11 error or corruption message appeared.
 
 | 2560×1440 attachment | Normal changed pixels | Skip mismatched bytes | Current as history mismatched bytes |
 | --- | ---: | ---: | ---: |
