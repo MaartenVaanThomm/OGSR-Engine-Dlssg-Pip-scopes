@@ -37,6 +37,11 @@ def draw():
             'R4DRAW scope main static 0', 'R4DRAW scope main dynamic 0', 'R4DRAW end 1064 0']
 
 
+def gaps():
+    return [f'R4GAP {1064+i} {view} {2*i+j} ' + ' '.join(str(base + x) for x in (20, 21, 22, 23, 24, 25, 30))
+            for i in range(256) for view, j, base in (('pip', 1, 0), ('main', 2, 100))]
+
+
 def cpu():
     lines = ['R4CPU begin 1064 1000']
     for i in range(256):
@@ -65,6 +70,40 @@ def cpu_detail():
 class StationaryTests(unittest.TestCase):
     def check(self, lines, rows, mode='control'):
         return stationary.validate(lines, rows, mode, r'c:\bench.csv')
+
+    def test_gap_statistics_and_precision(self):
+        lines, rows = fixture()
+        report = self.check(lines + queries() + list(reversed(gaps())), rows, 'gap')['capture']['gap_views']
+        for view in ('pip', 'main'):
+            for name, value in zip(('light_wait_occq', 'scene_part1', 'depth_decision', 'wallmarks',
+                                    'rain', 'sun', 'emissive', 'tail'), (0, 1, 1, 1, 1, 1, 5, 0)):
+                self.assertEqual(report[view][name], {'count': 256, 'mean_ms': value, 'p95_ms': value})
+        base = 2**63
+        sample_data = [{'frame': 1, 'view': view, 'invocation': i, 't2': base,
+                        't3': base + 8, 'frequency': 1000} for i, view in enumerate(('pip', 'main'))]
+        records = [f"R4GAP 1 {s['view']} {s['invocation']} " + ' '.join(str(base + i) for i in range(1, 8)) for s in sample_data]
+        self.assertEqual(stationary.gap_capture(records, sample_data)['pip']['tail']['mean_ms'], 1)
+
+    def test_gap_rejections(self):
+        lines, rows = fixture()
+        good = gaps()
+        cases = [good[:-1], good + [good[0]],
+                 [good[0].replace('1064', '1063', 1)] + good[1:],
+                 [good[0].replace('pip 1', 'main 1')] + good[1:],
+                 [good[0].replace('pip 1', 'pip 2')] + good[1:],
+                 [good[0].replace(' 20 21', ' 19 21')] + good[1:],
+                 [good[0].replace(' 20 21', ' 22 21')] + good[1:],
+                 [good[0].replace(' 25 30', ' 25 31')] + good[1:],
+                 [good[0].replace(' 20 21', ' -1 21')] + good[1:],
+                 [good[0] + ' 0'] + good[1:],
+                 [good[0].replace(' 20 21', ' 18446744073709551616 21')] + good[1:]]
+        for case in cases:
+            with self.subTest(first=case[0]), self.assertRaises(ValueError):
+                self.check(lines + queries() + case, rows, 'gap')
+        for mode, extra in [('control', []), ('queries', queries()), ('draw', draw()),
+                            ('cpu', cpu()), ('cpu-detail', cpu_detail())]:
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                self.check(lines + extra + good, rows, mode)
 
     def test_valid_modes(self):
         lines, rows = fixture()

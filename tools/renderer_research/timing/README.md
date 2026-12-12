@@ -37,11 +37,15 @@ For captures made with `-r4_capture_pip_window`, pass `--pip-window` to require 
 
 ## Stationary replay qualification
 
-`python tools/renderer_research/timing/stationary.py LOG BENCH_CSV --mode control|queries|draw|cpu|cpu-detail` checks a replay recorded with `-r4_stationary`. It writes a JSON report to stdout and exits 0 on success; invalid input produces `qualified: false`, an error and exit 1. The input paths must be the same bench CSV named in the log. This is a CPU-only validator.
+`python tools/renderer_research/timing/stationary.py LOG BENCH_CSV --mode control|queries|gap|draw|cpu|cpu-detail` checks a replay recorded with `-r4_stationary`. It writes a JSON report to stdout and exits 0 on success; invalid input produces `qualified: false`, an error and exit 1. The input paths must be the same bench CSV named in the log. This is a CPU-only validator.
 
 The CSV must include `play_frame` and the appended `engine_frame` on every row. The log must contain exactly one `R4ALIGN start <engineFrame>`, matching the first `seg:still` row. Replay and engine frames must each be consecutive throughout the CSV; logged marker frames match `replay_frame`. Replay start, completion, marker and bench summary logs must agree with the CSV and report success. The 400 rows from `seg:still` to just before `seg_end` must be counted, aimed, snapped, PiP enabled and run, zoomed, and have neither flash nor last-sample flags. Their `play_frame` values must be 250 through 649; replay frames can start later due to flash frames. The logged fixed step must be 0.01 seconds. No other rows may be counted. The report includes the mean and nearest-rank p95 of these rows' `frame_ms` for diagnostics, not GPU timings. `matched_frame_ms` separately reports count, mean and nearest-rank p95 for the 256 rows at offsets 64 through 319 in every mode.
 
 Control permits no R4CAP or R4DRAW records. Queries requires one qualified `r4_log.py` PiP-window session and exactly one PiP/main pair on each of the 256 engine frames starting 64 frames after the marker. Draw requires one complete `overlap/r4_draw.py` block on that same first capture frame. Conflicting capture types, extra sessions or alignment records are rejected. These checks do not prove independent GPU submission coverage.
+
+Gap mode has the queries contract and also requires exactly one `R4GAP <frame> <pip|main> <invocation> <g0> <g1> <g2> <g3> <g4> <g5> <g6>` record per sample, matched by frame, view and invocation in any arrival order. Fields are unsigned decimal integers; frame is 32-bit and invocation and ticks are 64-bit. Each sample must satisfy `t2 <= g0 <= g1 <= g2 <= g3 <= g4 <= g5 <= g6 <= t3`; ties are valid. Other modes reject R4GAP records.
+
+The capture's `gap_views` reports per-view count, mean and nearest-rank p95 in milliseconds for the ordered intervals `light_wait_occq`, `scene_part1`, `depth_decision`, `wallmarks`, `rain`, `sun`, `emissive`, and `tail`, bounded by successive points from `t2` through `t3`. Tick differences exactly partition the parent gap before conversion. These boundaries can include optional skipped work; a span alone does not establish that work executed.
 
 
 CPU mode requires exactly one whitespace-delimited decimal QPC record sequence:

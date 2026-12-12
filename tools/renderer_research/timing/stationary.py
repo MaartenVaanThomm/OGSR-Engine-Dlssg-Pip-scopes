@@ -15,7 +15,7 @@ DRAW_PATH = Path(__file__).resolve().parent.parent / 'overlap' / 'r4_draw.py'
 spec = importlib.util.spec_from_file_location('r4_draw', DRAW_PATH)
 r4_draw = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(r4_draw)
-TOKEN = re.compile(r'(?<!\w)(R4ALIGN|R4CAP|R4DRAW|R4CPU)(?=\s|$)')
+TOKEN = re.compile(r'(?<!\w)(R4ALIGN|R4CAP|R4DRAW|R4CPU|R4GAP)(?=\s|$)')
 UINT = re.compile(r'[0-9]+\Z', re.ASCII)
 
 
@@ -35,6 +35,33 @@ def stats(values):
     ordered = sorted(values)
     return {'count': len(values), 'mean_ms': sum(values) / len(values),
             'p95_ms': ordered[math.ceil(.95 * len(ordered)) - 1]}
+
+
+def gap_capture(records, samples):
+    names = ('light_wait_occq', 'scene_part1', 'depth_decision', 'wallmarks',
+             'rain', 'sun', 'emissive', 'tail')
+    expected = {(s['frame'], s['view'], s['invocation']): s for s in samples}
+    require(len(records) == len(samples) == len(expected), 'invalid R4GAP record count')
+    values = {view: {name: [] for name in names} for view in ('pip', 'main')}
+    seen = set()
+    for record in records:
+        parts = record.split()
+        require(len(parts) == 11 and parts[0] == 'R4GAP', 'invalid R4GAP record')
+        require(UINT.fullmatch(parts[3]) is not None and int(parts[3]) < 2**64, 'invalid gap invocation')
+        key = (uint(parts[1], 'gap frame'), parts[2], int(parts[3]))
+        require(key in expected and key not in seen, 'unexpected or duplicate R4GAP key')
+        seen.add(key)
+        require(all(UINT.fullmatch(tick) is not None and int(tick) < 2**64 for tick in parts[4:]), 'invalid gap tick')
+        sample = expected[key]
+        boundaries = [sample['t2']] + [int(tick) for tick in parts[4:]] + [sample['t3']]
+        require(all(a <= b for a, b in zip(boundaries, boundaries[1:])), 'gap ticks out of order')
+        durations = [b - a for a, b in zip(boundaries, boundaries[1:])]
+        require(sum(durations) == sample['t3'] - sample['t2'], 'gap durations do not add up')
+        for name, duration in zip(names, durations):
+            values[key[1]][name].append(duration * 1000 / sample['frequency'])
+    require(seen == expected.keys(), 'missing R4GAP record')
+    return {view: {name: stats(timings) for name, timings in spans.items()}
+            for view, spans in values.items()}
 
 
 def cpu_capture(records, first, detailed=False):
@@ -123,7 +150,7 @@ def cpu_capture(records, first, detailed=False):
 
 
 def validate(lines, rows, mode, csv_path):
-    require(mode in ('control', 'queries', 'draw', 'cpu', 'cpu-detail'), 'invalid mode')
+    require(mode in ('control', 'queries', 'gap', 'draw', 'cpu', 'cpu-detail'), 'invalid mode')
     require(rows, 'empty CSV')
     required = {'seg', 'pip', 'frame_ms', 'aimed', 'counted', 'snap_ok', 'pip_ran',
                 'replay_frame', 'play_frame', 'seg_name', 'marker', 'flash', 'zoomed', 'last_sample', 'engine_frame'}
@@ -160,7 +187,7 @@ def validate(lines, rows, mode, csv_path):
         times.append(value)
     frame = int(segment[0]['engine_frame'])
     require(frame + 319 < 2**32, 'capture frame out of range')
-    records = {'R4ALIGN': [], 'R4CAP': [], 'R4DRAW': [], 'R4CPU': []}
+    records = {'R4ALIGN': [], 'R4CAP': [], 'R4DRAW': [], 'R4CPU': [], 'R4GAP': []}
     for line in lines:
         matches = list(TOKEN.finditer(line))
         require(len(matches) <= 1, 'multiple R4 records on one line')
@@ -192,11 +219,13 @@ def validate(lines, rows, mode, csv_path):
     require(sum('immersion_replay: marker ' in line for line in lines) == 2, 'extra or malformed replay marker log')
     require([(m[1], int(m[2])) for m in markers] == [('seg:still', int(rows[start]['replay_frame'])), ('seg_end', int(rows[end]['replay_frame']))], 'replay marker logs mismatch')
     capture = None
+    if mode != 'gap':
+        require(not records['R4GAP'], 'unexpected R4GAP records')
     if mode not in ('cpu', 'cpu-detail'):
         require(not records['R4CPU'], 'unexpected R4CPU records')
     if mode == 'control':
         require(not records['R4CAP'] and not records['R4DRAW'], 'control has capture records')
-    elif mode == 'queries':
+    elif mode in ('queries', 'gap'):
         require(not records['R4DRAW'], 'queries has draw records')
         for record in records['R4CAP']:
             require(record.startswith('R4CAP '), 'malformed R4CAP record')
@@ -206,6 +235,8 @@ def validate(lines, rows, mode, csv_path):
         samples = [r4_log.parse_record(line[len('R4CAP '):])[1] for line in records['R4CAP'] if line.startswith('R4CAP sample ')]
         keys = {(s['frame'], s['view']) for s in samples}
         require(len(samples) == 512 and keys == {(f, view) for f in range(frame + 64, frame + 320) for view in ('pip', 'main')}, 'R4CAP must cover 256 paired aligned frames')
+        if mode == 'gap':
+            capture['gap_views'] = gap_capture(records['R4GAP'], samples)
     elif mode == 'draw':
         require(not records['R4CAP'], 'draw has query records')
         _, capture = r4_draw.convert(lines)
@@ -229,7 +260,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('log', type=Path)
     parser.add_argument('bench_csv', type=Path)
-    parser.add_argument('--mode', required=True, choices=('control', 'queries', 'draw', 'cpu', 'cpu-detail'))
+    parser.add_argument('--mode', required=True, choices=('control', 'queries', 'gap', 'draw', 'cpu', 'cpu-detail'))
     args = parser.parse_args(argv)
     try:
         with args.log.open(encoding='utf-8-sig', errors='replace') as stream:
