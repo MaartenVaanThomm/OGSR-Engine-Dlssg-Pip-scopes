@@ -46,7 +46,9 @@ param(
     [string]$Out = 'docs\SCOPE_OPTIMIZATION_RESULTS.md',
     # Explicit run manifests (pip_run_<tag>_<time>.json). Default: newest per variant in the logs dir.
     [string]$BaseRun,
-    [string]$OptRun
+    [string]$OptRun,
+    # Explicit -Ablate manifests from one batch. Use an all-on -OptRun as the control.
+    [string[]]$AblationRuns
 )
 
 $ErrorActionPreference = 'Stop'
@@ -248,7 +250,7 @@ function Copy-RunScreenshots($manifest, [string]$Tag) {
             $name = Split-Path -Leaf $file
             $dst = Join-Path $screensDst "${Tag}_$name"
             Copy-Item -LiteralPath $file $dst -Force
-            $copied += [pscustomobject]@{ seg = (Get-ShotSeg $s); path = "docs/optimization/screens/${Tag}_$name" }
+            $copied += [pscustomobject]@{ seg = (Get-ShotSeg $s); path = [IO.Path]::GetRelativePath((Split-Path -Parent $Out), $dst).Replace('\', '/') }
         }
     }
     return $copied
@@ -295,6 +297,51 @@ $renderGpuBase = Get-ZoneMs $gpuBase 'pip_render';  $renderGpuOpt = Get-ZoneMs $
 # --- markdown ----------------------------------------------------------------------------------------------------
 
 function Ms($x) { if ($null -eq $x -or "$x" -eq '') { '-' } else { '{0:F3}' -f [double]$x } }
+function Get-AblationTable {
+    if (-not $AblationRuns) { return }
+    $overrides = @($manOpt.variant_lines | Where-Object { $_ })
+    if ($manOpt.ablation_cvar -or ($overrides -notmatch '^r_3dss_pip_opt_\w+ 1$') -or $manOpt.exe_variant -ne 'opt' -or
+        $manOpt.game_exit_code -ne 0 -or -not $validOpt -or $null -eq $costOpt -or $null -eq $noiseOpt) {
+        throw 'Ablation needs a completed all-on opt control.'
+    }
+    '## One option disabled per run'
+    ''
+    'Delta = cost with the option disabled minus control cost. Positive values favour enabling it. The threshold sums both noise bands. Effects overlap.'
+    ''
+    '| Disabled | Off FPS | On FPS | pip_render GPU ms | Cost ms | Noise ms | Delta ms | Threshold ms | Effect of enabling | Manifest |'
+    '|---|---:|---:|---:|---:|---:|---:|---:|---|---|'
+    $seen = @{}
+    foreach ($path in $AblationRuns) {
+        $m = Read-Manifest $path 'ablation'
+        $name = $m.ablation_cvar
+        if ($name -notmatch '^r_3dss_pip_opt_\w+$' -or $seen[$name] -or $m.exe_variant -ne 'opt' -or
+            !$m.exe_hash -or $m.exe_hash -ne $manOpt.exe_hash -or $m.save -ne $manOpt.save) {
+            throw "Duplicate or incompatible ablation: $path"
+        }
+        $seen[$name] = $true
+        if ($overrides.Count -and "$name 1" -notin $overrides) {
+            throw "Control missing $name 1"
+        }
+        $rows = Get-SummaryRows $m.summary_csv
+        $cost = Get-Row $rows 'cost'
+        $off = Get-Row $rows 'off'
+        $on = Get-Row $rows 'on'
+        $value = ToDouble $cost.mean_ms
+        $noise = ToDouble $cost.p95_ms
+        $delta = $limit = $null
+        $effect = 'inconclusive'
+        if ($m.game_exit_code -eq 0 -and $cost.valid -eq '1' -and $cost.tag -eq $m.tag -and
+            $null -ne $value -and $null -ne $noise) {
+            $delta = $value - $costOpt
+            $limit = $noise + $noiseOpt
+            $effect = if ($delta -gt $limit) { 'faster' } elseif ($delta -lt -$limit) { 'slower' } else { 'within noise' }
+        }
+        $gpu = Get-GpuZoneMeans $m.tracy_gpu_csv
+        $pass = Get-ZoneMs $gpu 'pip_render'
+        "| $($name -replace '^r_3dss_pip_opt_', '') | $(F $off.avg_fps) | $(F $on.avg_fps) | $(Ms $pass) | $(Ms $value) | $(Ms $noise) | $(Ms $delta) | $(Ms $limit) | $effect | $(Leaf $path) |"
+    }
+    ''
+}
 function ZoneTable($prefixes) {
     $names = @(Merge-Zones $cpuBase $cpuOpt) + @(Merge-Zones $gpuBase $gpuOpt)
     $rows = ($names | Where-Object { $n = $_; $prefixes | Where-Object { $n.StartsWith($_, [System.StringComparison]::Ordinal) } } |
@@ -321,8 +368,8 @@ if ($pairedMode) {
         $label = "on-segment $seg"
         $b = @($shotsBase | Where-Object { $_.seg -eq $seg }) | Select-Object -First 1
         $o = @($shotsOpt  | Where-Object { $_.seg -eq $seg }) | Select-Object -First 1
-        $bCell = if ($b) { "![$label base](<$repo/$($b.path)>)" } else { '(missing)' }
-        $oCell = if ($o) { "![$label opt](<$repo/$($o.path)>)"  } else { '(missing)' }
+        $bCell = if ($b) { "![$label base](<$($b.path)>)" } else { '(missing)' }
+        $oCell = if ($o) { "![$label opt](<$($o.path)>)"  } else { '(missing)' }
         $shotRows += "| $label | $bCell | $oCell |"
     }
     $pairNote = 'Paired by segment via the `[pip_bench] screenshot seg=... attempt=... requested` lines in the run log (last attempt per segment).'
@@ -331,14 +378,14 @@ if ($pairedMode) {
     $shotMax = [Math]::Max(@($shotsBase).Count, @($shotsOpt).Count)
     for ($i = 0; $i -lt $shotMax; $i++) {
         $label = if ($i -lt $onSegLabels.Count) { $onSegLabels[$i] } else { "shot $($i + 1)" }
-        $b = if ($i -lt @($shotsBase).Count) { "![$label base](<$repo/$($shotsBase[$i].path)>)" } else { '(missing)' }
-        $o = if ($i -lt @($shotsOpt).Count)  { "![$label opt](<$repo/$($shotsOpt[$i].path)>)"  } else { '(missing)' }
+        $b = if ($i -lt @($shotsBase).Count) { "![$label base](<$($shotsBase[$i].path)>)" } else { '(missing)' }
+        $o = if ($i -lt @($shotsOpt).Count)  { "![$label opt](<$($shotsOpt[$i].path)>)"  } else { '(missing)' }
         $shotRows += "| $label | $b | $o |"
     }
     $pairNote = 'No `[pip_bench] screenshot seg=... requested` lines were found in the run log - fell back to pairing by order.'
 }
 $shotsMd = if ($shotRows) {
-    "Screenshots are taken at the end of each `on` segment (1, 3, 5). $pairNote`n`n| On-segment | base | opt |`n|---|---|---|`n" + ($shotRows -join "`n")
+    "Screenshots are taken at the end of each PiP-on segment (1, 3, 5). $pairNote`n`n| On-segment | base | opt |`n|---|---|---|`n" + ($shotRows -join "`n")
 } else {
     'No screenshots recorded in either manifest.'
 }
@@ -369,6 +416,7 @@ Noise band (max segment-mean range, on and off): base $(Ms $noiseBase) ms, opt $
 cost row: frames = valid off segments, discarded = valid on segments. base cost row valid=$(RowField $base.cost 'valid') (frames=$(RowField $base.cost 'frames'), discarded=$(RowField $base.cost 'discarded')), opt cost row valid=$(RowField $opt.cost 'valid') (frames=$(RowField $opt.cost 'frames'), discarded=$(RowField $opt.cost 'discarded')).
 Discarded frames: base off=$(RowField $base.off 'discarded') on=$(RowField $base.on 'discarded'), opt off=$(RowField $opt.off 'discarded') on=$(RowField $opt.on 'discarded').
 
+$((Get-AblationTable) -join "`n")
 ## PiP-pass sub-zones (mean ms, base vs opt)
 
 | Zone | CPU base | CPU opt | GPU base | GPU opt |
@@ -390,7 +438,7 @@ $shotsMd
 $verdict$(if ($verdictReason) { " - reason: $verdictReason" } else { " (d = cost_base - cost_opt = $(R3 $d) ms, threshold = noise_base + noise_opt = $(R3 $threshold) ms)" }) (cost rows valid: base=$(RowField $base.cost 'valid') opt=$(RowField $opt.cost 'valid'))
 "@
 
-[System.IO.File]::WriteAllText($Out, $md.Replace("`n", "`r`n"), [System.Text.Encoding]::UTF8)
+[System.IO.File]::WriteAllText($Out, $md.ReplaceLineEndings("`r`n"), [System.Text.Encoding]::UTF8)
 Info "Wrote $Out"
 $verdictLine = "Verdict: $verdict"
 if ($verdictReason) { $verdictLine += " - $verdictReason" }

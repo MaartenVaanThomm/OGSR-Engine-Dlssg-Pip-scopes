@@ -1,6 +1,6 @@
 # PiP scope optimization plan
 
-Status: plan only, nothing implemented. Date: 2026-12-09. Branch for the work: `pip-scope-optimization` (from `pip-scope-profiling`).
+Original plan dated 2026-12-09 for `pip-scope-optimization`. See the [implementation report and reproduction steps](optimization/SUMMARY.md) for phase 4.
 
 Inputs: [SCOPE_PROFILING_REPORT.md](SCOPE_PROFILING_REPORT.md) (1.699 ms CPU / 2.108 ms GPU mean per PiP frame, 0.564 ms unexplained `CRender::Render` self time, no GPU breakdown, no PiP-off segment, no fixed-camera capture) and [TRACY_SCOPE_PROFILING.md](TRACY_SCOPE_PROFILING.md).
 

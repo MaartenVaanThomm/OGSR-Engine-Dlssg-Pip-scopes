@@ -38,7 +38,9 @@
   compare_scope_bench.ps1 reads only manifests.
 
   With -Ablate, one run per r_3dss_pip_opt_* cvar (read from xrRender_console.cpp) with that
-  cvar set to 0, tag opt_no_<cvar>.
+  cvar set to 0 and all others set to 1, tag opt_no_<cvar>. Restore the prepared
+  user config afterwards so the last disabled option does not affect later runs.
+  Opt deployments also write pip_opt_off.ltx and pip_opt_on.ltx for manual A/B via cfg_load.
 
   Tracy tools: -TracyDir or $env:OGSR_TRACY_DIR must hold tracy-capture.exe and tracy-csvexport.exe.
 
@@ -211,7 +213,9 @@ if ($Ablate) {
         exit 0
     }
     foreach ($c in $cvars) {
-        $runs += [pscustomobject]@{ Tag = (ConvertTo-BenchTag "opt_no_$c"); Cvar = $c; Lines = @("$c 0") }
+        # The game saves cvars on exit. Each sample must start with exactly one option off.
+        $settings = foreach ($name in $cvars) { "$name $([int]($name -ne $c))" }
+        $runs += [pscustomobject]@{ Tag = (ConvertTo-BenchTag "opt_no_$c"); Cvar = $c; Lines = @($settings) }
     }
 } else {
     $runs += [pscustomobject]@{ Tag = $Exe; Cvar = $null; Lines = $variantLines }
@@ -272,6 +276,15 @@ if ($ltxText -match '(?m)^\s*keypress_on_start\s+\S+.*$') {
 }
 [System.IO.File]::WriteAllText($userLtx, $ltxText, $latin1)
 Info "Set keypress_on_start off in $userLtx"
+
+if ($Exe -eq 'opt') {
+    $options = Get-OptCvars
+    foreach ($preset in 'off', 'on') {
+        $commands = foreach ($name in $options) { "$name $([int]($preset -eq 'on'))" }
+        $path = Join-Path $Install "_appdata_\pip_opt_$preset.ltx"
+        [System.IO.File]::WriteAllLines($path, [string[]]$commands, $latin1)
+    }
+}
 
 # --- one bench run -----------------------------------------------------------------------------------------------
 
@@ -430,6 +443,7 @@ function Invoke-BenchRun {
         tracy_gpu_reason   = $gpuReason
         screenshots        = $shots
         ablation_cvar      = $Run.Cvar
+        variant_lines      = $Run.Lines
     }
     $manifestPath = Join-Path $logsDir "pip_run_${Tag}_${time}.json"
     $manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
@@ -444,6 +458,12 @@ function Invoke-BenchRun {
 
 # --- runs --------------------------------------------------------------------------------------------------------
 
-foreach ($r in $runs) {
-    Invoke-BenchRun -Run $r | Out-Null
+try {
+    foreach ($r in $runs) {
+        Invoke-BenchRun -Run $r | Out-Null
+    }
+} finally {
+    if ($Ablate) {
+        [System.IO.File]::WriteAllText($userLtx, $ltxText, $latin1)
+    }
 }

@@ -2,12 +2,12 @@
 
 Plan: [../SCOPE_OPTIMIZATION_PLAN.md](../SCOPE_OPTIMIZATION_PLAN.md). Phase 0 contract: [P0_SPEC.md](P0_SPEC.md) (its "Revision 1" section wins over the text above it). Baseline numbers: [../SCOPE_PROFILING_REPORT.md](../SCOPE_PROFILING_REPORT.md), section "Fixed-camera baseline (phase 1)". Brainstorm and ranked backlog: [BOARD.md](BOARD.md), section "R3 - coordinator synthesis". A fresh session reads the plan, then this file, then BOARD.md R3.
 
-## Status (2026-12-10)
+## Status (2026-12-12)
 
-- **Phases 0-3 done; phase 4 in progress.** Bench 1 found `lens_bounds` never running; fix rounds 4-5 fixed it (target met). Fix round 6 (shader-side clamp, user-approved) committed; fix round 7 committed (bench pending: GPU reserved by the user); fix rounds 8-9 committed; review loop closed. **Next: bench of rounds 7-9 (waiting for the user to free the GPU), then per-cvar ablation and human A/B.**
-- Branch `pip-scope-optimization`. Commits: `33bc22322` plan; `595774975` phase 0; `2892d9b38` `-start` launch fix; `9f760a2b9` compare-script CSV fix; `766fd44fe` bench screenshot-frame fix; `ff630c492` phase 1 docs; `ceabcf497` phase 2 (BOARD.md); `fe1801e2f` phase 3; `13cbc6f28` model-escalation rule; `42f2faab5` fix round 3; `99a546fc0` fix round 4 (+ research plan); fix round 5 = the commit that adds this version of the file (re-check 5 findings open). The `fork` remote is archived (push returns 403): commits are local only.
+- **Phase 4, visual acceptance pending.** See the [implementation report](SUMMARY.md) and [benchmark results](../SCOPE_OPTIMIZATION_RESULTS.md). Earlier sections below record decisions at the time.
+- Branch `pip-scope-optimization`. Commits: `33bc22322` plan; `595774975` phase 0; `2892d9b38` `-start` launch fix; `9f760a2b9` compare-script CSV fix; `766fd44fe` bench screenshot-frame fix; `ff630c492` phase 1 docs; `ceabcf497` phase 2 (BOARD.md); `fe1801e2f` phase 3; `13cbc6f28` model-escalation rule; `42f2faab5` fix round 3; `99a546fc0` fix round 4 (+ research plan); `ba378ed61` round 5, `721c1c8bf` round 6, `be5936cd4` round 7, `0aa0d6d65` round 8, `5cb8930a5` round 9, `6c1fbddec` round 10. The `fork` remote is archived (push returns 403): commits are local only.
 - Baseline exe: `bin_x64\xrEngine.pipbase.exe` = build of `766fd44fe`, ReleaseTracyProfiler, SHA-256 prefix `ba97f50a3d704050`.
-- Optimized exe: `bin_x64\xrEngine.pipopt.exe` = phase 3 tree, ReleaseTracyProfiler (`CONFIGURATION_GA=ReleaseTracyProfiler`, `-t:Rebuild`), SHA-256 prefix `6eb6c8c10e3868b5` (fix round 9, not benched; round 8 was `bb04f6fa313353db`, round 7 was `6ee30b9223f50587`, round 6 was `95d246756b110cb6`, round 5 was `3946ac17f59efe0e`, round 4 was `3a11133d96128263`, round 3 `767b8c3fdaa434c9`). Both local only (`bin_x64` is gitignored). Switching between Release and Tracy configs needs `-t:Rebuild` (intermediates are shared).
+- Optimized exe: `bin_x64\xrEngine.pipopt.exe` = phase 3 tree, ReleaseTracyProfiler (`CONFIGURATION_GA=ReleaseTracyProfiler`, `-t:Rebuild`), SHA-256 prefix `54e1e2fe339fa88d` (round 10, 6c1fbddec, before the upstream merge. Round 9 was `6eb6c8c10e3868b5`, round 8 was `bb04f6fa313353db`, round 7 was `6ee30b9223f50587`, round 6 was `95d246756b110cb6`, round 5 was `3946ac17f59efe0e`, round 4 was `3a11133d96128263`, round 3 `767b8c3fdaa434c9`). Both local only (`bin_x64` is gitignored). Switching between Release and Tracy configs needs `-t:Rebuild` (intermediates are shared).
 
 ## Phase 3 outcome
 
@@ -48,7 +48,7 @@ PiP off 155.2 FPS / 6.44 ms, on 101.7 FPS / 9.83 ms, **cost 3.39 ms** (noise 0.1
 | Model escalation | `T0` models (`muse-wonder-1.0`, `gpt-6.2-astra`, `claude-opus-5-5`, `gemini-4-carbon`) only with explicit user approval; escalate by raising effort on the same model first (`muse-spark-1.3` `max`). User upgraded the Muse subscription (2026-12-10): Muse available again |
 | Coordinator | does not edit engine code (tools/docs one-liners OK); checkpoints + compact after each phase |
 
-## Next step: phase 4
+## Original phase 4 checklist
 
 1. Bench: `run_scope_bench.ps1 -Exe opt` vs the baseline run; compare PiP cost (target <= 2.37 ms, baseline 3.39 ms).
 2. Per-cvar ablation (each `r_3dss_pip_opt_*` at 0 in turn) for its share of the saving.
@@ -93,7 +93,7 @@ Run `pip_run_opt_20261210_112912`: PiP cost **3.09 ms** (noise 0.11) vs 3.39 bas
 
 **Bench checklist for rounds 7-9** (install already holds the round 7 shaders; the exe needs no redeploy, `pipopt.exe` is run from `bin_x64`): PiP cost vs 1.36 ms (round 6), noise; `pip_lens_bounds_fallback` near 0; reason histogram with `InvalidFit` and `NearPlane` near 0; mean `pip_lens_bounds_w/h` vs 0.272 / 0.416 (sphere envelope and stretch only widen); game log fit line for the GA PSO (`tri ... unstable 0`, accepted); no shader compile errors.
 
-## After fix round 5: project write-up (user request, 2026-12-10)
+## Write-up delivered in [SUMMARY.md](SUMMARY.md)
 
 Write `docs/optimization/SUMMARY.md` (linked from the plan, this file and `docs/ARCHITECTURE.md`): what was done per phase and fix round; what was explored, measured and dropped (with reasons); decisions and who made them; every model used, in which role, effort, outcome and evaluation (first-try success, step-ups, review findings, quota cost); every configurable cvar (`r_3dss_pip_opt_*` and related PiP cvars, defaults, effect, dependencies; verify in `xrRender_console.cpp`); test setup (GA install, save, bench and compare scripts, Tracy tools and plot export, unit tests, exe variants and hashes, known noise); bench history (baseline, bench 1, fix 4, fix 5); open risks and the A/B watch list; lessons (e.g. the 100% fallback found only by plotting the gate, reviews catching never-running paths); what is next (phase 4 A/B, test coverage list, research round).
 
@@ -116,4 +116,8 @@ Another review / brainstorm round for missed optimizations, with the phase 4 ben
 Bench `pip_run_opt_20261210_183254` (exe `6eb6c8c10e3868b5`): PiP cost 1.81 ms (noise 0.06) vs 1.36 ms in round 6. Tight path intact: reasons Tight 8057, NotAllowed 33, SetChanged 28, NoRegistration 1 (of 8119); fallback 0.0076; PSO fit `unstable 0`, `tri body 0/pass 0/exp 60`; no shader errors. Cause: mean rect 0.352 x 0.559 vs 0.272 x 0.416 (about 1.7x area) from the round 8 sphere envelope (depth inflation of a flat, face-on lens) plus the round 7 GS expansion. Fix round 10 (`briefs/P3_FIX10.md`, `muse-spark-1.3` medium, bench allowed): slab envelope (in-plane disc + fit-time off-plane thickness). Note: `tracy-csvexport -u -p` also writes every zone (168 GB); pipe through `grep -a "^pip_lens"`.
 
 Fix round 10 result: worker (`muse-spark-1.3` medium) implemented `PipLensProjectSlab` (in-plane disc + fit-time half-thickness `t` along the normal, same corner box; degenerate axes / missing `t` -> sphere envelope), ended its turn during the plot export; coordinator finished the analysis. 103/103 tests, exe `54e1e2fe339fa88d`. Bench `pip_run_opt_20261210_192533`: PiP cost 1.54 ms, noise 0.22 (PiP-off frames 6.87 ms vs 6.47 ms in the previous run: background GPU load, re-measure in the ablation). Rect 0.300 x 0.467 (1.24x round 6 area = GS expansion squared); reasons Tight 7952, NotAllowed 27, SetChanged 28, NoRegistration 1 (of 8008); fallback 0.0070; PSO fit `thick E 0 D 0 pass 0`, `unstable 0`; no shader errors. Plot export: use `tracy-csvexport -u -p -f pip_lens_bounds <trace>` (39 s, small file); without `-f` it writes every zone (168 GB, over 1 h).
-**Next: per-cvar ablation (`run_scope_bench.ps1 -Ablate`), then human A/B.**
+## Phase 4 measurements complete (2026-12-12)
+
+Seven isolated ablations plus control `pip_run_opt_20261212_120358.json`, all valid. Original round 10 executable, SHA-256 prefix `54e1e2fe339fa88d`, before merge 4c97caca8. All-on 1.493 ms (noise 0.322), 120.3 FPS aimed. Only disabling lens bounds and its dependents cleared the summed noise threshold (+1.607 ms). See [results](../SCOPE_OPTIMIZATION_RESULTS.md) and [summary](SUMMARY.md). All switches restored to 1. The runner now sets every switch explicitly during ablation and creates manual A/B presets. Current checkout tests passed 113/113.
+
+**Next is human A/B.** In GA load `test`, compare `cfg_load pip_opt_off` and `cfg_load pip_opt_on` without reloading. Check the [watch list](SUMMARY.md#visual-acceptance-and-remaining-coverage) and foreground vegetation. Record any regression before deciding defaults. Then expand coverage and revisit the research plan.
