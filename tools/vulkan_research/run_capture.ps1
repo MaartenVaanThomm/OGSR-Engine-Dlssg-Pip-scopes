@@ -5,7 +5,9 @@ param(
     [Parameter(Mandatory)][string]$Output,
     [Parameter(Mandatory)][string]$Cache,
     [Parameter(Mandatory)][ValidateSet('cold','warm')][string]$Mode,
-    [switch]$LinkedLens
+    [switch]$LinkedLens,
+    [switch]$Precise,
+    [ValidateSet(101,192,217,273)][int]$Offset=192
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -52,11 +54,28 @@ if ((Get-PSDrive D).Free -lt 20GB -or (Get-PSDrive E).Free -lt 20GB) { throw 'In
 $arguments = '-nodlssg -r4_stationary -r4_snapshot -r4_freeze -r4_draw_capture -r4_draw_offset 64 -immersion_replay immersion_replay\r4_static.imr -start server(test/single/alife/load) client(localhost)'
 $ordinal = if ($LinkedLens) { 2 } else { 0 }
 if ($LinkedLens) {
-    $arguments = $arguments.Replace('-r4_freeze ', '-r4_freeze -r4_freeze_lens -r4_freeze_link ').Replace('offset 64', 'offset 192')
+    $arguments = $arguments.Replace('-r4_freeze ', '-r4_freeze -r4_freeze_lens -r4_freeze_link ').Replace('offset 64', "offset $Offset")
 }
 if ($env:OGSR_FREEZE_COUNT -or $env:OGSR_LENS_DUP) { throw 'Unexpected capture overrides' }
 $mutex = Join-Path $HOME '.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1'
 $launch = @{}
+$overlay = @{}
+if ($Precise) {
+    if (!$LinkedLens) { throw 'Precise requires linked capture' }
+    $hashes = @{
+        vs='f2edb44ec367b448343c2a1c26db81f9cc1e20118dc17ff1f6d6fa8cdbe76c3e'
+        gs='a96f8e05ad442d1c5e4c88e5c7ec1f937c4ff5543564dabb65abbdaa5d61e34f'
+        ps='0ea0dbfe9608b2db3050fa7d539727835cecb5259347f1a3154a98cdbb5b21bc'
+    }
+    foreach ($stage in $hashes.Keys) {
+        $name="3dss_reticle.$stage"
+        $dest="$game/gamedata/shaders/r3/$name"
+        NoLinks $dest
+        $data=[IO.File]::ReadAllBytes("D:/Build/OGSR-vulkan-research/precise-shaders/r3/$name")
+        if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($data)) -ne $hashes[$stage]) { throw "Overlay changed: $name" }
+        $overlay[$dest]=@{ data=$data; original=(Get-FileHash "$PSScriptRoot/../../Game/Resources_SoC_1.0006/gamedata/shaders/r3/$name").Hash }
+    }
+}
 & $mutex -Owner "OGSR Vulkan / $Mode capture" -WaitSeconds 600 -Run {
     if (Get-Process -Name xrEngine,frozen11,frozen12 -ErrorAction SilentlyContinue) { throw 'A game or frozen replay process is already running.' }
     if ((Get-FileHash -LiteralPath $exePath -Algorithm SHA256).Hash -ne $exeHash -or (Get-FileHash -LiteralPath $profileSource -Algorithm SHA256).Hash -ne $profileHash -or (Get-FileHash -LiteralPath $save -Algorithm SHA256).Hash -ne $saveHash -or (Get-FileHash -LiteralPath $replay -Algorithm SHA256).Hash -ne $replayHash) { throw 'Capture inputs changed during preflight.' }
@@ -69,11 +88,17 @@ $launch = @{}
     $oldProof = $env:OGSR_VK_PROOF
     $oldFreeze = [Environment]::GetEnvironmentVariable('OGSR_FREEZE_PATH', 'Process')
     $oldOrdinal = [Environment]::GetEnvironmentVariable('OGSR_FREEZE_ORDINAL', 'Process')
+    $restore=@{}
     $savedCache = $false; $activeCache = $false
     try {
         if (Test-Path -LiteralPath $gameCache) { Move-Item -LiteralPath $gameCache -Destination $backup; $savedCache = $true }
         if ($Mode -eq 'warm') { Move-Item -LiteralPath $cachePath -Destination $gameCache; $activeCache = $true }
         else { [IO.Directory]::CreateDirectory($gameCache) | Out-Null; $activeCache = $true }
+        foreach ($dest in $overlay.Keys) {
+            if ((Get-FileHash $dest).Hash -ne $overlay[$dest].original) { throw "Unexpected installed shader $dest" }
+            $restore[$dest]=[IO.File]::ReadAllBytes($dest)
+            [IO.File]::WriteAllBytes($dest, $overlay[$dest].data)
+        }
         [IO.File]::Copy($exePath, $engine, $true)
         [IO.File]::Copy($profileSource, $profile, $true)
         $beforeLogs = @(Get-ChildItem -LiteralPath $logs -File -Filter 'xray*.log' | ForEach-Object Name)
@@ -86,6 +111,13 @@ $launch = @{}
         $launch.logs = $beforeLogs
         $launch.csv = $beforeCsv
     } finally {
+        $failed=@()
+        foreach ($dest in $restore.Keys) {
+            try {
+                [IO.File]::WriteAllBytes($dest,$restore[$dest])
+                if ((Get-FileHash $dest).Hash -ne $overlay[$dest].original) { throw "Restore failed" }
+            } catch { $failed+=$dest }
+        }
         $env:OGSR_VK_PROOF = $oldProof
         [Environment]::SetEnvironmentVariable('OGSR_FREEZE_PATH', $oldFreeze, 'Process')
         [Environment]::SetEnvironmentVariable('OGSR_FREEZE_ORDINAL', $oldOrdinal, 'Process')
@@ -98,6 +130,7 @@ $launch = @{}
                 }
             }
         }
+        if ($failed) { throw "Restore failed: $failed" }
     }
 }
 
@@ -108,7 +141,7 @@ $newLogs = @(Get-ChildItem -LiteralPath $logs -File -Filter 'xray*.log' | Where-
 $newCsv = @(Get-ChildItem -LiteralPath (Split-Path -Parent $replay) -File -Filter '*.bench.csv' | Where-Object { $_.Name -notin $beforeCsv })
 if ($newLogs.Count -eq 1) { Copy-Item -LiteralPath $newLogs[0].FullName -Destination (Join-Path $outPath 'game.log') }
 if ($newCsv.Count -eq 1) { Copy-Item -LiteralPath $newCsv[0].FullName -Destination (Join-Path $outPath $newCsv[0].Name) }
-[ordered]@{ mode=$Mode; exe_sha256=$exeHash; profile_sha256=$profileHash; save_sha256=$saveHash; replay_sha256=$replayHash; arguments=$arguments; ordinal=$ordinal; exit_code=$process.ExitCode; cache=$cachePath } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outPath 'run.json') -Encoding utf8NoBOM
+[ordered]@{ mode=$Mode; precise=[bool]$Precise; exe_sha256=$exeHash; profile_sha256=$profileHash; save_sha256=$saveHash; replay_sha256=$replayHash; arguments=$arguments; ordinal=$ordinal; exit_code=$process.ExitCode; cache=$cachePath } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outPath 'run.json') -Encoding utf8NoBOM
 if ($process.ExitCode -ne 0) { throw "Game exited with code $($process.ExitCode)." }
 if ($newLogs.Count -ne 1 -or $newCsv.Count -ne 1 -or -not (Test-Path -LiteralPath (Join-Path $outPath 'draw.bin') -PathType Leaf)) { throw 'Expected one new log, one CSV and draw.bin.' }
 if ($LinkedLens) {

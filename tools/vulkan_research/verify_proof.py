@@ -24,14 +24,16 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def source(path, expected):
-    path = (ROOT / path).resolve()
-    require(path.is_relative_to(ROOT), "shader escaped dedicated install")
+def source(path, expected, base=ROOT):
+    if Path(path).is_absolute():
+        path = Path(path).relative_to(ROOT)
+    path = (base / path).resolve()
+    require(path.is_relative_to(base), "shader escaped dedicated install")
     require(sha(path.read_bytes().removeprefix(b"\xef\xbb\xbf")) == expected, f"source changed: {path}")
     return path
 
 
-def parse(text, hit, codes, profiles=("vs_5_0", "ps_5_0")):
+def parse(text, hit, codes, profiles=("vs_5_0", "ps_5_0"), base=ROOT):
     rows = iter([line.split("\t") for line in text.splitlines()])
     require(next(rows, None) == ["vkproof1", sha(COMPILER.read_bytes())], "compiler identity")
     stages = []
@@ -40,7 +42,7 @@ def parse(text, hit, codes, profiles=("vs_5_0", "ps_5_0")):
         require((tag, entry, target, flags) == ("stage", "main", profile, "8"), "stage permutation")
         tag, path, digest = next(rows)
         require(tag == "source", "missing root")
-        root = source(path, digest)
+        root = source(path, digest, base)
         # _CreateVS appends the skinning mode to the wrapper and cache key only.
         lens_skin = profile == "vs_5_0" and name == "3dss_reticle_0"
         stem = "3dss_reticle" if lens_skin else name
@@ -56,10 +58,10 @@ def parse(text, hit, codes, profiles=("vs_5_0", "ps_5_0")):
                 require((kind == "compile") == bool(preprocessed), "include phase")
                 trace = compiled if preprocessed else includes
                 require(0 <= int(parent) <= len(trace), "invalid include parent")
-                candidate = ROOT / "r3" / requested
+                candidate = base / "r3" / requested
                 if not candidate.is_file():
-                    candidate = ROOT / requested
-                require(source(resolved, file_hash) == candidate.resolve(), "include resolution")
+                    candidate = base / requested
+                require(source(resolved, file_hash, base) == candidate.resolve(), "include resolution")
                 trace.append(row[1:])
             elif row[0] == "preprocessed" and not preprocessed:
                 _, preprocessed = row
@@ -75,7 +77,7 @@ def parse(text, hit, codes, profiles=("vs_5_0", "ps_5_0")):
             require([pair for pair in macros if pair[0].startswith("SKIN_")] == [["SKIN_0", "1"]],
                     "wrong lens skinning permutation")
         stages.append(dict(name=name, entry=entry, profile=profile, flags=int(flags),
-                           source=root.relative_to(ROOT).as_posix(), sha256=digest, macros=macros,
+                           source=root.relative_to(base).as_posix(), sha256=digest, macros=macros,
                            includes=includes, preprocessed=preprocessed, dxbc=code))
     require(next(rows, None) is None, "extra stage")
     return stages
@@ -85,14 +87,14 @@ def match_stages(actual, expected):
     require(actual == expected, "shader provenance mismatch")
 
 
-def recompile(stage):
+def recompile(stage, base=ROOT):
     with tempfile.TemporaryDirectory() as tmp:
         output = Path(tmp) / "shader.dxbc"
         command = [FXC, "/nologo", "/Zpr", "/E", stage["entry"], "/T", stage["profile"],
-                   "/I", ROOT / "r3", "/I", ROOT, "/Fo", output]
+                   "/I", base / "r3", "/I", base, "/Fo", output]
         for key, value in stage["macros"]:
             command.extend(["/D", key + "=" + value])
-        subprocess.run(command + [ROOT / stage["source"]], check=True, stdout=subprocess.PIPE)
+        subprocess.run(command + [base / stage["source"]], check=True, stdout=subprocess.PIPE)
         require(sha(output.read_bytes()) == stage["dxbc"], "offline FXC bytecode mismatch")
 
 

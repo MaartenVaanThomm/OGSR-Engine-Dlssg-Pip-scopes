@@ -9,7 +9,7 @@ from verify_proof import BUILD, require, sha
 from translate_opaque import BIN, OUT
 
 
-def bindings(archive, role):
+def bindings(archive, role, directory=OUT.parent / 'translation-linked'):
     lines = subprocess.check_output([BUILD / 'Release/vulkan_reflect.exe', archive], text=True)
     dx = {}
     for line in lines.splitlines():
@@ -29,7 +29,7 @@ def bindings(archive, role):
     used = set()
     outputs = {}
     for stage in (['vs', 'gs', 'ps'] if role == 'lens' else ['vs', 'ps']):
-        root = OUT.parent / 'translation-linked' / role
+        root = directory / role
         binary = root / (stage + '.spv')
         subprocess.run([BIN / 'spirv-val.exe', '--target-env', 'vulkan1.3', binary], check=True)
         module = json.loads(subprocess.check_output([BIN / 'spirv-cross.exe', binary, '--reflect']))

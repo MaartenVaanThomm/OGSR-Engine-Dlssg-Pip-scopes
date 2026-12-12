@@ -2,11 +2,21 @@
 param([Parameter(Mandatory)][string]$Cold, [Parameter(Mandatory)][string]$Warm,
       [Parameter(Mandatory)][string]$Evidence,
       [switch]$Dump,
+      [ValidateSet(101,217,273)][int]$PreciseOffset,
       [string]$Exe='D:/Build/OGSR-vulkan-research/standalone/frozen/Release/frozen11.exe')
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if ($env:OGSR_COLOUR_DUMP_BASE) { throw 'Unexpected colour dump override' }
-python -B "$PSScriptRoot/verify_linked.py" $Cold $Warm
+$gs=7276
+if ($PreciseOffset) {
+    $base="D:/Build/OGSR-vulkan-research/precise-$PreciseOffset"
+    if ([IO.Path]::GetFullPath($Cold) -ne [IO.Path]::GetFullPath("$base-cold") -or
+        [IO.Path]::GetFullPath($Warm) -ne [IO.Path]::GetFullPath("$base-warm")) { throw 'Wrong precision capture path' }
+    $gs=7572
+    python -B "$PSScriptRoot/verify_precise.py" $PreciseOffset
+} else {
+    python -B "$PSScriptRoot/verify_linked.py" $Cold $Warm
+}
 if ($LASTEXITCODE) { throw 'Linked proof failed' }
 New-Item -ItemType Directory -Path $Evidence | Out-Null
 Get-FileHash $Exe | ConvertTo-Json | Set-Content "$Evidence/binary.json"
@@ -35,7 +45,7 @@ foreach ($mode in 'cold','warm') {
         $lines = Get-Content $output
         $targets = @($lines -match '^target 0:')
         if ($targets.Count -ne 2 -or $targets[0] -notmatch 'changed pixels [1-9]\d*, original changed pixels [1-9]\d*, mismatched bytes 0$' -or
-            $lines -match 'debug error|D3D11 error' -or 'draw ordinal 4294967294, view 1, GS bytes 7276' -notin $lines) { throw "Invalid linked replay $output" }
+            $lines -match 'debug error|D3D11 error' -or "draw ordinal 4294967294, view 1, GS bytes $gs" -notin $lines) { throw "Invalid linked replay $output" }
         # PowerShell can interleave stderr anywhere in stdout.
         $errors = @($lines -match '^replay failed:')
         if ($fault) {

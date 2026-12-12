@@ -1,0 +1,36 @@
+{
+  "modules": {
+    "producer": {
+      "vs": "fc56e9eb2feb902b5cc86afee3c81b94c8351b12849658feb53d052f3e5dbc14",
+      "ps": "9408adf5c9ecf26a49fda1d550bb299bb052f2859f618ad5d64cc4d754b320cb"
+    },
+    "lens": {
+      "vs": "80c558b2a5137e441bba2e87a23ad3a1c40479459e704d597e32f71c605bff99",
+      "gs": "e8c5038668bcdfbcc81ace8cd07c0c59ba3b99c22c5267fa8d01c6ee5d9c1b29",
+      "ps": "d15f28faad7fea46ebec538dd014b915ac7c9992f71be075b1516af7ce707b6a"
+    }
+  },
+  "proof_sha256": "e190cfdd1ab910181ad1811bbd11ffc1b1d7d8dadee4181167ca4292c83a63d6",
+  "cold": {
+    "archive_sha256": "42d2474ca2284bbab27e4402ac9203bae4d597b364959b4e0608dd8b075b72cf",
+    "frame": 940,
+    "view": 1,
+    "ordinal": 4294967294,
+    "capture": "lens",
+    "lens_ordinal": 2,
+    "gs_bytes": 7572,
+    "source_sha256": "1e6560db074374c4cac241a15664bd7d986fa5578a446fce5f4e84f7e5511170",
+    "slot": 5
+  },
+  "warm": {
+    "archive_sha256": "b95db389e3815d62ece9a0ccd2ac46fb9a149090ae72c8f031f9f2e4d2beadd7",
+    "frame": 887,
+    "view": 1,
+    "ordinal": 4294967294,
+    "capture": "lens",
+    "lens_ordinal": 2,
+    "gs_bytes": 7572,
+    "source_sha256": "2a56db611d0de8a1d530324365fc952b7327907f712797cdecde3f98e3a9c696",
+    "slot": 5
+  }
+}

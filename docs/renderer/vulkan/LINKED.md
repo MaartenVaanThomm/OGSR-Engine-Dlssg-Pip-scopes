@@ -92,3 +92,41 @@ foreach ($cache in 'cold','warm') {
 ```
 
 The last command audits the original local evidence under vk-linked-{cache}-{case}-2, with suffix 3 for archived and bias after adding those diagnostic switches. The two interleaved D3D11 dumps per cache used stem linked-dump-{cache}-1/pair. The comparator checks every interleaved reference texel against the same game's reference before using the detached output.
+
+## Precision experiment at offset 101
+
+GPT-6.3 Astra (Codex, medium) · 13 December 2026
+
+Imported the [DX12 overlay generator](../../../tools/renderer_research/frozen/lens_precision.py) unchanged from 84349433b. The test marks VS and GS hpos, w_P and v_P and PS reticle_tc precise. The launcher checks the installed originals against tracked sources, checks the replacement hashes, and restores and hashes each original in its cleanup block. Only the private D: install was staged. The permanent game sources remain unchanged.
+
+[Offset 101 pin](../../../tools/vulkan_research/precise-101.json) covers the cold and warm archives, all five SPIR-V modules and a digest over the full linked proof. Offline FXC rebuilt all five stages byte for byte. Cache misses became hits. The GS grew from 7276 to 7572 bytes. The producer permutation, lens includes, macros, interface checks and resource mappings matched the baseline. FXC truncation and possibly uninitialized value warnings remain. The three VS position products carry NoContraction in SPIR-V and precise dp4 instructions in DXBC. These decorations alone do not establish equal arithmetic.
+
+| Cache / frame | Producer differing pixels D3D11 / Vulkan | Lens differing pixels D3D11 / Vulkan | Vulkan lens bytes | Vulkan vs detached lens pixels |
+|---|---:|---:|---:|---:|
+| Cold / 940 | 0 / 500 | 19 / 30569 | 60527 | 30565 |
+| Warm / 887 | 0 / 560 | 35 / 31936 | 61547 | 31927 |
+
+Each API is compared with its own capture's game output. Detached strict D3D11 repeated the same 20 and 38 lens byte differences. Both passed the inherited linked-colour test. Skip and poisoned-source failed in both runs. Vulkan build 032613c56d2245a3f5389d1011cc8a125000d3260c44dffcd4693ac29cbdec01 produced no validation diagnostics and failed strict comparison in both runs. Each had one additional changed lens pixel at (1031,631), a maximum of 258 binary16 steps in blue at (1204,500), and peak absolute error in red at (1140,915). Different offsets and launches preclude a paired improvement claim against offset 192. The persistent errors rule out this overlay alone as a fix. Reserve 217 and 273 for a candidate that passes 101. Do not adopt a tolerance or change game defaults.
+
+### Reproduction
+
+Use fresh output paths for new captures. The recorded pair is immutable. New captures require independent candidate review and fresh pins. The verifier reconstructs absolute source paths relative to the dedicated install and reads source and includes from the offline mirror. Keep that mirror outside the game.
+
+```powershell
+$r='D:/Build/OGSR-vulkan-research'
+Copy-Item D:/Gry/OGSR-GA-vulkan-research/gamedata/shaders "$r/precise-shaders" -Recurse
+python -B tools/renderer_research/frozen/lens_precision.py "$r/precise-overlay"
+Copy-Item "$r/precise-overlay/*" "$r/precise-shaders/r3" -Force
+foreach ($m in 'cold','warm') {
+    pwsh -NoProfile -File tools/vulkan_research/run_capture.ps1 -LinkedLens -Precise -Offset 101 -Mode $m -Exe "$r/engine/bin_x64/xrEngine.exe" -Output "$r/precise-101-$m" -Cache "$r/precise-101-cache"
+}
+python -B tools/vulkan_research/verify_precise.py 101 --candidate
+python -B tools/vulkan_research/verify_precise.py 101
+pwsh -NoProfile -File tools/vulkan_research/run_linked11.ps1 -Cold "$r/precise-101-cold" -Warm "$r/precise-101-warm" -Evidence "$r/precise-101-d3d" -Dump -PreciseOffset 101
+foreach ($m in 'cold','warm') {
+    pwsh -NoProfile -File tools/vulkan_research/run_linked_vk.ps1 -Capture $m -PreciseOffset 101 -Output "$r/precise-101-vk-$m"
+    & "$r/analysis/Scripts/python.exe" -B tools/vulkan_research/analyze_linked.py "$r/precise-101-vk-$m" --dump-base "$r/precise-101-d3d/$m"
+}
+```
+
+The last two commands in the loop return failure on the observed differences. Inspect validation and process status separately.

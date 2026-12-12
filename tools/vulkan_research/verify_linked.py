@@ -5,10 +5,10 @@ from pathlib import Path
 import subprocess
 import sys
 
-from verify_proof import BUILD, HERE, COMPILER, FXC, parse, recompile, require, sha
+from verify_proof import ROOT, BUILD, HERE, COMPILER, FXC, parse, recompile, require, sha
 
 
-def inspect(directory, hit):
+def inspect(directory, hit, base=ROOT):
     run = json.loads((directory / 'run.json').read_text())
     require(run['mode'] == ('warm' if hit else 'cold') and run['exit_code'] == 0, 'launch')
     archive = directory / 'draw.bin'
@@ -29,14 +29,14 @@ def inspect(directory, hit):
         require(tuple(row[0] for row in shaders) == profiles, 'wrong shader stages')
         proof = (directory / (name + '.provenance')).read_bytes()
         stages[role] = parse(proof.decode(), hit, [row[2] for row in shaders],
-                             [stage + '_5_0' for stage in profiles])
+                             [stage + '_5_0' for stage in profiles], base)
         evidence[role] = dict(proof=sha(proof), hashes=lines)
     return run, stages, evidence
 
 
-def verify(cold, warm):
-    a, left, first = inspect(cold, False)
-    b, right, second = inspect(warm, True)
+def verify(cold, warm, base=ROOT):
+    a, left, first = inspect(cold, False, base)
+    b, right, second = inspect(warm, True, base)
     require(left == right, 'stage mismatch')
     require(all(a[k] == b[k] for k in ('exe_sha256', 'profile_sha256', 'save_sha256',
             'replay_sha256', 'arguments', 'cache', 'ordinal')), 'different launch inputs')
@@ -44,7 +44,7 @@ def verify(cold, warm):
         for stage in stages:
             cache = Path(a['cache']) / (stage['name'] + '.' + stage['profile'][:2]) / ('main-' + stage['profile'] + '-8')
             require(sha(cache.read_bytes()[8:]) == stage['dxbc'], 'stale cache payload')
-            recompile(stage)
+            recompile(stage, base)
     return dict(compiler=sha(COMPILER.read_bytes()), fxc=sha(FXC.read_bytes()), exe=a['exe_sha256'],
                 stages=left, cold=first, warm=second)
 

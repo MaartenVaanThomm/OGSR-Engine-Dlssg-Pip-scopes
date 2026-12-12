@@ -3,6 +3,7 @@ param([Parameter(Mandatory)][ValidateSet('cold','warm')][string]$Capture,
       [Parameter(Mandatory)][string]$Output,
       [ValidateSet('normal','skip','poison','unclip','bias','archived')][string]$Mode='normal',
       [switch]$FusedLens,
+      [ValidateSet(101,217,273)][int]$PreciseOffset,
       [string]$Baseline,
       [string]$Root='D:/Build/OGSR-vulkan-research')
 Set-StrictMode -Version Latest
@@ -12,6 +13,18 @@ $archive="$Root/link-$Capture-a/draw.bin"
 $shaders="$Root/translation-linked"
 $pin=(Get-Content "$PSScriptRoot/linked_proof.json" -Raw | ConvertFrom-Json).$Capture.issue
 $bindings=Get-Content "$PSScriptRoot/linked_bindings.json" -Raw | ConvertFrom-Json
+if($PreciseOffset){
+    if($FusedLens){throw 'Do not mix precision and fused profiles'}
+    $archive="$Root/precise-$PreciseOffset-$Capture/draw.bin"
+    $shaders="$Root/translation-precise"
+    $profile=Get-Content "$PSScriptRoot/precise-$PreciseOffset.json" -Raw | ConvertFrom-Json
+    $pin=$profile.$Capture
+    foreach($pass in 'producer','lens'){
+        foreach($stage in $bindings.$pass.PSObject.Properties.Name){
+            $bindings.$pass.$stage.sha256=$profile.modules.$pass.$stage
+        }
+    }
+}
 if($FusedLens){
     $shaders="$Root/linked-fma"
     $bindings.lens.vs.sha256='c9037749a0b19c5344add6b6a1998ce8e34223d62f31e41ad8f078659bb07054'
