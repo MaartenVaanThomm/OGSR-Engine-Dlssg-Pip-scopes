@@ -20,16 +20,19 @@ struct Copies {
 };
 std::unique_ptr<Collector> collector;
 bool checked = false, enabled = false, recording = false, waitingMain = false, inView = false, droppedPair = false;
+bool switchesChecked = false, captureSwitch = false, windowMode = false, windowStarted = false, windowDone = false;
+bool windowHasFrame = false, suppressMain = false;
+unsigned windowFrame = 0, windowAttempts = 0;
+constexpr unsigned windowSize = 256;
 unsigned currentFrame = 0, nextMarker = 0;
 uint64_t invocation = 0, currentInvocation = 0, mainInvocation = 0;
 View currentView = View::Main;
 Copies copies;
 uint64_t pending = 0, dropped = 0, invalid = 0, errors = 0, cancelled = 0, skipped = 0;
 
-bool hasSwitch() {
+bool hasSwitch(const char* token) {
     const char* p = Core.Params;
     if (!p) return false;
-    const char* token = "-r4_capture";
     const size_t n = strlen(token);
     while ((p = strstr(p, token)) != nullptr) {
         if ((p == Core.Params || isspace(static_cast<unsigned char>(p[-1]))) &&
@@ -44,7 +47,7 @@ void event(const char* reason, unsigned frame, unsigned detail = 0) {
 bool init() {
     if (checked) return enabled;
     checked = true;
-    if (!hasSwitch()) return false;
+    if (!captureSwitch) return false;
 #ifdef TRACY_ENABLE
     event("tracy_conflict", 0);
     return false;
@@ -60,6 +63,7 @@ bool init() {
 #endif
 }
 void cancelActive(const char* reason) {
+    if (windowMode && recording && waitingMain) suppressMain = true;
     if (recording) {
         const Result result = collector->cancelFrame();
         if (result != Result::Ready) { ++errors; event("cancel_error", currentFrame, static_cast<unsigned>(result)); }
@@ -105,6 +109,35 @@ void poll() {
 }
 }
 void begin(unsigned frame, bool pip) {
+    if (!switchesChecked) {
+        switchesChecked = true;
+        captureSwitch = hasSwitch("-r4_capture");
+        windowMode = captureSwitch && hasSwitch("-r4_capture_pip_window");
+    }
+    if (windowMode) {
+        if (windowDone || (!windowStarted && !pip)) return;
+        if (windowHasFrame && frame == windowFrame) {
+            if (waitingMain && recording && !inView && !pip) {
+                // The second view belongs to the already-counted attempt.
+            } else if (suppressMain && !pip) {
+                suppressMain = false;
+                return;
+            } else {
+                ++invalid; event("duplicate_begin", frame);
+                if (recording) cancelActive("duplicate_begin");
+                suppressMain = false;
+                return;
+            }
+        } else {
+            if (windowAttempts == windowSize) {
+                if (recording) { ++invalid; cancelActive("incomplete"); }
+                return;
+            }
+            windowStarted = windowHasFrame = true;
+            windowFrame = frame; suppressMain = false;
+            ++windowAttempts;
+        }
+    }
     if (!init()) return;
     if (droppedPair && frame == currentFrame) return;
     droppedPair = false;
@@ -121,6 +154,7 @@ void begin(unsigned frame, bool pip) {
     const Result result = collector->beginFrame(first, pip ? &second : nullptr);
     if (result != Result::Ready) {
         if (result == Result::Dropped) { ++dropped; droppedPair = pip; } else ++errors;
+        if (windowMode && pip) suppressMain = true;
         event("begin", frame, static_cast<unsigned>(result)); return;
     }
     recording = inView = true; waitingMain = pip; nextMarker = 0; copies = {};
@@ -155,19 +189,32 @@ void skipDepth() {
     copies.records[copies.count++] = {{currentFrame, currentView == View::Pip ? renderer_copies::View::pip : renderer_copies::View::main, currentInvocation},
         renderer_copies::Site::zbuffer, renderer_copies::Decision::skipped, renderer_copies::Reason::pip_dead_copy, nullptr, nullptr};
 }
+void printSummary() {
+    Msg("R4CAP summary pending_estimate=%llu dropped=%llu invalid=%llu errors=%llu cancelled=%llu skipped=%llu", pending, dropped, invalid, errors, cancelled, skipped);
+}
 void endFrame() {
     if (!enabled) return;
     if (recording) cancelActive("end_incomplete");
     droppedPair = false;
     poll();
+    if (windowMode && windowAttempts == windowSize && pending == 0) {
+        printSummary();
+        windowDone = true;
+        enabled = false;
+    }
 }
 void shutdown() {
     if (enabled) {
         if (recording) cancelActive("shutdown_incomplete");
         poll();
-        Msg("R4CAP summary pending_estimate=%llu dropped=%llu invalid=%llu errors=%llu cancelled=%llu skipped=%llu", pending, dropped, invalid, errors, cancelled, skipped);
+        if (windowMode && windowStarted && (windowAttempts < windowSize || pending != 0)) {
+            ++invalid; event("incomplete", currentFrame, windowSize - windowAttempts);
+        }
+        printSummary();
     }
     collector.reset(); checked = enabled = recording = waitingMain = inView = droppedPair = false;
+    switchesChecked = captureSwitch = windowMode = windowStarted = windowDone = false;
+    windowHasFrame = suppressMain = false; windowFrame = windowAttempts = 0;
     pending = dropped = invalid = errors = cancelled = skipped = 0;
 }
 }

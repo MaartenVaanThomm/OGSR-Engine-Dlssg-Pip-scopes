@@ -2,6 +2,10 @@
 
 struct ID3D11Resource;
 
+// -r4_capture enables capture. With -r4_capture_pip_window, capture starts at
+// the first PiP begin and covers 256 logical frame attempts, including its main
+// view. Results are polled without waiting; shutdown before 256 emits incomplete.
+// The window flag alone does not enable capture. Shutdown resets the window.
 // R4CAP v1, whitespace-separated key=value fields. Decimal integers except hr
 // (8 hex digits); view is pip/main. Records may be interleaved or delayed.
 // sample: frame view invocation frequency t0 t1 t2 t3 t4 t5 t6 t7
