@@ -97,7 +97,12 @@ Gpu Transfers::upload(const Texture& t, D3D12_RESOURCE_FLAGS flags, D3D12_RESOUR
     require(device && list, "missing transfer device or command list");
     auto desc = description(t, flags); auto f = footprints(device, desc, t);
     D3D12_HEAP_PROPERTIES heap{}; heap.Type = D3D12_HEAP_TYPE_DEFAULT; heap.CreationNodeMask = heap.VisibleNodeMask = 1;
-    Gpu texture; check(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&texture)), "create texture");
+    // The full-view reset uses a typed D24S8 view over this typeless allocation.
+    D3D12_CLEAR_VALUE clear{};
+    clear.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+    clear.DepthStencil.Depth = 1.f;
+    const bool resetDepth = (flags & D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL) && desc.Format == DXGI_FORMAT_R24G8_TYPELESS;
+    Gpu texture; check(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COPY_DEST, resetDepth ? &clear : nullptr, IID_PPV_ARGS(&texture)), "create texture");
     auto staging = buffer(device, f.size, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ);
     unsigned char* mapped = nullptr; D3D12_RANGE noRead{0, 0};
     check(staging->Map(0, &noRead, reinterpret_cast<void**>(&mapped)), "map upload");

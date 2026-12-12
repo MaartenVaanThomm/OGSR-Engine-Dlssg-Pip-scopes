@@ -240,3 +240,26 @@ zero on the selected adapter. Sample after each iteration releases its
 objects. Compare the same draw index across iterations. A different
 draw can share the same pipeline. The first call in a process can also
 benefit from the existing driver cache.
+
+### Reuse full-resolution depth across views
+
+For a validated moving pair from the same capture, use the main archive as
+the first CLI argument and the preceding PiP archive as the depth producer.
+
+```powershell
+frozen12.exe LM319.bin.0.main --pip-depth LM319.bin.0.pip --moving-velocity
+frozen12.exe LM319.bin.0.main --pip-depth LM319.bin.0.pip --moving-velocity --omit-clear
+```
+
+The pair must be ordinal zero, same frame, PiP then main, with the same
+D24S8 layout. Both initial images must be entirely depth 1 and stencil 0.
+The first draw must modify the depth/stencil image. The test uploads
+the PiP initial depth once, renders and reads it back, clears both planes
+and reads them again before main. It keeps the same DSV and allocation
+for the main draw. The two sets of colour targets are independent.
+The second command must fail at the reset before issuing the main draw.
+The moving allowance applies exclusively to main velocity. Run the
+[motion checker](../overlap/MOTION.md) on the original log and archives
+first. File headers alone do not prove that the launches were identical.
+This is a full-size attachment test covering two selected calls. It omits
+intervening scene draws and gives no frame-time estimate.
