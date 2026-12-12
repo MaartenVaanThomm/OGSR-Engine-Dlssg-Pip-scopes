@@ -18,6 +18,8 @@ Resume from the [checkpoint](DX12_CHECKPOINT.md). Today's target is a tested syn
 
 Use three Codex workers at most. GPT-6.1 Terra medium is the proposed starting point for bounded tasks. Give a fresh GPT-6.2 Sol low worker a freed slot for a checklist recheck. Confirm live availability and remaining allowance before each wave. A stale usage reading is unknown. Keep time for review and handoff. If capacity tightens, drop the D3D11 stretch goal first.
 
+**Review authorization (12 December 2026).** The user approved Claude Opus, AGY Neon and Muse Wonder for any later DX12 research review, including rechecks. These are optional choices alongside Codex. Check availability and quota before assigning a reviewer. This approval covers reviews only.
+
 All proposed paths below are relative to `tools/renderer_research/`. A owns `fixture/` and `reference11/`, B owns `native12/` and the standalone build entry point, C owns `validation/` and separate probe tests. A alone changes the shared schema. Test executables should return nonzero on mismatch and identify the failing record, pass or pixel. Record commands, adapter, debug-layer status and fixture hash. Keep diagnostics separate from timing.
 
 For the first fixture use flat colours, integer IDs and unambiguous interior sample points. Require exact expected values there. Specify depth format and tolerance before the first run. Include a target clear between views, a changed second-frame transform and one intentionally stale history reference. For grouping, hand-check three cases with four consecutive draws from one mesh pool. Identical compatible state gives D/B/M = 4/1/1. Alternating eligible textures gives 4/4/1. Alternating incompatible depth state gives 4/4/4. Preserve order throughout.
