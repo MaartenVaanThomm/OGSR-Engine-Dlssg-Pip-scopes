@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "r4_capture.h"
 #include "../../xr_3da/igame_persistent.h"
 #include "../xrRender/FBasicVisual.h"
 #include "../../xr_3da/customhud.h"
@@ -267,6 +268,9 @@ void CRender::main_pass_dynamic(R_dsgraph_structure& dsgraph, bool fill_lights)
 
 void CRender::Render()
 {
+    // Capture each render pass separately, including the scope pass.
+    r4capture::begin(Device.dwFrame, m_bRenderingPipScope);
+    r4capture::mark(0);
     ZoneScoped;
 
     TracyD3D11Zone(HW.profiler_ctx, "Render");
@@ -288,6 +292,7 @@ void CRender::Render()
         Target->EndTemporalUpscaleInput();
         Target->u_setrt(cmd_list, Device.dwWidth, Device.dwHeight, Target->get_base_rt(), nullptr, nullptr, nullptr);
         rmNormal(cmd_list);
+        r4capture::cancel();
         return;
     }
 
@@ -297,6 +302,7 @@ void CRender::Render()
         Target->EndTemporalUpscaleInput();
         Target->u_setrt(cmd_list, Device.dwWidth, Device.dwHeight, Target->get_base_rt(), nullptr, nullptr, nullptr);
         rmNormal(cmd_list);
+        r4capture::cancel();
         return;
     }
 
@@ -365,6 +371,8 @@ void CRender::Render()
     // r_main.sync();
     // Main calc end
 
+    // Match the existing g-buffer GPU zone boundaries.
+    r4capture::mark(1);
     {
         RR_PIP_ZONE("rr_gbuffer");
 
@@ -388,6 +396,8 @@ void CRender::Render()
             dsgraph.r_dsgraph_render_graph_dynamic(0);
         }
     }
+
+    r4capture::mark(2);
 
     // wait light export
     {
@@ -432,6 +442,7 @@ void CRender::Render()
                 ID3D11Resource* res{};
                 Target->get_base_zb()->GetResource(&res);
                 HW.get_context(cmd_list.context_id)->CopyResource(Target->rt_tempzb->pSurface, res);
+                r4capture::depth(0, res, Target->rt_tempzb->pSurface);
                 _RELEASE(res);
             }
             dsgraph.r_dsgraph_render_hud();
@@ -441,6 +452,7 @@ void CRender::Render()
                 ID3D11Resource* res{};
                 Target->get_base_zb()->GetResource(&res);
                 HW.get_context(cmd_list.context_id)->CopyResource(Target->rt_tempzb_dof->pSurface, res);
+                r4capture::depth(1, res, Target->rt_tempzb_dof->pSurface);
                 _RELEASE(res);
             }
             dsgraph.r_dsgraph_render_hud_scope_depth();
@@ -474,7 +486,13 @@ void CRender::Render()
             ID3D11Resource* res{};
             Target->get_base_zb()->GetResource(&res);
             HW.get_context(cmd_list.context_id)->CopyResource(Target->rt_zbuffer->pSurface, res);
+            r4capture::depth(2, res, Target->rt_zbuffer->pSurface);
             _RELEASE(res);
+        }
+        else
+        {
+            // Record the deliberate PiP copy omission.
+            r4capture::skipDepth();
         }
     }
 
@@ -585,6 +603,8 @@ void CRender::Render()
         Lights_LastFrame.clear();
     }
 
+    // Match the existing local-light GPU zone boundaries.
+    r4capture::mark(3);
     // Lighting
     {
         RR_PIP_ZONE("rr_lights");
@@ -603,11 +623,15 @@ void CRender::Render()
         }
     }
 
+    r4capture::mark(4);
+
     // Postprocess
     {
         RR_PIP_ZONE("rr_combine");
         PIX_EVENT(DEFER_COMBINE);
+        r4capture::mark(5);
         Target->phase_combine(cmd_list); // calls CRender::render_forward()
+        r4capture::mark(6);
     }
 
     {
@@ -627,6 +651,7 @@ void CRender::Render()
     }
 
     VERIFY(0 == mapDistort.size());
+    r4capture::mark(7);
 }
 
 void CRender::render_forward()
