@@ -14,11 +14,18 @@ struct View { Tick calc_enqueue = 0, calc_begin = 0, calc_end = 0, draw_enqueue 
 inline bool valid(const View& v) {
     if (!v.calc_enqueue || v.calc_enqueue > v.calc_begin || v.calc_begin > v.calc_end ||
         v.calc_end > v.draw_enqueue || v.draw_enqueue > v.draw_begin || v.draw_begin > v.draw_end ||
-        !v.sync_begin || v.draw_end > v.ready || v.sync_begin > v.ready || v.ready > v.flush_begin || v.flush_begin > v.flush_end) return false;
+        !v.sync_begin || v.calc_enqueue > v.sync_begin || v.draw_end > v.ready || v.sync_begin > v.ready || v.ready > v.flush_begin || v.flush_begin > v.flush_end) return false;
     for (const auto& c : v.cas)
         if (!c.enqueue || c.enqueue > c.begin || c.begin > c.end || c.enqueue < v.draw_begin || c.end > v.draw_end ||
             c.finish_begin < v.flush_begin || c.finish_begin > c.finish_end || c.finish_end > c.execute_begin ||
             c.execute_begin > c.execute_end || c.execute_end > v.flush_end) return false;
+    for (unsigned i = 1; i < 3; ++i)
+        if (v.cas[i - 1].execute_end > v.cas[i].finish_begin) return false;
+    return true;
+}
+inline bool shouldEmit(unsigned completed, unsigned offset, bool& emitted) {
+    if (emitted || completed != 512 || offset < 263 || offset >= 0x80000000u) return false;
+    emitted = true;
     return true;
 }
 }
