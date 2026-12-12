@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.20)
+find_program(NATIVEVK_GLSLC NAMES glslc HINTS "$ENV{VULKAN_SDK}/Bin" REQUIRED)
+foreach(stage vert frag)
+    add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/fixture.${stage}.spv"
+        COMMAND "${NATIVEVK_GLSLC}" "${CMAKE_CURRENT_SOURCE_DIR}/fixture.${stage}" -o "${CMAKE_CURRENT_BINARY_DIR}/fixture.${stage}.spv"
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/fixture.${stage}" VERBATIM)
+    list(APPEND NATIVEVK_SHADERS "${CMAKE_CURRENT_BINARY_DIR}/fixture.${stage}.spv")
+endforeach()
+add_executable(nativevk_fixture fixture.cpp ${NATIVEVK_SHADERS})
+target_compile_features(nativevk_fixture PRIVATE cxx_std_20)
+target_link_libraries(nativevk_fixture PRIVATE renderer_replay Vulkan::Vulkan)
+target_compile_definitions(nativevk_fixture PRIVATE NATIVEVK_SHADER_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+if(MSVC)
+    target_compile_options(nativevk_fixture PRIVATE /W4 /permissive-)
+endif()
