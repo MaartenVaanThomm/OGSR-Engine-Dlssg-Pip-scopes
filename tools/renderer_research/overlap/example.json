@@ -1,0 +1,16 @@
+{
+  "pairs": [
+    {
+      "frame_id": 0, "pair_id": 0, "pass_family": "opaque",
+      "main": {"view_id": 0, "expected_submitted": 3, "records": [
+        {"object_id": 1, "mesh_id": 2, "material_id": 3, "fallback_reason": null},
+        {"object_id": 1, "mesh_id": 2, "material_id": 3, "fallback_reason": null},
+        {"object_id": 4, "mesh_id": 5, "material_id": 6, "fallback_reason": "unsupported"}
+      ]},
+      "pip": {"view_id": 1, "expected_submitted": 2, "records": [
+        {"object_id": 1, "mesh_id": 2, "material_id": 3, "fallback_reason": null},
+        {"object_id": 4, "mesh_id": 5, "material_id": 6, "fallback_reason": "unsupported"}
+      ]}
+    }
+  ]
+}
