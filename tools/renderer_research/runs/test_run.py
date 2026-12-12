@@ -23,6 +23,17 @@ def output(backend, mode='WARP', repeat=2):
 
 
 class ValidationTests(unittest.TestCase):
+    def test_raw_crlf_transcripts_keep_strict_order(self):
+        for backend in ('reference11', 'native12'):
+            raw = output(backend).replace('\n', '\r\n').encode('utf-8')
+            transcript = raw.decode('utf-8')
+            with self.subTest(backend=backend):
+                self.assertEqual(run.validate(backend, 'WARP', 2, transcript, '', 0)[2], [])
+                lines = transcript.splitlines()
+                lines[1], lines[2] = lines[2], lines[1]
+                self.assertIn('ordered transcript mismatch',
+                              run.validate(backend, 'WARP', 2, '\r\n'.join(lines), '', 0)[2])
+
     def test_order_and_duplicate_transcripts(self):
         for backend in ('reference11', 'native12'):
             lines = output(backend).splitlines()

@@ -45,7 +45,7 @@ def validate(backend, mode, repeat, stdout, stderr, exit_code):
     if adapter is None:
         errors.append('missing or ambiguous adapter/debug header')
     lines = stdout.splitlines()
-    if len(headers) != 1 or lines != [headers[0] if backend == 'reference11' and headers else
+    if len(headers) != 1 or lines != ['Adapter: D3D11 WARP; debug layer: enabled' if backend == 'reference11' else
                                      f'Adapter: {adapter} ({mode}); debug layer enabled; repeats: {repeat}',
                                      *expected, success]:
         errors.append('ordered transcript mismatch')
