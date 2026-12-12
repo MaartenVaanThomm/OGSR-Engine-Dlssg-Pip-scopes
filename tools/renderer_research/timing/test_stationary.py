@@ -49,6 +49,19 @@ def cpu():
     return lines + ['R4CPU end 1319 256']
 
 
+def cpu_detail():
+    lines = ['R4CPU begin 1064 1000']
+    for i in range(256):
+        frame, t = 1064 + i, 100 * i
+        for view in ('pip', 'main'):
+            mode = 'sync' if view == 'pip' else 'apply'
+            lines.append(f'R4CPU view {frame} {view} {t} {t+1} {t+2} {t+3} {t+4} {t+5} {t+6} {mode} {t+7} {t+9} {mode} {t+10} {t+18} {t+19}')
+            lines.append(f'R4CPU sun {frame} {view} ' + (f'{t+11} {t+12} draw {t+13} {t+14} {t+16} {t+17}' if view == 'pip' else '0 0 none 0 0 0 0'))
+            t += 25
+        lines.extend((f'R4CPU swap {frame} {t} {t+2}', f'R4CPU present {frame} {t+3} {t+4}'))
+    return lines + ['R4CPU end 1319 256']
+
+
 class StationaryTests(unittest.TestCase):
     def check(self, lines, rows, mode='control'):
         return stationary.validate(lines, rows, mode, r'c:\bench.csv')
@@ -97,6 +110,47 @@ class StationaryTests(unittest.TestCase):
         off[1] = off[1].replace('off 0 0', 'off 9 10')
         with self.assertRaises(ValueError):
             self.check(lines + off, rows, 'cpu')
+
+    def test_cpu_detail_statistics(self):
+        lines, rows = fixture()
+        report = self.check(lines + cpu_detail(), rows, 'cpu-detail')['capture']
+        pip = report['views']['pip']
+        for name, value in [('sun_sync', 8), ('sun_calc_wait', 1), ('sun_draw', 1),
+                            ('sun_flush', 1), ('sun_unassigned', 5)]:
+            self.assertEqual(pip[name], {'count': 256, 'mean_ms': value, 'p95_ms': value})
+        self.assertEqual(report['swap_wait']['mean_ms'], 2)
+        self.assertNotIn('sun_unassigned', report['views']['main'])
+        good = cpu_detail()
+        good[2] = 'R4CPU sun 1064 pip 0 0 inline 13 14 16 17'
+        result = self.check(lines + good, rows, 'cpu-detail')['capture']['views']['pip']
+        self.assertEqual(result['sun_calc_wait']['count'], 255)
+        self.assertEqual(result['sun_inline']['count'], 1)
+        good[1] = good[1].replace('sync 10 18', 'off 0 0')
+        good[2] = 'R4CPU sun 1064 pip 0 0 none 0 0 0 0'
+        self.check(lines + good, rows, 'cpu-detail')
+
+    def test_cpu_detail_rejections(self):
+        lines, rows = fixture()
+        good = cpu_detail()
+        cases = []
+        for index, replacement in [(2, 'R4CPU sun 1064 main 11 12 draw 13 14 16 17'),
+                                   (2, 'R4CPU sun 1064 pip 11 12 none 13 14 16 17'),
+                                   (2, 'R4CPU sun 1064 pip 11 14 draw 13 14 16 17'),
+                                   (2, 'R4CPU sun 1064 pip 9 12 draw 13 14 16 17'),
+                                   (2, 'R4CPU sun 1064 pip 0 0 draw 13 14 16 19'),
+                                   (4, 'R4CPU sun 1064 main 0 0 none 1 0 0 0'),
+                                   (5, 'R4CPU swap 1064 43 45'),
+                                   (5, 'R4CPU swap 1064 50 54')]:
+            case = good.copy()
+            case[index] = replacement
+            cases.append(case)
+        cases.extend([good[:2] + good[3:], good[:2] + ['unrelated'] + good[2:],
+                      good[:5] + good[6:], good + [good[2]], cpu()])
+        for case in cases:
+            with self.subTest(case=case[:6]), self.assertRaises(ValueError):
+                self.check(lines + case, rows, 'cpu-detail')
+        with self.assertRaises(ValueError):
+            self.check(lines + good, rows, 'cpu')
 
     def test_pinned_scenario(self):
         lines, rows = fixture()

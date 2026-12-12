@@ -37,8 +37,8 @@ def stats(values):
             'p95_ms': ordered[math.ceil(.95 * len(ordered)) - 1]}
 
 
-def cpu_capture(records, first):
-    require(len(records) == 770, 'invalid R4CPU record count')
+def cpu_capture(records, first, detailed=False):
+    require(len(records) == (1538 if detailed else 770), 'invalid R4CPU record count')
     begin = records[0].split()
     require(len(begin) == 4 and begin[:2] == ['R4CPU', 'begin'], 'invalid R4CPU begin')
     require(uint(begin[2], 'CPU first frame') == first, 'R4CPU first frame mismatch')
@@ -52,11 +52,13 @@ def cpu_capture(records, first):
     require(records[-1].split() == ['R4CPU', 'end', str(first + 255), '256'], 'invalid R4CPU end')
     values = {view: {} for view in ('pip', 'main')}
     present = []
+    swap = []
     previous = 0
     for i in range(256):
         frame = first + i
         for j, view in enumerate(('pip', 'main')):
-            parts = records[1 + 3*i + j].split()
+            index = 1 + (6*i + 2*j if detailed else 3*i + j)
+            parts = records[index].split()
             require(len(parts) == 18 and parts[:4] == ['R4CPU', 'view', str(frame), view], 'invalid R4CPU view')
             require(parts[11] in ('sync', 'apply') and parts[14] in ('sync', 'apply', 'off'), 'invalid CPU mode')
             require(view != 'pip' or (parts[11] != 'apply' and parts[14] != 'apply'), 'PiP apply is invalid')
@@ -74,22 +76,54 @@ def cpu_capture(records, first):
                      ('rain_' + parts[11], ticks[7], ticks[8])]
             if parts[14] != 'off':
                 spans.append(('sun_' + parts[14], ticks[9], ticks[10]))
+            if detailed:
+                detail = records[index + 1].split()
+                require(len(detail) == 11 and detail[:4] == ['R4CPU', 'sun', str(frame), view], 'invalid R4CPU sun')
+                require(detail[6] in ('draw', 'inline', 'none'), 'invalid sun work mode')
+                calc0, calc1, work0, work1, flush0, flush1 = [tick(x) for x in detail[4:6] + detail[7:11]]
+                if parts[14] != 'sync':
+                    require(detail[6] == 'none' and [calc0, calc1, work0, work1, flush0, flush1] == [0] * 6, 'non-sync sun must have zero detail')
+                else:
+                    require(detail[6] in ('draw', 'inline'), 'sync sun requires work')
+                    calc_absent = calc0 == calc1 == 0
+                    order = ([ticks[9]] + ([] if calc_absent else [calc0, calc1]) +
+                             [work0, work1, flush0, flush1, ticks[10]])
+                    require(all(a <= b for a, b in zip(order, order[1:])), 'sun detail ticks out of order')
+                    calc_duration = 0 if calc_absent else calc1 - calc0
+                    work_duration = work1 - work0
+                    flush_duration = flush1 - flush0
+                    if not calc_absent:
+                        values[view].setdefault('sun_calc_wait', []).append(calc_duration * 1000 / frequency)
+                    for name, duration in (('sun_' + detail[6], work_duration),
+                                           ('sun_flush', flush_duration),
+                                           ('sun_unassigned', ticks[10] - ticks[9] - calc_duration - work_duration - flush_duration)):
+                        values[view].setdefault(name, []).append(duration * 1000 / frequency)
             for name, start, end in spans:
                 values[view].setdefault(name, []).append((end - start) * 1000 / frequency)
-        parts = records[3 + 3*i].split()
+        if detailed:
+            parts = records[1 + 6*i + 4].split()
+            require(len(parts) == 5 and parts[:3] == ['R4CPU', 'swap', str(frame)], 'invalid R4CPU swap')
+            start, end = map(tick, parts[3:])
+            require(previous <= start <= end, 'CPU ticks out of order')
+            previous = end
+            swap.append((end - start) * 1000 / frequency)
+        parts = records[1 + 6*i + 5 if detailed else 3 + 3*i].split()
         require(len(parts) == 5 and parts[:3] == ['R4CPU', 'present', str(frame)], 'invalid R4CPU present')
         start, end = map(tick, parts[3:])
         require(previous <= start <= end, 'CPU ticks out of order')
         previous = end
         present.append((end - start) * 1000 / frequency)
-    return {'frequency_hz': frequency,
+    result = {'frequency_hz': frequency,
             'views': {view: {name: stats(samples) for name, samples in spans.items()}
                       for view, spans in values.items()},
             'present_cpu': stats(present)}
+    if detailed:
+        result['swap_wait'] = stats(swap)
+    return result
 
 
 def validate(lines, rows, mode, csv_path):
-    require(mode in ('control', 'queries', 'draw', 'cpu'), 'invalid mode')
+    require(mode in ('control', 'queries', 'draw', 'cpu', 'cpu-detail'), 'invalid mode')
     require(rows, 'empty CSV')
     required = {'seg', 'pip', 'frame_ms', 'aimed', 'counted', 'snap_ok', 'pip_ran',
                 'replay_frame', 'play_frame', 'seg_name', 'marker', 'flash', 'zoomed', 'last_sample', 'engine_frame'}
@@ -158,7 +192,7 @@ def validate(lines, rows, mode, csv_path):
     require(sum('immersion_replay: marker ' in line for line in lines) == 2, 'extra or malformed replay marker log')
     require([(m[1], int(m[2])) for m in markers] == [('seg:still', int(rows[start]['replay_frame'])), ('seg_end', int(rows[end]['replay_frame']))], 'replay marker logs mismatch')
     capture = None
-    if mode != 'cpu':
+    if mode not in ('cpu', 'cpu-detail'):
         require(not records['R4CPU'], 'unexpected R4CPU records')
     if mode == 'control':
         require(not records['R4CAP'] and not records['R4DRAW'], 'control has capture records')
@@ -178,7 +212,11 @@ def validate(lines, rows, mode, csv_path):
         require(all(pair['frame_id'] == frame + 64 for pair in capture['pairs']), 'R4DRAW frame mismatch')
     else:
         require(not records['R4CAP'] and not records['R4DRAW'], 'cpu has capture records')
-        capture = cpu_capture(records['R4CPU'], frame + 64)
+        if mode == 'cpu-detail':
+            for index, line in enumerate(lines):
+                if re.search(r'(?<!\w)R4CPU\s+view\s', line):
+                    require(index + 1 < len(lines) and re.search(r'(?<!\w)R4CPU\s+sun\s', lines[index + 1]), 'sun detail must immediately follow view')
+        capture = cpu_capture(records['R4CPU'], frame + 64, detailed=mode == 'cpu-detail')
     ordered = sorted(times)
     return {'qualified': True, 'mode': mode, 'rows': len(rows), 'counted': len(segment),
             'start_engine_frame': frame, 'start_replay_frame': int(segment[0]['replay_frame']),
@@ -191,7 +229,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('log', type=Path)
     parser.add_argument('bench_csv', type=Path)
-    parser.add_argument('--mode', required=True, choices=('control', 'queries', 'draw', 'cpu'))
+    parser.add_argument('--mode', required=True, choices=('control', 'queries', 'draw', 'cpu', 'cpu-detail'))
     args = parser.parse_args(argv)
     try:
         with args.log.open(encoding='utf-8-sig', errors='replace') as stream:
