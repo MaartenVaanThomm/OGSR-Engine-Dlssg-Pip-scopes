@@ -34,8 +34,11 @@ static size_t count(const char* prefix) {
 static void require_line(const char* text) { require(count(text) == 1, text); }
 
 int main(int argc, char** argv) {
-    require(argc == 1 || (argc == 2 && std::string(argv[1]) == "--negative"), "usage: adapter_test [--negative]");
-    const bool negative = argc == 2;
+    const std::string mode = argc == 2 ? argv[1] : "";
+    require(argc == 1 || (argc == 2 && (mode == "--negative" || mode == "--window" || mode == "--interrupted")),
+        "usage: adapter_test [--negative|--window|--interrupted]");
+    const bool negative = mode == "--negative";
+    const bool window = mode == "--window" || mode == "--interrupted";
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11DeviceContext> context;
     D3D_FEATURE_LEVEL level{};
@@ -50,7 +53,10 @@ int main(int argc, char** argv) {
     Core.Params = "-r4_capture_extra"; r4capture::begin(2, false); r4capture::shutdown();
     Core.Params = "prefix-r4_capture"; r4capture::begin(3, false); r4capture::shutdown();
     require(lines.empty(), "absent and substring switches must not enable capture");
-    Core.Params = "-other -r4_capture -next";
+    Core.Params = "-r4_capture_pip_window";
+    r4capture::begin(4, true); r4capture::shutdown();
+    require(lines.empty(), "window switch alone must not enable capture");
+    Core.Params = window ? "-r4_capture -r4_capture_pip_window" : "-other -r4_capture -next";
 
     D3D11_TEXTURE2D_DESC desc{};
     desc.Width = 64; desc.Height = 64; desc.MipLevels = 1; desc.ArraySize = 1;
@@ -68,17 +74,70 @@ int main(int argc, char** argv) {
         r4capture::begin(frame, pip);
         for (unsigned marker = 0; marker < 8; ++marker) {
             r4capture::mark(marker);
-            if (marker == 1) {
+            if (marker == 2) {
                 if (pip) r4capture::skipDepth();
                 else for (unsigned site = 0; site < 3; ++site) {
                     context->CopyResource(destinations[site].Get(), source.Get());
                     r4capture::depth(site, source.Get(), destinations[site].Get());
                 }
             }
-            if (marker < 7) context->ClearDepthStencilView(dsv.Get(), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL,
-                0.1f * static_cast<float>(marker + 1), static_cast<UINT8>(marker));
+            if (marker < 7) for (unsigned clear = 0; clear < 4; ++clear)
+                context->ClearDepthStencilView(dsv.Get(), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL,
+                    0.1f * static_cast<float>(marker + 1), static_cast<UINT8>(clear));
         }
     };
+    auto drain = [&](size_t expected) {
+        context->Flush();
+        for (unsigned i = 0; i < 5000 && count("R4CAP sample ") < expected; ++i) {
+            r4capture::endFrame(); Sleep(1);
+        }
+        require(count("R4CAP sample ") == expected, "bounded frame drain");
+    };
+    if (window) {
+        view(1, false); r4capture::endFrame();
+        require(lines.empty(), "main before first PiP must be ignored");
+        const unsigned frames = mode == "--window" ? 256 : 3;
+        for (unsigned i = 0; i < frames; ++i) {
+            const unsigned frame = 100 + i;
+            const size_t start = lines.size();
+            view(frame, true); view(frame, false);
+            require(count("R4CAP summary ") == 0, "summary before final drain");
+            drain((i + 1) * 2);
+            const std::string pip = "R4CAP sample frame=" + std::to_string(frame) + " view=pip ";
+            const std::string main = "R4CAP sample frame=" + std::to_string(frame) + " view=main ";
+            require(count(pip.c_str()) == 1 && count(main.c_str()) == 1, "paired samples for frame");
+            const std::string pipCopies = "R4CAP copies frame=" + std::to_string(frame) + " view=pip ";
+            const std::string mainCopies = "R4CAP copies frame=" + std::to_string(frame) + " view=main ";
+            require(count(pipCopies.c_str()) == 1 && count(mainCopies.c_str()) == 1, "paired copy records for frame");
+            size_t pipIndex = lines.size(), mainIndex = lines.size();
+            for (size_t j = start; j < lines.size(); ++j) {
+                if (lines[j].find(pip) != std::string::npos) pipIndex = j;
+                if (lines[j].find(main) != std::string::npos) mainIndex = j;
+            }
+            require(pipIndex < mainIndex && mainIndex < lines.size(), "PiP sample precedes main sample");
+        }
+        if (mode == "--window") {
+            require_line("R4CAP summary pending_estimate=0 dropped=0 invalid=0 errors=0 cancelled=0 skipped=256");
+            require(count("R4CAP summary ") == 1, "exactly one window summary");
+            const size_t afterWindow = lines.size();
+            view(356, true); view(356, false); r4capture::endFrame(); r4capture::shutdown();
+            require(lines.size() == afterWindow, "257th frame and shutdown ignored after summary");
+            require(count("R4CAP copies ") == 512, "all window copy records emitted");
+        } else {
+            r4capture::shutdown();
+            require_line("R4CAP event reason=incomplete frame=102 detail=253");
+            require_line("R4CAP summary pending_estimate=0 dropped=0 invalid=1 errors=0 cancelled=0 skipped=3");
+            const size_t afterShutdown = lines.size();
+            Core.Params = "-r4_capture_pip_window";
+            view(200, true); r4capture::shutdown();
+            require(lines.size() == afterShutdown, "shutdown resets switches");
+            Core.Params = "-r4_capture";
+            view(201, false); drain(7); r4capture::shutdown();
+            require_line("R4CAP sample frame=201 view=main ");
+            require_line("R4CAP summary pending_estimate=0 dropped=0 invalid=0 errors=0 cancelled=0 skipped=0");
+            require(count("R4CAP summary ") == 2, "one summary per enabled session");
+        }
+    } else {
     if (negative) {
         r4capture::begin(9, false); r4capture::mark(0); r4capture::cancel();
         context->Flush();
@@ -100,6 +159,7 @@ int main(int argc, char** argv) {
     require_line(negative ? "R4CAP summary pending_estimate=0 dropped=0 invalid=0 errors=0 cancelled=1 skipped=1" :
                             "R4CAP summary pending_estimate=0 dropped=0 invalid=0 errors=0 cancelled=0 skipped=1");
     if (negative) require_line("R4CAP event reason=cancelled frame=9");
+    }
     for (UINT64 i = 0; i < info->GetNumStoredMessagesAllowedByRetrievalFilter(); ++i) {
         SIZE_T size = 0; info->GetMessage(i, nullptr, &size);
         std::vector<unsigned char> storage(size);
