@@ -41,7 +41,12 @@ void add(Context& c, Record r) {
     c.records[c.count++] = r;
 }
 void reset() {
-    for (auto& c : contexts) c = Context{};
+    for (auto& c : contexts) {
+        c.count = c.listCount = c.first = c.submissions = c.cascade = c.passIndex = 0;
+        c.visual = c.pass = nullptr;
+        c.active = c.sealed = c.inLeaf = c.normal = c.accumulating = c.pip = false;
+        c.error = nullptr;
+    }
     frame = playCount = 0; started = false; error = nullptr;
 }
 }
