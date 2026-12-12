@@ -163,4 +163,3 @@ bool after(ID3D11DeviceContext* c, Draw& d, std::string& e) {
     return outputs(c,d,true,e);
 }
 }
-

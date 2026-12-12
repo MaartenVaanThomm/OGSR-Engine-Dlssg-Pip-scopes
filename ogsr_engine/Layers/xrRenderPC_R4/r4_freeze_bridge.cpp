@@ -32,7 +32,7 @@ bool before(ID3D11DeviceContext* context, unsigned frame, unsigned ordinal, bool
     unsigned count, unsigned start, int base) noexcept {
     try {
         if (done || !frozen::enabled()) return false;
-        auto value = environment(L'OGSR_FREEZE_ORDINAL');
+        auto value = environment(L"OGSR_FREEZE_ORDINAL");
         unsigned selected = 0;
         for (wchar_t c : value) {
             if (c < L'0' || c > L'9' || selected > ((std::numeric_limits<unsigned>::max)() - unsigned(c - L'0')) / 10) {
@@ -43,7 +43,7 @@ bool before(ID3D11DeviceContext* context, unsigned frame, unsigned ordinal, bool
         if (ordinal != selected) return false;
         done = true;
         if (!eligible) { error("selected draw is not eligible or stationary snapshot is disabled"); return false; }
-        path = environment(L'OGSR_FREEZE_PATH');
+        path = environment(L"OGSR_FREEZE_PATH");
         if (!absolute(path)) { error("OGSR_FREEZE_PATH must be absolute"); return false; }
         DWORD attributes = GetFileAttributesW(path.c_str());
         if (attributes != INVALID_FILE_ATTRIBUTES || (GetLastError() != ERROR_FILE_NOT_FOUND && GetLastError() != ERROR_PATH_NOT_FOUND)) {
@@ -58,6 +58,7 @@ bool before(ID3D11DeviceContext* context, unsigned frame, unsigned ordinal, bool
     return false;
 }
 void after(ID3D11DeviceContext* context) noexcept {
+    struct DrawReset { ~DrawReset() { draw = {}; } } reset;
     bool reserved = false;
     try {
         std::string reason;
