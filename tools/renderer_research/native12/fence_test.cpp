@@ -28,6 +28,8 @@ static Fake scenario(const char *name) {
     else if (!std::strcmp(name, "wait_failed")) f.wait_result = WAIT_FAILED;
     else if (!std::strcmp(name, "sentinel")) f.values = {0, UINT64_MAX};
     else if (!std::strcmp(name, "reason")) f.reason = DXGI_ERROR_DEVICE_REMOVED;
+    else if (!std::strcmp(name, "wait_incomplete")) f.values = {0, 0};
+    else if (!std::strcmp(name, "reason_complete")) { f.values = {5, 5}; f.reason = DXGI_ERROR_DEVICE_REMOVED; }
     else throw std::runtime_error("unknown scenario");
     return f;
 }
