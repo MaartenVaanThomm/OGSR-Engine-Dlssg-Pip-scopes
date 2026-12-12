@@ -130,3 +130,21 @@ The disposable Release x64 game exited with code zero. Its marker was engine fra
 | Benchmark CSV | `D56555945E319B69A274CEF6E1E5D2AC659CD02BBA8D4A1662299B9981790B36` |
 
 GPT-6.1 Terra (Codex) implemented the CPU hooks, recorder, offline validator and tests. GPT-6.3 Astra (Codex) specified the protocol, ran the isolated engine, checked ordering and durations independently and identified the replay-index and rain-mode errors corrected in `caf9ed7d8`.
+
+## Detailed CPU capture and repeated controls
+
+At `ed76788ab` add both `-r4_cpu -r4_cpu_detail` to the stationary arguments and validate with `--mode cpu-detail` at research revision `419d5706b` or later. This run measures the rendering thread's waits and inline calls. For every synchronized sun view, it records the optional calculation wait, either a draw wait or inline render, and the flush. The swap-chain wait occurs after the main view and before Present. The intervening time can include frame limiting and other work. No end-to-end display timestamps are available.
+
+The first detailed run completed 768 rows and 400 counted frames, with 256 PiP/main pairs at engine frames 901–1156. Each view used the draw worker. PiP waited 0.4412 ms on average for that worker. Across the same frames, the CPU spent a mean 2.7138 ms in `WaitOnSwapChain` and 0.1892 ms in `PresentSwapChain`. A blocked Present and a frame latency wait have different causes. These elapsed times cannot establish queue occupancy or display latency.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Executable | `0D8F919DF17666000C596D97BB48FBF62429A6A6E22DD5315DE30966419A2F59` |
+| Game log | `790F0402490B286AF9D6003CBF0333016B1735C397BCCA607936E460C587E19C` |
+| Benchmark CSV | `2566D63838B786446265BE55A126EB966C131384977E9B6EA1043A7B6E783D24` |
+
+For a repeated series, use the same executable for every launch. Restore the same disposable profile before each start. The profile uses 2560×1440, no FPS lock, all seven PiP optimizations on, and rain and sun sharing off. Require the selected RTX 3090 and the native D3D11 swap chain in each log. The script runs with a fixed simulation step while measured frame times use the real clock.
+
+Use two identical alignment-only controls A and B, query mode Q and detailed CPU mode D. The fixed order is ABQD, DQBA, QADB, BDAQ, AQBD. Each mode occupies every position once in the first four blocks. The fifth block adds an extra observation. Keep the initial detailed smoke test outside this series. Never run two instances together. Retain the manifest and original outputs for every launch, including failures.
+
+GPT-6.1 Terra (Codex) implemented the detailed hooks, collector, parser and tests. GPT-6.3 Astra (Codex) built the engine and verified the exported synthetic transcript against the Python reader. All 19 standalone CPU tests passed. Removing any one of the 1,538 exported records caused rejection.
