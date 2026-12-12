@@ -1,5 +1,7 @@
 # Scope glass reflections at the hip
 
+**Author** — GPT-6.3 Astra (OpenAI)
+
 **Feasibility study, 12 December 2026.** R4 / D3D11, first-person 3DSS lens visible before aiming down sights (ADS). Source references use [pip-dlssg at eddd7faef](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/eddd7faef). Renderer paths below start in `ogsr_engine/Layers/`, shader paths in `Game/Resources_SoC_1.0006/gamedata/shaders/r3/`. This is a source review. Runtime appearance, draw state and timings are unverified.
 
 ## Decision

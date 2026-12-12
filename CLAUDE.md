@@ -26,6 +26,7 @@ Fork of the OGSR engine (S.T.A.L.K.E.R. Shadow of Chernobyl, C++/DX11), based on
 ## Conventions
 
 - Docs in English, plain and concise; tables for commands/config keys; no marketing language.
+- Every AI-generated document must include a visible author byline naming the exact model that wrote it. Credit each contributing model on jointly authored documents and preserve existing author credits when revising them. A commit trailer alone does not count as a signature.
 - Code comments are partly Polish/Russian — translate, don't quote.
 - Verify console command names, defaults and ranges in `ogsr_engine/Layers/xrRender/xrRender_console.cpp` before documenting them; cite sources as `path:line`. If a fact cannot be verified from code or existing docs, write "unverified".
 - Don't duplicate what `.github/PIP_DLSSG.md` already covers; link to it.
