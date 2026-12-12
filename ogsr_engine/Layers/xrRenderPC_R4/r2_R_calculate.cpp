@@ -8,6 +8,7 @@
 #include "../../xrGame/pip_bench.h" // SPipBenchSnapshot (shared with the bench in xrGame\pip_bench.cpp)
 #include "../../Include/pip_dlssg_math.h" // PipLensTight / PipLensSetSteady (r_3dss_pip_opt_lens_bounds)
 #include "../xrRender/PipEyecup.h" // PipLensPrevDiscs: previous frame's lens registration
+#include "r4_attachment.h"
 
 float g_fSCREEN;
 
@@ -759,6 +760,11 @@ void CRender::RenderPipScopePass()
         m_PipScissorRect.x2 = _min<int>(int(rw), iCeil(((pip_tight_rect.u1 - 0.5f) * rs + 0.5f) * float(rw)));
         m_PipScissorRect.y2 = _min<int>(int(rh), iCeil(((pip_tight_rect.v1 - 0.5f) * rs + 0.5f) * float(rh)));
     }
+    if (r4attach::twinEnabled(Device.dwFrame))
+        Msg("R4LENS %u %.9g %.9g %s %u %u %u %d %d %d %d %.9g %.9g",
+            Device.dwFrame, double(rs), double(ps_r_3dss_pip_res_scale), pip_tight_bounds ? "tight" : "formula",
+            ps_r_3dss_pip_scissor != 0 ? 1u : 0u, rw, rh, m_PipScissorRect.x1, m_PipScissorRect.y1,
+            m_PipScissorRect.x2, m_PipScissorRect.y2, double(cull_tan_x), double(cull_tan_y));
     TracyPlot("pip_lens_bounds_w", float(m_PipScissorRect.x2 - m_PipScissorRect.x1) / float(rw));
     TracyPlot("pip_lens_bounds_h", float(m_PipScissorRect.y2 - m_PipScissorRect.y1) / float(rh));
     TracyPlot("pip_lens_bounds_fallback", pip_tight_bounds ? 0.f : 1.f);
