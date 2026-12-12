@@ -905,7 +905,10 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
 
     //============= Поворот ствола во время аима =============//
     {
-        const float factor = Device.fTimeDelta / m_fZoomRotateTime;
+        // PiP scope: the way to the eye takes g_pip_aim_time x zoom_rotate_time (leaving the aim keeps its time)
+        const auto* pip_wpn = smart_cast<const CWeapon*>(this);
+        const bool pip_scope = ps_r_3dss_pip && pip_wpn && pip_wpn->IsScopeAttached() && pip_wpn->Is3dssEnabled();
+        const float factor = Device.fTimeDelta / (m_fZoomRotateTime * ((pip_scope && IsZoomed()) ? clampr(g_pip_aim_time, 0.5f, 3.f) : 1.f));
 
         // I AM DEAD - Dirty hack from delayed exit from aim
         if (IsZoomed())
@@ -919,8 +922,7 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
         // pose faster than the distance, so the scope comes onto the eye axis first and then towards the
         // eye -- the exit-pupil shadow (SkeletonX.cpp pec_update_view) then shows a tunnel instead of a black
         // glass that opens only at the very end. The aim-in still ends when the distance settles.
-        const auto* pip_wpn = smart_cast<const CWeapon*>(this);
-        const bool pip_aim_in = IsZoomed() && ps_r_3dss_pip && g_pip_aim_align > 1.f && pip_wpn && pip_wpn->IsScopeAttached() && pip_wpn->Is3dssEnabled();
+        const bool pip_aim_in = IsZoomed() && pip_scope && g_pip_aim_align > 1.f;
         if (pip_aim_in)
         {
             float k_lat{}, k_dep{};

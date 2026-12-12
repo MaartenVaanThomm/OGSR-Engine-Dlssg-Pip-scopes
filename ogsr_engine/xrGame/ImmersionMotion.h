@@ -45,6 +45,8 @@ extern int g_immersion_shot_axis;
 // shot ray or the PiP image (applied after the cached sway, see CImmersionMotion::OnShotKick).
 extern float g_pip_aim_align;
 extern float g_pip_kick;
+// PiP scope: aim-in time (hip to eye) as a multiple of the weapon's zoom_rotate_time (HudItem.cpp)
+extern float g_pip_aim_time;
 
 // camDir turned by the arc from the clean (unswayed) barrel direction to the visible one, normalized.
 // Returns camDir when the arc is undefined (see pipdlssg::RotateByArc).

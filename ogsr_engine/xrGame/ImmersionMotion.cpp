@@ -29,12 +29,12 @@ float g_immersion_wpn_damping{1.0f};
 float g_immersion_cam_stiffness{1.0f};
 float g_immersion_ads_keep{0.0f};
 int g_immersion_ads_wpn{1};
-float g_immersion_ads_wpn_scale{1.0f};
+float g_immersion_ads_wpn_scale{0.75f};
 int g_immersion_ads_lead{1};
 float g_immersion_hip_turn{1.f};
 float g_immersion_hip_turn_soft{0.35f};
-float g_immersion_ads_damping{0.40f};
-float g_immersion_ads_stiffness{1.14f};
+float g_immersion_ads_damping{0.65f};
+float g_immersion_ads_stiffness{1.0f};
 float g_immersion_aim_settle{1.f};
 float g_immersion_aim_settle_time{1.f};
 Fvector g_immersion_kick_shoulder{0.f, -0.10f, -0.10f};
@@ -42,6 +42,7 @@ bool g_immersion_hinge_info_req{false};
 int g_immersion_shot_axis{0};
 float g_pip_aim_align{3.0f};
 float g_pip_kick{1.0f};
+float g_pip_aim_time{1.0f};
 
 namespace
 {
@@ -646,6 +647,10 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         const float turn_gain = hip_turn + (1.f - hip_turn) * zm;
         const float turn_sign = lead_k * turn_gain;
         const float turn_slide = 1.f - zm;
+        // While aiming the lead follows the hand, not the camera: the zoom lowers the mouse sensitivity (view FOV /
+        // normal FOV, CActor::MouseFovScale), so the camera turn speed is divided by it -- the same flick gives the
+        // same lead with every scope. The soft clamp below still caps it.
+        const float hand_k = 1.f + (1.f / clampr(actor->MouseFovScale(), 0.05f, 1.f) - 1.f) * zm;
         const float max_yaw = deg2rad(5.6f) * amp; // before turn_gain
         const float max_pitch = deg2rad(4.2f) * amp;
 
@@ -680,11 +685,11 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         S.settle_pitch.Step(0.f, S.settle_omega, kSettleZeta, cdt);
 
         const float tgt_yaw =
-            turn_sign * SoftClamp(Channel::WpnYaw, m_yaw_vel_ema * 0.0360f * amp, max_yaw, recordWeapon)
+            turn_sign * SoftClamp(Channel::WpnYaw, m_yaw_vel_ema * hand_k * 0.0360f * amp, max_yaw, recordWeapon)
             - SoftClamp(Channel::WpnYaw, m_local_vel_ema.x * deg2rad(0.36f) * amp, deg2rad(2.0f) * amp, recordWeapon) + st_yaw;
 
         const float tgt_pitch =
-            turn_sign * SoftClamp(Channel::WpnPitch, m_pitch_vel_ema * 0.0300f * amp, max_pitch, recordWeapon)
+            turn_sign * SoftClamp(Channel::WpnPitch, m_pitch_vel_ema * hand_k * 0.0300f * amp, max_pitch, recordWeapon)
             - SoftClamp(Channel::WpnPitch, m_local_accel_ema.z * deg2rad(0.13f) * amp, deg2rad(1.7f) * amp, recordWeapon) + st_pitch;
 
         // Metro-style axial pendulum roll (works both in hipfire and around optical axis in ADS):

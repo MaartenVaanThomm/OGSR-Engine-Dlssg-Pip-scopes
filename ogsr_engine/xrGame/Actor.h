@@ -492,6 +492,7 @@ public:
     virtual void IR_OnKeyboardHold(int dik);
     virtual void IR_OnMouseWheel(int direction);
     virtual float GetLookFactor();
+    float MouseFovScale() const; // ActorInput.cpp: mouse sensitivity share left by the zoom (view FOV / normal FOV)
     IC void ResetStates()
     {
         mstate_old = 0;
