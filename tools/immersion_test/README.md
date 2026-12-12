@@ -34,7 +34,7 @@ Each run contains `video.mp4`, the replay CSV, `game.log`, and `meta.json`. A co
 
 Scenarios are UTF-8 lines described in [CONTRACT.md](CONTRACT.md). Put `fixed_dt` and `settle` first, `marker` before each move, and `quit` last. Mouse deltas are raw counts; tune magnitudes in-game. Release held actions explicitly.
 
-DXGI output index ordering can differ from Windows display enumeration, particularly with multiple adapters; verify the captured monitor. The recording setup assumes the replay's settle delay leaves enough time to start ffmpeg and requires a live-game validation.
+DXGI output index ordering can differ from Windows display enumeration, particularly with multiple adapters. Check that the video shows the game and includes the initial white flash. If capture starts late, increase the scenario's `settle` delay.
 
 For motion-only A/B runs, lock game FPS to `1/fixed_dt` and set capture FPS to the same rate (60 for the supplied scenarios). Physics, zoom progress and `t_ms` use real time while ImmersionMotion uses `fixed_dt`.
 
@@ -70,15 +70,21 @@ Run both builds and generate the comparison with one command.
 
 Open `comparison/report.html` under the output directory. Use a fresh directory for each pair. Repeat with `scope_walk.imr` for movement while zoomed and `scope_cycles.imr` for zoom transitions.
 
+To isolate the optimization switches on one build, point both executable paths at the same binary and both repository paths at its checkout. Keep separate installs. Before launch, set all seven `r_3dss_pip_opt_*` entries in A's `_appdata_\user_ogsr.ltx` to 0 and B's to 1. The pair runner leaves that choice to you. Save a copy of each configuration with the results if you need to reproduce the comparison.
+
 The pair runner checks the SHA-256 of both save files before launching. If you omit `-Save`, it looks for A's newest save by name in B. Specify the name without `.sav` to make repeated runs reproducible.
 
 These scenarios use `cmd pip_bench replay`. Leave external FPS caps off. The replay drives input at a fixed step and the bench records real frame times in a separate `.bench.csv`. Desktop recording adds load to both runs. The static bench remains available separately in [run_scope_bench.ps1](../run_scope_bench.ps1).
 
-Repeat the reference run to estimate noise. Inspect flagged images before drawing conclusions. A faster build can traverse less world distance during the same number of input steps, and the desktop capture can miss short-lived frames.
+Repeat the reference run to estimate noise. Inspect flagged images before drawing conclusions. A faster build can traverse less world distance during the same number of input steps, and the desktop capture can miss short-lived frames. In particular, the zoom value can reach 1 while the lens is still moving into view. Check the strip for a displaced lens before treating a large difference near zoom entry as a rendering regression.
 
 ### Reading the lens check
 
-The default lens sample is the central 30% of the frame width and height at zoom ≥ 0.95. The analyzer downsamples that rectangle to 48 × 48 grayscale pixels. A standard deviation below 2.5 indicates a flat image. A mean absolute difference above 10 between builds flags a mismatch. Both thresholds use an 8-bit brightness scale. A blank wall can trigger the flat check, and a reticle crossing the sample can hide a flat background.
+At zoom ≥ 0.95 the analyzer samples the central 12% of the frame width and 26% of its height. This rectangle fits inside the GA test lens at 16:9. The analyzer downsamples it to 48 × 48 grayscale pixels and checks three things.
+
+- A standard deviation below 2.5 (`--flat-std`) flags a uniform frame immediately.
+- A median absolute Laplacian of 2 or less (`--flat-lap`) for at least 8 consecutive zoomed video frames (`--flat-run`) flags missing scene detail. This catches smooth shading behind a sharp reticle. A genuinely featureless surface can also trigger it.
+- Mean absolute brightness difference above 10 (`--mad-thr`) flags a pair for inspection. This measures differences in the scene as well as rendering changes. Compare against a repeat of A before attributing a difference to B.
 
 Review the red borders in the side-by-side video and the examples in `strip_flagged.png`. See `summary.json` for machine-readable results. To change the sample without relaunching either build, pass fractional left, top, width and height to the analyzer. For example, from the output directory with `$repo` set to the checkout root, run
 
@@ -91,3 +97,19 @@ The analyzer pairs frames by elapsed replay steps after the flash, then locates 
 By default the analyzer samples 600 frame pairs for long runs, retains additional flagged pairs and shows up to 16 examples in the strip. Use `--max-samples` and `--max-strip` to adjust these limits. With `--fail-on-flags`, error-level findings return exit code 3.
 
 For a suite, group run folders by build with matching scenario names, for example `A/flick`, `B/flick`, `A/walk` and `B/walk`. Passing those parent folders to the same analyzer produces `index.html` with a section per scenario. Timing deltas are B minus A. Negative frame-time deltas mean B was faster.
+
+### Live validation on 2026-12-12
+
+GPT-6.3 Astra ran the GA `test` save at 2560 × 1440 DLAA with 60 FPS desktop capture. Both installs used the same Release x64 executable (SHA-256 prefix `624dadc19b49c780`) with the seven optimization switches off in A and on in B. Each pair had identical non-flash inputs, matching replay and benchmark frame indices, valid snapshots and no missing aimed PiP passes. The zoom scenario completed ten cycles per side.
+
+| Scenario | Counted frames per side | A mean ms | B mean ms | Pairs above MAD 10 out of 600 |
+|---|---:|---:|---:|---:|
+| Flick | 3,060 | 11.03 | 9.61 | 66 |
+| Walk | 2,200 | 11.30 | 10.82 | 388 |
+| Zoom cycles | 2,000 | 9.53 | 9.12 | 47 |
+
+These are harness checks from single recorded runs. Background analysis overlapped some captures. The flick 1% low fell from 69.15 to 65.70 FPS despite the lower mean frame time. Use repeated runs without capture for performance decisions.
+
+The revised detector found no flat frames in the six captures or a repeat of walk A. Comparing walk A with that repeat flagged **431 of 600** image pairs. Movement and zoom timing can change the visible scene even with identical input. Use the images for diagnosis and keep threshold failures visible.
+
+As a negative control, the archived PR #8 `fix_ads_flick_30` log exposed all seven unknown optimization commands. The original whole-region variance check missed every broken frame. The revised defaults flagged 160 of 163 zoomed video frames and `--fail-on-flags` returned 3.
