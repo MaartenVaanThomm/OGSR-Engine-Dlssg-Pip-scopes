@@ -45,12 +45,15 @@ def validate(backend, mode, repeat, stdout, stderr, exit_code):
     if adapter is None:
         errors.append('missing or ambiguous adapter/debug header')
     lines = stdout.splitlines()
-    if lines.count(success) != 1:
-        errors.append('missing or ambiguous success diagnostic')
-    skips = [line for line in lines if re.search(r'\bskip\b', line, re.I)]
-    if sorted(skips) != sorted(expected):
-        errors.append('skip diagnostics mismatch')
-    if re.search(r'\b(?:fail(?:ed|ure)?|error)\b', stdout + '\n' + stderr, re.I):
+    if len(headers) != 1 or lines != [headers[0] if backend == 'reference11' and headers else
+                                     f'Adapter: {adapter} ({mode}); debug layer enabled; repeats: {repeat}',
+                                     *expected, success]:
+        errors.append('ordered transcript mismatch')
+    # The replay prefixes identify warnings even when their descriptions contain
+    # words such as "error" or "failed". Unknown diagnostics fail closed.
+    warning = (r'D3D11 debug warning: .+' if backend == 'reference11'
+               else r'D3D12 severity 2: .+')
+    if any(not re.fullmatch(warning, line) for line in stderr.splitlines()):
         errors.append('failure diagnostic')
     return adapter, debug, errors
 

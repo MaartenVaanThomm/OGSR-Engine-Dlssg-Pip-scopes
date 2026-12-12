@@ -23,6 +23,31 @@ def output(backend, mode='WARP', repeat=2):
 
 
 class ValidationTests(unittest.TestCase):
+    def test_order_and_duplicate_transcripts(self):
+        for backend in ('reference11', 'native12'):
+            lines = output(backend).splitlines()
+            reordered = lines.copy()
+            reordered[1], reordered[2] = reordered[2], reordered[1]
+            for transcript in ('\n'.join(reordered), '\n'.join(lines + lines),
+                               '\n'.join(lines[1:] + lines[:1])):
+                with self.subTest(backend=backend, transcript=transcript):
+                    self.assertTrue(run.validate(backend, 'WARP', 2, transcript, '', 0)[2])
+        lines = output('reference11').splitlines()
+        lines[6], lines[7] = lines[7], lines[6]
+        self.assertTrue(run.validate('reference11', 'WARP', 2, '\n'.join(lines), '', 0)[2])
+
+    def test_debug_severities_and_warnings(self):
+        for backend, diagnostic in [('native12', 'D3D12 severity 0: corruption'),
+                                    ('native12', 'D3D12 severity 1: broken'),
+                                    ('reference11', 'D3D11 debug error: broken')]:
+            with self.subTest(diagnostic=diagnostic):
+                self.assertTrue(run.validate(backend, 'WARP', 2, output(backend), diagnostic, 0)[2])
+        for backend, warning in [('native12', 'D3D12 severity 2: error handling failed safely'),
+                                 ('reference11', 'D3D11 debug warning: error handling failed safely')]:
+            with self.subTest(warning=warning):
+                self.assertEqual(run.validate(backend, 'WARP', 2, output(backend), warning, 0)[2], [])
+                self.assertTrue(run.validate(backend, 'WARP', 2, output(backend), warning + '\nFAIL: broken', 0)[2])
+
     def test_valid_formats_and_hardware(self):
         for backend, mode in [('reference11', 'WARP'), ('native12', 'WARP'), ('native12', 'hardware')]:
             adapter, debug, errors = run.validate(backend, mode, 2, output(backend, mode), '', 0)
