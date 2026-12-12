@@ -92,3 +92,6 @@ The owner requested an extensive retrospective after R5. OpenAI Codex GPT-6.3 As
 | `db164a753`, `f530f5b33`, `01325030d`, `6cdbfc5ef` | OpenAI Codex GPT-6.1 Terra medium | Rebuilt D3D11 state, implemented D3D12 transfers, pipeline and hardware replay. |
 | `031897609` | OpenAI Codex GPT-6.1 Terra low | Checked archive identity against the original issue ledger and tested rejection cases. |
 | [Experiment](PHASE_3.md) | OpenAI Codex GPT-6.3 Astra | Specified interfaces, selected the scope, integrated and verified builds and prepared local capture and fault controls. |
+| `c55648ef2`, `6d28c77c2`, `febab9624`, `58284eb2b`, `6318672cb`, `c026ae01d` | OpenAI Codex GPT-6.1 Terra medium | Split depth planes, captured lighting, measured velocity, added the reflected history control and applied the stationary rule using original depth coverage. |
+| `f6b7bab0f`, `7f545bd51`, `a074c1823` | OpenAI Codex GPT-6.1 Terra low | Validated lighting identity, kept tests active in Release and fixed GUID linkage. |
+| [Decision 0013](decisions/0013-frozen-motion.md) | OpenAI Codex GPT-6.3 Astra | Measured plane layouts, checked shader disassembly, defined the fresh-run policy and verified both APIs against local captures. |

@@ -89,3 +89,20 @@ bytes on the same outputs that changed during normal replay.
 
 OpenAI Codex GPT-6.1 Terra implemented the native tools and integration.
 GPT-6.3 Astra specified the experiment, coordinated interfaces and wrote this guide.
+
+## Lighting and motion controls
+
+For the single-triangle main lighting resolve, add `-r4_freeze_light` to the
+capture arguments and `--light` to freeze.py. Ordinal 4294967295 is reserved
+for this operation outside the static graph. Validate the R4LIGHT pair and
+the original legacy ledger. Run both replays in exact mode.
+
+For the stationary main G-buffer only, frozen12 accepts
+`--stationary-velocity`. This is a separate [numerical test](../../../docs/renderer/decisions/0013-frozen-motion.md).
+Keep the exact run and its failure transcript too. Compare the same input
+again with `--skip-draw`, then with `--current-as-history`. Both fault runs must
+fail on output differences. Check the applied matrix offsets before counting
+the latter. D3D11 also supports both faults, with exact comparisons only.
+The [history helper](history.h) reflects the active VS constant buffer and
+changes a local copy. It rejects missing or already identical transforms.
+Neither switch writes to the archive.

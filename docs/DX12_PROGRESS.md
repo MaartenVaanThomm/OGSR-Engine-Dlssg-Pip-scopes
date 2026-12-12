@@ -4,11 +4,11 @@
 
 ![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
-**Next up · Phase 3** — Capture the complete state of one real opaque draw. Rebuild it on D3D11 and compare the same frozen inputs on D3D12.
+**Next up · Phase 3** — Extend ordered replay to PiP, shared targets and connected lighting, then verify moving history.
 
-Phase 2 established the live D3D11 reference for a static opaque family and its shadow casters. Same-frame checks covered two PiP scales and the final output pass. Temporal processing was shared. The first runnable R5 game build remains mandatory at [Phase 4B, milestone 3](DX12_RESEARCH_PLAN.md#4b-first-runnable-build).
+A real opaque draw and a full lighting resolve ran offscreen on D3D12. Lighting matched exactly. Only main velocity needed a stationary tolerance. The two operations used separate captures. The first runnable R5 game build remains mandatory at [Phase 4B, milestone 3](DX12_RESEARCH_PLAN.md#4b-first-runnable-build).
 
-[Results](renderer/PHASE_2.md#final-comparison-results) [Binding experiment](renderer/PHASE_2.md#packet-binding-experiment) [Independent review](renderer/PHASE_2.md#independent-phase-2-review) [Checkpoint](DX12_CHECKPOINT.md#phase-2-d3d11-control)
+[Results](renderer/PHASE_3.md#validation-results) [Motion policy](renderer/decisions/0013-frozen-motion.md) [Capture guide](../tools/renderer_research/frozen/README.md) [Checkpoint](DX12_CHECKPOINT.md#phase-3-offscreen-replay)
 
 ## How to read the chart
 
@@ -56,7 +56,7 @@ Capture real R4 draws and replay them on DX11 with the same inputs. Matching the
 
 Replay the captured scene on DX12 and compare intermediate images with the DX11 reference, including shadows, the scope view and data carried between frames. This establishes a working rendering path for R5 before adding GPU-driven optimizations.
 
-- [ ] Replay real opaque and shadow or light passes.
+- [x] Replay real opaque and shadow or light passes. [Tested scope](renderer/PHASE_3.md#validation-results) covers one static leaf and the main lighting resolve.
 - [ ] Add PiP, target reuse, combine and temporal output.
 - [ ] Validate intermediate images, draw coverage and resource lifetime.
 - [ ] [Report memory stability and cold and warm pipeline costs](DX12_RESEARCH_PLAN.md#3-replay-equivalent-work-on-dx12).

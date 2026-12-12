@@ -117,3 +117,60 @@ Use the same producer revision for both offsets. Repeat the main lighting
 resolve at offset 192 with exact comparison. These separate captures test
 individual pass inputs. They cannot establish that the isolated geometry
 feeds the replayed lighting pass.
+
+## Validation results
+
+[Archive identities](evidence/2026-12-12-frozen.csv) · [Decision 0013](decisions/0013-frozen-motion.md) · [Tool guide](../../tools/renderer_research/frozen/README.md)
+
+On 12 December 2026 the RTX 3090 ran the detached D3D11 and D3D12
+executables serially, each with its required debug layer. The game used
+the Release device. All five launches qualified against the corresponding
+400-row still segment. Logs, CSVs and archives were hashed again after replay.
+The producer for the four later launches was `6d28c77c2`. Local evidence
+directories under E:/Build are `r4-p3-freeze-8a0cc05c7-0`,
+`r4-p3-light-6d28c77c2-0` and `r4-p3-validation-6d28c77c2`.
+The last directory contains LN192, FN192 and LN319. FN identifies the
+lighting capture here. Game data and shader binaries stay local.
+
+| Work | Offset | Engine frame | Position or lighting pixels changed | D3D12 velocity pixels differing | Velocity pixels over 1/256 px with wrong history |
+|---|---:|---:|---:|---:|---:|
+| Opaque pilot | 64 | 680 | 1,005,924 | 576,371 | 1,005,924 |
+| Lighting pilot | 64 | 892 | 3,512,822 | — | — |
+| Opaque | 192 | 1017 | 1,006,337 | 577,203 | 628,194 |
+| Lighting | 192 | 1004 | 3,509,909 | — | — |
+| Opaque | 319 | 1131 | 1,003,911 | 576,135 | 1,003,870 |
+
+The [lighting resolve](../../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_combine.cpp)
+is the complete single-triangle combine_1 operation after clouds. It reads
+the G-buffer, accumulated lighting and environment textures and shades
+through the existing stencil mask. Both APIs matched the RGBA16F output
+and unchanged depth/stencil exactly on both launches. This tests lighting
+resolve with captured inputs. It does not regenerate the light accumulator
+or the shadow maps. Markers in the log enclose the successful export record.
+They are not GPU timestamps.
+
+The two new opaque runs used the policy committed at `8a3eb9f69`. D3D11
+matched every byte. Strict D3D12 failed only on velocity, with 693,505 and
+692,306 differing bytes respectively. In the separate bounded comparison,
+both axes peaked at 2^-24 normalized units and no component exceeded the
+limit. There were zero nonfinite or uncovered mismatches. Every other target
+matched exactly. All six positive comparisons passed under their selected
+rules. All six skipped draws and all four applicable history substitutions
+failed on the expected readbacks. No D3D12 debug warnings or errors were
+reported. D3D11 gates errors and corruption, without reporting warning counts.
+
+The replay tools were built at `a074c1823` for the pilot fault series and
+`c026ae01d` for validation. SHA-256 for frozen11 was
+`13279dc235faa85b97dd16dae089ceb960f3177d92b712d872971129504decae`.
+The frozen12 hashes were `23a148a75852c4527c1d7d319ca3a459435c783f760c35b41bea6888eec38623`
+and `8257376c1c4fed879fb6ccbeb31c4ec7e137ac08802f1701f670471e2a79abad`.
+
+### Scope of the milestone
+
+The bounded replay covers a depth-writing opaque shader pass on one static
+leaf and a complete main lighting resolve. All three opaque runs selected
+the same geometry range. They are separate stationary observations. They
+do not establish full-scene replay, moving history, or performance. Next
+extend the ordered range across fallback boundaries and keep target contents
+alive between submissions. Add PiP and its geometry shader, preserve execution
+order through shared depth reuse, then test connected combine and motion.

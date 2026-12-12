@@ -2,7 +2,7 @@
 
 **Working evidence log · 12 December 2026 · GPT-6.3 Astra (OpenAI Codex)**
 
-The [research plan](../DX12_RESEARCH_PLAN.md#r5-retrospective-and-engineering-handoff) requires the full report after Phase 5, including a decision to defer or stop. The notes below cover work through the Phase 2 comparison. R5 game performance, the production decision and the value of the full AI effort remain open.
+The [research plan](../DX12_RESEARCH_PLAN.md#r5-retrospective-and-engineering-handoff) requires the full report after Phase 5, including a decision to defer or stop. The notes below cover work through the first Phase 3 milestone. R5 game performance, the production decision and the value of the full AI effort remain open.
 
 ## What to preserve during development
 
@@ -66,6 +66,14 @@ Write a short decision summary followed by detailed chapters and reproducible ap
 5. **Scope and renderer performance.** Compare main, PiP and shadow work across validated builds. Cover lens bounds, resolution, transitions, off-screen casters, motion, copies, fallbacks and mod compatibility. Report warmed and cold results, distributions, A/A noise, input equivalence, instrumentation effects and hardware gaps. Distinguish frame time, latency, throughput and GPU occupancy. Include regressions and null results alongside improvements.
 6. **Reproduction and maintenance.** Refresh the build, launch, capture, validation, troubleshooting and rollback guides against the final revision. Publish the tested configuration matrix, artifact hashes, known limitations and links to decisions. Have a fresh reviewer follow a representative reproduction and record discrepancies.
 7. **Follow-up register.** For each remaining question, record priority, expected benefit, evidence and confidence, dependency, effort range, suggested owner, next experiment, acceptance or stop condition and a decision date or trigger. Separate changes useful to R4 today from R5 production work and longer-term research.
+
+## Phase 3 · First detached submissions
+
+The [frozen draw experiment](PHASE_3.md#validation-results) exposed three integration risks. Distinct workers could build capture, transfer and replay against one shared record, but agreement on the record did not verify hardware layout. The first hardware attempt stopped safely because the stencil plane was one byte wide. An isolated footprint query and a padded-row regression resolved it. A Release build also removed assertion-only tests. Keep negative controls active in optimized binaries and inspect real failure reasons.
+
+Velocity differed in hundreds of thousands of pixels. Translating that difference to displacement and deliberately replacing a reflected matrix separated tiny numerical variation from the wrong-history failure. Carry both strict and numerical results forward. The stationary budget has no standing for moving scopes. Compare real depth coverage when classifying untouched pixels.
+
+The shared lock allowed other projects to use the GPU between runs. Its wait time is coordination overhead. Keep that separate from compilation and renderer timing in the final agent assessment. The [contributor log](CONTRIBUTORS.md#phase-3--one-opaque-submission) records implementation and integration roles.
 
 ## Starting follow-up register
 
