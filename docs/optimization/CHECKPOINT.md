@@ -121,3 +121,11 @@ Fix round 10 result: worker (`muse-spark-1.3` medium) implemented `PipLensProjec
 Seven isolated ablations plus control `pip_run_opt_20261212_120358.json`, all valid. Original round 10 executable, SHA-256 prefix `54e1e2fe339fa88d`, before merge 4c97caca8. All-on 1.493 ms (noise 0.322), 120.3 FPS aimed. Only disabling lens bounds and its dependents cleared the summed noise threshold (+1.607 ms). See [results](../SCOPE_OPTIMIZATION_RESULTS.md) and [summary](SUMMARY.md). All switches restored to 1. The runner now sets every switch explicitly during ablation and creates manual A/B presets. Current checkout tests passed 113/113.
 
 **Next is human A/B.** In GA load `test`, compare `cfg_load pip_opt_off` and `cfg_load pip_opt_on` without reloading. Check the [watch list](SUMMARY.md#visual-acceptance-and-remaining-coverage) and foreground vegetation. Record any regression before deciding defaults. Then expand coverage and revisit the research plan.
+
+## Expanded testing plan (2026-12-12)
+
+Checkpoint author — OpenAI GPT-6.3 Astra
+
+The [expanded plan](EXPANDED_TEST_PLAN.md) starts from a disposable copy of the GA `test` save. Preserve the stationary control, then automate god mode, inventory setup, coverage checks for every scope, and teleport routes through indoor, outdoor, shadow and rain conditions. Capture paired video for correctness and measure performance separately with capture disabled.
+
+Phase 4 results remain at `66c353152`. Issue #10 work through `16d2a8ded` is already on this branch, including paired launches, lens checks and replay timing. No expanded cases have run. Human visual acceptance remains open. Once #10 is complete, map the harness against the plan, reproduce the stationary control and qualify the small pilot before expanding coverage.
