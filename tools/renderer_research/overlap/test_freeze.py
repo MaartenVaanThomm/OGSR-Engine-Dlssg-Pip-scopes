@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 import struct
@@ -68,6 +69,59 @@ class FreezeTests(unittest.TestCase):
                 freeze.analyze(text.splitlines(), data, **kwargs)
         with self.assertRaises(ValueError):
             freeze.analyze(text.splitlines(), archive(ordinal=4294967294, count=12, start=7, base=-2, frame=43), lens=3)
+
+    def test_linked_lens_capture(self):
+        source_record = 'R4FREEZE ok 42 0 4294967293 -1 4 9\n'
+        begin = 'R4LENSISSUE begin 42 3 128\n'
+        lens_record = 'R4FREEZE ok 42 1 4294967294 -2 7 12\n'
+        end = 'R4LENSISSUE end 42\n'
+        link = 'R4LINK ok 42 127\n'
+        text = issue_fixture() + source_record + begin + lens_record + end + link
+        source = archive(view=0, ordinal=4294967293, count=9, start=4, base=-1)
+        data = archive(ordinal=4294967294, count=12, start=7, base=-2)
+        result = freeze.analyze(text.splitlines(), data, lens=3, source=source)
+        self.assertEqual(result['source_sha256'], hashlib.sha256(source).hexdigest())
+        self.assertEqual(result['archive_sha256'], hashlib.sha256(data).hexdigest())
+        self.assertEqual(result['slot'], 127)
+        bad_logs = [text.replace(link, ''), text + link, text.replace('R4LINK ok', 'R4LINK error'),
+                    text.replace('R4LINK ok 42 127', 'R4LINK ok 43 127'),
+                    text.replace('R4LINK ok 42 127', 'R4LINK ok 42 128'),
+                    text.replace(source_record + begin, begin + source_record),
+                    text.replace(end + link, link + end),
+                    text.replace('R4ISSUE legacy', 'R4ISSUE ordered', 1),
+                    text.replace(source_record, source_record.rstrip() + ' R4LIGHT begin 42\n'),
+                    text.replace('R4FREEZE ok 42 0 4294967293', 'R4FREEZE ok 43 0 4294967293')]
+        for bad in bad_logs:
+            with self.subTest(bad=bad[-180:]), self.assertRaises(ValueError):
+                freeze.analyze(bad.splitlines(), data, lens=3, source=source)
+        for bad_source in (source[:-1], b'BADMAGIC' + source[8:], archive(view=1, ordinal=4294967293),
+                           archive(view=0, ordinal=4294967293, count=10)):
+            with self.subTest(bad_source=bad_source), self.assertRaises(ValueError):
+                freeze.analyze(text.splitlines(), data, lens=3, source=bad_source)
+        with self.assertRaises(ValueError):
+            freeze.analyze(text.splitlines(), archive(ordinal=4294967294), lens=3, source=source)
+        for kwargs in ({}, {'light': True}, {'pip': True}, {'lens': 3}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                freeze.analyze(text.splitlines(), data, **kwargs)
+        with self.assertRaises(ValueError):
+            freeze.analyze(log().splitlines(), archive(), source=source)
+        with self.assertRaises(ValueError):
+            freeze.analyze((log() + link).splitlines(), archive())
+
+    def test_linked_lens_cli(self):
+        with tempfile.TemporaryDirectory() as temp:
+            lp, ap, sp = [Path(temp) / name for name in ('log', 'lens', 'source')]
+            lp.write_text(issue_fixture() + 'R4FREEZE ok 42 0 4294967293 0 0 6\n'
+                          'R4LENSISSUE begin 42 0 128\n'
+                          'R4FREEZE ok 42 1 4294967294 0 0 6\n'
+                          'R4LENSISSUE end 42\nR4LINK ok 42 4\n', encoding='utf-8')
+            ap.write_bytes(archive(ordinal=4294967294))
+            sp.write_bytes(archive(view=0, ordinal=4294967293))
+            cmd = [sys.executable, '-B', freeze.__file__, str(lp), str(ap)]
+            run = subprocess.run(cmd + ['--lens', '0', '--source', str(sp)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual(json.loads(run.stdout)['slot'], 4)
+            self.assertNotEqual(subprocess.run(cmd + ['--source', str(sp)], capture_output=True).returncode, 0)
 
     def test_lens_cli(self):
         with tempfile.TemporaryDirectory() as temp:
