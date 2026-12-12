@@ -625,6 +625,23 @@ bool PipTryTightLensBounds(bool allowTight, float rs, float pip_fov, float scope
 }
 } // namespace
 
+// Independent, exact command-line opt-in for per-invocation transition diagnostics.
+static bool PipLensTraceEnabled()
+{
+    static const bool enabled = [] {
+        int argc = 0;
+        auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        bool found = false;
+        if (argv) {
+            for (int i = 1; i < argc; ++i)
+                if (!std::wcscmp(argv[i], L"-r4_lens_trace")) found = true;
+            LocalFree(argv);
+        }
+        return found;
+    }();
+    return enabled;
+}
+
 void CRender::RenderPipScopePass()
 {
     extern bool Is3dssZoomed;
@@ -653,14 +670,30 @@ void CRender::RenderPipScopePass()
     // so a skipped pass (early-outs) can never feed the lens a stale rect.
     g_pip_lens_clamp_rect_rt.set(0.f, 0.f, -1.f, -1.f);
 
+    const bool lensTrace = PipLensTraceEnabled();
+    const auto traceSkip = [&](const char* reason) {
+        if (lensTrace)
+            Msg("R4LENSTRACE %u %u %.9g %s 0 %.9g 0 0 0 0 0 0 0",
+                Device.dwFrame, Is3dssZoomed ? 1u : 0u, double(g_3dss_pip_aim_k),
+                reason, double(ps_r_3dss_pip_res_scale));
+    };
     if (!ps_r_3dss_pip || !Is3dssZoomed || g_3dss_pip_fov <= 1.f)
+    {
+        traceSkip("inactive");
         return;
+    }
 
     if (!g_pGameLevel || m_bFirstFrameAfterReset || Device.dwPrecacheFrame || ShouldSkipRender())
+    {
+        traceSkip("unavailable");
         return;
+    }
 
     if (!g_pGamePersistent || !g_pGamePersistent->Environment().CurrentEnv)
+    {
+        traceSkip("unavailable");
         return;
+    }
 
     // [pip_bench] QPC timer around the whole pass (always compiled, not Tracy-only)
     CTimer pip_pass_timer;
@@ -760,6 +793,13 @@ void CRender::RenderPipScopePass()
         m_PipScissorRect.x2 = _min<int>(int(rw), iCeil(((pip_tight_rect.u1 - 0.5f) * rs + 0.5f) * float(rw)));
         m_PipScissorRect.y2 = _min<int>(int(rh), iCeil(((pip_tight_rect.v1 - 0.5f) * rs + 0.5f) * float(rh)));
     }
+    if (lensTrace)
+        Msg("R4LENSTRACE %u %u %.9g %s %.9g %.9g %u %u %d %d %d %d %u",
+            Device.dwFrame, Is3dssZoomed ? 1u : 0u, double(g_3dss_pip_aim_k),
+            ps_r_3dss_pip_scissor == 0 ? "disabled" : (pip_tight_bounds ? "tight" : "formula"),
+            double(rs), double(ps_r_3dss_pip_res_scale), rw, rh, m_PipScissorRect.x1,
+            m_PipScissorRect.y1, m_PipScissorRect.x2, m_PipScissorRect.y2,
+            ps_r_3dss_pip_scissor != 0 ? 1u : 0u);
     if (r4attach::twinEnabled(Device.dwFrame))
         Msg("R4LENS %u %.9g %.9g %s %u %u %u %d %d %d %d %.9g %.9g",
             Device.dwFrame, double(rs), double(ps_r_3dss_pip_res_scale), pip_tight_bounds ? "tight" : "formula",
