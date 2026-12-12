@@ -3,14 +3,17 @@
 #include "lens_variant.h"
 #include "transfer12.h"
 #include "pipeline12.h"
+#include "indirect12.h"
 #include "../native12/fence_wait.h"
 #include <d3d12sdklayers.h>
 #include <dxgi1_4.h>
 #include <psapi.h>
 #include <wrl/client.h>
 #include <climits>
+#include <cstdint>
 #include <cstring>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -151,7 +154,7 @@ void colourProfile(const frozen::Draw& d) {
         "linked colour target profile mismatch");
     require(t.before.data != t.after.data, "linked colour original pass unchanged");
 }
-void runIteration(const std::vector<frozen::Draw>& draws, bool skip, bool stationaryVelocity, bool movingVelocity, ID3D12Device* device, ID3D12CommandQueue* queue, ID3D12Fence* fence, HANDLE event, UINT64& serial, bool sourceMode, UINT slot, bool poison, bool linkedColour, bool reuseDepth, bool omitClear, UINT iteration, LONGLONG frequency) {
+void runIteration(const std::vector<frozen::Draw>& draws, bool skip, bool stationaryVelocity, bool movingVelocity, ID3D12Device* device, ID3D12CommandQueue* queue, ID3D12Fence* fence, HANDLE event, UINT64& serial, bool sourceMode, UINT slot, bool poison, bool linkedColour, bool reuseDepth, bool omitClear, UINT iteration, LONGLONG frequency, const frozen::IndirectFile* indirectFile = nullptr, const std::vector<int>* indirectRows = nullptr, const std::vector<frozen::IndirectExpect>* indirectExpect = nullptr, ID3DBlob* cullCode = nullptr) {
     const auto& first = draws.front();
     ComPtr<ID3D12CommandAllocator> allocator; check(device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&allocator)), "create allocator");
     ComPtr<ID3D12GraphicsCommandList> list; check(device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocator.Get(), nullptr, IID_PPV_ARGS(&list)), "create command list");
@@ -168,6 +171,16 @@ void runIteration(const std::vector<frozen::Draw>& draws, bool skip, bool statio
         if (!retainDepth && !d.depthBefore.data.empty()) { auto view = dsv(d); hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV; hd.NumDescriptors = 1; check(device->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&dh)), "create DSV heap"); depth = t.upload(d.depthBefore, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL, D3D12_RESOURCE_STATE_DEPTH_WRITE); depthHandle = dh->GetCPUDescriptorHandleForHeapStart(); device->CreateDepthStencilView(depth.Get(), &view, depthHandle); }
     };
     initOutputs(first);
+    // The cull kernel runs once per iteration before any graphics state is
+    // bound. Its output buffer stays in INDIRECT_ARGUMENT state for the
+    // whole draw loop and is copied back only after the last draw.
+    std::unique_ptr<frozen::IndirectState> indirect;
+    ComPtr<ID3D12CommandSignature> indirectSig;
+    if (indirectFile) {
+        require(indirectRows && indirectExpect && cullCode, "missing indirect cull resources");
+        require(indirectRows->size() == draws.size(), "indirect row map does not cover every draw");
+        indirect = std::make_unique<frozen::IndirectState>(device, list.Get(), *indirectFile, *indirectExpect, cullCode);
+    }
     std::vector<unsigned char> previousVelocity;
     for (size_t index = 0; index < draws.size(); ++index) {
         const auto& draw = draws[index];
@@ -181,7 +194,16 @@ void runIteration(const std::vector<frozen::Draw>& draws, bool skip, bool statio
         LONGLONG psoTicks = 0;
         p.bind(t, draw, sourceMode && index == 1 ? sourceTexture.Get() : nullptr, slot, frequency ? &psoTicks : nullptr);
         if (frequency) std::cout << "diagnostic_pso iteration=" << iteration << " draw_index=" << index << " ordinal=" << draw.ordinal << " view=" << draw.view << " ticks=" << psoTicks << " frequency=" << frequency << '\n';
-        if (!(skip && index + 1 == draws.size())) list->DrawIndexedInstanced(draw.count, 1, draw.start, draw.base, 0);
+        // Requested draws replay through ExecuteIndirect at their original
+        // state boundary; every other draw keeps the direct path. --skip-draw
+        // zeroes the final requested draw's index count up front, so the
+        // indirect call still issues once but renders nothing.
+        const int indirectRow = indirect ? (*indirectRows)[index] : -1;
+        if (indirectRow >= 0) {
+            if (!indirectSig) indirectSig = frozen::make_indirect_signature(device, p.root.Get());
+            indirect->execute(list.Get(), static_cast<size_t>(indirectRow), indirectSig.Get());
+        }
+        else if (!(skip && index + 1 == draws.size())) list->DrawIndexedInstanced(draw.count, 1, draw.start, draw.base, 0);
         for (size_t i = 0; i < targets.size(); ++i) t.readback(targets[i].Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, draw.targets[i].before, draw.targets[i].after, "target " + std::to_string(i));
         if (depth) t.readback(depth.Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE, draw.depthBefore, draw.depthAfter, "depth");
         if (reuseDepth && index == 0) {
@@ -192,7 +214,13 @@ void runIteration(const std::vector<frozen::Draw>& draws, bool skip, bool statio
             t.readback(depth.Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE,
                 draw.depthAfter, draws[1].depthBefore, "view reset");
         }
-        check(list->Close(), "close command list"); ID3D12CommandList* lists[]{list.Get()}; queue->ExecuteCommandLists(1, lists); native12::retire(queue, fence, device, event, ++serial); t.compare(stationaryVelocity, stationaryVelocity ? &previousVelocity : nullptr, movingVelocity && (!reuseDepth || index == 1), linkedColour ? &draw : nullptr);
+        if (indirect) indirect->finish(list.Get());
+        check(list->Close(), "close command list"); ID3D12CommandList* lists[]{list.Get()}; queue->ExecuteCommandLists(1, lists); native12::retire(queue, fence, device, event, ++serial);
+        // Every requested draw must be visible with archived arguments before
+        // the pixel comparison runs; under --skip-draw the suppressed final
+        // draw still validates here and faults on the pixels instead.
+        if (indirect) indirect->validate();
+        t.compare(stationaryVelocity, stationaryVelocity ? &previousVelocity : nullptr, movingVelocity && (!reuseDepth || index == 1), linkedColour ? &draw : nullptr);
         if (index + 1 < draws.size()) {
             t.outputs.clear(); t.keep.clear();
             check(allocator->Reset(), "reset allocator"); check(list->Reset(allocator.Get(), nullptr), "reset command list");
@@ -209,7 +237,7 @@ void runIteration(const std::vector<frozen::Draw>& draws, bool skip, bool statio
         }
     }
 }
-void run(const std::vector<frozen::Draw>& draws, bool skip, bool stationaryVelocity, bool movingVelocity, ID3D12Device* device, ID3D12InfoQueue* info, IDXGIAdapter1* adapter, UINT repeat, bool sourceMode, UINT slot, bool poison, bool linkedColour, bool reuseDepth, bool omitClear) {
+void run(const std::vector<frozen::Draw>& draws, bool skip, bool stationaryVelocity, bool movingVelocity, ID3D12Device* device, ID3D12InfoQueue* info, IDXGIAdapter1* adapter, UINT repeat, bool sourceMode, UINT slot, bool poison, bool linkedColour, bool reuseDepth, bool omitClear, const frozen::IndirectFile* indirectFile = nullptr, const std::vector<int>* indirectRows = nullptr, const std::vector<frozen::IndirectExpect>* indirectExpect = nullptr) {
     ComPtr<ID3D12CommandQueue> queue; D3D12_COMMAND_QUEUE_DESC q{}; q.Type = D3D12_COMMAND_LIST_TYPE_DIRECT; check(device->CreateCommandQueue(&q, IID_PPV_ARGS(&queue)), "create queue");
     ComPtr<ID3D12Fence> fence; check(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)), "create fence");
     Event event; require(event.value != nullptr, "create fence event failed");
@@ -219,10 +247,13 @@ void run(const std::vector<frozen::Draw>& draws, bool skip, bool stationaryVeloc
         require(QueryPerformanceFrequency(&frequency) != 0 && frequency.QuadPart > 0, "QueryPerformanceFrequency failed");
     }
     UINT completed = 0; UINT64 serial = 0;
+    // Compile once per run so shader typos fail before any draw executes.
+    ComPtr<ID3DBlob> cull;
+    if (indirectFile) cull = frozen::compile_indirect_cull();
     try {
         for (UINT i = 0; i < repeat; ++i) {
             std::cout << "iteration " << (i + 1) << "/" << repeat << '\n';
-            runIteration(draws, skip, stationaryVelocity, movingVelocity, device, queue.Get(), fence.Get(), event.value, serial, sourceMode, slot, poison, linkedColour, reuseDepth, omitClear, i + 1, frequency.QuadPart);
+            runIteration(draws, skip, stationaryVelocity, movingVelocity, device, queue.Get(), fence.Get(), event.value, serial, sourceMode, slot, poison, linkedColour, reuseDepth, omitClear, i + 1, frequency.QuadPart, indirectFile, indirectRows, indirectExpect, cull.Get());
             if (repeat > 1) {
                 const UINT64 completedFence = fence->GetCompletedValue();
                 require(completedFence != UINT64_MAX && completedFence >= serial, "completed fence unavailable after iteration release");
@@ -252,6 +283,7 @@ int wmain(int argc, wchar_t** argv) {
     bool gbv = false, lensOnly = false;
     bool skip = false, history = false, stationaryVelocity = false, valid = argc >= 2, poison = false, hasSlot = false, linkedColour = false, movingVelocity = false;
     const wchar_t* pipPath = nullptr; bool omitClear = false;
+    const wchar_t* indirectPath = nullptr;
     const wchar_t* sourcePath = nullptr; UINT slot = 0, repeat = 1; bool hasRepeat = false;
     std::vector<const wchar_t*> paths; if (argc >= 2) paths.push_back(argv[1]);
     for (int i = 2; i < argc; ++i) {
@@ -267,6 +299,11 @@ int wmain(int argc, wchar_t** argv) {
             else pipPath = argv[++i];
             continue;
         }
+        if (arg == L"--indirect") {
+            if (indirectPath || i + 1 >= argc || std::wstring(argv[i + 1]).rfind(L"--", 0) == 0) valid = false;
+            else indirectPath = argv[++i];
+            continue;
+        }
         if (arg == L"--source") { if (sourcePath || i + 1 >= argc || std::wstring(argv[i + 1]).rfind(L"--", 0) == 0) valid = false; else sourcePath = argv[++i]; continue; }
         if (arg == L"--slot") { if (hasSlot || i + 1 >= argc) { valid = false; continue; } hasSlot = true; std::wstring value = argv[++i]; if (value.empty() || value.find_first_not_of(L"0123456789") != std::wstring::npos || value.size() > 3) valid = false; else { slot = static_cast<UINT>(std::stoul(value)); if (slot >= 128) valid = false; } continue; }
         if (arg == L"--next") { if (i + 1 >= argc || paths.size() >= 8 || std::wstring(argv[i + 1]).rfind(L"--", 0) == 0) valid = false; else paths.push_back(argv[++i]); continue; }
@@ -275,7 +312,7 @@ int wmain(int argc, wchar_t** argv) {
     }
     if (lensOnly && (paths.size()!=1 || sourcePath || pipPath || linkedColour || stationaryVelocity || movingVelocity || history)) valid=false;
     if (variant && (!linkedColour || poison || skip)) valid=false;
-    if (!valid || (omitClear && !pipPath) || (pipPath && (sourcePath || stationaryVelocity || history || skip || paths.size()!=1)) || (skip && history) || (sourcePath != nullptr) != hasSlot || (poison && (!sourcePath || skip)) || (sourcePath && (paths.size() != 1 || history || stationaryVelocity || movingVelocity)) || (linkedColour && !sourcePath) || (movingVelocity && (stationaryVelocity || paths.size() != 1))) { std::wcerr << L"usage: frozen12 <lens> --lens-colour [--skip-draw] | frozen12 <main> --pip-depth <pip> [--moving-velocity] [--omit-clear] | <file> [--next <file> ...] [--skip-draw | --current-as-history] [--stationary-velocity | --moving-velocity] | <lens> --source <file> --slot <N> [--linked-colour [--lens-ps <donor>]] [--poison-source | --skip-draw] [--repeat <1..32>] [--gbv]\n"; return 2; }
+    if (!valid || (omitClear && !pipPath) || (pipPath && (sourcePath || stationaryVelocity || history || skip || paths.size()!=1)) || (skip && history) || (sourcePath != nullptr) != hasSlot || (poison && (!sourcePath || skip)) || (sourcePath && (paths.size() != 1 || history || stationaryVelocity || movingVelocity)) || (linkedColour && !sourcePath) || (movingVelocity && (stationaryVelocity || paths.size() != 1)) || (indirectPath && (lensOnly || variant || pipPath || sourcePath || hasSlot || poison || linkedColour || history || movingVelocity || omitClear))) { std::wcerr << L"usage: frozen12 <lens> --lens-colour [--skip-draw] | frozen12 <main> --pip-depth <pip> [--moving-velocity] [--omit-clear] | <file> [--next <file> ...] [--skip-draw | --current-as-history] [--stationary-velocity | --moving-velocity] | <lens> --source <file> --slot <N> [--linked-colour [--lens-ps <donor>]] [--poison-source | --skip-draw] [--repeat <1..32>] [--gbv] | <file> [--next <file> ...] --indirect <slots> [--skip-draw] [--stationary-velocity] [--gbv] [--repeat <1..32>]\n"; return 2; }
     ComPtr<ID3D12InfoQueue> info; int result = 1;
     try {
         if (repeat > 1) {
@@ -298,6 +335,29 @@ int wmain(int argc, wchar_t** argv) {
             depthPair(pip, draws.front());
             draws.insert(draws.begin(), std::move(pip));
         }
+        // The slot manifest names a contiguous static range by archive frame
+        // and ordinals; it must match before the device is even created.
+        frozen::IndirectFile indirectFile; std::vector<int> indirectRows; std::vector<frozen::IndirectExpect> indirectExpect;
+        if (indirectPath) {
+            indirectFile = frozen::parse_indirect(frozen::read_ascii(indirectPath));
+            std::vector<std::uint32_t> archived;
+            for (const auto& draw : draws) archived.push_back(draw.ordinal);
+            indirectRows = frozen::match_indirect(indirectFile, draws.front().frame, archived);
+            for (std::size_t r = 0; r < indirectFile.rows.size(); ++r) {
+                const auto& row = indirectFile.rows[r];
+                const frozen::Draw* found = nullptr;
+                for (const auto& draw : draws) if (draw.ordinal == row.ordinal) { found = &draw; break; }
+                require(found != nullptr, "indirect ordinal has no archived draw");
+                frozen::IndirectExpect expect;
+                expect.ordinal = row.ordinal; expect.leaf = row.leaf;
+                expect.indexCount = found->count; expect.instanceCount = 1;
+                expect.startIndex = found->start; expect.baseVertex = found->base; expect.startInstance = 0;
+                // --skip-draw suppresses the final draw by issuing it with a
+                // zero index count, so the pixel comparison faults instead.
+                if (skip && found == &draws.back()) expect.indexCount = 0;
+                indirectExpect.push_back(expect);
+            }
+        }
         ComPtr<ID3D12Debug> layer; check(D3D12GetDebugInterface(IID_PPV_ARGS(&layer)), "D3D12 debug layer required"); layer->EnableDebugLayer();
         if (gbv) {
             ComPtr<ID3D12Debug1> validation;
@@ -307,7 +367,7 @@ int wmain(int argc, wchar_t** argv) {
         }
         ComPtr<IDXGIFactory4> factory; check(CreateDXGIFactory1(IID_PPV_ARGS(&factory)), "create DXGI factory"); ComPtr<IDXGIAdapter1> adapter; ComPtr<ID3D12Device> device;
         for (UINT i = 0;; ++i) { ComPtr<IDXGIAdapter1> candidate; HRESULT hr = factory->EnumAdapters1(i, &candidate); if (hr == DXGI_ERROR_NOT_FOUND) break; check(hr, "enumerate adapters"); DXGI_ADAPTER_DESC1 desc{}; check(candidate->GetDesc1(&desc), "adapter description"); if (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) continue; if (SUCCEEDED(D3D12CreateDevice(candidate.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device)))) { adapter = candidate; std::wcout << L"adapter: " << desc.Description << L'\n'; break; } }
-        require(device != nullptr, "no hardware D3D12 adapter"); check(device.As(&info), "D3D12 info queue required"); run(draws, skip, stationaryVelocity, movingVelocity, device.Get(), info.Get(), adapter.Get(), repeat, sourcePath != nullptr, slot, poison, linkedColour, pipPath != nullptr, omitClear); result = 0;
+        require(device != nullptr, "no hardware D3D12 adapter"); check(device.As(&info), "D3D12 info queue required"); run(draws, skip, stationaryVelocity, movingVelocity, device.Get(), info.Get(), adapter.Get(), repeat, sourcePath != nullptr, slot, poison, linkedColour, pipPath != nullptr, omitClear, indirectPath ? &indirectFile : nullptr, indirectPath ? &indirectRows : nullptr, indirectPath ? &indirectExpect : nullptr); result = 0;
     } catch (const std::exception& e) { std::cerr << "replay failed: " << e.what() << '\n'; }
     // Also inspect messages when comparison throws before the iteration drain.
     if (info) try {
