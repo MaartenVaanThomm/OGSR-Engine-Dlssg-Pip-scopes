@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../../tools/vulkan_research/proof.h"
 #include "../../xrGame/ImmersionReplay.h"
 #include "r4.h"
 #include "../../../tools/renderer_research/frozen/metadata.h"
@@ -684,14 +685,18 @@ class includer final : public ID3DInclude
     IReader* R{};
 
 public:
+    bool trace = false;
+
     HRESULT __stdcall Open(D3D10_INCLUDE_TYPE IncludeType, LPCSTR pFileName, LPCVOID pParentData, LPCVOID* ppData, UINT* pBytes) override
     {
         string_path pname;
         strconcat(sizeof(pname), pname, RImplementation.getShaderPath(), pFileName);
+        LPCSTR resolved = pname;
         R = FS.r_open(fsgame::game_shaders, pname);
         if (!R)
         {
             // possibly in shared directory or somewhere else - open directly
+            resolved = pFileName;
             R = FS.r_open(fsgame::game_shaders, pFileName);
             if (!R)
                 return E_FAIL;
@@ -701,6 +706,7 @@ public:
 
         *ppData = R->pointer();
         *pBytes = R->elapsed();
+        if (trace) vkproof::includeFile(pFileName, resolved, pParentData, *ppData, *pBytes);
         return D3D_OK;
     }
 
@@ -869,6 +875,18 @@ HRESULT CRender::shader_compile(LPCSTR name, DWORD const* pSrcData, UINT SrcData
     FS.update_path(file_name, fsgame::app_data_root, file);
 
     includer Includer;
+    Includer.trace = vkproof::active() && (pTarget[0] == 'v' || pTarget[0] == 'p');
+    if (Includer.trace)
+    {
+        vkproof::begin(name, pFunctionName, pTarget, Flags, pSrcData, SrcDataLen);
+        for (const auto& option : defines)
+            if (option.Name) vkproof::define(option.Name, option.Definition);
+    }
+    const auto record = [&](const void* data, size_t size, bool hit) {
+        const void* hardware = pTarget[0] == 'v' ? static_cast<void*>(static_cast<SVS*>(result)->sh)
+                                                : static_cast<void*>(static_cast<SPS*>(result)->sh);
+        vkproof::compiled(result, hardware, data, size, hit);
+    };
     LPD3DBLOB pShaderBuf{};
     LPD3DBLOB pErrorBuf{};
     HRESULT _result{E_FAIL};
@@ -878,7 +896,10 @@ HRESULT CRender::shader_compile(LPCSTR name, DWORD const* pSrcData, UINT SrcData
     {
         _result = D3DPreprocess(pSrcData, SrcDataLen, "", defines.data(), &Includer, &pShaderBuf, &pErrorBuf);
         if (SUCCEEDED(_result))
+        {
             crc = crc32(pShaderBuf->GetBufferPointer(), static_cast<u32>(pShaderBuf->GetBufferSize()));
+            if (Includer.trace) vkproof::preprocessed(pShaderBuf->GetBufferPointer(), pShaderBuf->GetBufferSize());
+        }
         else
             Msg("!![%s] D3DPreprocess for [%s] failed with error: [%s]", __FUNCTION__, file_name, Debug.DXerror2string(_result));
         _RELEASE(pShaderBuf);
@@ -898,7 +919,10 @@ HRESULT CRender::shader_compile(LPCSTR name, DWORD const* pSrcData, UINT SrcData
                 if (SUCCEEDED(_result) && crc_read != crc32(fp->pointer(), fp->elapsed()))
                     _result = E_FAIL;
                 if (SUCCEEDED(_result))
+                {
                     _result = create_shader(pTarget, (DWORD*)fp->pointer(), fp->elapsed(), file_name, result, o.disasm);
+                    if (Includer.trace && SUCCEEDED(_result)) record(fp->pointer(), fp->elapsed(), true);
+                }
             }
             else
                 _result = E_FAIL;
@@ -928,6 +952,7 @@ HRESULT CRender::shader_compile(LPCSTR name, DWORD const* pSrcData, UINT SrcData
                 FS.w_close(fp);
             }
             _result = create_shader(pTarget, (DWORD*)pShaderBuf->GetBufferPointer(), static_cast<u32>(pShaderBuf->GetBufferSize()), file_name, result, o.disasm);
+            if (Includer.trace && SUCCEEDED(_result)) record(pShaderBuf->GetBufferPointer(), pShaderBuf->GetBufferSize(), false);
         }
     }
 

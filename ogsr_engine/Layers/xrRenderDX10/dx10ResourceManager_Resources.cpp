@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../../tools/vulkan_research/proof.h"
 
 #include "../../xr_3da/render.h"
 
@@ -166,6 +167,7 @@ SVS* CResourceManager::_CreateVS(LPCSTR _name)
             Flags |= D3DCOMPILE_SKIP_OPTIMIZATION;
         }
 
+        if (vkproof::active()) vkproof::source(cname);
         HRESULT const _hr = RImplementation.shader_compile(name, reinterpret_cast<DWORD const*>(strbuf.data()), static_cast<UINT>(strbuf.size()), c_entry, c_target, Flags, (void*&)_vs);
 
         FS.r_close(file);
@@ -177,6 +179,7 @@ SVS* CResourceManager::_CreateVS(LPCSTR _name)
 }
 void CResourceManager::_DeleteVS(const SVS* vs)
 {
+    if (vkproof::active()) vkproof::forget(vs);
     if (0 == (vs->dwFlags & xr_resource_flagged::RF_REGISTERED))
         return;
 
@@ -257,6 +260,7 @@ SPS* CResourceManager::_CreatePS(LPCSTR _name)
             Flags |= D3DCOMPILE_SKIP_OPTIMIZATION;
         }
 
+        if (vkproof::active()) vkproof::source(cname);
         HRESULT const _hr = RImplementation.shader_compile(name, reinterpret_cast<DWORD const*>(strbuf.data()), static_cast<UINT>(strbuf.size()), c_entry, c_target, Flags, (void*&)_ps);
 
         FS.r_close(file);
@@ -268,6 +272,7 @@ SPS* CResourceManager::_CreatePS(LPCSTR _name)
 }
 void CResourceManager::_DeletePS(const SPS* ps)
 {
+    if (vkproof::active()) vkproof::forget(ps);
     if (0 == (ps->dwFlags & xr_resource_flagged::RF_REGISTERED))
         return;
     const LPSTR N = LPSTR(*ps->cName);

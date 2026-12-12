@@ -99,8 +99,9 @@ ICF void CBackend::set_Format(SDeclaration* _decl)
     }
 }
 
-ICF void CBackend::set_PS(ID3DPixelShader* _ps, LPCSTR _n)
+ICF void CBackend::set_PS(ID3DPixelShader* _ps, LPCSTR _n, bool wrapper_selected)
 {
+    if (!wrapper_selected && context_id == CHW::IMM_CTX_ID) vkproof::select('p', nullptr, nullptr);
     if (ps != _ps)
     {
         PGO(Msg("PGO:Pshader:%x", _ps));
@@ -115,8 +116,9 @@ ICF void CBackend::set_PS(ID3DPixelShader* _ps, LPCSTR _n)
     }
 }
 
-ICF void CBackend::set_GS(ID3DGeometryShader* _gs, LPCSTR _n)
+ICF void CBackend::set_GS(ID3DGeometryShader* _gs, LPCSTR _n, bool wrapper_selected)
 {
+    if (!wrapper_selected && context_id == CHW::IMM_CTX_ID) vkproof::select('g', nullptr, nullptr);
     if (gs != _gs)
     {
         PGO(Msg("PGO:Gshader:%x", _ps));
@@ -176,8 +178,9 @@ ICF void CBackend::set_CS(ID3D11ComputeShader* _cs, LPCSTR _n)
     }
 }
 
-ICF void CBackend::set_VS(ID3DVertexShader* _vs, LPCSTR _n)
+ICF void CBackend::set_VS(ID3DVertexShader* _vs, LPCSTR _n, bool wrapper_selected)
 {
+    if (!wrapper_selected && context_id == CHW::IMM_CTX_ID) vkproof::select('v', nullptr, nullptr);
     if (vs != _vs)
     {
         PGO(Msg("PGO:Vshader:%x", _vs));
@@ -194,8 +197,9 @@ ICF void CBackend::set_VS(ID3DVertexShader* _vs, LPCSTR _n)
 
 ICF void CBackend::set_VS(const ref_vs& _vs)
 {
+    if (context_id == CHW::IMM_CTX_ID) vkproof::select('v', &*_vs, _vs->sh);
     m_pInputSignature = _vs->signature->signature;
-    set_VS(_vs->sh, _vs->cName.c_str());
+    set_VS(_vs->sh, _vs->cName.c_str(), true);
 }
 
 ICF bool CBackend::is_TessEnabled() const { return HW.FeatureLevel >= D3D_FEATURE_LEVEL_11_0 && (ds != nullptr || hs != nullptr); }

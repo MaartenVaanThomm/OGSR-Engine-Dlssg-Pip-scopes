@@ -1,5 +1,6 @@
 #include "r4_freeze_bridge.h"
 #include "../../../tools/renderer_research/frozen/capture.h"
+#include "../../../tools/vulkan_research/proof_impl.h"
 #include <exception>
 #include <limits>
 #include <string>
@@ -10,6 +11,7 @@ namespace {
 bool done = false, lightMode = false, capturingLight = false;
 frozen::Draw draw;
 std::wstring path;
+std::string proof;
 void error(const char* reason) { done = true; Msg("R4FREEZE error %s", reason); }
 std::wstring environment(const wchar_t* name) {
     DWORD size = GetEnvironmentVariableW(name, nullptr, 0);
@@ -53,6 +55,7 @@ bool before(ID3D11DeviceContext* context, unsigned frame, unsigned ordinal, bool
         }
         std::string reason;
         if (!frozen::capture(context, count, start, base, draw, reason)) { error(reason.c_str()); return false; }
+        if (vkproof::active()) proof = vkproof::snapshot(context, draw);
         draw.frame = frame; draw.view = 1; draw.ordinal = ordinal;
         capturingLight = light;
         return true;
@@ -70,6 +73,7 @@ void after(ID3D11DeviceContext* context) noexcept {
         if (file == INVALID_HANDLE_VALUE) { error("cannot create new output file"); return; }
         CloseHandle(file); reserved = true;
         frozen::write(path.c_str(), draw);
+        if (vkproof::active()) vkproof::write(path, proof);
         if (capturingLight) Msg("R4LIGHT begin %u", draw.frame);
         Msg("R4FREEZE ok %u %u %u %d %u %u", draw.frame, draw.view, draw.ordinal, draw.base, draw.start, draw.count);
         if (capturingLight) Msg("R4LIGHT end %u", draw.frame);
