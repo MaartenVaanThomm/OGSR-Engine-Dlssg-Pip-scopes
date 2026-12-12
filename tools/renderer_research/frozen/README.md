@@ -327,3 +327,17 @@ against the original game before using a range.
 The capture accepts a single per-vertex stream at slot zero. Unused
 bindings left by earlier draws are ignored only when the actual input
 layout references no other slot. A multi-stream layout is unsupported.
+
+### Standalone formula-path lens
+
+On formula frames R4 copies the tonemap through a scratch texture. The
+direct producer hook cannot validate that route. Capture the selected
+lens without `-r4_freeze_link` and validate its ledger with
+`freeze.py game.log lens.bin --lens 2`. Check the trace for the actual
+bounds and the adjacent frames. Use the same precision overlay as for the
+linked pair. Both executables accept `lens.bin --lens-colour` for a single
+main-view lens archive with geometry shader and the reserved lens ordinal.
+This uses the original archived PS inputs and the same full-image limits
+as linked colour. It does not exercise the producer, copies or intervening
+draws. Keep the default strict transcript and run `--skip-draw` as a
+negative control. Add `--gbv` for D3D12 GPU-based validation.

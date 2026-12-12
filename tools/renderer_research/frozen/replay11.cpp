@@ -156,6 +156,15 @@ void validate_sequence(const std::vector<frozen::Draw>& draws) {
     }
 }
 struct Outputs { std::vector<ComPtr<ID3D11Texture2D>> targets; ComPtr<ID3D11Texture2D> depth; };
+void validateColour(const frozen::Draw& draw) {
+    require(draw.targets.size()==1,"linked colour requires one render target per stage");
+    const auto& target=draw.targets[0];
+    validate(target.before); validate(target.after);
+    require(same_desc(target.before.desc,target.after.desc),"linked colour target descriptor changed");
+    const auto& desc=target.before.desc;
+    require(desc.Format==DXGI_FORMAT_R16G16B16A16_FLOAT && desc.Width==2560 && desc.Height==1440 && desc.MipLevels==1 && desc.ArraySize==1,"invalid linked colour target");
+}
+
 void run(const frozen::Draw& draw, bool skip, ID3D11Device* d, ID3D11DeviceContext* c, Outputs& outputs, bool first, bool producer=false, UINT overrideSlot=UINT_MAX, ID3D11Texture2D* overrideTexture=nullptr, bool linkedColour=false) {
     c->ClearState();
     std::cout << "draw ordinal " << draw.ordinal << ", view " << draw.view << ", GS bytes " << draw.gs.code.size() << '\n';
@@ -194,7 +203,7 @@ void run(const frozen::Draw& draw, bool skip, ID3D11Device* d, ID3D11DeviceConte
 int wmain(int argc, wchar_t** argv) {
     const wchar_t* variant = nullptr;
     std::vector<const wchar_t*> paths; const wchar_t* sourcePath=nullptr;
-    bool skip=false, history=false, poison=false, slotSet=false, linkedColour=false, valid=argc>=2; UINT slot=0;
+    bool skip=false, history=false, poison=false, slotSet=false, linkedColour=false, lensOnly=false, valid=argc>=2; UINT slot=0;
     if(valid) paths.push_back(argv[1]);
     if(valid && std::wstring(argv[1]).rfind(L"--",0)==0) valid=false;
     for(int i=2;valid && i<argc;++i) {
@@ -218,14 +227,16 @@ int wmain(int argc, wchar_t** argv) {
                 else try { auto n=std::stoull(value); if(n>=D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT) valid=false; else { slot=static_cast<UINT>(n); slotSet=true; } } catch(const std::exception&) { valid=false; }
             }
         } else if(arg==L"--linked-colour" && !linkedColour) linkedColour=true;
+        else if(arg==L"--lens-colour" && !lensOnly) lensOnly=true;
         else if(arg==L"--skip-draw" && !skip && !history && !poison) skip=true;
         else if(arg==L"--current-as-history" && !history && !skip && !poison) history=true;
         else if(arg==L"--poison-source" && !poison && !skip && !history) poison=true;
         else valid=false;
     }
+    if(lensOnly && (sourcePath || linkedColour || paths.size()!=1 || history)) valid=false;
     if (variant && (!linkedColour || poison || skip)) valid=false;
     if((sourcePath!=nullptr)!=slotSet || (sourcePath && (paths.size()!=1 || history)) || (poison && !sourcePath) || (linkedColour && !sourcePath)) valid=false;
-    if(!valid) { std::wcerr << L"usage: replay11 <file> [--next <file> ...] [--skip-draw | --current-as-history] | replay11 <lens> --source <file> --slot <N> [--poison-source | --skip-draw] [--linked-colour [--lens-ps <donor>]]\n"; return 2; }
+    if(!valid) { std::wcerr << L"usage: replay11 <lens> --lens-colour [--skip-draw] | replay11 <file> [--next <file> ...] [--skip-draw | --current-as-history] | replay11 <lens> --source <file> --slot <N> [--poison-source | --skip-draw] [--linked-colour [--lens-ps <donor>]]\n"; return 2; }
     ComPtr<ID3D11InfoQueue> queue; int result=1;
     try {
         std::vector<frozen::Draw> draws; for(auto path:paths) draws.push_back(frozen::read(path));
@@ -237,17 +248,7 @@ int wmain(int argc, wchar_t** argv) {
             require(source.frame==lens.frame && source.view==0 && lens.view==1,"source and lens frame or view mismatch");
             require(source.ordinal==UINT_MAX-2 && lens.ordinal==UINT_MAX-1,"invalid source or lens ordinal");
             require(source.targets.size()==1,"source must have one render target");
-            if(linkedColour) {
-                const frozen::Draw* stages[] = {&source, &lens};
-                for(const auto* draw : stages) {
-                    require(draw->targets.size()==1,"linked colour requires one render target per stage");
-                    const auto& target=draw->targets[0];
-                    validate(target.before); validate(target.after);
-                    require(same_desc(target.before.desc,target.after.desc),"linked colour target descriptor changed");
-                    const auto& desc=target.before.desc;
-                    require(desc.Format==DXGI_FORMAT_R16G16B16A16_FLOAT && desc.Width==2560 && desc.Height==1440 && desc.MipLevels==1 && desc.ArraySize==1,"invalid linked colour target");
-                }
-            }
+            if(linkedColour) { validateColour(source); validateColour(lens); }
             require(!lens.gs.code.empty(),"lens geometry shader required");
             const frozen::Resource* selected=nullptr;
             for(const auto& resource:lens.ps.resources) if(resource.slot==slot) { require(!selected,"duplicate lens resource slot"); selected=&resource; }
@@ -255,6 +256,11 @@ int wmain(int argc, wchar_t** argv) {
             validate(source.targets[0].before); validate(source.targets[0].after);
             require(same_desc(source.targets[0].before.desc,source.targets[0].after.desc),"source target descriptor changed");
             continuity(source.targets[0].after,selected->texture);
+        }
+        if(lensOnly) {
+            const auto& lens=draws.front();
+            require(lens.view==1 && lens.ordinal==UINT_MAX-1 && !lens.gs.code.empty(),"standalone lens archive required");
+            validateColour(lens);
         }
         if(history) for(auto& draw:draws) frozen::current_as_history(draw);
         ComPtr<ID3D11Device> device; ComPtr<ID3D11DeviceContext> context;
@@ -269,7 +275,7 @@ int wmain(int argc, wchar_t** argv) {
                 const FLOAT magenta[4]={1.f,0.f,1.f,1.f}; context->ClearRenderTargetView(view.Get(),magenta);
             }
             run(draws[0],skip,device.Get(),context.Get(),outputs,true,false,slot,produced.targets[0].Get(),linkedColour);
-        } else for(size_t i=0;i<draws.size();++i) run(draws[i],skip && i+1==draws.size(),device.Get(),context.Get(),outputs,i==0);
+        } else for(size_t i=0;i<draws.size();++i) run(draws[i],skip && i+1==draws.size(),device.Get(),context.Get(),outputs,i==0,false,UINT_MAX,nullptr,lensOnly);
         result=0;
     } catch(const std::exception& e) { std::cerr << "replay failed: " << e.what() << '\n'; }
     if(queue) try { debug(queue.Get()); } catch(const std::exception& e) { std::cerr << e.what() << '\n'; result=1; }

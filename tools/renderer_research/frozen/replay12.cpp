@@ -249,7 +249,7 @@ void run(const std::vector<frozen::Draw>& draws, bool skip, bool stationaryVeloc
 }
 int wmain(int argc, wchar_t** argv) {
     const wchar_t* variant = nullptr;
-    bool gbv = false;
+    bool gbv = false, lensOnly = false;
     bool skip = false, history = false, stationaryVelocity = false, valid = argc >= 2, poison = false, hasSlot = false, linkedColour = false, movingVelocity = false;
     const wchar_t* pipPath = nullptr; bool omitClear = false;
     const wchar_t* sourcePath = nullptr; UINT slot = 0, repeat = 1; bool hasRepeat = false;
@@ -270,11 +270,12 @@ int wmain(int argc, wchar_t** argv) {
         if (arg == L"--source") { if (sourcePath || i + 1 >= argc || std::wstring(argv[i + 1]).rfind(L"--", 0) == 0) valid = false; else sourcePath = argv[++i]; continue; }
         if (arg == L"--slot") { if (hasSlot || i + 1 >= argc) { valid = false; continue; } hasSlot = true; std::wstring value = argv[++i]; if (value.empty() || value.find_first_not_of(L"0123456789") != std::wstring::npos || value.size() > 3) valid = false; else { slot = static_cast<UINT>(std::stoul(value)); if (slot >= 128) valid = false; } continue; }
         if (arg == L"--next") { if (i + 1 >= argc || paths.size() >= 8 || std::wstring(argv[i + 1]).rfind(L"--", 0) == 0) valid = false; else paths.push_back(argv[++i]); continue; }
-        bool* flag = arg == L"--gbv" ? &gbv : arg == L"--omit-clear" ? &omitClear : arg == L"--poison-source" ? &poison : arg == L"--skip-draw" ? &skip : arg == L"--current-as-history" ? &history : arg == L"--stationary-velocity" ? &stationaryVelocity : arg == L"--moving-velocity" ? &movingVelocity : arg == L"--linked-colour" ? &linkedColour : nullptr;
+        bool* flag = arg == L"--lens-colour" ? &lensOnly : arg == L"--gbv" ? &gbv : arg == L"--omit-clear" ? &omitClear : arg == L"--poison-source" ? &poison : arg == L"--skip-draw" ? &skip : arg == L"--current-as-history" ? &history : arg == L"--stationary-velocity" ? &stationaryVelocity : arg == L"--moving-velocity" ? &movingVelocity : arg == L"--linked-colour" ? &linkedColour : nullptr;
         if (!flag || *flag) valid = false; else *flag = true;
     }
+    if (lensOnly && (paths.size()!=1 || sourcePath || pipPath || linkedColour || stationaryVelocity || movingVelocity || history)) valid=false;
     if (variant && (!linkedColour || poison || skip)) valid=false;
-    if (!valid || (omitClear && !pipPath) || (pipPath && (sourcePath || stationaryVelocity || history || skip || paths.size()!=1)) || (skip && history) || (sourcePath != nullptr) != hasSlot || (poison && (!sourcePath || skip)) || (sourcePath && (paths.size() != 1 || history || stationaryVelocity || movingVelocity)) || (linkedColour && !sourcePath) || (movingVelocity && (stationaryVelocity || paths.size() != 1))) { std::wcerr << L"usage: frozen12 <main> --pip-depth <pip> [--moving-velocity] [--omit-clear] | <file> [--next <file> ...] [--skip-draw | --current-as-history] [--stationary-velocity | --moving-velocity] | <lens> --source <file> --slot <N> [--linked-colour [--lens-ps <donor>]] [--poison-source | --skip-draw] [--repeat <1..32>] [--gbv]\n"; return 2; }
+    if (!valid || (omitClear && !pipPath) || (pipPath && (sourcePath || stationaryVelocity || history || skip || paths.size()!=1)) || (skip && history) || (sourcePath != nullptr) != hasSlot || (poison && (!sourcePath || skip)) || (sourcePath && (paths.size() != 1 || history || stationaryVelocity || movingVelocity)) || (linkedColour && !sourcePath) || (movingVelocity && (stationaryVelocity || paths.size() != 1))) { std::wcerr << L"usage: frozen12 <lens> --lens-colour [--skip-draw] | frozen12 <main> --pip-depth <pip> [--moving-velocity] [--omit-clear] | <file> [--next <file> ...] [--skip-draw | --current-as-history] [--stationary-velocity | --moving-velocity] | <lens> --source <file> --slot <N> [--linked-colour [--lens-ps <donor>]] [--poison-source | --skip-draw] [--repeat <1..32>] [--gbv]\n"; return 2; }
     ComPtr<ID3D12InfoQueue> info; int result = 1;
     try {
         if (repeat > 1) {
@@ -283,6 +284,11 @@ int wmain(int argc, wchar_t** argv) {
             require(!dumpLength && GetLastError() == ERROR_ENVVAR_NOT_FOUND, "--repeat greater than 1 is incompatible with OGSR_COLOUR_DUMP_BASE");
         }
         std::vector<frozen::Draw> draws; for (const auto* path : paths) draws.push_back(frozen::read(path));
+        if (lensOnly) {
+            const auto& lens=draws.front();
+            require(lens.view==1 && lens.ordinal==UINT_MAX-1 && !lens.gs.code.empty(), "standalone lens archive required");
+            linkedColour=true; // Same pixel limits, without replacing the archived input.
+        }
         if (variant) frozen::substitute_lens(draws.front(), frozen::read(variant));
         if (sourcePath) { auto source = frozen::read(sourcePath); sourceProfile(source, draws[0], slot); draws.insert(draws.begin(), std::move(source)); }
         else if (draws.size() > 1) sequence(draws);
