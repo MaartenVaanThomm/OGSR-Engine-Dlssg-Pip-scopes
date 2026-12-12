@@ -15,4 +15,13 @@ R4CPU end <lastFrame> 256
 
 Disabled sun uses `off 0 0`. Each frame has two view lines followed by one present line.
 
+With the additional exact switch `-r4_cpu_detail`, callers use `detailStart` and `detailStop` on the engine thread. Inside each SunSync, record optional CalcWait, exactly one DrawWait or Inline, and Flush in that order. Generic sun detail hooks outside SunSync are ignored. Record exactly one SwapWait after both views and before Present. Malformed sequences invalidate the capture. In detail mode, each view line is followed by a sun line, and each present line is preceded by a swap line:
+
+```text
+R4CPU sun <frame> <pip|main> <calc0> <calc1> <draw|inline|none> <work0> <work1> <flush0> <flush1>
+R4CPU swap <frame> <start> <end>
+```
+
+Absent CalcWait uses `0 0`; views without SunSync use `0 0 none 0 0 0 0`. Without the switch, output stays unchanged. `cpu_test --export` prints a complete synthetic detail transcript.
+
 Standalone tests use a deterministic fake Windows clock and logging, without the engine, game, or GPU. From this directory use `cmake -S . -B <outside-checkout-build-dir>`, `cmake --build <outside-checkout-build-dir> --config Release`, and `ctest --test-dir <outside-checkout-build-dir> -C Release --output-on-failure`.
