@@ -388,7 +388,7 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
         : lightScope
         ? r4freeze::before(HW.get_context(context_id), freezeFrame, ~0u, true, iIndexCount, startI, static_cast<int>(baseV), true)
         : freezeScope && r4freeze::before(HW.get_context(context_id), freezeFrame,
-            freezeOrdinal, freezeEligible, iIndexCount, startI, static_cast<int>(baseV));
+            freezeOrdinal, freezeEligible, iIndexCount, startI, static_cast<int>(baseV), false, false, r4draw::freezePipView());
     const bool replayed = !freezing && eligible && r4snapshot::replay(packet, context_id, HW.get_context(context_id));
     if (!replayed)
 #endif

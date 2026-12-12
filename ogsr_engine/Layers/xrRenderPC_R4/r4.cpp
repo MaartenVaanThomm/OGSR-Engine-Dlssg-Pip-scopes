@@ -1128,9 +1128,11 @@ void CRender::End()
     }
 
     ImmersionReplay::OnPresentedFrame();
-    r4draw::endFrame();
-    r4casters::endFrame();
+    r4draw::endFrame(Device.dwFrame);
+    const bool castersOk = r4casters::endFrame();
+    const bool snapshotsOk = r4snapshot::complete();
     r4snapshot::reset();
+    r4draw::endFrameComplete(castersOk && snapshotsOk);
     TracyD3D11Collect(HW.profiler_ctx);
 
     Target->reset_target_dimensions();

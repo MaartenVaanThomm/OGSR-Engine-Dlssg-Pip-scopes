@@ -126,8 +126,8 @@ void release(unsigned ctx) {
     if (!c->sealed) { fail(*c, "release_state"); c->active = false; return; }
     c->lists[c->listCount - 1].released = true; c->active = false;
 }
-void endFrame() {
-    if (!started) return;
+bool endFrame() {
+    if (!started) return false;
     for (auto& c : contexts) {
         if (!error && c.error) error = c.error;
         if (!error && c.active) error = "unfinished_list";
@@ -149,7 +149,7 @@ void endFrame() {
             if (!id) { error = "object_id"; break; } objects.emplace(r.visual, id);
         }
     }
-    if (error) { Msg("R4CAST error %s", error); reset(); return; }
+    if (error) { Msg("R4CAST error %s", error); reset(); return false; }
     std::unordered_map<const void*, unsigned> materials, layouts, vbs, ibs;
     auto id = [](std::unordered_map<const void*, unsigned>& map, const void* p) {
         auto result = map.emplace(p, static_cast<unsigned>(map.size() + 1)); return result.first->second;
@@ -171,7 +171,7 @@ void endFrame() {
 #endif
         }
     }
-    Msg("R4CAST end %u %u", frame, total); reset();
+    Msg("R4CAST end %u %u", frame, total); reset(); return true;
 }
 void shutdown() { reset(); }
 }

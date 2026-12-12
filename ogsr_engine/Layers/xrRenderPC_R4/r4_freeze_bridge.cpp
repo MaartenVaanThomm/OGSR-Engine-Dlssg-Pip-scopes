@@ -9,7 +9,7 @@ void __cdecl Msg(const char*, ...);
 namespace r4freeze {
 namespace {
 bool done = false, lightMode = false, pipMode = false, lensMode = false, capturingLight = false, capturingLens = false;
-bool linkMode = false, capturingSource = false, sourceComplete = false;
+bool linkMode = false, capturingSource = false, sourceComplete = false, motionMode = false, capturePip = false;
 unsigned sourceFrame = 0, linkSlot = 0;
 Microsoft::WRL::ComPtr<IUnknown> sourceIdentity;
 unsigned lensSelected = 0;
@@ -59,11 +59,14 @@ bool sameOutputs(ID3D11DeviceContext* context) {
     else { if (retainedDepth.Get() != depth) same = false; if (depth) depth->Release(); }
     return same;
 }
-void configure(bool valid, bool light, bool pip, bool lens, bool link) noexcept {
+void configure(bool valid, bool light, bool pip, bool lens, bool link, bool motion) noexcept {
+    motionMode = motion;
     lightMode = light; pipMode = pip; lensMode = lens; linkMode = link;
     try {
-        if (done || !frozen::enabled()) return;
+        if (done) return;
+        if (!frozen::enabled()) { if (motion) error("motion requires -r4_freeze"); return; }
         if (!valid) { error("requires -r4_draw_capture -r4_stationary -r4_snapshot"); return; }
+        if (motion && (light || pip || lens || link)) { error("conflicting motion mode"); return; }
         if (link && !lens) { error("link requires lens mode"); return; }
         if ((light && pip) || (lens && (light || pip))) { error("conflicting light, pip or lens modes"); return; }
         auto value = environment(L"OGSR_FREEZE_ORDINAL");
@@ -74,6 +77,7 @@ void configure(bool valid, bool light, bool pip, bool lens, bool link) noexcept 
         if (countSize || countError != ERROR_ENVVAR_NOT_FOUND) {
             if (!number(environment(L"OGSR_FREEZE_COUNT"), captureCount) || captureCount < 1 || captureCount > 8) { error("invalid count"); return; }
         }
+        if (motion && captureCount != 1) { error("motion requires count 1"); return; }
         if (lens && captureCount != 1) { error("lens requires count 1"); return; }
         if (light && captureCount != 1) { error("conflicting light and count"); return; }
         if (!light && selected > (std::numeric_limits<unsigned>::max)() - (captureCount - 1)) { error("ordinal range overflow"); return; }
@@ -113,11 +117,12 @@ bool beforeSource(ID3D11DeviceContext* context, unsigned frame, unsigned count, 
 }
 void rejectLight() noexcept { if (lightMode && frozen::enabled() && !done) error("lighting draw missed or wrong issue"); }
 bool before(ID3D11DeviceContext* context, unsigned frame, unsigned ordinal, bool eligible,
-    unsigned count, unsigned start, int base, bool light, bool lens) noexcept {
+    unsigned count, unsigned start, int base, bool light, bool lens, bool pipView) noexcept {
     try {
         if (done || !frozen::enabled() || light != lightMode || lens != lensMode) return false;
         if (!light) {
-            const unsigned expected = selected + captured;
+            const unsigned expected = selected + (motionMode ? 0 : captured);
+            if (motionMode && pipView != (captured % 2 == 0)) return false;
             if (ordinal < expected) return false;
             if (ordinal > expected) { error("ordinal gap"); return false; }
         }
@@ -137,7 +142,7 @@ bool before(ID3D11DeviceContext* context, unsigned frame, unsigned ordinal, bool
             if (matches != 1) { error("source PS SRV slot missing or ambiguous"); return false; }
         }
         if (!eligible) { error("selected draw is not eligible or stationary snapshot is disabled"); return false; }
-        const std::wstring output = captured ? path + L"." + std::to_wstring(captured) : path;
+        const std::wstring output = motionMode ? path + L"." + std::to_wstring(captured / 2) + (pipView ? L".pip" : L".main") : captured ? path + L"." + std::to_wstring(captured) : path;
         DWORD attributes = GetFileAttributesW(output.c_str());
         if (attributes != INVALID_FILE_ATTRIBUTES || (GetLastError() != ERROR_FILE_NOT_FOUND && GetLastError() != ERROR_PATH_NOT_FOUND)) {
             error("output path already exists or cannot be checked"); return false;
@@ -146,7 +151,8 @@ bool before(ID3D11DeviceContext* context, unsigned frame, unsigned ordinal, bool
         std::string reason;
         if (!frozen::capture(context, count, start, base, draw, reason)) { error(reason.c_str()); return false; }
         if (lens && draw.gs.code.empty()) { error("lens draw has no GS bytecode"); return false; }
-        draw.frame = frame; draw.view = pipMode ? 0 : 1;
+        draw.frame = frame; draw.view = (motionMode ? pipView : pipMode) ? 0 : 1;
+        capturePip = pipView;
         draw.ordinal = lens ? (std::numeric_limits<unsigned>::max)() - 1 : ordinal;
         lensSelected = ordinal;
         capturingLight = light; capturingLens = lens;
@@ -160,7 +166,7 @@ void after(ID3D11DeviceContext* context) noexcept {
     bool reserved = false;
     std::wstring output;
     try {
-        output = capturingSource ? path + L".source" : captured ? path + L"." + std::to_wstring(captured) : path;
+        output = capturingSource ? path + L".source" : motionMode ? path + L"." + std::to_wstring(captured / 2) + (capturePip ? L".pip" : L".main") : captured ? path + L"." + std::to_wstring(captured) : path;
         std::string reason;
         if (!frozen::after(context, draw, reason)) { error(reason.c_str()); return; }
         HANDLE file = CreateFileW(output.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -177,12 +183,15 @@ void after(ID3D11DeviceContext* context) noexcept {
         if (capturingLens) Msg("R4LENSISSUE end %u", draw.frame);
         if (capturingLens && linkMode) Msg("R4LINK ok %u %u", draw.frame, linkSlot);
         if (capturingLight) Msg("R4LIGHT end %u", draw.frame);
-        if (++captured == captureCount) { done = true; releaseOutputs(); }
+        if (++captured == (motionMode ? 4u : captureCount)) { done = true; releaseOutputs(); }
     } catch (const std::exception& e) { if (reserved) DeleteFileW(output.c_str()); error(e.what()); }
       catch (...) { if (reserved) DeleteFileW(output.c_str()); error("unexpected exception during write"); }
 }
-void finish() noexcept {
-    try { if (!done && frozen::enabled()) error(lightMode ? "lighting draw was not captured" : lensMode ? "selected lens GS draw was not captured" : "selected ordinal range was not captured"); }
-    catch (...) { error("unexpected exception during finalization"); }
+bool finish() noexcept {
+    try {
+        if (motionMode && !done && (captured == 2 || captured == 4)) return true;
+        if (!done && frozen::enabled()) error(lightMode ? "lighting draw was not captured" : lensMode ? "selected lens GS draw was not captured" : "selected ordinal range was not captured");
+        return motionMode ? captured == 4 : done;
+    } catch (...) { error("unexpected exception during finalization"); return false; }
 }
 }

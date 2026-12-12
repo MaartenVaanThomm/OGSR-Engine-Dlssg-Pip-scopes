@@ -48,6 +48,8 @@ void disarmLight();
 void nonIndexed();
 void finish();
 void cancel();
-void endFrame();
+bool freezePipView();
+void endFrame(unsigned frame);
+void endFrameComplete(bool castersOk);
 void shutdown();
 }
