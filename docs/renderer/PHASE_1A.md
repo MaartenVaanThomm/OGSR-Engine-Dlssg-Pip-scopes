@@ -162,3 +162,19 @@ Static leaf addresses are assumed stable only within this pair. Geometry include
 - **Observer effect.** Over the same 256 offsets the control averaged 7.642 ms per frame and the query run 8.075 ms. This single fixed-order pair cannot separate instrumentation overhead from launch variation. Keep the 0.433 ms difference as a reason to run alternating controls and inspect logging costs. Do not subtract it from GPU measurements.
 
 The instrumentation branch remains provisional. These runs qualify frame selection only. The accepted optimization build, A/A noise, repeated overhead measurements and the explanation of the critical path remain open.
+
+## Stationary CPU observations
+
+The [CPU run record](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/416ca1bf8/docs/R4_CAPTURE.md#stationary-cpu-capture) identifies the separate build and launch. The table shows elapsed time on the rendering thread in milliseconds over 256 pairs at play frames 314–569. Each row has 256 calls per view. A wait on an already completed future can return immediately.
+
+| Call | PiP mean | PiP p95 | Main mean | Main p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Static graph wait | 0.1554 | 0.2180 | 0.4825 | 0.5934 |
+| Dynamic graph wait | 0.0019 | 0.0005 | 0.0008 | 0.0004 |
+| Light export wait | 0.0002 | 0.0004 | 0.0003 | 0.0004 |
+| Rain sync | 0.0008 | 0.0011 | 0.0007 | 0.0009 |
+| Sun sync | 0.5702 | 0.8383 | 0.0982 | 0.1505 |
+
+Present averaged 0.2059 ms with a p95 of 0.2443 ms per frame. The engine calls `HW.WaitOnSwapChain()` before frame limiting and Present. This first recording omitted both the earlier wait and frame limiting. It cannot measure end-to-end latency.
+
+The largest measured PiP call was `r_sun.sync()`. It can wait on calculation, wait on a draw task or render cascades inline, then flush deferred work. The separate GPU launch used a different binary and a different clock. Subtracting these CPU durations from the GPU gap would give a meaningless residual. Decompose the sun call before choosing a scheduling change. For the main view, measure when the static graph is submitted and when it actually runs relative to the wait. Keep worker execution, queue occupancy and presentation latency open until separately observed.
