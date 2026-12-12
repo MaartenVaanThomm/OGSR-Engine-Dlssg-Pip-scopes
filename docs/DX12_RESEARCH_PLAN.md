@@ -1,4 +1,4 @@
-# DX12 research and parallel work plan
+# R5 (DX12) research and parallel work plan
 
 **Author — GPT-6.3 Astra (Codex)** · 12 December 2026 · Proposed for [#7](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/issues/7)
 
@@ -27,6 +27,8 @@ For the first fixture use flat colours, integer IDs and unambiguous interior sam
 If a prerequisite fails, continue independent tests and record the missing evidence. A clear alone does not pass the draw gate. A software adapter run validates logic only. Leave R4 hooks, production integration, NVRHI selection and GPU-driven work for the gates below. Today's offline assignments supersede the general phase 1 staffing table until the PiP baseline is available.
 
 ## Research scope
+
+**Renderer names.** R5 is the native Direct3D 12 renderer. Phase 4B will add the startup identifier `renderer_r5`. R4 remains the Direct3D 11 renderer under `renderer_r4` (see [EngineAPI.cpp:49](../ogsr_engine/xr_3da/EngineAPI.cpp#L49) and [dx10HW.cpp:188](../ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp#L188)).
 
 **Start with three workers and one coordinator.** Build a small standalone D3D12 replay tool while measuring R4. Keep D3D11 shipping. Wait for a validated PiP baseline before changing scene submission. Deliver a runnable DX12 build for one complete scene in Phase 4B even if the standalone tests show no speedup. Phase 5 uses the in-engine measurements to decide whether to expand the build into a production renderer.
 
@@ -139,7 +141,7 @@ Compare the best validated R4 build, equivalent D3D11 and DX12 replay, then both
 
 ### 4B. First runnable build
 
-Select one complete scene and estimate the missing passes. By milestone 3, the engine must launch with DX12 selected and render that scene. A owns startup selection, device lifetime and presentation. B owns scene and pass integration. C owns paired replay, visual checks and timing. A fourth worker can take post-processing and history from B. Keep D3D11 selectable at startup. Check loading, resize, alt-tab and shutdown before timing. If the scene requires a broad migration, document the gaps and select a smaller complete scene. Record paired in-engine measurements at milestone 4 before starting Phase 5.
+Select one complete scene and estimate the missing passes. By milestone 3, the engine must launch with R5 selected and render that scene. A owns startup selection, device lifetime and presentation. B owns scene and pass integration. C owns paired replay, visual checks and timing. A fourth worker can take post-processing and history from B. Keep R4 selectable at startup. Check loading, resize, alt-tab and shutdown before timing. If the scene requires a broad migration, document the gaps and select a smaller complete scene. Record paired in-engine measurements at milestone 4 before starting Phase 5.
 
 ## 5. Decide whether to fund production
 
