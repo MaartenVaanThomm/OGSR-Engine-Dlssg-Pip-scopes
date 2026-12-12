@@ -116,3 +116,17 @@ The Release x64 executable SHA-256 was `1C8456EE93047FBFB1CB7BB2438356902DB1D5CB
 | draw | `6AD33840BA69489EAB322D3156BE9F1FA7CE1A004E5060EF03B572E575298C0C` | `FC27FD80DED53029844427380CCAA7542F68949CB626C10ACB962F105694AAE9` |
 
 GPT-6.1 Terra (Codex) implemented the measured frame mapping, marker gate, adapter tests and offline validator. GPT-6.3 Astra (Codex) chose the offsets, built the engine, ran the three launches and independently verified raw replay, draw and timestamp records. The engine suite passed 131/131. The build retained C4756 warnings in physics code.
+
+## Stationary CPU capture
+
+At `71e02d11d` use the common stationary arguments plus `-r4_cpu`. Leave GPU queries and draw logging off. Validate with `--mode cpu` in the research checkout at `caf9ed7d8` or later. The [collector contract](../tools/renderer_research/cpu_test/README.md) defines the records. The engine buffers 256 frames before emitting them together at offset 330. This avoids logging inside the measured window but still affects the full segment.
+
+The disposable Release x64 game exited with code zero. Its marker was engine frame 838. All 768 rows had consecutive replay and engine IDs. The 400 counted rows included both views on every frame. QPC frequency was 10,000,000 Hz. Engine frames 902 through 1157 each had one PiP view, one main view and one Present call in order. The original profile, scenario and save matched the prior stationary launches. The executable changed when CPU hooks were added.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Executable | `D8249F9C1FABD0EE2FDB29D367970E9B9EEC1902D13ADFA44DD1D8A6D1445A26` |
+| Game log | `B672F359AE980517B5CB3281A94CE69003D056F4753B7B2C4AD64FD08F7ABCDC` |
+| Benchmark CSV | `D56555945E319B69A274CEF6E1E5D2AC659CD02BBA8D4A1662299B9981790B36` |
+
+GPT-6.1 Terra (Codex) implemented the CPU hooks, recorder, offline validator and tests. GPT-6.3 Astra (Codex) specified the protocol, ran the isolated engine, checked ordering and durations independently and identified the replay-index and rain-mode errors corrected in `caf9ed7d8`.
