@@ -1,5 +1,6 @@
 #include "format.h"
 #include "history.h"
+#include "lens_variant.h"
 #include "transfer12.h"
 #include "pipeline12.h"
 #include "../native12/fence_wait.h"
@@ -247,12 +248,18 @@ void run(const std::vector<frozen::Draw>& draws, bool skip, bool stationaryVeloc
 }
 }
 int wmain(int argc, wchar_t** argv) {
+    const wchar_t* variant = nullptr;
     bool skip = false, history = false, stationaryVelocity = false, valid = argc >= 2, poison = false, hasSlot = false, linkedColour = false, movingVelocity = false;
     const wchar_t* pipPath = nullptr; bool omitClear = false;
     const wchar_t* sourcePath = nullptr; UINT slot = 0, repeat = 1; bool hasRepeat = false;
     std::vector<const wchar_t*> paths; if (argc >= 2) paths.push_back(argv[1]);
     for (int i = 2; i < argc; ++i) {
         const std::wstring arg = argv[i];
+        if (arg == L"--lens-ps") {
+            if (variant || i+1 >= argc || std::wstring(argv[i+1]).rfind(L"--",0)==0) valid=false;
+            else variant=argv[++i];
+            continue;
+        }
         if (arg == L"--repeat") { if (hasRepeat || i + 1 >= argc) { valid = false; continue; } hasRepeat = true; std::wstring value = argv[++i]; if (value.empty() || value.find_first_not_of(L"0123456789") != std::wstring::npos || value.size() > 2) valid = false; else { repeat = static_cast<UINT>(std::stoul(value)); if (repeat < 1 || repeat > 32) valid = false; } continue; }
         if (arg == L"--pip-depth") {
             if (pipPath || i + 1 >= argc || std::wstring(argv[i + 1]).rfind(L"--", 0) == 0) valid = false;
@@ -265,7 +272,8 @@ int wmain(int argc, wchar_t** argv) {
         bool* flag = arg == L"--omit-clear" ? &omitClear : arg == L"--poison-source" ? &poison : arg == L"--skip-draw" ? &skip : arg == L"--current-as-history" ? &history : arg == L"--stationary-velocity" ? &stationaryVelocity : arg == L"--moving-velocity" ? &movingVelocity : arg == L"--linked-colour" ? &linkedColour : nullptr;
         if (!flag || *flag) valid = false; else *flag = true;
     }
-    if (!valid || (omitClear && !pipPath) || (pipPath && (sourcePath || stationaryVelocity || history || skip || paths.size()!=1)) || (skip && history) || (sourcePath != nullptr) != hasSlot || (poison && (!sourcePath || skip)) || (sourcePath && (paths.size() != 1 || history || stationaryVelocity || movingVelocity)) || (linkedColour && !sourcePath) || (movingVelocity && (stationaryVelocity || paths.size() != 1))) { std::wcerr << L"usage: frozen12 <main> --pip-depth <pip> [--moving-velocity] [--omit-clear] | <file> [--next <file> ...] [--skip-draw | --current-as-history] [--stationary-velocity | --moving-velocity] | <lens> --source <file> --slot <N> [--linked-colour] [--poison-source | --skip-draw] [--repeat <1..32>]\n"; return 2; }
+    if (variant && (!linkedColour || poison || skip)) valid=false;
+    if (!valid || (omitClear && !pipPath) || (pipPath && (sourcePath || stationaryVelocity || history || skip || paths.size()!=1)) || (skip && history) || (sourcePath != nullptr) != hasSlot || (poison && (!sourcePath || skip)) || (sourcePath && (paths.size() != 1 || history || stationaryVelocity || movingVelocity)) || (linkedColour && !sourcePath) || (movingVelocity && (stationaryVelocity || paths.size() != 1))) { std::wcerr << L"usage: frozen12 <main> --pip-depth <pip> [--moving-velocity] [--omit-clear] | <file> [--next <file> ...] [--skip-draw | --current-as-history] [--stationary-velocity | --moving-velocity] | <lens> --source <file> --slot <N> [--linked-colour [--lens-ps <donor>]] [--poison-source | --skip-draw] [--repeat <1..32>]\n"; return 2; }
     ComPtr<ID3D12InfoQueue> info; int result = 1;
     try {
         if (repeat > 1) {
@@ -274,6 +282,7 @@ int wmain(int argc, wchar_t** argv) {
             require(!dumpLength && GetLastError() == ERROR_ENVVAR_NOT_FOUND, "--repeat greater than 1 is incompatible with OGSR_COLOUR_DUMP_BASE");
         }
         std::vector<frozen::Draw> draws; for (const auto* path : paths) draws.push_back(frozen::read(path));
+        if (variant) frozen::substitute_lens(draws.front(), frozen::read(variant));
         if (sourcePath) { auto source = frozen::read(sourcePath); sourceProfile(source, draws[0], slot); draws.insert(draws.begin(), std::move(source)); }
         else if (draws.size() > 1) sequence(draws);
         for (auto& draw : draws) { if (stationaryVelocity || movingVelocity) stationaryProfile(draw); if (linkedColour) colourProfile(draw); if (history) frozen::current_as_history(draw); }

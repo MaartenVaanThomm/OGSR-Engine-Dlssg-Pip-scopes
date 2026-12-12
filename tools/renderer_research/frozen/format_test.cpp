@@ -1,4 +1,5 @@
 #include "format.h"
+#include "lens_variant.h"
 #include <cstdio>
 #include <cstring>
 #include <stdexcept>
@@ -7,6 +8,35 @@
 namespace
 {
 void check(bool value) { if (!value) throw std::runtime_error("format test failed"); }
+void lens_test()
+{
+    // A minimal directory, not executable shader bytecode.
+    frozen::Draw base{};
+    base.view = 1; base.ordinal = UINT32_MAX-1; base.gs.code = {1}; base.vs.code = {2};
+    base.ps.code.resize(84);
+    auto* p = base.ps.code.data();
+    std::memcpy(p, "DXBC", 4); p[24] = 84; p[28] = 4;
+    for (unsigned i = 0; i < 4; ++i) {
+        const auto offset = 48 + i*9;
+        p[32+4*i] = static_cast<unsigned char>(offset);
+        std::memcpy(p+offset, "RDEFISGNOSGNSHEX"+i*4, 4);
+        p[offset+4] = 1;
+    }
+    auto donor = base; donor.frame = 2; donor.ps.code.back() = 9;
+    auto reject = [&](frozen::Draw bad) {
+        bool failed = false;
+        try { frozen::substitute_lens(base, bad); } catch (const std::runtime_error&) { failed=true; }
+        check(failed && base.ps.code.back() == 0);
+    };
+    reject(base);
+    for (unsigned index : {0, 24, 28, 32, 52, 56, 65, 74}) {
+        auto bad = donor; bad.ps.code[index] = 255; reject(bad);
+    }
+    auto duplicate = donor; duplicate.ps.code[44] = 48; reject(duplicate);
+    auto wrong = donor; wrong.gs.code = {3}; reject(wrong);
+    frozen::substitute_lens(base, donor);
+    check(base.frame == 0 && base.ps.code == donor.ps.code);
+}
 const wchar_t* path = L"frozen_format_test.tmp";
 std::vector<unsigned char> load()
 {
@@ -37,6 +67,7 @@ int main()
 {
     try
     {
+        lens_test();
         frozen::Draw input{}; input.frame = 17; input.view = 1; input.ordinal = 3;
         input.count = 42; input.base = -4; input.vb = {1,2,3}; input.ib = {4,5};
         frozen::Element e{}; std::memcpy(e.name, "POSITION", 9); e.slot = 2; input.elements.push_back(e);

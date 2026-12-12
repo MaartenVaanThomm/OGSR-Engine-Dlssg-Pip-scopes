@@ -3,6 +3,7 @@
 #endif
 #include "format.h"
 #include "history.h"
+#include "lens_variant.h"
 #include "colour.h"
 #include <d3d11.h>
 #include <d3d11sdklayers.h>
@@ -191,12 +192,18 @@ void run(const frozen::Draw& draw, bool skip, ID3D11Device* d, ID3D11DeviceConte
 }
 }
 int wmain(int argc, wchar_t** argv) {
+    const wchar_t* variant = nullptr;
     std::vector<const wchar_t*> paths; const wchar_t* sourcePath=nullptr;
     bool skip=false, history=false, poison=false, slotSet=false, linkedColour=false, valid=argc>=2; UINT slot=0;
     if(valid) paths.push_back(argv[1]);
     if(valid && std::wstring(argv[1]).rfind(L"--",0)==0) valid=false;
     for(int i=2;valid && i<argc;++i) {
         std::wstring arg=argv[i];
+        if (arg == L"--lens-ps") {
+            if (variant || i+1 >= argc || std::wstring(argv[i+1]).rfind(L"--",0)==0) valid=false;
+            else variant=argv[++i];
+            continue;
+        }
         if(arg==L"--next") {
             if(++i>=argc || std::wstring(argv[i]).rfind(L"--",0)==0 || paths.size()>=8) valid=false;
             else paths.push_back(argv[i]);
@@ -216,11 +223,13 @@ int wmain(int argc, wchar_t** argv) {
         else if(arg==L"--poison-source" && !poison && !skip && !history) poison=true;
         else valid=false;
     }
+    if (variant && (!linkedColour || poison || skip)) valid=false;
     if((sourcePath!=nullptr)!=slotSet || (sourcePath && (paths.size()!=1 || history)) || (poison && !sourcePath) || (linkedColour && !sourcePath)) valid=false;
-    if(!valid) { std::wcerr << L"usage: replay11 <file> [--next <file> ...] [--skip-draw | --current-as-history] | replay11 <lens> --source <file> --slot <N> [--poison-source | --skip-draw] [--linked-colour]\n"; return 2; }
+    if(!valid) { std::wcerr << L"usage: replay11 <file> [--next <file> ...] [--skip-draw | --current-as-history] | replay11 <lens> --source <file> --slot <N> [--poison-source | --skip-draw] [--linked-colour [--lens-ps <donor>]]\n"; return 2; }
     ComPtr<ID3D11InfoQueue> queue; int result=1;
     try {
         std::vector<frozen::Draw> draws; for(auto path:paths) draws.push_back(frozen::read(path));
+        if (variant) frozen::substitute_lens(draws.front(), frozen::read(variant));
         validate_sequence(draws);
         frozen::Draw source;
         if(sourcePath) {

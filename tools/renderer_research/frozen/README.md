@@ -263,3 +263,19 @@ The moving allowance applies exclusively to main velocity. Run the
 first. File headers alone do not prove that the launches were identical.
 This is a full-size attachment test covering two selected calls. It omits
 intervening scene draws and gives no frame-time estimate.
+
+### Same-frame lens shader substitution
+
+Add `--lens-ps donor.bin` to a linked `--linked-colour` command to test
+one shader change against an existing game image. Supply a trusted local
+lens archive containing the candidate. Both APIs require different pixel
+shader bytes, identical VS and GS, and byte-identical DXBC resource
+definitions and input/output signature chunks. The comparison rejects
+even benign reflection changes. It never writes either archive.
+
+Only the pixel shader is taken from the donor. The original source pass,
+geometry, constants, resources, render state and expected pixels stay
+fixed. A pass establishes compatibility on that input. It cannot show
+that a new live launch takes the same path. Do not mix substitution
+reports with unchanged replay evidence. Poison and skip tests require
+a separate invocation without substitution.
