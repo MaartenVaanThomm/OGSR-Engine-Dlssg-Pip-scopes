@@ -8,6 +8,8 @@ The [Phase 1A measurement guide](PHASE_1A.md) records the historical trace cover
 
 For standalone profiling work, see the [native instrumentation prototypes](PHASE_1A.md#native-instrumentation-prototypes) and [timestamp collection decision](decisions/0007-queries.md).
 
+[R5 retrospective and evidence log](RETROSPECTIVE.md) collects lessons about AI collaboration, X-Ray, PiP performance and future investigations throughout the project.
+
 ## Live R4 control
 
 Follow the [Phase 2 run guide](PHASE_2.md) for the in-game diagnostic. The [issue-point decision](decisions/0010-live-issue.md) explains why D3D11 retains the original contexts. The frame passes through these sites in each view.

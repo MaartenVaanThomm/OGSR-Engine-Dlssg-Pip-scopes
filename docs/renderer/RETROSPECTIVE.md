@@ -1,0 +1,69 @@
+# R5 retrospective and engineering handoff
+
+**Working evidence log · 12 December 2026 · GPT-6.3 Astra (OpenAI Codex)**
+
+The [research plan](../DX12_RESEARCH_PLAN.md#r5-retrospective-and-engineering-handoff) requires the full report after Phase 5, including a decision to defer or stop. The notes below cover work through Phase 2 milestone 3. R5 game performance, the production decision and the value of the full AI effort remain open.
+
+## What to preserve during development
+
+At each major checkpoint, add the observations that changed a decision, saved work, caused rework or exposed a gap. Use the existing [contributor history](CONTRIBUTORS.md) for attribution and [checkpoint](../DX12_CHECKPOINT.md) for verified revisions. Link to evidence instead of copying raw logs. Record the following for each significant episode.
+
+- **Intent and context.** Phase, expected outcome, owner, relevant human direction, inputs, build, hardware and constraints.
+- **Execution.** Model and effort if known, task boundaries, concurrent work, serial dependencies, attempts, handoffs and observed time spent implementing, waiting, integrating and verifying.
+- **Outcome.** Acceptance check, first failure, correction, independent recheck, residual uncertainty and the decision it changed. Include negative results and abandoned approaches.
+- **Transferable lesson.** What to repeat or change, where it applies, a counterexample or limitation, and the next test that could overturn it.
+
+Use recorded timestamps, usage exports and pricing applicable to the run where available. Mark missing data unknown. Separate project usage from account-wide readings and subscription allowance from billed spend. Exclude credentials, private conversation transcripts, identifying machine paths and proprietary game content from published evidence.
+
+## Early observations to revisit
+
+### A passing replay initially hid incorrect work
+
+An unsupported draw repeated opaque geometry at equal depth. Submitting it by mistake could leave the image unchanged. Copying expected skips into the reported result also hid the mistake. The team moved skip accounting to the submission branch and gave the skipped draw observable coverage. Deliberate submission then failed at pixel (8,16). See [decision 0002](decisions/0002-observability.md) and the [fault runs](../DX12_CHECKPOINT.md#reviewed-synthetic-replay-at-ed0bb7bf3).
+
+For future renderer tests, identify the production defect each assertion is meant to detect and demonstrate that defect in a negative control. Credit the initial implementation, finding, fix and verification separately when evaluating agents.
+
+### Independent review narrowed what the timing evidence supported
+
+[Phase 1A](PHASE_1A.md#independent-phase-1a-review) records Claude Opus 5.5 reproducing the measured launch summaries and dispatch comparisons. The coordinator separately checked the GPU interval shares. The review cleared ordered D3D11 work while leaving GPU occupancy unresolved. Record which conclusions each reviewer actually tested, including objections that narrowed a claim without causing a code change.
+
+The PiP sun interval accounted for a median 96.68% of the measured G-buffer-to-lights interval across five detailed launches. That denominator excludes the rest of the frame. Timestamps alone cannot separate execution from stalls. The [dispatch experiment](decisions/0009-sun-dispatch.md) retained asynchronous recording. Revisit this with correlated queue evidence before attributing a scheduling gain.
+
+### Two nominally identical launches disagreed
+
+At play frame 314, two legacy launches differed in view matrices, draw counts and every attachment hash. The [same-frame comparison](decisions/0011-same-frame.md) kept live inputs fixed and gave each route separate output resources. Across [12 positive launches](PHASE_2.md#formula-control-and-combined-result), all 168 intermediate attachment pairs matched. Deliberate depth corruption changed eight attachments. This evidence covers the observed intermediate outputs. A shared selection error or a downstream final-colour defect could still survive.
+
+The tighter PiP rectangle changed with scale even though the backing texture stayed at 2560 × 1440. At offset 64, one native run used 762 × 668 pixels and the reduced run used 500 × 436. Shadow-only leaves also survived outside both opaque selections. Record the effective lens region, actual fallback path and separate caster membership when comparing workloads. Scissor area alone cannot predict frame time.
+
+### Parallel work depended on explicit handoffs
+
+For the [twin experiment](PHASE_2.md#same-frame-intermediate-comparison), Terra workers split resource handling, draw-site wiring and offline verification. A freed slot covered lens diagnostics. The coordinator integrated the code and serialized live runs. The critical interface was the order of cloning and drawing. Copying after the first production draw would invalidate the initial conditions. Put ordering and ownership in future task briefs and test the integrated path before crediting a completed component. The available record establishes concurrency but provides no measured serial counterfactual.
+
+### Separate file ownership still left a shared Git history
+
+During the fence tests a worker reported amending its own whitespace cleanup after another worker had committed. The amend replaced the other worker's tip. The original local object `6f0b11bdc` and retained commit `ddcbfaa53` both have parent `e52424b32`. Their trees differ by one deleted line in `fence_tests.cmake`. The rendering changes survived, but the revision changed and attribution became harder to follow. The original object may be unavailable in a fresh clone.
+
+For parallel workers sharing a checkout, use path-scoped commits and put cleanups in a new commit. Give independent history edits their own checkout. Record integration incidents even when all tests pass.
+
+## Required final report
+
+Write a short decision summary followed by detailed chapters and reproducible appendices. Replace provisional conclusions where later evidence changes them and retain links to the original findings.
+
+1. **Outcome and chronology.** Compare the initial DX12, Vulkan and long-term assumptions with the delivered R4 and R5 capabilities. Explain scope changes, pivotal decisions, rejected designs, surprises, regressions, unresolved defects and the production recommendation. Separate the runnable scene from full-game readiness.
+2. **AI usage and agent performance.** Break down planning, implementation, review, debugging, testing and documentation by phase, model, effort and human involvement. Include task counts and denominators, first-pass acceptance, retries, escalations, integration failures, review findings confirmed or rejected, escaped defects and maintenance burden. Compare similar tasks and explain selection bias. Include worked examples of good and poor handoffs, context loss, worktree collisions and recovery.
+3. **Time, cost and parallelism.** Reconstruct elapsed time and the critical path, separating worker time from overlapping wall time. Report available usage, cost, quota constraints, coordinator effort, build waits and exclusive GPU time. Compare estimates with actuals. Label any modeled serial baseline and its assumptions. Recommend staffing and review placement for the next project.
+4. **X-Ray engineering.** Trace one frame from visibility and graph construction through immediate and deferred submission, state and resource ownership, shader variants, barriers, history, presentation and recovery. Compare the actual R4 and R5 paths. Include annotated code links, diagrams, debugging recipes, tools worth retaining and failure symptoms.
+5. **Scope and renderer performance.** Compare main, PiP and shadow work across validated builds. Cover lens bounds, resolution, transitions, off-screen casters, motion, copies, fallbacks and mod compatibility. Report warmed and cold results, distributions, A/A noise, input equivalence, instrumentation effects and hardware gaps. Distinguish frame time, latency, throughput and GPU occupancy. Include regressions and null results alongside improvements.
+6. **Reproduction and maintenance.** Refresh the build, launch, capture, validation, troubleshooting and rollback guides against the final revision. Publish the tested configuration matrix, artifact hashes, known limitations and links to decisions. Have a fresh reviewer follow a representative reproduction and record discrepancies.
+7. **Follow-up register.** For each remaining question, record priority, expected benefit, evidence and confidence, dependency, effort range, suggested owner, next experiment, acceptance or stop condition and a decision date or trigger. Separate changes useful to R4 today from R5 production work and longer-term research.
+
+## Starting follow-up register
+
+| Priority | Question and suggested owner | Next evidence and decision trigger |
+|---|---|---|
+| Before Phase 2 closes | Can ordered work preserve final colour and lens transitions? Renderer and validation owners | Compare matched inputs through presentation and exercise automatic bounds changes. Investigate the first differing stage before accepting parity. |
+| Before selecting a scheduling change | How much of the sun interval is execution versus waiting? Profiling owner | Correlate queue activity and cascade playback in one clock domain. Leave attribution open if identity or clock alignment fails. |
+| Before generalizing compatibility | Do stock level geometry and other mod stacks behave like the tested GA scene? Content test owner | Qualify a separate reproducible scene with known asset provenance and check equivalent work across views. |
+| At closeout | Which worker splits reduced elapsed time after integration? Coordinator | Reconcile task histories and build and run timestamps. Report qualitative findings where matched comparisons are unavailable. |
+
+At closeout, reconcile every open item against the final decision. Link any retained work to the relevant implementation and test. Publish the report, updated guides and follow-up register from the final checkpoint and progress page.

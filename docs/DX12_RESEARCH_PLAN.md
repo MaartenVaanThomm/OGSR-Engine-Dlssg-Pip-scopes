@@ -159,6 +159,12 @@ One owner compiles results and a second independently checks equivalence and noi
 
 For production, write a separate estimate covering renderer ownership, hardware floor, mod support, fallback, presentation, ReShade, upscalers, FG and regression testing. The earlier 27–55 person-week migration estimate excludes much of the redesign. Dividing it by worker count would overstate parallelism.
 
+## R5 retrospective and engineering handoff
+
+After the Phase 5 decision, publish an [extensive retrospective](renderer/RETROSPECTIVE.md) whether the decision is to expand, defer or stop R5. Cover the whole effort from the original DX12 and Vulkan investigations through the runnable build, including the R4 improvements worth keeping. This is a required closing deliverable outside the 32 implementation and research milestones.
+
+At each existing major checkpoint, the coordinator adds evidence to the retrospective alongside contributor and decision records. Preserve failed attempts, costs, unexpected results and open questions while the context is fresh. At closeout, reconcile the record with actual runs and reviews, update the engineering guides, publish a prioritized follow-up list and link the finished report from the final checkpoint and tracker. Commit, push and verify the published links.
+
 ## Planning allowances
 
 The long-term study suggests 3–5 engineering days for measurement, 1–2 weeks for the D3D11 control and 2–4 weeks for one bounded native experiment. The DX12 study separately estimates 2–5 weeks for an offscreen slice. These single-engineer ranges overlap. Charge early 1B work against the native experiment and reassess after the first real capture. Keep one family if setup consumes the budget. The main schedule risks are baseline acceptance, image debugging and exclusive access to representative hardware.

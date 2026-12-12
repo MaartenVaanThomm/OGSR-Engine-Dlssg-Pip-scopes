@@ -74,3 +74,8 @@ All rows below used Codex. Astra means GPT-6.3 Astra (`gpt-6.3-astra`, medium), 
 |---|---|---|
 | `7e3ec923e` through `13dd495bc` | GPT-6.1 Terra medium and GPT-6.3 Astra | Terra implemented immediate and deferred ledgers, COM retention, snapshots and validators. Astra integrated the approved baseline and verified nine captures. |
 | `4d025b261`, `57e010f4a`, `32347e706`, `901151844`, `33e6587ac` | GPT-6.1 Terra medium and GPT-6.3 Astra | Terra implemented synchronous packet issue, readbacks, offline selection reconstruction and checks. Astra designed the A/A control, built and ran seven launches, checked raw matrices and negative cases, and documented [decision 0010](decisions/0010-live-issue.md). |
+| `4239d0b24` through `922dd698d`, `354b8a964`, `2889b4c5b`, `949c915a2` | OpenAI Codex GPT-6.1 Terra medium (low for CTest registration) and GPT-6.3 Astra | Terra implemented twin draws, comparisons, lens logging, marker shader, tests and asset research. Astra specified and ran the controls, checked hashes and fault detection, and documented [decision 0011](decisions/0011-same-frame.md). |
+
+## Project retrospective
+
+The owner requested an extensive retrospective after R5. OpenAI Codex GPT-6.3 Astra prepared the [report outline and initial evidence](RETROSPECTIVE.md) during Phase 2. Add the final authors and reviewers when the report is completed.
