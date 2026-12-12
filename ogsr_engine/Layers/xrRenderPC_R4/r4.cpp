@@ -2,6 +2,7 @@
 #include "../../xrGame/ImmersionReplay.h"
 #include "r4.h"
 #include "r4_draw_capture.h"
+#include "r4_snapshot.h"
 #include "r4_casters.h"
 #include "../xrRender/fbasicvisual.h"
 #include "../../xr_3da/CustomHUD.h"
@@ -152,6 +153,7 @@ void CRender::destroy()
         r_sun.sync();
     r4casters::shutdown();
     r4draw::shutdown();
+    r4snapshot::reset();
 #ifdef DX10_FLUID_ENABLE
     FluidManager.Destroy();
 #endif
@@ -175,13 +177,14 @@ extern u32 reset_frame;
 
 void CRender::reset_begin()
 {
-    r4draw::shutdown();
     r_main.sync();
     r_sun.sync();
     r_rain.sync();
 
     light_pool.wait_for_tasks();
+    r4draw::shutdown();
     r4casters::shutdown();
+    r4snapshot::reset();
 
     // Update incremental shadowmap-visibility solver
     // BUG-ID: 10646
@@ -1115,6 +1118,7 @@ void CRender::End()
     ImmersionReplay::OnPresentedFrame();
     r4draw::endFrame();
     r4casters::endFrame();
+    r4snapshot::reset();
     TracyD3D11Collect(HW.profiler_ctx);
 
     Target->reset_target_dimensions();

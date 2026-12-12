@@ -1,5 +1,7 @@
 #ifndef R4CASTERS_CPU_TEST
 #include "stdafx.h"
+#include "r4_snapshot.h"
+#include "r4_draw_capture.h"
 #else
 void Msg(const char*, ...);
 #endif
@@ -13,7 +15,7 @@ namespace {
 constexpr unsigned contextLimit = 64, recordLimit = 8192, listLimit = 16, playLimit = 16;
 struct Record {
     const void *visual, *pass, *layout, *vb, *ib;
-    unsigned stride, topology, baseV, startI, count, passIndex;
+    unsigned stride, topology, baseV, startI, count, passIndex, snapshot;
     const char* reason;
 };
 struct List {
@@ -25,7 +27,7 @@ struct Context {
     Record records[recordLimit]; List lists[listLimit];
     unsigned count, listCount, first, submissions, cascade, passIndex;
     const void *visual, *pass;
-    bool active, sealed, inLeaf, normal, accumulating, pip;
+    bool active, sealed, inLeaf, normal, accumulating, pip, snapshot;
     const char* error;
 };
 struct Play { unsigned ctx, list; };
@@ -59,6 +61,11 @@ void prepare(unsigned f, bool pip, unsigned cascade, unsigned ctx) {
         fail(*c, "prepare_state"); return;
     }
     c->active = true; c->sealed = false; c->inLeaf = false; c->accumulating = false;
+#ifndef R4CASTERS_CPU_TEST
+    c->snapshot = r4draw::snapshotEnabled();
+#else
+    c->snapshot = false;
+#endif
     c->pip = pip; c->cascade = cascade; c->first = c->count; c->submissions = 0;
 }
 void accumulation(unsigned ctx) { auto c = get(ctx); if (c && c->active && !c->sealed) c->accumulating = true; }
@@ -75,9 +82,9 @@ void submitted(unsigned ctx) {
     auto c = get(ctx); if (!c || !c->active || c->sealed) return;
     if (c->submissions == recordLimit) fail(*c, "submission_overflow"); else ++c->submissions;
 }
-void indexed(unsigned ctx, const void* vb, const void* ib, const void* layout, unsigned stride,
+bool indexed(unsigned ctx, const void* vb, const void* ib, const void* layout, unsigned stride,
     unsigned topology, unsigned baseV, unsigned startI, unsigned indexCount, bool instanced) {
-    auto c = get(ctx); if (!c || !c->active || c->sealed) return;
+    auto c = get(ctx); if (!c || !c->active || c->sealed) return false;
     Record r{};
     if (c->accumulating) r.reason = "accumulation";
     else if (instanced) r.reason = "instanced";
@@ -86,8 +93,11 @@ void indexed(unsigned ctx, const void* vb, const void* ib, const void* layout, u
     else { r.visual = c->visual; r.pass = c->pass; r.passIndex = c->passIndex;
         r.vb = vb; r.ib = ib; r.layout = layout; r.stride = stride; r.topology = topology;
         r.baseV = baseV; r.startI = startI; r.count = indexCount; }
+    const unsigned before = c->count;
     add(*c, r);
+    return c->snapshot && !r.reason && c->count != before;
 }
+void attach(unsigned ctx, unsigned handle) { contexts[ctx].records[contexts[ctx].count - 1].snapshot = handle; }
 void nonIndexed(unsigned ctx) {
     auto c = get(ctx); if (!c || !c->active || c->sealed) return;
     Record r{}; r.reason = c->accumulating ? "accumulation" : "nonindexed"; add(*c, r);
@@ -152,9 +162,13 @@ void endFrame() {
         for (unsigned j = l.first; j < l.first + l.count; ++j) {
             const auto& r = c.records[j]; ++total;
             if (r.reason) { Msg("R4CAST fallback %s", r.reason); continue; }
-            Msg("R4CAST draw %u %u %u %u %u %u %u %u %u %u %u", objects.find(r.visual)->second,
-                id(materials, r.pass), id(layouts, r.layout), id(vbs, r.vb), id(ibs, r.ib),
+            const unsigned object = objects.find(r.visual)->second, material = id(materials, r.pass);
+            Msg("R4CAST draw %u %u %u %u %u %u %u %u %u %u %u", object,
+                material, id(layouts, r.layout), id(vbs, r.vb), id(ibs, r.ib),
                 r.stride, r.topology, r.baseV, r.startI, r.count, r.passIndex);
+#ifndef R4CASTERS_CPU_TEST
+            if (c.snapshot) r4snapshot::emit(r.snapshot, object, material, r.passIndex);
+#endif
         }
     }
     Msg("R4CAST end %u %u", frame, total); reset();

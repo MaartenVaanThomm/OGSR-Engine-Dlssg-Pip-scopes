@@ -23,6 +23,7 @@
 // Implementation: OpenAI gpt-6.1-terra (Codex).
 namespace r4draw {
 bool selected(unsigned frame);
+bool snapshotEnabled();
 unsigned objectId(const void* visual);
 void begin(unsigned frame, bool pip);
 void graph(bool dynamic);
@@ -30,8 +31,9 @@ void endGraph();
 void leaf(const void* visual, const void* pass, unsigned passIndex, bool normal);
 void endLeaf();
 void submitted();
-void indexed(const void* vb, const void* ib, const void* layout, unsigned stride, unsigned topology,
+bool indexed(const void* vb, const void* ib, const void* layout, unsigned stride, unsigned topology,
     unsigned baseV, unsigned startI, unsigned indexCount, bool instanced);
+void attach(unsigned handle);
 void nonIndexed();
 void finish();
 void cancel();

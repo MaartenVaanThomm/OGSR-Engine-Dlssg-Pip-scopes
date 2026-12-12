@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "r4_draw_capture.h"
+#include "r4_snapshot.h"
 #include "../../Include/r4_stationary.h"
 
 #if defined(NDEBUG) && defined(_WIN64)
@@ -16,7 +17,7 @@ constexpr unsigned maxRecords = 65536;
 constexpr unsigned tableSize = 131072; // power of two, at most half full
 struct Record {
     const void *visual, *pass, *vb, *ib, *layout;
-    unsigned passIndex, stride, topology, baseV, startI, indexCount;
+    unsigned passIndex, stride, topology, baseV, startI, indexCount, snapshot;
     const char* reason;
 };
 struct Scope { unsigned first, count, submitted; };
@@ -27,7 +28,7 @@ unsigned tables[5][tableSize], ids[5][maxRecords], nextIds[5];
 const void* visualKeys[tableSize];
 unsigned visualIds[tableSize], visualCount;
 bool visualTableReady;
-bool checked, enabled, done, active, inView, inGraph, inLeaf, mainView, stationaryMode;
+bool checked, enabled, done, active, inView, inGraph, inLeaf, mainView, stationaryMode, snapshotMode;
 unsigned pipCount, captureFrame, scopeCount, recordCount;
 unsigned drawOffset = 64;
 const void *leafVisual, *leafPass;
@@ -46,9 +47,10 @@ void init() {
     int argc = 0;
     auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (!argv) { fail("arguments"); return; }
-    bool capture = false, conflict = false, offsetSeen = false, invalid = false;
+    bool capture = false, conflict = false, offsetSeen = false, invalid = false, snapshot = false;
     for (int i = 1; i < argc; ++i) {
         if (std::wcscmp(argv[i], L"-r4_draw_capture") == 0) capture = true;
+        else if (std::wcscmp(argv[i], L"-r4_snapshot") == 0) snapshot = true;
         else if (std::wcscmp(argv[i], L"-r4_capture") == 0) conflict = true;
         else if (std::wcscmp(argv[i], L"-r4_stationary") == 0) stationaryMode = true;
         else if (std::wcscmp(argv[i], L"-r4_draw_offset") == 0) {
@@ -70,6 +72,7 @@ void init() {
     if (!capture) return;
     if (conflict) { fail("capture_conflict"); return; }
     enabled = true;
+    snapshotMode = snapshot && stationaryMode;
 }
 void add(const Record& record) {
     if (recordCount == maxRecords) { fail("record_overflow"); return; }
@@ -141,6 +144,7 @@ void exportPair() {
             const unsigned object = internVisual(r.visual), mesh = intern(1, i), material = intern(2, i);
             const unsigned pool = intern(3, i), pipeline = intern(4, i);
             Msg("R4DRAW draw %u %u %u %u %u %u", object, mesh, material, pool, pipeline, r.passIndex);
+            if (snapshotMode) r4snapshot::emit(r.snapshot, object, material, r.passIndex);
         }
     }
     Msg("R4DRAW end %u %u", captureFrame, recordCount);
@@ -151,6 +155,7 @@ bool selected(unsigned frame) {
     return enabled && !done && stationaryMode && r4_stationary::startFrame &&
         frame == r4_stationary::startFrame + drawOffset;
 }
+bool snapshotEnabled() { return snapshotMode; }
 unsigned objectId(const void* visual) { return internVisual(visual); }
 void begin(unsigned frame, bool pip) {
     init();
@@ -198,10 +203,10 @@ void submitted() {
     if (scopes[scopeCount - 1].submitted == maxRecords) { fail("submission_overflow"); return; }
     ++scopes[scopeCount - 1].submitted;
 }
-void indexed(const void* vb, const void* ib, const void* layout, unsigned stride, unsigned topology,
+bool indexed(const void* vb, const void* ib, const void* layout, unsigned stride, unsigned topology,
     unsigned baseV, unsigned startI, unsigned indexCount, bool instanced) {
-    if (!active || !inGraph) return;
-    if (!inView || !inGraph) { fail("record_state"); return; }
+    if (!active || !inGraph) return false;
+    if (!inView || !inGraph) { fail("record_state"); return false; }
     Record r{};
     if (scopeCount % 2 == 0) r.reason = "dynamic";
     else if (instanced) r.reason = "instanced";
@@ -212,8 +217,11 @@ void indexed(const void* vb, const void* ib, const void* layout, unsigned stride
         r.vb = vb; r.ib = ib; r.layout = layout; r.stride = stride; r.topology = topology;
         r.baseV = baseV; r.startI = startI; r.indexCount = indexCount;
     }
+    const unsigned before = recordCount;
     add(r);
+    return snapshotMode && !r.reason && recordCount != before;
 }
+void attach(unsigned handle) { records[recordCount - 1].snapshot = handle; }
 void nonIndexed() {
     if (!active || !inGraph) return;
     if (!inView || !inGraph) { fail("record_state"); return; }
@@ -236,7 +244,7 @@ void shutdown() {
     if (active) fail("interrupted_frame");
     if (errorReason) Msg("R4DRAW error %s", errorReason);
     checked = enabled = done = active = inView = inGraph = inLeaf = mainView = false;
-    stationaryMode = false;
+    stationaryMode = snapshotMode = false;
     visualTableReady = false;
     drawOffset = 64;
     pipCount = captureFrame = scopeCount = recordCount = 0;
@@ -245,10 +253,11 @@ void shutdown() {
 }
 #else
 namespace r4draw {
-bool selected(unsigned) { return false; } unsigned objectId(const void*) { return 0; }
+bool selected(unsigned) { return false; } bool snapshotEnabled() { return false; } unsigned objectId(const void*) { return 0; }
 void begin(unsigned, bool) {} void graph(bool) {} void endGraph() {}
 void leaf(const void*, const void*, unsigned, bool) {} void endLeaf() {} void submitted() {}
-void indexed(const void*, const void*, const void*, unsigned, unsigned, unsigned, unsigned, unsigned, bool) {}
+bool indexed(const void*, const void*, const void*, unsigned, unsigned, unsigned, unsigned, unsigned, bool) { return false; }
+void attach(unsigned) {}
 void nonIndexed() {} void finish() {} void cancel() {} void endFrame() {} void shutdown() {}
 }
 #endif

@@ -13,8 +13,9 @@ void accumulation(unsigned ctx);
 void leaf(unsigned ctx, const void* visual, const void* pass, unsigned passIndex, bool normal);
 void endLeaf(unsigned ctx);
 void submitted(unsigned ctx);
-void indexed(unsigned ctx, const void* vb, const void* ib, const void* layout, unsigned stride,
+bool indexed(unsigned ctx, const void* vb, const void* ib, const void* layout, unsigned stride,
     unsigned topology, unsigned baseV, unsigned startI, unsigned indexCount, bool instanced);
+void attach(unsigned ctx, unsigned handle);
 void nonIndexed(unsigned ctx);
 void seal(unsigned ctx, const void* list);
 void executed(unsigned ctx, const void* list);
