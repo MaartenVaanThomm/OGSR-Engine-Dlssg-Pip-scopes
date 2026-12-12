@@ -23,22 +23,23 @@ def main():
         output = Path(directory) / "sample.json"
         subprocess.run([str(executable), "--output", str(output)], check=True)
         data = json.loads(output.read_text(encoding="utf-8"), object_pairs_hook=module._unique_object)
-        expected_key = {"frame": 1000, "view": "pip", "invocation": 42}
+        expected_keys = [{"frame": 1000, "view": "pip", "invocation": 42},
+                         {"frame": 1000, "view": "main", "invocation": 91}]
         for field in ("expected_views", "observed_views"):
-            check(len(data[field]) == 1, f"{field} must contain exactly one view")
-            check(data[field][0]["key"] == expected_key, f"unexpected {field} key")
+            check([view["key"] for view in data[field]] == expected_keys, f"unexpected {field} keys")
         result = module.reconcile(data)
-        root = result["views"][0]["root"]
-        children = root["children"]
-        check([child["id"] for child in children] == ["Gbuffer", "gap", "lights", "combine"],
-              "unexpected child spans")
-        check(children[1]["start"] == children[0]["end"], "gap does not start at Gbuffer end")
-        check(children[1]["end"] == children[2]["start"], "gap does not end at lights start")
-        check(children[1]["duration_ticks"] > 0, "gap must have positive duration")
-        check(root["covered_ticks"] == sum(child["duration_ticks"] for child in children),
-              "incorrect covered ticks")
-        check(root["unresolved_ticks"] == root["duration_ticks"] - root["covered_ticks"],
-              "incorrect unresolved ticks")
+        for view in result["views"]:
+            root = view["root"]
+            children = root["children"]
+            check([child["id"] for child in children] == ["Gbuffer", "gap", "lights", "combine"],
+                  "unexpected child spans")
+            check(children[1]["start"] == children[0]["end"], "gap does not start at Gbuffer end")
+            check(children[1]["end"] == children[2]["start"], "gap does not end at lights start")
+            check(children[1]["duration_ticks"] > 0, "gap must have positive duration")
+            check(root["covered_ticks"] == sum(child["duration_ticks"] for child in children),
+                  "incorrect covered ticks")
+            check(root["unresolved_ticks"] == root["duration_ticks"] - root["covered_ticks"],
+                  "incorrect unresolved ticks")
 
 
 if __name__ == "__main__":

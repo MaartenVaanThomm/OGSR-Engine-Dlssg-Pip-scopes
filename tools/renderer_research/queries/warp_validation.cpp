@@ -12,9 +12,8 @@ static void require(bool condition, const char *message) {
   if (!condition)
     throw std::runtime_error(message);
 }
-static void issue(Collector &collector, ID3D11DeviceContext *context, ID3D11RenderTargetView *target,
-                  Key key) {
-  require(collector.begin(key) == Result::Ready, "begin failed");
+static void marks(Collector &collector, ID3D11DeviceContext *context, ID3D11RenderTargetView *target,
+                  Key) {
   for (unsigned i = 0; i < 8; ++i) {
     require(collector.mark(static_cast<Marker>(i)) == Result::Ready, "marker failed");
     if (i != 7)
@@ -23,6 +22,23 @@ static void issue(Collector &collector, ID3D11DeviceContext *context, ID3D11Rend
         context->ClearRenderTargetView(target, color);
       }
   }
+}
+static void issue(Collector &collector, ID3D11DeviceContext *context, ID3D11RenderTargetView *target, Key key) {
+  require(collector.begin(key) == Result::Ready, "begin failed");
+  marks(collector, context, target, key);
+}
+static FrameSample drainFrame(Collector &collector, ID3D11DeviceContext *context) {
+  context->Flush();
+  auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+  while (std::chrono::steady_clock::now() < deadline) {
+    FrameSample sample{}; HRESULT error;
+    auto result = collector.pollFrame(sample, error);
+    if (result == Result::Ready) return sample;
+    if (result == Result::Error) throw std::runtime_error("GetData failed: " + std::to_string(static_cast<unsigned long>(error)));
+    require(result == Result::Pending, "invalid frame timestamps");
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  throw std::runtime_error("frame drain timed out");
 }
 static Sample drain(Collector &collector, ID3D11DeviceContext *context) {
   context->Flush(); // Explicit submission and bounded waiting belong to the harness, not the collector.
@@ -45,29 +61,33 @@ static std::string keyJson(Key key) {
          (key.view == View::Main ? "main" : "pip") + "\",\"invocation\":" + std::to_string(key.invocation) +
          "}";
 }
-static void output(const char *path, const Sample &s, Key expected) {
+static void output(const char *path, const FrameSample &frame, const Key *expected) {
   std::ofstream out(path, std::ios::binary);
   require(bool(out), "cannot open output");
-  auto k = keyJson(expected), observed = keyJson(s.key);
-  out << "{\"frequency_hz\":" << s.frequency
-      << ",\"disjoint\":false,\"dropped_records\":0,\"expected_views\":[{\"key\":" << k
-      << ",\"root\":{\"id\":\"Render\",\"children\":[{\"id\":\"Gbuffer\",\"children\":[]},{\"id\":\"gap\","
-         "\"children\":[]},{\"id\":\"lights\",\"children\":[]},{\"id\":\"combine\",\"children\":[]}]}}],"
-         "\"observed_views\":[{\"key\":"
-      << observed << ",\"root\":{\"id\":\"Render\",\"key\":" << observed
-      << ",\"status\":\"enabled\",\"start\":" << s.ticks[0] << ",\"end\":" << s.ticks[7] << ",\"children\":[";
-  const char *names[] = {"Gbuffer", "gap", "lights", "combine"};
-  const unsigned start[] = {1, 2, 3, 5}, end[] = {2, 3, 4, 6};
-  for (int i = 0; i < 4; ++i) {
-    if (i)
-      out << ',';
-    out << "{\"id\":\"" << names[i] << "\",\"key\":" << observed
-        << ",\"status\":\"enabled\",\"start\":" << s.ticks[start[i]] << ",\"end\":" << s.ticks[end[i]]
-        << ",\"children\":[]}";
+  out << "{\"frequency_hz\":" << frame.views[0].frequency
+      << ",\"disjoint\":false,\"dropped_records\":0,\"expected_views\":[";
+  for (unsigned v = 0; v < frame.count; ++v) {
+    if (v) out << ',';
+    out << "{\"key\":" << keyJson(expected[v])
+        << ",\"root\":{\"id\":\"Render\",\"children\":[{\"id\":\"Gbuffer\",\"children\":[]},{\"id\":\"gap\",\"children\":[]},{\"id\":\"lights\",\"children\":[]},{\"id\":\"combine\",\"children\":[]}]}}";
   }
-  out << "]}}]}\n";
-  out.close();
-  require(bool(out), "output write failed");
+  out << "],\"observed_views\":[";
+  for (unsigned v = 0; v < frame.count; ++v) {
+    if (v) out << ',';
+    const auto &s = frame.views[v]; auto observed = keyJson(s.key);
+    out << "{\"key\":" << observed << ",\"root\":{\"id\":\"Render\",\"key\":" << observed
+        << ",\"status\":\"enabled\",\"start\":" << s.ticks[0] << ",\"end\":" << s.ticks[7] << ",\"children\":[";
+    const char *names[] = {"Gbuffer", "gap", "lights", "combine"};
+    const unsigned start[] = {1, 2, 3, 5}, end[] = {2, 3, 4, 6};
+    for (int i = 0; i < 4; ++i) {
+      if (i) out << ',';
+      out << "{\"id\":\"" << names[i] << "\",\"key\":" << observed
+          << ",\"status\":\"enabled\",\"start\":" << s.ticks[start[i]] << ",\"end\":" << s.ticks[end[i]] << ",\"children\":[]}";
+    }
+    out << "]}}";
+  }
+  out << "]}\n";
+  out.close(); require(bool(out), "output write failed");
 }
 int main(int argc, char **argv) {
   try {
@@ -119,12 +139,36 @@ int main(int argc, char **argv) {
     Collector clean;
     require(SUCCEEDED(clean.initialize(device.Get(), context.Get(), 1)),
             "clean collector initialization failed");
-    const Key expected{1000, View::Pip, 42};
-    issue(clean, context.Get(), target.Get(), expected);
-    auto sample = drain(clean, context.Get());
-    require(sample.key.frame == expected.frame && sample.key.view == expected.view &&
-                sample.key.invocation == expected.invocation && clean.dropped() == 0,
-            "export key or dropped count mismatch");
+    const Key expected[] = {{1000, View::Pip, 42}, {1000, View::Main, 91}};
+    Key wrongFrame{1001, View::Main, 91}, wrongView{1000, View::Pip, 99};
+    require(clean.beginFrame(expected[0], &wrongFrame) == Result::Invalid &&
+            clean.beginFrame(expected[0], &wrongView) == Result::Invalid, "invalid keys accepted");
+    require(clean.beginFrame(expected[0], &expected[1]) == Result::Ready, "pair begin failed");
+    for (unsigned i = 0; i < 5; ++i) require(clean.mark(static_cast<Marker>(i)) == Result::Ready, "cancel marker failed");
+    require(clean.cancelFrame() == Result::Ready && clean.cancelFrame() == Result::Misuse, "cancel failed");
+    require(clean.beginFrame(expected[0], &expected[1]) == Result::Dropped, "cancelled slot reused early");
+    context->Flush();
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (std::chrono::steady_clock::now() < deadline) {
+      FrameSample unused{}; HRESULT error;
+      require(clean.pollFrame(unused, error) == Result::Pending, "cancel returned a sample");
+      if (clean.beginFrame(expected[0], &expected[1]) == Result::Ready) break;
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    require(clean.mark(Marker::RenderStart) == Result::Ready, "cancelled slot did not drain");
+    for (unsigned i = 1; i < 8; ++i) {
+      float color[4] = {float(i) / 8, 0.2f, 0.25f, 1.0f};
+      for (unsigned j = 0; j < 32; ++j) context->ClearRenderTargetView(target.Get(), color);
+      require(clean.mark(static_cast<Marker>(i)) == Result::Ready, "first view marker failed");
+    }
+    marks(clean, context.Get(), target.Get(), expected[1]);
+    require(clean.beginFrame(expected[0], &expected[1]) == Result::Dropped, "paired overflow missed");
+    Sample single{}; HRESULT error;
+    require(clean.poll(single, error) == Result::Misuse, "single poll accepted pair");
+    auto sample = drainFrame(clean, context.Get());
+    require(sample.count == 2 && sample.views[0].key.invocation == 42 && sample.views[1].key.invocation == 91 &&
+            sample.views[0].key.view == View::Pip && sample.views[1].key.view == View::Main,
+            "paired keys lost");
     for (UINT64 i = 0; i < info->GetNumStoredMessagesAllowedByRetrievalFilter(); ++i) {
       SIZE_T size = 0;
       require(SUCCEEDED(info->GetMessage(i, nullptr, &size)), "info queue read failed");

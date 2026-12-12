@@ -37,5 +37,25 @@ int main() {
     ok &= check(validate(sample, true) == Result::Disjoint, "disjoint accepted");
     sample.key.view = View::Pip;
     ok &= check(validate(sample, false) == Result::Ready, "pip view rejected");
+    FrameSample frame{};
+    frame.count = 2;
+    frame.views[0] = sample;
+    frame.views[1] = sample;
+    frame.views[1].key.view = View::Main;
+    frame.views[1].key.invocation = 99;
+    for (auto& tick : frame.views[1].ticks) tick += 4;
+    ok &= check(validate(frame, false) == Result::Ready, "valid pair rejected");
+    auto bad = frame;
+    bad.views[1].key.frame++;
+    ok &= check(validate(bad, false) == Result::Invalid, "different frames accepted");
+    bad = frame; bad.views[1].key.view = bad.views[0].key.view;
+    ok &= check(validate(bad, false) == Result::Invalid, "duplicate views accepted");
+    bad = frame; bad.views[1].ticks[0] = frame.views[0].ticks[7] - 1;
+    ok &= check(validate(bad, false) == Result::Invalid, "cross-view inversion accepted");
+    bad = frame; bad.views[1].frequency++;
+    ok &= check(validate(bad, false) == Result::Invalid, "different frequencies accepted");
+    bad = frame; bad.count = 3;
+    ok &= check(validate(bad, false) == Result::Invalid, "invalid count accepted");
+    ok &= check(validate(frame, true) == Result::Disjoint, "paired disjoint accepted");
     return ok ? 0 : 1;
 }
