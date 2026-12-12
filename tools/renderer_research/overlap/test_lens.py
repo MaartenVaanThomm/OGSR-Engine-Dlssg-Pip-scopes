@@ -16,6 +16,25 @@ class LensTests(unittest.TestCase):
             result = lens.analyze((row + '\n' + fixture('ordered')).splitlines(), scale)
             self.assertEqual(result['bounds'], path)
             self.assertEqual(result['scissor_enabled'], bool(enabled))
+        row = 'R4LENS 42 1 1 tight 1 1920 1080 10 20 1900 1060 0.4 0.3'
+        self.assertEqual(lens.analyze((row + '\n' + fixture('legacy')).splitlines(), 1, 'legacy')['frame'], 42)
+
+    def test_trace(self):
+        row = 'R4LENS 42 0.65 0.65 tight 1 1920 1080 10 20 1900 1060 0.4 0.3'
+        result = lens.analyze((row + '\n' + fixture('ordered')).splitlines(), 0.65)
+        active = 'R4LENSTRACE 42 1 1 tight 0.65 0.65 1920 1080 10 20 1900 1060 1'
+        before = 'R4LENSTRACE 41 0 0 inactive 0 1 0 0 0 0 0 0 0'
+        after = 'R4LENSTRACE 43 0 0 inactive 0 1 0 0 0 0 0 0 0'
+        lens.verify_trace(result, [before, active, after])
+        for changed in (active.replace('42', '40', 1), active.replace('tight', 'formula'),
+                        active.replace('tight', 'disabled').rsplit(' ', 1)[0] + ' 0',
+                        active.replace('1920', '1921'), active.replace('10 20', '11 20'),
+                        active.replace('0.65 0.65', '0.64 0.65'),
+                        active.replace('0.65 0.65', '0.65 0.64')):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                lens.verify_trace(result, [before, changed, after])
+        with self.assertRaises(ValueError):
+            lens.verify_trace(result, [active])
 
     def test_invalid(self):
         row = 'R4LENS 42 0.65 0.65 tight 1 1920 1080 10 20 1900 1060 0.4 0.3'
@@ -41,6 +60,17 @@ class LensTests(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertEqual(json.loads(run.stdout)['bounds'], 'formula')
             run = subprocess.run(cmd[:-1] + ['0.65'], capture_output=True, text=True)
+            self.assertNotEqual(run.returncode, 0)
+            self.assertFalse(run.stdout)
+            path.write_text('R4LENS 42 1 1 tight 1 1920 1080 10 20 1900 1060 0.4 0.3\n' + fixture('legacy'), encoding='utf-8')
+            trace = Path(temp) / 'trace'
+            trace.write_text('\n'.join(['R4LENSTRACE 41 0 0 inactive 0 1 0 0 0 0 0 0 0',
+                                       'R4LENSTRACE 42 1 1 tight 1 1 1920 1080 10 20 1900 1060 1',
+                                       'R4LENSTRACE 43 0 0 inactive 0 1 0 0 0 0 0 0 0']), encoding='utf-8')
+            run = subprocess.run(cmd + ['--mode', 'legacy', '--trace', str(trace)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            trace.write_text(trace.read_text(encoding='utf-8').replace('tight', 'formula'), encoding='utf-8')
+            run = subprocess.run(cmd + ['--mode', 'legacy', '--trace', str(trace)], capture_output=True, text=True)
             self.assertNotEqual(run.returncode, 0)
             self.assertFalse(run.stdout)
 
