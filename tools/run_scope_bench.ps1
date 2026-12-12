@@ -44,11 +44,21 @@
 
   Tracy tools: -TracyDir or $env:OGSR_TRACY_DIR must hold tracy-capture.exe and tracy-csvexport.exe.
 
+  Shared launch helpers (exe/pdb deploy, launch line, newest log, config backup/restore, install
+  check) live in tools\common\OgsrTestLaunch.psm1, also used by immersion_test\run_replay.ps1.
+  -RepoRoot <checkout> takes the exe (bin_x64\xrEngine.pip<base|opt>.exe), prepare_scope_test.ps1,
+  the cvar list and the gamedata to check against from that checkout instead of this script's own
+  (to bench another build's checkout). After the deploy the install's shaders/pip_scopes.ltx are
+  compared with that checkout; after each run the newest game log is scanned for "Unknown command"
+  lines naming a fork command (r_3dss_pip_*, g_immersion_*, pip_bench_*, immersion_replay). Both
+  only warn (and are recorded in the run manifest as install_warnings) unless -StrictInstall, which
+  fails the run (after cleanup). -WhatIf validates and prints the plan, then changes nothing.
+
 .EXAMPLE
   pwsh tools\run_scope_bench.ps1 -Install E:\Gry\OGSR-GA -Exe base
   pwsh tools\run_scope_bench.ps1 -Install E:\Gry\OGSR-GA -Exe opt -Ablate
 #>
-[CmdletBinding()]
+[CmdletBinding(SupportsShouldProcess)]
 param(
     # Target install (needs bin_x64\, gamedata\, _appdata_\). Pass -Install or set $env:OGSR_TEST_INSTALL.
     [string]$Install = $(if ($env:OGSR_TEST_INSTALL) { $env:OGSR_TEST_INSTALL } else { '' }),
@@ -64,12 +74,17 @@ param(
     # Folder with tracy-capture.exe and tracy-csvexport.exe. Pass -TracyDir or set $env:OGSR_TRACY_DIR.
     [string]$TracyDir = $(if ($env:OGSR_TRACY_DIR) { $env:OGSR_TRACY_DIR } else { '' }),
     # Extra cvar lines for pip_bench.ltx, as name=value (e.g. -Variant r_3dss_pip_opt_x=0).
-    [string[]]$Variant = @()
+    [string[]]$Variant = @(),
+    # Checkout to bench/compare against (default: the checkout this script lives in).
+    [string]$RepoRoot = '',
+    # Fail instead of warn when the install differs from the checkout or the game log reports Unknown command for a fork command.
+    [switch]$StrictInstall
 )
 
 $ErrorActionPreference = 'Stop'
 $Variant = @($Variant | ForEach-Object { $_ -split ',' } | Where-Object { $_ -and $_.Trim() } | ForEach-Object { $_.Trim() })
-$repo = Split-Path -Parent $PSScriptRoot
+Import-Module (Join-Path $PSScriptRoot 'common\OgsrTestLaunch.psm1') -Force
+$repo = Resolve-OgsrRepoRoot -RepoRoot $RepoRoot -Default (Split-Path -Parent $PSScriptRoot)
 $latin1 = [System.Text.Encoding]::GetEncoding(28591) # round-trips any byte; the game's text files are ANSI
 
 function Info($msg) { Write-Host "  $msg" }
@@ -142,13 +157,7 @@ function Get-BenchScreenshots {
             Sort-Object LastWriteTime)
     }
     # newest xray log written during this run (fallback: the newest log at all)
-    $xrayLog = Get-ChildItem -LiteralPath $LogsDir -Filter '*.log' -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.LastWriteTime -ge $LaunchTime } |
-        Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    if (-not $xrayLog) {
-        $xrayLog = Get-ChildItem -LiteralPath $LogsDir -Filter '*.log' -File -ErrorAction SilentlyContinue |
-            Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    }
+    $xrayLog = Get-OgsrLatestLog -LogsDir $LogsDir -Since $LaunchTime -FallbackToNewest
     $requests = @()
     if ($xrayLog) {
         $msgRe = [regex]'\[pip_bench\] screenshot seg=(?<seg>\d+) attempt=(?<att>\d+) requested'
@@ -226,6 +235,8 @@ foreach ($r in $runs) {
 
 $exeSrc = Join-Path $repo "bin_x64\xrEngine.pip$Exe.exe"
 if (-not (Test-Path -LiteralPath $exeSrc)) { throw "Missing $exeSrc - build the $Exe exe first (docs/SCOPE_OPTIMIZATION_PLAN.md phase 0 item 4)." }
+$prepareScript = Join-Path $repo 'tools\prepare_scope_test.ps1'
+if (-not (Test-Path -LiteralPath $prepareScript)) { throw "Missing $prepareScript" }
 
 $captureExe = $null; $csvExportExe = $null
 if (-not $NoTracy) {
@@ -243,6 +254,20 @@ $running = Get-Process -Name xrEngine -ErrorAction SilentlyContinue |
     Where-Object { $_.Path -and $_.Path.StartsWith($installPrefix, [System.StringComparison]::OrdinalIgnoreCase) }
 if ($running) { throw "xrEngine.exe is running from $Install (PID $($running.Id -join ', ')). Close the game first." }
 
+# --- plan / -WhatIf: nothing below the gate runs under -WhatIf ---------------------------------------------------
+
+$launchLine = New-OgsrLaunchLine -Prefix @('-$cfg_load pip_bench') -Save $Save # no -forcedlssgbridge: the bridge pacer must not shape frame times
+Step "Plan: $($runs.Count) run(s) of $exeSrc"
+Info "Install: $Install"
+Info "Checkout: $repo"
+Info "Tags: $(($runs | ForEach-Object { $_.Tag }) -join ', ')"
+Info "Launch: xrEngine.exe $launchLine"
+if ($WhatIfPreference) {
+    # the deploy would overwrite these files; show the current state for information only
+    try { [void](Test-OgsrInstallFiles -Install $Install -RepoRoot $repo) } catch { Write-Warning $_.Exception.Message }
+}
+if (-not $PSCmdlet.ShouldProcess($Install, "Deploy $exeSrc and run the PiP bench ($($runs.Count) run(s))")) { return }
+
 # --- deploy (only after all validation passed) -------------------------------------------------------------------
 
 New-Item -ItemType Directory -Force -Path (Join-Path $Install '_appdata_') | Out-Null
@@ -250,7 +275,7 @@ $logsDir = Join-Path $Install '_appdata_\logs'
 New-Item -ItemType Directory -Force -Path $logsDir | Out-Null
 
 Step 'Deploy: shaders/settings via prepare_scope_test.ps1 (no -Launch, no DLSS-G bridge flag)'
-& (Join-Path $repo 'tools\prepare_scope_test.ps1') -Install $Install -Save $Save -GameArgs ''
+& $prepareScript -Install $Install -Save $Save -GameArgs ''
 
 Step "Deploy: $exeSrc as xrEngine.exe (last, so prepare_scope_test.ps1's untagged exe does not win)"
 $binDst = Join-Path $Install 'bin_x64'
@@ -259,10 +284,14 @@ if (-not (Test-Path -LiteralPath $orig) -and (Test-Path -LiteralPath (Join-Path 
     Copy-Item -LiteralPath (Join-Path $binDst 'xrEngine.exe') $orig
     Info 'Kept the original exe as xrEngine.orig.exe'
 }
-Copy-Item -LiteralPath $exeSrc (Join-Path $binDst 'xrEngine.exe') -Force
-Copy-Item -LiteralPath $exeSrc (Join-Path $binDst "xrEngine.pip$Exe.exe") -Force
+[void](Copy-OgsrExe -Exe $exeSrc -BinDir $binDst -Name 'xrEngine')
+[void](Copy-OgsrExe -Exe $exeSrc -BinDir $binDst -Name "xrEngine.pip$Exe")
 Info "xrEngine.pip$Exe.exe -> xrEngine.exe and xrEngine.pip$Exe.exe in $binDst"
 $exeHash = (Get-FileHash -LiteralPath $exeSrc -Algorithm SHA256).Hash.ToLowerInvariant()
+
+# the deploy must have put this checkout's shaders/pip_scopes.ltx into the install (-StrictInstall: fail otherwise)
+Step 'Install check: gamedata vs checkout'
+[void](Test-OgsrInstallFiles -Install $Install -RepoRoot $repo -StrictInstall:$StrictInstall)
 
 Step 'Deploy: keypress_on_start off in _appdata_\user_ogsr.ltx'
 $userLtx = Join-Path $Install '_appdata_\user_ogsr.ltx'
@@ -276,6 +305,7 @@ if ($ltxText -match '(?m)^\s*keypress_on_start\s+\S+.*$') {
 }
 [System.IO.File]::WriteAllText($userLtx, $ltxText, $latin1)
 Info "Set keypress_on_start off in $userLtx"
+$configState = New-OgsrConfigBackup -Path $userLtx # the prepared config; restored after an ablation (the game saves cvars on exit)
 
 if ($Exe -eq 'opt') {
     $options = Get-OptCvars
@@ -325,7 +355,7 @@ function Invoke-BenchRun {
         # (no space after -$; -start last: everything after "-start " is the console command;
         # not -load: "load" runs ai() -> luabind::open before luabind's allocator exists -> crash)
         $binDst = Join-Path $Install 'bin_x64'
-        $gameArgs = "-`$cfg_load pip_bench -start server($Save/single/alife/load) client(localhost)" # no -forcedlssgbridge: the bridge pacer must not shape frame times
+        $gameArgs = $launchLine
         $launchTime = Get-Date
         Step "Launching: xrEngine.exe $gameArgs"
         $gameProc = Start-Process -FilePath (Join-Path $binDst 'xrEngine.exe') -ArgumentList $gameArgs -WorkingDirectory $binDst -PassThru
@@ -333,6 +363,7 @@ function Invoke-BenchRun {
         $gameExitCode = $gameProc.ExitCode
         Info "Game exited (code $gameExitCode) after $((Get-Date) - $launchTime)"
     } finally {
+        Stop-OgsrProcess -Process $gameProc
         if ($capProc) {
             # give the capture up to 30 s to flush, then stop it
             for ($i = 0; $i -lt 30 -and -not $capProc.HasExited; $i++) { Start-Sleep -Seconds 1 }
@@ -374,8 +405,7 @@ function Invoke-BenchRun {
         Where-Object { $_.LastWriteTime -ge $launchTime } |
         Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if (-not $summary) {
-        $xrayLog = Get-ChildItem -LiteralPath $logsDir -Filter '*.log' -File -ErrorAction SilentlyContinue |
-            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        $xrayLog = Get-OgsrLatestLog -LogsDir $logsDir
         $hint = if ($xrayLog) { "Newest game log: $($xrayLog.FullName)" } else { "No game log found in $logsDir" }
         throw "No pip_bench_${Tag}_*_summary.csv in $logsDir created after launch - the bench did not run. $hint"
     }
@@ -421,6 +451,12 @@ function Invoke-BenchRun {
             else { $gpuCsvRecorded = $recorded; $gpuReason = $reason }
         }
     }
+    # install check, part 2: "Unknown command" for a fork command in this run's game log
+    $installWarnings = @()
+    $freshLog = Get-OgsrLatestLog -LogsDir $logsDir -Since $launchTime
+    if ($freshLog) {
+        $installWarnings = @(Write-OgsrInstallLogWarnings -LogPath $freshLog.FullName -DestDir $logsDir -FileName "pip_install_warnings_${Tag}_${time}.txt")
+    }
     $manifest = [pscustomobject]@{
         tag                = $Tag
         exe_variant        = $Exe
@@ -444,6 +480,7 @@ function Invoke-BenchRun {
         screenshots        = $shots
         ablation_cvar      = $Run.Cvar
         variant_lines      = $Run.Lines
+        install_warnings   = $installWarnings
     }
     $manifestPath = Join-Path $logsDir "pip_run_${Tag}_${time}.json"
     $manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
@@ -453,6 +490,7 @@ function Invoke-BenchRun {
     $rows | Format-Table -AutoSize | Out-String -Width 220 | Write-Host
     $cost = $rows | Where-Object { $_.row -eq 'cost' }
     if ($cost) { Write-Host "  cost/noise: cost_ms=$($cost.mean_ms) noise_ms=$($cost.p95_ms) valid=$($cost.valid) (frames=valid off segs, discarded=valid on segs)" -ForegroundColor Green }
+    if ($StrictInstall -and $installWarnings.Count) { throw "-StrictInstall: the game log reports Unknown command for $($installWarnings.Count) fork command line(s); the install belongs to another build. First: $($installWarnings[0])" }
     return $manifest
 }
 
@@ -463,7 +501,5 @@ try {
         Invoke-BenchRun -Run $r | Out-Null
     }
 } finally {
-    if ($Ablate) {
-        [System.IO.File]::WriteAllText($userLtx, $ltxText, $latin1)
-    }
+    if ($Ablate) { Restore-OgsrConfigBackup -State $configState }
 }
