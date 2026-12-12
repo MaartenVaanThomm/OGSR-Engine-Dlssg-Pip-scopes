@@ -20,6 +20,27 @@ def log(record='R4FREEZE ok 42 1 0 0 0 6'):
 
 
 class FreezeTests(unittest.TestCase):
+    def test_light_capture(self):
+        text = issue_fixture() + 'R4LIGHT begin 42\nR4FREEZE ok 42 1 4294967295 0 0 3\nR4LIGHT end 42\n'
+        data = archive(ordinal=4294967295, count=3)
+        result = freeze.analyze(text.splitlines(), data, light=True)
+        self.assertEqual(result['capture'], 'light')
+        self.assertNotIn('object', result)
+        self.assertNotIn('material', result)
+        with self.assertRaises(ValueError):
+            freeze.analyze(text.splitlines(), data)
+        for bad in [text.replace('begin 42', 'begin 43'), text.replace('end 42', 'end 43'),
+                    text.replace('R4LIGHT begin 42\n', ''), text + 'R4LIGHT end 42\n',
+                    text.replace('R4LIGHT begin 42\n', '').replace('R4LIGHT end 42',
+                        'R4LIGHT end 42\nR4LIGHT begin 42'),
+                    text.replace('4294967295 0 0 3', '0 0 0 3'),
+                    text.replace('4294967295 0 0 3', '4294967295 0 0 4'),
+                    text.replace('R4ISSUE legacy', 'R4ISSUE ordered', 1)]:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                freeze.analyze(bad.splitlines(), data, light=True)
+        with self.assertRaises(ValueError):
+            freeze.analyze(text.splitlines(), archive(ordinal=4294967295, count=3, frame=43), light=True)
+
     def test_valid(self):
         result = freeze.analyze(log().splitlines(), archive())
         self.assertEqual((result['frame'], result['ordinal'], result['object'], result['material']), (42, 0, 1, 3))
@@ -66,6 +87,11 @@ class FreezeTests(unittest.TestCase):
             run = subprocess.run(cmd, capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertEqual(json.loads(run.stdout)['frame'], 42)
+            lp.write_text(issue_fixture() + 'R4LIGHT begin 42\nR4FREEZE ok 42 1 4294967295 0 0 3\nR4LIGHT end 42\n', encoding='utf-8')
+            ap.write_bytes(archive(ordinal=4294967295, count=3))
+            run = subprocess.run(cmd + ['--light'], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual(json.loads(run.stdout)['capture'], 'light')
             ap.write_bytes(b'bad')
             run = subprocess.run(cmd, capture_output=True, text=True)
             self.assertNotEqual(run.returncode, 0)
