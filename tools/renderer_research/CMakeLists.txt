@@ -1,0 +1,10 @@
+cmake_minimum_required(VERSION 3.20)
+project(renderer_research LANGUAGES CXX)
+
+include(CTest)
+add_subdirectory(native12)
+foreach(component IN ITEMS fixture validation)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${component}/CMakeLists.txt")
+        add_subdirectory(${component})
+    endif()
+endforeach()
