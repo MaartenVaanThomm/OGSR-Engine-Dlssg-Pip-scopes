@@ -71,6 +71,40 @@ class FinalTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 final.analyze((sample(mode) + good).splitlines(), mode)
 
+    def test_rebind(self):
+        log = sample()
+        count = int(bank(log).split()[1])
+        for mode in ('ordered', 'compact'):
+            base = log + (bank(log) + '\n' if mode == 'compact' else '')
+            applied = count if mode == 'ordered' else count - 1
+            skipped = count - applied
+            for rebind in ('normal', 'stress'):
+                clears = applied if rebind == 'stress' else 0
+                good = f'R4BIND {count} {applied} {skipped} {clears}'
+                result = final.analyze((base + good).splitlines(), mode, rebind)
+                self.assertEqual(result['rebind'], {'mode': rebind, 'packets': count,
+                                 'groups_applied': applied, 'groups_skipped': skipped,
+                                 'stress_clears': clears})
+                bad = ['', good + '\n' + good, 'R4BIND error', good + ' extra',
+                       f'R4BIND {count + 1} {applied} {skipped} {clears}',
+                       f'R4BIND {count} {applied + 1} {skipped} {clears}',
+                       f'R4BIND {count} {applied} {skipped} {clears + 1}',
+                       f'R4BIND {count} -1 {skipped} {clears}']
+                if mode == 'ordered':
+                    bad.append(f'R4BIND {count} {count - 1} 1 {clears}')
+                else:
+                    bad.extend((f'R4BIND {count} {count} 0 {clears}',
+                                f'R4BIND {count} 0 {count} {clears}'))
+                for record in bad:
+                    with self.subTest(mode=mode, rebind=rebind, record=record), self.assertRaises(ValueError):
+                        final.analyze((base + record).splitlines(), mode, rebind)
+            with self.assertRaises(ValueError):
+                final.analyze((base + good).splitlines(), mode)
+        with self.assertRaises(ValueError):
+            final.analyze(sample('legacy').splitlines(), 'legacy', 'normal')
+        with self.assertRaises(ValueError):
+            final.analyze(sample().splitlines(), 'ordered', 'invalid')
+
     def test_cli(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / 'log'
@@ -80,6 +114,11 @@ class FinalTests(unittest.TestCase):
             run = subprocess.run(cmd, capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertEqual(json.loads(run.stdout)['mode'], 'compact')
+            count = int(bank(log).split()[1])
+            path.write_text(log + bank(log) + f'\nR4BIND {count} {count - 1} 1 {count - 1}\n', encoding='utf-8')
+            run = subprocess.run(cmd + ['--rebind', 'stress'], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual(json.loads(run.stdout)['rebind']['mode'], 'stress')
             path.write_text(log, encoding='utf-8')
             run = subprocess.run(cmd, capture_output=True, text=True)
             self.assertNotEqual(run.returncode, 0)
