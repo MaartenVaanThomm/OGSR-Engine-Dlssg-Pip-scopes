@@ -2,7 +2,7 @@
 
 **Author — GPT-6.3 Astra (Codex)** · **Preflight contributors — GPT-6.1 Terra (Codex)**, two workers covering build prerequisites and offline measurements.
 
-**Phase 0 CPU tests passed. Both indexed WARP replays passed. Review and recheck are recorded below.** The [execution plan](DX12_RESEARCH_PLAN.md) is the starting brief. Branch `dx12-research` starts at `origin/pip-dlssg` commit `9d07d8e4c`. The local worktree is `E:\Programming Projects\OGSR-dx12-research`. Planning commit `c621d2526`. The active PiP worktree remains separate. No engine changes or game runs. The [plan](DX12_RESEARCH_PLAN.md#12-december-execution-plan) records reviewer authorization.
+**Phase 0 CPU tests passed. Both indexed WARP replays and D3D12 on the RTX 3090 passed. Review and recheck are recorded below.** The [execution plan](DX12_RESEARCH_PLAN.md) is the starting brief. Branch `dx12-research` starts at `origin/pip-dlssg` commit `9d07d8e4c`. The local worktree is `E:\Programming Projects\OGSR-dx12-research`. Planning commit `c621d2526`. The active PiP worktree remains separate. No engine changes or game runs. The [plan](DX12_RESEARCH_PLAN.md#12-december-execution-plan) records reviewer authorization.
 
 ## Verified
 
@@ -81,6 +81,24 @@ The [renderer guide](renderer/README.md) contains the clean build commands and m
 | native12_replay.exe | `2656A41F18503077F8CC93CD3A1AA0122C09FD1AF8277B7C362A4EF49784371F` |
 | reference11_replay.exe | `9D735049B88EB560FB9FA53CEE527DBB031E3CFC42670F1D0AD0134071A60FFC` |
 
+## D3D12 hardware replay at `698bd4cc9`
+
+**Hardware validation — GPT-6.3 Astra (Codex)** · 12 December 2026
+
+The NVIDIA GeForce RTX 3090 (driver 617.42) completed 32 repetitions and a separate 512-repetition run with the D3D12 debug layer enabled. The longer run covered 1,024 synthetic frames and 3,072 passes. Both runs reported the six expected first-iteration skips, compared all pass readbacks and exited 0 without debug diagnostics. The Release executable and fixture matched the hashes immediately above. The fault executable SHA-256 was `A160D70689DE3E08C0FB1A9FA8FB7F5D66DED86C35F9CF0C3023E786935A0C5D`.
+
+Use the [build guide](renderer/README.md#run-the-experiment) variables and reserve the GPU before running these commands serially.
+
+```powershell
+$native = "$out/native12/Release"
+& "$native/native12_replay.exe" --fixture $fixture --hardware --repeat 32
+& "$native/native12_replay.exe" --fixture $fixture --hardware --repeat 512
+& "$native/native12_replay_faults.exe" --fixture $fixture --hardware --repeat 1 --test-execute-skipped
+& "$native/native12_replay_faults.exe" --fixture $fixture --hardware --repeat 1 --test-alias-pip
+```
+
+Both fault commands must exit 1. Submitting the skipped draw caused a pass 1 pixel mismatch. Aliasing PiP destroyed retained main colour. The [temporary colour mutation](renderer/README.md#diagnose-a-failure) on the normal executable with `--hardware --repeat 1` also failed in pass 1. All three diagnostics identified frame 0, pixel (8,16). No game, D3D11 hardware comparison, real shader replay or timing was involved.
+
 ## Resume
 
-The synthetic correctness work is complete for this profile. Follow the [autotest plan](DX12_RESEARCH_PLAN.md#renderer-autotests) after the PiP baseline is accepted. Reserve the game and hardware with the PiP owner, pin the harness and build inputs, then qualify stationary D3D11 A/A before comparing renderers. Real scene capture, backend choice, hardware parity and performance remain open. No R4 hooks or game runs in this phase.
+The synthetic correctness work is complete for this profile. Follow the [autotest plan](DX12_RESEARCH_PLAN.md#renderer-autotests) after the PiP baseline is accepted. Reserve the game and hardware with the PiP owner, pin the harness and build inputs, then qualify stationary D3D11 A/A before comparing renderers. Real scene capture, backend choice, cross-API hardware parity and performance remain open. No R4 hooks or game runs in this phase.

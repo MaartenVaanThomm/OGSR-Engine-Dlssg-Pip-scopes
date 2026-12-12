@@ -36,3 +36,4 @@ All rows below used Codex. Astra means GPT-6.3 Astra (`gpt-6.3-astra`, medium), 
 | `22f5e601e` | Terra low | Gated native12 fence tests on BUILD_TESTING and checked both configurations |
 | Review of `ddcbfaa53` and guides | Sol low | Found two missing fence precedence cases and an overbroad fatal-exit statement. Astra clarified the guide. |
 | `59a028d0d` | Terra low | Added event success with incomplete work and confirmed removal at the target fence value |
+| Hardware check of `698bd4cc9` | Astra | Ran RTX 3090 D3D12 replay, extended repetition and three negative controls. Recorded commands, hashes and limits. |

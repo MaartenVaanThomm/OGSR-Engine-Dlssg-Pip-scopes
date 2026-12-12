@@ -30,6 +30,8 @@ foreach ($api in 'reference11','native12') {
 
 Check that both executables report WARP and debug validation, skip the unsupported material and complete both frames per repetition. Keep stdout, stderr, exit status, revision and hashes together. A hash identifies the specific build or fixture bytes. Rebuilding or converting line endings can change it.
 
+For a hardware check, use the [RTX 3090 replay procedure](../DX12_CHECKPOINT.md#d3d12-hardware-replay-at-698bd4cc9). The native executable selects the first eligible hardware adapter. Verify the printed name on multi-GPU systems. D3D11 still uses WARP. Each pass waits for readback, so elapsed time includes forced synchronization and CPU validation.
+
 ## Follow one frame
 
 ```text
