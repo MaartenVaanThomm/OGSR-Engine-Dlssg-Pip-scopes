@@ -24,6 +24,12 @@ class OccupancyTests(unittest.TestCase):
             with self.subTest(rows=rows), self.assertRaises(ValueError):
                 o.intervals(rows, 5, 25)
 
+    def test_leading_idle(self):
+        runs = [(2, 1, 1), (30, 1, 0)]
+        self.assertEqual(o.intervals([(0, 1, 0)] + runs, 5, 25), [(2, 30, 1)])
+        with self.assertRaisesRegex(ValueError, 'idle without preceding running'):
+            o.intervals([(0, 1, 0), (1, 1, 0)] + runs, 5, 25)
+
     def test_schedule_validation(self):
         def data(times, adapters=None):
             stream = io.StringIO(newline='')

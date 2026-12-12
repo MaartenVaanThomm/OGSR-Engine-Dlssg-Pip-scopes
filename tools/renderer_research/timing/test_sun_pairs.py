@@ -85,4 +85,3 @@ class SyntheticDetailTests(unittest.TestCase):
             path.write_text(path.read_text(encoding='utf-8').replace(' inline ', ' draw ', 1), encoding='utf-8')
             with self.assertRaises(ValueError):
                 sun_pairs.analyze(root, 'cpu-detail')
-

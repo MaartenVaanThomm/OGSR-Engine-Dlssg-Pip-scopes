@@ -84,7 +84,7 @@ def intervals(rows, start, end):
     require(rows[0][0] < start and rows[-1][0] > end, 'missing bracketing schedule data')
     result = []
     running = None
-    for t, context, state in rows:
+    for index, (t, context, state) in enumerate(rows):
         require(state in (0, 1), 'ambiguous local state')
         if state == 1:
             require(running is None, 'overlapping running states')
@@ -95,7 +95,7 @@ def intervals(rows, start, end):
             running = None
         else:
             # A leading idle marks a boundary; further idles are ambiguous.
-            require(not result, 'idle without preceding running')
+            require(index == 0, 'idle without preceding running')
     require(running is None or running[0] > end, 'unclosed running state')
     require(result and result[0][0] < start and result[-1][1] > end, 'missing paired bracketing data')
     return result
@@ -156,4 +156,3 @@ def main():
 
 if __name__ == '__main__':
     sys.exit(main())
-
