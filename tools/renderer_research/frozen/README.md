@@ -106,3 +106,77 @@ the latter. D3D11 also supports both faults, with exact comparisons only.
 The [history helper](history.h) reflects the active VS constant buffer and
 changes a local copy. It rejects missing or already identical transforms.
 Neither switch writes to the archive.
+
+## Consecutive draws and the PiP scene
+
+Use the stationary switches above. Add `-r4_freeze_pip` for the PiP static
+graph (view 0). The default is main static (view 1). The ordinal counts
+issued calls including unsupported ones. Set `OGSR_FREEZE_COUNT` to 1–8.
+For 2, the bridge writes the requested file and then appends `.1` to that
+path for the next submission. Use a fresh directory. An error can leave
+a valid prefix, so qualify the entire requested range against the log before
+using any files as evidence.
+
+~~~powershell
+python -B tools/renderer_research/overlap/freeze.py game.log draw.bin --pip --next draw.bin.1
+if ($LASTEXITCODE) { throw 'range did not qualify' }
+~~~
+
+Under the [shared test lock](../../../docs/DX12_RESEARCH_PLAN.md), run
+`frozen11.exe draw.bin --next draw.bin.1` and the same command with
+`frozen12.exe`. Repeat `--next` in original order for longer ranges.
+Check both full transcripts. Each device seeds its outputs once. D3D11
+clears context bindings between submissions while retaining the textures.
+D3D12 copies each intermediate to readback, transitions the targets back,
+retires the list and reuses the same textures. Neither path promises
+production throughput. All input archives are resident in host memory.
+
+`--skip-draw` omits only the last submission. Require a real image
+difference there. Reversing the paths must fail sequence validation.
+[Decision 0014](../../../docs/renderer/decisions/0014-draw-continuity.md)
+defines how the stationary main-view run treats inherited rounding.
+
+## Post-temporal lens
+
+The lens is drawn on the main view after temporal processing. Its GS is
+separate from static PiP scene geometry. Add `-r4_freeze_lens` to the base
+capture switches and set the count to one. Do not combine with lighting or
+PiP selection. The ordinal now counts indexed draws with a geometry shader
+bound inside the sorted scope pass. The archive uses view 1 and reserved
+ordinal 4294967294. Compare the GS byte count in the log against each
+replay. Expect a display-sized colour output without a depth attachment.
+A captured input from the earlier PiP pass is still an external input.
+
+For the direct tonemap path, add `-r4_freeze_link` alongside lens selection.
+The bridge writes `.source` first (PiP, ordinal 4294967293) and retains the
+identity of the output texture until the selected main-view draw. Its PS must
+bind that texture in exactly one slot. Validate with the selected ordinal,
+for example for the second GS draw:
+
+~~~powershell
+python -B tools/renderer_research/overlap/freeze.py game.log draw.bin --lens 1 --source draw.bin.source
+~~~
+
+Supply the reported slot to each executable with
+`draw.bin --source draw.bin.source --slot N`. The two archives must have
+the same frame. The producer's expected output must match the consumer's
+captured input byte for byte. This catches intervening writes, including
+possible PiP bullet rendering. Replay the producer, compare its outputs and
+sample its actual texture on the same device. D3D12 transitions that texture
+from render target to pixel shader resource. The producer readback is never
+uploaded as the lens input. Check sensitivity with `--poison-source`, which
+clears the retained texture to magenta after comparing the producer, and
+separately with `--skip-draw`, which omits the lens draw. A matching image
+after poisoning cannot demonstrate the dependency.
+
+## Camera motion
+
+With the base switches, use `-r4_freeze_motion` alone as the selection mode,
+count 1 and a replay that actually moves the camera. The legacy stationary
+switch supplies the marker and offset only. The
+[motion validator](../overlap/MOTION.md) checks two pairs of ledgers. Keep
+the original IMR and all four archives together outside Git. Replay each
+archive separately in strict mode. Test the main view with
+`--current-as-history` too. A changed input matrix alone cannot establish
+that the shader used it. Inspect the velocity image differences. Never
+qualify these frames with the stationary switch on frozen12.
