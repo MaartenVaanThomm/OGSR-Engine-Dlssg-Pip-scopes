@@ -1,3 +1,4 @@
+#include "fence_wait.h"
 #include <windows.h>
 #include <d3d12.h>
 #include <d3d12sdklayers.h>
@@ -159,12 +160,7 @@ void run(bool warp, unsigned repeat) {
         ID3D12CommandList* lists[] = {list.Get()};
         queue->ExecuteCommandLists(1, lists);
         const UINT64 value = static_cast<UINT64>(frame) + 1;
-        check(queue->Signal(fence.Get(), value), "Signal fence");
-        if (fence->GetCompletedValue() < value) {
-            check(fence->SetEventOnCompletion(value, event.value), "SetEventOnCompletion");
-            if (WaitForSingleObject(event.value, INFINITE) != WAIT_OBJECT_0) throw std::runtime_error("Fence wait failed");
-        }
-        check(device->GetDeviceRemovedReason(), "Device removed");
+        native12::retire(queue.Get(), fence.Get(), device.Get(), event.value, value);
         validation(info.Get());
         void* mapped = nullptr;
         D3D12_RANGE read_range{static_cast<SIZE_T>(footprint.Offset), static_cast<SIZE_T>(total)};
