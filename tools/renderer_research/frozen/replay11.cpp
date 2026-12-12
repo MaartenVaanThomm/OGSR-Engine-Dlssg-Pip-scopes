@@ -96,16 +96,18 @@ Counts compare(ID3D11Device* d, ID3D11DeviceContext* c, ID3D11Texture2D* source,
     a.Usage=D3D11_USAGE_STAGING; a.BindFlags=0; a.CPUAccessFlags=D3D11_CPU_ACCESS_READ; a.MiscFlags=0;
     ComPtr<ID3D11Texture2D> staging; check(d->CreateTexture2D(&a,nullptr,&staging),"Create staging texture"); c->CopyResource(staging.Get(),source);
     Counts counts; counts.hasColour = a.Format == DXGI_FORMAT_R16G16B16A16_FLOAT;
+    frozen::ColourDump dump(counts.hasColour);
     for(UINT slice=0;slice<a.ArraySize;++slice) for(UINT mip=0;mip<a.MipLevels;++mip) {
         UINT i=D3D11CalcSubresource(mip,slice,a.MipLevels); auto l=layout(a.Format,std::max(1u,a.Width>>mip),std::max(1u,a.Height>>mip));
         require(!l.bc, "block-compressed output cannot be counted as pixels");
         D3D11_MAPPED_SUBRESOURCE map{}; check(c->Map(staging.Get(),i,D3D11_MAP_READ,0,&map),"Map output");
         if (map.RowPitch<l.row) { c->Unmap(staging.Get(),i); throw std::runtime_error("mapped row too short"); }
         for(size_t y=0;y<l.rows;++y) { auto p=static_cast<const unsigned char*>(map.pData)+y*map.RowPitch; auto initial=before.data[i].data()+y*l.row; auto expected=after.data[i].data()+y*l.row;
-            for(size_t x=0;x<l.row;x+=l.unit) { if(counts.hasColour) { const auto px=x/l.unit; const bool inside=!draw.raster.ScissorEnable || (static_cast<int64_t>(px)>=draw.scissor.left && static_cast<int64_t>(px)<draw.scissor.right && static_cast<int64_t>(y)>=draw.scissor.top && static_cast<int64_t>(y)<draw.scissor.bottom); counts.colour.add(p+x,expected+x,initial+x,i,px,y,inside); } if(std::memcmp(initial+x,expected+x,l.unit)) ++counts.originalChanged; if(std::memcmp(p+x,initial+x,l.unit)) ++counts.changed; for(size_t k=0;k<l.unit;++k) if(p[x+k]!=expected[x+k]) ++counts.mismatch; }
+            for(size_t x=0;x<l.row;x+=l.unit) { if(counts.hasColour) { const auto px=x/l.unit; const bool inside=!draw.raster.ScissorEnable || (static_cast<int64_t>(px)>=draw.scissor.left && static_cast<int64_t>(px)<draw.scissor.right && static_cast<int64_t>(y)>=draw.scissor.top && static_cast<int64_t>(y)<draw.scissor.bottom); counts.colour.add(p+x,expected+x,initial+x,i,px,y,inside); dump.add(p+x,expected+x); } if(std::memcmp(initial+x,expected+x,l.unit)) ++counts.originalChanged; if(std::memcmp(p+x,initial+x,l.unit)) ++counts.changed; for(size_t k=0;k<l.unit;++k) if(p[x+k]!=expected[x+k]) ++counts.mismatch; }
         }
         c->Unmap(staging.Get(),i);
     }
+    dump.finish();
     return counts;
 }
 void debug(ID3D11InfoQueue* q) {

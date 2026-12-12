@@ -4,8 +4,64 @@
 #include <cstring>
 #include <iomanip>
 #include <iostream>
+#include <array>
+#include <filesystem>
+#include <stdexcept>
+#include <string>
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
 
 namespace frozen {
+// One bounded buffer per output; the file is finalized before numerical gates run.
+class ColourDump {
+    HANDLE file_ = INVALID_HANDLE_VALUE;
+    std::array<unsigned char, 65536> buffer_{};
+    size_t used_ = 0;
+    inline static size_t next_ = 0;
+    void flush() {
+        if (!used_) return;
+        DWORD written = 0;
+        if (!WriteFile(file_, buffer_.data(), static_cast<DWORD>(used_), &written, nullptr) || written != used_)
+            throw std::runtime_error("colour dump write failed");
+        used_ = 0;
+    }
+public:
+    explicit ColourDump(bool enabled) {
+        if (!enabled) return;
+        const DWORD length = GetEnvironmentVariableW(L"OGSR_COLOUR_DUMP_BASE", nullptr, 0);
+        if (!length) {
+            if (GetLastError() == ERROR_ENVVAR_NOT_FOUND) return;
+            throw std::runtime_error("invalid OGSR_COLOUR_DUMP_BASE");
+        }
+        std::wstring base(length, L'\0');
+        const DWORD copied = GetEnvironmentVariableW(L"OGSR_COLOUR_DUMP_BASE", base.data(), length);
+        if (!copied || copied >= length) throw std::runtime_error("invalid OGSR_COLOUR_DUMP_BASE");
+        base.resize(copied);
+        if (!std::filesystem::path(base).is_absolute()) throw std::runtime_error("OGSR_COLOUR_DUMP_BASE must be absolute");
+        const auto path = base + L"." + std::to_wstring(next_++) + L".bin";
+        file_ = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file_ == INVALID_HANDLE_VALUE) throw std::runtime_error("cannot create colour dump (file may already exist)");
+    }
+    ColourDump(const ColourDump&) = delete;
+    ColourDump& operator=(const ColourDump&) = delete;
+    ~ColourDump() { if (file_ != INVALID_HANDLE_VALUE) CloseHandle(file_); }
+    void add(const unsigned char* actual, const unsigned char* expected) {
+        if (file_ == INVALID_HANDLE_VALUE) return;
+        std::memcpy(buffer_.data() + used_, actual, 8);
+        std::memcpy(buffer_.data() + used_ + 8, expected, 8);
+        used_ += 16;
+        if (used_ == buffer_.size()) flush();
+    }
+    void finish() {
+        if (file_ == INVALID_HANDLE_VALUE) return;
+        flush();
+        const BOOL ok = CloseHandle(file_);
+        file_ = INVALID_HANDLE_VALUE;
+        if (!ok) throw std::runtime_error("colour dump close failed");
+    }
+};
 struct ColourChannel {
     size_t nonfinite{}, maxUlp{}, subresource{}, x{}, y{};
     double maxAbs{}, sumSquares{}, actual{}, expected{};

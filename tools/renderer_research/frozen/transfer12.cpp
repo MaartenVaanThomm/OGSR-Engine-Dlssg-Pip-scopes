@@ -194,6 +194,7 @@ void Transfers::compare(bool stationaryVelocity, std::vector<unsigned char>* pre
         VelocityStats velocityStats;
         ColourStats colourStats;
         const bool colour = out.before.desc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT;
+        ColourDump dump(colour);
         const size_t unit = out.before.desc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT ? 8 : 4;
         for (size_t i = 0; i < base; ++i)
             for (size_t y = 0; y < out.rows[i]; ++y)
@@ -210,6 +211,7 @@ void Transfers::compare(bool stationaryVelocity, std::vector<unsigned char>* pre
                             (int64_t(px) >= linkedColour->scissor.left && int64_t(px) < linkedColour->scissor.right &&
                              int64_t(y) >= linkedColour->scissor.top && int64_t(y) < linkedColour->scissor.bottom);
                         colourStats.add(row + x, expected + x, initial + x, i, px, y, inside);
+                        dump.add(row + x, expected + x);
                     }
                     if (velocity)
                     {
@@ -235,6 +237,7 @@ void Transfers::compare(bool stationaryVelocity, std::vector<unsigned char>* pre
                     changed += differs;
                 }
             }
+        dump.finish();
         D3D12_RANGE noWrite{0, 0}; out.buffer->Unmap(0, &noWrite);
         std::cout << out.name << ": changed pixels=" << changed << " mismatched bytes=" << mismatch << '\n';
         if (colour) colourStats.print();
