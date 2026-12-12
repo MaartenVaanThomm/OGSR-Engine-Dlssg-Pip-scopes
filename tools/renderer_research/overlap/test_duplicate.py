@@ -58,6 +58,18 @@ class DuplicateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.check(fixture(SPLIT.replace('R4PROBE vs 42 100 0 0\n', '')), 'split')
 
+    def test_age(self):
+        names = 'live early live2 ps live3 t0 t2 live4'.split()
+        rows = ['R4ABSENT t1 42', 'R4ABSENT t3 42', 'R4ABSENT t4 42']
+        rows += [f'R4PROBE {name} 42 100 0 0' for name in names]
+        report = self.check(fixture('\n'.join(rows)), 'age')
+        self.assertEqual(report['absent'], ['t1', 't3', 't4'])
+        self.assertTrue(report['controls_exact'])
+        for bad in (rows[1:], rows + rows[:1], rows[:-1], [rows[0] + '0'] + rows[1:],
+                    rows + ['R4ABSENT early 42'], rows + ['R4ABSENT t0 42']):
+            with self.assertRaises(ValueError):
+                self.check(fixture('\n'.join(bad)), 'age')
+
     def test_reject_invalid(self):
         good = fixture()
         for bad, mode in [
