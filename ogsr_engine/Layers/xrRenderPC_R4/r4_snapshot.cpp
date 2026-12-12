@@ -32,7 +32,6 @@ struct Bindings
 };
 struct Snapshot
 {
-    Bindings bindings; // Used directly in control mode.
     unsigned bindingIndex;
     Fmatrix matrices[6];
     unsigned stride, topology, baseV, startI, count, vertexCount, vbBytes, ibBytes;
@@ -43,7 +42,7 @@ struct Snapshot
 struct Context
 {
     std::vector<Snapshot> snapshots;
-    std::vector<Bindings> bindings;
+    std::vector<Bindings> bindings; // Owns retained references until this context is reset.
     unsigned naiveRefs = 0;
 };
 std::array<std::unique_ptr<Context>, R__NUM_CONTEXTS> contexts;
@@ -145,11 +144,13 @@ unsigned capture(const CBackend& backend, ID3D11Buffer* vb, ID3D11Buffer* ib,
         }
         s.bindingIndex = static_cast<unsigned>(bank->bindings.size() - 1);
     } else {
-        auto& b = s.bindings;
+        Bindings b;
         b.vb = vb; b.ib = ib; b.layout = backend.m_pInputLayout;
         b.vs = vs; b.ps = ps; b.gs = gs;
         for (unsigned i = 0; i != 4; ++i) b.rt[i] = backend.get_RT(i);
         b.dsv = backend.get_ZB();
+        bank->bindings.push_back(std::move(b));
+        s.bindingIndex = static_cast<unsigned>(bank->bindings.size() - 1);
     }
     s.matrices[0] = backend.xforms.m_w; s.matrices[1] = backend.xforms.m_v; s.matrices[2] = backend.xforms.m_p;
     if (!shadow) {
@@ -196,7 +197,7 @@ void emit(unsigned handle, unsigned object, unsigned material, unsigned passInde
         return;
     }
     const auto& s = contexts[ctx]->snapshots[slot - 1];
-    const auto& b = compactEnabled() ? contexts[ctx]->bindings[s.bindingIndex] : s.bindings;
+    const auto& b = contexts[ctx]->bindings[s.bindingIndex];
     const unsigned vb = objectId(b.vb.Get()), ib = objectId(b.ib.Get()), layout = objectId(b.layout.Get());
     const unsigned vs = objectId(b.vs.Get()), ps = objectId(b.ps.Get()), gs = objectId(b.gs.Get());
     unsigned rt[4];
