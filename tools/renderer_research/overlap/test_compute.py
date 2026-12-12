@@ -76,3 +76,12 @@ class ComputeTest(unittest.TestCase):
         ref['pip']['submitted'].pop()
         with self.assertRaises(ValueError):
             compute.classify(self.data, ref, '\n'.join(self.lines))
+
+    def test_indirect(self):
+        pix = [line.replace('BIN', 'PIX') for line in self.lines[-10:]]
+        full = self.lines + pix
+        compute.classify(self.data, None, compute.pixels('\n'.join(full), 257))
+        for bad in [full[:-1], full + pix[:1], self.lines + pix[::-1],
+                    full[:-1] + ['PIX 4 main 1 1']]:
+            with self.assertRaises(ValueError):
+                compute.pixels('\n'.join(bad), 257)

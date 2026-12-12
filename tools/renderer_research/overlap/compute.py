@@ -117,6 +117,19 @@ def classify(data, reference, text):
     return result
 
 
+def pixels(text, count):
+    """Match the independent indexed raster output to every ordered bin."""
+    lines = text.splitlines()
+    bins = 2 * ((count + 63) // 64)
+    if len(lines) != 1 + count + 2 * bins:
+        raise ValueError('missing or extra indirect records')
+    for command, pixel in zip(lines[1 + count:-bins], lines[-bins:]):
+        if pixel.split() != ['PIX', *command.split()[1:]]:
+            raise ValueError('indexed pixels differ from bin')
+    # classify() separately checks masks and bins against the CPU oracle.
+    return '\n'.join(lines[:-bins])
+
+
 def swapped(text):
     """Require a normal-profile failure and exact inverted-camera agreement."""
     data = controls()
@@ -135,6 +148,7 @@ def swapped(text):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mask', type=Path, nargs='?')
+    parser.add_argument('--indirect', action='store_true')
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--capture', type=Path)
     mode.add_argument('--swapped', action='store_true')
@@ -150,6 +164,8 @@ def main():
     data, reference = pinned(args.capture) if args.capture else (controls(), None)
     raw = args.mask.read_bytes()
     text = raw.decode('ascii')
+    if args.indirect:
+        text = pixels(text, len(data['candidates']))
     report = swapped(text) if args.swapped else classify(data, reference, text)
     print(json.dumps(dict(mask_sha256=digest(raw), **report), indent=2))
 
