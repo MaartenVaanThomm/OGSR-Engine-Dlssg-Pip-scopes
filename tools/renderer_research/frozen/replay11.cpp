@@ -3,6 +3,7 @@
 #endif
 #include "format.h"
 #include "history.h"
+#include "colour.h"
 #include <d3d11.h>
 #include <d3d11sdklayers.h>
 #include <wrl/client.h>
@@ -87,21 +88,21 @@ void stage(ID3D11Device* d, ID3D11DeviceContext* c, const frozen::Stage& s, int 
     for (const auto& x:s.resources) { require(x.slot<D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT,"resource slot out of range"); ComPtr<ID3D11Texture2D> t; if(which==1 && x.slot==overrideSlot) t=overrideTexture; else t=texture(d,x.texture,D3D11_BIND_SHADER_RESOURCE); ComPtr<ID3D11ShaderResourceView> v; check(d->CreateShaderResourceView(t.Get(),&x.view,&v),"CreateShaderResourceView"); ID3D11ShaderResourceView* p=v.Get(); if(which==0)c->VSSetShaderResources(x.slot,1,&p); else if(which==1)c->PSSetShaderResources(x.slot,1,&p); else c->GSSetShaderResources(x.slot,1,&p); }
     for (const auto& x:s.samplers) { require(x.slot<D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT,"sampler slot out of range"); ComPtr<ID3D11SamplerState> v; check(d->CreateSamplerState(&x.desc,&v),"CreateSamplerState"); ID3D11SamplerState* p=v.Get(); if(which==0)c->VSSetSamplers(x.slot,1,&p); else if(which==1)c->PSSetSamplers(x.slot,1,&p); else c->GSSetSamplers(x.slot,1,&p); }
 }
-struct Counts { size_t changed=0, mismatch=0; };
+struct Counts { size_t changed=0, mismatch=0; frozen::ColourStats colour; bool hasColour=false; };
 Counts compare(ID3D11Device* d, ID3D11DeviceContext* c, ID3D11Texture2D* source, const frozen::Texture& before, const frozen::Texture& after) {
     validate(before); validate(after);
     auto a=before.desc, b=after.desc;
     require(a.Width==b.Width && a.Height==b.Height && a.MipLevels==b.MipLevels && a.ArraySize==b.ArraySize && a.Format==b.Format && a.SampleDesc.Count==b.SampleDesc.Count && a.SampleDesc.Quality==b.SampleDesc.Quality, "output descriptors differ");
     a.Usage=D3D11_USAGE_STAGING; a.BindFlags=0; a.CPUAccessFlags=D3D11_CPU_ACCESS_READ; a.MiscFlags=0;
     ComPtr<ID3D11Texture2D> staging; check(d->CreateTexture2D(&a,nullptr,&staging),"Create staging texture"); c->CopyResource(staging.Get(),source);
-    Counts counts;
+    Counts counts; counts.hasColour = a.Format == DXGI_FORMAT_R16G16B16A16_FLOAT;
     for(UINT slice=0;slice<a.ArraySize;++slice) for(UINT mip=0;mip<a.MipLevels;++mip) {
         UINT i=D3D11CalcSubresource(mip,slice,a.MipLevels); auto l=layout(a.Format,std::max(1u,a.Width>>mip),std::max(1u,a.Height>>mip));
         require(!l.bc, "block-compressed output cannot be counted as pixels");
         D3D11_MAPPED_SUBRESOURCE map{}; check(c->Map(staging.Get(),i,D3D11_MAP_READ,0,&map),"Map output");
         if (map.RowPitch<l.row) { c->Unmap(staging.Get(),i); throw std::runtime_error("mapped row too short"); }
         for(size_t y=0;y<l.rows;++y) { auto p=static_cast<const unsigned char*>(map.pData)+y*map.RowPitch; auto initial=before.data[i].data()+y*l.row; auto expected=after.data[i].data()+y*l.row;
-            for(size_t x=0;x<l.row;x+=l.unit) { if(std::memcmp(p+x,initial+x,l.unit)) ++counts.changed; for(size_t k=0;k<l.unit;++k) if(p[x+k]!=expected[x+k]) ++counts.mismatch; }
+            for(size_t x=0;x<l.row;x+=l.unit) { if(counts.hasColour) counts.colour.add(p+x,expected+x,initial+x,i,x/l.unit,y); if(std::memcmp(p+x,initial+x,l.unit)) ++counts.changed; for(size_t k=0;k<l.unit;++k) if(p[x+k]!=expected[x+k]) ++counts.mismatch; }
         }
         c->Unmap(staging.Get(),i);
     }
@@ -182,8 +183,8 @@ void run(const frozen::Draw& draw, bool skip, ID3D11Device* d, ID3D11DeviceConte
     c->OMSetRenderTargets(static_cast<UINT>(raw.size()),raw.data(),dv.Get()); if(!skip)c->DrawIndexed(draw.count,draw.start,draw.base);
     c->OMSetRenderTargets(0,nullptr,nullptr);
     size_t changed=0, mismatch=0;
-    for(size_t i=0;i<outputs.targets.size();++i) { auto n=compare(d,c,outputs.targets[i].Get(),draw.targets[i].before,draw.targets[i].after); std::cout << "target " << i << ": changed pixels " << n.changed << ", mismatched bytes " << n.mismatch << '\n'; changed+=n.changed; mismatch+=n.mismatch; }
-    if(outputs.depth) { auto n=compare(d,c,outputs.depth.Get(),draw.depthBefore,draw.depthAfter); std::cout << "depth: changed pixels " << n.changed << ", mismatched bytes " << n.mismatch << '\n'; changed+=n.changed; mismatch+=n.mismatch; }
+    for(size_t i=0;i<outputs.targets.size();++i) { auto n=compare(d,c,outputs.targets[i].Get(),draw.targets[i].before,draw.targets[i].after); std::cout << "target " << i << ": changed pixels " << n.changed << ", mismatched bytes " << n.mismatch << '\n'; if(n.hasColour) n.colour.print(); changed+=n.changed; mismatch+=n.mismatch; }
+    if(outputs.depth) { auto n=compare(d,c,outputs.depth.Get(),draw.depthBefore,draw.depthAfter); std::cout << "depth: changed pixels " << n.changed << ", mismatched bytes " << n.mismatch << '\n'; if(n.hasColour) n.colour.print(); changed+=n.changed; mismatch+=n.mismatch; }
     require(changed!=0,"no output pixels changed"); require(mismatch==0,"output mismatch");
 }
 }

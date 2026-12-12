@@ -1,3 +1,4 @@
+#include "colour.h"
 #include "transfer12.h"
 #include "depth_planes.h"
 #include "velocity.h"
@@ -190,6 +191,8 @@ void Transfers::compare(bool stationaryVelocity, std::vector<unsigned char>* pre
         const bool ds = depth(out.before.desc.Format);
         const bool velocity = out.before.desc.Format == DXGI_FORMAT_R16G16_FLOAT;
         VelocityStats velocityStats;
+        ColourStats colourStats;
+        const bool colour = out.before.desc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT;
         const size_t unit = out.before.desc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT ? 8 : 4;
         for (size_t i = 0; i < base; ++i)
             for (size_t y = 0; y < out.rows[i]; ++y)
@@ -200,6 +203,7 @@ void Transfers::compare(bool stationaryVelocity, std::vector<unsigned char>* pre
                 const auto* expected = out.after.data[i].data() + y * size_t(out.rowBytes[i]);
                 for (size_t x = 0; x < out.rowBytes[i]; x += unit)
                 {
+                    if (colour) colourStats.add(row + x, expected + x, initial + x, i, x / unit, y);
                     if (velocity)
                     {
                         const auto mip = i % out.before.desc.MipLevels;
@@ -226,6 +230,7 @@ void Transfers::compare(bool stationaryVelocity, std::vector<unsigned char>* pre
             }
         D3D12_RANGE noWrite{0, 0}; out.buffer->Unmap(0, &noWrite);
         std::cout << out.name << ": changed pixels=" << changed << " mismatched bytes=" << mismatch << '\n';
+        if (colour) colourStats.print();
         if (velocity)
         {
             const auto& v = velocityStats;

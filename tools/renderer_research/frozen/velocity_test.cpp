@@ -1,4 +1,5 @@
 #include "velocity.h"
+#include "colour.h"
 #include <stdexcept>
 #include <cmath>
 #include <limits>
@@ -82,5 +83,26 @@ int main()
     CHECK(continuity.aboveThreshold == 1);
     continuity.add(nan, nan, 0, 0, 0, 2, 2, false, nan, nan);
     CHECK(continuity.nonfinite == 1 && continuity.unchangedMismatch == 3);
+
+    const unsigned char zero4[8] = {};
+    const unsigned char colourActual[8] = {1, 0x3c, 0, 0x80, 1, 0, 0, 0x40};
+    const unsigned char colourExpected[8] = {0, 0x3c, 0, 0, 0, 0, 0, 0x3c};
+    ColourStats colours;
+    colours.add(colourActual, colourExpected, colourExpected, 3, 5, 7);
+    CHECK(colours.pixels == 1 && colours.differing == 1 && colours.unchangedMismatch == 1);
+    CHECK(colours.channel[0].maxUlp == 1 && colours.channel[1].maxUlp == 0);
+    CHECK(colours.channel[2].maxAbs == std::ldexp(1.0, -24));
+    CHECK(colours.channel[3].maxAbs == 1 && colours.channel[3].sumSquares == 1);
+    CHECK(colours.channel[3].subresource == 3 && colours.channel[3].x == 5 && colours.channel[3].y == 7);
+    colours.add(zero4, zero4, colourExpected, 0, 0, 0);
+    CHECK(colours.differing == 1 && colours.unchangedMismatch == 1 && colours.pixels == 2);
+    const unsigned char nonfinite4[8] = {0, 0x7e, 0, 0x7c, 0, 0, 0, 0};
+    colours.add(nonfinite4, nonfinite4, nonfinite4, 0, 1, 0);
+    CHECK(colours.channel[0].nonfinite == 1 && colours.channel[1].nonfinite == 1);
+    CHECK(std::isinf(colours.channel[0].maxAbs) && colours.channel[0].x == 1);
+    const unsigned char opposite[8] = {1, 0x80, 0, 0, 0, 0, 0, 0};
+    const unsigned char positive[8] = {1, 0, 0, 0, 0, 0, 0, 0};
+    ColourStats signs; signs.add(opposite, positive, zero4, 0, 0, 0);
+    CHECK(signs.channel[0].maxUlp == 2 && signs.unchangedMismatch == 0);
 
 }
