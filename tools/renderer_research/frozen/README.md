@@ -1,7 +1,7 @@
 # Frozen draw tools
 
 These tools isolate one real R4 main-view indexed submission. See the
-[Phase 3 experiment](../../../docs/renderer/PHASE_3.md) for the comparison rule.
+[Phase 3 experiment](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/cd3c4f40f/docs/renderer/PHASE_3.md) for the comparison rule.
 They run offscreen. Neither executable launches the game.
 
 ## Produce a local archive
@@ -48,14 +48,15 @@ inspect the per-output counts. The negative control must show differing
 bytes on the same outputs that changed during normal replay.
 
 ~~~powershell
-& "$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1" -Owner 'OGSR R5 / single draw' -WaitSeconds 600 -Run {
-    if (Get-Process xrEngine,frozen11,frozen12 -ErrorAction SilentlyContinue) { throw 'Renderer already running' }
-    foreach ($api in 11,12) {
+foreach ($api in 11,12) {
+    foreach ($skip in $false,$true) {
         $exe = "$b/frozen/Release/frozen$api.exe"
-        & $exe $archive
-        if ($LASTEXITCODE) { throw "Replay failed on $api" }
-        & $exe $archive --skip-draw
-        if ($LASTEXITCODE -ne 1) { throw "Unexpected fault exit on $api" }
+        $options = @(if ($skip) { '--skip-draw' })
+        & "$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1" -Owner "OGSR R5 / frozen$api" -WaitSeconds 600 -Run {
+            if (Get-Process xrEngine,frozen11,frozen12 -ErrorAction SilentlyContinue) { throw 'Renderer already running' }
+            & $exe $archive @options
+            if ($LASTEXITCODE -ne [int]$skip) { throw "Unexpected exit on $api" }
+        }
     }
 }
 ~~~
@@ -98,7 +99,7 @@ for this operation outside the static graph. Validate the R4LIGHT pair and
 the original legacy ledger. Run both replays in exact mode.
 
 For the stationary main G-buffer only, frozen12 accepts
-`--stationary-velocity`. This is a separate [numerical test](../../../docs/renderer/decisions/0013-frozen-motion.md).
+`--stationary-velocity`. This is a separate [numerical test](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/cd3c4f40f/docs/renderer/decisions/0013-frozen-motion.md).
 Keep the exact run and its failure transcript too. Compare the same input
 again with `--skip-draw`, then with `--current-as-history`. Both fault runs must
 fail on output differences. Check the applied matrix offsets before counting

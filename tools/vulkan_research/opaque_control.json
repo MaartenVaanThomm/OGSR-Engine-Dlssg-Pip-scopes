@@ -1,0 +1,43 @@
+{
+  "issue": {
+    "archive_sha256": "c35bc355f3c548613e815c4dfb9514f890f860d23665aa0061f7b5b7b2d31932",
+    "frame": 680,
+    "view": 1,
+    "ordinal": 0,
+    "object": 1,
+    "material": 1,
+    "issue_args": {
+      "pass_index": 0,
+      "base": 51659,
+      "start": 496878,
+      "count": 339,
+      "shadow": 0
+    }
+  },
+  "transcripts": {
+    "draw": [
+      "target 0: changed pixels 1005924, mismatched bytes 0",
+      "target 1: changed pixels 1005924, mismatched bytes 0",
+      "target 2: changed pixels 1005620, mismatched bytes 0",
+      "target 3: changed pixels 0, mismatched bytes 0",
+      "depth: changed pixels 1005924, mismatched bytes 0"
+    ],
+    "skip-draw": [
+      "target 0: changed pixels 0, mismatched bytes 8035820",
+      "target 1: changed pixels 0, mismatched bytes 4023682",
+      "target 2: changed pixels 0, mismatched bytes 2238463",
+      "target 3: changed pixels 0, mismatched bytes 0",
+      "depth: changed pixels 0, mismatched bytes 4015811",
+      "replay failed: no output pixels changed"
+    ],
+    "current-as-history": [
+      "current-as-history applied: VS slot 0, m_WVP offset 0, m_WVP_old offset 208",
+      "target 0: changed pixels 1005924, mismatched bytes 0",
+      "target 1: changed pixels 1005924, mismatched bytes 0",
+      "target 2: changed pixels 1005924, mismatched bytes 3518906",
+      "target 3: changed pixels 0, mismatched bytes 0",
+      "depth: changed pixels 1005924, mismatched bytes 0",
+      "replay failed: output mismatch"
+    ]
+  }
+}
