@@ -83,3 +83,14 @@ Unqualified filenames are in xrRenderPC_R4. Capture queue activity with a system
 2. Keep timing and draw capture separate. For each timed view reconcile the ordered GPU subintervals against the original endpoints. Report uncovered time separately. Reject overlapping siblings, unaccounted missing spans and mismatched frame IDs. Keep nested parent spans out of sums.
 3. For the draw capture collect per-context records, then flatten each list at its actual execution position. Reconcile against independent submitted draw counts before [grouping](../../tools/renderer_research/grouping/README.md). Split pass IDs across clears, copies and hazards. Preserve fallback reasons. Measure cross-view reuse by stable object, mesh and material identity, keeping visibility and history view-specific.
 4. Report whether a worker completion delays playback and whether the queue actually empties. If the observations cannot establish causality, retain the interval as unresolved. Keep the [phase 1B stop condition](../DX12_RESEARCH_PLAN.md#1-first-parallel-assignments) in force.
+
+## Offline interval validation
+
+Use the [timing contract and tests](../../tools/renderer_research/timing/README.md) to check a proposed capture layout before adding queries. [Decision 0005](decisions/0005-timing.md) explains the accounting. The producer owns the following checks when adapting R4.
+
+- Take the gap endpoints directly from the G-buffer end and lights start queries. Separate timestamps around an extra marker can shift both boundaries.
+- Keep a manifest of scheduled views independent of successful query results. Record skipped views and resets separately. A gap in logical frame numbers alone cannot tell us whether the game skipped a view.
+- Retain the query frequency, disjoint result and collection failures for each query batch. Split batches at clock changes. Normalize durations only after validation.
+- For each parent, check that the durations of its immediate children plus its uncovered ticks equal its duration. Keep the parent in the report for orientation. Never add it again when summing its descendants.
+
+The December CSVs contain converted nanoseconds and lack logical frame IDs and query status. They can supply realistic interval shapes for arithmetic tests. Synthetic keys or clock metadata assigned during those tests provide no evidence of real frame alignment or query health.

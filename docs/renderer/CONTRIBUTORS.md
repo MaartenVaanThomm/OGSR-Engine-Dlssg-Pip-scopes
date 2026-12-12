@@ -49,3 +49,4 @@ All rows below used Codex. Astra means GPT-6.3 Astra (`gpt-6.3-astra`, medium), 
 | Visual research tracker | Astra | Mapped the plan to four milestones per phase, built the Markdown-to-SVG generator and checked all overall totals with every optional trial score. |
 | GitHub Pages | Astra | Built the responsive dashboard and checkpoint publishing workflow. Only the generated public HTML is deployed. |
 | `25519aa94` and Phase 1A timing analysis | Terra medium and Astra | Terra implemented timing summaries, tests and guide. Astra independently checked both view populations in eight exports, decomposed the control and updated the capture priorities. |
+| `5167622aa` and decision 0005 | Terra medium and Astra | Terra implemented the GPU interval validator, example, guide and tests. Astra checked 4,096 endpoint combinations and 212,225 historical interval shapes with synthetic keys, documented the producer constraints and updated the dashboard evidence. |

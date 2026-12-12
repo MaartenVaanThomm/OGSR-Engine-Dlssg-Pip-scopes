@@ -146,6 +146,19 @@ At `25519aa94` add `--timings` to the audit command above. All seven CPU tests p
 
 The slowest 405 PiP Render invocations averaged 0.807 ms more than the full control population. Lights grew by 0.268 ms and the gap grew by 0.223 ms. Keep both in the next capture. PiP visual acceptance was pending at the optimization checkpoint on `d023920df` with local harness work. No live control or instrumentation overhead measurement ran. Phase 1A remains at one of four milestones.
 
+## Phase 1A interval validation
+
+**Implementation — GPT-6.1 Terra (Codex)** · **Independent verification — GPT-6.3 Astra (Codex)**
+
+The [offline validator](../tools/renderer_research/timing/README.md) at `5167622aa` passed eight tests. The historical audit, recorder and probe suites passed another 17. The example reports 60 ticks outside the named Render children and 160 ticks inside the gap outside its named children. A leaf has no children, so all of its duration appears in its own unresolved field. Exclude leaves when adding uncovered time across levels. See [decision 0005](renderer/decisions/0005-timing.md).
+
+Two independent checks exercised the API.
+
+- Enumerate every pair of child intervals with four endpoints in 0 through 7 inside a parent [1,6). Exactly 35 of 4,096 cases satisfied `1 <= a < b <= c < d <= 6`. The validator accepted exactly those cases. Uncovered ticks agreed with set subtraction in every accepted case.
+- Sort the eight audited exports by start, placing Render first at equal starts. Use each complete Render with its G-buffer, gap, lights and combine intervals. Assign synthetic sequential frame keys, treat nanoseconds as ticks at 1 GHz and reverse observation order within batches of 512. All 212,225 durations, gap lengths and outer residuals matched direct endpoint arithmetic. The outer residual sums the intervals before G-buffer, from lights end to combine start and after combine. Across all views it totaled 15,680,536,128 ns. The 236 incomplete views remain excluded.
+
+This checks arithmetic and matching with [synthetic metadata](renderer/PHASE_1A.md#offline-interval-validation). Real query health, scheduling and attribution still need a live capture. The PiP checkpoint still lists visual acceptance as pending. No new milestone was earned.
+
 ## Resume
 
 The synthetic correctness work is complete for this profile. Follow the [autotest plan](DX12_RESEARCH_PLAN.md#renderer-autotests) after the PiP baseline is accepted. Reserve the game and hardware with the PiP owner, pin the harness and build inputs, then qualify stationary D3D11 A/A before comparing renderers. Real scene capture, backend choice, cross-API hardware parity and performance remain open. No R4 hooks or game runs in this phase.
