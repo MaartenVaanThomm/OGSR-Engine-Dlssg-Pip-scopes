@@ -117,6 +117,23 @@ The [recorder and grouping commands](renderer/README.md#record-a-run-and-check-g
 
 - `a63804383` fixed the Windows header comparison and added raw CRLF tests for both backends. Seven recorder and three probe tests passed. The original logs validated, and fresh 32-repetition runs passed on D3D11 WARP, D3D12 WARP and the RTX 3090 with debug layers enabled. A separate pair of otherwise identical draws split by pass key produced D/B/M of 2/2/2 and zero fallbacks. The reviewed Release binaries had SHA-256 values `b105c5bb6e11a998fd6b48a66d0fc87c567351a613c76aca5ba0c6005f8097f4` (D3D11) and `f95c388bdf7351f56678935484a3577ecda9a9bdbcd196a81bf0a18be2819953` (D3D12). Fixture bytes matched the earlier hardware run.
 
+## Phase 1A historical coverage
+
+**Analysis and measurement design — GPT-6.3 Astra (Codex)**
+
+At `07559bfd6` the [measurement guide](renderer/PHASE_1A.md) maps the unresolved gap to source locations on the optimization revision. The eight GPU CSV SHA-256 prefixes matched the [published set](RENDERER_LONG_TERM_STRATEGY.md). Timestamp containment and an independent count of marker names agreed on 212,461 Render invocations. Of these, 147,342 main and 64,883 PiP invocations had all three markers. The other 236 main invocations lacked lights and occurred before the first PiP invocation in each trace. They are excluded from complete triples. This historical audit cannot identify the cause of the missing markers or pair views to benchmark frames.
+
+**Audit implementation — GPT-6.1 Terra (Codex)** · **Verification — GPT-6.3 Astra (Codex)**
+
+The [containment audit](../tools/renderer_research/trace_audit/README.md) at `4d776240e` passed all four unit tests and reproduced the independent results for all eight exports. No game or graphics execution was needed.
+
+```powershell
+$files = (Get-ChildItem 'E:/Gry/OGSR-GA/_appdata_/logs/pip_opt*20261212*_gpu.csv').FullName
+if ($files.Count -ne 8) { throw 'Expected eight exports' }
+python -B -m unittest discover -s tools/renderer_research/trace_audit -v &&
+    python -B tools/renderer_research/trace_audit/audit.py @files
+```
+
 ## Resume
 
 The synthetic correctness work is complete for this profile. Follow the [autotest plan](DX12_RESEARCH_PLAN.md#renderer-autotests) after the PiP baseline is accepted. Reserve the game and hardware with the PiP owner, pin the harness and build inputs, then qualify stationary D3D11 A/A before comparing renderers. Real scene capture, backend choice, cross-API hardware parity and performance remain open. No R4 hooks or game runs in this phase.
