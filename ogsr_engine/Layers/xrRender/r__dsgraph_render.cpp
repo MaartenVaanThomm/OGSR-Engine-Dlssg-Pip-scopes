@@ -3,6 +3,7 @@
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
 #include "../xrRenderPC_R4/r4_draw_capture.h"
 #include "../xrRenderPC_R4/r4_casters.h"
+#include "../xrRenderPC_R4/r4_density.h"
 #endif
 
 #include "../../xr_3da/render.h"
@@ -85,6 +86,8 @@ void R_dsgraph_structure::r_dsgraph_render_graph_static(const u32 _priority, con
                         ZoneScopedN("render_static_visual");
 
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+                        if (r4density::active)
+                            r4density::active->normal = item.pVisual->Type == MT_NORMAL;
                         // Deferred contexts must not alter immediate-context capture state.
                         if (context_id == CHW::IMM_CTX_ID) {
                             r4draw::leaf(item.pVisual, it->first, iPass, item.pVisual->Type == MT_NORMAL);
@@ -103,6 +106,8 @@ void R_dsgraph_structure::r_dsgraph_render_graph_static(const u32 _priority, con
                             r4draw::endLeaf();
                         else
                             r4casters::endLeaf(context_id);
+                        if (r4density::active)
+                            r4density::active->normal = false;
 #endif
                     }
                 }

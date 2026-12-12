@@ -4,6 +4,7 @@
 #include "r4_draw_capture.h"
 #include "r4_attachment.h"
 #include "r4_twin.h"
+#include "r4_density.h"
 #include "r4_casters.h"
 #include "r4_R_sun_support.h"
 #include "../../Include/pip_dlssg_math.h" // PipSunUseTightFrustum (r_3dss_pip_opt_sun_frustum)
@@ -365,7 +366,10 @@ void render_sun::render()
             dsgraph.cmd_list.set_xform_view(Fidentity);
             dsgraph.cmd_list.set_xform_project(sun->X.D[cascade_ind].combine);
             if (twin) r4twin::begin(dsgraph.cmd_list.context_id, twin_frame, twin_pip, int(cascade_ind));
-            dsgraph.r_dsgraph_render_graph(0);
+            {
+                r4density::Scope density(twin_frame, twin_pip, int(cascade_ind));
+                dsgraph.r_dsgraph_render_graph(0);
+            }
 
             // иногда тут творится что то странное с ctable. попробуем пропускать рендеры травы для каскадов на префетче
             if (ps_r2_ls_flags.test(R2FLAG_SUN_DETAILS) && !Device.dwPrecacheFrame)

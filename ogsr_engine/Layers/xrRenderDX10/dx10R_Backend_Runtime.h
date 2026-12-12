@@ -10,6 +10,7 @@
 #include "../xrRenderPC_R4/r4_casters.h"
 #include "../xrRenderPC_R4/r4_snapshot.h"
 #include "../xrRenderPC_R4/r4_twin.h"
+#include "../xrRenderPC_R4/r4_density.h"
 #endif
 
 IC void CBackend::set_pass_targets(const ref_rt& _1, const ref_rt& _2, const ref_rt& _3, const ref_rt& _4, const ref_rt& zb)
@@ -434,6 +435,8 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
 #endif
     }
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+    // Pressure copies are separate from logical draw and twin counts.
+    if (!inst_cnt) r4density::extra(HW.get_context(context_id), iIndexCount, startI, baseV);
     // Independent counts reflect calls actually issued, including fallbacks.
     if (shadow) r4casters::submitted(context_id);
     else r4draw::submitted();

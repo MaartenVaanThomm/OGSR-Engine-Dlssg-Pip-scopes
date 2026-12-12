@@ -3,6 +3,7 @@
 #include "r4.h"
 #include "../../../tools/renderer_research/frozen/metadata.h"
 #include "r4_draw_capture.h"
+#include "r4_density.h"
 #include "r4_snapshot.h"
 #include "r4_twin.h"
 #include "r4_casters.h"
@@ -1143,6 +1144,7 @@ void CRender::End()
     }
 
     ImmersionReplay::OnPresentedFrame();
+    r4density::finish(Device.dwFrame);
     r4draw::endFrame(Device.dwFrame);
     const bool castersOk = r4casters::endFrame();
     const bool snapshotsOk = r4snapshot::complete();

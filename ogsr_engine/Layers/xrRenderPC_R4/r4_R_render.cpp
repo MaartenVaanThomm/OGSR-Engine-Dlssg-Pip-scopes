@@ -2,6 +2,7 @@
 #include "r4_draw_capture.h"
 #include "r4_attachment.h"
 #include "r4_twin.h"
+#include "r4_density.h"
 #include "../../xr_3da/igame_persistent.h"
 #include "../xrRender/FBasicVisual.h"
 #include "../../xr_3da/customhud.h"
@@ -390,7 +391,10 @@ void CRender::Render()
             const bool twin = r4attach::twinEnabled(Device.dwFrame);
             if (twin) r4twin::begin(cmd_list.context_id, Device.dwFrame, m_bRenderingPipScope, -1);
             r4draw::graph(false);
-            dsgraph.r_dsgraph_render_graph_static(0);
+            {
+                r4density::Scope density(Device.dwFrame, m_bRenderingPipScope, -1);
+                dsgraph.r_dsgraph_render_graph_static(0);
+            }
             r4draw::endGraph();
 
             r_main.wait_dynamic();
