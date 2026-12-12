@@ -1,0 +1,31 @@
+# Vulkan decisions
+
+**Author — GPT-6.3 Astra (Codex, medium)** · 12 December 2026
+
+Each entry records the choice, alternatives, cost and evidence that could change it. Preserve superseded entries and link their replacement. The [architecture](ARCHITECTURE.md) distinguishes running code from proposals.
+
+## VK-001 · Share the DX12 evidence chain · accepted, Phase 0
+
+Start at 712683f1d and reuse the fixture, replay decoder, validation, timing and selection tools. A separate capture format would create another interpretation of draw identity and double the work of maintaining corrupt-record cases. Sharing a decoder can also propagate its bugs to both backends. Retain the independent pixel oracle, corrupt inputs and detached D3D11 control. Import later frozen work by tested revision after auditing its dependencies. [CPU evidence](CPU_TESTS.md) and [coverage](COVERAGE.md).
+
+## VK-002 · Isolate local and published state · accepted, Phase 0
+
+Use a physical D: game copy and private build outputs. Cross-volume copies cost about 20.46 GiB for game files and require explicit content reconciliation. Three loose shaders differed on the first attempt. The [control hashes](../../VULKAN_CHECKPOINT.md#private-stationary-control) caught this before a launch. Repeat after any staging change. All GPU, game and focus work shares the machine-wide lock through cleanup.
+
+The standalone Pages site publishes only generated Vulkan HTML. A deployment from either branch can replace the whole shared site. Move to a shared path only when both deployment paths preserve both dashboards and both revisions can be verified. Keep the existing public URLs usable during any transition.
+
+## VK-003 · Native Vulkan first · accepted for standalone, revisit before 4B
+
+Use Vulkan 1.3 dynamic rendering and a single graphics queue. This exposes layout, synchronization and binding errors directly and keeps comparison with reference11 tractable. It leaves allocation, pipeline caching, retirement and presentation to the project. Compare maintaining these pieces against NVRHI or selected reusable helpers before engine integration. Require equivalent replay and error reporting from any replacement. [First GPU runs](STANDALONE.md).
+
+## VK-004 · Freeze the stationary family · accepted for 1A only
+
+Use priority-zero non-instanced static normal indexed opaque submissions. Seven launches contained 875–878 eligible opaque calls each and 515–519 unique shadow-only leaves. A camera-visible-only candidate list loses real work. Preserve fallback order and independent caster selection. Use the hashed single draw as the first reproduction target, then expand coverage. Reopen representativeness after moving, PiP-off and alternate sun controls. [Ledger](../../VULKAN_CHECKPOINT.md#stationary-workload) and [noise](TIMING.md).
+
+## VK-005 · Capture shader provenance at creation and cache lookup · proposed for Phase 2
+
+DXBC identifies bytes but cannot uniquely recover source files, defines and compiler inputs. A filename-only lookup can silently select a different permutation. Persist the [manifest](CONTRACT.md) for misses and hits, verify transitive include hashes and compare reflected layouts per stage. This adds capture complexity and storage. Reject a missing or conflicting association and measure observer cost separately. Revisit the key design if legitimate aliases collide.
+
+## VK-006 · Keep correctness and speed experiments separate · accepted through Phase 4
+
+The current fixture waits per pass and uses broad barriers. Keep it as a diagnostic control while testing multiple submissions in flight separately. Compare the same work with direct draws before changing visibility, indirect submission or material indexing. An optimization that changes visible work must pass selection, history and attachment checks again. Retain a correct direct path for 4B even if the indirect result is negative. [Decision thresholds](../../VULKAN_RESEARCH_PLAN.md#test-discipline-and-decision-thresholds).

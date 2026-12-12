@@ -4,6 +4,8 @@
 
 [Dashboard](https://murzinio.github.io/ogsr-vulkan-research/) · [Milestones](VULKAN_PROGRESS.md) · [Plan](VULKAN_RESEARCH_PLAN.md) · [Contributors](renderer/vulkan/CONTRIBUTORS.md)
 
+[Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md#task-outcomes-through-1ed11743a) · [Independent reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md)
+
 ## Phase 1A complete · 11 of 32 milestones
 
 ### Stationary workload

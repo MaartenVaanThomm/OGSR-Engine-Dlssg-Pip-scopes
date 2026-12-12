@@ -10,7 +10,7 @@
 
 Seven R4 launch ledgers reconciled. Both adapters passed depth and stencil. The indexed Vulkan fixture passed eight repetitions on the RTX 3090. No Vulkan game run yet.
 
-[Stationary workload](VULKAN_CHECKPOINT.md#stationary-workload) · [Timing](renderer/vulkan/TIMING.md) · [GPU results](renderer/vulkan/STANDALONE.md) · [Fixture contract](renderer/vulkan/CONTRACT.md) · [CPU tests](renderer/vulkan/CPU_TESTS.md) · [Shader sweep](renderer/vulkan/SHADERS.md)
+[Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md) · [Reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md) · [Stationary workload](VULKAN_CHECKPOINT.md#stationary-workload) · [Timing](renderer/vulkan/TIMING.md) · [GPU results](renderer/vulkan/STANDALONE.md) · [Fixture contract](renderer/vulkan/CONTRACT.md) · [CPU tests](renderer/vulkan/CPU_TESTS.md) · [Shader sweep](renderer/vulkan/SHADERS.md)
 
 ## How to read the chart
 
@@ -86,4 +86,4 @@ Decide whether a Windows production port is justified.
 - [ ] Recheck a second workload and hardware coverage.
 - [ ] Audit parity, timing, latency, memory, mods and feature gaps.
 - [ ] Obtain a fresh Codex review and resolve findings.
-- [ ] Publish go, redirect or stop, retained shared improvements and a separate production estimate.
+- [ ] Publish go, redirect or stop, retained shared improvements, a separate production estimate and the final engineering and AI retrospective.

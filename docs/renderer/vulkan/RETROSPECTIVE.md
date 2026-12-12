@@ -1,0 +1,32 @@
+# R5 Vulkan retrospective and engineering handoff
+
+**Working notes — GPT-6.3 Astra (Codex, medium)** · 12 December 2026
+
+The final retrospective is due after the R5 Vulkan experiment concludes, including a decision to redirect, defer or stop. These observations cover the 1A checkpoint and early 1B only. [Plan](../../VULKAN_RESEARCH_PLAN.md) · [Decisions](DECISIONS.md) · [Model performance](CONTRIBUTORS.md) · [Independent reviews](REVIEWS.md).
+
+## Evidence collected so far
+
+### The same game directory name did not guarantee the same inputs
+
+The original copy produced a different content digest. Three shader files accounted for the difference. Restoring those files in the private install reproduced the accepted identity before any launch. Preserve a per-file comparison when a composite hash fails. Recheck after staging because the executable and profile can change independently. [Private control](../../VULKAN_CHECKPOINT.md#private-stationary-control).
+
+### The replay offset is insufficient to identify work
+
+Seven logs at three offsets contained different call counts and shadow-only leaves. A single main-camera list would miss hundreds of casters. Preserve launch, frame, scope, submission ordinal and content digest together. Test that assumption again with movement and changed sun settings. [Stationary workload](../../VULKAN_CHECKPOINT.md#stationary-workload).
+
+### Reusing the oracle accelerated setup but leaves correlated risks
+
+The same fixture and comparisons let the Vulkan implementation exercise two frames and three passes without another file format. Both backends depend on the decoder. A shared error can survive two successful runs. The next comparison needs direct readbacks and deliberate faults. In particular, vertically symmetric geometry cannot demonstrate detection of reversed Y. [Contract](CONTRACT.md) and [standalone evidence](STANDALONE.md).
+
+### Parallel work produced different kinds of evidence
+
+Two waves separated offline audit, specification and implementation from live verification. The worker that built the backend disclosed unimplemented stress cases. Keeping milestone 1B.4 open prevented successful compilation and eight serialized repeats from being counted as proof of in-flight safety. For future assignments, split positive-path delivery and negative controls into independently testable tasks. Measure coordination and rework before claiming a speedup.
+
+## Final report required at closeout
+
+1. Reconstruct the timeline from commits, checkpoints and dated evidence. Compare the original research question, planned scope, actual deliverables and owner decisions. Identify work dropped, repeated or redirected and why.
+2. Explain the final architecture and rejected alternatives. Trace at least one successful frame and one consequential failure from input to output. Inventory reused DX12 components, Vulkan-specific complexity and reusable improvements with ownership and maintenance cost.
+3. Reconcile correctness, actual scene coverage, cold and warm performance, tails, latency, memory, hardware gaps and operational risk. Include adverse results and the strongest evidence against the recommendation. Link reproducible commands and name unknowns.
+4. Evaluate each model by role and task difficulty. Report assignments, accepted and partial deliveries, retries, integration changes, defects found later, reviewer findings confirmed or rejected, time and spend where measured. State denominators and unknowns. Separate model limitations from ambiguous briefs, missing tools, shared infrastructure and lead decisions.
+5. Audit the collaboration process. Cover human interventions, concurrency, GPU lock contention, private install drift, review disagreements, Pages continuity and any work another agent had to repeat. Explain what would change under a smaller budget or a single developer.
+6. Close with a decision, transferable lessons, concrete follow-up owners, retest triggers and an estimate for remaining production work. Link the finished report from the checkpoint and tracker and verify the published revision. Preserve unresolved findings explicitly.

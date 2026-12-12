@@ -13,3 +13,23 @@
 | 1B | GPT-6.3 Astra, medium | Build integration, validation through device teardown and locked depth, WARP and indexed tests |
 
 The shared tracker, capture and test infrastructure comes from [DX12 research](../CONTRIBUTORS.md) at 712683f1d. The Vulkan branch retains the original author credits.
+
+## Task outcomes through 1ed11743a
+
+Two waves of three Codex workers ran alongside the lead. Each row describes one assignment or an integration step. Test counts measure the software or evidence examined. They cannot establish a model success rate. There was no randomized comparison between models.
+
+| Role and model | Delivered and verified | Follow-up and limits |
+| --- | --- | --- |
+| CPU audit · GPT-6.1 Terra low | [Three existing suites](CPU_TESTS.md) passed, including corrupt inputs and history cases. The lead reran them with Vulkan disabled. | Reused existing cases. No new GPU coverage was assigned. |
+| Contract author · GPT-6.1 Terra low | [Expected pixels, thresholds, negative controls and provenance](CONTRACT.md) recorded before new GPU results. | Specification accepted. Fault detection and manifest production require implementation. |
+| Shader investigator · GPT-6.1 Terra medium | [Historical sweep](SHADERS.md) reproduced 323 validated modules from 332 FXC successes. Lead reused the output in the locked depth test. | Nine FXC-only cases remain. Fixed defines cannot establish live shader coverage. |
+| Timing auditor · GPT-6.1 Terra low | [32 launch records and 96 file digests](TIMING.md) checked. Reproduced the five-block clean range. | Explicitly distinguished manifest claims from rehashed evidence. The lead separately checked local inputs. |
+| Coverage auditor · GPT-6.1 Terra low | [View and caster reconciliation](COVERAGE.md), first frozen archive digest and three exporter tests. | Proposed a family. The lead verified seven additional launch ledgers before accepting the stationary scope. Motion remains open. |
+| Backend implementer · GPT-6.1 Terra medium | [Indexed Vulkan fixture](../../../tools/renderer_research/nativevk/) compiled. Integrated result passed eight repetitions under synchronization validation. | Partial delivery. The worker disclosed serialized submissions and missing faults. Lead formatted the code and moved the error check past teardown. Direct comparison and retirement stress remain open. |
+| Lead · GPT-6.3 Astra medium | Integrated both waves, found three content mismatches, reconciled seven ledgers, ran locked controls and verified both dashboards. [Checkpoint](../../VULKAN_CHECKPOINT.md). | The initial content copy required correction. The first fixture run establishes only a positive path. Independent external review is pending. |
+
+### How to extend this record
+
+For each substantial task record the phase, date, exact model ID and effort when available, provider, role, assigned scope, delivered revision, test commands or evidence, first acceptance result, retries, corrections by others and remaining risk. Record reviewer findings separately from author work and credit the person or model that verified the fix. Preserve unsuccessful tasks, unavailable providers and abandoned approaches.
+
+Record elapsed implementation, integration, waiting and verification time separately when observed. Parallel work overlaps. Sum neither worker durations nor GPU lock waits into claimed wall-clock savings. Attribute tokens and spend only from task-level records with an identifiable pricing basis. Per-task cost, token totals, duration and first-attempt acceptance for the first two waves are unknown. Account-wide usage cannot fill those gaps.
