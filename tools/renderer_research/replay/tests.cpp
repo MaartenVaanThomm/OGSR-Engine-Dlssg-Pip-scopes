@@ -17,9 +17,7 @@ int main() {
         require(pip.draws[0].first_index==0 && pip.draws[0].index_count==6 && pip.draws[0].base_vertex==0, "range");
         require(pip.clear_color[3]==255 && pip.clear_depth==1 && pip.draws[1].fallback_reason=="unsupported_material", "clear and fallback");
         auto result=renderer_replay::metadata(scene.frames[1]);
-        require(result.main_history==0 && result.pip_history==0 && result.passes[2].draws==std::vector<unsigned>({1,2}) && result.passes[2].skipped==std::vector<unsigned>({2}) && result.passes[2].image.pixels.empty(), "metadata");
-        std::swap(pip.draws[0],pip.draws[1]);
-        require(renderer_replay::metadata(scene.frames[1]).passes[2].draws==std::vector<unsigned>({2,1}), "identity follows material");
+        require(result.main_history==0 && result.pip_history==0 && result.passes[2].draws.empty() && result.passes[2].skipped.empty() && result.passes[2].image.pixels.empty(), "metadata");
         pip.history=1;
         require(renderer_replay::metadata(scene.frames[1]).pip_history==1, "history follows records");
         auto stale=fixture;
@@ -27,6 +25,30 @@ int main() {
         require(pass!=stale.records.end(), "find history"); pass->fields[2]="1";
         bool rejected=false; try { renderer_replay::decode(stale); } catch(const std::runtime_error&) { rejected=true; }
         require(rejected,"stale history rejected");
+        auto expect_rejected=[](const renderer_fixture::Fixture& f, const char* message) {
+            bool rejected=false; try { renderer_replay::decode(f); } catch(const std::runtime_error&) { rejected=true; }
+            require(rejected,message);
+        };
+        auto stale_view=fixture;
+        auto history_pass=std::find_if(stale_view.records.begin(),stale_view.records.end(),[](const auto& r){ return r.kind=="pass" && r.fields[0]=="pip" && r.fields[2]=="0"; });
+        require(history_pass!=stale_view.records.end(),"find pip history");
+        (history_pass+1)->fields[16]="2";
+        expect_rejected(stale_view,"stale previous view rejected");
+        auto stale_world=fixture;
+        auto history_pip=std::find_if(stale_world.records.begin(),stale_world.records.end(),[](const auto& r){ return r.kind=="pass" && r.fields[0]=="pip" && r.fields[2]=="0"; });
+        (history_pip+3)->fields[28]="0.5";
+        expect_rejected(stale_world,"stale previous world rejected");
+        auto ambiguous=fixture;
+        auto first_draw=std::find_if(ambiguous.records.begin(),ambiguous.records.end(),[](const auto& r){ return r.kind=="draw"; });
+        auto second_draw=first_draw+3;
+        *second_draw=*first_draw;
+        expect_rejected(ambiguous,"ambiguous prior draw rejected");
+        auto missing=fixture;
+        auto prior_draw=std::find_if(missing.records.begin(),missing.records.end(),[](const auto& r){ return r.kind=="draw"; });
+        auto prior_pass=prior_draw-2;
+        prior_pass->fields[17]="1";
+        missing.records.erase(prior_draw+3,prior_draw+6);
+        expect_rejected(missing,"missing history draw rejected");
         auto changed=fixture;
         auto first=std::find_if(changed.records.begin(),changed.records.end(),[](const auto& r){ return r.kind=="draw"; });
         std::swap_ranges(first,first+3,first+3);

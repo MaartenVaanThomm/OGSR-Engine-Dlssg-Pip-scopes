@@ -28,6 +28,10 @@ int main() {
     rejects(replace_one(original,"skip unsupported_material","draw unsupported_material"),"unsupported fallback");
     rejects(replace_one(original,"draw quad opaque flat 0 6","draw quad opaque flat 0 7"),"geometry range");
     rejects(replace_one(original,"vertex -0.75","vertex NaN"),"nonfinite number");
+    rejects(replace_one(original,"main_color main_id depth", "main_id main_color depth"),"swapped targets");
+    rejects(replace_one(original,"main_color main_id depth", "main_color main_color depth"),"aliased targets");
+    rejects(replace_one(original,"pip_color main_id depth", "main_color main_id depth"),"pip target swap");
+    rejects(replace_one(original,"none none depth rgba8", "none none main_id rgba8"),"shadow depth swap");
     rejects(original+"extra\n","trailing record");
     rejects(original.substr(0,original.size()-4),"truncation");
     int frame=-1, pass=0, draws=0, skips=0;
@@ -40,7 +44,17 @@ int main() {
             require(r.fields[2]==(frame==0?"none":"0"),"history"); ++pass;
         }
         if(r.kind=="draw") {
-            if(r.fields[11]=="skip") { ++skips; continue; }
+            if(r.fields[11]=="skip") {
+                ++skips;
+                const auto& t=fixture.records.at(i+1).fields;
+                const auto& b=fixture.records.at(i+2).fields;
+                const auto& prior=fixture.records.at(i-1).fields;
+                require(r.fields[6]=="0" && r.fields[7]=="0" && r.fields[8]=="255" && r.fields[9]=="255" && r.fields[10]=="99", "fallback color and ID");
+                require(std::stof(t[14])==-0.125f && std::stof(t[30])==-0.125f, "fallback current and previous z");
+                require(std::stof(b[2])==0.125f && std::stof(b[5])==0.125f && std::stof(b[2]) < std::stof(prior[2]), "fallback passes LESS");
+                require(b[0]==prior[0] && b[1]==prior[1] && b[3]==prior[3] && b[4]==prior[4], "fallback overlaps opaque geometry");
+                continue;
+            }
             ++draws;
             const auto& b=fixture.records.at(i+2).fields;
             float left=(std::stof(b[0])+1)*32, right=(std::stof(b[3])+1)*32;

@@ -74,8 +74,9 @@ void validate(const Fixture& f) {
             if (np != 3 || a[1] != (pi == 0 ? "shadow" : pi == 1 ? "main" : "pip") || view != a[1]) fail("invalid pass order");
             if ((fi == 0) != (a[2] == "none")) fail("missing or unexpected history");
             if(a[2]!="none") { int h=integer(a[2]); if(h!=frame-1 || !seen.count(h) || !seen[h].count(view)) fail("stale or missing history for " + view); }
-            if(a[1]=="shadow") { if(a[3]!="none" || a[4]!="none") fail("shadow has color targets"); }
-            else { ref(a[3],"target"); ref(a[4],"target"); }
+            if (a[3] != (pi == 0 ? "none" : pi == 1 ? "main_color" : "pip_color") ||
+                a[4] != (pi == 0 ? "none" : "main_id") || a[5] != "depth") fail("invalid target bindings");
+            if (pi != 0) { ref(a[3],"target"); ref(a[4],"target"); }
             ref(a[5],"target");
             if(a[6]!="rgba8_unorm" || a[7]!="r32_uint" || a[8]!="d32_float" || a[15]!="less" || a[16]!="none") fail("unsupported pass state");
             for(int j=9;j<=13;++j) {int n=integer(a[j]); if(n<0 || (j<13 && n>255)) fail("invalid clear");}

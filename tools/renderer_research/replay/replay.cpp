@@ -2,6 +2,8 @@
 #include <charconv>
 #include <cmath>
 #include <locale>
+#include <algorithm>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 
@@ -73,6 +75,21 @@ Scene decode(const renderer_fixture::Fixture& fixture) {
                 const auto& b=take("bounds"); draw.bounds_min=floats<3>(b,0); draw.bounds_max=floats<3>(b,3);
                 pass.draws.push_back(std::move(draw));
             }
+            std::set<unsigned> identities;
+            for (const auto& draw : pass.draws)
+                if (!identities.insert(draw.identity).second) fail("ambiguous draw identity");
+            if (pass.history) {
+                auto prior_frame = std::find_if(scene.frames.begin(), scene.frames.end(), [&](const Frame& f) { return f.number == *pass.history; });
+                if (prior_frame == scene.frames.end()) fail("missing history frame");
+                auto prior_pass = std::find_if(prior_frame->passes.begin(), prior_frame->passes.end(), [&](const Pass& p) { return p.kind == pass.kind; });
+                if (prior_pass == prior_frame->passes.end()) fail("missing history pass");
+                if (pass.previous_view != prior_pass->view) fail("stale previous view");
+                for (const auto& draw : pass.draws) {
+                    auto previous = std::find_if(prior_pass->draws.begin(), prior_pass->draws.end(), [&](const Draw& d) { return d.identity == draw.identity; });
+                    if (previous == prior_pass->draws.end()) fail("missing history draw");
+                    if (draw.previous != previous->current) fail("stale previous world");
+                }
+            }
             frame.passes.push_back(std::move(pass));
         }
         scene.frames.push_back(std::move(frame));
@@ -85,7 +102,6 @@ renderer_validation::FrameResult metadata(const Frame& frame) {
         renderer_validation::PassResult p{}; p.pass=pass.kind;
         if(pass.kind==renderer_validation::Pass::main) result.main_history=pass.history;
         if(pass.kind==renderer_validation::Pass::pip) result.pip_history=pass.history;
-        for(const auto& draw:pass.draws) { p.draws.push_back(draw.identity); if(draw.skipped) p.skipped.push_back(draw.identity); }
         result.passes.push_back(std::move(p));
     }
     return result;
