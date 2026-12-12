@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "../../xrGame/ImmersionReplay.h"
 #include "r4.h"
+#include "r4_draw_capture.h"
 #include "../xrRender/fbasicvisual.h"
 #include "../../xr_3da/CustomHUD.h"
 #include "../../xr_3da/igame_persistent.h"
@@ -146,6 +147,7 @@ void CRender::create()
 
 void CRender::destroy()
 {
+    r4draw::shutdown();
 #ifdef DX10_FLUID_ENABLE
     FluidManager.Destroy();
 #endif
@@ -169,6 +171,7 @@ extern u32 reset_frame;
 
 void CRender::reset_begin()
 {
+    r4draw::shutdown();
     r_main.sync();
     r_sun.sync();
     r_rain.sync();
@@ -1105,6 +1108,7 @@ void CRender::End()
     }
 
     ImmersionReplay::OnPresentedFrame();
+    r4draw::endFrame();
     TracyD3D11Collect(HW.profiler_ctx);
 
     Target->reset_target_dimensions();

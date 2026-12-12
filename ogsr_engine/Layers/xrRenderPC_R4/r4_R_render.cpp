@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "r4_draw_capture.h"
 #include "../../xr_3da/igame_persistent.h"
 #include "../xrRender/FBasicVisual.h"
 #include "../../xr_3da/customhud.h"
@@ -267,6 +268,7 @@ void CRender::main_pass_dynamic(R_dsgraph_structure& dsgraph, bool fill_lights)
 
 void CRender::Render()
 {
+    r4draw::begin(Device.dwFrame, m_bRenderingPipScope);
     ZoneScoped;
 
     TracyD3D11Zone(HW.profiler_ctx, "Render");
@@ -288,6 +290,7 @@ void CRender::Render()
         Target->EndTemporalUpscaleInput();
         Target->u_setrt(cmd_list, Device.dwWidth, Device.dwHeight, Target->get_base_rt(), nullptr, nullptr, nullptr);
         rmNormal(cmd_list);
+        r4draw::cancel();
         return;
     }
 
@@ -297,6 +300,7 @@ void CRender::Render()
         Target->EndTemporalUpscaleInput();
         Target->u_setrt(cmd_list, Device.dwWidth, Device.dwHeight, Target->get_base_rt(), nullptr, nullptr, nullptr);
         rmNormal(cmd_list);
+        r4draw::cancel();
         return;
     }
 
@@ -381,11 +385,15 @@ void CRender::Render()
             r_main.calculate_dynamic();
 
             Target->phase_scene_begin(cmd_list);
+            r4draw::graph(false);
             dsgraph.r_dsgraph_render_graph_static(0);
+            r4draw::endGraph();
 
             r_main.wait_dynamic();
 
+            r4draw::graph(true);
             dsgraph.r_dsgraph_render_graph_dynamic(0);
+            r4draw::endGraph();
         }
     }
 
@@ -627,6 +635,7 @@ void CRender::Render()
     }
 
     VERIFY(0 == mapDistort.size());
+    r4draw::finish();
 }
 
 void CRender::render_forward()

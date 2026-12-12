@@ -8,6 +8,7 @@
 #include "../xr_3da/Render.h"
 #include "../xr_3da/gamefont.h"
 #include "../Include/pip_dlssg_math.h"
+#include "../Include/r4_stationary.h"
 
 #include "ImmersionReplay.h"
 #include "actor.h"
@@ -21,6 +22,10 @@
 #include <filesystem>
 #include <fstream>
 #include <locale>
+#include <shellapi.h>
+#include <string_view>
+
+#pragma comment(lib, "shell32.lib")
 
 // Globals owned elsewhere (monolithic exe, extern works across xrGame/render)
 extern int ps_r_3dss_pip; // Layers/xrRender/xrRender_console.cpp
@@ -79,6 +84,7 @@ struct BenchState
     bool   replayMode = false;        // armed by the leading cmd, or running
     bool   replayStarted = false;     // replay CSV opened, bench CSV open, rows being written
     bool   replayWriteFailed = false; // a bench CSV write failed
+    bool   stationaryStillSeen = false; // independent of startFrame's zero sentinel
     std::ofstream replayCsv;
     std::string replayCsvPath;
     pipdlssg::BenchReplayRecorder recorder;
@@ -86,6 +92,25 @@ struct BenchState
 };
 
 BenchState g_bench;
+
+bool StationaryEnabled()
+{
+    // Parse Windows arguments rather than matching substrings in Core.Params.
+    static const bool enabled = [] {
+        int count = 0;
+        auto argv = CommandLineToArgvW(GetCommandLineW(), &count);
+        bool found = false;
+        if (argv)
+        {
+            for (int i = 1; i < count; ++i)
+                if (std::wstring_view{argv[i]} == L"-r4_stationary")
+                    found = true;
+            LocalFree(argv);
+        }
+        return found;
+    }();
+    return enabled;
+}
 
 void PipBench_OnFrame();
 void PipBench_OnRenderText();
@@ -730,11 +755,14 @@ pipdlssg::BenchRenderSnapshot ReplaySnapshot()
     return s;
 }
 
-void ReplayWriteRow(const pipdlssg::BenchReplayRecorder::Step& step)
+void ReplayWriteRow(const pipdlssg::BenchReplayRecorder::Step& step, std::uint32_t measuredFrame)
 {
     if (!step.hasRow || !g_bench.replayCsv.is_open() || g_bench.replayWriteFailed)
         return;
-    g_bench.replayCsv << pipdlssg::BenchReplayCsvRow(step.row) << '\n';
+    g_bench.replayCsv << pipdlssg::BenchReplayCsvRow(step.row);
+    if (StationaryEnabled())
+        g_bench.replayCsv << ',' << measuredFrame;
+    g_bench.replayCsv << '\n';
     if (!g_bench.replayCsv)
     {
         g_bench.replayWriteFailed = true;
@@ -787,6 +815,8 @@ void PipBench_ReplayFinish(LPCSTR reason, bool completed, bool stopReplay)
     g_bench.replayMode = false;
     g_bench.replayStarted = false;
     g_bench.replayWriteFailed = false;
+    r4_stationary::startFrame = 0;
+    g_bench.stationaryStillSeen = false;
     if (stopReplay)
         Console->Execute("immersion_replay_stop");
 }
@@ -804,7 +834,7 @@ void PipBench_ReplayOnFrame()
     cur.flash = ImmersionReplay::FlashFrame();
     cur.playFrame = ImmersionReplay::PlayFrameIndex();
     cur.replayFrame = ImmersionReplay::FrameIndex();
-    ReplayWriteRow(g_bench.recorder.OnCallback(Device.fTimeDeltaReal, measuredFrame, ReplaySnapshot(), cur));
+    ReplayWriteRow(g_bench.recorder.OnCallback(Device.fTimeDeltaReal, measuredFrame, ReplaySnapshot(), cur), measuredFrame);
     if (g_bench.replayWriteFailed)
         PipBench_ReplayFinish("csv_write_error", false, true);
 }
@@ -843,6 +873,8 @@ void PipBench_ReplayCommand(LPCSTR extra)
     SaveCvar("r_3dss_pip");
     SaveCvar("pip_bench_hold_zoom");
     g_bench.recorder.Start();
+    r4_stationary::startFrame = 0;
+    g_bench.stationaryStillSeen = false;
     g_bench.tag.clear();
     g_bench.replayCsvPath.clear();
     g_bench.replayStarted = false;
@@ -892,7 +924,10 @@ bool PipBench_ReplayStart(const PipBenchReplayInfo& info)
         return false;
     }
     g_bench.replayCsv.imbue(std::locale::classic());
-    g_bench.replayCsv << pipdlssg::BenchReplayCsvHeader() << '\n';
+    g_bench.replayCsv << pipdlssg::BenchReplayCsvHeader();
+    if (StationaryEnabled())
+        g_bench.replayCsv << ",engine_frame";
+    g_bench.replayCsv << '\n';
 
     // Real, uncapped timing and no forced zoom; the previous values come back in PipBench_ReplayFinish.
     // Done here, after all leading cmd lines, so a script cannot re-enable the FPS lock before the first frame.
@@ -923,6 +958,18 @@ void PipBench_ReplayOnMarker(const std::string& label)
 {
     if (!g_bench.running || !g_bench.replayMode || !g_bench.replayStarted)
         return;
+    if (StationaryEnabled() && label == "seg:still")
+    {
+        if (g_bench.stationaryStillSeen)
+        {
+            Msg("R4ALIGN error duplicate");
+            return;
+        }
+        g_bench.stationaryStillSeen = true;
+        // A useful alignment requires a nonzero engine frame: zero is the shared unarmed sentinel.
+        r4_stationary::startFrame = Device.dwFrame;
+        Msg("R4ALIGN start %u", r4_stationary::startFrame);
+    }
     if (g_bench.recorder.OnMarker(label) == pipdlssg::BenchSegMarkerKind::Invalid)
         Msg("! [pip_bench] replay: ignored marker '%s' (segment names are [A-Za-z0-9_-]{1,32})", label.c_str());
 }
@@ -940,7 +987,7 @@ void PipBench_ReplayOnLastFrame(bool normalEnd)
         QueryPerformanceFrequency(&freq);
         const float dt = static_cast<float>(static_cast<double>(now.QuadPart - g_bench.frameStartQpc.QuadPart) /
                                             static_cast<double>(freq.QuadPart));
-        ReplayWriteRow(g_bench.recorder.OnLastFrame(dt, Device.dwFrame, ReplaySnapshot()));
+        ReplayWriteRow(g_bench.recorder.OnLastFrame(dt, Device.dwFrame, ReplaySnapshot()), Device.dwFrame);
     }
     PipBench_ReplayFinish(normalEnd ? "replay_done" : "replay_csv_error", normalEnd, false);
 }
