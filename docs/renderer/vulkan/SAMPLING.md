@@ -1,5 +1,7 @@
 # Filtering boundary on the frozen terrain draw
 
+**Historical experiment.** See [exact terrain replay](TERRAIN.md) for the subsequent passing pair and its limits.
+
 **Author — GPT-6.3 Astra (Codex)** · 12 December 2026
 
 The original 16× [draw](OPAQUE.md) still fails on RT0 and RT1. On the RTX 3090 we can reproduce a discrepancy with a single BC1 detail lookup on matched coordinates and explicit coarse gradients. The results constrain the next experiment. They do not identify a driver bug or a portable solution.
@@ -61,4 +63,28 @@ foreach($cap in 'cold','warm'){
     pwsh -File tools/vulkan_research/run_sampling_probe.ps1 -Capture $cap -Suite mips -Output "$r/mips-$cap-1"
 }
 & "$r/analysis/Scripts/python.exe" -B tools/vulkan_research/analyze_mips.py "$r/mips-cold-1" "$r/mips-warm-1"
+~~~
+
+## Footprint and normal arithmetic probes
+
+**Author — GPT-6.3 Astra (Codex)** · 12 December 2026
+
+[Footprint analysis](../../../tools/vulkan_research/analyze_footprint.py) decodes both explicit coarse gradient vectors from the half and UNORM byte planes, checks equality between APIs, and computes singular values of the 2×2 Jacobian in 2048² texel space. These lengths characterize the input. They do not assume a particular hardware LOD algorithm.
+
+| Differing solid-mip pixels | Major length range | Minor length range | Median major/minor | Ratio range |
+| --- | ---: | ---: | ---: | ---: |
+| Cold, 56,444 | 5.0005–74.1841 | 0.8072–2.4423 | 6.1456 | 3.1137–33.9944 |
+| Warm, 56,362 | 4.8746–74.3874 | 0.8087–2.4406 | 6.1414 | 3.0989–33.7644 |
+
+Differences occur on both sides of the 16× ratio. Neither capture isolates a universal threshold.
+
+[Normal arithmetic](../../../tools/vulkan_research/lower_normal.py) preserves the motion fix and makes the DXBC terrain blend, three tangent-space dot products and the position offset explicit with fused multiply-add. The assembled PS hash is e273bff3816e6ff9237c68a384afb1df186ad9c2ac6d07600ec1e705119a938e. With the linear control the RT0 mismatch counts fell from 25 to 21 cold and 27 to 24 warm. With the original sampler the counts changed from 56,054 to 56,053 cold and remained at 55,997 warm. RT1 still differed at 210,877 and 210,413 pixels. Motion, RT3 and D24S8 remained exact. This combination does not resolve normal parity. Retain the previous motion PS as the baseline.
+
+~~~powershell
+$r='D:/Build/OGSR-vulkan-research'
+python -B tools/vulkan_research/lower_normal.py
+foreach($cap in 'cold','warm'){
+    & "$r/analysis/Scripts/python.exe" -B tools/vulkan_research/analyze_footprint.py "$r/derivatives-$cap-1" "$r/mips-$cap-1"
+    pwsh -File tools/vulkan_research/run_sampling_probe.ps1 -Capture $cap -Suite normal -Output "$r/normal-$cap-1"
+}
 ~~~

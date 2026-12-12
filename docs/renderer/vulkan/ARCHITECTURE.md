@@ -60,3 +60,7 @@ Reuse FROZEN11 and the DX12 split-depth helper. Upload complete mip chains and i
 ## Probe boundary
 
 The [sampling probes](SAMPLING.md) use the existing FROZEN11 layout. The optional D3D11 diagnostic path replaces a pixel shader or one sampler in memory and writes a new archive with the actual attachments. Each derived archive must replay exactly through the ordinary D3D11 reader. The Vulkan probe uses the corresponding SPIR-V, retains all original bindings and compares all five readbacks. Probe failures remain separate from the [pinned archive gate](MOTION_PROBE.md).
+
+## Terrain translation boundary · 183f8e471
+
+The [terrain path](TERRAIN.md) selects two offline-generated modules via the strict launcher. Their inputs are pinned DXC modules. The VS expands the tangent basis as well as the clip transforms. The PS emits explicit normal and velocity arithmetic and an s1-specific mip correction. The frozen draw, descriptor conversion, vertex streams, target initialization and comparison are shared with the earlier replay. The experimental sampler override has a distinct mode and success message. Its outputs cannot satisfy the ordinary launcher.

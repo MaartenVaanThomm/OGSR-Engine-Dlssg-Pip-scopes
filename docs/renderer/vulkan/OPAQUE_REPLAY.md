@@ -1,5 +1,7 @@
 # First real opaque Vulkan replay
 
+**Historical experiment.** See [exact terrain replay](TERRAIN.md) for the subsequent passing pair and its limits.
+
 **Author — GPT-6.3 Astra (Codex)** · 12 December 2026 · implementation a4addbb7d
 
 **Phase 3.1 remains open.** Two [pinned R4 draws](OPAQUE.md) ran on RTX 3090 with Vulkan 1.3 dynamic rendering and synchronization validation. The fused vertex variant matches all packed depth and stencil bytes, the untouched RT3 and the reference coverage on both archives. Three other targets differed in this first experiment. The subsequent [motion probe](MOTION_PROBE.md) recovered exact RT2. [Filtering](SAMPLING.md) remains open. The exact reference gate still rejects both launches. This is detached replay only.

@@ -6,13 +6,13 @@
 
 [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md#task-outcomes-through-1ed11743a) · [Independent reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md)
 
-## Phase 3.1 investigation · 16 of 32 milestones
+## Phase 3.1 complete · 17 of 32 milestones
 
-At a4addbb7d [the first real Vulkan replay](renderer/vulkan/OPAQUE_REPLAY.md) restored both frozen archives, including 14 textures, all mips, four initial color targets and D24S8. Two Codex workers supplied [translation](renderer/vulkan/TRANSLATION.md) and fixed state. Nine CPU suites and both archive state checks passed. The refactored indexed fixture matched all 14 WARP outputs over the final two frames of 128 batches.
+Implementation 183f8e471 reproduced [the stationary terrain draw](renderer/vulkan/TERRAIN.md) with zero mismatched bytes on all five attachments across five launches. Two original cold and warm pairs and one historical DX12 input passed. Three skips reproduced initial contents and failed as expected. The [ledger](renderer/vulkan/terrain.csv) verifies the archive, input shaders, executable, logs, repeats and output hashes. All nine CPU suites passed. Reverified source, cache and FXC bytes. Each graphics process ran separately under the shared lock. Builds and analysis ran outside it.
 
-The [motion experiment](renderer/vulkan/MOTION_PROBE.md) recovered exact RT2 on both original captures and repeated all five output hashes. The [55-row ledger](renderer/vulkan/opaque_replay.csv) checks that the new PS leaves all other targets unchanged. RT0 and RT1 still fail. The [sampling controls](renderer/vulkan/SAMPLING.md) matched both detail UV components and both coarse gradients bitwise, yet a single filtered detail lookup differed on 54,056 cold and 53,967 warm pixels. The corrected cold sampler sweep reproduced discrepancies from 2× through 16×. Nine CPU suites passed. No tolerance changes, milestone credit or live game integration. Each graphics process ran separately under the shared mutex. The publisher checks the [independent DX12 dashboard](https://murzinio.github.io/ogsr-dx12-research/) and writes only the Vulkan site.
+The [earlier replay](renderer/vulkan/OPAQUE_REPLAY.md), [motion arithmetic](renderer/vulkan/MOTION_PROBE.md) and [sampling probes](renderer/vulkan/SAMPLING.md) preserve failures. The passing pair uses explicit fused arithmetic and a shader-side −0.25 LOD adjustment on s1 with the original 16× sampler. The grid matched 32,768 of 32,768 cells under the diagnostic adjustment. The claim is restricted to the tested RTX 3090 driver and permutation. No relaxed comparison, production change or game integration.
 
-Next use solid colors per mip to separate mip weights from filtering within a level. Isolate remaining RT0 arithmetic and recheck both original archives. Review linked DX12 changes through 848a5c0cb before PiP integration.
+Next review the published DX12 linked capture changes from cd3c4f40f through the current branch head before integrating shadow and PiP. Preserve the Vulkan provenance bridge, diagnostic controls and independent tracker. Start with a verified D3D11 reference for geometry, clipping and target reuse. Keep the private D: game install and release the mutex between runs.
 
 ### Phase 2 complete · 16 of 32 milestones
 

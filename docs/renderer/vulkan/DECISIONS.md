@@ -57,3 +57,7 @@ Keep the DXC baseline and explicit fused variant separate. Pin both SPIR-V hashe
 ## VK-013 · Keep a pinned arithmetic variant for detached replay
 
 Use the [explicit reciprocal and fused subtraction](MOTION_PROBE.md) with the fused VS as the new diagnostic baseline. Require exact RT2 on these inputs. The PS substitution is hash-specific and never modifies a game shader. Preserve the original sampler and report both remaining target failures. Recheck the arithmetic on moving captures before considering a general lowering rule.
+
+## VK-014 · Restrict terrain translation to the measured device
+
+For 3.1 accept the [pinned terrain translation](TERRAIN.md) on the recorded RTX 3090 driver. Require the original fixed-state path, unchanged captures, matching shader digests, exact readbacks and skip controls. The 16× sampler keeps its captured bias. The shader adds an empirically measured −0.25 at implicit s1 sites. Retain the uncorrected translation and sampler experiments. Revalidate on any new permutation, workload, hardware or driver. Never apply the offset globally.

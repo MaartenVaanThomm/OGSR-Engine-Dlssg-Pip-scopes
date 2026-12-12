@@ -75,3 +75,7 @@ Codex gpt-6.3-astra medium integrated the replay, shared device setup and DX12 t
 ## Phase 3.1 · Motion and sampler probes
 
 GPT-6.1 Terra medium (Codex) supplied four validated PS arithmetic variants and their offline analysis while GPT-6.3 Astra medium (Codex) investigated sampler state. One of four variants eliminated the motion discrepancy on both captures, confirmed by pinned repeats. The lead implemented the paired HLSL probes, D3D11 archive controls and regression checks and ran all graphics processes under the shared lock. An initial edit left the old linear control active for every requested sampler mode. The lead discarded that sweep, corrected the dispatch and added a descriptor transcript check before rerunning it. No time or cost comparison was measured.
+
+## Phase 3.1 completion · 183f8e471
+
+GPT-6.3 Astra medium (Codex) implemented the mip colors, gradient grid, arithmetic variants, strict launcher and evidence audit. The first grid shader omitted the captured position register packing and was rejected by the D3D11 debug layer. The corrected probe isolated the mip transition and the ordered vertex basis removed the last normal errors. The earlier Terra motion, fixed-state and shader work remained in the passing path. Five exact runs and three skip controls support the result. No independent review of this milestone or controlled model cost comparison yet.

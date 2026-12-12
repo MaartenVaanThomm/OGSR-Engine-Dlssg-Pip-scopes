@@ -1,5 +1,7 @@
 # Opaque replay motion arithmetic probes
 
+**Historical experiment.** See [exact terrain replay](TERRAIN.md) for the subsequent passing pair and its limits.
+
 **Author — GPT-6.1 Terra (Codex)** · 12 December 2026
 
 The pinned D3D11 PS ends with two `div` instructions (`v6.xy / v6.w`, `v7.xy / v7.w`) and subtracts the latter from the former into RT2. The translated SPIR-V uses two vector `OpFDiv` instructions and `OpFSub` on TEXCOORD8 and TEXCOORD9. This establishes the source operations, not the hardware division implementation or rounding. The fused VS and linear sampling control results are documented in [OPAQUE_REPLAY.md](OPAQUE_REPLAY.md).

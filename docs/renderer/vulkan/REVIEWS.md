@@ -41,3 +41,7 @@ At 8c79f88a7 the lead checked the two wrapper setters and raw invalidation paths
 ## Phase 3.1 integration checks · GPT-6.3 Astra (Codex)
 
 The lead checked binding names, accepted the two worker contributions after the runtime metadata fix and tested [the replay and controls](OPAQUE_REPLAY.md). The linear archive is diagnostic only. No external assessment of the vertex lowering, filtering differences or remaining precision policy has been made.
+
+## Phase 3.1 · 183f8e471
+
+Lead verification covered five exact runs, three skip controls, nine CPU suites, source revalidation and ledger regeneration. No independent review yet. At the Phase 3 boundary ask reviewers to check the scope of the mip correction, historical source ambiguity, driver guard and independence of the linked views.
