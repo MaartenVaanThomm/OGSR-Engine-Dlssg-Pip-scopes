@@ -51,24 +51,97 @@ TEST(PupilTube, FieldRadiusFromDistance)
     CHECK(TubeFieldRadius(0.1f, 0.12f, 1.f) < TubeFieldRadius(0.1f, 0.11f, 1.f));
 }
 
-TEST(PipKick, CriticalImpulsePeaksAtRequestedValue)
+// integrate x'' = -2 zeta w x' - w^2 x from rest with v0; returns the first maximum, its time and the first
+// minimum after it (negative = the spring swings past rest)
+static void SpringPeak(float w, float zeta, float v0, float& best, float& best_t, float& undershoot)
 {
-    // integrate x'' = -2w x' - w^2 x from rest with v0 and find the maximum
-    const float w = 25.f, peak = 0.02f;
-    float x = 0.f, v = CriticalImpulseForPeak(peak, w), best = 0.f, best_t = 0.f;
+    float x = 0.f, v = v0;
+    best = best_t = undershoot = 0.f;
     const float h = 1e-5f;
-    for (int i = 1; i <= 20000; ++i)
+    bool past = false;
+    for (int i = 1; i <= 100000; ++i)
     {
-        v += (-2.f * w * v - w * w * x) * h;
+        v += (-2.f * zeta * w * v - w * w * x) * h;
         x += v * h;
-        if (x > best)
+        if (!past && x > best)
         {
             best = x;
             best_t = float(i) * h;
         }
+        else
+            past = true;
+        if (past)
+            undershoot = (std::min)(undershoot, x);
     }
-    CHECK_NEAR(best, peak, peak * 0.01f);
-    CHECK_NEAR(best_t, 1.f / w, 0.002f);
+}
+
+TEST(Kick, SpringImpulsePeaksAtRequestedValue)
+{
+    float best, best_t, under;
+    // critical (the old PiP kick): peak at 1/w, no swing past rest
+    SpringPeak(25.f, 1.f, SpringImpulseForPeak(0.02f, 25.f, 1.f), best, best_t, under);
+    CHECK_NEAR(best, 0.02f, 0.02f * 0.01f);
+    CHECK_NEAR(best_t, 1.f / 25.f, 0.002f);
+    CHECK(under > -1e-6f);
+    // the springy kick: same peak, then it swings past rest (visible bounce)
+    SpringPeak(34.f, 0.32f, SpringImpulseForPeak(0.02f, 34.f, 0.32f), best, best_t, under);
+    CHECK_NEAR(best, 0.02f, 0.02f * 0.01f);
+    CHECK(best_t > 0.03f && best_t < 0.05f);
+    CHECK(under < -0.02f * 0.2f);
+    CHECK_NEAR(SpringImpulseForPeak(1.f, 0.f, 0.5f), 0.f, 1e-9f);
+}
+
+TEST(Kick, HashUnitRangeAndRepeatable)
+{
+    float lo = 1.f, hi = -1.f, sum = 0.f;
+    for (uint32_t i = 0; i < 2000; ++i)
+    {
+        const float u = HashUnit(i, 3u);
+        CHECK(u >= -1.f && u <= 1.f);
+        lo = (std::min)(lo, u);
+        hi = (std::max)(hi, u);
+        sum += u;
+    }
+    CHECK(lo < -0.95f && hi > 0.95f);
+    CHECK(std::fabs(sum / 2000.f) < 0.06f);
+    CHECK_NEAR(HashUnit(7u, 1u), HashUnit(7u, 1u), 0.f);
+    CHECK(HashUnit(7u, 1u) != HashUnit(8u, 1u));
+}
+
+TEST(Kick, ShotsDifferAndScaleWithStance)
+{
+    const float r0[6] = {0, 0, 0, 0, 0, 0}, r1[6] = {1, -1, 1, -1, 1, -1};
+    const ShotKick base = ShotKickPeaks(1.f, 0.f, false, r0);
+    CHECK_NEAR(base.pitch, 1.5f * kDegToRad, 1e-6f);
+    CHECK_NEAR(base.z, 0.020f, 1e-6f);
+    CHECK_NEAR(base.yaw, 0.f, 1e-9f);
+    const ShotKick a = ShotKickPeaks(1.f, 0.f, false, r1), b = ShotKickPeaks(1.f, 1.f, false, r1), c = ShotKickPeaks(1.f, 0.f, true, r1);
+    CHECK(a.yaw < 0.f && a.roll > 0.f);
+    CHECK(std::fabs(b.roll) > std::fabs(a.roll)); // moving: wider spread
+    CHECK(std::fabs(c.roll) < std::fabs(a.roll)); // crouched: narrower
+    CHECK(c.z < a.z);
+}
+
+TEST(AimApproach, StillComesFromBelowMovingFromTheSide)
+{
+    const float r0[5] = {0, 0, 0, 0, 0};
+    const AimApproach still = AimApproachError(0.f, 0.f, 0.f, 0.f, false, 1.f, r0);
+    CHECK(still.y < 0.f); // low: the image enters the eyepiece from the top
+    CHECK_NEAR(still.x, 0.f, 1e-9f);
+    CHECK(still.z > 0.f);
+    CHECK_NEAR(still.level, 0.f, 1e-9f);
+    CHECK_NEAR(still.omega, 10.f, 1e-6f);
+    const AimApproach strafe = AimApproachError(2.5f, 0.f, 0.f, 0.f, false, 1.f, r0);
+    CHECK(strafe.x < -0.005f); // carried against the strafe
+    CHECK(strafe.y < still.y); // further off
+    CHECK_NEAR(strafe.omega, 5.f, 1e-6f); // slower settle after motion
+    const AimApproach turn = AimApproachError(0.f, 0.f, 2.5f, 0.f, false, 1.f, r0);
+    CHECK(turn.yaw > 0.f); // front ahead of the turn (lead)
+    const AimApproach turn_lag = AimApproachError(0.f, 0.f, 2.5f, 0.f, false, -1.f, r0);
+    CHECK(turn_lag.yaw < 0.f);
+    const AimApproach crouch = AimApproachError(2.5f, 0.f, 0.f, 0.f, true, 1.f, r0);
+    CHECK(std::fabs(crouch.x) < std::fabs(strafe.x));
+    CHECK_NEAR(MotionLevel(0.f, 1.25f, 0.f, 0.f), 0.5f, 1e-6f);
 }
 
 TEST(PipKick, RecoilScale)

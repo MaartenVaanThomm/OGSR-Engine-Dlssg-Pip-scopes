@@ -830,15 +830,18 @@ void CWeaponMagazined::OnShot()
     // Camera
     AddShotEffector();
 
-    // PiP scope: visual kick of the weapon (bullets, recoil and the PiP image unchanged; ImmersionMotion.h)
-    // and a shot marker for the pupil log (SkeletonX.cpp, r_3dss_pip_pupil_log)
-    if (ParentIsActor() && GetHUDmode() && IsZoomed() && ps_r_3dss_pip && IsScopeAttached() && Is3dssEnabled())
+    // While aiming (any sight): visual kick of the weapon (bullets and camera recoil unchanged; ImmersionMotion.h).
+    // With a PiP scope also a shot marker for the pupil (SkeletonX.cpp: rest learning, r_3dss_pip_pupil_log).
+    if (ParentIsActor() && GetHUDmode() && IsZoomed())
     {
         if (g_pip_kick > 0.f)
             CImmersionMotion::Get().OnShotKick(this, g_pip_kick * pipdlssg::PipKickRecoilScale(rad2deg(camDispersion)));
-        Fvector4 shot = shader_exports.get_custom_params("s3ds_pip_shot");
-        shot.x += 1.f;
-        shader_exports.set_custom_params("s3ds_pip_shot", shot);
+        if (ps_r_3dss_pip && IsScopeAttached() && Is3dssEnabled())
+        {
+            Fvector4 shot = shader_exports.get_custom_params("s3ds_pip_shot");
+            shot.x += 1.f;
+            shader_exports.set_custom_params("s3ds_pip_shot", shot);
+        }
     }
 
     // Animation

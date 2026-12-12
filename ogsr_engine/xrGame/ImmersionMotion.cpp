@@ -31,6 +31,10 @@ float g_immersion_ads_keep{0.0f};
 int g_immersion_ads_wpn{1};
 float g_immersion_ads_wpn_scale{1.0f};
 int g_immersion_ads_lead{1};
+float g_immersion_hip_turn{2.f};
+float g_immersion_aim_settle{1.f};
+float g_immersion_aim_settle_time{1.f};
+Fvector g_immersion_kick_shoulder{0.f, -0.10f, -0.10f};
 bool g_immersion_hinge_info_req{false};
 int g_immersion_shot_axis{0};
 float g_pip_aim_align{3.0f};
@@ -61,6 +65,11 @@ inline float SoftClamp(Channel channel, float value, float limit, bool record = 
         ImmersionReplay::LogSoftClamp(channel, value, limited);
     return limited;
 }
+
+// Shot kick spring: ~5.4 Hz, underdamped -- peaks ~40 ms after the shot, swings past rest and bounces about twice
+// before it settles (~0.4 s), like the eyepiece of a rifle that has just fired.
+constexpr float kKickOmega = 34.f;
+constexpr float kKickZeta = 0.32f;
 
 inline float EmaAlpha(float dt, float tau)
 {
@@ -149,6 +158,9 @@ void CImmersionMotion::Reset()
     m_pitch_vel_ema = 0.f;
     m_local_vel_ema.set(0.f, 0.f, 0.f);
     m_local_accel_ema.set(0.f, 0.f, 0.f);
+    m_move_mem.set(0.f, 0.f, 0.f);
+    m_turn_mem_yaw = 0.f;
+    m_turn_mem_pitch = 0.f;
     m_ads_blend = 0.f;
     m_ui_blend = 1.f;
 
@@ -172,6 +184,7 @@ void CImmersionMotion::Reset()
         s.stride_phase = 0.f;
         s.sway_world.identity();
         s.sway_valid = false;
+        s.ResetExtras();
     }
 }
 
@@ -257,6 +270,9 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
         const float a_ang = EmaAlpha(rdt, 0.018f);
         m_yaw_vel_ema += (raw_yaw_vel - m_yaw_vel_ema) * a_ang;
         m_pitch_vel_ema += (raw_pitch_vel - m_pitch_vel_ema) * a_ang;
+        const float a_mem = EmaAlpha(rdt, 0.45f); // "a moment ago": aim-in approach error, kick spread
+        m_turn_mem_yaw += (raw_yaw_vel - m_turn_mem_yaw) * a_mem;
+        m_turn_mem_pitch += (raw_pitch_vel - m_turn_mem_pitch) * a_mem;
 
         // 2. Horizontal world velocity projected into flat camera basis (right / forward)
         Fvector world_vel{};
@@ -281,6 +297,7 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
 
         const float a_vel = EmaAlpha(rdt, 0.040f);
         m_local_vel_ema.lerp(m_local_vel_ema, local_vel, a_vel);
+        m_move_mem.lerp(m_move_mem, local_vel, a_mem);
 
         Fvector raw_accel{};
         raw_accel.sub(m_local_vel_ema, m_prev_local_vel);
@@ -526,12 +543,21 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     const float z = SmoothStep01(0.0f, 0.85f, zoom_f);
     const float ads_sc = g_immersion_ads_wpn ? ReadImmersionFloat(g_immersion_ads_wpn_scale, 1.0f, 0.f, 2.0f) : 0.f;
 
-    // Per-channel multipliers interpolate from hipfire to ADS. Since the weapon hinge (Dec 2026) a PiP scope uses
-    // the same values as iron sights: its eyepiece effects come from this motion.
-    const float mult_roll = 1.f + (0.44f * ads_sc - 1.f) * z;
-    const float mult_rot = 1.f + (0.30f * ads_sc - 1.f) * z;
-    const float mult_xy = 1.f + (0.34f * ads_sc - 1.f) * z;
-    const float mult_z = 1.f + (0.38f * ads_sc - 1.f) * z;
+    // ADS factor for the sway amounts: lags the aim factor on the way in (~0.18 s) so the motion from before aiming
+    // carries into the aim-in instead of being cut at the click; follows quickly on the way out. The pivots keep z.
+    if (S.z_mult_frame != Device.dwFrame)
+    {
+        S.z_mult_frame = Device.dwFrame;
+        S.z_mult += (z - S.z_mult) * EmaAlpha(cdt, z > S.z_mult ? 0.18f : 0.05f);
+    }
+    const float zm = clampr(S.z_mult, 0.f, 1.f);
+
+    // Per-channel multipliers interpolate from hipfire to ADS. Every sight (iron sights and PiP scopes) uses the
+    // same values; doubled in Dec 2026 together with the limits below (the eyepiece effects come from this motion).
+    const float mult_roll = 1.f + (0.88f * ads_sc - 1.f) * zm;
+    const float mult_rot = 1.f + (0.60f * ads_sc - 1.f) * zm;
+    const float mult_xy = 1.f + (0.68f * ads_sc - 1.f) * zm;
+    const float mult_z = 1.f + (0.76f * ads_sc - 1.f) * zm;
 
     // Step weapon springs strictly ONCE per render frame (S4: state is per HUD slot, so the
     // detector and the rifle no longer reset each other)
@@ -553,9 +579,7 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
             S.x.Reset();
             S.y.Reset();
             S.z.Reset();
-            S.kick_z.Reset();
-            S.kick_y.Reset();
-            S.kick_pitch.Reset();
+            S.ResetExtras();
         }
 
         // Cache exact optical/sight centerline in pre-aim space (-aim_hud_offset_pos) so ADS/PiP roll
@@ -604,17 +628,49 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         const float st_y = std::cos(2.f * S.stride_phase) * 0.0075f * stride_ads;
         const float st_z = -std::fabs(std::sin(S.stride_phase)) * 0.0040f * stride_ads;
 
-        const float max_yaw = deg2rad(5.6f) * amp;
-        const float max_pitch = deg2rad(4.2f) * amp;
         const float max_roll = deg2rad(11.5f) * roll_amp;
 
-        // Weapon hinge: in hip fire a turn drags the front behind (-1); while aiming the weapon turns about the hand
-        // on the trigger and the front (hand on the handguard) leads the turn (+1, g_immersion_ads_lead 1) or lags (-1).
-        // The turn no longer slides the weapon sideways/up while aiming (turn_slide), so it is a rotation about the
-        // hand and the eyepiece swings off the eye axis.
+        // Turn direction: the front of the weapon leads a turn (+1, g_immersion_ads_lead 1) or lags (-1, the PR #8 hip
+        // behaviour), from the hip and aiming alike. From the hip the turn rotation is scaled by g_immersion_hip_turn.
+        // While aiming the weapon turns about the hand on the trigger and the turn no longer slides it sideways/up
+        // (turn_slide), so the eyepiece swings off the eye axis.
         const float lead_k = g_immersion_ads_lead ? 1.f : -1.f;
-        const float turn_sign = -1.f + (lead_k + 1.f) * z;
-        const float turn_slide = 1.f - z;
+        const float hip_turn = ReadImmersionFloat(g_immersion_hip_turn, 2.0f, 0.f, 4.f);
+        const float turn_gain = hip_turn + (1.f - hip_turn) * zm;
+        const float turn_sign = lead_k * turn_gain;
+        const float turn_slide = 1.f - zm;
+        const float max_yaw = deg2rad(5.6f) * amp; // before turn_gain: from the hip up to 11.2 deg at g_immersion_hip_turn 2
+        const float max_pitch = deg2rad(4.2f) * amp;
+
+        // Aim-in approach error: when aiming starts the weapon is given an offset from its aim pose from the motion
+        // of the last ~0.5 s (pipdlssg::AimApproachError) and settles from it on its own spring; it shows as the
+        // weapon comes up (scaled by z below), so the image enters the eyepiece from where the motion put it.
+        const auto* zoom_wpn = smart_cast<const CWeapon*>(item);
+        const bool zoomed = zoom_wpn && zoom_wpn->IsZoomed();
+        if (zoomed && !S.was_zoomed)
+        {
+            ++S.aim_count;
+            float rnd[5];
+            for (u32 i = 0; i < 5; ++i)
+                rnd[i] = pipdlssg::HashUnit(S.aim_count, u32(slot) * 16u + i);
+            const pipdlssg::AimApproach a =
+                pipdlssg::AimApproachError(m_move_mem.x, m_move_mem.z, m_turn_mem_yaw, m_turn_mem_pitch, m_prev_crouch, lead_k, rnd);
+            const float sc = ReadImmersionFloat(g_immersion_aim_settle, 1.0f, 0.f, 3.f) * (1.f - z); // a quick re-aim starts closer
+            S.settle_x.x = a.x * sc;
+            S.settle_y.x = a.y * sc;
+            S.settle_z.x = a.z * sc;
+            S.settle_yaw.x = a.yaw * sc;
+            S.settle_pitch.x = a.pitch * sc;
+            S.settle_x.v = S.settle_y.v = S.settle_z.v = S.settle_yaw.v = S.settle_pitch.v = 0.f;
+            S.settle_omega = a.omega / ReadImmersionFloat(g_immersion_aim_settle_time, 1.0f, 0.3f, 3.f);
+        }
+        S.was_zoomed = zoomed;
+        constexpr float kSettleZeta = 0.55f; // a small overshoot (~13%) before it settles
+        S.settle_x.Step(0.f, S.settle_omega, kSettleZeta, cdt);
+        S.settle_y.Step(0.f, S.settle_omega, kSettleZeta, cdt);
+        S.settle_z.Step(0.f, S.settle_omega, kSettleZeta, cdt);
+        S.settle_yaw.Step(0.f, S.settle_omega, kSettleZeta, cdt);
+        S.settle_pitch.Step(0.f, S.settle_omega, kSettleZeta, cdt);
 
         const float tgt_yaw =
             turn_sign * SoftClamp(Channel::WpnYaw, m_yaw_vel_ema * 0.0360f * amp, max_yaw, recordWeapon)
@@ -642,16 +698,17 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
             -SoftClamp(Channel::WpnZ, m_local_accel_ema.z * 0.0022f * amp, 0.024f * amp, recordWeapon)
             - SoftClamp(Channel::WpnZ, m_local_vel_ema.z * 0.0020f * w_scale, 0.015f * w_scale, recordWeapon) + st_z;
 
-        // Slightly tighter, better-damped settle in ADS so sight picture recovers crisply after movement stops
-        const float ads_stiff_boost = 1.f + 0.14f * z;
-        const float ads_damp_boost = 1.f + 0.12f * z;
+        // ADS: slightly stiffer, and softer damped (~0.40 instead of ~0.69, Dec 2026), so a turn that stops, the end
+        // of a burst or a step leaves the weapon bouncing a few times before it settles -- visible in the eyepiece.
+        const float ads_stiff_boost = 1.f + 0.14f * zm;
+        const float ads_damp = 1.f + (0.65f - 1.f) * zm;
 
         const float omega_rot = 16.5f * w_stiff * ads_stiff_boost * inv_sqrt_mass;
         const float omega_roll = 10.8f * w_stiff * ads_stiff_boost * inv_sqrt_mass;
         const float omega_pos = 15.0f * w_stiff * ads_stiff_boost * inv_sqrt_mass;
-        const float zeta_rot = clampr(0.62f * w_damp * ads_damp_boost, 0.42f, 1.35f);
-        const float zeta_roll = clampr(0.58f * w_damp * ads_damp_boost, 0.40f, 1.35f);
-        const float zeta_pos = clampr(0.68f * w_damp * ads_damp_boost, 0.45f, 1.35f);
+        const float zeta_rot = clampr(0.62f * w_damp * ads_damp, 0.30f, 1.35f);
+        const float zeta_roll = clampr(0.58f * w_damp * ads_damp, 0.30f, 1.35f);
+        const float zeta_pos = clampr(0.68f * w_damp * ads_damp, 0.30f, 1.35f);
 
         S.yaw.Step(tgt_yaw, omega_rot, zeta_rot, cdt);
         S.pitch.Step(tgt_pitch, omega_rot, zeta_rot, cdt);
@@ -678,22 +735,25 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         return;
     }
 
-    // Smoothly interpolated safety clamps (ADS: the iron-sight values for every sight, see the multipliers above)
-    const float lim_yaw = deg2rad(8.0f + (2.6f - 8.0f) * z);
-    const float lim_pitch = deg2rad(6.5f + (2.4f - 6.5f) * z);
-    const float lim_roll = deg2rad(15.0f + (6.8f - 15.0f) * z);
-    const float lim_x = 0.044f + (0.012f - 0.044f) * z;
-    const float lim_y_dn = 0.045f + (0.012f - 0.045f) * z;
-    const float lim_y_up = 0.032f + (0.010f - 0.032f) * z;
-    const float lim_z_dn = 0.038f + (0.014f - 0.038f) * z;
-    const float lim_z_up = 0.032f + (0.012f - 0.032f) * z;
+    // Smoothly interpolated safety clamps. ADS: the same for every sight, doubled in Dec 2026 (5.2 deg yaw, 24 mm
+    // sideways). Hip: yaw/pitch grow with g_immersion_hip_turn (8 / 6.5 deg at 1, 12 / 9.75 deg at 2).
+    const float hip_lim = (std::max)(ReadImmersionFloat(g_immersion_hip_turn, 2.0f, 0.f, 4.f), 1.f) - 1.f;
+    const float lim_yaw = deg2rad((8.0f + 4.0f * hip_lim) + (5.2f - (8.0f + 4.0f * hip_lim)) * zm);
+    const float lim_pitch = deg2rad((6.5f + 3.25f * hip_lim) + (4.8f - (6.5f + 3.25f * hip_lim)) * zm);
+    const float lim_roll = deg2rad(15.0f + (13.6f - 15.0f) * zm);
+    const float lim_x = 0.044f + (0.024f - 0.044f) * zm;
+    const float lim_y_dn = 0.045f + (0.024f - 0.045f) * zm;
+    const float lim_y_up = 0.032f + (0.020f - 0.032f) * zm;
+    const float lim_z_dn = 0.038f + (0.028f - 0.038f) * zm;
+    const float lim_z_up = 0.032f + (0.024f - 0.032f) * zm;
 
-    const float out_yaw = clampr(S.yaw.x * mult_rot, -lim_yaw, lim_yaw);
-    const float out_pitch = clampr(S.pitch.x * mult_rot, -lim_pitch, lim_pitch);
+    // Clamped sway plus the aim-in approach error (outside the clamps, shown as the weapon comes up: z)
+    const float out_yaw = clampr(S.yaw.x * mult_rot, -lim_yaw, lim_yaw) + S.settle_yaw.x * z;
+    const float out_pitch = clampr(S.pitch.x * mult_rot, -lim_pitch, lim_pitch) + S.settle_pitch.x * z;
     const float out_roll = clampr(S.roll.x * mult_roll, -lim_roll, lim_roll);
-    const float out_x = clampr(S.x.x * mult_xy, -lim_x, lim_x);
-    const float out_y = clampr(S.y.x * mult_xy, -lim_y_dn, lim_y_up);
-    const float out_z = clampr(S.z.x * mult_z, -lim_z_dn, lim_z_up);
+    const float out_x = clampr(S.x.x * mult_xy, -lim_x, lim_x) + S.settle_x.x * z;
+    const float out_y = clampr(S.y.x * mult_xy, -lim_y_dn, lim_y_up) + S.settle_y.x * z;
+    const float out_z = clampr(S.z.x * mult_z, -lim_z_dn, lim_z_up) + S.settle_z.x * z;
 
     if (recordWeapon)
     {
@@ -776,7 +836,20 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     sep_pivot.lerp(Fvector{0.06f * mirror_x, -0.08f, 0.24f}, ads_sep_piv, z);
     roll_pivot.lerp(Fvector{0.095f * mirror_x, -0.055f, 0.36f}, ads_roll_piv, z);
 
-    if (g_immersion_hinge_info_req && slot == 0)
+    // Shoulder pivot of the shot kick: the eye-relative setting as a camera-relative vector (trans is camera-relative,
+    // see below: the eye is the origin, the camera axes are its axes) and, for g_immersion_hinge_info, in the frame
+    // of the unswayed trans. The kick itself takes it into the swayed frame (it is fixed to the body, not the gun).
+    Fvector shoulder_w{};
+    {
+        const Fvector& sh = g_immersion_kick_shoulder;
+        shoulder_w.mad(Device.vCameraRight, sh.x).mad(Device.vCameraTop, sh.y).mad(Device.vCameraDirection, sh.z);
+        Fmatrix inv;
+        inv.invert(trans);
+        inv.transform_tiny(S.kick_shoulder, shoulder_w);
+    }
+
+    // g_immersion_hinge_info arms the printout; it comes at the next full aim (opening the console ends the aim)
+    if (g_immersion_hinge_info_req && slot == 0 && z >= 0.999f)
     {
         g_immersion_hinge_info_req = false;
         // Points relative to the eye, in camera axes (cm): right, up, forward. The HUD trans is camera-relative
@@ -786,9 +859,9 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
             trans.transform_tiny(d, p);
             return Fvector{d.dotproduct(Device.vCameraRight) * 100.f, d.dotproduct(Device.vCameraTop) * 100.f, d.dotproduct(Device.vCameraDirection) * 100.f};
         };
-        const Fvector h = eye_cm(S.hinge_hand), b = eye_cm(S.hinge_bore), p = eye_cm(sep_pivot);
-        Msg("~ [hinge] aim %.2f lead %d | hand %s (%.1f, %.1f, %.1f) cm | bore %s (%.1f, %.1f, %.1f) cm | turn pivot now (%.1f, %.1f, %.1f) cm [right, up, forward from the eye]",
-            z, g_immersion_ads_lead, S.hinge_hand_ok ? "ok" : "MISSING", h.x, h.y, h.z, S.hinge_bore_ok ? "ok" : "MISSING", b.x, b.y, b.z, p.x, p.y, p.z);
+        const Fvector h = eye_cm(S.hinge_hand), b = eye_cm(S.hinge_bore), p = eye_cm(sep_pivot), k = eye_cm(S.kick_shoulder);
+        Msg("~ [hinge] aim %.2f lead %d | hand %s (%.1f, %.1f, %.1f) cm | bore %s (%.1f, %.1f, %.1f) cm | turn pivot now (%.1f, %.1f, %.1f) cm | kick shoulder (%.1f, %.1f, %.1f) cm [right, up, forward from the eye]",
+            z, g_immersion_ads_lead, S.hinge_hand_ok ? "ok" : "MISSING", h.x, h.y, h.z, S.hinge_bore_ok ? "ok" : "MISSING", b.x, b.y, b.z, p.x, p.y, p.z, k.x, k.y, k.z);
     }
 
     // 1. Yaw + Pitch + XYZ separation
@@ -824,23 +897,40 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     trans.mulB_43(M_sep);
     trans.mulB_43(M_roll);
 
-    // PiP shot kick: after sway_world, so it stays out of the shot ray and the scope-axis arc (OnShotKick)
+    // Shot kick: after sway_world, so it stays out of the shot ray and the scope-axis arc (OnShotKick). Muzzle rise
+    // and sideways jump about the shoulder, roll about the bore (roll_pivot), then the push towards the eye.
     if (S.kick_frame != Device.dwFrame)
     {
         S.kick_frame = Device.dwFrame;
-        constexpr float kKickOmega = 25.f;
-        S.kick_z.Step(0.f, kKickOmega, 1.f, cdt);
-        S.kick_y.Step(0.f, kKickOmega, 1.f, cdt);
-        S.kick_pitch.Step(0.f, kKickOmega, 1.f, cdt);
+        S.kick_z.Step(0.f, kKickOmega, kKickZeta, cdt);
+        S.kick_y.Step(0.f, kKickOmega, kKickZeta, cdt);
+        S.kick_x.Step(0.f, kKickOmega, kKickZeta, cdt);
+        S.kick_pitch.Step(0.f, kKickOmega, kKickZeta, cdt);
+        S.kick_yaw.Step(0.f, kKickOmega, kKickZeta, cdt);
+        S.kick_roll.Step(0.f, kKickOmega, kKickZeta, cdt);
     }
-    if (_abs(S.kick_z.x) + _abs(S.kick_y.x) + _abs(S.kick_pitch.x) > 1e-6f)
+    if (_abs(S.kick_z.x) + _abs(S.kick_y.x) + _abs(S.kick_x.x) + _abs(S.kick_pitch.x) + _abs(S.kick_yaw.x) + _abs(S.kick_roll.x) > 1e-6f)
     {
-        Fmatrix K;
+        Fmatrix inv_swayed;
+        inv_swayed.invert(trans);
+        Fvector shoulder{};
+        inv_swayed.transform_tiny(shoulder, shoulder_w);
+
+        Fmatrix K, Ky;
         K.rotateX(-S.kick_pitch.x); // muzzle up (rotateX(+a) turns forward points down)
+        Ky.rotateY(S.kick_yaw.x);
+        K.mulA_43(Ky);
         Fvector rK{};
-        K.transform_dir(rK, sep_pivot);
-        K.c.set(sep_pivot).add(Fvector{0.f, -S.kick_y.x, -S.kick_z.x}).sub(rK);
+        K.transform_dir(rK, shoulder);
+        K.c.set(shoulder).add(Fvector{S.kick_x.x, -S.kick_y.x, -S.kick_z.x}).sub(rK);
         trans.mulB_43(K);
+
+        Fmatrix KR;
+        KR.rotateZ(S.kick_roll.x);
+        Fvector rR{};
+        KR.transform_dir(rR, roll_pivot);
+        KR.c.set(roll_pivot).sub(rR);
+        trans.mulB_43(KR);
     }
 }
 
@@ -850,11 +940,21 @@ void CImmersionMotion::OnShotKick(const CHudItem* item, float amp)
     if (slot < 0 || !(amp > 0.f))
         return;
     SWeaponSlot& S = m_wpn[slot];
-    constexpr float kKickOmega = 25.f;
-    // peaks for amp = 1: 20 mm towards the eye, eyepiece 4 mm down, muzzle 1.5 deg up
-    S.kick_z.Impulse(pipdlssg::CriticalImpulseForPeak(0.020f * amp, kKickOmega));
-    S.kick_y.Impulse(pipdlssg::CriticalImpulseForPeak(0.004f * amp, kKickOmega));
-    S.kick_pitch.Impulse(pipdlssg::CriticalImpulseForPeak(deg2rad(1.5f) * amp, kKickOmega));
+    // Every shot differs (pipdlssg::ShotKickPeaks: muzzle 1.5 deg up +-30%, sideways, roll about the bore, push
+    // towards the eye), more spread on the move, less crouched; the variation comes from the shot count, so
+    // replays repeat it. It adds onto whatever the weapon is already doing.
+    ++S.shot_count;
+    float rnd[6];
+    for (u32 i = 0; i < 6; ++i)
+        rnd[i] = pipdlssg::HashUnit(S.shot_count, 0x100u + u32(slot) * 16u + i);
+    const float level = pipdlssg::MotionLevel(m_move_mem.x, m_move_mem.z, m_turn_mem_yaw, m_turn_mem_pitch);
+    const pipdlssg::ShotKick k = pipdlssg::ShotKickPeaks(amp, level, m_prev_crouch, rnd);
+    S.kick_pitch.Impulse(pipdlssg::SpringImpulseForPeak(k.pitch, kKickOmega, kKickZeta));
+    S.kick_yaw.Impulse(pipdlssg::SpringImpulseForPeak(k.yaw, kKickOmega, kKickZeta));
+    S.kick_roll.Impulse(pipdlssg::SpringImpulseForPeak(k.roll, kKickOmega, kKickZeta));
+    S.kick_z.Impulse(pipdlssg::SpringImpulseForPeak(k.z, kKickOmega, kKickZeta));
+    S.kick_y.Impulse(pipdlssg::SpringImpulseForPeak(k.y, kKickOmega, kKickZeta));
+    S.kick_x.Impulse(pipdlssg::SpringImpulseForPeak(k.x, kKickOmega, kKickZeta));
 }
 
 void CImmersionMotion::ClearWeapon(const CHudItem* item)

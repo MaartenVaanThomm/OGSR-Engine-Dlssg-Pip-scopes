@@ -1535,24 +1535,18 @@ bool player_hud::item_frame_in_trans(u16 attach_slot_idx, Fmatrix& item, Fvector
     else
         item.mul_43(hands_offset, att->m_attach_offset);
 
-    // The hand: in the hands model when it is separate, otherwise the hands are part of the item model.
-    static const shared_str bone_r{"bip01_r_hand"}, bone_l{"bip01_l_hand"};
-    const shared_str& bone = (attach_slot_idx == 0) ? bone_r : bone_l;
-    if (att->m_has_separated_hands)
+    // The hand: in the hands model when it is separate, otherwise the hands are part of the item model. CoP-style
+    // hands (SWR, wpn_hand_*.ogf) name it r_hand / l_hand, biped rigs bip01_r_hand / bip01_l_hand.
+    static const shared_str bones_r[2]{"r_hand", "bip01_r_hand"}, bones_l[2]{"l_hand", "bip01_l_hand"};
+    const shared_str* bones = (attach_slot_idx == 0) ? bones_r : bones_l;
+    IKinematics* kin = att->m_has_separated_hands ? hands : att->m_model;
+    const Fmatrix& to_trans = att->m_has_separated_hands ? hands_offset : item;
+    for (int i = 0; kin && i < 2 && !hand_found; ++i)
     {
-        const u16 id = hands->LL_BoneID(bone);
+        const u16 id = kin->LL_BoneID(bones[i]);
         if (id != BI_NONE)
         {
-            hands_offset.transform_tiny(hand, hands->LL_GetTransform(id).c);
-            hand_found = true;
-        }
-    }
-    else if (att->m_model)
-    {
-        const u16 id = att->m_model->LL_BoneID(bone);
-        if (id != BI_NONE)
-        {
-            item.transform_tiny(hand, att->m_model->LL_GetTransform(id).c);
+            to_trans.transform_tiny(hand, kin->LL_GetTransform(id).c);
             hand_found = true;
         }
     }

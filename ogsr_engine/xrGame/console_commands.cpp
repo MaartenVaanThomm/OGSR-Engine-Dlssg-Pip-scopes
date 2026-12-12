@@ -139,7 +139,7 @@ class CCC_ImmersionHingeInfo : public IConsole_Command
 public:
     CCC_ImmersionHingeInfo(LPCSTR N) : IConsole_Command(N) { bEmptyArgsHandled = true; bCanSave = false; }
     virtual void Execute(LPCSTR) { g_immersion_hinge_info_req = true; }
-    virtual void Info(TInfo& I) { xr_strcpy(I, "print the weapon hinge points (hand, bore) once"); }
+    virtual void Info(TInfo& I) { xr_strcpy(I, "print the weapon hinge points (hand, bore, kick shoulder) at the next full aim"); }
 };
 
 class CCC_MemStats : public IConsole_Command
@@ -1843,5 +1843,9 @@ void CCC_RegisterCommands()
     CMD4(CCC_Float, "g_pip_aim_align", &g_pip_aim_align, 1.f, 6.f);
     CMD4(CCC_Float, "g_pip_kick", &g_pip_kick, 0.f, 3.f);
     CMD4(CCC_Integer, "g_immersion_ads_lead", &g_immersion_ads_lead, 0, 1);
+    CMD4(CCC_Float, "g_immersion_hip_turn", &g_immersion_hip_turn, 0.f, 4.f);
+    CMD4(CCC_Float, "g_immersion_aim_settle", &g_immersion_aim_settle, 0.f, 3.f);
+    CMD4(CCC_Float, "g_immersion_aim_settle_time", &g_immersion_aim_settle_time, 0.3f, 3.f);
+    CMD4(CCC_Vector3, "g_immersion_kick_shoulder", &g_immersion_kick_shoulder, Fvector().set(-0.5f, -0.5f, -0.5f), Fvector().set(0.5f, 0.5f, 0.5f));
     CMD1(CCC_ImmersionHingeInfo, "g_immersion_hinge_info");
 }

@@ -846,6 +846,7 @@ struct SPecCalib
     bool rest_ok{}; // [v7] eye position at full aim known for this scope model
     Fvector2 rest_e{}; // [v7] sideways eye offset at full aim [R] (how the weapon sits; not a shadow)
     float rest_d{}; // [v7] eye distance at full aim (the eye relief the weapon is set up for)
+    float rest_age{}; // [v10] time since rest was first learnt: it starts from the first-aim default and moves to the real value in ~1 s
 };
 
 struct SPecFrame
@@ -878,6 +879,7 @@ struct SPecView
     bool info_rest_known{}; // [v9] false: rest is still the first-aim default
     float log_until{-1.f}, log_t0{}; // [v7] r_3dss_pip_pupil_log: logging window end and its start time [s]
     float log_shots{}; // [v7] last seen shot counter (shader_exports "s3ds_pip_shot")
+    float full_aim_t{}, since_shot{100.f}, rest_shots{}; // [v10] time at full aim, time since the last shot, its counter (rest learning)
     Fvector4 pupil_p{};
 };
 
@@ -1294,7 +1296,9 @@ void pec_update_view()
     //    model), times r_3dss_pip_pupil_shift -> image shift towards the eye's side;
     //  - the eye distance against rest -> the field circle shrinks (tunnel, r_3dss_pip_pupil_relief).
     // Before a scope model has been aimed fully once, rest is pipdlssg::kTubeDefaultRestRadii glass radii on the
-    // axis, so the first aim-in already shows the tunnel. Units: glass radii, glass axes u/v. Once per frame.
+    // axis, so the first aim-in already shows the tunnel. Rest is learnt only once the weapon has settled at full
+    // aim (the aim-in approach error of ImmersionMotion must not count). Units: glass radii, glass axes u/v. Once
+    // per frame.
     if (V.pupil_frame != F)
     {
         const float strength = clampr(ps_r_3dss_pip_pupil, 0.f, 2.f);
@@ -1320,18 +1324,30 @@ void pec_update_view()
         const float dt = Device.fTimeDelta;
         const bool cont = V.pupil_ok && V.pupil_frame + 1 == F && dt > 0.f && dt < 0.25f;
 
-        // rest values at full aim: taken at once the first time this scope model is aimed, then followed in ~2 s
-        if (cal && g_3dss_pip_aim_k >= 0.999f && dist > EPS_S)
+        // rest values at full aim: learnt once the weapon has settled (kRestSettle s at full aim, kRestAfterShot s
+        // after a shot: the aim-in approach error and the kick must not be learnt as the rest). The first time they
+        // start from the first-aim default and move to the real values in ~1 s (no jump in the tunnel), then they
+        // are followed in ~2 s.
+        constexpr float kRestSettle = 1.2f, kRestAfterShot = 0.6f;
+        V.full_aim_t = (g_3dss_pip_aim_k >= 0.999f) ? (cont ? V.full_aim_t + dt : 0.f) : 0.f;
+        {
+            const float shots = shader_exports.get_custom_params("s3ds_pip_shot").x;
+            V.since_shot = (shots != V.rest_shots) ? 0.f : (cont ? V.since_shot + dt : V.since_shot);
+            V.rest_shots = shots;
+        }
+        if (cal && V.full_aim_t >= kRestSettle && V.since_shot >= kRestAfterShot && dist > EPS_S)
         {
             if (!cal->rest_ok)
             {
                 cal->rest_ok = true;
-                cal->rest_e = e;
-                cal->rest_d = dist;
+                cal->rest_e = Fvector2{0.f, 0.f};
+                cal->rest_d = pipdlssg::kTubeDefaultRestRadii * g_pec_reg.R;
+                cal->rest_age = 0.f;
             }
-            else if (cont)
+            if (cont)
             {
-                const float kb = 1.f - expf(-dt / 2.f);
+                cal->rest_age += dt;
+                const float kb = 1.f - expf(-dt / (cal->rest_age < 1.5f ? 0.3f : 2.f));
                 cal->rest_e.x += (e.x - cal->rest_e.x) * kb;
                 cal->rest_e.y += (e.y - cal->rest_e.y) * kb;
                 cal->rest_d += (dist - cal->rest_d) * kb;

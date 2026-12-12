@@ -16,11 +16,19 @@ extern float g_immersion_cam_stiffness;
 extern float g_immersion_ads_keep;
 extern int g_immersion_ads_wpn;
 extern float g_immersion_ads_wpn_scale;
-// Weapon hinge while aiming (any sight): the weapon turns about the hand on the trigger (the hands' anchor bone)
-// instead of a point just behind the eye, and rolls about the bore. 1 = the front of the weapon (hand on the
-// handguard) leads a turn, 0 = it lags behind. Hip fire is unchanged.
+// Weapon hinge while aiming (any sight): the weapon turns about the wrist of the hand on the trigger and rolls
+// about the bore. Turn direction, from the hip and aiming: 1 = the front of the weapon leads a turn, 0 = it lags
+// behind (the PR #8 hip behaviour).
 extern int g_immersion_ads_lead;
-// One-shot: the next weapon update prints the hinge points (g_immersion_hinge_info)
+// Hip fire: scale of the turn-driven weapon rotation (1 = PR #8, default 2)
+extern float g_immersion_hip_turn;
+// Aim-in: scale of the approach error (where the weapon arrives from, from the motion before aiming; 0 = off)
+// and of its settle time (1 = ~0.4 s still, ~1 s after moving)
+extern float g_immersion_aim_settle;
+extern float g_immersion_aim_settle_time;
+// Shot kick while aiming: the shoulder pivot of the muzzle rise, metres from the eye (right, up, forward)
+extern Fvector g_immersion_kick_shoulder;
+// Armed by g_immersion_hinge_info: the next full aim prints the hinge points
 extern bool g_immersion_hinge_info_req;
 // Scope axis: 1 = shots (hip fire and aiming) and the PiP scope image follow the visible weapon, its sway
 // included; 0 = rule B1 (shots ignore the sway). Used in Actor_Weapon.cpp (g_fireParams) and Actor.cpp
@@ -109,11 +117,46 @@ private:
         float stride_phase{0.f};
         Fmatrix sway_world;
         bool sway_valid{false};
-        // PiP shot kick (critically damped, peaks ~40 ms after the shot)
+        // Shot kick while aiming (underdamped: peaks ~40 ms after the shot, then bounces; OnShotKick)
         SImmersionSpring kick_z;
         SImmersionSpring kick_y;
+        SImmersionSpring kick_x;
         SImmersionSpring kick_pitch;
+        SImmersionSpring kick_yaw;
+        SImmersionSpring kick_roll;
         u32 kick_frame{u32(-1)};
+        u32 shot_count{0};
+        Fvector kick_shoulder{}; // shoulder pivot in the frame of trans, last frame
+        // Aim-in approach error (pipdlssg::AimApproachError): set when aiming starts, settles to 0
+        SImmersionSpring settle_x;
+        SImmersionSpring settle_y;
+        SImmersionSpring settle_z;
+        SImmersionSpring settle_yaw;
+        SImmersionSpring settle_pitch;
+        float settle_omega{10.f};
+        u32 aim_count{0};
+        bool was_zoomed{false};
+        // ADS factor for the sway amounts (multipliers, limits, damping): follows the aim factor with a lag on the
+        // way in, so the motion from before aiming carries into the aim-in
+        float z_mult{0.f};
+        u32 z_mult_frame{u32(-1)};
+
+        void ResetExtras()
+        {
+            kick_z.Reset();
+            kick_y.Reset();
+            kick_x.Reset();
+            kick_pitch.Reset();
+            kick_yaw.Reset();
+            kick_roll.Reset();
+            settle_x.Reset();
+            settle_y.Reset();
+            settle_z.Reset();
+            settle_yaw.Reset();
+            settle_pitch.Reset();
+            was_zoomed = false;
+            z_mult = 0.f;
+        }
         // Weapon hinge points of the last frame, in the frame of trans (for g_immersion_hinge_info)
         Fvector hinge_hand{};
         Fvector hinge_bore{};
@@ -143,6 +186,10 @@ private:
     float m_yaw_vel_ema{0.f};
     float m_pitch_vel_ema{0.f};
     Fvector m_local_vel_ema{0.f, 0.f, 0.f};
+    // Motion of the last ~0.5 s (aim-in approach error, shot kick spread): local velocity, camera turn speed
+    Fvector m_move_mem{0.f, 0.f, 0.f};
+    float m_turn_mem_yaw{0.f};
+    float m_turn_mem_pitch{0.f};
     Fvector m_local_accel_ema{0.f, 0.f, 0.f};
     float m_ads_blend{0.f};
     float m_ui_blend{1.f};

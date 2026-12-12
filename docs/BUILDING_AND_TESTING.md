@@ -102,7 +102,7 @@ The script finds `cl.exe` through `vswhere` if it is not on `PATH`, builds `test
 | `PipCfgStrings`, `PipCfgValidator`, `PipCfgShipped` | `pip_scopes.ltx` string helpers, a strict validator (unknown keys, ranges, duplicates), and the shipped `pip_scopes.ltx` itself | `ToLowerAscii`, `TrimLtx`, `tests/pip_cfg_check.h` |
 | `ShotAxis` | scope axis: shortest-arc turn, screen and PiP UV offsets, PiP half-FOV | `RotateByArc`, `ScopeAxisOffsets`, `PipHalfTan` |
 | `PupilTube` | exit-pupil tube: centred field, shift uncovering the far side, edge curve, fully dark shift, field radius from the eye distance (also with the first-aim default rest distance) | `TubeFieldRadius`, `kTubeDefaultRestRadii`, `TubeDarkness`, `TubeCoverage`, `TubeShiftFullDark` |
-| `PipKick`, `PipAimIn` | shot kick impulse peaking at the requested size, recoil scale limits, aim-in lateral/depth factors | `CriticalImpulseForPeak`, `PipKickRecoilScale`, `PipAimInFactors` |
+| `Kick`, `PipKick`, `PipAimIn`, `AimApproach` | shot kick impulse peaking at the requested size (critical and springy, which swings past rest), repeatable per-shot variation and its spread with motion and stance, recoil scale limits, aim-in lateral/depth factors, aim-in approach error (still: from below; moving: from the side, slower settle; lead/lag) | `SpringImpulseForPeak`, `HashUnit`, `ShotKickPeaks`, `PipKickRecoilScale`, `PipAimInFactors`, `AimApproachError`, `MotionLevel` |
 
 How it works:
 

@@ -261,14 +261,98 @@ inline float TubeShiftFullDark(float field, float edge)
 }
 
 // ---------------------------------------------------------------------------------------------
-// PiP shot kick and aim-in (ImmersionMotion.cpp, HudItem.cpp)
+// Shot kick and aim-in (ImmersionMotion.cpp, HudItem.cpp)
 // ---------------------------------------------------------------------------------------------
 
-// Initial velocity that makes a critically damped spring (x'' = -2w x' - w^2 x) starting at rest peak at
-// `peak` (reached at t = 1/w): x(t) = v0 * t * exp(-w t), maximum v0 / (w e).
-inline float CriticalImpulseForPeak(float peak, float omega)
+// Initial velocity that makes a spring x'' = -2 zeta w x' - w^2 x starting at rest peak at `peak`.
+// zeta < 1: x(t) = v0/wd * exp(-zeta w t) * sin(wd t), wd = w sqrt(1 - zeta^2), first maximum at
+// t = atan(wd / (zeta w)) / wd with value v0/w * exp(-zeta w t) (sin there = wd/w).
+// zeta >= 1 is treated as critical: x(t) = v0 t exp(-w t), maximum v0 / (w e) at t = 1/w.
+inline float SpringImpulseForPeak(float peak, float omega, float zeta)
 {
-    return peak * omega * 2.718281828f;
+    if (!(omega > 0.f))
+        return 0.f;
+    if (zeta >= 0.999f)
+        return peak * omega * 2.718281828f;
+    const float z = (std::max)(zeta, 0.01f);
+    const float wd = omega * std::sqrt(1.f - z * z);
+    const float tp = std::atan2(wd, z * omega) / wd;
+    return peak * omega * std::exp(z * omega * tp);
+}
+
+// Deterministic value in -1..1 from two integers (per-shot / per-aim variation that replays identically).
+inline float HashUnit(uint32_t a, uint32_t b)
+{
+    uint32_t h = a * 0x9E3779B1u ^ (b + 0x7F4A7C15u) * 0x85EBCA77u;
+    h ^= h >> 15;
+    h *= 0x2C1B3C6Du;
+    h ^= h >> 12;
+    h *= 0x297A2D39u;
+    h ^= h >> 15;
+    return static_cast<float>(h & 0xFFFFFFu) / static_cast<float>(0xFFFFFFu) * 2.f - 1.f;
+}
+
+constexpr float kDegToRad = 0.017453292519943295f;
+
+// How much the actor was moving just before an action, 0..1: speed (m/s) and camera turn speed (rad/s), each
+// full at 2.5.
+inline float MotionLevel(float move_x, float move_z, float turn_yaw, float turn_pitch)
+{
+    const float mv = std::sqrt(move_x * move_x + move_z * move_z) / 2.5f;
+    const float tv = std::sqrt(turn_yaw * turn_yaw + turn_pitch * turn_pitch) / 2.5f;
+    return (std::min)((std::max)((std::max)(mv, tv), 0.f), 1.f);
+}
+
+// Aim-in "approach error": where the weapon arrives relative to its aim pose when aiming starts, from the
+// motion just before (move: actor velocity in camera axes [m/s], x right, z forward; turn: camera turn speed
+// [rad/s], yaw right +, pitch as the camera reports it), the stance, the turn direction of the sway
+// (lead: +1 the front leads, -1 it lags) and a per-aim random part rnd[0..4] in -1..1. Units: m and rad in
+// the hands frame (x right, y up, z forward), the signs of ImmersionMotion's own sway targets. The weapon
+// arrives low (it comes up from the hip, so the image enters the eyepiece from the top), a little far, and
+// to the side the motion carried it; a still actor gets a small error, a moving or turning one a larger
+// one. omega: the settle spring [rad/s], slower after motion (~0.4 s still, ~1 s moving).
+struct AimApproach
+{
+    float x, y, z, yaw, pitch, level, omega;
+};
+inline AimApproach AimApproachError(float move_x, float move_z, float turn_yaw, float turn_pitch, bool crouch, float lead, const float rnd[5])
+{
+    auto c1 = [](float v) { return (std::min)((std::max)(v, -1.f), 1.f); };
+    const float level = MotionLevel(move_x, move_z, turn_yaw, turn_pitch);
+    const float st = crouch ? 0.75f : 1.f;
+    const float mx = c1(move_x / 2.5f), ty = c1(turn_yaw / 2.5f), tp = c1(turn_pitch / 2.5f);
+    AimApproach a{};
+    a.level = level;
+    a.y = -(0.005f + 0.006f * level) * (1.f + 0.25f * rnd[0]) * st;
+    a.x = (-(0.006f * mx + 0.005f * ty) + (0.0015f + 0.004f * level) * rnd[1]) * st;
+    a.z = (0.003f + 0.005f * level) * (1.f + 0.3f * rnd[2]) * st;
+    a.yaw = (lead * 0.6f * ty + 0.3f * level * rnd[3]) * kDegToRad * st;
+    a.pitch = (lead * 0.4f * tp + 0.25f * level * rnd[4]) * kDegToRad * st;
+    a.omega = 10.f + (5.f - 10.f) * level;
+    return a;
+}
+
+// Per-shot kick peaks for amp 1 (ImmersionMotion.cpp OnShotKick): muzzle up and sideways about the shoulder,
+// roll about the bore, push towards the eye, eyepiece down, small sideways shift. Every shot differs through
+// rnd[0..5] in -1..1; the spread grows with the motion level (0..1) and is smaller crouched, the whole kick a
+// little stronger on the move and weaker crouched. Units: rad and m.
+struct ShotKick
+{
+    float pitch, yaw, roll, z, y, x;
+};
+inline ShotKick ShotKickPeaks(float amp, float level, bool crouch, const float rnd[6])
+{
+    const float lv = (std::min)((std::max)(level, 0.f), 1.f);
+    const float spread = (1.f + 0.6f * lv) * (crouch ? 0.7f : 1.f);
+    const float a = amp * (1.f + 0.2f * lv) * (crouch ? 0.85f : 1.f);
+    ShotKick k{};
+    k.pitch = 1.5f * kDegToRad * a * (1.f + 0.3f * rnd[0] * spread);
+    k.yaw = 0.6f * kDegToRad * a * rnd[1] * spread;
+    k.roll = 2.0f * kDegToRad * a * rnd[2] * spread;
+    k.z = 0.020f * a * (1.f + 0.3f * rnd[3]);
+    k.y = 0.004f * a * (1.f + 0.3f * rnd[4]);
+    k.x = 0.002f * a * rnd[5] * spread;
+    return k;
 }
 
 // Strength of the visual kick from the weapon's camera recoil per shot (cam_dispersion, degrees):
