@@ -341,3 +341,19 @@ This uses the original archived PS inputs and the same full-image limits
 as linked colour. It does not exercise the producer, copies or intervening
 draws. Keep the default strict transcript and run `--skip-draw` as a
 negative control. Add `--gbv` for D3D12 GPU-based validation.
+
+### Verifying visible ranges
+
+Save the output of the range validator as `PREFIX.json`. For a positive
+run, supply the archives in the same order with repeated `--next`.
+Save the merged stdout and stderr as `PREFIX.det11.txt` and
+`PREFIX.det12.txt`. Require exit 0. For every prefix length k starting at
+one, replay just those k archives with `--skip-draw` and require exit 1.
+Save those as `PREFIX.skipK.11.txt` or `PREFIX.skipK.12.txt` with K
+replaced by the decimal count. Use `--gbv` for every D3D12 run and add
+`--stationary-velocity` only for D3D12 stationary main. Give each process
+its own test lock. Run `python -B tools/renderer_research/overlap/coverage_range.py PREFIX`
+afterwards. This checker requires a positive depth change per draw and
+a depth mismatch on omission. It excludes invisible work and colour-only
+draws by design. The launcher must check the process status and archive
+identity separately.
