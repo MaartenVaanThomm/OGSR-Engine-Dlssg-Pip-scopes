@@ -22,7 +22,7 @@ PAT = bytes(int(128 + 60 * math.sin(i * 0.37) + 40 * math.sin(i * 0.11 + 1) + 25
 def speed_a(pos): return 1000 / 60
 def speed_b(pos): return 1000 / 45 if pos < 2.0 else 1000 / 25  # real ms per replay step; variable
 
-def build_rows(period_fn, flat=None):
+def build_rows(period_fn, flat=None, shade=None, overlay=False):
     """Replay rows: 8 flash rows with jittery dt, then fixed-dt rows. flat=(from_pos,to_pos) makes the lens flat with pip=0."""
     rows = []; t = 0.0; pos = 0.0
     for i, dt in enumerate([0.012, 0.03, 0.018, 0.025, 0.014, 0.02, 0.016, 0.022]):
@@ -31,7 +31,8 @@ def build_rows(period_fn, flat=None):
     for k in range(n):
         zoomed = pos >= 0.5
         in_flat = bool(flat) and flat[0] <= pos < flat[1]
-        rows.append(dict(frame=8 + k, t_ms=t, dt=DT, zoom=1 if zoomed else 0, pip=(0 if in_flat else 1) if zoomed else 0, marker='', pos=pos, flat=in_flat))
+        in_shade = bool(shade) and shade[0] <= pos < shade[1]  # lens shows only colour + vignette + reticle, pip flag still 1
+        rows.append(dict(frame=8 + k, t_ms=t, dt=DT, zoom=1 if zoomed else 0, pip=(0 if in_flat else 1) if zoomed else 0, marker='', pos=pos, flat=in_flat, shade=in_shade, overlay=overlay))
         t += period_fn(pos); pos += DT
     return rows
 
@@ -39,13 +40,22 @@ def frame_bytes(row, rng):
     if row is None: return bytes(W * H)
     if row['marker'] == 'flash': return b'\xff' * (W * H)
     rx, ry, rw, rh = ROI; img = bytearray(W * H)
-    if row['flat']:
+    if row.get('shade'):
+        for y in range(ry, ry + rh): img[y * W + rx:y * W + rx + rw] = bytes(100 + (x * 30) // rw for x in range(rw))
+    elif row['flat']:
         rng[0] = (rng[0] * 1103515245 + 12345) & 0x7fffffff; c = 40 + (rng[0] >> 8) % 170
         line = bytes([c]) * rw
         for y in range(ry, ry + rh): img[y * W + rx:y * W + rx + rw] = line
     else:
         shift = round(row['pos'] * 120)
         for y in range(ry, ry + rh): img[y * W + rx:y * W + rx + rw] = PAT[shift + y * 2: shift + y * 2 + rw]
+    if row.get('overlay') and row['zoom']:  # fixed reticle (cross + ticks) and a dark housing frame over the lens, like the real scope
+        cx, cy = rx + rw // 2, ry + rh // 2
+        for x in range(rx, rx + rw): img[cy * W + x] = 255
+        for y in range(ry, ry + rh): img[y * W + cx] = 255
+        for k in range(-40, 41, 10): img[(cy + 2) * W + cx + k] = 255
+        for x in range(rx, rx + rw):
+            for y in (ry, ry + 1, ry + rh - 2, ry + rh - 1): img[y * W + x] = 10
     return bytes(img)
 
 def make_run(d, label, rows, bench=None, scenario='synthetic'):
@@ -85,6 +95,8 @@ class AnalyzeTests(unittest.TestCase):
         make_run(root / 'ok_a', 'base', build_rows(speed_a), bench_rows(10.0))
         make_run(root / 'ok_b', 'cand', build_rows(speed_b), bench_rows(12.0, 150) + bench_rows(8.0, 60, seg=2, pip=0))
         make_run(root / 'flat_b', 'flat', build_rows(speed_b, flat=(1.5, 2.0)), None)
+        make_run(root / 'ret_ok', 'reticle_ok', build_rows(speed_a, overlay=True), bench_rows(10.0))
+        make_run(root / 'ret_shade', 'reticle_shade', build_rows(speed_a, shade=(1.5, 2.0), overlay=True), bench_rows(10.0))
 
     @classmethod
     def tearDownClass(cls): cls.tmp.cleanup()
@@ -149,6 +161,35 @@ class AnalyzeTests(unittest.TestCase):
         self.assertTrue((self.root / 'o5' / 'side_by_side.mp4').exists())
         html = (self.root / 'o5' / 'report.html').read_text(encoding='utf-8')
         self.assertIn('strip_flagged.png', html); self.assertIn('flat lens', html)
+
+    def test_healthy_lens_with_reticle_and_housing_is_not_flat(self):
+        r = subprocess.run([sys.executable, '-I', str(ANALYZE), str(self.root / 'ret_ok'), '--out', str(self.root / 'o8'), '--fail-on-flags'], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        s = json.loads((self.root / 'o8' / 'summary.json').read_text(encoding='utf-8'))
+        self.assertEqual(s['lens'][0]['flat_frames'], 0)
+
+    def test_shaded_lens_with_reticle_is_flat_despite_high_std(self):
+        # Gradient + reticle + housing keep the ROI std far above flat_std, so only the detail (Laplacian) test can see it.
+        r = subprocess.run([sys.executable, '-I', str(ANALYZE), str(self.root / 'ret_shade'), '--out', str(self.root / 'o9'), '--fail-on-flags'], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+        s = json.loads((self.root / 'o9' / 'summary.json').read_text(encoding='utf-8'))
+        self.assertGreaterEqual(s['lens'][0]['flat_frames'], 25)
+        self.assertLessEqual(s['lens'][0]['flat_frames'], 35)
+        self.assertGreaterEqual(s['lens'][0]['longest_flat_run'], 25)
+
+    def test_short_dip_below_flat_run_is_ignored(self):
+        r = subprocess.run([sys.executable, '-I', str(ANALYZE), str(self.root / 'ret_shade'), '--out', str(self.root / 'o10'), '--flat-run', '100'], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        s = json.loads((self.root / 'o10' / 'summary.json').read_text(encoding='utf-8'))
+        self.assertEqual(s['lens'][0]['flat_frames'], 0)
+
+    def test_fail_on_flags_fails_when_lens_check_raises(self):
+        code = ('import sys; sys.path.insert(0, sys.argv[1]); import analyze, lens_bench\n'
+                'def boom(*a, **k): raise ValueError("synthetic decode failure")\n'
+                'lens_bench.analyze = boom; sys.argv = ["analyze.py"] + sys.argv[2:]; analyze.main()')
+        r = subprocess.run([sys.executable, '-I', '-c', code, str(HERE.parent), str(self.root / 'ok_a'), '--out', str(self.root / 'o11'), '--fail-on-flags'], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+        self.assertIn('lens check failed', r.stderr + r.stdout)
 
     def test_single_run_and_roi_option(self):
         r = subprocess.run([sys.executable, '-I', str(ANALYZE), str(self.root / 'flat_b'), '--out', str(self.root / 'o6'), '--lens-roi', '0.4,0.4,0.2,0.2', '--fail-on-flags'], capture_output=True, text=True)

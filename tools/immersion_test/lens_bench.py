@@ -18,9 +18,11 @@ from pathlib import Path
 
 DEFAULTS = dict(
     zoom_min=0.95,                 # zoom column value that counts as "zoomed"
-    roi=(0.35, 0.35, 0.30, 0.30),  # lens region x, y, w, h as frame fractions
+    roi=(0.44, 0.37, 0.12, 0.26),  # lens region x, y, w, h as frame fractions: inner part of a screen-centred ADS scope lens, clear of the housing rim
     thumb=48,                      # ROI is scaled to thumb x thumb gray pixels
     flat_std=2.5,                  # ROI luma std (0..255) below this is a flat lens
+    flat_lap=2.0,                  # median |Laplacian| of the ROI thumb (0..255 units) at or below this = no image detail
+    flat_run=8,                    # consecutive zoomed video frames with no detail before a detail-flat stretch counts
     flat_jump=3.0,                 # mean luma change between consecutive flat frames = "changing colour"
     mad_thr=10.0,                  # mean absolute luma difference between builds that flags a frame
     max_samples=600,               # compared frame pairs per scenario
@@ -132,8 +134,11 @@ def read_thumbs(video, roi, thumb, limit):
     return out
 
 def tile_stats(b):
-    n = len(b); m = sum(b) / n
-    return m, math.sqrt(max(sum(map(operator.mul, b, b)) / n - m * m, 0.0))
+    """(mean, std, median |Laplacian|) of a square gray thumb. The median is robust against reticle lines, rim or housing edges that
+    cover only a few pixels, so a lens that shows only a flat colour plus reticle still reads ~0 while a real scene reads several units."""
+    n = len(b); m = sum(b) / n; s = math.isqrt(n)
+    lap = sorted(abs(4 * b[i] - b[i - 1] - b[i + 1] - b[i - s] - b[i + s]) for y in range(1, s - 1) for i in range(y * s + 1, y * s + s - 1)) if s > 2 else [0]
+    return m, math.sqrt(max(sum(map(operator.mul, b, b)) / n - m * m, 0.0)), lap[len(lap) // 2]
 
 def prepare(run, opts):
     """Per-run replay rows with positions, zoom gating state and the video frame each row is shown in."""
@@ -190,13 +195,24 @@ def flat_check(P, opts):
         if r['pip'] == 0: pip0 += 1
         if r['fi'] is None or r['fi'] in seen: continue
         seen.add(r['fi']); order.append(r)
+    # Two criteria: strictly flat (ROI std below flat_std; never legitimate) or detail-flat (median |Laplacian| <= flat_lap, so reticle/rim/
+    # vignette cannot hide it) lasting at least flat_run consecutive zoomed frames (healthy scenes dip for at most a few frames).
+    stats = [frame_stats(P, r['fi']) for r in order]
+    raw = [st[1] < opts['flat_std'] or st[2] <= opts['flat_lap'] for st in stats]
+    keep = [st[1] < opts['flat_std'] for st in stats]
+    i = 0
+    while i < len(raw):
+        if not raw[i]: i += 1; continue
+        j = i
+        while j < len(raw) and raw[j]: j += 1
+        if j - i >= opts['flat_run']: keep[i:j] = [True] * (j - i)
+        i = j
     flat = {}; longest = run_len = changing = 0; prev_mean = None
-    for r in order:
-        m, sd = frame_stats(P, r['fi'])
-        if sd < opts['flat_std']:
-            flat[r['fi']] = (m, sd); run_len += 1; longest = max(longest, run_len)
-            if prev_mean is not None and abs(prev_mean - m) > opts['flat_jump']: changing += 1
-            prev_mean = m
+    for r, st, k in zip(order, stats, keep):
+        if k:
+            flat[r['fi']] = st; run_len += 1; longest = max(longest, run_len)
+            if prev_mean is not None and abs(prev_mean - st[0]) > opts['flat_jump']: changing += 1
+            prev_mean = st[0]
         else: run_len = 0; prev_mean = None
     return dict(label=P['label'], zoomed_rows=zoomed_rows, zoomed_frames=len(order), flat_frames=len(flat), flat_pct=100 * len(flat) / len(order) if order else None,
                 longest_flat_run=longest, flat_changing=changing, zoomed_pip0_rows=pip0, flat=flat)
@@ -294,7 +310,7 @@ def analyze(runs, opts):
         p = prepare(x, opts); flags.extend(p['notes']); P.append(p)
         f = flat_check(p, opts); F.append(f)
         if f['zoomed_frames'] == 0: flags.append(flag('warn', f'{x["label"]}: no zoomed video frames; lens image check not applied'))
-        if f['flat_frames']: flags.append(flag('error', f'{x["label"]}: {f["flat_frames"]} of {f["zoomed_frames"]} zoomed frames have a flat lens (std < {opts["flat_std"]:g})' + (f', colour changing in {f["flat_changing"]} steps' if f['flat_changing'] else '')))
+        if f['flat_frames']: flags.append(flag('error', f'{x["label"]}: {f["flat_frames"]} of {f["zoomed_frames"]} zoomed frames have a flat lens (std < {opts["flat_std"]:g}, or median Laplacian <= {opts["flat_lap"]:g} for {opts["flat_run"]}+ frames)' + (f', colour changing in {f["flat_changing"]} steps' if f['flat_changing'] else '')))
         if f['zoomed_pip0_rows']: flags.append(flag('warn', f'{x["label"]}: {f["zoomed_pip0_rows"]} zoomed rows report pip=0'))
     cmp_ = None; events = []
     if len(runs) == 2:
@@ -375,7 +391,7 @@ def section_html(res, opts, scenario, strip_name=None):
                 cells += [f'{signed(d[k])} ({signed(d[k + "_pct"], ".1f")}%)' for k in ('mean_ms', 'p95_ms', 'p99_ms')] + [f'{signed(d["low1_fps"], ".1f")} ({signed(d["low1_fps_pct"], ".1f")}%)'] if d else ['n/a'] * 4
             out.append(f'<tr><th>{esc(n)}</th>' + ''.join(f'<td>{c}</td>' for c in cells) + '</tr>')
         out.append('</table><p>Δ = ' + (f'{esc(labels[1])} − {esc(labels[0])}' if len(labels) == 2 else '') + '. Uncounted rows are ignored. Lower ms is better; higher fps is better.</p>')
-    out.append(f'<h3>Lens image check (ROI x,y,w,h = {esc(",".join(f"{v:g}" for v in opts["roi"]))}, zoom ≥ {opts["zoom_min"]:g}, flat = std < {opts["flat_std"]:g})</h3><table><tr><th>Build</th><th>zoomed frames</th><th>flat frames</th><th>flat %</th><th>longest flat run</th><th>flat steps changing colour</th><th>zoomed rows with pip=0</th></tr>')
+    out.append(f'<h3>Lens image check (ROI x,y,w,h = {esc(",".join(f"{v:g}" for v in opts["roi"]))}, zoom ≥ {opts["zoom_min"]:g}, flat = std &lt; {opts["flat_std"]:g}, or median |Laplacian| ≤ {opts["flat_lap"]:g} for ≥ {opts["flat_run"]} frames)</h3><table><tr><th>Build</th><th>zoomed frames</th><th>flat frames</th><th>flat %</th><th>longest flat run</th><th>flat steps changing colour</th><th>zoomed rows with pip=0</th></tr>')
     for f in res['flat']:
         out.append(f'<tr><th>{esc(f["label"])}</th><td>{f["zoomed_frames"]}</td><td>{f["flat_frames"]}</td><td>{fmt(f["flat_pct"], ".1f")}</td><td>{f["longest_flat_run"]}</td><td>{f["flat_changing"]}</td><td>{f["zoomed_pip0_rows"]}</td></tr>')
     out.append('</table>')

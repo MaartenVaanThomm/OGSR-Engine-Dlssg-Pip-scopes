@@ -90,11 +90,11 @@ def analyze_pair(pa,pb,out,opts,lens=True):
     arial=Path(os.environ.get('WINDIR','C:/Windows'))/'Fonts'/'arial.ttf'
     font=fftext(str(arial).replace('\\','/')); lb_font=str(arial).replace('\\','/').replace(':','\\:') if arial.exists() else None
     runs=[load(pa)]+([load(pb)] if pb else []); out=Path(out); out.mkdir(parents=True,exist_ok=True)
-    res=None; lens_section=''; summary=None
+    res=None; lens_section=''; summary=None; lens_error=False
     if lens:
         try: res=lb.analyze(runs,opts)
         except (ValueError,OSError,subprocess.CalledProcessError) as e:
-            lens_section=f'<p class="flag-error">ERROR: benchmark/lens check failed: {esc(e)}</p>'; print(f'benchmark/lens check failed: {e}',file=sys.stderr)
+            lens_error=True; lens_section=f'<p class="flag-error">ERROR: benchmark/lens check failed: {esc(e)}</p>'; print(f'benchmark/lens check failed: {e}',file=sys.stderr)
     if res:
         try: strip_name=lb.flagged_strip(out/'strip_flagged.png',res,opts,lb_font,run)
         except (ValueError,OSError,subprocess.CalledProcessError) as e:
@@ -151,6 +151,7 @@ def analyze_pair(pa,pb,out,opts,lens=True):
     print('Flash offsets:', ', '.join(f'{x["label"]}: frame {x["flash_index"]}, {x["flash"]:.3f}s' for x in runs))
     if res:
         for f in res['flags']: print(f'{f["level"].upper()}: {f["text"]}')
+    if lens_error: res=dict(flags=[lb.flag('error','benchmark/lens check failed')])  # --fail-on-flags must not pass silently
     return res,lens_section
 
 def scenario_dirs(path):
@@ -167,6 +168,8 @@ def main():
     p.add_argument('--lens-roi',default=','.join(str(v) for v in d['roi']),help='lens region x,y,w,h as frame fractions (default %(default)s)')
     p.add_argument('--zoom-min',type=float,default=d['zoom_min'],help='zoom column value counted as zoomed (default %(default)s)')
     p.add_argument('--flat-std',type=float,default=d['flat_std'],help='ROI luma std (0..255) below this is a flat lens (default %(default)s)')
+    p.add_argument('--flat-lap',type=float,default=d['flat_lap'],help='ROI thumb median |Laplacian| at or below this means no image detail; counts as flat after --flat-run frames (default %(default)s)')
+    p.add_argument('--flat-run',type=int,default=d['flat_run'],help='consecutive zoomed frames without detail needed (default %(default)s)')
     p.add_argument('--flat-jump',type=float,default=d['flat_jump'],help='mean luma change between consecutive flat frames that counts as changing colour (default %(default)s)')
     p.add_argument('--mad-thr',type=float,default=d['mad_thr'],help='lens mean absolute difference that flags a frame (default %(default)s)')
     p.add_argument('--max-samples',type=int,default=d['max_samples'],help='compared frame pairs per scenario (default %(default)s)')
@@ -175,7 +178,7 @@ def main():
     p.add_argument('--max-video-frames',type=int,default=d['max_video_frames'],help='video frames decoded per run (default %(default)s)')
     p.add_argument('--fail-on-flags',action='store_true',help='exit 3 if any error-level flag is raised')
     a=p.parse_args()
-    opts=dict(d,roi=lb.parse_roi(a.lens_roi),zoom_min=a.zoom_min,flat_std=a.flat_std,flat_jump=a.flat_jump,mad_thr=a.mad_thr,max_samples=a.max_samples,max_strip=a.max_strip,min_bench_frames=a.min_bench_frames,max_video_frames=a.max_video_frames)
+    opts=dict(d,roi=lb.parse_roi(a.lens_roi),zoom_min=a.zoom_min,flat_std=a.flat_std,flat_lap=a.flat_lap,flat_run=a.flat_run,flat_jump=a.flat_jump,mad_thr=a.mad_thr,max_samples=a.max_samples,max_strip=a.max_strip,min_bench_frames=a.min_bench_frames,max_video_frames=a.max_video_frames)
     out=Path(a.out); suite=scenario_dirs(a.a); failed=False
     if suite:
         other=scenario_dirs(a.b) if a.b else {}
