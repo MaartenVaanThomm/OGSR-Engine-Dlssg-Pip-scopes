@@ -16,6 +16,11 @@
 // overflow invalidates it. shutdown resets the one-shot capture and counter.
 // Only static normal leaves with non-instanced indexed draws and complete data
 // are eligible. Supported topologies are D3D primitive values 1 through 5.
+// With exact -r4_bounds (only with -r4_draw_capture -r4_stationary -r4_snapshot),
+// each eligible record also carries the immediate static normal leaf's world-space
+// visibility AABB, emitted as R4BOX immediately before its R4DRAW draw. Invalid
+// or missing bounds fail closed to fallback. When -r4_bounds is absent there is
+// no behavior change beyond one boolean check per static item/leaf/record.
 // Pointers are opaque identity tokens, never dereferenced or exported. They must
 // remain unique for their logical identity within the captured frame; no pointer
 // stability or ID correspondence across frames is assumed. IDs are local to the
@@ -29,6 +34,8 @@ void begin(unsigned frame, bool pip);
 void graph(bool dynamic);
 void endGraph();
 void leaf(const void* visual, const void* pass, unsigned passIndex, bool normal);
+void leafBounds(float minX, float minY, float minZ, float maxX, float maxY, float maxZ);
+bool boundsEnabled();
 void endLeaf();
 void submitted();
 bool indexed(const void* vb, const void* ib, const void* layout, unsigned stride, unsigned topology,
