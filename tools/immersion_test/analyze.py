@@ -1,5 +1,6 @@
 import argparse, csv, html, json, math, os, re, subprocess, sys
 from pathlib import Path
+from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # python -I drops the script dir; lens_bench.py sits next to this file
 import lens_bench as lb
@@ -187,7 +188,9 @@ def main():
         parts=[]
         for n in names:
             res,section=analyze_pair(suite[n],other.get(n),out/n,opts,not a.no_lens)
-            parts.append(section.replace('<h2>Scenario:',f'<h2><a href="{esc(n)}/report.html">',1).replace('</h2>','</a></h2>',1) if section else f'<h2>{esc(n)}</h2>')
+            prefix=esc(quote(n,safe=''))
+            section=section.replace('src="strip_flagged.png"',f'src="{prefix}/strip_flagged.png"')
+            parts.append(section.replace('<h2>Scenario:',f'<h2><a href="{prefix}/report.html">',1).replace('</h2>','</a></h2>',1) if section else f'<h2>{esc(n)}</h2>')
             failed|=bool(res and any(f['level']=='error' for f in res['flags']))
         for n in suite:
             if a.b and n not in other: parts.append(f'<p class="flag-error">ERROR: scenario {esc(n)} exists only in A</p>'); failed=True

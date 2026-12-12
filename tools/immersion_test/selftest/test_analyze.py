@@ -223,14 +223,20 @@ class AnalyzeTests(unittest.TestCase):
         self.assertGreaterEqual(s['lens'][0]['flat_frames'], 15)
 
     def test_suite_folders_make_one_section_per_scenario(self):
-        for side, src in (('A', 'ok_a'), ('B', 'ok_b')):
-            for sc in ('flick', 'walk'):
+        for side, src in (('A', 'ok_a'), ('B', 'flat_b')):
+            for sc in ('flick', 'walk & # %'):
                 d = self.root / 'suite' / side / sc; d.mkdir(parents=True)
                 for f in (self.root / src).iterdir(): (d / f.name).write_bytes(f.read_bytes())
         r = subprocess.run([sys.executable, '-I', str(ANALYZE), str(self.root / 'suite' / 'A'), str(self.root / 'suite' / 'B'), '--out', str(self.root / 'o7')], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         idx = (self.root / 'o7' / 'index.html').read_text(encoding='utf-8')
-        self.assertEqual(idx.count('<h2>'), 2); self.assertTrue((self.root / 'o7' / 'walk' / 'report.html').exists())
+        self.assertEqual(idx.count('<h2>'), 2)
+        for sc, url in (('flick', 'flick'), ('walk & # %', 'walk%20%26%20%23%20%25')):
+            report_dir = self.root / 'o7' / sc
+            self.assertTrue((report_dir / 'strip_flagged.png').exists())
+            self.assertIn(f'href="{url}/report.html"', idx)
+            self.assertIn(f'src="{url}/strip_flagged.png"', idx)
+            self.assertIn('src="strip_flagged.png"', (report_dir / 'report.html').read_text(encoding='utf-8'))
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)
