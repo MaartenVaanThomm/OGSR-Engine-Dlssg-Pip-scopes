@@ -985,9 +985,7 @@ void CRender::OnCameraUpdated(bool from_actor)
         if (g_pGameLevel)
         {
             // Camera updates may occur outside a captured render pass.
-            r4cpu::start(r4cpu::Span::Static);
             r_main.wait_static();
-            r4cpu::stop(r4cpu::Span::Static);
 
             extern bool Is3dssZoomed;
             extern float g_3dss_pip_fov;
@@ -1054,7 +1052,10 @@ void CRender::End()
     {
         ZoneScopedN("PresentWait");
 
+        // CPU elapsed wait; this does not measure GPU execution time.
+        r4cpu::detailStart(r4cpu::Detail::SwapWait);
         HW.WaitOnSwapChain(); // wait for prev Present to finish. not sure that it is best place to wait, but it works
+        r4cpu::detailStop(r4cpu::Detail::SwapWait);
     }
 
     {

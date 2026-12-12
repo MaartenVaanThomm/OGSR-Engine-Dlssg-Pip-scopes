@@ -2,6 +2,7 @@
 
 #include "../xrRender/r_sun_cascades.h"
 #include "../xrRender/Light_DB.h"
+#include "r4_cpu.h"
 
 // TODO: move it into separate file.
 struct i_render_phase
@@ -43,23 +44,33 @@ struct i_render_phase
 
     ICF void sync()
     {
+        // Main-thread elapsed time only; worker execution is not measured.
+        // The collector ignores these generic sync calls outside SunSync.
         if (main_task_started)
         {
+            r4cpu::detailStart(r4cpu::Detail::CalcWait);
             main_task.wait();
+            r4cpu::detailStop(r4cpu::Detail::CalcWait);
             main_task_started = false;
         }
 
         if (draw_task_started)
         {
+            r4cpu::detailStart(r4cpu::Detail::DrawWait);
             draw_task.wait();
+            r4cpu::detailStop(r4cpu::Detail::DrawWait);
             draw_task_started = false;
         }
         else
         {
+            r4cpu::detailStart(r4cpu::Detail::Inline);
             render();
+            r4cpu::detailStop(r4cpu::Detail::Inline);
         }
 
+        r4cpu::detailStart(r4cpu::Detail::Flush);
         flush();
+        r4cpu::detailStop(r4cpu::Detail::Flush);
 
         o.active = false;
     }
