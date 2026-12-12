@@ -22,7 +22,7 @@ struct Copies {
 std::unique_ptr<Collector> collector;
 bool checked = false, enabled = false, recording = false, waitingMain = false, inView = false, droppedPair = false;
 bool switchesChecked = false, captureSwitch = false, windowMode = false, windowStarted = false, windowDone = false;
-bool windowHasFrame = false, suppressMain = false, stationaryMode = false, gapMode = false;
+bool windowHasFrame = false, suppressMain = false, stationaryMode = false, gapMode = false, sunMode = false;
 unsigned windowFrame = 0, windowAttempts = 0;
 constexpr unsigned windowSize = 256;
 unsigned currentFrame = 0, nextMarker = 0;
@@ -55,7 +55,7 @@ bool init() {
 #else
     if (!HW.pDevice) { ++errors; event("no_device", 0); return false; }
     collector.reset(new Collector());
-    const HRESULT hr = collector->initialize(HW.pDevice, HW.get_context(CHW::IMM_CTX_ID), capacity, gapMode);
+    const HRESULT hr = collector->initialize(HW.pDevice, HW.get_context(CHW::IMM_CTX_ID), capacity, gapMode, sunMode);
     if (FAILED(hr)) {
         ++errors; Msg("R4CAP event reason=initialize frame=0 hr=%08X", static_cast<unsigned>(hr));
         collector.reset(); return false;
@@ -109,6 +109,10 @@ void poll() {
                 Msg("R4GAP %llu %s %llu %llu %llu %llu %llu %llu %llu %llu",
                     s.key.frame, s.key.view == View::Pip ? "pip" : "main", s.key.invocation,
                     s.gap[0], s.gap[1], s.gap[2], s.gap[3], s.gap[4], s.gap[5], s.gap[6]);
+            if (s.hasSun)
+                Msg("R4SUNGPU %llu %s %llu %llu %llu %llu %llu %llu %llu",
+                    s.key.frame, s.key.view == View::Pip ? "pip" : "main", s.key.invocation,
+                    s.sun[0], s.sun[1], s.sun[2], s.sun[3], s.sun[4], s.sun[5]);
         }
     }
 }
@@ -120,6 +124,7 @@ void begin(unsigned frame, bool pip) {
         windowMode = captureSwitch && hasSwitch("-r4_capture_pip_window");
         stationaryMode = windowMode && hasSwitch("-r4_stationary");
         gapMode = stationaryMode && hasSwitch("-r4_gap");
+        sunMode = gapMode && hasSwitch("-r4_sun");
     }
     if (windowMode) {
         if (windowDone || (!windowStarted && (!pip || (stationaryMode &&
@@ -184,6 +189,12 @@ void gap(unsigned index) {
         ++invalid; cancelActive("gap");
     }
 }
+void sun(unsigned index) {
+    if (!enabled || !recording || !inView || !sunMode) return;
+    if (collector->markSun(index) != Result::Ready) {
+        ++invalid; cancelActive("sun");
+    }
+}
 void cancel() { if (enabled && recording) cancelActive("cancelled"); }
 void depth(unsigned site, ID3D11Resource* source, ID3D11Resource* destination) {
     if (!enabled || !recording || !inView) return;
@@ -228,13 +239,13 @@ void shutdown() {
     }
     collector.reset(); checked = enabled = recording = waitingMain = inView = droppedPair = false;
     switchesChecked = captureSwitch = windowMode = windowStarted = windowDone = false;
-    windowHasFrame = suppressMain = stationaryMode = gapMode = false; windowFrame = windowAttempts = 0;
+    windowHasFrame = suppressMain = stationaryMode = gapMode = sunMode = false; windowFrame = windowAttempts = 0;
     pending = dropped = invalid = errors = cancelled = skipped = 0;
 }
 }
 #else
 namespace r4capture {
-void begin(unsigned, bool) {} void mark(unsigned) {} void gap(unsigned) {} void cancel() {}
+void begin(unsigned, bool) {} void mark(unsigned) {} void gap(unsigned) {} void sun(unsigned) {} void cancel() {}
 void depth(unsigned, ID3D11Resource*, ID3D11Resource*) {} void skipDepth() {}
 void endFrame() {} void shutdown() {}
 }

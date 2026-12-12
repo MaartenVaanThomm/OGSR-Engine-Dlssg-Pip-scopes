@@ -3,6 +3,7 @@
 #include "r4_capture.h"
 #include "r4_draw_capture.h"
 #include "r4_stationary.h"
+#include "../queries/timestamp_collector.h"
 #include <d3d11sdklayers.h>
 #include <wrl/client.h>
 #include <windows.h>
@@ -39,10 +40,11 @@ static void require_line(const char* text) { require(count(text) == 1, text); }
 
 int main(int argc, char** argv) {
     const std::string mode = argc == 2 ? argv[1] : "";
-    require(argc == 1 || (argc == 2 && (mode == "--negative" || mode == "--window" || mode == "--interrupted" || mode == "--stationary" || mode == "--gap")),
-        "usage: adapter_test [--negative|--window|--interrupted|--stationary|--gap]");
+    require(argc == 1 || (argc == 2 && (mode == "--negative" || mode == "--window" || mode == "--interrupted" || mode == "--stationary" || mode == "--gap" || mode == "--sun" || mode == "--sun-negative")),
+        "usage: adapter_test [--negative|--window|--interrupted|--stationary|--gap|--sun|--sun-negative]");
     const bool negative = mode == "--negative";
-    const bool gap = mode == "--gap";
+    const bool sun = mode == "--sun" || mode == "--sun-negative";
+    const bool gap = mode == "--gap" || sun;
     const bool stationary = mode == "--stationary" || gap;
     const bool window = mode == "--window" || mode == "--interrupted" || stationary;
     ComPtr<ID3D11Device> device;
@@ -62,7 +64,7 @@ int main(int argc, char** argv) {
     Core.Params = "-r4_capture_pip_window";
     r4capture::begin(4, true); r4capture::shutdown();
     require(lines.empty(), "window switch alone must not enable capture");
-    Core.Params = gap ? "-r4_capture -r4_capture_pip_window -r4_stationary -r4_gap" : stationary ? "-r4_capture -r4_capture_pip_window -r4_stationary" : window ? "-r4_capture -r4_capture_pip_window" : "-other -r4_capture -next";
+    Core.Params = sun ? "-r4_capture -r4_capture_pip_window -r4_stationary -r4_gap -r4_sun" : gap ? "-r4_capture -r4_capture_pip_window -r4_stationary -r4_gap" : stationary ? "-r4_capture -r4_capture_pip_window -r4_stationary" : window ? "-r4_capture -r4_capture_pip_window" : "-other -r4_capture -next";
 
     D3D11_TEXTURE2D_DESC desc{};
     desc.Width = 64; desc.Height = 64; desc.MipLevels = 1; desc.ArraySize = 1;
@@ -81,7 +83,13 @@ int main(int argc, char** argv) {
         for (unsigned marker = 0; marker < 8; ++marker) {
             r4capture::mark(marker);
             if (marker == 2) {
-                for (unsigned index = 0; index < 7; ++index) r4capture::gap(index);
+                for (unsigned index = 0; index < 7; ++index) {
+                    r4capture::gap(index);
+                    if (index == 4) for (unsigned n = 0; n < 6; ++n) {
+                        r4capture::sun(n);
+                        context->ClearDepthStencilView(dsv.Get(), D3D11_CLEAR_DEPTH, 0.5f, 0);
+                    }
+                }
                 if (pip) r4capture::skipDepth();
                 else for (unsigned site = 0; site < 3; ++site) {
                     context->CopyResource(destinations[site].Get(), source.Get());
@@ -106,7 +114,43 @@ int main(int argc, char** argv) {
         view(100, true); view(100, false); drain(2); r4capture::shutdown();
         require(count("R4GAP ") == 0, "gap switch requires exact token");
         lines.clear(); r4_stationary::startFrame = 0;
-        Core.Params = "-r4_capture -r4_capture_pip_window -r4_stationary -r4_gap";
+        Core.Params = sun ? "-r4_capture -r4_capture_pip_window -r4_stationary -r4_gap -r4_sun" : "-r4_capture -r4_capture_pip_window -r4_stationary -r4_gap";
+    }
+    if (sun) {
+        Core.Params = "-r4_capture -r4_capture_pip_window -r4_stationary -r4_gap -r4_sun_extra";
+        r4_stationary::startFrame = 36;
+        view(100, true); view(100, false); drain(2); r4capture::shutdown();
+        require(count("R4GAP ") == 2 && count("R4SUNGPU ") == 0, "sun switch requires exact token");
+        lines.clear(); r4_stationary::startFrame = 0;
+        Core.Params = "-r4_capture -r4_capture_pip_window -r4_stationary -r4_gap -r4_sun";
+    }
+    if (mode == "--sun-negative") {
+        timestamp11::Sample sample{};
+        sample.key.view = timestamp11::View::Pip; sample.frequency = 1;
+        sample.ticks = {1, 2, 3, 20, 21, 22, 23, 24};
+        sample.gap = {4, 5, 6, 7, 8, 17, 18};
+        sample.sun = {9, 10, 11, 12, 13, 14}; sample.hasGap = sample.hasSun = true;
+        require(timestamp11::validate(sample, false) == timestamp11::Result::Ready, "valid sun sample");
+        sample.sun[2] = 8;
+        require(timestamp11::validate(sample, false) == timestamp11::Result::Invalid, "unordered sun timestamps rejected");
+        sample.sun[2] = 11; sample.sun[5] = 18;
+        require(timestamp11::validate(sample, false) == timestamp11::Result::Invalid, "sun outside gap rejected");
+        sample.hasGap = false;
+        require(timestamp11::validate(sample, false) == timestamp11::Result::Invalid, "sun requires gap");
+        r4_stationary::startFrame = 36;
+        // Missing and out-of-order sun markers must cancel the pair, never emit data.
+        for (unsigned trial = 0; trial < 2; ++trial) {
+            r4capture::begin(100 + trial, true);
+            r4capture::mark(0); r4capture::mark(1); r4capture::mark(2);
+            for (unsigned n = 0; n <= 4; ++n) r4capture::gap(n);
+            if (trial == 0) r4capture::gap(5); else r4capture::sun(1);
+            r4capture::endFrame();
+        }
+        r4capture::shutdown();
+        require(count("R4CAP event reason=gap ") == 1, "missing sun markers rejected");
+        require(count("R4CAP event reason=sun ") == 1, "out-of-order sun marker rejected");
+        require(count("R4SUNGPU ") == 0 && count("R4CAP sample ") == 0, "invalid sun pair emits no samples");
+        return 0;
     }
     if (window) {
         view(1, false); r4capture::endFrame();
@@ -151,6 +195,17 @@ int main(int argc, char** argv) {
                 require(!(input >> extra) && tag == "R4GAP" && gapFrame == sampleFrame && gapView == viewName && gapInvocation == invocation, "exact gap fields and identity");
                 require(stamps[0] >= ticks[2] && stamps[6] <= ticks[3], "gap timestamps between t2 and t3");
                 for (unsigned n = 1; n < 7; ++n) require(stamps[n] >= stamps[n - 1], "ordered gap timestamps");
+                if (sun) {
+                    require(index + 2 < lines.size(), "sun follows gap");
+                    std::istringstream sunInput(lines[index + 2]);
+                    std::string sunTag, sunView, extraSun;
+                    uint64_t sunFrame, sunInvocation, sunStamps[6];
+                    require(bool(sunInput >> sunTag >> sunFrame >> sunView >> sunInvocation), "sun header");
+                    for (auto& stamp : sunStamps) require(bool(sunInput >> stamp), "sun timestamp");
+                    require(!(sunInput >> extraSun) && sunTag == "R4SUNGPU" && sunFrame == sampleFrame && sunView == viewName && sunInvocation == invocation, "exact sun fields and identity");
+                    require(sunStamps[0] >= stamps[4] && sunStamps[5] <= stamps[5], "sun timestamps between gap 4 and 5");
+                    for (unsigned n = 1; n < 6; ++n) require(sunStamps[n] >= sunStamps[n - 1], "ordered sun timestamps");
+                }
             }
         }
         if (mode != "--interrupted") {
@@ -161,6 +216,7 @@ int main(int argc, char** argv) {
             require(lines.size() == afterWindow, "257th frame and shutdown ignored after summary");
             require(count("R4CAP copies ") == 512, "all window copy records emitted");
             require(count("R4GAP ") == (gap ? 512u : 0u), "exact gap record count");
+            require(count("R4SUNGPU ") == (sun ? 512u : 0u), "exact sun record count");
         } else {
             r4capture::shutdown();
             require_line("R4CAP event reason=incomplete frame=102 detail=253");
