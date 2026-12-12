@@ -30,6 +30,7 @@ const void* visualKeys[tableSize];
 unsigned visualIds[tableSize], visualCount;
 bool visualTableReady;
 bool checked, enabled, done, active, inView, inGraph, inLeaf, mainView, stationaryMode, snapshotMode;
+bool lightMode, lightArmed, lightIssued;
 unsigned pipCount, captureFrame, scopeCount, recordCount;
 unsigned drawOffset = 64;
 const void *leafVisual, *leafPass;
@@ -49,10 +50,11 @@ void init() {
     int argc = 0;
     auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (!argv) { fail("arguments"); return; }
-    bool capture = false, conflict = false, offsetSeen = false, invalid = false, snapshot = false;
+    bool capture = false, conflict = false, offsetSeen = false, invalid = false, snapshot = false, light = false;
     for (int i = 1; i < argc; ++i) {
         if (std::wcscmp(argv[i], L"-r4_draw_capture") == 0) capture = true;
         else if (std::wcscmp(argv[i], L"-r4_snapshot") == 0) snapshot = true;
+        else if (std::wcscmp(argv[i], L"-r4_freeze_light") == 0) light = true;
         else if (std::wcscmp(argv[i], L"-r4_capture") == 0) conflict = true;
         else if (std::wcscmp(argv[i], L"-r4_stationary") == 0) stationaryMode = true;
         else if (std::wcscmp(argv[i], L"-r4_draw_offset") == 0) {
@@ -70,7 +72,8 @@ void init() {
         }
     }
     LocalFree(argv);
-    r4freeze::configure(capture && stationaryMode && snapshot && !conflict && !invalid);
+    lightMode = light;
+    r4freeze::configure(capture && stationaryMode && snapshot && !conflict && !invalid, light);
     if (invalid || (offsetSeen && (!capture || !stationaryMode))) { fail("draw_offset"); return; }
     if (!capture) return;
     if (conflict) { fail("capture_conflict"); return; }
@@ -225,11 +228,30 @@ bool indexed(const void* vb, const void* ib, const void* layout, unsigned stride
     return snapshotMode && !r.reason && recordCount != before;
 }
 bool freezeCandidate(unsigned& frame, unsigned& ordinal, bool& eligible) {
-    if (!active || !inGraph || scopeCount != 3 || !recordCount) return false;
+    if (lightMode || !active || !inGraph || scopeCount != 3 || !recordCount) return false;
     frame = captureFrame;
     ordinal = scopes[2].submitted;
     eligible = snapshotMode && !records[recordCount - 1].reason;
     return true;
+}
+void armLight(bool immediate) {
+    if (!lightMode || !active || !inView || !mainView || inGraph || inLeaf || scopeCount != 4) return;
+    if (!immediate || lightArmed || lightIssued) { r4freeze::rejectLight(); return; }
+    lightArmed = true;
+}
+bool lightCandidate(unsigned& frame, unsigned topology, unsigned count, unsigned start, unsigned base, unsigned instances) {
+    if (!lightArmed) return false;
+    lightArmed = false;
+    if (!active || !inView || !mainView || inGraph || inLeaf || scopeCount != 4 ||
+        topology != 4 || count != 3 || start != 0 || base != 0 || instances != 0) {
+        r4freeze::rejectLight(); return false;
+    }
+    lightIssued = true;
+    frame = captureFrame;
+    return true;
+}
+void disarmLight() {
+    if (lightArmed) { lightArmed = false; r4freeze::rejectLight(); }
 }
 void attach(unsigned handle) { records[recordCount - 1].snapshot = handle; }
 void nonIndexed() {
@@ -254,7 +276,7 @@ void shutdown() {
     if (active) fail("interrupted_frame");
     if (errorReason) Msg("R4DRAW error %s", errorReason);
     checked = enabled = done = active = inView = inGraph = inLeaf = mainView = false;
-    stationaryMode = snapshotMode = false;
+    stationaryMode = snapshotMode = lightMode = lightArmed = lightIssued = false;
     visualTableReady = false;
     drawOffset = 64;
     pipCount = captureFrame = scopeCount = recordCount = 0;
@@ -268,6 +290,9 @@ void begin(unsigned, bool) {} void graph(bool) {} void endGraph() {}
 void leaf(const void*, const void*, unsigned, bool) {} void endLeaf() {} void submitted() {}
 bool indexed(const void*, const void*, const void*, unsigned, unsigned, unsigned, unsigned, unsigned, bool) { return false; }
 bool freezeCandidate(unsigned&, unsigned&, bool&) { return false; }
+void armLight(bool immediate) {}
+bool lightCandidate(unsigned&, unsigned, unsigned, unsigned, unsigned, unsigned) { return false; }
+void disarmLight() {}
 void attach(unsigned) {}
 void nonIndexed() {} void finish() {} void cancel() {} void endFrame() {} void shutdown() {}
 }

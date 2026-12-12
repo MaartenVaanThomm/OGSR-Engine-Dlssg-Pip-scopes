@@ -7,7 +7,7 @@
 void __cdecl Msg(const char*, ...);
 namespace r4freeze {
 namespace {
-bool done = false;
+bool done = false, lightMode = false, capturingLight = false;
 frozen::Draw draw;
 std::wstring path;
 void error(const char* reason) { done = true; Msg("R4FREEZE error %s", reason); }
@@ -24,15 +24,17 @@ bool absolute(const std::wstring& p) {
         (p.size() >= 3 && p[0] == L'\\' && p[1] == L'\\' && p[2] != L'\\');
 }
 }
-void configure(bool valid) noexcept {
+void configure(bool valid, bool light) noexcept {
+    lightMode = light;
     try { if (!done && frozen::enabled() && !valid) error("requires -r4_draw_capture -r4_stationary -r4_snapshot"); }
     catch (...) { error("unexpected exception during configuration"); }
 }
+void rejectLight() noexcept { if (lightMode && frozen::enabled() && !done) error("lighting draw missed or wrong issue"); }
 bool before(ID3D11DeviceContext* context, unsigned frame, unsigned ordinal, bool eligible,
-    unsigned count, unsigned start, int base) noexcept {
+    unsigned count, unsigned start, int base, bool light) noexcept {
     try {
-        if (done || !frozen::enabled()) return false;
-        auto value = environment(L"OGSR_FREEZE_ORDINAL");
+        if (done || !frozen::enabled() || light != lightMode) return false;
+        auto value = light ? std::wstring{} : environment(L"OGSR_FREEZE_ORDINAL");
         unsigned selected = 0;
         for (wchar_t c : value) {
             if (c < L'0' || c > L'9' || selected > ((std::numeric_limits<unsigned>::max)() - unsigned(c - L'0')) / 10) {
@@ -40,7 +42,7 @@ bool before(ID3D11DeviceContext* context, unsigned frame, unsigned ordinal, bool
             }
             selected = selected * 10 + unsigned(c - L'0');
         }
-        if (ordinal != selected) return false;
+        if (!light && ordinal != selected) return false;
         done = true;
         if (!eligible) { error("selected draw is not eligible or stationary snapshot is disabled"); return false; }
         path = environment(L"OGSR_FREEZE_PATH");
@@ -52,6 +54,7 @@ bool before(ID3D11DeviceContext* context, unsigned frame, unsigned ordinal, bool
         std::string reason;
         if (!frozen::capture(context, count, start, base, draw, reason)) { error(reason.c_str()); return false; }
         draw.frame = frame; draw.view = 1; draw.ordinal = ordinal;
+        capturingLight = light;
         return true;
     } catch (const std::exception& e) { error(e.what()); }
       catch (...) { error("unexpected exception during capture"); }
@@ -67,12 +70,14 @@ void after(ID3D11DeviceContext* context) noexcept {
         if (file == INVALID_HANDLE_VALUE) { error("cannot create new output file"); return; }
         CloseHandle(file); reserved = true;
         frozen::write(path.c_str(), draw);
+        if (capturingLight) Msg("R4LIGHT begin %u", draw.frame);
         Msg("R4FREEZE ok %u %u %u %d %u %u", draw.frame, draw.view, draw.ordinal, draw.base, draw.start, draw.count);
+        if (capturingLight) Msg("R4LIGHT end %u", draw.frame);
     } catch (const std::exception& e) { if (reserved) DeleteFileW(path.c_str()); error(e.what()); }
       catch (...) { if (reserved) DeleteFileW(path.c_str()); error("unexpected exception during write"); }
 }
 void finish() noexcept {
-    try { if (!done && frozen::enabled()) error("selected ordinal was not captured"); }
+    try { if (!done && frozen::enabled()) error(lightMode ? "lighting draw was not captured" : "selected ordinal was not captured"); }
     catch (...) { error("unexpected exception during finalization"); }
 }
 }
