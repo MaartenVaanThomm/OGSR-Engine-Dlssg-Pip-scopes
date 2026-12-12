@@ -20,7 +20,7 @@ constexpr unsigned slotLimit = 8192;
 constexpr unsigned slotBits = 14; // slot + 1, leaving zero invalid
 constexpr unsigned slotMask = (1u << slotBits) - 1;
 
-struct Snapshot
+struct Bindings
 {
     ComPtr<ID3D11Buffer> vb, ib;
     ComPtr<ID3D11InputLayout> layout;
@@ -29,13 +29,23 @@ struct Snapshot
     ComPtr<ID3D11GeometryShader> gs;
     ComPtr<ID3D11RenderTargetView> rt[4];
     ComPtr<ID3D11DepthStencilView> dsv;
+};
+struct Snapshot
+{
+    Bindings bindings; // Used directly in control mode.
+    unsigned bindingIndex;
     Fmatrix matrices[6];
     unsigned stride, topology, baseV, startI, count, vertexCount, vbBytes, ibBytes;
     bool shadow;
     unsigned issueCount, issueBaseV, issueStartI, issueIndexCount;
     bool issueOrdered, issueShadow, issueContextMismatch;
 };
-struct Context { std::vector<Snapshot> snapshots; };
+struct Context
+{
+    std::vector<Snapshot> snapshots;
+    std::vector<Bindings> bindings;
+    unsigned naiveRefs = 0;
+};
 std::array<std::unique_ptr<Context>, R__NUM_CONTEXTS> contexts;
 std::unordered_map<IUnknown*, unsigned> objectIds;
 
@@ -72,6 +82,21 @@ bool orderedEnabled()
     }();
     return enabled;
 }
+bool compactEnabled()
+{
+    static const bool enabled = [] {
+        if (!orderedEnabled()) return false;
+        int argc = 0;
+        auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        if (!argv) return false;
+        bool found = false;
+        for (int i = 1; i < argc; ++i)
+            if (std::wcscmp(argv[i], L"-r4_compact") == 0) found = true;
+        LocalFree(argv);
+        return found;
+    }();
+    return enabled;
+}
 void matrix(const char* name, const Fmatrix& value)
 {
     static_assert(sizeof(Fmatrix) == 16 * sizeof(unsigned), "Unexpected matrix layout");
@@ -94,10 +119,38 @@ unsigned capture(const CBackend& backend, ID3D11Buffer* vb, ID3D11Buffer* ib,
     if (!bank) bank = std::make_unique<Context>();
     if (bank->snapshots.size() >= slotLimit) return 0;
     Snapshot s{};
-    s.vb = vb; s.ib = ib; s.layout = backend.m_pInputLayout;
-    s.vs = vs; s.ps = ps; s.gs = gs;
-    for (unsigned i = 0; i != 4; ++i) s.rt[i] = backend.get_RT(i);
-    s.dsv = backend.get_ZB();
+    if (compactEnabled()) {
+        // Compare the exact interface pointers before taking references. Only
+        // consecutive equal sets in this context share ownership. Indices stay
+        // valid across vector reallocations; each stored set lives until reset.
+        auto layout = backend.m_pInputLayout;
+        ID3D11RenderTargetView* rt[4];
+        for (unsigned i = 0; i != 4; ++i) rt[i] = backend.get_RT(i);
+        auto dsv = backend.get_ZB();
+        const Bindings* previous = bank->bindings.empty() ? nullptr : &bank->bindings.back();
+        bool equal = previous && previous->vb.Get() == vb && previous->ib.Get() == ib &&
+            previous->layout.Get() == layout && previous->vs.Get() == vs &&
+            previous->ps.Get() == ps && previous->gs.Get() == gs && previous->dsv.Get() == dsv;
+        for (unsigned i = 0; i != 4; ++i) equal = equal && previous->rt[i].Get() == rt[i];
+        unsigned refs = unsigned(vb != nullptr) + unsigned(ib != nullptr) + unsigned(layout != nullptr) +
+            unsigned(vs != nullptr) + unsigned(ps != nullptr) + unsigned(gs != nullptr) + unsigned(dsv != nullptr);
+        for (auto target : rt) refs += unsigned(target != nullptr);
+        bank->naiveRefs += refs;
+        if (!equal) {
+            Bindings b;
+            b.vb = vb; b.ib = ib; b.layout = layout; b.vs = vs; b.ps = ps; b.gs = gs;
+            for (unsigned i = 0; i != 4; ++i) b.rt[i] = rt[i];
+            b.dsv = dsv;
+            bank->bindings.push_back(std::move(b));
+        }
+        s.bindingIndex = static_cast<unsigned>(bank->bindings.size() - 1);
+    } else {
+        auto& b = s.bindings;
+        b.vb = vb; b.ib = ib; b.layout = backend.m_pInputLayout;
+        b.vs = vs; b.ps = ps; b.gs = gs;
+        for (unsigned i = 0; i != 4; ++i) b.rt[i] = backend.get_RT(i);
+        b.dsv = backend.get_ZB();
+    }
     s.matrices[0] = backend.xforms.m_w; s.matrices[1] = backend.xforms.m_v; s.matrices[2] = backend.xforms.m_p;
     if (!shadow) {
         s.matrices[3] = backend.xforms.m_w_old; s.matrices[4] = backend.xforms.m_v_old; s.matrices[5] = backend.xforms.m_p_old;
@@ -143,11 +196,12 @@ void emit(unsigned handle, unsigned object, unsigned material, unsigned passInde
         return;
     }
     const auto& s = contexts[ctx]->snapshots[slot - 1];
-    const unsigned vb = objectId(s.vb.Get()), ib = objectId(s.ib.Get()), layout = objectId(s.layout.Get());
-    const unsigned vs = objectId(s.vs.Get()), ps = objectId(s.ps.Get()), gs = objectId(s.gs.Get());
+    const auto& b = compactEnabled() ? contexts[ctx]->bindings[s.bindingIndex] : s.bindings;
+    const unsigned vb = objectId(b.vb.Get()), ib = objectId(b.ib.Get()), layout = objectId(b.layout.Get());
+    const unsigned vs = objectId(b.vs.Get()), ps = objectId(b.ps.Get()), gs = objectId(b.gs.Get());
     unsigned rt[4];
-    for (unsigned i = 0; i != 4; ++i) rt[i] = objectId(s.rt[i].Get());
-    const unsigned dsv = objectId(s.dsv.Get());
+    for (unsigned i = 0; i != 4; ++i) rt[i] = objectId(b.rt[i].Get());
+    const unsigned dsv = objectId(b.dsv.Get());
     Msg("R4SNAP draw %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u",
         object, material, passIndex, vb, ib, layout, vs, ps, gs, rt[0], rt[1], rt[2], rt[3], dsv,
         s.stride, s.topology, s.baseV, s.startI, s.count, s.vertexCount, s.vbBytes, s.ibBytes);
@@ -165,6 +219,21 @@ void emit(unsigned handle, unsigned object, unsigned material, unsigned passInde
 
 void reset()
 {
+    if (compactEnabled()) {
+        unsigned packets = 0, sets = 0, retained = 0, naive = 0;
+        for (const auto& bank : contexts) if (bank) {
+            packets += static_cast<unsigned>(bank->snapshots.size());
+            sets += static_cast<unsigned>(bank->bindings.size());
+            naive += bank->naiveRefs;
+            for (const auto& b : bank->bindings) {
+                retained += unsigned(b.vb.Get() != nullptr) + unsigned(b.ib.Get() != nullptr) +
+                    unsigned(b.layout.Get() != nullptr) + unsigned(b.vs.Get() != nullptr) +
+                    unsigned(b.ps.Get() != nullptr) + unsigned(b.gs.Get() != nullptr) + unsigned(b.dsv.Get() != nullptr);
+                for (const auto& rt : b.rt) retained += unsigned(rt.Get() != nullptr);
+            }
+        }
+        if (packets) Msg("R4BANK %u %u %u %u", packets, sets, retained, naive);
+    }
     objectIds.clear();
     for (auto& bank : contexts) bank.reset();
 }
