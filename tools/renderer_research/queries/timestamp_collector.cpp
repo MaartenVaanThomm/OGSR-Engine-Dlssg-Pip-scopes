@@ -2,6 +2,18 @@
 #include <limits>
 
 namespace timestamp11 {
+Result validate(const Sample& sample, bool disjoint) {
+    if (disjoint) return Result::Disjoint;
+    if (!sample.frequency || (sample.key.view != View::Main && sample.key.view != View::Pip)) return Result::Invalid;
+    for (size_t i = 1; i < sample.ticks.size(); ++i) {
+        if (sample.ticks[i] < sample.ticks[i - 1]) return Result::Invalid;
+    }
+    // Gbuffer, gap, lights, and combine must each have positive duration.
+    for (size_t start : {1u, 2u, 3u, 5u}) {
+        if (sample.ticks[start] == sample.ticks[start + 1]) return Result::Invalid;
+    }
+    return Result::Ready;
+}
 HRESULT Collector::initialize(ID3D11Device* device, ID3D11DeviceContext* context, size_t capacity) {
     if (!device || !context || !capacity || context->GetType() != D3D11_DEVICE_CONTEXT_IMMEDIATE || !slots_.empty()) return E_INVALIDARG;
     ComPtr<ID3D11Device> owner; context->GetDevice(&owner);
@@ -53,10 +65,7 @@ Result Collector::poll(Sample& sample, HRESULT& error) {
         }
         if (hr == S_FALSE) continue;
         slot.state = State::Free; sample = candidate;
-        if (disjoint.Disjoint) return Result::Disjoint;
-        if (!candidate.frequency) return Result::Invalid;
-        for (size_t i = 1; i < candidate.ticks.size(); ++i) if (candidate.ticks[i] <= candidate.ticks[i - 1]) return Result::Invalid;
-        return Result::Ready;
+        return validate(candidate, disjoint.Disjoint != FALSE);
     }
     return Result::Pending;
 }

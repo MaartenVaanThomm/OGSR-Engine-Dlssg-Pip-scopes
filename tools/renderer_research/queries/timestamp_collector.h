@@ -13,9 +13,14 @@ enum class Marker : unsigned { RenderStart, GbufferBegin, GbufferEnd, LightsBegi
 struct Sample { Key key{}; uint64_t frequency = 0; std::array<uint64_t, 8> ticks{}; };
 enum class Result { Ready, Pending, Dropped, Disjoint, Invalid, Error, Misuse };
 
+Result validate(const Sample& sample, bool disjoint);
+
 // Owns fixed query objects; all calls must be serialized on the immediate-context thread.
 class Collector {
 public:
+    Collector() = default;
+    Collector(const Collector&) = delete;
+    Collector& operator=(const Collector&) = delete;
     HRESULT initialize(ID3D11Device* device, ID3D11DeviceContext* context, size_t capacity);
     Result begin(Key key);
     Result mark(Marker marker);
