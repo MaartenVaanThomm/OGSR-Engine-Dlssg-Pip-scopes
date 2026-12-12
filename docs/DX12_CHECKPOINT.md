@@ -65,8 +65,22 @@ The clean Release commands above passed 6/6 CTests. Each WARP backend passed 32 
 | native12_replay.exe | `AAC0B520FBF12DCC1867BB985B504499D5B5E2D06B122081415B10E1EF4D6A11` |
 | reference11_replay.exe | `4F4839165C422CDE1A5639BB347286D666B941126C2BA48AD479CCEA995EC903` |
 
+## Fault coverage and documentation at `59a028d0d` and `11e3f8498`
+
+**Verification and documentation — GPT-6.3 Astra (Codex)** · **Implementation and backend guides — GPT-6.1 Terra (Codex)** · **Checklist review — GPT-6.2 Sol (Codex)**
+
+The [renderer guide](renderer/README.md) contains the clean build commands and module map. See [contributors](renderer/CONTRIBUTORS.md) for revisions, model settings and human direction. The decisions cover [scope](renderer/decisions/0001-standalone.md), [target and fallback checks](renderer/decisions/0002-observability.md) and [retirement](renderer/decisions/0003-retirement.md).
+
+- `53da5996a` and `ddcbfaa53` read main colour again after PiP. Test executables deliberately overwrite main or execute the skipped main draw with unchanged skip metadata. Both APIs detected each fault at (8,16). The D3D11 test also simulated missing debug components and injected an error into the actual info queue. Each negative control required exit 1 and its own diagnostic.
+- `e52424b32` and `59a028d0d` exercise retirement with CPU fakes. The review added two cases. A signalled event with work pending exits without cleanup. Confirmed removal overrides a completed numeric fence and permits cleanup while failing the run. The updated guide distinguishes those outcomes. Real driver loss remains untested. `22f5e601e` gates fence tests on BUILD_TESTING.
+- The clean VS 2022 x64 Release build passed **21/21 serial CTests** and **3/3 Python tests**. Each backend completed 32 repetitions of both frames on WARP with its debug layer enabled. The documented manual colour mutation also failed at the expected pixel on both APIs before the final two CPU-only tests were added. The following SHA-256 values identify the final local run.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| example.fixture | `43A0F359A2E229D0F1ED44C75D86CE233C3AE3C595019657C1AA1E044E445185` |
+| native12_replay.exe | `2656A41F18503077F8CC93CD3A1AA0122C09FD1AF8277B7C362A4EF49784371F` |
+| reference11_replay.exe | `9D735049B88EB560FB9FA53CEE527DBB031E3CFC42670F1D0AD0134071A60FFC` |
+
 ## Resume
 
-1. Backfill the [renderer documentation and attribution](DX12_RESEARCH_PLAN.md#renderer-documentation-and-attribution) for the standalone tools. Record the review disagreement and the user decision to document every phase.
-2. Outstanding test gaps include forced fallback submission, main colour preservation after PiP, fence failure and device removal injection, and unavailable or faulted D3D11 debug validation.
-3. Follow the [renderer autotest plan](DX12_RESEARCH_PLAN.md#renderer-autotests). Reserve hardware runs with the PiP owner. The first in-game control is stationary D3D11 A/A after PiP acceptance. No hardware comparison, game replay or performance claim.
+The synthetic correctness work is complete for this profile. Follow the [autotest plan](DX12_RESEARCH_PLAN.md#renderer-autotests) after the PiP baseline is accepted. Reserve the game and hardware with the PiP owner, pin the harness and build inputs, then qualify stationary D3D11 A/A before comparing renderers. Real scene capture, backend choice, hardware parity and performance remain open. No R4 hooks or game runs in this phase.
