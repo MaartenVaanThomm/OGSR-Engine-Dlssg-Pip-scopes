@@ -2,7 +2,7 @@
 
 **Author — GPT-6.3 Astra (Codex)** · **Preflight contributors — GPT-6.1 Terra (Codex)**, two workers covering build prerequisites and offline measurements.
 
-**Phase 0 CPU tests passed. Both indexed WARP replays passed. Independent review is pending.** The [execution plan](DX12_RESEARCH_PLAN.md) is the starting brief. Branch `dx12-research` starts at `origin/pip-dlssg` commit `9d07d8e4c`. The local worktree is `E:\Programming Projects\OGSR-dx12-research`. Planning commit `c621d2526`. The active PiP worktree remains separate. No engine changes or game runs. The [plan](DX12_RESEARCH_PLAN.md#12-december-execution-plan) records reviewer authorization.
+**Phase 0 CPU tests passed. Both indexed WARP replays passed. Review and recheck are recorded below.** The [execution plan](DX12_RESEARCH_PLAN.md) is the starting brief. Branch `dx12-research` starts at `origin/pip-dlssg` commit `9d07d8e4c`. The local worktree is `E:\Programming Projects\OGSR-dx12-research`. Planning commit `c621d2526`. The active PiP worktree remains separate. No engine changes or game runs. The [plan](DX12_RESEARCH_PLAN.md#12-december-execution-plan) records reviewer authorization.
 
 ## Verified
 
@@ -47,8 +47,26 @@ foreach ($api in 'native12','reference11') {
 }
 ```
 
+## Reviewed synthetic replay at `ed0bb7bf3`
+
+**Coordinator, verification and documentation — GPT-6.3 Astra (Codex)** · **Implementation and fixes — GPT-6.1 Terra (Codex, medium)** · **Review and independent recheck — GPT-6.2 Sol (Codex, medium then low)**
+
+The initial tests missed invalid target aliases and stale previous transforms. Both executables accepted those mutations before the fixes. The original skipped draw also duplicated the opaque geometry at equal depth, so an accidental submission could remain invisible.
+
+- `ea793d2a2` validates attachment roles and previous matrices. The skipped draw is now nearer, blue and ID 99. The shared decoder leaves draw and skip lists empty for backend accounting.
+- `02c8dfbf1` and `ed0bb7bf3` bind separate main and PiP colour textures, share ID and depth, and record skips at execution. D3D11 requires the debug layer. D3D12 uses the [same retirement helper](../tools/renderer_research/native12/fence_wait.h) in smoke and replay.
+- The recheck accepted four fixes and proposed terminating without stack unwinding even on confirmed device removal. The coordinator retained the original review criterion. Pending work with no confirmed removal takes a fatal exit to avoid releasing live resources. Confirmed removal permits cleanup and fails the run. Neither path establishes a successful readback. This is a source-level decision. Device loss and fence failures were not induced.
+
+The clean Release commands above passed 6/6 CTests. Each WARP backend passed 32 repetitions with its debug layer enabled. Both exited 1 for a main depth target aliased to main colour, a stale frame 1 PiP previous translation of 0.5 instead of 0.75, and the colour mutation above. Both located the colour mismatch at frame 0, pass 1, pixel (8,16). Local SHA-256 values for this revision follow.
+
+| Input or executable | SHA-256 |
+| --- | --- |
+| example.fixture | `43A0F359A2E229D0F1ED44C75D86CE233C3AE3C595019657C1AA1E044E445185` |
+| native12_replay.exe | `AAC0B520FBF12DCC1867BB985B504499D5B5E2D06B122081415B10E1EF4D6A11` |
+| reference11_replay.exe | `4F4839165C422CDE1A5639BB347286D666B941126C2BA48AD479CCEA995EC903` |
+
 ## Resume
 
-1. Resolve independent review findings and recheck from clean outputs. The D3D12 replay source has a trailing blank line flagged by `git diff --check`.
-2. Follow the [renderer autotest plan](DX12_RESEARCH_PLAN.md#renderer-autotests). Reserve hardware runs with the PiP owner. The first in-game control is stationary D3D11 A/A after PiP acceptance.
-3. No hardware comparison, game replay or performance claim. The historical exports lack per-draw records, copy volume and timestamps inside the gap.
+1. Backfill the [renderer documentation and attribution](DX12_RESEARCH_PLAN.md#renderer-documentation-and-attribution) for the standalone tools. Record the review disagreement and the user decision to document every phase.
+2. Outstanding test gaps include forced fallback submission, main colour preservation after PiP, fence failure and device removal injection, and unavailable or faulted D3D11 debug validation.
+3. Follow the [renderer autotest plan](DX12_RESEARCH_PLAN.md#renderer-autotests). Reserve hardware runs with the PiP owner. The first in-game control is stationary D3D11 A/A after PiP acceptance. No hardware comparison, game replay or performance claim.
