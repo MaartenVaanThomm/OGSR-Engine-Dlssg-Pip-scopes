@@ -22,7 +22,7 @@ struct Attachment {
 };
 struct Scope {
     Attachment a[5];
-    unsigned frame = 0, draws = 0;
+    unsigned frame = 0, draws = 0, casterEligible = 0;
     int cascade = -1;
     bool pip = false, active = false, initialized = false, failed = false, bound = false, sealed = false;
 };
@@ -136,6 +136,46 @@ void read(Scope& s, unsigned i, ID3D11DeviceContext* ctx) {
         unsigned(a.desc.Format), s.draws, static_cast<unsigned long long>(different), firstX, firstY);
 }
 }
+// Opt-in shadow caster faults with external linkage (matches r4_twin.h).
+// Exact switches; both together conflict and apply no fault.
+// Authored by muse-spark-1.3 (Muse Code).
+bool casterSkipEnabled() {
+    static const bool result = [] {
+        int argc = 0; auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        bool found = false;
+        if (argv) { for (int i = 1; i < argc; ++i) if (!std::wcscmp(argv[i], L"-r4_caster_skip")) found = true; LocalFree(argv); }
+        return found;
+    }();
+    return result;
+}
+bool casterMatrixEnabled() {
+    static const bool result = [] {
+        int argc = 0; auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        bool found = false;
+        if (argv) { for (int i = 1; i < argc; ++i) if (!std::wcscmp(argv[i], L"-r4_caster_matrix")) found = true; LocalFree(argv); }
+        return found;
+    }();
+    return result;
+}
+bool casterConflict() { return casterSkipEnabled() && casterMatrixEnabled(); }
+const char* casterModeName() {
+    if (casterSkipEnabled()) return "skip";
+    if (casterMatrixEnabled()) return "matrix";
+    return "normal";
+}
+CasterFault noteCasterDraw(unsigned context, bool eligibleShadow) {
+    if (!eligibleShadow) return CasterFault::Normal;
+    if (context >= scopes.size()) return CasterFault::Normal;
+    auto& s = scopes[context];
+    // Faults and counts live only inside an active cascade twin bind; the main
+    // scope (cascade -1) and unbound calls stay on the normal twin path.
+    if (!s.active || !s.bound || s.cascade < 0) return CasterFault::Normal;
+    ++s.casterEligible;
+    if (casterConflict()) return CasterFault::Conflict;
+    if (casterSkipEnabled()) return CasterFault::Skip;
+    if (casterMatrixEnabled()) return CasterFault::Matrix;
+    return CasterFault::Normal;
+}
 void begin(unsigned context, unsigned frame, bool pip, int cascade) {
     if (context >= scopes.size()) { Msg("R4TWIN error invalid_context"); return; }
     auto& s = scopes[context];
@@ -177,6 +217,8 @@ void seal(unsigned context) {
 void compare(unsigned context) {
     if (context >= scopes.size()) return; auto& s = scopes[context];
     if (!s.sealed) { error(s, 4, "compare_before_seal"); return; }
+    // Both caster switches together fail closed: report, apply no fault.
+    if (casterConflict()) { Msg("R4CASTTEST error caster_conflict"); s.failed = true; }
     if (!s.failed && !s.draws) { error(s, 4, "no_draws"); s.failed = true; }
     if (!s.failed) {
         auto* ctx = HW.get_context(CHW::IMM_CTX_ID);
@@ -187,6 +229,12 @@ void compare(unsigned context) {
             else { error(s, 4, "fault_no_depth"); s.failed = true; }
         }
         if (!s.failed) for (unsigned i = 0; i < 5; ++i) read(s, i, ctx);
+        // One line per compared sun cascade, next to the R4TWIN diffs. Normal
+        // mode still counts eligible visits; draws above still count visited
+        // slots when a fault omits or moves twin draws.
+        if (!s.failed && s.cascade >= 0)
+            Msg("R4CASTTEST %u %s %d %s %u", s.frame, s.pip ? "pip" : "main",
+                s.cascade, casterModeName(), s.casterEligible);
     }
     s = Scope{};
 }

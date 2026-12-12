@@ -356,11 +356,40 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
     }
     if (r4twin::bind(*this))
     {
-        if (inst_cnt > 0)
-            HW.get_context(context_id)->DrawIndexedInstanced(iIndexCount, inst_cnt, startI, baseV, 0);
+        // Opt-in shadow caster faults: eligible shadow indexed static mirrored
+        // draws (eligible && shadow && packet) inside this cascade twin bind
+        // only. Skip omits the twin draw; matrix moves only the twin draw far
+        // on +X through the backend so staged constants reach the shader, then
+        // restores the saved world before production. The visited slot still
+        // counts via restore; production and fallback draws are untouched.
+        const r4twin::CasterFault casterFault =
+            r4twin::noteCasterDraw(context_id, eligible && shadow && packet != 0);
+        if (casterFault == r4twin::CasterFault::Skip)
+        {
+            r4twin::restore(context_id);
+        }
+        else if (casterFault == r4twin::CasterFault::Matrix)
+        {
+            Fmatrix savedWorld; savedWorld.set(xforms.m_w);
+            Fmatrix movedWorld; movedWorld.set(savedWorld); movedWorld.c.x += 100000.f;
+            set_xform_world(movedWorld);
+            constants.flush();
+            if (inst_cnt > 0)
+                HW.get_context(context_id)->DrawIndexedInstanced(iIndexCount, inst_cnt, startI, baseV, 0);
+            else
+                HW.get_context(context_id)->DrawIndexed(iIndexCount, startI, baseV);
+            set_xform_world(savedWorld);
+            constants.flush();
+            r4twin::restore(context_id);
+        }
         else
-            HW.get_context(context_id)->DrawIndexed(iIndexCount, startI, baseV);
-        r4twin::restore(context_id);
+        {
+            if (inst_cnt > 0)
+                HW.get_context(context_id)->DrawIndexedInstanced(iIndexCount, inst_cnt, startI, baseV, 0);
+            else
+                HW.get_context(context_id)->DrawIndexed(iIndexCount, startI, baseV);
+            r4twin::restore(context_id);
+        }
     }
     // Replay synchronously before any state can change. All bindings and the
     // original view matrices remain in place; no packet leaves this scope.
