@@ -4,11 +4,11 @@
 
 ![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
-**Next up · Phase 3** — Resolve the lens colour difference and check wider draw coverage and depth reuse between views.
+**Next up · Phase 4** — Freeze the main and PiP candidate lists and compare GPU selection with a CPU visibility reference. Qualify shadow casters before measuring the combined workload.
 
-Six D3D12 runs retired 384 submissions. GPU memory measured after release stayed constant within each run. Recreating the pixel shader alone changed 288 pixels on the original D3D11 device. Image validation remains open. A runnable game build is required in [Phase 4B](DX12_RESEARCH_PLAN.md#4b-first-runnable-build).
+D3D11 and D3D12 replayed 22 visible draws and detected each omission. The lens passed with the precision overlay. The original shader still exceeds the colour limit. The first runnable game build is due in [Phase 4B](DX12_RESEARCH_PLAN.md#4b-first-runnable-build).
 
-[Memory and pipeline report](renderer/PHASE_3.md#memory-and-pipeline-creation-report) [Lens investigation](renderer/PHASE_3.md#same-device-lens-investigation) [Checkpoint](DX12_CHECKPOINT.md#phase-3-repeated-replay)
+[Coverage tests](renderer/PHASE_3.md#visibility-and-omission-controls) [Lens results](renderer/PHASE_3.md#lens-path-at-zoom-release) [Checkpoint](DX12_CHECKPOINT.md#phase-3-image-validation)
 
 ## How to read the chart
 
@@ -54,11 +54,11 @@ Capture real R4 draws and replay them on DX11 with the same inputs. Matching the
 
 ### 3 · DX12 parity
 
-Replay the captured scene on DX12 and compare intermediate images with the DX11 reference, including shadows, the scope view and data carried between frames. This establishes a working rendering path for R5 before adding GPU-driven optimizations.
+Compare selected DX12 draws with the DX11 reference, including the main lighting resolve, scope view and data carried between frames. Deferred shadow replay and a complete frame remain open.
 
 - [x] Replay real opaque and shadow or light passes. [Tested scope](renderer/PHASE_3.md#validation-results) covers one static leaf and the main lighting resolve.
 - [x] Add PiP, target reuse, combine and temporal output. [Tested scope](renderer/PHASE_3.md#ordered-pip-and-connected-output) covers consecutive draws, direct tonemap to lens and moving velocity.
-- [ ] Validate intermediate images, draw coverage and resource lifetime.
+- [x] [Validate intermediate images, draw coverage and resource lifetime](renderer/PHASE_3.md#phase-3-review-and-decision) for the tested profile.
 - [x] [Report memory stability and cold and warm pipeline costs](renderer/PHASE_3.md#memory-and-pipeline-creation-report). First-use measurements retain the driver cache.
 
 ### 4 · GPU-driven rendering

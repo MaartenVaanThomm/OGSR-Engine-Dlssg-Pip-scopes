@@ -149,6 +149,10 @@ Integrate in order. Start with depth-writing opaque geometry, add a shadow or li
 
 Freeze one candidate list and CPU visibility oracle. A implements D3D11 compute culling with fixed bins. B implements D3D12 counted indexed draws with `ExecuteIndirect`. C owns density sweeps, correctness checks and measurements. Optional D adds indexed materials behind an independent switch. Begin with frustum tests. Defer hierarchical depth, async compute and mesh shaders.
 
+**Scoped entry after Phase 3 review.** Start with opaque main and PiP draws only. This deliberately excludes deferred shadows from the first implementation comparison. A result for that subset cannot close Phase 4. Before measuring the combined workload, qualify the shadow range with exact depth, omitted-draw and wrong-matrix controls, and reconcile every submitted caster and fallback. Phase 3 exercised the lighting alternative. It did not qualify shadow replay.
+
+Use the same [precision overlay](renderer/decisions/0016-lens-precision.md) in R4 and both replay APIs for comparisons involving the lens. Measure original versus precision R4 separately before making a timing claim. Preserve the original shader failure. Neither the scope experiment nor the captured main-scene texture establishes end-to-end DLAA parity.
+
 Compare the best validated R4 build, equivalent D3D11 and DX12 replay, then both GPU-driven variants. Toggle material indexing separately. Hold scene, quality, AA, visible geometry and camera motion constant. Measure main view, PiP and shadows together. Report where increasing density first breaks the agreed p95 budget.
 
 **Gate.** Reject comparisons with missing casters, incorrect history, changed fallback rates that explain the gain or reduced quality. Record the result and proceed to Phase 4B regardless of speedup. If GPU-driven rendering regresses, use the validated Phase 3 DX12 path for integration. Repeat on a second representative workload before a speed-led production decision.

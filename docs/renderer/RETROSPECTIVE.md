@@ -128,6 +128,15 @@ A later draw can hide a missed clear by replacing the affected pixels.
 Both omission controls failed at the intermediate check, before the
 second draw could change the evidence.
 
+### Observable draw coverage
+
+An eight-entry ledger can cover just one visible draw. The first wide main
+range changed depth only on its first submission. Index count was a poor
+proxy for visibility. Query the actual depth-passing samples to nominate
+ranges, then test each prefix with its last draw removed. Compare immediately
+so a later occluder cannot hide the error. This deliberately selects visible
+work and cannot estimate the fraction of visible geometry in a typical scene.
+
 ## Starting follow-up register
 
 | Priority | Question and suggested owner | Next evidence and decision trigger |

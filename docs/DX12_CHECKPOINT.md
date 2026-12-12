@@ -281,6 +281,15 @@ The reporting milestone finished before the image validation milestone.
 - The [manifest](renderer/evidence/2026-12-12-probes.csv) records 30 archive hashes. Release builds succeeded, 25 CPU CTests passed, and the final duplicate validator suite passed within 67 overlap tests. The disposable executable and profile were restored and the game lock released.
 - The [standalone dashboard](https://murzinio.github.io/ogsr-dx12-research/) is published with the [checkpoint instructions](DX12_RESEARCH_PLAN.md#branch-and-integration-rules). The former Vulkan subpage redirects there.
 
+## Phase 3 image validation
+
+12 December 2026 · Phase 3 has 4 of 4 scoped milestones · overall 20 of 32 (62.5%).
+
+- [Decision and review](renderer/PHASE_3.md#phase-3-review-and-decision) allow Phase 4 opaque selection. Claude Opus 5.5 reviewed the earlier evidence. The coordinator verified the follow-up tests. The lighting resolve covers the Phase 3 lighting alternative. Shadow replay remains required before combined measurement.
+- [Coverage ledger](renderer/evidence/2026-12-12-coverage.csv) records the positive sequences and 44 detected omissions. Main had eight consecutive visible draws. PiP had two separate ranges of seven. The original eight-draw PiP proposal exceeded the longest visible run at all three surveyed offsets.
+- [Precision results](renderer/PHASE_3.md#additional-precision-captures-and-gpu-validation) include three held-out linked launches, shared depth and a natural transition to the formula lens. The formula consumer passed within one half step on D3D12 and exactly on D3D11. The original shader still fails. Use the same overlay in every arm.
+- Release engine tests passed 131/131, CPU research CTests 25/25 and overlap tests 72/72. D3D12 GPU validation reported no errors on the selected ranges and formula lens, including faults. Local archives remain in E:/Build under r4-p3- followed by the series column. The disposable game executable, profile and shaders were restored. The temporary replay was removed and the shared GPU lock released.
+
 ## Resume
 
-Stay on Phase 3 milestone 3. Start with frame 1147 in local E:/Build/r4-p3-split-8dcaccc3b/L2319. Compare the reconstructed PS against a second shader created at load time, and test remaining SRVs including t0. Compare actual mismatch locations. Preserve full image limits. Expand coverage and verify cross-view depth reuse. Obtain independent review before closing Phase 3. Disposable game and GPU tests remain authorized through Phase 3 under the shared lock. Keep game bytes local. Phase 4B milestone 3 still requires a runnable R5 build.
+Start [Phase 4](DX12_RESEARCH_PLAN.md#4-test-the-gpu-driven-design) with a frozen candidate list and independent CPU visibility reference. Preserve per-view ordering, object identities, history and fallbacks. Qualify shadow casters before the combined measurement. Measure the overlay separately before timing claims. Phase 3 game and GPU permission has ended. Reacquire permission for Phase 4 hardware tests and use the shared lock for each test. Phase 4B milestone 3 still requires a runnable R5 game even if the comparison shows no speedup.

@@ -298,10 +298,10 @@ runs used unmodified game content.
 
 Both backends now support ordered ranges, a real PiP-to-main texture
 handoff, post-temporal geometry shading and motion-vector output for two
-successive moving frames. The next milestone owns image, coverage and
-lifetime validation. It remains open for the shared outlier, transition
-frames, wider draw coverage, full-view depth reuse and explicit retirement
-stress. No independent DLAA, new shadow replay, performance gain or runnable
+successive moving frames. At that checkpoint, image and lifetime validation still needed
+transition frames, wider draw coverage, shared depth, retirement stress
+and a resolution for the original shader outlier. See the [review and
+decision](#phase-3-review-and-decision) for the later scope. No independent DLAA, new shadow replay, performance gain or runnable
 R5 game is claimed.
 
 ### Repeated linked submission
@@ -549,3 +549,108 @@ unbound PiP outputs or absent lens DSV. The deliberate magenta clear also
 warned about a missing optimized colour clear value. The final queue drain
 already ran after exceptions at the reviewed revision. The explicit status
 line now makes that visible in each report.
+### Visibility and omission controls
+
+The first wide ranges were poor sensitivity tests. On main frame 1143,
+only the first draw in 538–545 changed depth (135 pixels). In PiP 126–133
+on frame 1141, the sixth draw changed no depth. A matching image after
+an invisible draw gives no evidence that the draw ran. These ranges remain
+excluded. They also exposed a capture restriction on stale extra vertex
+bindings. Capture now checks the actual input layout and still rejects a
+second consumed stream.
+
+The [survey](../../tools/renderer_research/overlap/survey.py) reconciles
+occlusion query counts against the entire eligible static ledger. Each row
+below is an independent launch. The ordering includes fallback positions.
+Zero samples and fallbacks break a sequence. Surveys nominate candidates
+only. A later capture must verify the actual draw order and pixels again.
+
+| View | Offset | Positive samples / eligible draws | Longest uninterrupted run |
+|---|---:|---:|---:|
+| Main | 319 | 216 / 664 | 16 |
+| PiP | 64 | 98 / 213 | 7 |
+| PiP | 192 | 97 / 213 | 7 |
+| PiP | 319 | 96 / 213 | 7 |
+
+The review requested eight independently detectable omissions per view.
+For PiP, preserve the two separate seven-draw ranges and the gap between
+them. No surveyed PiP frame had eight consecutive eligible draws with
+passing samples. The test cannot claim eight-draw continuity in that view.
+These deliberately visible samples do not estimate average scene workload.
+
+For each selected range, run the positive sequence once on persistent
+attachments. For each prefix of length k, replay its first k−1 draws and
+omit draw k. Require failure at that readback. The [report checker](../../tools/renderer_research/overlap/coverage_range.py)
+checks preceding depth coverage, the new depth mismatch, draw order,
+the diagnostic and the D3D12 fence. Inspect exit status separately. Use
+GPU-based validation on D3D12, strict images on D3D11 and PiP, and only
+the existing stationary velocity allowance on D3D12 main. No timings
+from these runs qualify for a speed comparison.
+
+| Capture | Frame | Static ordinals | Changed depth pixels in order |
+|---|---:|---|---|
+| Main offset 319 | 1135 | 36–43 | 24465, 12842, 21932, 25924, 14532, 19388, 11163, 19200 |
+| PiP offset 319 | 1142 | 71–77 | 392, 1752, 507, 7650, 6446, 8543, 8569 |
+| PiP offset 64 | 881 | 124–130 | 1794, 69, 707, 208, 144, 439, 797 |
+
+Both APIs reproduced those counts and the depth bytes at every step.
+Main D3D12 velocity reached 0.000077 pixel rounded up. D3D12 retired
+8, 7 and 7 submissions respectively with GPU-based validation enabled.
+PiP writes to absent targets 2 and 3 produced the known debug warnings.
+The main lighting resolve on FN192 also passed GPU-based validation.
+
+All 44 omission processes exited with status 1. In every case earlier
+depth counts matched, the last draw wrote zero pixels, and its depth
+bytes differed from the reference. Each D3D12 failure reached exactly
+the expected fence and reported no debug errors. The D3D12 main error
+message mentions velocity because that mode checks all attachments
+together. The per-attachment reports independently show the depth miss.
+The [capture ledger](evidence/2026-12-12-coverage.csv) records the hashes
+of the positive sequences and the individual omission reports.
+
+### Lens path at zoom release
+
+The precision overlay was active during a scripted pan with zoom released
+319 ticks into the segment. R4 selected its own bounds. In the first
+launch, frame 1113 used tight bounds and the next frame used formula
+bounds. The linked producer and lens passed on both APIs at frame 1113.
+In the next launch, frame 1139 was the first formula frame. The linked
+capture correctly rejected it because R4 requires tight bounds for direct
+tonemap. The fallback draws to scratch and copies through Generic_0 before
+writing the scope target. A direct producer capture would misrepresent
+that path. Keep the failed attempt alongside the separate consumer test.
+
+Frame 1149 of a fresh launch used formula bounds immediately after tight
+frame 1148. Frame 1150 remained on formula. Both APIs drew 236,798 changed
+pixels using the archived lens inputs. D3D11 matched exactly. D3D12 failed
+strict comparison on 59 bytes across 51 pixels. The peak was one binary16
+step, maximum absolute error 0.00003052 and largest channel RMS below
+0.000000090. There were no nonfinite values or differences outside the
+scissor. Both passed the unchanged numerical limits. Skipping the lens in either
+API lost all 236,798 changed pixels and failed the check. This tests the lens
+consumer on the first formula frame. Its input was captured after the
+copies. It does not validate the intervening copies independently or
+compare adjacent lens outputs from a single launch.
+
+### Phase 3 review and decision
+
+Claude Opus 5.5 reviewed the source and raw records through b61ef1d79.
+It confirmed the retirement and barrier sequence, producer fault
+sensitivity and reset controls. It requested held-out lens tests, wider
+draw coverage, a natural bounds transition, GPU validation and an explicit
+shadow workload decision. The coordinator checked the subsequent evidence
+above. The narrow PiP ranges are a documented departure from the proposed
+eight consecutive visible draws. Keep this limitation when choosing the
+Phase 4 workload.
+
+Proceed to **opaque GPU selection only**. The tested Phase 3 scope covers
+real static geometry, main lighting, shared depth, a linked tight lens,
+a formula consumer and the recorded history model on one RTX 3090.
+Use the matched precision profile for lens comparisons. The original
+shader still fails decision 0015. The precision change needs its own
+quality and cost comparison against original R4. The memory series covers
+short serial retirement. Longer runs and peak residency remain necessary
+before Phase 4B. No complete scene, independently generated main temporal
+input, deferred shadow replay or performance advantage follows from this
+result. The [Phase 4 plan](../DX12_RESEARCH_PLAN.md#4-test-the-gpu-driven-design)
+requires shadow qualification before any combined comparison.
