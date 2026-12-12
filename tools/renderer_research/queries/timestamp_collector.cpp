@@ -8,6 +8,14 @@ Result validate(const Sample& sample, bool disjoint) {
     for (size_t i = 1; i < sample.ticks.size(); ++i) {
         if (sample.ticks[i] < sample.ticks[i - 1]) return Result::Invalid;
     }
+    if (sample.hasGap) {
+        uint64_t previous = sample.ticks[2];
+        for (uint64_t tick : sample.gap) {
+            if (tick < previous) return Result::Invalid;
+            previous = tick;
+        }
+        if (previous > sample.ticks[3]) return Result::Invalid;
+    }
     // Gbuffer, gap, lights, and combine must each have positive duration.
     for (size_t start : {1u, 2u, 3u, 5u}) {
         if (sample.ticks[start] == sample.ticks[start + 1]) return Result::Invalid;
@@ -26,7 +34,7 @@ Result validate(const FrameSample& sample, bool disjoint) {
     }
     return Result::Ready;
 }
-HRESULT Collector::initialize(ID3D11Device* device, ID3D11DeviceContext* context, size_t capacity) {
+HRESULT Collector::initialize(ID3D11Device* device, ID3D11DeviceContext* context, size_t capacity, bool detailed) {
     if (!device || !context || !capacity || context->GetType() != D3D11_DEVICE_CONTEXT_IMMEDIATE || !slots_.empty()) return E_INVALIDARG;
     ComPtr<ID3D11Device> owner; context->GetDevice(&owner);
     if (owner.Get() != device) return E_INVALIDARG;
@@ -36,10 +44,10 @@ HRESULT Collector::initialize(ID3D11Device* device, ID3D11DeviceContext* context
         HRESULT hr = device->CreateQuery(&desc, &slot.disjoint);
         if (FAILED(hr)) return hr;
         desc.Query = D3D11_QUERY_TIMESTAMP;
-        for (auto& stamp : slot.stamps) { hr = device->CreateQuery(&desc, &stamp); if (FAILED(hr)) return hr; }
+        for (unsigned i = 0; i < (detailed ? 30u : 16u); ++i) { hr = device->CreateQuery(&desc, &slot.stamps[i]); if (FAILED(hr)) return hr; }
         desc.Query = D3D11_QUERY_TIMESTAMP_DISJOINT;
     }
-    context_ = context; slots_ = std::move(slots); return S_OK;
+    context_ = context; slots_ = std::move(slots); detailed_ = detailed; return S_OK;
 }
 Result Collector::begin(Key key) { return beginFrame(key, nullptr); }
 Result Collector::beginFrame(Key first, const Key* second) {
@@ -60,9 +68,19 @@ Result Collector::beginFrame(Key first, const Key* second) {
 Result Collector::mark(Marker marker) {
     if (active_ == static_cast<size_t>(-1)) return Result::Misuse;
     auto& slot = slots_[active_];
-    if (slot.next >= slot.count * 8 || static_cast<unsigned>(marker) != slot.next % 8) return Result::Misuse;
+    const unsigned perView = detailed_ ? 15u : 8u;
+    const unsigned offset = slot.next % perView;
+    if (slot.next >= slot.count * perView || (detailed_ && offset >= 3 && offset < 10) ||
+        static_cast<unsigned>(marker) != (detailed_ && offset >= 10 ? offset - 7 : offset)) return Result::Misuse;
     context_->End(slot.stamps[slot.next++].Get());
-    if (slot.next == slot.count * 8) { context_->End(slot.disjoint.Get()); slot.state = State::Pending; active_ = static_cast<size_t>(-1); }
+    if (slot.next == slot.count * perView) { context_->End(slot.disjoint.Get()); slot.state = State::Pending; active_ = static_cast<size_t>(-1); }
+    return Result::Ready;
+}
+Result Collector::markGap(unsigned index) {
+    if (!detailed_ || active_ == static_cast<size_t>(-1)) return Result::Misuse;
+    auto& slot = slots_[active_];
+    if (index >= 7 || slot.next >= slot.count * 15 || slot.next % 15 != index + 3) return Result::Misuse;
+    context_->End(slot.stamps[slot.next++].Get());
     return Result::Ready;
 }
 Result Collector::cancelFrame() {
@@ -90,9 +108,14 @@ Result Collector::pollImpl(FrameSample& sample, HRESULT& error, bool single) {
         if (hr == S_FALSE) continue;
         if (FAILED(hr)) { error = hr; slot.state = State::Quarantined; return Result::Error; }
         FrameSample candidate{}; candidate.count = slot.count;
-        for (unsigned i = 0; i < slot.count; ++i) { candidate.views[i].key = slot.keys[i]; candidate.views[i].frequency = disjoint.Frequency; }
+        for (unsigned i = 0; i < slot.count; ++i) { candidate.views[i].key = slot.keys[i]; candidate.views[i].frequency = disjoint.Frequency; candidate.views[i].hasGap = detailed_; }
         for (unsigned i = 0; i < slot.next; ++i) {
-            hr = context_->GetData(slot.stamps[i].Get(), &candidate.views[i / 8].ticks[i % 8], sizeof(UINT64), D3D11_ASYNC_GETDATA_DONOTFLUSH);
+            const unsigned perView = detailed_ ? 15u : 8u;
+            const unsigned offset = i % perView;
+            auto& view = candidate.views[i / perView];
+            uint64_t* tick = detailed_ && offset >= 3 && offset < 10 ? &view.gap[offset - 3] :
+                &view.ticks[detailed_ && offset >= 10 ? offset - 7 : offset];
+            hr = context_->GetData(slot.stamps[i].Get(), tick, sizeof(UINT64), D3D11_ASYNC_GETDATA_DONOTFLUSH);
             if (hr == S_FALSE) break;
             if (FAILED(hr)) { error = hr; slot.state = State::Quarantined; return Result::Error; }
         }
