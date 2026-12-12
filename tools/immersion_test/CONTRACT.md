@@ -2,13 +2,16 @@
 
 The interface between the engine replay code (`ogsr_engine/xrGame/ImmersionReplay.cpp`) and the scripts in this folder.
 
+*Timing clarification and benchmark contract by GPT-6.3 Astra.*
+
 ## Replay script (`.imr`, UTF-8 text, one command per line, `#` starts a comment)
 
 | Command | Meaning |
 |---|---|
-| `fixed_dt <seconds>` | Optional, first line(s) only. Simulation step forced to this value every frame (0 = real frame time). |
+| `fixed_dt <seconds>` | Optional, first line(s) only. Step for replay input and ImmersionMotion in seconds (0 = real frame time). World physics and zoom progress still use game time. |
 | `settle <ms>` | Optional. Wait after the level is loaded and the actor exists before the flash (default 3000). |
 | `cmd <console command...>` | Run a console command (e.g. `cmd cfg_load pip_test`). |
+| `cmd pip_bench replay` | Leading command for moving scope benchmarks. Use a positive `fixed_dt`. The replay controls zoom and movement. For a replay named `foo.csv`, read real frame times from counted rows in `foo.bench.csv`. |
 | `wait <ms>` | Do nothing for this long. |
 | `mouse <dx> <dy> <ms>` | Inject this total raw mouse delta (same units as `IR_OnMouseMove`), spread linearly over `<ms>`; carry the remainder so the per-frame integer deltas sum exactly to dx/dy. `<ms>` 0 = all in one frame. |
 | `mouse_smooth <dx> <dy> <ms>` | Same, with a smoothstep velocity profile (ease in/out). |
@@ -50,3 +53,11 @@ Then for each channel, in this order: `cam_roll, cam_pitch_s, cam_y, cam_surge, 
 five columns `<ch>.tgt,<ch>.x,<ch>.v,<ch>.out,<ch>.clamp`:
 spring target, spring position, spring velocity, final value applied after scale/ADS multiplier/limit, and `1` if the limit/soft clamp reduced it by more than 1 % this frame (else `0`).
 Units: radians for angles, metres for positions. Missing channel in a build: empty cells.
+
+## Replay benchmark CSV
+
+After the leading `cmd pip_bench replay`, use `marker seg:<name>` to start a timed segment. Another segment start replaces the current segment. Use `marker seg_end` to stop counting before the cooldown. Ordinary markers still label frames. The supplied scenarios assume hold-to-zoom.
+
+The sibling `.bench.csv` starts with the static bench columns and adds `replay_frame,play_frame,seg_name,marker,flash,zoomed,last_sample`. Join to the motion CSV using `replay_frame`. Use `frame_ms` only where `counted=1`. This excludes flash frames, frames outside segments, stale render snapshots and invalid durations. Zoom cycles deliberately include transitions and unzoomed frames.
+
+In the bench CSV, `pip` records the console setting and `pip_ran` records whether the renderer ran the pass. The motion CSV's `pip` instead describes whether the scope was active. A frame outside the aiming phase can legitimately have the setting enabled and no scope pass.

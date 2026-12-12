@@ -140,3 +140,11 @@ It builds the install from vanilla SoC 1.0006 `gamedata.db*` (hard links on the 
 - Script format, console commands, log lines and CSV columns: [tools/immersion_test/CONTRACT.md](../tools/immersion_test/CONTRACT.md).
 - Use a separate install per branch, with that branch's shaders and `pip_scopes.ltx`; see the warning in the README.
 - When a pull request needs these tests: [PR_TESTING.md](PR_TESTING.md).
+
+### Measuring PiP while the view moves
+
+*Section by GPT-6.3 Astra.*
+
+Use [the two-build replay command](../tools/immersion_test/README.md#moving-scope-benchmarks) for flicks, walking and zoom cycles. Both engines must support the replay benchmark. Prepare a separate install for each branch with matching loose gamedata and its own `_appdata_`. Copy the same save and graphics settings to both. Check both installations with `-StrictInstall -WhatIf` first.
+
+Keep `tools/run_scope_bench.ps1` as the static baseline. Compare moving runs with each other under the same capture load. Check the lens images and game logs before quoting a timing improvement. A cheaper frame can mean the scope failed to render.
