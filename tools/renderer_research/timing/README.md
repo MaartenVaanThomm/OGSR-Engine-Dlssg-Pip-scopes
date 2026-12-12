@@ -37,7 +37,7 @@ For captures made with `-r4_capture_pip_window`, pass `--pip-window` to require 
 
 ## Stationary replay qualification
 
-`python tools/renderer_research/timing/stationary.py LOG BENCH_CSV --mode control|queries|gap|draw|cpu|cpu-detail` checks a replay recorded with `-r4_stationary`. It writes a JSON report to stdout and exits 0 on success; invalid input produces `qualified: false`, an error and exit 1. The input paths must be the same bench CSV named in the log. This is a CPU-only validator.
+`python tools/renderer_research/timing/stationary.py LOG BENCH_CSV --mode control|queries|gap|sun|draw|cpu|cpu-detail` checks a replay recorded with `-r4_stationary`. It writes a JSON report to stdout and exits 0 on success; invalid input produces `qualified: false`, an error and exit 1. The input paths must be the same bench CSV named in the log. This is a CPU-only validator.
 
 The CSV must include `play_frame` and the appended `engine_frame` on every row. The log must contain exactly one `R4ALIGN start <engineFrame>`, matching the first `seg:still` row. Replay and engine frames must each be consecutive throughout the CSV; logged marker frames match `replay_frame`. Replay start, completion, marker and bench summary logs must agree with the CSV and report success. The 400 rows from `seg:still` to just before `seg_end` must be counted, aimed, snapped, PiP enabled and run, zoomed, and have neither flash nor last-sample flags. Their `play_frame` values must be 250 through 649; replay frames can start later due to flash frames. The logged fixed step must be 0.01 seconds. No other rows may be counted. The report includes the mean and nearest-rank p95 of these rows' `frame_ms` for diagnostics, not GPU timings. `matched_frame_ms` separately reports count, mean and nearest-rank p95 for the 256 rows at offsets 64 through 319 in every mode.
 
@@ -46,6 +46,11 @@ Control permits no R4CAP or R4DRAW records. Queries requires one qualified `r4_l
 Gap mode has the queries contract and also requires exactly one `R4GAP <frame> <pip|main> <invocation> <g0> <g1> <g2> <g3> <g4> <g5> <g6>` record per sample, matched by frame, view and invocation in any arrival order. Fields are unsigned decimal integers; frame is 32-bit and invocation and ticks are 64-bit. Each sample must satisfy `t2 <= g0 <= g1 <= g2 <= g3 <= g4 <= g5 <= g6 <= t3`; ties are valid. Other modes reject R4GAP records.
 
 The capture's `gap_views` reports per-view count, mean and nearest-rank p95 in milliseconds for the ordered intervals `light_wait_occq`, `scene_part1`, `depth_decision`, `wallmarks`, `rain`, `sun`, `emissive`, and `tail`, bounded by successive points from `t2` through `t3`. Tick differences exactly partition the parent gap before conversion. These boundaries can include optional skipped work; a span alone does not establish that work executed.
+
+`sun` extends `gap`: for every measured frame and view it requires `R4SUN frame view qpc_frequency calc_enqueue calc_begin calc_end draw_enqueue draw_begin draw_end sync_begin ready flush_begin flush_end`, followed by three `R4CAS frame view index enqueue begin end finish_begin finish_end execute_begin execute_end` records in index order (0, 1, 2). Values are unsigned decimal ticks, the frequency is positive, and inline work uses enqueue equal to begin. The validator checks worker and synchronization ordering, including completion before ready, and Finish before Execute. These CPU records must cover every measured frame/view exactly once.
+
+Each query sample also needs `R4SUNGPU frame view invocation t0 t1 t2 t3 t4 t5`, matched independently of arrival order. The three playback intervals are `(t0,t1)`, `(t2,t3)`, and `(t4,t5)` within the sun interval bounded by gap markers 4 and 5 (zero-based). `sun_views` reports per-view count, mean and nearest-rank p95 for CPU scheduling, worker duration, wait, flush, cascade Finish and Execute, each GPU playback interval, and the sun interval remaining after subtracting playback. CPU QPC and GPU query ticks use their own frequencies; their absolute timestamps are never compared.
+
 
 
 CPU mode requires exactly one whitespace-delimited decimal QPC record sequence:

@@ -15,7 +15,7 @@ DRAW_PATH = Path(__file__).resolve().parent.parent / 'overlap' / 'r4_draw.py'
 spec = importlib.util.spec_from_file_location('r4_draw', DRAW_PATH)
 r4_draw = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(r4_draw)
-TOKEN = re.compile(r'(?<!\w)(R4ALIGN|R4CAP|R4DRAW|R4CPU|R4GAP)(?=\s|$)')
+TOKEN = re.compile(r'(?<!\w)(R4ALIGN|R4CAP|R4DRAW|R4CPU|R4GAP|R4SUNGPU|R4SUN|R4CAS)(?=\s|$)')
 UINT = re.compile(r'[0-9]+\Z', re.ASCII)
 
 
@@ -62,6 +62,67 @@ def gap_capture(records, samples):
     require(seen == expected.keys(), 'missing R4GAP record')
     return {view: {name: stats(timings) for name, timings in spans.items()}
             for view, spans in values.items()}
+
+
+def sun_capture(records, gpu_records, gaps, samples):
+    expected = {(s['frame'], s['view'], s['invocation']): s for s in samples}
+    gap_by_key = {}
+    for record in gaps:
+        p = record.split()
+        gap_by_key[(int(p[1]), p[2], int(p[3]))] = list(map(int, p[4:]))
+    views = {view: {} for view in ('pip', 'main')}
+    def add(view, name, ticks, frequency):
+        views[view].setdefault(name, []).append(ticks * 1000 / frequency)
+    def number(value):
+        require(UINT.fullmatch(value) is not None and int(value) < 2**64, 'invalid sun tick')
+        return int(value)
+    keys = {(s['frame'], s['view']) for s in samples}
+    require(len(records) == len(keys) * 4, 'invalid R4SUN/R4CAS count')
+    seen = set()
+    for offset in range(0, len(records), 4):
+        p = records[offset].split()
+        require(len(p) == 14 and p[0] == 'R4SUN', 'invalid R4SUN record')
+        key = (uint(p[1], 'sun frame'), p[2])
+        require(key in keys and key not in seen, 'unexpected or duplicate R4SUN key')
+        seen.add(key)
+        freq, ce, cb, cx, de, db, dx, sync, ready, fb, fe = map(number, p[3:])
+        require(freq > 0, 'invalid sun frequency')
+        require(ce <= cb <= cx <= de <= db <= dx, 'sun worker ticks out of order')
+        require(de <= sync <= ready <= fb <= fe and dx <= ready, 'sun synchronization ticks out of order')
+        for name, duration in (('calc_schedule', cb-ce), ('calc_duration', cx-cb),
+                               ('draw_schedule', db-de), ('draw_duration', dx-db),
+                               ('wait', ready-sync), ('flush', fe-fb)):
+            add(key[1], name, duration, freq)
+        for index in range(3):
+            c = records[offset + index + 1].split()
+            require(len(c) == 11 and c[0] == 'R4CAS' and c[1:3] == p[1:3] and c[3] == str(index), 'invalid R4CAS record or order')
+            enqueue, begin, end, finish_begin, finish_end, execute_begin, execute_end = map(number, c[4:])
+            require(de <= enqueue <= begin <= finish_begin <= finish_end <= end <= ready, 'cascade worker ticks out of order')
+            require(finish_end <= execute_begin <= execute_end, 'cascade execute ticks out of order')
+            for name, duration in ((f'cascade_{index}_schedule', begin-enqueue),
+                                   (f'cascade_{index}_duration', end-begin),
+                                   (f'cascade_{index}_finish', finish_end-finish_begin),
+                                   (f'cascade_{index}_execute', execute_end-execute_begin)):
+                add(key[1], name, duration, freq)
+    require(seen == keys, 'missing R4SUN record')
+    require(len(gpu_records) == len(expected), 'invalid R4SUNGPU count')
+    seen_gpu = set()
+    for record in gpu_records:
+        p = record.split()
+        require(len(p) == 10 and p[0] == 'R4SUNGPU', 'invalid R4SUNGPU record')
+        invocation = number(p[3])
+        key = (uint(p[1], 'sun GPU frame'), p[2], invocation)
+        require(key in expected and key not in seen_gpu, 'unexpected or duplicate R4SUNGPU key')
+        seen_gpu.add(key)
+        ticks = list(map(number, p[4:]))
+        gap = gap_by_key[key]
+        require(gap[4] <= ticks[0] and ticks[-1] <= gap[5] and all(a <= b for a, b in zip(ticks, ticks[1:])), 'sun GPU ticks out of order')
+        durations = [ticks[2*i+1] - ticks[2*i] for i in range(3)]
+        frequency = expected[key]['frequency']
+        for i, duration in enumerate(durations):
+            add(key[1], f'gpu_cascade_{i}', duration, frequency)
+        add(key[1], 'gpu_sun_remaining', gap[5] - gap[4] - sum(durations), frequency)
+    return {view: {name: stats(values) for name, values in spans.items()} for view, spans in views.items()}
 
 
 def cpu_capture(records, first, detailed=False):
@@ -150,7 +211,7 @@ def cpu_capture(records, first, detailed=False):
 
 
 def validate(lines, rows, mode, csv_path):
-    require(mode in ('control', 'queries', 'gap', 'draw', 'cpu', 'cpu-detail'), 'invalid mode')
+    require(mode in ('control', 'queries', 'gap', 'draw', 'cpu', 'cpu-detail', 'sun'), 'invalid mode')
     require(rows, 'empty CSV')
     required = {'seg', 'pip', 'frame_ms', 'aimed', 'counted', 'snap_ok', 'pip_ran',
                 'replay_frame', 'play_frame', 'seg_name', 'marker', 'flash', 'zoomed', 'last_sample', 'engine_frame'}
@@ -187,7 +248,7 @@ def validate(lines, rows, mode, csv_path):
         times.append(value)
     frame = int(segment[0]['engine_frame'])
     require(frame + 319 < 2**32, 'capture frame out of range')
-    records = {'R4ALIGN': [], 'R4CAP': [], 'R4DRAW': [], 'R4CPU': [], 'R4GAP': []}
+    records = {'R4ALIGN': [], 'R4CAP': [], 'R4DRAW': [], 'R4CPU': [], 'R4GAP': [], 'R4SUN': [], 'R4CAS': [], 'R4SUNGPU': []}
     for line in lines:
         matches = list(TOKEN.finditer(line))
         require(len(matches) <= 1, 'multiple R4 records on one line')
@@ -219,13 +280,15 @@ def validate(lines, rows, mode, csv_path):
     require(sum('immersion_replay: marker ' in line for line in lines) == 2, 'extra or malformed replay marker log')
     require([(m[1], int(m[2])) for m in markers] == [('seg:still', int(rows[start]['replay_frame'])), ('seg_end', int(rows[end]['replay_frame']))], 'replay marker logs mismatch')
     capture = None
-    if mode != 'gap':
+    if mode != 'sun':
+        require(not records['R4SUN'] and not records['R4CAS'] and not records['R4SUNGPU'], 'unexpected sun records')
+    if mode not in ('gap', 'sun'):
         require(not records['R4GAP'], 'unexpected R4GAP records')
     if mode not in ('cpu', 'cpu-detail'):
         require(not records['R4CPU'], 'unexpected R4CPU records')
     if mode == 'control':
         require(not records['R4CAP'] and not records['R4DRAW'], 'control has capture records')
-    elif mode in ('queries', 'gap'):
+    elif mode in ('queries', 'gap', 'sun'):
         require(not records['R4DRAW'], 'queries has draw records')
         for record in records['R4CAP']:
             require(record.startswith('R4CAP '), 'malformed R4CAP record')
@@ -235,8 +298,15 @@ def validate(lines, rows, mode, csv_path):
         samples = [r4_log.parse_record(line[len('R4CAP '):])[1] for line in records['R4CAP'] if line.startswith('R4CAP sample ')]
         keys = {(s['frame'], s['view']) for s in samples}
         require(len(samples) == 512 and keys == {(f, view) for f in range(frame + 64, frame + 320) for view in ('pip', 'main')}, 'R4CAP must cover 256 paired aligned frames')
-        if mode == 'gap':
+        if mode in ('gap', 'sun'):
             capture['gap_views'] = gap_capture(records['R4GAP'], samples)
+        if mode == 'sun':
+            ordered_sun = []
+            for line in lines:
+                match = re.search(r'(?<!\w)(R4SUN|R4CAS)(?=\s|$)', line)
+                if match:
+                    ordered_sun.append(line[match.start():].strip())
+            capture['sun_views'] = sun_capture(ordered_sun, records['R4SUNGPU'], records['R4GAP'], samples)
     elif mode == 'draw':
         require(not records['R4CAP'], 'draw has query records')
         _, capture = r4_draw.convert(lines)
@@ -260,7 +330,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('log', type=Path)
     parser.add_argument('bench_csv', type=Path)
-    parser.add_argument('--mode', required=True, choices=('control', 'queries', 'gap', 'draw', 'cpu', 'cpu-detail'))
+    parser.add_argument('--mode', required=True, choices=('control', 'queries', 'gap', 'draw', 'cpu', 'cpu-detail', 'sun'))
     args = parser.parse_args(argv)
     try:
         with args.log.open(encoding='utf-8-sig', errors='replace') as stream:

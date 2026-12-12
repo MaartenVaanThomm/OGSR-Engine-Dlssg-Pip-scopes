@@ -42,6 +42,18 @@ def gaps():
             for i in range(256) for view, j, base in (('pip', 1, 0), ('main', 2, 100))]
 
 
+def sun():
+    cpu_records, gpu_records = [], []
+    for i in range(256):
+        for view, invocation, base in (('pip', 2*i+1, 0), ('main', 2*i+2, 100)):
+            frame = 1064 + i
+            cpu_records.append(f'R4SUN {frame} {view} 1000 1 2 3 4 5 15 6 16 17 20')
+            for index in range(3):
+                cpu_records.append(f'R4CAS {frame} {view} {index} 5 6 12 8 10 18 19')
+            gpu_records.append(f'R4SUNGPU {frame} {view} {invocation} {base+24} {base+24} {base+24} {base+24} {base+24} {base+25}')
+    return cpu_records + list(reversed(gpu_records))
+
+
 def cpu():
     lines = ['R4CPU begin 1064 1000']
     for i in range(256):
@@ -70,6 +82,29 @@ def cpu_detail():
 class StationaryTests(unittest.TestCase):
     def check(self, lines, rows, mode='control'):
         return stationary.validate(lines, rows, mode, r'c:\bench.csv')
+
+    def test_sun_statistics_and_rejections(self):
+        lines, rows = fixture()
+        good = sun()
+        capture = self.check(lines + queries() + gaps() + good, rows, 'sun')['capture']['sun_views']
+        for view in ('pip', 'main'):
+            for name, duration in [('calc_schedule', 1), ('draw_duration', 10), ('wait', 10),
+                                   ('cascade_0_finish', 2), ('cascade_2_execute', 1),
+                                   ('gpu_cascade_2', 1), ('gpu_sun_remaining', 0)]:
+                self.assertEqual(capture[view][name], {'count': 256, 'mean_ms': duration, 'p95_ms': duration})
+        cases = [good[:-1], good + [good[0]],
+                 [good[0].replace(' 3 4 5 ', ' 5 4 5 ')] + good[1:],
+                 good[:1] + [good[1].replace(' pip 0 ', ' pip 1 ')] + good[2:],
+                 good[:1] + [good[1].replace(' 8 10 ', ' 11 10 ')] + good[2:],
+                 good[:-1] + [good[-1] + ' 0'],
+                 good[:-1] + [good[-1].replace(' 24 25', ' 24 26')]]
+        for case in cases:
+            with self.subTest(case=case[:2]), self.assertRaises(ValueError):
+                self.check(lines + queries() + gaps() + case, rows, 'sun')
+        for mode, extra in [('control', []), ('queries', queries()), ('gap', queries() + gaps()),
+                            ('draw', draw()), ('cpu', cpu()), ('cpu-detail', cpu_detail())]:
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                self.check(lines + extra + good, rows, mode)
 
     def test_gap_statistics_and_precision(self):
         lines, rows = fixture()
