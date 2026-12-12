@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-fA-F]{40}$')][string]$Revision,
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-fA-F]{64}$')][string]$ExeHash,
     [Parameter(Mandatory)][ValidateSet('control','cpu-detail')][string]$Mode,
+    [ValidatePattern('^[0-9a-fA-F]{64}$')][string]$ExpectedContentHash,
     [switch]$Execute
 )
 Set-StrictMode -Version Latest
@@ -52,7 +53,6 @@ function AssertInputs {
         NoLinks $entry.Key
         if ((Hash $entry.Key) -ne $entry.Value) { throw "Input changed: $($entry.Key)" }
     }
-    if ((ContentHash) -ne $contentHash) { throw 'Game content changed.' }
 }
 $gamePath = Full $Game; $outputPath = Full $Output
 if ((Inside $outputPath $gamePath) -or (Inside $gamePath $outputPath)) { throw 'Output and game paths must not overlap.' }
@@ -73,6 +73,7 @@ $inputs = [ordered]@{}
 foreach ($path in @($engine, $profile, $save, $imr)) { $inputs[$path] = Hash $path }
 if ($inputs[$engine] -ne $ExeHash.ToLowerInvariant()) { throw 'Installed executable hash does not match -ExeHash.' }
 $contentHash = ContentHash
+if ($ExpectedContentHash -and $contentHash -ne $ExpectedContentHash.ToLowerInvariant()) { throw 'Game content hash does not match -ExpectedContentHash.' }
 # Latin-1 maps every byte to one character, preserving all non-ASCII bytes and line endings.
 $bytes = [IO.File]::ReadAllBytes($profile)
 $encoding = [Text.Encoding]::Latin1
@@ -122,11 +123,15 @@ try {
         Copy-Item -LiteralPath $newLogs[0].FullName -Destination (Join-Path $outputPath "$id-$($newLogs[0].Name)")
         Copy-Item -LiteralPath $newCsv[0].FullName -Destination (Join-Path $outputPath "$id-$($newCsv[0].Name)")
         Copy-Item -LiteralPath $userProfile -Destination (Join-Path $outputPath "$id-end.ltx")
-        $meta = [ordered]@{ revision=$Revision.ToLowerInvariant(); mode=$id; command=$command; exe=$inputs[$engine]; profile=$armHash; save=$inputs[$save]; scenario=$inputs[$imr]; start=$started.ToString('o'); pid=$process.Id; exit=[int]$process.ExitCode; end=$ended.ToString('o') }
+        $meta = [ordered]@{ revision=$Revision.ToLowerInvariant(); mode=$id; command=$command; exe=$inputs[$engine]; profile=$armHash; save=$inputs[$save]; scenario=$inputs[$imr]; content_sha256=$contentHash; start=$started.ToString('o'); pid=$process.Id; exit=[int]$process.ExitCode; end=$ended.ToString('o') }
         $meta | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outputPath "$id.json") -Encoding utf8NoBOM
     }
 } finally {
-    NoLinks $userProfile
-    [IO.File]::WriteAllBytes($userProfile, $originalProfile)
-    if ((Hash $userProfile) -ne [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($originalProfile)).ToLowerInvariant()) { throw 'Original profile restoration failed; recovery copy is in output.' }
+    try {
+        if ((ContentHash) -ne $contentHash) { throw 'Game content changed during the series.' }
+    } finally {
+        NoLinks $userProfile
+        [IO.File]::WriteAllBytes($userProfile, $originalProfile)
+        if ((Hash $userProfile) -ne [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($originalProfile)).ToLowerInvariant()) { throw 'Original profile restoration failed; recovery copy is in output.' }
+    }
 }
