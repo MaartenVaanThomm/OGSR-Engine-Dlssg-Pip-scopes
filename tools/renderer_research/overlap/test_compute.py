@@ -27,6 +27,20 @@ class ComputeTest(unittest.TestCase):
         for view in compute.VIEWS:
             self.assertEqual(result[view]['visible'], 82 + int(view == 'main'))
 
+    def test_exchanged_cameras(self):
+        with self.assertRaises(ValueError):
+            compute.swapped('\n'.join(self.lines))
+        lines = self.lines[:1]
+        for line in self.lines[1:258]:
+            leaf, pip, main = line.split()
+            lines.append(f'{leaf} {main} {pip}')
+        for i in range(258, len(self.lines), 2):
+            lines.append(self.lines[i+1].replace('main', 'pip'))
+            lines.append(self.lines[i].replace('pip', 'main'))
+        compute.swapped('\n'.join(lines))
+        with self.assertRaises(ValueError):
+            compute.swapped('\n'.join(lines[:-1]))
+
     def test_mutations(self):
         for index, replacement in [(0, 'R5MASK 1 2 257'), (2, '9000 0 1'),
                                    (2, '9000 2 0'), (2, self.lines[1]), (2, '9000 1 0 0'),

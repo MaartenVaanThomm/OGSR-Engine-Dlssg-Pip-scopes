@@ -117,11 +117,27 @@ def classify(data, reference, text):
     return result
 
 
+def swapped(text):
+    """Require a normal-profile failure and exact inverted-camera agreement."""
+    data = controls()
+    try:
+        classify(data, None, text)
+    except ValueError as error:
+        if 'visibility mismatch' not in str(error):
+            raise
+    else:
+        raise ValueError('camera exchange was not detected')
+    views = data['views']
+    views['pip'], views['main'] = views['main'], views['pip']
+    return classify(data, None, text)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mask', type=Path, nargs='?')
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--capture', type=Path)
+    mode.add_argument('--swapped', action='store_true')
     mode.add_argument('--synthetic', action='store_true')
     mode.add_argument('--generate', type=Path)
     args = parser.parse_args()
@@ -133,7 +149,9 @@ def main():
         parser.error('provide one mask for verification or --generate PATH alone')
     data, reference = pinned(args.capture) if args.capture else (controls(), None)
     raw = args.mask.read_bytes()
-    print(json.dumps(dict(mask_sha256=digest(raw), **classify(data, reference, raw.decode('ascii'))), indent=2))
+    text = raw.decode('ascii')
+    report = swapped(text) if args.swapped else classify(data, reference, text)
+    print(json.dumps(dict(mask_sha256=digest(raw), **report), indent=2))
 
 
 if __name__ == '__main__':

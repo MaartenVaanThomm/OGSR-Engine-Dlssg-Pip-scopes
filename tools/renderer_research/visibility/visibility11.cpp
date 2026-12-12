@@ -8,17 +8,7 @@
 // uint32 version 1, frame, and leaf count, then PiP view, PiP projection,
 // main view, and main projection (each 16 row-major binary32 values), then
 // one tightly packed 28-byte row per leaf (uint32 ID + six binary32 bounds
-// in min-XYZ then max-XYZ order). Parsing is delegated to the sibling
-// geometry.h/geometry.cpp owned by another worker:
-//
-//   #include "geometry.h"
-//   namespace visibility {
-//   struct Leaf { uint32_t id; float bounds[6]; };
-//   struct Geometry { uint32_t frame; float matrices[4][16];
-//                     std::vector<Leaf> leaves; };
-//   Geometry read(const std::filesystem::path &);
-//   }
-//
+// in min-XYZ then max-XYZ order). See geometry.h for the decoded form.
 // matrices[] follows the blob order: [0] PiP view, [1] PiP projection,
 // [2] main view, [3] main projection.
 //
@@ -30,7 +20,8 @@
 //
 // Stdout is the ASCII mask consumed by tools/renderer_research/overlap/
 // compute.py: a header line "R5MASK 1 <frame> <count>" followed by one
-// "<id> <pip 0/1> <main 0/1>" line per leaf in input order. Every other
+// "<id> <pip 0/1> <main 0/1>" line per leaf in input order, then two BIN lines per group.
+// Every other
 // message (adapter, debug-layer status, progress, errors) goes to stderr.
 // Exit code is 0 only on full success; any failure, including any D3D11
 // debug-layer error or corruption message, exits nonzero.
@@ -53,7 +44,7 @@
 #include <wrl/client.h>
 
 #include <cstdint>
-#include <cstdio>
+#include <cstring>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -129,17 +120,10 @@ bool DrainInfoQueue(ID3D11InfoQueue *queue) {
     return bad;
 }
 
-ComPtr<ID3DBlob> CompileShader(const std::string &path) {
-    // D3DCompileFromFile needs UTF-16; convert from UTF-8 explicitly.
-    int wide = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, nullptr, 0);
-    if (wide <= 0)
-        throw std::runtime_error("cannot convert shader path to UTF-16: " + path);
-    std::vector<wchar_t> file(static_cast<size_t>(wide));
-    if (MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, file.data(), wide) <= 0)
-        throw std::runtime_error("cannot convert shader path to UTF-16: " + path);
+ComPtr<ID3DBlob> CompileShader(const wchar_t *path) {
     ComPtr<ID3DBlob> code, errors;
     const HRESULT hr = D3DCompileFromFile(
-        file.data(), nullptr, D3D_COMPILE_STANDARD_FILE_INCLUDE, "CSMain",
+        path, nullptr, D3D_COMPILE_STANDARD_FILE_INCLUDE, "CSMain",
         "cs_5_0", D3DCOMPILE_ENABLE_STRICTNESS, 0, &code, &errors);
     if (errors && errors->GetBufferSize() > 0) {
         const auto *text = static_cast<const char *>(errors->GetBufferPointer());
@@ -149,9 +133,9 @@ ComPtr<ID3DBlob> CompileShader(const std::string &path) {
             std::cerr << "\n";
     }
     if (FAILED(hr))
-        throw std::runtime_error("shader compilation failed for " + path);
+        throw std::runtime_error("shader compilation failed");
     if (!code || code->GetBufferSize() == 0)
-        throw std::runtime_error("shader compiler produced no bytecode for " + path);
+        throw std::runtime_error("shader compiler produced no bytecode");
     return code;
 }
 
@@ -167,7 +151,7 @@ ComPtr<ID3D11Buffer> MakeBuffer(ID3D11Device *device, const D3D11_BUFFER_DESC &d
     return buffer;
 }
 
-int Run(const char *geometryPath, const char *shaderPath) {
+int Run(const wchar_t *geometryPath, const wchar_t *shaderPath) {
     visibility::Geometry geo;
     try {
         geo = visibility::read(geometryPath);
@@ -207,7 +191,7 @@ int Run(const char *geometryPath, const char *shaderPath) {
         nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_DEBUG,
         kLevels, 2, D3D11_SDK_VERSION, &device, &achieved, &context);
     if (hr == DXGI_ERROR_SDK_COMPONENT_MISSING) {
-        Fail("debug layer unavailable (HRESULT 0x" +
+        Fail("debug layer unavailable (HRESULT " +
              std::to_string(static_cast<unsigned long>(hr)) +
              "); install Windows Graphics Tools and retry");
         return 1;
@@ -301,6 +285,25 @@ int Run(const char *geometryPath, const char *shaderPath) {
     ComPtr<ID3D11Buffer> staging =
         MakeBuffer(device.Get(), stageDesc, nullptr, "mask staging");
 
+    // Separate output for stable, per-view selection. Zero is never a
+    // valid ID. Reserve one additional word for each bin's GPU count.
+    const UINT groups = (count + kThreadGroupSize - 1) / kThreadGroupSize;
+    constexpr UINT stride = kThreadGroupSize + 1;
+    std::vector<uint32_t> bins(groups * 2 * stride, 0);
+    for (size_t i = 0; i < bins.size(); i += stride)
+        bins[i] = kSentinel;
+    auto binDesc = outDesc;
+    binDesc.StructureByteStride = sizeof(uint32_t);
+    binDesc.ByteWidth = static_cast<UINT>(bins.size() * sizeof(uint32_t));
+    auto binBuffer = MakeBuffer(device.Get(), binDesc, bins.data(), "fixed bins");
+    uavDesc.Buffer.NumElements = static_cast<UINT>(bins.size());
+    ComPtr<ID3D11UnorderedAccessView> binView;
+    if (FAILED(device->CreateUnorderedAccessView(binBuffer.Get(), &uavDesc, &binView)))
+        throw std::runtime_error("cannot create fixed bin view");
+    stageDesc.ByteWidth = binDesc.ByteWidth;
+    stageDesc.StructureByteStride = 0;
+    auto binStaging = MakeBuffer(device.Get(), stageDesc, nullptr, "bin staging");
+
     CameraConstants constants{};
     for (int j = 0; j < 16; ++j) {
         constants.pipView[j] = geo.matrices[0][j];
@@ -322,13 +325,14 @@ int Run(const char *geometryPath, const char *shaderPath) {
     context->CSSetConstantBuffers(0, 1, &cb);
     ID3D11ShaderResourceView *srvs[] = {srv.Get()};
     context->CSSetShaderResources(0, 1, srvs);
-    ID3D11UnorderedAccessView *uavs[] = {uav.Get()};
-    context->CSSetUnorderedAccessViews(0, 1, uavs, nullptr);
-    context->Dispatch((count + kThreadGroupSize - 1) / kThreadGroupSize, 1, 1);
+    ID3D11UnorderedAccessView *uavs[] = {uav.Get(), binView.Get()};
+    context->CSSetUnorderedAccessViews(0, 2, uavs, nullptr);
+    context->Dispatch(groups, 1, 1);
 
     // Detach the UAV before copying the output back to the CPU.
-    ID3D11UnorderedAccessView *nullUav[] = {nullptr};
-    context->CSSetUnorderedAccessViews(0, 1, nullUav, nullptr);
+    ID3D11UnorderedAccessView *nullUav[] = {nullptr, nullptr};
+    context->CSSetUnorderedAccessViews(0, 2, nullUav, nullptr);
+    context->CopyResource(binStaging.Get(), binBuffer.Get());
     context->CopyResource(staging.Get(), output.Get());
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if (FAILED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped))) {
@@ -342,6 +346,11 @@ int Run(const char *geometryPath, const char *shaderPath) {
         masks[i] = *row;
     }
     context->Unmap(staging.Get(), 0);
+
+    if (FAILED(context->Map(binStaging.Get(), 0, D3D11_MAP_READ, 0, &mapped)))
+        throw std::runtime_error("cannot map bin readback");
+    std::memcpy(bins.data(), mapped.pData, binDesc.ByteWidth);
+    context->Unmap(binStaging.Get(), 0);
 
     // Every row must carry the input ID, in input order, with real bits.
     for (uint32_t i = 0; i < count; ++i) {
@@ -373,6 +382,19 @@ int Run(const char *geometryPath, const char *shaderPath) {
     std::cout << "R5MASK 1 " << geo.frame << " " << count << "\n";
     for (uint32_t i = 0; i < count; ++i)
         std::cout << masks[i].id << " " << masks[i].pip << " " << masks[i].main << "\n";
+    for (UINT b = 0; b < groups * 2; ++b) {
+        const auto *bin = bins.data() + b * stride;
+        if (bin[0] > kThreadGroupSize)
+            throw std::runtime_error("missing or overflowing bin");
+        std::cout << "BIN " << b / 2 << (b % 2 ? " main " : " pip ") << bin[0];
+        for (UINT i = 1; i <= kThreadGroupSize; ++i) {
+            if ((bin[i] != 0) != (i <= bin[0]))
+                throw std::runtime_error("unwritten ID or write past bin count");
+            if (i <= bin[0])
+                std::cout << " " << bin[i];
+        }
+        std::cout << "\n";
+    }
     std::cout.flush();
     if (!std::cout) {
         Fail("cannot write the mask to stdout");
@@ -383,7 +405,7 @@ int Run(const char *geometryPath, const char *shaderPath) {
 
 } // namespace
 
-int main(int argc, char **argv) {
+int wmain(int argc, wchar_t **argv) {
     if (argc != 3) {
         std::cerr << "usage: visibility11 geometry.bin cull.hlsl\n";
         return 1;

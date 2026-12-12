@@ -28,11 +28,11 @@
 
 cbuffer Camera : register(b0)
 {
-    row_major float4x4 gPipView;    // PiP view, row-major, translation in _14.._34.
+    row_major float4x4 gPipView;    // PiP view, row-major, translation in _41.._43.
     row_major float4x4 gPipProj;    // PiP projection, row-major.
     row_major float4x4 gMainView;   // Main view, row-major.
     row_major float4x4 gMainProj;   // Main projection, row-major.
-    uint gCount;                    // Leaf count; threads at index >= count exit.
+    uint gCount;                    // Leaf count; tail threads contribute zero.
     uint3 gPad;                     // Keeps the constant buffer a multiple of 16 bytes.
 };
 
@@ -93,16 +93,20 @@ bool BoxVisible(float3 boxMin, float3 boxMax,
     return true;
 }
 
+#include "bins.hlsli"
+
 [numthreads(64, 1, 1)]
 void CSMain(uint3 dispatchId : SV_DispatchThreadID)
 {
     uint i = dispatchId.x;
-    if (i >= gCount)
-        return;
-    LeafInput leaf = gLeaves[i];
-    MaskOutput result;
-    result.id = leaf.id;
-    result.pip = BoxVisible(leaf.boxMin, leaf.boxMax, gPipView, gPipProj) ? 1u : 0u;
-    result.main = BoxVisible(leaf.boxMin, leaf.boxMax, gMainView, gMainProj) ? 1u : 0u;
-    gMasks[i] = result;
+    MaskOutput result = (MaskOutput)0;
+    if (i < gCount)
+    {
+        LeafInput leaf = gLeaves[i];
+        result.id = leaf.id;
+        result.pip = BoxVisible(leaf.boxMin, leaf.boxMax, gPipView, gPipProj) ? 1u : 0u;
+        result.main = BoxVisible(leaf.boxMin, leaf.boxMax, gMainView, gMainProj) ? 1u : 0u;
+        gMasks[i] = result;
+    }
+    writeBins(i / 64, i % 64, result.id, uint2(result.pip, result.main));
 }
