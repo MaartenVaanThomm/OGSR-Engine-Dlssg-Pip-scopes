@@ -51,6 +51,7 @@
 // to stderr. Exit code is 0 only on full success.
 
 #include "geometry.h"
+#include "../native12/fence_wait.h"
 
 #include <windows.h>
 
@@ -141,8 +142,9 @@ const char kDiagVs[] =
     "    float4 pos : SV_Position;\n"
     "    nointerpolation uint id : TEXCOORD0;\n"
     "};\n"
-    "VSOut VSMain(uint vid : SV_VertexID, uint iid : SV_InstanceID)\n"
+    "VSOut VSMain(uint index : SV_VertexID)\n"
     "{\n"
+    "    uint iid = index / 3, vid = index % 3;\n"
     "    uint leaf = gBins[gBinIndex * 65 + 1 + iid];\n"
     "    float2 off = (vid == 0) ? float2(0.1f, 0.1f)\n"
     "        : ((vid == 1) ? float2(0.9f, 0.1f) : float2(0.5f, 0.9f));\n"
@@ -249,24 +251,6 @@ ComPtr<ID3DBlob> CompileSource(const char *source, const char *entry, const char
     return code;
 }
 
-// Fence retirement with explicit device-removed handling. Pending work on
-// timeout is fatal: returning while the GPU is still running would let later
-// readbacks race the diagnostic draws.
-void Retire(ID3D12CommandQueue *queue, ID3D12Fence *fence, ID3D12Device *device, HANDLE event,
-            uint64_t value) {
-    Check(queue->Signal(fence, value), "Signal");
-    if (fence->GetCompletedValue() < value) {
-        Check(fence->SetEventOnCompletion(value, event), "SetEventOnCompletion");
-        const DWORD waited = WaitForSingleObject(event, 30000);
-        if (waited != WAIT_OBJECT_0)
-            Throw("fence wait failed");
-    }
-    if (FAILED(device->GetDeviceRemovedReason()))
-        Throw("D3D12 device removed during fence retirement");
-    if (fence->GetCompletedValue() < value)
-        Throw("fence retirement timed out; GPU work may still be in flight");
-}
-
 void Transition(ID3D12GraphicsCommandList *list, ID3D12Resource *resource,
                 D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after) {
     if (before == after)
@@ -290,7 +274,7 @@ void UavBarrier(ID3D12GraphicsCommandList *list, ID3D12Resource *resource) {
 }
 
 ComPtr<ID3D12Resource> MakeBuffer(ID3D12Device *device, D3D12_HEAP_TYPE heapType, uint64_t size,
-                                  D3D12_RESOURCE_STATES state, const char *what) {
+                                  D3D12_RESOURCE_STATES state, const char *what, bool writable = false) {
     D3D12_HEAP_PROPERTIES heap{};
     heap.Type = heapType;
     heap.CreationNodeMask = 1;
@@ -303,6 +287,7 @@ ComPtr<ID3D12Resource> MakeBuffer(ID3D12Device *device, D3D12_HEAP_TYPE heapType
     desc.MipLevels = 1;
     desc.SampleDesc.Count = 1;
     desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    if (writable) desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
     ComPtr<ID3D12Resource> buffer;
     Check(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, state, nullptr,
                                           IID_PPV_ARGS(&buffer)),
@@ -566,15 +551,15 @@ int Run(const wchar_t *geometryPath, const wchar_t *cullPath, const wchar_t *ind
     ComPtr<ID3D12Resource> cameraBuf, indirectCbBuf, indexUp;
     try {
         leavesBuf = MakeBuffer(device.Get(), D3D12_HEAP_TYPE_DEFAULT, inputsBytes,
-                               D3D12_RESOURCE_STATE_COPY_DEST, "create leaf buffer");
+                               D3D12_RESOURCE_STATE_COMMON, "create leaf buffer");
         masksBuf = MakeBuffer(device.Get(), D3D12_HEAP_TYPE_DEFAULT, masksBytes,
-                              D3D12_RESOURCE_STATE_COPY_DEST, "create mask buffer");
+                              D3D12_RESOURCE_STATE_COMMON, "create mask buffer", true);
         binsBuf = MakeBuffer(device.Get(), D3D12_HEAP_TYPE_DEFAULT, binsBytes,
-                             D3D12_RESOURCE_STATE_COPY_DEST, "create bin buffer");
+                             D3D12_RESOURCE_STATE_COMMON, "create bin buffer", true);
         argsBuf = MakeBuffer(device.Get(), D3D12_HEAP_TYPE_DEFAULT, argsBytes,
-                             D3D12_RESOURCE_STATE_COPY_DEST, "create args buffer");
+                             D3D12_RESOURCE_STATE_COMMON, "create args buffer", true);
         countsBuf = MakeBuffer(device.Get(), D3D12_HEAP_TYPE_DEFAULT, countsBytes,
-                               D3D12_RESOURCE_STATE_COPY_DEST, "create count buffer");
+                               D3D12_RESOURCE_STATE_COMMON, "create count buffer", true);
         leavesUp = MakeBuffer(device.Get(), D3D12_HEAP_TYPE_UPLOAD, inputsBytes,
                               D3D12_RESOURCE_STATE_GENERIC_READ, "create leaf upload");
         masksUp = MakeBuffer(device.Get(), D3D12_HEAP_TYPE_UPLOAD, masksBytes,
@@ -606,7 +591,8 @@ int Run(const wchar_t *geometryPath, const wchar_t *cullPath, const wchar_t *ind
             UploadBytes(indirectCbBuf.Get(), indirectImage.data(), indirectImage.size(),
                         "map indirect CB");
         }
-        const uint16_t kIndices[3] = {0, 1, 2};
+        uint16_t kIndices[3 * kThreadGroupSize];
+        for (uint16_t i = 0; i < 3 * kThreadGroupSize; ++i) kIndices[i] = i;
         indexUp = MakeBuffer(device.Get(), D3D12_HEAP_TYPE_UPLOAD, sizeof(kIndices),
                              D3D12_RESOURCE_STATE_GENERIC_READ, "create index buffer");
         UploadBytes(indexUp.Get(), kIndices, sizeof(kIndices), "map indices");
@@ -775,7 +761,7 @@ int Run(const wchar_t *geometryPath, const wchar_t *cullPath, const wchar_t *ind
         sigDesc.NumArgumentDescs = 1;
         sigDesc.pArgumentDescs = &argDesc;
         sigDesc.NodeMask = 0;
-        Check(device->CreateCommandSignature(&sigDesc, graphicsRoot.Get(),
+        Check(device->CreateCommandSignature(&sigDesc, nullptr,
                                              IID_PPV_ARGS(&indirectSig)),
               "create indirect command signature");
     } catch (const std::exception &e) {
@@ -849,7 +835,7 @@ int Run(const wchar_t *geometryPath, const wchar_t *cullPath, const wchar_t *ind
     try {
         ID3D12CommandList *lists[] = {list.Get()};
         cmdQueue->ExecuteCommandLists(1, lists);
-        Retire(cmdQueue.Get(), fence.Get(), device.Get(), fenceEvent, 1);
+        native12::retire(cmdQueue.Get(), fence.Get(), device.Get(), fenceEvent, 1);
     } catch (const std::exception &e) {
         CloseHandle(fenceEvent);
         Fail(e.what());
@@ -923,8 +909,8 @@ int Run(const wchar_t *geometryPath, const wchar_t *cullPath, const wchar_t *ind
         for (uint32_t s = 0; s < kThreadGroupSize; ++s) {
             const DrawIndexedArgs &a = args[static_cast<size_t>(b) * argsPerBin + s];
             if (s < bin[0]) {
-                if (a.indexCount != 3 || a.instanceCount != 1 || a.startIndex != 0 ||
-                    a.baseVertex != 0 || a.startInstance != s) {
+                if (a.indexCount != 3 || a.instanceCount != 1 || a.startIndex != 3 * s ||
+                    a.baseVertex != 0 || a.startInstance != 0) {
                     check(false, "bin " + std::to_string(b) + " slot " + std::to_string(s) +
                                       ": unexpected indirect argument");
                     break;
@@ -981,11 +967,11 @@ int Run(const wchar_t *geometryPath, const wchar_t *cullPath, const wchar_t *ind
     try {
         Check(allocator->Reset(), "Reset allocator");
         Check(list->Reset(allocator.Get(), nullptr), "Reset list");
-        Transition(list.Get(), binsBuf.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE,
+        Transition(list.Get(), binsBuf.Get(), D3D12_RESOURCE_STATE_COMMON,
                    D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        Transition(list.Get(), argsBuf.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE,
+        Transition(list.Get(), argsBuf.Get(), D3D12_RESOURCE_STATE_COMMON,
                    D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT);
-        Transition(list.Get(), countsBuf.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE,
+        Transition(list.Get(), countsBuf.Get(), D3D12_RESOURCE_STATE_COMMON,
                    D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT);
         ID3D12DescriptorHeap *heaps[] = {viewHeap.Get()};
         list->SetDescriptorHeaps(1, heaps);
@@ -1007,7 +993,7 @@ int Run(const wchar_t *geometryPath, const wchar_t *cullPath, const wchar_t *ind
         list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         D3D12_INDEX_BUFFER_VIEW ibView{};
         ibView.BufferLocation = indexUp->GetGPUVirtualAddress();
-        ibView.SizeInBytes = 6;
+        ibView.SizeInBytes = 3 * kThreadGroupSize * sizeof(uint16_t);
         ibView.Format = DXGI_FORMAT_R16_UINT;
         list->IASetIndexBuffer(&ibView);
         list->SetGraphicsRootDescriptorTable(1, binsSrvGpu);
@@ -1036,7 +1022,7 @@ int Run(const wchar_t *geometryPath, const wchar_t *cullPath, const wchar_t *ind
         Check(list->Close(), "Close draw list");
         ID3D12CommandList *drawLists[] = {list.Get()};
         cmdQueue->ExecuteCommandLists(1, drawLists);
-        Retire(cmdQueue.Get(), fence.Get(), device.Get(), fenceEvent, 2);
+        native12::retire(cmdQueue.Get(), fence.Get(), device.Get(), fenceEvent, 2);
     } catch (const std::exception &e) {
         CloseHandle(fenceEvent);
         Fail(e.what());

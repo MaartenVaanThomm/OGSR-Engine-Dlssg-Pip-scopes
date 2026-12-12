@@ -72,5 +72,21 @@ class TwinTests(unittest.TestCase):
             self.assertEqual(run.stdout, '')
 
 
+class CasterControls(unittest.TestCase):
+    def test_require_every_playback(self):
+        base, rows = fixture()
+        lines = (base + '\n'.join(rows)).splitlines()
+        controls = [f"R4CASTTEST 42 {s['view']} {s['scope']} normal {s['snapshots']}"
+                    for s in twin.analyze(lines)['scopes'] if s['kind'] == 'shadow']
+        twin.analyze(lines + controls, caster_test='normal')
+        for bad in (controls[:-1], controls[::-1], controls * 2,
+                    [controls[0] + '0', *controls[1:]]):
+            with self.assertRaises(ValueError):
+                twin.analyze(lines + bad, caster_test='normal')
+        for mode in ('skip', 'matrix'):
+            with self.assertRaisesRegex(ValueError, 'no effect'):
+                twin.analyze(lines + [r.replace('normal', mode) for r in controls], caster_test=mode)
+
+
 if __name__ == '__main__':
     unittest.main()

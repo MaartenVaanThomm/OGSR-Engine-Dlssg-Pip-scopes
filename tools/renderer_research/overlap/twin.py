@@ -12,7 +12,7 @@ import snapshot
 FALLBACKS = {'dynamic', 'instanced', 'missing', 'unsupported', 'nonindexed'}
 
 
-def analyze(lines, mode='ordered'):
+def analyze(lines, mode='ordered', *, caster_test=None):
     lines = list(lines)
     ledger = attachments.analyze(lines, mode)
     expected = {}
@@ -25,6 +25,18 @@ def analyze(lines, mode='ordered'):
         count = scope['submitted'] - scope['fallbacks'].get('accumulation', 0)
         expected[key] = expected.get(key, 0) + count
 
+    if caster_test is not None:
+        if caster_test not in ('normal', 'skip', 'matrix') or mode != 'ordered':
+            raise ValueError('invalid caster control')
+        expected_tests = []
+        for scope in ledger['scopes']:
+            if scope['kind'] == 'shadow':
+                expected_tests.append(['R4CASTTEST', str(ledger['frame']), scope['view'],
+                                       scope['scope'], caster_test, str(scope['snapshots'])])
+        actual = [line[m.start():].split() for line in lines
+                  if (m := snapshot.RENDERER.search(line)) and m.group(1) == 'R4CASTTEST']
+        if actual != expected_tests or len(actual) != 6:
+            raise ValueError('caster controls disagree with playback ledger')
     rows = []
     for line_no, line in enumerate(lines, 1):
         match = snapshot.RENDERER.search(line)
@@ -54,8 +66,9 @@ def analyze(lines, mode='ordered'):
             if different:
                 if x >= width or y >= height:
                     raise ValueError('first different pixel outside image')
-                raise ValueError(f'{different} different pixels; first at {x},{y}')
-            if x or y:
+                if caster_test not in ('skip', 'matrix') or not role.startswith('sun'):
+                    raise ValueError(f'{different} different pixels; first at {x},{y}')
+            elif x or y:
                 raise ValueError('equal images require first coordinates 0 0')
             rows.append({'view': view, 'role': role, 'width': width, 'height': height,
                          'format': fmt, 'draws': draws, 'different_pixels': different,
@@ -65,16 +78,21 @@ def analyze(lines, mode='ordered'):
     if len(rows) != len(attachments.PROFILE):
         view, role, _ = attachments.PROFILE[len(rows)]
         raise ValueError(f'missing twin record: {view} {role}')
+    if caster_test in ('skip', 'matrix'):
+        for row, test in zip((r for r in rows if r['role'].startswith('sun')), actual):
+            if not int(test[-1]) or not row['different_pixels']:
+                raise ValueError('shadow negative control had no effect')
     return {**ledger, 'twins': rows}
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('log', type=Path)
+    parser.add_argument('--caster-test', choices=('normal', 'skip', 'matrix'))
     args = parser.parse_args(argv)
     try:
         with args.log.open(encoding='utf-8') as stream:
-            result = analyze(stream)
+            result = analyze(stream, caster_test=args.caster_test)
         print(json.dumps(result, indent=2))
     except (OSError, UnicodeError, ValueError) as error:
         print(f'error: {error}', file=sys.stderr)

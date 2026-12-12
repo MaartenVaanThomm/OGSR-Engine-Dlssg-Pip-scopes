@@ -10,8 +10,8 @@
 // Output contract: gArgs holds numBins * 64 D3D12_DRAW_INDEXED_ARGUMENTS
 // entries (20 bytes each) and gCounts holds one uint per bin. Slot s of bin
 // b is active when s < count: {IndexCount=3, InstanceCount=1,
-// StartIndexLocation=0, BaseVertexLocation=0, StartInstanceLocation=s} so the
-// graphics VS sees SV_InstanceID == rank and draws one indexed triangle.
+// StartIndexLocation=3*s, BaseVertexLocation=0, StartInstanceLocation=0} so the
+// graphics VS sees SV_VertexID / 3 == rank and draws one indexed triangle.
 // Inactive slots are fully inert ({0,0,0,0,0}). Lane 0 of each group writes
 // the raw bin count word to gCounts, even when it exceeds 64, so the host
 // can fail loudly instead of clamping. Every thread writes exactly one arg;
@@ -28,9 +28,9 @@ struct DrawIndexedArgs
 {
     uint IndexCount;      // Triangles per instance (3 when active).
     uint InstanceCount;   // Instances (1 when active).
-    uint StartIndex;      // First index (always 0; shared 3-index buffer).
+    uint StartIndex;      // First index of this rank's triangle.
     int BaseVertex;       // Vertex bias (always 0; procedural VS).
-    uint StartInstance;   // Rank (0-based) so SV_InstanceID selects the pixel.
+    uint StartInstance;   // One instance starting at zero.
 };
 
 RWStructuredBuffer<DrawIndexedArgs> gArgs : register(u0);
@@ -56,9 +56,9 @@ void CSMain(uint3 groupId : SV_GroupID, uint lane : SV_GroupIndex)
     {
         arg.IndexCount = 3;
         arg.InstanceCount = 1;
-        arg.StartIndex = 0;
+        arg.StartIndex = 3 * lane;
         arg.BaseVertex = 0;
-        arg.StartInstance = lane;
+        arg.StartInstance = 0;
     }
     else
     {
