@@ -78,6 +78,49 @@ class FreezeTests(unittest.TestCase):
             with self.subTest(data=data), self.assertRaises(ValueError):
                 freeze.analyze(log().splitlines(), data)
 
+    def test_pip_and_ordered_range(self):
+        text = issue_fixture() + 'R4FREEZE ok 42 0 0 0 0 6\nR4FREEZE ok 42 0 1 0 0 6\n'
+        data = [archive(view=0), archive(view=0, ordinal=1)]
+        result = freeze.analyze_range(text.splitlines(), data, pip=True)
+        self.assertEqual([d['ordinal'] for d in result['draws']], [0, 1])
+        self.assertNotEqual(result['draws'][0]['issue_args']['pass_index'],
+                            result['draws'][1]['issue_args']['pass_index'])
+        for bad_text, bad_data in [
+            (text, data[:1]), (text + 'R4FREEZE error failed\n', data),
+            (text.replace('ok 42 0 1', 'ok 42 0 2'), data),
+            (text.replace('ok 42 0 1', 'ok 43 0 1'), data),
+            (text.replace('ok 42 0 1', 'ok 42 1 1'), data),
+            (text, data[::-1]), (text, [data[0], archive(view=0, ordinal=1, count=7)]),
+            (text + 'R4LIGHT begin 42\n', data),
+        ]:
+            with self.subTest(bad_text=bad_text[-100:]), self.assertRaises(ValueError):
+                freeze.analyze_range(bad_text.splitlines(), bad_data, pip=True)
+        with self.assertRaises(ValueError):
+            freeze.analyze_range(text.splitlines(), data)
+        with self.assertRaises(ValueError):
+            freeze.analyze(text.splitlines(), data[0], light=True, pip=True)
+        single = issue_fixture() + 'R4FREEZE ok 42 0 0 0 0 6\n'
+        self.assertEqual(freeze.analyze(single.splitlines(), data[0], pip=True)['view'], 0)
+        fallback = issue_fixture() + 'R4FREEZE ok 42 0 2 0 0 6\n'
+        with self.assertRaises(ValueError):
+            freeze.analyze(fallback.splitlines(), archive(view=0, ordinal=2), pip=True)
+
+    def test_range_cli(self):
+        with tempfile.TemporaryDirectory() as temp:
+            lp, a, b = [Path(temp) / name for name in ('log', 'first', 'second')]
+            lp.write_text(issue_fixture() + 'R4FREEZE ok 42 0 0 0 0 6\n'
+                          'R4FREEZE ok 42 0 1 0 0 6\n', encoding='utf-8')
+            a.write_bytes(archive(view=0))
+            b.write_bytes(archive(view=0, ordinal=1))
+            cmd = [sys.executable, '-B', freeze.__file__, str(lp), str(a), '--pip', '--next', str(b)]
+            run = subprocess.run(cmd, capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual(len(json.loads(run.stdout)['draws']), 2)
+            for extra in (['--light'], ['--next', str(b)] * 7):
+                run = subprocess.run(cmd + extra, capture_output=True, text=True)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertFalse(run.stdout)
+
     def test_cli(self):
         with tempfile.TemporaryDirectory() as temp:
             lp, ap = Path(temp) / 'game.log', Path(temp) / 'draw.bin'
