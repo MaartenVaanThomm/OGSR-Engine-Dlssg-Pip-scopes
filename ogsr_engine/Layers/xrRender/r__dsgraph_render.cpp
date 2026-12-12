@@ -2,6 +2,7 @@
 
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
 #include "../xrRenderPC_R4/r4_draw_capture.h"
+#include "../xrRenderPC_R4/r4_casters.h"
 #endif
 
 #include "../../xr_3da/render.h"
@@ -87,11 +88,15 @@ void R_dsgraph_structure::r_dsgraph_render_graph_static(const u32 _priority, con
                         // Deferred contexts must not alter immediate-context capture state.
                         if (context_id == CHW::IMM_CTX_ID)
                             r4draw::leaf(item.pVisual, it->first, iPass, item.pVisual->Type == MT_NORMAL);
+                        else
+                            r4casters::leaf(context_id, item.pVisual, it->first, iPass, item.pVisual->Type == MT_NORMAL);
 #endif
                         item.pVisual->Render(cmd_list, clampr(1.f - (1.f - lod) * ps_r__LOD_k, 0.01f, 1.f), phase != CRender::PHASE_NORMAL);
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
                         if (context_id == CHW::IMM_CTX_ID)
                             r4draw::endLeaf();
+                        else
+                            r4casters::endLeaf(context_id);
 #endif
                     }
                 }

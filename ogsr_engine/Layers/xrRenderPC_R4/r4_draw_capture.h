@@ -22,6 +22,8 @@
 // capture. Pipeline identity is conservative (pass, pass index, topology, layout).
 // Implementation: OpenAI gpt-6.1-terra (Codex).
 namespace r4draw {
+bool selected(unsigned frame);
+unsigned objectId(const void* visual);
 void begin(unsigned frame, bool pip);
 void graph(bool dynamic);
 void endGraph();

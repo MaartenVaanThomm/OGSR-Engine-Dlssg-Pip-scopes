@@ -24,6 +24,9 @@ Record records[maxRecords];
 Scope scopes[4];
 // Tables contain a record index plus one. Separate tables give separate ID spaces.
 unsigned tables[5][tableSize], ids[5][maxRecords], nextIds[5];
+const void* visualKeys[tableSize];
+unsigned visualIds[tableSize], visualCount;
+bool visualTableReady;
 bool checked, enabled, done, active, inView, inGraph, inLeaf, mainView, stationaryMode;
 unsigned pipCount, captureFrame, scopeCount, recordCount;
 unsigned drawOffset = 64;
@@ -111,7 +114,21 @@ unsigned intern(unsigned kind, unsigned index) {
     ids[kind][index] = ++nextIds[kind];
     return ids[kind][index];
 }
+unsigned internVisual(const void* visual) {
+    if (!visual || !visualTableReady) return 0;
+    unsigned slot = static_cast<unsigned>(mix(0, ptr(visual))) & (tableSize - 1);
+    while (visualKeys[slot]) {
+        if (visualKeys[slot] == visual) return visualIds[slot];
+        slot = (slot + 1) & (tableSize - 1);
+    }
+    if (visualCount == maxRecords) return 0;
+    visualKeys[slot] = visual;
+    return visualIds[slot] = ++visualCount;
+}
 void exportPair() {
+    std::memset(visualKeys, 0, sizeof(visualKeys));
+    visualCount = 0;
+    visualTableReady = true;
     std::memset(tables, 0, sizeof(tables));
     std::memset(nextIds, 0, sizeof(nextIds));
     Msg("R4DRAW begin %u", captureFrame);
@@ -121,7 +138,7 @@ void exportPair() {
         for (unsigned i = scope.first; i < scope.first + scope.count; ++i) {
             const Record& r = records[i];
             if (r.reason) { Msg("R4DRAW fallback %s", r.reason); continue; }
-            const unsigned object = intern(0, i), mesh = intern(1, i), material = intern(2, i);
+            const unsigned object = internVisual(r.visual), mesh = intern(1, i), material = intern(2, i);
             const unsigned pool = intern(3, i), pipeline = intern(4, i);
             Msg("R4DRAW draw %u %u %u %u %u %u", object, mesh, material, pool, pipeline, r.passIndex);
         }
@@ -129,6 +146,12 @@ void exportPair() {
     Msg("R4DRAW end %u %u", captureFrame, recordCount);
 }
 }
+bool selected(unsigned frame) {
+    init();
+    return enabled && !done && stationaryMode && r4_stationary::startFrame &&
+        frame == r4_stationary::startFrame + drawOffset;
+}
+unsigned objectId(const void* visual) { return internVisual(visual); }
 void begin(unsigned frame, bool pip) {
     init();
     if (!enabled || done) return;
@@ -214,6 +237,7 @@ void shutdown() {
     if (errorReason) Msg("R4DRAW error %s", errorReason);
     checked = enabled = done = active = inView = inGraph = inLeaf = mainView = false;
     stationaryMode = false;
+    visualTableReady = false;
     drawOffset = 64;
     pipCount = captureFrame = scopeCount = recordCount = 0;
     errorReason = nullptr;
@@ -221,6 +245,7 @@ void shutdown() {
 }
 #else
 namespace r4draw {
+bool selected(unsigned) { return false; } unsigned objectId(const void*) { return 0; }
 void begin(unsigned, bool) {} void graph(bool) {} void endGraph() {}
 void leaf(const void*, const void*, unsigned, bool) {} void endLeaf() {} void submitted() {}
 void indexed(const void*, const void*, const void*, unsigned, unsigned, unsigned, unsigned, unsigned, bool) {}

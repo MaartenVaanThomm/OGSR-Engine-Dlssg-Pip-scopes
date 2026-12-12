@@ -1,6 +1,8 @@
 #include "stdafx.h"
 
 #include "render_phase_sun.h"
+#include "r4_draw_capture.h"
+#include "r4_casters.h"
 #include "r4_R_sun_support.h"
 #include "../../Include/pip_dlssg_math.h" // PipSunUseTightFrustum (r_3dss_pip_opt_sun_frustum)
 
@@ -34,6 +36,10 @@ void render_sun::init()
     {
         ctx_id = RImplementation.alloc_context();
     }
+
+    if (r4draw::selected(Device.dwFrame))
+        for (unsigned cascade = 0; cascade < R__NUM_SUN_CASCADES; ++cascade)
+            r4casters::prepare(Device.dwFrame, RImplementation.IsRenderingPipScope(), cascade, contexts_ids[cascade]);
 
     o.mt_calc_enabled = ps_r2_ls_flags.test(R2FLAG_EXP_MT_SUN);
     o.mt_draw_enabled = ps_r2_ls_flags.test(R2FLAG_EXP_MT_SUN_DRAW);
@@ -415,6 +421,7 @@ void render_sun::accumulate_cascade(u32 cascade_ind)
     // TracyD3D11Zone(HW.profiler_ctx, "render_sun::accumulate_cascade");
 
     auto& dsgraph = RImplementation.get_context(contexts_ids[cascade_ind]);
+    r4casters::accumulation(contexts_ids[cascade_ind]);
 
     // copy stats
     stats[cascade_ind] = dsgraph.cmd_list.stat;

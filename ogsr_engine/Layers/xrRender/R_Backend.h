@@ -22,6 +22,9 @@
 #include "SH_Texture.h"
 #include "smap_allocator.h"
 #include <comdef.h> // for _com_error
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+#include "../xrRenderPC_R4/r4_casters.h"
+#endif
 
 constexpr u32 CULL_CCW = D3DCULL_CCW;
 constexpr u32 CULL_CW = D3DCULL_CW;
@@ -567,7 +570,13 @@ public:
         const auto hr = HW.get_context(context_id)->FinishCommandList(false, &pCommandList);
         if (!FAILED(hr))
         {
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+            r4casters::seal(context_id, pCommandList);
+#endif
             HW.get_context(CHW::IMM_CTX_ID)->ExecuteCommandList(pCommandList, false);
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+            r4casters::executed(context_id, pCommandList);
+#endif
         }
         else
         {
@@ -577,6 +586,9 @@ public:
         }
 
         _RELEASE(pCommandList);
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+        r4casters::release(context_id);
+#endif
     }
 
     //ICF void Compute(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT ThreadGroupCountZ);
