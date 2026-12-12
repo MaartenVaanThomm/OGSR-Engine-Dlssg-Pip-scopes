@@ -21,7 +21,7 @@ $controls=[ordered]@{
   binding='pass 2: pixel (8,16) mismatch'
   permutation='unknown shader permutation'
   missing='missing mesh resource'
-  order='pass 1: order mismatch'
+  order='pass 0: order mismatch'
   'main-history'='main history mismatch'
   'pip-history'='pip history mismatch'
   descriptor='descriptor reuse before retirement'
@@ -61,9 +61,21 @@ foreach($name in $controls.Keys) {
     if ($LASTEXITCODE -ne 1) { throw "Unexpected exit $LASTEXITCODE for $name, see $Output/$name.log" }
   }
 }
+Invoke-FixtureTest 'validation-error' {
+  & $vk --fixture $fixture --fault validation-error *> "$Output/validation-error.log"
+  if ($LASTEXITCODE -ne 1) { throw 'Expected validation rejection' }
+}
+foreach($positive in 'vk','shift') {
+  $log=Get-Content "$Output/$positive.log" -Raw
+  if (!$log.Contains('PASS:') -or $log.Contains('validation: ')) { throw "Unexpected $positive result $log" }
+}
+$log=Get-Content "$Output/validation-error.log" -Raw
+if (!$log.Contains('injected fixture error') -or !$log.Contains('FAIL: Vulkan validation errors')) { throw "Unexpected validation result $log" }
+Write-Host 'Detected validation-error'
 foreach($name in $controls.Keys) {
   $log=Get-Content "$Output/$name.log" -Raw
   if (!$log.Contains($controls[$name]) -or $log.Contains('validation: ') -or
+      ($name -eq 'binding' -and !$log.Contains('retained main binding through PiP ticket 3')) -or
       ($name -eq 'skip' -and !$log.Contains('pass 1: fallback mismatch'))) { throw "Unexpected $name result $log" }
   Write-Host "Detected $name"
 }

@@ -85,6 +85,17 @@ void run(const renderer_replay::Scene &scene, unsigned repeat,
     PFN_vkDestroyDebugUtilsMessengerEXT f;
     ~DebugGuard() { f(i, m, nullptr); }
   } guard{static_cast<VkInstance>(*instance), messenger, destroyDebug};
+  if (fault == "validation-error") {
+    auto submit = reinterpret_cast<PFN_vkSubmitDebugUtilsMessageEXT>(
+        instance->getProcAddr("vkSubmitDebugUtilsMessageEXT"));
+    if (!submit)
+      throw std::runtime_error("debug submission unavailable");
+    VkDebugUtilsMessengerCallbackDataEXT message{
+        VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CALLBACK_DATA_EXT};
+    message.pMessage = "injected fixture error";
+    submit(*instance, VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT,
+           VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT, &message);
+  }
   auto devices = instance->enumeratePhysicalDevices();
   if (devices.empty())
     throw std::runtime_error("no Vulkan device");
@@ -193,7 +204,8 @@ void run(const renderer_replay::Scene &scene, unsigned repeat,
   auto pool = d.createDescriptorPoolUnique({{}, count + 1, ps});
   std::array<Buffer, count + 1> uniforms;
   std::array<DescriptorSet, count + 1> sets;
-  std::array<unsigned, count + 1> descriptorOwner{}, uploadOwner{};
+  std::array<unsigned, count + 1> descriptorOwner{}, uploadOwner{},
+      boundStorage{};
   for (unsigned i = 0; i <= count; ++i) {
     uniforms[i] =
         buffer(sizeof(Constants), BufferUsageFlagBits::eUniformBuffer);
@@ -212,6 +224,7 @@ void run(const renderer_replay::Scene &scene, unsigned repeat,
                                               DescriptorType::eUniformBuffer,
                                               nullptr, &bi),
                            {});
+    boundStorage[descriptor] = storage;
     descriptorOwner[descriptor] = uploadOwner[storage] = ticket;
   };
   auto vs = shader(d, std::string(NATIVEVK_SHADER_DIR) + "/fixture.vert.spv");
@@ -292,13 +305,23 @@ void run(const renderer_replay::Scene &scene, unsigned repeat,
     throw std::runtime_error("expected two frames");
   for (unsigned iteration = 0; iteration < repeat; ++iteration) {
     std::array<renderer_validation::FrameResult, 2> results;
+    using Kind = renderer_validation::Pass;
+    struct History {
+      std::optional<unsigned> frame;
+      const renderer_replay::Pass *source = nullptr;
+    };
+    std::array<History, 3> history{};
+    std::array<unsigned, 3> schedule{0, 1, 2};
+    if (fault == "order")
+      std::swap(schedule[0], schedule[1]);
     unsigned submitted = 0;
+    unsigned frameIndex = 0;
     for (const auto &frame : scene.frames) {
       if (frame.passes.size() != 3)
         throw std::runtime_error("expected three passes");
-      auto &result = results.at(frame.number);
-      result = renderer_replay::metadata(frame);
-      for (size_t pi = 0; pi < frame.passes.size(); ++pi) {
+      auto &result = results.at(frameIndex++);
+      result.frame = frame.number;
+      for (auto pi : schedule) {
         const auto &pass = frame.passes[pi];
         bool shadow = pass.kind == renderer_validation::Pass::shadow;
         unsigned slot = submitted++;
@@ -316,7 +339,21 @@ void run(const renderer_replay::Scene &scene, unsigned repeat,
 
         Target &ct =
             pass.color_target == "pip_color" && fault != "alias" ? pip : color;
-        auto &observed = result.passes[pi];
+        auto &prior = history.at(static_cast<size_t>(pass.kind));
+        if (frame.number &&
+            ((pass.kind == Kind::main && fault == "main-history") ||
+             (pass.kind == Kind::pip && fault == "pip-history")))
+          prior = {};
+        if (prior.frame != pass.history)
+          throw std::runtime_error(
+              pass.kind == Kind::main  ? "main history mismatch"
+              : pass.kind == Kind::pip ? "pip history mismatch"
+                                       : "shadow history mismatch");
+        if (prior.source && (prior.source->kind != pass.kind ||
+                             pass.previous_view != prior.source->view))
+          throw std::runtime_error("runtime view history mismatch");
+        renderer_validation::PassResult observed{};
+        observed.pass = pass.kind;
         cmd.reset();
         cmd.begin({CommandBufferUsageFlagBits::eOneTimeSubmit});
         transition(depth, ImageLayout::eDepthAttachmentOptimal,
@@ -366,6 +403,15 @@ void run(const renderer_replay::Scene &scene, unsigned repeat,
         cmd.bindIndexBuffer(*ib.buffer, 0, IndexType::eUint32);
         unsigned issued = 0;
         for (const auto &draw : pass.draws) {
+          if (prior.source) {
+            const auto &draws = prior.source->draws;
+            auto old =
+                std::find_if(draws.begin(), draws.end(), [&](const auto &d) {
+                  return d.identity == draw.identity;
+                });
+            if (old == draws.end() || old->current != draw.previous)
+              throw std::runtime_error("runtime world history mismatch");
+          }
           observed.draws.push_back(draw.identity);
           if (draw.skipped && !(fault == "skip" && slot == 1)) {
             if (draw.fallback_reason != "unsupported_material")
@@ -408,6 +454,12 @@ void run(const renderer_replay::Scene &scene, unsigned repeat,
           prepare(descriptor, backing, constants, slot + 1);
           if (fault == "binding" && slot == 2)
             descriptor = 1;
+          // On this single queue the last reader fence also covers earlier
+          // readers.
+          if (!descriptorOwner.at(descriptor))
+            throw std::runtime_error("unprepared descriptor");
+          descriptorOwner[descriptor] =
+              uploadOwner.at(boundStorage[descriptor]) = slot + 1;
           cmd.bindDescriptorSets(PipelineBindPoint::eGraphics, *layout, 0,
                                  sets[descriptor], {});
           cmd.drawIndexed(draw.index_count, 1, draw.first_index,
@@ -438,13 +490,25 @@ void run(const renderer_replay::Scene &scene, unsigned repeat,
         cmd.end();
         d.resetFences(*fence);
         queue.submit(SubmitInfo({}, {}, cmd), *fence);
+        result.passes.push_back(std::move(observed));
+        if (pass.kind == Kind::main)
+          result.main_history = prior.frame;
+        if (pass.kind == Kind::pip)
+          result.pip_history = prior.frame;
+        prior = {frame.number, &pass};
       }
     }
+    unsigned retired = 0;
     for (auto &result : results) {
+      const renderer_validation::Image *savedMain = nullptr;
       for (size_t pi = 0; pi < result.passes.size(); ++pi) {
         auto &pass = result.passes[pi];
         bool shadow = pass.pass == renderer_validation::Pass::shadow;
-        unsigned slot = result.frame * 3 + static_cast<unsigned>(pi);
+        unsigned slot = retired++;
+        if (pass.pass == Kind::main)
+          savedMain = &pass.image;
+        if (pass.pass == Kind::pip && !savedMain)
+          throw std::runtime_error("PiP issued before main");
         auto &fence = fences[slot];
         auto &readback = readbacks[slot];
         if (d.waitForFences(*fence, true, UINT64_MAX) != Result::eSuccess)
@@ -453,6 +517,11 @@ void run(const renderer_replay::Scene &scene, unsigned repeat,
           for (auto &owner : *owners)
             if (owner == slot + 1)
               owner = 0;
+        if (fault == "binding" && slot == 1) {
+          if (descriptorOwner[1] != 3 || uploadOwner[boundStorage[1]] != 3)
+            throw std::runtime_error("last reader lost after first fence");
+          std::puts("retained main binding through PiP ticket 3");
+        }
         auto bytes = static_cast<const unsigned char *>(
             d.mapMemory(*readback.memory, 0, imageBytes * 4));
         auto &pixels = result.passes[pi].image.pixels;
@@ -467,7 +536,7 @@ void run(const renderer_replay::Scene &scene, unsigned repeat,
         if (pass.pass == renderer_validation::Pass::pip)
           for (size_t i = 0; i < pixels.size(); ++i)
             if (std::memcmp(bytes + imageBytes * 3 + i * 4,
-                            result.passes[1].image.pixels[i].color.data(), 4)) {
+                            savedMain->pixels[i].color.data(), 4)) {
               d.unmapMemory(*readback.memory);
               throw std::runtime_error("main color lost after PiP");
             }
@@ -482,12 +551,6 @@ void run(const renderer_replay::Scene &scene, unsigned repeat,
           std::rotate(pixels.begin(), pixels.end() - 8 * scene.width,
                       pixels.end());
         }
-      if (fault == "order")
-        std::swap(result.passes[1], result.passes[2]);
-      if (fault == "main-history" && result.frame)
-        result.main_history.reset();
-      if (fault == "pip-history" && result.frame)
-        result.pip_history.reset();
       auto mismatches = renderer_validation::compare(result);
       for (const auto &e : mismatches)
         std::fprintf(stderr, "frame %u: %s\n", result.frame, e.c_str());
@@ -500,8 +563,6 @@ void run(const renderer_replay::Scene &scene, unsigned repeat,
   d.waitIdle();
 }
 void verify(unsigned repeat, size_t frames) {
-  if (errors)
-    throw std::runtime_error("Vulkan validation errors");
   std::printf("PASS: %u repetitions, %zu frames\n", repeat, frames);
 }
 } // namespace
@@ -540,6 +601,8 @@ int main(int argc, char **argv) {
     if (!dump.empty() && (shifted || !fault.empty()))
       throw std::runtime_error("dump requires unmodified replay");
     run(scene, repeat, dump, fault, shifted || fault == "viewport");
+    if (errors)
+      throw std::runtime_error("Vulkan validation errors");
     if (!fault.empty())
       throw std::runtime_error("fault undetected: " + fault);
     verify(repeat, scene.frames.size());
