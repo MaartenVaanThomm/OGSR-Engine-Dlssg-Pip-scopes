@@ -215,8 +215,16 @@ The isolated clean Release x64 build and all 32 research CTests passed. All 56 s
 
 **[Independent review](renderer/PHASE_1A.md#independent-phase-1a-review)** — Claude Opus 5.5 passed Phase 1A for the ordered D3D11 control only. The 400-frame recheck confirmed window sensitivity. Exclude p99 from this decision. Repeat the draw census across multiple frames in at least three launches before optimization selection. Carry GPU occupancy and stall attribution forward.
 
+## Phase 2 frame snapshots
+
+12 December 2026 · Phase 2 milestone 1 of 4 · overall 13 of 32. [Run guide and limitations](renderer/PHASE_2.md) · [nine launch manifests and results](renderer/evidence/2026-12-12-phase2.csv).
+
+Merged approved baseline `d023920df` into research at `8b70fb06b`. GPT-6.1 Terra ported the immediate ledger, implemented the deferred caster and snapshot paths and wrote the validators. GPT-6.3 Astra coordinated, integrated, verified and documented. Keep the timing harness on its separate branch.
+
+- Release x64 builds, the standalone caster CPU harness, 32/32 research CTests and 131/131 engine tests passed. Existing engine compiler warnings remain. All nine serial disposable GA launches validated and the executable and profile were restored. The active PiP checkout was untouched.
+- `f64465a62` sampled three opaque frames. `86e83b111` added actual deferred sun playback. `02bbe3245` retained frame-local resources and matrices. Rechecked all three snapshot logs with `13dd495bc` including deliberate missing records. The captures reconcile 21,224 scoped submissions across three launches.
+- This qualifies the first static family capture only. Ordered replay, image and motion parity, content variants and timing are open. Request the independent Phase 2 review at the full gate.
+
 ## Resume
 
-Start [Phase 2](DX12_RESEARCH_PLAN.md#2-establish-the-d3d11-control) on the approved `d023920df` base in isolation. A merge simulation against research `34ec39996` was clean and left engine and game content identical to the approved revision. Directly merging the entire instrumentation branch instead conflicted in `queries/timestamp_collector.cpp` and its header. Keep the timing harness reproducible on its own branch. Bring across the immediate submission ledger, view identity and stationary alignment as needed. Do not silently drop gap and sun support if reusing the profiling adapter.
-
-Capture one priority-zero static opaque family and identify actual casters independently in each of three cascades. Reconcile all fallbacks with submitted calls before replay. Preserve per-view visibility, LOD, history and original order. Compare intermediate attachments before changing batching. Reserve the game and adapter again before live work.
+Continue Phase 2 ordered D3D11 replay in the research checkout. The user authorized serial game runs throughout Phase 2 in the disposable install. Keep `d023920df` as the accepted baseline. Preserve the observed old projection and per-cascade visibility. Capture or retain mutable bindings at the original issue points before changing submission. Verify actual ordering and attachment contents before any batching experiment. See [replay constraints](renderer/PHASE_2.md#replay-constraints).

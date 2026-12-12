@@ -55,3 +55,22 @@ At `86e83b111`, the same three offsets yielded 18 executed lists. Each list had 
 The last column sums distinct leaves **within each list**. A leaf in multiple cascades contributes multiple times. For example, at play frame 314 the PiP near, middle and far lists contained 43, 276 and 667 eligible leaves absent from PiP opaque submissions. Main had 13, 115 and 483 respectively. Reusing the camera-visible set for shadows would omit real work. Preserve each cascade's list even where PiP and main opaque identities agree.
 
 The second series also matched 212, 213 and 212 eligible PiP draws in main. All six launches produced 487 groups. Each profile and executable was restored after the series. These are counts from one stationary GA scene with independent sun rendering. Logging takes place on the measured frame, so timings from these launches are unsuitable for performance comparisons.
+
+## Frame-local snapshots
+
+At `02bbe3245`, add `-r4_snapshot` to the stationary draw arguments above. Run `python -B tools/renderer_research/overlap/snapshot.py $log` after the stationary check. [Validation rules](../../tools/renderer_research/overlap/SNAPSHOT.md) include bidirectional ID checks at `13dd495bc`. The [evidence table](evidence/2026-12-12-phase2.csv) includes the three additional launches. Local archives follow `E:/Build/r4-p2-<nine-character revision>/<offset>/`.
+
+| Play frame | Engine frame | Opaque snapshots | Caster snapshots | Fallback | All scoped calls |
+|---:|---:|---:|---:|---:|---:|
+| 314 | 888 | 876 | 3,266 | 2,943 | 7,085 |
+| 442 | 1,003 | 877 | 3,263 | 2,935 | 7,075 |
+| 569 | 1,133 | 876 | 3,264 | 2,924 | 7,064 |
+
+The [snapshot bank](../../ogsr_engine/Layers/xrRenderPC_R4/r4_snapshot.cpp) retains the selected geometry buffers, layout, vertex, pixel and geometry shaders and attachment views through export. Each writer owns one context bank. Capturing the backend cache after issue avoids querying deferred contexts. The controlling thread resolves COM identity after joins and releases references after export. Each eligible submission has one snapshot and exact matrix bits. Each unsupported submission stays on R4. In all three raw captures, deleting a previous-world matrix, a snapshot draw or a list header independently caused rejection.
+
+### Replay constraints
+
+- PiP and main shared RT0, RT1 and the depth view. Main also bound RT2 and RT3. Each cascade used a separate depth view reused across the two views. Read back before reuse. Compare logical bindings within a frame, since numeric IDs can change between captures.
+- The current projections differed. Both views supplied the same old projection. [PiP setup and restoration](../../ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp#L820) both set the saved previous matrices. Reproduce the observed inputs first. Equality of those inputs cannot establish motion-vector correctness.
+- The recorder emits the opaque block then the caster block. Actual playback order within each block is preserved. The blocks do **not** encode global order across views. Use live invocation and cascade boundaries for ordered replay.
+- This is a frame-local snapshot of the non-instanced static normal family. COM references preserve object lifetime only. They do not freeze mutable contents. The log lacks texture contents, constant-buffer versions, complete fixed-function state and shader binaries. Replay must preserve these at the original call sites or capture them separately. No saved log can independently render the scene. The next comparison needs the same per-view visibility, scissor, LOD, targets, history, fallback sequence and intermediate attachment reads.

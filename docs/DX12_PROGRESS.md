@@ -4,11 +4,11 @@
 
 ![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
-**Next up · Phase 2** — Capture one static opaque family and its shadow casters in main and PiP. Preserve draw order and count every fallback before attempting batching.
+**Next up · Phase 2** — Replay the captured static family in D3D11 at the original submission points. Preserve per-view visibility, shadow selection and history.
 
-The approved R4 baseline passed 56 serial launches. Dormant hooks changed the median paired mean by +0.011 ms, within the variation seen between clean repeats. Keep asynchronous sun recording. The first runnable R5 game build remains mandatory at [Phase 4B, milestone 3](DX12_RESEARCH_PLAN.md#4b-first-runnable-build).
+Three snapshot launches reconciled 12,422 eligible draws and 8,802 fallbacks. Each view needs its own shadow caster lists. Image parity and performance remain open. The first runnable R5 game build remains mandatory at [Phase 4B, milestone 3](DX12_RESEARCH_PLAN.md#4b-first-runnable-build).
 
-[Baseline and overhead](renderer/PHASE_1A.md#accepted-stationary-baseline) [Dispatch repeat](renderer/PHASE_1A.md#dispatch-replication) [Workload decision](renderer/decisions/0009-sun-dispatch.md) [Verification](DX12_CHECKPOINT.md#phase-1a-stationary-control)
+[Snapshots](renderer/PHASE_2.md#frame-local-snapshots) [Caster coverage](renderer/PHASE_2.md#three-paired-captures) [Evidence](renderer/evidence/2026-12-12-phase2.csv) [Verification](DX12_CHECKPOINT.md#phase-2-frame-snapshots)
 
 ## How to read the chart
 
@@ -39,7 +39,7 @@ Each required phase has four equally weighted milestones. Overall progress count
 
 ### 2 · D3D11 control
 
-- [ ] Snapshot an opaque family and its shadow casters.
+- [x] [Snapshot an opaque family and its shadow casters](renderer/PHASE_2.md#frame-local-snapshots).
 - [ ] Replay ordered draws with independent view selection and history.
 - [ ] Check intermediate outputs and fallback coverage across assets and scales.
 - [ ] [Compare legacy, unchanged and improved D3D11 paths](DX12_RESEARCH_PLAN.md#2-establish-the-d3d11-control).
