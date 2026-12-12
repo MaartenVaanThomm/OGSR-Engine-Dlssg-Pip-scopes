@@ -25,4 +25,11 @@ Append a dated entry for each review, including a clean review or an unavailable
 
 ## Findings log
 
-12 December 2026 · Requested a read-only review from Antigravity gemini-4-neon at medium thought level, base 712683f1d through 48c7fdbc7. Scope covers the stationary workload and standalone gate, including false positives in draw, order, history and lifetime controls. Pending at checkpoint preparation. No review credit has been awarded.
+12 December 2026 · Antigravity requested gemini-4-neon medium, reported gemini-4-neon-medium. Read-only review of 712683f1d through 48c7fdbc7. GPT-6.3 Astra evaluated the findings and reran the [paired suite](STANDALONE.md#review-correction) at 59f1942cd. No independent recheck of the fixes has been performed.
+
+| ID | Finding and disposition | Reproduction and verification |
+| --- | --- | --- |
+| VK-R1 · high | Confirmed inadequate order and history controls. Reopened 1B.4. The original loop already unpacked by submission slot, so a simple reorder could also misroute pixels. The old post-readback mutations still proved only that the comparator worked. | Submit main first and clear each runtime history independently. All three now fail from real schedule or state changes. Restored 1B.4 after rerun. |
+| VK-R2 · medium | Positive logs could contain warnings. Error checking existed, but its callback lacked a negative control. | Require PASS and no validation diagnostics for both positive Vulkan logs. An injected debug-utils error must reach the callback and fail verification. |
+| VK-R3 · medium | The previous guard tracked writers only. Full batch draining prevented unsafe reuse in the measured run. | Transfer ownership at bind. The wrong-binding control checks that after ticket 2 retires, ticket 3 still owns both resources, then requires the wrong PiP pixel. |
+| VK-R4 · low | Original audit notes predated the wider census and conflicted with the tracker. | Aligned timing, coverage, plan and tracker with the seven-launch stationary scope. No additional workload credit. |

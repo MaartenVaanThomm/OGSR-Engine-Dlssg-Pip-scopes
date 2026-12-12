@@ -8,7 +8,7 @@
 
 **Next up · Phase 2** — Adopt the frozen DX12 draw, reproduce it in detached D3D11 and disambiguate shader provenance.
 
-All 14 attachments matched WARP. The RTX 3090 passed 128 two-frame batches and all 14 fault controls. Two source candidates share identical vertex bytecode. No Vulkan game run yet.
+All 14 attachments matched WARP. The RTX 3090 passed 128 two-frame batches and all 15 fault controls after independent review. Two source candidates share identical vertex bytecode. No Vulkan game run yet.
 
 [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md) · [Reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md) · [Stationary workload](VULKAN_CHECKPOINT.md#stationary-workload) · [Timing](renderer/vulkan/TIMING.md) · [GPU results](renderer/vulkan/STANDALONE.md) · [Fixture contract](renderer/vulkan/CONTRACT.md) · [CPU tests](renderer/vulkan/CPU_TESTS.md) · [Shader sweep](renderer/vulkan/SHADERS.md)
 
@@ -32,7 +32,7 @@ Reuse the stationary controls and identify missing observations.
 - [x] Audit Phase 1A archives and overhead.
 - [x] Reconcile draws, fallback counts and main, PiP and shadow IDs.
 - [x] Check stationary versus moving coverage and capture gaps.
-- [x] Freeze a representative opaque family and workloads with measured noise.
+- [x] Freeze the stationary opaque family and baseline workloads with measured noise.
 
 ### 1B · Vulkan standalone
 

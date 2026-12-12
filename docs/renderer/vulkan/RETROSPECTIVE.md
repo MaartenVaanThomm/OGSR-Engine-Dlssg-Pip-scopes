@@ -30,6 +30,10 @@ The [handoff preflight](HANDOFF.md) found two differently preprocessed VS candid
 
 The lead cancelled a pending wait when the shared instructions changed. The new runner acquired the mutex per process. Other OGSR work acquired it between controls. Offline comparison still used a single fresh evidence directory. Keep preparation independent of lock availability and never count queueing as GPU time.
 
+### A passing fault test can exercise the wrong layer
+
+The lead initially mutated order and history after readback. Neon caught that the tests never changed runtime behavior. The revised tests change scheduling and retained state before use. For future gates, identify the operation a fault must disturb and verify that the observed result is collected downstream of that operation. [Review findings](REVIEWS.md#findings-log).
+
 ## Final report required at closeout
 
 1. Reconstruct the timeline from commits, checkpoints and dated evidence. Compare the original research question, planned scope, actual deliverables and owner decisions. Identify work dropped, repeated or redirected and why.

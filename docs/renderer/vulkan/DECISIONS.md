@@ -37,3 +37,7 @@ Use six distinct submission slots, shared images and one queue. This makes outst
 ## VK-008 · Preserve the original fixture and add a separate orientation control
 
 A centered rectangle matches after vertical reflection. Translate the probe by +0.25 in world Y, then rotate the 64 readback rows down by eight before the existing oracle runs. All rows remain observable and covered geometry stays away from the wrap. A flipped viewport now moves coverage to the opposite side. Never export normalized probe data as the direct D3D11 comparison.
+
+## VK-009 · Observe submitted work · accepted after review
+
+At 59f1942cd the history record advances on successful submission. Waiting for frame completion here would serialize the two-frame test. The next frame checks prior identity, view matrix and world transforms against the previous submitted source for that view. No GPU temporal images are sampled. Record passes in queue order and read each slot once. On a shared binding, transfer descriptor and backing ownership to the highest reader ticket. One queue and ordered fences make this sufficient. Multiple queues would require explicit dependency tracking.

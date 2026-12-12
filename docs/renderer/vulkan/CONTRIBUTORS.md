@@ -43,3 +43,7 @@ Two parallel Codex assignments shared a 14-file format agreed before the work. B
 For each substantial task record the phase, date, exact model ID and effort when available, provider, role, assigned scope, delivered revision, test commands or evidence, first acceptance result, retries, corrections by others and remaining risk. Record reviewer findings separately from author work and credit the person or model that verified the fix. Preserve unsuccessful tasks, unavailable providers and abandoned approaches.
 
 Record elapsed implementation, integration, waiting and verification time separately when observed. Parallel work overlaps. Sum neither worker durations nor GPU lock waits into claimed wall-clock savings. Attribute tokens and spend only from task-level records with an identifiable pricing basis. Per-task cost, token totals, duration and first-attempt acceptance for the first two waves are unknown. Account-wide usage cannot fill those gaps.
+
+## Review follow-up · 12 December 2026
+
+Antigravity gemini-4-neon-medium identified four [review items](REVIEWS.md#findings-log). The strongest finding exposed controls that only mutated results. The exact pass-reorder counterexample was less certain because the old unpacker used submission slots. GPT-6.3 Astra medium accepted the coverage gap, fixed the implementation at 59f1942cd and reran all tests in the paired runner. The first corrected run passed. A second run added a specific last-reader assertion. No measured task-level cost or independent second review.

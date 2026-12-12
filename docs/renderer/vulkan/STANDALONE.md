@@ -82,3 +82,9 @@ Each process returned 1 with the expected diagnostic and no validation messages.
 | Request occupied descriptor or upload in batch two | Two distinct pre-write retirement errors while earlier submissions were unretired |
 
 The last four rows exercise host-side checks. No invalid Vulkan commands were submitted deliberately. This does not test temporal accumulation, GPU execution order across queues, or actual game materials.
+
+## Review correction
+
+The original order and history controls above only exercised result comparison. Supersede them with the run at 59f1942cd in D:/Build/OGSR-vulkan-research/pair-20261212-200446. Same build and runner commands. Native executable SHA-256 `d63a997d7b3047a7d443ee575aec05fd8c2c56f7085905f12669a86e0fd7ff61`. WARP passed 5/5. Both positive Vulkan logs contained PASS and no validation diagnostics. The 128 batches and shifted probe passed. Both sets of 14 files reproduced the original combined digest and zero depth error.
+
+All 15 faults passed their diagnostic checks. Main-before-shadow produced pass 0 and 1 order failures. Clearing main or PiP state before frame 1 failed the corresponding runtime history check. Wrong binding retained both resources through PiP ticket 3 after ticket 2 retired and failed on PiP pixel (8,16). The additional negative control delivered an injected fixture error through vkSubmitDebugUtilsMessageEXT and failed with Vulkan validation errors. It alone expects a validation message. See [review dispositions](REVIEWS.md#findings-log).
