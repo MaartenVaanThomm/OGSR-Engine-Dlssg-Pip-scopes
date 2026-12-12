@@ -1,0 +1,23 @@
+// Independent diagnostic override, authored by GPT-6.1 Terra.
+#include "common.h"
+
+f_deffer main(p_flat I)
+{
+    float hemi = I.position.w;
+    float material = xmaterial;
+#ifdef USE_LM_HEMI
+    float4 lightmap = s_hemi.Sample(smp_rtlinear, I.lmh);
+    hemi = get_hemi(lightmap);
+#ifdef USE_R2_STATIC_SUN
+    material = get_sun(lightmap);
+#endif
+#elif defined(USE_R2_STATIC_SUN)
+    material = I.tcdh.w;
+#endif
+    float4 normal = float4(normalize(I.N.xyz), hemi);
+    float4 position = float4(I.position.xyz + normal.xyz * def_virtualh / 2.0, material);
+    f_deffer result = pack_gbuffer(normal, position, float4(0, 0, 0, 0));
+    result.C = float4(17.0, 103.0, 229.0, 191.0) / 255.0;
+    result.Velocity = get_motion_vector(I.hpos_curr, I.hpos_old);
+    return result;
+}

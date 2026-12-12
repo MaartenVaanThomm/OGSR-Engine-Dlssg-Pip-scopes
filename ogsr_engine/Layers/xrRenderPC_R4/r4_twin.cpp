@@ -35,6 +35,15 @@ const char* role(const Scope& s, unsigned i) {
 void error(const Scope& s, unsigned i, const char* reason) {
     Msg("R4TWIN error %u %s %s %s", s.frame, s.pip ? "pip" : "main", role(s, i), reason);
 }
+bool marker() {
+    static const bool result = [] {
+        int argc = 0; auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        bool found = false;
+        if (argv) { for (int i = 1; i < argc; ++i) if (!std::wcscmp(argv[i], L"-r4_marker")) found = true; LocalFree(argv); }
+        return found;
+    }();
+    return result;
+}
 bool fault() {
     static const bool result = [] {
         int argc = 0; auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
@@ -87,6 +96,7 @@ bool create(Scope& s, unsigned i, ID3D11View* view, ID3D11DeviceContext* ctx) {
 }
 void read(Scope& s, unsigned i, ID3D11DeviceContext* ctx) {
     auto& a = s.a[i]; if (!a.original) return;
+    if (i == 1 && marker() && a.desc.Format != DXGI_FORMAT_R8G8B8A8_UNORM) { error(s, i, "marker_format"); return; }
     const unsigned w = (std::max)(1u, a.desc.Width >> a.mip), h = (std::max)(1u, a.desc.Height >> a.mip);
     D3D11_TEXTURE2D_DESC d{}; d.Width = w; d.Height = h; d.MipLevels = d.ArraySize = 1;
     d.Format = a.desc.Format; d.SampleDesc.Count = 1; d.Usage = D3D11_USAGE_STAGING; d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
@@ -101,15 +111,27 @@ void read(Scope& s, unsigned i, ID3D11DeviceContext* ctx) {
     D3D11_MAPPED_SUBRESOURCE mx{}, my{};
     if (FAILED(ctx->Map(x.Get(), 0, D3D11_MAP_READ, 0, &mx))) { error(s, i, "map_original"); return; }
     if (FAILED(ctx->Map(y.Get(), 0, D3D11_MAP_READ, 0, &my))) { ctx->Unmap(x.Get(), 0); error(s, i, "map_twin"); return; }
-    uint64_t different = 0; unsigned firstX = 0, firstY = 0;
+    uint64_t different = 0, originalMarkers = 0, twinMarkers = 0; unsigned firstX = 0, firstY = 0;
     for (unsigned row = 0; row < h; ++row) {
         const auto* px = static_cast<const unsigned char*>(mx.pData) + size_t(row) * mx.RowPitch;
         const auto* py = static_cast<const unsigned char*>(my.pData) + size_t(row) * my.RowPitch;
-        for (unsigned col = 0; col < w; ++col) if (std::memcmp(px + size_t(col)*a.bytes, py + size_t(col)*a.bytes, a.bytes)) {
-            if (!different) { firstX = col; firstY = row; } ++different;
+        for (unsigned col = 0; col < w; ++col) {
+            const auto* original = px + size_t(col) * a.bytes;
+            const auto* twin = py + size_t(col) * a.bytes;
+            if (std::memcmp(original, twin, a.bytes)) {
+                if (!different) { firstX = col; firstY = row; } ++different;
+            }
+            if (i == 1 && marker()) {
+                static const unsigned char color[] = {17, 103, 229, 191};
+                originalMarkers += std::memcmp(original, color, sizeof(color)) == 0;
+                twinMarkers += std::memcmp(twin, color, sizeof(color)) == 0;
+            }
         }
     }
     ctx->Unmap(y.Get(), 0); ctx->Unmap(x.Get(), 0);
+    if (i == 1 && marker())
+        Msg("R4MARK %u %s %llu %llu", s.frame, s.pip ? "pip" : "main",
+            static_cast<unsigned long long>(originalMarkers), static_cast<unsigned long long>(twinMarkers));
     Msg("R4TWIN diff %u %s %s %u %u %u %u %llu %u %u", s.frame, s.pip ? "pip" : "main", role(s, i), w, h,
         unsigned(a.desc.Format), s.draws, static_cast<unsigned long long>(different), firstX, firstY);
 }

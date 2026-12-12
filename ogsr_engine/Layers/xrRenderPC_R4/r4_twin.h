@@ -13,6 +13,8 @@ class CBackend;
 // Single-sample 2D views and a limited set of uncompressed formats are supported.
 // This stalls the GPU and does not isolate shader side effects or input hazards.
 // -r4_twin_fault clears cloned depth before comparison as a negative control.
+// -r4_marker counts RGBA (17,103,229,191) in format 28 RT1 readbacks.
+// R4MARK: frame view original-count twin-count.
 // R4TWIN diff: frame view role width height resource-format draws differing-pixels
 // first-x first-y; equal images report 0 0. Failures use R4TWIN error.
 namespace r4twin {
