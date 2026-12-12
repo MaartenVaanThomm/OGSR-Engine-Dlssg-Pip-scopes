@@ -56,8 +56,10 @@ Units: radians for angles, metres for positions. Missing channel in a build: emp
 
 ## Replay benchmark CSV
 
-After the leading `cmd pip_bench replay`, use `marker seg:<name>` to start a timed segment. Another segment start replaces the current segment. Use `marker seg_end` to stop counting before the cooldown. Ordinary markers still label frames. The supplied scenarios assume hold-to-zoom.
+After the leading `cmd pip_bench replay`, use `marker seg:<name>` to start a timed segment. Names must match `[A-Za-z0-9_-]{1,32}`. Another segment start replaces the current segment. Use `marker seg_end` to stop counting before the cooldown. Ordinary markers still label frames. The supplied scenarios assume hold-to-zoom. The static bench reserves the tag `replay` for this mode.
 
 The sibling `.bench.csv` starts with the static bench columns and adds `replay_frame,play_frame,seg_name,marker,flash,zoomed,last_sample`. Join to the motion CSV using `replay_frame`. Use `frame_ms` only where `counted=1`. This excludes flash frames, frames outside segments, stale render snapshots and invalid durations. Zoom cycles deliberately include transitions and unzoomed frames.
 
 In the bench CSV, `pip` records the console setting and `pip_ran` records whether the renderer ran the pass. The motion CSV's `pip` instead describes whether the scope was active. A frame outside the aiming phase can legitimately have the setting enabled and no scope pass.
+
+Bench `t_ms` resets at each segment start. Outside segments it measures elapsed replay time. Use the motion CSV's `t_ms` for video alignment. The final row (`last_sample=1`) ends at Present and omits the post-Present tail. End the last segment before `quit` to exclude that partial sample.
