@@ -51,17 +51,6 @@ extern float ps_r_3dss_pip_pupil_shift; // [PiP okular v8] przesuniecie obrazu n
 extern float ps_r_3dss_pip_pupil_edge; // [PiP okular v8] szerokosc krawedzi pola obrazu [promienie szkla]
 extern float ps_r_3dss_pip_pupil_relief; // [PiP okular v8] tunel od odleglosci oka
 extern int ps_r_3dss_pip_pupil_log; // [PiP okular v7] zapis cienia klatka po klatce do logu
-extern float ps_r_3dss_pip_pupil_time; // [PiP okular v4] czas powrotu cienia od ruchu glowy [s]
-extern float ps_r_3dss_pip_pupil_turn; // [PiP okular v4c] czulosc na obrot kamery (> 0: cien po stronie obrotu, < 0: po przeciwnej)
-extern float ps_r_3dss_pip_pupil_move; // [PiP okular v4] czulosc na ruch ciala
-extern int ps_r_3dss_pip_pupil_spring; // [PiP okular v4b] 0 = bez sprezynowania (domyslnie), 1 = sprezyna
-extern float ps_r_3dss_pip_pupil_deadzone; // [PiP okular v5] obrot [deg/s], od ktorego soczewka zaczyna sie decentrowac
-extern float ps_r_3dss_pip_pupil_full; // [PiP okular v5] obrot [deg/s] dajacy 100% zakrycia
-extern float ps_r_3dss_pip_pupil_move_deadzone; // [PiP okular v5] ruch glowy [m/s], od ktorego zaczyna sie cien
-extern float ps_r_3dss_pip_pupil_move_full; // [PiP okular v5] ruch glowy [m/s] dajacy 100% zakrycia
-extern float ps_r_3dss_pip_pupil_curve; // [PiP okular v5] krzywa: zakrycie = natezenie^krzywa
-extern float ps_r_3dss_pip_pupil_attack; // [PiP okular v5] czas narastania cienia [s]
-extern float ps_r_3dss_pip_pupil_cap; // [PiP okular v5] najwieksze zakrycie (1 = 100%)
 
 enum : u32
 {

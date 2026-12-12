@@ -375,6 +375,11 @@ public:
     }
 
     void calc_transform(u16 attach_slot_idx, const Fmatrix& offset, Fmatrix& result);
+    // Weapon hinge (ImmersionMotion): the item in this slot and the hand that holds it (bip01_r_hand for slot 0,
+    // bip01_l_hand for slot 1: the wrist of the hand on the trigger), both in the frame of the `trans` that
+    // UpdateHudAdditional builds and ImmersionMotion sways (m_transform = trans * m_attach_offset). Built like
+    // calc_transform but from last frame's offsets and bones. False without an attached item.
+    bool item_frame_in_trans(u16 attach_slot_idx, Fmatrix& item, Fvector& hand, bool& hand_found) const;
     // B1: which primary transform an attached item derives from (mirrored by sync_item_sway;
     // without separated hands every item transform derives from m_transform)
     bool item_uses_first_transform(u16 attach_slot_idx) const

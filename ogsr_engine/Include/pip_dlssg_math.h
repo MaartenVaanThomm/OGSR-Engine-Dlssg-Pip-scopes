@@ -199,12 +199,16 @@ inline bool ScopeAxisOffsets(const Vec3f& dirCam, float p11, float p22, float ta
 // ---------------------------------------------------------------------------------------------
 //
 // Lens units: 1 = radius of the eyepiece glass, q = position on the glass. Looking into a scope is like
-// looking into a tube: the image (with the reticle, which sits inside the scope) fills a field circle of
-// radius `field` centred at `shift`; outside it the eye sees the dark inside of the scope. The image and the
-// reticle move with the shift, so an eye that leaves the axis sees the picture slide off centre and the
-// dark appear on the side it left. The shift follows the eye offset from the lens axis (towards the eye's
-// side, as the far end of a tube does) and head motion; the field circle shrinks when the eye distance
-// leaves its value at full aim (tunnel).
+// looking into a tube: the image fills a field circle of radius `field` centred at `shift`; outside it the
+// eye sees the dark inside of the scope. The image moves with the shift, the reticle is painted on the glass
+// and stays, so an eye that leaves the axis sees the picture slide off centre behind the reticle and the dark
+// appear on the side it left. The shift follows the eye offset from the lens axis (towards the eye's side, as
+// the far end of a tube does); the field circle shrinks when the eye distance leaves its value at full aim
+// (tunnel). Only this geometry drives it: the weapon motion moves the glass.
+
+// Eye distance at full aim [lens radii] assumed before a scope model has been aimed fully once, so the first
+// aim-in already shows the tunnel. Measured in game (r_3dss_pip_pupil_info, Dec 2026: 13.84).
+constexpr float kTubeDefaultRestRadii = 13.8f;
 
 struct TubeParams
 {

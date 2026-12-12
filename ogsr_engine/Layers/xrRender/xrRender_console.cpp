@@ -115,17 +115,6 @@ float ps_r_3dss_pip_pupil_shift{1.6f}; // [PiP okular v8] przesuniecie obrazu w 
 float ps_r_3dss_pip_pupil_edge{0.08f}; // [PiP okular v8] szerokosc krawedzi pola obrazu [promienie szkla]
 float ps_r_3dss_pip_pupil_relief{1.0f}; // [PiP okular v8] tunel: jak bardzo zmiana odleglosci oka od szkla zmniejsza pole obrazu; 0 = wcale
 int ps_r_3dss_pip_pupil_log{0}; // [PiP okular v7] 1 = zapis cienia klatka po klatce do logu: 1.5 s od wejscia w celowanie i 0.6 s po kazdym strzale
-float ps_r_3dss_pip_pupil_time{0.2f}; // [PiP okular v4] w ile sekund cien od ruchu glowy wraca po ruchu
-float ps_r_3dss_pip_pupil_turn{1.0f}; // [PiP okular v8] czulosc na obrot kamery; > 0: obraz w strone obrotu, cien po przeciwnej; < 0: odwrotnie
-float ps_r_3dss_pip_pupil_move{1.0f}; // [PiP okular v4] czulosc cienia na ruch ciala (kucanie, kroki, skok, strafe)
-int ps_r_3dss_pip_pupil_spring{0}; // [PiP okular v4b] 0 = cien po jednej stronie i gasnie, 1 = sprezyna (odbicia na druga strone)
-float ps_r_3dss_pip_pupil_deadzone{5.f}; // [PiP okular v5] obrot [deg/s], od ktorego soczewka zaczyna sie decentrowac
-float ps_r_3dss_pip_pupil_full{120.f}; // [PiP okular v5] obrot [deg/s] dajacy 100% zakrycia szkla
-float ps_r_3dss_pip_pupil_move_deadzone{0.6f}; // [PiP okular v5] ruch glowy w plaszczyznie ekranu [m/s], od ktorego zaczyna sie cien
-float ps_r_3dss_pip_pupil_move_full{6.f}; // [PiP okular v5] ruch glowy [m/s] dajacy 100% zakrycia
-float ps_r_3dss_pip_pupil_curve{1.f}; // [PiP okular v5] zakrycie = natezenie^krzywa (1 = liniowo, > 1 male ruchy lagodniej)
-float ps_r_3dss_pip_pupil_attack{0.f}; // [PiP okular v5] w ile sekund cien narasta
-float ps_r_3dss_pip_pupil_cap{1.f}; // [PiP okular v5] najwieksze zakrycie (1 = 100%, calkiem czarno)
 
 u32 ps_r_sunshafts_mode = SS_SS_OGSE;
 constexpr xr_token sunshafts_mode_token[]{{"st_opt_off", SS_OFF},
@@ -1037,17 +1026,6 @@ void xrRender_initconsole()
     CMD4(CCC_Float, "r_3dss_pip_pupil_edge", &ps_r_3dss_pip_pupil_edge, 0.01f, 1.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_relief", &ps_r_3dss_pip_pupil_relief, 0.f, 3.f);
     CMD4(CCC_Integer, "r_3dss_pip_pupil_log", &ps_r_3dss_pip_pupil_log, 0, 1);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_time", &ps_r_3dss_pip_pupil_time, 0.05f, 3.f);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_turn", &ps_r_3dss_pip_pupil_turn, -3.f, 3.f);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_move", &ps_r_3dss_pip_pupil_move, 0.f, 3.f);
-    CMD4(CCC_Integer, "r_3dss_pip_pupil_spring", &ps_r_3dss_pip_pupil_spring, 0, 1);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_deadzone", &ps_r_3dss_pip_pupil_deadzone, 0.f, 180.f);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_full", &ps_r_3dss_pip_pupil_full, 10.f, 2000.f);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_move_deadzone", &ps_r_3dss_pip_pupil_move_deadzone, 0.f, 10.f);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_move_full", &ps_r_3dss_pip_pupil_move_full, 0.1f, 30.f);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_curve", &ps_r_3dss_pip_pupil_curve, 0.2f, 4.f);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_attack", &ps_r_3dss_pip_pupil_attack, 0.f, 1.f);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_cap", &ps_r_3dss_pip_pupil_cap, 0.f, 1.f);
     CMD1(CCC_PipPupilInfo, "r_3dss_pip_pupil_info");
 
     CMD4(CCC_Integer, "r__no_scale_on_fade", &ps_no_scale_on_fade, 0, 1); // Alundaio

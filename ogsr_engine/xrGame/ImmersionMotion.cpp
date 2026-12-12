@@ -30,6 +30,8 @@ float g_immersion_cam_stiffness{1.0f};
 float g_immersion_ads_keep{0.0f};
 int g_immersion_ads_wpn{1};
 float g_immersion_ads_wpn_scale{1.0f};
+int g_immersion_ads_lead{1};
+bool g_immersion_hinge_info_req{false};
 int g_immersion_shot_axis{0};
 float g_pip_aim_align{3.0f};
 float g_pip_kick{1.0f};
@@ -517,23 +519,19 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     const float cdt = fixedDt > 0.f ? fixedDt : clampr(Device.fTimeDelta, 0.0005f, 0.05f);
     const bool recordWeapon = ImmersionReplay::Recording() && actor->inventory().ActiveItem() == &item->item();
 
-    // Detect zoom factor and whether an active 3D True PiP scope is mounted.
+    // Detect the zoom factor (follow the same interpolated factor as the HUD for continuous transitions).
     float zoom_f = actor->IsZoomAimingMode() ? 1.f : 0.f;
-    bool is_pip_scope = false;
     if (const auto* wpn = smart_cast<const CWeapon*>(item))
-    {
-        // Follow the same interpolated zoom factor as the HUD for continuous transitions.
         zoom_f = wpn->GetZRotatingFactor();
-        is_pip_scope = wpn->IsScopeAttached() && wpn->Is3dssEnabled();
-    }
     const float z = SmoothStep01(0.0f, 0.85f, zoom_f);
     const float ads_sc = g_immersion_ads_wpn ? ReadImmersionFloat(g_immersion_ads_wpn_scale, 1.0f, 0.f, 2.0f) : 0.f;
 
-    // Per-channel multipliers interpolate from hipfire to ADS.
-    const float mult_roll = 1.f + ((is_pip_scope ? 0.34f : 0.44f) * ads_sc - 1.f) * z;
-    const float mult_rot = 1.f + ((is_pip_scope ? 0.16f : 0.30f) * ads_sc - 1.f) * z;
-    const float mult_xy = 1.f + ((is_pip_scope ? 0.15f : 0.34f) * ads_sc - 1.f) * z;
-    const float mult_z = 1.f + ((is_pip_scope ? 0.22f : 0.38f) * ads_sc - 1.f) * z;
+    // Per-channel multipliers interpolate from hipfire to ADS. Since the weapon hinge (Dec 2026) a PiP scope uses
+    // the same values as iron sights: its eyepiece effects come from this motion.
+    const float mult_roll = 1.f + (0.44f * ads_sc - 1.f) * z;
+    const float mult_rot = 1.f + (0.30f * ads_sc - 1.f) * z;
+    const float mult_xy = 1.f + (0.34f * ads_sc - 1.f) * z;
+    const float mult_z = 1.f + (0.38f * ads_sc - 1.f) * z;
 
     // Step weapon springs strictly ONCE per render frame (S4: state is per HUD slot, so the
     // detector and the rifle no longer reset each other)
@@ -610,12 +608,20 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         const float max_pitch = deg2rad(4.2f) * amp;
         const float max_roll = deg2rad(11.5f) * roll_amp;
 
+        // Weapon hinge: in hip fire a turn drags the front behind (-1); while aiming the weapon turns about the hand
+        // on the trigger and the front (hand on the handguard) leads the turn (+1, g_immersion_ads_lead 1) or lags (-1).
+        // The turn no longer slides the weapon sideways/up while aiming (turn_slide), so it is a rotation about the
+        // hand and the eyepiece swings off the eye axis.
+        const float lead_k = g_immersion_ads_lead ? 1.f : -1.f;
+        const float turn_sign = -1.f + (lead_k + 1.f) * z;
+        const float turn_slide = 1.f - z;
+
         const float tgt_yaw =
-            -SoftClamp(Channel::WpnYaw, m_yaw_vel_ema * 0.0360f * amp, max_yaw, recordWeapon)
+            turn_sign * SoftClamp(Channel::WpnYaw, m_yaw_vel_ema * 0.0360f * amp, max_yaw, recordWeapon)
             - SoftClamp(Channel::WpnYaw, m_local_vel_ema.x * deg2rad(0.36f) * amp, deg2rad(2.0f) * amp, recordWeapon) + st_yaw;
 
         const float tgt_pitch =
-            -SoftClamp(Channel::WpnPitch, m_pitch_vel_ema * 0.0300f * amp, max_pitch, recordWeapon)
+            turn_sign * SoftClamp(Channel::WpnPitch, m_pitch_vel_ema * 0.0300f * amp, max_pitch, recordWeapon)
             - SoftClamp(Channel::WpnPitch, m_local_accel_ema.z * deg2rad(0.13f) * amp, deg2rad(1.7f) * amp, recordWeapon) + st_pitch;
 
         // Metro-style axial pendulum roll (works both in hipfire and around optical axis in ADS):
@@ -625,11 +631,11 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
             - SoftClamp(Channel::WpnRoll, m_local_vel_ema.x * deg2rad(0.85f) * roll_amp, deg2rad(4.8f) * roll_amp, recordWeapon) + st_roll;
 
         const float tgt_x =
-            -SoftClamp(Channel::WpnX, m_yaw_vel_ema * 0.0115f * amp, 0.028f * amp, recordWeapon)
+            -SoftClamp(Channel::WpnX, m_yaw_vel_ema * 0.0115f * amp, 0.028f * amp, recordWeapon) * turn_slide
             - SoftClamp(Channel::WpnX, m_local_vel_ema.x * 0.0052f * amp, 0.026f * amp, recordWeapon) + st_x;
 
         const float tgt_y =
-            SoftClamp(Channel::WpnY, m_pitch_vel_ema * 0.0085f * amp, 0.022f * amp, recordWeapon)
+            SoftClamp(Channel::WpnY, m_pitch_vel_ema * 0.0085f * amp, 0.022f * amp, recordWeapon) * turn_slide
             - SoftClamp(Channel::WpnY, m_local_vel_ema.y * 0.0040f * amp, 0.022f * amp, recordWeapon) + st_y;
 
         const float tgt_z =
@@ -672,15 +678,15 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         return;
     }
 
-    // Smoothly interpolated safety clamps (strict PiP eyebox guard in full zoom even at high ADS scale)
-    const float lim_yaw = deg2rad(8.0f + ((is_pip_scope ? 1.4f : 2.6f) - 8.0f) * z);
-    const float lim_pitch = deg2rad(6.5f + ((is_pip_scope ? 1.3f : 2.4f) - 6.5f) * z);
-    const float lim_roll = deg2rad(15.0f + ((is_pip_scope ? 5.2f : 6.8f) - 15.0f) * z);
-    const float lim_x = 0.044f + ((is_pip_scope ? 0.0045f : 0.012f) - 0.044f) * z;
-    const float lim_y_dn = 0.045f + ((is_pip_scope ? 0.0045f : 0.012f) - 0.045f) * z;
-    const float lim_y_up = 0.032f + ((is_pip_scope ? 0.0040f : 0.010f) - 0.032f) * z;
-    const float lim_z_dn = 0.038f + ((is_pip_scope ? 0.0075f : 0.014f) - 0.038f) * z;
-    const float lim_z_up = 0.032f + ((is_pip_scope ? 0.0065f : 0.012f) - 0.032f) * z;
+    // Smoothly interpolated safety clamps (ADS: the iron-sight values for every sight, see the multipliers above)
+    const float lim_yaw = deg2rad(8.0f + (2.6f - 8.0f) * z);
+    const float lim_pitch = deg2rad(6.5f + (2.4f - 6.5f) * z);
+    const float lim_roll = deg2rad(15.0f + (6.8f - 15.0f) * z);
+    const float lim_x = 0.044f + (0.012f - 0.044f) * z;
+    const float lim_y_dn = 0.045f + (0.012f - 0.045f) * z;
+    const float lim_y_up = 0.032f + (0.010f - 0.032f) * z;
+    const float lim_z_dn = 0.038f + (0.014f - 0.038f) * z;
+    const float lim_z_up = 0.032f + (0.012f - 0.032f) * z;
 
     const float out_yaw = clampr(S.yaw.x * mult_rot, -lim_yaw, lim_yaw);
     const float out_pitch = clampr(S.pitch.x * mult_rot, -lim_pitch, lim_pitch);
@@ -728,12 +734,62 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     // S4: slot 1 is the left hand -- mirror the right-hand hip pivots on X, otherwise a detector
     // swings in an arc around the right-hand bore. Per-item ADS pivots already carry their own side.
     const float mirror_x = (slot == 1) ? -1.f : 1.f;
-    const Fvector ads_sep_piv = S.has_aim_pivot ? ConjPivot(Fvector{S.aim_pivot.x, S.aim_pivot.y, 0.24f}) : Fvector{0.08f * mirror_x, -0.02f, 0.24f};
-    const Fvector ads_roll_piv = S.has_aim_pivot ? ConjPivot(Fvector{S.aim_pivot.x, S.aim_pivot.y, 0.32f}) : Fvector{0.08f * mirror_x, -0.02f, 0.32f};
+    Fvector ads_sep_piv = S.has_aim_pivot ? ConjPivot(Fvector{S.aim_pivot.x, S.aim_pivot.y, 0.24f}) : Fvector{0.08f * mirror_x, -0.02f, 0.24f};
+    Fvector ads_roll_piv = S.has_aim_pivot ? ConjPivot(Fvector{S.aim_pivot.x, S.aim_pivot.y, 0.32f}) : Fvector{0.08f * mirror_x, -0.02f, 0.32f};
+
+    // Weapon hinge while aiming: turn about the hand on the trigger, roll about the bore. Both points come from the
+    // models, in the frame M acts in (trans * M; player_hud::item_frame_in_trans): the wrist of the hand on the
+    // trigger and the fire point, which lies on the bore. Without the hand bone or a fire point the previous ADS
+    // pivots stay.
+    S.hinge_hand_ok = false;
+    S.hinge_bore_ok = false;
+    if (const attachable_hud_item* hi = item->HudItemData(); hi && g_player_hud)
+    {
+        Fmatrix item_local;
+        Fvector hand{};
+        bool hand_found = false;
+        if (g_player_hud->item_frame_in_trans(hi->m_attach_place_idx, item_local, hand, hand_found))
+        {
+            if (hand_found && _valid(hand))
+            {
+                ads_sep_piv = hand;
+                S.hinge_hand = hand;
+                S.hinge_hand_ok = true;
+            }
+            if (hi->m_model && hi->m_measures.m_prop_flags.test(hud_item_measures::e_fire_point))
+            {
+                Fvector fp_item{}, bore{};
+                // the muzzle, as attachable_hud_item::setup_firedeps takes it (vLastFP)
+                hi->m_model->LL_GetTransform(hi->m_measures.m_fire_bone).transform_tiny(fp_item, hi->m_measures.m_fire_point_offset);
+                item_local.transform_tiny(bore, fp_item);
+                if (_valid(bore))
+                {
+                    ads_roll_piv.set(bore.x, bore.y, ads_roll_piv.z); // the roll axis runs along Z through the bore
+                    S.hinge_bore = bore;
+                    S.hinge_bore_ok = true;
+                }
+            }
+        }
+    }
 
     Fvector sep_pivot{}, roll_pivot{};
     sep_pivot.lerp(Fvector{0.06f * mirror_x, -0.08f, 0.24f}, ads_sep_piv, z);
     roll_pivot.lerp(Fvector{0.095f * mirror_x, -0.055f, 0.36f}, ads_roll_piv, z);
+
+    if (g_immersion_hinge_info_req && slot == 0)
+    {
+        g_immersion_hinge_info_req = false;
+        // Points relative to the eye, in camera axes (cm): right, up, forward. The HUD trans is camera-relative
+        // (Actor.cpp: trans.c -= vCameraPosition before player_hud::update), so the eye is its origin.
+        auto eye_cm = [&trans](const Fvector& p) {
+            Fvector d{};
+            trans.transform_tiny(d, p);
+            return Fvector{d.dotproduct(Device.vCameraRight) * 100.f, d.dotproduct(Device.vCameraTop) * 100.f, d.dotproduct(Device.vCameraDirection) * 100.f};
+        };
+        const Fvector h = eye_cm(S.hinge_hand), b = eye_cm(S.hinge_bore), p = eye_cm(sep_pivot);
+        Msg("~ [hinge] aim %.2f lead %d | hand %s (%.1f, %.1f, %.1f) cm | bore %s (%.1f, %.1f, %.1f) cm | turn pivot now (%.1f, %.1f, %.1f) cm [right, up, forward from the eye]",
+            z, g_immersion_ads_lead, S.hinge_hand_ok ? "ok" : "MISSING", h.x, h.y, h.z, S.hinge_bore_ok ? "ok" : "MISSING", b.x, b.y, b.z, p.x, p.y, p.z);
+    }
 
     // 1. Yaw + Pitch + XYZ separation
     Fmatrix M_sep, tmp;
@@ -744,7 +800,7 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     M_sep.transform_dir(rP, sep_pivot);
     M_sep.c.set(sep_pivot).add(Fvector{out_x, out_y, out_z}).sub(rP);
 
-    // 2. Metro-style axial roll strictly around bore (hipfire) or exact optical centerline (ADS/PiP)
+    // 2. Metro-style axial roll around the bore (hip fire: fixed point; aiming: the weapon's fire point)
     Fmatrix M_roll;
     M_roll.rotateZ(out_roll);
     Fvector rR{};

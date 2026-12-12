@@ -133,6 +133,15 @@ void get_files_list(xr_vector<shared_str>& files, LPCSTR dir, LPCSTR file_ext)
 }
 
 
+// Prints the weapon hinge points once (ImmersionMotion, next weapon update)
+class CCC_ImmersionHingeInfo : public IConsole_Command
+{
+public:
+    CCC_ImmersionHingeInfo(LPCSTR N) : IConsole_Command(N) { bEmptyArgsHandled = true; bCanSave = false; }
+    virtual void Execute(LPCSTR) { g_immersion_hinge_info_req = true; }
+    virtual void Info(TInfo& I) { xr_strcpy(I, "print the weapon hinge points (hand, bore) once"); }
+};
+
 class CCC_MemStats : public IConsole_Command
 {
 public:
@@ -1833,4 +1842,6 @@ void CCC_RegisterCommands()
     CMD4(CCC_Integer, "g_immersion_shot_axis", &g_immersion_shot_axis, 0, 1);
     CMD4(CCC_Float, "g_pip_aim_align", &g_pip_aim_align, 1.f, 6.f);
     CMD4(CCC_Float, "g_pip_kick", &g_pip_kick, 0.f, 3.f);
+    CMD4(CCC_Integer, "g_immersion_ads_lead", &g_immersion_ads_lead, 0, 1);
+    CMD1(CCC_ImmersionHingeInfo, "g_immersion_hinge_info");
 }

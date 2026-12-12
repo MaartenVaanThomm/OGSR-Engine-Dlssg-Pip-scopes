@@ -703,7 +703,8 @@ float4 main(vf I) : SV_Target
 
     // glass position for the exit-pupil shadow (1 = glass radius)
     float2 pupil_q = (lens_tc - 0.5) * 2.0;
-    // [v8] exit-pupil tube: the image and the reticle slide inside the glass by pip_eyecup_p.xy (glass radii; 0 when off)
+    // [v9] exit-pupil tube: the image slides inside the glass by pip_eyecup_p.xy (glass radii; 0 when off); the reticle
+    // is painted on the glass and stays
     float2 tube_shift = pupil3d ? pip_eyecup_p.xy : float2(0, 0);
 #if SCOPE_PRECISION_MODE
     float3x3 TBN = float3x3(I.v_T + 0.0039, I.v_B + 0.0039, I.v_N);
@@ -851,8 +852,8 @@ float4 main(vf I) : SV_Target
     {
         float rigid_scale = clamp(orig_reticle_size / (1.0 + RETICLE_PROJECT / max(orig_eye_relief, 0.1)), 0.5, 2.5);
         float zoom_scale = (FFP || RETICLE_TYPE == RT_GIPERON) ? current_zoom : 1.0;
-        reticle_lens_tc = (lens_tc - 0.5 - tube_shift * 0.5) / rigid_scale + 0.5;
-        reticle_tc = (lens_tc - 0.5 - tube_shift * 0.5) / (rigid_scale * zoom_scale) + 0.5;
+        reticle_lens_tc = (lens_tc - 0.5) / rigid_scale + 0.5;
+        reticle_tc = (lens_tc - 0.5) / (rigid_scale * zoom_scale) + 0.5;
     }
     else
     {

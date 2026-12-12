@@ -72,28 +72,18 @@ Shader routing in `3dss.s` goes by lens texture name: `susat` → `3dss_reticle_
 
 ### Exit pupil shadow
 
-PSO and SUSAT lenses only. The shadow works like looking into a tube: the image and the reticle fill a field circle that slides off centre inside the glass when the eye leaves the scope axis, and the uncovered part shows the dark inside of the scope. The slide follows, without delay, the real sideways eye offset from the lens axis (relative to its value at full aim, remembered per scope model; the image goes towards the eye's side, the dark appears on the side the eye left) plus an extra offset from camera turning and head movement. When the eye distance leaves its value at full aim (aim-in, shot kick) the field circle shrinks into a tunnel. Formula: `Tube*` in `ogsr_engine/Include/pip_dlssg_math.h`.
+PSO and SUSAT lenses only. The shadow works like looking into a tube: the image fills a field circle that slides off centre inside the glass when the eye leaves the scope axis, and the uncovered part shows the dark inside of the scope. The reticle is painted on the glass and stays in place. Only the geometry of the eye against the glass drives it, without delay: the sideways eye offset from the lens axis (relative to its value at full aim, remembered per scope model; the image goes towards the eye's side, the dark appears on the side the eye left) moves the image, and an eye distance that leaves its value at full aim (aim-in, shot kick) shrinks the field circle into a tunnel. The weapon motion (see [ImmersionMotion](#immersionmotion)) is what moves the glass. Before a scope model has been aimed fully once, the full-aim eye distance is assumed to be 13.8 glass radii (`kTubeDefaultRestRadii`), so the first aim-in also shows the tunnel. Formula: `Tube*` in `ogsr_engine/Include/pip_dlssg_math.h`.
 
 | Command | Range | Default | Meaning |
 | :--- | :--- | :--- | :--- |
 | `r_3dss_pip_pupil` | 0 to 2 | 1 | Strength: scales the image shift (0 = off, the static PSO/SUSAT funnel returns) |
-| `r_3dss_pip_pupil_shift` | 0 to 5 | 1.6 | Image shift, in glass radii, per glass radius of eye offset from the axis (0 = the image stays, head motion only) |
+| `r_3dss_pip_pupil_shift` | 0 to 5 | 1.6 | Image shift, in glass radii, per glass radius of eye offset from the axis (0 = the image stays) |
 | `r_3dss_pip_pupil_edge` | 0.01 to 1 | 0.08 | Width of the image edge, in glass radii |
 | `r_3dss_pip_pupil_relief` | 0 to 3 | 1 | Tunnel: field radius = 1 / (1 + 8 * relief * eye distance change); 0 = no tunnel |
-| `r_3dss_pip_pupil_deadzone` | 0 to 180 | 5 | Turn speed (deg/s) at which the head-motion shift starts |
-| `r_3dss_pip_pupil_full` | 10 to 2000 | 120 | Turn speed (deg/s) giving a fully dark glass |
-| `r_3dss_pip_pupil_turn` | -3 to 3 | 1 | Turn sensitivity; positive = image towards the turn, dark on the other side; negative = the opposite |
-| `r_3dss_pip_pupil_move` | 0 to 3 | 1 | Head movement sensitivity; the image goes with the head, the dark appears on the other side |
-| `r_3dss_pip_pupil_move_deadzone` / `_move_full` | 0 to 10 / 0.1 to 30 | 0.6 / 6 | Head speed (m/s) where the head-motion shift starts / gives a fully dark glass |
-| `r_3dss_pip_pupil_curve` | 0.2 to 4 | 1 | Darkness = intensity^curve |
-| `r_3dss_pip_pupil_attack` | 0 to 1 | 0 | Rise time of the head-motion shift, s |
-| `r_3dss_pip_pupil_time` | 0.05 to 3 | 0.2 | Return time of the head-motion shift, s |
-| `r_3dss_pip_pupil_spring` | 0 or 1 | 0 | 1 = the return overshoots to the other side |
-| `r_3dss_pip_pupil_cap` | 0 to 1 | 1 | Maximum darkness from head motion |
-| `r_3dss_pip_pupil_info` | | | Prints dark share of the glass (now and peak), eye offset from the axis, eye distance, rest distance and field radius |
-| `r_3dss_pip_pupil_log` | 0 or 1 | 0 | 1 = one log line per frame for 1.5 s from the first PiP frame of an aim and 0.6 s after each shot through the scope: time, aim factor, image shift, eye offset, eye distance / rest distance, field radius, dark share, head-motion part; `STRZAL` marks a shot |
+| `r_3dss_pip_pupil_info` | | | Prints dark share of the glass and image shift (now and peak), eye offset from the axis, eye distance, full-aim distance (or that it is still the first-aim default) and field radius |
+| `r_3dss_pip_pupil_log` | 0 or 1 | 0 | 1 = one log line per frame for 1.5 s from the first PiP frame of an aim and 0.6 s after each shot through the scope: time, aim factor, image shift, eye offset, eye distance / full-aim distance, field radius, dark share; `STRZAL` marks a shot |
 
-Sources: `ogsr_engine/Layers/xrRender/xrRender_console.cpp:113-128` (values), `:1035-1051` (commands); `pec_update_view` in `ogsr_engine/Layers/xrRender/SkeletonX.cpp:1256`. The PiP image (and with it the shadow) starts at `r_3dss_pip_lens_ramp` of the raise-to-eye motion, so a lower value shows more of the approach.
+Sources: `ogsr_engine/Layers/xrRender/xrRender_console.cpp:113-117` (values), `:1024-1029` (commands); `pec_update_view` in `ogsr_engine/Layers/xrRender/SkeletonX.cpp:1253` (pupil block from :1289). The PiP image (and with it the shadow) starts at `r_3dss_pip_lens_ramp` of the raise-to-eye motion, so a lower value shows more of the approach.
 
 ### Per-weapon settings
 
@@ -105,30 +95,32 @@ Sources: `ogsr_engine/Layers/xrRender/xrRender_console.cpp:113-128` (values), `:
 
 ## ImmersionMotion
 
-ImmersionMotion applies damped spring motion to the camera and HUD weapon. Hip-fire shots stay on the unswayed weapon ray. While aiming, the camera motion fades to `g_immersion_ads_keep` (always 0 with a 3D PiP scope), and the weapon keeps a reduced sway and roll: with a PiP scope roll ×0.34, rotation ×0.16, X/Y ×0.15 and Z ×0.22, limited to 1.4° yaw, 1.3° pitch, 5.2° roll and 4.5 mm (`ogsr_engine/xrGame/ImmersionMotion.cpp:530-533`, `:670-677`).
+ImmersionMotion applies damped spring motion to the camera and HUD weapon. Hip-fire shots stay on the unswayed weapon ray. While aiming, the camera motion fades to `g_immersion_ads_keep` (always 0 with a 3D PiP scope), and the weapon keeps a reduced sway and roll, the same for every sight (iron sights and PiP scopes): roll ×0.44, rotation ×0.30, X/Y ×0.34 and Z ×0.38, limited to 2.6° yaw, 2.4° pitch, 6.8° roll and 12 mm sideways (`ogsr_engine/xrGame/ImmersionMotion.cpp:531-534`, `:682-689`). While aiming the weapon hangs on a hinge: it turns about the wrist of the hand on the trigger (bone `bip01_r_hand` of the hands model) and rolls about the bore (the weapon's fire point); a camera turn no longer slides it sideways, so the eyepiece swings off the eye axis and the PiP exit pupil reacts. By default the front of the weapon leads a turn (`g_immersion_ads_lead`). Weapons whose models lack the hand bone or a fire point keep the earlier pivots on the sight line (`:740-777`). Hip fire is unchanged.
 
 | Command | Type | Range | Default | Description | Source |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `g_immersion_motion` | Integer | 0 to 1 | 1 | Enables ImmersionMotion; 0 disables it. | `ogsr_engine/xrGame/console_commands.cpp:1822`; `ogsr_engine/xrGame/ImmersionMotion.cpp:22` |
-| `g_immersion_weight_scale` | Integer | 0 to 1 | 1 | Enables weapon-mass scaling for weapon motion. | `ogsr_engine/xrGame/console_commands.cpp:1823`; `ogsr_engine/xrGame/ImmersionMotion.cpp:23` |
-| `g_immersion_cam_scale` | Float | 0.0 to 2.5 | 1.0 | Master scale for camera movement and impulses. | `ogsr_engine/xrGame/console_commands.cpp:1824`; `ogsr_engine/xrGame/ImmersionMotion.cpp:24` |
-| `g_immersion_wpn_scale` | Float | 0.0 to 2.5 | 1.0 | Master scale for HUD weapon movement and impulses. | `ogsr_engine/xrGame/console_commands.cpp:1825`; `ogsr_engine/xrGame/ImmersionMotion.cpp:25` |
-| `g_immersion_wpn_roll` | Float | 0.0 to 2.5 | 1.0 | Scale for weapon roll motion and roll impulses. | `ogsr_engine/xrGame/console_commands.cpp:1826`; `ogsr_engine/xrGame/ImmersionMotion.cpp:26` |
-| `g_immersion_wpn_stiffness` | Float | 0.4 to 2.5 | 1.0 | Stiffness multiplier for weapon springs. | `ogsr_engine/xrGame/console_commands.cpp:1827`; `ogsr_engine/xrGame/ImmersionMotion.cpp:27` |
-| `g_immersion_wpn_damping` | Float | 0.5 to 1.8 | 1.0 | Damping multiplier for weapon springs. | `ogsr_engine/xrGame/console_commands.cpp:1828`; `ogsr_engine/xrGame/ImmersionMotion.cpp:28` |
-| `g_immersion_cam_stiffness` | Float | 0.4 to 2.5 | 1.0 | Stiffness multiplier for camera springs. | `ogsr_engine/xrGame/console_commands.cpp:1829`; `ogsr_engine/xrGame/ImmersionMotion.cpp:29` |
-| `g_immersion_ads_keep` | Float | 0.0 to 0.35 | 0.0 | Amount of camera motion retained in ADS; PiP ADS forces it to zero. | `ogsr_engine/xrGame/console_commands.cpp:1830`; `ogsr_engine/xrGame/ImmersionMotion.cpp:30` |
-| `g_immersion_ads_wpn` | Integer | 0 to 1 | 1 | Enables weapon motion while aiming; 0 fades it to zero (rigid ADS). | `ogsr_engine/xrGame/console_commands.cpp:1831`; `ogsr_engine/xrGame/ImmersionMotion.cpp:31` |
-| `g_immersion_ads_wpn_scale` | Float | 0.0 to 2.0 | 1.0 | Scale for weapon motion while aiming. | `ogsr_engine/xrGame/console_commands.cpp:1832`; `ogsr_engine/xrGame/ImmersionMotion.cpp:32` |
-| `g_immersion_shot_axis` | Integer | 0 to 1 | 0 | Scope axis: 1 = shots and the PiP scope image follow the visible weapon, sway included (see below); 0 = shots ignore the sway. | `ogsr_engine/xrGame/console_commands.cpp:1833`; `ogsr_engine/xrGame/ImmersionMotion.cpp:33` |
-| `g_pip_aim_align` | Float | 1 to 6 | 3 | PiP scope aim-in: sideways/up-down position and rotation reach the aim pose this many times faster than the distance, so the scope reaches the eye axis first and then comes to the eye (the pupil shadow shows a tunnel). 1 = vanilla. | `ogsr_engine/xrGame/console_commands.cpp:1834`; `ogsr_engine/xrGame/ImmersionMotion.cpp:34`; `ogsr_engine/xrGame/HudItem.cpp:915` |
-| `g_pip_kick` | Float | 0 to 3 | 1 | Visual kick of the weapon on each shot through a PiP scope (towards the eye, eyepiece down, muzzle up; peaks ~40 ms after the shot), scaled by the weapon's `cam_dispersion` (`PipKickRecoilScale`). Applied after the cached sway, so bullets, recoil and the PiP image are unchanged. Needs `g_immersion_motion 1`. 0 = off. | `ogsr_engine/xrGame/console_commands.cpp:1835`; `ogsr_engine/xrGame/ImmersionMotion.cpp:771`, `:791`; `ogsr_engine/xrGame/WeaponMagazined.cpp:833` |
+| `g_immersion_motion` | Integer | 0 to 1 | 1 | Enables ImmersionMotion; 0 disables it. | `ogsr_engine/xrGame/console_commands.cpp:1831`; `ogsr_engine/xrGame/ImmersionMotion.cpp:22` |
+| `g_immersion_weight_scale` | Integer | 0 to 1 | 1 | Enables weapon-mass scaling for weapon motion. | `ogsr_engine/xrGame/console_commands.cpp:1832`; `ogsr_engine/xrGame/ImmersionMotion.cpp:23` |
+| `g_immersion_cam_scale` | Float | 0.0 to 2.5 | 1.0 | Master scale for camera movement and impulses. | `ogsr_engine/xrGame/console_commands.cpp:1833`; `ogsr_engine/xrGame/ImmersionMotion.cpp:24` |
+| `g_immersion_wpn_scale` | Float | 0.0 to 2.5 | 1.0 | Master scale for HUD weapon movement and impulses. | `ogsr_engine/xrGame/console_commands.cpp:1834`; `ogsr_engine/xrGame/ImmersionMotion.cpp:25` |
+| `g_immersion_wpn_roll` | Float | 0.0 to 2.5 | 1.0 | Scale for weapon roll motion and roll impulses. | `ogsr_engine/xrGame/console_commands.cpp:1835`; `ogsr_engine/xrGame/ImmersionMotion.cpp:26` |
+| `g_immersion_wpn_stiffness` | Float | 0.4 to 2.5 | 1.0 | Stiffness multiplier for weapon springs. | `ogsr_engine/xrGame/console_commands.cpp:1836`; `ogsr_engine/xrGame/ImmersionMotion.cpp:27` |
+| `g_immersion_wpn_damping` | Float | 0.5 to 1.8 | 1.0 | Damping multiplier for weapon springs. | `ogsr_engine/xrGame/console_commands.cpp:1837`; `ogsr_engine/xrGame/ImmersionMotion.cpp:28` |
+| `g_immersion_cam_stiffness` | Float | 0.4 to 2.5 | 1.0 | Stiffness multiplier for camera springs. | `ogsr_engine/xrGame/console_commands.cpp:1838`; `ogsr_engine/xrGame/ImmersionMotion.cpp:29` |
+| `g_immersion_ads_keep` | Float | 0.0 to 0.35 | 0.0 | Amount of camera motion retained in ADS; PiP ADS forces it to zero. | `ogsr_engine/xrGame/console_commands.cpp:1839`; `ogsr_engine/xrGame/ImmersionMotion.cpp:30` |
+| `g_immersion_ads_wpn` | Integer | 0 to 1 | 1 | Enables weapon motion while aiming; 0 fades it to zero (rigid ADS). | `ogsr_engine/xrGame/console_commands.cpp:1840`; `ogsr_engine/xrGame/ImmersionMotion.cpp:31` |
+| `g_immersion_ads_wpn_scale` | Float | 0.0 to 2.0 | 1.0 | Scale for weapon motion while aiming. | `ogsr_engine/xrGame/console_commands.cpp:1841`; `ogsr_engine/xrGame/ImmersionMotion.cpp:32` |
+| `g_immersion_shot_axis` | Integer | 0 to 1 | 0 | Scope axis: 1 = shots and the PiP scope image follow the visible weapon, sway included (see below); 0 = shots ignore the sway. | `ogsr_engine/xrGame/console_commands.cpp:1842`; `ogsr_engine/xrGame/ImmersionMotion.cpp:35` |
+| `g_pip_aim_align` | Float | 1 to 6 | 3 | PiP scope aim-in: sideways/up-down position and rotation reach the aim pose this many times faster than the distance, so the scope reaches the eye axis first and then comes to the eye (the pupil shadow shows a tunnel). 1 = vanilla. | `ogsr_engine/xrGame/console_commands.cpp:1843`; `ogsr_engine/xrGame/ImmersionMotion.cpp:36`; `ogsr_engine/xrGame/HudItem.cpp:915` |
+| `g_pip_kick` | Float | 0 to 3 | 1 | Visual kick of the weapon on each shot through a PiP scope (towards the eye, eyepiece down, muzzle up; peaks ~40 ms after the shot), scaled by the weapon's `cam_dispersion` (`PipKickRecoilScale`). Applied after the cached sway, so bullets, recoil and the PiP image are unchanged. Needs `g_immersion_motion 1`. 0 = off. | `ogsr_engine/xrGame/console_commands.cpp:1844`; `ogsr_engine/xrGame/ImmersionMotion.cpp:37`, `:847`, `:827`; `ogsr_engine/xrGame/WeaponMagazined.cpp:833` |
+| `g_immersion_ads_lead` | Integer | 0 to 1 | 1 | While aiming, the weapon turns about the hand on the trigger: 1 = the front (hand on the handguard) leads a turn, 0 = it lags behind. | `ogsr_engine/xrGame/console_commands.cpp:1845`; `ogsr_engine/xrGame/ImmersionMotion.cpp:33` |
+| `g_immersion_hinge_info` | Command | | | Prints once, to the console and log, the hinge points relative to the eye in cm (right, up, forward): the hand, the bore and the current turn pivot, with `MISSING` when the model lacks the bone or fire point. | `ogsr_engine/xrGame/console_commands.cpp:1846`; `ogsr_engine/xrGame/ImmersionMotion.cpp:779` |
 
 ### Scope axis (`g_immersion_shot_axis 1`)
 
 - Hip fire: the shot leaves along the visible barrel, with the sway, the hand animations and the HUD FOV correction; `hud_crosshair_hard` is not needed (`ogsr_engine/xrGame/Actor_Weapon.cpp:86-96`).
 - Aiming: the shot goes through the screen centre turned by the weapon's current ImmersionMotion sway (clean to visible barrel). At rest the sway is zero, so the sights keep their zero (`Actor_Weapon.cpp:97-102`).
-- PiP scopes: the lens shows the image from that same direction. `Actor.cpp:793` exports `s3ds_pip_axis` (xy: the direction in the PiP image, zw: the same direction on screen); the lens shaders shift their image by it (`3dss_reticle.ps:832`, `3dss_reticle_pso.ps:1055`, `3dss_reticle_susat.ps:1083`), and the PiP scissor rect and culling cone grow by the offset (`ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp:471-477`, `:501-504`). With the sway, the scene moves inside the tube by about the scope's magnification times the weapon's turn, and the reticle stays on the point the shot goes to.
+- PiP scopes: the lens shows the image from that same direction. `Actor.cpp:813` exports `s3ds_pip_axis` (xy: the direction in the PiP image, zw: the same direction on screen); the lens shaders shift their image by it (`3dss_reticle.ps:810`, `3dss_reticle_pso.ps:1003`, `3dss_reticle_susat.ps:1031`), and the PiP scissor rect and culling cone grow by the offset (`ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp:471-477`, `:501-504`). With the sway, the scene moves inside the tube by about the scope's magnification times the weapon's turn, and the reticle stays on the point the shot goes to.
 - With the crosshair on (`hud_crosshair 1`, and `g_crosshair_dbg 1` while aiming), the crosshair marks where the shot goes.
 - After changing the shaders, clear `_appdata_\shaders_cache`.
 

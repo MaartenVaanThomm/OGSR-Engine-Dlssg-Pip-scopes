@@ -1515,6 +1515,50 @@ void player_hud::detach_item(CHudItem* item)
         detach_item_idx(item_idx);
 }
 
+bool player_hud::item_frame_in_trans(u16 attach_slot_idx, Fmatrix& item, Fvector& hand, bool& hand_found) const
+{
+    hand_found = false;
+    const attachable_hud_item* att = (attach_slot_idx < 2) ? m_attached_items[attach_slot_idx] : nullptr;
+    IKinematicsAnimated* hands_ka = (attach_slot_idx == 0) ? m_model : m_model_2;
+    if (!att || !hands_ka)
+        return false;
+
+    // Same chain as calc_transform without the trans: hands offset [* anchor bone] * item offset.
+    const Fmatrix& hands_offset = (attach_slot_idx == 0) ? m_attach_offset : m_attach_offset_2;
+    IKinematics* hands = hands_ka->dcast_PKinematics();
+    if (!item_uses_first_transform(attach_slot_idx) && attach_slot_idx < m_ancors.size())
+    {
+        Fmatrix parent;
+        parent.mul(hands_offset, hands->LL_GetTransform(m_ancors[attach_slot_idx]));
+        item.mul_43(parent, att->m_attach_offset);
+    }
+    else
+        item.mul_43(hands_offset, att->m_attach_offset);
+
+    // The hand: in the hands model when it is separate, otherwise the hands are part of the item model.
+    static const shared_str bone_r{"bip01_r_hand"}, bone_l{"bip01_l_hand"};
+    const shared_str& bone = (attach_slot_idx == 0) ? bone_r : bone_l;
+    if (att->m_has_separated_hands)
+    {
+        const u16 id = hands->LL_BoneID(bone);
+        if (id != BI_NONE)
+        {
+            hands_offset.transform_tiny(hand, hands->LL_GetTransform(id).c);
+            hand_found = true;
+        }
+    }
+    else if (att->m_model)
+    {
+        const u16 id = att->m_model->LL_BoneID(bone);
+        if (id != BI_NONE)
+        {
+            item.transform_tiny(hand, att->m_model->LL_GetTransform(id).c);
+            hand_found = true;
+        }
+    }
+    return true;
+}
+
 void player_hud::calc_transform(u16 attach_slot_idx, const Fmatrix& offset, Fmatrix& result)
 {
     // B1: the first-transform condition lives in item_uses_first_transform so sync_item_sway

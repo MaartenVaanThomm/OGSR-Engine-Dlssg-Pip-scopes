@@ -16,6 +16,12 @@ extern float g_immersion_cam_stiffness;
 extern float g_immersion_ads_keep;
 extern int g_immersion_ads_wpn;
 extern float g_immersion_ads_wpn_scale;
+// Weapon hinge while aiming (any sight): the weapon turns about the hand on the trigger (the hands' anchor bone)
+// instead of a point just behind the eye, and rolls about the bore. 1 = the front of the weapon (hand on the
+// handguard) leads a turn, 0 = it lags behind. Hip fire is unchanged.
+extern int g_immersion_ads_lead;
+// One-shot: the next weapon update prints the hinge points (g_immersion_hinge_info)
+extern bool g_immersion_hinge_info_req;
 // Scope axis: 1 = shots (hip fire and aiming) and the PiP scope image follow the visible weapon, its sway
 // included; 0 = rule B1 (shots ignore the sway). Used in Actor_Weapon.cpp (g_fireParams) and Actor.cpp
 // (PipScope_UpdateAxis).
@@ -108,6 +114,11 @@ private:
         SImmersionSpring kick_y;
         SImmersionSpring kick_pitch;
         u32 kick_frame{u32(-1)};
+        // Weapon hinge points of the last frame, in the frame of trans (for g_immersion_hinge_info)
+        Fvector hinge_hand{};
+        Fvector hinge_bore{};
+        bool hinge_hand_ok{false};
+        bool hinge_bore_ok{false};
     };
     SWeaponSlot m_wpn[2];
 
