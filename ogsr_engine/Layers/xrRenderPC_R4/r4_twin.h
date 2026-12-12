@@ -24,3 +24,16 @@ void restore(unsigned context);
 void seal(unsigned context);
 void compare(unsigned context);
 }
+
+// Independent final-colour diagnostic. Only immediate draws to the exact base
+// RTV are mirrored; non-draw writes and shader side effects are not replayed.
+// Single-sample 2D, typed RGBA/BGRA 8-bit targets, no MRT, DSV or OM UAVs.
+// Full logical pixels are compared after flash; Map stalls the GPU. Copy and
+// draw failures without HRESULT require the D3D debug layer/device checks.
+namespace r4final {
+void begin(CBackend& cmd, ID3D11RenderTargetView* base, unsigned frame);
+bool bind(CBackend& cmd);
+void restore();
+void compare();
+void reset();
+}

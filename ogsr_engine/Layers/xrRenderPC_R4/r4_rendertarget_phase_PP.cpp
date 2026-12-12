@@ -1,6 +1,7 @@
 #include "stdafx.h"
 
 #include "r4_rendertarget.h"
+#include "r4_twin.h"
 
 void CRenderTarget::u_calc_tc_noise(CBackend& cmd_list, Fvector2& p0, Fvector2& p1)
 {
@@ -121,5 +122,6 @@ void CRenderTarget::phase_pp(CBackend& cmd_list)
     cmd_list.set_c("c_brightness", p_brightness.x, p_brightness.y, p_brightness.z, 0);
     cmd_list.set_c("c_colormap", param_color_map_influence, param_color_map_interpolate, 0, 0);
     cmd_list.set_Geometry(g_postprocess);
+    r4final::begin(cmd_list, get_base_rt(), Device.dwFrame);
     cmd_list.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 }

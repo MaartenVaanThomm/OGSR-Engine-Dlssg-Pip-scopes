@@ -191,3 +191,114 @@ void compare(unsigned context) {
     s = Scope{};
 }
 }
+#include "r4_attachment.h"
+namespace r4final {
+namespace {
+using Microsoft::WRL::ComPtr;
+struct FinalScope {
+    ComPtr<ID3D11RenderTargetView> base, mirrorView;
+    ComPtr<ID3D11Texture2D> source, mirror;
+    D3D11_TEXTURE2D_DESC desc{};
+    unsigned frame = 0, draws = 0;
+    bool active = false, failed = false, bound = false;
+};
+FinalScope scope;
+bool flag(const wchar_t* name) {
+    int argc = 0; auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    bool found = false;
+    if (argv) { for (int i = 1; i < argc; ++i) if (!std::wcscmp(argv[i], name)) found = true; LocalFree(argv); }
+    return found;
+}
+void error(const char* reason) { Msg("R4FINAL error %u %s", scope.frame, reason); scope.failed = true; }
+}
+void reset() { scope = FinalScope{}; }
+void begin(CBackend& cmd, ID3D11RenderTargetView* base, unsigned frame) {
+    static const bool requested = flag(L"-r4_final");
+    if (!requested || !r4attach::enabled(frame)) return;
+    if (scope.active) { error("duplicate_begin"); return; }
+    reset(); scope.frame = frame; scope.active = true;
+    if (cmd.context_id != CHW::IMM_CTX_ID || !base) { error("invalid_context_or_base"); return; }
+    scope.base = base;
+    ComPtr<ID3D11Resource> resource; base->GetResource(resource.GetAddressOf());
+    if (!resource || FAILED(resource.As(&scope.source))) { error("resource_type"); return; }
+    scope.source->GetDesc(&scope.desc);
+    D3D11_RENDER_TARGET_VIEW_DESC view{}; base->GetDesc(&view);
+    const auto& d = scope.desc;
+    if (view.ViewDimension != D3D11_RTV_DIMENSION_TEXTURE2D || view.Texture2D.MipSlice != 0 ||
+        d.MipLevels != 1 || d.ArraySize != 1 || d.SampleDesc.Count != 1 || d.SampleDesc.Quality ||
+        d.Usage != D3D11_USAGE_DEFAULT || d.Format != view.Format ||
+        (d.Format != DXGI_FORMAT_R8G8B8A8_UNORM && d.Format != DXGI_FORMAT_R8G8B8A8_UNORM_SRGB &&
+         d.Format != DXGI_FORMAT_B8G8R8A8_UNORM && d.Format != DXGI_FORMAT_B8G8R8A8_UNORM_SRGB)) {
+        error("unsupported_resource_or_view"); return;
+    }
+    D3D11_TEXTURE2D_DESC clone = d;
+    clone.BindFlags = D3D11_BIND_RENDER_TARGET; clone.CPUAccessFlags = 0; clone.MiscFlags = 0;
+    auto* ctx = HW.get_context(CHW::IMM_CTX_ID);
+    ComPtr<ID3D11Device> device; ctx->GetDevice(device.GetAddressOf());
+    HRESULT hr = device->CreateTexture2D(&clone, nullptr, scope.mirror.GetAddressOf());
+    if (SUCCEEDED(hr)) hr = device->CreateRenderTargetView(scope.mirror.Get(), &view, scope.mirrorView.GetAddressOf());
+    if (FAILED(hr)) { error("create_mirror"); return; }
+    const float sentinel[4] = {0.13f, 0.71f, 0.29f, 0.43f};
+    ctx->ClearRenderTargetView(scope.mirrorView.Get(), sentinel);
+}
+bool bind(CBackend& cmd) {
+    if (cmd.context_id != CHW::IMM_CTX_ID) return false;
+    if (!scope.active || scope.failed) return false;
+    auto* ctx = HW.get_context(CHW::IMM_CTX_ID);
+    ID3D11RenderTargetView* rt[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT]{};
+    ID3D11DepthStencilView* depth = nullptr;
+    ID3D11UnorderedAccessView* uav[D3D11_PS_CS_UAV_REGISTER_COUNT]{};
+    ctx->OMGetRenderTargetsAndUnorderedAccessViews(_countof(rt), rt, &depth, 0, _countof(uav), uav);
+    bool target = rt[0] == scope.base.Get(), unsupported = depth != nullptr;
+    for (unsigned i = 1; i < _countof(rt); ++i) {
+        if (rt[i] == scope.base.Get()) target = true;
+        unsupported |= rt[i] != nullptr;
+    }
+    unsupported |= rt[0] != scope.base.Get();
+    for (auto* v : uav) { unsupported |= v != nullptr; if (v) v->Release(); }
+    for (auto* v : rt) if (v) v->Release();
+    if (depth) depth->Release();
+    if (!target) return false;
+    if (unsupported || scope.bound) { error("unsupported_output_bindings"); return false; }
+    ID3D11RenderTargetView* mirror = scope.mirrorView.Get();
+    ctx->OMSetRenderTargets(1, &mirror, nullptr); scope.bound = true; return true;
+}
+void restore() {
+    if (!scope.bound) { error("restore_without_bind"); return; }
+    ID3D11RenderTargetView* base = scope.base.Get();
+    HW.get_context(CHW::IMM_CTX_ID)->OMSetRenderTargets(1, &base, nullptr);
+    scope.bound = false; ++scope.draws;
+}
+void compare() {
+    if (!scope.active) return;
+    if (scope.bound) { restore(); error("still_bound"); }
+    if (!scope.failed && !scope.draws) error("no_draws");
+    if (scope.failed) { reset(); return; }
+    auto* ctx = HW.get_context(CHW::IMM_CTX_ID);
+    static const bool fault = flag(L"-r4_final_fault");
+    if (fault) { const float color[4] = {1.f, 0.f, 1.f, 1.f}; ctx->ClearRenderTargetView(scope.mirrorView.Get(), color); }
+    D3D11_TEXTURE2D_DESC d = scope.desc;
+    d.Usage = D3D11_USAGE_STAGING; d.BindFlags = 0; d.CPUAccessFlags = D3D11_CPU_ACCESS_READ; d.MiscFlags = 0;
+    ComPtr<ID3D11Device> device; ctx->GetDevice(device.GetAddressOf());
+    ComPtr<ID3D11Texture2D> a, b;
+    if (FAILED(device->CreateTexture2D(&d, nullptr, a.GetAddressOf())) || FAILED(device->CreateTexture2D(&d, nullptr, b.GetAddressOf()))) {
+        error("create_staging"); reset(); return;
+    }
+    ctx->CopyResource(a.Get(), scope.source.Get()); ctx->CopyResource(b.Get(), scope.mirror.Get());
+    D3D11_MAPPED_SUBRESOURCE x{}, y{};
+    if (FAILED(ctx->Map(a.Get(), 0, D3D11_MAP_READ, 0, &x))) { error("map_original"); reset(); return; }
+    if (FAILED(ctx->Map(b.Get(), 0, D3D11_MAP_READ, 0, &y))) { ctx->Unmap(a.Get(), 0); error("map_mirror"); reset(); return; }
+    uint64_t different = 0; unsigned firstX = 0, firstY = 0;
+    for (unsigned row = 0; row < d.Height; ++row) {
+        const auto* px = static_cast<const unsigned char*>(x.pData) + size_t(row) * x.RowPitch;
+        const auto* py = static_cast<const unsigned char*>(y.pData) + size_t(row) * y.RowPitch;
+        for (unsigned col = 0; col < d.Width; ++col) if (std::memcmp(px + size_t(col) * 4, py + size_t(col) * 4, 4)) {
+            if (!different) { firstX = col; firstY = row; } ++different;
+        }
+    }
+    ctx->Unmap(b.Get(), 0); ctx->Unmap(a.Get(), 0);
+    Msg("R4FINAL diff %u %u %u %u %u %llu %u %u", scope.frame, d.Width, d.Height, unsigned(d.Format), scope.draws,
+        static_cast<unsigned long long>(different), firstX, firstY);
+    reset();
+}
+}

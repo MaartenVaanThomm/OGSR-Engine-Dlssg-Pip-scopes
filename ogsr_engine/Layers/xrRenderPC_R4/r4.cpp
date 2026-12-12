@@ -3,6 +3,7 @@
 #include "r4.h"
 #include "r4_draw_capture.h"
 #include "r4_snapshot.h"
+#include "r4_twin.h"
 #include "r4_casters.h"
 #include "../xrRender/fbasicvisual.h"
 #include "../../xr_3da/CustomHUD.h"
@@ -154,6 +155,7 @@ void CRender::destroy()
     r4casters::shutdown();
     r4draw::shutdown();
     r4snapshot::reset();
+    r4final::reset();
 #ifdef DX10_FLUID_ENABLE
     FluidManager.Destroy();
 #endif
@@ -185,6 +187,7 @@ void CRender::reset_begin()
     r4draw::shutdown();
     r4casters::shutdown();
     r4snapshot::reset();
+    r4final::reset();
 
     // Update incremental shadowmap-visibility solver
     // BUG-ID: 10646
@@ -1103,6 +1106,8 @@ void CRender::End()
             HW.m_dlssgBridge.BeforeBackbufferWrite();
             RCache.ClearRT(Target->get_base_rt(), Fcolor{1.f, 1.f, 1.f, 1.f});
         }
+
+        r4final::compare();
 
         if (psDeviceFlags.test(rsVSync))
             {

@@ -35,19 +35,20 @@ inline bool enabled(unsigned frame) {
     return false;
 #endif
 }
-// Twin comparisons require both explicit switches as well as readback selection.
+// Twin comparisons require -r4_twin and either -r4_ordered or -r4_final.
 inline bool twinEnabled(unsigned frame) {
     static const bool requested = [] {
         int argc = 0; auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-        bool twin = false, ordered = false;
+        bool twin = false, ordered = false, final = false;
         if (argv) {
             for (int i = 1; i < argc; ++i) {
                 if (!std::wcscmp(argv[i], L"-r4_twin")) twin = true;
                 else if (!std::wcscmp(argv[i], L"-r4_ordered")) ordered = true;
+                else if (!std::wcscmp(argv[i], L"-r4_final")) final = true;
             }
             LocalFree(argv);
         }
-        return twin && ordered;
+        return twin && (ordered || final);
     }();
     return requested && enabled(frame);
 }

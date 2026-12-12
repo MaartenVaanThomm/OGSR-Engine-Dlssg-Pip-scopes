@@ -344,6 +344,14 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
         if (shadow) r4casters::attach(context_id, packet);
         else r4draw::attach(packet);
     }
+    if (r4final::bind(*this))
+    {
+        if (inst_cnt > 0)
+            HW.get_context(context_id)->DrawIndexedInstanced(iIndexCount, inst_cnt, startI, baseV, 0);
+        else
+            HW.get_context(context_id)->DrawIndexed(iIndexCount, startI, baseV);
+        r4final::restore();
+    }
     if (r4twin::bind(*this))
     {
         if (inst_cnt > 0)
@@ -403,6 +411,11 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 startV, u32 PC)
     constants.flush();
 
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+    if (r4final::bind(*this))
+    {
+        HW.get_context(context_id)->Draw(iVertexCount, startV);
+        r4final::restore();
+    }
     if (r4twin::bind(*this))
     {
         HW.get_context(context_id)->Draw(iVertexCount, startV);
@@ -444,6 +457,13 @@ IC void CBackend::Render(const u32 Vcount)
     // State manager may alter constants
     constants.flush();
 
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+    if (r4final::bind(*this))
+    {
+        HW.get_context(context_id)->Draw(Vcount, 0);
+        r4final::restore();
+    }
+#endif
     HW.get_context(context_id)->Draw(Vcount, 0);
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
     if (context_id == CHW::IMM_CTX_ID)
