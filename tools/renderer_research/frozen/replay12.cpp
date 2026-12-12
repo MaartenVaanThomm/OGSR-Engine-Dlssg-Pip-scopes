@@ -5,6 +5,7 @@
 #include "../native12/fence_wait.h"
 #include <d3d12sdklayers.h>
 #include <dxgi1_4.h>
+#include <psapi.h>
 #include <wrl/client.h>
 #include <climits>
 #include <cstring>
@@ -132,7 +133,7 @@ void colourProfile(const frozen::Draw& d) {
         "linked colour target profile mismatch");
     require(t.before.data != t.after.data, "linked colour original pass unchanged");
 }
-void runIteration(const std::vector<frozen::Draw>& draws, bool skip, bool stationaryVelocity, bool movingVelocity, ID3D12Device* device, ID3D12CommandQueue* queue, ID3D12Fence* fence, HANDLE event, UINT64& serial, bool sourceMode, UINT slot, bool poison, bool linkedColour) {
+void runIteration(const std::vector<frozen::Draw>& draws, bool skip, bool stationaryVelocity, bool movingVelocity, ID3D12Device* device, ID3D12CommandQueue* queue, ID3D12Fence* fence, HANDLE event, UINT64& serial, bool sourceMode, UINT slot, bool poison, bool linkedColour, UINT iteration, LONGLONG frequency) {
     const auto& first = draws.front();
     ComPtr<ID3D12CommandAllocator> allocator; check(device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&allocator)), "create allocator");
     ComPtr<ID3D12GraphicsCommandList> list; check(device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocator.Get(), nullptr, IID_PPV_ARGS(&list)), "create command list");
@@ -157,7 +158,10 @@ void runIteration(const std::vector<frozen::Draw>& draws, bool skip, bool statio
         auto vb = buffer(device, draw.vb), ib = buffer(device, draw.ib);
         D3D12_VERTEX_BUFFER_VIEW vv{vb->GetGPUVirtualAddress() + draw.vbOffset, static_cast<UINT>(draw.vb.size() - draw.vbOffset), draw.stride};
         D3D12_INDEX_BUFFER_VIEW iv{ib->GetGPUVirtualAddress() + draw.ibOffset, static_cast<UINT>(draw.ib.size() - draw.ibOffset), draw.indexFormat}; list->IASetVertexBuffers(0, 1, &vv); list->IASetIndexBuffer(&iv);
-        list->OMSetRenderTargets(static_cast<UINT>(handles.size()), handles.data(), FALSE, depth ? &depthHandle : nullptr); p.bind(t, draw, sourceMode && index == 1 ? sourceTexture.Get() : nullptr, slot);
+        list->OMSetRenderTargets(static_cast<UINT>(handles.size()), handles.data(), FALSE, depth ? &depthHandle : nullptr);
+        LONGLONG psoTicks = 0;
+        p.bind(t, draw, sourceMode && index == 1 ? sourceTexture.Get() : nullptr, slot, frequency ? &psoTicks : nullptr);
+        if (frequency) std::cout << "diagnostic_pso iteration=" << iteration << " draw_index=" << index << " ordinal=" << draw.ordinal << " view=" << draw.view << " ticks=" << psoTicks << " frequency=" << frequency << '\n';
         if (!(skip && index + 1 == draws.size())) list->DrawIndexedInstanced(draw.count, 1, draw.start, draw.base, 0);
         for (size_t i = 0; i < targets.size(); ++i) t.readback(targets[i].Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, draw.targets[i].before, draw.targets[i].after, "target " + std::to_string(i));
         if (depth) t.readback(depth.Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE, draw.depthBefore, draw.depthAfter, "depth");
@@ -177,15 +181,32 @@ void runIteration(const std::vector<frozen::Draw>& draws, bool skip, bool statio
         }
     }
 }
-void run(const std::vector<frozen::Draw>& draws, bool skip, bool stationaryVelocity, bool movingVelocity, ID3D12Device* device, ID3D12InfoQueue* info, UINT repeat, bool sourceMode, UINT slot, bool poison, bool linkedColour) {
+void run(const std::vector<frozen::Draw>& draws, bool skip, bool stationaryVelocity, bool movingVelocity, ID3D12Device* device, ID3D12InfoQueue* info, IDXGIAdapter1* adapter, UINT repeat, bool sourceMode, UINT slot, bool poison, bool linkedColour) {
     ComPtr<ID3D12CommandQueue> queue; D3D12_COMMAND_QUEUE_DESC q{}; q.Type = D3D12_COMMAND_LIST_TYPE_DIRECT; check(device->CreateCommandQueue(&q, IID_PPV_ARGS(&queue)), "create queue");
     ComPtr<ID3D12Fence> fence; check(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)), "create fence");
     Event event; require(event.value != nullptr, "create fence event failed");
+    ComPtr<IDXGIAdapter3> memoryAdapter; LARGE_INTEGER frequency{};
+    if (repeat > 1) {
+        check(adapter->QueryInterface(IID_PPV_ARGS(&memoryAdapter)), "IDXGIAdapter3 required for repeat measurements");
+        require(QueryPerformanceFrequency(&frequency) != 0 && frequency.QuadPart > 0, "QueryPerformanceFrequency failed");
+    }
     UINT completed = 0; UINT64 serial = 0;
     try {
         for (UINT i = 0; i < repeat; ++i) {
             std::cout << "iteration " << (i + 1) << "/" << repeat << '\n';
-            runIteration(draws, skip, stationaryVelocity, movingVelocity, device, queue.Get(), fence.Get(), event.value, serial, sourceMode, slot, poison, linkedColour);
+            runIteration(draws, skip, stationaryVelocity, movingVelocity, device, queue.Get(), fence.Get(), event.value, serial, sourceMode, slot, poison, linkedColour, i + 1, frequency.QuadPart);
+            if (repeat > 1) {
+                const UINT64 completedFence = fence->GetCompletedValue();
+                require(completedFence != UINT64_MAX && completedFence >= serial, "completed fence unavailable after iteration release");
+                PROCESS_MEMORY_COUNTERS_EX memory{}; memory.cb = sizeof(memory);
+                require(GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory), sizeof(memory)) != 0, "GetProcessMemoryInfo failed");
+                DXGI_QUERY_VIDEO_MEMORY_INFO local{}, nonlocal{};
+                check(memoryAdapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &local), "query local video memory");
+                check(memoryAdapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &nonlocal), "query nonlocal video memory");
+                std::cout << "diagnostic_memory iteration=" << (i + 1) << " completed_fence=" << completedFence
+                    << " private_bytes=" << memory.PrivateUsage << " local_bytes=" << local.CurrentUsage
+                    << " nonlocal_bytes=" << nonlocal.CurrentUsage << '\n';
+            }
             ++completed;
             const bool bad = debug(info);
             info->ClearStoredMessages();
@@ -226,7 +247,7 @@ int wmain(int argc, wchar_t** argv) {
         ComPtr<ID3D12Debug> layer; check(D3D12GetDebugInterface(IID_PPV_ARGS(&layer)), "D3D12 debug layer required"); layer->EnableDebugLayer();
         ComPtr<IDXGIFactory4> factory; check(CreateDXGIFactory1(IID_PPV_ARGS(&factory)), "create DXGI factory"); ComPtr<IDXGIAdapter1> adapter; ComPtr<ID3D12Device> device;
         for (UINT i = 0;; ++i) { ComPtr<IDXGIAdapter1> candidate; HRESULT hr = factory->EnumAdapters1(i, &candidate); if (hr == DXGI_ERROR_NOT_FOUND) break; check(hr, "enumerate adapters"); DXGI_ADAPTER_DESC1 desc{}; check(candidate->GetDesc1(&desc), "adapter description"); if (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) continue; if (SUCCEEDED(D3D12CreateDevice(candidate.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device)))) { adapter = candidate; std::wcout << L"adapter: " << desc.Description << L'\n'; break; } }
-        require(device != nullptr, "no hardware D3D12 adapter"); check(device.As(&info), "D3D12 info queue required"); run(draws, skip, stationaryVelocity, movingVelocity, device.Get(), info.Get(), repeat, sourcePath != nullptr, slot, poison, linkedColour); result = 0;
+        require(device != nullptr, "no hardware D3D12 adapter"); check(device.As(&info), "D3D12 info queue required"); run(draws, skip, stationaryVelocity, movingVelocity, device.Get(), info.Get(), adapter.Get(), repeat, sourcePath != nullptr, slot, poison, linkedColour); result = 0;
     } catch (const std::exception& e) { std::cerr << "replay failed: " << e.what() << '\n'; }
     if (info) try { if (debug(info.Get())) result = 1; } catch (const std::exception& e) { std::cerr << "debug queue failed: " << e.what() << '\n'; result = 1; }
     return result;

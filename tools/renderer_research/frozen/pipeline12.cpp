@@ -52,7 +52,7 @@ D3D12_PRIMITIVE_TOPOLOGY_TYPE topology(D3D11_PRIMITIVE_TOPOLOGY t)
     }
 }
 }
-void Pipeline::bind(Transfers& t, const Draw& d, ID3D12Resource* psOverride, UINT psSlot)
+void Pipeline::bind(Transfers& t, const Draw& d, ID3D12Resource* psOverride, UINT psSlot, LONGLONG* psoTicks)
 {
     require(t.device && t.list && !root && !pso, "invalid transfers or pipeline already used");
     require(!d.vs.code.empty() && !d.ps.code.empty(), "missing required shader");
@@ -109,7 +109,14 @@ void Pipeline::bind(Transfers& t, const Draw& d, ID3D12Resource* psOverride, UIN
     p.NumRenderTargets=static_cast<UINT>(d.targets.size()); for(UINT i=0;i<p.NumRenderTargets;++i) p.RTVFormats[i]=d.targets[i].view.Format; p.DSVFormat=d.depthBefore.data.empty()?DXGI_FORMAT_UNKNOWN:d.dsv.Format;
     // Frozen textures are single-sampled; all bound outputs must agree.
     p.SampleDesc={1,0}; for(const auto& target:d.targets) require(target.before.desc.SampleDesc.Count==1 && target.before.desc.SampleDesc.Quality==0,"multisampled target unsupported"); if(!d.depthBefore.data.empty()) require(d.depthBefore.desc.SampleDesc.Count==1 && d.depthBefore.desc.SampleDesc.Quality==0,"multisampled depth unsupported");
-    check(t.device->CreateGraphicsPipelineState(&p,IID_PPV_ARGS(&pso)),"create graphics pipeline");
+    LARGE_INTEGER start{}, end{};
+    if (psoTicks) require(QueryPerformanceCounter(&start) != 0, "QueryPerformanceCounter start failed");
+    const HRESULT psoResult = t.device->CreateGraphicsPipelineState(&p,IID_PPV_ARGS(&pso));
+    if (psoTicks) {
+        require(QueryPerformanceCounter(&end) != 0 && end.QuadPart >= start.QuadPart, "QueryPerformanceCounter end failed");
+        *psoTicks = end.QuadPart - start.QuadPart;
+    }
+    check(psoResult,"create graphics pipeline");
     t.list->SetGraphicsRootSignature(root.Get()); t.list->SetPipelineState(pso.Get()); ID3D12DescriptorHeap* heaps[]={views.Get(),samplers.Get()}; t.list->SetDescriptorHeaps(2,heaps);
     for(UINT i=0;i<3;++i) { t.list->SetGraphicsRootDescriptorTable(i*2,gpu(views.Get(),vi,i*142)); t.list->SetGraphicsRootDescriptorTable(i*2+1,gpu(samplers.Get(),si,i*16)); }
     t.list->OMSetBlendFactor(d.factor); t.list->OMSetStencilRef(d.reference); D3D12_VIEWPORT vp{d.viewport.TopLeftX,d.viewport.TopLeftY,d.viewport.Width,d.viewport.Height,d.viewport.MinDepth,d.viewport.MaxDepth}; t.list->RSSetViewports(1,&vp);
