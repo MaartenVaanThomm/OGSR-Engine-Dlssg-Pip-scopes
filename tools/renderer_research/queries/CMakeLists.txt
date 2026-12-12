@@ -15,7 +15,7 @@ if(BUILD_TESTING)
   find_package(Python3 3.10 COMPONENTS Interpreter QUIET)
   if(Python3_Interpreter_FOUND)
     add_test(NAME queries_export_reconcile
-      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_export.py" "$<TARGET_FILE:queries_warp>")
+      COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/test_export.py" "$<TARGET_FILE:queries_warp>")
     set_tests_properties(queries_export_reconcile PROPERTIES RUN_SERIAL TRUE)
   endif()
   add_test(NAME queries_warp COMMAND queries_warp)
