@@ -51,6 +51,8 @@ Phases 1A and 1B together can use four workers comfortably, six briefly. On this
 
 ## Branch and integration rules
 
+After each major phase, update [the checkpoint](DX12_CHECKPOINT.md) with the tested revisions, results, open issues and next step. Commit the phase work and checkpoint, push `dx12-research` to `origin`, and verify that the remote branch matches the local commit. Report any push failure explicitly.
+
 - Start standalone work from `origin/pip-dlssg` in a separate `dx12-research` worktree. The research reports and probes are present at `9d07d8e4c`. Keep new code under `tools/renderer_research/` with its own build entry point. Leave the engine solution, shipping dependencies, presentation bridge and game assets alone in 1B.
 - Give 1A a separate instrumentation branch from a pinned, buildable PiP optimization revision. Record the SHA, executable hash, data, settings and replay. Coordinate with the PiP owner before adding hooks. Until then use existing exports and synthetic fixtures. A shipping-branch build cannot stand in for the optimized control.
 - Transfer manifests and captures between branches as versioned artifacts. Keep game content, shader caches and large captures local. Check in small synthetic fixtures. When PiP is accepted, bring the standalone commits onto that common base, port only the necessary hooks and recapture. If acceptance slips, finish offline work and pause integration.
