@@ -136,6 +136,8 @@ Run DXVK in an isolated install, logging loaded modules, adapter and exact versi
 
 ## 5. What a native implementation would require
 
+If implemented, the native Vulkan backend will be called **R5 Vulkan** and use the startup identifier `renderer_r5_vk`. The existing R4 renderer and the DXVK control remain separate from this proposed backend.
+
 ### OpenXRay and NVRHI
 
 I reviewed [OpenXRay PR #2187](https://github.com/OpenXRay/xray-16/pull/2187) at `af3f3bd1`, without building it. The [Vulkan backend](https://github.com/OpenXRay/xray-16/blob/af3f3bd1fa6135511fec8897bbad48f7608f05d5/src/Layers/xrRender/Backend/VulkanBackend.cpp#L144-L185) wraps an existing device and queues in NVRHI. It requests Vulkan 1.2 at line 376, and [configures descriptor indexing, timelines, synchronization2 and dynamic rendering](https://github.com/OpenXRay/xray-16/blob/af3f3bd1fa6135511fec8897bbad48f7608f05d5/src/Layers/xrRender/Backend/VulkanBackend.cpp#L624-L729). Some requested features are clamped to device support. Non-uniform storage-buffer indexing is explicitly required for its instance geometry.

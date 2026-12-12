@@ -34,7 +34,7 @@ If a prerequisite fails, continue independent tests and record the missing evide
 
 ## Research scope
 
-**Renderer names.** R5 is the native Direct3D 12 renderer. Phase 4B will add the startup identifier `renderer_r5`. R4 remains the Direct3D 11 renderer under `renderer_r4` (see [EngineAPI.cpp:49](../ogsr_engine/xr_3da/EngineAPI.cpp#L49) and [dx10HW.cpp:188](../ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp#L188)).
+**Renderer names.** R5 is the native Direct3D 12 renderer. Phase 4B will add the startup identifier `renderer_r5`. If implemented, [**R5 Vulkan**](VULKAN_RENDERER_ASSESSMENT.md#5-what-a-native-implementation-would-require) will use `renderer_r5_vk`. R4 remains the Direct3D 11 renderer under `renderer_r4` (see [EngineAPI.cpp:49](../ogsr_engine/xr_3da/EngineAPI.cpp#L49) and [dx10HW.cpp:188](../ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp#L188)).
 
 **Start with three workers and one coordinator.** Build a small standalone D3D12 replay tool while measuring R4. Keep D3D11 shipping. Wait for a validated PiP baseline before changing scene submission. Deliver a runnable DX12 build for one complete scene in Phase 4B even if the standalone tests show no speedup. Phase 5 uses the in-engine measurements to decide whether to expand the build into a production renderer.
 
