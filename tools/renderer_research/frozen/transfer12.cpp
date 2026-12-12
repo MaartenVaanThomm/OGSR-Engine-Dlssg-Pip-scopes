@@ -150,6 +150,32 @@ void Transfers::readback(ID3D12Resource* source, D3D12_RESOURCE_STATES current, 
 }
 void Transfers::compare(bool stationaryVelocity)
 {
+    const Output* oracleDepth = nullptr;
+    if (stationaryVelocity)
+    {
+        const char* names[] = {"target 0", "target 1", "target 2", "target 3", "depth"};
+        const DXGI_FORMAT formats[] = {DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_R8G8B8A8_UNORM,
+            DXGI_FORMAT_R16G16_FLOAT, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R24G8_TYPELESS};
+        require(outputs.size() == 5, "stationary velocity output count mismatch");
+        for (size_t i = 0; i < outputs.size(); ++i)
+        {
+            const auto& out = outputs[i];
+            require(out.name == names[i], "stationary velocity output order mismatch");
+            for (const auto* t : {&out.before, &out.after})
+            {
+                const auto& d = t->desc;
+                require(d.Width == 2560 && d.Height == 1440 && d.MipLevels == 1 && d.ArraySize == 1 &&
+                    d.Format == formats[i] && d.SampleDesc.Count == 1 && d.SampleDesc.Quality == 0 &&
+                    t->data.size() == 1, "stationary velocity output profile mismatch");
+                const size_t unit = i == 0 ? 8 : 4;
+                require(t->data[0].size() == size_t(d.Width) * d.Height * unit,
+                    "stationary velocity output byte count mismatch");
+            }
+            require(!out.rows.empty() && !out.rowBytes.empty() && out.rows[0] == 1440 &&
+                out.rowBytes[0] == 2560 * (i == 0 ? 8 : 4), "stationary velocity footprint mismatch");
+        }
+        oracleDepth = &outputs[4];
+    }
     size_t totalChanged = 0, totalMismatch = 0, exactMismatch = 0;
     bool positionChanged = false, depthChanged = false, velocityAccepted = true;
     for (const auto& out : outputs)
@@ -175,7 +201,10 @@ void Transfers::compare(bool stationaryVelocity)
                         const auto mip = i % out.before.desc.MipLevels;
                         const size_t width = (std::max)(size_t(1), size_t(out.before.desc.Width) >> mip);
                         const size_t height = (std::max)(size_t(1), size_t(out.before.desc.Height) >> mip);
-                        velocityStats.add(row + x, expected + x, i, x / 4, y, width, height, initial + x);
+                        const bool covered = !stationaryVelocity || out.name != "target 2" ||
+                            depthCovered(oracleDepth->before.data[0].data() + y * size_t(oracleDepth->rowBytes[0]) + x,
+                                oracleDepth->after.data[0].data() + y * size_t(oracleDepth->rowBytes[0]) + x);
+                        velocityStats.add(row + x, expected + x, i, x / 4, y, width, height, covered);
                     }
                     bool differs = false;
                     for (size_t k = 0; k < unit; ++k)

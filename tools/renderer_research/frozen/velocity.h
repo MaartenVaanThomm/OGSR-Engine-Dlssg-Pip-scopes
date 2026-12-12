@@ -16,6 +16,10 @@ inline double halfValue(uint16_t bits)
     return bits & 0x8000 ? -value : value;
 }
 inline uint16_t halfBits(const unsigned char* p) { return uint16_t(p[0]) | (uint16_t(p[1]) << 8); }
+inline bool depthCovered(const unsigned char* before, const unsigned char* after)
+{
+    return before[0] != after[0] || before[1] != after[1] || before[2] != after[2];
+}
 struct VelocitySample
 {
     size_t subresource{}, x{}, y{};
@@ -29,7 +33,7 @@ struct VelocityStats
     VelocitySample first{}, worst{};
     double worstError{};
     void add(const unsigned char* actual, const unsigned char* expected, size_t subresource,
-        size_t x, size_t y, size_t width, size_t height, const unsigned char* before = nullptr)
+        size_t x, size_t y, size_t width, size_t height, bool covered = true)
     {
         VelocitySample s{}; s.subresource = subresource; s.x = x; s.y = y;
         bool differs = false, zerosOnly = true, finite = true;
@@ -42,8 +46,7 @@ struct VelocityStats
             finite &= std::isfinite(s.actual[c]) && std::isfinite(s.expected[c]);
         }
         ++pixels;
-        if (before && differs && halfBits(before) == halfBits(expected) &&
-            halfBits(before + 2) == halfBits(expected + 2)) ++unchangedMismatch;
+        if (!covered && differs) ++unchangedMismatch;
         if (differs) { ++differing; if (zerosOnly) ++signedZeroOnly; if (!hasFirst) { first = s; hasFirst = true; } }
         if (!finite) ++nonfinite;
         double score = 0;

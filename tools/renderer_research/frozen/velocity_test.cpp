@@ -45,15 +45,22 @@ int main()
     boundaries.add(subnormal, subnormal, 0, 0, 0, 2, 2);
     CHECK(boundaries.pixels == 4 && boundaries.differing == 3 && boundaries.aboveThreshold == 1);
 
+    const unsigned char depthBefore[] = {1, 2, 3, 4};
+    const unsigned char depthChanged[] = {2, 2, 3, 4};
+    const unsigned char stencilChanged[] = {1, 2, 3, 5};
+    CHECK(depthCovered(depthBefore, depthChanged));
+    CHECK(!depthCovered(depthBefore, depthBefore));
+    CHECK(!depthCovered(depthBefore, stencilChanged));
     VelocityStats policy;
-    policy.add(threshold, expected, 0, 0, 0, 2, 2, threshold);
+    // The oracle velocity remains zero even though the depth changed.
+    policy.add(subnormal, expected, 0, 0, 0, 2, 2, depthCovered(depthBefore, depthChanged));
     CHECK(policy.aboveThreshold == 0 && policy.unchangedMismatch == 0);
-    policy.add(threshold, expected, 0, 0, 0, 2, 2, expected);
+    policy.add(subnormal, expected, 0, 0, 0, 2, 2, depthCovered(depthBefore, depthBefore));
     CHECK(policy.unchangedMismatch == 1);
-    policy.add(signedZero, expected, 0, 0, 0, 2, 2, expected);
+    policy.add(signedZero, expected, 0, 0, 0, 2, 2, depthCovered(depthBefore, stencilChanged));
     CHECK(policy.unchangedMismatch == 2);
-    policy.add(above, expected, 0, 0, 0, 2, 2, above);
+    policy.add(above, expected, 0, 0, 0, 2, 2, true);
     CHECK(policy.aboveThreshold == 1 && policy.unchangedMismatch == 2);
-    policy.add(nan, nan, 0, 0, 0, 2, 2, nan);
+    policy.add(nan, nan, 0, 0, 0, 2, 2, true);
     CHECK(policy.nonfinite == 1);
 }
