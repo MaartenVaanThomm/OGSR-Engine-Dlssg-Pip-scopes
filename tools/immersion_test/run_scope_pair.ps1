@@ -12,13 +12,18 @@
   run_replay.ps1 with -Label A, then -Label B (B is not started if A fails) into <OutDir>\A and
   <OutDir>\B, then `python -I analyze.py <OutDir>\A <OutDir>\B --out <OutDir>\comparison`.
 
+  Both builds load the same save: -Save <name> (default: the newest .sav of install A). It must exist
+  as <Install>\_appdata_\savedgames\<name>.sav in both installs with identical SHA256, else the pair
+  fails before any launch or dry run. That one name is passed to both replays. Motion-only scenarios
+  (no pip_bench replay) are supported the same way.
+
   -WhatIf validates and prints the plan (each replay's own -WhatIf plan included); nothing is written,
   copied or launched.
 
 .EXAMPLE
   pwsh tools\immersion_test\run_scope_pair.ps1 -InstallA E:\Gry\OGSR-GA-base -InstallB E:\Gry\OGSR-GA-opt `
     -ExeA E:\build\base\xrEngine.exe -ExeB E:\build\opt\xrEngine.exe -RepoRootA E:\src\base -RepoRootB E:\src\opt `
-    -Scenario tools\immersion_test\scenarios\ads_flick.imr -OutDir E:\out\flick -StrictInstall
+    -Scenario tools\immersion_test\scenarios\scope_flick.imr -OutDir E:\out\flick -StrictInstall
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
@@ -29,7 +34,7 @@ param(
     [string]$RepoRootA = '',
     [string]$RepoRootB = '',
     [Parameter(Mandatory)][string]$Scenario,
-    [string]$Save,
+    [ValidatePattern('^[A-Za-z0-9_. -]*$')][string]$Save,
     [Parameter(Mandatory)][string]$OutDir,
     [switch]$StrictInstall,
     # Passed through to run_replay.ps1.
@@ -65,6 +70,21 @@ $scn = Resolve-FileArg $Scenario 'Scenario'
 $replay = Resolve-FileArg $ReplayScript 'Replay script'
 $ra = Resolve-OgsrRepoRoot -RepoRoot $RepoRootA -Default $defaultRepo
 $rb = Resolve-OgsrRepoRoot -RepoRoot $RepoRootB -Default $defaultRepo
+# one shared save for both builds: same name, byte-identical file
+if ($Save) { $Save = $Save -replace '\.sav$', '' }
+else {
+    $newest = Get-ChildItem -LiteralPath (Join-Path $ia '_appdata_\savedgames') -Filter '*.sav' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if (-not $newest) { throw "No save found in install A ($ia\_appdata_\savedgames); pass -Save." }
+    $Save = $newest.BaseName
+}
+$saveFiles = foreach ($i in $ia, $ib) {
+    $f = Join-Path $i "_appdata_\savedgames\$Save.sav"
+    if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { throw "Save '$Save' not found in install: $f" }
+    $f
+}
+$hashA = (Get-FileHash -LiteralPath $saveFiles[0] -Algorithm SHA256).Hash; $hashB = (Get-FileHash -LiteralPath $saveFiles[1] -Algorithm SHA256).Hash
+if ($hashA -ne $hashB) { throw "Save '$Save' differs between the installs (SHA256 $hashA vs $hashB): $($saveFiles[0]) / $($saveFiles[1])" }
+Write-Host "Shared save: $Save (SHA256 $hashA)"
 $analyze = Join-Path $PSScriptRoot 'analyze.py'
 $comparison = Join-Path $OutDir 'comparison'
 foreach ($p in (Join-Path $OutDir 'A'), (Join-Path $OutDir 'B'), $comparison) { if (Test-Path -LiteralPath $p) { throw "Output already exists: $p" } }
@@ -73,8 +93,7 @@ foreach ($side in @(@{n = 'A'; i = $ia; r = $ra}, @{n = 'B'; i = $ib; r = $rb}))
     [void](Test-OgsrInstallFiles -Install $side.i -RepoRoot $side.r -StrictInstall:$StrictInstall)
 }
 
-$common = @{Scenario = $scn; OutDir = $OutDir; Fps = $Fps; TimeoutSec = $TimeoutSec; ExtraArgs = $ExtraArgs; StrictInstall = $StrictInstall}
-if ($Save) { $common.Save = $Save }
+$common = @{Scenario = $scn; OutDir = $OutDir; Save = $Save; Fps = $Fps; TimeoutSec = $TimeoutSec; ExtraArgs = $ExtraArgs; StrictInstall = $StrictInstall}
 $runs = @(
     @{Label = 'A'; Install = $ia; Exe = $ea; RepoRoot = $ra},
     @{Label = 'B'; Install = $ib; Exe = $eb; RepoRoot = $rb}

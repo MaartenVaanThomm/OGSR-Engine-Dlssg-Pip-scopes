@@ -346,6 +346,11 @@ $stubPython = Join-Path $root 'stub_python.cmd'
 Set-Content $stubPython '@echo python %* >> "%PAIR_STUB_LOG%"'
 function New-PairFixture([switch]$Matching) {
     $a = New-ReplayFixture -Matching:$Matching; $b = New-ReplayFixture -Matching:$Matching
+    foreach ($x in $a, $b) {
+        $sd = Join-Path $x.Install '_appdata_\savedgames'; New-Item -ItemType Directory -Force $sd | Out-Null
+        [IO.File]::WriteAllText((Join-Path $sd 'old.sav'), 'old'); (Get-Item (Join-Path $sd 'old.sav')).LastWriteTime = (Get-Date).AddHours(-2)
+        [IO.File]::WriteAllText((Join-Path $sd 'new.sav'), 'new')
+    }
     return @{ A = $a; B = $b; Out = (Join-Path $root "pair_out_$fixtureCounter"); Log = (Join-Path $root "pair_$fixtureCounter.log") }
 }
 function Invoke-Pair($p, [hashtable]$Override = @{}, [switch]$WhatIf, [switch]$Strict) {
@@ -407,6 +412,36 @@ Test-Case 'pair: B is not started when A fails; analyze is skipped' {
     Check 'error surfaced' ($res.Error -match 'stub replay failed for A')
     $log = @(Get-Content $p.Log)
     Check 'only A ran' ($log.Count -eq 1 -and $log[0] -match '-Label A')
+}
+
+Test-Case 'pair: one shared save, identical in both installs, passed to both replays' {
+    $p = New-PairFixture -Matching
+    $res = Invoke-Pair $p
+    Check 'default = newest save of A' ((-not $res.Error) -and $res.Output -match 'Shared save: new ') $res.Error
+    $log = @(Get-Content $p.Log)
+    Check 'both replays get -Save new' ($log[0] -match '-Save:? new\b' -and $log[1] -match '-Save:? new\b') ($log -join ' | ')
+    $p2 = New-PairFixture -Matching
+    $res2 = Invoke-Pair $p2 @{ Save = 'old.sav' } -WhatIf
+    $log2 = @(Get-Content $p2.Log)
+    Check 'explicit save (with .sav) used in dry run, both plans' ((-not $res2.Error) -and $log2.Count -eq 2 -and $log2[0] -match '-Save:? old\b' -and $log2[1] -match '-Save:? old\b') ($log2 -join ' | ')
+}
+
+Test-Case 'pair: missing or differing save fails before any launch or dry run' {
+    foreach ($mode in @($false, $true)) {
+        $p = New-PairFixture -Matching
+        $miss = if ($mode) { Invoke-Pair $p @{ Save = 'nope' } -WhatIf } else { Invoke-Pair $p @{ Save = 'nope' } }
+        Check "missing everywhere (WhatIf=$mode)" ($miss.Error -match "Save 'nope' not found")
+        Remove-Item (Join-Path $p.B.Install '_appdata_\savedgames\new.sav')
+        $onlyA = if ($mode) { Invoke-Pair $p @{ Save = 'new' } -WhatIf } else { Invoke-Pair $p @{ Save = 'new' } }
+        Check "missing in B (WhatIf=$mode)" ($onlyA.Error -match "Save 'new' not found.*$([regex]::Escape((Split-Path $p.B.Install -Leaf)))")
+        [IO.File]::WriteAllText((Join-Path $p.B.Install '_appdata_\savedgames\new.sav'), 'different')
+        $diff = if ($mode) { Invoke-Pair $p @{ Save = 'new' } -WhatIf } else { Invoke-Pair $p }
+        Check "different content (WhatIf=$mode)" ($diff.Error -match 'differs between the installs')
+        Check "no replay launched or planned (WhatIf=$mode)" (-not (Test-Path $p.Log) -and -not (Test-Path $p.Out))
+    }
+    $q = New-PairFixture -Matching
+    Remove-Item -Recurse (Join-Path $q.A.Install '_appdata_\savedgames')
+    Check 'no save in A and none named' ((Invoke-Pair $q).Error -match 'No save found in install A' -and -not (Test-Path $q.Log))
 }
 
 # ===== summary ===================================================================================================
