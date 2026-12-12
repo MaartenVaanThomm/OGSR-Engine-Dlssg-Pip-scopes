@@ -1,6 +1,9 @@
 import argparse, csv, html, json, math, os, re, subprocess, sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # python -I drops the script dir; lens_bench.py sits next to this file
+import lens_bench as lb
+
 CHANNELS = ['cam_roll','cam_pitch_s','cam_y','cam_surge','cam_lat','wpn_yaw','wpn_pitch','wpn_roll','wpn_x','wpn_y','wpn_z']
 GROUPS = {'Camera angles': CHANNELS[:2], 'Camera positions': CHANNELS[2:5], 'Weapon angles': CHANNELS[5:8], 'Weapon positions': CHANNELS[8:]}
 
@@ -13,8 +16,10 @@ def number(row, key):
 
 def load(path):
     path = Path(path)
-    files = list(path.glob('*.csv'))
-    if len(files) != 1: raise ValueError(f'{path}: expected exactly one CSV')
+    csvs = sorted(path.glob('*.csv'))
+    benches = [c for c in csvs if c.name.lower().endswith('.bench.csv')]
+    files = [c for c in csvs if c not in benches]
+    if len(files) != 1: raise ValueError(f'{path}: expected exactly one replay CSV (<name>.bench.csv is read separately)')
     with files[0].open(encoding='utf-8-sig', newline='') as f: rows = list(csv.DictReader(f))
     if not rows or 't_ms' not in rows[0]: raise ValueError(f'{files[0]}: empty or invalid CSV')
     meta = json.loads((path/'meta.json').read_text(encoding='utf-8-sig')) if (path/'meta.json').exists() else {}
@@ -34,7 +39,8 @@ def load(path):
     if not runs: raise ValueError(f'{path}: no consecutive bright flash frames found')
     _, flash_index = max(runs, key=lambda r: (r[0], -r[1]))
     flash = frames[flash_index][0]
-    return {'path':path,'rows':rows,'label':str(meta.get('label',path.name)),'flash':flash,'flash_index':flash_index,'last_frame':frames[-1][0],'markers':[(r['marker'],float(r['t_ms'])) for r in rows if r.get('marker') and r['marker'] != 'flash']}
+    scenario = Path(str(meta['scenario']).replace('\\','/')).stem if meta.get('scenario') else re.sub(r'_\d{8}_\d{6}$','',files[0].stem)
+    return {'path':path,'rows':rows,'label':str(meta.get('label',path.name)),'scenario':scenario,'bench':benches[0] if benches else None,'flash':flash,'flash_index':flash_index,'last_frame':frames[-1][0],'markers':[(r['marker'],float(r['t_ms'])) for r in rows if r.get('marker') and r['marker'] != 'flash']}
 
 def esc(s): return html.escape(str(s))
 def fftext(s): return s.replace('\\','\\\\').replace(':','\\:').replace("'", "\\'").replace('%','\\%')
@@ -79,14 +85,31 @@ def stats(x,ch):
         settles.append(f'{name}: '+(f'{settle:.0f} ms' if settle is not None else 'not settled'))
     return peak, (100*sum(v==1 for v in clamps)/len(clamps) if clamps else None), ', '.join(settles)
 
-def main():
-    p=argparse.ArgumentParser(); p.add_argument('a'); p.add_argument('b',nargs='?'); p.add_argument('--out',required=True); a=p.parse_args()
-    font=fftext(str(Path(os.environ['WINDIR'])/'Fonts'/'arial.ttf').replace('\\','/'))
-    runs=[load(a.a)]+([load(a.b)] if a.b else []); out=Path(a.out); out.mkdir(parents=True,exist_ok=True)
+def analyze_pair(pa,pb,out,opts,lens=True):
+    """One scenario: run folder pa (and optional pb) -> out/report.html, strips, videos, summary.json. Returns (summary, section html)."""
+    arial=Path(os.environ.get('WINDIR','C:/Windows'))/'Fonts'/'arial.ttf'
+    font=fftext(str(arial).replace('\\','/')); lb_font=str(arial).replace('\\','/').replace(':','\\:') if arial.exists() else None
+    runs=[load(pa)]+([load(pb)] if pb else []); out=Path(out); out.mkdir(parents=True,exist_ok=True)
+    res=None; lens_section=''; summary=None
+    if lens:
+        try: res=lb.analyze(runs,opts)
+        except (ValueError,OSError,subprocess.CalledProcessError) as e:
+            lens_section=f'<p class="flag-error">ERROR: benchmark/lens check failed: {esc(e)}</p>'; print(f'benchmark/lens check failed: {e}',file=sys.stderr)
+    if res:
+        try: strip_name=lb.flagged_strip(out/'strip_flagged.png',res,opts,lb_font,run)
+        except (ValueError,OSError,subprocess.CalledProcessError) as e:
+            strip_name=None; res['flags'].append(lb.flag('warn',f'flagged-frame strip failed: {e}'))
+        scenario=runs[0]['scenario']
+        lens_section=lb.section_html(res,opts,scenario,strip_name)
+        summary=lb.summary_json(res,opts,scenario)
+        (out/'summary.json').write_text(json.dumps(summary,indent=1),encoding='utf-8')
     if len(runs)==2:
         duration=min(float(x['rows'][-1]['t_ms']) for x in runs)/1000
         filters=[]
-        for i,x in enumerate(runs): filters.append(f"[{i}:v]trim=start={x['flash']}:duration={duration},setpts=PTS-STARTPTS,drawtext=fontfile='{font}':text='{fftext(x['label'])}':x=10:y=10:fontsize=24:fontcolor=white:box=1:boxcolor=black@0.6[v{i}]")
+        for i,x in enumerate(runs):
+            iv=lb.flag_intervals(res['prepared'][i],res['events'],i) if res else []  # flagged lens frames get a red border
+            marks=(",drawbox=x=0:y=0:w=iw:h=ih:color=red@0.85:t=8:enable='"+'+'.join(f'between(t,{s:.4f},{t:.4f})' for s,t in iv)+"'") if iv else ''
+            filters.append(f"[{i}:v]trim=start={x['flash']}:duration={duration},setpts=PTS-STARTPTS{marks},drawtext=fontfile='{font}':text='{fftext(x['label'])}':x=10:y=10:fontsize=24:fontcolor=white:box=1:boxcolor=black@0.6[v{i}]")
         filters.append('[v0][v1]hstack=inputs=2[v]')
         run(['ffmpeg','-y','-loglevel','error','-i',str(runs[0]['path']/'video.mp4'),'-i',str(runs[1]['path']/'video.mp4'),'-filter_complex',';'.join(filters),'-map','[v]','-c:v','libx264','-pix_fmt','yuv420p',str(out/'side_by_side.mp4')])
         run(['ffmpeg','-y','-loglevel','error','-i',str(out/'side_by_side.mp4'),'-vf','setpts=4*PTS','-an','-c:v','libx264','-pix_fmt','yuv420p',str(out/'side_by_side_slow.mp4')])
@@ -123,9 +146,56 @@ def main():
             cells.append(f'{math.sqrt(sum(dif)/len(dif)):.6g}' if dif else 'n/a')
         table.append('<tr><th>'+esc(ch)+'</th>'+''.join('<td>'+str(c)+'</td>' for c in cells)+'</tr>')
     headers=''.join(f'<th>{esc(x["label"])} peak |out|</th><th>clamped</th><th>settle after marker</th>' for x in runs)+('<th>RMS A−B</th>' if len(runs)==2 else '')
-    document='<!doctype html><meta charset="utf-8"><title>Immersion motion report</title><style>:root{color-scheme:light dark}body{font:14px system-ui;max-width:1200px;margin:auto;padding:1em}svg{width:100%;height:auto}.plotbg{fill:#fff}svg text{fill:#222}table{border-collapse:collapse}td,th{border:1px solid #888;padding:.35em;text-align:left}td{vertical-align:top}</style><h1>Immersion motion report</h1><p>CSV time starts at the first flash. Settle is measured against 5% of the whole-run peak, through the end of the run. Shading combines active clamps within each group.</p><table><tr><th>Channel</th>'+headers+'</tr>'+''.join(table)+'</table>'+''.join(sections)
+    document='<!doctype html><meta charset="utf-8"><title>Immersion motion report</title><style>:root{color-scheme:light dark}body{font:14px system-ui;max-width:1200px;margin:auto;padding:1em}svg{width:100%;height:auto}.plotbg{fill:#fff}svg text{fill:#222}table{border-collapse:collapse}td,th{border:1px solid #888;padding:.35em;text-align:left}td{vertical-align:top}'+lb.STYLE+'</style><h1>Immersion motion report</h1>'+lens_section+'<h2>Motion channels</h2><p>CSV time starts at the first flash. Settle is measured against 5% of the whole-run peak, through the end of the run. Shading combines active clamps within each group.</p><table><tr><th>Channel</th>'+headers+'</tr>'+''.join(table)+'</table>'+''.join(sections)
     (out/'report.html').write_text(document,encoding='utf-8')
     print('Flash offsets:', ', '.join(f'{x["label"]}: frame {x["flash_index"]}, {x["flash"]:.3f}s' for x in runs))
+    if res:
+        for f in res['flags']: print(f'{f["level"].upper()}: {f["text"]}')
+    return res,lens_section
+
+def scenario_dirs(path):
+    """Subfolders (one per scenario) when `path` is a suite folder rather than a single run folder."""
+    path=Path(path)
+    if (path/'video.mp4').exists() or not path.is_dir(): return {}
+    return {d.name:d for d in sorted(path.iterdir()) if (d/'video.mp4').exists()}
+
+def main():
+    p=argparse.ArgumentParser(description='Compare ImmersionReplay runs (motion channels, benchmark timing, lens image check). A and B may also be suite folders holding one run folder per scenario (same names).')
+    p.add_argument('a'); p.add_argument('b',nargs='?'); p.add_argument('--out',required=True)
+    d=lb.DEFAULTS
+    p.add_argument('--no-lens',action='store_true',help='skip the benchmark and lens image checks')
+    p.add_argument('--lens-roi',default=','.join(str(v) for v in d['roi']),help='lens region x,y,w,h as frame fractions (default %(default)s)')
+    p.add_argument('--zoom-min',type=float,default=d['zoom_min'],help='zoom column value counted as zoomed (default %(default)s)')
+    p.add_argument('--flat-std',type=float,default=d['flat_std'],help='ROI luma std (0..255) below this is a flat lens (default %(default)s)')
+    p.add_argument('--flat-jump',type=float,default=d['flat_jump'],help='mean luma change between consecutive flat frames that counts as changing colour (default %(default)s)')
+    p.add_argument('--mad-thr',type=float,default=d['mad_thr'],help='lens mean absolute difference that flags a frame (default %(default)s)')
+    p.add_argument('--max-samples',type=int,default=d['max_samples'],help='compared frame pairs per scenario (default %(default)s)')
+    p.add_argument('--max-strip',type=int,default=d['max_strip'],help='flagged frames in strip_flagged.png (default %(default)s)')
+    p.add_argument('--min-bench-frames',type=int,default=d['min_bench_frames'],help='counted bench frames below this are flagged (default %(default)s)')
+    p.add_argument('--max-video-frames',type=int,default=d['max_video_frames'],help='video frames decoded per run (default %(default)s)')
+    p.add_argument('--fail-on-flags',action='store_true',help='exit 3 if any error-level flag is raised')
+    a=p.parse_args()
+    opts=dict(d,roi=lb.parse_roi(a.lens_roi),zoom_min=a.zoom_min,flat_std=a.flat_std,flat_jump=a.flat_jump,mad_thr=a.mad_thr,max_samples=a.max_samples,max_strip=a.max_strip,min_bench_frames=a.min_bench_frames,max_video_frames=a.max_video_frames)
+    out=Path(a.out); suite=scenario_dirs(a.a); failed=False
+    if suite:
+        other=scenario_dirs(a.b) if a.b else {}
+        names=[n for n in suite if not a.b or n in other]
+        if not names: raise ValueError(f'{a.a}: no scenario folders in common with {a.b}')
+        parts=[]
+        for n in names:
+            res,section=analyze_pair(suite[n],other.get(n),out/n,opts,not a.no_lens)
+            parts.append(section.replace('<h2>Scenario:',f'<h2><a href="{esc(n)}/report.html">',1).replace('</h2>','</a></h2>',1) if section else f'<h2>{esc(n)}</h2>')
+            failed|=bool(res and any(f['level']=='error' for f in res['flags']))
+        for n in suite:
+            if a.b and n not in other: parts.append(f'<p class="flag-error">ERROR: scenario {esc(n)} exists only in A</p>'); failed=True
+        for n in other:
+            if n not in suite: parts.append(f'<p class="flag-error">ERROR: scenario {esc(n)} exists only in B</p>'); failed=True
+        (out/'index.html').write_text('<!doctype html><meta charset="utf-8"><title>Scope benchmark comparison</title><style>:root{color-scheme:light dark}body{font:14px system-ui;max-width:1200px;margin:auto;padding:1em}table{border-collapse:collapse}td,th{border:1px solid #888;padding:.35em;text-align:left}img{max-width:100%}'+lb.STYLE+'</style><h1>Scope benchmark comparison</h1>'+''.join(parts),encoding='utf-8')
+    else:
+        res,_=analyze_pair(a.a,a.b,out,opts,not a.no_lens)
+        failed=bool(res and any(f['level']=='error' for f in res['flags']))
+    if a.fail_on_flags and failed: sys.exit(3)
+
 if __name__=='__main__':
     try: main()
     except (ValueError, OSError, subprocess.CalledProcessError) as e: print(e,file=sys.stderr); sys.exit(1)
