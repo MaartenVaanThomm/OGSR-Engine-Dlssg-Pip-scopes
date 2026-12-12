@@ -7,7 +7,7 @@ import subprocess
 from string import Template
 from urllib.parse import urljoin
 
-from progress import HERE, read_scores
+from progress import HERE, read_scores, totals
 
 REPO = "https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes"
 DOCS = REPO + "/blob/dx12-research/docs/"
@@ -34,8 +34,7 @@ def inline(line):
 
 def render(source, revision):
     scores = read_scores(source)
-    required = [n for key, _, n in scores if key != "4B"]
-    done, total = sum(required), len(required) * 4
+    done, total = totals(scores)
     summary = source.split("## How to read the chart", 1)[0].split("**Next up", 1)[1]
     next_up, status, evidence = ("**Next up" + summary).strip().split("\n\n")
     heading, task = next_up.split("** — ", 1)
@@ -55,10 +54,9 @@ def render(source, revision):
         bars = "".join('<i class="filled"></i>' if mark != " " else "<i></i>"
                        for mark, _ in checks)
         state = "complete" if n == 4 else "started" if n else "waiting"
-        optional = "<small>Optional</small>" if key == "4B" else ""
         opened = " open" if heading.endswith("Phase " + key) else ""
         rows.append(f"""<details class="{state}"{opened}>
-          <summary><b>{key}</b><strong>{escape(label)}{optional}</strong>
+          <summary><b>{key}</b><strong>{escape(label)}</strong>
           <span class="bars">{bars}</span><span class="count">{n}/4</span>
           <em>{n*25}%</em></summary><ul>{items}</ul></details>""")
     template = Template((HERE / "dashboard.html").read_text(encoding="utf-8"))

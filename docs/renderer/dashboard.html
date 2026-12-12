@@ -9,7 +9,7 @@ body{margin:0;background:#0a1018;color:#eff6fc;font:16px/1.5 system-ui,sans-seri
 main{width:min(980px,94%);margin:auto;padding:28px 0}
 a{color:var(--sky);text-underline-offset:3px}
 nav,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-nav,footer,.count,b,em,small,.tag{font:13px/1.5 ui-monospace,Consolas,monospace}
+nav,footer,.count,b,em,.tag{font:13px/1.5 ui-monospace,Consolas,monospace}
 nav,footer,p,.count{color:var(--dim)}
 nav a,footer a{color:inherit}
 nav strong,.tag{letter-spacing:.1em;color:var(--mint);text-transform:uppercase}
@@ -38,7 +38,6 @@ summary::after{content:'+';color:var(--dim);font-size:18px;text-align:center}
 details[open] summary::after{content:'−'}
 b,em{color:var(--ink);font-weight:bold;font-size:15px}
 em,.count{text-align:right}
-small{display:inline-block;font-size:11px;color:var(--dim);margin-left:8px}
 .bars{display:flex;gap:4px}
 i{height:8px;background:#293b4c;border-radius:2px;flex:1}
 .filled{background:var(--ink)}
@@ -74,7 +73,7 @@ ul{padding-left:50px;padding-right:14px}
 </section>
 <div class="row"><h2>Phases</h2><p>Expand a phase for milestones and evidence</p></div>
 <section class="phases">$rows</section>
-<p>Each required milestone counts equally. The optional trial is excluded. Percentages measure research coverage, not time remaining.</p>
+<p>All $total milestones count equally, including the first runnable build in Phase 4B. Percentages measure research coverage, not time remaining.</p>
 <section class="proof"><h2>Validation</h2><p>$status</p>
 $evidence
 <a href="${docs}DX12_CHECKPOINT.md">Latest checkpoint</a>

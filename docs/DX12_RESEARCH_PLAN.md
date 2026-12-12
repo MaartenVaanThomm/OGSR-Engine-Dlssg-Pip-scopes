@@ -28,7 +28,7 @@ If a prerequisite fails, continue independent tests and record the missing evide
 
 ## Research scope
 
-**Start with three workers and one coordinator.** Build a small standalone D3D12 replay tool while measuring R4. Keep D3D11 shipping. Wait for a validated PiP baseline before changing scene submission. Decide whether to fund a production renderer only after comparing equivalent work.
+**Start with three workers and one coordinator.** Build a small standalone D3D12 replay tool while measuring R4. Keep D3D11 shipping. Wait for a validated PiP baseline before changing scene submission. Deliver a runnable DX12 build for one complete scene in Phase 4B even if the standalone tests show no speedup. Phase 5 uses the in-engine measurements to decide whether to expand the build into a production renderer.
 
 The [D3D12 assessment](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/9d07d8e4c/docs/DX12_RENDERER_ASSESSMENT.md#6-minimum-viable-native-design), [Vulkan assessment](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/9d07d8e4c/docs/VULKAN_RENDERER_ASSESSMENT.md) and [long-term strategy](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/9d07d8e4c/docs/RENDERER_LONG_TERM_STRATEGY.md#7-choosing-a-backend-over-a-multi-year-horizon) supply the evidence and proposed experiments. Worker counts, ownership and sequencing below are planning estimates. No implementation or speedup is implied.
 
@@ -41,17 +41,17 @@ Counts are simultaneous implementation workers, excluding one coordinator. The c
 | 0. Define the experiment | Now | 1 | 2 | Approve one capture format, fixture and comparison policy |
 | 1A. Measure R4 | Phase 0 | 2 | 3 | Integrate hooks, run captures, establish noise |
 | 1B. Standalone DX12 | Phase 0, concurrent with 1A | 2 | 3 | Device smoke test, first complete draw, backend choice |
-| 2. Capture and replay on D3D11 | 1A shows opportunity and PiP baseline accepted | 3 | 4 | Validate original draw order and fallback coverage |
+| 2. Capture and replay on D3D11 | 1A profiling complete and PiP baseline accepted | 3 | 4 | Validate original draw order and fallback coverage |
 | 3. Replay equivalent work on DX12 | 1B and 2 pass | 3 | 5 | Assemble one pass chain, resolve image differences |
 | 4. GPU-driven comparison | Phase 3 parity | 3 | 4 | Freeze visibility rules, then run paired measurements |
-| 4B. Optional in-engine trial | Phase 4 wins and trial approved | 3 | 4 | First complete frame, then exclusive hardware runs |
-| 5. Decide | Phase 4 evidence and any trial results | 1 | 2 | One go, redirect or stop decision |
+| 4B. First runnable build | Phase 4 comparison complete | 3 | 4 | First complete frame, then exclusive hardware runs |
+| 5. Decide | Phase 4B build validated and measured | 1 | 2 | One go, redirect or stop decision |
 
 Phases 1A and 1B together can use four workers comfortably, six briefly. On this machine I would keep three. The fourth assignment can start as soon as the first worker hands off a tested component. With two workers, put one on each track, then pair the D3D11 reference owner with the DX12 owner. With one, finish 1A before spending time on 1B.
 
 ## Branch and integration rules
 
-Write a checkpoint after each major phase. At every checkpoint, refresh the separate [progress tracker](DX12_PROGRESS.md) and record tested revisions, results, open issues and the next step in the [checkpoint](DX12_CHECKPOINT.md). Update the milestone checklist against verified evidence. Run `python docs/renderer/progress.py` and then `python docs/renderer/progress.py --check` from the repository root. The [chart](renderer/progress.svg) counts four milestones per phase and excludes optional 4B from the overall score. Commit the chart, tracker and checkpoint together with the phase work, push `dx12-research` to `origin`, verify that the remote branch matches the local commit, and check the pushed tracker URL and [checkpoint history](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commits/dx12-research/docs/DX12_CHECKPOINT.md). The [Pages workflow](../.github/workflows/dx12-pages.yml) checks the SVG and builds the dashboard from the checklist, next step, validation summary and evidence links. Keep those paragraphs together. After deployment verify the footer revision against the checkpoint commit and compare the totals. Report any push or verification failure explicitly.
+Write a checkpoint after each major phase. At every checkpoint, refresh the separate [progress tracker](DX12_PROGRESS.md) and record tested revisions, results, open issues and the next step in the [checkpoint](DX12_CHECKPOINT.md). Update the milestone checklist against verified evidence. Run `python docs/renderer/progress.py` and then `python docs/renderer/progress.py --check` from the repository root. The [chart](renderer/progress.svg) counts all 32 milestones across eight phases, including 4B. Commit the chart, tracker and checkpoint together with the phase work, push `dx12-research` to `origin`, verify that the remote branch matches the local commit, and check the pushed tracker URL and [checkpoint history](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commits/dx12-research/docs/DX12_CHECKPOINT.md). The [Pages workflow](../.github/workflows/dx12-pages.yml) checks the SVG and builds the dashboard from the checklist, next step, validation summary and evidence links. Keep those paragraphs together. After deployment verify the footer revision against the checkpoint commit and compare the totals. Report any push or verification failure explicitly.
 
 - Start standalone work from `origin/pip-dlssg` in a separate `dx12-research` worktree. The research reports and probes are present at `9d07d8e4c`. Keep new code under `tools/renderer_research/` with its own build entry point. Leave the engine solution, shipping dependencies, presentation bridge and game assets alone in 1B.
 - Give 1A a separate instrumentation branch from a pinned, buildable PiP optimization revision. Record the SHA, executable hash, data, settings and replay. Coordinate with the PiP owner before adding hooks. Until then use existing exports and synthetic fixtures. A shipping-branch build cannot stand in for the optimized control.
@@ -108,7 +108,7 @@ The [Phase 1A measurement guide](renderer/PHASE_1A.md) records the historical tr
 
 **1A gate.** Explain the critical path across CPU recording, deferred execution, waits, GPU work and presentation. The earlier 0.746 ms gap was 45.1% of the measured PiP GPU interval. It includes several passes and possible idle time. Measure it again. Count existing draws (D), compatible ordered runs (B), and runs with indexed materials (M). Inspect view overlap and fallback frequency. D minus B and B minus M indicate grouping potential, not time saved.
 
-**1B gate.** Produce repeatable readback, clean validation and a shader compatibility report. Stop at this fixture until 1A identifies a submission bottleneck, a concrete density target or a missing feature worth testing. A cheap AA handoff in #4 settles only the interop question. An expensive one warrants testing simpler bridge improvements first.
+**1B gate.** Produce repeatable readback, clean validation and a shader compatibility report. Use Phase 1A measurements to select the workload for real scene replay. A cheap AA handoff in #4 settles only the interop question. An expensive one warrants testing simpler bridge improvements first.
 
 ## 2. Establish the D3D11 control
 
@@ -117,7 +117,7 @@ The [Phase 1A measurement guide](renderer/PHASE_1A.md) records the historical tr
 3. C owns differential tests, coverage and fallback reporting. Include stock assets, GA and an independent shader override.
 4. Optional D owns an independently switchable batching or copy-elimination experiment after the original replay matches.
 
-**Gate.** Compare legacy R4, unchanged replay and improved replay separately. Match IDs, draw order where required, depth, stencil, motion and final colour. Keep unsupported work on the legacy path and count it. Preserve tight lens bounds and record fallback at native and sub-native scale. Retain independently useful D3D11 improvements even if research stops here.
+**Gate.** Compare legacy R4, unchanged replay and improved replay separately. Match IDs, draw order where required, depth, stencil, motion and final colour. Keep unsupported work on the legacy path and count it. Preserve tight lens bounds and record fallback at native and sub-native scale. Retain independently useful D3D11 improvements.
 
 ## 3. Replay equivalent work on DX12
 
@@ -133,17 +133,17 @@ Freeze one candidate list and CPU visibility oracle. A implements D3D11 compute 
 
 Compare the best validated R4 build, equivalent D3D11 and DX12 replay, then both GPU-driven variants. Toggle material indexing separately. Hold scene, quality, AA, visible geometry and camera motion constant. Measure main view, PiP and shadows together. Report where increasing density first breaks the agreed p95 budget.
 
-**Gate.** Reject comparisons with missing casters, incorrect history, changed fallback rates that explain the gain or reduced quality. If the slice wins, propose a bounded in-engine trial behind a startup option for one complete scene. Repeat on a second representative workload before a speed-led production decision. If it loses, keep the measurements and stop or target the measured bottleneck.
+**Gate.** Reject comparisons with missing casters, incorrect history, changed fallback rates that explain the gain or reduced quality. Record the result and proceed to Phase 4B regardless of speedup. If GPU-driven rendering regresses, use the validated Phase 3 DX12 path for integration. Repeat on a second representative workload before a speed-led production decision.
 
-### 4B. Optional in-engine trial
+### 4B. First runnable build
 
-Only proceed after estimating the missing passes for the chosen scene. A owns startup selection, device lifetime and presentation. B owns scene and pass integration. C owns paired replay, visual checks and timing. A fourth worker can take post-processing and history from B. Keep D3D11 selectable at startup. Check loading, resize, alt-tab and shutdown before timing. If a complete frame requires a broad migration, return for a scope decision with the missing work listed.
+Select one complete scene and estimate the missing passes. By milestone 3, the engine must launch with DX12 selected and render that scene. A owns startup selection, device lifetime and presentation. B owns scene and pass integration. C owns paired replay, visual checks and timing. A fourth worker can take post-processing and history from B. Keep D3D11 selectable at startup. Check loading, resize, alt-tab and shutdown before timing. If the scene requires a broad migration, document the gaps and select a smaller complete scene. Record paired in-engine measurements at milestone 4 before starting Phase 5.
 
 ## 5. Decide whether to fund production
 
 One owner compiles results and a second independently checks equivalence and noise. Use a stationary control, dense traversal, a portal-heavy interior, motion through PiP transitions and a high-draw PiP-off case. Start with five warmed paired launches per shortlisted comparison, alternate order, include A/A controls and separate cold starts. Disable FG and video capture for timing. Report real-frame p50, p95, p99, latency, CPU/GPU timelines, peak VRAM and per-run spread. Qualify NVIDIA, discrete Radeon and an older supported adapter before claiming broad coverage. Mark missing hardware unverified.
 
-**Proposed speed gate.** Require at least 5% lower median whole-frame time in two CPU-limited workloads versus the fastest equivalent validated control, beyond repeat-run variation and without material tail or latency regressions. A capacity or feature case can qualify independently against its predeclared budget. Without whole-frame evidence, approve at most the in-engine trial.
+**Proposed speed gate.** Require at least 5% lower median whole-frame time in two CPU-limited workloads versus the fastest equivalent validated control, beyond repeat-run variation and without material tail or latency regressions. A capacity or feature case can qualify independently against its predeclared budget. Defer production approval until whole-frame evidence is available.
 
 For production, write a separate estimate covering renderer ownership, hardware floor, mod support, fallback, presentation, ReShade, upscalers, FG and regression testing. The earlier 27–55 person-week migration estimate excludes much of the redesign. Dividing it by worker count would overstate parallelism.
 

@@ -22,9 +22,12 @@ def read_scores(markdown):
     return rows
 
 
+def totals(rows):
+    return sum(n for _, _, n in rows), 4 * len(rows)
+
+
 def chart(rows):
-    required = [n for key, _, n in rows if key != "4B"]
-    done, total = sum(required), 4 * len(required)
+    done, total = totals(rows)
     pct = done * 100 / total
     white, muted, green, blue = "#f0f6fc", "#a9bbce", "#54e1b4", "#79c0ff"
     svg = [
@@ -45,14 +48,13 @@ def chart(rows):
     text(97, 99, f"{pct:.0f}%", 33, white, "middle", 700)
     text(193, 62, "DX12   /   RESEARCH PROGRESS", 16, green, weight=700)
     text(193, 103, f"{done} of {total} milestones", 34, weight=700)
-    text(193, 134, "7 required phases   ·   Optional trial excluded", 18, muted)
-    svg.append('<path d="M32 173H768 M32 491H768" stroke="#304156"/>')
-    ordered = sorted(rows, key=lambda row: row[0] == "4B")
-    for i, (key, label, n) in enumerate(ordered):
-        y = 206 + 42 * i + (35 if key == "4B" else 0)
+    text(193, 134, f"{len(rows)} required phases   ·   First runnable build in 4B", 18, muted)
+    svg.append('<path d="M32 173H768" stroke="#304156"/>')
+    for i, (key, label, n) in enumerate(rows):
+        y = 206 + 46 * i
         color = green if n == 4 else blue if n else muted
         text(36, y, key, 18, color, weight=700)
-        text(89, y, label + ("  ·  optional" if key == "4B" else ""), 19)
+        text(89, y, label, 19)
         for j in range(4):
             fill = color if j < n else "#293b52"
             svg.append(f'<rect x="{344 + j*71}" y="{y-13}" width="66" height="12" rx="4" fill="{fill}"/>')

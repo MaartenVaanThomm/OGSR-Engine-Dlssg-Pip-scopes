@@ -6,6 +6,8 @@
 
 [Interactive dashboard](https://maartenvaanthomm.github.io/OGSR-Engine-Dlssg-Pip-scopes/) · [DX12 progress tracker](DX12_PROGRESS.md) for phase status, evidence and next steps.
 
+The [first runnable DX12 build](DX12_RESEARCH_PLAN.md#4b-first-runnable-build) is required at Phase 4B, milestone 3, even without a standalone speedup. Measure it in-engine before the Phase 5 production decision.
+
 Branch `dx12-research` starts at `origin/pip-dlssg` commit `9d07d8e4c`. The local worktree is `E:\Programming Projects\OGSR-dx12-research`. Planning commit `c621d2526`. The active PiP worktree remains separate. The [plan](DX12_RESEARCH_PLAN.md#12-december-execution-plan) records reviewer authorization.
 
 ## Verified
