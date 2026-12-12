@@ -115,7 +115,7 @@ void constants(ID3D11Device* d, ID3D11DeviceContext* c, const frozen::Stage& s, 
         } else if(stage==0)c->VSSetConstantBuffers(x.slot,1,&p); else if(stage==1)c->PSSetConstantBuffers(x.slot,1,&p); else c->GSSetConstantBuffers(x.slot,1,&p);
     }
 }
-void run(ID3D11DeviceContext* c, const frozen::Draw& draw) {
+void run(ID3D11DeviceContext* c, const frozen::Draw& draw, bool split = false) {
     results.clear();
     Saved saved(c);
     require(draw.targets.size()==1 && saved.target && !saved.depth && draw.depthBefore.data.empty(),"requires one RTV and no DSV");
@@ -125,19 +125,48 @@ void run(ID3D11DeviceContext* c, const frozen::Draw& draw) {
     require(desc.Width && desc.Height && desc.MipLevels==1 && desc.ArraySize==1 && desc.SampleDesc.Count==1 && desc.SampleDesc.Quality==0 && desc.Format==DXGI_FORMAT_R16G16B16A16_FLOAT && view.Format==desc.Format && view.ViewDimension==D3D11_RTV_DIMENSION_TEXTURE2D && view.Texture2D.MipSlice==0,"unsupported target");
     ComPtr<ID3D11Device> d; c->GetDevice(&d);
     const char* names[]={"live","ps_srvs","constants","shaders","ia","combined"};
-    for(unsigned variant=0;variant<_countof(names);++variant) {
+    const char* splitNames[]={"live","live2","vs","ps","gs","live3","t5","t6","t7","t8","t9","live4"};
+    const unsigned variants=split ? _countof(splitNames) : _countof(names);
+    for(unsigned variant=0;variant<variants;++variant) {
         Saved restore(c);
         desc.Usage=D3D11_USAGE_DEFAULT; desc.BindFlags=D3D11_BIND_RENDER_TARGET; desc.CPUAccessFlags=0; desc.MiscFlags=0;
         ComPtr<ID3D11Texture2D> clone; ComPtr<ID3D11RenderTargetView> rtv;
         check(d->CreateTexture2D(&desc,nullptr,&clone),"clone creation failed"); check(d->CreateRenderTargetView(clone.Get(),&view,&rtv),"clone view creation failed");
         c->CopyResource(clone.Get(),source.Get()); ID3D11RenderTargetView* target=rtv.Get(); c->OMSetRenderTargets(1,&target,nullptr);
-        if(variant==1 || variant==5) for(const auto& x:draw.ps.resources) {
+        if(split && variant>=6 && variant<=10) {
+            const unsigned slot=variant-1;
+            require(restore.srv[slot], "missing live PS SRV slot");
+            unsigned matches=0;
+            for(const auto& x:draw.ps.resources) if(x.slot==slot) {
+                ++matches;
+                auto t=texture(d.Get(),x.texture,D3D11_BIND_SHADER_RESOURCE); ComPtr<ID3D11ShaderResourceView> v;
+                check(d->CreateShaderResourceView(t.Get(),&x.view,&v),"SRV creation failed");
+                ID3D11ShaderResourceView* p=v.Get(); c->PSSetShaderResources(slot,1,&p);
+            }
+            require(matches==1, "missing or duplicate captured PS SRV slot");
+        }
+        if(!split && (variant==1 || variant==5)) for(const auto& x:draw.ps.resources) {
             require(x.slot<D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT,"SRV slot out of range");
             auto t=texture(d.Get(),x.texture,D3D11_BIND_SHADER_RESOURCE); ComPtr<ID3D11ShaderResourceView> v;
             check(d->CreateShaderResourceView(t.Get(),&x.view,&v),"SRV creation failed"); ID3D11ShaderResourceView* p=v.Get(); c->PSSetShaderResources(x.slot,1,&p);
         }
-        if(variant==2 || variant==5) { constants(d.Get(),c,draw.vs,0,restore); constants(d.Get(),c,draw.ps,1,restore); constants(d.Get(),c,draw.gs,2,restore); }
-        if(variant==3 || variant==5) {
+        if(!split && (variant==2 || variant==5)) { constants(d.Get(),c,draw.vs,0,restore); constants(d.Get(),c,draw.ps,1,restore); constants(d.Get(),c,draw.gs,2,restore); }
+        if(split && variant>=2 && variant<=4) {
+            if(variant==2) {
+                require(restore.vs && !draw.vs.code.empty(), "missing VS or bytecode");
+                ComPtr<ID3D11VertexShader> shader; check(d->CreateVertexShader(draw.vs.code.data(),draw.vs.code.size(),nullptr,&shader),"VS creation failed");
+                c->VSSetShader(shader.Get(),nullptr,0);
+            } else if(variant==3) {
+                require(restore.ps && !draw.ps.code.empty(), "missing PS or bytecode");
+                ComPtr<ID3D11PixelShader> shader; check(d->CreatePixelShader(draw.ps.code.data(),draw.ps.code.size(),nullptr,&shader),"PS creation failed");
+                c->PSSetShader(shader.Get(),nullptr,0);
+            } else {
+                require(restore.gs && !draw.gs.code.empty(), "missing GS or bytecode");
+                ComPtr<ID3D11GeometryShader> shader; check(d->CreateGeometryShader(draw.gs.code.data(),draw.gs.code.size(),nullptr,&shader),"GS creation failed");
+                c->GSSetShader(shader.Get(),nullptr,0);
+            }
+        }
+        if(!split && (variant==3 || variant==5)) {
             require(!draw.vs.code.empty() && !draw.ps.code.empty() && !draw.gs.code.empty(),"missing shader bytecode");
             ComPtr<ID3D11VertexShader> vs; ComPtr<ID3D11PixelShader> ps; ComPtr<ID3D11GeometryShader> gs;
             check(d->CreateVertexShader(draw.vs.code.data(),draw.vs.code.size(),nullptr,&vs),"VS creation failed");
@@ -145,14 +174,14 @@ void run(ID3D11DeviceContext* c, const frozen::Draw& draw) {
             check(d->CreateGeometryShader(draw.gs.code.data(),draw.gs.code.size(),nullptr,&gs),"GS creation failed");
             c->VSSetShader(vs.Get(),nullptr,0); c->PSSetShader(ps.Get(),nullptr,0); c->GSSetShader(gs.Get(),nullptr,0);
         }
-        if(variant==4 || variant==5) {
+        if(!split && (variant==4 || variant==5)) {
             require(draw.stride && draw.vbOffset<draw.vb.size(),"invalid vertex buffer");
             size_t unit=draw.indexFormat==DXGI_FORMAT_R16_UINT?2:draw.indexFormat==DXGI_FORMAT_R32_UINT?4:0;
             require(unit && draw.ibOffset<=draw.ib.size() && size_t(draw.start)<=(draw.ib.size()-draw.ibOffset)/unit && size_t(draw.count)<=(draw.ib.size()-draw.ibOffset)/unit-draw.start,"invalid index buffer");
             auto vb=buffer(d.Get(),draw.vb,D3D11_BIND_VERTEX_BUFFER), ib=buffer(d.Get(),draw.ib,D3D11_BIND_INDEX_BUFFER);
             ID3D11Buffer* p=vb.Get(); c->IASetVertexBuffers(0,1,&p,&draw.stride,&draw.vbOffset); c->IASetIndexBuffer(ib.Get(),draw.indexFormat,draw.ibOffset);
         }
-        c->DrawIndexed(draw.count,draw.start,draw.base); results.push_back({names[variant],clone});
+        c->DrawIndexed(draw.count,draw.start,draw.base); results.push_back({split ? splitNames[variant] : names[variant],clone});
     }
 }
 }

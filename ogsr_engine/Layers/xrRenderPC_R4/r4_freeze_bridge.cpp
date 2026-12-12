@@ -229,10 +229,10 @@ bool before(ID3D11DeviceContext* context, unsigned frame, unsigned ordinal, bool
         if (captureCount > 1 && !sameOutputs(context)) { error("output attachments changed"); return false; }
         std::string reason;
         if (!frozen::capture(context, count, start, base, draw, reason)) {
-            if (lens && linkMode) { const auto mode = environment(L"OGSR_LENS_DUP"); if (mode == L"probe") probe::reset(reason.c_str()); else if (!mode.empty()) duplicateError(reason.c_str()); }
+            if (lens && linkMode) { const auto mode = environment(L"OGSR_LENS_DUP"); if (mode == L"probe" || mode == L"split") probe::reset(reason.c_str()); else if (!mode.empty()) duplicateError(reason.c_str()); }
             error(reason.c_str()); return false;
         }
-        if (lens && draw.gs.code.empty()) { if (linkMode && environment(L"OGSR_LENS_DUP") == L"probe") probe::reset("lens draw has no GS bytecode"); error("lens draw has no GS bytecode"); return false; }
+        if (lens && draw.gs.code.empty()) { if (linkMode && (environment(L"OGSR_LENS_DUP") == L"probe" || environment(L"OGSR_LENS_DUP") == L"split")) probe::reset("lens draw has no GS bytecode"); error("lens draw has no GS bytecode"); return false; }
         draw.frame = frame; draw.view = (motionMode ? pipView : pipMode) ? 0 : 1;
         capturePip = pipView;
         draw.ordinal = lens ? (std::numeric_limits<unsigned>::max)() - 1 : ordinal;
@@ -243,8 +243,8 @@ bool before(ID3D11DeviceContext* context, unsigned frame, unsigned ordinal, bool
             if (mode == L"1" || mode == L"skip") {
                 try { duplicateDraw(context, mode == L"skip"); }
                 catch (...) { duplicateError("unexpected exception during duplicate draw"); }
-            } else if (mode == L"probe") {
-                try { probe::run(context, draw); }
+            } else if (mode == L"probe" || mode == L"split") {
+                try { probe::run(context, draw, mode == L"split"); }
                 catch (const std::exception& e) { probe::reset(e.what()); }
                 catch (...) { probe::reset("unexpected exception during probe"); }
             } else if (!mode.empty()) duplicateError("invalid OGSR_LENS_DUP");
