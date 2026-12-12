@@ -46,3 +46,4 @@ All rows below used Codex. Astra means GPT-6.3 Astra (`gpt-6.3-astra`, medium), 
 | Phase 1A historical coverage | Astra | Cross-checked GPU export hashes, matched child intervals to Render invocations, verified PiP wrapper containment and mapped future measurement points against the pinned optimization source. |
 | `4d776240e` | Terra medium | Implemented the historical Tracy containment audit, guide and tests. Astra checked source, reran tests and compared all eight exports with independent counts. |
 | `d883243ed` | Terra low | Added the GitHub phase tracker, evidence links, branch README entry and checkpoint update rule. Astra documented the procedure in the project instructions, preserved the major-phase cadence and checked the links. |
+| Visual research tracker | Astra | Mapped the plan to four milestones per phase, built the Markdown-to-SVG generator and checked all overall totals with every optional trial score. |

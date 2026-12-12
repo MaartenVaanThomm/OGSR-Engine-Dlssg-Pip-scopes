@@ -14,7 +14,7 @@ Fork of the OGSR engine (S.T.A.L.K.E.R. Shadow of Chernobyl, C++/DX11), based on
 
 ## Documentation
 
-- On `dx12-research`, refresh [Live progress](docs/DX12_PROGRESS.md) in the same commit as every [checkpoint](docs/DX12_CHECKPOINT.md). Update the date, evidence, phase status and next dependency, then push and verify the tracker on GitHub as described in the [research plan](docs/DX12_RESEARCH_PLAN.md#branch-and-integration-rules).
+- On `dx12-research`, refresh [Live progress](docs/DX12_PROGRESS.md) in the same commit as every [checkpoint](docs/DX12_CHECKPOINT.md). Update the date, evidence, milestone checkboxes and next dependency. Regenerate and commit `docs/renderer/progress.svg` with `python docs/renderer/progress.py`, then push and verify the tracker on GitHub as described in the [research plan](docs/DX12_RESEARCH_PLAN.md#branch-and-integration-rules).
 
 - `.github/README.md` — fork box at the top (keep it accurate), then the untouched upstream OGSR README below it.
 - `.github/PIP_DLSSG.md` — user-facing console commands, config keys, modding notes.

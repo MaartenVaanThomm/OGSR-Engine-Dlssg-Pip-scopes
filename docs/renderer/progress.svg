@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="570" viewBox="0 0 800 570">
+<title>DX12 research · 9 of 28 required milestones</title>
+<rect width="800" height="570" rx="20" fill="#0d1726"/>
+<g font-family="Segoe UI,Arial,sans-serif">
+<circle cx="97" cy="88" r="58" fill="none" stroke="#28394e" stroke-width="11" pathLength="100" stroke-dasharray="100.0000 100" transform="rotate(-90 97 88)"/>
+<circle cx="97" cy="88" r="58" fill="none" stroke="#54e1b4" stroke-width="11" pathLength="100" stroke-dasharray="32.1429 100" transform="rotate(-90 97 88)"/>
+<text x="97" y="99" text-anchor="middle" font-size="33" font-weight="700" fill="#f0f6fc">32%</text>
+<text x="193" y="62" text-anchor="start" font-size="16" font-weight="700" fill="#54e1b4">DX12   /   RESEARCH PROGRESS</text>
+<text x="193" y="103" text-anchor="start" font-size="34" font-weight="700" fill="#f0f6fc">9 of 28 milestones</text>
+<text x="193" y="134" text-anchor="start" font-size="18" font-weight="500" fill="#a9bbce">7 required phases   ·   Optional trial excluded</text>
+<path d="M32 173H768 M32 491H768" stroke="#304156"/>
+<text x="36" y="206" text-anchor="start" font-size="18" font-weight="700" fill="#54e1b4">0</text>
+<text x="89" y="206" text-anchor="start" font-size="19" font-weight="500" fill="#f0f6fc">Experiment design</text>
+<rect x="344" y="193" width="66" height="12" rx="4" fill="#54e1b4"/>
+<rect x="415" y="193" width="66" height="12" rx="4" fill="#54e1b4"/>
+<rect x="486" y="193" width="66" height="12" rx="4" fill="#54e1b4"/>
+<rect x="557" y="193" width="66" height="12" rx="4" fill="#54e1b4"/>
+<text x="684" y="206" text-anchor="end" font-size="17" font-weight="500" fill="#a9bbce">4/4</text>
+<text x="762" y="206" text-anchor="end" font-size="19" font-weight="700" fill="#54e1b4">100%</text>
+<text x="36" y="248" text-anchor="start" font-size="18" font-weight="700" fill="#79c0ff">1A</text>
+<text x="89" y="248" text-anchor="start" font-size="19" font-weight="500" fill="#f0f6fc">Profiling</text>
+<rect x="344" y="235" width="66" height="12" rx="4" fill="#79c0ff"/>
+<rect x="415" y="235" width="66" height="12" rx="4" fill="#293b52"/>
+<rect x="486" y="235" width="66" height="12" rx="4" fill="#293b52"/>
+<rect x="557" y="235" width="66" height="12" rx="4" fill="#293b52"/>
+<text x="684" y="248" text-anchor="end" font-size="17" font-weight="500" fill="#a9bbce">1/4</text>
+<text x="762" y="248" text-anchor="end" font-size="19" font-weight="700" fill="#79c0ff">25%</text>
+<text x="36" y="290" text-anchor="start" font-size="18" font-weight="700" fill="#54e1b4">1B</text>
+<text x="89" y="290" text-anchor="start" font-size="19" font-weight="500" fill="#f0f6fc">Standalone replay</text>
+<rect x="344" y="277" width="66" height="12" rx="4" fill="#54e1b4"/>
+<rect x="415" y="277" width="66" height="12" rx="4" fill="#54e1b4"/>
+<rect x="486" y="277" width="66" height="12" rx="4" fill="#54e1b4"/>
+<rect x="557" y="277" width="66" height="12" rx="4" fill="#54e1b4"/>
+<text x="684" y="290" text-anchor="end" font-size="17" font-weight="500" fill="#a9bbce">4/4</text>
+<text x="762" y="290" text-anchor="end" font-size="19" font-weight="700" fill="#54e1b4">100%</text>
+<text x="36" y="332" text-anchor="start" font-size="18" font-weight="700" fill="#a9bbce">2</text>
+<text x="89" y="332" text-anchor="start" font-size="19" font-weight="500" fill="#f0f6fc">D3D11 control</text>
+<rect x="344" y="319" width="66" height="12" rx="4" fill="#293b52"/>
+<rect x="415" y="319" width="66" height="12" rx="4" fill="#293b52"/>
+<rect x="486" y="319" width="66" height="12" rx="4" fill="#293b52"/>
+<rect x="557" y="319" width="66" height="12" rx="4" fill="#293b52"/>
+<text x="684" y="332" text-anchor="end" font-size="17" font-weight="500" fill="#a9bbce">0/4</text>
+<text x="762" y="332" text-anchor="end" font-size="19" font-weight="700" fill="#a9bbce">0%</text>
+<text x="36" y="374" text-anchor="start" font-size="18" font-weight="700" fill="#a9bbce">3</text>
+<text x="89" y="374" text-anchor="start" font-size="19" font-weight="500" fill="#f0f6fc">DX12 parity</text>
+<rect x="344" y="361" width="66" height="12" rx="4" fill="#293b52"/>
+<rect x="415" y="361" width="66" height="12" rx="4" fill="#293b52"/>
+<rect x="486" y="361" width="66" height="12" rx="4" fill="#293b52"/>
+<rect x="557" y="361" width="66" height="12" rx="4" fill="#293b52"/>
+<text x="684" y="374" text-anchor="end" font-size="17" font-weight="500" fill="#a9bbce">0/4</text>
+<text x="762" y="374" text-anchor="end" font-size="19" font-weight="700" fill="#a9bbce">0%</text>
+<text x="36" y="416" text-anchor="start" font-size="18" font-weight="700" fill="#a9bbce">4</text>
+<text x="89" y="416" text-anchor="start" font-size="19" font-weight="500" fill="#f0f6fc">GPU-driven rendering</text>
+<rect x="344" y="403" width="66" height="12" rx="4" fill="#293b52"/>
+<rect x="415" y="403" width="66" height="12" rx="4" fill="#293b52"/>
+<rect x="486" y="403" width="66" height="12" rx="4" fill="#293b52"/>
+<rect x="557" y="403" width="66" height="12" rx="4" fill="#293b52"/>
+<text x="684" y="416" text-anchor="end" font-size="17" font-weight="500" fill="#a9bbce">0/4</text>
+<text x="762" y="416" text-anchor="end" font-size="19" font-weight="700" fill="#a9bbce">0%</text>
+<text x="36" y="458" text-anchor="start" font-size="18" font-weight="700" fill="#a9bbce">5</text>
+<text x="89" y="458" text-anchor="start" font-size="19" font-weight="500" fill="#f0f6fc">Production decision</text>
+<rect x="344" y="445" width="66" height="12" rx="4" fill="#293b52"/>
+<rect x="415" y="445" width="66" height="12" rx="4" fill="#293b52"/>
+<rect x="486" y="445" width="66" height="12" rx="4" fill="#293b52"/>
+<rect x="557" y="445" width="66" height="12" rx="4" fill="#293b52"/>
+<text x="684" y="458" text-anchor="end" font-size="17" font-weight="500" fill="#a9bbce">0/4</text>
+<text x="762" y="458" text-anchor="end" font-size="19" font-weight="700" fill="#a9bbce">0%</text>
+<text x="36" y="535" text-anchor="start" font-size="18" font-weight="700" fill="#a9bbce">4B</text>
+<text x="89" y="535" text-anchor="start" font-size="19" font-weight="500" fill="#f0f6fc">In-engine trial  ·  optional</text>
+<rect x="344" y="522" width="66" height="12" rx="4" fill="#293b52"/>
+<rect x="415" y="522" width="66" height="12" rx="4" fill="#293b52"/>
+<rect x="486" y="522" width="66" height="12" rx="4" fill="#293b52"/>
+<rect x="557" y="522" width="66" height="12" rx="4" fill="#293b52"/>
+<text x="684" y="535" text-anchor="end" font-size="17" font-weight="500" fill="#a9bbce">0/4</text>
+<text x="762" y="535" text-anchor="end" font-size="19" font-weight="700" fill="#a9bbce">0%</text>
+</g></svg>

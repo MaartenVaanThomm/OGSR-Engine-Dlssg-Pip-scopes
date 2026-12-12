@@ -1,22 +1,75 @@
 # DX12 research progress
 
-**GPT-6.1 Terra and GPT-6.3 Astra (Codex)** · Updated 12 December 2026
+**Updated 12 December 2026** · [Checkpoint](DX12_CHECKPOINT.md) · [Plan](DX12_RESEARCH_PLAN.md) · [History](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commits/dx12-research/docs/DX12_PROGRESS.md)
 
-**Phase 1A is waiting for PiP baseline acceptance.** The standalone DX12 renderer passes the synthetic tests. There is no playable DX12 game build yet.
+![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
-Once the PiP owner confirms availability, reserve the game and GPU, pin the harness and run the [stationary D3D11 A/A control](DX12_CHECKPOINT.md#resume) to measure repeatability.
+**Next up · Phase 1A** — Awaiting PiP baseline acceptance. Reserve the game and GPU with the PiP owner, pin the harness and run the [stationary D3D11 A/A control](DX12_CHECKPOINT.md#resume) to measure repeatability.
 
-| Phase | Status and checked evidence |
-| --- | --- |
-| 0 — experiment | Synthetic fixture and validation complete for this profile: [offline checkpoint](DX12_CHECKPOINT.md#offline-checkpoint-at-8f8c900e8), [reviewed replay](DX12_CHECKPOINT.md#reviewed-synthetic-replay-at-ed0bb7bf3). |
-| 1A — measurement | Historical trace coverage audited; new capture and critical-path attribution remain: [coverage](DX12_CHECKPOINT.md#phase-1a-historical-coverage), [measurement guide](renderer/PHASE_1A.md). |
-| 1B — standalone | Synthetic D3D11/D3D12 replay and shader probe checked; real-scene evidence and the 1A gate remain: [fault coverage](DX12_CHECKPOINT.md#fault-coverage-and-documentation-at-59a028d0d-and-11e3f8498), [offline tool review](DX12_CHECKPOINT.md#offline-tool-review). |
-| 2 — D3D11 control | Not started; requires real captures and qualified A/A: [plan](DX12_RESEARCH_PLAN.md#2-establish-the-d3d11-control). |
-| 3 — DX12 equivalent replay | Real-scene parity not established: [plan](DX12_RESEARCH_PLAN.md#3-replay-equivalent-work-on-dx12). |
-| 4 — GPU-driven design | Not started: [plan](DX12_RESEARCH_PLAN.md#4-test-the-gpu-driven-design). |
-| 4B — in-engine trial | Optional; gated on prior evidence: [plan](DX12_RESEARCH_PLAN.md#4b-optional-in-engine-trial). |
-| 5 — production decision | Open; requires equivalent workloads and representative hardware: [plan](DX12_RESEARCH_PLAN.md#5-decide-whether-to-fund-production). |
+The standalone renderer passed synthetic tests on WARP and an RTX 3090. There is no playable DX12 game build or measured game speedup yet.
 
-**Test scope:** D3D11 and D3D12 WARP passed synthetic replay with debug layers; D3D12 also passed on an RTX 3090 (driver 617.42), including 512 repetitions and fault controls. The reviewed offline build passed 22 serial CTests; see [hardware evidence](DX12_CHECKPOINT.md#d3d12-hardware-replay-at-698bd4cc9) and [tool review](DX12_CHECKPOINT.md#offline-tool-review). These are synthetic checks, not game runs, D3D11 hardware parity or performance results.
+## How to read the chart
 
-[Detailed checkpoint](DX12_CHECKPOINT.md) · [Checkpoint history](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commits/dx12-research/docs/DX12_CHECKPOINT.md) · [Execution plan](DX12_RESEARCH_PLAN.md)
+Each required phase has four equally weighted milestones. Overall progress counts checked milestones across the seven required phases, rounded to the nearest percent. Optional phase 4B is shown separately. The percentages describe research coverage. Engineering time and production readiness follow different timelines.
+
+## Milestones
+
+### 0 · Experiment design
+
+- [x] Define the [versioned scene and image tolerances](../tools/renderer_research/fixture/README.md).
+- [x] Round-trip the fixture and [reject incompatible or incomplete inputs](DX12_CHECKPOINT.md#offline-checkpoint-at-8f8c900e8).
+- [x] Detect [draw order and history errors](DX12_CHECKPOINT.md#reviewed-synthetic-replay-at-ed0bb7bf3).
+- [x] Propose a [whole-frame performance threshold](DX12_RESEARCH_PLAN.md#5-decide-whether-to-fund-production).
+
+### 1A · Profiling
+
+- [x] [Audit historical coverage](DX12_CHECKPOINT.md#phase-1a-historical-coverage) and [map the capture points](renderer/PHASE_1A.md).
+- [ ] Qualify the stationary control and measure instrumentation overhead.
+- [ ] Capture real draw grouping, view overlap, copies and fallback rates.
+- [ ] Explain the CPU, GPU and presentation critical path and select the next experiment.
+
+### 1B · Standalone replay
+
+- [x] Validate [D3D11 and D3D12 readbacks](DX12_CHECKPOINT.md#reviewed-synthetic-replay-at-ed0bb7bf3) against the synthetic oracle.
+- [x] Report [shader compatibility and linkage failures](DX12_CHECKPOINT.md#offline-checkpoint-at-8f8c900e8).
+- [x] Exercise [debug, lifetime and rendering failure cases](DX12_CHECKPOINT.md#fault-coverage-and-documentation-at-59a028d0d-and-11e3f8498).
+- [x] Verify [repeated hardware replay](DX12_CHECKPOINT.md#d3d12-hardware-replay-at-698bd4cc9) and [record reproducible runs](DX12_CHECKPOINT.md#offline-tool-review).
+
+### 2 · D3D11 control
+
+- [ ] Snapshot an opaque family and its shadow casters.
+- [ ] Replay ordered draws with independent view selection and history.
+- [ ] Check intermediate outputs and fallback coverage across assets and scales.
+- [ ] [Compare legacy, unchanged and improved D3D11 paths](DX12_RESEARCH_PLAN.md#2-establish-the-d3d11-control).
+
+### 3 · DX12 parity
+
+- [ ] Replay real opaque and shadow or light passes.
+- [ ] Add PiP, target reuse, combine and temporal output.
+- [ ] Validate intermediate images, draw coverage and resource lifetime.
+- [ ] [Report memory stability and cold and warm pipeline costs](DX12_RESEARCH_PLAN.md#3-replay-equivalent-work-on-dx12).
+
+### 4 · GPU-driven rendering
+
+- [ ] Freeze the candidate list and CPU visibility reference.
+- [ ] Validate D3D11 compute culling.
+- [ ] Validate D3D12 indirect draws against the same reference.
+- [ ] [Compare density limits and quality across all views](DX12_RESEARCH_PLAN.md#4-test-the-gpu-driven-design).
+
+### 4B · In-engine trial
+
+- [ ] [Scope one complete scene](DX12_RESEARCH_PLAN.md#4b-optional-in-engine-trial) and approve the optional trial.
+- [ ] Implement startup selection and presentation.
+- [ ] Integrate the scene and verify visual parity and lifecycle events.
+- [ ] Measure paired runs in the engine.
+
+### 5 · Production decision
+
+- [ ] Run warmed, order-balanced workloads with noise controls.
+- [ ] Check representative hardware and document gaps.
+- [ ] Independently review equivalence, timing and variance.
+- [ ] [Record the funding decision and migration estimate](DX12_RESEARCH_PLAN.md#5-decide-whether-to-fund-production).
+
+---
+
+Tracker by GPT-6.1 Terra and GPT-6.3 Astra (Codex). [Chart generator](renderer/progress.py) · [Checkpoint procedure](DX12_RESEARCH_PLAN.md#branch-and-integration-rules)
