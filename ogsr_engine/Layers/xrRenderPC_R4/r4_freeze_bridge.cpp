@@ -3,14 +3,22 @@
 #include <exception>
 #include <limits>
 #include <string>
+#include <wrl/client.h>
 
 void __cdecl Msg(const char*, ...);
 namespace r4freeze {
 namespace {
-bool done = false, lightMode = false, capturingLight = false;
+bool done = false, lightMode = false, pipMode = false, capturingLight = false;
+unsigned selected = 0, captureCount = 1, captured = 0;
+Microsoft::WRL::ComPtr<ID3D11RenderTargetView> retainedTargets[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT];
+Microsoft::WRL::ComPtr<ID3D11DepthStencilView> retainedDepth;
 frozen::Draw draw;
 std::wstring path;
-void error(const char* reason) { done = true; Msg("R4FREEZE error %s", reason); }
+void releaseOutputs() {
+    for (auto& target : retainedTargets) target.Reset();
+    retainedDepth.Reset();
+}
+void error(const char* reason) { done = true; releaseOutputs(); Msg("R4FREEZE error %s", reason); }
 std::wstring environment(const wchar_t* name) {
     DWORD size = GetEnvironmentVariableW(name, nullptr, 0);
     if (!size) return {};
@@ -24,36 +32,68 @@ bool absolute(const std::wstring& p) {
         (p.size() >= 3 && p[0] == L'\\' && p[1] == L'\\' && p[2] != L'\\');
 }
 }
-void configure(bool valid, bool light) noexcept {
-    lightMode = light;
-    try { if (!done && frozen::enabled() && !valid) error("requires -r4_draw_capture -r4_stationary -r4_snapshot"); }
-    catch (...) { error("unexpected exception during configuration"); }
+bool number(const std::wstring& value, unsigned& result) {
+    if (value.empty()) return false;
+    result = 0;
+    for (wchar_t c : value) {
+        if (c < L'0' || c > L'9' || result > ((std::numeric_limits<unsigned>::max)() - unsigned(c - L'0')) / 10) return false;
+        result = result * 10 + unsigned(c - L'0');
+    }
+    return true;
+}
+bool sameOutputs(ID3D11DeviceContext* context) {
+    ID3D11RenderTargetView* raw[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT]{};
+    ID3D11DepthStencilView* depth = nullptr;
+    context->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, raw, &depth);
+    bool same = true;
+    for (unsigned i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i) {
+        if (!captured) retainedTargets[i].Attach(raw[i]);
+        else { if (retainedTargets[i].Get() != raw[i]) same = false; if (raw[i]) raw[i]->Release(); }
+    }
+    if (!captured) retainedDepth.Attach(depth);
+    else { if (retainedDepth.Get() != depth) same = false; if (depth) depth->Release(); }
+    return same;
+}
+void configure(bool valid, bool light, bool pip) noexcept {
+    lightMode = light; pipMode = pip;
+    try {
+        if (done || !frozen::enabled()) return;
+        if (!valid) { error("requires -r4_draw_capture -r4_stationary -r4_snapshot"); return; }
+        if (light && pip) { error("conflicting light and pip modes"); return; }
+        auto value = environment(L"OGSR_FREEZE_ORDINAL");
+        if (!light && !value.empty() && !number(value, selected)) { error("invalid ordinal"); return; }
+        SetLastError(ERROR_SUCCESS);
+        DWORD countSize = GetEnvironmentVariableW(L"OGSR_FREEZE_COUNT", nullptr, 0);
+        DWORD countError = GetLastError();
+        if (countSize || countError != ERROR_ENVVAR_NOT_FOUND) {
+            if (!number(environment(L"OGSR_FREEZE_COUNT"), captureCount) || captureCount < 1 || captureCount > 8) { error("invalid count"); return; }
+        }
+        if (light && captureCount != 1) { error("conflicting light and count"); return; }
+        if (!light && selected > (std::numeric_limits<unsigned>::max)() - (captureCount - 1)) { error("ordinal range overflow"); return; }
+        path = environment(L"OGSR_FREEZE_PATH");
+        if (!absolute(path)) error("OGSR_FREEZE_PATH must be absolute");
+    } catch (...) { error("unexpected exception during configuration"); }
 }
 void rejectLight() noexcept { if (lightMode && frozen::enabled() && !done) error("lighting draw missed or wrong issue"); }
 bool before(ID3D11DeviceContext* context, unsigned frame, unsigned ordinal, bool eligible,
     unsigned count, unsigned start, int base, bool light) noexcept {
     try {
         if (done || !frozen::enabled() || light != lightMode) return false;
-        auto value = light ? std::wstring{} : environment(L"OGSR_FREEZE_ORDINAL");
-        unsigned selected = 0;
-        for (wchar_t c : value) {
-            if (c < L'0' || c > L'9' || selected > ((std::numeric_limits<unsigned>::max)() - unsigned(c - L'0')) / 10) {
-                error("invalid ordinal"); return false;
-            }
-            selected = selected * 10 + unsigned(c - L'0');
+        if (!light) {
+            const unsigned expected = selected + captured;
+            if (ordinal < expected) return false;
+            if (ordinal > expected) { error("ordinal gap"); return false; }
         }
-        if (!light && ordinal != selected) return false;
-        done = true;
         if (!eligible) { error("selected draw is not eligible or stationary snapshot is disabled"); return false; }
-        path = environment(L"OGSR_FREEZE_PATH");
-        if (!absolute(path)) { error("OGSR_FREEZE_PATH must be absolute"); return false; }
-        DWORD attributes = GetFileAttributesW(path.c_str());
+        const std::wstring output = captured ? path + L"." + std::to_wstring(captured) : path;
+        DWORD attributes = GetFileAttributesW(output.c_str());
         if (attributes != INVALID_FILE_ATTRIBUTES || (GetLastError() != ERROR_FILE_NOT_FOUND && GetLastError() != ERROR_PATH_NOT_FOUND)) {
             error("output path already exists or cannot be checked"); return false;
         }
+        if (captureCount > 1 && !sameOutputs(context)) { error("output attachments changed"); return false; }
         std::string reason;
         if (!frozen::capture(context, count, start, base, draw, reason)) { error(reason.c_str()); return false; }
-        draw.frame = frame; draw.view = 1; draw.ordinal = ordinal;
+        draw.frame = frame; draw.view = pipMode ? 0 : 1; draw.ordinal = ordinal;
         capturingLight = light;
         return true;
     } catch (const std::exception& e) { error(e.what()); }
@@ -63,21 +103,24 @@ bool before(ID3D11DeviceContext* context, unsigned frame, unsigned ordinal, bool
 void after(ID3D11DeviceContext* context) noexcept {
     struct DrawReset { ~DrawReset() { draw = {}; } } reset;
     bool reserved = false;
+    std::wstring output;
     try {
+        output = captured ? path + L"." + std::to_wstring(captured) : path;
         std::string reason;
         if (!frozen::after(context, draw, reason)) { error(reason.c_str()); return; }
-        HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        HANDLE file = CreateFileW(output.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (file == INVALID_HANDLE_VALUE) { error("cannot create new output file"); return; }
         CloseHandle(file); reserved = true;
-        frozen::write(path.c_str(), draw);
+        frozen::write(output.c_str(), draw);
         if (capturingLight) Msg("R4LIGHT begin %u", draw.frame);
         Msg("R4FREEZE ok %u %u %u %d %u %u", draw.frame, draw.view, draw.ordinal, draw.base, draw.start, draw.count);
         if (capturingLight) Msg("R4LIGHT end %u", draw.frame);
-    } catch (const std::exception& e) { if (reserved) DeleteFileW(path.c_str()); error(e.what()); }
-      catch (...) { if (reserved) DeleteFileW(path.c_str()); error("unexpected exception during write"); }
+        if (++captured == captureCount) { done = true; releaseOutputs(); }
+    } catch (const std::exception& e) { if (reserved) DeleteFileW(output.c_str()); error(e.what()); }
+      catch (...) { if (reserved) DeleteFileW(output.c_str()); error("unexpected exception during write"); }
 }
 void finish() noexcept {
-    try { if (!done && frozen::enabled()) error(lightMode ? "lighting draw was not captured" : "selected ordinal was not captured"); }
+    try { if (!done && frozen::enabled()) error(lightMode ? "lighting draw was not captured" : "selected ordinal range was not captured"); }
     catch (...) { error("unexpected exception during finalization"); }
 }
 }
