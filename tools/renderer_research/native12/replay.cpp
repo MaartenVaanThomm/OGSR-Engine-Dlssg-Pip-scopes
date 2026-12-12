@@ -101,7 +101,8 @@ ComPtr<ID3DBlob> shader(const char *src, const char *entry, const char *profile)
     ck(h, "D3DCompile");
     return b;
 }
-void run(const renderer_replay::Scene &scene, bool warp, unsigned repeat) {
+enum class Fault { none, execute_skipped, alias_pip };
+void run(const renderer_replay::Scene &scene, bool warp, unsigned repeat, Fault fault) {
     ComPtr<ID3D12Debug> debug;
     ck(D3D12GetDebugInterface(IID_PPV_ARGS(&debug)), "required debug layer (install Graphics Tools)");
     debug->EnableDebugLayer();
@@ -194,6 +195,9 @@ void run(const renderer_replay::Scene &scene, bool warp, unsigned repeat) {
         t[i].readback =
             makebuffer(d.Get(), t[i].bytes, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST);
     }
+    // Preserve a separate post-PiP copy: the per-pass copy alone cannot prove main survived.
+    auto main_after_pip = makebuffer(d.Get(), t[0].bytes, D3D12_HEAP_TYPE_READBACK,
+                                     D3D12_RESOURCE_STATE_COPY_DEST);
     d->CreateRenderTargetView(t[0].texture.Get(), nullptr, rtv);
     d->CreateRenderTargetView(t[1].texture.Get(), nullptr, piprtv);
     d->CreateRenderTargetView(t[2].texture.Get(), nullptr, idtv);
@@ -277,7 +281,7 @@ void run(const renderer_replay::Scene &scene, bool warp, unsigned repeat) {
                     (!shadow && (pass.id_target != "main_id" ||
                                  (pass.color_target != "main_color" && pass.color_target != "pip_color"))))
                     throw std::runtime_error("unsupported pass targets");
-                const int color_index = pass.color_target == "pip_color" ? 1 : 0;
+                const int color_index = pass.color_target == "pip_color" && fault != Fault::alias_pip ? 1 : 0;
                 const auto color_rtv = color_index == 1 ? piprtv : rtv;
                 const int indices[] = {color_index, 2, 3};
                 if (!first) {
@@ -317,7 +321,8 @@ void run(const renderer_replay::Scene &scene, bool warp, unsigned repeat) {
                         if (iteration == 0)
                             std::printf("frame %u pass %zu skip draw %u: %s\n", frame.number, pi,
                                         draw.identity, draw.fallback_reason.c_str());
-                        continue;
+                        if (fault != Fault::execute_skipped || pass.kind != renderer_validation::Pass::main)
+                            continue;
                     }
                     l->SetGraphicsRoot32BitConstants(0, 16, draw.current.data(), 0);
                     l->SetGraphicsRoot32BitConstants(0, 16, pass.view.data(), 16);
@@ -338,6 +343,17 @@ void run(const renderer_replay::Scene &scene, bool warp, unsigned repeat) {
                     dst.pResource = t[i].readback.Get();
                     dst.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
                     dst.PlacedFootprint = t[i].fp;
+                    l->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+                }
+                if (pass.kind == renderer_validation::Pass::pip) {
+                    barrier(l.Get(), t[0], D3D12_RESOURCE_STATE_COPY_SOURCE);
+                    D3D12_TEXTURE_COPY_LOCATION src{};
+                    src.pResource = t[0].texture.Get();
+                    src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+                    D3D12_TEXTURE_COPY_LOCATION dst{};
+                    dst.pResource = main_after_pip.Get();
+                    dst.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+                    dst.PlacedFootprint = t[0].fp;
                     l->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
                 }
                 ck(l->Close(), "close list");
@@ -366,6 +382,25 @@ void run(const renderer_replay::Scene &scene, bool warp, unsigned repeat) {
                         }
                     t[i].readback->Unmap(0, &empty);
                 }
+                if (pass.kind == renderer_validation::Pass::pip) {
+                    D3D12_RANGE read{0, static_cast<SIZE_T>(t[0].bytes)};
+                    ck(main_after_pip->Map(0, &read, &ptr), "map main after PiP");
+                    const auto *bytes = static_cast<const unsigned char *>(ptr) + t[0].fp.Offset;
+                    const auto &main_pixels = result.passes[1].image.pixels;
+                    bool mismatch = false;
+                    for (unsigned y = 0; y < scene.height && !mismatch; ++y)
+                        for (unsigned x = 0; x < scene.width; ++x) {
+                            const auto *pixel = bytes + static_cast<size_t>(y) * t[0].fp.Footprint.RowPitch + x * 4;
+                            if (std::memcmp(pixel, main_pixels[static_cast<size_t>(y) * scene.width + x].color.data(), 4)) {
+                                std::fprintf(stderr, "iteration %u frame %u: main color lost after PiP at pixel (%u,%u)\n", iteration, frame.number, x, y);
+                                mismatch = true;
+                                break;
+                            }
+                        }
+                    main_after_pip->Unmap(0, &empty);
+                    if (mismatch)
+                        throw std::runtime_error("main color lost after PiP");
+                }
             }
             auto errors = renderer_validation::compare(result);
             if (!errors.empty()) {
@@ -384,7 +419,15 @@ int main(int argc, char **argv) {
         std::string path;
         bool warp = true, mode = false;
         unsigned repeat = 1;
+        Fault fault = Fault::none;
         for (int i = 1; i < argc; ++i) {
+#ifdef NATIVE12_REPLAY_TEST_FAULTS
+            if (!std::strcmp(argv[i], "--test-execute-skipped") && fault == Fault::none)
+                fault = Fault::execute_skipped;
+            else if (!std::strcmp(argv[i], "--test-alias-pip") && fault == Fault::none)
+                fault = Fault::alias_pip;
+            else
+#endif
             if (!std::strcmp(argv[i], "--fixture") && i + 1 < argc)
                 path = argv[++i];
             else if ((!std::strcmp(argv[i], "--warp") || !std::strcmp(argv[i], "--hardware")) && !mode) {
@@ -408,7 +451,7 @@ int main(int argc, char **argv) {
             throw std::runtime_error("cannot open fixture");
         auto fixture = renderer_fixture::read(input);
         auto scene = renderer_replay::decode(fixture);
-        run(scene, warp, repeat);
+        run(scene, warp, repeat, fault);
         return 0;
     } catch (const std::exception &e) {
         std::fprintf(stderr, "FAIL: %s\n", e.what());

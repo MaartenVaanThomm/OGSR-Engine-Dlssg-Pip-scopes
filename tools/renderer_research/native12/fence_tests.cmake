@@ -42,4 +42,3 @@ foreach(case IN ITEMS signal event timeout wait_failed sentinel reason)
         "-DFENCE_EXE=$<TARGET_FILE:native12_fence_tests>" "-DFENCE_CASE=${case}"
         -P "${CMAKE_CURRENT_LIST_FILE}")
 endforeach()
-
