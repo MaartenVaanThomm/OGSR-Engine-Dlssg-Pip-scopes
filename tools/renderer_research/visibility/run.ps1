@@ -50,17 +50,16 @@ foreach ($case in 'synthetic', 'swapped', 'L064', 'L0192', 'L0319') {
         throw 'Input identity mismatch'
     }
     $report | Set-Content "$dir/$case.json"
-    if ($case -eq 'swapped') { continue }
     foreach ($view in 'pip','main') {
         $v = $data.$view
         [pscustomobject]@{
             run=$case; frame=$data.frame; view=$view; leaves=$data.leaves; visible=$v.visible
             slots=$v.slots; selected=$v.selected; fallback=$v.fallback; extra=$v.extra
-            exceptions=($v.exceptions | ConvertTo-Json -Compress -AsArray)
+            exceptions=if ($null -ne $v.slots) { ConvertTo-Json -InputObject $v.exceptions -Compress }
             routes_sha256=$v.routes_sha256; geometry_sha256=$before; mask_sha256=$data.mask_sha256
             log_sha256=(Get-Sha256 $diagnostics); exe_sha256=$identity[0]
             cull_sha256=$identity[1]; bins_sha256=$identity[2]
-        } | Export-Csv "$dir/results.csv" -NoTypeInformation -Append
+        } | Export-Csv "$dir/results.csv" -Append
     }
 }
 $after = @($exePath, $shader, "$PSScriptRoot/bins.hlsli") | ForEach-Object { Get-Sha256 $_ }

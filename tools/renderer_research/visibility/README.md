@@ -22,7 +22,7 @@ ctest --test-dir $build -C Release -R 'visibility_geometry_test|overlap_python_t
 ~~~
 
 Accept only a completed series with five successful processes, validated
-reports and eight rows in results.csv. Discard partial exports. Check the
+reports and ten rows in results.csv. Discard partial exports. Check the
 adapter and debug messages in each log. The runner records code and input
 hashes and the checker pins all three files of each game capture against
 the [frozen manifest](../../../docs/renderer/evidence/2026-12-12-visibility.csv).
