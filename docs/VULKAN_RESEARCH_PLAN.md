@@ -54,6 +54,12 @@ Use up to three Codex workers plus the lead, with a fresh reviewer reusing a fre
 
 First synchronization point is one fixture hash, accepted reference output, manifest example and tolerance table. Review the integrated revision at every phase boundary. Record contributor models, findings and rechecks. Do not start a parallel implementation of a missing shared component while DX12 owns it.
 
+## Dedicated local game install
+
+Phase 0 provisions `E:/Gry/OGSR-GA-vulkan-research` exclusively for this branch from a verified clean GA source. Use independent copies, with no hard links or junctions to other installs. Verify free space first. Keep binaries, gamedata, mods, profiles, saves, logs and shader caches private to this install. Check the resolved fsgame paths and content hashes before the first launch.
+
+The lead and every worker must pass this root explicitly to staging, launch and cleanup scripts, including R4 control runs. Reject defaults or paths that resolve outside the dedicated install for game writes. Never run from or modify the original GA, DX12 or optimization installs. Reuse their evidence read-only. If the private install is unavailable, stop live testing and continue offline work.
+
 ## Test discipline and decision thresholds
 
 - Every operator reads `C:/Users/kpawe/.t3/projects/t3-setup/test-lock/README.md`. The lead runs live tests by default. Every game, GPU, WARP, adapter probe, GPU CTest, benchmark or focus test uses the same PowerShell 7 wrapper. Check for surviving games, runners and capture tools inside the block. Run synchronously, check exit codes, wait for children, restore files and verify hashes in finally before releasing. Hold one lock for a paired series. Never nest locks or bypass a busy holder. Build, run CPU-only tests and analyze offline outside the lock. Avoid concurrent builds during timing.
