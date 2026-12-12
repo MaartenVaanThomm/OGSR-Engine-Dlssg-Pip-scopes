@@ -56,6 +56,8 @@ GPT-6.1 Terra (Codex) implemented paired queries (`e852910a8` in the research ch
 
 ## Stationary draw capture
 
+The recorded replay used LF after each line and CRLF after the final quit command. Git normalized the stored file to LF (SHA-256 `EDFFA3E351416A691490D3966E6710C15DF653581E0268CB84BD2DB97D82B31A`). Restore the original endings for a byte-identical input.
+
 Copy [r4_static.imr](../tools/renderer_research/adapter_test/r4_static.imr) to the disposable profile under `_appdata_/immersion_replay`. Use the same save as above. Launch the Release x64 game with these arguments in a separate run. Timing capture and draw capture conflict because serializing the draw log perturbs timing.
 
 ```text
