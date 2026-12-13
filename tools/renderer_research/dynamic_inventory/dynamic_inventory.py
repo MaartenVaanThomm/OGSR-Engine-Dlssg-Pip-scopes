@@ -5,6 +5,15 @@ in the R4DRAW dynamic scopes.  DYNINV cast rows must cover, in per-view
 cascade/ordinal order, every ``missing`` R4CAST fallback whose R4CASTMISS
 cause has bit 1 (outside any leaf).  Geometry is cross-checked against
 R4CASTMISS and the LEVELINV cast tail.  No graphics API is involved.
+
+Matrix validation is opt-in.  By default the exact DYNINV comparison is
+preserved and old logs without DYNMAT records still pass.  With
+``--require-matrices`` every DYNINV entry must have exactly one aligned
+DYNMAT entry with finite words, a matching FNV-1a fingerprint, translations
+agreeing with the rounded DYNINV text, and the canonical affine last
+column.  ``--matrix-tolerances FILE`` additionally bounds pair differences
+in translation, basis, and LOD; identity, counts, geometry, material, pass,
+ranges, ordinals, and order stay exact.
 """
 import argparse
 import hashlib
@@ -26,6 +35,11 @@ CAST_LISTS = [('pip', 0), ('pip', 1), ('pip', 2),
 TAGS = ('R4DRAW', 'R4CAST', 'LEVELINV', 'R4CASTMISS', 'DYNINV')
 HEX8 = re.compile(r'^[0-9a-f]{8}$')
 MODEL_MAX = 63  # r4dyninv::kModelChars (64) minus the terminating NUL
+MATRIX_TOLERANCE_KEYS = ('translation_m', 'basis_abs', 'lod_abs')
+BASIS_INDICES = (0, 1, 2, 4, 5, 6, 8, 9, 10)
+TRANSLATION_INDICES = (12, 13, 14)
+AFFINE_INDICES = (3, 7, 11, 15)
+AFFINE_WORDS = {3: 0x00000000, 7: 0x00000000, 11: 0x00000000, 15: 0x3F800000}
 
 
 def digest(entries):
@@ -39,6 +53,48 @@ def fnv1a(text):
     for byte in text.encode('utf-8'):
         value = ((value ^ byte) * 16777619) & MAX_U32
     return value
+
+
+def fnv1a_bytes(data):
+    value = 2166136261
+    for byte in data:
+        value = ((value ^ byte) * 16777619) & MAX_U32
+    return value
+
+
+def matrix_fingerprint(words):
+    """FNV-1a 32-bit over the 16 uint32 words as float32 LE bytes."""
+    return fnv1a_bytes(struct.pack('<16I', *words))
+
+
+def matrix_floats(words):
+    return list(struct.unpack('<16f', struct.pack('<16I', *words)))
+
+
+def validate_matrix_tolerances(value):
+    if not isinstance(value, dict):
+        raise ValueError('matrix tolerances must be a JSON object')
+    keys = set(value)
+    required = set(MATRIX_TOLERANCE_KEYS)
+    if keys != required:
+        raise ValueError('matrix tolerances must have exactly the keys '
+                         + ', '.join(MATRIX_TOLERANCE_KEYS)
+                         + f'; got {sorted(keys)}')
+    out = {}
+    for key in MATRIX_TOLERANCE_KEYS:
+        item = value[key]
+        if isinstance(item, bool) or not isinstance(item, (int, float)):
+            raise ValueError(f'matrix tolerance {key} must be a number')
+        item = float(item)
+        if not math.isfinite(item) or item < 0:
+            raise ValueError(f'matrix tolerance {key} must be finite and nonnegative')
+        out[key] = item
+    return out
+
+
+def load_matrix_tolerances(path):
+    with Path(path).open(encoding='utf-8') as stream_file:
+        return validate_matrix_tolerances(json.load(stream_file))
 
 
 def num(token, line_no):
@@ -410,6 +466,98 @@ def parse_dyninv(cur, frame, kind):
     return rows
 
 
+def parse_dynmat(lines):
+    """Parse DYNMAT rows in file order, separately for draw and cast."""
+    draw, cast = [], []
+    for line_no, line in enumerate(lines, 1):
+        match = re.search(r'\bDYNMAT\b', line)
+        if not match:
+            continue
+        tokens = line[match.start():].split()
+        if len(tokens) > 1 and tokens[1] == 'error':
+            raise ValueError(f'line {line_no}: DYNMAT error record')
+        if len(tokens) < 3 or tokens[1] not in ('draw', 'cast'):
+            raise ValueError(f'line {line_no}: malformed DYNMAT record')
+        kind = tokens[1]
+        if kind == 'draw':
+            if len(tokens) < 5 or tokens[2] not in ('pip', 'main'):
+                raise ValueError(f'line {line_no}: malformed DYNMAT draw record')
+            view, cascade = tokens[2], 0
+            ordinal = num(tokens[3], line_no)
+            payload = tokens[4:]
+        else:
+            if len(tokens) < 6 or tokens[2] not in ('pip', 'main'):
+                raise ValueError(f'line {line_no}: malformed DYNMAT cast record')
+            view = tokens[2]
+            cascade = num(tokens[3], line_no)
+            if cascade > 2:
+                raise ValueError(f'line {line_no}: DYNMAT cast cascade out of bounds')
+            ordinal = num(tokens[4], line_no)
+            payload = tokens[5:]
+        if payload == ['unknown']:
+            words = None
+        elif len(payload) == 16 and all(HEX8.match(tok) for tok in payload):
+            words = [int(tok, 16) for tok in payload]
+        else:
+            raise ValueError(f'line {line_no}: malformed DYNMAT matrix payload')
+        rec = {'kind': kind, 'view': view, 'cascade': cascade,
+               'ordinal': ordinal, 'words': words, 'line': line_no}
+        (draw if kind == 'draw' else cast).append(rec)
+    return draw, cast
+
+
+def validate_matrices(dyn_draw, dyn_cast, mat_draw, mat_cast):
+    """Fail closed unless DYNMAT aligns with and verifies against DYNINV."""
+    for kind, dyn_rows, mat_rows in (('draw', dyn_draw, mat_draw),
+                                     ('cast', dyn_cast, mat_cast)):
+        dyn_keys = [(r['view'], r['cascade'], r['ordinal']) if kind == 'cast'
+                    else (r['view'], r['ordinal']) for r in dyn_rows]
+        mat_keys = [(r['view'], r['cascade'], r['ordinal']) if kind == 'cast'
+                    else (r['view'], r['ordinal']) for r in mat_rows]
+        if mat_keys != dyn_keys:
+            raise ValueError(f'DYNMAT {kind} records do not align one-to-one '
+                             'with DYNINV records in order')
+        for rec, mat in zip(dyn_rows, mat_rows):
+            where = f'DYNMAT {kind} {rec["view"]} {rec["ordinal"]}'
+            if kind == 'cast':
+                where = f'DYNMAT cast {rec["view"]} {rec["cascade"]} {rec["ordinal"]}'
+            if mat['words'] is None:
+                raise ValueError(f'line {mat["line"]}: {where} matrix unavailable '
+                                 '(unknown) but matrices are required')
+            words = mat['words']
+            floats = matrix_floats(words)
+            if not all(math.isfinite(value) for value in floats):
+                raise ValueError(f'line {mat["line"]}: {where} has a nonfinite word')
+            for index in AFFINE_INDICES:
+                if words[index] != AFFINE_WORDS[index]:
+                    raise ValueError(f'line {mat["line"]}: {where} affine word '
+                                     f'[{index}] is {words[index]:08x}, '
+                                     f'expected {AFFINE_WORDS[index]:08x}')
+            if rec['xfp'] == 'unknown':
+                raise ValueError(f'line {rec["line"]}: DYNINV {kind} fingerprint '
+                                 'unknown but a matrix is present')
+            if matrix_fingerprint(words) != int(rec['xfp'], 16):
+                raise ValueError(f'line {mat["line"]}: {where} fingerprint does '
+                                 'not match the DYNINV xfp')
+            for offset, index in enumerate(TRANSLATION_INDICES):
+                if round(floats[index], 3) != rec['trans'][offset]:
+                    raise ValueError(f'line {mat["line"]}: {where} translation '
+                                     f'[{index}] {floats[index]!r} does not agree '
+                                     'with the rounded DYNINV text')
+            rec['matrixWords'] = list(words)
+            rec['matrixFloats'] = floats
+
+
+def require_full_evidence(dyn_draw, dyn_cast):
+    for rec in list(dyn_draw) + list(dyn_cast):
+        if rec['object'] == 'unknown' or rec['object'] == UNKNOWN_U32:
+            raise ValueError(f'line {rec["line"]}: matrix tolerances require a '
+                             'known gameplay object id')
+        if rec['digest'] == 'unknown' or rec['model'] == 'unknown':
+            raise ValueError(f'line {rec["line"]}: matrix tolerances require a '
+                             'known model digest')
+
+
 def identity_entry(rec):
     # Literal unknowns stay literal; the model digest token is the canonical
     # model identity (the printed name may be truncated at 63 chars).
@@ -443,7 +591,11 @@ def section(records_list):
     }
 
 
-def analyze(lines):
+def analyze(lines, require_matrices=False, matrix_tolerances=None):
+    if matrix_tolerances is not None:
+        matrix_tolerances = validate_matrix_tolerances(matrix_tolerances)
+        require_matrices = True
+    lines = list(lines)
     rows_all = list(records(lines))
     if not rows_all:
         raise ValueError('no R4DRAW/R4CAST/LEVELINV/DYNINV records found')
@@ -489,6 +641,12 @@ def analyze(lines):
             raise ValueError(f"line {rec['line']}: LEVELINV cast range for a "
                              'R4CASTMISS bit-1 row must be unk')
 
+    if require_matrices:
+        mat_draw, mat_cast = parse_dynmat(lines)
+        validate_matrices(dyn_draw, dyn_cast, mat_draw, mat_cast)
+    if matrix_tolerances is not None:
+        require_full_evidence(dyn_draw, dyn_cast)
+
     draw_sections = {}
     for view in ('pip', 'main'):
         draw_sections[view] = section([[r for r in dyn_draw if r['view'] == view]])
@@ -498,7 +656,7 @@ def analyze(lines):
                          if r['view'] == view and r['cascade'] == cascade]])
         part['view'], part['cascade'] = view, cascade
         cast_sections.append(part)
-    return {
+    result = {
         'frame': frame,
         'draw': section([dyn_draw]),
         'cast': section([dyn_cast]),
@@ -508,28 +666,175 @@ def analyze(lines):
                      'bit1': len(bit1),
                      'without_bit1': len(miss_rows) - len(bit1)},
     }
+    if require_matrices:
+        def matrix_entry(rec):
+            return {'view': rec['view'], 'cascade': rec['cascade'],
+                    'ordinal': rec['ordinal'], 'object': rec['object'],
+                    'lodBits': rec['lodBits'], 'words': rec['matrixWords']}
+        result['matrices'] = {
+            'draw': [matrix_entry(r) for r in dyn_draw],
+            'cast': [matrix_entry(r) for r in dyn_cast],
+        }
+        if matrix_tolerances is not None:
+            result['matrix_tolerances'] = dict(matrix_tolerances)
+    return result
 
 
-def compare(left, right):
+def _lod_float(bits):
+    return struct.unpack('<f', struct.pack('<I', int(bits, 16)))[0]
+
+
+def _slot_key(entry, kind):
+    if kind == 'draw':
+        return ('draw', entry['view'], None)
+    return ('cast', entry['view'], entry['cascade'])
+
+
+def compare_matrices(left, right, matrix_tolerances):
+    """Bounded numeric comparison of strict per-entry matrices.
+
+    Returns a report with full maxima, the count of entries exceeding a
+    tolerance, and per-slot worst entries (by ordinal and gameplay object).
+    """
+    tolerances = validate_matrix_tolerances(matrix_tolerances)
+    left_mats = left.get('matrices')
+    right_mats = right.get('matrices')
+    if left_mats is None or right_mats is None:
+        raise ValueError('matrix comparison requires matrices in both results')
+    slots = {}
+    order = []
+    overall = {key: 0.0 for key in MATRIX_TOLERANCE_KEYS}
+    exceeding = 0
+    any_difference = 0
+    affine_differences = 0
+    misaligned = False
+
+    def slot_for(key, kind, view, cascade):
+        if key not in slots:
+            name = f'{kind} {view}' if kind == 'draw' else f'cast {view} {cascade}'
+            slots[key] = {
+                'slot': name, 'kind': kind, 'view': view,
+                'cascade': cascade, 'count': 0,
+                'differing_entries': 0, 'entries_with_any_difference': 0,
+                'maxima': {k: 0.0 for k in MATRIX_TOLERANCE_KEYS},
+                'worst': {},
+            }
+            order.append(key)
+        return slots[key]
+
+    for kind in ('draw', 'cast'):
+        left_rows = left_mats.get(kind, [])
+        right_rows = right_mats.get(kind, [])
+        if len(left_rows) != len(right_rows):
+            misaligned = True
+            continue
+        for a, b in zip(left_rows, right_rows):
+            key = _slot_key(a, kind)
+            slot = slot_for(key, kind, a['view'], a.get('cascade'))
+            slot['count'] += 1
+            if (a['view'], a.get('cascade'), a['ordinal'], a.get('object')) != \
+                    (b['view'], b.get('cascade'), b['ordinal'], b.get('object')):
+                misaligned = True
+            fa, fb = matrix_floats(a['words']), matrix_floats(b['words'])
+            metrics = {
+                'translation_m': math.sqrt(sum(
+                    (fa[i] - fb[i]) ** 2 for i in TRANSLATION_INDICES)),
+                'basis_abs': max((abs(fa[i] - fb[i]) for i in BASIS_INDICES),
+                                 default=0.0),
+                'lod_abs': abs(_lod_float(a['lodBits']) - _lod_float(b['lodBits'])),
+            }
+            differs = (a['words'] != b['words']
+                       or a['lodBits'] != b['lodBits'])
+            exceeds = any(metrics[k] > tolerances[k]
+                          for k in MATRIX_TOLERANCE_KEYS)
+            affine_differs = any(a['words'][i] != b['words'][i]
+                                 for i in AFFINE_INDICES)
+            if differs:
+                any_difference += 1
+                slot['entries_with_any_difference'] += 1
+            if exceeds:
+                exceeding += 1
+                slot['differing_entries'] += 1
+            if affine_differs:
+                affine_differences += 1
+            for metric, value in metrics.items():
+                if value > overall[metric]:
+                    overall[metric] = value
+                if value > slot['maxima'][metric]:
+                    slot['maxima'][metric] = value
+                worst = slot['worst'].get(metric)
+                if worst is None or value > worst['value']:
+                    slot['worst'][metric] = {
+                        'value': value, 'ordinal': a['ordinal'],
+                        'object': a.get('object'),
+                    }
+    per_slot = []
+    for key in order:
+        slot = slots[key]
+        for metric in MATRIX_TOLERANCE_KEYS:
+            slot['worst'].setdefault(metric, {
+                'value': 0.0, 'ordinal': None, 'object': None})
+        slot['worst_object'] = {
+            metric: {'ordinal': slot['worst'][metric]['ordinal'],
+                     'object': slot['worst'][metric]['object']}
+            for metric in MATRIX_TOLERANCE_KEYS}
+        per_slot.append(slot)
+    return {
+        'tolerances': tolerances,
+        'maxima': overall,
+        'differing_entry_count': exceeding,
+        'entries_with_any_difference': any_difference,
+        'affine_difference_count': affine_differences,
+        'exceeds_tolerances': exceeding > 0,
+        'misaligned': misaligned,
+        'per_slot': per_slot,
+    }
+
+
+def compare(left, right, matrix_tolerances=None):
+    if matrix_tolerances is not None:
+        matrix_tolerances = validate_matrix_tolerances(matrix_tolerances)
     diffs = []
     if left.get('frame') != right.get('frame'):
         diffs.append('frame differs')
+    # With matrix tolerances the numeric transform fields are judged by the
+    # bounded matrix comparison below, not by exact transform digests.
+    # Identity, counts, unknowns, order, and every non-numeric field stay exact.
+    keys = ('count', 'identity_sha256') if matrix_tolerances is not None \
+        else ('count', 'identity_sha256', 'transform_sha256')
     for name in ('draw', 'cast'):
-        for key in ('count', 'identity_sha256', 'transform_sha256'):
+        for key in keys:
             if left[name][key] != right[name][key]:
                 diffs.append(f'{name} {key} differs')
         if left[name]['unknowns'] != right[name]['unknowns']:
             diffs.append(f'{name} unknown identity counts differ')
     for view in ('pip', 'main'):
-        for key in ('count', 'identity_sha256', 'transform_sha256'):
+        for key in keys:
             if left['draw_views'][view][key] != right['draw_views'][view][key]:
                 diffs.append(f'draw {view} {key} differs')
     for a, b in zip(left['cast_cascades'], right['cast_cascades']):
-        for key in ('count', 'identity_sha256', 'transform_sha256'):
+        for key in keys:
             if a[key] != b[key]:
                 diffs.append(f"cast {a['view']} {a['cascade']} {key} differs")
     if left.get('castmiss') != right.get('castmiss'):
         diffs.append('castmiss counts differ')
+    if matrix_tolerances is not None:
+        if left.get('matrices') is None or right.get('matrices') is None:
+            diffs.append('matrix tolerances require matrices in both logs')
+        else:
+            report = compare_matrices(left, right, matrix_tolerances)
+            if report['misaligned']:
+                diffs.append('matrix entries do not align in order, ordinal, '
+                             'or object')
+            if report['affine_difference_count']:
+                diffs.append('matrix affine last column [3,7,11,15] differs '
+                             f"in {report['affine_difference_count']} entries")
+            for key in MATRIX_TOLERANCE_KEYS:
+                if report['maxima'][key] > matrix_tolerances[key]:
+                    diffs.append(
+                        f'matrix {key} maximum {report["maxima"][key]!r} exceeds '
+                        f'tolerance {matrix_tolerances[key]!r} '
+                        f'({report["differing_entry_count"]} differing entries)')
     return diffs
 
 
@@ -540,17 +845,32 @@ def main(argv=None):
                         help='optional second log; fail on any difference')
     parser.add_argument('--output', type=Path, default=None,
                         help='also write the JSON report to this file')
+    parser.add_argument('--require-matrices', action='store_true',
+                        help='require one aligned, verified DYNMAT matrix '
+                             'per DYNINV entry; fail closed when missing')
+    parser.add_argument('--matrix-tolerances', type=Path, default=None,
+                        help='JSON file with translation_m, basis_abs, lod_abs; '
+                             'implies --require-matrices and bounds pair '
+                             'numeric differences instead of exact matching')
     args = parser.parse_args(argv)
     try:
+        tolerances = load_matrix_tolerances(args.matrix_tolerances) \
+            if args.matrix_tolerances is not None else None
         with args.log.open(encoding='utf-8') as stream_file:
-            result = analyze(stream_file)
+            result = analyze(stream_file, require_matrices=args.require_matrices,
+                             matrix_tolerances=tolerances)
         report = result
         if args.pair is not None:
             with args.pair.open(encoding='utf-8') as stream_file:
-                other = analyze(stream_file)
-            diffs = compare(result, other)
+                other = analyze(stream_file,
+                                require_matrices=args.require_matrices,
+                                matrix_tolerances=tolerances)
+            diffs = compare(result, other, matrix_tolerances=tolerances)
             report = {'match': not diffs, 'differences': diffs,
                       'first': result, 'second': other}
+            if tolerances is not None:
+                report['matrix_comparison'] = compare_matrices(
+                    result, other, tolerances)
     except (OSError, UnicodeError, ValueError) as error:
         print(f'error: {error}', file=sys.stderr)
         return 1

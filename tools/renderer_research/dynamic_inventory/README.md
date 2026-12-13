@@ -14,6 +14,15 @@ python -B -m unittest discover -s tools/renderer_research/dynamic_inventory
 
 Single mode prints a JSON summary and exits nonzero with the error on stderr otherwise. Pair mode prints a JSON report (`match`, `differences`, `first`, `second`) and exits nonzero on any difference; `--output` also writes that report to a file. The two logs must be the same frame.
 
+Matrix validation is opt-in and off by default, so old logs without `DYNMAT` records keep the exact behaviour above:
+
+```text
+python -B tools/renderer_research/dynamic_inventory/dynamic_inventory.py <xray.log> --require-matrices
+python -B tools/renderer_research/dynamic_inventory/dynamic_inventory.py <a.log> <b.log> --matrix-tolerances tolerances.json
+```
+
+No tolerances file and no tolerance defaults are provided by this tool; a tolerances file is supplied by the operator and must contain `translation_m`, `basis_abs`, and `lod_abs`.
+
 ## Coverage rules
 
 - `DYNINV draw` records must cover every `dynamic` fallback in the `R4DRAW` dynamic scopes (`pip`, then `main`), in submitted order, with ordinals matching the scope record index. Extra, duplicate, missing, or reordered records are rejected.
@@ -33,4 +42,13 @@ Pair comparison reports counts and digests separately so a diagnosis can tell id
 
 Verified privately (not committed, read in place) against the N0 `capture-s` and `capture-t` logs: each passes single validation with 169 dynamic draw records, 510 dynamic cast records, and 510 bit-1 `R4CASTMISS` rows; the S/S self-pair matches; the S/T pair correctly fails with matching identity digests and differing transform digests (LOD bits, fingerprints, and translations), which isolates the difference to transforms. In both captures every material and object slot is the literal `unknown` (169 draw, 510 cast), quantified in the summary; newer captures may carry integer gameplay object ids, which the same literal-preserving comparison handles.
 
-Limitations: exactly one frame per log, with one `R4DRAW`, `LEVELINV draw`, `DYNINV draw`, `R4CAST`, `LEVELINV cast`, `R4CASTMISS`, and `DYNINV cast` block. Draw-side dynamic geometry has no `LEVELINV` counterpart (dynamic scopes have no inventory rows), so it is bound-checked internally and compared across a pair; cast geometry is cross-checked in-log. Buffer and shader correctness inside `LEVELINV` remains the level inventory tool's job.
+## Matrix validation (`DYNMAT`, opt-in)
+
+The paired producer records are `DYNMAT draw <pip|main> <ordinal> <matrix>` and `DYNMAT cast <pip|main> <cascade> <ordinal> <matrix>`, where `<matrix>` is 16 lowercase hex8 words in original memory order, or the single token `unknown` when no matrix was supplied.
+
+- Default: unchanged. `DYNMAT` records are not required, old logs still pass, and pair comparison stays exact.
+- `--require-matrices`: exactly one `DYNMAT` per `DYNINV`, in the same order for every draw and cast entry. Missing, extra, duplicate, reordered, or `unknown` matrices fail closed. Every word must decode to a finite float32, the FNV-1a 32-bit fingerprint over the 16 float32 little-endian words must equal the `DYNINV` `xfp`, the affine last column words `[3,7,11,15]` must be exactly `00000000 00000000 00000000 3f800000`, and matrix translations `[12..14]` must agree with the rounded (three-decimal) `DYNINV` translation text. The summary gains a `matrices` section with the per-entry words, LOD bits, and gameplay object id.
+- `--matrix-tolerances FILE`: implies `--require-matrices`, plus full evidence — every entry must carry a known gameplay object id and a known model digest. The JSON file must contain exactly the finite, nonnegative keys `translation_m`, `basis_abs`, and `lod_abs`; missing, extra, negative, nonfinite, boolean, or non-numeric values are rejected. In pair mode only these numeric changes may differ, and only within bound: `translation_m` is the Euclidean distance between translations `[12..14]`, `basis_abs` is the maximum absolute delta over the 3x3 basis words `[0,1,2,4,5,6,8,9,10]`, and `lod_abs` is the absolute difference of the continuous float32 LOD values. The affine last column stays bit-exact. There are no exceptions for identity, counts, geometry, material, pass, range, ordinal, or order: all remain exact, including the identity digest and unknown counts.
+- Tolerance pair reports add a `matrix_comparison` section with the tolerances, full maxima per metric, `differing_entry_count` (entries exceeding any bound), `entries_with_any_difference`, the affine difference count, and `per_slot` entries for `draw pip`, `draw main`, and each `cast <view> <cascade>` slot. Each slot reports its count, differing and any-difference counts, per-metric maxima, and the worst entry per metric by ordinal and gameplay object (`worst` and `worst_object`).
+
+Limitations: exactly one frame per log, with one `R4DRAW`, `LEVELINV draw`, `DYNINV draw`, `R4CAST`, `LEVELINV cast`, `R4CASTMISS`, and `DYNINV cast` block. Draw-side dynamic geometry has no `LEVELINV` counterpart (dynamic scopes have no inventory rows), so it is bound-checked internally and compared across a pair; cast geometry is cross-checked in-log. Buffer and shader correctness inside `LEVELINV` remains the level inventory tool's job. Matrix validation applies only when `--require-matrices` or `--matrix-tolerances` is given; without them `DYNMAT` content is not consumed.
