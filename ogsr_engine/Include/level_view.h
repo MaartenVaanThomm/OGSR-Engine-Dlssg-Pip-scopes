@@ -14,6 +14,11 @@
 // N6 M2 adds the per-view skin stream: level_skin::Stream skin{} appended
 // at the end of View, filled by the producer and validated/hashed by
 // level_skin.h, so again every earlier mode keeps its exact previous bytes.
+// N6 M3 adds the per-view first-person hands stream: level_skin::Stream
+// hands{} plus float handsProjection[16]{} appended at the end of View,
+// filled by the producer and validated by level_hands.h (included separately
+// by consumers), so again every earlier mode keeps its exact previous bytes.
+// Hands fields by MiMo-V2.6-Pro (Xiaomi, T3 Code).
 
 #include <cmath>
 #include <cstdint>
@@ -40,7 +45,7 @@ struct TreeBatch { uint32_t ordinal; int32_t lod; std::vector<TreeInstance> inst
 // fog[3] fogFar sun[3] direction[3] ambient[3].
 struct Atmosphere { float sky[3]{}; float fogNear=0; float fog[3]{}; float fogFar=0; float sun[3]{}; float padSun=0; float direction[3]{}; float padDirection=0; float ambient[3]{}; float padAmbient=0; };
 static_assert(sizeof(Atmosphere) == 80, "level_view::Atmosphere must be 80 bytes");
-struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; Atmosphere atmosphere{}; bool lit=false; level_rigid::Stream rigid{}; level_skin::Stream skin{}; };
+struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; Atmosphere atmosphere{}; bool lit=false; level_rigid::Stream rigid{}; level_skin::Stream skin{}; level_skin::Stream hands{}; float handsProjection[16]{}; };
 
 constexpr uint32_t kMaxRenderWidth = 16384u;
 constexpr uint32_t kMaxRenderHeight = 16384u;
