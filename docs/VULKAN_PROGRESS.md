@@ -6,9 +6,9 @@
 
 ![Vulkan milestone chart](renderer/vulkan/progress.svg)
 
-**Next up · Final handoff** — Independent review supports redirecting effort. Relative gameplay performance remains inconclusive.
+**Next up · R4 and shared tools** — Redirect Windows effort. Comparative gameplay speed remains inconclusive. Keep the Vulkan yard and replays as research controls.
 
-The frozen terrain draw matched all five outputs byte for byte on the cold, warm and historical captures. Three skip controls detected the missing draw. The shader uses ordered arithmetic and an empirical mip correction specific to the tested RTX 3090 driver. This is detached replay only.
+Research closed with 27 of 32 evidence checks. Native Vulkan rendered the two-camera procedural yard on RTX 3090 and integrated AMD. Escape gameplay still uses R4. Linked output, temporal history, resource lifetime, system focus and matched gameplay with frame generation remain open.
 
 [Decision audit](renderer/vulkan/AUDIT.md) · [Native path](renderer/vulkan/INTEGRATION.md) · [Density](renderer/vulkan/DENSITY.md) · [Scene inventory](renderer/vulkan/SCENE.md) · [Phase 3 results](renderer/vulkan/PHASE_3.md) · [Indexed materials](renderer/vulkan/MATERIALS.md) · [Ordered visibility](renderer/vulkan/VISIBILITY.md) · [Lifetime results](renderer/vulkan/LIFETIME_SETUP.md#results) · [Visibility inputs](renderer/vulkan/VISIBILITY_INPUTS.md) · [Shadow replay](renderer/vulkan/SUN.md) · [Linked PiP experiments](renderer/vulkan/LINKED.md) · [Exact terrain replay](renderer/vulkan/TERRAIN.md) · [Motion results](renderer/vulkan/MOTION_PROBE.md) · [Sampling controls](renderer/vulkan/SAMPLING.md) · [Opaque replay](renderer/vulkan/OPAQUE_REPLAY.md) · [Shader translation](renderer/vulkan/TRANSLATION.md) · [Paired captures](renderer/vulkan/OPAQUE.md) · [Frozen reference](renderer/vulkan/HANDOFF.md) · [Source audit](renderer/vulkan/PROVENANCE_AUDIT.md) · [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md) · [Reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md) · [Stationary workload](VULKAN_CHECKPOINT.md#stationary-workload) · [Timing](renderer/vulkan/TIMING.md) · [GPU results](renderer/vulkan/STANDALONE.md) · [Fixture contract](renderer/vulkan/CONTRACT.md) · [CPU tests](renderer/vulkan/CPU_TESTS.md) · [Shader sweep](renderer/vulkan/SHADERS.md)
 
@@ -86,4 +86,4 @@ Decide whether a Windows production port is justified.
 - [x] Recheck moving versus stationary workloads and hardware coverage (functional only, integrated AMD).
 - [x] Audit parity, timing, latency, memory, mods and feature gaps.
 - [x] Obtain a fresh independent review and resolve findings.
-- [ ] Publish go, redirect or stop, retained shared improvements, a separate production estimate and the final engineering and AI retrospective.
+- [x] Publish go, redirect or stop, retained shared improvements, a separate production estimate and the final engineering and AI retrospective.

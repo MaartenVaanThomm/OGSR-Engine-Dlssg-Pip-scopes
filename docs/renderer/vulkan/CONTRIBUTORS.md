@@ -109,3 +109,7 @@ Claude Sonnet 5.5 implemented matched lens probes, D3D11 diagnostic output, the 
 ### Phases 4 and 4B
 
 Claude Sonnet 5.5 added the edge cases and three compaction controls. GPT-6.3 Astra replaced a conflicting-write control before running the tests. Claude Opus 5.5 medium identified the missing GPU cardinality tests and timing confounds in independent review. Sonnet also mapped the GA integration gaps, wrote the standalone presenter and yard mesh pipeline. Astra integrated both paths into OGSR, fixed teardown, revised focus checks, added readback and comparison and ran the locked tests. The DX12 authors supplied the shared yard. The original source byline is retained.
+
+### Decision and closeout
+
+GPT-6.3 Astra medium integrated the final controls and audit. Antigravity Gemini 4 Neon medium challenged the runnable path at 05226e21b. Antigravity Claude Opus 5.5 medium independently challenged the decision at 422b8e3fd. [Review dispositions](REVIEWS.md) and the [retrospective](RETROSPECTIVE.md#ai-work-and-supervision) separate the contributors, observed failures, fixes and limits of model comparisons.

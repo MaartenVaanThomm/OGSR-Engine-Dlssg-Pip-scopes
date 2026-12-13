@@ -105,3 +105,7 @@ The later DX12 implementation supplied a self-contained native scene after the o
 ## VK-024 · Retain measured failures and reopen system focus
 
 Retain VK-023 as an explicit change of scene. Restore the original system-switch requirement for 4B.2. The practical RTX FIFO stall survived a clean swapchain replacement and a second resize. Treat an exit code of zero as insufficient evidence for pacing. Keep the unfiltered launch series and do not infer relative GPU cost from mailbox host intervals.
+
+## VK-025 · Close Phase 5 and redirect Windows effort
+
+The [independent challenge](REVIEWS.md) and [audit](AUDIT.md) support retaining R4 and sharing the capture and verification work with DX12. Comparative gameplay throughput is inconclusive. Keep the runnable yard and isolated replays on the research branch. Leave five checks open. No shipping renderer selection, API replacement or ongoing third-backend commitment is authorized by this decision. See the [retrospective](RETROSPECTIVE.md#decision-and-handoff) for reversal criteria, estimated work and suggested owners.

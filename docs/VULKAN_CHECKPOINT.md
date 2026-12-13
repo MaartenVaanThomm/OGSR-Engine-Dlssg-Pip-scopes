@@ -6,6 +6,10 @@
 
 [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md#task-outcomes-through-1ed11743a) · [Independent reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md)
 
+## Close Vulkan research with a redirect and engineering retrospective · 27 of 32 milestones
+
+Phase 5 is closed. [Decision and retrospective](renderer/vulkan/RETROSPECTIVE.md#decision-and-handoff) · [Evidence audit](renderer/vulkan/AUDIT.md) · [Review dispositions](renderer/vulkan/REVIEWS.md). Keep the original Escape scope separate from the native yard. Open checks are 3.2, 3.3, 3.4, 4B.2 and 4B.4. The 42–80 person-week estimate remains low confidence. No funding or merge decision follows automatically.
+
 ## Resolve independent Phase 5 review and qualify workload evidence · 26 of 32 milestones
 
 [Six review findings](renderer/vulkan/REVIEWS.md) addressed. The workload and yard checks carry explicit scope limits. Both post-fix adapter runs retained all eight readback hashes. The production estimate remains low confidence.
