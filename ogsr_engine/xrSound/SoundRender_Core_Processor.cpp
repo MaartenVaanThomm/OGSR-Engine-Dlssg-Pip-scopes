@@ -3,6 +3,7 @@
 #include <efx.h>
 
 #include "../xrCDB/cl_intersect.h"
+#include "../Include/immersion_sim_clock.h"
 #include "SoundRender_Core.h"
 #include "SoundRender_Emitter.h"
 #include "SoundRender_Target.h"
@@ -28,11 +29,61 @@ void CSoundRender_Core::update(const Fvector& P, const Fvector& D, const Fvector
     std::scoped_lock m{m_bLocked};
 
     bLocked = TRUE;
-    Timer.time_factor(psSoundTimeFactor); //--#SM+#--
-    float new_tm = Timer.GetElapsed_sec();
-    fTimer_Delta = new_tm - fTimer_Value;
+    Timer.time_factor(psSoundTimeFactor); //--#SM+#-- (kept running so the wall baseline stays warm for exit)
+    float new_tm;
+    bool firstFixed = false;
+    if (reference_time_active())
+    {
+        // -immersion_reference only: the emitter FSM, start/stop and event pulse timing run on the
+        // fixed simulation step instead of wall time. Entry starts from a constant base (or a
+        // continuous anchor on same-process re-entry); each step scales with psSoundTimeFactor
+        // like the wall Timer, so slowmo semantics match; a held clock publishes the same value,
+        // which freezes the timeline with a zero delta exactly like the iPaused compensation
+        // below. Default and plain-sim modes keep the wall path untouched.
+        const u32 refMs = reference_time_ms();
+        if (!m_referenceWasActive)
+        {
+            // First fixed frame: a constant base when nothing is alive, so the first timestamp
+            // is identical across runs whatever wall time loading took; a continuous anchor when
+            // emitters already exist (same-process re-entry), so the timeline never jumps back.
+            // Either way every later comparison and every play_time() only sees fixed steps.
+            m_referenceAccumSec = s_emitters.empty() ? static_cast<float>(immersion_sim::ReferenceBaseMs) / 1000.f : fTimer_Value;
+            m_referenceLastMs = refMs;
+            m_referenceWasActive = true;
+            new_tm = m_referenceAccumSec;
+            // First fixed frame reports a zero delta, never the wall-to-base gap: with no emitters
+            // the accumulator starts at the constant base (reproducible whatever loading took),
+            // and downstream smoothing (volume, environment lerp) must not see a large spike.
+            firstFixed = true;
+        }
+        else
+        {
+            const float stepSec = static_cast<float>(refMs - m_referenceLastMs) / 1000.f; // u32 wrap-safe
+            m_referenceLastMs = refMs;
+            m_referenceAccumSec += stepSec * psSoundTimeFactor;
+            new_tm = m_referenceAccumSec;
+        }
+        m_referenceMirrorSec.store(new_tm, std::memory_order_release);
+    }
+    else
+    {
+        // Replay over: the game thread already published the frozen continuation offset at
+        // deactivation, before clearing the flag. Reuse it verbatim: re-deriving it here against
+        // a later wall reading could move the timeline by float rounding, never observe it raw.
+        m_referenceWasActive = false;
+        new_tm = Timer.GetElapsed_sec() + m_referenceExitOffsetSec.load(std::memory_order_relaxed);
+    }
+    if (firstFixed)
+    {
+        fTimer_Delta = 0.f;
+        fTimer_Value = new_tm;
+    }
+    else
+    {
+        fTimer_Delta = new_tm - fTimer_Value;
+        fTimer_Value = new_tm;
+    }
     float dt_sec = fTimer_Delta;
-    fTimer_Value = new_tm;
 
     s_emitters_u++;
 

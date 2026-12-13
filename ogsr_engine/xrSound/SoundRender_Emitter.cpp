@@ -4,6 +4,7 @@
 #include "soundrender_core.h"
 #include "soundrender_source.h"
 #include "soundrender_targetA.h"
+#include "../Include/immersion_sound_sim.h"
 
 extern u32 psSoundModel;
 extern float psSoundVEffects;
@@ -82,7 +83,23 @@ void CSoundRender_Emitter::Event_ReleaseOwner()
 
 void CSoundRender_Emitter::Event_Propagade()
 {
-    fTimeToPropagade += ::Random.randF(s_f_def_event_pulse - 0.030f, s_f_def_event_pulse + 0.030f);
+    if (SoundRender->reference_time_active())
+    {
+        // -immersion_reference only: same 0.5 s step and same +/-0.030 s window, but the offset
+        // comes from a stable hash of the sound name, the fixed simulation time and the
+        // per-emitter pulse ordinal instead of the shared generator (this runs on the TTAPI
+        // second thread, so a shared draw would both vary run to run and perturb that stream).
+        // The wall path below is untouched.
+        if (owner_data && source())
+        {
+            const char* text = source()->fname.c_str() ? source()->fname.c_str() : "";
+            fTimeToPropagade += immersion_sound::ReferencePulseStepSec(text, source()->fname.size(), SoundRender->reference_time_ms(), m_referencePulse++);
+        }
+        else
+            fTimeToPropagade += immersion_sound::PulseSec;
+    }
+    else
+        fTimeToPropagade += ::Random.randF(s_f_def_event_pulse - 0.030f, s_f_def_event_pulse + 0.030f);
     if (!(owner_data))
         return;
     if (0 == owner_data->g_type)

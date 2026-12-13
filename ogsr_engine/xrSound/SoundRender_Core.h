@@ -1,6 +1,7 @@
 #pragma once
 
 #include <al.h>
+#include <atomic>
 #include <efx-presets.h>
 
 #include "SoundRender.h"
@@ -38,6 +39,37 @@ public:
     float fTimer_Value{};
     float fTimer_Delta{};
     sound_event* Handler{};
+
+    // -immersion_reference only: fixed sound timeline. The game thread (ImmersionReplay, which
+    // drives the fixed device clock) publishes the active flag and the fixed Device.dwTimeGlobal
+    // in milliseconds; the sound update runs on the TTAPI second thread and consumes them, so the
+    // handoff is atomic. While active, fTimer_Value/fTimer_Delta advance by the fixed step scaled
+    // with psSoundTimeFactor (the wall Timer keeps the same factor, so slowmo semantics match) and
+    // freeze while the replay clock holds (pause/menu/loading), exactly like the iPaused path with
+    // a zero delta. Entry starts from a constant base when no emitters are alive (reproducible
+    // across runs whatever the load time was) and anchors continuously otherwise, so there is no
+    // backward jump on entry either. After deactivation the wall clock continues from the fixed
+    // value through a frozen offset. No hardware state, feedback pointers or outcomes change.
+    std::atomic<bool> m_referenceActive{false}; // published by the game thread
+    std::atomic<u32> m_referenceMs{0}; // published by the game thread, fixed Device.dwTimeGlobal
+    std::atomic<float> m_referenceMirrorSec{0.f}; // absolute timeline value, mirrored for game-thread readers
+    std::atomic<float> m_referenceExitOffsetSec{0.f}; // frozen wall continuation, mirrored for game-thread readers
+    u32 m_referenceLastMs{0}; // sound thread only, last consumed fixed value
+    float m_referenceAccumSec{0.f}; // sound thread only, continuous timeline accumulator
+    bool m_referenceWasActive{false}; // sound thread only
+
+public:
+    // Game-thread publisher (called from ImmersionReplay, the tiny reference-time bridge).
+    // Active publishes the fixed clock; inactive ends it. Idempotent.
+    void set_reference_time(bool active, u32 valueMs);
+    // Any-thread snapshot of the published flag.
+    bool reference_time_active() const { return m_referenceActive.load(std::memory_order_acquire); }
+    // Last published fixed value in milliseconds (valid while the flag is set).
+    u32 reference_time_ms() const { return m_referenceMs.load(std::memory_order_relaxed); }
+    // Timeline seconds for emitter start/stop/rewind, which run on the game thread: the mirrored
+    // fixed value while active, the wall Timer plus the frozen exit offset otherwise (which is 0
+    // until the first reference run, so default modes read the bit-exact wall clock).
+    float reference_or_wall_sec() const;
 
 protected:
     // Collider

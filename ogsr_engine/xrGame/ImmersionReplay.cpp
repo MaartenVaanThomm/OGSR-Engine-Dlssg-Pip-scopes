@@ -35,8 +35,23 @@ extern bool Is3dssZoomed;
 extern float g_3dss_pip_fov;
 extern int ps_r_3dss_pip;
 
+// Fixed sound timeline publisher owned by xrSound (SoundRender_Core.cpp), same library-boundary
+// pattern as SoundRenderGetOcculution: a free function at global scope (the definition lives at
+// global scope too, so the declaration must as well) so xrSound gains no game dependency and the
+// game side needs no xrSound header. Null-safe on the callee side (-nosound included).
+extern void Sound_SetReferenceSoundTime(bool active, u32 valueMs);
+
 namespace ImmersionReplay
 {
+// Tracks whether the fixed sound clock was ever published: deactivation must only fire after an
+// activation, otherwise the offset would be computed from an empty mirror and shift the wall
+// timeline of plain-sim and default runs.
+bool g_soundReferenceActive = false;
+void PublishReferenceSoundTime(u32 valueMs)
+{
+    Sound_SetReferenceSoundTime(true, valueMs);
+    g_soundReferenceActive = true;
+}
 namespace
 {
 using namespace immersion_replay;
@@ -292,6 +307,12 @@ void StopSimClock(const char* reason)
     Device.dwSimAsyncAdjust.store(g_clock.offsetMs(), std::memory_order_relaxed);
     Device.bSimAsyncFixed.store(false, std::memory_order_release);
     dQuickStepSetFixedShuffleSeed(0); // back to the entropy shuffle for post-run gameplay
+    if (g_soundReferenceActive)
+    {
+        // The sound timeline continues from its fixed value through a frozen offset, never backwards.
+        Sound_SetReferenceSoundTime(false, 0);
+        g_soundReferenceActive = false;
+    }
     Log("immersion_sim: clock stop reason=" + std::string(reason) + " ticks=" + std::to_string(ticks) +
         " last_ms=" + std::to_string(last) + " continue_offset_ms=" + std::to_string(static_cast<s32>(g_clock.offsetMs())));
 }
@@ -328,9 +349,14 @@ void DriveSimClock(const Replay& run, bool ready)
     }
     if (hold)
     {
-        WriteDeviceClock(g_clock.Hold(), g_continual.Hold(), 0.f);
+        const auto held = g_clock.Hold();
+        WriteDeviceClock(held, g_continual.Hold(), 0.f);
         Device.dwSimAsyncValue.store(g_lastGlobal, std::memory_order_relaxed);
         Device.bSimAsyncFixed.store(true, std::memory_order_release);
+        // Reference only: the emitter FSM, start/stop and event pulse timing follow the same
+        // frozen value, so pause/menu/loading freeze sound exactly like the device clock.
+        if (run.reference)
+            PublishReferenceSoundTime(held.valueMs);
         return;
     }
     const auto global = g_clock.Tick();
@@ -338,6 +364,9 @@ void DriveSimClock(const Replay& run, bool ready)
     WriteDeviceClock(global, continual, global.deltaSec);
     Device.dwSimAsyncValue.store(global.valueMs, std::memory_order_relaxed);
     Device.bSimAsyncFixed.store(true, std::memory_order_release);
+    // Reference only: plain -immersion_sim and default runs keep the wall sound clock.
+    if (run.reference)
+        PublishReferenceSoundTime(global.valueMs);
 }
 
 void Finish()
