@@ -21,6 +21,7 @@
 
 #include "../../Include/level_atmosphere.h"
 #include "../../Include/level_foliage.h"
+#include "../../Include/level_rigid.h"
 #include "../../Include/level_view.h"
 #include "level_diagnostic_shader.h"
 #include "r5_level_draw.h"
@@ -28,6 +29,7 @@
 #include "r5_native_frames.h"
 #include "r5_native_level.h"
 #include "r5_native_pipeline.h"
+#include "r5_native_rigid.h"
 #include "r5_native_surface.h"
 
 namespace r5::native
@@ -65,6 +67,8 @@ public:
         }
         if (FAILED(hr))
             return poison(hr);
+        if (!level_rigid::validate(view.rigid))
+            return poison(E_INVALIDARG);
         if (!pending_.empty())
         {
             const level_view::View& first = pending_.front();
@@ -254,6 +258,7 @@ public:
         vs_.Reset();
         ps_.Reset();
         surface_.reset();
+        rigid_.reset();
         brokenHr_ = S_OK;
         latestValid_ = false;
         latest_ = r5::LevelLivePresent{};
@@ -336,6 +341,8 @@ private:
         D3D12_SUBRESOURCE_FOOTPRINT outputFootprint{};
         std::vector<level_view::Draw> issued;
         std::vector<level_view::TreeBatch> issuedTrees;
+        std::vector<RigidPass::IssuedDraw> issuedRigid;
+        std::uint32_t rigidGeneration = 0;
     };
 
     struct Slot
@@ -448,7 +455,7 @@ private:
                 return E_INVALIDARG;
             }
             const std::size_t targetIndex = view.pip ? 1 : 0;
-            hr = recordView(list, arena, view, slot, targetIndex, surface);
+            hr = recordView(device, list, arena, view, slot, targetIndex, surface);
             if (FAILED(hr))
                 return hr;
         }
@@ -734,9 +741,9 @@ private:
         return S_OK;
     }
 
-    HRESULT recordView(ID3D12GraphicsCommandList* list, FrameArena* arena,
-        const level_view::View& view, Slot& slot, std::size_t targetIndex,
-        bool surface)
+    HRESULT recordView(ID3D12Device* device, ID3D12GraphicsCommandList* list,
+        FrameArena* arena, const level_view::View& view, Slot& slot,
+        std::size_t targetIndex, bool surface)
     {
         Target& target = slot.targets[targetIndex];
         D3D12_CPU_DESCRIPTOR_HANDLE rtv = offset(
@@ -762,6 +769,8 @@ private:
         list->OMSetRenderTargets(2, &rtv, TRUE, &dsv);
         target.issued.clear();
         target.issuedTrees.clear();
+        target.issuedRigid.clear();
+        target.rigidGeneration = 0;
         if (view.lit)
         {
             const HRESULT hr = surface_.sky(list, arena, view);
@@ -913,6 +922,30 @@ private:
         if (treeIndex != view.trees.size())
             return E_UNEXPECTED;
 
+        // N6 M1: rigid overlay after all static geometry, before the
+        // readback transitions below. Restores the caller's root
+        // signature and PSO whenever at least one rigid draw changed them.
+        bool rigidDrew = false;
+        const HRESULT rigidHr = rigid_.record(device, list, arena,
+            view.viewProjection, view.rigid, target.issuedRigid,
+            target.rigidGeneration, rigidDrew);
+        if (FAILED(rigidHr))
+            return rigidHr;
+        if (rigidDrew)
+        {
+            if (surface)
+            {
+                const HRESULT restoreHr = surface_.prepare(device, list);
+                if (FAILED(restoreHr))
+                    return restoreHr;
+            }
+            else
+            {
+                list->SetGraphicsRootSignature(cache_->root());
+                list->SetPipelineState(pso_);
+            }
+        }
+
         std::vector<D3D12_RESOURCE_BARRIER> barriers;
         try
         {
@@ -982,6 +1015,8 @@ private:
         std::vector<std::string> receipts;
         std::vector<std::string> treeReceipts;
         std::vector<std::size_t> pathBases;
+        std::vector<std::size_t> rigidFiles;
+        std::vector<std::string> rigidReceipts;
         try
         {
             for (const level_view::View& view : active_)
@@ -1007,6 +1042,13 @@ private:
                 {
                     treeReceipts.emplace_back();
                 }
+                // N6 M1: one raw LE .rigid body per sampled view,
+                // even when it issued nothing.
+                rigidFiles.push_back(paths.size());
+                paths.push_back(filePath(view.directory, name, L".rigid"));
+                rigidReceipts.push_back(RigidPass::receipt(
+                    slot.targets[view.pip ? 1 : 0].issuedRigid,
+                    slot.targets[view.pip ? 1 : 0].rigidGeneration));
             }
         }
         catch (...)
@@ -1069,6 +1111,10 @@ private:
                     if (FAILED(hr))
                         break;
                 }
+                hr = writeFileContents(files[rigidFiles[i]],
+                    rigidReceipts[i].data(), rigidReceipts[i].size());
+                if (FAILED(hr))
+                    break;
             }
         }
         for (HANDLE file : files)
@@ -1421,6 +1467,7 @@ private:
     Microsoft::WRL::ComPtr<ID3DBlob> vs_;
     Microsoft::WRL::ComPtr<ID3DBlob> ps_;
     LevelSurface surface_;
+    RigidPass rigid_;
     ID3D12PipelineState* pso_ = nullptr;
     unsigned recordingSlot_ = kNativeFrameSlots;
     bool recording_ = false;
