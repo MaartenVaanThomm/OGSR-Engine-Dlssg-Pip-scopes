@@ -39,62 +39,28 @@ E80BFE28C984980796E2F8B87F04CFA3B08BDD34DA14DCD8A8884FF32CC0E806  n5-load2.ltx
 07D004C5ED70D0DDBAA8B139FE66FE92252F16BC454B8E9A95BE32F328EBC346  n5-load3.ltx
 ```
 
-## Placement: repo fixtures vs. the disposable install
+## Reproduce the lifecycle runs
 
-These files are **not** loaded from the repo at runtime. The game runs out
-of a disposable install (a `GA/` tree marked `.r4-disposable`, outside this
-repo) whose user data root `_appdata_` holds:
+**Integration instructions verified by GPT-6.3 Astra (Codex).** Use an isolated install with the pinned Cordon save and profile. Place scripts ending in `.imr` under `_appdata_/immersion_replay/`. Place the two `.ltx` files directly under `_appdata_/` so `cfg_load` can find them. Keep one T3 test lease through launch, child exit, cleanup and restoration. Only install fixtures at unused paths and remove only the copies you placed there.
 
-- `_appdata_/immersion_replay/` — the engine resolves the CLI switch
-  `-immersion_replay immersion_replay\<name>.imr` relative to `_appdata_`,
-  and the `cfg_load n5-load2` / `immersion_replay immersion_replay\n5-cycle2.imr`
-  lines inside the scripts resolve there too. To reproduce a run, the
-  coordinator's private runner copies the needed fixtures from this folder
-  into `_appdata_/immersion_replay/` before launch (and removes them during
-  cleanup); install copies never fail-overwrite existing files.
-- `_appdata_/logs/xray*.log` — fresh per-launch game logs; the log fed to
-  `Invoke-WindowProbe.ps1` and later to `level_life.py` comes from here.
-- `_appdata_/user_ogsr.ltx`, savegames, `vis_prefetch.ltx` — private runner
-  territory; hashed and restored by the lease holder, never touched here.
-
-The repo copies are the durable source of truth; the install copies are
-disposable. The helper itself writes nothing except its fresh `-Output`
-JSON and never installs fixtures.
-
-## Repro outline (coordinator lease)
-
-One lease per launch: the private runner acquires the outer T3 test lock,
-verifies no renderer/capture processes are running, hashes the install,
-installs fixtures and the build under test, launches xrEngine
-`-PassThru` with e.g.
+Use this argument string from the install's `bin_x64` directory. Add `-dxdbg` for the diagnostic pass. For the three-generation run substitute `n5-cycle1.imr` and omit the window helper.
 
 ```text
--nodlssg -r5_native -immersion_replay immersion_replay\n5-window.imr -start server(test/single/alife/load) client(localhost)
+-nodlssg -r5_native -level_live -level_live_no_import -r4_lens_trace -level_materials -level_surface -level_foliage -level_atmosphere -immersion_replay immersion_replay\n5-longwindow.imr -start server(test/single/alife/load) client(localhost)
 ```
 
-then, while the lease and lock are still held, runs the helper against the
-live process and its fresh log:
+Inside the same lease use the process returned by `Start-Process -PassThru` and the one new engine log in `_appdata_/logs/`. The helper requires a fresh output path. Allow the game to finish its script and perform cleanup even if the helper throws. Keep the probe failure as a failed test.
 
 ```powershell
-pwsh -NoProfile -File tools/renderer_research/level_life/fixtures/Invoke-WindowProbe.ps1 `
-    -GameProcessId <pid> `
-    -Log <install>/_appdata_/logs/<fresh xray*.log> `
-    -Output <archive>/window.json `
-    -TimeoutSeconds 90
+& "$repo/tools/renderer_research/level_life/fixtures/Invoke-WindowProbe.ps1" -GameProcessId $game.Id -Log $freshLog -Output "$archive/window.json" -TimeoutSeconds 90
 ```
 
-and afterwards waits for exit, restores the install, releases the lock and
-cleans up. The resulting log is validated offline, e.g.:
+After cleanup validate the logs offline from the checkout. The startup resize is mandatory and separate. Each in-level restart produced two resize records. The shorter window script can lose its observation interval during a slow resize.
 
 ```powershell
-py -3 -B tools/renderer_research/level_life/level_life.py --log <run log> --cycles 1 --resizes 1280x720,2560x1440   # n5-window.imr / n5-longwindow.imr
-py -3 -B tools/renderer_research/level_life/level_life.py --log <run log> --cycles 3                                 # n5-cycle1..3 chain
+py -3.11 -B tools/renderer_research/level_life/level_life.py --log $windowLog --cycles 1 --resizes "1280x720,1280x720,2560x1440,2560x1440" --output $windowReport
+py -3.11 -B tools/renderer_research/level_life/level_life.py --log $reloadLog --cycles 3 --output $reloadReport
 ```
-
-For debug-layer builds (`-dxdbg`), launch `n5-longwindow.imr` instead of
-`n5-window.imr`: its 8000/4000/8000 ms waits keep the `minimize` →
-`before_restore` interval wide enough for the probe even when resizes run
-much slower under the debug layer.
 
 ## Invoke-WindowProbe.ps1 contract
 
