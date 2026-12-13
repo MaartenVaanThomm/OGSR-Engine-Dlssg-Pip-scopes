@@ -74,7 +74,7 @@ Validate the [static world](DX12_NATIVE_PLAN.md#n5) during movement, reload and 
 
 ### N6 · Actors and HUD
 
-Restore [moving objects and interaction](DX12_NATIVE_PLAN.md#n6) on the same route.
+Restore [moving objects and interaction](DX12_NATIVE_PLAN.md#n6) on the same route. [Required HDR readiness check](DX12_NATIVE_PLAN.md#n6-composition).
 
 - [ ] Submit dynamic rigid meshes with stable object identity and motion history.
 - [ ] Render animated NPCs and verify bone transforms, occlusion, spawn and despawn.
@@ -83,7 +83,7 @@ Restore [moving objects and interaction](DX12_NATIVE_PLAN.md#n6) on the same rou
 
 ### N7 · Lighting and effects
 
-Restore [world passes](DX12_NATIVE_PLAN.md#n7) and verify shadows independently of camera visibility.
+Restore [world passes](DX12_NATIVE_PLAN.md#n7) and verify shadows independently of camera visibility. [Required HDR readiness check](DX12_NATIVE_PLAN.md#n7-lighting).
 
 - [ ] Validate G-buffer outputs, lighting resolve, local lights, sky and weather.
 - [ ] Compare every sun cascade including off-screen, alternate and alpha-tested casters.
@@ -92,7 +92,7 @@ Restore [world passes](DX12_NATIVE_PLAN.md#n7) and verify shadows independently 
 
 ### N8 · First native level
 
-Accept [one playable Cordon level](DX12_NATIVE_PLAN.md#n8) only after the entire agreed profile renders on D3D12.
+Accept [one playable Cordon level](DX12_NATIVE_PLAN.md#n8) only after the entire agreed profile renders on D3D12. [Required HDR readiness check](DX12_NATIVE_PLAN.md#n8-temporal-state-and-presentation).
 
 - [ ] Verify independent main and PiP targets, histories, motion, lens composition, TAA and post effects.
 - [ ] Verify that launch through shutdown uses no 11On12 device or imported R4 image. Account for every required draw as native.

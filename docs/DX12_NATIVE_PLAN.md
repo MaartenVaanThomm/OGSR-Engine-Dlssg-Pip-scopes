@@ -60,9 +60,25 @@ Check for competing game, GPU and capture processes inside the lock. Run synchro
 
 N0 through N10 are **phases**. Each phase has four **milestones**, the individual [checklist items](DX12_NATIVE_PROGRESS.md#milestones). After **every phase**, starting with N0, use a freed worker slot for a fresh independent review by **Gemini 4 Neon at Medium** (`gemini-4-neon`, `thought_level=medium`). This applies to N9 and N10 if undertaken. Review the integrated phase once its four milestones have evidence. Individual milestones do not each trigger a Neon review.
 
-1. Give Neon the phase criteria, base and tested revisions, diff, reproducible commands, evidence locations, negative controls and known gaps. Ask it to challenge the claimed coverage and identify missing or contradictory evidence.
+1. For N6–N8 include the applicable [HDR readiness check](#hdr-readiness-at-phase-review). Give Neon the phase criteria, base and tested revisions, diff, reproducible commands, evidence locations, negative controls and known gaps. Ask it to challenge the claimed coverage and identify missing or contradictory evidence.
 2. Assign blocking findings to the responsible workers. Rebuild and rerun affected checks. Request a fresh Neon Medium recheck of the revised evidence and unresolved objections.
 3. Record the reviewed revision, reviewer and effort, verdict, findings, fixes and residual limits in the phase checkpoint. Keep the phase open if review is unavailable or blockers remain. Close it only after review and verification. Reviews add no extra tracker milestones.
+
+### HDR readiness at phase review
+
+Include the applicable check below in the independent review brief. Record the reviewer's pass or fail verdict, tested revision, reproducer, evidence and negative control in the phase checkpoint. Missing evidence, a failed check or an undetected negative control blocks phase closure until corrected and independently rechecked. Use the existing SDR profile and frozen tolerances. These checks add no scored milestones, HDR display requirement or credit toward HDR-1 or HDR-2.
+
+#### N6 composition
+
+Trace a representative gameplay frame and menu through the draw list and shaders. Identify scene colour before UI, the HUD and text order, alpha convention, masks and reticles. Show that colour decoding leaves non-colour data intact and that overlays can be composed independently of scene exposure. A pass boundary or identifiable shader stage suffices. Verify that the comparison catches a reordered overlay or incorrect alpha handling.
+
+#### N7 lighting
+
+Trace a known highlight above 1.0 in linear Rec.709/D65 scene units through lighting, bloom input and transparent composition up to display mapping. Record target formats, any pre-exposure scale and expected versus observed values at each boundary. Use FP16 where required or demonstrate equivalent range and precision. Show that scene precision is independent of the SDR swap chain. A deliberately clamped intermediate must fail the comparison even if the final SDR image looks unchanged.
+
+#### N8 temporal state and presentation
+
+Trace moving main and PiP frames through zoom, a camera cut and resize. Record each view's exposure scale, history owner and validity. Verify that compatible history uses the current scale and incompatible history resets. Use unity for an unscaled path. Reject a stale or cross-view history sample. Trace the lens, scene and UI through grading, tone mapping and output encoding, including fused stages. Show that each contribution is mapped as intended without double mapping, and that the presentation format can change independently of scene formats. Pass the existing SDR parity checks.
 
 ## N0
 
