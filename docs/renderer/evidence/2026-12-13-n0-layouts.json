@@ -1,0 +1,472 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "adapter": "Muse Spark 1.3",
+  "inputs": "2026-12-13-n0-reference-clock.json",
+  "arguments": "args + extra_for_j per run",
+  "run": "capture-u",
+  "revision": "491cb4f1e",
+  "exe_sha256": "bdf26844a08ba8b357133870121376acbc63ade2dc41746401009b16ea3b7d8d",
+  "log_sha256": "84b7e511a96991545591b8c79d1abab5c8089c3ea8659aa2463788df9de8e54d",
+  "scope_columns": [
+    "main draws",
+    "PiP draws",
+    "outside-view draws",
+    "entries including scopes without direct draws"
+  ],
+  "limits": "CPU recording scopes. Draw counts cover CBackend Render sites only. Excludes direct API calls, copies, dispatch and present. Unscoped draws all used the 28-byte screen-space layout on the immediate context.",
+  "backend_draws": {
+    "80": 5949,
+    "250": 10057,
+    "251": 10064,
+    "800": 5649,
+    "1775": 3222
+  },
+  "registered_layout_count": 16,
+  "total": 34941,
+  "layout_key": "Stride in bytes per stream. Elements use stream.offset.type.semantic_index.input_class.step_rate. v is per vertex and i is per instance. Count includes every submission across the sampled frames.",
+  "layouts": [
+    {
+      "strides": "28",
+      "elements": "s0.0.f4.post0.v.0,s0.16.c4u8.col0.v.0,s0.20.f2.tex0.v.0",
+      "draws": 385
+    },
+    {
+      "strides": "40",
+      "elements": "s0.0.f3.pos0.v.0,s0.12.c4u8.col0.v.0,s0.16.f3.tex0.v.0,s0.28.f3.tex1.v.0",
+      "draws": 7
+    },
+    {
+      "strides": "12",
+      "elements": "s0.0.f3.pos0.v.0",
+      "draws": 19290
+    },
+    {
+      "strides": "48",
+      "elements": "s0.0.f4.post0.v.0,s0.16.c4u8.col0.v.0,s0.20.c4u8.col1.v.0,s0.24.f2.tex0.v.0,s0.32.f2.tex1.v.0,s0.40.f2.tex2.v.0",
+      "draws": 5
+    },
+    {
+      "strides": "16",
+      "elements": "s0.0.f4.pos0.v.0",
+      "draws": 21
+    },
+    {
+      "strides": "20",
+      "elements": "s0.0.f3.pos0.v.0,s0.12.c4u8.col0.v.0,s0.16.c4u8.col1.v.0",
+      "draws": 7
+    },
+    {
+      "strides": "32",
+      "elements": "s0.0.f3.pos0.v.0,s0.12.c4u8.nrm0.v.0,s0.16.c4u8.tan0.v.0,s0.20.c4u8.bin0.v.0,s0.24.s2.tex0.v.0,s0.28.s2.tex1.v.0",
+      "draws": 2488
+    },
+    {
+      "strides": "48",
+      "elements": "s0.0.f4.post0.v.0,s0.16.f2.tex0.v.0,s0.24.f2.tex1.v.0,s0.32.f2.tex2.v.0,s0.40.f2.tex3.v.0",
+      "draws": 10
+    },
+    {
+      "strides": "24",
+      "elements": "s0.0.f3.pos0.v.0,s0.12.c4u8.col0.v.0,s0.16.f2.tex0.v.0",
+      "draws": 120
+    },
+    {
+      "strides": "24,80",
+      "elements": "s0.0.f3.pos0.v.0,s0.12.f3.nrm0.v.0,s1.0.f4.col0.i.1,s1.16.f4.col1.i.1,s1.32.f4.col2.i.1,s1.48.f4.col3.i.1,s1.64.f4.col4.i.1",
+      "draws": 108
+    },
+    {
+      "strides": "76",
+      "elements": "s0.0.f3.pos0.v.0,s0.12.f3.pos1.v.0,s0.24.f3.nrm0.v.0,s0.36.f3.nrm1.v.0,s0.48.c4u8.col0.v.0,s0.52.f2.tex0.v.0,s0.60.f2.tex1.v.0,s0.68.c4u8.tex2.v.0,s0.72.c4u8.tex3.v.0",
+      "draws": 4
+    },
+    {
+      "strides": "32",
+      "elements": "s0.0.f3.pos0.v.0,s0.12.c4u8.nrm0.v.0,s0.16.c4u8.tan0.v.0,s0.20.c4u8.bin0.v.0,s0.24.c4u8.col0.v.0,s0.28.s2.tex0.v.0",
+      "draws": 1761
+    },
+    {
+      "strides": "144",
+      "elements": "s0.0.f4.post0.v.0,s0.16.f4.tex0.v.0,s0.32.f4.tex1.v.0,s0.48.f4.tex2.v.0,s0.64.f4.tex3.v.0,s0.80.f4.tex4.v.0,s0.96.f4.tex5.v.0,s0.112.f4.tex6.v.0,s0.128.f4.tex7.v.0",
+      "draws": 10
+    },
+    {
+      "strides": "32,80",
+      "elements": "s0.0.f3.pos0.v.0,s0.12.c4u8.nrm0.v.0,s0.16.c4u8.tan0.v.0,s0.20.c4u8.bin0.v.0,s0.24.s4.tex0.v.0,s1.0.f4.col0.i.1,s1.16.f4.col1.i.1,s1.32.f4.col2.i.1,s1.48.f4.col3.i.1",
+      "draws": 7376
+    },
+    {
+      "strides": "36",
+      "elements": "s0.0.f4.pos0.v.0,s0.16.c4u8.nrm0.v.0,s0.20.c4u8.tan0.v.0,s0.24.c4u8.bin0.v.0,s0.28.f2.tex0.v.0",
+      "draws": 2292
+    },
+    {
+      "strides": "44",
+      "elements": "s0.0.f4.pos0.v.0,s0.16.c4u8.nrm0.v.0,s0.20.c4u8.tan0.v.0,s0.24.c4u8.bin0.v.0,s0.28.f4.tex0.v.0",
+      "draws": 1057
+    }
+  ],
+  "innermost_backend_draws_by_scope": {
+    "CAS": [
+      5,
+      0,
+      0,
+      5
+    ],
+    "CLOUDS_RENDER": [
+      5,
+      2,
+      0,
+      7
+    ],
+    "CRender_Render": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "DEFER_COMBINE": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "DEFER_LIGHT": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "DEFER_PART0_SPLIT": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "DEFER_PART1_SPLIT": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "DEFER_RAIN": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "DEFER_SELF_ILLUM": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "DEFER_SUN": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "DEFER_TEST_LIGHT_VIS": [
+      182,
+      0,
+      0,
+      5
+    ],
+    "DEFER_WALLMARKS": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "DetailManager_Render": [
+      78,
+      30,
+      0,
+      7
+    ],
+    "Main_Bullets_Before_PiP": [
+      0,
+      0,
+      0,
+      2
+    ],
+    "PHASE_BLUR": [
+      30,
+      0,
+      0,
+      5
+    ],
+    "POINT_LIGHTS_ACCUM": [
+      123,
+      18,
+      0,
+      6
+    ],
+    "Perform_lighting": [
+      15,
+      6,
+      0,
+      21
+    ],
+    "PiP_Bullets": [
+      0,
+      0,
+      0,
+      2
+    ],
+    "RenderFlares": [
+      0,
+      0,
+      0,
+      5
+    ],
+    "SE_SUN_FAR": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "SE_SUN_MIDDLE": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "SE_SUN_NEAR": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "SE_SUN_NEAR_sub_phase": [
+      5,
+      2,
+      0,
+      21
+    ],
+    "SHADOWED_LIGHTS": [
+      0,
+      0,
+      0,
+      6
+    ],
+    "SKY_RENDER": [
+      5,
+      2,
+      0,
+      7
+    ],
+    "SPOT_LIGHTS_ACCUM_VOLUMETRIC": [
+      198,
+      84,
+      0,
+      6
+    ],
+    "TAA": [
+      5,
+      0,
+      0,
+      5
+    ],
+    "accum_direct_blend": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "combine_1": [
+      5,
+      2,
+      0,
+      7
+    ],
+    "combine_2": [
+      5,
+      0,
+      0,
+      5
+    ],
+    "combine_distort": [
+      5,
+      2,
+      0,
+      7
+    ],
+    "combine_tonemap": [
+      5,
+      2,
+      0,
+      7
+    ],
+    "copy_zbuffer": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "copy_zbuffer_scope": [
+      0,
+      0,
+      0,
+      5
+    ],
+    "copy_zbuffer_scope_depth": [
+      0,
+      0,
+      0,
+      5
+    ],
+    "dsgraph_render_distort": [
+      15,
+      4,
+      0,
+      7
+    ],
+    "dsgraph_render_dynamic": [
+      2367,
+      874,
+      0,
+      129
+    ],
+    "dsgraph_render_emissive": [
+      50,
+      0,
+      0,
+      8
+    ],
+    "dsgraph_render_graph": [
+      0,
+      0,
+      0,
+      122
+    ],
+    "dsgraph_render_hud": [
+      50,
+      0,
+      0,
+      5
+    ],
+    "dsgraph_render_hud_scope_depth": [
+      2,
+      0,
+      0,
+      2
+    ],
+    "dsgraph_render_lods": [
+      4,
+      0,
+      0,
+      7
+    ],
+    "dsgraph_render_scope_sorted": [
+      6,
+      0,
+      0,
+      2
+    ],
+    "dsgraph_render_sorted": [
+      90,
+      12,
+      0,
+      7
+    ],
+    "dsgraph_render_static": [
+      23099,
+      7176,
+      0,
+      129
+    ],
+    "dsgraph_render_wmarks": [
+      32,
+      2,
+      0,
+      7
+    ],
+    "phase_3DSSReticle": [
+      0,
+      0,
+      0,
+      2
+    ],
+    "phase_SS_SS_OGSE": [
+      25,
+      0,
+      0,
+      5
+    ],
+    "phase_bloom": [
+      20,
+      0,
+      0,
+      5
+    ],
+    "phase_pp": [
+      5,
+      0,
+      0,
+      5
+    ],
+    "phase_scene_prepare": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "phase_ss_ss": [
+      0,
+      0,
+      0,
+      5
+    ],
+    "phase_ssfx_bloom": [
+      65,
+      0,
+      0,
+      5
+    ],
+    "render_distort_objects": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "render_forward": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "render_sun_cascade_0": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "render_sun_cascade_1": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "render_sun_cascade_2": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "render_sun_flush": [
+      0,
+      0,
+      0,
+      7
+    ]
+  },
+  "unscoped": {
+    "80": 44,
+    "250": 44,
+    "251": 44,
+    "800": 43,
+    "1775": 47
+  }
+}

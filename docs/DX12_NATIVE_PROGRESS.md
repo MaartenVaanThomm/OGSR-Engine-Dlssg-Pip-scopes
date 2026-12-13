@@ -4,11 +4,11 @@
 
 ![Native Cordon delivery and follow-up checks by phase](renderer/native-progress.svg)
 
-**Next up · Phase N0** — Stabilize repeated R4 captures before freezing tolerances for the camera, images and histories.
+**Next up · Phase N0** — Publish the measured pass, geometry and legacy service inventory before independent review.
 
-Four R4 runs walked through Cordon portal 39 and changed camera sector from 15 to 4. PiP switched on and off at the same frames. Camera drift and differing shadow submissions prevent paired image acceptance. R4 remains the default.
+Two fresh R4 pairs passed the frozen Cordon checks at 2560×1440. All 1,911 route rows and the ordered controls matched. Numeric allowances cover sparse image differences and four owner IDs. R4 remains the default.
 
-[Checkpoint](DX12_NATIVE_CHECKPOINT.md) · [Phase reviews](DX12_NATIVE_PLAN.md#phase-reviews) · [Delivery contract](DX12_NATIVE_PLAN.md#delivery-contract) · [Research handoff](renderer/HANDOFF.md) · [R4 reference](renderer/evidence/2026-12-13-n0-inputs.json) · [Route](renderer/evidence/2026-12-13-n0-route.json) · [Planning ranges](DX12_NATIVE_PLAN.md#planning-ranges)
+[Checkpoint](DX12_NATIVE_CHECKPOINT.md) · [Phase reviews](DX12_NATIVE_PLAN.md#phase-reviews) · [Delivery contract](DX12_NATIVE_PLAN.md#delivery-contract) · [Research handoff](renderer/HANDOFF.md) · [R4 reference](renderer/evidence/2026-12-13-n0-inputs.json) · [Route](renderer/evidence/2026-12-13-n0-route.json) · [Planning ranges](DX12_NATIVE_PLAN.md#planning-ranges) · [Repeatability](renderer/N0_CORDON.md#repeatability-at-b8377d682)
 
 ## How to read the chart
 
@@ -22,7 +22,7 @@ Establish the [Cordon reference](DX12_NATIVE_PLAN.md#n0) and measure how much tw
 
 - [x] Pin the GA save, profile, shaders, content, build, driver and adapter by revision or digest.
 - [x] Record a repeatable route with a stationary view, walking, a doorway, camera turns and PiP transitions.
-- [ ] Repeat R4 runs and freeze tolerances for camera poses, colour, depth, motion and history.
+- [x] Repeat R4 runs and freeze tolerances for camera poses, colour, depth, motion and history.
 - [ ] Publish the pass inventory, draw order, caster and fallback counts, required features and exclusions.
 
 ### N1 · Native resources

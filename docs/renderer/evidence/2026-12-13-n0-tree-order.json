@@ -1,0 +1,118 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "revision": "c8db5252f",
+  "exe_sha256": "6149967e34e0dd74e16d2df9360fee0865787fd0e30368ead7e394d8b7836378",
+  "inputs": "2026-12-13-n0-order-controls.json",
+  "offsets": {
+    "200": [
+      "aw",
+      "ax",
+      "ay",
+      "az"
+    ],
+    "201": [
+      "ba",
+      "bb"
+    ]
+  },
+  "runs": [
+    {
+      "id": "aw",
+      "log_sha256": "218872b25efee7783c7ab9769a9b8de11869041d772ec50169b105e1ae8b7fb8",
+      "trees": 7376,
+      "first_group": "505",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e"
+    },
+    {
+      "id": "ax",
+      "log_sha256": "a5cc6c1c1d488c74e3396ffe44fa1bc0badc3135cea270e3e27e5a1d8b3f06c9",
+      "trees": 7376,
+      "first_group": "505",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e"
+    },
+    {
+      "id": "ay",
+      "log_sha256": "670b3145fb4acdb194a2bc1cb890bbd2965734b16955496aae23daa73fb77125",
+      "trees": 7376,
+      "first_group": "505",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e"
+    },
+    {
+      "id": "az",
+      "log_sha256": "425f8c1594dd5ba9cb8410d2d9ff7f4b60acdbd863a33b0ecec152b1d34f5ebf",
+      "trees": 7376,
+      "first_group": "510",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e"
+    },
+    {
+      "id": "ba",
+      "log_sha256": "70514cda140d16284c9bbc54153dc43cf5f1a36e899557c6d463642397a86e18",
+      "trees": 7376,
+      "first_group": "510",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e"
+    },
+    {
+      "id": "bb",
+      "log_sha256": "462618478e8463c61352208a5b4c1c4f3a7477be810cfa413db4082c7d8823e5",
+      "trees": 7376,
+      "first_group": "510",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e"
+    }
+  ],
+  "checks": {
+    "aw-ax": {
+      "levels": true,
+      "passes": true,
+      "batches": true
+    },
+    "aw-ay": {
+      "levels": true,
+      "passes": true,
+      "batches": true
+    },
+    "aw-az": {
+      "levels": true,
+      "passes": true,
+      "batches": false
+    },
+    "ax-ay": {
+      "levels": true,
+      "passes": true,
+      "batches": true
+    },
+    "ax-az": {
+      "levels": true,
+      "passes": true,
+      "batches": false
+    },
+    "ay-az": {
+      "levels": true,
+      "passes": true,
+      "batches": false
+    },
+    "ba-bb": {
+      "levels": true,
+      "passes": true,
+      "batches": true
+    }
+  },
+  "changed": {
+    "frames": [
+      80,
+      250,
+      251
+    ],
+    "context": 9,
+    "view": "main",
+    "zero_based_within_main": [
+      107,
+      216
+    ],
+    "groups": {
+      "505": 91,
+      "510": 19
+    },
+    "within_groups_identical": true
+  },
+  "accepted": false
+}

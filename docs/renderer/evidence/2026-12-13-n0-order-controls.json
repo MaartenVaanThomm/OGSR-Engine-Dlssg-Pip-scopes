@@ -1,0 +1,124 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "revision": "ebb904f81",
+  "exe_sha256": "163dbca6d29343e4918272f027bcfe650a02d8359b9cdf2ec529c31308384f8e",
+  "inputs": "2026-12-13-n0-reference-clock.json",
+  "arguments": "args + extra_for_j per run",
+  "vis_prefetch_sha256": "704508bb247e831cfde9b77cda01d84cd00442869eda0adc4b94a64d549ba058",
+  "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+  "frames": [
+    80,
+    250,
+    251,
+    800,
+    1775
+  ],
+  "pip_frames": [
+    250,
+    251
+  ],
+  "draws": [
+    5949,
+    10057,
+    10064,
+    5648,
+    3222
+  ],
+  "tree_batches": 7376,
+  "tree_instances": 19692,
+  "sorted_items": 102,
+  "opaque_at_250": 1506,
+  "shadow_at_250": 5583,
+  "pairs": [
+    {
+      "runs": [
+        "aa",
+        "ab"
+      ],
+      "issue_sha256": "fa3400489a08f29dde79fd42932f9aa53f83f4b00a92239f7b531a49f3e852ce",
+      "snapshot_sha256": "07251fd3983258f87ef4c77e2cc342037d124537a88f45dc2c60bd18462c9ff5",
+      "passes_exact_match": true,
+      "batches_exact_match": true,
+      "sorted_continuous_differences": 1,
+      "dyn_exact_match": false,
+      "levels_exact_match": true,
+      "raw_identical": 12,
+      "changed_pixels": {
+        "main/gbuffer/depth": [
+          0,
+          21,
+          23,
+          18,
+          0
+        ],
+        "pip/gbuffer/depth": [
+          75,
+          72
+        ],
+        "main/pre_present/base_color": [
+          71,
+          409,
+          394,
+          825,
+          476700
+        ]
+      },
+      "source": {
+        "capture-aa": {
+          "log_sha256": "32c5cfbafcefe6d717463b45e2d60b5c38d4b4ffd1d2b9893447d8faf9dcf3d8",
+          "manifest_sha256": "3c469c20e44ec1bd5c5bbaa8b81a86d74c3d060abe69cf2c79d303115f936827"
+        },
+        "capture-ab": {
+          "log_sha256": "67ab50064e60eefd3c50a0325c39dd7e55f45213e2464a965a7b2c44d2156ba8",
+          "manifest_sha256": "eb81fa98963ac7c3870fb849ac5703c5c8d3dafd7132892d47bb9f9bb600a93f"
+        }
+      }
+    },
+    {
+      "runs": [
+        "ac",
+        "ad"
+      ],
+      "issue_sha256": "fa3400489a08f29dde79fd42932f9aa53f83f4b00a92239f7b531a49f3e852ce",
+      "snapshot_sha256": "07251fd3983258f87ef4c77e2cc342037d124537a88f45dc2c60bd18462c9ff5",
+      "passes_exact_match": true,
+      "batches_exact_match": true,
+      "sorted_continuous_differences": 1,
+      "dyn_exact_match": true,
+      "levels_exact_match": true,
+      "raw_identical": 24,
+      "changed_pixels": {
+        "main/gbuffer/depth": [
+          0,
+          21,
+          21,
+          0,
+          0
+        ],
+        "pip/gbuffer/depth": [
+          48,
+          46
+        ],
+        "main/pre_present/base_color": [
+          45,
+          54,
+          53,
+          154,
+          0
+        ]
+      },
+      "source": {
+        "capture-ac": {
+          "log_sha256": "3cead7aaf7c023affbc26c441a90457ee783e2beeca2d11727b2b6e3985eac13",
+          "manifest_sha256": "66d6c7fd882c5142a32b790790d25a1396dc6fc84f7d67f939732f9f71eb04e2"
+        },
+        "capture-ad": {
+          "log_sha256": "65dae0b2facca565b7a2956a842a3c87df09c8598bfb007a1693511cf100215d",
+          "manifest_sha256": "e731b09d40b3ce08fb4bbadcf47afe39bb3aa7817b858f01db0e97a79e726171"
+        }
+      }
+    }
+  ],
+  "fnv_rechecked": false,
+  "image_acceptance": false
+}

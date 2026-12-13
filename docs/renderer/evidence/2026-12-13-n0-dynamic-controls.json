@@ -1,0 +1,163 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "inputs": "2026-12-13-n0-reference-clock.json",
+  "arguments": "args + extra_for_j per run",
+  "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+  "frame": 250,
+  "ordered_issue_pair_equal": true,
+  "level_pair_equal": true,
+  "geometry_per_cascade_definition": "Number of R4CASTMISS rows with cause 1. The ordered geometry fields match in each pair.",
+  "control_pairs": [
+    {
+      "revision": "6aa9cab97",
+      "exe_sha256": "d809c2f5f02727cf50b30f7a2229939ee5fda8d9fbb1c879928c6ad72e750bdf",
+      "runs": [
+        {
+          "id": "q",
+          "log_sha256": "e130ff2a75d88ff14cf15e59aa43816c2614ea0fa72a36739a19b3238ce1dbe8",
+          "manifest_sha256": "23442bd7eb37ff4e8585de82a28fd4277b8f88c52c05516c37c90a467db5234a",
+          "modules_sha256": "5ce720593672c28c3b82565ad7033781bc7c5141cc07c1358785a5a351cd6fe2",
+          "history_250_to_251_sha256": "3f46e1f6d89d3ca060af81d927391088801ce0ba6e274521afe15b01b53464a6",
+          "opaque": 1506,
+          "shadow": 5583,
+          "backend_draws": {
+            "80": 5948,
+            "250": 10056,
+            "251": 10063,
+            "800": 5649,
+            "1775": 3222
+          }
+        },
+        {
+          "id": "r",
+          "log_sha256": "a5a1458f44676fc675049b42f5bfec642b2971f5ca51d9f4b45c67b02f95a869",
+          "manifest_sha256": "af9e0f3320080bcb9d31eee5dcbf5646fc8553e942bb5a3a603db07ef5ddf591",
+          "modules_sha256": "486c575b69054798b5b7f25cec5756b70b30229a58c8181fccac9671b0bb90f8",
+          "history_250_to_251_sha256": "54eccdc3106358e63e566c16a6de543ffdef0405dd76b236f5ed188f1c8cdbd6",
+          "opaque": 1506,
+          "shadow": 5583,
+          "backend_draws": {
+            "80": 5949,
+            "250": 10057,
+            "251": 10064,
+            "800": 5649,
+            "1775": 3222
+          }
+        }
+      ],
+      "issue_sha256": "fa3400489a08f29dde79fd42932f9aa53f83f4b00a92239f7b531a49f3e852ce",
+      "geometry_per_cascade": {
+        "pip 0": 16,
+        "pip 1": 75,
+        "pip 2": 165,
+        "main 0": 18,
+        "main 1": 71,
+        "main 2": 165
+      }
+    },
+    {
+      "revision": "f016aaf81",
+      "exe_sha256": "31d925f800c5ff219f243de61a3ba5a31eb6aa039cfe548d546f58ec8a733815",
+      "runs": [
+        {
+          "id": "s",
+          "log_sha256": "a8c6a435387e44631b4d6b016085ffaf0c384469ec34cc6b04dd6927a73040a5",
+          "manifest_sha256": "4c05e62a5223dace3c6cad2973a9abcf9b545c30f806e198e06486e79ebfdd3d",
+          "modules_sha256": "8d935f87aca37448dc85cfed0902da9b5fd8bac1076f227704cc7fd896a153d8",
+          "history_250_to_251_sha256": "7ba97f01c8cee70d850012235f1bc8d683d1e9eb21156ad9b782de670ac02618",
+          "opaque": 1506,
+          "shadow": 5583,
+          "backend_draws": {
+            "80": 5948,
+            "250": 10057,
+            "251": 10064,
+            "800": 5649,
+            "1775": 3222
+          }
+        },
+        {
+          "id": "t",
+          "log_sha256": "4324614c00c7bdba17941138d7926c43022055d5d1926501c686e860fdabe6dd",
+          "manifest_sha256": "eddd34a26c620965ef6fd973af523def23b3473602f1cd6a807bf22379c8f46b",
+          "modules_sha256": "8d935f87aca37448dc85cfed0902da9b5fd8bac1076f227704cc7fd896a153d8",
+          "history_250_to_251_sha256": "5c1e21c095e6c55804e773bf77dee26b7a59f02cd7092ec2ad171f08558b6c83",
+          "opaque": 1506,
+          "shadow": 5583,
+          "backend_draws": {
+            "80": 5949,
+            "250": 10057,
+            "251": 10064,
+            "800": 5649,
+            "1775": 3222
+          }
+        }
+      ],
+      "issue_sha256": "fa3400489a08f29dde79fd42932f9aa53f83f4b00a92239f7b531a49f3e852ce",
+      "geometry_per_cascade": {
+        "pip 0": 16,
+        "pip 1": 75,
+        "pip 2": 165,
+        "main 0": 18,
+        "main 1": 71,
+        "main 2": 165
+      }
+    }
+  ],
+  "crow_index_counts_per_run_ST": {
+    "744": 12,
+    "156": 12
+  },
+  "dynamic_records_ST": [
+    {
+      "scope": "draw pip",
+      "count": 37,
+      "world_hash_mismatches": 2,
+      "lod_float_mismatches": 1
+    },
+    {
+      "scope": "draw main",
+      "count": 132,
+      "world_hash_mismatches": 5,
+      "lod_float_mismatches": 1
+    },
+    {
+      "scope": "cast pip 0",
+      "count": 16,
+      "world_hash_mismatches": 1,
+      "lod_float_mismatches": 0
+    },
+    {
+      "scope": "cast pip 1",
+      "count": 75,
+      "world_hash_mismatches": 2,
+      "lod_float_mismatches": 1
+    },
+    {
+      "scope": "cast pip 2",
+      "count": 165,
+      "world_hash_mismatches": 5,
+      "lod_float_mismatches": 1
+    },
+    {
+      "scope": "cast main 0",
+      "count": 18,
+      "world_hash_mismatches": 1,
+      "lod_float_mismatches": 0
+    },
+    {
+      "scope": "cast main 1",
+      "count": 71,
+      "world_hash_mismatches": 2,
+      "lod_float_mismatches": 1
+    },
+    {
+      "scope": "cast main 2",
+      "count": 165,
+      "world_hash_mismatches": 4,
+      "lod_float_mismatches": 1
+    }
+  ],
+  "unknowns_ST": "No gameplay IDs in this version. Names identify models only.",
+  "accepted": false,
+  "reason": "World matrices and continuous LOD differ in the dynamic graph. The sorted forward pass has one extra draw in T at frame 80."
+}
