@@ -224,6 +224,55 @@ Validates:
   sample directory fails as an extra entry and the run is otherwise
   unchanged.
 
+- --hands (pair-only; implies --skin and therefore --rigid and the earlier
+  gates): N6 M3 first-person hands mode. Each log must carry exactly one
+  ordered LEVELHANDS <dev> main <selected> <history> <digest16> <keyDigest16>
+  <16 hex8 handsProjection words> row per MAIN LEVELIVE view row (pip never
+  carries one, UINT32_MAX edge frames included), positioned after LEVELSKIN,
+  and the R4 control log must additionally carry exactly one ordered
+  LEVELHANDSISSUE <dev> main <selected> <keyDigest16> <16 hex8 real HUD VP
+  words> row per main view row (none in the native log). Explicit
+  "LEVELHANDS error" / "LEVELHANDSISSUE error" lines are rejected even without
+  the flag. The hands selected count must not exceed the 4096 dynamic bound
+  (a sampled view whose selected exceeds 4096 is rejected before its
+  main.hands receipt is decoded), history must not exceed selected, and a
+  zero selected count requires the empty digest cbf29ce484222325 for both
+  digests. LEVELHANDSISSUE must equal the control LEVELHANDS row
+  field-for-field (selected, keyDigest and the 16 projection words) for the
+  same view, and LEVELHANDS rows must match between runs for every active
+  play key. Every handsProjection must be all-finite with word indices
+  [12],[13],[15] numerically zero (either IEEE signed zero), index [14] a
+  negative float with abs in
+  [0.00499, 0.00501], the perspective axis words [3],[7],[11] nonzero with
+  unit length within 0.0001, and must not equal the view's world VP words.
+  In hands mode every sampled MAIN view holds a main.hands binary receipt in
+  the same headerless LE grammar as .skin (parsed with the same fail-closed
+  parser and read/allocated under the same selected-bounded cap); pip sample
+  directories never hold one. The recomputed FNV-1a64 over all receipt words
+  must equal the paired LEVELHANDS digest, the recomputed skin-style key
+  projection FNV-1a64 must equal the paired keyDigest in both logs and the
+  LEVELHANDSISSUE keyDigest in the control, the receipt row count must equal
+  selected, the history count must equal the history field, every draw
+  object must be arm slot 1 or 2, all draws of one slot in a view share one
+  lifetime, and when both slots are present they share the common pair
+  lifetime; the .hands bytes must be identical across both runs. History is
+  proven only on adjacent sampled device frames (dev_b == dev_a + 1) with
+  the same persistent-key rules as skin, tracked in a separate hands
+  history independent of the world/PiP skin history. Across the whole run at
+  least one hands (0xe0000000) id.raw foreground pixel on main, at least one
+  moving history draw per arm slot (1 and 2) and at least one adjacent-frame
+  history proof per arm slot (1 and 2) are required. With --hands, hands
+  foreground ids
+  (>= 0xe0000000) decode their low 29 bits (mask 0x1fffffff) as a hands
+  ordinal, taken ahead of the skin mask, must be < the view's selected hands
+  count, are forbidden in pip views, require opaque alpha (byte 255) and
+  finite solid depth in [0, 0.02] inclusive, and are excluded from the skin,
+  rigid and static decodes; hands pixels never count towards the required
+  moving world skin proof. The report carries hands, hands_errors,
+  hands_streams and per sampled main view a hands block plus
+  hands_foreground_pixels. Without --hands any .hands file in a sample
+  directory fails as an extra entry and the run is otherwise unchanged.
+
 - Counts are canonical decimal uint32 and digests lowercase 16-hex FNV-1a64
   over little-endian uint32 word sequences; a zero count requires the empty
   digest cbf29ce484222325. Explicit "LEVELISSUE error" / "LEVELLOD error"
@@ -234,6 +283,7 @@ Validates:
 Author — Mistral Large 4
 N6 M1 E rigid mode — Mistral Large 4
 N6 M2 E skin mode — Mistral Large 4
+N6 M3 E hands mode — Mistral Large 4
 
 """
 
@@ -298,6 +348,20 @@ MAX_SKIN_BONES = 128
 MAX_SKIN_DRAWS = MAX_RIGID_DRAWS
 # Largest possible single .skin draw row: 47 head words + 2*128*12 palette.
 SKIN_ROW_MAX_WORDS = SKIN_HEAD_WORDS + 2 * MAX_SKIN_BONES * 12
+# Hands id.raw foreground flag: low 29 bits decode the hands draw ordinal.
+HANDS_ID_FLAG = 0xE0000000
+HANDS_ID_MASK = 0x1FFFFFFF
+# Hands projection word count (Device.mFullTransform_hud, big-endian bits).
+HANDS_PROJ_WORDS = 16
+# HUD hands render at rmNear depth: finite solid depth in [0, 0.02].
+HANDS_DEPTH_MAX = 0.02
+# handsProjection[14] must be about -0.005 (abs in [0.00499, 0.00501]).
+HANDS_PROJ_Z_TARGET = 0.005
+HANDS_PROJ_Z_TOL = 0.00001
+# Perspective axis words [3],[7],[11] must be nonzero unit length within 1e-4.
+HANDS_PROJ_AXIS_TOL = 0.0001
+# Arm slots are object 1 or 2 in a separate namespace scoped to hands.
+HANDS_SLOTS = (1, 2)
 
 HEX8_RE = re.compile(r"^[0-9a-f]{8}$")
 HEX16_RE = re.compile(r"^[0-9a-f]{16}$")
@@ -478,6 +542,29 @@ class SkinRow:
 
 
 @dataclass
+class HandsRow:
+    dev: int
+    view: str
+    selected: int
+    history: int
+    digest: str
+    key_digest: str
+    proj_bits: tuple[str, ...]  # 16 lowercase hex8 handsProjection words
+    lineno: int
+    proj_f32: np.ndarray | None = None
+
+
+@dataclass
+class HandsIssueRow:
+    dev: int
+    view: str
+    selected: int
+    key_digest: str
+    vp_bits: tuple[str, ...]  # 16 lowercase hex8 real HUD VP words
+    lineno: int
+
+
+@dataclass
 class TexBeginRow:
     native: int
     shaders: int
@@ -515,6 +602,7 @@ class ParsedRun:
     atmosphere: bool = False
     rigid: bool = False
     skin: bool = False
+    hands: bool = False
     errors: list[str] = field(default_factory=list)
     view_rows: list[ViewRow] = field(default_factory=list)
     presents: list[PresentRow] = field(default_factory=list)
@@ -528,6 +616,8 @@ class ParsedRun:
     rigid_issues: list[RigidKeyRow] = field(default_factory=list)
     skins: list[SkinRow] = field(default_factory=list)
     skin_issues: list[RigidKeyRow] = field(default_factory=list)
+    hands_rows: list[HandsRow] = field(default_factory=list)
+    hands_issues: list[HandsIssueRow] = field(default_factory=list)
     tex_begins: list[TexBeginRow] = field(default_factory=list)
     tex_readies: list[TexReadyRow] = field(default_factory=list)
     tex_unloads: list[tuple[int, int]] = field(default_factory=list)  # (names, lineno)
@@ -819,6 +909,72 @@ def parse_skin_line(msg: str, lineno: int, run: ParsedRun, tag: str) -> None:
     )
 
 
+def parse_hands_line(msg: str, lineno: int, run: ParsedRun, tag: str) -> None:
+    """LEVELHANDS <dev> main <selected> <history> <digest16> <keyDigest16>
+    <16 hex8 handsProjection words> and LEVELHANDSISSUE <dev> main <selected>
+    <keyDigest16> <16 hex8 HUD VP words>. Hands rows are main-only. An
+    explicit "<tag> error" line is rejected always, even without --hands;
+    structural rules apply only in hands mode."""
+    parts = msg.split()
+    if not parts or parts[0] != tag:
+        return
+    if len(parts) >= 2 and parts[1] == "error":
+        run.errors.append(f"{tag.lower()}_error_line_{lineno}:{msg}")
+        return
+    if not run.hands:
+        return
+    if tag == "LEVELHANDS":
+        if len(parts) != 7 + HANDS_PROJ_WORDS or parts[2] != "main":
+            run.errors.append(f"malformed_levelhands_line_{lineno}")
+            return
+        dev = parse_uint(parts[1])
+        selected = parse_uint(parts[3])
+        history = parse_uint(parts[4])
+        digest = parts[5]
+        key_digest = parts[6]
+        proj = tuple(parts[7:7 + HANDS_PROJ_WORDS])
+        if (
+            dev is None
+            or selected is None
+            or history is None
+            or not HEX16_RE.match(digest)
+            or not HEX16_RE.match(key_digest)
+            or not all(HEX8_RE.match(w) for w in proj)
+        ):
+            run.errors.append(f"malformed_levelhands_fields_line_{lineno}")
+            return
+        run.hands_rows.append(
+            HandsRow(
+                dev=dev,
+                view=parts[2],
+                selected=selected,
+                history=history,
+                digest=digest,
+                key_digest=key_digest,
+                proj_bits=proj,
+                lineno=lineno,
+                proj_f32=hex_words_to_f32(list(proj)),
+            )
+        )
+        return
+    # LEVELHANDSISSUE: 4 scalar fields + 16 HUD VP words, main-only.
+    if len(parts) != 5 + HANDS_PROJ_WORDS or parts[2] != "main":
+        run.errors.append(f"malformed_levelhandsissue_line_{lineno}")
+        return
+    dev = parse_uint(parts[1])
+    selected = parse_uint(parts[3])
+    key_digest = parts[4]
+    vp = tuple(parts[5:5 + HANDS_PROJ_WORDS])
+    if dev is None or selected is None or not HEX16_RE.match(key_digest) \
+            or not all(HEX8_RE.match(w) for w in vp):
+        run.errors.append(f"malformed_levelhandsissue_fields_line_{lineno}")
+        return
+    run.hands_issues.append(
+        HandsIssueRow(dev=dev, view=parts[2], selected=selected,
+                      key_digest=key_digest, vp_bits=vp, lineno=lineno)
+    )
+
+
 def parse_tex_line(msg: str, lineno: int, run: ParsedRun) -> None:
     """LEVELTEX begin native=<u> shaders=<u> textures=<u> aniso=<u> bias=<g>,
     LEVELTEX ready <names> <mips> <bytes>, LEVELTEX unload <names>. An explicit
@@ -965,6 +1121,12 @@ def parse_log(log_path: Path, run: ParsedRun) -> None:
                 continue
             if msg.startswith("LEVELSKIN"):
                 parse_skin_line(msg, lineno, run, "LEVELSKIN")
+                continue
+            if msg.startswith("LEVELHANDSISSUE"):
+                parse_hands_line(msg, lineno, run, "LEVELHANDSISSUE")
+                continue
+            if msg.startswith("LEVELHANDS"):
+                parse_hands_line(msg, lineno, run, "LEVELHANDS")
                 continue
             if not msg.startswith("LEVELIVE"):
                 if R4_PRESENT_RE.match(msg):
@@ -1709,6 +1871,38 @@ def skin_draw_moved(row: tuple[int, ...]) -> bool:
     return bool(np.any(cur != prev))
 
 
+def hands_projection_problems(
+    proj_bits: tuple[str, ...], proj_f32: np.ndarray | None, world_vp_bits: tuple[str, ...],
+) -> list[str]:
+    """Portable handsProjection (Device.mFullTransform_hud) checks, applied
+    on the active path even for empty hands: all 16 words finite, word
+    indices [12],[13],[15] numerically zero (either IEEE signed zero, since
+    the origin is built from a negated dot), index [14] a negative float with
+    abs in [0.00499, 0.00501], the perspective axis words [3],[7],[11]
+    nonzero with unit length within 0.0001, and the projection must not be
+    the world VP. Pair/issue equality stays exact bitwise on the hex words."""
+    problems: list[str] = []
+    if proj_f32 is None or len(proj_bits) != HANDS_PROJ_WORDS:
+        return ["malformed_projection_words"]
+    flat = proj_f32.ravel()
+    if not np.all(np.isfinite(flat)):
+        problems.append("nonfinite_projection")
+    else:
+        if any(float(flat[i]) != 0.0 for i in (12, 13, 15)):
+            problems.append("projection_row3_not_zero")
+        z = float(flat[14])
+        if z >= 0.0 or not (HANDS_PROJ_Z_TARGET - HANDS_PROJ_Z_TOL
+                            <= abs(z) <= HANDS_PROJ_Z_TARGET + HANDS_PROJ_Z_TOL):
+            problems.append("projection_z_not_minus_0_005")
+        axis = flat[[3, 7, 11]].astype(np.float64)
+        norm = float(np.sqrt(np.sum(axis * axis)))
+        if norm == 0.0 or abs(norm - 1.0) > HANDS_PROJ_AXIS_TOL:
+            problems.append("projection_axis_not_unit")
+    if tuple(proj_bits) == tuple(world_vp_bits):
+        problems.append("projection_equals_world_vp")
+    return problems
+
+
 SKY_WORD_COUNT = 17  # sky[3] fogNear fog[3] fogFar sun[3] direction[3] ambient[3]
 # Solar-rim cosine above which the numerical probe is excluded from the
 # byte tolerance (never from the exact pair compare over the whole frame).
@@ -1856,6 +2050,9 @@ def validate_sample_images(
     skin: bool = False,
     skin_draws: int = 0,
     skin_total: dict[str, int] | None = None,
+    hands: bool = False,
+    hands_draws: int = 0,
+    hands_total: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     meta: dict[str, Any] = {"view": view, "play": row.play, "dev": row.dev}
     expected_bytes = row.width * row.height * 4
@@ -1874,6 +2071,7 @@ def validate_sample_images(
         id_arr = np.frombuffer(raws["id"], dtype="<u4").reshape((row.height, row.width))
         fg = id_arr != 0
         fg_count = int(np.count_nonzero(fg))
+        hands_mask = np.zeros(fg.shape, dtype=bool)
         meta["id"]["foreground_pixels"] = fg_count
         if fg_count == 0 and row.draws > 0:
             run.errors.append(f"empty_foreground:{label}:{view}")
@@ -1899,9 +2097,26 @@ def validate_sample_images(
         )
         if fg_count > 0:
             fg_ids = id_arr[fg]
+            # Hands ids (>= 0xe0000000) also carry the skin and rigid high
+            # bits, so the hands mask is taken first, ahead of the skin mask.
+            hands_mask = (fg_ids >= HANDS_ID_FLAG) if hands else np.zeros(fg_ids.shape, dtype=bool)
+            if np.any(hands_mask):
+                # Low 29 bits decode the hands draw ordinal.
+                ords = (fg_ids[hands_mask] & HANDS_ID_MASK).astype(np.int64)
+                if view != "main":
+                    # No hands in pip (or any non-main view).
+                    run.errors.append(f"hands_id_in_non_main_view:{label}:{view}")
+                if hands_draws == 0 or int(ords.max()) >= hands_draws:
+                    run.errors.append(
+                        f"hands_id_ordinal_out_of_range:{label}:{view}:"
+                        f"max={int(ords.max())}:draws={hands_draws}"
+                    )
+                if hands_total is not None:
+                    hands_total["pixels"] += int(np.count_nonzero(hands_mask))
+                meta["hands_foreground_pixels"] = int(np.count_nonzero(hands_mask))
             # Skin ids (>= 0xc0000000) also carry the rigid high bit, so the
-            # skin mask is taken first and excluded from the rigid decode.
-            skin_mask = (fg_ids >= SKIN_ID_FLAG) if skin else np.zeros(fg_ids.shape, dtype=bool)
+            # skin mask is taken next and excluded from the rigid decode.
+            skin_mask = ((fg_ids >= SKIN_ID_FLAG) & ~hands_mask) if skin else np.zeros(fg_ids.shape, dtype=bool)
             if np.any(skin_mask):
                 # Low 30 bits decode the skin draw ordinal.
                 ords = (fg_ids[skin_mask] & SKIN_ID_MASK).astype(np.int64)
@@ -1913,7 +2128,7 @@ def validate_sample_images(
                 if skin_total is not None:
                     skin_total["pixels"] += int(np.count_nonzero(skin_mask))
                 meta["skin_foreground_pixels"] = int(np.count_nonzero(skin_mask))
-            rigid_mask = ((fg_ids >= RIGID_ID_FLAG) & ~skin_mask) if rigid else np.zeros(fg_ids.shape, dtype=bool)
+            rigid_mask = ((fg_ids >= RIGID_ID_FLAG) & ~skin_mask & ~hands_mask) if rigid else np.zeros(fg_ids.shape, dtype=bool)
             if np.any(rigid_mask):
                 # High-bit ids decode the low 31 bits as a rigid draw ordinal;
                 # with --rigid they leave the static receipt lookups entirely.
@@ -1926,9 +2141,10 @@ def validate_sample_images(
                 if rigid_total is not None:
                     rigid_total["pixels"] += int(np.count_nonzero(rigid_mask))
                 meta["rigid_foreground_pixels"] = int(np.count_nonzero(rigid_mask))
-            static_ids = fg_ids[~rigid_mask & ~skin_mask]
+            static_ids = fg_ids[~rigid_mask & ~skin_mask & ~hands_mask]
             if static_ids.size == 0:
-                if expected_ids.size == 0 and static_ids.size == 0 and not np.any(rigid_mask):
+                if expected_ids.size == 0 and static_ids.size == 0 and not np.any(rigid_mask) \
+                        and not np.any(hands_mask):
                     run.errors.append(f"unbound_id:{label}:{view}:count={fg_count}")
             else:
                 pos = np.searchsorted(expected_ids, static_ids)
@@ -1941,6 +2157,15 @@ def validate_sample_images(
                 if "color" in raws:
                     color_u32 = np.frombuffer(raws["color"], dtype="<u4").reshape((row.height, row.width))
                     all_fg_colors = color_u32[fg]
+                    if np.any(hands_mask):
+                        # Hands foreground pixels must be opaque (alpha 255).
+                        hands_alpha_bad = int(
+                            np.count_nonzero((all_fg_colors[hands_mask] >> 24) != 0xFF)
+                        )
+                        if hands_alpha_bad > 0:
+                            run.errors.append(
+                                f"hands_alpha_not_255:{label}:{view}:pixels={hands_alpha_bad}"
+                            )
                     if np.any(skin_mask):
                         # Skin foreground pixels must be opaque (alpha 255).
                         skin_alpha_bad = int(
@@ -1960,7 +2185,7 @@ def validate_sample_images(
                             run.errors.append(
                                 f"rigid_alpha_not_255:{label}:{view}:pixels={rigid_alpha_bad}"
                             )
-                    fg_colors = all_fg_colors[~rigid_mask & ~skin_mask]
+                    fg_colors = all_fg_colors[~rigid_mask & ~skin_mask & ~hands_mask]
                     mpos = pos[matched]
                     if surface_kinds is not None:
                         # Surface mode: no packed material RGB; foreground alpha
@@ -2069,6 +2294,20 @@ def validate_sample_images(
                 fg_one = int(np.count_nonzero(fg & (depth_arr == np.float32(1.0))))
                 if fg_one > 0:
                     run.errors.append(f"fg_depth_one:{label}:{view}:pixels={fg_one}")
+                if hands and np.any(hands_mask):
+                    # Hands render at rmNear: finite solid depth in [0, 0.02]
+                    # inclusive (finiteness and [0,1] already checked above).
+                    hands_depth = depth_arr[fg][hands_mask]
+                    hands_depth_bad = int(
+                        np.count_nonzero(
+                            (hands_depth < np.float32(0.0))
+                            | (hands_depth > np.float32(HANDS_DEPTH_MAX))
+                        )
+                    )
+                    if hands_depth_bad > 0:
+                        run.errors.append(
+                            f"hands_depth_out_of_range:{label}:{view}:pixels={hands_depth_bad}"
+                        )
     return meta
 
 
@@ -2081,6 +2320,7 @@ def validate_samples(
     atmosphere: bool = False,
     rigid: bool = False,
     skin: bool = False,
+    hands: bool = False,
 ) -> list[dict[str, Any]]:
     p_kinds, o_kinds = surface_kind_maps(
         primary, other if other is not None else primary
@@ -2090,6 +2330,9 @@ def validate_samples(
     rigid_sampled: dict[str, list[tuple[int, list[tuple[int, ...]]]]] = {}
     skin_total = {"pixels": 0, "moving": 0, "adjacent": 0}
     skin_sampled: dict[str, list[tuple[int, list[tuple[int, ...]]]]] = {}
+    hands_total = {"pixels": 0, "adjacent": 0, "adjacent_slot": {1: 0, 2: 0},
+                   "moving_slot": {1: 0, 2: 0}}
+    hands_sampled: list[tuple[int, list[tuple[int, ...]]]] = []
     sample_reports: list[dict[str, Any]] = []
     scan_dump_root(Path(primary.dump_path), frames, "primary", primary)
     if other is not None:
@@ -2105,9 +2348,14 @@ def validate_samples(
         views: dict[str, ViewRow] = {}
         for r in rows:
             views.setdefault(r.view, r)
-        exts = (SAMPLE_EXTS + (("trees",) if foliage else ()) + (("rigid",) if rigid else ())
-                + (("skin",) if skin else ()))
-        expected = frozenset(f"{view}.{ext}" for view in views for ext in exts)
+        base_exts = (SAMPLE_EXTS + (("trees",) if foliage else ()) + (("rigid",) if rigid else ())
+                     + (("skin",) if skin else ()))
+        # main.hands exists only for sampled main views, never in pip.
+        expected = frozenset(
+            f"{view}.{ext}"
+            for view in views
+            for ext in (base_exts + (("hands",) if hands and view == "main" else ()))
+        )
         label = f"f{play}"
         files = scan_sample_dir(Path(primary.dump_path) / f"f{play}", expected, label, primary)
         cache: dict[str, bytes | None] = {}
@@ -2148,6 +2396,10 @@ def validate_samples(
                 skrow = next(
                     (s for s in primary.skins if s.dev == row.dev and s.view == view), None
                 )
+                hrow = next(
+                    (h for h in primary.hands_rows if h.dev == row.dev and h.view == view),
+                    None,
+                )
                 meta = validate_sample_images(files, view, row, receipts, label, primary, cache,
                                               p_kinds if surface else None,
                                               atmosphere=atmosphere,
@@ -2158,7 +2410,10 @@ def validate_samples(
                                               rigid_total=rigid_total,
                                               skin=skin,
                                               skin_draws=skrow.selected if skrow else 0,
-                                              skin_total=skin_total if skin else None)
+                                              skin_total=skin_total if skin else None,
+                                              hands=hands,
+                                              hands_draws=hrow.selected if hrow else 0,
+                                              hands_total=hands_total if hands else None)
                 ventry.update(meta)
             # Pair comparison: byte-exact receipt and raws against the other run.
             if other is not None:
@@ -2167,7 +2422,9 @@ def validate_samples(
                 orow = other_rows[0] if other_rows else None
                 other_views = {r.view for r in other.view_rows if r.play == play}
                 oexpected = frozenset(
-                    f"{v}.{ext}" for v in other_views for ext in exts
+                    f"{v}.{ext}"
+                    for v in other_views
+                    for ext in (base_exts + (("hands",) if hands and v == "main" else ()))
                 )
                 ofiles = scan_sample_dir(
                     Path(other.dump_path) / f"f{play}", oexpected, olabel, other
@@ -2190,6 +2447,10 @@ def validate_samples(
                     orow_s = next(
                         (s for s in other.skins if s.dev == orow.dev and s.view == view), None
                     )
+                    orow_h = next(
+                        (h for h in other.hands_rows if h.dev == orow.dev and h.view == view),
+                        None,
+                    )
                     ometa = validate_sample_images(
                         ofiles, view, orow, oreceipts or [], olabel, other, ocache,
                         o_kinds if surface else None,
@@ -2198,6 +2459,8 @@ def validate_samples(
                         rigid_draws=orow_r.selected if orow_r else 0,
                         skin=skin,
                         skin_draws=orow_s.selected if orow_s else 0,
+                        hands=hands,
+                        hands_draws=orow_h.selected if orow_h else 0,
                     )
                     ventry["other"] = {k: ometa.get(k) for k in ("id", "color", "depth")}
                 # Byte-exact compare through the size-guarded one-read cache so
@@ -2250,6 +2513,15 @@ def validate_samples(
                     )
                     if a is not None and b is not None and a != b:
                         primary.errors.append(f"pair_skin_bytes_mismatch:f{play}/{view}")
+                if hands and view == "main":
+                    a = read_raw_once(
+                        files.get(f"{view}.hands") if files else None, None, cache, label, primary
+                    )
+                    b = read_raw_once(
+                        ofiles.get(f"{view}.hands") if ofiles else None, None, ocache, olabel, other
+                    )
+                    if a is not None and b is not None and a != b:
+                        primary.errors.append(f"pair_hands_bytes_mismatch:f{play}/{view}")
             # Foliage mode: parse the whole .trees grammar and reconcile it with
             # the paired LEVELTREE row (totals and exact digest).
             if foliage and files is not None:
@@ -2434,6 +2706,95 @@ def validate_samples(
                                 "bytes": len(sdata),
                                 "sha256": hashlib.sha256(sdata).hexdigest(),
                             }
+            # Hands mode: parse the whole main.hands grammar (identical to
+            # .skin) and reconcile it with the paired LEVELHANDS row (counts,
+            # both digests), enforce arm slots and the common pair lifetime.
+            if hands and view == "main" and files is not None:
+                hrow = next(
+                    (h for h in primary.hands_rows if h.dev == row.dev and h.view == "main"),
+                    None,
+                )
+                if hrow is not None and hrow.selected > MAX_SKIN_DRAWS:
+                    # Reject oversized selected counts before decoding big receipts.
+                    primary.errors.append(
+                        f"levelhands_selected_over_limit:{label}:{view}:"
+                        f"dev{row.dev}:{hrow.selected}>{MAX_SKIN_DRAWS}"
+                    )
+                else:
+                    # Same bounded read/allocation as .skin.
+                    selected = hrow.selected if hrow is not None else MAX_SKIN_DRAWS
+                    bound = min(SKIN_MAX_BYTES, selected * SKIN_ROW_MAX_WORDS * 4)
+                    hdata = read_raw_once(files.get(f"{view}.hands"), None, cache, label,
+                                          primary, max_bytes=bound)
+                    if hdata is None:
+                        hrows = None
+                    else:
+                        hrows = parse_skin_binary(hdata, row.generation, label, primary,
+                                                  max_bytes=bound)
+                    if hrows is not None:
+                        hands_sampled.append((row.dev, hrows))
+                        if hrow is None:
+                            primary.errors.append(
+                                f"levelhands_missing_for_sampled_view:{label}:{view}:dev{row.dev}"
+                            )
+                        else:
+                            hdigest = fnv1a64_words(hrows)
+                            kdigest = skin_key_digest(hrows)
+                            history = sum(1 for r in hrows if r[13] == 1)
+                            if len(hrows) != hrow.selected:
+                                primary.errors.append(
+                                    f"levelhands_selected_mismatch:{label}:{view}:"
+                                    f"{len(hrows)}!={hrow.selected}"
+                                )
+                            if history != hrow.history:
+                                primary.errors.append(
+                                    f"levelhands_history_mismatch:{label}:{view}:"
+                                    f"{history}!={hrow.history}"
+                                )
+                            if hdigest != hrow.digest:
+                                primary.errors.append(
+                                    f"levelhands_digest_mismatch:{label}:{view}:"
+                                    f"{hdigest}!={hrow.digest}"
+                                )
+                            if kdigest != hrow.key_digest:
+                                primary.errors.append(
+                                    f"levelhands_key_digest_mismatch:{label}:{view}:"
+                                    f"{kdigest}!={hrow.key_digest}"
+                                )
+                            # Arm slots: object is 1 or 2, one lifetime per
+                            # slot, and a common pair lifetime when both are
+                            # present in the same view (geometry may be shared).
+                            slot_lifetime: dict[int, int] = {}
+                            for r in hrows:
+                                slot = r[1]
+                                if slot not in HANDS_SLOTS:
+                                    primary.errors.append(
+                                        f"hands_object_not_arm_slot:{label}:{view}:"
+                                        f"dev{row.dev}:draw{r[0]}:object={slot}"
+                                    )
+                                    continue
+                                if slot in slot_lifetime and slot_lifetime[slot] != r[2]:
+                                    primary.errors.append(
+                                        f"hands_slot_lifetime_mismatch:{label}:{view}:"
+                                        f"dev{row.dev}:slot={slot}"
+                                    )
+                                slot_lifetime[slot] = r[2]
+                            if len(slot_lifetime) > 1 and len(set(slot_lifetime.values())) != 1:
+                                primary.errors.append(
+                                    f"hands_pair_lifetime_mismatch:{label}:{view}:"
+                                    f"dev{row.dev}:{slot_lifetime}"
+                                )
+                            ventry["hands"] = {
+                                "draws": len(hrows),
+                                "history": history,
+                                "digest": hrow.digest,
+                                "recomputed": hdigest,
+                                "key_digest": hrow.key_digest,
+                                "recomputed_key": kdigest,
+                                "slots": sorted(slot_lifetime),
+                                "bytes": len(hdata),
+                                "sha256": hashlib.sha256(hdata).hexdigest(),
+                            }
         sample_reports.append(entry)
     if atmosphere and sky_total["checked"] == 0:
         # Positive sky coverage is required across the whole route; there is
@@ -2544,6 +2905,60 @@ def validate_samples(
             primary.errors.append("no_moving_skin_history_across_run")
         if skin_total["adjacent"] == 0:
             primary.errors.append("no_adjacent_skin_history_proof_across_run")
+    if hands:
+        # Hands history is tracked separately from the world/PiP skin
+        # history: same adjacent-sampled-frame proof rules on the hand keys.
+        hands_sampled.sort(key=lambda e: e[0])
+        hview = "hands_view:main"
+        for (dev_a, rows_a), (dev_b, rows_b) in zip(hands_sampled, hands_sampled[1:]):
+            if dev_b != dev_a + 1:
+                continue
+            prev_frame = {
+                (r[14], r[1], r[2], r[3], r[4], r[5], r[12], r[6], r[7]):
+                (tuple(r[15:31]), tuple(r[47:47 + r[12] * 12]))
+                for r in rows_a
+            }
+            for r in rows_b:
+                key = (r[14], r[1], r[2], r[3], r[4], r[5], r[12], r[6], r[7])
+                if key in prev_frame:
+                    if r[13] != 1:
+                        primary.errors.append(
+                            f"hands_history_missing_for_persistent_key:{hview}:"
+                            f"dev{dev_b}:draw{r[0]}"
+                        )
+                    else:
+                        prev_world, prev_palette = prev_frame[key]
+                        if tuple(r[31:47]) == prev_world \
+                                and tuple(r[47 + r[12] * 12:]) == prev_palette:
+                            hands_total["adjacent"] += 1
+                            if r[1] in hands_total["adjacent_slot"]:
+                                hands_total["adjacent_slot"][r[1]] += 1
+                        else:
+                            primary.errors.append(
+                                f"hands_history_without_adjacent_proof:{hview}:"
+                                f"dev{dev_b}:draw{r[0]}"
+                            )
+                elif r[13] == 1:
+                    primary.errors.append(
+                        f"hands_history_on_new_key:{hview}:dev{dev_b}:draw{r[0]}"
+                    )
+        # Run-level proofs: real hands foreground on main, one moving joint
+        # per visible arm slot across the run, and one adjacent proof.
+        if hands_total["pixels"] == 0:
+            primary.errors.append("no_hands_foreground_across_run")
+        for _, rows in hands_sampled:
+            for r in rows:
+                if skin_draw_moved(r) and r[1] in hands_total["moving_slot"]:
+                    hands_total["moving_slot"][r[1]] += 1
+        for slot in HANDS_SLOTS:
+            if hands_total["moving_slot"][slot] == 0:
+                primary.errors.append(f"no_moving_hands_slot{slot}_across_run")
+        if hands_total["adjacent"] == 0:
+            primary.errors.append("no_adjacent_hands_history_proof_across_run")
+        # Two-slot adjacency: the adjacent-frame proof must cover both slots.
+        for slot in HANDS_SLOTS:
+            if hands_total["adjacent_slot"][slot] == 0:
+                primary.errors.append(f"no_adjacent_hands_proof_slot{slot}_across_run")
     return sample_reports
 
 
@@ -3111,6 +3526,121 @@ def validate_skin(primary: ParsedRun, other: ParsedRun) -> list[str]:
     return errors
 
 
+def validate_hands(primary: ParsedRun, other: ParsedRun) -> list[str]:
+    """--hands pair validation: one ordered main-only LEVELHANDS row per
+    main view row in each log, LEVELHANDSISSUE in the R4 control only,
+    same-run edge and handsProjection checks, issue=producer in the control,
+    and exact pair equality of LEVELHANDS rows for every active play key."""
+    errors: list[str] = []
+
+    def add(stream: str, code: str, detail: str, view: str = "") -> None:
+        errors.append(f"{code}:{detail}" if detail else code)
+
+    # LEVELHANDSISSUE belongs to the R4 control stream only.
+    for r in primary.hands_issues:
+        add("primary", "levelhandsissue_not_allowed_in_native",
+            f"line_{r.lineno}:dev{r.dev}_{r.view}", r.view)
+
+    for stream, run in (("primary", primary), ("other", other)):
+        mseq = [(r.dev, r.view) for r in run.view_rows if r.view == "main"]
+        _check_row_seq(stream, "levelhands", mseq,
+                       [(r.dev, r.view) for r in run.hands_rows], add)
+
+        # Same-run edge checks for every main view row, including UINT32_MAX
+        # edge frames and unsampled views: selected bounded by the 4096
+        # dynamic limit, history bounded by selected, zero selected requires
+        # the empty digest for both digests, and the handsProjection must
+        # satisfy the portable HUD projection checks and differ from world VP.
+        main_rows = [r for r in run.view_rows if r.view == "main"]
+        for vrow, hrow in zip(main_rows, run.hands_rows):
+            tag = f"{stream}:dev{vrow.dev}_{vrow.view}_line{hrow.lineno}"
+            if hrow.selected > MAX_SKIN_DRAWS:
+                add(stream, "levelhands_selected_exceeds_limit",
+                    f"{tag}:{hrow.selected}>{MAX_SKIN_DRAWS}", vrow.view)
+            if hrow.history > hrow.selected:
+                add(stream, "levelhands_history_exceeds_selected",
+                    f"{tag}:{hrow.history}>{hrow.selected}", vrow.view)
+            if hrow.selected == 0 and hrow.digest != EMPTY_FNV64:
+                add(stream, "levelhands_zero_selected_digest",
+                    f"{tag}:{hrow.digest}", vrow.view)
+            if hrow.selected == 0 and hrow.key_digest != EMPTY_FNV64:
+                add(stream, "levelhands_zero_key_digest",
+                    f"{tag}:{hrow.key_digest}", vrow.view)
+            for problem in hands_projection_problems(
+                hrow.proj_bits, hrow.proj_f32, vrow.vp_bits
+            ):
+                add(stream, f"levelhands_{problem}", tag, vrow.view)
+
+    # Exactly one ordered LEVELHANDSISSUE per main view row in the control.
+    mseq_o = [(r.dev, r.view) for r in other.view_rows if r.view == "main"]
+    _check_row_seq("other", "levelhandsissue", mseq_o,
+                   [(r.dev, r.view) for r in other.hands_issues], add)
+
+    # issue=producer: the control LEVELHANDSISSUE must equal the control
+    # LEVELHANDS row field-for-field (selected, keyDigest, projection words).
+    for hrow, irow in zip(other.hands_rows, other.hands_issues):
+        tag = f"other:dev{hrow.dev}_{hrow.view}_line{irow.lineno}"
+        if (irow.selected, irow.key_digest, irow.vp_bits) != (
+            hrow.selected, hrow.key_digest, hrow.proj_bits
+        ):
+            add("other", "levelhandsissue_mismatch",
+                f"{tag}:{irow.selected}/{irow.key_digest}!=producer", hrow.view)
+        if irow.selected == 0 and irow.key_digest != EMPTY_FNV64:
+            add("other", "levelhandsissue_zero_digest", f"{tag}:{irow.key_digest}", hrow.view)
+
+    # Exact pair equality for every active play key (play != UINT32_MAX),
+    # paired by the exact ordered active keys of both runs.
+    p_idx = [i for i, r in enumerate(primary.view_rows)
+             if r.play != UINT32_MAX and r.view == "main"]
+    o_idx = [i for i, r in enumerate(other.view_rows)
+             if r.play != UINT32_MAX and r.view == "main"]
+    p_keys = [(primary.view_rows[i].dev, primary.view_rows[i].view) for i in p_idx]
+    o_keys = [(other.view_rows[i].dev, other.view_rows[i].view) for i in o_idx]
+    if p_keys != o_keys:
+        add("primary", "levelhands_pair_active_keys_mismatch",
+            f"primary={p_keys[:8]}_other={o_keys[:8]}")
+    else:
+        for pi, oi in zip(p_idx, o_idx):
+            hp = next((h for h in primary.hands_rows
+                       if h.dev == primary.view_rows[pi].dev), None)
+            ho = next((h for h in other.hands_rows
+                       if h.dev == other.view_rows[oi].dev), None)
+            if hp is None or ho is None:
+                continue
+            play = primary.view_rows[pi].play
+            if (hp.selected, hp.history, hp.digest, hp.key_digest, hp.proj_bits) != (
+                ho.selected, ho.history, ho.digest, ho.key_digest, ho.proj_bits
+            ):
+                add("primary", "levelhands_pair_mismatch",
+                    f"play{play}_{hp.view}:dev{hp.dev}:"
+                    f"{hp.selected}/{hp.history}/{hp.digest}/{hp.key_digest}"
+                    f"!={ho.selected}/{ho.history}/{ho.digest}/{ho.key_digest}",
+                    hp.view)
+
+    return errors
+
+
+def hands_stream_stats(primary: ParsedRun, other: ParsedRun | None) -> dict[str, Any]:
+    """Per-stream main-only hands coverage: rows, totals, history totals and
+    distinct digests/key digests."""
+    streams: dict[str, Any] = {}
+    runs = [("primary", primary)] + ([("other", other)] if other is not None else [])
+    for stream, run in runs:
+        rows = run.hands_rows
+        issues = run.hands_issues
+        streams[stream] = {
+            "main_view_rows": sum(1 for r in run.view_rows if r.view == "main"),
+            "hands_rows": len(rows),
+            "issue_rows": len(issues),
+            "total_selected": sum(r.selected for r in rows),
+            "total_history": sum(r.history for r in rows),
+            "distinct_digests": sorted({r.digest for r in rows}),
+            "distinct_key_digests": sorted({r.key_digest for r in rows}),
+            "distinct_projections": sorted({r.proj_bits for r in rows}),
+        }
+    return streams
+
+
 def skin_stream_stats(primary: ParsedRun, other: ParsedRun | None) -> dict[str, Any]:
     """Per-stream, per-view skin coverage: rows, totals, history totals and
     distinct digests/key digests."""
@@ -3278,6 +3808,30 @@ def serialize_run(run: ParsedRun) -> dict[str, Any]:
             }
             for r in run.skin_issues
         ],
+        "hands_rows": [
+            {
+                "dev": r.dev,
+                "view": r.view,
+                "selected": r.selected,
+                "history": r.history,
+                "digest": r.digest,
+                "key_digest": r.key_digest,
+                "proj_bits": list(r.proj_bits),
+                "lineno": r.lineno,
+            }
+            for r in run.hands_rows
+        ],
+        "hands_issues": [
+            {
+                "dev": r.dev,
+                "view": r.view,
+                "selected": r.selected,
+                "key_digest": r.key_digest,
+                "vp_bits": list(r.vp_bits),
+                "lineno": r.lineno,
+            }
+            for r in run.hands_issues
+        ],
         "tex_begins": [
             {
                 "native": b.native,
@@ -3390,13 +3944,23 @@ def main(argv: list[str] | None = None) -> int:
                              "variable-length <view>.skin receipts in sampled views, "
                              "including both FNV recomputations, adjacent-frame history "
                              "and previous-palette proofs and 0xc0000000 skin ids")
+    parser.add_argument("--hands", action="store_true",
+                        help="Pair-only N6 M3 hands mode; implies --skin (and thus "
+                             "--rigid/--atmosphere/--foliage/--surface/--require-lod/"
+                             "--require-issue), validates ordered main-only LEVELHANDS "
+                             "rows in both logs, LEVELHANDSISSUE in the control only, "
+                             "the handsProjection portable checks, and the main.hands "
+                             "receipts in sampled main views, including both FNV "
+                             "recomputations, per-slot pair lifetime, adjacent-frame "
+                             "history and 0xe0000000 hands ids")
     parser.add_argument("--output", default=None, help="Path to write JSON report")
     args = parser.parse_args(argv)
 
     if (args.other_log is None) != (args.other_dump is None):
         print("Error: --other-log and --other-dump must be provided together", file=sys.stderr)
         return 2
-    skin = bool(args.skin)
+    hands = bool(args.hands)
+    skin = bool(args.skin) or hands
     rigid = bool(args.rigid) or skin
     atmosphere = bool(args.atmosphere) or rigid
     foliage = bool(args.foliage) or atmosphere
@@ -3405,7 +3969,8 @@ def main(argv: list[str] | None = None) -> int:
     require_issue = bool(args.require_issue) or require_lod
     if require_issue and (args.other_log is None or args.other_dump is None):
         print("Error: --require-issue/--require-lod/--surface/--foliage/--atmosphere/--rigid/"
-              "--skin are pair-only and require --other-log and --other-dump", file=sys.stderr)
+              "--skin/--hands are pair-only and require --other-log and --other-dump",
+              file=sys.stderr)
         return 2
     try:
         frames = parse_frames_arg(args.frames)
@@ -3419,7 +3984,7 @@ def main(argv: list[str] | None = None) -> int:
     primary = ParsedRun(log_path=args.log, dump_path=args.dump, expect_present=True,
                         require_issue=require_issue, require_lod=require_lod,
                         surface=surface, foliage=foliage, atmosphere=atmosphere,
-                        rigid=rigid, skin=skin)
+                        rigid=rigid, skin=skin, hands=hands)
     parse_log(Path(args.log), primary)
     validate_run(primary, frames, args.last)
 
@@ -3431,13 +3996,14 @@ def main(argv: list[str] | None = None) -> int:
     atmosphere_errors: list[str] = []
     rigid_errors: list[str] = []
     skin_errors: list[str] = []
+    hands_errors: list[str] = []
     mismatch_counts: dict[tuple[str, str], int] = {}
     if args.other_log is not None and args.other_dump is not None:
         # The R4 control log carries view rows only; any LEVELIVE present is rejected.
         other = ParsedRun(log_path=args.other_log, dump_path=args.other_dump, expect_present=False,
                           require_issue=require_issue, require_lod=require_lod,
                           surface=surface, foliage=foliage, atmosphere=atmosphere,
-                          rigid=rigid, skin=skin)
+                          rigid=rigid, skin=skin, hands=hands)
         parse_log(Path(args.other_log), other)
         validate_run(other, frames, args.last)
         pair_errors = compare_runs(primary, other)
@@ -3454,9 +4020,11 @@ def main(argv: list[str] | None = None) -> int:
             rigid_errors = validate_rigid(primary, other)
         if skin:
             skin_errors = validate_skin(primary, other)
+        if hands:
+            hands_errors = validate_hands(primary, other)
 
     samples = validate_samples(frames, primary, other, surface=surface, foliage=foliage,
-                               atmosphere=atmosphere, rigid=rigid, skin=skin)
+                               atmosphere=atmosphere, rigid=rigid, skin=skin, hands=hands)
 
     all_errors = list(primary.errors)
     if other is not None:
@@ -3468,6 +4036,7 @@ def main(argv: list[str] | None = None) -> int:
     all_errors.extend(atmosphere_errors)
     all_errors.extend(rigid_errors)
     all_errors.extend(skin_errors)
+    all_errors.extend(hands_errors)
 
     report: dict[str, Any] = {
         "ok": len(all_errors) == 0,
@@ -3480,6 +4049,7 @@ def main(argv: list[str] | None = None) -> int:
         "atmosphere": atmosphere,
         "rigid": rigid,
         "skin": skin,
+        "hands": hands,
         "primary": serialize_run(primary),
         "samples": samples,
         "pair_errors": pair_errors,
@@ -3488,6 +4058,7 @@ def main(argv: list[str] | None = None) -> int:
         "atmosphere_errors": atmosphere_errors,
         "rigid_errors": rigid_errors,
         "skin_errors": skin_errors,
+        "hands_errors": hands_errors,
         "issue_lod": {
             "require_issue": require_issue,
             "require_lod": require_lod,
@@ -3497,6 +4068,7 @@ def main(argv: list[str] | None = None) -> int:
         "atmosphere_streams": atmosphere_stream_stats(primary, other) if atmosphere else None,
         "rigid_streams": rigid_stream_stats(primary, other) if rigid else None,
         "skin_streams": skin_stream_stats(primary, other) if skin else None,
+        "hands_streams": hands_stream_stats(primary, other) if hands else None,
     }
     if other is not None:
         report["other"] = serialize_run(other)

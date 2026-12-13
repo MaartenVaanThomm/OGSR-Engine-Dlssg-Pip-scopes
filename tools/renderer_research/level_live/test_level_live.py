@@ -3112,5 +3112,557 @@ class LevelLiveTests(unittest.TestCase):
         self.assertEqual(errs, [])
 
 
+    # ---- N6 M3: --hands mode ----
+
+    def hands_projection(self) -> np.ndarray:
+        """Valid HUD handsProjection: [12],[13],[15] zero, [14] = -0.005,
+        perspective axis [3],[7],[11] = (0,0,1) unit, differs from world VP."""
+        m = np.eye(4, dtype=np.float32)
+        m[0, 0] = 2.0
+        m[1, 1] = 2.5
+        m[2, 2] = 1.0002
+        m[2, 3] = 1.0      # flat index 11
+        m[3, 2] = -0.005   # flat index 14
+        m[3, 3] = 0.0      # flat index 15 must be zero
+        return m
+
+    def hands_rows_for(self, play: int, gen: int = 7,
+                       stale_history: bool = False,
+                       history_plays: tuple[int, ...] = (2,),
+                       drop_history: bool = False,
+                       move_palette: bool = True,
+                       pair_lifetime: int = 500,
+                       slot2_lifetime: int | None = None,
+                       history_slots: tuple[int, ...] = (1, 2)) -> list[list[int]]:
+        """Two .hands rows (arm slots 1 and 2) sharing the pair lifetime.
+        At the sampled history plays (default play 2, adjacent to sampled
+        play 1) the slots in history_slots carry history=1 with previous
+        equal to play 1's world and palette and a numerically moved palette
+        (moving joints)."""
+        rows = []
+        for i in (0, 1):
+            slot = i + 1
+            lifetime = pair_lifetime if slot2_lifetime is None or slot == 1 \
+                else slot2_lifetime
+            world = np.eye(4, dtype=np.float32)
+            prev = np.eye(4, dtype=np.float32)
+            palette = (np.arange(4 * 12, dtype=np.float32) * 0.01 + 2.0)
+            prev_palette = palette.copy()
+            history = 0
+            if play in history_plays and slot in history_slots and not drop_history:
+                history = 1
+                world[3, 0] = 1.0 + slot  # moved since play 1
+                if stale_history:
+                    prev = world.copy()
+                    prev_palette = palette + 1.0
+                elif move_palette:
+                    palette = palette + 0.5
+            words = [i, slot, lifetime, 0xAAAA + i, 0x1111, i,
+                     0xBEEF + i, 0, 0, 6, 8, 3, 4, history, gen]
+            for mat in (world, prev):
+                words += [struct.unpack("<I", struct.pack("<f", float(x)))[0]
+                          for x in mat.ravel()]
+            for pal in (palette, prev_palette):
+                words += [struct.unpack("<I", struct.pack("<f", float(x)))[0]
+                          for x in pal.ravel()]
+            rows.append(words)
+        return rows
+
+    def hands_log_lines(self, dev: int, rows: list[list[int]], issue: bool,
+                        proj: np.ndarray | None = None,
+                        corrupt_key_digest: bool = False) -> list[str]:
+        tuples = [tuple(r) for r in rows]
+        selected = len(tuples)
+        history = sum(1 for r in tuples if r[13] == 1)
+        digest = level_live.fnv1a64_words(tuples)
+        kdigest = level_live.skin_key_digest(tuples)
+        if corrupt_key_digest:
+            kdigest = f"{int(kdigest, 16) ^ 1:016x}"
+        words = " ".join(mat_to_hex_words(proj if proj is not None
+                                          else self.hands_projection()))
+        lines = [f"LEVELHANDS {dev} main {selected} {history} {digest} {kdigest} {words}"]
+        if issue:
+            lines.append(f"LEVELHANDSISSUE {dev} main {selected} {kdigest} {words}")
+        return lines
+
+    def add_hands_pixel(self, dump_root: Path, play: int, view: str,
+                        ordinal: int = 0, alpha: int = 255,
+                        depth: float = 0.01) -> None:
+        """Add one 0xe0000000 hands pixel at (0, 3) to an existing sample."""
+        d = dump_root / f"f{play}"
+        w = 4
+        id_arr = np.frombuffer((d / f"{view}.id.raw").read_bytes(),
+                               dtype="<u4").reshape(4, w).copy()
+        color_arr = np.frombuffer((d / f"{view}.color.raw").read_bytes(),
+                                  dtype="<u4").reshape(4, w).copy()
+        depth_arr = np.frombuffer((d / f"{view}.depth.raw").read_bytes(),
+                                  dtype="<f4").reshape(4, w).copy()
+        id_arr[0, 3] = np.uint32(0xE0000000 | ordinal)
+        color_arr[0, 3] = np.uint32(3 | (4 << 8) | (5 << 16) | (alpha << 24))
+        depth_arr[0, 3] = np.float32(depth)
+        (d / f"{view}.id.raw").write_bytes(id_arr.tobytes())
+        (d / f"{view}.color.raw").write_bytes(color_arr.tobytes())
+        (d / f"{view}.depth.raw").write_bytes(depth_arr.tobytes())
+
+    def build_hands_pair(self, root: Path, sampled: tuple[int, ...] = (1, 2),
+                         no_hands_pixels: bool = False,
+                         hands_ordinal: int = 0, hands_alpha: int = 255,
+                         hands_depth: float = 0.01,
+                         corrupt_key_digest: bool = False,
+                         stale_history: bool = False, drop_history: bool = False,
+                         move_palette: bool = True,
+                         slot2_lifetime: int | None = None,
+                         history_slots: tuple[int, ...] = (1, 2),
+                         neg_zero_proj: bool = False,
+                         bad_proj: str | None = None) -> tuple[Path, Path, Path, Path]:
+        """Skin pair plus ordered main-only LEVELHANDS rows in both logs,
+        LEVELHANDSISSUE rows in the control, main.hands receipts in the
+        sampled main views of both dumps, and one 0xe0000000 hands pixel
+        per sampled main view."""
+        log, dump, olog, odump = self.build_skin_pair(
+            root, sampled=sampled, stale_history=stale_history,
+            drop_history=drop_history, move_palette=move_palette)
+        for lg, dm, issue in ((log, dump, False), (olog, odump, True)):
+            lines = lg.read_text(encoding="utf-8").splitlines()
+            hands_rows: dict[int, list[list[int]]] = {}
+            for dev, view, _, _ in view_rows_from_log(lg):
+                if view != "main":
+                    continue
+                play = dev - 100
+                rows = self.hands_rows_for(play, stale_history=stale_history,
+                                           drop_history=drop_history,
+                                           move_palette=move_palette,
+                                           slot2_lifetime=slot2_lifetime,
+                                           history_slots=history_slots)
+                hands_rows[dev] = rows
+                if play in sampled:
+                    (dm / f"f{play}" / "main.hands").write_bytes(self.skin_bytes(rows))
+            proj = self.hands_projection()
+            if neg_zero_proj:
+                # Indices [12],[13],[15] as IEEE -0.0 (0x80000000): still
+                # numerically zero, accepted by the portable checks.
+                proj = proj.copy()
+                proj[3, 0] = -0.0
+                proj[3, 1] = -0.0
+                proj[3, 3] = -0.0
+            if bad_proj == "z":
+                proj = proj.copy()
+                proj[3, 2] = -0.006
+            elif bad_proj == "world_vp":
+                proj = vp_for(1)
+            extra = []
+            for dev, view, _, _ in view_rows_from_log(lg):
+                if view == "main":
+                    extra.extend(self.hands_log_lines(
+                        dev, hands_rows[dev], issue, proj=proj,
+                        corrupt_key_digest=corrupt_key_digest))
+            lg.write_text("\n".join(lines + extra) + "\n", encoding="utf-8")
+        for dm in (dump, odump):
+            for play in sampled:
+                if not no_hands_pixels:
+                    self.add_hands_pixel(dm, play, "main", ordinal=hands_ordinal,
+                                         alpha=hands_alpha, depth=hands_depth)
+        return log, dump, olog, odump
+
+    def run_hands(self, root, log, dump, olog, odump, *extra, frames="1,2"):
+        out = root / "rh.json"
+        return self.run_cli_json("--log", str(log), "--dump", str(dump),
+                                 "--other-log", str(olog), "--other-dump", str(odump),
+                                 "--frames", frames, "--last", "4",
+                                 "--output", str(out), "--hands", *extra)
+
+    def test_hands_positive(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_hands_pair(root)
+            rc, report = self.run_hands(root, log, dump, olog, odump)
+            self.assertEqual(rc, 0, report["errors"])
+            self.assertTrue(report["hands"] and report["skin"] and report["rigid"])
+            self.assertEqual(len(report["primary"]["hands_rows"]), 5)
+            self.assertEqual(len(report["primary"]["hands_issues"]), 0)
+            self.assertEqual(len(report["other"]["hands_issues"]), 5)
+            self.assertEqual(report["hands_streams"]["primary"]["total_selected"], 10)
+            self.assertEqual(report["hands_streams"]["primary"]["total_history"], 2)
+            play1 = next(s for s in report["samples"] if s["play"] == 1)
+            hands = play1["views"]["main"]["hands"]
+            self.assertEqual(hands["draws"], 2)
+            self.assertEqual(hands["history"], 0)
+            self.assertEqual(hands["slots"], [1, 2])
+            self.assertEqual(hands["digest"], hands["recomputed"])
+            self.assertEqual(hands["key_digest"], hands["recomputed_key"])
+            self.assertEqual(play1["views"]["main"]["hands_foreground_pixels"], 1)
+            self.assertNotIn("hands", play1["views"].get("pip", {}))
+            play2 = next(s for s in report["samples"] if s["play"] == 2)
+            self.assertEqual(play2["views"]["main"]["hands"]["history"], 2)
+
+    def test_hands_requires_pair(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, _, _ = self.build_hands_pair(root)
+            rc = self.run_cli("--log", str(log), "--dump", str(dump),
+                              "--frames", "1,2", "--hands")
+            self.assertEqual(rc, 2)
+
+    def test_hands_implies_skin_and_gates(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_hands_pair(root)
+            # Strip the LEVELSKIN rows: --hands implies --skin, so the skin
+            # gate must fire too.
+            for p in (log, olog):
+                p.write_text("\n".join(
+                    l for l in p.read_text().splitlines()
+                    if not l.startswith("LEVELSKIN ")) + "\n", encoding="utf-8")
+            rc, report = self.run_hands(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(report["hands"] and report["skin"])
+            self.assertTrue(any("levelskin_missing" in e for e in report["errors"]))
+
+    def test_hands_missing_row_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_hands_pair(root)
+            lines = log.read_text().splitlines()
+            victim = next(l for l in lines if l.startswith("LEVELHANDS "))
+            log.write_text("\n".join(l for l in lines if l != victim) + "\n")
+            rc, report = self.run_hands(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelhands_missing" in e for e in report["errors"]))
+
+    def test_hands_pip_row_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_hands_pair(root)
+            h = next(l for l in log.read_text().splitlines()
+                     if l.startswith("LEVELHANDS "))
+            parts = h.split()
+            pip_row = " ".join([parts[0], parts[1], "pip"] + parts[3:])
+            log.write_text(log.read_text() + pip_row + "\n")
+            rc, report = self.run_hands(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("malformed_levelhands_line" in e
+                                for e in report["errors"]))
+
+    def test_handsissue_in_native_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_hands_pair(root)
+            h = next(l for l in log.read_text().splitlines()
+                     if l.startswith("LEVELHANDS "))
+            parts = h.split()
+            issue = " ".join(["LEVELHANDSISSUE", parts[1], "main", parts[3],
+                              parts[6]] + parts[7:])
+            log.write_text(log.read_text() + issue + "\n")
+            rc, report = self.run_hands(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelhandsissue_not_allowed_in_native" in e
+                                for e in report["errors"]))
+
+    def test_handsissue_mismatch_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_hands_pair(root)
+            lines = olog.read_text().splitlines()
+            for i, l in enumerate(lines):
+                if l.startswith("LEVELHANDSISSUE "):
+                    parts = l.split()
+                    parts[4] = "0" if parts[4] != "0" else "1"
+                    lines[i] = " ".join(parts)
+                    break
+            olog.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_hands(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelhandsissue_mismatch" in e
+                                for e in report["errors"]))
+
+    def test_hands_corrupted_key_digest_agrees_both_sides_fails(self):
+        """Both logs carry the same wrong keyDigest (pair compare passes),
+        but the internally recomputed key digest from main.hands must fail."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_hands_pair(root,
+                                                           corrupt_key_digest=True)
+            rc, report = self.run_hands(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelhands_key_digest_mismatch" in e
+                                for e in report["errors"]))
+            self.assertFalse(any("levelhands_pair_mismatch" in e
+                                 for e in report["errors"]))
+            self.assertFalse(any("pair_hands_bytes_mismatch" in e
+                                 for e in report["errors"]))
+
+    def test_hands_stale_history_agrees_both_sides_fails(self):
+        """Stale history written identically into both runs: the byte-exact
+        pair compare and recomputed digests agree, but the adjacent-frame
+        hands history proof must reject it on internally recomputed data."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_hands_pair(root, stale_history=True)
+            rc, report = self.run_hands(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("hands_history_without_adjacent_proof" in e
+                                for e in report["errors"]))
+            self.assertFalse(any("pair_hands_bytes_mismatch" in e
+                                 for e in report["errors"]))
+            self.assertFalse(any("levelhands_digest_mismatch" in e
+                                 for e in report["errors"]))
+            self.assertFalse(any("levelhands_pair_mismatch" in e
+                                 for e in report["errors"]))
+
+    def test_hands_dropped_history_on_persistent_key_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_hands_pair(root, drop_history=True)
+            rc, report = self.run_hands(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("hands_history_missing_for_persistent_key" in e
+                                for e in report["errors"]))
+
+    def test_hands_bad_projection_agrees_both_sides_fails(self):
+        """A wrong handsProjection written identically into both logs (pair
+        compare passes) must still fail the portable projection checks."""
+        for bad, code in (("z", "levelhands_projection_z_not_minus_0_005"),
+                          ("world_vp", "levelhands_projection_equals_world_vp")):
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                log, dump, olog, odump = self.build_hands_pair(root, bad_proj=bad)
+                rc, report = self.run_hands(root, log, dump, olog, odump)
+                self.assertEqual(rc, 1)
+                self.assertTrue(any(code in e for e in report["errors"]),
+                                (bad, report["errors"]))
+                self.assertFalse(any("levelhands_pair_mismatch" in e
+                                     for e in report["errors"]))
+
+    def test_hands_pair_lifetime_mismatch_fails(self):
+        """Slot 2 carrying a different lifetime than slot 1 in the same view
+        (identically on both sides) violates the common pair lifetime."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_hands_pair(root, slot2_lifetime=999)
+            rc, report = self.run_hands(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("hands_pair_lifetime_mismatch" in e
+                                for e in report["errors"]))
+            self.assertFalse(any("pair_hands_bytes_mismatch" in e
+                                 for e in report["errors"]))
+
+    def test_hands_error_lines_fail_without_flag(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 2), (0,))
+            log.write_text(log.read_text() + "LEVELHANDS error boom\n"
+                           + "LEVELHANDSISSUE error boom\n")
+            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0")
+            self.assertEqual(rc, 1)
+
+    def test_hands_file_extra_without_flag_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_skin_pair(root)
+            (dump / "f1" / "main.hands").write_bytes(b"")
+            rc, report = self.run_skin(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("extra_sample_files" in e for e in report["errors"]))
+
+    def test_hands_missing_receipt_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_hands_pair(root)
+            (dump / "f1" / "main.hands").unlink()
+            rc, report = self.run_hands(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("missing_sample_files" in e for e in report["errors"]))
+
+    def test_hands_pair_bytes_mismatch_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_hands_pair(root)
+            data = bytearray((odump / "f1" / "main.hands").read_bytes())
+            data[0] ^= 0xFF
+            (odump / "f1" / "main.hands").write_bytes(bytes(data))
+            rc, report = self.run_hands(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("pair_hands_bytes_mismatch" in e
+                                for e in report["errors"]))
+
+    def test_hands_id_ordinal_out_of_range_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_hands_pair(root, hands_ordinal=5)
+            rc, report = self.run_hands(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("hands_id_ordinal_out_of_range" in e
+                                for e in report["errors"]))
+
+    def test_hands_alpha_not_255_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_hands_pair(root, hands_alpha=128)
+            rc, report = self.run_hands(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("hands_alpha_not_255" in e for e in report["errors"]))
+
+    def test_hands_depth_out_of_range_fails(self):
+        """Hands pixels render at rmNear: depth must be in [0, 0.02]."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_hands_pair(root, hands_depth=0.5)
+            rc, report = self.run_hands(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("hands_depth_out_of_range" in e
+                                for e in report["errors"]))
+
+    def test_hands_id_in_pip_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_hands_pair(root)
+            for dm in (dump, odump):
+                self.add_hands_pixel(dm, 1, "pip")
+            rc, report = self.run_hands(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("hands_id_in_non_main_view" in e
+                                for e in report["errors"]))
+
+    def test_hands_no_foreground_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_hands_pair(root, no_hands_pixels=True)
+            rc, report = self.run_hands(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("no_hands_foreground_across_run" in e
+                                for e in report["errors"]))
+
+    def test_hands_world_only_motion_not_moving_fails(self):
+        """history=1 with world-only motion on both slots (self-consistent
+        files and hashes): no moving joint per slot across the run."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_hands_pair(root, move_palette=False)
+            rc, report = self.run_hands(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("no_moving_hands_slot1_across_run" in e
+                                for e in report["errors"]))
+            self.assertTrue(any("no_moving_hands_slot2_across_run" in e
+                                for e in report["errors"]))
+            self.assertFalse(any("pair_hands_bytes_mismatch" in e
+                                 for e in report["errors"]))
+            self.assertFalse(any("hands_history_without_adjacent_proof" in e
+                                 for e in report["errors"]))
+
+    def test_hands_selected_over_limit_rejected_before_decode(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_hands_pair(root)
+            for p in (log, olog):
+                lines = p.read_text().splitlines()
+                for i, l in enumerate(lines):
+                    parts = l.split()
+                    if parts[:1] == ["LEVELHANDS"] and parts[1] == "101":
+                        parts[3] = "5000"
+                        lines[i] = " ".join(parts)
+                p.write_text("\n".join(lines) + "\n")
+            for dm in (dump, odump):
+                (dm / "f1" / "main.hands").write_bytes(b"\x01\x02\x03")
+            rc, report = self.run_hands(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelhands_selected_over_limit" in e
+                                for e in report["errors"]))
+            self.assertTrue(any("levelhands_selected_exceeds_limit" in e
+                                for e in report["errors"]))
+            # The unaligned garbage receipt was never decoded.
+            self.assertFalse(any("skin_size_not_word_aligned" in e
+                                 for e in report["errors"]))
+
+    def test_hands_projection_checks_unit(self):
+        proj = self.hands_projection()
+        bits = tuple(mat_to_hex_words(proj))
+        f32 = level_live.hex_words_to_f32(list(bits))
+        self.assertEqual(level_live.hands_projection_problems(bits, f32, tuple(mat_to_hex_words(vp_for(1)))), [])
+        # [14] out of tolerance.
+        bad = proj.copy()
+        bad[3, 2] = -0.006
+        bbits = tuple(mat_to_hex_words(bad))
+        self.assertIn("projection_z_not_minus_0_005",
+                      level_live.hands_projection_problems(bbits, level_live.hex_words_to_f32(list(bbits)), tuple(mat_to_hex_words(vp_for(1)))))
+        # Axis not unit.
+        bad = proj.copy()
+        bad[2, 3] = 2.0
+        bbits = tuple(mat_to_hex_words(bad))
+        self.assertIn("projection_axis_not_unit",
+                      level_live.hands_projection_problems(bbits, level_live.hex_words_to_f32(list(bbits)), tuple(mat_to_hex_words(vp_for(1)))))
+        # Nonzero [15].
+        bad = proj.copy()
+        bad[3, 3] = 1.0
+        bbits = tuple(mat_to_hex_words(bad))
+        self.assertIn("projection_row3_not_zero",
+                      level_live.hands_projection_problems(bbits, level_live.hex_words_to_f32(list(bbits)), tuple(mat_to_hex_words(vp_for(1)))))
+        # NaN word.
+        bbits = list(bits)
+        bbits[0] = "7fc00000"
+        self.assertIn("nonfinite_projection",
+                      level_live.hands_projection_problems(tuple(bbits), level_live.hex_words_to_f32(bbits), tuple(mat_to_hex_words(vp_for(1)))))
+
+
+    def test_hands_negative_zero_projection_agrees_passes(self):
+        """Indices [12],[13],[15] as IEEE -0.0 (0x80000000) on BOTH sides are
+        numerically zero and accepted; the pair/issue compare is bitwise, so
+        identical signed zeros agree."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_hands_pair(root, neg_zero_proj=True)
+            # Sanity: the logs really carry the negative-zero words.
+            self.assertIn("80000000", next(
+                l for l in log.read_text().splitlines()
+                if l.startswith("LEVELHANDS ")))
+            rc, report = self.run_hands(root, log, dump, olog, odump)
+            self.assertEqual(rc, 0, report["errors"])
+            self.assertFalse(any("projection_row3_not_zero" in e
+                                 for e in report["errors"]))
+            self.assertFalse(any("levelhands_pair_mismatch" in e
+                                 for e in report["errors"]))
+
+    def test_hands_signed_zero_disagreement_across_pair_fails(self):
+        """Primary carries +0.0 (0x00000000) at index [12] while the control
+        carries -0.0 (0x80000000): both are numerically zero for the portable
+        checks, but the exact bitwise pair equality must reject the sign
+        disagreement."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_hands_pair(root, neg_zero_proj=True)
+            lines = log.read_text().splitlines()
+            out = []
+            for l in lines:
+                parts = l.split()
+                if parts[:1] in (["LEVELHANDS"], ["LEVELHANDSISSUE"]):
+                    # Flip every 0x80000000 projection word back to +0.0.
+                    start = 7 if parts[0] == "LEVELHANDS" else 5
+                    parts[start:] = ["00000000" if w == "80000000" else w
+                                     for w in parts[start:]]
+                    l = " ".join(parts)
+                out.append(l)
+            log.write_text("\n".join(out) + "\n")
+            rc, report = self.run_hands(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelhands_pair_mismatch" in e
+                                for e in report["errors"]))
+            # The portable projection checks themselves accept both signs.
+            self.assertFalse(any("projection_row3_not_zero" in e
+                                 for e in report["errors"]))
+
+    def test_hands_adjacent_proof_requires_both_slots(self):
+        """History=1 on slot 1 only at the adjacent history play: the
+        adjacent-frame proof must cover BOTH arm slots across the run."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_hands_pair(root,
+                                                           history_slots=(1,))
+            rc, report = self.run_hands(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("no_adjacent_hands_proof_slot2_across_run" in e
+                                for e in report["errors"]))
+            self.assertFalse(any("no_adjacent_hands_proof_slot1_across_run" in e
+                                 for e in report["errors"]))
+
+
 if __name__ == "__main__":
     unittest.main()
