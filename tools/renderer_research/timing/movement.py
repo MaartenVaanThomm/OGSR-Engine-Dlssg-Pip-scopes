@@ -51,8 +51,6 @@ _MARKER_RE = re.compile(r"immersion_replay:\s*marker\s+(\S+)\s+frame=(\d+)")
 _FINISHED_RE = re.compile(r"\[pip_bench\]\s+replay\s+finished\b(.*)")
 _DONE_RE = re.compile(r"immersion_replay:\s*done\s+frames=(\d+)")
 _SEG_SUMMARY_RE = re.compile(r"\[pip_bench\]\s+replay\s+seg(\d+)\s+(\S+)\s+frames=(\d+)")
-_ROWS_RE = re.compile(r"rows=(\d+)")
-_COUNTED_RE = re.compile(r"counted=(\d+)")
 _ERROR_RE = re.compile(r"immersion_replay:\s*error\b")
 
 
@@ -78,10 +76,8 @@ def _read_log_markers(log_path, log_text):
     if not started_dt:
         raise ValueError(f"{log_path}: no '[pip_bench] replay started … "
                          f"fixed_dt=…' line found")
-    if any(not math.isfinite(v) or v <= 0 for v in started_dt):
-        raise ValueError(f"{log_path}: fixed_dt must be a positive real number")
-    if any(v != started_dt[0] for v in started_dt[1:]):
-        raise ValueError(f"{log_path}: unstable fixed_dt {started_dt}")
+    if started_dt != [0.01]:
+        raise ValueError(f"{log_path}: expected a single fixed_dt=0.01, got {started_dt}")
     markers = [(m.group(1), int(m.group(2)))
                for m in _MARKER_RE.finditer(log_text)]
     seg_markers = [entry for entry in markers
@@ -94,28 +90,17 @@ def _read_log_markers(log_path, log_text):
 
 
 def _check_log_completion(log_path, csv_path, log_text, n_rows, n_counted):
-    for match in _FINISHED_RE.finditer(log_text):
-        tail = match.group(1)
-        rows = _ROWS_RE.search(tail)
-        counted = _COUNTED_RE.search(tail)
-        if rows and int(rows.group(1)) != n_rows:
-            raise ValueError(f"{log_path}: replay finished rows={rows.group(1)} "
-                             f"but {csv_path} has {n_rows} rows")
-        if counted and int(counted.group(1)) != n_counted:
-            raise ValueError(f"{log_path}: replay finished counted={counted.group(1)} "
-                             f"but CSV has {n_counted} counted rows")
-    for match in _DONE_RE.finditer(log_text):
-        if int(match.group(1)) != n_rows:
-            raise ValueError(f"{log_path}: replay done frames={match.group(1)} "
-                             f"but CSV has {n_rows} rows")
-    summaries = [(int(m.group(1)), m.group(2), int(m.group(3)))
-                 for m in _SEG_SUMMARY_RE.finditer(log_text)]
-    if summaries:
-        expected = [(i, name, ROWS_PER_SEGMENT)
-                    for i, name in enumerate(SEGMENTS)]
-        if summaries != expected:
-            raise ValueError(f"{log_path}: expected per-segment summaries "
-                             f"{expected}, found {summaries}")
+    finishes = list(_FINISHED_RE.finditer(log_text))
+    done = list(_DONE_RE.finditer(log_text))
+    if len(finishes) != 1 or len(done) != 1 or finishes[0].start() >= done[0].start():
+        raise ValueError(f"{log_path}: missing, duplicate or reversed completion")
+    expected = ["reason=replay_done", "completed=1", "csv_ok=1",
+                f"rows={n_rows}", f"counted={n_counted}"]
+    if finishes[0].group(1).split()[:len(expected)] != expected or int(done[0][1]) != n_rows:
+        raise ValueError(f"{log_path}: unsuccessful replay or row count mismatch for {csv_path}")
+    summaries = [(int(m[1]), m[2], int(m[3])) for m in _SEG_SUMMARY_RE.finditer(log_text)]
+    if summaries != [(i, name, ROWS_PER_SEGMENT) for i, name in enumerate(SEGMENTS)]:
+        raise ValueError(f"{log_path}: missing or inconsistent segment summaries")
 
 
 def validate(log_path, csv_path):

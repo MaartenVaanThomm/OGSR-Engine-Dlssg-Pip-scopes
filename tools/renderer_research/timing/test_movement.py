@@ -303,6 +303,16 @@ class MovementTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             movement.validate(log, csv)
 
+    def test_fixed_dt_wrong_or_repeated(self):
+        bench, motion, markers, _ = build_model()
+        log, csv = write_run(self.tmp, bench, None, markers)
+        original = log.read_text()
+        for bad in [original.replace("0.010000","0.020000"),
+                    original.splitlines()[0] + "\n" + original]:
+            log.write_text(bad)
+            with self.assertRaisesRegex(ValueError, "fixed_dt"):
+                movement.validate(log, csv)
+
     def test_fixed_dt_missing(self):
         bench, motion, markers, _ = build_model()
         log, csv = write_run(self.tmp, bench, motion, markers,
@@ -333,6 +343,19 @@ class MovementTests(unittest.TestCase):
                              broken_log=break_log)
         with self.assertRaises(ValueError):
             movement.validate(log, csv)
+
+    def test_completion_required(self):
+        bench, motion, markers, _ = build_model()
+        log, csv = write_run(self.tmp, bench, motion, markers)
+        original = log.read_text()
+        for bad in [original.replace("completed=1", "completed=0"),
+                    original.replace("csv_ok=1", "csv_ok=0"),
+                    original.replace("done frames=", "lost frames="),
+                    original.replace("replay seg2", "lost seg2"),
+                    original + "\n" + original.splitlines()[-1]]:
+            log.write_text(bad)
+            with self.assertRaises(ValueError):
+                movement.validate(log, csv)
 
     def test_finished_count_mismatch(self):
         bench, motion, markers, _ = build_model()
