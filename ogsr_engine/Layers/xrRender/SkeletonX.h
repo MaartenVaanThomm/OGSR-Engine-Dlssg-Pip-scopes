@@ -132,6 +132,21 @@ public:
     // Klucz danych wierzcholkow (wspolna pamiec modelu) i ich liczba.
     const void* PipDataKey(u32& count);
 
+    // [N6 M1] -level_rigid identity. Read-only, no side effects; published for
+    // the independent R4 observer before the producer exists. rigidBone() is
+    // meaningful only for RM_SINGLE and returns 0 otherwise, so a caller can
+    // never read the overlapping skinning cache fields through it.
+    bool rigidSingle() const { return RenderMode == RM_SINGLE; }
+    u32 rigidChild() const { return ChildIDX; }
+    u32 rigidBone() const { return RenderMode == RM_SINGLE ? RMS_boneid : 0; }
+    // [N6 M1] CPU replicas for the -level_rigid producer: the whole loaded
+    // local-space single-bone vertex block (position and normal live in the
+    // records) and the whole u16 index replica built by _DuplicateIndices.
+    // Never a GPU read. Null when the visual was not loaded in that mode.
+    const vertBoned1W* rigidVertices1W() const { return *Vertices1W; }
+    const u16* rigidIndices() const { return *m_Indices; }
+    CKinematics* rigidParent() const { return Parent; }
+
 protected:
     void _DuplicateIndices(const char* N, IReader* data);
 
