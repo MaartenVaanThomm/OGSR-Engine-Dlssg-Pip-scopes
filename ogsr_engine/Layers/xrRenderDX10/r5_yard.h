@@ -22,7 +22,7 @@
 // Host PSO checklist (both backends, identical image):
 //   - Input layout: POSITION float3, NORMAL float3, COLOR float3 (VSMain).
 //   - Entry points: VSMain (vs_5_0), PSMain (ps_5_0); cbuffer b0 holds ONE
-//     row_major float4x4 `vp` and nothing else. No textures, no samplers,
+//     row_major float4x4 `vp` and a float4 pixel scale. No textures, no samplers,
 //     no UAVs, no other bindings.
 //   - Topology: single indexed triangle list from build().
 //   - Rasterizer: culling DISABLED (sky shell is viewed from inside).
