@@ -363,6 +363,12 @@ Completed two 23-launch TAA series on 35ce756b9 and a separate diagnostic pair o
 
 Muse Wonder 1.0 independently reran the paired analysis from both 23-launch archives at b44528bce and verified both 256-frame timeline reports. All 20 compatibility p95 differences exceeded their respective observed A/A magnitudes. Camera divergence limits interpretation. The reviewer supports deferring production. [Review and scope](renderer/PHASE_5.md#independent-review).
 
+## Phase 5 production decision
+
+13 December 2026 · 31 of 32 milestones.
+
+**Defer the production port. Keep R4 as default.** The [runnable native depot](renderer/PHASE_4B.md#runnable-scene) missed the R4 p95 ceiling. Separate 11On12 gameplay measurements support no migration claim. The [independent review](renderer/PHASE_5.md#independent-review) corroborated all four segments and two diagnostic timelines. All 237 offline Python tests passed. The [production decision](renderer/PHASE_5.md#production-decision), [61–120 engineer-week estimate](renderer/PRODUCTION_ESTIMATE.md), [retrospective](renderer/RETROSPECTIVE.md) and [contributor record](renderer/CONTRIBUTORS.md) complete the handoff. The single unchecked milestone is the [combined density and quality comparison](renderer/PHASE_4.md#independent-review).
+
 ## Resume
 
-Record the production decision, remaining density gap and completed retrospective. Keep the 35ce756b9 yard artifact separate from the instrumented build.
+No scheduled work remains through Phase 5. Preserve the local 35ce756b9 executable and launcher. Start any newly authorized investigation with the [follow-up register](renderer/RETROSPECTIVE.md#follow-up-register) and require a matched workload before ranking APIs.

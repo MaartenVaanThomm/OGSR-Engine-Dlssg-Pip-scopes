@@ -39,3 +39,11 @@ and any change of direction before final handoff.
 - Freeze the runnable artifact at 35ce756b9. Treat engine focus transfer as a scoped test, retain desktop Alt+Tab as unverified. Keep R4 as default after the yard missed both p95 goals.
 - Keep moving results descriptive despite matching recorded inputs. The first measured stock launch precedes 1a, so read 1a first for pose checks and restore chronological report order. Preserve all measured launch statistics.
 - Keep diagnostic timestamps on a separate executable. Limit workload conclusions to the one licensed save and available hardware. Missing scenes and latency are constraints on a future positive decision.
+
+## Closeout
+
+Record the [Phase 5 decision](PHASE_5.md#production-decision) as
+defer. Keep the full-density comparison unchecked. The research
+concludes at 31 of 32 milestones with [the retrospective](RETROSPECTIVE.md)
+and [estimate](PRODUCTION_ESTIMATE.md) published. No default, installer,
+production branch or release changes are part of this decision.

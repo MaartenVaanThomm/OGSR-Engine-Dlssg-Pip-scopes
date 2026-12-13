@@ -233,3 +233,39 @@ cause or establish latency. No native full-game, broader hardware or
 additional workload qualification was inferred. The review excluded
 subsequent retrospective edits. The combined density milestone stays
 open. A verified, equivalent native workload could change the decision.
+
+## Production decision
+
+**Defer production funding. Keep R4 as the supported default.** Retain
+the [35ce756b9 executable and launcher](PHASE_4B.md#runnable-scene)
+as the native scene reference. Keep 11On12 opt-in for diagnosis.
+This is the engineering recommendation for the approved research
+scope. No production release or change of default is authorized by it.
+
+| Question | Decision |
+|---|---|
+| Did the native scene meet the target? | No. Identical readbacks at three frames and a working presentation path establish a runnable scene. Its p95 exceeded the R4 ceiling. A single batch cannot represent a loaded level. |
+| Did the compatibility path justify a transition release? | No. It missed every measured ceiling. The stationary penalty alone warrants investigation before shipping. The moving arms also lack identical camera histories. |
+| Did native R5 win on two CPU-limited game workloads? | Unverified. There is no equivalent native gameplay port, CPU bottleneck proof or end-to-end latency comparison. |
+| Did indirect rendering establish a capacity or feature case? | No. [The density comparison](PHASE_4.md#independent-review) is still open. Neither a visible sample nor repeating identical R4 submissions establishes a larger scene budget. |
+| What would a production effort cost? | [61–120 engineer-weeks](PRODUCTION_ESTIMATE.md) including the first accepted level, excluding ongoing support. Scope and measured integration throughput should be reviewed again after the first level. |
+
+Reopen only for a named workload with an owner. First match an entire
+frame, including the camera paths, fallbacks and off-screen casters,
+then repeat against the fastest equivalent control. Require two
+CPU-limited workloads with at least 5% lower median whole-frame time
+beyond noise, with acceptable tails and latency, or a separately
+budgeted and verified capacity or feature case. Include the missing
+content and hardware coverage before a rollout. Keep the
+[follow-up register](RETROSPECTIVE.md#follow-up-register) as a list of
+conditional experiments. No additional port work is scheduled.
+
+### Closeout verification
+
+The coordinator reran all seven registered Python suites on the CPU.
+All 237 tests passed, including 105 timing and 101 overlap tests.
+The release executable digest still matched the pinned launcher.
+After the final timeline run the disposable engine, user profile and
+three original reticle files matched the recovery copies. The temporary
+movement script was absent. The native scene and diagnostic binaries
+remain separate. Raw game assets, saves and captures stay local.

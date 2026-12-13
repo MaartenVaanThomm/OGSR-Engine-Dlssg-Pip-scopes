@@ -9,7 +9,7 @@ capture tools. Defer a full production port. The smallest runnable scene
 missed its p95 target, and no equivalent native gameplay run demonstrated
 a whole-frame win. The largest useful outcome for the current renderer
 is a set of tests that can tell an accurate optimization from missing
-work. The [production evidence](PHASE_5.md) and [migration estimate](PRODUCTION_ESTIMATE.md)
+work. The [production decision](PHASE_5.md#production-decision) and [migration estimate](PRODUCTION_ESTIMATE.md)
 give the scope and conditions for reopening the decision.
 
 ## How the question changed
@@ -317,7 +317,7 @@ reward task splitting and misattribute integration work.
 | Coordination | GPT-6.3 Astra, generally medium, maintained the plan, selected experiments, built the engine, isolated failures, ran hardware tests and published evidence. | One owner prevented accidental overlap of measured runs. That owner also introduced the missing sampler output path. Test exception paths before serial campaigns. |
 | Early implementation | GPT-6.1 Terra, mostly medium, split capture, replay, validation and reporting. Early prerequisites used low effort. | Independent modules let capture and readers develop together. The changed command-list completion order and Windows CRLF handling both needed real archives. |
 | Late implementation | Muse Spark 1.3, medium where recorded, implemented visibility, native graphics code, runners and checks. | Strongest results came from a fixed binary layout or a small API plus observable output. Shader syntax, device ownership and launcher cleanup still required integration work. |
-| Phase review | Claude Opus 5.5 reviewed profiling, live replay and detached replay. Muse Wonder 1.0 medium checked Phase 4 and the runnable scene. | Review altered attribution and coverage claims. Re-running raw data proved more informative than reviewing a summary alone. |
+| Phase review | Claude Opus 5.5 reviewed profiling, live replay and detached replay. Muse Wonder 1.0 medium checked Phase 4, the runnable scene and the Phase 5 gameplay and timeline archives. | Review altered attribution and coverage claims. Re-running raw data proved more informative than reviewing a summary alone. |
 
 A small count with a known denominator is possible for the four linked
 yard assignments. The scene generator, D3D12 draw, pixel reader and

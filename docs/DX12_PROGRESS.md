@@ -4,11 +4,11 @@
 
 ![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
-**Next up · 5** — Record the production decision and engineering handoff.
+**Next up · 5** — Keep R4 as the default. Reopen R5 only for a measurable workload.
 
-Muse Wonder reproduced the gameplay and timeline results. The review supports keeping R4 as the default. Native gameplay, latency and additional hardware remain unverified.
+Phase 5 complete. The native depot runs, but missed its R4 target. The separate 11On12 gameplay path was slower in every measured segment. One research milestone remains open for equivalent all-view density testing.
 
-[Independent review](renderer/PHASE_5.md#independent-review) · [Decision rule](renderer/decisions/0020-production.md) · [Checkpoint](DX12_CHECKPOINT.md#phase-5-independent-review)
+[Decision](renderer/PHASE_5.md#production-decision) · [Run R5](renderer/PHASE_4B.md#runnable-scene) · [Retrospective](renderer/RETROSPECTIVE.md) · [Estimate](renderer/PRODUCTION_ESTIMATE.md) · [Checkpoint](DX12_CHECKPOINT.md#phase-5-production-decision)
 
 ## How to read the chart
 
@@ -86,7 +86,7 @@ Compare R5 with R4 across workloads and hardware, then estimate the work needed 
 - [x] [Run warmed comparisons with varied order and noise controls](renderer/PHASE_5.md#stationary-gameplay). One save, four measured segments.
 - [x] [Check available hardware and document gaps](renderer/PHASE_5.md#hardware-matrix). RTX 3090 tested. Discrete Radeon and older adapters unverified.
 - [x] [Independently review equivalence, timing and variance](renderer/PHASE_5.md#independent-review).
-- [ ] [Record the funding decision and migration estimate](DX12_RESEARCH_PLAN.md#5-decide-whether-to-fund-production).
+- [x] [Defer production funding and retain R4](renderer/PHASE_5.md#production-decision). [Migration estimate](renderer/PRODUCTION_ESTIMATE.md).
 
 ---
 

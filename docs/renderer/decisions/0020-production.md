@@ -52,3 +52,11 @@ separate verified capacity or feature case. The one-batch depot cannot
 supply those workloads. The compatibility arm cannot establish native
 whole-game performance. If the evidence is insufficient, defer funding
 and state exactly what would change the decision.
+
+## Outcome
+
+The [independent review](../PHASE_5.md#independent-review) supports
+[deferral](../PHASE_5.md#production-decision). Keep the native yard
+as a regression test. The compatibility measurements do not establish
+a native gameplay speed or capacity case. See the [production estimate](../PRODUCTION_ESTIMATE.md)
+and [retrospective](../RETROSPECTIVE.md) before reopening.
