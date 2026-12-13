@@ -1,6 +1,7 @@
 # Route validator (N0 milestone 2)
 
 Author: Claude Sonnet 5.5 (AI-generated). Revised by Claude Haiku 5.5 (AI-generated): ray hit/miss handling, strict JSON output, sector lag limit 0.
+Vulkan N0 preview section, `pip_policy`, `ads` phase and camera-path check added by Claude Sonnet 5.5 (`claude-sonnet-5-5`), 13 December 2026.
 
 Offline checks for the route CSVs written by `immersion_route_capture 1`
 (`ogsr_engine/xrGame/ImmersionReplay.cpp`, `WriteRouteSample`, commit `e46dd55dc`; file `<replay csv>.route.csv`).
@@ -22,6 +23,7 @@ post-fix captures of build `native-N0-20261213`: `route-a`, `route-b`, `capture-
 | `profile.template.json` | Route expectations and limits. **Template: numbers are illustrative, review and freeze them before using as evidence.** |
 | `profiles/cordon.json` | Frozen profile for `fixtures/cordon.imr`: 10 ms steps, exact 1911 rows (1901 play + 10 flash), weather `default_swtc_etalon`, phases stationary, pip, walk, turn (>= 45 deg), portal. |
 | `fixtures/cordon.imr` | The route script (coordinator-authored `walk1.imr`, copied unchanged, SHA-256 pinned in the tests). No captured data. |
+| `profiles/cordon-vulkan-n0-preview.json` | Vulkan N0 preview: same route limits as `cordon.json`, PiP forbidden, ADS verified from the weapon zoom factor, camera must follow the actor. Thresholds under `ads` are unverified until the first real preview capture. |
 | `test_route_validator.py` | Synthetic positive and negative tests. All fixtures are generated in memory; no private assets. |
 
 A missing or non-finite key in the profile, portal or tolerances file is a configuration error (exit 2). There are no silent defaults.
@@ -78,3 +80,40 @@ A tolerance of 0 means exact equality.
 - Crossings are found between consecutive rows by linear interpolation, so a fast crossing within one frame is interpolated, not sampled.
 - Rays: hit or miss must match exactly; distance is compared only where both runs hit. The 3 m cap of the writer is not enforced.
 - No GUI, plots or image analysis. Pair comparison covers two runs only.
+
+## Vulkan N0 preview (PiP off)
+
+*Section by Claude Sonnet 5.5 (`claude-sonnet-5-5`), 13 December 2026. Offline tests only; no capture of the preview exists yet.*
+
+The preview replays the **same** `fixtures/cordon.imr` (same weapon, same ADS inputs) with the PiP pass off, native resolution, no AA and no frame generation. It is a reduced profile, not the delivery gate: `profiles/cordon.json` (PiP required) is unchanged and still fails a route without PiP.
+
+```
+python route_validator.py preview.route.csv --profile profiles/cordon-vulkan-n0-preview.json --portal portals/l01_escape_portal39.json --out preview.report.json
+```
+
+| Profile key | Meaning |
+| --- | --- |
+| `pip_policy` | Optional. Absent = `required` (frozen full profile, behaviour unchanged). `forbidden` rejects any row with `pip`, `pip_cvar` or `pip_fov` nonzero (error code `pip_active`) and needs `phase_order` without `pip` and `pip.min_entries` = `pip.min_exits` = 0. Other values are a configuration error. |
+| `ads` | Required with `forbidden` or an `ads` phase. An ADS window is a run of non-flash rows with `zoom_factor >= min_zoom_factor` (weapon aim progress 0..1, recorded even with `r_3dss_pip 0`), at least `min_frames` long, with at least `min_off_frames_before` and `min_off_frames_after` rows below the threshold on each side (a route that starts or ends aimed has no ADS entry or exit). `require_zoomed_flag` also requires the `zoomed` column (3D scope attached and enabled) on `min_frames` rows of the window. |
+| `walk.min_cam_path_m` | Optional. The best walk window must move the **camera** at least this far horizontally, so an actor that walks while the view stays put fails. |
+| `phase_order` | `ads` is a valid phase (order checked like the others). |
+
+Everything else is checked as for the full profile: exact row counts, 10 ms clock, weather, markers, actual stationary view, actual turn of at least 45 deg separate from and after the first walk, actual walk of at least 10 m, camera and actor crossing portal 39 once each, camera sector 15 on the row before the camera crossing and 4 on the crossing row (lag 0), `-1` and `4294967295` sectors rejected. Pair comparison needs two preview runs: a PiP-on run against a preview run fails on `pip`, `pip_cvar` and the projection, which is intended.
+
+### Install configuration for the preview (verified in the engine source, branch `vulkan-native`)
+
+| Setting | Where | Why |
+| --- | --- | --- |
+| `r_3dss_pip 0` | `_appdata_\user_ogsr.ltx` of the preview install (executed at startup, `x_ray.cpp:185-201`; cvar `xrRender_console.cpp:1016`, default 0 at `:92`) | Do not add `cmd r_3dss_pip 0` to the script: it is SHA-pinned. `pip_bench replay` saves and restores the cvar but does not set it (`pip_bench.cpp`, `PipBench_ReplayCommand`). |
+| `g_3d_scopes 1` and the same scoped weapon as the full run | install config and save | `Is3dssZoomed` needs the 3D-scope flag and an attached 3DSS scope (`Actor.cpp:838`, `Weapon.cpp:2104`). It is set in `CActor::UpdateCL`, independent of the renderer and of `r_3dss_pip`, so `zoomed` and `zoom_factor` stay valid with PiP off. Without the scope `zoomed` is 0 and `require_zoomed_flag` fails the ADS check. |
+| `r_aa_mode st_opt_off` | `user_ogsr.ltx` | The default is DLSS (`xrRender_console.cpp:36`). With AA off there is no jitter, so `proj` stays constant. Whether the Vulkan module registers this command is unverified. |
+| native resolution | same `vid_mode`/window size as the R4 control; no upscaler | `r_aa_dlss_quality` and `r_3dss_scale_factor` only matter when DLSS is on. |
+| frame generation off | automatic | `pip_bench replay` forces `r_dlssg off`, `rs_v_sync 0` and `r_fps_lock nofpslock` after the leading commands and restores them (`pip_bench.cpp`, `PipBench_ReplayStart`). Do not pass `-forcedlssgbridge`. |
+
+Gotchas:
+
+- With `r_3dss_pip 0` the camera FOV narrows during ADS (`CActor::currentFOV`, `Actor.cpp:770-780`; with PiP on it stays at `g_fov`). `proj0` and `proj5` therefore differ from the full profile during ADS. The view matrices do not. Do not compare a preview CSV with a full-profile CSV.
+- `-1` in the `sector` column means the renderer returned no camera sector (`IRender_interface::get_camera_sector_id`, commit `fd293314a`; the base implementation returns invalid). The Vulkan renderer must override it with the sector of its camera, or every non-flash row fails and so does the portal check. Never fill it from the actor.
+- The route writer (`WriteRouteSample`, `ImmersionReplay.cpp`, `e46dd55dc`/`fd293314a`) is not on `vulkan-native` yet. Its `pip_cvar` column reads `ps_r_3dss_pip`; it must link to the real cvar so the column is 0, not uninitialised.
+- `cmd pip_bench replay` logs a warning when the active weapon has no attached 3D scope; treat that line as a failed preview setup.
+- Thresholds under `ads` (0.95 for 30 rows, 30 rows off on each side) come from the script timing (700 ms stationary, 2500 ms ADS hold, 1100 ms release) and are unverified. Freeze them from the first real preview capture and keep an unseen run for validation.

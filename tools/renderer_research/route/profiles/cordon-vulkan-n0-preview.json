@@ -1,0 +1,72 @@
+{
+  "_note": "Vulkan N0 preview profile for the SAME fixtures/cordon.imr (SHA-256 pinned in the tests), same weapon and ADS inputs, PiP pass OFF (r_3dss_pip 0), native resolution, r_aa_mode st_opt_off, no frame generation. Every route limit equals profiles/cordon.json; the differences are: pip_policy forbidden (no row may show pip, pip_cvar or pip_fov), phase 'pip' replaced by 'ads' (zoom_factor from the weapon, which is written with r_3dss_pip 0 too) and walk.min_cam_path_m (camera must follow the actor). The ads numbers are UNVERIFIED: the script holds ADS for 2500 ms after 700 ms stationary and releases it for 1100 ms before the turn, so the profile asks for >= 30 rows at zoom_factor >= 0.95 with >= 30 rows below the threshold before and after; confirm against the first real preview capture and freeze before using as evidence. Not a replacement for profiles/cordon.json: the full profile (PiP required) stays the delivery gate. Author: Claude Sonnet 5.5 (claude-sonnet-5-5), 13 December 2026, derived from the upstream profile.",
+  "level": "l01_escape",
+  "fixed_dt_s": 0.01,
+  "script_t_tol_ms": 0.01,
+  "min_rows": 1911,
+  "max_rows": 1911,
+  "expected_play_frames": 1901,
+  "max_leading_flash_rows": 10,
+  "max_cam_jump_m": 2.0,
+  "cam_jump_tol_m": 0.0001,
+  "allowed_cut_play_frames": [],
+  "max_dev_frame_gap": 1,
+  "max_dev_time_step_s": 0.011,
+  "dev_time_ms_tol_ms": 1.5,
+  "weather_may_change": false,
+  "view_orthonormal_tol": 0.001,
+  "view_position_tol_m": 0.01,
+  "proj_min_abs_diag": 0.01,
+  "dir_norm_tol": 0.01,
+  "required_markers": [
+    "seg:still",
+    "seg:turn",
+    "seg:walk",
+    "seg:door"
+  ],
+  "markers_ordered": true,
+  "phase_order": [
+    "stationary",
+    "ads",
+    "walk",
+    "turn",
+    "portal"
+  ],
+  "stationary": {
+    "min_frames": 30,
+    "max_cam_drift_m": 0.001,
+    "max_actor_drift_m": 0.001,
+    "max_view_abs_delta": 0.0005
+  },
+  "turn": {
+    "min_yaw_deg": 45,
+    "min_frames": 10,
+    "max_cam_drift_m": 0.02,
+    "min_step_deg": 0.1,
+    "max_gap_frames": 3
+  },
+  "walk": {
+    "min_path_m": 10,
+    "min_frames": 30,
+    "min_step_m": 0.005,
+    "max_step_m": 0.5,
+    "min_cam_path_m": 10
+  },
+  "pip": {
+    "min_entries": 0,
+    "min_exits": 0,
+    "min_on_frames": 10,
+    "min_off_frames_before_entry": 5,
+    "min_off_frames_after_exit": 5
+  },
+  "dev_time_step_ms": 10,
+  "expected_weather": "default_swtc_etalon",
+  "pip_policy": "forbidden",
+  "ads": {
+    "min_zoom_factor": 0.95,
+    "min_frames": 30,
+    "min_off_frames_before": 30,
+    "min_off_frames_after": 30,
+    "require_zoomed_flag": true
+  }
+}

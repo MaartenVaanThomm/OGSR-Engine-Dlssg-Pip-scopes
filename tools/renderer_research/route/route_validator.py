@@ -2,6 +2,8 @@
 """Offline validator and pair comparator for immersion_route_capture CSVs.
 
 Author: Claude Sonnet 5.5 (AI-generated).
+Revised by Claude Sonnet 5.5 (claude-sonnet-5-5), 13 December 2026: optional `pip_policy` ("forbidden" for the Vulkan N0
+preview), `ads` phase, optional camera-path check. Profiles without the new keys behave exactly as before.
 
 API-independent: Python standard library only, no graphics API, no vendor SDK, no engine code.
 Reads the `<replay csv>.route.csv` files written by ogsr_engine/xrGame/ImmersionReplay.cpp
@@ -87,6 +89,15 @@ TURN_KEYS = {"min_yaw_deg": float, "min_frames": int, "max_cam_drift_m": float,
 WALK_KEYS = {"min_path_m": float, "min_frames": int, "min_step_m": float, "max_step_m": float}
 PIP_KEYS = {"min_entries": int, "min_exits": int, "min_on_frames": int, "min_off_frames_before_entry": int,
             "min_off_frames_after_exit": int}
+# Optional profile key. Absent = "required": the frozen full profile (profiles/cordon.json) is unchanged.
+# "forbidden": the PiP pass must never be active (r_3dss_pip 0); the ADS input is verified through the weapon
+# zoom factor instead (profile.ads). Any other value is a configuration error.
+PIP_POLICIES = ("required", "forbidden")
+# Required when pip_policy is "forbidden" or "ads" is in phase_order. zoom_factor is the weapon aim progress 0..1
+# (CWeapon::GetZRotatingFactor, written to the route CSV independent of r_3dss_pip).
+ADS_KEYS = {"min_zoom_factor": float, "min_frames": int, "min_off_frames_before": int, "min_off_frames_after": int,
+            "require_zoomed_flag": bool}
+PHASES = ("stationary", "turn", "walk", "pip", "portal", "ads")
 
 PORTAL_KEYS = {
     "id": object, "level": str, "axis": str, "plane": float, "direction": int,
@@ -157,8 +168,27 @@ def load_profile(path):
     if not p["required_markers"] or not all(isinstance(m, str) and m for m in p["required_markers"]):
         raise ConfigError("profile.required_markers: a non-empty list of marker names is required")
     for ph in p["phase_order"]:
-        if ph not in ("stationary", "turn", "walk", "pip", "portal"):
+        if ph not in PHASES:
             raise ConfigError(f"profile.phase_order: unknown phase '{ph}'")
+    policy = p.get("pip_policy", "required")
+    if policy not in PIP_POLICIES:
+        raise ConfigError(f"profile.pip_policy: must be one of {PIP_POLICIES}, got {policy!r}")
+    if policy == "forbidden":
+        if "pip" in p["phase_order"]:
+            raise ConfigError("profile: pip_policy 'forbidden' cannot have 'pip' in phase_order")
+        if p["pip"]["min_entries"] != 0 or p["pip"]["min_exits"] != 0:
+            raise ConfigError("profile: pip_policy 'forbidden' needs pip.min_entries and pip.min_exits 0")
+    if policy == "forbidden" or "ads" in p["phase_order"]:
+        if "ads" not in p:
+            raise ConfigError("profile: missing key 'ads' (needed for pip_policy 'forbidden' or an 'ads' phase)")
+        _check_keys(p["ads"], ADS_KEYS, "profile.ads")
+        a = p["ads"]
+        if not 0.0 < a["min_zoom_factor"] <= 1.0 or a["min_frames"] < 1 or a["min_off_frames_before"] < 1                 or a["min_off_frames_after"] < 1:
+            raise ConfigError("profile.ads: min_zoom_factor in (0, 1], other counts >= 1")
+    if "min_cam_path_m" in p["walk"]:
+        v = p["walk"]["min_cam_path_m"]
+        if not (isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v > 0):
+            raise ConfigError("profile.walk.min_cam_path_m: a finite number > 0")
     return p
 
 
@@ -335,6 +365,7 @@ def check_structure(rows, prof, rep: Report):
     flash_rows = 0
     play_rows = 0
     bad_sectors = []
+    pip_rows = []
     for i, r in enumerate(rows):
         ln = r["_line"]
         if r["route_idx"] != i or r["replay_frame"] != i:
@@ -345,6 +376,8 @@ def check_structure(rows, prof, rep: Report):
             rep.err("weather", f"weather '{r['weather']}' != expected '{prof['expected_weather']}'", ln)
         if not r["flash"] and r["sector"] in INVALID_SECTORS:
             bad_sectors.append(ln)
+        if prof.get("pip_policy", "required") == "forbidden" and (r["pip"] or r["pip_cvar"] != 0 or r["pip_fov"] != 0.0):
+            pip_rows.append(ln)
         if (r["marker"] == "flash") != bool(r["flash"]):
             rep.err("inconsistent", "flash flag and marker 'flash' disagree", ln)
         if r["flash"]:
@@ -386,6 +419,9 @@ def check_structure(rows, prof, rep: Report):
     if bad_sectors:
         rep.err("sector", f"{len(bad_sectors)} non-flash rows carry an invalid sector (-1 or 4294967295: no renderer "
                           f"camera sector was captured); first at line {bad_sectors[0]}", bad_sectors[0])
+    if pip_rows:
+        rep.err("pip_active", f"{len(pip_rows)} rows show PiP (pip, pip_cvar or pip_fov nonzero) but the profile "
+                              f"forbids it (r_3dss_pip 0 expected); first at line {pip_rows[0]}", pip_rows[0])
     if flash_rows > prof["max_leading_flash_rows"]:
         rep.err("flash", f"{flash_rows} flash rows > {prof['max_leading_flash_rows']}")
     exp = prof["expected_play_frames"]
@@ -584,6 +620,32 @@ def find_pip(rows, prof):
     return entries, exits
 
 
+def find_ads(rows, prof):
+    """ADS windows from the weapon aim progress (zoom_factor, 0..1), which the writer records with r_3dss_pip 0 too.
+
+    A window is a run of non-flash rows with zoom_factor >= ads.min_zoom_factor that has at least
+    ads.min_off_frames_before rows below the threshold before it and ads.min_off_frames_after after it, so a route
+    that starts or ends aimed is not an ADS entry and exit. With ads.require_zoomed_flag the `zoomed` column
+    (a 3D scope is attached and enabled) must be set on at least min_frames rows of the window.
+    """
+    a = prof["ads"]
+    out = []
+    segs = _runs(rows, lambda x, y: (x["zoom_factor"] >= a["min_zoom_factor"]) == (y["zoom_factor"] >= a["min_zoom_factor"]))
+    for k, (i, j) in enumerate(segs):
+        if rows[i]["zoom_factor"] < a["min_zoom_factor"] or rows[i]["flash"]:
+            continue
+        if k == 0 or k + 1 >= len(segs):
+            continue
+        before = segs[k - 1][1] - segs[k - 1][0] + 1
+        after = segs[k + 1][1] - segs[k + 1][0] + 1
+        if before < a["min_off_frames_before"] or after < a["min_off_frames_after"] or j - i + 1 < a["min_frames"]:
+            continue
+        if a["require_zoomed_flag"] and sum(1 for r in rows[i:j + 1] if r["zoomed"]) < a["min_frames"]:
+            continue
+        out.append((i, j))
+    return out
+
+
 def find_portal_crossings(rows, portal):
     """Yield dicts for every crossing of the portal plane by actor chest or camera, row-pair by row-pair."""
     ax = {"x": 0, "y": 1, "z": 2}
@@ -689,6 +751,14 @@ def check_phases(rows, prof, portal, rep: Report):
     pe, px = find_pip(rows, prof)
     p = prof["pip"]
     wins = {"stationary": st, "turn": tu, "walk": wa}
+    use_ads = prof.get("pip_policy", "required") == "forbidden" or "ads" in prof["phase_order"]
+    if use_ads:
+        ads = find_ads(rows, prof)
+        wins["ads"] = ads
+        if not ads:
+            rep.err("phase", f"no actual ADS entry and exit: zoom_factor >= {prof['ads']['min_zoom_factor']} for "
+                             f">= {prof['ads']['min_frames']} frames"
+                             + (" with the zoomed flag" if prof["ads"]["require_zoomed_flag"] else ""))
     if not st:
         rep.err("phase", f"no actual stationary view of >= {prof['stationary']['min_frames']} frames")
     if not tu:
@@ -700,6 +770,14 @@ def check_phases(rows, prof, portal, rep: Report):
     if len(px) < p["min_exits"]:
         rep.err("phase", f"{len(px)} PiP exits, need {p['min_exits']}")
     order_all = prof["phase_order"]
+    wcp = prof["walk"].get("min_cam_path_m")
+    if wcp is not None and wa:
+        cam_paths = [sum(math.hypot(rows[k + 1]["cam_x"] - rows[k]["cam_x"], rows[k + 1]["cam_z"] - rows[k]["cam_z"])
+                         for k in range(a, b)) for a, b in wa]
+        rep.info["walk_cam_path_m"] = cam_paths
+        if max(cam_paths) < wcp:
+            rep.err("phase", f"camera moved {max(cam_paths):.4g} m horizontally in the best walk window, "
+                             f"need >= {wcp} m (the actor moved but the view did not follow)")
     if "walk" in order_all and "turn" in order_all and order_all.index("walk") < order_all.index("turn") and wa and tu:
         # the turn must be a separate turn after the first walk, not the walk's own steering
         after = [w for w in tu if w[0] >= wa[0][1]]
@@ -903,7 +981,7 @@ def compare_windows(rep_a: Report, rep_b: Report, tol, rep: Report):
     if not wa or not wb:
         rep.err("pair_windows", "windows unavailable (run did not parse)")
         return
-    for name in ("stationary", "turn", "walk"):
+    for name in ("stationary", "turn", "walk") + (("ads",) if "ads" in wa and "ads" in wb else ()):
         la, lb = wa[name], wb[name]
         if len(la) != len(lb):
             rep.err("pair_windows", f"{name}: {len(la)} vs {len(lb)} windows")

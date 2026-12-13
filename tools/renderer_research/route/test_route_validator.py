@@ -2,6 +2,7 @@
 """Synthetic positive and negative tests for route_validator.py.
 
 Author: Claude Sonnet 5.5 (AI-generated).
+Vulkan N0 preview tests (class VulkanPreview, helpers preview_*) added by Claude Sonnet 5.5 (claude-sonnet-5-5), 13 December 2026.
 
 All fixtures are generated in memory and written to a temp directory. No game data, no private
 assets. The one optional test that reads a real capture (the invalid-sector negative control) is skipped
@@ -24,6 +25,7 @@ HERE = Path(__file__).resolve().parent
 PORTAL_PATH = HERE / "portals" / "l01_escape_portal39.json"
 PROFILE_TEMPLATE = HERE / "profile.template.json"
 CORDON_PROFILE = HERE / "profiles" / "cordon.json"
+PREVIEW_PROFILE = HERE / "profiles" / "cordon-vulkan-n0-preview.json"
 CORDON_IMR = HERE / "fixtures" / "cordon.imr"
 CORDON_IMR_SHA256 = "ce35bb79d0cd6ded20c2296e851a6e7087d9458b1e94c3067765e6e79e18c296"
 # Real capture made before the camera-sector column existed (actor sector 4294967295 on every row). Not committed.
@@ -987,6 +989,367 @@ class Cli(Base):
 
     def test_cli_missing_file(self):
         self.assertEqual(rv.run_cli(self.args(self.td / "nope.csv")), 1)
+
+
+# ---------------------------------------------------------------- Vulkan N0 preview (PiP off)
+
+def preview_states(**kw):
+    """The Cordon route with the PiP pass off: ADS still happens (zoomed, weapon zoom factor), pip stays 0."""
+    S = gen_cordon(**kw)
+    for s in S:
+        s["pip"] = 0
+    return S
+
+
+def preview_rows(S=None, *, cvar=0, fov=0.0, zoomed_flag=True):
+    """Rows as the writer produces them with r_3dss_pip 0: pip, pip_cvar and pip_fov are 0, zoom_factor is the aim
+    progress 0..1 (it follows the ADS rows), `zoomed` stays set because the 3D scope is still attached."""
+    S = S or preview_states()
+    rows = build_rows(S, dt=0.01)
+    for r, s in zip(rows, S):
+        r["pip_cvar"] = cvar
+        r["pip_fov"] = fov
+        r["zoom_factor"] = 1.0 if s["zoomed"] else 0.0
+        if not zoomed_flag:
+            r["zoomed"] = 0
+    return preview_fix_events(rows) if not zoomed_flag else rows
+
+
+def preview_fix_events(rows):
+    prev = None
+    for r in rows:
+        ev = []
+        if prev is not None:
+            for col, on, off in (("pip", "pip_on", "pip_off"), ("zoomed", "zoom_on", "zoom_off")):
+                if r[col] != prev[col]:
+                    ev.append(on if r[col] else off)
+            if r["sector"] != prev["sector"]:
+                ev.append("sector")
+        r["events"] = "+".join(ev)
+        prev = r
+    return rows
+
+
+def preview_profile(S=None, **over):
+    S = S or preview_states()
+    p = json.loads(PREVIEW_PROFILE.read_text())
+    n = len(S)
+    p.update(min_rows=n, max_rows=n, expected_play_frames=sum(1 for s in S if not s["flash"]))
+    p.update(over)
+    return p
+
+
+class VulkanPreview(Base):
+    def setUp(self):
+        super().setUp()
+        self.S = preview_states()
+        self.prof = preview_profile(self.S)
+
+    def check(self, rows, prof=None):
+        return self.run_rows(rows, prof or self.prof)[0]
+
+    # ---- positives
+
+    def test_preview_route_passes(self):
+        rep = self.check(preview_rows(self.S))
+        self.assertTrue(rep.ok, rep.errors[:5])
+        w = rep.info["windows"]
+        self.assertEqual(len(w["ads"]), 1)
+        self.assertEqual((w["pip_entries"], w["pip_exits"]), ([], []))
+        self.assertTrue(w["stationary"] and w["walk"] and len(w["turn"]) == 1)
+        self.assertEqual(w["portal"]["sector_lag_frames"], 0)
+        self.assertGreaterEqual(max(rep.info["walk_cam_path_m"]), 10)
+        self.assertEqual(rep.info["frame_metrics"]["sectors"], [4, 15])
+
+    def test_ads_window_is_the_zoom_factor_run(self):
+        rows = preview_rows(self.S)
+        (i, j), = rv.find_ads(rows, self.prof)
+        on = [k for k, r in enumerate(rows) if r["zoom_factor"] >= 0.95]
+        self.assertEqual((i, j), (on[0], on[-1]))
+
+    def test_ads_runs_with_the_scope_flag_off_when_not_required(self):
+        prof = preview_profile(self.S)
+        prof["ads"]["require_zoomed_flag"] = False
+        self.assertTrue(self.check(preview_rows(self.S, zoomed_flag=False), prof).ok)
+
+    def test_preview_profile_differs_from_full_profile_only_where_intended(self):
+        full, prev = json.loads(CORDON_PROFILE.read_text()), json.loads(PREVIEW_PROFILE.read_text())
+        changed = {k for k in set(full) | set(prev) if full.get(k) != prev.get(k)}
+        self.assertEqual(changed, {"_note", "pip_policy", "phase_order", "pip", "ads", "walk"})
+        self.assertEqual({k: v for k, v in prev["walk"].items() if k != "min_cam_path_m"}, full["walk"])
+        self.assertEqual(prev["phase_order"], ["stationary", "ads", "walk", "turn", "portal"])
+        self.assertEqual((prev["pip"]["min_entries"], prev["pip"]["min_exits"]), (0, 0))
+        for k in ("level", "fixed_dt_s", "min_rows", "max_rows", "expected_play_frames", "required_markers",
+                  "dev_time_step_ms", "expected_weather", "turn", "stationary", "allowed_cut_play_frames"):
+            self.assertEqual(prev[k], full[k], k)
+        rv.load_profile(PREVIEW_PROFILE)
+
+    def test_full_profile_unchanged_by_the_new_options(self):
+        S = gen_cordon()
+        prof = cordon_profile(S)
+        self.assertNotIn("pip_policy", prof)
+        rep = self.run_states(S, prof, dt=0.01)[0]
+        self.assertTrue(rep.ok, rep.errors[:5])
+        self.assertNotIn("ads", rep.info["windows"])
+        self.assertNotIn("walk_cam_path_m", rep.info)
+        self.assertEqual(len(rep.info["windows"]["pip_entries"]), 1)
+
+    def test_full_profile_still_requires_pip(self):
+        # the preview route (no PiP) fails the shipped full profile: the preview does not weaken the delivery gate
+        rep = self.run_rows(preview_rows(self.S), cordon_profile(self.S))[0]
+        self.assertFails(rep, "phase")
+        self.assertTrue(any("PiP entries" in e["message"] for e in rep.errors))
+
+    def test_pip_route_fails_the_preview_profile(self):
+        S = gen_cordon()  # PiP on during ADS, as the full profile records it
+        rep = self.check(build_rows(S, dt=0.01), preview_profile(S))
+        self.assertFails(rep, "pip_active")
+
+    # ---- PiP must be off
+
+    def test_pip_on_row_rejected(self):
+        rows = preview_rows(self.S)
+        i = next(k for k, r in enumerate(rows) if r["zoomed"]) + 5
+        rows[i]["pip"] = 1
+        self.assertFails(self.check(rows), "pip_active")
+
+    def test_pip_cvar_left_on_rejected(self):
+        self.assertFails(self.check(preview_rows(self.S, cvar=1)), "pip_active")
+
+    def test_pip_fov_nonzero_rejected(self):
+        self.assertFails(self.check(preview_rows(self.S, fov=10.0)), "pip_active")
+
+    # ---- ADS must really happen
+
+    def test_no_ads_rejected(self):
+        S = preview_states()
+        for s in S:
+            s["zoomed"] = 0
+        rows = preview_rows(S)
+        rep = self.check(rows)
+        self.assertFails(rep, "phase")
+        self.assertTrue(any("no actual ADS" in e["message"] for e in rep.errors))
+
+    def test_ads_without_scope_flag_rejected(self):
+        rep = self.check(preview_rows(self.S, zoomed_flag=False))
+        self.assertTrue(any("no actual ADS" in e["message"] and "zoomed flag" in e["message"] for e in rep.errors), rep.errors[:3])
+
+    def test_ads_too_short_rejected(self):
+        rows = preview_rows(self.S)
+        on = [k for k, r in enumerate(rows) if r["zoom_factor"] >= 0.95]
+        for k in on[10:]:
+            rows[k]["zoom_factor"] = 0.0
+            rows[k]["zoomed"] = 0  # keep events consistent: rebuild them below
+        self.assertFails(self.check(self.fix_events(rows)), "phase")
+
+    def test_ads_must_have_an_entry_and_exit(self):
+        rows = preview_rows(self.S)
+        prof = preview_profile(self.S)
+        prof["ads"]["min_off_frames_before"] = 500  # only 140 rows precede the ADS in the script
+        rep = self.check(rows, prof)
+        self.assertTrue(any("no actual ADS" in e["message"] for e in rep.errors))
+
+    def test_ads_after_walk_violates_phase_order(self):
+        S = preview_states()
+        prof = preview_profile(S, phase_order=["stationary", "walk", "ads", "turn", "portal"])
+        rep = self.check(preview_rows(S), prof)
+        self.assertTrue(any("must start before" in e["message"] for e in rep.errors), rep.errors[:3])
+
+    fix_events = staticmethod(preview_fix_events)
+
+    # ---- actor and camera must really move
+
+    def test_actor_never_moves_rejected(self):
+        S = preview_states()
+        for s in S:
+            s["pos"] = (-182.0, -19.5, -140.0)
+        rep = self.check(preview_rows(S), preview_profile(S))
+        self.assertFails(rep, "phase")
+        self.assertTrue(any("no actual walk" in e["message"] for e in rep.errors))
+        self.assertFails(rep, "portal")
+
+    def test_camera_frozen_while_actor_walks_rejected(self):
+        rows = preview_rows(self.S)
+        start = next(r["replay_frame"] for r in rows if r["marker"] == "seg:walk")
+        cx, cz = rows[start]["cam_x"], rows[start]["cam_z"]
+        for r in rows[start:]:
+            r["cam_x"], r["cam_z"], r["cam_jump"] = cx, cz, 0.0
+        rep = self.check(rows)
+        self.assertTrue(any("camera moved" in e["message"] for e in rep.errors), rep.errors[:4])
+
+    def test_small_turn_rejected(self):
+        S = preview_states(big_turn_deg=40.0)
+        rep = self.check(preview_rows(S), preview_profile(S))
+        self.assertTrue(any("no actual turn" in e["message"] for e in rep.errors), rep.errors[:3])
+
+    def test_turn_before_walk_rejected(self):
+        S = preview_states(big_turn="before_walk")
+        rep = self.check(preview_rows(S), preview_profile(S))
+        self.assertTrue(any("after the first walk" in e["message"] for e in rep.errors), rep.errors[:3])
+
+    # ---- sectors
+
+    def test_invalid_sector_sentinels_rejected(self):
+        for bad in (-1, 4294967295):
+            S = preview_states()
+            for s in S:
+                s["sector"] = bad
+            rep = self.check(preview_rows(S), preview_profile(S))
+            self.assertFails(rep, "sector")
+            self.assertFails(rep, "portal")
+
+    def test_sector_never_changes_rejected(self):
+        S = preview_states()
+        for s in S:
+            s["sector"] = 15
+        rep = self.check(preview_rows(S), preview_profile(S))
+        self.assertTrue(any(e["code"] == "portal" and "expected 4" in e["message"] for e in rep.errors), rep.errors[:3])
+
+    def test_wrong_target_sector_rejected(self):
+        S = preview_states()
+        for s in S:
+            if s["sector"] == 4:
+                s["sector"] = 7
+        rep = self.check(preview_rows(S), preview_profile(S))
+        self.assertFails(rep, "portal")
+
+    def test_sector_lag_beyond_limit_rejected(self):
+        S = preview_states(lag=1)
+        rep = self.check(preview_rows(S), preview_profile(S))
+        self.assertTrue(any(e["code"] == "portal" and "expected 4" in e["message"] for e in rep.errors), rep.errors[:3])
+
+    def test_sector_early_change_rejected(self):
+        rows = preview_rows(self.S)
+        ic = rv.find_portal_crossings(rows, self.portal)
+        cam_row = next(c["row"] for c in ic if c["who"] == "camera")
+        for r in rows[cam_row - 3:cam_row]:
+            r["sector"] = 4
+        self.fix_events(rows)
+        rep = self.check(rows)
+        self.assertFails(rep, "portal")
+
+    def test_flash_rows_with_no_sector_are_ignored(self):
+        rows = preview_rows(self.S)
+        for r in rows:
+            if r["flash"]:
+                r["sector"] = -1
+        self.fix_events(rows)
+        self.assertTrue(self.check(rows).ok)
+
+    # ---- pairs and drift
+
+    def pair(self, rows_b, rows_a=None, t=None):
+        rows_a = rows_a if rows_a is not None else preview_rows(self.S)
+        ra, pa = rv.validate_run(self.write("a.csv", to_text(rows_a)), self.prof, self.portal)
+        rb, pb = rv.validate_run(self.write("b.csv", to_text(rows_b)), self.prof, self.portal)
+        rep = rv.Report("pair")
+        self.assertIsNotNone(pa)
+        self.assertIsNotNone(pb)
+        rep.info["metrics"] = rv.compare_runs(pa, pb, t or tol(), rep)
+        rv.compare_windows(ra, rb, t or tol(), rep)
+        return rep, (ra, rb)
+
+    def test_identical_preview_runs_pair(self):
+        rep, (ra, rb) = self.pair(preview_rows(self.S))
+        self.assertTrue(rep.ok, rep.errors[:4])
+        self.assertTrue(ra.ok and rb.ok)
+
+    def test_camera_drift_between_preview_runs_rejected(self):
+        rows = preview_rows(self.S)
+        b = copy.deepcopy(rows)
+        for i, r in enumerate(b):
+            d = 0.00002 * i
+            r["cam_x"] += d
+            r["view12"] -= d * r["view0"]
+            r["view13"] -= d * r["view1"]
+            r["view14"] -= d * r["view2"]
+        rep, _ = self.pair(b, rows, tol(cam_pos_m=0.1, view_abs=0.1, drift_slope_m_per_frame=0.00001, cam_jump_m=0.1))
+        self.assertTrue(any(e["code"] == "pair_drift" for e in rep.errors), rep.errors[:4])
+
+    def test_ads_window_shift_between_runs_rejected(self):
+        rows = preview_rows(self.S)
+        b = copy.deepcopy(rows)
+        on = [k for k, r in enumerate(b) if r["zoom_factor"] >= 0.95]
+        for k in on[-3:]:
+            b[k]["zoom_factor"] = 0.0  # ADS ends 3 rows early
+        rep, _ = self.pair(b, rows)
+        self.assertTrue(any(e["code"] in ("pair_windows", "pair_zoom_factor") for e in rep.errors), rep.errors[:4])
+
+    def test_pip_run_against_preview_run_rejected(self):
+        a = preview_rows(self.S)
+        full_rows = build_rows(gen_cordon(), dt=0.01)  # a PiP-on run (pip=1, pip_cvar=1) over the same route
+        rv_a = rv.validate_run(self.write("a.csv", to_text(a)), self.prof, self.portal)
+        rv_b = rv.validate_run(self.write("b.csv", to_text(full_rows)), cordon_profile(gen_cordon()), self.portal)
+        rep = rv.Report("pair")
+        rv.compare_runs(rv_a[1], rv_b[1], tol(), rep)
+        codes = {e["code"] for e in rep.errors}
+        self.assertTrue({"pair_pip", "pair_pip_cvar"} <= codes, codes)
+
+    # ---- configuration errors
+
+    def load(self, **edit):
+        p = json.loads(PREVIEW_PROFILE.read_text())
+        for k, v in edit.items():
+            if v is None:
+                p.pop(k, None)
+            else:
+                p[k] = v
+        f = self.td / "prof.json"
+        f.write_text(json.dumps(p))
+        return rv.load_profile(f)
+
+    def test_policy_config_errors(self):
+        p = json.loads(PREVIEW_PROFILE.read_text())
+        with self.assertRaises(rv.ConfigError):
+            self.load(pip_policy="off")
+        with self.assertRaises(rv.ConfigError):
+            self.load(phase_order=["stationary", "pip", "walk", "turn", "portal"])
+        with self.assertRaises(rv.ConfigError):
+            self.load(pip=dict(p["pip"], min_entries=1))
+        with self.assertRaises(rv.ConfigError):
+            self.load(pip=dict(p["pip"], min_exits=1))
+        with self.assertRaises(rv.ConfigError):
+            self.load(ads=None)
+        for bad in ({"min_zoom_factor": 0.0}, {"min_zoom_factor": 1.5}, {"min_frames": 0}, {"min_off_frames_after": 0}):
+            with self.assertRaises(rv.ConfigError):
+                self.load(ads=dict(p["ads"], **bad))
+        with self.assertRaises(rv.ConfigError):
+            self.load(ads={k: v for k, v in p["ads"].items() if k != "require_zoomed_flag"})
+        for bad in (0, -1, "10", True):
+            with self.assertRaises(rv.ConfigError):
+                self.load(walk=dict(p["walk"], min_cam_path_m=bad))
+        self.load()  # the shipped preview profile itself is valid
+
+    def test_ads_phase_without_block_rejected(self):
+        full = json.loads(CORDON_PROFILE.read_text())
+        full["phase_order"] = ["stationary", "ads", "walk", "turn", "portal"]
+        f = self.td / "p.json"
+        f.write_text(json.dumps(full))
+        with self.assertRaises(rv.ConfigError):
+            rv.load_profile(f)
+
+    # ---- CLI
+
+    def test_cli_preview(self):
+        good = self.write("g.csv", to_text(preview_rows(self.S)))
+        bad = self.write("b.csv", to_text(preview_rows(self.S, cvar=1)))
+        prof = self.td / "p.json"
+        prof.write_text(json.dumps(self.prof))
+        out = self.td / "r.json"
+        base = ["--profile", str(prof), "--portal", str(PORTAL_PATH)]
+        self.assertEqual(rv.run_cli([str(good)] + base + ["--out", str(out)]), 0)
+        rep = json.loads(out.read_text())
+        self.assertTrue(rep["ok"])
+        self.assertEqual(len(rep["runs"][0]["windows"]["ads"]), 1)
+        self.assertEqual(rv.run_cli([str(bad)] + base), 1)
+
+    def test_preview_fixture_is_the_frozen_cordon_script(self):
+        self.assertEqual(hashlib.sha256(CORDON_IMR.read_bytes()).hexdigest(), CORDON_IMR_SHA256)
+        lines = CORDON_IMR.read_bytes().decode("utf-8").splitlines()
+        self.assertIn("cmd pip_bench replay", lines)
+        self.assertNotIn("cmd r_3dss_pip 0", lines)  # PiP is switched off in the install config, not in the script
+        for m in json.loads(PREVIEW_PROFILE.read_text())["required_markers"]:
+            self.assertIn("marker " + m, lines)
 
 
 if __name__ == "__main__":
