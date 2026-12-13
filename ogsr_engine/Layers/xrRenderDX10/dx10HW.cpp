@@ -815,9 +815,9 @@ bool RunR5YardFrame()
     }
     if (yardTest && (yardFrame == 80 || yardFrame == 160))
     {
-        const bool small = yardFrame == 80;
-        psCurrentVidMode[0] = small ? 1280 : width;
-        psCurrentVidMode[1] = small ? 720 : height;
+        const bool reducedSize = yardFrame == 80;
+        psCurrentVidMode[0] = reducedSize ? 1280 : width;
+        psCurrentVidMode[1] = reducedSize ? 720 : height;
         Device.Reset(false);
         Msg("R5YARD reset frame=%u size=%ux%u", yardFrame, Device.dwWidth, Device.dwHeight);
     }
