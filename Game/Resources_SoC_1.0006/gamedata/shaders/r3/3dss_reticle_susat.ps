@@ -1066,10 +1066,26 @@ float4 main(vf I) : SV_Target
             float r_norm = saturate(lg_r * 2.0);
             float uv_scale = pip_res_scale / max(zoom, 0.01);
 
+            // [v13] defocus while the eye is out of place (pip_eyecup_f.w glass radii, 0 in place), the same over the whole
+            // glass: the centre and the refracting rim blurred alike (the rim taps go through the same refraction), eased in
+            float dw = pupil3d ? saturate(pip_eyecup_f.w / 0.02) : 0.0;
+            float2 dfu = lg_pixels(float2(pip_eyecup_f.w * 0.5, 0.0), lg_a, lg_b, lg_det) * screen_res.zw * uv_scale;
+            float2 dfv = lg_pixels(float2(0.0, pip_eyecup_f.w * 0.5), lg_a, lg_b, lg_det) * screen_res.zw * uv_scale;
+
             if (r_norm > PIP_GLASS_START)
             {
                 // Thick curved meniscus + fold-over wrap with spectral RGB dispersion
                 back = pip_thick_glass_sample(scope_tc, r_norm, lg_dir, uv_scale, lg_a, lg_b, lg_det);
+                if (dw > 0.001)
+                {
+                    float3 dacc = back;
+                    [unroll] for (int di = 0; di < 8; ++di)
+                    {
+                        float dang = di * 0.7853982;
+                        dacc += pip_thick_glass_sample(scope_tc + cos(dang) * dfu + sin(dang) * dfv, r_norm, lg_dir, uv_scale, lg_a, lg_b, lg_det);
+                    }
+                    back = lerp(back, dacc / 9.0, dw);
+                }
 
                 // Subtle physical glass-thickness darkening & glossy caustic highlight near the outer bevel
                 float u_edge = saturate((r_norm - PIP_GLASS_START) / max(1.0 - PIP_GLASS_START, 1e-4));
@@ -1084,23 +1100,16 @@ float4 main(vf I) : SV_Target
             {
                 // Flat, razor-sharp optical center
                 back = s_prev_frame.Sample(smp_base, scope_tc).rgb;
-            }
-
-            // [v13] defocus while the eye is out of place (pip_eyecup_f.y glass radii, 0 in place): the image comes sharp
-            // as the eye comes to its place. Only the flat centre of the glass, faded out before the thick-glass rim, so
-            // the rim keeps its refraction (no switching between the two while aiming); weight eased in, no popping.
-            float dw = pupil3d ? saturate(pip_eyecup_f.y / 0.02) * (1.0 - smoothstep(PIP_GLASS_START - 0.1, PIP_GLASS_START, r_norm)) : 0.0;
-            if (dw > 0.001)
-            {
-                float2 dfu = lg_pixels(float2(pip_eyecup_f.y * 0.5, 0.0), lg_a, lg_b, lg_det) * screen_res.zw * uv_scale;
-                float2 dfv = lg_pixels(float2(0.0, pip_eyecup_f.y * 0.5), lg_a, lg_b, lg_det) * screen_res.zw * uv_scale;
-                float3 dacc = back;
-                [unroll] for (int di = 0; di < 8; ++di)
+                if (dw > 0.001)
                 {
-                    float dang = di * 0.7853982;
-                    dacc += s_prev_frame.SampleLevel(smp_base, scope_tc + cos(dang) * dfu + sin(dang) * dfv, 0).rgb;
+                    float3 dacc = back;
+                    [unroll] for (int di = 0; di < 8; ++di)
+                    {
+                        float dang = di * 0.7853982;
+                        dacc += s_prev_frame.SampleLevel(smp_base, scope_tc + cos(dang) * dfu + sin(dang) * dfv, 0).rgb;
+                    }
+                    back = lerp(back, dacc / 9.0, dw);
                 }
-                back = lerp(back, dacc / 9.0, dw);
             }
 
             // Energy-conserving inner tube wall reflection (zero o-ring on bright uniform sky, vivid arcs on dark rims/night)

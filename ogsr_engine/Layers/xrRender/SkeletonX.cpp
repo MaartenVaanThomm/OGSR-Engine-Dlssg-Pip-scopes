@@ -875,6 +875,7 @@ struct SPecView
     float log_shots{}; // [v7] last seen shot counter (shader_exports "s3ds_pip_shot")
     Fvector4 pupil_p{};
     Fvector4 pupil_e{}, pupil_f{}; // [v13] exit-pupil model (PEC_E, PEC_F)
+    Fvector2 info_tilt{}; // [v13] scope tilt against the aim pose [rad], for the log
 };
 
 std::mutex g_pec_lock;
@@ -1328,6 +1329,21 @@ void pec_update_view()
             er.mad(Er, nv, -rest_d);
             base.set(er.dotproduct(uv_) * invR, er.dotproduct(vv_) * invR);
         }
+        // [v13] Scope tilt against the aim pose (s3ds_pip_rest_dir: the view direction carried by the weapon's motion,
+        // HudItem.cpp), in glass axes [rad]: the view direction against the scope axis now, minus the same in the aim pose
+        Fvector2 tilt{0.f, 0.f};
+        if (rest_ok)
+        {
+            const Fvector4 rd_x = shader_exports.get_custom_params("s3ds_pip_rest_dir");
+            if (rd_x.w > 0.5f)
+            {
+                Fvector rdv{}, fwv{}, dv{};
+                Device.mView_hud.transform_dir(rdv, Fvector{rd_x.x, rd_x.y, rd_x.z});
+                Device.mView_hud.transform_dir(fwv, Device.vCameraDirection);
+                dv.sub(fwv, rdv);
+                tilt.set(dv.dotproduct(uv_), dv.dotproduct(vv_));
+            }
+        }
         // [v12] Tunnel: r_3dss_pip_pupil_tunnel 1 closes it to 0 -- the eye nearer than in the aim pose (the kick pushes
         // the eyepiece to the eye) at r_3dss_pip_pupil_close_near, farther (the weapon forward on the arms during the
         // aim-in) at r_3dss_pip_pupil_close_far; the soft edge closes with it, so 0 is a fully dark glass. 0 keeps the
@@ -1350,6 +1366,10 @@ void pec_update_view()
         const float pex = (e.x - base.x) / exit_r, pey = (e.y - base.y) / exit_r;
         const float pk = (rest_d > EPS_S && rest_ok) ? (dist / rest_d - 1.f) * relief / clampr(ps_r_3dss_pip_pupil_depth, 0.02f, 2.f) : 0.f;
         const float plose = clampr(ps_r_3dss_pip_pupil_lose, 0.2f, 5.f), pring = clampr(ps_r_3dss_pip_pupil_ring, 0.f, 2.f);
+        // the far tube end: shifted by the eye offset (ring) and by the scope tilt (tilt, glass radii per radian), towards
+        // the side the muzzle swung to, so the sharp crescent shows on the other side
+        const float ptilt = clampr(ps_r_3dss_pip_pupil_tilt, 0.f, 60.f);
+        const float pcx = pring * pex - ptilt * tilt.x, pcy = pring * pey - ptilt * tilt.y;
         const float psoft = clampr(ps_r_3dss_pip_pupil_soft, 0.05f, 2.f);
         // defocus: r_3dss_pip_pupil_blur_move = how much an eye offset (a move while aiming) blurs, _blur_depth = how much
         // a wrong eye distance (the aim-in) blurs; 0.5 / 0.5 = Lunety_zrenica
@@ -1375,8 +1395,8 @@ void pec_update_view()
         if (strength > 0.001f)
         {
             V.pupil_p.set(sx, sy, field_sh, edge); // w > 0: shadow on (pip_eyecup.h)
-            V.pupil_e.set(pex * strength, pey * strength, pk * strength, plose);
-            V.pupil_f.set(pring, pblur * strength, psoft, exit_model ? 2.f : 0.f);
+            V.pupil_e.set(pex * strength, pey * strength, pk * strength, exit_model ? plose : 0.f); // w > 0: exit model
+            V.pupil_f.set(pcx * strength, pcy * strength, psoft, exit_model ? pblur * strength : 0.f);
         }
         else
         {
@@ -1388,11 +1408,12 @@ void pec_update_view()
 
         // r_3dss_pip_pupil_info: current state and peaks since the last check
         V.info_cov = (strength <= 0.001f) ? 0.f :
-            exit_model ? pipdlssg::PupilCoverage(pex * strength, pey * strength, pk * strength, plose, pring, edge, psoft, 16) : pipdlssg::TubeCoverage(P, edge, 16);
+            exit_model ? pipdlssg::PupilCoverage(pex * strength, pey * strength, pk * strength, plose, pcx * strength, pcy * strength, edge, psoft, 16) : pipdlssg::TubeCoverage(P, edge, 16);
         V.info_cov_max = _max(V.info_cov_max, V.info_cov);
         V.info_shift_max = _max(V.info_shift_max, _min(sl, full));
         V.info_e = _sqrt((e.x - base.x) * (e.x - base.x) + (e.y - base.y) * (e.y - base.y));
         V.info_k = exit_model ? pk : field;
+        V.info_tilt = tilt;
         V.info_dist = dist * invR;
         V.info_rest = rest_d * invR;
         V.info_rest_known = rest_ok;
@@ -1421,9 +1442,11 @@ void pec_update_view()
                         V.log_t0 = now;
                     V.log_until = _max(V.log_until, now + 0.6f);
                 }
-                if (now <= V.log_until)
-                    Msg("[PiP log] t=%.3f aim=%.2f obraz=%.3f,%.3f |%.3f| oko=%.3f odl=%.3f %s=%.2f ciemne=%.0f%%%s", now - V.log_t0, g_3dss_pip_aim_k, sx, sy,
-                        _sqrt(sx * sx + sy * sy), V.info_e, dist / _max(rest_d, EPS_S), exit_model ? "os" : "pole", V.info_k, V.info_cov * 100.f, shot ? " STRZAL" : "");
+                // 2: every frame while aiming (corrections too), not only after the aim-in and the shots
+                if (now <= V.log_until || (ps_r_3dss_pip_pupil_log >= 2 && rest_ok))
+                    Msg("[PiP log] t=%.3f aim=%.2f obraz=%.3f,%.3f |%.3f| oko=%.3f odl=%.4f %s=%.2f przechyl=%.2f,%.2f ciemne=%.0f%%%s", now - V.log_t0,
+                        g_3dss_pip_aim_k, sx, sy, _sqrt(sx * sx + sy * sy), V.info_e, dist / _max(rest_d, EPS_S), exit_model ? "os" : "pole", V.info_k,
+                        rad2deg(V.info_tilt.x), rad2deg(V.info_tilt.y), V.info_cov * 100.f, shot ? " STRZAL" : "");
             }
         }
     }

@@ -115,13 +115,14 @@ float ps_r_3dss_pip_pupil_shift{3.5f}; // [PiP okular v8, v12 3.5] przesuniecie 
 float ps_r_3dss_pip_pupil_edge{0.08f}; // [PiP okular v8] szerokosc krawedzi pola obrazu [promienie szkla]
 float ps_r_3dss_pip_pupil_relief{1.0f}; // [PiP okular v8] tunel: jak bardzo zmiana odleglosci oka od szkla zmniejsza pole obrazu; 0 = wcale
 int ps_r_3dss_pip_pupil_tunnel{2}; // [PiP okular v13] 2 = zrenica wyjsciowa (obraz sie wylania i gasnie plynnie, jak w GAMMIE); 1 = tunel domykany (v12); 0 = krzywa sprzed v12
-float ps_r_3dss_pip_pupil_exit{0.10f}; // [PiP okular v13] promien zrenicy wyjsciowej [promienie szkla]: przy takim zejsciu oka z osi obraz znika
+float ps_r_3dss_pip_pupil_exit{0.08f}; // [PiP okular v13] promien zrenicy wyjsciowej [promienie szkla]: przy takim zejsciu oka z osi obraz znika
 float ps_r_3dss_pip_pupil_depth{0.25f}; // [PiP okular v13] tolerancja odleglosci oka (ulamek): przy takiej zmianie brzeg szkla gasnie
-float ps_r_3dss_pip_pupil_ring{0.3f}; // [PiP okular v13] paralaksa konca tuby: ostry polksiezyc po stronie przeciwnej do oka (0 = brak)
-float ps_r_3dss_pip_pupil_lose{1.2f}; // [PiP okular v13] zejscie oka [promienie zrenicy], przy ktorym znika caly obraz (kopniecie); male ruchy tylko boki
-float ps_r_3dss_pip_pupil_soft{0.5f}; // [PiP okular v13] szerokosc miekkiego gradientu po stronie oka [promienie szkla]
-float ps_r_3dss_pip_pupil_blur_move{0.5f}; // [PiP okular v13] jak mocno ruch przy celowaniu (zejscie oka z osi) rozmywa obraz
-float ps_r_3dss_pip_pupil_blur_depth{0.5f}; // [PiP okular v13] jak mocno zla odleglosc oka (wejscie) rozmywa obraz
+float ps_r_3dss_pip_pupil_ring{0.15f}; // [PiP okular v13] paralaksa konca tuby: ostry polksiezyc po stronie przeciwnej do oka (0 = brak)
+float ps_r_3dss_pip_pupil_lose{2.5f}; // [PiP okular v13] zejscie oka [promienie zrenicy], przy ktorym znika caly obraz (kopniecie); male ruchy tylko boki
+float ps_r_3dss_pip_pupil_soft{0.3f}; // [PiP okular v13] szerokosc miekkiego gradientu po stronie oka [promienie szkla]
+float ps_r_3dss_pip_pupil_tilt{15.f}; // [PiP okular v13] przechyl lunety -> ostry sierp (dlugosc tuby w promieniach szkla na radian)
+float ps_r_3dss_pip_pupil_blur_move{0.7f}; // [PiP okular v13] jak mocno ruch przy celowaniu (zejscie oka z osi) rozmywa obraz
+float ps_r_3dss_pip_pupil_blur_depth{1.0f}; // [PiP okular v13] jak mocno zla odleglosc oka (wejscie) rozmywa obraz
 float ps_r_3dss_pip_pupil_blur{0.06f}; // [PiP okular v13] rozostrzenie obrazu przy zlym ustawieniu oka [promienie szkla]
 float ps_r_3dss_pip_pupil_close_near{0.12f}; // [PiP okular v12] oko blizej niz w pozie celowania o ten ulamek odleglosci -> tunel zamkniety
 float ps_r_3dss_pip_pupil_close_far{1.0f}; // [PiP okular v12] oko dalej niz w pozie celowania o ten ulamek odleglosci -> tunel zamkniety
@@ -1043,11 +1044,12 @@ void xrRender_initconsole()
     CMD4(CCC_Float, "r_3dss_pip_pupil_lose", &ps_r_3dss_pip_pupil_lose, 0.2f, 5.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_soft", &ps_r_3dss_pip_pupil_soft, 0.05f, 2.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_blur", &ps_r_3dss_pip_pupil_blur, 0.f, 0.3f);
+    CMD4(CCC_Float, "r_3dss_pip_pupil_tilt", &ps_r_3dss_pip_pupil_tilt, 0.f, 60.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_blur_move", &ps_r_3dss_pip_pupil_blur_move, 0.f, 3.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_blur_depth", &ps_r_3dss_pip_pupil_blur_depth, 0.f, 3.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_close_near", &ps_r_3dss_pip_pupil_close_near, 0.02f, 1.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_close_far", &ps_r_3dss_pip_pupil_close_far, 0.05f, 3.f);
-    CMD4(CCC_Integer, "r_3dss_pip_pupil_log", &ps_r_3dss_pip_pupil_log, 0, 1);
+    CMD4(CCC_Integer, "r_3dss_pip_pupil_log", &ps_r_3dss_pip_pupil_log, 0, 2);
     CMD1(CCC_PipPupilInfo, "r_3dss_pip_pupil_info");
 
     CMD4(CCC_Integer, "r__no_scale_on_fade", &ps_no_scale_on_fade, 0, 1); // Alundaio

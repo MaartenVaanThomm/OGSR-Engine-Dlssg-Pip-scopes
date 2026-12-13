@@ -33,12 +33,15 @@ float g_immersion_ads_wpn_scale{0.75f};
 int g_immersion_ads_lead{1};
 float g_immersion_hip_turn{1.f};
 float g_immersion_hip_turn_soft{0.35f};
-float g_immersion_ads_damping{0.65f};
-float g_immersion_ads_stiffness{1.0f};
+float g_immersion_ads_damping{0.85f};
+float g_immersion_ads_stiffness{1.2f};
 float g_immersion_aim_settle{1.f};
 float g_immersion_aim_settle_time{1.f};
 float g_immersion_aim_mount{1.f};
-float g_immersion_aim_pivot{0.2f};
+float g_immersion_aim_pivot{0.3f};
+float g_immersion_ads_push{1.f};
+float g_immersion_ads_push_pitch{1.f};
+float g_immersion_ads_breath{1.f};
 int g_pip_kick_axes{1};
 float g_immersion_aim_mount_time{1.f};
 int g_pip_aim_path_log{0};
@@ -717,7 +720,7 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
             turn_sign * SoftClamp(Channel::WpnYaw, m_yaw_vel_ema * 0.0360f * amp, max_yaw, recordWeapon)
             - SoftClamp(Channel::WpnYaw, m_local_vel_ema.x * deg2rad(0.36f) * amp, deg2rad(2.0f) * amp, recordWeapon) + st_yaw;
 
-        const float tgt_pitch =
+        const float tgt_pitch_base =
             turn_sign * SoftClamp(Channel::WpnPitch, m_pitch_vel_ema * 0.0300f * amp, max_pitch, recordWeapon)
             - SoftClamp(Channel::WpnPitch, m_local_accel_ema.z * deg2rad(0.13f) * amp, deg2rad(1.7f) * amp, recordWeapon) + st_pitch;
 
@@ -733,18 +736,29 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
 
         const float tgt_y =
             SoftClamp(Channel::WpnY, m_pitch_vel_ema * 0.0085f * amp, 0.022f * amp, recordWeapon) * turn_slide
-            - SoftClamp(Channel::WpnY, m_local_vel_ema.y * 0.0040f * amp, 0.022f * amp, recordWeapon) + st_y;
+            - SoftClamp(Channel::WpnY, m_local_vel_ema.y * 0.0040f * amp, 0.022f * amp, recordWeapon) + st_y + zm * breath.y;
+
+        // Aiming on the arms (ADS only, x zm): the support hand pushes the front the way the weapon swings and a pitch
+        // slides the stock along the shoulder (forward/back from the sway angles the springs hold now), and breathing.
+        // So the eye distance lives as in the GAMMA reference and each correction leaves a different shadow.
+        m_breath_phase += cdt * 0.25f * (1.f + 0.6f * pipdlssg::MotionLevel(m_move_mem.x, m_move_mem.z, m_turn_mem_yaw, m_turn_mem_pitch));
+        if (m_breath_phase > 1000.f)
+            m_breath_phase -= 1000.f;
+        const pipdlssg::AdsBreath breath = pipdlssg::AdsBreathing(m_breath_phase, pipdlssg::MotionLevel(m_move_mem.x, m_move_mem.z, m_turn_mem_yaw, m_turn_mem_pitch),
+                                                                  ReadImmersionFloat(g_immersion_ads_breath, 1.f, 0.f, 3.f));
+        const float ads_push_z = zm * pipdlssg::AdsPushZ(S.yaw.x, S.pitch.x, ReadImmersionFloat(g_immersion_ads_push, 1.f, 0.f, 3.f), ReadImmersionFloat(g_immersion_ads_push_pitch, 1.f, -3.f, 3.f));
+        const float tgt_pitch = tgt_pitch_base + zm * breath.pitch;
 
         const float tgt_z =
             -SoftClamp(Channel::WpnZ, m_local_accel_ema.z * 0.0022f * amp, 0.024f * amp, recordWeapon)
-            - SoftClamp(Channel::WpnZ, m_local_vel_ema.z * 0.0020f * w_scale, 0.015f * w_scale, recordWeapon) + st_z;
+            - SoftClamp(Channel::WpnZ, m_local_vel_ema.z * 0.0020f * w_scale, 0.015f * w_scale, recordWeapon) + st_z + ads_push_z + zm * breath.z;
 
         // Hip and aiming springs are set apart: from the hip the weapon uses g_immersion_wpn_stiffness/_damping, at
         // full aim only g_immersion_ads_stiffness (x the base stiffness) and g_immersion_ads_damping (the yaw/pitch
         // damping; roll and position keep their ratios), blended by the aim factor. A heavier hip therefore leaves the
         // aim as it is. The shot kick and the aim-in settle have springs of their own.
-        const float spring_stiff = pipdlssg::BlendHipAds(w_stiff, ReadImmersionFloat(g_immersion_ads_stiffness, 1.0f, 0.4f, 2.5f), zm);
-        const float spring_damp = pipdlssg::BlendHipAds(w_damp, ReadImmersionFloat(g_immersion_ads_damping, 0.65f, 0.3f, 1.2f) / 0.62f, zm);
+        const float spring_stiff = pipdlssg::BlendHipAds(w_stiff, ReadImmersionFloat(g_immersion_ads_stiffness, 1.2f, 0.4f, 2.5f), zm);
+        const float spring_damp = pipdlssg::BlendHipAds(w_damp, ReadImmersionFloat(g_immersion_ads_damping, 0.85f, 0.3f, 1.2f) / 0.62f, zm);
 
         const float omega_rot = 16.5f * spring_stiff * inv_sqrt_mass;
         const float omega_roll = 10.8f * spring_stiff * inv_sqrt_mass;
@@ -876,7 +890,7 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
             // (1); the default 0.2 is about the magazine, so the barrel leads and the eyepiece and stock swing behind it
             if (S.hinge_hand_ok && S.hinge_bore_ok)
             {
-                const float pf = ReadImmersionFloat(g_immersion_aim_pivot, 0.2f, 0.f, 1.f);
+                const float pf = ReadImmersionFloat(g_immersion_aim_pivot, 0.3f, 0.f, 1.f);
                 ads_sep_piv.lerp(S.hinge_hand, S.hinge_bore, pf);
             }
         }

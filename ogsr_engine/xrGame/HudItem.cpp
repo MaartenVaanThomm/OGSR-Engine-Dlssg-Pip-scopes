@@ -1284,7 +1284,7 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
     // distance and offset. Only weapons write it; w = 0 before the weapon was ever aimed.
     if (smart_cast<CWeapon*>(this))
     {
-        Fvector4 rest{};
+        Fvector4 rest{}, rest_dir{};
         if (pip_aim_idx != hud_item_measures::m_hands_offset_type_normal)
         {
             Fmatrix inv;
@@ -1292,8 +1292,14 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
             Fvector eye{};
             trans.transform_tiny(eye, inv.c); // inv * 0 = inv.c: the eye in the aim-pose frame
             rest.set(eye.x, eye.y, eye.z, 1.f);
+            // the same for the view direction: the scope tilt against the aim pose (pupil crescent)
+            Fvector d0{}, d1{};
+            inv.transform_dir(d0, Device.vCameraDirection);
+            trans.transform_dir(d1, d0);
+            rest_dir.set(d1.x, d1.y, d1.z, 1.f);
         }
         shader_exports.set_custom_params("s3ds_pip_rest", rest);
+        shader_exports.set_custom_params("s3ds_pip_rest_dir", rest_dir);
     }
 
     // g_pip_aim_path_log: one line per frame for 1.2 s from the aim click -- where the weapon is on its way to the eye,

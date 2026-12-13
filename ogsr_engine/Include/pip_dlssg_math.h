@@ -427,33 +427,55 @@ inline float AimMountDecay(float u)
 }
 
 // Exit-pupil model (r_3dss_pip_pupil_tunnel 2), after the GAMMA reference. The centre stays clear for small moves; the
-// image goes from the side the eye leaves to, as the weapon turns: glass point q (1 = glass radius), eye offset M
-// against the aim pose in exit-pupil radii (glass axes), axial term k = (eye distance / aim-pose distance - 1) / depth.
-//  - soft: the exit pupil -- the field circle (radius 1 / (1 + |k|), so a wrong eye distance gives a tunnel) moves
-//    half of M away from the eye, so the side of the eye fades over a gradient `soft` wide (glass radii),
-//  - sharp: the far tube end in parallax, a unit circle moved ring * M towards the eye -- a sharp crescent over the
-//    edge width on the side opposite the eye (both at once when the weapon leaves its axis),
+// image goes from the sides the weapon moves to. Glass point q (1 = glass radius), all vectors in glass axes:
+//  - M: eye offset against the aim pose in exit-pupil radii -- the soft side: the field circle (radius 1 / (1 + |k|),
+//    k = (eye distance / aim-pose distance - 1) / depth, a tunnel for a wrong distance) moves half of M away from the
+//    eye, so the eye's side fades over a gradient `soft` wide (glass radii),
+//  - C: centre of the far tube end (glass radii), from the eye offset and the scope tilt against the aim pose (the
+//    renderer: ring * M - tilt * T) -- a sharp crescent over the edge width on the side away from C,
 //  - lose: the eye out of the exit pupil altogether -- the whole image goes between lose / 2 and lose (a kick).
-// Mirrored in pip_pupil_visibility (pip_eyecup.h).
+// So a translation of the weapon gives a gradient, a turn a crescent, a move along the line of sight a tunnel, and
+// the mix of the three -- where the weapon is on the arms -- shapes each shadow. Mirrored in pip_pupil_visibility.
 inline float SmoothStep(float a, float b, float x)
 {
     const float t = (std::min)((std::max)((x - a) / (std::max)(b - a, 1e-6f), 0.f), 1.f);
     return t * t * (3.f - 2.f * t);
 }
-inline float PupilVisibility(float qx, float qy, float mx, float my, float k, float lose, float ring, float edge, float soft)
+inline float PupilVisibility(float qx, float qy, float mx, float my, float k, float lose, float cx, float cy, float edge, float soft)
 {
     const float rho = 1.f / (1.f + std::fabs(k));
     const float sx = qx + 0.5f * mx, sy = qy + 0.5f * my;
     const float vsoft = 1.f - SmoothStep(rho, rho + (std::max)(soft, 0.01f), std::sqrt(sx * sx + sy * sy));
-    const float rx = qx - ring * mx, ry = qy - ring * my;
+    const float rx = qx - cx, ry = qy - cy;
     const float vsharp = 1.f - SmoothStep(1.f, 1.f + (std::max)(edge, 1e-3f), std::sqrt(rx * rx + ry * ry));
     const float l = (std::max)(lose, 0.05f);
     const float vall = 1.f - SmoothStep(0.5f * l, l, std::sqrt(mx * mx + my * my));
     return vsoft * vsharp * vall;
 }
 
+// Aiming kinetics on the arms (ADS, both before the springs), in the frame of the hands, +z away from the eye:
+// the support hand pushes the front the way the weapon swings -- yaw to the right (+) also pushes it forward, to the
+// left pulls it back, less (a right-handed hold) -- and a pitch slides the stock along the shoulder (-pitch_k * pitch).
+// yaw/pitch: the weapon's sway angles [rad]; returns z [m].
+inline float AdsPushZ(float yaw, float pitch, float push, float pitch_k)
+{
+    return push * ((yaw > 0.f ? 0.45f : 0.30f) * yaw - pitch_k * 0.30f * pitch);
+}
+// Breathing while aiming: a slow cycle (phase in cycles) along the line of sight, up/down and in pitch, larger after
+// moving (level 0..1, MotionLevel). Returns z [m], y [m], pitch [rad].
+struct AdsBreath
+{
+    float z, y, pitch;
+};
+inline AdsBreath AdsBreathing(float phase, float level, float amount)
+{
+    const float a = amount * (1.f + 1.5f * (std::min)((std::max)(level, 0.f), 1.f));
+    const float w = 6.2831853f * phase;
+    return {0.0012f * a * std::sin(w), 0.0005f * a * std::sin(w + 1.2f), 0.0026f * a * std::sin(w + 0.4f)};
+}
+
 // Dark share of the glass with PupilVisibility (n x n grid inside the unit disk).
-inline float PupilCoverage(float mx, float my, float k, float lose, float ring, float edge, float soft, int n)
+inline float PupilCoverage(float mx, float my, float k, float lose, float cx, float cy, float edge, float soft, int n)
 {
     double acc = 0.0;
     int cnt = 0;
@@ -463,7 +485,7 @@ inline float PupilCoverage(float mx, float my, float k, float lose, float ring, 
             const float qx = -1.f + (2.f * float(i) + 1.f) / float(n), qy = -1.f + (2.f * float(j) + 1.f) / float(n);
             if (qx * qx + qy * qy > 1.f)
                 continue;
-            acc += 1.0 - double(PupilVisibility(qx, qy, mx, my, k, lose, ring, edge, soft));
+            acc += 1.0 - double(PupilVisibility(qx, qy, mx, my, k, lose, cx, cy, edge, soft));
             ++cnt;
         }
     return cnt ? float(acc / cnt) : 0.f;

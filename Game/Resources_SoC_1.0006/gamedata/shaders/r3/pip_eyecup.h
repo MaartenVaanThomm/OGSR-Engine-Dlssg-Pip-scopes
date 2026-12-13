@@ -20,22 +20,22 @@ uniform float4 pip_eyecup_b; // [v3] x: body (Kb = 1 + (K-1)*body), z/w: rampa w
 uniform float4 pip_eyecup_d; // [v2] per draw: x = 1 dla podmeshu korpusu lunety, y: od tego promienia [R] powrot do 1
 uniform float4 pip_eyecup_p; // [v8] exit-pupil tube: xy image shift, z field-circle radius (1 = glass radius), w edge width (0 = shadow off)
 
-uniform float4 pip_eyecup_e; // [v13] exit-pupil model: xy eye offset M [exit-pupil radii, glass axes], z axial term k, w lose
-uniform float4 pip_eyecup_f; // [v13] x tube-end parallax (ring), y defocus blur [R], z soft gradient width [R], w model (2 = exit pupil)
+uniform float4 pip_eyecup_e; // [v13] exit-pupil model: xy eye offset M [exit-pupil radii, glass axes], z axial term k, w lose (> 0: model on)
+uniform float4 pip_eyecup_f; // [v13] xy far tube-end centre C [R] (eye offset and tilt), z soft gradient width [R], w defocus blur [R]
 
 bool pip_eyecup_active() { return pip_eyecup_c.w > 1.001; }
-bool pip_pupil_exit_model() { return pip_eyecup_f.w > 1.5; }
+bool pip_pupil_exit_model() { return pip_eyecup_e.w > 0.01; }
 
 // [v13] Exit-pupil model (engine: pipdlssg::PupilVisibility, keep the two the same). q = glass point (1 = glass
-// radius). The centre stays clear for small moves: the field circle (radius 1 / (1 + |k|)) moves half of M away from the
-// eye, so the eye's side fades over a soft gradient; the far tube end, a unit circle moved ring * M towards the eye,
-// cuts a sharp crescent on the other side; the whole image goes only when |M| reaches lose (the eye out of the pupil).
+// radius). The field circle (radius 1 / (1 + |k|)) moves half of M away from the eye: a soft gradient on that side; the
+// far tube end (centre C, from the eye offset and the scope tilt) cuts a sharp crescent on the side away from C; the
+// whole image goes only when |M| reaches lose (the eye out of the exit pupil).
 float pip_pupil_visibility(float2 q, float edge)
 {
     float2 M = pip_eyecup_e.xy;
     float rho = 1.0 / (1.0 + abs(pip_eyecup_e.z));
     float vsoft = 1.0 - smoothstep(rho, rho + max(pip_eyecup_f.z, 0.01), length(q + 0.5 * M));
-    float vsharp = 1.0 - smoothstep(1.0, 1.0 + max(edge, 1e-3), length(q - pip_eyecup_f.x * M));
+    float vsharp = 1.0 - smoothstep(1.0, 1.0 + max(edge, 1e-3), length(q - pip_eyecup_f.xy));
     float lose = max(pip_eyecup_e.w, 0.05);
     float vall = 1.0 - smoothstep(0.5 * lose, lose, length(M));
     return vsoft * vsharp * vall;

@@ -239,9 +239,9 @@ TEST(AimMount, OneSmoothMoveBackToTheEye)
 TEST(PupilModel, SidesGoFirstCentreStays)
 {
     const float lose = 1.2f, ring = 0.3f, edge = 0.08f, soft = 0.5f;
-    auto V = [&](float qx, float qy, float mx, float my, float k) { return PupilVisibility(qx, qy, mx, my, k, lose, ring, edge, soft); };
+    auto V = [&](float qx, float qy, float mx, float my, float k) { return PupilVisibility(qx, qy, mx, my, k, lose, ring * mx, ring * my, edge, soft); };
     // eye in the aim pose: the whole glass clear
-    CHECK_NEAR(PupilCoverage(0.f, 0.f, 0.f, lose, ring, edge, soft, 32), 0.f, 1e-6f);
+    CHECK_NEAR(PupilCoverage(0.f, 0.f, 0.f, lose, 0.f, 0.f, edge, soft, 32), 0.f, 1e-6f);
     // a small sideways correction: centre clear, soft gradient on the eye's side, sharp crescent on the other, top clear
     CHECK_NEAR(V(0.f, 0.f, 0.6f, 0.f, 0.f), 1.f, 0.01f);
     CHECK(V(0.95f, 0.f, 0.6f, 0.f, 0.f) < 0.8f && V(0.95f, 0.f, 0.6f, 0.f, 0.f) > 0.2f); // gradient, not black
@@ -252,13 +252,37 @@ TEST(PupilModel, SidesGoFirstCentreStays)
     CHECK(V(0.f, 0.95f, 0.f, 0.6f, 0.f) < 0.8f && V(0.f, -0.97f, 0.f, 0.6f, 0.f) < 0.05f);
     CHECK(V(0.95f, 0.f, 0.f, 0.6f, 0.f) > 0.8f);
     // the eye out of the exit pupil (a kick): the whole glass dark
-    CHECK(PupilCoverage(1.5f, 0.f, 0.f, lose, ring, edge, soft, 32) > 0.99f);
+    CHECK(PupilCoverage(1.5f, 0.f, 0.f, lose, ring * 1.5f, 0.f, edge, soft, 32) > 0.99f);
     // a wrong eye distance: a soft tunnel, the centre stays clear
     CHECK_NEAR(V(0.f, 0.f, 0.f, 0.f, 1.f), 1.f, 1e-5f);
     CHECK(V(0.9f, 0.f, 0.f, 0.f, 1.f) < 0.3f);
-    CHECK(PupilCoverage(0.f, 0.f, 0.5f, lose, ring, edge, soft, 32) < PupilCoverage(0.f, 0.f, 1.f, lose, ring, edge, soft, 32));
-    // ring 0: no crescent
-    CHECK(PupilVisibility(-0.97f, 0.f, 0.6f, 0.f, 0.f, lose, 0.f, edge, soft) > 0.9f);
+    CHECK(PupilCoverage(0.f, 0.f, 0.5f, lose, 0.f, 0.f, edge, soft, 32) < PupilCoverage(0.f, 0.f, 1.f, lose, 0.f, 0.f, edge, soft, 32));
+    // no tube-end shift: no crescent
+    CHECK(PupilVisibility(-0.97f, 0.f, 0.6f, 0.f, 0.f, lose, 0.f, 0.f, edge, soft) > 0.9f);
+    // a pure tilt (no eye offset): only the sharp crescent, the rest and the centre clear
+    CHECK_NEAR(PupilVisibility(0.f, 0.f, 0.f, 0.f, 0.f, lose, 0.2f, 0.f, edge, soft), 1.f, 1e-5f);
+    CHECK(PupilVisibility(-0.95f, 0.f, 0.f, 0.f, 0.f, lose, 0.2f, 0.f, edge, soft) < 0.05f);
+    CHECK(PupilVisibility(0.95f, 0.f, 0.f, 0.f, 0.f, lose, 0.2f, 0.f, edge, soft) > 0.99f);
+    // a pure translation (offset, no tube-end shift): only the soft gradient on the eye's side
+    CHECK(PupilVisibility(-0.95f, 0.f, 0.6f, 0.f, 0.f, lose, 0.f, 0.f, edge, soft) > 0.99f);
+    CHECK(PupilVisibility(0.95f, 0.f, 0.6f, 0.f, 0.f, lose, 0.f, 0.f, edge, soft) < 0.8f);
+}
+
+TEST(AdsKinetics, PushAndBreathing)
+{
+    // a swing to the right pushes the front forward, to the left pulls it back, less; none at rest
+    CHECK_NEAR(AdsPushZ(0.f, 0.f, 1.f, 1.f), 0.f, 1e-9f);
+    const float r = AdsPushZ(0.01f, 0.f, 1.f, 1.f), l = AdsPushZ(-0.01f, 0.f, 1.f, 1.f);
+    CHECK(r > 0.f && l < 0.f && r > -l);
+    CHECK(AdsPushZ(0.f, 0.01f, 1.f, 1.f) < 0.f && AdsPushZ(0.f, 0.01f, 1.f, -1.f) > 0.f); // pitch part, sign adjustable
+    CHECK_NEAR(AdsPushZ(0.01f, 0.01f, 0.f, 1.f), 0.f, 1e-9f);
+    // breathing: a few mm along the line of sight, larger after moving, off at 0
+    float zmax = 0.f;
+    for (int i = 0; i < 100; ++i)
+        zmax = (std::max)(zmax, std::fabs(AdsBreathing(float(i) / 100.f, 0.f, 1.f).z));
+    CHECK(zmax > 0.001f && zmax < 0.0015f);
+    CHECK(std::fabs(AdsBreathing(0.25f, 1.f, 1.f).z) > std::fabs(AdsBreathing(0.25f, 0.f, 1.f).z));
+    CHECK_NEAR(AdsBreathing(0.25f, 1.f, 0.f).z, 0.f, 1e-9f);
 }
 
 TEST(ImmersionSprings, HipAndAimApart)

@@ -37,6 +37,10 @@ extern float g_immersion_aim_settle_time;
 extern float g_immersion_aim_mount;
 // Turn pivot while aiming, from the trigger hand (0) along the bore to the muzzle (1); 0.2 = about the magazine
 extern float g_immersion_aim_pivot;
+// Aiming on the arms: forward/back from the weapon's swing (push, and the pitch part, sign adjustable) and breathing
+extern float g_immersion_ads_push;
+extern float g_immersion_ads_push_pitch;
+extern float g_immersion_ads_breath;
 // 1 = each shot-kick axis springs back at its own rate (organic, curving return); 0 = one spring for all
 extern int g_pip_kick_axes;
 extern float g_immersion_aim_mount_time;
@@ -208,6 +212,7 @@ private:
 
     // Low-pass filtered kinematic inputs (removes micro-jitter for DLSS-G Optical Flow)
     float m_yaw_vel_ema{0.f};
+    float m_breath_phase{0.f}; // [Dec 2026] breathing cycle while aiming [cycles]
     float m_pitch_vel_ema{0.f};
     Fvector m_local_vel_ema{0.f, 0.f, 0.f};
     // Motion of the last ~0.5 s (aim-in approach error, shot kick spread): local velocity, camera turn speed
