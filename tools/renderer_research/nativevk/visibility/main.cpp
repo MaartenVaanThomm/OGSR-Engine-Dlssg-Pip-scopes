@@ -30,16 +30,23 @@ struct Options {
     std::string dataset, geometry, mask, name = "custom", shaders = VISVK_SHADER_DIR, json, dump;
     std::vector<std::string> cases;
     std::uint32_t size = 512;
-    bool swapFault = false, timing = false;
+    unsigned fault = 0;  // 0 none, else a Fault value
+    bool edges = false, timing = false;
     std::string density;
     unsigned split = 0;
 };
+
+// Push-constant fault codes understood by CompactMain (cull_vk.hlsl). 0 is no fault.
+enum Fault : unsigned { kNoFault = 0, kSwapViews = 1, kUndercount = 2, kReverseSlots = 3, kRotate = 4 };
+const char* const kFaultName[] = {"none", "swap-views", "undercount", "reverse-slots", "rotate"};
 
 [[noreturn]] void usage(const char* why) {
     std::fprintf(stderr, "%s\n\n"
         "visibility_vk --dataset <tree> [--cases all|synthetic,swapped,L064,L0192,L0319]\n"
         "visibility_vk --geometry <geometry.bin> [--mask <oracle.mask>] [--name N]\n"
-        "  common: [--shaders DIR] [--size PIXELS=512] [--fault none|swap-views] [--json FILE] [--dump DIR]\n"
+        "visibility_vk --edges     (synthetic identity geometry: zero, one, all visible for N=64 and 128)\n"
+        "  common: [--shaders DIR] [--size PIXELS=512] [--json FILE] [--dump DIR]\n"
+        "          [--fault none|swap-views|undercount|reverse-slots|rotate]  (a fault must FAIL)\n"
         "exit: 0 all checks passed, 1 a check failed, 2 usage or device error\n", why);
     std::exit(2);
 }
@@ -52,6 +59,7 @@ Options parse(int argc, char** argv) {
         if (a == "--subdivide") o.split = 1;
         else if (a == "--density") o.density = val();
         else if (a == "--timing") o.timing = true;
+        else if (a == "--edges") o.edges = true;
         else if (a == "--dataset") o.dataset = val();
         else if (a == "--geometry") o.geometry = val();
         else if (a == "--mask") o.mask = val();
@@ -60,19 +68,47 @@ Options parse(int argc, char** argv) {
         else if (a == "--json") o.json = val();
         else if (a == "--dump") o.dump = val();
         else if (a == "--size") o.size = static_cast<std::uint32_t>(std::stoul(val()));
-        else if (a == "--fault") { auto f = val(); if (f == "swap-views") o.swapFault = true; else if (f != "none") usage("unknown fault"); }
+        else if (a == "--fault") {
+            auto f = val(); bool found = false;
+            for (unsigned k = 0; k < std::size(kFaultName); ++k) if (f == kFaultName[k]) { o.fault = k; found = true; }
+            if (!found) usage("unknown fault");
+        }
         else if (a == "--cases") {
             std::stringstream s(val()); std::string c;
             while (std::getline(s, c, ',')) o.cases.push_back(c);
         } else usage(("unknown option " + a).c_str());
     }
-    if (o.dataset.empty() == o.geometry.empty()) usage("give exactly one of --dataset or --geometry");
+    if (o.edges ? !(o.dataset.empty() && o.geometry.empty() && o.mask.empty()) : o.dataset.empty() == o.geometry.empty())
+        usage("give exactly one of --dataset, --geometry or --edges");
     if (o.size < 64 || o.size > 4096) usage("--size must be 64..4096");
     if (o.cases.empty() || (o.cases.size() == 1 && o.cases[0] == "all")) o.cases = {"synthetic", "swapped", "L064", "L0192", "L0319"};
     if ((o.split || o.timing) && o.density.empty()) usage("timing requires density output");
-    if (!o.density.empty() && (o.swapFault || o.cases.size()!=1 || o.cases[0]!="L064" || o.size!=512 || !o.geometry.empty()))
+    if (!o.density.empty() && (o.fault || o.edges || o.cases.size()!=1 || o.cases[0]!="L064" || o.size!=512 || !o.geometry.empty()))
         usage("density requires --dataset tree --cases L064 at 512");
     return o;
+}
+
+// Synthetic identity-camera geometry for the empty/one/full edge cases. View and projection
+// are identity (w = 1), so a box is visible iff it overlaps x,y in [-1,1], z in [0,1].
+// Leaves sit on a non-overlapping grid (8 rows x n/8 columns) of boxes in z 0.25..0.75; a
+// hidden leaf is moved to x 3..5, fully beyond the right plane. "one" keeps a single leaf
+// visible, in the second 64-leaf group when n > 64, so the group offset is exercised.
+visibility::Geometry edgeGeometry(const std::string& kind, unsigned n) {
+    visibility::Geometry geo;
+    for (int m = 0; m < 4; ++m)
+        for (int i = 0; i < 16; ++i) geo.matrices[m][i] = (i % 5 == 0) ? 1.0f : 0.0f;
+    const unsigned cols = n / 8, keep = n == 64 ? 37u : 70u;
+    for (unsigned i = 0; i < n; ++i) {
+        const double cw = 2.0 / cols, ch = 2.0 / 8, cx = -1 + (i % cols + 0.5) * cw, cy = -1 + (i / cols + 0.5) * ch;
+        const bool visible = kind == "all" || (kind == "one" && i == keep);
+        const double shift = visible ? 0.0 : 4.0;
+        visibility::Leaf leaf;
+        leaf.id = i + 1;
+        const float b[6] = {float(cx - 0.4 * cw + shift), float(cy - 0.4 * ch), 0.25f, float(cx + 0.4 * cw + shift), float(cy + 0.4 * ch), 0.75f};
+        std::copy(b, b + 6, leaf.bounds);
+        geo.leaves.push_back(leaf);
+    }
+    return geo;
 }
 
 struct Check { std::string name; bool pass; std::string detail; };
@@ -306,12 +342,12 @@ struct CaseResult {
     bool pass() const { for (auto& c : checks) if (!c.pass) return false; return true; }
 };
 
+// expectVisible >= 0 additionally requires exactly that many visible leaves per view (edge cases).
 CaseResult runCase(const Gpu& g, const Pipelines& pl, const Options& opt, const std::string& name,
-                   const fs::path& geometryPath, const fs::path& maskPath) {
+                   visibility::Geometry geo, const fs::path& maskPath, int expectVisible = -1) {
     auto d = *g.device;
     CaseResult r;
     r.name = name;
-    auto geo = visibility::read(geometryPath);
     if (opt.split > 1) {
         auto source = std::move(geo.leaves);
         geo.leaves.clear();
@@ -456,7 +492,7 @@ CaseResult runCase(const Gpu& g, const Pipelines& pl, const Options& opt, const 
 
     // Submission A: cull, bins, compaction, then four render modes for both views.
     auto classify = [&] {
-        const std::array<uint32_t, 2> push = {0, opt.swapFault ? 1u : 0u};
+        const std::array<uint32_t, 2> push = {0, opt.fault};
         cmd.bindDescriptorSets(PipelineBindPoint::eCompute, *pl.layout, 0, set, {});
         cmd.pushConstants<uint32_t>(*pl.layout, ShaderStageFlagBits::eCompute | ShaderStageFlagBits::eVertex, 0, push);
         cmd.bindPipeline(PipelineBindPoint::eCompute, *pl.cull);
@@ -525,6 +561,9 @@ CaseResult runCase(const Gpu& g, const Pipelines& pl, const Options& opt, const 
     for (int v = 0; v < 2; ++v) {
         want[v] = visvk::visibleIds(oracle, v);
         r.visible[v] = static_cast<uint32_t>(want[v].size());
+        if (expectVisible >= 0)
+            add(std::string("edge_visible_count_") + (v ? "main" : "pip"), want[v].size() == size_t(expectVisible),
+                "oracle " + std::to_string(want[v].size()) + " expected " + std::to_string(expectVisible));
     }
     std::vector<uint32_t> directIds[2], countedIds[2];
     for (int v = 0; v < 2; ++v) {
@@ -573,7 +612,10 @@ CaseResult runCase(const Gpu& g, const Pipelines& pl, const Options& opt, const 
         bool inside = true;
         for (auto& [id, cnt] : sd.ids) inside &= visibleSet.count(id) > 0;
         add(std::string("pixel_ids_are_visible_") + vn, inside);
-        add(std::string("control_full_nonblank_") + vn, sd.lit > 0, std::to_string(sd.lit) + " lit pixels, " + std::to_string(sd.ids.size()) + " distinct IDs");
+        // Nonblank is required only when something is visible; an empty visible set must render blank.
+        const bool expectLit = !want[v].empty();
+        add(std::string("control_full_nonblank_") + vn, (sd.lit > 0) == expectLit,
+            std::to_string(sd.lit) + " lit pixels, " + std::to_string(sd.ids.size()) + " distinct IDs" + (expectLit ? "" : " (blank expected: nothing visible)"));
         auto sz = visvk::imageStats(img[kZero]);
         add(std::string("control_zero_blank_") + vn, sz.lit == 0, std::to_string(sz.lit) + " lit");
         auto so = visvk::imageStats(img[kOne]);
@@ -637,7 +679,7 @@ CaseResult runCase(const Gpu& g, const Pipelines& pl, const Options& opt, const 
 std::string toJson(const Options& opt, const Gpu& g, const std::vector<CaseResult>& results, bool allPass) {
     std::ostringstream j;
     j << "{\"phase\":\"4.2\",\"adapter\":\"" << jsonEscape(g.adapter) << "\",\"image_size\":" << opt.size
-      << ",\"fault\":\"" << (opt.swapFault ? "swap-views" : "none") << "\",\"pass\":" << (allPass ? "true" : "false") << ",\"cases\":[";
+      << ",\"fault\":\"" << kFaultName[opt.fault] << "\",\"pass\":" << (allPass ? "true" : "false") << ",\"cases\":[";
     for (size_t i = 0; i < results.size(); ++i) {
         auto& r = results[i];
         j << (i ? "," : "") << "{\"name\":\"" << r.name << "\",\"frame\":" << r.frame << ",\"leaves\":" << r.leaves
@@ -665,15 +707,25 @@ std::string toJson(const Options& opt, const Gpu& g, const std::vector<CaseResul
 int main(int argc, char** argv) {
     try {
         Options opt = parse(argc, argv);
+        if (opt.edges && opt.timing) usage("--edges cannot be combined with timing");
         auto gpu = openGpu(opt.timing, opt.split != 0);
         auto pipelines = makePipelines(*gpu, opt.shaders, opt.split != 0);
         std::vector<CaseResult> results;
         auto run = [&](const std::string& name, const fs::path& geometry, const fs::path& mask) {
-            results.push_back(runCase(*gpu, pipelines, opt, name, geometry, mask));
+            results.push_back(runCase(*gpu, pipelines, opt, name, visibility::read(geometry), mask));
             std::fprintf(stderr, "%-10s %s\n", name.c_str(), results.back().pass() ? "PASS" : "FAIL");
             for (auto& c : results.back().checks) if (!c.pass) std::fprintf(stderr, "  FAIL %s %s\n", c.name.c_str(), c.detail.c_str());
         };
-        if (!opt.geometry.empty()) run(opt.name, opt.geometry, opt.mask);
+        if (opt.edges) {
+            for (const char* kind : {"zero", "one", "all"})
+                for (unsigned n : {64u, 128u}) {
+                    const std::string name = std::string("edge-") + kind + "-" + std::to_string(n);
+                    results.push_back(runCase(*gpu, pipelines, opt, name, edgeGeometry(kind, n), {},
+                                              std::string(kind) == "zero" ? 0 : std::string(kind) == "one" ? 1 : int(n)));
+                    std::fprintf(stderr, "%-14s %s\n", name.c_str(), results.back().pass() ? "PASS" : "FAIL");
+                    for (auto& c : results.back().checks) if (!c.pass) std::fprintf(stderr, "  FAIL %s %s\n", c.name.c_str(), c.detail.c_str());
+                }
+        } else if (!opt.geometry.empty()) run(opt.name, opt.geometry, opt.mask);
         else {
             fs::path root = opt.dataset;
             for (auto& c : opt.cases) {

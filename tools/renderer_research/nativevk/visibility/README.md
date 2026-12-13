@@ -1,8 +1,8 @@
 # Phase 4.2 · Vulkan GPU visibility and indirect draws
 
-**Author — Claude Sonnet 5.5 (Claude Code)**, 13 December 2026. The frustum shader (`../../visibility/cull.hlsl`, `bins.hlsli`), `geometry.{h,cpp}` and the frozen oracle were written by the DX12 branch (GPT-6.3 Astra, Codex). `../device.h` is reused for the validation callback, `shader()`, `Buffer` and `Target`.
+**Author — Claude Sonnet 5.5 (Claude Code)**, 13 December 2026. The frustum shader (`../../visibility/cull.hlsl`, `bins.hlsli`), `geometry.{h,cpp}` and the frozen oracle were written by the DX12 branch (GPT-6.3 Astra, Codex). `cull.hlsl` also carries a `VISVK_DOUBLE` variant (double-precision corner math, built here as `CSMain64.spv` from `CSMain` with `-DVISVK_DOUBLE=1`, used for `--subdivide` runs that need `shaderFloat64`); the default `CSMain` path is unchanged. `../device.h` is reused for the validation callback, `shader()`, `Buffer` and `Target`.
 
-**Verified on RTX 3090.** Inputs: [VISIBILITY_INPUTS.md](../../../../docs/renderer/vulkan/VISIBILITY_INPUTS.md).
+**Verified on RTX 3090** for the five dataset cases (results: [VISIBILITY.md](../../../../docs/renderer/vulkan/VISIBILITY.md)). The `--edges` cases and the compaction faults below are new and have **not** been run on a GPU yet. Inputs: [VISIBILITY_INPUTS.md](../../../../docs/renderer/vulkan/VISIBILITY_INPUTS.md).
 
 ## Build
 
@@ -20,9 +20,10 @@ Offline check used here: a wrapper project outside the repo (`D:/Build/OGSR-vulk
 ~~~text
 visibility_vk --dataset D:/Build/OGSR-vulkan-research/visibility-inputs/tree [--cases all|synthetic,swapped,L064,L0192,L0319]
 visibility_vk --geometry g.bin [--mask oracle.mask] [--name N]      # no --mask: CPU double reference computed here
+visibility_vk --edges                                               # synthetic identity cases, see Edge cases
   [--shaders DIR]   default: the build directory holding the .spv files
   [--size 512]      square integer ID image, 64..4096
-  [--fault none|swap-views]   swap-views must FAIL (harness self-check)
+  [--fault none|swap-views|undercount|reverse-slots|rotate]   any fault must FAIL (harness self-check)
   [--json FILE]     also stdout; stderr has PASS/FAIL and failing checks
   [--dump DIR]      raw R32 little-endian images <case>_<view>_<mode>.u32
 visibility_vk_logic_test [<tree>]    # or env VISVK_DATASET; without a path the dataset part is skipped
@@ -69,9 +70,28 @@ Per case, one submission computes and renders everything:
 | `control_full_nonblank_*`, `control_zero_blank_*`, `control_one_single_leaf_*`, `control_one_differs_from_full_*` | controls behave, and are not vacuous |
 | `validation_errors_zero` | no validation or synchronization-validation error |
 
+## Edge cases (`--edges`)
+
+Six synthetic cases, no input files: zero, one and all leaves visible, each for N=64 (one group) and N=128 (two groups). View and projection are identity, so a box is visible iff it overlaps x,y in [-1,1] and z in [0,1]. Leaves are non-overlapping boxes on a grid (IDs 1..N); hidden leaves are moved to x 3..5, beyond the right plane. In `one` the visible leaf is index 37 (N=64) or 70 (N=128, second group, so the group offset matters). The oracle is the CPU double reference; `edge_visible_count_{pip,main}` additionally requires exactly 0, 1 or N visible leaves, independent of the shader.
+
+`control_full_nonblank_*` now expects a blank direct image when the oracle visible set is empty (and nonblank otherwise), so the zero case cannot pass with a vacuous or wrongly lit image. `control_one_differs_from_full_*` stays vacuous (reported as such) when at most one ID is visible. The zero case also has an empty counted list: `counted_tail_untouched_*` then covers every slot.
+
+## Compaction faults (`--fault`)
+
+`CompactMain` takes a fault code in the push constant. Every fault stays inside the command lists (no out-of-bounds write) and is meant to be caught by the host checks; a run with a fault passes the harness only if it exits 1.
+
+| Fault | Effect | Caught by |
+| --- | --- | --- |
+| `swap-views` | PiP uses main flags and vice versa | masks/counts/IDs, pixels |
+| `undercount` | draw count = total - 1 (0 stays 0) | `counted_count_*`, `counted_ids_ordered_*`, `counted_tail_untouched_*`, pixels |
+| `reverse-slots` | slot = total - 1 - (offset + rank) | `counted_ids_ordered_*` (needs 2 or more visible; no-op for 0 or 1) |
+| `rotate` | rotate slots by one | `counted_ids_ordered_*` (two or more visible leaves) |
+
+Faults that need 2 or more visible leaves do nothing in the zero and one cases, so a fault run over `--edges` fails through the other cases. The edge runs confirmed the order and count failures on RTX 3090.
+
 ## Limitations
 
-- **Not run on a GPU.** The SPIR-V validates (`spirv-val --target-env vulkan1.3`) and the C++ builds clean, but the shader math (HLSL row-major mapping through dxc, GLSL `row_major` block) is checked only by the pixel and mask comparisons once someone runs it. A wrong matrix convention would show as mask mismatches or blank or unequal images.
+- **GPU status.** The five dataset cases passed on the RTX 3090 with synchronization validation (see `VISIBILITY.md`); that run also covered the HLSL row-major mapping and the GLSL `row_major` block through the mask and pixel comparisons. `--edges` and the `undercount`, `reverse-slots` and `rotate` faults are built and SPIR-V validated (`spirv-val --target-env vulkan1.3`) and were exercised on RTX 3090. See docs/renderer/vulkan/edges.
 - The pixel checks are relative (direct vs counted vs full) and by membership in the oracle set. There is no independent CPU rasteriser, so a shared rendering error that affects all modes equally would not be seen. IDs, bins and masks are checked against the CPU oracle.
 - Binary32 GPU math can differ from the double-precision oracle at grazing planes. Differences are reported, not tolerated.
 - Buffers are host-visible and coherent, one submission per phase, timing is wall clock around `submit` and not a performance measurement. Phase 4.2 here establishes correctness only.

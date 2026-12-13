@@ -1,0 +1,37 @@
+[
+  {
+    "Algorithm": "SHA256",
+    "Hash": "AA1C695ABBA92E42B29713CBAE5A6F600F5DC29AA0E4409127785DB5B12D36E7",
+    "Path": "D:\\Build\\OGSR-vulkan-research\\standalone\\nativevk\\visibility\\Release\\visibility_vk.exe"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "4949AC7B5428685A36AFC58AC4954C77A2655CAEBA065CBD3D0C54331D76D533",
+    "Path": "D:\\Build\\OGSR-vulkan-research\\standalone\\nativevk\\visibility\\CompactMain.spv"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "0B472B9FC88DA7288694A1356155FF9EF7F1451FF833B3DE52D7469D16F9F66A",
+    "Path": "D:\\Build\\OGSR-vulkan-research\\standalone\\nativevk\\visibility\\CSMain.spv"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "5C3F0901B4D8C7ACA62FCBB8EF33D8D8756DD4D3C245302111C2F3329D1E2466",
+    "Path": "D:\\Build\\OGSR-vulkan-research\\standalone\\nativevk\\visibility\\CSMain64.spv"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "E8E5C1B56878464E81F70F673F5DB88B724312B8D8901EB26A7F0EBB238AEA78",
+    "Path": "D:\\Build\\OGSR-vulkan-research\\standalone\\nativevk\\visibility\\raster.frag.spv"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "A9A66E4BD963B61CD1C5D03403CA235C0AD8220FCD9CF69605380ECFCB31DD3A",
+    "Path": "D:\\Build\\OGSR-vulkan-research\\standalone\\nativevk\\visibility\\raster.vert.spv"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "CE58B490C0EA68129DA54B19B87380C912B22456A44DA82727123A73A2A42475",
+    "Path": "D:\\Build\\OGSR-vulkan-research\\visibility-inputs\\MANIFEST.json"
+  }
+]

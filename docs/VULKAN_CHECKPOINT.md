@@ -6,6 +6,10 @@
 
 [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md#task-outcomes-through-1ed11743a) · [Independent reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md)
 
+## Resolve Phase 4 review and archive twin and WSI controls · 22 of 32 milestones
+
+[External review](renderer/vulkan/REVIEWS.md) addressed with six GPU edge cases and three compaction controls. The density comparison applies only to the tested box pipelines. Archived the first game twin and presentation logs pending integration.
+
 ## Phase 4 capacity boundary · 22 of 32 milestones
 
 [Capacity measurements](renderer/vulkan/DENSITY.md) support keeping direct execution. Counted improved repeated submission capacity but lost on distinct subdivided boxes. No game timing claim. Obtain independent Phase 4 review, then report the engine twin and presentation controls.

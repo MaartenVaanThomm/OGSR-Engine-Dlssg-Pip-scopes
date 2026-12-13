@@ -6,7 +6,7 @@
 
 ![Vulkan milestone chart](renderer/vulkan/progress.svg)
 
-**Next up · Integration tests** — Test Vulkan alongside R4 in the pinned scene. The external Phase 3 review reopened lifetime coverage. Linked color and independent history remain blocked.
+**Next up · Native startup** — Check the Vulkan rail yard through OGSR. The real game scene remains an R4 reference with a synchronous Vulkan terrain twin.
 
 The frozen terrain draw matched all five outputs byte for byte on the cold, warm and historical captures. Three skip controls detected the missing draw. The shader uses ordered arithmetic and an empirical mip correction specific to the tested RTX 3090 driver. This is detached replay only.
 

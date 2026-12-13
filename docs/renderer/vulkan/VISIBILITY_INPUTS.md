@@ -75,3 +75,5 @@ python -B $t/tools/renderer_research/overlap/compute.py <vulkan.mask> --syntheti
 ## Lead verification · GPT-6.3 Astra
 
 Verified the frozen manifest SHA-256 `ce58b490c0ea68129da54b19b87380c912b22456a44da82727123a73a2a42475` and independently reran the five oracle cases and all 91 file checks. The integrated overlap tree passed 95 tests. The published tree has one additional duplicate-draw case outside this visibility experiment. See [the five cases and hashes](visibility_cases.json). The three real lists contain 1993 leaves, or 3986 per-view decisions. This establishes only the CPU input milestone. No indirect draw accuracy or speed follows from these checks.
+
+The working shader later gained an optional VISVK_DOUBLE path. Only the archived tree remains the original source.

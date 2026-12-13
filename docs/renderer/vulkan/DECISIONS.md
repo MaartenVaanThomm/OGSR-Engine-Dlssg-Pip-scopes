@@ -93,3 +93,7 @@ The [scene inventory](SCENE.md) identifies D3D11 ownership in startup, resource 
 ## VK-021 · Keep direct as the default
 
 The matched L064 box pass favored direct execution at the original population. Doubling a repeated command list is different from increasing unique candidates. Subdivision exposed a binary32 disagreement and poor scaling in the group scan. Keep both controls and the failure. Revisit counted execution after a hierarchical prefix sum, matched dynamic CPU work, realistic material buckets and independent scene-level images.
+
+## VK-022 · Scope the capacity comparison
+
+Only the shared CPU box list supports a matched image comparison. Replacing the planned wider controls with that list leaves scene quality and other API costs unknown. Keep direct for simplicity. Block binary32 culling until a conservative superset test passes. The optional binary64 code changes the working cull.hlsl relative to the frozen input tree.

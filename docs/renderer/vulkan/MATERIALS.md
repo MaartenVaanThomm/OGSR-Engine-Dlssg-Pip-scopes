@@ -16,3 +16,5 @@ Release x64, RTX 3090 driver 2588573696, synchronization validation on. Run run_
 | Lose prior main or PiP | respective runtime history check |
 
 This isolates material lookup from visibility and compaction. Caster verification covers depth only. History covers submission and transform continuity. Neither sampled temporal history nor a real game material table is exercised. Keep the ordinary path as the default until a real workload justifies broader indexing.
+
+This fixture uses a dynamically uniform index over two descriptors. Counted indirect material selection remains untested.

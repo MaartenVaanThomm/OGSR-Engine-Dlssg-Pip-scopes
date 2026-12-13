@@ -1,0 +1,185 @@
+{
+  "run": {
+    "mode": "warm",
+    "light": false,
+    "shadow": false,
+    "precise": false,
+    "exe_sha256": "92E8681ECF82CB4FAE49A26D290B11BCD8E937793C2D4E72F63560BCDFD9AB60",
+    "profile_sha256": "CDB53F3C46C0D79CBFDB695F99C92955AB1AD6DFE0F594DD05D231E63682C2D5",
+    "save_sha256": "7BD26E8808CD0A81D2CE005F40715968FC89279173359CA079CEED5B1E471799",
+    "replay_sha256": "B43077C31D8AA8B9D0991B35103497221DD7AEBF33FFF6CCB88D75882F7015FF",
+    "arguments": "-nodlssg -r4_stationary -r4_snapshot -r4_freeze -r4_freeze_motion -r4_lens_trace -r4_draw_capture -r4_draw_offset 192 -immersion_replay immersion_replay\\r5_motion.imr -start server(test/single/alife/load) client(localhost)",
+    "ordinal": 0,
+    "exit_code": 0,
+    "cache": "D:\\Build\\OGSR-vulkan-research\\move-cache-a",
+    "twin": {
+      "terrain-pip\\vs.spv": [
+        "D:\\Build\\OGSR-vulkan-research/terrain-pip/vs.spv",
+        "266fc2954f671c75469cb6dae847573a2f0f32205b9a2581b274908d5e8bcb3c"
+      ],
+      "terrain\\vs.spv": [
+        "D:\\Build\\OGSR-vulkan-research/terrain/vs.spv",
+        "266fc2954f671c75469cb6dae847573a2f0f32205b9a2581b274908d5e8bcb3c"
+      ],
+      "terrain\\ps.spv": [
+        "D:\\Build\\OGSR-vulkan-research/terrain/ps.spv",
+        "ff04964259e5ddb2220980a4dd3a2807703b973fb27c83acfeda274861e334ec"
+      ],
+      "r5_vk_twin.dll": [
+        "D:\\Build\\OGSR-vulkan-research/standalone/nativevk/Release/r5_vk_twin.dll",
+        "9347FCCA621D4807655D160237652C4F055128E63950B35282A6D09A69265FD7"
+      ],
+      "terrain-pip\\ps.spv": [
+        "D:\\Build\\OGSR-vulkan-research/terrain-pip/ps.spv",
+        "fdfba2285a1ba2db1bca5157dc6b1e9821e5c97b9bc001837fceb24e5e64d254"
+      ]
+    },
+    "moving": true,
+    "offset": 192,
+    "imr_sha256": "B43077C31D8AA8B9D0991B35103497221DD7AEBF33FFF6CCB88D75882F7015FF",
+    "lens_trace": true,
+    "expect_vs": "61ae79ebc12822a472f57385bb8cf453bad254284fbb5d1cb9973ec3d451ce77",
+    "expect_ps": "c7a64aa39ee00a8eb6a84623e61416c2371388fa234d4f1ac9c7bca2f26e2f27"
+  },
+  "moving": {
+    "frames": [
+      1024,
+      1025
+    ],
+    "ordinal": 0,
+    "draws": [
+      [
+        {
+          "archive_sha256": "8c56d25cee02959efc282fabfbf238833aa6eee86f1ca352a938f0d94e4e4b2d",
+          "frame": 1024,
+          "view": 0,
+          "ordinal": 0,
+          "object": 1,
+          "material": 1,
+          "issue_args": {
+            "pass_index": 0,
+            "base": 51659,
+            "start": 496878,
+            "count": 339,
+            "shadow": 0
+          }
+        },
+        {
+          "archive_sha256": "fb74b1a247f1b0e1fbf2eb9527e7907d9293287750f1753d3cb438f299e1f9c5",
+          "frame": 1024,
+          "view": 1,
+          "ordinal": 0,
+          "object": 1,
+          "material": 1,
+          "issue_args": {
+            "pass_index": 0,
+            "base": 51659,
+            "start": 496878,
+            "count": 339,
+            "shadow": 0
+          }
+        }
+      ],
+      [
+        {
+          "archive_sha256": "7dbc59f0e19ac8b7074165e1f645677bfe48920417effafb3257e70af010ceea",
+          "frame": 1025,
+          "view": 0,
+          "ordinal": 0,
+          "object": 1,
+          "material": 1,
+          "issue_args": {
+            "pass_index": 0,
+            "base": 51659,
+            "start": 496878,
+            "count": 339,
+            "shadow": 0
+          }
+        },
+        {
+          "archive_sha256": "97ffba0d9d1cc318f1ff7292ad14a09b84368b9799398307a2249e5d74f9f596",
+          "frame": 1025,
+          "view": 1,
+          "ordinal": 0,
+          "object": 1,
+          "material": 1,
+          "issue_args": {
+            "pass_index": 0,
+            "base": 51659,
+            "start": 496878,
+            "count": 339,
+            "shadow": 0
+          }
+        }
+      ]
+    ],
+    "history": {
+      "pip": {
+        "Wold_matches_prior_W": true,
+        "Vold_matches_prior_V": true,
+        "Pold_matches_prior_pip_P": false,
+        "Pold_matches_prior_main_P": true
+      },
+      "main": {
+        "Wold_matches_prior_W": true,
+        "Vold_matches_prior_V": true,
+        "Pold_matches_prior_pip_P": false,
+        "Pold_matches_prior_main_P": true
+      }
+    },
+    "verified": {
+      "compiler": "75b82e63be89f6928ed208b2c30fde86901aca53941d35bfa9670dd0083d54ab",
+      "fxc": "3c1d8f3aa0d1c970732f14d61d3a4b5dfa8ca4b7c81d567643f39f6cef412010",
+      "sidecars": [
+        "3428eeeb4dd7eb8d0a524a069659fe9bb037edc9fd4de0dd1ba88cb7591e9948",
+        "3428eeeb4dd7eb8d0a524a069659fe9bb037edc9fd4de0dd1ba88cb7591e9948",
+        "3428eeeb4dd7eb8d0a524a069659fe9bb037edc9fd4de0dd1ba88cb7591e9948",
+        "3428eeeb4dd7eb8d0a524a069659fe9bb037edc9fd4de0dd1ba88cb7591e9948"
+      ],
+      "stages_sha256": "1c19644a5c32c4e53c1c0e7b2631d90d1eff0c95f415f4898fa780e137a56c5e"
+    },
+    "provenance": {
+      "vs": "61ae79ebc12822a472f57385bb8cf453bad254284fbb5d1cb9973ec3d451ce77",
+      "ps": "c7a64aa39ee00a8eb6a84623e61416c2371388fa234d4f1ac9c7bca2f26e2f27",
+      "gs": [],
+      "cache": [
+        [
+          "hit",
+          "hit"
+        ],
+        [
+          "hit",
+          "hit"
+        ],
+        [
+          "hit",
+          "hit"
+        ],
+        [
+          "hit",
+          "hit"
+        ]
+      ]
+    },
+    "archives": {
+      "draw.bin.0.pip": "8c56d25cee02959efc282fabfbf238833aa6eee86f1ca352a938f0d94e4e4b2d",
+      "draw.bin.0.main": "fb74b1a247f1b0e1fbf2eb9527e7907d9293287750f1753d3cb438f299e1f9c5",
+      "draw.bin.1.pip": "7dbc59f0e19ac8b7074165e1f645677bfe48920417effafb3257e70af010ceea",
+      "draw.bin.1.main": "97ffba0d9d1cc318f1ff7292ad14a09b84368b9799398307a2249e5d74f9f596"
+    },
+    "inputs": {
+      "exe_sha256": "92E8681ECF82CB4FAE49A26D290B11BCD8E937793C2D4E72F63560BCDFD9AB60",
+      "imr_sha256": "B43077C31D8AA8B9D0991B35103497221DD7AEBF33FFF6CCB88D75882F7015FF",
+      "profile_sha256": "CDB53F3C46C0D79CBFDB695F99C92955AB1AD6DFE0F594DD05D231E63682C2D5",
+      "save_sha256": "7BD26E8808CD0A81D2CE005F40715968FC89279173359CA079CEED5B1E471799"
+    },
+    "offset": 192
+  },
+  "log": "D637467FFC9D613E3F4EC7B317EA5433AF5F8F1942EE8CE4EEF7BABD948FD87C",
+  "events": [
+    "[13.12.26 01:21:50.555] [63928] R5VKTWIN frame=1024 view=0 result=0 unloaded=1 exact=3 validation=clean driver=2588573696",
+    "[13.12.26 01:21:52.755] [63928] R5VKTWIN frame=1024 view=1 result=0 unloaded=1 exact=5 validation=clean driver=2588573696",
+    "[13.12.26 01:21:54.654] [63928] R5VKTWIN frame=1025 view=0 result=0 unloaded=1 exact=3 validation=clean driver=2588573696",
+    "[13.12.26 01:21:56.809] [63928] R5VKTWIN frame=1025 view=1 result=0 unloaded=1 exact=5 validation=clean driver=2588573696"
+  ]
+}
