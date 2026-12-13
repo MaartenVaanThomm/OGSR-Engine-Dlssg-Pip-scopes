@@ -19,6 +19,8 @@ These 32 attachment comparisons cover a terrain draw on RTX 3090. The game still
 
 ## Native path
 
+Use the [handoff](../../VULKAN_HANDOFF.md) for the interactive launcher and the automated test. The two modes have different termination conditions.
+
 Build the Release engine plus the renderer_r5_vk target in the Vulkan-enabled standalone build. Put renderer_r5_vk.dll next to the executable. Launch with -nodlssg -renderer_r5_vk -r5_yard to animate the 600-frame camera path until Escape or close. The engine creates its normal HWND before device creation. The DLL owns the Vulkan instance, device, swapchain, message loop, mesh and pipeline. No D3D surface supplies scene pixels. This is a startup branch before simulation, level loading, UI, sound and the regular frame loop. It has no GA renderer selection in menus. Normal launches do not require the Vulkan DLL.
 
 The mesh and HLSL come from dx12-research at f8b023f25, blob f8051d64c. This includes the sky cap and precise outputs. The generator converts the camera to push constants, leaves the shared pixel math intact and validates both modules. The main and offset cameras each draw the full mesh with separate transforms. A scoped color and depth clear precedes the inset. The border is outside its viewport. No scope distortion, lens shader, history, material streaming or post-processing is present.

@@ -2,7 +2,7 @@
 
 **Author — GPT-6.3 Astra (Codex, medium)** · 12 December 2026
 
-**Current status** · The detached control below passed. Exact shader source attribution remains open.
+**Historical DX12 archive** · The detached control passed. Its wrapper selection remains unknown. [New R4 captures](OPAQUE.md) verify their own source selection. For the branch handoff see [Build and launch](../../VULKAN_HANDOFF.md).
 
 ## Historical preflight
 

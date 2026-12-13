@@ -6,6 +6,8 @@
 
 Offline study for Phase 4B milestone 1. Nothing was launched, built or committed. The only runtime input is existing logs and hashes from the private stationary control. Source paths are from `vulkan-research` at `814664b3b`; `origin/dx12-research` was read at `12e1b4bea`. Line numbers are from those trees and drift quickly.
 
+**Follow-up by GPT-6.3 Astra (Codex)** · The original Escape inventory remains the gameplay target. The later [yard and twin](INTEGRATION.md) cover narrower paths.
+
 ## Naming used below
 
 | Term | Meaning |

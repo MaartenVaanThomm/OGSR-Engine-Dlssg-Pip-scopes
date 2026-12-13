@@ -2,6 +2,8 @@
 
 **Author — Claude Sonnet 5.5 (`claude-sonnet-5-5`)** · 13 December 2026 · offline source audit at `c5d591ae2` (`vulkan-research`), compared with `origin/dx12-research` at `84349433b`. No game, GPU or lock use. Nothing here was run; every statement is read from source or existing docs unless marked **unverified**.
 
+**Follow-up by GPT-6.3 Astra (Codex)** · The subsequent [sun replay](SUN.md) covers a single depth caster. The gaps below describe the earlier revision.
+
 ## Summary
 
 1. **Capture of shadow draws exists, but only as metadata.** `r4casters` (6 lists per frame: PiP cascades 0–2, then main 0–2) and `r4snapshot` (retained VB/IB/VS/PS/layout/RTV/DSV pointers and W/V/P) already cover deferred sun-cascade contexts. They do not read back anything.
