@@ -5,8 +5,14 @@
 // value passed into FProgressive::Render is that factor clamped again with
 // ps_r__LOD_k, and the window index is iFloor((1-lod)*(count-1)+0.5) on the
 // catalog normal table. Zero-triangle windows stay in the digest.
+// N4 M2 surface mode: classify() takes a surface flag that lifts the default/
+// shader restriction (all materials, still type 0 pass 0 normal set non-LOD),
+// ProgressiveDraw carries the chosen window's actual num_verts (never hashed
+// into the six-word LEVELLOD digest), and a nonempty window resolves to a
+// unique vertex count even when several windows share its index span, so an
+// independent observer can reproduce the row from the actual call alone.
 // Standard library + level_view.h only. No D3D/DXGI/Vulkan/engine types.
-// Author: Grok 4.7 (Cursor)
+// Authors: Grok 4.7 (Cursor); surface additions by GLM 5.3 Flash (Z.ai)
 
 #include <algorithm>
 #include <cmath>
@@ -67,6 +73,8 @@ constexpr uint32_t kProgressiveType = 2u;
 
 // Six little-endian words hashed for one chosen progressive draw, in order:
 // visual, material, vb, ib, startIndex, indexCount. indexCount may be 0.
+// numVerts is the chosen window's actual num_verts; the LEVELLOD digest never
+// hashes it, and surface mode copies it into the interleaved selected row.
 struct ProgressiveDraw {
     uint32_t visual = 0;
     uint32_t material = 0;
@@ -74,6 +82,7 @@ struct ProgressiveDraw {
     uint32_t ib = 0;
     uint32_t startIndex = 0;
     uint32_t indexCount = 0;
+    uint32_t numVerts = 0;
 };
 
 // Inputs for one pass-0 normal static item. glodStart/glodEnd are the frame's
@@ -286,7 +295,8 @@ inline Outcome classify(
     const Candidate& in,
     Identity& identity,
     level_view::Draw& draw,
-    std::string& error) {
+    std::string& error,
+    bool surfaceMode = false) {
     identity = Identity{};
     draw = level_view::Draw{};
 
@@ -331,7 +341,8 @@ inline Outcome classify(
         return Outcome::Error;
     }
     constexpr size_t kPrefixLen = sizeof(level_view::kDefaultShaderPrefix) - 1;
-    if (shaderName->compare(0, kPrefixLen, level_view::kDefaultShaderPrefix) != 0) {
+    // Surface mode selects every material; N3 keeps the default/ family only.
+    if (!surfaceMode && shaderName->compare(0, kPrefixLen, level_view::kDefaultShaderPrefix) != 0) {
         return Outcome::Excluded;
     }
 
@@ -460,6 +471,54 @@ inline std::string formatLodLine(uint32_t dev, bool pip, uint32_t count, uint64_
     return line;
 }
 
+// The actual vertex count behind one drawn type 2 span. Windows may share a
+// span (same relative offset and triangle count); every window matching the
+// span must agree on num_verts, otherwise the actual call is ambiguous and
+// the draw fails closed. Relative to the mesh iBase, like the observer.
+inline bool windowVertsForSpan(
+    const level_catalog::SlideWindow* wins,
+    uint32_t winCount,
+    uint32_t relOffset,
+    uint32_t indexCount,
+    uint32_t& verts,
+    std::string& error) {
+    verts = 0;
+    error.clear();
+    bool found = false;
+    for (uint32_t i = 0; i < winCount; ++i) {
+        const level_catalog::SlideWindow& w = wins[i];
+        if (w.offset != relOffset || static_cast<uint32_t>(w.num_tris) * 3u != indexCount) continue;
+        if (found && verts != w.num_verts) {
+            error = "window_span_vert_conflict";
+            return false;
+        }
+        verts = w.num_verts;
+        found = true;
+    }
+    if (!found) {
+        error = "window_mismatch";
+        return false;
+    }
+    return true;
+}
+
+// Surface-mode selected row for one nonempty chosen window. Zero-triangle
+// windows stay LEVELLOD-only; the caller checks indexCount before calling.
+// ordinal stays 0: the producer assigns it dense in visit order.
+inline level_view::Draw progressiveSurfaceDraw(const ProgressiveQuery& in, const ProgressiveDraw& chosen) {
+    level_view::Draw draw{};
+    draw.visual = chosen.visual;
+    draw.material = chosen.material;
+    draw.vb = chosen.vb;
+    draw.ib = chosen.ib;
+    draw.stride = in.stride;
+    draw.baseVertex = in.baseVertex;
+    draw.vertexCount = chosen.numVerts;
+    draw.firstIndex = chosen.startIndex;
+    draw.indexCount = chosen.indexCount;
+    return draw;
+}
+
 // Catalog-verified type 2, pass 0, normal-set slide window. All shaders.
 // The chosen window is the catalog normal entry at the Render index. A window
 // with num_tris == 0 is kept. Fails closed; does not draw.
@@ -467,7 +526,8 @@ inline bool selectProgressive(
     const level_catalog::Catalog& catalog,
     const ProgressiveQuery& in,
     ProgressiveDraw& draw,
-    std::string& error) {
+    std::string& error,
+    bool surfaceMode = false) {
     draw = ProgressiveDraw{};
     error.clear();
 
@@ -602,12 +662,25 @@ inline bool selectProgressive(
         return false;
     }
 
+    // A surface observer hashes the chosen window's num_verts, so a shared
+    // span is only reproducible when every window on it agrees. N3 hashing
+    // never uses num_verts and keeps its exact prior behavior.
+    if (surfaceMode && indexCount != 0) {
+        uint32_t spanVerts = 0;
+        std::string spanError;
+        if (!windowVertsForSpan(wins, winCount, window.offset, indexCount, spanVerts, spanError)) {
+            error = spanError;
+            return false;
+        }
+    }
+
     draw.visual = entry->levelIndex;
     draw.material = entry->shaderId;
     draw.vb = ref.vbId;
     draw.ib = ref.ibId;
     draw.startIndex = startIndex;
     draw.indexCount = indexCount;
+    draw.numVerts = window.num_verts;
     return true;
 }
 

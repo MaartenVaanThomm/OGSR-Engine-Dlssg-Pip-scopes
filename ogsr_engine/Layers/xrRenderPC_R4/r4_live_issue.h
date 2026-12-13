@@ -38,6 +38,16 @@
 // pass 0 default/ leaf or a type 2 pass 0 leaf that ends without any indexed
 // call is missing evidence and fails the graph.
 //
+// N4 M2 surface mode (-level_surface with -level_materials and live_control):
+// when the caller activates setSurface, the selected digest extends to type 0
+// all materials and adds each actual nonempty type 2 call as a full 10-word
+// row using the vertex count every window sharing the drawn span agrees on
+// (level_live::windowVertsForSpan, the same rule the producer selects with);
+// zero-triangle calls stay progressive-only. The progressive digest keeps all
+// calls including empty windows, exactly as in N3. A surface request without
+// an active surface catalog fails every static graph with
+// level_surface_not_ready instead of silently reporting the N3 scope.
+//
 // Reporting is data only: endGraph()/cancel() hand a Report to the caller,
 // which formats LEVELISSUE lines (lowercase 16-hex digests, canonical decimal,
 // no addresses ever). Errors are reported as LEVELISSUE error with a fixed
@@ -50,9 +60,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <unordered_map>
 
 #include "../../Include/level_catalog.h"
+#include "../../Include/level_live.h"
 
 namespace r4live {
 
@@ -87,6 +99,10 @@ public:
     void setEvidence(const Evidence* evidence) { evidence_ = evidence; }
     void setEnabled(bool on) { enabled_ = on; }
     bool enabled() const { return enabled_; }
+    // Surface mode: active extends the selected scope; a request without an
+    // active surface catalog fails every static graph loudly.
+    void setSurface(bool on) { surface_ = on; }
+    void setSurfaceRequired(bool on) { surfaceRequired_ = on; }
 
     void beginFrame(uint32_t dev, bool pip) {
         if (!enabled_) return;
@@ -124,6 +140,7 @@ public:
         error_ = nullptr;
         inLeaf_ = false;
         leafKind_ = Kind::Idle;
+        if (surfaceRequired_ && !surface_) fail("level_surface_not_ready");
     }
 
     void leaf(const void* visual, unsigned passIndex, bool normal) {
@@ -274,7 +291,8 @@ private:
             if (!leafNormal_) { fail("type_disagreement"); return; }
             const std::string* name = cat.getShader(entry->shaderId);
             if (!name) { fail("shader_not_in_catalog"); return; }
-            if (name->compare(0, 8, "default/") != 0) return; // not default/: excluded
+            // Surface mode selects every material; N3 keeps the default/ family.
+            if (!surface_ && name->compare(0, 8, "default/") != 0) return; // not default/: excluded
             const level_geometry::GeometryRef& ref = entry->normal.ref;
             if (!ref.valid) { fail("invalid_normal_geometry_ref"); return; }
             if (ref.lodCount != 0) { fail("unexpected_lod_count_on_non_lod"); return; }
@@ -403,6 +421,28 @@ private:
         }
         if (!evidence_ || !evidence_->normalVbMatches(ref.vbId, vb)) { fail("vb_pointer_mismatch"); return; }
         if (!evidence_->normalIbMatches(ref.ibId, ib)) { fail("ib_pointer_mismatch"); return; }
+        // Surface mode adds the nonempty window to the selected digest as a
+        // full 10-word row; the vertex count is the one every window sharing
+        // the drawn span agrees on. Zero-triangle calls stay progressive-only.
+        if (surface_ && indexCount != 0) {
+            uint32_t verts = 0;
+            std::string spanError;
+            if (!level_live::windowVertsForSpan(wins, winCount, rel, indexCount, verts, spanError)) {
+                fail(spanError.c_str());
+                return;
+            }
+            digest_.updateU32(selectedCount_);     // ordinal, dense among selected
+            digest_.updateU32(leafIndex_);         // visual
+            digest_.updateU32(entry->shaderId);    // material
+            digest_.updateU32(ref.vbId);           // vb
+            digest_.updateU32(ref.ibId);           // ib
+            digest_.updateU32(stride);
+            digest_.updateU32(ref.vBase);          // baseVertex
+            digest_.updateU32(verts);              // actual window num_verts
+            digest_.updateU32(startI);             // firstIndex, actual call
+            digest_.updateU32(indexCount);
+            ++selectedCount_;
+        }
         progressiveDigest_.updateU32(leafIndex_);       // visual
         progressiveDigest_.updateU32(entry->shaderId);  // material
         progressiveDigest_.updateU32(ref.vbId);         // vb
@@ -414,6 +454,8 @@ private:
 
     const Evidence* evidence_ = nullptr;
     bool enabled_ = false;
+    bool surface_ = false;
+    bool surfaceRequired_ = false;
     bool inView_ = false;
     uint32_t dev_ = 0;
     bool pip_ = false;

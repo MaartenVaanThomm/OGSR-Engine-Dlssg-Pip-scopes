@@ -23,6 +23,7 @@ namespace r4level { bool active; }
 
 #include "r4.h" // RImplementation: visuals chunk and buffer containers (observer only)
 #include "r4_live_issue.h" // independent -level_live_control observer core
+#include "../../Include/level_surface.h" // M2 surface mode readiness
 
 // Independent -level_live_control observer glue (N3 control worker). Parses the
 // exact switches, maps visual pointers to stable visual chunk indices from
@@ -35,6 +36,7 @@ namespace r4level { bool active; }
 namespace {
 r4live::Observer liveObs;
 bool liveParsed, liveActive, liveConfigBad, liveConfigReported, liveMapBuilt;
+bool liveSurfaceRequested; // valid -level_surface -level_materials pairing
 
 class LiveEvidence final : public r4live::Evidence {
     bool normalVbMatches(uint32_t id, const void* ptr) const override {
@@ -53,14 +55,21 @@ void liveConfigure() {
     const auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (!argv) return;
     bool control = false, catalog = false, producer = false;
+    bool surface = false, materials = false;
     for (int i = 1; i < argc; ++i) {
         if (std::wcscmp(argv[i], L"-level_live_control") == 0) control = true;
         else if (std::wcscmp(argv[i], L"-level_catalog") == 0) catalog = true;
         else if (std::wcscmp(argv[i], L"-level_live") == 0) producer = true;
+        else if (std::wcscmp(argv[i], L"-level_surface") == 0) surface = true;
+        else if (std::wcscmp(argv[i], L"-level_materials") == 0) materials = true;
     }
     LocalFree(argv);
     if (!control) return;
     if (!catalog || producer) { liveConfigBad = true; return; }
+    // M2 surface mode needs the M1 -level_materials pairing; a bare
+    // -level_surface is a misconfiguration, reported like any other.
+    if (surface && !materials) { liveConfigBad = true; return; }
+    liveSurfaceRequested = surface;
     liveActive = true;
     liveObs.setEnabled(true);
     liveObs.setEvidence(&liveEvidence);
@@ -97,6 +106,9 @@ void liveTapBegin(unsigned frame, bool pip) {
     }
     if (!liveActive) return;
     liveFlushPending();
+    // The surface catalog flips only at level load/unload; read it per frame.
+    liveObs.setSurfaceRequired(liveSurfaceRequested);
+    liveObs.setSurface(liveSurfaceRequested && level_surface::instance().ready);
     liveObs.beginFrame(frame, pip);
 }
 void liveTapGraph(bool dynamic) {

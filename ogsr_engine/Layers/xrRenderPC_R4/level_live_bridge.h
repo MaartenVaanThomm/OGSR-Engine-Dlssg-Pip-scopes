@@ -3,7 +3,16 @@
 // Collects the already-sorted immediate G-buffer static list and publishes one
 // level_view::View per main or PiP world view. M2 also records the pass-0
 // progressive slide windows (all shaders) and emits one LEVELLOD line for
-// every accepted view, sampled or not. Author: Grok 4.7 (Cursor)
+// every accepted view, sampled or not.
+// N4 M2 surface mode: with the exact -level_surface switch together with M1
+// -level_materials and a valid N3 live or R4 live_control mode, the selected
+// list extends to type 0 all materials and interleaves the type 2 actual
+// nonempty windows exactly per the existing traversal. The mode is
+// level_surface::instance().ready; a valid surface request without a ready
+// surface catalog fails the view loudly once (LEVELIVE error) instead of
+// silently falling back to the N3 scope. The six-word LEVELLOD digest,
+// including zero-triangle windows, is unchanged.
+// Authors: Grok 4.7 (Cursor); surface additions by GLM 5.3 Flash (Z.ai)
 
 #include <cstdint>
 #include <cstdio>
@@ -16,6 +25,7 @@
 #include <shellapi.h>
 
 #include "../../Include/level_live.h"
+#include "../../Include/level_surface.h"
 #include "../../xrGame/ImmersionReplay.h"
 #include "../xrRenderDX10/r5_level_draw.h"
 #include "r4_level_diagnostic.h"
@@ -51,6 +61,8 @@ struct State {
     std::vector<level_view::Draw> draws;
     level_catalog::Fnv1a64 progressive{};
     uint32_t progressiveCount = 0;
+    bool surfaceRequested = false; // valid -level_surface pairing parsed
+    bool surfaceActive = false;    // latched per view while collecting
     std::unordered_map<const void*, Binding> visuals;
 };
 
@@ -84,9 +96,12 @@ inline void initOnce() {
     bool sawCatalog = false;
     bool sawDir = false;
     bool sawFrames = false;
+    bool sawSurface = false;
+    bool sawMaterials = false;
     bool dirError = false;
     bool framesError = false;
     bool modeError = false;
+    bool surfaceError = false;
     std::wstring directory;
     std::wstring framesText;
 
@@ -105,6 +120,14 @@ inline void initOnce() {
             control = true;
         } else if (std::wcscmp(argv[i], L"-level_catalog") == 0) {
             sawCatalog = true;
+        } else if (std::wcscmp(argv[i], L"-level_surface") == 0) {
+            if (sawSurface) {
+                surfaceError = true;
+                break;
+            }
+            sawSurface = true;
+        } else if (std::wcscmp(argv[i], L"-level_materials") == 0) {
+            sawMaterials = true;
         } else if (std::wcscmp(argv[i], L"-level_live_dir") == 0) {
             if (sawDir || i + 1 >= argc || !argv[i + 1][0] || argv[i + 1][0] == L'-') {
                 dirError = true;
@@ -133,6 +156,18 @@ inline void initOnce() {
     }
     if (framesError) {
         fail("invalid_level_live_frames");
+        return;
+    }
+    if (surfaceError) {
+        fail("invalid_level_surface_switch");
+        return;
+    }
+    if (sawSurface && !sawMaterials) {
+        fail("level_surface_requires_level_materials");
+        return;
+    }
+    if (sawSurface && !live && !control) {
+        fail("level_surface_requires_mode");
         return;
     }
     if (!live && !control) {
@@ -176,6 +211,7 @@ inline void initOnce() {
 
     s.native = live;
     s.enabled = true;
+    s.surfaceRequested = sawSurface;
 }
 
 inline bool enabled() {
@@ -255,7 +291,8 @@ inline void consider(const level_live::Candidate& in) {
     level_live::Identity identity{};
     level_view::Draw draw{};
     std::string error;
-    const level_live::Outcome outcome = level_live::classify(level_catalog::instance(), in, identity, draw, error);
+    const level_live::Outcome outcome =
+        level_live::classify(level_catalog::instance(), in, identity, draw, error, s.surfaceActive);
     if (outcome == level_live::Outcome::Error) {
         fail(error.empty() ? "classify_failed" : error.c_str());
         return;
@@ -301,7 +338,7 @@ inline void considerProgressive(const void* key, level_live::ProgressiveQuery qu
 
     level_live::ProgressiveDraw chosen{};
     std::string error;
-    if (!level_live::selectProgressive(level_catalog::instance(), query, chosen, error)) {
+    if (!level_live::selectProgressive(level_catalog::instance(), query, chosen, error, s.surfaceActive)) {
         fail(error.empty() ? "progressive_select_failed" : error.c_str());
         return;
     }
@@ -315,6 +352,19 @@ inline void considerProgressive(const void* key, level_live::ProgressiveQuery qu
     }
     level_live::hashProgressiveDraw(s.progressive, chosen);
     ++s.progressiveCount;
+
+    // Surface mode: the actual nonempty window joins the selected list right
+    // here, so type 0 and type 2 rows interleave exactly per the existing
+    // traversal. Zero-triangle decisions stay LEVELLOD-only.
+    if (s.surfaceActive && chosen.indexCount != 0) {
+        if (s.draws.size() >= static_cast<size_t>(UINT32_MAX)) {
+            fail("ordinal_overflow");
+            return;
+        }
+        level_view::Draw draw = level_live::progressiveSurfaceDraw(query, chosen);
+        draw.ordinal = static_cast<uint32_t>(s.draws.size());
+        s.draws.push_back(draw);
+    }
 }
 
 inline void beginGBuffer() {
@@ -325,7 +375,13 @@ inline void beginGBuffer() {
     s.progressiveCount = 0;
     s.collecting = false;
     s.open = false;
+    s.surfaceActive = false;
     if (!s.enabled || s.failed) return;
+    if (s.surfaceRequested && !level_surface::instance().ready) {
+        fail("level_surface_not_ready");
+        return;
+    }
+    s.surfaceActive = s.surfaceRequested;
     s.open = true;
     s.collecting = true;
 }
