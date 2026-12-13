@@ -485,6 +485,11 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="xrRender_R4.cpp" />
+    <ClCompile Include="vk_ui.cpp" />
+    <ClInclude Include="vk_loading_renderer.h" />
+    <ClInclude Include="vk_loading_services.h" />
+    <ClInclude Include="vk_ui.h" />
+    <ClInclude Include="vk_ui_dds.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\xrCDB\xrCDB.vcxproj">

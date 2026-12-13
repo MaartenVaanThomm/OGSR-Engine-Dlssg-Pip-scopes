@@ -1,5 +1,5 @@
 // GPT-6.2 Sol (Codex), December 2026.
-#include "vk_game_api.h"
+#include "ui.h"
 
 #include "vkwsi.h"
 #include "vkwsi_context.h"
@@ -9,14 +9,17 @@
 
 namespace
 {
-constexpr uint32_t frameSlots = 2;
+constexpr uint32_t frameSlots = gamevk::Ui::slotCount;
 
 struct Renderer
 {
     vk_game::Log log;
     vkwsi::Context context;
+    std::unique_ptr<gamevk::Ui> ui;
     vkwsi::Presenter presenter;
     vkwsi::Frame frame{};
+    uint64_t reportedPresents = 0;
+    VkExtent2D reportedExtent{};
     bool open = false;
     bool failed = false;
 
@@ -33,6 +36,10 @@ struct Renderer
         if (!context.create(options))
             return fail(context.error().c_str());
 
+        if (validation && !context.validationActive)
+            return fail("requested validation could not be activated");
+        ui = std::make_unique<gamevk::Ui>(context.physical, context.device, log);
+
         vkwsi::CreateInfo info;
         info.instance = context.instance;
         info.physical = context.physical;
@@ -41,6 +48,7 @@ struct Renderer
         info.queueFamily = context.family;
         info.hwnd = window;
         info.framesInFlight = frameSlots;
+        info.readback = ui->readbackRequested();
         info.presentMode = VK_PRESENT_MODE_MAILBOX_KHR;
         info.log = options.log;
         if (presenter.create(info).fatal())
@@ -72,6 +80,13 @@ struct Renderer
         if (result.status != vkwsi::Status::Ok && result.status != vkwsi::Status::Suboptimal)
             return true;
 
+        ui->begin(frame);
+        if (frame.extent.width != reportedExtent.width || frame.extent.height != reportedExtent.height)
+        {
+            reportedExtent = frame.extent;
+            if (log) log("R5VK game extent=%ux%u format=%d", reportedExtent.width, reportedExtent.height, static_cast<int>(frame.format));
+        }
+
         *width = frame.extent.width;
         *height = frame.extent.height;
         open = true;
@@ -83,33 +98,27 @@ struct Renderer
         if (failed) return false;
         if (!open) return fail("end without an acquired frame");
 
-        VkRenderingAttachmentInfo color{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-        color.imageView = frame.view;
-        color.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        color.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-        color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        color.clearValue.color.float32[3] = 1.0f;
-
-        VkRenderingInfo rendering{VK_STRUCTURE_TYPE_RENDERING_INFO};
-        rendering.renderArea.extent = frame.extent;
-        rendering.layerCount = 1;
-        rendering.colorAttachmentCount = 1;
-        rendering.pColorAttachments = &color;
-        vkCmdBeginRendering(frame.cmd, &rendering);
-        vkCmdEndRendering(frame.cmd);
+        ui->record(frame);
         open = false;
         const auto result = presenter.endFrame(frame);
         if (result.fatal()) return fail(presenter.lastError().c_str());
 
-        if (presenter.stats().framesPresented == 1 && result.status != vkwsi::Status::OutOfDate && log)
+        ui->submitted(result.vk, frame);
+        const uint64_t presents = presenter.stats().framesPresented;
+        if (!reportedPresents && presents && log)
             log("R5VK game first present extent=%ux%u format=%d slot=%u",
                 frame.extent.width, frame.extent.height, static_cast<int>(frame.format), frame.slot);
+        reportedPresents = presents;
         return true;
     }
 
     bool destroy()
     {
+        const VkResult idle = vkDeviceWaitIdle(context.device);
+        if (idle != VK_SUCCESS && log) log("! R5VK game vkDeviceWaitIdle during teardown returned %d", static_cast<int>(idle));
         presenter.destroy();
+        const bool resourcesClean = ui->shutdown();
+        ui.reset();
         context.destroy();
         const auto& stats = presenter.stats();
         const unsigned errors = context.validationErrors.load();
@@ -121,7 +130,7 @@ struct Renderer
                 stats.framesBegun, stats.framesPresented, stats.minimizedSkips, stats.notReady,
                 stats.extentRecreate, stats.requestedRecreate, stats.acquireOutOfDate, stats.presentOutOfDate,
                 stats.swapchainsCreated, stats.swapchainsDestroyed, errors, warnings);
-        return !failed && errors == 0 && warnings == 0 && stats.swapchainsCreated == stats.swapchainsDestroyed;
+        return !failed && !open && idle == VK_SUCCESS && resourcesClean && errors == 0 && warnings == 0 && stats.swapchainsCreated == stats.swapchainsDestroyed;
     }
 };
 
@@ -185,16 +194,22 @@ bool __cdecl begin(uint32_t* width, uint32_t* height) noexcept
     return call<bool>([&](Renderer& state) { return state.begin(width, height); });
 }
 
-vk_game::Texture __cdecl texture(const uint8_t*, uint32_t, uint32_t) noexcept
+vk_game::Texture __cdecl texture(const uint8_t* pixels, uint32_t width, uint32_t height) noexcept
 {
-    return {};
+    return call<vk_game::Texture>([&](Renderer& state) { return state.failed ? 0 : state.ui->texture(pixels, width, height); });
 }
 
-void __cdecl release(vk_game::Texture) noexcept {}
-
-bool __cdecl draw(vk_game::Texture, const vk_game::Vertex*, uint32_t, const vk_game::Rect*) noexcept
+void __cdecl release(vk_game::Texture handle) noexcept
 {
-    return false;
+    call<bool>([&](Renderer& state) {
+        state.ui->release(handle);
+        return true;
+    });
+}
+
+bool __cdecl draw(vk_game::Texture handle, const vk_game::Vertex* stream, uint32_t count, const vk_game::Rect* clip) noexcept
+{
+    return call<bool>([&](Renderer& state) { return !state.failed && state.ui->draw(handle, stream, count, clip); });
 }
 
 bool __cdecl end() noexcept
@@ -212,7 +227,7 @@ bool __cdecl destroy() noexcept
 
 bool __cdecl controls() noexcept
 {
-    return false;
+    return call<bool>([](Renderer& state) { return !state.failed && !state.open && state.ui->controls(); });
 }
 
 constexpr vk_game::Api gameApi{vk_game::version, sizeof(vk_game::Api), create, resize, begin, texture, release, draw,

@@ -455,6 +455,13 @@ static void* __cdecl luabind_allocator(luabind::memory_allocation_function_param
 
 void ScriptLuaLog(const char* caMessage) { Log(caMessage); }
 
+// Game object construction also uses LuaBind on backends without a shader VM.
+void InitializeGameLuaAllocator()
+{
+    luabind::allocator = &luabind_allocator;
+    luabind::allocator_parameter = nullptr;
+}
+
 // export
 void CResourceManager::LS_Load()
 {
@@ -462,8 +469,7 @@ void CResourceManager::LS_Load()
 
     R_ASSERT(!LSVM, "! LuaJIT is already running"); //На всякий случай
 
-    luabind::allocator = &luabind_allocator; // Аллокатор инитится только здесь и только один раз!
-    luabind::allocator_parameter = nullptr;
+    InitializeGameLuaAllocator();
 
     LSVM = luaL_newstate(); //Запускаем LuaJIT. Память себе он выделит сам.
     luaL_openlibs(LSVM); //Инициализация функций LuaJIT

@@ -2,16 +2,41 @@
 // GPT-6.3 Astra (Codex), December 2026.
 #pragma once
 #include "../../Include/vk_game_api.h"
+#include "vk_loading_services.h"
 
 IRenderDeviceRender* CreateVkDeviceRender();
 void DestroyVkDeviceRender(IRenderDeviceRender*);
 
 namespace
 {
-// Keep the existing CPU-side factory products for engine services outside the loading path.
-// The device is always Vulkan. Never dispatch unsupported drawing into a D3D implementation.
-class VkLoadingFactory final : public dxRenderFactory
+class VkLoadingFactory final : public IRenderFactory
 {
+    IUIShader* CreateUIShader() override { return VkCreateShader(); }
+    void DestroyUIShader(IUIShader* shader) override { VkDestroyShader(shader); }
+    IFontRender* CreateFontRender() override { return VkCreateFont(); }
+    void DestroyFontRender(IFontRender* font) override { VkDestroyFont(font); }
+    IWallMarkArray* CreateWallMarkArray() override { return xr_new<LoadingMarks>(); }
+    void DestroyWallMarkArray(IWallMarkArray* object) override { xr_delete(object); }
+    IEnvironmentRender* CreateEnvironmentRender() override { return xr_new<LoadingEnvironment>(); }
+    void DestroyEnvironmentRender(IEnvironmentRender* object) override { xr_delete(object); }
+    IEnvDescriptorRender* CreateEnvDescriptorRender() override { return xr_new<LoadingDescriptor>(); }
+    void DestroyEnvDescriptorRender(IEnvDescriptorRender* object) override { xr_delete(object); }
+    IEnvDescriptorMixerRender* CreateEnvDescriptorMixerRender() override { return xr_new<LoadingMixer>(); }
+    void DestroyEnvDescriptorMixerRender(IEnvDescriptorMixerRender* object) override { xr_delete(object); }
+    IRainRender* CreateRainRender() override { return xr_new<LoadingRain>(); }
+    void DestroyRainRender(IRainRender* object) override { xr_delete(object); }
+    ILensFlareRender* CreateLensFlareRender() override { return xr_new<LoadingLens>(); }
+    void DestroyLensFlareRender(ILensFlareRender* object) override { xr_delete(object); }
+    IFlareRender* CreateFlareRender() override { return xr_new<LoadingFlare>(); }
+    void DestroyFlareRender(IFlareRender* object) override { xr_delete(object); }
+    IThunderboltRender* CreateThunderboltRender() override { return xr_new<LoadingThunder>(); }
+    void DestroyThunderboltRender(IThunderboltRender* object) override { xr_delete(object); }
+    IThunderboltDescRender* CreateThunderboltDescRender() override { return xr_new<LoadingThunderDesc>(); }
+    void DestroyThunderboltDescRender(IThunderboltDescRender* object) override { xr_delete(object); }
+    IStatsRender* CreateStatsRender() override { return xr_new<LoadingStats>(); }
+    void DestroyStatsRender(IStatsRender* object) override { xr_delete(object); }
+    IUISequenceVideoItem* CreateUISequenceVideoItem() override { return xr_new<LoadingVideo>(); }
+    void DestroyUISequenceVideoItem(IUISequenceVideoItem* object) override { xr_delete(object); }
     IRenderDeviceRender* CreateRenderDeviceRender() override { return CreateVkDeviceRender(); }
     void DestroyRenderDeviceRender(IRenderDeviceRender* device) override { DestroyVkDeviceRender(device); }
 };
@@ -25,10 +50,19 @@ class VkLoadingRenderer final : public IRender_interface
     }
 
     void create() override {}
-    void destroy() override {}
+    void destroy() override { VkReleaseUi(); }
     void reset_begin() override {}
     void reset_end() override {}
-    void level_Load(IReader*) override { unsupported(__FUNCTION__); }
+    void level_Load(IReader* stream) override
+    {
+        if (!stream || !stream->length() || !g_pGameLevel || !vk_game::api || vk_game::frameOpen || vk_game::reachedLevel)
+        {
+            unsupported(__FUNCTION__);
+            return;
+        }
+        Msg("R5VK level_Load level=%s bytes=%u frame=%u", g_pGameLevel->name().c_str(), stream->length(), Device.dwFrame);
+        vk_game::reachedLevel = true;
+    }
     void level_Unload() override {}
     HRESULT shader_compile(LPCSTR, const DWORD*, UINT, LPCSTR, LPCSTR, DWORD, void*&) override
     {
@@ -38,7 +72,9 @@ class VkLoadingRenderer final : public IRender_interface
     LPCSTR getShaderPath() override { return "r3\\"; }
     IRenderVisual* getVisual(int) override { unsupported(__FUNCTION__); return nullptr; }
     u32 getVisualCount() override { return 0; }
-    IRender_Target* getTarget() override { unsupported(__FUNCTION__); return nullptr; }
+    LoadingTarget target;
+    IRender_Target* getTarget() override { return &target; }
+    Ivector2 get_view_extent() override { return Ivector2().set(int(Device.dwWidth), int(Device.dwHeight)); }
     void add_Visual(u32, IRenderable*, IRenderVisual*, Fmatrix&) override { unsupported(__FUNCTION__); }
     void add_StaticWallmark(const wm_shader&, const Fvector&, float, CDB::TRI*, Fvector*) override { unsupported(__FUNCTION__); }
     void add_StaticWallmark(IWallMarkArray*, const Fvector&, float, CDB::TRI*, Fvector*) override { unsupported(__FUNCTION__); }
@@ -72,9 +108,33 @@ class VkLoadingRenderer final : public IRender_interface
     void rmNormal(CBackend&) override { unsupported(__FUNCTION__); }
     u32 memory_usage() override { return 0; }
     u32 GetCacheStatPolys() override { return 0; }
-    void Begin() override { unsupported(__FUNCTION__); }
+    void Begin() override
+    {
+        uint32_t width = 0, height = 0;
+        if (!vk_game::api || vk_game::frameOpen || !vk_game::api->begin(&width, &height))
+        {
+            vk_game::failed = true;
+            return;
+        }
+        if (!width || !height)
+            return;
+        vk_game::frameOpen = true;
+        if (width != Device.dwWidth || height != Device.dwHeight)
+        {
+            Device.dwWidth = width;
+            Device.dwHeight = height;
+            Device.fWidth_2 = width * .5f;
+            Device.fHeight_2 = height * .5f;
+            Device.seqResolutionChanged.Process(rp_ScreenResolutionChanged);
+        }
+    }
     void Clear() override {}
-    void End() override { unsupported(__FUNCTION__); }
+    void End() override
+    {
+        if (!vk_game::frameOpen || !vk_game::api->end())
+            vk_game::failed = true;
+        vk_game::frameOpen = false;
+    }
     void ClearTarget() override {}
     void SetCacheXform(Fmatrix&, Fmatrix&) override {}
     void SetCacheXformOld(Fmatrix&, Fmatrix&) override {}
@@ -90,6 +150,7 @@ class VkLoadingRenderer final : public IRender_interface
     void DrawRTTextures() override { unsupported(__FUNCTION__); }
 };
 
+LoadingDebug loadingDebug;
 VkLoadingFactory loadingFactory;
 VkLoadingRenderer loadingRenderer;
 }
@@ -99,8 +160,9 @@ void AttachVkRender()
     ::Render = &loadingRenderer;
     ::RenderFactory = &loadingFactory;
     ::DU = nullptr;
-    DRender = nullptr;
-    UIRender = nullptr;
+    DRender = &loadingDebug;
+    UIRender = VkUiRender();
     xrRender_initconsole();
+    Msg("R5VK loading only, deferring weather, video, world, HUD and post-processing resources");
     Msg("R5VK bound loading renderer before device connection, debug and editor drawing disabled");
 }

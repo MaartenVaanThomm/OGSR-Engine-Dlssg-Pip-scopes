@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "../xrGame/ImmersionReplay.h"
+#include "../Include/vk_game_api.h"
 
 #include "x_ray.h"
 #include "render.h"
@@ -18,6 +19,8 @@
 //#define LOG_SECOND_THREAD_STATS
 
 extern void DlssGBridge_WaitBeforeInput();
+void StartVkLevelLoading();
+void FinishVkLevelLoading();
 
 ENGINE_API CRenderDevice Device;
 ENGINE_API CLoadScreenRenderer load_screen_renderer;
@@ -54,6 +57,8 @@ BOOL CRenderDevice::Begin()
 
     
     ::Render->Begin();
+    if (vk_game::selected && !vk_game::frameOpen)
+        return FALSE;
 
     R_ASSERT(g_bRendering == FALSE, "Something Strange");
 
@@ -97,7 +102,7 @@ void CRenderDevice::End()
 
     extern BOOL g_appLoaded;
 
-    if (g_appLoaded && is_editor_active)
+    if (!vk_game::selected && g_appLoaded && is_editor_active)
     {
         ImGui::Render();
 
@@ -214,7 +219,7 @@ struct _SoundRender : public pureFrame
 
 void CRenderDevice::on_idle()
 {
-    is_editor_active = CImGuiEditor::Get().IsEditorShouldOpen();
+    is_editor_active = !vk_game::selected && CImGuiEditor::Get().IsEditorShouldOpen();
 
     if (!b_is_Ready)
     {
@@ -229,6 +234,13 @@ void CRenderDevice::on_idle()
 
         pApp->LoadDraw();
 
+        return;
+    }
+
+    if (vk_game::selected)
+    {
+        Msg("! R5VK game loading events finished before Render->level_Load");
+        vk_game::failed = true;
         return;
     }
 
@@ -395,10 +407,12 @@ void CRenderDevice::message_loop()
 {
     MSG msg{};
 
-    while (msg.message != WM_QUIT)
+    const auto vkLoadingDone = [] { return vk_game::selected && (vk_game::failed || vk_game::reachedLevel || vk_game::closing); };
+    while (msg.message != WM_QUIT && !vkLoadingDone())
     {
         // Just-in-time frame pacing & GPU queue cap BEFORE sampling Windows/DirectInput mouse events
-        DlssGBridge_WaitBeforeInput();
+        if (!vk_game::selected)
+            DlssGBridge_WaitBeforeInput();
 
         // Разбираем всю очередь сообщений за кадр, а не по одному - иначе ввод (WM_MOUSEMOVE и т.п.) отстаёт на N кадров
         while (PeekMessage(&msg, nullptr, 0U, 0U, PM_REMOVE))
@@ -410,7 +424,8 @@ void CRenderDevice::message_loop()
                 break;
         }
 
-        on_idle();
+        if (!vk_game::selected || (msg.message != WM_QUIT && !vkLoadingDone()))
+            on_idle();
     }
 }
 
@@ -453,7 +468,13 @@ void CRenderDevice::Run()
 
     ShowMainWindow();
 
-    pInput->clip_cursor(true);
+    if (vk_game::selected)
+    {
+        if (!vk_game::failed && !vk_game::closing)
+            StartVkLevelLoading();
+    }
+    else
+        pInput->clip_cursor(true);
 
     Memory.mem_compact();
 
@@ -462,7 +483,8 @@ void CRenderDevice::Run()
     message_loop();
 
     g_bLoaded = FALSE;
-
+    if (vk_game::selected)
+        FinishVkLevelLoading();
     seqAppEnd.Process(rp_AppEnd);
 }
 
@@ -585,7 +607,7 @@ void CRenderDevice::OnWM_Activate(WPARAM wParam, LPARAM lParam)
 
     const BOOL isGameActive = (!g_loading_events.empty() || (psDeviceFlags.is(rsAlwaysActive)) || bWndActive) ? TRUE : FALSE;
 
-    if (g_bLoaded)
+    if (g_bLoaded && !vk_game::selected)
         pInput->clip_cursor(fActive != WA_INACTIVE);
 
     if (isGameActive != b_is_Active)

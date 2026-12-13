@@ -34,4 +34,7 @@ using Query = const Api* (__cdecl*)(); // export GetVkGameApi
 inline const Api* api = nullptr;
 inline bool selected = false;
 inline bool failed = false;
+inline bool reachedLevel = false;
+inline bool frameOpen = false;
+inline bool closing = false;
 }

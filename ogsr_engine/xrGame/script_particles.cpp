@@ -85,9 +85,30 @@ void CScriptParticlesCustom::remove_owner()
 }
 
 
+#include "../Include/vk_game_api.h"
+
+// Some ALife scripts allocate effects during save registration. N2 exits before
+// world creation. Allow the wrapper to exist, but reject use of an unbuilt effect.
+static bool MissingLoadingEffect(const CScriptParticlesCustom* effect, LPCSTR method)
+{
+    if (!effect && vk_game::selected)
+    {
+        Msg("! R5VK pending particle used by %s", method);
+        vk_game::failed = true;
+        return true;
+    }
+    return false;
+}
+
 CScriptParticles::CScriptParticles(LPCSTR caParticlesName)
 {
-    m_particles = xr_new<CScriptParticlesCustom>(this, caParticlesName);
+    if (vk_game::selected)
+    {
+        Msg("R5VK defer script particle %s", caParticlesName);
+        m_particles = nullptr;
+    }
+    else
+        m_particles = xr_new<CScriptParticlesCustom>(this, caParticlesName);
     m_transform.identity();
 }
 
@@ -107,6 +128,8 @@ CScriptParticles::~CScriptParticles()
 
 void CScriptParticles::Play(bool bHudMode) const
 {
+    if (MissingLoadingEffect(m_particles, __FUNCTION__))
+        return;
     VERIFY(m_particles);
 
     m_particles->Play(bHudMode);
@@ -114,6 +137,8 @@ void CScriptParticles::Play(bool bHudMode) const
 
 void CScriptParticles::PlayAtPos(const Fvector& position, bool bHudMode)
 {
+    if (MissingLoadingEffect(m_particles, __FUNCTION__))
+        return;
     VERIFY(m_particles);
 
     // m_particles->play_at_pos(position);
@@ -126,18 +151,24 @@ void CScriptParticles::PlayAtPos(const Fvector& position, bool bHudMode)
 
 void CScriptParticles::Stop() const
 {
+    if (MissingLoadingEffect(m_particles, __FUNCTION__))
+        return;
     VERIFY(m_particles);
     m_particles->Stop(FALSE);
 }
 
 void CScriptParticles::StopDeffered() const
 {
+    if (MissingLoadingEffect(m_particles, __FUNCTION__))
+        return;
     VERIFY(m_particles);
     m_particles->Stop(TRUE);
 }
 
 void CScriptParticles::MoveTo(const Fvector& pos, const Fvector& vel)
 {
+    if (MissingLoadingEffect(m_particles, __FUNCTION__))
+        return;
     VERIFY(m_particles);
     m_transform.translate_over(pos);
     m_particles->UpdateParent(m_transform, vel);
@@ -145,6 +176,8 @@ void CScriptParticles::MoveTo(const Fvector& pos, const Fvector& vel)
 
 void CScriptParticles::XFORMMoveTo(const Fvector& pos)
 {
+    if (MissingLoadingEffect(m_particles, __FUNCTION__))
+        return;
     VERIFY(m_particles);
     m_transform.translate_over(pos);
     m_particles->SetXFORM(m_transform);
@@ -152,6 +185,8 @@ void CScriptParticles::XFORMMoveTo(const Fvector& pos)
 
 void CScriptParticles::SetDirection(const Fvector& dir)
 {
+    if (MissingLoadingEffect(m_particles, __FUNCTION__))
+        return;
     Fmatrix matrix;
     matrix.identity();
     matrix.k.set(dir);
@@ -163,6 +198,8 @@ void CScriptParticles::SetDirection(const Fvector& dir)
 
 void CScriptParticles::SetOrientation(float yaw, float pitch, float roll)
 {
+    if (MissingLoadingEffect(m_particles, __FUNCTION__))
+        return;
     Fmatrix matrix;
     matrix.setHPB(yaw, pitch, roll); // ?????????? matrix.c
     matrix.translate_over(m_transform.c);
@@ -172,24 +209,53 @@ void CScriptParticles::SetOrientation(float yaw, float pitch, float roll)
 
 bool CScriptParticles::IsPlaying() const
 {
+    if (MissingLoadingEffect(m_particles, __FUNCTION__))
+        return false;
     VERIFY(m_particles);
     return m_particles->IsPlaying();
 }
 
 bool CScriptParticles::IsLooped() const
 {
+    if (MissingLoadingEffect(m_particles, __FUNCTION__))
+        return false;
     VERIFY(m_particles);
     return m_particles->IsLooped();
 }
 
 void CScriptParticles::LoadPath(LPCSTR caPathName) const
 {
+    if (MissingLoadingEffect(m_particles, __FUNCTION__))
+        return;
     VERIFY(m_particles);
     m_particles->LoadPath(caPathName);
 }
-void CScriptParticles::StartPath(bool looped) const { m_particles->StartPath(looped); }
-void CScriptParticles::StopPath() const { m_particles->StopPath(); }
-void CScriptParticles::PausePath(bool val) const { m_particles->PausePath(val); }
+void CScriptParticles::StartPath(bool looped) const
+{
+    if (MissingLoadingEffect(m_particles, __FUNCTION__))
+        return;
+    m_particles->StartPath(looped);
+}
+void CScriptParticles::StopPath() const
+{
+    if (MissingLoadingEffect(m_particles, __FUNCTION__))
+        return;
+    m_particles->StopPath();
+}
+void CScriptParticles::PausePath(bool val) const
+{
+    if (MissingLoadingEffect(m_particles, __FUNCTION__))
+        return;
+    m_particles->PausePath(val);
+}
 
-int CScriptParticles::LifeTime() const { return m_particles->LifeTime(); }
-u32 CScriptParticles::Length() const { return LifeTime(); }
+int CScriptParticles::LifeTime() const
+{
+    if (MissingLoadingEffect(m_particles, __FUNCTION__))
+        return 0;
+    return m_particles->LifeTime();
+}
+u32 CScriptParticles::Length() const
+{
+    return LifeTime();
+}

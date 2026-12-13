@@ -181,6 +181,7 @@ public:
     virtual u32 getVisualCount() = 0;
 
     virtual IRender_Target* getTarget() = 0;
+    virtual Ivector2 get_view_extent();
 
     // Main
     virtual void add_Visual(u32 context_id, IRenderable* root, IRenderVisual* V, Fmatrix& m) = 0; // add visual leaf	(no culling performed at all)

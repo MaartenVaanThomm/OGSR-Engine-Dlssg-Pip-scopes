@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../Include/vk_game_api.h"
 #include "HUDmanager.h"
 #include "PHdynamicdata.h"
 #include "Physics.h"
@@ -41,6 +42,11 @@ bool CLevel::net_start_client2()
     Server->create_direct_client();
 
     connected_to_server = Connect2Server(*m_caClientOptions);
+    if (vk_game::selected && !connected_to_server)
+    {
+        Msg("! R5VK game could not connect to the local level server");
+        vk_game::failed = true;
+    }
 
     return true;
 }
@@ -55,6 +61,12 @@ bool CLevel::net_start_client3()
         int level_id = pApp->Level_ID(level_name);
         if (level_id < 0)
         {
+            if (vk_game::selected)
+            {
+                Msg("! R5VK game server level unavailable: %s", level_name);
+                vk_game::failed = true;
+                return true;
+            }
             Disconnect();
             pApp->LoadEnd();
             connected_to_server = FALSE;
@@ -64,7 +76,13 @@ bool CLevel::net_start_client3()
         }
         m_name = level_name;
         // Load level
-        R_ASSERT2(Load(level_id), "Loading failed.");
+        if (vk_game::selected)
+        {
+            if (!Load(level_id))
+                vk_game::failed = true;
+        }
+        else
+            R_ASSERT2(Load(level_id), "Loading failed.");
     }
     return true;
 }

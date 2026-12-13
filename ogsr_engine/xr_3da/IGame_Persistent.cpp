@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../Include/vk_game_api.h"
 
 #include "IGame_Persistent.h"
 #include "environment.h"
@@ -105,6 +106,12 @@ void IGame_Persistent::OnGameStart()
 {
     LoadTitle("st_prefetching_objects");
 
+    // Animated world models have no Vulkan service at the loading boundary.
+    if (vk_game::selected)
+    {
+        Msg("R5VK deferring world object and model prefetch");
+        return;
+    }
     if (!g_prefetch)
         return;
 

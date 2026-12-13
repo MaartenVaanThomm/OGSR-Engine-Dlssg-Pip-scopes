@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../Include/vk_game_api.h"
 #include "ImmersionReplay.h"
 #include "../xr_3da/fdemorecord.h"
 #include "../xr_3da/fdemoplay.h"
@@ -125,8 +126,11 @@ CLevel::CLevel()
 
     m_is_removing_objects = false;
 
-    g_player_hud = xr_new<player_hud>();
-    g_player_hud->load_default();
+    if (!vk_game::selected)
+    {
+        g_player_hud = xr_new<player_hud>();
+        g_player_hud->load_default();
+    }
 }
 
 CLevel::~CLevel()

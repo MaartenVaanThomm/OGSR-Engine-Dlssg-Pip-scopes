@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../Include/vk_game_api.h"
 #include "gamepersistent.h"
 #include "../xr_3da/fmesh.h"
 #include "..\xr_3da\XR_IOConsole.h"
@@ -726,7 +727,8 @@ void CGamePersistent::LoadTitle(const char* str)
     pApp->SetLoadStageTitle(tittle);
     pApp->LoadStage();
 
-    Discord.Update(tittle);
+    if (!vk_game::selected)
+        Discord.Update(tittle);
 }
 
 void CGamePersistent::SetTip() 

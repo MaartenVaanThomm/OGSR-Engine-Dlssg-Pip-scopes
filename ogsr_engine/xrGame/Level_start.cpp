@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "../Include/vk_game_api.h"
+#include "saved_game_wrapper.h"
 #include "level.h"
 #include "Level_Bullet_Manager.h"
 #include "xrserver.h"
@@ -69,6 +71,19 @@ bool CLevel::net_start1()
 
         typedef IGame_Persistent::params params;
         params& p = g_pGamePersistent->m_game_params;
+        if (vk_game::selected && (!*p.m_game_or_spawn || xr_strcmp(p.m_game_type, "single")
+            || xr_strcmp(p.m_alife, "alife") || (xr_strcmp(p.m_new_or_load, "load") && xr_strcmp(p.m_new_or_load, "new"))))
+        {
+            Msg("! R5VK game requires single-player ALife startup options");
+            vk_game::failed = true;
+            return true;
+        }
+        if (vk_game::selected && !xr_strcmp(p.m_new_or_load, "load") && !CSavedGameWrapper::valid_saved_game(p.m_game_or_spawn))
+        {
+            Msg("! R5VK game save unavailable or incompatible: %s", p.m_game_or_spawn);
+            vk_game::failed = true;
+            return true;
+        }
         // Connect
         Server = xr_new<xrServer>();
 
@@ -105,6 +120,8 @@ bool CLevel::net_start2()
         if ((m_connect_server_err = Server->Connect(m_caServerOptions)) != xrServer::ErrNoError)
         {
             net_start_result_total = false;
+            if (vk_game::selected)
+                vk_game::failed = true;
             Msg("! Failed to start server.");
             //			Console->Execute("main_menu on");
             return true;

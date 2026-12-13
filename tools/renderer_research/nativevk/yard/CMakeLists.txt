@@ -7,7 +7,16 @@ add_custom_command(OUTPUT "${spv}"
     DEPENDS yard_shaders.py "${yard_root}/r5_yard.h" VERBATIM)
 set(game_root "${CMAKE_CURRENT_SOURCE_DIR}/../game")
 set(engine_include "${CMAKE_CURRENT_SOURCE_DIR}/../../../../ogsr_engine/Include")
-add_library(renderer_r5_vk SHARED yard.cpp draw.cpp "${spv}" "${game_root}/game.cpp")
+set(game_spv "${CMAKE_CURRENT_BINARY_DIR}/game_ui_spv.h")
+find_program(game_glslc NAMES glslc HINTS "$ENV{VULKAN_SDK}/Bin" REQUIRED)
+find_program(game_spirv_val NAMES spirv-val HINTS "$ENV{VULKAN_SDK}/Bin" REQUIRED)
+find_program(game_spirv_cross NAMES spirv-cross HINTS "$ENV{VULKAN_SDK}/Bin" REQUIRED)
+add_custom_command(OUTPUT "${game_spv}"
+    COMMAND "${Python3_EXECUTABLE}" -B "${game_root}/ui_shaders.py"
+            --glslc "${game_glslc}" --validate "${game_spirv_val}" --reflect "${game_spirv_cross}"
+            --vertex "${game_root}/ui.vert" --fragment "${game_root}/ui.frag" --out "${game_spv}"
+    DEPENDS "${game_root}/ui_shaders.py" "${game_root}/ui.vert" "${game_root}/ui.frag" VERBATIM)
+add_library(renderer_r5_vk SHARED yard.cpp draw.cpp "${spv}" "${game_root}/game.cpp" "${game_root}/ui.cpp" "${game_spv}")
 target_include_directories(renderer_r5_vk PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${yard_root}" "${engine_include}")
 target_link_libraries(renderer_r5_vk PRIVATE vkwsi vkwsi_context)
 target_compile_features(renderer_r5_vk PRIVATE cxx_std_20)

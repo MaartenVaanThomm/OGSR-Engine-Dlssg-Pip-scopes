@@ -23,6 +23,7 @@
 #include "vk_startup.h"
 #include "../Include/vk_game_api.h"
 #include <shellapi.h>
+#include <optional>
 
 #define CORE_FEATURE_SET(feature, section) Core.Features.set(xrCore::Feature::feature, READ_IF_EXISTS(pSettings, r_bool, section, #feature, false))
 
@@ -205,13 +206,89 @@ void execUserScript()
     }
 }
 
+namespace
+{
+std::string vkLevelCommand;
+
+bool ReadVkLevelCommand(const wchar_t* const* args, int count)
+{
+    std::wstring command;
+    for (int i = 0; i < count; ++i)
+    {
+        const std::wstring_view arg = args[i];
+        if (arg != L"-start" && arg != L"-load")
+            continue;
+        if (!command.empty() || i + 1 == count || !args[i + 1][0] || args[i + 1][0] == L'-')
+            return false;
+
+        const bool start = arg == L"-start";
+        std::wstring value = args[++i];
+        while (i + 1 < count && args[i + 1][0] != L'-')
+        {
+            value += L' ';
+            value += args[++i];
+        }
+        if (start)
+        {
+            const auto open = value.find(L'(');
+            const auto close = value.find(L')');
+            if (open == std::wstring::npos || close == std::wstring::npos || close <= open + 1
+                || value.find(L'/', open + 1) >= close)
+                return false;
+        }
+        command = start ? L"start " : L"load ";
+        command += value;
+    }
+    if (command.empty())
+        return false;
+
+    const int size = WideCharToMultiByte(CP_ACP, 0, command.c_str(), static_cast<int>(command.size()), nullptr, 0, nullptr, nullptr);
+    if (!size)
+        return false;
+
+    vkLevelCommand.resize(size);
+    return WideCharToMultiByte(CP_ACP, 0, command.c_str(), static_cast<int>(command.size()), vkLevelCommand.data(), size, nullptr, nullptr) == size;
+}
+}
+
+void StartVkLevelLoading()
+{
+    Console->Execute(vkLevelCommand.c_str());
+    Engine.Event.OnFrame();
+    if (!vk_game::closing && !vk_game::failed && g_loading_events.empty())
+    {
+        Msg("! R5VK startup command did not start a level");
+        vk_game::failed = true;
+    }
+}
+
+void FinishVkLevelLoading()
+{
+    g_loading_events.clear();
+    if (g_pGameLevel)
+    {
+        g_pGameLevel->net_Stop();
+        xr_delete(g_pGameLevel);
+        g_pGamePersistent->Disconnect();
+    }
+    pApp->DestroyLoadingScreen();
+
+    if (vk_game::closing)
+        Msg("R5VK game loading canceled");
+    else if (!vk_game::reachedLevel && !vk_game::failed)
+    {
+        Msg("! R5VK game loading exited before Render->level_Load");
+        vk_game::failed = true;
+    }
+}
+
 int Startup()
 {
     InitSound1();
     execUserScript();
     InitSound2();
 
-    // The device milestone stops before any game object can receive startup commands.
+    // The Vulkan load command runs after the game app services have started.
     if (!vk_game::selected)
     {
         const auto startupParams = immersion_replay::WithoutReplayOption(Core.Params);
@@ -226,7 +303,7 @@ int Startup()
         Msg("R5VK game ReShade disabled");
 
     Device.Create();
-    if (vk_game::selected)
+    if (vk_game::selected && (vk_game::failed || vk_startup::options.startupOnly))
     {
         if (!vk_game::failed)
             Msg("R5VK game deliberate stop boundary=Device.Create startup_only=%d", static_cast<int>(vk_startup::options.startupOnly));
@@ -239,32 +316,37 @@ int Startup()
         return vk_game::failed ? 3 : 0;
     }
 
+    if (vk_game::selected)
+    {
+        void InitializeGameLuaAllocator();
+        InitializeGameLuaAllocator();
+    }
     LALib.OnCreate();
     pApp = xr_new<CApplication>();
     g_pGamePersistent = (IGame_Persistent*)NEW_INSTANCE(CLSID_GAME_PERSISTANT);
     g_SpatialSpace = xr_new<ISpatial_DB>();
     g_SpatialSpacePhysic = xr_new<ISpatial_DB>();
 
-    Discord.Init();
-
-	// Reshade
-#pragma todo("Simp: нужен вообще этот решейд???")
-    use_reshade = init_reshade();
-    if (use_reshade)
-        Msg("--[ReShade]: Loaded compatibility addon");
-    else
-        Msg("!![ReShade]: ReShade not installed or version too old - didn't load compatibility addon");
+    if (!vk_game::selected)
+    {
+        Discord.Init();
+        use_reshade = init_reshade();
+        if (use_reshade)
+            Msg("--[ReShade]: Loaded compatibility addon");
+        else
+            Msg("!![ReShade]: ReShade not installed or version too old - didn't load compatibility addon");
+    }
 
     // Main cycle
     Memory.mem_usage();
 
-    Device.Run();
+    if (!vk_game::selected || !vk_game::failed)
+        Device.Run();
 
-	// Reshade
     if (use_reshade)
         unregister_reshade();
-
-    Discord.Destroy();
+    if (!vk_game::selected)
+        Discord.Destroy();
 
     // Destroy APP
     xr_delete(g_SpatialSpacePhysic);
@@ -272,6 +354,17 @@ int Startup()
     xr_delete(g_pGamePersistent);
     xr_delete(pApp);
     Engine.Event.Dump();
+
+    if (vk_game::selected)
+    {
+        destroyConsole();
+        destroyEngine();
+        destroyInput();
+        destroySound();
+        LALib.OnDestroy();
+        destroySettings();
+        return vk_game::failed ? 3 : 0;
+    }
 
     // Destroying
     destroyInput();
@@ -456,6 +549,11 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* lp
     if (auto* args = CommandLineToArgvW(GetCommandLineW(), &argc))
     {
         vk_startup::options = vk_startup::Select(args + 1, argc - 1);
+        if (vk_startup::options.mode == Mode::game && !vk_startup::options.startupOnly && !ReadVkLevelCommand(args + 1, argc - 1))
+        {
+            vk_startup::options.mode = Mode::invalid;
+            vk_startup::options.error = "Vulkan game startup requires one -start server(...) or -load <save>";
+        }
         LocalFree(args);
     }
     else
@@ -527,8 +625,10 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* lp
     }
 
     {
-        damn_keys_filter filter;
-        (void)filter;
+        // Windowed loading does not need to alter system-wide accessibility shortcuts.
+        std::optional<damn_keys_filter> filter;
+        if (!vk_game::selected)
+            filter.emplace();
 
         InitEngine();
         if (vk_game::selected && !Device.m_hWnd)
@@ -586,12 +686,15 @@ CApplication::CApplication() : loadingScreen(nullptr)
     // Register us
     Device.seqFrame.Add(this, REG_PRIORITY_HIGH + 1000);
 
-    Console->Show();
+    if (!vk_game::selected)
+        Console->Show();
 }
 
 CApplication::~CApplication()
 {
     Console->Hide();
+    for (auto& level : Levels)
+        xr_free(level.folder);
 
     Device.seqFrame.Remove(this);
 
@@ -605,22 +708,27 @@ void CApplication::OnEvent(EVENT E, u64 P1, u64 P2)
 {
     if (E == eQuit)
     {
+        if (vk_game::selected)
+            vk_game::closing = true;
         PostQuitMessage(0);
-
-        for (auto& Level : Levels)
-        {
-            xr_free(Level.folder);
-        }
     }
     else if (E == eStart)
     {
         LPSTR op_server = LPSTR(P1);
         LPSTR op_client = LPSTR(P2);
+        if (vk_game::selected && (g_pGameLevel || vk_game::failed || vk_game::closing))
+        {
+            xr_free(op_server);
+            xr_free(op_client);
+            return;
+        }
+
         R_ASSERT(0 == g_pGameLevel);
         R_ASSERT(g_pGamePersistent);
 
         {
-            Console->Execute("main_menu off");
+            if (!vk_game::selected)
+                Console->Execute("main_menu off");
             Console->Hide();
             
             g_pGamePersistent->PreStart(op_server);
@@ -637,6 +745,12 @@ void CApplication::OnEvent(EVENT E, u64 P1, u64 P2)
     }
     else if (E == eDisconnect)
     {
+        if (vk_game::selected)
+        {
+            vk_game::closing = true;
+            PostQuitMessage(0);
+            return;
+        }
         if (g_pGameLevel)
         {
             Console->Execute("main_menu off");
@@ -701,11 +815,16 @@ void CApplication::SetLoadingScreen(ILoadingScreen* newScreen)
     loadingScreen = newScreen;
 }
 
-void CApplication::DestroyLoadingScreen() { xr_delete(loadingScreen); }
+void CApplication::DestroyLoadingScreen()
+{
+    xr_delete(loadingScreen);
+    if (vk_game::selected)
+        ll_dwReference = 0;
+}
 
 void CApplication::LoadDraw() const
 {
-    if (g_appLoaded)
+    if (g_appLoaded || (vk_game::selected && (vk_game::failed || vk_game::closing || !loadingScreen)))
         return;
     Device.dwFrame += 1;
 
@@ -783,6 +902,14 @@ void CApplication::Level_Scan()
     Levels.clear();
 
     xr_vector<char*>* folder = FS.file_list_open("$game_levels$", FS_ListFolders | FS_RootOnly);
+    if (vk_game::selected && (!folder || folder->empty()))
+    {
+        Msg("! R5VK game did not find any level folders");
+        vk_game::failed = true;
+        if (folder)
+            FS.file_list_close(folder);
+        return;
+    }
     R_ASSERT(folder && folder->size());
 
     for (auto& i : *folder)

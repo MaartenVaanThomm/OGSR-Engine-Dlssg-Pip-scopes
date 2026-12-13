@@ -43,11 +43,7 @@ void CHUDCrosshair::SetDispersion(float disp)
     const Fvector R = {VIEWPORT_NEAR * _sin(disp), 0.f, VIEWPORT_NEAR};
     Device.mProject.transform(r, R);
 
-    auto& cmd_list_imm = ::Render->get_imm_command_list();
-
-    Fvector2 scr_size;
-    scr_size.set(float(::Render->getTarget()->get_width(cmd_list_imm)), float(::Render->getTarget()->get_height(cmd_list_imm)));
-    const float radius_pixels = _abs(r.x) * scr_size.x / 2.0f;
+    const float radius_pixels = _abs(r.x) * float(::Render->get_view_extent().x) / 2.0f;
     //	clamp(radius_pixels, min_radius, max_radius);
     target_radius = radius_pixels;
 }

@@ -240,16 +240,14 @@ void ui_core::pp_start()
 {
     m_bPostprocess = true;
 
-    auto& cmd_list_imm = ::Render->get_imm_command_list();
-
-    m_pp_scale_.set(float(::Render->getTarget()->get_width(cmd_list_imm)) / float(UI_BASE_WIDTH), float(::Render->getTarget()->get_height(cmd_list_imm)) / float(UI_BASE_HEIGHT));
-    m_2DFrustumPP.CreateFromRect(Frect().set(0.0f, 0.0f, float(::Render->getTarget()->get_width(cmd_list_imm)), float(::Render->getTarget()->get_height(cmd_list_imm))));
+    const auto extent = ::Render->get_view_extent();
+    const float width = float(extent.x);
+    const float height = float(extent.y);
+    m_pp_scale_.set(width / float(UI_BASE_WIDTH), height / float(UI_BASE_HEIGHT));
+    m_2DFrustumPP.CreateFromRect(Frect().set(0.0f, 0.0f, width, height));
 
     m_current_scale = &m_pp_scale_;
-    //.	g_current_font_scale	= m_pp_scale_;
-
-    g_current_font_scale.set(float(::Render->getTarget()->get_width(cmd_list_imm)) / float(Device.dwWidth),
-                             float(::Render->getTarget()->get_height(cmd_list_imm)) / float(Device.dwHeight));
+    g_current_font_scale.set(width / float(Device.dwWidth), height / float(Device.dwHeight));
 }
 
 float ui_core::get_current_kx()
