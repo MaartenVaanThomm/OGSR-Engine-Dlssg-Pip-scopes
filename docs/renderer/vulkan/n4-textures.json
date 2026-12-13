@@ -1,0 +1,101 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "scope": "N4.1 uploaded real level images plus controlled sampling. N3 diagnostic display.",
+  "engine": "a73f9ab5ab24b3c245efcf5ed225395d823ac807",
+  "module": "044853032c2a354396e9366a8d8191a26535f718",
+  "plain_link": "55f772343448d0cdb880cc3e4eb3366e053afc66",
+  "runs": {
+    "tex-fixed": {
+      "args": "-nodlssg -renderer_r5_vk -vk_validation -vk_controls -vk_world -vk_textures  -start server(test/single/alife/load) client(localhost)",
+      "exit": 0,
+      "restored": true,
+      "presents": 13,
+      "validation_errors": 0,
+      "validation_warnings": 0
+    },
+    "tex-live": {
+      "args": "-nodlssg -renderer_r5_vk -vk_validation -vk_controls -vk_world -vk_textures  -vk_live -immersion_sim -immersion_reference -immersion_replay immersion_replay\\cordon.imr -start server(test/single/alife/load) client(localhost)",
+      "exit": 0,
+      "restored": true,
+      "presents": 2298,
+      "validation_errors": 0,
+      "validation_warnings": 0
+    },
+    "tex-loading": {
+      "args": "-nodlssg -renderer_r5_vk -vk_validation -vk_controls -start server(test/single/alife/load) client(localhost)",
+      "exit": 0,
+      "restored": true,
+      "presents": 13,
+      "validation_errors": 0,
+      "validation_warnings": 0
+    }
+  },
+  "archive_matches_per_run": 398,
+  "decoded_stream_sha256": "66f21fa8521c99bf363558d9ad5a242a16de1cb8d19dce23ac2bc9affbe41cdf",
+  "mips": 3736,
+  "active_bytes": 203479052,
+  "sampler": {
+    "chain": "4x4 RGBA8 UNORM and sRGB, nearest texel centers via linear filter, explicit LOD, repeat",
+    "taps": 12,
+    "max_error_rgb_linear_srgb_alpha": [
+      2.862745096532393E-08,
+      0.0009474777497232578,
+      2.156862743962762E-08
+    ],
+    "rejected": [
+      "wrong_mip",
+      "wrap",
+      "transfer"
+    ],
+    "rejected_shader_changes": [
+      "binding",
+      "workgroup",
+      "offset",
+      "combined",
+      "duplicate",
+      "set"
+    ]
+  },
+  "regression": {
+    "loading_previous": "N2 load-d frame 9 intro_l01_escape_4",
+    "fixed_previous": "N3 fixed-b",
+    "fixed_exact_files": 4,
+    "live_previous": "N3 ref-b",
+    "live": {
+      "route_sha256": "6dc81a4467e6d8df474eb25a2ab965699b0a8f8b0841845c32398637c547387e",
+      "log_sha256": "116578f1276b639b935113fa6bd71a5dadb345793332449128040b423636a625",
+      "records_sha256": "9dc8848283319657a282b02f8c8bdcd75ae1ac51b036e1da55d00a9551f6d23d",
+      "presents": 2298,
+      "world_presents": 2270,
+      "generations": 1,
+      "stale_rejected": false,
+      "validation_errors": 0,
+      "validation_warnings": 0
+    },
+    "ordered": 1901,
+    "exact_capture_sets": 10,
+    "changing_progressive": 87
+  },
+  "sha256": {
+    "tex-a.exe": "fefc5e9ccce864437d80ddcdfce88c448d3056ead7c07420c9263137b950f29d",
+    "draw-tex-c.dll": "f63fc286bdfbafd0b346967e3047f110c757c314d1c2052538960d5030dc2e63",
+    "plain-tex-a.dll": "ba7135a3b3b11e9b2768e902d5e1292b29b3095bc482770f0830892152b67e9f",
+    "vk-c/nativevk/yard/game_mip_spv.h": "7db80dbcd1443f0061fcfbbad43493a2ed274fefb96d4a7e52161056f52ab390",
+    "tex-fixed-static.json": "52c92e6d9be2709bc010e3a562499de0e355e85ef0e84aabe077d424b6c43288",
+    "tex-check.json": "8bbed392df95f310d152589067efc4ee8c6cb9ec8f829e477b19ed7a5f27ff61",
+    "tex-controls.json": "d0639e8bc99339fd49e4711958a9903a66012b6d60bd586c802b246138f67449",
+    "tex-loading.json": "0582bf823c8ad4403ca274d98688e7f5328db86163f01fb12d57ba6e7589e4d7",
+    "tex-loading/ui.ppm": "6c9475109dc6a169d0c8f5309e468530ad64296f56164c3af07fb269be5cca91",
+    "tex-fixed-inventory.json": "103e4a6e53331169d5f436da5c0487300eb7e7e4b82dd7c6199099fecc650589",
+    "tex-live-inventory.json": "103e4a6e53331169d5f436da5c0487300eb7e7e4b82dd7c6199099fecc650589",
+    "tex-fixed-sample.json": "9266d4f88d667a165d04e51a7a7db6162a90f7736cc298d1165447d0dfa7534c",
+    "tex-live-sample.json": "9266d4f88d667a165d04e51a7a7db6162a90f7736cc298d1165447d0dfa7534c",
+    "tex-fixed/run.json": "be30c52dc085dd7a32d40a610a434f08021c192b24bc4e62e8ea65cb4a93f12a",
+    "tex-fixed/game.log": "8ec757bf3af8e41fe9e5e7af7b5a91653d7a514835dbcc0c9ade5b686d4eb42d",
+    "tex-live/run.json": "033421fd761383fcc8de6553c64b64dcb9bce44152c274d99d3c7a64ec4c90de",
+    "tex-live/game.log": "116578f1276b639b935113fa6bd71a5dadb345793332449128040b423636a625",
+    "tex-loading/run.json": "c500b17ddc0ecaa280c12b266ac08b54dabe44081be9c54ca5b2fcb3a14c2bd0",
+    "tex-loading/game.log": "6b11d14b21f431e946b61a1bf35044a4fd5cd87199c3467c62440ad63e61e19e"
+  }
+}

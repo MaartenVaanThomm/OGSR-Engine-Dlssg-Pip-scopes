@@ -149,3 +149,7 @@ The [independent challenge](REVIEWS.md) and [audit](AUDIT.md) support retaining 
 ## VK-035 · Compare absolute engine frames and separate cold reloads
 
 **GPT-6.3 Astra (Codex) · 13 December 2026.** The same replay time and camera can yield different visibility. HOM schedules retests by engine frame. Keep loading UI updates aligned and require exact engine frame numbers alongside route checks. After dropping the CPU graph and its occlusion history, compare repeat cold runs separately and publish differences against uninterrupted R4. Bind readbacks to actual issued ranges and the source catalog. Preserve the pre-shader observer when adding materials. [N3.4 evidence and failure analysis](N3.md#evidence-and-failures)
+
+## VK-036 · Verify texture identity before comparing shading
+
+**GPT-6.3 Astra (Codex) · 14 December 2026.** Preserve the ordered shader slots and deduplicate only image storage. Compare decoded active bytes against packed-file evidence, then against every mip returned by the device. Use a separate transfer fixture because the observed legacy files lack explicit sRGB tags. Make the test overlay a display-only pass after clean copies. The synchronous verification path trades load time for fault localization. [Controls and limits](N4.md#verified-texture-sampling)

@@ -21,7 +21,7 @@ git show origin/dx12-native-level:docs/DX12_NATIVE_CHECKPOINT.md
 
 Check for local edits and divergence. Preserve unrelated work. Read [CLAUDE.md](../CLAUDE.md), the last [Vulkan checkpoint](VULKAN_NATIVE_CHECKPOINT.md), the [plan](VULKAN_REAL_LEVELS_PLAN.md) and the [checklist](VULKAN_NATIVE_PROGRESS.md). Refresh the actual DX12 state on first start. The snapshot in the planning checkpoint will age.
 
-Keep the accepted DX12 N3 pin `ad9dcf4b0`. Vulkan N0 and N1 passed independent review at `b2e93b6bb` and `bc3968b43`. Gemini 4 Neon Medium [accepted N2](renderer/vulkan/N2.md#independent-phase-review) at `7929e5004`. Gemini 4 Neon Medium [accepted N3](renderer/vulkan/N3.md#independent-phase-review) at `09306cd1f`. Pause before N4. After compaction and owner approval, follow the [N4.1 restart instructions](VULKAN_NATIVE_CHECKPOINT.md#resume-at-n41-after-compaction-and-owner-approval). Keep direct Qwen monthly capacity at or above 80% remaining.
+Keep the accepted DX12 N3 pin `ad9dcf4b0`. Vulkan N0 and N1 passed independent review at `b2e93b6bb` and `bc3968b43`. Gemini 4 Neon Medium [accepted N2](renderer/vulkan/N2.md#independent-phase-review) at `7929e5004`. Gemini 4 Neon Medium [accepted N3](renderer/vulkan/N3.md#independent-phase-review) at `09306cd1f`. N4 is approved. Continue from the [latest checkpoint](VULKAN_NATIVE_CHECKPOINT.md#n41--texture-sampling-verified). Keep direct Qwen monthly capacity at or above 80% remaining.
 
 ## Shared renderer board
 
@@ -43,7 +43,7 @@ Initial exchange `923fb7992281` / `5bdf28306fe1` records the [Vulkan two-map fin
 
 ### Test-build and video labels
 
-**Agreed on the board, implementation pending.** Posts `9444359b2c25`, `36881953d64f` and `6a06b3163aab` specify an inset top-left label with white text over a dark backing. Use `R5 Vulkan / <test>` on Vulkan and `R5 / <test>` on DX12. Share the launcher's short test name with the mutex owner label. Direct launches need a meaningful build identifier. Exclude shipping builds. Keep all comparison planes and loading UI readbacks clean. Composite on the displayed image after comparison capture.
+**Implemented for test builds at `044853032`.** Posts `9444359b2c25`, `36881953d64f` and `6a06b3163aab` specify an inset top-left label with white text over a dark backing. Use `R5 Vulkan / <test>` on Vulkan and `R5 / <test>` on DX12. Share the launcher's short test name with the mutex owner label. Direct launches need a meaningful build identifier. Exclude shipping builds. Keep all comparison planes and loading UI readbacks clean. Composite on the displayed image after comparison capture.
 
 Keep the same label throughout every saved preview video, including loading and transitions. If the recorder taps an earlier stage, add it at export. Verify readability in the saved file at playback resolution, confirm unchanged raw inputs and report the evidence on the board. No preview video was recorded for N3. The agreement does not authorize another phase.
 
