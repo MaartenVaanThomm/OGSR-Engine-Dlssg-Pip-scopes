@@ -10,6 +10,7 @@
 
 #include "r5_device.h"
 #include "r5_native_frames.h"
+#include "r5_native_probe.h"
 #include "r5_scene.h"
 
 #include <windows.h>
@@ -52,6 +53,9 @@ struct State
     // proof buffers. Active only after createNativeHybrid(); shares the
     // single directQueue and the one monotonic fenceNext timeline above.
     NativeFrames native;
+    // N1m2 memory exercise: per-slot arenas plus one device registry,
+    // recorded on the slot's open native list every hybrid frame.
+    native::Probe probe;
     bool nativeActive = false;
 };
 
@@ -359,6 +363,15 @@ HRESULT createNativeHybrid(IDXGIAdapter* adapter, unsigned flags, ID3D11Device**
         return hr;
     }
 
+    // Probe before Detach for the same rollback contract.
+    hr = g.probe.init(core.device12.Get());
+    if (FAILED(hr))
+    {
+        g.native.release();
+        closeCoreEvent(core);
+        return hr;
+    }
+
     // Optional legacy services attach on top for the hybrid R4 world,
     // loading, UI and compose. They never touch the native ring.
     Legacy legacy;
@@ -366,6 +379,7 @@ HRESULT createNativeHybrid(IDXGIAdapter* adapter, unsigned flags, ID3D11Device**
     hr = attachLegacy(core, flags, legacy, chosen);
     if (FAILED(hr))
     {
+        g.probe.reset();
         g.native.release();
         closeCoreEvent(core);
         return hr;
@@ -400,6 +414,21 @@ HRESULT createNativeHybrid(IDXGIAdapter* adapter, unsigned flags, ID3D11Device**
 unsigned long long nativeRetired()
 {
     return g.native.verified();
+}
+
+NativeMemCounters nativeMemCounters()
+{
+    NativeMemCounters counters{};
+    counters.uploads = g.probe.uploads();
+    counters.verified = g.probe.verified();
+    counters.tables = g.probe.tables();
+    counters.epochs = g.probe.epochs();
+    return counters;
+}
+
+const void* nativeRegistry()
+{
+    return g.probe.registry();
 }
 
 HRESULT surface(unsigned width, unsigned height, ID3D11Texture2D** outTexture)
@@ -511,12 +540,31 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     }
     // An abandoned list never executed and therefore has no fence. The
     // native slot (proof recorded but never submitted) is closed without
-    // executing and never counted.
+    // executing and never counted; the probe rolls its frame back the
+    // same way.
     auto abandon = [&]() {
         if (useNative)
+        {
+            g.probe.abandon();
             g.native.abandon(nativeSlot);
+        }
         if (scene) g.on12->ReturnUnderlyingResource(g.surface11.Get(), 0, nullptr, nullptr);
     };
+
+    // Probe exercise on the slot's still-open native list, after the
+    // verified slot wait above. Failure abandons everything: neither list
+    // executes, nothing is signalled or counted.
+    if (useNative)
+    {
+        const unsigned long long completed = g.fence->GetCompletedValue();
+        hr = g.probe.beginFrame(nativeList, nativeSlot, completed);
+        if (FAILED(hr))
+        {
+            g.list->Close();
+            abandon();
+            return hr;
+        }
+    }
 
     const D3D12_RESOURCE_BARRIER toRenderTarget = Transition(
         output.Get(), D3D12_RESOURCE_STATE_PRESENT,
@@ -568,6 +616,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     {
         ID3D12CommandList* const lists[] = { g.list.Get(), nativeList };
         g.directQueue->ExecuteCommandLists(2, lists);
+        g.probe.executed();
     }
     else
     {
@@ -582,13 +631,23 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         // its slots are never reused while busy. Compose keeps its legacy
         // contract (no fence recorded, device presumably lost).
         if (useNative)
+        {
             g.native.poison(hr);
+            g.probe.poison(hr);
+        }
         return hr;
     }
     const unsigned long long signalled = g.fenceNext;
     g.indexFence[index] = g.fenceNext++;
     if (useNative)
+    {
         g.native.publish(nativeSlot, nativeSerial, signalled);
+        // Seal with the actual submission fence; a seal failure poisons
+        // both sides so the frame never counts half-committed.
+        hr = g.probe.commit(signalled);
+        if (FAILED(hr))
+            return hr;
+    }
     if (scene) {
         ID3D12Fence* fence = g.fence.Get();
         hr = g.on12->ReturnUnderlyingResource(g.surface11.Get(), 1, &g.indexFence[index], &fence);
@@ -627,9 +686,14 @@ HRESULT drain()
     // Drain before teardown/resize: verify every pending native proof while
     // the queue is known idle. The count is cumulative, so resize keeps it.
     // A poisoned ring fails here via its sticky HRESULT — never silently.
+    // The probe verifies its own pending readbacks the same way, then ends
+    // the epoch (collect per completed fence, clearIdle after verification).
     if (g.nativeActive)
     {
         hr = g.native.drainVerify();
+        if (FAILED(hr))
+            return hr;
+        hr = g.probe.drain(g.fence->GetCompletedValue());
         if (FAILED(hr))
             return hr;
     }
@@ -720,7 +784,11 @@ void destroy()
     // Best effort: count already-retired proofs while tearing down (the
     // total survives release for shutdown logging). destroy() stays void.
     if (g.nativeActive && queueIdle)
+    {
         g.native.drainVerify();
+        g.probe.drain(g.fence->GetCompletedValue());
+    }
+    g.probe.reset();
     g.native.release();
     g.nativeActive = false;
 

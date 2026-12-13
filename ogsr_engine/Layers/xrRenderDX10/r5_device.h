@@ -55,6 +55,25 @@ HRESULT createNativeHybrid(IDXGIAdapter* adapter, unsigned flags, ID3D11Device**
 // grows at drain/resize; it survives teardown for shutdown logging.
 unsigned long long nativeRetired();
 
+// Hybrid native memory exercise evidence (N1m2; all zero when native mode
+// never ran). Cumulative across resizes and surviving teardown; after a
+// successful drain verified == retired == tables holds with
+// uploads == 3 * epochs.
+struct NativeMemCounters
+{
+    unsigned long long uploads; // epoch resources uploaded (3 per epoch)
+    unsigned long long verified; // full GPU readbacks verified at retirement
+    unsigned long long tables; // frame-local SRV tables populated
+    unsigned long long epochs; // epochs uploaded
+};
+NativeMemCounters nativeMemCounters();
+
+// Borrowed handle to the live device-level native registry (an
+// r5::native::Resources, see r5_native_probe.h) for the next milestone.
+// Null unless hybrid native is active. Borrowed: valid until destroy().
+// The portable interface stays free of D3D types; the backend casts it.
+const void* nativeRegistry();
+
 // Borrowed handle to the single DIRECT queue (null until create()).
 // No AddRef; lifetime belongs to the bridge (destroy()).
 ID3D12CommandQueue* queue();

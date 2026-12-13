@@ -336,6 +336,15 @@ void CHW::DestroyDevice()
     if (usingNative())
     {
         R_CHK(r5::drain());
+        // Memory exercise evidence: exactly one line, after R5AA and
+        // before R5NATIVE end. After the successful drain above,
+        // verified == retired == tables and uploads == 3 * epochs hold.
+        const r5::NativeMemCounters mem = r5::nativeMemCounters();
+        Msg("R5MEM uploads=%llu verified=%llu tables=%llu epochs=%llu",
+            static_cast<unsigned long long>(mem.uploads),
+            static_cast<unsigned long long>(mem.verified),
+            static_cast<unsigned long long>(mem.tables),
+            static_cast<unsigned long long>(mem.epochs));
         UINT errors = 0, warnings = 0;
         UINT64 discarded = 0;
         // Native keeps per-message diagnostics visible under a separate
