@@ -147,7 +147,7 @@ struct InfoStats {
     bool lost = false;
 };
 
-InfoStats DrainInfo(ID3D12InfoQueue* queue, bool clear)
+InfoStats DrainInfo(ID3D12InfoQueue* queue)
 {
     InfoStats stats{};
     const UINT64 count = queue->GetNumStoredMessagesAllowedByRetrievalFilter();
@@ -179,8 +179,6 @@ InfoStats DrainInfo(ID3D12InfoQueue* queue, bool clear)
     }
     if (queue->GetNumMessagesDiscardedByMessageCountLimit() != 0)
         stats.lost = true;
-    if (clear)
-        queue->ClearStoredMessages();
     return stats;
 }
 
@@ -328,10 +326,27 @@ D3D12_GRAPHICS_PIPELINE_STATE_DESC BaseDesc(ID3D12RootSignature* root, const Fix
     return desc;
 }
 
+// A root signature that is valid on its own but foreign to every
+// PipelineCache: empty (no parameters, no samplers) with input-assembler
+// input allowed. Never reuse another cache root here: the device interns
+// identical serializations, so aux.root() may equal the active root.
+Microsoft::WRL::ComPtr<ID3D12RootSignature> MakeForeignRoot(ID3D12Device* device)
+{
+    D3D12_ROOT_SIGNATURE_DESC rsDesc{};
+    rsDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
+    ComPtr<ID3DBlob> blob;
+    ComPtr<ID3DBlob> errors;
+    CheckHR(D3D12SerializeRootSignature(&rsDesc, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &errors),
+        "foreign-rs-serialize");
+    ComPtr<ID3D12RootSignature> foreign;
+    CheckHR(device->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(),
+        IID_PPV_ARGS(&foreign)), "foreign-rs-create");
+    return foreign;
+}
+
 // Invalid state inputs and unsupported fields: every one must fail before any
 // device work, store nothing and leave *borrowed null.
-void TestValidation(ID3D12Device* device, Fixture& fix, ID3D12RootSignature* root,
-    ID3D12RootSignature* otherRoot)
+void TestValidation(ID3D12Device* device, Fixture& fix, ID3D12RootSignature* root)
 {
     PipelineCache cache;
     CheckHR(cache.init(device, 32), "val-init");
@@ -355,8 +370,10 @@ void TestValidation(ID3D12Device* device, Fixture& fix, ID3D12RootSignature* roo
     D3D12_GRAPHICS_PIPELINE_STATE_DESC bad = base;
     bad.pRootSignature = nullptr;
     expectInvalid(bad, vsExp, psExp, "null-root");
+    const ComPtr<ID3D12RootSignature> foreignRoot = MakeForeignRoot(device);
+    EXPECT(foreignRoot.Get() != nullptr && foreignRoot.Get() != root, "foreign-root-distinct");
     bad = base;
-    bad.pRootSignature = otherRoot; // foreign signature
+    bad.pRootSignature = foreignRoot.Get(); // foreign signature
     expectInvalid(bad, vsExp, psExp, "foreign-root");
     bad = base;
     bad.VS.pShaderBytecode = nullptr;
@@ -471,8 +488,11 @@ void TestValidation(ID3D12Device* device, Fixture& fix, ID3D12RootSignature* roo
     wrong[0].name = "dynamic_transform_typo";
     expectInvalid(base, wrong, psExp, "miss-wrong-vs-name");
 
+    // Null `borrowed` reports E_INVALIDARG first, even before init; a
+    // valid out pointer on an uninitialized cache reports E_UNEXPECTED
+    // and still leaves *borrowed null.
     PipelineCache fresh;
-    EXPECT_HR(fresh.get(base, vsExp, psExp, nullptr), E_UNEXPECTED, "get-before-init-null-out");
+    EXPECT_HR(fresh.get(base, vsExp, psExp, nullptr), E_INVALIDARG, "get-before-init-null-borrowed");
     {
         ID3D12PipelineState* out = nullptr;
         EXPECT_HR(fresh.get(base, vsExp, psExp, &out), E_UNEXPECTED, "get-before-init");
@@ -547,16 +567,18 @@ void TestKeys(Fixture& fix, PipelineCache& cache,
     }
 
     // Two separately compiled constant-color pixel shaders with identical
-    // signatures (no bindings) and identical descs, differing ONLY in
-    // bytecode, must occupy two entries: real compiler output exercises the
-    // byte-compare path without ever sending a corrupted blob at the device.
-    // Pointer identity is never asserted (the driver may dedupe); size and
-    // hit counts prove the key behavior.
+    // signatures (no inputs, no bindings) and identical descs, differing
+    // ONLY in bytecode, must occupy two entries: real compiler output
+    // exercises the byte-compare path without ever sending a corrupted blob
+    // at the device. The entry points take no inputs so they cannot clash
+    // with the real VS output register for SV_Position. Pointer identity
+    // is never asserted (the driver may dedupe); size and hit counts prove
+    // the key behavior.
     {
         const char* redSrc =
-            "float4 main(float4 p : SV_Position) : SV_Target { return float4(1.0, 0.0, 0.0, 1.0); }";
+            "float4 main() : SV_Target { return float4(1.0, 0.0, 0.0, 1.0); }";
         const char* greenSrc =
-            "float4 main(float4 p : SV_Position) : SV_Target { return float4(0.0, 1.0, 0.0, 1.0); }";
+            "float4 main() : SV_Target { return float4(0.0, 1.0, 0.0, 1.0); }";
         ComPtr<ID3DBlob> redBlob;
         ComPtr<ID3DBlob> greenBlob;
         ComPtr<ID3DBlob> compileErrors;
@@ -617,16 +639,27 @@ void TestKeys(Fixture& fix, PipelineCache& cache,
         }
     }
 
-    // Semantic strings are copied: flipping caller bytes flips hit to miss.
+    // Semantic strings are copied: a case-only rename still matches the
+    // shader input (DX compares semantic names case-insensitively, and the
+    // cache compares owned string copies with case-sensitive ==) so the
+    // device request stays legal while the key flips hit to miss. A miss
+    // never asserts a different PSO pointer (the driver may intern); size
+    // and hits prove the new entry.
     {
-        fix.semPos[0] = 'X';
+        const UINT sizeBeforeRename = cache.size();
+        const UINT64 hitsBeforeRename = cache.hits();
+        fix.semPos[0] = 'p'; // "POSITION" -> "position"
         ID3D12PipelineState* out = nullptr;
         EXPECT_HR(cache.get(base, vsExp, psExp, &out), S_OK, "renamed-misses");
-        EXPECT(out != first, "renamed-new-pso");
+        EXPECT(out != nullptr, "renamed-borrowed");
+        EXPECT(cache.size() == sizeBeforeRename + 1, "renamed-size-grows");
+        EXPECT(cache.hits() == hitsBeforeRename, "renamed-miss-uncounted");
         fix.semPos[0] = 'P';
         ID3D12PipelineState* restored = nullptr;
         EXPECT_HR(cache.get(base, vsExp, psExp, &restored), S_OK, "renamed-restore-hits");
         EXPECT(restored == first, "renamed-restore-pointer");
+        EXPECT(cache.size() == sizeBeforeRename + 1, "renamed-restore-no-store");
+        EXPECT(cache.hits() == hitsBeforeRename + 1, "renamed-restore-counted");
     }
 
     // Every supported field below flips the entry; each block restores the
@@ -634,12 +667,14 @@ void TestKeys(Fixture& fix, PipelineCache& cache,
     auto expectMissThenRestore = [&](D3D12_GRAPHICS_PIPELINE_STATE_DESC mut, const char* label)
     {
         const UINT sizeBefore = cache.size();
+        const UINT64 hitsBefore = cache.hits();
         ID3D12PipelineState* miss = nullptr;
         char missLabel[128]{};
         std::snprintf(missLabel, sizeof(missLabel), "%.100s-miss", label);
         EXPECT_HR(cache.get(mut, vsExp, psExp, &miss), S_OK, missLabel);
-        EXPECT(miss != nullptr && miss != first, "miss-new-pso");
+        EXPECT(miss != nullptr, "miss-borrowed");
         EXPECT(cache.size() == sizeBefore + 1, "miss-size-grows");
+        EXPECT(cache.hits() == hitsBefore, "miss-hits-uncounted");
         ID3D12PipelineState* back = nullptr;
         char hitLabel[128]{};
         std::snprintf(hitLabel, sizeof(hitLabel), "%.100s-restore", label);
@@ -656,17 +691,28 @@ void TestKeys(Fixture& fix, PipelineCache& cache,
         mut.InputLayout.pInputElementDescs = alt;
         expectMissThenRestore(mut, "input-format");
         alt[4] = fix.layout[4];
-        alt[1].AlignedByteOffset = 13; // NORMAL offset flip
+        alt[1].AlignedByteOffset = 28; // NORMAL offset flip (aligned)
         mut.InputLayout.pInputElementDescs = alt;
         expectMissThenRestore(mut, "input-offset");
         alt[1] = fix.layout[1];
         alt[2].InputSlot = 1; // TANGENT slot flip
         mut.InputLayout.pInputElementDescs = alt;
         expectMissThenRestore(mut, "input-slot");
-        alt[2] = fix.layout[2];
-        alt[0].SemanticIndex = 1; // POSITION index flip
+    }
+    {
+        // Index variation via an extra unused element: retargeting a
+        // consumed POSITION0 to index 1 would leave the shader input
+        // unmatched, so a sixth element (TEXCOORD1) extends the key while
+        // every shader input stays matched and the layout stays legal.
+        D3D12_INPUT_ELEMENT_DESC alt[6];
+        for (UINT i = 0; i < 5; ++i)
+            alt[i] = fix.layout[i];
+        alt[5] = { fix.semTex, 1, DXGI_FORMAT_R32_FLOAT, 0, 28,
+            D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 };
+        D3D12_GRAPHICS_PIPELINE_STATE_DESC mut = base;
         mut.InputLayout.pInputElementDescs = alt;
-        expectMissThenRestore(mut, "input-index");
+        mut.InputLayout.NumElements = 6;
+        expectMissThenRestore(mut, "input-extra");
     }
     {
         // Fully specified alpha blend: every factor valid, so the miss is a
@@ -947,15 +993,17 @@ void RunDraws(ID3D12Device* device, ID3D12PipelineState* pso, ID3D12RootSignatur
         probe.SampleDesc.Count = 1;
         D3D12_PLACED_SUBRESOURCE_FOOTPRINT layout{};
         UINT rows = 0;
-        UINT64 pitch = 0;
+        UINT64 rowBytes = 0;
         UINT64 total = 0;
-        device->GetCopyableFootprints(&probe, 0, 1, 0, &layout, &rows, &pitch, &total);
-        // pRowSizeInBytes is UNPADDED (4x4 RGBA8 = 16): total may be
-        // 3 * RowPitch + 16 = 784, not the 1024-byte buffer size. The
-        // footprint must cover every active row and fit the buffer.
+        device->GetCopyableFootprints(&probe, 0, 1, 0, &layout, &rows, &rowBytes, &total);
+        // pRowSizeInBytes is UNPADDED (4x4 RGBA8 = 16); the padded stride
+        // lives in Footprint.RowPitch (256). Total is NumRows - 1 full
+        // pitches plus one unpadded row: 3 * 256 + 16 = 784, which must fit
+        // the 1024-byte buffer.
         const UINT64 kRowBytes = static_cast<UINT64>(kRTSize) * 4;
-        EXPECT(pitch == kReadbackPitch && rows == kRTSize, "readback-layout");
-        EXPECT(total >= (static_cast<UINT64>(kRTSize) - 1) * pitch + kRowBytes &&
+        EXPECT(rowBytes == kRowBytes, "readback-row-bytes");
+        EXPECT(layout.Footprint.RowPitch == kReadbackPitch && rows == kRTSize, "readback-layout");
+        EXPECT(total >= (static_cast<UINT64>(kRTSize) - 1) * layout.Footprint.RowPitch + kRowBytes &&
                 total <= kReadbackBytes,
             "readback-total-fits");
     }
@@ -1281,10 +1329,10 @@ int Run(const std::vector<std::uint8_t>& vs, const std::vector<std::uint8_t>& ps
     ComPtr<ID3D12InfoQueue> info;
     if (FAILED(device.As(&info)) || !info)
         Fatal("info-queue-missing-debug", E_FAIL);
-    // No suppression: the default retrieval filter is untouched, so every
-    // message is stored; DrainInfo fails on warnings/errors and on drops.
-    info->SetMessageCountLimit(4096);
-    info->ClearStoredMessages();
+    // No suppression: the retrieval filter is untouched and stored messages
+    // are never cleared, so DrainInfo sees everything from device creation
+    // on and fails on warnings/errors and on drops.
+    CheckHR(info->SetMessageCountLimit(4096), "info-limit");
 
     Fixture fix;
     fix.vs = vs;
@@ -1293,12 +1341,9 @@ int Run(const std::vector<std::uint8_t>& vs, const std::vector<std::uint8_t>& ps
 
     TestReflection(fix.vs, fix.ps);
 
-    PipelineCache aux;
-    CheckHR(aux.init(device.Get(), 1), "aux-init");
-
     PipelineCache cache;
     CheckHR(cache.init(device.Get(), 32), "cache-init");
-    TestValidation(device.Get(), fix, cache.root(), aux.root());
+    TestValidation(device.Get(), fix, cache.root());
 
     ID3D12PipelineState* pso = nullptr;
     const std::vector<ShaderBinding> vsExp = VsExpected();
@@ -1308,9 +1353,8 @@ int Run(const std::vector<std::uint8_t>& vs, const std::vector<std::uint8_t>& ps
 
     RunDraws(device.Get(), pso, cache.root());
     TestReset(cache, fix, cache.root(), vsExp, psExp);
-    aux.reset();
 
-    const InfoStats stats = DrainInfo(info.Get(), true);
+    const InfoStats stats = DrainInfo(info.Get());
     EXPECT(!stats.lost, "info-no-lost-messages");
     EXPECT(stats.errors == 0, "info-no-errors");
     EXPECT(stats.warnings == 0, "info-no-warnings");
