@@ -53,6 +53,9 @@ struct VSOutput
     float4 position : SV_Position;
     float2 texcoord : TEXCOORD1;
     float3 normal : TEXCOORD2;
+    // Carry actual clip W explicitly because SV_Position does not guarantee
+    // the same value through its system-semantic handling in every path.
+    float viewDepth : TEXCOORD3;
 };
 
 VSOutput VSMain(VSInput input)
@@ -63,6 +66,7 @@ VSOutput VSMain(VSInput input)
         (float2(input.texcoord) + float2(input.tangent.w, input.binormal.w)) / 1024.0f;
     precise float3 objectNormal = 2.0f * input.normal.bgr - 1.0f;
     output.normal = objectNormal;
+    output.viewDepth = output.position.w;
     return output;
 }
 
@@ -93,6 +97,7 @@ VSOutput VSTree(VSTreeInput input)
         dot(input.instance0.xyz, objectNormal),
         dot(input.instance1.xyz, objectNormal),
         dot(input.instance2.xyz, objectNormal));
+    output.viewDepth = output.position.w;
     return output;
 }
 
@@ -153,7 +158,7 @@ PSOutput PSMain(VSOutput input)
             sky * (0.2f + 0.2f * saturate(normal.y)) +
             sun * saturate(dot(normal, lightDirection)));
         precise float fogFactor =
-            saturate((1.0f / input.position.w - fogNear) / (fogFar - fogNear));
+            saturate((input.viewDepth - fogNear) / (fogFar - fogNear));
         precise float3 litColor = color.rgb * irradiance;
         color.rgb = lerp(litColor, fog, fogFactor);
     }
