@@ -40,7 +40,7 @@ def make_profile(**over):
 
 
 def gen_states(*, stand=40, turn=30, pip_on=20, walk_to_z=-133.0, step=0.05, x=-170.1, y=-19.5,
-               start_z=-140.0, lag=1, level="l01_escape", weather="clear", sector_from=15, sector_to=4,
+               start_z=-140.0, lag=0, level="l01_escape", weather="clear", sector_from=15, sector_to=4,
                yaw_turn=math.pi / 2, pip_exit=True, markers=True, flash=2):
     """Physical route: stand, turn in place, back, PiP in/out standing, walk across the portal."""
     S = []
@@ -88,7 +88,7 @@ def gen_states(*, stand=40, turn=30, pip_on=20, walk_to_z=-133.0, step=0.05, x=-
     return S
 
 
-def gen_cordon(*, big_turn_deg=90.0, big_turn="after_walk", lag=1, weather="default_swtc_etalon", pip_yaw_drift_deg=0.002):
+def gen_cordon(*, big_turn_deg=90.0, big_turn="after_walk", lag=0,weather="default_swtc_etalon", pip_yaw_drift_deg=0.002):
     """Cordon-like route at 10 ms: still, PiP (with a tiny yaw creep), small turn, walk, large turn, walk across portal 39.
 
     The 0.002 deg/row creep after PiP entry copies the real capture, where the view starts to change by
@@ -267,7 +267,7 @@ class Positive(Base):
         self.assertTrue(w["stationary"] and w["turn"] and w["walk"])
         self.assertEqual(len(w["pip_entries"]), 1)
         self.assertEqual(len(w["pip_exits"]), 1)
-        self.assertEqual(w["portal"]["sector_lag_frames"], 1)
+        self.assertEqual(w["portal"]["sector_lag_frames"], 0)
         self.assertIn("frame_metrics", rep.info)
 
     def test_shipped_files_load(self):
@@ -548,7 +548,7 @@ class Cordon(Base):
         w = rep.info["windows"]
         self.assertEqual(len(w["turn"]), 1)
         self.assertGreaterEqual(w["turn"][0]["start_replay_frame"], w["walk"][0]["end_replay_frame"])
-        self.assertEqual(w["portal"]["sector_lag_frames"], 1)
+        self.assertEqual(w["portal"]["sector_lag_frames"], 0)
 
     def test_turn_window_is_the_actual_yaw_change(self):
         S = gen_cordon()
@@ -716,6 +716,10 @@ class Config(unittest.TestCase):
                 rv.load_tolerances(f)
 
 
+def _reject_nonfinite(token):
+    raise ValueError(f"non-finite JSON token {token!r}")
+
+
 def tol(**over):
     t = {k: 0.0 for k in rv.TOL_KEYS}
     t.update(cam_pos_m=0.01, actor_pos_m=0.01, actor_dir=0.01, view_abs=0.01, proj_abs=0.001, cam_jump_m=0.01,
@@ -868,8 +872,67 @@ class Pair(Base):
     def test_ray_hit_vs_miss(self):
         a = self.good_rows()
         b = copy.deepcopy(a)
+        b[70]["ray_right"] = 2.0  # a misses ray_right on row 70, b hits
+        rep = self.pair(b, a)
+        errs = [e for e in rep.errors if e["code"] == "pair_ray_hit"]
+        self.assertEqual(len(errs), 1)
+        self.assertIn("1 frame(s), first at replay_frame 70", errs[0]["message"])
+        self.assertFalse(any(e["code"] == "pair_ray_m" for e in rep.errors))
+        self.assertEqual(rep.info["metrics"]["ray_hit_mismatch"]["frames"], 1)
+        self.assertEqual(rep.info["metrics"]["ray_hit_mismatch"]["per_column"]["ray_right"], 1)
+
+    def test_ray_hit_mismatch_count_and_first_frame(self):
+        a = self.good_rows()
+        b = copy.deepcopy(a)
+        b[200]["ray_fwd"] = None  # hit in a, miss in b
+        b[71]["ray_up"] = 1.0
+        b[200]["ray_up"] = 0.5
+        rep = self.pair(b, a)
+        hm = rep.info["metrics"]["ray_hit_mismatch"]
+        self.assertEqual(hm["frames"], 2)
+        self.assertEqual(hm["first_replay_frame"], 71)
+        self.assertEqual(hm["per_column"], {"ray_fwd": 1, "ray_right": 0, "ray_back": 0, "ray_left": 0,
+                                            "ray_up": 2, "ray_down": 0})
+        self.assertIn("2 frame(s), first at replay_frame 71", next(e for e in rep.errors if e["code"] == "pair_ray_hit")["message"])
+
+    def test_ray_distance_still_compared_when_both_hit(self):
+        a = self.good_rows()
+        b = copy.deepcopy(a)
+        b[50]["ray_fwd"] += 0.2  # both hit, beyond ray_m 0.05
+        rep = self.pair(b, a)
+        self.assertTrue(any(e["code"] == "pair_ray_m" for e in rep.errors))
+        self.assertFalse(any(e["code"] == "pair_ray_hit" for e in rep.errors))
+        self.assertEqual(rep.info["metrics"]["ray_hit_mismatch"]["frames"], 0)
+
+    def test_ray_mismatch_report_is_strict_json(self):
+        a = self.good_rows()
+        b = copy.deepcopy(a)
         b[70]["ray_right"] = 2.0
-        self.assertTrue(any(e["code"] == "pair_ray_m" for e in self.pair(b, a).errors))
+        b[300]["ray_back"] = None
+        ca = self.write("a.csv", to_text(a))
+        cb = self.write("b.csv", to_text(b))
+        tf = self.td / "tol.json"
+        tf.write_text(json.dumps(tol()))
+        pf = self.td / "profile.json"
+        pf.write_text(json.dumps(self.prof))
+        out = self.td / "pair.json"
+        rc = rv.run_cli([str(ca), str(cb), "--profile", str(pf), "--portal", str(PORTAL_PATH),
+                         "--tolerances", str(tf), "--out", str(out)])
+        self.assertEqual(rc, 1)
+        text = out.read_text(encoding="utf-8")
+        self.assertNotIn("Infinity", text)
+        self.assertNotIn("NaN", text)
+        report = json.loads(text, parse_constant=_reject_nonfinite)  # raises on any NaN/Infinity token
+        codes = [e["code"] for e in report["pair"]["errors"]]
+        self.assertIn("pair_ray_hit", codes)
+        hm = report["pair"]["metrics"]["ray_hit_mismatch"]
+        self.assertEqual(hm["frames"], 2)
+        self.assertEqual(hm["first_replay_frame"], 70)
+        self.assertEqual(report["pair"]["metrics"]["ray_m"]["max"], 0.0)
+
+    def test_nonfinite_never_reaches_report(self):
+        with self.assertRaises(ValueError):
+            json.dumps({"x": math.inf}, allow_nan=False)
 
     def test_window_shift(self):
         a = self.good_rows()

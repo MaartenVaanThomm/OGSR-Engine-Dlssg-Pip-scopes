@@ -1,1 +1,1 @@
-fixtures/cordon.imr -text
+fixtures/cordon.imr -text whitespace=cr-at-eol

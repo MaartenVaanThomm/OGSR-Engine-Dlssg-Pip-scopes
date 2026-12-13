@@ -867,16 +867,29 @@ def compare_runs(rows_a, rows_b, tol, rep: Report):
     if steps and max(steps) > tol["dev_time_step_s"]:
         rep.err("pair_dev_time_step_s", f"max frame-step difference {max(steps):.6g} s exceeds {tol['dev_time_step_s']}")
 
+    # Rays: a hit/miss mismatch is an explicit failure, never a distance. Those frames are excluded from the ray_m
+    # statistics, so every reported number stays finite and the JSON report stays strict.
+    def ray_mismatch_cols(a, b):
+        return [c for c in RAY_COLS if (a[c] is None) != (b[c] is None)]
+
+    mismatches = [(rows_a[i]["replay_frame"], ray_mismatch_cols(rows_a[i], rows_b[i])) for i in range(n)]
+    mismatches = [(f, cols) for f, cols in mismatches if cols]
+    metrics["ray_hit_mismatch"] = {
+        "frames": len(mismatches),
+        "first_replay_frame": mismatches[0][0] if mismatches else None,
+        "per_column": {c: sum(1 for _, cols in mismatches if c in cols) for c in RAY_COLS},
+    }
+    if mismatches:
+        rep.err("pair_ray_hit", f"ray hit/miss differs on {len(mismatches)} frame(s), first at replay_frame "
+                                f"{mismatches[0][0]} (columns {mismatches[0][1]}); distances not compared on those frames")
+
     def ray_diff(a, b):
         worst = 0.0
         for c in RAY_COLS:
-            x, y = a[c], b[c]
-            if (x is None) != (y is None):
-                return math.inf
-            if x is not None:
-                worst = max(worst, abs(x - y))
+            if a[c] is not None and b[c] is not None:
+                worst = max(worst, abs(a[c] - b[c]))
         return worst
-    per_frame("ray_m", ray_diff, tol["ray_m"])
+    per_frame("ray_m", ray_diff, tol["ray_m"], skip=lambda a, b: bool(ray_mismatch_cols(a, b)))
     # drift per frame: slope of camera separation over the run (accumulating drift even when each frame is in tolerance)
     s = metrics["cam_pos_m"]
     if abs(s["slope_per_frame"]) > tol["drift_slope_m_per_frame"]:
@@ -951,7 +964,8 @@ def run_cli(argv=None):
     ok = all(r.ok for r in reports) and (pair.ok if pair else True)
     result["ok"] = ok
     if args.out:
-        Path(args.out).write_text(json.dumps(result, indent=1), encoding="utf-8")
+        # Strict JSON: any NaN/Infinity that reaches here is a bug and must fail loudly, not be written.
+        Path(args.out).write_text(json.dumps(result, indent=1, allow_nan=False), encoding="utf-8")
     for r in reports + ([pair] if pair else []):
         print(f"{'PASS' if r.ok else 'FAIL'} {r.name}")
         for e in r.errors[:40]:
