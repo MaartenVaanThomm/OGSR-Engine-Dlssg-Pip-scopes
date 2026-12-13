@@ -194,8 +194,12 @@ try {
         $stageProfile = if ($matchedTaa) { $taaProfilePath } else { $profile }
         $stageProfileHash = if ($matchedTaa) { $taaProfileHash } else { $profileHash }
         $stageShaders = if ($usePrecise) { $preciseHashes } elseif ($matchedTaa) { $stockHashes } else { $null }
+        $runDir = Join-Path $outputPath $id
+        if (Test-Path -LiteralPath $runDir) { throw "Duplicate run $id" }
+        [IO.Directory]::CreateDirectory($runDir) | Out-Null
         $times = & $Lock -Owner "OGSR R5 / $id" -WaitSeconds 600 -Run {
             if (Get-Process xrEngine,frozen11,frozen12,visibility11,visibility12 -ErrorAction SilentlyContinue) { throw 'Renderer busy' }
+            $process = $null
             $createdReplay = $false
             try {
                 if ($Movement) {
@@ -229,6 +233,7 @@ try {
                 if ($matchedTaa -and ((Hash $gameVs) -ne $stageShaders.vs -or (Hash $gameGs) -ne $stageShaders.gs -or (Hash $gamePs) -ne $stageShaders.ps)) { throw "$id shader changed." }
                 [pscustomobject]@{start=$started;end=$ended;logs=$beforeLogs;csv=$beforeCsv}
             } finally {
+                if ($process -and -not $process.HasExited) { $process.Kill($true); $process.WaitForExit() }
                 try {
                     try { if ($createdReplay) { Remove-Item -LiteralPath $installedImr } }
                     finally { [IO.File]::WriteAllBytes($engine, $originalEngine) }
@@ -254,7 +259,6 @@ try {
         $paths = @(Select-String -LiteralPath $newLogs[0].FullName -Pattern '\[pip_bench\] replay started tag=\S+ fixed_dt=\S+ csv=(.+)$' | ForEach-Object { $_.Matches[0].Groups[1].Value.Trim() })
         if ($paths.Count -ne 1 -or -not (Full $paths[0]).Equals((Full $newCsv[0].FullName), [StringComparison]::OrdinalIgnoreCase)) { throw "$id logged CSV path mismatch." }
         AssertInputs
-        $runDir = Join-Path $outputPath $id; [IO.Directory]::CreateDirectory($runDir) | Out-Null
         Copy-Item -LiteralPath $newLogs[0].FullName -Destination (Join-Path $runDir 'game.log')
         Copy-Item -LiteralPath $newCsv[0].FullName -Destination (Join-Path $runDir $newCsv[0].Name)
         $meta = [ordered]@{ sampled_memory=[bool]$SampleMemory; id=$id; pressure=$null; revision=$rev; exe_sha256=$expectedExe; profile_sha256=$stageProfileHash; save_sha256=$saveHash; imr_sha256=$imrHash; content_sha256=$contentHash; args=(Arguments $id); started=$started.ToString('o'); ended=$ended.ToString('o'); exit=0; csv=$newCsv[0].Name; csv_sha256=(Hash (Join-Path $runDir $newCsv[0].Name)); log_sha256=(Hash (Join-Path $runDir 'game.log')) }

@@ -109,6 +109,7 @@ foreach ($id in $ids) {
     $pixelsPrefix = Join-Path $runDir 'image'
     $result = & $Lock -Owner "OGSR yard / $Mode / $id" -WaitSeconds 600 -Run {
         if (Get-Process xrEngine,visibility11,visibility12,frozen11,frozen12 -ErrorAction SilentlyContinue) { throw 'Renderer busy' }
+        $process = $null
         $originalEngine = [IO.File]::ReadAllBytes($engine)
         $originalProfile = [IO.File]::ReadAllBytes($userProfile)
         try {
@@ -127,6 +128,7 @@ foreach ($id in $ids) {
             }
             [pscustomobject]@{code=$process.ExitCode;start=$started;end=[DateTimeOffset]::Now;before=$beforeLogs}
         } finally {
+            if ($process -and -not $process.HasExited) { $process.Kill($true); $process.WaitForExit() }
             if ($hadPixels) { $env:OGSR_R5_PIXELS = $oldPixels } else { $env:OGSR_R5_PIXELS = $null }
             try { [IO.File]::WriteAllBytes($engine, $originalEngine) }
             finally { [IO.File]::WriteAllBytes($userProfile, $originalProfile) }
