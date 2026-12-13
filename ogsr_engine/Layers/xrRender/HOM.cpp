@@ -4,12 +4,16 @@
 
 #include "stdafx.h"
 #include "HOM.h"
+#include "../../xrGame/ImmersionReplay.h"
+#include "../../Include/immersion_sim_clock.h"
 
 #include "dxDebugRender.h"
 #include "occRasterizer.h"
 #include "../../xr_3da/GameFont.h"
 
 #include "dxRenderDeviceRender.h"
+
+#include <cstring>
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -45,6 +49,74 @@ static float area(const Fvector& v0, const Fvector& v1, const Fvector& v2)
     const float p = (e1 + e2 + e3) / 2.f;
     return _sqrt(p * (p - e1) * (p - e2) * (p - e3));
 }
+
+namespace
+{
+// -immersion_reference (docs/DX12_NATIVE_PLAN.md N0) HOM scheduling: the two ::Random delays below
+// (occluder skip windows and visible-object retest delays) depend on the shared generator's stream
+// position, so A/A captures rasterize different occluders and retest different objects per frame.
+// In reference mode each delay is instead a uniform draw over the same [min, max) range the live
+// code uses, keyed by the stable frame plus deterministic object/triangle identity mixed with
+// immersion_sim::Seed. Without the reference flag nothing here runs and the default stream is
+// untouched. Keys never use pointers; traversal and filtering are unchanged.
+u32 hom_reference_delay_finish(u64 h, u32 range_min, u32 range_max)
+{
+    // splitmix64 avalanche (same mixer as detail_reference_rng.h and light_vis.cpp).
+    u64 z = h + 0x9e3779b97f4a7c15ull;
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+    z ^= z >> 31;
+    return range_min + static_cast<u32>(z % (range_max - range_min));
+}
+
+inline u32 hom_float_bits(float v)
+{
+    u32 u{};
+    memcpy(&u, &v, sizeof(u));
+    return u;
+}
+
+// Occluder-triangle skip offset in the live [3, 10) range, stable per (frame, triangle).
+// Keyed by the CDB triangle id and its center, never by pointer.
+u32 hom_tri_skip_delay(u32 tri_id, const Fvector& center, u32 frame)
+{
+    constexpr u32 range_min = 3;
+    constexpr u32 range_max = 10;
+    // FNV-1a over the frame, the reference seed and the triangle identity.
+    u64 h = 1469598103934665603ull;
+    const auto mix = [&h](u64 w) {
+        h ^= w;
+        h *= 1099511628211ull;
+    };
+    mix(frame);
+    mix(immersion_sim::Seed);
+    mix(tri_id);
+    mix((static_cast<u64>(hom_float_bits(center.x)) << 32) | hom_float_bits(center.y));
+    mix((static_cast<u64>(hom_float_bits(center.z)) << 32) | tri_id);
+    return hom_reference_delay_finish(h, range_min, range_max);
+}
+
+// Visible-object retest offset in the live [5 * 2, 5 * 5) range, stable per (frame, bounds).
+u32 hom_vis_retest_delay(const vis_data& vis, u32 frame)
+{
+    constexpr u32 range_min = 5 * 2;
+    constexpr u32 range_max = 5 * 5;
+    // FNV-1a over the frame, the reference seed and the object bounds.
+    u64 h = 1469598103934665603ull;
+    const auto mix = [&h](u64 w) {
+        h ^= w;
+        h *= 1099511628211ull;
+    };
+    mix(frame);
+    mix(immersion_sim::Seed);
+    mix((static_cast<u64>(hom_float_bits(vis.box.min.x)) << 32) | hom_float_bits(vis.box.min.y));
+    mix((static_cast<u64>(hom_float_bits(vis.box.min.z)) << 32) | hom_float_bits(vis.box.max.x));
+    mix((static_cast<u64>(hom_float_bits(vis.box.max.y)) << 32) | hom_float_bits(vis.box.max.z));
+    mix((static_cast<u64>(hom_float_bits(vis.sphere.P.x)) << 32) | hom_float_bits(vis.sphere.P.y));
+    mix((static_cast<u64>(hom_float_bits(vis.sphere.P.z)) << 32) | hom_float_bits(vis.sphere.R));
+    return hom_reference_delay_finish(h, range_min, range_max);
+}
+} // namespace
 
 void CHOM::Load()
 {
@@ -151,6 +223,8 @@ void CHOM::Render_DB(CFrustum& base)
     clip.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_NEAR);
     sPoly src, dst;
     u32 _frame = Device.dwFrame;
+    // Hoisted once: the reference branch below draws no entropy, the default path is untouched.
+    const bool reference = ImmersionReplay::ReferenceActive();
 
     FrustumTriangleCount = xrc.r_count();
     VisibleTriangleCount = 0;
@@ -160,7 +234,10 @@ void CHOM::Render_DB(CFrustum& base)
     {
         // Control skipping
         occTri& T = m_pTris[it->id];
-        u32 next = _frame + ::Random.randI(3, 10);
+        // Reference mode: same skip window for the same triangle on the same frame,
+        // in the live [3, 10) range, without drawing the shared ::Random stream.
+        const u32 next = _frame + (reference ? hom_tri_skip_delay(it->id, T.center, _frame)
+                                             : static_cast<u32>(::Random.randI(3, 10)));
 
         // Test for good occluder - should be improved :)
         if (!(T.flags || (T.plane.classify(COP) > 0)))
@@ -307,9 +384,13 @@ BOOL CHOM::visible(vis_data& vis)
     const BOOL result = _visible(vis.box, m_xform_01);
     Device.Statistic->RenderCALC_HOM.End();
 
+    // Reference mode: same retest delay for the same object bounds on the same frame,
+    // in the live [5 * 2, 5 * 5) range, without drawing the shared ::Random stream.
     if (result)
         // visible - delay next test
-        vis.hom_frame = frame_current + ::Random.randI(5 * 2, 5 * 5);
+        vis.hom_frame = frame_current + (ImmersionReplay::ReferenceActive()
+                                             ? hom_vis_retest_delay(vis, frame_current)
+                                             : static_cast<u32>(::Random.randI(5 * 2, 5 * 5)));
     else
         // hidden - schedule to next frame
         vis.hom_frame = frame_current;
