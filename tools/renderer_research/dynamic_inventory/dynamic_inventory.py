@@ -13,7 +13,12 @@ DYNMAT entry with finite words, a matching FNV-1a fingerprint, translations
 agreeing with the rounded DYNINV text, and the canonical affine last
 column.  ``--matrix-tolerances FILE`` additionally bounds pair differences
 in translation, basis, and LOD; identity, counts, geometry, material, pass,
-ranges, ordinals, and order stay exact.
+ranges, ordinals, and order stay exact.  ``--object-tolerances FILE`` is the
+strict per-object variant: it maps individual gameplay object ids to the
+same three-key bounds and is mutually exclusive with
+``--matrix-tolerances``.  Objects listed in that file may differ only within
+their own bounds; every object absent from the file (including when the
+file is an empty map) must match bit-exactly in matrix words and LOD bits.
 """
 import argparse
 import hashlib
@@ -40,6 +45,8 @@ BASIS_INDICES = (0, 1, 2, 4, 5, 6, 8, 9, 10)
 TRANSLATION_INDICES = (12, 13, 14)
 AFFINE_INDICES = (3, 7, 11, 15)
 AFFINE_WORDS = {3: 0x00000000, 7: 0x00000000, 11: 0x00000000, 15: 0x3F800000}
+DECIMAL_ID = re.compile(r'^(0|[1-9][0-9]*)$')
+EXACT_TOLERANCES = {'translation_m': 0.0, 'basis_abs': 0.0, 'lod_abs': 0.0}
 
 
 def digest(entries):
@@ -95,6 +102,86 @@ def validate_matrix_tolerances(value):
 def load_matrix_tolerances(path):
     with Path(path).open(encoding='utf-8') as stream_file:
         return validate_matrix_tolerances(json.load(stream_file))
+
+
+def _object_id(key):
+    """Normalize one object-tolerance key to an int gameplay object id."""
+    if isinstance(key, bool):
+        raise ValueError(f'object tolerance id {key!r} must be a decimal '
+                         'object id, not a boolean')
+    if isinstance(key, int):
+        value = key
+    elif isinstance(key, str) and DECIMAL_ID.match(key):
+        value = int(key)
+    else:
+        raise ValueError(f'object tolerance id {key!r} must be a canonical '
+                         'decimal object id string (no sign, leading zeros, '
+                         'fraction, or whitespace)')
+    if value < 0 or value > MAX_U32:
+        raise ValueError(f'object tolerance id {key!r} is outside the '
+                         'uint32 object id range')
+    if value == UNKNOWN_U32:
+        raise ValueError(f'object tolerance id {key!r} is the unknown '
+                         'sentinel, not a gameplay object id')
+    return value
+
+
+def validate_object_tolerances(value):
+    """Validate a flat {object id: three-key tolerances} mapping.
+
+    Accepts canonical decimal string keys (the JSON form) or int keys
+    (the Python form) and returns {int id: validated tolerances}.  An
+    empty mapping is valid and means every object must match bit-exactly.
+    """
+    if not isinstance(value, dict):
+        raise ValueError('object tolerances must be a JSON object mapping '
+                         'decimal object id strings to tolerance objects')
+    out = {}
+    for key, item in value.items():
+        object_id = _object_id(key)
+        if object_id in out:
+            raise ValueError(f'duplicate object tolerance id {object_id}')
+        try:
+            out[object_id] = validate_matrix_tolerances(item)
+        except ValueError as error:
+            raise ValueError(
+                f'object tolerances for object {object_id}: {error}') from None
+    return out
+
+
+def _object_tolerances_json(text):
+    def no_duplicates(pairs):
+        out = {}
+        for key, item in pairs:
+            if key in out:
+                raise ValueError(
+                    f'object tolerances JSON has duplicate key {key!r}')
+            out[key] = item
+        return out
+
+    def reject_constant(token):
+        raise ValueError(f'object tolerances JSON has invalid constant '
+                         f'{token!r}; NaN and Infinity are not allowed')
+
+    return json.loads(text, object_pairs_hook=no_duplicates,
+                      parse_constant=reject_constant)
+
+
+def load_object_tolerances(path):
+    try:
+        with Path(path).open(encoding='utf-8') as stream_file:
+            value = _object_tolerances_json(stream_file.read())
+    except json.JSONDecodeError as error:
+        raise ValueError(f'object tolerances {path}: invalid JSON '
+                         f'({error})') from None
+    except UnicodeError as error:
+        raise ValueError(f'object tolerances {path}: {error}') from None
+    return validate_object_tolerances(value)
+
+
+def _object_tolerances_report(object_tolerances):
+    return {str(key): dict(object_tolerances[key])
+            for key in sorted(object_tolerances)}
 
 
 def num(token, line_no):
@@ -591,9 +678,16 @@ def section(records_list):
     }
 
 
-def analyze(lines, require_matrices=False, matrix_tolerances=None):
+def analyze(lines, require_matrices=False, matrix_tolerances=None,
+            object_tolerances=None):
+    if matrix_tolerances is not None and object_tolerances is not None:
+        raise ValueError('--matrix-tolerances and --object-tolerances are '
+                         'mutually exclusive')
     if matrix_tolerances is not None:
         matrix_tolerances = validate_matrix_tolerances(matrix_tolerances)
+        require_matrices = True
+    if object_tolerances is not None:
+        object_tolerances = validate_object_tolerances(object_tolerances)
         require_matrices = True
     lines = list(lines)
     rows_all = list(records(lines))
@@ -644,7 +738,7 @@ def analyze(lines, require_matrices=False, matrix_tolerances=None):
     if require_matrices:
         mat_draw, mat_cast = parse_dynmat(lines)
         validate_matrices(dyn_draw, dyn_cast, mat_draw, mat_cast)
-    if matrix_tolerances is not None:
+    if matrix_tolerances is not None or object_tolerances is not None:
         require_full_evidence(dyn_draw, dyn_cast)
 
     draw_sections = {}
@@ -677,6 +771,9 @@ def analyze(lines, require_matrices=False, matrix_tolerances=None):
         }
         if matrix_tolerances is not None:
             result['matrix_tolerances'] = dict(matrix_tolerances)
+        if object_tolerances is not None:
+            result['object_tolerances'] = _object_tolerances_report(
+                object_tolerances)
     return result
 
 
@@ -690,13 +787,26 @@ def _slot_key(entry, kind):
     return ('cast', entry['view'], entry['cascade'])
 
 
-def compare_matrices(left, right, matrix_tolerances):
+def compare_matrices(left, right, matrix_tolerances=None,
+                     object_tolerances=None):
     """Bounded numeric comparison of strict per-entry matrices.
 
     Returns a report with full maxima, the count of entries exceeding a
     tolerance, and per-slot worst entries (by ordinal and gameplay object).
+    With ``object_tolerances`` each listed object is bounded by its own
+    tolerances and every absent object must match bit-exactly (matrix
+    words and LOD bits); violations are recorded per object with maxima.
     """
-    tolerances = validate_matrix_tolerances(matrix_tolerances)
+    if matrix_tolerances is not None and object_tolerances is not None:
+        raise ValueError('--matrix-tolerances and --object-tolerances are '
+                         'mutually exclusive')
+    if matrix_tolerances is None and object_tolerances is None:
+        raise ValueError('matrix comparison requires --matrix-tolerances '
+                         'or --object-tolerances')
+    tolerances = validate_matrix_tolerances(matrix_tolerances) \
+        if matrix_tolerances is not None else None
+    per_object = validate_object_tolerances(object_tolerances) \
+        if object_tolerances is not None else None
     left_mats = left.get('matrices')
     right_mats = right.get('matrices')
     if left_mats is None or right_mats is None:
@@ -708,6 +818,8 @@ def compare_matrices(left, right, matrix_tolerances):
     any_difference = 0
     affine_differences = 0
     misaligned = False
+    violations = []
+    violations_by_object = {}
 
     def slot_for(key, kind, view, cascade):
         if key not in slots:
@@ -745,8 +857,26 @@ def compare_matrices(left, right, matrix_tolerances):
             }
             differs = (a['words'] != b['words']
                        or a['lodBits'] != b['lodBits'])
-            exceeds = any(metrics[k] > tolerances[k]
-                          for k in MATRIX_TOLERANCE_KEYS)
+            if per_object is not None:
+                object_id = a.get('object')
+                if isinstance(object_id, bool) or object_id == 'unknown' \
+                        or object_id == UNKNOWN_U32:
+                    raise ValueError('object tolerances require a known '
+                                     'gameplay object id for every entry; '
+                                     f'got {object_id!r} at '
+                                     f'{slot["slot"]} ordinal {a["ordinal"]}')
+                if object_id in per_object:
+                    effective = per_object[object_id]
+                    bit_exact = False
+                else:
+                    effective = EXACT_TOLERANCES
+                    bit_exact = True
+            else:
+                effective = tolerances
+                bit_exact = False
+            exceeded_metrics = [k for k in MATRIX_TOLERANCE_KEYS
+                                if metrics[k] > effective[k]]
+            exceeds = bool(exceeded_metrics) or (bit_exact and differs)
             affine_differs = any(a['words'][i] != b['words'][i]
                                  for i in AFFINE_INDICES)
             if differs:
@@ -755,6 +885,26 @@ def compare_matrices(left, right, matrix_tolerances):
             if exceeds:
                 exceeding += 1
                 slot['differing_entries'] += 1
+                record = {
+                    'slot': slot['slot'], 'kind': kind, 'view': a['view'],
+                    'cascade': a.get('cascade'), 'ordinal': a['ordinal'],
+                    'object': a.get('object'), 'metrics': dict(metrics),
+                    'tolerances': dict(effective),
+                    'exceeds': exceeded_metrics,
+                    'bit_exact': bit_exact,
+                }
+                violations.append(record)
+                by_object = violations_by_object.setdefault(
+                    a.get('object'), {
+                        'object': a.get('object'), 'count': 0,
+                        'maxima': {k: 0.0 for k in MATRIX_TOLERANCE_KEYS},
+                        'entries': [],
+                    })
+                by_object['count'] += 1
+                for metric, value in metrics.items():
+                    if value > by_object['maxima'][metric]:
+                        by_object['maxima'][metric] = value
+                by_object['entries'].append(record)
             if affine_differs:
                 affine_differences += 1
             for metric, value in metrics.items():
@@ -779,8 +929,9 @@ def compare_matrices(left, right, matrix_tolerances):
                      'object': slot['worst'][metric]['object']}
             for metric in MATRIX_TOLERANCE_KEYS}
         per_slot.append(slot)
-    return {
-        'tolerances': tolerances,
+    report = {
+        'tolerances': tolerances if per_object is None
+        else _object_tolerances_report(per_object),
         'maxima': overall,
         'differing_entry_count': exceeding,
         'entries_with_any_difference': any_difference,
@@ -788,19 +939,34 @@ def compare_matrices(left, right, matrix_tolerances):
         'exceeds_tolerances': exceeding > 0,
         'misaligned': misaligned,
         'per_slot': per_slot,
+        'violations': violations,
+        'violations_by_object': [
+            violations_by_object[key] for key in sorted(
+                violations_by_object,
+                key=lambda item: (0, item, '') if isinstance(item, int)
+                and not isinstance(item, bool) else (1, 0, str(item)))],
     }
+    if per_object is not None:
+        report['object_tolerances'] = _object_tolerances_report(per_object)
+    return report
 
 
-def compare(left, right, matrix_tolerances=None):
+def compare(left, right, matrix_tolerances=None, object_tolerances=None):
+    if matrix_tolerances is not None and object_tolerances is not None:
+        raise ValueError('--matrix-tolerances and --object-tolerances are '
+                         'mutually exclusive')
     if matrix_tolerances is not None:
         matrix_tolerances = validate_matrix_tolerances(matrix_tolerances)
+    per_object = validate_object_tolerances(object_tolerances) \
+        if object_tolerances is not None else None
     diffs = []
     if left.get('frame') != right.get('frame'):
         diffs.append('frame differs')
     # With matrix tolerances the numeric transform fields are judged by the
     # bounded matrix comparison below, not by exact transform digests.
     # Identity, counts, unknowns, order, and every non-numeric field stay exact.
-    keys = ('count', 'identity_sha256') if matrix_tolerances is not None \
+    bounded = matrix_tolerances is not None or per_object is not None
+    keys = ('count', 'identity_sha256') if bounded \
         else ('count', 'identity_sha256', 'transform_sha256')
     for name in ('draw', 'cast'):
         for key in keys:
@@ -818,23 +984,40 @@ def compare(left, right, matrix_tolerances=None):
                 diffs.append(f"cast {a['view']} {a['cascade']} {key} differs")
     if left.get('castmiss') != right.get('castmiss'):
         diffs.append('castmiss counts differ')
-    if matrix_tolerances is not None:
+    if bounded:
         if left.get('matrices') is None or right.get('matrices') is None:
             diffs.append('matrix tolerances require matrices in both logs')
         else:
-            report = compare_matrices(left, right, matrix_tolerances)
+            report = compare_matrices(left, right, matrix_tolerances,
+                                      object_tolerances=per_object)
             if report['misaligned']:
                 diffs.append('matrix entries do not align in order, ordinal, '
                              'or object')
             if report['affine_difference_count']:
                 diffs.append('matrix affine last column [3,7,11,15] differs '
                              f"in {report['affine_difference_count']} entries")
-            for key in MATRIX_TOLERANCE_KEYS:
-                if report['maxima'][key] > matrix_tolerances[key]:
+            if per_object is not None:
+                for violation in report['violations']:
+                    details = ', '.join(
+                        f'{key} {violation["metrics"][key]!r} exceeds '
+                        f'tolerance {violation["tolerances"][key]!r}'
+                        for key in violation['exceeds'])
+                    if violation['bit_exact']:
+                        details = (details + ', ' if details else '') \
+                            + 'bit-exact matrix/LOD bits differ'
                     diffs.append(
-                        f'matrix {key} maximum {report["maxima"][key]!r} exceeds '
-                        f'tolerance {matrix_tolerances[key]!r} '
-                        f'({report["differing_entry_count"]} differing entries)')
+                        f'matrix object {violation["object"]} '
+                        f'{violation["slot"]} ordinal '
+                        f'{violation["ordinal"]} exceeds tolerance '
+                        f'({details})')
+            else:
+                for key in MATRIX_TOLERANCE_KEYS:
+                    if report['maxima'][key] > matrix_tolerances[key]:
+                        diffs.append(
+                            f'matrix {key} maximum {report["maxima"][key]!r} '
+                            f'exceeds tolerance {matrix_tolerances[key]!r} '
+                            f'({report["differing_entry_count"]} differing '
+                            'entries)')
     return diffs
 
 
@@ -852,25 +1035,41 @@ def main(argv=None):
                         help='JSON file with translation_m, basis_abs, lod_abs; '
                              'implies --require-matrices and bounds pair '
                              'numeric differences instead of exact matching')
+    parser.add_argument('--object-tolerances', type=Path, default=None,
+                        help='JSON file mapping decimal object ids to '
+                             'translation_m/basis_abs/lod_abs bounds; mutually '
+                             'exclusive with --matrix-tolerances, implies '
+                             '--require-matrices, and requires bit-exact '
+                             'matrices for objects absent from the file')
     args = parser.parse_args(argv)
     try:
+        if args.matrix_tolerances is not None \
+                and args.object_tolerances is not None:
+            raise ValueError('--matrix-tolerances and --object-tolerances '
+                             'are mutually exclusive')
         tolerances = load_matrix_tolerances(args.matrix_tolerances) \
             if args.matrix_tolerances is not None else None
+        object_tolerances = load_object_tolerances(args.object_tolerances) \
+            if args.object_tolerances is not None else None
         with args.log.open(encoding='utf-8') as stream_file:
             result = analyze(stream_file, require_matrices=args.require_matrices,
-                             matrix_tolerances=tolerances)
+                             matrix_tolerances=tolerances,
+                             object_tolerances=object_tolerances)
         report = result
         if args.pair is not None:
             with args.pair.open(encoding='utf-8') as stream_file:
                 other = analyze(stream_file,
                                 require_matrices=args.require_matrices,
-                                matrix_tolerances=tolerances)
-            diffs = compare(result, other, matrix_tolerances=tolerances)
+                                matrix_tolerances=tolerances,
+                                object_tolerances=object_tolerances)
+            diffs = compare(result, other, matrix_tolerances=tolerances,
+                            object_tolerances=object_tolerances)
             report = {'match': not diffs, 'differences': diffs,
                       'first': result, 'second': other}
-            if tolerances is not None:
+            if tolerances is not None or object_tolerances is not None:
                 report['matrix_comparison'] = compare_matrices(
-                    result, other, tolerances)
+                    result, other, tolerances,
+                    object_tolerances=object_tolerances)
     except (OSError, UnicodeError, ValueError) as error:
         print(f'error: {error}', file=sys.stderr)
         return 1
