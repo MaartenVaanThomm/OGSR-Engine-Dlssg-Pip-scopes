@@ -82,6 +82,7 @@ In PR #8, rounds 6 and 7 re-tuned from feel feedback without this step. The tuni
 
 ## Pull request hygiene
 
+- **PR builds for testers.** Each pull request from a branch of this repository gets its engine archives on Google Drive, linked in a bot comment; see [PR_BUILD_UPLOADS.md](PR_BUILD_UPLOADS.md).
 - **Keep the description current.** When later rounds change what the pull request does, update the description, or put a pinned summary comment at the top of it and link it. PR #8's description still described the original version after four rounds, and readers had to piece the current state together from comments.
 - **Disclose the AI models used.** Each fix-round comment has a table of the models and their roles: reviewers whose findings led to changes, implementers, re-checkers and the coordinator.
 - **Commit trailers name the model that wrote the code.** A coordinator that rewrites history (rebase, amend) keeps the original author's trailer and does not add its own to commits it didn't write.
