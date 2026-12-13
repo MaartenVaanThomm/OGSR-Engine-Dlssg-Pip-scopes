@@ -1351,7 +1351,11 @@ void pec_update_view()
         const float pk = (rest_d > EPS_S && rest_ok) ? (dist / rest_d - 1.f) * relief / clampr(ps_r_3dss_pip_pupil_depth, 0.02f, 2.f) : 0.f;
         const float plose = clampr(ps_r_3dss_pip_pupil_lose, 0.2f, 5.f), pring = clampr(ps_r_3dss_pip_pupil_ring, 0.f, 2.f);
         const float psoft = clampr(ps_r_3dss_pip_pupil_soft, 0.05f, 2.f);
-        const float pblur = clampr(ps_r_3dss_pip_pupil_blur, 0.f, 0.3f) * _min(_abs(pk) + 0.25f * _sqrt(pex * pex + pey * pey), 1.f);
+        // defocus: r_3dss_pip_pupil_blur_move = how much an eye offset (a move while aiming) blurs, _blur_depth = how much
+        // a wrong eye distance (the aim-in) blurs; 0.5 / 0.5 = Lunety_zrenica
+        const float bm = clampr(ps_r_3dss_pip_pupil_blur_move, 0.f, 3.f) * _sqrt(pex * pex + pey * pey);
+        const float bd = clampr(ps_r_3dss_pip_pupil_blur_depth, 0.f, 3.f) * pk;
+        const float pblur = clampr(ps_r_3dss_pip_pupil_blur, 0.f, 0.3f) * _min(_sqrt(bm * bm + bd * bd), 1.f);
         const float gain = clampr(ps_r_3dss_pip_pupil_shift, 0.f, 8.f);
 
         V.pupil_ok = true;

@@ -56,6 +56,8 @@ extern float ps_r_3dss_pip_pupil_depth; // [PiP okular v13] tolerancja odleglosc
 extern float ps_r_3dss_pip_pupil_ring; // [PiP okular v13] paralaksa konca tuby
 extern float ps_r_3dss_pip_pupil_lose; // [PiP okular v13] zejscie oka, przy ktorym znika caly obraz
 extern float ps_r_3dss_pip_pupil_soft; // [PiP okular v13] szerokosc miekkiego gradientu
+extern float ps_r_3dss_pip_pupil_blur_move; // [PiP okular v13] rozmycie od ruchu przy celowaniu
+extern float ps_r_3dss_pip_pupil_blur_depth; // [PiP okular v13] rozmycie od zlej odleglosci oka
 extern float ps_r_3dss_pip_pupil_blur; // [PiP okular v13] rozostrzenie [R]
 extern float ps_r_3dss_pip_pupil_close_near; // [PiP okular v12] oko za blisko: przy jakim ulamku odleglosci tunel sie zamyka
 extern float ps_r_3dss_pip_pupil_close_far; // [PiP okular v12] oko za daleko: przy jakim ulamku odleglosci tunel sie zamyka

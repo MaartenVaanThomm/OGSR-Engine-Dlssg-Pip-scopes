@@ -86,13 +86,15 @@ PSO and SUSAT lenses only. The shadow works like looking into a tube: the image 
 | `r_3dss_pip_pupil_ring` | 0 to 2 | 0.3 | Exit-pupil model: far tube end in parallax, glass radii per exit-pupil radius of eye offset; a sharp crescent (`r_3dss_pip_pupil_edge` wide) on the side opposite the eye; 0 = none |
 | `r_3dss_pip_pupil_soft` | 0.05 to 2 | 0.5 | Exit-pupil model: width of the soft gradient on the eye's side, in glass radii (the field circle moves half the eye offset away from the eye) |
 | `r_3dss_pip_pupil_lose` | 0.2 to 5 | 1.2 | Exit-pupil model: eye offset in exit-pupil radii at which the whole image is gone (from half of it on); below, only the sides react |
-| `r_3dss_pip_pupil_blur` | 0 to 0.3 | 0.06 | Exit-pupil model: defocus blur radius in glass radii, mostly from a wrong eye distance (8 taps, flat centre only, eased in); 0 = sharp |
+| `r_3dss_pip_pupil_blur` | 0 to 0.3 | 0.06 | Exit-pupil model: largest defocus blur radius in glass radii (8 taps, flat centre only, eased in); 0 = sharp. How much of it: √((blur_move × eye offset)² + (blur_depth × axial term)²), up to 1 |
+| `r_3dss_pip_pupil_blur_move` | 0 to 3 | 0.5 | Exit-pupil model: how much an eye offset (a move while aiming) blurs the image; higher = a smaller move loses focus; 0 = moves keep focus |
+| `r_3dss_pip_pupil_blur_depth` | 0 to 3 | 0.5 | Exit-pupil model: how much a wrong eye distance (the aim-in) blurs the image |
 | `r_3dss_pip_pupil_close_near` | 0.02 to 1 | 0.12 | Closing tunnel, eye nearer than in the aim pose: the change at which the glass is fully dark (0.12 = 12% nearer) |
 | `r_3dss_pip_pupil_close_far` | 0.05 to 3 | 1 | Closing tunnel, eye farther than in the aim pose: the change at which the glass is fully dark (1 = twice as far; a third farther leaves ~0.44 of the field) |
 | `r_3dss_pip_pupil_info` | | | Prints dark share of the glass and image shift (now and peak), eye offset from the axis, eye distance, aim-pose distance (from geometry) and field radius |
 | `r_3dss_pip_pupil_log` | 0 or 1 | 0 | 1 = one log line per frame for 1.5 s from the first PiP frame of an aim and 0.6 s after each shot through the scope: time, aim factor, image shift, eye offset, eye distance / aim-pose distance, field radius, dark share; `STRZAL` marks a shot |
 
-Sources: `ogsr_engine/Layers/xrRender/xrRender_console.cpp:113-126` (values), `:1033-1047` (commands); `pec_update_view` in `ogsr_engine/Layers/xrRender/SkeletonX.cpp:1249` (pupil block from :1284). The PiP image (and with it the shadow) starts at `r_3dss_pip_lens_ramp` of the raise-to-eye motion, so a lower value shows more of the approach.
+Sources: `ogsr_engine/Layers/xrRender/xrRender_console.cpp:113-128` (values), `:1035-1051` (commands); `pec_update_view` in `ogsr_engine/Layers/xrRender/SkeletonX.cpp:1249` (pupil block from :1284). The PiP image (and with it the shadow) starts at `r_3dss_pip_lens_ramp` of the raise-to-eye motion, so a lower value shows more of the approach.
 
 ### Per-weapon settings
 
