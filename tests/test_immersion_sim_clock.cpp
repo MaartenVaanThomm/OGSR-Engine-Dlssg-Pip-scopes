@@ -130,3 +130,84 @@ TEST(ImmersionSimClock, ScriptFixedDtDrivesTheClock)
     CHECK_EQ(s.deltaMs, 20u);
     CHECK_NEAR(s.deltaSec, 0.02, 1e-7);
 }
+
+// Reference mode: the timeline starts at a constant, never at a raw reading, so two runs that loaded for different
+// wall times show the same values from the first frame (N0 A/A pair: dev_time_ms 11590 vs 8423 before this).
+TEST(ImmersionSimClock, ReferenceStartIgnoresTheRawClock)
+{
+    Clock a, b;
+    a.StartAt(ReferenceBaseMs, ReferenceDt);
+    b.StartAt(ReferenceBaseMs, ReferenceDt);
+    for (unsigned i = 1; i <= 500; ++i)
+    {
+        const Sample sa = a.Tick();
+        const Sample sb = b.Tick();
+        CHECK_EQ(sa.valueMs, ReferenceBaseMs + i * 10u);
+        CHECK_EQ(sa.valueMs, sb.valueMs);
+        CHECK_EQ(sa.deltaMs, 10u);
+    }
+    // Held frames (menu, paused) leave the base untouched.
+    Clock c;
+    c.StartAt(ReferenceBaseMs, ReferenceDt);
+    CHECK_EQ(c.Hold().valueMs, ReferenceBaseMs);
+    CHECK_EQ(c.Hold().deltaMs, 0u);
+    CHECK_EQ(c.Tick().valueMs, ReferenceBaseMs + 10u);
+}
+
+TEST(ImmersionSimClock, ReferenceClockContinuesMonotonicallyAfterTheRun)
+{
+    Clock clock;
+    clock.StartAt(ReferenceBaseMs, ReferenceDt);
+    Sample last;
+    for (int i = 0; i < 2211; ++i)
+        last = clock.Tick();
+    const std::uint32_t raw = 31000; // real elapsed time, ahead of the simulated clock
+    clock.Stop(raw);
+    CHECK(clock.mode() == Clock::Mode::Continued);
+    CHECK_EQ(clock.Adjust(raw), last.valueMs);
+    CHECK_EQ(clock.Adjust(raw + 16), last.valueMs + 16u);
+}
+
+TEST(ImmersionSimClock, ReferenceStepIsExactlyTenMilliseconds)
+{
+    CHECK(IsReferenceStep(0.01));
+    CHECK(IsReferenceStep(10.0 / 1000.0));
+    CHECK(!IsReferenceStep(0.02));
+    CHECK(!IsReferenceStep(1.0 / 60.0));
+    CHECK(!IsReferenceStep(0.0));
+    CHECK_EQ(SettleFrames(3000, ReferenceDt), 300u);
+}
+
+TEST(ImmersionSimClock, LaunchParsingIsExactAndReferenceNeedsSimAndReplay)
+{
+    using Args = std::vector<std::string_view>;
+    const auto none = ParseLaunch(Args{"-nodlssg", "-start", "server(test/single/alife/load)"});
+    CHECK(!none.sim && !none.reference && !none.replay);
+    CHECK(!none.referenceReady());
+    CHECK(none.referenceProblem() == nullptr);
+
+    const auto sim = ParseLaunch(Args{"-immersion_sim", "-immersion_replay", "a.imr"});
+    CHECK(sim.sim && sim.replay && !sim.reference);
+    CHECK(!sim.referenceReady()); // plain -immersion_sim keeps the late, wall-clock-anchored start
+    CHECK(sim.referenceProblem() == nullptr);
+
+    const auto ok = ParseLaunch(Args{"-immersion_sim", "-immersion_reference", "-immersion_replay", "a.imr"});
+    CHECK(ok.referenceReady());
+    CHECK(ok.referenceProblem() == nullptr);
+
+    const auto noSim = ParseLaunch(Args{"-immersion_reference", "-immersion_replay", "a.imr"});
+    CHECK(!noSim.referenceReady());
+    CHECK(noSim.referenceProblem() != nullptr);
+
+    const auto noReplay = ParseLaunch(Args{"-immersion_sim", "-immersion_reference"});
+    CHECK(!noReplay.referenceReady());
+    CHECK(noReplay.referenceProblem() != nullptr);
+
+    // Exact and case-sensitive, like the engine flags.
+    const auto near = ParseLaunch(Args{"-Immersion_Reference", "-immersion_reference2", "immersion_sim"});
+    CHECK(!near.sim && !near.reference && !near.replay);
+}
+
+static_assert(ReferenceCameraSeed != Seed && ReferenceLuaSeed != Seed && ReferenceLuaSeed != ReferenceCameraSeed,
+              "the reference RNG streams must differ");
+static_assert(ReferenceAlifeObjectBudget > 0u && ReferenceBaseMs > 0u, "reference constants");
