@@ -71,7 +71,6 @@ $userProfile = Join-Path $gamePath '_appdata_/user_ogsr.ltx'
 $logs = Join-Path $gamePath '_appdata_/logs'
 foreach ($p in @($engine, $profile, $userProfile, $logs)) { NoLinks $p }
 if ((Inside $exePath $gamePath) -or (Inside $exePath $outputPath)) { throw 'Executable must be outside game and output.' }
-if (Get-Process -Name 'xrEngine' -ErrorAction SilentlyContinue) { throw 'An xrEngine process is already running.' }
 $inputs = [ordered]@{}
 foreach ($p in @($exePath, $profile)) { $inputs[$p] = Hash $p }
 $exeHash = $inputs[$exePath]; $profileHash = $inputs[$profile]
@@ -100,77 +99,50 @@ $hadPixels = $false
 $oldPixels = $null
 if (Test-Path Env:OGSR_R5_PIXELS) { $hadPixels = $true; $oldPixels = $env:OGSR_R5_PIXELS }
 
-& $Lock -Owner "OGSR yard / $Mode" -WaitSeconds 600 -Run {
-    $originalEngine = [IO.File]::ReadAllBytes($engine)
-    $originalProfile = [IO.File]::ReadAllBytes($userProfile)
-    try {
-        foreach ($id in $ids) {
-            AssertInputs
-            if (Get-Process -Name 'xrEngine' -ErrorAction SilentlyContinue) { throw 'Renderer busy' }
-            $runDir = Join-Path $outputPath $id
-            if (Test-Path -LiteralPath $runDir) { throw "$id output already exists." }
-            [IO.Directory]::CreateDirectory($runDir) | Out-Null
-            $pixelsPrefix = Join-Path $runDir 'image'
-            $beforeLogs = @()
+foreach ($id in $ids) {
+    AssertInputs
+    $runDir = Join-Path $outputPath $id
+    if (Test-Path -LiteralPath $runDir) { throw "Duplicate run $id" }
+    [IO.Directory]::CreateDirectory($runDir) | Out-Null
+    $pixelsPrefix = Join-Path $runDir 'image'
+    $result = & $Lock -Owner "OGSR yard / $Mode / $id" -WaitSeconds 600 -Run {
+        if (Get-Process xrEngine,visibility11,visibility12,frozen11,frozen12 -ErrorAction SilentlyContinue) { throw 'Renderer busy' }
+        $originalEngine = [IO.File]::ReadAllBytes($engine)
+        $originalProfile = [IO.File]::ReadAllBytes($userProfile)
+        try {
+            Copy-Item -LiteralPath $exePath -Destination $engine -Force
+            Copy-Item -LiteralPath $profile -Destination $userProfile -Force
+            if ((Hash $engine) -ne $exeHash -or (Hash $userProfile) -ne $profileHash) { throw 'Installed executable or profile mismatch.' }
+            $env:OGSR_R5_PIXELS = if ($Mode -eq 'test') { $pixelsPrefix } else { $null }
+            $beforeLogs = Names $logs 'xray*.log'
             $started = [DateTimeOffset]::Now
-            $ended = $started
-            $process = $null
-            try {
-                Copy-Item -LiteralPath $exePath -Destination $engine -Force
-                Copy-Item -LiteralPath $profile -Destination $userProfile -Force
-                if ((Hash $engine) -ne $exeHash -or (Hash $userProfile) -ne $profileHash) { throw 'Installed executable or profile mismatch.' }
-                if ($Mode -eq 'test') {
-                    $env:OGSR_R5_PIXELS = $pixelsPrefix
-                } elseif ($hadPixels) {
-                    Remove-Item Env:OGSR_R5_PIXELS -ErrorAction SilentlyContinue
-                }
-                $beforeLogs = Names $logs 'xray*.log'
-                $started = [DateTimeOffset]::Now; $ended = $started
-                $process = Start-Process -FilePath $engine -ArgumentList (Arguments $id) -WorkingDirectory (Join-Path $gamePath 'bin_x64') -WindowStyle Hidden -PassThru
-                $exited = $process.WaitForExit(90000)
-                $ended = [DateTimeOffset]::Now
-                if (-not $exited) {
-                    try { $process.Kill() } catch { }
-                    $process.WaitForExit(10000) | Out-Null
-                    throw "$id timed out after 90s."
-                }
-                if ($process.ExitCode -ne 0) { throw "$id exited with code $($process.ExitCode)." }
-                if ((Hash $engine) -ne $exeHash) { throw "$id executable changed." }
-                AssertInputs
-                $newLogs = @(Get-ChildItem -LiteralPath $logs -File -Filter 'xray*.log' | Where-Object { $_.Name -notin $beforeLogs })
-                if ($newLogs.Count -ne 1) { throw "$id did not produce exactly one new log." }
-                NoLinks $newLogs[0].FullName
-                Copy-Item -LiteralPath $newLogs[0].FullName -Destination (Join-Path $runDir 'game.log')
-                $logHash = Hash (Join-Path $runDir 'game.log')
-                if (-not (Select-String -LiteralPath (Join-Path $runDir 'game.log') -Pattern 'R5YARD.*end.*frames=360')) { throw "$id missing R5YARD end frames=360." }
-                if ($Mode -eq 'test') {
-                    foreach ($frame in @('40', '120', '220')) {
-                        if (-not (Test-Path -LiteralPath "$pixelsPrefix.$frame.rgba" -PathType Leaf)) { throw "$id missing image.$frame.rgba." }
-                    }
-                }
-                $meta = [ordered]@{ id = $id; revision = $rev; exe_sha256 = $exeHash; profile_sha256 = $profileHash; log_sha256 = $logHash; started = $started.ToString('o'); ended = $ended.ToString('o'); exit = 0; args = (Arguments $id) }
-                $meta | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $runDir 'run.json') -Encoding utf8NoBOM
-            } catch {
-                $failure = $_.Exception.Message
-                try {
-                    $stray = @(Get-ChildItem -LiteralPath $logs -File -Filter 'xray*.log' | Where-Object { $_.Name -notin $beforeLogs })
-                    if ($stray.Count -ge 1 -and -not (Test-Path -LiteralPath (Join-Path $runDir 'game.log'))) {
-                        Copy-Item -LiteralPath $stray[0].FullName -Destination (Join-Path $runDir 'game.log') -ErrorAction SilentlyContinue
-                    }
-                } catch { }
-                $logHash = $null
-                if (Test-Path -LiteralPath (Join-Path $runDir 'game.log')) { $logHash = Hash (Join-Path $runDir 'game.log') }
-                $exitCode = 1
-                try { if ($process -and $process.HasExited) { $exitCode = $process.ExitCode } } catch { }
-                $meta = [ordered]@{ id = $id; revision = $rev; exe_sha256 = $exeHash; profile_sha256 = $profileHash; log_sha256 = $logHash; started = $started.ToString('o'); ended = $ended.ToString('o'); exit = $exitCode; args = (Arguments $id) }
-                $meta | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $runDir 'run.json') -Encoding utf8NoBOM
-                throw "$id failed: $failure"
-            } finally {
-                try { [IO.File]::WriteAllBytes($engine, $originalEngine) } finally { [IO.File]::WriteAllBytes($userProfile, $originalProfile) }
+            $process = Start-Process -FilePath $engine -ArgumentList (Arguments $id) -WorkingDirectory (Join-Path $gamePath 'bin_x64') -WindowStyle Hidden -PassThru
+            if (-not $process.WaitForExit(90000)) {
+                $process.Kill($true)
+                $process.WaitForExit()
             }
+            [pscustomobject]@{code=$process.ExitCode;start=$started;end=[DateTimeOffset]::Now;before=$beforeLogs}
+        } finally {
+            if ($hadPixels) { $env:OGSR_R5_PIXELS = $oldPixels } else { $env:OGSR_R5_PIXELS = $null }
+            try { [IO.File]::WriteAllBytes($engine, $originalEngine) }
+            finally { [IO.File]::WriteAllBytes($userProfile, $originalProfile) }
         }
-    } finally {
-        try { [IO.File]::WriteAllBytes($engine, $originalEngine) } finally { [IO.File]::WriteAllBytes($userProfile, $originalProfile) }
-        if ($hadPixels) { $env:OGSR_R5_PIXELS = $oldPixels } else { Remove-Item Env:OGSR_R5_PIXELS -ErrorAction SilentlyContinue }
     }
+    $new = @(Get-ChildItem -LiteralPath $logs -File -Filter 'xray*.log' | Where-Object { $_.Name -notin $result.before })
+    if ($new.Count -ne 1) { throw "$id did not produce exactly one new log." }
+    NoLinks $new[0].FullName
+    $log = Join-Path $runDir 'game.log'
+    Copy-Item -LiteralPath $new[0].FullName -Destination $log
+    $meta = [ordered]@{id=$id;revision=$rev;exe_sha256=$exeHash;profile_sha256=$profileHash;log_sha256=(Hash $log);
+        started=$result.start.ToString('o');ended=$result.end.ToString('o');exit=$result.code;args=(Arguments $id)}
+    $meta | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $runDir 'run.json') -Encoding utf8NoBOM
+    if ($result.code -ne 0 -or -not (Select-String -LiteralPath $log -Pattern 'R5YARD end frames=360')) {
+        throw "$id failed (exit $($result.code)), inspect $log"
+    }
+    if ($Mode -eq 'test') {
+        foreach ($frame in 40,120,220) {
+            if (-not (Test-Path -LiteralPath "$pixelsPrefix.$frame.rgba" -PathType Leaf)) { throw "$id missing frame $frame" }
+        }
+    }
+    AssertInputs
 }

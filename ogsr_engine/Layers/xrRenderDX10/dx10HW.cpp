@@ -18,6 +18,14 @@
 #include "imgui/imgui_styles.hpp"
 
 #include <dxgi1_6.h>
+#include <d3d12.h>
+#include "r5_device.h"
+#include "r5_scene.h"
+#pragma comment(lib, "d3d12.lib")
+
+extern ENGINE_API int g_current_renderer;
+static bool usingR5() { return g_current_renderer == 5; }
+static unsigned long long nativePresents = 0;
 
 void fill_vid_mode_list(CHW* _hw);
 void free_vid_mode_list();
@@ -131,7 +139,7 @@ void CHW::CreateSwapChain2(HWND hw)
     IDXGIFactory2* pFactory2{};
     m_pAdapter->GetParent(IID_PPV_ARGS(&pFactory2));
 
-    if (m_dlssgBridge.InitDevice(m_pAdapter, pDevice, d3d_contexts_pool[CHW::IMM_CTX_ID]) &&
+    if (!usingR5() && m_dlssgBridge.InitDevice(m_pAdapter, pDevice, d3d_contexts_pool[CHW::IMM_CTX_ID]) &&
         m_dlssgBridge.CreateSwapChain(pFactory2, hw, desc, fullscreen_desc, &m_pSwapChain, &m_ChainDesc))
     {
         _RELEASE(pFactory2);
@@ -142,7 +150,8 @@ void CHW::CreateSwapChain2(HWND hw)
     m_dlssgBridge.Destroy();
 
     IDXGISwapChain1* swapchain{};
-    R_CHK(pFactory2->CreateSwapChainForHwnd(pDevice, hw, &desc, &fullscreen_desc, nullptr, &swapchain));
+    IUnknown* presenter = usingR5() ? static_cast<IUnknown*>(r5::queue()) : static_cast<IUnknown*>(pDevice);
+    R_CHK(pFactory2->CreateSwapChainForHwnd(presenter, hw, &desc, &fullscreen_desc, nullptr, &swapchain));
 
     _RELEASE(pFactory2);
 
@@ -185,6 +194,12 @@ void CHW::CreateDevice(HWND m_hWnd)
         D3D_FEATURE_LEVEL_11_0,
     };
 
+    if (usingR5())
+    {
+        nativePresents = 0;
+        R_CHK(r5::create(m_pAdapter, createDeviceFlags, &pDevice, &pContext, &FeatureLevel));
+    }
+    else
     R_CHK(D3D11CreateDevice(
         m_pAdapter
         , D3D_DRIVER_TYPE_UNKNOWN // Если мы выбираем конкретный адаптер, то мы обязаны использовать D3D_DRIVER_TYPE_UNKNOWN.
@@ -206,6 +221,9 @@ void CHW::CreateDevice(HWND m_hWnd)
     }
 
     CreateSwapChain2(m_hWnd);
+    Msg("R5START active=%s vendor=%04x device=%04x size=%ux%u feature=%x",
+        usingR5() ? "renderer_r5 d3d12 11on12" : "renderer_r4 d3d11",
+        Desc.VendorId, Desc.DeviceId, m_ChainDesc.BufferDesc.Width, m_ChainDesc.BufferDesc.Height, FeatureLevel);
 
     // Enforce 1-frame maximum queue depth on D3D11 device for minimum input latency
     // (only on the DLSS-G bridge path; native path keeps the engine default)
@@ -289,6 +307,7 @@ void CHW::CreateDevice(HWND m_hWnd)
 
 void CHW::DestroyDevice()
 {
+    r5::resetYard11();
     ImGui_ImplDX11_Shutdown();
 
     //	Destroy state managers
@@ -297,6 +316,20 @@ void CHW::DestroyDevice()
     BSManager.ClearStateArray();
     SSManager.ClearStateArray();
 
+    if (usingR5())
+    {
+        R_CHK(r5::drain());
+        UINT errors = 0, warnings = 0;
+        const auto diagnostics = r5::debugStatus(errors, warnings);
+        R_CHK(diagnostics);
+        Msg("R5DEBUG enabled=%d errors=%u warnings=%u", int(diagnostics == S_OK), errors, warnings);
+        Msg("R5END retired=%llu", nativePresents);
+    }
+    if (m_frameLatencyWaitableObject)
+    {
+        CloseHandle(m_frameLatencyWaitableObject);
+        m_frameLatencyWaitableObject = nullptr;
+    }
     m_dlssgBridge.PreSwapChainRelease();
 
     _SHOW_REF("refCount:m_pSwapChain", m_pSwapChain);
@@ -326,6 +359,7 @@ void CHW::DestroyDevice()
     _RELEASE(pDevice);
 
     TracyD3D11Destroy(profiler_ctx);
+    if (usingR5()) r5::destroy();
 
     DestroyD3D();
 
@@ -402,8 +436,11 @@ void CHW::WaitOnSwapChain() const
     if (!m_frameLatencyWaitableObject)
         return;
 
-    while (WaitForSingleObject(m_frameLatencyWaitableObject, 0))
+    while (true)
     {
+        const DWORD status = WaitForSingleObject(m_frameLatencyWaitableObject, 0);
+        if (status == WAIT_OBJECT_0) break;
+        if (status != WAIT_TIMEOUT) FATAL("Frame latency wait failed %lu", GetLastError());
         // Issue X86 PAUSE or ARM YIELD instruction to reduce contention between
         // hyper-threads
         YieldProcessor();
@@ -674,6 +711,8 @@ HRESULT CHW::AcquireBackBufferSurface(ID3D11Texture2D** ppSurface)
     {
         return m_dlssgBridge.AcquireBackBufferD3D11(ppSurface);
     }
+    if (usingR5())
+        return r5::surface(m_ChainDesc.BufferDesc.Width, m_ChainDesc.BufferDesc.Height, ppSurface);
     return m_pSwapChain->GetBuffer(0, IID_PPV_ARGS(ppSurface));
 }
 
@@ -688,7 +727,17 @@ void CHW::PresentSwapChain(u32 syncInterval, u32 flags)
         return;
     }
 
-    m_pSwapChain->Present(syncInterval, flags);
+    if (usingR5())
+    {
+        IDXGISwapChain3* chain = nullptr;
+        R_CHK(m_pSwapChain->QueryInterface(IID_PPV_ARGS(&chain)));
+        const HRESULT result = r5::present(chain, syncInterval, flags);
+        chain->Release();
+        R_CHK(result);
+        if (++nativePresents == 1) Msg("R5PRESENT first d3d12");
+        return;
+    }
+    R_CHK(m_pSwapChain->Present(syncInterval, flags));
 }
 
 void CHW::ResizeSwapChainBuffers(u32 width, u32 height)
@@ -704,7 +753,13 @@ void CHW::ResizeSwapChainBuffers(u32 width, u32 height)
         return;
     }
 
-    CHK_DX(m_pSwapChain->ResizeBuffers(
+    r5::resetYard11();
+    if (usingR5())
+    {
+        R_CHK(r5::drain());
+        Msg("R5RESIZE %u %u", width, height);
+    }
+    R_CHK(m_pSwapChain->ResizeBuffers(
         m_ChainDesc.BufferCount,
         width,
         height,
@@ -713,4 +768,81 @@ void CHW::ResizeSwapChainBuffers(u32 width, u32 height)
 
     m_ChainDesc.BufferDesc.Width = width;
     m_ChainDesc.BufferDesc.Height = height;
+}
+
+//
+// Complete bounded scene. Keep engine startup, window events, reset,
+// pacing and shutdown, bypass the gameplay render graph in both arms.
+// The timestamps include presentation and use independent launch windows.
+//
+bool RunR5YardFrame()
+{
+    using namespace r5;
+    static const bool enabled = (configureYard(), yardActive);
+    if (!enabled) return false;
+    static LARGE_INTEGER frequency{}, stamp[361]{};
+    static UINT width = psCurrentVidMode[0], height = psCurrentVidMode[1];
+    static bool wasActive = true;
+    if (yardTest && yardBench) FATAL("Select either the yard test or the benchmark");
+    if (GetAsyncKeyState(VK_ESCAPE) & 0x8000) { PostQuitMessage(0); return true; }
+    if (wasActive != !!Device.b_is_Active)
+    {
+        wasActive = !!Device.b_is_Active;
+        Msg("R5YARD active=%d frame=%u", int(wasActive), yardFrame);
+    }
+    if (!Device.b_is_Active) { Sleep(5); return true; }
+    if (yardFrame == 0)
+    {
+        Msg("R5YARD begin api=%d width=%u height=%u test=%d bench=%d",
+            g_current_renderer, width, height, int(yardTest), int(yardBench));
+        QueryPerformanceFrequency(&frequency);
+        QueryPerformanceCounter(&stamp[0]);
+    }
+    // Exercise the real WM_ACTIVATE handlers without sending global keys
+    // or choosing an unrelated user's window as the alternate application.
+    if (yardTest && yardFrame == 200)
+    {
+        HWND other = CreateWindowExW(WS_EX_TOOLWINDOW, L"STATIC", L"R5 activation test",
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE, 40, 40, 300, 100, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+        R_ASSERT(other);
+        SetForegroundWindow(other);
+        const bool left = GetForegroundWindow() == other;
+        const bool paused = !Device.b_is_Active;
+        SetForegroundWindow(Device.m_hWnd);
+        DestroyWindow(other);
+        Msg("R5YARD focus left=%d paused=%d restored=%d", int(left), int(paused),
+            int(GetForegroundWindow() == Device.m_hWnd && Device.b_is_Active));
+    }
+    if (yardTest && (yardFrame == 80 || yardFrame == 160))
+    {
+        const bool small = yardFrame == 80;
+        psCurrentVidMode[0] = small ? 1280 : width;
+        psCurrentVidMode[1] = small ? 720 : height;
+        Device.Reset(false);
+        Msg("R5YARD reset frame=%u size=%ux%u", yardFrame, Device.dwWidth, Device.dwHeight);
+    }
+    prepareSample();
+    HW.WaitOnSwapChain();
+    if (!usingR5())
+    {
+        auto* ctx = HW.get_context(CHW::IMM_CTX_ID);
+        R_CHK(yard11(HW.pDevice, ctx, HW.m_pSwapChain, yardFrame % 600));
+        if (samplePath[0]) R_CHK(pixels11(HW.pDevice, ctx, HW.m_pSwapChain, samplePath));
+    }
+    HW.PresentSwapChain(0, DXGI_PRESENT_ALLOW_TEARING);
+    if (yardTest) Sleep(12);
+    if (!yardTest && !yardBench) { ++yardFrame; return true; }
+    QueryPerformanceCounter(&stamp[++yardFrame]);
+    if (yardFrame == 360)
+    {
+        if (yardBench)
+        {
+            Msg("R5YARD clock=%lld", frequency.QuadPart);
+            for (unsigned i = 0; i < 360; ++i)
+                Msg("R5YARD tick %u %lld", i, stamp[i+1].QuadPart - stamp[i].QuadPart);
+        }
+        Msg("R5YARD end frames=%u", yardFrame);
+        PostQuitMessage(0);
+    }
+    return true;
 }

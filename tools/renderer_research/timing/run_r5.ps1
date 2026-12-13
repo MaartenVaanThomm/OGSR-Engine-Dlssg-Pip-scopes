@@ -133,7 +133,12 @@ try {
                 if ((Hash $engine) -ne $expectedExe -or (Hash $userProfile) -ne $profileHash) { throw 'Installed executable or profile mismatch.' }
                 $beforeLogs = Names $logs 'xray*.log'; $beforeCsv = Names $replays '*.bench.csv'
                 $started = [DateTimeOffset]::Now
-                $process = Start-Process -FilePath $engine -ArgumentList (Arguments $id) -WorkingDirectory (Join-Path $gamePath 'bin_x64') -WindowStyle Hidden -PassThru -Wait
+                $process = Start-Process -FilePath $engine -ArgumentList (Arguments $id) -WorkingDirectory (Join-Path $gamePath 'bin_x64') -WindowStyle Hidden -PassThru
+                if (-not $process.WaitForExit(90000)) {
+                    $process.Kill($true)
+                    $process.WaitForExit()
+                    throw "$id timed out after 90 seconds."
+                }
                 $ended = [DateTimeOffset]::Now
                 if ($process.ExitCode -ne 0) { throw "$id exited with code $($process.ExitCode)." }
                 if ((Hash $engine) -ne $expectedExe) { throw "$id executable changed." }

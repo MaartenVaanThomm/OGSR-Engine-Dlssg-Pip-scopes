@@ -237,6 +237,10 @@ HRESULT ensure(ID3D12Device* device)
 
 // Records a fullscreen exact-copy blit of `input` into `output`.
 // See the file header for the state/ownership contract.
+extern bool yardActive;
+extern unsigned yardFrame;
+HRESULT yard12(ID3D12Device*, ID3D12GraphicsCommandList*, ID3D12Resource*, UINT, UINT);
+void resetYard12();
 HRESULT compose(ID3D12Device* device, ID3D12GraphicsCommandList* list, ID3D12Resource* input,
     ID3D12Resource* output, UINT index)
 {
@@ -246,6 +250,9 @@ HRESULT compose(ID3D12Device* device, ID3D12GraphicsCommandList* list, ID3D12Res
             return E_POINTER;
         if (index >= kSlots)
             return E_INVALIDARG;
+        // The yard owns every pixel. It consumes no R4 render target.
+        if (yardActive)
+            return yard12(device, list, output, index, yardFrame % 600);
         if (input == output)
             return E_INVALIDARG; // same subresource as SRV and RTV is undefined
 
@@ -320,6 +327,7 @@ HRESULT compose(ID3D12Device* device, ID3D12GraphicsCommandList* list, ID3D12Res
 // prior compose() call; never throws.
 void resetComposition()
 {
+    resetYard12();
     try
     {
         releaseCache();

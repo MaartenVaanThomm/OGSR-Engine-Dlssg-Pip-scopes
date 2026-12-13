@@ -12,8 +12,10 @@
 // recorded after each present.
 
 #include "r5_device.h"
+#include "r5_scene.h"
 
 #include <windows.h>
+#include <vector>
 
 #include <d3d11on12.h>
 #include <d3d12sdklayers.h> // ID3D12Debug / ID3D12InfoQueue (debug path only)
@@ -59,12 +61,18 @@ State g;
 // blocking wait primitive; present() calls it solely for allocator reuse.
 HRESULT WaitForValue(ID3D12Fence* fence, unsigned long long value, HANDLE event)
 {
-    if (fence->GetCompletedValue() >= value)
+    const auto first = fence->GetCompletedValue();
+    if (first == UINT64_MAX) return DXGI_ERROR_DEVICE_REMOVED;
+    if (first >= value)
         return S_OK;
     const HRESULT hr = fence->SetEventOnCompletion(value, event);
     if (FAILED(hr))
         return hr;
-    return WaitForSingleObject(event, INFINITE) == WAIT_OBJECT_0 ? S_OK : E_FAIL;
+    const DWORD status = WaitForSingleObject(event, 30000);
+    const auto completed = fence->GetCompletedValue();
+    if (completed == UINT64_MAX) return DXGI_ERROR_DEVICE_REMOVED;
+    if (status != WAIT_OBJECT_0 || completed < value) return DXGI_ERROR_DEVICE_HUNG;
+    return S_OK;
 }
 
 // Enables the D3D12 debug layer. Must run BEFORE D3D12CreateDevice.
@@ -88,6 +96,7 @@ HRESULT ArmInfoQueue(ID3D12Device* device)
     HRESULT hr = device->QueryInterface(IID_PPV_ARGS(&queue));
     if (FAILED(hr))
         return hr;
+    if (!IsDebuggerPresent()) return S_OK;
     hr = queue->SetBreakOnSeverity(D3D12_MESSAGE_SEVERITY_CORRUPTION, TRUE);
     if (FAILED(hr))
         return hr;
@@ -246,8 +255,12 @@ HRESULT surface(unsigned width, unsigned height, ID3D11Texture2D** outTexture)
         return E_UNEXPECTED; // create() first
     if (width == 0 || height == 0)
         return E_INVALIDARG;
-    if (g.wrapped || g.input12)
-        return HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS); // drain() first
+    if (g.wrapped && g.input12)
+    {
+        const auto desc = g.input12->GetDesc();
+        if (desc.Width != width || desc.Height != height) return E_INVALIDARG;
+        return g.wrapped.CopyTo(outTexture);
+    }
 
     D3D12_HEAP_PROPERTIES heap = {};
     heap.Type = D3D12_HEAP_TYPE_DEFAULT;
@@ -287,8 +300,8 @@ HRESULT surface(unsigned width, unsigned height, ID3D11Texture2D** outTexture)
     const D3D12_RESOURCE_STATES outState =
         D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
     ComPtr<ID3D11Texture2D> wrapped;
-    hr = g.on12->CreateWrappedResource(input12.Get(), &inState, &outState,
-        resourceFlags, &clear, IID_PPV_ARGS(&wrapped));
+    hr = g.on12->CreateWrappedResource(input12.Get(), &resourceFlags, inState, outState,
+        IID_PPV_ARGS(&wrapped));
     if (FAILED(hr))
         return hr;
 
@@ -306,6 +319,9 @@ HRESULT surface(unsigned width, unsigned height, ID3D11Texture2D** outTexture)
     *outTexture = wrapped.Detach();
     return S_OK;
 }
+
+HRESULT pixels12(ID3D12Device*, ID3D12GraphicsCommandList*, ID3D12Resource*);
+HRESULT savePixels12(const wchar_t*);
 
 HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     unsigned presentFlags)
@@ -356,6 +372,8 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     // output enters/exits RENDER_TARGET.
     hr = compose(g.device12.Get(), g.list.Get(), g.input12.Get(),
         output.Get(), index);
+    if (SUCCEEDED(hr) && samplePath[0])
+        hr = pixels12(g.device12.Get(), g.list.Get(), output.Get());
     if (FAILED(hr))
     {
         // Fail closed: no execute, no Present. Close the half-recorded
@@ -390,6 +408,13 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     if (FAILED(hr))
         return hr;
     g.indexFence[index] = g.fenceNext++;
+    if (samplePath[0])
+    {
+        hr = WaitForValue(g.fence.Get(), g.indexFence[index], g.fenceEvent);
+        if (FAILED(hr)) return hr;
+        hr = savePixels12(samplePath);
+        if (FAILED(hr)) return hr;
+    }
 
     // Present AFTER the compose execute is queued; the runtime orders the
     // present behind the RENDER_TARGET->PRESENT transition on this queue.
@@ -400,6 +425,15 @@ HRESULT drain()
 {
     if (!g.device12)
         return S_FALSE; // never created: nothing to do
+
+    // Release the wrapped texture if the engine still holds it, so the
+    // D3D12 texture can be dropped from a clean state.
+    if (g.acquired && g.wrapped)
+    {
+        ID3D11Resource* const tracked[] = { g.wrapped.Get() };
+        g.on12->ReleaseWrappedResources(tracked, 1);
+        g.acquired = false;
+    }
 
     g.immediateContext->Flush();
 
@@ -412,16 +446,6 @@ HRESULT drain()
     if (FAILED(hr))
         return hr;
     ++g.fenceNext;
-
-    // Release the wrapped texture if the engine still holds it, so the
-    // D3D12 texture can be dropped from a clean state.
-    if (g.acquired && g.wrapped)
-    {
-        ID3D11Resource* const tracked[] = { g.wrapped.Get() };
-        g.on12->ReleaseWrappedResources(tracked, 1);
-        g.immediateContext->Flush();
-        g.acquired = false;
-    }
 
     // Reset the frame list/allocators while the GPU is known idle so the
     // next surface() starts from pristine state.
@@ -450,6 +474,33 @@ HRESULT drain()
     resetComposition();
     return S_OK;
 }
+
+// Query only after the drain fence to keep diagnostic work out of timing.
+HRESULT debugStatus(UINT& errors, UINT& warnings)
+try
+{
+    errors = warnings = 0;
+    if (!g.debug) return S_FALSE;
+    ComPtr<ID3D12InfoQueue> info;
+    HRESULT hr = g.device12.As(&info);
+    if (FAILED(hr)) return hr;
+    if (info->GetNumMessagesDiscardedByMessageCountLimit()) return E_FAIL;
+    const auto n = info->GetNumStoredMessagesAllowedByRetrievalFilter();
+    for (UINT64 i = 0; i < n; ++i)
+    {
+        SIZE_T bytes = 0;
+        hr = info->GetMessage(i, nullptr, &bytes);
+        if (FAILED(hr)) return hr;
+        std::vector<unsigned char> data(bytes);
+        auto* msg = reinterpret_cast<D3D12_MESSAGE*>(data.data());
+        hr = info->GetMessage(i, msg, &bytes);
+        if (FAILED(hr)) return hr;
+        errors += msg->Severity <= D3D12_MESSAGE_SEVERITY_ERROR;
+        warnings += msg->Severity == D3D12_MESSAGE_SEVERITY_WARNING;
+    }
+    return S_OK;
+}
+catch (...) { return E_OUTOFMEMORY; }
 
 void destroy()
 {

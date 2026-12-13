@@ -410,7 +410,9 @@ void CRenderDevice::message_loop()
                 break;
         }
 
-        on_idle();
+        if (msg.message == WM_QUIT) break;
+        extern bool RunR5YardFrame();
+        if (!RunR5YardFrame()) on_idle();
     }
 }
 
