@@ -25,14 +25,17 @@
 // uploads, no state changes.
 //
 // Per issued draw (GPU issue order, dense 0-based cursor): the draw's
-// mesh VB/IB come from a small per-level cache keyed by verified
-// immutable payload equality (FNV-1a hash for rejection plus a full
-// byte compare on match — never pointer or hash alone), one b0 constant
-// buffer carrying the view projection, the draw world/previous matrices
-// and the MRT id (0xC0000000u | cursor) plus one b1 palette buffer
-// carrying the current then previous bone rows are bound by GPU virtual
-// address — no descriptors — and the draw is issued indexed with
-// (count, first, base 0). Every successfully issued draw appends one
+// mesh VB/IB come from a bounded per-level cache keyed by the
+// producer's validated mesh id (draw.mesh, the FNV-1a of the whole
+// immutable payload, already re-checked by level_skin::validate at
+// enqueue) as a bucket filter, then a full payload byte compare
+// against CPU-owned bytes on match — never pointer or hash alone. One
+// b0 constant buffer carrying the view projection, the draw
+// world/previous matrices and the MRT id (0xC0000000u | cursor) plus
+// one b1 palette buffer carrying the current then previous bone rows
+// are bound by GPU virtual address — no descriptors — and the draw is
+// issued indexed with (count, first, base 0). Every successfully issued
+// draw appends one
 // IssuedDraw to the caller's vector in issue order; receipt()
 // serializes that vector to the 47+24*boneCount-words-per-draw raw LE
 // file body at retire time.
@@ -98,8 +101,17 @@ public:
     static constexpr std::size_t kMaxBones = 128;
     static constexpr std::size_t kPaletteBytes = 12288;
     static constexpr std::size_t kReceiptFixedWords = 47;
-    static constexpr std::size_t kMaxCachedMeshes = 32;
-    static constexpr std::uint64_t kMaxCachedBytes = 32ull * 1024ull * 1024ull;
+    // Per-level cache bounds, matching the observed Cordon model variety
+    // (59 distinct skinned part names in one archived main view, more in
+    // approach) with headroom. kMaxCachedMeshes caps distinct verified
+    // mesh identities and kMaxCachedBytes caps their logical VB+IB
+    // payload bytes. The CPU-owned comparison copy and the upload
+    // resources' physical backing are extra, deliberately not counted
+    // and never reserved in advance: an entry only allocates once its
+    // payload is actually uploaded. A runaway list fails closed with
+    // E_OUTOFMEMORY instead of growing without bound.
+    static constexpr std::size_t kMaxCachedMeshes = 512;
+    static constexpr std::uint64_t kMaxCachedBytes = 128ull * 1024ull * 1024ull;
 
     // One actually issued draw, in GPU issue order. Plain data: the
     // retire path serializes these with no further GPU or stream access.
@@ -188,39 +200,19 @@ public:
         }
         list->SetGraphicsRootSignature(root_.Get());
         list->SetPipelineState(pso_);
-        // Consecutive draws usually share one immutable mesh: reuse the
-        // hash while the shared geometry identity and sizes are unchanged.
-        // The cache still verifies every lookup with a full byte compare,
-        // so a mutated mesh can never alias a stale entry.
-        const void* lastGeometry = nullptr;
-        std::size_t lastVbCount = 0;
-        std::size_t lastIbCount = 0;
-        std::uint32_t lastInfluences = 0;
-        std::uint64_t lastHash = 0;
-        bool haveLastHash = false;
+        // The mesh bucket is draw.mesh: the producer hashed the whole
+        // immutable payload and level_skin::validate re-checked it at
+        // enqueue, so no second FNV pass over the geometry is needed
+        // here. The cache still verifies every lookup with a full
+        // payload byte compare, so a hash match can never alias a
+        // different payload.
         std::uint32_t cursor = 0;
         for (const auto& draw : stream.draws)
         {
             if (!draw.geometry)
                 return E_INVALIDARG;
-            const void* geometry = draw.geometry.get();
-            const std::uint32_t influences = draw.geometry->influences;
-            if (!haveLastHash || geometry != lastGeometry ||
-                draw.geometry->vb.size() != lastVbCount ||
-                draw.geometry->ib.size() != lastIbCount || influences != lastInfluences)
-            {
-                lastGeometry = geometry;
-                lastVbCount = draw.geometry->vb.size();
-                lastIbCount = draw.geometry->ib.size();
-                lastInfluences = influences;
-                lastHash = hashMesh(influences, draw.geometry->vb.data(),
-                    static_cast<std::uint64_t>(lastVbCount) * kVertexBytes,
-                    draw.geometry->ib.data(),
-                    static_cast<std::uint64_t>(lastIbCount) * sizeof(std::uint16_t));
-                haveLastHash = true;
-            }
             hr = drawOnce(device, list, arena, viewProjection, draw,
-                cursor, lastHash, issued);
+                cursor, issued);
             if (FAILED(hr))
                 return hr;
             ++cursor;
@@ -311,7 +303,12 @@ public:
 private:
     struct CachedMesh
     {
-        std::uint64_t hash = 0;
+        // The producer's payload identity (FNV-1a over influences, vb/ib
+        // sizes and the whole payload). Used only as a bucket filter;
+        // equality additionally requires influences, sizes and the full
+        // payload byte compare below, so identity is payload-exact and
+        // never pointer- or hash-only.
+        std::uint64_t mesh = 0;
         std::uint32_t influences = 0;
         std::uint64_t vbBytes = 0;
         std::uint64_t ibBytes = 0;
@@ -320,36 +317,13 @@ private:
         // CPU-owned immutable comparison bytes: vbBytes of VB followed
         // by ibBytes of IB. Equality is verified against these, never
         // against mapped upload memory (write-combined reads forbidden).
+        // This copy is retained memory in addition to the logical
+        // VB+IB bytes counted against kMaxCachedBytes.
         std::vector<BYTE> bytes;
     };
 
-    static std::uint64_t hashMesh(std::uint32_t influences,
-        const void* vb, std::uint64_t vbBytes, const void* ib, std::uint64_t ibBytes)
-    {
-        std::uint64_t state = 14695981039346656037ull;
-        constexpr std::uint64_t prime = 1099511628211ull;
-        for (unsigned shift = 0; shift < 32; shift += 8)
-        {
-            state ^= static_cast<std::uint8_t>((influences >> shift) & 0xffu);
-            state *= prime;
-        }
-        const auto* vBytes = static_cast<const std::uint8_t*>(vb);
-        for (std::uint64_t i = 0; i < vbBytes; ++i)
-        {
-            state ^= vBytes[i];
-            state *= prime;
-        }
-        const auto* iBytes = static_cast<const std::uint8_t*>(ib);
-        for (std::uint64_t i = 0; i < ibBytes; ++i)
-        {
-            state ^= iBytes[i];
-            state *= prime;
-        }
-        return state;
-    }
-
-    HRESULT findOrUpload(ID3D12Device* device, std::uint32_t influences,
-        std::uint64_t hash, const void* vb, std::uint64_t vbBytes,
+    HRESULT findOrUpload(ID3D12Device* device, std::uint64_t mesh,
+        std::uint32_t influences, const void* vb, std::uint64_t vbBytes,
         const void* ib, std::uint64_t ibBytes,
         ID3D12Resource** outVb, ID3D12Resource** outIb)
     {
@@ -362,7 +336,7 @@ private:
         *outIb = nullptr;
         for (CachedMesh& entry : meshCache_)
         {
-            if (entry.hash != hash || entry.influences != influences ||
+            if (entry.mesh != mesh || entry.influences != influences ||
                 entry.vbBytes != vbBytes || entry.ibBytes != ibBytes ||
                 entry.bytes.size() != static_cast<std::size_t>(vbBytes + ibBytes))
             {
@@ -415,7 +389,7 @@ private:
         try
         {
             CachedMesh entry;
-            entry.hash = hash;
+            entry.mesh = mesh;
             entry.influences = influences;
             entry.vbBytes = vbBytes;
             entry.ibBytes = ibBytes;
@@ -458,7 +432,7 @@ private:
     HRESULT drawOnce(ID3D12Device* device, ID3D12GraphicsCommandList* list,
         FrameArena* arena, const float viewProjection[16],
         const level_skin::Draw& draw, std::uint32_t cursor,
-        std::uint64_t meshHash, std::vector<IssuedDraw>& issued)
+        std::vector<IssuedDraw>& issued)
     {
         if (cursor >= kMaxDraws)
             return E_INVALIDARG;
@@ -502,7 +476,7 @@ private:
 
         ID3D12Resource* vertexResource = nullptr;
         ID3D12Resource* indexResource = nullptr;
-        HRESULT hr = findOrUpload(device, influences, meshHash,
+        HRESULT hr = findOrUpload(device, draw.mesh, influences,
             draw.geometry->vb.data(), vbBytes,
             draw.geometry->ib.data(), ibBytes, &vertexResource, &indexResource);
         if (FAILED(hr))
