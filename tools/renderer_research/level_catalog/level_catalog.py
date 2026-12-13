@@ -30,6 +30,10 @@ FNV_OFFSET = 14695981039346656037
 FNV_PRIME = 1099511628211
 MASK64 = (1 << 64) - 1
 HEX16 = re.compile(r"^[0-9a-f]{16}$")
+UINT_RE = re.compile(r"^\d+$")
+MARKER_LINE_RE = re.compile(
+    r"^(?:\[\d{2}\.\d{2}\.\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3}\]\s+\[[^\]]+\]\s+)?LEVELCAT(?:\s+(.*))?$"
+)
 
 # fsL_Chunks (xrLevel.h) and OGF_Chunks (fmesh.h)
 FS_L_SHADERS = 2
@@ -43,11 +47,14 @@ OGF_SWICONTAINER = 20
 OGF_GCONTAINER = 21
 OGF_FASTPATH = 22
 
-# D3DVERTEXELEMENT9 on-disk size and D3D9 declarator type sizes (index = on-disk type).
+# D3DVERTEXELEMENT9 on-disk size and D3D9 declarator type/usage limits.
 DECL_ELEM_SIZE = 8
-DECL_MAX = 64  # MAXD3DDECLLENGTH
+DECL_MAX = 32  # level_geometry::maxElements
 TYPE_SIZE = (4, 8, 12, 16, 4, 4, 4, 8, 4, 4, 8, 4, 8, 4, 4, 4, 8)
+USAGE_COUNT = 14  # D3DDECLUSAGE 0..13 (mapped to level_geometry::Position..Sample)
 SENTINEL_STREAM = 0xFF
+SENTINEL_TYPE = 17  # D3DDECLTYPE_UNUSED
+COMPRESS_MARK = 0x80000000
 
 
 class CatalogError(Exception):
@@ -77,6 +84,8 @@ def iter_chunks(buf: bytes, what: str):
         if i + 8 > len(buf):
             raise CatalogError(f"{what}: truncated chunk header at {i}")
         ty, size = struct.unpack_from("<II", buf, i)
+        if ty & COMPRESS_MARK:
+            raise CatalogError(f"{what}: compressed chunk {ty:#x} at {i} is unsupported")
         end = i + 8 + size
         if end > len(buf):
             raise CatalogError(f"{what}: truncated chunk {ty} at {i} (size {size})")
@@ -109,9 +118,23 @@ def parse_decl(buf: bytes, off: int):
             raise CatalogError("vb decl runs past chunk end without sentinel")
         stream, offset, typ, method, usage, usage_index = struct.unpack_from("<HHBBBB", buf, off + k * DECL_ELEM_SIZE)
         if stream == SENTINEL_STREAM:
+            if (offset, typ, method, usage, usage_index) != (0, SENTINEL_TYPE, 0, 0, 0):
+                raise CatalogError("malformed vb decl sentinel")
+            if not elems:
+                raise CatalogError("empty vb decl")
             return elems, stride, (k + 1) * DECL_ELEM_SIZE
+        if k == DECL_MAX:
+            raise CatalogError("vb decl exceeds maxElements")
+        if stream != 0:
+            raise CatalogError(f"unsupported decl stream {stream}")
+        if method != 0:
+            raise CatalogError(f"unsupported decl method {method}")
         if typ >= len(TYPE_SIZE):
             raise CatalogError(f"unknown decl type {typ}")
+        if usage >= USAGE_COUNT:
+            raise CatalogError(f"unknown decl usage {usage}")
+        if offset != stride:
+            raise CatalogError(f"non-contiguous decl offset {offset} != {stride}")
         elems.append((stream, typ, usage, usage_index, method, offset))
         stride += TYPE_SIZE[typ]
     raise CatalogError("vb decl has no sentinel element")
@@ -211,23 +234,34 @@ def parse_visual(entry: bytes, index: int, swis):
     shader_id = struct.unpack_from("<H", hdr, 2)[0]
 
     def parse_ref(chunk_bytes, where):
-        if len(chunk_bytes) < 24:
-            raise CatalogError(f"visual {index}: short GCONTAINER in {where}")
+        if len(chunk_bytes) != 24:
+            raise CatalogError(f"visual {index}: bad GCONTAINER length {len(chunk_bytes)} in {where}")
         vb_id, v_base, v_count, ib_id, i_base, i_count = struct.unpack_from("<6I", chunk_bytes, 0)
         return {"valid": 1, "vbId": vb_id, "vBase": v_base, "vCount": v_count,
                 "ibId": ib_id, "iBase": i_base, "iCount": i_count}
 
-    def parse_windows_in(container, where):
-        """Inline windows from an OGF_SWIDATA chunk inside a container map."""
-        if OGF_SWIDATA not in container:
-            return None
-        s = container[OGF_SWIDATA]
-        if len(s) < 20:
-            raise CatalogError(f"visual {index}: short SWIDATA in {where}")
-        n = struct.unpack_from("<I", s, 16)[0]
-        if len(s) < 20 + n * 8:
-            raise CatalogError(f"visual {index}: truncated SWIDATA windows in {where}")
-        return [struct.unpack_from("<IHH", s, 20 + 8 * j) for j in range(n)]
+    def parse_container_wins(container, where):
+        has_swidata = OGF_SWIDATA in container
+        has_swicontainer = OGF_SWICONTAINER in container
+        if has_swidata and has_swicontainer:
+            raise CatalogError(f"visual {index}: both SWIDATA and SWICONTAINER in {where}")
+        if has_swidata:
+            s = container[OGF_SWIDATA]
+            if len(s) < 20:
+                raise CatalogError(f"visual {index}: short SWIDATA in {where}")
+            n = struct.unpack_from("<I", s, 16)[0]
+            if len(s) != 20 + n * 8:
+                raise CatalogError(f"visual {index}: bad SWIDATA length in {where}")
+            return [struct.unpack_from("<IHH", s, 20 + 8 * j) for j in range(n)]
+        if has_swicontainer:
+            sc = container[OGF_SWICONTAINER]
+            if len(sc) != 4:
+                raise CatalogError(f"visual {index}: bad SWICONTAINER length {len(sc)} in {where}")
+            swi_id = struct.unpack_from("<I", sc, 0)[0]
+            if swis is None or swi_id >= len(swis):
+                raise CatalogError(f"visual {index}: SWI id {swi_id} out of range in {where}")
+            return list(swis[swi_id])
+        return []
 
     normal = {"valid": 0}
     alternate = {"valid": 0}
@@ -235,26 +269,16 @@ def parse_visual(entry: bytes, index: int, swis):
     alt_wins = []
     if OGF_GCONTAINER in z:
         normal = parse_ref(z[OGF_GCONTAINER], "normal")
-        normal_wins = parse_windows_in(z, "normal") or []
-        if OGF_SWICONTAINER in z:  # progressive tree: resolve global SWI
-            if len(z[OGF_SWICONTAINER]) < 4:
-                raise CatalogError(f"visual {index}: short SWICONTAINER")
-            swi_id = struct.unpack_from("<I", z[OGF_SWICONTAINER], 0)[0]
-            if swis is None or swi_id >= len(swis):
-                raise CatalogError(f"visual {index}: SWI id {swi_id} out of range")
-            normal_wins = list(swis[swi_id])
+        normal_wins = parse_container_wins(z, "normal")
+    elif OGF_SWIDATA in z or OGF_SWICONTAINER in z:
+        raise CatalogError(f"visual {index}: SWI chunk without GCONTAINER in normal")
     if OGF_FASTPATH in z:
         sub = chunk_map(z[OGF_FASTPATH], f"visual {index} fastpath")
         if OGF_GCONTAINER in sub:
             alternate = parse_ref(sub[OGF_GCONTAINER], "alternate")
-            alt_wins = parse_windows_in(sub, "alternate") or []
-            if OGF_SWICONTAINER in sub:
-                if len(sub[OGF_SWICONTAINER]) < 4:
-                    raise CatalogError(f"visual {index}: short fastpath SWICONTAINER")
-                swi_id = struct.unpack_from("<I", sub[OGF_SWICONTAINER], 0)[0]
-                if swis is None or swi_id >= len(swis):
-                    raise CatalogError(f"visual {index}: fastpath SWI id {swi_id} out of range")
-                alt_wins = list(swis[swi_id])
+            alt_wins = parse_container_wins(sub, "alternate")
+        elif OGF_SWIDATA in sub or OGF_SWICONTAINER in sub:
+            raise CatalogError(f"visual {index}: SWI chunk without GCONTAINER in alternate")
     return {"index": index, "type": typ, "shaderId": shader_id,
             "normal": normal, "alternate": alternate,
             "normal_wins": normal_wins, "alt_wins": alt_wins}
@@ -275,7 +299,13 @@ def parse_level_sources(level_dir: Path):
     if len(sh) < 4:
         raise CatalogError("level: truncated shaders count")
     shader_count = struct.unpack_from("<I", sh, 0)[0]
-    materials_hash = fnv1a64(sh[4:])
+    raw_shaders = sh[4:]
+    if shader_count == 0:
+        if raw_shaders:
+            raise CatalogError("level: trailing bytes in empty shaders chunk")
+    elif not raw_shaders.endswith(b"\x00") or raw_shaders.count(0) != shader_count:
+        raise CatalogError("level: shader count does not match NUL-terminated strings")
+    materials_hash = fnv1a64(raw_shaders)
     vis = chunk_map(level[FS_L_VISUALS], "level visuals")
     indices = sorted(vis.keys())
     if indices != list(range(len(indices))):
@@ -318,9 +348,11 @@ def geometry_digest(catalog) -> tuple:
 
 
 def check_ranges(catalog):
-    """Offline range checks: buffer refs, per-window spans, referenced u16 indices."""
+    """Offline range checks: shaderId, buffer refs, per-window spans, referenced u16 indices."""
     sets = (("n", catalog["n_vbs"], catalog["n_ibs"]), ("x", catalog["x_vbs"], catalog["x_ibs"]))
     for v in catalog["visuals"]:
+        if v["shaderId"] >= catalog["shader_count"]:
+            raise CatalogError(f"visual {v['index']}: shaderId {v['shaderId']} >= shader_count {catalog['shader_count']}")
         for set_char, vbs, ibs in sets:
             ref = v["normal"] if set_char == "n" else v["alternate"]
             wins = v["normal_wins"] if set_char == "n" else v["alt_wins"]
@@ -333,24 +365,36 @@ def check_ranges(catalog):
                 raise CatalogError(f"visual {v['index']}: {set_char} vertex range out of bounds")
             if ref["iBase"] + ref["iCount"] > ib["count"]:
                 raise CatalogError(f"visual {v['index']}: {set_char} index range out of bounds")
+            if ref["iCount"] > 0:
+                vis_seg = ib["raw"][ref["iBase"]: ref["iBase"] + ref["iCount"]]
+                if max(vis_seg) >= ref["vCount"]:
+                    raise CatalogError(f"visual {v['index']}: {set_char} index >= vCount")
             for off, ntri, nvert in wins:
                 span = ntri * 3
-                if ref["iBase"] + off + span > ib["count"]:
-                    raise CatalogError(f"visual {v['index']}: {set_char} window span out of bounds")
+                if off + span > ref["iCount"]:
+                    raise CatalogError(f"visual {v['index']}: {set_char} window span exceeds visual iCount")
+                if nvert > ref["vCount"]:
+                    raise CatalogError(f"visual {v['index']}: {set_char} window nvert {nvert} > vCount {ref['vCount']}")
                 if span:
                     seg = ib["raw"][ref["iBase"] + off: ref["iBase"] + off + span]
-                    if max(seg) >= ref["vCount"]:
-                        raise CatalogError(f"visual {v['index']}: {set_char} window index >= vCount")
+                    if max(seg) >= nvert:
+                        raise CatalogError(f"visual {v['index']}: {set_char} window index >= nvert")
 
 
 def extract_markers(log_text: str):
-    """Return the LEVELCAT marker payloads in order, tolerating log prefixes."""
+    """Return LEVELCAT marker payloads in order from raw or [timestamp] [thread] lines."""
     markers = []
     for line in log_text.splitlines():
-        pos = line.find("LEVELCAT ")
-        if pos >= 0:
-            markers.append(line[pos + len("LEVELCAT "):])
+        m = MARKER_LINE_RE.match(line)
+        if m:
+            markers.append((m.group(1) or "").strip())
     return markers
+
+
+def parse_uint(token: str, what: str) -> int:
+    if not UINT_RE.match(token):
+        raise CatalogError(f"malformed integer for {what}: {token}")
+    return int(token)
 
 
 def validate(log_path: Path, level_dir: Path, mode: str):
@@ -392,7 +436,7 @@ def validate(log_path: Path, level_dir: Path, mode: str):
             exp_set, exp_kind, buffers, is_ib = sets[buf_idx]
             if (set_c, kind) != (exp_set, exp_kind):
                 raise CatalogError(f"buffer order mismatch, expected {exp_set}{exp_kind}: {m}")
-            bid = int(id_s)
+            bid = parse_uint(id_s, "buffer id")
             exp_id = counts[set_c + kind]
             if bid != exp_id:
                 raise CatalogError(f"buffer id out of order, expected {exp_id}: {m}")
@@ -401,15 +445,15 @@ def validate(log_path: Path, level_dir: Path, mode: str):
             b = buffers[bid]
             exp_count, exp_stride = b["count"], (2 if is_ib else b["stride"])
             exp_layout = "-" if is_ib else b["layout"]
-            if int(count_s) != exp_count or int(stride_s) != exp_stride:
+            if parse_uint(count_s, "buffer count") != exp_count or parse_uint(stride_s, "buffer stride") != exp_stride:
                 raise CatalogError(f"buffer {set_c}{kind} {bid} count/stride mismatch: {m}")
             if layout != exp_layout:
                 raise CatalogError(f"buffer {set_c}{kind} {bid} layoutHash mismatch: {m}")
             if src != b["src_hash"]:
                 raise CatalogError(f"buffer {set_c}{kind} {bid} srcHash mismatch: {m}")
             if mode == "native":
-                if not HEX16.match(verified):
-                    raise CatalogError(f"buffer {set_c}{kind} {bid} verifiedHash not 16-hex: {m}")
+                if not HEX16.match(verified) or verified != b["src_hash"]:
+                    raise CatalogError(f"buffer {set_c}{kind} {bid} verifiedHash mismatch: {m}")
             elif verified != "-":
                 raise CatalogError(f"r4 mode verifiedHash must be '-': {m}")
             counts[set_c + kind] += 1
@@ -422,10 +466,17 @@ def validate(log_path: Path, level_dir: Path, mode: str):
                 raise CatalogError("duplicate LEVELCAT ready")
             ready_seen = True
             state = "unload"
-            fields = dict(t.split("=", 1) for t in tok[1:])
             need = ("shaders", "visuals", "normal", "alternate", "windows", "materials", "geometry")
-            if tuple(fields.keys()) != need:
-                raise CatalogError(f"ready field set/order mismatch: {m}")
+            if len(tok) - 1 != len(need):
+                raise CatalogError(f"ready field count mismatch: {m}")
+            fields = {}
+            for item, expected_key in zip(tok[1:], need):
+                if "=" not in item:
+                    raise CatalogError(f"malformed ready field: {m}")
+                key, val = item.split("=", 1)
+                if key != expected_key:
+                    raise CatalogError(f"ready field set/order mismatch: {m}")
+                fields[key] = val
             exp = {"shaders": catalog["shader_count"], "visuals": len(catalog["visuals"]),
                    "normal": n_normal, "alternate": n_alternate, "windows": n_windows,
                    "materials": catalog["materials_hash"], "geometry": g_hash}
@@ -433,13 +484,15 @@ def validate(log_path: Path, level_dir: Path, mode: str):
                 if k in ("materials", "geometry"):
                     if not HEX16.match(fields[k]) or fields[k] != exp[k]:
                         raise CatalogError(f"ready {k} mismatch: log {fields[k]} != file {exp[k]}")
-                elif int(fields[k]) != exp[k]:
+                elif parse_uint(fields[k], f"ready {k}") != exp[k]:
                     raise CatalogError(f"ready {k} mismatch: log {fields[k]} != file {exp[k]}")
         elif tok[0] == "unload":
             if state != "unload" or not ready_seen:
                 raise CatalogError(f"misplaced unload: {m}")
             if unload_seen:
                 raise CatalogError("duplicate LEVELCAT unload")
+            if len(tok) != 1:
+                raise CatalogError(f"malformed unload marker: {m}")
             unload_seen = True
             state = "done"
         else:
