@@ -1,0 +1,1296 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-13",
+  "milestone": "N4 M4",
+  "scope": "Reduced directional light, sky and fog over static geometry. No shadows, moving objects, clouds, wind, legacy effects or native service replacement.",
+  "engine": "459263f0c",
+  "adapter": "RTX 3090",
+  "reference": "N3 blocked12 camera route",
+  "tests": {
+    "cpu": 350,
+    "level_live": 106,
+    "level_texture": 63,
+    "startup": 200
+  },
+  "runs": {
+    "lit12": {
+      "tag": "lit12",
+      "mode": "live",
+      "revision": "459263f0c",
+      "log_sha256": "f0c94bc38abf63d87b113570ac131a022b4a13bff77cb6c0a4ad3e904c4724be",
+      "binary_sha256": "f5119d2649d06040b1b5d9ef07a0983ad7f2fa0f2cb6d8ec1c880dd4fb18199a",
+      "session_unchanged": true,
+      "exit": 0,
+      "startup_and_shutdown": [
+        "R5NATIVE requested=renderer_r5_native",
+        "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=static present=direct vendor=10de device=2204 size=2560x1440",
+        "R5NATIVE services=load,resources,ui,imgui",
+        "R5NATIVE first_present=1",
+        "LEVELCAT ready shaders=549 visuals=16513 normal=11416 alternate=4871 windows=450887 materials=043d0e62b9ce34ea geometry=19649977541bcc79",
+        "LEVELCAT unload",
+        "R5AA taa=0 other=0",
+        "R5MEM uploads=3 verified=2297 tables=2297 epochs=1",
+        "R5PIPE draws=2297 verified=2297 psos=1 hits=1",
+        "LEVELPATH disabled=1 unwrap=0 compose=0 direct=2269 blank=28",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=2297 retired=2297"
+      ],
+      "views_by_kind": {
+        "main": 2269,
+        "pip": 250
+      },
+      "live_presents": 2269,
+      "resident_hooks": [
+        "nvspcap64.dll",
+        "RTSSHooks64.dll"
+      ],
+      "replay_sha256": "ce35bb79d0cd6ded20c2296e851a6e7087d9458b1e94c3067765e6e79e18c296",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "samples_sha256": {
+        "f1342/main.color.raw": "9da89bd07416ea04998d11f560c33457eb62ac81fecfc5b47291e8d776ec792b",
+        "f1342/main.depth.raw": "b11ccb19c20349b16553b585fde6f013e139f24f6bc15af3cb3a21e8f2fdbfa8",
+        "f1342/main.id.raw": "da98632b64775f000e8c01ca1e681313605a7cde1d8340dbeaf9b46bb04bcec7",
+        "f1342/main.issued": "8e4ddbdffe7a13ac6f2cc9190c9e1b0c6d7df0627ed265ecfa31f1ab5104a582",
+        "f1342/main.trees": "affaaeb92e6903c9d29d0a1c0ba997788ae2ca5c184c115187ea63ef3b421485",
+        "f1375/main.color.raw": "a5f2b2dee9e899ed8ce3ef47909607f1330ba0442fe3c6e861ee0abb6eee0731",
+        "f1375/main.depth.raw": "dd36872f03efd229b8b13ccc463bdc8a6cb9b39579645c1cdd210ce9a2a762e8",
+        "f1375/main.id.raw": "fc72f0d9a8c71a784287c61450af368b2a70811fde739db12f3d282e0581d6e2",
+        "f1375/main.issued": "e284286e009791c528d1e43705a5f243d50d5090c1a7ba0cea6c787dfa9c6ced",
+        "f1375/main.trees": "6b3b3b8f42400430242578e04b6fd9b0d8f0c4956c3aa49d64f91b30bb14a7c6",
+        "f1408/main.color.raw": "826518f1b0d23beeb020bb2c6c6f97ecef9a7eaae35944c2b9ef92bf9457b807",
+        "f1408/main.depth.raw": "f99b0b8ead4caa03bd00ea035a3e84a0ca9b838626c77dc8c3689fd1310e9b6f",
+        "f1408/main.id.raw": "7a7163b57d5ab6b4a66f3ff9e1b3e969f7f0fd0098d1208501d006406552f383",
+        "f1408/main.issued": "88b94efea4f9542160bd43355e713e61431ebcea6a8fcbda7b17804fa35b34ed",
+        "f1408/main.trees": "260994a4422aa6b393d064f3b5548090b548808bc5905e7b2fd3b9f2d6022207",
+        "f1768/main.color.raw": "b84d75bb4019fcc3dab928466dd59b30f6e7c08189d5421c5ae0847f9976f979",
+        "f1768/main.depth.raw": "c85d213fbdffbdf8a8517dff049f39fe517f9b6db928b8cb5eb974b28dc4964e",
+        "f1768/main.id.raw": "794e14e982154cd9d83ef2f39af511a0fd7220764f912f8c594b0486ad87ada0",
+        "f1768/main.issued": "3211623d00ef0242c1cdd3fdb027483c9fd8085beae7a3458812c12f305366ed",
+        "f1768/main.trees": "71a221fd05c8f450d9689f2914f492c08ad5e05346e743a2849ed40325777436",
+        "f1769/main.color.raw": "9f651410f8dc60034dfe2a9f06199cfaee33e245388b3971f1159f479c4abca3",
+        "f1769/main.depth.raw": "658e5255d883e4bfed1861d6e5185f64159b5bf98852b80f447d823b4f65f219",
+        "f1769/main.id.raw": "90dab7e76519f8454f21e14e1fb7970d58b8af650775c9da77a72e9f9b9cb148",
+        "f1769/main.issued": "38f0aa4f745b178880f55ba7cc2c3fd63112a377b5f9f325a7a2064133465b82",
+        "f1769/main.trees": "bc34bd03e74f15de3840e5ad207ba1530637017ed529bbcad6422e49f1c4b3c7",
+        "f1775/main.color.raw": "51d97802976cbbd39ac436c6b7ed79f73f2b4ee0c1aef12e54ff67f5c0c97791",
+        "f1775/main.depth.raw": "6e1b5cdc96b67edd084c75400210ca5e27df93d7c272de6ce1498e7523b7bbbd",
+        "f1775/main.id.raw": "417c470eac53bff1c8874dcd252aaf4b1f172d68bfa58619468a80e5c79ca335",
+        "f1775/main.issued": "5b565a6777eb09e9d20cda92958a2121087d08a35f897a90018c83572a10e7e2",
+        "f1775/main.trees": "18558d6c792561cdb3d217be734b26fb06ff469c515e4de964a1f5b8e21795de",
+        "f1900/main.color.raw": "6d6b51a4ad4ff73db52214004eb452a0cd4489f15fa69b6b03ba7b27339a3703",
+        "f1900/main.depth.raw": "9cbba392cb245e654789a0bd13255dc580b19c1fada6f37ec9d15e09af8c85f3",
+        "f1900/main.id.raw": "020a0077c5c8e8ad78f1c4927a45bb2d87349d521a7e43159e08d88008ad6162",
+        "f1900/main.issued": "e8c0a45540e4131a5de73b2eb9d64ca27b13830ab6ed30cdc4f6a79fcffd16fe",
+        "f1900/main.trees": "3ef401a154c30f767afb84ecf8cb902758c55bc1bcba9b35fdf89439dfa15484",
+        "f250/main.color.raw": "26be0a2ff227beb25141fcc90fb2a08bcf34a1b6db355f89544f9b1edc5dd5fe",
+        "f250/main.depth.raw": "ef77560d855d844e50db2579044f18c85c46873900deb3917194eed4157c5aa4",
+        "f250/main.id.raw": "6b4704503785433b333a52c445c976652cdc19b30d0c3c469946d2969bcbe60b",
+        "f250/main.issued": "8bc5592f1aef23ceb0d2094aa7d011e2b2a7d3296344f26a891e362d78ac2bae",
+        "f250/main.trees": "a805567748a1436fbf556daf33d0c590e89350e0f1e3b744d2e07def3654a12f",
+        "f250/pip.color.raw": "ec863ae335d7967fe7b1f0c727f70e163e37ed8df7c4324ce061f3ce1137ab8a",
+        "f250/pip.depth.raw": "349071d45c9e4ac670bd8fdc51b5a93b5dcf3283cd2b81e01e51062b94435bea",
+        "f250/pip.id.raw": "42ccf452553f05e5a141cb029e07240dd50ee4e924ab5d07d3c68c1a20ad873e",
+        "f250/pip.issued": "6543c8148b53384c1cc017ec12e6663f57116d08737d671e5c95fc22f4ce7b86",
+        "f250/pip.trees": "2069a889cb67e73f63d5d0ef8658bd362a8aee5565394aa1998565df56324391",
+        "f251/main.color.raw": "4247b438ed768f6512270be21688de9a57d3fc95771b566760aea6cf9aa07af5",
+        "f251/main.depth.raw": "8b7aed0d33789da19d0fc4e956f9b52874f2773474d699068ca4179b06bb9c67",
+        "f251/main.id.raw": "d7e884682c04752d1648dab8925df7b941c0c1888a11c320eccef89992506533",
+        "f251/main.issued": "8bc5592f1aef23ceb0d2094aa7d011e2b2a7d3296344f26a891e362d78ac2bae",
+        "f251/main.trees": "a805567748a1436fbf556daf33d0c590e89350e0f1e3b744d2e07def3654a12f",
+        "f251/pip.color.raw": "783027d3dcb05c8bc910941c296a5c497e108199b6e1424ffc042f9b4234b5ed",
+        "f251/pip.depth.raw": "6462d9de23dae323e5015fb327b3ec0b8a88c4f180a8130e744dbb69b6081124",
+        "f251/pip.id.raw": "b860236b636a23aed9636dba49cbe484a70ff9d9ec5ec0a33a48e2fad14ce9e1",
+        "f251/pip.issued": "6543c8148b53384c1cc017ec12e6663f57116d08737d671e5c95fc22f4ce7b86",
+        "f251/pip.trees": "2069a889cb67e73f63d5d0ef8658bd362a8aee5565394aa1998565df56324391",
+        "f80/main.color.raw": "d76068064041f1d5bed4ade21beaadfb620f6ef092458fb386998011f2bb4e03",
+        "f80/main.depth.raw": "130c34f1eac5cc293d0593cf5a5f050a5d98ed857bd6a03b5b54d1ad1d414406",
+        "f80/main.id.raw": "02ff15ad0388500b74e4923cd08bf4e6dfcacdbb20ce23ab3788f5473dccf778",
+        "f80/main.issued": "8bc5592f1aef23ceb0d2094aa7d011e2b2a7d3296344f26a891e362d78ac2bae",
+        "f80/main.trees": "a805567748a1436fbf556daf33d0c590e89350e0f1e3b744d2e07def3654a12f",
+        "f800/main.color.raw": "7da73c47adbf6301626d8efcc65bdb9fa7531e3628cb63ca3ef1ab3e6b28e82a",
+        "f800/main.depth.raw": "4e468c34ad0c2c1e8ad8acc2d51f7de83b80297cc453e7775a08930d065ae0e4",
+        "f800/main.id.raw": "ffde48ff7671c50bd1fe221ccee4fc8a9c3eb063171347ad291592a903408cfe",
+        "f800/main.issued": "71b8ea18206af9a34c047f551d744c915b6ca404197f902067ae2b3cc4df2192",
+        "f800/main.trees": "5e8e6f5bc0b89f0a0586854df097b54b746a56055110af300f3a04eb4f06de0f"
+      },
+      "surface": {
+        "bindings": {
+          "0": 22,
+          "3": 25,
+          "1": 497,
+          "2": 4
+        },
+        "images": 403,
+        "bytes": 244023348,
+        "mips": 3782,
+        "source_files_sha256": "e6d4f5378f76c4e090fbce17772a5280fcf04ddb5ec6a1e7760df8bf91808289",
+        "terrain": [
+          "2",
+          "357",
+          "398",
+          "399",
+          "400",
+          "401",
+          "402",
+          "144",
+          "0"
+        ],
+        "views": {
+          "1342/main": {
+            "draws": 924,
+            "type_counts": {
+              "0": 606,
+              "2": 106,
+              "11": 175,
+              "7": 37
+            },
+            "pixels": {
+              "clear": 330692,
+              "def_shaders\\def_vertex": 3379,
+              "default": 857136,
+              "levels\\l01_escape_sand": 1215309,
+              "def_shaders\\def_aref_noblend": 317,
+              "levels\\l01_escape_grass": 422276,
+              "flora\\trunk_wave": 183819,
+              "flora\\leaf_wave": 672424,
+              "def_shaders\\def_objects_lod": 1048
+            },
+            "diagnostic_pixels": 0
+          },
+          "1375/main": {
+            "draws": 963,
+            "type_counts": {
+              "0": 578,
+              "2": 119,
+              "11": 199,
+              "7": 67
+            },
+            "pixels": {
+              "clear": 264769,
+              "def_shaders\\def_vertex": 1189,
+              "default": 1342258,
+              "levels\\l01_escape_sand": 726288,
+              "def_shaders\\def_aref_noblend": 736,
+              "levels\\l01_escape_grass": 792861,
+              "flora\\trunk_wave": 117171,
+              "flora\\leaf_wave": 441126,
+              "def_shaders\\def_objects_lod": 2
+            },
+            "diagnostic_pixels": 0
+          },
+          "1408/main": {
+            "draws": 675,
+            "type_counts": {
+              "0": 368,
+              "2": 75,
+              "11": 172,
+              "7": 60
+            },
+            "pixels": {
+              "clear": 133904,
+              "default": 1817222,
+              "levels\\l01_escape_grass": 1235310,
+              "flora\\leaf_wave": 443870,
+              "flora\\trunk_wave": 56094
+            },
+            "diagnostic_pixels": 0
+          },
+          "1768/main": {
+            "draws": 500,
+            "type_counts": {
+              "0": 256,
+              "2": 56,
+              "11": 134,
+              "7": 54
+            },
+            "pixels": {
+              "default": 3674817,
+              "levels\\l01_escape_grass": 6984,
+              "flora\\leaf_wave": 2186,
+              "flora\\trunk_wave": 2413
+            },
+            "diagnostic_pixels": 0
+          },
+          "1769/main": {
+            "draws": 83,
+            "type_counts": {
+              "0": 56,
+              "2": 7,
+              "11": 14,
+              "7": 6
+            },
+            "pixels": {
+              "default": 3674680,
+              "levels\\l01_escape_grass": 7021,
+              "flora\\leaf_wave": 2207,
+              "flora\\trunk_wave": 2492
+            },
+            "diagnostic_pixels": 0
+          },
+          "1775/main": {
+            "draws": 86,
+            "type_counts": {
+              "0": 59,
+              "2": 7,
+              "11": 14,
+              "7": 6
+            },
+            "pixels": {
+              "default": 3673907,
+              "levels\\l01_escape_grass": 7146,
+              "flora\\leaf_wave": 2517,
+              "flora\\trunk_wave": 2830
+            },
+            "diagnostic_pixels": 0
+          },
+          "1900/main": {
+            "draws": 55,
+            "type_counts": {
+              "0": 38,
+              "2": 6,
+              "11": 8,
+              "7": 3
+            },
+            "pixels": {
+              "default": 3659573,
+              "levels\\l01_escape_grass": 8911,
+              "flora\\leaf_wave": 11932,
+              "flora\\trunk_wave": 5984
+            },
+            "diagnostic_pixels": 0
+          },
+          "250/main": {
+            "draws": 1061,
+            "type_counts": {
+              "0": 664,
+              "2": 107,
+              "11": 250,
+              "7": 40
+            },
+            "pixels": {
+              "clear": 146259,
+              "def_shaders\\def_vertex": 24425,
+              "default": 506294,
+              "def_shaders\\def_aref_noblend": 200,
+              "levels\\l01_escape_sand": 1117919,
+              "levels\\l01_escape_grass": 423503,
+              "flora\\trunk_wave": 203679,
+              "flora\\leaf_wave": 1231788,
+              "def_shaders\\def_objects_lod": 32333
+            },
+            "independent_n2_receipt": "e2292e6e00c9a067d2e885a61be9b44a3cbdf47ee4e7a4faacec1095e31aba22",
+            "diagnostic_pixels": 0
+          },
+          "250/pip": {
+            "draws": 276,
+            "type_counts": {
+              "0": 213,
+              "2": 34,
+              "11": 20,
+              "7": 9
+            },
+            "pixels": {
+              "clear": 295091,
+              "def_shaders\\def_aref_noblend": 685,
+              "def_shaders\\def_vertex": 23963,
+              "default": 827162,
+              "levels\\l01_escape_grass": 640286,
+              "levels\\l01_escape_sand": 1193386,
+              "flora\\leaf_wave": 582021,
+              "flora\\trunk_wave": 122976,
+              "def_shaders\\def_objects_lod": 830
+            },
+            "independent_n2_receipt": "fff705a6070fc73f3a3905e75d1faa0f3ae2a2569c863ed640cb1d78d8d44419",
+            "diagnostic_pixels": 0
+          },
+          "251/main": {
+            "draws": 1061,
+            "type_counts": {
+              "0": 664,
+              "2": 107,
+              "11": 250,
+              "7": 40
+            },
+            "pixels": {
+              "clear": 146267,
+              "def_shaders\\def_vertex": 24426,
+              "default": 506301,
+              "def_shaders\\def_aref_noblend": 200,
+              "levels\\l01_escape_sand": 1117920,
+              "levels\\l01_escape_grass": 423497,
+              "flora\\trunk_wave": 203671,
+              "flora\\leaf_wave": 1231787,
+              "def_shaders\\def_objects_lod": 32331
+            },
+            "independent_n2_receipt": "e2292e6e00c9a067d2e885a61be9b44a3cbdf47ee4e7a4faacec1095e31aba22",
+            "diagnostic_pixels": 0
+          },
+          "251/pip": {
+            "draws": 276,
+            "type_counts": {
+              "0": 213,
+              "2": 34,
+              "11": 20,
+              "7": 9
+            },
+            "pixels": {
+              "clear": 295092,
+              "def_shaders\\def_aref_noblend": 674,
+              "def_shaders\\def_vertex": 23979,
+              "default": 827165,
+              "levels\\l01_escape_grass": 640286,
+              "levels\\l01_escape_sand": 1193386,
+              "flora\\leaf_wave": 581996,
+              "flora\\trunk_wave": 122992,
+              "def_shaders\\def_objects_lod": 830
+            },
+            "independent_n2_receipt": "fff705a6070fc73f3a3905e75d1faa0f3ae2a2569c863ed640cb1d78d8d44419",
+            "diagnostic_pixels": 0
+          },
+          "80/main": {
+            "draws": 1061,
+            "type_counts": {
+              "0": 664,
+              "2": 107,
+              "11": 250,
+              "7": 40
+            },
+            "pixels": {
+              "clear": 146421,
+              "def_shaders\\def_vertex": 24407,
+              "default": 506378,
+              "levels\\l01_escape_sand": 1117653,
+              "def_shaders\\def_aref_noblend": 217,
+              "levels\\l01_escape_grass": 423498,
+              "flora\\trunk_wave": 203562,
+              "flora\\leaf_wave": 1231956,
+              "def_shaders\\def_objects_lod": 32308
+            },
+            "diagnostic_pixels": 0
+          },
+          "800/main": {
+            "draws": 1068,
+            "type_counts": {
+              "11": 218,
+              "7": 47,
+              "0": 692,
+              "2": 111
+            },
+            "pixels": {
+              "clear": 294386,
+              "def_shaders\\def_vertex": 139236,
+              "default": 721874,
+              "def_shaders\\def_aref_noblend": 281,
+              "levels\\l01_escape_sand": 884108,
+              "levels\\l01_escape_grass": 327621,
+              "flora\\trunk_wave": 135856,
+              "flora\\leaf_wave": 1182615,
+              "def_shaders\\def_objects_lod": 423
+            },
+            "diagnostic_pixels": 0
+          }
+        },
+        "changed_lod_visuals": 104,
+        "issued": 8089
+      },
+      "trees": {
+        "samples": {
+          "1342/main": {
+            "st": 37,
+            "pm": 175,
+            "instances": 448
+          },
+          "1375/main": {
+            "st": 67,
+            "pm": 199,
+            "instances": 532
+          },
+          "1408/main": {
+            "st": 60,
+            "pm": 172,
+            "instances": 454
+          },
+          "1768/main": {
+            "st": 54,
+            "pm": 134,
+            "instances": 327
+          },
+          "1769/main": {
+            "st": 6,
+            "pm": 14,
+            "instances": 39
+          },
+          "1775/main": {
+            "st": 6,
+            "pm": 14,
+            "instances": 39
+          },
+          "1900/main": {
+            "st": 3,
+            "pm": 8,
+            "instances": 11
+          },
+          "250/main": {
+            "st": 40,
+            "pm": 250,
+            "instances": 573
+          },
+          "250/pip": {
+            "st": 9,
+            "pm": 20,
+            "instances": 81
+          },
+          "251/main": {
+            "st": 40,
+            "pm": 250,
+            "instances": 573
+          },
+          "251/pip": {
+            "st": 9,
+            "pm": 20,
+            "instances": 81
+          },
+          "80/main": {
+            "st": 40,
+            "pm": 250,
+            "instances": 573
+          },
+          "800/main": {
+            "st": 47,
+            "pm": 218,
+            "instances": 547
+          }
+        },
+        "anchor_batches": 1213,
+        "anchor_instances": 2467,
+        "transforms": 4278,
+        "multiple_pm_lods": 319,
+        "unique_visual_candidates": 972
+      },
+      "texture_markers": [
+        "LEVELTEX begin native=1 shaders=549 textures=403 aniso=16 bias=-0.5",
+        "LEVELTEX ready 403 3782 244023348",
+        "LEVELTEX unload 403"
+      ],
+      "tree_totals": {
+        "edge_main": {
+          "views": 368,
+          "draws": 376684,
+          "batches": 104623,
+          "instances": 219944,
+          "zero_triangles": 0
+        },
+        "active_main": {
+          "views": 1901,
+          "draws": 1681289,
+          "batches": 450437,
+          "instances": 895642,
+          "zero_triangles": 0
+        },
+        "active_pip": {
+          "views": 250,
+          "draws": 91983,
+          "batches": 11738,
+          "instances": 30806,
+          "zero_triangles": 0
+        }
+      }
+    },
+    "lit4": {
+      "tag": "lit4",
+      "mode": "control",
+      "revision": "459263f0c",
+      "log_sha256": "9d1cd1f2d62ecaf22588178aa5ccce6064931818c8b5df9cb35a8b8bd790244a",
+      "binary_sha256": "f5119d2649d06040b1b5d9ef07a0983ad7f2fa0f2cb6d8ec1c880dd4fb18199a",
+      "session_unchanged": true,
+      "exit": 0,
+      "startup_and_shutdown": [
+        "R5START requested=renderer_r4",
+        "R5START active=renderer_r4 d3d11 vendor=10de device=2204 size=2560x1440 feature=b100",
+        "LEVELCAT ready shaders=549 visuals=16513 normal=11416 alternate=4871 windows=450887 materials=043d0e62b9ce34ea geometry=19649977541bcc79",
+        "LEVELCAT unload",
+        "R5AA taa=2269 other=0"
+      ],
+      "views_by_kind": {
+        "main": 2269,
+        "pip": 250
+      },
+      "live_presents": 0,
+      "resident_hooks": [
+        "nvspcap64.dll",
+        "RTSSHooks64.dll"
+      ],
+      "replay_sha256": "ce35bb79d0cd6ded20c2296e851a6e7087d9458b1e94c3067765e6e79e18c296",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "texture_markers": [
+        "LEVELTEX begin native=0 shaders=549 textures=403 aniso=16 bias=-0.5",
+        "LEVELTEX ready 403 3782 244023348",
+        "LEVELTEX unload 403"
+      ],
+      "sample_hashes_and_geometry_equal_to": "lit12",
+      "tree_totals": {
+        "edge_main": {
+          "views": 368,
+          "draws": 376682,
+          "batches": 104620,
+          "instances": 219949,
+          "zero_triangles": 0
+        },
+        "active_main": {
+          "views": 1901,
+          "draws": 1681289,
+          "batches": 450437,
+          "instances": 895642,
+          "zero_triangles": 0
+        },
+        "active_pip": {
+          "views": 250,
+          "draws": 91983,
+          "batches": 11738,
+          "instances": 30806,
+          "zero_triangles": 0
+        }
+      }
+    }
+  },
+  "shader_config_sha256": "07d9f976f6a5e30c1bcf4899692bb00bd21efbcfa701d65580ff3c146121dbf7",
+  "terrain_description_sha256": "f0a711708e88e9004acef71cd5f3b5e7669999c534566a0366ebfa96243f9481",
+  "negative_exit_codes": {
+    "anchor": 0,
+    "rgb": 1,
+    "wrong_camera": 1,
+    "reorder": 1,
+    "payload": 1,
+    "both_swap_detail": 1,
+    "shared_black_sky": 1,
+    "shared_zero_sky_environment": 1,
+    "changed_environment": 1
+  },
+  "outside_replay_differences": [
+    {
+      "native": [
+        "34",
+        "main",
+        "262",
+        "532",
+        "d7cddd2925730537",
+        "0"
+      ],
+      "control": [
+        "34",
+        "main",
+        "259",
+        "537",
+        "5f4f2d2ef25b67cc",
+        "0"
+      ],
+      "native_draws": 830,
+      "control_draws": 828
+    }
+  ],
+  "sampled_tree_totals": {
+    "st": 418,
+    "pm": 1724,
+    "instances": 4278
+  },
+  "environment": {
+    "primary": {
+      "main": {
+        "view_rows": 2269,
+        "sky_rows": 2269,
+        "distinct_word_sets": 2268
+      },
+      "pip": {
+        "view_rows": 250,
+        "sky_rows": 250,
+        "distinct_word_sets": 250
+      }
+    },
+    "other": {
+      "main": {
+        "view_rows": 2269,
+        "sky_rows": 2269,
+        "distinct_word_sets": 2268
+      },
+      "pip": {
+        "view_rows": 250,
+        "sky_rows": 250,
+        "distinct_word_sets": 250
+      }
+    }
+  },
+  "sky": {
+    "80/main": {
+      "checked": 157,
+      "max_byte_diff": 1,
+      "rim_excluded": 0
+    },
+    "250/pip": {
+      "checked": 312,
+      "max_byte_diff": 1,
+      "rim_excluded": 0
+    },
+    "250/main": {
+      "checked": 158,
+      "max_byte_diff": 1,
+      "rim_excluded": 0
+    },
+    "251/pip": {
+      "checked": 312,
+      "max_byte_diff": 1,
+      "rim_excluded": 0
+    },
+    "251/main": {
+      "checked": 158,
+      "max_byte_diff": 1,
+      "rim_excluded": 0
+    },
+    "800/main": {
+      "checked": 300,
+      "max_byte_diff": 0,
+      "rim_excluded": 0
+    },
+    "1342/main": {
+      "checked": 336,
+      "max_byte_diff": 0,
+      "rim_excluded": 0
+    },
+    "1375/main": {
+      "checked": 284,
+      "max_byte_diff": 0,
+      "rim_excluded": 0
+    },
+    "1408/main": {
+      "checked": 147,
+      "max_byte_diff": 0,
+      "rim_excluded": 0
+    },
+    "1768/main": {
+      "checked": 0,
+      "max_byte_diff": 0,
+      "rim_excluded": 0
+    },
+    "1769/main": {
+      "checked": 0,
+      "max_byte_diff": 0,
+      "rim_excluded": 0
+    },
+    "1775/main": {
+      "checked": 0,
+      "max_byte_diff": 0,
+      "rim_excluded": 0
+    },
+    "1900/main": {
+      "checked": 0,
+      "max_byte_diff": 0,
+      "rim_excluded": 0
+    }
+  },
+  "sampled_pixels": {
+    "1": 24323415,
+    "2": 13925169,
+    "3": 7621735,
+    "sky": 2052881
+  },
+  "independent_lighting": {
+    "views": {
+      "1342/main": {
+        "rays": 341,
+        "sun": 273,
+        "tree": 23,
+        "fog": 4
+      },
+      "1375/main": {
+        "rays": 362,
+        "sun": 220,
+        "tree": 11
+      },
+      "1408/main": {
+        "rays": 399,
+        "tree": 7,
+        "sun": 174
+      },
+      "1768/main": {
+        "rays": 451,
+        "sun": 171,
+        "tree": 1
+      },
+      "1769/main": {
+        "rays": 451,
+        "sun": 170,
+        "tree": 1
+      },
+      "1775/main": {
+        "rays": 460,
+        "sun": 158,
+        "tree": 1
+      },
+      "1900/main": {
+        "rays": 464,
+        "sun": 126
+      },
+      "250/main": {
+        "rays": 280,
+        "sun": 85,
+        "tree": 27,
+        "fog": 13
+      },
+      "250/pip": {
+        "rays": 331,
+        "sun": 146,
+        "tree": 8,
+        "fog": 17
+      },
+      "251/main": {
+        "rays": 280,
+        "sun": 85,
+        "tree": 27,
+        "fog": 13
+      },
+      "251/pip": {
+        "rays": 332,
+        "sun": 147,
+        "tree": 8,
+        "fog": 17
+      },
+      "80/main": {
+        "rays": 281,
+        "sun": 87,
+        "tree": 26,
+        "fog": 13
+      },
+      "800/main": {
+        "rays": 271,
+        "sun": 151,
+        "tree": 19,
+        "fog": 6
+      }
+    },
+    "total": 4703,
+    "max_byte_error": 0.890640714161151,
+    "max_depth_error": 5.965286810960535e-06,
+    "same_geometry_files": 52
+  },
+  "diagnostic_bindings_by_family": {
+    "effects\\glow": 1,
+    "def_shaders\\def_trans_v": 2,
+    "def_shaders\\def_trans": 3,
+    "glass": 1,
+    "effects\\wallmarkblend": 13,
+    "effects\\water": 1,
+    "details\\lod": 1
+  },
+  "sampled_diagnostic_draws": 0,
+  "diagnostic_visual_refs_by_family_type": [
+    {
+      "family": "def_shaders\\def_trans",
+      "type": 0,
+      "visuals": 3
+    },
+    {
+      "family": "def_shaders\\def_trans",
+      "type": 2,
+      "visuals": 1
+    },
+    {
+      "family": "def_shaders\\def_trans_v",
+      "type": 0,
+      "visuals": 21
+    },
+    {
+      "family": "details\\lod",
+      "type": 6,
+      "visuals": 2271
+    },
+    {
+      "family": "effects\\wallmarkblend",
+      "type": 0,
+      "visuals": 18
+    },
+    {
+      "family": "effects\\wallmarkblend",
+      "type": 2,
+      "visuals": 4
+    },
+    {
+      "family": "effects\\water",
+      "type": 0,
+      "visuals": 8
+    },
+    {
+      "family": "effects\\water",
+      "type": 2,
+      "visuals": 1
+    },
+    {
+      "family": "glass",
+      "type": 0,
+      "visuals": 5
+    }
+  ],
+  "playback_environment": {
+    "order": "17 little-endian float32 words per active LEVELIVE view in log order",
+    "sha256": "24ec7b9f7edbb1593b0445cf6e3a96693de93287e28edc08386c92b4945bdb73",
+    "views": 2151,
+    "distinct": 1901
+  },
+  "earlier_trials": [
+    {
+      "logs": {
+        "n4-sky12": "6bcd39488694070faefeb0aad8e6d611f1993b8a851d9c3d77debcd0eb9b0304",
+        "n4-sky4": "e5ef539813682a208845ae9bd57c6d71a5d0af950a7a8f9b72a683ed0112a369"
+      },
+      "binary": "b91ef0e4763506782d4085069aa2d903722a2e480017fd8405c5fdbc56b7f3f4",
+      "differences": {
+        "f1342/main.color.raw": {
+          "pixels": 3,
+          "sky": 0,
+          "max_abs_code": 1
+        },
+        "f1408/main.color.raw": {
+          "pixels": 3,
+          "sky": 0,
+          "max_abs_code": 1
+        },
+        "f1768/main.color.raw": {
+          "pixels": 4,
+          "sky": 0,
+          "max_abs_code": 1
+        },
+        "f1769/main.color.raw": {
+          "pixels": 5,
+          "sky": 0,
+          "max_abs_code": 1
+        },
+        "f1900/main.color.raw": {
+          "pixels": 1,
+          "sky": 0,
+          "max_abs_code": 1
+        },
+        "f251/main.color.raw": {
+          "pixels": 5,
+          "sky": 0,
+          "max_abs_code": 1
+        },
+        "f251/pip.color.raw": {
+          "pixels": 1,
+          "sky": 0,
+          "max_abs_code": 1
+        },
+        "f80/main.color.raw": {
+          "pixels": 3,
+          "sky": 0,
+          "max_abs_code": 1
+        },
+        "f800/main.color.raw": {
+          "pixels": 4,
+          "sky": 1,
+          "max_abs_code": 1
+        }
+      },
+      "files": 65
+    },
+    {
+      "logs": {
+        "n4-dot12": "5313b96e1cc96c6b47439cd4db871c0c5b5d52595071f5bb11df1c0603de7018",
+        "n4-dot4": "3bc6abbc9ccc9e83cdc0ff237e6ebd0294a875e8948930766b129d4b062ae6a8"
+      },
+      "binary": "cee80fd0c8d62c18d4f66e0bd32f526b6b75679343ef31a59f410c558b3b88f3",
+      "differences": {
+        "f1342/main.color.raw": {
+          "pixels": 3,
+          "sky": 0,
+          "max_abs_code": 1
+        },
+        "f1375/main.color.raw": {
+          "pixels": 3,
+          "sky": 0,
+          "max_abs_code": 1
+        },
+        "f1408/main.color.raw": {
+          "pixels": 4,
+          "sky": 0,
+          "max_abs_code": 1
+        },
+        "f1768/main.color.raw": {
+          "pixels": 4,
+          "sky": 0,
+          "max_abs_code": 1
+        },
+        "f1769/main.color.raw": {
+          "pixels": 5,
+          "sky": 0,
+          "max_abs_code": 1
+        },
+        "f1900/main.color.raw": {
+          "pixels": 1,
+          "sky": 0,
+          "max_abs_code": 1
+        },
+        "f250/pip.color.raw": {
+          "pixels": 1,
+          "sky": 0,
+          "max_abs_code": 1
+        },
+        "f251/main.color.raw": {
+          "pixels": 3,
+          "sky": 0,
+          "max_abs_code": 1
+        },
+        "f80/main.color.raw": {
+          "pixels": 2,
+          "sky": 0,
+          "max_abs_code": 1
+        },
+        "f800/main.color.raw": {
+          "pixels": 3,
+          "sky": 1,
+          "max_abs_code": 1
+        }
+      },
+      "files": 65
+    }
+  ],
+  "gpu_checks": {
+    "skygate": {
+      "exit": 0,
+      "output_sha256": "8555d1f122a19fe4d7f0e5fc6f38dc06c6263c1a23b99ce8447952c7de2af279",
+      "pixels_checked": 5642,
+      "headers": {
+        "level_atmosphere.h": "6e1c164e7750c25175040f6ced898d5d90b7d63756b279350cd0a3868501626b",
+        "level_foliage.h": "037c44efe0f7670be2d7cfa16d49e1e373373d544dd36ba0a0ad0c7c92caae9d",
+        "level_view.h": "698526d3ec56d5f49f572986922141c6c46d52751c5c0b65b44f6ba196a643ae",
+        "level_surface.h": "ab7b8d24dfc732a313024f756dcba519c0354d2b57bc2792c580139e2a05dde2",
+        "level_surface_shader.h": "cc98ff773750ff3b03eaaf15132ad2f6ebb13015df6773a4fb81f5ea3bfaa6aa",
+        "r5_native_live.h": "dadf2834d05aa9fc6a1e65488460cbc08acda800b39eacb47cf737c9aeb76ff5",
+        "r5_native_surface.h": "d66e890a585e66ad9ace1124808cabe7da28dd97bba73cf7d558d9aa16bfd441"
+      }
+    }
+  },
+  "fog_probe": {
+    "near": 0,
+    "far": 16,
+    "previous": "9328383ee",
+    "corrected": "2f4e44633",
+    "runs": {
+      "fogtest": {
+        "clip_w": 0.5,
+        "rgba": [
+          55,
+          54,
+          70,
+          255
+        ],
+        "sha256": "c72eadb7ece12746753fa72bba9165ba5c31ce121c28fa136fb937cba0086fd4"
+      },
+      "fogtest2": {
+        "clip_w": 2,
+        "rgba": [
+          48,
+          54,
+          67,
+          255
+        ],
+        "sha256": "f33373a07781c6526b1b4bee4a9e538a8883a07fc33cb48b1227d26456babb75"
+      },
+      "fogfixed": {
+        "clip_w": 0.5,
+        "rgba": [
+          48,
+          54,
+          67,
+          255
+        ],
+        "sha256": "f33373a07781c6526b1b4bee4a9e538a8883a07fc33cb48b1227d26456babb75"
+      },
+      "fogfixed2": {
+        "clip_w": 2,
+        "rgba": [
+          55,
+          54,
+          70,
+          255
+        ],
+        "sha256": "c72eadb7ece12746753fa72bba9165ba5c31ce121c28fa136fb937cba0086fd4"
+      },
+      "nearfinal": {
+        "clip_w": 0.5,
+        "rgba": [
+          48,
+          54,
+          67,
+          255
+        ],
+        "sha256": "f33373a07781c6526b1b4bee4a9e538a8883a07fc33cb48b1227d26456babb75"
+      },
+      "farfinal": {
+        "clip_w": 2,
+        "rgba": [
+          55,
+          54,
+          70,
+          255
+        ],
+        "sha256": "c72eadb7ece12746753fa72bba9165ba5c31ce121c28fa136fb937cba0086fd4"
+      }
+    }
+  },
+  "isolation": {
+    "endplain": {
+      "tag": "endplain",
+      "mode": "r4",
+      "revision": "459263f0c",
+      "log_sha256": "c2357d4ebfe9f57c752db69c00b53110a9e6455a709241cfc34147358fc1821b",
+      "binary_sha256": "f5119d2649d06040b1b5d9ef07a0983ad7f2fa0f2cb6d8ec1c880dd4fb18199a",
+      "session_unchanged": true,
+      "exit": 0,
+      "startup_and_shutdown": [
+        "R5START requested=renderer_r4",
+        "R5START active=renderer_r4 d3d11 vendor=10de device=2204 size=2560x1440 feature=b100",
+        "R5AA taa=1400 other=0"
+      ],
+      "views_by_kind": {},
+      "live_presents": 0,
+      "resident_hooks": [
+        "nvspcap64.dll",
+        "RTSSHooks64.dll"
+      ],
+      "replay_sha256": "61ab63e3a323733279cf7aa2ac7dadee8fb14acb3e3b80c4b89bc624892d5a9a",
+      "level_markers": [],
+      "qualified_legacy_samples": 256
+    },
+    "endcompat": {
+      "tag": "endcompat",
+      "mode": "compat",
+      "revision": "459263f0c",
+      "log_sha256": "813cdc19ef65b39ce009872a955b83ef2960bacff8e16113ed92ee20decfb72a",
+      "binary_sha256": "f5119d2649d06040b1b5d9ef07a0983ad7f2fa0f2cb6d8ec1c880dd4fb18199a",
+      "session_unchanged": true,
+      "exit": 0,
+      "startup_and_shutdown": [
+        "R5START requested=renderer_r5",
+        "R5START active=renderer_r5 d3d12 11on12 vendor=10de device=2204 size=2560x1440 feature=b100",
+        "R5PRESENT first d3d12",
+        "R5AA taa=1036 other=0",
+        "R5DEBUG enabled=0 errors=0 warnings=0",
+        "R5END retired=1064"
+      ],
+      "views_by_kind": {},
+      "live_presents": 0,
+      "resident_hooks": [
+        "nvspcap64.dll",
+        "RTSSHooks64.dll"
+      ],
+      "replay_sha256": "61ab63e3a323733279cf7aa2ac7dadee8fb14acb3e3b80c4b89bc624892d5a9a",
+      "level_markers": [],
+      "qualified_legacy_samples": 256
+    },
+    "endhybrid": {
+      "tag": "endhybrid",
+      "mode": "native",
+      "revision": "459263f0c",
+      "log_sha256": "900f6420508547ee6186956c16679f068168b5890a8d14cfef7710e507961727",
+      "binary_sha256": "f5119d2649d06040b1b5d9ef07a0983ad7f2fa0f2cb6d8ec1c880dd4fb18199a",
+      "session_unchanged": true,
+      "exit": 0,
+      "startup_and_shutdown": [
+        "R5NATIVE requested=renderer_r5_native",
+        "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=r4 present=unwrap vendor=10de device=2204 size=2560x1440",
+        "R5NATIVE services=load,resources,world,ui,imgui",
+        "R5NATIVE first_present=1",
+        "LEVELCAT ready shaders=549 visuals=16513 normal=11416 alternate=4871 windows=450887 materials=043d0e62b9ce34ea geometry=19649977541bcc79",
+        "LEVELCAT unload",
+        "R5AA taa=1055 other=0",
+        "R5MEM uploads=3 verified=1083 tables=1083 epochs=1",
+        "R5PIPE draws=1083 verified=1083 psos=1 hits=1",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=1083 retired=1083"
+      ],
+      "views_by_kind": {},
+      "live_presents": 0,
+      "resident_hooks": [
+        "nvspcap64.dll",
+        "RTSSHooks64.dll"
+      ],
+      "replay_sha256": "61ab63e3a323733279cf7aa2ac7dadee8fb14acb3e3b80c4b89bc624892d5a9a",
+      "level_markers": [
+        "LEVELCAT"
+      ],
+      "qualified_legacy_samples": 256
+    },
+    "endn3": {
+      "tag": "endn3",
+      "mode": "live",
+      "revision": "459263f0c",
+      "log_sha256": "54a9da156f449a836b3c7bbd590466bf566eafdcd1ce84e29c9ac1864febeb49",
+      "binary_sha256": "f5119d2649d06040b1b5d9ef07a0983ad7f2fa0f2cb6d8ec1c880dd4fb18199a",
+      "session_unchanged": true,
+      "exit": 0,
+      "startup_and_shutdown": [
+        "R5NATIVE requested=renderer_r5_native",
+        "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=static present=direct vendor=10de device=2204 size=2560x1440",
+        "R5NATIVE services=load,resources,ui,imgui",
+        "R5NATIVE first_present=1",
+        "LEVELCAT ready shaders=549 visuals=16513 normal=11416 alternate=4871 windows=450887 materials=043d0e62b9ce34ea geometry=19649977541bcc79",
+        "LEVELCAT unload",
+        "R5AA taa=0 other=0",
+        "R5MEM uploads=3 verified=2297 tables=2297 epochs=1",
+        "R5PIPE draws=2297 verified=2297 psos=1 hits=1",
+        "LEVELPATH disabled=1 unwrap=0 compose=0 direct=2269 blank=28",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=2297 retired=2297"
+      ],
+      "views_by_kind": {
+        "main": 2269,
+        "pip": 250
+      },
+      "live_presents": 2269,
+      "resident_hooks": [
+        "nvspcap64.dll",
+        "RTSSHooks64.dll"
+      ],
+      "replay_sha256": "ce35bb79d0cd6ded20c2296e851a6e7087d9458b1e94c3067765e6e79e18c296",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "level_markers": [
+        "LEVELCAT",
+        "LEVELIVE",
+        "LEVELLOD",
+        "LEVELPATH"
+      ],
+      "prior_capture": "n3-blocked12",
+      "identical_files": 52
+    },
+    "endtex": {
+      "tag": "endtex",
+      "mode": "live",
+      "revision": "459263f0c",
+      "log_sha256": "2afedb4bf7fbe2d53e321c20cd371e8aae81889e8c19efbdf992b53dad30d8c4",
+      "binary_sha256": "f5119d2649d06040b1b5d9ef07a0983ad7f2fa0f2cb6d8ec1c880dd4fb18199a",
+      "session_unchanged": true,
+      "exit": 0,
+      "startup_and_shutdown": [
+        "R5NATIVE requested=renderer_r5_native",
+        "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=static present=direct vendor=10de device=2204 size=2560x1440",
+        "R5NATIVE services=load,resources,ui,imgui",
+        "R5NATIVE first_present=1",
+        "LEVELCAT ready shaders=549 visuals=16513 normal=11416 alternate=4871 windows=450887 materials=043d0e62b9ce34ea geometry=19649977541bcc79",
+        "LEVELCAT unload",
+        "R5AA taa=0 other=0",
+        "R5MEM uploads=3 verified=2297 tables=2297 epochs=1",
+        "R5PIPE draws=2297 verified=2297 psos=1 hits=1",
+        "LEVELPATH disabled=1 unwrap=0 compose=0 direct=2269 blank=28",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=2297 retired=2297"
+      ],
+      "views_by_kind": {
+        "main": 2269,
+        "pip": 250
+      },
+      "live_presents": 2269,
+      "resident_hooks": [
+        "nvspcap64.dll",
+        "RTSSHooks64.dll"
+      ],
+      "replay_sha256": "ce35bb79d0cd6ded20c2296e851a6e7087d9458b1e94c3067765e6e79e18c296",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "level_markers": [
+        "LEVELCAT",
+        "LEVELIVE",
+        "LEVELLOD",
+        "LEVELPATH",
+        "LEVELTEX"
+      ],
+      "prior_capture": "n4-tex12",
+      "identical_files": 52
+    },
+    "endsurf": {
+      "tag": "endsurf",
+      "mode": "live",
+      "revision": "459263f0c",
+      "log_sha256": "d33048724a23ce586129cf3238f8af1e1d7a55f2ad22e83eab9fc3282aa0128e",
+      "binary_sha256": "f5119d2649d06040b1b5d9ef07a0983ad7f2fa0f2cb6d8ec1c880dd4fb18199a",
+      "session_unchanged": true,
+      "exit": 0,
+      "startup_and_shutdown": [
+        "R5NATIVE requested=renderer_r5_native",
+        "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=static present=direct vendor=10de device=2204 size=2560x1440",
+        "R5NATIVE services=load,resources,ui,imgui",
+        "R5NATIVE first_present=1",
+        "LEVELCAT ready shaders=549 visuals=16513 normal=11416 alternate=4871 windows=450887 materials=043d0e62b9ce34ea geometry=19649977541bcc79",
+        "LEVELCAT unload",
+        "R5AA taa=0 other=0",
+        "R5MEM uploads=3 verified=2297 tables=2297 epochs=1",
+        "R5PIPE draws=2297 verified=2297 psos=1 hits=1",
+        "LEVELPATH disabled=1 unwrap=0 compose=0 direct=2269 blank=28",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=2297 retired=2297"
+      ],
+      "views_by_kind": {
+        "main": 2269,
+        "pip": 250
+      },
+      "live_presents": 2269,
+      "resident_hooks": [
+        "nvspcap64.dll",
+        "RTSSHooks64.dll"
+      ],
+      "replay_sha256": "ce35bb79d0cd6ded20c2296e851a6e7087d9458b1e94c3067765e6e79e18c296",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "level_markers": [
+        "LEVELCAT",
+        "LEVELIVE",
+        "LEVELLOD",
+        "LEVELMAT",
+        "LEVELPATH",
+        "LEVELTEX"
+      ],
+      "prior_capture": "n4-surf12",
+      "identical_files": 52
+    },
+    "endtree": {
+      "tag": "endtree",
+      "mode": "live",
+      "revision": "459263f0c",
+      "log_sha256": "18a38df9cc4c125138e2db9ef70dc79a82456537070507a3d736eddcdbac12c2",
+      "binary_sha256": "f5119d2649d06040b1b5d9ef07a0983ad7f2fa0f2cb6d8ec1c880dd4fb18199a",
+      "session_unchanged": true,
+      "exit": 0,
+      "startup_and_shutdown": [
+        "R5NATIVE requested=renderer_r5_native",
+        "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=static present=direct vendor=10de device=2204 size=2560x1440",
+        "R5NATIVE services=load,resources,ui,imgui",
+        "R5NATIVE first_present=1",
+        "LEVELCAT ready shaders=549 visuals=16513 normal=11416 alternate=4871 windows=450887 materials=043d0e62b9ce34ea geometry=19649977541bcc79",
+        "LEVELCAT unload",
+        "R5AA taa=0 other=0",
+        "R5MEM uploads=3 verified=2297 tables=2297 epochs=1",
+        "R5PIPE draws=2297 verified=2297 psos=1 hits=1",
+        "LEVELPATH disabled=1 unwrap=0 compose=0 direct=2269 blank=28",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=2297 retired=2297"
+      ],
+      "views_by_kind": {
+        "main": 2269,
+        "pip": 250
+      },
+      "live_presents": 2269,
+      "resident_hooks": [
+        "nvspcap64.dll",
+        "RTSSHooks64.dll"
+      ],
+      "replay_sha256": "ce35bb79d0cd6ded20c2296e851a6e7087d9458b1e94c3067765e6e79e18c296",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "level_markers": [
+        "LEVELCAT",
+        "LEVELIVE",
+        "LEVELLOD",
+        "LEVELMAT",
+        "LEVELPATH",
+        "LEVELTEX",
+        "LEVELTREE"
+      ],
+      "prior_capture": "n4-tree12",
+      "identical_files": 65
+    }
+  }
+}

@@ -192,3 +192,84 @@ One pre-replay view differed between APIs. On device frame 51, before play 0, R4
 | Tests | 350 C++ tests, 106 live tests, 63 texture tests and 200 startup tests passed. The isolated D3D12 test reported zero faults. |
 
 **Contributors.** Z.ai GLM 5.3 Flash at High implemented the portable contract, loader, graph collection and independent observation. Copilot MAI Code 2 at Medium implemented the native instance stream. Modal Qwen4 35B at XHigh implemented the D3D11 reference. Mistral Large 4 at Low extended both validators and fixed the D3D11 shader selection. OpenRouter Nemotron 3 Ultra Free at High wrote synthetic tests. GPT-6.3 Astra at High defined the interface, ran the builds and captures, reconstructed level content and wrote the evidence and documentation.
+
+## Directional light, sky and fog
+
+Add `-level_atmosphere` to the foliage command line. In the live comparison replace `--foliage` with `--atmosphere`. The texture check still uses `--foliage`. Keep the camera, game clock, environment and sample frames unchanged. The light pass uses live values from `CEnvironment::CurrentEnv` for both main and PiP. It does not import an R4 colour buffer.
+
+### Reconstruct the sky
+
+The sky pass draws a full-screen triangle before the scene, with no depth writes. The surface ID remains zero. Depth stays at one until geometry passes its depth test. Lit sky has opaque alpha. Earlier diagnostics retain their transparent black clear.
+
+For pixel centre `(x + 0.5, y + 0.5)`, map X to [−1, 1] and Y from +1 down to −1. With the engine's row-vector convention and the XYZ parts of the view-projection columns `C0`, `C1` and `C3`, compute the ray and lighting as follows. All vector products in the colour equations operate per channel.
+
+```text
+R = normalize(cross(C0 - ndcX * C3, C1 - ndcY * C3))
+if dot(R, C3) < 0 then negate R
+S = -normalize(incomingSunDirection)
+c = saturate(dot(R, S))
+gradient = lerp(fogColour, 2 * skyColour, saturate(0.20 + 1.6 * R.y))
+sky = saturate(gradient + sunColour * (0.25 * pow(c, 128) + smoothstep(0.99992, 0.99997, c)))
+```
+
+The Python checker independently evaluates the expression in double precision on a 32-pixel grid wherever the sky is visible. Outside the narrow solar rim it allows one UNORM code per channel for arithmetic and conversion. The full D3D11 versus D3D12 image comparison remains byte-exact, including the sun and its rim. An enclosed room can have no sky pixels. The sampled route must have some.
+
+### Check geometry lighting independently
+
+Read position from the original 32-byte vertex and the four bytes at offset 12 as UNORM. The normal is stored in BGR order. A check against face normals found these mean signed dot products before adding lighting.
+
+| Visual type | Triangles | BGR | RGB |
+| --- | ---: | ---: | ---: |
+| Static | 25,753 | 0.976 | 0.526 |
+| Progressive | 4,368 | 0.985 | 0.380 |
+| Static tree | 23,718 | 0.894 | 0.237 |
+| Progressive tree | 14,010 | 0.910 | 0.353 |
+
+Decode `2 * packed.bgr - 1`. Transform tree normals by the instance basis. Normalize the interpolated result in the pixel shader. Let `z` be perspective view depth from clip W, passed as a perspective-correct varying. Use the same `S` as the sky.
+
+```text
+light = saturate(0.35 + 2 * ambient + skyColour * (0.2 + 0.2 * saturate(N.y))
+                 + sunColour * saturate(dot(N, S)))
+fog = saturate((z - fogNear) / (fogFar - fogNear))
+output = lerp(albedo * light, fogColour, fog)
+```
+
+This reduced model uses a fixed ambient floor and a sky term to show shape without implementing the full deferred lighting pipeline. A diagnostic material stays magenta through the entire calculation.
+
+For every sampled view, require the two receipts, ID and depth from the earlier unlit foliage run to remain byte-identical. On a grid starting at (40, 40) with an 80-pixel step, use the visual ID to recover candidate faces from the original files. Transform all instances, intersect at the pixel centre and find all hits inside a triangle with D32 agreement within 0.00001. Require exactly one hit before applying a minimum barycentric weight of 0.04. Reversing those tests initially chose a rear face at five points because an edge of the front face lay too close to the ray. At play 250, pixel (1880, 600), the front and back depths differed from the observed value by 0.0000000009 and 0.00000264 respectively. Both would pass the depth test in isolation. Exclude previously saturated albedo since quantization has lost information. Interpolate the original normals, then recompute lighting from the earlier unlit colour. Allow 1.01 code values for the combined albedo and result rounding. This conditioned check supplements exact image comparison. Reusing the observed ID and depth means it cannot independently prove visibility.
+
+### What the controls caught
+
+* **Fog distance.** An isolated 31×13 D3D12 test used a plane at two known clip W values, 0.5 and 2, with fog starting at 0 and ending at 16. The first implementation used the reciprocal of the pixel position's W. On this path it gave RGB (55, 54, 70) near and (48, 54, 67) far. The predicted colours were reversed. Both mesh vertex shaders now pass clip W through an ordinary perspective-correct interpolator in `TEXCOORD3` (`2f4e44633`). The outputs then agreed at both distances. This establishes the result on the tested shader path.
+* **Shader linkage.** FXC removes the unused constant buffer from the sky vertex shader. Its single input is the system value `SV_VertexID`, with no input layout. The sky pixel shader consumes one 176-byte buffer at b0 and outputs one uint and one float4. Reflect these stages separately. Checking the vertex stage against the geometry contract would reject a valid shader.
+* **Arithmetic.** The first full pair differed at 28 foreground pixels and one sky pixel by one code each. Explicit ordered products and sums for dot products in `5024bf74f` still left 29 differences. Replacing division by a square root with multiplication by the reciprocal square root removed the differences. The D3D12 images did not change from the ordered-product run. The D3D11 reference changed at those 29 pixels. The final shader branches around the reciprocal square root for a degenerate length. Keep these tests when changing compilers or drivers. A shared source file alone does not guarantee bit-identical arithmetic.
+
+### What remains outside the shaded view
+
+The shader table retains 22 diagnostic bindings. The original families account for 13 wallmark blends, three `def_trans`, two `def_trans_v`, one glass, one glow, one water and one `details\lod` entry. Some are referenced by multiple level objects, including 2,271 type-6 detail LOD visuals. These counts describe the level. Actual draw counts depend on the pass and view. Check the issued material ID and count visible pixels by ID and binding kind. A missing object cannot be detected by counting magenta pixels.
+
+This is a reduced static-world preview. Transparent and sorted passes, detail grass, wind, dynamic objects, actors, shadows, cloud textures, cubemap blending, exposure, temporal antialiasing and the final post-processing chain remain outside the rendered comparison. The sun can be outside the camera frustum. The synthetic test deliberately places it in view. Loading, resources and UI services still retain D3D11On12. The full-process debug qualification remains open.
+
+### Atmosphere results
+
+Release x64 `459263f0c` on the RTX 3090 passed the [atmosphere checks](evidence/2026-12-13-n4-atmosphere.json). The executable SHA-256 starts with `f5119d2649d06040`. Use the separate R4 control for both the actual call observations and the isolated image comparison. Keep the 11 sample plays listed in the [surface instructions](#reproduce-the-surface-comparison).
+
+| Check | Result |
+| --- | --- |
+| Camera and submission | 1,901 main and 250 PiP playback views matched. The route CSV still matches N3 byte for byte. The native run retired 2,297 frames with 2,269 direct world outputs, 28 black loading frames and no unwrap or legacy compose. |
+| Environment | Each side logged 2,269 main and 250 PiP environment records including loading and exit. All 17 fields matched for every playback view. |
+| Samples | 13 views at 2560×1440 with 8,089 draws. The 65 files matched byte for byte. All 52 geometry and receipt files matched the unlit tree run. |
+| Pixel coverage | 24,323,415 base, 13,925,169 terrain, 7,621,735 cutout and 2,052,881 sky pixels. Zero diagnostic draws and zero diagnostic pixels across these samples. |
+| Sky | 2,164 grid points, maximum difference one code per channel. No grid point fell in the solar rim exclusion. |
+| Lighting | 4,703 unique conditioned hits with maximum error 0.891 code. These included 159 tree hits, 83 fogged hits and 1,993 hits where the normal-to-light dot product exceeded 0.1. Categories overlap. |
+| Isolated D3D12 | 5,642 synthetic pixel checks with maximum error below 0.55 code, exact IDs and depths, zero debug faults. |
+| Negative controls | Matching black sky pixels in both captures failed. Replacing sky RGB with zeroes in both logs also failed. A one-sided environment change failed the input check. Receipt, instance, terrain-slot, depth and RGB mutations continued to fail. |
+| Automated tests | 350 C++ tests and 369 Python tests passed. The Python total covers 106 live, 63 texture and 200 startup tests. |
+
+The cross-run check applies to active playback. The final pair differed on device frame 34 before play 0. Native selected 830 draws with 262 tree batches and 532 instances. R4 selected 828 draws with 259 batches and 537 instances. Both logs retain that row. The real R4 observer agreed with its producer on all 2,519 views, including this one. This is separate from the M3 frame 51 difference. The evidence does not establish deterministic loading or identify a cause.
+
+The isolation checks used the same executable. Default R4, R5 compatibility and the original native hybrid each qualified the 256-sample PiP smoke check. The N3 live, M1 texture-only, M2 surface and M3 foliage modes retained the expected marker sets and reproduced 52, 52, 52 and 65 earlier sample files respectively. No legacy mode implicitly enabled atmosphere.
+
+**Contributors.** Modal Qwen4 35B at XHigh implemented the portable atmosphere capture and validation. Copilot MAI Code 2 at Medium implemented the shared math and D3D12 pass, including the fog varying and ordered products. MAI Code 2 at High isolated the reciprocal-square-root change. Mistral Large 4 at Low implemented the D3D11 reference, corrected the reflection checks and added the Python sky comparison. GPT-6.3 Astra at High defined the contracts, investigated the fog and arithmetic differences, ran integration and regression tests, reconstructed lighting independently and prepared the evidence and documentation.
+
+**Working arrangement.** The N4 writers committed only assigned paths in a shared checkout. The coordinator used a private build tree with pinned dependencies and compared staged sources against Git. This differed from the plan's preference for separate worktrees. A worker pushed the M2 layout fix and tests through `c911e890c` to the intended native branch before the scheduled checkpoint. The archived fork rejected the push. Subsequent checkpoint verification confirmed the intended branch history. Research received the documentation and evidence separately.
