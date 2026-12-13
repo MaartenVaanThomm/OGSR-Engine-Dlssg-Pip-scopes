@@ -76,3 +76,7 @@ The [terrain path](TERRAIN.md) selects two offline-generated modules via the str
 ## Indirect execution and materials
 
 The [box experiment](VISIBILITY.md) uses compute barriers between visibility masks and compaction, then a shader-write to indirect-read barrier before counted execution. A fence precedes host inspection. The [material experiment](MATERIALS.md) separately retains both immutable descriptors until every pass has retired. The two code paths have no shared live scene database.
+
+## HWND and submission ownership
+
+[Integration](INTEGRATION.md) separates the synchronous offscreen twin from the exclusive startup path. The presenter owns two frame slots with a fence and acquire semaphore per slot, plus a render-complete semaphore per swap image. Dynamic rendering clears each acquired image. Depth writes share one ordered queue with a barrier across frames. Resize waits for outstanding work before replacing depth and pipeline resources. Retirement drains the present queue. The DLL destroys draw resources, presenter and context before unload. Diagnostics request transfer-source support and wait for readback. Timed runs disable readback and validation.

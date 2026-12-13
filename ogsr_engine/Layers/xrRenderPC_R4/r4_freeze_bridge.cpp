@@ -277,6 +277,27 @@ void after(ID3D11DeviceContext* context) noexcept {
         CloseHandle(file); reserved = true;
         frozen::write(output.c_str(), draw);
         if (vkproof::active()) vkproof::write(output, proof);
+        // Opt-in synchronous twin. R4 remains the sole producer of game-visible pixels.
+        if (environment(L"OGSR_VK_TWIN") == L"1") {
+            if (!motionMode || !vkproof::active() || draw.ordinal != 0 || !draw.gs.code.empty()) {
+                error("Vulkan twin requires proven moving terrain"); return;
+            }
+            wchar_t name[32768];
+            const DWORD len = GetModuleFileNameW(nullptr, name, 32768);
+            if (!len || len >= 32768) { error("Vulkan twin executable path"); return; }
+            const std::wstring exe(name, len);
+            const auto baseDir = exe.substr(0, exe.find_last_of(L"\\/") + 1) + L"r5_vk_twin\\";
+            const auto module = LoadLibraryExW((baseDir + L"r5_vk_twin.dll").c_str(), nullptr,
+                                                LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+            if (!module) { Msg("R5VKTWIN load error %u", GetLastError()); error("Vulkan twin missing"); return; }
+            using Twin = int (__cdecl*)(const wchar_t*, const wchar_t*, char*, unsigned);
+            const auto twin = reinterpret_cast<Twin>(GetProcAddress(module, "ReplayTerrain"));
+            char report[512] = {};
+            const int result = twin ? twin(output.c_str(), baseDir.c_str(), report, sizeof report) : -1;
+            const BOOL unloaded = FreeLibrary(module);
+            Msg("R5VKTWIN frame=%u view=%u result=%d unloaded=%d %s", draw.frame, draw.view, result, unloaded, report);
+            if (result != 0 || !unloaded) { error("Vulkan twin failed"); return; }
+        }
         if (capturingSource) {
             Msg("R4FREEZE ok %u %u %u %d %u %u", draw.frame, draw.view, draw.ordinal, draw.base, draw.start, draw.count);
             capturingSource = false; sourceComplete = true; return;

@@ -12,6 +12,7 @@ param(
     [ValidateSet(64,101,192,217,273)][int]$Offset=192,
     # Opt-in moving capture (Phase 3.3): two successive frames x PiP/main; see docs/renderer/vulkan/MOVING_SETUP.md.
     [switch]$Moving,
+    [switch]$Twin,
     [ValidateRange(0,65535)][int]$Ordinal = 0,
     [string]$ExpectVs,
     [string]$ExpectPs,
@@ -34,6 +35,8 @@ function NoLinks([string]$p) {
         $item = Get-Item -LiteralPath $parent -Force
     }
 }
+if ($env:OGSR_VK_TWIN) { throw 'Unexpected Vulkan twin override' }
+if ($Twin -and (!$Moving -or $Ordinal)) { throw 'Twin requires moving ordinal zero' }
 $exePath = Full $Exe; $outPath = Full $Output; $cachePath = Full $Cache
 $movingRoot = 'D:\Build\OGSR-vulkan-research'
 $imrSource = 'E:\Build\r4-p3-motion-6674fe592\r5_motion.imr'
@@ -102,6 +105,18 @@ if ($Shadow) {
 if ($env:OGSR_FREEZE_COUNT -or $env:OGSR_LENS_DUP) { throw 'Unexpected capture overrides' }
 $mutex = Join-Path $HOME '.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1'
 $launch = @{}
+$twinRoot = Join-Path $game 'bin_x64\r5_vk_twin'
+$twinFiles = @{}
+if ($Twin) {
+    $bin = "$movingRoot/standalone/nativevk/Release/r5_vk_twin.dll"
+    $twinFiles = @{
+        'r5_vk_twin.dll' = @($bin,(Get-FileHash $bin).Hash)
+        'terrain\vs.spv' = @("$movingRoot/terrain/vs.spv",'266fc2954f671c75469cb6dae847573a2f0f32205b9a2581b274908d5e8bcb3c')
+        'terrain\ps.spv' = @("$movingRoot/terrain/ps.spv",'ff04964259e5ddb2220980a4dd3a2807703b973fb27c83acfeda274861e334ec')
+        'terrain-pip\vs.spv' = @("$movingRoot/terrain-pip/vs.spv",'266fc2954f671c75469cb6dae847573a2f0f32205b9a2581b274908d5e8bcb3c')
+        'terrain-pip\ps.spv' = @("$movingRoot/terrain-pip/ps.spv",'fdfba2285a1ba2db1bca5157dc6b1e9821e5c97b9bc001837fceb24e5e64d254')
+    }
+}
 $overlay = @{}
 if ($Precise) {
     if (!$LinkedLens) { throw 'Precise requires linked capture' }
@@ -133,6 +148,7 @@ if ($Precise) {
     $oldFreeze = [Environment]::GetEnvironmentVariable('OGSR_FREEZE_PATH', 'Process')
     $oldOrdinal = [Environment]::GetEnvironmentVariable('OGSR_FREEZE_ORDINAL', 'Process')
     $restore=@{}
+    $twinCreated=$false
     $savedCache = $false; $activeCache = $false; $didStage = $false
     try {
         if (Test-Path -LiteralPath $gameCache) { Move-Item -LiteralPath $gameCache -Destination $backup; $savedCache = $true }
@@ -151,6 +167,17 @@ if ($Precise) {
         }
         $beforeLogs = @(Get-ChildItem -LiteralPath $logs -File -Filter 'xray*.log' | ForEach-Object Name)
         $beforeCsv = @(Get-ChildItem -LiteralPath $replayDir -File -Filter '*.bench.csv' | ForEach-Object Name)
+        if ($Twin) {
+            $null=New-Item -ItemType Directory -Path $twinRoot
+            $twinCreated=$true
+            foreach($sub in 'terrain','terrain-pip'){$null=New-Item -ItemType Directory -Path (Join-Path $twinRoot $sub)}
+            foreach($key in $twinFiles.Keys){
+                $dst=Join-Path $twinRoot $key
+                Copy-Item -LiteralPath $twinFiles[$key][0] -Destination $dst
+                if((Get-FileHash $dst).Hash -ne $twinFiles[$key][1]){throw "Twin file mismatch $key"}
+            }
+            $env:OGSR_VK_TWIN='1'
+        }
         if ($Shadow) { $env:OGSR_VK_SHADOW = '1' }
         $env:OGSR_VK_PROOF = '1'
         $env:OGSR_FREEZE_PATH = Join-Path $outPath 'draw.bin'
@@ -161,6 +188,21 @@ if ($Precise) {
         $launch.csv = $beforeCsv
     } finally {
         $failed=@()
+        if($twinCreated){
+            Remove-Item Env:OGSR_VK_TWIN -ErrorAction SilentlyContinue
+            try {
+                NoLinks $twinRoot
+                foreach($key in $twinFiles.Keys){
+                    $dst=Join-Path $twinRoot $key
+                    if(Test-Path -LiteralPath $dst){NoLinks $dst; Remove-Item -LiteralPath $dst}
+                }
+                foreach($sub in 'terrain','terrain-pip'){
+                    $dst=Join-Path $twinRoot $sub
+                    if(Test-Path -LiteralPath $dst){[IO.Directory]::Delete($dst)}
+                }
+                [IO.Directory]::Delete($twinRoot)
+            }catch{$failed+=$twinRoot}
+        }
         foreach ($dest in $restore.Keys) {
             try {
                 [IO.File]::WriteAllBytes($dest,$restore[$dest])
@@ -196,6 +238,7 @@ $newCsv = @(Get-ChildItem -LiteralPath $replayDir -File -Filter '*.bench.csv' | 
 if ($newLogs.Count -eq 1) { Copy-Item -LiteralPath $newLogs[0].FullName -Destination (Join-Path $outPath 'game.log') }
 if ($newCsv.Count -eq 1) { Copy-Item -LiteralPath $newCsv[0].FullName -Destination (Join-Path $outPath $newCsv[0].Name) }
 $run = [ordered]@{ mode=$Mode; light=[bool]$Light; shadow=[bool]$Shadow; precise=[bool]$Precise; exe_sha256=$exeHash; profile_sha256=$profileHash; save_sha256=$saveHash; replay_sha256=$replayHash; arguments=$arguments; ordinal=$captureOrdinal; exit_code=$process.ExitCode; cache=$cachePath }
+if ($Twin) { $run.twin = $twinFiles }
 if ($Moving) { $run.moving = $true; $run.offset = $Offset; $run.imr_sha256 = $replayHash; $run.lens_trace = [bool]$LensTrace; $run.expect_vs = $ExpectVs; $run.expect_ps = $ExpectPs }
 $run | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outPath 'run.json') -Encoding utf8NoBOM
 if ($process.ExitCode -ne 0) { throw "Game exited with code $($process.ExitCode)." }
@@ -205,6 +248,16 @@ if ($Moving) {
     if ($ExpectVs) { $verifyArgs += @('--expect-vs', $ExpectVs, '--expect-ps', $ExpectPs) }
     $report = python @verifyArgs
     if ($LASTEXITCODE) { throw 'Moving capture verification failed.' }
+    if ($Twin) {
+        $messages=@(Select-String -LiteralPath "$outPath/game.log" -Pattern 'R5VKTWIN')
+        if($messages.Count -ne 4){throw 'Missing twin events'}
+        $frames=($report | ConvertFrom-Json).frames
+        for($i=0;$i -lt 4;++$i){
+            $view=$i%2
+            $expected="R5VKTWIN frame=$($frames[$i -shr 1]) view=$view result=0 unloaded=1 exact=$(3+2*$view) validation=clean driver=2588573696"
+            if(!$messages[$i].Line.Contains($expected)){throw "Wrong twin event $i"}
+        }
+    }
     $report | Set-Content -LiteralPath (Join-Path $outPath 'moving.json') -Encoding utf8NoBOM
     return
 }

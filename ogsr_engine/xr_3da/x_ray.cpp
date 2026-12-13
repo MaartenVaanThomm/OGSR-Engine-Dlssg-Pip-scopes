@@ -419,6 +419,56 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* lp
 
     Core._initialize("xray", NULL, TRUE, fsgame[0] ? fsgame : NULL);
     InitSettings();
+    // Research scene only. Own the engine HWND before R4 or DXGI creates a device.
+    const auto flag = [lpCmdLine](const char* key) {
+        for (const char* p = lpCmdLine; (p = strstr(p, key)) != nullptr; ++p)
+        {
+            const char end = p[strlen(key)];
+            if ((p == lpCmdLine || p[-1] == ' ' || p[-1] == '\t') && (!end || end == ' ' || end == '\t'))
+                return true;
+        }
+        return false;
+    };
+    if (flag("-renderer_r5_vk") || flag("-r5_yard"))
+    {
+        // Statically linked R4 objects still need their factories during CRT teardown.
+        // No R4 console commands, device, swapchain or render loop.
+        void AttachRenderInterfaces();
+        AttachRenderInterfaces();
+        int result = 2;
+        if (!flag("-renderer_r5_vk") || !flag("-r5_yard") || flag("-start") || flag("-load") || flag("-r4") || flag("-r5"))
+            Msg("R5VK requires -renderer_r5_vk -r5_yard without game startup");
+        else
+        {
+            Device.Initialize();
+            HideSplash();
+            wchar_t path[32768];
+            const DWORD len = GetModuleFileNameW(nullptr, path, 32768);
+            if (len && len < 32768 && Device.m_hWnd)
+            {
+                const std::wstring exe(path, len);
+                const auto dll = exe.substr(0, exe.find_last_of(L"\\/") + 1) + L"renderer_r5_vk.dll";
+                const auto module = LoadLibraryExW(dll.c_str(), nullptr,
+                    LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+                if (module)
+                {
+                    using Run = int (__cdecl*)(HWND, const char*, void (__cdecl*)(const char*, ...));
+                    const auto run = reinterpret_cast<Run>(GetProcAddress(module, "RunYard"));
+                    if (run) result = run(Device.m_hWnd, lpCmdLine, Msg);
+                    if (!FreeLibrary(module)) result = 3;
+                }
+                else Msg("R5VK load failed %u", GetLastError());
+                if (IsWindow(Device.m_hWnd)) DestroyWindow(Device.m_hWnd);
+                Device.m_hWnd = nullptr;
+            }
+        }
+        Msg("R5VK yard exit=%d", result);
+        destroySettings();
+        Core._destroy();
+        if (hCheckPresenceMutex != INVALID_HANDLE_VALUE) CloseHandle(hCheckPresenceMutex);
+        return result;
+    }
+
 
     // Adjust player & computer name for Asian
     if (pSettings->line_exist("string_table", "no_native_input"))
@@ -452,11 +502,11 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* lpCmdLi
 {
     gModulesLoaded = true;
 
-    WinMain_impl(hInstance, hPrevInstance, lpCmdLine, nCmdShow);
+    const int status = WinMain_impl(hInstance, hPrevInstance, lpCmdLine, nCmdShow);
 
     ExitFromWinMain = true;
 
-    return 0;
+    return status;
 }
 
 CApplication::CApplication() : loadingScreen(nullptr)

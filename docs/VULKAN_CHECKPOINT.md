@@ -6,6 +6,10 @@
 
 [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md#task-outcomes-through-1ed11743a) · [Independent reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md)
 
+## Integrate OGSR Vulkan startup and validate swapchain retirement · 23 of 32 milestones
+
+[Integration](renderer/vulkan/INTEGRATION.md) records the first failed shutdown, interface fix and successful engine run. Owned-window focus recovered. Global Alt+Tab remains unverified. The synchronous R4 twin also matched 32 terrain attachments.
+
 ## Resolve Phase 4 review and archive twin and WSI controls · 22 of 32 milestones
 
 [External review](renderer/vulkan/REVIEWS.md) addressed with six GPU edge cases and three compaction controls. The density comparison applies only to the tested box pipelines. Archived the first game twin and presentation logs pending integration.

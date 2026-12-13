@@ -5,13 +5,18 @@
 #include "../xrRender/dxUIRender.h"
 #include "../xrRender/dxDebugRender.h"
 
-void AttachRender()
+void AttachRenderInterfaces()
 {
     ::Render = &RImplementation;
     ::RenderFactory = &RenderFactoryImpl;
     ::DU = &DUImpl;
     UIRender = &UIRenderImpl;
     DRender = &DebugRenderImpl;
+}
+
+void AttachRender()
+{
+    AttachRenderInterfaces();
     xrRender_initconsole();
 }
 

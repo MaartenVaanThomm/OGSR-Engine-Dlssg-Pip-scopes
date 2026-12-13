@@ -297,6 +297,7 @@ void replay(const frozen::Draw &a, const std::string &dir, bool skip,
       });
 }
 } // namespace
+#ifndef R5_VK_TWIN
 int wmain(int argc, wchar_t **argv) {
   try {
     require(argc == 5 || argc == 7,
@@ -331,3 +332,40 @@ int wmain(int argc, wchar_t **argv) {
     return 1;
   }
 }
+#else
+#include <wincrypt.h>
+#pragma comment(lib, "crypt32.lib")
+namespace {
+std::string codeHash(const Bytes& data) {
+  BYTE digest[32];
+  DWORD size = sizeof digest;
+  require(data.size() <= MAXDWORD && CryptHashCertificate2(L"SHA256", 0, nullptr, data.data(),
+          static_cast<DWORD>(data.size()), digest, &size) && size == sizeof digest, "hash failed");
+  std::string hex;
+  for (auto v : digest) {
+    hex += "0123456789abcdef"[v >> 4];
+    hex += "0123456789abcdef"[v & 15];
+  }
+  return hex;
+}
+}
+extern "C" __declspec(dllexport) int __cdecl ReplayTerrain(const wchar_t* archive,
+    const wchar_t* root, char* message, unsigned capacity) noexcept {
+  try {
+    auto draw = frozen::read(archive);
+    require(draw.ordinal == 0 && draw.view <= 1 && draw.targets.size() == (draw.view ? 4u : 2u), "wrong terrain draw");
+    require(codeHash(draw.vs.code) == "61ae79ebc12822a472f57385bb8cf453bad254284fbb5d1cb9973ec3d451ce77" &&
+            codeHash(draw.ps.code) == "c7a64aa39ee00a8eb6a84623e61416c2371388fa234d4f1ac9c7bca2f26e2f27", "unrecognized DXBC");
+    auto dir = std::filesystem::path(root) / (draw.view ? "terrain" : "terrain-pip");
+    replay(draw, dir.string(), false, {});
+    require(!errors, "validation diagnostics");
+    std::snprintf(message, capacity, "exact=%zu validation=clean driver=2588573696", draw.targets.size()+1);
+    return 0;
+  } catch (const std::exception& e) {
+    std::snprintf(message, capacity, "%s", e.what());
+  } catch (...) {
+    std::snprintf(message, capacity, "unexpected twin failure");
+  }
+  return 1;
+}
+#endif

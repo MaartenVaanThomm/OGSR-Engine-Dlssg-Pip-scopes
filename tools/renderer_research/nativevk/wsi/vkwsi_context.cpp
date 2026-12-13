@@ -1,0 +1,205 @@
+// Author: Claude Sonnet 5.5 (Claude Code), 13 December 2026.
+#include "vkwsi_context.h"
+
+#include <vulkan/vk_enum_string_helper.h>
+
+#include <algorithm>
+#include <cstring>
+#include <vector>
+
+namespace vkwsi {
+namespace {
+constexpr const char *kLayer = "VK_LAYER_KHRONOS_validation";
+
+VKAPI_ATTR VkBool32 VKAPI_CALL messageCallback(VkDebugUtilsMessageSeverityFlagBitsEXT sev,
+                                               VkDebugUtilsMessageTypeFlagsEXT type,
+                                               const VkDebugUtilsMessengerCallbackDataEXT *data, void *user) {
+  static_cast<Context *>(user)->onMessage(sev, type, data->pMessage ? data->pMessage : "");
+  return VK_FALSE;
+}
+
+bool hasName(const std::vector<VkExtensionProperties> &v, const char *name) {
+  return std::any_of(v.begin(), v.end(), [&](const VkExtensionProperties &p) { return !std::strcmp(p.extensionName, name); });
+}
+std::string versionString(uint32_t v) {
+  return std::to_string(VK_VERSION_MAJOR(v)) + "." + std::to_string(VK_VERSION_MINOR(v)) + "." + std::to_string(VK_VERSION_PATCH(v));
+}
+}  // namespace
+
+void Context::onMessage(VkDebugUtilsMessageSeverityFlagBitsEXT sev, VkDebugUtilsMessageTypeFlagsEXT type, const char *msg) {
+  const bool isError = (sev & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) != 0;
+  const bool isValidationWarning = (sev & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) &&
+                                   (type & VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT);
+  if (isError) ++validationErrors;
+  else if (isValidationWarning) ++validationWarnings;
+  if (opts_.log) opts_.log(std::string(isError ? "validation ERROR: " : "validation warning: ") + msg);
+}
+
+bool Context::fail(const std::string &e, bool unavailable) {
+  error_ = e;
+  unavailable_ = unavailable;
+  destroy();
+  return false;
+}
+
+void Context::injectValidationMessage() {
+  onMessage(VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT, VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT,
+            "injected synthetic validation error (negative control)");
+}
+
+bool Context::create(const Options &o) {
+  opts_ = o;
+  error_.clear();
+  unavailable_ = false;
+  auto log = [&](const std::string &s) { if (opts_.log) opts_.log(s); };
+
+  uint32_t apiVersion = VK_API_VERSION_1_0;
+  if (vkEnumerateInstanceVersion(&apiVersion) != VK_SUCCESS || apiVersion < VK_API_VERSION_1_3)
+    return fail("Vulkan loader older than 1.3 (" + versionString(apiVersion) + ")", true);
+
+  std::vector<const char *> layers;
+  std::vector<const char *> exts = {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_WIN32_SURFACE_EXTENSION_NAME};
+  uint32_t n = 0;
+  vkEnumerateInstanceExtensionProperties(nullptr, &n, nullptr);
+  std::vector<VkExtensionProperties> global(n);
+  vkEnumerateInstanceExtensionProperties(nullptr, &n, global.data());
+  for (const char *e : exts)
+    if (!hasName(global, e)) return fail(std::string("instance extension missing: ") + e, true);
+
+  if (opts_.validation) {
+    n = 0;
+    vkEnumerateInstanceLayerProperties(&n, nullptr);
+    std::vector<VkLayerProperties> lp(n);
+    vkEnumerateInstanceLayerProperties(&n, lp.data());
+    const auto it = std::find_if(lp.begin(), lp.end(), [](const VkLayerProperties &p) { return !std::strcmp(p.layerName, kLayer); });
+    if (it == lp.end()) return fail(std::string(kLayer) + " not installed (use --no-validation to run unvalidated)", true);
+    n = 0;
+    vkEnumerateInstanceExtensionProperties(kLayer, &n, nullptr);
+    std::vector<VkExtensionProperties> layerExt(n);
+    vkEnumerateInstanceExtensionProperties(kLayer, &n, layerExt.data());
+    for (const char *e : {VK_EXT_VALIDATION_FEATURES_EXTENSION_NAME}) {
+      if (!hasName(layerExt, e)) return fail(std::string("validation layer lacks ") + e, true);
+      exts.push_back(e);
+    }
+    if (!hasName(global, VK_EXT_DEBUG_UTILS_EXTENSION_NAME) && !hasName(layerExt, VK_EXT_DEBUG_UTILS_EXTENSION_NAME))
+      return fail("VK_EXT_debug_utils unavailable", true);
+    exts.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+    layers.push_back(kLayer);
+    log(std::string("validation layer ") + kLayer + " spec " + versionString(it->specVersion) + " impl " + std::to_string(it->implementationVersion));
+  }
+
+  VkDebugUtilsMessengerCreateInfoEXT dbg{VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT};
+  dbg.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
+  dbg.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
+                    VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
+  dbg.pfnUserCallback = messageCallback;
+  dbg.pUserData = this;
+  const VkValidationFeatureEnableEXT enables[] = {VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT};
+  VkValidationFeaturesEXT vf{VK_STRUCTURE_TYPE_VALIDATION_FEATURES_EXT};
+  vf.enabledValidationFeatureCount = 1;
+  vf.pEnabledValidationFeatures = enables;
+  vf.pNext = &dbg;  // also reports instance create/destroy messages
+
+  VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
+  app.pApplicationName = "vkwsi_test";
+  app.applicationVersion = 1;
+  app.pEngineName = "research";
+  app.apiVersion = VK_API_VERSION_1_3;
+  VkInstanceCreateInfo ici{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
+  ici.pApplicationInfo = &app;
+  ici.enabledLayerCount = static_cast<uint32_t>(layers.size());
+  ici.ppEnabledLayerNames = layers.data();
+  ici.enabledExtensionCount = static_cast<uint32_t>(exts.size());
+  ici.ppEnabledExtensionNames = exts.data();
+  if (opts_.validation) ici.pNext = &vf;
+  VkResult vr = vkCreateInstance(&ici, nullptr, &instance);
+  if (vr != VK_SUCCESS) return fail(std::string("vkCreateInstance: ") + string_VkResult(vr), vr == VK_ERROR_INCOMPATIBLE_DRIVER);
+
+  if (opts_.validation) {
+    auto create = reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(vkGetInstanceProcAddr(instance, "vkCreateDebugUtilsMessengerEXT"));
+    destroyMessenger_ = reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(vkGetInstanceProcAddr(instance, "vkDestroyDebugUtilsMessengerEXT"));
+    if (!create || !destroyMessenger_) return fail("debug utils entry points missing", true);
+    vr = create(instance, &dbg, nullptr, &messenger_);
+    if (vr != VK_SUCCESS) return fail(std::string("vkCreateDebugUtilsMessengerEXT: ") + string_VkResult(vr), false);
+    validationActive = true;
+  }
+
+  n = 0;
+  vkEnumeratePhysicalDevices(instance, &n, nullptr);
+  std::vector<VkPhysicalDevice> gpus(n);
+  vkEnumeratePhysicalDevices(instance, &n, gpus.data());
+  if (gpus.empty()) return fail("no Vulkan physical device", true);
+
+  int best = -1, bestScore = -1;
+  uint32_t bestFamily = 0;
+  for (size_t i = 0; i < gpus.size(); ++i) {
+    VkPhysicalDeviceProperties props{};
+    vkGetPhysicalDeviceProperties(gpus[i], &props);
+    auto reject = [&](const char *why) { log("gpu " + std::to_string(i) + " " + props.deviceName + ": rejected, " + why); };
+    if (opts_.gpu >= 0 && static_cast<int>(i) != opts_.gpu) { reject("not selected"); continue; }
+    if (props.apiVersion < VK_API_VERSION_1_3) { reject("api < 1.3"); continue; }
+    uint32_t dn = 0;
+    vkEnumerateDeviceExtensionProperties(gpus[i], nullptr, &dn, nullptr);
+    std::vector<VkExtensionProperties> dext(dn);
+    vkEnumerateDeviceExtensionProperties(gpus[i], nullptr, &dn, dext.data());
+    if (!hasName(dext, VK_KHR_SWAPCHAIN_EXTENSION_NAME)) { reject("no VK_KHR_swapchain"); continue; }
+    VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
+    VkPhysicalDeviceFeatures2 f2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+    f2.pNext = &f13;
+    vkGetPhysicalDeviceFeatures2(gpus[i], &f2);
+    if (!f13.dynamicRendering || !f13.synchronization2) { reject("dynamicRendering/synchronization2 missing"); continue; }
+    uint32_t qn = 0;
+    vkGetPhysicalDeviceQueueFamilyProperties(gpus[i], &qn, nullptr);
+    std::vector<VkQueueFamilyProperties> qf(qn);
+    vkGetPhysicalDeviceQueueFamilyProperties(gpus[i], &qn, qf.data());
+    int fam = -1;
+    for (uint32_t q = 0; q < qn; ++q)
+      if ((qf[q].queueFlags & VK_QUEUE_GRAPHICS_BIT) && vkGetPhysicalDeviceWin32PresentationSupportKHR(gpus[i], q)) { fam = static_cast<int>(q); break; }
+    if (fam < 0) { reject("no graphics queue with Win32 presentation"); continue; }
+    const int score = props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3 : props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 : 1;
+    log("gpu " + std::to_string(i) + " " + props.deviceName + ": usable, " + string_VkPhysicalDeviceType(props.deviceType) +
+        ", api " + versionString(props.apiVersion) + ", driver raw " + std::to_string(props.driverVersion));
+    if (score > bestScore) { best = static_cast<int>(i); bestScore = score; bestFamily = static_cast<uint32_t>(fam); }
+  }
+  if (best < 0) return fail("no suitable GPU (1.3, swapchain, dynamic rendering, sync2, presentation queue)", true);
+  physical = gpus[static_cast<size_t>(best)];
+  family = bestFamily;
+  VkPhysicalDeviceProperties props{};
+  vkGetPhysicalDeviceProperties(physical, &props);
+  adapter = props.deviceName;
+
+  const float prio = 1.0f;
+  VkDeviceQueueCreateInfo qci{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
+  qci.queueFamilyIndex = family;
+  qci.queueCount = 1;
+  qci.pQueuePriorities = &prio;
+  VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
+  f13.dynamicRendering = VK_TRUE;
+  f13.synchronization2 = VK_TRUE;
+  const char *devExt[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+  VkDeviceCreateInfo dci{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
+  dci.pNext = &f13;
+  dci.queueCreateInfoCount = 1;
+  dci.pQueueCreateInfos = &qci;
+  dci.enabledExtensionCount = 1;
+  dci.ppEnabledExtensionNames = devExt;
+  vr = vkCreateDevice(physical, &dci, nullptr, &device);
+  if (vr != VK_SUCCESS) return fail(std::string("vkCreateDevice: ") + string_VkResult(vr), false);
+  vkGetDeviceQueue(device, family, 0, &queue);
+  log("adapter: " + adapter + " (queue family " + std::to_string(family) + ", validation " + (validationActive ? "on" : "off") + ")");
+  return true;
+}
+
+void Context::destroy() {
+  if (device) vkDeviceWaitIdle(device);
+  if (device) vkDestroyDevice(device, nullptr);
+  device = VK_NULL_HANDLE;
+  queue = VK_NULL_HANDLE;
+  if (messenger_ && destroyMessenger_) destroyMessenger_(instance, messenger_, nullptr);
+  messenger_ = VK_NULL_HANDLE;
+  if (instance) vkDestroyInstance(instance, nullptr);
+  instance = VK_NULL_HANDLE;
+  physical = VK_NULL_HANDLE;
+}
+
+}  // namespace vkwsi

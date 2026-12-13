@@ -97,3 +97,7 @@ The matched L064 box pass favored direct execution at the original population. D
 ## VK-022 · Scope the capacity comparison
 
 Only the shared CPU box list supports a matched image comparison. Replacing the planned wider controls with that list leaves scene quality and other API costs unknown. Keep direct for simplicity. Block binary32 culling until a conservative superset test passes. The optional binary64 code changes the working cull.hlsl relative to the frozen input tree.
+
+## VK-023 · Keep two scene definitions visible
+
+The later DX12 implementation supplied a self-contained native scene after the original GA inventory. Adopt that shared yard to answer whether OGSR can own and display a complete Vulkan scene with two cameras. Keep the original Escape workload as the production gate. This changes the scope of 4B.3 and cannot discharge the GA pass inventory, temporal parity, matched gameplay timings or frame generation. Stop expanding the scene if the decision can already be made from those blockers.

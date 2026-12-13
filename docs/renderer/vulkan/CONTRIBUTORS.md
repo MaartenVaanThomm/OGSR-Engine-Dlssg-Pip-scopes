@@ -105,3 +105,7 @@ Claude Sonnet 5.5 built the compute, compaction, box raster and CPU tests. All f
 ### Phase 3 boundary
 
 Claude Sonnet 5.5 implemented matched lens probes, D3D11 diagnostic output, the moving launcher and the lighting path. GPT-6.3 Astra implemented the Vulkan lens diagnostics, extra grain probes, PiP specialization, validation and ledgers. The lighting code built and ran on its first live trial, exposing small reproducible failures. The moving verifier needed two PowerShell serialization fixes before live verification. All eight moving captures then passed detached replay. These are task outcomes without a controlled model comparison.
+
+### Phases 4 and 4B
+
+Claude Sonnet 5.5 added the edge cases and three compaction controls. GPT-6.3 Astra replaced a conflicting-write control before running the tests. Claude Opus 5.5 medium identified the missing GPU cardinality tests and timing confounds in independent review. Sonnet also mapped the GA integration gaps, wrote the standalone presenter and yard mesh pipeline. Astra integrated both paths into OGSR, fixed teardown, revised focus checks, added readback and comparison and ran the locked tests. The DX12 authors supplied the shared yard. The original source byline is retained.

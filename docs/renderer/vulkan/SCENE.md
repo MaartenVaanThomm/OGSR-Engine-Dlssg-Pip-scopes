@@ -184,3 +184,7 @@ Total for S0–S3: about 10–16 working days for one engineer, a low-confidence
 | Linked-lens precision difference | Open in Phase 3 ([LINKED](LINKED.md)); blocks "complete scene" |
 | Whether `r4_snapshot` retains constant buffers and SRVs | Not checked; read `r4_snapshot.cpp` before S2 |
 | Window `WS_EX_TOPMOST` interaction with a second window during alt-tab | Unverified |
+
+## Later scope decision
+
+[VK-023](DECISIONS.md) adds the DX12 yard for native presentation. The Escape inventory above remains the production gap list. See [integration](INTEGRATION.md).
