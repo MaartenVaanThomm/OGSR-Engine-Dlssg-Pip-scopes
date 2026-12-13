@@ -308,6 +308,8 @@ void CHW::CreateDevice(HWND m_hWnd)
 void CHW::DestroyDevice()
 {
     r5::resetYard11();
+    extern unsigned r5TaaPasses, r5OtherPasses;
+    Msg("R5AA taa=%u other=%u", r5TaaPasses, r5OtherPasses);
     ImGui_ImplDX11_Shutdown();
 
     //	Destroy state managers
@@ -802,16 +804,24 @@ bool RunR5YardFrame()
     // or choosing an unrelated user's window as the alternate application.
     if (yardTest && yardFrame == 200)
     {
+        // A locked desktop may refuse foreground ownership. Test actual
+        // thread activation and log system foreground ownership separately.
+        const bool always = psDeviceFlags.test(rsAlwaysActive);
+        psDeviceFlags.set(rsAlwaysActive, FALSE);
+        SetActiveWindow(Device.m_hWnd);
         HWND other = CreateWindowExW(WS_EX_TOOLWINDOW, L"STATIC", L"R5 activation test",
             WS_OVERLAPPEDWINDOW | WS_VISIBLE, 40, 40, 300, 100, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
         R_ASSERT(other);
-        SetForegroundWindow(other);
-        const bool left = GetForegroundWindow() == other;
+        SetActiveWindow(other);
+        const bool left = GetActiveWindow() == other;
         const bool paused = !Device.b_is_Active;
-        SetForegroundWindow(Device.m_hWnd);
+        const bool foregroundLeft = GetForegroundWindow() == other;
+        SetActiveWindow(Device.m_hWnd);
         DestroyWindow(other);
+        psDeviceFlags.set(rsAlwaysActive, always);
+        Msg("R5YARD desktop away=%d back=%d", int(foregroundLeft), int(GetForegroundWindow() == Device.m_hWnd));
         Msg("R5YARD focus left=%d paused=%d restored=%d", int(left), int(paused),
-            int(GetForegroundWindow() == Device.m_hWnd && Device.b_is_Active));
+            int(GetActiveWindow() == Device.m_hWnd && Device.b_is_Active));
     }
     if (yardTest && (yardFrame == 80 || yardFrame == 160))
     {

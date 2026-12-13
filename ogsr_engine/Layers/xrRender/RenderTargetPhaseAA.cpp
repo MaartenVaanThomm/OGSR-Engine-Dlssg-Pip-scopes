@@ -929,10 +929,15 @@ bool CRenderTarget::ProcessFSR_3DSS(const bool need_reset)
 }
 //*****************************************************************************************************
 
+// Count actual main temporal passes in the render thread, outside the per-draw path.
+unsigned r5TaaPasses = 0, r5OtherPasses = 0;
+
 bool CRenderTarget::PhaseAA(CBackend& cmd_list)
 {
     bool temporalOutput = false;
 
+    if (ps_r_pp_aa_mode == TAA) ++r5TaaPasses;
+    else ++r5OtherPasses;
     switch (ps_r_pp_aa_mode)
     {
         case DLSS: {

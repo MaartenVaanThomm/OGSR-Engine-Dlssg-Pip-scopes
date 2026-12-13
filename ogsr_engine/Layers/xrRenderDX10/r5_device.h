@@ -80,8 +80,8 @@ ID3D12CommandQueue* queue();
 // Creates (or, after drain(), re-creates) the stable engine back buffer:
 // a `width`x`height` RGBA8 UNORM D3D12 texture wrapped as an
 // ID3D11Texture2D with BIND_RENDER_TARGET | BIND_SHADER_RESOURCE, left
-// ACQUIRED so the engine can render into it right away. Fails closed when
-// called with a live surface still held (drain() first), on zero extent,
+// ACQUIRED so the engine can render into it right away. Reuses the matching surface. Fails
+// on size changes without a prior drain(), on zero extent,
 // or on any failing HRESULT. The returned texture carries one reference
 // for the caller; the bridge keeps its own reference until drain() or
 // destroy(). The caller must release its reference; the bridge never
