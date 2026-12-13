@@ -1,8 +1,15 @@
 #pragma once
 // Portable N3 live-view selection, identity and LEVELIVE digest rules.
+// M2 adds the progressive LOD window choice and LEVELLOD digest. The screen-area
+// factor matches calcLOD (sqrt of the GLOD ratio clamped to [0.01, 1]), the
+// value passed into FProgressive::Render is that factor clamped again with
+// ps_r__LOD_k, and the window index is iFloor((1-lod)*(count-1)+0.5) on the
+// catalog normal table. Zero-triangle windows stay in the digest.
 // Standard library + level_view.h only. No D3D/DXGI/Vulkan/engine types.
 // Author: Grok 4.7 (Cursor)
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -54,6 +61,72 @@ struct Candidate {
 };
 
 enum class Outcome : uint8_t { Selected, Excluded, Error };
+
+// Level visual type 2. Same numeric value as the engine MT_PROGRESSIVE tag.
+constexpr uint32_t kProgressiveType = 2u;
+
+// Six little-endian words hashed for one chosen progressive draw, in order:
+// visual, material, vb, ib, startIndex, indexCount. indexCount may be 0.
+struct ProgressiveDraw {
+    uint32_t visual = 0;
+    uint32_t material = 0;
+    uint32_t vb = 0;
+    uint32_t ib = 0;
+    uint32_t startIndex = 0;
+    uint32_t indexCount = 0;
+};
+
+// Inputs for one pass-0 normal static item. glodStart/glodEnd are the frame's
+// r_ssaGLOD thresholds; lodK is ps_r__LOD_k. indexBase is the mesh iBase.
+struct ProgressiveQuery {
+    float ssa = 0.f;
+    float glodStart = 0.f;
+    float glodEnd = 0.f;
+    float lodK = 1.f;
+    bool hasBinding = false;
+    uint32_t object = 0;
+    uint32_t generation = 0;
+    uint32_t type = 0;
+    uint32_t boundType = 0;
+    uint32_t shaderId = 0;
+    uint32_t boundShader = 0;
+    level_geometry::GeometryRef boundNormal{};
+    bool hasMesh = false;
+    uint32_t stride = 0;
+    uint32_t baseVertex = 0;
+    uint32_t indexBase = 0;
+};
+
+// calcLOD: sqrt(clamp((ssa-end)/(start-end), 0.01, 1)). clamp matches std::clamp,
+// including its NaN result, so the window agrees with the engine call.
+inline float lodFromScreenArea(float ssa, float glodStart, float glodEnd) {
+    const float ratio = (ssa - glodEnd) / (glodStart - glodEnd);
+    return std::sqrt(std::clamp(ratio, 0.01f, 1.f));
+}
+
+// Argument of FProgressive::Render for a normal static item.
+inline float progressiveRenderLod(float lod, float lodK) {
+    return std::clamp(1.f - (1.f - lod) * lodK, 0.01f, 1.f);
+}
+
+// FProgressive::Render window index on a non-empty normal table.
+// iFloor is a cast of std::floor, the same rounding as the engine macro.
+inline bool progressiveWindowIndex(float renderLod, uint32_t windowCount, uint32_t& lodId, std::string& error) {
+    lodId = 0;
+    if (windowCount == 0) {
+        error = "progressive_without_windows";
+        return false;
+    }
+    const float clamped = std::clamp(renderLod, 0.f, 1.f);
+    const float scaled = (1.f - clamped) * static_cast<float>(windowCount - 1u) + 0.5f;
+    const float floored = std::floor(scaled);
+    if (!(floored >= 0.f) || floored >= static_cast<float>(windowCount)) {
+        error = "lod_out_of_range";
+        return false;
+    }
+    lodId = static_cast<uint32_t>(floored);
+    return true;
+}
 
 inline bool parseSampleFrames(const char* text, uint32_t* out, uint32_t capacity, uint32_t& count, std::string& error) {
     count = 0;
@@ -356,6 +429,181 @@ inline Outcome classify(
     draw.firstIndex = in.firstIndex;
     draw.indexCount = in.indexCount;
     return Outcome::Selected;
+}
+
+inline void hashProgressiveDraw(level_catalog::Fnv1a64& hash, const ProgressiveDraw& draw) {
+    hash.updateU32(draw.visual);
+    hash.updateU32(draw.material);
+    hash.updateU32(draw.vb);
+    hash.updateU32(draw.ib);
+    hash.updateU32(draw.startIndex);
+    hash.updateU32(draw.indexCount);
+}
+
+inline uint64_t hashProgressive(const ProgressiveDraw* draws, size_t count) {
+    level_catalog::Fnv1a64 hash;
+    if (!draws) return hash.state;
+    for (size_t i = 0; i < count; ++i)
+        hashProgressiveDraw(hash, draws[i]);
+    return hash.state;
+}
+
+inline std::string formatLodLine(uint32_t dev, bool pip, uint32_t count, uint64_t digest) {
+    std::string line = "LEVELLOD ";
+    appendU32(line, dev);
+    line.push_back(' ');
+    line += pip ? "pip" : "main";
+    line.push_back(' ');
+    appendU32(line, count);
+    line.push_back(' ');
+    appendDigest(line, digest);
+    return line;
+}
+
+// Catalog-verified type 2, pass 0, normal-set slide window. All shaders.
+// The chosen window is the catalog normal entry at the Render index. A window
+// with num_tris == 0 is kept. Fails closed; does not draw.
+inline bool selectProgressive(
+    const level_catalog::Catalog& catalog,
+    const ProgressiveQuery& in,
+    ProgressiveDraw& draw,
+    std::string& error) {
+    draw = ProgressiveDraw{};
+    error.clear();
+
+    if (in.type != kProgressiveType) {
+        error = "not_progressive";
+        return false;
+    }
+    if (!in.hasBinding) {
+        error = "visual_not_in_map";
+        return false;
+    }
+    if (in.generation == 0) {
+        error = "invalid_generation";
+        return false;
+    }
+    if (in.type != in.boundType || in.shaderId != in.boundShader) {
+        error = "visual_meta_mismatch";
+        return false;
+    }
+    if (!in.hasMesh) {
+        error = "progressive_missing_geom";
+        return false;
+    }
+    if (!catalog.ready) {
+        error = "catalog_not_ready";
+        return false;
+    }
+
+    const level_catalog::VisualEntry* entry = catalog.findVisual(in.object);
+    if (!entry) {
+        error = "visual_not_in_catalog";
+        return false;
+    }
+    if (entry->levelIndex != in.object || entry->type != in.type || entry->shaderId != in.shaderId) {
+        error = "visual_meta_mismatch";
+        return false;
+    }
+    if (!catalog.getShader(entry->shaderId)) {
+        error = "shader_not_in_catalog";
+        return false;
+    }
+
+    const level_geometry::GeometryRef& ref = entry->normal.ref;
+    if (!ref.valid) {
+        error = "invalid_normal_geometry_ref";
+        return false;
+    }
+    if (!level_view::geometryRefsMatch(ref, in.boundNormal)) {
+        error = "normal_geometry_ref_mismatch";
+        return false;
+    }
+    if (ref.lodCount == 0) {
+        error = "progressive_without_windows";
+        return false;
+    }
+    if (ref.vbId == level_geometry::unknown || ref.ibId == level_geometry::unknown || ref.vCount == 0) {
+        error = "incomplete_geometry_ids_or_verts";
+        return false;
+    }
+
+    uint32_t winCount = 0;
+    const level_catalog::SlideWindow* wins = catalog.getWindows(entry->normal, winCount);
+    if (!wins || winCount == 0) {
+        error = "windows_missing";
+        return false;
+    }
+    if (winCount != ref.lodCount) {
+        error = "lod_count_mismatch";
+        return false;
+    }
+
+    const float lod = lodFromScreenArea(in.ssa, in.glodStart, in.glodEnd);
+    const float renderLod = progressiveRenderLod(lod, in.lodK);
+    uint32_t lodId = 0;
+    if (!progressiveWindowIndex(renderLod, winCount, lodId, error))
+        return false;
+    const level_catalog::SlideWindow& window = wins[lodId];
+
+    if (in.baseVertex != ref.vBase) {
+        error = "base_vertex_mismatch";
+        return false;
+    }
+    if (in.indexBase != ref.iBase) {
+        error = "index_base_mismatch";
+        return false;
+    }
+    const uint64_t start64 = static_cast<uint64_t>(ref.iBase) + static_cast<uint64_t>(window.offset);
+    const uint64_t indexCount64 = static_cast<uint64_t>(window.num_tris) * 3u;
+    if (start64 > UINT32_MAX || indexCount64 > UINT32_MAX) {
+        error = "window_offset_overflow";
+        return false;
+    }
+    const uint32_t startIndex = static_cast<uint32_t>(start64);
+    const uint32_t indexCount = static_cast<uint32_t>(indexCount64);
+
+    const level_catalog::VertexBufferMeta* vbMeta = catalog.getVertexBuffer(false, ref.vbId);
+    if (!vbMeta) {
+        error = "vb_not_in_catalog";
+        return false;
+    }
+    if (in.stride < 12u || in.stride != vbMeta->layout.stride) {
+        error = "vb_stride_mismatch";
+        return false;
+    }
+    const uint64_t refEndVertex = static_cast<uint64_t>(ref.vBase) + static_cast<uint64_t>(ref.vCount);
+    if (refEndVertex > static_cast<uint64_t>(vbMeta->layout.vertexCount) ||
+        static_cast<uint64_t>(vbMeta->layout.vertexCount) * static_cast<uint64_t>(vbMeta->layout.stride) >
+            static_cast<uint64_t>(vbMeta->byteSize)) {
+        error = "vb_vertex_bounds_exceeded";
+        return false;
+    }
+    if (!level_view::hasPositionFloat3Stream0Offset0(vbMeta->layout)) {
+        error = "vb_missing_f3_pos0_stream0_offset0";
+        return false;
+    }
+
+    const level_catalog::IndexBufferMeta* ibMeta = catalog.getIndexBuffer(false, ref.ibId);
+    if (!ibMeta) {
+        error = "ib_not_in_catalog";
+        return false;
+    }
+    // Same bound as the control observer: the window offset (not iBase) plus
+    // the triangle index count must sit inside the index buffer.
+    if (static_cast<uint64_t>(window.offset) + indexCount64 > static_cast<uint64_t>(ibMeta->indexCount) ||
+        static_cast<uint64_t>(ibMeta->indexCount) * sizeof(uint16_t) > static_cast<uint64_t>(ibMeta->byteSize)) {
+        error = "ib_index_bounds_exceeded";
+        return false;
+    }
+
+    draw.visual = entry->levelIndex;
+    draw.material = entry->shaderId;
+    draw.vb = ref.vbId;
+    draw.ib = ref.ibId;
+    draw.startIndex = startIndex;
+    draw.indexCount = indexCount;
+    return true;
 }
 
 } // namespace level_live
