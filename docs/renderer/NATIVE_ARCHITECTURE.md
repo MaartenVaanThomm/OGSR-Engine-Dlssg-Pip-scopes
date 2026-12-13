@@ -14,9 +14,13 @@ The engine statically links the R4 renderer. Start at `ogsr_engine/xr_3da/Engine
 | --- | --- | --- |
 | Default or `-r4` | Native D3D11 | R4 control |
 | `-r5` | D3D11On12, D3D12 queue and composition | Translated R4 control |
-| `-r5_native` or `-renderer renderer_r5_native` | D3D12 owns the device, direct queue, fence and native lists. D3D11On12 still supplies legacy services. | R4 via surface unwrap. Native diagnostics are offscreen. |
+| `-r5_native` or `-renderer renderer_r5_native` alone | D3D12 owns the device, direct queue, fence and native lists. D3D11On12 still supplies legacy services. | R4 via surface unwrap. Native diagnostics are offscreen. |
+| `-r5_native -level_live` | Native indexed draws from the live camera. The swap chain receives native colour on world frames. | N3 material IDs. Loading may still use the translated output. |
+| Add `-level_live_no_import` | Disable unwrap and legacy composition for the entire process. Check `LEVELPATH` at shutdown. | Native world frames and black loading frames. D3D11On12 services remain resident. |
+| Add `-level_materials -level_surface -level_foliage -level_atmosphere` | Use the [N4 material, instance and lighting contracts](N4_MATERIALS.md). Each successive flag requires the preceding stages. | Textured static and progressive meshes, trees, sky, directional light and fog. |
+| R4 with `-level_catalog -level_live_control` and the same N4 flags | Observe legacy calls. Draw an isolated D3D11 reference into private targets on sampled views. | R4 remains visible. Compare the sampled targets with D3D12. |
 
-The opt-in path remains **partial**. The first milestone requiring an independently visible native scene is N3. The final gate requires a clean process without translated startup, loading, world, UI or presentation dependencies. Preserve the controls until each service has an owner and replacement. The [N0 service inventory](N0_CORDON.md#service-ownership) lists the dependencies.
+The opt-in path remains **partial**. N3 introduced direct scene output. N4 extended the same path to textured geometry. The [capture instructions](N4_MATERIALS.md#reproduce-the-surface-comparison) specify the extra replay and sampling arguments. The final gate requires a clean process without translated startup, loading, world, UI or presentation dependencies. Preserve the controls until each service has an owner and replacement. The [N0 service inventory](N0_CORDON.md#service-ownership) lists the dependencies.
 
 ## Ownership and lifetime
 
@@ -246,3 +250,20 @@ The game owns weather simulation. The renderer copies the current sky, fog, sun,
 A backend needs the semantic values, vertex attributes and projection convention. The D3D adapters pack the environment into five four-float rows after 96 bytes of surface constants. A Vulkan implementation can choose its own uniform layout. Verify the offsets against the compiled shader and adapt viewport Y consistently with the ray calculation. Use the same ID zero and far-depth convention for sky and check the same pixel centres. Keep pipeline state, image layouts, resource barriers and descriptor allocation in that backend.
 
 The analytical sky deliberately makes a small, testable claim. It depends only on the current view and environment. It preserves geometry order, depth and identity and exposes errors in camera projection or sun direction without the extra variables of cloud animation and cubemap blending. The matching D3D11 reference exercises independent device state. The original level bytes and CPU ray calculations provide an independent check of the shared math.
+
+### Reuse from a Vulkan backend
+
+Use the headers below from `ogsr_engine/Include`. They depend on the C++ standard library and each other. Keep the existing logging and CPU tests available when replacing the backend. The capture files describe individual fields in a specified order. Dumping a C++ object directly would include pointers, implementation-specific container layouts and padding.
+
+| Read or reuse | Implement in the new backend | First comparison |
+| --- | --- | --- |
+| `level_geometry.h` and `level_catalog.h` | Store the original VB and IB bytes. Translate vertex declarations and preserve the absolute first index and base vertex. | Source hashes, shader IDs and resolved windows against the level files. |
+| `level_texture.h` | Copy active rows before the image borrow ends. Match the exact linear or sRGB format, mip count, anisotropy and bias. | Read back unpadded rows. Compare the texture inventory before debugging sampling. |
+| `level_view.h` and `level_live.h` | Supply the live camera, ordered static list and progressive choices. Map ordinal ranges into backend commands. | Match the R4 issue digest and the N3 ID and depth planes. |
+| `level_surface.h` | Map each binding's six image IDs and UV selection to local descriptors and shader inputs. | Reconcile terrain layers and cutout thresholds with the shader table and configuration. |
+| `level_foliage.h` | Bind the 64-byte instance records at instance rate. Preserve interleaving with non-tree draws. | Match both receipt streams and depth through LOD changes. |
+| `level_atmosphere.h` | Supply a validated per-view snapshot. Match the image origin, projection, clip W and normal conventions. | Run the sky grid and lighting checks after unlit geometry matches. |
+
+`level_surface_shader.h` contains HLSL and the current D3D constant layout. Treat it as a reference for equations and semantics. A Vulkan shader build still needs its own resource mapping, compiled interface checks and execution tests. The R4 graph collector, DDS search and decode, command-line integration and swap-chain code remain engine or backend adapters. No Vulkan execution is certified here.
+
+**Include isolation check.** At `459263f0c` the eight contract headers above compiled separately with MSVC x64 and no precompiled header. The include trace contained no Windows, D3D, DXGI or Vulkan API headers. To reproduce, create one temporary translation unit per header with its single include. Compile from a Visual Studio developer shell with `cl /nologo /W4 /WX /permissive- /std:c++20 /EHsc /Zs /showIncludes /I"<repo>\ogsr_engine\Include" *.cpp` in that temporary directory. Inspect the transitive includes as well as the compiler result. This checks header dependencies on the tested toolchain. It leaves cross-platform compilation and shader portability open.
