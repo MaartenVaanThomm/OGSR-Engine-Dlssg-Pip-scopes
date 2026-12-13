@@ -4,11 +4,11 @@
 
 ![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
-**Next up · 5** — Finish the stationary and moving gameplay comparisons.
+**Next up · 5** — Independently verify the gameplay results and production recommendation.
 
-The hardware audit covers one NVIDIA system. R5 gameplay had a much higher sampled shared-memory maximum. The measurement does not establish a leak.
+R5 compatibility exceeded the R4 p95 ceiling in every segment. The input audit found different camera paths during zoom. Native gameplay performance remains unknown.
 
-[Hardware and memory](renderer/PHASE_5.md#hardware-matrix) · [Decision rule](renderer/decisions/0020-production.md) · [Checkpoint](DX12_CHECKPOINT.md#phase-5-hardware-audit)
+[Gameplay](renderer/PHASE_5.md#stationary-gameplay) · [Timelines](renderer/PHASE_5.md#engine-timelines) · [Checkpoint](DX12_CHECKPOINT.md#phase-5-workloads)
 
 ## How to read the chart
 
@@ -83,7 +83,7 @@ Make R5 selectable alongside R4 at startup. Milestone 3 delivers the first runna
 
 Compare R5 with R4 across workloads and hardware, then estimate the work needed for full game coverage, mod compatibility and upscalers. The results guide the decision on whether to expand the one-scene build into a production renderer.
 
-- [ ] Run warmed, order-balanced workloads with noise controls.
+- [x] [Run warmed comparisons with varied order and noise controls](renderer/PHASE_5.md#stationary-gameplay). One save, four measured segments.
 - [x] [Check available hardware and document gaps](renderer/PHASE_5.md#hardware-matrix). RTX 3090 tested. Discrete Radeon and older adapters unverified.
 - [ ] Independently review equivalence, timing and variance.
 - [ ] [Record the funding decision and migration estimate](DX12_RESEARCH_PLAN.md#5-decide-whether-to-fund-production).

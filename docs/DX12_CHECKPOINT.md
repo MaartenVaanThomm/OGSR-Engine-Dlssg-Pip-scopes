@@ -351,6 +351,12 @@ Muse Wonder reproduced the 17 launches and image checks. All five p95 difference
 
 One NVIDIA adapter tested. Discrete Radeon and older hardware unverified. Four independent diagnostic launches produced [sampled memory bounds](renderer/PHASE_5.md#memory-diagnostics). The pilot with a sampler failure was excluded. The runner now creates its output directory before launch and waits for the child even on exceptions.
 
+## Phase 5 workloads
+
+13 December 2026 · 29 of 32 milestones.
+
+Completed two 23-launch TAA series on 35ce756b9 and a separate diagnostic pair on 784422bf8. Stationary p95 reached 19.4798 ms through 11On12 versus 7.7389 ms on R4. In motion, identical logged inputs did not guarantee the same PiP schedule. Keep the compatibility verdict separate from the direct yard and from a future native gameplay port. [Evidence](renderer/PHASE_5.md) · [Estimate](renderer/PRODUCTION_ESTIMATE.md).
+
 ## Resume
 
-Complete the two 23-launch comparisons, then review the evidence and decide on production.
+Review the raw evidence, workload limits and funding recommendation before closing Phase 5.

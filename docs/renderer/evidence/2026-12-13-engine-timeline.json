@@ -1,0 +1,128 @@
+{
+  "0a": {
+    "revision": "784422bf8591edfe0783e2eebb63c7b71a0a8c6f",
+    "exe_sha256": "a9bf189064209d75399dd9662cf35a42972cc59aa2dbd6cb967253a8c336d97c",
+    "profile_sha256": "e8254422d22c9e4dbce57d140adab57731d4725144679f35b2c82f82ac1119fe",
+    "imr_sha256": "61ab63e3a323733279cf7aa2ac7dadee8fb14acb3e3b80c4b89bc624892d5a9a",
+    "save_sha256": "7bd26e8808cd0a81d2ce005f40715968fc89279173359ca079ceed5b1e471799",
+    "shaders": {
+      "vs": "f2edb44ec367b448343c2a1c26db81f9cc1e20118dc17ff1f6d6fa8cdbe76c3e",
+      "gs": "a96f8e05ad442d1c5e4c88e5c7ec1f937c4ff5543564dabb65abbdaa5d61e34f",
+      "ps": "0ea0dbfe9608b2db3050fa7d539727835cecb5259347f1a3154a98cdbb5b21bc"
+    },
+    "content_sha256": "7abc9df4097de5913b9ce77086f4e9f0c4226b96d9eb7df14a3490d47dc50b72",
+    "log_sha256": "dc36bbec1abd6a09fff2a9b5c1c0f53daa63ba52ffc310ae776a367ba6c6ce36",
+    "csv_sha256": "843233bb85b0c6266df0fd4b6c0bac7a9c70baa2c4e7ead13efd2580887a0c45",
+    "qualified": true,
+    "align_frame": 926,
+    "qpc_frequency_hz": 10000000,
+    "frames": 256,
+    "metrics": {
+      "cpu_begin_before_wait_ms": {
+        "mean_ms": 4.05109140625,
+        "p50_ms": 3.9811,
+        "p95_ms": 4.7529,
+        "p99_ms": 6.8264
+      },
+      "swap_wait_ms": {
+        "mean_ms": 1.67254296875,
+        "p50_ms": 1.7397,
+        "p95_ms": 2.7649,
+        "p99_ms": 3.2596
+      },
+      "after_wait_before_present_ms": {
+        "mean_ms": 0.000628125,
+        "p50_ms": 0.0006,
+        "p95_ms": 0.001,
+        "p99_ms": 0.0012
+      },
+      "present_ms": {
+        "mean_ms": 0.139427734375,
+        "p50_ms": 0.1325,
+        "p95_ms": 0.1823,
+        "p99_ms": 0.1999
+      },
+      "cpu_total_ms": {
+        "mean_ms": 5.863690234375,
+        "p50_ms": 5.8433,
+        "p95_ms": 6.8597,
+        "p99_ms": 7.9666
+      },
+      "gpu_scene_ms": {
+        "mean_ms": 7.02884,
+        "p50_ms": 7.02976,
+        "p95_ms": 7.789568,
+        "p99_ms": 8.18688
+      },
+      "frame_ms": {
+        "mean_ms": 7.04512421875,
+        "p50_ms": 7.02,
+        "p95_ms": 7.8299,
+        "p99_ms": 9.0174
+      }
+    }
+  },
+  "0r": {
+    "revision": "784422bf8591edfe0783e2eebb63c7b71a0a8c6f",
+    "exe_sha256": "a9bf189064209d75399dd9662cf35a42972cc59aa2dbd6cb967253a8c336d97c",
+    "profile_sha256": "e8254422d22c9e4dbce57d140adab57731d4725144679f35b2c82f82ac1119fe",
+    "imr_sha256": "61ab63e3a323733279cf7aa2ac7dadee8fb14acb3e3b80c4b89bc624892d5a9a",
+    "save_sha256": "7bd26e8808cd0a81d2ce005f40715968fc89279173359ca079ceed5b1e471799",
+    "shaders": {
+      "vs": "f2edb44ec367b448343c2a1c26db81f9cc1e20118dc17ff1f6d6fa8cdbe76c3e",
+      "gs": "a96f8e05ad442d1c5e4c88e5c7ec1f937c4ff5543564dabb65abbdaa5d61e34f",
+      "ps": "0ea0dbfe9608b2db3050fa7d539727835cecb5259347f1a3154a98cdbb5b21bc"
+    },
+    "content_sha256": "7abc9df4097de5913b9ce77086f4e9f0c4226b96d9eb7df14a3490d47dc50b72",
+    "log_sha256": "cf12908650a2620c752417aad4455bbe1f1a1fe3afc787630701ebb46e5a0d65",
+    "csv_sha256": "6159285ca77c6c82915684f2844b48e074129d698697f21d0b61333c5f23627b",
+    "qualified": true,
+    "align_frame": 591,
+    "qpc_frequency_hz": 10000000,
+    "frames": 256,
+    "metrics": {
+      "cpu_begin_before_wait_ms": {
+        "mean_ms": 10.92796875,
+        "p50_ms": 10.803,
+        "p95_ms": 12.4282,
+        "p99_ms": 13.694
+      },
+      "swap_wait_ms": {
+        "mean_ms": 0.0014671875,
+        "p50_ms": 0.0014,
+        "p95_ms": 0.0018,
+        "p99_ms": 0.0019
+      },
+      "after_wait_before_present_ms": {
+        "mean_ms": 0.000690234375,
+        "p50_ms": 0.0007,
+        "p95_ms": 0.001,
+        "p99_ms": 0.0012
+      },
+      "present_ms": {
+        "mean_ms": 3.64705,
+        "p50_ms": 3.5789,
+        "p95_ms": 4.8119,
+        "p99_ms": 5.7326
+      },
+      "cpu_total_ms": {
+        "mean_ms": 14.577176171875,
+        "p50_ms": 14.4728,
+        "p95_ms": 16.3684,
+        "p99_ms": 19.5777
+      },
+      "gpu_scene_ms": {
+        "mean_ms": 6.7781839999999995,
+        "p50_ms": 6.667264,
+        "p95_ms": 7.190528,
+        "p99_ms": 7.866368
+      },
+      "frame_ms": {
+        "mean_ms": 16.23198125,
+        "p50_ms": 16.0704,
+        "p95_ms": 18.5177,
+        "p99_ms": 21.1679
+      }
+    }
+  }
+}

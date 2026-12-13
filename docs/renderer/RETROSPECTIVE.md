@@ -1,21 +1,37 @@
 # R5 retrospective and engineering handoff
 
-**Working evidence log · 12 December 2026 · GPT-6.3 Astra (OpenAI Codex)**
+**13 December 2026 · GPT-6.3 Astra (OpenAI Codex)**
 
-The [research plan](../DX12_RESEARCH_PLAN.md#r5-retrospective-and-engineering-handoff) requires the full report after Phase 5, including a decision to defer or stop. The notes below cover work through the Phase 3 image tests. R5 game performance, the production decision and the value of the full AI effort remain open.
+## Decision in brief
 
-## What to preserve during development
+Keep R4 as the default. Preserve the native R5 depot and deterministic
+capture tools. Defer a full production port. The smallest runnable scene
+missed its p95 target, and no equivalent native gameplay run demonstrated
+a whole-frame win. The largest useful outcome for the current renderer
+is a set of tests that can tell an accurate optimization from missing
+work. The [production evidence](PHASE_5.md) and [migration estimate](PRODUCTION_ESTIMATE.md)
+give the scope and conditions for reopening the decision.
 
-At each major checkpoint, add the observations that changed a decision, saved work, caused rework or exposed a gap. Use the existing [contributor history](CONTRIBUTORS.md) for attribution and [checkpoint](../DX12_CHECKPOINT.md) for verified revisions. Link to evidence instead of copying raw logs. Record the following for each significant episode.
+## How the question changed
 
-- **Intent and context.** Phase, expected outcome, owner, relevant human direction, inputs, build, hardware and constraints.
-- **Execution.** Model and effort if known, task boundaries, concurrent work, serial dependencies, attempts, handoffs and observed time spent implementing, waiting, integrating and verifying.
-- **Outcome.** Acceptance check, first failure, correction, independent recheck, residual uncertainty and the decision it changed. Include negative results and abandoned approaches.
-- **Transferable lesson.** What to repeat or change, where it applies, a counterexample or limitation, and the next test that could overturn it.
+| Stage | Question and alternative | Evidence that changed the plan |
+|---|---|---|
+| Feasibility | Could a different API fix scope cost by itself? | The [Vulkan investigation](../VULKAN_RENDERER_ASSESSMENT.md) showed shader feasibility. The [D3D12 assessment](../DX12_RENDERER_ASSESSMENT.md) found a shorter Windows integration route through DXBC and existing presentation work. Neither supplied a whole-frame win. Portability remains a separate reason to consider Vulkan. |
+| Design and profiling | Which shared work could remove a critical dependency? | [Phase 1A](PHASE_1A.md) located long sun intervals. Switching the dispatch path did not give a stable benefit. Separate per-view timing, executed draws and CPU waits became necessary. |
+| Synthetic control | Can a replay detect work that should have changed a pixel? | The oracle first accepted broken cases. Explicit fallback pixels, output retention and fault injection exposed them. |
+| Live control | Can the renderer choose and issue the same draws? | [Phase 2](PHASE_2.md) established ordered issue and same-frame comparisons. It also exposed why a stationary input recording alone is a poor image oracle. |
+| Detached replay | Can fresh devices independently consume the captured state? | [Phase 3](PHASE_3.md) connected bounded real passes, with known precision, motion and unsupported-resource limits. Direct API experiments made descriptor and depth-plane assumptions observable. There was no comparative test of NVRHI. |
+| GPU-driven proposal | Can one candidate set supply both views and shadows? | [Phase 4](PHASE_4.md) proved a small counted-indirect path. The full density gate remains open. R4-only repetition and omission-sensitive R5 samples do not form comparable workloads. |
+| First build | Could a developer select an actual native path inside the engine? | [Phase 4B](PHASE_4B.md) delivered the looping depot, while the separate compatibility mode kept R4 scene submission. Keeping both paths identifiable prevented the native final draw from being mistaken for a native level port. |
 
-Use recorded timestamps, usage exports and pricing applicable to the run where available. Mark missing data unknown. Separate project usage from account-wide readings and subscription allowance from billed spend. Exclude credentials, private conversation transcripts, identifying machine paths and proprietary game content from published evidence.
+The owner approved d023920df as the PiP baseline, made the runnable build
+mandatory, selected R4 as the minimum performance target and authorized
+the overnight decision process. The coordinator chose a 10% stretch
+target, a smaller complete scene, matched TAA and the test exclusions
+recorded in [overnight decisions](OVERNIGHT.md). No change to a default
+production renderer follows from this report.
 
-## Early observations to revisit
+## What failed and how we detected it
 
 ### A passing replay initially hid incorrect work
 
@@ -55,25 +71,13 @@ The six zoom traces all briefly returned to formula bounds after first acquiring
 
 Opus identified that the compact bank never supplied bindings to the driver. Its host reference counts could not establish a replay command reduction. Terra split the follow-up between packet reconstruction and offline counting. Astra added the deliberate unbind case and independently counted matching groups from the archives. See the [review](PHASE_2.md#independent-phase-2-review) and [binding experiment](PHASE_2.md#packet-binding-experiment). Next time, specify which recorded values must drive an API call and which inherited state to disrupt before implementing the capture. A test that inherits the right state can pass with a broken reconstruction.
 
-## Required final report
-
-Write a short decision summary followed by detailed chapters and reproducible appendices. Replace provisional conclusions where later evidence changes them and retain links to the original findings.
-
-1. **Outcome and chronology.** Compare the initial DX12, Vulkan and long-term assumptions with the delivered R4 and R5 capabilities. Explain scope changes, pivotal decisions, rejected designs, surprises, regressions, unresolved defects and the production recommendation. Separate the runnable scene from full-game readiness.
-2. **AI usage and agent performance.** Break down planning, implementation, review, debugging, testing and documentation by phase, model, effort and human involvement. Include task counts and denominators, first-pass acceptance, retries, escalations, integration failures, review findings confirmed or rejected, escaped defects and maintenance burden. Compare similar tasks and explain selection bias. Include worked examples of good and poor handoffs, context loss, worktree collisions and recovery.
-3. **Time, cost and parallelism.** Reconstruct elapsed time and the critical path, separating worker time from overlapping wall time. Report available usage, cost, quota constraints, coordinator effort, build waits and exclusive GPU time. Compare estimates with actuals. Label any modeled serial baseline and its assumptions. Recommend staffing and review placement for the next project.
-4. **X-Ray engineering.** Trace one frame from visibility and graph construction through immediate and deferred submission, state and resource ownership, shader variants, barriers, history, presentation and recovery. Compare the actual R4 and R5 paths. Include annotated code links, diagrams, debugging recipes, tools worth retaining and failure symptoms.
-5. **Scope and renderer performance.** Compare main, PiP and shadow work across validated builds. Cover lens bounds, resolution, transitions, off-screen casters, motion, copies, fallbacks and mod compatibility. Report warmed and cold results, distributions, A/A noise, input equivalence, instrumentation effects and hardware gaps. Distinguish frame time, latency, throughput and GPU occupancy. Include regressions and null results alongside improvements.
-6. **Reproduction and maintenance.** Refresh the build, launch, capture, validation, troubleshooting and rollback guides against the final revision. Publish the tested configuration matrix, artifact hashes, known limitations and links to decisions. Have a fresh reviewer follow a representative reproduction and record discrepancies.
-7. **Follow-up register.** For each remaining question, record priority, expected benefit, evidence and confidence, dependency, effort range, suggested owner, next experiment, acceptance or stop condition and a decision date or trigger. Separate changes useful to R4 today from R5 production work and longer-term research.
-
 ## Phase 3 · First detached submissions
 
 The [frozen draw experiment](PHASE_3.md#validation-results) exposed three integration risks. Distinct workers could build capture, transfer and replay against one shared record, but agreement on the record did not verify hardware layout. The first hardware attempt stopped safely because the stencil plane was one byte wide. An isolated footprint query and a padded-row regression resolved it. A Release build also removed assertion-only tests. Keep negative controls active in optimized binaries and inspect real failure reasons.
 
 Velocity differed in hundreds of thousands of pixels. Translating that difference to displacement and deliberately replacing a reflected matrix separated tiny numerical variation from the wrong-history failure. Carry both strict and numerical results forward. The stationary budget has no standing for moving scopes. Compare real depth coverage when classifying untouched pixels.
 
-The shared lock allowed other projects to use the GPU between runs. Its wait time is coordination overhead. Keep that separate from compilation and renderer timing in the final agent assessment. The [contributor log](CONTRIBUTORS.md#phase-3--one-opaque-submission) records implementation and integration roles.
+The shared lock allowed other projects to use the GPU between runs. Its wait time is coordination overhead. Keep that separate from compilation and renderer timing in the agent assessment. The [contributor log](CONTRIBUTORS.md#phase-3--one-opaque-submission) records implementation and integration roles.
 
 ## Phase 3 · Ordering and temporal evidence
 
@@ -137,16 +141,7 @@ ranges, then test each prefix with its last draw removed. Compare immediately
 so a later occluder cannot hide the error. This deliberately selects visible
 work and cannot estimate the fraction of visible geometry in a typical scene.
 
-## Starting follow-up register
 
-| Priority | Question and suggested owner | Next evidence and decision trigger |
-|---|---|---|
-| Before extending temporal output | Does formula fallback track actual coverage through the brief tight-to-formula switch? Renderer and validation owners | The [stationary series](PHASE_2.md#final-comparison-results) observed the transition in both scales. Compare coverage on the moving frames and instrument history validity before accepting temporal parity. |
-| Before selecting a scheduling change | How much of the sun interval is execution versus waiting? Profiling owner | Correlate queue activity and cascade playback in one clock domain. Leave attribution open if identity or clock alignment fails. |
-| Before generalizing compatibility | Do stock level geometry and other mod stacks behave like the tested GA scene? Content test owner | Qualify a separate reproducible scene with known asset provenance and check equivalent work across views. |
-| At closeout | Which worker splits reduced elapsed time after integration? Coordinator | Reconcile task histories and build and run timestamps. Report qualitative findings where matched comparisons are unavailable. |
-
-At closeout, reconcile every open item against the final decision. Link any retained work to the relevant implementation and test. Publish the report, updated guides and follow-up register from the final checkpoint and progress page.
 ## Counted draw lessons
 
 A valid mask and correct argument bytes did not guarantee the intended
@@ -155,6 +150,7 @@ assumption that a visible-pixel count would have missed. Keep a small
 GPU test with full, empty, partial and camera-swapped bins alongside a
 real material test. Budget for driver validation when splitting work
 between a shader author and a host author.
+
 ## Lessons from X-Ray and scopes
 
 An aimed PiP frame contains more than a smaller second image. The inner
@@ -248,3 +244,134 @@ These examples argue for keeping coordinator review, SDK compilation
 and hardware checks even when individual model reports sound complete.
 Do not score agents by commit count or extrapolate productivity from
 elapsed time while the shared GPU was occupied.
+
+### What the attribution record supports
+
+The [contributor log](CONTRIBUTORS.md) is the task and review record.
+The following audit is deliberately narrower. Run
+`python -B docs/renderer/model_inventory.py 9ef5eaf62` to count model
+labels through the evidence exporter. The script walks the first parent,
+excludes merges and reads AI-Model, Model and co-author lines. It avoids
+counting the unrelated PiP history imported at 8b70fb06b. These are
+integration windows. Work on one phase sometimes started during another.
+
+| Window ending at | Non-merge commits | Astra | Terra | Muse | Other or unlabelled |
+|---|---:|---:|---:|---:|---:|
+| e56c53247, prior research and Phase 1 | 92 | 36 | 55 | 0 | 1 |
+| 712683f1d, live control | 40 | 8 | 32 | 0 | 0 |
+| 8e14ed2e6, detached replay | 69 | 21 | 48 | 0 | 0 |
+| 9e72afdcb, visibility and early build | 34 | 18 | 0 | 16 | 0 |
+| 9ef5eaf62, engine and instrumentation | 17 | 13 | 0 | 4 | 0 |
+| **Total** | **252** | **96** | **135** | **20** | **1** |
+
+This audit omits read-only work, other branches, squashed contributions
+and later closeout edits. One commit can contain two assignments. One
+assignment can span several commits. Comparing commits per hour would
+reward task splitting and misattribute integration work.
+
+| Role | Actual assignments and effort where recorded | Assessment |
+|---|---|---|
+| Initial research | SubQ Savant 1.4 high supplied the inventory. GPT-6.3 Astra high led the API studies. Claude Opus 5.5 and Gemini 4 Neon medium challenged migration and interop assumptions. | Useful separation of platform choice, API overhead and feature value. Portability did not receive an in-game comparison. |
+| Coordination | GPT-6.3 Astra, generally medium, maintained the plan, selected experiments, built the engine, isolated failures, ran hardware tests and published evidence. | One owner prevented accidental overlap of measured runs. That owner also introduced the missing sampler output path. Test exception paths before serial campaigns. |
+| Early implementation | GPT-6.1 Terra, mostly medium, split capture, replay, validation and reporting. Early prerequisites used low effort. | Independent modules let capture and readers develop together. The changed command-list completion order and Windows CRLF handling both needed real archives. |
+| Late implementation | Muse Spark 1.3, medium where recorded, implemented visibility, native graphics code, runners and checks. | Strongest results came from a fixed binary layout or a small API plus observable output. Shader syntax, device ownership and launcher cleanup still required integration work. |
+| Phase review | Claude Opus 5.5 reviewed profiling, live replay and detached replay. Muse Wonder 1.0 medium checked Phase 4 and the runnable scene. | Review altered attribution and coverage claims. Re-running raw data proved more informative than reviewing a summary alone. |
+
+A small count with a known denominator is possible for the four linked
+yard assignments. The scene generator, D3D12 draw, pixel reader and
+timing analyzer all contributed to the delivered path. Three authored
+outputs could be exercised as part of the first matching build, and the
+analyzer was checked later against the full series. The first matching
+build still had a visible sky defect. The art follow-up then failed FXC,
+followed by two non-exact image pairs before the pixel-centre version
+passed. This is a joint integration history. The tests do not isolate
+individual author success rates. Two of two sampled early review
+objections about target aliasing and fallback observability were confirmed
+and fixed. The later demand to prohibit unwind even on confirmed device
+removal was resolved by documenting and testing the narrower retirement
+rule in [0003](decisions/0003-retirement.md). A count of all delegated
+tasks, first-pass acceptance by model, retries, escalations and escaped
+defects over a common task population is unavailable. The models were
+assigned different kinds of work at different phases. A ranking would
+be misleading.
+
+### Coordination cost and recovery
+
+The audited commit timestamps span 12 December at 11:32:49 to
+13 December at 01:49:29 local time. That is 14 h 16 min 40 s between
+recorded commits, including unrelated waits and possible imported dates.
+It is neither billable labour nor a total duration through the decision.
+The original allowances were 3–5 engineering days for measurement,
+1–2 weeks for a D3D11 control and 2–4 weeks for a bounded native
+experiment. The implemented scopes, outstanding hardware tests and
+unmeasured human effort prevent a defensible estimate-to-actual ratio.
+
+The critical sequence was real capture, shader and resource inspection,
+a linked binary, a hardware comparison, and then failure isolation.
+For example, the revised sky passed FXC only after replacing a GLSL
+intrinsic. The next comparison found 383, 173 and 639 mismatched
+channel samples. Precise arithmetic reduced those counts to 5, 2 and
+4. Computing rays at pixel centres removed all of them. A separate
+debug run then found the surface ownership problem. Running more
+implementers on the sky could not have replaced these serial observations.
+
+Late yard timing used 53.08 aggregate process seconds, while the
+series took substantially longer with lock contention. The lock protects
+other tests and releases after each process. Time between launches
+includes scheduling and staging. No complete timestamps exist for
+exclusive GPU use, builds, review or worker overlap across every phase.
+There is no serial control project. Account-wide quota readings helped
+route work, but project-specific token use, marginal charges, total
+cost and hours saved are unknown.
+
+A movement validator landed on the active optimization branch despite
+an explicit path in the assignment. The coordinator copied that one
+commit to research, confirmed its two files had no later changes, restored
+the previous optimization tip and compared the unrelated working-tree
+status before and after. The test runner separately lost its lock when
+a sampler exception occurred before child cleanup. Both incidents were
+corrected. The second needed a process identity check and file digests,
+not just a clean Git status.
+
+For the next project, bind each writer to a checkout in the task
+configuration. Require the worker to assert the root, branch and allowed
+paths before writing. Use one integration owner, one implementation
+owner and one independent validation owner. Add a fourth writer only
+for a genuinely separate producer or consumer. Record assignment,
+model, effort, start, first integrated test, rework, final acceptance,
+lock acquisition and release as events. Log one stable task ID across
+retries. Store the next action and failing input alongside the build hash
+before compaction. Have a different model challenge the acceptance test
+before expensive hardware runs and reproduce the raw result again
+before recording a major decision.
+
+## Follow-up register
+
+Estimates are initial engineering days for the next experiment only.
+They are independent planning ranges, not additional production line
+items. P0 blocks a new claim, P1 is useful at the next relevant change,
+and P2 requires a new reason to prioritize the work.
+
+| Priority and trigger | Benefit, evidence and confidence | Dependency, owner and effort | Next experiment and stopping rule |
+|---|---|---|---|
+| P0, before timing a moving scene as equivalent | Avoid a false win from different camera paths. Phase 2 A/A disagreements make the risk high. | Replay and QA, 3–6 days. Capture actor position, angles, viewport, zoom, selected LODs and camera cuts. | Measure same-build A/A first. Reject paired ranking if the trajectories or view membership diverge outside predeclared limits. |
+| P0, before replacing the scope shader | Protect reticle colour and motion. The held-out precision result is strong for the tested permutation only. | Shader owner and visual QA, 3–6 days. Original failing archives plus matched stock inputs. | Check both scales, moving transitions, neighbouring pixels, shader cache invalidation and stock cost. Keep stock if the change regresses quality or falls outside the agreed budget. |
+| P1, next R4 scope change | Reduce work outside the visible lens. High confidence that backing resolution alone overstates coverage. | R4 owner, 2–5 days. Lens path and scissor instrumentation. | Compare tight and formula paths during settle with a coverage mask. Require no clipped visible samples or unstable bounds. Preserve the formula fallback. |
+| P1, before changing sun scheduling | Find a real wait or a serialized dependency. Timing identifies the region with high confidence, cause with low confidence. | Profiling owner, 3–7 days. Correlate GPU timestamps, queue identity and worker records. | Match executed lists and cascades in one calibrated trace. Stop attributing busy time if contexts or clocks cannot be matched. |
+| P0, before expanding 11On12 | Avoid a residency or stability regression. High sampled shared-memory difference, low confidence in cause. | Device owner, 3–7 days. Repeat under equal duration and streaming, log allocations and budgets. | Soak reset, level changes and forced low budgets. Stop expansion if any resources remain unretired or paging spikes explain the tail. |
+| P0, before reopening GPU-driven performance | Establish the actual break-even workload. Good evidence for ID and argument fidelity, none for combined throughput. | Scene and GPU owners, 8–15 days for the next slice. Common resource identities, all casters and fallback ledger. | Add distinct geometry and compare CPU, ordered GPU and counted paths with all views. Reject timing if one caster, history entry or fallback disappears. |
+| P0, before changing defaults | Protect users on unsupported hardware or mod stacks. One NVIDIA system and one GA install are insufficient. | QA and release owners, 5–10 days after hardware and saves are secured. | Pair dense traversal and an interior on discrete Radeon and an older adapter. Test actual desktop Alt+Tab, window drag, fullscreen, ReShade, mods and rollback. Require the complete production gate. |
+| P1, next multi-agent campaign | Reduce integration churn. Two shared-index collisions and one misplaced commit are reproducible process failures. | Tooling owner, 1–3 days. Isolated writer checkouts, job IDs and timestamped results. | Seed a wrong-root write, a sampler failure and concurrent staging. Require rejection before mutation, no orphan and intact independent history. |
+| P2, on a platform or feature request | Explore native Linux, a portable backend or a higher scene ceiling. Feasibility exists, product demand is unknown. | Architecture owner, 3–5 days for scoping. Named user workload and target hardware. | Price the smallest end-to-end comparison first. Stop if the target has no acceptance metric or maintainer. |
+
+## Reproduction map
+
+Use the [engine launch and rollback instructions](PHASE_4B.md#runnable-scene)
+and [Phase 5 evidence](PHASE_5.md) for final results. The
+[decision history](decisions/0020-production.md), [contributors](CONTRIBUTORS.md)
+and [checkpoints](../DX12_CHECKPOINT.md) separate authorship from
+verification. Keep raw captures in private storage. Recreate them from
+licensed content when hashes, driver, shader cache or save state change.
+The repository retains compact results and hashes. Without the matching
+raw inputs, an outside reader can audit the arithmetic but cannot recreate
+the private scene from the hashes.

@@ -37,3 +37,5 @@ and any change of direction before final handoff.
   window deactivation separately from a physical keyboard Alt+Tab.
 - Match TAA on every gameplay arm after the compatibility pilot could not initialize DLSS. Separate stock and precise lens costs on R4.
 - Freeze the runnable artifact at 35ce756b9. Treat engine focus transfer as a scoped test, retain desktop Alt+Tab as unverified. Keep R4 as default after the yard missed both p95 goals.
+- Keep moving results descriptive despite matching recorded inputs. The first measured stock launch precedes 1a, so read 1a first for pose checks and restore chronological report order. Preserve all measured launch statistics.
+- Keep diagnostic timestamps on a separate executable. Limit workload conclusions to the one licensed save and available hardware. Missing scenes and latency are constraints on a future positive decision.

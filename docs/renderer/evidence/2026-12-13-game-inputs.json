@@ -1,0 +1,19 @@
+{
+  "revision": "35ce756b9eab94d6c4a4c0bd942e416ed3a153df",
+  "exe_sha256": "2df2fff22244fa0935f642ad694035cedea6cdd5e139b5aa6dcb1909fdd32c12",
+  "profile_sha256": "e8254422d22c9e4dbce57d140adab57731d4725144679f35b2c82f82ac1119fe",
+  "save_sha256": "7bd26e8808cd0a81d2ce005f40715968fc89279173359ca079ceed5b1e471799",
+  "content_sha256": "7abc9df4097de5913b9ce77086f4e9f0c4226b96d9eb7df14a3490d47dc50b72",
+  "motion_imr_sha256": "93ad55def36802ae3031c1d5e170858ca573532ff38ba1452938fd5c69ed3e40",
+  "precise_shader_sha256": {
+    "vs": "f2edb44ec367b448343c2a1c26db81f9cc1e20118dc17ff1f6d6fa8cdbe76c3e",
+    "gs": "a96f8e05ad442d1c5e4c88e5c7ec1f937c4ff5543564dabb65abbdaa5d61e34f",
+    "ps": "0ea0dbfe9608b2db3050fa7d539727835cecb5259347f1a3154a98cdbb5b21bc"
+  },
+  "stock_shader_sha256": {
+    "vs": "ee5cf827e456cc6c8159832315ccdd670315ad1fcd5b3b4dc42d503efdb8efac",
+    "gs": "841507f2e7a80bfb12c7d060b3bd34a6d29a386e607544cd0a5cafc789e3bb0c",
+    "ps": "bb677d20f13a4012fb264eefc601cd5476dda49ac5cc8d21e25f54a458db89ba"
+  },
+  "still_imr_sha256": "61ab63e3a323733279cf7aa2ac7dadee8fb14acb3e3b80c4b89bc624892d5a9a"
+}

@@ -1,6 +1,21 @@
 # Renderer research
 
-**Author — GPT-6.3 Astra (Codex)** · 12 December 2026
+**Author — GPT-6.3 Astra (Codex)** · 13 December 2026
+
+## Run the engine build
+
+Use [Phase 4B](PHASE_4B.md#runnable-scene) for the launcher, binary
+identity, reset tests and R4 reference. The native rail yard is a
+complete procedural scene. Ordinary gameplay in R5 runs through
+D3D11On12 with native final composition. R4 remains the default.
+
+See the [hardware and gameplay report](PHASE_5.md),
+[production estimate](PRODUCTION_ESTIMATE.md),
+[retrospective](RETROSPECTIVE.md) and [follow-up register](RETROSPECTIVE.md#follow-up-register).
+The [progress page](https://murzinio.github.io/ogsr-dx12-research/)
+tracks completed research checks. An open check is not a release promise.
+
+## Standalone tools
 
 Start here to reproduce an offscreen frame or find which layer rejected it. The two replay programs run independently on Windows. Neither loads R4, opens a window, presents a frame or shares GPU objects with the other. The [checkpoint](../DX12_CHECKPOINT.md) records tested revisions and hashes. The [plan](../DX12_RESEARCH_PLAN.md) defines the gates for real captures and integration.
 
