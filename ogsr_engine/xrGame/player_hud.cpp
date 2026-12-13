@@ -8,6 +8,7 @@
 #include "level.h"
 #include "weapon.h"
 #include "../Include/pip_dlssg_math.h" // PipHudMotionExceeds (r_3dss_pip_opt_lens_bounds)
+#include "../Include/level_hand_identity.h" // N6 M3 G: hand slot/lifetime publish + revoke
 #include "ImmersionMotion.h"
 
 player_hud* g_player_hud{};
@@ -784,12 +785,14 @@ player_hud::~player_hud()
     if (m_model)
     {
         IRenderVisual* v = m_model->dcast_RenderVisual();
+        levelHandUnbind(v);
         ::Render->model_Delete(v);
         m_model = nullptr;
     }
     if (m_model_2)
     {
         IRenderVisual* v2 = m_model_2->dcast_RenderVisual();
+        levelHandUnbind(v2);
         ::Render->model_Delete(v2);
         m_model_2 = nullptr;
     }
@@ -818,12 +821,14 @@ void player_hud::load(const shared_str& player_hud_sect, bool force)
     if (m_model)
     {
         IRenderVisual* v = m_model->dcast_RenderVisual();
+        levelHandUnbind(v);
         ::Render->model_Delete(v);
         m_model = nullptr;
     }
     if (m_model_2)
     {
         IRenderVisual* v = m_model_2->dcast_RenderVisual();
+        levelHandUnbind(v);
         ::Render->model_Delete(v);
         m_model_2 = nullptr;
     }
@@ -839,6 +844,11 @@ void player_hud::load(const shared_str& player_hud_sect, bool force)
     const char* model_name_2 = READ_IF_EXISTS(pSettings, r_string, player_hud_sect, "visual_2", model_name);
     m_model_2 = smart_cast<IKinematicsAnimated*>(::Render->model_Create(model_name_2));
     ::Render->shader_option_hud_loading(false);
+
+    // N6 M3 G: publish the two live hand identities with a fresh nonzero pair
+    // lifetime, even if the allocator reused an address. No names or masks:
+    // the actual IRenderVisuals straight from dcast_RenderVisual.
+    levelHandBind(m_model->dcast_RenderVisual(), m_model_2->dcast_RenderVisual());
 
     u16 l_arm = m_model->dcast_PKinematics()->LL_BoneID("l_clavicle");
     ASSERT_FMT(l_arm != BI_NONE, "[%s]: bone [%s] not found in sect [%s] visual [%s]", __FUNCTION__, "l_clavicle", m_sect_name.c_str(), model_name);

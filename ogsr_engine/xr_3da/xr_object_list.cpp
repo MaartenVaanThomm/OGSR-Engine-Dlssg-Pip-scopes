@@ -8,6 +8,7 @@
 #include "xr_object.h"
 #include "NET_Server_Trash/net_utils.h"
 #include "../Include/level_object_lifetime.h"
+#include "../Include/level_hand_identity.h"
 
 #include <cwchar>
 #include <cstring>
@@ -317,6 +318,88 @@ unsigned int levelObjectLifetime(const CObject* object)
     if (rigidOwner[id] != object)
         return 0;
     return rigidGeneration[id];
+}
+
+namespace {
+// N6 M3 G: player-hand identity for exact -level_hands runs. File-local state
+// only: no header or class layout changes. The two live player_hud hand
+// visuals (slot 1 = m_model, slot 2 = m_model_2) share one nonzero monotonic
+// pair lifetime assigned at each successful player_hud::load, even when the
+// allocator reuses an address; revoked before reload or destruction. Identity
+// is the live IRenderVisual pointer only: no names, no masks. Every table
+// access is guarded by a scoped mutex once -level_hands parses on (bind,
+// revoke and lookup alike), so render-thread reads observe a settled pair.
+// Config parsing is once-only and thread-safe. No logging and no engine calls
+// happen while the lock is held; gameplay registration is untouched.
+std::once_flag handsGateFlag;
+bool handsGateOn = false;
+std::mutex handsMutex;
+const void* handsVisual[2]{};
+unsigned handsLifetime = 0;
+
+void handsEnsureGate()
+{
+    std::call_once(handsGateFlag, [] {
+        int argc = 0;
+        if (auto* argv = CommandLineToArgvW(GetCommandLineW(), &argc))
+        {
+            for (int i = 1; i < argc; ++i)
+            {
+                if (std::wcscmp(argv[i], L"-level_hands") == 0)
+                    handsGateOn = true;
+            }
+            LocalFree(argv);
+        }
+    });
+}
+} // namespace
+
+unsigned levelHandSlot(const void* renderVisual, unsigned& lifetime)
+{
+    lifetime = 0;
+    if (!renderVisual)
+        return 0;
+    handsEnsureGate();
+    if (!handsGateOn)
+        return 0;
+    std::lock_guard<std::mutex> lock(handsMutex);
+    for (unsigned i = 0; i < 2; ++i)
+    {
+        if (handsVisual[i] == renderVisual)
+        {
+            lifetime = handsLifetime;
+            return i + 1;
+        }
+    }
+    return 0;
+}
+
+unsigned levelHandBind(const void* hand1, const void* hand2)
+{
+    handsEnsureGate();
+    if (!handsGateOn)
+        return 0;
+    std::lock_guard<std::mutex> lock(handsMutex);
+    if (++handsLifetime == 0)
+        handsLifetime = 1;
+    handsVisual[0] = hand1;
+    handsVisual[1] = hand2;
+    return handsLifetime;
+}
+
+void levelHandUnbind(const void* renderVisual)
+{
+    if (!renderVisual)
+        return;
+    handsEnsureGate();
+    if (!handsGateOn)
+        return;
+    std::lock_guard<std::mutex> lock(handsMutex);
+    for (auto& slot : handsVisual)
+    {
+        if (slot == renderVisual)
+            slot = nullptr;
+    }
 }
 
 void CObjectList::net_Register(CObject* O)
