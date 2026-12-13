@@ -1,0 +1,149 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-13",
+  "revision": "b9da3306e36048ba9f106172ad7f2498194e30d1",
+  "exe_sha256": "b84451b2ac00b8f4b9bb74d84783f8f9f431161233994e71ef8c1c042528e472",
+  "build": "Release x64 VS 2022",
+  "profile": "cordon-ga-r4-taa-stock-1440-v1",
+  "content_sha256": "7abc9df4097de5913b9ce77086f4e9f0c4226b96d9eb7df14a3490d47dc50b72",
+  "native_world_claimed": false,
+  "runs": [
+    {
+      "tag": "pipegame",
+      "args": "-nodlssg -r5_native -immersion_replay immersion_replay\\r4_static.imr -start server(test/single/alife/load) client(localhost)",
+      "mode": "native",
+      "exit": 0,
+      "log_sha256": "e1fbfab9d60f80fc52273d74fc62a7f7f85caa2752aeb3a9fb5a58c6b7d106b3",
+      "markers": [
+        "R5NATIVE requested=renderer_r5_native",
+        "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=r4 present=unwrap vendor=10de device=2204 size=2560x1440",
+        "R5NATIVE services=load,resources,world,ui,imgui",
+        "R5RESIZE 2560 1440",
+        "R5NATIVE first_present=1",
+        "R5AA taa=1056 other=0",
+        "R5MEM uploads=3 verified=1084 tables=1084 epochs=1",
+        "R5PIPE draws=1084 verified=1084 psos=1 hits=1",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=1084 retired=1084"
+      ],
+      "diagnostics": {
+        "enabled": false,
+        "errors": 0,
+        "warnings": 0
+      },
+      "sampled_modules": [
+        "d3d11.dll",
+        "d3d12.dll",
+        "d3d11on12.dll",
+        "rtsshooks64.dll",
+        "nvspcap64.dll"
+      ],
+      "replay": "r4_static",
+      "bench_sha256": "006f71723649cd128aac4ff4b3f11fc836ec808f54cda23eb0864340d5a4b6ca",
+      "counted": 400,
+      "qualified": 256
+    },
+    {
+      "tag": "piperoute",
+      "args": "-nodlssg -renderer renderer_r5_native -immersion_sim -immersion_reference -immersion_replay immersion_replay\\cordon.imr -start server(test/single/alife/load) client(localhost)",
+      "mode": "native",
+      "exit": 0,
+      "log_sha256": "d2b5c52a562bde41c6fc2296c169f219d2e782fc9f34a4efbda633a1a766d891",
+      "markers": [
+        "R5NATIVE requested=renderer_r5_native",
+        "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=r4 present=unwrap vendor=10de device=2204 size=2560x1440",
+        "R5NATIVE services=load,resources,world,ui,imgui",
+        "R5RESIZE 2560 1440",
+        "R5NATIVE first_present=1",
+        "R5AA taa=2269 other=0",
+        "R5MEM uploads=3 verified=2297 tables=2297 epochs=1",
+        "R5PIPE draws=2297 verified=2297 psos=1 hits=1",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=2297 retired=2297"
+      ],
+      "diagnostics": {
+        "enabled": false,
+        "errors": 0,
+        "warnings": 0
+      },
+      "sampled_modules": [
+        "d3d11.dll",
+        "d3d12.dll",
+        "d3d11on12.dll",
+        "rtsshooks64.dll",
+        "nvspcap64.dll"
+      ],
+      "replay": "cordon",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "route_rows": 1911
+    }
+  ],
+  "negative_exit_codes": {
+    "original": 0,
+    "missing_memory": 1,
+    "duplicate_memory": 1,
+    "wrong_diagnostic_family": 1,
+    "wrong_uploads": 1,
+    "wrong_verified": 1,
+    "wrong_tables": 1,
+    "wrong_epochs": 1,
+    "missing_pipeline": 1,
+    "bad_pipeline_draws": 1,
+    "bad_pipeline_verified": 1,
+    "bad_pipeline_psos": 1,
+    "bad_pipeline_hits": 1
+  },
+  "fxc": {
+    "permutations": 262,
+    "unique_dxbc": 240,
+    "stages": {
+      "gs": 5,
+      "ps": 148,
+      "vs": 105,
+      "ds": 2,
+      "hs": 2
+    },
+    "bindings": 982,
+    "cbuffers": 386,
+    "samplers": 203,
+    "textures": 393,
+    "max_constant_bytes": 12288,
+    "sha256_canonical_inputs": "0b01a884d6e3d64c5bb11900b883c2550718e334c6ee02e588db83d21cf3a703",
+    "sha256_report": "08a0367dc7bb46b7fcc51927aaa6e25b3c1dd3227de8de9582c2e02ce89f3292",
+    "flat": {
+      "deffer_base_flat.ps/main-ps_5_0-8": "304c421d73fe58f25e250c81340b9e6040c396bf777797991cebc47a50d5a9d4",
+      "deffer_base_flat.vs/main-vs_5_0-8": "661cbf540afac443860b6d4581da7fd8ff51999401b58c3d80f10ff8e770f7a8"
+    },
+    "shader_check_exe_sha256": "db5f1de1a34a9784114055887aec35996082a1a95ff68bd06f3e304ce900ea00",
+    "self_test_summary": "self-test: 30 passed, 0 failed",
+    "negative_exit_codes": {
+      "empty_dir": 1,
+      "bad_payload_crc": 1,
+      "truncated": 1,
+      "wrong_stage_label": 1,
+      "vs_as_ps": 1
+    },
+    "individual_stage_candidates": {
+      "vertex": 45,
+      "pixel": 45
+    }
+  },
+  "pipeline_test": {
+    "revision": "9f65727b002f6fb1a12b896a35c94fe573d1bc5d",
+    "exe_sha256": "02818d4fd86be4b65c6d6418f246d2a3da5f01658545b7a58d2e2b46e3986f59",
+    "debug_layer": true,
+    "result": {
+      "tag": "pipe-b",
+      "exit": 0,
+      "summary": [
+        "ADAPTER name=NVIDIA GeForce RTX 3090 hardware=1",
+        "RESULT checks=235 fails=0",
+        "COUNTS draws=8 verified=6 neg=2 size=1 hits=0"
+      ],
+      "stdout_sha256": "e0bce30fbcc6783e369f3a0de8755e1117a26ffac2b9ed1c978bfa8d42bb6188",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "debug_errors": 0,
+      "debug_warnings": 0
+    }
+  }
+}
