@@ -7,7 +7,7 @@
 // the exact source and both UV-offset input layouts of the native adapter)
 // instead of the N2 material diagnostic: per draw it resolves the binding,
 // binds the six control SRVs from the r4surface factory, the wrap aniso
-// sampler, the 96-byte constants and the typed MRT pair. Draw order, the
+// sampler, the 176-byte (N4 M4) constants and the typed MRT pair. Draw order, the
 // ten-word issued receipt, target formats, readback and file paths are
 // unchanged. The deferred context plus ExecuteCommandList(RestoreContextState)
 // follow the existing isolated N2 control draw, so no control resource leaks
@@ -23,8 +23,22 @@
 // order, zero bytes when no tree drew; other modes write no such file. Draw
 // order, the ten-word issued receipt, targets, readback and all earlier modes
 // keep their exact behavior.
+// N4 M4 atmosphere mode on top of the surface path: when the view is lit
+// (level_view::View::lit with a validated level_view::View::atmosphere), the
+// shared surface source's VSSky/PSSky fullscreen triangle (SV_VertexID, no IA
+// inputs) is drawn once before any geometry, right after the clears, into the
+// same ID and colour MRTs with ID 0 and alpha 1, with no DSV bound, no depth
+// write, no blending and the same viewport and scissor; the IA layout, both
+// shaders, the b0 constant buffer and the depth-stencil state are then
+// restored for the geometry pass. The shared cbuffer is the 176-byte M4
+// LevelConstants (lit at 84, pad at 88, atmosphere at 96) reflected per stage;
+// both mesh input layouts and the tree layout gain NORMAL0 RGBA8_UNORM at byte
+// 12 with all existing slots kept. Unlit views keep lit=0 and a zeroed
+// atmosphere, and the legacy N2 path is untouched. No new receipt row and no
+// new world draw.
 // Author (N4 M2 surface mode): Qwen4 35B-A3B UD-Q6_K_XL (Modal, T3 Code)
 // Author (N4 M3 foliage mode): Qwen4 35B-A3B UD-Q6_K_XL (Modal, T3 Code)
+// Author (N4 M4 atmosphere mode): Mistral Large 4 (T3 Code)
 
 #include <climits>
 #include <cstdint>
@@ -576,10 +590,18 @@ struct SurfacePipeline {
     ComPtr<ID3D11PixelShader> ps;
     ComPtr<ID3D11InputLayout> inputLayout[2]; // [0] TEXCOORD0@24, [1] TEXCOORD0@28
     // N4 M3 foliage only: the shared VSTree entry and its tree input layout
-    // (Short4 TEXCOORD0 at 24, four float4 instance rows on slot 1). Null
-    // outside foliage mode; the VSTree entry is never compiled before it.
+    // (NORMAL0 at 12, Short4 TEXCOORD0 at 24, four float4 instance rows on
+    // slot 1). Null outside foliage mode; the VSTree entry is never compiled
+    // before it.
     ComPtr<ID3D11VertexShader> vsTree;
     ComPtr<ID3D11InputLayout> treeInputLayout;
+    // N4 M4 lit only: the shared VSSky/PSSky fullscreen pair (no input
+    // layout: the triangle comes from SV_VertexID) and the depth-disabled
+    // state for the sky pass. Null when the view is unlit; the sky entries
+    // are never compiled before a lit view.
+    ComPtr<ID3D11VertexShader> vsSky;
+    ComPtr<ID3D11PixelShader> psSky;
+    ComPtr<ID3D11DepthStencilState> skyDepthStencil;
     ComPtr<ID3D11RasterizerState> rasterizer;
     ComPtr<ID3D11DepthStencilState> depthStencil;
     ComPtr<ID3D11BlendState> blend;
@@ -587,8 +609,11 @@ struct SurfacePipeline {
 };
 
 // D3D11 cbuffer packing of the shared surface contract, checked per stage:
-// 96 bytes, vp@0/64, visual@64, material@68, kind@72, scale@76, alphaRef@80
-// and the float3 pad@84/12, exactly matching level_surface::Constants.
+// 176 bytes (N4 M4), vp@0/64, visual@64, material@68, kind@72, scale@76,
+// alphaRef@80, lit@84/4, pad@88/8, then the atmosphere block sky@96/12,
+// fogNear@108/4, fog@112/12, fogFar@124/4, sun@128/12, padSun@140/4,
+// direction@144/12, padDirection@156/4, ambient@160/12, padAmbient@172/4,
+// exactly matching level_surface::Constants (level_view::Atmosphere at 96).
 inline bool validateSurfaceConstants(ID3D11ShaderReflection* refl, const char* stage) {
     D3D11_SHADER_INPUT_BIND_DESC bindDesc{};
     HRESULT hr = refl->GetResourceBindingDescByName("LevelConstants", &bindDesc);
@@ -618,7 +643,18 @@ inline bool validateSurfaceConstants(ID3D11ShaderReflection* refl, const char* s
         checkShaderVar(cb, "kind", 72u, 4u) &&
         checkShaderVar(cb, "scale", 76u, 4u) &&
         checkShaderVar(cb, "alphaRef", 80u, 4u) &&
-        checkShaderVar(cb, "pad", 84u, 12u);
+        checkShaderVar(cb, "lit", 84u, 4u) &&
+        checkShaderVar(cb, "pad", 88u, 8u) &&
+        checkShaderVar(cb, "sky", 96u, 12u) &&
+        checkShaderVar(cb, "fogNear", 108u, 4u) &&
+        checkShaderVar(cb, "fog", 112u, 12u) &&
+        checkShaderVar(cb, "fogFar", 124u, 4u) &&
+        checkShaderVar(cb, "sun", 128u, 12u) &&
+        checkShaderVar(cb, "padSun", 140u, 4u) &&
+        checkShaderVar(cb, "direction", 144u, 12u) &&
+        checkShaderVar(cb, "padDirection", 156u, 4u) &&
+        checkShaderVar(cb, "ambient", 160u, 12u) &&
+        checkShaderVar(cb, "padAmbient", 172u, 4u);
 }
 
 inline bool validateSurfaceShaderReflection(ID3DBlob* vsBlob, ID3DBlob* psBlob) {
@@ -691,7 +727,44 @@ inline bool validateSurfaceShaderReflection(ID3DBlob* vsBlob, ID3DBlob* psBlob) 
     return true;
 }
 
-inline bool createSurfacePipeline(ID3D11Device* device, SurfacePipeline& out, bool foliage) {
+// N4 M4 sky pass reflection: the fullscreen VSSky takes no input parameters
+// (the triangle comes from SV_VertexID) and PSSky writes the same typed MRT
+// pair (ID + colour); both stages bind only the shared 176-byte LevelConstants
+// at b0, and PSSky binds no textures or samplers.
+inline bool validateSkyShaderReflection(ID3DBlob* vsBlob, ID3DBlob* psBlob) {
+    ComPtr<ID3D11ShaderReflection> vsRefl;
+    HRESULT hr = D3DReflect(vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), IID_PPV_ARGS(&vsRefl));
+    if (FAILED(hr) || !vsRefl) {
+        Msg("LEVELDRAW error r4sky_vs_reflect_failed_0x%08x", static_cast<unsigned>(hr));
+        return false;
+    }
+    if (!validateSurfaceConstants(vsRefl.Get(), "vs_sky"))
+        return false;
+    D3D11_SHADER_DESC vsDesc{};
+    hr = vsRefl->GetDesc(&vsDesc);
+    if (FAILED(hr) || vsDesc.InputParameters != 0u) {
+        Msg("LEVELDRAW error r4sky_reflect_vs_inputs");
+        return false;
+    }
+
+    ComPtr<ID3D11ShaderReflection> psRefl;
+    hr = D3DReflect(psBlob->GetBufferPointer(), psBlob->GetBufferSize(), IID_PPV_ARGS(&psRefl));
+    if (FAILED(hr) || !psRefl) {
+        Msg("LEVELDRAW error r4sky_ps_reflect_failed_0x%08x", static_cast<unsigned>(hr));
+        return false;
+    }
+    if (!validateSurfaceConstants(psRefl.Get(), "ps_sky"))
+        return false;
+    D3D11_SHADER_DESC psDesc{};
+    hr = psRefl->GetDesc(&psDesc);
+    if (FAILED(hr) || psDesc.OutputParameters < 2u) {
+        Msg("LEVELDRAW error r4sky_reflect_ps_outputs");
+        return false;
+    }
+    return true;
+}
+
+inline bool createSurfacePipeline(ID3D11Device* device, SurfacePipeline& out, bool foliage, bool lit) {
     constexpr UINT compileFlags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
     const size_t sourceLen = sizeof(level_surface::source) - 1u;
 
@@ -735,15 +808,19 @@ inline bool createSurfacePipeline(ID3D11Device* device, SurfacePipeline& out, bo
 
     // The two input layouts differ only in the TEXCOORD0 offset (24 or 28),
     // selected per draw by level_surface::resolve; the rest of the layout is
-    // identical to the native adapter's surface PSO input layouts.
-    static const D3D11_INPUT_ELEMENT_DESC input24[4] = {
+    // identical to the native adapter's surface PSO input layouts. N4 M4:
+    // NORMAL0 RGBA8_UNORM at byte 12 in both mesh layouts, all existing slots
+    // unchanged.
+    static const D3D11_INPUT_ELEMENT_DESC input24[5] = {
         { "POSITION", 0u, DXGI_FORMAT_R32G32B32_FLOAT, 0u, 0u, D3D11_INPUT_PER_VERTEX_DATA, 0u },
+        { "NORMAL", 0u, DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 12u, D3D11_INPUT_PER_VERTEX_DATA, 0u },
         { "TANGENT", 0u, DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 16u, D3D11_INPUT_PER_VERTEX_DATA, 0u },
         { "BINORMAL", 0u, DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 20u, D3D11_INPUT_PER_VERTEX_DATA, 0u },
         { "TEXCOORD", 0u, DXGI_FORMAT_R16G16_SINT, 0u, 24u, D3D11_INPUT_PER_VERTEX_DATA, 0u }
     };
-    static const D3D11_INPUT_ELEMENT_DESC input28[4] = {
+    static const D3D11_INPUT_ELEMENT_DESC input28[5] = {
         { "POSITION", 0u, DXGI_FORMAT_R32G32B32_FLOAT, 0u, 0u, D3D11_INPUT_PER_VERTEX_DATA, 0u },
+        { "NORMAL", 0u, DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 12u, D3D11_INPUT_PER_VERTEX_DATA, 0u },
         { "TANGENT", 0u, DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 16u, D3D11_INPUT_PER_VERTEX_DATA, 0u },
         { "BINORMAL", 0u, DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 20u, D3D11_INPUT_PER_VERTEX_DATA, 0u },
         { "TEXCOORD", 0u, DXGI_FORMAT_R16G16_SINT, 0u, 28u, D3D11_INPUT_PER_VERTEX_DATA, 0u }
@@ -751,7 +828,7 @@ inline bool createSurfacePipeline(ID3D11Device* device, SurfacePipeline& out, bo
     for (UINT i = 0u; i < 2u; ++i) {
         const D3D11_INPUT_ELEMENT_DESC* input = i == 0u ? input24 : input28;
         hr = device->CreateInputLayout(
-            input, 4u, vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), &out.inputLayout[i]);
+            input, 5u, vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), &out.inputLayout[i]);
         if (FAILED(hr) || !out.inputLayout[i]) {
             Msg("LEVELDRAW error r4surf_create_input_layout_%u_0x%08x", i, static_cast<unsigned>(hr));
             return false;
@@ -784,10 +861,12 @@ inline bool createSurfacePipeline(ID3D11Device* device, SurfacePipeline& out, bo
         // Tree input layout, identical to the native adapter's tree PSO:
         // position and signed Short4 TEXCOORD0 at byte 24 on stream 0, then
         // the four float4 instance rows on slot 1 at bytes 0/16/32/48 with
-        // per-instance step rate 1. CreateInputLayout validates the pairing
-        // against the VSTree signature here.
-        static const D3D11_INPUT_ELEMENT_DESC inputTree[6] = {
+        // per-instance step rate 1. N4 M4 adds NORMAL0 RGBA8_UNORM at byte 12.
+        // CreateInputLayout validates the pairing against the VSTree
+        // signature here.
+        static const D3D11_INPUT_ELEMENT_DESC inputTree[7] = {
             { "POSITION", 0u, DXGI_FORMAT_R32G32B32_FLOAT, 0u, 0u, D3D11_INPUT_PER_VERTEX_DATA, 0u },
+            { "NORMAL", 0u, DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 12u, D3D11_INPUT_PER_VERTEX_DATA, 0u },
             { "TEXCOORD", 0u, DXGI_FORMAT_R16G16B16A16_SINT, 0u, 24u, D3D11_INPUT_PER_VERTEX_DATA, 0u },
             { "TEXCOORD", 1u, DXGI_FORMAT_R32G32B32A32_FLOAT, 1u, 0u, D3D11_INPUT_PER_INSTANCE_DATA, 1u },
             { "TEXCOORD", 2u, DXGI_FORMAT_R32G32B32A32_FLOAT, 1u, 16u, D3D11_INPUT_PER_INSTANCE_DATA, 1u },
@@ -795,9 +874,63 @@ inline bool createSurfacePipeline(ID3D11Device* device, SurfacePipeline& out, bo
             { "TEXCOORD", 4u, DXGI_FORMAT_R32G32B32A32_FLOAT, 1u, 48u, D3D11_INPUT_PER_INSTANCE_DATA, 1u }
         };
         hr = device->CreateInputLayout(
-            inputTree, 6u, vsTreeBlob->GetBufferPointer(), vsTreeBlob->GetBufferSize(), &out.treeInputLayout);
+            inputTree, 7u, vsTreeBlob->GetBufferPointer(), vsTreeBlob->GetBufferSize(), &out.treeInputLayout);
         if (FAILED(hr) || !out.treeInputLayout) {
             Msg("LEVELDRAW error r4surf_create_input_layout_tree_0x%08x", static_cast<unsigned>(hr));
+            return false;
+        }
+    }
+
+    if (lit) {
+        // N4 M4: the shared VSSky/PSSky entries, compiled only for a lit view
+        // (never before it). Same source, flags and profiles; the fullscreen
+        // triangle comes from SV_VertexID, so no input layout is created.
+        ComPtr<ID3DBlob> vsSkyBlob;
+        errBlob.Reset();
+        hr = D3DCompile(
+            level_surface::source, sourceLen, "level_surface_shader.h",
+            nullptr, nullptr, "VSSky", "vs_5_0", compileFlags, 0u, &vsSkyBlob, &errBlob);
+        if (FAILED(hr) || !vsSkyBlob) {
+            Msg("LEVELDRAW error r4sky_compile_vs_0x%08x", static_cast<unsigned>(hr));
+            return false;
+        }
+
+        ComPtr<ID3DBlob> psSkyBlob;
+        errBlob.Reset();
+        hr = D3DCompile(
+            level_surface::source, sourceLen, "level_surface_shader.h",
+            nullptr, nullptr, "PSSky", "ps_5_0", compileFlags, 0u, &psSkyBlob, &errBlob);
+        if (FAILED(hr) || !psSkyBlob) {
+            Msg("LEVELDRAW error r4sky_compile_ps_0x%08x", static_cast<unsigned>(hr));
+            return false;
+        }
+
+        if (!validateSkyShaderReflection(vsSkyBlob.Get(), psSkyBlob.Get())) {
+            return false;
+        }
+
+        hr = device->CreateVertexShader(vsSkyBlob->GetBufferPointer(), vsSkyBlob->GetBufferSize(), nullptr, &out.vsSky);
+        if (FAILED(hr) || !out.vsSky) {
+            Msg("LEVELDRAW error r4sky_create_vs_0x%08x", static_cast<unsigned>(hr));
+            return false;
+        }
+
+        hr = device->CreatePixelShader(psSkyBlob->GetBufferPointer(), psSkyBlob->GetBufferSize(), nullptr, &out.psSky);
+        if (FAILED(hr) || !out.psSky) {
+            Msg("LEVELDRAW error r4sky_create_ps_0x%08x", static_cast<unsigned>(hr));
+            return false;
+        }
+
+        // Sky depth-stencil state: depth test and writes fully disabled, no
+        // stencil; the sky pass binds no DSV at all.
+        D3D11_DEPTH_STENCIL_DESC skyDsDesc{};
+        skyDsDesc.DepthEnable = FALSE;
+        skyDsDesc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+        skyDsDesc.DepthFunc = D3D11_COMPARISON_LESS;
+        skyDsDesc.StencilEnable = FALSE;
+        hr = device->CreateDepthStencilState(&skyDsDesc, &out.skyDepthStencil);
+        if (FAILED(hr) || !out.skyDepthStencil) {
+            Msg("LEVELDRAW error r4sky_create_dss_0x%08x", static_cast<unsigned>(hr));
             return false;
         }
     }
@@ -841,10 +974,10 @@ inline bool createSurfacePipeline(ID3D11Device* device, SurfacePipeline& out, bo
         return false;
     }
 
-    // 96-byte dynamic constant buffer for level_surface::Constants (a
-    // multiple of 16, required for D3D11 constant buffers).
-    static_assert(sizeof(level_surface::Constants) == 96u && sizeof(level_surface::Constants) % 16u == 0u,
-        "level_surface::Constants must be a 96-byte D3D11 constant buffer");
+    // 176-byte (N4 M4) dynamic constant buffer for level_surface::Constants
+    // (a multiple of 16, required for D3D11 constant buffers).
+    static_assert(sizeof(level_surface::Constants) == 176u && sizeof(level_surface::Constants) % 16u == 0u,
+        "level_surface::Constants must be a 176-byte D3D11 constant buffer");
     D3D11_BUFFER_DESC cbDesc{};
     cbDesc.ByteWidth = sizeof(level_surface::Constants);
     cbDesc.Usage = D3D11_USAGE_DYNAMIC;
@@ -968,7 +1101,7 @@ inline bool submitSurface(const level_view::View& view, CRender& renderer) {
     }
 
     detail::SurfacePipeline pipe;
-    if (!detail::createSurfacePipeline(device, pipe, view.foliage)) {
+    if (!detail::createSurfacePipeline(device, pipe, view.foliage, view.lit)) {
         return false;
     }
 
@@ -1000,10 +1133,53 @@ inline bool submitSurface(const level_view::View& view, CRender& renderer) {
     deferred->RSSetViewports(1u, &vp);
     deferred->RSSetScissorRects(1u, &scissor);
 
+    ID3D11Buffer* cbPtr = pipe.constantBuffer.Get();
+
+    // N4 M4: lit views draw the fullscreen sky once, before any geometry and
+    // right after the clears, into the same ID and colour MRTs (ID 0, sky RGB
+    // alpha 1) with no DSV bound, depth fully disabled, no blending and the
+    // same viewport and scissor. No receipt row is written for it.
+    if (view.lit) {
+        if (!pipe.vsSky || !pipe.psSky || !pipe.skyDepthStencil) {
+            Msg("LEVELDRAW error r4sky_pipeline_missing");
+            return false;
+        }
+
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        hr = deferred->Map(cbPtr, 0u, D3D11_MAP_WRITE_DISCARD, 0u, &mapped);
+        if (FAILED(hr) || !mapped.pData) {
+            Msg("LEVELDRAW error r4sky_map_cb_0x%08x", static_cast<unsigned>(hr));
+            return false;
+        }
+        auto* constants = static_cast<level_surface::Constants*>(mapped.pData);
+        std::memset(constants, 0, sizeof(*constants));
+        std::memcpy(constants->viewProjection, view.viewProjection, sizeof(constants->viewProjection));
+        constants->lit = 1u;
+        constants->atmosphere = view.atmosphere;
+        deferred->Unmap(cbPtr, 0u);
+
+        deferred->OMSetRenderTargets(2u, rtvs, nullptr); // no DSV writes
+        deferred->OMSetDepthStencilState(pipe.skyDepthStencil.Get(), 0u);
+        deferred->IASetInputLayout(nullptr); // fullscreen triangle via SV_VertexID
+        deferred->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        deferred->VSSetShader(pipe.vsSky.Get(), nullptr, 0u);
+        deferred->PSSetShader(pipe.psSky.Get(), nullptr, 0u);
+        deferred->VSSetConstantBuffers(0u, 1u, &cbPtr);
+        deferred->PSSetConstantBuffers(0u, 1u, &cbPtr);
+        deferred->Draw(3u, 0u);
+
+        // Restore the IA/shader/CB and depth state the geometry pass needs.
+        deferred->OMSetRenderTargets(2u, rtvs, targets.dsv.Get());
+        deferred->OMSetDepthStencilState(pipe.depthStencil.Get(), 0u);
+        deferred->VSSetShader(pipe.vs.Get(), nullptr, 0u);
+        deferred->PSSetShader(pipe.ps.Get(), nullptr, 0u);
+        deferred->VSSetConstantBuffers(0u, 1u, &cbPtr);
+        deferred->PSSetConstantBuffers(0u, 1u, &cbPtr);
+    }
+
     deferred->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     deferred->VSSetShader(pipe.vs.Get(), nullptr, 0u);
     deferred->PSSetShader(pipe.ps.Get(), nullptr, 0u);
-    ID3D11Buffer* cbPtr = pipe.constantBuffer.Get();
     deferred->VSSetConstantBuffers(0u, 1u, &cbPtr);
     deferred->PSSetConstantBuffers(0u, 1u, &cbPtr);
 
@@ -1036,8 +1212,7 @@ inline bool submitSurface(const level_view::View& view, CRender& renderer) {
         }
 
         // Bind the per-draw vertex shader: VSTree for a tree draw, the
-        // ordinary VSMain otherwise, so the reference device executes the
-        // tree entry for DrawIndexedInstanced instead of the restored VS.
+        // ordinary VSMain otherwise (the same fix as the interim M3 commit).
         deferred->VSSetShader(tree != nullptr ? pipe.vsTree.Get() : pipe.vs.Get(), nullptr, 0u);
 
         D3D11_MAPPED_SUBRESOURCE mapped{};
@@ -1053,6 +1228,10 @@ inline bool submitSurface(const level_view::View& view, CRender& renderer) {
         constants->kind = static_cast<uint32_t>(item.binding->kind);
         constants->scale = item.binding->scale;
         constants->alphaRef = item.binding->alphaRef;
+        // N4 M4: lit views carry the validated atmosphere; unlit views keep
+        // lit=0 and a zeroed atmosphere block.
+        constants->lit = view.lit ? 1u : 0u;
+        constants->atmosphere = view.lit ? view.atmosphere : level_view::Atmosphere{};
         deferred->Unmap(cbPtr, 0u);
 
         deferred->PSSetShaderResources(0u, 6u, item.srv);
