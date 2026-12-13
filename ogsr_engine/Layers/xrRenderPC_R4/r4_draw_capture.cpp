@@ -2,7 +2,15 @@
 #include "r4_draw_capture.h"
 #include "r4_freeze_bridge.h"
 #include "r4_snapshot.h"
+#include "r4_casters.h"
+#include "r4_level_inventory.h"
 #include "../../Include/r4_stationary.h"
+#include <cstdio>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace r4level { bool active; }
 
 #if defined(NDEBUG) && defined(_WIN64)
 #include <shellapi.h>
@@ -24,9 +32,18 @@ struct Record {
     float bounds[6];
     bool hasBounds;
 };
+// Level-inventory side data, parallel to records[] (only filled with -r4_level_inventory).
+struct Inv {
+    const void* visual;
+    r4level::Selection sel;
+    unsigned passIndex, baseV, startI, count;
+};
 struct Scope { unsigned first, count, submitted; };
 Record records[maxRecords];
 Scope scopes[4];
+Inv invs[maxRecords];
+r4level::Selection leafSel;
+bool inventoryMode;
 // Tables contain a record index plus one. Separate tables give separate ID spaces.
 unsigned tables[5][tableSize], ids[5][maxRecords], nextIds[5];
 const void* visualKeys[tableSize];
@@ -57,10 +74,11 @@ void init() {
     int argc = 0;
     auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (!argv) { fail("arguments"); return; }
-    bool capture = false, conflict = false, offsetSeen = false, invalid = false, snapshot = false, light = false, pip = false, lens = false, link = false, motion = false, ordered = false, bounds = false;
+    bool capture = false, conflict = false, offsetSeen = false, invalid = false, snapshot = false, light = false, pip = false, lens = false, link = false, motion = false, ordered = false, bounds = false, inventory = false;
     for (int i = 1; i < argc; ++i) {
         if (std::wcscmp(argv[i], L"-r4_draw_capture") == 0) capture = true;
         else if (std::wcscmp(argv[i], L"-r4_bounds") == 0) bounds = true;
+        else if (std::wcscmp(argv[i], L"-r4_level_inventory") == 0) inventory = true;
         else if (std::wcscmp(argv[i], L"-r4_snapshot") == 0) snapshot = true;
         else if (std::wcscmp(argv[i], L"-r4_freeze_motion") == 0) motion = true;
         else if (std::wcscmp(argv[i], L"-r4_ordered") == 0) ordered = true;
@@ -89,12 +107,15 @@ void init() {
     r4freeze::configure(capture && stationaryMode && snapshot && !conflict && !invalid && !(motion && ordered), light, pip, lens, link, motion);
     if (motion && (!capture || !stationaryMode || !snapshot || conflict || invalid || ordered || light || pip || lens || link)) { fail("motion_configuration"); return; }
     if (invalid || (offsetSeen && (!capture || !stationaryMode))) { fail("draw_offset"); return; }
-    if (!capture) return;
+    if (!capture) { if (inventory) fail("level_inventory_configuration"); return; }
     if (conflict) { fail("capture_conflict"); return; }
     enabled = true;
     snapshotMode = snapshot && stationaryMode;
     if (bounds && !snapshotMode) { fail("bounds_configuration"); return; }
+    if (inventory && !snapshotMode) { fail("level_inventory_configuration"); return; }
     boundsMode = bounds;
+    inventoryMode = inventory;
+    r4level::active = inventory;
 }
 void add(const Record& record) {
     if (recordCount == maxRecords) { fail("record_overflow"); return; }
@@ -150,6 +171,25 @@ unsigned internVisual(const void* visual) {
     visualKeys[slot] = visual;
     return visualIds[slot] = ++visualCount;
 }
+// Separate LEVELINV block after the R4DRAW block. Ordinals count every record of the
+// scope (fallbacks included) in capture order, so they align with R4DRAW lines.
+void exportInventory() {
+    r4level::beginBlock("draw", captureFrame);
+    unsigned total = 0;
+    for (unsigned s = 0; s < 4; s += 2) { // static scopes only
+        const Scope& scope = scopes[s];
+        for (unsigned i = scope.first; i < scope.first + scope.count; ++i) {
+            const Record& r = records[i];
+            const Inv& v = invs[i];
+            char tail[256];
+            r4level::describe(tail, sizeof(tail), v.visual, v.sel, v.baseV, v.startI, v.count);
+            Msg("LEVELINV draw %s %u %u %s %u %s", s < 2 ? "pip" : "main", i - scope.first,
+                r.reason ? 0u : internVisual(r.visual), r.reason ? r.reason : "ok", v.passIndex, tail);
+            ++total;
+        }
+    }
+    r4level::endBlock("draw", captureFrame, total);
+}
 void exportPair() {
     std::memset(visualKeys, 0, sizeof(visualKeys));
     visualCount = 0;
@@ -176,6 +216,7 @@ void exportPair() {
         }
     }
     Msg("R4DRAW end %u %u", captureFrame, recordCount);
+    if (inventoryMode) exportInventory();
 }
 }
 bool selected(unsigned frame) {
@@ -184,6 +225,8 @@ bool selected(unsigned frame) {
         (frame == r4_stationary::startFrame + drawOffset || (motionMode && frame == r4_stationary::startFrame + drawOffset + 1));
 }
 bool snapshotEnabled() { return snapshotMode; }
+bool levelInventory() { init(); return inventoryMode; }
+void levelSelect(const r4level::Selection& s) { if (inventoryMode && active && inLeaf) leafSel = s; }
 unsigned objectId(const void* visual) { return internVisual(visual); }
 void begin(unsigned frame, bool pip) {
     init();
@@ -221,6 +264,7 @@ void leaf(const void* visual, const void* pass, unsigned passIndex, bool normal)
     if (!inView || !inGraph || inLeaf) { fail("leaf_state"); return; }
     inLeaf = true; leafVisual = visual; leafPass = pass; leafPassIndex = passIndex; leafNormal = normal;
     if (boundsMode) leafHasBox = false;
+    if (inventoryMode) leafSel = r4level::Selection{};
 }
 void leafBounds(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
     if (!boundsMode || !active || !inGraph || !inLeaf) return;
@@ -262,6 +306,8 @@ bool indexed(const void* vb, const void* ib, const void* layout, unsigned stride
         }
     }
     const unsigned before = recordCount;
+    if (inventoryMode && recordCount < maxRecords)
+        invs[recordCount] = Inv{inLeaf ? leafVisual : nullptr, leafSel, inLeaf ? leafPassIndex : 0u, baseV, startI, indexCount};
     add(r);
     return snapshotMode && !r.reason && recordCount != before;
 }
@@ -326,7 +372,9 @@ void attach(unsigned handle) { records[recordCount - 1].snapshot = handle; }
 void nonIndexed() {
     if (!active || !inGraph) return;
     if (!inView || !inGraph) { fail("record_state"); return; }
-    Record r{}; r.reason = "nonindexed"; add(r);
+    Record r{}; r.reason = "nonindexed";
+    if (inventoryMode && recordCount < maxRecords) invs[recordCount] = Inv{inLeaf ? leafVisual : nullptr, leafSel, inLeaf ? leafPassIndex : 0u, 0, 0, 0};
+    add(r);
 }
 void finish() {
     if (!active) return;
@@ -360,16 +408,121 @@ void shutdown() {
     checked = enabled = done = active = inView = inGraph = inLeaf = mainView = false;
     stationaryMode = snapshotMode = lightMode = lightArmed = lightIssued = freezePip = lensMode = inLens = false;
     lensOrdinal = 0; linkMode = sourceArmed = motionMode = motionPending = false; motionFrame = 0;
-    boundsMode = leafHasBox = false;
+    boundsMode = leafHasBox = inventoryMode = false;
+    r4level::active = false;
     visualTableReady = false;
     drawOffset = 64;
     pipCount = captureFrame = scopeCount = recordCount = 0;
     errorReason = nullptr;
 }
 }
+namespace r4level {
+namespace {
+std::vector<VertexLayout> vbs[2];
+std::vector<uint32_t> ibs[2];
+std::vector<std::string> shaderNames;
+std::vector<char> shaderUsed;
+std::unordered_map<const void*, VisualMeta> visuals;
+const char* blockKind = "";
+unsigned blockFrame;
+bool requestedCached, requested;
+bool wantsInventory() {
+    if (!requestedCached) {
+        requestedCached = true;
+        int argc = 0;
+        if (auto argv = CommandLineToArgvW(GetCommandLineW(), &argc)) {
+            for (int i = 1; i < argc; ++i) if (std::wcscmp(argv[i], L"-r4_level_inventory") == 0) requested = true;
+            LocalFree(argv);
+        }
+    }
+    return requested;
+}
+void printBuffers(unsigned set) {
+    const char tag = set ? 'x' : 'n';
+    Msg("LEVELINV buffers %c %u %u", tag, unsigned(vbs[set].size()), unsigned(ibs[set].size()));
+    for (unsigned i = 0; i < vbs[set].size(); ++i) {
+        const VertexLayout& v = vbs[set][i];
+        std::string e;
+        for (unsigned k = 0; k < v.elementCount && k < maxElements; ++k) {
+            char b[64];
+            std::snprintf(b, sizeof(b), "%ss%u:o%u:%s:%s%u", k ? ";" : "", unsigned(v.elements[k].stream), unsigned(v.elements[k].offset),
+                typeName(v.elements[k].type), usageName(v.elements[k].usage), unsigned(v.elements[k].usageIndex));
+            e += b;
+        }
+        Msg("LEVELINV vb %c %u %u %u %s%s", tag, i, v.vertexCount, v.stride, e.c_str(), v.truncated ? ";truncated" : "");
+    }
+    for (unsigned i = 0; i < ibs[set].size(); ++i) Msg("LEVELINV ib %c %u %u", tag, i, ibs[set][i]);
+}
+}
+bool enabled() { return wantsInventory() && r4draw::levelInventory(); }
+void beginVertexBuffers(bool alternate, uint32_t count) { vbs[alternate].assign(count, VertexLayout{}); }
+void beginIndexBuffers(bool alternate, uint32_t count) { ibs[alternate].assign(count, 0u); }
+void vertexBuffer(bool alternate, uint32_t id, const VertexLayout& layout) { if (id < vbs[alternate].size()) vbs[alternate][id] = layout; }
+void indexBuffer(bool alternate, uint32_t id, uint32_t indexCount) { if (id < ibs[alternate].size()) ibs[alternate][id] = indexCount; }
+void shader(uint32_t id, const char* name) {
+    if (id >= shaderNames.size()) shaderNames.resize(id + 1);
+    shaderNames[id] = name ? name : "";
+}
+void visual(const void* key, const VisualMeta& meta) { if (key) visuals[key] = meta; }
+void unload() {
+    vbs[0].clear(); vbs[1].clear(); ibs[0].clear(); ibs[1].clear();
+    shaderNames.clear(); shaderUsed.clear(); visuals.clear();
+}
+void select(unsigned contextId, const Selection& s) {
+    if (!active) return;
+    if (contextId == CHW::IMM_CTX_ID) r4draw::levelSelect(s);
+    else r4casters::levelSelect(contextId, s);
+}
+const VisualMeta* find(const void* key) {
+    const auto it = visuals.find(key);
+    return it == visuals.end() ? nullptr : &it->second;
+}
+void beginBlock(const char* kind, unsigned frame) {
+    blockKind = kind; blockFrame = frame;
+    shaderUsed.assign(shaderNames.size(), 0);
+    Msg("LEVELINV begin %s %u %u", kind, frame, unsigned(visuals.size()));
+}
+// Tail fields: level type shader set vb ib baseV startI count lod lodCount winOff winVerts winTris range
+void describe(char* buf, size_t n, const void* visual, const Selection& sel, unsigned baseV, unsigned startI, unsigned count) {
+    const VisualMeta* m = visual ? find(visual) : nullptr;
+    auto num = [](uint32_t v, char* o, size_t k) { if (v == unknown) std::snprintf(o, k, "-"); else std::snprintf(o, k, "%u", v); };
+    char level[16], type[16], shader[16] = "-", vb[16] = "-", ib[16] = "-";
+    num(m ? m->levelIndex : unknown, level, sizeof(level));
+    num(m ? m->type : unknown, type, sizeof(type));
+    const GeometryRef* g = nullptr;
+    if (m) {
+        if (m->shaderId) {
+            std::snprintf(shader, sizeof(shader), "%u", m->shaderId);
+            if (m->shaderId < shaderUsed.size()) shaderUsed[m->shaderId] = 1;
+        }
+        if (sel.valid && sel.set == GeomSet::normal && m->normal.valid) g = &m->normal;
+        else if (sel.valid && sel.set == GeomSet::alternate && m->alternate.valid) g = &m->alternate;
+    }
+    if (g) { num(g->vbId, vb, sizeof(vb)); num(g->ibId, ib, sizeof(ib)); }
+    const char* range = "unk";
+    if (g) {
+        bool ok = baseV == g->vBase && startI >= g->iBase && startI + count <= g->iBase + g->iCount;
+        if (ok && sel.lodId >= 0) ok = startI == g->iBase + sel.windowOffset && count == sel.windowTris * 3;
+        range = ok ? "ok" : "bad";
+    }
+    char lod[48] = "- -", win[64] = "- - -";
+    if (sel.valid && sel.lodId >= 0) {
+        std::snprintf(lod, sizeof(lod), "%d %u", sel.lodId, sel.lodCount);
+        std::snprintf(win, sizeof(win), "%u %u %u", sel.windowOffset, sel.windowVerts, sel.windowTris);
+    }
+    std::snprintf(buf, n, "%s %s %s %c %s %s %u %u %u %s %s %s", level, type, shader,
+        g ? (sel.set == GeomSet::normal ? 'n' : 'x') : '-', vb, ib, baseV, startI, count, lod, win, range);
+}
+void endBlock(const char* kind, unsigned frame, unsigned count) {
+    for (unsigned i = 0; i < shaderUsed.size(); ++i)
+        if (shaderUsed[i]) Msg("LEVELINV shader %u %s", i, shaderNames[i].c_str());
+    if (std::strcmp(kind, "draw") == 0) { printBuffers(0); printBuffers(1); }
+    Msg("LEVELINV end %s %u %u", kind, frame, count);
+}
+}
 #else
 namespace r4draw {
-bool selected(unsigned) { return false; } bool snapshotEnabled() { return false; } unsigned objectId(const void*) { return 0; }
+bool selected(unsigned) { return false; } bool snapshotEnabled() { return false; } bool levelInventory() { return false; } void levelSelect(const r4level::Selection&) {} unsigned objectId(const void*) { return 0; }
 void begin(unsigned, bool) {} void graph(bool) {} void endGraph() {}
 void leaf(const void*, const void*, unsigned, bool) {} void leafBounds(float, float, float, float, float, float) {} bool boundsEnabled() { return false; } void endLeaf() {} void submitted() {}
 bool indexed(const void*, const void*, const void*, unsigned, unsigned, unsigned, unsigned, unsigned, bool) { return false; }
@@ -383,5 +536,13 @@ void disarmLight() {}
 void attach(unsigned) {}
 bool freezePipView() { return false; }
 void nonIndexed() {} void finish() {} void cancel() {} void endFrame(unsigned) {} void endFrameComplete(bool) {} void shutdown() {}
+}
+namespace r4level {
+bool enabled() { return false; }
+void beginVertexBuffers(bool, uint32_t) {} void beginIndexBuffers(bool, uint32_t) {} void vertexBuffer(bool, uint32_t, const VertexLayout&) {} void indexBuffer(bool, uint32_t, uint32_t) {}
+void shader(uint32_t, const char*) {} void visual(const void*, const VisualMeta&) {} void unload() {} void select(unsigned, const Selection&) {}
+const VisualMeta* find(const void*) { return nullptr; }
+void beginBlock(const char*, unsigned) {} void describe(char* b, size_t n, const void*, const Selection&, unsigned, unsigned, unsigned) { if (n) b[0] = 0; }
+void endBlock(const char*, unsigned, unsigned) {}
 }
 #endif

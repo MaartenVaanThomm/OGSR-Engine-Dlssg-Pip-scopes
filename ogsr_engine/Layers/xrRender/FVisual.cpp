@@ -40,6 +40,7 @@ void Fvisual::Load(const char* N, IReader* data, u32 dwFlags)
     {
         // verts
         u32 ID = data->r_u32();
+        const u32 vbContainer = ID;
         vBase = data->r_u32();
         vCount = data->r_u32();
 
@@ -52,6 +53,7 @@ void Fvisual::Load(const char* N, IReader* data, u32 dwFlags)
 
         // indices
         ID = data->r_u32();
+        const u32 ibContainer = ID;
         iBase = data->r_u32();
         iCount = data->r_u32();
 
@@ -62,6 +64,9 @@ void Fvisual::Load(const char* N, IReader* data, u32 dwFlags)
         p_rm_Indices->AddRef();
 
         loaded_v = true;
+        lv_normal.valid = true;
+        lv_normal.vbId = vbContainer; lv_normal.ibId = ibContainer;
+        lv_normal.vBase = vBase; lv_normal.vCount = vCount; lv_normal.iBase = iBase; lv_normal.iCount = iCount;
 
         // check for fast-vertices
         if (data->find_chunk(OGF_FASTPATH))
@@ -76,6 +81,7 @@ void Fvisual::Load(const char* N, IReader* data, u32 dwFlags)
             ID = def().r_u32();
             m_fast->vBase = def().r_u32();
             m_fast->vCount = def().r_u32();
+            lv_fast.vbId = ID;
 
             VERIFY(NULL == m_fast->p_rm_Vertices);
             m_fast->p_rm_Vertices = RImplementation.getVB(ID, true);
@@ -87,6 +93,9 @@ void Fvisual::Load(const char* N, IReader* data, u32 dwFlags)
             m_fast->iBase = def().r_u32();
             m_fast->iCount = def().r_u32();
             m_fast->dwPrimitives = m_fast->iCount / 3;
+            lv_fast.valid = true; lv_fast.ibId = ID;
+            lv_fast.vBase = m_fast->vBase; lv_fast.vCount = m_fast->vCount;
+            lv_fast.iBase = m_fast->iBase; lv_fast.iCount = m_fast->iCount;
 
             VERIFY(NULL == m_fast->p_rm_Indices);
             m_fast->p_rm_Indices = RImplementation.getIB(ID, true);
@@ -155,12 +164,20 @@ void Fvisual::Render(CBackend& cmd_list, float, bool use_fast_geo)
 
     if (m_fast && use_fast_geo && !cmd_list.is_TessEnabled())
     {
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+        if (r4level::active)
+            r4level::select(cmd_list.context_id, r4level::Selection{true, r4level::GeomSet::alternate, -1, 0, 0, 0, 0});
+#endif
         cmd_list.set_Geometry(m_fast->rm_geom);
         cmd_list.Render(D3DPT_TRIANGLELIST, m_fast->vBase, 0, m_fast->vCount, m_fast->iBase, m_fast->dwPrimitives);
         cmd_list.stat.r.s_static.add(m_fast->vCount);
     }
     else
     {
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+        if (r4level::active)
+            r4level::select(cmd_list.context_id, r4level::Selection{true, r4level::GeomSet::normal, -1, 0, 0, 0, 0});
+#endif
         cmd_list.set_Geometry(rm_geom);
         cmd_list.Render(D3DPT_TRIANGLELIST, vBase, 0, vCount, iBase, dwPrimitives);
         cmd_list.stat.r.s_static.add(vCount);
@@ -191,4 +208,6 @@ void Fvisual::Copy(dxRender_Visual* pSrc)
     PCOPY(dwPrimitives);
 
     PCOPY(m_fast);
+    PCOPY(lv_normal);
+    PCOPY(lv_fast);
 }

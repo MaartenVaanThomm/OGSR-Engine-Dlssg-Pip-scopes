@@ -6,6 +6,7 @@
 void Msg(const char*, ...);
 #endif
 #include "r4_casters.h"
+#include "r4_level_inventory.h"
 #include <unordered_map>
 #include <cstdint>
 
@@ -17,6 +18,10 @@ struct Record {
     const void *visual, *pass, *layout, *vb, *ib;
     unsigned stride, topology, baseV, startI, count, passIndex, snapshot;
     const char* reason;
+    // -r4_level_inventory side data (filled for every record, fallbacks included)
+    const void* invVisual;
+    r4level::Selection sel;
+    unsigned invPass, invBase, invStart, invCount;
 };
 struct List {
     const void* token;
@@ -27,6 +32,7 @@ struct Context {
     Record records[recordLimit]; List lists[listLimit];
     unsigned count, listCount, first, submissions, cascade, passIndex;
     const void *visual, *pass;
+    r4level::Selection sel;
     bool active, sealed, inLeaf, normal, accumulating, pip, snapshot;
     const char* error;
 };
@@ -72,7 +78,7 @@ void accumulation(unsigned ctx) { auto c = get(ctx); if (c && c->active && !c->s
 void leaf(unsigned ctx, const void* visual, const void* pass, unsigned passIndex, bool normal) {
     auto c = get(ctx); if (!c || !c->active || c->sealed) return;
     if (c->inLeaf) { fail(*c, "leaf_state"); return; }
-    c->inLeaf = true; c->visual = visual; c->pass = pass; c->passIndex = passIndex; c->normal = normal;
+    c->inLeaf = true; c->sel = r4level::Selection{}; c->visual = visual; c->pass = pass; c->passIndex = passIndex; c->normal = normal;
 }
 void endLeaf(unsigned ctx) {
     auto c = get(ctx); if (!c || !c->active || c->sealed) return;
@@ -94,13 +100,26 @@ bool indexed(unsigned ctx, const void* vb, const void* ib, const void* layout, u
         r.vb = vb; r.ib = ib; r.layout = layout; r.stride = stride; r.topology = topology;
         r.baseV = baseV; r.startI = startI; r.count = indexCount; }
     const unsigned before = c->count;
+#ifndef R4CASTERS_CPU_TEST
+    if (r4level::active && c->count < recordLimit) {
+        r.invVisual = c->inLeaf ? c->visual : nullptr; r.sel = c->sel;
+        r.invPass = c->inLeaf ? c->passIndex : 0; r.invBase = baseV; r.invStart = startI; r.invCount = indexCount;
+    }
+#endif
     add(*c, r);
     return c->snapshot && !r.reason && c->count != before;
 }
 void attach(unsigned ctx, unsigned handle) { contexts[ctx].records[contexts[ctx].count - 1].snapshot = handle; }
 void nonIndexed(unsigned ctx) {
     auto c = get(ctx); if (!c || !c->active || c->sealed) return;
-    Record r{}; r.reason = c->accumulating ? "accumulation" : "nonindexed"; add(*c, r);
+    Record r{}; r.reason = c->accumulating ? "accumulation" : "nonindexed";
+#ifndef R4CASTERS_CPU_TEST
+    if (r4level::active) { r.invVisual = c->inLeaf ? c->visual : nullptr; r.sel = c->sel; r.invPass = c->inLeaf ? c->passIndex : 0; }
+#endif
+    add(*c, r);
+}
+void levelSelect(unsigned ctx, const r4level::Selection& s) {
+    auto c = get(ctx); if (c && c->active && !c->sealed && c->inLeaf) c->sel = s;
 }
 void seal(unsigned ctx, const void* list) {
     auto c = get(ctx); if (!c || !c->active) return;
@@ -171,7 +190,26 @@ bool endFrame() {
 #endif
         }
     }
-    Msg("R4CAST end %u %u", frame, total); reset(); return true;
+    Msg("R4CAST end %u %u", frame, total);
+#ifndef R4CASTERS_CPU_TEST
+    if (r4level::active) {
+        // Separate block after R4CAST. Ordinal counts every record of the list (fallbacks
+        // included) so it aligns with the R4CAST lines; static caster visuals only appear
+        // when their leaf hook ran, dynamic ones carry no registry entry (level "-").
+        r4level::beginBlock("cast", frame);
+        for (unsigned i = 0; i < 6; ++i) {
+            auto& c = contexts[plays[i].ctx]; const auto& l = c.lists[plays[i].list];
+            for (unsigned j = l.first; j < l.first + l.count; ++j) {
+                const auto& r = c.records[j]; char tail[256];
+                r4level::describe(tail, sizeof(tail), r.invVisual, r.sel, r.invBase, r.invStart, r.invCount);
+                Msg("LEVELINV cast %s %u %u %u %s %u %s", l.pip ? "pip" : "main", l.cascade, l.generation, j - l.first,
+                    r.reason ? r.reason : "ok", r.invPass, tail);
+            }
+        }
+        r4level::endBlock("cast", frame, total);
+    }
+#endif
+    reset(); return true;
 }
 void shutdown() { reset(); }
 }

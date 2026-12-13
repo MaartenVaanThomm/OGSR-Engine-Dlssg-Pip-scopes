@@ -69,11 +69,13 @@ protected:
     shared_str dbg_shader_name;
     shared_str dbg_texture_name;
 
-    u16 dbg_shader_id; // should not be ZERO
+    u16 dbg_shader_id{}; // should not be ZERO
     
     vis_data vis; // visibility-data
 
 public:
+    // Level shader table index from the visual header; 0 = none.
+    inline u32 getLevelShaderId() const { return dbg_shader_id; }
     inline bool getRZFlag() const { return _renderFlag; }
     inline void setRZFlag(const bool f) { _renderFlag = f; }
     /************************* End add *************************************/
