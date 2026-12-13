@@ -298,7 +298,7 @@ private:
             { "LevelConstants", D3D_SIT_CBUFFER, 0, 1, 0,
                 static_cast<UINT>(sizeof(Constants)) },
         };
-        const std::vector<ShaderBinding> psBindings = vsBindings;
+        const std::vector<ShaderBinding> psBindings;
         hr = cache_->get(desc, vsBindings, psBindings, &pso_);
         if (FAILED(hr) || pso_ == nullptr)
             return FAILED(hr) ? hr : E_FAIL;
@@ -509,6 +509,8 @@ private:
             dsv, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
 
         D3D12_VIEWPORT viewport{};
+        viewport.TopLeftX = 0.0f;
+        viewport.TopLeftY = 0.0f;
         viewport.Width = static_cast<float>(view.width);
         viewport.Height = static_cast<float>(view.height);
         viewport.MinDepth = 0.0f;
