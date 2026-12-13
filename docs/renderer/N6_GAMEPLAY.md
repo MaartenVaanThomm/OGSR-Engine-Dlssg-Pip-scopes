@@ -76,10 +76,28 @@ The [rebuilt rollback pair](evidence/2026-12-13-n6-rollback.json) passed the ori
 
 The new rigid pair still failed on the six main receipts. Its native run matched all 108 files from `rig12`, and its opaque control matched all 108 from `dup4`. Both cross-revision controls with the corresponding opposite backend passed. The rebuilt full control still disagreed on eight sampled receipts. Keep repeatability open. Cross-revision controls establish that the writer change preserved active output for both variants.
 
+### First divergence during loading
+
+The [private CPU trace](evidence/2026-12-13-n6-physics.json) follows both physics elements of object 7782 in two native and two opaque R4 launches on a shortened replay. In a private build of `a1cd00ea9`, log the device frame, physics step, element, active and enabled flags, quaternion and angular velocity at activation, transform updates, pre-solve, post-solve, post-disable and interpolation. Keep the N5 script through zoom down, hold for 1,500 ms, end the segment, release zoom, wait 100 ms and quit. These traces are supplemental. They are excluded from the stock executable and the parity comparisons.
+
+The first 14 rows match through device frame 29, step 224, including both post-solve entries. Only one launch reaches the end of the second element's update that frame. At the start of frame 30 its body is still enabled there and disabled in the other three launches. The root's quaternion component q3 first differs at post-solve frame 184. The first different draw key follows at frame 185. Both outcomes occurred on native, with the same executable. This localizes an observable difference to game state before playback. The trace did not record every force or internal flag.
+
+`CPHElement::PhDataUpdate` in `ogsr_engine/xrGame/PHElement.cpp:504–507` calls `Disabling()` and exits if the body sleeps. In `PHDisabling.h:36–44`, `CheckState` chooses between wake and sleep criteria using `m_disabled`. The constructor and `Reinit` in `PHDisabling.cpp:50–63` previously left this boolean uninitialized. Revision `06b78850d` initializes it to false once at construction. This corrects an indeterminate read in shared gameplay code, including ordinary R4. It does not override later wake or sleep decisions. Neither the solver, the clock, the thresholds nor the recorded transforms are adjusted.
+
+**Constructor check.** Build a CPU harness twice with MSVC x64 `/std:c++17 /Od /W4 /permissive-`, using the actual header and implementation from `5f45aca78` and `06b78850d` respectively. Stub engine and ODE dependencies, derive a concrete test object with empty callbacks and expose `CheckState`. Placement-construct it over aligned storage filled with `00` and again with `FF`. Inspect the latch byte with `memcpy` after construction, then after each of five inputs in order. With both flags clear, the previous state should persist. Follow with disable only, both clear, enable only, both clear.
+
+| Revision | Fill | Constructor | First hold | Disable | Hold | Enable | Hold |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Before | 00 | 00 | 00 | 01 | 01 | 00 | 00 |
+| Before | FF | FF | 01 | 01 | 01 | 00 | 00 |
+| Fixed | 00 and FF | 00 | 00 | 01 | 01 | 00 | 00 |
+
+The old first decision reads an indeterminate boolean. The observed result is specific to this build. The fixed constructor also kept the expected count of 23 for a world disable count of 3. This test isolates initialization and hysteresis. Only repeated engine runs can establish whether it fixes the replay divergence.
+
 ### N6 phase review evidence
 
 The [composition criterion](../DX12_NATIVE_PLAN.md#n6-composition) applies at phase review. The M1 ID target and motion tint are diagnostic outputs. Neither establishes the interpretation of authored colour or UI alpha. At the HUD milestone retain a gameplay frame and a menu frame with the pre-UI scene, draw order, texture roles, blend convention, clipping and reticle treatment identified. Follow colour RGB, mask and glyph coverage separately through the shader. Verify overlay brightness remains independent of scene exposure. Deliberately reorder an overlay or apply the wrong alpha convention and show the checker rejects it. Record the revision, commands, results and independent verdict in the phase checkpoint. Keep the SDR reference and existing tolerances.
 
 ### Contributors
 
-GPT-6.3 Astra (Codex) coordinated integration, interface decisions and independent checks. DeepSeek V4.1 Flash mapped traversal and implemented the producer, accounting and reference ordering. Muse Spark 1.3 implemented D3D12 issue, the shared diagnostic shader, lifetime tracking, real R4 issue observation and the opaque control. MiMo V2.6 Pro implemented the portable packet and history. Mistral Large 4 implemented the D3D11 diagnostic pass and offline checks.
+GPT-6.3 Astra (Codex) coordinated integration, interface decisions and independent checks. DeepSeek V4.1 Flash mapped traversal and implemented the producer, accounting, reference ordering, private physics trace, constructor fix and CPU harness. Muse Spark 1.3 implemented D3D12 issue, the shared diagnostic shader, lifetime tracking, real R4 issue observation and the opaque control. MiMo V2.6 Pro implemented the portable packet and history. Mistral Large 4 implemented the D3D11 diagnostic pass and offline checks.
