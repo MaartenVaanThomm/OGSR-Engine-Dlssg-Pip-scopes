@@ -153,6 +153,46 @@ def build_control_copy(root: Path, native_log: Path, native_dump: Path,
     return log_path, dump_root
 
 
+def issue_line(dev: int, view: str, selected: int, digest: str, progressive: int,
+               prog_digest: str, submitted: int) -> str:
+    return (f"LEVELISSUE {dev} {view} {selected} {digest} {progressive} "
+            f"{prog_digest} {submitted}")
+
+
+def lod_line(dev: int, view: str, progressive: int, prog_digest: str) -> str:
+    return f"LEVELLOD {dev} {view} {progressive} {prog_digest}"
+
+
+def view_rows_from_log(log: Path) -> list[tuple[int, str, int, str]]:
+    """(dev, view, draws, digest) for every LEVELIVE view row, in log order."""
+    rows: list[tuple[int, str, int, str]] = []
+    for line in log.read_text(encoding="utf-8").splitlines():
+        parts = level_live.strip_log_prefix(line).split()
+        if len(parts) >= 11 and parts[0] == "LEVELIVE" and parts[1] == "view":
+            rows.append((int(parts[2]), parts[4], int(parts[9]), parts[10]))
+    return rows
+
+
+def append_issues(log: Path, progressive: int = 2, submitted_extra: int = 5) -> None:
+    """Append one matching LEVELISSUE row per view row, in the same order."""
+    prog_digest = level_live.fnv1a64_words(make_draws(progressive))
+    lines = log.read_text(encoding="utf-8").splitlines()
+    extra = []
+    for dev, view, draws, digest in view_rows_from_log(log):
+        extra.append(issue_line(dev, view, draws, digest, progressive, prog_digest,
+                                draws + progressive + submitted_extra))
+    log.write_text("\n".join(lines + extra) + "\n", encoding="utf-8")
+
+
+def append_lods(log: Path, progressive: int = 2) -> None:
+    """Append one matching LEVELLOD row per view row, in the same order."""
+    prog_digest = level_live.fnv1a64_words(make_draws(progressive))
+    lines = log.read_text(encoding="utf-8").splitlines()
+    extra = [lod_line(dev, view, progressive, prog_digest)
+             for dev, view, _, _ in view_rows_from_log(log)]
+    log.write_text("\n".join(lines + extra) + "\n", encoding="utf-8")
+
+
 class LevelLiveTests(unittest.TestCase):
     def run_cli(self, *argv: str) -> int:
         return level_live.main(list(argv))
@@ -656,6 +696,413 @@ class LevelLiveTests(unittest.TestCase):
             log, dump = build_run(root, "native", range(0, 3), (0, 2))
             rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0,2,9")
             self.assertEqual(rc, 1)
+
+    # ---- PS7: LEVELISSUE / LEVELLOD streams ----
+
+    def build_issue_pair(self, root: Path, with_lod: bool = False, progressive: int = 2):
+        log, dump, olog, odump = build_realistic_pair(root)
+        append_issues(olog, progressive=progressive)
+        if with_lod:
+            append_lods(olog, progressive=progressive)
+            append_lods(log, progressive=progressive)
+        return log, dump, olog, odump
+
+    def run_pair(self, root, log, dump, olog, odump, *extra):
+        out = root / "r.json"
+        return self.run_cli_json("--log", str(log), "--dump", str(dump),
+                                 "--other-log", str(olog), "--other-dump", str(odump),
+                                 "--frames", "1,3", "--last", "4",
+                                 "--output", str(out), *extra)
+
+    def test_require_issue_positive(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_issue_pair(root)
+            rc, report = self.run_pair(root, log, dump, olog, odump, "--require-issue")
+            self.assertEqual(rc, 0, report["errors"])
+            self.assertTrue(report["ok"])
+            self.assertTrue(report["issue_lod"]["require_issue"])
+            self.assertFalse(report["issue_lod"]["require_lod"])
+            streams = report["issue_lod"]["streams"]
+            # 5 main + 1 pip view rows in the control log -> 6 issue rows there.
+            self.assertEqual(streams["other"]["main"]["issue_rows"], 5)
+            self.assertEqual(streams["other"]["pip"]["issue_rows"], 1)
+            self.assertEqual(streams["other"]["main"]["mismatches"], 0)
+            self.assertEqual(streams["primary"]["main"]["issue_rows"], 0)
+            self.assertEqual(len(report["other"]["issues"]), 6)
+            self.assertEqual(len(report["primary"]["issues"]), 0)
+
+    def test_require_issue_missing_row_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_issue_pair(root)
+            lines = olog.read_text().splitlines()
+            olog.write_text("\n".join(l for l in lines if not l.startswith("LEVELISSUE 101")) + "\n")
+            rc, report = self.run_pair(root, log, dump, olog, odump, "--require-issue")
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelissue_missing" in e for e in report["errors"]))
+
+    def test_require_issue_extra_row_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_issue_pair(root)
+            first = next(l for l in olog.read_text().splitlines() if l.startswith("LEVELISSUE"))
+            olog.write_text(olog.read_text() + first + "\n")
+            rc, report = self.run_pair(root, log, dump, olog, odump, "--require-issue")
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelissue_extra" in e for e in report["errors"]))
+
+    def test_require_issue_malformed_fails(self):
+        bad_lines = [
+            "LEVELISSUE 100 main 2",                          # too few fields
+            "LEVELISSUE 100 side 2 " + "0" * 16 + " 1 " + "0" * 16 + " 9",  # bad view
+            "LEVELISSUE 100 main 007 " + "0" * 16 + " 1 " + "0" * 16 + " 9",  # non-canonical
+            "LEVELISSUE 100 main 4294967296 " + "0" * 16 + " 1 " + "0" * 16 + " 9",  # > uint32
+            "LEVELISSUE 100 main 2 " + "A" * 16 + " 1 " + "0" * 16 + " 9",  # uppercase digest
+        ]
+        for bad in bad_lines:
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                log, dump, olog, odump = self.build_issue_pair(root)
+                olog.write_text(olog.read_text() + bad + "\n")
+                rc, report = self.run_pair(root, log, dump, olog, odump, "--require-issue")
+                self.assertEqual(rc, 1, bad)
+                self.assertTrue(
+                    any("malformed_levelissue" in e for e in report["errors"]), bad)
+
+    def test_require_issue_wrong_mode_native_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_issue_pair(root)
+            log.write_text(log.read_text() + issue_line(100, "main", 2, "0" * 16, 1, "0" * 16, 9) + "\n")
+            rc, report = self.run_pair(root, log, dump, olog, odump, "--require-issue")
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelissue_not_allowed_in_native" in e for e in report["errors"]))
+
+    def test_require_issue_selected_count_mismatch_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_issue_pair(root)
+            lines = olog.read_text().splitlines()
+            idx = next(i for i, l in enumerate(lines) if l.startswith("LEVELISSUE 100 main"))
+            parts = lines[idx].split()
+            parts[3] = str(int(parts[3]) + 1)  # selected count no longer matches draws
+            lines[idx] = " ".join(parts)
+            olog.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_pair(root, log, dump, olog, odump, "--require-issue")
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelissue_selected_mismatch" in e for e in report["errors"]))
+
+    def test_require_issue_digest_mismatch_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_issue_pair(root)
+            lines = olog.read_text().splitlines()
+            idx = next(i for i, l in enumerate(lines) if l.startswith("LEVELISSUE 100 main"))
+            parts = lines[idx].split()
+            parts[4] = "ffffffffffffffff"
+            lines[idx] = " ".join(parts)
+            olog.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_pair(root, log, dump, olog, odump, "--require-issue")
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelissue_selected_mismatch" in e for e in report["errors"]))
+
+    def test_require_issue_order_mismatch_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_issue_pair(root)
+            lines = olog.read_text().splitlines()
+            idx = [i for i, l in enumerate(lines) if l.startswith("LEVELISSUE")]
+            lines[idx[0]], lines[idx[1]] = lines[idx[1]], lines[idx[0]]  # swap order
+            olog.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_pair(root, log, dump, olog, odump, "--require-issue")
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelissue_order_mismatch" in e for e in report["errors"]))
+
+    def test_require_issue_sum_exceeds_submitted_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_issue_pair(root)
+            lines = olog.read_text().splitlines()
+            idx = next(i for i, l in enumerate(lines) if l.startswith("LEVELISSUE 100 main"))
+            parts = lines[idx].split()
+            parts[7] = str(int(parts[3]) + int(parts[5]) - 1)  # selected+progressive > submitted
+            lines[idx] = " ".join(parts)
+            olog.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_pair(root, log, dump, olog, odump, "--require-issue")
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelissue_sum_exceeds_submitted" in e for e in report["errors"]))
+
+    def test_require_issue_zero_count_empty_digest(self):
+        # A zero-count row with the empty digest passes; any other digest fails.
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_issue_pair(root)
+            lines = olog.read_text().splitlines()
+            idx = next(i for i, l in enumerate(lines) if l.startswith("LEVELISSUE 100 main"))
+            parts = lines[idx].split()
+            parts[3], parts[4], parts[5], parts[6], parts[7] = "0", level_live.EMPTY_FNV64, "0", level_live.EMPTY_FNV64, "0"
+            lines[idx] = " ".join(parts)
+            olog.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_pair(root, log, dump, olog, odump, "--require-issue")
+            # selected=0 no longer matches the view's draws -> count mismatch, but
+            # the zero-count digest itself must be accepted (no zero_count error).
+            self.assertEqual(rc, 1)
+            self.assertFalse(any("zero_count_digest" in e for e in report["errors"]))
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_issue_pair(root)
+            lines = olog.read_text().splitlines()
+            idx = next(i for i, l in enumerate(lines) if l.startswith("LEVELISSUE 100 main"))
+            parts = lines[idx].split()
+            parts[3], parts[4] = "0", "ffffffffffffffff"  # zero count, wrong digest
+            lines[idx] = " ".join(parts)
+            olog.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_pair(root, log, dump, olog, odump, "--require-issue")
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelissue_zero_count_digest" in e for e in report["errors"]))
+
+    def test_require_issue_uint32max_edge_frames_matched(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_issue_pair(root)
+            edge_view = view_line(90, UINT32_MAX, "main", -1, 7, 4, 4, [], vp_for(0))
+            edge_pres = present_line(90, UINT32_MAX, [], None)
+            log.write_text(edge_view + "\n" + edge_pres + "\n" + log.read_text())
+            olog.write_text(edge_view + "\n" + olog.read_text())
+            # Rebuild issue rows so the edge view gets a zero-count row too.
+            lines = [l for l in olog.read_text().splitlines() if not l.startswith("LEVELISSUE")]
+            olog.write_text("\n".join(lines) + "\n")
+            append_issues(olog)
+            rc, report = self.run_pair(root, log, dump, olog, odump, "--require-issue")
+            self.assertEqual(rc, 0, report["errors"])
+            # Corrupt the edge row's selected count -> must fail (edge frames match too).
+            lines = olog.read_text().splitlines()
+            idx = next(i for i, l in enumerate(lines)
+                       if l.startswith("LEVELISSUE 90 main") )
+            parts = lines[idx].split()
+            parts[3] = "1"
+            parts[7] = "9"
+            lines[idx] = " ".join(parts)
+            olog.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_pair(root, log, dump, olog, odump, "--require-issue")
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelissue_selected_mismatch" in e for e in report["errors"]))
+
+    def test_require_lod_positive(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_issue_pair(root, with_lod=True)
+            rc, report = self.run_pair(root, log, dump, olog, odump, "--require-lod")
+            self.assertEqual(rc, 0, report["errors"])
+            self.assertTrue(report["issue_lod"]["require_lod"])
+            self.assertTrue(report["issue_lod"]["require_issue"])  # implied
+            streams = report["issue_lod"]["streams"]
+            for stream in ("primary", "other"):
+                self.assertEqual(streams[stream]["main"]["lod_rows"], 5)
+                self.assertEqual(streams[stream]["pip"]["lod_rows"], 1)
+                self.assertEqual(streams[stream]["main"]["mismatches"], 0)
+                self.assertEqual(len(streams[stream]["main"]["distinct_prog_digests"]), 1)
+
+    def test_require_lod_missing_in_native_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_issue_pair(root)
+            append_lods(olog)  # LEVELLOD only in the control log
+            rc, report = self.run_pair(root, log, dump, olog, odump, "--require-lod")
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levellod_missing:primary" in e for e in report["errors"]))
+
+    def test_require_lod_extra_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_issue_pair(root, with_lod=True)
+            first = next(l for l in log.read_text().splitlines() if l.startswith("LEVELLOD"))
+            log.write_text(log.read_text() + first + "\n")
+            rc, report = self.run_pair(root, log, dump, olog, odump, "--require-lod")
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levellod_extra" in e for e in report["errors"]))
+
+    def test_require_lod_malformed_fails(self):
+        for bad in ("LEVELLOD 100 main 2",                       # too few fields
+                    "LEVELLOD 100 side 2 " + "0" * 16,           # bad view
+                    "LEVELLOD 100 main 4294967296 " + "0" * 16,  # > uint32
+                    "LEVELLOD 100 main 2 " + "XYZ"):             # bad digest hex
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                log, dump, olog, odump = self.build_issue_pair(root, with_lod=True)
+                log.write_text(log.read_text() + bad + "\n")
+                rc, report = self.run_pair(root, log, dump, olog, odump, "--require-lod")
+                self.assertEqual(rc, 1, bad)
+                self.assertTrue(any("malformed_levellod" in e for e in report["errors"]), bad)
+
+    def test_require_lod_prog_mismatch_vs_issue_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_issue_pair(root, with_lod=True)
+            # Native LEVELLOD progressive count differs from R4 LEVELISSUE.
+            lines = log.read_text().splitlines()
+            idx = next(i for i, l in enumerate(lines) if l.startswith("LEVELLOD 100 main"))
+            parts = lines[idx].split()
+            parts[3] = str(int(parts[3]) + 1)
+            parts[4] = level_live.fnv1a64_words(make_draws(int(parts[3])))
+            lines[idx] = " ".join(parts)
+            log.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_pair(root, log, dump, olog, odump, "--require-lod")
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levellod_prog_mismatch_vs_issue" in e for e in report["errors"]))
+
+    def test_require_lod_pair_mismatch_active_play_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_issue_pair(root, with_lod=True)
+            # Control LEVELLOD differs from native on an active play key.
+            lines = olog.read_text().splitlines()
+            idx = next(i for i, l in enumerate(lines)
+                       if l.startswith("LEVELLOD 101 main"))
+            parts = lines[idx].split()
+            parts[3] = str(int(parts[3]) + 1)
+            parts[4] = level_live.fnv1a64_words(make_draws(int(parts[3])))
+            lines[idx] = " ".join(parts)
+            olog.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_pair(root, log, dump, olog, odump, "--require-lod")
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levellod_pair_mismatch" in e for e in report["errors"]))
+
+    def test_require_lod_zero_prog_digest_rule(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_issue_pair(root, with_lod=True, progressive=0)
+            # progressive=0 everywhere -> prog digest must be the empty FNV basis.
+            rc, report = self.run_pair(root, log, dump, olog, odump, "--require-lod")
+            self.assertEqual(rc, 0, report["errors"])
+            lines = log.read_text().splitlines()
+            idx = next(i for i, l in enumerate(lines) if l.startswith("LEVELLOD 100 main"))
+            parts = lines[idx].split()
+            parts[4] = "ffffffffffffffff"
+            lines[idx] = " ".join(parts)
+            log.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_pair(root, log, dump, olog, odump, "--require-lod")
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levellod_zero_prog_digest" in e for e in report["errors"]))
+
+    def test_require_lod_implies_require_issue(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = build_realistic_pair(root)
+            append_lods(olog)
+            append_lods(log)
+            # No LEVELISSUE rows in the control log, but --require-lod implies them.
+            rc, report = self.run_pair(root, log, dump, olog, odump, "--require-lod")
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelissue_missing" in e for e in report["errors"]))
+
+    def test_require_issue_requires_pair_mode(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 2), (0,))
+            rc = self.run_cli("--log", str(log), "--dump", str(dump),
+                              "--frames", "0", "--require-issue")
+            self.assertEqual(rc, 2)
+            rc = self.run_cli("--log", str(log), "--dump", str(dump),
+                              "--frames", "0", "--require-lod")
+            self.assertEqual(rc, 2)
+
+    def test_levelissue_levellod_error_always_fail_without_flags(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 2), (0,))
+            log.write_text(log.read_text() + "LEVELISSUE error boom\n")
+            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0")
+            self.assertEqual(rc, 1)
+
+            log2, dump2 = build_run(root, "native2", range(0, 2), (0,))
+            log2.write_text(log2.read_text() + "LEVELLOD error boom\n")
+            rc = self.run_cli("--log", str(log2), "--dump", str(dump2), "--frames", "0")
+            self.assertEqual(rc, 1)
+
+    def test_r4draw_lines_not_mixed_in(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_issue_pair(root, with_lod=True)
+            log.write_text(log.read_text() + "R4DRAW 100 main 5 " + "0" * 16 + "\n")
+            olog.write_text(olog.read_text() + "R4DRAW 100 main 5 " + "0" * 16 + "\n")
+            rc, report = self.run_pair(root, log, dump, olog, odump, "--require-lod")
+            self.assertEqual(rc, 0, report["errors"])
+
+    def test_require_lod_prefixed_lines_accepted(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_issue_pair(root, with_lod=True)
+            for path in (log, olog):
+                lines = []
+                for l in path.read_text().splitlines():
+                    if l.startswith("LEVELISSUE") or l.startswith("LEVELLOD"):
+                        l = f"[13.12.2026 10:00:00.123] [thread] {l}"
+                    lines.append(l)
+                path.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_pair(root, log, dump, olog, odump, "--require-lod")
+            self.assertEqual(rc, 0, report["errors"])
+
+    def test_issue_lod_report_stats(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_issue_pair(root, with_lod=True)
+            # Introduce one selected-count mismatch on the control main stream.
+            lines = olog.read_text().splitlines()
+            idx = next(i for i, l in enumerate(lines) if l.startswith("LEVELISSUE 100 main"))
+            parts = lines[idx].split()
+            parts[3] = str(int(parts[3]) + 1)
+            lines[idx] = " ".join(parts)
+            olog.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_pair(root, log, dump, olog, odump, "--require-lod")
+            self.assertEqual(rc, 1)
+            streams = report["issue_lod"]["streams"]
+            self.assertEqual(streams["other"]["main"]["issue_rows"], 5)
+            self.assertEqual(streams["other"]["main"]["lod_rows"], 5)
+            self.assertEqual(streams["other"]["main"]["active_play_rows"], 5)
+            self.assertEqual(streams["other"]["main"]["mismatches"], 1)
+            self.assertGreater(streams["other"]["main"]["total_selected"], 0)
+            self.assertGreater(streams["other"]["main"]["total_progressive"], 0)
+            self.assertGreater(streams["other"]["main"]["total_submitted"], 0)
+            # make_draws(2 + play%2) -> 2 distinct main digests over plays 0..4.
+            self.assertEqual(len(streams["other"]["main"]["distinct_selected_digests"]), 2)
+            self.assertEqual(streams["primary"]["main"]["mismatches"], 0)
+
+    # ---- PS7: parse_frames_arg and --last hardening ----
+
+    def test_parse_frames_arg_rejects_empty_fields_and_overflow(self):
+        with self.assertRaises(ValueError):
+            level_live.parse_frames_arg("1,,2")
+        with self.assertRaises(ValueError):
+            level_live.parse_frames_arg("")
+        with self.assertRaises(ValueError):
+            level_live.parse_frames_arg("1,4294967296")
+        with self.assertRaises(ValueError):
+            level_live.parse_frames_arg("4294967295")  # UINT32_MAX reserved
+        with self.assertRaises(ValueError):
+            level_live.parse_frames_arg("0,1,0")  # duplicates
+        with self.assertRaises(ValueError):
+            level_live.parse_frames_arg(",".join(str(i) for i in range(17)))  # max 16
+        self.assertEqual(level_live.parse_frames_arg("0,1,2"), [0, 1, 2])
+
+    def test_last_huge_bound_fails_fast(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 3), (0,))
+            # Huge --last must fail quickly (bounded missing-play report),
+            # not build range(0, 4294967296).
+            out = root / "r.json"
+            rc, report = self.run_cli_json("--log", str(log), "--dump", str(dump),
+                                           "--frames", "0", "--last", "4294967295",
+                                           "--output", str(out))
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("non_gapless_main_plays" in e for e in report["errors"]))
+            # Out-of-uint32 --last is a CLI error.
+            rc = self.run_cli("--log", str(log), "--dump", str(dump),
+                              "--frames", "0", "--last", "4294967296")
+            self.assertEqual(rc, 2)
 
 
 if __name__ == "__main__":

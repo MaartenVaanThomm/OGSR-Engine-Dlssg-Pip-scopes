@@ -29,6 +29,27 @@ Validates:
   byte-for-byte across both runs. Unreadable or length-invalid files fail
   through the JSON report without large rereads. One frame is processed at a
   time so many frames never hold many raw arrays simultaneously.
+- --require-issue (pair-only): the R4 control log must carry exactly one
+  ordered LEVELISSUE <dev> <main|pip> <selectedCount> <digest16>
+  <progressiveCount> <progDigest16> <allStaticSubmittedCount> row per
+  LEVELIVE view row, in the same (dev, view) order; the native log must not
+  carry any LEVELISSUE row. selectedCount/digest16 must match the paired
+  LEVELIVE view row exactly (including UINT32_MAX edge frames) and
+  selectedCount + progressiveCount <= allStaticSubmittedCount.
+- --require-lod (implies --require-issue): each log must additionally carry
+  exactly one ordered LEVELLOD <dev> <main|pip> <progressiveCount>
+  <progDigest16> row per LEVELIVE view row, in the same (dev, view) order.
+  LEVELLOD progressive count/digest must match the R4 LEVELISSUE progressive
+  count/digest for the same view, and LEVELLOD rows must match between runs
+  for every active play key (play != UINT32_MAX).
+- Counts are canonical decimal uint32 and digests lowercase 16-hex FNV-1a64
+  over little-endian uint32 word sequences; a zero count requires the empty
+  digest cbf29ce484222325. Explicit "LEVELISSUE error" / "LEVELLOD error"
+  lines are rejected even without the flags. Legacy R4DRAW lines are never
+  mixed in. The JSON report carries per-stream, per-view counts, distinct
+  digests, mismatches and totals over the play span for both streams.
+
+Author — Mistral Large 4
 
 """
 
@@ -52,9 +73,12 @@ UINT32_MAX = 0xFFFFFFFF
 MAX_VISUAL = 0xFFFFFFFE
 MAX_MATERIAL = 0xFFFFFF
 MAX_RENDER_DIM = 16384
+MAX_FRAMES = 16
 FNV_OFFSET = 14695981039346656037
 FNV_PRIME = 1099511628211
 MASK64 = 0xFFFFFFFFFFFFFFFF
+# FNV-1a64 over zero words is the offset basis itself.
+EMPTY_FNV64 = f"{FNV_OFFSET:016x}"  # cbf29ce484222325
 
 HEX8_RE = re.compile(r"^[0-9a-f]{8}$")
 HEX16_RE = re.compile(r"^[0-9a-f]{16}$")
@@ -144,13 +168,38 @@ class PresentRow:
 
 
 @dataclass
+class IssueRow:
+    dev: int
+    view: str
+    selected: int
+    digest: str
+    progressive: int
+    prog_digest: str
+    submitted: int
+    lineno: int
+
+
+@dataclass
+class LodRow:
+    dev: int
+    view: str
+    progressive: int
+    prog_digest: str
+    lineno: int
+
+
+@dataclass
 class ParsedRun:
     log_path: str
     dump_path: str
     expect_present: bool = True
+    require_issue: bool = False
+    require_lod: bool = False
     errors: list[str] = field(default_factory=list)
     view_rows: list[ViewRow] = field(default_factory=list)
     presents: list[PresentRow] = field(default_factory=list)
+    issues: list[IssueRow] = field(default_factory=list)
+    lods: list[LodRow] = field(default_factory=list)
     frames: dict[int, dict[str, ViewRow]] = field(default_factory=dict)
     # (lineno, kind, dev, view) in log order for view/present rows.
     events: list[tuple[int, str, int, str]] = field(default_factory=list)
@@ -168,6 +217,84 @@ def lstat_regular_file(path: Path) -> tuple[os.stat_result | None, str | None]:
     return st, None
 
 
+def parse_issue_line(msg: str, lineno: int, run: ParsedRun) -> None:
+    """LEVELISSUE <dev> <main|pip> <selectedCount> <digest16> <progressiveCount>
+    <progDigest16> <allStaticSubmittedCount>. An explicit "LEVELISSUE error"
+    line is rejected always, even without --require-issue; structural rules
+    apply only when the run requires issue rows. Legacy R4DRAW lines never
+    reach this parser."""
+    parts = msg.split()
+    if not parts or parts[0] != "LEVELISSUE":
+        return
+    if len(parts) >= 2 and parts[1] == "error":
+        run.errors.append(f"levelissue_error_line_{lineno}:{msg}")
+        return
+    if not run.require_issue:
+        return
+    if len(parts) != 8 or parts[2] not in EXPECTED_VIEWS:
+        run.errors.append(f"malformed_levelissue_line_{lineno}")
+        return
+    dev = parse_uint(parts[1])
+    selected = parse_uint(parts[3])
+    digest = parts[4]
+    progressive = parse_uint(parts[5])
+    prog_digest = parts[6]
+    submitted = parse_uint(parts[7])
+    if (
+        dev is None
+        or selected is None
+        or progressive is None
+        or submitted is None
+        or not HEX16_RE.match(digest)
+        or not HEX16_RE.match(prog_digest)
+    ):
+        run.errors.append(f"malformed_levelissue_fields_line_{lineno}")
+        return
+    run.issues.append(
+        IssueRow(
+            dev=dev,
+            view=parts[2],
+            selected=selected,
+            digest=digest,
+            progressive=progressive,
+            prog_digest=prog_digest,
+            submitted=submitted,
+            lineno=lineno,
+        )
+    )
+
+
+def parse_lod_line(msg: str, lineno: int, run: ParsedRun) -> None:
+    """LEVELLOD <dev> <main|pip> <progressiveCount> <progDigest16>. An explicit
+    "LEVELLOD error" line is rejected always, even without --require-lod."""
+    parts = msg.split()
+    if not parts or parts[0] != "LEVELLOD":
+        return
+    if len(parts) >= 2 and parts[1] == "error":
+        run.errors.append(f"levellod_error_line_{lineno}:{msg}")
+        return
+    if not run.require_lod:
+        return
+    if len(parts) != 5 or parts[2] not in EXPECTED_VIEWS:
+        run.errors.append(f"malformed_levellod_line_{lineno}")
+        return
+    dev = parse_uint(parts[1])
+    progressive = parse_uint(parts[3])
+    prog_digest = parts[4]
+    if dev is None or progressive is None or not HEX16_RE.match(prog_digest):
+        run.errors.append(f"malformed_levellod_fields_line_{lineno}")
+        return
+    run.lods.append(
+        LodRow(
+            dev=dev,
+            view=parts[2],
+            progressive=progressive,
+            prog_digest=prog_digest,
+            lineno=lineno,
+        )
+    )
+
+
 def parse_log(log_path: Path, run: ParsedRun) -> None:
     _, stat_err = lstat_regular_file(log_path)
     if stat_err == "symlink":
@@ -180,6 +307,12 @@ def parse_log(log_path: Path, run: ParsedRun) -> None:
     with log_path.open("r", encoding="utf-8", errors="replace") as f:
         for lineno, raw_line in enumerate(f, 1):
             msg = strip_log_prefix(raw_line)
+            if msg.startswith("LEVELISSUE"):
+                parse_issue_line(msg, lineno, run)
+                continue
+            if msg.startswith("LEVELLOD"):
+                parse_lod_line(msg, lineno, run)
+                continue
             if not msg.startswith("LEVELIVE"):
                 if R4_PRESENT_RE.match(msg):
                     run.errors.append(f"r4_present_line_{lineno}:{msg}")
@@ -373,7 +506,9 @@ def validate_run(run: ParsedRun, frames: list[int], last: int | None) -> None:
         run.errors.append(f"missing_sampled_play_in_log:{missing[:8]}")
 
     # Chronological main sequence: no duplicates, no reordering, and with
-    # --last exactly gapless from play 0..last.
+    # --last exactly gapless from play 0..last. The gapless check never
+    # materializes range(0, last+1), so a huge or invalid --last cannot cause
+    # a giant list or loop.
     main_plays = [
         r.play for r in run.view_rows if r.view == "main" and r.play != UINT32_MAX
     ]
@@ -381,9 +516,17 @@ def validate_run(run: ParsedRun, frames: list[int], last: int | None) -> None:
         if cur <= prev:
             run.errors.append(f"non_chronological_main_plays:{prev}->{cur}")
             break
-    if last is not None and main_plays != list(range(0, last + 1)):
-        missing_plays = [p for p in range(0, last + 1) if p not in set(main_plays)]
-        run.errors.append(f"non_gapless_main_plays:missing={missing_plays[:8]}")
+    if last is not None:
+        gapless = (
+            bool(main_plays)
+            and len(main_plays) == last + 1
+            and main_plays[0] == 0
+            and main_plays[-1] == last
+        )
+        if not gapless:
+            run.errors.append(
+                f"non_gapless_main_plays:missing={first_missing_plays(main_plays, last)}"
+            )
 
     # Present rows (native only): exactly one per frame, positioned after the
     # frame's main view and before the next view row, fields matched.
@@ -816,6 +959,146 @@ def compare_runs(primary: ParsedRun, other: ParsedRun) -> list[str]:
     return errors
 
 
+def _check_row_seq(
+    stream: str,
+    prefix: str,
+    expected: list[tuple[int, str]],
+    actual: list[tuple[int, str]],
+    add: Any,
+) -> None:
+    """Exactly one ordered row per view row, in the same (dev, view) order.
+    No tolerance and no sorting: sequences are compared positionally."""
+    if len(actual) < len(expected):
+        add(stream, f"{prefix}_missing", f"{stream}:{expected[len(actual):][:8]}",
+            expected[0][1] if expected else "")
+    elif len(actual) > len(expected):
+        add(stream, f"{prefix}_extra", f"{stream}:{actual[len(expected):][:8]}",
+            actual[0][1] if actual else "")
+    for i, (e, a) in enumerate(zip(expected, actual)):
+        if e != a:
+            add(stream, f"{prefix}_order_mismatch", f"{stream}:idx{i}:expected{e}:got{a}", e[1])
+            break
+
+
+def validate_issue_lod(
+    primary: ParsedRun,
+    other: ParsedRun,
+    require_lod: bool,
+) -> tuple[list[str], dict[tuple[str, str], int]]:
+    """--require-issue / --require-lod pair validation. Returns errors and a
+    per-(stream, view) mismatch counter used by the report."""
+    errors: list[str] = []
+    mismatches: dict[tuple[str, str], int] = {}
+
+    def add(stream: str, code: str, detail: str, view: str = "") -> None:
+        errors.append(f"{code}:{detail}" if detail else code)
+        if view:
+            key = (stream, view)
+            mismatches[key] = mismatches.get(key, 0) + 1
+
+    # LEVELISSUE is pair-only and belongs to the R4 control stream: no such
+    # rows may appear in the native log.
+    for r in primary.issues:
+        add("primary", "levelissue_not_allowed_in_native",
+            f"line_{r.lineno}:dev{r.dev}_{r.view}", r.view)
+
+    # Exactly one ordered LEVELISSUE per LEVELIVE view row in the R4 control,
+    # in the same (dev, view) order (all rows, including UINT32_MAX edges).
+    view_seq = [(r.dev, r.view) for r in other.view_rows]
+    issue_seq = [(r.dev, r.view) for r in other.issues]
+    _check_row_seq("other", "levelissue", view_seq, issue_seq, add)
+
+    # Selected count/digest must match the paired LEVELIVE view exactly
+    # (including UINT32_MAX edge frames); selected+progressive<=submitted;
+    # zero counts require the empty digest.
+    for vrow, irow in zip(other.view_rows, other.issues):
+        tag = f"other:dev{vrow.dev}_{vrow.view}_line{irow.lineno}"
+        if irow.selected != vrow.draws or irow.digest != vrow.digest:
+            add("other", "levelissue_selected_mismatch",
+                f"{tag}:{irow.selected}!={vrow.draws}:{irow.digest}!={vrow.digest}", vrow.view)
+        if irow.selected + irow.progressive > irow.submitted:
+            add("other", "levelissue_sum_exceeds_submitted",
+                f"{tag}:{irow.selected}+{irow.progressive}>{irow.submitted}", vrow.view)
+        if irow.selected == 0 and irow.digest != EMPTY_FNV64:
+            add("other", "levelissue_zero_count_digest", f"{tag}:{irow.digest}", vrow.view)
+        if irow.progressive == 0 and irow.prog_digest != EMPTY_FNV64:
+            add("other", "levelissue_zero_prog_digest", f"{tag}:{irow.prog_digest}", vrow.view)
+
+    if require_lod:
+        # Exactly one ordered LEVELLOD per LEVELIVE view row in EACH log.
+        for stream, run in (("primary", primary), ("other", other)):
+            vseq = [(r.dev, r.view) for r in run.view_rows]
+            lseq = [(r.dev, r.view) for r in run.lods]
+            _check_row_seq(stream, "levellod", vseq, lseq, add)
+            for lrow in run.lods:
+                if lrow.progressive == 0 and lrow.prog_digest != EMPTY_FNV64:
+                    add(stream, "levellod_zero_prog_digest",
+                        f"{stream}:dev{lrow.dev}_{lrow.view}_line{lrow.lineno}:{lrow.prog_digest}",
+                        lrow.view)
+
+        # LEVELLOD progressive count/digest must match the R4 LEVELISSUE
+        # progressive count/digest for the same view, in both logs.
+        for lrow, irow in zip(primary.lods, other.issues):
+            tag = f"primary:dev{lrow.dev}_{lrow.view}_line{lrow.lineno}"
+            if lrow.progressive != irow.progressive or lrow.prog_digest != irow.prog_digest:
+                add("primary", "levellod_prog_mismatch_vs_issue",
+                    f"{tag}:{lrow.progressive}!={irow.progressive}:"
+                    f"{lrow.prog_digest}!={irow.prog_digest}", lrow.view)
+        for lrow, irow in zip(other.lods, other.issues):
+            tag = f"other:dev{lrow.dev}_{lrow.view}_line{lrow.lineno}"
+            if lrow.progressive != irow.progressive or lrow.prog_digest != irow.prog_digest:
+                add("other", "levellod_prog_mismatch_vs_issue",
+                    f"{tag}:{lrow.progressive}!={irow.progressive}:"
+                    f"{lrow.prog_digest}!={irow.prog_digest}", lrow.view)
+
+        # LEVELLOD rows must match between runs for every active play key.
+        play_of = {(r.dev, r.view): r.play for r in other.view_rows}
+        for lrow_p, lrow_o in zip(primary.lods, other.lods):
+            play = play_of.get((lrow_o.dev, lrow_o.view), UINT32_MAX)
+            if play == UINT32_MAX:
+                continue
+            if lrow_p.progressive != lrow_o.progressive or lrow_p.prog_digest != lrow_o.prog_digest:
+                add("primary", "levellod_pair_mismatch",
+                    f"play{play}_{lrow_p.view}:{lrow_p.progressive}!={lrow_o.progressive}:"
+                    f"{lrow_p.prog_digest}!={lrow_o.prog_digest}", lrow_p.view)
+
+    return errors, mismatches
+
+
+def issue_lod_stream_stats(
+    primary: ParsedRun,
+    other: ParsedRun | None,
+    mismatches: dict[tuple[str, str], int],
+) -> dict[str, Any]:
+    """Per-stream, per-view counts, distinct digests, mismatches and totals
+    over the play span."""
+    streams: dict[str, Any] = {}
+    runs = [("primary", primary)] + ([("other", other)] if other is not None else [])
+    for stream, run in runs:
+        per_view: dict[str, Any] = {}
+        for view in EXPECTED_VIEWS:
+            issues = [r for r in run.issues if r.view == view]
+            lods = [r for r in run.lods if r.view == view]
+            per_view[view] = {
+                "view_rows": sum(1 for r in run.view_rows if r.view == view),
+                "active_play_rows": sum(
+                    1 for r in run.view_rows if r.view == view and r.play != UINT32_MAX
+                ),
+                "issue_rows": len(issues),
+                "lod_rows": len(lods),
+                "distinct_selected_digests": sorted({r.digest for r in issues}),
+                "distinct_prog_digests": sorted(
+                    {r.prog_digest for r in issues} | {r.prog_digest for r in lods}
+                ),
+                "total_selected": sum(r.selected for r in issues),
+                "total_progressive": sum(r.progressive for r in issues),
+                "total_submitted": sum(r.submitted for r in issues),
+                "mismatches": mismatches.get((stream, view), 0),
+            }
+        streams[stream] = per_view
+    return streams
+
+
 def serialize_run(run: ParsedRun) -> dict[str, Any]:
     return {
         "log_path": run.log_path,
@@ -848,19 +1131,64 @@ def serialize_run(run: ParsedRun) -> dict[str, Any]:
             }
             for p in run.presents
         ],
+        "issues": [
+            {
+                "dev": r.dev,
+                "view": r.view,
+                "selected": r.selected,
+                "digest": r.digest,
+                "progressive": r.progressive,
+                "prog_digest": r.prog_digest,
+                "submitted": r.submitted,
+                "lineno": r.lineno,
+            }
+            for r in run.issues
+        ],
+        "lods": [
+            {
+                "dev": r.dev,
+                "view": r.view,
+                "progressive": r.progressive,
+                "prog_digest": r.prog_digest,
+                "lineno": r.lineno,
+            }
+            for r in run.lods
+        ],
         "errors": run.errors,
     }
 
 
+def first_missing_plays(main_plays: list[int], last: int, limit: int = 8) -> list[int]:
+    """First few plays missing from 0..last, computed by walking the (row-bounded)
+    play list instead of range(0, last+1), so a huge --last stays cheap."""
+    missing: list[int] = []
+    expect = 0
+    for p in main_plays:
+        if p > expect:
+            for m in range(expect, min(p, expect + (limit - len(missing)))):
+                missing.append(m)
+            if len(missing) >= limit:
+                return missing
+        expect = max(expect, p + 1)
+    if expect <= last:
+        for m in range(expect, min(last + 1, expect + (limit - len(missing)))):
+            missing.append(m)
+    return missing
+
+
 def parse_frames_arg(raw: str) -> list[int]:
-    toks = [t for t in raw.split(",") if t != ""]
-    if not toks or any(not CANON_UINT_RE.match(t) for t in toks):
-        raise ValueError("--frames must be a non-empty comma-separated list of canonical play indices != UINT32_MAX")
+    toks = raw.split(",")
+    if any(t == "" for t in toks):
+        raise ValueError("--frames must not contain empty fields")
+    if any(not CANON_UINT_RE.match(t) for t in toks):
+        raise ValueError("--frames must be a non-empty comma-separated list of canonical decimal play indices")
     vals = [int(t) for t in toks]
-    if any(v == UINT32_MAX for v in vals):
-        raise ValueError("--frames must not contain UINT32_MAX")
+    if any(v >= UINT32_MAX for v in vals):
+        raise ValueError("--frames values must be <= 2^32-2 (UINT32_MAX is reserved)")
     if len(set(vals)) != len(vals):
         raise ValueError("--frames must be unique")
+    if len(vals) > MAX_FRAMES:
+        raise ValueError(f"--frames allows at most {MAX_FRAMES} play frames")
     return vals
 
 
@@ -872,33 +1200,51 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--other-dump", default=None, help="Optional R4 control dump root for pair comparison")
     parser.add_argument("--frames", required=True, help="Comma-separated sampled play frames")
     parser.add_argument("--last", type=int, default=None, help="Require gapless main plays 0..last")
+    parser.add_argument("--require-issue", action="store_true",
+                        help="Pair-only: require exactly one ordered LEVELISSUE row per "
+                             "LEVELIVE view in the R4 control log, none in the native log")
+    parser.add_argument("--require-lod", action="store_true",
+                        help="Implies --require-issue; also require exactly one ordered "
+                             "LEVELLOD row per LEVELIVE view in each log")
     parser.add_argument("--output", default=None, help="Path to write JSON report")
     args = parser.parse_args(argv)
 
     if (args.other_log is None) != (args.other_dump is None):
         print("Error: --other-log and --other-dump must be provided together", file=sys.stderr)
         return 2
+    require_lod = bool(args.require_lod)
+    require_issue = bool(args.require_issue) or require_lod
+    if require_issue and (args.other_log is None or args.other_dump is None):
+        print("Error: --require-issue/--require-lod are pair-only and require "
+              "--other-log and --other-dump", file=sys.stderr)
+        return 2
     try:
         frames = parse_frames_arg(args.frames)
     except ValueError as e:
         print(f"Error: {e}", file=sys.stderr)
         return 2
-    if args.last is not None and args.last < 0:
-        print("Error: --last must be non-negative", file=sys.stderr)
+    if args.last is not None and (args.last < 0 or args.last > UINT32_MAX):
+        print("Error: --last must be a uint32 in 0..4294967295", file=sys.stderr)
         return 2
 
-    primary = ParsedRun(log_path=args.log, dump_path=args.dump, expect_present=True)
+    primary = ParsedRun(log_path=args.log, dump_path=args.dump, expect_present=True,
+                        require_issue=require_issue, require_lod=require_lod)
     parse_log(Path(args.log), primary)
     validate_run(primary, frames, args.last)
 
     other: ParsedRun | None = None
     pair_errors: list[str] = []
+    issue_lod_errors: list[str] = []
+    mismatch_counts: dict[tuple[str, str], int] = {}
     if args.other_log is not None and args.other_dump is not None:
         # The R4 control log carries view rows only; any LEVELIVE present is rejected.
-        other = ParsedRun(log_path=args.other_log, dump_path=args.other_dump, expect_present=False)
+        other = ParsedRun(log_path=args.other_log, dump_path=args.other_dump, expect_present=False,
+                          require_issue=require_issue, require_lod=require_lod)
         parse_log(Path(args.other_log), other)
         validate_run(other, frames, args.last)
         pair_errors = compare_runs(primary, other)
+        if require_issue:
+            issue_lod_errors, mismatch_counts = validate_issue_lod(primary, other, require_lod)
 
     samples = validate_samples(frames, primary, other)
 
@@ -906,14 +1252,22 @@ def main(argv: list[str] | None = None) -> int:
     if other is not None:
         all_errors.extend(other.errors)
     all_errors.extend(pair_errors)
+    all_errors.extend(issue_lod_errors)
 
     report: dict[str, Any] = {
         "ok": len(all_errors) == 0,
         "frames": frames,
         "last": args.last,
+        "require_issue": require_issue,
+        "require_lod": require_lod,
         "primary": serialize_run(primary),
         "samples": samples,
         "pair_errors": pair_errors,
+        "issue_lod": {
+            "require_issue": require_issue,
+            "require_lod": require_lod,
+            "streams": issue_lod_stream_stats(primary, other, mismatch_counts),
+        },
     }
     if other is not None:
         report["other"] = serialize_run(other)

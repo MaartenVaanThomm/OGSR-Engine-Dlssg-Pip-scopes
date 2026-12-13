@@ -11,7 +11,13 @@ py -3.11 -B tools/renderer_research/level_live/level_live.py --log <native.log> 
 py -3.11 -B -m unittest discover -s tools/renderer_research/level_live -v
 ```
 
-`--last <n>` (for example `--last 1900` for Cordon) additionally requires the chronological main sequence to be exactly gapless from play 0..n.
+`--last <n>` (for example `--last 1900` for Cordon) additionally requires the chronological main sequence to be exactly gapless from play 0..n (checked without materializing `0..n`, so a huge `--last` stays cheap). `--frames` rejects empty fields, non-canonical or `>= 2^32-1` values, duplicates, and more than 16 entries.
+
+`--require-issue` (pair-only, requires `--other-log`/`--other-dump`) requires exactly one ordered `LEVELISSUE <dev> <main|pip> <selectedCount> <digest16> <progressiveCount> <progDigest16> <allStaticSubmittedCount>` row per `LEVELIVE view` row in the R4 control log, in the same `(dev, view)` order, and no `LEVELISSUE` rows in the native log. `selectedCount`/`digest16` must match the paired view row exactly, including `UINT32_MAX` edge frames, and `selectedCount + progressiveCount <= allStaticSubmittedCount`.
+
+`--require-lod` implies `--require-issue` and additionally requires exactly one ordered `LEVELLOD <dev> <main|pip> <progressiveCount> <progDigest16>` row per `LEVELIVE view` row in EACH log. LEVELLOD progressive count/digest must match the R4 `LEVELISSUE` progressive count/digest for the same view, and LEVELLOD rows must match between runs for every active play key (`play != UINT32_MAX`).
+
+Counts are canonical decimal uint32 and digests lowercase 16-hex FNV-1a64 over little-endian uint32 word sequences; a zero count requires the empty digest `cbf29ce484222325`. `LEVELISSUE`/`LEVELLOD` lines accept a raw or genuine `[date time] [thread]` prefix. Explicit `LEVELISSUE error` / `LEVELLOD error` lines are rejected even without the flags; legacy `R4DRAW` lines are never mixed in. The JSON report `issue_lod.streams` section carries per-stream, per-view counts, distinct digests, mismatches and totals over the play span for both streams. Without the flags the default run is unchanged (M1 logs without `LEVELLOD` pass).
 
 ## What it checks
 
