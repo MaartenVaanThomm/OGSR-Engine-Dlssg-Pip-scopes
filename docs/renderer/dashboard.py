@@ -32,15 +32,19 @@ def inline(line):
     return re.sub(r"\[([^\]]+)\]\(([^)]+)\)", link, escape(line))
 
 
-def render_view(source, revision, *, native):
+def render_view(source, revision, sequence, *, native):
     scores = read_scores(source, NATIVE_PHASES if native else PHASES)
+    history_link = (f'<a href="{REPO}/commits/{escape(revision)}/" '
+                    f'title="First-parent commits since {BRANCH_BASE[:9]}. Each merge counts once.">'
+                    f'{sequence} branch commits</a>')
     if native:
         done, total = totals(scores[:len(LEVEL_PHASES)])
         extra, count = totals(scores[len(LEVEL_PHASES):])
         labels = dict(
             view="native", other="research", switch="Research tracker",
             title="Native DX12 · Cordon", plan="DX12_NATIVE_PLAN.md", plan_label="Level plan",
-            group="N0–N8 · Delivery", unit="Level checks", secondary=f"N9–N10 · {extra} of {count} follow-up checks",
+            group="N0–N8 · Delivery", unit="Level checks",
+            secondary=f"N9–N10 · {extra} of {count} follow-up checks<br>{history_link}",
             note="N3, N5 and N7 are partial previews. N8 requires a complete playable level. "
                  "The ring counts only verified level checks. Density and rollout are separate.",
             record="DX12_NATIVE_PROGRESS.md", record_label="Checklist", history="Tracker history",
@@ -51,9 +55,7 @@ def render_view(source, revision, *, native):
             view="research", other="native", switch="Native level tracker",
             title="R5 (DX12) research progress", plan="DX12_RESEARCH_PLAN.md", plan_label="Research plan",
             group="Overall", unit="Research milestones",
-            secondary=f'<a href="{REPO}/commits/{escape(revision)}/" '
-                      f'title="First-parent commits since {BRANCH_BASE[:9]}. Each merge counts once.">'
-                      f'{commit_count(revision)} branch commits</a>',
+            secondary=history_link,
             note=f"All {total} research milestones count equally. Phase 4B covers the procedural yard demo. "
                  "The percentage does not measure native game port completion.",
             record="DX12_CHECKPOINT.md", record_label="Latest checkpoint", history="Checkpoint history",
@@ -96,10 +98,12 @@ def render_view(source, revision, *, native):
 
 
 def render(source, revision):
+    sequence = commit_count(revision)
     native = (HERE.parent / "DX12_NATIVE_PROGRESS.md").read_text(encoding="utf-8")
-    views = render_view(native, revision, native=True) + render_view(source, revision, native=False)
+    views = render_view(native, revision, sequence, native=True)
+    views += render_view(source, revision, sequence, native=False)
     template = Template((HERE / "dashboard.html").read_text(encoding="utf-8"))
-    return template.substitute(views=views, revision=escape(revision), sequence=commit_count(revision))
+    return template.substitute(views=views, revision=escape(revision), sequence=sequence)
 
 
 if __name__ == "__main__":
