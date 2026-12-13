@@ -20,7 +20,11 @@ The [rail yard and translated game](renderer/PHASE_4B.md#device-and-frame-contra
 
 ## Integration order
 
-**Waiting for owner approval.** Only branch preparation and documentation are authorized. Do not start N0, dispatch workers, build the engine or run game or GPU tests until the owner approves implementation.
+**Approved 13 December 2026.** N0 is in progress. Review and checkpoint each phase before proceeding.
+
+### Shared engine work
+
+Keep geometry extraction, material descriptions, visibility, ordered per-view draw records and validation tools independent of the graphics API. Use explicit data layouts, stable identities and ranges. Put API resource ownership, binding, synchronization and submission in the relevant backend. R4 may capture its own attachments through a local adapter. The comparison tools consume portable data. Keep reusable changes in separate commits where practical so the Vulkan team can reuse them. Vulkan implementation is outside this branch.
 
 The implementation branch is `dx12-native-level`, based on `dx12-research` at `20bf821d9d45907cc0fcfa1d90f929e2feb0c4e1`. Keep the PiP checkout independent. After approval, verify an isolated build. Share simulation and CPU traversal with R4, emit ordered per-view draw records for native submission and preserve R4 submission for controls. Publish the tested implementation revisions and evidence through the tracker on `dx12-research`.
 
