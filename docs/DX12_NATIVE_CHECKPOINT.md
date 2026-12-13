@@ -4,6 +4,14 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N1 milestone 1 of 4
+
+**Startup verified · Delivery 5/36, follow-up 0/8.** [Release x64 c322aff4e](renderer/evidence/2026-12-13-n1-startup.json) passed default R4, R5 compatibility and both hybrid selectors. The D3D12 frame ring verified 1,073 stationary and 2,297 full-route GPU serials after retirement. The full route matched all 1,911 N0 rows exactly. R4 still renders the world through D3D11On12 in hybrid mode. No native level credit.
+
+- **Checks.** All three stationary runs qualified 256 PiP samples. Two conflicting launches exited 1 before adapter selection. Four altered logs failed. See the [startup report](renderer/N1_RESOURCES.md#startup-results) for CPU tests, commands and scope. The allocator and registry are being prepared in parallel and remain unqualified.
+- **Failures.** Fixed the conflict-path crash from `cd2ae8b5f`. Its debug pilot also failed during diagnostic retrieval after completing the replay. The validator rejected it despite exit 0. Keep debug sign-off open and investigate the six additional D3D11 shader linkage texts. Both overlay DLLs remained resident.
+- **Next.** Exercise persistent buffers, textures, frame storage and descriptor retirement. Continue under the shared T3 mutex for all game and GPU work.
+
 ## 13 December 2026 · N0 phase review
 
 **PASS · N0 closed · Delivery 4/36, follow-up 0/8.** Gemini 4 Neon at Medium reviewed `603941c09..49844fb60` against all four [N0 criteria](DX12_NATIVE_PLAN.md#n0). The tested R4 engine is `b8377d682`. The reviewer found no blockers. The [Cordon reference](renderer/N0_CORDON.md) qualifies one R4 profile. Native implementation starts in N1.
