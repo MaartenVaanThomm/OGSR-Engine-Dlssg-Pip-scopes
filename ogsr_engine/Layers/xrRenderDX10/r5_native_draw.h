@@ -137,6 +137,7 @@ public:
         rtDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
         rtDesc.SampleDesc.Count = 1;
         rtDesc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+        rtDesc.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
 
         D3D12_PLACED_SUBRESOURCE_FOOTPRINT layout{};
         UINT rowCount = 0;
