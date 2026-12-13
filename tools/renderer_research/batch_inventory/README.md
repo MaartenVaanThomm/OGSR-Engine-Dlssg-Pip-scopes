@@ -14,6 +14,8 @@ python -B -m unittest discover -s tools/renderer_research/batch_inventory
 
 Single mode prints a JSON summary and exits nonzero when the log is invalid. Pair mode also compares the two logs, prints `match`, `difference_count`, bounded `differences`, and continuous-field statistics under `continuous`, and exits nonzero on any exact difference or invalid log. `--frames` lists the expected R4PASS play frames in order; without it, any complete blocks are accepted.
 
+Strict pair profile: `--sorted-tolerances <file>` (pair mode only) additionally fails closed on continuous excess, incomplete sorted coverage, sort restarts, and tree-count mismatch, as detailed below. Without the flag the behaviour above is unchanged, including for logs that carry `R4LAYOUT` blocks.
+
 ## Frame association
 
 `R4PASS begin play=<p> dev=<d>` is the only frame map used: `play` is the replay frame index and `dev` is `Device.dwFrame`, which is the frame field both side records carry. A `TREEINV`/`R4SORTINV` record whose dev has no R4PASS block, a duplicate `play` or `dev`, a `play_at_end`/`dev` mismatch, nonzero `dropped`/`open`/`bad_ctx`, or an event-count mismatch rejects the log. Full R4PASS block validation (nesting, seq, layouts) stays with `pass_inventory.py`; this tool checks only the fields the association and count checks consume, and rejects any malformed, unknown, or incomplete such record.
@@ -36,5 +38,23 @@ The summary reports, per frame and in total: tree batches split st/pm with insta
 - Continuous fields: sort key and translation are compared position-by-position only inside the same groups and are quantified separately — compared/differing positions, max and mean abs key delta, max abs x/y/z delta, overall and per group. Continuous drift alone does not fail the pair match; it is reported so a tolerance decision can be made from repeatability.
 
 Recorded order is CPU Msg call order. Deferred-context records are written when the command list is recorded, not when it executes on the GPU, which this tool does not observe.
+
+## Strict pair profile (`--sorted-tolerances`)
+
+The tolerance file is a JSON object with exactly these keys, no duplicates, no extras:
+
+```text
+{"max_abs_key": <finite nonnegative number>, "max_abs_translation_m": <finite nonnegative number>, "max_differing": <nonnegative integer>}
+```
+
+Missing keys or values, duplicate keys, extra keys, booleans, `NaN`/`Infinity` tokens, negative or non-finite numbers, and a non-integer `max_differing` all exit nonzero before any comparison. No tolerance values are chosen by this tool or its tests; the file supplied by the caller is the profile. The values are compared as exact decimals of the printed fields, so a delta printed at the cap passes (the comparison is inclusive).
+
+In strict mode each log must also show, and any exact discrete difference still fails:
+
+- Complete sorted coverage: per `(play, view, ctx, scope)`, the summed `R4SORTINV` item draws equal the own draws of the matching `R4PASS` scope (`dsgraph_render_sorted` for `sorted`, `dsgraph_render_hud_sorted` for `hud_sorted`). A partial sum, a scope with own draws but no items, or items with no such scope rejects. This replaces the default `<=` cap for the strict profile only.
+- Zero sort restarts: any per-`(frame, ctx, view, scope)` ordinal restart to 0 rejects (zero restarts for this profile; the default still counts restarts).
+- Tree count against layouts: for each `play`, the number of `TREEINV tree` records equals the summed `total` of the `R4LAYOUT layout` entries whose `strides` token is exactly `32,80` — the normalised `|strides=32,80|` rows of `pass_inventory` — in that log's raw `R4LAYOUT` block for the same `play`/`dev`. The block must be complete (begin, layouts with sequential ordinals, one `unknown` line, end with matching counts, `bad_ctx=0`); a missing, incomplete, duplicate, or malformed block, and a frame with no `strides=32,80` entry, rejects. Only the fields this check consumes are parsed here; full layout validation stays with `pass_inventory.py`, and no other tool's API is imported.
+
+Continuous verdict: `differing` counts changed items (an item whose sort key or any printed x/y/z translation differs); it must be at most `max_differing`. The maximum absolute sort-key delta must be at most `max_abs_key`, and the maximum absolute translation delta over the printed x, y and z axes separately (one cap applied per axis, reported as `max_abs_translation_m`) must be at most `max_abs_translation_m`. The report adds `sorted_tolerances` (the file values as numbers) and `sorted_strict` (`pass`, exact-decimal `differing`, `max_abs_key` and `max_abs_translation_m` as decimal strings, and `tolerances`), and each frame summary adds `expected_trees_strides_32_80`.
 
 Verified read-only against the private captures `capture-aa`/`capture-ab` (not committed): both logs validate with `--frames 80,250,251,800,1775`, and the pair matches exactly — 7376 tree batches (1552 st, 5824 pm, 19692 instances) and 102 sorted items (102 draws, all in the `sorted` scope; no `hud_sorted` items occur in these five frames) per log, zero exact differences. Continuous drift is one differing position of 102: max key delta 0.0608, max translation delta 0.001 per axis, which stays inside the printed `%.3f` rounding.
