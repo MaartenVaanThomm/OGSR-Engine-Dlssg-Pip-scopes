@@ -104,6 +104,53 @@ Validates:
   excluded from the tolerance probe only, never from the exact pair compare
   over the whole frame) fails, and at least one sky pixel must be checked
   across the whole run. Without --atmosphere the run is unchanged.
+- --rigid (pair-only; implies --atmosphere and therefore --foliage/--surface/
+  --require-lod/--require-issue): N6 M1 rigid mode. Each log must carry exactly
+  one ordered LEVELRIGID <dev> <main|pip> <total> <selected> <multi> <other>
+  <historyCount> <digest16> and exactly one ordered LEVELRIGIDKEY <dev>
+  <main|pip> <selected> <hash16> row per LEVELIVE view row in the same
+  (dev, view) order, and the R4 control log must additionally carry exactly
+  one ordered LEVELRIGIDISSUE row per view row (none in the native log).
+  total must equal selected+multi+other, selected must not exceed the view's
+  draws (checked for every view, including UINT32_MAX edge and unsampled
+  ones), historyCount must not exceed selected, and a zero selected count
+  requires the empty digest cbf29ce484222325 for both the LEVELRIGID digest
+  and the LEVELRIGIDKEY/LEVELRIGIDISSUE hash. LEVELRIGIDKEY must equal
+  LEVELRIGIDISSUE field-for-field for the same view in the control, and both
+  LEVELRIGID and LEVELRIGIDKEY rows must match between runs for every active
+  play key (play != UINT32_MAX). Explicit "LEVELRIGID error" /
+  "LEVELRIGIDKEY error" / "LEVELRIGIDISSUE error" lines are rejected even
+  without the flag. In this mode every sampled view also holds a <view>.rigid
+  binary receipt: concatenated little-endian uint32 words, exactly 46 per
+  draw with no header — dense ordinal from 0, object, lifetime, modelLo,
+  modelHi, child, bone, meshLo, meshHi, first, count, vertices, history(0/1),
+  generation, world[16], previous[16] float bits. The whole grammar is parsed
+  fail-closed (size cap before allocation, word alignment, whole-row
+  alignment, dense ordinals, B-contract field rules: object/child/bone
+  < 65535, lifetime > 0, model nonzero, 0 < vertices <= 65536, count > 0 and
+  a multiple of 3, history 0/1, generation equal to the view generation,
+  finite world/previous matrices, affine row-major [3,7,11,15]=0,0,0,1,
+  history=0 requires previous bitwise identical to world, no duplicate
+  (object,lifetime,model,child) per view). The recomputed FNV-1a64 over the
+  46-word rows must equal the paired LEVELRIGID digest, and the recomputed
+  FNV-1a64 over the ordered 26-word per-draw key projection (ordinal, object,
+  lifetime, modelLo, modelHi, child, bone, first, count, vertices, world[16])
+  must equal the paired LEVELRIGIDKEY hash in both logs and the
+  LEVELRIGIDISSUE hash in the control; the .rigid bytes must be identical
+  across both runs. A history=1 draw in a sampled view must match the same
+  (object,lifetime,model,child,bone,mesh) draw of the previous sampled device
+  frame of the same view, and its previous matrix must equal that draw's
+  world bit-for-bit. Across the whole run at least one high-bit (0x80000000)
+  id.raw foreground pixel, at least one moving history draw (history=1 with
+  previous != world) and at least one adjacent-frame history proof are
+  required. With --rigid, high-bit foreground ids decode their low 31 bits as
+  a rigid ordinal, must be < the view's selected rigid count, require opaque
+  alpha (byte 255) and solid depth like any foreground pixel, and are excluded
+  from the static receipt lookups; without --rigid they fail as unbound ids.
+  The report carries rigid, rigid_errors, rigid_streams and per sampled view
+  a rigid block. Without --rigid any .rigid file in a sample directory fails
+  as an extra entry and the run is otherwise unchanged.
+
 - Counts are canonical decimal uint32 and digests lowercase 16-hex FNV-1a64
   over little-endian uint32 word sequences; a zero count requires the empty
   digest cbf29ce484222325. Explicit "LEVELISSUE error" / "LEVELLOD error"
@@ -112,6 +159,7 @@ Validates:
   digests, mismatches and totals over the play span for both streams.
 
 Author — Mistral Large 4
+N6 M1 E rigid mode — Mistral Large 4
 
 """
 
@@ -149,6 +197,15 @@ EMPTY_FNV64 = f"{FNV_OFFSET:016x}"  # cbf29ce484222325
 # .trees receipts are parsed whole; refuse absurd sizes before allocating.
 TREES_MAX_BYTES = 1 << 28  # 256 MiB, far above any legitimate tree batch dump
 LOD_ST = 0xFFFFFFFF  # lod=-1 single-tree bit pattern in the .trees grammar
+# .rigid receipts: exactly 46 uint32 LE words per draw (the B receipt layout).
+RIGID_WORDS_PER_ROW = 46
+RIGID_ROW_BYTES = RIGID_WORDS_PER_ROW * 4
+RIGID_MAX_BYTES = 1 << 28  # 256 MiB, far above any legitimate rigid dump
+# High-bit id.raw foreground flag: low 31 bits decode the rigid draw ordinal.
+RIGID_ID_FLAG = 0x80000000
+RIGID_ID_MASK = 0x7FFFFFFF
+# Per-draw key-hash projection length: 10 scalar words + world[16].
+RIGID_KEY_WORDS = 26
 
 HEX8_RE = re.compile(r"^[0-9a-f]{8}$")
 HEX16_RE = re.compile(r"^[0-9a-f]{16}$")
@@ -296,6 +353,28 @@ class SkyRow:
 
 
 @dataclass
+class RigidRow:
+    dev: int
+    view: str
+    total: int
+    selected: int
+    multi: int
+    other: int
+    history: int
+    digest: str
+    lineno: int
+
+
+@dataclass
+class RigidKeyRow:
+    dev: int
+    view: str
+    selected: int
+    hash16: str
+    lineno: int
+
+
+@dataclass
 class TexBeginRow:
     native: int
     shaders: int
@@ -331,6 +410,7 @@ class ParsedRun:
     surface: bool = False
     foliage: bool = False
     atmosphere: bool = False
+    rigid: bool = False
     errors: list[str] = field(default_factory=list)
     view_rows: list[ViewRow] = field(default_factory=list)
     presents: list[PresentRow] = field(default_factory=list)
@@ -339,6 +419,9 @@ class ParsedRun:
     trees: list[TreeRow] = field(default_factory=list)
     tree_issues: list[TreeRow] = field(default_factory=list)
     skies: list[SkyRow] = field(default_factory=list)
+    rigids: list[RigidRow] = field(default_factory=list)
+    rigid_keys: list[RigidKeyRow] = field(default_factory=list)
+    rigid_issues: list[RigidKeyRow] = field(default_factory=list)
     tex_begins: list[TexBeginRow] = field(default_factory=list)
     tex_readies: list[TexReadyRow] = field(default_factory=list)
     tex_unloads: list[tuple[int, int]] = field(default_factory=list)  # (names, lineno)
@@ -509,6 +592,69 @@ def parse_sky_line(msg: str, lineno: int, run: ParsedRun) -> None:
     run.skies.append(SkyRow(dev=dev, view=parts[2], words=tuple(parts[3:]), lineno=lineno))
 
 
+def parse_rigid_line(msg: str, lineno: int, run: ParsedRun, tag: str) -> None:
+    """LEVELRIGID <dev> <main|pip> <total> <selected> <multi> <other>
+    <historyCount> <digest16> and LEVELRIGIDKEY/LEVELRIGIDISSUE <dev>
+    <main|pip> <selected> <hash16>. An explicit "<tag> error" line is rejected
+    always, even without --rigid; structural rules apply only in rigid mode."""
+    parts = msg.split()
+    if not parts or parts[0] != tag:
+        return
+    if len(parts) >= 2 and parts[1] == "error":
+        run.errors.append(f"{tag.lower()}_error_line_{lineno}:{msg}")
+        return
+    if not run.rigid:
+        return
+    if tag == "LEVELRIGID":
+        if len(parts) != 9 or parts[2] not in EXPECTED_VIEWS:
+            run.errors.append(f"malformed_levelrigid_line_{lineno}")
+            return
+        dev = parse_uint(parts[1])
+        total = parse_uint(parts[3])
+        selected = parse_uint(parts[4])
+        multi = parse_uint(parts[5])
+        other = parse_uint(parts[6])
+        history = parse_uint(parts[7])
+        digest = parts[8]
+        if (
+            dev is None
+            or total is None
+            or selected is None
+            or multi is None
+            or other is None
+            or history is None
+            or not HEX16_RE.match(digest)
+        ):
+            run.errors.append(f"malformed_levelrigid_fields_line_{lineno}")
+            return
+        run.rigids.append(
+            RigidRow(
+                dev=dev,
+                view=parts[2],
+                total=total,
+                selected=selected,
+                multi=multi,
+                other=other,
+                history=history,
+                digest=digest,
+                lineno=lineno,
+            )
+        )
+        return
+    # LEVELRIGIDKEY / LEVELRIGIDISSUE share the same 5-field layout.
+    if len(parts) != 5 or parts[2] not in EXPECTED_VIEWS:
+        run.errors.append(f"malformed_{tag.lower()}_line_{lineno}")
+        return
+    dev = parse_uint(parts[1])
+    selected = parse_uint(parts[3])
+    hash16 = parts[4]
+    if dev is None or selected is None or not HEX16_RE.match(hash16):
+        run.errors.append(f"malformed_{tag.lower()}_fields_line_{lineno}")
+        return
+    row = RigidKeyRow(dev=dev, view=parts[2], selected=selected, hash16=hash16, lineno=lineno)
+    (run.rigid_keys if tag == "LEVELRIGIDKEY" else run.rigid_issues).append(row)
+
+
 def parse_tex_line(msg: str, lineno: int, run: ParsedRun) -> None:
     """LEVELTEX begin native=<u> shaders=<u> textures=<u> aniso=<u> bias=<g>,
     LEVELTEX ready <names> <mips> <bytes>, LEVELTEX unload <names>. An explicit
@@ -640,6 +786,15 @@ def parse_log(log_path: Path, run: ParsedRun) -> None:
                 continue
             if msg.startswith("LEVELSKY"):
                 parse_sky_line(msg, lineno, run)
+                continue
+            if msg.startswith("LEVELRIGIDISSUE"):
+                parse_rigid_line(msg, lineno, run, "LEVELRIGIDISSUE")
+                continue
+            if msg.startswith("LEVELRIGIDKEY"):
+                parse_rigid_line(msg, lineno, run, "LEVELRIGIDKEY")
+                continue
+            if msg.startswith("LEVELRIGID"):
+                parse_rigid_line(msg, lineno, run, "LEVELRIGID")
                 continue
             if not msg.startswith("LEVELIVE"):
                 if R4_PRESENT_RE.match(msg):
@@ -1109,6 +1264,106 @@ def trees_digest(data: bytes) -> str:
     return fnv1a64_words([struct.unpack(f"<{len(data) // 4}I", data)])
 
 
+def _f32_bits_finite(word: int) -> bool:
+    return bool(np.isfinite(struct.unpack("<f", struct.pack("<I", word))[0]))
+
+
+def parse_rigid_binary(
+    data: bytes, generation: int, label: str, run: ParsedRun
+) -> list[tuple[int, ...]] | None:
+    """Parse the whole .rigid grammar (fail closed): concatenated little-endian
+    uint32 words, exactly 46 per draw with no header — dense ordinal from 0,
+    object, lifetime, modelLo, modelHi, child, bone, meshLo, meshHi, first,
+    count, vertices, history(0/1), generation, world[16], previous[16] float
+    bits. Enforces the B-contract structural rules that the receipt can carry:
+    dense ordinals, object/child/bone < 65535, lifetime > 0, model nonzero,
+    0 < vertices <= 65536, count > 0 and a multiple of 3, history 0/1,
+    generation equal to the view generation, finite world/previous matrices,
+    affine row-major [3,7,11,15] = 0,0,0,1, history=0 requires previous
+    bitwise identical to world, and no duplicate (object,lifetime,model,child)
+    per view. Returns the row list or None."""
+    if len(data) > RIGID_MAX_BYTES:
+        run.errors.append(f"rigid_oversize:{label}:{len(data)}")
+        return None
+    if len(data) % 4 != 0:
+        run.errors.append(f"rigid_size_not_word_aligned:{label}:{len(data)}")
+        return None
+    if len(data) % RIGID_ROW_BYTES != 0:
+        run.errors.append(f"rigid_size_not_row_aligned:{label}:{len(data)}")
+        return None
+    words = struct.unpack(f"<{len(data) // 4}I", data)
+    rows: list[tuple[int, ...]] = []
+    seen_keys: set[tuple[int, int, int, int]] = set()
+    for idx in range(len(words) // RIGID_WORDS_PER_ROW):
+        row = words[idx * RIGID_WORDS_PER_ROW:(idx + 1) * RIGID_WORDS_PER_ROW]
+        tag = f"{label}:draw{idx}"
+        if row[0] != idx:
+            run.errors.append(f"rigid_non_dense_ordinal:{tag}:{row[0]}")
+            return None
+        object_id, lifetime = row[1], row[2]
+        model = row[3] | (row[4] << 32)
+        child, bone = row[5], row[6]
+        first, count, vertices, history, gen = row[9], row[10], row[11], row[12], row[13]
+        if object_id >= 65535:
+            run.errors.append(f"rigid_object_out_of_range:{tag}:{object_id}")
+            return None
+        if lifetime == 0:
+            run.errors.append(f"rigid_zero_lifetime:{tag}")
+            return None
+        if model == 0:
+            run.errors.append(f"rigid_zero_model:{tag}")
+            return None
+        if child >= 65535 or bone >= 65535:
+            run.errors.append(f"rigid_child_bone_out_of_range:{tag}:{child},{bone}")
+            return None
+        if vertices == 0 or vertices > 65536:
+            run.errors.append(f"rigid_vertices_out_of_range:{tag}:{vertices}")
+            return None
+        if count == 0 or count % 3 != 0:
+            run.errors.append(f"rigid_count_not_positive_multiple_of_3:{tag}:{count}")
+            return None
+        if history not in (0, 1):
+            run.errors.append(f"rigid_history_not_0_or_1:{tag}:{history}")
+            return None
+        if gen != generation:
+            run.errors.append(f"rigid_generation_mismatch:{tag}:{gen}!={generation}")
+            return None
+        world, previous = row[14:30], row[30:46]
+        if not all(_f32_bits_finite(w) for w in world) or not all(
+            _f32_bits_finite(w) for w in previous
+        ):
+            run.errors.append(f"rigid_nonfinite_matrix:{tag}")
+            return None
+        # Affine row-major: entries [3,7,11] are 0.0 bits, [15] is 1.0 bits.
+        if world[3] != 0 or world[7] != 0 or world[11] != 0 or world[15] != 0x3F800000:
+            run.errors.append(f"rigid_world_not_affine:{tag}")
+            return None
+        if previous[3] != 0 or previous[7] != 0 or previous[11] != 0 or previous[15] != 0x3F800000:
+            run.errors.append(f"rigid_previous_not_affine:{tag}")
+            return None
+        if history == 0 and tuple(previous) != tuple(world):
+            run.errors.append(f"rigid_no_history_previous_differs:{tag}")
+            return None
+        key = (object_id, lifetime, model, child)
+        if key in seen_keys:
+            run.errors.append(f"rigid_duplicate_draw_key:{tag}")
+            return None
+        seen_keys.add(key)
+        rows.append(tuple(row))
+    return rows
+
+
+def rigid_key_hash(rows: list[tuple[int, ...]]) -> str:
+    """FNV-1a64 over the ordered per-call 26-word key projection of each .rigid
+    draw: ordinal, object, lifetime, modelLo, modelHi, child, bone, first,
+    count, vertices, world[16] — the LEVELRIGIDKEY/LEVELRIGIDISSUE hash input."""
+    projection = [
+        (r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[9], r[10], r[11]) + r[14:30]
+        for r in rows
+    ]
+    return fnv1a64_words(projection)
+
+
 SKY_WORD_COUNT = 17  # sky[3] fogNear fog[3] fogFar sun[3] direction[3] ambient[3]
 # Solar-rim cosine above which the numerical probe is excluded from the
 # byte tolerance (never from the exact pair compare over the whole frame).
@@ -1250,6 +1505,9 @@ def validate_sample_images(
     atmosphere: bool = False,
     sky_words: tuple[str, ...] | None = None,
     sky_total: dict[str, int] | None = None,
+    rigid: bool = False,
+    rigid_draws: int = 0,
+    rigid_total: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     meta: dict[str, Any] = {"view": view, "play": row.play, "dev": row.dev}
     expected_bytes = row.width * row.height * 4
@@ -1293,19 +1551,45 @@ def validate_sample_images(
         )
         if fg_count > 0:
             fg_ids = id_arr[fg]
-            if expected_ids.size == 0:
-                run.errors.append(f"unbound_id:{label}:{view}:count={fg_count}")
+            rigid_mask = (fg_ids >= RIGID_ID_FLAG) if rigid else np.zeros(fg_ids.shape, dtype=bool)
+            if np.any(rigid_mask):
+                # High-bit ids decode the low 31 bits as a rigid draw ordinal;
+                # with --rigid they leave the static receipt lookups entirely.
+                ords = (fg_ids[rigid_mask] & RIGID_ID_MASK).astype(np.int64)
+                if rigid_draws == 0 or int(ords.max()) >= rigid_draws:
+                    run.errors.append(
+                        f"rigid_id_ordinal_out_of_range:{label}:{view}:"
+                        f"max={int(ords.max())}:draws={rigid_draws}"
+                    )
+                if rigid_total is not None:
+                    rigid_total["pixels"] += int(np.count_nonzero(rigid_mask))
+                meta["rigid_foreground_pixels"] = int(np.count_nonzero(rigid_mask))
+            static_ids = fg_ids[~rigid_mask]
+            if static_ids.size == 0:
+                if expected_ids.size == 0 and static_ids.size == 0 and not np.any(rigid_mask):
+                    run.errors.append(f"unbound_id:{label}:{view}:count={fg_count}")
             else:
-                pos = np.searchsorted(expected_ids, fg_ids)
+                pos = np.searchsorted(expected_ids, static_ids)
                 in_bounds = pos < expected_ids.size
-                matched = np.zeros(fg_ids.shape, dtype=bool)
-                matched[in_bounds] = expected_ids[pos[in_bounds]] == fg_ids[in_bounds]
+                matched = np.zeros(static_ids.shape, dtype=bool)
+                matched[in_bounds] = expected_ids[pos[in_bounds]] == static_ids[in_bounds]
                 if not np.all(matched):
                     bad = int(np.count_nonzero(~matched))
                     run.errors.append(f"unbound_id:{label}:{view}:count={bad}")
                 if "color" in raws:
                     color_u32 = np.frombuffer(raws["color"], dtype="<u4").reshape((row.height, row.width))
-                    fg_colors = color_u32[fg]
+                    all_fg_colors = color_u32[fg]
+                    if np.any(rigid_mask):
+                        # Rigid foreground pixels are shaded by the diagnostic
+                        # pass; like solids they must be opaque (alpha 255).
+                        rigid_alpha_bad = int(
+                            np.count_nonzero((all_fg_colors[rigid_mask] >> 24) != 0xFF)
+                        )
+                        if rigid_alpha_bad > 0:
+                            run.errors.append(
+                                f"rigid_alpha_not_255:{label}:{view}:pixels={rigid_alpha_bad}"
+                            )
+                    fg_colors = all_fg_colors[~rigid_mask]
                     mpos = pos[matched]
                     if surface_kinds is not None:
                         # Surface mode: no packed material RGB; foreground alpha
@@ -1424,11 +1708,14 @@ def validate_samples(
     surface: bool = False,
     foliage: bool = False,
     atmosphere: bool = False,
+    rigid: bool = False,
 ) -> list[dict[str, Any]]:
     p_kinds, o_kinds = surface_kind_maps(
         primary, other if other is not None else primary
     )
     sky_total = {"checked": 0}
+    rigid_total = {"pixels": 0, "moving": 0, "adjacent": 0}
+    rigid_sampled: dict[str, list[tuple[int, list[tuple[int, ...]]]]] = {}
     sample_reports: list[dict[str, Any]] = []
     scan_dump_root(Path(primary.dump_path), frames, "primary", primary)
     if other is not None:
@@ -1444,7 +1731,7 @@ def validate_samples(
         views: dict[str, ViewRow] = {}
         for r in rows:
             views.setdefault(r.view, r)
-        exts = SAMPLE_EXTS + (("trees",) if foliage else ())
+        exts = SAMPLE_EXTS + (("trees",) if foliage else ()) + (("rigid",) if rigid else ())
         expected = frozenset(f"{view}.{ext}" for view in views for ext in exts)
         label = f"f{play}"
         files = scan_sample_dir(Path(primary.dump_path) / f"f{play}", expected, label, primary)
@@ -1480,11 +1767,17 @@ def validate_samples(
                 srow = next(
                     (s for s in primary.skies if s.dev == row.dev and s.view == view), None
                 )
+                rrow = next(
+                    (r for r in primary.rigids if r.dev == row.dev and r.view == view), None
+                )
                 meta = validate_sample_images(files, view, row, receipts, label, primary, cache,
                                               p_kinds if surface else None,
                                               atmosphere=atmosphere,
                                               sky_words=srow.words if srow else None,
-                                              sky_total=sky_total)
+                                              sky_total=sky_total,
+                                              rigid=rigid,
+                                              rigid_draws=rrow.selected if rrow else 0,
+                                              rigid_total=rigid_total)
                 ventry.update(meta)
             # Pair comparison: byte-exact receipt and raws against the other run.
             if other is not None:
@@ -1510,10 +1803,15 @@ def validate_samples(
                     if fnv1a64_words(oreceipts) != row.digest:
                         other.errors.append(f"digest_recompute_mismatch:{olabel}")
                 if ofiles is not None and orow is not None:
+                    orow_r = next(
+                        (r for r in other.rigids if r.dev == orow.dev and r.view == view), None
+                    )
                     ometa = validate_sample_images(
                         ofiles, view, orow, oreceipts or [], olabel, other, ocache,
                         o_kinds if surface else None,
                         atmosphere=atmosphere,
+                        rigid=rigid,
+                        rigid_draws=orow_r.selected if orow_r else 0,
                     )
                     ventry["other"] = {k: ometa.get(k) for k in ("id", "color", "depth")}
                 # Byte-exact compare through the size-guarded one-read cache so
@@ -1548,6 +1846,15 @@ def validate_samples(
                     )
                     if a is not None and b is not None and a != b:
                         primary.errors.append(f"pair_trees_bytes_mismatch:f{play}/{view}")
+                if rigid:
+                    a = read_raw_once(
+                        files.get(f"{view}.rigid") if files else None, None, cache, label, primary
+                    )
+                    b = read_raw_once(
+                        ofiles.get(f"{view}.rigid") if ofiles else None, None, ocache, olabel, other
+                    )
+                    if a is not None and b is not None and a != b:
+                        primary.errors.append(f"pair_rigid_bytes_mismatch:f{play}/{view}")
             # Foliage mode: parse the whole .trees grammar and reconcile it with
             # the paired LEVELTREE row (totals and exact digest).
             if foliage and files is not None:
@@ -1594,11 +1901,108 @@ def validate_samples(
                                 "bytes": len(tdata),
                                 "sha256": hashlib.sha256(tdata).hexdigest(),
                             }
+            # Rigid mode: parse the whole .rigid grammar and reconcile it with
+            # the paired LEVELRIGID/LEVELRIGIDKEY rows (counts, both digests).
+            if rigid and files is not None:
+                rdata = read_raw_once(files.get(f"{view}.rigid"), None, cache, label, primary)
+                if rdata is not None:
+                    rrows = parse_rigid_binary(rdata, row.generation, label, primary)
+                    if rrows is not None:
+                        rigid_sampled.setdefault(view, []).append((row.dev, rrows))
+                        rrow = next(
+                            (r for r in primary.rigids if r.dev == row.dev and r.view == view),
+                            None,
+                        )
+                        krow = next(
+                            (k for k in primary.rigid_keys if k.dev == row.dev and k.view == view),
+                            None,
+                        )
+                        if rrow is None:
+                            primary.errors.append(
+                                f"levelrigid_missing_for_sampled_view:{label}:{view}:dev{row.dev}"
+                            )
+                        else:
+                            rdigest = fnv1a64_words(rrows)
+                            khash = rigid_key_hash(rrows)
+                            history = sum(1 for r in rrows if r[12] == 1)
+                            if len(rrows) != rrow.selected:
+                                primary.errors.append(
+                                    f"levelrigid_selected_mismatch:{label}:{view}:"
+                                    f"{len(rrows)}!={rrow.selected}"
+                                )
+                            if history != rrow.history:
+                                primary.errors.append(
+                                    f"levelrigid_history_mismatch:{label}:{view}:"
+                                    f"{history}!={rrow.history}"
+                                )
+                            if rdigest != rrow.digest:
+                                primary.errors.append(
+                                    f"levelrigid_digest_mismatch:{label}:{view}:"
+                                    f"{rdigest}!={rrow.digest}"
+                                )
+                            if krow is None:
+                                primary.errors.append(
+                                    f"levelrigidkey_missing_for_sampled_view:{label}:{view}:dev{row.dev}"
+                                )
+                            else:
+                                if krow.selected != len(rrows):
+                                    primary.errors.append(
+                                        f"levelrigidkey_selected_mismatch:{label}:{view}:"
+                                        f"{krow.selected}!={len(rrows)}"
+                                    )
+                                if khash != krow.hash16:
+                                    primary.errors.append(
+                                        f"levelrigidkey_hash_mismatch:{label}:{view}:"
+                                        f"{khash}!={krow.hash16}"
+                                    )
+                            ventry["rigid"] = {
+                                "draws": len(rrows),
+                                "history": history,
+                                "digest": rrow.digest,
+                                "recomputed": rdigest,
+                                "key_hash": khash,
+                                "bytes": len(rdata),
+                                "sha256": hashlib.sha256(rdata).hexdigest(),
+                            }
         sample_reports.append(entry)
     if atmosphere and sky_total["checked"] == 0:
         # Positive sky coverage is required across the whole route; there is
         # no minimum per individual (possibly indoor) view.
         primary.errors.append("no_sky_coverage_across_run")
+    if rigid:
+        # History proof on adjacent sampled device frames of the same view:
+        # a history=1 draw must reuse the previous sampled frame's world as
+        # its previous matrix, bit-for-bit, for the same draw key.
+        for view, entries in rigid_sampled.items():
+            entries.sort(key=lambda e: e[0])
+            for (_dev_a, rows_a), (dev_b, rows_b) in zip(entries, entries[1:]):
+                prev_world = {
+                    r[1:9]: r[14:30] for r in rows_a  # object..meshHi -> world bits
+                }
+                for r in rows_b:
+                    if r[12] != 1:
+                        continue
+                    key = r[1:9]
+                    if key in prev_world and tuple(prev_world[key]) == tuple(r[30:46]):
+                        rigid_total["adjacent"] += 1
+                    else:
+                        primary.errors.append(
+                            f"rigid_history_without_adjacent_proof:f_view:{view}:dev{dev_b}:draw{r[0]}"
+                        )
+        # Run-level proofs: real rigid foreground, moving history, adjacent proof.
+        if rigid_total["pixels"] == 0:
+            primary.errors.append("no_rigid_foreground_across_run")
+        moving = sum(
+            1
+            for entries in rigid_sampled.values()
+            for _, rows in entries
+            for r in rows
+            if r[12] == 1 and tuple(r[14:30]) != tuple(r[30:46])
+        )
+        if moving == 0:
+            primary.errors.append("no_moving_history_across_run")
+        if rigid_total["adjacent"] == 0:
+            primary.errors.append("no_adjacent_history_proof_across_run")
     return sample_reports
 
 
@@ -1934,6 +2338,122 @@ def foliage_stream_stats(primary: ParsedRun, other: ParsedRun | None) -> dict[st
     return streams
 
 
+def validate_rigid(primary: ParsedRun, other: ParsedRun) -> list[str]:
+    """--rigid pair validation: one ordered LEVELRIGID and LEVELRIGIDKEY per
+    view row in each log, LEVELRIGIDISSUE in the R4 control only, sum and
+    edge same-run checks, key=issue in the control, and exact pair equality
+    of LEVELRIGID/LEVELRIGIDKEY rows for every active play key."""
+    errors: list[str] = []
+
+    def add(stream: str, code: str, detail: str, view: str = "") -> None:
+        errors.append(f"{code}:{detail}" if detail else code)
+
+    # LEVELRIGIDISSUE belongs to the R4 control stream only.
+    for r in primary.rigid_issues:
+        add("primary", "levelrigidissue_not_allowed_in_native",
+            f"line_{r.lineno}:dev{r.dev}_{r.view}", r.view)
+
+    for stream, run in (("primary", primary), ("other", other)):
+        vseq = [(r.dev, r.view) for r in run.view_rows]
+        _check_row_seq(stream, "levelrigid", vseq,
+                       [(r.dev, r.view) for r in run.rigids], add)
+        _check_row_seq(stream, "levelrigidkey", vseq,
+                       [(r.dev, r.view) for r in run.rigid_keys], add)
+
+        # Same-run edge checks for every view row, including UINT32_MAX edge
+        # frames and unsampled views: total = selected+multi+other, selected
+        # and history bounded by the view, key selected matches, and zero
+        # selected requires the empty digest for both rows.
+        for vrow, rrow, krow in zip(run.view_rows, run.rigids, run.rigid_keys):
+            tag = f"{stream}:dev{vrow.dev}_{vrow.view}_line{rrow.lineno}"
+            if rrow.total != rrow.selected + rrow.multi + rrow.other:
+                add(stream, "levelrigid_sum_mismatch",
+                    f"{tag}:{rrow.total}!={rrow.selected}+{rrow.multi}+{rrow.other}",
+                    vrow.view)
+            if rrow.selected > vrow.draws:
+                add(stream, "levelrigid_selected_exceeds_draws",
+                    f"{tag}:{rrow.selected}>{vrow.draws}", vrow.view)
+            if rrow.history > rrow.selected:
+                add(stream, "levelrigid_history_exceeds_selected",
+                    f"{tag}:{rrow.history}>{rrow.selected}", vrow.view)
+            if krow.selected != rrow.selected:
+                add(stream, "levelrigidkey_selected_mismatch",
+                    f"{tag}:key{krow.selected}!={rrow.selected}", vrow.view)
+            if rrow.selected == 0 and rrow.digest != EMPTY_FNV64:
+                add(stream, "levelrigid_zero_selected_digest",
+                    f"{tag}:{rrow.digest}", vrow.view)
+            if krow.selected == 0 and krow.hash16 != EMPTY_FNV64:
+                add(stream, "levelrigidkey_zero_digest",
+                    f"{stream}:dev{krow.dev}_{krow.view}_line{krow.lineno}:{krow.hash16}",
+                    vrow.view)
+
+    # Exactly one ordered LEVELRIGIDISSUE per LEVELIVE view row in the control.
+    vseq_o = [(r.dev, r.view) for r in other.view_rows]
+    _check_row_seq("other", "levelrigidissue", vseq_o,
+                   [(r.dev, r.view) for r in other.rigid_issues], add)
+
+    # key=issue: the control LEVELRIGIDISSUE must equal the control
+    # LEVELRIGIDKEY field-for-field for the same view.
+    for krow, irow in zip(other.rigid_keys, other.rigid_issues):
+        tag = f"other:dev{krow.dev}_{krow.view}_line{irow.lineno}"
+        if (irow.selected, irow.hash16) != (krow.selected, krow.hash16):
+            add("other", "levelrigidissue_mismatch",
+                f"{tag}:{irow.selected}/{irow.hash16}!={krow.selected}/{krow.hash16}",
+                krow.view)
+        if irow.selected == 0 and irow.hash16 != EMPTY_FNV64:
+            add("other", "levelrigidissue_zero_digest", f"{tag}:{irow.hash16}", krow.view)
+
+    # Exact pair equality for every active play key (play != UINT32_MAX).
+    play_of = {(r.dev, r.view): r.play for r in other.view_rows}
+    for rp, ro in zip(primary.rigids, other.rigids):
+        play = play_of.get((ro.dev, ro.view), UINT32_MAX)
+        if play == UINT32_MAX:
+            continue
+        if (rp.total, rp.selected, rp.multi, rp.other, rp.history, rp.digest) != (
+            ro.total, ro.selected, ro.multi, ro.other, ro.history, ro.digest
+        ):
+            add("primary", "levelrigid_pair_mismatch",
+                f"play{play}_{rp.view}:dev{rp.dev}:"
+                f"{rp.total}/{rp.selected}/{rp.multi}/{rp.other}/{rp.history}/{rp.digest}"
+                f"!={ro.total}/{ro.selected}/{ro.multi}/{ro.other}/{ro.history}/{ro.digest}",
+                rp.view)
+    for kp, ko in zip(primary.rigid_keys, other.rigid_keys):
+        play = play_of.get((ko.dev, ko.view), UINT32_MAX)
+        if play == UINT32_MAX:
+            continue
+        if (kp.selected, kp.hash16) != (ko.selected, ko.hash16):
+            add("primary", "levelrigidkey_pair_mismatch",
+                f"play{play}_{kp.view}:dev{kp.dev}:"
+                f"{kp.selected}/{kp.hash16}!={ko.selected}/{ko.hash16}", kp.view)
+
+    return errors
+
+
+def rigid_stream_stats(primary: ParsedRun, other: ParsedRun | None) -> dict[str, Any]:
+    """Per-stream, per-view rigid coverage: rows, totals, history totals and
+    distinct digests/hashes."""
+    streams: dict[str, Any] = {}
+    runs = [("primary", primary)] + ([("other", other)] if other is not None else [])
+    for stream, run in runs:
+        per_view: dict[str, Any] = {}
+        for view in EXPECTED_VIEWS:
+            rigids = [r for r in run.rigids if r.view == view]
+            keys = [r for r in run.rigid_keys if r.view == view]
+            issues = [r for r in run.rigid_issues if r.view == view]
+            per_view[view] = {
+                "view_rows": sum(1 for r in run.view_rows if r.view == view),
+                "rigid_rows": len(rigids),
+                "key_rows": len(keys),
+                "issue_rows": len(issues),
+                "total_selected": sum(r.selected for r in rigids),
+                "total_history": sum(r.history for r in rigids),
+                "distinct_digests": sorted({r.digest for r in rigids}),
+                "distinct_key_hashes": sorted({r.hash16 for r in keys}),
+            }
+        streams[stream] = per_view
+    return streams
+
+
 def serialize_run(run: ParsedRun) -> dict[str, Any]:
     return {
         "log_path": run.log_path,
@@ -2021,6 +2541,40 @@ def serialize_run(run: ParsedRun) -> dict[str, Any]:
                 "lineno": r.lineno,
             }
             for r in run.skies
+        ],
+        "rigids": [
+            {
+                "dev": r.dev,
+                "view": r.view,
+                "total": r.total,
+                "selected": r.selected,
+                "multi": r.multi,
+                "other": r.other,
+                "history": r.history,
+                "digest": r.digest,
+                "lineno": r.lineno,
+            }
+            for r in run.rigids
+        ],
+        "rigid_keys": [
+            {
+                "dev": r.dev,
+                "view": r.view,
+                "selected": r.selected,
+                "hash16": r.hash16,
+                "lineno": r.lineno,
+            }
+            for r in run.rigid_keys
+        ],
+        "rigid_issues": [
+            {
+                "dev": r.dev,
+                "view": r.view,
+                "selected": r.selected,
+                "hash16": r.hash16,
+                "lineno": r.lineno,
+            }
+            for r in run.rigid_issues
         ],
         "tex_begins": [
             {
@@ -2118,20 +2672,29 @@ def main(argv: list[str] | None = None) -> int:
                              "words and bit-exact pair equality, requires opaque "
                              "background alpha 255, and probes sampled sky pixels "
                              "against an independent double-precision oracle")
+    parser.add_argument("--rigid", action="store_true",
+                        help="Pair-only N6 M1 rigid mode; implies --atmosphere (and "
+                             "thus --foliage/--surface/--require-lod/--require-issue), "
+                             "validates ordered LEVELRIGID/LEVELRIGIDKEY rows in both "
+                             "logs, LEVELRIGIDISSUE in the control only, and the "
+                             "binary <view>.rigid receipts (46 LE words per draw) in "
+                             "sampled views, including both FNV recomputations, "
+                             "adjacent-frame history proofs and high-bit rigid ids")
     parser.add_argument("--output", default=None, help="Path to write JSON report")
     args = parser.parse_args(argv)
 
     if (args.other_log is None) != (args.other_dump is None):
         print("Error: --other-log and --other-dump must be provided together", file=sys.stderr)
         return 2
-    atmosphere = bool(args.atmosphere)
+    rigid = bool(args.rigid)
+    atmosphere = bool(args.atmosphere) or rigid
     foliage = bool(args.foliage) or atmosphere
     surface = bool(args.surface) or foliage
     require_lod = bool(args.require_lod) or surface
     require_issue = bool(args.require_issue) or require_lod
     if require_issue and (args.other_log is None or args.other_dump is None):
-        print("Error: --require-issue/--require-lod/--surface/--foliage/--atmosphere are "
-              "pair-only and require --other-log and --other-dump", file=sys.stderr)
+        print("Error: --require-issue/--require-lod/--surface/--foliage/--atmosphere/--rigid "
+              "are pair-only and require --other-log and --other-dump", file=sys.stderr)
         return 2
     try:
         frames = parse_frames_arg(args.frames)
@@ -2144,7 +2707,8 @@ def main(argv: list[str] | None = None) -> int:
 
     primary = ParsedRun(log_path=args.log, dump_path=args.dump, expect_present=True,
                         require_issue=require_issue, require_lod=require_lod,
-                        surface=surface, foliage=foliage, atmosphere=atmosphere)
+                        surface=surface, foliage=foliage, atmosphere=atmosphere,
+                        rigid=rigid)
     parse_log(Path(args.log), primary)
     validate_run(primary, frames, args.last)
 
@@ -2154,12 +2718,14 @@ def main(argv: list[str] | None = None) -> int:
     surface_errors: list[str] = []
     foliage_errors: list[str] = []
     atmosphere_errors: list[str] = []
+    rigid_errors: list[str] = []
     mismatch_counts: dict[tuple[str, str], int] = {}
     if args.other_log is not None and args.other_dump is not None:
         # The R4 control log carries view rows only; any LEVELIVE present is rejected.
         other = ParsedRun(log_path=args.other_log, dump_path=args.other_dump, expect_present=False,
                           require_issue=require_issue, require_lod=require_lod,
-                          surface=surface, foliage=foliage, atmosphere=atmosphere)
+                          surface=surface, foliage=foliage, atmosphere=atmosphere,
+                          rigid=rigid)
         parse_log(Path(args.other_log), other)
         validate_run(other, frames, args.last)
         pair_errors = compare_runs(primary, other)
@@ -2172,9 +2738,11 @@ def main(argv: list[str] | None = None) -> int:
             foliage_errors = validate_foliage(primary, other)
         if atmosphere:
             atmosphere_errors = validate_atmosphere(primary, other)
+        if rigid:
+            rigid_errors = validate_rigid(primary, other)
 
     samples = validate_samples(frames, primary, other, surface=surface, foliage=foliage,
-                               atmosphere=atmosphere)
+                               atmosphere=atmosphere, rigid=rigid)
 
     all_errors = list(primary.errors)
     if other is not None:
@@ -2184,6 +2752,7 @@ def main(argv: list[str] | None = None) -> int:
     all_errors.extend(surface_errors)
     all_errors.extend(foliage_errors)
     all_errors.extend(atmosphere_errors)
+    all_errors.extend(rigid_errors)
 
     report: dict[str, Any] = {
         "ok": len(all_errors) == 0,
@@ -2194,12 +2763,14 @@ def main(argv: list[str] | None = None) -> int:
         "surface": surface,
         "foliage": foliage,
         "atmosphere": atmosphere,
+        "rigid": rigid,
         "primary": serialize_run(primary),
         "samples": samples,
         "pair_errors": pair_errors,
         "surface_errors": surface_errors,
         "foliage_errors": foliage_errors,
         "atmosphere_errors": atmosphere_errors,
+        "rigid_errors": rigid_errors,
         "issue_lod": {
             "require_issue": require_issue,
             "require_lod": require_lod,
@@ -2207,6 +2778,7 @@ def main(argv: list[str] | None = None) -> int:
         },
         "foliage_streams": foliage_stream_stats(primary, other) if foliage else None,
         "atmosphere_streams": atmosphere_stream_stats(primary, other) if atmosphere else None,
+        "rigid_streams": rigid_stream_stats(primary, other) if rigid else None,
     }
     if other is not None:
         report["other"] = serialize_run(other)

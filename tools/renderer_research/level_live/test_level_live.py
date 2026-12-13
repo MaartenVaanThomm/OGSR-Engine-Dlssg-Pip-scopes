@@ -2019,5 +2019,401 @@ class LevelLiveTests(unittest.TestCase):
             self.assertTrue(any("no_sky_coverage_across_run" in e for e in report["errors"]))
 
 
+    # ---- N6 M1: --rigid mode ----
+
+    def rigid_rows_for(self, play: int, view: str, gen: int = 7,
+                       stale_history: bool = False) -> list[list[int]]:
+        """Synthetic 46-word .rigid rows: dense ordinals, valid B fields,
+        affine identity matrices. Main views at sampled play 3 carry
+        history=1 with previous equal to play 1's world (adjacent proof) and
+        a moved world (moving history); stale_history breaks the proof by
+        making previous equal the moved world instead."""
+        n = 2 if view == "main" else 1
+        rows = []
+        for i in range(n):
+            world = np.eye(4, dtype=np.float32)
+            prev = np.eye(4, dtype=np.float32)
+            history = 0
+            if play == 3 and view == "main":
+                history = 1
+                world[3, 0] = 1.0  # moved since play 1 (index 12, affine-safe)
+                if stale_history:
+                    prev = world.copy()  # not play 1's world: no proof
+            words = [i, 10 + i, 100 + i, 0xABCD + i, 0x1234, 0, 0,
+                     0xF00D + i, 0, 0, 6, 8, history, gen]
+            words += [struct.unpack("<I", struct.pack("<f", float(x)))[0]
+                      for x in world.ravel()]
+            words += [struct.unpack("<I", struct.pack("<f", float(x)))[0]
+                      for x in prev.ravel()]
+            rows.append(words)
+        return rows
+
+    def rigid_bytes(self, rows: list[list[int]]) -> bytes:
+        words = [w for r in rows for w in r]
+        return struct.pack(f"<{len(words)}I", *words)
+
+    def rigid_log_lines(self, dev: int, view: str, rows: list[list[int]],
+                        issue: bool) -> list[str]:
+        tuples = [tuple(r) for r in rows]
+        selected = len(tuples)
+        history = sum(1 for r in tuples if r[12] == 1)
+        digest = level_live.fnv1a64_words(tuples)
+        khash = level_live.rigid_key_hash(tuples)
+        lines = [f"LEVELRIGID {dev} {view} {selected + 2} {selected} 1 1 {history} {digest}",
+                 f"LEVELRIGIDKEY {dev} {view} {selected} {khash}"]
+        if issue:
+            lines.append(f"LEVELRIGIDISSUE {dev} {view} {selected} {khash}")
+        return lines
+
+    def write_rigid_sample(self, dump_root: Path, play: int, view: str,
+                           w: int, h: int, draws: list[tuple[int, ...]],
+                           vp: np.ndarray, rigid_ordinal: int = 0,
+                           rigid_alpha: int = 255, no_rigid: bool = False) -> None:
+        """Sky-background sample (rigid implies atmosphere) with one static
+        foreground pixel at (1, 1) and one high-bit rigid pixel at (0, 0)."""
+        d = dump_root / f"f{play}"
+        issued = "".join(" ".join(str(v) for v in row) + "\n" for row in draws)
+        (d / f"{view}.issued").write_bytes(issued.encode("ascii"))
+        vals = level_live.sky_words_to_f32(tuple(self.sky_words()))
+        id_arr = np.zeros((h, w), dtype="<u4")
+        color_arr = np.zeros((h, w), dtype="<u4")
+        depth_arr = np.ones((h, w), dtype="<f4")
+        for y in range(h):
+            for x in range(w):
+                r, g, b, _a, _c = level_live.sky_pixel_rgba(vp, vals, x, y, w, h)
+                color_arr[y, x] = np.uint32(r | (g << 8) | (b << 16) | (255 << 24))
+        if draws:
+            id_arr[1, 1] = np.uint32(draws[0][1] + 1)
+            kind = self.SURFACE_KINDS.get(draws[0][2], 1)
+            rgb = (255, 0, 255) if kind == 0 else (7, 8, 9)
+            color_arr[1, 1] = np.uint32(rgb[0] | (rgb[1] << 8) | (rgb[2] << 16) | (255 << 24))
+            depth_arr[1, 1] = np.float32(0.5)
+        if not no_rigid:
+            # (0, 1), not (0, 0): the (0, 0) grid point must stay sky so the
+            # atmosphere oracle keeps coverage across the run.
+            id_arr[0, 1] = np.uint32(0x80000000 | rigid_ordinal)
+            color_arr[0, 1] = np.uint32(9 | (8 << 8) | (7 << 16) | (rigid_alpha << 24))
+            depth_arr[0, 1] = np.float32(0.25)
+        (d / f"{view}.id.raw").write_bytes(id_arr.tobytes())
+        (d / f"{view}.color.raw").write_bytes(color_arr.tobytes())
+        (d / f"{view}.depth.raw").write_bytes(depth_arr.tobytes())
+
+    def build_rigid_pair(self, root: Path, stale_history: bool = False,
+                         no_rigid_pixels: bool = False):
+        """Atmosphere pair plus ordered LEVELRIGID/LEVELRIGIDKEY rows per view
+        in both logs, LEVELRIGIDISSUE rows in the control, <view>.rigid
+        receipts in the sampled views of both dumps, and one high-bit rigid
+        pixel per sampled view."""
+        log, dump, olog, odump = self.build_atmosphere_pair(root)
+        for lg, dm, issue in ((log, dump, False), (olog, odump, True)):
+            lines = lg.read_text(encoding="utf-8").splitlines()
+            extra = []
+            for dev, view, _, _ in view_rows_from_log(lg):
+                play = dev - 100
+                rows = self.rigid_rows_for(play, view, stale_history=stale_history)
+                extra.extend(self.rigid_log_lines(dev, view, rows, issue))
+                if play in (1, 3):
+                    (dm / f"f{play}" / f"{view}.rigid").write_bytes(self.rigid_bytes(rows))
+            lg.write_text("\n".join(lines + extra) + "\n", encoding="utf-8")
+        for dm in (dump, odump):
+            for dev, view, _, _ in view_rows_from_log(log):
+                play = dev - 100
+                if play not in (1, 3):
+                    continue
+                draws = (self.surface_draws(2 + (play % 2)) if view == "main"
+                         else self.surface_draws(1))
+                vp = vp_for(play + 1000) if view == "pip" else vp_for(play)
+                self.write_rigid_sample(dm, play, view, 4, 4, draws, vp,
+                                        no_rigid=no_rigid_pixels)
+        return log, dump, olog, odump
+
+    def run_rigid(self, root, log, dump, olog, odump, *extra):
+        out = root / "rr.json"
+        return self.run_cli_json("--log", str(log), "--dump", str(dump),
+                                 "--other-log", str(olog), "--other-dump", str(odump),
+                                 "--frames", "1,3", "--last", "4",
+                                 "--output", str(out), "--rigid", *extra)
+
+    def test_rigid_positive(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_rigid_pair(root)
+            rc, report = self.run_rigid(root, log, dump, olog, odump)
+            self.assertEqual(rc, 0, report["errors"])
+            self.assertTrue(report["rigid"])
+            self.assertTrue(report["atmosphere"] and report["foliage"] and report["surface"])
+            self.assertEqual(len(report["primary"]["rigids"]), 6)
+            self.assertEqual(len(report["primary"]["rigid_keys"]), 6)
+            self.assertEqual(len(report["primary"]["rigid_issues"]), 0)
+            self.assertEqual(len(report["other"]["rigid_issues"]), 6)
+            self.assertEqual(report["rigid_streams"]["primary"]["main"]["total_selected"], 10)
+            self.assertEqual(report["rigid_streams"]["primary"]["main"]["total_history"], 2)
+            play1 = next(s for s in report["samples"] if s["play"] == 1)
+            rigid = play1["views"]["main"]["rigid"]
+            self.assertEqual(rigid["draws"], 2)
+            self.assertEqual(rigid["history"], 0)
+            self.assertEqual(rigid["digest"], rigid["recomputed"])
+            self.assertEqual(play1["views"]["main"]["rigid_foreground_pixels"], 1)
+            play3 = next(s for s in report["samples"] if s["play"] == 3)
+            self.assertEqual(play3["views"]["main"]["rigid"]["history"], 2)
+
+    def test_rigid_requires_pair(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, _, _ = self.build_rigid_pair(root)
+            rc = self.run_cli("--log", str(log), "--dump", str(dump),
+                              "--frames", "1,3", "--rigid")
+            self.assertEqual(rc, 2)
+
+    def test_rigid_implies_atmosphere_and_gates(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_rigid_pair(root)
+            # Strip the LEVELSKY rows: --rigid implies --atmosphere, so the sky
+            # gate must fire too.
+            for p in (log, olog):
+                p.write_text("\n".join(
+                    l for l in p.read_text().splitlines()
+                    if not l.startswith("LEVELSKY")) + "\n")
+            rc, report = self.run_rigid(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(report["rigid"] and report["atmosphere"])
+            self.assertTrue(any("levelsky_missing" in e for e in report["errors"]))
+
+    def test_rigid_missing_row_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_rigid_pair(root)
+            lines = log.read_text(encoding="utf-8").splitlines()
+            victim = next(l for l in lines if l.startswith("LEVELRIGID "))
+            log.write_text("\n".join(l for l in lines if l != victim) + "\n")
+            rc, report = self.run_rigid(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelrigid_missing" in e for e in report["errors"]))
+
+    def test_rigidissue_in_native_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_rigid_pair(root)
+            k = next(l for l in log.read_text().splitlines() if l.startswith("LEVELRIGIDKEY "))
+            log.write_text(log.read_text() + k.replace("LEVELRIGIDKEY", "LEVELRIGIDISSUE") + "\n")
+            rc, report = self.run_rigid(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelrigidissue_not_allowed_in_native" in e
+                                for e in report["errors"]))
+
+    def test_rigid_sum_mismatch_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_rigid_pair(root)
+            lines = log.read_text(encoding="utf-8").splitlines()
+            idx = next(i for i, l in enumerate(lines) if l.startswith("LEVELRIGID "))
+            parts = lines[idx].split()
+            parts[3] = str(int(parts[3]) + 5)  # total != selected+multi+other
+            lines[idx] = " ".join(parts)
+            log.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_rigid(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelrigid_sum_mismatch" in e for e in report["errors"]))
+
+    def test_rigid_key_issue_mismatch_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_rigid_pair(root)
+            lines = olog.read_text(encoding="utf-8").splitlines()
+            idx = next(i for i, l in enumerate(lines) if l.startswith("LEVELRIGIDISSUE "))
+            parts = lines[idx].split()
+            parts[4] = "0" * 16
+            lines[idx] = " ".join(parts)
+            olog.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_rigid(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelrigidissue_mismatch" in e for e in report["errors"]))
+
+    def test_rigid_pair_mismatch_active_play_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_rigid_pair(root)
+            lines = olog.read_text(encoding="utf-8").splitlines()
+            idx = next(i for i, l in enumerate(lines)
+                       if l.startswith("LEVELRIGID ") and l.split()[1] == "101")
+            parts = lines[idx].split()
+            parts[8] = "0" * 16  # digest differs from the native row for play 1
+            lines[idx] = " ".join(parts)
+            olog.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_rigid(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelrigid_pair_mismatch" in e for e in report["errors"]))
+
+    def test_rigid_matching_wrong_receipt_fails(self):
+        """Both dumps carry the same corrupted .rigid (pair bytes agree), but
+        the recomputed 46-word and 26-word FNV hashes no longer match the log
+        rows, so the receipt itself is rejected."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_rigid_pair(root)
+            for dm in (dump, odump):
+                p = dm / "f1" / "main.rigid"
+                data = bytearray(p.read_bytes())
+                data[9 * 4] ^= 0x01  # first of draw 0: structurally valid, both hashes change
+                p.write_bytes(bytes(data))
+            rc, report = self.run_rigid(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelrigid_digest_mismatch" in e for e in report["errors"]))
+            self.assertTrue(any("levelrigidkey_hash_mismatch" in e for e in report["errors"]))
+            self.assertFalse(any("pair_rigid_bytes_mismatch" in e for e in report["errors"]))
+
+    def test_rigid_stale_history_fails(self):
+        """history=1 whose previous matrix is not the previous sampled frame's
+        world: no adjacent proof and no moving history."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_rigid_pair(root, stale_history=True)
+            rc, report = self.run_rigid(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("rigid_history_without_adjacent_proof" in e
+                                for e in report["errors"]))
+            self.assertTrue(any("no_moving_history_across_run" in e
+                                for e in report["errors"]))
+
+    def test_rigid_invalid_pixel_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_rigid_pair(root)
+            draws = self.surface_draws(3)
+            self.write_rigid_sample(dump, 1, "main", 4, 4, draws, vp_for(1),
+                                    rigid_ordinal=99)  # >= 2 selected rigid draws
+            self.write_rigid_sample(odump, 1, "main", 4, 4, draws, vp_for(1),
+                                    rigid_ordinal=99)
+            rc, report = self.run_rigid(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("rigid_id_ordinal_out_of_range" in e
+                                for e in report["errors"]))
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_rigid_pair(root)
+            draws = self.surface_draws(3)
+            self.write_rigid_sample(dump, 1, "main", 4, 4, draws, vp_for(1),
+                                    rigid_alpha=0)  # not opaque
+            self.write_rigid_sample(odump, 1, "main", 4, 4, draws, vp_for(1),
+                                    rigid_alpha=0)
+            rc, report = self.run_rigid(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("rigid_alpha_not_255" in e for e in report["errors"]))
+
+    def test_rigid_no_foreground_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_rigid_pair(root, no_rigid_pixels=True)
+            rc, report = self.run_rigid(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("no_rigid_foreground_across_run" in e
+                                for e in report["errors"]))
+
+    def test_rigid_error_lines_fail_without_flag(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 2), (0,))
+            log.write_text(log.read_text()
+                           + "LEVELRIGID error boom\n"
+                           + "LEVELRIGIDKEY error boom\n"
+                           + "LEVELRIGIDISSUE error boom\n")
+            out = root / "r.json"
+            rc, report = self.run_cli_json("--log", str(log), "--dump", str(dump),
+                                           "--frames", "0", "--output", str(out))
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelrigid_error_line" in e for e in report["errors"]))
+            self.assertTrue(any("levelrigidkey_error_line" in e for e in report["errors"]))
+            self.assertTrue(any("levelrigidissue_error_line" in e for e in report["errors"]))
+
+    def test_rigid_file_extra_without_flag_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_rigid_pair(root)
+            rc, report = self.run_atmosphere(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("extra_sample_files" in e for e in report["errors"]))
+
+    def test_rigid_pair_bytes_mismatch_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_rigid_pair(root)
+            p = odump / "f1" / "main.rigid"
+            data = bytearray(p.read_bytes())
+            data[-1] ^= 0xFF
+            p.write_bytes(bytes(data))
+            rc, report = self.run_rigid(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("pair_rigid_bytes_mismatch" in e for e in report["errors"]))
+
+    def test_parse_rigid_binary_fail_closed(self):
+        good = self.rigid_rows_for(1, "main")
+        good_bytes = self.rigid_bytes(good)
+
+        class FakeRun:
+            errors: list[str] = []
+
+        def parse(data, gen=7):
+            run = FakeRun()
+            run.errors = []
+            rows = level_live.parse_rigid_binary(data, gen, "t", run)
+            return rows, run.errors
+
+        rows, errs = parse(good_bytes)
+        self.assertIsNotNone(rows)
+        self.assertEqual(errs, [])
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0][0], 0)
+        self.assertEqual(rows[1][0], 1)
+
+        def corrupt(word_idx, value):
+            bad = list(struct.unpack(f"<{len(good_bytes)//4}I", good_bytes))
+            bad[word_idx] = value
+            return struct.pack(f"<{len(bad)}I", *bad)
+
+        # Size not word aligned / not row aligned.
+        _, errs = parse(good_bytes + b"\x01")
+        self.assertTrue(any("rigid_size_not_word_aligned" in e for e in errs))
+        _, errs = parse(good_bytes[:-4])
+        self.assertTrue(any("rigid_size_not_row_aligned" in e for e in errs))
+        # Non-dense ordinal.
+        _, errs = parse(corrupt(46, 5))
+        self.assertTrue(any("rigid_non_dense_ordinal" in e for e in errs))
+        # Zero lifetime / zero model / count not a multiple of 3 / bad history.
+        _, errs = parse(corrupt(2, 0))
+        self.assertTrue(any("rigid_zero_lifetime" in e for e in errs))
+        bad = list(struct.unpack(f"<{len(good_bytes)//4}I", good_bytes))
+        bad[3] = 0  # modelLo := 0
+        bad[4] = 0  # modelHi := 0 -> model == 0
+        _, errs = parse(struct.pack(f"<{len(bad)}I", *bad))
+        self.assertTrue(any("rigid_zero_model" in e for e in errs))
+        _, errs = parse(corrupt(10, 4))
+        self.assertTrue(any("rigid_count_not_positive" in e for e in errs))
+        _, errs = parse(corrupt(12, 2))
+        self.assertTrue(any("rigid_history_not_0_or_1" in e for e in errs))
+        # Generation mismatch.
+        _, errs = parse(good_bytes, gen=8)
+        self.assertTrue(any("rigid_generation_mismatch" in e for e in errs))
+        # Non-finite and non-affine world.
+        _, errs = parse(corrupt(14, 0x7FC00000))
+        self.assertTrue(any("rigid_nonfinite_matrix" in e for e in errs))
+        _, errs = parse(corrupt(14 + 15, 0x3F800001))
+        self.assertTrue(any("rigid_world_not_affine" in e for e in errs))
+        # history=0 with previous != world.
+        _, errs = parse(corrupt(30, 0x3F800001))
+        self.assertTrue(any("rigid_no_history_previous_differs" in e for e in errs))
+        # Duplicate (object,lifetime,model,child) key in draw 1.
+        bad = list(struct.unpack(f"<{len(good_bytes)//4}I", good_bytes))
+        bad[46 + 1] = 10      # draw 1 object := draw 0 object
+        bad[46 + 2] = 100     # draw 1 lifetime := draw 0 lifetime
+        bad[46 + 3] = 0xABCD  # draw 1 modelLo := draw 0 modelLo
+        _, errs = parse(struct.pack(f"<{len(bad)}I", *bad))
+        self.assertTrue(any("rigid_duplicate_draw_key" in e for e in errs))
+        # Empty file is a valid zero-draw receipt.
+        rows, errs = parse(b"")
+        self.assertEqual(rows, [])
+        self.assertEqual(errs, [])
+
+
 if __name__ == "__main__":
     unittest.main()
