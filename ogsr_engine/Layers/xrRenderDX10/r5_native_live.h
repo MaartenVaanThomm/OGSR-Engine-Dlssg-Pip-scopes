@@ -25,6 +25,7 @@
 #include "r5_native_frames.h"
 #include "r5_native_level.h"
 #include "r5_native_pipeline.h"
+#include "r5_native_surface.h"
 
 namespace r5::native
 {
@@ -240,6 +241,7 @@ public:
         pso_ = nullptr;
         vs_.Reset();
         ps_.Reset();
+        surface_.reset();
         brokenHr_ = S_OK;
         latestValid_ = false;
         latest_ = r5::LevelLivePresent{};
@@ -346,21 +348,35 @@ private:
     HRESULT recordFrame(ID3D12Device* device, ID3D12GraphicsCommandList* list,
         FrameArena* arena, unsigned slotIndex)
     {
-        HRESULT hr = ensurePipeline(device);
-        if (FAILED(hr))
-            return hr;
+        const bool surface = level_surface::instance().ready;
+        HRESULT hr = S_OK;
+        if (surface)
+        {
+            hr = surface_.prepare(device, list);
+            if (FAILED(hr))
+                return hr;
+        }
+        else
+        {
+            hr = ensurePipeline(device);
+            if (FAILED(hr))
+                return hr;
+        }
         hr = ensureTargets(device, slotIndex);
         if (FAILED(hr))
             return hr;
 
         Slot& slot = slots_[slotIndex];
-        list->SetGraphicsRootSignature(cache_->root());
-        list->SetPipelineState(pso_);
+        if (!surface)
+        {
+            list->SetGraphicsRootSignature(cache_->root());
+            list->SetPipelineState(pso_);
+        }
         list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         for (const level_view::View& view : active_)
         {
             const std::size_t targetIndex = view.pip ? 1 : 0;
-            hr = recordView(list, arena, view, slot, targetIndex);
+            hr = recordView(list, arena, view, slot, targetIndex, surface);
             if (FAILED(hr))
                 return hr;
         }
@@ -647,7 +663,8 @@ private:
     }
 
     HRESULT recordView(ID3D12GraphicsCommandList* list, FrameArena* arena,
-        const level_view::View& view, Slot& slot, std::size_t targetIndex)
+        const level_view::View& view, Slot& slot, std::size_t targetIndex,
+        bool surface)
     {
         Target& target = slot.targets[targetIndex];
         D3D12_CPU_DESCRIPTOR_HANDLE rtv = offset(
@@ -701,16 +718,25 @@ private:
                 return E_INVALIDARG;
             }
 
-            Constants constants{};
-            std::memcpy(constants.viewProjection, view.viewProjection,
-                sizeof constants.viewProjection);
-            constants.visual = draw.visual;
-            constants.material = draw.material;
-            UploadSlice upload{};
-            hr = arena->constants(&constants, sizeof constants, upload);
-            if (FAILED(hr))
-                return hr;
-            list->SetGraphicsRootConstantBufferView(0, upload.gpu);
+            if (surface)
+            {
+                hr = surface_.bind(list, arena, view, draw);
+                if (FAILED(hr))
+                    return hr;
+            }
+            else
+            {
+                Constants constants{};
+                std::memcpy(constants.viewProjection, view.viewProjection,
+                    sizeof constants.viewProjection);
+                constants.visual = draw.visual;
+                constants.material = draw.material;
+                UploadSlice upload{};
+                hr = arena->constants(&constants, sizeof constants, upload);
+                if (FAILED(hr))
+                    return hr;
+                list->SetGraphicsRootConstantBufferView(0, upload.gpu);
+            }
             D3D12_VERTEX_BUFFER_VIEW vb{};
             vb.BufferLocation = vertex->GetGPUVirtualAddress();
             vb.SizeInBytes = static_cast<UINT>(vertexBytes);
@@ -1165,6 +1191,7 @@ private:
     std::unique_ptr<PipelineCache> cache_;
     Microsoft::WRL::ComPtr<ID3DBlob> vs_;
     Microsoft::WRL::ComPtr<ID3DBlob> ps_;
+    LevelSurface surface_;
     ID3D12PipelineState* pso_ = nullptr;
     unsigned recordingSlot_ = kNativeFrameSlots;
     bool recording_ = false;
