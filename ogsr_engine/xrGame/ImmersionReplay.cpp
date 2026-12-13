@@ -78,7 +78,7 @@ struct RouteState
     bool valid{};
     bool pip{};
     bool zoomed{};
-    unsigned sector{};
+    long long sector{-1};
     Fvector cam{};
     std::string weather;
 };
@@ -556,7 +556,9 @@ void WriteRouteSample(Replay& run, const Frame& frame, bool pip, bool zoomed, fl
     const Fvector dir = run.actor->XFORM().k;
     const Fvector right = run.actor->XFORM().i;
     const Fvector cam = Device.vCameraPosition;
-    const unsigned sector = static_cast<unsigned>(run.actor->Sector());
+    // Renderer main-camera sector (R4 last_sector_id), -1 = the renderer has none. Never the actor's spatial sector.
+    const auto rawSector = Render ? Render->get_camera_sector_id() : IRender_Sector::INVALID_SECTOR_ID;
+    const long long sector = rawSector == IRender_Sector::INVALID_SECTOR_ID ? -1LL : static_cast<long long>(rawSector);
     auto& env = g_pGamePersistent->Environment();
     const std::string weather = env.GetWeather().c_str() ? env.GetWeather().c_str() : "";
     const std::string envId = env.CurrentEnv ? std::string{env.CurrentEnv->m_identifier.c_str() ? env.CurrentEnv->m_identifier.c_str() : ""} : "";
