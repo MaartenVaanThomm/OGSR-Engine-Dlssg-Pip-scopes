@@ -1,0 +1,155 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "inputs": "2026-12-13-n0-reference-clock.json",
+  "arguments": "args + extra_for_j per run",
+  "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+  "target_count": 78,
+  "fnv_checked": false,
+  "image_acceptance": false,
+  "reason": "Ordered shadow geometry differs inside the missing fallback subset. Compare R4CASTMISS rows in submission order, even when counts agree.",
+  "pairs": [
+    {
+      "revision": "688ac8436",
+      "exe_sha256": "54828bbfef47858fdf685f6d299e2bf4a74fdc9f37bc79fb56e96e303805d510",
+      "runs": [
+        {
+          "id": "k",
+          "log_sha256": "ea19a79ac6f82321ba7c4bddce1144f29e6df05edce75c7744b641bc6049fee6",
+          "manifest_sha256": "45ecbd6e0c9b688867e184ebc74a1bf1ef17d3f55f0f8e5b072c277bfd59ed94",
+          "modules_sha256": "8d935f87aca37448dc85cfed0902da9b5fd8bac1076f227704cc7fd896a153d8",
+          "history_250_to_251_sha256": "114a90727adeb48f84b6ca0e8d0d75cedd3ff3113210fc9f80e772a0f97c4eba",
+          "opaque": 1506,
+          "shadow": 5575,
+          "pass_draws": {
+            "80": 5945,
+            "250": 10049,
+            "251": 10056,
+            "800": 5653,
+            "1775": 3204
+          }
+        },
+        {
+          "id": "l",
+          "log_sha256": "ba49d8d4009a271da2930c3366fa7164c3f9e676bd6233018cb8d95a7513daf6",
+          "manifest_sha256": "dfc9853a8f1eda712d1727565255d92097eb4e316aaa289a14aa028941ede75e",
+          "modules_sha256": "8d935f87aca37448dc85cfed0902da9b5fd8bac1076f227704cc7fd896a153d8",
+          "history_250_to_251_sha256": "629a36830fc50a9837f9bddeb8b358fac47a213b2d2b267b427f59a1b4eebc9e",
+          "opaque": 1506,
+          "shadow": 5575,
+          "pass_draws": {
+            "80": 5939,
+            "250": 10049,
+            "251": 10056,
+            "800": 5669,
+            "1775": 3204
+          }
+        }
+      ],
+      "level_checker_match": true,
+      "missing_geometry_differences": [
+        {
+          "list": "main 2",
+          "first_changed_subset_index": 105,
+          "left": 163,
+          "right": 163,
+          "only_left": [],
+          "only_right": []
+        }
+      ],
+      "raw_identical": 5,
+      "changed_main_depth_pixels": {
+        "f80": 3022,
+        "f250": 2366,
+        "f251": 2330,
+        "f800": 6372,
+        "f1775": 0
+      },
+      "changed_main_stencil_pixels": {
+        "f80": 12,
+        "f250": 4,
+        "f251": 5,
+        "f800": 16,
+        "f1775": 0
+      }
+    },
+    {
+      "revision": "d1a12bf7a",
+      "exe_sha256": "9b693e1a5a63e822c6d88137882d57dc63579d06dea594b1023fd5946a14faf9",
+      "runs": [
+        {
+          "id": "m",
+          "log_sha256": "5f811b8a45e245ef923f22d32037837eac45892658479ce73d8f68fc1dd88f5e",
+          "manifest_sha256": "d978bd4a31715839b64e2d10d20b8f33710a80278a7cbf952727def2065f80eb",
+          "modules_sha256": "8d935f87aca37448dc85cfed0902da9b5fd8bac1076f227704cc7fd896a153d8",
+          "history_250_to_251_sha256": "f853f1ea293daca1b46813e75b8e6fa9979707de4468d8852713f76b23ac14d3",
+          "opaque": 1506,
+          "shadow": 5575,
+          "pass_draws": {
+            "80": 5939,
+            "250": 10049,
+            "251": 10056,
+            "800": 5653,
+            "1775": 3198
+          }
+        },
+        {
+          "id": "n",
+          "log_sha256": "1007be878efb069b6c8da83231ba2225cfe90d545519155c3ded4d7273bd8172",
+          "manifest_sha256": "4478736ad13da0d7fb40b0ee6e9559300e4859e0f0021d290bcefcc4bcca8d2b",
+          "modules_sha256": "8d935f87aca37448dc85cfed0902da9b5fd8bac1076f227704cc7fd896a153d8",
+          "history_250_to_251_sha256": "d33632a97c9bef9abcd845a45e4025a57963a1933660ad2f1b22a9acd54fbf66",
+          "opaque": 1506,
+          "shadow": 5577,
+          "pass_draws": {
+            "80": 5945,
+            "250": 10051,
+            "251": 10058,
+            "800": 5653,
+            "1775": 3234
+          }
+        }
+      ],
+      "level_checker_match": false,
+      "missing_geometry_differences": [
+        {
+          "list": "main 2",
+          "first_changed_subset_index": 105,
+          "left": 163,
+          "right": 165,
+          "only_left": [],
+          "only_right": [
+            [
+              4,
+              36,
+              0,
+              0,
+              744
+            ],
+            [
+              4,
+              36,
+              0,
+              0,
+              156
+            ]
+          ]
+        }
+      ],
+      "raw_identical": 5,
+      "changed_main_depth_pixels": {
+        "f80": 3010,
+        "f250": 2370,
+        "f251": 2315,
+        "f800": 6346,
+        "f1775": 0
+      },
+      "changed_main_stencil_pixels": {
+        "f80": 10,
+        "f250": 4,
+        "f251": 5,
+        "f800": 5,
+        "f1775": 0
+      }
+    }
+  ]
+}
