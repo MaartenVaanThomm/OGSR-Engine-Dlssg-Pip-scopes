@@ -9,10 +9,12 @@
 // Native yard frames never check out the compatibility texture.
 
 #include "r5_device.h"
+#include "r5_level_draw.h"
 #include "r5_level_upload.h"
 #include "r5_native_draw.h"
 #include "r5_native_frames.h"
 #include "r5_native_level.h"
+#include "r5_native_level_draw.h"
 #include "r5_native_probe.h"
 #include "r5_scene.h"
 
@@ -63,6 +65,7 @@ struct State
     // N2 level geometry: dedicated registry and arena retained independently
     // of the native frame ring and across resize drains.
     native::LevelUpload level;
+    native::LevelDiagnostic levelDraw;
     // N1m3 pipe: one tiny offscreen draw per hybrid frame sampling the
     // M2 epoch texture; one PSO cache retained across resize epochs.
     native::Draw draw;
@@ -485,7 +488,17 @@ bool levelUnload()
     hr = WaitForValue(g.fence.Get(), value, g.fenceEvent);
     if (FAILED(hr))
         return false;
+    hr = g.levelDraw.drain(g.fence->GetCompletedValue());
+    if (FAILED(hr))
+        return false;
     return SUCCEEDED(g.level.unloadIdle());
+}
+
+bool enqueueLevelView(const level_view::View& view)
+{
+    if (!g.nativeActive || !g.device12 || !g.directQueue || !g.fence)
+        return false;
+    return SUCCEEDED(g.levelDraw.enqueue(view));
 }
 
 namespace native
@@ -575,6 +588,12 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
             &nativeList, &nativeSlot, &nativeSerial);
         if (FAILED(hr))
             return hr;
+        hr = g.levelDraw.collect(g.fence->GetCompletedValue());
+        if (FAILED(hr))
+        {
+            g.native.abandon(nativeSlot);
+            return hr;
+        }
     }
 
     // The single GPU wait on this path: only when THIS index's allocator
@@ -632,6 +651,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         {
             g.draw.abandon();
             g.probe.abandon();
+            g.levelDraw.abandon();
             g.native.abandon(nativeSlot);
         }
         if (scene) g.on12->ReturnUnderlyingResource(g.surface11.Get(), 0, nullptr, nullptr);
@@ -654,6 +674,14 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         // through the probe's fresh t0 table with a per-frame b0 serial.
         hr = g.draw.beginFrame(nativeList, nativeSlot, nativeSerial,
             g.probe.arenaFor(nativeSlot), g.probe.frameTable());
+        if (FAILED(hr))
+        {
+            g.list->Close();
+            abandon();
+            return hr;
+        }
+        hr = g.levelDraw.record(
+            g.device12.Get(), nativeList, g.probe.arenaFor(nativeSlot));
         if (FAILED(hr))
         {
             g.list->Close();
@@ -730,6 +758,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         {
             g.native.poison(hr);
             g.probe.poison(hr);
+            g.levelDraw.poison(hr);
         }
         return hr;
     }
@@ -749,6 +778,17 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
             {
                 ID3D12Fence* fence = g.fence.Get();
                 g.on12->ReturnUnderlyingResource(g.surface11.Get(), 1, &g.indexFence[index], &fence);
+            }
+            return hr;
+        }
+        hr = g.levelDraw.commit(signalled);
+        if (FAILED(hr))
+        {
+            if (scene)
+            {
+                ID3D12Fence* fence = g.fence.Get();
+                g.on12->ReturnUnderlyingResource(
+                    g.surface11.Get(), 1, &g.indexFence[index], &fence);
             }
             return hr;
         }
@@ -815,6 +855,9 @@ HRESULT drain()
         if (FAILED(hr))
             return hr;
         hr = g.draw.drain(g.fence->GetCompletedValue());
+        if (FAILED(hr))
+            return hr;
+        hr = g.levelDraw.drain(g.fence->GetCompletedValue());
         if (FAILED(hr))
             return hr;
     }
@@ -909,7 +952,9 @@ void destroy()
         g.native.drainVerify();
         g.probe.drain(g.fence->GetCompletedValue());
         g.draw.drain(g.fence->GetCompletedValue());
+        g.levelDraw.drain(g.fence->GetCompletedValue());
         g.level.reset();
+        g.levelDraw.reset();
     }
     g.draw.reset();
     g.probe.reset();
