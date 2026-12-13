@@ -3,13 +3,15 @@ import argparse
 import base64
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 from urllib.request import urlopen
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from dashboard import NATIVE_BRANCH, REPO, RESEARCH_REVISION, render
+from dashboard import NATIVE_BRANCH, REPO, RESEARCH_SNAPSHOT, SNAPSHOT_URL, render
+from progress import read_checklists
 
 SITE = "Murzinio/ogsr-vulkan-research"
 SOURCE = REPO.removeprefix("https://github.com/")
@@ -17,6 +19,26 @@ SOURCE = REPO.removeprefix("https://github.com/")
 
 def command(*args, data=None):
     return subprocess.check_output(args, cwd=HERE, input=data).decode("utf-8").strip()
+
+
+def validate_research(source):
+    archive = command("git", "show", f"{RESEARCH_SNAPSHOT}:docs/VULKAN_PROGRESS.md")
+    original = read_checklists(archive)
+    if sum(sum(checks) for _, _, checks in original) != 27:
+        raise ValueError("Unexpected original research score")
+    docs = HERE.parents[1]
+    sections = source.split("\n### ")[1:]
+    for (phase, _, baseline), (_, _, current), section in zip(
+            original, read_checklists(source), sections, strict=True):
+        items = re.findall(r"^- \[[ xX]\] (.+)$", section, re.M)
+        for index, (was_done, done, item) in enumerate(zip(baseline, current, items, strict=True), 1):
+            if was_done == done:
+                continue
+            # New results and withdrawn claims both need a local evidence record.
+            paths = re.findall(r"\[[^\]]+\]\(([^)#]+)(?:#[^)]*)?\)", item)
+            files = [(docs / path).resolve() for path in paths]
+            if not files or any(not p.is_relative_to(docs) or not p.is_file() for p in files):
+                raise ValueError(f"Research {phase}.{index} needs a link to evidence under docs/")
 
 
 def main():
@@ -28,10 +50,10 @@ def main():
     revision = command("git", "rev-parse", "HEAD")
     source = (HERE.parents[1] / "VULKAN_PROGRESS.md").read_text(encoding="utf-8")
     command(sys.executable, "-B", "../progress.py", "--vulkan", "--check")
-    if command("git", "diff", "--name-only", RESEARCH_REVISION, "--", "../../VULKAN_PROGRESS.md"):
-        raise SystemExit("Keep the archived research checklist pinned")
+    validate_research(source)
     page = render(source, revision, True)
     if ("dx12-research" in page or "R5 (Vulkan)" not in page or "Native Vulkan · Cordon" not in page
+            or SNAPSHOT_URL not in page or page.count(f'href="{REPO}/commit/{revision}"') != 2
             or page.count("<details ") != 19 or 'href="#native"' not in page or 'href="#research"' not in page):
         raise SystemExit("Wrong dashboard")
     if not (args.verify or args.publish):

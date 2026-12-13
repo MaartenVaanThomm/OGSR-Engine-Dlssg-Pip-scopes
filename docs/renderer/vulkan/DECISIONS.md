@@ -109,3 +109,7 @@ Retain VK-023 as an explicit change of scene. Restore the original system-switch
 ## VK-025 · Close Phase 5 and redirect Windows effort
 
 The [independent challenge](REVIEWS.md) and [audit](AUDIT.md) support retaining R4 and sharing the capture and verification work with DX12. Comparative gameplay throughput is inconclusive. Keep the runnable yard and isolated replays on the research branch. Leave five checks open. No shipping renderer selection, API replacement or ongoing third-backend commitment is authorized by this decision. See the [retrospective](RETROSPECTIVE.md#decision-and-handoff) for reversal criteria, estimated work and suggested owners.
+
+## VK-026 · Track research evidence alongside Cordon
+
+**GPT-6.3 Astra (Codex, high reasoning)** · 13 December 2026. The owner reopened five checks. Publish both checklists from `vulkan-native` so one tested revision can support both. Keep the [original snapshot](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/3508937b6b3f753b27856d7b743a1a99cb534178/docs/VULKAN_PROGRESS.md) immutable. The [evidence rules](../../VULKAN_REAL_LEVELS_PLAN.md#research-evidence) preserve different workloads and acceptance criteria. Reopen any unsupported claims with the evidence that invalidates them. VK-025 remains the historical production decision.

@@ -65,7 +65,7 @@ def chart(checklists, renderer="DX12", *, native=False):
     else:
         text(193, 62, f"R5 ({renderer})   /   RESEARCH PROGRESS", 16, green, weight=700)
         text(193, 103, f"{done} of {total} milestones", 34, weight=700)
-        subtitle = "research phases   ·   4B covers the native yard demo" if renderer == "Vulkan" else "required phases   ·   First runnable build in 4B"
+        subtitle = "research phases   ·   Original snapshot 27 of 32" if renderer == "Vulkan" else "required phases   ·   First runnable build in 4B"
         text(193, 134, f"{len(rows)} {subtitle}", 18, muted)
     svg.append('<path d="M32 173H768" stroke="#304156"/>')
     for i, (key, label, checks) in enumerate(checklists):

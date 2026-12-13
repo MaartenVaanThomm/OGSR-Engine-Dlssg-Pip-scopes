@@ -4,7 +4,7 @@
 
 [Native Cordon tracker](https://murzinio.github.io/ogsr-vulkan-research/#native) · [Level plan](VULKAN_REAL_LEVELS_PLAN.md) · [Research tracker](https://murzinio.github.io/ogsr-vulkan-research/#research) · [Checklist](VULKAN_PROGRESS.md) · [Checkpoints](VULKAN_CHECKPOINT.md) · [Original plan](VULKAN_RESEARCH_PLAN.md)
 
-For `vulkan-native`, start with the [native Cordon handoff](VULKAN_NATIVE_HANDOFF.md) and [agent prompt](VULKAN_NATIVE_PROMPT.md). The following instructions cover the earlier research build.
+For `vulkan-native`, start with the [native Cordon handoff](VULKAN_NATIVE_HANDOFF.md) and [agent prompt](VULKAN_NATIVE_PROMPT.md). The [five open checks](VULKAN_REAL_LEVELS_PLAN.md#research-evidence) now continue on `vulkan-native`. The following instructions cover the earlier research build.
 
 Phase 5 closed at `83bbe4463` with **27 of 32 evidence checks**. Redirect Windows work to R4 and shared tools. We could not measure a gameplay advantage or loss against R4 or DX12. The [audit](renderer/vulkan/AUDIT.md) explains the decision and the low-confidence 42–80 person-week estimate for production work.
 
@@ -78,4 +78,4 @@ The branch includes source, test programs, manifests, selected raw intervals and
 
 For model roles and lessons use the [contributor log](renderer/vulkan/CONTRIBUTORS.md) and [final retrospective](renderer/vulkan/RETROSPECTIVE.md). The latter includes restart criteria.
 
-For native Cordon milestones use the [new publication procedure](VULKAN_REAL_LEVELS_PLAN.md#updating-the-tracker) on `vulkan-native`. The original research branch and its publisher predate the two-view site. Publishing from that branch would replace the native tracker.
+For both research and native Cordon milestones use the [new publication procedure](VULKAN_REAL_LEVELS_PLAN.md#updating-the-tracker) on `vulkan-native`. The original research branch and its publisher predate the two-view site. Publishing from that branch would replace the native tracker.

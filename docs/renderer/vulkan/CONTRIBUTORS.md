@@ -117,3 +117,7 @@ GPT-6.3 Astra medium integrated the final controls and audit. Antigravity Gemini
 ### Native Cordon planning · 13 December 2026
 
 GPT-6.3 Astra (Codex, high) wrote the [real-level plan](../../VULKAN_REAL_LEVELS_PLAN.md) and [native checklist](../../VULKAN_NATIVE_PROGRESS.md), adapted the DX12 tracker at `20bf821d9` and separated the native and archived research revisions on the Vulkan site. No gameplay checks were awarded.
+
+### Research tracker reopening · 13 December 2026
+
+GPT-6.3 Astra (Codex, high) mapped five open checks to native test opportunities, linked the original snapshot, updated the publisher and tested independent scoring and evidence links. No renderer changes or new milestone credit.

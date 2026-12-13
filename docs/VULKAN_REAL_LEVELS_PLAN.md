@@ -116,13 +116,29 @@ Extend per-slot storage to dynamic geometry and pose data. Retire shared assets 
 2. Restore PiP with independent previous matrices and history images. Test two consecutive moving frames, zoom transitions and a poisoned producer. Resolve the [lens coverage](renderer/vulkan/LINKED.md) and [lighting differences](renderer/vulkan/PHASE_3.md) before claiming parity. Verify the original profile separately when its AA path is available.
 3. Check actual application switching, FIFO restore stalls, second-adapter behavior and long sessions. Measure matched gameplay only after workload parity. Defer GPU-driven submission and frame generation until the direct path is stable and profiling identifies a reason to change it.
 
-Use the [handoff's isolation and lock rules](VULKAN_HANDOFF.md#verify-the-handoff) for every game, GPU and focus run. Preserve private inputs and recorded builds. Track these milestones separately from the closed research checklist. Re-estimate after N0, N2 and N5 using measured integration effort, reachable shader permutations, remaining passes and test throughput. Keep implementation estimates separate from the historical production estimate.
+Use the [handoff's isolation and lock rules](VULKAN_HANDOFF.md#verify-the-handoff) for every game, GPU and focus run. Preserve private inputs and recorded builds. Track these milestones separately from the [live research checklist](VULKAN_PROGRESS.md). Re-estimate after N0, N2 and N5 using measured integration effort, reachable shader permutations, remaining passes and test throughput. Keep implementation estimates separate from the historical production estimate.
+
+## Research evidence
+
+The owner reopened the five remaining [research checks](VULKAN_PROGRESS.md) on 13 December 2026. Preserve the [original snapshot](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/3508937b6b3f753b27856d7b743a1a99cb534178/docs/VULKAN_PROGRESS.md) and [Phase 5 decision](renderer/vulkan/AUDIT.md). The DX12 N3 prerequisite for native implementation still applies. Use shared measurements where the criteria overlap. Cordon acceptance remains independent.
+
+| Research check | Collect during | Additional evidence needed for research |
+| --- | --- | --- |
+| 3.2 · Shadow and PiP | N7–N8 | Match shadow and linked PiP replay, including the geometry stage, clipping and target reuse. Resolve the [lens coverage difference](renderer/vulkan/LINKED.md) against repeated unblended D3D11 controls. |
+| 3.3 · Moving output | N7–N8 | Compare combine, velocity, independent main and PiP histories and final output over consecutive moving frames. Trace the [lighting difference](renderer/vulkan/PHASE_3.md) and reject poisoned history. Keep the original profile separate if the native AA mode differs. |
+| 3.4 · Validation and lifetime | N2, N5, N7–N8, N10 | Exercise overlapping real passes under validation through teardown. Measure retained memory and cold and warm pipelines with controlled driver caches. Compare matching DX12 captures where available and record gaps. |
+| 4B.2 · Presentation | N2, N5, N8 | Trace startup, acquire, present, resize, actual system Alt+Tab, recovery, retirement and shutdown. Isolate [FIFO restore stalls](renderer/vulkan/INTEGRATION.md), overlays and validation. Owned-window focus alone is insufficient. |
+| 4B.4 · Paired gameplay | N10 follow-up | Run matched R4 and Vulkan game trials with PiP off and on. Measure display timing and conduct the bounded frame-generation feasibility test. Report pacing, recovery, unsupported features and hardware gaps. |
+
+At each milestone check both sets of criteria. Use the [research controls and thresholds](VULKAN_RESEARCH_PLAN.md#test-discipline-and-decision-thresholds) for research credit. Schedule any missing replay or measurement separately. Keep incomplete checks open and record the next test. Yard and detached replay results cannot establish native gameplay.
+
+When evidence changes, update the [research checkpoint](VULKAN_CHECKPOINT.md) and [research checklist](VULKAN_PROGRESS.md) with the tested SHA, inputs, comparisons, negative controls and limits. Link the evidence directly on every checkbox whose status differs from the original. If the same run qualifies on both tracks, cite it in both checkpoints and publish the two updates together. Include new research claims in the relevant phase review and record the [research review](renderer/vulkan/REVIEWS.md) when a research phase completes.
 
 ## Updating the tracker
 
-The [native checklist](VULKAN_NATIVE_PROGRESS.md) on the engine's `vulkan-native` branch drives the [Cordon view](https://murzinio.github.io/ogsr-vulkan-research/#native). Update the date, next task and validation summary with each milestone. Link evidence for each completed check and record the tested build. Keep the archived research checklist pinned to `3508937b6`.
+The [native checklist](VULKAN_NATIVE_PROGRESS.md) on the engine's `vulkan-native` branch drives the [Cordon view](https://murzinio.github.io/ogsr-vulkan-research/#native). Update the date, next task and validation summary with each milestone. Link evidence for each completed check and record the tested build. The [research view](https://murzinio.github.io/ogsr-vulkan-research/#research) uses the same branch and publication procedure. Both views link to the current source revision.
 
-1. Run `python -B docs/renderer/progress.py --vulkan` and `python -B docs/renderer/vulkan/publish.py` from the repository root.
+1. Run `python -B docs/renderer/vulkan/test_publish.py`, `python -B docs/renderer/progress.py --vulkan` and `python -B docs/renderer/vulkan/publish.py` from the repository root.
 2. Run `git diff --cached --check` on the intended changes. Commit the implementation, tests, checkpoint, checklist, charts and evidence for the milestone. Include the actual writing model in the commit trailer. Push with `git push origin vulkan-native`. Confirm that `git rev-parse HEAD` matches `git ls-remote origin refs/heads/vulkan-native`. Preserve unrelated edits and never force-push.
 3. From that clean revision, run `python -B docs/renderer/vulkan/publish.py --publish`. This updates only the existing Vulkan site's main page.
 4. After Pages deploys, run `python -B docs/renderer/vulkan/publish.py --verify`. It compares the complete live page and checks the DX12 site read-only.

@@ -23,3 +23,9 @@ Keep entries in chronological order. Resume from the last entry. Each milestone 
 - **Decisions.** Reuse reviewed CPU-side work by source revision and validate it here. Keep Vulkan submission and presentation independent. Read the [mutex rules](VULKAN_REAL_LEVELS_PLAN.md#t3-test-mutex) before any test. Use a fresh independent Neon Medium review after all four milestones of each phase.
 - **Verification scope.** PowerShell snippets parsed successfully. Document targets and anchors resolved locally. Chart validation and the dashboard dry run passed with 19 phases and unchanged scores. No engine build, game, GPU run, worker dispatch or DX12 code import for this checkpoint.
 - **Resume.** Follow the [start check](VULKAN_NATIVE_HANDOFF.md#start-check). Once DX12 N3 is reviewed and Vulkan work is requested, pin the accepted revision and start Vulkan N0.1 by reconciling the R4 input manifest with the private Vulkan install. Record mismatches before rebuilding or testing.
+
+## 13 December 2026 · Before N0 · Research tracking reopened
+
+**GPT-6.3 Astra (Codex, high reasoning)** · Base `76b8ecba8`. Native **0/36**, follow-up **0/8**, research **27/32**. This changes tracking only. [Offline publisher tests](VULKAN_CHECKPOINT.md) verified independent scores and evidence checks. No build, import, game, GPU test or phase review.
+
+The owner reopened the [five research checks](VULKAN_REAL_LEVELS_PLAN.md#research-evidence) on this branch. Check them during delivery and preserve the original snapshot. The DX12 start condition is unchanged. Follow the [start check](VULKAN_NATIVE_HANDOFF.md#start-check). After accepted DX12 N3, pin the tested revision and begin N0.1 with the R4 input comparison.

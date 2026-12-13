@@ -2,7 +2,7 @@
 
 **Author — GPT-6.3 Astra (Codex, medium reasoning)** · 12 December 2026
 
-**Approved · Phases 1A, 1B and 2 complete, Phase 3 underway.** Local branch `vulkan-research` starts at the published DX12 Phase 2 checkpoint `712683f1d93733d9b0211f5e79afb27cc7f19fd8`. See [live progress](VULKAN_PROGRESS.md) for verified milestones. No production migration is included.
+**Reopened by GPT-6.3 Astra (Codex, high reasoning) · 13 December 2026.** The original study closed at [27/32](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/3508937b6b3f753b27856d7b743a1a99cb534178/docs/VULKAN_PROGRESS.md) on `vulkan-research`. Continue the five [open checks](VULKAN_PROGRESS.md) on `vulkan-native` alongside Cordon. Follow the [evidence mapping](VULKAN_REAL_LEVELS_PLAN.md#research-evidence), [current review rules](VULKAN_REAL_LEVELS_PLAN.md#milestones-and-phase-reviews) and current worker routing instructions. The original assignments and review schedule below document the study. The Phase 5 decision stands.
 
 ## Decision to make
 
@@ -95,4 +95,4 @@ The [DX12 dashboard](https://murzinio.github.io/ogsr-dx12-research/) and [Vulkan
 
 Run `python -B docs/renderer/progress.py --vulkan`, then `python -B docs/renderer/vulkan/publish.py` to validate. After pushing use the same publisher with `--publish`. It checks the public branch head and uses the existing page blob SHA to reject concurrent changes. Run it with `--verify` after Pages deploys and check the scores on both sites. The Pages site updates at publication, not on arbitrary source pushes.
 
-Proceed through Phase 5 without waiting for input except for a critical decision that cannot safely be made on the available evidence. Record assumptions, alternatives and decisions in [the decision log](renderer/vulkan/DECISIONS.md). Use the named independent reviewers after each full phase. At each verified milestone, checkpoint the evidence, regenerate the tracker, commit, push `vulkan-research`, verify the remote SHA, workflow and both live pages, then continue without a compaction pause. Report failed deployments separately from renderer results.
+Record assumptions, alternatives and decisions in [the decision log](renderer/vulkan/DECISIONS.md). Use the [two-view publication procedure](VULKAN_REAL_LEVELS_PLAN.md#updating-the-tracker) on `vulkan-native` for every milestone. Leave `vulkan-research` at the original handoff. Its old publisher would overwrite the native view. Report failed deployments separately from renderer results.

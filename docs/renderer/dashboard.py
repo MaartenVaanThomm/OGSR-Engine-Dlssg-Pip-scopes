@@ -11,8 +11,9 @@ from progress import HERE, LEVEL_PHASES, NATIVE_PHASES, PHASES, read_scores, tot
 
 REPO = "https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes"
 NATIVE_BRANCH = "vulkan-native"
-RESEARCH_REVISION = "3508937b6b3f753b27856d7b743a1a99cb534178"
+RESEARCH_SNAPSHOT = "3508937b6b3f753b27856d7b743a1a99cb534178"
 VULKAN_BASE = "712683f1d93733d9b0211f5e79afb27cc7f19fd8"
+SNAPSHOT_URL = f"{REPO}/blob/{RESEARCH_SNAPSHOT}/docs/VULKAN_PROGRESS.md"
 BRANCH_BASE = "9d07d8e4c57587dfcabf8cb5cd09fb721c439f1c"
 
 
@@ -36,7 +37,7 @@ def inline(line, branch):
 
 def render_view(source, revision, *, vulkan, native=False):
     renderer = "Vulkan" if vulkan else "DX12"
-    branch = NATIVE_BRANCH if native else "vulkan-research" if vulkan else "dx12-research"
+    branch = NATIVE_BRANCH if vulkan else "dx12-research"
     scores = read_scores(source, NATIVE_PHASES if native else PHASES)
     if native:
         done, total = totals(scores[:len(LEVEL_PHASES)])
@@ -51,16 +52,22 @@ def render_view(source, revision, *, vulkan, native=False):
             credit="Native tracker and dashboard by GPT-6.3 Astra (Codex)")
     else:
         done, total = totals(scores)
-        base = VULKAN_BASE if vulkan else BRANCH_BASE
+        if vulkan:
+            secondary = (f'<a href="{SNAPSHOT_URL}">Original snapshot · 27 of 32 ↗</a><br>'
+                         f'<a href="{REPO}/commits/{RESEARCH_SNAPSHOT}/" '
+                         f'title="First-parent commits since {VULKAN_BASE[:9]} through {RESEARCH_SNAPSHOT[:9]}.">'
+                         f'{commit_count(RESEARCH_SNAPSHOT, VULKAN_BASE)} original research commits</a>')
+        else:
+            secondary = (f'<a href="{REPO}/commits/{escape(revision)}/" '
+                         f'title="First-parent commits since {BRANCH_BASE[:9]}. Each merge counts once.">'
+                         f'{commit_count(revision, BRANCH_BASE)} research commits</a>')
         labels = dict(
             view="research", switch='<a class="switch" href="#native">Native level tracker ↗</a>' if vulkan else "",
             title=f"R5 ({renderer}) research progress", plan=f"{renderer.upper()}_RESEARCH_PLAN.md", plan_label="Research plan",
             group="Overall", unit="Research milestones",
-            secondary=f'<a href="{REPO}/commits/{escape(revision)}/" '
-                      f'title="First-parent commits since {base[:9]}. Each merge counts once.">'
-                      f'{commit_count(revision, base)} research commits</a>',
-            note=f"All {total} research milestones count equally. Phase 4B covers the procedural yard. "
-                 "Native level delivery has a separate checklist." if vulkan else f"All {total} research milestones count equally.",
+            secondary=secondary,
+            note=f"All {total} research milestones count equally." + (
+                " Each result must meet the criteria of each checklist it advances." if vulkan else ""),
             record=f"{renderer.upper()}_CHECKPOINT.md", record_label="Latest checkpoint", history="Checkpoint history",
             credit="Dashboard by GPT-6.3 Astra · Tracker by GPT-6.1 Terra and GPT-6.3 Astra (Codex)")
     summary = source.split("## How to read the chart", 1)[0].split("**Next up", 1)[1]
@@ -105,7 +112,7 @@ def render(source, revision, vulkan=False):
     if vulkan:
         native = (HERE.parent / "VULKAN_NATIVE_PROGRESS.md").read_text(encoding="utf-8")
         views = render_view(native, revision, vulkan=True, native=True)
-        views += render_view(source, RESEARCH_REVISION, vulkan=True)
+        views += render_view(source, revision, vulkan=True)
         title = "R5 (Vulkan) · Native Cordon and research"
     else:
         views = render_view(source, revision, vulkan=False)

@@ -13,5 +13,7 @@ Deliver real l01_escape through normal game startup on Vulkan, with live gamepla
 
 Read $HOME/.t3/projects/t3-setup/test-lock/README.md. Require every participant to use Invoke-TestLock.ps1 -Owner 'OGSR Vulkan / <test>' -WaitSeconds 600 -Run { ... } for every game, GPU, WARP, benchmark or focus test. Check processes inside, wait for children and cleanup, then release between runs. Never bypass or nest the lock. Keep builds, CPU analysis and retry waits outside.
 
+At each milestone also check the research criteria in docs/VULKAN_REAL_LEVELS_PLAN.md#research-evidence. Update docs/VULKAN_PROGRESS.md and docs/VULKAN_CHECKPOINT.md when the evidence changes. Preserve the 27/32 snapshot and score the two checklists independently.
+
 After EACH verified milestone, including the fourth, checkpoint, update the tracker, commit, push origin vulkan-native and verify Git and Pages. Continue without asking for compaction. After EACH major phase, starting with N0, obtain a fresh independent Gemini 4 Neon Medium review (gemini-4-neon, thought_level=medium). Fix blockers, retest and obtain a fresh recheck. If unavailable, keep the phase open and ask before switching models. Once accepted, save a separate phase checkpoint, update the tracker, commit, push and verify. Summarize the result and next step, explicitly ask me to compact, then pause. Do not start the next phase before compaction.
 ```

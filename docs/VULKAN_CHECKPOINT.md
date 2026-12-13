@@ -6,6 +6,13 @@
 
 [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md#task-outcomes-through-1ed11743a) · [Independent reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md)
 
+## 13 December 2026 · Research tracking reopened · 27 of 32 milestones
+
+**GPT-6.3 Astra (Codex, high reasoning)** · Base `76b8ecba8`. Both live checklists now follow `vulkan-native`. The [27/32 snapshot](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/3508937b6b3f753b27856d7b743a1a99cb534178/docs/VULKAN_PROGRESS.md) and Phase 5 decision stand. [VK-026](renderer/vulkan/DECISIONS.md#vk-026--track-research-evidence-alongside-cordon) records the change. No new rendering results.
+
+- **Verification.** `python -B docs/renderer/vulkan/test_publish.py` passed three offline tests. Simulated 3.2 credit advanced research to 28/32 with unchanged native HTML. Missing evidence, a missing file, an outside path and withdrawing credit without evidence failed as expected. Chart generation and publisher dry run passed for 19 phases.
+- **Resume.** Check [3.2, 3.3, 3.4, 4B.2 and 4B.4](VULKAN_REAL_LEVELS_PLAN.md#research-evidence) as relevant native tests become available. Start the lens comparison with the [existing coverage mismatch](renderer/vulkan/LINKED.md). Preserve original inputs, repeat D3D11 controls and retain the failing case. Publish evidence changes through the [current procedure](VULKAN_REAL_LEVELS_PLAN.md#updating-the-tracker).
+
 ## Documentation handoff · 27 of 32 milestones
 
 [Start here](VULKAN_HANDOFF.md) for the tracked interactive launcher, private prerequisites, tests, evidence and restart criteria. The research decision at `83bbe4463` stands. This pass adds no hardware results or milestone credit.

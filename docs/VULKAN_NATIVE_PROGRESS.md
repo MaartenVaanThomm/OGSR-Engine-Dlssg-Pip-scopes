@@ -8,13 +8,13 @@
 
 **Next up · Phase N0** — Wait for the DX12 N3 review. Then pin its tested revision and compare the Cordon input manifest with the private Vulkan install.
 
-Planning only. R4 still renders every visible pixel of Cordon. Vulkan has presented a procedural yard and replayed selected terrain draws offscreen. Neither test runs a playable level.
+The [research checklist](VULKAN_PROGRESS.md) is active again. Native delivery remains at the planning stage. R4 still renders every visible pixel of Cordon. Vulkan has presented a procedural yard and replayed selected terrain draws offscreen. Neither test runs a playable level.
 
 [Native handoff](VULKAN_NATIVE_HANDOFF.md) · [Checkpoints](VULKAN_NATIVE_CHECKPOINT.md) · [Phase reviews](VULKAN_REAL_LEVELS_PLAN.md#milestones-and-phase-reviews) · [Acceptance criteria](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) · [Research handoff](VULKAN_HANDOFF.md) · [Escape pass inventory](renderer/vulkan/SCENE.md) · [Known gaps](renderer/vulkan/AUDIT.md)
 
 ## How to read the chart
 
-N0–N8 contain 36 checks for one playable level. N3, N5 and N7 are previews. N8 requires the complete agreed Cordon profile, including PiP. N9–N10 add eight checks for another level and performance. Each check has equal weight within its group. The [27 research checks](VULKAN_PROGRESS.md) remain separate.
+N0–N8 contain 36 checks for one playable level. N3, N5 and N7 are previews. N8 requires the complete agreed Cordon profile, including PiP. N9–N10 add eight checks for another level and performance. Each check has equal weight within its group. The [research score](VULKAN_PROGRESS.md) changes independently under the [evidence rules](VULKAN_REAL_LEVELS_PLAN.md#research-evidence).
 
 A phase contains four milestones. Checkpoint and push every verified milestone. Close each phase after independent Neon Medium review, then checkpoint, push and pause for compaction. [Operating rules](VULKAN_REAL_LEVELS_PLAN.md#operating-rules)
 
