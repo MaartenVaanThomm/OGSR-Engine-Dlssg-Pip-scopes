@@ -1,6 +1,6 @@
 # Attachment dump pair comparison
 
-Author: Claude Sonnet 5.5
+Author: Claude Sonnet 5.5 · Full-gate (`--require-full-gate`) additions by Muse Ember 1.1
 
 Offline, API-independent comparison of two raw attachment dump directories written by
 `ogsr_engine/Layers/xrRenderPC_R4/r4_attachment_dump.h` (manifest schema 1). Python >= 3.10 and NumPy only.
@@ -25,6 +25,27 @@ Exit code: 0 = `measured` or `gate_passed`; 1 = `invalid` or `gate_failed`; 2 = 
 | `--change-threshold X` | A pixel is "changed" when any channel differs by more than X (default 0, exact). |
 | `--skip-fnv-check` | Skip recomputing the manifest FNV-1a64 (pure Python, about seconds per 16 MB). Recorded as `fnv_checked: false`. |
 | `--require-same-phase` | Fail when jitter differs between A and B. |
+| `--require-full-gate` | Opt-in full gate over `--tolerances` (below). Without it, partial gating is unchanged. Forces same phase. |
+
+## Full gate (`--require-full-gate`)
+
+Bylined: Muse Ember 1.1.
+
+Partial gating stays the default: without `--require-full-gate`, missing tolerance keys, groups, and metrics
+simply mean those targets, groups, or metrics are not gated, and a report can still say `gate_passed`.
+`--require-full-gate` (library kwarg `require_full_gate=True` on `compare`) removes that partial success:
+
+- Tolerances are required, and their keys must cover every and only applicable `view/stage/role` target from the
+  expectation file. Applicable means measured targets; `not_applicable` targets take no tolerance entry.
+- For each target, tolerance `groups` must cover every and only measured group (for example both `depth` and
+  `stencil` for D24S8/D32S8X24).
+- Every group must carry all four metrics — `max_abs`, `mae`, `p99`, `changed_pixel_ratio` — even when the target
+  sets `require_raw_identical`.
+- Empty bounds or groups, extra entry/group/metric keys, and non-finite, boolean, or negative bound values fail
+  (`full_gate_invalid` / `full_gate_incomplete`, status `gate_failed`).
+- `--change-threshold` must be 0, and same phase is forced, so differing jitter fails the run.
+- `gate_passed` under a full gate therefore means every applicable target was measured against a complete bound
+  set. It still never claims renderer parity (`"parity_claimed": false`).
 
 ## Expectation file
 

@@ -179,11 +179,64 @@ def load_tolerances(path):
             raise ExpectError(f"tolerance {k!r}: allowed keys require_raw_identical, groups")
         if "require_raw_identical" in v and type(v["require_raw_identical"]) is not bool:
             raise ExpectError(f"tolerance {k!r}: require_raw_identical must be boolean")
-        for g, bounds in v.get("groups", {}).items():
+        groups = v.get("groups", {})
+        if not isinstance(groups, dict):
+            raise ExpectError(f"tolerance {k!r}: 'groups' must be an object keyed by group name")
+        for g, bounds in groups.items():
             if not isinstance(bounds, dict) or not bounds or not set(bounds) <= metrics \
                     or not all(_is_finite_num(x) and x >= 0 for x in bounds.values()):
                 raise ExpectError(f"tolerance {k!r}/{g!r}: bounds must be non-negative numbers for {sorted(metrics)}")
     return tol
+
+
+FULL_GATE_METRICS = ("max_abs", "mae", "p99", "changed_pixel_ratio")
+GATE_FAILURE_CODES = {"tolerance_exceeded", "full_gate_invalid", "full_gate_incomplete"}
+
+
+def _validate_full_gate(tolerances, expect, thr, rep):
+    """Strict full-gate shape/coverage validation. Adds failures to `rep`; returns True if shape is usable."""
+    before = len(rep.failures)
+    if not _is_finite_num(thr) or thr != 0:
+        rep.fail("full_gate_invalid", "--require-full-gate requires change_threshold == 0 (exact changed-pixel counting)")
+    if tolerances is None:
+        rep.fail("full_gate_invalid", "--require-full-gate requires caller tolerances (--tolerances)")
+        return False
+    if not isinstance(tolerances, dict) or not tolerances:
+        rep.fail("full_gate_invalid", "--require-full-gate requires a non-empty tolerances object")
+        return False
+    applicable = {f"{t['view']}/{t['stage']}/{t['role']}" for t in expect["targets"] if not t.get("not_applicable")}
+    keys = set(tolerances)
+    for k in sorted(applicable - keys, key=repr):
+        rep.fail("full_gate_incomplete", f"full gate: no tolerance entry for applicable target {k!r}", None, k)
+    for k in sorted(keys - applicable, key=repr):
+        rep.fail("full_gate_incomplete", f"full gate: tolerance entry {k!r} is not an applicable measured target "
+                                          "(extra key, malformed key, or a not-applicable target)", None, str(k))
+    metrics = set(FULL_GATE_METRICS)
+    for k, v in tolerances.items():
+        if not isinstance(v, dict) or not set(v) <= {"require_raw_identical", "groups"}:
+            rep.fail("full_gate_invalid", f"full gate: tolerance {k!r} has extra or bad keys "
+                                          f"(allowed require_raw_identical, groups)")
+            continue
+        if "require_raw_identical" in v and type(v["require_raw_identical"]) is not bool:
+            rep.fail("full_gate_invalid", f"full gate: tolerance {k!r}: require_raw_identical must be boolean")
+        groups = v.get("groups")
+        if not isinstance(groups, dict) or not groups:
+            rep.fail("full_gate_invalid", f"full gate: tolerance {k!r} must carry a non-empty 'groups' object "
+                                          "(all four metrics are required per group, even for exact targets)")
+            continue
+        for g, bounds in groups.items():
+            if not isinstance(g, str) or not g:
+                rep.fail("full_gate_invalid", f"full gate: tolerance {k!r} has a bad group name {g!r}")
+                continue
+            if not isinstance(bounds, dict) or not bounds or set(bounds) != metrics:
+                rep.fail("full_gate_invalid", f"full gate: tolerance {k!r}/{g!r} bounds must be exactly "
+                                              f"{sorted(metrics)} (no missing, extra, or empty bounds)")
+                continue
+            for m, bound in bounds.items():
+                if not _is_finite_num(bound) or bound < 0:
+                    rep.fail("full_gate_invalid", f"full gate: tolerance {k!r}/{g!r}.{m} must be a finite "
+                                                  f"non-negative number, got {bound!r}")
+    return len(rep.failures) == before
 
 
 # ----------------------------------------------------------------------------- manifest side
@@ -585,8 +638,14 @@ def _temporal(ra, rb, tid, rep, require_same_phase):
     return out
 
 
-def compare(dir_a, dir_b, expect, thr=0.0, tolerances=None, check_fnv=True, require_same_phase=False):
+def compare(dir_a, dir_b, expect, thr=0.0, tolerances=None, check_fnv=True, require_same_phase=False,
+            require_full_gate=False):
     rep = Report()
+    # A full gate always forces the same-phase check. Partial (default) behaviour is unchanged.
+    effective_same_phase = bool(require_same_phase or require_full_gate)
+    full_gate_shape_ok = True
+    if require_full_gate:
+        full_gate_shape_ok = _validate_full_gate(tolerances, expect, thr, rep)
     da, ea = load_side("A", dir_a, expect, rep)
     db, eb = load_side("B", dir_b, expect, rep)
     targets = []
@@ -602,35 +661,45 @@ def compare(dir_a, dir_b, expect, thr=0.0, tolerances=None, check_fnv=True, requ
                 continue
             ra, rb = da.get(key), db.get(key)
             if ra is None or rb is None:
+                if require_full_gate:
+                    rep.fail("full_gate_incomplete", f"{tid}: applicable target was not measured", None, tid)
                 continue
-            ent = _compare_one(dir_a, dir_b, key, tid, ra, rb, t, thr, tolerances, check_fnv, require_same_phase, rep)
+            ent = _compare_one(dir_a, dir_b, key, tid, ra, rb, t, thr, tolerances, check_fnv,
+                               effective_same_phase, rep, require_full_gate=require_full_gate)
             if ent is not None:
                 targets.append(ent)
+            elif require_full_gate:
+                rep.fail("full_gate_incomplete", f"{tid}: applicable target was not measured", None, tid)
     gated = tolerances is not None
-    gate_failed = any(f["code"] == "tolerance_exceeded" for f in rep.failures)
-    structural = [f for f in rep.failures if f["code"] != "tolerance_exceeded"]
+    gate_failed = any(f["code"] in GATE_FAILURE_CODES for f in rep.failures)
+    structural = [f for f in rep.failures if f["code"] not in GATE_FAILURE_CODES]
     if structural:
         status = "invalid"
-    elif gated:
-        status = "gate_failed" if gate_failed else "gate_passed"
+    elif gated or require_full_gate:
+        # No partial success: a full gate passes only when its shape/coverage validation
+        # was clean and no gate check failed.
+        status = "gate_failed" if (gate_failed or (require_full_gate and not full_gate_shape_ok)) else "gate_passed"
     else:
         status = "measured"
     return {
         "tool": "attachment_compare", "author": "Claude Sonnet 5.5",
-        "mode": "gated_by_caller_tolerances" if gated else "diagnostic_measurement",
+        "mode": "full_gate_by_caller_tolerances" if require_full_gate else
+                ("gated_by_caller_tolerances" if gated else "diagnostic_measurement"),
         "parity_claimed": False,
         "note": "Measurements only. No tolerance is built in; a status of 'measured' or 'gate_passed' does not state "
                 "that the two renderers are equivalent.",
         "status": status,
         "inputs": {"a": str(dir_a), "b": str(dir_b), "frames": expect["frames"], "change_threshold": thr,
-                   "fnv_checked": bool(check_fnv), "require_same_phase": bool(require_same_phase)},
+                   "fnv_checked": bool(check_fnv), "require_same_phase": bool(effective_same_phase),
+                   "require_full_gate": bool(require_full_gate)},
         "failures": rep.failures, "warnings": rep.warnings,
         "not_applicable": na_targets, "targets": targets,
         "jitter_phase_differs": [t["target"] for t in targets if t["temporal"]["jitter_differs"]],
     }
 
 
-def _compare_one(dir_a, dir_b, key, tid, ra, rb, t, thr, tolerances, check_fnv, require_same_phase, rep):
+def _compare_one(dir_a, dir_b, key, tid, ra, rb, t, thr, tolerances, check_fnv, require_same_phase, rep,
+                 require_full_gate=False):
     ok = True
     if ra["format"] != rb["format"]:
         rep.fail("wrong_format", f"A {ra['format']} vs B {rb['format']}", None, tid)
@@ -669,14 +738,28 @@ def _compare_one(dir_a, dir_b, key, tid, ra, rb, t, thr, tolerances, check_fnv, 
         {"name": n1, "rationale": why, "pixels_differing": int((va != vb).sum()), "excluded_from_metrics": True}
         for (n1, why, va), (_, _, vb) in zip(na_, nb_)]
     if tolerances is not None:
-        _gate(ent, tid, "/".join(tid.split("/")[1:]), tolerances, rep)
+        _gate(ent, tid, "/".join(tid.split("/")[1:]), tolerances, rep, require_full_gate=require_full_gate)
+    elif require_full_gate:
+        rep.fail("full_gate_incomplete", f"{tid}: no tolerances to gate this applicable target", None, tid)
+        ent["gate"] = {"status": "failed", "reason": "no caller tolerances for full gate"}
     return ent
 
 
-def _gate(ent, tid, tkey, tolerances, rep):
-    tol = tolerances.get(tkey)
+def _gate(ent, tid, tkey, tolerances, rep, require_full_gate=False):
+    tol = tolerances.get(tkey) if isinstance(tolerances, dict) else None
     if tol is None:
-        ent["gate"] = {"status": "not_gated", "reason": "no caller bound for this target"}
+        if require_full_gate:
+            rep.fail("full_gate_incomplete", f"no tolerance entry for applicable target {tkey!r}", None, tid)
+            ent["gate"] = {"status": "failed", "reason": "no caller bound for this applicable target"}
+        else:
+            ent["gate"] = {"status": "not_gated", "reason": "no caller bound for this target"}
+        return
+    if not isinstance(tol, dict):
+        # Shape errors under a full gate are already reported as full_gate_invalid.
+        ent["gate"] = {"status": "failed" if require_full_gate else "not_gated",
+                       "reason": "malformed tolerance entry"}
+        if not require_full_gate:
+            rep.fail("tolerance_group_unknown", f"tolerance entry for {tkey!r} is not an object", None, tid)
         return
     res = []
     if tol.get("require_raw_identical"):
@@ -684,12 +767,33 @@ def _gate(ent, tid, tkey, tolerances, rep):
         res.append({"check": "raw_identical", "pass": okr})
         if not okr:
             rep.fail("tolerance_exceeded", "raw bytes differ but require_raw_identical was set", None, tid)
-    for gname, bounds in tol.get("groups", {}).items():
-        g = ent["groups"].get(gname)
+    groups = tol.get("groups", {})
+    if not isinstance(groups, dict):
+        groups = {}
+    if require_full_gate:
+        measured = ent["groups"] or {}
+        missing_groups = sorted(set(measured) - set(groups))
+        extra_groups = sorted(set(groups) - set(measured))
+        if missing_groups or extra_groups or not measured:
+            rep.fail("full_gate_incomplete",
+                     f"full gate: measured groups {sorted(measured)} != tolerance groups {sorted(groups)} "
+                     f"(missing {missing_groups}, extra {extra_groups})", None, tid)
+    for gname, bounds in groups.items():
+        if not isinstance(bounds, dict):
+            continue  # reported by full-gate validation in full mode; partial mode stays lenient
+        g = (ent["groups"] or {}).get(gname)
         if g is None:
-            rep.fail("tolerance_group_unknown", f"group {gname!r} does not exist in this target", None, tid)
+            if not require_full_gate:
+                rep.fail("tolerance_group_unknown", f"group {gname!r} does not exist in this target", None, tid)
+            continue
+        if require_full_gate and set(bounds) != set(FULL_GATE_METRICS):
+            rep.fail("full_gate_incomplete",
+                     f"full gate: {gname!r} bounds must be exactly {sorted(FULL_GATE_METRICS)}", None, tid)
             continue
         for metric, bound in bounds.items():
+            if metric not in g["all"]:
+                rep.fail("tolerance_group_unknown", f"metric {metric!r} does not exist for group {gname!r}", None, tid)
+                continue
             val = g["all"][metric]
             okm = val <= bound
             res.append({"group": gname, "metric": metric, "value": val, "bound": bound, "pass": okm})
@@ -711,6 +815,9 @@ def main(argv=None):
     ap.add_argument("--skip-fnv-check", action="store_true", help="do not recompute the manifest FNV-1a64 (slow in "
                     "pure Python); recorded in the report as fnv_checked=false")
     ap.add_argument("--require-same-phase", action="store_true", help="treat differing jitter as a failure")
+    ap.add_argument("--require-full-gate", action="store_true",
+                    help="full gate: tolerances must cover every and only applicable target and every measured group, "
+                         "with all four metrics per group; requires --change-threshold 0 and forces same phase")
     ap.add_argument("--out", help="write the JSON report here instead of stdout")
     args = ap.parse_args(argv)
     if not (math.isfinite(args.change_threshold) and args.change_threshold >= 0):
@@ -722,7 +829,8 @@ def main(argv=None):
     except ExpectError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
-    rep = compare(args.a, args.b, expect, args.change_threshold, tol, not args.skip_fnv_check, args.require_same_phase)
+    rep = compare(args.a, args.b, expect, args.change_threshold, tol, not args.skip_fnv_check,
+                  args.require_same_phase, require_full_gate=args.require_full_gate)
     text = json.dumps(rep, indent=2, allow_nan=False)
     if args.out:
         Path(args.out).write_text(text + "\n", encoding="utf-8")

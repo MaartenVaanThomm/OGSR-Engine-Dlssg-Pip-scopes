@@ -99,6 +99,25 @@ def expectation():
     return {"frames": list(FRAMES), "targets": t}
 
 
+FORMAT_GROUPS = {
+    "r8g8b8a8_unorm": ["color"],
+    "d24_unorm_s8_uint": ["depth", "stencil"],
+    "r16g16b16a16_float": ["color"],
+    "r16g16_float": ["color"],
+    "r11g11b10_float": ["color"],
+    "d32_float_s8x24_uint": ["depth", "stencil"],
+    "r10g10b10a2_unorm": ["color"],
+    "r8g8b8a8_unorm_srgb": ["color"],
+}
+
+
+def full_tolerances(bound=0.0):
+    """Complete full-gate tolerances for expectation(): every applicable target/group, all four metrics."""
+    return {f"{v}/{s}/{r}": {"groups": {g: {m: bound for m in ac.FULL_GATE_METRICS}
+                                        for g in FORMAT_GROUPS[fm]}}
+            for v, s, r, fm in TARGETS}
+
+
 def find(lines, f, role, view=None):
     return next(r for r in lines if isinstance(r, dict) and r.get("kind") != "error" and r.get("play_frame") == f
                 and r.get("role") == role and (view is None or r.get("view") == view))
@@ -230,6 +249,134 @@ class Identity(Base):
         rep = ac.compare(self.root / "a", self.root / "b", ex, tolerances=tol)
         self.assertEqual(rep["status"], "gate_passed")
         self.assertFalse(rep["parity_claimed"])
+
+
+class FullGate(Base):
+    def run_full(self, tol, mut_b=None, **kw):
+        return self.run_pair(mut_b=mut_b, tolerances=tol, require_full_gate=True, **kw)
+
+    def test_full_passes_identical_with_zero_bounds(self):
+        tol = full_tolerances(0.0)
+        tol["main/gbuffer/color"]["require_raw_identical"] = True
+        rep = self.run_full(tol)
+        self.assertEqual(rep["failures"], [])
+        self.assertEqual(rep["status"], "gate_passed")
+        self.assertEqual(rep["mode"], "full_gate_by_caller_tolerances")
+        self.assertTrue(rep["inputs"]["require_full_gate"])
+        self.assertTrue(rep["inputs"]["require_same_phase"])
+        self.assertEqual(rep["inputs"]["change_threshold"], 0.0)
+        for t in rep["targets"]:
+            self.assertEqual(t["gate"]["status"], "evaluated")
+
+    def test_full_requires_tolerances(self):
+        rep = self.run_full(None)
+        self.assertEqual(rep["status"], "gate_failed")
+        self.assertIn("full_gate_invalid", self.codes(rep))
+
+    def test_full_rejects_missing_and_extra_target_keys(self):
+        tol = full_tolerances()
+        del tol["pip/pip_out/scope_color"]
+        rep = self.run_full(tol)
+        self.assertEqual(rep["status"], "gate_failed")
+        self.assertIn("full_gate_incomplete", self.codes(rep))
+
+        for extra in ("main/bonus/color", "pip/gbuffer/velocity", "main/gbuffer"):
+            tol = full_tolerances()
+            tol[extra] = {"groups": {"color": {m: 1.0 for m in ac.FULL_GATE_METRICS}}}
+            rep = self.run_full(tol)
+            self.assertEqual(rep["status"], "gate_failed", extra)
+            self.assertIn("full_gate_incomplete", self.codes(rep), extra)
+
+    def test_full_rejects_missing_and_extra_groups(self):
+        tol = full_tolerances()
+        del tol["main/gbuffer/depth"]["groups"]["stencil"]
+        rep = self.run_full(tol)
+        self.assertEqual(rep["status"], "gate_failed")
+        self.assertIn("full_gate_incomplete", self.codes(rep))
+
+        tol = full_tolerances()
+        tol["main/gbuffer/color"]["groups"]["depth"] = {m: 1.0 for m in ac.FULL_GATE_METRICS}
+        rep = self.run_full(tol)
+        self.assertEqual(rep["status"], "gate_failed")
+        self.assertIn("full_gate_incomplete", self.codes(rep))
+
+    def test_full_requires_all_four_metrics_even_for_exact_targets(self):
+        tol = full_tolerances()
+        tol["main/gbuffer/color"]["require_raw_identical"] = True
+        del tol["main/gbuffer/color"]["groups"]["color"]["p99"]
+        rep = self.run_full(tol)
+        self.assertEqual(rep["status"], "gate_failed")
+        self.assertIn("full_gate_invalid", self.codes(rep))
+
+    def test_full_rejects_empty_extra_and_nonfinite_bounds(self):
+        def empty_bound(t):
+            t["main/gbuffer/color"]["groups"]["color"] = {}
+
+        def empty_groups(t):
+            t["main/gbuffer/color"]["groups"] = {}
+
+        def exact_only(t):
+            t["main/gbuffer/color"] = {"require_raw_identical": True}
+
+        def extra_metric(t):
+            t["main/gbuffer/color"]["groups"]["color"]["rms"] = 1.0
+
+        def extra_entry_key(t):
+            t["main/gbuffer/color"]["surprise"] = True
+
+        def inf_bound(t):
+            t["main/gbuffer/color"]["groups"]["color"]["mae"] = float("inf")
+
+        def nan_bound(t):
+            t["main/gbuffer/color"]["groups"]["color"]["mae"] = float("nan")
+
+        def negative_bound(t):
+            t["main/gbuffer/color"]["groups"]["color"]["mae"] = -1.0
+
+        def bool_bound(t):
+            t["main/gbuffer/color"]["groups"]["color"]["mae"] = True
+
+        for name, mutate in [("empty_bound", empty_bound), ("empty_groups", empty_groups),
+                             ("exact_only", exact_only), ("extra_metric", extra_metric),
+                             ("extra_entry_key", extra_entry_key), ("inf_bound", inf_bound),
+                             ("nan_bound", nan_bound), ("negative_bound", negative_bound),
+                             ("bool_bound", bool_bound)]:
+            tol = full_tolerances()
+            mutate(tol)
+            rep = self.run_full(tol)
+            self.assertEqual(rep["status"], "gate_failed", name)
+            self.assertIn("full_gate_invalid", self.codes(rep), name)
+
+    def test_full_requires_zero_change_threshold(self):
+        rep = self.run_full(full_tolerances(), thr=0.5)
+        self.assertEqual(rep["status"], "gate_failed")
+        self.assertIn("full_gate_invalid", self.codes(rep))
+
+    def test_full_forces_same_phase(self):
+        def phase(lines, files):
+            find(lines, 5, "color")["taa"]["jitter_phase"] = 7.0
+        rep = self.run_full(full_tolerances(), mut_b=phase)
+        self.assertEqual(rep["status"], "invalid")
+        self.assertIn("jitter_phase_differs", self.codes(rep))
+        self.assertTrue(rep["inputs"]["require_same_phase"])
+
+    def test_full_metric_exceeded_is_gate_failed_not_partial_pass(self):
+        def corrupt(lines, files):
+            rec = find(lines, 5, "color")
+            b = bytearray(files[rec["file"]])
+            b[0] ^= 0x04
+            files[rec["file"]] = bytes(b)
+            rec["fnv1a64"] = f"{ac.fnv1a64(bytes(b)):016x}"
+        rep = self.run_full(full_tolerances(0.0), mut_b=corrupt)
+        self.assertEqual(rep["status"], "gate_failed")
+        self.assertIn("tolerance_exceeded", self.codes(rep))
+
+    def test_partial_default_unchanged(self):
+        # Without require_full_gate a single-target/single-metric tolerance still gates partially.
+        tol = {"main/gbuffer/color": {"groups": {"color": {"max_abs": 1.0}}}}
+        rep = self.run_pair(tolerances=tol)
+        self.assertEqual(rep["status"], "gate_passed")
+        self.assertFalse(rep["inputs"]["require_full_gate"])
 
 
 class Negative(Base):
@@ -503,6 +650,28 @@ class Cli(Base):
         bad = self.root / "expect.json"
         bad.write_text("{}")
         self.assertEqual(self._run().returncode, 2)
+
+    def test_require_full_gate_cli(self):
+        write_dump(self.root / "a", 1)
+        write_dump(self.root / "b", 1)
+        self._expect_file(expectation())
+        full = self.root / "tol-full.json"
+        full.write_text(json.dumps(full_tolerances(0.0)))
+        p = self._run("--tolerances", str(full), "--require-full-gate")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        rep = json.loads(p.stdout)
+        self.assertEqual(rep["status"], "gate_passed")
+        self.assertTrue(rep["inputs"]["require_full_gate"])
+
+        partial = self.root / "tol-partial.json"
+        partial.write_text(json.dumps({"main/gbuffer/color": {"groups": {"color": {"max_abs": 1.0}}}}))
+        p = self._run("--tolerances", str(partial), "--require-full-gate")
+        self.assertEqual(p.returncode, 1)
+        self.assertEqual(json.loads(p.stdout)["status"], "gate_failed")
+
+        p = self._run("--require-full-gate")
+        self.assertEqual(p.returncode, 1)
+        self.assertEqual(json.loads(p.stdout)["status"], "gate_failed")
 
 
 if __name__ == "__main__":
