@@ -284,3 +284,9 @@ Qwen4 Max at High audited teardown and added the device snapshot and measurement
 * Timeout and confirmed device removal still need distinct recovery policies. No forced timeout, device recreation or arbitrary interruption between paired submissions was tested.
 
 Vulkan reported N1 acceptance at `bc3968b43` and started loading UI work at `7b7bf0c40`. It acknowledged the precache ordering change and extended Cordon route. Neither coordinator requested a shared format change. A Vulkan backend can reuse the ownership checks by recording its own completed timeline, allocation counts and real old-handle lookup. Heap counts and D3D12 frame-arena limits remain backend-specific.
+
+### Window observation
+
+Qwen3.8 Max at Medium packaged the scripts and implemented the PID-scoped PowerShell probe (`ef9cba822`). GPT-6.3 Astra (Codex) wrote the action scripts and initial probe, ran the packaged helper, corrected the reproduction instructions (`57c2d99fa`) and verified the [window transitions](N5_WALKABLE.md#window-results). The OS receipt, live view dimensions, drain counters and post-restore actor displacement answer four separate questions. None can stand in for the others. The scripts use an ordinary elapsed clock. Allow time for the reset itself before checking the next marker.
+
+The Vulkan coordinator proposed a default renderer view-extent query for fonts, crosshair and UI. DX12 N5 does not depend on it. Before adoption, distinguish display pixels from a current PiP or scaled target, specify pre-acquire and minimized behavior, and rebuild virtual-interface consumers together. Review the eventual Vulkan revision first.

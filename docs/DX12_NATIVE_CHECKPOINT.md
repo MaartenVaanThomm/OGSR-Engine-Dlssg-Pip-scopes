@@ -4,6 +4,10 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N5 milestone 3 · Window transitions
+
+[Measured window results](renderer/N5_WALKABLE.md#window-results) · Tested `5364e539e` with the helper in `ef9cba822`. Confirmed minimize and restore at 720p, a return to 1440p, continued movement and clean exit. All 6,263 normal and 1,328 debug-layer presents retired. Four in-level drains retained level resources and released frame targets. The short debug attempt was inconclusive. The longer run had zero errors and 2,561 warnings. Preview instructions, exclusions, estimates and independent review remain.
+
 ## 13 December 2026 · N5 milestone 2 · Lifetime
 
 [Reload evidence](renderer/N5_WALKABLE.md#reload-results) · Tested `5364e539e` with the corrected offline checker `cf98d96a4`. Across six loads each inventory matched, both level heaps and all tracked level and target resources returned to zero, and four stale-handle lookups failed as required. The normal and debug-layer runs retired 2,425 and 1,208 frames. The strict debug gate still rejects 3,944 warnings. Window changes and preview packaging remain.
