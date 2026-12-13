@@ -6,6 +6,19 @@
 
 This is the engineering map for the Cordon implementation. Use the checkpoint for the latest verified revision, the phase notes for exact commands and failed experiments, and the evidence files for measured results. Paths below are relative to the implementation checkout. The research branch mirrors documentation. Build from `dx12-native-level`.
 
+## Colour management and display ownership
+
+[Decision 0021](decisions/0021-hdr-readiness.md) audits the N5 baseline and records the conventions agreed with the Vulkan coordinator. SDR is the shipping default and visual-parity reference. HDR output is deferred to [HDR-1](../DX12_NATIVE_PLAN.md#hdr-1). The decision adds no runtime types, passes, allocations or acceptance checks.
+
+| When | Decision to preserve as the relevant code is written | Deferred work |
+| --- | --- | --- |
+| N6 · Actors and UI | Keep material colour separate from data channels. Keep HUD draw order, alpha convention, masks, text and reticles identifiable, with a pre-UI composition point. Keep animated object history separate from image history. | UI brightness controls, separate overlays where needed, calibration menus |
+| N7 · Lighting and effects | Label texture interpretation and pass inputs. Use linear Rec.709 primaries with D65 white for the shared scene convention. Preserve highlights in appropriate FP16 lighting and effect targets. Keep the reduced preview clamps local to that shader. Avoid tying scene format to the swap chain. | HDR artistic tuning, new grading assets and wide-gamut asset conversion |
+| N8 · Composition and temporal state | Record exposure and validity per main and PiP history. Identify the tone-mapping point for each lens input. Keep exposure, grading, display mapping and encoding distinguishable even if fused. Allow output format to participate in PSO and view selection where these are created. | Alternate output chains, platform detection, HDR capture and SDK qualification |
+| HDR-1 · After parity | Share colour equations, units and test vectors. Backends own capabilities, signalling, compatible image formats and recovery. | Schedule and measure separately after parity approval |
+
+This guidance applies to new work as it reaches each boundary. No retrofit of the current RGBA8 diagnostic path or change to the pinned R4 baseline is required.
+
 ## Runtime paths
 
 The engine statically links the R4 renderer. Start at `ogsr_engine/xr_3da/EngineAPI.cpp`, then follow `Layers/xrRenderDX10/dx10HW.cpp` under the same engine root. The console renderer number alone cannot distinguish the two R5 paths. Check the flags, startup marker, service list, first present and final counters together.
