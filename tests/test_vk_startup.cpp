@@ -80,3 +80,15 @@ TEST(VkStartup, WorldReferenceAndCamerasAreExplicit)
     const auto vk = Select({L"-renderer_r5_vk", L"-vk_world", L"-start", L"-world_indoor"});
     CHECK(vk.mode == Mode::game && !vk.reference && vk.world && vk.pose == 2);
 }
+
+TEST(VkStartup, WorldFaultsRequireControlsAndFixedOutdoorPose)
+{
+    CHECK(Select({L"-vk_world_omit"}).mode == Mode::invalid);
+    CHECK(Select({L"-renderer_r5_vk", L"-vk_world", L"-vk_world_shift", L"-load"}).mode == Mode::invalid);
+    CHECK(Select({L"-renderer_r5_vk", L"-vk_world", L"-vk_controls", L"-vk_world_omit", L"-world_indoor", L"-load"}).mode == Mode::invalid);
+    CHECK(Select({L"-renderer_r5_vk", L"-vk_world", L"-vk_controls", L"-vk_world_omit", L"-vk_world_shift", L"-load"}).mode == Mode::invalid);
+    const auto omit = Select({L"-renderer_r5_vk", L"-vk_world", L"-vk_controls", L"-vk_world_omit", L"-load"});
+    CHECK(omit.mode == Mode::game && omit.omitDraw && !omit.shiftTransform);
+    const auto shift = Select({L"-renderer_r5_vk", L"-vk_world", L"-vk_controls", L"-vk_world_shift", L"-load"});
+    CHECK(shift.mode == Mode::game && !shift.omitDraw && shift.shiftTransform);
+}

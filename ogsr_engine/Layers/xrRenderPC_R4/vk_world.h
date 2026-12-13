@@ -73,7 +73,28 @@ public:
 
         const auto& camera = cordon_camera::poses[vk_startup::options.pose];
         Msg("R5VK world camera pose=%s play=%u", camera.name, camera.play);
-        return vk_game::api->worldFrame(resident, camera.vp, selected.draws.data(), static_cast<uint32_t>(selected.draws.size()));
+        float vp[16];
+        std::memcpy(vp, camera.vp, sizeof(vp));
+        if (vk_startup::options.omitDraw)
+        {
+            // Fixed independently by projection from the N0 camera and N1 geometry.
+            constexpr uint32_t omitted = 2700;
+            auto& draws = selected.draws;
+            const auto it = std::find_if(draws.begin(), draws.end(),
+                [](const level_view::Draw& draw) { return draw.visual == omitted; });
+            if (it == draws.end()) return false;
+            Msg("R5VK world injected omit visual=%u ordinal=%u", it->visual, it->ordinal);
+            draws.erase(it);
+            for (uint32_t i = 0; i < draws.size(); ++i)
+                draws[i].ordinal = i;
+        }
+        else if (vk_startup::options.shiftTransform)
+        {
+            // Add 1/8 W to clip X, preserving identity, draw order and depth math.
+            for (size_t i = 0; i < 16; i += 4) vp[i] += vp[i + 3] * 0.125f;
+            Msg("R5VK world injected shift clipX=0.125W");
+        }
+        return vk_game::api->worldFrame(resident, vp, selected.draws.data(), static_cast<uint32_t>(selected.draws.size()));
     }
 
     void unload()

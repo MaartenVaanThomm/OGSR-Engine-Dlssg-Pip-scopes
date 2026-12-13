@@ -15,6 +15,8 @@ struct Options
     bool controls = false;
     bool world = false;
     bool reference = false;
+    bool omitDraw = false;
+    bool shiftTransform = false;
     unsigned pose = 0;
     bool startupOnly = false;
 };
@@ -50,6 +52,10 @@ inline Options Select(const wchar_t* const* args, int count)
             if (result.pose) result.error = "choose only one diagnostic camera";
             result.pose = arg == L"-world_doorway" ? 1u : 2u;
         }
+        else if (arg == L"-vk_world_omit")
+            result.omitDraw = true;
+        else if (arg == L"-vk_world_shift")
+            result.shiftTransform = true;
         else if (arg == L"-vk_world")
             result.world = true;
         else if (arg == L"-vk_controls")
@@ -64,7 +70,10 @@ inline Options Select(const wchar_t* const* args, int count)
             otherRenderer = true;
     }
 
-    if (result.reference && (game || yard || probe || probeDump || !autoStart))
+    if ((result.omitDraw || result.shiftTransform) &&
+        (!result.world || !result.controls || result.pose || (result.omitDraw && result.shiftTransform)))
+        result.error = "choose one Vulkan outdoor fault with -vk_world -vk_controls";
+    else if (result.reference && (game || yard || probe || probeDump || !autoStart))
         result.error = "R4 diagnostic requires its own level load";
     else if (result.pose && !result.reference && !result.world)
         result.error = "fixed cameras require a world diagnostic";

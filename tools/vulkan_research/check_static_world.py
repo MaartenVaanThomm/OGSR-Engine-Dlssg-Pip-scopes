@@ -69,14 +69,16 @@ def expected(raw):
     return rows, families, meta
 
 
-def check_log(text, meta, width, height):
+def check_log(text, meta, width, height, *, recorded=None):
+    if recorded is None:
+        recorded = meta
     events = [
         ("game ready", dict(validation=1)),
         ("level_Load", dict(level="l01_escape")),
         ("world source", dict(geometry=meta["geometry"], materials=meta["materials"], warnings=0)),
         ("world selection", {k: meta[k] for k in ("visuals", "draws", "terrain", "default", "structural", "unsupported")}),
         ("world staged", dict(generation=1, **{k: meta[k] for k in ("vbs", "ibs", "bytes")})),
-        ("world recorded", dict(generation=1, extent=f"{width}x{height}", draws=meta["draws"], triangles=meta["triangles"])),
+        ("world recorded", dict(generation=1, extent=f"{width}x{height}", draws=recorded["draws"], triangles=recorded["triangles"])),
         ("world presented", dict(generation=1)),
         ("game deliberate stop", dict(boundary="Render->level_Load")),
         ("world unloaded", dict(generation=1)),
