@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "r4_draw_capture.h"
 #include "level_view_bridge.h"
+#include "level_live_bridge.h"
+#include <cstring>
 #include "r4_attachment.h"
 #include "r4_twin.h"
 #include "r4_density.h"
@@ -396,9 +398,18 @@ void CRender::Render()
             r4draw::graph(false);
             {
                 r4density::Scope density(Device.dwFrame, m_bRenderingPipScope, -1);
+                level_live_bridge::beginGBuffer();
                 dsgraph.r_dsgraph_render_graph_static(0);
             }
             r4draw::endGraph();
+            float liveVp[16];
+            static_assert(sizeof(liveVp) == sizeof(Device.mFullTransform), "live VP must copy the full camera matrix");
+            std::memcpy(liveVp, &Device.mFullTransform, sizeof(liveVp));
+            const int64_t liveSector = last_sector_id == IRender_Sector::INVALID_SECTOR_ID
+                ? level_live::kUnknownSector
+                : static_cast<int64_t>(last_sector_id);
+            level_live_bridge::commit(*this, m_bRenderingPipScope, Device.dwFrame,
+                Target->GetRenderWidth(), Target->GetRenderHeight(), liveVp, liveSector);
             level_view_bridge::onStaticGraphEnd(*this, m_bRenderingPipScope, Device.dwFrame,
                 Target->GetRenderWidth(), Target->GetRenderHeight(), Device.mFullTransform);
 

@@ -17,6 +17,7 @@
 #include "r4_level_inventory.h"
 #include "../../Include/level_catalog.h"
 #include "../xrRenderDX10/r5_level_upload.h"
+#include "level_live_bridge.h"
 
 #include <limits>
 #include <Utilities/FlexibleVertexFormat.h>
@@ -241,6 +242,7 @@ void CRender::level_Load(IReader* fs)
         if (g_r5_native && !r5::levelBegin())
             FATAL("r5::levelBegin failed");
         Msg("LEVELCAT begin native=%u", g_r5_native ? 1u : 0u);
+        level_live_bridge::onLevelLoad();
     }
 
     u32 m_base, c_base, m_lmaps, c_lmaps;
@@ -459,6 +461,7 @@ void CRender::level_Unload()
     Lights.Unload();
 
     r4level::unload();
+    level_live_bridge::onLevelUnload();
 
     {
         auto& cat = level_catalog::instance();
@@ -672,6 +675,17 @@ void CRender::LoadVisuals(IReader* fs)
             registerLevelVisual(V, index);
         if (level_catalog::instance().active)
             registerCatalogVisual(V, index, H, chunk);
+        if (level_live_bridge::enabled())
+        {
+            level_geometry::GeometryRef liveNormal{};
+            level_geometry::GeometryRef liveAlternate{};
+            if (const auto* liveMesh = smart_cast<const Fvisual*>(V))
+            {
+                liveNormal = liveMesh->lv_normal;
+                liveAlternate = liveMesh->lv_fast;
+            }
+            level_live_bridge::noteVisual(V, index, V->Type, V->getLevelShaderId(), liveNormal, liveAlternate);
+        }
 
         Visuals.push_back(V);
 

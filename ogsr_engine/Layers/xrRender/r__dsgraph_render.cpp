@@ -6,6 +6,8 @@
 #include "../xrRenderPC_R4/r4_density.h"
 #include "../../xr_3da/xr_object.h" // CObject::ID for DYNINV, same as LightTrack
 #include "../xrRenderPC_R4/r4_pass_inventory.h" // R4SORTINV view + draw totals
+#include "../xrRenderPC_R4/level_live_bridge.h"
+#include "FVisual.h"
 #include <cstdio>
 #include <cstring>
 #endif
@@ -22,6 +24,45 @@ extern float ps_r__LOD_k;
 
 using namespace R_dsgraph;
 
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+void levelLiveConsiderItem(const _NormalItem& item, u32 pass)
+{
+    if (!item.pVisual)
+    {
+        level_live_bridge::fail("null_visual");
+        return;
+    }
+
+    level_live::Candidate candidate{};
+    candidate.levelStatic = item.pVisual->is_level_static;
+    candidate.type = item.pVisual->Type;
+    candidate.shaderId = item.pVisual->getLevelShaderId();
+    candidate.pass = pass;
+    candidate.lodId = -1;
+    candidate.set = level_geometry::GeomSet::normal;
+    candidate.triangleList = true;
+    level_live_bridge::fillBinding(item.pVisual, candidate);
+
+    if (Fvisual* mesh = smart_cast<Fvisual*>(item.pVisual))
+    {
+        if (mesh->rm_geom)
+        {
+            candidate.stride = mesh->rm_geom->vb_stride;
+            candidate.baseVertex = mesh->vBase;
+            candidate.vertexCount = mesh->vCount;
+            candidate.firstIndex = mesh->iBase;
+            if (mesh->dwPrimitives > (UINT32_MAX / 3u))
+            {
+                level_live_bridge::fail("index_count_overflow");
+                return;
+            }
+            candidate.indexCount = mesh->dwPrimitives * 3u;
+        }
+    }
+    level_live_bridge::consider(candidate);
+}
+#endif
+
 void R_dsgraph_structure::r_dsgraph_render_graph_static(const u32 _priority, const bool skip_tree_branches)
 {
     Device.Statistic->RenderDUMP.Begin();
@@ -33,6 +74,15 @@ void R_dsgraph_structure::r_dsgraph_render_graph_static(const u32 _priority, con
         ZoneScopedN("dsgraph_render_static");
 
         PIX_EVENT_CTX(cmd_list, dsgraph_render_static);
+
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+        // Immediate context first: deferred shadow graphs overlap this call and must not
+        // read the live producer or reject its scope.
+        if (context_id == CHW::IMM_CTX_ID &&
+            level_live_bridge::collecting() &&
+            (_priority != 0 || phase != CRender::PHASE_NORMAL))
+            level_live_bridge::rejectScope();
+#endif
 
         // Render several passes
         for (u32 iPass = 0; iPass < SHADER_PASSES_MAX; ++iPass)
@@ -72,6 +122,27 @@ void R_dsgraph_structure::r_dsgraph_render_graph_static(const u32 _priority, con
                 if (it->second.items->empty() && it->second.trees->empty())
                     continue;
 
+                const mapNormalItems& items = it->second;
+                auto& normal_items = *items.items;
+                // sort by SSA before any per-batch D3D11 binding; same comparator, one sort
+                std::ranges::sort(normal_items, [](const auto& lhs, const auto& rhs) {
+                    return lhs.ssa > rhs.ssa;
+                });
+
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+                if (context_id == CHW::IMM_CTX_ID &&
+                    level_live_bridge::collecting() &&
+                    _priority == 0 && iPass == 0)
+                {
+                    for (const auto& item : normal_items)
+                    {
+                        if (!level_live_bridge::collecting())
+                            break;
+                        levelLiveConsiderItem(item, iPass);
+                    }
+                }
+#endif
+
                 cmd_list.set_VS(it->first->vs);
                 cmd_list.set_GS(it->first->gs);
                 cmd_list.set_PS(it->first->ps);
@@ -89,13 +160,6 @@ void R_dsgraph_structure::r_dsgraph_render_graph_static(const u32 _priority, con
                     cmd_list.apply_lmaterial();
                 }
 
-                const mapNormalItems& items = it->second;
-
-                auto& normal_items = *items.items;
-                // sort by SSA
-                std::ranges::sort(normal_items, [](const auto& lhs, const auto& rhs) {
-                    return lhs.ssa > rhs.ssa;
-                });
                 for (const auto& item : normal_items)
                 {
                     const float lod = calcLOD(item.ssa);
