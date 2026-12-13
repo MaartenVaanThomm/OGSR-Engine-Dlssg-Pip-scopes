@@ -4,10 +4,16 @@
 struct FSlideWindowItem;
 
 #include "FBasicVisual.h"
+#include "tree_inventory.h"
 
 class FTreeVisual : public dxRender_Visual, public IRender_Mesh
 {
 public:
+    // Stable container ids and base ranges for TREEINV (set by Load, copied by Copy).
+    r4level::GeometryRef tree_geom{};
+    // Selected LOD for TREEINV: ST reports not-progressive, PM its selected window.
+    virtual void treeSelection(unsigned ctx, r4level::Selection& out) const;
+
     virtual void Render(CBackend& cmd_list, float lod, bool use_fast_geo); // LOD - Level Of Detail  [0.0f - min, 1.0f - max], Ignored
     void DoRenderInstanced(CBackend& cmd_list, const xr_vector<FloraVertData*>& data, u32 countV, u32 startI, u32 PC);
     virtual void Load(const char* N, IReader* data, u32 dwFlags);
@@ -52,6 +58,7 @@ public:
 
     void Render(CBackend& cmd_list, float lod, bool use_fast_geo) override; // LOD - Level Of Detail  [0.0f - min, 1.0f - max], Ignored
     void RenderInstanced(CBackend& cmd_list, const xr_vector<FloraVertData*>& data) override;
+    void treeSelection(unsigned ctx, r4level::Selection& out) const override;
     virtual void Load(const char* N, IReader* data, u32 dwFlags);
     virtual void Copy(dxRender_Visual* pFrom);
     virtual void Release();
