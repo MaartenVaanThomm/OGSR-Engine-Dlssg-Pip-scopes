@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "xrSheduler.h"
 #include "xr_object.h"
+#include "../xrGame/ImmersionReplay.h"
 
 float psShedulerCurrent = 10.f;
 float psShedulerTarget = 10.f;
@@ -303,7 +304,8 @@ void CSheduler::ProcessStep()
             continue;
         }
 
-        if (!prefetch && t_total.GetElapsed_ms() > static_cast<u32>(std::floor(psShedulerCurrent)))
+        // -immersion_reference: no wall-time slicing, the same objects update in the same frames in every run
+        if (!prefetch && !ImmersionReplay::ReferenceActive() && t_total.GetElapsed_ms() > static_cast<u32>(std::floor(psShedulerCurrent)))
         {
             // we have maxed out the load - increase heap
             psShedulerTarget += (psShedulerReaction * 3);

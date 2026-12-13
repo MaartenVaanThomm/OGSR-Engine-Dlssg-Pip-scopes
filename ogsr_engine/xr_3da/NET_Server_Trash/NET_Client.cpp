@@ -100,6 +100,9 @@ IPureClient::IPureClient(CTimer* timer)
 
 IPureClient::~IPureClient() {}
 
+u32 IPureClient::timeServer() { return Device.TimerAsync(); }
+u32 IPureClient::timeServer_Async() { return Device.TimerAsync(); }
+
 BOOL IPureClient::Connect(LPCSTR) { return TRUE; }
 
 void IPureClient::Disconnect() //Вызывается при выходе из игры и переходе на другой уровень.
