@@ -25,7 +25,10 @@
 // zero-triangle decision is counted separately by the producer and carries no
 // draw and no batch), and the widened vertex bounds baseVertex + vertexCount
 // must stay inside the referenced vertex buffer next to the existing index
-// end guard. Any missing batch, invalid type/lod pairing or malformed input
+// end guard. Dimensions and the view projection are checked with the live
+// header limits, but the output directory is never required (unsampled live
+// views legitimately carry none). Any missing batch, invalid type/lod pairing
+// or malformed input
 // fails without reading past the catalog or draw buffers. validate(view,
 // error) is the same check reporting a short failure token (empty on
 // success); the frozen one-argument form runs the identical strict check.
@@ -114,9 +117,16 @@ inline bool validateImpl(const level_view::View& view, std::string* error) {
     };
     if (!view.foliage)
         return view.trees.empty() ? true : fail("trees_without_foliage");
-    std::string headerError;
-    if (!level_view::validateViewHeader(view, headerError))
-        return fail(headerError.c_str());
+    // Same limits as the live header check, but the output directory is never
+    // required: unsampled live views legitimately carry none.
+    if (view.width == 0 || view.height == 0)
+        return fail("non_positive_dimensions");
+    if (view.width > level_view::kMaxRenderWidth || view.height > level_view::kMaxRenderHeight)
+        return fail("dimensions_exceed_limit");
+    for (float v : view.viewProjection) {
+        if (!std::isfinite(v))
+            return fail("non_finite_view_projection");
+    }
     const level_catalog::Catalog& cat = level_catalog::instance();
     if (!cat.ready)
         return fail("catalog_not_ready");
