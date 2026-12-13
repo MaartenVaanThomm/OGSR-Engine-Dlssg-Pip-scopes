@@ -38,6 +38,23 @@ inline constexpr DXGI_FORMAT kSurfaceFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
 HRESULT create(IDXGIAdapter* adapter, unsigned flags, ID3D11Device** device11,
     ID3D11DeviceContext** immediateContext, D3D_FEATURE_LEVEL* chosenLevel);
 
+// Hybrid native path (N1): native owns the D3D12 device, DIRECT queue and
+// fence first, then builds the independent 3-slot native frame ring (see
+// r5_native_frames.h), then attaches the same 11On12 legacy services as
+// create(). The R4 world, loading, UI and compose keep using 11On12;
+// native submits share only the single DIRECT queue and the one monotonic
+// fence timeline with compose. Same parameters and failure semantics as
+// create(), plus full rollback (nothing committed, outputs stay null) when
+// ring or legacy setup fails. Calling it twice without destroy() fails as
+// already initialized.
+HRESULT createNativeHybrid(IDXGIAdapter* adapter, unsigned flags, ID3D11Device** device11,
+    ID3D11DeviceContext** immediateContext, D3D_FEATURE_LEVEL* chosenLevel);
+
+// Cumulative GPU-verified native proof frames (0 until createNativeHybrid).
+// Verifies only after retirement at ring reuse and drain, so the count
+// grows at drain/resize; it survives teardown for shutdown logging.
+unsigned long long nativeRetired();
+
 // Borrowed handle to the single DIRECT queue (null until create()).
 // No AddRef; lifetime belongs to the bridge (destroy()).
 ID3D12CommandQueue* queue();

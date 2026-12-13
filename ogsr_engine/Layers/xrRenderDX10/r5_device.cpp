@@ -9,6 +9,7 @@
 // Native yard frames never check out the compatibility texture.
 
 #include "r5_device.h"
+#include "r5_native_frames.h"
 #include "r5_scene.h"
 
 #include <windows.h>
@@ -47,25 +48,152 @@ struct State
     ComPtr<ID3D11Texture2D> surface11;
     unsigned width = 0, height = 0;
     bool debug = false;
+    // Hybrid native ring (N1): independent per-slot allocators, lists and
+    // proof buffers. Active only after createNativeHybrid(); shares the
+    // single directQueue and the one monotonic fenceNext timeline above.
+    NativeFrames native;
+    bool nativeActive = false;
 };
 
 State g;
 
-// Blocks until fence >= value (S_OK when already complete). The ONLY
-// blocking wait primitive; present() calls it solely for allocator reuse.
-HRESULT WaitForValue(ID3D12Fence* fence, unsigned long long value, HANDLE event)
+// Defined below; createCore runs before them.
+HRESULT EnableDebugLayer();
+HRESULT ArmInfoQueue(ID3D12Device* device);
+
+// Native-owned core: the D3D12 device, the single DIRECT queue, the fence
+// and its event. Built before any legacy service attaches (hybrid) or any
+// 11On12 work runs (legacy). Locals commit to the caller on success only.
+struct Core
 {
-    const auto first = fence->GetCompletedValue();
-    if (first == UINT64_MAX) return DXGI_ERROR_DEVICE_REMOVED;
-    if (first >= value)
-        return S_OK;
-    const HRESULT hr = fence->SetEventOnCompletion(value, event);
+    ComPtr<ID3D12Device> device12;
+    ComPtr<ID3D12CommandQueue> directQueue;
+    ComPtr<ID3D12Fence> fence;
+    HANDLE event = nullptr;
+};
+
+// Legacy attach: the 11On12 device, its context, the per-swapchain-index
+// allocators and the shared compose list. Identical for create() and
+// createNativeHybrid(); the hybrid R4 world, loading, UI and compose keep
+// running on exactly this.
+struct Legacy
+{
+    ComPtr<ID3D11Device> device11;
+    ComPtr<ID3D11DeviceContext> immediateContext;
+    ComPtr<ID3D11On12Device2> on12;
+    ComPtr<ID3D12CommandAllocator> allocator[kMaxBuffers];
+    ComPtr<ID3D12GraphicsCommandList> list;
+};
+
+void closeCoreEvent(Core& core)
+{
+    if (core.event)
+    {
+        CloseHandle(core.event);
+        core.event = nullptr;
+    }
+}
+
+// Device + queue + fence + event. The debug layer must be requested BEFORE
+// D3D12CreateDevice; a requested-but-unavailable layer fails closed.
+HRESULT createCore(IDXGIAdapter* adapter, bool wantDebug, Core& core)
+{
+    if (wantDebug)
+    {
+        if (const HRESULT hr = EnableDebugLayer(); FAILED(hr))
+            return hr;
+    }
+
+    ComPtr<ID3D12Device> device12;
+    HRESULT hr = D3D12CreateDevice(
+        adapter, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device12));
     if (FAILED(hr))
         return hr;
-    const DWORD status = WaitForSingleObject(event, 30000);
-    const auto completed = fence->GetCompletedValue();
-    if (completed == UINT64_MAX) return DXGI_ERROR_DEVICE_REMOVED;
-    if (status != WAIT_OBJECT_0 || completed < value) return DXGI_ERROR_DEVICE_HUNG;
+
+    if (wantDebug)
+    {
+        if (hr = ArmInfoQueue(device12.Get()); FAILED(hr))
+            return hr;
+    }
+
+    D3D12_COMMAND_QUEUE_DESC queueDesc = {};
+    queueDesc.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
+    ComPtr<ID3D12CommandQueue> directQueue;
+    hr = device12->CreateCommandQueue(&queueDesc, IID_PPV_ARGS(&directQueue));
+    if (FAILED(hr))
+        return hr;
+
+    ComPtr<ID3D12Fence> fence;
+    hr = device12->CreateFence(
+        0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence));
+    if (FAILED(hr))
+        return hr;
+
+    const HANDLE event =
+        CreateEventEx(nullptr, nullptr, 0, EVENT_ALL_ACCESS);
+    if (!event)
+        return HRESULT_FROM_WIN32(GetLastError());
+
+    core.device12 = device12;
+    core.directQueue = directQueue;
+    core.fence = fence;
+    core.event = event;
+    return S_OK;
+}
+
+// 11On12 device + per-index allocators + shared compose list on top of the
+// native-owned core. `chosen` receives the picked D3D11 feature level.
+HRESULT attachLegacy(const Core& core, unsigned flags, Legacy& legacy,
+    D3D_FEATURE_LEVEL& chosen)
+{
+    // Feature levels 11_1 first, then 11_0 — the 11on12 device picks the
+    // highest the adapter supports.
+    constexpr D3D_FEATURE_LEVEL kLevels[] = {
+        D3D_FEATURE_LEVEL_11_1,
+        D3D_FEATURE_LEVEL_11_0,
+    };
+    IUnknown* const queues[] = { core.directQueue.Get() };
+    ComPtr<ID3D11Device> outDevice;
+    ComPtr<ID3D11DeviceContext> outContext;
+    chosen = D3D_FEATURE_LEVEL_11_0;
+    HRESULT hr = D3D11On12CreateDevice(core.device12.Get(),
+        static_cast<D3D11_CREATE_DEVICE_FLAG>(flags), kLevels,
+        sizeof(kLevels) / sizeof(kLevels[0]), queues, 1, 0, &outDevice,
+        &outContext, &chosen);
+    if (FAILED(hr))
+        return hr;
+
+    ComPtr<ID3D11On12Device2> on12;
+    hr = outDevice.As(&on12);
+    if (FAILED(hr))
+        return hr;
+
+    ComPtr<ID3D12CommandAllocator> allocator[kMaxBuffers];
+    for (unsigned i = 0; i < kMaxBuffers; ++i)
+    {
+        hr = core.device12->CreateCommandAllocator(
+            D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&allocator[i]));
+        if (FAILED(hr))
+            return hr;
+    }
+
+    ComPtr<ID3D12GraphicsCommandList> list;
+    hr = core.device12->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT,
+        allocator[0].Get(), nullptr, IID_PPV_ARGS(&list));
+    if (FAILED(hr))
+        return hr;
+    // New lists are open; start closed so every present() begins with a
+    // Reset regardless of history.
+    hr = list->Close();
+    if (FAILED(hr))
+        return hr;
+
+    legacy.device11 = outDevice;
+    legacy.immediateContext = outContext;
+    legacy.on12 = on12;
+    for (unsigned i = 0; i < kMaxBuffers; ++i)
+        legacy.allocator[i] = allocator[i];
+    legacy.list = list;
     return S_OK;
 }
 
@@ -125,112 +253,44 @@ HRESULT create(IDXGIAdapter* adapter, unsigned flags, ID3D11Device** device11,
         return HRESULT_FROM_WIN32(ERROR_ALREADY_INITIALIZED);
 
     const bool wantDebug = (flags & D3D11_CREATE_DEVICE_DEBUG) != 0;
-    if (wantDebug)
-    {
-        if (const HRESULT hr = EnableDebugLayer(); FAILED(hr))
-            return hr;
-    }
 
-    ComPtr<ID3D12Device> device12;
-    HRESULT hr = D3D12CreateDevice(
-        adapter, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device12));
+    // Native-owned core first, then the legacy attach. Same objects, same
+    // failure contract as before; only the construction is split.
+    Core core;
+    HRESULT hr = createCore(adapter, wantDebug, core);
     if (FAILED(hr))
         return hr;
 
-    if (wantDebug)
-    {
-        if (hr = ArmInfoQueue(device12.Get()); FAILED(hr))
-            return hr;
-    }
-
-    D3D12_COMMAND_QUEUE_DESC queueDesc = {};
-    queueDesc.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
-    ComPtr<ID3D12CommandQueue> directQueue;
-    hr = device12->CreateCommandQueue(&queueDesc, IID_PPV_ARGS(&directQueue));
-    if (FAILED(hr))
-        return hr;
-
-    // Feature levels 11_1 first, then 11_0 — the 11on12 device picks the
-    // highest the adapter supports.
-    constexpr D3D_FEATURE_LEVEL kLevels[] = {
-        D3D_FEATURE_LEVEL_11_1,
-        D3D_FEATURE_LEVEL_11_0,
-    };
-    IUnknown* const queues[] = { directQueue.Get() };
-    ComPtr<ID3D11Device> outDevice;
-    ComPtr<ID3D11DeviceContext> outContext;
+    Legacy legacy;
     D3D_FEATURE_LEVEL chosen = D3D_FEATURE_LEVEL_11_0;
-    hr = D3D11On12CreateDevice(device12.Get(),
-        static_cast<D3D11_CREATE_DEVICE_FLAG>(flags), kLevels,
-        sizeof(kLevels) / sizeof(kLevels[0]), queues, 1, 0, &outDevice,
-        &outContext, &chosen);
-    if (FAILED(hr))
-        return hr;
-
-    ComPtr<ID3D11On12Device2> on12;
-    hr = outDevice.As(&on12);
-    if (FAILED(hr))
-        return hr;
-
-    ComPtr<ID3D12Fence> fence;
-    hr = device12->CreateFence(
-        0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence));
-    if (FAILED(hr))
-        return hr;
-
-    const HANDLE event =
-        CreateEventEx(nullptr, nullptr, 0, EVENT_ALL_ACCESS);
-    if (!event)
-        return HRESULT_FROM_WIN32(GetLastError());
-
-    ComPtr<ID3D12CommandAllocator> allocator[kMaxBuffers];
-    for (unsigned i = 0; i < kMaxBuffers; ++i)
-    {
-        hr = device12->CreateCommandAllocator(
-            D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&allocator[i]));
-        if (FAILED(hr))
-        {
-            CloseHandle(event);
-            return hr;
-        }
-    }
-
-    ComPtr<ID3D12GraphicsCommandList> list;
-    hr = device12->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT,
-        allocator[0].Get(), nullptr, IID_PPV_ARGS(&list));
+    hr = attachLegacy(core, flags, legacy, chosen);
     if (FAILED(hr))
     {
-        CloseHandle(event);
-        return hr;
-    }
-    // New lists are open; start closed so every present() begins with a
-    // Reset regardless of history.
-    hr = list->Close();
-    if (FAILED(hr))
-    {
-        CloseHandle(event);
+        closeCoreEvent(core);
         return hr;
     }
 
-    // Commit (all fallible work above succeeded).
-    g.device12 = device12;
-    g.directQueue = directQueue;
-    g.device11 = outDevice;
-    g.immediateContext = outContext;
-    g.on12 = on12;
-    g.fence = fence;
-    g.fenceEvent = event;
+    // Commit (all fallible work above succeeded). Caller outputs detach
+    // last: a later failure cannot leave them half-initialized.
+    g.device12 = core.device12;
+    g.directQueue = core.directQueue;
+    g.device11 = legacy.device11;
+    g.immediateContext = legacy.immediateContext;
+    g.on12 = legacy.on12;
+    g.fence = core.fence;
+    g.fenceEvent = core.event;
+    core.event = nullptr;
     g.fenceNext = 1;
     for (unsigned i = 0; i < kMaxBuffers; ++i)
     {
-        g.allocator[i] = allocator[i];
+        g.allocator[i] = legacy.allocator[i];
         g.indexFence[i] = 0;
     }
-    g.list = list;
+    g.list = legacy.list;
     g.debug = wantDebug;
 
-    *device11 = outDevice.Detach();
-    *immediateContext = outContext.Detach();
+    *device11 = legacy.device11.Detach();
+    *immediateContext = legacy.immediateContext.Detach();
     *chosenLevel = chosen;
     return S_OK;
 }
@@ -238,6 +298,78 @@ HRESULT create(IDXGIAdapter* adapter, unsigned flags, ID3D11Device** device11,
 ID3D12CommandQueue* queue()
 {
     return g.directQueue.Get();
+}
+
+HRESULT createNativeHybrid(IDXGIAdapter* adapter, unsigned flags, ID3D11Device** device11,
+    ID3D11DeviceContext** immediateContext, D3D_FEATURE_LEVEL* chosenLevel)
+{
+    if (!device11 || !immediateContext || !chosenLevel)
+        return E_POINTER;
+    *device11 = nullptr;
+    *immediateContext = nullptr;
+    *chosenLevel = D3D_FEATURE_LEVEL_11_0;
+    if (g.device12)
+        return HRESULT_FROM_WIN32(ERROR_ALREADY_INITIALIZED);
+
+    const bool wantDebug = (flags & D3D11_CREATE_DEVICE_DEBUG) != 0;
+
+    // Native owns the core first: device, queue and fence exist before any
+    // legacy service attaches. The ring shares only this queue + timeline.
+    Core core;
+    HRESULT hr = createCore(adapter, wantDebug, core);
+    if (FAILED(hr))
+        return hr;
+
+    // Ring before Detach: a ring failure rolls back with caller outputs
+    // still null (never half-initialized) and nothing committed to g.
+    hr = g.native.init(core.device12.Get());
+    if (FAILED(hr))
+    {
+        closeCoreEvent(core);
+        return hr;
+    }
+
+    // Optional legacy services attach on top for the hybrid R4 world,
+    // loading, UI and compose. They never touch the native ring.
+    Legacy legacy;
+    D3D_FEATURE_LEVEL chosen = D3D_FEATURE_LEVEL_11_0;
+    hr = attachLegacy(core, flags, legacy, chosen);
+    if (FAILED(hr))
+    {
+        g.native.release();
+        closeCoreEvent(core);
+        return hr;
+    }
+
+    // Commit (all fallible work above succeeded). Detach last so any
+    // failure above leaves caller outputs null and g untouched.
+    g.device12 = core.device12;
+    g.directQueue = core.directQueue;
+    g.device11 = legacy.device11;
+    g.immediateContext = legacy.immediateContext;
+    g.on12 = legacy.on12;
+    g.fence = core.fence;
+    g.fenceEvent = core.event;
+    core.event = nullptr;
+    g.fenceNext = 1;
+    for (unsigned i = 0; i < kMaxBuffers; ++i)
+    {
+        g.allocator[i] = legacy.allocator[i];
+        g.indexFence[i] = 0;
+    }
+    g.list = legacy.list;
+    g.debug = wantDebug;
+    g.nativeActive = true;
+
+    *device11 = legacy.device11.Detach();
+    *immediateContext = legacy.immediateContext.Detach();
+    *chosenLevel = chosen;
+    return S_OK;
+}
+
+unsigned long long nativeRetired()
+{
+    return g.native.verified();
 }
 
 HRESULT surface(unsigned width, unsigned height, ID3D11Texture2D** outTexture)
@@ -289,32 +421,70 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     if (FAILED(hr))
         return hr;
 
+    // Hybrid native proof (N1): acquire the next ring slot first, while the
+    // compose list is still closed, so a native failure returns with the
+    // legacy path untouched. A poisoned ring fails here via its sticky
+    // HRESULT: it never silently reverts to compatibility-only work.
+    ID3D12GraphicsCommandList* nativeList = nullptr;
+    unsigned nativeSlot = 0;
+    unsigned long long nativeSerial = 0;
+    const bool useNative = g.nativeActive;
+    if (useNative)
+    {
+        hr = g.native.begin(g.fence.Get(), g.fenceEvent,
+            &nativeList, &nativeSlot, &nativeSerial);
+        if (FAILED(hr))
+            return hr;
+    }
+
     // The single GPU wait on this path: only when THIS index's allocator
     // is still busy with a previous frame. Otherwise fire-and-forget.
     if (g.indexFence[index] != 0)
     {
         hr = WaitForValue(g.fence.Get(), g.indexFence[index], g.fenceEvent);
         if (FAILED(hr))
+        {
+            if (useNative)
+                g.native.abandon(nativeSlot);
             return hr;
+        }
     }
     hr = g.allocator[index]->Reset();
     if (FAILED(hr))
+    {
+        if (useNative)
+            g.native.abandon(nativeSlot);
         return hr;
+    }
     hr = g.list->Reset(g.allocator[index].Get(), nullptr);
     if (FAILED(hr))
+    {
+        if (useNative)
+            g.native.abandon(nativeSlot);
         return hr;
+    }
 
     ComPtr<ID3D12Resource> scene;
     if (!yardActive) {
         g.immediateContext->Flush();
         hr = g.on12->UnwrapUnderlyingResource(g.surface11.Get(), g.directQueue.Get(), IID_PPV_ARGS(&scene));
-        if (FAILED(hr)) { g.list->Close(); return hr; }
+        if (FAILED(hr))
+        {
+            if (useNative)
+                g.native.abandon(nativeSlot);
+            g.list->Close();
+            return hr;
+        }
         const auto read = Transition(scene.Get(), D3D12_RESOURCE_STATE_COMMON,
             D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
         g.list->ResourceBarrier(1, &read);
     }
-    // An abandoned list never executed and therefore has no fence.
+    // An abandoned list never executed and therefore has no fence. The
+    // native slot (proof recorded but never submitted) is closed without
+    // executing and never counted.
     auto abandon = [&]() {
+        if (useNative)
+            g.native.abandon(nativeSlot);
         if (scene) g.on12->ReturnUnderlyingResource(g.surface11.Get(), 0, nullptr, nullptr);
     };
 
@@ -349,13 +519,46 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         abandon();
         return hr;
     }
+    // The native proof list stays open for N1m2 recording until now; close
+    // it alongside compose. A Close failure abandons everything: neither
+    // list executes, nothing is signalled or counted.
+    if (useNative)
+    {
+        hr = nativeList->Close();
+        if (FAILED(hr))
+        {
+            abandon();
+            return hr;
+        }
+    }
 
-    ID3D12CommandList* const lists[] = { g.list.Get() };
-    g.directQueue->ExecuteCommandLists(1, lists);
+    // One Execute for every open list; one shared signal covers all of
+    // them on the monotonic fence timeline.
+    if (useNative)
+    {
+        ID3D12CommandList* const lists[] = { g.list.Get(), nativeList };
+        g.directQueue->ExecuteCommandLists(2, lists);
+    }
+    else
+    {
+        ID3D12CommandList* const lists[] = { g.list.Get() };
+        g.directQueue->ExecuteCommandLists(1, lists);
+    }
 
     hr = g.directQueue->Signal(g.fence.Get(), g.fenceNext);
-    if (FAILED(hr)) return hr;
+    if (FAILED(hr))
+    {
+        // Work is queued with no fence to retire it: poison the ring so
+        // its slots are never reused while busy. Compose keeps its legacy
+        // contract (no fence recorded, device presumably lost).
+        if (useNative)
+            g.native.poison(hr);
+        return hr;
+    }
+    const unsigned long long signalled = g.fenceNext;
     g.indexFence[index] = g.fenceNext++;
+    if (useNative)
+        g.native.publish(nativeSlot, nativeSerial, signalled);
     if (scene) {
         ID3D12Fence* fence = g.fence.Get();
         hr = g.on12->ReturnUnderlyingResource(g.surface11.Get(), 1, &g.indexFence[index], &fence);
@@ -390,6 +593,16 @@ HRESULT drain()
     if (FAILED(hr))
         return hr;
     ++g.fenceNext;
+
+    // Drain before teardown/resize: verify every pending native proof while
+    // the queue is known idle. The count is cumulative, so resize keeps it.
+    // A poisoned ring fails here via its sticky HRESULT — never silently.
+    if (g.nativeActive)
+    {
+        hr = g.native.drainVerify();
+        if (FAILED(hr))
+            return hr;
+    }
 
     // Reset the frame list/allocators while the GPU is known idle so the
     // next surface() starts from pristine state.
@@ -457,10 +670,17 @@ void destroy()
     // regardless.
     g.immediateContext->Flush();
     const unsigned long long value = g.fenceNext++;
-    if (SUCCEEDED(g.directQueue->Signal(g.fence.Get(), value)))
-        WaitForValue(g.fence.Get(), value, g.fenceEvent);
+    const bool queueIdle = SUCCEEDED(g.directQueue->Signal(g.fence.Get(), value))
+        && SUCCEEDED(WaitForValue(g.fence.Get(), value, g.fenceEvent));
     for (unsigned i = 0; i < kMaxBuffers; ++i)
         g.indexFence[i] = 0;
+
+    // Best effort: count already-retired proofs while tearing down (the
+    // total survives release for shutdown logging). destroy() stays void.
+    if (g.nativeActive && queueIdle)
+        g.native.drainVerify();
+    g.native.release();
+    g.nativeActive = false;
 
     // NOTE: no resetComposition() here — drain() owns the compose-side
     // reset. Call drain() before destroy() when composition state must be
