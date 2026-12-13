@@ -1352,6 +1352,12 @@ void pec_update_view()
         const float plose = clampr(ps_r_3dss_pip_pupil_lose, 0.2f, 5.f), pring = clampr(ps_r_3dss_pip_pupil_ring, 0.f, 2.f);
         const float psoft = clampr(ps_r_3dss_pip_pupil_soft, 0.05f, 2.f);
         const float pblur = clampr(ps_r_3dss_pip_pupil_blur, 0.f, 0.3f) * _min(_abs(pk) + 0.25f * _sqrt(pex * pex + pey * pey), 1.f);
+        const float gain = clampr(ps_r_3dss_pip_pupil_shift, 0.f, 8.f);
+
+        V.pupil_ok = true;
+
+        // Image shift in glass axes: the eye offset from the axis against rest, times r_3dss_pip_pupil_shift. The
+        // image goes towards the eye's side (far end of a tube), so the dark appears on the side the eye left.
         const float full = exit_model ? 2.f : pipdlssg::TubeShiftFullDark(field_sh, edge);
         float sx = (e.x - base.x) * gain * strength, sy = (e.y - base.y) * gain * strength;
         const float sl = _sqrt(sx * sx + sy * sy); // beyond a fully dark glass nothing changes
