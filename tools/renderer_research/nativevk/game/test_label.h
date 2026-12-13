@@ -150,11 +150,14 @@ inline const Cache& cache(VkExtent2D extent)
     const uint32_t inset = std::max(4u, 2 * scale);
     const VkRect2D area{{static_cast<int32_t>(inset), static_cast<int32_t>(inset)},
         {textWidth + 2 * inset, textHeight + 2 * inset}};
-    if (textWidth && area.extent.width <= extent.width && area.extent.height <= extent.height)
+    const bool fits = textWidth &&
+        static_cast<uint64_t>(area.offset.x) + area.extent.width <= extent.width &&
+        static_cast<uint64_t>(area.offset.y) + area.extent.height <= extent.height;
+    if (fits)
     {
         fresh.fits = true;
         fresh.backing.push_back({area, 0, 1});
-        int32_t x = area.offset.x;
+        int32_t x = area.offset.x + static_cast<int32_t>(inset);
         for (const char symbol : text)
         {
             const Glyph* glyph = findGlyph(symbol);
@@ -174,7 +177,7 @@ inline const Cache& cache(VkExtent2D extent)
                         while (column + run < 4 && ((glyph->rows[row] >> (3 - column - run)) & 1)) ++run;
                         VkClearRect rect{};
                         rect.rect.offset = {x + static_cast<int32_t>(column * scale),
-                            static_cast<int32_t>(inset + row * scale)};
+                            static_cast<int32_t>(area.offset.y + inset + row * scale)};
                         rect.rect.extent = {run * scale, scale};
                         rect.baseArrayLayer = 0;
                         rect.layerCount = 1;
