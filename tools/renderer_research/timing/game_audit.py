@@ -15,7 +15,9 @@ def audit(root, motion):
     report = r5_pairs.analyze(root, True, 'zoom' if motion else None)
     reference = {}
     records = []
-    for key in report['order']:
+    # The first measured stock run precedes 1a. Load the reference first.
+    order = report['order']
+    for key in sorted(order, key=lambda k: k != '1a'):
         folder = root / key
         meta = json.loads((folder/'run.json').read_text(encoding='utf-8-sig'))
         lines = (folder/'game.log').read_text(encoding='utf-8-sig',errors='replace').splitlines()
@@ -50,7 +52,7 @@ def audit(root, motion):
                                max_yaw_delta_rad=max(abs(math.remainder(a[0]-b[0],math.tau)) for a,b in zip(pose,angles)),
                                max_pitch_delta_rad=max(abs(a[1]-b[1]) for a,b in zip(pose,angles)))
             records.append(row)
-    return records
+    return sorted(records, key=lambda row: order.index(row['run']))
 
 if __name__=='__main__':
     cli=argparse.ArgumentParser(description=__doc__)
