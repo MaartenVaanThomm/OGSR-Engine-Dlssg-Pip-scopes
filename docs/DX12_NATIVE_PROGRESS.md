@@ -4,11 +4,11 @@
 
 ![Native Cordon delivery and follow-up checks by phase](renderer/native-progress.svg)
 
-**Next up · Phase N1** — Review all four milestones with Gemini 4 Neon at Medium.
+**Next up · Phase N2** — Preserve Cordon geometry and material identities before upload.
 
-The native test retired all 27 submissions across resize and teardown. The game verified 684 draws across two resets. Hybrid debug validation still rejects translated shader linkage errors.
+N1 passed independent review. The native tests verified resource lifetime through resize and shutdown. R4 still renders the world, and the hybrid debug run still fails on translated shaders.
 
-[Checkpoint](DX12_NATIVE_CHECKPOINT.md) · [Phase reviews](DX12_NATIVE_PLAN.md#phase-reviews) · [Delivery contract](DX12_NATIVE_PLAN.md#delivery-contract) · [Research handoff](renderer/HANDOFF.md) · [R4 reference](renderer/evidence/2026-12-13-n0-inputs.json) · [Route](renderer/evidence/2026-12-13-n0-route.json) · [Planning ranges](DX12_NATIVE_PLAN.md#planning-ranges) · [Repeatability](renderer/N0_CORDON.md#repeatability-at-b8377d682) · [Inventory](renderer/N0_CORDON.md#pass-and-service-inventory) · [N1 startup](renderer/N1_RESOURCES.md#startup-results) · [Memory](renderer/N1_RESOURCES.md#memory-results) · [Pipelines](renderer/N1_RESOURCES.md#pipeline-results) · [Lifetime](renderer/N1_RESOURCES.md#resize-and-shutdown)
+[Checkpoint](DX12_NATIVE_CHECKPOINT.md) · [Phase reviews](DX12_NATIVE_PLAN.md#phase-reviews) · [Delivery contract](DX12_NATIVE_PLAN.md#delivery-contract) · [Research handoff](renderer/HANDOFF.md) · [R4 reference](renderer/evidence/2026-12-13-n0-inputs.json) · [Route](renderer/evidence/2026-12-13-n0-route.json) · [Planning ranges](DX12_NATIVE_PLAN.md#planning-ranges) · [Repeatability](renderer/N0_CORDON.md#repeatability-at-b8377d682) · [Inventory](renderer/N0_CORDON.md#pass-and-service-inventory) · [N1 startup](renderer/N1_RESOURCES.md#startup-results) · [Memory](renderer/N1_RESOURCES.md#memory-results) · [Pipelines](renderer/N1_RESOURCES.md#pipeline-results) · [Lifetime](renderer/N1_RESOURCES.md#resize-and-shutdown) · [N1 review](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n1-phase-review)
 
 ## How to read the chart
 

@@ -20,7 +20,7 @@ The [rail yard and translated game](renderer/PHASE_4B.md#device-and-frame-contra
 
 ## Integration order
 
-**Approved 13 December 2026.** N0 passed [independent review](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n0-phase-review). N1 is underway. Review and checkpoint each phase before proceeding.
+**Approved 13 December 2026.** [N0](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n0-phase-review) and [N1](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n1-phase-review) passed independent review. N2 is next. Review and checkpoint each phase before proceeding.
 
 ### Shared engine work
 
