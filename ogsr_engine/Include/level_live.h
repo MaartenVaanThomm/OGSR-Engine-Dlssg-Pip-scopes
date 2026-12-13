@@ -11,6 +11,15 @@
 // into the six-word LEVELLOD digest), and a nonempty window resolves to a
 // unique vertex count even when several windows share its index span, so an
 // independent observer can reproduce the row from the actual call alone.
+// Surface mode also cordons the one known undrawable conflict: a
+// flora\leaf_wave/ tree shader on the non-instanced 32-byte static layout
+// (Color4x8 COLOR0 at 24, Short2 TEXCOORD0 at 28, no COLOR1..3). The v_tree
+// signature reads per-instance rows at COLOR1..3, so stock R4
+// CreateInputLayout returns null and CBackend::Render returns before the
+// indexed call; classify() excludes exactly that layout conflict after its
+// usual validation, a leaf_wave visual with the instance colors stays
+// selected, and everything else (valid type 0, progressive 2, N3 default/
+// scope) is unchanged.
 // Standard library + level_view.h only. No D3D/DXGI/Vulkan/engine types.
 // Authors: Grok 4.7 (Cursor); surface additions by GLM 5.3 Flash (Z.ai)
 
@@ -287,9 +296,34 @@ inline bool validateLiveHeader(const level_view::View& view, bool sampled, std::
     return true;
 }
 
+// Exact case-sensitive catalog prefix of the tree-family flora shaders whose
+// vertex signature (v_tree) reads per-instance tree rows.
+constexpr char kTreeWaveShaderPrefix[] = "flora\\leaf_wave/";
+
+// The one known incompatible layout, matched structurally: the 32-byte
+// non-instanced static vertex block with Color4x8 COLOR0 at 24 and Short2
+// TEXCOORD0 at 28, and none of the per-instance tree rows the v_tree
+// signature reads (Color usage indices 1..3). Truncated or oversized element
+// tables never match; those stay with the regular validation.
+inline bool isKnownTreeWaveConflictLayout(const level_geometry::VertexLayout& layout) {
+    if (layout.truncated || layout.elementCount > level_geometry::maxElements) return false;
+    if (layout.stride != 32u) return false;
+    bool color0 = false, shortUv = false;
+    for (uint32_t i = 0; i < layout.elementCount; ++i) {
+        const level_geometry::Element& e = layout.elements[i];
+        if (e.usage == level_geometry::Color && e.usageIndex >= 1u && e.usageIndex <= 3u) return false;
+        if (e.type == level_geometry::Color4x8 && e.usage == level_geometry::Color &&
+            e.usageIndex == 0u && e.offset == 24u) color0 = true;
+        if (e.type == level_geometry::Short2 && e.usage == level_geometry::TexCoord &&
+            e.usageIndex == 0u && e.offset == 28u) shortUv = true;
+    }
+    return color0 && shortUv;
+}
+
 // Same visible static family as N2 (type 0, pass 0, normal set, non-LOD,
-// default/ shader, triangle list) without a capture record. Ordinal is left
-// for the caller so selected draws stay dense in visit order.
+// default/ shader in N3, all materials in surface mode, triangle list) without
+// a capture record. Ordinal is left for the caller so selected draws stay
+// dense in visit order.
 inline Outcome classify(
     const level_catalog::Catalog& catalog,
     const Candidate& in,
@@ -421,6 +455,19 @@ inline Outcome classify(
         static_cast<uint64_t>(ibMeta->indexCount) * sizeof(uint16_t) > static_cast<uint64_t>(ibMeta->byteSize)) {
         error = "ib_index_bounds_exceeded";
         return Outcome::Error;
+    }
+
+    // M2 surface cordon, evaluated after the usual validation so malformed
+    // ranges and buffers keep their honest errors: tree-family leaf_wave
+    // shaders run the v_tree signature, which reads per-instance tree rows at
+    // COLOR1..3. The known static layout above provides only COLOR0 and the
+    // short UV pair, so stock R4 CreateInputLayout returns null and
+    // CBackend::Render returns before any indexed call; exclude exactly this
+    // proven conflict from the surface selection. A leaf_wave visual whose
+    // layout provides the instance colors stays selected.
+    if (surfaceMode && shaderName->compare(0, sizeof(kTreeWaveShaderPrefix) - 1, kTreeWaveShaderPrefix) == 0 &&
+        isKnownTreeWaveConflictLayout(vbMeta->layout)) {
+        return Outcome::Excluded;
     }
 
     identity.world = World::StaticIdentity;

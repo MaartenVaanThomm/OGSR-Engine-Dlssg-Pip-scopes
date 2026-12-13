@@ -48,6 +48,19 @@
 // an active surface catalog fails every static graph with
 // level_surface_not_ready instead of silently reporting the N3 scope.
 //
+// M2 surface cordon: in surface mode a type 0 leaf whose catalog shader has
+// the exact "flora\\leaf_wave/" prefix and whose catalog normal VB carries the
+// one known incompatible layout (the 32-byte static block with Color4x8
+// COLOR0 at 24 and Short2 TEXCOORD0 at 28, none of the v_tree instance rows
+// COLOR1..3) is excluded from the selected scope and must produce no indexed
+// call - stock R4 cannot build its input layout and returns before drawing.
+// The conflict is identified structurally here, never through the producer:
+// ending without an indexed call is expected (no error, no digest row, no
+// LEVELMISSED), while any indexed call fails the graph with
+// unexpected_indexed_tree_layout. Every leaf without the proven conflict
+// keeps the missing-call failure unchanged; N3 (non-surface) behavior is
+// untouched.
+//
 // Reporting is data only: endGraph()/cancel() hand a Report to the caller,
 // which formats LEVELISSUE lines (lowercase 16-hex digests, canonical decimal,
 // no addresses ever). Errors are reported as LEVELISSUE error with a fixed
@@ -112,7 +125,7 @@ struct Report {
     Missed missed;
 };
 
-enum class Kind : uint8_t { Idle, Selected, Progressive };
+enum class Kind : uint8_t { Idle, Selected, Progressive, TreeExcluded };
 
 class Observer {
 public:
@@ -181,6 +194,8 @@ public:
         if (!enabled_ || !inGraph_ || !graphStatic_ || !inLeaf_) return;
         leafGotIndexed_ = true;
         if (error_ || leafKind_ == Kind::Idle) return;
+        // M2 surface cordon: an excluded tree-layout leaf must never draw.
+        if (leafKind_ == Kind::TreeExcluded) { fail("unexpected_indexed_tree_layout"); return; }
         if (topology != 4u) { fail("unsupported_topology"); return; }
         if (instanced) { fail("instanced_draw"); return; }
         if (leafKind_ == Kind::Selected) verifySelected(vb, ib, stride, baseV, startI, indexCount);
@@ -194,7 +209,9 @@ public:
 
     void endLeaf() {
         if (!enabled_ || !inGraph_ || !graphStatic_ || !inLeaf_) return;
-        if (!error_ && leafKind_ != Kind::Idle && !leafGotIndexed_) {
+        // The surface cordon leaf is expected to end without a call; every
+        // leaf in the selected scope still fails closed here.
+        if (!error_ && leafKind_ != Kind::Idle && leafKind_ != Kind::TreeExcluded && !leafGotIndexed_) {
             fail("leaf_without_indexed");
             // Snapshot the leaf's catalog context read-only while it is still
             // open; leafKind_ != Idle guarantees the catalog entry resolved.
@@ -332,6 +349,25 @@ private:
             if (!name) { fail("shader_not_in_catalog"); return; }
             // Surface mode selects every material; N3 keeps the default/ family.
             if (!surface_ && name->compare(0, 8, "default/") != 0) return; // not default/: excluded
+            // M2 surface cordon, identified locally from the catalog: a
+            // leaf_wave leaf on the known incompatible tree layout cannot
+            // build the v_tree input layout in stock R4 and must produce no
+            // indexed call. The leaf leaves the selected scope but stays
+            // watched: ending without a call is expected (never
+            // leaf_without_indexed, never a digest row), any indexed call
+            // fails with unexpected_indexed_tree_layout. Leaves without the
+            // proven conflict keep every check below unchanged.
+            if (surface_ && isTreeWaveShader(*name)) {
+                const level_geometry::GeometryRef& cordonRef = entry->normal.ref;
+                const level_catalog::VertexBufferMeta* cordonVb =
+                    (cordonRef.valid && cordonRef.vbId != level_geometry::unknown)
+                        ? cat.getVertexBuffer(false, cordonRef.vbId)
+                        : nullptr;
+                if (cordonVb && isKnownTreeWaveConflictLayout(cordonVb->layout)) {
+                    leafKind_ = Kind::TreeExcluded;
+                    return;
+                }
+            }
             const level_geometry::GeometryRef& ref = entry->normal.ref;
             if (!ref.valid) { fail("invalid_normal_geometry_ref"); return; }
             if (ref.lodCount != 0) { fail("unexpected_lod_count_on_non_lod"); return; }
@@ -360,6 +396,34 @@ private:
                 e.usage == level_geometry::Position && e.usageIndex == 0 && e.method == 0) return true;
         }
         return false;
+    }
+
+    // Exact case-sensitive catalog prefix of the tree-family flora shaders
+    // whose vertex signature (v_tree) reads per-instance tree rows.
+    static bool isTreeWaveShader(const std::string& name) {
+        constexpr char kPrefix[] = "flora\\leaf_wave/";
+        return name.compare(0, sizeof(kPrefix) - 1, kPrefix) == 0;
+    }
+
+    // The one known incompatible layout, matched structurally: the 32-byte
+    // non-instanced static vertex block with Color4x8 COLOR0 at 24 and
+    // Short2 TEXCOORD0 at 28, and none of the per-instance tree rows the
+    // v_tree signature reads (Color usage indices 1..3). Truncated or
+    // oversized element tables never match. Identified locally from the
+    // catalog; never derived from the producer.
+    static bool isKnownTreeWaveConflictLayout(const level_geometry::VertexLayout& layout) {
+        if (layout.truncated || layout.elementCount > level_geometry::maxElements) return false;
+        if (layout.stride != 32u) return false;
+        bool color0 = false, shortUv = false;
+        for (uint32_t i = 0; i < layout.elementCount; ++i) {
+            const level_geometry::Element& e = layout.elements[i];
+            if (e.usage == level_geometry::Color && e.usageIndex >= 1u && e.usageIndex <= 3u) return false;
+            if (e.type == level_geometry::Color4x8 && e.usage == level_geometry::Color &&
+                e.usageIndex == 0u && e.offset == 24u) color0 = true;
+            if (e.type == level_geometry::Short2 && e.usage == level_geometry::TexCoord &&
+                e.usageIndex == 0u && e.offset == 28u) shortUv = true;
+        }
+        return color0 && shortUv;
     }
 
     void verifySelected(const void* vb, const void* ib, unsigned stride,
