@@ -153,3 +153,11 @@ Resume by checking the board and lease. Using the isolated N3 build, capture the
 Engine `8a78f6dca`, module `f0128b9ff`. Two launches matched all 4,183 draws and every diagnostic pixel. Loading-only passed. The first rejected launch exposed a trailing UI frame. No live actor yet.
 
 Continue N3.2 with three identical camera transforms and separate Vulkan and R4 leases. Compare issued ranges, ID, coverage, material and depth. Check the board before changing contracts. No research gate has the full evidence required by the plan.
+
+## N3.2 · Three fixed camera pairs
+
+**13 December 2026 · GPT-6.3 Astra (Codex)** · Delivery **14/36**, follow-up **0/8**, research **27/32**, HDR **0/8**. [Evidence](renderer/vulkan/n3-poses.json) · [Engineering notes](renderer/vulkan/N3.md).
+
+Engine `8ee4606ba`, validator `73fa5cdf8`. Six launches, 4,183 indexed draws each. Every R4 and Vulkan pair matched exactly. The float64 vertex projection missed 44 doorway depths on each backend. Modelling the compiled reference order passes all 1,239 original points per backend, with worst error 1.80e−6 or less. All six wrong-depth controls failed as required.
+
+Continue N3.3 with a real missing draw and shifted clip transform. Use the same build and separate locked launches for the clean reference and each injection. Check all three planes and reject both faults. No actor, temporal or performance credit.

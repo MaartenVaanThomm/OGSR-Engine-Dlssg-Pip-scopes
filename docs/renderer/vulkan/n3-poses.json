@@ -1,0 +1,413 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "revision": "73fa5cdf8287208235d548edb70a91873eccc94c",
+  "launches": {
+    "vk-outdoor": {
+      "exe": "pose-c",
+      "exe_sha256": "bf6dd839f7edb32eb12642834fc28b078c0ce1a78458d95a5173f892778ed796",
+      "dll_sha256": "f8e8b51b2612bf0fe3b31693815d5e7361f9198e01c2880c54d01793e1a6e4bc",
+      "args": "-nodlssg -renderer_r5_vk -vk_validation -vk_controls -vk_world  -start server(test/single/alife/load) client(localhost)",
+      "log_sha256": "a41b30f3c84ae94cff00969a188c327e0cba77527241104b772304d0b885e183",
+      "restored": true,
+      "exit": 0
+    },
+    "r4-outdoor": {
+      "exe": "pose-c",
+      "exe_sha256": "bf6dd839f7edb32eb12642834fc28b078c0ce1a78458d95a5173f892778ed796",
+      "dll_sha256": null,
+      "args": "-nodlssg -r4_world  -immersion_replay immersion_replay\\r4_static.imr -start server(test/single/alife/load) client(localhost)",
+      "log_sha256": "613cb09d0299a045d4d8c30225fe7a188ac99c71ee7b60ce313db6d33fdcdb5c",
+      "restored": true,
+      "exit": 0
+    },
+    "vk-doorway": {
+      "exe": "pose-c",
+      "exe_sha256": "bf6dd839f7edb32eb12642834fc28b078c0ce1a78458d95a5173f892778ed796",
+      "dll_sha256": "f8e8b51b2612bf0fe3b31693815d5e7361f9198e01c2880c54d01793e1a6e4bc",
+      "args": "-nodlssg -renderer_r5_vk -vk_validation -vk_controls -vk_world -world_doorway -start server(test/single/alife/load) client(localhost)",
+      "log_sha256": "de0dceab7edd36bcd758a70a7fb3874d9033fcef6add13417bc3a77999291f76",
+      "restored": true,
+      "exit": 0
+    },
+    "r4-doorway": {
+      "exe": "pose-c",
+      "exe_sha256": "bf6dd839f7edb32eb12642834fc28b078c0ce1a78458d95a5173f892778ed796",
+      "dll_sha256": null,
+      "args": "-nodlssg -r4_world -world_doorway -immersion_replay immersion_replay\\r4_static.imr -start server(test/single/alife/load) client(localhost)",
+      "log_sha256": "38b4e870ccf1f7135962561af7de6011aa6159ce50d011d5f0e7443683d0e6d1",
+      "restored": true,
+      "exit": 0
+    },
+    "vk-indoor": {
+      "exe": "pose-c",
+      "exe_sha256": "bf6dd839f7edb32eb12642834fc28b078c0ce1a78458d95a5173f892778ed796",
+      "dll_sha256": "f8e8b51b2612bf0fe3b31693815d5e7361f9198e01c2880c54d01793e1a6e4bc",
+      "args": "-nodlssg -renderer_r5_vk -vk_validation -vk_controls -vk_world -world_indoor -start server(test/single/alife/load) client(localhost)",
+      "log_sha256": "609b3d7119c6e31e578753e5669ed15737c23860849e92c46a151bb238fa0808",
+      "restored": true,
+      "exit": 0
+    },
+    "r4-indoor": {
+      "exe": "pose-c",
+      "exe_sha256": "bf6dd839f7edb32eb12642834fc28b078c0ce1a78458d95a5173f892778ed796",
+      "dll_sha256": null,
+      "args": "-nodlssg -r4_world -world_indoor -immersion_replay immersion_replay\\r4_static.imr -start server(test/single/alife/load) client(localhost)",
+      "log_sha256": "d194c4a34cd7a76efd4aedc376406db42a27d9c5a9be37445b00bf0197c18469",
+      "restored": true,
+      "exit": 0
+    }
+  },
+  "engine": "8ee4606ba54e64ffff95c970d5f7cac8f825eafa",
+  "reference": "ad9dcf4b0",
+  "poses": [
+    {
+      "pose": "outdoor",
+      "play": 50,
+      "vk": {
+        "tag": "vk-outdoor",
+        "log_sha256": "a41b30f3c84ae94cff00969a188c327e0cba77527241104b772304d0b885e183",
+        "capture": {
+          "label": "vk",
+          "issued": {
+            "count": 4183,
+            "sha256": "6ab03976954a3c5769aea0f87fdf6d7a1fa8c60375ed4fe60b9833a2a9bbbf12"
+          },
+          "issued_rows": 4183,
+          "outputs": {
+            "id": {
+              "bytes": 14745600,
+              "sha256": "eb9e2e944a1a942e0eec5afd6eacd2e210f7e0fce5e3f50c07837ecd8360252d",
+              "foreground_pixels": 2610834,
+              "background_pixels": 1075566,
+              "visible_id_count": 220
+            },
+            "color": {
+              "bytes": 14745600,
+              "sha256": "834b7485aa539b5e5c205d4a15dcf00b37a2d964385eb7f25e88e04d896cefb5"
+            },
+            "depth": {
+              "bytes": 14745600,
+              "sha256": "37b824ad05dc35797d4706ef2875cea89c7ae45b9bc485fe6904fe9b2c6e2c13",
+              "min": 0.8601595759391785,
+              "max": 1.0
+            }
+          },
+          "foreground_pixels": 2610834,
+          "background_pixels": 1075566,
+          "visible_id_count": 220,
+          "depth_min": 0.8601595759391785,
+          "depth_max": 1.0,
+          "errors": []
+        },
+        "checked_points": 318,
+        "rejected_clip_z_offset": 0.000244140625,
+        "max_shader_depth_error": 1.7949813003736992e-06,
+        "max_float64_depth_error": 6.5876529851127685e-06,
+        "float64_exceedances": 0
+      },
+      "r4": {
+        "tag": "r4-outdoor",
+        "log_sha256": "613cb09d0299a045d4d8c30225fe7a188ac99c71ee7b60ce313db6d33fdcdb5c",
+        "capture": {
+          "label": "r4",
+          "issued": {
+            "count": 4183,
+            "sha256": "6ab03976954a3c5769aea0f87fdf6d7a1fa8c60375ed4fe60b9833a2a9bbbf12"
+          },
+          "issued_rows": 4183,
+          "outputs": {
+            "id": {
+              "bytes": 14745600,
+              "sha256": "eb9e2e944a1a942e0eec5afd6eacd2e210f7e0fce5e3f50c07837ecd8360252d",
+              "foreground_pixels": 2610834,
+              "background_pixels": 1075566,
+              "visible_id_count": 220
+            },
+            "color": {
+              "bytes": 14745600,
+              "sha256": "834b7485aa539b5e5c205d4a15dcf00b37a2d964385eb7f25e88e04d896cefb5"
+            },
+            "depth": {
+              "bytes": 14745600,
+              "sha256": "37b824ad05dc35797d4706ef2875cea89c7ae45b9bc485fe6904fe9b2c6e2c13",
+              "min": 0.8601595759391785,
+              "max": 1.0
+            }
+          },
+          "foreground_pixels": 2610834,
+          "background_pixels": 1075566,
+          "visible_id_count": 220,
+          "depth_min": 0.8601595759391785,
+          "depth_max": 1.0,
+          "errors": []
+        },
+        "checked_points": 318,
+        "rejected_clip_z_offset": 0.000244140625,
+        "max_shader_depth_error": 1.7949813003736992e-06,
+        "max_float64_depth_error": 6.5876529851127685e-06,
+        "float64_exceedances": 0
+      },
+      "comparison": {
+        "receipts_exact_match": true,
+        "images": {
+          "id": {
+            "exact_bytes": true,
+            "bytes": 14745600,
+            "total_pixels": 3686400,
+            "changed_pixels": 0
+          },
+          "color": {
+            "exact_bytes": true,
+            "bytes": 14745600,
+            "total_pixels": 3686400,
+            "changed_pixels": 0
+          },
+          "depth": {
+            "exact_bytes": true,
+            "bytes": 14745600,
+            "total_pixels": 3686400,
+            "changed_pixels": 0
+          }
+        },
+        "errors": []
+      }
+    },
+    {
+      "pose": "doorway",
+      "play": 1760,
+      "vk": {
+        "tag": "vk-doorway",
+        "log_sha256": "de0dceab7edd36bcd758a70a7fb3874d9033fcef6add13417bc3a77999291f76",
+        "capture": {
+          "label": "vk",
+          "issued": {
+            "count": 4183,
+            "sha256": "6ab03976954a3c5769aea0f87fdf6d7a1fa8c60375ed4fe60b9833a2a9bbbf12"
+          },
+          "issued_rows": 4183,
+          "outputs": {
+            "id": {
+              "bytes": 14745600,
+              "sha256": "33c0a4ab3f28999ea93956163d401164bf620485ddbc38ec05d1e25552b484e7",
+              "foreground_pixels": 3686330,
+              "background_pixels": 70,
+              "visible_id_count": 32
+            },
+            "color": {
+              "bytes": 14745600,
+              "sha256": "8411c7edeb9e2a0de63ed8b32d045dc4e1b79f841e3b8a6e43fd1b511e252c1b"
+            },
+            "depth": {
+              "bytes": 14745600,
+              "sha256": "5ad4685d8c25f93c3808895028a5b55401e6e77ab02dd11bbefd0ee149ca3826",
+              "min": 0.3548705577850342,
+              "max": 1.0
+            }
+          },
+          "foreground_pixels": 3686330,
+          "background_pixels": 70,
+          "visible_id_count": 32,
+          "depth_min": 0.3548705577850342,
+          "depth_max": 1.0,
+          "errors": []
+        },
+        "checked_points": 455,
+        "rejected_clip_z_offset": 0.000244140625,
+        "max_shader_depth_error": 5.192944426690715e-07,
+        "max_float64_depth_error": 2.661494481170923e-05,
+        "float64_exceedances": 44
+      },
+      "r4": {
+        "tag": "r4-doorway",
+        "log_sha256": "38b4e870ccf1f7135962561af7de6011aa6159ce50d011d5f0e7443683d0e6d1",
+        "capture": {
+          "label": "r4",
+          "issued": {
+            "count": 4183,
+            "sha256": "6ab03976954a3c5769aea0f87fdf6d7a1fa8c60375ed4fe60b9833a2a9bbbf12"
+          },
+          "issued_rows": 4183,
+          "outputs": {
+            "id": {
+              "bytes": 14745600,
+              "sha256": "33c0a4ab3f28999ea93956163d401164bf620485ddbc38ec05d1e25552b484e7",
+              "foreground_pixels": 3686330,
+              "background_pixels": 70,
+              "visible_id_count": 32
+            },
+            "color": {
+              "bytes": 14745600,
+              "sha256": "8411c7edeb9e2a0de63ed8b32d045dc4e1b79f841e3b8a6e43fd1b511e252c1b"
+            },
+            "depth": {
+              "bytes": 14745600,
+              "sha256": "5ad4685d8c25f93c3808895028a5b55401e6e77ab02dd11bbefd0ee149ca3826",
+              "min": 0.3548705577850342,
+              "max": 1.0
+            }
+          },
+          "foreground_pixels": 3686330,
+          "background_pixels": 70,
+          "visible_id_count": 32,
+          "depth_min": 0.3548705577850342,
+          "depth_max": 1.0,
+          "errors": []
+        },
+        "checked_points": 455,
+        "rejected_clip_z_offset": 0.000244140625,
+        "max_shader_depth_error": 5.192944426690715e-07,
+        "max_float64_depth_error": 2.661494481170923e-05,
+        "float64_exceedances": 44
+      },
+      "comparison": {
+        "receipts_exact_match": true,
+        "images": {
+          "id": {
+            "exact_bytes": true,
+            "bytes": 14745600,
+            "total_pixels": 3686400,
+            "changed_pixels": 0
+          },
+          "color": {
+            "exact_bytes": true,
+            "bytes": 14745600,
+            "total_pixels": 3686400,
+            "changed_pixels": 0
+          },
+          "depth": {
+            "exact_bytes": true,
+            "bytes": 14745600,
+            "total_pixels": 3686400,
+            "changed_pixels": 0
+          }
+        },
+        "errors": []
+      }
+    },
+    {
+      "pose": "indoor",
+      "play": 1900,
+      "vk": {
+        "tag": "vk-indoor",
+        "log_sha256": "609b3d7119c6e31e578753e5669ed15737c23860849e92c46a151bb238fa0808",
+        "capture": {
+          "label": "vk",
+          "issued": {
+            "count": 4183,
+            "sha256": "6ab03976954a3c5769aea0f87fdf6d7a1fa8c60375ed4fe60b9833a2a9bbbf12"
+          },
+          "issued_rows": 4183,
+          "outputs": {
+            "id": {
+              "bytes": 14745600,
+              "sha256": "85f2a0d402987e99e9b5619a01a53120795dd273b406a56c4dc01197e5fd78af",
+              "foreground_pixels": 3686400,
+              "background_pixels": 0,
+              "visible_id_count": 13
+            },
+            "color": {
+              "bytes": 14745600,
+              "sha256": "335363257b8dc46517406f15d48921f32727966acba37392ead5406136da51cd"
+            },
+            "depth": {
+              "bytes": 14745600,
+              "sha256": "a191d7c5850ec2b9c0c2c71fcd8cc07e24e4f4d77a779f8f0bc070fb2abc4714",
+              "min": 0.8436221480369568,
+              "max": 0.9938426613807678
+            }
+          },
+          "foreground_pixels": 3686400,
+          "background_pixels": 0,
+          "visible_id_count": 13,
+          "depth_min": 0.8436221480369568,
+          "depth_max": 0.9938426613807678,
+          "errors": []
+        },
+        "checked_points": 466,
+        "rejected_clip_z_offset": 0.000244140625,
+        "max_shader_depth_error": 2.757857028301558e-07,
+        "max_float64_depth_error": 5.518834311213361e-06,
+        "float64_exceedances": 0
+      },
+      "r4": {
+        "tag": "r4-indoor",
+        "log_sha256": "d194c4a34cd7a76efd4aedc376406db42a27d9c5a9be37445b00bf0197c18469",
+        "capture": {
+          "label": "r4",
+          "issued": {
+            "count": 4183,
+            "sha256": "6ab03976954a3c5769aea0f87fdf6d7a1fa8c60375ed4fe60b9833a2a9bbbf12"
+          },
+          "issued_rows": 4183,
+          "outputs": {
+            "id": {
+              "bytes": 14745600,
+              "sha256": "85f2a0d402987e99e9b5619a01a53120795dd273b406a56c4dc01197e5fd78af",
+              "foreground_pixels": 3686400,
+              "background_pixels": 0,
+              "visible_id_count": 13
+            },
+            "color": {
+              "bytes": 14745600,
+              "sha256": "335363257b8dc46517406f15d48921f32727966acba37392ead5406136da51cd"
+            },
+            "depth": {
+              "bytes": 14745600,
+              "sha256": "a191d7c5850ec2b9c0c2c71fcd8cc07e24e4f4d77a779f8f0bc070fb2abc4714",
+              "min": 0.8436221480369568,
+              "max": 0.9938426613807678
+            }
+          },
+          "foreground_pixels": 3686400,
+          "background_pixels": 0,
+          "visible_id_count": 13,
+          "depth_min": 0.8436221480369568,
+          "depth_max": 0.9938426613807678,
+          "errors": []
+        },
+        "checked_points": 466,
+        "rejected_clip_z_offset": 0.000244140625,
+        "max_shader_depth_error": 2.757857028301558e-07,
+        "max_float64_depth_error": 5.518834311213361e-06,
+        "float64_exceedances": 0
+      },
+      "comparison": {
+        "receipts_exact_match": true,
+        "images": {
+          "id": {
+            "exact_bytes": true,
+            "bytes": 14745600,
+            "total_pixels": 3686400,
+            "changed_pixels": 0
+          },
+          "color": {
+            "exact_bytes": true,
+            "bytes": 14745600,
+            "total_pixels": 3686400,
+            "changed_pixels": 0
+          },
+          "depth": {
+            "exact_bytes": true,
+            "bytes": 14745600,
+            "total_pixels": 3686400,
+            "changed_pixels": 0
+          }
+        },
+        "errors": []
+      }
+    }
+  ],
+  "model": "FXC Y multiply, X MAD, Z MAD, translation add. Assume contracted MAD.",
+  "depth_atol": 1e-05,
+  "tests": {
+    "cpp": 254,
+    "projection": 25,
+    "local": 22
+  },
+  "sha256": {
+    "reference.cso": "708707e3da75abaff48a065f73bacc2fdbdcd3210fb8450feb8f736d8cc74834",
+    "world-vs.spv": "266b949d32f98740c04a409178717c9146a621723cdf0bcd4b2ae965cea847bc",
+    "pose-c-cpu.log": "5c7965cdd2cc9c4f91eb85aebdc492f35cc78e59495ab46177590b0b0222d3a2",
+    "pose-tests-final.log": "7a63bea761b0c19145345b65483df08717eabf942327768d537c58566f021ae5"
+  }
+}
