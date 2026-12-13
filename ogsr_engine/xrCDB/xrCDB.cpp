@@ -7,7 +7,10 @@ using namespace Opcode;
 
 MODEL::~MODEL()
 {
-    syncronize(); // maybe model still in building
+    // A cancelled load can destroy an empty model before build() ever runs.
+    // Only a build in progress can have a pending transition to S_READY.
+    if (status == S_BUILD)
+        syncronize();
     status = S_INIT;
     xr_delete(tree);
     xr_free(tris);

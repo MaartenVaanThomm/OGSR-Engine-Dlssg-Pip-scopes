@@ -36,6 +36,21 @@ def check(folder):
     notices = re.findall(r"R5VK game validation warning: (.*)", text)
     for notice in notices:
         require(re.fullmatch(r"Layer name GalaxyOverlayVkLayer(?:_VERBOSE|_DEBUG)? does not conform to naming standard \(Policy #LLP_LAYER_3\)\s*", notice), "unexpected warning")
+    controls = "-vk_controls" in record["args"].split()
+    window_path = folder / "window.json"
+    window = json.loads(window_path.read_bytes()) if window_path.exists() else None
+    if window is not None:
+        require(window["action"] in ("resize", "close") and window["initial"] == [2560, 1440], "window probe")
+    closing = bool(window and window["action"] == "close")
+    if closing:
+        require("R5VK game loading canceled" in text and "R5VK level_Load" not in text
+                and "syncronized CDB::query" not in text, "unexpected level load or stall")
+    else:
+        require("R5VK game loading canceled" not in text, "unexpected cancellation")
+    if controls:
+        require("R5VK game controls passed=1" in text and
+                "generationReuseRejected=1 queuedOverlapControl=1" in text and
+                "duplicateSlotRejected=1 staleDrawRejected=1 queuedTextureRetained=1" in text, "missing controls")
     pos = 0
     for marker in ("R5VK requested=renderer_r5_vk mode=game", "validation layer VK_LAYER_KHRONOS_validation",
                    "slots=2 validation=1", r"VKUI texture name=ui\ui_actor_loadgame_screen",
@@ -44,6 +59,8 @@ def check(folder):
                    "R5VK level_Load level=l01_escape bytes=5588481 ", "deliberate stop boundary=Render->level_Load",
                    "released pre-spawn level connection", "VKUI teardown ", "R5VK game UI teardown ",
                    "R5VK game teardown ", "R5VK game exit=0"):
+        if closing and marker.startswith(("R5VK level_Load ", "deliberate stop ")):
+            continue
         require(marker in text[pos:], "missing or unordered " + marker)
         pos = text.index(marker, pos) + len(marker)
 
@@ -61,20 +78,36 @@ def check(folder):
     require(ui["liveTextureBytes"] == ui["handlesAtShutdown"] == 0, "live resources")
     require(engine["fontTriangles"] == 2 * engine["fontGlyphQuads"] > 0 and
             engine["texturedTriangles"] > 0 and engine["scissoredBatches"] > 0, "UI coverage")
-    require(ui["vertices"] == 3 * (engine["texturedTriangles"] + engine["fontTriangles"]), "submitted vertices")
-    require(ui["batches"] == engine["texturedBatches"] + engine["fontBatches"], "submitted batches")
+    if controls:
+        require(ui["texturesCreated"] == 7 and ui["textureUploads"] == 4, "control image lifetime")
+    require(ui["staleRejected"] == 2 * int(controls) and ui["earlyReuseRejected"] == int(controls)
+            and ui["controlTextureRetired"] == 1, "lifetime controls")
+    # The diagnostic draw retains a released 1x1 texture for one transparent triangle.
+    require(ui["vertices"] == 3 * (int(controls) + engine["texturedTriangles"] + engine["fontTriangles"]), "submitted vertices")
+    require(ui["batches"] == int(controls) + engine["texturedBatches"] + engine["fontBatches"], "submitted batches")
     require(ui["slotsOutstandingHighWater"] == 2 and
             ui["fenceProtectedReuses"] == ui["uiFrames"] - 2 > 0, "frame slot rotation")
     require(ui["vertexUploadBytes"] == ui["vertices"] * 20 and
             ui["slotUploadCapacity"] >= ui["peakFrameUploadBytes"] > 0, "mapped vertex uploads")
     require(ui["descriptors"] >= ui["uiFrames"] > ui["textureUploads"] >= 3 and
             ui["textureUploadBytes"] > 0, "descriptor or persistent image reuse")
-    require(ui["captureWritten"] == 1, "missing capture")
-    marker, = re.findall(r"R5VK game UI capture frame=(\d+) slot=(\d+) extent=(\d+)x(\d+) rgbFnv1a64=([0-9a-f]{16}) nonuniformPixels=(\d+)", text)
-    image = capture(folder / "ui.ppm", marker)
-    require(f'R5VK game extent={image["width"]}x{image["height"]} ' in text, "unexpected extent")
+    if closing:
+        require(ui["captureWritten"] == 0, "unexpected close capture")
+        image = None
+    else:
+        require(ui["captureWritten"] == 1, "missing capture")
+        marker, = re.findall(r"R5VK game UI capture frame=(\d+) slot=(\d+) extent=(\d+)x(\d+) rgbFnv1a64=([0-9a-f]{16}) nonuniformPixels=(\d+)", text)
+        image = capture(folder / "ui.ppm", marker)
+        require(f'R5VK game extent={image["width"]}x{image["height"]} ' in text, "unexpected extent")
+        require(image["slot"] == (image["frame"] - 1) % 2, "wrong capture slot")
+        if window:
+            require(window["final"] == [image["width"], image["height"]] == [1280, 720] and
+                    game["swapchainsCreated"] >= 2 and game["resizeRequested"] + game["resizeExtent"] > 0,
+                    "resize did not reach submitted image")
+        else:
+            require((image["width"], image["height"]) == (2560, 1440), "unexpected unresized image")
     return dict(log_sha256=hashlib.sha256(raw).hexdigest(), engine=engine, ui=ui, game=game,
-                capture=image, general_notices=len(notices))
+                capture=image, window=window, general_notices=len(notices))
 
 
 if __name__ == "__main__":

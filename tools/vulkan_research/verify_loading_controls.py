@@ -14,7 +14,7 @@ def verify(folder):
     with tempfile.TemporaryDirectory() as work:
         dst = Path(work)
         shutil.copyfile(folder / "run.json", dst / "run.json")
-        for field, replacement, expected in [
+        cases = [
             ("slotsOutstandingHighWater", 1, "frame slot"),
             ("fenceProtectedReuses", 0, "frame slot"),
             ("vertexUploadBytes", 0, "mapped vertex"),
@@ -23,7 +23,12 @@ def verify(folder):
             ("fontGlyphQuads", 0, "UI coverage"),
             ("validationErrors", 1, "validation"),
             ("level", "unknown", "unordered"),
-        ]:
+        ]
+        if b"R5VK game controls passed=1" in source:
+            cases.extend([("staleRejected", 1, "lifetime controls"),
+                          ("earlyReuseRejected", 0, "lifetime controls"),
+                          ("controlTextureRetired", 0, "lifetime controls")])
+        for field, replacement, expected in cases:
             pattern = rb"\b" + field.encode() + (rb"=l01_escape\b" if field == "level" else rb"=\d+\b")
             lines = source.splitlines(keepends=True)
             indices = [i for i, line in enumerate(lines) if
