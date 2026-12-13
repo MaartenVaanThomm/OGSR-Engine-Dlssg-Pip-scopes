@@ -15,7 +15,8 @@ Load the existing OGSR GA save on Cordon (`l01_escape`) through normal engine st
 | N7 · Gameplay preview | Animated actors, first-person model, HUD, lights, shadows and transparency appear on the route. | Gameplay coverage has expanded. PiP, temporal state and final acceptance remain open. Partial. |
 | N8 · First native level | The entire pinned route and a manual play session pass with all required rendering on D3D12. | One existing level is delivered. Record the supported configuration and remaining limits. |
 | N9–N10 · Follow-up | Compare increasing scene density and decide whether to expand R5. | Independent research and production decisions. A negative result is valid. |
-| [HDR-1](#hdr-1) · Deferred | Optional native HDR display output after gameplay and visual parity. | Separate qualification per backend and display mode. SDR remains the default and reference. |
+| [HDR-1](#hdr-1) · Deferred | Native HDR output after gameplay and SDR visual parity. | Opt-in test path only. SDR remains the default and reference. |
+| [HDR-2](#hdr-2) · Deferred | Compatibility and qualification after HDR-1 review. | Separate acceptance per backend, display mode and supported feature combination. |
 
 The [rail yard and translated game](renderer/PHASE_4B.md#device-and-frame-contract) remain smoke tests. A captured frame, procedural substitute, final DX12 blit or hidden R4 world render earns no native level credit. During bring-up, log any legacy startup or loading services and label every hybrid build partial. The proposed N8 acceptance test requires a clean launch without D3D11On12, including load, gameplay, UI, reset and shutdown. Treat a remaining dependency as a blocker and record its owner.
 
@@ -120,14 +121,37 @@ Run the repeatable route and a human-controlled session. Verify actual desktop A
 
 **Decide whether to expand.** Apply the [production criteria](renderer/PHASE_5.md#production-decision). Require two equivalent CPU-limited workloads with at least 5% median whole-frame improvement beyond noise and acceptable tails and latency, or a separately budgeted, demonstrated capacity or feature benefit. Report VRAM, cold starts, warm timings, driver coverage and unsupported cases. Revisit discrete Radeon and older hardware. Retain R4 while evidence or maintenance ownership is missing. Document a go, defer or stop decision separately from any release.
 
+## Post-parity HDR
+
+Start only after native gameplay and SDR visual parity are accepted and the owner separately authorizes HDR work. Both phases sit outside N0–N10, their scores, estimates and acceptance checks. SDR remains the default, rollback path and parity reference. No current milestone requires HDR implementation or display hardware.
+
+DX12 and Vulkan use the same milestone titles, [colour conventions](renderer/NATIVE_ARCHITECTURE.md#colour-management-and-display-ownership), shader equations and evidence requirements. Each backend qualifies its own output modes and supported integrations. [Decision 0021](renderer/decisions/0021-hdr-readiness.md) covers the audit, calibration and test design. Run the [independent phase review](#phase-reviews) separately after each set of four milestones. Retain the tested revision, reproducer, failures and limitations at both checkpoints.
+
 ## HDR-1
 
-**Deferred post-parity milestone · Native HDR display output.** Start only after native gameplay and SDR visual parity are accepted and the owner schedules this work. It is independent of the N0–N10 checklists, their denominators and delivery estimates. No HDR implementation or display hardware is required for N6–N8. Apply the [colour conventions](renderer/NATIVE_ARCHITECTURE.md#colour-management-and-display-ownership) as new pass boundaries are designed. [Decision 0021](renderer/decisions/0021-hdr-readiness.md) records the source audit, feature constraints and validation design.
+**Native HDR output.** Deliver an opt-in test path. Keep it experimental through HDR-2.
 
-1. Detect the active display, OS HDR state and supported format and colour-space combinations. Offer HDR10 and scRGB only where qualified. Persist requested and effective modes separately. Re-evaluate on monitor and device changes. Verify SDR fallback on unsupported, disabled or failed transitions without changing desktop settings.
-2. Calibrate peak, black floor, scene white and independent UI paper white using patterns and per-display overrides. Validate exposure, grading, tone and gamut mapping, linear UI blending and final encoding against known numerical samples.
-3. Check highlights, transparency, bloom, PiP and histories in motion. Test supported upscalers and Frame Generation combinations with explicit colour and exposure inputs. Record incompatible combinations and their fallback.
-4. Publish linear and encoded captures, real display checks, negative controls, VRAM and GPU timing deltas, and unchanged SDR regressions before enabling an optional mode. Keep SDR selected by default.
+| Milestone | Evidence required |
+| --- | --- |
+| M1 · Display detection, HDR10/scRGB negotiation and SDR fallback | Identify the active display, distinguish OS enablement from capability, query DXGI format and colour-space support, and check signalling results. Verify HDR10 and scRGB where available. Exercise a rejected request and restore the complete SDR chain and transform without changing desktop settings. |
+| M2 · Scene-linear colour, exposure, tone and gamut mapping | Capture values above one in the appropriate FP16 targets. Verify exposure, grading domain, highlight roll-off, gamut conversion and a single display encoding against numerical vectors. Reject premature clipping and double encoding. |
+| M3 · HUD, menus, transparency and PiP composition | Check transparent blending in scene light, independent main and scope exposure, one mapping per lens contribution and display-linear UI composition. Verify text, reticles and menus at independent UI paper white over bright and dark scenes. |
+| M4 · Calibration, settings, test patterns and persistence | Provide peak, black floor, scene white and UI paper white controls, bounded overrides and reset. Verify ramps, neutral and saturated patches, per-display persistence, and distinct requested and effective settings after restart. |
+
+**Exit** requires independent review of the experimental output, calibration and SDR fallback. Leave unsupported modes unavailable.
+
+## HDR-2
+
+**Compatibility and qualification.** Begin after HDR-1 passes independent review.
+
+| Milestone | Evidence required |
+| --- | --- |
+| M1 · DLSS, FSR and supported Frame Generation integrations | Qualify each supported feature, SDK version and output pair. Verify actual input encoding, exposure ownership and scale, depth, motion, jitter, reset, and matching HUD-less and UI inputs. Document unsupported combinations and demonstrate their fallback. |
+| M2 · Temporal stability, bloom, weather and exposure transitions | Test bright and dark transitions, camera cuts, zoom, animated PiP and resolution changes. Check per-view history reset or rebasing, stable bloom thresholds, weather highlights and transparency in motion. Include stale exposure and incorrect UI white controls. |
+| M3 · Monitor switching, device recreation and SDR regression | Move between HDR and SDR displays, toggle OS HDR, resize, change window mode and recreate the device. Confirm safe retirement, renegotiation and recovery. Re-run unchanged SDR image and gameplay controls after returning to SDR. |
+| M4 · Hardware validation, performance, memory and final acceptance | Publish pre-map float and encoded captures, numerical errors, settings, real display checks and negative controls. Distinguish measured panel luminance from unmeasured behaviour. Report peak VRAM and GPU timing deltas against matching SDR runs. List qualified and unqualified configurations. |
+
+**Exit** requires independent review of this evidence before any optional HDR mode can ship. A pass on one backend or output mode does not qualify another. Keep SDR selected by default.
 
 ## Planning ranges
 

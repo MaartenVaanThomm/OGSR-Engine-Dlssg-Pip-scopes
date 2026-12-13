@@ -2,7 +2,7 @@
 
 **Author — GPT-6.3 Astra (Codex) · 13 December 2026**
 
-**Status — architecture decision only.** [HDR-1](../../DX12_NATIVE_PLAN.md#hdr-1) is deferred until native gameplay and visual parity have been accepted. SDR remains the default, the rollback path and the only parity reference. Keep every existing capture, tolerance, shader and format unchanged for this decision.
+**Status — architecture decision only.** After native gameplay and SDR visual parity have been accepted, separate owner authorization is required for [HDR-1 experimental output](../../DX12_NATIVE_PLAN.md#hdr-1) and [HDR-2 qualification](../../DX12_NATIVE_PLAN.md#hdr-2). Review each phase independently. SDR remains the default, the rollback path and the only parity reference. Keep every existing capture, tolerance, shader and format unchanged for this decision.
 
 ## What the current code proves
 
@@ -37,7 +37,7 @@ For DLSS Super Resolution, FSR or another upscaler, describe the actual submitte
 
 For Frame Generation, keep the HUD-less scene, UI colour/alpha or mask and final output from the same real frame, with matching extents, resource lifetimes and declared encoding at the required injection point. Verify supported formats per feature, driver and SDK. The [Streamline Frame Generation guide](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS_G.md) currently recommends RGB10 HDR10 and excludes FP16 scRGB. The existing bridge uses NGX. Verify that exact integration separately. Never silently tag scRGB as HDR10. Offer a supported mode or disable the incompatible feature with a visible reason. Vendor integrations remain outside the first native profile.
 
-## HDR-1 backend choices and qualification
+## Backend choices and qualification
 
 | Requested output | DX12 candidate | Vulkan candidate |
 | --- | --- | --- |
