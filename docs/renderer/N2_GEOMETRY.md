@@ -127,3 +127,32 @@ The [milestone 2 record](evidence/2026-12-13-n2-geometry.json) pins the executab
 | Main | 438 | 97,959 | 166 | 816,050 | 94 | 0.000002021 |
 
 A call can be completely occluded or outside the diagnostic viewport. The receipt therefore checks calls that a pixel comparison cannot observe. Both views passed the independent projection test. A separate complete scan found no unexpected IDs, invalid depths, background inconsistencies or material colour errors.
+
+## Matched R4 comparison
+
+Use the same Release executable for both arms. Omit `-r5_native` for the D3D11 reference. Keep `-level_catalog`, the ordered capture switches and the route in both processes. For each offset use fresh directories, the corresponding pair of logs and separate startup, route and catalog checks. Run the [comparison tool](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/dx12-native-level/tools/renderer_research/level_draw) outside the test lock with NumPy available to Python 3.11.
+
+```powershell
+$tool = "tools/renderer_research/level_draw"
+py -3.11 -B -m unittest discover -s $tool
+py -3.11 -B "$tool/level_draw.py" --play 250 --log $r4Log --dump $r4Dir --other-log $nativeLog --other-dump $nativeDir --output $report
+```
+
+Repeat with `--play 251` and the offset-201 logs and outputs. A zero exit and an `ok` report require both individual captures and their comparison to pass. The tool does not infer a process exit, mode, build or save revision from an image. Verify those separately. A same-log self-comparison is useful for debugging and cannot qualify two renderers.
+
+**How to read a failure.** The log records the selected inputs. The receipt records the ordered calls at the API boundary. Pixel checks cover the surfaces those calls actually produced. Start with `actual_log` and `diagnostic` for selection, filter, frame and camera mismatches. Look at `receipt` for omitted or reordered calls and `outputs` for a bad plane. Finally inspect `pair_comparison.images` for changed-pixel counts. A bit change in a float32 depth sample counts even if both values display the same rounded decimal.
+
+### Results at 10841c38c
+
+[Milestone 3 evidence](evidence/2026-12-13-n2-comparison.json) covers four separate launches on the same adapter. Each matched the frozen route and the corresponding N0 ordered level inventory. Both hybrid runs verified and retired all 2,297 frames. Desktop snapshots matched for every run. Overlay modules remained resident. The game debug layer was off.
+
+| Play | Device frame | View | Calls per API | Foreground pixels | ID differences | Colour differences | Depth differences |
+| ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 250 | 647 | PiP | 161 | 1,013,804 | 0 | 0 | 0 |
+| 250 | 647 | Main | 438 | 816,050 | 0 | 0 | 0 |
+| 251 | 648 | PiP | 161 | 1,013,800 | 0 | 0 | 0 |
+| 251 | 648 | Main | 438 | 816,045 | 0 | 0 | 0 |
+
+All 12 pairs of 14,745,600-byte planes matched exactly. A second comparison read the files as little-endian 32-bit words and checked both SHA-256 values and changed-pixel totals. The logged input matrices, live transform bits, 1,198 ordered records per API and corresponding call receipts matched. The independent camera and source checks also passed for every view. The result applies to this diagnostic shader and the tested hardware. The numeric exceptions from the full N0 scene do not apply here.
+
+**Negative controls.** Revision `ff1398961` could accept a shared colour error, since matching bytes alone do not prove the material encoding. Revision `01478a5aa` checks each pixel against its own material table and background state. Its 17 tests passed. One clean control passed and ten altered real inputs failed. Swapping the frame-251 outputs into the frame-250 comparison changed 390 PiP and 148 main IDs. Other cases included single-bit differences in each main plane, a shared material error on both sides, reversed receipt rows, missing final line feed and missing view, filter or draw records. These were offline mutations. The next check changes actual D3D12 calls.
