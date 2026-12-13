@@ -7,9 +7,13 @@ Author: Muse Spark 1.3 (test sub-agent).
 `lifetime_test.cpp` proves safe swapchain resize/recreate and full shutdown
 while GPU work is still pending, on a physical GPU with the D3D12 debug
 layer, without 11On12 or any legacy dependency. It reuses the real
-`r5::NativeFrames` ring and `r5::native::Probe` (M2 API) from
+`r5::NativeFrames` ring, `r5::native::Probe` (M2) and `r5::native::Draw`
+(M3 offscreen pipe, next to the Probe) from
 `ogsr_engine/Layers/xrRenderDX10/` and exercises real back buffers with
-`PRESENT -> RENDER_TARGET -> PRESENT` transitions plus clears.
+plain `PRESENT -> RENDER_TARGET -> PRESENT` transitions (no swapchain
+clear). Every submit — normal and gated — records the real M3 draw on the
+slot's open list (offscreen 4x4 target sampling the Probe's fresh t0 table,
+verified per retired serial with no extra waits).
 
 Each era runs normal frames (more than the 3-slot ring, each with `Present`;
 `DXGI_STATUS_OCCLUDED` is accepted and reported for the hidden window), then
@@ -53,19 +57,26 @@ runs externally.
 
 ## Expected output
 
-Compact lines: `ADAPTER` (hardware=1), per-era `SIZE`, `PENDING` (3
-incomplete at each drain), `DRAIN` (ring/probe verified deltas, repeat
-stable), `COUNTS` (submitted, ring/probe verified, uploads, tables,
-epochs, presented, occluded), `RESIZE` (dims asserted), `INFO`
-(errors=0 warnings=0 discarded=0), `LIVE` (report called; only the device
-and info-queue refs allowed — detail goes to the debugger output),
-`SHUTDOWN` (submitted vs retired, cumulative evidence), `RESULT`.
+Compact lines: `ADAPTER` (hardware=1), `DRAW` (PSO cache size 1, 1 hit),
+per-era `SIZE`, `PENDING` (3 incomplete at each drain), `DRAIN`
+(ring/probe/draw verified deltas, repeat stable), `COUNTS` (submitted,
+ring/probe/draw verified, draws, uploads, tables, epochs, presented,
+occluded), `RESIZE` (dims asserted), `INFO` (errors=0 warnings=0
+discarded=0), `LIVE` (parsed `LIVE_OBJECT_SUMMARY` plus the allowed
+`LIVE_DEVICE` from the info queue; any other `LIVE_*` device child fails
+the run — never a silent pass), `SHUTDOWN` (submitted, ring/probe/draw
+verified, draws, last signal vs final completed fence, cumulative
+evidence), `RESULT`. Shutdown asserts measured books only:
+`ring.verified() == submitted == probe.verified() == probe.tables()`,
+`draw.verified() == ring.verified()`, `draw.draws() == submitted`,
+`uploads == 3 * epochs`, final completed fence past the last signal.
 
 ## Limits
 
 Compile/link verified with MSVC `/std:c++20 /EHsc /DNOMINMAX /W4 /WX`,
 zero warnings. Not executed here: GPU/device execution is owner-run on a
-physical GPU. Live-child detail is debugger-visible via
-`ReportLiveDeviceObjects(DETAIL | IGNORE_INTERNAL)`; the automated
-fail-closed checks are the release checklist (every owned child reset) and
-the zero-message info-queue gate.
+physical GPU (all GPU launches left to the owner). Live-child evidence is
+parsed from the info queue: the `LIVE_OBJECT_SUMMARY` must be present
+(nonvacuous) and only `LIVE_DEVICE` may remain; the automated fail-closed
+checks are that parse plus the release checklist (every owned child reset)
+and the zero-message info-queue gate.

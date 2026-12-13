@@ -1,19 +1,21 @@
 // lifetime_test.cpp — N1 milestone 4: safe resize/recreate and shutdown with pending work.
 //
-// Exercises the REAL r5::NativeFrames ring and r5::native::Probe (M2 API,
-// no draw support; M3 may extend Probe without changing its external API)
-// against a hidden-window DXGI swapchain on a physical adapter with the
-// D3D12 debug layer enabled, without 11On12 or any legacy dependency.
+// Exercises the REAL r5::NativeFrames ring, r5::native::Probe (M2) and
+// r5::native::Draw (M3 offscreen pipe, next to the Probe) against a
+// hidden-window DXGI swapchain on a physical adapter with the D3D12 debug
+// layer enabled, without 11On12 or any legacy dependency.
 //
 // Per era: normal frames (> ring size, each with Present), then a gated
 // pending phase (test-only CPU-signalled queue WAIT gate, three submits
-// touching a swap buffer plus native memory probe, no present until
-// ungated), pending assertions at drain entry, gated drain, idempotent
-// repeat drain, one ungated Present, then ResizeBuffers (both dims change).
-// Final teardown repeats the gated phase with work pending at drain entry.
-// Every serial and resource readback is verified; the info queue must show
-// zero warnings/errors/corruption and zero discards; live device children
-// are reported via ID3D12DebugDevice after full release.
+// touching a swap buffer plus native memory probe and offscreen draw, no
+// present until ungated), pending assertions at drain entry, gated drain,
+// idempotent repeat drain, one ungated Present, then ResizeBuffers (both
+// dims change). Final teardown repeats the gated phase with work pending at
+// drain entry. Back buffers see plain PRESENT -> RENDER_TARGET -> PRESENT
+// transitions only (no swapchain clear). Every serial, resource readback
+// and draw pixel is verified; the info queue must show zero
+// warnings/errors/corruption and zero discards; live device children are
+// parsed from the info queue LIVE_* report after full release.
 //
 // Build (compile/link only, outputs in TEMP) from the checkout root:
 //   cl /nologo /W4 /WX /DNOMINMAX /std:c++20 /EHsc ^
@@ -22,6 +24,7 @@
 //     /link d3d12.lib dxgi.lib dxguid.lib d3dcompiler.lib user32.lib
 // Owner runs the binary on a physical GPU (PS7); never WARP, never the game.
 
+#include "../../../ogsr_engine/Layers/xrRenderDX10/r5_native_draw.h"
 #include "../../../ogsr_engine/Layers/xrRenderDX10/r5_native_frames.h"
 #include "../../../ogsr_engine/Layers/xrRenderDX10/r5_native_probe.h"
 
@@ -126,22 +129,22 @@ struct Ctx {
     ComPtr<ID3D12Fence> gate; // test-only CPU-signalled gate fence
     UINT64 gateValue = 0;
     ComPtr<IDXGISwapChain3> swap;
-    ComPtr<ID3D12DescriptorHeap> rtvHeap;
-    UINT rtvStride = 0;
     r5::NativeFrames ring;
     r5::native::Probe probe;
+    r5::native::Draw draw; // M3 offscreen pipe, next to the Probe
     unsigned width = 0, height = 0;
     unsigned long long submitted = 0; // frames executed + signalled
     unsigned presented = 0, occluded = 0;
 };
 
 // One frame: ring acquire (no wait expected: slots are free at every call
-// site by construction), probe exercise on the open list, real back-buffer
-// PRESENT -> RENDER_TARGET -> clear -> PRESENT transitions, close, execute,
-// shared-timeline signal, publish + commit. Never presents here; the caller
-// presents only when ungated. Slot/fence outs are optional; the gated phase
-// passes them to assert pending state at drain entry.
-void SubmitFrame(Ctx& c, ID3D12Resource* back, D3D12_CPU_DESCRIPTOR_HANDLE rtv, bool gated,
+// site by construction), probe exercise plus the real M3 draw on the open
+// list, plain back-buffer PRESENT -> RENDER_TARGET -> PRESENT transitions
+// (no swapchain clear), close, execute, shared-timeline signal, publish +
+// commit. Never presents here; the caller presents only when ungated.
+// Slot/fence outs are optional; the gated phase passes them to assert
+// pending state at drain entry.
+void SubmitFrame(Ctx& c, ID3D12Resource* back, bool gated,
     unsigned* slotOut, unsigned long long* fenceOut)
 {
     ID3D12GraphicsCommandList* list = nullptr;
@@ -154,13 +157,11 @@ void SubmitFrame(Ctx& c, ID3D12Resource* back, D3D12_CPU_DESCRIPTOR_HANDLE rtv, 
     if (completed == UINT64_MAX)
         Fatal("completed-sentinel", DXGI_ERROR_DEVICE_REMOVED);
     CheckHR(c.probe.beginFrame(list, slot, completed), "probe-begin");
+    CheckHR(c.draw.beginFrame(list, slot, serial, c.probe.arenaFor(slot), c.probe.frameTable()),
+        "draw-begin");
     const D3D12_RESOURCE_BARRIER toRT =
         Barrier(back, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET);
     list->ResourceBarrier(1, &toRT);
-    const FLOAT clear[4] = {
-        static_cast<FLOAT>((serial * 37u) % 256u) / 255.0f, 0.1f, 0.2f, 1.0f,
-    };
-    list->ClearRenderTargetView(rtv, clear, 0, nullptr);
     const D3D12_RESOURCE_BARRIER toPresent =
         Barrier(back, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
     list->ResourceBarrier(1, &toPresent);
@@ -176,6 +177,7 @@ void SubmitFrame(Ctx& c, ID3D12Resource* back, D3D12_CPU_DESCRIPTOR_HANDLE rtv, 
     CheckHR(c.queue->Signal(c.fence.Get(), signalled), "queue-signal");
     c.ring.publish(slot, serial, signalled);
     CheckHR(c.probe.commit(signalled), "probe-commit");
+    CheckHR(c.draw.commit(signalled), "draw-commit");
     if (slotOut != nullptr)
         *slotOut = slot;
     if (fenceOut != nullptr)
@@ -205,10 +207,7 @@ void NormalFrame(Ctx& c)
         Fatal("backbuffer-index", DXGI_ERROR_INVALID_CALL);
     ComPtr<ID3D12Resource> back;
     CheckHR(c.swap->GetBuffer(index, IID_PPV_ARGS(&back)), "get-buffer");
-    D3D12_CPU_DESCRIPTOR_HANDLE rtv = c.rtvHeap->GetCPUDescriptorHandleForHeapStart();
-    rtv.ptr += static_cast<SIZE_T>(index) * c.rtvStride;
-    c.device->CreateRenderTargetView(back.Get(), nullptr, rtv);
-    SubmitFrame(c, back.Get(), rtv, false, nullptr, nullptr);
+    SubmitFrame(c, back.Get(), false, nullptr, nullptr);
     PresentOnce(c);
 }
 
@@ -224,10 +223,13 @@ void IdleDrain(Ctx& c, const char* phase)
     CheckHR(c.device->GetDeviceRemovedReason(), "idle-device-ok");
     const auto ringBefore = c.ring.verified();
     const auto probeBefore = c.probe.verified();
+    const auto drawBefore = c.draw.verified();
     CheckHR(c.ring.drainVerify(), "idle-ring-drain");
     CheckHR(c.probe.drain(c.fence->GetCompletedValue()), "idle-probe-drain");
-    std::printf("DRAIN phase=%s ring-verified=%llu probe-verified=%llu\n", phase,
-        c.ring.verified() - ringBefore, c.probe.verified() - probeBefore);
+    CheckHR(c.draw.drain(c.fence->GetCompletedValue()), "idle-draw-drain");
+    std::printf("DRAIN phase=%s ring-verified=%llu probe-verified=%llu draw-verified=%llu\n", phase,
+        c.ring.verified() - ringBefore, c.probe.verified() - probeBefore,
+        c.draw.verified() - drawBefore);
 }
 
 // Gated pending phase: drain to free slots first (so no slot-reuse wait can
@@ -251,14 +253,11 @@ void GatedPhase(Ctx& c, const char* era)
         Fatal("gate-backbuffer-index", DXGI_ERROR_INVALID_CALL);
     ComPtr<ID3D12Resource> back;
     CheckHR(c.swap->GetBuffer(index, IID_PPV_ARGS(&back)), "gate-get-buffer");
-    D3D12_CPU_DESCRIPTOR_HANDLE rtv = c.rtvHeap->GetCPUDescriptorHandleForHeapStart();
-    rtv.ptr += static_cast<SIZE_T>(index) * c.rtvStride;
-    c.device->CreateRenderTargetView(back.Get(), nullptr, rtv);
 
     unsigned slots[3]{};
     unsigned long long fences[3]{};
     for (int i = 0; i < 3; ++i)
-        SubmitFrame(c, back.Get(), rtv, true, &slots[i], &fences[i]);
+        SubmitFrame(c, back.Get(), true, &slots[i], &fences[i]);
 
     // Pending at drain entry: every submitted retirement fence incomplete,
     // UINT64_MAX completion rejected.
@@ -286,16 +285,21 @@ void GatedPhase(Ctx& c, const char* era)
     CheckHR(c.device->GetDeviceRemovedReason(), "gated-device-ok");
     const auto ringBefore = c.ring.verified();
     const auto probeBefore = c.probe.verified();
+    const auto drawBefore = c.draw.verified();
     CheckHR(c.ring.drainVerify(), "gated-ring-drain");
     CheckHR(c.probe.drain(c.fence->GetCompletedValue()), "gated-probe-drain");
+    CheckHR(c.draw.drain(c.fence->GetCompletedValue()), "gated-draw-drain");
     EXPECT(c.ring.verified() == ringBefore + 3, "gated-ring-serials");
     EXPECT(c.probe.verified() == probeBefore + 3, "gated-probe-readbacks");
-    std::printf("DRAIN era=%s gated-ok=1 ring-verified=%llu probe-verified=%llu\n", era,
-        c.ring.verified() - ringBefore, c.probe.verified() - probeBefore);
+    EXPECT(c.draw.verified() == drawBefore + 3, "gated-draw-pixels");
+    std::printf("DRAIN era=%s gated-ok=1 ring-verified=%llu probe-verified=%llu draw-verified=%llu\n",
+        era, c.ring.verified() - ringBefore, c.probe.verified() - probeBefore,
+        c.draw.verified() - drawBefore);
 
     IdleDrain(c, "repeat-idempotent");
     EXPECT(c.ring.verified() == ringBefore + 3, "repeat-ring-stable");
     EXPECT(c.probe.verified() == probeBefore + 3, "repeat-probe-stable");
+    EXPECT(c.draw.verified() == drawBefore + 3, "repeat-draw-stable");
     // The pre-gate drain ended the epoch, so the gated submits must have
     // started exactly one fresh epoch (Probe::drain ends epochs).
     EXPECT(c.probe.epochs() == epochsBefore + 1, "gated-fresh-epoch");
@@ -470,11 +474,10 @@ void Run()
     CheckHR(c.probe.init(c.device.Get()), "probe-init");
     EXPECT(c.probe.initialized() && c.probe.healthy(), "probe-healthy");
 
-    D3D12_DESCRIPTOR_HEAP_DESC rtvDesc{};
-    rtvDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
-    rtvDesc.NumDescriptors = 2;
-    CheckHR(c.device->CreateDescriptorHeap(&rtvDesc, IID_PPV_ARGS(&c.rtvHeap)), "rtv-heap");
-    c.rtvStride = c.device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+    CheckHR(c.draw.init(c.device.Get()), "draw-init");
+    EXPECT(c.draw.initialized() && c.draw.healthy(), "draw-healthy");
+    EXPECT(c.draw.psos() == 1 && c.draw.hits() == 1, "draw-pso-cache");
+    std::printf("DRAW psos=%u cache-hits=%llu\n", c.draw.psos(), c.draw.hits());
 
     const HWND hwnd = MakeHiddenWindow(GetModuleHandleW(nullptr));
     DXGI_SWAP_CHAIN_DESC1 sd{};
@@ -504,9 +507,11 @@ void Run()
         GatedPhase(c, era == 0 ? "resize-0" : era == 1 ? "resize-1" : "pre-shutdown");
         PresentOnce(c); // ungated: no present happened while gated
         std::printf("COUNTS era=%d submitted=%llu ring-verified=%llu probe-verified=%llu "
-                    "uploads=%llu tables=%llu epochs=%llu presented=%u occluded=%u\n",
-            era, c.submitted, c.ring.verified(), c.probe.verified(), c.probe.uploads(),
-            c.probe.tables(), c.probe.epochs(), c.presented, c.occluded);
+                    "draw-verified=%llu draws=%llu uploads=%llu tables=%llu epochs=%llu "
+                    "presented=%u occluded=%u\n",
+            era, c.submitted, c.ring.verified(), c.probe.verified(), c.draw.verified(),
+            c.draw.draws(), c.probe.uploads(), c.probe.tables(), c.probe.epochs(),
+            c.presented, c.occluded);
         if (era < 2)
             Resize(c, kSizes[era + 1][0], kSizes[era + 1][1]);
     }
@@ -524,12 +529,14 @@ void Run()
     EXPECT(c.probe.verified() == c.submitted, "all-readbacks-retired");
     EXPECT(c.probe.tables() == c.submitted, "all-tables-committed");
     EXPECT(c.probe.uploads() == 3 * c.probe.epochs(), "uploads-match-epochs");
+    EXPECT(c.draw.verified() == c.ring.verified(), "draw-verified-matches-ring");
+    EXPECT(c.draw.draws() == c.submitted, "all-draws-committed");
 
     // Destroy everything before the live-children check.
     c.probe.reset();
     c.ring.release();
+    c.draw.reset();
     c.gate.Reset();
-    c.rtvHeap.Reset();
     c.swap.Reset();
     c.queue.Reset();
     c.fence.Reset();
@@ -562,11 +569,11 @@ void Run()
     DestroyWindow(hwnd);
 
     std::printf("SHUTDOWN submitted=%llu ring-verified=%llu probe-verified=%llu tables=%llu "
-                "uploads=%llu epochs=%llu last-signal=%llu final-completed=%llu "
-                "presented=%u occluded=%u\n",
+                "draw-verified=%llu draws=%llu uploads=%llu epochs=%llu last-signal=%llu "
+                "final-completed=%llu presented=%u occluded=%u\n",
         c.submitted, c.ring.verified(), c.probe.verified(), c.probe.tables(),
-        c.probe.uploads(), c.probe.epochs(), lastSignal, finalCompleted,
-        c.presented, c.occluded);
+        c.draw.verified(), c.draw.draws(), c.probe.uploads(), c.probe.epochs(),
+        lastSignal, finalCompleted, c.presented, c.occluded);
     std::printf("RESULT checks=%d fails=%d\n", g_checks, g_fails);
     if (g_fails != 0)
         throw std::runtime_error("lifetime assertions failed");
