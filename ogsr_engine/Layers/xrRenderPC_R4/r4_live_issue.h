@@ -51,8 +51,12 @@
 // Reporting is data only: endGraph()/cancel() hand a Report to the caller,
 // which formats LEVELISSUE lines (lowercase 16-hex digests, canonical decimal,
 // no addresses ever). Errors are reported as LEVELISSUE error with a fixed
-// reason token and the counts observed before the error. Any pointer is an
-// opaque identity token: never dereferenced, never exported.
+// reason token and the counts observed before the error. A
+// leaf_without_indexed error additionally carries a Missed snapshot of the
+// leaf's catalog ids and catalog normal ref, taken read-only from the leaf
+// state when the error is raised, so the caller can log which observed leaf
+// issued no indexed call. Any pointer is an opaque identity token: never
+// dereferenced, never exported.
 //
 // This header is engine-independent (standard library + level_catalog.h) so
 // the digest and verification logic can be exercised by standalone CPU checks.
@@ -77,6 +81,21 @@ struct Evidence {
     virtual ~Evidence() = default;
 };
 
+// Catalog-id context for one leaf_without_indexed failure: which observed
+// leaf produced no indexed call and the catalog normal ref of the draw it
+// was expected to issue. Ids only, no pointers.
+struct Missed {
+    bool valid = false;
+    uint32_t visual = 0;
+    uint32_t type = 0;
+    uint32_t shader = 0;
+    uint32_t vb = 0;
+    uint32_t ib = 0;
+    uint32_t base = 0;
+    uint32_t first = 0;
+    uint32_t count = 0;
+};
+
 // One finished static graph. valid=false: nothing to report. error=true: the
 // graph failed closed; digest fields are meaningless; reason is a fixed token.
 struct Report {
@@ -90,6 +109,7 @@ struct Report {
     uint32_t submitted = 0;
     uint64_t digest = 0;
     uint64_t progressiveDigest = 0;
+    Missed missed;
 };
 
 enum class Kind : uint8_t { Idle, Selected, Progressive };
@@ -137,6 +157,7 @@ public:
         progressiveCount_ = 0;
         digest_.reset();
         progressiveDigest_.reset();
+        missed_ = Missed{};
         error_ = nullptr;
         inLeaf_ = false;
         leafKind_ = Kind::Idle;
@@ -173,7 +194,24 @@ public:
 
     void endLeaf() {
         if (!enabled_ || !inGraph_ || !graphStatic_ || !inLeaf_) return;
-        if (!error_ && leafKind_ != Kind::Idle && !leafGotIndexed_) fail("leaf_without_indexed");
+        if (!error_ && leafKind_ != Kind::Idle && !leafGotIndexed_) {
+            fail("leaf_without_indexed");
+            // Snapshot the leaf's catalog context read-only while it is still
+            // open; leafKind_ != Idle guarantees the catalog entry resolved.
+            const level_catalog::VisualEntry* entry = leafEntry();
+            if (entry) {
+                const level_geometry::GeometryRef& ref = entry->normal.ref;
+                missed_.valid = true;
+                missed_.visual = leafIndex_;
+                missed_.type = entry->type;
+                missed_.shader = entry->shaderId;
+                missed_.vb = ref.vbId;
+                missed_.ib = ref.ibId;
+                missed_.base = ref.vBase;
+                missed_.first = ref.iBase;
+                missed_.count = ref.iCount;
+            }
+        }
         inLeaf_ = false;
         leafKind_ = Kind::Idle;
     }
@@ -266,6 +304,7 @@ private:
         r.submitted = submittedCount_;
         r.digest = digest_.state;
         r.progressiveDigest = progressiveDigest_.state;
+        r.missed = missed_;
         return r;
     }
 
@@ -467,6 +506,7 @@ private:
     uint32_t progressiveCount_ = 0;
     uint32_t submittedCount_ = 0;
     const char* error_ = nullptr;
+    Missed missed_;
     bool inLeaf_ = false;
     const void* leafVisual_ = nullptr;
     bool leafNormal_ = false;

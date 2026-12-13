@@ -77,10 +77,14 @@ void liveConfigure() {
 
 void liveEmit(const r4live::Report& r) {
     if (!r.valid) return;
-    if (r.error)
+    if (r.error) {
         Msg("LEVELISSUE error %u %s %s %u %u %u", r.dev, r.pip ? "pip" : "main", r.reason,
             r.selected, r.progressive, r.submitted);
-    else
+        if (r.missed.valid)
+            Msg("LEVELMISSED %u %s %u %u %u %u %u %u %u %u", r.dev, r.pip ? "pip" : "main",
+                r.missed.visual, r.missed.type, r.missed.shader, r.missed.vb, r.missed.ib,
+                r.missed.base, r.missed.first, r.missed.count);
+    } else
         Msg("LEVELISSUE %u %s %u %016llx %u %016llx %u", r.dev, r.pip ? "pip" : "main",
             r.selected, static_cast<unsigned long long>(r.digest), r.progressive,
             static_cast<unsigned long long>(r.progressiveDigest), r.submitted);
