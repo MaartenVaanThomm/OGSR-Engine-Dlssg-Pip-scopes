@@ -24,7 +24,7 @@ Choose the branch your executable came from. The default branch is **`pip-dlssg`
 
 Seven individually switchable optimizations reduce work in the second view. On one stationary GA save, the extra frame time for PiP fell from **3.39 to 1.493 ms**. The measured optimized build was `6c1fbddec`. Human visual acceptance remains open. The later replay tools compare motion, zoom and lens images across two installs.
 
-[Optimization history](docs/history/pip-scope-optimization.md) · [Measurements and screenshots](docs/SCOPE_OPTIMIZATION_RESULTS.md)
+[Optimization history](docs/history/pip-scope-optimization.md) · [Measurements and screenshots](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/d023920dfb2d46fdd849715adb1f136cb0996006/docs/SCOPE_OPTIMIZATION_RESULTS.md)
 
 ### Gameplay experiments
 

@@ -12,7 +12,7 @@ Comparison base `16a7b5485` (merge of PR #8, bodycam) to tip `d023920df`, 32 com
 
 ## Evidence: measured phases
 
-The [report](../SCOPE_OPTIMIZATION_RESULTS.md) compares executables built at `766fd44fe` and `6c1fbddec` ([build hashes](../optimization/CHECKPOINT.md)). The baseline and final rows identify the report commits. The target was a 30% PiP frame-time reduction, from a 3.39 ms baseline to at most 2.37 ms, with unchanged visuals.
+The [report](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/d023920dfb2d46fdd849715adb1f136cb0996006/docs/SCOPE_OPTIMIZATION_RESULTS.md) compares executables built at `766fd44fe` and `6c1fbddec` ([build hashes](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/d023920dfb2d46fdd849715adb1f136cb0996006/docs/optimization/CHECKPOINT.md)). The baseline and final rows identify the report commits. The target was a 30% PiP frame-time reduction, from a 3.39 ms baseline to at most 2.37 ms, with unchanged visuals.
 
 | Point | Commit | PiP cost (noise) | Notes |
 |---|---|---:|---|
@@ -31,7 +31,7 @@ Only the lens-bounds ablation exceeded its noise band. Disabling `lens_bounds` r
 
 ## Critical invariants
 
-- **Check consumers before removing work.** Direct combine needs compatible targets and a tight frame without PiP SMAA or heat vision. Puddles can require the depth copy, and thermal modes can require heat output. Keep grass displacement margins and check sun-frustum plane capacity. See the [per-switch conditions](../optimization/SUMMARY.md#configuration) introduced with `fe1801e2f`.
+- **Check consumers before removing work.** Direct combine needs compatible targets and a tight frame without PiP SMAA or heat vision. Puddles can require the depth copy, and thermal modes can require heat output. Keep grass displacement margins and check sun-frustum plane capacity. See the [per-switch conditions](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/d023920dfb2d46fdd849715adb1f136cb0996006/docs/optimization/SUMMARY.md#configuration) introduced with `fe1801e2f`.
 - **Reset all seven switches between runs.** The game saved a disabled option on exit. Each ablation explicitly enabled the other six. Otherwise the next run could measure several changes together.
 - **One lens registration source.** Every 3DSS lens is registered, eyecup or not, up to four PiP-sampling meshes (`ogsr_engine/Layers/xrRender/SkeletonX.cpp:2060-2062`). Missing registration was the root cause of the 100% fallback.
 - **The tight path never widens the formula path.** It only runs on a settled frame with a valid, stable lens set, and every failure reason falls back conservatively: overflow, invalid fit, eyecup mismatch, no registration, behind camera, near plane, set change, unsteady, not allowed or rejected (`r2_R_calculate.cpp:462-469,561-571`). The cull tangents may only narrow the formula ones (`:710`).
@@ -64,7 +64,7 @@ Only the lens-bounds ablation exceeded its noise band. Disabling `lens_bounds` r
 ## Evidence versus plans
 
 - **Evidence:** the bench table, the ablation, 103 passing unit tests at round 10 and 113 at the merged checkout, the replay harness checks, and the committed screenshots.
-- **Plans, not results:** the expanded validation plan (`docs/optimization/EXPANDED_TEST_PLAN.md`, no expanded cases run), the research round (`RESEARCH_ROUND_PLAN.md`, not run), human visual acceptance, and the remaining issue #10 work. Paired launches (`d67b5956e`), save verification (`330540930`), image checks (`9f8050c6c`) and replay timing (`16d2a8ded`) are already present. See the [implementation summary](../optimization/SUMMARY.md) for the visual checklist.
+- **Plans, not results:** the expanded validation plan (`docs/optimization/EXPANDED_TEST_PLAN.md`, no expanded cases run), the research round (`RESEARCH_ROUND_PLAN.md`, not run), human visual acceptance, and the remaining issue #10 work. Paired launches (`d67b5956e`), save verification (`330540930`), image checks (`9f8050c6c`) and replay timing (`16d2a8ded`) are already present. See the [implementation summary](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/d023920dfb2d46fdd849715adb1f136cb0996006/docs/optimization/SUMMARY.md) for the visual checklist.
 
 ## Next steps
 
