@@ -1105,5 +1105,344 @@ class LevelLiveTests(unittest.TestCase):
             self.assertEqual(rc, 2)
 
 
+    # ---- N4 M2: --surface mode ----
+
+    SURFACE_KINDS = {1: 0, 2: 1, 3: 2}  # shader id -> kind (1 is Diagnostic)
+
+    def surface_draws(self, count: int) -> list[tuple[int, ...]]:
+        # Materials are shader ids 1..3 so every receipt resolves via LEVELMAT.
+        return [
+            (i, 100 + i, (i % 3) + 1, 0, 0, 32, 10 * i, 50, 3 * i, 30)
+            for i in range(count)
+        ]
+
+    def mat_line(self, shader: int, kind: int = 1,
+                 images: tuple[int, ...] = (0, 1, 2, 3, 4, 5),
+                 scale: str = "1", alpha: str = "0") -> str:
+        return (f"LEVELMAT bind {shader} {kind} "
+                + " ".join(str(i) for i in images) + f" {scale} {alpha}")
+
+    def surface_tex_lines(self, shaders: int = 4, textures: int = 8,
+                          native: int = 1) -> tuple[str, str, str]:
+        begin = (f"LEVELTEX begin native={native} shaders={shaders} "
+                 f"textures={textures} aniso=4 bias=0")
+        ready = f"LEVELTEX ready {textures} 16 4096"
+        unload = f"LEVELTEX unload {textures}"
+        return begin, ready, unload
+
+    def write_surface_sample(self, dump_root: Path, play: int, view: str,
+                             w: int, h: int, draws: list[tuple[int, ...]],
+                             bad_alpha: bool = False, bad_diag: bool = False) -> None:
+        d = dump_root / f"f{play}"
+        d.mkdir(parents=True, exist_ok=True)
+        issued = "".join(" ".join(str(v) for v in row) + "\n" for row in draws)
+        (d / f"{view}.issued").write_bytes(issued.encode("ascii"))
+        id_arr = np.zeros((h, w), dtype="<u4")
+        color_arr = np.zeros((h, w), dtype="<u4")
+        depth_arr = np.ones((h, w), dtype="<f4")
+        if draws:
+            id_arr[0, 0] = np.uint32(draws[0][1] + 1)
+            kind = self.SURFACE_KINDS.get(draws[0][2], 1)
+            rgb = (1, 2, 3) if (kind == 0 and bad_diag) else (
+                (255, 0, 255) if kind == 0 else (7, 8, 9))
+            alpha = 0 if bad_alpha else 255
+            color_arr[0, 0] = np.uint32(rgb[0] | (rgb[1] << 8) | (rgb[2] << 16) | (alpha << 24))
+            depth_arr[0, 0] = np.float32(0.5)
+        (d / f"{view}.id.raw").write_bytes(id_arr.tobytes())
+        (d / f"{view}.color.raw").write_bytes(color_arr.tobytes())
+        (d / f"{view}.depth.raw").write_bytes(depth_arr.tobytes())
+
+    def build_surface_pair(self, root: Path, shaders: int = 4, textures: int = 8,
+                           with_issue_lod: bool = True,
+                           bad_material: int | None = None):
+        """Surface pair: LEVELTEX cycle + ordered LEVELMAT binds around the view
+        rows, surface pixel semantics in samples, optional issue/lod rows."""
+        plays = range(0, 5)
+        sampled = (1, 3)
+        pip_plays = frozenset({1})
+        paths = {}
+        for name, with_present in (("native", True), ("control", False)):
+            log_path = root / f"{name}.log"
+            dump_root = root / f"{name}_dump"
+            dump_root.mkdir(parents=True, exist_ok=True)
+            begin, ready, unload = self.surface_tex_lines(
+                shaders, textures, native=1 if with_present else 0)
+            lines = [begin, ready]
+            for sid in range(1, shaders):
+                kind = self.SURFACE_KINDS[sid]
+                lines.append(self.mat_line(
+                    sid, kind,
+                    images=(6, 1, 2, 3, 4, 5) if kind == 0 else (0, 1, 2, 3, 4, 5),
+                    scale="2.5" if kind == 2 else "1",
+                    alpha="0.5" if kind == 3 else "0"))
+            dev = 100
+            for play in plays:
+                main_draws = self.surface_draws(2 + (play % 2))
+                if bad_material is not None and play == 1:
+                    main_draws = [(r[0], r[1], bad_material) + r[3:] for r in main_draws]
+                has_pip = play in pip_plays
+                pip_draws = self.surface_draws(1) if has_pip else None
+                if play in sampled:
+                    self.write_surface_sample(dump_root, play, "main", 4, 4, main_draws)
+                    if has_pip:
+                        self.write_surface_sample(dump_root, play, "pip", 4, 4,
+                                                  pip_draws or [])
+                if has_pip and pip_draws is not None:
+                    lines.append(view_line(dev, play, "pip", -1, 7, 4, 4, pip_draws,
+                                           vp_for(play + 1000)))
+                lines.append(view_line(dev, play, "main", 5, 7, 4, 4, main_draws,
+                                       vp_for(play)))
+                if with_present:
+                    lines.append(present_line(dev, play, main_draws, pip_draws))
+                dev += 1
+            lines.append(unload)
+            log_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            paths[name] = (log_path, dump_root)
+        if with_issue_lod:
+            append_issues(paths["control"][0])
+            append_lods(paths["control"][0])
+            append_lods(paths["native"][0])
+        return paths["native"] + paths["control"]
+
+    def run_surface(self, root, log, dump, olog, odump, *extra):
+        out = root / "r.json"
+        return self.run_cli_json("--log", str(log), "--dump", str(dump),
+                                 "--other-log", str(olog), "--other-dump", str(odump),
+                                 "--frames", "1,3", "--last", "4",
+                                 "--output", str(out), "--surface", *extra)
+
+    def test_surface_positive(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_surface_pair(root)
+            rc, report = self.run_surface(root, log, dump, olog, odump)
+            self.assertEqual(rc, 0, report["errors"])
+            self.assertTrue(report["ok"])
+            self.assertTrue(report["surface"])
+            self.assertTrue(report["require_lod"] and report["require_issue"])
+            self.assertEqual(len(report["primary"]["mats"]), 3)
+            self.assertEqual(len(report["other"]["mats"]), 3)
+            # Per-kind visible pixel counts per sampled view, diagnostic included.
+            play1 = next(s for s in report["samples"] if s["play"] == 1)
+            counts = play1["views"]["main"]["kind_pixel_counts"]
+            self.assertEqual(counts.get("0"), 1)  # first draw uses shader 1 (Diagnostic)
+
+    def test_surface_requires_pair(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, _, _ = self.build_surface_pair(root)
+            rc = self.run_cli("--log", str(log), "--dump", str(dump),
+                              "--frames", "1,3", "--surface")
+            self.assertEqual(rc, 2)
+
+    def test_surface_implies_issue_and_lod(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_surface_pair(root, with_issue_lod=False)
+            rc, report = self.run_surface(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelissue_missing" in e for e in report["errors"]))
+
+    def test_surface_overlap_rule_selected_and_progressive_le_submitted(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_surface_pair(root)
+            # submitted = max(selected, progressive): sum rule would fail,
+            # the surface overlap rule must pass.
+            lines = olog.read_text(encoding="utf-8").splitlines()
+            extra = []
+            for dev, view, draws, digest in view_rows_from_log(olog):
+                prog = 2
+                prog_digest = level_live.fnv1a64_words(make_draws(prog))
+                extra.append(issue_line(dev, view, draws, digest, prog, prog_digest,
+                                        max(draws, prog)))
+            olog.write_text("\n".join(
+                l for l in lines if not l.startswith("LEVELISSUE")) + "\n"
+                + "\n".join(extra) + "\n")
+            rc, report = self.run_surface(root, log, dump, olog, odump)
+            self.assertEqual(rc, 0, report["errors"])
+            # Same rows fail under the default (non-surface) sum rule.
+            out = root / "r2.json"
+            rc2, report2 = self.run_cli_json(
+                "--log", str(log), "--dump", str(dump),
+                "--other-log", str(olog), "--other-dump", str(odump),
+                "--frames", "1,3", "--last", "4", "--output", str(out),
+                "--require-lod")
+            self.assertEqual(rc2, 1)
+            self.assertTrue(any("levelissue_sum_exceeds_submitted" in e
+                                for e in report2["errors"]))
+
+    def test_levelmat_missing_bind_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_surface_pair(root)
+            for p in (log, olog):
+                p.write_text("\n".join(
+                    l for l in p.read_text().splitlines()
+                    if not l.startswith("LEVELMAT bind 2 ")) + "\n")
+            rc, report = self.run_surface(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelmat_count" in e for e in report["errors"]))
+
+    def test_levelmat_order_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_surface_pair(root)
+            for p in (log, olog):
+                lines = p.read_text().splitlines()
+                idx = [i for i, l in enumerate(lines) if l.startswith("LEVELMAT bind")]
+                lines[idx[0]], lines[idx[1]] = lines[idx[1]], lines[idx[0]]
+                p.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_surface(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelmat_order_or_id" in e for e in report["errors"]))
+
+    def test_levelmat_kind_out_of_range_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_surface_pair(root)
+            for p in (log, olog):
+                p.write_text(p.read_text().replace("LEVELMAT bind 2 1 ",
+                                                   "LEVELMAT bind 2 4 ", 1))
+            rc, report = self.run_surface(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelmat_kind_range" in e for e in report["errors"]))
+
+    def test_levelmat_image_out_of_range_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_surface_pair(root, textures=8)
+            for p in (log, olog):
+                p.write_text(p.read_text().replace("LEVELMAT bind 1 0 6 1 2 3 4 5",
+                                                   "LEVELMAT bind 1 0 8 1 2 3 4 5", 1))
+            rc, report = self.run_surface(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelmat_image_out_of_range" in e for e in report["errors"]))
+
+    def test_levelmat_scale_must_be_finite_positive(self):
+        for bad in ("0", "-1", "nan", "inf", "abc"):
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                log, dump, olog, odump = self.build_surface_pair(root)
+                for p in (log, olog):
+                    lines = p.read_text().splitlines()
+                    idx = next(i for i, l in enumerate(lines)
+                               if l.startswith("LEVELMAT bind 2 "))
+                    parts = lines[idx].split()
+                    parts[10] = bad
+                    lines[idx] = " ".join(parts)
+                    p.write_text("\n".join(lines) + "\n")
+                rc, report = self.run_surface(root, log, dump, olog, odump)
+                self.assertEqual(rc, 1, bad)
+                self.assertTrue(any("levelmat_scale_invalid" in e
+                                    for e in report["errors"]), bad)
+
+    def test_levelmat_alpharef_in_unit_range(self):
+        for bad in ("-0.1", "1.5", "nan"):
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                log, dump, olog, odump = self.build_surface_pair(root)
+                for p in (log, olog):
+                    lines = p.read_text().splitlines()
+                    idx = next(i for i, l in enumerate(lines)
+                               if l.startswith("LEVELMAT bind 2 "))
+                    parts = lines[idx].split()
+                    parts[11] = bad
+                    lines[idx] = " ".join(parts)
+                    p.write_text("\n".join(lines) + "\n")
+                rc, report = self.run_surface(root, log, dump, olog, odump)
+                self.assertEqual(rc, 1, bad)
+                self.assertTrue(any("levelmat_alpharef_range" in e
+                                    for e in report["errors"]), bad)
+
+    def test_levelmat_outside_ready_unload_window_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_surface_pair(root)
+            for p in (log, olog):
+                lines = p.read_text().splitlines()
+                bind = next(l for l in lines if l.startswith("LEVELMAT bind 1 "))
+                lines.remove(bind)
+                ready_idx = next(i for i, l in enumerate(lines)
+                                 if l.startswith("LEVELTEX ready"))
+                lines.insert(ready_idx, bind)  # bind before ready
+                p.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_surface(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelmat_outside_ready_unload" in e
+                                for e in report["errors"]))
+
+    def test_levelmat_pair_mismatch_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_surface_pair(root)
+            lines = olog.read_text().splitlines()
+            idx = next(i for i, l in enumerate(lines) if l.startswith("LEVELMAT bind 3 "))
+            parts = lines[idx].split()
+            parts[10] = "3.5"  # scale differs from the native log
+            lines[idx] = " ".join(parts)
+            olog.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_surface(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelmat_pair_mismatch" in e for e in report["errors"]))
+
+    def test_leveltex_ready_count_mismatch_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_surface_pair(root)
+            for p in (log, olog):
+                p.write_text(p.read_text().replace("LEVELTEX ready 8 ",
+                                                   "LEVELTEX ready 7 ", 1))
+            rc, report = self.run_surface(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("leveltex_count_mismatch" in e for e in report["errors"]))
+
+    def test_receipt_material_unresolved_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_surface_pair(root, bad_material=9)
+            rc, report = self.run_surface(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("receipt_material_unresolved" in e
+                                for e in report["errors"]))
+
+    def test_diagnostic_pixel_must_be_magenta(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_surface_pair(root)
+            # play 1 main has 3 draws; first draw material 1 -> Diagnostic.
+            self.write_surface_sample(dump, 1, "main", 4, 4, self.surface_draws(3),
+                                      bad_diag=True)
+            rc, report = self.run_surface(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("diagnostic_not_magenta" in e for e in report["errors"]))
+
+    def test_foreground_alpha_must_be_255(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_surface_pair(root)
+            self.write_surface_sample(dump, 1, "main", 4, 4, self.surface_draws(3),
+                                      bad_alpha=True)
+            rc, report = self.run_surface(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("fg_alpha_not_255" in e for e in report["errors"]))
+
+    def test_levelmat_and_leveltex_error_lines_fail(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_surface_pair(root)
+            log.write_text(log.read_text() + "LEVELMAT error boom\n")
+            rc, report = self.run_surface(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelmat_error_line" in e for e in report["errors"]))
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_surface_pair(root)
+            olog.write_text(olog.read_text() + "LEVELTEX error decode_failed\n")
+            rc, report = self.run_surface(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("leveltex_error_line" in e for e in report["errors"]))
+
+
 if __name__ == "__main__":
     unittest.main()
