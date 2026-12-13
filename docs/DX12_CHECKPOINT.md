@@ -345,6 +345,12 @@ Engine 35ce756b9 passed three byte-exact RGBA8 checkpoints per pair in normal an
 
 Muse Wonder reproduced the 17 launches and image checks. All five p95 differences favoured R4, one outside A/A spread. The [yard](renderer/PHASE_4B.md#native-yard-measurements) missed both targets. The native milestone is complete for this scene. The gameplay and production gates are separate.
 
+## Phase 5 hardware audit
+
+13 December 2026 · 28 of 32 milestones.
+
+One NVIDIA adapter tested. Discrete Radeon and older hardware unverified. Four independent diagnostic launches produced [sampled memory bounds](renderer/PHASE_5.md#memory-diagnostics). The pilot with a sampler failure was excluded. The runner now creates its output directory before launch and waits for the child even on exceptions.
+
 ## Resume
 
-Run the [matched gameplay series](renderer/decisions/0020-production.md) and verify hardware limits, independent review, funding and retrospective.
+Complete the two 23-launch comparisons, then review the evidence and decide on production.

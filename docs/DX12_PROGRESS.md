@@ -4,11 +4,11 @@
 
 ![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
-**Next up · 5** — Check the separate gameplay compatibility path and the production evidence.
+**Next up · 5** — Finish the stationary and moving gameplay comparisons.
 
-Native yard p95 was 1.7122 ms against a 1.41265 ms R4 ceiling. The direct scene is runnable. Full gameplay still uses D3D11On12.
+The hardware audit covers one NVIDIA system. R5 gameplay had a much higher sampled shared-memory maximum. The measurement does not establish a leak.
 
-[Results and review](renderer/PHASE_4B.md#native-yard-measurements) · [Decision rule](renderer/decisions/0020-production.md) · [Checkpoint](DX12_CHECKPOINT.md#phase-4b-paired-measurements)
+[Hardware and memory](renderer/PHASE_5.md#hardware-matrix) · [Decision rule](renderer/decisions/0020-production.md) · [Checkpoint](DX12_CHECKPOINT.md#phase-5-hardware-audit)
 
 ## How to read the chart
 
@@ -84,7 +84,7 @@ Make R5 selectable alongside R4 at startup. Milestone 3 delivers the first runna
 Compare R5 with R4 across workloads and hardware, then estimate the work needed for full game coverage, mod compatibility and upscalers. The results guide the decision on whether to expand the one-scene build into a production renderer.
 
 - [ ] Run warmed, order-balanced workloads with noise controls.
-- [ ] Check representative hardware and document gaps.
+- [x] [Check available hardware and document gaps](renderer/PHASE_5.md#hardware-matrix). RTX 3090 tested. Discrete Radeon and older adapters unverified.
 - [ ] Independently review equivalence, timing and variance.
 - [ ] [Record the funding decision and migration estimate](DX12_RESEARCH_PLAN.md#5-decide-whether-to-fund-production).
 
