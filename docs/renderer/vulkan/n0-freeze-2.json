@@ -1,0 +1,33 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "at": "2026-12-13T18:30:16.666186+01:00",
+  "files": {
+    "n0-f-limits.json": "4c481ba00b02258cd5fbd9feb0d6a3a3c791e8d52c6d4c88e1c87c090d1f2c2e",
+    "n0-inputs.json": "96b95a5895883ec094dddf3cef811d8e6253cd4fac880d371e236484e651300e",
+    "n0-matrix.json": "5de9d2b7a2de934f5935bd3bf745de99f73b298b9d25528d51ac0b33e973c55b",
+    "n0-p-limits.json": "dcb17cc541fca45d0c5f082d851b24c0d2879627445727787ce8a6acc396df2b",
+    "n0-profiles.json": "0352bcd6b5323e60ca060912c06ea37a769e0981bac8e9cb5f718292dcb45aa0",
+    "n0-sorted.json": "d632934c19ad61ccbeeeeedc2685056a3db97bd3eb4b8c6d9b47090859d05f69",
+    "n0-f-animated.json": "0b966f04925b112ceaab6d5fd666785405e09b14c92a8f830c712d92e3f0b543",
+    "n0-p-animated.json": "a03905eaff0fd5b4817eb968327c581b349672c50f279789414aed6f2b3a7bd3"
+  },
+  "calibration": [
+    "pa-pb",
+    "pi-pj",
+    "pk-pl",
+    "pd-pj",
+    "fa-fb",
+    "fc-fd",
+    "pe-pf",
+    "pg-ph",
+    "fe-ff",
+    "fg-fh"
+  ],
+  "holdout_plan": [
+    "pm-pn",
+    "po-pp",
+    "fm-fn",
+    "fo-fp"
+  ],
+  "first_freeze": "2026-12-13T18:24:47.483191+01:00"
+}

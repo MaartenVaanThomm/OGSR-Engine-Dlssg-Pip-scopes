@@ -1,0 +1,133 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "calibration": [
+    "pe-pf",
+    "pg-ph"
+  ],
+  "original_failures": {
+    "pe-pf": [
+      {
+        "object": 8485,
+        "count": 3,
+        "maxima": {
+          "translation_m": 9.392602731510262e-05,
+          "basis_abs": 0.00011163949966430664,
+          "lod_abs": 8.344650268554688e-07
+        }
+      },
+      {
+        "object": 8499,
+        "count": 3,
+        "maxima": {
+          "translation_m": 7.928699375467883e-05,
+          "basis_abs": 0.00011307001113891602,
+          "lod_abs": 6.854534149169922e-07
+        }
+      }
+    ],
+    "pg-ph": [
+      {
+        "object": 8417,
+        "count": 3,
+        "maxima": {
+          "translation_m": 0.0030407899222777827,
+          "basis_abs": 0.0048566460609436035,
+          "lod_abs": 5.364418029785156e-06
+        }
+      },
+      {
+        "object": 8485,
+        "count": 3,
+        "maxima": {
+          "translation_m": 8.640099832844639e-05,
+          "basis_abs": 0.0001062154769897461,
+          "lod_abs": 7.450580596923828e-07
+        }
+      },
+      {
+        "object": 8499,
+        "count": 3,
+        "maxima": {
+          "translation_m": 6.740797823742787e-05,
+          "basis_abs": 0.00010758638381958008,
+          "lod_abs": 5.364418029785156e-07
+        }
+      }
+    ]
+  },
+  "exceptions": {
+    "draw/main/0/71": [
+      8485,
+      "ab2e4fcf"
+    ],
+    "cast/main/1/822": [
+      8485,
+      "ab2e4fcf"
+    ],
+    "cast/main/2/1787": [
+      8485,
+      "ab2e4fcf"
+    ],
+    "draw/main/0/85": [
+      8499,
+      "9db7bea2"
+    ],
+    "cast/main/1/823": [
+      8499,
+      "9db7bea2"
+    ],
+    "cast/main/2/1788": [
+      8499,
+      "9db7bea2"
+    ],
+    "draw/main/0/83": [
+      8417,
+      "9db7bea2"
+    ],
+    "cast/main/1/825": [
+      8417,
+      "9db7bea2"
+    ],
+    "cast/main/2/1790": [
+      8417,
+      "9db7bea2"
+    ]
+  },
+  "limits": {
+    "7764": {
+      "translation_m": 1.8849e-06,
+      "basis_abs": 1.207e-05,
+      "lod_abs": 0.0
+    },
+    "7782": {
+      "translation_m": 0.0,
+      "basis_abs": 8.0629e-20,
+      "lod_abs": 0.0
+    },
+    "8430": {
+      "translation_m": 0.00017625,
+      "basis_abs": 0.00044566,
+      "lod_abs": 1.0617e-06
+    },
+    "8455": {
+      "translation_m": 0.012807,
+      "basis_abs": 0.0026041,
+      "lod_abs": 0.00018544
+    },
+    "8485": {
+      "translation_m": 0.00011741,
+      "basis_abs": 0.00013955,
+      "lod_abs": 1.0431e-06
+    },
+    "8499": {
+      "translation_m": 9.9109e-05,
+      "basis_abs": 0.00014134,
+      "lod_abs": 8.5682e-07
+    },
+    "8417": {
+      "translation_m": 0.003801,
+      "basis_abs": 0.0060708,
+      "lod_abs": 6.7055e-06
+    }
+  }
+}

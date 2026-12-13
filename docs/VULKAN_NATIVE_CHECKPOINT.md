@@ -52,3 +52,11 @@ Next verify zero-drift route pairs, issue order, selected geometry and camera cr
 **GPT-6.3 Astra (Codex, high)** · **3/36**, follow-up **0/8**, research **27/32**. Base `3d4eaf970`, engine `da3245cfa`. [Route evidence](renderer/vulkan/n0-routes.json) · [commands and drift analysis](renderer/vulkan/N0.md#route-and-visibility-evidence). Six accepted R4 pairs. Same-profile route bytes matched, including camera matrices, actor poses, weather and all 1,911 rows. Both profiles crossed portal 39 at camera replay 1779. Six sector and matrix corruptions failed. Both old projection slots use main, leaving scope history open.
 
 The new offline pair wrapper accepted all six pairs and rejected PC/PD. Excluded four matrix comparisons including a sorted-count violation. The [candidate limits](renderer/vulkan/n0-freeze.json) are pinned before the holdouts. Next verify E–H, history continuity and image gates. A failed gate stays open. No Vulkan rendering or performance claim.
+
+## 13 December 2026 · N0.4 · Awaiting independent phase review
+
+**GPT-6.3 Astra (Codex, high)** · **4/36**, follow-up **0/8**, research **27/32**. Base `8499c2e82`. Release `da3245cfa` with [validator digests and results](renderer/vulkan/n0-repeat.json). [Reproduction and failures](renderer/vulkan/N0.md#frozen-comparison-procedure) · [Decision](renderer/vulkan/DECISIONS.md#vk-028--separate-repeatability-from-image-similarity).
+
+The original inherited matrix gate rejected three E–H pairs on attached visuals. Reclassified E–H as calibration. The second freeze adds record-specific allowances, retaining the original image, sorted and identity limits. Four slot tests passed. PC/PD still fails. Of six new pairs, PO/PP and FM/FN failed on crows despite matching images within limits. Two fresh pairs at those offsets passed unchanged. The four accepted pairs cover 266 targets and four explicit scope velocity absences. Main history continuity passed. Corrupting the history digest failed. No independent PiP history claim. Final smoke qualified 256 samples. The original installation remained untouched.
+
+Next review the integrated range from `ede4eb3d6` through this milestone with Gemini 4 Neon Medium. Reopen any unsupported claims, retain all failed controls and recheck blockers with a fresh reviewer. No N1 until accepted and compacted.

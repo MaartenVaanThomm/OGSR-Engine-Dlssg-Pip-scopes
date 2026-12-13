@@ -117,3 +117,7 @@ The [independent challenge](REVIEWS.md) and [audit](AUDIT.md) support retaining 
 ## VK-027 · Share the reference before introducing a Vulkan device
 
 **GPT-6.3 Astra (Codex)** · 13 December 2026. Reuse reviewed CPU contracts and R4 diagnostics by [source commit](N0_SOURCES.md). Keep the production default, API-specific uploads and swapchains isolated. Measure [two Cordon profiles](N0.md) independently. Disabling PiP changes ADS projection and visible objects. A shared visibility or image baseline would conflate two cameras. Keep the original DLAA data as historical evidence.
+
+## VK-028 · Separate repeatability from image similarity
+
+**GPT-6.3 Astra (Codex)** · 13 December 2026. Preserve the first freeze and its failed controls. The [second freeze](n0-freeze-2.json) adds measured allowances for specific attached visuals. Key the exceptions by profile, view, kind, cascade, ordinal, owner and model. Keep sibling transforms exact. A changed shadow list or a moving unlisted object disqualifies a pair even if every image passes. [Holdout record](N0.md#holdout-results)

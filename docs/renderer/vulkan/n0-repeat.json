@@ -1,0 +1,821 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "reference_exe": "da3245cfa7b85f0d0074ef9ab73ac1cc45f375e3",
+  "freeze": "2026-12-13T18:30:16.666186+01:00",
+  "validator_digests": {
+    "check_cordon_pair.py": "e94ccd5d6d2577ec177837e7ba42c7e4572eb52b2a1f1e1ccb226ccc5f12d414",
+    "check_cordon_history.py": "7863508164f175785a29cd693905fa320e13e565567ddbbd7367c1e232a33cc1"
+  },
+  "calibration": {
+    "pa-pb": {
+      "controls": [
+        {
+          "run": "pa",
+          "play_capture": 250,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "91b29130140f22888dd6606b43339c8f54323e875994799742ab03d3d6f5e113",
+          "manifest_sha256": "1a7e4ae0672bb0e729f2315faf6ddbad6ca7915c60ab021ad6c0a535a1d28239",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:13:22.901993+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        },
+        {
+          "run": "pb",
+          "play_capture": 250,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "4fbf5256fb38721704bc7667a08ad2bc4b44ca9ebd4b7afc043a3e9161568791",
+          "manifest_sha256": "55abe2da8378d5e0f564b582f23fd4497419fbfd24d16f94f55ec67a9c48a482",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:14:27.964231+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        }
+      ],
+      "reference": "pa-pb",
+      "ordered_issue_sha256": "f82554b2dacced9fd3f4c7a1a85820712d6fbd11bf143994f4739c2d832935e8",
+      "matrix_maxima": {
+        "translation_m": 0.0,
+        "basis_abs": 6.45035441668851e-20,
+        "lod_abs": 0.0
+      },
+      "sorted_differences": 1,
+      "report_sha256": "94104914814a536c931c3d811909ae1c5b08410f441d659ef4a876d241004a60",
+      "targets": 55,
+      "identical": 49,
+      "unbound_pip_velocity": 0,
+      "history_aa_equal_and_250_to_251": null,
+      "max_changed_pixels": {
+        "main/gbuffer/color": 0,
+        "main/gbuffer/velocity": 90,
+        "main/gbuffer/depth": 0,
+        "main/pre_present/base_color": 79
+      }
+    },
+    "pi-pj": {
+      "controls": [
+        {
+          "run": "pi",
+          "play_capture": 251,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "d15ef1420d4a377d7e21c2f9e3aa03592d6ee99c3fcb6c8e5ba7acabef4e211c",
+          "manifest_sha256": "b2fd92bc781e68dbed1290273652f4483305bcf6b8149ec47abd4972d962d6b1",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:20:19.781113+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        },
+        {
+          "run": "pj",
+          "play_capture": 251,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "5140029994d47a1ebc0c76cea926bb30c3eaea83ef16af40e4470a10457cd697",
+          "manifest_sha256": "98cd88fafb20facc11a09c8cfe1f2dd812b78ed03de753d36be726cdeb4bdd87",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:20:51.607993+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        }
+      ],
+      "reference": "pi-pj",
+      "ordered_issue_sha256": "ff333ed0a7a635dc9cceba16881955ea78885070899ea6b1ef94b6ec0dae24ae",
+      "matrix_maxima": {
+        "translation_m": 0.0,
+        "basis_abs": 6.45035441668851e-20,
+        "lod_abs": 0.0
+      },
+      "sorted_differences": 0,
+      "report_sha256": "1030d941398bf24978517c4dc96577f1ee6be1df551b4009808b31be3a732cfd",
+      "targets": 55,
+      "identical": 45,
+      "unbound_pip_velocity": 0,
+      "history_aa_equal_and_250_to_251": null,
+      "max_changed_pixels": {
+        "main/gbuffer/color": 4,
+        "main/gbuffer/velocity": 5,
+        "main/gbuffer/depth": 5,
+        "main/pre_present/base_color": 8
+      }
+    },
+    "pk-pl": {
+      "controls": [
+        {
+          "run": "pk",
+          "play_capture": 250,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "9c15ac6d8f0602f98b43748c3c24dca688ffd2065fc3e5d8d6e9e957dc5e054a",
+          "manifest_sha256": "5d6240ea695a0866878aedf5cf9530d4ef5daa14d37b8e602d7b017a9ad18a87",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:21:22.774726+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        },
+        {
+          "run": "pl",
+          "play_capture": 250,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "682af6f6a9271ff61ad793b09e010f228e23d0c6f1885d12c3da9ff71f6477bc",
+          "manifest_sha256": "5d6240ea695a0866878aedf5cf9530d4ef5daa14d37b8e602d7b017a9ad18a87",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:21:54.155850+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        }
+      ],
+      "reference": "pa-pb",
+      "ordered_issue_sha256": "f82554b2dacced9fd3f4c7a1a85820712d6fbd11bf143994f4739c2d832935e8",
+      "matrix_maxima": {
+        "translation_m": 0.0,
+        "basis_abs": 6.45035441668851e-20,
+        "lod_abs": 0.0
+      },
+      "sorted_differences": 0,
+      "report_sha256": "50f766cf74fe6c4b9bf7f6cb02914232af841f987537dc0176b1050401ca363d",
+      "targets": 55,
+      "identical": 55,
+      "unbound_pip_velocity": 0,
+      "history_aa_equal_and_250_to_251": null,
+      "max_changed_pixels": {
+        "main/gbuffer/color": 0,
+        "main/gbuffer/velocity": 0,
+        "main/gbuffer/depth": 0,
+        "main/pre_present/base_color": 0
+      }
+    },
+    "pd-pj": {
+      "controls": [
+        {
+          "run": "pd",
+          "play_capture": 251,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "87eea2b8d89d7e09188a28ea0226b5e1ab972a99377af5f946cf6257b75272be",
+          "manifest_sha256": "0ab6c0c71411fe874f709e36998b6bb759c61575f3bf016114181f21b7798c02",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:17:53.679551+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        },
+        {
+          "run": "pj",
+          "play_capture": 251,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "5140029994d47a1ebc0c76cea926bb30c3eaea83ef16af40e4470a10457cd697",
+          "manifest_sha256": "98cd88fafb20facc11a09c8cfe1f2dd812b78ed03de753d36be726cdeb4bdd87",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:20:51.607993+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        }
+      ],
+      "reference": "pi-pj",
+      "ordered_issue_sha256": "ff333ed0a7a635dc9cceba16881955ea78885070899ea6b1ef94b6ec0dae24ae",
+      "matrix_maxima": {
+        "translation_m": 0.0,
+        "basis_abs": 0.0,
+        "lod_abs": 0.0
+      },
+      "sorted_differences": 0,
+      "report_sha256": "9f09413e4c08dc9dfbcb22d395970955114c302621455b970c65c127fa72a163",
+      "targets": 55,
+      "identical": 38,
+      "unbound_pip_velocity": 0,
+      "history_aa_equal_and_250_to_251": null,
+      "max_changed_pixels": {
+        "main/gbuffer/color": 4,
+        "main/gbuffer/velocity": 5,
+        "main/gbuffer/depth": 5,
+        "main/pre_present/base_color": 8
+      }
+    },
+    "fa-fb": {
+      "controls": [
+        {
+          "run": "fa",
+          "play_capture": 250,
+          "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+          "log_sha256": "6a2d1c44d40ddc1af3283e022c25bbfa24f408b67c1b66f07bb8c37112233f4e",
+          "manifest_sha256": "d982bbc366f0b81108ef1dcaab403559b590cf21b56e15cbf53777d3e6ddb4aa",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:13:48.080941+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        },
+        {
+          "run": "fb",
+          "play_capture": 250,
+          "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+          "log_sha256": "14ccc6675e890513e2b2203e2c03338b0c622b316ed12689d8950eaf3b3db37d",
+          "manifest_sha256": "77abb706073548393075ceac2ac6dc4ea57320ddb49cfb8354f472e6230ac221",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:14:51.084865+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        }
+      ],
+      "reference": "fa-fb",
+      "ordered_issue_sha256": "fcedeca100e1d126d7e9332466cd44cd5104c75319b13bce3ad6683b5b867ac3",
+      "matrix_maxima": {
+        "translation_m": 0.0,
+        "basis_abs": 0.0,
+        "lod_abs": 0.0
+      },
+      "sorted_differences": 0,
+      "report_sha256": "c75366bd3b72dfa1b09139c0178d9f617c5c2e9daa9eee5eae02690c26d2d25f",
+      "targets": 78,
+      "identical": 45,
+      "unbound_pip_velocity": 2,
+      "history_aa_equal_and_250_to_251": true,
+      "max_changed_pixels": {
+        "main/gbuffer/color": 18,
+        "main/gbuffer/velocity": 19,
+        "main/gbuffer/depth": 19,
+        "main/pre_present/base_color": 238,
+        "pip/gbuffer/depth": 22,
+        "pip/pip_out/scope_color": 23
+      }
+    },
+    "fc-fd": {
+      "controls": [
+        {
+          "run": "fc",
+          "play_capture": 251,
+          "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+          "log_sha256": "e4e8823939da704ece39fcd4afa86cfc24ca1f7d2c74fb719b38ddad187bf7ad",
+          "manifest_sha256": "b06dfaefdfb14f04095b522372b89df0f594f2082e37d1b483f0ec2d58c29195",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:17:01.657215+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        },
+        {
+          "run": "fd",
+          "play_capture": 251,
+          "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+          "log_sha256": "4cfb36abdde91bcb677b33743dea4c2b6e86bdee9da223903a2b66baf46f86be",
+          "manifest_sha256": "554b6d86c1358d42270b93b792e0501aeb0d74e9681695efece1a90433f5a708",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:18:36.524410+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        }
+      ],
+      "reference": "fc-fd",
+      "ordered_issue_sha256": "31302b4fe7d1ab1c5f06063f90dc5d13fc93b7a77c21f8993fbd77892fe3ab96",
+      "matrix_maxima": {
+        "translation_m": 0.0,
+        "basis_abs": 0.0,
+        "lod_abs": 0.0
+      },
+      "sorted_differences": 0,
+      "report_sha256": "e9914ec861ca1aec697af926d77602b9f8508c389c07d915d50f2b774713b011",
+      "targets": 78,
+      "identical": 51,
+      "unbound_pip_velocity": 2,
+      "history_aa_equal_and_250_to_251": true,
+      "max_changed_pixels": {
+        "main/gbuffer/color": 6,
+        "main/gbuffer/velocity": 6,
+        "main/gbuffer/depth": 6,
+        "main/pre_present/base_color": 16,
+        "pip/gbuffer/depth": 0,
+        "pip/pip_out/scope_color": 0
+      }
+    },
+    "pe-pf": {
+      "controls": [
+        {
+          "run": "pe",
+          "play_capture": 250,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "323e85be92e36a7f10fee27c8b90f1da1acb3d8710d98fc88d14a6fe8d76d2c4",
+          "manifest_sha256": "6cb523afa436f6a3fd618d5f9ac8d8e0a49eb654c1b745c5df57efa9a4cf61d9",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:25:56.356805+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        },
+        {
+          "run": "pf",
+          "play_capture": 250,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "bbe7d1415122e8e300bccb0c33b53a9355e1ade1ef6ec89190a53be3dc041ff2",
+          "manifest_sha256": "700bd9de18b05c94ba95548b337351a7a026bb0dc0abd561f2911cb36ad329f8",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:26:25.267313+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        }
+      ],
+      "reference": "pa-pb",
+      "ordered_issue_sha256": "f82554b2dacced9fd3f4c7a1a85820712d6fbd11bf143994f4739c2d832935e8",
+      "matrix_maxima": {
+        "translation_m": 9.392602731510262e-05,
+        "basis_abs": 0.00011307001113891602,
+        "lod_abs": 8.344650268554688e-07
+      },
+      "sorted_differences": 0,
+      "report_sha256": "f439172c4c32fa5fd6fba3e514309cf5ddaa7cd734cdd9aab6bb9a72e55184db",
+      "targets": 55,
+      "identical": 38,
+      "unbound_pip_velocity": 0,
+      "history_aa_equal_and_250_to_251": null,
+      "max_changed_pixels": {
+        "main/gbuffer/color": 4,
+        "main/gbuffer/velocity": 5,
+        "main/gbuffer/depth": 5,
+        "main/pre_present/base_color": 8
+      }
+    },
+    "pg-ph": {
+      "controls": [
+        {
+          "run": "pg",
+          "play_capture": 251,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "39aa0dfee9a4ba6689d8d7b8a66b7b0936350556005d94aff833947107191c69",
+          "manifest_sha256": "c0a5c4d387b1b82ec2e5408e2456071bfd77325443ee9bf56987342a707ad6b4",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:27:45.022322+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        },
+        {
+          "run": "ph",
+          "play_capture": 251,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "c158ac77b69251b16f3b1a934163a8a7f3e35630bbb56406b453e31fd3f80b6a",
+          "manifest_sha256": "2b8d730d7c24695eb54ce83df912a4efb4fd159725053252b9a965e6d22f1ceb",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:28:08.067816+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        }
+      ],
+      "reference": "pi-pj",
+      "ordered_issue_sha256": "ff333ed0a7a635dc9cceba16881955ea78885070899ea6b1ef94b6ec0dae24ae",
+      "matrix_maxima": {
+        "translation_m": 0.0030407899222777827,
+        "basis_abs": 0.0048566460609436035,
+        "lod_abs": 5.364418029785156e-06
+      },
+      "sorted_differences": 0,
+      "report_sha256": "799d8c245a35dec4af73e97ffe00bff093180c3043a0f2e9bbc0071527e4c5a3",
+      "targets": 55,
+      "identical": 40,
+      "unbound_pip_velocity": 0,
+      "history_aa_equal_and_250_to_251": null,
+      "max_changed_pixels": {
+        "main/gbuffer/color": 4,
+        "main/gbuffer/velocity": 5,
+        "main/gbuffer/depth": 5,
+        "main/pre_present/base_color": 114
+      }
+    },
+    "fe-ff": {
+      "controls": [
+        {
+          "run": "fe",
+          "play_capture": 250,
+          "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+          "log_sha256": "359b568790acc0f5afecc652387c8ffae0daff077080ef6683a1d7753bd7dac2",
+          "manifest_sha256": "b7f50616d047b4530b8f15301348df4a75d51248858e74a52b07bc7f3d9a5eaf",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:26:53.220686+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        },
+        {
+          "run": "ff",
+          "play_capture": 250,
+          "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+          "log_sha256": "e533b70b786705822f35465e570343c2df4d8e3b5751f10b7895c6adefc5b21e",
+          "manifest_sha256": "63c6cb1625463d3faedd56f824c1a51a573f35b6d3ed60869cda46833a55614b",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:27:18.949284+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        }
+      ],
+      "reference": "fa-fb",
+      "ordered_issue_sha256": "fcedeca100e1d126d7e9332466cd44cd5104c75319b13bce3ad6683b5b867ac3",
+      "matrix_maxima": {
+        "translation_m": 1.5078914929239175e-06,
+        "basis_abs": 9.655952453613281e-06,
+        "lod_abs": 0.0
+      },
+      "sorted_differences": 0,
+      "report_sha256": "0febdbdfd649f07fba398eec8f1d9ca062d632cc11ab1b2c601fd6e0415294d9",
+      "targets": 78,
+      "identical": 64,
+      "unbound_pip_velocity": 2,
+      "history_aa_equal_and_250_to_251": true,
+      "max_changed_pixels": {
+        "main/gbuffer/color": 6,
+        "main/gbuffer/velocity": 6,
+        "main/gbuffer/depth": 6,
+        "main/pre_present/base_color": 12,
+        "pip/gbuffer/depth": 0,
+        "pip/pip_out/scope_color": 0
+      }
+    },
+    "fg-fh": {
+      "controls": [
+        {
+          "run": "fg",
+          "play_capture": 251,
+          "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+          "log_sha256": "cd170f2325e809c9ac8fee064e8dd67e408cecb32ca9fee16210c5051aedd8e5",
+          "manifest_sha256": "15ecedaf709fc56e05460e7b694f57549d467d477cd2ab456552e89ed064d080",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:28:31.685395+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        },
+        {
+          "run": "fh",
+          "play_capture": 251,
+          "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+          "log_sha256": "b0ac0801da0799c5978ca3571f630c3c4e69b83f59ece4a7d2a9a72a402d8049",
+          "manifest_sha256": "a17a3775d1f33676af7f6be9c1e3fe4acd5a98da6a396c186d2c61494ceb6f9d",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:28:58.698400+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        }
+      ],
+      "reference": "fc-fd",
+      "ordered_issue_sha256": "31302b4fe7d1ab1c5f06063f90dc5d13fc93b7a77c21f8993fbd77892fe3ab96",
+      "matrix_maxima": {
+        "translation_m": 0.003347904894930154,
+        "basis_abs": 0.007020801305770874,
+        "lod_abs": 9.685754776000977e-07
+      },
+      "sorted_differences": 0,
+      "report_sha256": "53889c1b001144698e7b2f09b26681a3b450010ee675b83cf7f5e4255a4becdb",
+      "targets": 78,
+      "identical": 63,
+      "unbound_pip_velocity": 2,
+      "history_aa_equal_and_250_to_251": true,
+      "max_changed_pixels": {
+        "main/gbuffer/color": 0,
+        "main/gbuffer/velocity": 0,
+        "main/gbuffer/depth": 0,
+        "main/pre_present/base_color": 12,
+        "pip/gbuffer/depth": 0,
+        "pip/pip_out/scope_color": 0
+      }
+    }
+  },
+  "holdouts": {
+    "pm-pn": {
+      "controls": [
+        {
+          "run": "pm",
+          "play_capture": 250,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "6b8da7766c84f8676fa1908504f7afe73ed64f2a5a5eeb7c09ec292f5d87c857",
+          "manifest_sha256": "700bd9de18b05c94ba95548b337351a7a026bb0dc0abd561f2911cb36ad329f8",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:30:21.301296+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        },
+        {
+          "run": "pn",
+          "play_capture": 250,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "e9ddb48bd8cbcae14875543d06fd3a3445e4586ca1bf4844d08e33af634c5b8a",
+          "manifest_sha256": "700bd9de18b05c94ba95548b337351a7a026bb0dc0abd561f2911cb36ad329f8",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:30:43.494842+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        }
+      ],
+      "reference": "pa-pb",
+      "ordered_issue_sha256": "f82554b2dacced9fd3f4c7a1a85820712d6fbd11bf143994f4739c2d832935e8",
+      "matrix_maxima": {
+        "translation_m": 0.0,
+        "basis_abs": 0.0,
+        "lod_abs": 0.0
+      },
+      "sorted_differences": 0,
+      "report_sha256": "7cb8a81095dc452b9c1e643fa0a8ac027d64a41359fc792b261983716756c830",
+      "targets": 55,
+      "identical": 55,
+      "unbound_pip_velocity": 0,
+      "history_aa_equal_and_250_to_251": null,
+      "max_changed_pixels": {
+        "main/gbuffer/color": 0,
+        "main/gbuffer/velocity": 0,
+        "main/gbuffer/depth": 0,
+        "main/pre_present/base_color": 0
+      }
+    },
+    "pq-pr": {
+      "controls": [
+        {
+          "run": "pq",
+          "play_capture": 251,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "b72668cf75eea0cb3e46089672171f5c5d37b7c63e08c6bc88ec6426f2a6d029",
+          "manifest_sha256": "700bd9de18b05c94ba95548b337351a7a026bb0dc0abd561f2911cb36ad329f8",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:34:14.993392+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        },
+        {
+          "run": "pr",
+          "play_capture": 251,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "a513e55c6f1ff03253b8d4fecbf99252c5e24f4eec5426d5210fe4e408ad6f44",
+          "manifest_sha256": "0085037df1011f2c41efbed768f60aa8eff0790b853419cf6641d029763d7562",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:34:38.910780+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        }
+      ],
+      "reference": "pi-pj",
+      "ordered_issue_sha256": "ff333ed0a7a635dc9cceba16881955ea78885070899ea6b1ef94b6ec0dae24ae",
+      "matrix_maxima": {
+        "translation_m": 0.0030407899222777827,
+        "basis_abs": 0.0048566460609436035,
+        "lod_abs": 5.364418029785156e-06
+      },
+      "sorted_differences": 0,
+      "report_sha256": "ae3d79d5c7239352b5e5ef5cf0e6f74fea7fdc30b6f5b964a43ae15e55e3451f",
+      "targets": 55,
+      "identical": 50,
+      "unbound_pip_velocity": 0,
+      "history_aa_equal_and_250_to_251": null,
+      "max_changed_pixels": {
+        "main/gbuffer/color": 0,
+        "main/gbuffer/velocity": 3,
+        "main/gbuffer/depth": 3,
+        "main/pre_present/base_color": 0
+      }
+    },
+    "fo-fp": {
+      "controls": [
+        {
+          "run": "fo",
+          "play_capture": 251,
+          "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+          "log_sha256": "399a2deb1dfc7f058807ba1483e686da146d724d0df941fb9a9d79e6dea21ef7",
+          "manifest_sha256": "323f32a8a81f942fc4762919e7c2d2127f4d978c61d4933b09f8b30d6cced00b",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:33:15.788408+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        },
+        {
+          "run": "fp",
+          "play_capture": 251,
+          "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+          "log_sha256": "cb30a015ba90746dd110f302ed9244fba0a24c54de3573501997349dc734cbe2",
+          "manifest_sha256": "11325648301040e7e823b5718f3120ba5a429c5d0c62a7206a4714ff8ae1c04e",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:33:44.434389+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        }
+      ],
+      "reference": "fc-fd",
+      "ordered_issue_sha256": "31302b4fe7d1ab1c5f06063f90dc5d13fc93b7a77c21f8993fbd77892fe3ab96",
+      "matrix_maxima": {
+        "translation_m": 0.0,
+        "basis_abs": 0.0,
+        "lod_abs": 0.0
+      },
+      "sorted_differences": 0,
+      "report_sha256": "052ebb06b321404846347f206d705c530459a920ed1965879003d5370eb9b7cd",
+      "targets": 78,
+      "identical": 61,
+      "unbound_pip_velocity": 2,
+      "history_aa_equal_and_250_to_251": true,
+      "max_changed_pixels": {
+        "main/gbuffer/color": 0,
+        "main/gbuffer/velocity": 5,
+        "main/gbuffer/depth": 0,
+        "main/pre_present/base_color": 9,
+        "pip/gbuffer/depth": 0,
+        "pip/pip_out/scope_color": 0
+      }
+    },
+    "fq-fr": {
+      "controls": [
+        {
+          "run": "fq",
+          "play_capture": 250,
+          "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+          "log_sha256": "02af5944d1f0871188d172aa8b18902080e49522e5ba6fda340198f599adceae",
+          "manifest_sha256": "14022ca6989d89a24a950b48f89710fc2c214909006141324c8249356d875cd4",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:35:01.606344+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        },
+        {
+          "run": "fr",
+          "play_capture": 250,
+          "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+          "log_sha256": "de0b177fa60880d77f6f5ea8a5628eea8c0f427556e51355bc1b125f5a94615b",
+          "manifest_sha256": "c2535ee22d95a06e26af076b10373d84fc7a9a3de62bcf448f04367cb76a1d8d",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634,
+          "start_dir": "2026-12-13T18:35:27.215987+01:00",
+          "overlays": [
+            "nvspcap64.dll",
+            "RTSSHooks64.dll"
+          ]
+        }
+      ],
+      "reference": "fa-fb",
+      "ordered_issue_sha256": "fcedeca100e1d126d7e9332466cd44cd5104c75319b13bce3ad6683b5b867ac3",
+      "matrix_maxima": {
+        "translation_m": 0.0,
+        "basis_abs": 0.0,
+        "lod_abs": 0.0
+      },
+      "sorted_differences": 0,
+      "report_sha256": "ff0f6e482573a85e50154d2dadbdcfe57495af6a1b1f0e2a6c32a79100399a0c",
+      "targets": 78,
+      "identical": 63,
+      "unbound_pip_velocity": 2,
+      "history_aa_equal_and_250_to_251": true,
+      "max_changed_pixels": {
+        "main/gbuffer/color": 0,
+        "main/gbuffer/velocity": 0,
+        "main/gbuffer/depth": 0,
+        "main/pre_present/base_color": 8,
+        "pip/gbuffer/depth": 0,
+        "pip/pip_out/scope_color": 0
+      }
+    }
+  },
+  "rejections": {
+    "po-pp": {
+      "cause": "object 7666 moved 0.10870611176 m in two cascade-2 records",
+      "repeat": "pq-pr",
+      "images": "gate_passed",
+      "runs": [
+        {
+          "run": "po",
+          "play_capture": 251,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "6a840e945ec5231b194063a00c7100157e09facca60002c0dc0c7f44092f34b4",
+          "manifest_sha256": "6cb523afa436f6a3fd618d5f9ac8d8e0a49eb654c1b745c5df57efa9a4cf61d9",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634
+        },
+        {
+          "run": "pp",
+          "play_capture": 251,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "a551bf8cc5ca5735b507fb85d43237b774980d42caa8dc165470d38ba770eb10",
+          "manifest_sha256": "f9d8bf0b4de49c7a9e8995195a257085c8a5ad369091653fbd7f2a12a2575540",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634
+        }
+      ]
+    },
+    "fm-fn": {
+      "cause": "object 7646 absent in FN, eight missing caster records",
+      "repeat": "fq-fr",
+      "images": "gate_passed",
+      "runs": [
+        {
+          "run": "fm",
+          "play_capture": 250,
+          "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+          "log_sha256": "6c8ce6edfbba49458e0605ccdf054fcacd1f6872c8cfe9eb241d7cd2e2e3bdcf",
+          "manifest_sha256": "218767fdea68c517e4019a1a9923fcbc0ef522fa394c66306a2906135f7ed7ee",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634
+        },
+        {
+          "run": "fn",
+          "play_capture": 250,
+          "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+          "log_sha256": "015e4887d9e1dd82f30d4b6887b15261ec759f56ef0aa724d3edad2e14720cf8",
+          "manifest_sha256": "0d6d624e1be419bd77a905e790aea3e8c2b73bc197ac741a51f67e3c28c88894",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634
+        }
+      ]
+    }
+  },
+  "old_slots_match_previous_main": [
+    "pm-pq",
+    "pn-pr",
+    "fq-fo",
+    "fr-fp",
+    "pe-pg",
+    "pf-ph",
+    "fe-fg",
+    "ff-fh"
+  ],
+  "non_reference_static_smoke": {
+    "qualified": true,
+    "samples": 256,
+    "log_sha256": "938de2513f2acd562f6124f9029744428ef6ceb1961dbd0b2f7ebf0f7ec3a862",
+    "run": {
+      "tag": "smoke-final",
+      "build": "da3245cfa",
+      "profile": "full",
+      "offset": 0,
+      "sha256": [
+        "A11513B4BF4CF124827F88BC8EE25EEEC40C8180609680CB8B7C2B7729E9CF31",
+        "E8254422D22C9E4DBCE57D140ADAB57731D4725144679F35B2C82F82AC1119FE",
+        "704508BB247E831CFDE9B77CDA01D84CD00442869EDA0ADC4B94A64D549BA058"
+      ],
+      "args": "-nodlssg  -immersion_replay immersion_replay\\r4_static.imr -start server(test/single/alife/load) client(localhost)",
+      "restored": true,
+      "session_unchanged": true,
+      "exit": 0
+    }
+  }
+}

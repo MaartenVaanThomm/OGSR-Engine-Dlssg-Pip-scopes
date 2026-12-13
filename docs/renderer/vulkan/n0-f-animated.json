@@ -1,0 +1,84 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "calibration": [
+    "fg-fh"
+  ],
+  "original_failures": {
+    "fg-fh": [
+      {
+        "object": 7567,
+        "count": 9,
+        "maxima": {
+          "translation_m": 0.003347904894930154,
+          "basis_abs": 0.007020801305770874,
+          "lod_abs": 9.685754776000977e-07
+        }
+      }
+    ]
+  },
+  "exceptions": {
+    "draw/pip/0/22": [
+      7567,
+      "3b09e086"
+    ],
+    "draw/pip/0/25": [
+      7567,
+      "ef468aae"
+    ],
+    "draw/main/0/73": [
+      7567,
+      "ef468aae"
+    ],
+    "cast/pip/1/680": [
+      7567,
+      "3b09e086"
+    ],
+    "cast/pip/1/705": [
+      7567,
+      "ef468aae"
+    ],
+    "cast/pip/2/1429": [
+      7567,
+      "3b09e086"
+    ],
+    "cast/pip/2/1500": [
+      7567,
+      "ef468aae"
+    ],
+    "cast/main/1/816": [
+      7567,
+      "ef468aae"
+    ],
+    "cast/main/2/1777": [
+      7567,
+      "ef468aae"
+    ]
+  },
+  "limits": {
+    "7764": {
+      "translation_m": 1.8849e-06,
+      "basis_abs": 1.207e-05,
+      "lod_abs": 0.0
+    },
+    "7782": {
+      "translation_m": 0.0,
+      "basis_abs": 8.0629e-20,
+      "lod_abs": 0.0
+    },
+    "8430": {
+      "translation_m": 0.00017625,
+      "basis_abs": 0.00044566,
+      "lod_abs": 1.0617e-06
+    },
+    "8455": {
+      "translation_m": 0.012807,
+      "basis_abs": 0.0026041,
+      "lod_abs": 0.00018544
+    },
+    "7567": {
+      "translation_m": 0.0041849,
+      "basis_abs": 0.008776,
+      "lod_abs": 1.2107e-06
+    }
+  }
+}
