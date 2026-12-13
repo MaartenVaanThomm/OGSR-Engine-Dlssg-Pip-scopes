@@ -99,7 +99,7 @@ def render(source, revision):
     native = (HERE.parent / "DX12_NATIVE_PROGRESS.md").read_text(encoding="utf-8")
     views = render_view(native, revision, native=True) + render_view(source, revision, native=False)
     template = Template((HERE / "dashboard.html").read_text(encoding="utf-8"))
-    return template.substitute(views=views, revision=escape(revision))
+    return template.substitute(views=views, revision=escape(revision), sequence=commit_count(revision))
 
 
 if __name__ == "__main__":
