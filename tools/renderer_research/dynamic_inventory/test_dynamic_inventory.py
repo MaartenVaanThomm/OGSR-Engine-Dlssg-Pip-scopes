@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
@@ -101,6 +102,98 @@ LOG = '\n'.join([
 
 def analyze(text=LOG):
     return dynamic_inventory.analyze(text.splitlines())
+
+
+def matrix_floats(trans=(0.0, 0.0, 0.0), changes=None):
+    values = [1.0, 0.0, 0.0, 0.0,
+              0.0, 1.0, 0.0, 0.0,
+              0.0, 0.0, 1.0, 0.0,
+              trans[0], trans[1], trans[2], 1.0]
+    for index, value in (changes or {}).items():
+        values[index] = value
+    return values
+
+
+def words_hex(floats):
+    words = struct.unpack('<16I', struct.pack('<16f', *floats))
+    return [format(w, '08x') for w in words], words
+
+
+def xfp_hex(words):
+    return format(dynamic_inventory.matrix_fingerprint(words), '08x')
+
+
+# (kind, view, cascade, ordinal, translation, source row, gameplay object)
+MAT_ENTRIES = [
+    ('draw', 'pip', 0, 0, (1.0, 2.0, 3.0), DYN_DRAW_PIP0, 42),
+    ('draw', 'pip', 0, 1, (-1.5, 0.0, 9.25), DYN_DRAW_PIP1, 43),
+    ('draw', 'main', 0, 0, (4.0, 5.0, 6.0), DYN_DRAW_MAIN0, 9),
+    ('cast', 'pip', 0, 1, (1.0, 2.0, 3.0), DYN_CAST_PIP1, 44),
+    ('cast', 'pip', 0, 2, (7.0, 8.0, 9.0), DYN_CAST_PIP2, 43),
+    ('cast', 'main', 2, 0, (0.1, 0.2, 0.3), DYN_CAST_MAIN0, 45),
+    ('cast', 'main', 2, 1, (-0.5, 1.5, 2.5), DYN_CAST_MAIN1, 123),
+]
+
+
+def build_strict_log(known_evidence=False, mat_changes=None, drop_keys=(),
+                     unknown_keys=(), extra_mat=None, lod_changes=None,
+                     mat_trans=None, dyn_trans=None):
+    """LOG plus aligned DYNMAT rows and matching DYNINV xfp tokens."""
+    lines = LOG.splitlines()
+    out = []
+    mat_changes = mat_changes or {}
+    lod_changes = lod_changes or {}
+    mat_trans = mat_trans or {}
+    dyn_trans = dyn_trans or {}
+    by_row = {entry[5]: entry for entry in MAT_ENTRIES}
+    for line in lines:
+        entry = by_row.get(line)
+        if entry is None:
+            out.append(line)
+            continue
+        kind, view, cascade, ordinal, trans, _row, obj = entry
+        key = (kind, view, cascade, ordinal)
+        floats = matrix_floats(mat_trans.get(key, trans),
+                               mat_changes.get(key))
+        hex_words, words = words_hex(floats)
+        tokens = line.split()
+        xfp_index = 10 if kind == 'draw' else 11
+        tokens[xfp_index] = xfp_hex(words)
+        if key in lod_changes:
+            lod_index = 9 if kind == 'draw' else 10
+            tokens[lod_index] = lod_changes[key]
+        if key in dyn_trans:
+            tokens[-3:] = dyn_trans[key]
+        if known_evidence:
+            obj_index = 13 if kind == 'draw' else 14
+            tokens[obj_index] = str(obj)
+            if kind == 'draw' and (view, ordinal) == ('pip', 1):
+                tokens[11] = dig(MODEL_A)
+                tokens[12] = '5'
+                tokens[14] = MODEL_A
+            if kind == 'cast' and (view, cascade, ordinal) == ('pip', 0, 1):
+                tokens[13] = '5'
+            if kind == 'cast' and (view, cascade, ordinal) == ('main', 2, 0):
+                tokens[14] = str(obj)
+        out.append(' '.join(tokens))
+        if key in drop_keys:
+            continue
+        if key in unknown_keys:
+            payload = ['unknown']
+        else:
+            payload = hex_words
+        if kind == 'draw':
+            out.append(' '.join(['DYNMAT', 'draw', view, str(ordinal), *payload]))
+        else:
+            out.append(' '.join(['DYNMAT', 'cast', view, str(cascade),
+                                 str(ordinal), *payload]))
+    if extra_mat is not None:
+        out.append(extra_mat)
+    return '\n'.join(out) + '\n'
+
+
+def analyze_strict(text, **kwargs):
+    return dynamic_inventory.analyze(text.splitlines(), **kwargs)
 
 
 class DynamicInventoryTests(unittest.TestCase):
@@ -248,6 +341,187 @@ class DynamicInventoryTests(unittest.TestCase):
         except ValueError:
             return
         self.assertIn('frame differs', dynamic_inventory.compare(analyze(), other_result))
+
+    def test_default_preserves_old_logs_without_matrices(self):
+        result = analyze()
+        self.assertNotIn('matrices', result)
+        self.assertNotIn('matrix_tolerances', result)
+
+    def test_require_matrices_passes_aligned_log(self):
+        result = analyze_strict(build_strict_log(), require_matrices=True)
+        self.assertEqual(len(result['matrices']['draw']), 3)
+        self.assertEqual(len(result['matrices']['cast']), 4)
+        self.assertEqual(result['matrices']['draw'][0]['words'][12],
+                         struct.unpack('<I', struct.pack('<f', 1.0))[0])
+
+    def test_require_matrices_fails_closed(self):
+        key = ('cast', 'main', 2, 1)
+        cases = [
+            LOG,  # old log: no DYNMAT at all
+            build_strict_log(drop_keys={key}),
+            build_strict_log(unknown_keys={key}),
+            build_strict_log(extra_mat='DYNMAT draw pip 0 ' + ' '.join(['3f800000'] * 16)),
+            # Nonfinite basis word.
+            build_strict_log(mat_changes={key: {0: float('inf')}}),
+            # Non-affine last column.
+            build_strict_log(mat_changes={key: {3: 1.0}}),
+            build_strict_log(mat_changes={key: {15: 0.0}}),
+            # Matrix translation disagrees with rounded DYNINV text.
+            build_strict_log(mat_trans={key: (-0.5, 1.5, 2.75)}),
+        ]
+        for case in cases:
+            with self.subTest(case=case[:60].replace('\n', '|')), \
+                    self.assertRaises(ValueError):
+                analyze_strict(case, require_matrices=True)
+        # Fingerprint mismatch: corrupt one DYNMAT word after building.
+        good = build_strict_log()
+        bad = good.replace('3f800000 00000000 00000000', '3f800000 00000000 00000001', 1)
+        self.assertNotEqual(bad, good)
+        with self.assertRaises(ValueError):
+            analyze_strict(bad, require_matrices=True)
+        # Reordered DYNMAT draw rows.
+        lines = build_strict_log().splitlines()
+        idx = [i for i, line in enumerate(lines) if line.startswith('DYNMAT draw')]
+        lines[idx[0]], lines[idx[1]] = lines[idx[1]], lines[idx[0]]
+        with self.assertRaises(ValueError):
+            analyze_strict('\n'.join(lines) + '\n', require_matrices=True)
+
+    def test_matrix_tolerances_validate_shape(self):
+        good = {'translation_m': 0.5, 'basis_abs': 0.25, 'lod_abs': 0.0}
+        self.assertEqual(dynamic_inventory.validate_matrix_tolerances(good),
+                         {'translation_m': 0.5, 'basis_abs': 0.25, 'lod_abs': 0.0})
+        for bad in ({'translation_m': 0.5, 'basis_abs': 0.25},
+                    {**good, 'extra': 1},
+                    {**good, 'basis_abs': -1},
+                    {**good, 'basis_abs': float('inf')},
+                    {**good, 'basis_abs': float('nan')},
+                    {**good, 'basis_abs': True},
+                    {**good, 'basis_abs': '0.25'},
+                    [0.5, 0.25, 0.0]):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                dynamic_inventory.validate_matrix_tolerances(bad)
+
+    def test_matrix_tolerances_require_full_evidence(self):
+        tol = {'translation_m': 1.0, 'basis_abs': 1.0, 'lod_abs': 1.0}
+        # Strict log still has unknown gameplay objects / model digests.
+        with self.assertRaises(ValueError):
+            analyze_strict(build_strict_log(), matrix_tolerances=tol)
+        result = analyze_strict(build_strict_log(known_evidence=True),
+                                matrix_tolerances=tol)
+        self.assertEqual(result['matrix_tolerances'], tol)
+
+    def test_matrix_tolerances_pair_within_and_beyond_bounds(self):
+        tol = {'translation_m': 0.5, 'basis_abs': 0.25, 'lod_abs': 1e-6}
+        key = ('cast', 'main', 2, 1)
+        first = analyze_strict(build_strict_log(known_evidence=True),
+                               matrix_tolerances=tol)
+        within = analyze_strict(build_strict_log(
+            known_evidence=True,
+            mat_trans={key: (-0.2, 1.9, 2.5)},
+            dyn_trans={key: ['-0.200', '1.900', '2.500']},
+            mat_changes={key: {0: 1.25}},
+            lod_changes={key: '3f800001'}), matrix_tolerances=tol)
+        self.assertEqual(dynamic_inventory.compare(first, within,
+                                                   matrix_tolerances=tol), [])
+        # Same pair still differs under the exact default comparison.
+        self.assertTrue(dynamic_inventory.compare(
+            analyze_strict(build_strict_log(known_evidence=True),
+                           require_matrices=True),
+            analyze_strict(build_strict_log(
+                known_evidence=True, mat_trans={key: (-0.2, 1.9, 2.5)},
+                dyn_trans={key: ['-0.200', '1.900', '2.500']},
+                mat_changes={key: {0: 1.25}},
+                lod_changes={key: '3f800001'}), require_matrices=True)))
+        report = dynamic_inventory.compare_matrices(first, within, tol)
+        self.assertAlmostEqual(report['maxima']['translation_m'], 0.5, places=6)
+        self.assertAlmostEqual(report['maxima']['basis_abs'], 0.25, places=6)
+        self.assertGreater(report['maxima']['lod_abs'], 0.0)
+        self.assertLessEqual(report['maxima']['lod_abs'], 1e-6)
+        self.assertEqual(report['differing_entry_count'], 0)
+        self.assertEqual(report['entries_with_any_difference'], 1)
+        slot = [s for s in report['per_slot'] if s['slot'] == 'cast main 2'][0]
+        self.assertEqual(slot['worst']['translation_m']['ordinal'], 1)
+        self.assertEqual(slot['worst']['translation_m']['object'], 123)
+        self.assertEqual(slot['worst_object']['basis_abs'],
+                         {'ordinal': 1, 'object': 123})
+        # Beyond each bound in turn.
+        beyond_cases = [
+            build_strict_log(known_evidence=True,
+                             mat_trans={key: (0.1, 1.5, 2.5)},
+                             dyn_trans={key: ['0.100', '1.500', '2.500']}),
+            build_strict_log(known_evidence=True, mat_changes={key: {0: 1.5}}),
+            build_strict_log(known_evidence=True, lod_changes={key: '3f801000'}),
+        ]
+        for case in beyond_cases:
+            other = analyze_strict(case, matrix_tolerances=tol)
+            diffs = dynamic_inventory.compare(first, other, matrix_tolerances=tol)
+            self.assertTrue(any('exceeds tolerance' in d for d in diffs), diffs)
+            rep = dynamic_inventory.compare_matrices(first, other, tol)
+            self.assertGreaterEqual(rep['differing_entry_count'], 1)
+        # Identity stays exact even under tolerances: object change fails.
+        changed = build_strict_log(known_evidence=True).replace(' 123 ', ' 124 ')
+        other = analyze_strict(changed, matrix_tolerances=tol)
+        diffs = dynamic_inventory.compare(first, other, matrix_tolerances=tol)
+        self.assertTrue(any('identity' in d for d in diffs), diffs)
+        # Affine words stay exact: a non-affine matrix is rejected outright.
+        with self.assertRaises(ValueError):
+            analyze_strict(build_strict_log(known_evidence=True,
+                                            mat_changes={key: {11: 1.0}}),
+                           matrix_tolerances=tol)
+
+    def test_cli_matrix_flags(self):
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / 'game.log'
+            other = Path(temp) / 'other.log'
+            tol_file = Path(temp) / 'tol.json'
+            command = [sys.executable, '-B', str(Path(dynamic_inventory.__file__))]
+            # Old log passes by default, fails closed when matrices required.
+            log.write_text(LOG, encoding='utf-8')
+            run = subprocess.run(command + [str(log)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            run = subprocess.run(command + [str(log), '--require-matrices'],
+                                 capture_output=True, text=True)
+            self.assertEqual(run.returncode, 1)
+            self.assertFalse(run.stdout)
+            self.assertIn('DYNMAT', run.stderr)
+            # Strict log passes with --require-matrices.
+            log.write_text(build_strict_log(), encoding='utf-8')
+            run = subprocess.run(command + [str(log), '--require-matrices'],
+                                 capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual(len(json.loads(run.stdout)['matrices']['cast']), 4)
+            # Tolerances imply matrices and full evidence.
+            key = ('cast', 'main', 2, 1)
+            tol_file.write_text(json.dumps(
+                {'translation_m': 0.5, 'basis_abs': 0.25, 'lod_abs': 0.0}),
+                encoding='utf-8')
+            run = subprocess.run(command + [str(log), '--matrix-tolerances',
+                                            str(tol_file)],
+                                 capture_output=True, text=True)
+            self.assertEqual(run.returncode, 1)  # unknown evidence in fixture
+            log.write_text(build_strict_log(known_evidence=True), encoding='utf-8')
+            other.write_text(build_strict_log(
+                known_evidence=True, mat_trans={key: (-0.2, 1.9, 2.5)},
+                dyn_trans={key: ['-0.200', '1.900', '2.500']},
+                mat_changes={key: {0: 1.25}}), encoding='utf-8')
+            run = subprocess.run(command + [str(log), str(other),
+                                            '--matrix-tolerances', str(tol_file)],
+                                 capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            payload = json.loads(run.stdout)
+            self.assertTrue(payload['match'])
+            self.assertAlmostEqual(
+                payload['matrix_comparison']['maxima']['translation_m'], 0.5,
+                places=6)
+            self.assertEqual(
+                payload['matrix_comparison']['differing_entry_count'], 0)
+            # Invalid tolerance file: nonzero, no JSON.
+            tol_file.write_text('{"translation_m": 0.5}', encoding='utf-8')
+            run = subprocess.run(command + [str(log), '--matrix-tolerances',
+                                            str(tol_file)],
+                                 capture_output=True, text=True)
+            self.assertEqual(run.returncode, 1)
+            self.assertFalse(run.stdout)
 
     def test_cli_exit_codes_and_json_report(self):
         with tempfile.TemporaryDirectory() as temp:
