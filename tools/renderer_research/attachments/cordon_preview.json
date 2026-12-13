@@ -1,0 +1,143 @@
+{
+  "frames": [
+    80,
+    250,
+    251,
+    800,
+    1775
+  ],
+  "targets": [
+    {
+      "view": "main",
+      "stage": "gbuffer",
+      "role": "position",
+      "format": "r16g16b16a16_float",
+      "aa_mode": "none",
+      "native_resolution": true,
+      "resolution": [
+        2560,
+        1440
+      ]
+    },
+    {
+      "view": "main",
+      "stage": "gbuffer",
+      "role": "color",
+      "format": "r8g8b8a8_unorm",
+      "aa_mode": "none",
+      "native_resolution": true,
+      "resolution": [
+        2560,
+        1440
+      ]
+    },
+    {
+      "view": "main",
+      "stage": "gbuffer",
+      "role": "depth",
+      "format": "d24_unorm_s8_uint",
+      "aa_mode": "none",
+      "native_resolution": true,
+      "resolution": [
+        2560,
+        1440
+      ]
+    },
+    {
+      "view": "main",
+      "stage": "gbuffer",
+      "role": "velocity",
+      "format": "r16g16_float",
+      "aa_mode": "none",
+      "native_resolution": true,
+      "resolution": [
+        2560,
+        1440
+      ]
+    },
+    {
+      "view": "main",
+      "stage": "pre_aa",
+      "role": "scene_color",
+      "format": "r16g16b16a16_float",
+      "aa_mode": "none",
+      "native_resolution": true,
+      "resolution": [
+        2560,
+        1440
+      ]
+    },
+    {
+      "view": "main",
+      "stage": "pre_aa",
+      "role": "taa_history_in",
+      "format": "r16g16b16a16_float",
+      "aa_mode": "none",
+      "native_resolution": true,
+      "resolution": [
+        2560,
+        1440
+      ]
+    },
+    {
+      "view": "main",
+      "stage": "pre_aa",
+      "role": "velocity",
+      "format": "r16g16_float",
+      "aa_mode": "none",
+      "native_resolution": true,
+      "resolution": [
+        2560,
+        1440
+      ]
+    },
+    {
+      "view": "main",
+      "stage": "pre_aa",
+      "role": "depth",
+      "format": "d24_unorm_s8_uint",
+      "aa_mode": "none",
+      "native_resolution": true,
+      "resolution": [
+        2560,
+        1440
+      ]
+    },
+    {
+      "view": "main",
+      "stage": "post_combine2",
+      "role": "display_color",
+      "format": "r16g16b16a16_float",
+      "aa_mode": "none",
+      "native_resolution": true,
+      "resolution": [
+        2560,
+        1440
+      ]
+    },
+    {
+      "view": "main",
+      "stage": "post_pp",
+      "role": "base_color",
+      "format": "r8g8b8a8_unorm",
+      "aa_mode": "none",
+      "native_resolution": true,
+      "resolution": [
+        2560,
+        1440
+      ]
+    },
+    {
+      "view": "main",
+      "stage": "pre_present",
+      "role": "base_color",
+      "format": "r8g8b8a8_unorm",
+      "aa_mode": "none",
+      "native_resolution": true,
+      "resolution": [
+        2560,
+        1440
+      ]
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Offline A/B comparison of raw attachment dumps (r4_attachment_dump.h, schema 1).
 
-Author: Claude Sonnet 5.5
+Authors: Claude Sonnet 5.5; profile constraints by mai-code-2.
 
 Diagnostic measurement only. The tool reports error statistics between two dump
 directories; it never decides that two renderers "match" and has no built-in
@@ -132,7 +132,10 @@ def load_expectation(path):
     targets = ex["targets"]
     if not isinstance(targets, list) or not targets:
         raise ExpectError("'targets' must be a non-empty list")
-    allowed = {"view", "stage", "role", "frames", "format", "allow_array_slice0", "not_applicable"}
+    allowed = {
+        "view", "stage", "role", "frames", "format", "allow_array_slice0",
+        "not_applicable", "aa_mode", "native_resolution", "resolution",
+    }
     seen = set()
     out = []
     for t in targets:
@@ -149,6 +152,15 @@ def load_expectation(path):
             raise ExpectError(f"unknown format in target {t!r}")
         if "allow_array_slice0" in t and type(t["allow_array_slice0"]) is not bool:
             raise ExpectError("allow_array_slice0 must be boolean")
+        if "aa_mode" in t and t["aa_mode"] not in AA_MODES:
+            raise ExpectError(f"unknown expected aa_mode in target {t!r}")
+        if "native_resolution" in t and type(t["native_resolution"]) is not bool:
+            raise ExpectError("native_resolution must be boolean")
+        resolution = t.get("resolution")
+        if resolution is not None and not (
+                isinstance(resolution, list) and len(resolution) == 2
+                and all(_is_int(x) and x > 0 for x in resolution)):
+            raise ExpectError("resolution must be [width, height] with positive integers")
         na = t.get("not_applicable")
         if na is not None:
             if na not in ALLOWED_NOT_APPLICABLE:
@@ -436,6 +448,24 @@ def _match_expected(label, dumps, errors, expect, rep):
             if d is not None:
                 if "format" in t and d["format"] != t["format"]:
                     rep.fail("wrong_format", f"{tid}: format {d['format']!r}, expected {t['format']!r}", label, tid)
+                if "aa_mode" in t and d["taa"]["aa_mode"] != t["aa_mode"]:
+                    rep.fail("wrong_aa_mode",
+                             f"{tid}: aa_mode {d['taa']['aa_mode']!r}, expected {t['aa_mode']!r}",
+                             label, tid)
+                if "native_resolution" in t:
+                    native = d["render_size"] == d["display_size"]
+                    if native != t["native_resolution"]:
+                        rep.fail("wrong_resolution",
+                                 f"{tid}: render/display {'are' if native else 'are not'} equal; "
+                                 f"native_resolution expected {t['native_resolution']}",
+                                 label, tid)
+                if "resolution" in t and (
+                        d["render_size"] != t["resolution"]
+                        or d["display_size"] != t["resolution"]):
+                    rep.fail("wrong_resolution",
+                             f"{tid}: render/display {d['render_size']}/{d['display_size']}, "
+                             f"expected {t['resolution']}/{t['resolution']}",
+                             label, tid)
                 if d["array_slice0"] and not t.get("allow_array_slice0", False):
                     rep.fail("array_slice0", f"{tid}: array resource dumped as slice 0 only", label, tid)
     for key in list(dumps) + list(errors):
@@ -682,7 +712,7 @@ def compare(dir_a, dir_b, expect, thr=0.0, tolerances=None, check_fnv=True, requ
     else:
         status = "measured"
     return {
-        "tool": "attachment_compare", "author": "Claude Sonnet 5.5",
+        "tool": "attachment_compare", "author": "Claude Sonnet 5.5; profile constraints by mai-code-2",
         "mode": "full_gate_by_caller_tolerances" if require_full_gate else
                 ("gated_by_caller_tolerances" if gated else "diagnostic_measurement"),
         "parity_claimed": False,
