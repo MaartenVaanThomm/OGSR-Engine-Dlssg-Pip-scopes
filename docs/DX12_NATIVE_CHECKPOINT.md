@@ -4,6 +4,12 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N2 milestone 3 of 4
+
+**Matched diagnostic comparison passed.** The same build at `10841c38c` ran four times, once per API at each of play frames 250 and 251. Both views agreed on input matrices, transform bits and all 1,198 ordered calls per API. Every ID, colour and depth plane matched byte for byte. The checker at `01478a5aa` passed 17 synthetic tests and rejected ten real-input mutations including identical wrong material colours in both arms. See [comparison](renderer/N2_GEOMETRY.md#matched-r4-comparison) and [evidence](renderer/evidence/2026-12-13-n2-comparison.json).
+
+The pass covers a single opaque family offscreen. Next omit one real main-view call and use a wrong transform in a second run. Keep both inputs and the PiP control intact.
+
 ## 13 December 2026 · N2 milestone 2 of 4
 
 **Native indexed geometry passed for one opaque family.** Release x64 `10841c38c` at Cordon play 250 issued 161 PiP and 438 main calls on the N1 native list using original level buffers. The call receipts matched N0 and the decoded ranges. All 207 independent ray samples agreed within the preselected bounds. The game retired 2,297 frames and reproduced the complete N0 route. R4 still renders the visible game.

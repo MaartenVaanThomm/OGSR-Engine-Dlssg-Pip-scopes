@@ -4,11 +4,11 @@
 
 ![Native Cordon delivery and follow-up checks by phase](renderer/native-progress.svg)
 
-**Next up · Phase N2** — Compare the native diagnostic against the matching R4 pass at two ordered frames.
+**Next up · Phase N2** — Prove that a missing draw and a wrong transform fail comparison.
 
-Native D3D12 drew 599 real Cordon calls offscreen at play 250. Both views matched the source order and all 207 independent projection samples. R4 still supplies the visible scene.
+D3D11 and D3D12 matched all 1,198 ordered opaque calls and every ID, colour and depth byte at play frames 250 and 251. These are offscreen diagnostics. R4 still presents the game.
 
-[Checkpoint](DX12_NATIVE_CHECKPOINT.md) · [Phase reviews](DX12_NATIVE_PLAN.md#phase-reviews) · [Delivery contract](DX12_NATIVE_PLAN.md#delivery-contract) · [Research handoff](renderer/HANDOFF.md) · [R4 reference](renderer/evidence/2026-12-13-n0-inputs.json) · [Route](renderer/evidence/2026-12-13-n0-route.json) · [Planning ranges](DX12_NATIVE_PLAN.md#planning-ranges) · [Repeatability](renderer/N0_CORDON.md#repeatability-at-b8377d682) · [Inventory](renderer/N0_CORDON.md#pass-and-service-inventory) · [N1 startup](renderer/N1_RESOURCES.md#startup-results) · [Memory](renderer/N1_RESOURCES.md#memory-results) · [Pipelines](renderer/N1_RESOURCES.md#pipeline-results) · [Lifetime](renderer/N1_RESOURCES.md#resize-and-shutdown) · [N1 review](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n1-phase-review) · [Architecture](renderer/NATIVE_ARCHITECTURE.md) · [N2 geometry](renderer/N2_GEOMETRY.md#loader-results) · [Native draws](renderer/N2_GEOMETRY.md#native-draw-results)
+[Checkpoint](DX12_NATIVE_CHECKPOINT.md) · [Phase reviews](DX12_NATIVE_PLAN.md#phase-reviews) · [Delivery contract](DX12_NATIVE_PLAN.md#delivery-contract) · [Research handoff](renderer/HANDOFF.md) · [R4 reference](renderer/evidence/2026-12-13-n0-inputs.json) · [Route](renderer/evidence/2026-12-13-n0-route.json) · [Planning ranges](DX12_NATIVE_PLAN.md#planning-ranges) · [Repeatability](renderer/N0_CORDON.md#repeatability-at-b8377d682) · [Inventory](renderer/N0_CORDON.md#pass-and-service-inventory) · [N1 startup](renderer/N1_RESOURCES.md#startup-results) · [Memory](renderer/N1_RESOURCES.md#memory-results) · [Pipelines](renderer/N1_RESOURCES.md#pipeline-results) · [Lifetime](renderer/N1_RESOURCES.md#resize-and-shutdown) · [N1 review](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n1-phase-review) · [Architecture](renderer/NATIVE_ARCHITECTURE.md) · [N2 geometry](renderer/N2_GEOMETRY.md#loader-results) · [Native draws](renderer/N2_GEOMETRY.md#native-draw-results) · [Matched R4 comparison](renderer/N2_GEOMETRY.md#matched-r4-comparison)
 
 ## How to read the chart
 
@@ -40,7 +40,7 @@ Prove that [real level data](DX12_NATIVE_PLAN.md#n2) reaches a native indexed dr
 
 - [x] Load Cordon through the engine and preserve vertex layouts, index ranges, alternate meshes and LODs.
 - [x] Bind the live camera and material IDs, then draw the first opaque family into native colour and depth.
-- [ ] Compare geometry IDs, colour and depth against the matching R4 diagnostic pass.
+- [x] Compare geometry IDs, colour and depth against the matching R4 diagnostic pass.
 - [ ] Detect a deliberately omitted draw and a wrong transform. Report remaining geometry gaps.
 
 ### N3 · Live camera

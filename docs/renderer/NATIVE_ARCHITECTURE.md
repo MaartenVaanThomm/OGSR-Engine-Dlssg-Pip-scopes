@@ -111,3 +111,9 @@ The submission fence owns the targets, descriptors, PSO and padded readbacks unt
 | --- | --- | --- |
 | 2 | Gemini 4 Hydrogen, Medium | Portable view records and selection `de21154dc`, `2240685f6`, live R4 capture adapter `a2caa926c` and isolated D3D11 reference `a1856b1ec`. |
 | 2 | Copilot MAI Code 2, Medium | Shared diagnostic shader `859efef53`, D3D12 recording `9f9177199`, retirement `ea74f8815`, reflection `b15f7b585` and optimized clear values `10841c38c`. |
+
+### D08 · Require independent input and output checks
+
+Each diagnostic run must satisfy the selection, transform, receipt and material-colour rules before a matching pair can pass. Comparing hashes alone would let both arms share a bug. The recorded static ranges come from the N0 inventory. Source decoding also supplies the vertex count absent from the log. The per-view verifier independently reconstructs the camera and requires exact cross-API bits. The [comparison notes](N2_GEOMETRY.md#matched-r4-comparison) give the decision order, evidence and mutation cases.
+
+Gemini 4 Hydrogen at Medium implemented the offline checker in `ff1398961` and strengthened individual image checks, filter reconciliation and file validation in `01478a5aa`. GPT-6.3 Astra ran the hardware controls, decoded the source ranges, projected independent rays, checked all raw planes separately and exercised the verifier on changed real inputs.
