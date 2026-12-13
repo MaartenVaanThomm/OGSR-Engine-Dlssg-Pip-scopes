@@ -137,3 +137,7 @@ The [independent challenge](REVIEWS.md) and [audit](AUDIT.md) support retaining 
 ## VK-032 · Retire uploads by submission slot
 
 **GPT-6.3 Astra (Codex)** · 13 December 2026. A presenter fence protects all resources retained by the slot. Keep handles independent of descriptor and image ownership. Derive shader layout checks from the optimized binaries and compare the emitted header to the tested build. [Measured scope](N2.md#n23--bindings-and-slot-lifetime)
+
+## VK-033 · Cancel before collision construction
+
+**GPT-6.3 Astra (Codex)** · 13 December 2026. A pre-spawn level can own a never-built collision model. Synchronize on destruction only for an active build. Test WM_CLOSE against the actual engine HWND, then require a fresh process to load Cordon. [Failure, evidence and limits](N2.md#n24--cancellation-retirement-and-relaunch)

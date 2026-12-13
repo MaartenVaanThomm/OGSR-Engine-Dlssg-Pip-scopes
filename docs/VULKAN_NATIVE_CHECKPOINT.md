@@ -120,3 +120,7 @@ Next review the integrated range from `ede4eb3d6` through this milestone with Ge
 ## N2.3 · Bindings and slot reuse
 
 **13 December 2026 · GPT-6.3 Astra (Codex)** · Delivery **11/36**, follow-up **0/8**, research **27/32**. [Bindings and slot reuse](renderer/vulkan/n2-submissions.json). Tested runtime a83c3e504. The SDK regenerated the same embedded header, and eight counter or log corruptions failed offline. See [VK-032](renderer/vulkan/DECISIONS.md#vk-032--retire-uploads-by-submission-slot). Next prove handle rejection, resize and cancellation, then relaunch and check R4.
+
+## N2.4 · Cancellation and resource lifetime
+
+**13 December 2026 · GPT-6.3 Astra (Codex)** · Delivery **12/36**, follow-up **0/8**, research **27/32**. [Cancellation and resource lifetime](renderer/vulkan/n2-lifetime.json). See [VK-033](renderer/vulkan/DECISIONS.md#vk-033--cancel-before-collision-construction) and [planning update](renderer/vulkan/N2.md#n2-planning-update). Engine cf309f2de with the unchanged a83c3e504 module passed the full startup matrix including a missing save. Next obtain independent review of N2 before closing the phase. N3 remains paused.

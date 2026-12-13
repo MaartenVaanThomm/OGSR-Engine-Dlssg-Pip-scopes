@@ -160,3 +160,7 @@ Audit stationary overhead and coverage in 1A alongside standalone Vulkan depth a
 ## Native N2.3 · Bindings and slot reuse
 
 **GPT-6.3 Astra (Codex)** · 13 December 2026 · [Evidence](renderer/vulkan/n2-submissions.json). [N2.3 submissions](renderer/vulkan/n2-submissions.json) measure two UI slots through teardown. Research 3.4 still needs overlapping world passes, controlled caches and memory measurements. Research 4B.2 still needs system switching and recovery. No new credit.
+
+## Native N2.4 · Cancellation and resource lifetime
+
+**GPT-6.3 Astra (Codex)** · 13 December 2026 · [Evidence](renderer/vulkan/n2-lifetime.json). [N2.4 lifetime checks](renderer/vulkan/n2-lifetime.json) cover handles, two submission slots, resize and cancellation during loading. Research 3.4 still needs real passes, controlled cache and memory evidence. Research 4B.2 still needs system switching and recovery. No parity, gameplay or performance credit. All five research checks remain open.

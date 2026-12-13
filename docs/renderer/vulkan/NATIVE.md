@@ -62,3 +62,5 @@ For each phase add a linked chapter with the ownership changes, invariants, evid
 **N2.2 · Loading UI and save.** Two Vulkan save launches presented the loading UI and text and reached Cordon level_Load before spawn. [Engineering notes](N2.md) · [Measured evidence](n2-loading.json)
 
 **N2.3 · Bindings and slot reuse.** Shader reflection rejected seven incompatible layouts. Three validated loading runs each reused two slots across 13 frames. [Engineering notes](N2.md) · [Measured evidence](n2-submissions.json)
+
+**N2.4 · Cancellation and resource lifetime.** Validated handle rejection, resize, two early closes and two fresh launches. Default R4 qualified on 256 samples. The engine stops before actor spawn. [Engineering notes](N2.md) · [Measured evidence](n2-lifetime.json)
