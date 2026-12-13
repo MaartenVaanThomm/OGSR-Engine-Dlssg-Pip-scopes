@@ -121,8 +121,11 @@ inline bool validateConstants(ID3D11ShaderReflection* refl, const char* stage) {
 }
 
 // The frozen palette cbuffer sits at bind point 1: 12288 bytes total,
-// current[128] @0/6144 and previous[128] @6144/6144 (each Bone is 12
-// floats, three float4 rows exactly as fill_array uploads them).
+// current[384] @0/6144 and previousPalette[384] @6144/6144 in HLSL (b1's
+// history array is named previousPalette because b0 already declares
+// previous in the shared global scope; the C++ Palettes member stays
+// previous). Each Bone is 12 floats, three float4 rows exactly as
+// fill_array uploads them.
 inline bool validatePalettes(ID3D11ShaderReflection* refl, const char* stage) {
     D3D11_SHADER_INPUT_BIND_DESC bindDesc{};
     ID3D11ShaderReflectionConstantBuffer* cb = nullptr;
@@ -136,7 +139,7 @@ inline bool validatePalettes(ID3D11ShaderReflection* refl, const char* stage) {
     }
 
     return checkConstantsVar(cb, "current", 0u, 6144u) &&
-        checkConstantsVar(cb, "previous", 6144u, 6144u);
+        checkConstantsVar(cb, "previousPalette", 6144u, 6144u);
 }
 
 // D3DReflect of the frozen shared source: VSMain takes exactly POSITION0 and
