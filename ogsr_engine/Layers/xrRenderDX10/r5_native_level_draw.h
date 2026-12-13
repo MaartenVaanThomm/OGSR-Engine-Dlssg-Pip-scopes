@@ -140,6 +140,8 @@ public:
 
     void abandon()
     {
+        if (done_ || pendingFence_ != 0)
+            return;
         if (recording_ || resourcesReady_)
             poison(E_ABORT);
     }
@@ -165,8 +167,11 @@ public:
         if (FAILED(hr))
             return poisonResult(hr);
         pendingFence_ = 0;
-        done_ = true;
+        recording_ = false;
+        resourcesReady_ = false;
+        views_.clear();
         resetResources();
+        done_ = true;
         return S_OK;
     }
 
