@@ -17,7 +17,7 @@ SDR is the default, the visual reference and the fallback. Keep R4, the N0 profi
 
 ## Decisions while building the SDR renderer
 
-Apply these conventions as the corresponding resources are designed. They guide implementation within existing milestones. They add no new pass criteria and require no retrospective API migration.
+Apply these conventions as the corresponding resources are designed. The [N6–N8 acceptance criteria](../../VULKAN_REAL_LEVELS_PLAN.md#hdr-readiness-at-phase-review) require evidence during independent phase review. Earlier phases remain closed.
 
 | When | Decision to preserve | Work that can wait |
 | --- | --- | --- |

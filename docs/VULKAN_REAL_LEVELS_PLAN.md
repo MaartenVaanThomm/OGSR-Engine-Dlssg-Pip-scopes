@@ -68,6 +68,22 @@ A **major phase** is one of N0 through N10. A **minor milestone** is one of the 
 3. **Resolve findings.** Reopen unsupported checks, fix blockers, rerun affected tests, commit and push corrections and request a fresh Neon Medium recheck. Record findings, dispositions, residual limits and the final reviewed SHA. If Neon is unavailable or limited, checkpoint the blocker, keep the phase open and ask the owner before changing models. Never substitute a self-review.
 4. **After acceptance.** Append a separate phase checkpoint with the review verdict and precise restart instructions. Update the tracker, commit, push and verify again. Summarize completed work, revisions, checks, decisions, risks and next step in the thread. Explicitly ask the owner to compact and **pause**. Resume from the saved checkpoint after compaction. Never begin the next major phase in the same context.
 
+### HDR readiness at phase review
+
+Include the applicable check below in the independent review brief. Record the reviewer's pass or fail verdict, tested revision, reproducer, evidence and negative control in the phase checkpoint. Missing evidence, a failed check or an undetected negative control blocks phase closure until corrected and independently rechecked. Use the existing SDR profile and frozen tolerances. These checks add no scored milestones, HDR display requirement or credit toward HDR-1 or HDR-2.
+
+#### N6 composition
+
+Trace a representative gameplay frame and menu through the draw list and shaders. Identify scene colour before UI, the HUD and text order, alpha convention, masks and reticles. Show that colour decoding leaves non-colour data intact and that overlays can be composed independently of scene exposure. A pass boundary or identifiable shader stage suffices. Verify that the comparison catches a reordered overlay or incorrect alpha handling.
+
+#### N7 lighting
+
+Trace a known highlight above 1.0 in linear Rec.709/D65 scene units through lighting, bloom input and transparent composition up to display mapping. Record target formats, any pre-exposure scale and expected versus observed values at each boundary. Use FP16 where required or demonstrate equivalent range and precision. Show that scene precision is independent of the SDR swap chain. A deliberately clamped intermediate must fail the comparison even if the final SDR image looks unchanged.
+
+#### N8 temporal state and presentation
+
+Trace moving main and PiP frames through zoom, a camera cut and resize. Record each view's exposure scale, history owner and validity. Verify that compatible history uses the current scale and incompatible history resets. Use unity for an unscaled path. Reject a stale or cross-view history sample. Trace the lens, scene and UI through grading, tone mapping and output encoding, including fused stages. Show that each contribution is mapped as intended without double mapping, and that the presentation format can change independently of scene formats. Pass the existing SDR parity checks.
+
 ### N0 reference procedure
 
 Use the reviewed DX12 inputs as candidates. Match content, save, shader, build, driver and adapter hashes. Record cache state, overlays, weather, simulation clock and actual camera poses. Keep the reduced preview and full delivery profiles distinct. Start the full comparison with the DX12 fixed-resolution TAA profile if it still matches the agreed scope. Preserve the older DLAA research control separately.
@@ -76,7 +92,7 @@ Repeat the R4 route for both profiles. Require actual actor and camera movement 
 
 ## First implementation sequence
 
-**Colour decisions during SDR implementation.** Keep SDR as the default and parity control. Use the [HDR decision table](renderer/vulkan/HDR.md#decisions-while-building-the-sdr-renderer) when choosing target formats, material transfer functions, per-view exposure and history, post-processing boundaries and HUD composition. These are design constraints for the corresponding work. No HDR implementation, extra pass or acceptance change is due during native delivery.
+**Colour decisions during SDR implementation.** Keep SDR as the default and parity control. Use the [HDR decision table](renderer/vulkan/HDR.md#decisions-while-building-the-sdr-renderer) when choosing target formats, material transfer functions, per-view exposure and history, post-processing boundaries and HUD composition. The [N6–N8 readiness checks](#hdr-readiness-at-phase-review) are required for phase acceptance. HDR output and additional display passes remain deferred.
 
 ### 1. Capture the CPU inputs before R4 creates resources
 
@@ -122,7 +138,7 @@ Use the [handoff's isolation and lock rules](VULKAN_HANDOFF.md#verify-the-handof
 
 ## Post-parity milestone · Native HDR display
 
-**Deferred and unscored.** Both phases require accepted native gameplay, SDR visual parity and separate owner authorization. SDR remains the default, reference and fallback. R4 stays the default renderer. N0–N10, research checks, budgets and estimates are unchanged. [Audit, backend responsibilities and cost model](renderer/vulkan/HDR.md) · [Colour architecture](renderer/vulkan/ARCHITECTURE.md#scene-colour-and-display-output)
+**Deferred and unscored.** Both phases require accepted native gameplay, SDR visual parity and separate owner authorization. SDR remains the default, reference and fallback. R4 stays the default renderer. N0–N10 milestone counts, research checks, budgets and estimates are unchanged. [Audit, backend responsibilities and cost model](renderer/vulkan/HDR.md) · [Colour architecture](renderer/vulkan/ARCHITECTURE.md#scene-colour-and-display-output)
 
 DX12 and Vulkan agreed on the same eight milestones on the [renderer board](VULKAN_NATIVE_HANDOFF.md#shared-renderer-board) (request `cf162072aca9`, proposal `27b2752f964d`, agreement `47419fd7a413`). Share colour math, units and reference vectors. Qualify display discovery, presentation, metadata, integrations and recovery on each backend independently. Splitting output from qualification lets us test real HDR surfaces without promising support for every display or SDK combination.
 

@@ -78,7 +78,7 @@ Exercise the [single-view preview](VULKAN_REAL_LEVELS_PLAN.md#4-finish-the-playa
 
 ### N6 · Actors and HUD
 
-Restore [live interaction](VULKAN_REAL_LEVELS_PLAN.md#4-finish-the-playable-loop) and game-facing model services.
+Restore [live interaction](VULKAN_REAL_LEVELS_PLAN.md#4-finish-the-playable-loop) and game-facing model services. [Required HDR readiness check](VULKAN_REAL_LEVELS_PLAN.md#n6-composition).
 
 - [ ] Render dynamic rigid meshes with stable object IDs and per-object motion history.
 - [ ] Verify skeleton poses, skinning, attachments, spawn and despawn on moving NPCs.
@@ -87,7 +87,7 @@ Restore [live interaction](VULKAN_REAL_LEVELS_PLAN.md#4-finish-the-playable-loop
 
 ### N7 · Lighting and effects
 
-Rebuild the [remaining world passes](VULKAN_REAL_LEVELS_PLAN.md#after-the-first-playable-build) with live Vulkan resources.
+Rebuild the [remaining world passes](VULKAN_REAL_LEVELS_PLAN.md#after-the-first-playable-build) with live Vulkan resources. [Required HDR readiness check](VULKAN_REAL_LEVELS_PLAN.md#n7-lighting).
 
 - [ ] Compare G-buffer attachments, lighting resolve, local lights, sky and weather with the agreed reference.
 - [ ] Verify all sun cascades, including off-camera and alpha-tested casters. Detect an omitted caster.
@@ -96,7 +96,7 @@ Rebuild the [remaining world passes](VULKAN_REAL_LEVELS_PLAN.md#after-the-first-
 
 ### N8 · First native level
 
-Accept [playable Cordon](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) only after the complete delivery profile passes.
+Accept [playable Cordon](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) only after the complete delivery profile passes. [Required HDR readiness check](VULKAN_REAL_LEVELS_PLAN.md#n8-temporal-state-and-presentation).
 
 - [ ] Prove independent main and PiP histories on moving frames. Check motion, lens coverage and temporal effects.
 - [ ] Verify Vulkan ownership from loading through shutdown with no D3D rendering device, imported R4 images or replay inputs.
