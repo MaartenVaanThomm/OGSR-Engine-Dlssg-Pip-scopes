@@ -4,6 +4,14 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N3 phase review
+
+**PASS for partial live geometry.** Gemini 4 Neon at Medium independently reviewed `2a2a394e4..648466791` against all four N3 milestones. Engine, ODE, test and tool sources match the tested Release x64 revision `ad9dcf4b0`. The reviewer repeated 287 offline tests, checked both live routes against R4 and repeated the original-file projection checks. All 52 files matched in the control, both native runs and both debug runs. The reviewer also reproduced the wrong path, old marker order, swapped receipt, omitted geometry and shifted camera failures. The review used archived hardware results and ran CPU checks only.
+
+No N3 blockers remain. Both [strict debug runs](renderer/N3_LIVE_CAMERA.md#debug-layer-limits) still fail on warnings. The native image covers one diagnostic static family. Progressive meshes have selection evidence only. Materials, actors, a composited scope and removal of translated services remain open. See [review follow-ups](renderer/NATIVE_ARCHITECTURE.md#n3-review-follow-ups), [ordered geometry](renderer/evidence/2026-12-13-n3-order.json) and [direct output](renderer/evidence/2026-12-13-n3-direct.json).
+
+Pause after this checkpoint for owner compaction. N4 starts with preserving DDS formats, colour spaces, mip chains and sampling at upload.
+
 ## 13 December 2026 · N3 milestone 4 · Direct output with import disabled
 
 Release x64 `ad9dcf4b0` showed the selected Cordon geometry moving with the actor camera. With import disabled, 2,269 direct frames and 28 black clears accounted for all retired frames. Zero unwraps and zero legacy composition calls occurred. All 52 files agreed with R4 and ordinary live mode. See the [direct output checks](renderer/N3_LIVE_CAMERA.md#direct-output-with-import-disabled) and [run evidence](renderer/evidence/2026-12-13-n3-direct.json).
