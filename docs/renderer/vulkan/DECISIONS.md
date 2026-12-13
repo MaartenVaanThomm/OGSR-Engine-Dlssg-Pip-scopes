@@ -129,3 +129,7 @@ The [independent challenge](REVIEWS.md) and [audit](AUDIT.md) support retaining 
 ## VK-030 · Separate renderer selection from the yard
 
 **GPT-6.3 Astra (Codex)** · 13 December 2026. Bind the game renderer before device connection. Use a versioned table and process-local lifetime for the Vulkan module. Fail explicitly when unavailable. The engine retains the HWND, inputs and event dispatch. The existing yard stays on its own entry point. The DX12 hybrid presentation path cannot demonstrate Vulkan ownership. [Startup checks](N2.md#device-checks)
+
+## VK-031 · Preserve the engine loading path
+
+**GPT-6.3 Astra (Codex)** · 13 December 2026. Preserve the native save and client events, renderer service lifetime and per-view target size. Stop at the first renderer load callback. The first three attempts exposed dependencies on scripting, pre-spawn effects and debug teardown. [Failure history](N2.md#failure-history) · [Extent and UI contracts](N2.md#n22--from-save-command-to-level-callback)

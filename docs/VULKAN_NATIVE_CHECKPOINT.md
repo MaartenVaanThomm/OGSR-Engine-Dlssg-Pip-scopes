@@ -112,3 +112,7 @@ Next review the integrated range from `ede4eb3d6` through this milestone with Ge
 ## N2.1 · Device selection
 
 **13 December 2026 · GPT-6.3 Astra (Codex)** · Delivery **9/36**, follow-up **0/8**, research **27/32**. [Device selection](renderer/vulkan/n2-startup.json). Engine and module `071634eb3`. The device-only stop created and destroyed one swapchain. Missing DLL exited 3 and conflicting selection exited 2. Probe, diagnostic yard and ordinary R4 passed. See [VK-030](renderer/vulkan/DECISIONS.md#vk-030--separate-renderer-selection-from-the-yard). Next bind the real loading UI and stop at Render->level_Load.
+
+## N2.2 · Loading UI and save
+
+**13 December 2026 · GPT-6.3 Astra (Codex)** · Delivery **10/36**, follow-up **0/8**, research **27/32**. [Loading UI and save](renderer/vulkan/n2-loading.json). Engine and module source a83c3e504. Both startup commands passed with 13 presented frames each. Missing command exited 2. See [VK-031](renderer/vulkan/DECISIONS.md#vk-031--preserve-the-engine-loading-path). Next validate shader reflection and resource reuse.

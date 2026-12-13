@@ -58,3 +58,5 @@ For each phase add a linked chapter with the ownership changes, invariants, evid
 **N1 accepted · 13 December 2026.** Gemini 4 Neon Medium accepted `bc3968b43` with no required changes. The [review record](N1.md#independent-phase-review) distinguishes repeated offline checks from recorded live results and documents the collision and CLI follow-ups. See the [N1 checkpoint](../../VULKAN_NATIVE_CHECKPOINT.md#n1-phase-accepted) and [shared board procedure](../../VULKAN_NATIVE_HANDOFF.md#shared-renderer-board) before resuming.
 
 **N2.1 · Device selection.** At 071634eb3 the engine selected Vulkan before device creation. Missing and conflicting requests failed explicitly. The default R4 smoke passed. [Engineering notes](N2.md) · [Measured evidence](n2-startup.json)
+
+**N2.2 · Loading UI and save.** Two Vulkan save launches presented the loading UI and text and reached Cordon level_Load before spawn. [Engineering notes](N2.md) · [Measured evidence](n2-loading.json)

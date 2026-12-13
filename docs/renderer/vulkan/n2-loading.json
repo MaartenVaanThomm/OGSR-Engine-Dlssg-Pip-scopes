@@ -1,0 +1,172 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-13",
+  "source": "a83c3e5049878b5b4925f22715ff871d95940cc7",
+  "positive": [
+    {
+      "tag": "load-d",
+      "build": "flow-d",
+      "module": "ui-a",
+      "sha256": [
+        "5619CE963370EA97C6AFF58E5E902EAD8EC841E832759CFB1A0536700AAB7152",
+        "E8A548A945E5F6A77527D30D0BD0242449BA14F97A3D66279DDC0AD3FE5C9C73",
+        "704508BB247E831CFDE9B77CDA01D84CD00442869EDA0ADC4B94A64D549BA058"
+      ],
+      "dll": "168854C779DECC654C25E6547D1696DF2B204CCBB9BEB8C6AF3BA84823B15FD3",
+      "args": "-nodlssg -renderer_r5_vk -vk_validation -start server(test/single/alife/load) client(localhost)",
+      "expected": 0,
+      "exit": 0,
+      "restored": true,
+      "log_sha256": "f7a7133a5d0fb9c2ad02a86fbecb1006734d99dcd3646ff9a98f9070da104b99",
+      "engine": {
+        "texturedBatches": 22,
+        "texturedTriangles": 44,
+        "fontBatches": 88,
+        "fontGlyphQuads": 6574,
+        "fontTriangles": 13148,
+        "scissoredBatches": 22,
+        "drawFailures": 0
+      },
+      "ui": {
+        "uiFrames": 13,
+        "uiPresented": 13,
+        "batches": 110,
+        "vertices": 39576,
+        "clipped": 0,
+        "descriptors": 35,
+        "textureUploads": 3,
+        "textureUploadBytes": 25137152,
+        "vertexUploadBytes": 791520,
+        "peakFrameUploadBytes": 14832480,
+        "slotUploadCapacity": 15689052,
+        "texturesCreated": 3,
+        "texturesDestroyed": 3,
+        "handlesReleased": 3,
+        "handlesAtShutdown": 0,
+        "liveTextureBytes": 0,
+        "peakTextureBytes": 26673152,
+        "slotsOutstandingHighWater": 2,
+        "fenceProtectedReuses": 11,
+        "staleRejected": 0,
+        "earlyReuseRejected": 0,
+        "controlTextureRetired": 1,
+        "captureWritten": 1
+      },
+      "game": {
+        "begun": 13,
+        "presented": 13,
+        "minimize": 0,
+        "notReady": 0,
+        "resizeExtent": 0,
+        "resizeRequested": 0,
+        "acquireOutOfDate": 0,
+        "presentOutOfDate": 0,
+        "swapchainsCreated": 1,
+        "swapchainsDestroyed": 1,
+        "validationErrors": 0,
+        "validationWarnings": 0
+      },
+      "capture": {
+        "frame": 9,
+        "slot": 0,
+        "width": 2560,
+        "height": 1440,
+        "rgb_fnv": "d2074db8382414dc",
+        "nonuniform": 3686390,
+        "sha256": "6c9475109dc6a169d0c8f5309e468530ad64296f56164c3af07fb269be5cca91"
+      },
+      "general_notices": 3
+    },
+    {
+      "tag": "load-short",
+      "build": "flow-d",
+      "module": "ui-a",
+      "sha256": [
+        "5619CE963370EA97C6AFF58E5E902EAD8EC841E832759CFB1A0536700AAB7152",
+        "E8A548A945E5F6A77527D30D0BD0242449BA14F97A3D66279DDC0AD3FE5C9C73",
+        "704508BB247E831CFDE9B77CDA01D84CD00442869EDA0ADC4B94A64D549BA058"
+      ],
+      "dll": "168854C779DECC654C25E6547D1696DF2B204CCBB9BEB8C6AF3BA84823B15FD3",
+      "args": "-nodlssg -renderer_r5_vk -vk_validation -load test",
+      "expected": 0,
+      "exit": 0,
+      "restored": true,
+      "log_sha256": "2dacd388e72d6c26327152f6ad23eb59e77bb9e053e960fee75b725fc0b9e608",
+      "engine": {
+        "texturedBatches": 22,
+        "texturedTriangles": 44,
+        "fontBatches": 88,
+        "fontGlyphQuads": 6574,
+        "fontTriangles": 13148,
+        "scissoredBatches": 22,
+        "drawFailures": 0
+      },
+      "ui": {
+        "uiFrames": 13,
+        "uiPresented": 13,
+        "batches": 110,
+        "vertices": 39576,
+        "clipped": 0,
+        "descriptors": 35,
+        "textureUploads": 3,
+        "textureUploadBytes": 25137152,
+        "vertexUploadBytes": 791520,
+        "peakFrameUploadBytes": 14832480,
+        "slotUploadCapacity": 15689052,
+        "texturesCreated": 3,
+        "texturesDestroyed": 3,
+        "handlesReleased": 3,
+        "handlesAtShutdown": 0,
+        "liveTextureBytes": 0,
+        "peakTextureBytes": 26673152,
+        "slotsOutstandingHighWater": 2,
+        "fenceProtectedReuses": 11,
+        "staleRejected": 0,
+        "earlyReuseRejected": 0,
+        "controlTextureRetired": 1,
+        "captureWritten": 1
+      },
+      "game": {
+        "begun": 13,
+        "presented": 13,
+        "minimize": 0,
+        "notReady": 0,
+        "resizeExtent": 0,
+        "resizeRequested": 0,
+        "acquireOutOfDate": 0,
+        "presentOutOfDate": 0,
+        "swapchainsCreated": 1,
+        "swapchainsDestroyed": 1,
+        "validationErrors": 0,
+        "validationWarnings": 0
+      },
+      "capture": {
+        "frame": 9,
+        "slot": 0,
+        "width": 2560,
+        "height": 1440,
+        "rgb_fnv": "96c02a0d9fdea121",
+        "nonuniform": 3685451,
+        "sha256": "25a4e09940e5336966ee3ec2facae9fe92448c3991146ea53262d2b44111a19d"
+      },
+      "general_notices": 3
+    }
+  ],
+  "missing_command": {
+    "tag": "load-nosave",
+    "build": "flow-d",
+    "module": "ui-a",
+    "sha256": [
+      "5619CE963370EA97C6AFF58E5E902EAD8EC841E832759CFB1A0536700AAB7152",
+      "E8A548A945E5F6A77527D30D0BD0242449BA14F97A3D66279DDC0AD3FE5C9C73",
+      "704508BB247E831CFDE9B77CDA01D84CD00442869EDA0ADC4B94A64D549BA058"
+    ],
+    "dll": "168854C779DECC654C25E6547D1696DF2B204CCBB9BEB8C6AF3BA84823B15FD3",
+    "args": "-nodlssg -renderer_r5_vk -vk_validation",
+    "expected": 2,
+    "exit": 2,
+    "restored": true,
+    "log_sha256": "36fc6b6f64c5c94c4257557076f2c764557d0c9aefe17b13a3b5b710c6bb7265"
+  },
+  "scope": "Cordon test.sav, 27265 objects, 5588481 level bytes, stop at renderer level_Load before spawn. No world draws."
+}
