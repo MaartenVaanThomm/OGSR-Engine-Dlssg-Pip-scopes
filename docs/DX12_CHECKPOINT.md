@@ -315,8 +315,12 @@ and [hashes](renderer/evidence/2026-12-13-indirect.csv) cover the ID
 diagnostic at 9819205e6. Hardware validation of frozen materials remains
 separate. No GPU-driven performance result qualifies yet.
 
+## Phase 4 decision
+
+13 December 2026 · 23 of 32 milestones.
+
+[Independent review](renderer/PHASE_4.md#independent-review) accepted ordered integration. All 27 CPU research tests passed. The [22 range checks](renderer/evidence/2026-12-13-ranges.csv), [six shadow launches](renderer/evidence/2026-12-13-caster.csv) and [32 pressure launches](renderer/evidence/2026-12-13-pressure.csv) support a negative selection decision. The comparison milestone stays open. Do not equate repeated R4 submissions with native scene capacity.
+
 ## Resume
 
-Finish the [pressure comparison](renderer/decisions/0018-indirect.md)
-and independent Phase 4 review. Follow the [overnight decisions](renderer/OVERNIGHT.md)
-through Phase 5, committing, pushing and publishing each milestone.
+Continue the mandatory runnable build under the [overnight decisions](renderer/OVERNIGHT.md). No further input required.

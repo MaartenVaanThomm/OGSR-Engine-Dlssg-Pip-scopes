@@ -234,3 +234,15 @@ The [runner](../../tools/renderer_research/frozen/run_indirect.ps1)
 and [argument checker](../../tools/renderer_research/overlap/indirect_report.py)
 reject missing or reordered draws. This is a bounded visible sample.
 The full-scene timing comparison remains disqualified.
+
+## Independent review
+
+Muse Wonder 1.0 independently checked the raw records and launch
+statistics through a4c4b10a1. The reviewer supported ordered integration
+and keeping the combined density milestone open. Three of the five 2×
+paired differences (0.490, 0.468 and 0.192 ms) sit inside the largest
+observed absolute A/A difference, 0.560 ms. The review highlighted two
+of these examples. Treat the all-launch crossing as descriptive and
+do not assert a capacity limit. Reopen the comparison with distinct
+additional objects, both views, all casters, actual fallbacks and
+history, matched quality and a second workload.

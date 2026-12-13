@@ -4,11 +4,11 @@
 
 ![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
-**Next up · Phase 4** — Check real draw ranges and measure submission pressure against clean R4.
+**Next up · 4** — Carry ordered native draws into the first runnable build.
 
-D3D12 counted indirect draws reproduced the expected IDs for all 66 bins. Full workload equivalence and speed remain open.
+Both APIs passed 22 selected draws and detected every omission. R4 set an 8.913 ms p95 budget. A full cross-API density comparison remains open.
 
-[Results](renderer/PHASE_4.md#counted-d3d12-indirect-draws) [Evidence](renderer/evidence/2026-12-13-indirect.csv) [Checkpoint](DX12_CHECKPOINT.md#phase-4-counted-indirect-execution)
+[Review](renderer/PHASE_4.md#independent-review) [Timing](renderer/evidence/2026-12-13-pressure.csv) [Checkpoint](DX12_CHECKPOINT.md#phase-4-decision)
 
 ## How to read the chart
 
@@ -68,7 +68,7 @@ Test whether the GPU can select visible objects and issue draws more efficiently
 - [x] [Freeze the candidate list and CPU visibility reference](renderer/PHASE_4.md#frozen-opaque-candidates).
 - [x] [Validate D3D11 compute culling](renderer/PHASE_4.md#d3d11-compute-culling).
 - [x] [Validate D3D12 indirect draws against the same reference](renderer/PHASE_4.md#counted-d3d12-indirect-draws).
-- [ ] [Compare density limits and quality across all views](DX12_RESEARCH_PLAN.md#4-test-the-gpu-driven-design).
+- [ ] [Compare density limits and quality across all views](renderer/PHASE_4.md#independent-review). Open pending equivalent native casters, histories and fallbacks.
 
 ### 4B · First runnable build
 
