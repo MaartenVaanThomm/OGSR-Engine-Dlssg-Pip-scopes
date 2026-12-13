@@ -9,15 +9,25 @@ cycles plus one shutdown:
 - Markers only count at the start of the message part of a log line: either
   at the raw line start or after a genuine engine timestamp prefix
   ``[dd.mm.yy hh:mm:ss.mmm] [thread]``.
-- Each cycle i (gen i, sequential 1..N) must carry, in order:
+- Known noise subcommands are accepted and ignored: ``LEVELCAT buffer``,
+  ``LEVELTEX image``, ``LEVELIVE present``. Any other unknown subcommand of
+  those prefixes fails.
+- The lifecycle events must form one strict, non-overlapping sequence:
+  the startup pair, then per cycle i (gen i, sequential 1..N, in order)
   ``LEVELCAT begin``, ``LEVELCAT ready``, ``LEVELTEX begin``,
   ``LEVELTEX ready``, ``LEVELLIFE load gen=i ...``, zero or more
-  ``LEVELLIFE resize`` each immediately followed by a matching
-  ``R5RESIZE <w> <h>`` line, at least one ``LEVELIVE view ... main ...``
-  whose generation field (the field after sector) equals i, then
-  ``LEVELLIFE unload gen=i ...`` before ``LEVELCAT unload`` and
-  ``LEVELTEX unload``. Exactly one ``LEVELLIFE shutdown`` must follow the
-  ``R5AA`` line, once for the whole log.
+  ``LEVELIVE view`` / ``LEVELLIFE resize`` + ``R5RESIZE`` pairs, then
+  ``LEVELLIFE unload gen=i ...``, ``LEVELCAT unload``, ``LEVELTEX unload``;
+  finally ``R5AA``, one ``LEVELLIFE shutdown``, ``R5NATIVE end``. Every
+  ``LEVELIVE view`` must sit inside a loaded interval, and every
+  ``LEVELLIFE resize`` (including gen=0) must be immediately followed by an
+  ``R5RESIZE`` line while every ``R5RESIZE`` must follow a ``LEVELLIFE
+  resize`` or an identical ``R5RESIZE`` (window mode emits two identical
+  ``R5RESIZE`` lines per vid_restart). The startup pair is exactly one
+  ``LEVELLIFE resize gen=0`` + ``R5RESIZE 2560 1440``.
+- The single ``LEVELLIFE shutdown`` follows ``R5AA`` and precedes
+  ``R5NATIVE end``, carries the final generation, and repeats the final
+  unload's arena high-water values.
 - LEVELLIFE contract:
   ``LEVELLIFE <load|unload|resize|shutdown> gen=<n> buffers=<n> geoBytes=<n>
   textures=<n> texBytes=<n> heaps=<n> targets=<n> fence=<n> completed=<n>
@@ -27,14 +37,15 @@ cycles plus one shutdown:
   texBytes=244023348, heaps=2; on unload and shutdown all five are zero;
   targets=0 at every measured boundary; stale=0 for gen 1 and 1 for every
   later generation.
-- fence/completed are nonzero, monotone nondecreasing in log order,
+- fence/completed are nonzero, never decrease in log order,
   completed >= fence, never UINT64_MAX; fence strictly increases at each
   unload, resize and shutdown line (loads may retain the previous drained
   value, including zero initially).
-- arenaBytes/arenaDesc are zero on load and positive at unload with
-  arenaBytes <= 8 MiB and arenaDesc <= 256; the report carries the per-gen
+- arenaBytes/arenaDesc are zero on load, bounded by 8 MiB / 256 on every row
+  of a loaded era, and positive at unload; the report carries the per-gen
   high water and fails on permanent heap growth (a strictly increasing
   high-water sequence across generations).
+- --cycles is hard-bounded (no range(cycles) allocation for absurd callers).
 - ``R5RESIZE`` lines reconcile exactly with ``--resizes`` (count, order,
   dimensions) and each must directly follow a ``LEVELLIFE resize`` line;
   without ``--resizes`` no resize life/R5RESIZE lines are expected.
@@ -68,6 +79,10 @@ TOOL = "renderer-level-life-validator"
 UINT64_MAX = 0xFFFFFFFFFFFFFFFF
 ARENA_BYTES_MAX = 8 * 1024 * 1024  # 8 MiB
 ARENA_DESC_MAX = 256
+# Hard caller bound so an absurd --cycles cannot make the validator allocate
+# or spin; a real same-process run is a handful of cycles.
+MAX_CYCLES = 1_000_000
+STARTUP_RESIZE = (2560, 1440)
 
 # Cordon values frozen by the N5 contract.
 CORDON_BUFFERS = 50
@@ -82,7 +97,10 @@ LIFE_FIELDS = (
 )
 LIFE_KINDS = ("load", "unload", "resize", "shutdown")
 
-CANON_UINT_RE = re.compile(r"^(0|[1-9][0-9]*)$")
+# Non-capturing inner group: callers splice pattern[1:-1] into larger regexes
+# and rely on their own capture indices (a capturing group here would shadow
+# the following field, e.g. R5NATIVE retired reading back presents).
+CANON_UINT_RE = re.compile(r"^(?:0|[1-9][0-9]*)$")
 # Genuine engine timestamp prefix: [13.12.26 20:17:39.116] [5088]
 LOG_PREFIX_RE = re.compile(
     r"^(?:\[\d{2}\.\d{2}\.\d{2,4}\s+\d{2}:\d{2}:\d{2}\.\d{3}\]\s+\[[^\]]+\]\s+)?(.*)$"
@@ -133,12 +151,14 @@ class ParsedLog:
     resizes: list[tuple[int, int, int]] = field(default_factory=list)  # (lineno, w, h)
     r5aa_lines: list[int] = field(default_factory=list)
     native_end: tuple[int, int, int] | None = None  # (lineno, presents, retired)
+    msgs: dict[int, str] = field(default_factory=dict)  # lineno -> stripped message
 
 
 def parse_log(lines: list[str]) -> ParsedLog:
     run = ParsedLog()
     for lineno, raw in enumerate(lines, 1):
         msg = strip_log_prefix(raw)
+        run.msgs[lineno] = msg
         if msg.startswith("LEVELLIFE"):
             m = LEVELLIFE_RE.match(msg)
             if not m:
@@ -166,6 +186,9 @@ def parse_log(lines: list[str]) -> ParsedLog:
                 run.view_gens.append((lineno, gen, m.group(3)))
                 run.events.append((lineno, "view", (gen, m.group(3))))
                 continue
+            if len(parts) >= 2 and parts[1] == "present":
+                # Per-frame present telemetry; known noise, not a lifecycle marker.
+                continue
             run.errors.append(f"unknown_levelive_line_{lineno}:{msg[:160]}")
             continue
         if msg.startswith("LEVELTEX") or msg.startswith("LEVELCAT"):
@@ -179,6 +202,12 @@ def parse_log(lines: list[str]) -> ParsedLog:
                 continue
             if parts[0] == "LEVELTEX" and sub in ("begin", "ready", "unload"):
                 run.events.append((lineno, f"tex_{sub}", None))
+                continue
+            if parts[0] == "LEVELCAT" and sub == "buffer":
+                # Per-buffer catalog telemetry; known noise, not a lifecycle marker.
+                continue
+            if parts[0] == "LEVELTEX" and sub == "image":
+                # Per-image texture telemetry; known noise, not a lifecycle marker.
                 continue
             run.errors.append(f"unknown_{parts[0].lower()}_line_{lineno}:{msg[:160]}")
             continue
@@ -203,6 +232,117 @@ def parse_log(lines: list[str]) -> ParsedLog:
     return run
 
 
+def check_lifecycle_sequence(
+    run: ParsedLog, gens: list[int], errors: list[str]
+) -> None:
+    """Strict in-order, non-overlapping lifecycle sequence over run.events:
+
+    startup pair (life resize gen=0 then R5RESIZE), then per gen g:
+    cat_begin, cat_ready, tex_begin, tex_ready, life load gen=g, any number of
+    (view gen=g | life resize gen=g + R5RESIZE), life unload gen=g, cat_unload,
+    tex_unload; finally r5aa, life shutdown, native_end. Any deviation (wrong
+    order, overlapping gens, view outside a loaded interval, orphan marker)
+    fails. Stops at the first structural mismatch to avoid error spam.
+    """
+    ev = run.events
+    i = 0
+
+    def bad(msg: str) -> bool:
+        errors.append(msg)
+        return True
+
+    def peek():
+        return ev[i] if i < len(ev) else None
+
+    def take():
+        nonlocal i
+        e = ev[i]
+        i += 1
+        return e
+
+    # Startup pair first: LEVELLIFE resize gen=0 immediately followed by R5RESIZE.
+    e = peek()
+    if e is None or e[1] != "life" or e[2].kind != "resize" or e[2].values["gen"] != 0:
+        if bad("sequence: log must open with the LEVELLIFE resize gen=0 startup pair"):
+            return
+    take()
+    e = peek()
+    if e is None or e[1] != "r5resize":
+        if bad("sequence: startup LEVELLIFE resize gen=0 must be immediately followed by R5RESIZE"):
+            return
+    take()
+
+    for g in gens:
+        for want in ("cat_begin", "cat_ready", "tex_begin", "tex_ready"):
+            e = peek()
+            if e is None or e[1] != want:
+                if bad(f"sequence gen_{g}: expected {want}, got {e[1] if e else 'end of log'} (line {e[0] if e else '-'})"):
+                    return
+            take()
+        e = peek()
+        if e is None or e[1] != "life" or e[2].kind != "load" or e[2].values["gen"] != g:
+            if bad(f"sequence gen_{g}: expected LEVELLIFE load gen={g}, got {e[1] if e else 'end of log'} (line {e[0] if e else '-'})"):
+                return
+        take()
+        # Loaded era: views and resize+R5RESIZE pairs until the unload.
+        while True:
+            e = peek()
+            if e is None:
+                if bad(f"sequence gen_{g}: loaded era never closes (missing LEVELLIFE unload)"):
+                    return
+            if e[1] == "view":
+                if e[2][0] != g:
+                    if bad(f"sequence gen_{g}: view generation {e[2][0]} at line {e[0]} != {g}"):
+                        return
+                take()
+                continue
+            if e[1] == "life" and e[2].kind == "resize":
+                if e[2].values["gen"] != g:
+                    if bad(f"sequence gen_{g}: resize generation {e[2].values['gen']} at line {e[0]} != {g}"):
+                        return
+                take()
+                e2 = peek()
+                if e2 is None or e2[1] != "r5resize":
+                    if bad(f"sequence gen_{g}: LEVELLIFE resize at line {e[0]} must be immediately followed by R5RESIZE"):
+                        return
+                # Window mode emits two identical R5RESIZE lines per
+                # vid_restart; consume the whole run.
+                while peek() is not None and peek()[1] == "r5resize":
+                    take()
+                continue
+            break
+        e = peek()
+        if e is None or e[1] != "life" or e[2].kind != "unload" or e[2].values["gen"] != g:
+            if bad(f"sequence gen_{g}: expected LEVELLIFE unload gen={g}, got {e[1] if e else 'end of log'} (line {e[0] if e else '-'})"):
+                return
+        take()
+        for want in ("cat_unload", "tex_unload"):
+            e = peek()
+            if e is None or e[1] != want:
+                if bad(f"sequence gen_{g}: expected {want} after LEVELLIFE unload, got {e[1] if e else 'end of log'} (line {e[0] if e else '-'})"):
+                    return
+            take()
+
+    e = peek()
+    if e is None or e[1] != "r5aa":
+        if bad(f"sequence: expected R5AA after the last cycle, got {e[1] if e else 'end of log'} (line {e[0] if e else '-'})"):
+            return
+    take()
+    e = peek()
+    if e is None or e[1] != "life" or e[2].kind != "shutdown":
+        if bad(f"sequence: expected LEVELLIFE shutdown after R5AA, got {e[1] if e else 'end of log'} (line {e[0] if e else '-'})"):
+            return
+    take()
+    e = peek()
+    if e is None or e[1] != "native_end":
+        if bad(f"sequence: expected R5NATIVE end after LEVELLIFE shutdown, got {e[1] if e else 'end of log'} (line {e[0] if e else '-'})"):
+            return
+    take()
+    if i != len(ev):
+        n, k = ev[i][0], ev[i][1]
+        bad(f"sequence: unexpected extra lifecycle event {k} at line {n} after R5NATIVE end")
+
+
 def validate(run: ParsedLog, cycles: int, resizes: list[tuple[int, int]]) -> dict[str, Any]:
     errors = run.errors
     report: dict[str, Any] = {
@@ -221,6 +361,8 @@ def validate(run: ParsedLog, cycles: int, resizes: list[tuple[int, int]]) -> dic
 
     if cycles < 1:
         fail(f"cycles={cycles} must be >= 1")
+    if cycles > MAX_CYCLES:
+        fail(f"cycles={cycles} exceeds the hard bound {MAX_CYCLES}")
 
     # Group life rows per generation in log order. gen=0 is the mandatory
     # startup resize pair (LEVELLIFE resize gen=0 + R5RESIZE before the first
@@ -229,11 +371,47 @@ def validate(run: ParsedLog, cycles: int, resizes: list[tuple[int, int]]) -> dic
     for row in run.life_rows:
         life_by_gen.setdefault(row.values["gen"], []).append(row)
     gens = sorted(g for g in life_by_gen if g != 0)
-    if gens != list(range(1, cycles + 1)):
-        fail(f"life_generations_not_sequential_1..{cycles}: {gens}")
+    # Allocation-free 1..cycles check: no range(cycles) list for absurd callers.
+    if len(gens) != cycles or any(g != i + 1 for i, g in enumerate(gens)):
+        fail(f"life_generations_not_sequential_1..{cycles}: {gens[:20]}...")
     for row in life_by_gen.get(0, []):
         if row.kind != "resize":
             fail(f"gen0_life_not_resize:{row.kind}_line{row.lineno}")
+
+    # Strict lifecycle ordering / non-overlap / pairing / view placement.
+    if len(gens) == cycles:
+        check_lifecycle_sequence(run, gens, errors)
+
+    # Every LEVELIVE view must sit inside a loaded interval (load..unload).
+    spans = []
+    for g in gens:
+        rows = life_by_gen.get(g, [])
+        lr = next((r for r in rows if r.kind == "load"), None)
+        ur = next((r for r in rows if r.kind == "unload"), None)
+        if lr is not None and ur is not None:
+            spans.append((lr.lineno, ur.lineno))
+    for n, gv, _v in run.view_gens:
+        if not any(lo < n < hi for lo, hi in spans):
+            fail(f"view_outside_loaded_interval: line {n} gen {gv}")
+
+    # Raw-line pairing: every LEVELLIFE resize must be immediately followed by
+    # an R5RESIZE line, and every R5RESIZE line must directly follow either a
+    # LEVELLIFE resize or an identical R5RESIZE (window mode emits two
+    # identical R5RESIZE lines per vid_restart). No orphan or extra pairs.
+    for row in run.life_rows:
+        if row.kind != "resize":
+            continue
+        nxt = run.msgs.get(row.lineno + 1, "")
+        if not nxt.startswith("R5RESIZE"):
+            fail(f"orphan_life_resize: line {row.lineno} gen={row.values['gen']} not followed by R5RESIZE")
+    for lineno, w, h in run.resizes:
+        prv = run.msgs.get(lineno - 1, "")
+        if prv.startswith("LEVELLIFE resize"):
+            continue
+        m = R5RESIZE_RE.match(prv)
+        if m and int(m.group(1)) == w and int(m.group(2)) == h:
+            continue
+        fail(f"orphan_r5resize: line {lineno} {w}x{h} does not follow a LEVELLIFE resize or identical R5RESIZE")
 
     # Per-generation structure: one load, optional resizes, one unload.
     shutdown_rows = [r for r in run.life_rows if r.kind == "shutdown"]
@@ -295,6 +473,22 @@ def validate(run: ParsedLog, cycles: int, resizes: list[tuple[int, int]]) -> dic
         last_unload = max((r.lineno for r in run.life_rows if r.kind == "unload"), default=0)
         if sd.lineno < last_unload:
             fail("LEVELLIFE shutdown must follow the last cycle unload")
+        if gens and sd.values["gen"] != gens[-1]:
+            fail(f"shutdown_gen_mismatch: shutdown gen={sd.values['gen']} != final gen {gens[-1]}")
+        final_unload = next(
+            (r for r in reversed(run.life_rows) if r.kind == "unload"), None
+        )
+        if final_unload is not None:
+            if sd.values["arenaBytes"] != final_unload.values["arenaBytes"] or \
+               sd.values["arenaDesc"] != final_unload.values["arenaDesc"]:
+                fail(
+                    f"shutdown_arena_mismatch: shutdown arenaBytes={sd.values['arenaBytes']} "
+                    f"arenaDesc={sd.values['arenaDesc']} != final unload gen="
+                    f"{final_unload.values['gen']} arenaBytes={final_unload.values['arenaBytes']} "
+                    f"arenaDesc={final_unload.values['arenaDesc']}"
+                )
+        if run.native_end is not None and sd.lineno > run.native_end[0]:
+            fail(f"LEVELLIFE shutdown (line {sd.lineno}) must precede R5NATIVE end (line {run.native_end[0]})")
         report["shutdown_gen"] = sd.values["gen"]
 
     # R5RESIZE reconciliation. Exactly one mandatory startup pair before the
@@ -320,6 +514,8 @@ def validate(run: ParsedLog, cycles: int, resizes: list[tuple[int, int]]) -> dic
         )
     else:
         lineno, _w, _h = startup_resizes[0]
+        if (_w, _h) != STARTUP_RESIZE:
+            fail(f"startup_r5resize_dims: line {lineno}: {_w}x{_h} != {STARTUP_RESIZE[0]}x{STARTUP_RESIZE[1]}")
         idx = event_index.get(lineno)
         prev_row = life_lines.get(run.events[idx - 1][0]) if idx else None
         if prev_row is None or prev_row.kind != "resize" or prev_row.values["gen"] != 0:
@@ -341,10 +537,15 @@ def validate(run: ParsedLog, cycles: int, resizes: list[tuple[int, int]]) -> dic
     for (lineno, w, h), (ew, eh) in zip(in_level_resizes, resizes):
         if (w, h) != (ew, eh):
             fail(f"r5resize line {lineno}: {w}x{h} != expected {ew}x{eh}")
-        idx = event_index.get(lineno)
-        prev_row = life_lines.get(run.events[idx - 1][0]) if idx else None
-        if prev_row is None or prev_row.kind != "resize" or prev_row.values["gen"] == 0:
-            fail(f"r5resize line {lineno} must directly follow an in-level LEVELLIFE resize line")
+        # Directly after an in-level LEVELLIFE resize, or after an identical
+        # R5RESIZE of the same vid_restart (window mode emits the pair twice).
+        prv = run.msgs.get(lineno - 1, "")
+        if prv.startswith("LEVELLIFE resize"):
+            continue
+        m = R5RESIZE_RE.match(prv)
+        if m and int(m.group(1)) == w and int(m.group(2)) == h:
+            continue
+        fail(f"r5resize line {lineno} must directly follow an in-level LEVELLIFE resize line")
 
     # Cordons and per-kind field rules.
     for row in run.life_rows:
@@ -382,8 +583,9 @@ def validate(run: ParsedLog, cycles: int, resizes: list[tuple[int, int]]) -> dic
             if not (0 < v["arenaDesc"] <= ARENA_DESC_MAX):
                 fail(f"unload_arenaDesc_out_of_range:{tag}:{v['arenaDesc']}")
 
-    # fence/completed monotonicity.
+    # fence/completed monotonicity: neither ever decreases in log order.
     prev_fence: int | None = None
+    prev_completed: int | None = None
     for row in run.life_rows:
         v = row.values
         tag = f"{row.kind}_gen{v['gen']}_line{row.lineno}"
@@ -399,17 +601,29 @@ def validate(run: ParsedLog, cycles: int, resizes: list[tuple[int, int]]) -> dic
                 fail(f"fence_not_monotone:{tag}:{v['fence']}<{prev_fence}")
             if row.kind in ("unload", "resize", "shutdown") and v["fence"] <= prev_fence:
                 fail(f"fence_not_strictly_increasing:{tag}:{v['fence']}<={prev_fence}")
+        if prev_completed is not None and v["completed"] < prev_completed:
+            fail(f"completed_not_monotone:{tag}:{v['completed']}<{prev_completed}")
         prev_fence = v["fence"]
+        prev_completed = v["completed"]
 
-    # Arena high water per gen; no permanent heap growth.
+    # Arena high water per gen within each loaded era; no permanent heap growth.
+    # Bounds hold for every row of the era, and the running high water inside
+    # the era never decreases (it is a running max by construction, so check
+    # the per-row bounds and record the max).
     high: dict[int, dict[str, int]] = {}
     for row in run.life_rows:
-        if row.kind != "unload":
+        if row.kind == "shutdown" or row.values["gen"] == 0:
             continue
-        g = row.values["gen"]
+        v = row.values
+        tag = f"{row.kind}_gen{v['gen']}_line{row.lineno}"
+        if v["arenaBytes"] > ARENA_BYTES_MAX:
+            fail(f"arenaBytes_over_bound:{tag}:{v['arenaBytes']}>{ARENA_BYTES_MAX}")
+        if v["arenaDesc"] > ARENA_DESC_MAX:
+            fail(f"arenaDesc_over_bound:{tag}:{v['arenaDesc']}>{ARENA_DESC_MAX}")
+        g = v["gen"]
         cur = high.setdefault(g, {"arenaBytes": 0, "arenaDesc": 0})
-        cur["arenaBytes"] = max(cur["arenaBytes"], row.values["arenaBytes"])
-        cur["arenaDesc"] = max(cur["arenaDesc"], row.values["arenaDesc"])
+        cur["arenaBytes"] = max(cur["arenaBytes"], v["arenaBytes"])
+        cur["arenaDesc"] = max(cur["arenaDesc"], v["arenaDesc"])
     report["high_water"] = {str(g): dict(hw) for g, hw in sorted(high.items())}
     hw_bytes = [high[g]["arenaBytes"] for g in sorted(high)]
     hw_desc = [high[g]["arenaDesc"] for g in sorted(high)]

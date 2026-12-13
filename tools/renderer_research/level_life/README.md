@@ -10,15 +10,19 @@ CPU only; no D3D/DXGI/Vulkan dependencies.
 ## Run
 
 ```powershell
-py -3 -B tools/renderer_research/level_life/level_life.py --log <game.log> --cycles 3 [--resizes 1280x720,2560x1440] [--output report.json]
+py -3 -B tools/renderer_research/level_life/level_life.py --log <game.log> --cycles 3 [--resizes 1280x720,1280x720,2560x1440,2560x1440] [--output report.json]
 py -3 -B -m unittest discover -s tools/renderer_research/level_life -p "test_*.py"
 ```
+
+The `--resizes` example above is window mode: each `vid_restart` emits one
+`LEVELLIFE resize` followed by two identical `R5RESIZE` lines, so two
+resize events are listed as `1280x720,1280x720,2560x1440,2560x1440`.
 
 | Option | Meaning |
 |---|---|
 | `--log FILE` | Required. The real game log of the run. |
 | `--cycles N` | Required. Number of same-process level cycles; LEVELLIFE generations must be exactly 1..N. |
-| `--resizes WxH,WxH` | Optional. Comma-separated decimal `WxH` list of expected in-level resize events (e.g. `1280x720,2560x1440` for two events). Without the flag no in-level resizes are expected. The mandatory startup resize pair (below) is not part of this list. |
+| `--resizes WxH,WxH` | Optional. Comma-separated decimal `WxH` list of expected in-level `R5RESIZE` lines, one entry per line in order (e.g. `1280x720,1280x720,2560x1440,2560x1440` for two window-mode `vid_restart` events, each emitting two identical lines). Without the flag no in-level resizes are expected. The mandatory startup resize pair (below) is not part of this list. |
 | `--output PATH` | Optional. Also write the JSON report to `PATH`. |
 
 Exit code: `0` = pass, `1` = validation failed, `2` = bad caller input
@@ -34,28 +38,37 @@ text is not a marker.
 
 - `LEVELLIFE <load|unload|resize|shutdown> gen=<n> buffers=<n> geoBytes=<n> textures=<n> texBytes=<n> heaps=<n> targets=<n> fence=<n> completed=<n> arenaBytes=<n> arenaDesc=<n> stale=<n>` — all fields canonical unsigned 64-bit decimals (no sign, no leading zeros, `0..2^64-1`). Malformed life lines fail.
 - `LEVELCAT begin|ready|unload`, `LEVELTEX begin|ready|unload` — one ordered triple per cycle.
-- `LEVELIVE view <dev> <play> <main|pip> <sector> <generation> ...` — the generation field (the field after sector) must equal the cycle gen, and each cycle must contain at least one `main` view between its load and unload life lines.
+- `LEVELIVE view <dev> <play> <main|pip> <sector> <generation> ...` — the generation field (the field after sector) must equal the cycle gen, each cycle must contain at least one `main` view between its load and unload life lines, and no view may appear outside a loaded interval.
+- `LEVELCAT buffer ...`, `LEVELTEX image ...`, `LEVELIVE present ...` — per-resource / per-frame telemetry noise emitted by the real engine; accepted and ignored. Any other unknown subcommand of those prefixes fails.
 - `R5RESIZE <width> <height>` — decimal dimensions.
 - `R5AA taa=<n> other=<n>` — shutdown profile marker; the single `LEVELLIFE shutdown` must follow it.
 - `R5NATIVE end presents=<n> retired=<n>` — exactly one, `presents == retired > 3`.
 
 ## Structure
 
+The lifecycle events must form one strict, in-order, non-overlapping
+sequence:
 - Exactly one mandatory startup pair before the first `LEVELCAT begin`:
   a `LEVELLIFE resize gen=0` line with all count fields (`buffers`,
   `geoBytes`, `textures`, `texBytes`, `heaps`, `targets`, `arenaBytes`,
   `arenaDesc`, `stale`) zero and a signalled fence (`fence > 0`,
-  `completed >= fence`), immediately followed by one `R5RESIZE <w> <h>`
-  line. Missing, duplicated or populated startup pairs fail.
-- Each cycle gen i = 1..N (sequential, no gaps): `LEVELCAT begin`,
-  `LEVELCAT ready`, `LEVELTEX begin`, `LEVELTEX ready`, `LEVELLIFE load
-  gen=i`, zero or more in-level `LEVELLIFE resize` each immediately followed
-  by the matching `R5RESIZE` from `--resizes` (count, order and dimensions
-  must match exactly; without the flag no in-level resizes are expected),
-  at least one `main` LEVELIVE view, then `LEVELLIFE unload gen=i` before
-  `LEVELCAT unload` / `LEVELTEX unload`.
-- Exactly one `LEVELLIFE shutdown` after the `R5AA` line and after the last
-  cycle unload.
+  `completed >= fence`), immediately followed by exactly one
+  `R5RESIZE 2560 1440` line. Missing, duplicated, populated or wrongly
+  dimensioned startup pairs fail.
+- Each cycle gen i = 1..N (sequential, no gaps, cycles never overlap):
+  `LEVELCAT begin`, `LEVELCAT ready`, `LEVELTEX begin`, `LEVELTEX ready`,
+  `LEVELLIFE load gen=i`, zero or more `LEVELIVE view` / in-level
+  `LEVELLIFE resize` + `R5RESIZE` pairs, then `LEVELLIFE unload gen=i`,
+  `LEVELCAT unload`, `LEVELTEX unload`. In-level `R5RESIZE` lines must match
+  `--resizes` exactly (count, order, dimensions); without the flag no
+  in-level resizes are expected. Every `LEVELLIFE resize` (including gen=0)
+  must be immediately followed by an `R5RESIZE` line, and every `R5RESIZE`
+  must follow a `LEVELLIFE resize` or an identical `R5RESIZE` (window mode
+  emits two identical `R5RESIZE` lines per `vid_restart`) — orphan or extra
+  resize lines fail.
+- Finally `R5AA`, then exactly one `LEVELLIFE shutdown` carrying the final
+  generation and the final unload's `arenaBytes`/`arenaDesc` high-water
+  values, then `R5NATIVE end`.
 
 ## Invariants
 
@@ -64,14 +77,17 @@ text is not a marker.
   all five are zero. `targets=0` at every measured boundary.
 - `stale=0` for gen 1, `stale=1` for every later generation (and the gen=0
   startup row).
-- `fence`/`completed` are nonzero, never `UINT64_MAX`, monotone
-  nondecreasing in log order, `completed >= fence`; `fence` strictly
-  increases at each unload, resize and shutdown line (loads may retain the
-  previous drained value, including zero initially).
-- `arenaBytes`/`arenaDesc` are zero on load, positive at unload with
-  `arenaBytes <= 8 MiB` and `arenaDesc <= 256`. The report carries the
-  per-generation high water (`high_water`); a strictly increasing
-  high-water sequence across generations (permanent heap growth) fails.
+- `fence`/`completed` are nonzero, never `UINT64_MAX`, never decrease in log
+  order, `completed >= fence`; `fence` strictly increases at each unload,
+  resize and shutdown line (loads may retain the previous drained value,
+  including zero initially).
+- `arenaBytes`/`arenaDesc` are zero on load, bounded by `arenaBytes <= 8 MiB`
+  and `arenaDesc <= 256` on every row of a loaded era, and positive at
+  unload. The report carries the per-generation high water (`high_water`);
+  a strictly increasing high-water sequence across generations (permanent
+  heap growth) fails.
+- `--cycles` is hard-bounded (1..1,000,000) so absurd callers fail fast
+  without the validator allocating `range(cycles)`.
 - No `LEVELIVE error`, `LEVELTEX error`, `LEVELCAT error` lines and no
   unknown subcommands of those prefixes.
 
@@ -85,8 +101,12 @@ The JSON report records `status`, `errors`, per-cycle detail
 the real emitters and mutates it for every invariant: missing LEVELLIFE
 rows, non-sequential generations, stale violations, cordon mismatches,
 non-zero unload/shutdown counts, targets != 0, fence monotonicity / strict
-increase / UINT64_MAX / completed < fence violations, arena bounds and
-permanent growth, resize count/dimension/adjacency mismatches, missing,
-duplicated and populated startup pairs, shutdown ordering, missing main
-views, view generation mismatch, error lines, malformed life lines and
-`R5NATIVE end` checks.
+increase / UINT64_MAX / completed < fence / completed decrease violations,
+arena bounds and permanent growth, resize count/dimension/adjacency
+mismatches, missing, duplicated, populated and wrongly dimensioned startup
+pairs, orphan and extra resize lines, strict lifecycle ordering, views
+outside loaded intervals, window-mode doubled `R5RESIZE`, accepted noise
+lines (`LEVELCAT buffer`, `LEVELTEX image`, `LEVELIVE present`), shutdown
+gen/arena/ordering, missing main views, view generation mismatch, error
+lines, malformed life lines, the absurd `--cycles` bound and `R5NATIVE end`
+checks.

@@ -72,7 +72,8 @@ def cycle(gen: int, fence: int, resizes=(), arena=(4096, 64)) -> list[str]:
     return lines, cur + 1
 
 
-def valid_log(cycles: int = 3, resizes=((1280, 720), (2560, 1440))) -> list[str]:
+def valid_log(cycles: int = 3, resizes=((1280, 720), (2560, 1440)),
+              arena=(4096, 64)) -> list[str]:
     lines = [
         "R5NATIVE requested=renderer_r5_native",
         "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1",
@@ -83,10 +84,12 @@ def valid_log(cycles: int = 3, resizes=((1280, 720), (2560, 1440))) -> list[str]
     ]
     fence = 1
     for g in range(1, cycles + 1):
-        c_lines, fence = cycle(g, fence, resizes=resizes if g == 2 else ())
+        c_lines, fence = cycle(g, fence, resizes=resizes if g == 2 else (),
+                               arena=arena)
         lines += c_lines
     lines.append("R5AA taa=0 other=0")
-    lines.append(life("shutdown", cycles, fence=fence))
+    # Shutdown repeats the final unload's arena high-water, like the engine.
+    lines.append(life("shutdown", cycles, fence=fence, arena=arena))
     lines.append(f"R5NATIVE end presents=2686 retired=2686")
     return log(*lines)
 
@@ -367,6 +370,13 @@ class NegativeTests(unittest.TestCase):
             out.append(f"[13.12.26 20:17:43.010] [5088] {msg}")
         self.assert_fails(out, needle="malformed_levellife")
 
+    def test_r5native_end_unequal_retired(self):
+        # Regression: CANON_UINT_RE's inner group used to be capturing, so the
+        # retired field read back presents and this mutation passed silently.
+        lines = valid_log()
+        out = [m.replace("presents=2686 retired=2686", "presents=2686 retired=1") for m in lines]
+        self.assert_fails(out, needle="presents=2686 != retired=1")
+
     def test_r5native_end_low_presents(self):
         lines = valid_log()
         out = [m.replace("presents=2686 retired=2686", "presents=3 retired=3") for m in lines]
@@ -381,6 +391,146 @@ class NegativeTests(unittest.TestCase):
         with redirect_stdout(buf):
             code = level_life.main(["--log", "no/such/file.log", "--cycles", "1"])
         self.assertEqual(code, 2)
+
+
+class HardeningTests(unittest.TestCase):
+    """Regressions for the N5 lifetime hardening: noise lines, strict
+    lifecycle sequence, resize pairing, shutdown tail, monotone completed,
+    per-era arena bounds, absurd --cycles bound."""
+
+    def assert_fails(self, lines, cycles=3, resizes="1280x720,2560x1440", needle=None):
+        code, report = run_tool(lines, cycles, resizes)
+        self.assertEqual(code, 1)
+        self.assertEqual(report["status"], "fail")
+        if needle is not None:
+            self.assertTrue(any(needle in e for e in report["errors"]),
+                            f"missing {needle!r} in {report['errors']}")
+
+    def test_noise_lines_accepted(self):
+        msgs = [m.split("] ", 2)[2] for m in valid_log()]
+        msgs.insert(6, "LEVELCAT buffer n v 0 65535 32 dfc6fdaaeecb7397 7dd3684ffd738f37 7dd3684ffd738f37")
+        msgs.insert(7, "LEVELTEX image 0 glow\\glow_04 BC3 256 256 9 87408 dc84f98cc6353423 dc84f98cc6353423")
+        msgs.insert(8, "LEVELIVE present 29 4294967295 45 9de6187e7d00ea04 0 - import=0")
+        code, report = run_tool(log(*msgs), 3, "1280x720,2560x1440")
+        self.assertEqual(code, 0, report["errors"])
+
+    def test_window_mode_doubled_r5resize(self):
+        # One vid_restart per pair of identical R5RESIZE lines.
+        lines = [
+            "R5NATIVE requested=renderer_r5_native",
+            life("resize", 0, fence=1, completed=1),
+            "R5RESIZE 2560 1440",
+        ]
+        fence = 1
+        for g in range(1, 3):
+            c_lines, fence = cycle(g, fence, resizes=((1280, 720), (2560, 1440)) if g == 2 else ())
+            if g == 2:
+                # duplicate each in-level R5RESIZE line (window mode vid_restart)
+                dup = []
+                for m in c_lines:
+                    dup.append(m)
+                    if m.startswith("R5RESIZE "):
+                        dup.append(m)
+                c_lines = dup
+            lines += c_lines
+        lines.append("R5AA taa=0 other=0")
+        lines.append(life("shutdown", 2, fence=fence, arena=(4096, 64)))
+        lines.append("R5NATIVE end presents=2686 retired=2686")
+        code, report = run_tool(log(*lines), 2, "1280x720,1280x720,2560x1440,2560x1440")
+        self.assertEqual(code, 0, report["errors"])
+
+    def test_orphan_life_resize(self):
+        lines = valid_log()
+        msgs = [m.split("] ", 2)[2] for m in lines]
+        i = next(i for i, m in enumerate(msgs) if m.startswith("LEVELLIFE resize gen=2"))
+        del msgs[i]  # R5RESIZE left without its life resize
+        self.assert_fails(log(*msgs), needle="orphan_r5resize")
+
+    def test_extra_life_resize_without_r5resize(self):
+        lines = valid_log()
+        msgs = [m.split("] ", 2)[2] for m in lines]
+        i = next(i for i, m in enumerate(msgs) if m.startswith("LEVELLIFE resize gen=2"))
+        msgs.insert(i + 2, msgs[i])  # duplicate life resize, no extra R5RESIZE
+        self.assert_fails(log(*msgs), needle="orphan_life_resize")
+
+    def test_extra_r5resize_orphan(self):
+        lines = valid_log()
+        msgs = [m.split("] ", 2)[2] for m in lines]
+        i = next(i for i, m in enumerate(msgs) if m.startswith("R5RESIZE 1280 720"))
+        msgs.insert(i + 1, msgs[i].replace("1280 720", "1920 1080"))  # not identical
+        self.assert_fails(log(*msgs), needle="orphan_r5resize")
+
+    def test_startup_wrong_dims(self):
+        lines = [m.replace("R5RESIZE 2560 1440", "R5RESIZE 1920 1080")
+                 if m.split("] ", 2)[2] == "R5RESIZE 2560 1440" else m for m in valid_log()]
+        # only the startup one (first occurrence)
+        self.assert_fails(lines, needle="startup_r5resize_dims")
+
+    def test_view_outside_loaded_interval(self):
+        lines = valid_log()
+        msgs = [m.split("] ", 2)[2] for m in lines]
+        i = next(i for i, m in enumerate(msgs) if m.startswith("LEVELCAT begin"))
+        msgs.insert(i, "LEVELIVE view 10 4294967295 main 15 1 2560 1440 600 "
+                       "abf235dd817e24bf 3f4cf69d 00000000 be9e485b be9e3778 "
+                       "00000000 3fbf90c5 00000000 00000000 3e853177 00000000 "
+                       "3f73926d 3f737871 431cbb86 41b6e7d6 42b94cc7 42b99f69")
+        self.assert_fails(log(*msgs), needle="sequence")
+
+    def test_out_of_order_markers(self):
+        lines = valid_log()
+        msgs = [m.split("] ", 2)[2] for m in lines]
+        i = next(i for i, m in enumerate(msgs) if m.startswith("LEVELCAT ready"))
+        j = next(i for i, m in enumerate(msgs) if m.startswith("LEVELTEX begin"))
+        msgs[i], msgs[j] = msgs[j], msgs[i]  # swap ready/begin of cycle 1
+        self.assert_fails(log(*msgs), needle="sequence")
+
+    def test_shutdown_wrong_gen(self):
+        lines = valid_log()
+        out = [m.replace("LEVELLIFE shutdown gen=3", "LEVELLIFE shutdown gen=2")
+               if "LEVELLIFE shutdown" in m else m for m in lines]
+        self.assert_fails(out, needle="shutdown_gen_mismatch")
+
+    def test_shutdown_arena_mismatch(self):
+        lines = valid_log()
+        out = [m.replace("arenaBytes=4096 arenaDesc=64", "arenaBytes=2048 arenaDesc=32")
+               if "LEVELLIFE shutdown" in m else m for m in lines]
+        self.assert_fails(out, needle="shutdown_arena_mismatch")
+
+    def test_shutdown_after_native_end(self):
+        lines = valid_log()
+        msgs = [m.split("] ", 2)[2] for m in lines]
+        i_sd = next(i for i, m in enumerate(msgs) if m.startswith("LEVELLIFE shutdown"))
+        i_ne = next(i for i, m in enumerate(msgs) if m.startswith("R5NATIVE end"))
+        msgs[i_sd], msgs[i_ne] = msgs[i_ne], msgs[i_sd]
+        self.assert_fails(log(*msgs), needle="sequence")
+
+    def test_completed_decreases(self):
+        lines = valid_log()
+        out = []
+        for m in lines:
+            msg = m.split("] ", 2)[2]
+            if msg.startswith("LEVELLIFE load gen=2"):
+                msg = msg.replace("completed=3", "completed=1")
+            out.append(f"[13.12.26 20:17:43.010] [5088] {msg}")
+        self.assert_fails(out, needle="completed_not_monotone")
+
+    def test_absurd_cycles_bounded(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".log", delete=False) as f:
+            f.write("R5NATIVE end presents=4 retired=4\n")
+            path = f.name
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = level_life.main(["--log", path, "--cycles", "1000000000000"])
+        report = json.loads(buf.getvalue())
+        self.assertEqual(code, 1)
+        self.assertTrue(any("exceeds the hard bound" in e for e in report["errors"]),
+                        report["errors"])
+
+    def test_unknown_levelcat_subcommand_still_fails(self):
+        lines = valid_log()
+        msgs = [m.split("] ", 2)[2] for m in lines]
+        msgs.insert(6, "LEVELCAT frobnicate 1 2 3")
+        self.assert_fails(log(*msgs), needle="unknown_levelcat_line")
 
 
 if __name__ == "__main__":
