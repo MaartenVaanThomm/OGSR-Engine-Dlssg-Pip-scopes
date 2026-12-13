@@ -34,6 +34,20 @@ The original dynamic map groups passes by resource addresses. Those addresses ar
 
 The pilot also shows why history needs both model and lifetime. At play 250 the moving `actors\muzikant:5` part on object 34022 reached 71 PiP pixels and 30 main pixels. Two different owners, 7479 and 7480, used the same equipment case mesh. Three parts on owner 7738 reached different main-view pixels. The sampled ID encodes an ordinal local to one view. It must never become the cross-frame key.
 
+### Isolating differences between workloads
+
+The full R4 control also schedules light and shadow traversal and later passes that the native preview omits. Those jobs can visit objects outside the main frustum. The pilot alone cannot identify which visit or update affected a pose. Keep both controls available.
+
+| Run | Added switches on the corresponding N5 diagnostic | What to check |
+| --- | --- | --- |
+| Native | `-level_rigid` | `startup.py --mode live --require-path no-import` and the N5 lifetime gate |
+| Full R4 | `-level_rigid` | `startup.py --mode r4 --live-control` with positive TAA count |
+| Opaque R4 experiment | `-level_rigid -level_opaque_control` | `startup.py --mode r4 --live-control --opaque-control` with one `LEVELOPAQUE control=1` and both AA counts zero |
+
+Use the [N5 wall replay](../../tools/renderer_research/level_walk/cordon-wall.imr) under the same fixed clock, reference inputs and per-launch test lock, with fresh dump roots. For each native/control pairing run `level_live.py --rigid` with `--frames 80,250,251,800,1342,1375,1408,1768,1769,1775,1900,1972,2050,2125,2299,2500 --last 2550`. Keep the route and texture checks. Never substitute the opaque experiment for a full R4 regression run.
+
+The isolated experiment at `c90b0abdc` keeps real D3D11 opaque setup, submission and observation. It joins dynamics before the static draw walk, skips detail, light, shadow and asynchronous weather work, and returns before late passes. It restores the display target and viewport. PiP scissor cleanup and context reset stay with the outer owner. The Release x64 build matched all 3,564 staged entries. A separate CPU harness checked 23 command-line cases through the real header, including duplicates before the requesting switch, wrong renderer, absent reference and a similar-looking token. This establishes build and selection behaviour only.
+
 ### Contributors
 
-GPT-6.3 Astra (Codex) coordinated integration, interface decisions and independent checks. DeepSeek V4.1 Flash mapped traversal and implemented the producer. Muse Spark 1.3 implemented D3D12 issue, the shared diagnostic shader, lifetime tracking and real R4 issue observation. MiMo V2.6 Pro implemented the portable packet and history. Mistral Large 4 implemented the D3D11 diagnostic pass and offline checks.
+GPT-6.3 Astra (Codex) coordinated integration, interface decisions and independent checks. DeepSeek V4.1 Flash mapped traversal and implemented the producer, accounting and reference ordering. Muse Spark 1.3 implemented D3D12 issue, the shared diagnostic shader, lifetime tracking, real R4 issue observation and the opaque control. MiMo V2.6 Pro implemented the portable packet and history. Mistral Large 4 implemented the D3D11 diagnostic pass and offline checks.
