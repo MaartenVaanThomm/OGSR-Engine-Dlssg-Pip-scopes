@@ -17,9 +17,12 @@ dump) and checks the sample against the original level sources only:
   Unknown / out-of-range / malformed / partial draws are rejected and fail the
   sample (fail closed).
 - A sparse pixel-centre oracle (the N2 homogeneous barycentric method, 80 px grid,
-  default 2560x1440) re-renders the eligible triangles from the float64 V @ P camera
-  reconstructed from the matching play_frame row of the route CSV (view0..15 /
-  proj0..15). Triangles are pre-binned by projected bounds (superset) for runtime.
+  default 2560x1440) re-renders the eligible triangles from the view-projection
+  camera reconstructed from the matching play_frame row of the route CSV
+  (view0..15 / proj0..15). The composition mirrors xrCore/_matrix.h mul exactly:
+  float32 products accumulated by sequential float32 additions, widened to float64
+  afterwards (a float64 V @ P rounds differently and produced false depth
+  failures). Triangles are pre-binned by projected bounds (superset) for runtime.
   Sample pixels where the winner is well conditioned (interior min barycentric
   >= 0.04 and next-further depth gap > 1e-5) must show winner visual + 1 in id.raw
   and matching D32 depth within atol 1e-5 (no widening).
@@ -303,11 +306,31 @@ def parse_matrix(row: list[str], header: list[str], prefix: str) -> np.ndarray:
         if not np.isfinite(value):
             raise LevelDataError(f"route: non-finite {name}")
         values.append(value)
-    return np.array(values, dtype=np.float32).reshape(4, 4).astype(np.float64)
+    return np.array(values, dtype=np.float32).reshape(4, 4)
+
+
+def compose_view_proj(view: np.ndarray, proj: np.ndarray) -> np.ndarray:
+    """Compose V @ P with the engine's arithmetic: float32 products accumulated
+    by sequential float32 additions, left to right, exactly as xrCore/_matrix.h
+    mul(mProject, mView) evaluates them. Explicit outer products, no BLAS
+    matmul and no FMA, so the rounding matches the engine bit for bit. The
+    float64 return feeds the unchanged float64 geometry / intersection oracle.
+    """
+    v = np.asarray(view, dtype=np.float32)
+    p = np.asarray(proj, dtype=np.float32)
+    acc = v[:, 0:1] * p[0:1, :]
+    acc = acc + v[:, 1:2] * p[1:2, :]
+    acc = acc + v[:, 2:3] * p[2:3, :]
+    acc = acc + v[:, 3:4] * p[3:4, :]
+    if not np.all(np.isfinite(acc)):
+        raise LevelDataError("route: non-finite view*proj composition")
+    return acc.astype(np.float64)
 
 
 def load_route_cameras(path: Path, frames: list[int]) -> dict[int, np.ndarray]:
-    """Map each requested play frame to the float64 V @ P of its route row."""
+    """Map each requested play frame to its engine-exact view-projection: the
+    route row's float32 view/proj matrices composed like xrCore/_matrix.h mul
+    (float32 products, sequential float32 adds) and widened to float64."""
     try:
         with path.open("r", encoding="utf-8", newline="") as handle:
             rows = list(csv.reader(handle))
@@ -338,7 +361,7 @@ def load_route_cameras(path: Path, frames: list[int]) -> dict[int, np.ndarray]:
             continue  # absent row is reported per sample as route_row_missing
         view = parse_matrix(matches[0], header, "view")
         proj = parse_matrix(matches[0], header, "proj")
-        cameras[play] = view @ proj
+        cameras[play] = compose_view_proj(view, proj)
     return cameras
 
 

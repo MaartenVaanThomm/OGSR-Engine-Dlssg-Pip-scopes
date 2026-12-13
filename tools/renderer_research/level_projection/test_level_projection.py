@@ -43,6 +43,27 @@ PROBE = np.array([0.0, 0.0, 10.0, 1.0]) @ VP64
 EXPECTED_DEPTH = float(PROBE[2] / PROBE[3])  # constant over the z=10 plane
 
 TRIANGLE = [(-6.0, -6.0, 10.0), (6.0, -6.0, 10.0), (0.0, 6.0, 10.0)]
+
+# Cancellation regression camera: a -6000 view translation composed against the
+# projection depth row (A ~ 1.01) cancels to a small depth offset whose final
+# float32 add rounds ~ULP(6000) away from the float64 result. The only
+# differing element of the composed matrix is [3][2], the depth translation
+# term; for a triangle sitting 1.001 units from the camera that ~3.5e-4 offset
+# lands directly in the compared depth and exceeds DEPTH_ATOL — the exact
+# false-failure mode that float64 V @ P produced on real pilot captures.
+CANCEL_TZ = np.float32(-6000.0)
+CANCEL_VIEW = np.array(
+    [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, CANCEL_TZ, 1]], dtype=np.float32
+)
+CANCEL_SCALE = np.float32(0.5)  # keeps the wide triangle covering the grid pixels
+CANCEL_PROJ = np.array(
+    [[CANCEL_SCALE, 0, 0, 0], [0, CANCEL_SCALE, 0, 0], [0, 0, A, 1], [0, 0, B, 0]],
+    dtype=np.float32,
+)
+CANCEL_PLAY = 6
+CANCEL_Z = float(np.float32(-float(CANCEL_TZ) + 1.001))  # 1.001 view-space depth
+CANCEL_TRIANGLE = [(x, y, CANCEL_Z) for x, y, _ in TRIANGLE]
+
 STRIDE = 16  # float3 position at offset 0 + float4 at offset 12
 
 GOOD_RECEIPT = f"0 0 {MATERIAL_DEFAULT} 0 0 {STRIDE} 0 3 0 3\n"
@@ -60,7 +81,7 @@ def visual_entry(type_byte: int, material: int, geom: tuple[int, ...] = (0, 0, 3
     ])
 
 
-def build_level(level_dir: Path) -> Path:
+def build_level(level_dir: Path, triangle: list[tuple[float, float, float]] = TRIANGLE) -> Path:
     level_dir.mkdir(parents=True)
     shaders = struct.pack("<I", 3) + b"\0" + b"default/test\0" + b"other/x\0"
     visuals = container([
@@ -76,7 +97,7 @@ def build_level(level_dir: Path) -> Path:
         + struct.pack("<BBHBBBB", 0, 0, 12, 4, 0, 0, 0)  # stream 0, offset 12, color (4) -> stride 16
         + struct.pack("<BBHBBBB", 255, 0, 0, 0, 0, 0, 0)  # END
     )
-    verts = b"".join(struct.pack("<3f", *p) + struct.pack("<f", 0.0) for p in TRIANGLE)
+    verts = b"".join(struct.pack("<3f", *p) + struct.pack("<f", 0.0) for p in triangle)
     vb = struct.pack("<I", 1) + decl + struct.pack("<I", 3) + verts
     ib = struct.pack("<I", 1) + struct.pack("<I", 3) + struct.pack("<3H", 0, 1, 2)
     (level_dir / "level.geom").write_bytes(container([(9, vb), (10, ib), (11, struct.pack("<I", 0))]))
@@ -87,15 +108,16 @@ def _fmt(value: float) -> str:
     return f"{np.float32(value):.9g}"  # 9 significant digits round-trip float32
 
 
-def build_route(path: Path, plays: list[int]) -> Path:
+def build_route(path: Path, plays: list[int], view: np.ndarray = VIEW,
+                proj: np.ndarray = PROJ) -> Path:
     header = ["route_idx", "replay_frame", "play_frame"] + [f"view{i}" for i in range(16)] + [f"proj{i}" for i in range(16)]
     with path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         writer.writerow(header)
         for idx, play in enumerate(plays):
             row = [idx, idx, play]
-            row += [_fmt(v) for v in VIEW.ravel()]
-            row += [_fmt(v) for v in PROJ.ravel()]
+            row += [_fmt(v) for v in view.ravel()]
+            row += [_fmt(v) for v in proj.ravel()]
             writer.writerow(row)
     return path
 
@@ -177,6 +199,54 @@ class LevelProjectionTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(report["ok"])
         self.assertEqual(report["samples"][0]["depth_mismatch_count"], 0)
+
+    # -- camera composition (engine float32 vs double) -----------------------
+
+    def test_compose_view_proj_matches_engine_float32(self) -> None:
+        # A benign identity view composes identically in either arithmetic.
+        benign = lp.compose_view_proj(VIEW, PROJ)
+        self.assertEqual(benign.dtype, np.float64)
+        self.assertTrue(np.array_equal(benign, VP64))
+        # The cancellation camera must compose bit-differently from float64.
+        composed = lp.compose_view_proj(CANCEL_VIEW, CANCEL_PROJ)
+        double = CANCEL_VIEW.astype(np.float64) @ CANCEL_PROJ.astype(np.float64)
+        self.assertEqual(np.argwhere(composed != double).tolist(), [[3, 2]])
+        self.assertGreater(abs(composed[3, 2] - double[3, 2]), 1e-4)
+        # Route matrices stay float32 from parse to composition.
+        header = [f"view{i}" for i in range(16)]
+        row = [f"{np.float32(v):.9g}" for v in CANCEL_VIEW.ravel()]
+        self.assertEqual(lp.parse_matrix(row, header, "view").dtype, np.float32)
+
+    def test_float32_composition_passes_where_double_fails(self) -> None:
+        # Dump depths hold the engine-exact float32 composed depth; a route
+        # camera composed in float64 (BLAS V @ P) would push the expected depth
+        # past DEPTH_ATOL and fail the sample — the n3-pilot4 false failure.
+        vp32 = lp.compose_view_proj(CANCEL_VIEW, CANCEL_PROJ)
+        vp64 = CANCEL_VIEW.astype(np.float64) @ CANCEL_PROJ.astype(np.float64)
+        probe = np.array([0.0, 0.0, CANCEL_Z, 1.0])
+        clip32 = probe @ vp32
+        clip64 = probe @ vp64
+        depth32 = float(clip32[2] / clip32[3])
+        depth64 = float(clip64[2] / clip64[3])
+        self.assertGreater(abs(depth32 - depth64), lp.DEPTH_ATOL * 10)
+        dump = self.root / "dump-cancel"
+        dump.mkdir()
+        write_sample(dump, CANCEL_PLAY, GOOD_RECEIPT,
+                     np.full((HEIGHT, WIDTH), 1, np.uint32),
+                     np.full((HEIGHT, WIDTH), np.float32(depth32), dtype=np.float32))
+        code, report = self.run_tool(
+            level_dir=build_level(self.root / "level-cancel", triangle=CANCEL_TRIANGLE),
+            route=build_route(self.root / "route-cancel.csv", [CANCEL_PLAY],
+                              view=CANCEL_VIEW, proj=CANCEL_PROJ),
+            dump=dump, frames=f"{CANCEL_PLAY}",
+        )
+        self.assertEqual(code, 0)
+        self.assertTrue(report["ok"])
+        sample = report["samples"][0]
+        self.assertEqual(sample["checked_points"], 4)
+        self.assertEqual(sample["depth_mismatch_count"], 0)
+        self.assertLessEqual(sample["max_abs_depth_error"], lp.DEPTH_ATOL)
+        self.assertGreater(abs(sample["example_rays"][0]["expected_depth"] - depth64), lp.DEPTH_ATOL)
 
     # -- pixel mismatches ---------------------------------------------------
 

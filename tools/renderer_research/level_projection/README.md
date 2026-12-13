@@ -18,10 +18,27 @@ py -3.11 -B -m unittest discover -s tools/renderer_research/level_projection -v
 `--level-dir` must contain the original `level` and `level.geom` of the captured
 level (e.g. Cordon). `--route` is a route CSV with `play_frame,view0..15,proj0..15`
 columns; the camera for each sampled frame is the row with the matching `play_frame`,
-reconstructed as float32 matrices multiplied in float64 (`V @ P`). `--dump` holds one
-`f<play>` folder per sampled play index with `main.issued`, `main.id.raw` and
+composed as described under [Camera composition](#camera-composition). `--dump` holds
+one `f<play>` folder per sampled play index with `main.issued`, `main.id.raw` and
 `main.depth.raw` (N2 dump layout, main view only, dense ordinals 0..n-1).
 `--width`/`--height` default to 2560x1440.
+
+## Camera composition
+
+The route row's float32 view and proj matrices are composed exactly like the
+engine's `xrCore/_matrix.h` `mul`: float32 products accumulated by sequential
+float32 additions, left to right (`V[:,0:1]*P[0:1,:]`, then the remaining three
+float32 outer products added one by one in order — no BLAS matmul, no FMA).
+Only the final result is widened to float64 for the float64 geometry and
+intersection oracle.
+
+Reason: the engine renders and dumps float32 depths, so the oracle must
+reproduce engine rounding bit for bit. Multiplying in float64 (`V @ P`) rounds
+differently — on real level cameras with large translations the composed
+matrix deviates by more than the strict 1e-5 depth tolerance, which produced
+two false depth failures (frames 1769 and 1775) in the n3-pilot4 run. The
+float32 sequential composition removes them and reproduces the engine's
+view-projection bit-exactly.
 
 ## What it checks
 
@@ -68,4 +85,5 @@ report is written even on failure.
   conditioned or z-fighting within 1e-5 are skipped.
 - Camera comes from the route CSV; a missing or duplicated `play_frame` row is an
   error. Matrix values are parsed as float32 exactly as written by the route
-  recorder.
+  recorder and composed in engine-exact float32 (see [Camera
+  composition](#camera-composition)) before the float64 widening.
