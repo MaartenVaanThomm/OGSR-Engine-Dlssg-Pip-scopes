@@ -330,10 +330,11 @@ ICF void sort_back_to_front_render_and_clean(u32 context_id, T& vec)
 
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
 // R4SORTINV tracing state. Set only around the two traversals in
-// r_dsgraph_render_sorted (strict-sorted geoms); the traversal is synchronous
-// immediate-context work, so plain statics are sufficient.
-const char* sortInvScope = nullptr;
-unsigned sortInvOrd = 0;
+// r_dsgraph_render_sorted (strict-sorted geoms) on active R4 frames; the
+// traversal callback cannot carry extra parameters, so the state is
+// thread_local and is never touched on the inactive path.
+thread_local const char* sortInvScope = nullptr;
+thread_local unsigned sortInvOrd = 0;
 
 const char* sortInvView(unsigned v) { return v == r4pass::kMain ? "main" : v == r4pass::kPip ? "pip" : "frame"; }
 
@@ -386,9 +387,14 @@ void render_item_sortinv(u32 context_id, const T& item) {
 
 template <class T>
 ICF void sort_back_to_front_render_and_clean_tagged(u32 context_id, T& vec, const char* scope) {
+    if (!r4pass::active() || !r4level::active) {
+        sort_back_to_front_render_and_clean(context_id, vec);
+        return;
+    }
     sortInvScope = scope;
     sortInvOrd = 0;
     vec.traverse_right_left(context_id, render_item_sortinv);
+    vec.clear();
     sortInvScope = nullptr;
 }
 #endif
