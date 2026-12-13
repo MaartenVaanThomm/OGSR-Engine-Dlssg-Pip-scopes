@@ -73,16 +73,16 @@ $views
 <script>
 if (location.protocol === "https:" || location.protocol === "http:") {
   const main = document.querySelector("main");
-  const interval = 60000;
+  const interval = 30000;
   let checking = false;
 
   async function refresh() {
     if (document.hidden || checking) return;
     checking = true;
     try {
-      // Share a fresh Pages cache entry across visitors each minute.
+      // Share a fresh Pages cache entry across visitors each interval.
       const url = new URL(location.pathname, location.origin);
-      url.searchParams.set("minute", Math.floor(Date.now() / interval));
+      url.searchParams.set("interval", Math.floor(Date.now() / interval));
       const response = await fetch(url, {signal: AbortSignal.timeout(15000)});
       if (!response.ok) return;
       const page = new DOMParser().parseFromString(await response.text(), "text/html");
@@ -105,7 +105,7 @@ if (location.protocol === "https:" || location.protocol === "http:") {
       main.dataset.revision = next.dataset.revision;
       if (focused) main.querySelector('[data-phase="' + focused + '"] summary')?.focus({preventScroll:true});
     } catch (error) {
-      console.warn("Dashboard refresh failed. Retrying next minute.", error);
+      console.warn("Dashboard refresh failed. Retrying in 30 seconds.", error);
     } finally {
       checking = false;
     }
