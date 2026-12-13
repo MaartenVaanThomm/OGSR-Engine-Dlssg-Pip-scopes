@@ -1,0 +1,43 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-13",
+  "scope": "N4.1 CPU input and import controls only. No Vulkan upload or sampled output credit.",
+  "source": "db7313e058977659ed4fa375f4dc42d13d10923f",
+  "dx12_texture_contract": "459263f0cbea22e2b1a22a2c46e5e92acb09a56c",
+  "dx12_inventory": "4fd0ab4b8cc0d8bce97e172c9265c91ee8ce1c6a",
+  "dx12_progressive_fix": "1ebf7ebe8930e8affa6ffb7043a9ddf5890c30de",
+  "build": "VS 2022 Release x64",
+  "tests": {
+    "cpp": 349,
+    "level_texture": 63,
+    "n3_saved_ordered": 1901,
+    "n3_changing_progressive": 87
+  },
+  "sha256": {
+    "base.exe": "49207e8383ef3e72faf6c014a4f000bb58f5f394067afef21c7cbb13b4a9ed55",
+    "base-cpu.log": "94e2a188733842f72dfb4b6bd6b19c896d13a83c2a02b2a0a3a7671f588f2aa0",
+    "base-python.log": "f684d063dda86282e69c59ad881c9d36c66a28560d213bb6f4df6e2a426c92a1",
+    "n3-baseline.json": "65e331a0b1142eb44f32f4d5243ad42f8f59736f9b1025e1c5bb8eed966bdac8",
+    "raw-cfg/shaders.ltx": "07d9f976f6a5e30c1bcf4899692bb00bd21efbcfa701d65580ff3c146121dbf7",
+    "dds-headers.json": "b374be9fe2c5328c225cb79f4fdad00819888337b8ea8454064dba86be68e1c3"
+  },
+  "archive": {
+    "images": 398,
+    "mips": 3736,
+    "bytes": 203479052,
+    "formats": {
+      "BC3": 53,
+      "BC1": 331,
+      "BC2": 12,
+      "RGBA8": 1,
+      "BGRA8": 1
+    },
+    "origins": {
+      "gamedata.sq_textures": 353,
+      "gamedata.sq_levels": 19,
+      "S.G.C_Summer.sq_addons": 26
+    },
+    "source_files_sha256": "47444f60b135050ecded4f123612910369a3ed72a76540daff5156eae55487ef",
+    "decoded_stream_sha256": "66f21fa8521c99bf363558d9ad5a242a16de1cb8d19dce23ac2bc9affbe41cdf"
+  }
+}
