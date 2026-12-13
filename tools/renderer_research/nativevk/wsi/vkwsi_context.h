@@ -1,6 +1,7 @@
 // Standalone instance/device bootstrap with validation + synchronization validation.
 // Only for the diagnostic executable; a game passes its own handles to vkwsi::Presenter.
 // Author: Claude Sonnet 5.5 (Claude Code), 13 December 2026.
+// N4.1 optional native texture features by Amazon Ergo 1.0 (Bedrock US).
 #pragma once
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -46,6 +47,12 @@ public:
   uint32_t family = 0;
   std::string adapter;
   bool validationActive = false;
+  // N4.1: true only when the corresponding feature/queue capability was
+  // available, requested at device creation and confirmed on the selected
+  // physical device/queue. textureBegin requires all three.
+  bool samplerAnisotropy = false;
+  bool textureCompressionBC = false;
+  bool computeQueue = false;
   // Counters survive destroy(). Errors: any ERROR message. Warnings: WARNING of type VALIDATION.
   std::atomic<unsigned> validationErrors{0}, validationWarnings{0};
 

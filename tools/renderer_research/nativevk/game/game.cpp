@@ -1,6 +1,11 @@
 // GPT-6.2 Sol (Codex), December 2026.
+// N4.1 generation-checked texture streaming by Amazon Ergo 1.0 (Bedrock US).
 #include "ui.h"
 #include "world.h"
+#include "textures.h"
+#include "mip_probe.h"
+
+#include "level_texture.h"
 
 #include "vkwsi.h"
 #include "vkwsi_context.h"
@@ -18,6 +23,12 @@ struct Renderer
     vkwsi::Context context;
     std::unique_ptr<gamevk::Ui> ui;
     std::unique_ptr<gamevk::World> world;
+    std::unique_ptr<gamevk::Textures> textures;
+    uint32_t textureGeneration = 0;
+    uint32_t textureCount = 0;
+    uint32_t textureUploaded = 0;
+    bool textureOpen = false;
+    bool textureSealed = false;
     uint32_t lastGeneration = 0;
     vkwsi::Presenter presenter;
     vkwsi::Frame frame{};
@@ -29,6 +40,95 @@ struct Renderer
     bool validWorld(uint32_t generation) const
     {
         return world && world->generation() == generation;
+    }
+
+    void retireTextures()
+    {
+        textures.reset();
+        textureGeneration = 0;
+        textureCount = 0;
+        textureUploaded = 0;
+        textureOpen = false;
+        textureSealed = false;
+    }
+
+    bool textureBegin(uint32_t generation, uint32_t count, uint32_t anisotropy, float mipBias)
+    {
+        if (failed || open)
+            return fail("invalid texture begin state");
+        if (!validWorld(generation))
+            return fail("invalid texture begin generation");
+        if (textures || textureOpen || textureSealed)
+            return fail("texture sequence already active");
+        if (!context.samplerAnisotropy || !context.textureCompressionBC || !context.computeQueue)
+            return fail("native texture features unavailable (samplerAnisotropy, textureCompressionBC, compute queue)");
+        level_texture::Sampler sampler;
+        sampler.anisotropy = anisotropy;
+        sampler.mipBias = mipBias;
+        auto candidate = std::make_unique<gamevk::Textures>(context.physical, context.device,
+            context.queue, context.family, count, sampler);
+        textures = std::move(candidate);
+        textureGeneration = generation;
+        textureCount = count;
+        textureUploaded = 0;
+        textureOpen = true;
+        textureSealed = false;
+        if (log)
+            log("R5VK textures begin generation=%u count=%u anisotropy=%u bias=%.3f",
+                generation, count, anisotropy, static_cast<double>(mipBias));
+        return true;
+    }
+
+    bool textureUpload(uint32_t generation, uint32_t id, uint32_t width, uint32_t height,
+        uint32_t format, const level_texture::Mip* mips, uint32_t mipCount, uint64_t* verifiedHash)
+    {
+        if (verifiedHash) *verifiedHash = 0;
+        if (failed || open)
+            return fail("invalid texture upload state");
+        if (!verifiedHash || !mips || !mipCount || mipCount > 16)
+            return fail("invalid texture upload arguments");
+        if (!validWorld(generation) || generation != textureGeneration || !textures ||
+            !textureOpen || textureSealed)
+            return fail("invalid texture upload generation or sequence");
+        if (id >= textureCount)
+            return fail("texture upload id exceeds declared count");
+        level_texture::Image image;
+        image.id = id;
+        image.width = width;
+        image.height = height;
+        image.format = static_cast<level_texture::Format>(format);
+        image.mips.assign(mips, mips + mipCount);
+        uint64_t sourceBytes = 0, sourceHash = 0;
+        if (!level_texture::inspect(image, sourceBytes, sourceHash) || !sourceBytes)
+            return fail("invalid texture upload image");
+        const uint64_t verified = textures->upload(image);
+        if (verified != sourceHash)
+            return fail("texture upload verification hash mismatch");
+        ++textureUploaded;
+        if (textureUploaded > textureCount)
+            return fail("texture upload count exceeded");
+        *verifiedHash = verified;
+        return true;
+    }
+
+    bool textureEnd(uint32_t generation)
+    {
+        if (failed || open)
+            return fail("invalid texture end state");
+        if (!validWorld(generation) || generation != textureGeneration || !textures ||
+            !textureOpen || textureSealed)
+            return fail("invalid texture end generation or sequence");
+        if (textureUploaded != textureCount)
+            return fail("incomplete texture upload sequence");
+        textures->seal();
+        // D's independent mip/readback oracle runs only after the complete
+        // upload set is sealed; it throws on any mismatch.
+        gamevk::probeMips(context.physical, context.device, context.queue, context.family, log);
+        textureSealed = true;
+        textureOpen = false;
+        if (log)
+            log("R5VK textures ready generation=%u count=%u", generation, textureCount);
+        return true;
     }
 
     bool create(HWND window, bool validation)
@@ -127,6 +227,8 @@ struct Renderer
         presenter.destroy();
         if (world) fail("unreleased world at shutdown");
         world.reset();
+        if (textures) fail("unreleased textures at shutdown");
+        retireTextures();
         const bool resourcesClean = ui->shutdown();
         ui.reset();
         context.destroy();
@@ -244,7 +346,7 @@ bool __cdecl controls() noexcept
 bool __cdecl uploadWorld(const vk_game::WorldBuffers* src) noexcept
 {
     return call<bool>([&](Renderer& state) {
-        if (state.failed || state.open || state.world || !src || src->generation <= state.lastGeneration)
+        if (state.failed || state.open || state.world || state.textures || !src || src->generation <= state.lastGeneration)
             return state.fail("invalid world upload generation or state");
         state.world = std::make_unique<gamevk::World>(state.context.physical, state.context.device, state.log, *src);
         if (state.lastGeneration)
@@ -263,7 +365,7 @@ bool __cdecl uploadWorld(const vk_game::WorldBuffers* src) noexcept
 bool __cdecl worldFrame(uint32_t generation, const float* vp, const level_view::Draw* draws, uint32_t count, int32_t capturePlay) noexcept
 {
     return call<bool>([&](Renderer& state) {
-        if (state.failed || state.open || !state.validWorld(generation))
+        if (state.failed || state.open || state.textureOpen || !state.validWorld(generation))
             return state.fail("invalid world frame generation or state");
         vkwsi::Frame frame{};
         const auto acquired = state.presenter.beginFrame(frame);
@@ -288,14 +390,38 @@ bool __cdecl unloadWorld(uint32_t generation) noexcept
             return state.fail("invalid world unload generation");
         if (vkDeviceWaitIdle(state.context.device) != VK_SUCCESS)
             return state.fail("world retirement failed");
+        // Retire the texture set only after the device is idle; it is scoped
+        // to this world generation.
+        state.retireTextures();
         state.world.reset();
         if (state.log) state.log("R5VK world unloaded generation=%u", generation);
         return true;
     });
 }
 
+// N4.1 generation-checked level texture callbacks.
+bool __cdecl textureBegin(uint32_t generation, uint32_t count, uint32_t anisotropy, float mipBias) noexcept
+{
+    return call<bool>([&](Renderer& state) {
+        return state.textureBegin(generation, count, anisotropy, mipBias);
+    });
+}
+
+bool __cdecl textureUpload(uint32_t generation, uint32_t id, uint32_t width, uint32_t height,
+    uint32_t format, const level_texture::Mip* mips, uint32_t mipCount, uint64_t* verifiedHash) noexcept
+{
+    return call<bool>([&](Renderer& state) {
+        return state.textureUpload(generation, id, width, height, format, mips, mipCount, verifiedHash);
+    });
+}
+
+bool __cdecl textureEnd(uint32_t generation) noexcept
+{
+    return call<bool>([&](Renderer& state) { return state.textureEnd(generation); });
+}
+
 constexpr vk_game::Api gameApi{vk_game::version, sizeof(vk_game::Api), create, resize, begin, texture, release, draw,
-    end, destroy, controls, uploadWorld, worldFrame, unloadWorld};
+    end, destroy, controls, uploadWorld, worldFrame, unloadWorld, textureBegin, textureUpload, textureEnd};
 }
 
 extern "C" __declspec(dllexport) const vk_game::Api* __cdecl GetVkGameApi() noexcept

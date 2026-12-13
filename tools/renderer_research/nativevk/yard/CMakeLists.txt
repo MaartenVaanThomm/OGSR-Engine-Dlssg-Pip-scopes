@@ -22,7 +22,14 @@ add_custom_command(OUTPUT "${world_spv}"
             --glslc "${game_glslc}" --validate "${game_spirv_val}" --reflect "${game_spirv_cross}"
             --vertex "${game_root}/world.vert" --fragment "${game_root}/world.frag" --out "${world_spv}"
     DEPENDS "${game_root}/ui_shaders.py" "${game_root}/world.vert" "${game_root}/world.frag" VERBATIM)
-add_library(renderer_r5_vk SHARED "${game_root}/world.cpp" "${world_spv}" yard.cpp draw.cpp "${spv}" "${game_root}/game.cpp" "${game_root}/ui.cpp" "${game_spv}")
+# N4.1 D worker: compile_mip.py receives only the output header path and
+# reads mip_probe.comp from its own directory. Amazon Ergo 1.0 (Bedrock US).
+set(mip_spv "${CMAKE_CURRENT_BINARY_DIR}/game_mip_spv.h")
+add_custom_command(OUTPUT "${mip_spv}"
+    COMMAND "${Python3_EXECUTABLE}" -B compile_mip.py "${mip_spv}"
+    WORKING_DIRECTORY "${game_root}"
+    DEPENDS "${game_root}/compile_mip.py" "${game_root}/mip_probe.comp" VERBATIM)
+add_library(renderer_r5_vk SHARED "${game_root}/world.cpp" "${world_spv}" yard.cpp draw.cpp "${spv}" "${game_root}/game.cpp" "${game_root}/ui.cpp" "${game_spv}" "${game_root}/textures.cpp" "${game_root}/mip_probe.cpp" "${mip_spv}")
 target_include_directories(renderer_r5_vk PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${yard_root}" "${engine_include}")
 target_link_libraries(renderer_r5_vk PRIVATE vkwsi vkwsi_context)
 target_compile_features(renderer_r5_vk PRIVATE cxx_std_20)

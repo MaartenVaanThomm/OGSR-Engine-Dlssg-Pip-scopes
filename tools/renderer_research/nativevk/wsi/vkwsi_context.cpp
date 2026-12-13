@@ -1,4 +1,5 @@
 // Author: Claude Sonnet 5.5 (Claude Code), 13 December 2026.
+// N4.1 optional native texture features by Amazon Ergo 1.0 (Bedrock US).
 #include "vkwsi_context.h"
 
 #include <vulkan/vk_enum_string_helper.h>
@@ -167,6 +168,17 @@ bool Context::create(const Options &o) {
   VkPhysicalDeviceProperties props{};
   vkGetPhysicalDeviceProperties(physical, &props);
   adapter = props.deviceName;
+  uint32_t queueCount = 0;
+  vkGetPhysicalDeviceQueueFamilyProperties(physical, &queueCount, nullptr);
+  std::vector<VkQueueFamilyProperties> queueProps(queueCount);
+  vkGetPhysicalDeviceQueueFamilyProperties(physical, &queueCount, queueProps.data());
+  computeQueue = family < queueCount && (queueProps[family].queueFlags & VK_QUEUE_COMPUTE_BIT) != 0;
+
+  VkPhysicalDeviceFeatures available{};
+  vkGetPhysicalDeviceFeatures(physical, &available);
+  VkPhysicalDeviceFeatures enabled{};
+  if (available.samplerAnisotropy) enabled.samplerAnisotropy = VK_TRUE;
+  if (available.textureCompressionBC) enabled.textureCompressionBC = VK_TRUE;
 
   const float prio = 1.0f;
   VkDeviceQueueCreateInfo qci{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
@@ -183,9 +195,14 @@ bool Context::create(const Options &o) {
   dci.pQueueCreateInfos = &qci;
   dci.enabledExtensionCount = 1;
   dci.ppEnabledExtensionNames = devExt;
+  dci.pEnabledFeatures = &enabled;
   vr = vkCreateDevice(physical, &dci, nullptr, &device);
   if (vr != VK_SUCCESS) return fail(std::string("vkCreateDevice: ") + string_VkResult(vr), false);
   vkGetDeviceQueue(device, family, 0, &queue);
+  // Vulkan enables supported requested core features; confirm the request
+  // against the physical-device feature set before exposing textureBegin.
+  samplerAnisotropy = enabled.samplerAnisotropy == VK_TRUE && available.samplerAnisotropy == VK_TRUE;
+  textureCompressionBC = enabled.textureCompressionBC == VK_TRUE && available.textureCompressionBC == VK_TRUE;
   log("adapter: " + adapter + " (queue family " + std::to_string(family) + ", validation " + (validationActive ? "on" : "off") + ")");
   return true;
 }
@@ -195,6 +212,9 @@ void Context::destroy() {
   if (device) vkDestroyDevice(device, nullptr);
   device = VK_NULL_HANDLE;
   queue = VK_NULL_HANDLE;
+  samplerAnisotropy = false;
+  textureCompressionBC = false;
+  computeQueue = false;
   if (messenger_ && destroyMessenger_) destroyMessenger_(instance, messenger_, nullptr);
   messenger_ = VK_NULL_HANDLE;
   if (instance) vkDestroyInstance(instance, nullptr);
