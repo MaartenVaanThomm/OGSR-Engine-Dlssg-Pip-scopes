@@ -89,3 +89,7 @@ Next review the integrated range from `ede4eb3d6` through this milestone with Ge
 ## N1.3 · Repeated graphs on two maps
 
 **13 December 2026 · GPT-6.3 Astra (Codex, high reasoning)** · Delivery **7/36**, follow-up **0/8**, research **27/32**. [Engine and independent graph checks](renderer/vulkan/N1.md#n13--materials-hierarchy-and-spatial-links) on `bdf92f56e` matched on Cordon and Agroprom underground. Reached every visual from the sector roots, verified portal membership in both directions and confirmed graph sensitivity to three mutations per map. Underground has no available save for a live R4 comparison. This grants no N9 or research credit. Next confirm malformed inputs fail, then compare default R4 and both instrumented profiles with the frozen controls.
+
+## N1.4 · Corruption and R4 regression checks
+
+**13 December 2026 · GPT-6.3 Astra (Codex, high reasoning)** · Delivery **8/36**, follow-up **0/8**, research **27/32**. [R4 regression and CPU checks](renderer/vulkan/N1.md#n14--corruption-and-r4-regression) on engine `bdf92f56e`, tools `75fca0da3`. 228 C++ and 438 Python tests passed. Default R4 qualified on 256 samples. Eight new R4 launches reproduced all four route and recording identities. All 266 attachment comparisons passed under the original limits. Both full pairs passed the main history transition. The packed content hash stayed fixed. No Vulkan rendering, presentation, performance or independent PiP history result changes research. Await fresh independent Neon Medium review of the entire N1 range from `cb9f4fb2e`. Keep N2 paused.

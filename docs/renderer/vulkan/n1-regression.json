@@ -1,0 +1,198 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "engine": "bdf92f56ed5e9d6d6238b2aad9dbb560d1e99a53",
+  "engine_exe_sha256": "bbf72a57d3378faea65aada3c9814ef7bfb9c04c02bd52f1cda1260306889a01",
+  "content_before_and_after_sha256": "7abc9df4097de5913b9ce77086f4e9f0c4226b96d9eb7df14a3490d47dc50b72",
+  "unchanged_limits": "n0-freeze-2.json",
+  "no_probe_markers": true,
+  "static": {
+    "run": "n1-smoke",
+    "log_sha256": "e403eb949e7a6be64ff1ef93806f6169f2c17d9e79a0092ca62d69b733648bb4",
+    "profile": "full",
+    "offset": 0,
+    "profile_sha256": "e8254422d22c9e4dbce57d140adab57731d4725144679f35b2c82f82ac1119fe",
+    "restored": true,
+    "session_unchanged": true,
+    "exit": 0,
+    "qualified": true,
+    "samples": 256,
+    "bench_sha256": "b9283211b7e3c67db0a9b741f173fca20c109813ef446bcf5713ce57b392255b"
+  },
+  "cpu_tests": {
+    "msvc": 228,
+    "catalog": 60,
+    "n0_validators": 371,
+    "pair": 4,
+    "publisher": 3
+  },
+  "pairs": {
+    "pa1-pb1": {
+      "runs": [
+        {
+          "run": "pa1",
+          "log_sha256": "a2d463a5c9a9612154d186ba0650a89401f0cdd56848eb4e3db1b3c51703ca4a",
+          "profile": "preview",
+          "offset": 200,
+          "profile_sha256": "e8a548a945e5f6a77527d30d0bd0242449ba14f97a3d66279ddc0ad3fe5c9c73",
+          "restored": true,
+          "session_unchanged": true,
+          "exit": 0,
+          "selection_matches": "n1-geometry.json#main-only",
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "manifest_sha256": "68314cb902f1efe93ae7701da70b97b16ad97b8996fb50fa791ca226059fd253"
+        },
+        {
+          "run": "pb1",
+          "log_sha256": "98711464370addf70df83727c17d1b112ed05bf5cd6b40a03f53d1c636d7f920",
+          "profile": "preview",
+          "offset": 200,
+          "profile_sha256": "e8a548a945e5f6a77527d30d0bd0242449ba14f97a3d66279ddc0ad3fe5c9c73",
+          "restored": true,
+          "session_unchanged": true,
+          "exit": 0,
+          "selection_matches": "n1-geometry.json#main-only",
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "manifest_sha256": "445324e05616e6322b9638846a3de5a190602c93926dd7a921c80048b551e192"
+        }
+      ],
+      "n0_route_and_identity_control": "pa-pb",
+      "ordered_issue_sha256": "f82554b2dacced9fd3f4c7a1a85820712d6fbd11bf143994f4739c2d832935e8",
+      "snapshot_sha256": "254984602b4cc97499108637511169da8e8a1af43f14e2a10fe78723c614fdeb",
+      "attachment_report_sha256": "f644a96c742eebb36cbe25ee56a0b199ae59a7cfabd7ce2bd219b39b1671f346",
+      "status": "gate_passed",
+      "failures": 0,
+      "warnings": 0,
+      "targets": 55,
+      "raw_identical": 45,
+      "pip_targets": 0,
+      "pip_raw_identical": 0,
+      "main_history_transition_250_251": "AA off"
+    },
+    "pc1-pd1": {
+      "runs": [
+        {
+          "run": "pc1",
+          "log_sha256": "eba527ca53e1fb31e2be7918fda3802da48b5448127b4ce008b17938aadd88c0",
+          "profile": "preview",
+          "offset": 201,
+          "profile_sha256": "e8a548a945e5f6a77527d30d0bd0242449ba14f97a3d66279ddc0ad3fe5c9c73",
+          "restored": true,
+          "session_unchanged": true,
+          "exit": 0,
+          "selection_matches": "n1-geometry.json#main-only",
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "manifest_sha256": "bc7b8f067187930e0a0d89243f3ae9875e9ed35d507caa2e9e7b2cc29270d02b"
+        },
+        {
+          "run": "pd1",
+          "log_sha256": "c708309e21c6f4731466b3275cf9d17cb45e995eb537dbae26790b9d56d2cc86",
+          "profile": "preview",
+          "offset": 201,
+          "profile_sha256": "e8a548a945e5f6a77527d30d0bd0242449ba14f97a3d66279ddc0ad3fe5c9c73",
+          "restored": true,
+          "session_unchanged": true,
+          "exit": 0,
+          "selection_matches": "n1-geometry.json#main-only",
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "manifest_sha256": "5d6240ea695a0866878aedf5cf9530d4ef5daa14d37b8e602d7b017a9ad18a87"
+        }
+      ],
+      "n0_route_and_identity_control": "pi-pj",
+      "ordered_issue_sha256": "ff333ed0a7a635dc9cceba16881955ea78885070899ea6b1ef94b6ec0dae24ae",
+      "snapshot_sha256": "8f29d37442e929f0aae583f156fb5e250624ea21d29c9bb070329a2a7a26520d",
+      "attachment_report_sha256": "f6baba184b0e8928fcd271895470a83cbd0f17a94c15f9bba4536173a7de06c3",
+      "status": "gate_passed",
+      "failures": 0,
+      "warnings": 0,
+      "targets": 55,
+      "raw_identical": 38,
+      "pip_targets": 0,
+      "pip_raw_identical": 0,
+      "main_history_transition_250_251": "AA off"
+    },
+    "fa1-fb1": {
+      "runs": [
+        {
+          "run": "fa1",
+          "log_sha256": "5d6345b05745dbdedf22fcb88a9d7630a7e5d4ed210627b4ae7cfa77fd3d6db4",
+          "profile": "full",
+          "offset": 200,
+          "profile_sha256": "e8254422d22c9e4dbce57d140adab57731d4725144679f35b2c82f82ac1119fe",
+          "restored": true,
+          "session_unchanged": true,
+          "exit": 0,
+          "selection_matches": "n1-geometry.json#full",
+          "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+          "manifest_sha256": "715662f8f3856ad8f98b3ad1692129d05a642fbf01f8ed0bfa5f9756b3189d50"
+        },
+        {
+          "run": "fb1",
+          "log_sha256": "1d1b19f3b335fb4bd08c820d36aa62f310927a61353886976ca1952160f80324",
+          "profile": "full",
+          "offset": 200,
+          "profile_sha256": "e8254422d22c9e4dbce57d140adab57731d4725144679f35b2c82f82ac1119fe",
+          "restored": true,
+          "session_unchanged": true,
+          "exit": 0,
+          "selection_matches": "n1-geometry.json#full",
+          "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+          "manifest_sha256": "fd3828d1a6e4d4d424ead8e0eca620678351cbbda94d2d900723d0dc19124b12"
+        }
+      ],
+      "n0_route_and_identity_control": "fa-fb",
+      "ordered_issue_sha256": "fcedeca100e1d126d7e9332466cd44cd5104c75319b13bce3ad6683b5b867ac3",
+      "snapshot_sha256": "565004928e3adac80cf03ff36a7866f6b9802e68bccb309ea7fb653b7a338ad0",
+      "attachment_report_sha256": "669986a25ea774004dc127a9e4fc0d5181bf8eb8ba9e7f60d0fa32c9c5d54835",
+      "status": "gate_passed",
+      "failures": 0,
+      "warnings": 0,
+      "targets": 78,
+      "raw_identical": 56,
+      "pip_targets": 8,
+      "pip_raw_identical": 8,
+      "main_history_transition_250_251": "pass"
+    },
+    "fc1-fd1": {
+      "runs": [
+        {
+          "run": "fc1",
+          "log_sha256": "10a1659eae3d725d27fbdb985d51986bdfba70207474ea77762e0ad33c856f98",
+          "profile": "full",
+          "offset": 201,
+          "profile_sha256": "e8254422d22c9e4dbce57d140adab57731d4725144679f35b2c82f82ac1119fe",
+          "restored": true,
+          "session_unchanged": true,
+          "exit": 0,
+          "selection_matches": "n1-geometry.json#full",
+          "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+          "manifest_sha256": "4baffbc8cbbd47999c53ceb33492c8b9501f2bca5546a7021d51791d5873a093"
+        },
+        {
+          "run": "fd1",
+          "log_sha256": "bfe9b69089547b2f8765993879a7ff29cd99e91210df8a4ea88ad1f5748018c6",
+          "profile": "full",
+          "offset": 201,
+          "profile_sha256": "e8254422d22c9e4dbce57d140adab57731d4725144679f35b2c82f82ac1119fe",
+          "restored": true,
+          "session_unchanged": true,
+          "exit": 0,
+          "selection_matches": "n1-geometry.json#full",
+          "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+          "manifest_sha256": "097dc4188ecf029f05bb7c2944c4366cc408d148f4d579a05eb3978120e35f76"
+        }
+      ],
+      "n0_route_and_identity_control": "fc-fd",
+      "ordered_issue_sha256": "31302b4fe7d1ab1c5f06063f90dc5d13fc93b7a77c21f8993fbd77892fe3ab96",
+      "snapshot_sha256": "39cb6c307c9321600dc67c564af2083c1ddb69eae9b86c65e4f36f4933cc1eec",
+      "attachment_report_sha256": "0e543d674fd16ebe0544928acee4efe34eadb933a7405afee4d68be0eed652f7",
+      "status": "gate_passed",
+      "failures": 0,
+      "warnings": 0,
+      "targets": 78,
+      "raw_identical": 56,
+      "pip_targets": 8,
+      "pip_raw_identical": 8,
+      "main_history_transition_250_251": "pass"
+    }
+  }
+}

@@ -52,3 +52,5 @@ For each phase add a linked chapter with the ownership changes, invariants, evid
 **N1.2 · Source agreement.** The [geometry audit](N1.md#n12--source-and-r4-selection-agreement) checks a recorded R4 selection against the source buffer, declaration and progressive window. Keep dynamic, structural and unassigned records separate. Vulkan will need to choose its own visible set and order in N3.
 
 **N1.3 · Spatial identity.** [Two independent loads per map](N1.md#n13--materials-hierarchy-and-spatial-links) bind the graph to sector roots and ordered links. A static graph gives N3 traversal inputs. Confirm camera sectors and per-view portal traversal with the live actor before claiming visibility.
+
+**N1.4 · Regression boundary.** [Control results](N1.md#n14--corruption-and-r4-regression) distinguish strict source and ordered record identity from measured image repeatability within pairs. A second set of R4 launches reproduced the N0 control with the new executable. The opt-in CPU diagnostic is absent from the default path. No R4 loader, rendering or temporal behavior needed to change.

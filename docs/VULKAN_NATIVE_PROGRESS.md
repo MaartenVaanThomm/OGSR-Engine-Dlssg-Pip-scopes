@@ -6,9 +6,9 @@
 
 ![Native Vulkan Cordon delivery and follow-up checks by phase](renderer/vulkan/native-progress.svg)
 
-**Next up · Phase N1** — Verify corrupt-input rejection and repeat R4 controls on the new engine.
+**Next up · Phase N1** — Await independent Gemini 4 Neon Medium review of all four N1 milestones.
 
-Two loads each of Cordon and Agroprom underground matched on shaders, visual hierarchies, sectors and portals. The underground result covers CPU decoding only.
+The integrated reader passed the CPU checks. Default R4 loaded the save, and four new pairs reproduced the frozen controls. Native Vulkan startup remains open.
 
 [Native handoff](VULKAN_NATIVE_HANDOFF.md) · [Checkpoints](VULKAN_NATIVE_CHECKPOINT.md) · [Phase reviews](VULKAN_REAL_LEVELS_PLAN.md#milestones-and-phase-reviews) · [Acceptance criteria](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) · [Research handoff](VULKAN_HANDOFF.md) · [Escape pass inventory](renderer/vulkan/SCENE.md) · [Known gaps](renderer/vulkan/AUDIT.md)
 
@@ -36,7 +36,7 @@ Separate [level decoding](VULKAN_REAL_LEVELS_PLAN.md#1-capture-the-cpu-inputs-be
 - [x] Read packed Cordon assets through the engine filesystem without creating a graphics device. [Two loads and rejection control](renderer/vulkan/n1-inputs.json)
 - [x] Reconcile vertex formats, index ranges, alternate meshes and progressive LODs with R4. [Geometry and selection checks](renderer/vulkan/n1-geometry.json)
 - [x] Match material lists, visual hierarchies, sector roots and portal links across repeated loads. [Two-map graph evidence](renderer/vulkan/n1-graphs.json)
-- [ ] Reject invalid ranges and broken references in CPU tests. Confirm that R4 still reproduces its control.
+- [x] Reject invalid ranges and broken references in CPU tests. Confirm that R4 still reproduces its control. [Regression evidence](renderer/vulkan/n1-regression.json)
 
 ### N2 · Native startup
 
