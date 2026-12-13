@@ -1,19 +1,38 @@
 #pragma once
-// N4 M1 level texture loader, R4 side. Included from R4 translation units after
-// stdafx.h / r4.h. Reads the level shader table texture lists already collected
-// in level_catalog::instance(), resolves every referenced DDS through the
-// engine FS ($level$, $game_saves$, $game_textures$) and decodes it with the
-// same DirectXTex call as CRender::texture_load, fills the shared
+// N4 M1/M2 level texture loader, R4 side. Included from R4 translation units
+// after stdafx.h / r4.h. Reads the level shader table texture lists already
+// collected in level_catalog::instance(), resolves every referenced DDS through
+// the engine FS ($level$, $game_saves$, $game_textures$) and decodes it with
+// the same DirectXTex call as CRender::texture_load, fills the shared
 // level_texture::instance() catalog and logs LEVELTEX lines. In native runs the
 // decoded images are uploaded through r5::texture* with readback verification.
 // Texture failures never FATAL: the first failure emits one named LEVELTEX
 // error and stops the load.
+// N4 M2 adds the static surface mode, gated by the exact case-sensitive argv
+// -level_surface on top of an enabled M1 -level_materials pairing: every
+// non-reserved shader id gets a level_surface binding (Base/Terrain/Cutout/
+// Diagnostic) from the real shaders.ltx section of its family, opened through
+// the same fsgame::game_data FS lookup as CResourceManager::OnDeviceCreate.
+// Terrain detail slots (r2_r/g/b/a) and the cutout alpha_ref come from that
+// section; the terrain scale is the textures description scale of the base as
+// in CTexture::Preload. Extra image names (terrain mask and detail channels)
+// are appended after the original inventory, deduped first use by shader id
+// then slot, and decoded/uploaded by the same LEVELTEX loop. In the R4
+// live_control surface variant the decoded images go to the control texture
+// factory (r4surface, r4_surface_textures.h, owned by the control adapter);
+// native keeps the existing r5 API for all images. After LEVELTEX ready the
+// loader marks level_surface::instance() ready and logs one LEVELMAT bind
+// marker per shader id in order; on level unload all surface catalog state is
+// cleared. Any surface error stops the load with LEVELTEX error, never a
+// silent fallback to the texture-only or N3 modes.
 // Author: GLM-5.3-flash (T3 Code)
 
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <cwchar>
+#include <cmath>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -22,8 +41,12 @@
 #include <shellapi.h>
 
 #include "../../Include/level_catalog.h"
+#include "../../Include/level_surface.h"
 #include "../../Include/level_texture.h"
+#include "../xrRender/ResourceManager.h"
+#include "../xrRender/dxRenderDeviceRender.h"
 #include "../xrRenderDX10/r5_texture_upload.h"
+#include "r4_surface_textures.h"
 
 extern ENGINE_API bool g_r5_native;
 extern ENGINE_API int g_current_renderer;
@@ -32,13 +55,20 @@ namespace level_texture_loader {
 
 struct State {
     bool parsed = false;
-    bool enabled = false; // exact -level_materials mode pairing seen
-    bool native = false;  // -r5_native -level_live variant
+    bool enabled = false;   // exact -level_materials mode pairing seen
+    bool native = false;    // -r5_native -level_live variant
+    bool surface = false;   // exact -level_surface seen; M2 needs it on top of enabled
 };
 
 inline State& state() {
     static State s;
     return s;
+}
+
+// M2 surface mode: -level_surface plus an enabled M1 pairing.
+inline bool surfaceActive() {
+    const State& s = state();
+    return s.enabled && s.surface;
 }
 
 inline void initOnce() {
@@ -51,7 +81,7 @@ inline void initOnce() {
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (!argv)
         return;
-    bool materials = false, live = false, control = false, catalog = false;
+    bool materials = false, live = false, control = false, catalog = false, surface = false;
     for (int i = 1; i < argc; ++i) {
         if (std::wcscmp(argv[i], L"-level_materials") == 0)
             materials = true;
@@ -61,6 +91,8 @@ inline void initOnce() {
             control = true;
         else if (std::wcscmp(argv[i], L"-level_catalog") == 0)
             catalog = true;
+        else if (std::wcscmp(argv[i], L"-level_surface") == 0)
+            surface = true;
     }
     LocalFree(argv);
 
@@ -72,6 +104,7 @@ inline void initOnce() {
     } else if (!g_r5_native && g_current_renderer != 5 && control && catalog && !live) {
         s.enabled = true;
     }
+    s.surface = surface;
 }
 
 // ASCII case fold; backslashes stay. The FS search appends ".dds", so a
@@ -86,6 +119,186 @@ inline std::string normalizeTextureName(const char* begin, const char* end) {
     if (name.size() >= 4 && name.compare(name.size() - 4, 4, ".dds") == 0)
         name.resize(name.size() - 4);
     return name;
+}
+
+inline std::string normalizeTextureName(const char* text) {
+    return normalizeTextureName(text, text + std::strlen(text));
+}
+
+inline std::string toLowerAscii(const std::string& in) {
+    std::string out;
+    out.reserve(in.size());
+    for (const char c : in)
+        out.push_back(c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c);
+    return out;
+}
+
+// First texture of a shader table entry in original case, extension stripped
+// like CRender::fix_texture_name; the textures description scale keys keep the
+// original spelling (CTexture::Preload passes cName unchanged).
+inline std::string baseTextureOriginal(const std::string& full) {
+    const size_t slash = full.find('/');
+    const size_t start = slash == std::string::npos ? 0 : slash + 1;
+    size_t end = full.find(',', start);
+    if (end == std::string::npos)
+        end = full.size();
+    std::string name = full.substr(start, end - start);
+    const size_t dot = name.find_last_of('.');
+    if (dot != std::string::npos) {
+        const std::string ext = toLowerAscii(name.substr(dot));
+        if (ext == ".tga" || ext == ".dds" || ext == ".bmp" || ext == ".ogm")
+            name.resize(dot);
+    }
+    return name;
+}
+
+// Builds the level_surface bindings for every shader id from the real
+// shaders.ltx section of the shader family, opened through the same
+// fsgame::game_data FS lookup as CResourceManager::OnDeviceCreate (CInifile
+// lowercases section names on load, so family queries are folded; line keys
+// are matched exactly as spelled in the file). Terrain families
+// levels\l01_escape_*: image 0 is the base from the shader table texture list,
+// image 1 '<base>_mask', images 2..5 the section's r2_r/g/b/a channels, scale
+// is the textures description scale of the base exactly as CTexture::Preload
+// reads it. Cutout families (def_shaders\def_aref_noblend, flora\leaf_wave):
+// alphaRef from the section's alpha_ref over 255, or the documented 0.5
+// fallback of this reduced profile when the section defines none. All other
+// families render Diagnostic; plain base shaders only carry the base image.
+// Extra image names are appended after the original inventory names, deduped
+// first use by shader id then slot, so the LEVELTEX loop below decodes and
+// uploads them too. Returns false after one LEVELTEX error; the caller stops
+// the whole load, keeping level_surface not ready.
+inline bool buildSurfaceBindings(const std::vector<std::string>& shaders) {
+    level_surface::Catalog& surf = level_surface::instance();
+    surf.ready = false;
+    surf.materials.clear();
+
+    string_path path{};
+    if (!FS.exist(path, fsgame::game_data, "shaders.ltx")) {
+        Msg("LEVELTEX error shaders_ltx_missing");
+        return false;
+    }
+    const CInifile ini(path);
+
+    level_texture::Catalog& tex = level_texture::instance();
+    std::unordered_map<std::string, uint32_t> nameToId;
+    nameToId.reserve(tex.names.size());
+    for (uint32_t id = 0; id < tex.names.size(); ++id)
+        nameToId.emplace(tex.names[id], id);
+    // Extras append after the original inventory; dedup is first use by shader
+    // id then slot because the loop below runs in exactly that order.
+    const auto imageId = [&](const std::string& name, uint32_t& out) {
+        const auto found = nameToId.find(name);
+        if (found != nameToId.end()) {
+            out = found->second;
+            return;
+        }
+        out = static_cast<uint32_t>(tex.names.size());
+        tex.names.push_back(name);
+        nameToId.emplace(name, out);
+    };
+
+    surf.materials.assign(shaders.size(), level_surface::Binding{});
+    // Reserved shader 0 never gets a real binding: its image slots stay an
+    // invalid id so resolve() rejects any attempt loudly instead of drawing a
+    // fabricated material.
+    constexpr uint32_t unbound = 0xFFFFFFFFu;
+    for (uint32_t slot = 0; slot < 6; ++slot)
+        surf.materials[0].images[slot] = unbound;
+
+    for (uint32_t shaderId = 1; shaderId < shaders.size(); ++shaderId) {
+        const level_texture::Material& material = tex.materials[shaderId];
+        if (material.textures.empty()) {
+            Msg("LEVELTEX error bad_material shader=%u", shaderId);
+            return false;
+        }
+        const uint32_t base = material.textures[0];
+        const std::string family = toLowerAscii(material.family);
+
+        level_surface::Binding binding{};
+        binding.images[0] = base;
+        if (family == "default" || family == "def_shaders\\def_vertex")
+            binding.kind = level_surface::Kind::Base;
+        else if (family.rfind("levels\\l01_escape_", 0) == 0)
+            binding.kind = level_surface::Kind::Terrain;
+        else if (family == "def_shaders\\def_aref_noblend" || family == "flora\\leaf_wave")
+            binding.kind = level_surface::Kind::Cutout;
+
+        if (binding.kind == level_surface::Kind::Terrain) {
+            const char* section = family.c_str();
+            if (!ini.section_exist(section)) {
+                Msg("LEVELTEX error shader_section_missing shader=%u family=%s", shaderId,
+                    material.family.c_str());
+                return false;
+            }
+            // Same call as CTexture::Preload (dx10SH_Texture.cpp) for the base.
+            const float scale =
+                DEV->m_textures_description.GetScale(shared_str(baseTextureOriginal(shaders[shaderId]).c_str()));
+            if (!std::isfinite(scale) || scale <= 0.f) {
+                Msg("LEVELTEX error bad_scale shader=%u scale=%.9g", shaderId, scale);
+                return false;
+            }
+            binding.scale = scale;
+
+            std::string mask = tex.names[base];
+            mask += "_mask";
+            uint32_t maskId = 0;
+            imageId(mask, maskId);
+            binding.images[1] = maskId;
+            static const char* const detailKeys[4] = {"r2_r", "r2_g", "r2_b", "r2_a"};
+            for (uint32_t channel = 0; channel < 4; ++channel) {
+                if (!ini.line_exist(section, detailKeys[channel])) {
+                    Msg("LEVELTEX error shader_key_missing shader=%u key=%s", shaderId,
+                        detailKeys[channel]);
+                    return false;
+                }
+                const std::string name = normalizeTextureName(ini.r_string(section, detailKeys[channel]));
+                if (name.empty()) {
+                    Msg("LEVELTEX error shader_key_missing shader=%u key=%s", shaderId,
+                        detailKeys[channel]);
+                    return false;
+                }
+                uint32_t detailId = 0;
+                imageId(name, detailId);
+                binding.images[2 + channel] = detailId;
+            }
+        } else {
+            for (uint32_t slot = 1; slot < 6; ++slot)
+                binding.images[slot] = base;
+            binding.scale = 1.f;
+            if (binding.kind == level_surface::Kind::Cutout) {
+                // Reduced profile fallback: no alpha_ref in the section.
+                binding.alphaRef = 0.5f;
+                if (ini.section_exist(family.c_str()) && ini.line_exist(family.c_str(), "alpha_ref")) {
+                    const char* value = ini.r_string(family.c_str(), "alpha_ref");
+                    char* end = nullptr;
+                    const long ref = std::strtol(value, &end, 10);
+                    if (end == value || ref < 0 || ref > 255) {
+                        Msg("LEVELTEX error bad_alpha_ref shader=%u value=%s", shaderId, value);
+                        return false;
+                    }
+                    binding.alphaRef = static_cast<float>(ref) / 255.f;
+                }
+            }
+        }
+        surf.materials[shaderId] = binding;
+    }
+
+    // Belt and braces: every non-reserved binding must reference decoded
+    // images only and carry finite, in-range values; resolve() re-checks at
+    // draw time.
+    for (uint32_t shaderId = 1; shaderId < shaders.size(); ++shaderId) {
+        const level_surface::Binding& b = surf.materials[shaderId];
+        bool ok = std::isfinite(b.scale) && b.scale > 0.f && std::isfinite(b.alphaRef) && b.alphaRef >= 0.f &&
+            b.alphaRef <= 1.f;
+        for (const uint32_t id : b.images)
+            ok = ok && id < tex.names.size();
+        if (!ok) {
+            Msg("LEVELTEX error bad_binding shader=%u", shaderId);
+            return false;
+        }
+    }
+    return true;
 }
 
 // Decoded DXGI format onto the portable enum; anything outside the contract is
@@ -198,6 +411,11 @@ inline void load() {
         cat.materials.push_back(std::move(material));
     }
 
+    // M2 surface bindings extend the catalog with the per-shader material data
+    // and the extra terrain image names; extras ride the same LEVELTEX loop.
+    if (s.enabled && s.surface && !buildSurfaceBindings(shaders))
+        return;
+
     // smp_base: fixed wrap xyz aniso min/mag/mip, driven by the console filter
     // parameters like dx10SamplerStateCache.
     level_texture::Sampler sampler{};
@@ -213,8 +431,15 @@ inline void load() {
         sampler.anisotropy,
         sampler.mipBias);
 
-    if (s.native && !cat.names.empty() &&
-        !r5::textureBegin(static_cast<uint32_t>(cat.names.size()), sampler)) {
+    if (s.native && !cat.names.empty() && !r5::textureBegin(static_cast<uint32_t>(cat.names.size()), sampler)) {
+        fail("begin_failed", "");
+        return;
+    }
+    // R4 live_control surface variant: the control texture factory owns
+    // independent D3D11 textures created from the decoded images below. Native
+    // keeps the existing r5 API for every image, control texture-only keeps no
+    // upload at all.
+    if (!s.native && surfaceActive() && !r4surface::begin(static_cast<uint32_t>(cat.names.size()), sampler)) {
         fail("begin_failed", "");
         return;
     }
@@ -301,6 +526,14 @@ inline void load() {
                 break;
             }
             level_catalog::Fnv1a64::formatHex(verifiedHash, verifiedHex, sizeof(verifiedHex));
+        } else if (surfaceActive()) {
+            // Control surface: same decode loop, independent control textures
+            // built from the decoded mips by the control texture factory.
+            if (!r4surface::upload(image)) {
+                FS.r_close(file);
+                fail("upload_failed", "name=" + name);
+                break;
+            }
         }
 
         Msg("LEVELTEX image %u %s %s %u %u %u %llu %s %s", id, name.c_str(),
@@ -322,15 +555,34 @@ inline void load() {
     cat.ready = true;
     Msg("LEVELTEX ready %u %llu %llu", static_cast<uint32_t>(cat.names.size()),
         static_cast<unsigned long long>(totalMips), static_cast<unsigned long long>(totalBytes));
+
+    // Surface mode goes live only after every image (original inventory plus
+    // extras) decoded and uploaded cleanly; then one marker per shader id in
+    // order documents the bindings the adapters resolve against.
+    if (surfaceActive()) {
+        level_surface::instance().ready = true;
+        for (uint32_t shaderId = 1; shaderId < level_surface::instance().materials.size(); ++shaderId) {
+            const level_surface::Binding& b = level_surface::instance().materials[shaderId];
+            Msg("LEVELMAT bind %u %u %u %u %u %u %u %u %.9g %.9g", shaderId,
+                static_cast<uint32_t>(b.kind), b.images[0], b.images[1], b.images[2], b.images[3],
+                b.images[4], b.images[5], b.scale, b.alphaRef);
+        }
+    }
 }
 
 // Called from CRender::level_Unload after the LEVELCAT unload block (and after
 // r5::levelUnload freed the native textures).
 inline void unload() {
+    const State& s = state();
+    if (surfaceActive() && !s.native)
+        r4surface::reset();
     auto& cat = level_texture::instance();
     if (cat.ready)
         Msg("LEVELTEX unload %u", static_cast<uint32_t>(cat.names.size()));
     cat = level_texture::Catalog{};
+    // All surface catalog state is level-lifetime too and must not survive the
+    // unload in any mode.
+    level_surface::instance() = level_surface::Catalog{};
 }
 
 } // namespace level_texture_loader
