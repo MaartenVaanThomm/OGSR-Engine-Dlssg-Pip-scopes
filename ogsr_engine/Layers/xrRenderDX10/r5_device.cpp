@@ -22,6 +22,7 @@
 #include "r5_scene.h"
 
 #include <windows.h>
+#include <limits>
 #include <vector>
 
 #include <d3d11on12.h>
@@ -78,9 +79,37 @@ struct State
     native::Draw draw;
     bool nativeActive = false;
     LevelPathCounters levelPath{};
+    // N5 level-life evidence (M2/M3): device-wide generation counter, the
+    // per-generation arena high-water, the most recent measured unload/drain
+    // fence plus the actual completed value at that wait, and the first
+    // buffer handle captured before unload for the stale-rejection proof at
+    // the next successful levelEnd. The explicit bool keeps the captured
+    // handle's validity independent of registry state across the unload.
+    unsigned long long lifeGen = 0;
+    unsigned long long lifeArenaBytes = 0;
+    unsigned long long lifeArenaDesc = 0;
+    unsigned long long lifeFence = 0;
+    unsigned long long lifeCompleted = 0;
+    unsigned long long lifeStale = 0;
+    native::Handle lifePrevHandle{};
+    bool lifePrevValid = false;
 };
 
 State g;
+
+// A fresh device starts a fresh level-life history (first levelBegin is
+// generation 1). Called from both create paths at commit time.
+void resetLevelLife()
+{
+    g.lifeGen = 0;
+    g.lifeArenaBytes = 0;
+    g.lifeArenaDesc = 0;
+    g.lifeFence = 0;
+    g.lifeCompleted = 0;
+    g.lifeStale = 0;
+    g.lifePrevHandle = {};
+    g.lifePrevValid = false;
+}
 
 // Defined below; createCore runs before them.
 HRESULT EnableDebugLayer();
@@ -331,6 +360,7 @@ HRESULT create(IDXGIAdapter* adapter, unsigned flags, ID3D11Device** device11,
     g.list = legacy.list;
     g.debug = wantDebug;
     g.levelPath = {};
+    resetLevelLife();
 
     *device11 = legacy.device11.Detach();
     *immediateContext = legacy.immediateContext.Detach();
@@ -439,6 +469,7 @@ HRESULT createNativeHybrid(IDXGIAdapter* adapter, unsigned flags, ID3D11Device**
     g.debug = wantDebug;
     g.nativeActive = true;
     g.levelPath = {};
+    resetLevelLife();
 
     *device11 = legacy.device11.Detach();
     *immediateContext = legacy.immediateContext.Detach();
@@ -465,7 +496,15 @@ bool levelBegin()
 {
     if (!g.nativeActive || !g.device12 || !g.directQueue || !g.fence || !g.fenceEvent)
         return false;
-    return SUCCEEDED(g.level.begin(g.device12.Get()));
+    // Fail closed at the counter ceiling instead of wrapping to zero.
+    if (g.lifeGen == (std::numeric_limits<unsigned long long>::max)())
+        return false;
+    if (FAILED(g.level.begin(g.device12.Get())))
+        return false;
+    ++g.lifeGen;
+    g.lifeArenaBytes = 0;
+    g.lifeArenaDesc = 0;
+    return true;
 }
 
 bool levelBuffer(bool alternate, bool indices, std::uint32_t id,
@@ -482,7 +521,21 @@ bool levelEnd()
 {
     if (!g.nativeActive)
         return false;
-    return SUCCEEDED(g.level.end());
+    if (FAILED(g.level.end()))
+        return false;
+    if (g.lifePrevValid)
+    {
+        // Prove the captured pre-unload handle stays rejected while its
+        // replacement resolves; a reused stale identity fails the load.
+        if (!g.level.rejectsOld(g.lifePrevHandle))
+            return false;
+        g.lifeStale = 1;
+        g.lifePrevHandle = {};
+        g.lifePrevValid = false;
+    }
+    else
+        g.lifeStale = 0; // first generation: nothing to reject
+    return true;
 }
 
 bool textureBegin(uint32_t count, const level_texture::Sampler& sampler)
@@ -526,15 +579,42 @@ bool levelUnload()
     hr = WaitForValue(g.fence.Get(), value, g.fenceEvent);
     if (FAILED(hr))
         return false;
+    // N5: the actual unload signal just waited, and the actual completed
+    // value observed at that wait.
+    g.lifeFence = g.fenceNext - 1;
+    g.lifeCompleted = g.fence->GetCompletedValue();
     hr = g.levelDraw.drain(g.fence->GetCompletedValue());
     if (FAILED(hr))
         return false;
     hr = g.levelLive.drain(g.fence->GetCompletedValue());
     if (FAILED(hr))
         return false;
+    // N5: capture the first live buffer handle before the registries clear
+    // so the next successful levelEnd can prove the old identity rejected.
+    // Generation zero is never issued, so it marks "no previous handle".
+    g.lifePrevHandle = g.level.firstHandle();
+    g.lifePrevValid = g.lifePrevHandle.generation != 0;
     const HRESULT textureHr = g.levelTextures.unloadIdle();
     const HRESULT geometryHr = g.level.unloadIdle();
     return SUCCEEDED(textureHr) && SUCCEEDED(geometryHr);
+}
+
+LevelLife levelLife()
+{
+    LevelLife life{};
+    life.gen = g.lifeGen;
+    life.buffers = g.level.bufferCount();
+    life.geoBytes = g.level.geometryBytes();
+    life.textures = g.levelTextures.textureCount();
+    life.texBytes = g.levelTextures.bytes();
+    life.heaps = g.levelTextures.heapCount();
+    life.targets = g.levelLive.targetCount();
+    life.fence = g.lifeFence;
+    life.completed = g.lifeCompleted;
+    life.arenaBytes = g.lifeArenaBytes;
+    life.arenaDesc = g.lifeArenaDesc;
+    life.stale = g.lifeStale;
+    return life;
 }
 
 bool enqueueLevelView(const level_view::View& view, const LevelDrawOptions& options)
@@ -828,6 +908,18 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
                 abandon();
                 return hr;
             }
+            // N5: per-generation arena high-water, sampled after all
+            // recording and before any commit, live path only. The cursors
+            // never rewind between here and commit.
+            if (native::FrameArena* arena = g.probe.arenaFor(nativeSlot))
+            {
+                const UINT64 usedBytes = arena->usedBytes();
+                const UINT64 usedDescriptors = arena->usedDescriptors();
+                if (usedBytes > g.lifeArenaBytes)
+                    g.lifeArenaBytes = usedBytes;
+                if (usedDescriptors > g.lifeArenaDesc)
+                    g.lifeArenaDesc = usedDescriptors;
+            }
         }
     }
 
@@ -1044,6 +1136,10 @@ HRESULT drain()
     if (FAILED(hr))
         return hr;
     ++g.fenceNext;
+    // N5: the actual drain signal just waited (resize/shutdown included),
+    // and the actual completed value observed at that wait.
+    g.lifeFence = g.fenceNext - 1;
+    g.lifeCompleted = g.fence->GetCompletedValue();
 
     // Drain before teardown/resize: verify every pending native proof while
     // the queue is known idle. The count is cumulative, so resize keeps it.
