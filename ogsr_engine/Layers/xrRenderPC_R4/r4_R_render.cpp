@@ -2,6 +2,7 @@
 #include "r4_draw_capture.h"
 #include "level_view_bridge.h"
 #include "level_live_bridge.h"
+#include "level_opaque_control.h"
 #include "level_rigid_bridge.h"
 #include "r4_rigid_issue.h" // N6 M1 independent R4 issue observer hooks
 #include "../xrRenderDX10/level_live_mode.h"
@@ -279,6 +280,10 @@ void CRender::main_pass_dynamic(R_dsgraph_structure& dsgraph, bool fill_lights)
 void CRender::Render()
 {
     const bool liveStatic = r5::liveStaticMode();
+    // N6 M1 opaque control (diagnostic only): exact-flag R4 path that issues
+    // the real priority-0 opaque work and returns before light_waiter.wait().
+    // Render-time gate: reports a misconfigured request loudly, once.
+    const bool opaqueControl = level_opaque_control::checkRender();
     if (!liveStatic)
         r4draw::begin(Device.dwFrame, m_bRenderingPipScope);
     const r4pass::ViewGuard passView(m_bRenderingPipScope); // -r4_pass_inventory view tag; restored on every return
@@ -441,6 +446,10 @@ void CRender::Render()
             r_main.wait_static();
 
             r_main.calculate_dynamic();
+            // Opaque control settles the dynamic list BEFORE the static graph
+            // (native live order); the full control waits after it instead.
+            if (opaqueControl)
+                r_main.wait_dynamic();
 
             Target->phase_scene_begin(cmd_list);
             const bool twin = r4attach::twinEnabled(Device.dwFrame);
@@ -470,7 +479,8 @@ void CRender::Render()
             level_view_bridge::onStaticGraphEnd(*this, m_bRenderingPipScope, Device.dwFrame,
                 Target->GetRenderWidth(), Target->GetRenderHeight(), Device.mFullTransform);
 
-            r_main.wait_dynamic();
+            if (!opaqueControl)
+                r_main.wait_dynamic();
 
             r4draw::graph(true);
             bool rigidView = false;
@@ -497,6 +507,21 @@ void CRender::Render()
             }
             if (twin) { r4twin::seal(cmd_list.context_id); r4twin::compare(cmd_list.context_id); }
             r4attach::gbuffer(Device.dwFrame, m_bRenderingPipScope);
+
+            // Opaque control return (diagnostic only): the real priority-0
+            // opaque work above is unchanged from the full R4 control block.
+            // Skip the light tail (light_waiter, occq, part 1, wallmarks,
+            // rain/sun, lights, combine) and restore the base target exactly
+            // like the native path. No TAA work is issued or reported here.
+            if (opaqueControl)
+            {
+                level_opaque_control::markFirstView();
+                Target->EndTemporalUpscaleInput();
+                Target->u_setrt(cmd_list, Device.dwWidth, Device.dwHeight, Target->get_base_rt(), nullptr, nullptr, nullptr);
+                rmNormal(cmd_list);
+                r4draw::finish();
+                return;
+            }
         }
     }
 

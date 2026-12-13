@@ -24,6 +24,7 @@
 #include "../xrRender/ParticleGroup.h"
 #include "../xrRender/ParticleEffectDef.h"
 #include "../xrRenderDX10/level_live_mode.h"
+#include "level_opaque_control.h"
 
 #include "../xrRenderDX10/3DFluid/dx103DFluidManager.h"
 #include "../xrRender/ShaderResourceTraits.h"
@@ -261,7 +262,7 @@ void CRender::OnFrame()
 {
     ZoneScoped;
 
-    if (Details && !r5::liveStaticMode())
+    if (Details && !r5::liveStaticMode() && !level_opaque_control::active())
     {
         Details->StartCalculationAsync();
     }

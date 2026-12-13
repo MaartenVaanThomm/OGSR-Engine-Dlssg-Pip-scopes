@@ -9,6 +9,7 @@
 #include "../../Include/pip_dlssg_math.h" // PipLensTight / PipLensSetSteady (r_3dss_pip_opt_lens_bounds)
 #include "../xrRender/PipEyecup.h" // PipLensPrevDiscs: previous frame's lens registration
 #include "../xrRenderDX10/level_live_mode.h"
+#include "level_opaque_control.h"
 #include "r4_attachment.h"
 
 float g_fSCREEN;
@@ -990,10 +991,13 @@ void CRender::CalculateInternal()
         return;
 
     const bool liveStatic = r5::liveStaticMode();
+    // N6 M1 opaque control mirrors the native live task selection: no
+    // Details, no ExportLights, no rain/environment/shadow workers.
+    const bool opaqueControl = level_opaque_control::active();
 
     // Update sun only once per frame when sharing sun shadowmaps; otherwise full native sun per pass
     const bool reuse_pip_sun = (!m_bRenderingPipScope && ps_r_3dss_pip_share_sun && m_bPipSunShadowsReady);
-    if (!liveStatic && !reuse_pip_sun)
+    if (!liveStatic && !opaqueControl && !reuse_pip_sun)
         Lights.UpdateSun();
 
     // Clear selection
@@ -1011,7 +1015,7 @@ void CRender::CalculateInternal()
     }
 
     update_sectors_awaiter = TTAPI->submit([this] { UpdateSectors(); });
-    if (liveStatic)
+    if (liveStatic || opaqueControl)
         return;
 
     light_waiter = TTAPI->submit([this] { ExportLights(); });
