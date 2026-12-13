@@ -6,6 +6,10 @@
 
 [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md#task-outcomes-through-1ed11743a) · [Independent reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md)
 
+## Scene inventory and Phase 3 review · 21 of 32 milestones
+
+[4B.1](renderer/vulkan/SCENE.md) selected the existing scoped l01_escape replay and mapped 16 pass groups. [Neon review](renderer/vulkan/REVIEWS.md) reopened 3.4, qualifying the serial measurements and 3.1 shader result. Corrected moving provenance and reran all eight proofs plus the CPU tests. Next run the in-engine diagnostic, check the submission-density series and review the Phase 4 boundary.
+
 ## Phase 3 comparison boundary · 21 of 32 milestones
 
 [All eight moving terrain captures matched](renderer/vulkan/PHASE_3.md). Linked lens and combine remain divergent. Independent temporal and final output are absent. Keep 3.2 and 3.3 open. Seek external review and continue capacity and lifecycle experiments.

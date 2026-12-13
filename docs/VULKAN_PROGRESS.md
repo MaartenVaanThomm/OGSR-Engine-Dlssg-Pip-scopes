@@ -6,11 +6,11 @@
 
 ![Vulkan milestone chart](renderer/vulkan/progress.svg)
 
-**Next up · Phase 3.2** — Isolate the remaining lens shader differences. Four real sun0 caster replays now match exactly. Phase 4.2 matched direct and counted box draws in both views.
+**Next up · Integration tests** — Test Vulkan alongside R4 in the pinned scene. The external Phase 3 review reopened lifetime coverage. Linked color and independent history remain blocked.
 
 The frozen terrain draw matched all five outputs byte for byte on the cold, warm and historical captures. Three skip controls detected the missing draw. The shader uses ordered arithmetic and an empirical mip correction specific to the tested RTX 3090 driver. This is detached replay only.
 
-[Phase 3 results](renderer/vulkan/PHASE_3.md) · [Indexed materials](renderer/vulkan/MATERIALS.md) · [Ordered visibility](renderer/vulkan/VISIBILITY.md) · [Lifetime results](renderer/vulkan/LIFETIME_SETUP.md#results) · [Visibility inputs](renderer/vulkan/VISIBILITY_INPUTS.md) · [Shadow replay](renderer/vulkan/SUN.md) · [Linked PiP experiments](renderer/vulkan/LINKED.md) · [Exact terrain replay](renderer/vulkan/TERRAIN.md) · [Motion results](renderer/vulkan/MOTION_PROBE.md) · [Sampling controls](renderer/vulkan/SAMPLING.md) · [Opaque replay](renderer/vulkan/OPAQUE_REPLAY.md) · [Shader translation](renderer/vulkan/TRANSLATION.md) · [Paired captures](renderer/vulkan/OPAQUE.md) · [Frozen reference](renderer/vulkan/HANDOFF.md) · [Source audit](renderer/vulkan/PROVENANCE_AUDIT.md) · [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md) · [Reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md) · [Stationary workload](VULKAN_CHECKPOINT.md#stationary-workload) · [Timing](renderer/vulkan/TIMING.md) · [GPU results](renderer/vulkan/STANDALONE.md) · [Fixture contract](renderer/vulkan/CONTRACT.md) · [CPU tests](renderer/vulkan/CPU_TESTS.md) · [Shader sweep](renderer/vulkan/SHADERS.md)
+[Scene inventory](renderer/vulkan/SCENE.md) · [Phase 3 results](renderer/vulkan/PHASE_3.md) · [Indexed materials](renderer/vulkan/MATERIALS.md) · [Ordered visibility](renderer/vulkan/VISIBILITY.md) · [Lifetime results](renderer/vulkan/LIFETIME_SETUP.md#results) · [Visibility inputs](renderer/vulkan/VISIBILITY_INPUTS.md) · [Shadow replay](renderer/vulkan/SUN.md) · [Linked PiP experiments](renderer/vulkan/LINKED.md) · [Exact terrain replay](renderer/vulkan/TERRAIN.md) · [Motion results](renderer/vulkan/MOTION_PROBE.md) · [Sampling controls](renderer/vulkan/SAMPLING.md) · [Opaque replay](renderer/vulkan/OPAQUE_REPLAY.md) · [Shader translation](renderer/vulkan/TRANSLATION.md) · [Paired captures](renderer/vulkan/OPAQUE.md) · [Frozen reference](renderer/vulkan/HANDOFF.md) · [Source audit](renderer/vulkan/PROVENANCE_AUDIT.md) · [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md) · [Reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md) · [Stationary workload](VULKAN_CHECKPOINT.md#stationary-workload) · [Timing](renderer/vulkan/TIMING.md) · [GPU results](renderer/vulkan/STANDALONE.md) · [Fixture contract](renderer/vulkan/CONTRACT.md) · [CPU tests](renderer/vulkan/CPU_TESTS.md) · [Shader sweep](renderer/vulkan/SHADERS.md)
 
 ## How to read the chart
 
@@ -56,10 +56,10 @@ Freeze one real draw and its independent reference.
 
 Compare matching attachments over consecutive frames.
 
-- [x] Match the opaque draw including initial contents and fixed state.
+- [x] Match the opaque draw including initial contents and fixed state on the pinned RTX 3090 driver with hand-lowered shaders.
 - [ ] Add shadow and PiP with geometry stage, clipping and target reuse.
 - [ ] Add combine, velocity and independent temporal and final output over consecutive moving frames.
-- [x] Check validation, memory growth, cold and warm pipelines and compare matching DX12 captures where available.
+- [ ] Check validation, memory growth, cold and warm pipelines and compare matching DX12 captures where available.
 
 ### 4 · GPU-driven comparison
 
@@ -74,7 +74,7 @@ Measure the value of reducing work separately from API parity.
 
 Render one complete scene through renderer_r5_vk.
 
-- [ ] Select the smallest complete scene and inventory missing passes.
+- [x] Select the smallest complete scene and inventory missing passes.
 - [ ] Implement opt-in startup, acquire, present, resize, alt-tab, retirement and shutdown.
 - [ ] Launch OGSR and render the complete scene with main and PiP on Vulkan.
 - [ ] Run paired game measurements and a bounded presentation and frame-generation feasibility test. Report unsupported features and hardware gaps.

@@ -84,6 +84,17 @@
       "Pold_matches_prior_main_P": true
     }
   },
+  "verified": {
+    "compiler": "75b82e63be89f6928ed208b2c30fde86901aca53941d35bfa9670dd0083d54ab",
+    "fxc": "3c1d8f3aa0d1c970732f14d61d3a4b5dfa8ca4b7c81d567643f39f6cef412010",
+    "sidecars": [
+      "3428eeeb4dd7eb8d0a524a069659fe9bb037edc9fd4de0dd1ba88cb7591e9948",
+      "3428eeeb4dd7eb8d0a524a069659fe9bb037edc9fd4de0dd1ba88cb7591e9948",
+      "3428eeeb4dd7eb8d0a524a069659fe9bb037edc9fd4de0dd1ba88cb7591e9948",
+      "3428eeeb4dd7eb8d0a524a069659fe9bb037edc9fd4de0dd1ba88cb7591e9948"
+    ],
+    "stages_sha256": "1c19644a5c32c4e53c1c0e7b2631d90d1eff0c95f415f4898fa780e137a56c5e"
+  },
   "provenance": {
     "vs": "61ae79ebc12822a472f57385bb8cf453bad254284fbb5d1cb9973ec3d451ce77",
     "ps": "c7a64aa39ee00a8eb6a84623e61416c2371388fa234d4f1ac9c7bca2f26e2f27",

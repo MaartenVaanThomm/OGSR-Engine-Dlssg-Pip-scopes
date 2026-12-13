@@ -85,3 +85,7 @@ GPT-6.3 Astra found repeated DXGI adapter descriptions during the first stress r
 ## VK-019 · Preserve strict failures at the Phase 3 boundary
 
 Carry the verified terrain and depth paths into further experiments. Keep lens and lighting results failed even where only one binary16 step differs. Reopening requires reproducible arithmetic or an independently justified comparison policy frozen before a new holdout. The private moving replay exposes shared prior projection and cannot certify independent history. Proceed with orthogonal capacity and integration work under these limitations.
+
+## VK-020 · Use the pinned l01_escape scene and keep R4 visible during a twin
+
+The [scene inventory](SCENE.md) identifies D3D11 ownership in startup, resource loading, UI and presentation. Replacing only the swapchain would leave the render graph unchanged. Choose the smallest pinned scoped scene as the integration target. Exercise a synchronous Vulkan terrain comparison inside the real engine process first. Keep R4 as the visible renderer until a complete native graph exists. Reserve renderer_r5_vk for the actual renderer. The twin and the standalone presentation test cannot claim that name.

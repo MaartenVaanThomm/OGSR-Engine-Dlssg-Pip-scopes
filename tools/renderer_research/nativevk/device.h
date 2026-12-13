@@ -17,7 +17,7 @@ VKAPI_ATTR VkBool32 VKAPI_CALL
 report(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
        VkDebugUtilsMessageTypeFlagsEXT,
        const VkDebugUtilsMessengerCallbackDataEXT *data, void *) {
-  if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT)
+  if (severity & (VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT))
     ++errors;
   std::fprintf(stderr, "validation: %s\n", data->pMessage);
   return VK_FALSE;
@@ -119,6 +119,10 @@ void withDevice(const std::string &fault, bool opaqueDraw, F work, bool geometry
   std::printf("adapter: %s driver: %u; validation + synchronization validation "
               "enabled\n",
               props.deviceName.data(), props.driverVersion);
+#ifdef R5_VK_TWIN
+  if (std::strcmp(props.deviceName.data(), "NVIDIA GeForce RTX 3090") || props.driverVersion != 2588573696u)
+    throw std::runtime_error("twin requires the measured GPU and driver");
+#endif
   float priority = 1;
   DeviceQueueCreateInfo qi({}, family, 1, &priority);
   PhysicalDeviceVulkan13Features features;

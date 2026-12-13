@@ -145,7 +145,8 @@ class VerifyTests(unittest.TestCase):
             exe.write_bytes(b"")
             self.addCleanup(exe.unlink)
             with mock.patch.object(moving, "digest_pair", return_value=(VS, PS)):
-                moving.verify(self.dir, digest=exe)
+                with self.assertRaisesRegex(ValueError, "unknown cache mode"):
+                    moving.verify(self.dir, digest=exe)
             with mock.patch.object(moving, "digest_pair", return_value=(VS, "0" * 64)):
                 with self.assertRaisesRegex(ValueError, "differ from provenance"):
                     moving.verify(self.dir, digest=exe)

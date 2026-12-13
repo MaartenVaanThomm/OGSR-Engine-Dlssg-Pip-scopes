@@ -178,6 +178,21 @@ def verify(directory, expect_vs=None, expect_ps=None, digest=DIGEST, require_dig
         require(all(p == (vs, ps) for p in pairs), "archive shader bytes differ from provenance")
     else:
         require(not require_digest, "digest tool missing")
+    if require_digest:
+        from verify_proof import parse, recompile, match_stages, COMPILER, FXC
+        pin = json.loads(Path(__file__).with_name("opaque_proof.json").read_text())
+        require(sha(COMPILER.read_bytes()) == pin["compiler"] and sha(FXC.read_bytes()) == pin["fxc"], "compiler drift")
+        require(run.get("mode") in ("cold", "warm"), "unknown cache mode")
+        proofs = []
+        for suffix in SUFFIXES:
+            data = (d / f"draw.bin.{suffix}.provenance").read_bytes()
+            parsed = parse(data.decode(), run["mode"] == "warm", [vs, ps])
+            match_stages(parsed, pin["stages"])
+            proofs.append(sha(data))
+        for stage in parsed:
+            recompile(stage)
+        report["verified"] = dict(compiler=pin["compiler"], fxc=pin["fxc"],
+                                  sidecars=proofs, stages_sha256=sha(json.dumps(parsed, sort_keys=True).encode()))
     report.update(provenance={"vs": vs, "ps": ps,
                               "gs": [s["dxbc"] for s in stages[0] if s["profile"].startswith("gs")],
                               "cache": [[s["cache"] for s in st] for st in stages]},

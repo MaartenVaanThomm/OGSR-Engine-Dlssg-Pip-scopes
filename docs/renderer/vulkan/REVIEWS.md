@@ -45,3 +45,13 @@ The lead checked binding names, accepted the two worker contributions after the 
 ## Phase 3.1 · 183f8e471
 
 Lead verification covered five exact runs, three skip controls, nine CPU suites, source revalidation and ledger regeneration. No independent review yet. At the Phase 3 boundary ask reviewers to check the scope of the mip correction, historical source ambiguity, driver guard and independence of the linked views.
+
+## Phase 3 · c5228e853 · Gemini 4 Neon medium via Antigravity
+
+Read-only review by an outside model. No private reruns. The reviewer challenged two credits and agreed that the lens, lighting and temporal work remains incomplete.
+
+* **3.1 qualified.** Retain exact attachment matching for the pinned hand-lowered shader and driver only. The original task asks whether a frozen draw matches. No ordinary DXC or portable compiler claim survives the empirical mip adjustment. Shader-specific numeric IDs are unsuitable for production.
+* **3.4 reopened.** Serial wait-idle cycles exercise creation and destruction but cannot exclude slower growth, test real multi-frame fence retirement or isolate a cold driver cache. A flat local-memory series and the exact DX12 archive comparison remain valid. Repeat with overlapping linked work and separate timing before reclaiming broader credit. Do not clear shared driver caches.
+* **Provenance corrected.** The original moving validator only checked DXBC and a partial sidecar. The lead reran all eight through verify_proof.parse, pinned source/include and compiler identities, compared complete stages with opaque_proof.json and reproduced both stages with FXC per launch. The updated manifests record compiler, FXC, sidecar and canonical stage digests. All 15 CPU tests passed. The old DX12 capture still lacks source identity.
+* **Diagnostics.** Shared Vulkan code now counts warning callbacks as failures in addition to the launchers checking full process logs. The original validated runs already used the launcher gates. Direct command-line binaries still depend on external manifest checks for translated module identity.
+* **Open.** Moving skip controls, independently accumulated prior images, real multi-pass retirement, driver-cold timings and portable shader policy remain unresolved. The zero-difference rule stays conservative. A new tolerance would require fresh reference calibration and unseen holdouts. No recheck requested.
