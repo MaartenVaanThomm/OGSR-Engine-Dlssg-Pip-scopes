@@ -1,0 +1,83 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "purpose": "D3D11 debug diagnostics only. No timing or parity credit.",
+  "flag": "-dxdbg",
+  "log_filter": "Descriptions following LogD3D11DebugMessages. The engine filters SETPRIVATEDATA_CHANGINGPARAMS. Severity and ID are absent.",
+  "runs": [
+    {
+      "id": "ref-clean-debug",
+      "revision": "d023920df",
+      "replay": "r4_static",
+      "reference_clock": false,
+      "ordered_readback": false,
+      "exit": 0,
+      "log_sha256": "7124d0a01ce268f570366fc9154ae7ba616129df20e00768286002d132b30cba",
+      "live_report_lines": 44,
+      "live_input_layouts": 1,
+      "vs_to_gs": 2584,
+      "vs_to_hs": 16595,
+      "unbound_targets": 8065,
+      "layout_messages": 8
+    },
+    {
+      "id": "no-flags-debug",
+      "revision": "33326a7bc",
+      "replay": "r4_static",
+      "reference_clock": false,
+      "ordered_readback": false,
+      "exit": 0,
+      "log_sha256": "68a2df4fd960cf55d81e0db437a8da8c4865e4e8be95f815c05bd294ed17aa79",
+      "live_report_lines": 45,
+      "live_input_layouts": 2,
+      "vs_to_gs": 2588,
+      "vs_to_hs": 17105,
+      "unbound_targets": 8201,
+      "layout_messages": 8
+    },
+    {
+      "id": "no-flags-debug2",
+      "revision": "33326a7bc",
+      "replay": "r4_static",
+      "reference_clock": false,
+      "ordered_readback": false,
+      "exit": 0,
+      "log_sha256": "ab5d29ea843dfb150e37921e18959b418170430436d8d3348870c9fb4c0731b1",
+      "live_report_lines": 45,
+      "live_input_layouts": 2,
+      "vs_to_gs": 2584,
+      "vs_to_hs": 16938,
+      "unbound_targets": 8152,
+      "layout_messages": 8
+    },
+    {
+      "id": "debug-no-dump",
+      "revision": "33326a7bc",
+      "replay": "cordon",
+      "reference_clock": true,
+      "ordered_readback": false,
+      "exit": 0,
+      "log_sha256": "b1f8eb79dbc3a573e36ad1634b4ae7633a10fad4c926943099106b7ea7b22bf0",
+      "live_report_lines": 45,
+      "live_input_layouts": 2,
+      "vs_to_gs": 1000,
+      "vs_to_hs": 22484,
+      "unbound_targets": 8566,
+      "layout_messages": 8
+    },
+    {
+      "id": "capture-debug1",
+      "revision": "33326a7bc",
+      "replay": "cordon",
+      "reference_clock": true,
+      "ordered_readback": true,
+      "exit": 0,
+      "log_sha256": "e7be703bf165c1e481aa702dbd1f22f89d4fc26f3e0ab94e326da07afc0d1749",
+      "live_report_lines": 46,
+      "live_input_layouts": 3,
+      "vs_to_gs": 1000,
+      "vs_to_hs": 22497,
+      "unbound_targets": 8566,
+      "layout_messages": 8
+    }
+  ]
+}
