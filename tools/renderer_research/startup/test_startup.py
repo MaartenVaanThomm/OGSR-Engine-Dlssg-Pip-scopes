@@ -41,6 +41,7 @@ NATIVE_OK = log(
     "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=r4 present=unwrap vendor=10de device=2204 size=2560x1440",
     "R5NATIVE services=load,resources,world,ui,imgui",
     "R5NATIVE first_present=1",
+    "R5AA taa=9 other=0",
     "R5NATIVE debug=0 errors=0 warnings=0",
     "R5NATIVE end presents=10 retired=10",
 )
@@ -64,11 +65,6 @@ class PassTests(unittest.TestCase):
         report = run(R4_OK, "r4")
         self.assertEqual(report.errors, [])
 
-    def test_r4_without_r5aa_pass(self):
-        # R4 emits no present/debug/end markers; R5AA is optional there.
-        report = run(drop(R4_OK, "R5AA"), "r4")
-        self.assertEqual(report.errors, [])
-
     def test_compat_pass(self):
         report = run(COMPAT_OK, "compat")
         self.assertEqual(report.errors, [])
@@ -76,10 +72,15 @@ class PassTests(unittest.TestCase):
 
     def test_compat_warnings_pass_without_debug_flag(self):
         lines = swap(COMPAT_OK, "R5DEBUG enabled=0 errors=0 warnings=0",
-                     "R5DEBUG enabled=1 errors=0 warnings=7")
+                     "R5DEBUG enabled=1 errors=0 warnings=1")
+        lines = lines[:4] + ["[13.12.26 13:42:48.393] [13036] R5INFO severity=2 id=7 heads-up"] + lines[4:]
         report = run(lines, "compat")
         self.assertEqual(report.errors, [])
-        self.assertEqual(report.debug_info["warnings"], 7)
+        self.assertEqual(report.debug_info["warnings"], 1)
+
+    def test_raw_synthetic_markers_pass(self):
+        raw = [line[line.index("] R5") + 2:] for line in R4_OK]
+        self.assertEqual(run(raw, "r4").errors, [])
 
     def test_native_pass(self):
         report = run(NATIVE_OK, "native")
@@ -92,9 +93,9 @@ class PassTests(unittest.TestCase):
                      " present=unwrap")
         self.assertEqual(run(lines, "native").errors, [])
 
-    def test_native_shared_r5aa_allowed(self):
-        lines = NATIVE_OK[:4] + ["[13.12.26 13:42:48.393] [13036] R5AA taa=9 other=1"] + NATIVE_OK[4:]
-        self.assertEqual(run(lines, "native").errors, [])
+    def test_native_shared_r5aa_required_in_fixture(self):
+        # NATIVE_OK already carries the mandatory shared R5AA line.
+        self.assertEqual(run(NATIVE_OK, "native").errors, [])
 
 
 class FailTests(unittest.TestCase):
@@ -181,19 +182,52 @@ class FailTests(unittest.TestCase):
     def test_disabled_debug_fails_with_debug_flag(self):
         self.assertFails(COMPAT_OK, "compat", "enabled=0 with --debug", debug=True)
 
-    def test_r5info_error_severity_is_diagnostic_fault(self):
-        lines = COMPAT_OK[:4] + ["[x] R5INFO severity=2 id=42 boom"] + COMPAT_OK[4:]
+    # SDK 10.0.26100.0 D3D12_MESSAGE_SEVERITY: CORRUPTION=0 ERROR=1 WARNING=2
+    # INFO=3 MESSAGE=4. R5INFO is emitted only for severity <= 2.
+    def test_r5info_corruption_severity0_is_diagnostic_fault(self):
+        lines = COMPAT_OK[:4] + ["[13.12.26 13:42:48.393] [13036] R5INFO severity=0 id=1 boom"] + COMPAT_OK[4:]
         self.assertFails(lines, "compat", "diagnostic fault")
 
-    def test_r5info_corruption_severity_is_diagnostic_fault(self):
-        lines = COMPAT_OK[:4] + ["[x] R5INFO severity=3 id=1 boom"] + COMPAT_OK[4:]
+    def test_r5info_error_severity1_is_diagnostic_fault_even_if_summary_lies(self):
+        # Summary says errors=0/warnings=0, actual line is severity=1 (ERROR).
+        lines = COMPAT_OK[:4] + ["[13.12.26 13:42:48.393] [13036] R5INFO severity=1 id=42 boom"] + COMPAT_OK[4:]
         self.assertFails(lines, "compat", "diagnostic fault")
 
-    def test_r5info_warning_severity_ok_without_debug_flag(self):
+    def test_r5info_warning_severity2_ok_without_debug_flag(self):
         lines = swap(COMPAT_OK, "R5DEBUG enabled=0 errors=0 warnings=0",
                      "R5DEBUG enabled=1 errors=0 warnings=1")
-        lines = lines[:4] + ["[x] R5INFO severity=1 id=7 heads-up"] + lines[4:]
+        lines = lines[:4] + ["[13.12.26 13:42:48.393] [13036] R5INFO severity=2 id=7 heads-up"] + lines[4:]
         self.assertEqual(run(lines, "compat").errors, [])
+
+    def test_r5info_unknown_severity3_rejected(self):
+        lines = COMPAT_OK[:4] + ["[13.12.26 13:42:48.393] [13036] R5INFO severity=3 id=1 note"] + COMPAT_OK[4:]
+        self.assertFails(lines, "compat", "unknown R5INFO severity")
+
+    def test_r5info_unknown_severity99_rejected(self):
+        lines = COMPAT_OK[:4] + ["[13.12.26 13:42:48.393] [13036] R5INFO severity=99 id=1 note"] + COMPAT_OK[4:]
+        self.assertFails(lines, "compat", "unknown R5INFO severity")
+
+    def test_r5info_warning_count_must_match_summary(self):
+        # One actual WARNING line but summary lies warnings=0.
+        lines = COMPAT_OK[:4] + ["[13.12.26 13:42:48.393] [13036] R5INFO severity=2 id=7 heads-up"] + COMPAT_OK[4:]
+        self.assertFails(lines, "compat", "does not match actual R5INFO warning count")
+
+    def test_r5info_warning_count_overstated_summary_rejected(self):
+        lines = swap(COMPAT_OK, "R5DEBUG enabled=0 errors=0 warnings=0",
+                     "R5DEBUG enabled=1 errors=0 warnings=4")
+        lines = lines[:4] + ["[13.12.26 13:42:48.393] [13036] R5INFO severity=2 id=7 heads-up"] + lines[4:]
+        self.assertFails(lines, "compat", "does not match actual R5INFO warning count")
+
+    def test_r5info_warning_fails_with_debug_flag_even_if_summary_lies(self):
+        lines = COMPAT_OK[:4] + ["[13.12.26 13:42:48.393] [13036] R5INFO severity=2 id=7 heads-up"] + COMPAT_OK[4:]
+        # enabled=1 so only the actual-warning and reconciliation rules fire.
+        lines = swap(lines, "R5DEBUG enabled=0", "R5DEBUG enabled=1")
+        self.assertFails(lines, "compat", "warnings fail", debug=True)
+
+    def test_native_warning_summary_without_r5info_rejected(self):
+        lines = swap(NATIVE_OK, "R5NATIVE debug=0 errors=0 warnings=0",
+                     "R5NATIVE debug=1 errors=0 warnings=2")
+        self.assertFails(lines, "native", "does not match actual R5INFO warning count")
 
     def test_order_violation(self):
         lines = COMPAT_OK[:2] + COMPAT_OK[4:] + COMPAT_OK[2:4]
@@ -202,6 +236,54 @@ class FailTests(unittest.TestCase):
     def test_malformed_r5aa(self):
         lines = swap(R4_OK, "R5AA taa=1352 other=0", "R5AA taa=many")
         self.assertFails(lines, "r4", "malformed R5AA")
+
+    def test_r4_missing_r5aa_truncated_after_active(self):
+        self.assertFails(drop(R4_OK, "R5AA"), "r4", "missing R5AA")
+
+    def test_compat_missing_r5aa(self):
+        self.assertFails(drop(COMPAT_OK, "R5AA"), "compat", "missing R5AA")
+
+    def test_native_missing_r5aa(self):
+        self.assertFails(drop(NATIVE_OK, "R5AA"), "native", "missing R5AA")
+
+    def test_r5aa_taa_zero_rejected(self):
+        lines = swap(R4_OK, "R5AA taa=1352 other=0", "R5AA taa=0 other=0")
+        self.assertFails(lines, "r4", "taa=0 is not positive")
+
+    def test_r5aa_other_nonzero_rejected(self):
+        lines = swap(COMPAT_OK, "R5AA taa=1893 other=0", "R5AA taa=1893 other=3")
+        self.assertFails(lines, "compat", "must be 0 for this TAA profile")
+
+    def test_native_r5aa_other_nonzero_rejected(self):
+        lines = swap(NATIVE_OK, "R5AA taa=9 other=0", "R5AA taa=9 other=1")
+        self.assertFails(lines, "native", "must be 0 for this TAA profile")
+
+    def test_r4_r5aa_before_active_misordered(self):
+        lines = [R4_OK[0], R4_OK[2], R4_OK[1]]
+        self.assertFails(lines, "r4", "marker order")
+
+    def test_native_r5aa_after_debug_misordered(self):
+        lines = NATIVE_OK[:4] + NATIVE_OK[5:] + [NATIVE_OK[4]]
+        self.assertFails(lines, "native", "marker order")
+
+    def test_embedded_marker_does_not_satisfy_missing_end(self):
+        lines = drop(COMPAT_OK, "R5END") + [
+            "[13.12.26 13:42:48.393] [13036] some text R5END retired=99"
+        ]
+        self.assertFails(lines, "compat", "missing R5END")
+
+    def test_embedded_requested_does_not_satisfy(self):
+        lines = drop(R4_OK, "requested=") + [
+            "[13.12.26 13:42:24.918] [13036] note: R5START requested=renderer_r4"
+        ]
+        self.assertFails(lines, "r4", "missing R5START requested")
+
+    def test_marker_inside_r5info_text_is_not_a_marker(self):
+        lines = COMPAT_OK[:4] + [
+            "[13.12.26 13:42:48.393] [13036] R5INFO severity=2 id=7 see R5END retired=99"
+        ] + swap(COMPAT_OK, "R5DEBUG enabled=0 errors=0 warnings=0",
+                 "R5DEBUG enabled=1 errors=0 warnings=1")[4:]
+        self.assertEqual(run(lines, "compat").errors, [])
 
     def test_r4_debug_flag_inapplicable(self):
         self.assertFails(R4_OK, "r4", "not applicable", debug=True)

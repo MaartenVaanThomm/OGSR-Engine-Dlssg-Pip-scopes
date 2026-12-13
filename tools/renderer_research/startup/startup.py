@@ -44,9 +44,12 @@ from pathlib import Path
 TOOL = "renderer-startup-validator"
 
 # Marker token at the start of the message part of a log line. Real lines look
-# like "[13.12.26 13:42:24.918] [13036] R5START requested=renderer_r4".
+# like "[13.12.26 13:42:24.918] [13036] R5START requested=renderer_r4"; raw
+# synthetic lines start with the token itself. A token embedded later in the
+# message text (for example inside an R5INFO description) is not a marker.
 MARKER_RE = re.compile(
-    r"\b(R5START|R5PRESENT|R5END|R5DEBUG|R5AA|R5INFO|R5YARD|R5NATIVE)\b(.*)$"
+    r"^(?:\[[^\]]*\](?: \[[^\]]*\])? )?"
+    r"(R5START|R5PRESENT|R5END|R5DEBUG|R5AA|R5INFO|R5YARD|R5NATIVE)\b(.*)$"
 )
 
 FATAL_RE = re.compile(
@@ -54,11 +57,18 @@ FATAL_RE = re.compile(
     re.IGNORECASE,
 )
 
-# D3D12_MESSAGE_SEVERITY: INFO=0, WARNING=1, ERROR=2, CORRUPTION=3.
-# r5_device.cpp counts errors as severity <= ERROR and reports R5INFO for
-# severity <= WARNING, so an R5INFO line with severity >= 2 is a diagnostic
-# fault, and R5DEBUG errors/warnings are checked as reported.
-SEVERITY_FAULT_MIN = 2
+# D3D12_MESSAGE_SEVERITY (d3d12sdklayers.h, SDK 10.0.26100.0):
+# CORRUPTION=0, ERROR=1, WARNING=2, INFO=3, MESSAGE=4.
+# r5_device.cpp debugStatus() emits R5INFO only for severity <= WARNING (2),
+# counts errors as severity <= ERROR (1) and warnings as severity == WARNING.
+# So severity 0/1 on an R5INFO line is always a diagnostic fault (even when
+# the summary counts lie), severity 2 is a counted warning, and severity
+# >= 3 cannot be emitted by that predicate and is rejected as unknown here.
+SEVERITY_CORRUPTION = 0
+SEVERITY_ERROR = 1
+SEVERITY_WARNING = 2
+SEVERITY_FAULT_MAX = 1
+SEVERITY_EMITTED_MAX = 2
 
 EXPECTED_REQUESTED = {
     "r4": "renderer_r4",
@@ -146,7 +156,7 @@ def collect_markers(lines: list[str]):
         if not match:
             continue
         token, _rest = match.group(1), match.group(2)
-        text = line[match.start():].strip()
+        text = line[match.start(1):].strip()
         if token == "R5START":
             if " requested=" in text:
                 kind = "requested"
@@ -188,6 +198,22 @@ def check_debug_counts(report: Report, enabled, errors, warnings, label: str) ->
         report.fail(f"{label} enabled=0 with --debug (debug layer was not active)")
 
 
+def reconcile_debug_counts(report: Report, label: str, summary_errors: int,
+                           summary_warnings: int, actual_errors: int,
+                           actual_warnings: int) -> None:
+    """Summary counts must match the R5INFO lines actually emitted."""
+    if int(summary_errors) != int(actual_errors):
+        report.fail(
+            f"{label} errors={summary_errors} does not match actual R5INFO "
+            f"error/corruption count {actual_errors}"
+        )
+    if int(summary_warnings) != int(actual_warnings):
+        report.fail(
+            f"{label} warnings={summary_warnings} does not match actual R5INFO "
+            f"warning count {actual_warnings}"
+        )
+
+
 def order_check(report: Report, named_lines: dict, sequence: list[str]) -> None:
     present = [(name, named_lines[name]) for name in sequence if named_lines.get(name) is not None]
     for (left_name, left_line), (right_name, right_line) in zip(present, present[1:]):
@@ -219,8 +245,8 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
         for lineno, text in by_kind["r5start_unknown"]:
             report.fail(f"malformed R5START line {lineno}: {text[:160]}")
 
-    # Forbidden-by-mode kinds (mixed modes). R5AA is shared and allowed in
-    # every mode, validated below when present.
+    # Forbidden-by-mode kinds (mixed modes). R5AA is shared, mandatory in
+    # every mode, and validated below.
     if mode == "r4":
         for kind, label in (
             ("r5present", "R5PRESENT"), ("r5debug", "R5DEBUG"), ("r5end", "R5END"),
@@ -279,25 +305,60 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
             named["active"] = act[0]
             report.markers["active"] = act[1]
 
-    # Shared R5AA: never required (R4 emits no present/debug/end markers),
-    # but validated exactly when present.
+    # Shared R5AA: emitted by CHW::DestroyDevice in every mode, so it is
+    # mandatory everywhere (for r4 it is the shutdown marker) and proves a
+    # clean shutdown was reached. The validated profile is the TAA profile:
+    # taa passes ran and no other AA passes ran.
     aa = singleton(report, by_kind, "r5aa", "R5AA")
-    if aa is not None:
+    if aa is None:
+        report.fail(
+            "missing R5AA marker (truncated shutdown; CHW::DestroyDevice "
+            "emits R5AA in every mode)"
+        )
+    else:
         match = R5AA_RE.match(aa[1])
         if not match:
             report.fail(f"malformed R5AA marker on line {aa[0]}: {aa[1][:160]}")
         else:
             named["r5aa"] = aa[0]
-            report.markers["r5aa"] = {"taa": int(match.group(1)), "other": int(match.group(2))}
+            taa, other = int(match.group(1)), int(match.group(2))
+            report.markers["r5aa"] = {"taa": taa, "other": other}
+            if taa <= 0:
+                report.fail(f"R5AA taa={taa} is not positive (TAA profile requires taa > 0)")
+            if other != 0:
+                report.fail(f"R5AA other={other} must be 0 for this TAA profile")
 
     infos = by_kind.get("r5info", [])
     report.markers["r5info_count"] = len(infos)
+    actual_errors = 0
+    actual_warnings = 0
     for lineno, text in infos:
         match = R5INFO_RE.match(text)
         if not match:
             report.fail(f"malformed R5INFO line {lineno}: {text[:160]}")
-        elif int(match.group(1)) >= SEVERITY_FAULT_MIN:
-            report.fail(f"diagnostic fault on line {lineno}: R5INFO severity={match.group(1)} id={match.group(2)}")
+            continue
+        severity = int(match.group(1))
+        if severity <= SEVERITY_FAULT_MAX:
+            actual_errors += 1
+            report.fail(
+                f"diagnostic fault on line {lineno}: R5INFO severity={severity} "
+                f"(CORRUPTION/ERROR) id={match.group(2)}"
+            )
+        elif severity == SEVERITY_WARNING:
+            actual_warnings += 1
+        else:
+            report.fail(
+                f"unknown R5INFO severity on line {lineno}: severity={severity} "
+                f"id={match.group(2)} (R5INFO is emitted only for severity <= "
+                f"{SEVERITY_EMITTED_MAX}; >= {SEVERITY_EMITTED_MAX + 1} is unknown for this contract)"
+            )
+    report.markers["r5info_errors"] = actual_errors
+    report.markers["r5info_warnings"] = actual_warnings
+    if debug_flag and actual_warnings > 0:
+        report.fail(
+            f"R5INFO warnings={actual_warnings} with --debug "
+            f"(warnings fail in strict debug runs, even if the summary lies)"
+        )
 
     if mode == "compat":
         first = singleton(report, by_kind, "r5present", "R5PRESENT first")
@@ -318,6 +379,10 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
             else:
                 named["debug"] = dbg[0]
                 check_debug_counts(report, match.group(1), match.group(2), match.group(3), "R5DEBUG")
+                reconcile_debug_counts(
+                    report, "R5DEBUG", int(match.group(2)), int(match.group(3)),
+                    actual_errors, actual_warnings,
+                )
 
         end = singleton(report, by_kind, "r5end", "R5END")
         if end is None:
@@ -369,6 +434,10 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
             else:
                 named["debug"] = dbg[0]
                 check_debug_counts(report, match.group(1), match.group(2), match.group(3), "R5NATIVE debug")
+                reconcile_debug_counts(
+                    report, "R5NATIVE debug", int(match.group(2)), int(match.group(3)),
+                    actual_errors, actual_warnings,
+                )
 
         end = singleton(report, by_kind, "native_end", "R5NATIVE end")
         if end is None:
@@ -387,9 +456,9 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
                 if presents <= 3:
                     report.fail(f"R5NATIVE end presents={presents} is not > 3")
 
-        order_check(report, named, ["requested", "active", "services", "first_present", "debug", "end"])
+        order_check(report, named, ["requested", "active", "services", "first_present", "r5aa", "debug", "end"])
 
-    else:  # r4: requested + active are the whole contract; R5AA optional above.
+    else:  # r4: requested + active + the DestroyDevice R5AA shutdown marker.
         order_check(report, named, ["requested", "active", "r5aa"])
 
     if mode != "native":
