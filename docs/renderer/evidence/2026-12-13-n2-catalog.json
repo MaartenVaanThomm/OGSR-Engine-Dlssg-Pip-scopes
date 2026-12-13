@@ -1,0 +1,276 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-13",
+  "revision": "338dfbf2c2958fdf35a117912437471b99cb18dd",
+  "exe_sha256": "8faf7be93e69a38f4138ef3c2d3e868400c781f25df45a5dd46912fd7b1d3639",
+  "build": "Release x64 VS 2022",
+  "profile": "cordon-ga-r4-taa-stock-1440-v1",
+  "content_sha256": "7abc9df4097de5913b9ce77086f4e9f0c4226b96d9eb7df14a3490d47dc50b72",
+  "native_world_claimed": false,
+  "runs": [
+    {
+      "tag": "cat12",
+      "args": "-nodlssg -r5_native -immersion_sim -immersion_reference -r4_ordered -r4_level_inventory -r4_stationary -r4_draw_capture -r4_draw_offset 200 -r4_snapshot -r4_bounds -immersion_replay immersion_replay\\cordon.imr -start server(test/single/alife/load) client(localhost)",
+      "mode": "native",
+      "exit": 0,
+      "log_sha256": "f075919efc0adbee4081883516d13e62cccaf6db104396fb919812b3e459ba7a",
+      "markers": [
+        "R5NATIVE requested=renderer_r5_native",
+        "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=r4 present=unwrap vendor=10de device=2204 size=2560x1440",
+        "R5NATIVE services=load,resources,world,ui,imgui",
+        "R5RESIZE 2560 1440",
+        "R5NATIVE first_present=1",
+        "R5AA taa=2269 other=0",
+        "R5MEM uploads=3 verified=2297 tables=2297 epochs=1",
+        "R5PIPE draws=2297 verified=2297 psos=1 hits=1",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=2297 retired=2297"
+      ],
+      "diagnostics": {
+        "enabled": false,
+        "errors": 0,
+        "warnings": 0
+      },
+      "sampled_modules": [
+        "d3d11.dll",
+        "d3d12.dll",
+        "d3d11on12.dll",
+        "rtsshooks64.dll",
+        "nvspcap64.dll"
+      ],
+      "replay": "cordon",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "route_rows": 1911,
+      "desktop_session_unchanged": true,
+      "catalog": {
+        "mode": "native",
+        "shaders": 549,
+        "visuals": 16513,
+        "normal": 11416,
+        "alternate": 4871,
+        "windows": 450887,
+        "zero_tri_windows": 26,
+        "materials": "043d0e62b9ce34ea",
+        "geometry": "19649977541bcc79",
+        "buffers": {
+          "nv": 22,
+          "ni": 10,
+          "xv": 10,
+          "xi": 8
+        }
+      },
+      "byte_count": 88171692,
+      "gpu_verified_buffers": 50,
+      "ordered_level_matches_n0": true,
+      "order_frame": 647
+    },
+    {
+      "tag": "cat11",
+      "args": "-nodlssg  -immersion_sim -immersion_reference -level_catalog -r4_ordered -r4_level_inventory -r4_stationary -r4_draw_capture -r4_draw_offset 200 -r4_snapshot -r4_bounds -immersion_replay immersion_replay\\cordon.imr -start server(test/single/alife/load) client(localhost)",
+      "mode": "r4",
+      "exit": 0,
+      "log_sha256": "33fb643b69a6fbca090bc0c9a28ca7c772dbd24d9f06452aaad6798fe8fd785a",
+      "markers": [
+        "R5START requested=renderer_r4",
+        "R5START active=renderer_r4 d3d11 vendor=10de device=2204 size=2560x1440 feature=b100",
+        "R5AA taa=2269 other=0"
+      ],
+      "diagnostics": null,
+      "sampled_modules": [
+        "d3d11.dll",
+        "d3d12.dll",
+        "rtsshooks64.dll",
+        "nvspcap64.dll"
+      ],
+      "replay": "cordon",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "route_rows": 1911,
+      "desktop_session_unchanged": true,
+      "catalog": {
+        "mode": "r4",
+        "shaders": 549,
+        "visuals": 16513,
+        "normal": 11416,
+        "alternate": 4871,
+        "windows": 450887,
+        "zero_tri_windows": 26,
+        "materials": "043d0e62b9ce34ea",
+        "geometry": "19649977541bcc79",
+        "buffers": {
+          "nv": 22,
+          "ni": 10,
+          "xv": 10,
+          "xi": 8
+        }
+      },
+      "byte_count": 88171692,
+      "gpu_verified_buffers": 0,
+      "ordered_level_matches_n0": true,
+      "order_frame": 647
+    },
+    {
+      "tag": "catresize",
+      "args": "-nodlssg -r5_native -immersion_replay immersion_replay\\n1-resize.imr -start server(test/single/alife/load) client(localhost)",
+      "mode": "native",
+      "exit": 0,
+      "log_sha256": "289a4dc61487bce9b18b9a90e352fa0c34ce9032493e8550e2d545be64491585",
+      "markers": [
+        "R5NATIVE requested=renderer_r5_native",
+        "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=r4 present=unwrap vendor=10de device=2204 size=2560x1440",
+        "R5NATIVE services=load,resources,world,ui,imgui",
+        "R5RESIZE 2560 1440",
+        "R5NATIVE first_present=1",
+        "R5RESIZE 1280 720",
+        "R5RESIZE 1280 720",
+        "R5RESIZE 2560 1440",
+        "R5RESIZE 2560 1440",
+        "R5AA taa=651 other=0",
+        "R5MEM uploads=9 verified=681 tables=681 epochs=3",
+        "R5PIPE draws=681 verified=681 psos=1 hits=1",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=681 retired=681"
+      ],
+      "diagnostics": {
+        "enabled": false,
+        "errors": 0,
+        "warnings": 0
+      },
+      "sampled_modules": [
+        "d3d11.dll",
+        "d3d12.dll",
+        "d3d11on12.dll",
+        "rtsshooks64.dll",
+        "nvspcap64.dll"
+      ],
+      "replay": "resize",
+      "script_sha256": "a1f46e552e154ec8a22648eccafa82d4bc860e300728a2a2e6e792740db2fea5",
+      "csv_sha256": "63611a4a96e902c643c887cdc06e191c5083acfdd5938e617a36d4b21a4b9b39",
+      "desktop_session_unchanged": true,
+      "catalog": {
+        "mode": "native",
+        "shaders": 549,
+        "visuals": 16513,
+        "normal": 11416,
+        "alternate": 4871,
+        "windows": 450887,
+        "zero_tri_windows": 26,
+        "materials": "043d0e62b9ce34ea",
+        "geometry": "19649977541bcc79",
+        "buffers": {
+          "nv": 22,
+          "ni": 10,
+          "xv": 10,
+          "xi": 8
+        }
+      },
+      "byte_count": 88171692,
+      "gpu_verified_buffers": 50
+    },
+    {
+      "tag": "plain",
+      "args": "-nodlssg  -immersion_replay immersion_replay\\r4_static.imr -start server(test/single/alife/load) client(localhost)",
+      "mode": "r4",
+      "exit": 0,
+      "log_sha256": "b3c50caabe7a7f2d81d7c3f5c30eff8fe8ad05c59d4c253b9f2d780dbbf924e9",
+      "markers": [
+        "R5START requested=renderer_r4",
+        "R5START active=renderer_r4 d3d11 vendor=10de device=2204 size=2560x1440 feature=b100",
+        "R5AA taa=1397 other=0"
+      ],
+      "diagnostics": null,
+      "sampled_modules": [
+        "d3d11.dll",
+        "d3d12.dll",
+        "rtsshooks64.dll",
+        "nvspcap64.dll"
+      ],
+      "replay": "r4_static",
+      "bench_sha256": "a2ec8961e4f0e3e31351ba76cda818174816bcc1ce5aada3c31b7d5797ab4a8e",
+      "counted": 400,
+      "qualified": 256,
+      "desktop_session_unchanged": true
+    },
+    {
+      "tag": "compat",
+      "args": "-nodlssg -r5 -immersion_replay immersion_replay\\r4_static.imr -start server(test/single/alife/load) client(localhost)",
+      "mode": "compat",
+      "exit": 0,
+      "log_sha256": "bfea597d764ab8adcdaa130b150eacdabf7711231dd5a6e47e95e9c000efe28b",
+      "markers": [
+        "R5START requested=renderer_r5",
+        "R5START active=renderer_r5 d3d12 11on12 vendor=10de device=2204 size=2560x1440 feature=b100",
+        "R5RESIZE 2560 1440",
+        "R5PRESENT first d3d12",
+        "R5AA taa=1049 other=0",
+        "R5DEBUG enabled=0 errors=0 warnings=0",
+        "R5END retired=1077"
+      ],
+      "diagnostics": {
+        "enabled": false,
+        "errors": 0,
+        "warnings": 0
+      },
+      "sampled_modules": [
+        "d3d11.dll",
+        "d3d12.dll",
+        "d3d11on12.dll",
+        "rtsshooks64.dll",
+        "nvspcap64.dll"
+      ],
+      "replay": "r4_static",
+      "bench_sha256": "c16adc8a4c5bb626501ac74432df1d76fb9a5b935cb8bb2fa70cdff80eda70bd",
+      "counted": 400,
+      "qualified": 256,
+      "desktop_session_unchanged": true
+    }
+  ],
+  "source_sha256": {
+    "level": "37e33ec381f93b3969a56c504d0fe341b5218be2724bd8da6dce5a12afa610fb",
+    "level.geom": "c0f6a837489685c9919ed60b01b744871976ce95559ccc0eb5c20eb2d93cdba1",
+    "level.geomx": "88009dee2f31c60f20b814ee1b13e4c8604456c0f6e01d6d2e41a0635b17697a"
+  },
+  "negative_log_checks": {
+    "gpu_digest": "buffer nv 0 verifiedHash mismatch",
+    "source_digest": "buffer nv 0 srcHash mismatch",
+    "layout": "buffer nv 2 layoutHash mismatch",
+    "count": "buffer nv 1 count/stride mismatch",
+    "alternate_id": "buffer id out of order, expected 0",
+    "shader_digest": "ready materials mismatch",
+    "geometry_digest": "ready geometry mismatch",
+    "embedded": "buffer id out of order, expected 2",
+    "duplicate_field": "ready field count mismatch",
+    "missing": "buffer id out of order, expected 8",
+    "truncated": "truncated marker sequence (missing begin/ready/unload)",
+    "duplicated": "buffer id out of order, expected 19",
+    "swapped": "buffer id out of order, expected 0"
+  },
+  "cpu_checks": {
+    "cpp": 178,
+    "catalog_python": 28,
+    "earlier_python": 355
+  },
+  "scope": "Load-time GPU buffer verification, R4 world and UI, hybrid debug qualification still open",
+  "n0_order_control": "bs at play 250, device 647",
+  "ordered_views": [
+    {
+      "view": "pip",
+      "submitted": 276,
+      "fallbacks": {
+        "unsupported": 34,
+        "instanced": 29
+      },
+      "unknown": 29,
+      "order_sha256": "8d5a4280f7e0ee44e1581f3d22f1da9b29fb9f9bb75519a9da996da6e130b05d"
+    },
+    {
+      "view": "main",
+      "submitted": 1061,
+      "fallbacks": {
+        "unsupported": 107,
+        "instanced": 290
+      },
+      "unknown": 290,
+      "order_sha256": "b8ff391a1c9e19cedcccaa071962a209e138efe979474fa537df583ed8b30914"
+    }
+  ]
+}
