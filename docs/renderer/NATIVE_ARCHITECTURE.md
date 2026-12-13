@@ -19,6 +19,8 @@ This is the engineering map for the Cordon implementation. Use the checkpoint fo
 
 This guidance applies to new work as it reaches each boundary. No retrofit of the current RGBA8 diagnostic path or change to the pinned R4 baseline is required.
 
+The [Vulkan HDR audit](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/7929e50045ed7b8b755af7a3edeb308c8b37ccff/docs/renderer/vulkan/HDR.md) adopted the same conventions and post-parity boundary. Share the shader equations and numerical test vectors when implementing those passes. Keep surface negotiation, OS display changes and recovery in each backend.
+
 ## Runtime paths
 
 The engine statically links the R4 renderer. Start at `ogsr_engine/xr_3da/EngineAPI.cpp`, then follow `Layers/xrRenderDX10/dx10HW.cpp` under the same engine root. The console renderer number alone cannot distinguish the two R5 paths. Check the flags, startup marker, service list, first present and final counters together.
