@@ -12,6 +12,7 @@
 #include "../xrRenderPC_R4/r4_twin.h"
 #include "../xrRenderPC_R4/r4_density.h"
 #include "../xrRenderPC_R4/r4_pass_inventory.h"
+#include "../xrRenderPC_R4/r4_layout_adapter.h"
 #endif
 
 IC void CBackend::set_pass_targets(const ref_rt& _1, const ref_rt& _2, const ref_rt& _3, const ref_rt& _4, const ref_rt& zb)
@@ -233,6 +234,9 @@ ICF void CBackend::set_Vertices_Forced(const u32 count, ID3DVertexBuffer* const*
 
     HW.get_context(context_id)->IASetVertexBuffers(0, count, _vb, _vb_stride, iOffset);
     need_reset_vertbuf = true;
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+    r4layout_note_bound(context_id, count, _vb_stride);
+#endif
 }
 
 ICF void CBackend::set_Indices(ID3DIndexBuffer* _ib)
@@ -442,6 +446,7 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
     if (shadow) r4casters::submitted(context_id);
     else r4draw::submitted();
     r4pass::draw(context_id);
+    r4layout_note_draw(decl, vb_stride, need_reset_vertbuf, context_id);
 #endif
 
     PGO(Msg("PGO:DIP:%dv/%df", countV, PC));
@@ -499,6 +504,7 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 startV, u32 PC)
         r4casters::nonIndexed(context_id);
     }
     r4pass::draw(context_id);
+    r4layout_note_draw(decl, vb_stride, need_reset_vertbuf, context_id);
 #endif
 
     PGO(Msg("PGO:DIP:%dv/%df", 3 * PC, PC));
@@ -542,6 +548,7 @@ IC void CBackend::Render(const u32 Vcount)
         r4casters::nonIndexed(context_id);
     }
     r4pass::draw(context_id);
+    r4layout_note_unknown(context_id);
 #endif
 }
 

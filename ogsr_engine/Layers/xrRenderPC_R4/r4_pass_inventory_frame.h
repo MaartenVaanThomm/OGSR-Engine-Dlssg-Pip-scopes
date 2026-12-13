@@ -8,6 +8,9 @@
 //                                       (ImmersionReplay::PlayFrameIndex(), at most 16, decimal).
 //                                       -r4_attach_dump_dir is NOT required and is not used.
 // Off cost: PIX_EVENT scopes do one relaxed atomic load; no GPU work, no allocation, no file.
+// A R4LAYOUT block follows "R4PASS end" (same frame window): one line per unique
+// vertex layout actually bound at CBackend::Render, plus unknown/end lines; see
+// r4_layout_inventory.h. R4PASS lines themselves are unchanged.
 //
 // Output is Msg lines in the engine log, one block per selected frame, in this order:
 //   R4PASS begin play=<p> dev=<d>
@@ -40,6 +43,7 @@
 #include <vector>
 #include <shellapi.h>
 #include "r4_pass_inventory.h"
+#include "r4_layout_inventory.h"
 #include "../../xrGame/ImmersionReplay.h"
 
 namespace r4pass {
@@ -95,6 +99,57 @@ inline bool enabled() {
 
 inline const char* viewName(unsigned v) { return v == kMain ? "main" : v == kPip ? "pip" : "frame"; }
 
+// R4LAYOUT block, emitted after "R4PASS end" without touching any R4PASS line.
+// One line per unique vertex layout bound at a CBackend::Render call while the
+// window was active (detail, dynamic, instanced multi-stream and UI paths all
+// note at their r4pass::draw site), plus an unknown line for draws with no usable
+// declaration. Reconciliation: per view, layout totals + unknown total equals the
+// R4PASS ctxdraws totals, because every note sits next to an r4pass::draw behind
+// the same active check. See r4_layout_inventory.h for the parser contract.
+inline void emitLayouts(const Cfg& c, bool complete) {
+    uint32_t unknown[3] = {};
+    uint32_t badCtx = 0, seen = 0;
+    r4layout::totals(unknown, badCtx, seen);
+    Msg("R4LAYOUT begin play=%d dev=%u%s", c.play, c.dev, complete ? "" : " incomplete=1");
+    r4layout::visit([](const r4layout::Layout& l) {
+        char strides[160]{};
+        if (!l.stridesKnown)
+            std::snprintf(strides, sizeof(strides), "?");
+        else {
+            char* p = strides;
+            size_t left = sizeof(strides);
+            for (unsigned i = 0; i < l.strideCount && left > 1; ++i) {
+                const int w = std::snprintf(p, left, "%s%u", i ? "," : "", l.strides[i]);
+                if (w <= 0) break;
+                p += static_cast<size_t>(w) < left ? static_cast<size_t>(w) : left - 1;
+                left = static_cast<size_t>(sizeof(strides) - static_cast<size_t>(p - strides));
+            }
+        }
+        char elems[1024];
+        {
+            char* p = elems;
+            size_t left = sizeof(elems);
+            for (unsigned i = 0; i < l.elemCount && left > 1; ++i) {
+                const r4layout::Elem& e = l.elems[i];
+                const int w = std::snprintf(p, left, "%ss%u.%u.%s.%s%u.%c.%u", i ? "," : "",
+                    e.stream, e.offset, level_geometry::typeName(e.type), level_geometry::usageName(e.usage),
+                    e.usageIndex, e.slotClass ? 'i' : 'v', e.step);
+                if (w <= 0) break;
+                p += static_cast<size_t>(w) < left ? static_cast<size_t>(w) : left - 1;
+                left = static_cast<size_t>(sizeof(elems) - static_cast<size_t>(p - elems));
+            }
+            if (!l.elemCount) std::snprintf(elems, sizeof(elems), "-");
+        }
+        Msg("R4LAYOUT layout %u hash=%08x nelem=%u nstream=%u sok=%u bad=%u main=%u pip=%u frame=%u total=%u strides=%s elems=%s",
+            l.firstSeen, l.hash, l.elemCount, l.strideCount, l.stridesKnown ? 1u : 0u, l.bad,
+            l.views[r4pass::kMain], l.views[r4pass::kPip], l.views[r4pass::kFrame],
+            l.views[0] + l.views[1] + l.views[2], strides, elems);
+    });
+    Msg("R4LAYOUT unknown main=%u pip=%u frame=%u total=%u", unknown[r4pass::kMain], unknown[r4pass::kPip], unknown[r4pass::kFrame],
+        unknown[0] + unknown[1] + unknown[2]);
+    Msg("R4LAYOUT end play=%d dev=%u layouts=%u bad_ctx=%u", c.play, c.dev, seen, badCtx);
+}
+
 inline void flush(bool complete) {
     Cfg& c = cfg();
     State& s = st();
@@ -136,6 +191,7 @@ inline void flush(bool complete) {
         }
     Msg("R4PASS end play=%d play_at_end=%d dev=%u events=%u dropped=%u open=%u bad_ctx=%u", c.play, ImmersionReplay::PlayFrameIndex(), Device.dwFrame,
         unsigned(order.size()), dropped + s.dropped.load(), open, s.badCtx.load());
+    emitLayouts(c, complete);
     c.open = false;
     ++c.blocks;
 }
@@ -148,6 +204,7 @@ inline void beginFrame() {
     const int play = ImmersionReplay::PlayFrameIndex();
     if (c.blocks >= 64 || play < 0 || std::find(c.frames.begin(), c.frames.end(), play) == c.frames.end()) return;
     reset();
+    r4layout::reset();
     c.play = play; c.dev = Device.dwFrame; c.open = true;
     st().active.store(true, std::memory_order_seq_cst);
 }
