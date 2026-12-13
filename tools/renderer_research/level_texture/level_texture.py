@@ -31,12 +31,21 @@ LEVELTEX to cover the extended name list. Every bind row
 
     LEVELMAT bind <shader> <kindUInt> <base> <mask> <r> <g> <b> <a> <scale> <alphaRef>
 
-must appear once per shader id 1..n-1 in id order. Kinds/slots come from the original
-names and config r2_r/g/b/a; alphaRef is the config alpha_ref first number divided by
+must appear once per shader id 1..n-1 in id order. The six slots are canonical
+decimal image ids — indices into the dense texture name list derived from chunk 2
+(plus the terrain extras); names, noncanonical numbers and out-of-range ids fail.
+Kinds/slots come from the original names and config r2_r/g/b/a; alphaRef is the config
+alpha_ref first number divided by
 255 as float32 (missing defaults to 0.5 for Cutout, 0 otherwise); nonterrain scale is
 exactly 1; terrain scale must be positive finite and agree across all binds sharing
 the same base. In pair mode the LEVELMAT rows must be identical. Without --surface
 the M1 behavior is unchanged and LEVELMAT markers are ignored.
+
+Opt-in foliage mode (--foliage) implies --surface (and therefore still requires
+--shaders-ltx) and additionally maps the families flora\\trunk_wave and
+def_shaders\\def_objects_lod as Base (kind 1, alpha_blend=false, alphaRef 0) exactly per
+the frozen N4 M3 contract B; flora\\leaf_wave stays Cutout with the 0.5 default alphaRef.
+No other gate changes: without --foliage those two families remain Diagnostic.
 
 Engine log timestamp/thread prefixes are tolerated. Any duplicate, truncation, reorder,
 error marker, unknown format, malformed chunk, overflow, impossible shape, missing
@@ -78,6 +87,8 @@ BASE_FAMILIES = ("default", "def_shaders\\def_vertex")
 TERRAIN_FAMILY_PREFIX = "levels\\l01_escape_"
 CUTOUT_FAMILIES = ("def_shaders\\def_aref_noblend", "flora\\leaf_wave")
 CUTOUT_DEFAULT_ALPHA_REF = 0.5
+# N4 M3 foliage-only Base mappings (contract B); Diagnostic without --foliage.
+FOLIAGE_BASE_FAMILIES = ("flora\\trunk_wave", "def_shaders\\def_objects_lod")
 
 # Exact formatName spellings from the frozen level_texture::Format enum.
 # block formats carry bytes per 4x4 block, pixel formats bytes per pixel.
@@ -261,9 +272,11 @@ def parse_shaders_ltx(path: Path):
     return sections
 
 
-def classify_family(family: str) -> int:
+def classify_family(family: str, foliage: bool = False) -> int:
     fam = family.lower()
     if fam in BASE_FAMILIES:
+        return KIND_BASE
+    if foliage and fam in FOLIAGE_BASE_FAMILIES:
         return KIND_BASE
     if fam.startswith(TERRAIN_FAMILY_PREFIX):
         return KIND_TERRAIN
@@ -293,37 +306,40 @@ def parse_alpha_ref(sections, family: str, where: str) -> float:
     return float32(int(parts[0]) / 255.0)
 
 
-def build_surface_model(shader_count, entries, sections):
+def build_surface_model(shader_count, entries, sections, foliage: bool = False):
     """Independently resolve kinds, slots and extras for every shader id 1..n-1.
 
     Returns {"names": [...], "binds": [...]} where names is the original unique
     list plus terrain extras appended in shader-id order (dedup first use, shader id
     then slot), and binds holds one expected row per shader id in id order.
+    With foliage=True the flora\\trunk_wave and def_shaders\\def_objects_lod
+    families resolve as Base (contract B foliage mappings).
     """
     names = unique_names_from_entries(shader_count, entries)
-    seen = set(names)
+    index_of = {name: i for i, name in enumerate(names)}
     binds = []
     for idx in range(1, shader_count):
         family, textures = entries[idx]
-        kind = classify_family(family)
-        base = textures[0]
+        kind = classify_family(family, foliage=foliage)
+        base_name = textures[0]
         if kind == KIND_TERRAIN:
             section = sections.get(family.lower())
             if section is None:
                 raise TextureError(f"shader {idx}: no config section for terrain family {family!r}")
-            slots = [base, base + "_mask"]
+            slot_names = [base_name, base_name + "_mask"]
             for key in ("r2_r", "r2_g", "r2_b", "r2_a"):
                 if key not in section:
                     raise TextureError(f"shader {idx}: terrain family {family!r} missing {key}")
-                slots.append(normalize_cfg_name(section[key], f"shader {idx} {key}"))
-            for extra in slots[1:]:
-                if extra not in seen:
-                    seen.add(extra)
+                slot_names.append(normalize_cfg_name(section[key], f"shader {idx} {key}"))
+            for extra in slot_names[1:]:
+                if extra not in index_of:
+                    index_of[extra] = len(names)
                     names.append(extra)
+            slots = [index_of[s] for s in slot_names]
             alpha_ref = 0.0
             scale = None  # resolved from the log; validated positive/finite/consistent
         else:
-            slots = [base] * 6
+            slots = [index_of[base_name]] * 6
             alpha_ref = parse_alpha_ref(sections, family, f"shader {idx}") if kind == KIND_CUTOUT else 0.0
             scale = 1.0
         binds.append({"shader": idx, "kind": kind, "base": slots[0], "mask": slots[1],
@@ -416,8 +432,10 @@ def parse_bias(token: str) -> float:
     return float(val)
 
 
-def validate_bind_row(tok, m, expected, terrain_scale_by_base):
-    """Validate one LEVELMAT bind row against the independently resolved model."""
+def validate_bind_row(tok, m, expected, terrain_scale_by_base, total):
+    """Validate one LEVELMAT bind row against the independently resolved model.
+    The six slots are canonical decimal image ids (indices into the dense texture
+    list); names, noncanonical numbers and out-of-range ids all fail closed."""
     if len(tok) != 11:
         raise TextureError(f"LEVELMAT bind field count: {m}")
     _, shader_s, kind_s, base, mask, r, g, b, a, scale_s, alpha_s = tok
@@ -428,8 +446,11 @@ def validate_bind_row(tok, m, expected, terrain_scale_by_base):
         raise TextureError(f"bind {shader} kind mismatch: {m}")
     for token, slot, key in ((base, "base", "base"), (mask, "mask", "mask"), (r, "r", "r"),
                              (g, "g", "g"), (b, "b", "b"), (a, "a", "a")):
-        if token != expected[key]:
-            raise TextureError(f"bind {shader} {slot} mismatch: log {token!r} != expected {expected[key]!r}: {m}")
+        img = parse_uint(token, f"bind {shader} {slot} image id")
+        if img >= total:
+            raise TextureError(f"bind {shader} {slot} image id out of range: {img} >= {total}: {m}")
+        if img != expected[key]:
+            raise TextureError(f"bind {shader} {slot} mismatch: log {img} != expected {expected[key]}: {m}")
     if not FLOAT_RE.match(scale_s):
         raise TextureError(f"bind {shader} malformed scale: {scale_s!r}")
     scale = float(scale_s)
@@ -483,7 +504,7 @@ def validate_log(log_path: Path, shader_count: int, names: list, mode=None, surf
             if state != "binds":
                 raise TextureError(f"misplaced LEVELMAT bind (must follow LEVELTEX ready): {m}")
             expected = surface_model["binds"][len(binds)]
-            binds.append(validate_bind_row(tok, m, expected, terrain_scale_by_base))
+            binds.append(validate_bind_row(tok, m, expected, terrain_scale_by_base, total))
             continue
         if tok[0] == "begin":
             if begin_seen or state != "begin":
@@ -617,17 +638,23 @@ def main(argv=None):
                          "LEVELMAT bind rows are verified between ready and unload")
     ap.add_argument("--shaders-ltx", type=Path, default=None,
                     help="pinned cp1251 shaders.ltx for --surface (r2_r/g/b/a, alpha_ref)")
+    ap.add_argument("--foliage", action="store_true",
+                    help="N4 M3 foliage mode: implies --surface (still requires "
+                         "--shaders-ltx) and maps flora\\trunk_wave and "
+                         "def_shaders\\def_objects_lod as Base per contract B")
     args = ap.parse_args(argv)
-    if args.surface and args.shaders_ltx is None:
-        ap.error("--shaders-ltx FILE is required with --surface")
-    if args.shaders_ltx is not None and not args.surface:
+    surface = bool(args.surface) or bool(args.foliage)
+    if surface and args.shaders_ltx is None:
+        ap.error("--shaders-ltx FILE is required with --surface/--foliage")
+    if args.shaders_ltx is not None and not surface:
         ap.error("--shaders-ltx requires --surface")
     try:
         shader_count, entries = parse_shader_entries(args.level_dir)
         surface_model = None
-        if args.surface:
+        if surface:
             surface_model = build_surface_model(shader_count, entries,
-                                                parse_shaders_ltx(args.shaders_ltx))
+                                                parse_shaders_ltx(args.shaders_ltx),
+                                                foliage=bool(args.foliage))
             names = surface_model["names"]
         else:
             names = unique_names_from_entries(shader_count, entries)
@@ -649,7 +676,9 @@ def main(argv=None):
         if surface_model is not None:
             report["surface"] = {"binds": len(surface_model["binds"]),
                                  "extras": surface_model["names"][len(unique_names_from_entries(shader_count, entries)):]}
-            print(f"surface binds={len(surface_model['binds'])} extras={len(report['surface']['extras'])}")
+            report["foliage"] = bool(args.foliage)
+            print(f"surface binds={len(surface_model['binds'])} extras={len(report['surface']['extras'])}"
+                  + (" foliage" if args.foliage else ""))
         hashes = [img["sourceHash"] for img in report["logs"][0]["images"]]
         print("firstHashes=" + ",".join(hashes[:4]))
     except (TextureError, OSError, ValueError, struct.error) as e:

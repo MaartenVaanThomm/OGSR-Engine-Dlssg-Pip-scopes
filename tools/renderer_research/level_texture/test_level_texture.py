@@ -409,11 +409,18 @@ class SurfaceModeTests(unittest.TestCase):
                                  lt.KIND_TERRAIN, lt.KIND_TERRAIN, lt.KIND_TERRAIN,
                                  lt.KIND_DIAGNOSTIC])
         t = self.model["binds"][3]
+        # Slots are dense image ids into the extended name list, not names.
         self.assertEqual((t["base"], t["mask"], t["r"], t["g"], t["b"], t["a"]),
-                         ("terrain\\terr", "terrain\\terr_mask", "detail\\det_r",
-                          "detail\\det_g", "detail\\det_b", "detail\\det_a"))
+                         (self.names.index("terrain\\terr"),
+                          self.names.index("terrain\\terr_mask"),
+                          self.names.index("detail\\det_r"),
+                          self.names.index("detail\\det_g"),
+                          self.names.index("detail\\det_b"),
+                          self.names.index("detail\\det_a")))
         b = self.model["binds"][0]
-        self.assertEqual([b["mask"], b["r"], b["g"], b["b"], b["a"]], ["mtl\\mtl_a"] * 5)
+        base0 = self.names.index("mtl\\mtl_a")
+        self.assertEqual([b["base"], b["mask"], b["r"], b["g"], b["b"], b["a"]],
+                         [base0] * 6)
 
     def test_alpha_ref_float32_and_defaults(self):
         cut33, cut_default = self.model["binds"][1], self.model["binds"][2]
@@ -472,9 +479,41 @@ class SurfaceModeTests(unittest.TestCase):
             self.validate_surface(text)
 
     def test_surface_slot_mismatch_fails(self):
-        text = self.make_surface_log("native").replace("detail\\det_g", "detail\\det_x")
+        lines = self.make_surface_log("native").splitlines()
+        i4 = next(i for i, l in enumerate(lines) if l.startswith("LEVELMAT bind 4 "))
+        parts = lines[i4].split()
+        parts[6] = str(int(parts[6]) + 1)  # r slot: wrong image id
+        lines[i4] = " ".join(parts)
         with self.assertRaises(lt.TextureError):
-            self.validate_surface(text)
+            self.validate_surface("\n".join(lines) + "\n")
+
+    def test_surface_bind_name_token_fails(self):
+        # Bind slots are image ids; a texture name must be rejected.
+        lines = self.make_surface_log("native").splitlines()
+        i1 = next(i for i, l in enumerate(lines) if l.startswith("LEVELMAT bind 1 "))
+        parts = lines[i1].split()
+        parts[4] = self.names[0]
+        lines[i1] = " ".join(parts)
+        with self.assertRaises(lt.TextureError):
+            self.validate_surface("\n".join(lines) + "\n")
+
+    def test_surface_bind_out_of_range_id_fails(self):
+        lines = self.make_surface_log("native").splitlines()
+        i1 = next(i for i, l in enumerate(lines) if l.startswith("LEVELMAT bind 1 "))
+        parts = lines[i1].split()
+        parts[4] = str(len(self.names))  # one past the dense list
+        lines[i1] = " ".join(parts)
+        with self.assertRaises(lt.TextureError):
+            self.validate_surface("\n".join(lines) + "\n")
+
+    def test_surface_bind_leading_zero_id_fails(self):
+        lines = self.make_surface_log("native").splitlines()
+        i1 = next(i for i, l in enumerate(lines) if l.startswith("LEVELMAT bind 1 "))
+        parts = lines[i1].split()
+        parts[4] = "00"  # noncanonical even though the value is 0
+        lines[i1] = " ".join(parts)
+        with self.assertRaises(lt.TextureError):
+            self.validate_surface("\n".join(lines) + "\n")
 
     def test_surface_alpha_mismatch_fails(self):
         good = "%.9g" % lt.float32(33 / 255)
@@ -484,12 +523,13 @@ class SurfaceModeTests(unittest.TestCase):
             self.validate_surface(text)
 
     def test_surface_nonterrain_scale_not_one_fails(self):
-        text = self.make_surface_log("native").replace("LEVELMAT bind 1 1 mtl\\mtl_a mtl\\mtl_a "
-                                                       "mtl\\mtl_a mtl\\mtl_a mtl\\mtl_a mtl\\mtl_a 1 0",
-                                                       "LEVELMAT bind 1 1 mtl\\mtl_a mtl\\mtl_a "
-                                                       "mtl\\mtl_a mtl\\mtl_a mtl\\mtl_a mtl\\mtl_a 1.5 0")
+        lines = self.make_surface_log("native").splitlines()
+        i1 = next(i for i, l in enumerate(lines) if l.startswith("LEVELMAT bind 1 "))
+        parts = lines[i1].split()
+        parts[10] = "1.5"
+        lines[i1] = " ".join(parts)
         with self.assertRaises(lt.TextureError):
-            self.validate_surface(text)
+            self.validate_surface("\n".join(lines) + "\n")
 
     def test_surface_terrain_scale_disagree_same_base_fails(self):
         # shaders 4 and 6 share base terrain\\terr: scales must agree
@@ -558,6 +598,9 @@ class SurfaceModeTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             lt.main(["--level-dir", str(self.dir), "--log", str(log),
                      "--shaders-ltx", str(self.ltx)])
+        # --foliage implies --surface, so it still requires --shaders-ltx.
+        with self.assertRaises(SystemExit):
+            lt.main(["--level-dir", str(self.dir), "--log", str(log), "--foliage"])
 
     def test_cli_surface_ok_and_report(self):
         out = self.dir / "report.json"
@@ -571,6 +614,92 @@ class SurfaceModeTests(unittest.TestCase):
         self.assertEqual(rep["surface"]["binds"], self.shader_count - 1)
         self.assertEqual(len(rep["surface"]["extras"]), 6)
         self.assertEqual(rep["level"]["uniqueTextures"], len(self.names))
+
+
+FOLIAGE_SHADERS = [
+    b"",
+    b"flora\\trunk_wave/trees\\trunk_a",
+    b"def_shaders\\def_objects_lod/mtl\\lod_a",
+    b"flora\\leaf_wave/trees\\trees_x",
+    b"def_shaders\\def_vertex/mtl\\mtl_a",
+]
+
+FOLIAGE_LTX = "[flora\\leaf_wave]\r\nalpha_ref = 128, 0, 255\r\n"
+
+
+class FoliageModeTests(unittest.TestCase):
+    """Synthetic CPU tests for --foliage (N4 M3): implies --surface, still requires
+--shaders-ltx, and maps flora\\trunk_wave / def_shaders\\def_objects_lod as Base."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        make_level(self.dir, FOLIAGE_SHADERS)
+        self.ltx = self.dir / "shaders.ltx"
+        self.ltx.write_bytes(FOLIAGE_LTX.encode("cp1251"))
+        self.shader_count, self.entries = lt.parse_shader_entries(self.dir)
+        self.sections = lt.parse_shaders_ltx(self.ltx)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def make_foliage_log(self, mode, model):
+        native = "1" if mode == "native" else "0"
+        names = model["names"]
+        total = len(names)
+        lines = [f"LEVELTEX begin native={native} shaders={self.shader_count} "
+                 f"textures={total} aniso=16 bias=-0.5"]
+        srcs = [f"{i + 1:016x}" for i in range(total)]
+        for i, name in enumerate(names):
+            verified = srcs[i] if mode == "native" else "-"
+            nbytes = lt.active_bytes("BC1", 4, 4, 1)
+            lines.append(f"LEVELTEX image {i} {name} BC1 4 4 1 {nbytes} {srcs[i]} {verified}")
+        sum_bytes = total * lt.active_bytes("BC1", 4, 4, 1)
+        lines.append(f"LEVELTEX ready {total} {total} {sum_bytes}")
+        for b in model["binds"]:
+            scale = "1" if b["scale"] is not None else "2.5"
+            lines.append(f"LEVELMAT bind {b['shader']} {b['kind']} {b['base']} {b['mask']} "
+                         f"{b['r']} {b['g']} {b['b']} {b['a']} {scale} {lt.format_g9(b['alphaRef'])}")
+        lines.append(f"LEVELTEX unload {total}")
+        return "\n".join(lines) + "\n"
+
+    def test_foliage_base_mappings_only_in_foliage(self):
+        fol = lt.build_surface_model(self.shader_count, self.entries, self.sections, foliage=True)
+        plain = lt.build_surface_model(self.shader_count, self.entries, self.sections, foliage=False)
+        self.assertEqual([b["kind"] for b in fol["binds"]],
+                         [lt.KIND_BASE, lt.KIND_BASE, lt.KIND_CUTOUT, lt.KIND_BASE])
+        # Without --foliage the two foliage families stay Diagnostic; leaf_wave Cutout.
+        self.assertEqual([b["kind"] for b in plain["binds"]],
+                         [lt.KIND_DIAGNOSTIC, lt.KIND_DIAGNOSTIC, lt.KIND_CUTOUT, lt.KIND_BASE])
+        # Base (alpha_blend=false): alphaRef 0, scale exactly 1; leaf_wave keeps 0.5-ish.
+        self.assertEqual(fol["binds"][0]["alphaRef"], 0.0)
+        self.assertEqual(fol["binds"][0]["scale"], 1.0)
+        self.assertEqual(fol["binds"][2]["alphaRef"], lt.float32(128 / 255))
+
+    def test_foliage_kind_mismatch_fails(self):
+        model = lt.build_surface_model(self.shader_count, self.entries, self.sections, foliage=True)
+        text = self.make_foliage_log("native", model)
+        # trunk_wave logged as Diagnostic would only pass without --foliage.
+        bad = text.replace("LEVELMAT bind 1 1 ", "LEVELMAT bind 1 0 ", 1)
+        p = self.dir / "native.log"
+        p.write_text(bad, encoding="utf-8")
+        with self.assertRaises(lt.TextureError):
+            lt.validate_log(p, self.shader_count, model["names"], "native", model)
+
+    def test_cli_foliage_ok_and_report(self):
+        model = lt.build_surface_model(self.shader_count, self.entries, self.sections, foliage=True)
+        nlog = self.dir / "native.log"
+        nlog.write_text(self.make_foliage_log("native", model), encoding="utf-8")
+        rlog = self.dir / "r4.log"
+        rlog.write_text(self.make_foliage_log("r4", model), encoding="utf-8")
+        out = self.dir / "report.json"
+        rc = lt.main(["--level-dir", str(self.dir), "--log", str(nlog),
+                      "--other-log", str(rlog), "--foliage",
+                      "--shaders-ltx", str(self.ltx), "--output", str(out)])
+        self.assertEqual(rc, 0)
+        rep = json.loads(out.read_text(encoding="utf-8"))
+        self.assertTrue(rep["foliage"])
+        self.assertEqual(rep["surface"]["binds"], self.shader_count - 1)
 
 
 if __name__ == "__main__":

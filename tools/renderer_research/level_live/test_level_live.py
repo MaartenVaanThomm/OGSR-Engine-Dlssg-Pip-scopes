@@ -1444,5 +1444,260 @@ class LevelLiveTests(unittest.TestCase):
             self.assertTrue(any("leveltex_error_line" in e for e in report["errors"]))
 
 
+    # ---- N4 M3: --foliage mode ----
+
+    def make_tree_batches(self, n: int, start_ord: int = 0) -> list[list[int]]:
+        """Synthetic .trees batches: one instance of 16 finite floats each; the
+        first batch is ST (lod=-1 bit pattern), the rest PM windows."""
+        batches = []
+        for i in range(n):
+            inst = [float(i + j) * 0.5 for j in range(16)]
+            lod = 0xFFFFFFFF if i == 0 else i
+            words = [start_ord + i, lod, 1]
+            words += [struct.unpack("<I", struct.pack("<f", v))[0] for v in inst]
+            batches.append(words)
+        return batches
+
+    def trees_bytes(self, batches: list[list[int]]) -> bytes:
+        words = [w for b in batches for w in b]
+        return struct.pack(f"<{len(words)}I", *words)
+
+    def tree_line(self, dev: int, view: str, data: bytes, batches: int,
+                  zero: int = 0, tag: str = "LEVELTREE") -> str:
+        words = struct.unpack(f"<{len(data) // 4}I", data)
+        instances = 0
+        i = 0
+        while i < len(words):
+            instances += words[i + 2]
+            i += 3 + words[i + 2] * 16
+        return (f"{tag} {dev} {view} {batches} {instances} "
+                f"{level_live.trees_digest(data)} {zero}")
+
+    def build_foliage_pair(self, root: Path, batches_per_main: int = 2,
+                           with_trees: bool = True):
+        """Surface pair plus one ordered LEVELTREE row per view in both logs,
+        LEVELTREEISSUE rows in the control, and <view>.trees receipts in the
+        sampled views of both dump roots."""
+        log, dump, olog, odump = self.build_surface_pair(root)
+        for name, lg, dm, issue in (("native", log, dump, False),
+                                    ("control", olog, odump, True)):
+            lines = lg.read_text(encoding="utf-8").splitlines()
+            extra = []
+            for dev, view, _, _ in view_rows_from_log(lg):
+                n = batches_per_main if view == "main" else 1
+                batches = self.make_tree_batches(n)
+                data = self.trees_bytes(batches)
+                extra.append(self.tree_line(dev, view, data, len(batches)))
+                if issue:
+                    extra.append(self.tree_line(dev, view, data, len(batches),
+                                                tag="LEVELTREEISSUE"))
+                if with_trees and dev - 100 in (1, 3):
+                    (dm / f"f{dev - 100}" / f"{view}.trees").write_bytes(data)
+            lg.write_text("\n".join(lines + extra) + "\n", encoding="utf-8")
+        return log, dump, olog, odump
+
+    def run_foliage(self, root, log, dump, olog, odump, *extra):
+        out = root / "rf.json"
+        return self.run_cli_json("--log", str(log), "--dump", str(dump),
+                                 "--other-log", str(olog), "--other-dump", str(odump),
+                                 "--frames", "1,3", "--last", "4",
+                                 "--output", str(out), "--foliage", *extra)
+
+    def test_foliage_positive(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_foliage_pair(root)
+            rc, report = self.run_foliage(root, log, dump, olog, odump)
+            self.assertEqual(rc, 0, report["errors"])
+            self.assertTrue(report["foliage"])
+            self.assertTrue(report["surface"])
+            self.assertEqual(len(report["primary"]["trees"]), 6)
+            self.assertEqual(len(report["other"]["tree_issues"]), 6)
+            self.assertEqual(report["foliage_streams"]["primary"]["main"]["total_batches"], 10)
+            play1 = next(s for s in report["samples"] if s["play"] == 1)
+            trees = play1["views"]["main"]["trees"]
+            self.assertEqual(trees["batches"], 2)
+            self.assertEqual(trees["st_batches"], 1)  # first batch ST (lod -1)
+            self.assertEqual(trees["pm_batches"], 1)
+            self.assertEqual(trees["instances"], 2)
+
+    def test_foliage_requires_pair(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, _, _ = self.build_foliage_pair(root)
+            rc = self.run_cli("--log", str(log), "--dump", str(dump),
+                              "--frames", "1,3", "--foliage")
+            self.assertEqual(rc, 2)
+
+    def test_foliage_missing_leveltree_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_foliage_pair(root)
+            lines = log.read_text(encoding="utf-8").splitlines()
+            victim = next(l for l in lines if l.startswith("LEVELTREE "))
+            log.write_text("\n".join(l for l in lines if l != victim) + "\n")
+            rc, report = self.run_foliage(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("leveltree_missing" in e for e in report["errors"]))
+
+    def test_foliage_treeissue_in_native_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_foliage_pair(root)
+            t = next(l for l in log.read_text().splitlines() if l.startswith("LEVELTREE "))
+            log.write_text(log.read_text() + t.replace("LEVELTREE ", "LEVELTREEISSUE ") + "\n")
+            rc, report = self.run_foliage(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("leveltreeissue_not_allowed_in_native" in e
+                                for e in report["errors"]))
+
+    def test_foliage_treeissue_mismatch_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_foliage_pair(root)
+            lines = olog.read_text(encoding="utf-8").splitlines()
+            idx = next(i for i, l in enumerate(lines) if l.startswith("LEVELTREEISSUE "))
+            parts = lines[idx].split()
+            parts[4] = "999"
+            lines[idx] = " ".join(parts)
+            olog.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_foliage(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("leveltreeissue_mismatch" in e for e in report["errors"]))
+
+    def test_foliage_pair_mismatch_active_play_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_foliage_pair(root)
+            lines = olog.read_text(encoding="utf-8").splitlines()
+            idx = next(i for i, l in enumerate(lines)
+                       if l.startswith("LEVELTREE ") and l.split()[1] == "101")
+            parts = lines[idx].split()
+            parts[4] = "77"  # instances differ from the native row for play 1
+            lines[idx] = " ".join(parts)
+            olog.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_foliage(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("leveltree_pair_mismatch" in e for e in report["errors"]))
+
+    def test_foliage_missing_trees_file_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_foliage_pair(root)
+            (dump / "f1" / "main.trees").unlink()
+            rc, report = self.run_foliage(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("missing_sample_files" in e for e in report["errors"]))
+
+    def test_foliage_trees_file_extra_without_flag_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_foliage_pair(root)
+            rc, report = self.run_surface(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("extra_sample_files" in e for e in report["errors"]))
+
+    def test_foliage_trees_pair_bytes_mismatch_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_foliage_pair(root)
+            p = odump / "f1" / "main.trees"
+            data = bytearray(p.read_bytes())
+            data[-1] ^= 0xFF
+            p.write_bytes(bytes(data))
+            rc, report = self.run_foliage(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("pair_trees_bytes_mismatch" in e for e in report["errors"]))
+
+    def test_foliage_zero_batches_requires_empty_digest(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_foliage_pair(root, batches_per_main=0)
+            # batches=0 rows now carry the empty digest via the builder; corrupt one.
+            lines = olog.read_text(encoding="utf-8").splitlines()
+            idx = next(i for i, l in enumerate(lines) if l.startswith("LEVELTREE "))
+            parts = lines[idx].split()
+            parts[5] = "0" * 16
+            lines[idx] = " ".join(parts)
+            olog.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_foliage(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("leveltree_zero_batches_digest" in e
+                                for e in report["errors"]))
+
+    def test_leveltree_error_line_fails_without_flag(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 3), (0,))
+            log.write_text(log.read_text() + "LEVELTREE error boom\n"
+                           + "LEVELTREEISSUE error boom\n")
+            out = root / "r.json"
+            rc, report = self.run_cli_json("--log", str(log), "--dump", str(dump),
+                                           "--frames", "0", "--output", str(out))
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("leveltree_error_line" in e for e in report["errors"]))
+            self.assertTrue(any("leveltreeissue_error_line" in e for e in report["errors"]))
+
+    def test_parse_trees_binary_malformed_fails_closed(self):
+        good = self.make_tree_batches(2)
+        good_bytes = self.trees_bytes(good)
+
+        class FakeRun:
+            errors: list[str] = []
+
+        def parse(data):
+            run = FakeRun()
+            run.errors = []
+            return level_live.parse_trees_binary(data, "t", run), run.errors
+
+        batches, errs = parse(good_bytes)
+        self.assertIsNotNone(batches)
+        self.assertEqual(errs, [])
+        self.assertEqual(len(batches), 2)
+        # Truncated batch header (not enough words for ordinal/lod/count).
+        _, errs = parse(good_bytes[:-8])
+        self.assertTrue(any("trees_truncated" in e for e in errs))
+        # Zero instance count.
+        bad = list(struct.unpack(f"<{len(good_bytes)//4}I", good_bytes))
+        bad[2] = 0
+        _, errs = parse(struct.pack(f"<{len(bad)}I", *bad))
+        self.assertTrue(any("trees_zero_instance_count" in e for e in errs))
+        # Truncated payload (count says 1 instance but floats are missing).
+        _, errs = parse(good_bytes[:-4])
+        self.assertTrue(any("trees_truncated" in e for e in errs))
+        # Size not word aligned.
+        _, errs = parse(good_bytes + b"\x01")
+        self.assertTrue(any("trees_size_not_word_aligned" in e for e in errs))
+        # Non-finite payload float (NaN bits).
+        bad = list(struct.unpack(f"<{len(good_bytes)//4}I", good_bytes))
+        bad[3] = 0x7FC00000
+        _, errs = parse(struct.pack(f"<{len(bad)}I", *bad))
+        self.assertTrue(any("trees_nonfinite_payload" in e for e in errs))
+        # Ordinals not strictly increasing / out of range.
+        bad = list(struct.unpack(f"<{len(good_bytes)//4}I", good_bytes))
+        bad[19] = 0  # second batch ordinal repeats 0
+        _, errs = parse(struct.pack(f"<{len(bad)}I", *bad))
+        self.assertTrue(any("trees_ordinal" in e for e in errs))
+        bad = list(struct.unpack(f"<{len(good_bytes)//4}I", good_bytes))
+        bad[19] = 5  # in range value but >= batch count 2... still out of range
+        _, errs = parse(struct.pack(f"<{len(bad)}I", *bad))
+        self.assertTrue(any("trees_ordinal" in e for e in errs))
+        # Empty file is a valid zero-batch receipt.
+        batches, errs = parse(b"")
+        self.assertEqual(batches, [])
+        self.assertEqual(errs, [])
+
+    def test_foliage_malformed_trees_file_fails_cli(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_foliage_pair(root)
+            # Truncated payload: grammar broken even though the log row is intact.
+            p = dump / "f1" / "main.trees"
+            p.write_bytes(p.read_bytes()[:-4])
+            rc, report = self.run_foliage(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("trees_truncated" in e for e in report["errors"]))
+
+
 if __name__ == "__main__":
     unittest.main()
