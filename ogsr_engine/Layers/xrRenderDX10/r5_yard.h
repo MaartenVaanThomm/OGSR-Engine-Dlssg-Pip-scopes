@@ -16,7 +16,7 @@
 //   struct Vertex { float position[3], normal[3], colour[3]; };
 //   struct Mesh   { std::vector<Vertex> vertices; std::vector<uint32_t> idx; };
 //   inline Mesh build();                              // whole depot scene
-//   inline std::array<float,16> camera(frame, aspect); // row-major VP
+//   inline std::array<float,20> camera(frame, width, height); // VP and pixel scale
 //   inline constexpr char shader[] = R"(... HLSL ...)"; // VSMain / PSMain
 //
 // Host PSO checklist (both backends, identical image):
@@ -29,7 +29,7 @@
 //   - Depth: D32_FLOAT, LESS_EQUAL, clear 1.0. Sky depth stays below 1.
 //   - RT: single RGBA8 UNORM, no blending.
 //   - Clear colour: (0.65, 0.73, 0.78, 1.0) — matches shader fog colour.
-//   - Frame loop: camera(frame % 600, aspect), 600 deterministic frames.
+//   - Frame loop: camera(frame % 600, width, height), 600 deterministic frames.
 //
 // Scene (all vertex-coloured albedo; light/fog live in the shader):
 //   warm weathered concrete ground with patchwork tone shifts, gravel rail
@@ -796,8 +796,9 @@ inline Mesh build()
 // frame is a composed shot and frame 600 wraps exactly to frame 0.
 // Returns the row-major row-vector view-projection (vp = view * proj) for
 // HLSL mul(float4(pos, 1), vp). Aspect outside (0.1, 10) falls back to 16:9.
-inline std::array<float, 16> camera(unsigned frame, float aspect)
+inline std::array<float, 20> camera(unsigned frame, float width, float height)
 {
+    float aspect = width / height;
     using namespace DirectX;
     const unsigned f = frame % detail::kFrames;
     const float t = static_cast<float>(f) / static_cast<float>(detail::kFrames) * XM_2PI;
@@ -812,7 +813,7 @@ inline std::array<float, 16> camera(unsigned frame, float aspect)
     XMFLOAT4X4 m{};
     XMStoreFloat4x4(&m, XMMatrixMultiply(view, proj));
     return { m._11, m._12, m._13, m._14, m._21, m._22, m._23, m._24, m._31, m._32,
-        m._33, m._34, m._41, m._42, m._43, m._44 };
+        m._33, m._34, m._41, m._42, m._43, m._44, 2.f / width, -2.f / height, aspect, 0.f };
 }
 
 // One-cbuffer benchmark shader. VSMain (vs_5_0) transforms by vp and passes
@@ -820,13 +821,14 @@ inline std::array<float, 16> camera(unsigned frame, float aspect)
 // ambient, a faint backlight wrap so silhouettes never crush, and distance
 // fog into the clear colour. Sky pixels (outer cylinder and its elevated cap) ignore vertex
 // colour/lighting and re-evaluate a smooth world-direction gradient with
-// faint two-octave value-noise clouds (no sin-based hashes: fract/floor
-// arithmetic only, bit-identical DX11/DX12). No textures, samplers, UAVs or
+// faint two-octave value-noise clouds (no sin-based hashes: frac/floor
+// arithmetic only). No textures, samplers, UAVs or
 // extra bindings; every path returns a defined float4.
 inline constexpr char shader[] = R"HLSL(
 cbuffer Frame : register(b0)
 {
     row_major float4x4 vp;
+    float4 pixelScale;
 };
 
 struct VSIn
@@ -842,6 +844,10 @@ struct VSOut
     float3 norm  : NORMAL;
     float3 col   : COLOR;
     float3 world : TEXCOORD0;
+    nointerpolation float3 forward : TEXCOORD1;
+    nointerpolation float3 right : TEXCOORD2;
+    nointerpolation float3 up : TEXCOORD3;
+    nointerpolation float2 scale : TEXCOORD4;
 };
 
 VSOut VSMain(VSIn i)
@@ -851,6 +857,12 @@ VSOut VSMain(VSIn i)
     o.norm  = i.norm;
     o.col   = i.col;
     o.world = i.pos;
+    // Invert the focal scales of the 60 degree projection. Flat values
+    // avoid face-dependent interpolation error along the sky shell.
+    o.forward = vp._m03_m13_m23;
+    o.right = vp._m00_m10_m20 * (pixelScale.z * pixelScale.z / 3.0f);
+    o.up = vp._m01_m11_m21 / 3.0f;
+    o.scale = pixelScale.xy;
     return o;
 }
 
@@ -875,8 +887,10 @@ precise float4 PSMain(VSOut i) : SV_Target
     float isSky = step(400.0f, length(i.world.xz)) + step(171.0f, i.world.y);
     if (isSky > 0.5f)
     {
-        // Continuous gradient from world height: no vertex bands, no facets.
-        float h = saturate((i.world.y + 10.0f) / 182.0f);
+        // Evaluate the infinite sky at the actual pixel centre.
+        float2 ndc = i.clip.xy * i.scale + float2(-1, 1);
+        precise float3 dir = normalize(i.forward + i.right * ndc.x + i.up * ndc.y);
+        float h = saturate((dir.y * 500.0f + 18.0f) / 182.0f);
         float hs = h * h * (3.0f - 2.0f * h);
         float3 horizon = float3(0.76f, 0.82f, 0.86f);
         float3 mid     = float3(0.47f, 0.63f, 0.79f);
@@ -884,8 +898,6 @@ precise float4 PSMain(VSOut i) : SV_Target
         float3 skyCol = lerp(horizon, mid, saturate(hs * 2.0f));
         skyCol = lerp(skyCol, zenith, saturate(hs * 2.0f - 1.0f));
         // Faint procedural cirrus from view direction (two value-noise octaves).
-        float3 dir = i.world - float3(0.0f, 8.0f, 0.0f);
-        dir /= length(dir);
         float2 skyp = dir.xz / (abs(dir.y) + 0.35f);
         float nse = skyNoise(skyp * 1.4f) * 0.65f + skyNoise(skyp * 2.9f + 7.3f) * 0.35f;
         float fade = saturate((h - 0.04f) / 0.22f) * (1.0f - saturate((h - 0.72f) / 0.24f));

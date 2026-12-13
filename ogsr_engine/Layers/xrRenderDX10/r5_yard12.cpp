@@ -159,11 +159,11 @@ HRESULT ensureRootAndPso(ID3D12Device* device)
     if (g_root && g_pso)
         return S_OK;
 
-    // Root signature: 16 vertex-visible root constants (cbuffer b0, vp only).
+    // Root signature: 20 vertex-visible root constants (VP and pixel scale).
     // No textures, samplers or other bindings.
     D3D12_ROOT_PARAMETER param{};
     param.ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-    param.Constants.Num32BitValues = 16;
+    param.Constants.Num32BitValues = 20;
     param.Constants.ShaderRegister = 0;
     param.Constants.RegisterSpace = 0;
     param.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
@@ -493,8 +493,7 @@ HRESULT yard12(ID3D12Device* device, ID3D12GraphicsCommandList* list, ID3D12Reso
         const D3D12_CPU_DESCRIPTOR_HANDLE dsvHandle =
             cpuHandle(g_dsvHeap.Get(), g_dsvStride, index);
 
-        const float aspect = static_cast<float>(width) / static_cast<float>(height);
-        const std::array<float, 16> vp = yard::camera(frame, aspect);
+        const auto vp = yard::camera(frame, float(width), float(height));
 
         D3D12_VIEWPORT viewport{};
         viewport.Width = static_cast<float>(width);
@@ -515,7 +514,7 @@ HRESULT yard12(ID3D12Device* device, ID3D12GraphicsCommandList* list, ID3D12Reso
         list->RSSetScissorRects(1, &scissor);
         list->IASetVertexBuffers(0, 1, &g_vbView);
         list->IASetIndexBuffer(&g_ibView);
-        list->SetGraphicsRoot32BitConstants(0, 16, vp.data(), 0);
+        list->SetGraphicsRoot32BitConstants(0, 20, vp.data(), 0);
         list->DrawIndexedInstanced(g_indexCount, 1, 0, 0, 0);
         return S_OK;
     }

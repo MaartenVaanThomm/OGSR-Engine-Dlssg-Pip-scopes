@@ -33,7 +33,7 @@ HRESULT init(ID3D11Device* device, UINT w, UINT h)
     };
     YARD_CHECK(buffer(D3D11_BIND_VERTEX_BUFFER, UINT(mesh.vertices.size()*sizeof(yard::Vertex)), mesh.vertices.data(), &s.vb));
     YARD_CHECK(buffer(D3D11_BIND_INDEX_BUFFER, UINT(mesh.indices.size()*4), mesh.indices.data(), &s.ib));
-    YARD_CHECK(buffer(D3D11_BIND_CONSTANT_BUFFER, 64, nullptr, &s.camera));
+    YARD_CHECK(buffer(D3D11_BIND_CONSTANT_BUFFER, 80, nullptr, &s.camera));
     ComPtr<ID3DBlob> v,p;
     YARD_CHECK(D3DCompile(yard::shader,sizeof(yard::shader)-1,nullptr,nullptr,nullptr,"VSMain","vs_5_0",D3DCOMPILE_OPTIMIZATION_LEVEL3,0,&v,nullptr));
     YARD_CHECK(D3DCompile(yard::shader,sizeof(yard::shader)-1,nullptr,nullptr,nullptr,"PSMain","ps_5_0",D3DCOMPILE_OPTIMIZATION_LEVEL3,0,&p,nullptr));
@@ -75,7 +75,7 @@ try {
     }
     ComPtr<ID3D11RenderTargetView> target;
     YARD_CHECK(d->CreateRenderTargetView(back.Get(),nullptr,&target));
-    const auto vp=yard::camera(frame,float(w)/h);
+    const auto vp=yard::camera(frame,float(w),float(h));
     c->UpdateSubresource(s.camera.Get(),0,nullptr,vp.data(),0,0);
     c->OMSetRenderTargets(1,target.GetAddressOf(),s.depth.Get());
     c->OMSetDepthStencilState(s.state.Get(),0);
