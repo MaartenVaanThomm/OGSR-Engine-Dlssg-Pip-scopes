@@ -9,6 +9,7 @@
 #include "../xrRenderPC_R4/level_live_bridge.h"
 #include "../xrRenderDX10/level_live_mode.h"
 #include "FVisual.h"
+#include "FTreeVisual.h"
 #include <cstdio>
 #include <cstring>
 #endif
@@ -89,6 +90,57 @@ void levelLiveConsiderProgressive(const _NormalItem& item)
         }
     }
     level_live_bridge::considerProgressive(item.pVisual, query);
+}
+
+// Foliage pass-0 harvest for one actual tree batch of the current shader.
+// Same immediate-context gating as the normal items, same _TreeItem the
+// instanced loop below renders, same skip_tree_branches decision, before any
+// clear drops the batch. The visual pointer resolves through the loader map
+// to its catalog id; geometry and the selected ST/PM window come from
+// FTreeVisual (never an Fvisual cast) and are cross-checked against the
+// level catalog in the bridge. Instance payloads copy the first 16
+// FloraVertData floats of each entry in batch order, the same source
+// DoRenderInstanced memcpys, so the recorded data stays stable.
+void levelLiveConsiderTree(u32 context, const _TreeItem& tree, const bool skip_tree_branches)
+{
+    if (!level_live_bridge::collecting())
+        return;
+
+    if (!tree.pVisual)
+    {
+        level_live_bridge::fail("null_visual");
+        return;
+    }
+    if (skip_tree_branches && tree.pVisual->GetShaderFlags(SE_R2_SHADOW).bTreeBranch)
+        return;
+
+    FTreeVisual* treeVisual = smart_cast<FTreeVisual*>(tree.pVisual);
+    if (!treeVisual)
+    {
+        level_live_bridge::fail("tree_visual_cast_failed");
+        return;
+    }
+
+    level_live_bridge::TreeCandidate candidate{};
+    candidate.key = treeVisual;
+    candidate.type = tree.pVisual->Type;
+    candidate.shaderId = tree.pVisual->getLevelShaderId();
+    candidate.geom = treeVisual->tree_geom;
+    treeVisual->treeSelection(context, candidate.selection);
+
+    candidate.instances.reserve(tree.data.size());
+    for (const FloraVertData* instance : tree.data)
+    {
+        if (!instance)
+        {
+            level_live_bridge::fail("null_tree_instance");
+            return;
+        }
+        level_view::TreeInstance payload{};
+        std::memcpy(payload.data, instance->data, sizeof(payload.data));
+        candidate.instances.push_back(payload);
+    }
+    level_live_bridge::considerTree(std::move(candidate));
 }
 #endif
 
@@ -182,6 +234,20 @@ void R_dsgraph_structure::r_dsgraph_render_graph_static(const u32 _priority, con
                             levelLiveConsiderProgressive(item);
                         else
                             levelLiveConsiderItem(item, iPass);
+                    }
+
+                    // Foliage: the actual tree batches of this shader join
+                    // the view right after its normal items, in the same
+                    // container order the instanced loop below renders,
+                    // before the native-live clear drops the batch.
+                    if (level_live_bridge::foliageActive())
+                    {
+                        for (const auto& tree : *items.trees)
+                        {
+                            if (!level_live_bridge::collecting())
+                                break;
+                            levelLiveConsiderTree(context_id, tree.second, skip_tree_branches);
+                        }
                     }
                 }
 #endif

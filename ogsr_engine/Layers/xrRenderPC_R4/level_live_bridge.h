@@ -12,7 +12,20 @@
 // surface catalog fails the view loudly once (LEVELIVE error) instead of
 // silently falling back to the N3 scope. The six-word LEVELLOD digest,
 // including zero-triangle windows, is unchanged.
-// Authors: Grok 4.7 (Cursor); surface additions by GLM 5.3 Flash (Z.ai)
+// N4 M3 foliage: with the exact -level_foliage switch on top of a valid
+// -level_surface pairing and a foliage-flagged surface catalog, the pass-0
+// static harvest extends to the actual per-shader tree batches: one dense
+// draw plus one level_view::TreeBatch per nonempty tree draw, harvested right
+// after the normal items of the same shader and before the native-live clear.
+// Selected ST/PM windows come from FTreeVisual::treeSelection cross-checked
+// against the level catalog; instance payloads are the first 16 FloraVertData
+// floats in batch order, no padding. Zero-triangle window decisions are
+// counted per view and skipped, so no draw and no batch is appended. Every
+// committed view gains one LEVELTREE line after LEVELLOD (even when empty);
+// the view is validated with level_foliage::validate just before dispatch.
+// LEVELIVE and LEVELLOD formats and all actual R4 submissions are unchanged.
+// Authors: Grok 4.7 (Cursor); surface additions by GLM 5.3 Flash (Z.ai);
+// foliage additions by GLM 5.3 Flash (Z.ai)
 
 #include <cstdint>
 #include <cstdio>
@@ -26,6 +39,7 @@
 
 #include "../../Include/level_live.h"
 #include "../../Include/level_surface.h"
+#include "../../Include/level_foliage.h"
 #include "../../xrGame/ImmersionReplay.h"
 #include "../xrRenderDX10/r5_level_draw.h"
 #include "r4_level_diagnostic.h"
@@ -59,10 +73,14 @@ struct State {
     uint32_t createdCount = 0;
     std::wstring root;
     std::vector<level_view::Draw> draws;
+    std::vector<level_view::TreeBatch> trees; // foliage mode: one batch per nonempty tree draw
     level_catalog::Fnv1a64 progressive{};
     uint32_t progressiveCount = 0;
+    uint32_t zeroTriangles = 0; // foliage: zero-triangle window decisions, counted not drawn
     bool surfaceRequested = false; // valid -level_surface pairing parsed
     bool surfaceActive = false;    // latched per view while collecting
+    bool foliageRequested = false; // valid -level_foliage pairing parsed
+    bool foliageActive = false;    // latched per view while collecting
     std::unordered_map<const void*, Binding> visuals;
 };
 
@@ -98,10 +116,12 @@ inline void initOnce() {
     bool sawFrames = false;
     bool sawSurface = false;
     bool sawMaterials = false;
+    bool sawFoliage = false;
     bool dirError = false;
     bool framesError = false;
     bool modeError = false;
     bool surfaceError = false;
+    bool foliageError = false;
     std::wstring directory;
     std::wstring framesText;
 
@@ -126,6 +146,12 @@ inline void initOnce() {
                 break;
             }
             sawSurface = true;
+        } else if (std::wcscmp(argv[i], L"-level_foliage") == 0) {
+            if (sawFoliage) {
+                foliageError = true;
+                break;
+            }
+            sawFoliage = true;
         } else if (std::wcscmp(argv[i], L"-level_materials") == 0) {
             sawMaterials = true;
         } else if (std::wcscmp(argv[i], L"-level_live_dir") == 0) {
@@ -162,12 +188,20 @@ inline void initOnce() {
         fail("invalid_level_surface_switch");
         return;
     }
+    if (foliageError) {
+        fail("invalid_level_foliage_switch");
+        return;
+    }
     if (sawSurface && !sawMaterials) {
         fail("level_surface_requires_level_materials");
         return;
     }
     if (sawSurface && !live && !control) {
         fail("level_surface_requires_mode");
+        return;
+    }
+    if (sawFoliage && !sawSurface) {
+        fail("level_foliage_requires_surface");
         return;
     }
     if (!live && !control) {
@@ -212,6 +246,7 @@ inline void initOnce() {
     s.native = live;
     s.enabled = true;
     s.surfaceRequested = sawSurface;
+    s.foliageRequested = sawFoliage;
 }
 
 inline bool enabled() {
@@ -246,6 +281,7 @@ inline void onLevelLoad() {
 inline void onLevelUnload() {
     State& s = state();
     s.visuals.clear();
+    s.trees.clear();
 }
 
 inline void noteVisual(
@@ -367,21 +403,275 @@ inline void considerProgressive(const void* key, level_live::ProgressiveQuery qu
     }
 }
 
+inline bool foliageActive() {
+    return state().foliageActive;
+}
+
+// Foliage pass-0 proposal for one actual tree batch, filled by
+// r__dsgraph_render.cpp from the same _TreeItem the engine renders. key is
+// the visual pointer registered by the loader (pointer -> catalog id), geom
+// is FTreeVisual::tree_geom, selection is FTreeVisual::treeSelection(ctx)
+// output (normal set only), instances are the first 16 FloraVertData floats
+// of each batch entry in batch order.
+struct TreeCandidate {
+    const void* key = nullptr;
+    uint32_t type = 0;
+    uint32_t shaderId = 0;
+    level_geometry::GeometryRef geom{};
+    level_geometry::Selection selection{};
+    std::vector<level_view::TreeInstance> instances;
+};
+
+// Level visual types of the static tree family (fmesh.h MT_TREE_ST/MT_TREE_PM).
+constexpr uint32_t kTreeStType = 7u;
+constexpr uint32_t kTreePmType = 11u;
+
+// Catalog-verified foliage batch for one nonempty tree draw of the pass-0
+// static harvest. Geometry identity comes from the level catalog normal ref,
+// never from an Fvisual cast (tree visuals are FTreeVisual); the selected
+// window is cross-checked against that catalog entry; the appended draw is
+// exactly the dense row the adapters issue: full ranges for ST, the selected
+// slide window (absolute start iBase + offset, real num_verts/num_tris) for
+// PM. Zero-triangle window decisions only bump zeroTriangles. Fails closed.
+inline void considerTree(TreeCandidate in) {
+    State& s = state();
+    if (!s.collecting || s.failed || !s.foliageActive) return;
+    if (!in.key) {
+        fail("null_visual");
+        return;
+    }
+    const auto found = s.visuals.find(in.key);
+    if (found == s.visuals.end()) {
+        fail("unmapped_level_visual");
+        return;
+    }
+    const Binding& binding = found->second;
+    if (binding.generation != s.generation || s.generation == 0) {
+        fail("identity_mismatch");
+        return;
+    }
+    if (in.type != binding.type || in.shaderId != binding.shaderId) {
+        fail("visual_meta_mismatch");
+        return;
+    }
+    if (in.type != kTreeStType && in.type != kTreePmType) {
+        fail("not_tree_visual");
+        return;
+    }
+
+    const level_catalog::Catalog& catalog = level_catalog::instance();
+    if (!catalog.ready) {
+        fail("catalog_not_ready");
+        return;
+    }
+    const level_catalog::VisualEntry* entry = catalog.findVisual(binding.visual);
+    if (!entry) {
+        fail("visual_not_in_catalog");
+        return;
+    }
+    if (entry->levelIndex != binding.visual ||
+        entry->type != in.type ||
+        entry->shaderId != in.shaderId) {
+        fail("visual_meta_mismatch");
+        return;
+    }
+    if (!catalog.getShader(entry->shaderId)) {
+        fail("shader_not_in_catalog");
+        return;
+    }
+
+    const level_geometry::GeometryRef& ref = entry->normal.ref;
+    if (!ref.valid) {
+        fail("invalid_normal_geometry_ref");
+        return;
+    }
+    if (ref.vbId == level_geometry::unknown ||
+        ref.ibId == level_geometry::unknown ||
+        ref.vCount == 0) {
+        fail("incomplete_geometry_ids_or_verts");
+        return;
+    }
+    if (!level_view::geometryRefsMatch(ref, in.geom)) {
+        fail("tree_geom_mismatch");
+        return;
+    }
+
+    const level_catalog::VertexBufferMeta* vbMeta = catalog.getVertexBuffer(false, ref.vbId);
+    if (!vbMeta) {
+        fail("vb_not_in_catalog");
+        return;
+    }
+    if (vbMeta->layout.stride < 12u) {
+        fail("vb_stride_mismatch");
+        return;
+    }
+    const uint64_t refEndVertex = static_cast<uint64_t>(ref.vBase) + static_cast<uint64_t>(ref.vCount);
+    if (refEndVertex > static_cast<uint64_t>(vbMeta->layout.vertexCount) ||
+        static_cast<uint64_t>(vbMeta->layout.vertexCount) * static_cast<uint64_t>(vbMeta->layout.stride) >
+            static_cast<uint64_t>(vbMeta->byteSize)) {
+        fail("vb_vertex_bounds_exceeded");
+        return;
+    }
+    const level_catalog::IndexBufferMeta* ibMeta = catalog.getIndexBuffer(false, ref.ibId);
+    if (!ibMeta) {
+        fail("ib_not_in_catalog");
+        return;
+    }
+    if (static_cast<uint64_t>(ibMeta->indexCount) * sizeof(uint16_t) > static_cast<uint64_t>(ibMeta->byteSize)) {
+        fail("ib_index_bounds_exceeded");
+        return;
+    }
+
+    const level_geometry::Selection& sel = in.selection;
+    if (!sel.valid || sel.set != level_geometry::GeomSet::normal) {
+        fail("tree_selection_invalid");
+        return;
+    }
+    if (in.instances.empty()) {
+        fail("empty_tree_batch");
+        return;
+    }
+
+    uint32_t firstIndex = 0;
+    uint32_t vertexCount = 0;
+    uint32_t indexCount = 0;
+    int32_t lod = -1;
+
+    if (in.type == kTreePmType) {
+        if (ref.lodCount == 0) {
+            fail("tree_without_windows");
+            return;
+        }
+        if (sel.lodCount != ref.lodCount) {
+            fail("tree_lod_count_mismatch");
+            return;
+        }
+        if (sel.lodId < 0 || static_cast<uint32_t>(sel.lodId) >= ref.lodCount) {
+            fail("tree_lod_out_of_range");
+            return;
+        }
+        uint32_t winCount = 0;
+        const level_catalog::SlideWindow* windows = catalog.getWindows(entry->normal, winCount);
+        if (!windows || winCount != ref.lodCount) {
+            fail("windows_missing");
+            return;
+        }
+        const level_catalog::SlideWindow& window = windows[static_cast<uint32_t>(sel.lodId)];
+        if (sel.windowOffset != window.offset ||
+            sel.windowVerts != window.num_verts ||
+            sel.windowTris != window.num_tris) {
+            fail("tree_window_mismatch");
+            return;
+        }
+        if (static_cast<uint64_t>(window.num_verts) > ref.vCount) {
+            fail("tree_window_verts_out_of_range");
+            return;
+        }
+        const uint64_t windowEnd = static_cast<uint64_t>(window.offset) + static_cast<uint64_t>(window.num_tris) * 3u;
+        if (windowEnd > ref.iCount ||
+            static_cast<uint64_t>(ref.iBase) + windowEnd > static_cast<uint64_t>(ibMeta->indexCount)) {
+            fail("ib_index_bounds_exceeded");
+            return;
+        }
+        if (window.num_tris == 0) {
+            ++s.zeroTriangles; // counted separately, no draw and no batch
+            return;
+        }
+        lod = sel.lodId;
+        firstIndex = ref.iBase + window.offset;
+        vertexCount = window.num_verts;
+        indexCount = window.num_tris * 3u;
+    } else { // ST: full geometry, not progressive
+        if (sel.lodId != -1 || sel.lodCount != 0 ||
+            sel.windowOffset != 0 || sel.windowVerts != 0 || sel.windowTris != 0) {
+            fail("tree_st_selection_invalid");
+            return;
+        }
+        if (ref.lodCount != 0) {
+            fail("unexpected_lod_count_on_st");
+            return;
+        }
+        if (ref.iCount == 0) {
+            ++s.zeroTriangles; // counted separately, no draw and no batch
+            return;
+        }
+        const uint64_t drawEnd = static_cast<uint64_t>(ref.iBase) + static_cast<uint64_t>(ref.iCount);
+        if (drawEnd > static_cast<uint64_t>(ibMeta->indexCount)) {
+            fail("ib_index_bounds_exceeded");
+            return;
+        }
+        lod = -1;
+        firstIndex = ref.iBase;
+        vertexCount = ref.vCount;
+        indexCount = ref.iCount;
+    }
+
+    if (s.draws.size() >= static_cast<size_t>(UINT32_MAX)) {
+        fail("ordinal_overflow");
+        return;
+    }
+    level_view::Draw draw{};
+    draw.ordinal = static_cast<uint32_t>(s.draws.size());
+    draw.visual = entry->levelIndex;
+    draw.material = entry->shaderId;
+    draw.vb = ref.vbId;
+    draw.ib = ref.ibId;
+    draw.stride = vbMeta->layout.stride;
+    draw.baseVertex = ref.vBase;
+    draw.vertexCount = vertexCount;
+    draw.firstIndex = firstIndex;
+    draw.indexCount = indexCount;
+    level_view::TreeBatch batch{};
+    batch.ordinal = draw.ordinal;
+    batch.lod = lod;
+    batch.instances = std::move(in.instances);
+    s.draws.push_back(draw);
+    s.trees.push_back(std::move(batch));
+}
+
+// LEVELTREE <dev> <pip|main> <batches> <instances> <hash16> <zeroTriangles>.
+// Digest fields come from the shared portable level_foliage helpers so the
+// producer, adapters and observer agree byte for byte.
+inline std::string formatTreeLine(uint32_t dev, bool pip, uint32_t zeroTriangles,
+                                  const std::vector<level_view::TreeBatch>& trees) {
+    std::string line = "LEVELTREE ";
+    level_live::appendU32(line, dev);
+    line.push_back(' ');
+    line += pip ? "pip" : "main";
+    line.push_back(' ');
+    level_live::appendU32(line, static_cast<uint32_t>(trees.size()));
+    line.push_back(' ');
+    level_live::appendU32(line, level_foliage::count(trees));
+    line.push_back(' ');
+    level_live::appendDigest(line, level_foliage::hash(trees));
+    line.push_back(' ');
+    level_live::appendU32(line, zeroTriangles);
+    return line;
+}
+
 inline void beginGBuffer() {
     initOnce();
     State& s = state();
     s.draws.clear();
+    s.trees.clear();
     s.progressive.reset();
     s.progressiveCount = 0;
+    s.zeroTriangles = 0;
     s.collecting = false;
     s.open = false;
     s.surfaceActive = false;
+    s.foliageActive = false;
     if (!s.enabled || s.failed) return;
     if (s.surfaceRequested && !level_surface::instance().ready) {
         fail("level_surface_not_ready");
         return;
     }
+    if (s.foliageRequested && !level_surface::instance().foliage) {
+        fail("level_foliage_catalog_missing");
+        return;
+    }
     s.surfaceActive = s.surfaceRequested;
+    s.foliageActive = s.foliageRequested;
     s.open = true;
     s.collecting = true;
 }
@@ -435,6 +725,7 @@ inline void commit(
     s.collecting = false;
     if (!wasOpen || !s.enabled || s.failed) {
         s.draws.clear();
+        s.trees.clear();
         return;
     }
 
@@ -442,21 +733,25 @@ inline void commit(
     const uint32_t play = playIdx < 0 ? level_live::kUnavailablePlay : static_cast<uint32_t>(playIdx);
     if (!level_catalog::instance().active) {
         s.draws.clear();
+        s.trees.clear();
         return;
     }
     if (!level_catalog::instance().ready) {
         s.draws.clear();
+        s.trees.clear();
         fail("catalog_not_ready");
         return;
     }
     if (s.generation == 0) {
         s.draws.clear();
+        s.trees.clear();
         fail("invalid_generation");
         return;
     }
 
     if (!viewProjection) {
         s.draws.clear();
+        s.trees.clear();
         fail("missing_view_projection");
         return;
     }
@@ -470,6 +765,9 @@ inline void commit(
     std::memcpy(view.viewProjection, viewProjection, sizeof(view.viewProjection));
     view.draws = std::move(s.draws);
     s.draws.clear();
+    view.trees = std::move(s.trees);
+    s.trees.clear();
+    view.foliage = s.foliageActive;
 
     const bool sampled = level_live::containsFrame(s.frames, s.frameCount, play);
     if (sampled) {
@@ -481,6 +779,10 @@ inline void commit(
     std::string error;
     if (!level_live::validateLiveHeader(view, sampled, error)) {
         fail(error.c_str());
+        return;
+    }
+    if (s.foliageActive && !level_foliage::validate(view)) {
+        fail("foliage_validation_failed");
         return;
     }
 
@@ -503,6 +805,8 @@ inline void commit(
     const std::string lodLine = level_live::formatLodLine(
         view.frame, view.pip, s.progressiveCount, s.progressive.state);
     Msg("%s", lodLine.c_str());
+    if (s.foliageActive)
+        Msg("%s", formatTreeLine(view.frame, view.pip, s.zeroTriangles, view.trees).c_str());
 }
 
 inline void fillBinding(const void* key, level_live::Candidate& candidate) {
