@@ -1,7 +1,10 @@
 #pragma once
-// API-independent description of level geometry, for the opt-in -r4_level_inventory
-// diagnostic (docs/DX12_NATIVE_PLAN.md N0/N2). No D3D/DXGI/Vulkan type appears here;
-// only the loader (r4_loader.cpp) translates API vertex declarations into this form.
+// R4 registry and hooks for the opt-in -r4_level_inventory diagnostic
+// (docs/DX12_NATIVE_PLAN.md N0/N2). The portable types (element types and usages,
+// vertex layouts, buffer references, visual metadata, geometry selection) live in
+// Include/level_geometry.h; they are re-exported here into r4level:: below so existing
+// consumers keep compiling. No D3D/DXGI/Vulkan type appears in either header; only the
+// loader (r4_loader.cpp) translates API vertex declarations into this form.
 // Needs -r4_draw_capture -r4_stationary -r4_snapshot -r4_level_inventory (exact
 // switches); otherwise every function below is a no-op and `active` stays false.
 // Identity: a visual's stable index is its chunk index in the level's visuals chunk
@@ -15,57 +18,55 @@
 // and R4CAST line formats are unchanged. Implementation: Claude Sonnet 5.5.
 #include <cstddef>
 #include <cstdint>
+#include "../../Include/level_geometry.h"
 
 namespace r4level {
-constexpr uint32_t unknown = 0xFFFFFFFFu;
-constexpr unsigned maxElements = 32;
-
-// Own numbering (not an API enum); the loader maps API values onto it.
-enum ElementType : uint8_t {
-    TypeUnknown, Float1, Float2, Float3, Float4, Color4x8, UByte4, Short2, Short4,
-    UByte4N, Short2N, Short4N, UShort2N, UShort4N, UDec3, Dec3N, Float16x2, Float16x4
-};
-enum ElementUsage : uint8_t {
-    UsageUnknown, Position, BlendWeight, BlendIndices, Normal, PointSize, TexCoord,
-    Tangent, Binormal, TessFactor, PositionT, Color, Fog, Depth, Sample
-};
-inline const char* typeName(uint8_t t) {
-    static const char* const n[] = {"unk", "f1", "f2", "f3", "f4", "c4u8", "u4", "s2", "s4",
-        "u4n", "s2n", "s4n", "us2n", "us4n", "udec3", "dec3n", "h2", "h4"};
-    return t < sizeof(n) / sizeof(n[0]) ? n[t] : "unk";
-}
-inline const char* usageName(uint8_t u) {
-    static const char* const n[] = {"unk", "pos", "bw", "bi", "nrm", "psz", "tex", "tan", "bin",
-        "tess", "post", "col", "fog", "dep", "smp"};
-    return u < sizeof(n) / sizeof(n[0]) ? n[u] : "unk";
-}
-struct Element { uint8_t stream, type, usage, usageIndex, method; uint16_t offset; };
-struct VertexLayout {
-    uint32_t stride = 0, vertexCount = 0, elementCount = 0;
-    bool truncated = false; // more elements than maxElements
-    Element elements[maxElements];
-};
-
-// Which buffer containers and range a visual draws from, as loaded from the level.
-struct GeometryRef {
-    bool valid = false;            // false: visual owns its buffers or data not loaded from containers
-    uint32_t vbId = unknown, ibId = unknown;
-    uint32_t vBase = 0, vCount = 0, iBase = 0, iCount = 0;
-    uint32_t lodCount = 0;         // slide-window count; 0 = not progressive
-};
-struct VisualMeta {
-    uint32_t levelIndex = unknown, type = unknown, shaderId = 0; // shaderId 0 = none/unknown
-    GeometryRef normal, alternate;                                // alternate.valid false = no fast path
-};
-
-enum class GeomSet : uint8_t { unknown, normal, alternate };
-// What one Render call actually chose. lodId -1 = not progressive.
-struct Selection {
-    bool valid = false;
-    GeomSet set = GeomSet::unknown;
-    int32_t lodId = -1;
-    uint32_t lodCount = 0, windowOffset = 0, windowVerts = 0, windowTris = 0;
-};
+// Compatibility re-exports of the portable types and names (no using-directive).
+using level_geometry::unknown;
+using level_geometry::maxElements;
+using level_geometry::ElementType;
+using level_geometry::TypeUnknown;
+using level_geometry::Float1;
+using level_geometry::Float2;
+using level_geometry::Float3;
+using level_geometry::Float4;
+using level_geometry::Color4x8;
+using level_geometry::UByte4;
+using level_geometry::Short2;
+using level_geometry::Short4;
+using level_geometry::UByte4N;
+using level_geometry::Short2N;
+using level_geometry::Short4N;
+using level_geometry::UShort2N;
+using level_geometry::UShort4N;
+using level_geometry::UDec3;
+using level_geometry::Dec3N;
+using level_geometry::Float16x2;
+using level_geometry::Float16x4;
+using level_geometry::ElementUsage;
+using level_geometry::UsageUnknown;
+using level_geometry::Position;
+using level_geometry::BlendWeight;
+using level_geometry::BlendIndices;
+using level_geometry::Normal;
+using level_geometry::PointSize;
+using level_geometry::TexCoord;
+using level_geometry::Tangent;
+using level_geometry::Binormal;
+using level_geometry::TessFactor;
+using level_geometry::PositionT;
+using level_geometry::Color;
+using level_geometry::Fog;
+using level_geometry::Depth;
+using level_geometry::Sample;
+using level_geometry::typeName;
+using level_geometry::usageName;
+using level_geometry::Element;
+using level_geometry::VertexLayout;
+using level_geometry::GeometryRef;
+using level_geometry::VisualMeta;
+using level_geometry::GeomSet;
+using level_geometry::Selection;
 
 extern bool active; // true only with -r4_level_inventory (and its prerequisites) in force
 
