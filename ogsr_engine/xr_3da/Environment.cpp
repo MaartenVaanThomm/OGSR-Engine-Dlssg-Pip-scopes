@@ -10,6 +10,8 @@
 #include "perlin.h"
 
 #include "xr_input.h"
+#include "../xrGame/ImmersionReplay.h"
+#include "../Include/immersion_sim_clock.h"
 
 //#include "resourcemanager.h"
 
@@ -77,7 +79,12 @@ CEnvironment::CEnvironment()
     CopyMemory(&CloudsIndices.front(), indices, CloudsIndices.size() * sizeof(u16));
 
     // perlin noise
-    PerlinNoise1D = xr_new<CPerlinNoise1D>(Random.randI(0, 0xFFFF));
+    // Reference mode (opt-in -immersion_reference): the constructor runs before the
+    // reference clock reseeds the main Random stream, so a Random seed would leak wall
+    // time into the wind gust factor. Use a constant seed instead; the default path is
+    // unchanged.
+    PerlinNoise1D = xr_new<CPerlinNoise1D>(ImmersionReplay::ReferenceActive() ? static_cast<int>(immersion_sim::Seed & 0xFFFFu)
+                                                                              : Random.randI(0, 0xFFFF));
     PerlinNoise1D->SetOctaves(2);
     PerlinNoise1D->SetAmplitude(0.66666f);
 

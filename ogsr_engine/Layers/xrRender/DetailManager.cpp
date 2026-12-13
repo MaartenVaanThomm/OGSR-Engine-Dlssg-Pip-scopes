@@ -4,6 +4,9 @@
 
 #include "stdafx.h"
 #include "DetailManager.h"
+#include "../../xrGame/ImmersionReplay.h"
+#include "../../Include/immersion_sim_clock.h"
+#include "detail_reference_rng.h"
 
 //--------------------------------------------------- Decompression
 constexpr int magic4x4[4][4] = {{0, 14, 3, 13}, {11, 5, 8, 6}, {12, 2, 15, 1}, {7, 9, 4, 10}};
@@ -179,6 +182,12 @@ void CDetailManager::UpdateVisibleM()
 
     ZoneScoped;
 
+    // Reference mode (opt-in -immersion_reference): the refresh stagger below runs on a
+    // worker thread whose CRandom is seeded from random_device, so different slots would
+    // refresh on different frames run to run. Hoist the flag once; the default path is
+    // untouched.
+    const bool reference = ImmersionReplay::ReferenceActive();
+
     // Clean up
     for (auto& vec : m_visibles)
         vec.clear();
@@ -253,7 +262,11 @@ void CDetailManager::UpdateVisibleM()
                         continue;
                     }
 
-                    S.frame = Device.dwFrame + Random.randI(15, 30);
+                    // Reference mode: same stagger every run for the same slot, in the
+                    // live [15, 30) range; otherwise keep the thread-local draw.
+                    S.frame = Device.dwFrame + 15 +
+                        (reference ? detail_ref_rng::refresh_stagger(S.sx, S.sz, immersion_sim::Seed)
+                                   : static_cast<u32>(Random.randI(15, 30)));
 
                     const float alpha = (dist_sqr < fade_start_sqr) ? 0.f : (dist_sqr - fade_start_sqr) / fade_range;
                     const float alpha_i = 1.f - alpha;
