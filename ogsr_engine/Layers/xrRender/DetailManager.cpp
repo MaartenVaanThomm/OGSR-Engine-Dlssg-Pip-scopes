@@ -264,8 +264,8 @@ void CDetailManager::UpdateVisibleM()
 
                     // Reference mode: same stagger every run for the same slot, in the
                     // live [15, 30) range; otherwise keep the thread-local draw.
-                    S.frame = Device.dwFrame + 15 +
-                        (reference ? detail_ref_rng::refresh_stagger(S.sx, S.sz, immersion_sim::Seed)
+                    S.frame = Device.dwFrame +
+                        (reference ? 15 + detail_ref_rng::refresh_stagger(S.sx, S.sz, immersion_sim::Seed)
                                    : static_cast<u32>(Random.randI(15, 30)));
 
                     const float alpha = (dist_sqr < fade_start_sqr) ? 0.f : (dist_sqr - fade_start_sqr) / fade_range;
