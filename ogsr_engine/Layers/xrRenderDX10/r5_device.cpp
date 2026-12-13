@@ -494,11 +494,11 @@ bool levelUnload()
     return SUCCEEDED(g.level.unloadIdle());
 }
 
-bool enqueueLevelView(const level_view::View& view)
+bool enqueueLevelView(const level_view::View& view, const LevelDrawOptions& options)
 {
     if (!g.nativeActive || !g.device12 || !g.directQueue || !g.fence)
         return false;
-    return SUCCEEDED(g.levelDraw.enqueue(view));
+    return SUCCEEDED(g.levelDraw.enqueue(view, options));
 }
 
 namespace native

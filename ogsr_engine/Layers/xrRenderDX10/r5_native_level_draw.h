@@ -21,6 +21,7 @@
 
 #include "../../Include/level_view.h"
 #include "level_diagnostic_shader.h"
+#include "r5_level_draw.h"
 #include "r5_native_arena.h"
 #include "r5_native_level.h"
 #include "r5_native_pipeline.h"
@@ -40,7 +41,7 @@ public:
     LevelDiagnostic(const LevelDiagnostic&) = delete;
     LevelDiagnostic& operator=(const LevelDiagnostic&) = delete;
 
-    HRESULT enqueue(const level_view::View& view)
+    HRESULT enqueue(const level_view::View& view, const r5::LevelDrawOptions& options = {})
     {
         if (done_)
             return HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS);
@@ -49,6 +50,9 @@ public:
         if (pendingFence_ != 0 || recording_ || resourcesReady_)
             return E_UNEXPECTED;
         HRESULT hr = validateView(view);
+        if (FAILED(hr))
+            return poison(hr);
+        hr = validateOptions(view, options);
         if (FAILED(hr))
             return poison(hr);
         if (views_.empty())
@@ -61,6 +65,7 @@ public:
             {
                 return poison(E_OUTOFMEMORY);
             }
+            options_ = options;
             return S_OK;
         }
         if (views_.size() != 1)
@@ -68,7 +73,9 @@ public:
         const level_view::View& first = views_.front();
         if (first.pip == view.pip || first.frame != view.frame || first.play != view.play ||
             first.width != view.width || first.height != view.height ||
-            first.directory != view.directory)
+            first.directory != view.directory ||
+            options_.fault.kind != options.fault.kind ||
+            options_.fault.omitOrdinal != options.fault.omitOrdinal)
         {
             return poison(E_INVALIDARG);
         }
@@ -190,6 +197,7 @@ public:
     {
         resetResources();
         views_.clear();
+        options_ = r5::LevelDrawOptions{};
         pendingFence_ = 0;
         recording_ = false;
         resourcesReady_ = false;
@@ -259,6 +267,32 @@ private:
             }
         }
         return S_OK;
+    }
+
+    static HRESULT validateOptions(
+        const level_view::View& view, const r5::LevelDrawOptions& options) noexcept
+    {
+        switch (options.fault.kind)
+        {
+        case r5::LevelDrawFaultKind::None:
+        case r5::LevelDrawFaultKind::Shift:
+            return options.fault.omitOrdinal == 0 ? S_OK : E_INVALIDARG;
+        case r5::LevelDrawFaultKind::Omit:
+            if (!view.pip)
+            {
+                std::size_t matches = 0;
+                for (const level_view::Draw& draw : view.draws)
+                {
+                    if (draw.ordinal == options.fault.omitOrdinal)
+                        ++matches;
+                }
+                if (matches != 1)
+                    return E_INVALIDARG;
+            }
+            return S_OK;
+        default:
+            return E_INVALIDARG;
+        }
     }
 
     HRESULT ensurePipeline(ID3D12Device* device)
@@ -536,8 +570,14 @@ private:
         {
             return E_OUTOFMEMORY;
         }
+        const bool isMain = !view.pip;
         for (const level_view::Draw& draw : view.draws)
         {
+            if (isMain && options_.fault.kind == r5::LevelDrawFaultKind::Omit &&
+                draw.ordinal == options_.fault.omitOrdinal)
+            {
+                continue;
+            }
             ID3D12Resource* vertex = nullptr;
             ID3D12Resource* indexBuffer = nullptr;
             UINT64 vertexBytes = 0;
@@ -560,6 +600,14 @@ private:
             Constants constants{};
             std::memcpy(constants.viewProjection, view.viewProjection,
                 sizeof constants.viewProjection);
+            if (isMain && options_.fault.kind == r5::LevelDrawFaultKind::Shift)
+            {
+                for (std::size_t row = 0; row < 4; ++row)
+                {
+                    constants.viewProjection[row * 4 + 0] +=
+                        0.125f * constants.viewProjection[row * 4 + 3];
+                }
+            }
             constants.visual = draw.visual;
             constants.material = draw.material;
             UploadSlice upload{};
@@ -917,6 +965,7 @@ private:
 
     std::vector<level_view::View> views_;
     std::vector<Target> targets_;
+    r5::LevelDrawOptions options_{};
     std::unique_ptr<PipelineCache> cache_;
     Microsoft::WRL::ComPtr<ID3DBlob> vs_;
     Microsoft::WRL::ComPtr<ID3DBlob> ps_;
