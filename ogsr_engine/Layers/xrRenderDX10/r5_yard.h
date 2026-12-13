@@ -856,15 +856,15 @@ VSOut VSMain(VSIn i)
 
 float skyHash(float2 p)
 {
-    float3 p3 = fract(float3(p.xyx) * 0.3183099f + float3(0.11f, 0.17f, 0.13f));
+    float3 p3 = frac(float3(p.xyx) * 0.3183099f + float3(0.11f, 0.17f, 0.13f));
     p3 *= 19.19f;
-    return fract((p3.x + p3.y) * p3.z);
+    return frac((p3.x + p3.y) * p3.z);
 }
 
 float skyNoise(float2 p)
 {
     float2 ip = floor(p);
-    float2 fp = fract(p);
+    float2 fp = frac(p);
     float2 u = fp * fp * (3.0f - 2.0f * fp);
     return lerp(lerp(skyHash(ip), skyHash(ip + float2(1.0f, 0.0f)), u.x),
         lerp(skyHash(ip + float2(0.0f, 1.0f)), skyHash(ip + float2(1.0f, 1.0f)), u.x), u.y);
@@ -909,4 +909,3 @@ float4 PSMain(VSOut i) : SV_Target
 )HLSL";
 
 } // namespace yard
-
