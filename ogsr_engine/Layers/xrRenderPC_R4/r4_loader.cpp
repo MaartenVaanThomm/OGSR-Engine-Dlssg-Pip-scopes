@@ -13,10 +13,61 @@
 #include "../xrRender/dxRenderDeviceRender.h"
 #include "../xrRenderDX10/dx10BufferUtils.h"
 #include "../xrRender/FHierrarhyVisual.h"
+#include "../xrRender/FVisual.h"
+#include "r4_level_inventory.h"
 
 #include <Utilities/FlexibleVertexFormat.h>
 
 #include "../xrRenderDX10/3DFluid/dx103DFluidVolume.h"
+
+namespace {
+// Adapter: the only place API vertex declarations become API-independent data
+// (r4_level_inventory.h). D3DDECLTYPE / D3DDECLUSAGE numeric values are D3D9 (stable).
+uint8_t levelInvType(unsigned t)
+{
+    static const uint8_t map[] = {r4level::Float1, r4level::Float2, r4level::Float3, r4level::Float4, r4level::Color4x8,
+        r4level::UByte4, r4level::Short2, r4level::Short4, r4level::UByte4N, r4level::Short2N, r4level::Short4N,
+        r4level::UShort2N, r4level::UShort4N, r4level::UDec3, r4level::Dec3N, r4level::Float16x2, r4level::Float16x4};
+    return t < sizeof(map) ? map[t] : uint8_t(r4level::TypeUnknown);
+}
+uint8_t levelInvUsage(unsigned u)
+{
+    static const uint8_t map[] = {r4level::Position, r4level::BlendWeight, r4level::BlendIndices, r4level::Normal,
+        r4level::PointSize, r4level::TexCoord, r4level::Tangent, r4level::Binormal, r4level::TessFactor,
+        r4level::PositionT, r4level::Color, r4level::Fog, r4level::Depth, r4level::Sample};
+    return u < sizeof(map) ? map[u] : uint8_t(r4level::UsageUnknown);
+}
+r4level::VertexLayout levelInvLayout(const D3DVERTEXELEMENT9* dcl, u32 stride, u32 vertexCount)
+{
+    r4level::VertexLayout l;
+    l.stride = stride;
+    l.vertexCount = vertexCount;
+    for (const D3DVERTEXELEMENT9* e = dcl; e->Stream != 0xFF; ++e)
+    {
+        if (l.elementCount == r4level::maxElements)
+        {
+            l.truncated = true;
+            break;
+        }
+        l.elements[l.elementCount++] = {uint8_t(e->Stream), levelInvType(e->Type), levelInvUsage(e->Usage), uint8_t(e->UsageIndex),
+                                        uint8_t(e->Method), uint16_t(e->Offset)};
+    }
+    return l;
+}
+void registerLevelVisual(dxRender_Visual* V, u32 index)
+{
+    r4level::VisualMeta m;
+    m.levelIndex = index;
+    m.type = V->Type;
+    m.shaderId = V->getLevelShaderId();
+    if (const auto* f = smart_cast<Fvisual*>(V)) // other visual kinds stay "geometry unknown"
+    {
+        m.normal = f->lv_normal;
+        m.alternate = f->lv_fast;
+    }
+    r4level::visual(V, m); // pointer is a lookup key only
+}
+} // namespace
 
 void CRender::level_Load(IReader* fs)
 {
@@ -55,6 +106,8 @@ void CRender::level_Load(IReader* fs)
             *delim = 0;
             xr_strcpy(n_tlist, delim + 1);
             Shaders[i] = dxRenderDeviceRender::Instance().Resources->Create(n_sh, n_tlist);
+            if (r4level::enabled())
+                r4level::shader(i, n);
         }
         chunk->close();
     }
@@ -212,6 +265,8 @@ void CRender::level_Unload()
     //*** Lights
     Lights.Unload();
 
+    r4level::unload();
+
     //*** Visuals
     for (I = 0; I < Visuals.size(); I++)
     {
@@ -266,6 +321,8 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
     xr_vector<ID3DVertexBuffer*>& _VB = _alternative ? xVB : nVB;
     xr_vector<ID3DIndexBuffer*>& _IB = _alternative ? xIB : nIB;
 
+    const bool inventory = r4level::enabled();
+
     // Vertex buffers
     {
         // Use DX9-style declarators
@@ -274,6 +331,8 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
         const u32 count = fs->r_u32();
         _DC.resize(count);
         _VB.resize(count);
+        if (inventory)
+            r4level::beginVertexBuffers(_alternative != FALSE, count);
 
         // decl
         const u32 buffer_size = (MAXD3DDECLLENGTH + 1) * sizeof(D3DVERTEXELEMENT9);
@@ -297,6 +356,8 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
             //	Check if buffer is less then 2048 kb
             BYTE* pData = xr_alloc<BYTE>(vCount * vSize);
             fs->r(pData, vCount * vSize);
+            if (inventory)
+                r4level::vertexBuffer(_alternative != FALSE, i, levelInvLayout(dcl, vSize, vCount));
             R_CHK(dx10BufferUtils::CreateVertexBuffer(&_VB[i], pData, vCount * vSize));
             DXUT_SetDebugName(_VB[i], "fsL_VB");
             xr_free(pData);
@@ -311,9 +372,13 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
         CStreamReader* fs = base_fs->open_chunk(fsL_IB);
         const u32 count = fs->r_u32();
         _IB.resize(count);
+        if (inventory)
+            r4level::beginIndexBuffers(_alternative != FALSE, count);
         for (u32 i = 0; i < count; i++)
         {
             const u32 iCount = fs->r_u32();
+            if (inventory)
+                r4level::indexBuffer(_alternative != FALSE, i, iCount);
             Msg("* [Loading IB] %d indices, %d Kb", iCount, (iCount * 2) / 1024);
 
             //	TODO: DX10: Check fragmentation.
@@ -345,6 +410,8 @@ void CRender::LoadVisuals(IReader* fs)
         V = Models->Instance_Create(H.type);
         V->Load(nullptr, chunk, 0);
         V->is_level_static = true;
+        if (r4level::enabled())
+            registerLevelVisual(V, index);
 
         Visuals.push_back(V);
 
