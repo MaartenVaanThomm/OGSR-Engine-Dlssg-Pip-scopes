@@ -1,6 +1,9 @@
 #include "StdAfx.h"
 #include "r__occlusion.h"
 #include "QueryHelper.h"
+#include "../../xrGame/ImmersionReplay.h"
+
+#include <chrono>
 
 R_occlusion::R_occlusion() : last_frame(Device.dwFrame)
 {
@@ -74,6 +77,8 @@ void R_occlusion::occq_begin(u32& ID, const u32 context_id)
             ID = iInvalidHandle;
             return;
         }
+        q.ctx = context_id;
+        q.ended = false;
         used.push_back(std::move(q));
     }
     else
@@ -83,6 +88,8 @@ void R_occlusion::occq_begin(u32& ID, const u32 context_id)
         fids.pop_back();
         used[ID].Q = pool.back().Q;
         pool.pop_back();
+        used[ID].ctx = context_id;
+        used[ID].ended = false;
     }
 
     used[ID].ttl = Device.dwFrame + 100;
@@ -101,6 +108,7 @@ void R_occlusion::occq_end(const u32& ID, u32 context_id)
 
     R_CHK(EndQuery(used.at(ID).Q.Get(), context_id));
     used.at(ID).ttl = Device.dwFrame + 100;
+    used.at(ID).ended = true;
 }
 
 R_occlusion::occq_result R_occlusion::occq_get(u32& ID)
@@ -124,7 +132,34 @@ R_occlusion::occq_result R_occlusion::occq_get(u32& ID)
         ZoneScopedN("occq_get/wait");
 
         hr = GetData(used.at(ID).Q.Get(), &fragments, sizeof(fragments), D3D11_ASYNC_GETDATA_DONOTFLUSH);
-        if (hr == S_FALSE)
+        // -immersion_reference (docs/DX12_NATIVE_PLAN.md N0): the DONOTFLUSH
+        // poll above may report a submitted query as not-ready only because the
+        // immediate context has not been flushed yet, splitting one frame's
+        // result across frames and desynchronizing A/A captures. When the query
+        // was begun and ended on the immediate context that GetData polls, flush
+        // once and wait for the result with a finite diagnostic timeout, so the
+        // frame consumes what it submitted. Deferred-context queries keep the
+        // legacy single poll: their command lists may not be submitted yet, and
+        // waiting on them could stall. Without the reference flag this block is
+        // skipped and the default path is untouched.
+        if (hr == S_FALSE && ImmersionReplay::ReferenceActive() && used.at(ID).ended && used.at(ID).ctx == CHW::IMM_CTX_ID)
+        {
+            HW.get_context(CHW::IMM_CTX_ID)->Flush();
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
+            do
+            {
+                hr = GetData(used.at(ID).Q.Get(), &fragments, sizeof(fragments), D3D11_ASYNC_GETDATA_DONOTFLUSH);
+                if (hr != S_FALSE)
+                    break;
+                YieldProcessor();
+            } while (std::chrono::steady_clock::now() < deadline);
+            if (hr == S_FALSE)
+            {
+                Msg("!![%s] reference query [%u] not ready after flush+500ms at frame [%u]", __FUNCTION__, ID, Device.dwFrame);
+                fragments = OCC_CONTINUE_WAIT;
+            }
+        }
+        else if (hr == S_FALSE)
         {
             fragments = OCC_CONTINUE_WAIT;
         }

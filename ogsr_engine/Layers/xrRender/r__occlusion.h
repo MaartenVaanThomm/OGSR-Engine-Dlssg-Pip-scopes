@@ -19,6 +19,12 @@ private:
     {
         Microsoft::WRL::ComPtr<ID3DQuery> Q;
         u32 ttl{};
+        // Issuing context (CHW::IMM_CTX_ID for immediate) and whether End was
+        // called since Begin. occq_get only ever waits for ended queries whose
+        // commands went to the immediate context that GetData polls, so an
+        // unsubmitted deferred query can never stall the reference path.
+        u32 ctx{static_cast<u32>(-1)};
+        bool ended{};
     };
 
     static constexpr u32 iInvalidHandle = 0xFFFFFFFF;
