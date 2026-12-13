@@ -1,0 +1,42 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "scope": "N4.1 engine compatibility and offline controls only",
+  "engine": "a73f9ab5ab24b3c245efcf5ed225395d823ac807",
+  "module_control": "a717eaf4d46db53217f1bb35c4c2a41326faaa0c",
+  "negative": {
+    "expected": "4/128",
+    "received": "3/104",
+    "exit": 3,
+    "restored": true
+  },
+  "default_r4": {
+    "qualified": true,
+    "samples": 256,
+    "dll": false,
+    "new_markers": 0,
+    "exit": 0,
+    "restored": true
+  },
+  "cpu": {
+    "cpp": 350,
+    "python_discovered": 87,
+    "skipped_classes": 1,
+    "private_proofs_separate": 5,
+    "texture_sample_tests": 43
+  },
+  "sha256": {
+    "tex-a.exe": "fefc5e9ccce864437d80ddcdfce88c448d3056ead7c07420c9263137b950f29d",
+    "abi3-control.dll": "f5e7aafedbd043cd735e34c36b07581006f331d44aef3c7920072e17ba827d1c",
+    "abi-old/game.log": "fb5f65d5679800a8ca2fe0573dff7068997c6a3764833f5aeca9303a01f1ee1a",
+    "abi-old/run.json": "3d0c6ea8f20a34453b19382c1653ac7af46688ec327955dd48567c298b3945ed",
+    "tex-r4/game.log": "33198057540907d9d89c6742c294c223d864f4066b8fffdfd6a4076798a7b667",
+    "tex-r4/run.json": "b42e3f75ac0b69e616d1cd324e0617dd8c3dc3cf3e5eeff4ceae3dc241d8e633",
+    "tex-r4-check.json": "d19399f08f5f104a88779dbe4fa8731784e433d79b9eb4773690cb371fbda480",
+    "abi4-cpu.log": "60948e9673ab4e46deda89a71d775af4b281939fc691b97d5479b018aa340415",
+    "abi4-py.log": "5b514acc4da121736a39a81bd09949a674c1881b5de838889f2351a669a69e49",
+    "abi4-proofs.log": "09ee065f552f67ba087a567c6df2331a9a499f953829a7b5b23cc92fbef7b8e7",
+    "oracle-controls.json": "c3e8551efadbec02bfa8923195e6917d4ebf6dfd57d8eedb69a07a4eb7ed7cfb",
+    "tex-r4/r4_static_20261214_001004.bench.csv": "24f83c99b21cfb42cbb2135b68387725cc727be352d006398447778e021b37b6"
+  }
+}
