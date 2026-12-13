@@ -1,0 +1,330 @@
+#pragma once
+
+// r5_native_arena.h — per-frame upload arena and descriptor tables ("r5 native").
+//
+// Standalone header-only unit (owner: worker A). No PCH, no engine
+// includes — only the Windows SDK, WRL and the C++ standard library.
+// C++20, NOMINMAX, namespace r5::native. Single render thread; no GPU
+// work is performed here and no exceptions escape.
+//
+// Frame protocol: init() once, then per frame begin() only after the
+// slot's fence wait has verified the GPU is done, any number of
+// upload()/constants()/table() calls, then seal() with the actual
+// submission fence. One persistently mapped UPLOAD buffer and one
+// shader-visible CBV_SRV_UAV descriptor heap are kept; the cursors
+// rewind on begin() and never wrap within a frame.
+//
+// Failure model: exact-fit allocations succeed; exhaustion reports
+// E_OUTOFMEMORY; invalid arguments report E_INVALIDARG; wrong-state
+// use reports E_UNEXPECTED; begin() while the sealed fence is still
+// unretired reports DXGI_ERROR_WAS_STILL_DRAWING. Failed calls never
+// advance the cursors and never write the out parameter. Device
+// removal surfaces as the failing init() HRESULT and the caller must
+// reset() the arena afterwards.
+//
+// The object itself carries no onboard storage (only handles plus a
+// few scalars), so a ring may hold FrameArena instances directly.
+// Moved-from arenas are empty and harmless to destroy.
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+
+#include <windows.h>
+#include <d3d12.h>
+#include <wrl/client.h>
+
+#include <cstdint>
+#include <cstring>
+#include <utility>
+
+namespace r5::native
+{
+// CPU-visible slice of the frame's persistent upload buffer. The
+// resource pointer is borrowed (no AddRef); the arena owns it.
+struct UploadSlice
+{
+    ID3D12Resource* resource;
+    BYTE* cpu;
+    D3D12_GPU_VIRTUAL_ADDRESS gpu;
+    UINT64 offset;
+    UINT64 size;
+};
+
+// Contiguous run of shader-visible CBV_SRV_UAV descriptors carved from
+// the frame's heap. The heap pointer is borrowed (no AddRef).
+struct Table
+{
+    ID3D12DescriptorHeap* heap;
+    D3D12_CPU_DESCRIPTOR_HANDLE cpu;
+    D3D12_GPU_DESCRIPTOR_HANDLE gpu;
+    UINT stride;
+    UINT count;
+};
+
+class FrameArena
+{
+public:
+    FrameArena() = default;
+    ~FrameArena() { reset(); }
+
+    FrameArena(const FrameArena&) = delete;
+    FrameArena& operator=(const FrameArena&) = delete;
+
+    FrameArena(FrameArena&& other) noexcept
+        : upload_(std::move(other.upload_))
+        , heap_(std::move(other.heap_))
+        , cpu_(other.cpu_)
+        , gpuBase_(other.gpuBase_)
+        , capacity_(other.capacity_)
+        , cursor_(other.cursor_)
+        , descriptorTotal_(other.descriptorTotal_)
+        , descriptorUsed_(other.descriptorUsed_)
+        , stride_(other.stride_)
+        , sealedFence_(other.sealedFence_)
+        , initialized_(other.initialized_)
+        , open_(other.open_)
+        , hasSealed_(other.hasSealed_)
+    {
+        other.cpu_ = nullptr;
+        other.gpuBase_ = 0;
+        other.capacity_ = 0;
+        other.cursor_ = 0;
+        other.descriptorTotal_ = 0;
+        other.descriptorUsed_ = 0;
+        other.stride_ = 0;
+        other.sealedFence_ = 0;
+        other.initialized_ = false;
+        other.open_ = false;
+        other.hasSealed_ = false;
+    }
+
+    FrameArena& operator=(FrameArena&& other) noexcept
+    {
+        if (this != &other)
+        {
+            reset();
+            upload_ = std::move(other.upload_);
+            heap_ = std::move(other.heap_);
+            cpu_ = other.cpu_;
+            gpuBase_ = other.gpuBase_;
+            capacity_ = other.capacity_;
+            cursor_ = other.cursor_;
+            descriptorTotal_ = other.descriptorTotal_;
+            descriptorUsed_ = other.descriptorUsed_;
+            stride_ = other.stride_;
+            sealedFence_ = other.sealedFence_;
+            initialized_ = other.initialized_;
+            open_ = other.open_;
+            hasSealed_ = other.hasSealed_;
+            other.cpu_ = nullptr;
+            other.gpuBase_ = 0;
+            other.capacity_ = 0;
+            other.cursor_ = 0;
+            other.descriptorTotal_ = 0;
+            other.descriptorUsed_ = 0;
+            other.stride_ = 0;
+            other.sealedFence_ = 0;
+            other.initialized_ = false;
+            other.open_ = false;
+            other.hasSealed_ = false;
+        }
+        return *this;
+    }
+
+    // Creates (or recreates) the persistent UPLOAD buffer of
+    // `uploadBytes` and the shader-visible heap of `descriptorCount`
+    // descriptors. Closed afterwards: call begin() before allocating.
+    HRESULT init(ID3D12Device* device, UINT64 uploadBytes, UINT descriptorCount)
+    {
+        if (device == nullptr || uploadBytes == 0 || descriptorCount == 0)
+            return E_INVALIDARG;
+        reset();
+
+        D3D12_HEAP_PROPERTIES heapProps{};
+        heapProps.Type = D3D12_HEAP_TYPE_UPLOAD;
+        heapProps.CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_UNKNOWN;
+        heapProps.MemoryPoolPreference = D3D12_MEMORY_POOL_UNKNOWN;
+
+        D3D12_RESOURCE_DESC bufferDesc{};
+        bufferDesc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+        bufferDesc.Width = uploadBytes;
+        bufferDesc.Height = 1;
+        bufferDesc.DepthOrArraySize = 1;
+        bufferDesc.MipLevels = 1;
+        bufferDesc.Format = DXGI_FORMAT_UNKNOWN;
+        bufferDesc.SampleDesc.Count = 1;
+        bufferDesc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+
+        HRESULT hr = device->CreateCommittedResource(&heapProps, D3D12_HEAP_FLAG_NONE, &bufferDesc,
+            D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&upload_));
+        if (FAILED(hr))
+            return hr; // Includes device-removed failures; nothing to undo yet.
+
+        void* mapped = nullptr;
+        hr = upload_->Map(0, nullptr, &mapped);
+        if (FAILED(hr))
+        {
+            upload_.Reset();
+            return hr;
+        }
+
+        D3D12_DESCRIPTOR_HEAP_DESC heapDesc{};
+        heapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+        heapDesc.NumDescriptors = descriptorCount;
+        heapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+
+        hr = device->CreateDescriptorHeap(&heapDesc, IID_PPV_ARGS(&heap_));
+        if (FAILED(hr))
+        {
+            upload_->Unmap(0, nullptr);
+            upload_.Reset();
+            return hr;
+        }
+
+        cpu_ = static_cast<BYTE*>(mapped);
+        gpuBase_ = upload_->GetGPUVirtualAddress();
+        capacity_ = uploadBytes;
+        cursor_ = 0;
+        descriptorTotal_ = descriptorCount;
+        descriptorUsed_ = 0;
+        stride_ = device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+        initialized_ = true;
+        return S_OK;
+    }
+
+    // Closed -> open. `completed` is the verified retired fence value;
+    // reports DXGI_ERROR_WAS_STILL_DRAWING while the sealed fence is
+    // still unretired. Double begin reports E_UNEXPECTED.
+    HRESULT begin(UINT64 completed)
+    {
+        if (!initialized_)
+            return E_UNEXPECTED;
+        if (open_)
+            return E_UNEXPECTED;
+        if (hasSealed_ && completed < sealedFence_)
+            return DXGI_ERROR_WAS_STILL_DRAWING;
+        cursor_ = 0;
+        descriptorUsed_ = 0;
+        open_ = true;
+        return S_OK;
+    }
+
+    // Reserves `size` bytes at `alignment` (must be a power of two).
+    // Exact fit succeeds; anything beyond capacity is E_OUTOFMEMORY.
+    HRESULT upload(UINT64 size, UINT64 alignment, UploadSlice& out)
+    {
+        if (!initialized_ || !open_)
+            return E_UNEXPECTED;
+        if (size == 0 || !IsPow2(alignment))
+            return E_INVALIDARG;
+        const UINT64 mask = alignment - 1;
+        if (cursor_ > UINT64_MAX - mask)
+            return E_INVALIDARG;
+        const UINT64 aligned = (cursor_ + mask) & ~mask;
+        if (aligned > capacity_ || size > capacity_ - aligned)
+            return E_OUTOFMEMORY;
+        out.resource = upload_.Get();
+        out.cpu = cpu_ + static_cast<size_t>(aligned);
+        out.gpu = gpuBase_ + aligned;
+        out.offset = aligned;
+        out.size = size;
+        cursor_ = aligned + size;
+        return S_OK;
+    }
+
+    // Copies up to 64 KiB into a 256-aligned, zero-padded slice.
+    HRESULT constants(const void* data, UINT bytes, UploadSlice& out)
+    {
+        if (!initialized_ || !open_)
+            return E_UNEXPECTED;
+        if (data == nullptr || bytes == 0 || bytes > 65536)
+            return E_INVALIDARG;
+        const UINT64 padded = (static_cast<UINT64>(bytes) + 255) & ~static_cast<UINT64>(255);
+        UploadSlice slice{};
+        const HRESULT hr = upload(padded, 256, slice);
+        if (FAILED(hr))
+            return hr;
+        memcpy(slice.cpu, data, bytes);
+        if (padded > bytes)
+            memset(slice.cpu + bytes, 0, static_cast<size_t>(padded - bytes));
+        out = slice;
+        return S_OK;
+    }
+
+    // Carves `count` shader-visible CBV_SRV_UAV descriptors.
+    HRESULT table(UINT count, Table& out)
+    {
+        if (!initialized_ || !open_)
+            return E_UNEXPECTED;
+        if (count == 0 || count > descriptorTotal_)
+            return E_INVALIDARG;
+        if (count > descriptorTotal_ - descriptorUsed_)
+            return E_OUTOFMEMORY;
+        const D3D12_CPU_DESCRIPTOR_HANDLE cpuBase = heap_->GetCPUDescriptorHandleForHeapStart();
+        const D3D12_GPU_DESCRIPTOR_HANDLE gpuBase = heap_->GetGPUDescriptorHandleForHeapStart();
+        const SIZE_T skip = static_cast<SIZE_T>(descriptorUsed_) * stride_;
+        out.heap = heap_.Get();
+        out.cpu.ptr = cpuBase.ptr + skip;
+        out.gpu.ptr = gpuBase.ptr + skip;
+        out.stride = stride_;
+        out.count = count;
+        descriptorUsed_ += count;
+        return S_OK;
+    }
+
+    // Open -> closed. `fence` must be positive and must not move
+    // backwards from the previous seal.
+    HRESULT seal(UINT64 fence)
+    {
+        if (!initialized_ || !open_)
+            return E_UNEXPECTED;
+        if (fence == 0)
+            return E_INVALIDARG;
+        if (hasSealed_ && fence < sealedFence_)
+            return E_INVALIDARG;
+        sealedFence_ = fence;
+        hasSealed_ = true;
+        open_ = false;
+        return S_OK;
+    }
+
+    // Full teardown (valid after idle only); safe on an empty arena.
+    void reset() noexcept
+    {
+        if (upload_ && cpu_ != nullptr)
+            upload_->Unmap(0, nullptr);
+        cpu_ = nullptr;
+        upload_.Reset();
+        heap_.Reset();
+        gpuBase_ = 0;
+        capacity_ = 0;
+        cursor_ = 0;
+        descriptorTotal_ = 0;
+        descriptorUsed_ = 0;
+        stride_ = 0;
+        sealedFence_ = 0;
+        initialized_ = false;
+        open_ = false;
+        hasSealed_ = false;
+    }
+
+private:
+    static bool IsPow2(UINT64 value) { return value != 0 && (value & (value - 1)) == 0; }
+
+    Microsoft::WRL::ComPtr<ID3D12Resource> upload_;
+    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> heap_;
+    BYTE* cpu_ = nullptr;
+    D3D12_GPU_VIRTUAL_ADDRESS gpuBase_ = 0;
+    UINT64 capacity_ = 0;
+    UINT64 cursor_ = 0;
+    UINT descriptorTotal_ = 0;
+    UINT descriptorUsed_ = 0;
+    UINT stride_ = 0;
+    UINT64 sealedFence_ = 0;
+    bool initialized_ = false;
+    bool open_ = false;
+    bool hasSealed_ = false;
+};
+
+} // namespace r5::native
