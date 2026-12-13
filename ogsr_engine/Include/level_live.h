@@ -589,9 +589,14 @@ inline bool selectProgressive(
         error = "ib_not_in_catalog";
         return false;
     }
-    // Same bound as the control observer: the window offset (not iBase) plus
-    // the triangle index count must sit inside the index buffer.
+    // N3 review follow-up 1, two guards against a broken catalog: the relative
+    // window (offset plus triangle count) must sit inside the index buffer, and
+    // the widened absolute end iBase + offset + 3*num_tris (start64 +
+    // indexCount64, both overflow-checked above) must sit inside it too. The
+    // comparison is inclusive, so a zero-triangle window at the buffer end
+    // stays selectable.
     if (static_cast<uint64_t>(window.offset) + indexCount64 > static_cast<uint64_t>(ibMeta->indexCount) ||
+        start64 + indexCount64 > static_cast<uint64_t>(ibMeta->indexCount) ||
         static_cast<uint64_t>(ibMeta->indexCount) * sizeof(uint16_t) > static_cast<uint64_t>(ibMeta->byteSize)) {
         error = "ib_index_bounds_exceeded";
         return false;
