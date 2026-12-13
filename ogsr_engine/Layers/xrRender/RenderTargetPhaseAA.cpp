@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "FidelityFX/host/ffx_fsr3.h"
 #include "FidelityFX/host/backends/dx11/ffx_dx11.h"
+#include "../xrRenderPC_R4/r4_attachment_dump.h"
 
 void CRenderTarget::ProcessSMAA(CBackend& cmd_list)
 {
@@ -959,12 +960,26 @@ bool CRenderTarget::PhaseAA(CBackend& cmd_list)
         case SMAA: ProcessSMAA(cmd_list); break;
     }
 
+    const bool dump = r4dump::selected();
+    if (dump)
+    {
+        const u32 dumpCtx = cmd_list.context_id;
+        r4dump::rt(dumpCtx, "post_aa", "aa_output", temporalOutput ? rt_Generic_combine : rt_Generic_0, false);
+        if (ps_r_pp_aa_mode == TAA)
+            r4dump::rt(dumpCtx, "post_aa", "taa_history_out", rt_Generic_0_prev, false);
+        else if (temporalOutput)
+            r4dump::errorRecord("post_aa", "history_out", false, "upscaler_history_not_exposed");
+    }
+
     EndTemporalUpscaleInput();
     RImplementation.rmNormal(cmd_list);
     BeginPostprocess(cmd_list, temporalOutput);
 
     if (ps_r_pp_aa_mode != SMAA)
         ProcessCAS(cmd_list);
+
+    if (dump)
+        r4dump::rt(cmd_list.context_id, "post_aa_display", "display_color", rt_Postprocess_0, false);
 
     return temporalOutput;
 }

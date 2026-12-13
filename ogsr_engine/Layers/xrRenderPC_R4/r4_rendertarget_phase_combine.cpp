@@ -9,10 +9,23 @@
 
 #include "pip_tracy_zones.h"
 #include "r4_draw_capture.h"
+#include "r4_attachment_dump.h"
 
 void CRenderTarget::phase_combine(CBackend& cmd_list)
 {
     ZoneScoped;
+    if (r4dump::selected())
+    {
+        const bool dumpPip = RImplementation.IsRenderingPipScope();
+        const u32 dumpCtx = cmd_list.context_id;
+        r4dump::rt(dumpCtx, "gbuffer", "position", rt_Position, dumpPip);
+        r4dump::rt(dumpCtx, "gbuffer", "color", rt_Color, dumpPip);
+        r4dump::rt(dumpCtx, "gbuffer", "depth", rt_Base_Depth, dumpPip);
+        if (dumpPip)
+            r4dump::errorRecord("gbuffer", "velocity", true, "velocity_unbound_pip");
+        else
+            r4dump::rt(dumpCtx, "gbuffer", "velocity", rt_Velocity, false);
+    }
     {
         RR_PIP_GPU_ZONE("rr_gpu_combine");
 
@@ -311,6 +324,9 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
                 }
             }
     
+            if (r4dump::selected())
+                r4dump::rt(cmd_list.context_id, "pip_out", "scope_color", rt_Generic_combine_scope, true);
+
             t_LUM_src->surface_set(nullptr);
             t_LUM_dest->surface_set(nullptr);
             EndTemporalUpscaleInput();
@@ -321,6 +337,15 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
         const bool upscaled_3dss = pip_ready || (need_3dss && Phase3DSSUpscale(cmd_list));
     
         bool temporalOutput{false};
+        if (r4dump::selected())
+        {
+            const u32 dumpCtx = cmd_list.context_id;
+            r4dump::noteTemporal(m_resetTemporalHistory, GetRenderWidth(), GetRenderHeight(), GetDisplayWidth(), GetDisplayHeight());
+            r4dump::rt(dumpCtx, "pre_aa", "scene_color", rt_Generic_0, false);
+            r4dump::rt(dumpCtx, "pre_aa", "taa_history_in", rt_Generic_0_prev, false);
+            r4dump::rt(dumpCtx, "pre_aa", "velocity", rt_Velocity, false);
+            r4dump::rt(dumpCtx, "pre_aa", "depth", rt_Base_Depth, false);
+        }
         if (ps_r_pp_aa_mode) // должно быть перед 3DSS
         {
             temporalOutput = PhaseAA(cmd_list); // anti - aliasing
@@ -444,6 +469,8 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
     
             HW.get_context(cmd_list.context_id)->CopyResource(rt_Postprocess_0->pSurface, rt_Generic_combine->pSurface);
         }
+        if (r4dump::selected())
+            r4dump::rt(cmd_list.context_id, "post_combine2", "display_color", rt_Postprocess_0, false);
     
         {
             PIX_EVENT(RenderFlares);
@@ -456,6 +483,8 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
             PIX_EVENT(phase_pp);
             phase_pp(cmd_list);
         }
+        if (r4dump::selected())
+            r4dump::rt(cmd_list.context_id, "post_pp", "display_color", rt_Postprocess_0, false);
     
         {
             //	Re-adapt luminance
