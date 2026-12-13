@@ -1,0 +1,28 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "id": "cordon-ga-reference-v2",
+  "inputs": "2026-12-13-n0-route.json",
+  "revision": "33d852160",
+  "exe_sha256": "e6773e9b4acc8335b70fee9d25412db900696515b512e021c001815bde4729a6",
+  "args": "-nodlssg -immersion_sim -immersion_reference -immersion_replay immersion_replay\\cordon.imr -start server(test/single/alife/load) client(localhost)",
+  "extra_for_j": "-r4_ordered -r4_level_inventory -r4_pass_inventory -r4_attach_dump_frames 80,250,251,800,1775 -r4_attach_dump_dir <fresh-dir> -r4_attach_dump_max_mb 3072 -r4_stationary -r4_draw_capture -r4_draw_offset 200 -r4_snapshot -r4_bounds",
+  "exit_codes": [
+    0,
+    0,
+    0
+  ],
+  "rows": 1911,
+  "step_ms": 10,
+  "settle_ticks": 300,
+  "first_recorded_tick": 359,
+  "actor_crossing_play": 1768,
+  "camera_crossing_play": 1769,
+  "sector_lag": 0,
+  "logs_sha256": {
+    "route-h": "844a9b875ea62fe6b986aa9f4b5a795acb5eaf266a66d88383870f8f310b2bd9",
+    "route-i": "1b5fd2417bfa4229431cb4a2346b6064c8ab82ebcd415682b09b4064f61598bc",
+    "capture-j": "85efd431eaeb5d8d7aa04a71c163b5354b2f53d5081055b8cfe06fb81c716693"
+  },
+  "route_csv_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+  "image_acceptance": false
+}
