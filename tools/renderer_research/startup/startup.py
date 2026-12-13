@@ -50,8 +50,32 @@ or without the flag; M1/M2 logs without the marker pass unchanged when
 the flag is absent. An ``R5PIPE`` line without a preceding ``R5MEM``
 line is rejected, since the emitter always writes ``R5MEM`` first.
 
+``--mode live`` (N3) validates a ``-level_live`` run: the same native
+contract with three marker changes -- the active line reads
+``world=static present=direct`` (same optional vendor/device/size
+syntax), services become ``services=load,resources,ui,imgui`` (no
+``world`` service), and the shared ``R5AA`` profile is ``taa=0 other=0``
+(static diagnostic geometry, no TAA). ``R5MEM`` and ``R5PIPE`` are
+required implicitly (pipeline implies memory, exactly as with the flags
+in native). Live additionally requires at least one well-formed actual
+``LEVELIVE present <dev> <play> <main_draws> <main_digest> <pip_draws>
+<pip_digest> import=0`` receipt line (``dx10HW.cpp:804``/``:811``, N3
+contract frozen at ``2a2a394e4``): dev/play/draws are canonical uint32
+decimals in range, main/pip digests are 16 lowercase hex digits with the
+literal ``-`` only for an absent pip (``pip_draws=0``), no ``LEVELIVE
+error`` line, no duplicate ``dev``, each receipt after the active line
+and before ``R5NATIVE end``, and no more receipts than the ``R5NATIVE
+end`` present count. ``R5NATIVE first_present=1`` may follow the first
+live present. ``LEVELIVE view`` lines are counted only; their per-frame
+reconciliation belongs to
+``tools/renderer_research/level_live/level_live.py``. LEVELIVE markers
+in ``r4``/``compat``/``native`` logs are a mixed-mode failure. The live
+report keeps ``partial: true`` and ``native_world_claimed: false`` (a
+live run never claims full native-world coverage) and records the
+receipt count as ``live_present_count``.
+
 Usage:
-    python startup.py --mode r4|compat|native --log FILE --exit-code N
+    python startup.py --mode r4|compat|native|live --log FILE --exit-code N
                       [--debug] [--require-memory] [--require-pipeline]
                       [--output REPORT.json]
 
@@ -76,7 +100,7 @@ TOOL = "renderer-startup-validator"
 # message text (for example inside an R5INFO description) is not a marker.
 MARKER_RE = re.compile(
     r"^(?:\[[^\]]*\](?: \[[^\]]*\])? )?"
-    r"(R5START|R5PRESENT|R5END|R5MEM|R5PIPE|R5DEBUG|R5AA|R5INFO|R5NINFO|R5YARD|R5NATIVE)\b(.*)$"
+    r"(R5START|R5PRESENT|R5END|R5MEM|R5PIPE|R5DEBUG|R5AA|R5INFO|R5NINFO|R5YARD|R5NATIVE|LEVELIVE)\b(.*)$"
 )
 
 FATAL_RE = re.compile(
@@ -121,6 +145,15 @@ ACTIVE_RES = {
         r"(?: vendor=([0-9a-f]{4}) device=([0-9a-f]{4}) "
         r"size=([0-9]+)x([0-9]+))?$"
     ),
+    # N3 live (-level_live): native main colour goes straight to the
+    # swapchain over a static identity world; same vendor/device/size
+    # syntax as native, which stays optional.
+    "live": re.compile(
+        r"^R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid "
+        r"partial=1 d11on12=1 world=static present=direct"
+        r"(?: vendor=([0-9a-f]{4}) device=([0-9a-f]{4}) "
+        r"size=([0-9]+)x([0-9]+))?$"
+    ),
 }
 
 R5AA_RE = re.compile(r"^R5AA taa=([0-9]+) other=([0-9]+)$")
@@ -138,6 +171,8 @@ R5END_RE = re.compile(r"^R5END retired=([0-9]+)$")
 
 NATIVE_REQUESTED_RE = re.compile(r"^R5NATIVE requested=renderer_r5_native$")
 NATIVE_SERVICES_RE = re.compile(r"^R5NATIVE services=load,resources,world,ui,imgui$")
+# N3 live: the world service is gone (static identity world, no R4 world).
+NATIVE_SERVICES_LIVE_RE = re.compile(r"^R5NATIVE services=load,resources,ui,imgui$")
 NATIVE_FIRST_RE = re.compile(r"^R5NATIVE first_present=1$")
 NATIVE_DEBUG_RE = re.compile(r"^R5NATIVE debug=([01]) errors=([0-9]+) warnings=([0-9]+)$")
 NATIVE_END_RE = re.compile(r"^R5NATIVE end presents=([0-9]+) retired=([0-9]+)$")
@@ -145,6 +180,21 @@ NATIVE_END_RE = re.compile(r"^R5NATIVE end presents=([0-9]+) retired=([0-9]+)$")
 # Kinds whose second token on an R5NATIVE line is recognised. Anything else
 # on an R5NATIVE line is malformed for this validator.
 NATIVE_KINDS = ("requested", "active", "services", "first_present", "debug", "end")
+
+# N3 LEVELIVE receipt lines (dx10HW.cpp PresentSwapChain, contract frozen at
+# 2a2a394e4). Numbers are canonical uint32 decimals (no leading zeros, no
+# sign); digests are 16 lowercase hex digits, with the literal "-" only for
+# an absent pip. main_digest is always emitted as a hash (FNV-1a 64 over the
+# issued draws, defined for zero draws too), never "-".
+UINT32_MAX = 4294967295
+_UINT32_DEC = r"(0|[1-9][0-9]*)"
+_DIGEST16 = r"([0-9a-f]{16})"
+LEVELIVE_PRESENT_RE = re.compile(
+    rf"^LEVELIVE present {_UINT32_DEC} {_UINT32_DEC} {_UINT32_DEC} {_DIGEST16} "
+    rf"{_UINT32_DEC} ({_DIGEST16}|-) import=0$"
+)
+# Second-token kinds recognised on a LEVELIVE line; anything else is unknown.
+LEVELIVE_KINDS = ("present", "view", "error")
 
 
 class Report:
@@ -154,14 +204,17 @@ class Report:
         self.log = log
         self.exit_code = exit_code
         self.debug_flag = debug_flag
-        # --require-pipeline implies --require-memory (native only); the
-        # effective memory requirement is what the report records.
-        self.require_memory = require_memory or require_pipeline
-        self.require_pipeline = require_pipeline
+        # --require-pipeline implies --require-memory (native only); live
+        # requires both implicitly. The effective requirements are what the
+        # report records.
+        self.require_memory = require_memory or require_pipeline or mode == "live"
+        self.require_pipeline = require_pipeline or mode == "live"
         self.errors: list[str] = []
         self.markers: dict = {}
         self.debug_info = None
         self.partial = None
+        # Well-formed LEVELIVE present receipts (live mode only, else None).
+        self.live_present_count = None
 
     def fail(self, message: str) -> None:
         self.errors.append(message)
@@ -179,10 +232,12 @@ class Report:
             "errors": self.errors,
             "markers": self.markers,
             "debug": self.debug_info,
-            # Hybrid native present path over an R4 world: never a native
-            # world claim, and validation output must say so.
+            # Hybrid native present path over an R4 world (or the N3 live
+            # static diagnostic view): never a native world claim, and
+            # validation output must say so.
             "partial": self.partial,
             "native_world_claimed": False,
+            "live_present_count": self.live_present_count,
             "fail_closed": True,
         }
 
@@ -210,6 +265,10 @@ def collect_markers(lines: list[str]):
         elif token == "R5NATIVE":
             sub = text.split(" ", 2)[1].split("=", 1)[0] if " " in text else ""
             kind = f"native_{sub}" if sub in NATIVE_KINDS else "native_unknown"
+            by_kind.setdefault(kind, []).append((lineno, text))
+        elif token == "LEVELIVE":
+            sub = text.split(" ", 2)[1] if " " in text else ""
+            kind = f"levelive_{sub}" if sub in LEVELIVE_KINDS else "levelive_unknown"
             by_kind.setdefault(kind, []).append((lineno, text))
         else:
             by_kind.setdefault(token.lower(), []).append((lineno, text))
@@ -266,6 +325,82 @@ def order_check(report: Report, named_lines: dict, sequence: list[str]) -> None:
             )
 
 
+def check_levelive_presents(report: Report, by_kind: dict, named: dict) -> None:
+    """Live-mode LEVELIVE checks (N3 contract, frozen at 2a2a394e4).
+
+    Validates the present receipts only: at least one well-formed actual
+    receipt, canonical uint32 numbers in range, ``import=0``, digests of
+    16 lowercase hex digits (``-`` only for an absent pip), no ``LEVELIVE
+    error`` line, no duplicate ``dev``, every receipt after the active
+    line and before ``R5NATIVE end``, and no more receipts than the
+    ``R5NATIVE end`` present count. Per-frame view reconciliation (view
+    rows, receipt digests, VP matrices) belongs to
+    tools/renderer_research/level_live/level_live.py and is not attempted
+    here.
+    """
+    for lineno, text in by_kind.get("levelive_unknown", []):
+        report.fail(f"unknown LEVELIVE line {lineno}: {text[:160]}")
+    for lineno, text in by_kind.get("levelive_error", []):
+        report.fail(f"LEVELIVE error on line {lineno}: {text[:160]}")
+    report.markers["levelive_view_count"] = len(by_kind.get("levelive_view", []))
+
+    well_formed = 0
+    seen_devs: dict[int, int] = {}
+    for lineno, text in by_kind.get("levelive_present", []):
+        match = LEVELIVE_PRESENT_RE.match(text)
+        if not match:
+            report.fail(f"malformed LEVELIVE present line {lineno}: {text[:160]}")
+            continue
+        well_formed += 1
+        dev, play, main_draws, pip_draws = (int(match.group(i)) for i in (1, 2, 3, 5))
+        pip_digest = match.group(6)
+        for field, value in (("dev", dev), ("play", play),
+                             ("main_draws", main_draws), ("pip_draws", pip_draws)):
+            if value > UINT32_MAX:
+                report.fail(
+                    f"LEVELIVE present {field}={value} on line {lineno} is out of "
+                    f"uint32 range (max {UINT32_MAX})"
+                )
+        # "-" is emitted only when no pip view existed; a pip view with zero
+        # draws still hashes to a real digest (the emitter writes %016llx).
+        if pip_digest == "-" and pip_draws != 0:
+            report.fail(
+                f"LEVELIVE present line {lineno}: pip digest '-' requires "
+                f"pip_draws=0, got pip_draws={pip_draws}"
+            )
+        if "active" in named and lineno <= named["active"]:
+            report.fail(
+                f"LEVELIVE present on line {lineno} must come after "
+                f"R5NATIVE active (line {named['active']})"
+            )
+        if "end" in named and lineno >= named["end"]:
+            report.fail(
+                f"LEVELIVE present on line {lineno} must come before "
+                f"R5NATIVE end (line {named['end']})"
+            )
+        if dev in seen_devs:
+            report.fail(
+                f"duplicate LEVELIVE present dev={dev} on lines "
+                f"{seen_devs[dev]}, {lineno}"
+            )
+        else:
+            seen_devs[dev] = lineno
+
+    report.markers["live_presents"] = well_formed
+    report.live_present_count = well_formed
+    if well_formed < 1:
+        report.fail(
+            "missing LEVELIVE present line (live mode requires at least one "
+            "well-formed LEVELIVE present receipt)"
+        )
+    end_presents = report.markers.get("presents")
+    if end_presents is not None and well_formed > end_presents:
+        report.fail(
+            f"LEVELIVE present count {well_formed} exceeds R5NATIVE end "
+            f"presents={end_presents}"
+        )
+
+
 def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_name: str,
              require_memory: bool = False, require_pipeline: bool = False) -> Report:
     report = Report(mode, log_name, exit_code, debug_flag, require_memory, require_pipeline)
@@ -290,8 +425,10 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
             report.fail(f"malformed R5START line {lineno}: {text[:160]}")
 
     # Forbidden-by-mode kinds (mixed modes). R5AA is shared, mandatory in
-    # every mode, and validated below.
-    if effective_require_memory and mode != "native":
+    # every mode, and validated below. --require-memory/--require-pipeline
+    # are flag requirements of native; live requires both implicitly, so the
+    # flags are redundant (accepted, no-op) there rather than inapplicable.
+    if (require_memory or require_pipeline) and mode not in ("native", "live"):
         if require_pipeline:
             report.fail("--require-pipeline is only applicable to native (no R5PIPE marker is emitted in this mode; --require-pipeline implies --require-memory)")
         else:
@@ -307,15 +444,21 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
                 report.fail(f"mixed mode: {label} marker in r4 log (line {by_kind[kind][0][0]})")
         if any(k.startswith("native_") for k in by_kind):
             report.fail("mixed mode: R5NATIVE marker in r4 log")
+        if any(k.startswith("levelive_") for k in by_kind):
+            first = min(n for k in by_kind if k.startswith("levelive_") for n, _ in by_kind[k])
+            report.fail(f"mixed mode: LEVELIVE marker in r4 log (line {first})")
         if debug_flag:
             report.fail("--debug is not applicable to r4 (no D3D12 debug marker is emitted)")
     elif mode == "compat":
         if any(k.startswith("native_") for k in by_kind):
             report.fail("mixed mode: R5NATIVE marker in compat log")
+        if any(k.startswith("levelive_") for k in by_kind):
+            first = min(n for k in by_kind if k.startswith("levelive_") for n, _ in by_kind[k])
+            report.fail(f"mixed mode: LEVELIVE marker in compat log (line {first})")
         for kind, label in (("r5ninfo", "R5NINFO"), ("r5mem", "R5MEM"), ("r5pipe", "R5PIPE")):
             if by_kind.get(kind):
                 report.fail(f"mixed mode: {label} marker in compat log (line {by_kind[kind][0][0]})")
-    elif mode == "native":
+    elif mode in ("native", "live"):
         for kind, label in (
             ("requested", "R5START requested"), ("active", "R5START active"),
             ("r5present", "R5PRESENT"), ("r5debug", "R5DEBUG"), ("r5end", "R5END"),
@@ -323,12 +466,15 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
         ):
             if by_kind.get(kind):
                 report.fail(f"mixed mode: {label} marker in native log (line {by_kind[kind][0][0]})")
+        if any(k.startswith("levelive_") for k in by_kind) and mode != "live":
+            first = min(n for k in by_kind if k.startswith("levelive_") for n, _ in by_kind[k])
+            report.fail(f"mixed mode: LEVELIVE marker in native log (line {first}; live receipts require --mode live)")
         report.partial = True
 
     named: dict[str, int] = {}
 
     # Requested + active (exact, mode-matched).
-    if mode == "native":
+    if mode in ("native", "live"):
         req = singleton(report, by_kind, "native_requested", "R5NATIVE requested")
         if req is None:
             report.fail("missing R5NATIVE requested=renderer_r5_native marker")
@@ -348,7 +494,7 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
             named["requested"] = req[0]
             report.markers["requested"] = want
 
-    act = singleton(report, by_kind, "native_active" if mode == "native" else "active", "active")
+    act = singleton(report, by_kind, "native_active" if mode in ("native", "live") else "active", "active")
     if act is None:
         report.fail(f"missing active marker for mode {mode}")
     else:
@@ -377,7 +523,14 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
             named["r5aa"] = aa[0]
             taa, other = int(match.group(1)), int(match.group(2))
             report.markers["r5aa"] = {"taa": taa, "other": other}
-            if taa <= 0:
+            if mode == "live":
+                # N3 live runs static diagnostic geometry: no TAA passes.
+                if taa != 0:
+                    report.fail(
+                        f"R5AA taa={taa} must be 0 in live mode (static "
+                        f"diagnostic profile, no TAA)"
+                    )
+            elif taa <= 0:
                 report.fail(f"R5AA taa={taa} is not positive (TAA profile requires taa > 0)")
             if other != 0:
                 report.fail(f"R5AA other={other} must be 0 for this TAA profile")
@@ -385,7 +538,7 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
     # Diagnostics belong to one mode: compat emits R5INFO, native emits
     # R5NINFO. Only the mode's own prefix feeds the actual counts below;
     # the other prefix already failed as mixed-mode above.
-    if mode == "native":
+    if mode in ("native", "live"):
         diag_token, diag_re, diag_kind = "R5NINFO", R5NINFO_RE, "r5ninfo"
     else:
         diag_token, diag_re, diag_kind = "R5INFO", R5INFO_RE, "r5info"
@@ -468,15 +621,17 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
 
         order_check(report, named, ["requested", "active", "first_present", "r5aa", "debug", "end"])
 
-    elif mode == "native":
+    elif mode in ("native", "live"):
         unk = by_kind.get("native_unknown", [])
         for lineno, text in unk:
             report.fail(f"unknown R5NATIVE line {lineno}: {text[:160]}")
 
+        services_re = NATIVE_SERVICES_LIVE_RE if mode == "live" else NATIVE_SERVICES_RE
+        services_csv = "load,resources,ui,imgui" if mode == "live" else "load,resources,world,ui,imgui"
         svc = singleton(report, by_kind, "native_services", "R5NATIVE services")
         if svc is None:
-            report.fail("missing R5NATIVE services=load,resources,world,ui,imgui marker")
-        elif not NATIVE_SERVICES_RE.match(svc[1]):
+            report.fail(f"missing R5NATIVE services={services_csv} marker")
+        elif not services_re.match(svc[1]):
             report.fail(f"services marker mismatch on line {svc[0]}: {svc[1][:200]!r}")
         else:
             named["services"] = svc[0]
@@ -524,12 +679,15 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
                 if presents <= 3:
                     report.fail(f"R5NATIVE end presents={presents} is not > 3")
 
-        # R5MEM (M2): required only with --require-memory, but validated
-        # whenever present. Position is pinned by the task contract only
-        # relative to R5AA and R5NATIVE end, not to the debug summary.
+        # R5MEM (M2): required with --require-memory, with --require-pipeline,
+        # or in live mode (which requires pipeline+memory implicitly), but
+        # validated whenever present. Position is pinned by the task contract
+        # only relative to R5AA and R5NATIVE end, not to the debug summary.
         mem_entries = by_kind.get("r5mem", [])
         if effective_require_memory and not mem_entries:
-            if require_pipeline:
+            if mode == "live":
+                report.fail("missing R5MEM marker (live mode requires exactly one R5MEM line)")
+            elif require_pipeline:
                 report.fail("missing R5MEM marker (--require-pipeline implies --require-memory; exactly one R5MEM line required)")
             else:
                 report.fail("missing R5MEM marker (--require-memory requires exactly one R5MEM line)")
@@ -562,13 +720,16 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
                             f"R5NATIVE end presents={presents} retired={retired}"
                         )
 
-        # R5PIPE (M3): required only with --require-pipeline (which implies
-        # --require-memory), but validated whenever present. Emitter order
-        # in CHW::DestroyDevice: R5AA, R5MEM, R5PIPE, (R5NINFO ...),
-        # R5NATIVE debug, R5NATIVE end.
+        # R5PIPE (M3): required with --require-pipeline or in live mode
+        # (which requires pipeline+memory implicitly), but validated whenever
+        # present. Emitter order in CHW::DestroyDevice: R5AA, R5MEM, R5PIPE,
+        # (R5NINFO ...), R5NATIVE debug, R5NATIVE end.
         pipe_entries = by_kind.get("r5pipe", [])
-        if require_pipeline and not pipe_entries:
-            report.fail("missing R5PIPE marker (--require-pipeline requires exactly one R5PIPE line)")
+        if report.require_pipeline and not pipe_entries:
+            if mode == "live":
+                report.fail("missing R5PIPE marker (live mode requires exactly one R5PIPE line)")
+            else:
+                report.fail("missing R5PIPE marker (--require-pipeline requires exactly one R5PIPE line)")
         if pipe_entries:
             pipe = singleton(report, by_kind, "r5pipe", "R5PIPE")
             match = R5PIPE_RE.match(pipe[1]) if pipe else None
@@ -602,30 +763,33 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
                             f"R5NATIVE end presents={presents} retired={retired}"
                         )
 
+        if mode == "live":
+            check_levelive_presents(report, by_kind, named)
+
         order_check(report, named, ["requested", "active", "services", "first_present", "r5aa", "debug", "end"])
 
     else:  # r4: requested + active + the DestroyDevice R5AA shutdown marker.
         order_check(report, named, ["requested", "active", "r5aa"])
 
-    if mode != "native":
+    if mode not in ("native", "live"):
         report.partial = False
     return report
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
-        description="Fail-closed validator for R4 / R5-compat / R5-native startup logs."
+        description="Fail-closed validator for R4 / R5-compat / R5-native / N3-live startup logs."
     )
-    parser.add_argument("--mode", required=True, choices=("r4", "compat", "native"))
+    parser.add_argument("--mode", required=True, choices=("r4", "compat", "native", "live"))
     parser.add_argument("--log", required=True, help="path to the game log file")
     parser.add_argument("--exit-code", required=True, type=int,
                         help="process exit code of the logged run (must be 0)")
     parser.add_argument("--debug", action="store_true",
                         help="strict debug run: debug layer must be enabled and warnings must be 0")
     parser.add_argument("--require-memory", action="store_true",
-                        help="native only (M2): require exactly one validated R5MEM marker")
+                        help="native only (M2; live implies it): require exactly one validated R5MEM marker")
     parser.add_argument("--require-pipeline", action="store_true",
-                        help="native only (M3): require exactly one validated R5PIPE marker (implies --require-memory)")
+                        help="native only (M3; live implies it): require exactly one validated R5PIPE marker (implies --require-memory)")
     parser.add_argument("--output", help="also write the JSON report to this path")
     args = parser.parse_args(argv)
 

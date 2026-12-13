@@ -56,6 +56,35 @@ NATIVE_PIPE_OK = NATIVE_MEM_OK[:6] + [
 ] + NATIVE_MEM_OK[6:]
 
 
+# --mode live (N3 -level_live): native contract with world=static
+# present=direct, services without world, R5AA taa=0, implicit R5MEM+R5PIPE,
+# and LEVELIVE present receipts (synthetic until an N3 build emits a real
+# log; the shapes follow the engine emitters and the N3 contract).
+LIVE_PRESENT_A = "LEVELIVE present 12 0 240 1a2b3c4d5e6f7081 8 fedcba9876543210 import=0"
+LIVE_PRESENT_B = "LEVELIVE present 13 4294967295 241 0a1b2c3d4e5f6071 0 - import=0"
+LIVE_VIEW = (
+    "LEVELIVE view 12 0 main -1 7 2560 1440 240 1a2b3c4d5e6f7081 "
+    "3f800000 00000000 00000000 00000000 "
+    "3f800000 00000000 00000000 00000000 "
+    "3f800000 00000000 00000000 00000000 "
+    "3f800000 00000000 00000000 00000000"
+)
+
+LIVE_OK = log(
+    "R5NATIVE requested=renderer_r5_native",
+    "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=static present=direct vendor=10de device=2204 size=2560x1440",
+    "R5NATIVE services=load,resources,ui,imgui",
+    LIVE_PRESENT_A,
+    "R5NATIVE first_present=1",
+    LIVE_PRESENT_B,
+    "R5AA taa=0 other=0",
+    "R5MEM uploads=30 verified=10 tables=10 epochs=10",
+    "R5PIPE draws=10 verified=10 psos=1 hits=1",
+    "R5NATIVE debug=0 errors=0 warnings=0",
+    "R5NATIVE end presents=10 retired=10",
+)
+
+
 def run(lines, mode, exit_code=0, debug=False, require_memory=False, require_pipeline=False):
     report = startup.validate(mode, lines, exit_code, debug, "synthetic.log",
                               require_memory, require_pipeline)
@@ -145,6 +174,161 @@ class PassTests(unittest.TestCase):
     def test_m2_native_without_r5pipe_passes_without_flag(self):
         # M2 logs predate R5PIPE; absence is fine without the flag.
         self.assertEqual(run(NATIVE_MEM_OK, "native").errors, [])
+
+
+class LivePassTests(unittest.TestCase):
+    # --mode live (N3): same native contract, changed markers, LEVELIVE
+    # present receipts required. R5MEM/R5PIPE are implied.
+    def test_live_pass(self):
+        report = run(LIVE_OK, "live")
+        self.assertEqual(report.errors, [])
+        self.assertTrue(report.partial)
+        self.assertFalse(report.to_dict()["native_world_claimed"])
+        self.assertEqual(report.markers["live_presents"], 2)
+        self.assertEqual(report.live_present_count, 2)
+        self.assertEqual(report.markers["r5aa"], {"taa": 0, "other": 0})
+
+    def test_live_implies_memory_and_pipeline(self):
+        report = run(LIVE_OK, "live")
+        self.assertTrue(report.require_memory)
+        self.assertTrue(report.require_pipeline)
+        self.assertEqual(report.markers["r5mem"]["epochs"], 10)
+        self.assertEqual(report.markers["r5pipe"], {"draws": 10, "verified": 10, "psos": 1, "hits": 1})
+
+    def test_live_accepts_redundant_require_flags(self):
+        report = run(LIVE_OK, "live", require_memory=True, require_pipeline=True)
+        self.assertEqual(report.errors, [])
+
+    def test_live_first_present_may_follow_first_live_present(self):
+        # The engine emits the receipt inside PresentSwapChain before the
+        # first-present counter bump, so the first receipt legitimately
+        # precedes R5NATIVE first_present=1 (LIVE_OK is shaped that way).
+        idx_present = next(i for i, line in enumerate(LIVE_OK) if "LEVELIVE present" in line)
+        idx_first = next(i for i, line in enumerate(LIVE_OK) if "first_present" in line)
+        self.assertLess(idx_present, idx_first)
+        self.assertEqual(run(LIVE_OK, "live").errors, [])
+
+    def test_live_play_uint32_max_is_valid(self):
+        # play=UINT32_MAX marks frames outside the sampled play range.
+        self.assertIn("4294967295", LIVE_PRESENT_B)
+        self.assertEqual(run(LIVE_OK, "live").errors, [])
+
+    def test_live_levelive_view_lines_counted_not_reconciled(self):
+        # Per-frame view reconciliation belongs to level_live.py; here the
+        # view rows are only counted.
+        lines = LIVE_OK[:6] + log(LIVE_VIEW) + LIVE_OK[6:]
+        report = run(lines, "live")
+        self.assertEqual(report.errors, [])
+        self.assertEqual(report.markers["levelive_view_count"], 1)
+
+    def test_live_pip_zero_draws_with_hash_passes(self):
+        # A pip view enqueued with zero draws still hashes (FNV offset basis),
+        # so a hex pip digest with pip_draws=0 is well-formed.
+        lines = swap(LIVE_OK, "8 fedcba9876543210 import=0", "0 cbf29ce484222325 import=0")
+        self.assertEqual(run(lines, "live").errors, [])
+
+
+class LiveFailTests(unittest.TestCase):
+    def assertFails(self, lines, mode, needle, **kw):
+        report = run(lines, mode, **kw)
+        self.assertTrue(any(needle in e for e in report.errors),
+                        f"expected {needle!r} in {report.errors}")
+
+    def test_live_missing_present_rejected(self):
+        self.assertFails(drop(LIVE_OK, "LEVELIVE present"), "live", "missing LEVELIVE present")
+
+    def test_live_embedded_present_is_not_a_marker(self):
+        # A receipt only counts at the start of the message part, like any
+        # other marker; embedded text cannot satisfy the requirement.
+        lines = drop(LIVE_OK, "LEVELIVE present") + [
+            "[13.12.26 13:42:48.393] [13036] note: " + LIVE_PRESENT_A
+        ]
+        self.assertFails(lines, "live", "missing LEVELIVE present")
+
+    def test_live_malformed_import_rejected(self):
+        lines = swap(LIVE_OK, "import=0", "import=1")
+        self.assertFails(lines, "live", "malformed LEVELIVE present")
+
+    def test_live_non_canonical_number_rejected(self):
+        lines = swap(LIVE_OK, "present 12 0", "present 012 0")
+        self.assertFails(lines, "live", "malformed LEVELIVE present")
+
+    def test_live_out_of_range_play_rejected(self):
+        lines = swap(LIVE_OK, "present 13 4294967295", "present 13 4294967296")
+        self.assertFails(lines, "live", "out of uint32 range")
+
+    def test_live_uppercase_digest_rejected(self):
+        lines = swap(LIVE_OK, "1a2b3c4d5e6f7081", "1A2B3C4D5E6F7081")
+        self.assertFails(lines, "live", "malformed LEVELIVE present")
+
+    def test_live_dash_pip_digest_with_nonzero_pip_draws_rejected(self):
+        # "-" is only emitted for an absent pip (pip_draws=0).
+        lines = swap(LIVE_OK, "8 fedcba9876543210 import=0", "8 - import=0")
+        self.assertFails(lines, "live", "pip digest '-' requires pip_draws=0")
+
+    def test_live_duplicate_dev_rejected(self):
+        lines = swap(LIVE_OK, "present 13 4294967295", "present 12 4294967295")
+        self.assertFails(lines, "live", "duplicate LEVELIVE present dev=12")
+
+    def test_live_error_line_rejected(self):
+        lines = LIVE_OK[:3] + log("LEVELIVE error enqueue_failed") + LIVE_OK[3:]
+        self.assertFails(lines, "live", "LEVELIVE error on line")
+
+    def test_live_unknown_levelive_kind_rejected(self):
+        lines = LIVE_OK[:3] + log("LEVELIVE garbage 1 2 3") + LIVE_OK[3:]
+        self.assertFails(lines, "live", "unknown LEVELIVE line")
+
+    def test_live_present_after_end_rejected(self):
+        lines = drop(LIVE_OK, LIVE_PRESENT_B) + [LIVE_OK[5]]
+        self.assertFails(lines, "live", "must come before R5NATIVE end")
+
+    def test_live_present_before_active_rejected(self):
+        lines = [LIVE_OK[0], LIVE_OK[3], LIVE_OK[1]] + LIVE_OK[2:3] + LIVE_OK[4:]
+        self.assertFails(lines, "live", "must come after R5NATIVE active")
+
+    def test_live_presents_exceeding_end_presents_rejected(self):
+        lines = swap(LIVE_OK, "presents=10 retired=10", "presents=1 retired=1")
+        self.assertFails(lines, "live", "exceeds R5NATIVE end")
+
+    def test_live_r5aa_taa_nonzero_rejected(self):
+        lines = swap(LIVE_OK, "R5AA taa=0 other=0", "R5AA taa=9 other=0")
+        self.assertFails(lines, "live", "must be 0 in live mode")
+
+    def test_live_native_active_line_rejected(self):
+        # The native (non-live) active line does not satisfy live.
+        lines = swap(LIVE_OK, "world=static present=direct", "world=r4 present=unwrap")
+        self.assertFails(lines, "live", "active marker mismatch")
+
+    def test_live_world_native_claim_rejected(self):
+        lines = swap(LIVE_OK, "world=static", "world=native")
+        self.assertFails(lines, "live", "native world")
+
+    def test_live_services_with_world_rejected(self):
+        lines = swap(LIVE_OK, "services=load,resources,ui,imgui",
+                     "services=load,resources,world,ui,imgui")
+        self.assertFails(lines, "live", "services marker mismatch")
+
+    def test_live_missing_r5mem_rejected(self):
+        self.assertFails(drop(LIVE_OK, "R5MEM"), "live", "missing R5MEM")
+
+    def test_live_missing_r5pipe_rejected(self):
+        self.assertFails(drop(LIVE_OK, "R5PIPE"), "live", "missing R5PIPE")
+
+    def test_native_log_with_levelive_mixed(self):
+        lines = NATIVE_OK[:4] + log(LIVE_PRESENT_A) + NATIVE_OK[4:]
+        self.assertFails(lines, "native", "mixed mode: LEVELIVE")
+
+    def test_compat_log_with_levelive_mixed(self):
+        lines = COMPAT_OK + log(LIVE_PRESENT_A)
+        self.assertFails(lines, "compat", "mixed mode: LEVELIVE")
+
+    def test_r4_log_with_levelive_mixed(self):
+        lines = R4_OK + log(LIVE_PRESENT_A)
+        self.assertFails(lines, "r4", "mixed mode: LEVELIVE")
+
+    def test_live_with_r5start_mixed(self):
+        lines = LIVE_OK[:1] + log("R5START requested=renderer_r5_native") + LIVE_OK[1:]
+        self.assertFails(lines, "live", "mixed mode")
 
 
 class FailTests(unittest.TestCase):
@@ -618,6 +802,23 @@ class CliTests(unittest.TestCase):
         code, data = self.run_cli(drop(NATIVE_OK, "R5NATIVE end"), "native")
         self.assertEqual(code, 1)
         self.assertEqual(data["status"], "fail")
+
+    def test_cli_live_missing_present_exit1(self):
+        code, data = self.run_cli(drop(LIVE_OK, "LEVELIVE present"), "live")
+        self.assertEqual(code, 1)
+        self.assertEqual(data["status"], "fail")
+        self.assertEqual(data["live_present_count"], 0)
+
+    def test_cli_live_pass_exit0(self):
+        code, data = self.run_cli(LIVE_OK, "live")
+        self.assertEqual(code, 0)
+        self.assertEqual(data["status"], "pass")
+        self.assertTrue(data["partial"])
+        self.assertFalse(data["native_world_claimed"])
+        self.assertEqual(data["live_present_count"], 2)
+        self.assertEqual(data["markers"]["live_presents"], 2)
+        self.assertTrue(data["require_memory"])
+        self.assertTrue(data["require_pipeline"])
 
     def test_cli_missing_log_exit2(self):
         out = io.StringIO()

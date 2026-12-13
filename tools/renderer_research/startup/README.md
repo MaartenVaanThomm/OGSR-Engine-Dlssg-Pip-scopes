@@ -3,7 +3,7 @@
 Author: Muse Ember 1.1
 
 Small portable (Python standard library only, Python >= 3.10) fail-closed
-validator for real game logs from the three renderer modes. It checks the
+validator for real game logs from the four renderer modes. It checks the
 exact requested/active startup markers for the mode, first-present and
 shutdown markers where the mode emits them, and the process exit code.
 Any missing, duplicated, malformed or out-of-order marker, any mixed-mode
@@ -12,7 +12,9 @@ fails validation.
 
 The report never claims a native world. Native mode is a hybrid
 (D3D11On12 present path over an R4 world) and is reported as `"partial": true`
-with `"native_world_claimed": false` in every report.
+with `"native_world_claimed": false` in every report; the N3 `live` mode
+(synthetic static diagnostic geometry, no R4 world import) keeps the same
+never-full-coverage semantics.
 
 ## Run
 
@@ -20,17 +22,18 @@ with `"native_world_claimed": false` in every report.
 py -3 -B tools/renderer_research/startup/startup.py --mode r4     --log <game.log> --exit-code 0
 py -3 -B tools/renderer_research/startup/startup.py --mode compat --log <game.log> --exit-code 0 [--debug]
 py -3 -B tools/renderer_research/startup/startup.py --mode native --log <game.log> --exit-code 0 [--debug] [--require-memory] [--require-pipeline] [--output report.json]
+py -3 -B tools/renderer_research/startup/startup.py --mode live  --log <game.log> --exit-code 0 [--output report.json]
 py -3 -B -m unittest discover -s tools/renderer_research/startup -p "test_*.py"
 ```
 
 | Option | Meaning |
 |---|---|
-| `--mode r4\|compat\|native` | Required. `r4` = plain R4/D3D11, `compat` = `renderer_r5` D3D12+11On12 compatibility path, `native` = `renderer_r5_native` hybrid path (implemented in `cd2ae8b5f`). |
+| `--mode r4\|compat\|native\|live` | Required. `r4` = plain R4/D3D11, `compat` = `renderer_r5` D3D12+11On12 compatibility path, `native` = `renderer_r5_native` hybrid path (implemented in `cd2ae8b5f`), `live` = `renderer_r5_native` with the N3 `-level_live` producer (contract frozen at `2a2a394e4`). |
 | `--log FILE` | Required. The real game log of the run. |
 | `--exit-code N` | Required. Process exit code of the logged run; must be `0`. |
 | `--debug` | Optional strict debug run. Requires the debug layer to be enabled and debug warnings to be `0`. Not applicable to `r4` (fails). |
-| `--require-memory` | Optional, native only (M2). Requires exactly one validated `R5MEM` marker. Fails with `r4` or `compat`. |
-| `--require-pipeline` | Optional, native only (M3). Requires exactly one validated `R5PIPE` marker and implies `--require-memory`. Fails with `r4` or `compat`. The report records both `require_pipeline` and the effective `require_memory`. |
+| `--require-memory` | Optional, native only (M2). Requires exactly one validated `R5MEM` marker. Fails with `r4` or `compat`; redundant (accepted no-op) with `live`, which requires it implicitly. |
+| `--require-pipeline` | Optional, native only (M3). Requires exactly one validated `R5PIPE` marker and implies `--require-memory`. Fails with `r4` or `compat`; redundant (accepted no-op) with `live`. The report records both `require_pipeline` and the effective `require_memory`. |
 | `--output PATH` | Optional. Also write the JSON report to `PATH`. |
 
 Exit code: `0` = pass, `1` = validation failed, `2` = bad caller input
@@ -51,6 +54,7 @@ and the shutdown markers at `:327` (`R5AA`), `:345`/`357` (diagnostics),
 | `r4` | `R5START requested=renderer_r4`; `R5START active=renderer_r4 d3d11 vendor=%04x device=%04x size=%ux%u feature=%x`; `R5AA taa=<n> other=0`, `n > 0` (the `CHW::DestroyDevice` shutdown marker at `ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:327`, emitted in every mode) |
 | `compat` | `R5START requested=renderer_r5`; `R5START active=renderer_r5 d3d12 11on12 vendor=%04x device=%04x size=%ux%u feature=%x`; `R5PRESENT first d3d12`; `R5AA taa=<n> other=0`, `n > 0`; `R5INFO severity=<0\|1\|2> id=<n> <text>` (zero or more, compat only); `R5DEBUG enabled=<0\|1> errors=<n> warnings=<n>`; `R5END retired=<n>`, `n > 0` |
 | `native` | `R5NATIVE requested=renderer_r5_native`; `R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=r4 present=unwrap` (optionally followed by ` vendor=%04x device=%04x size=%ux%u`); `R5NATIVE services=load,resources,world,ui,imgui`; `R5NATIVE first_present=1`; shared `R5AA taa=<n> other=0`, `n > 0` (same `DestroyDevice` line as the other modes); `R5NINFO severity=<0\|1\|2> id=<n> <text>` (zero or more, native only); `R5NATIVE debug=<0\|1> errors=<n> warnings=<n>`; `R5NATIVE end presents=<n> retired=<n>` with `presents == retired > 3`; with `--require-memory`, exactly one `R5MEM uploads=<n> verified=<n> tables=<n> epochs=<n>` after `R5AA` and before `R5NATIVE end`; with `--require-pipeline` (implies `--require-memory`), exactly one `R5PIPE draws=<n> verified=<n> psos=1 hits=1` after `R5MEM` and before `R5NATIVE debug`/`R5NATIVE end` |
+| `live` | Same native contract with the N3 (`-level_live`, contract frozen at `2a2a394e4`) changes: the active line reads `R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=static present=direct` (same optional ` vendor=%04x device=%04x size=%ux%u` suffix); `R5NATIVE services=load,resources,ui,imgui` (no `world` service); shared `R5AA taa=0 other=0` (static diagnostic profile, no TAA); `R5MEM` and `R5PIPE` required implicitly (native rules otherwise unchanged); plus at least one well-formed `LEVELIVE present` receipt (below). `R5NATIVE first_present=1` is still required and may follow the first live present (the emitter writes the receipt inside `PresentSwapChain` before the first-present counter bump). |
 
 The `R5NATIVE` lines are emitted by the engine since `cd2ae8b5f`. Native
 does not reuse the `R5START`, `R5PRESENT`, `R5DEBUG` or `R5END` markers;
@@ -85,6 +89,55 @@ native logs without the marker still pass when the flag is absent. The
 report records `require_pipeline`, the effective `require_memory`, and
 the `r5pipe` counters under `markers` when the line is well-formed.
 
+## Live mode (N3) and the LEVELIVE present contract
+
+`--mode live` validates a `-level_live` run (`-level_live` requires
+`g_r5_native`; the R4 `-level_live_control` run is not a live-mode log).
+It enforces the native contract above with the three marker changes from
+the mode table, requires `R5MEM` and `R5PIPE` implicitly, and checks the
+`LEVELIVE present <dev> <play> <main_draws> <main_digest> <pip_draws>
+<pip_digest> import=0` receipt lines emitted by `CHW::PresentSwapChain`
+(`ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:804`/`:811`) after a
+successful present and queue signal:
+
+- at least one well-formed actual receipt line is required; a receipt
+  only counts at the start of the message part of a log line (real
+  `[timestamp] [thread-id]` prefix or raw line start), like every marker;
+- `dev`, `play`, `main_draws` and `pip_draws` are canonical uint32
+  decimals (no leading zeros, no sign) in range (`0..4294967295`;
+  `play=4294967295`/`UINT32_MAX` is valid and marks frames outside the
+  sampled play range);
+- digests are exactly 16 lowercase hex digits; `main_digest` is always a
+  hash (defined for zero draws), and the literal `-` appears only as the
+  pip digest of an absent pip (`pip_draws=0`; a pip view enqueued with
+  zero draws still hashes, so a hex pip digest with `pip_draws=0` is
+  well-formed);
+- `import=0` is required verbatim (the live path bypasses R4
+  import/Unwrap);
+- any `LEVELIVE error ...` line fails the run, as does an unknown
+  `LEVELIVE` line kind;
+- receipts must sit after the active line and before `R5NATIVE end`
+  (presents happen inside the frame loop, and the end marker counts
+  them), and there may be no more receipts than the `R5NATIVE end`
+  present count;
+- `dev` values must be unique across receipts (the emitter pops one
+  receipt per present and `dev` is the frame counter, so a duplicate dev
+  is a double emission);
+- duplicate, malformed, out-of-range or non-canonical receipts fail.
+
+`LEVELIVE view ...` rows (the per-view receipts from
+`ogsr_engine/Include/level_live.h`) are counted under
+`markers.levelive_view_count` but their per-frame reconciliation —
+gapless plays, digest recomputation, VP matrices, dump files — belongs to
+`tools/renderer_research/level_live/level_live.py` and is deliberately
+not attempted here. `LEVELIVE` markers in `r4`, `compat` or `native`
+(non-live) logs are a mixed-mode failure. The live report records the
+well-formed receipt count as `live_present_count` and under
+`markers.live_presents`, and keeps `partial: true` with
+`native_world_claimed: false`: a live run is synthetic static diagnostic
+geometry with partial world coverage and never claims a full native
+world.
+
 Rules that apply across modes:
 
 - R4 emits no first-present, debug or end markers, so `--mode r4` does not
@@ -96,7 +149,8 @@ Rules that apply across modes:
   line (`dx10HW.cpp:327`, emitted by `CHW::DestroyDevice` in every mode) is
   mandatory in every mode, including native, and is checked for exact
   format, a single occurrence, correct position, `taa > 0` and `other = 0`
-  (the TAA profile this validator is used for).
+  (the TAA profile this validator is used for); live mode instead requires
+  `taa = 0` and `other = 0` (static diagnostic geometry, no TAA passes).
 - A marker only counts at the start of the message part of a log line:
   either at the raw line start, or after the real
   `[timestamp] [thread-id]` prefix. A token embedded in later message text
@@ -172,4 +226,8 @@ logs under `E:/Build/native-N0-20261213/n1-default/` (r4),
 `n1-compat/` (compat), `n1-hybrid/` and `n1-alias/` (native) are checked
 by the caller with the matching `--mode`; `R5MEM` is covered by synthetic
 unit tests until an M2 build emits it, and `R5PIPE` likewise until an
-M3 log from a build that emits it is available to validate.
+M3 log from a build that emits it is available to validate. `--mode live`
+(N3) is validated against synthetic fixtures shaped after the engine
+emitters (`dx10HW.cpp:804`/`:811` present receipts, `level_live.h` view
+rows) and the contract text frozen at `2a2a394e4`, until a real
+`-level_live` log from an N3 build is available to validate.
