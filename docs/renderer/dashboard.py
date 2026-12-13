@@ -118,7 +118,8 @@ def render(source, revision, vulkan=False):
         views = render_view(source, revision, vulkan=False)
         title = "R5 (DX12) research"
     template = Template((HERE / "dashboard.html").read_text(encoding="utf-8"))
-    return template.substitute(title=title, views=views, revision=escape(revision))
+    return template.substitute(title=title, views=views, revision=escape(revision),
+                               sequence=commit_count(revision, VULKAN_BASE if vulkan else BRANCH_BASE))
 
 
 if __name__ == "__main__":

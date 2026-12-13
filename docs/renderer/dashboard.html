@@ -67,7 +67,7 @@ ul{padding-left:50px;padding-right:14px}
 .ring{width:88px}.ring strong{font-size:24px}.score{font-size:21px}
 .tag{font-size:11px}.hero,.proof{padding:16px}main{padding-top:16px}}
 </style></head>
-<body><main data-revision="$revision">
+<body><main data-revision="$revision" data-sequence="$sequence">
 $views
 </main>
 <script>
@@ -76,22 +76,43 @@ if (document.getElementById("native") && ["https:", "http:"].includes(location.p
   const interval = 10000;
   let checking = false;
 
+  function statusText(text) {
+    for (const label of main.querySelectorAll(".poll")) label.textContent = text;
+  }
+
+  async function readDashboard(url) {
+    url.searchParams.set("interval", Math.floor(Date.now() / interval));
+    const response = await fetch(url, {cache: "no-store", signal: AbortSignal.timeout(4500)});
+    if (!response.ok) throw new Error("Dashboard HTTP " + response.status);
+    const page = new DOMParser().parseFromString(await response.text(), "text/html");
+    const next = page.querySelector("main[data-revision][data-sequence]");
+    if (!next?.querySelector("#native footer") || !next.querySelector("#research footer")) {
+      throw new Error("Incomplete dashboard");
+    }
+    return next;
+  }
+
   async function refresh() {
-    if (document.hidden || checking) return;
+    if (checking) return;
     checking = true;
     try {
-      // Share a fresh Pages cache entry across visitors each interval.
-      const url = new URL(location.pathname, location.origin);
-      url.searchParams.set("interval", Math.floor(Date.now() / interval));
-      const response = await fetch(url, {signal: AbortSignal.timeout(15000)});
-      if (!response.ok) return;
-      const page = new DOMParser().parseFromString(await response.text(), "text/html");
-      const next = page.querySelector("main[data-revision]");
-      if (!next || next.dataset.revision === main.dataset.revision) return;
+      // Pages builds and GitHub's raw file cache can lag independently.
+      const results = await Promise.allSettled([
+        readDashboard(new URL(location.pathname, location.origin)),
+        readDashboard(new URL("https://raw.githubusercontent.com/Murzinio/ogsr-vulkan-research/main/index.html"))
+      ]);
+      const [pages, github] = results.map(result => result.value);
+      if (!pages && !github) throw results[0].reason;
+      const next = !pages || Number(github?.dataset.sequence) > Number(pages.dataset.sequence)
+        ? github : pages;
+      const source = next === pages ? "Pages" : "GitHub";
+      const checked = source + " checked " + new Date().toLocaleTimeString();
+      if (Number(next.dataset.sequence) <= Number(main.dataset.sequence)) {
+        statusText(checked);
+        return;
+      }
 
-      const views = ["native", "research"].map(id => next.querySelector("#" + id));
-      if (views.some(view => !view?.querySelector("footer"))) return;
-
+      const views = [next.querySelector("#native"), next.querySelector("#research")];
       const phases = new Map(Array.from(main.querySelectorAll("details"),
         row => [row.dataset.phase, row.open]));
       const focused = document.activeElement.closest("details")?.dataset.phase;
@@ -103,16 +124,20 @@ if (document.getElementById("native") && ["https:", "http:"].includes(location.p
         document.getElementById(view.id).replaceChildren(...view.children);
       }
       main.dataset.revision = next.dataset.revision;
+      main.dataset.sequence = next.dataset.sequence;
+      statusText(checked);
       if (focused) main.querySelector('[data-phase="' + focused + '"] summary')?.focus({preventScroll:true});
     } catch (error) {
+      statusText("Check failed · retrying");
       console.warn("Dashboard refresh failed. Retrying on the next check.", error);
     } finally {
       checking = false;
     }
   }
 
+  refresh();
   setInterval(refresh, interval);
-  document.addEventListener("visibilitychange", refresh);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 }
 </script>
 </body></html>
