@@ -8,6 +8,8 @@
 #include "Level.h"
 #include "Weapon.h"
 #include "xr_level_controller.h"
+#include "GamePersistent.h"
+#include "../xr_3da/Environment.h"
 #include "../xr_3da/CameraBase.h"
 #include "../xr_3da/XR_IOConsole.h"
 #include "../xr_3da/xr_ioc_cmd.h"
@@ -70,6 +72,16 @@ struct HeldAction
     bool stopSprintOnRelease{};
 };
 
+struct RouteState
+{
+    bool valid{};
+    bool pip{};
+    bool zoomed{};
+    unsigned sector{};
+    Fvector cam{};
+    std::string weather;
+};
+
 struct Replay
 {
     fs::path scriptPath;
@@ -77,6 +89,8 @@ struct Replay
     Script script;
     std::vector<EGameActions> actionIds;
     std::ofstream csv;
+    std::ofstream route;      // <csv>.route.csv, only with immersion_route_capture 1
+    RouteState routePrev;
     std::vector<HeldAction> held;
     CLevel* level{};
     CActor* actor{};
@@ -97,6 +111,15 @@ struct Replay
 
 std::unique_ptr<Replay> replay;
 bool leadingCommands = false;
+
+// Opt-in route capture (docs/DX12_NATIVE_PLAN.md N0 milestone 2). Not saved to the config; 0 = off.
+int g_route_capture = 0;
+
+class CCC_RouteCapture final : public CCC_Integer
+{
+public:
+    explicit CCC_RouteCapture(LPCSTR name) : CCC_Integer(name, &g_route_capture, 0, 1) { SetCanSave(false); }
+};
 
 std::string Utf8(const fs::path& path)
 {
@@ -142,6 +165,12 @@ void Finish()
             Release(*finished->actor, action);
     }
 
+    if (finished->route.is_open())
+    {
+        finished->route.close();
+        if (!finished->route)
+            Error("could not write route CSV for " + Utf8(finished->outputPath));
+    }
     finished->csv.close();
     if (!finished->csv)
         Error("could not write " + Utf8(finished->outputPath));
@@ -254,6 +283,30 @@ bool OpenCsv(Replay& run)
         for (const char* suffix : {".tgt", ".x", ".v", ".out", ".clamp"})
             run.csv << ',' << name << suffix;
     run.csv << '\n';
+    if (g_route_capture)
+    {
+        auto routePath = run.outputPath;
+        routePath += ".route.csv";
+        run.route.open(routePath, std::ios::binary | std::ios::trunc);
+        if (!run.route)
+        {
+            Error("could not open route CSV " + Utf8(routePath));
+            run.csv.close();
+            return false;
+        }
+        run.route.imbue(std::locale::classic());
+        run.route << std::setprecision(std::numeric_limits<float>::max_digits10);
+        run.route << "route_idx,replay_frame,play_frame,flash,marker,events,script_t_ms,dev_frame,dev_time_global_s,dev_time_ms,"
+                     "game_h,game_m,game_s,level,sector,weather,env,"
+                     "pip,pip_cvar,zoomed,pip_fov,zoom_factor,state,"
+                     "actor_x,actor_y,actor_z,actor_dir_x,actor_dir_y,actor_dir_z,cam_x,cam_y,cam_z,cam_jump,"
+                     "ray_fwd,ray_right,ray_back,ray_left,ray_up,ray_down";
+        for (const char* m : {"view", "proj"})
+            for (int i = 0; i < 16; ++i)
+                run.route << ',' << m << i;
+        run.route << '\n';
+        Log("immersion_replay: route capture csv=" + Utf8(routePath));
+    }
     Log("immersion_replay: start " + Utf8(run.scriptPath) + " csv=" + Utf8(run.outputPath));
     return true;
 }
@@ -372,6 +425,80 @@ void PlayFrame(Replay& run, bool firstPlayedFrame)
     run.finishAfterFrame = run.nextCommand == run.script.commands.size();
 }
 
+// One row per presented frame (flash frames included, flagged). Static-geometry ray ranges give
+// doorway/wall proximity evidence; they are computed only while route capture is on. Matrices are
+// Device's, i.e. the main view used for the frame just presented.
+void WriteRouteSample(Replay& run, const Frame& frame, bool pip, bool zoomed, float zoomFactor)
+{
+    auto& out = run.route;
+    auto& prev = run.routePrev;
+    const bool flash = frame.marker == "flash";
+    const Fvector pos = run.actor->Position();
+    const Fvector dir = run.actor->XFORM().k;
+    const Fvector right = run.actor->XFORM().i;
+    const Fvector cam = Device.vCameraPosition;
+    const unsigned sector = static_cast<unsigned>(run.actor->Sector());
+    auto& env = g_pGamePersistent->Environment();
+    const std::string weather = env.GetWeather().c_str() ? env.GetWeather().c_str() : "";
+    const std::string envId = env.CurrentEnv ? std::string{env.CurrentEnv->m_identifier.c_str() ? env.CurrentEnv->m_identifier.c_str() : ""} : "";
+    u32 gh{}, gm{}, gs{}, gms{};
+    Level().GetGameTimeForShaders(gh, gm, gs, gms);
+
+    const float jump = prev.valid ? cam.distance_to(prev.cam) : 0.f;
+    std::string events;
+    const auto add = [&events](const char* name) { if (!events.empty()) events += '+'; events += name; };
+    if (prev.valid)
+    {
+        if (pip != prev.pip) add(pip ? "pip_on" : "pip_off");
+        if (zoomed != prev.zoomed) add(zoomed ? "zoom_on" : "zoom_off");
+        if (sector != prev.sector) add("sector");
+        if (weather != prev.weather) add("weather");
+        if (jump > 2.f) add("cut"); // > 2 m in one frame: teleport or camera cut, not walking
+    }
+    prev = {true, pip, zoomed, sector, cam, weather};
+
+    // Horizontal rays at 0.9 m above the actor origin plus up/down; empty field = no static hit within the cap.
+    constexpr float cap = 3.f;
+    Fvector origin, back, left, up, down;
+    origin.set(pos.x, pos.y + 0.9f, pos.z);
+    back.set(-dir.x, -dir.y, -dir.z);
+    left.set(-right.x, -right.y, -right.z);
+    up.set(0.f, 1.f, 0.f);
+    down.set(0.f, -1.f, 0.f);
+    float ranges[6];
+    const Fvector* dirs[6]{&dir, &right, &back, &left, &up, &down};
+    for (int i = 0; i < 6; ++i)
+    {
+        collide::rq_result hit;
+        ranges[i] = Level().ObjectSpace.RayPick(origin, *dirs[i], cap, collide::rqtStatic, hit, run.actor) ? hit.range : -1.f;
+    }
+
+    out << run.frames << ',' << run.frames << ',' << (flash ? -1 : run.playIndex) << ',' << flash << ',';
+    WriteField(out, frame.marker);
+    out << ',' << events << ',' << (flash ? -1.0 : run.playIndex * run.script.fixedDt * 1000.0) << ','
+        << Device.dwFrame << ',' << Device.fTimeGlobal << ',' << Device.dwTimeGlobal << ','
+        << gh << ',' << gm << ',' << gs << ',';
+    const char* levelName = Level().name().c_str();
+    WriteField(out, levelName ? levelName : "");
+    out << ',' << sector << ',';
+    WriteField(out, weather);
+    out << ',';
+    WriteField(out, envId);
+    out << ',' << pip << ',' << ps_r_3dss_pip << ',' << zoomed << ',' << g_3dss_pip_fov << ',' << zoomFactor << ','
+        << run.actor->get_state() << ',' << pos.x << ',' << pos.y << ',' << pos.z << ',' << dir.x << ',' << dir.y << ',' << dir.z
+        << ',' << cam.x << ',' << cam.y << ',' << cam.z << ',' << jump;
+    for (const float r : ranges)
+    {
+        out << ',';
+        if (r >= 0.f)
+            out << r;
+    }
+    for (const Fmatrix* m : {&Device.mView, &Device.mProject})
+        for (int i = 0; i < 16; ++i)
+            out << ',' << (&m->_11)[i];
+    out << '\n';
+}
+
 class CCC_Replay final : public IConsole_Command
 {
 public:
@@ -441,6 +568,7 @@ void RegisterCommands()
 {
     CMD1(CCC_Replay, "immersion_replay");
     CMD1(CCC_ReplayStop, "immersion_replay_stop");
+    CMD1(CCC_RouteCapture, "immersion_route_capture");
     ArmFromCommandLine();
 }
 
@@ -590,6 +718,8 @@ void OnPresentedFrame()
     WriteField(run.csv, held);
     run.csv << ',';
     WriteField(run.csv, frame.marker);
+    if (run.route.is_open())
+        WriteRouteSample(run, frame, pip, Is3dssZoomed, zoom);
     for (const auto& sample : frame.samples)
     {
         if (sample.stepped)
@@ -603,7 +733,7 @@ void OnPresentedFrame()
     ++run.frames;
     run.pendingFrame = false;
     const bool quit = run.quitAfterFrame;
-    if (run.finishAfterFrame || !run.csv)
+    if (run.finishAfterFrame || !run.csv || (run.route.is_open() && !run.route))
     {
         // The bench takes the final frame's sample and closes its CSV before the replay is done.
         PipBench_ReplayOnLastFrame(run.finishAfterFrame && run.csv);
