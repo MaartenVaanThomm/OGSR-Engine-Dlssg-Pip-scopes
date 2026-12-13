@@ -44,6 +44,19 @@ Scope scopes[4];
 Inv invs[maxRecords];
 r4level::Selection leafSel;
 bool inventoryMode;
+// DYNINV side data for actual dynamic submissions (parallel to records[], only
+// filled with -r4_level_inventory while a dynamic bracket is open).
+r4dyninv::Entry dynInvs[r4dyninv::kMaxDraw];
+unsigned dynCount;
+struct DynPending {
+    const void* owner;
+    unsigned type, material, pass, xfp, digestValue;
+    float lod;
+    float trans[3];
+    char model[r4dyninv::kModelChars];
+};
+DynPending dynPending;
+bool dynOpen;
 // Tables contain a record index plus one. Separate tables give separate ID spaces.
 unsigned tables[5][tableSize], ids[5][maxRecords], nextIds[5];
 const void* visualKeys[tableSize];
@@ -62,6 +75,21 @@ unsigned leafPassIndex;
 bool leafNormal;
 const char* errorReason;
 
+void fail(const char* reason);
+void noteDyn(unsigned baseV, unsigned startI, unsigned indexCount) {
+    if (dynCount == r4dyninv::kMaxDraw || !scopeCount) { fail("dyn_overflow"); return; }
+    r4dyninv::Entry& e = dynInvs[dynCount++];
+    e.view = mainView ? 1u : 0u;
+    e.scope = scopeCount - 1;
+    e.ordinal = recordCount - 1 - scopes[e.scope].first;
+    e.type = dynPending.type; e.pass = dynPending.pass;
+    e.count = indexCount; e.base = baseV; e.start = startI;
+    e.lod = dynPending.lod; e.xfp = dynPending.xfp;
+    std::memcpy(e.trans, dynPending.trans, sizeof e.trans);
+    e.digestValue = dynPending.digestValue; e.material = dynPending.material;
+    e.object = r4dyninv::kUnknown; // render layer cannot resolve CObject ids
+    std::memcpy(e.model, dynPending.model, r4dyninv::kModelChars);
+}
 void fail(const char* reason) {
     if (!errorReason) errorReason = reason;
     r4freeze::finish();
@@ -190,6 +218,35 @@ void exportInventory() {
     }
     r4level::endBlock("draw", captureFrame, total);
 }
+// DYNINV side records for actual dynamic submissions, in real order. Dynamic
+// scopes only (1 = pip, 3 = main); static scopes are covered by LEVELINV above.
+// Ordinals match the scope record index, fallbacks included. Fields: view,
+// ordinal, visual type, pass, index count, base vertex, start index, LOD bits,
+// transform fingerprint, model digest, level material id, gameplay object id,
+// model name, world translation; explicit `unknown` wherever unavailable.
+void exportDynInv() {
+    Msg("DYNINV begin draw %u %u", captureFrame, dynCount);
+    for (unsigned s = 1; s < 4; s += 2) {
+        for (unsigned i = 0; i < dynCount; ++i) {
+            const r4dyninv::Entry& e = dynInvs[i];
+            if (e.scope != s) continue;
+            unsigned lodBits;
+            std::memcpy(&lodBits, &e.lod, sizeof lodBits);
+            char xfp[16], dig[16], mat[16];
+            if (e.xfp == r4dyninv::kUnknown) std::strcpy(xfp, "unknown");
+            else std::snprintf(xfp, sizeof xfp, "%08x", e.xfp);
+            if (e.digestValue == r4dyninv::kUnknown) std::strcpy(dig, "unknown");
+            else std::snprintf(dig, sizeof dig, "%08x", e.digestValue);
+            if (!e.material) std::strcpy(mat, "unknown");
+            else std::snprintf(mat, sizeof mat, "%u", e.material);
+            Msg("DYNINV draw %s %u %u %u %u %u %u %08x %s %s %s unknown %s %.3f %.3f %.3f",
+                e.view ? "main" : "pip", e.ordinal, e.type, e.pass, e.count, e.base, e.start,
+                lodBits, xfp, dig, mat, e.model[0] ? e.model : "unknown",
+                e.trans[0], e.trans[1], e.trans[2]);
+        }
+    }
+    Msg("DYNINV end draw %u %u", captureFrame, dynCount);
+}
 void exportPair() {
     std::memset(visualKeys, 0, sizeof(visualKeys));
     visualCount = 0;
@@ -217,6 +274,7 @@ void exportPair() {
     }
     Msg("R4DRAW end %u %u", captureFrame, recordCount);
     if (inventoryMode) exportInventory();
+    if (inventoryMode) exportDynInv();
 }
 }
 bool selected(unsigned frame) {
@@ -241,6 +299,7 @@ void begin(unsigned frame, bool pip) {
     } else if (++pipCount < 60) return;
     active = inView = true; mainView = false;
     captureFrame = frame; scopeCount = recordCount = 0;
+    dynCount = 0; dynOpen = false;
     if (motionMode && !motionFrame) { motionFrame = frame; Msg("R4MOTION begin %u", frame); }
     std::memset(scopes, 0, sizeof(scopes));
 }
@@ -281,6 +340,30 @@ void endLeaf() {
     if (!inView || !inGraph || !inLeaf) { fail("leaf_state"); return; }
     inLeaf = false;
 }
+// Narrow dynamic bracket around one item.pVisual->Render in the dynamic graph.
+// Copies/hashes everything synchronously; never fails the capture, so a stray
+// call without an active capture is a silent no-op.
+void dynamicLeaf(const r4dyninv::Begin& b) {
+    if (!inventoryMode || !active) return;
+    dynPending.owner = b.owner;
+    dynPending.type = b.type;
+    dynPending.material = b.material;
+    dynPending.pass = b.pass;
+    dynPending.lod = b.lod;
+    dynPending.xfp = r4dyninv::fingerprint(b.matrix16);
+    if (b.matrix16) {
+        dynPending.trans[0] = b.matrix16[12];
+        dynPending.trans[1] = b.matrix16[13];
+        dynPending.trans[2] = b.matrix16[14];
+    } else dynPending.trans[0] = dynPending.trans[1] = dynPending.trans[2] = 0.f;
+    dynPending.digestValue = r4dyninv::digest(b.model);
+    if (b.model) {
+        std::strncpy(dynPending.model, b.model, r4dyninv::kModelChars - 1);
+        dynPending.model[r4dyninv::kModelChars - 1] = 0;
+    } else dynPending.model[0] = 0;
+    dynOpen = true;
+}
+void endDynamicLeaf() { dynOpen = false; }
 void submitted() {
     if (!active || !inGraph) return;
     if (!inView || !inGraph) { fail("submission_state"); return; }
@@ -309,6 +392,7 @@ bool indexed(const void* vb, const void* ib, const void* layout, unsigned stride
     if (inventoryMode && recordCount < maxRecords)
         invs[recordCount] = Inv{inLeaf ? leafVisual : nullptr, leafSel, inLeaf ? leafPassIndex : 0u, baseV, startI, indexCount};
     add(r);
+    if (inventoryMode && dynOpen) noteDyn(baseV, startI, indexCount);
     return snapshotMode && !r.reason && recordCount != before;
 }
 bool freezeCandidate(unsigned& frame, unsigned& ordinal, bool& eligible) {
@@ -375,6 +459,7 @@ void nonIndexed() {
     Record r{}; r.reason = "nonindexed";
     if (inventoryMode && recordCount < maxRecords) invs[recordCount] = Inv{inLeaf ? leafVisual : nullptr, leafSel, inLeaf ? leafPassIndex : 0u, 0, 0, 0};
     add(r);
+    if (inventoryMode && dynOpen) noteDyn(0, 0, 0);
 }
 void finish() {
     if (!active) return;
@@ -413,6 +498,7 @@ void shutdown() {
     visualTableReady = false;
     drawOffset = 64;
     pipCount = captureFrame = scopeCount = recordCount = 0;
+    dynCount = 0; dynOpen = false;
     errorReason = nullptr;
 }
 }
@@ -524,7 +610,7 @@ void endBlock(const char* kind, unsigned frame, unsigned count) {
 namespace r4draw {
 bool selected(unsigned) { return false; } bool snapshotEnabled() { return false; } bool levelInventory() { return false; } void levelSelect(const r4level::Selection&) {} unsigned objectId(const void*) { return 0; }
 void begin(unsigned, bool) {} void graph(bool) {} void endGraph() {}
-void leaf(const void*, const void*, unsigned, bool) {} void leafBounds(float, float, float, float, float, float) {} bool boundsEnabled() { return false; } void endLeaf() {} void submitted() {}
+void leaf(const void*, const void*, unsigned, bool) {} void leafBounds(float, float, float, float, float, float) {} bool boundsEnabled() { return false; } void endLeaf() {} void dynamicLeaf(const r4dyninv::Begin&) {} void endDynamicLeaf() {} void submitted() {}
 bool indexed(const void*, const void*, const void*, unsigned, unsigned, unsigned, unsigned, unsigned, bool) { return false; }
 bool freezeCandidate(unsigned&, unsigned&, bool&) { return false; }
 void armSource(unsigned) {} bool sourceCandidate(unsigned&, unsigned, unsigned, unsigned, unsigned, unsigned) { return false; } void disarmSource() {}

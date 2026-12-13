@@ -26,9 +26,13 @@
 // stability or ID correspondence across frames is assumed. IDs are local to the
 // capture. Pipeline identity is conservative (pass, pass index, topology, layout).
 // With exact -r4_level_inventory (requires capture, stationary, snapshot) a separate
-// LEVELINV block follows the R4DRAW block; see r4_level_inventory.h. Not otherwise
-// active. Implementation: OpenAI gpt-6.1-terra (Codex); inventory: Claude Sonnet 5.5.
+// LEVELINV block follows the R4DRAW block; see r4_level_inventory.h. A DYNINV block
+// with per-submission identity for actual dynamic draws follows that; see
+// r4_dynamic_inventory.h. Not otherwise active.
+// Implementation: OpenAI gpt-6.1-terra (Codex); inventory: Claude Sonnet 5.5;
+// dynamic identity: Muse Spark 1.3.
 #include "r4_level_inventory.h"
+#include "r4_dynamic_inventory.h"
 namespace r4draw {
 bool selected(unsigned frame);
 bool snapshotEnabled();
@@ -42,6 +46,8 @@ void leaf(const void* visual, const void* pass, unsigned passIndex, bool normal)
 void leafBounds(float minX, float minY, float minZ, float maxX, float maxY, float maxZ);
 bool boundsEnabled();
 void endLeaf();
+void dynamicLeaf(const r4dyninv::Begin& b); // narrow dynamic bracket; no-op unless capturing with -r4_level_inventory
+void endDynamicLeaf();
 void submitted();
 bool indexed(const void* vb, const void* ib, const void* layout, unsigned stride, unsigned topology,
     unsigned baseV, unsigned startI, unsigned indexCount, bool instanced);

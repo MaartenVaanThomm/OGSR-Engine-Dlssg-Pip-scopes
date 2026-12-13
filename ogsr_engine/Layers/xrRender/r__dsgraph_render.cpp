@@ -216,7 +216,39 @@ void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
 
                     const float lod = calcLOD(item.ssa);
                     cmd_list.lod.set_lod(lod);
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+                    // Narrow dynamic bracket: lets the R4DRAW/R4CAST hooks attach
+                    // stable identity (type, model, material, pass, LOD, transform)
+                    // to the actual submission. Render-layer only: the gameplay
+                    // object id is unavailable here, so hooks report it unknown.
+                    // Classifications are untouched (no leaf/endLeaf here).
+                    const bool dynInv = r4draw::levelInventory();
+                    shared_str dynModel;
+                    r4dyninv::Begin dynBegin;
+                    if (dynInv) {
+                        dynModel = item.pVisual->getDebugName();
+                        dynBegin.owner = item.pObject;
+                        dynBegin.type = item.pVisual->Type;
+                        dynBegin.model = dynModel.c_str();
+                        dynBegin.material = item.pVisual->getLevelShaderId();
+                        dynBegin.pass = iPass;
+                        dynBegin.lod = lod;
+                        dynBegin.matrix16 = reinterpret_cast<const float*>(&item.Matrix);
+                        if (context_id == CHW::IMM_CTX_ID)
+                            r4draw::dynamicLeaf(dynBegin);
+                        else
+                            r4casters::dynamicLeaf(context_id, dynBegin);
+                    }
+#endif
                     item.pVisual->Render(cmd_list, lod, phase != CRender::PHASE_NORMAL);
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+                    if (dynInv) {
+                        if (context_id == CHW::IMM_CTX_ID)
+                            r4draw::endDynamicLeaf();
+                        else
+                            r4casters::endDynamicLeaf(context_id);
+                    }
+#endif
                 }
                 items.items->clear();
             }
