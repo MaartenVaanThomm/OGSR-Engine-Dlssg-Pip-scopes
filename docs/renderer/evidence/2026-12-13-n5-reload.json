@@ -1,0 +1,174 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "phase": "N5.2",
+  "tested": "5364e539e",
+  "staged_files": 3556,
+  "cycles_per_process": 3,
+  "level": "l01_escape",
+  "scope": "Native tracked level allocations, target resources and live frame arena use. Excludes legacy and driver allocations.",
+  "per_cycle_checks": "level_catalog native and level_texture --foliage, 1107 identical LEVELCAT/LEVELTEX/LEVELMAT lines per generation, stripped prefix, UTF-8 with LF",
+  "catalog_stream_sha256": "f19cc1d97a21076bdd790ec798e649743148787fb5d71fcf71bae451ffe63b11",
+  "inputs": {
+    "n5-cycle1.imr": "fd102d4e230904a475efa88eb369e472b4c3aee3b94b56cab56808752eee264f",
+    "n5-cycle2.imr": "231aa842c021460e2a2803b7055462caa1f0a0bbad3cc5aedfa5cce99c9426a3",
+    "n5-cycle3.imr": "def394f16879fc3e630911c78747ba6eabed1643489944399df4b91732cc869b",
+    "n5-load2.ltx": "e80bfe28c984980796e2f8b87f04cfa3b08bdd34da14dcd8a8884ff32cc0e806",
+    "n5-load3.ltx": "07d004c5ed70d0ddbaa8b139fe66fe92252f16bc454b8e9a95be32f328ebc346"
+  },
+  "runs": [
+    {
+      "tag": "n5-reload",
+      "exe_sha256": "ff2ed7cb585dde47984ca46295039d3b6f0f78f4f43a6813c7820ea405a6078e",
+      "log_sha256": "2dd16d3d75459dcc0e881729c3ae26a10ca76d3e986e4db09975054606b68773",
+      "exit_code": 0,
+      "session_restored": true,
+      "route_sha256": [
+        "08225ea6a2d414c5708f150541b510265f84f585ad3c63a24e8f8261db17e3a2",
+        "1b2a8af42f7040ffae7df6650d3da27fb006c5eff3bfb6ec8619911016c11c2a",
+        "c47458c441e0d13e022fdf486e4a809766ad0c7b6ad47676c5f0e282d9404597"
+      ],
+      "markers": [
+        "LEVELLIFE resize gen=0 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=1 completed=1 arenaBytes=0 arenaDesc=0 stale=0",
+        "R5RESIZE 2560 1440",
+        "LEVELLIFE load gen=1 buffers=50 geoBytes=88171692 textures=403 texBytes=244023348 heaps=2 targets=0 fence=1 completed=1 arenaBytes=0 arenaDesc=0 stale=0",
+        "LEVELLIFE unload gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=1237 completed=1237 arenaBytes=417536 arenaDesc=1 stale=0",
+        "LEVELLIFE load gen=2 buffers=50 geoBytes=88171692 textures=403 texBytes=244023348 heaps=2 targets=0 fence=1237 completed=1237 arenaBytes=0 arenaDesc=0 stale=1",
+        "LEVELLIFE unload gen=2 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=2510 completed=2510 arenaBytes=414208 arenaDesc=1 stale=1",
+        "LEVELLIFE load gen=3 buffers=50 geoBytes=88171692 textures=403 texBytes=244023348 heaps=2 targets=0 fence=2510 completed=2510 arenaBytes=0 arenaDesc=0 stale=1",
+        "LEVELLIFE unload gen=3 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=3787 completed=3787 arenaBytes=402688 arenaDesc=1 stale=1",
+        "R5AA taa=0 other=0",
+        "R5MEM uploads=3 verified=2425 tables=2425 epochs=1",
+        "R5PIPE draws=2425 verified=2425 psos=1 hits=1",
+        "LEVELLIFE shutdown gen=3 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=3789 completed=3789 arenaBytes=402688 arenaDesc=1 stale=1",
+        "LEVELPATH disabled=1 unwrap=0 compose=0 direct=2345 blank=80",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=2425 retired=2425"
+      ],
+      "mutations_rejected": [
+        "leak",
+        "fence",
+        "missing",
+        "retired",
+        "stale",
+        "generation",
+        "arena"
+      ],
+      "main_segments": [
+        {
+          "generation": 1,
+          "resolution": "2560x1440",
+          "views": 755
+        },
+        {
+          "generation": 2,
+          "resolution": "2560x1440",
+          "views": 793
+        },
+        {
+          "generation": 3,
+          "resolution": "2560x1440",
+          "views": 797
+        }
+      ],
+      "motion": [
+        {
+          "rows": 372,
+          "forward": 142,
+          "travel_m": 1.553
+        },
+        {
+          "rows": 384,
+          "forward": 151,
+          "travel_m": 1.5471
+        },
+        {
+          "rows": 407,
+          "forward": 160,
+          "travel_m": 1.541
+        }
+      ]
+    },
+    {
+      "tag": "n5-reloaddbg",
+      "exe_sha256": "ff2ed7cb585dde47984ca46295039d3b6f0f78f4f43a6813c7820ea405a6078e",
+      "log_sha256": "5b434d6f729b7cf7eac14c7ffb7029c08dedcaad25660365dbaddfd6d269158d",
+      "exit_code": 0,
+      "session_restored": true,
+      "route_sha256": [
+        "bfa2ad4ad9fada557859f140ac4f5e22b0e364512519f02af08b18f52a2427b1",
+        "7dd444a098f98d02531393e280730c8e16ffb91d74ba1b234bce5df00f2019f6",
+        "82591810fa028179388a9a2ef1449f7a98510df4b2adc3e4990d9a0397ed4d3c"
+      ],
+      "markers": [
+        "LEVELLIFE resize gen=0 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=1 completed=1 arenaBytes=0 arenaDesc=0 stale=0",
+        "R5RESIZE 2560 1440",
+        "LEVELLIFE load gen=1 buffers=50 geoBytes=88171692 textures=403 texBytes=244023348 heaps=2 targets=0 fence=1 completed=1 arenaBytes=0 arenaDesc=0 stale=0",
+        "LEVELLIFE unload gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=852 completed=852 arenaBytes=413440 arenaDesc=1 stale=0",
+        "LEVELLIFE load gen=2 buffers=50 geoBytes=88171692 textures=403 texBytes=244023348 heaps=2 targets=0 fence=852 completed=852 arenaBytes=0 arenaDesc=0 stale=1",
+        "LEVELLIFE unload gen=2 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=1711 completed=1711 arenaBytes=411648 arenaDesc=1 stale=1",
+        "LEVELLIFE load gen=3 buffers=50 geoBytes=88171692 textures=403 texBytes=244023348 heaps=2 targets=0 fence=1711 completed=1711 arenaBytes=0 arenaDesc=0 stale=1",
+        "LEVELLIFE unload gen=3 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=2570 completed=2570 arenaBytes=402688 arenaDesc=1 stale=1",
+        "R5AA taa=0 other=0",
+        "R5MEM uploads=3 verified=1208 tables=1208 epochs=1",
+        "R5PIPE draws=1208 verified=1208 psos=1 hits=1",
+        "LEVELLIFE shutdown gen=3 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=2572 completed=2572 arenaBytes=402688 arenaDesc=1 stale=1",
+        "LEVELPATH disabled=1 unwrap=0 compose=0 direct=1128 blank=80",
+        "R5NATIVE debug=1 errors=0 warnings=3944",
+        "R5NATIVE end presents=1208 retired=1208"
+      ],
+      "strict_debug_rejection": [
+        "R5NINFO warnings=3944 with --debug (warnings fail in strict debug runs, even if the summary lies)",
+        "R5NATIVE debug warnings=3944 with --debug (warnings fail in strict debug runs)"
+      ],
+      "warnings": {
+        "1328": 2765,
+        "820": 47,
+        "680": 4,
+        "695": 1128
+      },
+      "mutations_rejected": [
+        "leak",
+        "fence",
+        "missing",
+        "retired",
+        "stale",
+        "generation",
+        "arena"
+      ],
+      "main_segments": [
+        {
+          "generation": 1,
+          "resolution": "2560x1440",
+          "views": 370
+        },
+        {
+          "generation": 2,
+          "resolution": "2560x1440",
+          "views": 379
+        },
+        {
+          "generation": 3,
+          "resolution": "2560x1440",
+          "views": 379
+        }
+      ],
+      "motion": [
+        {
+          "rows": 156,
+          "forward": 63,
+          "travel_m": 1.5164
+        },
+        {
+          "rows": 170,
+          "forward": 65,
+          "travel_m": 1.5527
+        },
+        {
+          "rows": 174,
+          "forward": 65,
+          "travel_m": 1.5296
+        }
+      ]
+    }
+  ]
+}

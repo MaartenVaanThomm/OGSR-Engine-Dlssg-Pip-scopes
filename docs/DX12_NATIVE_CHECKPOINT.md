@@ -4,6 +4,10 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N5 milestone 2 · Lifetime
+
+[Reload evidence](renderer/N5_WALKABLE.md#reload-results) · Tested `5364e539e` with the corrected offline checker `cf98d96a4`. Across six loads each inventory matched, both level heaps and all tracked level and target resources returned to zero, and four stale-handle lookups failed as required. The normal and debug-layer runs retired 2,425 and 1,208 frames. The strict debug gate still rejects 3,944 warnings. Window changes and preview packaging remain.
+
 ## 13 December 2026 · N5 milestone 1 · Collision and landmarks
 
 Release x64 `c15320bff` passed the [pinned and extended walk](renderer/N5_WALKABLE.md#walk-results) and the [movement gate](renderer/evidence/2026-12-13-n5-walk.json). The first pre-fix pair failed at loading frame 51. After deferring reference precache collection, loading, playback and all 90 sampled files agreed. The real-time input script measured 7.204 m displacement. Human play is still untested. The next check is repeated unload and save reload in one process. Concurrent lifetime work is outside this milestone's tested revision.

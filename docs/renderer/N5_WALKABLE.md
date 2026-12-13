@@ -42,3 +42,27 @@ py -3.11 -B -m unittest discover -s tools/renderer_research/level_walk
 ```
 
 All 13 movement checks and 15 synthetic tests passed. The full C++ suite passed 350 cases. Python passed 475 cases across route, startup, level walk, level live and level texture. Keep replay, capture and verification overhead separate from future timing.
+
+## Reload results
+
+[Lifetime evidence](evidence/2026-12-13-n5-reload.json) · Release x64 `5364e539e`, 3,556 staged source files checked against Git. The executable SHA-256 is `ff2ed7cb585dde47984ca46295039d3b6f0f78f4f43a6813c7820ea405a6078e`. All 350 CPU tests passed. One normal launch and one debug-layer launch each loaded the same Cordon save three times. The three scripts use the ordinary clock, walk forward, release the action, then either load the next configuration or quit. Each configuration stops playback, disconnects, starts the save and queues the next script in the same process. These are full engine unloads and reloads. No save is overwritten.
+
+| Run | Main views by generation | Arena peak bytes by generation | Direct + blank | Retired |
+| --- | --- | --- | --- | ---: |
+| Normal | 755 / 793 / 797 | 417,536 / 414,208 / 402,688 | 2,345 + 80 | 2,425 |
+| Debug layer | 370 / 379 / 379 | 413,440 / 411,648 / 402,688 | 1,128 + 80 | 1,208 |
+
+Each generation moved 1.51–1.56 m while forward was held. Each loaded 50 buffers (88,171,692 bytes), 403 images (244,023,348 active bytes) and two level descriptor heaps. All six unloads reached their signalled fence and returned those values and the live target count to zero. At each subsequent load, a real lookup of the previous first buffer failed with a null output. The replacement occupied the same slot and resolved with a different generation. The peak descriptor cursor was one in each generation. The six inventories were identical after removing log prefixes. Split each log at `LEVELCAT begin` through `LEVELTEX unload` inclusive and check each cycle with the N2 catalog and N4 foliage texture tools. All six passed both checks.
+
+The measurements cover level resources, target/readback objects and committed live-frame arena use. They exclude driver residency, process memory, retained PSOs and D3D11On12 services. Frame arenas stay allocated at 8 MiB and 256 descriptors per slot. Texture descriptors live in separate heaps. Variable usage reflects the visible set. Synchronous per-image verification remains enabled.
+
+### Repeat and falsify
+
+Install the three `n5-cycle*.imr` scripts in the replay directory and the two `n5-load*.ltx` configurations at the disposable app-data root. Launch the live no-import atmosphere profile with `-immersion_replay immersion_replay\n5-cycle1.imr`. Omit fixed-step and reference switches. Repeat with `-dxdbg`. Use a separate lease for each launch. Require the actual process exit code and run both checks below.
+
+```powershell
+py -3.11 -B tools/renderer_research/level_life/level_life.py --log $log --cycles 3 --output $report
+py -3.11 -B tools/renderer_research/startup/startup.py --log $log --mode live --require-path no-import --exit-code $actualExit --output $startup
+```
+
+The first validator rejected legitimate image, buffer and present records. A later mutation also exposed a nested capture group that read the present count twice. The corrected validator rejects a real log with 2,425 presents and one retirement. All 48 tests pass. Each real log rejected seven separate mutations covering residual buffers, incomplete fences, missing load, retirement mismatch, stale-handle proof, repeated generation and arena overflow. The debug run reported zero errors and 3,944 warnings. Strict startup validation with `--debug` still fails. Both sessions restored all four desktop settings.
