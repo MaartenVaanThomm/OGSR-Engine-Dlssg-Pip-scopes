@@ -39,6 +39,17 @@ Start N0 recording, N1 device work and N2 loader analysis together. Freeze the d
 
 Each writer checks the assigned checkout, base and allowed paths before editing. Use separate worktrees and build outputs. One operator runs game, GPU and focus tests on a disposable install under the [shared test lock](renderer/HANDOFF.md#verification-and-test-ownership). Release after each launch and cleanup. Keep offline checks outside the lock and builds outside timing runs.
 
+## T3 test mutex
+
+The coordinator and every worker must use the shared PowerShell 7 helper at `$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1`. Read the adjacent README. Use `-Owner 'OGSR native / <test>' -WaitSeconds 600 -Run { ... }` for each game launch, GPU test (including WARP), benchmark or foreground-window test. A status probe grants no ownership. Never bypass a busy lock or nest the wrapper around a runner that already acquires it.
+
+Check for competing game, GPU and capture processes inside the lock. Run synchronously, check exit codes, wait for children and complete cleanup before returning. Release immediately between separate launches. Keep builds, input preparation, offline analysis and retry delays outside the lock.
+
+## Checkpoint cadence
+
+- **Each verified milestone, including the fourth in a phase.** Append a [native checkpoint](DX12_NATIVE_CHECKPOINT.md) with the tested revision, evidence, decisions, remaining gaps and next action. Update the [tracker](#updating-the-tracker), commit, push and verify the remote revision. Continue without asking for compaction.
+- **Each phase, starting with N0.** Complete the [Neon Medium review](#phase-reviews) and resolve blocking findings. Record a separate phase checkpoint with the review outcome and resume instructions. Commit, push and verify it. Summarize the checkpoint in the thread, ask the owner to compact and pause before continuing. This rule supersedes the older research compaction cadence for native work.
+
 ## Phase reviews
 
 N0 through N10 are **phases**. Each phase has four **milestones**, the individual [checklist items](DX12_NATIVE_PROGRESS.md#milestones). After **every phase**, starting with N0, use a freed worker slot for a fresh independent review by **Gemini 4 Neon at Medium** (`gemini-4-neon`, `thought_level=medium`). This applies to N9 and N10 if undertaken. Review the integrated phase once its four milestones have evidence. Individual milestones do not each trigger a Neon review.

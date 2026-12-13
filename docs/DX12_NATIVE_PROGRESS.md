@@ -8,7 +8,7 @@
 
 Awaiting owner approval to start implementation. The rail yard uses generated geometry. Existing gameplay still runs through D3D11On12. Native level verification has yet to start. R4 remains the default.
 
-[Phase reviews](DX12_NATIVE_PLAN.md#phase-reviews) · [Delivery contract](DX12_NATIVE_PLAN.md#delivery-contract) · [Research handoff](renderer/HANDOFF.md) · [Candidate inputs](renderer/evidence/2026-12-13-game-inputs.json) · [Planning ranges](DX12_NATIVE_PLAN.md#planning-ranges)
+[Checkpoint](DX12_NATIVE_CHECKPOINT.md) · [Phase reviews](DX12_NATIVE_PLAN.md#phase-reviews) · [Delivery contract](DX12_NATIVE_PLAN.md#delivery-contract) · [Research handoff](renderer/HANDOFF.md) · [Candidate inputs](renderer/evidence/2026-12-13-game-inputs.json) · [Planning ranges](DX12_NATIVE_PLAN.md#planning-ranges)
 
 ## How to read the chart
 

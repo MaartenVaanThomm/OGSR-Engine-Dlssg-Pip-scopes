@@ -14,7 +14,9 @@ Fork of the OGSR engine (S.T.A.L.K.E.R. Shadow of Chernobyl, C++/DX11), based on
 
 ## Native DX12 delivery
 
-On `dx12-native-level`, read the [handoff](docs/renderer/HANDOFF.md), [native plan](docs/DX12_NATIVE_PLAN.md#integration-order) and [checklist](docs/DX12_NATIVE_PROGRESS.md). Wait for owner approval before starting implementation or dispatching workers. Follow the [worker assignments](docs/DX12_NATIVE_PLAN.md#parallel-work) and [phase review procedure](docs/DX12_NATIVE_PLAN.md#phase-reviews). N0, N1 and subsequent N numbers are phases. Each checkbox is a milestone. Require an independent Gemini 4 Neon review at Medium after every phase. Native delivery guidance by GPT-6.3 Astra (Codex).
+On `dx12-native-level`, read the [latest native checkpoint](docs/DX12_NATIVE_CHECKPOINT.md), [handoff](docs/renderer/HANDOFF.md), [native plan](docs/DX12_NATIVE_PLAN.md#integration-order) and [checklist](docs/DX12_NATIVE_PROGRESS.md). Wait for owner approval before starting implementation or dispatching workers. Follow the [worker assignments](docs/DX12_NATIVE_PLAN.md#parallel-work) and [phase review procedure](docs/DX12_NATIVE_PLAN.md#phase-reviews). N0, N1 and subsequent N numbers are phases. Each checkbox is a milestone. Require an independent Gemini 4 Neon review at Medium after every phase. Use the [T3 test mutex](docs/DX12_NATIVE_PLAN.md#t3-test-mutex) for every game, GPU and focus test, including worker runs.
+
+Follow the [native checkpoint cadence](docs/DX12_NATIVE_PLAN.md#checkpoint-cadence). After each milestone, checkpoint, commit, push and continue without requesting compaction. After each reviewed phase, checkpoint, commit, push, ask the owner to compact and pause. Native delivery guidance by GPT-6.3 Astra (Codex).
 
 ## Documentation
 
