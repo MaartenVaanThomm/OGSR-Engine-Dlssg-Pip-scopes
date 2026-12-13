@@ -1,0 +1,1159 @@
+#pragma once
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+
+#include <windows.h>
+#include <d3d12.h>
+#include <d3dcompiler.h>
+#include <wrl/client.h>
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <limits>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "../../Include/level_view.h"
+#include "level_diagnostic_shader.h"
+#include "r5_level_draw.h"
+#include "r5_native_arena.h"
+#include "r5_native_frames.h"
+#include "r5_native_level.h"
+#include "r5_native_pipeline.h"
+
+namespace r5::native
+{
+
+class LevelLive
+{
+public:
+    static constexpr UINT kMaxViewDimension = 16384;
+    static constexpr UINT64 kMaxViewPixels = 33554432;
+    static constexpr UINT64 kMaxReadbackBytes = 256ull * 1024ull * 1024ull;
+    static constexpr std::size_t kMaxViewsPerFrame = 2;
+    static constexpr std::size_t kMaxDrawsPerView = 4096;
+
+    LevelLive() = default;
+    LevelLive(const LevelLive&) = delete;
+    LevelLive& operator=(const LevelLive&) = delete;
+
+    HRESULT enqueue(const level_view::View& view)
+    {
+        if (FAILED(brokenHr_))
+            return brokenHr_;
+        if (recording_ || pending_.size() >= kMaxViewsPerFrame)
+            return poison(E_UNEXPECTED);
+
+        HRESULT hr = validateView(view);
+        if (FAILED(hr))
+            return poison(hr);
+        if (!pending_.empty())
+        {
+            const level_view::View& first = pending_.front();
+            if (first.frame != view.frame || first.play != view.play ||
+                first.pip == view.pip || !first.pip || view.pip)
+            {
+                return poison(E_INVALIDARG);
+            }
+        }
+        try
+        {
+            pending_.push_back(view);
+        }
+        catch (...)
+        {
+            return poison(E_OUTOFMEMORY);
+        }
+        return S_OK;
+    }
+
+    bool hasMain() const
+    {
+        return SUCCEEDED(brokenHr_) && !recording_ &&
+            pending_.size() != 0 && !pending_.back().pip;
+    }
+
+    HRESULT record(ID3D12Device* device, ID3D12GraphicsCommandList* list,
+        FrameArena* arena, unsigned slot)
+    {
+        if (FAILED(brokenHr_))
+            return brokenHr_;
+        if (recording_ || !hasMain() || slot >= kNativeFrameSlots ||
+            device == nullptr || list == nullptr || arena == nullptr)
+        {
+            return poison(E_UNEXPECTED);
+        }
+        if (pending_.size() > kMaxViewsPerFrame)
+            return poison(E_UNEXPECTED);
+        active_.swap(pending_);
+        recording_ = true;
+        const HRESULT hr = recordFrame(device, list, arena, slot);
+        if (FAILED(hr))
+            return poison(hr);
+        recordingSlot_ = slot;
+        return S_OK;
+    }
+
+    HRESULT copyToOutput(ID3D12GraphicsCommandList* list, ID3D12Resource* output)
+    {
+        if (FAILED(brokenHr_))
+            return brokenHr_;
+        if (!recording_ || list == nullptr || output == nullptr)
+            return poison(E_UNEXPECTED);
+
+        const level_view::View* mainView = findView(false);
+        if (mainView == nullptr)
+            return poison(E_UNEXPECTED);
+        Slot& slot = slots_[recordingSlot_];
+        Target& main = slot.targets[0];
+        const D3D12_RESOURCE_DESC desc = output->GetDesc();
+        if (desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
+            desc.Width != mainView->width || desc.Height != mainView->height ||
+            desc.DepthOrArraySize != 1 || desc.MipLevels != 1 ||
+            desc.Format != DXGI_FORMAT_R8G8B8A8_UNORM ||
+            desc.SampleDesc.Count != 1 || desc.SampleDesc.Quality != 0)
+        {
+            return poison(E_INVALIDARG);
+        }
+
+        copyTexture(list, output, main.color.Get());
+        if (!mainView->directory.empty())
+        {
+            if (!slot.outputReadback || main.outputBytes == 0)
+                return poison(E_UNEXPECTED);
+            D3D12_RESOURCE_BARRIER toCopySource = transition(output,
+                D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE);
+            list->ResourceBarrier(1, &toCopySource);
+            copyToReadback(list, slot.outputReadback.Get(), main.outputFootprint, output);
+            D3D12_RESOURCE_BARRIER toCopyDest = transition(output,
+                D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
+            list->ResourceBarrier(1, &toCopyDest);
+        }
+
+        HRESULT hr = S_OK;
+        if (!mainView->directory.empty())
+            hr = copyAttachments(list, main);
+        if (SUCCEEDED(hr) && active_.size() == 2)
+        {
+            const level_view::View* pipView = findView(true);
+            if (pipView == nullptr)
+                return poison(E_UNEXPECTED);
+            if (!pipView->directory.empty())
+                hr = copyAttachments(list, slot.targets[1]);
+        }
+        if (FAILED(hr))
+            return poison(hr);
+        restoreAttachments(list);
+        return S_OK;
+    }
+
+    HRESULT commit()
+    {
+        if (FAILED(brokenHr_))
+            return brokenHr_;
+        if (!recording_ || recordingSlot_ >= kNativeFrameSlots)
+            return poison(E_UNEXPECTED);
+        recording_ = false;
+        return S_OK;
+    }
+
+    bool needsSampleWait() const
+    {
+        if (!recording_ && !active_.empty())
+        {
+            for (const level_view::View& view : active_)
+                if (!view.directory.empty())
+                    return true;
+        }
+        return false;
+    }
+
+    HRESULT finishSample()
+    {
+        if (FAILED(brokenHr_))
+            return brokenHr_;
+        if (recording_ || active_.empty() || recordingSlot_ >= kNativeFrameSlots)
+            return poison(E_UNEXPECTED);
+        if (!needsSampleWait())
+            return poison(E_UNEXPECTED);
+        const HRESULT hr = writeOutputs();
+        if (FAILED(hr))
+            return poison(hr);
+        publishReceipt();
+        active_.clear();
+        recordingSlot_ = kNativeFrameSlots;
+        return S_OK;
+    }
+
+    HRESULT finishUnsampled()
+    {
+        if (FAILED(brokenHr_))
+            return brokenHr_;
+        if (recording_ || active_.empty() || needsSampleWait())
+            return poison(E_UNEXPECTED);
+        publishReceipt();
+        active_.clear();
+        recordingSlot_ = kNativeFrameSlots;
+        return S_OK;
+    }
+
+    void abandon()
+    {
+        pending_.clear();
+        active_.clear();
+        recording_ = false;
+        recordingSlot_ = kNativeFrameSlots;
+        poison(E_ABORT);
+    }
+
+    HRESULT drain(UINT64 completed)
+    {
+        if (completed == UINT64_MAX)
+            return poison(DXGI_ERROR_DEVICE_REMOVED);
+        if (FAILED(brokenHr_))
+            return brokenHr_;
+        if (recording_ || !active_.empty() || !pending_.empty())
+            return poison(E_UNEXPECTED);
+        resetTargets();
+        return S_OK;
+    }
+
+    void reset()
+    {
+        resetTargets();
+        pending_.clear();
+        active_.clear();
+        recording_ = false;
+        recordingSlot_ = kNativeFrameSlots;
+        cache_.reset();
+        pso_ = nullptr;
+        vs_.Reset();
+        ps_.Reset();
+        brokenHr_ = S_OK;
+        latestValid_ = false;
+        latest_ = r5::LevelLivePresent{};
+    }
+
+    bool takePresent(r5::LevelLivePresent& out)
+    {
+        if (!latestValid_)
+            return false;
+        out = latest_;
+        latestValid_ = false;
+        return true;
+    }
+
+    HRESULT failure() const { return brokenHr_; }
+
+private:
+    struct Readback
+    {
+        Microsoft::WRL::ComPtr<ID3D12Resource> resource;
+        BYTE* cpu = nullptr;
+        UINT64 bytes = 0;
+        D3D12_SUBRESOURCE_FOOTPRINT footprint{};
+    };
+
+    struct Target
+    {
+        Microsoft::WRL::ComPtr<ID3D12Resource> id;
+        Microsoft::WRL::ComPtr<ID3D12Resource> color;
+        Microsoft::WRL::ComPtr<ID3D12Resource> depth;
+        Readback idReadback;
+        Readback colorReadback;
+        Readback depthReadback;
+        D3D12_SUBRESOURCE_FOOTPRINT idFootprint{};
+        D3D12_SUBRESOURCE_FOOTPRINT colorFootprint{};
+        D3D12_SUBRESOURCE_FOOTPRINT depthFootprint{};
+        UINT width = 0;
+        UINT height = 0;
+        UINT64 outputBytes = 0;
+        D3D12_SUBRESOURCE_FOOTPRINT outputFootprint{};
+        std::vector<level_view::Draw> issued;
+    };
+
+    struct Slot
+    {
+        Target targets[2];
+        Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> rtvHeap;
+        Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> dsvHeap;
+        Microsoft::WRL::ComPtr<ID3D12Resource> outputReadback;
+        BYTE* outputCpu = nullptr;
+        UINT rtvStride = 0;
+        UINT dsvStride = 0;
+    };
+
+    struct Constants
+    {
+        float viewProjection[16];
+        std::uint32_t visual;
+        std::uint32_t material;
+        std::uint32_t pad0;
+        std::uint32_t pad1;
+    };
+    static_assert(sizeof(Constants) == 80);
+
+    static HRESULT validateView(const level_view::View& view) noexcept
+    {
+        if (view.width == 0 || view.height == 0 ||
+            view.width > kMaxViewDimension || view.height > kMaxViewDimension ||
+            view.draws.size() > kMaxDrawsPerView)
+        {
+            return E_INVALIDARG;
+        }
+        if (static_cast<UINT64>(view.width) * view.height > kMaxViewPixels)
+            return E_INVALIDARG;
+        for (float value : view.viewProjection)
+            if (!std::isfinite(value))
+                return E_INVALIDARG;
+        for (std::size_t i = 0; i < view.draws.size(); ++i)
+        {
+            const level_view::Draw& draw = view.draws[i];
+            if (draw.ordinal != i || draw.stride < 12 || draw.stride > 2048 ||
+                draw.vertexCount == 0 || draw.indexCount == 0 || draw.indexCount % 3 != 0 ||
+                draw.baseVertex > static_cast<std::uint32_t>(INT_MAX) ||
+                draw.baseVertex > std::numeric_limits<std::uint32_t>::max() - draw.vertexCount ||
+                draw.firstIndex > std::numeric_limits<std::uint32_t>::max() - draw.indexCount)
+            {
+                return E_INVALIDARG;
+            }
+        }
+        return S_OK;
+    }
+
+    HRESULT recordFrame(ID3D12Device* device, ID3D12GraphicsCommandList* list,
+        FrameArena* arena, unsigned slotIndex)
+    {
+        HRESULT hr = ensurePipeline(device);
+        if (FAILED(hr))
+            return hr;
+        hr = ensureTargets(device, slotIndex);
+        if (FAILED(hr))
+            return hr;
+
+        Slot& slot = slots_[slotIndex];
+        list->SetGraphicsRootSignature(cache_->root());
+        list->SetPipelineState(pso_);
+        list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        for (const level_view::View& view : active_)
+        {
+            const std::size_t targetIndex = view.pip ? 1 : 0;
+            hr = recordView(list, arena, view, slot, targetIndex);
+            if (FAILED(hr))
+                return hr;
+        }
+        return S_OK;
+    }
+
+    HRESULT ensurePipeline(ID3D12Device* device)
+    {
+        if (cache_)
+            return S_OK;
+        constexpr UINT flags =
+            D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
+        Microsoft::WRL::ComPtr<ID3DBlob> errors;
+        HRESULT hr = D3DCompile(level_diag::source, sizeof(level_diag::source) - 1,
+            "level_diagnostic_shader.h", nullptr, nullptr, "VSMain", "vs_5_0",
+            flags, 0, &vs_, &errors);
+        if (FAILED(hr) || !vs_ || vs_->GetBufferSize() == 0)
+            return FAILED(hr) ? hr : E_FAIL;
+        errors.Reset();
+        hr = D3DCompile(level_diag::source, sizeof(level_diag::source) - 1,
+            "level_diagnostic_shader.h", nullptr, nullptr, "PSMain", "ps_5_0",
+            flags, 0, &ps_, &errors);
+        if (FAILED(hr) || !ps_ || ps_->GetBufferSize() == 0)
+            return FAILED(hr) ? hr : E_FAIL;
+
+        try
+        {
+            cache_.reset(new PipelineCache());
+        }
+        catch (...)
+        {
+            return E_OUTOFMEMORY;
+        }
+        hr = cache_->init(device, 1);
+        if (FAILED(hr))
+            return hr;
+        D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
+        fillPipelineDesc(desc);
+        const std::vector<ShaderBinding> vsBindings = {
+            { "LevelConstants", D3D_SIT_CBUFFER, 0, 1, 0,
+                static_cast<UINT>(sizeof(Constants)) },
+        };
+        const std::vector<ShaderBinding> psBindings;
+        hr = cache_->get(desc, vsBindings, psBindings, &pso_);
+        return FAILED(hr) ? hr : (pso_ ? S_OK : E_FAIL);
+    }
+
+    void fillPipelineDesc(D3D12_GRAPHICS_PIPELINE_STATE_DESC& desc) const
+    {
+        static const D3D12_INPUT_ELEMENT_DESC input[] = {
+            { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+        };
+        desc.pRootSignature = cache_->root();
+        desc.VS.pShaderBytecode = vs_->GetBufferPointer();
+        desc.VS.BytecodeLength = vs_->GetBufferSize();
+        desc.PS.pShaderBytecode = ps_->GetBufferPointer();
+        desc.PS.BytecodeLength = ps_->GetBufferSize();
+        desc.InputLayout.pInputElementDescs = input;
+        desc.InputLayout.NumElements = 1;
+        desc.BlendState.IndependentBlendEnable = FALSE;
+        for (auto& target : desc.BlendState.RenderTarget)
+        {
+            target.SrcBlend = D3D12_BLEND_ONE;
+            target.DestBlend = D3D12_BLEND_ZERO;
+            target.BlendOp = D3D12_BLEND_OP_ADD;
+            target.SrcBlendAlpha = D3D12_BLEND_ONE;
+            target.DestBlendAlpha = D3D12_BLEND_ZERO;
+            target.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+            target.LogicOp = D3D12_LOGIC_OP_NOOP;
+            target.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+        }
+        desc.SampleMask = UINT_MAX;
+        desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+        desc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+        desc.RasterizerState.DepthClipEnable = TRUE;
+        desc.DepthStencilState.DepthEnable = TRUE;
+        desc.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
+        desc.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS;
+        desc.DepthStencilState.StencilReadMask = D3D12_DEFAULT_STENCIL_READ_MASK;
+        desc.DepthStencilState.StencilWriteMask = D3D12_DEFAULT_STENCIL_WRITE_MASK;
+        for (D3D12_DEPTH_STENCILOP_DESC* face : {
+                &desc.DepthStencilState.FrontFace, &desc.DepthStencilState.BackFace })
+        {
+            face->StencilFailOp = D3D12_STENCIL_OP_KEEP;
+            face->StencilDepthFailOp = D3D12_STENCIL_OP_KEEP;
+            face->StencilPassOp = D3D12_STENCIL_OP_KEEP;
+            face->StencilFunc = D3D12_COMPARISON_FUNC_ALWAYS;
+        }
+        desc.IBStripCutValue = D3D12_INDEX_BUFFER_STRIP_CUT_VALUE_DISABLED;
+        desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+        desc.NumRenderTargets = 2;
+        desc.RTVFormats[0] = DXGI_FORMAT_R32_UINT;
+        desc.RTVFormats[1] = DXGI_FORMAT_R8G8B8A8_UNORM;
+        desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
+        desc.SampleDesc.Count = 1;
+    }
+
+    HRESULT ensureTargets(ID3D12Device* device, unsigned slotIndex)
+    {
+        Slot& slot = slots_[slotIndex];
+        if (!slot.rtvHeap)
+        {
+            D3D12_DESCRIPTOR_HEAP_DESC heap{};
+            heap.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+            heap.NumDescriptors = 4;
+            HRESULT hr = device->CreateDescriptorHeap(&heap, IID_PPV_ARGS(&slot.rtvHeap));
+            if (FAILED(hr))
+                return hr;
+            heap.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV;
+            heap.NumDescriptors = 2;
+            hr = device->CreateDescriptorHeap(&heap, IID_PPV_ARGS(&slot.dsvHeap));
+            if (FAILED(hr))
+                return hr;
+            slot.rtvStride = device->GetDescriptorHandleIncrementSize(
+                D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+            slot.dsvStride = device->GetDescriptorHandleIncrementSize(
+                D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
+            if (slot.rtvStride == 0 || slot.dsvStride == 0)
+                return E_UNEXPECTED;
+        }
+
+        bool any = false;
+        for (const level_view::View& view : active_)
+        {
+            const std::size_t index = view.pip ? 1 : 0;
+            Target& target = slot.targets[index];
+            if (target.width != view.width || target.height != view.height)
+            {
+                resetTarget(target);
+                if (index == 0)
+                    resetOutputReadback(slot);
+                HRESULT hr = createTarget(device, target, view);
+                if (FAILED(hr))
+                    return hr;
+            }
+            const bool sampled = !view.directory.empty();
+            if (sampled)
+            {
+                HRESULT hr = ensureReadbacks(device, target);
+                if (FAILED(hr))
+                    return hr;
+                if (index == 0)
+                {
+                    hr = ensureOutputReadback(device, slot, target);
+                    if (FAILED(hr))
+                        return hr;
+                }
+            }
+            D3D12_CPU_DESCRIPTOR_HANDLE rtv = offset(
+                slot.rtvHeap->GetCPUDescriptorHandleForHeapStart(),
+                slot.rtvStride, index * 2);
+            D3D12_RENDER_TARGET_VIEW_DESC idView{};
+            idView.Format = DXGI_FORMAT_R32_UINT;
+            idView.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
+            device->CreateRenderTargetView(target.id.Get(), &idView, rtv);
+            D3D12_RENDER_TARGET_VIEW_DESC colorView{};
+            colorView.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+            colorView.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
+            device->CreateRenderTargetView(target.color.Get(), &colorView,
+                offset(rtv, slot.rtvStride, 1));
+            D3D12_CPU_DESCRIPTOR_HANDLE dsv = offset(
+                slot.dsvHeap->GetCPUDescriptorHandleForHeapStart(),
+                slot.dsvStride, index);
+            D3D12_DEPTH_STENCIL_VIEW_DESC depthView{};
+            depthView.Format = DXGI_FORMAT_D32_FLOAT;
+            depthView.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
+            device->CreateDepthStencilView(target.depth.Get(), &depthView, dsv);
+            any = true;
+        }
+        return any ? S_OK : E_UNEXPECTED;
+    }
+
+    HRESULT createTarget(ID3D12Device* device, Target& target,
+        const level_view::View& view)
+    {
+        D3D12_HEAP_PROPERTIES heap{};
+        heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+        D3D12_CLEAR_VALUE idClear{};
+        D3D12_RESOURCE_DESC idDesc = textureDesc(view.width, view.height,
+            DXGI_FORMAT_R32_UINT, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
+        idClear.Format = idDesc.Format;
+        HRESULT hr = createTexture(device, heap, idDesc,
+            D3D12_RESOURCE_STATE_RENDER_TARGET, &idClear, &target.id);
+        if (FAILED(hr))
+            return hr;
+        D3D12_CLEAR_VALUE colorClear{};
+        D3D12_RESOURCE_DESC colorDesc = textureDesc(view.width, view.height,
+            DXGI_FORMAT_R8G8B8A8_UNORM, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
+        colorClear.Format = colorDesc.Format;
+        hr = createTexture(device, heap, colorDesc,
+            D3D12_RESOURCE_STATE_RENDER_TARGET, &colorClear, &target.color);
+        if (FAILED(hr))
+            return hr;
+        D3D12_CLEAR_VALUE depthClear{};
+        depthClear.Format = DXGI_FORMAT_D32_FLOAT;
+        depthClear.DepthStencil.Depth = 1.0f;
+        D3D12_RESOURCE_DESC depthDesc = textureDesc(view.width, view.height,
+            DXGI_FORMAT_D32_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL);
+        hr = createTexture(device, heap, depthDesc,
+            D3D12_RESOURCE_STATE_DEPTH_WRITE, &depthClear, &target.depth);
+        if (FAILED(hr))
+            return hr;
+        target.width = view.width;
+        target.height = view.height;
+
+        UINT rows = 0;
+        UINT64 bytes = 0;
+        hr = footprint(device, idDesc, target.idFootprint, rows, bytes);
+        if (FAILED(hr) || rows != view.height)
+            return FAILED(hr) ? hr : E_UNEXPECTED;
+        target.outputFootprint = {};
+        hr = footprint(device, colorDesc, target.colorFootprint, rows, bytes);
+        if (FAILED(hr) || rows != view.height)
+            return FAILED(hr) ? hr : E_UNEXPECTED;
+        target.outputFootprint = target.colorFootprint;
+        target.outputBytes = bytes;
+        hr = footprint(device, depthDesc, target.depthFootprint, rows, bytes);
+        if (FAILED(hr) || rows != view.height)
+            return FAILED(hr) ? hr : E_UNEXPECTED;
+        return S_OK;
+    }
+
+    HRESULT ensureReadbacks(ID3D12Device* device, Target& target)
+    {
+        HRESULT hr = ensureReadback(device, target.idFootprint,
+            target.idReadback);
+        if (FAILED(hr))
+            return hr;
+        hr = ensureReadback(device, target.colorFootprint, target.colorReadback);
+        if (FAILED(hr))
+            return hr;
+        return ensureReadback(device, target.depthFootprint, target.depthReadback);
+    }
+
+    HRESULT ensureReadback(ID3D12Device* device,
+        const D3D12_SUBRESOURCE_FOOTPRINT& footprint, Readback& readback)
+    {
+        if (readback.resource)
+            return S_OK;
+        const UINT64 rowBytes = align(
+            static_cast<UINT64>(footprint.Width) * 4, D3D12_TEXTURE_DATA_PITCH_ALIGNMENT);
+        const UINT64 bytes = rowBytes * footprint.Height;
+        if (bytes > kMaxReadbackBytes)
+            return E_INVALIDARG;
+        HRESULT hr = createBuffer(device, bytes, D3D12_HEAP_TYPE_READBACK,
+            D3D12_RESOURCE_STATE_COPY_DEST, &readback.resource);
+        if (FAILED(hr))
+            return hr;
+        const D3D12_RANGE read{ 0, static_cast<SIZE_T>(bytes) };
+        void* cpu = nullptr;
+        hr = readback.resource->Map(0, &read, &cpu);
+        if (FAILED(hr))
+        {
+            readback.resource.Reset();
+            return hr;
+        }
+        readback.cpu = static_cast<BYTE*>(cpu);
+        readback.bytes = bytes;
+        readback.footprint = footprint;
+        return S_OK;
+    }
+
+    HRESULT ensureOutputReadback(ID3D12Device* device, Slot& slot, Target& main)
+    {
+        if (slot.outputReadback)
+            return S_OK;
+        if (main.outputBytes == 0 || main.outputBytes > kMaxReadbackBytes)
+            return E_INVALIDARG;
+        HRESULT hr = createBuffer(device, main.outputBytes, D3D12_HEAP_TYPE_READBACK,
+            D3D12_RESOURCE_STATE_COPY_DEST, &slot.outputReadback);
+        if (FAILED(hr))
+            return hr;
+        const D3D12_RANGE read{ 0, static_cast<SIZE_T>(main.outputBytes) };
+        void* cpu = nullptr;
+        hr = slot.outputReadback->Map(0, &read, &cpu);
+        if (FAILED(hr))
+        {
+            slot.outputReadback.Reset();
+            return hr;
+        }
+        slot.outputCpu = static_cast<BYTE*>(cpu);
+        return S_OK;
+    }
+
+    HRESULT recordView(ID3D12GraphicsCommandList* list, FrameArena* arena,
+        const level_view::View& view, Slot& slot, std::size_t targetIndex)
+    {
+        Target& target = slot.targets[targetIndex];
+        D3D12_CPU_DESCRIPTOR_HANDLE rtv = offset(
+            slot.rtvHeap->GetCPUDescriptorHandleForHeapStart(),
+            slot.rtvStride, targetIndex * 2);
+        D3D12_CPU_DESCRIPTOR_HANDLE dsv = offset(
+            slot.dsvHeap->GetCPUDescriptorHandleForHeapStart(),
+            slot.dsvStride, targetIndex);
+        constexpr float zero[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+        list->ClearRenderTargetView(rtv, zero, 0, nullptr);
+        list->ClearRenderTargetView(offset(rtv, slot.rtvStride, 1), zero, 0, nullptr);
+        list->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
+
+        D3D12_VIEWPORT viewport{};
+        viewport.Width = static_cast<float>(view.width);
+        viewport.Height = static_cast<float>(view.height);
+        viewport.MaxDepth = 1.0f;
+        D3D12_RECT scissor{};
+        scissor.right = static_cast<LONG>(view.width);
+        scissor.bottom = static_cast<LONG>(view.height);
+        list->RSSetViewports(1, &viewport);
+        list->RSSetScissorRects(1, &scissor);
+        list->OMSetRenderTargets(2, &rtv, TRUE, &dsv);
+        target.issued.clear();
+        try
+        {
+            target.issued.reserve(view.draws.size());
+        }
+        catch (...)
+        {
+            return E_OUTOFMEMORY;
+        }
+        for (const level_view::Draw& draw : view.draws)
+        {
+            ID3D12Resource* vertex = nullptr;
+            ID3D12Resource* indexBuffer = nullptr;
+            UINT64 vertexBytes = 0;
+            UINT64 indexBytes = 0;
+            HRESULT hr = levelLookup(false, false, draw.vb, &vertex, &vertexBytes);
+            if (FAILED(hr))
+                return hr;
+            hr = levelLookup(false, true, draw.ib, &indexBuffer, &indexBytes);
+            if (FAILED(hr))
+                return hr;
+            const UINT64 vertexEnd = static_cast<UINT64>(draw.baseVertex) + draw.vertexCount;
+            const UINT64 indexEnd = static_cast<UINT64>(draw.firstIndex) + draw.indexCount;
+            if (vertexBytes > UINT_MAX || indexBytes > UINT_MAX ||
+                vertexEnd > vertexBytes / draw.stride ||
+                indexEnd > indexBytes / sizeof(std::uint16_t))
+            {
+                return E_INVALIDARG;
+            }
+
+            Constants constants{};
+            std::memcpy(constants.viewProjection, view.viewProjection,
+                sizeof constants.viewProjection);
+            constants.visual = draw.visual;
+            constants.material = draw.material;
+            UploadSlice upload{};
+            hr = arena->constants(&constants, sizeof constants, upload);
+            if (FAILED(hr))
+                return hr;
+            list->SetGraphicsRootConstantBufferView(0, upload.gpu);
+            D3D12_VERTEX_BUFFER_VIEW vb{};
+            vb.BufferLocation = vertex->GetGPUVirtualAddress();
+            vb.SizeInBytes = static_cast<UINT>(vertexBytes);
+            vb.StrideInBytes = draw.stride;
+            D3D12_INDEX_BUFFER_VIEW ib{};
+            ib.BufferLocation = indexBuffer->GetGPUVirtualAddress();
+            ib.SizeInBytes = static_cast<UINT>(indexBytes);
+            ib.Format = DXGI_FORMAT_R16_UINT;
+            list->IASetVertexBuffers(0, 1, &vb);
+            list->IASetIndexBuffer(&ib);
+            list->DrawIndexedInstanced(
+                draw.indexCount, 1, draw.firstIndex, static_cast<INT>(draw.baseVertex), 0);
+            target.issued.push_back(draw);
+        }
+
+        std::vector<D3D12_RESOURCE_BARRIER> barriers;
+        try
+        {
+            barriers.push_back(transition(target.id.Get(),
+                D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE));
+            barriers.push_back(transition(target.color.Get(),
+                D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE));
+            barriers.push_back(transition(target.depth.Get(),
+                D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_COPY_SOURCE));
+        }
+        catch (...)
+        {
+            return E_OUTOFMEMORY;
+        }
+        list->ResourceBarrier(static_cast<UINT>(barriers.size()), barriers.data());
+        return S_OK;
+    }
+
+    HRESULT copyAttachments(ID3D12GraphicsCommandList* list, Target& target)
+    {
+        if (!target.idReadback.resource || !target.colorReadback.resource ||
+            !target.depthReadback.resource)
+        {
+            return E_UNEXPECTED;
+        }
+        copyToReadback(list, target.idReadback.resource.Get(),
+            target.idReadback.footprint, target.id.Get());
+        copyToReadback(list, target.colorReadback.resource.Get(),
+            target.colorReadback.footprint, target.color.Get());
+        copyToReadback(list, target.depthReadback.resource.Get(),
+            target.depthReadback.footprint, target.depth.Get());
+        return S_OK;
+    }
+
+    void restoreAttachments(ID3D12GraphicsCommandList* list)
+    {
+        D3D12_RESOURCE_BARRIER barriers[6]{};
+        UINT count = 0;
+        Slot& slot = slots_[recordingSlot_];
+        for (std::size_t i = 0; i < active_.size(); ++i)
+        {
+            const std::size_t index = active_[i].pip ? 1 : 0;
+            Target& target = slot.targets[index];
+            barriers[count++] = transition(target.id.Get(),
+                D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+            barriers[count++] = transition(target.color.Get(),
+                D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+            barriers[count++] = transition(target.depth.Get(),
+                D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+        }
+        list->ResourceBarrier(count, barriers);
+    }
+
+    const level_view::View* findView(bool pip) const
+    {
+        for (const level_view::View& view : active_)
+            if (view.pip == pip)
+                return &view;
+        return nullptr;
+    }
+
+    HRESULT writeOutputs()
+    {
+        Slot& slot = slots_[recordingSlot_];
+        std::vector<const level_view::View*> views;
+        std::vector<std::wstring> paths;
+        std::vector<std::string> receipts;
+        try
+        {
+            for (const level_view::View& view : active_)
+            {
+                if (view.directory.empty())
+                    continue;
+                const wchar_t* name = view.pip ? L"pip" : L"main";
+                views.push_back(&view);
+                paths.push_back(filePath(view.directory, name, L".id.raw"));
+                paths.push_back(filePath(view.directory, name, L".color.raw"));
+                paths.push_back(filePath(view.directory, name, L".depth.raw"));
+                paths.push_back(filePath(view.directory, name, L".issued"));
+                receipts.push_back(issuedReceipt(
+                    slot.targets[view.pip ? 1 : 0].issued));
+            }
+        }
+        catch (...)
+        {
+            return E_OUTOFMEMORY;
+        }
+        if (views.empty())
+            return E_UNEXPECTED;
+        std::vector<HANDLE> files;
+        std::size_t created = 0;
+        HRESULT hr = S_OK;
+        try
+        {
+            files.resize(paths.size(), INVALID_HANDLE_VALUE);
+        }
+        catch (...)
+        {
+            return E_OUTOFMEMORY;
+        }
+        for (std::size_t i = 0; i < files.size(); ++i)
+        {
+            files[i] = CreateFileW(paths[i].c_str(), GENERIC_WRITE, 0, nullptr,
+                CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (files[i] == INVALID_HANDLE_VALUE)
+            {
+                hr = HRESULT_FROM_WIN32(GetLastError());
+                break;
+            }
+            ++created;
+        }
+        if (SUCCEEDED(hr))
+        {
+            for (std::size_t i = 0; i < views.size(); ++i)
+            {
+                const level_view::View& view = *views[i];
+                const Target& target = slot.targets[view.pip ? 1 : 0];
+                const std::size_t base = i * 4;
+                hr = writeTexture(files[base], target.idReadback.cpu,
+                    target.idReadback.footprint, view.width, view.height);
+                if (FAILED(hr))
+                    break;
+                hr = writeTexture(files[base + 1],
+                    view.pip ? target.colorReadback.cpu : slot.outputCpu,
+                    view.pip ? target.colorReadback.footprint : target.outputFootprint,
+                    view.width, view.height);
+                if (FAILED(hr))
+                    break;
+                hr = writeTexture(files[base + 2], target.depthReadback.cpu,
+                    target.depthReadback.footprint, view.width, view.height);
+                if (FAILED(hr))
+                    break;
+                hr = writeFileContents(
+                    files[base + 3], receipts[i].data(), receipts[i].size());
+                if (FAILED(hr))
+                    break;
+            }
+        }
+        for (HANDLE file : files)
+            if (file != INVALID_HANDLE_VALUE && !CloseHandle(file) && SUCCEEDED(hr))
+                hr = HRESULT_FROM_WIN32(GetLastError());
+        if (FAILED(hr))
+            for (std::size_t i = 0; i < created; ++i)
+                DeleteFileW(paths[i].c_str());
+        return hr;
+    }
+
+    static std::wstring filePath(
+        const std::wstring& directory, const wchar_t* view, const wchar_t* suffix)
+    {
+        std::wstring path = directory;
+        if (!path.empty() && path.back() != L'\\' && path.back() != L'/')
+            path.push_back(L'\\');
+        path.append(view);
+        path.append(suffix);
+        return path;
+    }
+
+    static std::string issuedReceipt(const std::vector<level_view::Draw>& draws)
+    {
+        std::string text;
+        for (const level_view::Draw& draw : draws)
+        {
+            text.append(std::to_string(draw.ordinal)).push_back(' ');
+            text.append(std::to_string(draw.visual)).push_back(' ');
+            text.append(std::to_string(draw.material)).push_back(' ');
+            text.append(std::to_string(draw.vb)).push_back(' ');
+            text.append(std::to_string(draw.ib)).push_back(' ');
+            text.append(std::to_string(draw.stride)).push_back(' ');
+            text.append(std::to_string(draw.baseVertex)).push_back(' ');
+            text.append(std::to_string(draw.vertexCount)).push_back(' ');
+            text.append(std::to_string(draw.firstIndex)).push_back(' ');
+            text.append(std::to_string(draw.indexCount)).push_back('\n');
+        }
+        return text;
+    }
+
+    static HRESULT writeTexture(HANDLE file, const BYTE* cpu,
+        const D3D12_SUBRESOURCE_FOOTPRINT& footprint, UINT width, UINT height)
+    {
+        if (file == INVALID_HANDLE_VALUE || cpu == nullptr || width == 0 || height == 0)
+            return E_INVALIDARG;
+        const UINT64 tightRow = static_cast<UINT64>(width) * 4;
+        if (footprint.RowPitch < tightRow)
+            return E_INVALIDARG;
+        for (UINT y = 0; y < height; ++y)
+        {
+            HRESULT hr = writeBytes(file, cpu +
+                static_cast<std::size_t>(y) * footprint.RowPitch,
+                static_cast<std::size_t>(tightRow));
+            if (FAILED(hr))
+                return hr;
+        }
+        LARGE_INTEGER size{};
+        if (!GetFileSizeEx(file, &size))
+            return HRESULT_FROM_WIN32(GetLastError());
+        return size.QuadPart == static_cast<LONGLONG>(tightRow * height) ? S_OK : E_FAIL;
+    }
+
+    static HRESULT writeBytes(HANDLE file, const void* data, std::size_t bytes)
+    {
+        const BYTE* cursor = static_cast<const BYTE*>(data);
+        while (bytes != 0)
+        {
+            const DWORD chunk = bytes > UINT_MAX ? UINT_MAX : static_cast<DWORD>(bytes);
+            DWORD written = 0;
+            if (!WriteFile(file, cursor, chunk, &written, nullptr))
+                return HRESULT_FROM_WIN32(GetLastError());
+            if (written == 0 || written > chunk)
+                return E_FAIL;
+            cursor += written;
+            bytes -= written;
+        }
+        return S_OK;
+    }
+
+    static HRESULT writeFileContents(HANDLE file, const void* data, std::size_t bytes)
+    {
+        HRESULT hr = writeBytes(file, data, bytes);
+        if (FAILED(hr))
+            return hr;
+        LARGE_INTEGER size{};
+        if (!GetFileSizeEx(file, &size))
+            return HRESULT_FROM_WIN32(GetLastError());
+        return size.QuadPart == static_cast<LONGLONG>(bytes) ? S_OK : E_FAIL;
+    }
+
+    static UINT64 drawDigest(const std::vector<level_view::Draw>& draws)
+    {
+        UINT64 hash = 14695981039346656037ull;
+        constexpr UINT64 prime = 1099511628211ull;
+        for (const level_view::Draw& draw : draws)
+        {
+            const std::uint32_t words[10] = {
+                draw.ordinal, draw.visual, draw.material, draw.vb, draw.ib,
+                draw.stride, draw.baseVertex, draw.vertexCount, draw.firstIndex,
+                draw.indexCount,
+            };
+            for (std::uint32_t word : words)
+            {
+                for (unsigned byte = 0; byte < 4; ++byte)
+                {
+                    hash ^= static_cast<std::uint8_t>(word >> (byte * 8));
+                    hash *= prime;
+                }
+            }
+        }
+        return hash;
+    }
+
+    void publishReceipt()
+    {
+        Slot& slot = slots_[recordingSlot_];
+        const level_view::View* mainView = findView(false);
+        r5::LevelLivePresent result{};
+        if (mainView)
+        {
+            result.deviceFrame = mainView->frame;
+            result.playFrame = mainView->play;
+            result.mainDraws = static_cast<std::uint32_t>(slot.targets[0].issued.size());
+            result.mainDigest = drawDigest(slot.targets[0].issued);
+        }
+        if (findView(true))
+        {
+            result.hasPip = true;
+            result.pipDraws = static_cast<std::uint32_t>(slot.targets[1].issued.size());
+            result.pipDigest = drawDigest(slot.targets[1].issued);
+        }
+        latest_ = result;
+        latestValid_ = mainView != nullptr;
+    }
+
+    static D3D12_RESOURCE_DESC textureDesc(
+        UINT width, UINT height, DXGI_FORMAT format, D3D12_RESOURCE_FLAGS flags)
+    {
+        D3D12_RESOURCE_DESC desc{};
+        desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+        desc.Width = width;
+        desc.Height = height;
+        desc.DepthOrArraySize = 1;
+        desc.MipLevels = 1;
+        desc.Format = format;
+        desc.SampleDesc.Count = 1;
+        desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+        desc.Flags = flags;
+        return desc;
+    }
+
+    static HRESULT createTexture(ID3D12Device* device,
+        const D3D12_HEAP_PROPERTIES& heap, const D3D12_RESOURCE_DESC& desc,
+        D3D12_RESOURCE_STATES state, const D3D12_CLEAR_VALUE* clear,
+        ID3D12Resource** out)
+    {
+        return device->CreateCommittedResource(
+            &heap, D3D12_HEAP_FLAG_NONE, &desc, state, clear, IID_PPV_ARGS(out));
+    }
+
+    static HRESULT createBuffer(ID3D12Device* device, UINT64 bytes,
+        D3D12_HEAP_TYPE heapType, D3D12_RESOURCE_STATES state,
+        ID3D12Resource** out)
+    {
+        D3D12_HEAP_PROPERTIES heap{};
+        heap.Type = heapType;
+        D3D12_RESOURCE_DESC desc{};
+        desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+        desc.Width = bytes;
+        desc.Height = 1;
+        desc.DepthOrArraySize = 1;
+        desc.MipLevels = 1;
+        desc.Format = DXGI_FORMAT_UNKNOWN;
+        desc.SampleDesc.Count = 1;
+        desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        return device->CreateCommittedResource(
+            &heap, D3D12_HEAP_FLAG_NONE, &desc, state, nullptr, IID_PPV_ARGS(out));
+    }
+
+    static HRESULT footprint(ID3D12Device* device, const D3D12_RESOURCE_DESC& desc,
+        D3D12_SUBRESOURCE_FOOTPRINT& out, UINT& rows, UINT64& bytes)
+    {
+        D3D12_PLACED_SUBRESOURCE_FOOTPRINT placed{};
+        device->GetCopyableFootprints(
+            &desc, 0, 1, 0, &placed, &rows, nullptr, &bytes);
+        if (rows == 0 || bytes == 0 ||
+            placed.Footprint.Width != desc.Width ||
+            placed.Footprint.Height != desc.Height ||
+            placed.Footprint.Depth != 1)
+        {
+            return E_UNEXPECTED;
+        }
+        out = placed.Footprint;
+        return S_OK;
+    }
+
+    static UINT64 align(UINT64 value, UINT64 alignment)
+    {
+        return (value + alignment - 1) & ~(alignment - 1);
+    }
+
+    static D3D12_CPU_DESCRIPTOR_HANDLE offset(
+        D3D12_CPU_DESCRIPTOR_HANDLE base, UINT stride, std::size_t index)
+    {
+        base.ptr += static_cast<SIZE_T>(stride * index);
+        return base;
+    }
+
+    static D3D12_RESOURCE_BARRIER transition(
+        ID3D12Resource* resource, D3D12_RESOURCE_STATES before,
+        D3D12_RESOURCE_STATES after)
+    {
+        D3D12_RESOURCE_BARRIER barrier{};
+        barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        barrier.Transition.pResource = resource;
+        barrier.Transition.StateBefore = before;
+        barrier.Transition.StateAfter = after;
+        barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        return barrier;
+    }
+
+    static void copyTexture(ID3D12GraphicsCommandList* list,
+        ID3D12Resource* destination, ID3D12Resource* source)
+    {
+        D3D12_TEXTURE_COPY_LOCATION dst{};
+        dst.pResource = destination;
+        dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        D3D12_TEXTURE_COPY_LOCATION src{};
+        src.pResource = source;
+        src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        list->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+    }
+
+    static void copyToReadback(ID3D12GraphicsCommandList* list, ID3D12Resource* readback,
+        const D3D12_SUBRESOURCE_FOOTPRINT& footprint, ID3D12Resource* source)
+    {
+        D3D12_TEXTURE_COPY_LOCATION dst{};
+        dst.pResource = readback;
+        dst.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+        dst.PlacedFootprint.Footprint = footprint;
+        D3D12_TEXTURE_COPY_LOCATION src{};
+        src.pResource = source;
+        src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        list->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+    }
+
+    void resetReadback(Readback& readback)
+    {
+        if (readback.cpu && readback.resource)
+        {
+            const D3D12_RANGE empty{ 0, 0 };
+            readback.resource->Unmap(0, &empty);
+        }
+        readback = Readback{};
+    }
+
+    void resetTarget(Target& target)
+    {
+        resetReadback(target.idReadback);
+        resetReadback(target.colorReadback);
+        resetReadback(target.depthReadback);
+        target = Target{};
+    }
+
+    void resetOutputReadback(Slot& slot)
+    {
+        if (slot.outputCpu && slot.outputReadback)
+        {
+            const D3D12_RANGE empty{ 0, 0 };
+            slot.outputReadback->Unmap(0, &empty);
+        }
+        slot.outputCpu = nullptr;
+        slot.outputReadback.Reset();
+    }
+
+    void resetTargets()
+    {
+        for (Slot& slot : slots_)
+        {
+            resetTarget(slot.targets[0]);
+            resetTarget(slot.targets[1]);
+            resetOutputReadback(slot);
+            slot.rtvHeap.Reset();
+            slot.dsvHeap.Reset();
+            slot.rtvStride = 0;
+            slot.dsvStride = 0;
+        }
+    }
+
+    HRESULT poison(HRESULT hr)
+    {
+        if (FAILED(hr) && SUCCEEDED(brokenHr_))
+            brokenHr_ = hr;
+        return hr;
+    }
+
+    Slot slots_[kNativeFrameSlots];
+    std::vector<level_view::View> pending_;
+    std::vector<level_view::View> active_;
+    std::unique_ptr<PipelineCache> cache_;
+    Microsoft::WRL::ComPtr<ID3DBlob> vs_;
+    Microsoft::WRL::ComPtr<ID3DBlob> ps_;
+    ID3D12PipelineState* pso_ = nullptr;
+    unsigned recordingSlot_ = kNativeFrameSlots;
+    bool recording_ = false;
+    HRESULT brokenHr_ = S_OK;
+    r5::LevelLivePresent latest_{};
+    bool latestValid_ = false;
+};
+
+} // namespace r5::native

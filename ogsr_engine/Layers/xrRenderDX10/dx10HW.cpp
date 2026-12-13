@@ -20,6 +20,7 @@
 #include <dxgi1_6.h>
 #include <d3d12.h>
 #include "r5_device.h"
+#include "r5_level_draw.h"
 #include "r5_scene.h"
 #pragma comment(lib, "d3d12.lib")
 
@@ -795,6 +796,23 @@ void CHW::PresentSwapChain(u32 syncInterval, u32 flags)
         const HRESULT result = r5::present(chain, syncInterval, flags);
         chain->Release();
         R_CHK(result);
+        r5::LevelLivePresent live{};
+        if (r5::takeLivePresent(live))
+        {
+            if (live.hasPip)
+            {
+                Msg("LEVELIVE present %u %u %u %016llx %u %016llx import=0",
+                    live.deviceFrame, live.playFrame, live.mainDraws,
+                    static_cast<unsigned long long>(live.mainDigest), live.pipDraws,
+                    static_cast<unsigned long long>(live.pipDigest));
+            }
+            else
+            {
+                Msg("LEVELIVE present %u %u %u %016llx 0 - import=0",
+                    live.deviceFrame, live.playFrame, live.mainDraws,
+                    static_cast<unsigned long long>(live.mainDigest));
+            }
+        }
         if (++nativePresents == 1)
         {
             if (usingNative())

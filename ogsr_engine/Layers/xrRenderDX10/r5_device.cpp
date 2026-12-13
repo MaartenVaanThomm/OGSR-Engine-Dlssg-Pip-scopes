@@ -15,6 +15,7 @@
 #include "r5_native_frames.h"
 #include "r5_native_level.h"
 #include "r5_native_level_draw.h"
+#include "r5_native_live.h"
 #include "r5_native_probe.h"
 #include "r5_scene.h"
 
@@ -66,6 +67,7 @@ struct State
     // of the native frame ring and across resize drains.
     native::LevelUpload level;
     native::LevelDiagnostic levelDraw;
+    native::LevelLive levelLive;
     // N1m3 pipe: one tiny offscreen draw per hybrid frame sampling the
     // M2 epoch texture; one PSO cache retained across resize epochs.
     native::Draw draw;
@@ -491,6 +493,9 @@ bool levelUnload()
     hr = g.levelDraw.drain(g.fence->GetCompletedValue());
     if (FAILED(hr))
         return false;
+    hr = g.levelLive.drain(g.fence->GetCompletedValue());
+    if (FAILED(hr))
+        return false;
     return SUCCEEDED(g.level.unloadIdle());
 }
 
@@ -499,6 +504,18 @@ bool enqueueLevelView(const level_view::View& view, const LevelDrawOptions& opti
     if (!g.nativeActive || !g.device12 || !g.directQueue || !g.fence)
         return false;
     return SUCCEEDED(g.levelDraw.enqueue(view, options));
+}
+
+bool enqueueLiveView(const level_view::View& view)
+{
+    if (!g.nativeActive || !g.device12 || !g.directQueue || !g.fence)
+        return false;
+    return SUCCEEDED(g.levelLive.enqueue(view));
+}
+
+bool takeLivePresent(LevelLivePresent& out)
+{
+    return g.levelLive.takePresent(out);
 }
 
 namespace native
@@ -582,6 +599,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     unsigned nativeSlot = 0;
     unsigned long long nativeSerial = 0;
     const bool useNative = g.nativeActive;
+    const bool useLive = useNative && g.levelLive.hasMain();
     if (useNative)
     {
         hr = g.native.begin(g.fence.Get(), g.fenceEvent,
@@ -624,7 +642,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     }
 
     ComPtr<ID3D12Resource> scene;
-    if (!yardActive) {
+    if (!yardActive && !useLive) {
         g.immediateContext->Flush();
         hr = g.on12->UnwrapUnderlyingResource(g.surface11.Get(), g.directQueue.Get(), IID_PPV_ARGS(&scene));
         if (FAILED(hr))
@@ -652,6 +670,8 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
             g.draw.abandon();
             g.probe.abandon();
             g.levelDraw.abandon();
+            if (useLive)
+                g.levelLive.abandon();
             g.native.abandon(nativeSlot);
         }
         if (scene) g.on12->ReturnUnderlyingResource(g.surface11.Get(), 0, nullptr, nullptr);
@@ -688,17 +708,39 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
             abandon();
             return hr;
         }
+        if (useLive)
+        {
+            hr = g.levelLive.record(
+                g.device12.Get(), nativeList, g.probe.arenaFor(nativeSlot), nativeSlot);
+            if (FAILED(hr))
+            {
+                g.list->Close();
+                abandon();
+                return hr;
+            }
+        }
     }
 
-    const D3D12_RESOURCE_BARRIER toRenderTarget = Transition(
-        output.Get(), D3D12_RESOURCE_STATE_PRESENT,
-        D3D12_RESOURCE_STATE_RENDER_TARGET);
-    g.list->ResourceBarrier(1, &toRenderTarget);
+    const D3D12_RESOURCE_STATES outputWorkState = useLive
+        ? D3D12_RESOURCE_STATE_COPY_DEST
+        : D3D12_RESOURCE_STATE_RENDER_TARGET;
+    const D3D12_RESOURCE_BARRIER toOutputWork = Transition(
+        output.Get(), D3D12_RESOURCE_STATE_PRESENT, outputWorkState);
+    g.list->ResourceBarrier(1, &toOutputWork);
 
-    // Native pass (other worker): input enters/exits PIXEL_SHADER_RESOURCE,
-    // output enters/exits RENDER_TARGET.
-    hr = compose(g.device12.Get(), g.list.Get(), scene.Get(),
-        output.Get(), index);
+    if (useLive)
+        hr = g.levelLive.copyToOutput(g.list.Get(), output.Get());
+    else
+        // Native pass (other worker): input enters/exits PIXEL_SHADER_RESOURCE,
+        // output enters/exits RENDER_TARGET.
+        hr = compose(g.device12.Get(), g.list.Get(), scene.Get(),
+            output.Get(), index);
+    if (SUCCEEDED(hr) && samplePath[0] && useLive)
+    {
+        const auto copyDestToRenderTarget = Transition(output.Get(),
+            D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_RENDER_TARGET);
+        g.list->ResourceBarrier(1, &copyDestToRenderTarget);
+    }
     if (SUCCEEDED(hr) && samplePath[0])
         hr = pixels12(g.device12.Get(), g.list.Get(), output.Get());
     if (FAILED(hr))
@@ -712,8 +754,12 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
             D3D12_RESOURCE_STATE_COMMON);
         g.list->ResourceBarrier(1, &release);
     }
+    const D3D12_RESOURCE_STATES outputFinalState =
+        useLive && !samplePath[0]
+            ? D3D12_RESOURCE_STATE_COPY_DEST
+            : D3D12_RESOURCE_STATE_RENDER_TARGET;
     const D3D12_RESOURCE_BARRIER toPresent = Transition(output.Get(),
-        D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
+        outputFinalState, D3D12_RESOURCE_STATE_PRESENT);
     g.list->ResourceBarrier(1, &toPresent);
     hr = g.list->Close();
     if (FAILED(hr))
@@ -738,8 +784,16 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     // them on the monotonic fence timeline.
     if (useNative)
     {
-        ID3D12CommandList* const lists[] = { g.list.Get(), nativeList };
-        g.directQueue->ExecuteCommandLists(2, lists);
+        if (useLive)
+        {
+            ID3D12CommandList* const lists[] = { nativeList, g.list.Get() };
+            g.directQueue->ExecuteCommandLists(2, lists);
+        }
+        else
+        {
+            ID3D12CommandList* const lists[] = { g.list.Get(), nativeList };
+            g.directQueue->ExecuteCommandLists(2, lists);
+        }
         g.probe.executed();
     }
     else
@@ -761,6 +815,14 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
             g.levelDraw.poison(hr);
         }
         return hr;
+    }
+    if (useLive)
+    {
+        hr = g.levelLive.commit();
+        if (FAILED(hr))
+        {
+            return hr;
+        }
     }
     const unsigned long long signalled = g.fenceNext;
     g.indexFence[index] = g.fenceNext++;
@@ -818,6 +880,21 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         hr = savePixels12(samplePath);
         if (FAILED(hr)) return hr;
     }
+    if (useLive)
+    {
+        if (g.levelLive.needsSampleWait())
+        {
+            hr = WaitForValue(g.fence.Get(), g.indexFence[index], g.fenceEvent);
+            if (FAILED(hr)) return hr;
+            hr = g.levelLive.finishSample();
+        }
+        else
+        {
+            hr = g.levelLive.finishUnsampled();
+        }
+        if (FAILED(hr))
+            return hr;
+    }
 
     // Present AFTER the compose execute is queued; the runtime orders the
     // present behind the RENDER_TARGET->PRESENT transition on this queue.
@@ -858,6 +935,9 @@ HRESULT drain()
         if (FAILED(hr))
             return hr;
         hr = g.levelDraw.drain(g.fence->GetCompletedValue());
+        if (FAILED(hr))
+            return hr;
+        hr = g.levelLive.drain(g.fence->GetCompletedValue());
         if (FAILED(hr))
             return hr;
     }
@@ -953,9 +1033,13 @@ void destroy()
         g.probe.drain(g.fence->GetCompletedValue());
         g.draw.drain(g.fence->GetCompletedValue());
         g.levelDraw.drain(g.fence->GetCompletedValue());
+        g.levelLive.drain(g.fence->GetCompletedValue());
         g.level.reset();
         g.levelDraw.reset();
+        g.levelLive.reset();
     }
+    else
+        g.levelLive.reset();
     g.draw.reset();
     g.probe.reset();
     g.native.release();

@@ -41,12 +41,13 @@ HRESULT create(IDXGIAdapter* adapter, unsigned flags, ID3D11Device** device11,
 // Hybrid native path (N1): native owns the D3D12 device, DIRECT queue and
 // fence first, then builds the independent 3-slot native frame ring (see
 // r5_native_frames.h), then attaches the same 11On12 legacy services as
-// create(). The R4 world, loading, UI and compose keep using 11On12;
-// native submits share only the single DIRECT queue and the one monotonic
-// fence timeline with compose. Same parameters and failure semantics as
-// create(), plus full rollback (nothing committed, outputs stay null) when
-// ring or legacy setup fails. Calling it twice without destroy() fails as
-// already initialized.
+// create(). The R4 world, loading and UI keep using 11On12; queued N3 live
+// views bypass its scene unwrap/compose and copy native main colour to the
+// swapchain. Native submits share the single DIRECT queue and monotonic
+// fence timeline with compatibility presentation. Same parameters and
+// failure semantics as create(), plus full rollback (nothing committed,
+// outputs stay null) when ring or legacy setup fails. Calling it twice
+// without destroy() fails as already initialized.
 HRESULT createNativeHybrid(IDXGIAdapter* adapter, unsigned flags, ID3D11Device** device11,
     ID3D11DeviceContext** immediateContext, D3D_FEATURE_LEVEL* chosenLevel);
 
@@ -101,9 +102,11 @@ ID3D12CommandQueue* queue();
 HRESULT surface(unsigned width, unsigned height, ID3D11Texture2D** outTexture);
 
 // In the yard, submit the scene directly to the flip-chain buffer.
-// For gameplay, flush and unwrap the 11On12 resource, transition from
-// COMMON to PIXEL_SHADER_RESOURCE and back, and return the resource
-// with its completion fence. Both paths present only after submission.
+// For legacy gameplay, flush and unwrap the 11On12 resource, transition
+// from COMMON to PIXEL_SHADER_RESOURCE and back, and return the resource
+// with its completion fence. A queued native live main instead copies its
+// offscreen RGBA8 target directly to the swapchain. Both paths present
+// only after submission.
 HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval, unsigned presentFlags);
 
 // Waits every queue idle (D3D11 flush + fence wait on the direct queue),
