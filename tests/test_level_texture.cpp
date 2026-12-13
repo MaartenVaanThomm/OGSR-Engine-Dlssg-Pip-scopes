@@ -190,7 +190,11 @@ TEST(LevelTexture, LayoutLinearFormats)
     CHECK_EQ(rowBytes, 20u);
     CHECK_EQ(rows, 3u);
 
-    CHECK(layout(Format::BGRA8_SRGB, 0, 10, rowBytes, rows)); // zero width handled below
+    // Zero dimensions are rejected; outputs only written on success
+    rowBytes = 999; rows = 999;
+    CHECK(!layout(Format::BGRA8_SRGB, 0, 10, rowBytes, rows));
+    CHECK_EQ(rowBytes, 999u);
+    CHECK_EQ(rows, 999u);
 }
 
 TEST(LevelTexture, LayoutBgrxAndSingleChannel)
@@ -263,31 +267,31 @@ TEST(LevelTexture, LayoutZeroDimensionReturnsFalse)
 
 TEST(LevelTexture, FormatNameExactEnumSpelling)
 {
-    CHECK_EQ(formatName(Format::BC1), "BC1");
-    CHECK_EQ(formatName(Format::BC1_SRGB), "BC1_SRGB");
-    CHECK_EQ(formatName(Format::BC2), "BC2");
-    CHECK_EQ(formatName(Format::BC2_SRGB), "BC2_SRGB");
-    CHECK_EQ(formatName(Format::BC3), "BC3");
-    CHECK_EQ(formatName(Format::BC3_SRGB), "BC3_SRGB");
-    CHECK_EQ(formatName(Format::BC4), "BC4");
-    CHECK_EQ(formatName(Format::BC4_SNORM), "BC4_SNORM");
-    CHECK_EQ(formatName(Format::BC5), "BC5");
-    CHECK_EQ(formatName(Format::BC5_SNORM), "BC5_SNORM");
-    CHECK_EQ(formatName(Format::BC6H_UF16), "BC6H_UF16");
-    CHECK_EQ(formatName(Format::BC6H_SF16), "BC6H_SF16");
-    CHECK_EQ(formatName(Format::BC7), "BC7");
-    CHECK_EQ(formatName(Format::BC7_SRGB), "BC7_SRGB");
-    CHECK_EQ(formatName(Format::RGBA8), "RGBA8");
-    CHECK_EQ(formatName(Format::RGBA8_SRGB), "RGBA8_SRGB");
-    CHECK_EQ(formatName(Format::BGRA8), "BGRA8");
-    CHECK_EQ(formatName(Format::BGRA8_SRGB), "BGRA8_SRGB");
-    CHECK_EQ(formatName(Format::BGRX8), "BGRX8");
-    CHECK_EQ(formatName(Format::BGRX8_SRGB), "BGRX8_SRGB");
-    CHECK_EQ(formatName(Format::R8), "R8");
-    CHECK_EQ(formatName(Format::RG8), "RG8");
-    CHECK_EQ(formatName(Format::A8), "A8");
-    CHECK_EQ(formatName(Format::RGBA16F), "RGBA16F");
-    CHECK_EQ(formatName(Format::Invalid), "Invalid");
+    CHECK(std::strcmp(formatName(Format::BC1), "BC1") == 0);
+    CHECK(std::strcmp(formatName(Format::BC1_SRGB), "BC1_SRGB") == 0);
+    CHECK(std::strcmp(formatName(Format::BC2), "BC2") == 0);
+    CHECK(std::strcmp(formatName(Format::BC2_SRGB), "BC2_SRGB") == 0);
+    CHECK(std::strcmp(formatName(Format::BC3), "BC3") == 0);
+    CHECK(std::strcmp(formatName(Format::BC3_SRGB), "BC3_SRGB") == 0);
+    CHECK(std::strcmp(formatName(Format::BC4), "BC4") == 0);
+    CHECK(std::strcmp(formatName(Format::BC4_SNORM), "BC4_SNORM") == 0);
+    CHECK(std::strcmp(formatName(Format::BC5), "BC5") == 0);
+    CHECK(std::strcmp(formatName(Format::BC5_SNORM), "BC5_SNORM") == 0);
+    CHECK(std::strcmp(formatName(Format::BC6H_UF16), "BC6H_UF16") == 0);
+    CHECK(std::strcmp(formatName(Format::BC6H_SF16), "BC6H_SF16") == 0);
+    CHECK(std::strcmp(formatName(Format::BC7), "BC7") == 0);
+    CHECK(std::strcmp(formatName(Format::BC7_SRGB), "BC7_SRGB") == 0);
+    CHECK(std::strcmp(formatName(Format::RGBA8), "RGBA8") == 0);
+    CHECK(std::strcmp(formatName(Format::RGBA8_SRGB), "RGBA8_SRGB") == 0);
+    CHECK(std::strcmp(formatName(Format::BGRA8), "BGRA8") == 0);
+    CHECK(std::strcmp(formatName(Format::BGRA8_SRGB), "BGRA8_SRGB") == 0);
+    CHECK(std::strcmp(formatName(Format::BGRX8), "BGRX8") == 0);
+    CHECK(std::strcmp(formatName(Format::BGRX8_SRGB), "BGRX8_SRGB") == 0);
+    CHECK(std::strcmp(formatName(Format::R8), "R8") == 0);
+    CHECK(std::strcmp(formatName(Format::RG8), "RG8") == 0);
+    CHECK(std::strcmp(formatName(Format::A8), "A8") == 0);
+    CHECK(std::strcmp(formatName(Format::RGBA16F), "RGBA16F") == 0);
+    // formatName(Invalid) is unspecified; only test rejection by layout/inspect
 }
 
 // ---------------------------------------------------------------------------
@@ -328,13 +332,13 @@ TEST(LevelTexture, InspectDimensionMismatchReturnsFalse)
 
 TEST(LevelTexture, InspectMipChainLengthMismatch)
 {
-    // Image claims 4x4 (1 mip for non-mipmapped) but provides 2 mips
-    std::vector<uint8_t> data0(64, 0xAA);
-    std::vector<uint8_t> data1(16, 0xBB);
-    Image img = MakeImage(1, 4, 4, Format::RGBA8,
-        {MakeMip(4, 4, data0.data(), 16, 64), MakeMip(2, 2, data1.data(), 8, 16)});
+    // 1x1 image cannot have any mips (chain stops at 1x1)
+    std::vector<uint8_t> data0(4, 0xAA);
+    std::vector<uint8_t> data1(4, 0xBB);
+    Image img = MakeImage(1, 1, 1, Format::RGBA8,
+        {MakeMip(1, 1, data0.data(), 4, 4), MakeMip(1, 1, data1.data(), 4, 4)});
     uint64_t bytes = 0, hash = 0;
-    // Single-mip image (4x4) shouldn't have a chain; this is a malformed chain
+    // 1x1 image with extra mip is invalid
     CHECK(!inspect(img, bytes, hash));
 }
 
@@ -359,8 +363,21 @@ TEST(LevelTexture, InspectShortSlicePitchReturnsFalse)
 TEST(LevelTexture, InspectPaddingIgnoredInHash)
 {
     // rowPitch > rowBytes: padding bytes must not affect hash
-    std::vector<uint8_t> data0(128, 0xAA); // 4 rows * 32 pitch = 128, but rowBytes=16
-    std::vector<uint8_t> data1(128, 0xBB); // different padding pattern
+    // Active bytes (first 16 of each row) are identical; only padding differs.
+    std::vector<uint8_t> data0(128);
+    std::vector<uint8_t> data1(128);
+    for (uint32_t row = 0; row < 4; ++row) {
+        // Active bytes: same pattern
+        for (uint32_t x = 0; x < 16; ++x) {
+            data0[row * 32 + x] = static_cast<uint8_t>(row * 16 + x);
+            data1[row * 32 + x] = static_cast<uint8_t>(row * 16 + x);
+        }
+        // Padding bytes: different patterns
+        for (uint32_t x = 16; x < 32; ++x) {
+            data0[row * 32 + x] = 0xAA;
+            data1[row * 32 + x] = 0xBB;
+        }
+    }
 
     Image img0 = MakeImage(1, 4, 4, Format::RGBA8, {MakeMip(4, 4, data0.data(), 32, 128)});
     Image img1 = MakeImage(1, 4, 4, Format::RGBA8, {MakeMip(4, 4, data1.data(), 32, 128)});
@@ -416,16 +433,17 @@ TEST(LevelTexture, InspectBcMipChainActiveBytesSum)
 
 TEST(LevelTexture, InspectOddTinyTailMips)
 {
-    // Non-power-of-two tail mips: 5x5 -> 2x2 blocks, 3x3 -> 1x1 block, 2x1 -> 1x1 block
+    // Non-power-of-two tail mips: 5x5 BC1 -> 2x2 blocks (16 bytes), then 1x1 block (8 bytes)
+    // Mip dimensions follow halving: 5x5 -> 2x2 -> 1x1
     std::vector<uint8_t> data0(32, 0xAA); // 5x5 BC1: 2x2 blocks = 4 blocks * 8 = 32
-    std::vector<uint8_t> data1(8, 0xBB);  // 3x3 BC1: 1x1 block = 8
-    std::vector<uint8_t> data2(8, 0xCC);  // 2x1 BC1: 1x1 block = 8
+    std::vector<uint8_t> data1(8, 0xBB);  // 2x2 BC1: 1x1 block = 8
+    std::vector<uint8_t> data2(8, 0xCC);  // 1x1 BC1: 1x1 block = 8
 
     Image img = MakeImage(1, 5, 5, Format::BC1,
         {
             MakeMip(5, 5, data0.data(), 16, 32),
-            MakeMip(3, 3, data1.data(), 8, 8),
-            MakeMip(2, 1, data2.data(), 8, 8),
+            MakeMip(2, 2, data1.data(), 8, 8),
+            MakeMip(1, 1, data2.data(), 8, 8),
         });
 
     uint64_t bytes = 0, hash = 0;
@@ -453,20 +471,30 @@ TEST(LevelTexture, InspectHashMatchesIndependentFnv1a64)
 
     uint64_t expectedHash = RefImageHash(img);
     CHECK_EQ(hash, expectedHash);
-    CHECK_NE(hash, kFnvOffsetBasis); // non-empty input
+    CHECK(hash != kFnvOffsetBasis); // non-empty input
 }
 
 TEST(LevelTexture, InspectHashOrderSensitivity)
 {
-    // Swap mip order: same data, different order -> different hash
-    std::vector<uint8_t> dataA(64, 0xAA);
-    std::vector<uint8_t> dataB(16, 0xBB);
+    // Two valid BC1 mip chains: 4x4 (8 active bytes) and 2x2 (8 active bytes).
+    // Swap only the two payload pointers between chains, keeping dimensions and pitches unchanged.
+    // Verify independent hash, same bytes, and unequal hash.
+    std::vector<uint8_t> payloadA(8, 0xAA);
+    std::vector<uint8_t> payloadB(8, 0xBB);
 
-    Image img1 = MakeImage(1, 4, 4, Format::RGBA8,
-        {MakeMip(4, 4, dataA.data(), 16, 64), MakeMip(2, 2, dataB.data(), 8, 16)});
+    // Chain 1: 4x4 mip with payloadA, then 2x2 mip with payloadB
+    Image img1 = MakeImage(1, 4, 4, Format::BC1,
+        {
+            MakeMip(4, 4, payloadA.data(), 8, 8),
+            MakeMip(2, 2, payloadB.data(), 8, 8),
+        });
 
-    Image img2 = MakeImage(1, 4, 4, Format::RGBA8,
-        {MakeMip(2, 2, dataB.data(), 8, 16), MakeMip(4, 4, dataA.data(), 16, 64)});
+    // Chain 2: 4x4 mip with payloadB, then 2x2 mip with payloadA (swapped payloads)
+    Image img2 = MakeImage(1, 4, 4, Format::BC1,
+        {
+            MakeMip(4, 4, payloadB.data(), 8, 8),
+            MakeMip(2, 2, payloadA.data(), 8, 8),
+        });
 
     uint64_t bytes1 = 0, hash1 = 0;
     uint64_t bytes2 = 0, hash2 = 0;
@@ -475,7 +503,42 @@ TEST(LevelTexture, InspectHashOrderSensitivity)
     CHECK(inspect(img2, bytes2, hash2));
 
     CHECK_EQ(bytes1, bytes2);
-    CHECK_NE(hash1, hash2); // order matters
+    CHECK_EQ(bytes1, 16u); // 8 + 8 active bytes total
+    CHECK(hash1 != hash2); // order matters -> different hash
+
+    // Verify against independent reference
+    CHECK_EQ(hash1, RefImageHash(img1));
+    CHECK_EQ(hash2, RefImageHash(img2));
+}
+
+TEST(LevelTexture, InspectBadDimensionOrderRejected)
+{
+    // Mip dimensions must follow halving sequence from image dimensions.
+    // Swapping mip order (2x2 then 4x4) is invalid and must be rejected.
+    std::vector<uint8_t> dataA(8, 0xAA);
+    std::vector<uint8_t> dataB(8, 0xBB);
+
+    Image imgBadOrder = MakeImage(1, 4, 4, Format::BC1,
+        {
+            MakeMip(2, 2, dataA.data(), 8, 8), // First mip is 2x2 but image is 4x4
+            MakeMip(4, 4, dataB.data(), 8, 8),
+        });
+
+    uint64_t bytes = 0, hash = 0;
+    CHECK(!inspect(imgBadOrder, bytes, hash));
+
+    // Also test: extra mip after 1x1 is rejected
+    std::vector<uint8_t> data0(8, 0x11);
+    std::vector<uint8_t> data1(8, 0x22);
+    std::vector<uint8_t> data2(8, 0x33);
+    Image imgExtraMip = MakeImage(1, 4, 4, Format::BC1,
+        {
+            MakeMip(4, 4, data0.data(), 8, 8),
+            MakeMip(2, 2, data1.data(), 8, 8),
+            MakeMip(1, 1, data2.data(), 8, 8),
+            MakeMip(1, 1, data2.data(), 8, 8), // Extra mip after 1x1
+        });
+    CHECK(!inspect(imgExtraMip, bytes, hash));
 }
 
 TEST(LevelTexture, InspectNullAndEmptyInputsHashToOffsetBasis)
@@ -530,7 +593,7 @@ TEST(LevelTexture, InspectSingleMipValidReturnsTrue)
     uint64_t bytes = 0, hash = 0;
     CHECK(inspect(img, bytes, hash));
     CHECK_EQ(bytes, 64u);
-    CHECK_NE(hash, kFnvOffsetBasis);
+    CHECK(hash != kFnvOffsetBasis);
 }
 
 TEST(LevelTexture, InspectMaxDimensionsValid)
@@ -574,7 +637,7 @@ TEST(LevelTexture, InspectAllFormatsAccepted)
         uint64_t bytes = 0, hash = 0;
         CHECK(inspect(img, bytes, hash));
         CHECK_EQ(bytes, static_cast<uint64_t>(rowBytes) * rows);
-        CHECK_NE(hash, kFnvOffsetBasis);
+        CHECK(hash != kFnvOffsetBasis);
     }
 }
 
