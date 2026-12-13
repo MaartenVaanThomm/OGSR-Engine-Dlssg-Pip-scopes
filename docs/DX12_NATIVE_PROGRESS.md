@@ -4,11 +4,11 @@
 
 ![Native Cordon delivery and follow-up checks by phase](renderer/native-progress.svg)
 
-**Next up · Phase N3** — Drive native geometry from the live actor camera and normal frame loop.
+**Next up · Phase N3** — Preserve visibility and LOD choices while removing translated R4 world work.
 
-N2 passed independent review. The first opaque family matched R4 byte for byte in both views at two replay frames. The native targets are offscreen and R4 still presents the game.
+The live pilot matched the reference route and all 52 sampled files. The actor camera drove 1,901 main frames and 250 scope views. Translated world passes still ran in the pilot.
 
-[Checkpoint](DX12_NATIVE_CHECKPOINT.md) · [Phase reviews](DX12_NATIVE_PLAN.md#phase-reviews) · [Delivery contract](DX12_NATIVE_PLAN.md#delivery-contract) · [Research handoff](renderer/HANDOFF.md) · [R4 reference](renderer/evidence/2026-12-13-n0-inputs.json) · [Route](renderer/evidence/2026-12-13-n0-route.json) · [Planning ranges](DX12_NATIVE_PLAN.md#planning-ranges) · [Repeatability](renderer/N0_CORDON.md#repeatability-at-b8377d682) · [Inventory](renderer/N0_CORDON.md#pass-and-service-inventory) · [N1 startup](renderer/N1_RESOURCES.md#startup-results) · [Memory](renderer/N1_RESOURCES.md#memory-results) · [Pipelines](renderer/N1_RESOURCES.md#pipeline-results) · [Lifetime](renderer/N1_RESOURCES.md#resize-and-shutdown) · [N1 review](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n1-phase-review) · [Architecture](renderer/NATIVE_ARCHITECTURE.md) · [N2 geometry](renderer/N2_GEOMETRY.md#loader-results) · [Native draws](renderer/N2_GEOMETRY.md#native-draw-results) · [Matched R4 comparison](renderer/N2_GEOMETRY.md#matched-r4-comparison) · [Fault controls](renderer/N2_GEOMETRY.md#submission-fault-controls) · [N2 review](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n2-phase-review)
+[Checkpoint](DX12_NATIVE_CHECKPOINT.md) · [Phase reviews](DX12_NATIVE_PLAN.md#phase-reviews) · [Delivery contract](DX12_NATIVE_PLAN.md#delivery-contract) · [Research handoff](renderer/HANDOFF.md) · [R4 reference](renderer/evidence/2026-12-13-n0-inputs.json) · [Route](renderer/evidence/2026-12-13-n0-route.json) · [Planning ranges](DX12_NATIVE_PLAN.md#planning-ranges) · [Repeatability](renderer/N0_CORDON.md#repeatability-at-b8377d682) · [Inventory](renderer/N0_CORDON.md#pass-and-service-inventory) · [N1 startup](renderer/N1_RESOURCES.md#startup-results) · [Memory](renderer/N1_RESOURCES.md#memory-results) · [Pipelines](renderer/N1_RESOURCES.md#pipeline-results) · [Lifetime](renderer/N1_RESOURCES.md#resize-and-shutdown) · [N1 review](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n1-phase-review) · [Architecture](renderer/NATIVE_ARCHITECTURE.md) · [N2 geometry](renderer/N2_GEOMETRY.md#loader-results) · [Native draws](renderer/N2_GEOMETRY.md#native-draw-results) · [Matched R4 comparison](renderer/N2_GEOMETRY.md#matched-r4-comparison) · [Fault controls](renderer/N2_GEOMETRY.md#submission-fault-controls) · [N2 review](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n2-phase-review) · [N3 camera](renderer/N3_LIVE_CAMERA.md#live-camera-results)
 
 ## How to read the chart
 
@@ -47,7 +47,7 @@ Prove that [real level data](DX12_NATIVE_PLAN.md#n2) reaches a native indexed dr
 
 Move through the [live scene](DX12_NATIVE_PLAN.md#n3) with the actual actor and normal engine loop.
 
-- [ ] Drive native draws from simulation, input and the live actor camera.
+- [x] Drive native draws from simulation, input and the live actor camera.
 - [ ] Preserve sector traversal, portal clipping, occlusion, LOD selection and worker synchronization.
 - [ ] Reconcile the ordered visible draw list with R4 through a turn and a sector transition.
 - [ ] Demonstrate moving geometry with the R4 scene import disabled. Archive the partial result.
