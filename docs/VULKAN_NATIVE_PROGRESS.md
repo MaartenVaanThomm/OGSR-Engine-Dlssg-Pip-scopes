@@ -6,9 +6,9 @@
 
 ![Native Vulkan Cordon delivery and follow-up checks by phase](renderer/vulkan/native-progress.svg)
 
-**Next up · Phase N1** — Await independent Gemini 4 Neon Medium review of all four N1 milestones.
+**Next up · Phase N2** — Paused before Vulkan startup selection pending compaction and owner approval.
 
-The integrated reader passed the CPU checks. Default R4 loaded the save, and four new pairs reproduced the frozen controls. Native Vulkan startup remains open.
+Gemini 4 Neon Medium accepted N1 at bc3968b43. Two packed maps passed device-free checks. R4 remains the default and reproduced both Cordon profiles.
 
 [Native handoff](VULKAN_NATIVE_HANDOFF.md) · [Checkpoints](VULKAN_NATIVE_CHECKPOINT.md) · [Phase reviews](VULKAN_REAL_LEVELS_PLAN.md#milestones-and-phase-reviews) · [Acceptance criteria](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) · [Research handoff](VULKAN_HANDOFF.md) · [Escape pass inventory](renderer/vulkan/SCENE.md) · [Known gaps](renderer/vulkan/AUDIT.md)
 
@@ -31,7 +31,7 @@ Established the [Cordon reference](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-suc
 
 ### N1 · Level data
 
-Separate [level decoding](VULKAN_REAL_LEVELS_PLAN.md#1-capture-the-cpu-inputs-before-r4-creates-resources) from GPU upload.
+Separate [level decoding](VULKAN_REAL_LEVELS_PLAN.md#1-capture-the-cpu-inputs-before-r4-creates-resources) from GPU upload. [Accepted phase review](renderer/vulkan/N1.md#independent-phase-review)
 
 - [x] Read packed Cordon assets through the engine filesystem without creating a graphics device. [Two loads and rejection control](renderer/vulkan/n1-inputs.json)
 - [x] Reconcile vertex formats, index ranges, alternate meshes and progressive LODs with R4. [Geometry and selection checks](renderer/vulkan/n1-geometry.json)

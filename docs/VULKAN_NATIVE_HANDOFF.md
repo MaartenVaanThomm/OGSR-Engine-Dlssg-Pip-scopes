@@ -21,7 +21,7 @@ git show origin/dx12-native-level:docs/DX12_NATIVE_CHECKPOINT.md
 
 Check for local edits and divergence. Preserve unrelated work. Read [CLAUDE.md](../CLAUDE.md), the last [Vulkan checkpoint](VULKAN_NATIVE_CHECKPOINT.md), the [plan](VULKAN_REAL_LEVELS_PLAN.md) and the [checklist](VULKAN_NATIVE_PROGRESS.md). Refresh the actual DX12 state on first start. The snapshot in the planning checkpoint will age.
 
-**DX12 N3 was accepted** at tested `ad9dcf4b0` and Vulkan N0 passed independent review at `b2e93b6bb`. Keep the accepted dependency pinned. Follow the last checkpoint for the current phase. The [N0 closure](VULKAN_NATIVE_CHECKPOINT.md#n0-phase-accepted) includes the N1.1 source map and restart instructions.
+**DX12 N3 was accepted** at tested `ad9dcf4b0` and Vulkan N0 passed independent review at `b2e93b6bb`. Keep the accepted dependency pinned. Follow the last checkpoint for the current phase. Gemini 4 Neon Medium accepted [N1](renderer/vulkan/N1.md#independent-phase-review) at `bc3968b43`. See the [N1 closure](VULKAN_NATIVE_CHECKPOINT.md#n1-phase-accepted) for the tested source pins, risks and N2.1 restart instructions. Pause for compaction and owner approval before N2.
 
 ## Shared renderer board
 
