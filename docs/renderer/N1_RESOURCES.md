@@ -145,3 +145,42 @@ The separate GPU test runs the cached Cordon vertex and pixel shaders on synthet
 The [pipeline test at 9f65727b0](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/9f65727b0/tools/renderer_research/native12/PIPELINE_TEST.md) passed 235 checks on the RTX 3090 with the D3D12 debug layer enabled. The six positive draws and both negative controls passed. No warning, error or message loss occurred. The printed cache size and hit count follow an explicit reset and one new insertion. Cache identity checks run before that reset.
 
 The first version at `8ece0992e` failed 48 checks, including cascading failures from assuming identical root signatures always have distinct addresses. Other invalid test inputs included an unaligned vertex offset, a missing POSITION semantic and incompatible shader registers. The revised test uses a distinct root signature and legal state changes. It also checks unpadded row length separately from padded readback pitch. Neither the engine cache nor the expected draw outputs changed to pass the test.
+
+## Resize and shutdown
+
+The [lifetime evidence](evidence/2026-12-13-n1-lifetime.json) covers the standalone D3D12 tests and separate game launches. Each process ran under its own T3 mutex lease. The installation digest still matched N0 after testing. All 160 C++ tests and 355 Python tests across the seven reference and startup suites passed.
+
+### Native D3D12
+
+On the RTX 3090, the [lifetime test at ac576c139](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/ac576c139/tools/renderer_research/native12/LIFETIME_TEST.md) passed 112 checks with the D3D12 debug layer. A hidden two-buffer swap chain ran at 320 × 200, 640 × 360 and 480 × 270. The test reused the engine's three-slot ring, storage probe and offscreen draw. It exercised the swap buffers with state transitions and made five normal presents at each size.
+
+In each size and once more before teardown, a test fence blocked the direct queue. At drain entry all three submission fences were incomplete. The CPU released the gate, waited for queue idle and checked all three serials, resource readbacks and pixel arrays. Repeating the drain counted nothing twice. All 27 submissions retired, with 15 presents and 12 gated submissions. The last signal and completed fence were both 39. There were no functional errors, warnings or discarded messages. The live-object report listed only the device, which reached zero references on release.
+
+The original test performed an extra present after drain and immediately resized. The debugger captured error 921 at the first resize, a back buffer released with work pending. Removing that extra present aligned the test with the game's drain-before-resize order. A subsequent run passed the functional checks but failed because it requested detail and expected a summary too. The final test requests and verifies both.
+
+At [5fa919011](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/5fa919011/tools/renderer_research/native12/RESOURCE_TEST.md) the resource tests retained device startup messages and rejected the removed-device fence sentinel. All 59 exhaustion, stale-handle and upload checks passed again on each of the RTX 3090 and WARP. Neither produced a debug warning or error. These are isolated correctness tests. The game still uses D3D11On12 services.
+
+### Game controls
+
+Release x64 `b9da3306e` passed the 256-sample stationary PiP smoke check on both default R4 and compatibility. Neither emitted native memory or pipeline evidence. The hybrid game completed this separate resize script with the regular clock. Use the stationary launch arguments with `-r5_native` and substitute `n1-resize.imr` for the replay name. The archived script used LF through the penultimate line and CRLF after `quit`.
+
+```text
+fixed_dt 0.01
+settle 3000
+wait 500
+marker before_reduce
+cmd vid_mode 1280x720
+cmd vid_restart
+wait 1200
+marker before_restore
+cmd vid_mode 2560x1440
+cmd vid_restart
+wait 1500
+marker restored
+wait 300
+quit
+```
+
+The normal hybrid run verified 684 presents, serials, descriptor tables and pixel arrays. Each restart logged the requested dimensions twice. Only the first draw after each reset started new uploads. The three resource lifetimes used nine uploads total and the pipeline survived both resets.
+
+**Hybrid debug qualification failed.** With `-dxdbg` the same script verified 477 pixel arrays and memory readbacks. Three ID 664 vertex-to-hull TEXCOORD linkage errors and 12,834 warnings reached the debug log with zero discarded messages. The standalone draw uses no hull stage. The D3D11 trace recorded the same stage mismatch. The process exited zero, emitted a diagnostic failure instead of an end marker and failed strict validation. No ID 527 or 921 appeared in this game run. Retain the failure when evaluating translated services and future shader permutations.

@@ -1,0 +1,227 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-13",
+  "revision": "b9da3306e36048ba9f106172ad7f2498194e30d1",
+  "exe_sha256": "b84451b2ac00b8f4b9bb74d84783f8f9f431161233994e71ef8c1c042528e472",
+  "build": "Release x64 VS 2022",
+  "profile": "cordon-ga-r4-taa-stock-1440-v1",
+  "content_sha256": "7abc9df4097de5913b9ce77086f4e9f0c4226b96d9eb7df14a3490d47dc50b72",
+  "native_world_claimed": false,
+  "runs": [
+    {
+      "tag": "finalr4",
+      "args": "-nodlssg  -immersion_replay immersion_replay\\r4_static.imr -start server(test/single/alife/load) client(localhost)",
+      "mode": "r4",
+      "exit": 0,
+      "log_sha256": "6bc7687b154a9b6c2a39b13e1dda2f68864d9cf60fd03d923dcd6c11faac4905",
+      "markers": [
+        "R5START requested=renderer_r4",
+        "R5START active=renderer_r4 d3d11 vendor=10de device=2204 size=2560x1440 feature=b100",
+        "R5AA taa=1390 other=0"
+      ],
+      "diagnostics": null,
+      "sampled_modules": [
+        "d3d11.dll",
+        "d3d12.dll",
+        "rtsshooks64.dll",
+        "nvspcap64.dll"
+      ],
+      "replay": "r4_static",
+      "bench_sha256": "cfe72df899bacd80df443b55719471b5115005ffc7b174c90aa8377b80902ded",
+      "counted": 400,
+      "qualified": 256
+    },
+    {
+      "tag": "finalcompat",
+      "args": "-nodlssg -r5 -immersion_replay immersion_replay\\r4_static.imr -start server(test/single/alife/load) client(localhost)",
+      "mode": "compat",
+      "exit": 0,
+      "log_sha256": "745cac906ce258241e4c21159048230f6ed65144d246bd5a2cf3b769c19e24fe",
+      "markers": [
+        "R5START requested=renderer_r5",
+        "R5START active=renderer_r5 d3d12 11on12 vendor=10de device=2204 size=2560x1440 feature=b100",
+        "R5RESIZE 2560 1440",
+        "R5PRESENT first d3d12",
+        "R5AA taa=1053 other=0",
+        "R5DEBUG enabled=0 errors=0 warnings=0",
+        "R5END retired=1081"
+      ],
+      "diagnostics": {
+        "enabled": false,
+        "errors": 0,
+        "warnings": 0
+      },
+      "sampled_modules": [
+        "d3d11.dll",
+        "d3d12.dll",
+        "d3d11on12.dll",
+        "rtsshooks64.dll",
+        "nvspcap64.dll"
+      ],
+      "replay": "r4_static",
+      "bench_sha256": "41fcae17f54e258d8d6510b33e238df8455ba8381f34eae9f3dce6043c541a8b",
+      "counted": 400,
+      "qualified": 256
+    },
+    {
+      "tag": "resize3",
+      "args": "-nodlssg -r5_native -immersion_replay immersion_replay\\n1-resize.imr -start server(test/single/alife/load) client(localhost)",
+      "mode": "native",
+      "exit": 0,
+      "log_sha256": "84601e0940a3119f9534d75227812ae3520b8126a33eb80e37c989e101c7d4dd",
+      "markers": [
+        "R5NATIVE requested=renderer_r5_native",
+        "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=r4 present=unwrap vendor=10de device=2204 size=2560x1440",
+        "R5NATIVE services=load,resources,world,ui,imgui",
+        "R5RESIZE 2560 1440",
+        "R5NATIVE first_present=1",
+        "R5RESIZE 1280 720",
+        "R5RESIZE 1280 720",
+        "R5RESIZE 2560 1440",
+        "R5RESIZE 2560 1440",
+        "R5AA taa=654 other=0",
+        "R5MEM uploads=9 verified=684 tables=684 epochs=3",
+        "R5PIPE draws=684 verified=684 psos=1 hits=1",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=684 retired=684"
+      ],
+      "diagnostics": {
+        "enabled": false,
+        "errors": 0,
+        "warnings": 0
+      },
+      "sampled_modules": [
+        "d3d11.dll",
+        "d3d12.dll",
+        "d3d11on12.dll",
+        "rtsshooks64.dll",
+        "nvspcap64.dll"
+      ],
+      "replay": "resize",
+      "script_sha256": "a1f46e552e154ec8a22648eccafa82d4bc860e300728a2a2e6e792740db2fea5",
+      "csv_sha256": "95a0819b5fb11cf79df0753b287c909cbb4eea65fc16cf0d4d0b52b8a6545f5c"
+    }
+  ],
+  "lifetime_test": {
+    "revision": "ac576c139a5eaba0d78338bccef151aba4fb0327",
+    "exe_sha256": "d3690580fffddd02f3bb6703eb373162b7a0a001e8c1e314b3f96fc0a8fa9372",
+    "debug_layer": true,
+    "result": {
+      "tag": "life-c",
+      "exit": 0,
+      "summary": [
+        "ADAPTER name=NVIDIA GeForce RTX 3090 hardware=1",
+        "DRAW psos=1 cache-hits=1",
+        "ERA 0 size=320x200",
+        "DRAIN phase=pre-gate ring-verified=3 probe-verified=3 draw-verified=3",
+        "PENDING era=resize-0 submitted-behind-gate=3 incomplete=3",
+        "DRAIN era=resize-0 gated-ok=1 ring-verified=3 probe-verified=3 draw-verified=3",
+        "DRAIN phase=repeat-idempotent ring-verified=0 probe-verified=0 draw-verified=0",
+        "COUNTS era=0 submitted=8 ring-verified=8 probe-verified=8 draw-verified=8 draws=8 uploads=6 tables=8 epochs=2 presented=5 occluded=0",
+        "RESIZE size=640x360 dims-ok=1",
+        "ERA 1 size=640x360",
+        "DRAIN phase=pre-gate ring-verified=3 probe-verified=3 draw-verified=3",
+        "PENDING era=resize-1 submitted-behind-gate=3 incomplete=3",
+        "DRAIN era=resize-1 gated-ok=1 ring-verified=3 probe-verified=3 draw-verified=3",
+        "DRAIN phase=repeat-idempotent ring-verified=0 probe-verified=0 draw-verified=0",
+        "COUNTS era=1 submitted=16 ring-verified=16 probe-verified=16 draw-verified=16 draws=16 uploads=12 tables=16 epochs=4 presented=10 occluded=0",
+        "RESIZE size=480x270 dims-ok=1",
+        "ERA 2 size=480x270",
+        "DRAIN phase=pre-gate ring-verified=3 probe-verified=3 draw-verified=3",
+        "PENDING era=pre-shutdown submitted-behind-gate=3 incomplete=3",
+        "DRAIN era=pre-shutdown gated-ok=1 ring-verified=3 probe-verified=3 draw-verified=3",
+        "DRAIN phase=repeat-idempotent ring-verified=0 probe-verified=0 draw-verified=0",
+        "COUNTS era=2 submitted=24 ring-verified=24 probe-verified=24 draw-verified=24 draws=24 uploads=18 tables=24 epochs=6 presented=15 occluded=0",
+        "DRAIN phase=pre-gate ring-verified=0 probe-verified=0 draw-verified=0",
+        "PENDING era=shutdown submitted-behind-gate=3 incomplete=3",
+        "DRAIN era=shutdown gated-ok=1 ring-verified=3 probe-verified=3 draw-verified=3",
+        "DRAIN phase=repeat-idempotent ring-verified=0 probe-verified=0 draw-verified=0",
+        "INFO errors=0 warnings=0 infos=0 discarded=0",
+        "LIVE summary: Using ID3D12DebugDevice2::ReportLiveDeviceObjects with D3D12_RLDO_DETAIL will help drill into object lifetimes.",
+        "",
+        "LIVE device: Live ID3D12Device at <address>, Refcount: 3",
+        "SHUTDOWN submitted=27 ring-verified=27 probe-verified=27 tables=27 draw-verified=27 draws=27 uploads=21 epochs=7 last-signal=39 final-completed=39 presented=15 occluded=0",
+        "RESULT checks=112 fails=0"
+      ],
+      "stdout_sha256": "8b31de4c2772de26abe1215a2a4abf3e7f5e5ce85a1c1f976db9dee8eda567b5",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "debug_errors": 0,
+      "debug_warnings": 0
+    },
+    "prior_rejection": {
+      "revision": "b9da3306e36048ba9f106172ad7f2498194e30d1",
+      "stage": "ResizeBuffers",
+      "id": 921,
+      "exception": "0x0000087d",
+      "reason": "Test presented again after the gated drain. Removed that extra present."
+    }
+  },
+  "resource_test": {
+    "revision": "5fa9190119c26e93f658aaabc3d029000b6a8d32",
+    "exe_sha256": "01fa38dbc5fb8a9b3ad425cef200f6c2303ab46f6d84a9a15462f6bc1e8e9edc",
+    "debug_layer": true,
+    "results": [
+      {
+        "tag": "res-final",
+        "exit": 0,
+        "summary": [
+          "ADAPTER name=NVIDIA GeForce RTX 3090 hardware=1",
+          "RESULT checks=59 fails=0",
+          "COUNTS uploads=20 verified=1 tables=3 epochs=4"
+        ],
+        "stdout_sha256": "c42914520a92a1fc712810eda8f34c65d9b14994441ebd007a619925784ef1e5",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "debug_errors": 0,
+        "debug_warnings": 0
+      },
+      {
+        "tag": "warp-final",
+        "exit": 0,
+        "summary": [
+          "ADAPTER name=Microsoft Basic Render Driver hardware=0",
+          "RESULT checks=59 fails=0",
+          "COUNTS uploads=20 verified=1 tables=3 epochs=4"
+        ],
+        "stdout_sha256": "892829da2451c3a02e8da35aca50ddee8f00e88d80e1c95f732dbc8104153ef2",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "debug_errors": 0,
+        "debug_warnings": 0
+      }
+    ]
+  },
+  "hybrid_debug_resize": {
+    "tag": "resizedbg2",
+    "sha256": "280eea366a5417517878378910785cc70b52f133dd6972ca9815004e17cf0ccd",
+    "exe_sha256": "b84451b2ac00b8f4b9bb74d84783f8f9f431161233994e71ef8c1c042528e472",
+    "exit": 0,
+    "markers": [
+      "R5NATIVE requested=renderer_r5_native",
+      "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=r4 present=unwrap vendor=10de device=2204 size=2560x1440",
+      "R5NATIVE services=load,resources,world,ui,imgui",
+      "R5RESIZE 2560 1440",
+      "R5NATIVE first_present=1",
+      "R5RESIZE 1280 720",
+      "R5RESIZE 1280 720",
+      "R5RESIZE 2560 1440",
+      "R5RESIZE 2560 1440",
+      "immersion_replay: done frames=354",
+      "R5AA taa=447 other=0",
+      "R5MEM uploads=9 verified=477 tables=477 epochs=3",
+      "R5PIPE draws=477 verified=477 psos=1 hits=1",
+      "R5NATIVE error=diagnostics hr=0x80004005 errors=3 warnings=12834 discarded=0"
+    ],
+    "d3d12": {
+      "severity=2 id=1328": 1596,
+      "severity=2 id=820": 5419,
+      "severity=2 id=680": 58,
+      "severity=2 id=821": 5299,
+      "severity=2 id=679": 13,
+      "severity=2 id=695": 449,
+      "severity=1 id=664": 3
+    },
+    "d3d11_linkage": {
+      "ID3D11DeviceContext::DrawIndexed: Vertex Shader - Hull Shader": 4567
+    },
+    "startup_check": "fail"
+  }
+}
