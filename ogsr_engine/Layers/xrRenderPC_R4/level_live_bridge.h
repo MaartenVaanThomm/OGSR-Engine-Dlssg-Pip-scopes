@@ -23,9 +23,22 @@
 // counted per view and skipped, so no draw and no batch is appended. Every
 // committed view gains one LEVELTREE line after LEVELLOD (even when empty);
 // the view is validated with level_foliage::validate just before dispatch.
-// LEVELIVE and LEVELLOD formats and all actual R4 submissions are unchanged.
+// N4 M4 atmosphere: with the exact -level_atmosphere switch on top of the
+// -level_foliage pairing (and therefore -level_surface, -level_materials and
+// an existing native live or R4 live_control mode), every committed view is
+// filled from the actual live environment descriptor
+// (*g_pGamePersistent->Environment().CurrentEnv: sky_color fog_near
+// fog_color fog_far sun_color sun_dir ambient), validated with
+// level_atmosphere::validate and marked lit. A null descriptor or an invalid
+// sample fails the view closed (LEVELIVE error, no submission, never a
+// fabricated default and never a clamped value); the LEVELSKY row of an
+// accepted view confirms the real environment ranges on the first game run.
+// Each accepted view logs one LEVELSKY row right after its LEVELTREE row.
+// LEVELIVE, LEVELLOD and LEVELTREE formats, all actual R4 submissions and the
+// unlit view bytes are unchanged.
 // Authors: Grok 4.7 (Cursor); surface additions by GLM 5.3 Flash (Z.ai);
-// foliage additions by GLM 5.3 Flash (Z.ai)
+// foliage additions by GLM 5.3 Flash (Z.ai); atmosphere additions by
+// Qwen4 35B-A3B UD-Q6_K_XL (Modal, T3 Code)
 
 #include <cstdint>
 #include <cstdio>
@@ -37,10 +50,12 @@
 #include <vector>
 #include <shellapi.h>
 
+#include "../../Include/level_atmosphere.h"
 #include "../../Include/level_live.h"
 #include "../../Include/level_surface.h"
 #include "../../Include/level_foliage.h"
 #include "../../xrGame/ImmersionReplay.h"
+#include "../../xr_3da/IGame_Persistent.h"
 #include "../xrRenderDX10/r5_level_draw.h"
 #include "r4_level_diagnostic.h"
 
@@ -81,6 +96,8 @@ struct State {
     bool surfaceActive = false;    // latched per view while collecting
     bool foliageRequested = false; // valid -level_foliage pairing parsed
     bool foliageActive = false;    // latched per view while collecting
+    bool atmosphereRequested = false; // valid -level_atmosphere pairing parsed
+    bool atmosphereActive = false;    // latched per view while collecting
     std::unordered_map<const void*, Binding> visuals;
 };
 
@@ -117,11 +134,13 @@ inline void initOnce() {
     bool sawSurface = false;
     bool sawMaterials = false;
     bool sawFoliage = false;
+    bool sawAtmosphere = false;
     bool dirError = false;
     bool framesError = false;
     bool modeError = false;
     bool surfaceError = false;
     bool foliageError = false;
+    bool atmosphereError = false;
     std::wstring directory;
     std::wstring framesText;
 
@@ -152,6 +171,12 @@ inline void initOnce() {
                 break;
             }
             sawFoliage = true;
+        } else if (std::wcscmp(argv[i], L"-level_atmosphere") == 0) {
+            if (sawAtmosphere) {
+                atmosphereError = true;
+                break;
+            }
+            sawAtmosphere = true;
         } else if (std::wcscmp(argv[i], L"-level_materials") == 0) {
             sawMaterials = true;
         } else if (std::wcscmp(argv[i], L"-level_live_dir") == 0) {
@@ -192,6 +217,10 @@ inline void initOnce() {
         fail("invalid_level_foliage_switch");
         return;
     }
+    if (atmosphereError) {
+        fail("invalid_level_atmosphere_switch");
+        return;
+    }
     if (sawSurface && !sawMaterials) {
         fail("level_surface_requires_level_materials");
         return;
@@ -202,6 +231,18 @@ inline void initOnce() {
     }
     if (sawFoliage && !sawSurface) {
         fail("level_foliage_requires_surface");
+        return;
+    }
+    // N4 M4: -level_atmosphere requires the exact -level_foliage pairing (and
+    // therefore -level_surface, -level_materials and an existing mode through
+    // the checks above); a bare atmosphere request fails loudly, never falls
+    // back silently.
+    if (sawAtmosphere && !sawFoliage) {
+        fail("level_atmosphere_requires_foliage");
+        return;
+    }
+    if (sawAtmosphere && !sawSurface) {
+        fail("level_atmosphere_requires_surface");
         return;
     }
     if (!live && !control) {
@@ -247,6 +288,7 @@ inline void initOnce() {
     s.enabled = true;
     s.surfaceRequested = sawSurface;
     s.foliageRequested = sawFoliage;
+    s.atmosphereRequested = sawAtmosphere;
 }
 
 inline bool enabled() {
@@ -649,6 +691,38 @@ inline std::string formatTreeLine(uint32_t dev, bool pip, uint32_t zeroTriangles
     return line;
 }
 
+// LEVELSKY <dev> <pip|main> <17 uint32 lowercase hex8 words in
+// sky[3] fogNear fog[3] fogFar sun[3] direction[3] ambient[3] order, pad
+// fields excluded>, one row per accepted -level_atmosphere view, logged right
+// after that view's LEVELTREE row. Each word is the float's IEEE bit pattern
+// printed as %08x, the big-endian bit string the observer decodes with
+// struct.unpack(">f", bytes.fromhex(word)). The values are the actual
+// validated environment sample, never a fabricated default.
+inline std::string formatSkyLine(uint32_t dev, bool pip, const level_view::Atmosphere& atmosphere) {
+    const float* words[17] = {
+        &atmosphere.sky[0], &atmosphere.sky[1], &atmosphere.sky[2],
+        &atmosphere.fogNear,
+        &atmosphere.fog[0], &atmosphere.fog[1], &atmosphere.fog[2],
+        &atmosphere.fogFar,
+        &atmosphere.sun[0], &atmosphere.sun[1], &atmosphere.sun[2],
+        &atmosphere.direction[0], &atmosphere.direction[1], &atmosphere.direction[2],
+        &atmosphere.ambient[0], &atmosphere.ambient[1], &atmosphere.ambient[2],
+    };
+    std::string line = "LEVELSKY ";
+    level_live::appendU32(line, dev);
+    line.push_back(' ');
+    line += pip ? "pip" : "main";
+    for (const float* word : words) {
+        uint32_t bits = 0;
+        std::memcpy(&bits, word, sizeof(bits));
+        char hex[9];
+        std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(bits));
+        line.push_back(' ');
+        line += hex;
+    }
+    return line;
+}
+
 inline void beginGBuffer() {
     initOnce();
     State& s = state();
@@ -661,6 +735,7 @@ inline void beginGBuffer() {
     s.open = false;
     s.surfaceActive = false;
     s.foliageActive = false;
+    s.atmosphereActive = false;
     if (!s.enabled || s.failed) return;
     if (s.surfaceRequested && !level_surface::instance().ready) {
         fail("level_surface_not_ready");
@@ -672,6 +747,7 @@ inline void beginGBuffer() {
     }
     s.surfaceActive = s.surfaceRequested;
     s.foliageActive = s.foliageRequested;
+    s.atmosphereActive = s.atmosphereRequested;
     s.open = true;
     s.collecting = true;
 }
@@ -769,6 +845,48 @@ inline void commit(
     s.trees.clear();
     view.foliage = s.foliageActive;
 
+    // N4 M4: fill the lit atmosphere from the actual live environment
+    // descriptor, never a fabricated default. CurrentEnv is a
+    // CEnvDescriptorMixer (fog_near/fog_far); sky_color, fog_color, sun_color,
+    // sun_dir and ambient come from its CEnvDescriptor base. direction is the
+    // incoming actual sun_dir, copied as is; nothing is clamped or rescaled,
+    // so the LEVELSKY row confirms the real environment ranges on the first
+    // game run. Any null pointer or invalid sample fails the view closed
+    // before submission and before any log row.
+    if (s.atmosphereActive) {
+        if (!g_pGamePersistent || !g_pGamePersistent->Environment().CurrentEnv) {
+            fail("null_environment");
+            return;
+        }
+        const CEnvDescriptorMixer& env = *g_pGamePersistent->Environment().CurrentEnv;
+        level_view::Atmosphere& atm = view.atmosphere;
+        atm.sky[0] = env.sky_color.x;
+        atm.sky[1] = env.sky_color.y;
+        atm.sky[2] = env.sky_color.z;
+        atm.fogNear = env.fog_near;
+        atm.fog[0] = env.fog_color.x;
+        atm.fog[1] = env.fog_color.y;
+        atm.fog[2] = env.fog_color.z;
+        atm.fogFar = env.fog_far;
+        atm.sun[0] = env.sun_color.x;
+        atm.sun[1] = env.sun_color.y;
+        atm.sun[2] = env.sun_color.z;
+        atm.direction[0] = env.sun_dir.x;
+        atm.direction[1] = env.sun_dir.y;
+        atm.direction[2] = env.sun_dir.z;
+        atm.ambient[0] = env.ambient.x;
+        atm.ambient[1] = env.ambient.y;
+        atm.ambient[2] = env.ambient.z;
+        // The pads keep their zero initialization from the value-initialized
+        // view; the LEVELSKY row excludes them.
+        std::string atmosphereError;
+        if (!level_atmosphere::validate(atm, atmosphereError)) {
+            fail(atmosphereError.empty() ? "atmosphere_validation_failed" : atmosphereError.c_str());
+            return;
+        }
+        view.lit = true;
+    }
+
     const bool sampled = level_live::containsFrame(s.frames, s.frameCount, play);
     if (sampled) {
         std::wstring directory;
@@ -807,6 +925,8 @@ inline void commit(
     Msg("%s", lodLine.c_str());
     if (s.foliageActive)
         Msg("%s", formatTreeLine(view.frame, view.pip, s.zeroTriangles, view.trees).c_str());
+    if (s.atmosphereActive)
+        Msg("%s", formatSkyLine(view.frame, view.pip, view.atmosphere).c_str());
 }
 
 inline void fillBinding(const void* key, level_live::Candidate& candidate) {
