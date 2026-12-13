@@ -1,0 +1,28 @@
+{
+  "changed": 202801,
+  "bounds": [
+    640,
+    10,
+    1269,
+    366
+  ],
+  "repeat_exact": true,
+  "mean_absolute_rgb_120": 0.875378953904595,
+  "mean_absolute_rgb_0": 44.74677508705287,
+  "cross_api": {
+    "-r4": {
+      "reference": "54b10c95194338d197854bf75c9825d2f651b8aa12bd25d85f5b4604444bd9a3",
+      "pixels": 84571,
+      "channels": 235529,
+      "max": 175,
+      "mean": 2.1088967556423612
+    },
+    "-r5": {
+      "reference": "603ed770b57f9e2a2ed5d06882365462e39fcefe6869359d60d7c2702d6f3080",
+      "pixels": 84569,
+      "channels": 235527,
+      "max": 175,
+      "mean": 2.1088962131076388
+    }
+  }
+}

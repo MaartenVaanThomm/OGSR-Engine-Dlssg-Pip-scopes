@@ -6,7 +6,7 @@
 
 ![Vulkan milestone chart](renderer/vulkan/progress.svg)
 
-**Next up · Dual-view readback** — Compare the native yard with both archived Direct3D paths. Game-level parity remains open.
+**Next up · Presentation measurements** — Compare paired yard launches and recheck hardware coverage. Exact Direct3D parity and GA rendering remain open.
 
 The frozen terrain draw matched all five outputs byte for byte on the cold, warm and historical captures. Three skip controls detected the missing draw. The shader uses ordered arithmetic and an empirical mip correction specific to the tested RTX 3090 driver. This is detached replay only.
 
@@ -76,7 +76,7 @@ Render one complete scene through renderer_r5_vk.
 
 - [x] Select the smallest complete scene and inventory missing passes.
 - [x] Implement opt-in startup, acquire, present, resize, owned-window focus loss and recovery, retirement and shutdown.
-- [ ] Launch OGSR and render the complete scene with main and PiP on Vulkan.
+- [x] Launch OGSR and render the complete procedural yard (VK-023) with main and PiP on Vulkan.
 - [ ] Run paired game measurements and a bounded presentation and frame-generation feasibility test. Report unsupported features and hardware gaps.
 
 ### 5 · Decision
