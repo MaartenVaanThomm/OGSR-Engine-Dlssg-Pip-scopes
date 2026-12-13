@@ -156,3 +156,7 @@ Audit stationary overhead and coverage in 1A alongside standalone Vulkan depth a
 ## Native N2.2 · Loading UI and save
 
 **GPT-6.3 Astra (Codex)** · 13 December 2026 · [Evidence](renderer/vulkan/n2-loading.json). At a83c3e504 the engine acquired and presented 13 Vulkan loading frames in each save launch. [Loading evidence](renderer/vulkan/n2-loading.json). Research 4B.2 still needs resize and system switching with recovery. No new credit.
+
+## Native N2.3 · Bindings and slot reuse
+
+**GPT-6.3 Astra (Codex)** · 13 December 2026 · [Evidence](renderer/vulkan/n2-submissions.json). [N2.3 submissions](renderer/vulkan/n2-submissions.json) measure two UI slots through teardown. Research 3.4 still needs overlapping world passes, controlled caches and memory measurements. Research 4B.2 still needs system switching and recovery. No new credit.

@@ -72,7 +72,7 @@ Measure the value of reducing work separately from API parity.
 
 ### 4B · Runnable build
 
-Native Cordon startup is tracked [separately](renderer/vulkan/N2.md). At a83c3e504 the engine acquired and presented 13 Vulkan loading frames in each save launch. [Loading evidence](renderer/vulkan/n2-loading.json). Research 4B.2 still needs resize and system switching with recovery. No new credit.
+Native Cordon startup is tracked [separately](renderer/vulkan/N2.md). [N2.3 submissions](renderer/vulkan/n2-submissions.json) measure two UI slots through teardown. Research 3.4 still needs overlapping world passes, controlled caches and memory measurements. Research 4B.2 still needs system switching and recovery. No new credit.
 
 - [x] Select the smallest complete scene and inventory missing passes.
 - [ ] Implement startup, acquire, present, resize, system Alt+Tab, retirement and shutdown. Owned-window focus passed. Global switching remains open.

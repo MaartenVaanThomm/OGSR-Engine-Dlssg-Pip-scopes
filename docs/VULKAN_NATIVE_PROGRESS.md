@@ -6,9 +6,9 @@
 
 ![Native Vulkan Cordon delivery and follow-up checks by phase](renderer/vulkan/native-progress.svg)
 
-**Next up · Phase N2** — Verify bindings and overlapping submissions
+**Next up · Phase N2** — Check lifetime failures, resize, close and relaunch
 
-Two Vulkan save launches presented the loading UI and text and reached Cordon level_Load before spawn.
+Shader reflection rejected seven incompatible layouts. Three validated loading runs each reused two slots across 13 frames.
 
 [Native handoff](VULKAN_NATIVE_HANDOFF.md) · [Checkpoints](VULKAN_NATIVE_CHECKPOINT.md) · [Phase reviews](VULKAN_REAL_LEVELS_PLAN.md#milestones-and-phase-reviews) · [Acceptance criteria](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) · [Research handoff](VULKAN_HANDOFF.md) · [Escape pass inventory](renderer/vulkan/SCENE.md) · [Known gaps](renderer/vulkan/AUDIT.md)
 
@@ -44,7 +44,7 @@ Run the [ordinary game startup](VULKAN_REAL_LEVELS_PLAN.md#2-bring-vulkan-throug
 
 - [x] Select the Vulkan renderer before device creation. Keep R4 as the default and report startup failures explicitly. [Device selection](renderer/vulkan/n2-startup.json)
 - [x] Present the loading screen, text and UI through Vulkan and reach the normal level load callback. [Loading UI and save](renderer/vulkan/n2-loading.json)
-- [ ] Validate shader bindings, persistent buffers, per-frame descriptors and uploads with overlapping submissions.
+- [x] Validate shader bindings, persistent buffers, per-frame descriptors and uploads with overlapping submissions. [Bindings and slot reuse](renderer/vulkan/n2-submissions.json)
 - [ ] Test stale handles, early reuse, resize, shutdown and relaunch with Vulkan validation enabled.
 
 ### N3 · Live geometry

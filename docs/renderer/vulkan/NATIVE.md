@@ -60,3 +60,5 @@ For each phase add a linked chapter with the ownership changes, invariants, evid
 **N2.1 · Device selection.** At 071634eb3 the engine selected Vulkan before device creation. Missing and conflicting requests failed explicitly. The default R4 smoke passed. [Engineering notes](N2.md) · [Measured evidence](n2-startup.json)
 
 **N2.2 · Loading UI and save.** Two Vulkan save launches presented the loading UI and text and reached Cordon level_Load before spawn. [Engineering notes](N2.md) · [Measured evidence](n2-loading.json)
+
+**N2.3 · Bindings and slot reuse.** Shader reflection rejected seven incompatible layouts. Three validated loading runs each reused two slots across 13 frames. [Engineering notes](N2.md) · [Measured evidence](n2-submissions.json)

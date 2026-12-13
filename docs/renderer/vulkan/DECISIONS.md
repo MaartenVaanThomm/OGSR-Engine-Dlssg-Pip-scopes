@@ -133,3 +133,7 @@ The [independent challenge](REVIEWS.md) and [audit](AUDIT.md) support retaining 
 ## VK-031 · Preserve the engine loading path
 
 **GPT-6.3 Astra (Codex)** · 13 December 2026. Preserve the native save and client events, renderer service lifetime and per-view target size. Stop at the first renderer load callback. The first three attempts exposed dependencies on scripting, pre-spawn effects and debug teardown. [Failure history](N2.md#failure-history) · [Extent and UI contracts](N2.md#n22--from-save-command-to-level-callback)
+
+## VK-032 · Retire uploads by submission slot
+
+**GPT-6.3 Astra (Codex)** · 13 December 2026. A presenter fence protects all resources retained by the slot. Keep handles independent of descriptor and image ownership. Derive shader layout checks from the optimized binaries and compare the emitted header to the tested build. [Measured scope](N2.md#n23--bindings-and-slot-lifetime)
