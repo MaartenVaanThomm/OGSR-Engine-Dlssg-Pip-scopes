@@ -2,7 +2,7 @@
 
 // r5_native_arena.h — per-frame upload arena and descriptor tables ("r5 native").
 //
-// Standalone header-only unit (owner: worker A). No PCH, no engine
+// Standalone header-only unit. No PCH, no engine
 // includes — only the Windows SDK, WRL and the C++ standard library.
 // C++20, NOMINMAX, namespace r5::native. Single render thread; no GPU
 // work is performed here and no exceptions escape.
@@ -14,13 +14,17 @@
 // shader-visible CBV_SRV_UAV descriptor heap are kept; the cursors
 // rewind on begin() and never wrap within a frame.
 //
-// Failure model: exact-fit allocations succeed; exhaustion reports
+// Failure model: exact-fit allocations succeed; exhaustion (including
+// any nonzero table count beyond the remaining range) reports
 // E_OUTOFMEMORY; invalid arguments report E_INVALIDARG; wrong-state
 // use reports E_UNEXPECTED; begin() while the sealed fence is still
-// unretired reports DXGI_ERROR_WAS_STILL_DRAWING. Failed calls never
-// advance the cursors and never write the out parameter. Device
-// removal surfaces as the failing init() HRESULT and the caller must
-// reset() the arena afterwards.
+// unretired reports DXGI_ERROR_WAS_STILL_DRAWING and begin(UINT64_MAX)
+// reports DXGI_ERROR_DEVICE_REMOVED; seal() rejects 0, UINT64_MAX, or
+// any fence not strictly above both the completed value kept at
+// begin() and the previous seal. Failed calls never advance the
+// cursors and never write the out parameter. init() rejects re-init
+// while live. Device removal surfaces as the failing init() HRESULT
+// and the caller must reset() the arena afterwards.
 //
 // The object itself carries no onboard storage (only handles plus a
 // few scalars), so a ring may hold FrameArena instances directly.
@@ -82,6 +86,7 @@ public:
         , descriptorUsed_(other.descriptorUsed_)
         , stride_(other.stride_)
         , sealedFence_(other.sealedFence_)
+        , completedAtBegin_(other.completedAtBegin_)
         , initialized_(other.initialized_)
         , open_(other.open_)
         , hasSealed_(other.hasSealed_)
@@ -94,6 +99,7 @@ public:
         other.descriptorUsed_ = 0;
         other.stride_ = 0;
         other.sealedFence_ = 0;
+        other.completedAtBegin_ = 0;
         other.initialized_ = false;
         other.open_ = false;
         other.hasSealed_ = false;
@@ -114,6 +120,7 @@ public:
             descriptorUsed_ = other.descriptorUsed_;
             stride_ = other.stride_;
             sealedFence_ = other.sealedFence_;
+            completedAtBegin_ = other.completedAtBegin_;
             initialized_ = other.initialized_;
             open_ = other.open_;
             hasSealed_ = other.hasSealed_;
@@ -125,6 +132,7 @@ public:
             other.descriptorUsed_ = 0;
             other.stride_ = 0;
             other.sealedFence_ = 0;
+            other.completedAtBegin_ = 0;
             other.initialized_ = false;
             other.open_ = false;
             other.hasSealed_ = false;
@@ -132,14 +140,16 @@ public:
         return *this;
     }
 
-    // Creates (or recreates) the persistent UPLOAD buffer of
-    // `uploadBytes` and the shader-visible heap of `descriptorCount`
-    // descriptors. Closed afterwards: call begin() before allocating.
+    // Creates the persistent UPLOAD buffer of `uploadBytes` and the
+    // shader-visible heap of `descriptorCount` descriptors. Closed
+    // afterwards: call begin() before allocating. Rejects re-init while
+    // live; reset() first after the GPU is idle.
     HRESULT init(ID3D12Device* device, UINT64 uploadBytes, UINT descriptorCount)
     {
+        if (initialized_)
+            return E_UNEXPECTED;
         if (device == nullptr || uploadBytes == 0 || descriptorCount == 0)
             return E_INVALIDARG;
-        reset();
 
         D3D12_HEAP_PROPERTIES heapProps{};
         heapProps.Type = D3D12_HEAP_TYPE_UPLOAD;
@@ -162,7 +172,8 @@ public:
             return hr; // Includes device-removed failures; nothing to undo yet.
 
         void* mapped = nullptr;
-        hr = upload_->Map(0, nullptr, &mapped);
+        const D3D12_RANGE emptyRead{ 0, 0 };
+        hr = upload_->Map(0, &emptyRead, &mapped);
         if (FAILED(hr))
         {
             upload_.Reset();
@@ -194,18 +205,22 @@ public:
     }
 
     // Closed -> open. `completed` is the verified retired fence value;
-    // reports DXGI_ERROR_WAS_STILL_DRAWING while the sealed fence is
-    // still unretired. Double begin reports E_UNEXPECTED.
+    // UINT64_MAX reports DXGI_ERROR_DEVICE_REMOVED. Reports
+    // DXGI_ERROR_WAS_STILL_DRAWING while the sealed fence is still
+    // unretired. Double begin reports E_UNEXPECTED.
     HRESULT begin(UINT64 completed)
     {
         if (!initialized_)
             return E_UNEXPECTED;
+        if (completed == UINT64_MAX)
+            return DXGI_ERROR_DEVICE_REMOVED;
         if (open_)
             return E_UNEXPECTED;
         if (hasSealed_ && completed < sealedFence_)
             return DXGI_ERROR_WAS_STILL_DRAWING;
         cursor_ = 0;
         descriptorUsed_ = 0;
+        completedAtBegin_ = completed;
         open_ = true;
         return S_OK;
     }
@@ -252,12 +267,13 @@ public:
         return S_OK;
     }
 
-    // Carves `count` shader-visible CBV_SRV_UAV descriptors.
+    // Carves `count` shader-visible CBV_SRV_UAV descriptors. Any
+    // nonzero count beyond the remaining range is E_OUTOFMEMORY.
     HRESULT table(UINT count, Table& out)
     {
         if (!initialized_ || !open_)
             return E_UNEXPECTED;
-        if (count == 0 || count > descriptorTotal_)
+        if (count == 0)
             return E_INVALIDARG;
         if (count > descriptorTotal_ - descriptorUsed_)
             return E_OUTOFMEMORY;
@@ -273,15 +289,18 @@ public:
         return S_OK;
     }
 
-    // Open -> closed. `fence` must be positive and must not move
-    // backwards from the previous seal.
+    // Open -> closed. `fence` must be positive, not the UINT64_MAX
+    // sentinel, and strictly greater than both the completed value kept
+    // at begin() and the previous seal.
     HRESULT seal(UINT64 fence)
     {
         if (!initialized_ || !open_)
             return E_UNEXPECTED;
-        if (fence == 0)
+        if (fence == 0 || fence == UINT64_MAX)
             return E_INVALIDARG;
-        if (hasSealed_ && fence < sealedFence_)
+        if (fence <= completedAtBegin_)
+            return E_INVALIDARG;
+        if (hasSealed_ && fence <= sealedFence_)
             return E_INVALIDARG;
         sealedFence_ = fence;
         hasSealed_ = true;
@@ -304,6 +323,7 @@ public:
         descriptorUsed_ = 0;
         stride_ = 0;
         sealedFence_ = 0;
+        completedAtBegin_ = 0;
         initialized_ = false;
         open_ = false;
         hasSealed_ = false;
@@ -322,6 +342,7 @@ private:
     UINT descriptorUsed_ = 0;
     UINT stride_ = 0;
     UINT64 sealedFence_ = 0;
+    UINT64 completedAtBegin_ = 0;
     bool initialized_ = false;
     bool open_ = false;
     bool hasSealed_ = false;
