@@ -66,3 +66,20 @@ py -3.11 -B tools/renderer_research/startup/startup.py --log $log --mode live --
 ```
 
 The first validator rejected legitimate image, buffer and present records. A later mutation also exposed a nested capture group that read the present count twice. The corrected validator rejects a real log with 2,425 presents and one retirement. All 48 tests pass. Each real log rejected seven separate mutations covering residual buffers, incomplete fences, missing load, retirement mismatch, stale-handle proof, repeated generation and arena overflow. The debug run reported zero errors and 3,944 warnings. Strict startup validation with `--debug` still fails. Both sessions restored all four desktop settings.
+
+## Window results
+
+[Resize and window evidence](evidence/2026-12-13-n5-window.json) · Same Release x64 build `5364e539e`. Use the [fixtures and PowerShell 7 helper](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/57c2d99fa/tools/renderer_research/level_life/fixtures). Launch the long window script in each configuration. The helper follows only the fresh process log, checks ownership of the game window, calls `ShowWindowAsync`, confirms the iconic state, holds it for 420 ms and restores in a finally block. Require the four observed states false, true, true, false. Record the process exit independently. The final normal and debug-layer runs both completed the probe between the minimize and before-restore markers.
+
+| Run | 2560×1440 views | 1280×720 views | Restored 2560×1440 views | Post-restore movement | Retired |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Normal | 784 | 2,913 | 2,536 | 1.5672 m | 6,263 |
+| Debug layer | 195 | 656 | 447 | 1.3853 m | 1,328 |
+
+The startup pair precedes level load at generation zero. The two in-level restarts each produced two calls to `ResizeSwapChainBuffers` (see `ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:491,810,874–892`). Keep all four records. Each shows a completed drain, zero live targets and unchanged geometry, textures, heaps and generation. Both runs reported three probe epochs, nine uploads, 30 blank presents and zero imports. Every frame retired, the game exited with code zero, and desktop state matched before and after each run.
+
+The shorter debug run is **inconclusive**. Its resize consumed the interval between two commands. Both markers landed at frame 28. The helper failed and wrote no successful window receipt. The final script increased the waits from 1.5 / 2 / 1.4 seconds to 8 / 4 / 8 seconds. Keep the same state and ordering assertions. A successful process exit by itself cannot establish a window transition.
+
+The final debug layer reported zero errors and 2,561 warnings (1,300 ID 695, 1,196 ID 1328, 61 ID 820, four ID 680). These are the same categories seen during N3. The translated services remain active. Strict `--debug` validation fails and stays open for N8. This test covers a windowed minimize and restore on one desktop. It provides no evidence for exclusive fullscreen, desktop Alt+Tab, device removal or adapter migration.
+
+For each log the lifecycle validator rejected seven independent changes to the unload count, completed value, load marker, retirement count, retained texture count, target count and resize width. Run the independent startup checker with the measured exit code as in the reload procedure.
