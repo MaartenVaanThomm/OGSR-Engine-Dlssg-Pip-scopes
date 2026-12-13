@@ -55,6 +55,28 @@ class CAI_Crow : public CEntity
 public:
     void OnHitEndPlaying(CBlend* B);
 
+private:
+    // -immersion_reference (N0 reproducible R4 reference): every crow Random draw below (goal
+    // directions, goal/sound timers, animation and sound picks) comes from the shared generator,
+    // so run-to-run stream positions differ and the 744/156-index shadow pairs of crow.ogf come
+    // and go. In reference mode each crow instead draws from two stable per-crow streams seeded
+    // from its network ID mixed with immersion_sim::Seed, with a plain call counter:
+    //   sim stream - net_Spawn goal/idle-time setup and shedule_Update goal/timer updates;
+    //   fx stream  - animation and sound picks (reachable from the render thread).
+    // Splitting sim from fx keeps render-thread picks from shifting the simulation stream.
+    // Without the reference flag nothing here runs and every draw uses ::Random as before.
+    u32 m_crow_ref_sim_seed{};
+    u32 m_crow_ref_sim_calls{};
+    u32 m_crow_ref_fx_seed{};
+    u32 m_crow_ref_fx_calls{};
+    void crow_ref_seed(u16 id);
+    u32 crow_ref_draw(u32& calls, u32 seed);
+    int crow_ref_randI(u32& calls, u32 seed, int mn, int mx);
+    float crow_ref_randF(u32& calls, u32 seed);
+    float crow_ref_randF(u32& calls, u32 seed, float mn, float mx);
+    const MotionID& crow_anim_pick(SAnim& anims);
+    ref_sound& crow_sound_pick(SSound& sounds);
+
 protected:
     struct SCrowAnimations
     {
