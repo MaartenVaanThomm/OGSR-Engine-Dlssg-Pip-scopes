@@ -1,5 +1,13 @@
 # PiP scope optimization report
 
+Report and validation update by OpenAI GPT-6.3 Astra · 13 December 2026
+
+## Current status
+
+The renderer work met its fixed-camera cost target. The subsequent [expanded validation](EXPANDED_TEST_PLAN.md) used a separate phase numbering scheme and measured total frame time with all seven switches Off and On. The [Phase 8 report](PHASE8_RESULTS.md) covers 161 timing cases and 21 video cases. The median FPS gain across 98 PiP cases was 16.4%. The 56% figure below measures the reduction in incremental PiP cost on the original save.
+
+**Visual acceptance remains open.** Start with the [exceptions](PHASE8_RESULTS.md#visual-findings) and [human checklist](EXPANDED_TEST_PLAN.md#human-acceptance). The local dashboard is `V:/OGSR-issue10/phase8/representative.html`. The [harness guide](../../tools/immersion_test/README.md#representative-phase-8-runs) covers reproduction and verification. The [checkpoint](CHECKPOINT.md) records implementation decisions, interruptions and recovery.
+
 The test measures the extra frame time for the second view while aimed. The target is a 30% reduction from 3.39 ms to at most 2.37 ms, with unchanged visuals. The [comparison](../SCOPE_OPTIMIZATION_RESULTS.md) contains frame rates, CPU and GPU zones, individual settings and paired screenshots. Visual acceptance is still open.
 
 ## Phase 4 result, December 12
@@ -117,11 +125,11 @@ The user chose the save, high-effort brainstorm, Z.ai for GLM, Sonnet during the
 
 Recorded usage snapshots are account totals. At phase 0 launch Mistral was at 28% monthly, Claude at 8% of five hours and 43% weekly, Z.ai at 0%. At phase 2 launch OpenAI was at 39% weekly, Gemini at 58% weekly and Z.ai at 1% in both windows. Muse exhausted its allocation before the upgrade. Per-task quota charges are unverified and cannot be inferred from those snapshots.
 
-## Visual acceptance and remaining coverage
+## Original visual acceptance checklist
 
 1. Compare the paired on-segment screenshots in the results. Look at the rim, glass, vegetation, local shadows and distant geometry. NPC and weather changes can differ between launches.
 2. Launch the deployed optimized build from its bin directory with `Start-Process .\xrEngine.exe -ArgumentList '-start server(test/single/alife/load) client(localhost)' -WorkingDirectory $PWD`. Keep PiP on. In the console run `cfg_load pip_opt_off`, then `cfg_load pip_opt_on` and let the view settle. The runner generates both files. They change only the seven optimization switches. Repeat with just the suspect option disabled. Record the setting, scope, zoom and screenshot for any difference. Finish with `cfg_load pip_opt_on`.
 3. Check aim transitions, idle sway, rapid turns, recoil, reload, tracers, grass in wind, rain puddles and sun shadow transitions. Check a lens becoming visible mid-aim for a one-frame edge stretch. Check night-vision blur for sharpness and thermal output for missing data.
 4. Repeat with PSO, SUSAT and Specter-type lenses, at reduced scope resolution and near screen edges. Verify fallback with upscaling, scissoring disabled, legacy scopes and the optimization disabled. Include [test plan](../SCOPE_TEST_PLAN.md) rows 1, 4, 5 and 6. A visible regression blocks default-on acceptance for the responsible option.
 
-The stationary save cannot establish savings while moving. Next coverage is scripted equipment and zoom changes, alternating movement around the test point and SWR. The [research round](RESEARCH_ROUND_PLAN.md) follows visual acceptance and needs a separate model decision. No additional quality trade-offs are enabled.
+The [pilot](PHASE7_PILOT.md) found that walking can cause the paired views to diverge. Moving performance and SWR remain unverified. The [research round](RESEARCH_ROUND_PLAN.md) follows visual acceptance and needs a separate model decision. No additional quality trade-offs are enabled.

@@ -444,6 +444,36 @@ Test-Case 'pair: missing or differing save fails before any launch or dry run' {
     Check 'no save in A and none named' ((Invoke-Pair $q).Error -match 'No save found in install A' -and -not (Test-Path $q.Log))
 }
 
+Test-Case 'replay: timing-only failure restores legacy bytes after staging all switches' {
+    $f = New-ReplayFixture -Matching -ScenarioLines @('cmd pip_bench replay','quit')
+    $cfg = Join-Path $f.Install '_appdata_\user_ogsr.ltx'
+    $original = [Text.Encoding]::Latin1.GetBytes("name $([char]233)`nr_3dss_pip_opt_skip_dead 1`nr_3dss_pip_opt_skip_dead 1")
+    [IO.File]::WriteAllBytes($cfg, $original)
+    $res = Invoke-Captured { & $replayScript -Install $f.Install -Exe $f.Exe -Scenario $f.Scenario -Label A -OutDir $f.Out -RepoRoot $f.Repo -TimingOnly -OptimizationMode Off }
+    Check 'stub exit detected without capture' ($res.Error -match 'Replay did not produce a CSV: game exited') $res.Error
+    Check 'exact profile restored' (([IO.File]::ReadAllBytes($cfg) -join ',') -eq ($original -join ','))
+    $staged = Get-Content (Join-Path $f.Out 'A\staged.ltx') -Encoding Latin1
+    Check 'seven distinct settings, all off' (@($staged -match '^r_3dss_pip_opt_\w+ 0$' | Sort-Object -Unique).Count -eq 7 -and $staged.Count -eq 8)
+    Check 'legacy text preserved' ($staged[0] -ceq "name $([char]233)")
+    $meta = Get-Content (Join-Path $f.Out 'A\meta.json') -Raw | ConvertFrom-Json
+    Check 'no ffmpeg' ($meta.timing_only -and -not $meta.ffmpeg_command)
+}
+
+Test-Case 'pair: reverse timing order preserves modes, refuses unrelated differences' {
+    $p = New-PairFixture -Matching
+    foreach ($side in $p.A,$p.B) { Set-Content (Join-Path $side.Install '_appdata_\user_ogsr.ltx') 'same' }
+    $options = @{TimingOnly=$true; OptimizationPair=$true; ReverseOrder=$true}
+    $res = Invoke-Pair $p $options
+    Check 'reverse pair completed' (-not $res.Error) $res.Error
+    $log = @(Get-Content $p.Log)
+    Check 'B on first' ($log[0] -match '-Label B' -and $log[0] -match '-OptimizationMode:? On' -and $log[0] -match '-TimingOnly') $log[0]
+    Check 'A off second' ($log[1] -match '-Label A' -and $log[1] -match '-OptimizationMode:? Off') $log[1]
+    Check 'timing analyzer always compares A to B' ($log[2] -match 'timing.py"? .*\\A .*\\B --out')
+    $p.Out += '_new'
+    Add-Content (Join-Path $p.B.Install '_appdata_\user_ogsr.ltx') 'different'
+    Check 'profile mismatch rejected' ((Invoke-Pair $p $options).Error -match 'Profiles differ')
+}
+
 # ===== summary ===================================================================================================
 Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
 Write-Host "`n$($script:passed) checks passed, $($script:failed.Count) failed"

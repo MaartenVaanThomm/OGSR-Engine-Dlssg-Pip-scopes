@@ -22,6 +22,7 @@ void RegisterCommands();
 void OnFrame();
 void OnLevelUnload(CLevel& level);
 bool FlashFrame();
+bool CaptureRoute();
 void OnPresentedFrame();
 
 // True while the leading cmd lines run (the only place "pip_bench replay" is accepted).

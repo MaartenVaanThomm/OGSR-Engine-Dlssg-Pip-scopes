@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include <d3d11_1.h>
 #include "../../xrGame/ImmersionReplay.h"
 #include "r4.h"
 #include "../xrRender/fbasicvisual.h"
@@ -1091,6 +1092,27 @@ void CRender::End()
             // Clear the actual present surface after scene, HUD and editor rendering.
             HW.m_dlssgBridge.BeforeBackbufferWrite();
             RCache.ClearRT(Target->get_base_rt(), Fcolor{1.f, 1.f, 1.f, 1.f});
+        }
+        else if (ImmersionReplay::CaptureRoute())
+        {
+            // 8-pixel cells, low bit first. Complement detects partial reads after desktop capture.
+            ID3D11DeviceContext1* context{};
+            if (SUCCEEDED(HW.get_context(CHW::IMM_CTX_ID)->QueryInterface(IID_PPV_ARGS(&context))))
+            {
+                HW.m_dlssgBridge.BeforeBackbufferWrite();
+                const unsigned tick = ImmersionReplay::PlayFrameIndex();
+                const unsigned code = tick | ((~tick & 0xffffu) << 16);
+                D3D11_RECT cells[32];
+                UINT count = 0;
+                for (LONG bit = 0; bit < 32; ++bit)
+                    if ((code >> bit) & 1u)
+                        cells[count++] = {8 * bit, 0, 8 * bit + 8, 8};
+                const D3D11_RECT strip{0, 0, 256, 8};
+                const float black[]{0, 0, 0, 1}, white[]{1, 1, 1, 1};
+                context->ClearView(Target->get_base_rt(), black, &strip, 1);
+                context->ClearView(Target->get_base_rt(), white, cells, count);
+                context->Release();
+            }
         }
 
         if (psDeviceFlags.test(rsVSync))

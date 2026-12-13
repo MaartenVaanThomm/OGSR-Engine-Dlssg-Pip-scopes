@@ -2,7 +2,40 @@
 
 Author — OpenAI GPT-6.3 Astra
 
-Status — proposed, pending completion of issue #10. No tests have been run for this plan. Replay and paired benchmark work is already on this branch. Once the harness is ready, compare its [documented capabilities](../../tools/immersion_test/README.md) with the requirements below. Reuse its fixtures, launch and cleanup logic, input playback, capture, assertions and reporting wherever available. Add only missing capabilities. The names below describe data and behavior, without assuming an API.
+Status — issue #10 integrated through `d023920df`. The [Phase 8 automated sample](PHASE8_RESULTS.md) is complete. Walking repeatability, visual acceptance and inconclusive timing cases remain open. Obtain operator confirmation before launching the game.
+
+## Eight-phase testing roadmap
+
+Seven of eight phases are complete. These numbers track expanded testing separately from the earlier renderer optimization phases.
+
+| Phase | Scope | Status |
+|---|---|---|
+| 1 | Audit the issue #10 harness and identify integration gaps | Complete |
+| 2 | Automate configuration, recovery and capture-free timing | Complete |
+| 3 | Implement scope inventory discovery and runtime instrumentation | Complete |
+| 4 | Discover the live GA inventory and qualify the stationary A/B pair | Complete |
+| 5 | Automate inventory setup, god mode, teleportation and environmental fixtures | Complete |
+| 6 | Automate movement and video analysis, then validate visual regression detection with injected defects | Complete for the calibration harness. Walking and recording gaps remain open |
+| 7 | Run the pilot, measure repeatability, set thresholds and estimate full coverage time and storage | Complete as a pilot. Stationary timing passed. Visual evidence requires review |
+| 8 | Validate representative cases, investigate regressions and complete human acceptance | [Automated sample complete](PHASE8_RESULTS.md). Visual exceptions, noisy timing tails and human acceptance remain open. |
+
+Phase 4 found [20 referenced detachable IDs, three built-ins and one unreferenced section](GA_SCOPE_CANDIDATES.md). Phase 5 verified one source per available ID (14 PiP, nine controls) and seven paired scene setups on one map. The orphan lacks a host and visual. These are setup checks only. Phase 6 sampled all seven scenes on video and verified a calibration sweep, traverse, variable FOV and interrupted transitions. Phase 7 found that walking and indoor NPCs can break repeatability even with full video. Phase 8 starts with stationary sweeps, resumable batches and the [storage preflight](PHASE7_PILOT.md#matrix-sizing). Resolve dynamic content, missing ticks, mask tracking and the unconfirmed shadow crossing before visual sign-off.
+
+After each major phase, update this table and record a [checkpoint](CHECKPOINT.md). The operator waived further compaction for this run.
+
+## Original integration findings
+
+Use the [existing harness](../../tools/immersion_test/README.md#moving-scope-benchmarks) as the execution layer. Keep the [replay contract](../../tools/immersion_test/CONTRACT.md) compatible with its current scenarios. Implement the following in order, with offline fixtures before live qualification.
+
+| Area | Reuse from #10 | Work still needed |
+|---|---|---|
+| Launch and recovery | Separate installs, strict loose-file checks, shared save hash, config backup and restore, timeout and dry run | Stage all seven switches inside the backup lifetime, archive effective values, check profile and save hashes after exit, test interruption recovery. Preserve the original GA install. |
+| Timing | Replay segments, real frame times and PiP pass counters in the benchmark CSV | Add capture-free replay and CSV-only reporting. Alternate A/B launch order without changing label meanings. Reject missing segments and incomplete pairs. Keep the existing stationary bench as a separate control. |
+| Fixtures | Save loading, leading setup commands, settling, markers and input playback | Enumerate resolved content, build a coverage ledger and verify runtime identity, environment and pose. Require explicit readiness before counting frames. Treat level transitions as new setup boundaries. |
+| Video | Flash sync, flick, walk and zoom cycles, flat-lens checks, flagged strips, paired videos and suite index | Qualify alignment with A/A repeats. Add tracked lens and edge regions, scene correspondence, temporal checks and synthetic defect cases. Keep full-frame evidence for review. |
+| Suite | Single-pair validation and per-run metadata | Generate stable case IDs, hashes, repeat schedules, resume checks, coverage gaps and per-case timing verdicts. |
+
+**Movement qualification.** In [#10's live validation](../../tools/immersion_test/README.md#live-validation-on-2026-12-12), two walk runs of the same reference exceeded the brightness threshold in 431 of 600 pairs. Fixed input steps leave physics and zoom on the game clock. Record world pose, view direction, zoom and segment time at each sample. Establish tolerances on reference repeats before testing the candidate. Match within the same segment and transition state, then check pose and visible landmarks. Mark unmatched intervals invalid and report their extent. Keep independent checks for missing PiP passes and flat frames even when correspondence fails. If walking remains unstable, qualify stationary camera sweeps first and keep walking coverage open.
 
 ## What a release must demonstrate
 
@@ -28,7 +61,18 @@ Pin executable and content hashes, renderer options, driver, hardware, save, rou
 
 Generate a manifest from the resolved configuration for each supported installation. Include built-in, detachable, variable and fixed zoom, alternate sights, and content overrides. Enumerate valid host and optic combinations, then verify actual runtime identity, active render path, zoom steps and lens geometry. Cross-check runtime discoveries against the manifest. Record non-PiP sights as negative controls. Flag missing, newly discovered, unavailable and duplicate entries separately. A failed spawn or fallback sight cannot count as coverage.
 
-Run every distinct scope in every core location. Exercise every valid host pairing in the calibration scene, including combinations sharing assets. Expand any pairing that changes lens placement, shaders, eye relief or FOV to the full matrix. Deduplicate only proven identical configuration aliases and publish the mapping. Keep GA and SWR inventories and results separate once the SWR fixture exists. Report uncovered installations explicitly.
+### Phase 8 selection
+
+Use the 1,836-case manifest as an inventory. The estimated 350 GiB covers compressed copies and traces for an exhaustive run. It is a projection. Keep existing evidence on V: and reuse matching sealed runs.
+
+- **Telemetry and timing** — cover all 23 available identities on one host each in all seven scenes (161 cases). Check setup and PiP state in both modes. Keep the nine negative controls. Use capture-free runs for timing. Report inconclusive intervals separately.
+- **Video** — start with 21 cases within those 161. Compare all 14 PiP identities and the Eotech control in calibration, then the original PSO pair in the six other scenes. Reuse valid reference captures. Compare Off/Off and Off/On. Retain the pilot movement findings and investigate unresolved transitions, tracking and scene differences.
+- **Escalation** — add targeted recordings for reproducible anomalies, distinct host geometry or rendering paths, and previously confirmed defects. Review flagged clips and a sample of clean clips. Report missing frames or uncertain masks as gaps. Timing alone cannot establish visual correctness.
+- **Reporting** — list the other 1,675 host combinations as outside the planned sample unless selected for follow-up. Keep visual and timing coverage separate. Never infer a pass for an untested alias.
+
+The current scope_matrix.py run command records video for every requested case. Use it only for selected recordings. Use the capture-free fixture runner for the rest. Keep the original manifest and sealed results intact.
+
+Keep GA and SWR inventories and results separate once the SWR fixture exists. Report uncovered installations explicitly.
 
 ### Prepare the test session
 
@@ -77,7 +121,7 @@ For every scope × core location run Hold, Sweep and Traverse at native or minim
 6. **Control false positives.** Measure reference-to-reference variation per fixture and region. Pin dynamic content where possible. Use separate dynamic checks for vegetation, haze and moving actors. Document any exclusions and show excluded pixels in overlays. Never mask the whole boundary or silently discard divergent runs.
 7. **Validate the analyzer.** Introduce known defects into copies of reference clips, including a one-frame blackout, shifted reticle, clipped edge, missing object, duplicated frame and delayed transition. Verify detection and localization, then check clean repeats for false alarms. Freeze thresholds before evaluating candidates. Keep subjective cases for human review.
 
-For each flagged event produce synchronized reference and candidate clips with a short lead-in and tail, a difference heatmap, lens overlay, frame-step images and a link to the raw data. Include a small random sample of passing clips for human review. Keep full paired video for the current review cycle and preserve failures and approved references by build hash. Estimate storage from the pilot before scheduling the full matrix.
+For each flagged event produce synchronized reference and candidate clips with a short lead-in and tail, a difference heatmap, lens overlay, frame-step images and a link to the raw data. Include a small random sample of passing clips for human review. Keep full paired video for the current review cycle and preserve failures and approved references by build hash. Check available space on V: before each capture batch.
 
 ## Performance and regression gates
 
@@ -102,9 +146,11 @@ Block release sign-off on failed, missing, invalid or unresolved required cases.
 
 1. **Integrate and qualify.** Inspect harness version and branch, identify missing hooks, test backup and restoration on success, abort and crash, then reproduce the original stationary case. Confirm script-controlled settings, save loading, movement, capture synchronization and profiler exports. Use isolated writable profiles and preserve original saves.
 2. **Pilot.** Include a fixed optic, a variable optic, an unusual lens shape and a non-PiP control across calibration, vegetation and interior scenes. Validate the analyzer, repeatability, runtime, disk usage and cleanup. Publish projected matrix size and duration before the full run.
-3. **Expand.** Generate the complete inventory and case list. Split into resumable batches with one GPU workload at a time. A smoke run covers the original case, one moving case per render path and prior failures. PR runs add affected scopes and locations. Scheduled batches cover the full matrix. A release requires complete results for the same candidate and content hashes.
+3. **Expand.** Generate the complete inventory and case list. Split into resumable batches with one GPU workload at a time. A smoke run covers the original case, one moving case per render path and prior failures. PR runs add affected scopes and locations. Scheduled batches follow the Phase 8 selection above. A release requires complete results for the same candidate and content hashes.
 4. **Deliver.** Provide one command or launcher per suite, a dry-run inventory, a resume option and single-case replay. Save an immutable manifest, structured results, logs, traces and a browsable report with paired clips, frame-time plots, coverage gaps and exact reproduction commands. Include harness revision, seeds and effective configuration in every case ID or its manifest.
 
 ### Human acceptance
 
-Once implemented, the operator selects the installation and candidate, frees the GPU and starts the release suite. The harness prepares both modes, launches the game, loads fixtures, drives movement, records evidence and restores the original profile even after interruption. The operator checks the coverage summary, reviews flagged clips and sampled passes, then replays any uncertain case live with the same route and mode presets. Record the verdict against the build and case ID. Confirm the game exited and the configuration was restored. Exact commands depend on issue #10 and will be added after integration.
+1. Follow the [representative runner instructions](../../tools/immersion_test/README.md#representative-phase-8-runs). Confirm the approved build, test installations, GPU availability and the absence of another queue. Use the shared lock inside the fixture runner. The harness stages both profiles, loads fixtures, drives the replay and collects timing without recording during measurement.
+2. Refresh the [review snapshot](../../tools/immersion_test/README.md#review-snapshot). Check coverage, individual frame-time intervals, missing ticks and weak tracking. Compare the two baseline recordings before attributing a difference to the optimized build. Review the flagged intervals and clean samples. Use the original color recordings for detail.
+3. Reproduce uncertain cases in a fresh directory using the linked commands. Record the build hash, case, tick range and verdict. Leave missing or ambiguous evidence open. Confirm all game and capture processes exited and both profiles and saves match the manifest. After forced termination, check for a leftover backup before resuming.

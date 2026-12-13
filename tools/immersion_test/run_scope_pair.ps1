@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  One command: run a replay scenario on two builds (labels A, then B) and write the comparison.
+  One command: run a replay scenario on two builds (default order A, then B) and write the comparison.
 
 .DESCRIPTION
   Each build needs its own game install with that build's gamedata (docs/PR_TESTING.md rule 4), so
@@ -11,6 +11,10 @@
   folders, install check of both installs: -StrictInstall fails here, otherwise warns). Then it runs
   run_replay.ps1 with -Label A, then -Label B (B is not started if A fails) into <OutDir>\A and
   <OutDir>\B, then `python -I analyze.py <OutDir>\A <OutDir>\B --out <OutDir>\comparison`.
+
+  -ReverseOrder starts B first. Failure of the first side stops the pair.
+  -OptimizationPair stages A off and B on with strict install checks and identical binaries.
+  -TimingOnly skips capture and runs timing.py on the benchmark and motion CSVs.
 
   Both builds load the same save: -Save <name> (default: the newest .sav of install A). It must exist
   as <Install>\_appdata_\savedgames\<name>.sav in both installs with identical SHA256, else the pair
@@ -37,6 +41,10 @@ param(
     [ValidatePattern('^[A-Za-z0-9_. -]*$')][string]$Save,
     [Parameter(Mandatory)][string]$OutDir,
     [switch]$StrictInstall,
+    [switch]$ScopeInventory,
+    [switch]$OptimizationPair,
+    [switch]$TimingOnly,
+    [switch]$ReverseOrder,
     # Passed through to run_replay.ps1.
     [int]$Fps = 60,
     [int]$TimeoutSec = 120,
@@ -90,7 +98,7 @@ $comparison = Join-Path $OutDir 'comparison'
 foreach ($p in (Join-Path $OutDir 'A'), (Join-Path $OutDir 'B'), $comparison) { if (Test-Path -LiteralPath $p) { throw "Output already exists: $p" } }
 foreach ($side in @(@{n = 'A'; i = $ia; r = $ra}, @{n = 'B'; i = $ib; r = $rb})) {
     Write-Host "Install check $($side.n): $($side.i) vs $($side.r)"
-    [void](Test-OgsrInstallFiles -Install $side.i -RepoRoot $side.r -StrictInstall:$StrictInstall)
+    [void](Test-OgsrInstallFiles -Install $side.i -RepoRoot $side.r -StrictInstall:($StrictInstall -or $OptimizationPair))
 }
 
 $common = @{Scenario = $scn; OutDir = $OutDir; Save = $Save; Fps = $Fps; TimeoutSec = $TimeoutSec; ExtraArgs = $ExtraArgs; StrictInstall = $StrictInstall}
@@ -98,20 +106,45 @@ $runs = @(
     @{Label = 'A'; Install = $ia; Exe = $ea; RepoRoot = $ra},
     @{Label = 'B'; Install = $ib; Exe = $eb; RepoRoot = $rb}
 )
+if ($ScopeInventory) { $common.ScopeInventory = $true }
+if ($OptimizationPair) {
+    . (Join-Path $PSScriptRoot 'ScopeProfile.ps1')
+    if ((Get-FileHash -LiteralPath $ea).Hash -ne (Get-FileHash -LiteralPath $eb).Hash) { throw 'OptimizationPair requires identical executables' }
+    $profiles = foreach ($r in $runs) {
+        Get-ScopeProfile (Join-Path $r.Install '_appdata_\user_ogsr.ltx') Off
+        $r.Options = @{OptimizationMode = if ($r.Label -eq 'A') { 'Off' } else { 'On' } }
+    }
+    if ($profiles[0] -cne $profiles[1]) { throw 'Profiles differ outside optimization switches' }
+    $common.StrictInstall = $true
+}
+if ($TimingOnly) {
+    $common.TimingOnly = $true
+    $analyze = Join-Path $PSScriptRoot 'timing.py'
+}
+if ($ReverseOrder) { [array]::Reverse($runs) }
+Write-Host "Launch order: $($runs.Label -join ', ')"
 Write-Host "Plan: scenario $scn -> $OutDir\A, $OutDir\B, then $Python -I $analyze $OutDir\A $OutDir\B --out $comparison"
 
 if (-not $PSCmdlet.ShouldProcess($OutDir, 'Run the scenario on both builds and compare')) {
     # show each replay's own plan (the child honours -WhatIf and writes nothing)
-    foreach ($r in $runs) { & $replay @common -Install $r.Install -Exe $r.Exe -Label $r.Label -RepoRoot $r.RepoRoot -WhatIf }
+    foreach ($r in $runs) {
+        $options = $r.Options ?? @{}
+        & $replay @common @options -Install $r.Install -Exe $r.Exe -Label $r.Label -RepoRoot $r.RepoRoot -WhatIf
+    }
     return
 }
 
-# --- run A, then B, then the comparison -------------------------------------------------------------------------------
+# --- run both sides, then the comparison -------------------------------------------------------------------------------
 foreach ($r in $runs) {
     Write-Host "`n== Replay $($r.Label): $($r.Install)" -ForegroundColor Cyan
-    & $replay @common -Install $r.Install -Exe $r.Exe -Label $r.Label -RepoRoot $r.RepoRoot
+    $options = $r.Options ?? @{}
+    & $replay @common @options -Install $r.Install -Exe $r.Exe -Label $r.Label -RepoRoot $r.RepoRoot
 }
 Write-Host "`n== Compare" -ForegroundColor Cyan
+if ($ScopeInventory) {
+    & $Python -I (Join-Path $PSScriptRoot 'scope_inventory.py') (Join-Path $OutDir 'A') --compare (Join-Path $OutDir 'B')
+    if ($LASTEXITCODE -ne 0) { throw 'Scope fixtures differ' }
+}
 & $Python -I $analyze (Join-Path $OutDir 'A') (Join-Path $OutDir 'B') --out $comparison
-if ($LASTEXITCODE -ne 0) { throw "analyze.py exited with code $LASTEXITCODE" }
+if ($LASTEXITCODE -ne 0) { throw "$analyze exited with code $LASTEXITCODE" }
 Write-Host "Comparison: $comparison"
