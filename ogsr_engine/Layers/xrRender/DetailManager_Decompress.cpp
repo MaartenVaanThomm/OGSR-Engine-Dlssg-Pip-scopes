@@ -2,6 +2,9 @@
 
 #include "DetailManager.h"
 #include "../xrCDB/cl_intersect.h"
+#include "../../xrGame/ImmersionReplay.h"
+#include "../../Include/immersion_sim_clock.h"
+#include "detail_reference_rng.h"
 
 
 //--------------------------------------------------- Decompression
@@ -75,6 +78,19 @@ void CDetailManager::cache_Decompress(Slot* S)
 
     DetailSlot& DS = QueryDB(D.sx, D.sz);
 
+    // Reference mode (opt-in -immersion_reference): this runs on a worker thread whose
+    // CRandom is seeded from random_device, so per-slot grass would differ run to run.
+    // Reseed a thread-local generator from the slot coordinates instead. The generator
+    // is constructed only inside the reference branch, so the default path builds no
+    // generator, draws no entropy and keeps using the shared stream exactly as before.
+    CRandom* rng = &Random;
+    if (ImmersionReplay::ReferenceActive())
+    {
+        thread_local CRandom deterministic;
+        deterministic.seed(detail_ref_rng::slot_seed(D.sx, D.sz, immersion_sim::Seed));
+        rng = &deterministic;
+    }
+
     // Select polygons
     Fvector bC, bD;
     D.vis.box.get_CD(bC, bD);
@@ -113,8 +129,8 @@ void CDetailManager::cache_Decompress(Slot* S)
         for (u32 x = 0; x <= d_size; x++)
         {
             // shift
-            const u32 shift_x = Random.randI(16);
-            const u32 shift_z = Random.randI(16);
+            const u32 shift_x = rng->randI(16);
+            const u32 shift_z = rng->randI(16);
 
             // Iterpolate and dither palette
             selected.clear();
@@ -136,7 +152,7 @@ void CDetailManager::cache_Decompress(Slot* S)
             if (selected.size() == 1)
                 index = selected[0];
             else
-                index = selected[Random.randI(selected.size())];
+                index = selected[rng->randI(selected.size())];
 
             CDetail& Dobj = objects.at(DS.r_id(index));
 
@@ -144,7 +160,7 @@ void CDetailManager::cache_Decompress(Slot* S)
             float rx = (float(x) / float(d_size)) * dm_slot_size + D.vis.box.min.x;
             float rz = (float(z) / float(d_size)) * dm_slot_size + D.vis.box.min.z;
 
-            Fvector Item_P{rx + Random.randFs(jitter), D.vis.box.max.y, rz + Random.randFs(jitter)};
+            Fvector Item_P{rx + rng->randFs(jitter), D.vis.box.max.y, rz + rng->randFs(jitter)};
 
             // Position (Y)
             float y = D.vis.box.min.y - 5;
@@ -174,7 +190,7 @@ void CDetailManager::cache_Decompress(Slot* S)
 
             // Slope Limit
             const float DotP = terrain_normal.dotproduct(dir);
-            if (DotP > -(1.0f - Random.randF(ps_ssfx_terrain_grass_slope * 0.8f, ps_ssfx_terrain_grass_slope)))
+            if (DotP > -(1.0f - rng->randF(ps_ssfx_terrain_grass_slope * 0.8f, ps_ssfx_terrain_grass_slope)))
                 continue;
 
             if (y < D.vis.box.min.y)
@@ -184,14 +200,14 @@ void CDetailManager::cache_Decompress(Slot* S)
             auto& Item = D.G[index].items.emplace_back();
 
             // Angles and scale
-            Item.scale = Random.randF(Dobj.m_fMinScale * 0.5f, Dobj.m_fMaxScale * 0.9f);
+            Item.scale = rng->randF(Dobj.m_fMinScale * 0.5f, Dobj.m_fMaxScale * 0.9f);
 
             Item.scale *= ps_current_detail_scale;
             // X-Form BBox
             Fmatrix mScale, mXform;
             Fbox ItemBB;
 
-            Item.xform.rotateY(Random.randF(0, PI_MUL_2));
+            Item.xform.rotateY(rng->randF(0, PI_MUL_2));
 
             // Terrain Alignment
             if (ps_ssfx_terrain_grass_align)

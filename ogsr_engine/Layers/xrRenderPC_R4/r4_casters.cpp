@@ -22,6 +22,12 @@ struct Record {
     const void* invVisual;
     r4level::Selection sel;
     unsigned invPass, invBase, invStart, invCount;
+    // Focused attribution for the 'missing' reason below: bitmask of which leaf/buffer
+    // check failed (1 = outside any leaf, 2 = null leaf visual, 4 = null leaf pass,
+    // 8 = null vb, 16 = null ib, 32 = null layout). Zero for every other record.
+    // The draw's own topology/stride/range are copied into the fields above so the
+    // inventory-only R4CASTMISS line can report them. Classification is unchanged.
+    unsigned missCause{};
 };
 struct List {
     const void* token;
@@ -94,7 +100,22 @@ bool indexed(unsigned ctx, const void* vb, const void* ib, const void* layout, u
     Record r{};
     if (c->accumulating) r.reason = "accumulation";
     else if (instanced) r.reason = "instanced";
-    else if (!c->inLeaf || !c->visual || !c->pass || !vb || !ib || !layout) r.reason = "missing";
+    else if (!c->inLeaf || !c->visual || !c->pass || !vb || !ib || !layout)
+    {
+        r.reason = "missing";
+        // Focused A/A attribution: record which check failed and the draw's own
+        // geometry. The reason, counts and downstream snapshots are unchanged.
+        unsigned cause = 0;
+        if (!c->inLeaf) cause |= 1u;
+        if (!c->visual) cause |= 2u;
+        if (!c->pass) cause |= 4u;
+        if (!vb) cause |= 8u;
+        if (!ib) cause |= 16u;
+        if (!layout) cause |= 32u;
+        r.missCause = cause;
+        r.topology = topology; r.stride = stride;
+        r.baseV = baseV; r.startI = startI; r.count = indexCount;
+    }
     else if (!c->normal || !stride || !indexCount || topology < 1 || topology > 5) r.reason = "unsupported";
     else { r.visual = c->visual; r.pass = c->pass; r.passIndex = c->passIndex;
         r.vb = vb; r.ib = ib; r.layout = layout; r.stride = stride; r.topology = topology;
@@ -207,6 +228,33 @@ bool endFrame() {
             }
         }
         r4level::endBlock("cast", frame, total);
+        // Focused attribution for 'missing' submissions (e.g. the A/A delta in main
+        // cascade 2): which leaf/buffer check failed and the draw's own D3D geometry.
+        // Ordinal matches the LEVELINV cast block above. Inventory-only: no new output
+        // and no behavior change without -r4_level_inventory, and no draw is excluded
+        // or reclassified either way.
+        unsigned misses = 0;
+        for (unsigned i = 0; i < 6; ++i)
+        {
+            auto& c = contexts[plays[i].ctx]; const auto& l = c.lists[plays[i].list];
+            for (unsigned j = l.first; j < l.first + l.count; ++j)
+                if (c.records[j].missCause != 0)
+                    ++misses;
+        }
+        Msg("R4CASTMISS begin %u %u", frame, misses);
+        for (unsigned i = 0; i < 6; ++i)
+        {
+            auto& c = contexts[plays[i].ctx]; const auto& l = c.lists[plays[i].list];
+            for (unsigned j = l.first; j < l.first + l.count; ++j)
+            {
+                const auto& r = c.records[j];
+                if (r.missCause == 0)
+                    continue;
+                Msg("R4CASTMISS %s %u %u %u %u %u %u %u %u %u", l.pip ? "pip" : "main", l.cascade, l.generation,
+                    j - l.first, r.missCause, r.topology, r.stride, r.baseV, r.startI, r.count);
+            }
+        }
+        Msg("R4CASTMISS end %u %u", frame, misses);
     }
 #endif
     reset(); return true;
