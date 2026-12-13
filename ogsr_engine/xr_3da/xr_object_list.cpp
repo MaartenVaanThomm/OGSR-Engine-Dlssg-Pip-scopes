@@ -330,9 +330,13 @@ namespace {
 // access is guarded by a scoped mutex once -level_hands parses on (bind,
 // revoke and lookup alike), so render-thread reads observe a settled pair.
 // Config parsing is once-only and thread-safe. No logging and no engine calls
-// happen while the lock is held; gameplay registration is untouched.
+// happen while the lock is held; gameplay registration is untouched. Binds
+// fail closed: invalid or duplicate pairs are refused without touching the
+// table, and a wrapped-around counter clears the table and sticks at 0, so no
+// identity is ever claimed without a nonzero lifetime.
 std::once_flag handsGateFlag;
 bool handsGateOn = false;
+bool handsExhausted = false;
 std::mutex handsMutex;
 const void* handsVisual[2]{};
 unsigned handsLifetime = 0;
@@ -379,9 +383,21 @@ unsigned levelHandBind(const void* hand1, const void* hand2)
     handsEnsureGate();
     if (!handsGateOn)
         return 0;
+    if (hand1 == nullptr || hand2 == nullptr || hand1 == hand2)
+        return 0;
     std::lock_guard<std::mutex> lock(handsMutex);
-    if (++handsLifetime == 0)
-        handsLifetime = 1;
+    if (handsExhausted)
+        return 0;
+    const unsigned next = handsLifetime + 1;
+    if (next == 0)
+    {
+        handsExhausted = true;
+        handsLifetime = 0;
+        handsVisual[0] = nullptr;
+        handsVisual[1] = nullptr;
+        return 0;
+    }
+    handsLifetime = next;
     handsVisual[0] = hand1;
     handsVisual[1] = hand2;
     return handsLifetime;
