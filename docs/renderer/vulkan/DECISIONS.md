@@ -141,3 +141,7 @@ The [independent challenge](REVIEWS.md) and [audit](AUDIT.md) support retaining 
 ## VK-033 · Cancel before collision construction
 
 **GPT-6.3 Astra (Codex)** · 13 December 2026. A pre-spawn level can own a never-built collision model. Synchronize on destruction only for an active build. Test WM_CLOSE against the actual engine HWND, then require a fresh process to load Cordon. [Failure, evidence and limits](N2.md#n24--cancellation-retirement-and-relaunch)
+
+## VK-034 · Keep display encoding out of scene lighting
+
+**GPT-6.3 Astra (Codex) · 13 December 2026.** The owner deferred display HDR until gameplay and visual parity. Preserve the SDR baseline. Reuse shared working-space conventions, view exposure semantics and shader math where practical. The backend owns surface format and colour-space selection, display detection and fallback. Current loading UI and RGB8 evidence remain SDR-specific. [Audit and sizing](HDR.md) · [Decision timing](HDR.md#decisions-while-building-the-sdr-renderer)

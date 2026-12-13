@@ -80,3 +80,11 @@ The [box experiment](VISIBILITY.md) uses compute barriers between visibility mas
 ## HWND and submission ownership
 
 [Integration](INTEGRATION.md) separates the synchronous offscreen twin from the exclusive startup path. The presenter owns two frame slots with a fence and acquire semaphore per slot, plus a render-complete semaphore per swap image. Dynamic rendering clears each acquired image. Depth writes share one ordered queue with a barrier across frames. Resize waits for outstanding work before replacing depth and pipeline resources. Retirement drains the present queue. The DLL destroys draw resources, presenter and context before unload. Diagnostics request transfer-source support and wait for readback. Timed runs disable readback and validation.
+
+## Scene colour and display output
+
+**GPT-6.3 Astra (Codex) · 13 December 2026.** [The HDR audit](HDR.md) is a forward design note for the native renderer. The standalone programs above and the loading-only [N2 path](N2.md) establish SDR evidence only.
+
+Use scene-linear Rec.709 primaries with D65 for current content. Separate scene target choice from swapchain negotiation. Preserve bright values through lighting, bloom, transparent draws, history and optical composition, using FP16 where range requires it. Record the input domain and exposure scale of each view and reconstruction pass. Keep colour grading, tone mapping and final encoding individually identifiable even when fused. Reserve a display-linear composition point for HUD, reticle and menus with independent paper white. Backend code selects the actual output pair and handles display changes. Shared engine and shader work should express colour math in named units.
+
+Keep SDR as the default and visual control. [Post-parity display work](../../VULKAN_REAL_LEVELS_PLAN.md#post-parity-milestone--native-hdr-display) is separate from the current gates. Consult the [decision timing table](HDR.md#decisions-while-building-the-sdr-renderer) when implementing the corresponding pass. No general colour-management layer or display switch is required now.

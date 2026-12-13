@@ -64,3 +64,5 @@ For each phase add a linked chapter with the ownership changes, invariants, evid
 **N2.3 · Bindings and slot reuse.** Shader reflection rejected seven incompatible layouts. Three validated loading runs each reused two slots across 13 frames. [Engineering notes](N2.md) · [Measured evidence](n2-submissions.json)
 
 **N2.4 · Cancellation and resource lifetime.** Validated handle rejection, resize, two early closes and two fresh launches. Default R4 qualified on 256 samples. The engine stops before actor spawn. [Engineering notes](N2.md) · [Measured evidence](n2-lifetime.json)
+
+**Forward design · display HDR.** [VK-034](DECISIONS.md#vk-034--keep-display-encoding-out-of-scene-lighting) records the [source audit and working conventions](HDR.md). The [separate post-parity milestone](../../VULKAN_REAL_LEVELS_PLAN.md#post-parity-milestone--native-hdr-display) does not affect the native or research scores.

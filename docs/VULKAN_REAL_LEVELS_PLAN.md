@@ -76,6 +76,8 @@ Repeat the R4 route for both profiles. Require actual actor and camera movement 
 
 ## First implementation sequence
 
+**Colour decisions during SDR implementation.** Keep SDR as the default and parity control. Use the [HDR decision table](renderer/vulkan/HDR.md#decisions-while-building-the-sdr-renderer) when choosing target formats, material transfer functions, per-view exposure and history, post-processing boundaries and HUD composition. These are design constraints for the corresponding work. No HDR implementation, extra pass or acceptance change is due during native delivery.
+
 ### 1. Capture the CPU inputs before R4 creates resources
 
 Use the engine virtual filesystem. The private install has packed level data in `gamedata.sq_levels`. Follow [x_ray.cpp:716–812](../ogsr_engine/xr_3da/x_ray.cpp#L716) for discovery and level binding. Avoid a dependency on loose files or an external exporter.
@@ -117,6 +119,17 @@ Extend per-slot storage to dynamic geometry and pose data. Retire shared assets 
 3. Check actual application switching, FIFO restore stalls, second-adapter behavior and long sessions. Measure matched gameplay only after workload parity. Defer GPU-driven submission and frame generation until the direct path is stable and profiling identifies a reason to change it.
 
 Use the [handoff's isolation and lock rules](VULKAN_HANDOFF.md#verify-the-handoff) for every game, GPU and focus run. Preserve private inputs and recorded builds. Track these milestones separately from the [live research checklist](VULKAN_PROGRESS.md). Re-estimate after N0, N2 and N5 using measured integration effort, reachable shader permutations, remaining passes and test throughput. Keep implementation estimates separate from the historical production estimate.
+
+## Post-parity milestone · Native HDR display
+
+**HDR-1 · Deferred, unscored and subject to separate authorization.** Begin only after native gameplay and SDR visual parity are accepted. Keep N0–N10 and all research checks unchanged. [Audit, backend responsibilities and cost model](renderer/vulkan/HDR.md) · [Colour architecture](renderer/vulkan/ARCHITECTURE.md#scene-colour-and-display-output)
+
+1. Detect the current display, OS HDR state and supported format and colour-space pairs. Offer explicit HDR10 or scRGB only on verified paths. Keep SDR as the default. Re-evaluate on monitor changes, hotplug, minimize and restore, resize, OS mode changes and presentation failure. Test reported fallback to SDR and safe failure when no usable pair remains.
+2. Calibrate per display with black and near-black patches, a neutral ramp, paper white, peak highlights and a clipping pattern. Support independent HUD white, reset and persistence. Document units, metadata provenance and the effective mode. Test missing or inconsistent capability data.
+3. Validate shared transforms with known scene-linear and encoded vectors, highlights above 1, near-black detail, gamut boundaries, alpha edges and gradients. Measure output on supported HDR hardware with a calibrated meter or equivalent verified signal path. Preserve raw intermediate and output evidence. Include an SDR-only display and injected negotiation failures. Report untested modes explicitly.
+4. Repeat matched gameplay, UI, bloom, transparency and scope sequences. Check main and PiP histories across exposure changes, zoom transitions and camera cuts. Compare native, supported upscaling and FG combinations for brightness jumps, clipped optics, duplicate HUD, flicker and double encoding. Verify SDR reference and fallback with existing thresholds. Report per-mode GPU time, frame tails, memory and bandwidth changes.
+
+**Exit** — record actual negotiated modes and displays, calibration and reference measurements, fallback and switching results, matched SDR regressions and costs. Require independent review before claiming support for each qualified mode. No yard, offscreen replay or SDR screenshot can certify a display.
 
 ## Research evidence
 

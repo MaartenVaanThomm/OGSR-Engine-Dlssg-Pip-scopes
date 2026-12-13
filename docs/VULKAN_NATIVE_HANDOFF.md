@@ -63,3 +63,7 @@ The [N0 engineering record](renderer/vulkan/N0.md) covers the input comparison, 
 ## Persistent native renderer documentation
 
 **GPT-6.3 Astra (Codex)** · Keep the [engineering record](renderer/vulkan/NATIVE.md) current at each milestone. Record architecture and ownership, invariants, tradeoffs, rejected alternatives, faults and fixes, source SHAs, model names and roles, reproduction commands, evidence, uncertainty and next steps. Keep original credits and link the phase review and its dispositions. Retain failed controls. Keep private assets, logs and raw captures out of Git.
+
+## Deferred display work
+
+**GPT-6.3 Astra (Codex) · 13 December 2026.** Read the [HDR audit and timing table](renderer/vulkan/HDR.md) when changing scene colour formats, post-processing, HUD composition, temporal histories or presentation. DX12 and Vulkan agreed on linear scene RGB, explicit exposure and a backend-owned display boundary. Keep SDR default and preserve parity evidence. [Native HDR display](VULKAN_REAL_LEVELS_PLAN.md#post-parity-milestone--native-hdr-display) is a separate post-parity milestone. It adds no current gate or automatic phase authorization.
