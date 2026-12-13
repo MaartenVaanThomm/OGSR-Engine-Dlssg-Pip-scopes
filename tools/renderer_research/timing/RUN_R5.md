@@ -47,3 +47,30 @@ sample as a lower bound. Keep these runs outside the timing series.
 The yard runner also accepts `-SampleMemory` with `-Order '0a,0r'`.
 Its order argument is a comma-delimited string. The gameplay runner
 takes a PowerShell string array. Inspect R5INFO for debug messages.
+
+## Stationary engine timeline
+
+Use a build containing 784422bf8 or later for this diagnostic. The
+pinned 35ce756b9 timing binary predates the markers. In PowerShell 7
+run the following with the same arguments as the matched TAA series,
+a new output directory and a matching diagnostic revision.
+
+```powershell
+& ./run_r5.ps1 -Game $game -Exe $diagnostic -Revision $revision -Output $output -MatchedTaa -Timeline -Order 0a,0r -Execute
+foreach ($id in '0a','0r') {
+    $dir = Join-Path $output $id
+    $run = Get-Content "$dir/run.json" -Raw | ConvertFrom-Json
+    python -B ./engine_timeline.py "$dir/game.log" "$dir/$($run.csv)"
+    if ($LASTEXITCODE) { throw "Timeline failed for $id" }
+}
+```
+
+The runner sets both `-r4_stationary` and `-r5_timeline` and rejects
+movement mode. Never include these launches in the clean paired series.
+The validator requires a single alignment marker, 256 ordered complete
+rows at the selected engine frames and positive clock frequencies.
+Check startup, renderer, TAA and shutdown markers and input hashes
+separately. A missing block, disjoint interval or unresolved query is
+a failed observation. Preserve the log and retry in a fresh directory.
+See [engine timeline interpretation](../../../docs/renderer/PHASE_5.md#engine-timelines)
+for the CPU and GPU boundaries. Authored by GPT-6.3 Astra (Codex).
