@@ -6,11 +6,11 @@
 
 ![Vulkan milestone chart](renderer/vulkan/progress.svg)
 
-**Next up · Decision audit** — Review the native path and hardware evidence. The timing series measures host returns only. Gameplay and frame generation remain unqualified.
+**Next up · Production criteria** — Audit parity, timing, memory, feature and platform gaps. Integrated AMD passed the lifecycle checks with image differences.
 
 The frozen terrain draw matched all five outputs byte for byte on the cold, warm and historical captures. Three skip controls detected the missing draw. The shader uses ordered arithmetic and an empirical mip correction specific to the tested RTX 3090 driver. This is detached replay only.
 
-[Native path](renderer/vulkan/INTEGRATION.md) · [Density](renderer/vulkan/DENSITY.md) · [Scene inventory](renderer/vulkan/SCENE.md) · [Phase 3 results](renderer/vulkan/PHASE_3.md) · [Indexed materials](renderer/vulkan/MATERIALS.md) · [Ordered visibility](renderer/vulkan/VISIBILITY.md) · [Lifetime results](renderer/vulkan/LIFETIME_SETUP.md#results) · [Visibility inputs](renderer/vulkan/VISIBILITY_INPUTS.md) · [Shadow replay](renderer/vulkan/SUN.md) · [Linked PiP experiments](renderer/vulkan/LINKED.md) · [Exact terrain replay](renderer/vulkan/TERRAIN.md) · [Motion results](renderer/vulkan/MOTION_PROBE.md) · [Sampling controls](renderer/vulkan/SAMPLING.md) · [Opaque replay](renderer/vulkan/OPAQUE_REPLAY.md) · [Shader translation](renderer/vulkan/TRANSLATION.md) · [Paired captures](renderer/vulkan/OPAQUE.md) · [Frozen reference](renderer/vulkan/HANDOFF.md) · [Source audit](renderer/vulkan/PROVENANCE_AUDIT.md) · [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md) · [Reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md) · [Stationary workload](VULKAN_CHECKPOINT.md#stationary-workload) · [Timing](renderer/vulkan/TIMING.md) · [GPU results](renderer/vulkan/STANDALONE.md) · [Fixture contract](renderer/vulkan/CONTRACT.md) · [CPU tests](renderer/vulkan/CPU_TESTS.md) · [Shader sweep](renderer/vulkan/SHADERS.md)
+[Decision audit](renderer/vulkan/AUDIT.md) · [Native path](renderer/vulkan/INTEGRATION.md) · [Density](renderer/vulkan/DENSITY.md) · [Scene inventory](renderer/vulkan/SCENE.md) · [Phase 3 results](renderer/vulkan/PHASE_3.md) · [Indexed materials](renderer/vulkan/MATERIALS.md) · [Ordered visibility](renderer/vulkan/VISIBILITY.md) · [Lifetime results](renderer/vulkan/LIFETIME_SETUP.md#results) · [Visibility inputs](renderer/vulkan/VISIBILITY_INPUTS.md) · [Shadow replay](renderer/vulkan/SUN.md) · [Linked PiP experiments](renderer/vulkan/LINKED.md) · [Exact terrain replay](renderer/vulkan/TERRAIN.md) · [Motion results](renderer/vulkan/MOTION_PROBE.md) · [Sampling controls](renderer/vulkan/SAMPLING.md) · [Opaque replay](renderer/vulkan/OPAQUE_REPLAY.md) · [Shader translation](renderer/vulkan/TRANSLATION.md) · [Paired captures](renderer/vulkan/OPAQUE.md) · [Frozen reference](renderer/vulkan/HANDOFF.md) · [Source audit](renderer/vulkan/PROVENANCE_AUDIT.md) · [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md) · [Reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md) · [Stationary workload](VULKAN_CHECKPOINT.md#stationary-workload) · [Timing](renderer/vulkan/TIMING.md) · [GPU results](renderer/vulkan/STANDALONE.md) · [Fixture contract](renderer/vulkan/CONTRACT.md) · [CPU tests](renderer/vulkan/CPU_TESTS.md) · [Shader sweep](renderer/vulkan/SHADERS.md)
 
 ## How to read the chart
 
@@ -83,7 +83,7 @@ Render one complete scene through renderer_r5_vk.
 
 Decide whether a Windows production port is justified.
 
-- [ ] Recheck a second workload and hardware coverage.
+- [x] Recheck a second workload and hardware coverage.
 - [ ] Audit parity, timing, latency, memory, mods and feature gaps.
 - [ ] Obtain a fresh independent review and resolve findings.
 - [ ] Publish go, redirect or stop, retained shared improvements, a separate production estimate and the final engineering and AI retrospective.
