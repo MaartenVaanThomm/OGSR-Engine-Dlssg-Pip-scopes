@@ -909,9 +909,9 @@ void destroy()
         g.native.drainVerify();
         g.probe.drain(g.fence->GetCompletedValue());
         g.draw.drain(g.fence->GetCompletedValue());
+        g.level.reset();
     }
     g.draw.reset();
-    g.level.reset();
     g.probe.reset();
     g.native.release();
     g.nativeActive = false;

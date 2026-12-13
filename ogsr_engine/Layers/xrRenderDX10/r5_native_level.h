@@ -35,9 +35,9 @@ namespace r5::native
 class LevelUpload
 {
 public:
-    static constexpr UINT kRegistryCapacity = 50;
-    static constexpr UINT64 kMaxBufferBytes = 2097150;
+    static constexpr UINT kRegistryCapacity = 256;
     static constexpr UINT64 kArenaBytes = 4ull * 1024ull * 1024ull;
+    static constexpr UINT64 kMaxBufferBytes = kArenaBytes;
 
     LevelUpload() = default;
     LevelUpload(const LevelUpload&) = delete;
@@ -210,6 +210,33 @@ public:
             return brokenHr_;
         if (sealed_)
             return E_UNEXPECTED;
+        bool haveNormalVertices = false;
+        bool haveNormalIndices = false;
+        bool haveAlternateVertices = false;
+        bool haveAlternateIndices = false;
+        for (const Entry& entry : entries_)
+        {
+            if (entry.alternate)
+            {
+                if (entry.indices)
+                    haveAlternateIndices = true;
+                else
+                    haveAlternateVertices = true;
+            }
+            else
+            {
+                if (entry.indices)
+                    haveNormalIndices = true;
+                else
+                    haveNormalVertices = true;
+            }
+        }
+        if (!haveNormalVertices || !haveNormalIndices ||
+            !haveAlternateVertices || !haveAlternateIndices)
+        {
+            poison(E_INVALIDARG);
+            return E_INVALIDARG;
+        }
         sealed_ = true;
         return S_OK;
     }
