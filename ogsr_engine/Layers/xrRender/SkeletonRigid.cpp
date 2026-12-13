@@ -1,8 +1,43 @@
 #include "stdafx.h"
 
 #include "SkeletonCustom.h"
+#include "../../xrGame/ImmersionReplay.h"
+#include "../../Include/immersion_sim_clock.h"
 
 extern int psSkeletonUpdate;
+
+namespace
+{
+// -immersion_reference bounds-update jitter: the UCalc_Visibox mark below draws ::Random, which on the
+// r_mt_bones pool workers is a thread_local CRandom seeded from random_device per thread, so the same
+// model refreshes its bounds on different frames run to run and dsgraph_render_dynamic diverges. In
+// reference mode the mark is instead a uniform draw over the same [0, psSkeletonUpdate - 1) range the
+// live code uses, keyed by the stable frame, the visual name (model identity, never a pointer) and
+// immersion_sim::Seed (FNV-1a plus splitmix64, as in HOM.cpp). Without the reference flag nothing here
+// runs and the default stream is untouched.
+int skeleton_reference_visibox_jitter(const char* name, u32 frame, int count)
+{
+    if (count < 1 || !name)
+        return 0;
+    // FNV-1a over the frame, the reference seed and the model identity.
+    u64 h = 1469598103934665603ull;
+    h ^= frame;
+    h *= 1099511628211ull;
+    h ^= immersion_sim::Seed;
+    h *= 1099511628211ull;
+    for (const char* p = name; *p; ++p)
+    {
+        h ^= static_cast<u64>(static_cast<unsigned char>(*p));
+        h *= 1099511628211ull;
+    }
+    // splitmix64 avalanche (same mixer as HOM.cpp and light_vis.cpp).
+    u64 z = h + 0x9e3779b97f4a7c15ull;
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+    z ^= z >> 31;
+    return static_cast<int>(z % static_cast<u64>(count));
+}
+} // namespace
 
 #ifdef DEBUG
 void check_kinematics(CKinematics* _k, LPCSTR s);
@@ -55,7 +90,11 @@ void CKinematics::CalculateBones(BOOL bForceExact)
         ZoneScopedN("Skeleton update");
 
         // mark
-        UCalc_Visibox = -(::Random.randI(psSkeletonUpdate - 1));
+        // Reference mode: same jitter for the same model on the same frame, in the live
+        // [0, psSkeletonUpdate - 1) range, without drawing the worker threads' ::Random streams.
+        UCalc_Visibox = -(ImmersionReplay::ReferenceActive()
+                              ? skeleton_reference_visibox_jitter(dbg_name.c_str(), Device.dwFrame, psSkeletonUpdate - 1)
+                              : ::Random.randI(psSkeletonUpdate - 1));
 
         u32 count_bones = 0;
 
