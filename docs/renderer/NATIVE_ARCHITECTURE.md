@@ -206,3 +206,17 @@ Gemini 4 Neon at Medium found three non-blocking issues in the integrated N3 rev
 3. `r5_native_live.h` keeps readback resources mapped and reads after fence completion. The captured hardware data was consistent. Revisit per-read mapping and range hints if supporting other memory configurations or capture tools. Preserve fence ordering in either design.
 
 The four full-process warning IDs also occurred before N3. The review found no corresponding level pass operation, but the queue alone cannot assign ownership of each warning. Preserve strict debug failure and isolate remaining services during removal. The scope of this pass is the live camera and selected static geometry.
+
+## N4 · Materials and cross-API ownership
+
+### D10 · Preserve the original material table and logical mip dimensions
+
+[Texture ingestion](N4_MATERIALS.md#ownership-and-identity) uses a separate table of names and a per-shader list of indices. Deduplicating texture storage must preserve repeated slots in the material. The engine's file search order matters when a level and global archive supply different bytes under the same name. The independent archive check records the chosen data. Comparing R4 and native alone could miss a shared search-order mistake.
+
+Keep the decoder adapter on the engine side. A decoded image is borrowed for one upload. `Include/level_texture.h` owns the format labels, logical extents, mip row contract, validation and stable texture IDs. A backend can use its own allocation strategy, copy alignment, image states, descriptor layout and synchronization. It must preserve the image dimensions, active rows, sampler choices and slot mapping. Never expose a row padded for one device as the source pitch required by another.
+
+D3D12 uses a separate level texture owner on the shared queue. A resource becomes available to look up after the upload set is sealed. A completed load has no reference to decoder memory. Synchronous readback at load is a correctness check with a cost. Keep it out of frame submission. A later streaming implementation will need a fence-based publication point and explicit ownership of staging data until then.
+
+### D11 · Close the progressive range gap before drawing those meshes
+
+The N3 review identified a count check that used a relative slide-window offset against a whole index buffer. `1ebf7ebe8` also checks the widened absolute end in both the CPU selector and the independent R4 observer. The regression uses a base of 12 and a nine-index window. A 15-index allocation could pass the old guard, although the draw ends at 21. A second window ending at exactly 24 in a 24-index allocation remains legal. Preserve zero-triangle decisions when hashing selection order, including decisions for which there is no GPU raster work.

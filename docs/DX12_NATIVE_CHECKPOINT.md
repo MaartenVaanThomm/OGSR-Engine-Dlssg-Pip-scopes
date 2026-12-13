@@ -4,6 +4,14 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N4 milestone 1 · Texture upload and sampling
+
+Release x64 `5076f741b` matched all 398 Cordon textures, 3,736 mips and 203,479,052 active bytes against independently resolved DDS sources, R4 decode and native readback. The [texture report](renderer/N4_MATERIALS.md#texture-upload-results) describes the sampler checks, [hashes](renderer/evidence/2026-12-13-n4-textures.json), worker roles and reproduction steps. Both route captures matched N3 across 2,519 views and 52 sample files. Native legacy imports stayed at zero. Plain R4 passed 256 samples. The before/after session settings matched for all three launches. CPU checks passed 239 C++ and 35 Python tests.
+
+Keep logical mip sizes and active rows in the [portable contract](renderer/NATIVE_ARCHITECTURE.md#d10--preserve-the-original-material-table-and-logical-mip-dimensions). D3D12 block-rounded extents remain local to the copy code. Hardware probes covered 24 formats and linear versus sRGB sampling. A zero-bias control failed as intended. `1ebf7ebe8` also fixed the progressive absolute index end guard from the N3 review.
+
+Next, bind actual base textures, terrain masks and details and compare the reduced R4 and native passes in real traversal order. The current level image is still the N3 diagnostic. Trees, sky, fog, full-process debug qualification and Vulkan execution remain open.
+
 ## 13 December 2026 · N3 phase review
 
 **PASS for partial live geometry.** Gemini 4 Neon at Medium independently reviewed `2a2a394e4..648466791` against all four N3 milestones. Engine, ODE, test and tool sources match the tested Release x64 revision `ad9dcf4b0`. The reviewer repeated 287 offline tests, checked both live routes against R4 and repeated the original-file projection checks. All 52 files matched in the control, both native runs and both debug runs. The reviewer also reproduced the wrong path, old marker order, swapped receipt, omitted geometry and shifted camera failures. The review used archived hardware results and ran CPU checks only.
