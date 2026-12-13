@@ -52,13 +52,13 @@ VSOutput VSMain(VSInput input)
 struct PSOutput
 {
     uint id : SV_Target0;
-    float4 color : SV_Target1;
+    precise float4 color : SV_Target1;
 };
 
 PSOutput PSMain(VSOutput input)
 {
     float4 base = baseTexture.Sample(smp_base, input.texcoord);
-    float4 color = base;
+    precise float4 color = base;
     if (kind == 0u)
     {
         color = float4(1.0f, 0.0f, 1.0f, 1.0f);
@@ -66,19 +66,20 @@ PSOutput PSMain(VSOutput input)
     else if (kind == 2u)
     {
         float4 weights = maskTexture.Sample(smp_base, input.texcoord);
-        float weight = weights.r + weights.g + weights.b + weights.a;
-        float2 detailUv = input.texcoord * scale;
+        precise float weight = weights.r + weights.g + weights.b + weights.a;
+        precise float2 detailUv = input.texcoord * scale;
         float4 detailR = detailRTexture.Sample(smp_base, detailUv);
         float4 detailG = detailGTexture.Sample(smp_base, detailUv);
         float4 detailB = detailBTexture.Sample(smp_base, detailUv);
         float4 detailA = detailATexture.Sample(smp_base, detailUv);
         if (weight > 0.0f)
         {
-            float4 detail = detailR * weights.r;
+            precise float4 detail = detailR * weights.r;
             detail += detailG * weights.g;
             detail += detailB * weights.b;
             detail += detailA * weights.a;
-            color.rgb = 2.0f * base.rgb * (detail.rgb / weight);
+            precise float3 terrainColor = 2.0f * base.rgb * (detail.rgb / weight);
+            color.rgb = terrainColor;
             color.a = base.a;
         }
     }
