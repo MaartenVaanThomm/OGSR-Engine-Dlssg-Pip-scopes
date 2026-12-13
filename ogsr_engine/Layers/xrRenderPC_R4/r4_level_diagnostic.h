@@ -31,7 +31,9 @@
 // write, no blending and the same viewport and scissor; the IA layout, both
 // shaders, the b0 constant buffer and the depth-stencil state are then
 // restored for the geometry pass. The shared cbuffer is the 176-byte M4
-// LevelConstants (lit at 84, pad at 88, atmosphere at 96) reflected per stage;
+// LevelConstants (lit at 84, pad at 88, atmosphere at 96), reflected in
+// VSMain/VSTree/PSMain/PSSky but bound by no resource in VSSky (its only
+// input is SV_VertexID);
 // both mesh input layouts and the tree layout gain NORMAL0 RGBA8_UNORM at byte
 // 12 with all existing slots kept. Unlit views keep lit=0 and a zeroed
 // atmosphere, and the legacy N2 path is untouched. No new receipt row and no
@@ -727,10 +729,13 @@ inline bool validateSurfaceShaderReflection(ID3DBlob* vsBlob, ID3DBlob* psBlob) 
     return true;
 }
 
-// N4 M4 sky pass reflection: the fullscreen VSSky takes no input parameters
-// (the triangle comes from SV_VertexID) and PSSky writes the same typed MRT
-// pair (ID + colour); both stages bind only the shared 176-byte LevelConstants
-// at b0, and PSSky binds no textures or samplers.
+// N4 M4 sky pass reflection, matching the real compiled contract (FXC
+// listings n4-VSSky/n4-PSSky): VSSky takes exactly one system-value input,
+// SV_VertexID (index 0, register 0, mask x, UINT32), and binds zero
+// resources (no b0); PSSky binds only the shared 176-byte LevelConstants
+// at b0 (exactly one binding, no textures or samplers) and writes exactly
+// two targets: SV_Target0 as UINT32 (mask x) and SV_Target1 as FLOAT32
+// (mask xyzw).
 inline bool validateSkyShaderReflection(ID3DBlob* vsBlob, ID3DBlob* psBlob) {
     ComPtr<ID3D11ShaderReflection> vsRefl;
     HRESULT hr = D3DReflect(vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), IID_PPV_ARGS(&vsRefl));
@@ -738,12 +743,22 @@ inline bool validateSkyShaderReflection(ID3DBlob* vsBlob, ID3DBlob* psBlob) {
         Msg("LEVELDRAW error r4sky_vs_reflect_failed_0x%08x", static_cast<unsigned>(hr));
         return false;
     }
-    if (!validateSurfaceConstants(vsRefl.Get(), "vs_sky"))
-        return false;
     D3D11_SHADER_DESC vsDesc{};
     hr = vsRefl->GetDesc(&vsDesc);
-    if (FAILED(hr) || vsDesc.InputParameters != 0u) {
+    if (FAILED(hr) || vsDesc.InputParameters != 1u || vsDesc.BoundResources != 0u) {
         Msg("LEVELDRAW error r4sky_reflect_vs_inputs");
+        return false;
+    }
+    D3D11_SIGNATURE_PARAMETER_DESC inDesc{};
+    hr = vsRefl->GetInputParameterDesc(0u, &inDesc);
+    if (FAILED(hr) || !inDesc.SemanticName ||
+        std::strcmp(inDesc.SemanticName, "SV_VertexID") != 0 ||
+        inDesc.SemanticIndex != 0u ||
+        inDesc.Register != 0u ||
+        inDesc.Mask != 0x1u ||
+        inDesc.SystemValueType != D3D_NAME_VERTEX_ID ||
+        inDesc.ComponentType != D3D_REGISTER_COMPONENT_UINT32) {
+        Msg("LEVELDRAW error r4sky_reflect_vs_vertex_id_semantic");
         return false;
     }
 
@@ -757,8 +772,30 @@ inline bool validateSkyShaderReflection(ID3DBlob* vsBlob, ID3DBlob* psBlob) {
         return false;
     D3D11_SHADER_DESC psDesc{};
     hr = psRefl->GetDesc(&psDesc);
-    if (FAILED(hr) || psDesc.OutputParameters < 2u) {
+    if (FAILED(hr) || psDesc.BoundResources != 1u || psDesc.OutputParameters != 2u) {
         Msg("LEVELDRAW error r4sky_reflect_ps_outputs");
+        return false;
+    }
+    D3D11_SIGNATURE_PARAMETER_DESC outDesc0{};
+    hr = psRefl->GetOutputParameterDesc(0u, &outDesc0);
+    if (FAILED(hr) || !outDesc0.SemanticName ||
+        std::strcmp(outDesc0.SemanticName, "SV_Target") != 0 ||
+        outDesc0.SemanticIndex != 0u ||
+        outDesc0.SystemValueType != D3D_NAME_TARGET ||
+        outDesc0.ComponentType != D3D_REGISTER_COMPONENT_UINT32 ||
+        outDesc0.Mask != 0x1u) {
+        Msg("LEVELDRAW error r4sky_reflect_ps_target0_type");
+        return false;
+    }
+    D3D11_SIGNATURE_PARAMETER_DESC outDesc1{};
+    hr = psRefl->GetOutputParameterDesc(1u, &outDesc1);
+    if (FAILED(hr) || !outDesc1.SemanticName ||
+        std::strcmp(outDesc1.SemanticName, "SV_Target") != 0 ||
+        outDesc1.SemanticIndex != 1u ||
+        outDesc1.SystemValueType != D3D_NAME_TARGET ||
+        outDesc1.ComponentType != D3D_REGISTER_COMPONENT_FLOAT32 ||
+        outDesc1.Mask != 0xFu) {
+        Msg("LEVELDRAW error r4sky_reflect_ps_target1_type");
         return false;
     }
     return true;
