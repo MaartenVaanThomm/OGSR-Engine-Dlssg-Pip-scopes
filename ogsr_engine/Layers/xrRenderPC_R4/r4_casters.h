@@ -7,6 +7,7 @@
 // A list must be released before its context is prepared again. Contexts outside
 // [0, 64) and storage exhaustion invalidate the capture. No pointer is exported.
 // Implementation: OpenAI gpt-6.1-terra (Codex).
+namespace r4level { struct Selection; }
 namespace r4casters {
 void prepare(unsigned frame, bool pip, unsigned cascade, unsigned ctx);
 void accumulation(unsigned ctx);
@@ -16,6 +17,7 @@ void submitted(unsigned ctx);
 bool indexed(unsigned ctx, const void* vb, const void* ib, const void* layout, unsigned stride,
     unsigned topology, unsigned baseV, unsigned startI, unsigned indexCount, bool instanced);
 void attach(unsigned ctx, unsigned handle);
+void levelSelect(unsigned ctx, const r4level::Selection& s); // -r4_level_inventory only
 void nonIndexed(unsigned ctx);
 void seal(unsigned ctx, const void* list);
 void executed(unsigned ctx, const void* list);

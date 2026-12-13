@@ -25,10 +25,15 @@
 // remain unique for their logical identity within the captured frame; no pointer
 // stability or ID correspondence across frames is assumed. IDs are local to the
 // capture. Pipeline identity is conservative (pass, pass index, topology, layout).
-// Implementation: OpenAI gpt-6.1-terra (Codex).
+// With exact -r4_level_inventory (requires capture, stationary, snapshot) a separate
+// LEVELINV block follows the R4DRAW block; see r4_level_inventory.h. Not otherwise
+// active. Implementation: OpenAI gpt-6.1-terra (Codex); inventory: Claude Sonnet 5.5.
+namespace r4level { struct Selection; }
 namespace r4draw {
 bool selected(unsigned frame);
 bool snapshotEnabled();
+bool levelInventory(); // exact -r4_level_inventory with capture, stationary and snapshot
+void levelSelect(const r4level::Selection& s); // immediate context only
 unsigned objectId(const void* visual);
 void begin(unsigned frame, bool pip);
 void graph(bool dynamic);

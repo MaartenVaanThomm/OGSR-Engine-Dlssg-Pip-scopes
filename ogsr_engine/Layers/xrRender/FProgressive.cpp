@@ -43,6 +43,7 @@ void FProgressive::Load(const char* N, IReader* data, u32 dwFlags)
     VERIFY(NULL == nSWI.sw);
     nSWI.sw = xr_alloc<FSlideWindow>(nSWI.count);
     lods().r(nSWI.sw, nSWI.count * sizeof(FSlideWindow));
+    lv_normal.lodCount = nSWI.count;
 
     // fast
     if (m_fast)
@@ -59,6 +60,7 @@ void FProgressive::Load(const char* N, IReader* data, u32 dwFlags)
         VERIFY(NULL == xSWI->sw);
         xSWI->sw = xr_alloc<FSlideWindow>(xSWI->count);
         def().r(xSWI->sw, xSWI->count * sizeof(FSlideWindow));
+        lv_fast.lodCount = xSWI->count;
     }
 }
 
@@ -69,6 +71,10 @@ void FProgressive::Render(CBackend& cmd_list, float lod, bool use_fast_geo)
         const int lod_id = iFloor((1.f - clampr(lod, 0.f, 1.f)) * float(xSWI->count - 1) + 0.5f);
         VERIFY(lod_id >= 0 && lod_id < int(xSWI->count));
         const FSlideWindow& SW = xSWI->sw[lod_id];
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+        if (r4level::active)
+            r4level::select(cmd_list.context_id, r4level::Selection{true, r4level::GeomSet::alternate, lod_id, xSWI->count, SW.offset, SW.num_verts, SW.num_tris});
+#endif
 
         cmd_list.set_Geometry(m_fast->rm_geom);
         cmd_list.Render(D3DPT_TRIANGLELIST, m_fast->vBase, 0, SW.num_verts, m_fast->iBase + SW.offset, SW.num_tris);
@@ -80,6 +86,10 @@ void FProgressive::Render(CBackend& cmd_list, float lod, bool use_fast_geo)
 
         VERIFY(lod_id >= 0 && lod_id < int(nSWI.count));
         const FSlideWindow& SW = nSWI.sw[lod_id];
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+        if (r4level::active)
+            r4level::select(cmd_list.context_id, r4level::Selection{true, r4level::GeomSet::normal, lod_id, nSWI.count, SW.offset, SW.num_verts, SW.num_tris});
+#endif
 
         cmd_list.set_Geometry(rm_geom);
         cmd_list.Render(D3DPT_TRIANGLELIST, vBase, 0, SW.num_verts, iBase + SW.offset, SW.num_tris);
