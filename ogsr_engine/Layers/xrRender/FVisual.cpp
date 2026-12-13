@@ -3,6 +3,7 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
+#include "../../Include/vk_game_api.h"
 
 #include "../../xr_3da/fmesh.h"
 #include "fvisual.h"
@@ -30,6 +31,25 @@ void Fvisual::Release() { dxRender_Visual::Release(); }
 void Fvisual::Load(const char* N, IReader* data, u32 dwFlags)
 {
     dxRender_Visual::Load(N, data, dwFlags);
+
+    if (vk_game::live)
+    {
+        // Only standalone model files enter here. Level containers belong to
+        // VkLevelWorld. Keep counts for progressive models and bone queries.
+        R_ASSERT(!data->find_chunk(OGF_GCONTAINER));
+        if (!(dwFlags & VLOAD_NOVERTICES))
+        {
+            R_ASSERT(data->find_chunk(OGF_VERTICES));
+            data->r_u32();
+            vCount = data->r_u32();
+        }
+        vBase = iBase = 0;
+        R_ASSERT(data->find_chunk(OGF_INDICES));
+        iCount = data->r_u32();
+        R_ASSERT(iCount <= data->elapsed() / sizeof(u16));
+        dwPrimitives = iCount / 3;
+        return;
+    }
 
     auto dcl = std::vector<D3DVERTEXELEMENT9>(MAXD3DDECLLENGTH + 1);
     D3DVERTEXELEMENT9* vFormat = nullptr;

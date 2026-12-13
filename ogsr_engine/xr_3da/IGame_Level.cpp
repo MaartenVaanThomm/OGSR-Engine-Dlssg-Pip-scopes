@@ -125,25 +125,30 @@ BOOL IGame_Level::Load(u32 dwNum)
     g_pGamePersistent->LoadTitle("st_loading_cform");
     ObjectSpace.Load();
 
-    if (!vk_game::selected && !g_hud)
+    if ((!vk_game::selected || vk_game::live) && !g_hud)
         g_hud = (CCustomHUD*)NEW_INSTANCE(CLSID_HUDMANAGER);
 
     if (vk_game::selected)
     {
         if (!vk_game::failed)
             Render->level_Load(LL_Stream);
-        FS.r_close(LL_Stream);
         if (!vk_game::reachedLevel || vk_game::failed)
         {
+            FS.r_close(LL_Stream);
             Msg("! R5VK game renderer did not complete level_Load");
             vk_game::failed = true;
             return FALSE;
         }
-        Msg("R5VK game deliberate stop boundary=Render->level_Load");
-        return TRUE;
+        if (!vk_game::live)
+        {
+            FS.r_close(LL_Stream);
+            Msg("R5VK game deliberate stop boundary=Render->level_Load");
+            return TRUE;
+        }
+        Msg("R5VK live entering object creation");
     }
-
-    Render->level_Load(LL_Stream);
+    else
+        Render->level_Load(LL_Stream);
     //  Msg						("* S-CREATE: %f ms, %d times",tscreate.result,tscreate.count);
 
     // Objects

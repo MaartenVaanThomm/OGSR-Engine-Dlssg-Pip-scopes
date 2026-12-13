@@ -102,7 +102,7 @@ static bool MissingLoadingEffect(const CScriptParticlesCustom* effect, LPCSTR me
 
 CScriptParticles::CScriptParticles(LPCSTR caParticlesName)
 {
-    if (vk_game::selected)
+    if (vk_game::selected && !vk_game::live)
     {
         Msg("R5VK defer script particle %s", caParticlesName);
         m_particles = nullptr;

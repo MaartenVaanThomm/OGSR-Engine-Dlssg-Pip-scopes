@@ -14,6 +14,7 @@ struct Options
     bool validation = false;
     bool controls = false;
     bool world = false;
+    bool live = false;
     bool reference = false;
     bool omitDraw = false;
     bool shiftTransform = false;
@@ -56,6 +57,8 @@ inline Options Select(const wchar_t* const* args, int count)
             result.omitDraw = true;
         else if (arg == L"-vk_world_shift")
             result.shiftTransform = true;
+        else if (arg == L"-vk_live")
+            result.live = true;
         else if (arg == L"-vk_world")
             result.world = true;
         else if (arg == L"-vk_controls")
@@ -70,7 +73,9 @@ inline Options Select(const wchar_t* const* args, int count)
             otherRenderer = true;
     }
 
-    if ((result.omitDraw || result.shiftTransform) &&
+    if (result.live && (!result.world || result.pose || result.omitDraw || result.shiftTransform))
+        result.error = "live camera requires -vk_world without fixed-pose controls";
+    else if ((result.omitDraw || result.shiftTransform) &&
         (!result.world || !result.controls || result.pose || (result.omitDraw && result.shiftTransform)))
         result.error = "choose one Vulkan outdoor fault with -vk_world -vk_controls";
     else if (result.reference && (game || yard || probe || probeDump || !autoStart))

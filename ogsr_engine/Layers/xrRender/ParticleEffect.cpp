@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../Include/vk_game_api.h"
 
 #include "ParticleEffect.h"
 #include <xmmintrin.h>
@@ -243,6 +244,7 @@ void CParticleEffect::Copy(dxRender_Visual*) { FATAL("Can't duplicate particle s
 
 void CParticleEffect::OnDeviceCreate()
 {
+    if (vk_game::live) return;
     if (m_Def)
     {
         if (m_Def->m_Flags.is(CPEDef::dfSprite))

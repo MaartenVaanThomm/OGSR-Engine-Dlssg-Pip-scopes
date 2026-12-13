@@ -616,6 +616,7 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* lp
     }
 
     vk_game::selected = mode == Mode::game;
+    vk_game::live = vk_game::selected && vk_startup::options.live;
 
     // Adjust player & computer name for Asian
     if (pSettings->line_exist("string_table", "no_native_input"))
@@ -826,7 +827,7 @@ void CApplication::LoadDraw() const
 {
     // on_idle requests a final loading draw after the level callback. The
     // fixed-camera diagnostic already presented the world in that callback.
-    if (vk_game::selected && vk_startup::options.world && vk_game::reachedLevel)
+    if (vk_game::selected && vk_startup::options.world && !vk_game::live && vk_game::reachedLevel)
         return;
     if (g_appLoaded || (vk_game::selected && (vk_game::failed || vk_game::closing || !loadingScreen)))
         return;

@@ -50,8 +50,25 @@ class VkLoadingRenderer final : public IRender_interface
         vk_game::failed = true;
     }
 
-    void create() override {}
-    void destroy() override { VkReleaseUi(); }
+    void create() override
+    {
+        if (!vk_game::live) return;
+        // The CPU skeleton and hierarchy loaders use this same pool for
+        // shader-independent metadata, child duplication and bone overrides.
+        R_ASSERT(!RImplementation.Models);
+        RImplementation.Models = xr_new<CModelPool>();
+        RImplementation.PSLibrary.OnCreate();
+        Msg("R5VK live CPU visual services ready");
+    }
+    void destroy() override
+    {
+        if (vk_game::live && RImplementation.Models)
+        {
+            xr_delete(RImplementation.Models);
+            RImplementation.PSLibrary.OnDestroy();
+        }
+        VkReleaseUi();
+    }
     void reset_begin() override {}
     void reset_end() override {}
     VkLevelWorld world;
@@ -87,24 +104,55 @@ class VkLoadingRenderer final : public IRender_interface
     void add_StaticWallmark(IWallMarkArray*, const Fvector&, float, CDB::TRI*, Fvector*) override { unsupported(__FUNCTION__); }
     void add_SkeletonWallmark(Fmatrix*, IKinematics*, IWallMarkArray*, Fvector&, Fvector&, float) override { unsupported(__FUNCTION__); }
     void clear_static_wallmarks() override {}
-    IRender_ObjectSpecific* ros_create(IRenderable*) override { unsupported(__FUNCTION__); return nullptr; }
-    void ros_destroy(IRender_ObjectSpecific*&) override {}
-    IRender_Light* light_create() override { unsupported(__FUNCTION__); return nullptr; }
-    void ParticleEffectFillName(xr_vector<shared_str>&) override {}
-    void ParticleGroupFillName(xr_vector<shared_str>&) override {}
-    float GetParticlesTimeLimit(LPCSTR) override { unsupported(__FUNCTION__); return 0; }
-    IRenderVisual* model_CreateParticles(LPCSTR, BOOL) override { unsupported(__FUNCTION__); return nullptr; }
-    IRenderVisual* model_Create(LPCSTR, IReader*) override { unsupported(__FUNCTION__); return nullptr; }
-    IRenderVisual* model_CreateChild(LPCSTR, IReader*) override { unsupported(__FUNCTION__); return nullptr; }
-    IRenderVisual* model_Duplicate(IRenderVisual*) override { unsupported(__FUNCTION__); return nullptr; }
-    void model_Delete(IRenderVisual*&, BOOL) override {}
-    void model_Logging(BOOL) override {}
+    IRender_ObjectSpecific* ros_create(IRenderable* owner) override
+    {
+        if (vk_game::live) return RImplementation.ros_create(owner);
+        unsupported(__FUNCTION__); return nullptr;
+    }
+    void ros_destroy(IRender_ObjectSpecific*& value) override { if (value) RImplementation.ros_destroy(value); }
+    IRender_Light* light_create() override
+    {
+        if (vk_game::live) return RImplementation.light_create();
+        unsupported(__FUNCTION__); return nullptr;
+    }
+    void ParticleEffectFillName(xr_vector<shared_str>& names) override { if (vk_game::live) RImplementation.ParticleEffectFillName(names); }
+    void ParticleGroupFillName(xr_vector<shared_str>& names) override { if (vk_game::live) RImplementation.ParticleGroupFillName(names); }
+    float GetParticlesTimeLimit(LPCSTR name) override
+    {
+        if (vk_game::live) return RImplementation.GetParticlesTimeLimit(name);
+        unsupported(__FUNCTION__); return 0;
+    }
+    IRenderVisual* model_CreateParticles(LPCSTR name, BOOL noPool) override
+    {
+        if (vk_game::live) return RImplementation.model_CreateParticles(name, noPool);
+        unsupported(__FUNCTION__); return nullptr;
+    }
+    IRenderVisual* model_Create(LPCSTR name, IReader* reader) override
+    {
+        if (vk_game::live) return RImplementation.model_Create(name, reader);
+        unsupported(__FUNCTION__); return nullptr;
+    }
+    IRenderVisual* model_CreateChild(LPCSTR name, IReader* reader) override
+    {
+        if (vk_game::live) return RImplementation.model_CreateChild(name, reader);
+        unsupported(__FUNCTION__); return nullptr;
+    }
+    IRenderVisual* model_Duplicate(IRenderVisual* visual) override
+    {
+        if (vk_game::live) return RImplementation.model_Duplicate(visual);
+        unsupported(__FUNCTION__); return nullptr;
+    }
+    void model_Delete(IRenderVisual*& visual, BOOL discard) override { if (visual && vk_game::live) RImplementation.model_Delete(visual, discard); }
+    void model_Logging(BOOL enabled) override { if (vk_game::live) RImplementation.model_Logging(enabled); }
     void models_Prefetch() override { Msg("R5VK skipping world model prefetch during loading"); }
-    void models_Clear(BOOL) override {}
+    void models_Clear(BOOL all) override { if (vk_game::live && RImplementation.Models) RImplementation.models_Clear(all); }
     void models_savePrefetch() override {}
     void models_begin_prefetch1(bool) override {}
     void Calculate() override { unsupported(__FUNCTION__); }
-    void Render() override { unsupported(__FUNCTION__); }
+    void Render() override
+    {
+        if (!vk_game::live || !world.frame()) unsupported(__FUNCTION__);
+    }
     void AfterWorldRender() override {}
     void AfterUIRender() override {}
     void SetupDisplayBackbuffer() override {}

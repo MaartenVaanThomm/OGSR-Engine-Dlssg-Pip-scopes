@@ -1,4 +1,5 @@
 #include "StdAfx.h"
+#include "../../Include/vk_game_api.h"
 #include "light.h"
 
 constexpr float RSQRTDIV2 = 0.70710678118654752440084436210485f;
@@ -75,6 +76,7 @@ light::~light()
 
 void light::set_texture(LPCSTR name)
 {
+    if (vk_game::live) return;
     ZoneScoped;
 
     if ((nullptr == name) || (0 == name[0]))

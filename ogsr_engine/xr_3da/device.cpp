@@ -109,7 +109,9 @@ void CRenderDevice::End()
         ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
     }
 
-    ::Render->End();
+    // A live world pass already submitted and presented its own frame.
+    if (!vk_game::live || vk_game::frameOpen)
+        ::Render->End();
 
     vCameraPositionSaved = vCameraPosition;
     vCameraDirectionSaved = vCameraDirection;
@@ -237,7 +239,7 @@ void CRenderDevice::on_idle()
         return;
     }
 
-    if (vk_game::selected)
+    if (vk_game::selected && !vk_game::live)
     {
         Msg("! R5VK game loading events finished before Render->level_Load");
         vk_game::failed = true;
@@ -326,7 +328,18 @@ void CRenderDevice::on_idle()
         {
             ZoneScopedN("DoRender");
 
-            if (Begin())
+            if (vk_game::live)
+            {
+                // N3 submits one static pass on the actor camera. Keep the
+                // normal precache countdown and previous camera updates.
+                R_ASSERT(!g_bRendering && !vk_game::frameOpen);
+                g_bRendering = TRUE;
+                ::Render->Render();
+                if (!vk_game::failed)
+                    ImmersionReplay::OnPresentedFrame();
+                End();
+            }
+            else if (Begin())
             {
                 {
                     ZoneScopedN("Render process");
@@ -407,7 +420,7 @@ void CRenderDevice::message_loop()
 {
     MSG msg{};
 
-    const auto vkLoadingDone = [] { return vk_game::selected && (vk_game::failed || vk_game::reachedLevel || vk_game::closing); };
+    const auto vkLoadingDone = [] { return vk_game::selected && (vk_game::failed || (vk_game::reachedLevel && !vk_game::live) || vk_game::closing); };
     while (msg.message != WM_QUIT && !vkLoadingDone())
     {
         // Just-in-time frame pacing & GPU queue cap BEFORE sampling Windows/DirectInput mouse events

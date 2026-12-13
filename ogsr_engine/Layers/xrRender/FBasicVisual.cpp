@@ -3,6 +3,7 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
+#include "../../Include/vk_game_api.h"
 
 
 #include "../../xr_3da/render.h"
@@ -146,7 +147,7 @@ void dxRender_Visual::Load(const char* N, IReader* data, u32)
 
         if (hdr.shader_id)
         {
-            shader = ::RImplementation.getShader(hdr.shader_id);
+            if (!vk_game::live) shader = ::RImplementation.getShader(hdr.shader_id);
             dbg_shader_id = hdr.shader_id;
         }
 
@@ -169,7 +170,7 @@ void dxRender_Visual::Load(const char* N, IReader* data, u32)
         }
         dbg_texture_name = fnT;
         dbg_shader_name = fnS;
-        shader = GetCachedModelShader(fnS, fnT);
+        if (!vk_game::live) shader = GetCachedModelShader(fnS, fnT);
     }
 }
 

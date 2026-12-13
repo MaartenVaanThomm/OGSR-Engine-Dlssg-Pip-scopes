@@ -53,7 +53,7 @@ public:
     void Copy(IRenderDeviceRender&) override {}
     void OnDeviceDestroy(BOOL) override {}
     void SetupStates() override {}
-    void OnDeviceCreate() override {}
+    void OnDeviceCreate() override { if (vk_game::live) ::Render->create(); }
 
     void Create(HWND window, u32& width, u32& height, float& halfWidth, float& halfHeight) override
     {

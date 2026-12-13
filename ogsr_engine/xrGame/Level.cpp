@@ -126,7 +126,7 @@ CLevel::CLevel()
 
     m_is_removing_objects = false;
 
-    if (!vk_game::selected)
+    if (!vk_game::selected || vk_game::live)
     {
         g_player_hud = xr_new<player_hud>();
         g_player_hud->load_default();

@@ -9,6 +9,7 @@ class VkLevelWorld
     uint32_t lastGeneration = 0;
     uint32_t resident = 0;
     level_reader::Level level;
+    std::vector<level_view::Draw> liveDraws;
 
     static bool readGeometry(const char* name, std::vector<uint8_t>& bytes)
     {
@@ -70,6 +71,11 @@ public:
         if (!vk_game::api->uploadWorld(&buffers))
             return false;
         resident = lastGeneration;
+        if (vk_game::live)
+        {
+            liveDraws = std::move(selected.draws);
+            return true;
+        }
 
         const auto& camera = cordon_camera::poses[vk_startup::options.pose];
         Msg("R5VK world camera pose=%s play=%u", camera.name, camera.play);
@@ -97,11 +103,18 @@ public:
         return vk_game::api->worldFrame(resident, vp, selected.draws.data(), static_cast<uint32_t>(selected.draws.size()));
     }
 
+    bool frame()
+    {
+        return resident && vk_game::api && vk_game::api->worldFrame(resident, &Device.mFullTransform._11,
+            liveDraws.data(), static_cast<uint32_t>(liveDraws.size()));
+    }
+
     void unload()
     {
         if (resident && (!vk_game::api || !vk_game::api->unloadWorld(resident)))
             vk_game::failed = true;
         resident = 0;
         level = {};
+        liveDraws = {};
     }
 };

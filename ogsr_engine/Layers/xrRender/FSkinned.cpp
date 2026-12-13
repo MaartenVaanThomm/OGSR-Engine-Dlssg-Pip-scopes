@@ -3,6 +3,7 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
+#include "../../Include/vk_game_api.h"
 
 #include "../../xr_3da/fmesh.h"
 #include "FSkinned.h"
@@ -359,6 +360,22 @@ void CSkeletonX_ST::Load(const char* N, IReader* data, u32 dwFlags)
 
 void CSkeletonX_ext::_Load_hw(Fvisual& V, void* _verts_)
 {
+    if (vk_game::live)
+    {
+        // _CollectBoneFaces and gameplay hit tests require the original CPU
+        // vertices for every skinning mode. Soft skinning retained them in _Load.
+        switch (RenderMode)
+        {
+        case RM_SKINNING_SOFT: break;
+        case RM_SINGLE:
+        case RM_SKINNING_1B: Vertices1W.create(V.vCount, static_cast<vertBoned1W*>(_verts_)); break;
+        case RM_SKINNING_2B: Vertices2W.create(V.vCount, static_cast<vertBoned2W*>(_verts_)); break;
+        case RM_SKINNING_3B: Vertices3W.create(V.vCount, static_cast<vertBoned3W*>(_verts_)); break;
+        case RM_SKINNING_4B: Vertices4W.create(V.vCount, static_cast<vertBoned4W*>(_verts_)); break;
+        default: FATAL("Unsupported Vulkan CPU skinning mode");
+        }
+        return;
+    }
     switch (RenderMode)
     {
     case RM_SKINNING_SOFT:

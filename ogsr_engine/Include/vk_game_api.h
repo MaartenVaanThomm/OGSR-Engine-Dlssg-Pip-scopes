@@ -50,6 +50,7 @@ using Query = const Api* (__cdecl*)(); // export GetVkGameApi
 // Engine-side state. Never share globals across the module boundary.
 inline const Api* api = nullptr;
 inline bool selected = false;
+inline bool live = false; // N3.4, normal game simulation and camera
 inline bool failed = false;
 inline bool reachedLevel = false;
 inline bool frameOpen = false;

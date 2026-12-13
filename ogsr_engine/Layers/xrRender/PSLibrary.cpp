@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../Include/vk_game_api.h"
 
 #include "PSLibrary.h"
 #include "ParticleEffect.h"
@@ -25,8 +26,9 @@ void CPSLibrary::LoadAll()
         }
     }
 
-    for (auto& pair : m_PEDs)
-        pair.second->CreateShader();
+    if (!vk_game::live)
+        for (auto& pair : m_PEDs)
+            pair.second->CreateShader();
 }
 
 void CPSLibrary::ExportAllAsNew()
