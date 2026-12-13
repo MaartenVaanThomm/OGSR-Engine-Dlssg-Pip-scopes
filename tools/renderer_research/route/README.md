@@ -23,7 +23,7 @@ post-fix captures of build `native-N0-20261213`: `route-a`, `route-b`, `capture-
 | `profile.template.json` | Route expectations and limits. **Template: numbers are illustrative, review and freeze them before using as evidence.** |
 | `profiles/cordon.json` | Frozen profile for `fixtures/cordon.imr`: 10 ms steps, exact 1911 rows (1901 play + 10 flash), weather `default_swtc_etalon`, phases stationary, pip, walk, turn (>= 45 deg), portal. |
 | `fixtures/cordon.imr` | The route script (coordinator-authored `walk1.imr`, copied unchanged, SHA-256 pinned in the tests). No captured data. |
-| `profiles/cordon-vulkan-n0-preview.json` | Vulkan N0 preview: same route limits as `cordon.json`, PiP forbidden, ADS verified from the weapon zoom factor, camera must follow the actor. Thresholds under `ads` are unverified until the first real preview capture. |
+| `profiles/cordon-vulkan-n0-preview.json` | Vulkan N0 preview: same route limits as `cordon.json`, PiP forbidden, ADS verified from the weapon zoom factor, camera must follow the actor. See the measured ADS window below. |
 | `test_route_validator.py` | Synthetic positive and negative tests. All fixtures are generated in memory; no private assets. |
 
 A missing or non-finite key in the profile, portal or tolerances file is a configuration error (exit 2). There are no silent defaults.
@@ -106,7 +106,7 @@ Everything else is checked as for the full profile: exact row counts, 10 ms cloc
 | --- | --- | --- |
 | `r_3dss_pip 0` | `_appdata_\user_ogsr.ltx` of the preview install (executed at startup, `x_ray.cpp:185-201`; cvar `xrRender_console.cpp:1016`, default 0 at `:92`) | Do not add `cmd r_3dss_pip 0` to the script: it is SHA-pinned. `pip_bench replay` saves and restores the cvar but does not set it (`pip_bench.cpp`, `PipBench_ReplayCommand`). |
 | `g_3d_scopes 1` and the same scoped weapon as the full run | install config and save | `Is3dssZoomed` needs the 3D-scope flag and an attached 3DSS scope (`Actor.cpp:838`, `Weapon.cpp:2104`). It is set in `CActor::UpdateCL`, independent of the renderer and of `r_3dss_pip`, so `zoomed` and `zoom_factor` stay valid with PiP off. Without the scope `zoomed` is 0 and `require_zoomed_flag` fails the ADS check. |
-| `r_aa_mode st_opt_off` | `user_ogsr.ltx` | The default is DLSS (`xrRender_console.cpp:36`). With AA off there is no jitter, so `proj` stays constant. Whether the Vulkan module registers this command is unverified. |
+| `r_aa_mode st_opt_off` | `user_ogsr.ltx` | The default is DLSS (`xrRender_console.cpp:36`). AA jitter is off. ADS still changes the projection. Whether the Vulkan module registers this command is unverified. |
 | native resolution | same `vid_mode`/window size as the R4 control; no upscaler | `r_aa_dlss_quality` and `r_3dss_scale_factor` only matter when DLSS is on. |
 | frame generation off | automatic | `pip_bench replay` forces `r_dlssg off`, `rs_v_sync 0` and `r_fps_lock nofpslock` after the leading commands and restores them (`pip_bench.cpp`, `PipBench_ReplayStart`). Do not pass `-forcedlssgbridge`. |
 
@@ -114,6 +114,6 @@ Gotchas:
 
 - With `r_3dss_pip 0` the camera FOV narrows during ADS (`CActor::currentFOV`, `Actor.cpp:770-780`; with PiP on it stays at `g_fov`). `proj0` and `proj5` therefore differ from the full profile during ADS. The view matrices do not. Do not compare a preview CSV with a full-profile CSV.
 - `-1` in the `sector` column means the renderer returned no camera sector (`IRender_interface::get_camera_sector_id`, commit `fd293314a`; the base implementation returns invalid). The Vulkan renderer must override it with the sector of its camera, or every non-flash row fails and so does the portal check. Never fill it from the actor.
-- The route writer (`WriteRouteSample`, `ImmersionReplay.cpp`, `e46dd55dc`/`fd293314a`) is not on `vulkan-native` yet. Its `pip_cvar` column reads `ps_r_3dss_pip`; it must link to the real cvar so the column is 0, not uninitialised.
+- The route writer (`WriteRouteSample`, `ImmersionReplay.cpp`, `e46dd55dc`/`fd293314a`) is now imported on `vulkan-native`. Its `pip_cvar` column reads `ps_r_3dss_pip`; it must link to the real cvar so the column is 0, not uninitialised.
 - `cmd pip_bench replay` logs a warning when the active weapon has no attached 3D scope; treat that line as a failed preview setup.
-- Thresholds under `ads` (0.95 for 30 rows, 30 rows off on each side) come from the script timing (700 ms stationary, 2500 ms ADS hold, 1100 ms release) and are unverified. Freeze them from the first real preview capture and keep an unseen run for validation.
+- Thresholds under `ads` (0.95 for 30 rows, 30 rows off on each side) come from the script timing (700 ms stationary, 2500 ms ADS hold, 1100 ms release) and were met in preview control PA (239 qualifying rows at play frames 131–369). Keep these thresholds for the holdout.

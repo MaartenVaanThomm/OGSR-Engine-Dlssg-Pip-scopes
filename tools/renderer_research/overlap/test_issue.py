@@ -40,6 +40,19 @@ class IssueTests(unittest.TestCase):
             self.assertEqual(len(result['scopes'][4]['order_sha256']), 64)
             self.assertIsNone(result['scopes'][4]['history_sha256'])
 
+    def test_main_only_requires_exact_view_and_cascade_set(self):
+        full = issue_fixture('ordered')
+        preview = full[:full.index('* R4DRAW scope pip')] + full[full.index('* R4DRAW scope main'):]
+        preview = preview[:preview.index('R4CAST list pip')] + preview[preview.index('R4CAST list main'):]
+        preview = preview.replace('R4DRAW end 42 5', 'R4DRAW end 42 1').replace('R4CAST end 42 6', 'R4CAST end 42 1')
+        report = issue.analyze(preview.splitlines(), 'ordered', main_only=True)
+        self.assertEqual([r['view'] for r in report['views']], ['main'])
+        self.assertEqual(len(report['scopes']), 5)
+        for text, flag in [(full, True), (preview, False),
+                           (preview.replace('R4CAST list main 2 6 0', ''), True)]:
+            with self.assertRaises(ValueError):
+                issue.analyze(text.splitlines(), 'ordered', main_only=flag)
+
     def test_rejections(self):
         good = issue_fixture()
         record = next(line for line in good.splitlines() if line.startswith('R4ISSUE'))

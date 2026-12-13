@@ -43,3 +43,7 @@ N0.1 begins with the identity comparison. Record missing or changed inputs expli
 - Read the [T3 mutex procedure](VULKAN_REAL_LEVELS_PLAN.md#t3-test-mutex) and local lock README. Use one acquisition per game, GPU, WARP, benchmark or focus run through all child exits and cleanup. The two yard launchers acquire the lock internally. Keep CPU work outside.
 - Follow the [milestone and phase rules](VULKAN_REAL_LEVELS_PLAN.md#milestones-and-phase-reviews). Push and verify each milestone, then continue. Review every completed four-milestone phase with fresh Gemini 4 Neon Medium. Resolve blockers and push a separate reviewed phase checkpoint. Ask the owner to compact and pause.
 - Publish only through [the native Vulkan procedure](VULKAN_REAL_LEVELS_PLAN.md#updating-the-tracker). The old research publisher would overwrite the native view. Keep the DX12 site read-only.
+
+## Persistent native renderer documentation
+
+**GPT-6.3 Astra (Codex)** · Keep the [engineering record](renderer/vulkan/NATIVE.md) current at each milestone. Record architecture and ownership, invariants, tradeoffs, rejected alternatives, faults and fixes, source SHAs, model names and roles, reproduction commands, evidence, uncertainty and next steps. Keep original credits and link the phase review and its dispositions. Retain failed controls. Keep private assets, logs and raw captures out of Git.

@@ -113,3 +113,7 @@ The [independent challenge](REVIEWS.md) and [audit](AUDIT.md) support retaining 
 ## VK-026 · Track research evidence alongside Cordon
 
 **GPT-6.3 Astra (Codex, high reasoning)** · 13 December 2026. The owner reopened five checks. Publish both checklists from `vulkan-native` so one tested revision can support both. Keep the [original snapshot](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/3508937b6b3f753b27856d7b743a1a99cb534178/docs/VULKAN_PROGRESS.md) immutable. The [evidence rules](../../VULKAN_REAL_LEVELS_PLAN.md#research-evidence) preserve different workloads and acceptance criteria. Reopen any unsupported claims with the evidence that invalidates them. VK-025 remains the historical production decision.
+
+## VK-027 · Share the reference before introducing a Vulkan device
+
+**GPT-6.3 Astra (Codex)** · 13 December 2026. Reuse reviewed CPU contracts and R4 diagnostics by [source commit](N0_SOURCES.md). Keep the production default, API-specific uploads and swapchains isolated. Measure [two Cordon profiles](N0.md) independently. Disabling PiP changes ADS projection and visible objects. A shared visibility or image baseline would conflate two cameras. Keep the original DLAA data as historical evidence.

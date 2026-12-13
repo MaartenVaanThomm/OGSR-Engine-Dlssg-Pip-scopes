@@ -256,12 +256,14 @@ def stream(rows, tag):
     return Cursor([row for row in rows if row[1][0] == tag])
 
 
-def parse_r4draw(cur):
+# GPT-6.3 Astra (Codex) — preview logs contain only main scopes and cascades.
+# Require explicit opt-in so missing PiP records still fail a full capture.
+def parse_r4draw(cur, main_only=False):
     line_no, t = cur.expect('R4DRAW begin',
                             lambda t: t[:2] == ['R4DRAW', 'begin'] and len(t) == 3)
     frame = num(t[2], line_no)
     scopes = []
-    for view, kind in DRAW_SCOPES:
+    for view, kind in (DRAW_SCOPES[2:] if main_only else DRAW_SCOPES):
         line_no, t = cur.expect(f'R4DRAW scope {view} {kind}',
                                 lambda t: t[:4] == ['R4DRAW', 'scope', view, kind]
                                 and len(t) == 5)
@@ -305,7 +307,7 @@ def parse_levelinv_draw(cur, frame, draw_scopes):
                             lambda t: t[:3] == ['LEVELINV', 'begin', 'draw'] and len(t) == 5)
     if num(t[3], line_no) != frame or not num(t[4], line_no):
         raise ValueError(f'line {line_no}: LEVELINV draw frame/visual-count mismatch')
-    static = [draw_scopes[0], draw_scopes[2]]
+    static = [s for s in draw_scopes if s['kind'] == 'static']
     for scope in static:
         for ordinal, (kind, value) in enumerate(scope['entries']):
             row_no, row = cur.take('LEVELINV draw row')
@@ -334,13 +336,13 @@ def parse_levelinv_draw(cur, frame, draw_scopes):
         raise ValueError(f'line {line_no}: LEVELINV end draw frame/total mismatch')
 
 
-def parse_r4cast(cur, frame):
+def parse_r4cast(cur, frame, main_only=False):
     line_no, t = cur.expect('R4CAST begin',
                             lambda t: t[:2] == ['R4CAST', 'begin'] and len(t) == 3)
     if num(t[2], line_no) != frame:
         raise ValueError(f'line {line_no}: R4CAST frame mismatch')
     lists = []
-    for view, cascade in CAST_LISTS:
+    for view, cascade in (CAST_LISTS[3:] if main_only else CAST_LISTS):
         line_no, t = cur.expect(f'R4CAST list {view} {cascade}',
                                 lambda t: t[:4] == ['R4CAST', 'list', view, str(cascade)]
                                 and len(t) == 6)
@@ -679,7 +681,7 @@ def section(records_list):
 
 
 def analyze(lines, require_matrices=False, matrix_tolerances=None,
-            object_tolerances=None):
+            object_tolerances=None, main_only=False):
     if matrix_tolerances is not None and object_tolerances is not None:
         raise ValueError('--matrix-tolerances and --object-tolerances are '
                          'mutually exclusive')
@@ -693,10 +695,10 @@ def analyze(lines, require_matrices=False, matrix_tolerances=None,
     rows_all = list(records(lines))
     if not rows_all:
         raise ValueError('no R4DRAW/R4CAST/LEVELINV/DYNINV records found')
-    frame, draw_scopes = parse_r4draw(stream(rows_all, 'R4DRAW'))
+    frame, draw_scopes = parse_r4draw(stream(rows_all, 'R4DRAW'), main_only)
     level_cur = stream(rows_all, 'LEVELINV')
     parse_levelinv_draw(level_cur, frame, draw_scopes)
-    cast_lists = parse_r4cast(stream(rows_all, 'R4CAST'), frame)
+    cast_lists = parse_r4cast(stream(rows_all, 'R4CAST'), frame, main_only)
     level_geometry = parse_levelinv_cast(level_cur, frame, cast_lists)
     miss_rows = parse_castmiss(stream(rows_all, 'R4CASTMISS'), frame,
                                cast_lists, level_geometry)
@@ -742,10 +744,10 @@ def analyze(lines, require_matrices=False, matrix_tolerances=None,
         require_full_evidence(dyn_draw, dyn_cast)
 
     draw_sections = {}
-    for view in ('pip', 'main'):
+    for view in (('main',) if main_only else ('pip', 'main')):
         draw_sections[view] = section([[r for r in dyn_draw if r['view'] == view]])
     cast_sections = []
-    for view, cascade in CAST_LISTS:
+    for view, cascade in (CAST_LISTS[3:] if main_only else CAST_LISTS):
         part = section([[r for r in dyn_cast
                          if r['view'] == view and r['cascade'] == cascade]])
         part['view'], part['cascade'] = view, cascade
@@ -974,7 +976,9 @@ def compare(left, right, matrix_tolerances=None, object_tolerances=None):
                 diffs.append(f'{name} {key} differs')
         if left[name]['unknowns'] != right[name]['unknowns']:
             diffs.append(f'{name} unknown identity counts differ')
-    for view in ('pip', 'main'):
+    if left['draw_views'].keys() != right['draw_views'].keys() or len(left['cast_cascades']) != len(right['cast_cascades']):
+        return diffs + ['view or cascade count differs']
+    for view in left['draw_views']:
         for key in keys:
             if left['draw_views'][view][key] != right['draw_views'][view][key]:
                 diffs.append(f'draw {view} {key} differs')
@@ -1041,6 +1045,7 @@ def main(argv=None):
                              'exclusive with --matrix-tolerances, implies '
                              '--require-matrices, and requires bit-exact '
                              'matrices for objects absent from the file')
+    parser.add_argument('--main-only', action='store_true', help='require one main view and its three shadow cascades')
     args = parser.parse_args(argv)
     try:
         if args.matrix_tolerances is not None \
@@ -1052,13 +1057,13 @@ def main(argv=None):
         object_tolerances = load_object_tolerances(args.object_tolerances) \
             if args.object_tolerances is not None else None
         with args.log.open(encoding='utf-8') as stream_file:
-            result = analyze(stream_file, require_matrices=args.require_matrices,
+            result = analyze(stream_file, main_only=args.main_only, require_matrices=args.require_matrices,
                              matrix_tolerances=tolerances,
                              object_tolerances=object_tolerances)
         report = result
         if args.pair is not None:
             with args.pair.open(encoding='utf-8') as stream_file:
-                other = analyze(stream_file,
+                other = analyze(stream_file, main_only=args.main_only,
                                 require_matrices=args.require_matrices,
                                 matrix_tolerances=tolerances,
                                 object_tolerances=object_tolerances)

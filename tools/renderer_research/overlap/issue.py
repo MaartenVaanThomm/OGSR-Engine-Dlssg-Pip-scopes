@@ -14,12 +14,12 @@ def digest(entries):
     return hashlib.sha256(data).hexdigest()
 
 
-def analyze(lines, mode):
+def analyze(lines, mode, main_only=False):
     if mode not in ('legacy', 'ordered'):
         raise ValueError('invalid issue mode')
     # Attachment instrumentation is independent of the issue/snapshot stream.
     lines = [line for line in lines if not ((m := snapshot.RENDERER.search(line)) and m.group(1) == 'R4ATTACH')]
-    baseline = snapshot.analyze(lines)
+    baseline = snapshot.analyze(lines, main_only)
     groups = {(r['kind'], r['view'], r['scope']): {'order': [], 'transforms': [], 'history': []}
               for r in baseline['scopes']}
     scope = None
@@ -76,7 +76,7 @@ def analyze(lines, mode):
                      'history_sha256': digest(group['history']) if row['kind'] == 'opaque' else None})
     # Preserve family boundaries when aggregating each opaque view.
     views = []
-    for view in ('pip', 'main'):
+    for view in (('main',) if main_only else ('pip', 'main')):
         selected = [(r, groups[(r['kind'], r['view'], r['scope'])]) for r in baseline['scopes']
                     if r['kind'] == 'opaque' and r['view'] == view]
         views.append({'view': view, 'order_sha256': digest([[r['scope'], g['order']] for r, g in selected]),
@@ -92,10 +92,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('log', type=Path)
     parser.add_argument('--mode', required=True, choices=('legacy', 'ordered'))
+    parser.add_argument('--main-only', action='store_true', help='Require only main-view scopes and three main cascades')
     args = parser.parse_args(argv)
     try:
         with args.log.open(encoding='utf-8') as stream:
-            result = analyze(stream, args.mode)
+            result = analyze(stream, args.mode, args.main_only)
         print(json.dumps(result, indent=2))
     except (OSError, UnicodeError, ValueError) as error:
         print(f'error: {error}', file=sys.stderr)

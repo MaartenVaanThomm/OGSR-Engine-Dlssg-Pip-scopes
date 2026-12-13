@@ -34,3 +34,7 @@ Fork of the OGSR engine (S.T.A.L.K.E.R. Shadow of Chernobyl, C++/DX11), based on
 - Code comments are partly Polish/Russian — translate, don't quote.
 - Verify console command names, defaults and ranges in `ogsr_engine/Layers/xrRender/xrRender_console.cpp` before documenting them; cite sources as `path:line`. If a fact cannot be verified from code or existing docs, write "unverified".
 - Don't duplicate what `.github/PIP_DLSSG.md` already covers; link to it.
+
+## Persistent native renderer documentation
+
+**GPT-6.3 Astra (Codex)** · Keep the [engineering record](docs/renderer/vulkan/NATIVE.md) current at each milestone. Record architecture and ownership, invariants, tradeoffs, rejected alternatives, faults and fixes, source SHAs, model names and roles, reproduction commands, evidence, uncertainty and next steps. Keep original credits and link the phase review and its dispositions. Retain failed controls. Keep private assets, logs and raw captures out of Git.

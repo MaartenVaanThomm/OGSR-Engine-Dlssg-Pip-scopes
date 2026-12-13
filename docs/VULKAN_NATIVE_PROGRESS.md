@@ -6,9 +6,9 @@
 
 ![Native Vulkan Cordon delivery and follow-up checks by phase](renderer/vulkan/native-progress.svg)
 
-**Next up · Phase N0** — Define the single-view preview and full TAA/PiP profiles and verify their pass inventories.
+**Next up · Phase N0** — Qualify both routes, portal timing, actor poses and matrices.
 
-The clean and rebuilt R4 controls each loaded Cordon and qualified 256 PiP samples. The original profile and prefetch differ from the staged inputs. Native Vulkan gameplay remains untested.
+The single-view and full R4 profiles have separate pass inventories and attachment contracts. One preview repeat failed the inherited matrix gate. It is excluded pending analysis.
 
 [Native handoff](VULKAN_NATIVE_HANDOFF.md) · [Checkpoints](VULKAN_NATIVE_CHECKPOINT.md) · [Phase reviews](VULKAN_REAL_LEVELS_PLAN.md#milestones-and-phase-reviews) · [Acceptance criteria](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) · [Research handoff](VULKAN_HANDOFF.md) · [Escape pass inventory](renderer/vulkan/SCENE.md) · [Known gaps](renderer/vulkan/AUDIT.md)
 
@@ -25,7 +25,7 @@ A phase contains four milestones. Checkpoint and push every verified milestone. 
 Establish the [Cordon reference](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) on the existing GA installation.
 
 - [x] Pin the save, game content, engine build, shader set, adapter and driver by revision or digest. [Inputs and smoke runs](renderer/vulkan/n0-inputs.json)
-- [ ] Define a single-view preview profile and a full delivery profile. Record the required passes and exclusions for each.
+- [x] Define a single-view preview profile and a full delivery profile. Record the required passes and exclusions for each. [Profiles and exclusions](renderer/vulkan/N0.md#profiles)
 - [ ] Record stationary, walking, doorway, turn and PiP transitions with camera matrices and actor poses.
 - [ ] Repeat each R4 control and freeze comparison limits for colour, depth, motion and visibility before testing Vulkan.
 

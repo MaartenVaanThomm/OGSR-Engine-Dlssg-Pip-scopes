@@ -1,0 +1,483 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "engine_commit": "da3245cfa7b85f0d0074ef9ab73ac1cc45f375e3",
+  "fixture_sha256": "ce35bb79d0cd6ded20c2296e851a6e7087d9458b1e94c3067765e6e79e18c296",
+  "preview": {
+    "control": "pa",
+    "exe_sha256": "a11513b4bf4cf124827f88bc8ee25eeec40c8180609680cb8b7c2b7729e9cf31",
+    "config_sha256": "e8a548a945e5f6a77527d30d0bd0242449ba14f97a3d66279ddc0ad3fe5c9c73",
+    "prefetch_sha256": "704508bb247e831cfde9b77cda01d84cd00442869eda0adc4b94a64d549ba058",
+    "route_sha256": "f5b19157b8fc7d81fa60316ca9663a8facb866719b455f73f6c5d96594dc2889",
+    "expect_sha256": "8f252121b1426d12846841c2023528ec918375aeb8bf3b2be408196d459edcaa",
+    "log_sha256": "91b29130140f22888dd6606b43339c8f54323e875994799742ab03d3d6f5e113",
+    "scope_count": 55,
+    "required_scope_inventory": [
+      "CLOUDS_RENDER",
+      "CRender_Render",
+      "DEFER_COMBINE",
+      "DEFER_LIGHT",
+      "DEFER_PART0_SPLIT",
+      "DEFER_PART1_SPLIT",
+      "DEFER_RAIN",
+      "DEFER_SELF_ILLUM",
+      "DEFER_SUN",
+      "DEFER_TEST_LIGHT_VIS",
+      "DEFER_WALLMARKS",
+      "DetailManager_Render",
+      "PHASE_BLUR",
+      "POINT_LIGHTS_ACCUM",
+      "Perform_lighting",
+      "RenderFlares",
+      "SE_SUN_FAR",
+      "SE_SUN_MIDDLE",
+      "SE_SUN_NEAR",
+      "SE_SUN_NEAR_sub_phase",
+      "SHADOWED_LIGHTS",
+      "SKY_RENDER",
+      "SPOT_LIGHTS_ACCUM_VOLUMETRIC",
+      "accum_direct_blend",
+      "combine_1",
+      "combine_2",
+      "combine_distort",
+      "combine_tonemap",
+      "copy_zbuffer",
+      "copy_zbuffer_scope",
+      "copy_zbuffer_scope_depth",
+      "dsgraph_render_distort",
+      "dsgraph_render_dynamic",
+      "dsgraph_render_emissive",
+      "dsgraph_render_graph",
+      "dsgraph_render_hud",
+      "dsgraph_render_hud_scope_depth",
+      "dsgraph_render_lods",
+      "dsgraph_render_scope_sorted",
+      "dsgraph_render_sorted",
+      "dsgraph_render_static",
+      "dsgraph_render_wmarks",
+      "phase_3DSSReticle",
+      "phase_SS_SS_OGSE",
+      "phase_bloom",
+      "phase_pp",
+      "phase_scene_prepare",
+      "phase_ss_ss",
+      "phase_ssfx_bloom",
+      "render_distort_objects",
+      "render_forward",
+      "render_sun_cascade_0",
+      "render_sun_cascade_1",
+      "render_sun_cascade_2",
+      "render_sun_flush"
+    ],
+    "frames": [
+      {
+        "play": 80,
+        "dev": 477,
+        "draws_by_view": {
+          "main": 5826,
+          "pip": 0,
+          "frame": 44
+        },
+        "unscoped_by_view": {
+          "main": 0,
+          "pip": 0,
+          "frame": 44
+        },
+        "backend_draws": 5870,
+        "layouts": 16,
+        "layout_unknown_total": 0,
+        "layout_digest": "323c94f301c7e61690d89bd162ace99cc9edae3177eb65336411e52c819e01c5",
+        "ordered_contexts": {
+          "0": "1bf9e7e4b0e919c4357c1e15ee464e608cbc06ac8627f06bd6636a545c1059fe",
+          "1": "38f3c853c6cdde59ab6b84c04785360b6e36a7cc49da1f43097658831a4bccc7",
+          "2": "d19739cb2ae0011a79a8efe9047ad2a50b45efe61472c3fde8b3500a1606e3df",
+          "3": "58fead0227939a95e10181ea1387098a4bb841eccbe375dbc091307986691214",
+          "4": "7e2c13e36ffa11df269faf4ea1aa3fc21a2293c8a7bf3f1344242c54cd08ed01",
+          "5": "dcb94be111e0c845739aff03c6c951d454c41c2324fa2908e5d562af966f49e4",
+          "6": "793988dd74b3d3ae6959684bfc0690340c90640ee719bb4d563ee5390adf19e7",
+          "7": "5e8d2b0c18be8c18da62c44e933f9dfc4198057bb6df7928dad201d3cd421abb",
+          "8": "a839ee145d38614085f9b92551c3309410cbd0410ae84ad9f464aa98103ef20d",
+          "9": "2e5b6eccf025ee4133614be69ab3cf8e369371bddf9614625a424744ee278b88"
+        },
+        "absent_scopes": [
+          "dsgraph_render_hud_scope_depth",
+          "dsgraph_render_scope_sorted",
+          "phase_3DSSReticle"
+        ]
+      },
+      {
+        "play": 250,
+        "dev": 647,
+        "draws_by_view": {
+          "main": 5841,
+          "pip": 0,
+          "frame": 44
+        },
+        "unscoped_by_view": {
+          "main": 0,
+          "pip": 0,
+          "frame": 44
+        },
+        "backend_draws": 5885,
+        "layouts": 16,
+        "layout_unknown_total": 0,
+        "layout_digest": "01ebfb5704434856aaa5cf3af5d86428de61599e2adafa00f6144c7da2ffb8b6",
+        "ordered_contexts": {
+          "0": "1bf9e7e4b0e919c4357c1e15ee464e608cbc06ac8627f06bd6636a545c1059fe",
+          "1": "5b793f7e6fbb127ea7634ee2b44144cdff28e2b575f8d66e0c8703e08844c541",
+          "2": "ff7242f077bc3fc68e2e56fe5a6b987ad0d8d79616131dae8ce41f5aa576f863",
+          "3": "58fead0227939a95e10181ea1387098a4bb841eccbe375dbc091307986691214",
+          "4": "7e2c13e36ffa11df269faf4ea1aa3fc21a2293c8a7bf3f1344242c54cd08ed01",
+          "5": "dcb94be111e0c845739aff03c6c951d454c41c2324fa2908e5d562af966f49e4",
+          "6": "7c3759736e5aa2e4fc625de9aa807e4a3afc1a8bbd23432c80f58a3ab118a006",
+          "7": "c49f70a29425f81eaf6034f53478d194591f63246bec78af1886233ddcf064b4",
+          "8": "a839ee145d38614085f9b92551c3309410cbd0410ae84ad9f464aa98103ef20d",
+          "9": "506ac03115a77a0a942a1aeed330ddae8ae97ef766363099e61d7d43a00dfe0c"
+        },
+        "absent_scopes": []
+      },
+      {
+        "play": 251,
+        "dev": 648,
+        "draws_by_view": {
+          "main": 5849,
+          "pip": 0,
+          "frame": 44
+        },
+        "unscoped_by_view": {
+          "main": 0,
+          "pip": 0,
+          "frame": 44
+        },
+        "backend_draws": 5893,
+        "layouts": 16,
+        "layout_unknown_total": 0,
+        "layout_digest": "280439a37f350d750c20a6b766ce3bb3707b44b47530b0f4a475ac2f88eee8fa",
+        "ordered_contexts": {
+          "0": "1bf9e7e4b0e919c4357c1e15ee464e608cbc06ac8627f06bd6636a545c1059fe",
+          "1": "5b793f7e6fbb127ea7634ee2b44144cdff28e2b575f8d66e0c8703e08844c541",
+          "2": "ff7242f077bc3fc68e2e56fe5a6b987ad0d8d79616131dae8ce41f5aa576f863",
+          "3": "58fead0227939a95e10181ea1387098a4bb841eccbe375dbc091307986691214",
+          "4": "7e2c13e36ffa11df269faf4ea1aa3fc21a2293c8a7bf3f1344242c54cd08ed01",
+          "5": "dcb94be111e0c845739aff03c6c951d454c41c2324fa2908e5d562af966f49e4",
+          "6": "7c3759736e5aa2e4fc625de9aa807e4a3afc1a8bbd23432c80f58a3ab118a006",
+          "7": "c49f70a29425f81eaf6034f53478d194591f63246bec78af1886233ddcf064b4",
+          "8": "a839ee145d38614085f9b92551c3309410cbd0410ae84ad9f464aa98103ef20d",
+          "9": "5755ebf88760ff2ae191bcc656602f384bdbcf955acdc6d8c21f7e24553763ae"
+        },
+        "absent_scopes": []
+      },
+      {
+        "play": 800,
+        "dev": 1197,
+        "draws_by_view": {
+          "main": 5603,
+          "pip": 0,
+          "frame": 43
+        },
+        "unscoped_by_view": {
+          "main": 0,
+          "pip": 0,
+          "frame": 43
+        },
+        "backend_draws": 5646,
+        "layouts": 16,
+        "layout_unknown_total": 0,
+        "layout_digest": "18eb77c58e3086c877ce821b81e740fe0bb8d2debd573f8b2f78a26059a8007b",
+        "ordered_contexts": {
+          "0": "e4167bc6f0b30aaa4296ceaff8b99c5d7166a86667da61a8d8f45b098a220311",
+          "1": "be6e286cb75749c301b98c05bed6e543a24b71726fe3cfa687cf3da0cc8accfc",
+          "2": "0326d7b9fb87fb6d33ca16d52ac5867cd11436d5047477cd956e50c508e561b4",
+          "3": "a5643b15496acd126f57d48666ebf295a71ec3eda9ab98b2306a48c237298bf1",
+          "4": "624d7bae664a86179d2f247cd00e501aeff8f534fac3c45859891064f1ee5a40",
+          "5": "5e8d2b0c18be8c18da62c44e933f9dfc4198057bb6df7928dad201d3cd421abb",
+          "6": "a839ee145d38614085f9b92551c3309410cbd0410ae84ad9f464aa98103ef20d",
+          "7": "60917df05ddd56034e6390ce90b9a1b4ef5b7f7e4d1616801aec919452d11539",
+          "8": "d0962455e58f5f9ca88687061a153c15842310999a9516ca83ce29fb8242fa77",
+          "9": "8afba18bf2f2fe2a87ad352092b2327da11edca5fd336839711427c4e2f0ee1f"
+        },
+        "absent_scopes": [
+          "dsgraph_render_hud_scope_depth",
+          "dsgraph_render_scope_sorted",
+          "phase_3DSSReticle"
+        ]
+      },
+      {
+        "play": 1775,
+        "dev": 2172,
+        "draws_by_view": {
+          "main": 3173,
+          "pip": 0,
+          "frame": 47
+        },
+        "unscoped_by_view": {
+          "main": 0,
+          "pip": 0,
+          "frame": 47
+        },
+        "backend_draws": 3220,
+        "layouts": 15,
+        "layout_unknown_total": 0,
+        "layout_digest": "73653b53c3b27229a46f5f5420d34a8d71498f2903b7aa542002a717eb2c5edd",
+        "ordered_contexts": {
+          "0": "38eb095b82489ae9fefc217abb3364be8a2d8b4795ab33bf4242bfe2ba929d35",
+          "1": "767dc46921530147defbcb7a4fe4121f60c78b05c211596fdd4246a77e5da982",
+          "2": "f4be3314ec79e947698073d653488a258db646ee633c96c01a4dbb722b42172d",
+          "9": "f18a3c45c1026e9d6c40feabe277561afe23bdbed6ac48a4f625623e4f036e75"
+        },
+        "absent_scopes": [
+          "POINT_LIGHTS_ACCUM",
+          "SHADOWED_LIGHTS",
+          "SPOT_LIGHTS_ACCUM_VOLUMETRIC",
+          "dsgraph_render_emissive",
+          "dsgraph_render_hud_scope_depth",
+          "dsgraph_render_scope_sorted",
+          "phase_3DSSReticle"
+        ]
+      }
+    ]
+  },
+  "full": {
+    "control": "fa",
+    "exe_sha256": "a11513b4bf4cf124827f88bc8ee25eeec40c8180609680cb8b7c2b7729e9cf31",
+    "config_sha256": "e8254422d22c9e4dbce57d140adab57731d4725144679f35b2c82f82ac1119fe",
+    "prefetch_sha256": "704508bb247e831cfde9b77cda01d84cd00442869eda0adc4b94a64d549ba058",
+    "route_sha256": "aaaebe54a3a23704d8a54916566aefb885499f5bee978bc7be35acdbd7400925",
+    "expect_sha256": "d99e18a65a567e2eacd270ac78f16f313a8a05475f8a28b1d55961fc92a31c48",
+    "log_sha256": "6a2d1c44d40ddc1af3283e022c25bbfa24f408b67c1b66f07bb8c37112233f4e",
+    "scope_count": 59,
+    "required_scope_inventory": [
+      "CAS",
+      "CLOUDS_RENDER",
+      "CRender_Render",
+      "DEFER_COMBINE",
+      "DEFER_LIGHT",
+      "DEFER_PART0_SPLIT",
+      "DEFER_PART1_SPLIT",
+      "DEFER_RAIN",
+      "DEFER_SELF_ILLUM",
+      "DEFER_SUN",
+      "DEFER_TEST_LIGHT_VIS",
+      "DEFER_WALLMARKS",
+      "DetailManager_Render",
+      "Main_Bullets_Before_PiP",
+      "PHASE_BLUR",
+      "POINT_LIGHTS_ACCUM",
+      "Perform_lighting",
+      "PiP_Bullets",
+      "RenderFlares",
+      "SE_SUN_FAR",
+      "SE_SUN_MIDDLE",
+      "SE_SUN_NEAR",
+      "SE_SUN_NEAR_sub_phase",
+      "SHADOWED_LIGHTS",
+      "SKY_RENDER",
+      "SPOT_LIGHTS_ACCUM_VOLUMETRIC",
+      "TAA",
+      "accum_direct_blend",
+      "combine_1",
+      "combine_2",
+      "combine_distort",
+      "combine_tonemap",
+      "copy_zbuffer",
+      "copy_zbuffer_scope",
+      "copy_zbuffer_scope_depth",
+      "dsgraph_render_distort",
+      "dsgraph_render_dynamic",
+      "dsgraph_render_emissive",
+      "dsgraph_render_graph",
+      "dsgraph_render_hud",
+      "dsgraph_render_hud_scope_depth",
+      "dsgraph_render_lods",
+      "dsgraph_render_scope_sorted",
+      "dsgraph_render_sorted",
+      "dsgraph_render_static",
+      "dsgraph_render_wmarks",
+      "phase_3DSSReticle",
+      "phase_SS_SS_OGSE",
+      "phase_bloom",
+      "phase_pp",
+      "phase_scene_prepare",
+      "phase_ss_ss",
+      "phase_ssfx_bloom",
+      "render_distort_objects",
+      "render_forward",
+      "render_sun_cascade_0",
+      "render_sun_cascade_1",
+      "render_sun_cascade_2",
+      "render_sun_flush"
+    ],
+    "frames": [
+      {
+        "play": 80,
+        "dev": 477,
+        "draws_by_view": {
+          "main": 5905,
+          "pip": 0,
+          "frame": 44
+        },
+        "unscoped_by_view": {
+          "main": 0,
+          "pip": 0,
+          "frame": 44
+        },
+        "backend_draws": 5949,
+        "layouts": 16,
+        "layout_unknown_total": 0,
+        "layout_digest": "cc32eb84cab21fb841d80f20b22a27c42e42d8ddd6f8b1eda01e62b0310c7d9e",
+        "ordered_contexts": {
+          "0": "1bf9e7e4b0e919c4357c1e15ee464e608cbc06ac8627f06bd6636a545c1059fe",
+          "1": "38f3c853c6cdde59ab6b84c04785360b6e36a7cc49da1f43097658831a4bccc7",
+          "2": "d19739cb2ae0011a79a8efe9047ad2a50b45efe61472c3fde8b3500a1606e3df",
+          "3": "7ef3eee30c23c3d320d055372d9a121c9b281089bf498fa049b2d3da3aae4d34",
+          "4": "fb41a3cdb88dfe842d0495a2403e110ebfb6793379c6b89c7ce4890f9e25f850",
+          "5": "4386af56175c5919dd18819b1c9de6f7531f30075bbb54275880ab3cf5c2567b",
+          "6": "b000771b3c802c36cf6f5f17c600569ec788911c4ec79496c26e2e75f867ba6f",
+          "7": "c96c98eb8f5d0509def5099b6b1d33ae1d9baadbae636f587cb0e6827b7e45c8",
+          "8": "82433925e7603de1394cd8d6f7013a470cd3ea507db6892780c4c843e98e26df",
+          "9": "547bfa17f1c0370d09339ad0377759ac7b748fac66df89cb3e0503c4019e0e01"
+        },
+        "absent_scopes": [
+          "Main_Bullets_Before_PiP",
+          "PiP_Bullets",
+          "dsgraph_render_hud_scope_depth",
+          "dsgraph_render_scope_sorted",
+          "phase_3DSSReticle"
+        ]
+      },
+      {
+        "play": 250,
+        "dev": 647,
+        "draws_by_view": {
+          "main": 5904,
+          "pip": 4109,
+          "frame": 44
+        },
+        "unscoped_by_view": {
+          "main": 0,
+          "pip": 0,
+          "frame": 44
+        },
+        "backend_draws": 10057,
+        "layouts": 16,
+        "layout_unknown_total": 0,
+        "layout_digest": "8cb6a4526c25e578c147a8a86f58ae44a4359c312ad6fa4d9e3bb7255e05e8da",
+        "ordered_contexts": {
+          "0": "daa501989257e7b85cb8cd5b30ff302713ed9ea86f5e12045ba59f5d1356989b",
+          "1": "df41c5d2041c5c895458d5fc7b3bcd29c9947a1ae8e36f3cbaef333e13a29a4a",
+          "2": "5b0fb35c9dba414df3f88f27b24eae5f3b4f4e50cda47af1e4dc527c1fbcf0e9",
+          "3": "1d9ca4d12fea6332e875134d6318aedafb83d9cf55931fa5cfe2f680c95477c2",
+          "4": "ae3741ff245b14ef4034f5d698190d4803fb4dba5e4520b44b63b58e5719b1a0",
+          "5": "75da1738599d4a59b7ef10f4f12ac99d3c72906645c766feff992d34fb7b3b04",
+          "6": "ff9c78c02ce3cb02f81418267d9a37ca6572a7502f18d820e4589ea59d609177",
+          "7": "8a47c31a9ec9811af40fe8979f962285aa68aa7febe56ae64788e72cbd95f852",
+          "8": "56a38b743b0b4e95187b08b425dc91d9ff276404a17486a327e9e5f6a9f75f6f",
+          "9": "0d3fae8ec7fe977979ad4f0af51819bbcab14511c0c664d1590412d0bd187501"
+        },
+        "absent_scopes": []
+      },
+      {
+        "play": 251,
+        "dev": 648,
+        "draws_by_view": {
+          "main": 5911,
+          "pip": 4109,
+          "frame": 44
+        },
+        "unscoped_by_view": {
+          "main": 0,
+          "pip": 0,
+          "frame": 44
+        },
+        "backend_draws": 10064,
+        "layouts": 16,
+        "layout_unknown_total": 0,
+        "layout_digest": "a1c4a5d240f6bd5a75c3e11e358e2460a4fc5d97a5c2f64f6c6804c889d66301",
+        "ordered_contexts": {
+          "0": "daa501989257e7b85cb8cd5b30ff302713ed9ea86f5e12045ba59f5d1356989b",
+          "1": "df41c5d2041c5c895458d5fc7b3bcd29c9947a1ae8e36f3cbaef333e13a29a4a",
+          "2": "5b0fb35c9dba414df3f88f27b24eae5f3b4f4e50cda47af1e4dc527c1fbcf0e9",
+          "3": "1d9ca4d12fea6332e875134d6318aedafb83d9cf55931fa5cfe2f680c95477c2",
+          "4": "ae3741ff245b14ef4034f5d698190d4803fb4dba5e4520b44b63b58e5719b1a0",
+          "5": "75da1738599d4a59b7ef10f4f12ac99d3c72906645c766feff992d34fb7b3b04",
+          "6": "ff9c78c02ce3cb02f81418267d9a37ca6572a7502f18d820e4589ea59d609177",
+          "7": "8a47c31a9ec9811af40fe8979f962285aa68aa7febe56ae64788e72cbd95f852",
+          "8": "56a38b743b0b4e95187b08b425dc91d9ff276404a17486a327e9e5f6a9f75f6f",
+          "9": "f938897967fa6c73f8823a919432a7ac00dd149f0f91a559f3eb992d5c641024"
+        },
+        "absent_scopes": []
+      },
+      {
+        "play": 800,
+        "dev": 1197,
+        "draws_by_view": {
+          "main": 5605,
+          "pip": 0,
+          "frame": 43
+        },
+        "unscoped_by_view": {
+          "main": 0,
+          "pip": 0,
+          "frame": 43
+        },
+        "backend_draws": 5648,
+        "layouts": 16,
+        "layout_unknown_total": 0,
+        "layout_digest": "fcc1259ed7696d031cd9281c6d6d8f9a2d148423dc17dd39495a9d9e145f899f",
+        "ordered_contexts": {
+          "0": "e4167bc6f0b30aaa4296ceaff8b99c5d7166a86667da61a8d8f45b098a220311",
+          "1": "be6e286cb75749c301b98c05bed6e543a24b71726fe3cfa687cf3da0cc8accfc",
+          "2": "0326d7b9fb87fb6d33ca16d52ac5867cd11436d5047477cd956e50c508e561b4",
+          "3": "a5643b15496acd126f57d48666ebf295a71ec3eda9ab98b2306a48c237298bf1",
+          "4": "624d7bae664a86179d2f247cd00e501aeff8f534fac3c45859891064f1ee5a40",
+          "5": "5e8d2b0c18be8c18da62c44e933f9dfc4198057bb6df7928dad201d3cd421abb",
+          "6": "a839ee145d38614085f9b92551c3309410cbd0410ae84ad9f464aa98103ef20d",
+          "7": "60917df05ddd56034e6390ce90b9a1b4ef5b7f7e4d1616801aec919452d11539",
+          "8": "d0962455e58f5f9ca88687061a153c15842310999a9516ca83ce29fb8242fa77",
+          "9": "2a6fbbc2680360406e74464b5ece450d1d98458213ab15c621fc0d4c6fd88dea"
+        },
+        "absent_scopes": [
+          "Main_Bullets_Before_PiP",
+          "PiP_Bullets",
+          "dsgraph_render_hud_scope_depth",
+          "dsgraph_render_scope_sorted",
+          "phase_3DSSReticle"
+        ]
+      },
+      {
+        "play": 1775,
+        "dev": 2172,
+        "draws_by_view": {
+          "main": 3175,
+          "pip": 0,
+          "frame": 47
+        },
+        "unscoped_by_view": {
+          "main": 0,
+          "pip": 0,
+          "frame": 47
+        },
+        "backend_draws": 3222,
+        "layouts": 15,
+        "layout_unknown_total": 0,
+        "layout_digest": "14f52aa8d6afc8508b53c64bdc7c5715d5e9c9e1acf9fa8083aa5a3d2b057e1c",
+        "ordered_contexts": {
+          "0": "38eb095b82489ae9fefc217abb3364be8a2d8b4795ab33bf4242bfe2ba929d35",
+          "1": "767dc46921530147defbcb7a4fe4121f60c78b05c211596fdd4246a77e5da982",
+          "2": "f4be3314ec79e947698073d653488a258db646ee633c96c01a4dbb722b42172d",
+          "9": "13e0f9f81626ac2932a0ab94da6ca257ea2d5476afe042498991c53e991a4c00"
+        },
+        "absent_scopes": [
+          "Main_Bullets_Before_PiP",
+          "POINT_LIGHTS_ACCUM",
+          "PiP_Bullets",
+          "SHADOWED_LIGHTS",
+          "SPOT_LIGHTS_ACCUM_VOLUMETRIC",
+          "dsgraph_render_emissive",
+          "dsgraph_render_hud_scope_depth",
+          "dsgraph_render_scope_sorted",
+          "phase_3DSSReticle"
+        ]
+      }
+    ]
+  }
+}

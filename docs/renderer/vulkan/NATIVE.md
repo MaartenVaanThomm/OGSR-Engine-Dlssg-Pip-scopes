@@ -1,0 +1,45 @@
+# Native Vulkan engineering record
+
+**GPT-6.3 Astra (Codex, high reasoning)** · 13 December 2026
+
+[Plan](../../VULKAN_REAL_LEVELS_PLAN.md) · [Checkpoints](../../VULKAN_NATIVE_CHECKPOINT.md) · [Decisions](DECISIONS.md) · [N0 controls](N0.md) · [Source index](N0_SOURCES.md) · [Research architecture](ARCHITECTURE.md)
+
+## Architecture and ownership
+
+The delivery target is an ordinary game process that owns a Vulkan surface from startup, loads the real Cordon save, accepts live input and draws the game, UI and scope. R4 remains the default. N0 runs R4 exclusively. There is no Vulkan gameplay claim here. The yard and captured-draw research executables stay separate.
+
+| Boundary | In N0 | Contract for subsequent phases |
+| --- | --- | --- |
+| Game and filesystem | A normal load of the pinned save resolves packed assets through GA. A replay drives the actor. | Decode through engine readers. Retain owned CPU records after closing streams. Keep animation, skeleton queries, HUD and level lifetime under game control. |
+| Visibility | R4 owns the camera sector, graph traversal, LOD choice and submission. Observer hooks record the results. | Reuse the reviewed portal traversal and ordered CPU records with stable identities. Preserve base vertex, index ranges, model transforms, pass keys and per-view ordering. No D3D resource handles or pointer ordering in the exchange format. |
+| Renderer | The D3D11 reference owns devices, resources, passes and presentation. Readbacks perturb timing. | Vulkan must own startup, uploads, descriptors, synchronization, retirement, swapchain, resize and teardown. A recording or imported scene cannot satisfy this contract. |
+| Temporal state | Main TAA and two old matrix slots can be inspected. Scope velocity is unbound on R4. | Explicit view keys, previous transforms and history images. Test scope entry, exit, reset, resize and re-entry for contamination. A matching main history cannot cover the scope. |
+| Validation | Compare route, ordered recording, identities, layouts and attachments separately. | Reject drift before image comparison. Track unsupported passes by draw counts and ownership. Keep timing runs separate from instrumented diagnostics. |
+
+## Reuse and integration
+
+The [independent DX12 N3 checkpoint](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/13cd58eef/docs/DX12_NATIVE_CHECKPOINT.md) identifies tested `ad9dcf4b0`. It demonstrates movement and ordered static geometry through portal 39 without scene import. It does not validate our builds. The [source index](N0_SOURCES.md) maps 55 cherry-picks and two extracted contracts to originals. The bounds prerequisite and 41 reference engine/test changes support measurement. Thirteen offline changes cover the replay and its validators. Two conflicts excluded DX12-specific density and timeline hooks. Preserve the local dashboard changes integrated at `53cdce34b`.
+
+N1 should compare the pinned CPU decoders, hierarchy and material descriptions against these controls before adopting them. N2 needs the game-facing service inventory. N3 needs ordered traversal. Import isolated commits with `git cherry-pick -x` where possible. For mixed commits record source, omitted dependencies and local tests. Keep API-specific pipelines on their respective branches.
+
+## People and models
+
+| Model | Responsibility and evidence |
+| --- | --- |
+| GPT-6.3 Astra, Codex high | Coordinator. Selected imports, reconciled changes and private inputs, implemented R4 single-view diagnostics, integrated validators and ran builds, live tests and publication. Owns this record and local decisions. |
+| GLM 5.3 Flash, Z.ai | CPU-only input audit. Matched content and identified the staged TAA derivation. The integrated PowerShell audit reads the actual profile and loose shaders. |
+| Claude Sonnet 5.5 | CPU-only preview validator, ADS and PiP rejection, movement and pair tests. See `ff70fa48b`. |
+| MAI Code 2, Copilot | CPU-only attachment profiles and calibration tools. See `63de32989`. |
+| Original DX12 contributors | [Per-commit bylines](N0_SOURCES.md). Their prior phase reviews remain specific to the source branch. |
+
+The workers returned staged files. The coordinator verified and integrated them. Phase acceptance requires a fresh Gemini 4 Neon Medium assessment of this branch. Record the reviewed range, findings, fixes, reruns and remaining uncertainty in the phase checkpoint.
+
+## Troubleshooting and handoff
+
+- **An input mismatch can be a restore success.** Compare the staged file and its byte-preserving derivation separately from the restored DLAA profile. Preserve line endings. A PowerShell local named `$manifest` collides with a typed `$Manifest` parameter and coerces parsed JSON back to text. The integrated script uses a distinct name.
+- **Clean build failure.** Reuse the archived dependency sources in a fresh tree. Clear `NoDefaultCurrentDirectoryInExePath` only in the VS 2022 developer session when the LuaJIT generator cannot find its local executable. Build Release x64 outside the lease.
+- **Lease runner failure before launch.** A local `$run` was shadowed by the wrapper's `-Run` script block. Use `$runDir`. Check for stale processes inside the lease, preserve originals before staging and verify restoration in `finally`. Reject an occupied output directory.
+- **Incomplete two-view diagnostics.** A real single-view run has no PiP lists. Dummy lists make it impossible to distinguish a disabled scope from missing data. Select the explicit main-only contract at capture and validation. Full remains strict.
+- **Historical evidence.** The [research audit](AUDIT.md) and its 27/32 snapshot remain intact. Re-evaluate the [five checks](../../VULKAN_REAL_LEVELS_PLAN.md#research-evidence) on their own workloads. Record failures as well as accepted measurements. No N0 R4-only result closes a Vulkan rendering or performance check.
+
+For each phase add a linked chapter with the ownership changes, invariants, evidence, contributors, rejected alternatives and exact recovery instructions. Keep compact public digests here and private binaries and raw captures in the isolated build root.

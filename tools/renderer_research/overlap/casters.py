@@ -12,12 +12,13 @@ MARKER = re.compile(r'(?<!\S)R4CAST(?=\s|$)')
 LISTS = [(view, cascade) for view in ('pip', 'main') for cascade in range(3)]
 
 
-def analyze(lines):
+def analyze(lines, main_only=False):
+    expected = LISTS[3:] if main_only else LISTS
     lines = list(lines)
-    _, opaque = r4_draw.convert(lines)
+    _, opaque = r4_draw.convert(lines, main_only)
     opaque_frame = opaque['pairs'][0]['frame_id']
     opaque_ids = {view: {r['object_id'] for r in opaque['pairs'][0][view]['records']
-                         if r['fallback_reason'] is None} for view in ('pip', 'main')}
+                         if r['fallback_reason'] is None} for view in (('main',) if main_only else ('pip', 'main'))}
     frame = None
     ended = False
     lists = []
@@ -39,10 +40,10 @@ def analyze(lines):
             if len(tokens) == 6 and tokens[1] == 'list':
                 if lists and lists[-1]['submitted'] != lists[-1]['seen']:
                     raise ValueError('list count mismatch')
-                if len(lists) >= len(LISTS):
+                if len(lists) >= len(expected):
                     raise ValueError('too many lists')
                 cascade = r4_draw.number(tokens[3])
-                if (tokens[2], cascade) != LISTS[len(lists)]:
+                if (tokens[2], cascade) != expected[len(lists)]:
                     raise ValueError('unexpected list order')
                 generation = r4_draw.number(tokens[4], True)
                 if generation in generations:
@@ -53,7 +54,7 @@ def analyze(lines):
                               'eligible_draws': 0, 'ids': set(), 'fallbacks': Counter()})
                 continue
             if len(tokens) == 4 and tokens[1] == 'end':
-                if len(lists) != len(LISTS) or r4_draw.number(tokens[2]) != frame:
+                if len(lists) != len(expected) or r4_draw.number(tokens[2]) != frame:
                     raise ValueError('unexpected end frame or missing lists')
                 if lists[-1]['seen'] != lists[-1]['submitted']:
                     raise ValueError('list count mismatch')
@@ -110,10 +111,11 @@ def analyze(lines):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('log', type=Path)
+    parser.add_argument('--main-only', action='store_true', help='Require only main-view scopes and three main cascades')
     args = parser.parse_args(argv)
     try:
         with args.log.open(encoding='utf-8') as stream:
-            result = analyze(stream)
+            result = analyze(stream, args.main_only)
         print(json.dumps(result, indent=2))
     except (OSError, UnicodeError, ValueError) as error:
         print(f'error: {error}', file=sys.stderr)
