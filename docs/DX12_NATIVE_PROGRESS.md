@@ -4,11 +4,11 @@
 
 ![Native Cordon delivery and follow-up checks by phase](renderer/native-progress.svg)
 
-**Next up · Phase N1** — Verify resize and shutdown with GPU work pending.
+**Next up · Phase N1** — Review all four milestones with Gemini 4 Neon at Medium.
 
-All 262 shader cache entries passed reflection checks. One Cordon shader pair ran on synthetic geometry. The game verified 3,381 native offscreen draws while R4 rendered the world.
+The native test retired all 27 submissions across resize and teardown. The game verified 684 draws across two resets. Hybrid debug validation still rejects translated shader linkage errors.
 
-[Checkpoint](DX12_NATIVE_CHECKPOINT.md) · [Phase reviews](DX12_NATIVE_PLAN.md#phase-reviews) · [Delivery contract](DX12_NATIVE_PLAN.md#delivery-contract) · [Research handoff](renderer/HANDOFF.md) · [R4 reference](renderer/evidence/2026-12-13-n0-inputs.json) · [Route](renderer/evidence/2026-12-13-n0-route.json) · [Planning ranges](DX12_NATIVE_PLAN.md#planning-ranges) · [Repeatability](renderer/N0_CORDON.md#repeatability-at-b8377d682) · [Inventory](renderer/N0_CORDON.md#pass-and-service-inventory) · [N1 startup](renderer/N1_RESOURCES.md#startup-results) · [Memory](renderer/N1_RESOURCES.md#memory-results) · [Pipelines](renderer/N1_RESOURCES.md#pipeline-results)
+[Checkpoint](DX12_NATIVE_CHECKPOINT.md) · [Phase reviews](DX12_NATIVE_PLAN.md#phase-reviews) · [Delivery contract](DX12_NATIVE_PLAN.md#delivery-contract) · [Research handoff](renderer/HANDOFF.md) · [R4 reference](renderer/evidence/2026-12-13-n0-inputs.json) · [Route](renderer/evidence/2026-12-13-n0-route.json) · [Planning ranges](DX12_NATIVE_PLAN.md#planning-ranges) · [Repeatability](renderer/N0_CORDON.md#repeatability-at-b8377d682) · [Inventory](renderer/N0_CORDON.md#pass-and-service-inventory) · [N1 startup](renderer/N1_RESOURCES.md#startup-results) · [Memory](renderer/N1_RESOURCES.md#memory-results) · [Pipelines](renderer/N1_RESOURCES.md#pipeline-results) · [Lifetime](renderer/N1_RESOURCES.md#resize-and-shutdown)
 
 ## How to read the chart
 
@@ -32,7 +32,7 @@ Give the [native path](DX12_NATIVE_PLAN.md#n1) explicit control of GPU memory an
 - [x] Select the native path at startup and verify distinct markers for R4, compatibility and native runs.
 - [x] Upload persistent buffers and textures. Bound and retire temporary storage and descriptors by fence.
 - [x] Validate shader bindings, pipeline cache keys, state transitions and per-frame constants.
-- [ ] Exercise stale handles, exhaustion, resize and shutdown with work in flight under the debug layer.
+- [x] Exercise stale handles, exhaustion, resize and shutdown with work in flight under the debug layer.
 
 ### N2 · Level geometry
 

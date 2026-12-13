@@ -4,6 +4,14 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N1 milestone 4 of 4
+
+**Resource lifetime checks passed · Delivery 8/36, follow-up 0/8.** [Evidence](renderer/evidence/2026-12-13-n1-lifetime.json) covers the hardware test at `ac576c139`, resource harness at `5fa919011` and game at `b9da3306e`. All 112 lifetime assertions passed on the RTX 3090. The debug layer reported no live device children. Hardware and WARP each passed 59 resource checks.
+
+- **Integration.** Cordon resized to 720p and back to 1440p with 684 verified native draws. Both legacy controls qualified 256 PiP samples each. The 160 C++ and 355 Python tests passed. The installation digest still matched N0.
+- **Failures retained.** The first isolated resize test queued a present after drain and failed with error 921. Removing that present and requesting the complete live-object report fixed the test. The [hybrid debug replay](renderer/N1_RESOURCES.md#game-controls) still failed strict validation on three translated shader linkage errors and 12,834 warnings. R4 renders the world and UI.
+- **Next.** Request independent Gemini 4 Neon Medium review of all four N1 milestones before closing the phase.
+
 ## 13 December 2026 · N1 milestone 3 of 4
 
 **Pipeline checks passed · Delivery 7/36, follow-up 0/8.** [Release x64 b9da3306e](renderer/evidence/2026-12-13-n1-pipeline.json) verified all 3,381 offscreen draws across the stationary PiP and full Cordon runs. Both launches created one pipeline and reused it. The route matched N0 byte for byte.
