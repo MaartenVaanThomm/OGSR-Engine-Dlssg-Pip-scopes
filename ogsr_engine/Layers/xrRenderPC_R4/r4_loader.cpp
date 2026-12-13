@@ -19,6 +19,10 @@
 #include <Utilities/FlexibleVertexFormat.h>
 
 #include "../xrRenderDX10/3DFluid/dx103DFluidVolume.h"
+#include "../../xr_3da/vk_startup.h"
+#include "../../Include/cordon_camera.h"
+#include <d3dcompiler.h>
+#include "r4_level_diagnostic.h"
 
 namespace {
 // Adapter: the only place API vertex declarations become API-independent data
@@ -67,6 +71,50 @@ void registerLevelVisual(dxRender_Visual* V, u32 index)
     }
     r4level::visual(V, m); // pointer is a lookup key only
 }
+
+// N3 diagnostic reference. Resolve from the R4 loader, without a Vulkan list,
+// a second parse of the packed sources or an imported scene.
+bool captureCordonWorld(CRender& renderer, const std::vector<std::string>& family)
+{
+    wchar_t output[32768];
+    const DWORD size = GetEnvironmentVariableW(L"OGSR_R4_WORLD_CAPTURE", output, static_cast<DWORD>(std::size(output)));
+    if (!size || size >= std::size(output) || strcmp(g_pGameLevel->name().c_str(), "l01_escape") != 0)
+        return false;
+    level_view::View view{};
+    view.width = Device.dwWidth;
+    view.height = Device.dwHeight;
+    view.directory = output;
+    const auto& camera = cordon_camera::poses[vk_startup::options.pose];
+    std::memcpy(view.viewProjection, camera.vp, sizeof(camera.vp));
+    for (u32 id = 0; id < renderer.Visuals.size(); ++id)
+    {
+        auto* visual = renderer.Visuals[id];
+        if (visual->Type != MT_NORMAL)
+            continue;
+        const u32 material = visual->getLevelShaderId();
+        if (material >= family.size())
+            return false;
+        const auto& name = family[material];
+        if (name != "default" && name != "def_shaders\\def_vertex" && !name.starts_with("levels\\l01_escape_"))
+            continue;
+        const auto* mesh = smart_cast<Fvisual*>(visual);
+        if (!mesh || !mesh->lv_normal.valid)
+            return false;
+        const auto& ref = mesh->lv_normal;
+        if (ref.vbId >= renderer.nDC.size())
+            return false;
+        auto* decl = renderer.nDC[ref.vbId].begin();
+        const u32 stride = FVF::ComputeVertexSize(decl, 0);
+        if (!level_view::hasPositionFloat3Stream0Offset0(levelInvLayout(decl, stride, 0)))
+            continue;
+        view.draws.push_back({static_cast<u32>(view.draws.size()), id, material, ref.vbId, ref.ibId, stride,
+            ref.vBase, ref.vCount, ref.iBase, ref.iCount});
+    }
+    const bool ok = r4diag::submit(view, renderer);
+    Msg("R4WORLD pose=%s play=%u extent=%ux%u draws=%zu ok=%u", camera.name, camera.play, view.width, view.height,
+        view.draws.size(), static_cast<unsigned>(ok));
+    return ok;
+}
 } // namespace
 
 void CRender::level_Load(IReader* fs)
@@ -87,6 +135,8 @@ void CRender::level_Load(IReader* fs)
 
     IReader* chunk;
 
+    const bool referenceWorld = vk_startup::options.reference;
+    std::vector<std::string> worldFamilies;
     // Shaders
     g_pGamePersistent->LoadTitle("st_loading_shaders");
     {
@@ -94,6 +144,7 @@ void CRender::level_Load(IReader* fs)
         R_ASSERT(chunk, "Level doesn't builded correctly.");
         const u32 count = chunk->r_u32();
         Shaders.resize(count);
+        if (referenceWorld) worldFamilies.resize(count);
         for (u32 i = 0; i < count; i++) // skip first shader as "reserved" one
         {
             string512 n_sh, n_tlist;
@@ -105,6 +156,13 @@ void CRender::level_Load(IReader* fs)
             const LPSTR delim = strchr(n_sh, '/');
             *delim = 0;
             xr_strcpy(n_tlist, delim + 1);
+            if (referenceWorld)
+            {
+                auto& family = worldFamilies[i];
+                family = n_sh;
+                for (auto& ch : family)
+                    if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+            }
             Shaders[i] = dxRenderDeviceRender::Instance().Resources->Create(n_sh, n_tlist);
             if (r4level::enabled())
                 r4level::shader(i, n);
@@ -140,6 +198,8 @@ void CRender::level_Load(IReader* fs)
         chunk = fs->open_chunk(fsL_VISUALS);
         LoadVisuals(chunk);
         chunk->close();
+        if (referenceWorld && !captureCordonWorld(*this, worldFamilies))
+            Msg("! R4WORLD diagnostic failed");
 
         // Details
         g_pGamePersistent->LoadTitle("st_loading_details");

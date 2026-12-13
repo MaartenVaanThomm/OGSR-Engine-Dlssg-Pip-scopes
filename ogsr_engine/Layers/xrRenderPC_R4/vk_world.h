@@ -2,6 +2,7 @@
 #pragma once
 #include "../../Include/vk_static_draws.h"
 #include "../../xr_3da/vk_startup.h"
+#include "../../Include/cordon_camera.h"
 
 class VkLevelWorld
 {
@@ -70,14 +71,9 @@ public:
             return false;
         resident = lastGeneration;
 
-        // N0 preview PM play 50, sector 15. float32(view * projection)
-        // computed with double accumulation. No captured draw or geometry input.
-        static constexpr float outdoor[16] = {
-            -0.138439476f, -0.335105538f, -0.961035848f, -0.960635602f,
-            3.44971021e-08f, 1.45753598f, -0.227095470f, -0.227000892f,
-            0.830379307f, -0.0558683090f, -0.160222307f, -0.160155579f,
-            100.527771f, -35.6042480f, -169.634079f, -169.363434f};
-        return vk_game::api->worldFrame(resident, outdoor, selected.draws.data(), static_cast<uint32_t>(selected.draws.size()));
+        const auto& camera = cordon_camera::poses[vk_startup::options.pose];
+        Msg("R5VK world camera pose=%s play=%u", camera.name, camera.play);
+        return vk_game::api->worldFrame(resident, camera.vp, selected.draws.data(), static_cast<uint32_t>(selected.draws.size()));
     }
 
     void unload()

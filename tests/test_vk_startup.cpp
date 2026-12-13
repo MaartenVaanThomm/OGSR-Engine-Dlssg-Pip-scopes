@@ -69,3 +69,14 @@ TEST(VkStartup, WorldDiagnosticRequiresVulkanLevel)
     CHECK(Select({L"-renderer_r5_vk", L"-vk_world", L"-vk_startup_only"}).mode == Mode::invalid);
     CHECK(Select({L"-renderer_r5_vk", L"-vk_world", L"-r5_yard"}).mode == Mode::invalid);
 }
+
+TEST(VkStartup, WorldReferenceAndCamerasAreExplicit)
+{
+    CHECK(Select({L"-world_indoor", L"-start"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_world", L"-renderer_r5_vk", L"-load"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_world", L"-load", L"-world_doorway", L"-world_indoor"}).mode == Mode::invalid);
+    const auto r4 = Select({L"-r4_world", L"-start", L"-world_doorway"});
+    CHECK(r4.mode == Mode::r4 && r4.reference && !r4.world && r4.pose == 1);
+    const auto vk = Select({L"-renderer_r5_vk", L"-vk_world", L"-start", L"-world_indoor"});
+    CHECK(vk.mode == Mode::game && !vk.reference && vk.world && vk.pose == 2);
+}

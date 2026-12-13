@@ -14,6 +14,8 @@ struct Options
     bool validation = false;
     bool controls = false;
     bool world = false;
+    bool reference = false;
+    unsigned pose = 0;
     bool startupOnly = false;
 };
 
@@ -41,6 +43,13 @@ inline Options Select(const wchar_t* const* args, int count)
             probeDump = true;
         else if (arg == L"-vk_validation")
             result.validation = true;
+        else if (arg == L"-r4_world")
+            result.reference = true;
+        else if (arg == L"-world_doorway" || arg == L"-world_indoor")
+        {
+            if (result.pose) result.error = "choose only one diagnostic camera";
+            result.pose = arg == L"-world_doorway" ? 1u : 2u;
+        }
         else if (arg == L"-vk_world")
             result.world = true;
         else if (arg == L"-vk_controls")
@@ -55,7 +64,11 @@ inline Options Select(const wchar_t* const* args, int count)
             otherRenderer = true;
     }
 
-    if (result.world && (!game || !autoStart || result.startupOnly || yard || probe || probeDump))
+    if (result.reference && (game || yard || probe || probeDump || !autoStart))
+        result.error = "R4 diagnostic requires its own level load";
+    else if (result.pose && !result.reference && !result.world)
+        result.error = "fixed cameras require a world diagnostic";
+    else if (result.world && (!game || !autoStart || result.startupOnly || yard || probe || probeDump))
         result.error = "world diagnostic requires a Vulkan game save";
     else if ((game || yard || probe || probeDump) && otherRenderer)
         result.error = "conflicting renderer selections";
