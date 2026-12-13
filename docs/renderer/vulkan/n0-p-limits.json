@@ -1,0 +1,135 @@
+{
+  "main/gbuffer/position": {
+    "require_raw_identical": false,
+    "groups": {
+      "color": {
+        "max_abs": 8192.0,
+        "mae": 0.001953125,
+        "p99": 0,
+        "changed_pixel_ratio": 0.0001220703125
+      }
+    }
+  },
+  "main/gbuffer/color": {
+    "require_raw_identical": false,
+    "groups": {
+      "color": {
+        "max_abs": 1.0,
+        "mae": 9.5367431640625e-07,
+        "p99": 0,
+        "changed_pixel_ratio": 6.103515625e-05
+      }
+    }
+  },
+  "main/gbuffer/depth": {
+    "require_raw_identical": false,
+    "groups": {
+      "depth": {
+        "max_abs": 0.00048828125,
+        "mae": 2.3283064365386963e-10,
+        "p99": 0,
+        "changed_pixel_ratio": 0.0001220703125
+      },
+      "stencil": {
+        "max_abs": 0,
+        "mae": 0,
+        "p99": 0,
+        "changed_pixel_ratio": 0
+      }
+    }
+  },
+  "main/gbuffer/velocity": {
+    "require_raw_identical": false,
+    "groups": {
+      "color": {
+        "max_abs": 0.00048828125,
+        "mae": 3.725290298461914e-09,
+        "p99": 0,
+        "changed_pixel_ratio": 0.0001220703125
+      }
+    }
+  },
+  "main/pre_aa/scene_color": {
+    "require_raw_identical": false,
+    "groups": {
+      "color": {
+        "max_abs": 4.0,
+        "mae": 4.76837158203125e-07,
+        "p99": 0,
+        "changed_pixel_ratio": 0.00390625
+      }
+    }
+  },
+  "main/pre_aa/taa_history_in": {
+    "require_raw_identical": true,
+    "groups": {
+      "color": {
+        "max_abs": 0.0,
+        "mae": 0.0,
+        "p99": 0.0,
+        "changed_pixel_ratio": 0.0
+      }
+    }
+  },
+  "main/pre_aa/velocity": {
+    "require_raw_identical": false,
+    "groups": {
+      "color": {
+        "max_abs": 0.00048828125,
+        "mae": 3.725290298461914e-09,
+        "p99": 0,
+        "changed_pixel_ratio": 0.0001220703125
+      }
+    }
+  },
+  "main/pre_aa/depth": {
+    "require_raw_identical": false,
+    "groups": {
+      "depth": {
+        "max_abs": 0.00048828125,
+        "mae": 2.3283064365386963e-10,
+        "p99": 0,
+        "changed_pixel_ratio": 0.0001220703125
+      },
+      "stencil": {
+        "max_abs": 0,
+        "mae": 0,
+        "p99": 0,
+        "changed_pixel_ratio": 0
+      }
+    }
+  },
+  "main/post_combine2/display_color": {
+    "require_raw_identical": false,
+    "groups": {
+      "color": {
+        "max_abs": 0.25,
+        "mae": 1.9073486328125e-06,
+        "p99": 0,
+        "changed_pixel_ratio": 0.03125
+      }
+    }
+  },
+  "main/post_pp/base_color": {
+    "require_raw_identical": false,
+    "groups": {
+      "color": {
+        "max_abs": 0.25,
+        "mae": 1.9073486328125e-06,
+        "p99": 0,
+        "changed_pixel_ratio": 0.0009765625
+      }
+    }
+  },
+  "main/pre_present/base_color": {
+    "require_raw_identical": false,
+    "groups": {
+      "color": {
+        "max_abs": 0.25,
+        "mae": 1.9073486328125e-06,
+        "p99": 0,
+        "changed_pixel_ratio": 0.0009765625
+      }
+    }
+  }
+}

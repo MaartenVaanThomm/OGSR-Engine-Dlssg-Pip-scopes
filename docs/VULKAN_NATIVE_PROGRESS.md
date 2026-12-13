@@ -6,9 +6,9 @@
 
 ![Native Vulkan Cordon delivery and follow-up checks by phase](renderer/vulkan/native-progress.svg)
 
-**Next up · Phase N0** — Qualify both routes, portal timing, actor poses and matrices.
+**Next up · Phase N0** — Validate the frozen R4 limits on unseen launches before independent review.
 
-The single-view and full R4 profiles have separate pass inventories and attachment contracts. One preview repeat failed the inherited matrix gate. It is excluded pending analysis.
+Both Cordon routes repeat byte for byte. Portal 39 switches camera sector 15 to 4 with zero lag. Four comparisons failed dynamic checks and remain excluded.
 
 [Native handoff](VULKAN_NATIVE_HANDOFF.md) · [Checkpoints](VULKAN_NATIVE_CHECKPOINT.md) · [Phase reviews](VULKAN_REAL_LEVELS_PLAN.md#milestones-and-phase-reviews) · [Acceptance criteria](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) · [Research handoff](VULKAN_HANDOFF.md) · [Escape pass inventory](renderer/vulkan/SCENE.md) · [Known gaps](renderer/vulkan/AUDIT.md)
 
@@ -26,7 +26,7 @@ Establish the [Cordon reference](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-succe
 
 - [x] Pin the save, game content, engine build, shader set, adapter and driver by revision or digest. [Inputs and smoke runs](renderer/vulkan/n0-inputs.json)
 - [x] Define a single-view preview profile and a full delivery profile. Record the required passes and exclusions for each. [Profiles and exclusions](renderer/vulkan/N0.md#profiles)
-- [ ] Record stationary, walking, doorway, turn and PiP transitions with camera matrices and actor poses.
+- [x] Record stationary, walking, doorway, turn and PiP transitions with camera matrices and actor poses. [Route samples and rejected pairs](renderer/vulkan/N0.md#route-and-visibility-evidence)
 - [ ] Repeat each R4 control and freeze comparison limits for colour, depth, motion and visibility before testing Vulkan.
 
 ### N1 · Level data

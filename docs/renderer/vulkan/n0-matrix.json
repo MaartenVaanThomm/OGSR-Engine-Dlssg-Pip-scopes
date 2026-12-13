@@ -1,0 +1,22 @@
+{
+  "7764": {
+    "translation_m": 1.8849e-06,
+    "basis_abs": 1.207e-05,
+    "lod_abs": 0.0
+  },
+  "7782": {
+    "translation_m": 0.0,
+    "basis_abs": 8.0629e-20,
+    "lod_abs": 0.0
+  },
+  "8430": {
+    "translation_m": 0.00017625,
+    "basis_abs": 0.00044566,
+    "lod_abs": 1.0617e-06
+  },
+  "8455": {
+    "translation_m": 0.012807,
+    "basis_abs": 0.0026041,
+    "lod_abs": 0.00018544
+  }
+}

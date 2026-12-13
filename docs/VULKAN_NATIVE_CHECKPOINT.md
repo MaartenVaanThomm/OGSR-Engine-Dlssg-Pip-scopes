@@ -46,3 +46,9 @@ The owner reopened the [five research checks](VULKAN_REAL_LEVELS_PLAN.md#researc
 PA and FA loaded the same save under separate leases. Observed 55 and 59 named scopes. Zero unknown layouts. Each wrong profile failed all five route and view-sensitive checks. The C++ caster test and seven offline suites passed. Main-only capture requires explicit selection. Frame-level UI attribution, scope velocity and independent history remain open. R4 controls establish no additional research credit.
 
 Next verify zero-drift route pairs, issue order, selected geometry and camera crossing. PC/PD failed the original full-profile matrix bounds for four owners. Keep the failure, investigate and exclude it from image calibration. Do not pause until reviewed N0.
+
+## 13 December 2026 · N0.3 · Recorded routes
+
+**GPT-6.3 Astra (Codex, high)** · **3/36**, follow-up **0/8**, research **27/32**. Base `3d4eaf970`, engine `da3245cfa`. [Route evidence](renderer/vulkan/n0-routes.json) · [commands and drift analysis](renderer/vulkan/N0.md#route-and-visibility-evidence). Six accepted R4 pairs. Same-profile route bytes matched, including camera matrices, actor poses, weather and all 1,911 rows. Both profiles crossed portal 39 at camera replay 1779. Six sector and matrix corruptions failed. Both old projection slots use main, leaving scope history open.
+
+The new offline pair wrapper accepted all six pairs and rejected PC/PD. Excluded four matrix comparisons including a sorted-count violation. The [candidate limits](renderer/vulkan/n0-freeze.json) are pinned before the holdouts. Next verify E–H, history continuity and image gates. A failed gate stays open. No Vulkan rendering or performance claim.

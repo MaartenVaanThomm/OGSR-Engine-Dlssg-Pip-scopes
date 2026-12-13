@@ -1,0 +1,1971 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "engine_commit": "da3245cfa7b85f0d0074ef9ab73ac1cc45f375e3",
+  "tested_tools": "3d4eaf970ddf84af3eef8027d6d0d0c3b8490ca8",
+  "pairs": {
+    "pa-pb": {
+      "runs": [
+        {
+          "run": "pa",
+          "play_capture": 250,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "91b29130140f22888dd6606b43339c8f54323e875994799742ab03d3d6f5e113",
+          "manifest_sha256": "1a7e4ae0672bb0e729f2315faf6ddbad6ca7915c60ab021ad6c0a535a1d28239",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634
+        },
+        {
+          "run": "pb",
+          "play_capture": 250,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "4fbf5256fb38721704bc7667a08ad2bc4b44ca9ebd4b7afc043a3e9161568791",
+          "manifest_sha256": "55abe2da8378d5e0f564b582f23fd4497419fbfd24d16f94f55ec67a9c48a482",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634
+        }
+      ],
+      "route_windows": {
+        "stationary": [
+          {
+            "start_replay_frame": 10,
+            "end_replay_frame": 132
+          }
+        ],
+        "turn": [
+          {
+            "start_replay_frame": 1352,
+            "end_replay_frame": 1418
+          }
+        ],
+        "walk": [
+          {
+            "start_replay_frame": 574,
+            "end_replay_frame": 1297
+          },
+          {
+            "start_replay_frame": 1452,
+            "end_replay_frame": 1827
+          }
+        ],
+        "ads": [
+          {
+            "start_replay_frame": 141,
+            "end_replay_frame": 379
+          }
+        ],
+        "pip_entries": [],
+        "pip_exits": [],
+        "portal": {
+          "crossings": [
+            {
+              "who": "actor_chest",
+              "row": 1778,
+              "direction": 1,
+              "u": -169.94548061160376,
+              "v": -19.07321917830559,
+              "in_rect": true
+            },
+            {
+              "who": "camera",
+              "row": 1779,
+              "direction": 1,
+              "u": -169.94548108630678,
+              "v": -18.358682417702436,
+              "in_rect": true
+            }
+          ],
+          "actor_crossing_row": 1778,
+          "camera_crossing_row": 1779,
+          "sector_lag_frames": 0,
+          "actor_crossing_replay_frame": 1778,
+          "camera_crossing_replay_frame": 1779
+        }
+      },
+      "zero_drift": {
+        "cam_pos_m": 0.0,
+        "actor_pos_m": 0.0,
+        "actor_dir": 0.0,
+        "view_abs": 0.0,
+        "proj_abs": 0.0,
+        "cam_jump_m": 0.0,
+        "script_t_ms": 0.0,
+        "dev_time_global_s": 0.0,
+        "game_time_s": 0,
+        "pip_fov": 0.0,
+        "zoom_factor": 0.0,
+        "dev_time_step_s": 0.0,
+        "ray_m": 0.0
+      },
+      "identities": {
+        "ordered_issue_sha256": "f82554b2dacced9fd3f4c7a1a85820712d6fbd11bf143994f4739c2d832935e8",
+        "snapshot_sha256": "254984602b4cc97499108637511169da8e8a1af43f14e2a10fe78723c614fdeb",
+        "level_sha256": "270fd9794816a5dd5570aafbd2cc369d2eb8f34f4d2367a4b5e8af2eb5de4231",
+        "pass_layout_sha256": "0736184ef1b6f961eff998177809da5b95e8118d11fd108f8b141e8719e6757e",
+        "batch_sha256": "dafe3cf4acda7b0d914df7b5828f059c4974603d4866c0079f66060e40f25ac6",
+        "dynamic_draw": "f762739d429afd5345f7badf0456d3beeb421712109fa29b7a5a8f2d7f469c8b",
+        "dynamic_cast": "a5884c5dd385bb19b88a47500f4cc8313ef6863b2b9dce96ddf8dd97063e4263"
+      },
+      "batch": {
+        "frames": 5,
+        "trees": 5947,
+        "tree_st": 1224,
+        "tree_pm": 4723,
+        "tree_instances": 15739,
+        "sort_items": 90,
+        "sort_draws": 90,
+        "sort_restarts": 0
+      },
+      "sorted_differences": 1,
+      "matrix_maxima": {
+        "translation_m": 0.0,
+        "basis_abs": 6.45035441668851e-20,
+        "lod_abs": 0.0
+      },
+      "draws": [
+        {
+          "view": "main",
+          "order_sha256": "2ff9ea7287e5d88d4953d02fdde3b1bb9b20f2b5d4313b8522a7f641fc69888b",
+          "transforms_sha256": "8c62a2c775b119ebf6d74f17641a93c50c648cc1273b9dc48408b62ec8e45ceb",
+          "history_sha256": "594a3c7225aae6b92fd3af6c05d37b4be791ac0de59672fc0aff0a775adb29ea",
+          "submitted": 1193,
+          "issues": 664,
+          "fallbacks": 529
+        }
+      ],
+      "casters": {
+        "submitted": 3025,
+        "eligible_draws": 1736,
+        "unique_static_visual_ids": 1736,
+        "opaque_intersection": 1126,
+        "unseen_casters": 610,
+        "fallbacks": {
+          "accumulation": 4,
+          "instanced": 792,
+          "missing": 254,
+          "unsupported": 239
+        }
+      }
+    },
+    "pi-pj": {
+      "runs": [
+        {
+          "run": "pi",
+          "play_capture": 251,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "d15ef1420d4a377d7e21c2f9e3aa03592d6ee99c3fcb6c8e5ba7acabef4e211c",
+          "manifest_sha256": "b2fd92bc781e68dbed1290273652f4483305bcf6b8149ec47abd4972d962d6b1",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634
+        },
+        {
+          "run": "pj",
+          "play_capture": 251,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "5140029994d47a1ebc0c76cea926bb30c3eaea83ef16af40e4470a10457cd697",
+          "manifest_sha256": "98cd88fafb20facc11a09c8cfe1f2dd812b78ed03de753d36be726cdeb4bdd87",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634
+        }
+      ],
+      "route_windows": {
+        "stationary": [
+          {
+            "start_replay_frame": 10,
+            "end_replay_frame": 132
+          }
+        ],
+        "turn": [
+          {
+            "start_replay_frame": 1352,
+            "end_replay_frame": 1418
+          }
+        ],
+        "walk": [
+          {
+            "start_replay_frame": 574,
+            "end_replay_frame": 1297
+          },
+          {
+            "start_replay_frame": 1452,
+            "end_replay_frame": 1827
+          }
+        ],
+        "ads": [
+          {
+            "start_replay_frame": 141,
+            "end_replay_frame": 379
+          }
+        ],
+        "pip_entries": [],
+        "pip_exits": [],
+        "portal": {
+          "crossings": [
+            {
+              "who": "actor_chest",
+              "row": 1778,
+              "direction": 1,
+              "u": -169.94548061160376,
+              "v": -19.07321917830559,
+              "in_rect": true
+            },
+            {
+              "who": "camera",
+              "row": 1779,
+              "direction": 1,
+              "u": -169.94548108630678,
+              "v": -18.358682417702436,
+              "in_rect": true
+            }
+          ],
+          "actor_crossing_row": 1778,
+          "camera_crossing_row": 1779,
+          "sector_lag_frames": 0,
+          "actor_crossing_replay_frame": 1778,
+          "camera_crossing_replay_frame": 1779
+        }
+      },
+      "zero_drift": {
+        "cam_pos_m": 0.0,
+        "actor_pos_m": 0.0,
+        "actor_dir": 0.0,
+        "view_abs": 0.0,
+        "proj_abs": 0.0,
+        "cam_jump_m": 0.0,
+        "script_t_ms": 0.0,
+        "dev_time_global_s": 0.0,
+        "game_time_s": 0,
+        "pip_fov": 0.0,
+        "zoom_factor": 0.0,
+        "dev_time_step_s": 0.0,
+        "ray_m": 0.0
+      },
+      "identities": {
+        "ordered_issue_sha256": "ff333ed0a7a635dc9cceba16881955ea78885070899ea6b1ef94b6ec0dae24ae",
+        "snapshot_sha256": "8f29d37442e929f0aae583f156fb5e250624ea21d29c9bb070329a2a7a26520d",
+        "level_sha256": "39a5df41fee29af807769b508556370d0070d1267c7d5b44bac060a3dcd06a03",
+        "pass_layout_sha256": "0736184ef1b6f961eff998177809da5b95e8118d11fd108f8b141e8719e6757e",
+        "batch_sha256": "dafe3cf4acda7b0d914df7b5828f059c4974603d4866c0079f66060e40f25ac6",
+        "dynamic_draw": "29b2e5d7bc74306b0fd3dfc18bbb6defd7fc6fde8abd42b25a11ab9b578ee3c7",
+        "dynamic_cast": "62e5f5503fc1b0f60cc527dbb4497454632f358e5a7dbfd3c3d158c58a3f7af5"
+      },
+      "batch": {
+        "frames": 5,
+        "trees": 5947,
+        "tree_st": 1224,
+        "tree_pm": 4723,
+        "tree_instances": 15739,
+        "sort_items": 90,
+        "sort_draws": 90,
+        "sort_restarts": 0
+      },
+      "sorted_differences": 0,
+      "matrix_maxima": {
+        "translation_m": 0.0,
+        "basis_abs": 6.45035441668851e-20,
+        "lod_abs": 0.0
+      },
+      "draws": [
+        {
+          "view": "main",
+          "order_sha256": "2ff9ea7287e5d88d4953d02fdde3b1bb9b20f2b5d4313b8522a7f641fc69888b",
+          "transforms_sha256": "8db55a98052cf03f6a05789808c2ce3f9d8c2d81211485ecf6ca10af8cf97e45",
+          "history_sha256": "48d8802efa5b20c87c76d900766435b9ff065dfd6d675f277e79642faaece465",
+          "submitted": 1193,
+          "issues": 664,
+          "fallbacks": 529
+        }
+      ],
+      "casters": {
+        "submitted": 3025,
+        "eligible_draws": 1736,
+        "unique_static_visual_ids": 1736,
+        "opaque_intersection": 1126,
+        "unseen_casters": 610,
+        "fallbacks": {
+          "accumulation": 4,
+          "instanced": 792,
+          "missing": 254,
+          "unsupported": 239
+        }
+      }
+    },
+    "fa-fb": {
+      "runs": [
+        {
+          "run": "fa",
+          "play_capture": 250,
+          "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+          "log_sha256": "6a2d1c44d40ddc1af3283e022c25bbfa24f408b67c1b66f07bb8c37112233f4e",
+          "manifest_sha256": "d982bbc366f0b81108ef1dcaab403559b590cf21b56e15cbf53777d3e6ddb4aa",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634
+        },
+        {
+          "run": "fb",
+          "play_capture": 250,
+          "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+          "log_sha256": "14ccc6675e890513e2b2203e2c03338b0c622b316ed12689d8950eaf3b3db37d",
+          "manifest_sha256": "77abb706073548393075ceac2ac6dc4ea57320ddb49cfb8354f472e6230ac221",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634
+        }
+      ],
+      "route_windows": {
+        "stationary": [
+          {
+            "start_replay_frame": 10,
+            "end_replay_frame": 132
+          }
+        ],
+        "turn": [
+          {
+            "start_replay_frame": 1352,
+            "end_replay_frame": 1418
+          }
+        ],
+        "walk": [
+          {
+            "start_replay_frame": 574,
+            "end_replay_frame": 1297
+          },
+          {
+            "start_replay_frame": 1452,
+            "end_replay_frame": 1827
+          }
+        ],
+        "pip_entries": [
+          137
+        ],
+        "pip_exits": [
+          387
+        ],
+        "portal": {
+          "crossings": [
+            {
+              "who": "actor_chest",
+              "row": 1778,
+              "direction": 1,
+              "u": -169.94548061160376,
+              "v": -19.07321917830559,
+              "in_rect": true
+            },
+            {
+              "who": "camera",
+              "row": 1779,
+              "direction": 1,
+              "u": -169.94548108630678,
+              "v": -18.358682417702436,
+              "in_rect": true
+            }
+          ],
+          "actor_crossing_row": 1778,
+          "camera_crossing_row": 1779,
+          "sector_lag_frames": 0,
+          "actor_crossing_replay_frame": 1778,
+          "camera_crossing_replay_frame": 1779
+        }
+      },
+      "zero_drift": {
+        "cam_pos_m": 0.0,
+        "actor_pos_m": 0.0,
+        "actor_dir": 0.0,
+        "view_abs": 0.0,
+        "proj_abs": 0.0,
+        "cam_jump_m": 0.0,
+        "script_t_ms": 0.0,
+        "dev_time_global_s": 0.0,
+        "game_time_s": 0,
+        "pip_fov": 0.0,
+        "zoom_factor": 0.0,
+        "dev_time_step_s": 0.0,
+        "ray_m": 0.0
+      },
+      "identities": {
+        "ordered_issue_sha256": "fcedeca100e1d126d7e9332466cd44cd5104c75319b13bce3ad6683b5b867ac3",
+        "snapshot_sha256": "565004928e3adac80cf03ff36a7866f6b9802e68bccb309ea7fb653b7a338ad0",
+        "level_sha256": "860d457e9f126a7875765fa475810d6ce956197b577a6d7497c68294e2d47884",
+        "pass_layout_sha256": "96a6f1a019c5d1750e207f1f40082604152aa61fc4e7c494fd6d1d1eef199ab9",
+        "batch_sha256": "99b8ad679e5d3bab8e3fb8cfb057e056a636be9c9fd44722ff63f17a2a68731f",
+        "dynamic_draw": "dc0ecd830fa88a56d07d57bcb75abbc69eeaf41b0acbb35ab1c319534ecc23cb",
+        "dynamic_cast": "fad18dd21dc70d30e9b34f8693207b3a6d67b98c48a644950c299dbe85d8c389"
+      },
+      "batch": {
+        "frames": 5,
+        "trees": 7376,
+        "tree_st": 1552,
+        "tree_pm": 5824,
+        "tree_instances": 19692,
+        "sort_items": 102,
+        "sort_draws": 102,
+        "sort_restarts": 0
+      },
+      "sorted_differences": 0,
+      "matrix_maxima": {
+        "translation_m": 0.0,
+        "basis_abs": 0.0,
+        "lod_abs": 0.0
+      },
+      "draws": [
+        {
+          "view": "pip",
+          "order_sha256": "a649f9cfdac25c23abd94596ab43061485f6c3eb745d2c81b601cdff29694fb7",
+          "transforms_sha256": "bcb56cd8bccd7b2f2886e9569817dc675a8e583ac566571e7450a18b968e488e",
+          "history_sha256": "159caed533d3e15bab51839ddc7fc7f23eab95b07391e09ef58e4c36d25690ee",
+          "submitted": 313,
+          "issues": 213,
+          "fallbacks": 100
+        },
+        {
+          "view": "main",
+          "order_sha256": "64c94741c3153a292681db77411ee76134bf550cc88fcd849c5983b7e6ccdc95",
+          "transforms_sha256": "8c62a2c775b119ebf6d74f17641a93c50c648cc1273b9dc48408b62ec8e45ceb",
+          "history_sha256": "594a3c7225aae6b92fd3af6c05d37b4be791ac0de59672fc0aff0a775adb29ea",
+          "submitted": 1193,
+          "issues": 664,
+          "fallbacks": 529
+        }
+      ],
+      "casters": {
+        "submitted": 5583,
+        "eligible_draws": 3264,
+        "unique_static_visual_ids": 3264,
+        "opaque_intersection": 1670,
+        "unseen_casters": 1594,
+        "fallbacks": {
+          "accumulation": 8,
+          "instanced": 1359,
+          "missing": 510,
+          "unsupported": 442
+        }
+      }
+    },
+    "fc-fd": {
+      "runs": [
+        {
+          "run": "fc",
+          "play_capture": 251,
+          "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+          "log_sha256": "e4e8823939da704ece39fcd4afa86cfc24ca1f7d2c74fb719b38ddad187bf7ad",
+          "manifest_sha256": "b06dfaefdfb14f04095b522372b89df0f594f2082e37d1b483f0ec2d58c29195",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634
+        },
+        {
+          "run": "fd",
+          "play_capture": 251,
+          "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+          "log_sha256": "4cfb36abdde91bcb677b33743dea4c2b6e86bdee9da223903a2b66baf46f86be",
+          "manifest_sha256": "554b6d86c1358d42270b93b792e0501aeb0d74e9681695efece1a90433f5a708",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634
+        }
+      ],
+      "route_windows": {
+        "stationary": [
+          {
+            "start_replay_frame": 10,
+            "end_replay_frame": 132
+          }
+        ],
+        "turn": [
+          {
+            "start_replay_frame": 1352,
+            "end_replay_frame": 1418
+          }
+        ],
+        "walk": [
+          {
+            "start_replay_frame": 574,
+            "end_replay_frame": 1297
+          },
+          {
+            "start_replay_frame": 1452,
+            "end_replay_frame": 1827
+          }
+        ],
+        "pip_entries": [
+          137
+        ],
+        "pip_exits": [
+          387
+        ],
+        "portal": {
+          "crossings": [
+            {
+              "who": "actor_chest",
+              "row": 1778,
+              "direction": 1,
+              "u": -169.94548061160376,
+              "v": -19.07321917830559,
+              "in_rect": true
+            },
+            {
+              "who": "camera",
+              "row": 1779,
+              "direction": 1,
+              "u": -169.94548108630678,
+              "v": -18.358682417702436,
+              "in_rect": true
+            }
+          ],
+          "actor_crossing_row": 1778,
+          "camera_crossing_row": 1779,
+          "sector_lag_frames": 0,
+          "actor_crossing_replay_frame": 1778,
+          "camera_crossing_replay_frame": 1779
+        }
+      },
+      "zero_drift": {
+        "cam_pos_m": 0.0,
+        "actor_pos_m": 0.0,
+        "actor_dir": 0.0,
+        "view_abs": 0.0,
+        "proj_abs": 0.0,
+        "cam_jump_m": 0.0,
+        "script_t_ms": 0.0,
+        "dev_time_global_s": 0.0,
+        "game_time_s": 0,
+        "pip_fov": 0.0,
+        "zoom_factor": 0.0,
+        "dev_time_step_s": 0.0,
+        "ray_m": 0.0
+      },
+      "identities": {
+        "ordered_issue_sha256": "31302b4fe7d1ab1c5f06063f90dc5d13fc93b7a77c21f8993fbd77892fe3ab96",
+        "snapshot_sha256": "39cb6c307c9321600dc67c564af2083c1ddb69eae9b86c65e4f36f4933cc1eec",
+        "level_sha256": "ed94485f24ede6467dc77e988cea8a5d775882e09775cf1c02a0bb1292b2dfad",
+        "pass_layout_sha256": "96a6f1a019c5d1750e207f1f40082604152aa61fc4e7c494fd6d1d1eef199ab9",
+        "batch_sha256": "99b8ad679e5d3bab8e3fb8cfb057e056a636be9c9fd44722ff63f17a2a68731f",
+        "dynamic_draw": "6fdacd1e9f6f1da8dd969b5716dedbc9967c8cb21c9c4f19c22d2198c4ff7a58",
+        "dynamic_cast": "a9eef2260122e71c1d8fa87ce0631bd29aa25421b35c10dee4ee211e8bdc662e"
+      },
+      "batch": {
+        "frames": 5,
+        "trees": 7376,
+        "tree_st": 1552,
+        "tree_pm": 5824,
+        "tree_instances": 19692,
+        "sort_items": 102,
+        "sort_draws": 102,
+        "sort_restarts": 0
+      },
+      "sorted_differences": 0,
+      "matrix_maxima": {
+        "translation_m": 0.0,
+        "basis_abs": 0.0,
+        "lod_abs": 0.0
+      },
+      "draws": [
+        {
+          "view": "pip",
+          "order_sha256": "a649f9cfdac25c23abd94596ab43061485f6c3eb745d2c81b601cdff29694fb7",
+          "transforms_sha256": "3cb5c17a4740d915ecca4ff2954105af48821cce9636a4f79599b74f6f538a2d",
+          "history_sha256": "12144df61a8d0cac175be65838c645fdf1d0d233281669652c3f0d576f592abf",
+          "submitted": 313,
+          "issues": 213,
+          "fallbacks": 100
+        },
+        {
+          "view": "main",
+          "order_sha256": "64c94741c3153a292681db77411ee76134bf550cc88fcd849c5983b7e6ccdc95",
+          "transforms_sha256": "8db55a98052cf03f6a05789808c2ce3f9d8c2d81211485ecf6ca10af8cf97e45",
+          "history_sha256": "48d8802efa5b20c87c76d900766435b9ff065dfd6d675f277e79642faaece465",
+          "submitted": 1193,
+          "issues": 664,
+          "fallbacks": 529
+        }
+      ],
+      "casters": {
+        "submitted": 5583,
+        "eligible_draws": 3264,
+        "unique_static_visual_ids": 3264,
+        "opaque_intersection": 1670,
+        "unseen_casters": 1594,
+        "fallbacks": {
+          "accumulation": 8,
+          "instanced": 1359,
+          "missing": 510,
+          "unsupported": 442
+        }
+      }
+    },
+    "pk-pl": {
+      "runs": [
+        {
+          "run": "pk",
+          "play_capture": 250,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "9c15ac6d8f0602f98b43748c3c24dca688ffd2065fc3e5d8d6e9e957dc5e054a",
+          "manifest_sha256": "5d6240ea695a0866878aedf5cf9530d4ef5daa14d37b8e602d7b017a9ad18a87",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634
+        },
+        {
+          "run": "pl",
+          "play_capture": 250,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "682af6f6a9271ff61ad793b09e010f228e23d0c6f1885d12c3da9ff71f6477bc",
+          "manifest_sha256": "5d6240ea695a0866878aedf5cf9530d4ef5daa14d37b8e602d7b017a9ad18a87",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634
+        }
+      ],
+      "route_windows": {
+        "stationary": [
+          {
+            "start_replay_frame": 10,
+            "end_replay_frame": 132
+          }
+        ],
+        "turn": [
+          {
+            "start_replay_frame": 1352,
+            "end_replay_frame": 1418
+          }
+        ],
+        "walk": [
+          {
+            "start_replay_frame": 574,
+            "end_replay_frame": 1297
+          },
+          {
+            "start_replay_frame": 1452,
+            "end_replay_frame": 1827
+          }
+        ],
+        "ads": [
+          {
+            "start_replay_frame": 141,
+            "end_replay_frame": 379
+          }
+        ],
+        "pip_entries": [],
+        "pip_exits": [],
+        "portal": {
+          "crossings": [
+            {
+              "who": "actor_chest",
+              "row": 1778,
+              "direction": 1,
+              "u": -169.94548061160376,
+              "v": -19.07321917830559,
+              "in_rect": true
+            },
+            {
+              "who": "camera",
+              "row": 1779,
+              "direction": 1,
+              "u": -169.94548108630678,
+              "v": -18.358682417702436,
+              "in_rect": true
+            }
+          ],
+          "actor_crossing_row": 1778,
+          "camera_crossing_row": 1779,
+          "sector_lag_frames": 0,
+          "actor_crossing_replay_frame": 1778,
+          "camera_crossing_replay_frame": 1779
+        }
+      },
+      "zero_drift": {
+        "cam_pos_m": 0.0,
+        "actor_pos_m": 0.0,
+        "actor_dir": 0.0,
+        "view_abs": 0.0,
+        "proj_abs": 0.0,
+        "cam_jump_m": 0.0,
+        "script_t_ms": 0.0,
+        "dev_time_global_s": 0.0,
+        "game_time_s": 0,
+        "pip_fov": 0.0,
+        "zoom_factor": 0.0,
+        "dev_time_step_s": 0.0,
+        "ray_m": 0.0
+      },
+      "identities": {
+        "ordered_issue_sha256": "f82554b2dacced9fd3f4c7a1a85820712d6fbd11bf143994f4739c2d832935e8",
+        "snapshot_sha256": "254984602b4cc97499108637511169da8e8a1af43f14e2a10fe78723c614fdeb",
+        "level_sha256": "270fd9794816a5dd5570aafbd2cc369d2eb8f34f4d2367a4b5e8af2eb5de4231",
+        "pass_layout_sha256": "0736184ef1b6f961eff998177809da5b95e8118d11fd108f8b141e8719e6757e",
+        "batch_sha256": "dafe3cf4acda7b0d914df7b5828f059c4974603d4866c0079f66060e40f25ac6",
+        "dynamic_draw": "f762739d429afd5345f7badf0456d3beeb421712109fa29b7a5a8f2d7f469c8b",
+        "dynamic_cast": "a5884c5dd385bb19b88a47500f4cc8313ef6863b2b9dce96ddf8dd97063e4263"
+      },
+      "batch": {
+        "frames": 5,
+        "trees": 5947,
+        "tree_st": 1224,
+        "tree_pm": 4723,
+        "tree_instances": 15739,
+        "sort_items": 90,
+        "sort_draws": 90,
+        "sort_restarts": 0
+      },
+      "sorted_differences": 0,
+      "matrix_maxima": {
+        "translation_m": 0.0,
+        "basis_abs": 6.45035441668851e-20,
+        "lod_abs": 0.0
+      },
+      "draws": [
+        {
+          "view": "main",
+          "order_sha256": "2ff9ea7287e5d88d4953d02fdde3b1bb9b20f2b5d4313b8522a7f641fc69888b",
+          "transforms_sha256": "8c62a2c775b119ebf6d74f17641a93c50c648cc1273b9dc48408b62ec8e45ceb",
+          "history_sha256": "594a3c7225aae6b92fd3af6c05d37b4be791ac0de59672fc0aff0a775adb29ea",
+          "submitted": 1193,
+          "issues": 664,
+          "fallbacks": 529
+        }
+      ],
+      "casters": {
+        "submitted": 3025,
+        "eligible_draws": 1736,
+        "unique_static_visual_ids": 1736,
+        "opaque_intersection": 1126,
+        "unseen_casters": 610,
+        "fallbacks": {
+          "accumulation": 4,
+          "instanced": 792,
+          "missing": 254,
+          "unsupported": 239
+        }
+      }
+    },
+    "pd-pj": {
+      "runs": [
+        {
+          "run": "pd",
+          "play_capture": 251,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "87eea2b8d89d7e09188a28ea0226b5e1ab972a99377af5f946cf6257b75272be",
+          "manifest_sha256": "0ab6c0c71411fe874f709e36998b6bb759c61575f3bf016114181f21b7798c02",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634
+        },
+        {
+          "run": "pj",
+          "play_capture": 251,
+          "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+          "log_sha256": "5140029994d47a1ebc0c76cea926bb30c3eaea83ef16af40e4470a10457cd697",
+          "manifest_sha256": "98cd88fafb20facc11a09c8cfe1f2dd812b78ed03de753d36be726cdeb4bdd87",
+          "actor_path_m": 33.230269072580704,
+          "camera_path_m": 33.27686011053634
+        }
+      ],
+      "route_windows": {
+        "stationary": [
+          {
+            "start_replay_frame": 10,
+            "end_replay_frame": 132
+          }
+        ],
+        "turn": [
+          {
+            "start_replay_frame": 1352,
+            "end_replay_frame": 1418
+          }
+        ],
+        "walk": [
+          {
+            "start_replay_frame": 574,
+            "end_replay_frame": 1297
+          },
+          {
+            "start_replay_frame": 1452,
+            "end_replay_frame": 1827
+          }
+        ],
+        "ads": [
+          {
+            "start_replay_frame": 141,
+            "end_replay_frame": 379
+          }
+        ],
+        "pip_entries": [],
+        "pip_exits": [],
+        "portal": {
+          "crossings": [
+            {
+              "who": "actor_chest",
+              "row": 1778,
+              "direction": 1,
+              "u": -169.94548061160376,
+              "v": -19.07321917830559,
+              "in_rect": true
+            },
+            {
+              "who": "camera",
+              "row": 1779,
+              "direction": 1,
+              "u": -169.94548108630678,
+              "v": -18.358682417702436,
+              "in_rect": true
+            }
+          ],
+          "actor_crossing_row": 1778,
+          "camera_crossing_row": 1779,
+          "sector_lag_frames": 0,
+          "actor_crossing_replay_frame": 1778,
+          "camera_crossing_replay_frame": 1779
+        }
+      },
+      "zero_drift": {
+        "cam_pos_m": 0.0,
+        "actor_pos_m": 0.0,
+        "actor_dir": 0.0,
+        "view_abs": 0.0,
+        "proj_abs": 0.0,
+        "cam_jump_m": 0.0,
+        "script_t_ms": 0.0,
+        "dev_time_global_s": 0.0,
+        "game_time_s": 0,
+        "pip_fov": 0.0,
+        "zoom_factor": 0.0,
+        "dev_time_step_s": 0.0,
+        "ray_m": 0.0
+      },
+      "identities": {
+        "ordered_issue_sha256": "ff333ed0a7a635dc9cceba16881955ea78885070899ea6b1ef94b6ec0dae24ae",
+        "snapshot_sha256": "8f29d37442e929f0aae583f156fb5e250624ea21d29c9bb070329a2a7a26520d",
+        "level_sha256": "39a5df41fee29af807769b508556370d0070d1267c7d5b44bac060a3dcd06a03",
+        "pass_layout_sha256": "0736184ef1b6f961eff998177809da5b95e8118d11fd108f8b141e8719e6757e",
+        "batch_sha256": "dafe3cf4acda7b0d914df7b5828f059c4974603d4866c0079f66060e40f25ac6",
+        "dynamic_draw": "29b2e5d7bc74306b0fd3dfc18bbb6defd7fc6fde8abd42b25a11ab9b578ee3c7",
+        "dynamic_cast": "62e5f5503fc1b0f60cc527dbb4497454632f358e5a7dbfd3c3d158c58a3f7af5"
+      },
+      "batch": {
+        "frames": 5,
+        "trees": 5947,
+        "tree_st": 1224,
+        "tree_pm": 4723,
+        "tree_instances": 15739,
+        "sort_items": 90,
+        "sort_draws": 90,
+        "sort_restarts": 0
+      },
+      "sorted_differences": 0,
+      "matrix_maxima": {
+        "translation_m": 0.0,
+        "basis_abs": 0.0,
+        "lod_abs": 0.0
+      },
+      "draws": [
+        {
+          "view": "main",
+          "order_sha256": "2ff9ea7287e5d88d4953d02fdde3b1bb9b20f2b5d4313b8522a7f641fc69888b",
+          "transforms_sha256": "8db55a98052cf03f6a05789808c2ce3f9d8c2d81211485ecf6ca10af8cf97e45",
+          "history_sha256": "48d8802efa5b20c87c76d900766435b9ff065dfd6d675f277e79642faaece465",
+          "submitted": 1193,
+          "issues": 664,
+          "fallbacks": 529
+        }
+      ],
+      "casters": {
+        "submitted": 3025,
+        "eligible_draws": 1736,
+        "unique_static_visual_ids": 1736,
+        "opaque_intersection": 1126,
+        "unseen_casters": 610,
+        "fallbacks": {
+          "accumulation": 4,
+          "instanced": 792,
+          "missing": 254,
+          "unsupported": 239
+        }
+      }
+    }
+  },
+  "rejected": {
+    "pc-pd": {
+      "violations": [
+        {
+          "object": 8443,
+          "count": 4,
+          "maxima": {
+            "translation_m": 0.0014109855648454144,
+            "basis_abs": 0.0021698027849197388,
+            "lod_abs": 0.0
+          }
+        },
+        {
+          "object": 8469,
+          "count": 2,
+          "maxima": {
+            "translation_m": 0.0017558809519477372,
+            "basis_abs": 0.001567542552947998,
+            "lod_abs": 4.813075065612793e-06
+          }
+        },
+        {
+          "object": 8893,
+          "count": 6,
+          "maxima": {
+            "translation_m": 0.00024129279481305648,
+            "basis_abs": 0.001590535044670105,
+            "lod_abs": 1.9371509552001953e-06
+          }
+        },
+        {
+          "object": 33855,
+          "count": 10,
+          "maxima": {
+            "translation_m": 0.0005869305659114445,
+            "basis_abs": 0.002098381519317627,
+            "lod_abs": 0.0
+          }
+        }
+      ],
+      "sorted_ok": true
+    },
+    "pc-pi": {
+      "violations": [
+        {
+          "object": 8443,
+          "count": 4,
+          "maxima": {
+            "translation_m": 0.0014109855648454144,
+            "basis_abs": 0.0021698027849197388,
+            "lod_abs": 0.0
+          }
+        },
+        {
+          "object": 8469,
+          "count": 2,
+          "maxima": {
+            "translation_m": 0.0017558809519477372,
+            "basis_abs": 0.001567542552947998,
+            "lod_abs": 4.813075065612793e-06
+          }
+        },
+        {
+          "object": 8893,
+          "count": 6,
+          "maxima": {
+            "translation_m": 0.00024129279481305648,
+            "basis_abs": 0.001590535044670105,
+            "lod_abs": 1.9371509552001953e-06
+          }
+        },
+        {
+          "object": 33855,
+          "count": 10,
+          "maxima": {
+            "translation_m": 0.0005869305659114445,
+            "basis_abs": 0.002098381519317627,
+            "lod_abs": 0.0
+          }
+        }
+      ],
+      "sorted_ok": true
+    },
+    "pa-pk": {
+      "violations": [
+        {
+          "object": 8443,
+          "count": 4,
+          "maxima": {
+            "translation_m": 0.0014452065045564477,
+            "basis_abs": 0.002110391855239868,
+            "lod_abs": 0.0
+          }
+        },
+        {
+          "object": 8469,
+          "count": 2,
+          "maxima": {
+            "translation_m": 0.0016622551542138915,
+            "basis_abs": 0.001581430435180664,
+            "lod_abs": 4.6193599700927734e-07
+          }
+        },
+        {
+          "object": 8893,
+          "count": 6,
+          "maxima": {
+            "translation_m": 0.00018461913076288236,
+            "basis_abs": 0.0015522688627243042,
+            "lod_abs": 1.3709068298339844e-06
+          }
+        },
+        {
+          "object": 33855,
+          "count": 10,
+          "maxima": {
+            "translation_m": 0.0006084053481552966,
+            "basis_abs": 0.0020875930786132812,
+            "lod_abs": 0.0
+          }
+        }
+      ],
+      "sorted_ok": false
+    },
+    "pb-pl": {
+      "violations": [
+        {
+          "object": 8443,
+          "count": 4,
+          "maxima": {
+            "translation_m": 0.0014452065045564477,
+            "basis_abs": 0.002110391855239868,
+            "lod_abs": 0.0
+          }
+        },
+        {
+          "object": 8469,
+          "count": 2,
+          "maxima": {
+            "translation_m": 0.0016622551542138915,
+            "basis_abs": 0.001581430435180664,
+            "lod_abs": 4.6193599700927734e-07
+          }
+        },
+        {
+          "object": 8893,
+          "count": 6,
+          "maxima": {
+            "translation_m": 0.00018461913076288236,
+            "basis_abs": 0.0015522688627243042,
+            "lod_abs": 1.3709068298339844e-06
+          }
+        },
+        {
+          "object": 33855,
+          "count": 10,
+          "maxima": {
+            "translation_m": 0.0006084053481552966,
+            "basis_abs": 0.0020875930786132812,
+            "lod_abs": 0.0
+          }
+        }
+      ],
+      "sorted_ok": true
+    }
+  },
+  "negative_controls": {
+    "profiles": [
+      "pa",
+      "fa"
+    ],
+    "replay_frame": 1779,
+    "individual_edits": {
+      "sector": [
+        "-1",
+        "4294967295"
+      ],
+      "view0": [
+        "0.001"
+      ]
+    },
+    "rejections": 6
+  },
+  "previous_camera_matches_main_250": [
+    "pa-pi",
+    "pb-pj",
+    "pk-pd",
+    "fa-fc",
+    "fb-fd"
+  ],
+  "camera_samples": {
+    "pa": [
+      {
+        "replay": 90,
+        "weather": "default_swtc_etalon",
+        "sector": 15,
+        "actor_": [
+          -148.38588,
+          -16.8867054,
+          -145.801117
+        ],
+        "actor_dir_": [
+          -0.986385584,
+          0.0,
+          -0.164448753
+        ],
+        "cam_": [
+          -148.38588,
+          -15.2767057,
+          -145.801117
+        ],
+        "view": [
+          -0.164448589,
+          -0.223910406,
+          -0.960635602,
+          0.0,
+          4.09781933e-08,
+          0.973894536,
+          -0.227000892,
+          0.0,
+          0.986385643,
+          -0.0373300165,
+          -0.160155579,
+          0.0,
+          119.414284,
+          -23.7900028,
+          -169.363434,
+          1.0
+        ],
+        "proj": [
+          0.841840446,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.49660552,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.00041652,
+          1.0,
+          0.0,
+          0.0,
+          -0.2000833,
+          0.0
+        ]
+      },
+      {
+        "replay": 260,
+        "weather": "default_swtc_etalon",
+        "sector": 15,
+        "actor_": [
+          -148.38588,
+          -16.8867054,
+          -145.801117
+        ],
+        "actor_dir_": [
+          -0.986385584,
+          0.0,
+          -0.164448753
+        ],
+        "cam_": [
+          -148.38588,
+          -15.2767057,
+          -145.801117
+        ],
+        "view": [
+          -0.164483577,
+          -0.224015817,
+          -0.960605025,
+          0.0,
+          -8.22171569e-06,
+          0.973869622,
+          -0.227107733,
+          0.0,
+          0.986379802,
+          -0.0373475961,
+          -0.160187393,
+          0.0,
+          119.408112,
+          -23.8085861,
+          -169.365173,
+          1.0
+        ],
+        "proj": [
+          0.841840446,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.49660552,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0004164,
+          1.0,
+          0.0,
+          0.0,
+          -0.200083286,
+          0.0
+        ]
+      },
+      {
+        "replay": 261,
+        "weather": "default_swtc_etalon",
+        "sector": 15,
+        "actor_": [
+          -148.38588,
+          -16.8867054,
+          -145.801117
+        ],
+        "actor_dir_": [
+          -0.986385584,
+          0.0,
+          -0.164448753
+        ],
+        "cam_": [
+          -148.38588,
+          -15.2767057,
+          -145.801117
+        ],
+        "view": [
+          -0.16448383,
+          -0.224016622,
+          -0.960604787,
+          0.0,
+          -8.28504562e-06,
+          0.973869383,
+          -0.227108568,
+          0.0,
+          0.986379683,
+          -0.0373477302,
+          -0.160187632,
+          0.0,
+          119.408058,
+          -23.8087273,
+          -169.365189,
+          1.0
+        ],
+        "proj": [
+          0.841840446,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.49660552,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0004164,
+          1.0,
+          0.0,
+          0.0,
+          -0.200083286,
+          0.0
+        ]
+      },
+      {
+        "replay": 810,
+        "weather": "default_swtc_etalon",
+        "sector": 15,
+        "actor_": [
+          -155.176392,
+          -18.9467888,
+          -145.546219
+        ],
+        "actor_dir_": [
+          -0.99999994,
+          0.0,
+          -0.00019940536
+        ],
+        "cam_": [
+          -155.148666,
+          -17.3224983,
+          -145.546722
+        ],
+        "view": [
+          0.00651661027,
+          -0.10348992,
+          -0.994609118,
+          0.0,
+          0.00783977751,
+          0.994604945,
+          -0.103438124,
+          0.0,
+          0.999947965,
+          -0.00712344889,
+          0.00729279174,
+          0.0,
+          146.686005,
+          0.135923386,
+          -155.042633,
+          1.0
+        ],
+        "proj": [
+          0.841840446,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.49660552,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.00041616,
+          1.0,
+          0.0,
+          0.0,
+          -0.200083241,
+          0.0
+        ]
+      },
+      {
+        "replay": 1370,
+        "weather": "default_swtc_etalon",
+        "sector": 15,
+        "actor_": [
+          -169.817719,
+          -20.2750721,
+          -145.539413
+        ],
+        "actor_dir_": [
+          -0.99999994,
+          0.0,
+          -0.00019940536
+        ],
+        "cam_": [
+          -169.816467,
+          -18.6650696,
+          -145.535858
+        ],
+        "view": [
+          0.307439327,
+          -0.0954479277,
+          -0.946768582,
+          0.0,
+          -0.0100857634,
+          0.994573891,
+          -0.103542492,
+          0.0,
+          0.951514244,
+          0.0413819179,
+          0.304808438,
+          0.0,
+          190.499451,
+          8.37771416,
+          -118.348976,
+          1.0
+        ],
+        "proj": [
+          0.841840446,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.49660552,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0004158,
+          1.0,
+          0.0,
+          0.0,
+          -0.200083166,
+          0.0
+        ]
+      },
+      {
+        "replay": 1778,
+        "weather": "default_swtc_etalon",
+        "sector": 15,
+        "actor_": [
+          -169.94545,
+          -19.97472,
+          -135.974777
+        ],
+        "actor_dir_": [
+          0.000670734968,
+          0.0,
+          0.999999762
+        ],
+        "cam_": [
+          -169.945511,
+          -18.3570175,
+          -136.004898
+        ],
+        "view": [
+          0.999967635,
+          0.00616015168,
+          -0.00516788289,
+          0.0,
+          -0.00664343126,
+          0.99502486,
+          -0.099404797,
+          0.0,
+          0.00452982308,
+          0.099435918,
+          0.995033622,
+          0.0,
+          170.434143,
+          32.8363495,
+          132.626419,
+          1.0
+        ],
+        "proj": [
+          0.841840446,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.49660552,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.00041544,
+          1.0,
+          0.0,
+          0.0,
+          -0.200083092,
+          0.0
+        ]
+      },
+      {
+        "replay": 1779,
+        "weather": "default_swtc_etalon",
+        "sector": 4,
+        "actor_": [
+          -169.945389,
+          -19.9747162,
+          -135.944183
+        ],
+        "actor_dir_": [
+          0.000670734968,
+          0.0,
+          0.999999762
+        ],
+        "cam_": [
+          -169.94545,
+          -18.3604126,
+          -135.974518
+        ],
+        "view": [
+          0.999964118,
+          0.00644857017,
+          -0.00547204074,
+          0.0,
+          -0.00696290191,
+          0.994976342,
+          -0.0998673737,
+          0.0,
+          0.00480054924,
+          0.0999019071,
+          0.99498564,
+          0.0,
+          170.464264,
+          32.9481964,
+          132.529144,
+          1.0
+        ],
+        "proj": [
+          0.841840446,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.49660552,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.00041544,
+          1.0,
+          0.0,
+          0.0,
+          -0.200083092,
+          0.0
+        ]
+      },
+      {
+        "replay": 1785,
+        "weather": "default_swtc_etalon",
+        "sector": 4,
+        "actor_": [
+          -169.944855,
+          -19.9768391,
+          -135.761169
+        ],
+        "actor_dir_": [
+          0.000670734968,
+          0.0,
+          0.999999762
+        ],
+        "cam_": [
+          -169.944931,
+          -18.3632679,
+          -135.791321
+        ],
+        "view": [
+          0.999949157,
+          0.00755621307,
+          -0.00667215651,
+          0.0,
+          -0.0082020741,
+          0.994671106,
+          -0.102771953,
+          0.0,
+          0.00586003438,
+          0.102821454,
+          0.99468255,
+          0.0,
+          170.581421,
+          33.5118103,
+          132.048126,
+          1.0
+        ],
+        "proj": [
+          0.841840446,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.49660552,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.00041544,
+          1.0,
+          0.0,
+          0.0,
+          -0.200083092,
+          0.0
+        ]
+      }
+    ],
+    "fa": [
+      {
+        "replay": 90,
+        "weather": "default_swtc_etalon",
+        "sector": 15,
+        "actor_": [
+          -148.38588,
+          -16.8867054,
+          -145.801117
+        ],
+        "actor_dir_": [
+          -0.986385584,
+          0.0,
+          -0.164448753
+        ],
+        "cam_": [
+          -148.38588,
+          -15.2767057,
+          -145.801117
+        ],
+        "view": [
+          -0.164448589,
+          -0.223910406,
+          -0.960635602,
+          0.0,
+          4.09781933e-08,
+          0.973894536,
+          -0.227000892,
+          0.0,
+          0.986385643,
+          -0.0373300165,
+          -0.160155579,
+          0.0,
+          119.414284,
+          -23.7900028,
+          -169.363434,
+          1.0
+        ],
+        "proj": [
+          0.841840446,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.49660552,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.00041652,
+          1.0,
+          0.0,
+          0.0,
+          -0.2000833,
+          0.0
+        ]
+      },
+      {
+        "replay": 260,
+        "weather": "default_swtc_etalon",
+        "sector": 15,
+        "actor_": [
+          -148.38588,
+          -16.8867054,
+          -145.801117
+        ],
+        "actor_dir_": [
+          -0.986385584,
+          0.0,
+          -0.164448753
+        ],
+        "cam_": [
+          -148.38588,
+          -15.2767057,
+          -145.801117
+        ],
+        "view": [
+          -0.164483577,
+          -0.224015817,
+          -0.960605025,
+          0.0,
+          -8.22171569e-06,
+          0.973869622,
+          -0.227107733,
+          0.0,
+          0.986379802,
+          -0.0373475961,
+          -0.160187393,
+          0.0,
+          119.408112,
+          -23.8085861,
+          -169.365173,
+          1.0
+        ],
+        "proj": [
+          0.841840446,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.49660552,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0004164,
+          1.0,
+          0.0,
+          0.0,
+          -0.200083286,
+          0.0
+        ]
+      },
+      {
+        "replay": 261,
+        "weather": "default_swtc_etalon",
+        "sector": 15,
+        "actor_": [
+          -148.38588,
+          -16.8867054,
+          -145.801117
+        ],
+        "actor_dir_": [
+          -0.986385584,
+          0.0,
+          -0.164448753
+        ],
+        "cam_": [
+          -148.38588,
+          -15.2767057,
+          -145.801117
+        ],
+        "view": [
+          -0.16448383,
+          -0.224016622,
+          -0.960604787,
+          0.0,
+          -8.28504562e-06,
+          0.973869383,
+          -0.227108568,
+          0.0,
+          0.986379683,
+          -0.0373477302,
+          -0.160187632,
+          0.0,
+          119.408058,
+          -23.8087273,
+          -169.365189,
+          1.0
+        ],
+        "proj": [
+          0.841840446,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.49660552,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0004164,
+          1.0,
+          0.0,
+          0.0,
+          -0.200083286,
+          0.0
+        ]
+      },
+      {
+        "replay": 810,
+        "weather": "default_swtc_etalon",
+        "sector": 15,
+        "actor_": [
+          -155.176392,
+          -18.9467888,
+          -145.546219
+        ],
+        "actor_dir_": [
+          -0.99999994,
+          0.0,
+          -0.00019940536
+        ],
+        "cam_": [
+          -155.148666,
+          -17.3224983,
+          -145.546722
+        ],
+        "view": [
+          0.00651661027,
+          -0.10348992,
+          -0.994609118,
+          0.0,
+          0.00783977751,
+          0.994604945,
+          -0.103438124,
+          0.0,
+          0.999947965,
+          -0.00712344889,
+          0.00729279174,
+          0.0,
+          146.686005,
+          0.135923386,
+          -155.042633,
+          1.0
+        ],
+        "proj": [
+          0.841840446,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.49660552,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.00041616,
+          1.0,
+          0.0,
+          0.0,
+          -0.200083241,
+          0.0
+        ]
+      },
+      {
+        "replay": 1370,
+        "weather": "default_swtc_etalon",
+        "sector": 15,
+        "actor_": [
+          -169.817719,
+          -20.2750721,
+          -145.539413
+        ],
+        "actor_dir_": [
+          -0.99999994,
+          0.0,
+          -0.00019940536
+        ],
+        "cam_": [
+          -169.816467,
+          -18.6650696,
+          -145.535858
+        ],
+        "view": [
+          0.307439327,
+          -0.0954479277,
+          -0.946768582,
+          0.0,
+          -0.0100857634,
+          0.994573891,
+          -0.103542492,
+          0.0,
+          0.951514244,
+          0.0413819179,
+          0.304808438,
+          0.0,
+          190.499451,
+          8.37771416,
+          -118.348976,
+          1.0
+        ],
+        "proj": [
+          0.841840446,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.49660552,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0004158,
+          1.0,
+          0.0,
+          0.0,
+          -0.200083166,
+          0.0
+        ]
+      },
+      {
+        "replay": 1778,
+        "weather": "default_swtc_etalon",
+        "sector": 15,
+        "actor_": [
+          -169.94545,
+          -19.97472,
+          -135.974777
+        ],
+        "actor_dir_": [
+          0.000670734968,
+          0.0,
+          0.999999762
+        ],
+        "cam_": [
+          -169.945511,
+          -18.3570175,
+          -136.004898
+        ],
+        "view": [
+          0.999967635,
+          0.00616015168,
+          -0.00516788289,
+          0.0,
+          -0.00664343126,
+          0.99502486,
+          -0.099404797,
+          0.0,
+          0.00452982308,
+          0.099435918,
+          0.995033622,
+          0.0,
+          170.434143,
+          32.8363495,
+          132.626419,
+          1.0
+        ],
+        "proj": [
+          0.841840446,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.49660552,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.00041544,
+          1.0,
+          0.0,
+          0.0,
+          -0.200083092,
+          0.0
+        ]
+      },
+      {
+        "replay": 1779,
+        "weather": "default_swtc_etalon",
+        "sector": 4,
+        "actor_": [
+          -169.945389,
+          -19.9747162,
+          -135.944183
+        ],
+        "actor_dir_": [
+          0.000670734968,
+          0.0,
+          0.999999762
+        ],
+        "cam_": [
+          -169.94545,
+          -18.3604126,
+          -135.974518
+        ],
+        "view": [
+          0.999964118,
+          0.00644857017,
+          -0.00547204074,
+          0.0,
+          -0.00696290191,
+          0.994976342,
+          -0.0998673737,
+          0.0,
+          0.00480054924,
+          0.0999019071,
+          0.99498564,
+          0.0,
+          170.464264,
+          32.9481964,
+          132.529144,
+          1.0
+        ],
+        "proj": [
+          0.841840446,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.49660552,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.00041544,
+          1.0,
+          0.0,
+          0.0,
+          -0.200083092,
+          0.0
+        ]
+      },
+      {
+        "replay": 1785,
+        "weather": "default_swtc_etalon",
+        "sector": 4,
+        "actor_": [
+          -169.944855,
+          -19.9768391,
+          -135.761169
+        ],
+        "actor_dir_": [
+          0.000670734968,
+          0.0,
+          0.999999762
+        ],
+        "cam_": [
+          -169.944931,
+          -18.3632679,
+          -135.791321
+        ],
+        "view": [
+          0.999949157,
+          0.00755621307,
+          -0.00667215651,
+          0.0,
+          -0.0082020741,
+          0.994671106,
+          -0.102771953,
+          0.0,
+          0.00586003438,
+          0.102821454,
+          0.99468255,
+          0.0,
+          170.581421,
+          33.5118103,
+          132.048126,
+          1.0
+        ],
+        "proj": [
+          0.841840446,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.49660552,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.00041544,
+          1.0,
+          0.0,
+          0.0,
+          -0.200083092,
+          0.0
+        ]
+      }
+    ]
+  }
+}
