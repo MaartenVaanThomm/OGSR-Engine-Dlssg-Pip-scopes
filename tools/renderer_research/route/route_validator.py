@@ -5,16 +5,20 @@ Author: Claude Sonnet 5.5 (AI-generated).
 
 API-independent: Python standard library only, no graphics API, no vendor SDK, no engine code.
 Reads the `<replay csv>.route.csv` files written by ogsr_engine/xrGame/ImmersionReplay.cpp
-(WriteRouteSample, commit e46dd55dc) and checks them against two separate JSON inputs:
+(WriteRouteSample, commit e46dd55dc; `sector` is the renderer main-camera sector since fd293314a,
+-1 = none) and checks them against two separate JSON inputs:
 
-* a portal file (geometry and sectors of the portal to cross): see portals/*.json;
-* a profile (route expectations and numeric limits): see profile.template.json.
+* a portal file (geometry and sectors of the portal to cross, decoded from the level portals chunk):
+  see portals/*.json;
+* a profile (route expectations and numeric limits): see profiles/*.json and profile.template.json.
 
 Logic holds no portal coordinates, no route thresholds and no pair tolerances. A missing key is an
 error (exit 2), never a silent default. Pair tolerances are supplied by the user (--tolerances).
 
-Pair comparison pairs rows strictly by replay_frame. It never shifts, resamples or re-aligns. A
-route/timing/camera match says nothing about draw determinism or image equality.
+Pair comparison pairs rows strictly by replay_frame. It never shifts, resamples or re-aligns. Device
+clock values are compared as a relative clock (each run minus its own first row), because the device
+timer starts after a variable load time; the absolute offset between the runs is reported, not judged.
+A route/timing/camera match says nothing about draw determinism or image equality.
 
 Exit codes: 0 pass, 1 validation or comparison failure, 2 usage / configuration error.
 """
@@ -48,11 +52,14 @@ FLOAT_COLS = ["script_t_ms", "dev_time_global_s", "pip_fov", "zoom_factor", "act
              [f"view{i}" for i in range(16)] + [f"proj{i}" for i in range(16)]
 RAY_COLS = ["ray_fwd", "ray_right", "ray_back", "ray_left", "ray_up", "ray_down"]  # empty = no hit within cap
 STR_COLS = ["marker", "events", "level", "weather", "env"]
+INVALID_SECTORS = {-1, 4294967295}  # -1: renderer has none (fd293314a); 4294967295: pre-fd293314a actor sector
 KNOWN_EVENTS = {"pip_on", "pip_off", "zoom_on", "zoom_off", "sector", "weather", "cut"}
 
 PROFILE_KEYS = {
     "level": str,
     "fixed_dt_s": float,              # script fixed step; script_t_ms must equal play_frame*dt*1000
+    "dev_time_step_ms": int,          # exact dev_time_ms step per row (simulated clock); -1 = do not check
+    "expected_weather": str,          # exact weather identity on every row; "" = do not check
     "script_t_tol_ms": float,
     "min_rows": int, "max_rows": int,
     "expected_play_frames": int,      # exact count of non-flash rows (truncation check); -1 = do not check
@@ -74,7 +81,9 @@ PROFILE_KEYS = {
     "stationary": dict, "turn": dict, "walk": dict, "pip": dict,
 }
 STATIONARY_KEYS = {"min_frames": int, "max_cam_drift_m": float, "max_actor_drift_m": float, "max_view_abs_delta": float}
-TURN_KEYS = {"min_yaw_deg": float, "min_frames": int, "max_cam_drift_m": float}
+TURN_KEYS = {"min_yaw_deg": float, "min_frames": int, "max_cam_drift_m": float,
+             "min_step_deg": float,        # per-row yaw change at or above this counts as turning
+             "max_gap_frames": int}        # non-turning steps tolerated inside one turn
 WALK_KEYS = {"min_path_m": float, "min_frames": int, "min_step_m": float, "max_step_m": float}
 PIP_KEYS = {"min_entries": int, "min_exits": int, "min_on_frames": int, "min_off_frames_before_entry": int,
             "min_off_frames_after_exit": int}
@@ -141,6 +150,10 @@ def load_profile(path):
     _check_keys(p["turn"], TURN_KEYS, "profile.turn")
     _check_keys(p["walk"], WALK_KEYS, "profile.walk")
     _check_keys(p["pip"], PIP_KEYS, "profile.pip")
+    if p["dev_time_step_ms"] < -1 or p["dev_time_step_ms"] == 0:
+        raise ConfigError("profile.dev_time_step_ms: a positive step in ms, or -1 to disable")
+    if p["turn"]["min_step_deg"] <= 0 or p["turn"]["max_gap_frames"] < 0:
+        raise ConfigError("profile.turn: min_step_deg must be > 0 and max_gap_frames >= 0")
     if not p["required_markers"] or not all(isinstance(m, str) and m for m in p["required_markers"]):
         raise ConfigError("profile.required_markers: a non-empty list of marker names is required")
     for ph in p["phase_order"]:
@@ -321,12 +334,17 @@ def check_structure(rows, prof, rep: Report):
     leading = True
     flash_rows = 0
     play_rows = 0
+    bad_sectors = []
     for i, r in enumerate(rows):
         ln = r["_line"]
         if r["route_idx"] != i or r["replay_frame"] != i:
             rep.err("discontinuity", f"route_idx/replay_frame {r['route_idx']}/{r['replay_frame']} != row index {i}", ln)
         if r["level"] != prof["level"]:
             rep.err("level", f"level '{r['level']}' != expected '{prof['level']}'", ln)
+        if prof["expected_weather"] and r["weather"] != prof["expected_weather"]:
+            rep.err("weather", f"weather '{r['weather']}' != expected '{prof['expected_weather']}'", ln)
+        if not r["flash"] and r["sector"] in INVALID_SECTORS:
+            bad_sectors.append(ln)
         if (r["marker"] == "flash") != bool(r["flash"]):
             rep.err("inconsistent", "flash flag and marker 'flash' disagree", ln)
         if r["flash"]:
@@ -351,7 +369,12 @@ def check_structure(rows, prof, rep: Report):
             dfr = r["dev_frame"] - prev["dev_frame"]
             if not 1 <= dfr <= prof["max_dev_frame_gap"]:
                 rep.err("discontinuity", f"dev_frame step {dfr} outside [1, {prof['max_dev_frame_gap']}]", ln)
+            dms = r["dev_time_ms"] - prev["dev_time_ms"]
+            if prof["dev_time_step_ms"] > 0 and dms != prof["dev_time_step_ms"]:
+                rep.err("timing", f"dev_time_ms step {dms} != exact {prof['dev_time_step_ms']}", ln)
             dt = r["dev_time_global_s"] - prev["dev_time_global_s"]
+            if abs(dt * 1000.0 - dms) > prof["dev_time_ms_tol_ms"]:
+                rep.err("timing", f"dev_time_global_s step {dt * 1000.0:.6g} ms disagrees with raw dev_time_ms step {dms}", ln)
             if not 0 <= dt <= prof["max_dev_time_step_s"]:
                 rep.err("discontinuity", f"dev_time_global_s step {dt:.6g} outside [0, {prof['max_dev_time_step_s']}]", ln)
             if r["weather"] != prev["weather"] and not prof["weather_may_change"]:
@@ -360,6 +383,9 @@ def check_structure(rows, prof, rep: Report):
             if 0 < back <= 43200:  # a larger drop is a midnight wrap
                 rep.err("timing", "game time went backwards", ln)
         prev = r
+    if bad_sectors:
+        rep.err("sector", f"{len(bad_sectors)} non-flash rows carry an invalid sector (-1 or 4294967295: no renderer "
+                          f"camera sector was captured); first at line {bad_sectors[0]}", bad_sectors[0])
     if flash_rows > prof["max_leading_flash_rows"]:
         rep.err("flash", f"{flash_rows} flash rows > {prof['max_leading_flash_rows']}")
     exp = prof["expected_play_frames"]
@@ -479,37 +505,41 @@ def find_stationary(rows, prof):
 
 
 def find_turn(rows, prof):
+    """Windows [start, end] (row indices) where the view yaw actually changes.
+
+    A step (row i-1 -> i) is turning when |yaw change| >= turn.min_step_deg. A turn is a maximal run of turning
+    steps with at most turn.max_gap_frames quiet steps in a row; it starts at the last row before the first turning
+    step and ends at the last turning step, so a still view before the turn is never part of it. A flash row, an
+    undefined yaw or a reversal of the turning direction ends a turn. Kept when the net yaw change >= min_yaw_deg, it spans >= min_frames rows and the
+    camera stays within max_cam_drift_m of the start row (turning in place).
+    """
     t = prof["turn"]
-    wins = []
     n = len(rows)
-    i = 0
-    while i < n - 1:
-        if rows[i]["flash"] or view_forward_yaw(rows[i]) is None:
+    yaw = [None if r["flash"] else view_forward_yaw(r) for r in rows]
+    step = [None] * n  # step[i]: signed yaw change in degrees from row i-1 to i, None = undefined
+    for i in range(1, n):
+        if yaw[i] is not None and yaw[i - 1] is not None:
+            step[i] = math.degrees((yaw[i] - yaw[i - 1] + math.pi) % (2 * math.pi) - math.pi)
+    wins = []
+    i = 1
+    while i < n:
+        if step[i] is None or abs(step[i]) < t["min_step_deg"]:
             i += 1
             continue
-        y0 = view_forward_yaw(rows[i])
-        acc = 0.0
-        last = y0
-        best = None
-        j = i
-        while j + 1 < n and not rows[j + 1]["flash"] and _dist(cam(rows[i]), cam(rows[j + 1])) <= t["max_cam_drift_m"]:
-            y = view_forward_yaw(rows[j + 1])
-            if y is None:
-                break
-            d = (y - last + math.pi) % (2 * math.pi) - math.pi  # unwrapped step
-            acc += d
-            last = y
+        last = i
+        j = i + 1
+        while j < n and step[j] is not None and j - last <= t["max_gap_frames"] + 1:
+            if abs(step[j]) >= t["min_step_deg"]:
+                if step[j] * step[last] < 0:
+                    break  # direction reversal: the next turn starts here
+                last = j
             j += 1
-            if abs(math.degrees(acc)) >= t["min_yaw_deg"] and j - i + 1 >= t["min_frames"]:
-                best = j
-        if best is not None:
-            start = i  # skip leading frames where the view has not started to turn yet
-            while start < best and abs(view_forward_yaw(rows[start + 1]) - y0) < 1e-6:
-                start += 1
-            wins.append((start, best))
-            i = best + 1
-        else:
-            i += 1
+        start = i - 1
+        net = abs(sum(step[k] for k in range(i, last + 1)))
+        in_place = all(_dist(cam(rows[start]), cam(rows[k])) <= t["max_cam_drift_m"] for k in range(start, last + 1))
+        if net >= t["min_yaw_deg"] and last - start + 1 >= t["min_frames"] and in_place:
+            wins.append((start, last))
+        i = last + 1
     return wins
 
 
@@ -583,6 +613,10 @@ def find_portal_crossings(rows, portal):
 
 
 def check_portal(rows, portal, prof, rep: Report):
+    """Geometry from the actor chest and the camera; the sector transition is measured against the camera crossing.
+
+    The CSV sector column is the renderer main-camera sector, so it follows the camera, not the actor.
+    """
     if portal["level"] != prof["level"]:
         rep.err("config", f"portal level '{portal['level']}' != profile level '{prof['level']}'")
         return None
@@ -627,23 +661,26 @@ def check_portal(rows, portal, prof, rep: Report):
             rep.err("portal", f"only {before} frames outside before crossing (need {portal['min_frames_outside']})")
         if after < portal["min_frames_inside"]:
             rep.err("portal", f"only {after} frames inside after crossing (need {portal['min_frames_inside']})")
-        # sector: from before crossing, to within lag after; to must not appear early
-        sec_before = rows[ia - 1]["sector"]
-        if sec_before != portal["from_sector"]:
-            rep.err("portal", f"sector before crossing is {sec_before}, expected {portal['from_sector']}")
-        early = portal["sector_early_frames"]
-        for idx in range(0, max(0, ia - early)):
+        # Renderer camera sector against the camera crossing row ic: from_sector just before it, to_sector not
+        # earlier than sector_early_frames before it and reached within sector_lag_frames after it.
+        early, lagmax = portal["sector_early_frames"], portal["sector_lag_frames"]
+        ref = max(0, ic - early - 1)
+        if rows[ref]["sector"] != portal["from_sector"]:
+            rep.err("portal", f"camera sector at row {ref} (just before the camera crossing at row {ic}) is "
+                              f"{rows[ref]['sector']}, expected {portal['from_sector']}")
+        for idx in range(0, max(0, ic - early)):
             if rows[idx]["sector"] == portal["to_sector"]:
-                rep.err("portal", f"actor sector already {portal['to_sector']} at row {idx}, "
-                                  f"more than {early} frames before the crossing", rows[idx]["_line"])
+                rep.err("portal", f"camera sector already {portal['to_sector']} at row {idx}, "
+                                  f"more than {early} frames before the camera crossing at row {ic}", rows[idx]["_line"])
                 break
-        lag_limit = min(len(rows) - 1, ia + portal["sector_lag_frames"])
-        if rows[lag_limit]["sector"] != portal["to_sector"]:
-            rep.err("portal", f"actor sector {rows[lag_limit]['sector']} at {portal['sector_lag_frames']} frames after "
-                              f"crossing, expected {portal['to_sector']}")
-        lag = next((j - ia for j in range(ia, len(rows)) if rows[j]["sector"] == portal["to_sector"]), None)
+        lag_row = min(len(rows) - 1, ic + lagmax)
+        if rows[lag_row]["sector"] != portal["to_sector"]:
+            rep.err("portal", f"camera sector {rows[lag_row]['sector']} at {lagmax} frames after the camera "
+                              f"crossing (row {ic}), expected {portal['to_sector']}")
+        lag = next((j - ic for j in range(len(rows)) if rows[j]["sector"] == portal["to_sector"]), None)
         info["sector_lag_frames"] = lag
         info["actor_crossing_replay_frame"] = rows[ia]["replay_frame"]
+        info["camera_crossing_replay_frame"] = rows[ic]["replay_frame"]
     return info
 
 
@@ -662,6 +699,14 @@ def check_phases(rows, prof, portal, rep: Report):
         rep.err("phase", f"{len(pe)} PiP entries, need {p['min_entries']}")
     if len(px) < p["min_exits"]:
         rep.err("phase", f"{len(px)} PiP exits, need {p['min_exits']}")
+    order_all = prof["phase_order"]
+    if "walk" in order_all and "turn" in order_all and order_all.index("walk") < order_all.index("turn") and wa and tu:
+        # the turn must be a separate turn after the first walk, not the walk's own steering
+        after = [w for w in tu if w[0] >= wa[0][1]]
+        if not after:
+            rep.err("phase", f"no turn of >= {prof['turn']['min_yaw_deg']} deg starting after the first walk "
+                             f"ends (row {wa[0][1]})")
+        wins["turn"] = after
     first = {k: v[0][0] for k, v in wins.items() if v}
     if pe:
         first["pip"] = pe[0]
@@ -798,11 +843,24 @@ def compare_runs(rows_a, rows_b, tol, rep: Report):
     per_frame("proj_abs", lambda a, b: max(abs(a[f"proj{i}"] - b[f"proj{i}"]) for i in range(16)), tol["proj_abs"])
     per_frame("cam_jump_m", lambda a, b: abs(a["cam_jump"] - b["cam_jump"]), tol["cam_jump_m"])
     per_frame("script_t_ms", lambda a, b: abs(a["script_t_ms"] - b["script_t_ms"]), tol["script_t_ms"])
-    per_frame("dev_time_global_s", lambda a, b: abs(a["dev_time_global_s"] - b["dev_time_global_s"]), tol["dev_time_global_s"])
+    # Device clock: the timer starts after a variable load time, so the absolute values of two runs differ by an
+    # arbitrary offset. Report that offset (b - a) separately and judge only the relative clock error: each run's time
+    # since its own first row. Rows are never shifted to hide the offset.
+    if n:
+        off_t = [rows_b[i]["dev_time_global_s"] - rows_a[i]["dev_time_global_s"] for i in range(n)]
+        off_f = [rows_b[i]["dev_frame"] - rows_a[i]["dev_frame"] for i in range(n)]
+        metrics["dev_clock_offset"] = {
+            "dev_time_global_s_first": off_t[0], "dev_time_global_s_min": min(off_t), "dev_time_global_s_max": max(off_t),
+            "dev_time_ms_first": rows_b[0]["dev_time_ms"] - rows_a[0]["dev_time_ms"],
+            "dev_frame_first": off_f[0], "dev_frame_min": min(off_f), "dev_frame_max": max(off_f),
+            "note": "absolute device clock/frame offset between the runs (b - a); reported, not judged"}
+        t0a, t0b = rows_a[0]["dev_time_global_s"], rows_b[0]["dev_time_global_s"]
+        per_frame("dev_time_global_s", lambda a, b: abs((b["dev_time_global_s"] - t0b) - (a["dev_time_global_s"] - t0a)),
+                  tol["dev_time_global_s"])
     per_frame("game_time_s", lambda a, b: abs(_game_seconds(a) - _game_seconds(b)), tol["game_time_s"])
     per_frame("pip_fov", lambda a, b: abs(a["pip_fov"] - b["pip_fov"]), tol["pip_fov"])
     per_frame("zoom_factor", lambda a, b: abs(a["zoom_factor"] - b["zoom_factor"]), tol["zoom_factor"])
-    # timing: per-row step difference (frame pacing), independent of accumulated offset
+    # timing: per-row step difference (frame pacing), independent of the clock offset
     steps = [abs((rows_a[i]["dev_time_global_s"] - rows_a[i - 1]["dev_time_global_s"])
                  - (rows_b[i]["dev_time_global_s"] - rows_b[i - 1]["dev_time_global_s"])) for i in range(1, n)]
     metrics["dev_time_step_s"] = {"max": max(steps) if steps else 0.0}

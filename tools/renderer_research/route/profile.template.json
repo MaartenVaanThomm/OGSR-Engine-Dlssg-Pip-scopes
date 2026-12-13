@@ -18,11 +18,45 @@
   "view_position_tol_m": 0.01,
   "proj_min_abs_diag": 0.01,
   "dir_norm_tol": 0.01,
-  "required_markers": ["route_start", "portal_cross", "route_end"],
+  "required_markers": [
+    "route_start",
+    "portal_cross",
+    "route_end"
+  ],
   "markers_ordered": true,
-  "phase_order": ["stationary", "turn", "pip", "walk", "portal"],
-  "stationary": {"min_frames": 30, "max_cam_drift_m": 0.001, "max_actor_drift_m": 0.001, "max_view_abs_delta": 0.0005},
-  "turn": {"min_yaw_deg": 45.0, "min_frames": 10, "max_cam_drift_m": 0.02},
-  "walk": {"min_path_m": 3.0, "min_frames": 30, "min_step_m": 0.005, "max_step_m": 0.5},
-  "pip": {"min_entries": 1, "min_exits": 1, "min_on_frames": 10, "min_off_frames_before_entry": 5, "min_off_frames_after_exit": 5}
+  "phase_order": [
+    "stationary",
+    "turn",
+    "pip",
+    "walk",
+    "portal"
+  ],
+  "stationary": {
+    "min_frames": 30,
+    "max_cam_drift_m": 0.001,
+    "max_actor_drift_m": 0.001,
+    "max_view_abs_delta": 0.0005
+  },
+  "turn": {
+    "min_yaw_deg": 45.0,
+    "min_frames": 10,
+    "max_cam_drift_m": 0.02,
+    "min_step_deg": 0.1,
+    "max_gap_frames": 3
+  },
+  "walk": {
+    "min_path_m": 3.0,
+    "min_frames": 30,
+    "min_step_m": 0.005,
+    "max_step_m": 0.5
+  },
+  "pip": {
+    "min_entries": 1,
+    "min_exits": 1,
+    "min_on_frames": 10,
+    "min_off_frames_before_entry": 5,
+    "min_off_frames_after_exit": 5
+  },
+  "dev_time_step_ms": -1,
+  "expected_weather": ""
 }

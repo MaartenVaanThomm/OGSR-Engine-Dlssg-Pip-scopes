@@ -4,15 +4,22 @@ Author: Claude Sonnet 5.5 (AI-generated).
 
 Offline checks for the route CSVs written by `immersion_route_capture 1`
 (`ogsr_engine/xrGame/ImmersionReplay.cpp`, `WriteRouteSample`, commit `e46dd55dc`; file `<replay csv>.route.csv`).
-Python standard library only. No graphics API, no vendor SDK, no game or GPU. Not run against a real capture yet.
+Python standard library only. No graphics API, no vendor SDK, no game or GPU.
+
+Status: run once against a real capture, `walk1` (Cordon, 1911 rows), which predates the camera-sector column
+(commit `fd293314a`): every `sector` is the old invalid actor sector `4294967295`. It is kept as a negative control and
+must fail the portal and sector checks while passing every route phase. No capture with the camera-sector column has
+been validated yet; `sector_lag_frames` in the portal file is a limit, not a measured value.
 
 ## Files
 
 | File | Role |
 | --- | --- |
 | `route_validator.py` | Logic and CLI. Holds no portal data, route thresholds or tolerances. |
-| `portals/l01_escape_portal39.json` | Portal 39 geometry and sectors (owner-supplied). Reusable format: any axis-aligned rectangle. |
+| `portals/l01_escape_portal39.json` | Portal 39 geometry and sectors, decoded from the Cordon level file portals chunk (chunk 4). Reusable format: any axis-aligned rectangle. |
 | `profile.template.json` | Route expectations and limits. **Template: numbers are illustrative, review and freeze them before using as evidence.** |
+| `profiles/cordon.json` | Frozen profile for `fixtures/cordon.imr`: 10 ms steps, exact 1911 rows (1901 play + 10 flash), weather `default_swtc_etalon`, phases stationary, pip, walk, turn (>= 45 deg), portal. |
+| `fixtures/cordon.imr` | The route script (coordinator-authored `walk1.imr`, copied unchanged, SHA-256 pinned in the tests). No captured data. |
 | `test_route_validator.py` | Synthetic positive and negative tests. All fixtures are generated in memory; no private assets. |
 
 A missing or non-finite key in the profile, portal or tolerances file is a configuration error (exit 2). There are no silent defaults.
@@ -24,10 +31,10 @@ cd tools/renderer_research/route
 python -B -m unittest discover -s . -p "test_*.py"                  # self-tests
 
 # validate one route
-python route_validator.py run1.route.csv --profile my_profile.json --portal portals/l01_escape_portal39.json --out run1.report.json
+python route_validator.py run1.route.csv --profile profiles/cordon.json --portal portals/l01_escape_portal39.json --out run1.report.json
 
 # validate two routes and compare them as a pair (tolerances are mandatory with two CSVs)
-python route_validator.py run1.route.csv run2.route.csv --profile my_profile.json --portal portals/l01_escape_portal39.json --tolerances tol.json --out pair.report.json
+python route_validator.py run1.route.csv run2.route.csv --profile profiles/cordon.json --portal portals/l01_escape_portal39.json --tolerances tol.json --out pair.report.json
 ```
 
 Exit codes: 0 pass, 1 validation or comparison failure, 2 configuration error. `--portal` may be omitted to skip the portal check.
@@ -38,19 +45,21 @@ The JSON report holds errors, per-run phase windows (replay frames), PiP entries
 | Area | Rejected when |
 | --- | --- |
 | Parsing | Header differs from the writer schema, wrong field count, non-numeric, NaN or Inf, BOM, NUL, invalid UTF-8, empty file, header only, missing final newline (truncated row) |
-| Frames | `route_idx` or `replay_frame` not equal to the row index, `play_frame` not 0,1,2,... on non-flash rows, `dev_frame` step outside `[1, max_dev_frame_gap]`, `dev_time_global_s` decreasing or stepping too far, `script_t_ms` not `play_frame * fixed_dt_s * 1000`, row count outside bounds, non-flash row count differing from `expected_play_frames`, flash rows after the replay started |
+| Frames | `route_idx` or `replay_frame` not equal to the row index, `play_frame` not 0,1,2,... on non-flash rows, `dev_frame` step outside `[1, max_dev_frame_gap]`, `dev_time_global_s` decreasing or stepping too far, `script_t_ms` not `play_frame * fixed_dt_s * 1000`, row count outside bounds (`min_rows` = `max_rows` fixes it exactly), non-flash row count differing from `expected_play_frames`, flash rows after the replay started |
+| Clock | `dev_time_ms` step differing from `dev_time_step_ms` (exact simulated step, -1 = off); the `dev_time_global_s` step in ms differing from the raw `dev_time_ms` step by more than `dev_time_ms_tol_ms` |
+| Sector | Any non-flash row with `sector` -1 (renderer has none) or 4294967295 (pre-`fd293314a` actor sector) |
 | Level | `level` differs from the profile in any row |
 | Cuts | `cam_jump` above `max_cam_jump_m` or a recorded `cut` event outside `allowed_cut_play_frames`; recorded `cam_jump` differs from the distance recomputed from `cam_x/y/z` |
 | Events | Recorded `pip_on/off`, `zoom_on/off`, `sector`, `weather` do not match the changes in the columns; unknown event names |
 | Matrices | View rotation not orthonormal or mirrored, projection diagonal degenerate, eye position encoded in the view matrix differing from `cam_x/y/z` (`view_position_tol_m`, set negative to disable), `actor_dir` not unit length |
-| Weather | Changes unless the profile allows it |
+| Weather | Changes unless the profile allows it; any row differing from `expected_weather` when it is set |
 | Markers | A required marker is missing, or out of order when `markers_ordered` |
-| Phases | No actual stationary view, in-place turn, walk, PiP entry or PiP exit measured from the data (not from markers), or phases start out of the profile's `phase_order` |
-| Portal | The actor chest (`actor_y + chest_offset_y`) and the camera must each cross the plane exactly once, in the portal direction, inside the rectangle, within `max_crossing_gap_frames`; enough frames outside before and inside after; any plane crossing outside the rectangle or in the wrong direction fails; actor sector must be `from_sector` just before the crossing and `to_sector` within `sector_lag_frames` after it; `to_sector` earlier than `sector_early_frames` before the crossing fails |
+| Phases | No actual stationary view, in-place turn, walk, PiP entry or PiP exit measured from the data (not from markers), or phases start out of the profile's `phase_order`. When `walk` precedes `turn` in the order, the turn must be a separate one starting at or after the end of the first walk |
+| Portal | The actor chest (`actor_y + chest_offset_y`) and the camera must each cross the plane exactly once, in the portal direction, inside the rectangle, within `max_crossing_gap_frames`; enough frames outside before and inside after; any plane crossing outside the rectangle or in the wrong direction fails. The `sector` column is the renderer main-camera sector, so it is checked against the **camera** crossing row: `from_sector` on the row before it, `to_sector` not earlier than `sector_early_frames` before it and reached within `sector_lag_frames` after it |
 
 ## Pair comparison
 
-Rows are paired strictly by `replay_frame`, and `replay_frame`, `play_frame` and `flash` must be equal on every paired row. The tool never shifts, resamples or re-aligns; a one-row offset fails as `pair_alignment`. Every tolerance is an explicit, user-supplied, non-negative number in a JSON file. All of these keys are required:
+Rows are paired strictly by `replay_frame`, and `replay_frame`, `play_frame` and `flash` must be equal on every paired row. The tool never shifts, resamples or re-aligns; a one-row offset fails as `pair_alignment`. The device clock starts after a variable load time, so the absolute `dev_time_global_s`, `dev_time_ms` and `dev_frame` of two runs differ by an arbitrary offset. That offset (B minus A) is reported under `metrics.dev_clock_offset` and is never judged; the `dev_time_global_s` tolerance applies to the relative clock error, each run's time since its own first row. Every tolerance is an explicit, user-supplied, non-negative number in a JSON file. All of these keys are required:
 
 `row_count, marker_frame, window_frame, sector_lag_frames, cam_pos_m, actor_pos_m, actor_dir, view_abs, proj_abs, cam_jump_m, drift_slope_m_per_frame, script_t_ms, dev_time_global_s, dev_time_step_s, game_time_s, ray_m, pip_fov, zoom_factor`
 
@@ -60,10 +69,10 @@ A tolerance of 0 means exact equality.
 ## Limitations
 
 - Route agreement only. Matching camera, actor, timing, event and marker data does **not** show deterministic draw submission, identical images or identical object and LOD selection. Those need the separate capture and image checks. Every report carries this note.
-- Thresholds in `profile.template.json` are placeholders and not derived from a real capture. Tolerances are never defaulted.
+- Thresholds in `profile.template.json` are placeholders and not derived from a real capture. `profiles/cordon.json` takes its turn thresholds from `walk1` (walking head bob stays below 0.04 deg of yaw per row; the large turn peaks at 2 deg per row). Tolerances are never defaulted.
 - The writer's semantics were read from source only: `view_position_tol_m` (eye recovered from the row-vector view matrix equals `Device.vCameraPosition`) and the look-axis column used for yaw are assumptions to confirm on the first real CSV; disable the first with a negative value if it does not hold.
-- The portal check uses the actor sector column only; the camera has no sector column. The camera's rectangle test uses its own height, so the actor origin height has to keep both the chest (`+chest_offset_y`) and the eye inside the rectangle's y range.
-- Phase detection is greedy: stationary needs every frame within the drift limits of the window's first frame; turn needs the net unwrapped yaw change with the camera inside a drift radius; walk needs consecutive horizontal actor steps in `[min_step_m, max_step_m]`. Slow walks below `min_step_m` are not walks.
+- The sector column is the renderer main-camera sector (R4 `last_sector_id`), not the actor's sector. The renderer-side lag between the camera crossing and the sector change has not been measured. The camera's rectangle test uses its own height, so the actor origin height has to keep both the chest (`+chest_offset_y`) and the eye inside the rectangle's y range.
+- Phase detection: stationary needs every frame within the drift limits of the window's first frame; a turn is a run of rows whose per-row yaw change is at least `turn.min_step_deg` (gaps up to `turn.max_gap_frames`, ended by a direction reversal), starting on the last row before the yaw begins to change, with the net change at least `min_yaw_deg` and the camera inside a drift radius; walk needs consecutive horizontal actor steps in `[min_step_m, max_step_m]`. Slow walks below `min_step_m` are not walks.
 - Crossings are found between consecutive rows by linear interpolation, so a fast crossing within one frame is interpolated, not sampled.
 - Rays are compared only as hit or miss and range; the 3 m cap of the writer is not enforced.
 - No GUI, plots or image analysis. Pair comparison covers two runs only.

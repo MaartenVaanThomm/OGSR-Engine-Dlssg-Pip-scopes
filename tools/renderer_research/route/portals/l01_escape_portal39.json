@@ -1,20 +1,26 @@
 {
-  "_note": "Portal 39, level l01_escape. Owner-supplied geometry; units are metres, engine axes (y up). Actor chest = actor origin y + chest_offset_y; the camera position is tested as is. Crossing must go along +z (direction 1) from sector 15 to sector 4.",
+  "_note": "Portal 39, level l01_escape. Geometry and sectors decoded from the Cordon level file, portals chunk (chunk 4); not owner-supplied. Units are metres, engine axes (y up). Actor chest = actor origin y + chest_offset_y; the camera position is tested as is. Crossing must go along +z (direction 1) from sector 15 to sector 4. The CSV sector column is the renderer main-camera sector, so the sector change is measured against the camera crossing: sector_lag_frames and sector_early_frames are limits for that check, not measured values (to be confirmed on the first capture with the camera-sector column).",
   "id": 39,
   "level": "l01_escape",
   "axis": "z",
   "plane": -135.99,
   "direction": 1,
   "u_axis": "x",
-  "u_range": [-170.638, -169.578],
+  "u_range": [
+    -170.638,
+    -169.578
+  ],
   "v_axis": "y",
-  "v_range": [-19.9727, -17.8327],
+  "v_range": [
+    -19.9727,
+    -17.8327
+  ],
   "chest_offset_y": 0.9,
   "from_sector": 15,
   "to_sector": 4,
   "min_frames_outside": 10,
   "min_frames_inside": 10,
-  "sector_lag_frames": 8,
+  "sector_lag_frames": 2,
   "sector_early_frames": 0,
   "max_crossing_gap_frames": 6,
   "allow_reverse_crossing": false
