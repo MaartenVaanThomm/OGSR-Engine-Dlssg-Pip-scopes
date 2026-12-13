@@ -67,13 +67,17 @@ PSOutput PSMain(VSOutput input)
     {
         float4 weights = maskTexture.Sample(smp_base, input.texcoord);
         float weight = weights.r + weights.g + weights.b + weights.a;
+        float2 detailUv = input.texcoord * scale;
+        float4 detailR = detailRTexture.Sample(smp_base, detailUv);
+        float4 detailG = detailGTexture.Sample(smp_base, detailUv);
+        float4 detailB = detailBTexture.Sample(smp_base, detailUv);
+        float4 detailA = detailATexture.Sample(smp_base, detailUv);
         if (weight > 0.0f)
         {
-            float2 detailUv = input.texcoord * scale;
-            float4 detail = detailRTexture.Sample(smp_base, detailUv) * weights.r;
-            detail += detailGTexture.Sample(smp_base, detailUv) * weights.g;
-            detail += detailBTexture.Sample(smp_base, detailUv) * weights.b;
-            detail += detailATexture.Sample(smp_base, detailUv) * weights.a;
+            float4 detail = detailR * weights.r;
+            detail += detailG * weights.g;
+            detail += detailB * weights.b;
+            detail += detailA * weights.a;
             color.rgb = 2.0f * base.rgb * (detail.rgb / weight);
             color.a = base.a;
         }
