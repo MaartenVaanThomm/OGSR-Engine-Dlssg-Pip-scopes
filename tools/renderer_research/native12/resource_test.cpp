@@ -5,9 +5,15 @@
 // alignment and failure atomicity, 256-padded constants, descriptor count and
 // rewind, sticky fence guards (begin sentinel, duplicate seal), invalid
 // transitions and COPY_DEST mixing, stale/double-release, clearIdle and
-// re-init at changed capacities, deferred collect (no early reuse,
-// post-fence reuse), plus gated pending work at retirement/drain with bounded
-// waits and CPU release. Prints machine-readable counts. Exit 0 on pass,
+// re-init at changed capacities (slot 3 populated, shrunk away, regrown and
+// repopulated: the old generation stays rejected with a live replacement),
+// deferred collect (no early reuse, post-fence reuse), plus gated pending
+// work at retirement/drain with bounded waits and CPU release. Unsubmitted
+// recording lists are closed and reset (discarded) before any
+// collect/clearIdle/reset releases resources they reference. Pending-data
+// integrity is verified only via the post-drain GPU readback, never by
+// CPU-reading the mapped upload heap (empty read range). Prints
+// machine-readable counts. Exit 0 on pass,
 // nonzero on any unexpected HRESULT, failed assertion, timeout, device
 // removal, debug warning/error or lost info-queue message.
 //
@@ -178,6 +184,16 @@ struct GateReleaser {
     ~GateReleaser() { release(); }
 };
 
+// Closes an unsubmitted recording list and immediately resets it, discarding
+// every resource reference it recorded. Must run before any
+// collect()/clearIdle()/reset() that releases a referenced resource:
+// releasing first makes the debug layer report deleted resources at Close.
+void CloseAndResetList(ID3D12GraphicsCommandList* list, ID3D12CommandAllocator* alloc)
+{
+    CheckHR(list->Close(), "list-close-discard");
+    CheckHR(list->Reset(alloc, nullptr), "list-reset-discard");
+}
+
 void FillPattern(std::vector<std::uint8_t>& bytes)
 {
     for (size_t i = 0; i < bytes.size(); ++i)
@@ -333,13 +349,18 @@ void TestResourcesValidation(ID3D12Device* device)
     CheckHR(res.collect(9), "collect-early");
     EXPECT_HR(res.buffer(list.Get(), arena, bytes.data(), 32,
         D3D12_RESOURCE_STATE_COPY_SOURCE, badOut), E_OUTOFMEMORY, "no-early-reuse");
+    // The recording list still references the retiring buffer: discard it
+    // before collect(10) releases that resource.
+    CloseAndResetList(list.Get(), alloc.Get());
     CheckHR(res.collect(10), "collect-ontime");
     CheckHR(res.buffer(list.Get(), arena, bytes.data(), 32,
         D3D12_RESOURCE_STATE_COPY_SOURCE, badOut), "post-fence-reuse");
     ++g_uploads;
 
-    // clearIdle invalidates everything but preserves generations.
+    // clearIdle invalidates everything but preserves generations. Discard
+    // the recording list first: it references the buffers clearIdle releases.
     const UINT genBefore = badOut.generation;
+    CloseAndResetList(list.Get(), alloc.Get());
     CheckHR(res.clearIdle(), "clear-idle");
     EXPECT_HR(res.get(badOut, &borrowed), E_INVALIDARG, "get-after-clear");
     Handle afterClear{};
@@ -350,38 +371,69 @@ void TestResourcesValidation(ID3D12Device* device)
     ++g_uploads;
     EXPECT(afterClear.index == badOut.index && afterClear.generation != genBefore, "clear-keeps-history");
 
-    // Re-init at changed capacities: shrink, grow, old handles stay dead.
+    // Re-init at changed capacities: populate slot 3 at capacity 4, shrink
+    // to 2, regrow to 4 and repopulate slot 3. The pre-shrink slot-3 handle
+    // must stay rejected even while its live replacement resolves. Every
+    // reset below is preceded by discarding the recording list that
+    // references the buffers the reset releases.
+    CloseAndResetList(list.Get(), alloc.Get());
     res.reset();
     CheckHR(res.init(device, 4), "reinit-4");
-    Handle wide{};
     CheckHR(arena.seal(11), "val-arena-seal-2");
     CheckHR(arena.begin(11), "val-arena-rewind-2");
-    CheckHR(res.buffer(list.Get(), arena, bytes.data(), 16,
-        D3D12_RESOURCE_STATE_COPY_SOURCE, wide), "wide-slot");
-    ++g_uploads;
-    const Handle wideHandle = wide;
+    Handle wide[4]{};
+    for (UINT i = 0; i < 4; ++i)
+    {
+        CheckHR(res.buffer(list.Get(), arena, bytes.data(), 16,
+            D3D12_RESOURCE_STATE_COPY_SOURCE, wide[i]), "wide-slot");
+        ++g_uploads;
+    }
+    const Handle slot3Old = wide[3];
+    EXPECT(slot3Old.index == 3, "wide-slot3-index");
+    CloseAndResetList(list.Get(), alloc.Get());
     res.reset();
     CheckHR(res.init(device, 2), "reinit-shrink-2");
-    EXPECT_HR(res.get(wideHandle, &borrowed), E_INVALIDARG, "shrunk-handle-dead");
+    EXPECT_HR(res.get(slot3Old, &borrowed), E_INVALIDARG, "shrunk-handle-dead");
     CheckHR(arena.seal(12), "val-arena-seal-3");
     CheckHR(arena.begin(12), "val-arena-rewind-3");
     Handle narrow{};
     CheckHR(res.buffer(list.Get(), arena, bytes.data(), 16,
         D3D12_RESOURCE_STATE_COPY_SOURCE, narrow), "narrow-slot");
     ++g_uploads;
+    CloseAndResetList(list.Get(), alloc.Get());
     res.reset();
     CheckHR(res.init(device, 4), "reinit-grow-4");
-    EXPECT_HR(res.get(wideHandle, &borrowed), E_INVALIDARG, "grown-old-handle-dead");
+    EXPECT_HR(res.get(slot3Old, &borrowed), E_INVALIDARG, "grown-old-handle-dead");
     EXPECT_HR(res.get(narrow, &borrowed), E_INVALIDARG, "narrow-handle-dead-after-reset");
+    CheckHR(arena.seal(13), "val-arena-seal-4");
+    CheckHR(arena.begin(13), "val-arena-rewind-4");
+    Handle wideAgain[4]{};
+    for (UINT i = 0; i < 4; ++i)
+    {
+        CheckHR(res.buffer(list.Get(), arena, bytes.data(), 16,
+            D3D12_RESOURCE_STATE_COPY_SOURCE, wideAgain[i]), "wide-again-slot");
+        ++g_uploads;
+    }
+    const Handle slot3New = wideAgain[3];
+    EXPECT(slot3New.index == 3 && slot3New.generation != slot3Old.generation,
+        "slot3-repopulated-new-generation");
+    // Old generation rejected while the live slot-3 replacement resolves.
+    EXPECT_HR(res.get(slot3Old, &borrowed), E_INVALIDARG, "stale-slot3-with-live-replacement");
+    EXPECT(borrowed == nullptr, "stale-slot3-borrowed-null");
+    ID3D12Resource* liveReplacement = nullptr;
+    CheckHR(res.get(slot3New, &liveReplacement), "slot3-live-replacement-get");
+    EXPECT(liveReplacement != nullptr, "slot3-live-replacement-borrowed");
+    CloseAndResetList(list.Get(), alloc.Get());
 
     // Odd-width footprints: unpadded out-param must equal width*4 while the
     // footprint pitch stays 256-padded; generations must actually assign.
     // `tex` lives in function scope so its resources outlive the recording
-    // list: the list is closed before any registry reset below.
+    // list: the list is discarded before any collect/reset below releases
+    // a resource it references.
     Resources tex;
     {
         CheckHR(tex.init(device, 2), "tex-init");
-        CheckHR(arena.seal(13), "tex-arena-seal-prev");
+        CheckHR(arena.seal(14), "tex-arena-seal-prev");
         CheckHR(arena.begin(20), "tex-arena-begin");
         const UINT tw = 7;
         const UINT th = 5;
@@ -414,6 +466,9 @@ void TestResourcesValidation(ID3D12Device* device)
         Handle texProbe{ 0, 0 };
         EXPECT_HR(tex.rgba8(list.Get(), arena, pixelsEven.data(), ew, eh, ePitch,
             D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, texProbe), E_OUTOFMEMORY, "tex-no-early-reuse");
+        // Discard the recording list before collect releases the retired
+        // texture it references.
+        CloseAndResetList(list.Get(), alloc.Get());
         CheckHR(tex.collect(30), "tex-collect");
         const UINT genBeforeTex = odd.generation;
         Handle even{};
@@ -425,8 +480,9 @@ void TestResourcesValidation(ID3D12Device* device)
         EXPECT(even.index == odd.index && even.generation == genBeforeTex + 1, "generation-assigns");
     }
 
-    // Close the recording list before releasing anything it references.
-    CheckHR(list->Close(), "val-list-close");
+    // Close and discard the recording list before releasing anything it
+    // references (tex/res registries and the arena upload resource).
+    CloseAndResetList(list.Get(), alloc.Get());
     tex.reset();
     res.reset();
     arena.reset();
@@ -479,10 +535,6 @@ void TestPending(ID3D12Device* device, ID3D12CommandQueue* queue)
     std::vector<std::uint8_t> pixels(static_cast<size_t>(pth) * ptight);
     FillPixels(ptw, pth, ptight, pixels);
 
-    UploadSlice snap{};
-    CheckHR(arena.upload(256, 16, snap), "pend-snap");
-    std::memcpy(snap.cpu, pattern.data(), pattern.size());
-
     Handle hBuf{};
     CheckHR(res.buffer(list.Get(), arena, pattern.data(), 256,
         D3D12_RESOURCE_STATE_COPY_SOURCE, hBuf), "pend-buffer");
@@ -525,8 +577,9 @@ void TestPending(ID3D12Device* device, ID3D12CommandQueue* queue)
     EXPECT_HR(res.buffer(scratchList.Get(), scratchArena, pattern.data(), 16,
         D3D12_RESOURCE_STATE_COPY_SOURCE, reuseCheck), E_OUTOFMEMORY, "pend-still-no-reuse");
     EXPECT_HR(arena.begin(100), DXGI_ERROR_WAS_STILL_DRAWING, "pending-begin-refused");
-    // Upload slice data survives the pending frame (persistent CPU pointer).
-    EXPECT(std::memcmp(snap.cpu, pattern.data(), pattern.size()) == 0, "pending-data-survives");
+    // Pending-data integrity is not CPU-read from the mapped upload heap
+    // (its map has an empty read range); it is verified below via the
+    // post-drain GPU readback of hBuf ("readback-bytes").
     ID3D12Resource* live = nullptr;
     EXPECT_HR(res.get(hBuf, &live), S_OK, "pending-get-live");
 
@@ -545,7 +598,9 @@ void TestPending(ID3D12Device* device, ID3D12CommandQueue* queue)
     CheckHR(res.buffer(scratchList.Get(), scratchArena, pattern.data(), 16,
         D3D12_RESOURCE_STATE_COPY_SOURCE, reuseCheck), "pend-reuse");
     ++g_uploads;
-    CheckHR(scratchList->Close(), "pend-scratch-close");
+    // Unsubmitted list: close and discard it before clearIdle()/arena
+    // resets below release the resources it references.
+    CloseAndResetList(scratchList.Get(), scratchAlloc.Get());
 
     // Read back the survivors on a fresh list and verify bytes.
     ComPtr<ID3D12CommandAllocator> allocRb;
