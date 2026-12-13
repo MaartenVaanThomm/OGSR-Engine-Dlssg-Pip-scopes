@@ -47,7 +47,7 @@ SDisableUpdateState& SDisableUpdateState::operator&=(SDisableUpdateState& lstate
     return *this;
 }
 
-CBaseDisableData::CBaseDisableData()
+CBaseDisableData::CBaseDisableData() : m_disabled(false)
 {
     m_frames = worldDisablingParams.objects_params.L2frames;
     Reinit();
