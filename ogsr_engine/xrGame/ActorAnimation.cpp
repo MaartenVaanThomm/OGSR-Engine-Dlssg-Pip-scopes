@@ -22,6 +22,29 @@
 #include "artifact.h"
 #include "IKLimbsController.h"
 #include "player_hud.h"
+#include "ImmersionReplay.h"
+
+namespace
+{
+// Exact "-r4_hemi_trace" launch token (N0 hemi repeatability trace, as in
+// LightTrack.cpp). Token-exact, not a substring match; parsed once.
+bool gait_hemi_trace_enabled()
+{
+    static const bool enabled = [] {
+        constexpr char flag[] = "-r4_hemi_trace";
+        constexpr size_t len = sizeof(flag) - 1;
+        for (const char* at = Core.Params; (at = strstr(at, flag)) != nullptr; at += len)
+        {
+            const bool head = (at == Core.Params) || (at[-1] == ' ') || (at[-1] == '\t') || (at[-1] == '"');
+            const char tail = at[len];
+            if (head && (tail == '\0' || tail == ' ' || tail == '\t' || tail == '"'))
+                return true;
+        }
+        return false;
+    }();
+    return enabled;
+}
+} // namespace
 
 static const float y_spin0_factor = 0.0f;
 static const float y_spin1_factor = 0.4f;
@@ -597,7 +620,11 @@ void CActor::g_SetAnimation(u32 mstate_rl)
             pos = fmod(m_current_legs_blend->timeCurrent, m_current_legs_blend->timeTotal) / m_current_legs_blend->timeTotal;
         m_current_legs_blend = smart_cast<IKinematicsAnimated*>(Visual())->PlayCycle(M_legs, TRUE, legs_play_callback, this);
         if ((!(mstate_old & mcAnyMove)) && (mstate_real & mcAnyMove))
+        {
             pos = 0.5f * Random.randI(2);
+            if (ImmersionReplay::ReferenceActive() && gait_hemi_trace_enabled())
+                Msg("GAITINV dev=%u id=%u phase=%.9g", static_cast<unsigned>(Device.dwFrame), static_cast<unsigned>(ID()), static_cast<double>(pos));
+        }
         if (m_current_legs_blend)
             m_current_legs_blend->timeCurrent = m_current_legs_blend->timeTotal * pos;
         m_current_legs = M_legs;
