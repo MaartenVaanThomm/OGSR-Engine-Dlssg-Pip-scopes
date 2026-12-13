@@ -2,7 +2,7 @@
 """Offline validator for world-render plane capture directories (main view).
 
 Python 3.11 + NumPy. CPU only. No D3D/DXGI/Vulkan dependencies.
-Author: glm-5.3-flash.
+Author: glm-5.3-flash. Receipt integer bounds by GPT-6.3 Astra (Codex).
 
 Validates:
 - Exact file set main.issued, main.id.raw, main.color.raw, main.depth.raw:
@@ -74,7 +74,7 @@ class ParsedCapture:
 
 # provenance: level_draw.py@ad9dcf4b0 parse_uint
 def parse_uint(tok: str) -> int | None:
-    if not UINT_RE.match(tok):
+    if len(tok) > 10 or (len(tok) > 1 and tok.startswith("0")) or not UINT_RE.fullmatch(tok):
         return None
     return int(tok)
 

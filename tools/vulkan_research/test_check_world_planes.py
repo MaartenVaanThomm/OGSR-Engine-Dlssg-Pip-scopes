@@ -6,7 +6,7 @@ Author: glm-5.3-flash.
 
 Fixture and assertion conventions follow
 tools/renderer_research/level_draw/test_level_draw.py @ ad9dcf4b0.
-All scratch writes stay under the worker root (N3C/_tmp), never in the checkout.
+Temporary isolation and integer controls by GPT-6.3 Astra (Codex).
 """
 
 from __future__ import annotations
@@ -30,8 +30,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_world_planes  # noqa: E402
 
 W, H = 4, 4
-N3C_ROOT = Path(__file__).resolve().parents[2]
-SCRATCH_ROOT = N3C_ROOT / "_tmp" / "check_world_planes-tests"
 
 DEFAULT_ROWS: list[tuple[int, ...]] = [
     (0, 200, 10, 0, 0, 32, 10, 50, 0, 30),
@@ -78,8 +76,7 @@ def read_planes(capture: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 class TestCheckWorldPlanes(unittest.TestCase):
     def setUp(self) -> None:
-        SCRATCH_ROOT.mkdir(parents=True, exist_ok=True)
-        tmp = tempfile.mkdtemp(prefix="case-", dir=str(SCRATCH_ROOT))
+        tmp = tempfile.mkdtemp(prefix="world-case-")
         self.addCleanup(shutil.rmtree, tmp, True)
         self.tmp = Path(tmp)
 
@@ -99,6 +96,10 @@ class TestCheckWorldPlanes(unittest.TestCase):
         return rc, stdout.getvalue()
 
     # ---- positive -------------------------------------------------------
+
+    def test_noncanonical_or_oversized_integer(self):
+        for token in ("0001", "9" * 5000):
+            self.assertIsNone(check_world_planes.parse_uint(token))
 
     def test_positive(self):
         capture = self.build()
