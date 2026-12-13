@@ -50,6 +50,7 @@
 #include "../../Include/level_live.h"
 #include "../../Include/level_view.h"
 #include "../../xr_3da/bone.h" // vertBoned1W rows of the CPU replicas
+#include "level_skin_bridge.h" // N6 M2 skin producer of the same view
 
 extern ENGINE_API bool g_r5_native;
 extern ENGINE_API int g_current_renderer;
@@ -324,6 +325,11 @@ inline bool beginView(uint32_t dev, bool pip)
     s.open = true;
     s.collecting = true;
     s.viewRequested = true;
+    // [N6 M2] The skinned stream of this view begins at the same point; a
+    // no-op without the exact -level_skin switch. Its own failures never
+    // change the rigid request: level_live_bridge::commit fails the view when
+    // the skin producer is in a failed state.
+    level_skin_bridge::beginView(dev, pip);
     return true;
 }
 
@@ -541,6 +547,9 @@ inline std::string formatKeyLine(uint32_t dev, bool pip, uint32_t selected, uint
 inline void cancel()
 {
     clearView(state());
+    // N6 M2: the paired skin view is dropped with the rigid one, so the next
+    // view starts clean on both sides.
+    level_skin_bridge::cancel();
 }
 
 // Close the current view and install its stream in the view that is about to

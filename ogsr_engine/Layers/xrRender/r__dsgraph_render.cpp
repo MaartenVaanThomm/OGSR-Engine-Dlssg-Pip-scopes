@@ -280,6 +280,143 @@ void levelRigidConsiderItem(const _MatrixItem& item, float lod)
     candidate.bone = bone;
     level_rigid_bridge::consider(candidate);
 }
+
+// [N6 M2] -level_skin producer, one pass-0 dynamic item of the immediate view.
+// Offers exactly the non-RM_SINGLE skeletons of the same M1 selection: same
+// type test, same render-mode test, same CPU replicas, and the same index
+// window CSkeletonX::_Render passes for this LOD. RM_SINGLE parts stay with the
+// rigid producer, every other skeleton is packed by the bridge, and a mode the
+// paired 1B..4B profile cannot represent fails the view loudly instead of
+// being skipped.
+void levelSkinConsiderItem(const _MatrixItem& item, float lod)
+{
+    if (!level_skin_bridge::collecting())
+        return;
+
+    if (!item.pVisual)
+    {
+        level_skin_bridge::fail("null_visual");
+        return;
+    }
+
+    const u32 type = item.pVisual->Type;
+    const bool skeletonType = type == MT_SKELETON_GEOMDEF_PM || type == MT_SKELETON_GEOMDEF_ST;
+    if (!skeletonType)
+        return;
+
+    CSkeletonX* skeleton = dynamic_cast<CSkeletonX*>(item.pVisual);
+    if (!skeleton)
+    {
+        level_skin_bridge::fail("skin_skeleton_cast_failed");
+        return;
+    }
+    if (skeleton->rigidSingle())
+        return;
+
+    CKinematics* parent = skeleton->rigidParent();
+    if (!parent)
+    {
+        level_skin_bridge::fail("skin_parent_missing");
+        return;
+    }
+    Fvisual* mesh = smart_cast<Fvisual*>(item.pVisual);
+    if (!mesh)
+    {
+        level_skin_bridge::fail("skin_mesh_missing");
+        return;
+    }
+    // The actual call starts at index 0 (ST) or at the PM window offset; a
+    // skeleton part is never placed in a shared index buffer.
+    if (mesh->iBase != 0)
+    {
+        level_skin_bridge::fail("skin_index_base");
+        return;
+    }
+
+    const u32 influences = skeleton->skinInfluences();
+    const u32 boneCount = skeleton->skinBones();
+    if (influences == 0 || boneCount == 0)
+    {
+        // RM_SKINNING_SOFT and any other non-hardware mode cannot be expressed
+        // by the paired profile: fail closed instead of dropping the part.
+        level_skin_bridge::fail("skin_mode_unsupported");
+        return;
+    }
+
+    CSkeletonX::SSkinReplica replica;
+    if (!skeleton->skinReplica(replica))
+    {
+        level_skin_bridge::fail("skin_replica_missing");
+        return;
+    }
+    if (replica.rows != mesh->vCount)
+    {
+        level_skin_bridge::fail("skin_vertex_replica_mismatch");
+        return;
+    }
+    if (replica.indexCount != mesh->iCount)
+    {
+        level_skin_bridge::fail("skin_index_replica_mismatch");
+        return;
+    }
+
+    level_skin_bridge::Candidate candidate{};
+    if (type == MT_SKELETON_GEOMDEF_PM)
+    {
+        CSkeletonX_PM* pm = dynamic_cast<CSkeletonX_PM*>(item.pVisual);
+        if (!pm)
+        {
+            level_skin_bridge::fail("skin_pm_cast_failed");
+            return;
+        }
+        u32 numVerts = 0, offset = 0, numTris = 0;
+        if (!pm->rigidWindow(lod, numVerts, offset, numTris))
+        {
+            level_skin_bridge::fail("skin_window_missing");
+            return;
+        }
+        candidate.vertices = numVerts;
+        candidate.first = offset; // absolute: iBase is proven 0 above
+        candidate.count = numTris * 3u;
+    }
+    else
+    {
+        // CSkeletonX_ST::Render passes offset 0 and the part's full range.
+        if (mesh->dwPrimitives > (UINT32_MAX / 3u))
+        {
+            level_skin_bridge::fail("skin_index_count_overflow");
+            return;
+        }
+        candidate.vertices = mesh->vCount;
+        candidate.first = 0;
+        candidate.count = mesh->dwPrimitives * 3u;
+    }
+
+    const CObject* object = item.pObject ? smart_cast<CObject*>(item.pObject) : nullptr;
+    if (!object)
+    {
+        level_skin_bridge::fail("skin_object_missing");
+        return;
+    }
+    candidate.object = object->ID();
+    candidate.lifetime = levelObjectLifetime(object);
+    if (candidate.lifetime == 0)
+    {
+        level_skin_bridge::fail("skin_object_unregistered");
+        return;
+    }
+
+    shared_str modelName = item.pVisual->getDebugName();
+    candidate.model = modelName.c_str();
+    candidate.child = skeleton->rigidChild();
+    std::memcpy(candidate.world, &item.Matrix, sizeof(candidate.world));
+    candidate.influences = influences;
+    candidate.boneCount = boneCount;
+    candidate.parentBones = parent->LL_BoneCount();
+    candidate.parent = parent;
+    candidate.replica = std::move(replica);
+    level_skin_bridge::consider(std::move(candidate));
+}
 } // namespace
 #endif
 
@@ -606,7 +743,11 @@ void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
                 {
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
                     if (harvestPass)
-                        levelRigidConsiderItem(item, calcLOD(item.ssa));
+                    {
+                        const float harvestLod = calcLOD(item.ssa);
+                        levelRigidConsiderItem(item, harvestLod);
+                        levelSkinConsiderItem(item, harvestLod);
+                    }
 #endif
                     if (nativeRigid)
                         continue;

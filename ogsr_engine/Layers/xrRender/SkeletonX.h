@@ -171,12 +171,79 @@ public:
     }
     u32 skinBones() const { return skinInfluences() != 0 ? RMS_bonecount : 0; }
 
+    // [N6 M2] CPU replica handle for the -level_skin producer. One call retains
+    // the reference-counted shared-memory blocks this part was loaded from, so
+    // a producer cache that keeps the handle can never confuse a freed
+    // replica's address with a later, unrelated block: real ownership instead
+    // of a bare pointer. vertices points at the typed rows selected by
+    // skinInfluences() and is never read through another type, rows counts
+    // them, index is the whole u16 replica built by _DuplicateIndices, and
+    // vertexBlock/indexBlock are the actual shared-memory block identities.
+    // False when the part carries no hardware skin replica.
+    struct SSkinReplica
+    {
+        u32 influences = 0;
+        u32 rows = 0;
+        const void* vertices = nullptr;
+        u32 indexCount = 0;
+        const u16* index = nullptr;
+        const void* vertexBlock = nullptr;
+        const void* indexBlock = nullptr;
+        ref_smem<vertBoned1W> hold1W;
+        ref_smem<vertBoned2W> hold2W;
+        ref_smem<vertBoned3W> hold3W;
+        ref_smem<vertBoned4W> hold4W;
+        ref_smem<u16> holdIndices;
+    };
+    bool skinReplica(SSkinReplica& out);
+
 protected:
     void _DuplicateIndices(const char* N, IReader* data);
 
     //	Index buffer replica since we can't read from index buffer in DX10
     ref_smem<u16> m_Indices;
 };
+
+inline bool CSkeletonX::skinReplica(SSkinReplica& out)
+{
+    out = SSkinReplica{};
+    const u32 influences = skinInfluences();
+    if (influences == 0)
+        return false;
+    switch (influences)
+    {
+    case 1:
+        out.hold1W = Vertices1W;
+        out.vertexBlock = Vertices1W._get();
+        out.vertices = *Vertices1W;
+        out.rows = Vertices1W.size();
+        break;
+    case 2:
+        out.hold2W = Vertices2W;
+        out.vertexBlock = Vertices2W._get();
+        out.vertices = *Vertices2W;
+        out.rows = Vertices2W.size();
+        break;
+    case 3:
+        out.hold3W = Vertices3W;
+        out.vertexBlock = Vertices3W._get();
+        out.vertices = *Vertices3W;
+        out.rows = Vertices3W.size();
+        break;
+    default:
+        out.hold4W = Vertices4W;
+        out.vertexBlock = Vertices4W._get();
+        out.vertices = *Vertices4W;
+        out.rows = Vertices4W.size();
+        break;
+    }
+    out.holdIndices = m_Indices;
+    out.indexBlock = m_Indices._get();
+    out.index = *m_Indices;
+    out.indexCount = m_Indices.size();
+    out.influences = influences;
+    return out.vertices != nullptr && out.rows != 0 && out.index != nullptr && out.indexCount >= 3;
+}
 
 template <typename T_vertex, typename T_buffer>
 BOOL pick_bone(T_buffer vertices, CKinematics* Parent, IKinematics::pick_result& r, float dist, const Fvector& S, const Fvector& D, u16* indices, CBoneData::FacesVec& faces)

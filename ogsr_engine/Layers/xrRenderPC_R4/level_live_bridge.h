@@ -42,10 +42,18 @@
 // sampled-view directory stays owned here, so the rigid adapter writes its
 // file into the same per-play directory and never re-derives it. Without the
 // switch nothing in this file changes.
+// N6 M2 skin objects: the exact -level_skin switch on top of that rigid
+// pairing (level_skin_bridge.h) adds the skinned stream of the same view:
+// every non-RM_SINGLE skeleton of the same pass-0 list is packed from its CPU
+// replicas with the real current palette, the prepared stream joins
+// level_view::View::skin before dispatch and each accepted view logs its
+// LEVELSKIN row right after LEVELRIGIDKEY. Without the switch nothing in this
+// file changes.
 // Authors: Grok 4.7 (Cursor); surface additions by GLM 5.3 Flash (Z.ai);
 // foliage additions by GLM 5.3 Flash (Z.ai); atmosphere additions by
 // Qwen4 35B-A3B UD-Q6_K_XL (Modal, T3 Code); rigid-producer hooks by
-// DeepSeek V4.1 Flash (deepseek)
+// DeepSeek V4.1 Flash (deepseek); skin-producer hooks by
+// DeepSeek V4.1 Flash 1017 (deepseek)
 
 #include <cstdint>
 #include <cstdio>
@@ -66,6 +74,7 @@
 #include "../xrRenderDX10/r5_level_draw.h"
 #include "r4_level_diagnostic.h"
 #include "level_rigid_bridge.h"
+#include "level_skin_bridge.h"
 
 extern ENGINE_API bool g_r5_native;
 extern ENGINE_API int g_current_renderer;
@@ -329,6 +338,9 @@ inline void onLevelLoad() {
     // N6 M1: one generation for the rigid stream too, no continuity across
     // the replacement.
     level_rigid_bridge::onLevelLoad();
+    // N6 M2: the skin stream gets its own generation, drops its geometry cache
+    // and its continuity at the same boundary.
+    level_skin_bridge::onLevelLoad();
 }
 
 inline void onLevelUnload() {
@@ -337,6 +349,8 @@ inline void onLevelUnload() {
     s.trees.clear();
     // N6 M1 rigid producer: drop the rigid continuity on unload.
     level_rigid_bridge::onLevelUnload();
+    // N6 M2 skin producer: drop the skin continuity and its immutable geometry.
+    level_skin_bridge::onLevelUnload();
 }
 
 inline void noteVisual(
@@ -929,6 +943,20 @@ inline void commit(
         rigid = true;
     }
 
+    // N6 M2: the skinned stream of the same view is prepared after the rigid
+    // stream it is paired with, before any dispatch. A skin request that
+    // cannot be prepared, or a producer that already failed, fails this commit
+    // instead of publishing a view without its skin rows. Without the exact
+    // -level_skin switch both calls are no-ops.
+    bool skin = false;
+    if (level_skin_bridge::requested() || level_skin_bridge::failed()) {
+        if (!level_skin_bridge::prepare(view, view.frame, view.pip)) {
+            fail("skin_prepare_failed");
+            return;
+        }
+        skin = true;
+    }
+
     if (s.native) {
         if (!r5::enqueueLiveView(view)) {
             fail(pip ? "backend_rejected_pip" : "backend_rejected_main");
@@ -955,6 +983,9 @@ inline void commit(
     // N6 M1: accepted-view rows follow the view's LEVELSKY row exactly.
     if (rigid)
         level_rigid_bridge::logAccepted(view.frame, view.pip, view.rigid);
+    // N6 M2: the LEVELSKIN row follows the same view's LEVELRIGIDKEY row.
+    if (skin)
+        level_skin_bridge::logAccepted(view.frame, view.pip, view.skin);
 }
 
 inline void fillBinding(const void* key, level_live::Candidate& candidate) {
