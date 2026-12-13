@@ -7,6 +7,7 @@
 #include <shellapi.h>
 #include "xr_ioconsole.h"
 #include "xr_ioc_cmd.h"
+#include "../Include/renderer_selection.h"
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -26,6 +27,11 @@ CEngineAPI::~CEngineAPI()
 }
 
 ENGINE_API int g_current_renderer = 0;
+
+// Native hybrid marker: -r5_native or -renderer renderer_r5_native. Native
+// keeps g_current_renderer at 5 so the existing renderer console service
+// keeps working; this flag selects the native device path instead.
+ENGINE_API bool g_r5_native = false;
 
 //ENGINE_API bool is_enough_address_space_available()
 //{
@@ -51,24 +57,21 @@ void CEngineAPI::Initialize()
     int argc = 0;
     auto args = CommandLineToArgvW(GetCommandLineW(), &argc);
     R_ASSERT(args);
-    bool r4 = false, r5 = false;
-    for (int i = 1; i < argc; ++i)
-    {
-        if (!_wcsicmp(args[i], L"-r5")) r5 = true;
-        if (!_wcsicmp(args[i], L"-r4")) r4 = true;
-        if (!_wcsicmp(args[i], L"-renderer"))
-        {
-            if (++i == argc) FATAL("Expected renderer_r4 or renderer_r5");
-            else if (!_wcsicmp(args[i], L"renderer_r5")) r5 = true;
-            else if (!_wcsicmp(args[i], L"renderer_r4")) r4 = true;
-            else FATAL("Unknown renderer selection");
-        }
-    }
+    namespace rs = renderer_selection;
+    const rs::Selection sel = rs::parse(args + 1, argc - 1);
     LocalFree(args);
-    if (r4 && r5) FATAL("Conflicting renderer selections");
-    g_current_renderer = r5 ? 5 : 4;
-    Msg("R5START requested=%s", r5 ? "renderer_r5" : "renderer_r4");
-    Console->Execute(r5 ? "renderer renderer_r5" : "renderer renderer_r4");
+    if (sel.missing_value) FATAL("Expected renderer_r4, renderer_r5 or renderer_r5_native");
+    if (sel.invalid) FATAL("Unknown renderer selection");
+    if (rs::is_conflict(sel)) FATAL("Conflicting renderer selections");
+    // Native keeps g_current_renderer at 5 so the existing renderer console
+    // service keeps working; g_r5_native selects the native device path.
+    g_r5_native = sel.native;
+    g_current_renderer = rs::renderer_number(sel);
+    if (g_r5_native)
+        Msg("R5NATIVE requested=renderer_r5_native");
+    else
+        Msg("R5START requested=%s", rs::requested_name(sel));
+    Console->Execute(g_current_renderer == 5 ? "renderer renderer_r5" : "renderer renderer_r4");
 
     Device.ConnectToRender();
 

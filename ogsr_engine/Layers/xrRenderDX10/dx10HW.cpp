@@ -24,7 +24,9 @@
 #pragma comment(lib, "d3d12.lib")
 
 extern ENGINE_API int g_current_renderer;
+extern ENGINE_API bool g_r5_native;
 static bool usingR5() { return g_current_renderer == 5; }
+static bool usingNative() { return g_r5_native; }
 static unsigned long long nativePresents = 0;
 
 void fill_vid_mode_list(CHW* _hw);
@@ -197,7 +199,10 @@ void CHW::CreateDevice(HWND m_hWnd)
     if (usingR5())
     {
         nativePresents = 0;
-        R_CHK(r5::create(m_pAdapter, createDeviceFlags, &pDevice, &pContext, &FeatureLevel));
+        if (usingNative())
+            R_CHK(r5::createNativeHybrid(m_pAdapter, createDeviceFlags, &pDevice, &pContext, &FeatureLevel));
+        else
+            R_CHK(r5::create(m_pAdapter, createDeviceFlags, &pDevice, &pContext, &FeatureLevel));
     }
     else
     R_CHK(D3D11CreateDevice(
@@ -221,6 +226,16 @@ void CHW::CreateDevice(HWND m_hWnd)
     }
 
     CreateSwapChain2(m_hWnd);
+    if (usingNative())
+    {
+        // Native hybrid: D3D12 device with the D3D11On12 present path over the
+        // shared R4 world. Services reuse the shared engine stack; the line
+        // order (active before services) matches the startup validator.
+        Msg("R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=r4 present=unwrap vendor=%04x device=%04x size=%ux%u",
+            Desc.VendorId, Desc.DeviceId, m_ChainDesc.BufferDesc.Width, m_ChainDesc.BufferDesc.Height);
+        Msg("R5NATIVE services=load,resources,world,ui,imgui");
+    }
+    else
     Msg("R5START active=%s vendor=%04x device=%04x size=%ux%u feature=%x",
         usingR5() ? "renderer_r5 d3d12 11on12" : "renderer_r4 d3d11",
         Desc.VendorId, Desc.DeviceId, m_ChainDesc.BufferDesc.Width, m_ChainDesc.BufferDesc.Height, FeatureLevel);
@@ -318,7 +333,23 @@ void CHW::DestroyDevice()
     BSManager.ClearStateArray();
     SSManager.ClearStateArray();
 
-    if (usingR5())
+    if (usingNative())
+    {
+        R_CHK(r5::drain());
+        UINT errors = 0, warnings = 0;
+        // Native keeps per-message diagnostics visible under a separate
+        // R5NINFO prefix (never R5INFO, which is forbidden in native logs).
+        // The counts below still feed the R5NATIVE debug marker, so errors
+        // and presents/retired mismatches visibly fail validation.
+        const auto diagnostics = r5::debugStatus(errors, warnings, [](UINT severity, UINT id, const char* text) {
+            Msg("R5NINFO severity=%u id=%u %.950s", severity, id, text);
+        });
+        R_CHK(diagnostics);
+        Msg("R5NATIVE debug=%d errors=%u warnings=%u", int(diagnostics == S_OK), errors, warnings);
+        Msg("R5NATIVE end presents=%llu retired=%llu", nativePresents,
+            static_cast<unsigned long long>(r5::nativeRetired()));
+    }
+    else if (usingR5())
     {
         R_CHK(r5::drain());
         UINT errors = 0, warnings = 0;
@@ -738,7 +769,13 @@ void CHW::PresentSwapChain(u32 syncInterval, u32 flags)
         const HRESULT result = r5::present(chain, syncInterval, flags);
         chain->Release();
         R_CHK(result);
-        if (++nativePresents == 1) Msg("R5PRESENT first d3d12");
+        if (++nativePresents == 1)
+        {
+            if (usingNative())
+                Msg("R5NATIVE first_present=1");
+            else
+                Msg("R5PRESENT first d3d12");
+        }
         return;
     }
     R_CHK(m_pSwapChain->Present(syncInterval, flags));

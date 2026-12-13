@@ -6,6 +6,9 @@
 //	AlexMX		- Alexander Maksimchuk
 //-----------------------------------------------------------------------------
 #include "stdafx.h"
+#include "../Include/renderer_selection.h"
+#include <cstdlib>
+#include <shellapi.h>
 #include "../Include/immersion_replay_script.h"
 #include "igame_level.h"
 #include "igame_persistent.h"
@@ -418,6 +421,30 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* lp
     }
 
     Core._initialize("xray", NULL, TRUE, fsgame[0] ? fsgame : NULL);
+
+    // Native renderer selection gate: reject conflicting native selectors here,
+    // after Core (Msg works) but before damn_keys_filter changes OS
+    // accessibility settings, so the filter destructor restoring them always
+    // runs on the paths that construct it. No dialog, no FATAL: log the marker
+    // and return failure through WinMain. Non-native conflicts keep the legacy
+    // FATAL inside EngineAPI::Initialize.
+    {
+        int sel_argc = 0;
+        auto sel_argv = CommandLineToArgvW(GetCommandLineW(), &sel_argc);
+        R_ASSERT(sel_argv);
+        namespace rs = renderer_selection;
+        const rs::Selection sel = rs::parse(sel_argv + 1, sel_argc - 1);
+        LocalFree(sel_argv);
+        if (sel.native && (sel.invalid || sel.missing_value || rs::is_conflict(sel)))
+        {
+            Msg("R5NATIVE error=selection_conflict");
+            Core._destroy();
+            if (hCheckPresenceMutex != INVALID_HANDLE_VALUE)
+                CloseHandle(hCheckPresenceMutex);
+            return EXIT_FAILURE;
+        }
+    }
+
     InitSettings();
 
     // Adjust player & computer name for Asian
@@ -452,11 +479,11 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* lpCmdLi
 {
     gModulesLoaded = true;
 
-    WinMain_impl(hInstance, hPrevInstance, lpCmdLine, nCmdShow);
+    const int result = WinMain_impl(hInstance, hPrevInstance, lpCmdLine, nCmdShow);
 
     ExitFromWinMain = true;
 
-    return 0;
+    return result;
 }
 
 CApplication::CApplication() : loadingScreen(nullptr)
