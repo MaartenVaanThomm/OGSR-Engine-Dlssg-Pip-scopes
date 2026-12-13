@@ -6,6 +6,10 @@
 
 [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md#task-outcomes-through-1ed11743a) · [Independent reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md)
 
+## Phase 3.4 lifetime and matching archive · 19 of 32 milestones
+
+[Two 32-cycle runs](renderer/vulkan/LIFETIME_SETUP.md#results) reproduced every attachment of the DX12 frame 680 pilot. LUID-matched post-retirement video memory was flat. The paired game timing and temporal gates remain open. Continue Phase 3.2 and 3.3, then obtain independent review.
+
 ## Phase 4.1 CPU reference frozen in parallel · 18 of 32 milestones
 
 The [visibility experiment](renderer/vulkan/VISIBILITY_INPUTS.md) uses published DX12 revision 70c6f65fe. Reverified 91 frozen files and all five CPU masks, including swapped cameras and controls. The three game lists contain 1993 leaves. The CPU reference is independent of the still-open Vulkan image comparison. No GPU visibility credit yet.

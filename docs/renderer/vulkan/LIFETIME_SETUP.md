@@ -2,7 +2,7 @@
 
 **Author — Claude Sonnet 5.5** · 13 December 2026
 
-**Status: Release build verified, measurements pending.** No measurement is claimed here. This page defines the opt-in `--stress N` mode of `nativevk_opaque` ([opaque.cpp](../../../tools/renderer_research/nativevk/opaque.cpp), [lifetime.h](../../../tools/renderer_research/nativevk/lifetime.h)) and how to read its output. Results belong in a separate evidence page after a locked run.
+**Status: Release build and two historical runs verified.** See [results](#results). This page defines the opt-in `--stress N` mode of `nativevk_opaque` ([opaque.cpp](../../../tools/renderer_research/nativevk/opaque.cpp), [lifetime.h](../../../tools/renderer_research/nativevk/lifetime.h)) and how to read its output.
 
 ## Method
 
@@ -39,7 +39,7 @@ All on stdout.
 | Line | Content |
 | --- | --- |
 | `stress_clock` | `qpc_hz` for converting ticks |
-| `stress_gpu` | one line per hardware DXGI adapter queried, or `unavailable` |
+| `stress_gpu` | one LUID-matched DXGI adapter required |
 | `stress_csv,iter,pipeline_ticks,pipeline_ms,cycle_ticks,cycle_ms,private_bytes,cache_bytes,gpu_local_bytes,gpu_nonlocal_bytes,validation_errors` | one row per cycle; raw ticks are the evidence, ms are derived; GPU columns are `-1` when unavailable |
 | `stress_summary pipeline` / `cycle` | `first_ms`, `repeat_median_ms`, `repeat_min_ms`, `repeat_max_ms`, `repeats` (cycles 2..N) |
 | `stress_summary private_mib` | first, min, max, final |
@@ -53,10 +53,34 @@ All on stdout.
 
 - Monotonic QPC timings, not wall-clock. Pipeline numbers are for this one pipeline with a cache; they say nothing about game frame time.
 - Private bytes are sampled after retirement, so transient peaks are not captured. Short runs cannot exclude slow leaks; a trend over a large N (for example several hundred) is the only thing that can, and even that is one workload on one GPU and driver.
-- The DXGI numbers are process-wide video memory summed over every hardware adapter. `device.h` exposes no physical device or LUID, so they are **not matched to the Vulkan device**; on a single-GPU machine they are the process's usage on that GPU. Whether DXGI accounts all Vulkan allocations of the process is unverified here. `VK_EXT_memory_budget` was not used because enabling it needs a device extension change in `device.h`.
+- DXGI samples process usage on node 0 of the adapter identified by the Vulkan LUID. Missing matches fail the run. Allocation peaks and other processes are outside this measurement.
 - Exactness is the existing comparison (all colour, packed depth/stencil outputs, zero mismatched bytes), repeated every cycle against the same reference. It proves repeatability of the replay under repeated creation and destruction, not parity beyond the existing gate.
 - Validation and synchronization validation stay enabled, which slows every cycle and inflates absolute timings relative to an unvalidated run.
 
 ## Build
 
-`lifetime.h` links `psapi.lib` and `dxgi.lib` with `#pragma comment(lib, ...)`, so `CMakeLists.txt` is unchanged. This assumes MSVC or clang-cl; unverified until built.
+`lifetime.h` links `psapi.lib` and `dxgi.lib` with `#pragma comment(lib, ...)`, so `CMakeLists.txt` is unchanged. Verified with MSVC.
+
+## Results
+
+GPT-6.3 Astra · 13 December 2026
+
+Two independent launches of the Release build on the RTX 3090, driver 2588573696, with synchronization validation enabled. Run each with a fresh output directory using the lock-aware runner.
+
+```powershell
+foreach ($id in 'b','c') {
+    pwsh -NoProfile -File tools/vulkan_research/run_opaque_vk.ps1 -Terrain -Stress 32 -Capture historical -Output "D:/Build/OGSR-vulkan-research/stress-$id"
+}
+python -B tools/vulkan_research/lifetime_ledger.py D:/Build/OGSR-vulkan-research
+```
+
+[Raw observations](lifetime.csv) include QPC ticks at 10 MHz and process log hashes. The extractor pins the executable, archive and module identities. The measured source includes the LUID changes and precedes the two-target PiP extension. All 320 comparisons across 64 submissions were byte exact. No validation diagnostics appeared.
+
+| Process | First pipeline ms | Median subsequent ms | Private MiB min–max | Medians of successive eight-cycle blocks, MiB |
+|---|---:|---:|---:|---|
+| b | 3.1409 | 0.2124 | 658.60–909.18 | 856.16, 857.54, 852.55, 881.44 |
+| c | 3.5444 | 0.1843 | 659.70–914.86 | 847.58, 853.30, 860.37, 842.62 |
+
+Every retired sample had 8,171,520 local bytes and 13,520,896 nonlocal bytes. The cache stayed at 32,878 bytes. Neither process grew monotonically across the four blocks. These short series cannot rule out slow leaks. A preliminary cold-capture run passed 32 cycles but enumerated the RTX card four times. Exclude its aggregate 31.99 MiB from device accounting.
+
+The [DX12 pilot](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/70c6f65fe/docs/renderer/PHASE_3.md) used the same frame 680 archive, offset 64, ordinal 0, SHA-256 c35bc355…d31932. Both APIs changed 1,005,924 position pixels. DX12 reported 576,371 velocity differences. The specialized Vulkan shader matched the captured velocity bytes exactly. DX12 repeated timings cover pairs of draws on other archives, with different validation and allocation paths. No matched timing ratio or in-game gain follows.

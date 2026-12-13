@@ -58,27 +58,24 @@ inline uint64_t privateBytes() {
   return c.PrivateUsage;
 }
 
-// Per-process video memory from DXGI QueryVideoMemoryInfo, summed over
-// hardware adapters. The Vulkan device is not matched to an adapter
-// (device.h exposes no LUID), so this is process-wide and unverified as
-// belonging to the replay device. available == false when DXGI fails.
+// Per-process video memory on the Vulkan device, matched by LUID.
 struct Gpu {
   bool available = false;
   uint64_t local = 0, nonlocal = 0;
 };
-template <class F> inline void eachAdapter(F f) {
+template <class F> inline void eachAdapter(LUID luid, F f) {
   IDXGIFactory1 *factory = nullptr;
   if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1),
                                 reinterpret_cast<void **>(&factory))))
     return;
   for (UINT i = 0;; ++i) {
     IDXGIAdapter1 *a1 = nullptr;
-    if (factory->EnumAdapters1(i, &a1) == DXGI_ERROR_NOT_FOUND)
+    if (FAILED(factory->EnumAdapters1(i, &a1)))
       break;
     DXGI_ADAPTER_DESC1 desc{};
     IDXGIAdapter3 *a3 = nullptr;
     if (SUCCEEDED(a1->GetDesc1(&desc)) &&
-        !(desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) &&
+        desc.AdapterLuid.HighPart == luid.HighPart && desc.AdapterLuid.LowPart == luid.LowPart &&
         SUCCEEDED(a1->QueryInterface(__uuidof(IDXGIAdapter3),
                                      reinterpret_cast<void **>(&a3)))) {
       DXGI_QUERY_VIDEO_MEMORY_INFO local{}, nonlocal{};
@@ -86,16 +83,21 @@ template <class F> inline void eachAdapter(F f) {
               0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &local)) &&
           SUCCEEDED(a3->QueryVideoMemoryInfo(
               0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &nonlocal)))
+      {
         f(desc, local.CurrentUsage, nonlocal.CurrentUsage);
+        a3->Release();
+        a1->Release();
+        break;
+      }
       a3->Release();
     }
     a1->Release();
   }
   factory->Release();
 }
-inline Gpu gpuMemory() {
+inline Gpu gpuMemory(LUID luid) {
   Gpu g;
-  eachAdapter([&](const DXGI_ADAPTER_DESC1 &, uint64_t l, uint64_t n) {
+  eachAdapter(luid, [&](const DXGI_ADAPTER_DESC1 &, uint64_t l, uint64_t n) {
     g.available = true;
     g.local += l;
     g.nonlocal += n;
@@ -127,11 +129,11 @@ class Series {
   static constexpr double mib = 1024.0 * 1024.0;
 
 public:
-  void header() const {
+  void header(LUID luid) const {
     std::printf("stress_clock qpc_hz=%lld\n", static_cast<long long>(frequency()));
     bool any = false;
-    eachAdapter([&](const DXGI_ADAPTER_DESC1 &d, uint64_t, uint64_t) {
-      std::printf("stress_gpu adapter=%ls (summed in CSV; not matched to the "
+    eachAdapter(luid, [&](const DXGI_ADAPTER_DESC1 &d, uint64_t, uint64_t) {
+      std::printf("stress_gpu adapter=%ls (LUID matched to the "
                   "Vulkan device)\n",
                   d.Description);
       any = true;

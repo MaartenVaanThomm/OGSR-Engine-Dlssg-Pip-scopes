@@ -3,6 +3,7 @@ param(
     [switch]$FusedTransform,
     [switch]$FusedMotion,
     [switch]$Terrain,
+    [ValidateRange(1,100000)][int]$Stress,
     [ValidateSet('cold','warm','historical')][string]$Capture='cold',
     [ValidateSet('normal','skip')][string]$Mode='normal',
     [Parameter(Mandatory)][string]$Output
@@ -48,9 +49,14 @@ if($LASTEXITCODE){throw 'Fixed state preflight failed'}
 $dir=(New-Item -ItemType Directory -Path $Output).FullName
 Get-FileHash -Path (@($inputs.Keys)+$exe) | ConvertTo-Json | Set-Content "$dir/inputs.json"
 $jobs='xrEngine','opaque_vs11','frozen11','frozen12','nativevk_opaque','nativevk_fixture','reference11_replay','PresentMon','RenderDocCmd','vulkan_depth'
+$params=@($archive,$shaders,$Mode,$dir)
+if($Stress){
+    if(!$Terrain -or $Mode -ne 'normal'){throw 'Stress requires the pinned terrain path'}
+    $params=@($archive,$shaders,$Mode,'-','--stress',$Stress)
+}
 $result = & "$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1" -Owner "OGSR Vulkan / opaque $Capture $Mode" -WaitSeconds 600 -Run {
     if(Get-Process -Name $jobs -ErrorAction SilentlyContinue){throw 'Existing graphics process'}
-    & $exe $archive $shaders $Mode $dir *> "$dir/log"
+    & $exe @params *> "$dir/log"
     $status=$LASTEXITCODE
     if(Get-Process -Name $jobs -ErrorAction SilentlyContinue){throw 'Check remaining processes'}
     if($status -notin 0,1){throw "Unexpected exit $status"}
@@ -58,10 +64,11 @@ $result = & "$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1" -Owner "
 }
 $lines=Get-Content "$dir/log"
 $lines
-if(($lines -match 'validation: ') -or @($lines -match '^output [0-4] ').Count -ne 5){throw 'Validation or execution failure'}
+if(($lines -match 'validation: ') -or @($lines -match '^output [0-4] ').Count -ne (5 * [Math]::Max(1,$Stress))){throw 'Validation or execution failure'}
 if($Terrain -and !($lines -match '^adapter: NVIDIA GeForce RTX 3090 driver: 2588573696; validation \+ synchronization validation enabled$')){
     throw 'Terrain experiment requires the measured device, driver and validation settings'
 }
 if($Mode -eq 'skip'){
     if($result -ne 1 -or @($lines -match ' changed 0 ').Count -ne 5 -or @($lines -match 'mismatched bytes [1-9]').Count -ne 4){throw 'Skip control failed'}
 } elseif($result -ne 0 -or !($lines -match '^PASS: exact opaque replay$')){throw 'Opaque parity failed'}
+if($Stress -and (!($lines -match "^PASS: stress $Stress exact replays$") -or @($lines -match '^stress_csv,\d+,').Count -ne $Stress -or ($lines -match 'mismatched bytes [1-9]'))){throw 'Incomplete stress series'}

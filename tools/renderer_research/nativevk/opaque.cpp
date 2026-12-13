@@ -4,7 +4,8 @@ namespace {
 void replay(const frozen::Draw &a, const std::string &dir, bool skip,
             const std::filesystem::path &dumpOut, unsigned stress = 0) {
   const bool shadow = a.targets.empty();
-  require((shadow || a.targets.size() == 4) &&
+  const bool pip = a.view == 0 && a.targets.size() == 2;
+  require((shadow || pip || a.targets.size() == 4) &&
               a.dsv.Format == DXGI_FORMAT_D24_UNORM_S8_UINT && !a.dsv.Flags &&
               a.gs.code.empty(),
           "unsupported attachments/stages");
@@ -21,7 +22,7 @@ void replay(const frozen::Draw &a, const std::string &dir, bool skip,
   require(shadow ? w == 2048 && h == 2048 : w == 2560 && h == 1440, "unexpected extent");
   withDevice(
       "", true,
-      [&](Device d, Queue queue, uint32_t family, auto allocate, auto buffer) {
+      [&](Device d, Queue queue, uint32_t family, auto allocate, auto buffer, PhysicalDevice physical) {
         // One replay with fresh resources. Everything it creates dies with
         // this scope; only the optional pipeline cache outlives it.
         auto cycle = [&](PipelineCache pcache, int64_t &pipelineTicks,
@@ -185,6 +186,7 @@ void replay(const frozen::Draw &a, const std::string &dir, bool skip,
         cmd.endRendering();
         std::array<Buffer, 6> reads;
         for (unsigned i = shadow ? 4 : 0; i < 6; i++) {
+          if (i < 4 && i >= a.targets.size()) continue;
           auto &t = targets[std::min(i, 4u)];
           if (i < 5)
             transition(cmd, t, i == 4 ? packed : ImageAspectFlags(color),
@@ -210,6 +212,7 @@ void replay(const frozen::Draw &a, const std::string &dir, bool skip,
         };
         size_t total = 0;
         for (unsigned i = shadow ? 4 : 0; i < 5; i++) {
+          if (i < 4 && i >= a.targets.size()) continue;
           const auto &before =
               (i == 4 ? a.depthBefore : a.targets[i].before).data.at(0);
           const auto &after =
@@ -264,8 +267,14 @@ void replay(const frozen::Draw &a, const std::string &dir, bool skip,
         }
         require(!skip, "--stress needs normal mode");
         auto cache = d.createPipelineCacheUnique(PipelineCacheCreateInfo{});
+        auto ids = physical.getProperties2<PhysicalDeviceProperties2, PhysicalDeviceIDProperties>();
+        const auto &id = ids.get<PhysicalDeviceIDProperties>();
+        require(id.deviceLUIDValid, "stress needs a valid device LUID");
+        LUID luid{};
+        static_assert(sizeof luid == VK_LUID_SIZE);
+        std::memcpy(&luid, id.deviceLUID.data(), sizeof luid);
         lifetime::Series series;
-        series.header();
+        series.header(luid);
         for (unsigned i = 1; i <= stress; i++) {
           lifetime::Cycle m;
           const int64_t start = lifetime::now();
@@ -278,7 +287,8 @@ void replay(const frozen::Draw &a, const std::string &dir, bool skip,
           d.waitIdle(); // all scope resources are destroyed; sample after retirement
           m.privateBytes = lifetime::privateBytes();
           m.cacheBytes = lifetime::cacheBytes(d, *cache);
-          m.gpu = lifetime::gpuMemory();
+          m.gpu = lifetime::gpuMemory(luid);
+          require(m.gpu.available, "DXGI sample missing");
           m.errors = errors;
           series.add(m);
           require(!errors, "validation errors");

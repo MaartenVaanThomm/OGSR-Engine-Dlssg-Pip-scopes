@@ -155,6 +155,9 @@ void withDevice(const std::string &fault, bool opaqueDraw, F work, bool geometry
     d.bindBufferMemory(*b.buffer, *b.memory, 0);
     return b;
   };
-  work(d, queue, family, allocate, buffer);
+  if constexpr (std::is_invocable_v<F, Device, Queue, uint32_t, decltype(allocate), decltype(buffer), PhysicalDevice>)
+    work(d, queue, family, allocate, buffer, gpu);
+  else
+    work(d, queue, family, allocate, buffer);
 }
 } // namespace
