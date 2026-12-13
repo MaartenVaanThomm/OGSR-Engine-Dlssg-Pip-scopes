@@ -18,6 +18,20 @@ This is the engineering map for the Cordon implementation. Use the checkpoint fo
 | HDR-1 · After parity | Share colour equations, units and test vectors. Backends own capabilities, signalling, compatible image formats and recovery. | Opt-in display tests, calibration and independent review |
 | HDR-2 · After HDR-1 review | Qualify temporal effects, vendor features, monitor transitions, SDR recovery and real display behaviour per backend. | Performance and memory measurements and independent release review |
 
+### N6 composition audit
+
+Source baseline `a1cd00ea9`. This is a map for collecting the [required review evidence](../DX12_NATIVE_PLAN.md#n6-composition). A source trace alone cannot pass the review.
+
+| Boundary | What to preserve |
+| --- | --- |
+| Gameplay | `xrGame/Level.cpp:447–504` renders the world and then sets `ui_is_rendering`. Effects and optional ReShade can still run before HUD rendering. Using that boolean alone to label every subsequent draw as UI would incorrectly apply paper white to some scene content. Identify the caller and the actual contribution. |
+| Indicators and text | `xrGame/HUDManager.cpp:324–354` orders the hit marker, target, game UI, fonts and optional pause text. Additional hints can follow. `Layers/xrRender/dxFontRender.cpp:136–177` can issue a shadow before each text batch. Preserve that order across batching and apply coverage only once. |
+| Menu | `xrGame/MainMenu.cpp:317–337` calls the renderer before dialogs and fonts. Exercise this path independently of a loaded world. The commented postprocessing code below it cannot establish a live composition boundary. |
+| Alpha | `Layers/xrRender/Blender_Screen_SET.cpp:145–209` selects shader variants and multiple blend modes, including source alpha, additive and multiplicative. The R3 `stub_default.ps:5` multiplies the sampled RGBA by the vertex colour. Record the chosen blend factors, authored RGB and alpha interpretation per draw. Applying sRGB conversion to the entire vector or premultiplying every input the same way would corrupt coverage. |
+| Native output | `Layers/xrRenderDX10/r5_native_live.h:119–164` copies main colour to the swap chain and samples the result for evidence. Keep that pre-UI scene distinguishable from the final composed image. An order test must observe the latter. Keep the N5 scene-only capture contract intact. |
+
+All C++ paths above start under `ogsr_engine/`. Keep the same meaning for scene, overlay and coverage in Vulkan. Reserve the actual presentation conversion for the backend. The phase checkpoint must pair a successful SDR comparison with a rejected mutation and an independent verdict. The additional review work uses existing frame captures where possible. If it exposes an architectural blocker, estimate the correction from that finding. The roadmap adds no speculative runtime cost or fixed schedule increment.
+
 This guidance applies to new work as it reaches each boundary. No retrofit of the current RGBA8 diagnostic path or change to the pinned R4 baseline is required.
 
 The [Vulkan HDR audit](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/7929e50045ed7b8b755af7a3edeb308c8b37ccff/docs/renderer/vulkan/HDR.md) adopted the same conventions and post-parity boundary. Share the shader equations and numerical test vectors when implementing those passes. Keep surface negotiation, OS display changes and recovery in each backend.
