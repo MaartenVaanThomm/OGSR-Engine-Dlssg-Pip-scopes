@@ -1,0 +1,1596 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "revision": "b8377d682",
+  "reference": "2026-12-13-n0-repeat.json",
+  "sources": [
+    "bs-bt",
+    "bu-bv"
+  ],
+  "order": "CPU recording sequence by context. No GPU ordering across contexts inferred.",
+  "material_identity": "Level shader table indices only. Dynamic materials unknown. Tree counts cover all five frames separately.",
+  "draw_control": {
+    "frame": 647,
+    "mode": "ordered",
+    "views": [
+      {
+        "view": "pip",
+        "order_sha256": "a649f9cfdac25c23abd94596ab43061485f6c3eb745d2c81b601cdff29694fb7",
+        "transforms_sha256": "bcb56cd8bccd7b2f2886e9569817dc675a8e583ac566571e7450a18b968e488e",
+        "history_sha256": "159caed533d3e15bab51839ddc7fc7f23eab95b07391e09ef58e4c36d25690ee",
+        "submitted": 313,
+        "issues": 213,
+        "fallbacks": 100
+      },
+      {
+        "view": "main",
+        "order_sha256": "64c94741c3153a292681db77411ee76134bf550cc88fcd849c5983b7e6ccdc95",
+        "transforms_sha256": "8c62a2c775b119ebf6d74f17641a93c50c648cc1273b9dc48408b62ec8e45ceb",
+        "history_sha256": "594a3c7225aae6b92fd3af6c05d37b4be791ac0de59672fc0aff0a775adb29ea",
+        "submitted": 1193,
+        "issues": 664,
+        "fallbacks": 529
+      }
+    ],
+    "scopes": [
+      {
+        "kind": "opaque",
+        "view": "pip",
+        "scope": "static",
+        "submitted": 276,
+        "snapshots": 213,
+        "fallbacks": {
+          "instanced": 29,
+          "unsupported": 34
+        },
+        "order_sha256": "ae67d70d8b1ce5722c618075e8d0bcc331b53c33f3beddc57fc07c5cc2669756",
+        "transforms_sha256": "cf6769968e5496a7a8e4ebe8a58adbe453f7b2b4b12b5bc0dba8cb438d3f8f53",
+        "history_sha256": "162ead54b4e09d9c214df6d949c67b909e3ac016c305ce016b7953bf09a12d47"
+      },
+      {
+        "kind": "opaque",
+        "view": "pip",
+        "scope": "dynamic",
+        "submitted": 37,
+        "snapshots": 0,
+        "fallbacks": {
+          "dynamic": 37
+        },
+        "order_sha256": "1f6bf3b177504a47e55072cd6a2c1743924d1ea79e89cefdc7820b10bc8b74db",
+        "transforms_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "history_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      {
+        "kind": "opaque",
+        "view": "main",
+        "scope": "static",
+        "submitted": 1061,
+        "snapshots": 664,
+        "fallbacks": {
+          "instanced": 290,
+          "unsupported": 107
+        },
+        "order_sha256": "4d39b6a1dc6fad96a02acc3c29e4e8cfb788a19824512e3d195fb738965edc1d",
+        "transforms_sha256": "8f136e419b0cf8fd8219328f8d63cf129453287d217ac6db854934cef4e81784",
+        "history_sha256": "482a0e321a231de4cc0eb0359b1a83d03e2e488b9480d180d2628b7f1cc037c7"
+      },
+      {
+        "kind": "opaque",
+        "view": "main",
+        "scope": "dynamic",
+        "submitted": 132,
+        "snapshots": 0,
+        "fallbacks": {
+          "dynamic": 132
+        },
+        "order_sha256": "b5b5ad1ad06b7d5f14c4c3d2d050fee1e83a170da0b8590338fdcbc0295a8acf",
+        "transforms_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "history_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      {
+        "kind": "shadow",
+        "view": "pip",
+        "scope": "0",
+        "submitted": 274,
+        "snapshots": 181,
+        "fallbacks": {
+          "accumulation": 2,
+          "instanced": 51,
+          "missing": 16,
+          "unsupported": 24
+        },
+        "order_sha256": "9c71abc4c5da6a3edabead0647ec99a54e0513905e524287938101a62fabf851",
+        "transforms_sha256": "fc957fe0f6d47d91418264104d3360beae98160ce469175f40cdcf3b538536d3",
+        "history_sha256": null
+      },
+      {
+        "kind": "shadow",
+        "view": "pip",
+        "scope": "1",
+        "submitted": 729,
+        "snapshots": 472,
+        "fallbacks": {
+          "accumulation": 1,
+          "instanced": 128,
+          "missing": 75,
+          "unsupported": 53
+        },
+        "order_sha256": "f645fdd42e959a7d36af246345a9ccdc6048cf6e68b46f0bc3fb6ed24040f67e",
+        "transforms_sha256": "9b7c5180be6e42511011fec85ef43821d8dfea880ccdd75e96223393ddcb2063",
+        "history_sha256": null
+      },
+      {
+        "kind": "shadow",
+        "view": "pip",
+        "scope": "2",
+        "submitted": 1555,
+        "snapshots": 875,
+        "fallbacks": {
+          "accumulation": 1,
+          "instanced": 388,
+          "missing": 165,
+          "unsupported": 126
+        },
+        "order_sha256": "455e58eb8fe5fb8e690e29982a68036a7f57549c89034d6ff58cf85da57044f0",
+        "transforms_sha256": "cdb36c270f7ba54b6b53e9cd824ad5cc716fa62902703ca58c3e7608312936f5",
+        "history_sha256": null
+      },
+      {
+        "kind": "shadow",
+        "view": "main",
+        "scope": "0",
+        "submitted": 348,
+        "snapshots": 212,
+        "fallbacks": {
+          "accumulation": 2,
+          "instanced": 89,
+          "missing": 18,
+          "unsupported": 27
+        },
+        "order_sha256": "b301ce4ac4bb0a5f79eb34f4c93d2d35ffa86991f7b06767828decadd64c50db",
+        "transforms_sha256": "3ae378a41eebdd28f8601f33bea21b550e5fb444654a70093bbf0df5b0066ffb",
+        "history_sha256": null
+      },
+      {
+        "kind": "shadow",
+        "view": "main",
+        "scope": "1",
+        "submitted": 841,
+        "snapshots": 504,
+        "fallbacks": {
+          "accumulation": 1,
+          "instanced": 204,
+          "missing": 71,
+          "unsupported": 61
+        },
+        "order_sha256": "3debc10a8aa17ff26f169e5848690e64cd49df23e9cde9b786d216208684a32f",
+        "transforms_sha256": "586fb05a0815454516fa43d8a4ae63dc46aa4df220be20a60b87c3a93ee355b9",
+        "history_sha256": null
+      },
+      {
+        "kind": "shadow",
+        "view": "main",
+        "scope": "2",
+        "submitted": 1836,
+        "snapshots": 1020,
+        "fallbacks": {
+          "accumulation": 1,
+          "instanced": 499,
+          "missing": 165,
+          "unsupported": 151
+        },
+        "order_sha256": "ce795ff503f43726db632b861126241d8f69ddcdcc62378dc7b13efeb9602fad",
+        "transforms_sha256": "de07ff0b52356a13f4db2c811f7d1c8d680001cd2e85ee300e10c66a9253a03c",
+        "history_sha256": null
+      }
+    ]
+  },
+  "level": {
+    "frame": 647,
+    "visual_count": 16513,
+    "views": [
+      {
+        "view": "pip",
+        "submitted": 276,
+        "fallbacks": {
+          "unsupported": 34,
+          "instanced": 29
+        },
+        "unknown": 29,
+        "order_sha256": "8d5a4280f7e0ee44e1581f3d22f1da9b29fb9f9bb75519a9da996da6e130b05d"
+      },
+      {
+        "view": "main",
+        "submitted": 1061,
+        "fallbacks": {
+          "unsupported": 107,
+          "instanced": 290
+        },
+        "unknown": 290,
+        "order_sha256": "b8ff391a1c9e19cedcccaa071962a209e138efe979474fa537df583ed8b30914"
+      }
+    ],
+    "cascades": [
+      {
+        "view": "pip",
+        "cascade": 0,
+        "generation": 1,
+        "submitted": 274,
+        "fallbacks": {
+          "unsupported": 24,
+          "instanced": 51,
+          "missing": 16,
+          "accumulation": 2
+        },
+        "unknown": 69,
+        "order_sha256": "2e1801e2ad2cd7e98e46e025d57db1d8acfa56fa4e3023b1775050eaebf3416a"
+      },
+      {
+        "view": "pip",
+        "cascade": 1,
+        "generation": 2,
+        "submitted": 729,
+        "fallbacks": {
+          "unsupported": 53,
+          "instanced": 128,
+          "missing": 75,
+          "accumulation": 1
+        },
+        "unknown": 204,
+        "order_sha256": "ce06d8323a014021e91d33964cf1ea1dc925af34f7e905e060701ea50d13c9c6"
+      },
+      {
+        "view": "pip",
+        "cascade": 2,
+        "generation": 3,
+        "submitted": 1555,
+        "fallbacks": {
+          "unsupported": 126,
+          "instanced": 388,
+          "missing": 165,
+          "accumulation": 1
+        },
+        "unknown": 554,
+        "order_sha256": "2c3d879355bcfc2e621caa0868e57e7308c1c3c8f09f5b1288cf08aab07b012e"
+      },
+      {
+        "view": "main",
+        "cascade": 0,
+        "generation": 4,
+        "submitted": 348,
+        "fallbacks": {
+          "unsupported": 27,
+          "instanced": 89,
+          "missing": 18,
+          "accumulation": 2
+        },
+        "unknown": 109,
+        "order_sha256": "5f1da25b4668a70319537b74f269d8deca4130b3cd36242e9abffbe72befff83"
+      },
+      {
+        "view": "main",
+        "cascade": 1,
+        "generation": 5,
+        "submitted": 841,
+        "fallbacks": {
+          "unsupported": 61,
+          "instanced": 204,
+          "missing": 71,
+          "accumulation": 1
+        },
+        "unknown": 276,
+        "order_sha256": "b654832db3d11baa07b5e57f56bbf2ee8e181ce416f00111c4ee38549562d877"
+      },
+      {
+        "view": "main",
+        "cascade": 2,
+        "generation": 6,
+        "submitted": 1836,
+        "fallbacks": {
+          "unsupported": 151,
+          "instanced": 499,
+          "missing": 165,
+          "accumulation": 1
+        },
+        "unknown": 665,
+        "order_sha256": "45a88a377b03922464346b9e6d340a0f82ccc8bc9e481c99a13c15e28b0b8443"
+      }
+    ],
+    "dynamic_fallbacks": {
+      "dynamic": 169
+    },
+    "shaders": {
+      "count": 324,
+      "sha256": "998ef6a27ad4a8122bd763d7361cfdda196a05c165200ab8f2fd4bafbd00b630"
+    },
+    "buffers_sha256": "5856c2ec9e837bb73183c0d3ef37ecdd15c5f46634dc833ddf6548d99f441ed2",
+    "buffers": {
+      "n": {
+        "vb": 22,
+        "ib": 10
+      },
+      "x": {
+        "vb": 10,
+        "ib": 8
+      }
+    }
+  },
+  "dynamic": {
+    "frame": 647,
+    "draw": {
+      "count": 169,
+      "identity_sha256": "bf6ef10d0314c4e2597b0352d5320b1e6b151378b31460886c5939b2da9d9166",
+      "transform_sha256": "6bcde72e99df98872a56d606a31e0e06fbbc280064ec87ff1eb2b26cc39ea4ca",
+      "unknowns": {
+        "type": 0,
+        "xfp": 0,
+        "model": 0,
+        "material": 169,
+        "object": 0
+      }
+    },
+    "cast": {
+      "count": 510,
+      "identity_sha256": "fad18dd21dc70d30e9b34f8693207b3a6d67b98c48a644950c299dbe85d8c389",
+      "transform_sha256": "4570d8da281d35a770c417006df6f096be6c82af85435ad6a0e41db3df145b65",
+      "unknowns": {
+        "type": 0,
+        "xfp": 0,
+        "model": 0,
+        "material": 510,
+        "object": 0
+      }
+    },
+    "draw_views": {
+      "pip": {
+        "count": 37,
+        "identity_sha256": "6094d13f71b34af86c9f0c639248165b9802a5e179a235c9f2bbd9fdb0021812",
+        "transform_sha256": "64f8257b9f4571dd45a5b03ae5208ef4b94ebb7ea8a0c9797c1b24ed985c6fb6",
+        "unknowns": {
+          "type": 0,
+          "xfp": 0,
+          "model": 0,
+          "material": 37,
+          "object": 0
+        }
+      },
+      "main": {
+        "count": 132,
+        "identity_sha256": "e2332cd6694ac254bd564f94147790586a973eb0f8209b61d5b1c511773e6448",
+        "transform_sha256": "be841a48d85d7e907a84a7db01cde73920137550d2b5d505f12f7b7fa3666057",
+        "unknowns": {
+          "type": 0,
+          "xfp": 0,
+          "model": 0,
+          "material": 132,
+          "object": 0
+        }
+      }
+    },
+    "cast_cascades": [
+      {
+        "count": 16,
+        "identity_sha256": "eb33ad7c63914c37fd78d228b173f2272fed87c2657dda65d9d370d661a03c69",
+        "transform_sha256": "701ebe1f9b8030888b976faa7f19edbd7eede4004d7f9b1d7199546fda1bf8d3",
+        "unknowns": {
+          "type": 0,
+          "xfp": 0,
+          "model": 0,
+          "material": 16,
+          "object": 0
+        },
+        "view": "pip",
+        "cascade": 0
+      },
+      {
+        "count": 75,
+        "identity_sha256": "216e0e3071520605f1722f522e3497be61e030b9ed924279e7b76580cb6dab35",
+        "transform_sha256": "965e167fdba963613b44e91514e0dc8056ad29e6887568288b5803e708fee10f",
+        "unknowns": {
+          "type": 0,
+          "xfp": 0,
+          "model": 0,
+          "material": 75,
+          "object": 0
+        },
+        "view": "pip",
+        "cascade": 1
+      },
+      {
+        "count": 165,
+        "identity_sha256": "8ecb55291dd00f3d556aef5d87bc0ee24c97f7a3d97e7baab12ced5c4f21e718",
+        "transform_sha256": "daa7a345e75095fb6bc18e70fff2891ec9caaad26053e1cd9f4f5aa28c2bfb08",
+        "unknowns": {
+          "type": 0,
+          "xfp": 0,
+          "model": 0,
+          "material": 165,
+          "object": 0
+        },
+        "view": "pip",
+        "cascade": 2
+      },
+      {
+        "count": 18,
+        "identity_sha256": "793ba87e7459aada485ab03a71ea0a625471bd57aa134d141146f6c1c3c1816a",
+        "transform_sha256": "f8b7b53c02644baa93db4610bb5d6d3b77040bf1f1ace13e7dc8fb649923e86d",
+        "unknowns": {
+          "type": 0,
+          "xfp": 0,
+          "model": 0,
+          "material": 18,
+          "object": 0
+        },
+        "view": "main",
+        "cascade": 0
+      },
+      {
+        "count": 71,
+        "identity_sha256": "46bef8dcc8c5297d6ab3f1b8a404522a3062b55f391d87bbe4a02abb3eb03176",
+        "transform_sha256": "06f9d5a59d31cd08773fcf2702ad8e68453a76006aaf2f728fca9c2bb77e3ae1",
+        "unknowns": {
+          "type": 0,
+          "xfp": 0,
+          "model": 0,
+          "material": 71,
+          "object": 0
+        },
+        "view": "main",
+        "cascade": 1
+      },
+      {
+        "count": 165,
+        "identity_sha256": "2d2626a40d9dc3fc96dc8511fdbaa7367c5fb811015e3bf69064ed29e15aab6a",
+        "transform_sha256": "548c954155b775e8f59d67d948351cf25a6033f974f6b6377318d8e29211064c",
+        "unknowns": {
+          "type": 0,
+          "xfp": 0,
+          "model": 0,
+          "material": 165,
+          "object": 0
+        },
+        "view": "main",
+        "cascade": 2
+      }
+    ],
+    "castmiss": {
+      "count": 510,
+      "bit1": 510,
+      "without_bit1": 0
+    }
+  },
+  "batches": {
+    "frames": 5,
+    "trees": 7376,
+    "tree_st": 1552,
+    "tree_pm": 5824,
+    "tree_instances": 19692,
+    "sort_items": 102,
+    "sort_draws": 102,
+    "sort_restarts": 0
+  },
+  "passes": {
+    "frames": 5,
+    "events": 745,
+    "named_scopes": 59,
+    "backend_draws": 34940,
+    "unscoped_draws": 222,
+    "declarations": 16
+  },
+  "material_counts": {
+    "distinct_shader_indices": 361,
+    "level_references": {
+      "known": 4724,
+      "unknown": 2196,
+      "unique": 324,
+      "counts_sha256": "485ca3803ff6269163489d4f33d1242b085cff4ac850aafa5317785894d1ebae"
+    },
+    "by_scope": {
+      "draw pip": {
+        "known": 247,
+        "unknown": 29,
+        "unique": 137,
+        "counts_sha256": "5a1542d177922320f7a4508158fa16c703ee6cd4ef7e35838e74970e3a79ef31"
+      },
+      "draw main": {
+        "known": 771,
+        "unknown": 290,
+        "unique": 242,
+        "counts_sha256": "c92ce3dd50d19b1afbb28bb4f0e7158520c28129e2f3388a9b625f329ec8a4ad"
+      },
+      "cast pip 0": {
+        "known": 205,
+        "unknown": 69,
+        "unique": 130,
+        "counts_sha256": "a932c304c9bbf1628e5be7804e05abb746b6dc02522348f7a7ebdb266ba90258"
+      },
+      "cast pip 1": {
+        "known": 525,
+        "unknown": 204,
+        "unique": 199,
+        "counts_sha256": "08bb9917e27e8b513d52ca466c0ab07622d8ece6942eabad9ebb5ca0a6a70a1c"
+      },
+      "cast pip 2": {
+        "known": 1001,
+        "unknown": 554,
+        "unique": 312,
+        "counts_sha256": "1b40b06113619eafb00e277fa73bf9cf9319e7a1ee7b562e3b36e23a74a3c627"
+      },
+      "cast main 0": {
+        "known": 239,
+        "unknown": 109,
+        "unique": 150,
+        "counts_sha256": "21532283cbc045d3a485db009c02898dbfb0bfbb4e20ce3bfd727d8de5922e86"
+      },
+      "cast main 1": {
+        "known": 565,
+        "unknown": 276,
+        "unique": 214,
+        "counts_sha256": "1ede07c71c23e0d42a269cbe5cbbe0587834976ae6014f46022ce5b87949f154"
+      },
+      "cast main 2": {
+        "known": 1171,
+        "unknown": 665,
+        "unique": 323,
+        "counts_sha256": "de1a1f0b874be4ddbce250d91d949127721aa5fd3926247e7ffa78c28550f4fa"
+      }
+    },
+    "tree_shader_counts": {
+      "504": 671,
+      "505": 1925,
+      "507": 2684,
+      "508": 302,
+      "509": 128,
+      "510": 308,
+      "511": 732,
+      "512": 137,
+      "513": 73,
+      "514": 36,
+      "515": 54,
+      "516": 71,
+      "517": 14,
+      "518": 15,
+      "519": 87,
+      "520": 13,
+      "521": 14,
+      "522": 14,
+      "523": 27,
+      "524": 30,
+      "526": 1,
+      "527": 1,
+      "528": 1,
+      "529": 1,
+      "530": 1,
+      "531": 1,
+      "532": 1,
+      "533": 1,
+      "534": 1,
+      "535": 1,
+      "536": 7,
+      "537": 14,
+      "539": 5,
+      "540": 2,
+      "543": 1,
+      "544": 1,
+      "545": 1
+    },
+    "tree_calls": 7376
+  },
+  "frames": [
+    {
+      "play": 80,
+      "backend": 5949,
+      "by_view": {
+        "main": 5905,
+        "pip": 0,
+        "frame": 44
+      },
+      "unscoped": 44,
+      "events": 124,
+      "trees": 1334,
+      "sorted_draws": 19,
+      "layout_sha256": "cc32eb84cab21fb841d80f20b22a27c42e42d8ddd6f8b1eda01e62b0310c7d9e",
+      "recording_sha256": "21379b1656ffdcb6de8b31338e61efcc60722b01ff286dcd67c64fe040345343",
+      "trees_sha256": "c3b11bb0e4d4d87199463dc9d317b8e6d7aab0e1e87606905b20deee8ad7bc7a",
+      "sorted_sha256": "32c349c892c705c4ad4b287551bce132940c5cad612d5336d07679707a204781"
+    },
+    {
+      "play": 250,
+      "backend": 10057,
+      "by_view": {
+        "main": 5904,
+        "pip": 4109,
+        "frame": 44
+      },
+      "unscoped": 44,
+      "events": 225,
+      "trees": 2018,
+      "sorted_draws": 25,
+      "layout_sha256": "8cb6a4526c25e578c147a8a86f58ae44a4359c312ad6fa4d9e3bb7255e05e8da",
+      "recording_sha256": "eaece933f894a6ad0b2f58f7724a27444f1d551a9489a32a048364705553362e",
+      "trees_sha256": "1dea14bdbc9cfc37c76c5e2c6c5e9bdbf644bc072275df970ed90a4b04fb837c",
+      "sorted_sha256": "428448034f68a8fe03364da146c10b3091bd611168418b4f23e8d8f499828828"
+    },
+    {
+      "play": 251,
+      "backend": 10064,
+      "by_view": {
+        "main": 5911,
+        "pip": 4109,
+        "frame": 44
+      },
+      "unscoped": 44,
+      "events": 225,
+      "trees": 2018,
+      "sorted_draws": 25,
+      "layout_sha256": "a1c4a5d240f6bd5a75c3e11e358e2460a4fc5d97a5c2f64f6c6804c889d66301",
+      "recording_sha256": "0f92e37c4073d4d62218b5de883e911c03b031f87134473a23d6cae55d6b482b",
+      "trees_sha256": "c5883235fb692035d03a8e02639848da10dcbce22f75efd55a6e85139075fd79",
+      "sorted_sha256": "2919aa949ffa8cda38fccc0cac1a25b8b4e0c1b7625ecff8ce2102112ed73e57"
+    },
+    {
+      "play": 800,
+      "backend": 5648,
+      "by_view": {
+        "main": 5605,
+        "pip": 0,
+        "frame": 43
+      },
+      "unscoped": 43,
+      "events": 106,
+      "trees": 1197,
+      "sorted_draws": 24,
+      "layout_sha256": "fcc1259ed7696d031cd9281c6d6d8f9a2d148423dc17dd39495a9d9e145f899f",
+      "recording_sha256": "44689564bc06816e8c16e5935afab3567039b31dc4c5ad2b5766c61636ef28fb",
+      "trees_sha256": "f059977055ea15dcde41e49f78e1f819ac28a10aaf46cf80346d60031e6f6242",
+      "sorted_sha256": "f485e1ff3f60e132845c0b9956d2cf85b51d6e28391af9ae197ba094c2fcec4b"
+    },
+    {
+      "play": 1775,
+      "backend": 3222,
+      "by_view": {
+        "main": 3175,
+        "pip": 0,
+        "frame": 47
+      },
+      "unscoped": 47,
+      "events": 65,
+      "trees": 809,
+      "sorted_draws": 9,
+      "layout_sha256": "14f52aa8d6afc8508b53c64bdc7c5715d5e9c9e1acf9fa8083aa5a3d2b057e1c",
+      "recording_sha256": "134ce079d287d987cb6df692386d33e25a834460a90431e8a4027e054a26bf45",
+      "trees_sha256": "7113d9741c41f997f77ebdc9173a3a82942d895f8021a6a156e36e70cbc51652",
+      "sorted_sha256": "8abb9bc10c7a381bcad476cc909735574b8dc9e15113112abec1aa2f56751f70"
+    }
+  ],
+  "scope_columns": [
+    "main draws",
+    "pip draws",
+    "outside views",
+    "events"
+  ],
+  "scopes": {
+    "CAS": [
+      5,
+      0,
+      0,
+      5
+    ],
+    "CLOUDS_RENDER": [
+      5,
+      2,
+      0,
+      7
+    ],
+    "CRender_Render": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "DEFER_COMBINE": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "DEFER_LIGHT": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "DEFER_PART0_SPLIT": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "DEFER_PART1_SPLIT": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "DEFER_RAIN": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "DEFER_SELF_ILLUM": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "DEFER_SUN": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "DEFER_TEST_LIGHT_VIS": [
+      182,
+      0,
+      0,
+      5
+    ],
+    "DEFER_WALLMARKS": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "DetailManager_Render": [
+      78,
+      30,
+      0,
+      7
+    ],
+    "Main_Bullets_Before_PiP": [
+      0,
+      0,
+      0,
+      2
+    ],
+    "PHASE_BLUR": [
+      30,
+      0,
+      0,
+      5
+    ],
+    "POINT_LIGHTS_ACCUM": [
+      123,
+      18,
+      0,
+      6
+    ],
+    "Perform_lighting": [
+      15,
+      6,
+      0,
+      21
+    ],
+    "PiP_Bullets": [
+      0,
+      0,
+      0,
+      2
+    ],
+    "RenderFlares": [
+      0,
+      0,
+      0,
+      5
+    ],
+    "SE_SUN_FAR": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "SE_SUN_MIDDLE": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "SE_SUN_NEAR": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "SE_SUN_NEAR_sub_phase": [
+      5,
+      2,
+      0,
+      21
+    ],
+    "SHADOWED_LIGHTS": [
+      0,
+      0,
+      0,
+      6
+    ],
+    "SKY_RENDER": [
+      5,
+      2,
+      0,
+      7
+    ],
+    "SPOT_LIGHTS_ACCUM_VOLUMETRIC": [
+      198,
+      84,
+      0,
+      6
+    ],
+    "TAA": [
+      5,
+      0,
+      0,
+      5
+    ],
+    "accum_direct_blend": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "combine_1": [
+      5,
+      2,
+      0,
+      7
+    ],
+    "combine_2": [
+      5,
+      0,
+      0,
+      5
+    ],
+    "combine_distort": [
+      5,
+      2,
+      0,
+      7
+    ],
+    "combine_tonemap": [
+      5,
+      2,
+      0,
+      7
+    ],
+    "copy_zbuffer": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "copy_zbuffer_scope": [
+      0,
+      0,
+      0,
+      5
+    ],
+    "copy_zbuffer_scope_depth": [
+      0,
+      0,
+      0,
+      5
+    ],
+    "dsgraph_render_distort": [
+      15,
+      4,
+      0,
+      7
+    ],
+    "dsgraph_render_dynamic": [
+      2366,
+      874,
+      0,
+      129
+    ],
+    "dsgraph_render_emissive": [
+      50,
+      0,
+      0,
+      8
+    ],
+    "dsgraph_render_graph": [
+      0,
+      0,
+      0,
+      122
+    ],
+    "dsgraph_render_hud": [
+      50,
+      0,
+      0,
+      5
+    ],
+    "dsgraph_render_hud_scope_depth": [
+      2,
+      0,
+      0,
+      2
+    ],
+    "dsgraph_render_lods": [
+      4,
+      0,
+      0,
+      7
+    ],
+    "dsgraph_render_scope_sorted": [
+      6,
+      0,
+      0,
+      2
+    ],
+    "dsgraph_render_sorted": [
+      90,
+      12,
+      0,
+      7
+    ],
+    "dsgraph_render_static": [
+      23099,
+      7176,
+      0,
+      129
+    ],
+    "dsgraph_render_wmarks": [
+      32,
+      2,
+      0,
+      7
+    ],
+    "phase_3DSSReticle": [
+      0,
+      0,
+      0,
+      2
+    ],
+    "phase_SS_SS_OGSE": [
+      25,
+      0,
+      0,
+      5
+    ],
+    "phase_bloom": [
+      20,
+      0,
+      0,
+      5
+    ],
+    "phase_pp": [
+      5,
+      0,
+      0,
+      5
+    ],
+    "phase_scene_prepare": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "phase_ss_ss": [
+      0,
+      0,
+      0,
+      5
+    ],
+    "phase_ssfx_bloom": [
+      65,
+      0,
+      0,
+      5
+    ],
+    "render_distort_objects": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "render_forward": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "render_sun_cascade_0": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "render_sun_cascade_1": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "render_sun_cascade_2": [
+      0,
+      0,
+      0,
+      7
+    ],
+    "render_sun_flush": [
+      0,
+      0,
+      0,
+      7
+    ]
+  },
+  "layouts": {
+    "s0.0.f3.pos0.v.0,s0.12.c4u8.col0.v.0,s0.16.c4u8.col1.v.0|strides=20|sok=1": 7,
+    "s0.0.f3.pos0.v.0,s0.12.c4u8.col0.v.0,s0.16.f2.tex0.v.0|strides=24|sok=1": 119,
+    "s0.0.f3.pos0.v.0,s0.12.c4u8.col0.v.0,s0.16.f3.tex0.v.0,s0.28.f3.tex1.v.0|strides=40|sok=1": 7,
+    "s0.0.f3.pos0.v.0,s0.12.c4u8.nrm0.v.0,s0.16.c4u8.tan0.v.0,s0.20.c4u8.bin0.v.0,s0.24.c4u8.col0.v.0,s0.28.s2.tex0.v.0|strides=32|sok=1": 1761,
+    "s0.0.f3.pos0.v.0,s0.12.c4u8.nrm0.v.0,s0.16.c4u8.tan0.v.0,s0.20.c4u8.bin0.v.0,s0.24.s2.tex0.v.0,s0.28.s2.tex1.v.0|strides=32|sok=1": 2488,
+    "s0.0.f3.pos0.v.0,s0.12.c4u8.nrm0.v.0,s0.16.c4u8.tan0.v.0,s0.20.c4u8.bin0.v.0,s0.24.s4.tex0.v.0,s1.0.f4.col0.i.1,s1.16.f4.col1.i.1,s1.32.f4.col2.i.1,s1.48.f4.col3.i.1|strides=32,80|sok=1": 7376,
+    "s0.0.f3.pos0.v.0,s0.12.f3.nrm0.v.0,s1.0.f4.col0.i.1,s1.16.f4.col1.i.1,s1.32.f4.col2.i.1,s1.48.f4.col3.i.1,s1.64.f4.col4.i.1|strides=24,80|sok=1": 108,
+    "s0.0.f3.pos0.v.0,s0.12.f3.pos1.v.0,s0.24.f3.nrm0.v.0,s0.36.f3.nrm1.v.0,s0.48.c4u8.col0.v.0,s0.52.f2.tex0.v.0,s0.60.f2.tex1.v.0,s0.68.c4u8.tex2.v.0,s0.72.c4u8.tex3.v.0|strides=76|sok=1": 4,
+    "s0.0.f3.pos0.v.0|strides=12|sok=1": 19290,
+    "s0.0.f4.pos0.v.0,s0.16.c4u8.nrm0.v.0,s0.20.c4u8.tan0.v.0,s0.24.c4u8.bin0.v.0,s0.28.f2.tex0.v.0|strides=36|sok=1": 2292,
+    "s0.0.f4.pos0.v.0,s0.16.c4u8.nrm0.v.0,s0.20.c4u8.tan0.v.0,s0.24.c4u8.bin0.v.0,s0.28.f4.tex0.v.0|strides=44|sok=1": 1057,
+    "s0.0.f4.pos0.v.0|strides=16|sok=1": 21,
+    "s0.0.f4.post0.v.0,s0.16.c4u8.col0.v.0,s0.20.c4u8.col1.v.0,s0.24.f2.tex0.v.0,s0.32.f2.tex1.v.0,s0.40.f2.tex2.v.0|strides=48|sok=1": 5,
+    "s0.0.f4.post0.v.0,s0.16.c4u8.col0.v.0,s0.20.f2.tex0.v.0|strides=28|sok=1": 385,
+    "s0.0.f4.post0.v.0,s0.16.f2.tex0.v.0,s0.24.f2.tex1.v.0,s0.32.f2.tex2.v.0,s0.40.f2.tex3.v.0|strides=48|sok=1": 10,
+    "s0.0.f4.post0.v.0,s0.16.f4.tex0.v.0,s0.32.f4.tex1.v.0,s0.48.f4.tex2.v.0,s0.64.f4.tex3.v.0,s0.80.f4.tex4.v.0,s0.96.f4.tex5.v.0,s0.112.f4.tex6.v.0,s0.128.f4.tex7.v.0|strides=144|sok=1": 10
+  },
+  "next_frame": {
+    "draw_control": {
+      "frame": 648,
+      "mode": "ordered",
+      "views": [
+        {
+          "view": "pip",
+          "order_sha256": "a649f9cfdac25c23abd94596ab43061485f6c3eb745d2c81b601cdff29694fb7",
+          "transforms_sha256": "3cb5c17a4740d915ecca4ff2954105af48821cce9636a4f79599b74f6f538a2d",
+          "history_sha256": "12144df61a8d0cac175be65838c645fdf1d0d233281669652c3f0d576f592abf",
+          "submitted": 313,
+          "issues": 213,
+          "fallbacks": 100
+        },
+        {
+          "view": "main",
+          "order_sha256": "64c94741c3153a292681db77411ee76134bf550cc88fcd849c5983b7e6ccdc95",
+          "transforms_sha256": "8db55a98052cf03f6a05789808c2ce3f9d8c2d81211485ecf6ca10af8cf97e45",
+          "history_sha256": "48d8802efa5b20c87c76d900766435b9ff065dfd6d675f277e79642faaece465",
+          "submitted": 1193,
+          "issues": 664,
+          "fallbacks": 529
+        }
+      ],
+      "scopes": [
+        {
+          "kind": "opaque",
+          "view": "pip",
+          "scope": "static",
+          "submitted": 276,
+          "snapshots": 213,
+          "fallbacks": {
+            "instanced": 29,
+            "unsupported": 34
+          },
+          "order_sha256": "ae67d70d8b1ce5722c618075e8d0bcc331b53c33f3beddc57fc07c5cc2669756",
+          "transforms_sha256": "2eb7a6ffac29aa3e1e0a5e43365f9e4aefcdd8dc2b366cfa8606f15df39671d9",
+          "history_sha256": "8822425bf0cbbb2208e223dc2e73dc0c2f39e817f8fe3e043d31df783d206dab"
+        },
+        {
+          "kind": "opaque",
+          "view": "pip",
+          "scope": "dynamic",
+          "submitted": 37,
+          "snapshots": 0,
+          "fallbacks": {
+            "dynamic": 37
+          },
+          "order_sha256": "1f6bf3b177504a47e55072cd6a2c1743924d1ea79e89cefdc7820b10bc8b74db",
+          "transforms_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "history_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        {
+          "kind": "opaque",
+          "view": "main",
+          "scope": "static",
+          "submitted": 1061,
+          "snapshots": 664,
+          "fallbacks": {
+            "instanced": 290,
+            "unsupported": 107
+          },
+          "order_sha256": "4d39b6a1dc6fad96a02acc3c29e4e8cfb788a19824512e3d195fb738965edc1d",
+          "transforms_sha256": "d1431605cc651c414d7822398e84fc763abf4d59b1ab10f894891c172d7017a5",
+          "history_sha256": "6275c9fdf2954e8890f8b4a7b9c75c852a9a20cf26a7d97fc83ff2be64c40d1f"
+        },
+        {
+          "kind": "opaque",
+          "view": "main",
+          "scope": "dynamic",
+          "submitted": 132,
+          "snapshots": 0,
+          "fallbacks": {
+            "dynamic": 132
+          },
+          "order_sha256": "b5b5ad1ad06b7d5f14c4c3d2d050fee1e83a170da0b8590338fdcbc0295a8acf",
+          "transforms_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "history_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        {
+          "kind": "shadow",
+          "view": "pip",
+          "scope": "0",
+          "submitted": 274,
+          "snapshots": 181,
+          "fallbacks": {
+            "accumulation": 2,
+            "instanced": 51,
+            "missing": 16,
+            "unsupported": 24
+          },
+          "order_sha256": "9c71abc4c5da6a3edabead0647ec99a54e0513905e524287938101a62fabf851",
+          "transforms_sha256": "2f739898c8e377774d1716c9658bc67c09203183e45dcd286de1e748bc228b29",
+          "history_sha256": null
+        },
+        {
+          "kind": "shadow",
+          "view": "pip",
+          "scope": "1",
+          "submitted": 729,
+          "snapshots": 472,
+          "fallbacks": {
+            "accumulation": 1,
+            "instanced": 128,
+            "missing": 75,
+            "unsupported": 53
+          },
+          "order_sha256": "f645fdd42e959a7d36af246345a9ccdc6048cf6e68b46f0bc3fb6ed24040f67e",
+          "transforms_sha256": "70f776c96f2b3c8e7c5b071e946f8e385b2d6ba6cd00b18350bbdd6665d2801e",
+          "history_sha256": null
+        },
+        {
+          "kind": "shadow",
+          "view": "pip",
+          "scope": "2",
+          "submitted": 1555,
+          "snapshots": 875,
+          "fallbacks": {
+            "accumulation": 1,
+            "instanced": 388,
+            "missing": 165,
+            "unsupported": 126
+          },
+          "order_sha256": "455e58eb8fe5fb8e690e29982a68036a7f57549c89034d6ff58cf85da57044f0",
+          "transforms_sha256": "772c04a925362d97a5a4e2a8057ede25b2b06d7291596fad0c76a04abe0df878",
+          "history_sha256": null
+        },
+        {
+          "kind": "shadow",
+          "view": "main",
+          "scope": "0",
+          "submitted": 348,
+          "snapshots": 212,
+          "fallbacks": {
+            "accumulation": 2,
+            "instanced": 89,
+            "missing": 18,
+            "unsupported": 27
+          },
+          "order_sha256": "b301ce4ac4bb0a5f79eb34f4c93d2d35ffa86991f7b06767828decadd64c50db",
+          "transforms_sha256": "fa7a764bba9380598268a8ca8fbd02f09c8f23e36576f850c85e10a9feadb915",
+          "history_sha256": null
+        },
+        {
+          "kind": "shadow",
+          "view": "main",
+          "scope": "1",
+          "submitted": 841,
+          "snapshots": 504,
+          "fallbacks": {
+            "accumulation": 1,
+            "instanced": 204,
+            "missing": 71,
+            "unsupported": 61
+          },
+          "order_sha256": "3debc10a8aa17ff26f169e5848690e64cd49df23e9cde9b786d216208684a32f",
+          "transforms_sha256": "67d79c1d74ba82c78bc6ec8f8084453912c315bc12b8ae9fd5ab8066d02050d6",
+          "history_sha256": null
+        },
+        {
+          "kind": "shadow",
+          "view": "main",
+          "scope": "2",
+          "submitted": 1836,
+          "snapshots": 1020,
+          "fallbacks": {
+            "accumulation": 1,
+            "instanced": 499,
+            "missing": 165,
+            "unsupported": 151
+          },
+          "order_sha256": "ce795ff503f43726db632b861126241d8f69ddcdcc62378dc7b13efeb9602fad",
+          "transforms_sha256": "5c58d3744e0b66c7d0ca5eb70aeb88fd6db06b2af7b940649b323d1615e18e05",
+          "history_sha256": null
+        }
+      ]
+    },
+    "level": {
+      "frame": 648,
+      "visual_count": 16513,
+      "views": [
+        {
+          "view": "pip",
+          "submitted": 276,
+          "fallbacks": {
+            "unsupported": 34,
+            "instanced": 29
+          },
+          "unknown": 29,
+          "order_sha256": "8d5a4280f7e0ee44e1581f3d22f1da9b29fb9f9bb75519a9da996da6e130b05d"
+        },
+        {
+          "view": "main",
+          "submitted": 1061,
+          "fallbacks": {
+            "unsupported": 107,
+            "instanced": 290
+          },
+          "unknown": 290,
+          "order_sha256": "b8ff391a1c9e19cedcccaa071962a209e138efe979474fa537df583ed8b30914"
+        }
+      ],
+      "cascades": [
+        {
+          "view": "pip",
+          "cascade": 0,
+          "generation": 1,
+          "submitted": 274,
+          "fallbacks": {
+            "unsupported": 24,
+            "instanced": 51,
+            "missing": 16,
+            "accumulation": 2
+          },
+          "unknown": 69,
+          "order_sha256": "2e1801e2ad2cd7e98e46e025d57db1d8acfa56fa4e3023b1775050eaebf3416a"
+        },
+        {
+          "view": "pip",
+          "cascade": 1,
+          "generation": 2,
+          "submitted": 729,
+          "fallbacks": {
+            "unsupported": 53,
+            "instanced": 128,
+            "missing": 75,
+            "accumulation": 1
+          },
+          "unknown": 204,
+          "order_sha256": "ce06d8323a014021e91d33964cf1ea1dc925af34f7e905e060701ea50d13c9c6"
+        },
+        {
+          "view": "pip",
+          "cascade": 2,
+          "generation": 3,
+          "submitted": 1555,
+          "fallbacks": {
+            "unsupported": 126,
+            "instanced": 388,
+            "missing": 165,
+            "accumulation": 1
+          },
+          "unknown": 554,
+          "order_sha256": "2c3d879355bcfc2e621caa0868e57e7308c1c3c8f09f5b1288cf08aab07b012e"
+        },
+        {
+          "view": "main",
+          "cascade": 0,
+          "generation": 4,
+          "submitted": 348,
+          "fallbacks": {
+            "unsupported": 27,
+            "instanced": 89,
+            "missing": 18,
+            "accumulation": 2
+          },
+          "unknown": 109,
+          "order_sha256": "5f1da25b4668a70319537b74f269d8deca4130b3cd36242e9abffbe72befff83"
+        },
+        {
+          "view": "main",
+          "cascade": 1,
+          "generation": 5,
+          "submitted": 841,
+          "fallbacks": {
+            "unsupported": 61,
+            "instanced": 204,
+            "missing": 71,
+            "accumulation": 1
+          },
+          "unknown": 276,
+          "order_sha256": "b654832db3d11baa07b5e57f56bbf2ee8e181ce416f00111c4ee38549562d877"
+        },
+        {
+          "view": "main",
+          "cascade": 2,
+          "generation": 6,
+          "submitted": 1836,
+          "fallbacks": {
+            "unsupported": 151,
+            "instanced": 499,
+            "missing": 165,
+            "accumulation": 1
+          },
+          "unknown": 665,
+          "order_sha256": "45a88a377b03922464346b9e6d340a0f82ccc8bc9e481c99a13c15e28b0b8443"
+        }
+      ],
+      "dynamic_fallbacks": {
+        "dynamic": 169
+      },
+      "shaders": {
+        "count": 324,
+        "sha256": "998ef6a27ad4a8122bd763d7361cfdda196a05c165200ab8f2fd4bafbd00b630"
+      },
+      "buffers_sha256": "5856c2ec9e837bb73183c0d3ef37ecdd15c5f46634dc833ddf6548d99f441ed2",
+      "buffers": {
+        "n": {
+          "vb": 22,
+          "ib": 10
+        },
+        "x": {
+          "vb": 10,
+          "ib": 8
+        }
+      }
+    },
+    "dynamic": {
+      "frame": 648,
+      "draw": {
+        "count": 169,
+        "identity_sha256": "3901516ac6b39d6a642c296bbe82365ca66a9c232e6135be98e02f340e7af15b",
+        "transform_sha256": "7bd19aded084b4932cbfee85f386207d8b20a903028ae87d654451b6053c70b0",
+        "unknowns": {
+          "type": 0,
+          "xfp": 0,
+          "model": 0,
+          "material": 169,
+          "object": 0
+        }
+      },
+      "cast": {
+        "count": 510,
+        "identity_sha256": "a9eef2260122e71c1d8fa87ce0631bd29aa25421b35c10dee4ee211e8bdc662e",
+        "transform_sha256": "12c4b90dbfe346a5ad77f8b5b991916c82befb871cfab6693f70199ea8d9c3ba",
+        "unknowns": {
+          "type": 0,
+          "xfp": 0,
+          "model": 0,
+          "material": 510,
+          "object": 0
+        }
+      },
+      "draw_views": {
+        "pip": {
+          "count": 37,
+          "identity_sha256": "6094d13f71b34af86c9f0c639248165b9802a5e179a235c9f2bbd9fdb0021812",
+          "transform_sha256": "cf2504b07e596a6e2ec23518a160e43372206c7dcb28340668005b3f5f0fb921",
+          "unknowns": {
+            "type": 0,
+            "xfp": 0,
+            "model": 0,
+            "material": 37,
+            "object": 0
+          }
+        },
+        "main": {
+          "count": 132,
+          "identity_sha256": "abf478a2649681302572b244acd45dca02c14404dadfeaf9d5cdf87c1ffc0d34",
+          "transform_sha256": "f1fcdc894617d24606e0effa01751baf268256a42ead24c2d69df9c0ca3003f2",
+          "unknowns": {
+            "type": 0,
+            "xfp": 0,
+            "model": 0,
+            "material": 132,
+            "object": 0
+          }
+        }
+      },
+      "cast_cascades": [
+        {
+          "count": 16,
+          "identity_sha256": "eb33ad7c63914c37fd78d228b173f2272fed87c2657dda65d9d370d661a03c69",
+          "transform_sha256": "b3e82b862f1b79496771c4a22b4da7c653bf52ec10d752399e000a2b626577f2",
+          "unknowns": {
+            "type": 0,
+            "xfp": 0,
+            "model": 0,
+            "material": 16,
+            "object": 0
+          },
+          "view": "pip",
+          "cascade": 0
+        },
+        {
+          "count": 75,
+          "identity_sha256": "216e0e3071520605f1722f522e3497be61e030b9ed924279e7b76580cb6dab35",
+          "transform_sha256": "ab0d19f0121495dc7cf961a96eabecc31418f6a33cd195c6d5bd5ebbd75986ef",
+          "unknowns": {
+            "type": 0,
+            "xfp": 0,
+            "model": 0,
+            "material": 75,
+            "object": 0
+          },
+          "view": "pip",
+          "cascade": 1
+        },
+        {
+          "count": 165,
+          "identity_sha256": "8ecb55291dd00f3d556aef5d87bc0ee24c97f7a3d97e7baab12ced5c4f21e718",
+          "transform_sha256": "d37be6e7ae24500428ba6e7934c293e80f00f9442c02734bd43f4a6778793e12",
+          "unknowns": {
+            "type": 0,
+            "xfp": 0,
+            "model": 0,
+            "material": 165,
+            "object": 0
+          },
+          "view": "pip",
+          "cascade": 2
+        },
+        {
+          "count": 18,
+          "identity_sha256": "793ba87e7459aada485ab03a71ea0a625471bd57aa134d141146f6c1c3c1816a",
+          "transform_sha256": "e356e0d9801435f70a96d6913f5c11ff4ad5ca223defa9cf4cf32b2ecf4d7b2c",
+          "unknowns": {
+            "type": 0,
+            "xfp": 0,
+            "model": 0,
+            "material": 18,
+            "object": 0
+          },
+          "view": "main",
+          "cascade": 0
+        },
+        {
+          "count": 71,
+          "identity_sha256": "97ccee62f1d6ecc5f9c515f76a2ec539b5202c72e986f484a898bec5437f07f1",
+          "transform_sha256": "72da75f8ab85aa4ca9757e3443eac40ab1286c909010b2ec7cf096cd10a5d864",
+          "unknowns": {
+            "type": 0,
+            "xfp": 0,
+            "model": 0,
+            "material": 71,
+            "object": 0
+          },
+          "view": "main",
+          "cascade": 1
+        },
+        {
+          "count": 165,
+          "identity_sha256": "2bfa48d47ad3bf130dc3fc18b2b11990f9b217c92e333a1b1791765e97508f26",
+          "transform_sha256": "1c897bad022afaa5146c70f493f740be50681d1dd9beeb28c29055cb7ea887d0",
+          "unknowns": {
+            "type": 0,
+            "xfp": 0,
+            "model": 0,
+            "material": 165,
+            "object": 0
+          },
+          "view": "main",
+          "cascade": 2
+        }
+      ],
+      "castmiss": {
+        "count": 510,
+        "bit1": 510,
+        "without_bit1": 0
+      }
+    },
+    "material_counts": {
+      "distinct_shader_indices": 361,
+      "level_references": {
+        "known": 4724,
+        "unknown": 2196,
+        "unique": 324,
+        "counts_sha256": "485ca3803ff6269163489d4f33d1242b085cff4ac850aafa5317785894d1ebae"
+      },
+      "by_scope": {
+        "draw pip": {
+          "known": 247,
+          "unknown": 29,
+          "unique": 137,
+          "counts_sha256": "5a1542d177922320f7a4508158fa16c703ee6cd4ef7e35838e74970e3a79ef31"
+        },
+        "draw main": {
+          "known": 771,
+          "unknown": 290,
+          "unique": 242,
+          "counts_sha256": "c92ce3dd50d19b1afbb28bb4f0e7158520c28129e2f3388a9b625f329ec8a4ad"
+        },
+        "cast pip 0": {
+          "known": 205,
+          "unknown": 69,
+          "unique": 130,
+          "counts_sha256": "a932c304c9bbf1628e5be7804e05abb746b6dc02522348f7a7ebdb266ba90258"
+        },
+        "cast pip 1": {
+          "known": 525,
+          "unknown": 204,
+          "unique": 199,
+          "counts_sha256": "08bb9917e27e8b513d52ca466c0ab07622d8ece6942eabad9ebb5ca0a6a70a1c"
+        },
+        "cast pip 2": {
+          "known": 1001,
+          "unknown": 554,
+          "unique": 312,
+          "counts_sha256": "1b40b06113619eafb00e277fa73bf9cf9319e7a1ee7b562e3b36e23a74a3c627"
+        },
+        "cast main 0": {
+          "known": 239,
+          "unknown": 109,
+          "unique": 150,
+          "counts_sha256": "21532283cbc045d3a485db009c02898dbfb0bfbb4e20ce3bfd727d8de5922e86"
+        },
+        "cast main 1": {
+          "known": 565,
+          "unknown": 276,
+          "unique": 214,
+          "counts_sha256": "1ede07c71c23e0d42a269cbe5cbbe0587834976ae6014f46022ce5b87949f154"
+        },
+        "cast main 2": {
+          "known": 1171,
+          "unknown": 665,
+          "unique": 323,
+          "counts_sha256": "de1a1f0b874be4ddbce250d91d949127721aa5fd3926247e7ffa78c28550f4fa"
+        }
+      },
+      "tree_shader_counts": {
+        "504": 671,
+        "505": 1925,
+        "507": 2684,
+        "508": 302,
+        "509": 128,
+        "510": 308,
+        "511": 732,
+        "512": 137,
+        "513": 73,
+        "514": 36,
+        "515": 54,
+        "516": 71,
+        "517": 14,
+        "518": 15,
+        "519": 87,
+        "520": 13,
+        "521": 14,
+        "522": 14,
+        "523": 27,
+        "524": 30,
+        "526": 1,
+        "527": 1,
+        "528": 1,
+        "529": 1,
+        "530": 1,
+        "531": 1,
+        "532": 1,
+        "533": 1,
+        "534": 1,
+        "535": 1,
+        "536": 7,
+        "537": 14,
+        "539": 5,
+        "540": 2,
+        "543": 1,
+        "544": 1,
+        "545": 1
+      },
+      "tree_calls": 7376
+    }
+  }
+}
