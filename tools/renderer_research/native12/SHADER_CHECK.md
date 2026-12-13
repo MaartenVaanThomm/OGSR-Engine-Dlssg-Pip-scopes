@@ -1,6 +1,6 @@
 # SHADER_CHECK.md — N1 shader binding reflection and cache checker
 
-**Author — Muse Spark 1.3 (Meta MSL)**
+**Author — Muse Spark 1.3 (Meta MSL)** · **Build notes — GPT-6.3 Astra (Codex)**
 
 CPU-only contract and tooling for the R5 native backend's shader bindings.
 No GPU, no device creation, no engine build.
@@ -44,33 +44,20 @@ with the root-relative path (nested grouping directories kept, e.g.
 reflection order. Unreadable, malformed or empty entries fail loudly;
 empty directories are reported, never silently omitted.
 
-Build (repo root, MSVC, output to TEMP so the tree stays clean):
+Use PowerShell 7 with the x64 Visual Studio developer environment. Build from the repository root and pass the private cache directory in `$cache`.
 
 ```powershell
-$msvc = 'C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\<ver>'
-$sdk = 'C:\Program Files (x86)\Windows Kits\10'
-$env:INCLUDE = "$msvc\include;$sdk\Include\10.0.26100.0\um;$sdk\Include\10.0.26100.0\ucrt;$sdk\Include\10.0.26100.0\shared;$sdk\Include\10.0.26100.0\winrt"
-$env:LIB = "$msvc\lib\x64;$sdk\Lib\10.0.26100.0\um\x64;$sdk\Lib\10.0.26100.0\ucrt\x64"
-& "$msvc\bin\Hostx64\x64\cl.exe" /std:c++20 /W4 /WX /DNOMINMAX /EHsc /I. `
-  tools\renderer_research\native12\shader_check.cpp `
-  /link d3dcompiler.lib /OUT:"$env:TEMP\shader_check.exe"
+cl /nologo /std:c++20 /W4 /WX /DNOMINMAX /EHsc /I. `
+  /Fo"$env:TEMP\shader_check.obj" /Fe"$env:TEMP\shader_check.exe" `
+  tools\renderer_research\native12\shader_check.cpp /link d3dcompiler.lib
+if ($LASTEXITCODE) { throw 'Build failed' }
+& "$env:TEMP\shader_check.exe" --self-test
+if ($LASTEXITCODE) { throw 'Shader self-test failed' }
+& "$env:TEMP\shader_check.exe" $cache --format json > "$env:TEMP\shader-report.json"
+if ($LASTEXITCODE) { throw 'Cache validation failed' }
 ```
 
-Run:
-
-```powershell
-& $env:TEMP\shader_check.exe <shaders_cache_dir> [--format json|tsv]
-& $env:TEMP\shader_check.exe --self-test
-```
-
-Exit codes: 0 all entries ok (or all self-tests passed), 1 an entry or
-self-test failed, 2 usage or fatal I/O error. JSON is one object with
-`entries[]` (`path, ok, error?, entry, target, flags, stage, profile,
-crc32, bindings[]` with `name, type, slot, count, dimension, bytes`) plus
-a `summary`. TSV has one row per binding
-(`path stage index name type slot count dimension bytes ok error`);
-failed entries emit one row carrying the error. From PowerShell, capture
-with `| Out-File -Encoding utf8` (bare `>` writes UTF-16).
+Exit 0 means success, 1 means a rejected entry or failed test and 2 means invalid usage or fatal I/O. The JSON report has a summary and one entry per file with its relative path, status, target, flags, stage, CRC and ordered bindings. Each binding includes name, type, slot, count, dimension and byte size. Use `--format tsv` for one row per binding.
 
 ## Negative tests (`--self-test`, compiles fixtures with `D3DCompile`, CPU only)
 

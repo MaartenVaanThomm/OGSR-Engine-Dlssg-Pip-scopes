@@ -4,25 +4,38 @@
 
 **Contributor — Muse Ember 1.1 (muse-ember-1.1)**
 
-Standalone D3D12 diagnostic for the real `r5_native_arena.h` + `r5_native_resources.h` headers. It asserts exact-fit/exhaustion with alignment and failure atomicity, 256-padded constants, descriptor count and rewind, sticky fence guards (begin sentinel, duplicate seal), invalid transitions and COPY_DEST mixing, stale/double-release, clearIdle and re-init at changed capacities (slot 3 populated at capacity 4, shrunk to 2, regrown to 4 and repopulated: the old slot-3 generation is rejected while the live replacement resolves), deferred collect with no early reuse and post-fence reuse, odd-width (7x5) padded footprints, and generation assignment. Unsubmitted recording lists are closed and reset (discarded) before any collect/clearIdle/reset releases a resource they reference. Pending work is demonstrated on the private queue gated by a separate unsignalled fence released by the CPU, with bounded waits and guaranteed release on unwind; pending-data integrity is verified only by the post-drain GPU readback (the mapped upload heap is never CPU-read for this — its map has an empty read range), and buffer bytes are read back and compared after the drain. Prints `ADAPTER`, `RESULT` and `COUNTS` lines; exit nonzero on any failed check, unexpected HRESULT, timeout, removal, debug warning/error or lost message.
+**Integration and test results — GPT-6.3 Astra (Codex)**
 
-## Build (compile/link only)
+The standalone test uses the engine's `FrameArena` and `Resources`. It checks alignment, exact fits, failed allocation rollback, descriptor exhaustion, invalid states, stale generations and double retirement. It exercises a 7 × 5 texture with both tight and padded source rows. It also repopulates registry slot 3 after shrinking from four slots to two and growing back to four.
 
-From the checkout root in an x64 Native Tools prompt, outputs under `%TEMP%`:
+A queue wait holds real GPU work pending. The test retires a resource, verifies that its handle no longer resolves and checks that neither its slot nor the arena can be reused yet. After releasing the gate and draining, it checks reuse and compares the surviving buffer against the original 256 bytes. The buffer readback runs after its fence. The game probe separately compares the texture data.
 
-```powershell
-mkdir $env:TEMP\r5restest -Force
-cl /nologo /W4 /WX /DNOMINMAX /std:c++20 /EHsc tools\renderer_research\native12\resource_test.cpp /Fo$env:TEMP\r5restest\ /Fe$env:TEMP\r5restest\resource_test.exe /link d3d12.lib dxgi.lib dxguid.lib
-```
+## Reproduction
 
-## Run
-
-GPU runs are serialised under the T3 mutex (not done here). Hardware is default; `--warp` selects WARP:
+Use PowerShell 7 with the x64 Visual Studio developer environment. Build from the repository root outside the test lock.
 
 ```powershell
-& $env:TEMP\r5restest\resource_test.exe --hardware
+cl /nologo /W4 /WX /DNOMINMAX /std:c++20 /EHsc `
+  /Fo"$env:TEMP\resource_test.obj" /Fe"$env:TEMP\resource_test.exe" `
+  tools\renderer_research\native12\resource_test.cpp /link d3d12.lib dxgi.lib dxguid.lib
+if ($LASTEXITCODE) { throw 'Build failed' }
 ```
 
-## Limitations
+Acquire the T3 mutex separately for each run. The test is synchronous and creates no child processes.
 
-Compile/link verified only; no GPU execution was performed in this session. Validity of the asserted D3D12 behavior still needs a hardware run under the T3 mutex.
+```powershell
+foreach ($mode in '--hardware', '--warp') {
+    & "$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1" `
+        -Owner "OGSR native / resources $mode" -WaitSeconds 600 -Run {
+        if (Get-Process xrEngine,PresentMon*,resource_test,pipeline_test,lifetime_test,renderdoccmd,qrenderdoc,obs64,pixwin,WinPixGpuCapturer,benchmark*,vulkaninfo -ErrorAction SilentlyContinue) {
+            throw 'Renderer busy'
+        }
+        & "$env:TEMP\resource_test.exe" $mode
+        if ($LASTEXITCODE) { throw 'Resource test failed' }
+    }
+}
+```
+
+## Verified results
+
+[Both runs at cad8a7e53](../../../docs/renderer/N1_RESOURCES.md#memory-results) passed 59 checks after the failed control exposed command-list lifetime errors and default-buffer state warnings. The upload counter includes recording-only tests. The verified counter counts one submitted buffer readback. See the [evidence](../../../docs/renderer/evidence/2026-12-13-n1-memory.json) for separate engine counters.
