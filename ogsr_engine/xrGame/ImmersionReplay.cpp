@@ -7,6 +7,7 @@
 #include "Actor.h"
 #include "Inventory.h"
 #include "Level.h"
+#include "PHWorld.h"
 #include "Weapon.h"
 #include "xr_level_controller.h"
 #include "GamePersistent.h"
@@ -17,12 +18,16 @@
 
 #include <shellapi.h>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <locale>
+#include <string>
+#include <string_view>
+#include <vector>
 
 #pragma comment(lib, "shell32.lib")
 
@@ -105,6 +110,7 @@ struct Replay
     unsigned played{};   // non-flash frames started so far
     int playIndex{-1};   // index of the current frame among the non-flash frames, -1 for flash
     bool sim{};          // -immersion_sim: fixed simulation clock, frame-count settle and flash
+    bool reference{};    // -immersion_reference: the clock runs from the first frame at a constant base
     unsigned flashFrames{}; // sim only
     unsigned settleFrames{}; // sim only
     std::uint64_t readyTick{}; // sim only: clock tick when the level became playable
@@ -124,6 +130,9 @@ int g_route_capture = 0;
 // Opt-in fixed simulation clock (launch flag -immersion_sim). Process-wide, not per replay, so the
 // continuation after a replay ends stays monotonic for the rest of the process.
 bool g_sim_requested = false;
+std::atomic<bool> g_reference_refused{false}; // -immersion_reference was given but the launch is not valid
+CRandom g_camera_random;                      // reference mode: camera effects draw from their own stream
+bool g_camera_seeded = false;
 immersion_sim::Clock g_clock;      // dwTimeGlobal / fTimeGlobal / TimerAsync timeline
 immersion_sim::Clock g_continual;  // dwTimeContinual timeline
 std::uint32_t g_rawGlobal{};       // latest raw (real) dwTimeGlobal / dwTimeContinual seen in OnFrame
@@ -167,6 +176,31 @@ void Release(CActor& actor, const HeldAction& action)
         actor.IR_OnKeyboardPress(kSPRINT_TOGGLE);
 }
 
+// What the command line asked for, parsed once (the script engine and the scheduler ask before any replay is armed).
+const immersion_sim::Launch& LaunchFlags()
+{
+    static const immersion_sim::Launch launch = [] {
+        immersion_sim::Launch result;
+        int count{};
+        if (auto argv = CommandLineToArgvW(GetCommandLineW(), &count))
+        {
+            std::vector<std::string> storage;
+            for (int i = 1; i < count; ++i)
+            {
+                std::string narrow;
+                for (const wchar_t* c = argv[i]; *c; ++c)
+                    narrow += *c < 128 ? static_cast<char>(*c) : '?'; // the flags are ASCII
+                storage.push_back(std::move(narrow));
+            }
+            LocalFree(argv);
+            const std::vector<std::string_view> views(storage.begin(), storage.end());
+            result = immersion_sim::ParseLaunch(views);
+        }
+        return result;
+    }();
+    return launch;
+}
+
 void WriteDeviceClock(const immersion_sim::Sample& global, const immersion_sim::Sample& continual, float fTimeDelta)
 {
     Device.dwTimeGlobal = global.valueMs;
@@ -202,15 +236,45 @@ void ApplyContinued()
 
 void StartSimClock(const Replay& run)
 {
-    // Continuity: the fixed timeline starts at the value the engine shows now.
-    g_clock.Start(g_rawGlobal, run.script.fixedDt);
-    g_continual.Start(g_rawContinual, run.script.fixedDt);
-    g_lastGlobal = g_clock.Adjust(g_rawGlobal);
-    g_lastContinual = g_continual.Adjust(g_rawContinual);
+    if (run.reference)
+    {
+        // Reference: a constant base, so no wall time (not even the load time before the first frame) is in the timeline.
+        g_clock.StartAt(immersion_sim::ReferenceBaseMs, run.script.fixedDt);
+        g_continual.StartAt(immersion_sim::ReferenceBaseMs, run.script.fixedDt);
+        g_lastGlobal = immersion_sim::ReferenceBaseMs;
+        g_lastContinual = immersion_sim::ReferenceBaseMs;
+        g_camera_random.seed(immersion_sim::ReferenceCameraSeed);
+        g_camera_seeded = true;
+    }
+    else
+    {
+        // Continuity: the fixed timeline starts at the value the engine shows now.
+        g_clock.Start(g_rawGlobal, run.script.fixedDt);
+        g_continual.Start(g_rawContinual, run.script.fixedDt);
+        g_lastGlobal = g_clock.Adjust(g_rawGlobal);
+        g_lastContinual = g_continual.Adjust(g_rawContinual);
+    }
     Random.seed(immersion_sim::Seed); // this thread's generator only
     Log("immersion_sim: clock start base_ms=" + std::to_string(g_lastGlobal) + " dt=" + std::to_string(run.script.fixedDt) +
         " settle_frames=" + std::to_string(run.settleFrames) + " flash_frames=" + std::to_string(run.flashFrames) +
-        " seed=" + std::to_string(immersion_sim::Seed));
+        " seed=" + std::to_string(immersion_sim::Seed) + (run.reference ? " reference=1 dev_frame=" + std::to_string(Device.dwFrame) : ""));
+}
+
+// Reference mode, the first recorded frame: the same RNG streams and the same physics sub-step phase in every run,
+// whatever the frames before it drew or stepped. The actor and the level are left alone.
+void AlignReferenceStart()
+{
+    Random.seed(immersion_sim::Seed);
+    g_camera_random.seed(immersion_sim::ReferenceCameraSeed);
+    g_camera_seeded = true;
+    const bool physics = ph_world && ph_world->Exist();
+    if (physics)
+    {
+        ph_world->m_frame_time = 0.f;
+        ph_world->m_previous_frame_time = 0.f;
+    }
+    Log(std::string{"immersion_sim: reference start tick="} + std::to_string(g_clock.ticks()) + " dev_frame=" + std::to_string(Device.dwFrame) +
+        " ms=" + std::to_string(Device.dwTimeGlobal) + " rng_reseeded=1 physics_remainder_reset=" + (physics ? "1" : "0"));
 }
 
 void StopSimClock(const char* reason)
@@ -233,15 +297,25 @@ void DriveSimClock(const Replay& run, bool ready)
 {
     g_rawGlobal = Device.dwTimeGlobal;
     g_rawContinual = Device.dwTimeContinual;
-    const bool hold = Device.Paused() || !Device.b_is_Active;
+    // Reference: before a level exists the clock holds its value (a varying count of menu frames cannot move it).
+    const bool hold = Device.Paused() || !Device.b_is_Active || (run.reference && !g_pGameLevel);
     // A fixed clock that outlived its level (unload, actor gone, loading) must not tick through the load:
-    // stop it, the run restarts it when the level is playable again.
-    if (g_clock.Fixed() && !run.csv.is_open() && (!ready || Device.dwPrecacheFrame))
+    // stop it, the run restarts it when the level is playable again. The reference clock never stops before the
+    // run ends: it has no real-time phase to fall back to.
+    if (!run.reference && g_clock.Fixed() && !run.csv.is_open() && (!ready || Device.dwPrecacheFrame))
         StopSimClock("level_not_ready");
     if (!g_clock.Fixed())
     {
+        if (run.reference)
+        {
+            if (g_clock.mode() == immersion_sim::Clock::Mode::Continued)
+            {
+                ApplyContinued(); // the reference run is over: never restart the constant base
+                return;
+            }
+        }
         // Real clock until the level is playable: loading time never enters the fixed timeline.
-        if (!ready || hold || Device.dwPrecacheFrame)
+        else if (!ready || hold || Device.dwPrecacheFrame)
         {
             ApplyContinued();
             return;
@@ -289,11 +363,17 @@ void Finish()
     Log("immersion_replay: done frames=" + std::to_string(finished->frames) + " csv=" + Utf8(finished->outputPath));
 }
 
-void Arm(fs::path scriptPath, fs::path outputPath = {})
+void Arm(fs::path scriptPath, fs::path outputPath = {}, bool fromCommandLine = false)
 {
     if (replay)
     {
         Error("a replay is already armed or running");
+        return;
+    }
+    if (ReferenceActive() && !fromCommandLine)
+    {
+        // The reference clock is one timeline from the first frame to the end of the launch replay.
+        Error("-immersion_reference only runs the replay given by -immersion_replay on the command line");
         return;
     }
 
@@ -348,6 +428,13 @@ void Arm(fs::path scriptPath, fs::path outputPath = {})
             Error(Utf8(next->scriptPath) + ": -immersion_sim needs a positive fixed_dt in the script");
             return;
         }
+        if (ReferenceActive() && !immersion_sim::IsReferenceStep(next->script.fixedDt))
+        {
+            Error(Utf8(next->scriptPath) + ": -immersion_reference needs fixed_dt 0.01 in the script");
+            g_reference_refused = true;
+            return;
+        }
+        next->reference = ReferenceActive();
         next->sim = true;
         next->flashFrames = immersion_sim::FlashFramesFor(next->script.fixedDt);
         next->settleFrames = immersion_sim::SettleFrames(next->script.settleMs, next->script.fixedDt);
@@ -688,15 +775,40 @@ void ArmFromCommandLine()
         if (i + 1 == count || !*argv[i + 1] || *argv[i + 1] == L'-')
             Error("usage: -immersion_replay <file>");
         else
-            Arm(fs::path(argv[i + 1]));
+            Arm(fs::path(argv[i + 1]), {}, true);
         break;
     }
     LocalFree(argv);
     if (g_sim_requested)
         Log(std::string{"immersion_sim: requested (fixed simulation clock for replays with fixed_dt)"} +
             (replay ? "" : "; no replay armed from the command line"));
+    if (LaunchFlags().reference)
+    {
+        if (const char* problem = LaunchFlags().referenceProblem())
+        {
+            Error(problem);
+            g_reference_refused = true;
+        }
+        Log(std::string{"immersion_sim: reference "} + (ReferenceActive() && replay && replay->reference ? "armed" : "refused"));
+    }
 }
 } // namespace
+
+bool ReferenceActive() { return LaunchFlags().referenceReady() && !g_reference_refused.load(std::memory_order_relaxed); }
+
+CRandom& CameraRandom()
+{
+    if (!ReferenceActive())
+        return Random;
+    if (!g_camera_seeded)
+    {
+        g_camera_random.seed(immersion_sim::ReferenceCameraSeed);
+        g_camera_seeded = true;
+    }
+    return g_camera_random;
+}
+
+u32 ReferenceAlifeObjectBudget() { return immersion_sim::ReferenceAlifeObjectBudget; }
 
 void RegisterCommands()
 {
@@ -767,6 +879,8 @@ void OnFrame()
             replay.reset();
             return;
         }
+        if (run.reference)
+            AlignReferenceStart();
         if (run.benchReplay)
         {
             const PipBenchReplayInfo info{Utf8(run.scriptPath.stem()), Utf8(run.outputPath), run.script.fixedDt};
@@ -820,7 +934,8 @@ void OnLevelUnload(CLevel& level)
     else
     {
         PipBench_ReplayAbort("level_unload"); // armed but not started: drop the bench with the level
-        StopSimClock("level_unload"); // the load time must never enter the fixed timeline
+        if (!replay->reference)
+            StopSimClock("level_unload"); // the load time must never enter the fixed timeline
         replay->level = nullptr;
         replay->actor = nullptr;
     }

@@ -11,6 +11,8 @@
 #include "ai_space.h"
 #include "MainMenu.h"
 #include "object_factory.h"
+#include "../xrGame/ImmersionReplay.h"
+#include "../Include/immersion_sim_clock.h"
 #include <format>
 #include <tracy/TracyLua.hpp>
 
@@ -143,6 +145,24 @@ void CScriptEngine::init()
     m_reload_modules = true;
     process_file_if_exists(GlobalNamespace, false); //Компиляция _G.script
     m_reload_modules = save;
+
+    if (ImmersionReplay::ReferenceActive())
+    {
+        // -immersion_reference: _G.script just seeded math.random from os.time(); seed it from a constant instead and let
+        // os.time() (no arguments) follow the simulated clock, so later math.randomseed(os.time()) calls stay repeatable.
+        const auto chunk = std::format("do local orig_time = os.time; local base = {}; "
+                                       "os.time = function(t) if t ~= nil then return orig_time(t) end "
+                                       "return base + math.floor(device():time_global() / 1000) end; "
+                                       "math.randomseed({}) end",
+                                       immersion_sim::ReferenceOsTimeBase, immersion_sim::ReferenceLuaSeed);
+        if (luaL_dostring(LSVM, chunk.c_str()))
+        {
+            Msg("! immersion_sim: reference Lua seeding failed: %s", lua_tostring(LSVM, -1));
+            lua_pop(LSVM, 1);
+        }
+        else
+            Msg("immersion_sim: reference Lua math.random seed=%u, os.time() follows the simulated clock", immersion_sim::ReferenceLuaSeed);
+    }
 
     m_stack_level = lua_gettop(LSVM); //?
 

@@ -4,6 +4,7 @@
 
 #include "stdafx.h"
 #include "EffectorShot.h"
+#include "ImmersionReplay.h"
 
 //-----------------------------------------------------------------------------
 // Weapon shot effector
@@ -40,13 +41,13 @@ void CWeaponShotEffector::Shot(float angle)
 {
     float OldAngleVert = fAngleVert, OldAngleHorz = fAngleHorz;
 
-    fAngleVert += (angle * fAngleVertFrac + ::Random.randF(-1, 1) * angle * (1 - fAngleVertFrac));
+    fAngleVert += (angle * fAngleVertFrac + ImmersionReplay::CameraRandom().randF(-1, 1) * angle * (1 - fAngleVertFrac));
     //	VERIFY(!fis_zero(fAngleVertMax));
     clamp(fAngleVert, -fAngleVertMax, fAngleVertMax);
     if (fis_zero(fAngleVert - fAngleVertMax))
-        fAngleVert *= ::Random.randF(0.9f, 1.1f);
+        fAngleVert *= ImmersionReplay::CameraRandom().randF(0.9f, 1.1f);
 
-    fAngleHorz = fAngleHorz + (fAngleVert / fAngleVertMax) * ::Random.randF(-1, 1) * fAngleHorzStep;
+    fAngleHorz = fAngleHorz + (fAngleVert / fAngleVertMax) * ImmersionReplay::CameraRandom().randF(-1, 1) * fAngleHorzStep;
     //	VERIFY(_valid(fAngleHorz));
 
     clamp(fAngleHorz, -fAngleHorzMax, fAngleHorzMax);

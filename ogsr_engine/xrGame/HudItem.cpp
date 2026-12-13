@@ -5,6 +5,7 @@
 
 #include "stdafx.h"
 #include "HudItem.h"
+#include "ImmersionReplay.h"
 #include "player_hud.h"
 #include "../xr_3da/gamemtllib.h"
 #include <array>
@@ -1357,7 +1358,7 @@ void CHudItem::CWeaponBobbing::Update(Fmatrix& m, Fmatrix& m2)
 
         // mmccxvii: Тряска рук при воздействии контролера
         if (ControllerCondition)
-            _sinA *= ::Random.randF(-1.0f, 1.0f);
+            _sinA *= ImmersionReplay::CameraRandom().randF(-1.0f, 1.0f);
 
         float _cosA = _cos(ST) * A * fReminderFactor;
 

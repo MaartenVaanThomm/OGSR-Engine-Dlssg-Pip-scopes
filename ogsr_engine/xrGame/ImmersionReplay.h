@@ -1,6 +1,7 @@
 #pragma once
 
 class CLevel;
+class CRandom;
 
 // Implemented on the game thread. fixed_dt fixes the replay clock and the ImmersionMotion
 // integration step at the existing hook sites. Game physics, AI, animation, input settings
@@ -23,7 +24,14 @@ class CLevel;
 // the PiP bench and DLSS keep measuring real frame time. The clock is paused with the game, never
 // runs during loading, and continues monotonically from its last value after the run. Details and
 // residual nondeterminism: immersion_sim_clock.h and the launch contract in the commit message.
-// Without the flag nothing changes.
+// Reference mode: launch flag "-immersion_reference" on top of -immersion_sim and -immersion_replay, with a
+// script whose fixed_dt is 0.01 (anything else refuses the launch, visibly). It is what an A/A reference pair
+// needs beyond -immersion_sim: the fixed clock runs from the first frame (not from the first playable frame)
+// at a constant base, so the pre-roll frames, game time, weather and the net-event latency no longer follow
+// wall time; the ALife level update and the scheduler stop slicing by wall time; the game script VM, os.time
+// and the camera effects draw from fixed seeds; the physics sub-step remainder and the RNG streams are aligned
+// at the first recorded frame. The replay must be the one named by -immersion_replay.
+// Without the flags nothing changes.
 namespace ImmersionReplay
 {
 enum class Channel { CamRoll, CamPitch, CamY, CamSurge, CamLat, WpnYaw, WpnPitch, WpnRoll, WpnX, WpnY, WpnZ, Count };
@@ -34,6 +42,14 @@ void OnLevelUnload(CLevel& level);
 bool FlashFrame();
 // True while the -immersion_sim fixed clock drives the device time.
 bool SimClockActive();
+// True when the launch asked for -immersion_reference and it was not refused. Valid from the first
+// call, before any replay is armed, and callable from any thread.
+bool ReferenceActive();
+// Generator for camera effects (zoom sway, shot kick, psy shake): the main-thread ::Random unless
+// ReferenceActive(), then a dedicated fixed-seed stream that the rest of the game cannot disturb.
+CRandom& CameraRandom();
+// Objects one ALife level-registry pass may update per call in reference mode (replaces its wall-time budget).
+u32 ReferenceAlifeObjectBudget();
 void OnPresentedFrame();
 
 // True while the leading cmd lines run (the only place "pip_bench replay" is accepted).

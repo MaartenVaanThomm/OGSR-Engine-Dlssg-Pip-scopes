@@ -7,6 +7,7 @@
 
 #include "Actor.h"
 #include "ActorEffector.h"
+#include "ImmersionReplay.h"
 
 constexpr const char* EFFECTOR_ZOOM_SECTION = "zoom_inertion_effector";
 
@@ -99,8 +100,8 @@ void CEffectorZoomInertion::CalcNextPoint()
     //	m_fEpsilon = 2*m_fFloatSpeed;
 
     float half_disp_radius = m_fDispRadius / 2.f;
-    m_vTargetPoint.x = ::Random.randF(-half_disp_radius, half_disp_radius);
-    m_vTargetPoint.y = ::Random.randF(-half_disp_radius, half_disp_radius);
+    m_vTargetPoint.x = ImmersionReplay::CameraRandom().randF(-half_disp_radius, half_disp_radius);
+    m_vTargetPoint.y = ImmersionReplay::CameraRandom().randF(-half_disp_radius, half_disp_radius);
 
     m_vTargetVel.sub(m_vTargetPoint, m_vLastPoint);
 };
