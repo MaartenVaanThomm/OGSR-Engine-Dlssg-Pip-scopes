@@ -15,9 +15,10 @@ on:
 
 permissions: {}
 
+# Not named RCLONE_*: rclone reads every RCLONE_<FLAG> variable as a flag (RCLONE_VERSION = --version).
 env:
-  RCLONE_VERSION: v1.76.1
-  RCLONE_SHA256: 76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31
+  RCLONE_RELEASE: v1.76.1
+  RCLONE_ZIP_SHA256: 76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31
   DRIVE_ROOT: OGSR-PR-builds
   COMMENT_MARKER: "<!-- pr-build-drive -->"
 
@@ -92,11 +93,11 @@ jobs:
       run: |
         set -euo pipefail
         cd "$RUNNER_TEMP"
-        zip="rclone-$RCLONE_VERSION-linux-amd64.zip"
-        curl -fsSLO "https://downloads.rclone.org/$RCLONE_VERSION/$zip"
-        echo "$RCLONE_SHA256  $zip" | sha256sum -c -
+        zip="rclone-$RCLONE_RELEASE-linux-amd64.zip"
+        curl -fsSLO "https://downloads.rclone.org/$RCLONE_RELEASE/$zip"
+        echo "$RCLONE_ZIP_SHA256  $zip" | sha256sum -c -
         unzip -q "$zip"
-        mkdir -p bin && mv "rclone-$RCLONE_VERSION-linux-amd64/rclone" bin/
+        mkdir -p bin && mv "rclone-$RCLONE_RELEASE-linux-amd64/rclone" bin/
         echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
     - name: Upload to Google Drive
@@ -153,11 +154,11 @@ jobs:
       run: |
         set -euo pipefail
         cd "$RUNNER_TEMP"
-        zip="rclone-$RCLONE_VERSION-linux-amd64.zip"
-        curl -fsSLO "https://downloads.rclone.org/$RCLONE_VERSION/$zip"
-        echo "$RCLONE_SHA256  $zip" | sha256sum -c -
+        zip="rclone-$RCLONE_RELEASE-linux-amd64.zip"
+        curl -fsSLO "https://downloads.rclone.org/$RCLONE_RELEASE/$zip"
+        echo "$RCLONE_ZIP_SHA256  $zip" | sha256sum -c -
         unzip -q "$zip"
-        mkdir -p bin && mv "rclone-$RCLONE_VERSION-linux-amd64/rclone" bin/
+        mkdir -p bin && mv "rclone-$RCLONE_RELEASE-linux-amd64/rclone" bin/
         echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
     - name: Delete the PR folder
