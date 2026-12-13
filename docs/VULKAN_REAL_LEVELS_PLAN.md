@@ -4,7 +4,9 @@
 
 [Cordon dashboard](https://murzinio.github.io/ogsr-vulkan-research/#native) · [Native checklist](VULKAN_NATIVE_PROGRESS.md) · [Research dashboard](https://murzinio.github.io/ogsr-vulkan-research/#research)
 
-Proposed follow-up to the [handoff](VULKAN_HANDOFF.md) at `3508937b6`. The [Phase 5 decision](renderer/vulkan/AUDIT.md) stands for Windows production and performance. This plan asks a different question. Can the normal game load a save, simulate the world and render it through Vulkan across level changes?
+[Start here](VULKAN_NATIVE_HANDOFF.md) · [Native checkpoints](VULKAN_NATIVE_CHECKPOINT.md) · [Agent prompt](VULKAN_NATIVE_PROMPT.md)
+
+**Start condition — reviewed DX12 N3.** Resume from the latest native checkpoint. This is the delivery plan for `vulkan-native`. The [previous handoff](VULKAN_HANDOFF.md) at `3508937b6` and [Phase 5 decision](renderer/vulkan/AUDIT.md) remain the research record. Cordon delivery establishes whether the game works on Vulkan. Any performance or release decision requires separate evidence.
 
 ## What counts as success
 
@@ -16,16 +18,61 @@ Proposed follow-up to the [handoff](VULKAN_HANDOFF.md) at `3508937b6`. The [Phas
 
 Start with a separately named, single-view profile at native resolution, with temporal AA, PiP, vendor upscaling and frame generation disabled. Record an R4 control under those same settings. Keep the original [scoped Escape workload](renderer/vulkan/SCENE.md) unchanged for later parity checks. R4 stays the default.
 
-## Delivery checkpoints
+## DX12 reuse and start condition
 
-| Phase | Evidence |
-| --- | --- |
-| N0 | Repeated R4 runs on a stationary view, a walk, a doorway, turns and PiP transitions. Record the camera, poses and settings. Freeze tolerances before comparing Vulkan. |
-| N1–N2 | Game data decodes independently of D3D. Vulkan starts the game and displays loading UI. |
-| N3–N5 | Live geometry, textured landmarks and a walkable single-view preview. |
-| N6–N7 | Actors, interaction, HUD, save and reload, lighting and effects. |
-| N8 | Playable Cordon with all required rendering on Vulkan. |
-| N9–N10 | Second map and performance evidence, counted separately. |
+While DX12 is working through N3, leave Vulkan implementation paused unless the owner explicitly changes the sequence. Check the [DX12 checkpoint](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/dx12-native-level/docs/DX12_NATIVE_CHECKPOINT.md) on the pushed branch. Look for an accepted N3 phase review and a tested revision with live actor movement, ordered geometry and a sector crossing. A tracker count alone cannot show this. If the evidence is missing, report the exact dependency and stop. No background polling is required.
+
+Once ready, pin the reviewed DX12 SHA. Compare it with the original DX12 native base `20bf821d9` and the current Vulkan branch. Follow the [shared engine agreement](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/dx12-native-level/docs/DX12_NATIVE_PLAN.md#shared-engine-work). Inspect the prerequisites and tests of each candidate. Start with N0 fixtures and tools, then take scene code when its Vulkan phase starts. Prefer isolated commits with `git cherry-pick -x` on a clean Vulkan checkout. For mixed commits, port only the portable changes and record the source SHA, adaptations and author credits. Preserve existing commit trailers. Leave the DX12 checkout untouched.
+
+| Vulkan phase | Candidate DX12 work | Evidence required here |
+| --- | --- | --- |
+| N0 · R4 reference | N0 input hashes, clock, replay, portal fixture, route and attachment validators | Match the private install and reproduce the controls on this branch. Explain any drift before freezing tolerances. |
+| N1 · Level data | N2 CPU geometry, visual identities, material records, LODs and loader tests | Decode packed assets without a graphics device. Reconcile ranges and hierarchy and exercise corrupt inputs. |
+| N2 · Native startup | N1 service inventory and renderer selection boundaries | Own the HWND, loading UI, uploads, descriptors and retirement through Vulkan. Exercise failure and default R4 startup. |
+| N3 · Live geometry | N2–N3 CPU traversal and ordered per-view records | Compare IDs and depth across portal 39 using the live actor. Catch missing and mis-transformed draws. |
+| N4 · Materials and sky | N4 decoded DDS data and material metadata as available | Validate Vulkan formats, reflected SPIR-V bindings, terrain layers, foliage, cutouts, sky and fog. |
+| N5 · Walkable preview | Route and lifetime checks | Walk outdoors and indoors with collision. Survive reload, resize, minimize and restore. Publish remaining gaps. |
+| N6 · Actors and HUD | CPU poses, object generations, animation, interaction and UI data | Draw actors, first-person geometry and menus. Check interaction, spawn, despawn and a new save slot. |
+| N7 · Lighting and effects | Pass descriptions, caster lists and comparison tools | Check Vulkan attachments and independent shadow casters, transparency, particles and weather. |
+| N8 · First native level | Camera history rules and end-to-end route | Play Cordon with PiP and the full agreed profile. Verify live Vulkan ownership through shutdown and separate R4 recovery. |
+| N9 · Second level | Shared test harness only | Complete three return trips on a contrasting map and account for retained resources. |
+| N10 · Performance review | Matched timing tools and equivalent controls | Compare real gameplay and record remaining risks, uncertainty and rollout recommendation. |
+
+The two trackers number N1 and N2 differently. Match work by behavior. Keep the CPU record explicit about frame, view, pass, object generation, mesh and material IDs, index range, base vertex, LOD, transforms and order. The backend owns handles, descriptor layouts, shader compilation, barriers, queues and presentation. Exclude D3D11On12, DXGI presentation and D3D12-specific allocator or binding code. No blanket branch merge. A shared test passing on DX12 earns no Vulkan credit.
+
+## Operating rules
+
+### T3 test mutex
+
+The coordinator, workers and reviewers must read `$HOME/.t3/projects/t3-setup/test-lock/README.md` before testing. Use PowerShell 7 and the shared wrapper for **every** game, GPU, WARP, benchmark and window-focus test. Give each separate launch its own acquisition. The following is a template for a synchronous native executable that has no lock of its own. Set `$runner` and `$runnerArgs` for the actual test and extend the process guard for its tools.
+
+```powershell
+$mutex = "$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1"
+& $mutex -Owner 'OGSR Vulkan / N0 Cordon control' -WaitSeconds 600 -Run {
+    $names = 'xrEngine*','nativevk_*','visibility_vk','vkwsi_test','frozen11','frozen12','PresentMon','RenderDocCmd'
+    if (Get-Process -Name $names -ErrorAction SilentlyContinue) { throw 'Existing game or capture process' }
+    # The runner owns staging, waits for children and restores files in finally, including on failure.
+    & $runner @runnerArgs
+    if ($LASTEXITCODE -ne 0) { throw "Runner failed ($LASTEXITCODE)" }
+}
+```
+
+Only the `-Run` block grants ownership. Check for active processes inside it. Respect a manual reservation or timeout. Never bypass or nest the lock. The [interactive yard](../tools/vulkan_research/Start-VulkanYard.ps1#L11) and [diagnostic yard](../tools/vulkan_research/run_yard.ps1#L19) already acquire it. Run them directly. Check launcher exit codes, wait for the game, GPU jobs and capture processes, then finish cleanup before returning. Release immediately between runs. Keep builds, CPU tests, input preparation, analysis, readiness waits, retry delays, reviews and reporting outside. Never use an unfiltered GPU test suite as a CPU check.
+
+### Milestones and phase reviews
+
+A **major phase** is one of N0 through N10. A **minor milestone** is one of the four checkboxes in that phase, numbered in checklist order (for example N2.3). N0–N8 deliver Cordon. N9–N10 are separate follow-ups. Apply the same rules to every phase undertaken.
+
+1. **Every milestone, including the fourth.** Verify the result and negative controls. Append a [native checkpoint](VULKAN_NATIVE_CHECKPOINT.md), update the checklist, and [commit, push and verify](#updating-the-tracker) the changes and evidence. Continue without asking for compaction. After the fourth milestone mark the phase as awaiting review and proceed directly to review. A failed check stays open.
+2. **Every major phase, starting with N0.** Request a fresh independent T3 review by **Gemini 4 Neon Medium** (`gemini-4-neon`, `thought_level=medium`). Follow the machine routing and availability instructions. Supply the phase criteria, base and tested SHAs, integrated diff, commands, evidence, negative controls, exclusions and known issues. Ask Neon to challenge completeness, regressions, API independence, test validity and any overclaim. Require findings with severity and supporting evidence. Review the phase as a whole. Individual milestones need no separate Neon review.
+3. **Resolve findings.** Reopen unsupported checks, fix blockers, rerun affected tests, commit and push corrections and request a fresh Neon Medium recheck. Record findings, dispositions, residual limits and the final reviewed SHA. If Neon is unavailable or limited, checkpoint the blocker, keep the phase open and ask the owner before changing models. Never substitute a self-review.
+4. **After acceptance.** Append a separate phase checkpoint with the review verdict and precise restart instructions. Update the tracker, commit, push and verify again. Summarize completed work, revisions, checks, decisions, risks and next step in the thread. Explicitly ask the owner to compact and **pause**. Resume from the saved checkpoint after compaction. Never begin the next major phase in the same context.
+
+### N0 reference procedure
+
+Use the reviewed DX12 inputs as candidates. Match content, save, shader, build, driver and adapter hashes. Record cache state, overlays, weather, simulation clock and actual camera poses. Keep the reduced preview and full delivery profiles distinct. Start the full comparison with the DX12 fixed-resolution TAA profile if it still matches the agreed scope. Preserve the older DLAA research control separately.
+
+Repeat the R4 route for both profiles. Require actual actor and camera movement through the opening, sector identity, stationary and turn samples, and PiP transitions on the full profile. Compare per-view draw order, selected LODs, caster identities, colour, depth, motion and history. Test the invalid-sector control. Reject drifting pairs before deriving image thresholds. Freeze tolerances on repeatable R4 evidence and keep an unseen run for validation. Publish compact metrics and digests only.
 
 ## First implementation sequence
 
@@ -69,13 +116,13 @@ Extend per-slot storage to dynamic geometry and pose data. Retire shared assets 
 2. Restore PiP with independent previous matrices and history images. Test two consecutive moving frames, zoom transitions and a poisoned producer. Resolve the [lens coverage](renderer/vulkan/LINKED.md) and [lighting differences](renderer/vulkan/PHASE_3.md) before claiming parity. Verify the original profile separately when its AA path is available.
 3. Check actual application switching, FIFO restore stalls, second-adapter behavior and long sessions. Measure matched gameplay only after workload parity. Defer GPU-driven submission and frame generation until the direct path is stable and profiling identifies a reason to change it.
 
-Use the [handoff's isolation and lock rules](VULKAN_HANDOFF.md#verify-the-handoff) for every game, GPU and focus run. Preserve private inputs and recorded builds. Track these milestones separately from the closed research checklist. Re-estimate after the first two steps using the actual visual census and startup dependencies.
+Use the [handoff's isolation and lock rules](VULKAN_HANDOFF.md#verify-the-handoff) for every game, GPU and focus run. Preserve private inputs and recorded builds. Track these milestones separately from the closed research checklist. Re-estimate after N0, N2 and N5 using measured integration effort, reachable shader permutations, remaining passes and test throughput. Keep implementation estimates separate from the historical production estimate.
 
 ## Updating the tracker
 
 The [native checklist](VULKAN_NATIVE_PROGRESS.md) on the engine's `vulkan-native` branch drives the [Cordon view](https://murzinio.github.io/ogsr-vulkan-research/#native). Update the date, next task and validation summary with each milestone. Link evidence for each completed check and record the tested build. Keep the archived research checklist pinned to `3508937b6`.
 
 1. Run `python -B docs/renderer/progress.py --vulkan` and `python -B docs/renderer/vulkan/publish.py` from the repository root.
-2. Commit the checklist, chart and evidence together. Push `vulkan-native` to the same engine remote as `vulkan-research` (here, `origin`).
+2. Run `git diff --cached --check` on the intended changes. Commit the implementation, tests, checkpoint, checklist, charts and evidence for the milestone. Include the actual writing model in the commit trailer. Push with `git push origin vulkan-native`. Confirm that `git rev-parse HEAD` matches `git ls-remote origin refs/heads/vulkan-native`. Preserve unrelated edits and never force-push.
 3. From that clean revision, run `python -B docs/renderer/vulkan/publish.py --publish`. This updates only the existing Vulkan site's main page.
 4. After Pages deploys, run `python -B docs/renderer/vulkan/publish.py --verify`. It compares the complete live page and checks the DX12 site read-only.
