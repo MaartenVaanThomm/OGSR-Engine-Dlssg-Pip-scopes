@@ -87,7 +87,7 @@ public:
             return;
         }
         if (!api->create || !api->resize || !api->begin || !api->texture || !api->release || !api->draw || !api->end
-            || !api->destroy || !api->controls)
+            || !api->destroy || !api->controls || !api->uploadWorld || !api->worldFrame || !api->unloadWorld)
         {
             Fail("incomplete module API");
             return;

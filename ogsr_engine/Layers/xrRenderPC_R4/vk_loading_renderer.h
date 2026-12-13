@@ -3,6 +3,7 @@
 #pragma once
 #include "../../Include/vk_game_api.h"
 #include "vk_loading_services.h"
+#include "vk_world.h"
 
 IRenderDeviceRender* CreateVkDeviceRender();
 void DestroyVkDeviceRender(IRenderDeviceRender*);
@@ -53,6 +54,7 @@ class VkLoadingRenderer final : public IRender_interface
     void destroy() override { VkReleaseUi(); }
     void reset_begin() override {}
     void reset_end() override {}
+    VkLevelWorld world;
     void level_Load(IReader* stream) override
     {
         if (!stream || !stream->length() || !g_pGameLevel || !vk_game::api || vk_game::frameOpen || vk_game::reachedLevel)
@@ -61,9 +63,14 @@ class VkLoadingRenderer final : public IRender_interface
             return;
         }
         Msg("R5VK level_Load level=%s bytes=%u frame=%u", g_pGameLevel->name().c_str(), stream->length(), Device.dwFrame);
+        if (vk_startup::options.world && !world.load(*stream, g_pGameLevel->name().c_str()))
+        {
+            vk_game::failed = true;
+            return;
+        }
         vk_game::reachedLevel = true;
     }
-    void level_Unload() override {}
+    void level_Unload() override { world.unload(); }
     HRESULT shader_compile(LPCSTR, const DWORD*, UINT, LPCSTR, LPCSTR, DWORD, void*&) override
     {
         unsupported(__FUNCTION__);

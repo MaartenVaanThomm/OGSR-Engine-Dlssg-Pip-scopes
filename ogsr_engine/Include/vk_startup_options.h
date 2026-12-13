@@ -13,6 +13,7 @@ struct Options
     const char* error = nullptr;
     bool validation = false;
     bool controls = false;
+    bool world = false;
     bool startupOnly = false;
 };
 
@@ -40,6 +41,8 @@ inline Options Select(const wchar_t* const* args, int count)
             probeDump = true;
         else if (arg == L"-vk_validation")
             result.validation = true;
+        else if (arg == L"-vk_world")
+            result.world = true;
         else if (arg == L"-vk_controls")
             result.controls = true;
         else if (arg == L"-vk_startup_only")
@@ -52,7 +55,9 @@ inline Options Select(const wchar_t* const* args, int count)
             otherRenderer = true;
     }
 
-    if ((game || yard || probe || probeDump) && otherRenderer)
+    if (result.world && (!game || !autoStart || result.startupOnly || yard || probe || probeDump))
+        result.error = "world diagnostic requires a Vulkan game save";
+    else if ((game || yard || probe || probeDump) && otherRenderer)
         result.error = "conflicting renderer selections";
     else if ((probe || probeDump) && (game || yard || autoStart || result.startupOnly || result.controls))
         result.error = "level probe cannot be combined with renderer or game startup";

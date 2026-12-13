@@ -60,3 +60,12 @@ TEST(VkStartup, ProbeRemainsHeadlessAndRejectsMixedStartup)
     CHECK(Select({L"-vk_level_probe", L"escape", L"-r5_yard"}).mode == Mode::invalid);
     CHECK(Select({L"-vk_level_probe", L"escape", L"-start", L"server(escape)"}).mode == Mode::invalid);
 }
+
+TEST(VkStartup, WorldDiagnosticRequiresVulkanLevel)
+{
+    CHECK(!Select({L"-renderer_r5_vk", L"-load", L"test"}).world);
+    CHECK(Select({L"-renderer_r5_vk", L"-load", L"test", L"-vk_world"}).world);
+    CHECK(Select({L"-load", L"test", L"-vk_world"}).mode == Mode::invalid);
+    CHECK(Select({L"-renderer_r5_vk", L"-vk_world", L"-vk_startup_only"}).mode == Mode::invalid);
+    CHECK(Select({L"-renderer_r5_vk", L"-vk_world", L"-r5_yard"}).mode == Mode::invalid);
+}

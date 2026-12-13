@@ -1,5 +1,6 @@
 // GPT-6.2 Sol (Codex), December 2026.
 #include "ui.h"
+#include "world.h"
 
 #include "vkwsi.h"
 #include "vkwsi_context.h"
@@ -16,6 +17,8 @@ struct Renderer
     vk_game::Log log;
     vkwsi::Context context;
     std::unique_ptr<gamevk::Ui> ui;
+    std::unique_ptr<gamevk::World> world;
+    uint32_t lastGeneration = 0;
     vkwsi::Presenter presenter;
     vkwsi::Frame frame{};
     uint64_t reportedPresents = 0;
@@ -117,6 +120,8 @@ struct Renderer
         const VkResult idle = vkDeviceWaitIdle(context.device);
         if (idle != VK_SUCCESS && log) log("! R5VK game vkDeviceWaitIdle during teardown returned %d", static_cast<int>(idle));
         presenter.destroy();
+        if (world) fail("unreleased world at shutdown");
+        world.reset();
         const bool resourcesClean = ui->shutdown();
         ui.reset();
         context.destroy();
@@ -230,8 +235,54 @@ bool __cdecl controls() noexcept
     return call<bool>([](Renderer& state) { return !state.failed && !state.open && state.ui->controls(); });
 }
 
+// N3 live geometry callbacks. GPT-6.3 Astra (Codex).
+bool __cdecl uploadWorld(const vk_game::WorldBuffers* src) noexcept
+{
+    return call<bool>([&](Renderer& state) {
+        if (state.failed || state.open || state.world || !src || src->generation <= state.lastGeneration)
+            return state.fail("invalid world upload generation or state");
+        state.world = std::make_unique<gamevk::World>(state.context.physical, state.context.device, state.log, *src);
+        state.lastGeneration = src->generation;
+        return true;
+    });
+}
+
+bool __cdecl worldFrame(uint32_t generation, const float* vp, const level_view::Draw* draws, uint32_t count) noexcept
+{
+    return call<bool>([&](Renderer& state) {
+        if (state.failed || state.open || !state.world || state.world->generation() != generation)
+            return state.fail("invalid world frame generation or state");
+        vkwsi::Frame frame{};
+        const auto acquired = state.presenter.beginFrame(frame);
+        if (acquired.status != vkwsi::Status::Ok && acquired.status != vkwsi::Status::Suboptimal)
+            return state.fail("world diagnostic could not acquire");
+        state.open = true;
+        state.world->record(frame, vp, draws, count);
+        const auto result = state.presenter.endFrame(frame);
+        state.open = false;
+        if (result.status != vkwsi::Status::Ok && result.status != vkwsi::Status::Suboptimal)
+            return state.fail("world diagnostic did not present");
+        state.world->submitted(frame);
+        if (state.log) state.log("R5VK world presented generation=%u serial=%llu", generation, frame.serial);
+        return true;
+    });
+}
+
+bool __cdecl unloadWorld(uint32_t generation) noexcept
+{
+    return call<bool>([&](Renderer& state) {
+        if (!state.world || state.world->generation() != generation)
+            return state.fail("invalid world unload generation");
+        if (vkDeviceWaitIdle(state.context.device) != VK_SUCCESS)
+            return state.fail("world retirement failed");
+        state.world.reset();
+        if (state.log) state.log("R5VK world unloaded generation=%u", generation);
+        return true;
+    });
+}
+
 constexpr vk_game::Api gameApi{vk_game::version, sizeof(vk_game::Api), create, resize, begin, texture, release, draw,
-    end, destroy, controls};
+    end, destroy, controls, uploadWorld, worldFrame, unloadWorld};
 }
 
 extern "C" __declspec(dllexport) const vk_game::Api* __cdecl GetVkGameApi() noexcept

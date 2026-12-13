@@ -16,7 +16,13 @@ add_custom_command(OUTPUT "${game_spv}"
             --glslc "${game_glslc}" --validate "${game_spirv_val}" --reflect "${game_spirv_cross}"
             --vertex "${game_root}/ui.vert" --fragment "${game_root}/ui.frag" --out "${game_spv}"
     DEPENDS "${game_root}/ui_shaders.py" "${game_root}/ui.vert" "${game_root}/ui.frag" VERBATIM)
-add_library(renderer_r5_vk SHARED yard.cpp draw.cpp "${spv}" "${game_root}/game.cpp" "${game_root}/ui.cpp" "${game_spv}")
+set(world_spv "${CMAKE_CURRENT_BINARY_DIR}/game_world_spv.h")
+add_custom_command(OUTPUT "${world_spv}"
+    COMMAND "${Python3_EXECUTABLE}" -B "${game_root}/ui_shaders.py" --world
+            --glslc "${game_glslc}" --validate "${game_spirv_val}" --reflect "${game_spirv_cross}"
+            --vertex "${game_root}/world.vert" --fragment "${game_root}/world.frag" --out "${world_spv}"
+    DEPENDS "${game_root}/ui_shaders.py" "${game_root}/world.vert" "${game_root}/world.frag" VERBATIM)
+add_library(renderer_r5_vk SHARED "${game_root}/world.cpp" "${world_spv}" yard.cpp draw.cpp "${spv}" "${game_root}/game.cpp" "${game_root}/ui.cpp" "${game_spv}")
 target_include_directories(renderer_r5_vk PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${yard_root}" "${engine_include}")
 target_link_libraries(renderer_r5_vk PRIVATE vkwsi vkwsi_context)
 target_compile_features(renderer_r5_vk PRIVATE cxx_std_20)
