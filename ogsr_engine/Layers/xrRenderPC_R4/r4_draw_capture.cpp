@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "r4_draw_capture.h"
+#include "r4_rigid_issue.h"
 #include "r4_freeze_bridge.h"
 #include "r4_snapshot.h"
 #include "r4_casters.h"
@@ -24,6 +25,11 @@ namespace r4level { bool active; }
 #include "r4.h" // RImplementation: visuals chunk and buffer containers (observer only)
 #include "r4_live_issue.h" // independent -level_live_control observer core
 #include "../../Include/level_surface.h" // M2 surface mode readiness
+#include "../../Include/level_object_lifetime.h" // N6 M1 G: gameplay object lifetime
+#include "../../Include/level_rigid.h" // N6 M1 B: shared rigid stream + modelHash
+#include "../xrRender/FBasicVisual.h" // N6 M1 G: dxRender_Visual::getDebugName
+#include "../xrRender/SkeletonX.h" // N6 M1 G: CSkeletonX rigid accessors
+#include "../../xr_3da/xr_object.h" // N6 M1 G: CObject::ID via render-layer smart_cast
 
 // Independent -level_live_control observer glue (N3 control worker). Parses the
 // exact switches, maps visual pointers to stable visual chunk indices from
@@ -787,6 +793,280 @@ void treePostRender(unsigned contextId, const void* visual, unsigned type, unsig
 }
 bool treeIssueActive() { return liveObs.treeObserving(); }
 }
+
+// N6 M1 G: independent R4 control observer. D brackets each control view with
+// begin/end and each pass0 item.pVisual->Render with leaf/endLeaf; this TU
+// taps CBackend for the actual indexed range, world matrix, and submission
+// confirmation. Identity (object id, lifetime, model hash, child, bone) is
+// resolved independently from the leaf object/visual, never inferred from the
+// producer. Guarded by the exact -level_rigid switch; every other mode is a
+// silent no-op. G: Muse Spark 1.3.
+namespace r4rigid {
+namespace {
+// FNV-1a/64 over the ordered per-call LE uint32 key words (G-owned issue
+// hash; the per-word LE byte order matches the frozen receipt conventions).
+constexpr std::uint64_t fnvOffset = 14695981039346656037ULL;
+constexpr std::uint64_t fnvPrime = 1099511628211ULL;
+
+void fnvWord(std::uint64_t& h, std::uint32_t w)
+{
+    for (int i = 0; i < 4; ++i)
+    {
+        h ^= static_cast<std::uint64_t>((w >> (i * 8)) & 0xffu);
+        h *= fnvPrime;
+    }
+}
+
+bool gateParsed = false;
+bool gateOn = false;
+
+bool rigidGate()
+{
+    if (gateParsed)
+        return gateOn;
+    gateParsed = true;
+    int argc = 0;
+    if (auto* argv = CommandLineToArgvW(GetCommandLineW(), &argc))
+    {
+        for (int i = 1; i < argc; ++i)
+            if (std::wcscmp(argv[i], L"-level_rigid") == 0)
+            {
+                gateOn = true;
+                break;
+            }
+        LocalFree(argv);
+    }
+    return gateOn;
+}
+
+bool session = false;
+bool failed = false;
+const char* failWhy = nullptr;
+std::uint32_t frame = 0;
+bool pip = false;
+unsigned selected = 0;
+std::uint64_t acc = fnvOffset;
+
+bool leafOpen = false;
+bool leafIgnored = false;
+bool leafPending = false;
+const CObject* leafObject = nullptr;
+dxRender_Visual* leafVisual = nullptr;
+const CSkeletonX* leafSkeleton = nullptr;
+unsigned indexedN = 0;
+unsigned submittedN = 0;
+
+struct Call
+{
+    unsigned baseV = 0, startI = 0, indexCount = 0, countV = 0, inst = 0;
+    float world[16] = {};
+};
+Call call;
+
+void fail(const char* why)
+{
+    if (!failed)
+    {
+        failed = true;
+        failWhy = why;
+    }
+}
+} // namespace
+
+void begin(std::uint32_t dev, bool p)
+{
+    if (!rigidGate())
+        return;
+    if (session)
+    {
+        // Previous view never ended: close it out exactly like end() so its
+        // row is still reported, then start fresh.
+        if (leafOpen)
+        {
+            leafOpen = false;
+            fail("leaf_open");
+        }
+        end();
+    }
+    session = true;
+    failed = false;
+    failWhy = nullptr;
+    frame = dev;
+    pip = p;
+    selected = 0;
+    acc = fnvOffset;
+    leafOpen = leafIgnored = leafPending = false;
+    leafObject = nullptr;
+    leafVisual = nullptr;
+    leafSkeleton = nullptr;
+}
+
+void leaf(IRenderable* object, dxRender_Visual* visual)
+{
+    if (!session || failed)
+        return;
+    if (leafOpen)
+    {
+        fail("leaf_nest");
+        return;
+    }
+    leafOpen = true;
+    leafIgnored = true;
+    leafPending = false;
+    leafObject = nullptr;
+    leafVisual = nullptr;
+    leafSkeleton = nullptr;
+    indexedN = submittedN = 0;
+    if (!visual)
+    {
+        fail("leaf_visual");
+        return;
+    }
+    const CSkeletonX* sx = smart_cast<CSkeletonX*>(visual);
+    if (!sx || !sx->rigidSingle())
+        return; // not rigid-single: independent ignore, no row contribution
+    const CObject* co = object ? smart_cast<CObject*>(object) : nullptr;
+    if (!co)
+    {
+        fail("leaf_object");
+        return;
+    }
+    leafIgnored = false;
+    leafObject = co;
+    leafVisual = visual;
+    leafSkeleton = sx;
+}
+
+void endLeaf()
+{
+    if (!session)
+        return;
+    if (!leafOpen)
+    {
+        fail("leaf_state");
+        return;
+    }
+    leafOpen = false;
+    leafPending = false;
+    if (failed || leafIgnored)
+        return;
+    if (indexedN != 1 || submittedN != 1)
+    {
+        fail("draw_count");
+        return;
+    }
+    if (call.inst != 0)
+    {
+        fail("instanced");
+        return;
+    }
+    if (call.baseV != 0)
+    {
+        fail("base");
+        return;
+    }
+    if (call.indexCount == 0 || call.countV == 0)
+    {
+        fail("range");
+        return;
+    }
+    const unsigned object = leafObject->ID();
+    if (object >= 0xffff)
+    {
+        fail("object");
+        return;
+    }
+    const unsigned lifetime = levelObjectLifetime(leafObject);
+    if (lifetime == 0)
+    {
+        fail("lifetime");
+        return;
+    }
+    const std::uint64_t model = level_rigid::modelHash(leafVisual->getDebugName().c_str());
+    if (model == 0)
+    {
+        fail("model");
+        return;
+    }
+    const unsigned child = leafSkeleton->rigidChild();
+    const unsigned bone = leafSkeleton->rigidBone();
+    std::uint32_t words[26];
+    words[0] = selected;
+    words[1] = object;
+    words[2] = lifetime;
+    words[3] = static_cast<std::uint32_t>(model & 0xffffffffULL);
+    words[4] = static_cast<std::uint32_t>(model >> 32);
+    words[5] = child;
+    words[6] = bone;
+    words[7] = call.startI;
+    words[8] = call.indexCount;
+    words[9] = call.countV;
+    std::memcpy(&words[10], call.world, 16 * sizeof(float));
+    for (int i = 0; i < 26; ++i)
+        fnvWord(acc, words[i]);
+    ++selected;
+}
+
+void end()
+{
+    if (!session)
+        return;
+    if (leafOpen)
+    {
+        leafOpen = false;
+        fail("leaf_open");
+    }
+    if (failed)
+        Msg("LEVELRIGIDISSUE error %u %s %s", frame, pip ? "pip" : "main", failWhy ? failWhy : "unknown");
+    else
+        Msg("LEVELRIGIDISSUE %u %s %u %016llx", frame, pip ? "pip" : "main", selected, static_cast<unsigned long long>(acc));
+    session = false;
+    leafOpen = leafIgnored = leafPending = false;
+    leafObject = nullptr;
+    leafVisual = nullptr;
+    leafSkeleton = nullptr;
+}
+
+void indexed(unsigned baseV, unsigned startI, unsigned indexCount, unsigned countV, unsigned instCount, const float* world)
+{
+    if (!session || failed || !leafOpen || leafIgnored)
+        return;
+    if (leafPending)
+    {
+        fail("draw_overlap");
+        return;
+    }
+    if (!world)
+    {
+        fail("null_world");
+        return;
+    }
+    if (indexedN == 0)
+    {
+        call.baseV = baseV;
+        call.startI = startI;
+        call.indexCount = indexCount;
+        call.countV = countV;
+        call.inst = instCount;
+        std::memcpy(call.world, world, sizeof(call.world));
+    }
+    leafPending = true;
+    ++indexedN;
+}
+
+void submitted()
+{
+    if (!session || failed || !leafOpen || leafIgnored)
+        return;
+    if (!leafPending)
+    {
+        fail("unpaired_submitted");
+        return;
+    }
+    leafPending = false;
+    ++submittedN;
+}
+} // namespace r4rigid
 namespace r4level {
 namespace {
 std::vector<VertexLayout> vbs[2];
@@ -920,6 +1200,15 @@ bool collectStaticLevelView(bool, level_view::View& outView, unsigned& outSource
     outError = "capture_disabled_in_build";
     return false;
 }
+}
+// N6 M1 G: non-capture builds keep the observer linked but inert. G: Muse Spark 1.3.
+namespace r4rigid {
+void begin(std::uint32_t, bool) {}
+void leaf(IRenderable*, dxRender_Visual*) {}
+void endLeaf() {}
+void end() {}
+void indexed(unsigned, unsigned, unsigned, unsigned, unsigned, const float*) {}
+void submitted() {}
 }
 namespace r4level {
 bool enabled() { return false; }

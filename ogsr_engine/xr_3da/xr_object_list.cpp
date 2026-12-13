@@ -7,6 +7,11 @@
 
 #include "xr_object.h"
 #include "NET_Server_Trash/net_utils.h"
+#include "../Include/level_object_lifetime.h"
+
+#include <cwchar>
+#include <cstring>
+#include <shellapi.h>
 
 #include "CustomHUD.h"
 
@@ -245,9 +250,79 @@ void CObjectList::ProcessDestroyQueue()
     }
 }
 
+namespace {
+// N6 M1 G: main-thread per-ID generation for exact -level_rigid runs.
+// File-local state only: no header or CObject layout changes. Generations are
+// scoped to each level (cleared on Load), incremented once per new live
+// registration, and revoked on unregister. Counter exhaustion sticks at 0.
+bool rigidGateParsed = false;
+bool rigidGateOn = false;
+
+void rigidEnsureGate()
+{
+    if (rigidGateParsed || !Device.OnMainThread())
+        return;
+    rigidGateParsed = true;
+    int argc = 0;
+    if (auto* argv = CommandLineToArgvW(GetCommandLineW(), &argc))
+    {
+        for (int i = 1; i < argc; ++i)
+            if (std::wcscmp(argv[i], L"-level_rigid") == 0)
+            {
+                rigidGateOn = true;
+                break;
+            }
+        LocalFree(argv);
+    }
+}
+
+constexpr u16 rigidMaxID = 0xffff;
+u32 rigidGeneration[rigidMaxID]{};
+const CObject* rigidOwner[rigidMaxID]{};
+bool rigidExhausted[rigidMaxID]{};
+
+void rigidClear()
+{
+    std::memset(rigidGeneration, 0, sizeof(rigidGeneration));
+    std::memset(rigidOwner, 0, sizeof(rigidOwner));
+    std::memset(rigidExhausted, 0, sizeof(rigidExhausted));
+}
+} // namespace
+
+unsigned int levelObjectLifetime(const CObject* object)
+{
+    if (!object)
+        return 0;
+    rigidEnsureGate();
+    if (!rigidGateOn)
+        return 0;
+    const u16 id = object->ID();
+    if (id >= rigidMaxID || rigidOwner[id] != object)
+        return 0;
+    return rigidGeneration[id];
+}
+
 void CObjectList::net_Register(CObject* O)
 {
     R_ASSERT(O && O->ID() < 0xffff);
+
+    rigidEnsureGate();
+    if (rigidGateOn && Device.OnMainThread())
+    {
+        const u16 id = O->ID();
+        if (rigidOwner[id] != O && !rigidExhausted[id])
+        {
+            rigidOwner[id] = O;
+            const u32 next = rigidGeneration[id] + 1;
+            if (next == 0)
+            {
+                rigidExhausted[id] = true;
+                rigidGeneration[id] = 0;
+            }
+            else
+                rigidGeneration[id] = next;
+        }
+    }
 
     map_NETID[O->ID()] = O;
 }
@@ -255,7 +330,11 @@ void CObjectList::net_Register(CObject* O)
 void CObjectList::net_Unregister(CObject* O)
 {
     if (O->ID() < 0xffff) // demo_spectator can have 0xffff
+    {
+        if (rigidOwner[O->ID()] == O)
+            rigidOwner[O->ID()] = nullptr;
         map_NETID[O->ID()] = nullptr;
+    }
 }
 
 constexpr bool g_Dump_Export_Obj{};
@@ -357,7 +436,13 @@ void CObjectList::o_crow(CObject* O)
     }
 }
 
-void CObjectList::Load() { R_ASSERT(objects_active.empty() && destroy_queue.empty() && objects_sleeping.empty()); }
+void CObjectList::Load()
+{
+    R_ASSERT(objects_active.empty() && destroy_queue.empty() && objects_sleeping.empty());
+    rigidEnsureGate(); // main-thread parse, so the per-level clear below is meaningful from the first level
+    if (rigidGateParsed) // generations are scoped to each level; untouched when never parsed
+        rigidClear();
+}
 
 void CObjectList::Unload()
 {
