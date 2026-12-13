@@ -422,12 +422,8 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* lp
 
     Core._initialize("xray", NULL, TRUE, fsgame[0] ? fsgame : NULL);
 
-    // Native renderer selection gate: reject conflicting native selectors here,
-    // after Core (Msg works) but before damn_keys_filter changes OS
-    // accessibility settings, so the filter destructor restoring them always
-    // runs on the paths that construct it. No dialog, no FATAL: log the marker
-    // and return failure through WinMain. Non-native conflicts keep the legacy
-    // FATAL inside EngineAPI::Initialize.
+    // Reject before damn_keys_filter: quick_exit avoids static destruction of the
+    // uninitialized renderer; safe as Msg flushed and no OS settings changed yet.
     {
         int sel_argc = 0;
         auto sel_argv = CommandLineToArgvW(GetCommandLineW(), &sel_argc);
@@ -438,10 +434,11 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* lp
         if (sel.native && (sel.invalid || sel.missing_value || rs::is_conflict(sel)))
         {
             Msg("R5NATIVE error=selection_conflict");
+            HideSplash();
             Core._destroy();
             if (hCheckPresenceMutex != INVALID_HANDLE_VALUE)
                 CloseHandle(hCheckPresenceMutex);
-            return EXIT_FAILURE;
+            std::quick_exit(EXIT_FAILURE);
         }
     }
 
@@ -479,11 +476,11 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* lpCmdLi
 {
     gModulesLoaded = true;
 
-    const int result = WinMain_impl(hInstance, hPrevInstance, lpCmdLine, nCmdShow);
+    WinMain_impl(hInstance, hPrevInstance, lpCmdLine, nCmdShow);
 
     ExitFromWinMain = true;
 
-    return result;
+    return 0;
 }
 
 CApplication::CApplication() : loadingScreen(nullptr)
