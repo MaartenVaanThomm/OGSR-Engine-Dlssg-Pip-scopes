@@ -67,6 +67,52 @@ ul{padding-left:50px;padding-right:14px}
 .ring{width:88px}.ring strong{font-size:24px}.score{font-size:21px}
 .tag{font-size:11px}.hero,.proof{padding:16px}main{padding-top:16px}}
 </style></head>
-<body><main>
+<body><main data-revision="$revision">
 $views
-</main></body></html>
+</main>
+<script>
+if (document.getElementById("native") && ["https:", "http:"].includes(location.protocol)) {
+  const main = document.querySelector("main");
+  const interval = 10000;
+  let checking = false;
+
+  async function refresh() {
+    if (document.hidden || checking) return;
+    checking = true;
+    try {
+      // Share a fresh Pages cache entry across visitors each interval.
+      const url = new URL(location.pathname, location.origin);
+      url.searchParams.set("interval", Math.floor(Date.now() / interval));
+      const response = await fetch(url, {signal: AbortSignal.timeout(15000)});
+      if (!response.ok) return;
+      const page = new DOMParser().parseFromString(await response.text(), "text/html");
+      const next = page.querySelector("main[data-revision]");
+      if (!next || next.dataset.revision === main.dataset.revision) return;
+
+      const views = ["native", "research"].map(id => next.querySelector("#" + id));
+      if (views.some(view => !view?.querySelector("footer"))) return;
+
+      const phases = new Map(Array.from(main.querySelectorAll("details"),
+        row => [row.dataset.phase, row.open]));
+      const focused = document.activeElement.closest("details")?.dataset.phase;
+      for (const row of next.querySelectorAll("details")) {
+        if (phases.has(row.dataset.phase)) row.open = phases.get(row.dataset.phase);
+      }
+      // Keep the hash targets mounted so :target and scroll position survive.
+      for (const view of views) {
+        document.getElementById(view.id).replaceChildren(...view.children);
+      }
+      main.dataset.revision = next.dataset.revision;
+      if (focused) main.querySelector('[data-phase="' + focused + '"] summary')?.focus({preventScroll:true});
+    } catch (error) {
+      console.warn("Dashboard refresh failed. Retrying on the next check.", error);
+    } finally {
+      checking = false;
+    }
+  }
+
+  setInterval(refresh, interval);
+  document.addEventListener("visibilitychange", refresh);
+}
+</script>
+</body></html>
