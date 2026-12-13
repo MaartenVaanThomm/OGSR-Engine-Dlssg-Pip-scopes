@@ -32,6 +32,32 @@ def inline(line):
     return re.sub(r"\[([^\]]+)\]\(([^)]+)\)", link, escape(line))
 
 
+def render_rows(source, scores, view, heading):
+    rows = []
+    for (key, label, n), section in zip(scores, source.split("\n### ")[1:], strict=True):
+        description = section.partition("\n- [")[0].partition("\n")[2].strip()
+        if not description:
+            raise ValueError(f"Missing description in phase {key}")
+        checks = re.findall(r"^- \[([ xX])\] (.+)$", section, re.M)
+        if len(checks) != 4:
+            raise ValueError(f"Missing milestone text in phase {key}")
+        items = "".join(
+            f'<li class="{"todo" if mark == " " else "done"}">'
+            f'<span>{"○" if mark == " " else "✓"}</span>{inline(text)}</li>'
+            for mark, text in checks
+        )
+        bars = "".join('<i class="filled"></i>' if mark != " " else "<i></i>"
+                       for mark, _ in checks)
+        state = "complete" if n == 4 else "started" if n else "waiting"
+        opened = " open" if heading.endswith("Phase " + key) else ""
+        rows.append(f"""<details data-phase="{view}-{key}" class="{state}"{opened}>
+          <summary><b>{key}</b><strong>{escape(label)}</strong>
+          <span class="bars">{bars}</span><span class="count">{n}/4</span>
+          <em>{n*25}%</em></summary>
+          <p>{inline(description)}</p><ul>{items}</ul></details>""")
+    return "\n".join(rows)
+
+
 def render_view(source, revision, *, native):
     scores = read_scores(source, NATIVE_PHASES if native else PHASES)
     if native:
@@ -64,35 +90,24 @@ def render_view(source, revision, *, native):
     if not heading.startswith("**Next up") or not status:
         raise ValueError("Missing tracker summary")
     updated = source.split("**Updated ", 1)[1].split("**", 1)[0]
-    rows = []
-    for (key, label, n), section in zip(scores, source.split("\n### ")[1:], strict=True):
-        description = section.partition("\n- [")[0].partition("\n")[2].strip()
-        if not description:
-            raise ValueError(f"Missing description in phase {key}")
-        checks = re.findall(r"^- \[([ xX])\] (.+)$", section, re.M)
-        if len(checks) != 4:
-            raise ValueError(f"Missing milestone text in phase {key}")
-        items = "".join(
-            f'<li class="{"todo" if mark == " " else "done"}">'
-            f'<span>{"○" if mark == " " else "✓"}</span>{inline(text)}</li>'
-            for mark, text in checks
-        )
-        bars = "".join('<i class="filled"></i>' if mark != " " else "<i></i>"
-                       for mark, _ in checks)
-        state = "complete" if n == 4 else "started" if n else "waiting"
-        opened = " open" if heading.endswith("Phase " + key) else ""
-        rows.append(f"""<details class="{state}"{opened}>
-          <summary><b>{key}</b><strong>{escape(label)}</strong>
-          <span class="bars">{bars}</span><span class="count">{n}/4</span>
-          <em>{n*25}%</em></summary>
-          <p>{inline(description)}</p><ul>{items}</ul></details>""")
+    rows = render_rows(source, scores, labels["view"], heading)
+    hdr = ""
+    if native:
+        # Keep post-parity work independent of all native and research totals.
+        roadmap = (HERE.parent / "DX12_HDR_PROGRESS.md").read_text(encoding="utf-8")
+        phases = read_scores(roadmap, ("HDR-1", "HDR-2"))
+        completed, planned = totals(phases)
+        checks = render_rows(roadmap, phases, "native", heading)
+        hdr = f"""<div class="row"><h2>Post-parity HDR</h2><p>{completed} of {planned} milestones · Tracked separately</p></div>
+<section class="phases hdr">{checks}</section>
+<p>Planned after gameplay and SDR visual parity. HDR work requires separate owner approval.</p>"""
     template = Template((HERE / "dashboard_view.html").read_text(encoding="utf-8"))
     return template.substitute(
         repo=REPO, docs=DOCS, revision=escape(revision), short=escape(revision[:9]),
         **labels,
         updated=escape(updated), heading=escape(heading[2:]), task=inline(task),
         status=inline(status), evidence=inline(evidence), done=done, total=total, percent=round(100*done/total),
-        rows="\n".join(rows))
+        rows=rows, hdr=hdr)
 
 
 def render(source, revision):
