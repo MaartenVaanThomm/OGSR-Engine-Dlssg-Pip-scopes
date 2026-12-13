@@ -599,6 +599,12 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     unsigned nativeSlot = 0;
     unsigned long long nativeSerial = 0;
     const bool useNative = g.nativeActive;
+    if (useNative)
+    {
+        hr = g.levelLive.presentStatus();
+        if (FAILED(hr))
+            return hr;
+    }
     const bool useLive = useNative && g.levelLive.hasMain();
     if (useNative)
     {
@@ -642,7 +648,9 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     }
 
     ComPtr<ID3D12Resource> scene;
-    if (!yardActive && !useLive) {
+    if (useLive)
+        g.immediateContext->Flush();
+    else if (!yardActive) {
         g.immediateContext->Flush();
         hr = g.on12->UnwrapUnderlyingResource(g.surface11.Get(), g.directQueue.Get(), IID_PPV_ARGS(&scene));
         if (FAILED(hr))
@@ -721,11 +729,9 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         }
     }
 
-    const D3D12_RESOURCE_STATES outputWorkState = useLive
-        ? D3D12_RESOURCE_STATE_COPY_DEST
-        : D3D12_RESOURCE_STATE_RENDER_TARGET;
     const D3D12_RESOURCE_BARRIER toOutputWork = Transition(
-        output.Get(), D3D12_RESOURCE_STATE_PRESENT, outputWorkState);
+        output.Get(), D3D12_RESOURCE_STATE_PRESENT,
+        D3D12_RESOURCE_STATE_RENDER_TARGET);
     g.list->ResourceBarrier(1, &toOutputWork);
 
     if (useLive)
@@ -735,12 +741,6 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         // output enters/exits RENDER_TARGET.
         hr = compose(g.device12.Get(), g.list.Get(), scene.Get(),
             output.Get(), index);
-    if (SUCCEEDED(hr) && samplePath[0] && useLive)
-    {
-        const auto copyDestToRenderTarget = Transition(output.Get(),
-            D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_RENDER_TARGET);
-        g.list->ResourceBarrier(1, &copyDestToRenderTarget);
-    }
     if (SUCCEEDED(hr) && samplePath[0])
         hr = pixels12(g.device12.Get(), g.list.Get(), output.Get());
     if (FAILED(hr))
@@ -754,12 +754,8 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
             D3D12_RESOURCE_STATE_COMMON);
         g.list->ResourceBarrier(1, &release);
     }
-    const D3D12_RESOURCE_STATES outputFinalState =
-        useLive && !samplePath[0]
-            ? D3D12_RESOURCE_STATE_COPY_DEST
-            : D3D12_RESOURCE_STATE_RENDER_TARGET;
     const D3D12_RESOURCE_BARRIER toPresent = Transition(output.Get(),
-        outputFinalState, D3D12_RESOURCE_STATE_PRESENT);
+        D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
     g.list->ResourceBarrier(1, &toPresent);
     hr = g.list->Close();
     if (FAILED(hr))

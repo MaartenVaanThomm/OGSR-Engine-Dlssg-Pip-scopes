@@ -121,6 +121,9 @@ public:
             return poison(E_INVALIDARG);
         }
 
+        D3D12_RESOURCE_BARRIER enterCopyDest = transition(output,
+            D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_DEST);
+        list->ResourceBarrier(1, &enterCopyDest);
         copyTexture(list, output, main.color.Get());
         if (!mainView->directory.empty())
         {
@@ -130,10 +133,13 @@ public:
                 D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE);
             list->ResourceBarrier(1, &toCopySource);
             copyToReadback(list, slot.outputReadback.Get(), main.outputFootprint, output);
-            D3D12_RESOURCE_BARRIER toCopyDest = transition(output,
+            D3D12_RESOURCE_BARRIER returnCopyDest = transition(output,
                 D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
-            list->ResourceBarrier(1, &toCopyDest);
+            list->ResourceBarrier(1, &returnCopyDest);
         }
+        D3D12_RESOURCE_BARRIER toRenderTarget = transition(output,
+            D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_RENDER_TARGET);
+        list->ResourceBarrier(1, &toRenderTarget);
 
         HRESULT hr = S_OK;
         if (!mainView->directory.empty())
@@ -246,6 +252,17 @@ public:
         out = latest_;
         latestValid_ = false;
         return true;
+    }
+
+    HRESULT presentStatus() const
+    {
+        if (FAILED(brokenHr_))
+            return brokenHr_;
+        if (recording_)
+            return E_UNEXPECTED;
+        if (!pending_.empty() && !hasMain())
+            return E_UNEXPECTED;
+        return S_OK;
     }
 
     HRESULT failure() const { return brokenHr_; }
