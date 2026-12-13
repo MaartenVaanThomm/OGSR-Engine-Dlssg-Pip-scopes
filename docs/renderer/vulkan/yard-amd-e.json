@@ -1,0 +1,41 @@
+{
+  "flags": "-nodlssg -renderer_r5_vk -r5_yard -vk_test -vk_amd",
+  "engine": "833D0BAE65015A7E5737A7E481A21EC5E3BAD963D6880E58C91338A11BD1C881",
+  "dll": "A3A379E81BF0550134CC49E7EBD373EBA3F8B58D659FC6BD582056D765011EE8",
+  "files": [
+    "game.log 581D4A2121CD4DDB7EED38037AA9CCF8D029C7F03BF8EAAF07077E055305CFD1",
+    "main.bgra 891C613E938AC4CABC241AD5CCD6D05B51928D2B61E29947324920B4A49D5DF7",
+    "moved.bgra 208246C53141F1685D1FB6B805A3D923A59539C083D67FD228D6CF08ADB10DF7",
+    "pip.bgra 9CD2EA554B138C0282D3A52D96FE946D64C9E4A0C67C36E2FF0A6DEC6A4CA5FA",
+    "repeat.bgra 9CD2EA554B138C0282D3A52D96FE946D64C9E4A0C67C36E2FF0A6DEC6A4CA5FA"
+  ],
+  "results": [
+    "[13.12.26 01:48:16.520] [66376] R5VK validation layer VK_LAYER_KHRONOS_validation spec 1.4.363 impl 1",
+    "[13.12.26 01:48:16.520] [66376] R5VK validation warning: Layer name GalaxyOverlayVkLayer does not conform to naming standard (Policy #LLP_LAYER_3)",
+    "[13.12.26 01:48:16.520] [66376] R5VK validation warning: Layer name GalaxyOverlayVkLayer_VERBOSE does not conform to naming standard (Policy #LLP_LAYER_3)",
+    "[13.12.26 01:48:16.520] [66376] R5VK validation warning: Layer name GalaxyOverlayVkLayer_DEBUG does not conform to naming standard (Policy #LLP_LAYER_3)",
+    "[13.12.26 01:48:16.590] [66376] R5VK gpu 0 NVIDIA GeForce RTX 3090: rejected, not selected",
+    "[13.12.26 01:48:16.590] [66376] R5VK gpu 1 AMD Radeon(TM) Graphics: usable, VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, api 1.4.315, driver raw 8388961",
+    "[13.12.26 01:48:16.602] [66376] R5VK adapter: AMD Radeon(TM) Graphics (queue family 0, validation on)",
+    "[13.12.26 01:48:16.602] [66376] R5VK vkwsi: present mode VK_PRESENT_MODE_MAILBOX_KHR unsupported, using FIFO",
+    "[13.12.26 01:48:16.793] [66376] R5VK vkwsi: swapchain 1280x720 VK_FORMAT_B8G8R8A8_UNORM VK_PRESENT_MODE_FIFO_KHR images=3 retired=0",
+    "[13.12.26 01:48:16.794] [66376] R5VK extent 1280 720",
+    "[13.12.26 01:48:16.941] [66376] R5VK vkwsi: present mode VK_PRESENT_MODE_MAILBOX_KHR unsupported, using FIFO",
+    "[13.12.26 01:48:16.954] [66376] R5VK vkwsi: swapchain 960x540 VK_FORMAT_B8G8R8A8_UNORM VK_PRESENT_MODE_FIFO_KHR images=3 retired=1",
+    "[13.12.26 01:48:16.954] [66376] R5VK extent 960 540",
+    "[13.12.26 01:48:16.959] [66376] R5VK vkwsi: retired swapchain destroyed after 3 presents",
+    "[13.12.26 01:48:17.494] [66376] R5VK peer focus 1 main focus 1 foreground 0/0",
+    "[13.12.26 01:48:17.516] [66376] R5VK restored at frame 40",
+    "[13.12.26 01:48:17.517] [66376] R5VK vkwsi: present mode VK_PRESENT_MODE_MAILBOX_KHR unsupported, using FIFO",
+    "[13.12.26 01:48:17.531] [66376] R5VK vkwsi: swapchain 960x540 VK_FORMAT_B8G8R8A8_UNORM VK_PRESENT_MODE_FIFO_KHR images=3 retired=1",
+    "[13.12.26 01:48:17.537] [66376] R5VK vkwsi: retired swapchain destroyed after 3 presents",
+    "[13.12.26 01:48:17.586] [66376] R5VK vkwsi: present mode VK_PRESENT_MODE_MAILBOX_KHR unsupported, using FIFO",
+    "[13.12.26 01:48:17.600] [66376] R5VK vkwsi: swapchain 1280x720 VK_FORMAT_B8G8R8A8_UNORM VK_PRESENT_MODE_FIFO_KHR images=3 retired=1",
+    "[13.12.26 01:48:17.600] [66376] R5VK extent 1280 720",
+    "[13.12.26 01:48:17.607] [66376] R5VK vkwsi: retired swapchain destroyed after 3 presents",
+    "[13.12.26 01:48:17.784] [66376] R5VK vkwsi: destroyed (swapchains created=4 destroyed=4)",
+    "[13.12.26 01:48:17.800] [66376] R5VK presented 120 resized 2 focus 1/3 errors 0 warnings 0",
+    "[13.12.26 01:48:17.800] [66376] R5VK PASS",
+    "[13.12.26 01:48:17.826] [66376] R5VK yard exit=0"
+  ]
+}

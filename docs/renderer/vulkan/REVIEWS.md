@@ -68,4 +68,21 @@ The frozen copy at 70c6f65fe and current shader source differ by the optional VI
 
 The outside reviewer correctly flagged narrow-window underflow, an abort below 64 pixels, possible timing contamination, FIFO stalls and the mismatch between global Alt+Tab and thread focus. The branch now computes inset space in signed arithmetic, draws only main for tiny extents and rejects unsuccessful acquire or present statuses in benchmarks. A positive surface still gets a complete command buffer. The original ten timing launches predate that guard. The outlier cannot be diagnosed retroactively. Separate lock acquisitions followed the project owner's explicit rule for separate launches. Treat the results as uncontrolled for other load between launches.
 
-The presenter already logged its FIFO fallback. Forcing a fresh swapchain on restore did not eliminate the slow path. [RTX FIFO retest](yard-fifo-e.json) restored at 01:47:23.373, returned to 1280×720 by 01:47:23.451 and destroyed the four chains by 01:47:52.488. It passed validation and exited cleanly but failed the practical progress requirement. This rules out keeping an old minimized swapchain as the sole cause. Do not select FIFO on the tested NVIDIA setup for latency-sensitive work. The original [AMD yard](yard-amd-a.json) already exercised actual FIFO on the integrated adapter. Physical Alt+Tab, natural out-of-date and driver-level diagnosis remain open. See [the audit](AUDIT.md) for conditional yard credit and withdrawal of lifecycle credit.
+The presenter already logged its FIFO fallback. Forcing a fresh swapchain on restore did not eliminate the slow path. [RTX FIFO retest](yard-fifo-e.json) restored at 01:47:23.373, returned to 1280×720 by 01:47:23.451 and destroyed the four chains by 01:47:52.488. It passed validation and exited cleanly but failed the practical progress requirement. This rules out keeping an old minimized swapchain as the sole cause. This happened with validation enabled and Galaxy layer names reported by the loader. Neither driver nor layer causality was isolated. The original [AMD yard](yard-amd-a.json) already exercised actual FIFO on the integrated adapter. Physical Alt+Tab, natural out-of-date and driver-level diagnosis remain open. See [the audit](AUDIT.md) for conditional yard credit and withdrawal of lifecycle credit.
+
+### Post-fix controls
+
+[Mailbox NVIDIA](yard-mailbox-e.json) and [FIFO integrated AMD](yard-amd-e.json) presented 120 frames each with four swapchain creations and destructions, a forced recreation at the restored extent and a subsequent resize. All eight raw frame digests matched their respective pre-fix captures. The [updated benchmark](yard-bench-e.json) completed 1,200 presents as a smoke check. No replacement timing series or stall explanation is inferred. Extremely narrow window handling was checked by inspection only.
+
+## Phase 5 decision challenge · 422b8e3fd
+
+Claude Opus 5.5 medium via Antigravity, fresh read-only session. Verdict to close the research and redirect, with comparative speed inconclusive. The reviewer did not repeat hardware tests or review the subsequent retrospective.
+
+| ID | Finding | Disposition |
+| --- | --- | --- |
+| VK-5-R1 | Speed question unanswered | Accepted. State explicitly that a gain or loss could not be measured. A/A quantifies reference noise only. |
+| VK-5-R2 | Overlap with DX12 | Accepted. Compare the published 58c4b10c7 status, distinguish native yard from compatibility rendering and require incremental benefit before supporting three backends. |
+| VK-5-R3 | Second workload | Qualified. Only moving versus stationary camera coverage and integrated AMD functionality. No production benchmark credit. |
+| VK-5-R4 | Overlay or validation confound | Accepted. The log shows layer naming warnings. That alone cannot establish that the overlay intercepted presents. No controlled overlay or validation A/B was performed. |
+| VK-5-R5 | Three warnings versus zero | Explained. [Context::onMessage](../../../tools/renderer_research/nativevk/wsi/vkwsi_context.cpp#L29) counts every error and WARNING messages with the VALIDATION type. GENERAL naming diagnostics print but do not increment that counter. VK-R2 remains strict for the fixture. The yard is not a warning-free loader run. |
+| VK-5-R6 | Early estimate too optimistic | Accepted as upside risk to effort. Highlight exposed shader, pass, presentation and QA liabilities. Ongoing parallel maintenance is separate. No defensible narrower schedule follows. |

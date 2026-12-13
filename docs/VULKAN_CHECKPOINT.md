@@ -6,6 +6,10 @@
 
 [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md#task-outcomes-through-1ed11743a) · [Independent reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md)
 
+## Resolve independent Phase 5 review and qualify workload evidence · 26 of 32 milestones
+
+[Six review findings](renderer/vulkan/REVIEWS.md) addressed. The workload and yard checks carry explicit scope limits. Both post-fix adapter runs retained all eight readback hashes. The production estimate remains low confidence.
+
 ## Audit production criteria and reopen system focus after review · 25 of 32 milestones
 
 [Audit](renderer/vulkan/AUDIT.md) completed. [Phase 4B review](renderer/vulkan/REVIEWS.md) reopened system focus, offsetting this milestone. Fixed narrow-inset arithmetic and interrupted benchmarks. Eleven CPU suites passed. RTX FIFO still stalled despite successful shutdown.

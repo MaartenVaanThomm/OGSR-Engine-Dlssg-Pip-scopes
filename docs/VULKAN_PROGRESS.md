@@ -6,7 +6,7 @@
 
 ![Vulkan milestone chart](renderer/vulkan/progress.svg)
 
-**Next up · Independent decision review** — The evidence favors retaining R4 and shared tools. The yard is a scoped demonstration. The RTX FIFO stall persisted after swapchain replacement.
+**Next up · Final handoff** — Independent review supports redirecting effort. Relative gameplay performance remains inconclusive.
 
 The frozen terrain draw matched all five outputs byte for byte on the cold, warm and historical captures. Three skip controls detected the missing draw. The shader uses ordered arithmetic and an empirical mip correction specific to the tested RTX 3090 driver. This is detached replay only.
 
@@ -83,7 +83,7 @@ The procedural yard is the only complete native scene. The original Escape game 
 
 Decide whether a Windows production port is justified.
 
-- [x] Recheck a second workload and hardware coverage.
+- [x] Recheck moving versus stationary workloads and hardware coverage (functional only, integrated AMD).
 - [x] Audit parity, timing, latency, memory, mods and feature gaps.
-- [ ] Obtain a fresh independent review and resolve findings.
+- [x] Obtain a fresh independent review and resolve findings.
 - [ ] Publish go, redirect or stop, retained shared improvements, a separate production estimate and the final engineering and AI retrospective.
