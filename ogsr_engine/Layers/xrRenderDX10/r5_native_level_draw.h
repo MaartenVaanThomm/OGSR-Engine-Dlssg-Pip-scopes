@@ -412,15 +412,19 @@ private:
 
         D3D12_RESOURCE_DESC idDesc = textureDesc(
             view.width, view.height, DXGI_FORMAT_R32_UINT, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
+        D3D12_CLEAR_VALUE idClear{};
+        idClear.Format = idDesc.Format;
         HRESULT hr = createTexture(device, &defaultHeap, idDesc,
-            D3D12_RESOURCE_STATE_RENDER_TARGET, nullptr, &target.id);
+            D3D12_RESOURCE_STATE_RENDER_TARGET, &idClear, &target.id);
         if (FAILED(hr))
             return hr;
         D3D12_RESOURCE_DESC colorDesc = textureDesc(
             view.width, view.height, DXGI_FORMAT_R8G8B8A8_UNORM,
             D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
+        D3D12_CLEAR_VALUE colorClear{};
+        colorClear.Format = colorDesc.Format;
         hr = createTexture(device, &defaultHeap, colorDesc,
-            D3D12_RESOURCE_STATE_RENDER_TARGET, nullptr, &target.color);
+            D3D12_RESOURCE_STATE_RENDER_TARGET, &colorClear, &target.color);
         if (FAILED(hr))
             return hr;
         D3D12_RESOURCE_DESC depthDesc = textureDesc(
