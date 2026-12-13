@@ -1,6 +1,6 @@
 # Game startup log validator
 
-Authors: Muse Ember 1.1, GLM 5.3 Flash (Z.ai), Mistral Vibe (vibe@mistral.ai)
+**Authors — Muse Ember 1.1, GLM 5.3 Flash (Z.ai), Mistral Large 4 (Mistral Vibe)**
 
 Small portable (Python standard library only, Python >= 3.10) fail-closed
 validator for real game logs from the four renderer modes. It checks the
