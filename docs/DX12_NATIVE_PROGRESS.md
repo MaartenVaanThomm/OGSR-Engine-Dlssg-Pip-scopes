@@ -4,11 +4,11 @@
 
 ![Native Cordon delivery and follow-up checks by phase](renderer/native-progress.svg)
 
-**Next up · Phase N0** — Verify movement through Cordon portal 39, including the camera sector and PiP transitions.
+**Next up · Phase N0** — Stabilize repeated R4 captures before freezing tolerances for the camera, images and histories.
 
-The approved R4 build completed 400 counted PiP frames on the pinned 1440p TAA profile. The content digest matched before and after the runs. Walking, weather variation and image repeatability remain open. R4 remains the default.
+Four R4 runs walked through Cordon portal 39 and changed camera sector from 15 to 4. PiP switched on and off at the same frames. Camera drift and differing shadow submissions prevent paired image acceptance. R4 remains the default.
 
-[Checkpoint](DX12_NATIVE_CHECKPOINT.md) · [Phase reviews](DX12_NATIVE_PLAN.md#phase-reviews) · [Delivery contract](DX12_NATIVE_PLAN.md#delivery-contract) · [Research handoff](renderer/HANDOFF.md) · [R4 reference](renderer/evidence/2026-12-13-n0-inputs.json) · [Planning ranges](DX12_NATIVE_PLAN.md#planning-ranges)
+[Checkpoint](DX12_NATIVE_CHECKPOINT.md) · [Phase reviews](DX12_NATIVE_PLAN.md#phase-reviews) · [Delivery contract](DX12_NATIVE_PLAN.md#delivery-contract) · [Research handoff](renderer/HANDOFF.md) · [R4 reference](renderer/evidence/2026-12-13-n0-inputs.json) · [Route](renderer/evidence/2026-12-13-n0-route.json) · [Planning ranges](DX12_NATIVE_PLAN.md#planning-ranges)
 
 ## How to read the chart
 
@@ -21,7 +21,7 @@ Each phase has four milestones, one per checkbox. N0–N8 contain 36 milestones 
 Establish the [Cordon reference](DX12_NATIVE_PLAN.md#n0) and measure how much two runs of the same build differ.
 
 - [x] Pin the GA save, profile, shaders, content, build, driver and adapter by revision or digest.
-- [ ] Record a repeatable route with a stationary view, walking, a doorway, camera turns and PiP transitions.
+- [x] Record a repeatable route with a stationary view, walking, a doorway, camera turns and PiP transitions.
 - [ ] Repeat R4 runs and freeze tolerances for camera poses, colour, depth, motion and history.
 - [ ] Publish the pass inventory, draw order, caster and fallback counts, required features and exclusions.
 
