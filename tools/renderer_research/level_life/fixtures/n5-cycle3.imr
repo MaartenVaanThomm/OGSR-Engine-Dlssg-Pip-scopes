@@ -1,0 +1,9 @@
+settle 1600
+cmd immersion_route_capture 1
+wait 400
+marker loaded3
+action forward down
+wait 600
+action forward up
+wait 400
+quit

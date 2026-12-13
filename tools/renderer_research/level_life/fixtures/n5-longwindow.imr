@@ -1,0 +1,19 @@
+settle 2500
+cmd immersion_route_capture 1
+wait 500
+marker before_reduce
+cmd vid_mode 1280x720
+cmd vid_restart
+wait 8000
+marker minimize
+wait 4000
+marker before_restore
+cmd vid_mode 2560x1440
+cmd vid_restart
+wait 8000
+marker restored
+action forward down
+wait 600
+action forward up
+wait 400
+quit

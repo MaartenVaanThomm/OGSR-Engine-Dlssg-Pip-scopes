@@ -1,0 +1,22 @@
+settle 3000
+cmd immersion_route_capture 1
+wait 500
+marker seg:reverse
+action back down
+wait 2600
+action back up
+marker seg_end
+wait 400
+marker seg:leave
+action forward down
+wait 1800
+action forward up
+wait 500
+mouse_smooth 550 -80 600
+action rstrafe down
+wait 900
+action rstrafe up
+wait 400
+marker seg_end
+wait 200
+quit
