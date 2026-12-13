@@ -490,6 +490,7 @@ public:
     void OnDeviceDestroy();
 
     virtual void OnCameraUpdated(bool from_actor);
+    virtual IRender_Sector::sector_id_t get_camera_sector_id() const override { return last_sector_id; }
 };
 
 void fix_texture_name(const char* fn);

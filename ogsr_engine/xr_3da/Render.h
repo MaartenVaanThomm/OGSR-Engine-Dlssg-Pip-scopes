@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../xrCDB/frustum.h"
+#include "../xrCDB/ISpatial.h"
 
 #include "vis_common.h"
 
@@ -252,6 +253,11 @@ public:
     virtual CBackend& get_imm_command_list() = 0;
 
     virtual void OnCameraUpdated(bool from_actor) = 0;
+
+    // Sector the renderer last detected for the main camera, or IRender_Sector::INVALID_SECTOR_ID when it has
+    // none (not detected yet, level unloaded, sectors disabled, or a backend without sectors).
+    // API independent diagnostics hook; it never infers a sector from a position.
+    virtual IRender_Sector::sector_id_t get_camera_sector_id() const { return IRender_Sector::INVALID_SECTOR_ID; }
 
     // Constructor/destructor
     virtual ~IRender_interface();
