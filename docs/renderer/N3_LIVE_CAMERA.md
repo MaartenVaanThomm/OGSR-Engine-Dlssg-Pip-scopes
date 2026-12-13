@@ -131,3 +131,32 @@ The retest at `ad9dcf4b0` uses a fresh pair from one Release x64 executable on t
 The 2,519 view messages include pre-roll and other non-play frames. The view and lens streams matched the earlier `eae6f434c` trace as well as each other. Of 2,269 lens decisions, 2,019 were inactive, 204 used tight bounds and 46 used the formula. All 1,901 gameplay main matrices matched the independently composed route matrices bit for bit. The camera crossed portal 39 between plays 1768 and 1769, changing sector 15 to 4 with zero lag.
 
 The R4 observer tallied 176,665 main and 10,977 scope progressive calls during gameplay. Native and R4 CPU range choices agreed with the actual R4 calls. There were 906 distinct main range digests and four distinct scope digests. Both 250 and 251 matched the [independent anchors](#independent-comparison-anchors). These are choices measured before binding. Only the selected non-progressive family draws on D3D12. The [scheduling notes](NATIVE_ARCHITECTURE.md#n3-world-scheduling-and-ownership) document the preserved joins and cleanup sites.
+
+## Ordered draw and image comparison
+
+Read the [order report](evidence/2026-12-13-n3-order.json) together with the [visibility report](evidence/2026-12-13-n3-visibility.json). The same Release pair supplies the ordered controls and the sampled plane evidence. The 1,901 gameplay main views and 250 scope views matched in order with the same device frames, generation, sector, dimensions, VP words and ordered range digests. Native present receipts identify 669,743 main and 51,210 scope draws during play. The R4 observation also counts excluded rows. Its total was 1,681,289 main and 91,983 scope static submissions. Never interpret that larger population as native coverage.
+
+| Play | Main sector | Selected draws | Distinct visible IDs | Foreground pixels |
+| --- | ---: | ---: | ---: | ---: |
+| 1342 | 15 | 376 | 141 | 985,176 |
+| 1375 | 15 | 358 | 113 | 1,407,967 |
+| 1408 | 15 | 229 | 76 | 1,831,445 |
+| 1768 | 15 | 140 | 31 | 3,675,757 |
+| 1769 | 4 | 45 | 31 | 3,675,645 |
+| 1900 | 4 | 20 | 11 | 3,665,012 |
+
+The doorway removes 95 submitted draws while the number of visible IDs stays at 31. Hidden geometry can change without changing the coverage count. This is why the gate checks submission order and ranges independently of pixels.
+
+All 52 files across 13 sampled views matched byte for byte, including the native main colour copied back from the swap chain. The original Cordon chunks resolved all 2,969 main receipt rows. The independent camera and triangle check matched 2,774 well-conditioned hits out of 6,336 grid points. The maximum absolute depth error was 0.000005966 or less. This sparse test covers main only. Exact cross-API image comparison includes the scope.
+
+### Repeating the checks
+
+Use the [same replay variables](#live-camera-results), the actual R4 and native logs, both fresh sample folders, the original level files and the route CSV for the native run. Run in PowerShell 7 from the implementation checkout with Python 3.11 and NumPy.
+
+```powershell
+$tools = 'tools/renderer_research'
+py -3.11 -B "$tools/level_live/level_live.py" --log $nativeLog --dump $nativeDir --other-log $controlLog --other-dump $controlDir --frames $frames --last 1900 --require-lod --output ordered.json
+py -3.11 -B "$tools/level_projection/level_projection.py" --level-dir $levelDir --route $nativeRoute --dump $nativeDir --frames $frames --output projection.json
+```
+
+For negative controls, keep the full logs and use private copies of only the `f250` and `f251` directories, with `--frames 250,251`. Verify the clean subset first. Change one input at a time. The validator rejected an imported present, a missing present, a changed view tag, a corrupted R4 issue digest, a corrupted progressive digest, a missing LOD row and a swap of the first two receipt lines. It also rejected each blind replacement of the three main planes at 250 with the real [N2 omitted-draw or shifted-camera images](N2_GEOMETRY.md#submission-fault-controls). The replacements keep the clean N3 logs and receipts. No new fault flag or injected draw is needed.
