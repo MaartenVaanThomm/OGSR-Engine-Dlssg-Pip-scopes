@@ -4,7 +4,7 @@
 
 ![Native Cordon delivery and follow-up checks by phase](renderer/native-progress.svg)
 
-**Next up · Phase N6** — Rigid geometry and motion history passed the [matched opaque checks](renderer/N6_GAMEPLAY.md#post-fix-comparison). Next are animated NPCs, bone transforms, occlusion, spawn and despawn.
+**Next up · Phase N6** — [Rigid objects and animated NPCs](renderer/N6_GAMEPLAY.md#matched-stock-poses) passed the reduced opaque checks. Next are first-person animation and a reversible interaction.
 
 N5 passed independent Neon Medium review. N6 remains open. The full R4 workload still differs on eight sampled rigid receipts. Preserve that comparison through full scene integration.
 
@@ -77,7 +77,7 @@ Validate the [static world](DX12_NATIVE_PLAN.md#n5) during movement, reload and 
 Restore [moving objects and interaction](DX12_NATIVE_PLAN.md#n6) on the same route. [Required HDR readiness check](DX12_NATIVE_PLAN.md#n6-composition).
 
 - [x] Submit dynamic rigid meshes with stable object identity and motion history.
-- [ ] Render animated NPCs and verify bone transforms, occlusion, spawn and despawn.
+- [x] Render animated NPCs and verify bone transforms, occlusion, spawn and despawn.
 - [ ] Exercise first-person animation and an interaction with responsive input.
 - [ ] Draw the HUD, text and menus natively with correct ordering and scaling.
 
