@@ -30,8 +30,35 @@ def ts(msg: str) -> str:
     return f"[13.12.26 22:59:27.251] [95056] {msg}"
 
 
-def make_draw(ordinal: int, obj: int, bone_count: int = 2, lifetime: int = LIFETIME) -> tuple[int, ...]:
-    head = [ordinal, obj, lifetime, 1, 0, 0, 2, 0, 0, 3, 4, 2, bone_count, 0, 1]
+def ref_fnv1a64(words) -> int:
+    """Independent FNV-1a64 reference written for these tests only."""
+    h = 0xCBF29CE484222325
+    for w in words:
+        for b in range(4):
+            h ^= (w >> (8 * b)) & 0xFF
+            h = (h * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
+    return h
+
+
+def ref_key_digest(rows) -> str:
+    """Independent keyDigest reference: selects fields by name per the frozen
+    N6 M2 grammar (ordinal object lifetime modelLo modelHi child first count
+    vertices influences boneCount, world[16], current palette) and hashes one
+    FNV stream across ordered rows. Never calls la.skin_key_digest."""
+    all_key_words: list[int] = []
+    for row in rows:
+        (ordinal, obj, life, mlo, mhi, child, _mesh_lo, _mesh_hi,
+         first, count, verts, infl, bones, _hist, _gen) = row[:15]
+        all_key_words += [ordinal, obj, life, mlo, mhi, child,
+                          first, count, verts, infl, bones]
+        all_key_words += list(row[15:31])
+        all_key_words += list(row[47:47 + bones * 12])
+    return f"{ref_fnv1a64(all_key_words):016x}"
+
+
+def make_draw(ordinal: int, obj: int, bone_count: int = 2, lifetime: int = LIFETIME,
+              gen: int = 1) -> tuple[int, ...]:
+    head = [ordinal, obj, lifetime, 1, 0, 0, 2, 0, 0, 3, 4, 2, bone_count, 0, gen]
     return tuple(head + [0] * (16 + 16 + 2 * bone_count * 12))
 
 
@@ -55,7 +82,10 @@ def make_scenario(root: str, *, target_rows_inside=True, pixel=True,
                   drop_after=False, inside_bones=2, before_target=False,
                   sel_override=None, truncate_skin=False,
                   add_dev=ADD_DEV, remove_dev=REMOVE_DEV,
-                  remove_life=LIFETIME, last_main=30) -> dict:
+                  remove_life=LIFETIME, last_main=30,
+                  sample_plays=None, hist_override=None,
+                  row_life=LIFETIME, row_gen=1,
+                  single_bone_pixel_only=False) -> dict:
     log_path = os.path.join(root, "game.log")
     dump = os.path.join(root, "live")
     os.makedirs(dump)
@@ -68,7 +98,8 @@ def make_scenario(root: str, *, target_rows_inside=True, pixel=True,
     lines.append(ts(f"LEVELACTOR {remove_dev} remove {TARGET} {remove_life}"))
     with open(log_path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
-    for play in SAMPLE_PLAYS:
+    plays = sample_plays if sample_plays is not None else SAMPLE_PLAYS
+    for play in plays:
         if drop_after and play > remove_dev:
             continue
         folder = os.path.join(dump, f"f{play}")
@@ -76,15 +107,20 @@ def make_scenario(root: str, *, target_rows_inside=True, pixel=True,
         inside = add_dev < play < remove_dev
         rows = [make_draw(0, 7, bone_count=1)]
         if inside and target_rows_inside:
-            rows.append(make_draw(1, TARGET, bone_count=inside_bones))
+            if single_bone_pixel_only:
+                rows.append(make_draw(1, TARGET, bone_count=1, lifetime=row_life, gen=row_gen))
+                rows.append(make_draw(2, TARGET, bone_count=inside_bones, lifetime=row_life, gen=row_gen))
+            else:
+                rows.append(make_draw(1, TARGET, bone_count=inside_bones, lifetime=row_life, gen=row_gen))
         elif before_target and not inside:
             rows.append(make_draw(1, TARGET, bone_count=2))
         words = write_skin(folder, rows)
         sel = sel_override if sel_override is not None else len(rows)
         dig = la.fnv1a64_hex(words)
-        key = la.skin_key_digest(rows)
+        key = ref_key_digest(rows)
+        hist = hist_override if hist_override is not None else sum(r[13] for r in rows)
         with open(log_path, "a", encoding="utf-8") as fh:
-            fh.write(ts(f"LEVELSKIN {play} main {sel} 0 {dig} {key}") + "\n")
+            fh.write(ts(f"LEVELSKIN {play} main {sel} {hist} {dig} {key}") + "\n")
         if truncate_skin:
             p = os.path.join(folder, "main.skin")
             with open(p, "r+b") as fh:
@@ -183,7 +219,46 @@ class LevelActorTests(unittest.TestCase):
             s = make_scenario(tmp, pixel=False)
             code, rep = self.run_cli(s["log"], s["dump"])
         self.assertEqual(code, 1)
-        self.assertIn("no observable target pixel", rep["error"])
+        self.assertIn("strict interior witness", rep["error"])
+
+    def test_pixel_only_on_singlebone_row_insufficient(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            s = make_scenario(tmp, single_bone_pixel_only=True)
+            code, rep = self.run_cli(s["log"], s["dump"])
+        self.assertEqual(code, 1)
+        self.assertIn("strict interior witness", rep["error"])
+
+    def test_history_sum_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            s = make_scenario(tmp, hist_override=5)
+            code, rep = self.run_cli(s["log"], s["dump"])
+        self.assertEqual(code, 1)
+        self.assertIn("history row sum", rep["error"])
+
+    def test_target_row_stale_lifetime(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            s = make_scenario(tmp, row_life=9)
+            code, rep = self.run_cli(s["log"], s["dump"])
+        self.assertEqual(code, 1)
+        self.assertIn("lifetime", rep["error"])
+
+    def test_target_row_wrong_generation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            s = make_scenario(tmp, row_gen=5)
+            code, rep = self.run_cli(s["log"], s["dump"])
+        self.assertEqual(code, 1)
+        self.assertIn("generation", rep["error"])
+
+    def test_first_last_appearance_numeric_not_lexicographic(self):
+        # Lexicographic folder order would list f1020 before f9.
+        with tempfile.TemporaryDirectory() as tmp:
+            s = make_scenario(tmp, add_dev=8, remove_dev=2000, last_main=3000,
+                              sample_plays=[2, 9, 1020, 3000])
+            code, rep = self.run_cli(s["log"], s["dump"])
+        self.assertEqual(code, 0)
+        self.assertEqual(rep["first_appearance"], {"play": 9, "dev": 9})
+        self.assertEqual(rep["last_appearance"], {"play": 1020, "dev": 1020})
+
 
     def test_selected_count_mismatch(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -224,6 +299,38 @@ class LevelActorTests(unittest.TestCase):
             code, rep = self.run_cli(s["log"], s["dump"])
         self.assertEqual(code, 1)
         self.assertIn("generation", rep["error"])
+
+
+def distinct_row(ordinal: int, obj: int, bones: int) -> tuple[int, ...]:
+    """Row whose 15 header words and all payload words are distinct values."""
+    head = [ordinal, obj, 101, 102, 103, 104, 105, 106, 107, 108, 109, 4, bones, 1, 7]
+    body = list(range(1000, 1000 + 16 + 16 + 2 * bones * 12))
+    return tuple(head + body)
+
+
+class KeyDigestReferenceTests(unittest.TestCase):
+    """skin_key_digest checked against an independent reference over distinct
+    fields; expected digests never come from the function under test."""
+
+    def test_matches_independent_reference_distinct_fields(self):
+        rows = [distinct_row(0, 7, 1), distinct_row(1, TARGET, 3), distinct_row(2, 9, 2)]
+        self.assertEqual(la.skin_key_digest(rows), ref_key_digest(rows))
+
+    def test_mesh_history_generation_and_previous_excluded(self):
+        base = distinct_row(0, TARGET, 2)
+        for idx in (6, 7, 13, 14, 31, 46, 71):  # meshLo meshHi history generation previous[0] previous[15] prevPalette[0]
+            changed = list(base)
+            changed[idx] += 500
+            self.assertEqual(la.skin_key_digest([base]), la.skin_key_digest([tuple(changed)]),
+                             f"word {idx} must not affect key digest")
+
+    def test_key_fields_included(self):
+        base = distinct_row(0, TARGET, 2)
+        for idx in (0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 15, 30, 47, 70):  # header key words, world[0], world[15], palette[0], palette[last]
+            changed = list(base)
+            changed[idx] += 500
+            self.assertNotEqual(la.skin_key_digest([base]), la.skin_key_digest([tuple(changed)]),
+                                f"word {idx} must affect key digest")
 
 
 if __name__ == "__main__":

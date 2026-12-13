@@ -37,16 +37,30 @@ is always printed to stdout.
   `play != 4294967295` are the active main views. The add/remove device frames must both
   be strictly bracketed by earlier and later active main views (never before the first or
   after the final one).
-- Sampled `f<play>` folders are classified by device frame into before / strictly inside /
-  after the registration interval; at least one sample per class is required. Every sample
-  must hold a `main.skin` receipt with valid exact framing (frozen N6 M2 grammar) and a
+- Sampled `f<play>` folders are classified by device frame, in numeric device-frame order
+  (never lexicographic folder order), into before / boundary (dev == add or dev == remove) /
+  strictly inside / after the registration interval. At least one before, one strictly
+  inside and one after sample are required; boundary (same-frame) samples are allowed but
+  are insufficient alone as the interior witness. Every sample must hold a `main.skin`
+  receipt with valid exact framing (frozen N6 M2 grammar) and a
   `LEVELSKIN <dev> main <selected> <history> <digest16> <keyDigest16>` row whose selected
-  count and both FNV-1a64 digests match the file. Before/after samples must contain no
-  target draws. Inside samples must contain target draws (a mere visibility gap fails),
-  at least one target draw with more than one bone, and at least one real target pixel in
-  `main.id.raw` equal to `0xc0000000 | ordinal`. All file reads are bounded before reading.
+  count, history row sum (sum of per-draw history flags), FNV-1a64 digest and key digest
+  all match the file. The key digest hashes, per draw and as one FNV-1a64 stream across
+  ordered rows, `row[:6] + row[8:13] + row[15:31] + current palette[boneCount*12]`
+  (ordinal object lifetime modelLo modelHi child, first count vertices influences
+  boneCount, world[16], current palette); meshLo/meshHi, history, generation, previous[16]
+  and the previous palette are excluded. Before/after samples must contain no target
+  draws. Every sampled target row must carry the actor lifetime and the active view
+  generation. Strictly inside samples must contain target draws (a mere visibility gap
+  fails) and at least one strict interior witness: a sample with add < dev < remove holding
+  a target draw with boneCount > 1 and at least one real target pixel in `main.id.raw`
+  equal to `0xc0000000 | ordinal` of that multibone draw. All file reads are bounded
+  before reading.
 - The report carries add/remove frames, lifetime, generation, first/last sampled
-  appearances and per-sample plus total target pixel counts.
+  appearances (numeric chronological) and per-sample plus total target pixel counts.
+- `test_level_actor.py` checks `skin_key_digest` against an independent reference
+  implementation over rows with distinct field values (never by calling the function under
+  test), plus field inclusion/exclusion and the failure controls above.
 
 ## Files
 

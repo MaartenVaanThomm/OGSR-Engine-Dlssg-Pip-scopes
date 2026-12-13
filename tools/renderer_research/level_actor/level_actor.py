@@ -20,19 +20,26 @@ Validates, for one target object:
   before the first or after the final one), in the same generation, with no
   ``LEVELLIFE unload`` between the two events.
 - Sampled ``f<play>`` dump folders are classified by device frame (the main
-  view dev for that play): before add, strictly inside the registration
-  interval, after remove. At least one sample in each class is required.
+  view dev for that play), in numeric device-frame order (never lexicographic
+  folder order): before add, boundary (dev == add or dev == remove), strictly
+  inside the registration interval, after remove. At least one before, one
+  strictly inside and one after sample are required; boundary samples are
+  allowed but are insufficient alone as the interior witness.
   Every sample must hold a main ``.skin`` receipt with valid exact framing
   (frozen N6 M2 grammar: per draw 15 header words, world[16], previous[16],
   palette boneCount*12, previous palette boneCount*12; dense ordinals from
   0; influences 1..4; boneCount 1..128) and a main ``LEVELSKIN`` row whose
-  selected count, FNV-1a64 digest and key digest match the file. Before and
-  after samples must contain no target draws; any target draw outside the
-  interval fails. Inside samples must contain target draws (a mere
-  visibility gap fails), at least one target draw with boneCount > 1, and at
+  selected count, history row sum, FNV-1a64 digest and key digest match the
+  file (keyDigest per draw: row[:6] + row[8:13] + row[15:31] + current
+  palette, one FNV stream across ordered rows). Before and after samples must
+  contain no target draws; any target draw outside the interval fails. Every
+  sampled target row must carry the actor lifetime and the active view
+  generation. Strictly inside samples must contain target draws (a mere
+  visibility gap fails) and at least one strict interior witness: a sample
+  with add < dev < remove holding a target draw with boneCount > 1 and at
   least one observable real target pixel in main ``.id.raw`` equal to
-  ``0xc0000000 | ordinal`` for a target draw ordinal. All file reads are
-  bounded before reading.
+  ``0xc0000000 | ordinal`` for that multibone draw ordinal. All file reads
+  are bounded before reading.
 
 Usage:
     python level_actor.py --log FILE --dump DIR --object N [--output REPORT.json]
@@ -194,12 +201,15 @@ def parse_skin(path: str) -> list[tuple[int, ...]]:
 
 
 def skin_key_digest(rows: list[tuple[int, ...]]) -> str:
+    """Frozen N6 M2 keyDigest: one FNV-1a64 stream across ordered rows, per draw
+    hashing ordinal object lifetime modelLo modelHi child (row[:6]), first count
+    vertices influences boneCount (row[8:13]), world[16] (row[15:31]) and the
+    current palette (boneCount*12 words). meshLo/meshHi, history, generation and
+    previous[16]/previous palette are excluded."""
     h = FNV_OFFSET
     for row in rows:
-        # ordinal object lifetime modelLo modelHi child first count vertices
-        # influences boneCount, world[16], current palette (boneCount*12).
         bone_count = row[12]
-        key = row[0:11] + row[15:31] + row[47:47 + bone_count * 12]
+        key = row[:6] + row[8:13] + row[15:31] + row[47:47 + bone_count * 12]
         for w in key:
             for shift in (0, 8, 16, 24):
                 h ^= (w >> shift) & 0xFF
@@ -267,7 +277,7 @@ def validate(log_path: str, dump_dir: str, target: int) -> dict:
     samples = []
     if not os.path.isdir(dump_dir):
         raise Fail(f"dump dir not found: {dump_dir}")
-    for name in sorted(os.listdir(dump_dir)):
+    for name in os.listdir(dump_dir):
         m = re.fullmatch(r"f(\d+)", name)
         if not m:
             continue
@@ -275,8 +285,17 @@ def validate(log_path: str, dump_dir: str, target: int) -> dict:
         dev = play2dev.get(play)
         if dev is None:
             raise Fail(f"sample f{play}: no active main view for play {play}")
-        cls = "before" if dev < dev_a else "after" if dev > dev_r else "inside"
+        if dev < dev_a:
+            cls = "before"
+        elif dev > dev_r:
+            cls = "after"
+        elif dev in (dev_a, dev_r):
+            cls = "boundary"
+        else:
+            cls = "inside"
         samples.append((play, dev, cls, os.path.join(dump_dir, name)))
+    # Numeric device-frame chronological order, never lexicographic folder order.
+    samples.sort(key=lambda s: (s[1], s[0]))
     if not any(c == "before" for _, _, c, _ in samples):
         raise Fail("no sampled frame before add")
     if not any(c == "inside" for _, _, c, _ in samples):
@@ -287,7 +306,7 @@ def validate(log_path: str, dump_dir: str, target: int) -> dict:
     report_samples = []
     first_app = last_app = None
     total_pixels = 0
-    saw_multibone = False
+    saw_strict_witness = False
     saw_inside_draw = False
     for play, dev, cls, folder in samples:
         skin_path = os.path.join(folder, "main.skin")
@@ -300,6 +319,9 @@ def validate(log_path: str, dump_dir: str, target: int) -> dict:
         sel, hist, dig, key = skins[dev]
         if sel != len(rows):
             raise Fail(f"f{play}: LEVELSKIN selected {sel} != .skin draws {len(rows)}")
+        hist_sum = sum(r[13] for r in rows)
+        if hist_sum != hist:
+            raise Fail(f"f{play}: .skin history row sum {hist_sum} != LEVELSKIN history {hist}")
         all_words = [w for row in rows for w in row]
         if fnv1a64_hex(all_words) != dig:
             raise Fail(f"f{play}: .skin digest mismatch")
@@ -308,21 +330,31 @@ def validate(log_path: str, dump_dir: str, target: int) -> dict:
         tgt_rows = [r for r in rows if r[1] == target]
         if cls in ("before", "after") and tgt_rows:
             raise Fail(f"f{play}: target draw outside registration interval (dev {dev} {cls})")
+        for r in tgt_rows:
+            if r[2] != life_a:
+                raise Fail(f"f{play}: target draw {r[0]} lifetime {r[2]} != actor lifetime {life_a}")
+            if r[14] != gen_a:
+                raise Fail(f"f{play}: target draw {r[0]} generation {r[14]} != view generation {gen_a}")
         pixels = 0
+        multi_pixels = 0
         if tgt_rows:
             if not os.path.isfile(id_path):
                 raise Fail(f"f{play}: missing main.id.raw")
             ids = {0xC0000000 | r[0] for r in tgt_rows}
             pixels = scan_target_pixels(id_path, ids)
             total_pixels += pixels
+            multi_rows = [r for r in tgt_rows if r[12] > 1]
+            if multi_rows:
+                multi_pixels = scan_target_pixels(
+                    id_path, {0xC0000000 | r[0] for r in multi_rows})
             if cls == "inside":
                 saw_inside_draw = True
-                if any(r[12] > 1 for r in tgt_rows):
-                    saw_multibone = True
-                app = {"play": play, "dev": dev}
-                if first_app is None:
-                    first_app = app
-                last_app = app
+                if multi_rows and multi_pixels > 0:
+                    saw_strict_witness = True
+            app = {"play": play, "dev": dev}
+            if first_app is None:
+                first_app = app
+            last_app = app
         report_samples.append({
             "play": play, "dev": dev, "class": cls, "skin_draws": len(rows),
             "skin_selected": sel, "target_draws": len(tgt_rows),
@@ -331,11 +363,10 @@ def validate(log_path: str, dump_dir: str, target: int) -> dict:
             "target_pixels": pixels,
         })
     if not saw_inside_draw:
-        raise Fail(f"object {target}: no target draws inside the interval (mere visibility gap)")
-    if not saw_multibone:
-        raise Fail(f"object {target}: no target draw with >1 bones inside the interval")
-    if total_pixels <= 0:
-        raise Fail(f"object {target}: no observable target pixel between events")
+        raise Fail(f"object {target}: no target draws strictly inside the interval (mere visibility gap)")
+    if not saw_strict_witness:
+        raise Fail(f"object {target}: no strict interior witness (add < dev < remove) with a "
+                   f"visible pixel on a multibone (>1 bones) target row")
 
     return {
         "ok": True, "object": target,
