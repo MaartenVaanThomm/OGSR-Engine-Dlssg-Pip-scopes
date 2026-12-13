@@ -1,6 +1,56 @@
 #include "StdAfx.h"
 #include "../xrRender/light.h"
 #include "../../xrCDB/cl_intersect.h"
+#include "../../xrGame/ImmersionReplay.h"
+#include "../../Include/immersion_sim_clock.h"
+
+#include <cstring>
+
+namespace
+{
+// -immersion_reference (docs/DX12_NATIVE_PLAN.md N0) must schedule light
+// retests without ::Random, whose stream position depends on unrelated
+// consumers, so that A/A captures test the same lights on the same frames.
+// Uniform over [range_min, range_max), matching ::Random.randI(range_min,
+// range_max), keyed by the frame and stable light properties. Without the
+// reference flag the default ::Random stream is untouched.
+u32 reference_vis_delay(const light& L, u32 frame, u32 range_min, u32 range_max)
+{
+    auto bits = [](float v) {
+        u32 u{};
+        memcpy(&u, &v, sizeof(u));
+        return u;
+    };
+    // FNV-1a over the frame, the reference seed and stable light identity.
+    u64 h = 1469598103934665603ull;
+    auto mix = [&h](u64 w) {
+        h ^= w;
+        h *= 1099511628211ull;
+    };
+    mix(frame);
+    mix(immersion_sim::Seed);
+    mix((u64(L.flags.type) << 32) | (L.flags.bShadow ? 1ull : 0ull));
+    mix((u64(bits(L.range)) << 32) | bits(L.position.x));
+    mix((u64(bits(L.position.y)) << 32) | bits(L.position.z));
+    mix((u64(bits(L.color.r)) << 32) | bits(L.color.g));
+    mix(bits(L.color.b));
+    // splitmix64 avalanche (same mixer as detail_reference_rng.h).
+    u64 z = h + 0x9e3779b97f4a7c15ull;
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+    z ^= z >> 31;
+    return range_min + u32(z % (range_max - range_min));
+}
+
+u32 vis_retest_delay(const light& L, u32 frame, s32 range_min, s32 range_max)
+{
+    if (!ImmersionReplay::ReferenceActive())
+        return u32(::Random.randI(range_min, range_max));
+    if (range_max <= range_min)
+        return u32(range_min);
+    return reference_vis_delay(L, frame, u32(range_min), u32(range_max));
+}
+} // namespace
 
 constexpr u32 delay_small_min = 1;
 constexpr u32 delay_small_max = 3;
@@ -38,7 +88,7 @@ void light::vis_prepare(CBackend& cmd_list, float safe_area)
         vis.visible = true;
         vis.pending = false;
 
-        vis.frame2test = frame + ::Random.randI(delay_small_min, delay_small_max);
+        vis.frame2test = frame + vis_retest_delay(*this, frame, delay_small_min, delay_small_max);
 
         return;
     }
@@ -88,10 +138,10 @@ void light::vis_update()
 
     if (vis.visible)
     {
-        vis.frame2test = frame + ::Random.randI(delay_visible_min, delay_visible_max);
+        vis.frame2test = frame + vis_retest_delay(*this, frame, delay_visible_min, delay_visible_max);
     }
     else
     {
-        vis.frame2test = frame + ::Random.randI(delay_invisible_min, delay_invisible_max);
+        vis.frame2test = frame + vis_retest_delay(*this, frame, delay_invisible_min, delay_invisible_max);
     }
 }
