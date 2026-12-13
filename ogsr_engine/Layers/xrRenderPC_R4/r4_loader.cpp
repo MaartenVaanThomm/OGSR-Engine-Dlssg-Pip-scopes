@@ -18,6 +18,7 @@
 #include "../../Include/level_catalog.h"
 #include "../xrRenderDX10/r5_level_upload.h"
 #include "level_live_bridge.h"
+#include "level_texture_loader.h"
 
 #include <limits>
 #include <Utilities/FlexibleVertexFormat.h>
@@ -336,6 +337,8 @@ void CRender::level_Load(IReader* fs)
                 geoHex);
         }
 
+        level_texture_loader::load();
+
         // Details
         g_pGamePersistent->LoadTitle("st_loading_details");
         Details->Load();
@@ -473,6 +476,8 @@ void CRender::level_Unload()
             Msg("LEVELCAT unload");
         }
     }
+
+    level_texture_loader::unload();
 
     //*** Visuals
     for (I = 0; I < Visuals.size(); I++)
