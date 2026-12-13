@@ -103,7 +103,11 @@ public:
 
     // Uploads `src` (exactly `bytes`) through the frame arena into a new
     // persistent default-heap buffer, copies on `list`, then transitions
-    // to `finalState` when it differs from COPY_DEST.
+    // to `finalState` when it differs from COPY_DEST. The buffer is
+    // created in COMMON: the runtime ignores a COPY_DEST initial state
+    // for buffers (debug warning 1328) and effectively creates them in
+    // COMMON, so the COMMON -> COPY_DEST transition is recorded
+    // explicitly after all fallible work, before the copy.
     HRESULT buffer(ID3D12GraphicsCommandList* list, FrameArena& arena, const void* src, UINT64 bytes,
         D3D12_RESOURCE_STATES finalState, Handle& out)
     {
@@ -131,6 +135,8 @@ public:
         if (FAILED(hr))
             return hr;
         memcpy(slice.cpu, src, static_cast<size_t>(bytes));
+        TransitionBarrier(list, resource.Get(), D3D12_RESOURCE_STATE_COMMON,
+            D3D12_RESOURCE_STATE_COPY_DEST);
         list->CopyBufferRegion(resource.Get(), 0, slice.resource, slice.offset, bytes);
         D3D12_RESOURCE_STATES tracked = D3D12_RESOURCE_STATE_COPY_DEST;
         if (finalState != D3D12_RESOURCE_STATE_COPY_DEST)
@@ -445,8 +451,11 @@ private:
         desc.Format = DXGI_FORMAT_UNKNOWN;
         desc.SampleDesc.Count = 1;
         desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        // Buffers only: created in COMMON (a COPY_DEST initial state is
+        // ignored with warning 1328); buffer() records the promotion to
+        // COPY_DEST before copying. Textures keep COPY_DEST below.
         return device_->CreateCommittedResource(
-            &heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(out->GetAddressOf()));
+            &heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(out->GetAddressOf()));
     }
 
     HRESULT CreateTexture(const D3D12_RESOURCE_DESC& desc, Microsoft::WRL::ComPtr<ID3D12Resource>* out)
