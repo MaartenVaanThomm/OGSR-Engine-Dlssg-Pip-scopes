@@ -1,0 +1,1255 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "scope": "N6 M2, skinned scene diagnostic vs isolated opaque R4, no full-renderer or performance claim.",
+  "engine": "070a99a90",
+  "release_x64": true,
+  "checked_sources": 3569,
+  "ordered_stream": "LF after each message without logger prefix. LEVELIVE view, LEVELLOD, LEVELTREE, LEVELSKY, LEVELRIGID, LEVELRIGIDKEY, LEVELSKIN (last omitted on rollback). Includes pre-play.",
+  "stock": {
+    "lc12": {
+      "exe_sha256": "8355ae7eca0f295c1adf0cf1ef0a6ed1dd011aa94de4c56dd71c18cae8d5545e",
+      "script_sha256": "342521990c2a2635f27438e593955f8a30e9dd4992e1908016d078bcdd3418bb",
+      "log_sha256": "f649653d75100a5d1dec3802f4b24d9730a1ce79f79582f6c46d3cbd14c6e777",
+      "route_sha256": "0cb0759e32ee02c39c8084da8eedf8b47676ee9dcfe780e4743c37665bec3410",
+      "exit_code": 0,
+      "session_restored": true,
+      "plays": [
+        80,
+        250,
+        251,
+        800,
+        1342,
+        1375,
+        1408,
+        1768,
+        1769,
+        1775,
+        1900,
+        1972,
+        2050,
+        2125,
+        2299,
+        2500
+      ],
+      "last": 2550,
+      "skin": true,
+      "high_water": {
+        "1": {
+          "arenaBytes": 4959488,
+          "arenaDesc": 1
+        }
+      },
+      "path": "LEVELPATH disabled=1 unwrap=0 compose=0 direct=2919 blank=28",
+      "retired": "R5NATIVE end presents=2947 retired=2947",
+      "ordered_rows": 22183,
+      "ordered_sha256": "b263ca9cd57c0cb28634888371b54e4f7716a29df3f617f0ae341ce295134199"
+    },
+    "lc4": {
+      "exe_sha256": "8355ae7eca0f295c1adf0cf1ef0a6ed1dd011aa94de4c56dd71c18cae8d5545e",
+      "script_sha256": "342521990c2a2635f27438e593955f8a30e9dd4992e1908016d078bcdd3418bb",
+      "log_sha256": "21216e9023fa911fe66be435e727120a339df16421a148ed8ea9b85c40cbf6b4",
+      "route_sha256": "0cb0759e32ee02c39c8084da8eedf8b47676ee9dcfe780e4743c37665bec3410",
+      "exit_code": 0,
+      "session_restored": true,
+      "ordered_rows": 22183,
+      "ordered_sha256": "b263ca9cd57c0cb28634888371b54e4f7716a29df3f617f0ae341ce295134199"
+    },
+    "ld12": {
+      "exe_sha256": "8355ae7eca0f295c1adf0cf1ef0a6ed1dd011aa94de4c56dd71c18cae8d5545e",
+      "script_sha256": "342521990c2a2635f27438e593955f8a30e9dd4992e1908016d078bcdd3418bb",
+      "log_sha256": "bfbb251a1b595578a37815fde2cd359f7d5782bd3535e86cbe431d84f5de7c00",
+      "route_sha256": "0cb0759e32ee02c39c8084da8eedf8b47676ee9dcfe780e4743c37665bec3410",
+      "exit_code": 0,
+      "session_restored": true,
+      "plays": [
+        80,
+        250,
+        251,
+        800,
+        1342,
+        1375,
+        1408,
+        1768,
+        1769,
+        1775,
+        1900,
+        1972,
+        2050,
+        2125,
+        2299,
+        2500
+      ],
+      "last": 2550,
+      "skin": true,
+      "high_water": {
+        "1": {
+          "arenaBytes": 4959488,
+          "arenaDesc": 1
+        }
+      },
+      "path": "LEVELPATH disabled=1 unwrap=0 compose=0 direct=2919 blank=28",
+      "retired": "R5NATIVE end presents=2947 retired=2947",
+      "ordered_rows": 22183,
+      "ordered_sha256": "b263ca9cd57c0cb28634888371b54e4f7716a29df3f617f0ae341ce295134199"
+    },
+    "ld4": {
+      "exe_sha256": "8355ae7eca0f295c1adf0cf1ef0a6ed1dd011aa94de4c56dd71c18cae8d5545e",
+      "script_sha256": "342521990c2a2635f27438e593955f8a30e9dd4992e1908016d078bcdd3418bb",
+      "log_sha256": "1d1109a59020461217ae369dfaa64b0084ff1e8b98d1bf7f1987b859c37f44dd",
+      "route_sha256": "0cb0759e32ee02c39c8084da8eedf8b47676ee9dcfe780e4743c37665bec3410",
+      "exit_code": 0,
+      "session_restored": true,
+      "ordered_rows": 22183,
+      "ordered_sha256": "b263ca9cd57c0cb28634888371b54e4f7716a29df3f617f0ae341ce295134199"
+    }
+  },
+  "common_sample_sha256": {
+    "f1342/main.color.raw": "224f423bd5aa6ed1f3b2e2769d6a1fb07394e27c543b291456530ebe7250a0c3",
+    "f1342/main.depth.raw": "2888b70a327801daa7c11d8e47e9d2d2fbb4fcdd18dd113d44afdb8bc7fa3149",
+    "f1342/main.id.raw": "a4767f3d21f70e765276bfd2aafec8e1ea8b2d5be3a90be48f7f0c2eca09b967",
+    "f1342/main.issued": "8e4ddbdffe7a13ac6f2cc9190c9e1b0c6d7df0627ed265ecfa31f1ab5104a582",
+    "f1342/main.rigid": "4b0168ce4f18bd33651d6584d2c2afdfd968e7984142f032f4d72e526a6f662f",
+    "f1342/main.skin": "1544539fe5dadf18e3f96f493250baa6720d54205a16d7a589b2af4a554f29df",
+    "f1342/main.trees": "affaaeb92e6903c9d29d0a1c0ba997788ae2ca5c184c115187ea63ef3b421485",
+    "f1375/main.color.raw": "f19dea68aee7ccab4ca192859abea93b5bfbb43b9eab71ab408f34a2a7996af8",
+    "f1375/main.depth.raw": "fe4668643f9dc4a74cfa23db718636a3720f98cc7b27cea1ffd3bde420133b96",
+    "f1375/main.id.raw": "3db891bacfc8a5aae56e3355d08d00c14dd723ee798857aa82fa255ce5a2d71d",
+    "f1375/main.issued": "e284286e009791c528d1e43705a5f243d50d5090c1a7ba0cea6c787dfa9c6ced",
+    "f1375/main.rigid": "74afeeec9a785f556857a98296c165e043e953278ee059df7f4a355b4ad04430",
+    "f1375/main.skin": "9b04187507e0363c5832f72719763d46b71669be986c7010d13eb3a6c4dce7d7",
+    "f1375/main.trees": "6b3b3b8f42400430242578e04b6fd9b0d8f0c4956c3aa49d64f91b30bb14a7c6",
+    "f1408/main.color.raw": "378b1d2ff63deed67626f9691eff6deb266b11d316a7db7d7047fe9e480c5453",
+    "f1408/main.depth.raw": "15b5993a9bd253f1a2cb66332aaae9ca0eb9f3143061188194a2841342fce246",
+    "f1408/main.id.raw": "c6d5a1054959c94d1ae8918b951dfeb1dcb5769e7460ba5486e7a25e85f9bdb7",
+    "f1408/main.issued": "88b94efea4f9542160bd43355e713e61431ebcea6a8fcbda7b17804fa35b34ed",
+    "f1408/main.rigid": "5e31c77ed06091e3ca51f1c51557ef7ed4b6e3ab0d507a6af4dee2c410c18bdb",
+    "f1408/main.skin": "8fc79a74c07839c5c9564c4c1f7b2e876a5cf10b2e00c7b4474682680c8399fe",
+    "f1408/main.trees": "260994a4422aa6b393d064f3b5548090b548808bc5905e7b2fd3b9f2d6022207",
+    "f1768/main.color.raw": "b84d75bb4019fcc3dab928466dd59b30f6e7c08189d5421c5ae0847f9976f979",
+    "f1768/main.depth.raw": "c85d213fbdffbdf8a8517dff049f39fe517f9b6db928b8cb5eb974b28dc4964e",
+    "f1768/main.id.raw": "794e14e982154cd9d83ef2f39af511a0fd7220764f912f8c594b0486ad87ada0",
+    "f1768/main.issued": "3211623d00ef0242c1cdd3fdb027483c9fd8085beae7a3458812c12f305366ed",
+    "f1768/main.rigid": "e9480cccee5c6ffc5f454f1f6af710c662e2bab6651e1420b9fedbdfe7e1937c",
+    "f1768/main.skin": "239b6c42c5e062dc557bfe7d1e5cf5e3749aec65740c219f8a21cbdd036f4563",
+    "f1768/main.trees": "71a221fd05c8f450d9689f2914f492c08ad5e05346e743a2849ed40325777436",
+    "f1769/main.color.raw": "9f651410f8dc60034dfe2a9f06199cfaee33e245388b3971f1159f479c4abca3",
+    "f1769/main.depth.raw": "658e5255d883e4bfed1861d6e5185f64159b5bf98852b80f447d823b4f65f219",
+    "f1769/main.id.raw": "90dab7e76519f8454f21e14e1fb7970d58b8af650775c9da77a72e9f9b9cb148",
+    "f1769/main.issued": "38f0aa4f745b178880f55ba7cc2c3fd63112a377b5f9f325a7a2064133465b82",
+    "f1769/main.rigid": "e9480cccee5c6ffc5f454f1f6af710c662e2bab6651e1420b9fedbdfe7e1937c",
+    "f1769/main.skin": "b13c38aba5efb1c732f7af044ac4708054e60834f2994f9c2a206501f4a242ef",
+    "f1769/main.trees": "bc34bd03e74f15de3840e5ad207ba1530637017ed529bbcad6422e49f1c4b3c7",
+    "f1775/main.color.raw": "51d97802976cbbd39ac436c6b7ed79f73f2b4ee0c1aef12e54ff67f5c0c97791",
+    "f1775/main.depth.raw": "6e1b5cdc96b67edd084c75400210ca5e27df93d7c272de6ce1498e7523b7bbbd",
+    "f1775/main.id.raw": "417c470eac53bff1c8874dcd252aaf4b1f172d68bfa58619468a80e5c79ca335",
+    "f1775/main.issued": "5b565a6777eb09e9d20cda92958a2121087d08a35f897a90018c83572a10e7e2",
+    "f1775/main.rigid": "e9480cccee5c6ffc5f454f1f6af710c662e2bab6651e1420b9fedbdfe7e1937c",
+    "f1775/main.skin": "f4ea129f167c7c93af16fc01fcab4659775cad1e43174013d212a708435a1195",
+    "f1775/main.trees": "18558d6c792561cdb3d217be734b26fb06ff469c515e4de964a1f5b8e21795de",
+    "f1900/main.color.raw": "6d6b51a4ad4ff73db52214004eb452a0cd4489f15fa69b6b03ba7b27339a3703",
+    "f1900/main.depth.raw": "9cbba392cb245e654789a0bd13255dc580b19c1fada6f37ec9d15e09af8c85f3",
+    "f1900/main.id.raw": "020a0077c5c8e8ad78f1c4927a45bb2d87349d521a7e43159e08d88008ad6162",
+    "f1900/main.issued": "e8c0a45540e4131a5de73b2eb9d64ca27b13830ab6ed30cdc4f6a79fcffd16fe",
+    "f1900/main.rigid": "8e3008947f8543cf407440a2519534df41ecb78710c1ab0ddff999f5d6e99a75",
+    "f1900/main.skin": "62a916bab21004ce00862f47a53737bef318a303781f6e93ba2353b2760d317e",
+    "f1900/main.trees": "3ef401a154c30f767afb84ecf8cb902758c55bc1bcba9b35fdf89439dfa15484",
+    "f1972/main.color.raw": "e58cf617c532705a17bccd69b17924b8cd11fc75ba2e56d25a58fed4e7e0249b",
+    "f1972/main.depth.raw": "a13b50c14ee73524da4dc25aaf2f01be41a004bf59a0a6e2e57238ba6e509a4f",
+    "f1972/main.id.raw": "08f9e2de3a068066681af9ca8a4c7d10924d845dbde0ede074500ec5f72823c8",
+    "f1972/main.issued": "e7bf9d2d2804c32fe69f786bdfa09053fd89c171f05589e3b80e422af7edfe9d",
+    "f1972/main.rigid": "1fdc25cfcf8fd18afa3130a827b7ea51205067e5353a158f190ec63112e16072",
+    "f1972/main.skin": "1e7e35e62da4bb8d73d6942a7ec62ebd623758a6f5f37d6c4413e68e3a17d168",
+    "f1972/main.trees": "3433f21716b2f84f5d697d1c8093412f7bd8c9369eb1e13b4099a28612a61faa",
+    "f2050/main.color.raw": "2414a68771fdb3a2bb33f683cd05139bac466bc27f1b117c202aa7dc2ed22165",
+    "f2050/main.depth.raw": "4e8c257116f1c478dfdb5c72739721847752ae94d48333f762404c000c50b74b",
+    "f2050/main.id.raw": "5677a506162b2b6785b2467756b09ef53ac75ec06b79c8b792971b35ea2a3098",
+    "f2050/main.issued": "07835119b852770363a8a027f5bde3d177d7b89d478e493440661f3df4dc2c65",
+    "f2050/main.rigid": "1fdc25cfcf8fd18afa3130a827b7ea51205067e5353a158f190ec63112e16072",
+    "f2050/main.skin": "b758743c25b8c8865a9faccc36eeb65714a32db505f4f7544e792de0965a1517",
+    "f2050/main.trees": "8b04b169a3d64e701890fba123139f177168babca134482a798cfc982b312c6a",
+    "f2125/main.color.raw": "4e4efd36efddb8e71677a8534914bacd3f959170ac3358d664a04fa0de7a49e0",
+    "f2125/main.depth.raw": "384770fbb3c70bd7c162cdcade26a3a7522f428bfc21ba92d415e482ec96f678",
+    "f2125/main.id.raw": "a24201ccaa6af69b537a4d7fe5e36eb2488820d1355011d8a1bcf0cbad42e30e",
+    "f2125/main.issued": "caa49d3d5509a0eca77ab5725823bfbcfcd410079cfb2a3014f01e0c0e283e55",
+    "f2125/main.rigid": "1fdc25cfcf8fd18afa3130a827b7ea51205067e5353a158f190ec63112e16072",
+    "f2125/main.skin": "b74a8b140347e2b8849ea85a948d7b163c349e4d2c4a2c8f6cf61ff7ad9d2e49",
+    "f2125/main.trees": "18a2b394c3ccc173bd24dbb00df438441ee9906d9917f3b5b6acabdc17ccc3ba",
+    "f2299/main.color.raw": "1be83fcba57854f6c6f34726c3e1204e6ad6d41e731fe81f7bd2882177c6d20a",
+    "f2299/main.depth.raw": "be4217ae8f42d01946e698db565787e10f39b8e823220c5664319b101b44f2a3",
+    "f2299/main.id.raw": "c5f968ca45ede5e118f5730d3beb97dd281a35d6f2284f3f8afd805fd3b367cc",
+    "f2299/main.issued": "1bb9a1d8654b328d2001f4c70ce7adbbc61ad9d3c20693ef97123971718469ef",
+    "f2299/main.rigid": "1fdc25cfcf8fd18afa3130a827b7ea51205067e5353a158f190ec63112e16072",
+    "f2299/main.skin": "dbd9ad1f012f3b10b700ff51da790fc76442df1eddb4eb5b486312d5b63212f6",
+    "f2299/main.trees": "b8d503e08c79476305356e6cc67455d5983f44c45b46d0c6a182b98cd8054f8d",
+    "f250/main.color.raw": "672050273351113b5cb22110014c1c8c15f05b56159aeb4a2ab44e86f8e818f8",
+    "f250/main.depth.raw": "73b81c0074d3bdd0c2c52309ddac4acbdc505f342fd6d94484e30bd027623837",
+    "f250/main.id.raw": "ea06ab750bc1fbf2915bda312f68bffde5bc58ba037db11978b12e1376276974",
+    "f250/main.issued": "8bc5592f1aef23ceb0d2094aa7d011e2b2a7d3296344f26a891e362d78ac2bae",
+    "f250/main.rigid": "f42d25508c7bb308457dec336fbcd6a400b8e9b6e83dab8bff932ee344e96656",
+    "f250/main.skin": "d6629b63f3ff8e47f3727909ebc16a10b456e742205277cca1cafc0ce3272693",
+    "f250/main.trees": "a805567748a1436fbf556daf33d0c590e89350e0f1e3b744d2e07def3654a12f",
+    "f250/pip.color.raw": "c1f55afd6cb027fbdd610d16ddf7d975bacdb32358343ca60287724b09e5de77",
+    "f250/pip.depth.raw": "fde72222445874a57d23c362e5fe5c98e55bcbb05f416ae1f49c6ad4b2b0266d",
+    "f250/pip.id.raw": "8e714b5945b30851f6eb179e98c3c1411aeade958f0b03ab62d7cd8cfb37afb3",
+    "f250/pip.issued": "6543c8148b53384c1cc017ec12e6663f57116d08737d671e5c95fc22f4ce7b86",
+    "f250/pip.rigid": "eb25d5ed43d485fde78aa641a4adf86e23f4bcf655a2c9f0341765d6f046001f",
+    "f250/pip.skin": "9299d31a70175bf32f894524eb85da24934070da469791cf26f61e924929d8dd",
+    "f250/pip.trees": "2069a889cb67e73f63d5d0ef8658bd362a8aee5565394aa1998565df56324391",
+    "f2500/main.color.raw": "458b0d5244e3db680945bde18cad957f8a7b99a09466800c760daad574cd31c8",
+    "f2500/main.depth.raw": "f655ccdd8cbf0d21bd246b918dbb56591c8cd75d149134b432c64dc2151961d8",
+    "f2500/main.id.raw": "eb722fc18962af44f6cd995d09b889abc9e395d567a019614b354751bdd31ce5",
+    "f2500/main.issued": "84dcc09f5940b4bbbc1dec42818f3277752cc841149b05c80aea8eab3e47c62c",
+    "f2500/main.rigid": "1fdc25cfcf8fd18afa3130a827b7ea51205067e5353a158f190ec63112e16072",
+    "f2500/main.skin": "49007a88e3c55ee08eba07aa2aa07de34de9e5e29579e46f5318618fad2773f2",
+    "f2500/main.trees": "d6833a9d74085099cc29c002223fcc9f6e3f28bb78e663186b8e3a06c4b98e8a",
+    "f251/main.color.raw": "103f929f81fd693b8d9a20e3e3908cf396abbd0e060acf56555382ae7a8ee306",
+    "f251/main.depth.raw": "fc8d56e9067c8de590b5d6b38ad80849d0ab19f065acf0b0f3ec8d892c25388b",
+    "f251/main.id.raw": "d7b7234c5fae28fef481b4f33c24a0a991bea1d8c486a4204de15299f0371120",
+    "f251/main.issued": "8bc5592f1aef23ceb0d2094aa7d011e2b2a7d3296344f26a891e362d78ac2bae",
+    "f251/main.rigid": "9a5ace45187f452514d6b6d2fcc946e91b33eb9fa7c6b5b8878e99eb96666318",
+    "f251/main.skin": "0f0428bcb098d4c804b2d7accd651391cfc865c1c686269b0b8356984858ab3c",
+    "f251/main.trees": "a805567748a1436fbf556daf33d0c590e89350e0f1e3b744d2e07def3654a12f",
+    "f251/pip.color.raw": "7167f7507acbcf96bf52dc47433ce567a8d7254fedd3d7fbc80a53bff85547cb",
+    "f251/pip.depth.raw": "e45f3074a51a974de1dbb3055c9876e87a253193e2ca13a8a5567a6175d92d03",
+    "f251/pip.id.raw": "65c3cbe1fb31c08c1b37c9eabe183f680f7926db2640b9ca048148aa32d46f12",
+    "f251/pip.issued": "6543c8148b53384c1cc017ec12e6663f57116d08737d671e5c95fc22f4ce7b86",
+    "f251/pip.rigid": "76162bce1bc98e3677ca3b7137af5eead16aa4dd7cf6c13f2cde756ebba5488d",
+    "f251/pip.skin": "c9be84d5a6cf2336da356ed08f359cb5f22cb56377768ada688ee99d83bcb3a4",
+    "f251/pip.trees": "2069a889cb67e73f63d5d0ef8658bd362a8aee5565394aa1998565df56324391",
+    "f80/main.color.raw": "8ff96512c1c94bdcd8e6d63e97d8c5c1e03270b86fd6ff54933f216db66623da",
+    "f80/main.depth.raw": "ecd03a0e3a7f09a7a075f48a205080015e9d6efba2e37f79e9ea53d08d21d0d2",
+    "f80/main.id.raw": "a5bb1dc133f20ef45fe700e24c156c133c49bf7ca5fbb1c963982f540dec8f97",
+    "f80/main.issued": "8bc5592f1aef23ceb0d2094aa7d011e2b2a7d3296344f26a891e362d78ac2bae",
+    "f80/main.rigid": "f8d6ab6c3949293ff8db0fce5c685f7c8d13b5699c33a845d363dd60b243f748",
+    "f80/main.skin": "0b62eea1935e951698eb2149fd931f16027fb87b89dedf10d5e2906da91c7d81",
+    "f80/main.trees": "a805567748a1436fbf556daf33d0c590e89350e0f1e3b744d2e07def3654a12f",
+    "f800/main.color.raw": "5a8bce5e43f2ea36a4bf7365ce633bde9b16d1dcdf106a41d0523b2e1317e497",
+    "f800/main.depth.raw": "1a033a34f8be56f48f504a643b332f11c5cb948f87d3593bdc62c757d8acb058",
+    "f800/main.id.raw": "d678b79e5897375fd7261f447038da66e56b1b813b103c1c908a81b885217887",
+    "f800/main.issued": "71b8ea18206af9a34c047f551d744c915b6ca404197f902067ae2b3cc4df2192",
+    "f800/main.rigid": "9d2173bc15e19beaecded734969fed3d9054d28eb86734767d131ac034334e28",
+    "f800/main.skin": "e82a761e3c2a6647017ad7ecca94fea0218103043bf48b9f05e72221919d0f1b",
+    "f800/main.trees": "5e8e6f5bc0b89f0a0586854df097b54b746a56055110af300f3a04eb4f06de0f"
+  },
+  "sampled_totals": {
+    "main views": 2919,
+    "main draws": 144971,
+    "main histories": 143933,
+    "pip views": 250,
+    "pip draws": 9434,
+    "pip histories": 9221,
+    "influences2": 235,
+    "influences1": 345,
+    "moving": 333,
+    "movingPixels": 48584,
+    "visible": 115,
+    "actorMovingPixels": 48584,
+    "pixels": 49756,
+    "issued": 580,
+    "adjacent": 117
+  },
+  "views": [
+    {
+      "play": 80,
+      "dev": 477,
+      "view": "main",
+      "moving": 43,
+      "movingPixels": 3900,
+      "visible": 22,
+      "actorMovingPixels": 3900,
+      "pixels": 4009,
+      "issued": 80
+    },
+    {
+      "play": 250,
+      "dev": 647,
+      "view": "main",
+      "moving": 43,
+      "movingPixels": 3837,
+      "visible": 19,
+      "actorMovingPixels": 3837,
+      "pixels": 3944,
+      "issued": 80
+    },
+    {
+      "play": 250,
+      "dev": 647,
+      "view": "pip",
+      "moving": 18,
+      "movingPixels": 7752,
+      "visible": 15,
+      "actorMovingPixels": 7752,
+      "pixels": 7923,
+      "issued": 26
+    },
+    {
+      "play": 251,
+      "dev": 648,
+      "view": "main",
+      "adjacent": 80,
+      "moving": 43,
+      "movingPixels": 3841,
+      "visible": 19,
+      "actorMovingPixels": 3841,
+      "pixels": 3945,
+      "issued": 80
+    },
+    {
+      "play": 251,
+      "dev": 648,
+      "view": "pip",
+      "adjacent": 26,
+      "moving": 18,
+      "movingPixels": 7760,
+      "visible": 15,
+      "actorMovingPixels": 7760,
+      "pixels": 7931,
+      "issued": 26
+    },
+    {
+      "play": 800,
+      "dev": 1197,
+      "view": "main",
+      "moving": 39,
+      "movingPixels": 7142,
+      "visible": 9,
+      "actorMovingPixels": 7142,
+      "pixels": 7322,
+      "issued": 73
+    },
+    {
+      "play": 1342,
+      "dev": 1739,
+      "view": "main",
+      "moving": 41,
+      "movingPixels": 4368,
+      "visible": 7,
+      "actorMovingPixels": 4368,
+      "pixels": 4468,
+      "issued": 78
+    },
+    {
+      "play": 1375,
+      "dev": 1772,
+      "view": "main",
+      "moving": 30,
+      "movingPixels": 9984,
+      "visible": 7,
+      "actorMovingPixels": 9984,
+      "pixels": 10211,
+      "issued": 58
+    },
+    {
+      "play": 1408,
+      "dev": 1805,
+      "view": "main",
+      "moving": 7,
+      "movingPixels": 0,
+      "visible": 2,
+      "pixels": 3,
+      "issued": 12
+    },
+    {
+      "play": 1768,
+      "dev": 2165,
+      "view": "main",
+      "moving": 7,
+      "movingPixels": 0,
+      "pixels": 0,
+      "issued": 11
+    },
+    {
+      "play": 1769,
+      "dev": 2166,
+      "view": "main",
+      "adjacent": 11,
+      "moving": 7,
+      "movingPixels": 0,
+      "pixels": 0,
+      "issued": 11
+    },
+    {
+      "play": 1775,
+      "dev": 2172,
+      "view": "main",
+      "moving": 7,
+      "movingPixels": 0,
+      "pixels": 0,
+      "issued": 11
+    },
+    {
+      "play": 1900,
+      "dev": 2297,
+      "view": "main",
+      "moving": 7,
+      "movingPixels": 0,
+      "pixels": 0,
+      "issued": 9
+    },
+    {
+      "play": 1972,
+      "dev": 2369,
+      "view": "main",
+      "moving": 5,
+      "movingPixels": 0,
+      "pixels": 0,
+      "issued": 7
+    },
+    {
+      "play": 2050,
+      "dev": 2447,
+      "view": "main",
+      "moving": 6,
+      "movingPixels": 0,
+      "pixels": 0,
+      "issued": 6
+    },
+    {
+      "play": 2125,
+      "dev": 2522,
+      "view": "main",
+      "moving": 4,
+      "movingPixels": 0,
+      "pixels": 0,
+      "issued": 4
+    },
+    {
+      "play": 2299,
+      "dev": 2696,
+      "view": "main",
+      "moving": 4,
+      "movingPixels": 0,
+      "pixels": 0,
+      "issued": 4
+    },
+    {
+      "play": 2500,
+      "dev": 2897,
+      "view": "main",
+      "moving": 4,
+      "movingPixels": 0,
+      "pixels": 0,
+      "issued": 4
+    }
+  ],
+  "actors": {
+    "(8443, 1)": [
+      [
+        80,
+        "main",
+        "actors\\novice\\green_stalker_6:1",
+        44,
+        44,
+        2289
+      ],
+      [
+        80,
+        "main",
+        "actors\\novice\\green_stalker_6:2",
+        18,
+        18,
+        69
+      ],
+      [
+        250,
+        "main",
+        "actors\\novice\\green_stalker_6:1",
+        44,
+        44,
+        2267
+      ],
+      [
+        250,
+        "main",
+        "actors\\novice\\green_stalker_6:2",
+        18,
+        18,
+        74
+      ],
+      [
+        250,
+        "pip",
+        "actors\\novice\\green_stalker_6:1",
+        44,
+        44,
+        5145
+      ],
+      [
+        250,
+        "pip",
+        "actors\\novice\\green_stalker_6:2",
+        18,
+        18,
+        159
+      ],
+      [
+        251,
+        "main",
+        "actors\\novice\\green_stalker_6:1",
+        44,
+        44,
+        2269
+      ],
+      [
+        251,
+        "main",
+        "actors\\novice\\green_stalker_6:2",
+        18,
+        18,
+        74
+      ],
+      [
+        251,
+        "pip",
+        "actors\\novice\\green_stalker_6:1",
+        44,
+        44,
+        5152
+      ],
+      [
+        251,
+        "pip",
+        "actors\\novice\\green_stalker_6:2",
+        18,
+        18,
+        160
+      ],
+      [
+        800,
+        "main",
+        "actors\\novice\\green_stalker_6:1",
+        44,
+        44,
+        6120
+      ],
+      [
+        800,
+        "main",
+        "actors\\novice\\green_stalker_6:2",
+        18,
+        18,
+        153
+      ]
+    ],
+    "(8455, 1)": [
+      [
+        80,
+        "main",
+        "actors\\novice\\green_stalker_6:1",
+        44,
+        44,
+        290
+      ],
+      [
+        80,
+        "main",
+        "actors\\novice\\green_stalker_6:2",
+        18,
+        18,
+        10
+      ],
+      [
+        250,
+        "main",
+        "actors\\novice\\green_stalker_6:1",
+        44,
+        44,
+        381
+      ],
+      [
+        250,
+        "main",
+        "actors\\novice\\green_stalker_6:2",
+        18,
+        18,
+        10
+      ],
+      [
+        250,
+        "pip",
+        "actors\\novice\\green_stalker_6:1",
+        44,
+        44,
+        863
+      ],
+      [
+        250,
+        "pip",
+        "actors\\novice\\green_stalker_6:2",
+        18,
+        18,
+        24
+      ],
+      [
+        251,
+        "main",
+        "actors\\novice\\green_stalker_6:1",
+        44,
+        44,
+        385
+      ],
+      [
+        251,
+        "main",
+        "actors\\novice\\green_stalker_6:2",
+        18,
+        18,
+        10
+      ],
+      [
+        251,
+        "pip",
+        "actors\\novice\\green_stalker_6:1",
+        44,
+        44,
+        869
+      ],
+      [
+        251,
+        "pip",
+        "actors\\novice\\green_stalker_6:2",
+        18,
+        18,
+        23
+      ],
+      [
+        800,
+        "main",
+        "actors\\novice\\green_stalker_6:1",
+        44,
+        44,
+        677
+      ],
+      [
+        800,
+        "main",
+        "actors\\novice\\green_stalker_6:2",
+        18,
+        18,
+        23
+      ],
+      [
+        1342,
+        "main",
+        "actors\\novice\\green_stalker_6:1",
+        44,
+        44,
+        3975
+      ],
+      [
+        1342,
+        "main",
+        "actors\\novice\\green_stalker_6:2",
+        18,
+        18,
+        129
+      ],
+      [
+        1375,
+        "main",
+        "actors\\novice\\green_stalker_6:1",
+        44,
+        44,
+        9127
+      ],
+      [
+        1375,
+        "main",
+        "actors\\novice\\green_stalker_6:2",
+        18,
+        18,
+        45
+      ]
+    ],
+    "(34022, 1)": [
+      [
+        80,
+        "main",
+        "actors\\muzikant:1",
+        44,
+        44,
+        189
+      ],
+      [
+        80,
+        "main",
+        "actors\\muzikant:2",
+        9,
+        9,
+        26
+      ],
+      [
+        80,
+        "main",
+        "actors\\muzikant:3",
+        10,
+        10,
+        173
+      ],
+      [
+        80,
+        "main",
+        "actors\\muzikant:4",
+        18,
+        18,
+        14
+      ],
+      [
+        250,
+        "main",
+        "actors\\muzikant:1",
+        44,
+        44,
+        224
+      ],
+      [
+        250,
+        "main",
+        "actors\\muzikant:2",
+        9,
+        9,
+        52
+      ],
+      [
+        250,
+        "main",
+        "actors\\muzikant:3",
+        10,
+        10,
+        236
+      ],
+      [
+        250,
+        "main",
+        "actors\\muzikant:4",
+        18,
+        18,
+        18
+      ],
+      [
+        250,
+        "pip",
+        "actors\\muzikant:1",
+        44,
+        44,
+        500
+      ],
+      [
+        250,
+        "pip",
+        "actors\\muzikant:2",
+        9,
+        9,
+        106
+      ],
+      [
+        250,
+        "pip",
+        "actors\\muzikant:3",
+        10,
+        10,
+        534
+      ],
+      [
+        250,
+        "pip",
+        "actors\\muzikant:4",
+        18,
+        18,
+        38
+      ],
+      [
+        251,
+        "main",
+        "actors\\muzikant:1",
+        44,
+        44,
+        224
+      ],
+      [
+        251,
+        "main",
+        "actors\\muzikant:2",
+        9,
+        9,
+        50
+      ],
+      [
+        251,
+        "main",
+        "actors\\muzikant:3",
+        10,
+        10,
+        237
+      ],
+      [
+        251,
+        "main",
+        "actors\\muzikant:4",
+        18,
+        18,
+        17
+      ],
+      [
+        251,
+        "pip",
+        "actors\\muzikant:1",
+        44,
+        44,
+        498
+      ],
+      [
+        251,
+        "pip",
+        "actors\\muzikant:2",
+        9,
+        9,
+        107
+      ],
+      [
+        251,
+        "pip",
+        "actors\\muzikant:3",
+        10,
+        10,
+        528
+      ],
+      [
+        251,
+        "pip",
+        "actors\\muzikant:4",
+        18,
+        18,
+        40
+      ]
+    ],
+    "(8417, 1)": [
+      [
+        80,
+        "main",
+        "actors\\novice\\green_stalker_11:2",
+        44,
+        44,
+        343
+      ]
+    ],
+    "(8485, 1)": [
+      [
+        80,
+        "main",
+        "actors\\novice\\green_stalker_3:1",
+        18,
+        18,
+        6
+      ],
+      [
+        80,
+        "main",
+        "actors\\novice\\green_stalker_3:3",
+        44,
+        44,
+        208
+      ],
+      [
+        250,
+        "main",
+        "actors\\novice\\green_stalker_3:1",
+        18,
+        18,
+        5
+      ],
+      [
+        250,
+        "main",
+        "actors\\novice\\green_stalker_3:3",
+        44,
+        44,
+        258
+      ],
+      [
+        251,
+        "main",
+        "actors\\novice\\green_stalker_3:1",
+        18,
+        18,
+        5
+      ],
+      [
+        251,
+        "main",
+        "actors\\novice\\green_stalker_3:3",
+        44,
+        44,
+        258
+      ],
+      [
+        800,
+        "main",
+        "actors\\novice\\green_stalker_3:3",
+        44,
+        44,
+        18
+      ],
+      [
+        1342,
+        "main",
+        "actors\\novice\\green_stalker_3:3",
+        44,
+        42,
+        32
+      ],
+      [
+        1375,
+        "main",
+        "actors\\novice\\green_stalker_3:3",
+        44,
+        36,
+        50
+      ]
+    ],
+    "(8499, 1)": [
+      [
+        80,
+        "main",
+        "actors\\novice\\green_stalker_8:2",
+        44,
+        44,
+        114
+      ],
+      [
+        250,
+        "main",
+        "actors\\novice\\green_stalker_8:2",
+        44,
+        44,
+        145
+      ],
+      [
+        251,
+        "main",
+        "actors\\novice\\green_stalker_8:2",
+        44,
+        44,
+        145
+      ]
+    ],
+    "(8430, 1)": [
+      [
+        80,
+        "main",
+        "actors\\novice\\green_stalker_4:2",
+        44,
+        44,
+        134
+      ],
+      [
+        250,
+        "main",
+        "actors\\novice\\green_stalker_4:2",
+        44,
+        44,
+        134
+      ],
+      [
+        250,
+        "pip",
+        "actors\\novice\\green_stalker_4:2",
+        44,
+        44,
+        313
+      ],
+      [
+        251,
+        "main",
+        "actors\\novice\\green_stalker_4:2",
+        44,
+        44,
+        134
+      ],
+      [
+        251,
+        "pip",
+        "actors\\novice\\green_stalker_4:2",
+        44,
+        44,
+        313
+      ],
+      [
+        800,
+        "main",
+        "actors\\novice\\green_stalker_4:2",
+        44,
+        44,
+        151
+      ],
+      [
+        1342,
+        "main",
+        "actors\\novice\\green_stalker_4:2",
+        44,
+        44,
+        232
+      ],
+      [
+        1375,
+        "main",
+        "actors\\novice\\green_stalker_4:2",
+        44,
+        44,
+        762
+      ]
+    ],
+    "(7561, 1)": [
+      [
+        80,
+        "main",
+        "actors\\novice\\green_stalker_4:2",
+        44,
+        44,
+        2
+      ],
+      [
+        250,
+        "main",
+        "actors\\novice\\green_stalker_4:2",
+        44,
+        44,
+        4
+      ],
+      [
+        250,
+        "pip",
+        "actors\\novice\\green_stalker_4:2",
+        44,
+        44,
+        10
+      ],
+      [
+        251,
+        "main",
+        "actors\\novice\\green_stalker_4:2",
+        44,
+        44,
+        4
+      ],
+      [
+        251,
+        "pip",
+        "actors\\novice\\green_stalker_4:2",
+        44,
+        44,
+        10
+      ]
+    ],
+    "(7567, 1)": [
+      [
+        80,
+        "main",
+        "actors\\novice\\green_stalker_2:1",
+        44,
+        44,
+        33
+      ],
+      [
+        250,
+        "main",
+        "actors\\novice\\green_stalker_2:1",
+        44,
+        44,
+        27
+      ],
+      [
+        250,
+        "main",
+        "actors\\novice\\green_stalker_2:2",
+        18,
+        18,
+        2
+      ],
+      [
+        250,
+        "pip",
+        "actors\\novice\\green_stalker_2:1",
+        44,
+        44,
+        56
+      ],
+      [
+        250,
+        "pip",
+        "actors\\novice\\green_stalker_2:2",
+        18,
+        18,
+        4
+      ],
+      [
+        251,
+        "main",
+        "actors\\novice\\green_stalker_2:1",
+        44,
+        44,
+        27
+      ],
+      [
+        251,
+        "main",
+        "actors\\novice\\green_stalker_2:2",
+        18,
+        18,
+        2
+      ],
+      [
+        251,
+        "pip",
+        "actors\\novice\\green_stalker_2:1",
+        44,
+        44,
+        56
+      ],
+      [
+        251,
+        "pip",
+        "actors\\novice\\green_stalker_2:2",
+        18,
+        18,
+        4
+      ]
+    ]
+  },
+  "stock_negative_controls": {
+    "clean": {
+      "exit": 0,
+      "failure": ""
+    },
+    "row_swap": {
+      "exit": 1,
+      "failure": "FAIL: skin_non_dense_ordinal:f251:draw0:1"
+    },
+    "wrong_id": {
+      "exit": 1,
+      "failure": "FAIL: skin_id_ordinal_out_of_range:f251:main:max=1073741823:draws=80"
+    },
+    "stale_previous": {
+      "exit": 1,
+      "failure": "FAIL: skin_history_without_adjacent_proof:skin_view:main:dev648:draw0"
+    },
+    "false_replacement": {
+      "exit": 1,
+      "failure": "FAIL: skin_history_on_new_key:skin_view:main:dev648:draw0"
+    },
+    "missing_issue": {
+      "exit": 1,
+      "failure": "FAIL: levelskinissue_missing:other:[(2947, 'main')]"
+    },
+    "bad_palette_count": {
+      "exit": 1,
+      "failure": "FAIL: skin_bone_count_out_of_range:f251:draw0:129"
+    },
+    "wrong_joint": {
+      "exit": 1,
+      "failure": "FAIL: levelskin_key_digest_mismatch:f251:main:de3d72a82bc95bd3!=23e75fa3f5cf9cee"
+    },
+    "wrong_history_bit": {
+      "exit": 1,
+      "failure": "FAIL: skin_history_missing_for_persistent_key:skin_view:main:dev648:draw0"
+    }
+  },
+  "rollback": {
+    "rb12": {
+      "exe_sha256": "8355ae7eca0f295c1adf0cf1ef0a6ed1dd011aa94de4c56dd71c18cae8d5545e",
+      "script_sha256": "342521990c2a2635f27438e593955f8a30e9dd4992e1908016d078bcdd3418bb",
+      "log_sha256": "fce60c57ef1b87197ed6dcadde11406a754f3fd3264c512a1ea608b85b15ed98",
+      "route_sha256": "0cb0759e32ee02c39c8084da8eedf8b47676ee9dcfe780e4743c37665bec3410",
+      "exit_code": 0,
+      "session_restored": true,
+      "plays": [
+        80,
+        250,
+        251,
+        800,
+        1342,
+        1375,
+        1408,
+        1768,
+        1769,
+        1775,
+        1900,
+        1972,
+        2050,
+        2125,
+        2299,
+        2500
+      ],
+      "last": 2550,
+      "skin": false,
+      "ordered_rows": 19014,
+      "ordered_sha256": "979ae9eb61b3485da281b261da135756481e1c4545eae5e634c28d91d5069b67"
+    },
+    "rb4": {
+      "exe_sha256": "8355ae7eca0f295c1adf0cf1ef0a6ed1dd011aa94de4c56dd71c18cae8d5545e",
+      "script_sha256": "342521990c2a2635f27438e593955f8a30e9dd4992e1908016d078bcdd3418bb",
+      "log_sha256": "76c27782b357aecd6a0143ea3311c352dbd2f90162e771274d4d1f909c45c2cd",
+      "route_sha256": "0cb0759e32ee02c39c8084da8eedf8b47676ee9dcfe780e4743c37665bec3410",
+      "exit_code": 0,
+      "session_restored": true,
+      "ordered_rows": 19014,
+      "ordered_sha256": "c4166f9b3f758c71e8e8da3acbd65e02020aa2a4185da722bcc1b1a174d2c12d"
+    }
+  },
+  "rollback_files": "108 per run, same as the corresponding M1 fix12 and fix4 in 2026-12-13-n6-rigid.json",
+  "registration": {
+    "ae12": {
+      "exe_sha256": "8355ae7eca0f295c1adf0cf1ef0a6ed1dd011aa94de4c56dd71c18cae8d5545e",
+      "script_sha256": "92650ab95307682df34621720b993eb1fb1786a8bca387ede8be9edba39e872b",
+      "log_sha256": "ea2593a5d2020f7f30214506a13581b1087a91e621c8d1514a5050adfbc7a248",
+      "route_sha256": "7af4c490a21b4a920aa4aa5c43feaacf071d9430d18a306bd706f4eaecc7c0f0",
+      "exit_code": 0,
+      "session_restored": true,
+      "plays": [
+        80,
+        250,
+        251,
+        972,
+        973,
+        974,
+        975,
+        1020,
+        1342,
+        1400,
+        1500,
+        1950,
+        2142,
+        2143,
+        2144,
+        2420
+      ],
+      "last": 2470,
+      "skin": true,
+      "high_water": {
+        "1": {
+          "arenaBytes": 2810368,
+          "arenaDesc": 1
+        }
+      },
+      "path": "LEVELPATH disabled=1 unwrap=0 compose=0 direct=2839 blank=28",
+      "retired": "R5NATIVE end presents=2867 retired=2867",
+      "ordered_rows": 21623,
+      "ordered_sha256": "f7ef35bb27b2274d17e0f08bd7bc7afff185fe2979c1f842572fa31dab5cbdcf"
+    },
+    "ae4": {
+      "exe_sha256": "8355ae7eca0f295c1adf0cf1ef0a6ed1dd011aa94de4c56dd71c18cae8d5545e",
+      "script_sha256": "92650ab95307682df34621720b993eb1fb1786a8bca387ede8be9edba39e872b",
+      "log_sha256": "1d96a1ba4f88541e670ec67d3c09b73eed076f3de3d7f793cf23a15f91797ec3",
+      "route_sha256": "7af4c490a21b4a920aa4aa5c43feaacf071d9430d18a306bd706f4eaecc7c0f0",
+      "exit_code": 0,
+      "session_restored": true,
+      "ordered_rows": 21623,
+      "ordered_sha256": "f7ef35bb27b2274d17e0f08bd7bc7afff185fe2979c1f842572fa31dab5cbdcf"
+    }
+  },
+  "registration_files": "126 per run and both actor reports match 2026-12-13-n6-actors.json",
+  "cpu_tests": {
+    "cpp": 405,
+    "python": 613
+  }
+}

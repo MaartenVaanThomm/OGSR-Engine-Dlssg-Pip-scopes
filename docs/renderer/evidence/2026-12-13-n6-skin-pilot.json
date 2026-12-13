@@ -1,0 +1,307 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "scope": "N6 M2 stock route rejected pilots, reduced opaque R4 control. Short reproductions isolate pre-play CPU update cadence. No private assets.",
+  "source": "9a5501463",
+  "runs": {
+    "sk12": {
+      "exe_sha256": "f21d03e24c8fc1e5cbfae857d2604d382e187733ba33b5ad5713efbafa65de48",
+      "script_sha256": "342521990c2a2635f27438e593955f8a30e9dd4992e1908016d078bcdd3418bb",
+      "log_sha256": "da59ea1e0cc7de9a726e0f31e2377407dc69b9e39bb2085e502347e210f77f1e",
+      "route_sha256": "0cb0759e32ee02c39c8084da8eedf8b47676ee9dcfe780e4743c37665bec3410",
+      "exit_code": 0,
+      "session_restored": true
+    },
+    "sk4": {
+      "exe_sha256": "f21d03e24c8fc1e5cbfae857d2604d382e187733ba33b5ad5713efbafa65de48",
+      "script_sha256": "342521990c2a2635f27438e593955f8a30e9dd4992e1908016d078bcdd3418bb",
+      "log_sha256": "7986b92877e6c358fa32cee01dd23a8234dfb97ec5349dfce0616ad36441bcce",
+      "route_sha256": "0cb0759e32ee02c39c8084da8eedf8b47676ee9dcfe780e4743c37665bec3410",
+      "exit_code": 0,
+      "session_restored": true
+    },
+    "sr12": {
+      "exe_sha256": "f21d03e24c8fc1e5cbfae857d2604d382e187733ba33b5ad5713efbafa65de48",
+      "script_sha256": "342521990c2a2635f27438e593955f8a30e9dd4992e1908016d078bcdd3418bb",
+      "log_sha256": "2db43b0c2701cdd6cf7d173494051cc2c4085aad877a57709121bde6304ec37e",
+      "route_sha256": "0cb0759e32ee02c39c8084da8eedf8b47676ee9dcfe780e4743c37665bec3410",
+      "exit_code": 0,
+      "session_restored": true
+    },
+    "sr4": {
+      "exe_sha256": "f21d03e24c8fc1e5cbfae857d2604d382e187733ba33b5ad5713efbafa65de48",
+      "script_sha256": "342521990c2a2635f27438e593955f8a30e9dd4992e1908016d078bcdd3418bb",
+      "log_sha256": "e3ef62b080c443fb7544f6a356f143ad76ac488660499d48cd5383a329f02916",
+      "route_sha256": "0cb0759e32ee02c39c8084da8eedf8b47676ee9dcfe780e4743c37665bec3410",
+      "exit_code": 0,
+      "session_restored": true
+    },
+    "zp12": {
+      "exe_sha256": "f21d03e24c8fc1e5cbfae857d2604d382e187733ba33b5ad5713efbafa65de48",
+      "script_sha256": "2ab016bb6daadb2030419f323282cc3d77de77629ba18b2a706a4c1a50879912",
+      "log_sha256": "ff84f8f4b9d18c322d8fed6e8c353bda04894fa0ed1d8fbe88d805869ffbc1ad",
+      "route_sha256": "c9d34eb6d502ede1f63edc71dabf6fdd771322e3765a764a77862158219a49ad",
+      "exit_code": 0,
+      "session_restored": true
+    },
+    "zp4": {
+      "exe_sha256": "f21d03e24c8fc1e5cbfae857d2604d382e187733ba33b5ad5713efbafa65de48",
+      "script_sha256": "2ab016bb6daadb2030419f323282cc3d77de77629ba18b2a706a4c1a50879912",
+      "log_sha256": "ca70e4194f1aa17fa3de5f15981a130eff6e096a5f61d8fe1462facb1bc859a5",
+      "route_sha256": "c9d34eb6d502ede1f63edc71dabf6fdd771322e3765a764a77862158219a49ad",
+      "exit_code": 0,
+      "session_restored": true
+    },
+    "bo12": {
+      "exe_sha256": "f21d03e24c8fc1e5cbfae857d2604d382e187733ba33b5ad5713efbafa65de48",
+      "script_sha256": "b5d917de03f0e5edda3ee5432e229a8976fa13567ff8e4f1b24dd45451a4c0a8",
+      "log_sha256": "f62bd488da74150aa90cb733ac9de40807abce3f6922d5a0f1f47aeb4e530e52",
+      "route_sha256": "2a0ee72b88930eb9aed279f9aef94c7ee82d899f6190c3a1c116a3d3ea5348c7",
+      "exit_code": 0,
+      "session_restored": true
+    },
+    "bo4": {
+      "exe_sha256": "f21d03e24c8fc1e5cbfae857d2604d382e187733ba33b5ad5713efbafa65de48",
+      "script_sha256": "b5d917de03f0e5edda3ee5432e229a8976fa13567ff8e4f1b24dd45451a4c0a8",
+      "log_sha256": "5ba8cb672a6a42cfde2fbf0b83cc0567e0217fcda8f33f19fe38ef3fc3faa70c",
+      "route_sha256": "2a0ee72b88930eb9aed279f9aef94c7ee82d899f6190c3a1c116a3d3ea5348c7",
+      "exit_code": 0,
+      "session_restored": true
+    },
+    "ik12": {
+      "exe_sha256": "620372c4bb35c69caa71ca72ace4ba338dbba100542fd6d67b33b566f335df27",
+      "script_sha256": "b5d917de03f0e5edda3ee5432e229a8976fa13567ff8e4f1b24dd45451a4c0a8",
+      "log_sha256": "1ed8bb744a141e0257d160adeface98b48d3b25b3c3c928fe52f29c9eaeaa88a",
+      "route_sha256": "2a0ee72b88930eb9aed279f9aef94c7ee82d899f6190c3a1c116a3d3ea5348c7",
+      "exit_code": 0,
+      "session_restored": true
+    },
+    "ik4": {
+      "exe_sha256": "620372c4bb35c69caa71ca72ace4ba338dbba100542fd6d67b33b566f335df27",
+      "script_sha256": "b5d917de03f0e5edda3ee5432e229a8976fa13567ff8e4f1b24dd45451a4c0a8",
+      "log_sha256": "af0e5ea7fc7a947fd625499da7c349930054c8fe0588664faed6646db7a7a7e3",
+      "route_sha256": "2a0ee72b88930eb9aed279f9aef94c7ee82d899f6190c3a1c116a3d3ea5348c7",
+      "exit_code": 0,
+      "session_restored": true
+    }
+  },
+  "diagnostics": {
+    "sk": {
+      "lines": 22183,
+      "different_lines": {
+        "LEVELRIGID": 1,
+        "LEVELSKIN": 846
+      },
+      "first_last_device_frame": {
+        "LEVELRIGID": [
+          238,
+          238
+        ],
+        "LEVELSKIN": [
+          238,
+          1791
+        ]
+      },
+      "files": 126,
+      "different_files": [
+        "f1342/main.skin",
+        "f1375/main.skin",
+        "f800/main.skin"
+      ],
+      "same_route": true
+    },
+    "sr": {
+      "lines": 22183,
+      "different_lines": {
+        "LEVELRIGID": 70,
+        "LEVELSKIN": 864,
+        "LEVELRIGIDKEY": 68
+      },
+      "first_last_device_frame": {
+        "LEVELRIGID": [
+          238,
+          1443
+        ],
+        "LEVELSKIN": [
+          238,
+          1791
+        ],
+        "LEVELRIGIDKEY": [
+          1375,
+          1442
+        ]
+      },
+      "files": 126,
+      "different_files": [
+        "f1342/main.skin",
+        "f1375/main.skin",
+        "f800/main.skin"
+      ],
+      "same_route": true
+    },
+    "zp": {
+      "lines": 7343,
+      "different_lines": {
+        "LEVELRIGID": 1,
+        "LEVELSKIN": 114
+      },
+      "first_last_device_frame": {
+        "LEVELRIGID": [
+          238,
+          238
+        ],
+        "LEVELSKIN": [
+          238,
+          818
+        ]
+      },
+      "files": 119,
+      "different_files": [
+        "f127/pip.skin",
+        "f137/pip.skin",
+        "f138/main.skin",
+        "f138/pip.skin",
+        "f148/main.skin",
+        "f148/pip.skin",
+        "f149/main.skin",
+        "f149/pip.skin"
+      ],
+      "same_route": true
+    },
+    "bo": {
+      "lines": 4011,
+      "different_lines": {
+        "LEVELRIGID": 41,
+        "LEVELSKIN": 102
+      },
+      "first_last_device_frame": {
+        "LEVELRIGID": [
+          238,
+          278
+        ],
+        "LEVELSKIN": [
+          238,
+          562
+        ]
+      },
+      "files": 49,
+      "different_files": [
+        "f127/pip.skin",
+        "f138/main.skin",
+        "f138/pip.skin",
+        "f148/main.skin",
+        "f148/pip.skin"
+      ],
+      "same_route": true
+    },
+    "ik": {
+      "lines": 4011,
+      "different_lines": {
+        "LEVELRIGID": 1,
+        "LEVELSKIN": 66
+      },
+      "first_last_device_frame": {
+        "LEVELRIGID": [
+          238,
+          238
+        ],
+        "LEVELSKIN": [
+          238,
+          562
+        ]
+      },
+      "files": 49,
+      "different_files": [
+        "f127/pip.skin",
+        "f138/main.skin",
+        "f138/pip.skin",
+        "f148/main.skin",
+        "f148/pip.skin"
+      ],
+      "same_route": true
+    }
+  },
+  "native_repeat": {
+    "lines": 22183,
+    "different_lines": {
+      "LEVELSKIN": 89,
+      "LEVELRIGID": 69,
+      "LEVELRIGIDKEY": 68
+    },
+    "first_last_device_frame": {
+      "LEVELSKIN": [
+        1355,
+        1443
+      ],
+      "LEVELRIGID": [
+        1375,
+        1443
+      ],
+      "LEVELRIGIDKEY": [
+        1375,
+        1442
+      ]
+    },
+    "files": 126,
+    "different_files": [],
+    "same_route": true
+  },
+  "control_repeat": {
+    "lines": 22183,
+    "different_lines": {},
+    "first_last_device_frame": {},
+    "files": 126,
+    "different_files": [],
+    "same_route": true
+  },
+  "strict": {
+    "sk": {
+      "errors": 848,
+      "skin_errors": 845,
+      "rigid_errors": 0,
+      "first_skin_error": "levelskin_pair_mismatch:play127_pip:dev524:91/0/6905143b7666a7cf/289a1e5924108c96!=91/0/d8f766c9dd1d975b/03c3011f4c74b14a"
+    },
+    "sr": {
+      "errors": 1003,
+      "skin_errors": 863,
+      "rigid_errors": 137,
+      "first_skin_error": "levelskin_pair_mismatch:play127_pip:dev524:91/0/6905143b7666a7cf/289a1e5924108c96!=91/0/d8f766c9dd1d975b/03c3011f4c74b14a"
+    }
+  },
+  "stock": {
+    "main views": 2919,
+    "main draws": 144974,
+    "main histories": 143933,
+    "pip views": 250,
+    "pip draws": 9434,
+    "pip histories": 9221,
+    "influences2": 235,
+    "influences1": 345,
+    "moving": 333,
+    "movingPixels": 48584,
+    "visible": 115,
+    "actorMovingPixels": 48584,
+    "pixels": 49756,
+    "issued": 580,
+    "adjacent": 117
+  },
+  "short_scripts": {
+    "zp": "cordon-wall first 11 lines, wait 600, quit",
+    "bo": "first 8 lines, wait 450, quit, r_mt_bones off",
+    "ik": "first 8 lines, wait 450, quit, pinned profile, private IK controller trace"
+  },
+  "bo_profile_sha256": "7238596560ef0518080903fee068d323c0cd11206e22e814104d6eb3835e1f27",
+  "trace": {
+    "source_sha256": "89ed79d6758c99effbbb21c31779b76a7d50da8894128b6ad4c053426039590f",
+    "identical_leading_events": 1566,
+    "native_frame236": [
+      "IK62 ev=shobj_pre o=8596 f=236 dtg=12080 ftg=12.0799999 ftd=0.00999999978 paused=0 pre=0 root=0 nb=45 y_shift=-0.0137576461 y_shift_bits=0xBC6167C0 root_mY=0.987330019 root_mY_bits=0x3F7CC1A9 root_rY=0.0136317015 root_rY_bits=0x3C5F5780",
+      "IK62 ev=static_set o=8596 f=236 dtg=12080 ftg=12.0799999 ftd=0.00999999978 paused=0 pre=0 cur=-0.0137576461 shift_up=0.00124555826 shift_down=0.0137722492 tgt=-0.0137722492 tgt_bits=0xBC61A500 time=7.30156898e-05 time_bits=0x38992000"
+    ],
+    "r4_frame236": [
+      "IK62 ev=shobj_pre o=8596 f=236 dtg=12080 ftg=12.0799999 ftd=0.00999999978 paused=0 pre=0 root=0 nb=45 y_shift=-0.0137576461 y_shift_bits=0xBC6167C0 root_mY=0.987330019 root_mY_bits=0x3F7CC1A9 root_rY=0.0136317015 root_rY_bits=0x3C5F5780",
+      "IK62 ev=static_set o=8596 f=236 dtg=12080 ftg=12.0799999 ftd=0.00999999978 paused=0 pre=0 cur=-0.0137576461 shift_up=0.00124555826 shift_down=0.0137722492 tgt=-0.0137722492 tgt_bits=0xBC61A500 time=7.30156898e-05 time_bits=0x38992000",
+      "IK62 ev=shobj_pre o=8596 f=236 dtg=12080 ftg=12.0799999 ftd=0.00999999978 paused=0 pre=0 root=0 nb=45 y_shift=-0.0137576461 y_shift_bits=0xBC6167C0 root_mY=0.987330019 root_mY_bits=0x3F7CC1A9 root_rY=0.0136317015 root_rY_bits=0x3C5F5780",
+      "IK62 ev=static_set o=8596 f=236 dtg=12080 ftg=12.0799999 ftd=0.00999999978 paused=0 pre=0 cur=-0.0137576461 shift_up=0.00124555826 shift_down=0.0137777925 tgt=-0.0137777925 tgt_bits=0xBC61BC40 time=0.00010073185 time_bits=0x38D34000"
+    ]
+  }
+}

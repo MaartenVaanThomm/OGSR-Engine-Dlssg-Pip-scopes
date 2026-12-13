@@ -4,6 +4,15 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N6 milestone 2 · Animated NPCs
+
+[Reproduction](renderer/N6_GAMEPLAY.md#matched-stock-poses) · [Stock results](renderer/evidence/2026-12-13-n6-skin.json) · [Registration and removal](renderer/evidence/2026-12-13-n6-actors.json) · [Rejected pilots](renderer/evidence/2026-12-13-n6-skin-pilot.json). Release x64 `070a99a90` restores the CPU lighting update that can refresh collision poses. Two native and two reduced opaque R4 launches agreed on all 22,183 ordered rows, 126 files and the wall route. The separate 30 m route verified two visible multibone NPCs between registration and removal within a single level. A hardware overlap test checked depth and animation. Eight corruptions failed. Both backends reproduced all 108 M1 files with skinning disabled. All 405 C++ and 613 Python tests passed.
+
+**Limits.** The pose tint is diagnostic. The original full R4 workload discrepancy remains open. The 30 m pre-play order difference on one early repeat is recorded separately. No production HDR output, performance claim or N6 review is included.
+
+**Next** use the main-view HUD projection and actual first-person animation, trace an input through a reversible interaction and preserve the world and PiP checks. The [HDR composition criterion](DX12_NATIVE_PLAN.md#n6-composition) remains mandatory at phase review.
+
+
 ## 13 December 2026 · N6 milestone 1 · Rigid objects
 
 [Implementation and reproduction](renderer/N6_GAMEPLAY.md) · [Final comparisons](renderer/evidence/2026-12-13-n6-rigid.json) · [Physics trace](renderer/evidence/2026-12-13-n6-physics.json). Release x64 `06b78850d` initializes the shared physics sleep latch. Two native and two reduced opaque control launches matched all 3,169 ordered single-bone keys, 108 sampled files and the wall route. All 67 adjacent previous transforms matched. Six corruption tests failed as required. All 90 N5 files survived rollback. The full R4 control still differs in 1,908 keys and eight sampled receipts. Keep that failure open for the complete workload. The [composition review](DX12_NATIVE_PLAN.md#n6-composition) remains mandatory before closing N6.
