@@ -1,0 +1,232 @@
+{
+  "author": "GPT-6.3 Astra (Codex) with mai-code-2 graph validation",
+  "tested": "bdf92f56ed5e9d6d6238b2aad9dbb560d1e99a53",
+  "maps": {
+    "escape-a": {
+      "run": {
+        "tag": "escape-a",
+        "build": "bdf92f56e",
+        "sha256": "BBF72A57D3378FAEA65AADA3C9814EF7BFB9C04C02BD52F1CDA1260306889A01",
+        "args": "-nodlssg -vk_level_probe l01_escape -vk_level_probe_dump",
+        "restored": true,
+        "session_unchanged": true,
+        "exit": 0
+      },
+      "log_sha256": "09883c2e5f42eea59ed635a7f1597d665e29174cbdff69c90de235e92b0d284f",
+      "report": {
+        "contract": "OGSR-VULKAN-LEVEL-PROBE-1",
+        "coverage": {
+          "all_index_refs_valid": true,
+          "all_sector_portal_refs_valid": true,
+          "all_visual_refs_valid": true,
+          "draw_types_unsupported": [
+            {
+              "count": 2826,
+              "name": "hierarchy",
+              "type": 1
+            },
+            {
+              "count": 2271,
+              "name": "lod",
+              "type": 6
+            }
+          ],
+          "hierarchy_acyclic": true,
+          "material_types_unsupported": [],
+          "structural_types": [
+            1,
+            6
+          ]
+        },
+        "cycles": 2,
+        "cycles_match": true,
+        "files": {
+          "level": {
+            "bytes": 5588481,
+            "sha256": "37e33ec381f93b3969a56c504d0fe341b5218be2724bd8da6dce5a12afa610fb"
+          },
+          "level.cform": {
+            "bytes": 31920672,
+            "sha256": "336bda2461a208c0db99574f4d2f87d9c1a6be598f27f14898d638441cc4363a"
+          },
+          "level.geom": {
+            "bytes": 64307962,
+            "sha256": "c0f6a837489685c9919ed60b01b744871976ce95559ccc0eb5c20eb2d93cdba1"
+          },
+          "level.geomx": {
+            "bytes": 24137254,
+            "sha256": "88009dee2f31c60f20b814ee1b13e4c8604456c0f6e01d6d2e41a0635b17697a"
+          }
+        },
+        "geometry": {
+          "alternate": 4871,
+          "buffers": {
+            "ni": 10,
+            "nv": 22,
+            "xi": 8,
+            "xv": 10
+          },
+          "fnv1a64": "19649977541bcc79",
+          "normal": 11416,
+          "referenced_index_values": {
+            "count": 39322956,
+            "sha256": "245bb611a234dc022e2864b7bfa4d372115172bae52a1a6b1dfcfd284197c8bd"
+          },
+          "visuals": 16513,
+          "windows": 450887,
+          "zero_tri_windows": 26
+        },
+        "graph": {
+          "active_portal_vertices": 247,
+          "children": 16496,
+          "cycle_digests": [
+            "8ddb6a37ecbd95ae",
+            "8ddb6a37ecbd95ae"
+          ],
+          "fnv1a64": "8ddb6a37ecbd95ae",
+          "portals": 60,
+          "sectors": 17,
+          "visuals": 16513
+        },
+        "materials": {
+          "fnv1a64": "043d0e62b9ce34ea",
+          "shader_count": 549
+        },
+        "mode": "r4",
+        "provenance": {
+          "implementation": "mai-code-2 (model ID: mai-code-2)",
+          "level_catalog_source": "ad9dcf4b038e603f5112138c4f887e5117cf928e"
+        }
+      },
+      "unique_roots": 17,
+      "root_reachable": 16513,
+      "forward_links": 0,
+      "graph_mutations_detected": [
+        "different sector root",
+        "dropped child",
+        "reversed active portal vertices"
+      ],
+      "collision": {
+        "version": 4,
+        "vertices": 764369,
+        "faces": 1421763,
+        "trailing": 0,
+        "finite": true,
+        "indices_in_range": true
+      }
+    },
+    "agr-a": {
+      "run": {
+        "tag": "agr-a",
+        "build": "bdf92f56e",
+        "sha256": "BBF72A57D3378FAEA65AADA3C9814EF7BFB9C04C02BD52F1CDA1260306889A01",
+        "args": "-nodlssg -vk_level_probe l03u_agr_underground -vk_level_probe_dump",
+        "restored": true,
+        "session_unchanged": true,
+        "exit": 0
+      },
+      "log_sha256": "8411744e73c663f758298fd71dfa712fb762597bbedf1c96b1091bdee91a47db",
+      "report": {
+        "contract": "OGSR-VULKAN-LEVEL-PROBE-1",
+        "coverage": {
+          "all_index_refs_valid": true,
+          "all_sector_portal_refs_valid": true,
+          "all_visual_refs_valid": true,
+          "draw_types_unsupported": [
+            {
+              "count": 187,
+              "name": "hierarchy",
+              "type": 1
+            },
+            {
+              "count": 2,
+              "name": "lod",
+              "type": 6
+            }
+          ],
+          "hierarchy_acyclic": true,
+          "material_types_unsupported": [],
+          "structural_types": [
+            1,
+            6
+          ]
+        },
+        "cycles": 2,
+        "cycles_match": true,
+        "files": {
+          "level": {
+            "bytes": 2159264,
+            "sha256": "842a681188d3dde192dca1025cd6a42aaab36e8edc1199e872f1dc67b46bf2e7"
+          },
+          "level.cform": {
+            "bytes": 7799088,
+            "sha256": "5b283deb5dcfac7ec306b53d5dc1f2e169a53a05e549fac2bca277bee2459f21"
+          },
+          "level.geom": {
+            "bytes": 33150362,
+            "sha256": "2fbcb75d146a3bda97b8f8371ce60561d932fd18574b2ae4200cce7641a0b987"
+          },
+          "level.geomx": {
+            "bytes": 17558058,
+            "sha256": "ff617dd46c21910c6005f836675a8f936152114a3c37c599d83f0c81751a9bc8"
+          }
+        },
+        "geometry": {
+          "alternate": 1000,
+          "buffers": {
+            "ni": 7,
+            "nv": 12,
+            "xi": 7,
+            "xv": 7
+          },
+          "fnv1a64": "16b5e024da0b79df",
+          "normal": 1049,
+          "referenced_index_values": {
+            "count": 13197540,
+            "sha256": "cd229f58ad8af07849340b14d5d470a27a272a36cad992d1e5c4d75844c8e3a4"
+          },
+          "visuals": 1238,
+          "windows": 246731,
+          "zero_tri_windows": 11
+        },
+        "graph": {
+          "active_portal_vertices": 268,
+          "children": 1220,
+          "cycle_digests": [
+            "919badf2d8bc3a5d",
+            "919badf2d8bc3a5d"
+          ],
+          "fnv1a64": "919badf2d8bc3a5d",
+          "portals": 55,
+          "sectors": 18,
+          "visuals": 1238
+        },
+        "materials": {
+          "fnv1a64": "7126589753acfa2a",
+          "shader_count": 224
+        },
+        "mode": "r4",
+        "provenance": {
+          "implementation": "mai-code-2 (model ID: mai-code-2)",
+          "level_catalog_source": "ad9dcf4b038e603f5112138c4f887e5117cf928e"
+        }
+      },
+      "unique_roots": 18,
+      "root_reachable": 1238,
+      "forward_links": 0,
+      "graph_mutations_detected": [
+        "different sector root",
+        "dropped child",
+        "reversed active portal vertices"
+      ],
+      "collision": {
+        "version": 4,
+        "vertices": 194741,
+        "faces": 341385,
+        "trailing": 0,
+        "finite": true,
+        "indices_in_range": true
+      }
+    }
+  }
+}

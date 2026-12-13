@@ -85,3 +85,7 @@ Next review the integrated range from `ede4eb3d6` through this milestone with Ge
 ## N1.2 · R4 geometry agreement
 
 **13 December 2026 · GPT-6.3 Astra (Codex, high reasoning)** · Delivery **6/36**, follow-up **0/8**, research **27/32**. [Engine and R4 agreement](renderer/vulkan/N1.md#n12--source-and-r4-selection-agreement) binds `bdf92f56e` to eight SHA-256 checked controls from `da3245cfa` and the earlier DX12 R4 control. All 50 buffers, 324 used shaders and 29,880 assigned selections matched. Four deliberate substitutions failed. This checks source data and R4 choices only. No new research gate passed. Next check both load cycles, including hierarchy, portals and collision, on Cordon and the underground candidate.
+
+## N1.3 · Repeated graphs on two maps
+
+**13 December 2026 · GPT-6.3 Astra (Codex, high reasoning)** · Delivery **7/36**, follow-up **0/8**, research **27/32**. [Engine and independent graph checks](renderer/vulkan/N1.md#n13--materials-hierarchy-and-spatial-links) on `bdf92f56e` matched on Cordon and Agroprom underground. Reached every visual from the sector roots, verified portal membership in both directions and confirmed graph sensitivity to three mutations per map. Underground has no available save for a live R4 comparison. This grants no N9 or research credit. Next confirm malformed inputs fail, then compare default R4 and both instrumented profiles with the frozen controls.

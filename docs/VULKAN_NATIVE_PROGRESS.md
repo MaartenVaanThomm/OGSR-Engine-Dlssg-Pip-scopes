@@ -6,9 +6,9 @@
 
 ![Native Vulkan Cordon delivery and follow-up checks by phase](renderer/vulkan/native-progress.svg)
 
-**Next up · Phase N1** — Check shader lists, hierarchy, sector roots and portals across independent loads.
+**Next up · Phase N1** — Verify corrupt-input rejection and repeat R4 controls on the new engine.
 
-The packed Cordon source agrees with 29,880 assigned R4 draw and shadow selections from eight qualified captures. Unassigned and dynamic records remain separate.
+Two loads each of Cordon and Agroprom underground matched on shaders, visual hierarchies, sectors and portals. The underground result covers CPU decoding only.
 
 [Native handoff](VULKAN_NATIVE_HANDOFF.md) · [Checkpoints](VULKAN_NATIVE_CHECKPOINT.md) · [Phase reviews](VULKAN_REAL_LEVELS_PLAN.md#milestones-and-phase-reviews) · [Acceptance criteria](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) · [Research handoff](VULKAN_HANDOFF.md) · [Escape pass inventory](renderer/vulkan/SCENE.md) · [Known gaps](renderer/vulkan/AUDIT.md)
 
@@ -35,7 +35,7 @@ Separate [level decoding](VULKAN_REAL_LEVELS_PLAN.md#1-capture-the-cpu-inputs-be
 
 - [x] Read packed Cordon assets through the engine filesystem without creating a graphics device. [Two loads and rejection control](renderer/vulkan/n1-inputs.json)
 - [x] Reconcile vertex formats, index ranges, alternate meshes and progressive LODs with R4. [Geometry and selection checks](renderer/vulkan/n1-geometry.json)
-- [ ] Match material lists, visual hierarchies, sector roots and portal links across repeated loads.
+- [x] Match material lists, visual hierarchies, sector roots and portal links across repeated loads. [Two-map graph evidence](renderer/vulkan/n1-graphs.json)
 - [ ] Reject invalid ranges and broken references in CPU tests. Confirm that R4 still reproduces its control.
 
 ### N2 · Native startup
