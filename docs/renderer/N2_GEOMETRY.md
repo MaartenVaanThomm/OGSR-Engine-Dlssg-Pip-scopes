@@ -156,3 +156,71 @@ Repeat with `--play 251` and the offset-201 logs and outputs. A zero exit and an
 All 12 pairs of 14,745,600-byte planes matched exactly. A second comparison read the files as little-endian 32-bit words and checked both SHA-256 values and changed-pixel totals. The logged input matrices, live transform bits, 1,198 ordered records per API and corresponding call receipts matched. The independent camera and source checks also passed for every view. The result applies to this diagnostic shader and the tested hardware. The numeric exceptions from the full N0 scene do not apply here.
 
 **Negative controls.** Revision `ff1398961` could accept a shared colour error, since matching bytes alone do not prove the material encoding. Revision `01478a5aa` checks each pixel against its own material table and background state. Its 17 tests passed. One clean control passed and ten altered real inputs failed. Swapping the frame-251 outputs into the frame-250 comparison changed 390 PiP and 148 main IDs. Other cases included single-bit differences in each main plane, a shared material error on both sides, reversed receipt rows, missing final line feed and missing view, filter or draw records. These were offline mutations. The next check changes actual D3D12 calls.
+
+## Geometry gaps and next integration boundary
+
+Both ordered frames have the same counts. These categories are mutually exclusive within the two static scopes. They come from joining ordered `LEVELINV draw` rows to the shader table and visual type, with instance batches counted once per submitted call.
+
+| Static category | PiP | Main | Disposition |
+| --- | ---: | ---: | --- |
+| Normal, `default/` | 161 | 438 | Diagnostic ID, material colour and depth |
+| Normal, `def_shaders\def_vertex` | 37 | 168 | Vertex-lit family omitted |
+| Normal, `levels\l01_escape_grass` | 9 | 32 | Terrain material omitted |
+| Normal, `levels\l01_escape_sand` | 3 | 3 | Terrain material omitted |
+| Normal, `def_shaders\def_aref_noblend` | 3 | 23 | Alpha-tested family omitted |
+| Progressive, type 2 | 34 | 107 | Windows retained in the catalog, draw selection pending |
+| Instanced | 29 | 290 | Batch payload and instance submission pending |
+| **Total** | **276** | **1,061** | **599 selected, 738 excluded** |
+
+The fallback reason count is 63 for PiP and 397 for main. It includes both the progressive and instanced rows because the capture classifies them before the portable type check. The remaining excluded calls are normal geometry with other material families. The table counts calls, not visible surface area. Some selected calls contribute no pixels, and an omitted surface can uncover another one.
+
+Beyond those scopes the 37 PiP and 132 main dynamic calls, alternate shadow meshes, caster accumulation, terrain blending, grass detail, skinned geometry, sky, lights, shadows, transparent effects, HUD, UI, temporal state and lens compositing remain outside this diagnostic. The loader's 50 verified buffers include alternate data, but all 599 draws use the normal set. A material-table index proves no texture, sampler or shader permutation equivalence.
+
+For N3 move the portable record producer before D3D11 binding and drive it every frame. Carry actual LOD and object-generation identity. Keep per-view cameras and ordered ranges separate through traversal and worker joins. Replace the one-shot readback targets with view resources retired on the frame timeline. Test the turn and portal crossing with surface import disabled. Preserve the frozen N2 control as a regression check.
+
+## Submission fault controls
+
+These controls are explicit options on the diagnostic run only. Repeat the play-250 native command twice with fresh directories. Add one of the following options per launch. Use the clean R4 log and directory as the first arm. Keep the same save, replay, build and capture offset.
+
+| Option | Point of injection | Required observation |
+| --- | --- | --- |
+| `-level_draw_fault omit:341` | Skip main static ordinal 341 immediately before native binding and issue | The issued list loses exactly that row. The visual disappears from the ID plane. |
+| `-level_draw_fault shift` | Add one eighth of the clip-space W column to the X column in each uploaded main transform | All receipts stay equal. Main output moves right by 160 pixels at width 2560. |
+| `-level_draw_fault omit:4294967295` | Request an ordinal outside the captured selection | Reject before creating the directory or submitting either view. Check the error marker and absence of files. |
+
+Ordinal 341 is the 42nd selected main draw. It is visual 1155, stored as 1156 in the raw ID plane. It had the largest visible main footprint in the clean frame, which makes the omission easy to distinguish from an occluded draw. The ordinal belongs to this input and frame. No source ID is hardcoded in the injection path.
+
+The bridge holds the native PiP view until main validation succeeds. It preserves the logged inputs in both fault runs. `LEVELDRAW_FAULT` records the requested change separately. The application can still complete normally. The comparison must return exit 1. Check both the genuine pair and a second offline control that substitutes the clean log for the second log while still using the faulted directory. The latter is a deliberate mismatch of evidence used solely to test detection. It must never be treated as a renderer run.
+
+```powershell
+py -3.11 -B "$tool/level_draw.py" --play 250 --log $r4Log --dump $r4Dir --other-log $faultLog --other-dump $faultDir --output $marked
+if ($LASTEXITCODE -ne 1) { throw "Expected marked capture rejection" }
+py -3.11 -B "$tool/level_draw.py" --play 250 --log $r4Log --dump $r4Dir --other-log $r4Log --other-dump $faultDir --output $blind
+if ($LASTEXITCODE -ne 1) { throw "Expected rejection without the fault marker" }
+```
+
+Check the actual reason in both reports. A missing file, malformed log or nonzero process exit cannot replace a measured receipt or pixel failure. Both PiP receipts and all three PiP planes must remain exactly equal.
+
+### Fault results at 65a5c9816
+
+[Milestone 4 evidence](evidence/2026-12-13-n2-faults.json) records the positive pairs, negative reports and input hashes. The main diagnostic covers 3,686,400 pixels. Counts below describe differences against the same-build clean R4 pass at play 250.
+
+| Main result | Calls | Changed IDs | Changed colours | Changed depths | Marked comparison exit | Blind comparison exit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Clean | 438 | 0 | 0 | 0 | 0 | — |
+| Omit 341 | 437 | 175,631 | 175,631 | 175,630 | 1 | 1 |
+| Shift | 438 | 602,972 | 594,104 | 913,370 | 1 | 1 |
+
+**Omission.** Exactly one row disappeared, visual 1155, material 128, VB 11, IB 8, stride 32, base vertex 43,730, 1,282 vertices, first index 37,950 and 2,523 indices. Every ID change was within its previous footprint. No replacement was closer. At (2391, 331) visual 1578 became visible at the same float32 depth word `0x3f7cd626`. Depth alone missed that changed sample.
+
+**Transform.** The 438 main receipts stayed identical. Checking the intended translation independently, the overlapping region after a 160-pixel horizontal realignment contained four different ID words out of 3,456,000. Moving by 159 or 161 instead left 31,082 or 31,072 mismatches respectively. The 160-pixel overlap still had 24,268 depth-word differences. This supplementary check confirms the direction and magnitude of the movement. The actual comparison uses the original pixel coordinates without alignment.
+
+Both fault launches completed the normal replay. The selected draw and camera markers stayed equal to the control, as did all PiP outputs. Without access to either fault marker the checker still rejected both runs. The omission failed receipt and image checks. The transform failed image checks alone.
+
+### Final checks
+
+At `65a5c9816`, four fresh clean runs repeated the two positive comparisons. All eight files for each capture matched the corresponding milestone 3 outputs. Requesting the absent ordinal 4294967295 logged `LEVELDRAW error fault_omit_ordinal_absent_4294967295` and produced no diagnostic directory. The checker rejected the run. The game still finished its 1,911-row route and retired 2,297 frames. The native bridge queues neither view when main selection fails this check.
+
+Three additional smoke runs omitted the ordered, reference and diagnostic switches. Default R4, compatibility and hybrid each qualified 256 PiP samples. None emitted draw diagnostics. The hybrid alone recorded its normal level catalog and retired 1,090 frames. All ten game launches on this revision returned zero, retained the desktop settings and used the normal device with the debug layer off. Both overlay modules remained resident. The isolated 31 × 13 debug preflight with faults disabled passed again on hardware. The CPU suites passed 188 C++ and 400 Python tests.
+
+For the next phase keep the N1 hybrid debug failure visible. No translated stock shader warning has been waived by these tests. The native targets are still offscreen. The game does not yet present an independently rendered native world.
