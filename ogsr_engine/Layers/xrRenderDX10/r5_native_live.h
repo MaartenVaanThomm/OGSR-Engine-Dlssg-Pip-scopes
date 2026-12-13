@@ -30,6 +30,7 @@
 #include "r5_native_level.h"
 #include "r5_native_pipeline.h"
 #include "r5_native_rigid.h"
+#include "r5_native_skin.h"
 #include "r5_native_surface.h"
 
 namespace r5::native
@@ -68,6 +69,8 @@ public:
         if (FAILED(hr))
             return poison(hr);
         if (!level_rigid::validate(view.rigid))
+            return poison(E_INVALIDARG);
+        if (!level_skin::validate(view.skin))
             return poison(E_INVALIDARG);
         if (!pending_.empty())
         {
@@ -242,6 +245,7 @@ public:
             return brokenHr_;
         if (recording_ || !active_.empty() || !pending_.empty())
             return poison(E_UNEXPECTED);
+        skin_.drain();
         resetTargets();
         return S_OK;
     }
@@ -259,6 +263,7 @@ public:
         ps_.Reset();
         surface_.reset();
         rigid_.reset();
+        skin_.reset();
         brokenHr_ = S_OK;
         latestValid_ = false;
         latest_ = r5::LevelLivePresent{};
@@ -343,6 +348,8 @@ private:
         std::vector<level_view::TreeBatch> issuedTrees;
         std::vector<RigidPass::IssuedDraw> issuedRigid;
         std::uint32_t rigidGeneration = 0;
+        std::vector<SkinPass::IssuedDraw> issuedSkin;
+        std::uint32_t skinGeneration = 0;
     };
 
     struct Slot
@@ -771,6 +778,8 @@ private:
         target.issuedTrees.clear();
         target.issuedRigid.clear();
         target.rigidGeneration = 0;
+        target.issuedSkin.clear();
+        target.skinGeneration = 0;
         if (view.lit)
         {
             const HRESULT hr = surface_.sky(list, arena, view);
@@ -946,6 +955,31 @@ private:
             }
         }
 
+        // N6 M2: skin overlay after rigid, before the readback
+        // transitions below. Same restore discipline as rigid: the
+        // caller rebinds its own root signature and PSO whenever at
+        // least one skin draw changed them.
+        bool skinDrew = false;
+        const HRESULT skinHr = skin_.record(device, list, arena,
+            view.viewProjection, view.skin, target.issuedSkin,
+            target.skinGeneration, skinDrew);
+        if (FAILED(skinHr))
+            return skinHr;
+        if (skinDrew)
+        {
+            if (surface)
+            {
+                const HRESULT restoreHr = surface_.prepare(device, list);
+                if (FAILED(restoreHr))
+                    return restoreHr;
+            }
+            else
+            {
+                list->SetGraphicsRootSignature(cache_->root());
+                list->SetPipelineState(pso_);
+            }
+        }
+
         std::vector<D3D12_RESOURCE_BARRIER> barriers;
         try
         {
@@ -1017,6 +1051,8 @@ private:
         std::vector<std::size_t> pathBases;
         std::vector<std::size_t> rigidFiles;
         std::vector<std::string> rigidReceipts;
+        std::vector<std::size_t> skinFiles;
+        std::vector<std::string> skinReceipts;
         const std::size_t kNoPath = std::numeric_limits<std::size_t>::max();
         try
         {
@@ -1059,6 +1095,23 @@ private:
                 else
                 {
                     rigidReceipts.emplace_back();
+                }
+                // N6 M2: one raw LE .skin body per sampled view whose
+                // skin stream is active, even when it issued nothing.
+                // Inactive views get no file at all (matching R4); the
+                // per-view path index keeps the mixed-view case correct.
+                skinFiles.push_back(view.skin.active
+                    ? paths.size() : kNoPath);
+                if (view.skin.active)
+                {
+                    paths.push_back(filePath(view.directory, name, L".skin"));
+                    skinReceipts.push_back(SkinPass::receipt(
+                        slot.targets[view.pip ? 1 : 0].issuedSkin,
+                        slot.targets[view.pip ? 1 : 0].skinGeneration));
+                }
+                else
+                {
+                    skinReceipts.emplace_back();
                 }
             }
         }
@@ -1126,6 +1179,13 @@ private:
                 {
                     hr = writeFileContents(files[rigidFiles[i]],
                         rigidReceipts[i].data(), rigidReceipts[i].size());
+                    if (FAILED(hr))
+                        break;
+                }
+                if (view.skin.active)
+                {
+                    hr = writeFileContents(files[skinFiles[i]],
+                        skinReceipts[i].data(), skinReceipts[i].size());
                     if (FAILED(hr))
                         break;
                 }
@@ -1482,6 +1542,7 @@ private:
     Microsoft::WRL::ComPtr<ID3DBlob> ps_;
     LevelSurface surface_;
     RigidPass rigid_;
+    SkinPass skin_;
     ID3D12PipelineState* pso_ = nullptr;
     unsigned recordingSlot_ = kNativeFrameSlots;
     bool recording_ = false;

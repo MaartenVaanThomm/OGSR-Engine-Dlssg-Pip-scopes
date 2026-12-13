@@ -9,27 +9,20 @@
 // the b1 cbuffer (current[128] then previous[128] bones, 12,288 bytes).
 // Each bone is 3 consecutive float4 rows uploaded exactly as fill_array
 // provides them: xyz dot the input plus w translation. Bone rows come from
-// B's level_skin.h when present; until then a layout-identical fallback
-// keeps this header compilable on its own. No HLSL leaks outside the
-// source string: the C++ side is plain standard-layout data. HLSL note:
-// every cbuffer member shares one global scope, and b0 already declares
-// previous (identical to rigid), so the second b1 array is previousPalette
-// to keep the shared source compilable; the C++ Palettes members stay
-// current/previous per the frozen contract.
+// B's level_skin.h (frozen N6 M2 interface, included unconditionally).
+// No HLSL leaks outside the source string: the C++ side is plain
+// standard-layout data. HLSL note: every cbuffer member shares one global
+// scope, and b0 already declares previous (identical to rigid), so the
+// second b1 array is previousPalette to keep the shared source compilable;
+// the C++ Palettes members stay current/previous per the frozen contract.
 
-#if __has_include("level_skin.h")
 #include "level_skin.h"
-#endif
 
 #include <cstddef>
 #include <cstdint>
 
 namespace level_skin
 {
-
-#if !__has_include("level_skin.h")
-struct Bone { float rows[12]{}; }; // 48 bytes: 3 consecutive float4 rows
-#endif
 
 inline constexpr char source[] = R"(
 cbuffer LevelSkinConstants : register(b0)

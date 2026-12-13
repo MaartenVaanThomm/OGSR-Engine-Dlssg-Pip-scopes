@@ -1,0 +1,750 @@
+#pragma once
+
+// r5_native_skin.h — N6 M2 (A): native D3D12 side of the skinned-mesh
+// diagnostic overlay.
+//
+// Standalone header-only unit. No PCH, no engine includes — only the
+// Windows SDK, WRL, the C++ standard library, the frozen shared
+// level_skin.h / level_skin_shader.h interfaces and the sibling
+// arena/shader units. C++20, NOMINMAX, namespace r5::native. Single
+// render thread; no exceptions escape.
+//
+// The producer's stream type is level_skin::Stream (frozen N6 M2
+// interface, owned by level_skin.h): active, generation, draws[] with
+// object, lifetime, model, child, mesh, first, count, vertices,
+// influences, boneCount, history, world[16], previous[16], shared
+// immutable geometry and current/previous palettes. Compile-time checks
+// below pin the vertex and matrix ABI the input layout relies on, plus
+// the 48-byte bone rows the b1 palette upload relies on.
+//
+// Placement: the caller issues record() after the rigid pass with the
+// same viewport, scissor and MRT bindings still set. record() sets its
+// own root signature and PSO, so after a frame that drew at least one
+// skin draw the caller must restore its own root signature and PSO.
+// Inactive streams cost no GPU work at all: no pipeline compile, no
+// uploads, no state changes.
+//
+// Per issued draw (GPU issue order, dense 0-based cursor): the draw's
+// mesh VB/IB come from a small per-level cache keyed by verified
+// immutable payload equality (FNV-1a hash for rejection plus a full
+// byte compare on match — never pointer or hash alone), one b0 constant
+// buffer carrying the view projection, the draw world/previous matrices
+// and the MRT id (0xC0000000u | cursor) plus one b1 palette buffer
+// carrying the current then previous bone rows are bound by GPU virtual
+// address — no descriptors — and the draw is issued indexed with
+// (count, first, base 0). Every successfully issued draw appends one
+// IssuedDraw to the caller's vector in issue order; receipt()
+// serializes that vector to the 47+24*boneCount-words-per-draw raw LE
+// file body at retire time.
+//
+// The shared fixed-signature PipelineCache represents single-b0 shaders
+// only, while the frozen contract requires b0 (208 bytes) plus b1
+// (12,288 bytes) here, so this pass serializes its own minimal signature
+// with two root CBVs and creates its single PSO directly — same
+// descriptor-free root-CBV discipline, same compile flags (strictness +
+// O3) and same MRT/depth/rasterizer contract as the rigid pass. The
+// vertex shader is shared HLSL; only its reflection is re-checked here.
+//
+// Lifetime: cached mesh resources stay alive in this object until drain()
+// or reset(); both run only after GPU idle. No staging is retained:
+// uploads are mapped write-only, filled once and unmapped immediately,
+// while later equality uses the CPU-owned comparison bytes.
+// drain() clears the mesh cache at the successful idle drain boundary and
+// never waits. reset() additionally releases the PSO and root signature.
+// The cancel path (abandon) releases nothing: the cache keeps every
+// in-flight resource alive, so a poisoned frame cannot free GPU-visible
+// memory. Resizing a view target touches no cached mesh: meshes are
+// resolution-independent. Failure model: bad pointers report E_POINTER,
+// malformed stream data reports E_INVALIDARG, exhausted arena, cache caps
+// or host allocation reports E_OUTOFMEMORY. Shader compile, reflection
+// and PSO creation failures propagate. Failed calls append nothing
+// further and leave the generation out parameter zeroed; the caller
+// poisons its sticky HRESULT.
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+
+#include <windows.h>
+#include <d3d12.h>
+#include <d3dcompiler.h>
+#include <wrl/client.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <limits>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "../../Include/level_skin.h"
+#include "../../Include/level_skin_shader.h"
+#include "r5_native_arena.h"
+#include "r5_native_shader.h"
+
+namespace r5::native
+{
+
+class SkinPass
+{
+public:
+    static constexpr std::uint32_t kIdHighBit = 0xC0000000u;
+    static constexpr std::size_t kMaxDraws = 4096;
+    static constexpr std::size_t kMaxVertices = 65536;
+    static constexpr std::size_t kVertexBytes = 48;
+    static constexpr std::size_t kMaxBones = 128;
+    static constexpr std::size_t kPaletteBytes = 12288;
+    static constexpr std::size_t kReceiptFixedWords = 47;
+    static constexpr std::size_t kMaxCachedMeshes = 32;
+    static constexpr std::uint64_t kMaxCachedBytes = 32ull * 1024ull * 1024ull;
+
+    // One actually issued draw, in GPU issue order. Plain data: the
+    // retire path serializes these with no further GPU or stream access.
+    // Only palette entries [0, boneCount) are valid.
+    struct IssuedDraw
+    {
+        std::uint32_t object = 0;
+        std::uint32_t lifetime = 0;
+        std::uint64_t model = 0;
+        std::uint32_t child = 0;
+        std::uint64_t mesh = 0;
+        std::uint32_t first = 0;
+        std::uint32_t count = 0;
+        std::uint32_t vertices = 0;
+        std::uint32_t influences = 0;
+        std::uint32_t boneCount = 0;
+        bool history = false;
+        float world[16]{};
+        float previous[16]{};
+        level_skin::Bone palette[kMaxBones]{};
+        level_skin::Bone previousPalette[kMaxBones]{};
+    };
+
+    SkinPass() = default;
+    SkinPass(const SkinPass&) = delete;
+    SkinPass& operator=(const SkinPass&) = delete;
+
+    static_assert(sizeof(level_skin::Vertex) == kVertexBytes,
+        "level_skin::Vertex must be 48 bytes (position + normal + joints + weights)");
+    static_assert(offsetof(level_skin::Vertex, position) == 0,
+        "level_skin::Vertex.position must start at 0");
+    static_assert(offsetof(level_skin::Vertex, normal) == 12,
+        "level_skin::Vertex.normal must start at 12");
+    static_assert(offsetof(level_skin::Vertex, joints) == 24,
+        "level_skin::Vertex.joints must start at 24");
+    static_assert(offsetof(level_skin::Vertex, weights) == 32,
+        "level_skin::Vertex.weights must start at 32");
+    static_assert(sizeof(level_skin::Bone) == 48,
+        "level_skin::Bone must be 48 bytes (3 float4 rows)");
+    static_assert(sizeof(level_skin::Palettes) == kPaletteBytes,
+        "level_skin::Palettes must be 12288 bytes (2*128 bones)");
+    static_assert(sizeof(level_skin::Draw::world) == 16 * sizeof(float),
+        "level_skin::Draw::world must be 16 floats");
+    static_assert(sizeof(level_skin::Draw::previous) == 16 * sizeof(float),
+        "level_skin::Draw::previous must be 16 floats");
+
+    // Issues every draw of an active stream in order. Clears issued and
+    // zeroes generation first; on success generation carries the stream
+    // generation and drew reports whether any draw was issued (false for
+    // empty streams, which still carry the generation). Inactive streams
+    // return S_OK immediately with empty output: zero GPU cost.
+    HRESULT record(ID3D12Device* device, ID3D12GraphicsCommandList* list,
+        FrameArena* arena, const float viewProjection[16],
+        const level_skin::Stream& stream, std::vector<IssuedDraw>& issued,
+        std::uint32_t& generation, bool& drew)
+    {
+        issued.clear();
+        generation = 0;
+        drew = false;
+        if (!stream.active)
+            return S_OK;
+        if (device == nullptr || list == nullptr || arena == nullptr ||
+            viewProjection == nullptr)
+        {
+            return E_POINTER;
+        }
+        if (stream.generation == 0)
+            return E_INVALIDARG;
+        if (stream.draws.size() > kMaxDraws)
+            return E_INVALIDARG;
+        if (stream.draws.empty())
+        {
+            generation = stream.generation;
+            return S_OK;
+        }
+        HRESULT hr = ensure(device);
+        if (FAILED(hr))
+            return hr;
+        try
+        {
+            issued.reserve(stream.draws.size());
+        }
+        catch (...)
+        {
+            return E_OUTOFMEMORY;
+        }
+        list->SetGraphicsRootSignature(root_.Get());
+        list->SetPipelineState(pso_);
+        // Consecutive draws usually share one immutable mesh: reuse the
+        // hash while the shared geometry identity and sizes are unchanged.
+        // The cache still verifies every lookup with a full byte compare,
+        // so a mutated mesh can never alias a stale entry.
+        const void* lastGeometry = nullptr;
+        std::size_t lastVbCount = 0;
+        std::size_t lastIbCount = 0;
+        std::uint32_t lastInfluences = 0;
+        std::uint64_t lastHash = 0;
+        bool haveLastHash = false;
+        std::uint32_t cursor = 0;
+        for (const auto& draw : stream.draws)
+        {
+            if (!draw.geometry)
+                return E_INVALIDARG;
+            const void* geometry = draw.geometry.get();
+            const std::uint32_t influences = draw.geometry->influences;
+            if (!haveLastHash || geometry != lastGeometry ||
+                draw.geometry->vb.size() != lastVbCount ||
+                draw.geometry->ib.size() != lastIbCount || influences != lastInfluences)
+            {
+                lastGeometry = geometry;
+                lastVbCount = draw.geometry->vb.size();
+                lastIbCount = draw.geometry->ib.size();
+                lastInfluences = influences;
+                lastHash = hashMesh(influences, draw.geometry->vb.data(),
+                    static_cast<std::uint64_t>(lastVbCount) * kVertexBytes,
+                    draw.geometry->ib.data(),
+                    static_cast<std::uint64_t>(lastIbCount) * sizeof(std::uint16_t));
+                haveLastHash = true;
+            }
+            hr = drawOnce(device, list, arena, viewProjection, draw,
+                cursor, lastHash, issued);
+            if (FAILED(hr))
+                return hr;
+            ++cursor;
+        }
+        drew = !issued.empty();
+        generation = stream.generation;
+        return S_OK;
+    }
+
+    // Serializes issued draws (GPU issue order) to the raw LE file body:
+    // 47 fixed words per draw — ordinal, object, lifetime, modelLo/Hi,
+    // child, meshLo/Hi, first, count, vertices, influences, boneCount,
+    // history, generation, then world[16] and previous[16] float bits —
+    // followed by the current palette (boneCount*12 words) and the
+    // previous palette (boneCount*12 words). Empty input yields empty
+    // output. Throws std::length_error on oversized input, may throw
+    // std::bad_alloc; the caller converts to HRESULT.
+    static std::string receipt(
+        const std::vector<IssuedDraw>& draws, std::uint32_t generation)
+    {
+        if (draws.size() > kMaxDraws)
+            throw std::length_error("skin receipt too large");
+        std::uint64_t words = 0;
+        for (const IssuedDraw& draw : draws)
+        {
+            if (draw.boneCount == 0 || draw.boneCount > kMaxBones)
+                throw std::length_error("skin receipt too large");
+            const std::uint64_t drawWords = kReceiptFixedWords +
+                24ull * static_cast<std::uint64_t>(draw.boneCount);
+            if (words > std::numeric_limits<std::uint64_t>::max() - drawWords)
+                throw std::length_error("skin receipt too large");
+            words += drawWords;
+        }
+        if (words > std::numeric_limits<std::size_t>::max() / sizeof(std::uint32_t))
+            throw std::length_error("skin receipt too large");
+        std::string bytes;
+        bytes.reserve(static_cast<std::size_t>(words) * sizeof(std::uint32_t));
+        std::uint32_t ordinal = 0;
+        for (const IssuedDraw& draw : draws)
+        {
+            appendLe32(bytes, ordinal++);
+            appendLe32(bytes, draw.object);
+            appendLe32(bytes, draw.lifetime);
+            appendLe64(bytes, draw.model);
+            appendLe32(bytes, draw.child);
+            appendLe64(bytes, draw.mesh);
+            appendLe32(bytes, draw.first);
+            appendLe32(bytes, draw.count);
+            appendLe32(bytes, draw.vertices);
+            appendLe32(bytes, draw.influences);
+            appendLe32(bytes, draw.boneCount);
+            appendLe32(bytes, draw.history ? 1u : 0u);
+            appendLe32(bytes, generation);
+            for (float value : draw.world)
+                appendBits(bytes, value);
+            for (float value : draw.previous)
+                appendBits(bytes, value);
+            for (std::uint32_t b = 0; b < draw.boneCount; ++b)
+                for (float value : draw.palette[b].rows)
+                    appendBits(bytes, value);
+            for (std::uint32_t b = 0; b < draw.boneCount; ++b)
+                for (float value : draw.previousPalette[b].rows)
+                    appendBits(bytes, value);
+        }
+        return bytes;
+    }
+
+    // Releases every cached mesh (unmaps staging first). Call only after
+    // GPU idle: in-flight draws may still read these resources.
+    void drain()
+    {
+        // Uploads are unmapped immediately after writing, so there is
+        // nothing to unmap here: dropping the cache releases every GPU
+        // resource and its CPU-owned comparison bytes together.
+        meshCache_.clear();
+        cachedBytes_ = 0;
+    }
+
+    void reset()
+    {
+        drain();
+        pso_ = nullptr;
+        root_.Reset();
+        vs_.Reset();
+        ps_.Reset();
+    }
+
+private:
+    struct CachedMesh
+    {
+        std::uint64_t hash = 0;
+        std::uint32_t influences = 0;
+        std::uint64_t vbBytes = 0;
+        std::uint64_t ibBytes = 0;
+        Microsoft::WRL::ComPtr<ID3D12Resource> vb;
+        Microsoft::WRL::ComPtr<ID3D12Resource> ib;
+        // CPU-owned immutable comparison bytes: vbBytes of VB followed
+        // by ibBytes of IB. Equality is verified against these, never
+        // against mapped upload memory (write-combined reads forbidden).
+        std::vector<BYTE> bytes;
+    };
+
+    static std::uint64_t hashMesh(std::uint32_t influences,
+        const void* vb, std::uint64_t vbBytes, const void* ib, std::uint64_t ibBytes)
+    {
+        std::uint64_t state = 14695981039346656037ull;
+        constexpr std::uint64_t prime = 1099511628211ull;
+        for (unsigned shift = 0; shift < 32; shift += 8)
+        {
+            state ^= static_cast<std::uint8_t>((influences >> shift) & 0xffu);
+            state *= prime;
+        }
+        const auto* vBytes = static_cast<const std::uint8_t*>(vb);
+        for (std::uint64_t i = 0; i < vbBytes; ++i)
+        {
+            state ^= vBytes[i];
+            state *= prime;
+        }
+        const auto* iBytes = static_cast<const std::uint8_t*>(ib);
+        for (std::uint64_t i = 0; i < ibBytes; ++i)
+        {
+            state ^= iBytes[i];
+            state *= prime;
+        }
+        return state;
+    }
+
+    HRESULT findOrUpload(ID3D12Device* device, std::uint32_t influences,
+        std::uint64_t hash, const void* vb, std::uint64_t vbBytes,
+        const void* ib, std::uint64_t ibBytes,
+        ID3D12Resource** outVb, ID3D12Resource** outIb)
+    {
+        if (device == nullptr || vb == nullptr || ib == nullptr ||
+            outVb == nullptr || outIb == nullptr)
+        {
+            return E_POINTER;
+        }
+        *outVb = nullptr;
+        *outIb = nullptr;
+        for (CachedMesh& entry : meshCache_)
+        {
+            if (entry.hash != hash || entry.influences != influences ||
+                entry.vbBytes != vbBytes || entry.ibBytes != ibBytes ||
+                entry.bytes.size() != static_cast<std::size_t>(vbBytes + ibBytes))
+            {
+                continue;
+            }
+            const BYTE* stored = entry.bytes.data();
+            if (std::memcmp(stored, vb, static_cast<std::size_t>(vbBytes)) != 0)
+                continue;
+            if (std::memcmp(stored + static_cast<std::size_t>(vbBytes),
+                    ib, static_cast<std::size_t>(ibBytes)) != 0)
+            {
+                continue;
+            }
+            *outVb = entry.vb.Get();
+            *outIb = entry.ib.Get();
+            return S_OK;
+        }
+        if (meshCache_.size() >= kMaxCachedMeshes)
+            return E_OUTOFMEMORY;
+        if (vbBytes > kMaxCachedBytes || ibBytes > kMaxCachedBytes - vbBytes)
+            return E_OUTOFMEMORY;
+        if (cachedBytes_ > kMaxCachedBytes - vbBytes - ibBytes)
+            return E_OUTOFMEMORY;
+        Microsoft::WRL::ComPtr<ID3D12Resource> vbResource;
+        Microsoft::WRL::ComPtr<ID3D12Resource> ibResource;
+        HRESULT hr = createUpload(device, vbBytes, &vbResource);
+        if (FAILED(hr))
+            return hr;
+        hr = createUpload(device, ibBytes, &ibResource);
+        if (FAILED(hr))
+            return hr;
+        // Write-only upload: mapped, filled once, unmapped immediately.
+        // The cache never reads mapped memory back; later equality uses
+        // the CPU-owned copy stored below.
+        const D3D12_RANGE noRead{ 0, 0 };
+        void* vbMapped = nullptr;
+        hr = vbResource->Map(0, &noRead, &vbMapped);
+        if (FAILED(hr))
+            return hr;
+        std::memcpy(vbMapped, vb, static_cast<std::size_t>(vbBytes));
+        vbResource->Unmap(0, nullptr);
+        void* ibMapped = nullptr;
+        hr = ibResource->Map(0, &noRead, &ibMapped);
+        if (FAILED(hr))
+            return hr;
+        std::memcpy(ibMapped, ib, static_cast<std::size_t>(ibBytes));
+        ibResource->Unmap(0, nullptr);
+        ID3D12Resource* vbRaw = vbResource.Get();
+        ID3D12Resource* ibRaw = ibResource.Get();
+        try
+        {
+            CachedMesh entry;
+            entry.hash = hash;
+            entry.influences = influences;
+            entry.vbBytes = vbBytes;
+            entry.ibBytes = ibBytes;
+            entry.vb = vbResource;
+            entry.ib = ibResource;
+            entry.bytes.resize(static_cast<std::size_t>(vbBytes + ibBytes));
+            std::memcpy(entry.bytes.data(), vb, static_cast<std::size_t>(vbBytes));
+            std::memcpy(entry.bytes.data() + static_cast<std::size_t>(vbBytes),
+                ib, static_cast<std::size_t>(ibBytes));
+            meshCache_.push_back(std::move(entry));
+        }
+        catch (...)
+        {
+            return E_OUTOFMEMORY;
+        }
+        cachedBytes_ += vbBytes + ibBytes;
+        *outVb = vbRaw;
+        *outIb = ibRaw;
+        return S_OK;
+    }
+
+    static HRESULT createUpload(ID3D12Device* device, std::uint64_t bytes,
+        ID3D12Resource** out)
+    {
+        D3D12_HEAP_PROPERTIES heap{};
+        heap.Type = D3D12_HEAP_TYPE_UPLOAD;
+        D3D12_RESOURCE_DESC desc{};
+        desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+        desc.Width = bytes;
+        desc.Height = 1;
+        desc.DepthOrArraySize = 1;
+        desc.MipLevels = 1;
+        desc.Format = DXGI_FORMAT_UNKNOWN;
+        desc.SampleDesc.Count = 1;
+        desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        return device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE,
+            &desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(out));
+    }
+
+    HRESULT drawOnce(ID3D12Device* device, ID3D12GraphicsCommandList* list,
+        FrameArena* arena, const float viewProjection[16],
+        const level_skin::Draw& draw, std::uint32_t cursor,
+        std::uint64_t meshHash, std::vector<IssuedDraw>& issued)
+    {
+        if (cursor >= kMaxDraws)
+            return E_INVALIDARG;
+        if (!draw.geometry)
+            return E_INVALIDARG;
+        const std::uint32_t influences = draw.geometry->influences;
+        if (influences < 1u || influences > 4u)
+            return E_INVALIDARG;
+        const std::size_t vbCount = draw.geometry->vb.size();
+        const std::size_t ibCount = draw.geometry->ib.size();
+        const std::uint32_t count = draw.count;
+        const std::uint32_t first = draw.first;
+        const std::uint32_t vertices = draw.vertices;
+        const std::size_t boneCount = draw.palette.size();
+        if (count == 0 || count % 3 != 0)
+            return E_INVALIDARG;
+        if (vbCount == 0 || vbCount > kMaxVertices)
+            return E_INVALIDARG;
+        if (ibCount == 0 ||
+            ibCount > static_cast<std::size_t>((std::numeric_limits<UINT>::max)()) / 2)
+            return E_INVALIDARG;
+        if (boneCount == 0 || boneCount > kMaxBones)
+            return E_INVALIDARG;
+        if (draw.previousPalette.size() != boneCount)
+            return E_INVALIDARG;
+        const std::uint64_t indexEnd =
+            static_cast<std::uint64_t>(first) + count;
+        if (indexEnd > ibCount)
+            return E_INVALIDARG;
+        if (vertices == 0 || vertices > vbCount)
+            return E_INVALIDARG;
+        const std::uint64_t vbBytes =
+            static_cast<std::uint64_t>(vbCount) * kVertexBytes;
+        const std::uint64_t ibBytes =
+            static_cast<std::uint64_t>(ibCount) * sizeof(std::uint16_t);
+        if (vbBytes > (std::numeric_limits<UINT>::max)() ||
+            ibBytes > (std::numeric_limits<UINT>::max)())
+        {
+            return E_INVALIDARG;
+        }
+
+        ID3D12Resource* vertexResource = nullptr;
+        ID3D12Resource* indexResource = nullptr;
+        HRESULT hr = findOrUpload(device, influences, meshHash,
+            draw.geometry->vb.data(), vbBytes,
+            draw.geometry->ib.data(), ibBytes, &vertexResource, &indexResource);
+        if (FAILED(hr))
+            return hr;
+
+        level_skin::Constants constants{};
+        std::memcpy(constants.vp, viewProjection, sizeof constants.vp);
+        std::memcpy(constants.world, draw.world, sizeof constants.world);
+        std::memcpy(constants.previous, draw.previous, sizeof constants.previous);
+        constants.id = kIdHighBit | cursor;
+        level_skin::Palettes palettes{};
+        std::memcpy(palettes.current, draw.palette.data(),
+            boneCount * sizeof(level_skin::Bone));
+        std::memcpy(palettes.previous, draw.previousPalette.data(),
+            boneCount * sizeof(level_skin::Bone));
+        UploadSlice constantsUpload{};
+        hr = arena->constants(&constants, sizeof constants, constantsUpload);
+        if (FAILED(hr))
+            return hr;
+        UploadSlice paletteUpload{};
+        hr = arena->constants(&palettes, sizeof palettes, paletteUpload);
+        if (FAILED(hr))
+            return hr;
+
+        list->SetGraphicsRootConstantBufferView(0, constantsUpload.gpu);
+        list->SetGraphicsRootConstantBufferView(1, paletteUpload.gpu);
+        D3D12_VERTEX_BUFFER_VIEW vbView{};
+        vbView.BufferLocation = vertexResource->GetGPUVirtualAddress();
+        vbView.SizeInBytes = static_cast<UINT>(vbBytes);
+        vbView.StrideInBytes = static_cast<UINT>(kVertexBytes);
+        list->IASetVertexBuffers(0, 1, &vbView);
+        D3D12_INDEX_BUFFER_VIEW ibView{};
+        ibView.BufferLocation = indexResource->GetGPUVirtualAddress();
+        ibView.SizeInBytes = static_cast<UINT>(ibBytes);
+        ibView.Format = DXGI_FORMAT_R16_UINT;
+        list->IASetIndexBuffer(&ibView);
+        list->DrawIndexedInstanced(count, 1, first, 0, 0);
+
+        IssuedDraw record{};
+        record.object = draw.object;
+        record.lifetime = draw.lifetime;
+        record.model = draw.model;
+        record.child = draw.child;
+        record.mesh = draw.mesh;
+        record.first = first;
+        record.count = count;
+        record.vertices = vertices;
+        record.influences = influences;
+        record.boneCount = static_cast<std::uint32_t>(boneCount);
+        record.history = draw.history ? true : false;
+        std::memcpy(record.world, draw.world, sizeof record.world);
+        std::memcpy(record.previous, draw.previous, sizeof record.previous);
+        std::memcpy(record.palette, draw.palette.data(),
+            boneCount * sizeof(level_skin::Bone));
+        std::memcpy(record.previousPalette, draw.previousPalette.data(),
+            boneCount * sizeof(level_skin::Bone));
+        try
+        {
+            issued.push_back(record);
+        }
+        catch (...)
+        {
+            return E_OUTOFMEMORY;
+        }
+        return S_OK;
+    }
+
+    HRESULT ensure(ID3D12Device* device)
+    {
+        if (root_ && pso_)
+            return S_OK;
+        if (device == nullptr)
+            return E_POINTER;
+        constexpr UINT flags =
+            D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
+        Microsoft::WRL::ComPtr<ID3DBlob> errors;
+        HRESULT hr = D3DCompile(level_skin::source, sizeof(level_skin::source) - 1,
+            "level_skin_shader.h", nullptr, nullptr, "VSMain", "vs_5_0",
+            flags, 0, &vs_, &errors);
+        if (FAILED(hr) || !vs_ || vs_->GetBufferSize() == 0)
+            return FAILED(hr) ? hr : E_FAIL;
+        errors.Reset();
+        hr = D3DCompile(level_skin::source, sizeof(level_skin::source) - 1,
+            "level_skin_shader.h", nullptr, nullptr, "PSMain", "ps_5_0",
+            flags, 0, &ps_, &errors);
+        if (FAILED(hr) || !ps_ || ps_->GetBufferSize() == 0)
+            return FAILED(hr) ? hr : E_FAIL;
+
+        ShaderInfo vsInfo{};
+        hr = reflectShader(vs_->GetBufferPointer(), vs_->GetBufferSize(),
+            static_cast<UINT>(ShaderStage::Vertex), vsInfo);
+        if (FAILED(hr))
+            return hr;
+        const std::vector<ShaderBinding> vsBindings = {
+            { "LevelSkinConstants", D3D_SIT_CBUFFER, 0, 1, 0,
+                static_cast<UINT>(sizeof(level_skin::Constants)) },
+            { "LevelSkinPalettes", D3D_SIT_CBUFFER, 1, 1, 0,
+                static_cast<UINT>(sizeof(level_skin::Palettes)) },
+        };
+        hr = validateBindings(vsInfo, vsBindings);
+        if (FAILED(hr))
+            return hr;
+        ShaderInfo psInfo{};
+        hr = reflectShader(ps_->GetBufferPointer(), ps_->GetBufferSize(),
+            static_cast<UINT>(ShaderStage::Pixel), psInfo);
+        if (FAILED(hr))
+            return hr;
+        const std::vector<ShaderBinding> psBindings = {
+            { "LevelSkinConstants", D3D_SIT_CBUFFER, 0, 1, 0,
+                static_cast<UINT>(sizeof(level_skin::Constants)) },
+        };
+        hr = validateBindings(psInfo, psBindings);
+        if (FAILED(hr))
+            return hr;
+
+        D3D12_ROOT_PARAMETER params[2]{};
+        params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+        params[0].Descriptor.ShaderRegister = 0;
+        params[0].Descriptor.RegisterSpace = 0;
+        params[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+        params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+        params[1].Descriptor.ShaderRegister = 1;
+        params[1].Descriptor.RegisterSpace = 0;
+        params[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
+        D3D12_ROOT_SIGNATURE_DESC rsDesc{};
+        rsDesc.NumParameters = 2;
+        rsDesc.pParameters = params;
+        rsDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT |
+                       D3D12_ROOT_SIGNATURE_FLAG_DENY_HULL_SHADER_ROOT_ACCESS |
+                       D3D12_ROOT_SIGNATURE_FLAG_DENY_DOMAIN_SHADER_ROOT_ACCESS |
+                       D3D12_ROOT_SIGNATURE_FLAG_DENY_GEOMETRY_SHADER_ROOT_ACCESS;
+        Microsoft::WRL::ComPtr<ID3DBlob> serialized;
+        Microsoft::WRL::ComPtr<ID3DBlob> serializeErrors;
+        hr = D3D12SerializeRootSignature(&rsDesc, D3D_ROOT_SIGNATURE_VERSION_1,
+            &serialized, &serializeErrors);
+        if (FAILED(hr) || !serialized || serialized->GetBufferSize() == 0)
+            return FAILED(hr) ? hr : E_FAIL;
+        hr = device->CreateRootSignature(0, serialized->GetBufferPointer(),
+            serialized->GetBufferSize(), IID_PPV_ARGS(&root_));
+        if (FAILED(hr) || !root_)
+        {
+            const HRESULT removed = device->GetDeviceRemovedReason();
+            return FAILED(removed) ? removed : (FAILED(hr) ? hr : E_FAIL);
+        }
+
+        D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
+        fillPipelineDesc(desc);
+        hr = device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&pso_));
+        if (FAILED(hr) || !pso_)
+        {
+            root_.Reset();
+            const HRESULT removed = device->GetDeviceRemovedReason();
+            return FAILED(removed) ? removed : (FAILED(hr) ? hr : E_FAIL);
+        }
+        return S_OK;
+    }
+
+    // Same MRT/depth/rasterizer contract as the rigid diagnostic pass,
+    // plus the skinning inputs: id R32_UINT, color RGBA8, D32_FLOAT depth
+    // LESS-write, one viewport/scissor, solid fill, no culling.
+    void fillPipelineDesc(D3D12_GRAPHICS_PIPELINE_STATE_DESC& desc) const
+    {
+        static const D3D12_INPUT_ELEMENT_DESC input[] = {
+            { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "BLENDINDICES", 0, DXGI_FORMAT_R16G16B16A16_UINT, 0, 24,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "BLENDWEIGHT", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 32,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+        };
+        desc.pRootSignature = root_.Get();
+        desc.VS.pShaderBytecode = vs_->GetBufferPointer();
+        desc.VS.BytecodeLength = vs_->GetBufferSize();
+        desc.PS.pShaderBytecode = ps_->GetBufferPointer();
+        desc.PS.BytecodeLength = ps_->GetBufferSize();
+        desc.InputLayout.pInputElementDescs = input;
+        desc.InputLayout.NumElements = 4;
+        desc.BlendState.IndependentBlendEnable = FALSE;
+        for (auto& target : desc.BlendState.RenderTarget)
+        {
+            target.SrcBlend = D3D12_BLEND_ONE;
+            target.DestBlend = D3D12_BLEND_ZERO;
+            target.BlendOp = D3D12_BLEND_OP_ADD;
+            target.SrcBlendAlpha = D3D12_BLEND_ONE;
+            target.DestBlendAlpha = D3D12_BLEND_ZERO;
+            target.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+            target.LogicOp = D3D12_LOGIC_OP_NOOP;
+            target.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+        }
+        desc.SampleMask = UINT_MAX;
+        desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+        desc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+        desc.RasterizerState.DepthClipEnable = TRUE;
+        desc.DepthStencilState.DepthEnable = TRUE;
+        desc.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
+        desc.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS;
+        desc.DepthStencilState.StencilReadMask = D3D12_DEFAULT_STENCIL_READ_MASK;
+        desc.DepthStencilState.StencilWriteMask = D3D12_DEFAULT_STENCIL_WRITE_MASK;
+        for (D3D12_DEPTH_STENCILOP_DESC* face : {
+                &desc.DepthStencilState.FrontFace, &desc.DepthStencilState.BackFace })
+        {
+            face->StencilFailOp = D3D12_STENCIL_OP_KEEP;
+            face->StencilDepthFailOp = D3D12_STENCIL_OP_KEEP;
+            face->StencilPassOp = D3D12_STENCIL_OP_KEEP;
+            face->StencilFunc = D3D12_COMPARISON_FUNC_ALWAYS;
+        }
+        desc.IBStripCutValue = D3D12_INDEX_BUFFER_STRIP_CUT_VALUE_DISABLED;
+        desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+        desc.NumRenderTargets = 2;
+        desc.RTVFormats[0] = DXGI_FORMAT_R32_UINT;
+        desc.RTVFormats[1] = DXGI_FORMAT_R8G8B8A8_UNORM;
+        desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
+        desc.SampleDesc.Count = 1;
+    }
+
+    static void appendLe32(std::string& bytes, std::uint32_t value)
+    {
+        for (unsigned shift = 0; shift < 32; shift += 8)
+            bytes.push_back(static_cast<char>((value >> shift) & 0xffu));
+    }
+
+    static void appendLe64(std::string& bytes, std::uint64_t value)
+    {
+        appendLe32(bytes, static_cast<std::uint32_t>(value & 0xffffffffull));
+        appendLe32(bytes, static_cast<std::uint32_t>((value >> 32) & 0xffffffffull));
+    }
+
+    static void appendBits(std::string& bytes, float value)
+    {
+        std::uint32_t bits = 0;
+        std::memcpy(&bits, &value, sizeof bits);
+        appendLe32(bytes, bits);
+    }
+
+    std::vector<CachedMesh> meshCache_;
+    std::uint64_t cachedBytes_ = 0;
+    Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;
+    Microsoft::WRL::ComPtr<ID3DBlob> vs_;
+    Microsoft::WRL::ComPtr<ID3DBlob> ps_;
+    ID3D12PipelineState* pso_ = nullptr;
+};
+
+} // namespace r5::native
