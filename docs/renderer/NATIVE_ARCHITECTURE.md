@@ -220,3 +220,13 @@ D3D12 uses a separate level texture owner on the shared queue. A resource become
 ### D11 · Close the progressive range gap before drawing those meshes
 
 The N3 review identified a count check that used a relative slide-window offset against a whole index buffer. `1ebf7ebe8` also checks the widened absolute end in both the CPU selector and the independent R4 observer. The regression uses a base of 12 and a nine-index window. A 15-index allocation could pass the old guard, although the draw ends at 21. A second window ending at exactly 24 in a 24-index allocation remains legal. Preserve zero-triangle decisions when hashing selection order, including decisions for which there is no GPU raster work.
+
+### D12 · Resolve a material once and submit it in traversal order
+
+A material binding has a kind, six level-local image IDs, a detail scale and an alpha threshold. Only the device adapter turns those IDs into descriptors or views. The portable resolver checks the shader identity, buffer set and vertex declaration before either API consumes the binding. The typed vertex declaration determines which of two UV offsets to use. The common shader describes the reduced reference calculation. Another backend can implement the calculation and verify it against the same source assets, sample cases and per-view receipts.
+
+Keep long-lived descriptor heaps separate from the per-frame upload arena. The D3D12 surface root binds a frame constant buffer, six single-image tables and one sampler table. Reusing an image across materials needs no descriptor copies. Texture IDs remain valid only for the current level. The root signature and pipeline states can live longer. The R4 reference owns its own textures and runs the reduced shader on an isolated deferred context.
+
+A progressive window enters the normal submission sequence where its visual occurred. Each nonempty window now counts toward both the progressive selection digest and the draw digest. Comparing their sum against total calls would double-count submitted work. Check each count against actual submissions independently, then compare the ordered digests and receipts. A zero-triangle decision still affects the progressive digest. It produces no shaded draw.
+
+The comparison has a shared-code risk. Both adapters decode through the same loader and use the same material formula. Check original shader and texture sources independently. Reconstruct the expected calls from earlier R4 records and original geometry. A separate GPU fixture can detect an incorrect UV channel, a swapped terrain texture, a wrong alpha threshold or lost cutout depth even when both world captures agree.

@@ -1,0 +1,454 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-13",
+  "milestone": "N4 M2",
+  "scope": "Reduced reference, terrain layers and static/progressive surfaces. No instanced trees, sky, dynamic actors, lighting or post-processing.",
+  "engine": "55cdbccc2",
+  "adapter": "RTX 3090",
+  "reference": "N3 blocked12 camera route",
+  "tests": {
+    "cpu": 289,
+    "cpu_revision": "c911e890c",
+    "level_live": 94,
+    "level_texture": 63,
+    "startup": 200
+  },
+  "runs": {
+    "surf12": {
+      "tag": "surf12",
+      "mode": "live",
+      "revision": "55cdbccc2",
+      "log_sha256": "ab92732eb186597d6b0a1e4eb924c19ca5e5ee2d4f968fef97d58bdb64f71de2",
+      "binary_sha256": "a77891f782401fd97377943aee78bf11508797d047812065268431a164230e8f",
+      "session_unchanged": true,
+      "exit": 0,
+      "startup_and_shutdown": [
+        "R5NATIVE requested=renderer_r5_native",
+        "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=static present=direct vendor=10de device=2204 size=2560x1440",
+        "R5NATIVE services=load,resources,ui,imgui",
+        "R5NATIVE first_present=1",
+        "LEVELCAT ready shaders=549 visuals=16513 normal=11416 alternate=4871 windows=450887 materials=043d0e62b9ce34ea geometry=19649977541bcc79",
+        "LEVELCAT unload",
+        "R5AA taa=0 other=0",
+        "R5MEM uploads=3 verified=2297 tables=2297 epochs=1",
+        "R5PIPE draws=2297 verified=2297 psos=1 hits=1",
+        "LEVELPATH disabled=1 unwrap=0 compose=0 direct=2269 blank=28",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=2297 retired=2297"
+      ],
+      "views_by_kind": {
+        "main": 2269,
+        "pip": 250
+      },
+      "live_presents": 2269,
+      "resident_hooks": [
+        "nvspcap64.dll",
+        "RTSSHooks64.dll"
+      ],
+      "replay_sha256": "ce35bb79d0cd6ded20c2296e851a6e7087d9458b1e94c3067765e6e79e18c296",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "samples_sha256": {
+        "f1342/main.color.raw": "d2b6379ffdeeb84d854e46157bb8bc3d633589240aa4c6ee5ae5d80073a35364",
+        "f1342/main.depth.raw": "5e2a0165a6f8451124767b541b8a5110371d1545f4013bdd206d6484a7219ebf",
+        "f1342/main.id.raw": "2b982de2b291f6ed7ff2df7525da7e50f71be6d38b623d58dfeded314e055b01",
+        "f1342/main.issued": "c681112637720aa6ba35dadb6de60835ecf62a433eb6f4b2f02b4f18924d5f57",
+        "f1375/main.color.raw": "c2889eeed25d60a6b1906e6f4ed6c899324d46df3e073ef2dcc27feb9e191fee",
+        "f1375/main.depth.raw": "203996892a3a8ab8acfc72c5e29273f25ea460ed18c26942945d6b7570e53332",
+        "f1375/main.id.raw": "b65cbaccd93cb1949c59567d50dc3785dcc8057dbf3e26b0126505ba091a508f",
+        "f1375/main.issued": "36c2c641571a24ae3fe188e56c383bf07b3d954e77fadb8d4dbb24b825d63c1c",
+        "f1408/main.color.raw": "3662793c4a56d6de318b1988e71028d0d6917fd82537b12ff6ab9cbe17173901",
+        "f1408/main.depth.raw": "9047e3031258c0ef1639e5c4598d7c86b3783d27d3b61a9c0ffb674a2e9521eb",
+        "f1408/main.id.raw": "d4475048e3a9c4e7c98a374c0f02a043632b268f8db45dd5cd3bdbb6fb12e1d5",
+        "f1408/main.issued": "edd34c2bfbc0985a7b52ecfc37bb55bb92d5e13243f4a33dfba1fefc28b1cebe",
+        "f1768/main.color.raw": "21509b8823a475cd51a7f76d8d1e9adc2cf0c5eaadde473372262f0f475da16a",
+        "f1768/main.depth.raw": "80ca904bbfc6c3fc5d9b5c816081dbd0d030969ef8d68e5811f47e317dd5c2bd",
+        "f1768/main.id.raw": "734cbcee9048d0053f23a07443b97d19c804b12eceabc223904b102f895524b0",
+        "f1768/main.issued": "0c84a78931d93fe8f2441653fdce1a78bbb88ff5161c88caa06388e50c83c9c1",
+        "f1769/main.color.raw": "e425a55e2a21f101056dc5f479b8d5a0c96053d99b4b37eef62c87240b23fd18",
+        "f1769/main.depth.raw": "9ed2f80b2181753a9da89a5d6bdcca0a27d2314ce0340527e59bf70df43f324a",
+        "f1769/main.id.raw": "eb4f60b2c8e1373378c2e71b2871ac4aea35cdcfaf1d044c157fb5971886d827",
+        "f1769/main.issued": "0468bcd0cc9ed4087841bef3b1d9346a3b4269a4239b4037fa6ac3e0ae191f39",
+        "f1775/main.color.raw": "406f546c959a8fd8a108b88623bacd528d04009d8a389f65765f62a6d4bc6dbd",
+        "f1775/main.depth.raw": "e73408b792b924e7b8e8d70b22b7a6d4ac411e92ad6440510676547d437a79aa",
+        "f1775/main.id.raw": "fffabe632773385655af3146930271ca3214ccf9eca9951d061f8be78bb025e4",
+        "f1775/main.issued": "597b66d05cd414e552c2d045ab655812c1e4d3afe487c008600934700cfa1caa",
+        "f1900/main.color.raw": "afc8da6af62d35e1ffde516184bae12b4bc4f275de4ccd07eaac2083c417db65",
+        "f1900/main.depth.raw": "a191d7c5850ec2b9c0c2c71fcd8cc07e24e4f4d77a779f8f0bc070fb2abc4714",
+        "f1900/main.id.raw": "85f2a0d402987e99e9b5619a01a53120795dd273b406a56c4dc01197e5fd78af",
+        "f1900/main.issued": "dfa94229b4965ac61aa911afdb085d4f2b09d6373fea36fa6547e4d9519a29a1",
+        "f250/main.color.raw": "f1d3c94da5e3b4f84ffcef4d42609df28501926845ae13439a36139931c8ff6f",
+        "f250/main.depth.raw": "1ed7a5b6956a5998d9a7e075fb7d395263743c2671dabb536f6e8cff7203975f",
+        "f250/main.id.raw": "732ed14f674e6edec810d33c8c39a21270443f9ec6f9f7f2a30b215b7aa3574b",
+        "f250/main.issued": "e2292e6e00c9a067d2e885a61be9b44a3cbdf47ee4e7a4faacec1095e31aba22",
+        "f250/pip.color.raw": "83a5cec43b552ec2324e6f588314ea74f3292ccdef4f9621d546cc39e94f097d",
+        "f250/pip.depth.raw": "07132aed1fd20eb22b7522e40854ed392d6e6fa4d0b200a6658f5c055e2961ca",
+        "f250/pip.id.raw": "c65c9c1e1b6ef1686c318805381e9221df39109db9609a52422f9163929b4274",
+        "f250/pip.issued": "fff705a6070fc73f3a3905e75d1faa0f3ae2a2569c863ed640cb1d78d8d44419",
+        "f251/main.color.raw": "5734123834c457e8de44839dcdb99c0508eb30ba92e4e68f9e89fac269f6adf1",
+        "f251/main.depth.raw": "d8cc74bfe3ee7c57c735082532cbb45f64041a42b148d05492c7edab5d206b06",
+        "f251/main.id.raw": "ac24ef2525323b0183d98942f006a623e74eb1a6ae32e7243f1291b1e11e5a80",
+        "f251/main.issued": "e2292e6e00c9a067d2e885a61be9b44a3cbdf47ee4e7a4faacec1095e31aba22",
+        "f251/pip.color.raw": "0f8806ebf0747a7f314282cdb654c4969a2b4aec1c3f0a9d3e2f6a8be65856b4",
+        "f251/pip.depth.raw": "eed54e8c89e946b6f991535dbf33c3999b0dcddf35845eff30867aa5c4b77997",
+        "f251/pip.id.raw": "bd687db7b03614c380648a7f53c9549cd3c0def7be548cb42543cf39e5387001",
+        "f251/pip.issued": "fff705a6070fc73f3a3905e75d1faa0f3ae2a2569c863ed640cb1d78d8d44419",
+        "f80/main.color.raw": "5eeb10be0a1bc8824dcaf67b0ac1b2198d8071a364ab2ce7d45ab311d32a8168",
+        "f80/main.depth.raw": "7ca6293f601ad0047f46f0cf460c0e859de497ba5470a66ffbed31830b0872a6",
+        "f80/main.id.raw": "02df35968e563f7ef23b1cde614758425c72bfe918e990222d6200ff88a8991b",
+        "f80/main.issued": "e2292e6e00c9a067d2e885a61be9b44a3cbdf47ee4e7a4faacec1095e31aba22",
+        "f800/main.color.raw": "ca4cae51251e029b72501f48963e959b43ebcca31618b3c5236fb793e3fef97e",
+        "f800/main.depth.raw": "799660016d58de166d248990fcc46951d9755a8ab5b99b219fdeaa7bc2308f88",
+        "f800/main.id.raw": "df368e850e9dab592aaa38ec85bcdcf94148b1d5515ca51a4b32387e7b8ad96a",
+        "f800/main.issued": "ce59cc66d8938d98a52deccc1d49d1e0ae131adaf725986ffdd9752ba8792c55"
+      },
+      "surface": {
+        "bindings": {
+          "0": 55,
+          "3": 25,
+          "1": 464,
+          "2": 4
+        },
+        "images": 403,
+        "bytes": 244023348,
+        "mips": 3782,
+        "source_files_sha256": "e6d4f5378f76c4e090fbce17772a5280fcf04ddb5ec6a1e7760df8bf91808289",
+        "terrain": [
+          "2",
+          "357",
+          "398",
+          "399",
+          "400",
+          "401",
+          "402",
+          "144",
+          "0"
+        ],
+        "views": {
+          "1342/main": {
+            "draws": 712,
+            "type_counts": {
+              "0": 606,
+              "2": 106
+            },
+            "pixels": {
+              "clear": 1005346,
+              "def_shaders\\def_vertex": 3735,
+              "default": 954329,
+              "levels\\l01_escape_sand": 1216036,
+              "def_shaders\\def_aref_noblend": 708,
+              "levels\\l01_escape_grass": 506246
+            }
+          },
+          "1375/main": {
+            "draws": 697,
+            "type_counts": {
+              "0": 578,
+              "2": 119
+            },
+            "pixels": {
+              "clear": 688217,
+              "def_shaders\\def_vertex": 1260,
+              "default": 1399651,
+              "levels\\l01_escape_sand": 727039,
+              "def_shaders\\def_aref_noblend": 1688,
+              "levels\\l01_escape_grass": 868545
+            }
+          },
+          "1408/main": {
+            "draws": 443,
+            "type_counts": {
+              "0": 368,
+              "2": 75
+            },
+            "pixels": {
+              "clear": 573987,
+              "default": 1817222,
+              "levels\\l01_escape_grass": 1295191
+            }
+          },
+          "1768/main": {
+            "draws": 312,
+            "type_counts": {
+              "0": 256,
+              "2": 56
+            },
+            "pixels": {
+              "default": 3675757,
+              "levels\\l01_escape_grass": 10643
+            }
+          },
+          "1769/main": {
+            "draws": 63,
+            "type_counts": {
+              "0": 56,
+              "2": 7
+            },
+            "pixels": {
+              "default": 3675645,
+              "levels\\l01_escape_grass": 10755
+            }
+          },
+          "1775/main": {
+            "draws": 66,
+            "type_counts": {
+              "0": 59,
+              "2": 7
+            },
+            "pixels": {
+              "default": 3674954,
+              "levels\\l01_escape_grass": 11446
+            }
+          },
+          "1900/main": {
+            "draws": 44,
+            "type_counts": {
+              "0": 38,
+              "2": 6
+            },
+            "pixels": {
+              "default": 3665012,
+              "levels\\l01_escape_grass": 21388
+            }
+          },
+          "250/main": {
+            "draws": 771,
+            "type_counts": {
+              "0": 664,
+              "2": 107
+            },
+            "pixels": {
+              "clear": 898309,
+              "def_shaders\\def_vertex": 30895,
+              "default": 773694,
+              "def_shaders\\def_aref_noblend": 6200,
+              "levels\\l01_escape_sand": 1118688,
+              "levels\\l01_escape_grass": 858614
+            },
+            "independent_n2_receipt": "e2292e6e00c9a067d2e885a61be9b44a3cbdf47ee4e7a4faacec1095e31aba22"
+          },
+          "250/pip": {
+            "draws": 247,
+            "type_counts": {
+              "0": 213,
+              "2": 34
+            },
+            "pixels": {
+              "clear": 732061,
+              "def_shaders\\def_vertex": 76800,
+              "def_shaders\\def_aref_noblend": 1786,
+              "default": 991178,
+              "levels\\l01_escape_grass": 689451,
+              "levels\\l01_escape_sand": 1195124
+            },
+            "independent_n2_receipt": "fff705a6070fc73f3a3905e75d1faa0f3ae2a2569c863ed640cb1d78d8d44419"
+          },
+          "251/main": {
+            "draws": 771,
+            "type_counts": {
+              "0": 664,
+              "2": 107
+            },
+            "pixels": {
+              "clear": 898308,
+              "def_shaders\\def_vertex": 30896,
+              "default": 773687,
+              "def_shaders\\def_aref_noblend": 6195,
+              "levels\\l01_escape_sand": 1118689,
+              "levels\\l01_escape_grass": 858625
+            },
+            "independent_n2_receipt": "e2292e6e00c9a067d2e885a61be9b44a3cbdf47ee4e7a4faacec1095e31aba22"
+          },
+          "251/pip": {
+            "draws": 247,
+            "type_counts": {
+              "0": 213,
+              "2": 34
+            },
+            "pixels": {
+              "clear": 732062,
+              "def_shaders\\def_vertex": 76816,
+              "def_shaders\\def_aref_noblend": 1775,
+              "default": 991177,
+              "levels\\l01_escape_grass": 689448,
+              "levels\\l01_escape_sand": 1195122
+            },
+            "independent_n2_receipt": "fff705a6070fc73f3a3905e75d1faa0f3ae2a2569c863ed640cb1d78d8d44419"
+          },
+          "80/main": {
+            "draws": 771,
+            "type_counts": {
+              "0": 664,
+              "2": 107
+            },
+            "pixels": {
+              "clear": 898608,
+              "def_shaders\\def_vertex": 30873,
+              "default": 773722,
+              "def_shaders\\def_aref_noblend": 6241,
+              "levels\\l01_escape_sand": 1118422,
+              "levels\\l01_escape_grass": 858534
+            }
+          },
+          "800/main": {
+            "draws": 803,
+            "type_counts": {
+              "0": 692,
+              "2": 111
+            },
+            "pixels": {
+              "clear": 1042320,
+              "def_shaders\\def_vertex": 139340,
+              "default": 1085359,
+              "def_shaders\\def_aref_noblend": 651,
+              "levels\\l01_escape_sand": 884687,
+              "levels\\l01_escape_grass": 534043
+            }
+          }
+        },
+        "changed_lod_visuals": 104,
+        "issued": 5947
+      },
+      "texture_markers": [
+        "LEVELTEX begin native=1 shaders=549 textures=403 aniso=16 bias=-0.5",
+        "LEVELTEX ready 403 3782 244023348",
+        "LEVELTEX unload 403"
+      ]
+    },
+    "surf4": {
+      "tag": "surf4",
+      "mode": "control",
+      "revision": "55cdbccc2",
+      "log_sha256": "d25b30d6b9ff2539cefd11a0c65319155897b78e4418223e218e564fd06a5a45",
+      "binary_sha256": "a77891f782401fd97377943aee78bf11508797d047812065268431a164230e8f",
+      "session_unchanged": true,
+      "exit": 0,
+      "startup_and_shutdown": [
+        "R5START requested=renderer_r4",
+        "R5START active=renderer_r4 d3d11 vendor=10de device=2204 size=2560x1440 feature=b100",
+        "LEVELCAT ready shaders=549 visuals=16513 normal=11416 alternate=4871 windows=450887 materials=043d0e62b9ce34ea geometry=19649977541bcc79",
+        "LEVELCAT unload",
+        "R5AA taa=2269 other=0"
+      ],
+      "views_by_kind": {
+        "main": 2269,
+        "pip": 250
+      },
+      "live_presents": 0,
+      "resident_hooks": [
+        "nvspcap64.dll",
+        "RTSSHooks64.dll"
+      ],
+      "replay_sha256": "ce35bb79d0cd6ded20c2296e851a6e7087d9458b1e94c3067765e6e79e18c296",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "texture_markers": [
+        "LEVELTEX begin native=0 shaders=549 textures=403 aniso=16 bias=-0.5",
+        "LEVELTEX ready 403 3782 244023348",
+        "LEVELTEX unload 403"
+      ],
+      "sample_hashes_and_geometry_equal_to": "surf12"
+    }
+  },
+  "shader_config_sha256": "07d9f976f6a5e30c1bcf4899692bb00bd21efbcfa701d65580ff3c146121dbf7",
+  "terrain_description_sha256": "f0a711708e88e9004acef71cd5f3b5e7669999c534566a0366ebfa96243f9481",
+  "negative_exit_codes": {
+    "anchor": 0,
+    "rgb": 1,
+    "wrong_camera": 1,
+    "reorder": 1,
+    "both_swap_detail": 1
+  },
+  "gpu_checks": {
+    "texunit": {
+      "exit": 0,
+      "output_sha256": "4e974892d76205786029b26ce68d6770bc70879ad5532140bb920ca80ba8bad6",
+      "results": [
+        "faults=0 messages=0 discarded=0",
+        "RESULT checks=174 fails=0",
+        "COUNTS uploads=50 epochs=2 samples=6"
+      ],
+      "source_sha256": "323b62b5ae20c729f6f4f6a838859cd7ba21a36edb82201db709e1436ed705bd"
+    },
+    "texwrong": {
+      "exit": 1,
+      "output_sha256": "9ed7bafe4feaa45f53cf6e1d97a6d4c6661ff9d65c35e5bf7637e3eddeb6605a",
+      "results": [
+        "faults=0 messages=0 discarded=0",
+        "RESULT checks=174 fails=6",
+        "COUNTS uploads=50 epochs=2 samples=6"
+      ]
+    },
+    "surfprecise": {
+      "exit": 0,
+      "output_sha256": "fe168215cd37ceff4b25ea578d32615e51d204318690ff1ac32622b27831e19b",
+      "results": [
+        "ok frame=7 slot=1 sample=1 digest=994f45d7ba0a7f24",
+        "ok frame=8 slot=2 sample=1 digest=e7b359932f240912",
+        "faults=0"
+      ],
+      "pixels_checked": 5642,
+      "headers": {
+        "level_surface_shader.h": "63e432b992d622428e42dfd5a126e103dd068cebf3dec3bf825108bb466e25f5",
+        "level_surface.h": "cd66ce95339371169d4719945cf557af17377fcf9316bcb86b6eee36661f2c71",
+        "r5_native_surface.h": "a43a5f04ffc4a7afab8046f2f28a50b4f8894f0d45bc4294df8540072ce4cfba",
+        "r5_native_live.h": "25619842aaae4ffedbad101737a2472223411d89f665a0149d79821bd9801a1b"
+      }
+    },
+    "surfswapped": {
+      "exit": 0,
+      "output_sha256": "fe168215cd37ceff4b25ea578d32615e51d204318690ff1ac32622b27831e19b",
+      "results": [
+        "ok frame=7 slot=1 sample=1 digest=994f45d7ba0a7f24",
+        "ok frame=8 slot=2 sample=1 digest=e7b359932f240912",
+        "faults=0"
+      ]
+    }
+  },
+  "integration_controls": {
+    "match": {
+      "4": {
+        "log_sha256": "74af2e5d5729b006bcfd297355b62e271731b3a13c958bc3b665dcfee8c76443",
+        "observer_errors": 14,
+        "pip_rgb_250_x1534_y1297": [
+          45,
+          34,
+          27
+        ]
+      },
+      "12": {
+        "log_sha256": "ea89539c9131cd406b4a44a7744865a1b8decb357be4645c52f6831c5d7d1c5c",
+        "observer_errors": 0,
+        "pip_rgb_250_x1534_y1297": [
+          44,
+          34,
+          27
+        ]
+      },
+      "revision": "7442d5f9f",
+      "files_compared": 52,
+      "bytes_different": 1
+    },
+    "miss": {
+      "4": {
+        "log_sha256": "836701cd49cd61280e79291a596462b0c8a09d79468bbdd33fdaab1cbe8dd248",
+        "observer_errors": 14,
+        "pip_rgb_250_x1534_y1297": [
+          45,
+          34,
+          27
+        ]
+      },
+      "12": {
+        "log_sha256": "bb829fe3f3008ff8e94810be44dc0bb8e3d45fe2a1bcc3ae62ed294d619f1b9d",
+        "observer_errors": 0,
+        "pip_rgb_250_x1534_y1297": [
+          45,
+          34,
+          27
+        ]
+      },
+      "revision": "906a5440b",
+      "files_compared": 52,
+      "bytes_different": 0
+    }
+  }
+}

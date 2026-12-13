@@ -4,6 +4,14 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N4 milestone 2 · Terrain and static surfaces
+
+Release x64 `55cdbccc2` rendered textured terrain, buildings, fences and progressive geometry on the live D3D12 path. The reduced D3D11 reference matched all 52 files in 13 sampled views. The independent R4 observer agreed across all 2,519 views, including the loading rotation. Both routes retained the N3 camera trace. The native run retired 2,297 frames with no legacy surface import. See [measurements and controls](renderer/N4_MATERIALS.md#surface-results) and the [evidence record](renderer/evidence/2026-12-13-n4-surfaces.json).
+
+The [two integration failures](renderer/N4_MATERIALS.md#two-discrepancies-during-integration) exposed a one-byte terrain arithmetic difference and a stock tree shader on a static mesh without its instance attributes. The fix keeps every frame and compares every output byte. The independent observer rejects both an unexpected call on that incompatible layout and a missing call on valid geometry. The [binding contract](renderer/NATIVE_ARCHITECTURE.md) uses portable image IDs and geometry, leaving API handles in the adapters.
+
+Next, compare actual instanced vegetation draws, transforms, cutouts and LOD transitions. Sky, final lighting, dynamic objects, full-process debug qualification and Vulkan execution remain open.
+
 ## 13 December 2026 · N4 milestone 1 · Texture upload and sampling
 
 Release x64 `5076f741b` matched all 398 Cordon textures, 3,736 mips and 203,479,052 active bytes against independently resolved DDS sources, R4 decode and native readback. The [texture report](renderer/N4_MATERIALS.md#texture-upload-results) describes the sampler checks, [hashes](renderer/evidence/2026-12-13-n4-textures.json), worker roles and reproduction steps. Both route captures matched N3 across 2,519 views and 52 sample files. Native legacy imports stayed at zero. Plain R4 passed 256 samples. The before/after session settings matched for all three launches. CPU checks passed 239 C++ and 35 Python tests.
