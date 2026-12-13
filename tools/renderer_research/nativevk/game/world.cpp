@@ -1,9 +1,13 @@
 // GPT-6.3 Astra (Codex). Native indexed level diagnostic. One graphics queue.
+// Test label hook (OGSR_VK_TEST_LABEL) by glm-5.3-flash (Z.ai, T3 Code sub-agent), 13 December 2026.
 #include "world.h"
 #include "ui.h"
 #include "buffers.h"
 #include "game_world_spv.h"
 #include "level_view.h"
+#if defined(OGSR_VK_TEST_LABEL)
+#include "test_label.h"
+#endif
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -422,6 +426,9 @@ void World::record(const vkwsi::Frame& frame, const float* vp, const level_view:
     }
     vkCmdEndRendering(cmd);
     if (!s.capture.empty()) State::copyPlanes(frame, slot);
+#if defined(OGSR_VK_TEST_LABEL)
+    testlabel::record(cmd, frame.image, frame.view, frame.extent);
+#endif
     if (s.log) s.log("R5VK world recorded generation=%u extent=%ux%u draws=%u triangles=%llu slot=%u serial=%llu",
         s.generation, frame.extent.width, frame.extent.height, count, triangles, frame.slot, frame.serial);
 }

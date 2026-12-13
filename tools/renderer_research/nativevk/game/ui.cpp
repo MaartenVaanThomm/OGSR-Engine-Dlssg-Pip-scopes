@@ -1,9 +1,14 @@
 // GPT-6.2 Sol (Codex), December 2026.
+// Test label hook (OGSR_VK_TEST_LABEL) by glm-5.3-flash (Z.ai, T3 Code sub-agent), 13 December 2026.
 #include "ui.h"
 
 #include "game_ui_spv.h"
 
 #include "buffers.h"
+
+#if defined(OGSR_VK_TEST_LABEL)
+#include "test_label.h"
+#endif
 
 #include <algorithm>
 #include <array>
@@ -739,6 +744,9 @@ struct Ui::State
         drawnVertices += vertices.size();
         if (hasUserDraw) ++uiFrames;
         recordReadback(frame, slot);
+#if defined(OGSR_VK_TEST_LABEL)
+        testlabel::record(frame.cmd, frame.image, frame.view, frame.extent);
+#endif
         active = nullptr;
     }
 
