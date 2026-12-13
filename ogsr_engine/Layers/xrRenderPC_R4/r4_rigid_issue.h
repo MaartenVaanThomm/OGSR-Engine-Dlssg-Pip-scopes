@@ -25,6 +25,30 @@
 class IRenderable;
 class dxRender_Visual;
 
+// N6 M3 F-owned: independent R4 control observer for the first-person hands
+// issue row. D brackets actual HUD hand draws with begin/leaf/endLeaf/end on
+// the R4 control path only (main view, inside CHUDTransformHelper, after
+// r4rigid::end and r4draw::endGraph); this TU feeds it from the existing
+// r4rigid::indexed/submitted/skinPalette backend taps into a session separate
+// from the rigid/skin world sessions, using the real fill_array palette only.
+// Identity (arm slot 1/2, pair lifetime) is resolved here from G's
+// levelHandSlot on the leaf's CKinematics parent, never from the producer.
+// Only the exact -level_hands switch observes; every other configuration is
+// a silent no-op. Failures close to a LEVELHANDSISSUE error row, never to a
+// silent wrong hash.
+// Implementation: Muse Spark 1.3.
+namespace r4hands {
+// View bracket on the immediate context thread. dev is Device.dwFrame. D
+// calls begin inside an active CHUDTransformHelper(true, true) scope, so the
+// projection snapshot below is the real HUD transform; main view only, never
+// PiP. Logs one LEVELHANDSISSUE row at end, even for an empty bracket.
+void begin(unsigned dev);
+// Narrow bracket around one hand part's item.pVisual->Render, control only.
+void leaf(dxRender_Visual* visual);
+void endLeaf();
+void end();
+} // namespace r4hands
+
 namespace r4rigid {
 // View bracket on the immediate context thread. dev is Device.dwFrame,
 // pip is m_bRenderingPipScope.
