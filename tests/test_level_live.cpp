@@ -1073,6 +1073,56 @@ TEST(LevelLive, SelectProgressiveRejections)
     CHECK_EQ(draw.indexCount, 0u);
 }
 
+TEST(LevelLive, SelectProgressiveAbsoluteIndexBounds)
+{
+    // N3 review follow-up 1: the IB bound must use the widened absolute end
+    // iBase + window.offset + 3*num_tris, not only the relative window.
+    // Visual 1 sits at iBase 12 on ib0 (36 indices) with windows
+    // {0,3,12} and {9,1,4}; a catalog corrupted after finalize can keep the
+    // relative window inside a shrunken IB while the base pushes the absolute
+    // end outside it.
+    level_live::ProgressiveDraw draw{};
+    std::string error;
+
+    // Relative fits, absolute fails: the IB claims 15 indices. Window 0 ends
+    // at 0 + 9 relative (inside 15) but at 12 + 0 + 9 = 21 absolute (outside).
+    {
+        Catalog broken;
+        CHECK(MakeProgressiveCatalog(broken));
+        broken.normalIBs[0].indexCount = 15;
+        level_live::ProgressiveQuery in = MakeProgressiveQuery(1);
+        error.clear();
+        CHECK(!level_live::selectProgressive(broken, in, draw, error));
+        CHECK_EQ(error, "ib_index_bounds_exceeded");
+    }
+
+    // Boundary success: the IB claims exactly 24 indices. Window 1 ends at
+    // 12 + 9 + 3*1 = 24 absolute; the bound is inclusive, so the draw is
+    // still selected.
+    {
+        Catalog cat;
+        CHECK(MakeProgressiveCatalog(cat));
+        cat.normalIBs[0].indexCount = 24;
+        level_live::ProgressiveQuery in = MakeProgressiveQuery(1);
+        in.ssa = 16.f; // lod 0.4 -> renderLod 0.4 -> floor(0.6 + 0.5) = window 1
+        CHECK(level_live::selectProgressive(cat, in, draw, error));
+        CHECK(error.empty());
+        CHECK_EQ(draw.startIndex, 21u);
+        CHECK_EQ(draw.indexCount, 3u);
+    }
+
+    // The intact catalog (36 indices) keeps the nonzero-base mesh selectable:
+    // the absolute check only rejects what the relative check cannot see.
+    {
+        Catalog cat;
+        CHECK(MakeProgressiveCatalog(cat));
+        CHECK(level_live::selectProgressive(cat, MakeProgressiveQuery(1), draw, error));
+        CHECK(error.empty());
+        CHECK_EQ(draw.startIndex, 12u);
+        CHECK_EQ(draw.indexCount, 9u);
+    }
+}
+
 TEST(LevelLive, HashProgressiveMatchesIndependentFnv)
 {
     level_live::ProgressiveDraw draws[3] = {

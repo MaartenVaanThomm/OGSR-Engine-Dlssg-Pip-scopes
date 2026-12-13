@@ -386,7 +386,17 @@ private:
         }
         const level_catalog::IndexBufferMeta* ibMeta = cat.getIndexBuffer(false, ref.ibId);
         if (!ibMeta) { fail("ib_not_in_catalog"); return; }
+        // N3 review follow-up 1, two guards: the relative window (rel plus the
+        // triangle count) must sit inside the index buffer, and the widened
+        // absolute end iBase + window.offset + 3*num_tris must sit inside it
+        // too. The match above forces match->offset == rel and
+        // match->num_tris*3 == indexCount, so the absolute end also equals
+        // startI + indexCount; the explicit iBase form keeps the check intact
+        // even if the mesh base is wrong. Zero-triangle windows stay observed
+        // because the comparison is inclusive.
         if (static_cast<uint64_t>(rel) + static_cast<uint64_t>(match->num_tris) * 3u > ibMeta->indexCount ||
+            static_cast<uint64_t>(ref.iBase) + static_cast<uint64_t>(match->offset) +
+                static_cast<uint64_t>(match->num_tris) * 3u > ibMeta->indexCount ||
             static_cast<uint64_t>(ibMeta->indexCount) * 2u > ibMeta->byteSize) {
             fail("ib_index_bounds_exceeded");
             return;
