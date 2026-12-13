@@ -1,0 +1,264 @@
+#pragma once
+// Portable, API-independent per-view draw list and selection helpers (N2 M2).
+// Self-contained (C++ standard library + level_catalog.h / level_geometry.h only).
+// No D3D/DXGI/Vulkan/engine types appear here.
+
+#include <cmath>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "level_catalog.h"
+
+namespace level_view {
+
+struct Draw { uint32_t ordinal, visual, material, vb, ib, stride, baseVertex, vertexCount, firstIndex, indexCount; };
+struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; };
+
+constexpr uint32_t kMaxRenderWidth = 16384u;
+constexpr uint32_t kMaxRenderHeight = 16384u;
+constexpr uint32_t kStaticNormalType = 0u;
+constexpr uint32_t kTriangleListTopology = 4u;
+constexpr char kDefaultShaderPrefix[] = "default/";
+
+struct CandidateInput {
+    uint32_t ordinal = 0;
+    bool hasCaptureRecord = false;
+    bool visualMatches = false;
+    bool hasVisualMeta = false;
+    level_geometry::VisualMeta visualMeta{};
+    level_geometry::Selection selection{};
+    uint32_t recordPassIndex = 0;
+    uint32_t invPassIndex = 0;
+    uint32_t stride = 0;
+    uint32_t topology = 0;
+    uint32_t baseVertex = 0;
+    uint32_t firstIndex = 0;
+    uint32_t indexCount = 0;
+    uint32_t invBaseVertex = 0;
+    uint32_t invFirstIndex = 0;
+    uint32_t invIndexCount = 0;
+};
+
+enum class SelectOutcome : uint8_t {
+    Selected,
+    Excluded,
+    Error
+};
+
+struct ExclusionCounts {
+    uint32_t total = 0;
+    uint32_t selected = 0;
+    uint32_t captureReason = 0;
+    uint32_t notInLevel = 0;
+    uint32_t nonNormalType = 0;
+    uint32_t nonNormalSet = 0;
+    uint32_t progressiveLod = 0;
+    uint32_t nonZeroPass = 0;
+    uint32_t nonDefaultShader = 0;
+};
+
+inline bool validateViewHeader(const View& view, std::string& error) {
+    if (view.width == 0 || view.height == 0) {
+        error = "non_positive_dimensions";
+        return false;
+    }
+    if (view.width > kMaxRenderWidth || view.height > kMaxRenderHeight) {
+        error = "dimensions_exceed_limit";
+        return false;
+    }
+    if (view.directory.empty()) {
+        error = "empty_directory";
+        return false;
+    }
+    for (float v : view.viewProjection) {
+        if (!std::isfinite(v)) {
+            error = "non_finite_view_projection";
+            return false;
+        }
+    }
+    return true;
+}
+
+inline bool hasPositionFloat3Stream0Offset0(const level_geometry::VertexLayout& layout) {
+    if (layout.truncated || layout.elementCount > level_geometry::maxElements) {
+        return false;
+    }
+    for (uint32_t i = 0; i < layout.elementCount; ++i) {
+        const level_geometry::Element& e = layout.elements[i];
+        if (e.stream == 0 &&
+            e.offset == 0 &&
+            e.type == level_geometry::Float3 &&
+            e.usage == level_geometry::Position &&
+            e.usageIndex == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+inline bool geometryRefsMatch(const level_geometry::GeometryRef& a, const level_geometry::GeometryRef& b) {
+    return a.valid == b.valid &&
+           a.vbId == b.vbId &&
+           a.ibId == b.ibId &&
+           a.vBase == b.vBase &&
+           a.vCount == b.vCount &&
+           a.iBase == b.iBase &&
+           a.iCount == b.iCount &&
+           a.lodCount == b.lodCount;
+}
+
+inline SelectOutcome selectStaticDraw(
+    const level_catalog::Catalog& catalog,
+    const CandidateInput& in,
+    Draw& outDraw,
+    ExclusionCounts& stats,
+    std::string& error) {
+    ++stats.total;
+
+    if (!in.hasCaptureRecord) {
+        ++stats.captureReason;
+        return SelectOutcome::Excluded;
+    }
+    if (!in.visualMatches) {
+        error = "visual_mismatch";
+        return SelectOutcome::Error;
+    }
+    if (!in.hasVisualMeta || in.visualMeta.levelIndex == level_geometry::unknown) {
+        ++stats.notInLevel;
+        return SelectOutcome::Excluded;
+    }
+    if (in.visualMeta.type != kStaticNormalType) {
+        ++stats.nonNormalType;
+        return SelectOutcome::Excluded;
+    }
+    if (!in.selection.valid || in.selection.set != level_geometry::GeomSet::normal) {
+        ++stats.nonNormalSet;
+        return SelectOutcome::Excluded;
+    }
+    if (in.selection.lodId >= 0) {
+        ++stats.progressiveLod;
+        return SelectOutcome::Excluded;
+    }
+    if (in.recordPassIndex != in.invPassIndex) {
+        error = "pass_index_mismatch";
+        return SelectOutcome::Error;
+    }
+    if (in.recordPassIndex != 0) {
+        ++stats.nonZeroPass;
+        return SelectOutcome::Excluded;
+    }
+
+    if (!catalog.ready) {
+        error = "catalog_not_ready";
+        return SelectOutcome::Error;
+    }
+
+    const level_catalog::VisualEntry* entry = catalog.findVisual(in.visualMeta.levelIndex);
+    if (!entry) {
+        error = "visual_not_in_catalog";
+        return SelectOutcome::Error;
+    }
+    if (entry->levelIndex != in.visualMeta.levelIndex ||
+        entry->type != in.visualMeta.type ||
+        entry->shaderId != in.visualMeta.shaderId) {
+        error = "visual_meta_mismatch";
+        return SelectOutcome::Error;
+    }
+
+    const std::string* shaderName = catalog.getShader(entry->shaderId);
+    if (!shaderName) {
+        error = "shader_not_in_catalog";
+        return SelectOutcome::Error;
+    }
+    constexpr size_t kPrefixLen = sizeof(kDefaultShaderPrefix) - 1;
+    if (shaderName->compare(0, kPrefixLen, kDefaultShaderPrefix) != 0) {
+        ++stats.nonDefaultShader;
+        return SelectOutcome::Excluded;
+    }
+
+    // Selected candidate: every remaining property must cross-check cleanly.
+    if (in.baseVertex != in.invBaseVertex ||
+        in.firstIndex != in.invFirstIndex ||
+        in.indexCount != in.invIndexCount) {
+        error = "record_inv_range_mismatch";
+        return SelectOutcome::Error;
+    }
+    if (in.topology != kTriangleListTopology) {
+        error = "unsupported_topology";
+        return SelectOutcome::Error;
+    }
+    if (in.indexCount == 0 || (in.indexCount % 3u) != 0u) {
+        error = "invalid_triangle_index_count";
+        return SelectOutcome::Error;
+    }
+    if (!entry->normal.ref.valid || !in.visualMeta.normal.valid) {
+        error = "invalid_normal_geometry_ref";
+        return SelectOutcome::Error;
+    }
+    if (!geometryRefsMatch(entry->normal.ref, in.visualMeta.normal)) {
+        error = "normal_geometry_ref_mismatch";
+        return SelectOutcome::Error;
+    }
+    if (entry->normal.ref.vbId == level_geometry::unknown ||
+        entry->normal.ref.ibId == level_geometry::unknown ||
+        entry->normal.ref.vCount == 0) {
+        error = "incomplete_geometry_ids_or_verts";
+        return SelectOutcome::Error;
+    }
+
+    const uint64_t drawEndIndex = static_cast<uint64_t>(in.firstIndex) + static_cast<uint64_t>(in.indexCount);
+    const uint64_t refEndIndex = static_cast<uint64_t>(entry->normal.ref.iBase) + static_cast<uint64_t>(entry->normal.ref.iCount);
+    if (in.baseVertex != entry->normal.ref.vBase ||
+        in.firstIndex < entry->normal.ref.iBase ||
+        drawEndIndex > refEndIndex) {
+        error = "draw_range_outside_catalog_ref";
+        return SelectOutcome::Error;
+    }
+
+    const level_catalog::VertexBufferMeta* vbMeta = catalog.getVertexBuffer(false, entry->normal.ref.vbId);
+    if (!vbMeta) {
+        error = "vb_not_in_catalog";
+        return SelectOutcome::Error;
+    }
+    if (vbMeta->layout.stride < 12u || in.stride != vbMeta->layout.stride) {
+        error = "vb_stride_mismatch";
+        return SelectOutcome::Error;
+    }
+    const uint64_t refEndVertex = static_cast<uint64_t>(entry->normal.ref.vBase) + static_cast<uint64_t>(entry->normal.ref.vCount);
+    if (refEndVertex > static_cast<uint64_t>(vbMeta->layout.vertexCount) ||
+        static_cast<uint64_t>(vbMeta->layout.vertexCount) * static_cast<uint64_t>(vbMeta->layout.stride) > static_cast<uint64_t>(vbMeta->byteSize)) {
+        error = "vb_vertex_bounds_exceeded";
+        return SelectOutcome::Error;
+    }
+    if (!hasPositionFloat3Stream0Offset0(vbMeta->layout)) {
+        error = "vb_missing_f3_pos0_stream0_offset0";
+        return SelectOutcome::Error;
+    }
+
+    const level_catalog::IndexBufferMeta* ibMeta = catalog.getIndexBuffer(false, entry->normal.ref.ibId);
+    if (!ibMeta) {
+        error = "ib_not_in_catalog";
+        return SelectOutcome::Error;
+    }
+    if (drawEndIndex > static_cast<uint64_t>(ibMeta->indexCount) ||
+        static_cast<uint64_t>(ibMeta->indexCount) * sizeof(uint16_t) > static_cast<uint64_t>(ibMeta->byteSize)) {
+        error = "ib_index_bounds_exceeded";
+        return SelectOutcome::Error;
+    }
+
+    outDraw.ordinal = in.ordinal;
+    outDraw.visual = entry->levelIndex;
+    outDraw.material = entry->shaderId;
+    outDraw.vb = entry->normal.ref.vbId;
+    outDraw.ib = entry->normal.ref.ibId;
+    outDraw.stride = in.stride;
+    outDraw.baseVertex = in.baseVertex;
+    outDraw.vertexCount = entry->normal.ref.vCount;
+    outDraw.firstIndex = in.firstIndex;
+    outDraw.indexCount = in.indexCount;
+    ++stats.selected;
+    return SelectOutcome::Selected;
+}
+
+} // namespace level_view
