@@ -185,6 +185,10 @@ class Captures(unittest.TestCase):
 CANON_VB = {"stride": 32, "elems": [
     (0, 2, 0, 0, 0, 0), (0, 4, 3, 0, 0, 12), (0, 4, 6, 0, 0, 16),
     (0, 4, 7, 0, 0, 20), (0, 6, 5, 0, 0, 24), (0, 6, 5, 1, 0, 28)]}
+ALT_VB = {"stride": 32, "elems": [
+    (0, 2, 0, 0, 0, 0), (0, 4, 3, 0, 0, 12), (0, 4, 6, 0, 0, 16),
+    (0, 4, 7, 0, 0, 20), (0, 4, 10, 0, 0, 24), (0, 6, 5, 0, 0, 28)]}
+FIELD_NAMES = ("stream", "type", "usage", "usage index", "method", "offset")
 
 
 def synthetic_catalog():
@@ -200,15 +204,38 @@ def synthetic_catalog():
 class Ranges(unittest.TestCase):
     def test_canonical_decl(self):
         self.assertTrue(canonical_decl(CANON_VB))
-        alt = {"stride": 32, "elems": [e for e in CANON_VB["elems"] if e[5] != 24]}
-        alt["elems"].append((0, 6, 5, 0, 0, 28))
-        self.assertTrue(canonical_decl(alt))  # SHORT2 usage0 at byte 28
+        self.assertTrue(canonical_decl(ALT_VB))  # second static Cordon layout
+        overlap = {"stride": 32, "elems": [e for e in CANON_VB["elems"] if e[5] != 24]}
+        overlap["elems"].append((0, 6, 5, 0, 0, 28))  # duplicate offset 28
         for bad in (
-            {"stride": 32, "elems": CANON_VB["elems"][:4]},               # no SHORT2 usage0
-            {"stride": 16, "elems": CANON_VB["elems"]},                   # wrong stride
+            overlap,                                                  # overlapping tail
+            {"stride": 32, "elems": CANON_VB["elems"][:4]},           # missing tail
+            {"stride": 16, "elems": CANON_VB["elems"]},               # wrong stride
             {"stride": 32, "elems": [(0, 2, 0, 0, 0, 4)] + CANON_VB["elems"][1:]},  # pos off 0
             {"stride": 32, "elems": CANON_VB["elems"][:1] + [(0, 4, 3, 0, 0, 16)]
-             + CANON_VB["elems"][2:]},                                    # normal at wrong byte
+             + CANON_VB["elems"][2:]},                                # normal at wrong byte
+            {"stride": 32, "elems": list(reversed(CANON_VB["elems"]))},  # wrong order
+        ):
+            with self.subTest(elems=bad["elems"][0]):
+                self.assertFalse(canonical_decl(bad))
+
+    def test_canonical_decl_field_corruptions(self):
+        for base in (CANON_VB, ALT_VB):
+            for ti in range(6):
+                for fi, field in enumerate(FIELD_NAMES):
+                    elems = [list(e) for e in base["elems"]]
+                    elems[ti][fi] += 1
+                    bad = {"stride": 32, "elems": [tuple(e) for e in elems]}
+                    with self.subTest(layout=base is ALT_VB, tuple=ti, field=field):
+                        self.assertFalse(canonical_decl(bad))
+
+    def test_canonical_decl_wrong_count_and_short4_tree(self):
+        for bad in (
+            {"stride": 32, "elems": CANON_VB["elems"][:5]},               # five elems
+            {"stride": 32, "elems": CANON_VB["elems"] + [(0, 6, 5, 2, 0, 28)]},  # seven
+            {"stride": 32, "elems": [                                     # Cordon tree layout
+                (0, 2, 0, 0, 0, 0), (0, 4, 3, 0, 0, 12), (0, 4, 6, 0, 0, 16),
+                (0, 4, 7, 0, 0, 20), (0, 7, 5, 0, 0, 24)]},
         ):
             with self.subTest(elems=bad["elems"][0]):
                 self.assertFalse(canonical_decl(bad))

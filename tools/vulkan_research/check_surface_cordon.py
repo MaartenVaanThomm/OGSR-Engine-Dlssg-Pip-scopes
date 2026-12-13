@@ -129,20 +129,24 @@ def check_binds(raw, text, label):
     return rows, dict(kinds)
 
 
+CORDON_DECL_PREFIX = (
+    (0, 2, 0, 0, 0, 0),    # FLOAT3 position at byte 0
+    (0, 4, 3, 0, 0, 12),   # normal at byte 12
+    (0, 4, 6, 0, 0, 16),   # tangent at byte 16
+    (0, 4, 7, 0, 0, 20),   # binormal at byte 20
+)
+CORDON_DECL_TAILS = (
+    ((0, 6, 5, 0, 0, 24), (0, 6, 5, 1, 0, 28)),   # SHORT2 texcoords at 24/28
+    ((0, 4, 10, 0, 0, 24), (0, 6, 5, 0, 0, 28)),  # D3DCOLOR + SHORT2 at 24/28
+)
+CORDON_DECLS = tuple(CORDON_DECL_PREFIX + tail for tail in CORDON_DECL_TAILS)
+
+
 def canonical_decl(vb):
-    """Exact 32-byte surface decl: FLOAT3 position at byte 0, normal, tangent
-    and binormal at bytes 12/16/20, and a SHORT2 usage0 element at byte 24
-    or 28."""
-    elems = vb["elems"]
-    if vb["stride"] != 32 or len(elems) < 4:
-        return False
-    if elems[0] != (0, 2, 0, 0, 0, 0):
-        return False
-    if any(elems[j][2] != usage or elems[j][5] != off
-           for j, (usage, off) in enumerate(((3, 12), (6, 16), (7, 20)), start=1)):
-        return False
-    return any(t == 6 and ui == 0 and off in (24, 28)
-               for _s, t, _u, ui, _m, off in elems)
+    """Exact 32-byte static Cordon surface decl: the shared FLOAT3 position,
+    normal, tangent and binormal prefix followed by exactly one of the two
+    full ordered tails. Anything else rejects."""
+    return vb["stride"] == 32 and tuple(vb["elems"]) in CORDON_DECLS
 
 
 def ranges_from_catalog(catalog):
