@@ -15,9 +15,11 @@
 #include <cstring>
 #include <limits>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "../../Include/level_foliage.h"
 #include "../../Include/level_view.h"
 #include "level_diagnostic_shader.h"
 #include "r5_level_draw.h"
@@ -36,6 +38,7 @@ public:
     static constexpr UINT kMaxViewDimension = 16384;
     static constexpr UINT64 kMaxViewPixels = 33554432;
     static constexpr UINT64 kMaxReadbackBytes = 256ull * 1024ull * 1024ull;
+    static constexpr UINT64 kMaxTreeReceiptBytes = 4ull * 1024ull * 1024ull;
     static constexpr std::size_t kMaxViewsPerFrame = 2;
     static constexpr std::size_t kMaxDrawsPerView = 4096;
 
@@ -50,7 +53,15 @@ public:
         if (recording_ || pending_.size() >= kMaxViewsPerFrame)
             return poison(E_UNEXPECTED);
 
-        HRESULT hr = validateView(view);
+        HRESULT hr = S_OK;
+        try
+        {
+            hr = validateView(view);
+        }
+        catch (...)
+        {
+            hr = E_OUTOFMEMORY;
+        }
         if (FAILED(hr))
             return poison(hr);
         if (!pending_.empty())
@@ -294,6 +305,7 @@ private:
         UINT64 outputBytes = 0;
         D3D12_SUBRESOURCE_FOOTPRINT outputFootprint{};
         std::vector<level_view::Draw> issued;
+        std::vector<level_view::TreeBatch> issuedTrees;
     };
 
     struct Slot
@@ -317,7 +329,7 @@ private:
     };
     static_assert(sizeof(Constants) == 80);
 
-    static HRESULT validateView(const level_view::View& view) noexcept
+    static HRESULT validateView(const level_view::View& view)
     {
         if (view.width == 0 || view.height == 0 ||
             view.width > kMaxViewDimension || view.height > kMaxViewDimension ||
@@ -341,6 +353,29 @@ private:
             {
                 return E_INVALIDARG;
             }
+        }
+        if (view.foliage)
+        {
+            UINT64 receiptBytes = 0;
+            for (const level_view::TreeBatch& tree : view.trees)
+            {
+                if (receiptBytes > kMaxTreeReceiptBytes - 12ull)
+                    return E_INVALIDARG;
+                if (tree.instances.size() >
+                    (kMaxTreeReceiptBytes - receiptBytes - 12ull) /
+                        sizeof(level_view::TreeInstance))
+                {
+                    return E_INVALIDARG;
+                }
+                receiptBytes += 12ull +
+                    tree.instances.size() * sizeof(level_view::TreeInstance);
+            }
+            if (!level_foliage::validate(view))
+                return E_INVALIDARG;
+        }
+        else if (!view.trees.empty())
+        {
+            return E_INVALIDARG;
         }
         return S_OK;
     }
@@ -375,6 +410,11 @@ private:
         list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         for (const level_view::View& view : active_)
         {
+            if (view.foliage != level_surface::instance().foliage ||
+                (view.foliage && !surface))
+            {
+                return E_INVALIDARG;
+            }
             const std::size_t targetIndex = view.pip ? 1 : 0;
             hr = recordView(list, arena, view, slot, targetIndex, surface);
             if (FAILED(hr))
@@ -689,16 +729,37 @@ private:
         list->RSSetScissorRects(1, &scissor);
         list->OMSetRenderTargets(2, &rtv, TRUE, &dsv);
         target.issued.clear();
+        target.issuedTrees.clear();
         try
         {
             target.issued.reserve(view.draws.size());
+            if (view.foliage && !view.directory.empty())
+            {
+                target.issuedTrees.resize(view.trees.size());
+                for (std::size_t i = 0; i < view.trees.size(); ++i)
+                    target.issuedTrees[i].instances.resize(
+                        view.trees[i].instances.size());
+            }
         }
         catch (...)
         {
             return E_OUTOFMEMORY;
         }
+        std::size_t treeIndex = 0;
         for (const level_view::Draw& draw : view.draws)
         {
+            const level_view::TreeBatch* tree = nullptr;
+            if (treeIndex < view.trees.size())
+            {
+                const level_view::TreeBatch& next = view.trees[treeIndex];
+                if (next.ordinal < draw.ordinal)
+                    return E_UNEXPECTED;
+                if (next.ordinal == draw.ordinal)
+                {
+                    tree = &next;
+                    ++treeIndex;
+                }
+            }
             ID3D12Resource* vertex = nullptr;
             ID3D12Resource* indexBuffer = nullptr;
             UINT64 vertexBytes = 0;
@@ -720,12 +781,14 @@ private:
 
             if (surface)
             {
-                hr = surface_.bind(list, arena, view, draw);
+                hr = surface_.bind(list, arena, view, draw, tree);
                 if (FAILED(hr))
                     return hr;
             }
             else
             {
+                if (tree != nullptr)
+                    return E_INVALIDARG;
                 Constants constants{};
                 std::memcpy(constants.viewProjection, view.viewProjection,
                     sizeof constants.viewProjection);
@@ -745,12 +808,68 @@ private:
             ib.BufferLocation = indexBuffer->GetGPUVirtualAddress();
             ib.SizeInBytes = static_cast<UINT>(indexBytes);
             ib.Format = DXGI_FORMAT_R16_UINT;
-            list->IASetVertexBuffers(0, 1, &vb);
             list->IASetIndexBuffer(&ib);
-            list->DrawIndexedInstanced(
-                draw.indexCount, 1, draw.firstIndex, static_cast<INT>(draw.baseVertex), 0);
+            UINT instanceCount = 1;
+            UploadSlice instanceUpload{};
+            if (tree != nullptr)
+            {
+                if (tree->instances.empty() ||
+                    tree->instances.size() > std::numeric_limits<UINT>::max() ||
+                    tree->instances.size() >
+                        std::numeric_limits<UINT64>::max() /
+                            sizeof(level_view::TreeInstance))
+                {
+                    return E_INVALIDARG;
+                }
+                instanceCount = static_cast<UINT>(tree->instances.size());
+                const UINT64 instanceBytes = static_cast<UINT64>(instanceCount) *
+                    sizeof(level_view::TreeInstance);
+                if (instanceBytes > UINT_MAX)
+                    return E_INVALIDARG;
+                const std::vector<level_view::TreeInstance>* instances =
+                    &tree->instances;
+                if (view.foliage && !view.directory.empty())
+                {
+                    level_view::TreeBatch& receipt =
+                        target.issuedTrees[treeIndex - 1];
+                    receipt.ordinal = tree->ordinal;
+                    receipt.lod = tree->lod;
+                    for (std::size_t i = 0; i < tree->instances.size(); ++i)
+                    {
+                        std::memcpy(receipt.instances[i].data,
+                            tree->instances[i].data,
+                            sizeof(level_view::TreeInstance));
+                    }
+                    instances = &receipt.instances;
+                }
+                hr = arena->upload(instanceBytes, 16, instanceUpload);
+                if (FAILED(hr))
+                    return hr;
+                for (std::size_t i = 0; i < instances->size(); ++i)
+                {
+                    std::memcpy(instanceUpload.cpu +
+                        i * sizeof(level_view::TreeInstance),
+                        (*instances)[i].data,
+                        sizeof(level_view::TreeInstance));
+                }
+                D3D12_VERTEX_BUFFER_VIEW instanceView{};
+                instanceView.BufferLocation = instanceUpload.gpu;
+                instanceView.SizeInBytes = static_cast<UINT>(instanceBytes);
+                instanceView.StrideInBytes =
+                    static_cast<UINT>(sizeof(level_view::TreeInstance));
+                D3D12_VERTEX_BUFFER_VIEW views[] = { vb, instanceView };
+                list->IASetVertexBuffers(0, 2, views);
+            }
+            else
+            {
+                list->IASetVertexBuffers(0, 1, &vb);
+            }
+            list->DrawIndexedInstanced(draw.indexCount, instanceCount,
+                draw.firstIndex, static_cast<INT>(draw.baseVertex), 0);
             target.issued.push_back(draw);
         }
+        if (treeIndex != view.trees.size())
+            return E_UNEXPECTED;
 
         std::vector<D3D12_RESOURCE_BARRIER> barriers;
         try
@@ -819,6 +938,8 @@ private:
         std::vector<const level_view::View*> views;
         std::vector<std::wstring> paths;
         std::vector<std::string> receipts;
+        std::vector<std::string> treeReceipts;
+        std::vector<std::size_t> pathBases;
         try
         {
             for (const level_view::View& view : active_)
@@ -827,12 +948,23 @@ private:
                     continue;
                 const wchar_t* name = view.pip ? L"pip" : L"main";
                 views.push_back(&view);
+                pathBases.push_back(paths.size());
                 paths.push_back(filePath(view.directory, name, L".id.raw"));
                 paths.push_back(filePath(view.directory, name, L".color.raw"));
                 paths.push_back(filePath(view.directory, name, L".depth.raw"));
                 paths.push_back(filePath(view.directory, name, L".issued"));
                 receipts.push_back(issuedReceipt(
                     slot.targets[view.pip ? 1 : 0].issued));
+                if (view.foliage)
+                {
+                    paths.push_back(filePath(view.directory, name, L".trees"));
+                    treeReceipts.push_back(treesReceipt(
+                        slot.targets[view.pip ? 1 : 0].issuedTrees));
+                }
+                else
+                {
+                    treeReceipts.emplace_back();
+                }
             }
         }
         catch (...)
@@ -869,7 +1001,7 @@ private:
             {
                 const level_view::View& view = *views[i];
                 const Target& target = slot.targets[view.pip ? 1 : 0];
-                const std::size_t base = i * 4;
+                const std::size_t base = pathBases[i];
                 hr = writeTexture(files[base], target.idReadback.cpu,
                     target.idReadback.footprint, view.width, view.height);
                 if (FAILED(hr))
@@ -888,6 +1020,13 @@ private:
                     files[base + 3], receipts[i].data(), receipts[i].size());
                 if (FAILED(hr))
                     break;
+                if (view.foliage)
+                {
+                    hr = writeFileContents(files[base + 4],
+                        treeReceipts[i].data(), treeReceipts[i].size());
+                    if (FAILED(hr))
+                        break;
+                }
             }
         }
         for (HANDLE file : files)
@@ -927,6 +1066,54 @@ private:
             text.append(std::to_string(draw.indexCount)).push_back('\n');
         }
         return text;
+    }
+
+    static std::string treesReceipt(
+        const std::vector<level_view::TreeBatch>& trees)
+    {
+        static_assert(sizeof(level_view::TreeInstance) == 64,
+            "tree instance upload must contain four float4 rows");
+        std::size_t words = 0;
+        for (const level_view::TreeBatch& tree : trees)
+        {
+            if (words > std::numeric_limits<std::size_t>::max() - 3)
+                throw std::length_error("invalid tree receipt");
+            if (tree.instances.empty() ||
+                tree.instances.size() > (std::numeric_limits<std::size_t>::max() -
+                    words - 3) / 16)
+            {
+                throw std::length_error("invalid tree receipt");
+            }
+            words += 3 + tree.instances.size() * 16;
+        }
+        if (words > std::numeric_limits<std::size_t>::max() / sizeof(std::uint32_t))
+            throw std::length_error("invalid tree receipt");
+        if (words > kMaxTreeReceiptBytes / sizeof(std::uint32_t))
+            throw std::length_error("tree receipt too large");
+        std::string receipt;
+        receipt.reserve(words * sizeof(std::uint32_t));
+        for (const level_view::TreeBatch& tree : trees)
+        {
+            appendLe32(receipt, tree.ordinal);
+            appendLe32(receipt, static_cast<std::uint32_t>(tree.lod));
+            appendLe32(receipt, static_cast<std::uint32_t>(tree.instances.size()));
+            for (const level_view::TreeInstance& instance : tree.instances)
+            {
+                for (float value : instance.data)
+                {
+                    std::uint32_t bits = 0;
+                    std::memcpy(&bits, &value, sizeof bits);
+                    appendLe32(receipt, bits);
+                }
+            }
+        }
+        return receipt;
+    }
+
+    static void appendLe32(std::string& bytes, std::uint32_t value)
+    {
+        for (unsigned shift = 0; shift < 32; shift += 8)
+            bytes.push_back(static_cast<char>((value >> shift) & 0xffu));
     }
 
     static HRESULT writeTexture(HANDLE file, const BYTE* cpu,

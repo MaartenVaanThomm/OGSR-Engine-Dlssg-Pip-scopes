@@ -58,14 +58,16 @@ public:
 
     HRESULT bind(ID3D12GraphicsCommandList* list, FrameArena* arena,
         const level_view::View& view,
-        const level_view::Draw& draw)
+        const level_view::Draw& draw, const level_view::TreeBatch* tree)
     {
         if (list == nullptr || arena == nullptr)
             return E_POINTER;
         const level_surface::Binding* binding = nullptr;
         std::uint32_t uvOffset = 0;
         if (!level_surface::resolve(draw, binding, uvOffset) ||
-            binding == nullptr || (uvOffset != 24u && uvOffset != 28u) ||
+            binding == nullptr ||
+            ((tree == nullptr && uvOffset != 24u && uvOffset != 28u) ||
+                (tree != nullptr && uvOffset != 24u)) ||
             !std::isfinite(binding->scale) || binding->scale <= 0.0f ||
             !std::isfinite(binding->alphaRef))
         {
@@ -128,8 +130,8 @@ public:
         if (FAILED(hr))
             return hr;
 
-        ID3D12PipelineState* const pso =
-            uvOffset == 24u ? psos_[0].Get() : psos_[1].Get();
+        ID3D12PipelineState* const pso = tree != nullptr ? psos_[2].Get() :
+            (uvOffset == 24u ? psos_[0].Get() : psos_[1].Get());
         if (pso == nullptr || root_ == nullptr)
             return E_UNEXPECTED;
         list->SetPipelineState(pso);
@@ -144,8 +146,10 @@ public:
     {
         psos_[0].Reset();
         psos_[1].Reset();
+        psos_[2].Reset();
         root_.Reset();
         vs_.Reset();
+        vsTree_.Reset();
         ps_.Reset();
         initialized_ = false;
     }
@@ -159,12 +163,19 @@ private:
         constexpr UINT flags =
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> vs;
+        Microsoft::WRL::ComPtr<ID3DBlob> vsTree;
         Microsoft::WRL::ComPtr<ID3DBlob> ps;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
         HRESULT hr = D3DCompile(level_surface::source,
             sizeof(level_surface::source) - 1, "level_surface_shader.h",
             nullptr, nullptr, "VSMain", "vs_5_0", flags, 0, &vs, &errors);
         if (FAILED(hr) || !vs || vs->GetBufferSize() == 0)
+            return FAILED(hr) ? hr : E_FAIL;
+        errors.Reset();
+        hr = D3DCompile(level_surface::source,
+            sizeof(level_surface::source) - 1, "level_surface_shader.h",
+            nullptr, nullptr, "VSTree", "vs_5_0", flags, 0, &vsTree, &errors);
+        if (FAILED(hr) || !vsTree || vsTree->GetBufferSize() == 0)
             return FAILED(hr) ? hr : E_FAIL;
         errors.Reset();
         hr = D3DCompile(level_surface::source,
@@ -227,12 +238,13 @@ private:
         if (FAILED(hr) || !root)
             return FAILED(hr) ? hr : E_FAIL;
 
-        Microsoft::WRL::ComPtr<ID3D12PipelineState> psos[2];
-        for (std::size_t i = 0; i < 2; ++i)
+        Microsoft::WRL::ComPtr<ID3D12PipelineState> psos[3];
+        for (std::size_t i = 0; i < 3; ++i)
         {
             D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
-            fillPipelineDesc(desc, root.Get(), vs.Get(), ps.Get(),
-                i == 0 ? 24u : 28u);
+            fillPipelineDesc(desc, root.Get(),
+                i == 2 ? vsTree.Get() : vs.Get(), ps.Get(),
+                i == 0 ? 24u : 28u, i == 2);
             hr = device->CreateGraphicsPipelineState(
                 &desc, IID_PPV_ARGS(&psos[i]));
             if (FAILED(hr) || !psos[i])
@@ -240,10 +252,12 @@ private:
         }
 
         vs_ = std::move(vs);
+        vsTree_ = std::move(vsTree);
         ps_ = std::move(ps);
         root_ = std::move(root);
         psos_[0] = std::move(psos[0]);
         psos_[1] = std::move(psos[1]);
+        psos_[2] = std::move(psos[2]);
         initialized_ = true;
         return S_OK;
     }
@@ -251,7 +265,7 @@ private:
     static void fillPipelineDesc(
         D3D12_GRAPHICS_PIPELINE_STATE_DESC& desc,
         ID3D12RootSignature* root, ID3DBlob* vs, ID3DBlob* ps,
-        UINT uvOffset)
+        UINT uvOffset, bool tree)
     {
         static const D3D12_INPUT_ELEMENT_DESC input24[] = {
             { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,
@@ -273,15 +287,30 @@ private:
             { "TEXCOORD", 0, DXGI_FORMAT_R16G16_SINT, 0, 28,
                 D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
         };
+        static const D3D12_INPUT_ELEMENT_DESC inputTree[] = {
+            { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "TEXCOORD", 0, DXGI_FORMAT_R16G16B16A16_SINT, 0, 24,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "TEXCOORD", 1, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 0,
+                D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1 },
+            { "TEXCOORD", 2, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 16,
+                D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1 },
+            { "TEXCOORD", 3, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 32,
+                D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1 },
+            { "TEXCOORD", 4, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 48,
+                D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1 },
+        };
         const D3D12_INPUT_ELEMENT_DESC* const input =
-            uvOffset == 24u ? input24 : input28;
+            tree ? inputTree : (uvOffset == 24u ? input24 : input28);
         desc.pRootSignature = root;
         desc.VS.pShaderBytecode = vs->GetBufferPointer();
         desc.VS.BytecodeLength = vs->GetBufferSize();
         desc.PS.pShaderBytecode = ps->GetBufferPointer();
         desc.PS.BytecodeLength = ps->GetBufferSize();
         desc.InputLayout.pInputElementDescs = input;
-        desc.InputLayout.NumElements = static_cast<UINT>(
+        desc.InputLayout.NumElements = static_cast<UINT>(tree ?
+            sizeof inputTree / sizeof inputTree[0] :
             sizeof input24 / sizeof input24[0]);
         desc.BlendState.IndependentBlendEnable = FALSE;
         for (auto& target : desc.BlendState.RenderTarget)
@@ -327,8 +356,9 @@ private:
     }
 
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;
-    Microsoft::WRL::ComPtr<ID3D12PipelineState> psos_[2];
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> psos_[3];
     Microsoft::WRL::ComPtr<ID3DBlob> vs_;
+    Microsoft::WRL::ComPtr<ID3DBlob> vsTree_;
     Microsoft::WRL::ComPtr<ID3DBlob> ps_;
     bool initialized_ = false;
 };
