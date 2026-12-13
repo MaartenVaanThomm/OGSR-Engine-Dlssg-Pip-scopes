@@ -363,6 +363,29 @@ Preserve the order of CPU updates when a backend replaces a draw. The R4 dynamic
 
 At `070a99a90`, the native skinned path runs the same CPU update in dynamic item order after collection, before bypassing D3D11 binding and draw. The control still executes its own original call. The portable packet retains a pose snapshot. It carries no lighting service or collision pointer. A Vulkan consumer can share that snapshot and the producer’s ordering rule. Do not issue a second query in a backend consuming the snapshot. Moving lighting work earlier or later requires checking the [stock comparison and negative controls](N6_GAMEPLAY.md#why-the-stock-comparison-failed) again. This is a dependency of the current simulation. A future change to make collision poses independent of rendering would need a separate gameplay comparison.
 
+### First-person geometry has its own identity and projection
+
+Treat the two loaded arm slots as a separate namespace. The same model and immutable mesh may occur in both. The engine owns the slot-to-visual association and revokes it before replacement. At the view boundary carry only slot, pair lifetime, child, geometry identity, transform and palettes in a separate skin stream. Reusing an address after a reload cannot establish pose continuity. A new lifetime, geometry, palette size, level generation or gap between main device frames resets the previous pose. A PiP pass neither consumes nor advances the arm history.
+
+For the M3 SDR diagnostic, traverse the current main opaque HUD list in its real order after the dynamic graph joins. Keep only the loaded arm leaves. Use the HUD camera at the origin, the actual HUD projection and the engine's near depth interval [0, 0.02]. Keep the world depth buffer and test strictly closer. Restore the viewport before further work. Keep the existing skinned mesh cache, shader and per-frame upload budget. A separate set of IDs and issue receipts lets a reviewer compare world-only samples with the same frame after the arms draw.
+
+These meshes are projected geometry with diagnostic colours. They belong to the scene before flat UI composition. Do not assign interface paper white to their material or infer UI alpha from the opaque diagnostic output. Text, menus, icons and reticles require the [separate N6 composition check](../DX12_NATIVE_PLAN.md#n6-composition). A second backend can share the identity, history, projection and ordering rules while binding its own viewport and targets.
+
+### UI colour and coverage at the N6 review
+
+[Gameplay](../../ogsr_engine/xrGame/Level.cpp) and [the menu](../../ogsr_engine/xrGame/MainMenu.cpp) both call `Render->Render()` before drawing their flat interfaces. The world view alone cannot describe the final display. Preserve the pre-UI scene and the ordered overlay submissions through the end of the display frame, including a menu frame without a new world view. Resolve shader, texture, clip and viewport at issue time. [The crosshair](../../ogsr_engine/xrGame/HUDCrosshair.cpp) can select its shader after emitting line vertices. [The font renderer](../../ogsr_engine/Layers/xrRender/dxFontRender.cpp) emits shadow and foreground glyphs separately. Mirror CPU inputs before writing to upload memory.
+
+The repository shader sources give these checks for the live audit. Verify the actual installed shader and atlas roles before crediting gameplay or menu coverage.
+
+| Source | Interpretation to check |
+| --- | --- |
+| [Transformed vertices](../../Game/Resources_SoC_1.0006/gamedata/shaders/r3/stub_notransform_t.vs) and [crosshair lines](../../Game/Resources_SoC_1.0006/gamedata/shaders/r3/hud_crosshair.vs) | Add the half pixel once, use the display extent and swizzle the packed vertex colour. Preserve clip rectangles in display pixels. |
+| [Ordinary glyphs](../../Game/Resources_SoC_1.0006/gamedata/shaders/r3/hud_font.ps) | RGB comes from the vertex tint. Atlas alpha times vertex alpha supplies coverage. Atlas RGB does not contribute. |
+| [Alternate glyphs](../../Game/Resources_SoC_1.0006/gamedata/shaders/r3/font2.ps) | Keep sampled RGB and invert sampled alpha. The ordinary glyph rule would lose colour. |
+| [Font blend](../../Game/Resources_SoC_1.0006/gamedata/shaders/r3/hud_font.s) and [reticle blend](../../Game/Resources_SoC_1.0006/gamedata/shaders/r3/hud_crosshair.s) | Check source alpha and inverse source alpha in draw order. Applying a colour transfer to coverage or multiplying source alpha twice changes edge pixels. |
+
+Vulkan loading UI at `d1619165b` already separates colour, font and inverse-alpha font decoding in `vk_ui_dds.h`. Share those meanings across backends. Preserve the SDR byte reference during this work. Apply any future colour transform to RGB alone and scale interface white independently of scene exposure at the display composition boundary. The source audit does not establish a rendered frame or replace the negative control.
+
 ### Cross-backend projection check
 
 Vulkan proposed checking the effect of contracted clip-space arithmetic. A CPU experiment on the archived N3 Cordon views compared the same 2,774 conditioned points in native direct, native import-disabled and R4 diagnostic samples. The pinned float32 camera composition passed. With the alternative shader clip evaluation, play 1769 at (1400, 680) instead selected visual 2062 at depth 0.942371. The captured ID was 1647 at 0.975123. Rounding fully in-frustum triangle screen coordinates to a 1/256 pixel grid for coverage alone, with unsnapped interpolation, restored all sampled IDs and reduced maximum absolute depth error to 9.46e-7. Offsetting clip Z by W/4096 still failed all 2,774 checks. This experiment omits general clipping and top-left rules. It changes no shared validator, acceptance tolerance or camera math.

@@ -1,8 +1,14 @@
 # Native DX12 delivery checkpoints
 
-**Author — GPT-6.3 Astra (Codex) · 13 December 2026**
+**Author — GPT-6.3 Astra (Codex) · 14 December 2026**
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
+
+## 14 December 2026 · N6 milestone 3 · First-person animation and reversible input
+
+[Method and limits](renderer/N6_GAMEPLAY.md#first-person-geometry-results) · [Measurements](renderer/evidence/2026-12-14-n6-hands.json) · [Pilot](renderer/evidence/2026-12-14-n6-hands-pilot.json). Release x64 `4ccb32594` matched the reduced opaque R4 control in two paired runs, each with 142 identical sampled files. The two arm poses responded to input. The actor's torch switched on and off 50 simulation ticks after each respective press. Both hands-disabled runs reproduced all 126 earlier files. The isolated depth test reported zero faults. All 428 C++ and 676 Python tests passed.
+
+A private camera trace diverged on 43 world skin records. Its projection measurements passed independently. The uninstrumented repeat covered the affected interval and matched throughout. The extra R4 runs differed only before playback, on loading frame 88 in one run and frames 224–225 in the other. Keep these discrepancies open. Full R4, production shading and torch illumination remain outside this result. Next verify native HUD, text and menus, including the [composition criterion](DX12_NATIVE_PLAN.md#n6-composition), before independent N6 review.
 
 ## 13 December 2026 · N6 milestone 2 · Animated NPCs
 

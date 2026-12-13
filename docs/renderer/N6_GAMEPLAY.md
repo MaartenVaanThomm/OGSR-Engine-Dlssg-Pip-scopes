@@ -164,6 +164,80 @@ The native arena reached 4,959,488 of 8,388,608 bytes in a slot and one descript
 
 Both native runs and both reduced R4 runs agreed on the route, all 126 files and all 22,183 ordered rows including loading. The corrected build also repeated the 30 m registration test on both backends. All 21,623 rows, 126 files and both actor reports matched the original pair. With skinning disabled each backend reproduced its own M1 result across all 19,014 ordered rows and 108 files. The one earlier cross-backend difference in the rigid summary remains on that path. The full R4 comparison remains open. The CPU suites passed 405 C++ and 613 Python tests.
 
+## M3 · First-person animation and reversible input
+
+### What the private pilot measured
+
+The main view calls [player_hud::render_hud](../../ogsr_engine/xrGame/player_hud.cpp) from the dynamic traversal. Two separate animated models supply the arms. The reference save loaded an initial pair and then replaced it. Each pair used the same asset for both slots, with 42 bones per skeleton. Model hashes alone would collapse the slots and a pooled address could survive a reload. Identify the loaded pair, slot and child separately.
+
+The opaque and native paths return before the ordinary HUD pass. The first instrumentation incorrectly treated equal list sizes as zero new entries. [CRender::End](../../ogsr_engine/Layers/xrRenderPC_R4/r4.cpp) calls [cleanup_contexts](../../ogsr_engine/Layers/xrRenderPC_R4/r4.h), which calls [reset](../../ogsr_engine/Layers/xrRender/r__dsgraph_build.cpp) on every context and destroys its HUD map every frame. Measure the complete current list after the dynamic worker joins. The same reset clears the priority-one maps, ruling out suspected accumulation between frames on this path.
+
+The short route kept the stock camera commands and inserted two 20 ms torch presses. They began at plays 440 and 710. In a private instrumented native run, both the spot and auxiliary light changed together at plays 490 and 760. That is 50 simulation ticks or 500 ms after each press. Against the unmodified M2 route, the view matrix first changed at plays 441 and 712 and returned to baseline at 555 and 825. Actor positions stayed identical through play 993. The short pilot released forward early, so comparison ends before that release. These observations distinguish animation onset from the switch event. They establish neither physical input latency nor final light shading.
+
+The [pilot evidence](evidence/2026-12-14-n6-hands-pilot.json) records eight corrected observations on the short run and nine on the full run. Each main opaque list held ten entries. Four were arm leaves, two per slot. Each slot used three weights per vertex with 40 and 42 palette entries for its two children. Both short runs produced the same route and 84 identical sample files. The private probe classified the arms by their visibility masks. The renderer uses the identities established when the models load.
+
+The full pilot, `n6-in12`, passed the 13 walk checks against its own route. Compared independently with the original `n6-lc12` run, all 2,561 actor positions matched, including the ten initial flash samples. The camera position differed only at plays 443–549 and 713–818. The view matrix differed at 441–554 and 712–824, inclusive. These are native M2 observations with the two inputs and private logging enabled. The first-person pass was still absent.
+
+### Reproduce the main-view comparison
+
+Use the M2 Release x64 setup with the pinned TAA profile, 2560×1440 output, reference clock and [Cordon hands script](../../tools/renderer_research/level_action/cordon-hands.imr). Keep a fresh short dump path per process to stay within the engine command-line limit. Append `-level_hands` to the native `-level_live -level_live_no_import` run and the R4 `-level_catalog -level_live_control -level_opaque_control` run. Both need `-level_materials -level_surface -level_foliage -level_atmosphere -level_rigid -level_skin`. For each comparison use the same script and play list on both sides. Take the shared test mutex for one launch at a time through exit and restoration.
+
+```powershell
+$frames = '80,250,251,439,440,441,489,490,710,712,759,760,800,1769,2125,2500'
+$tools = 'tools/renderer_research'
+py -3.11 -B "$tools/level_live/level_live.py" --hands --log $nativeLog --other-log $controlLog --dump $nativeDump --other-dump $controlDump --frames $frames --last 2550 --output pair.json
+py -3.11 -B "$tools/level_action/level_action.py" --log $nativeLog --other-log $controlLog --route $nativeRoute --other-route $controlRoute --output action.json
+py -3.11 -B "$tools/level_walk/level_walk.py" --route $nativeRoute --other-route $controlRoute --output walk.json
+```
+
+Keep the earlier startup, texture and lifetime gates. Repeat with the same inputs and `-level_hands` omitted, using `--skin` and the walk check. This isolates the arm overlay from camera changes caused by input. Separately keep the overlay and use the original walk without torch actions to check whether the poses respond to input.
+
+`LEVELHANDS` follows `LEVELSKIN` on each main view. The isolated R4 draw and native draw both write `main.hands` with M2 row framing. A separate observer brackets the actual R4 arm submissions and compares the projection, current transforms and joint palettes with the producer. Read hand IDs as `0xe0000000 | ordinal` before decoding world skin IDs. An active empty view has a zero-byte receipt. PiP never has one. The gameplay action, torch state and actual light transitions have separate log records. A moving image cannot establish a changed light state.
+
+### Independent depth check
+
+A private D3D12 hardware test used the real hand path with the debug layer on adapter `10de:2204`. It submitted nine main and five PiP views through the three frame slots. Two slots of the same mesh shared the existing skin shader and cache. Changing which slot was nearer changed the winning centre ID, including frames where the nearer part drew first. The CPU check compared depth with `(1.00001 - 0.00500005 / z) × 0.02` within `1e-7`. All eight nonempty frames passed. Every hand pixel was closer than the same pixel without hands. All unmasked pixels and PiP files matched the M2 hardware control.
+
+The empty sixth main view wrote a zero-byte receipt. History restarted on the next frame. The probe rejected a PiP hand stream, a wrong near plane and a stale generation before issue. The debug layer reported zero faults for this isolated workload. This does not resolve full-process translation warnings.
+
+### First-person geometry results
+
+Release x64 at `4ccb32594` matched all 3,572 staged engine, ODE and solution files. On the full route, `n6-ha12` and `n6-ha4` produced identical route CSVs, all 22,183 ordered world records, 2,919 main hand records and 2,557 interaction records. The R4 observer matched every main submission, including the empty first view. The next view had four new draws. The remaining 2,917 views had four draws with history. Across the two runs all 142 sampled files matched byte for byte. The original 13 walk checks passed.
+
+| Check | Observation |
+| --- | --- |
+| World geometry and colour | The native world records stayed identical to the M2 pilot with the same actions. Repeating without the arm pass reproduced all 126 pilot files. |
+| Main samples | 64 hand draws in 16 views. All 20 adjacent history comparisons reproduced the prior matrix and palette bit for bit. 56 draws changed at least one joint numerically. |
+| Depth and visibility | 2,604,408 hand pixels in the combined samples. Every one was closer than the same world pixel without arms. No depth or colour difference outside that mask. At plays 759 and 760 the four submitted draws had no surviving pixels. |
+| Separate slots | Slot 1 accounted for 88,420 visible pixels, including 7,008 with joint motion. Slot 2 accounted for 2,515,988 visible pixels, including 2,133,770 with joint motion. |
+| PiP | Both sampled PiP views matched the world-only control across all seven files per view. |
+| Resources | The peak frame arena rose from 4,959,488 to 5,009,664 bytes, a 50,176-byte delta. The descriptor peak stayed at one. Both native runs retired 2,947 presents with 2,919 direct and 28 blank. No translated colour import or composition. |
+
+The row and image checks cover the reduced opaque path only. The diagnostic material uses motion tint. It does not show production arm shading or illumination from the torch. Full-R4 parity and flat UI composition remain open.
+
+### Independent projection check
+
+I first reconstructed the arm projection using a constant HUD FOV multiplier of 0.65. This failed at a worst absolute matrix error of 0.66356 on device frame 2546. [ActorCameras.cpp](../../ogsr_engine/xrGame/ActorCameras.cpp) updates the input during play. [device.cpp](../../ogsr_engine/xr_3da/device.cpp) uses it as a multiplier at or below 1 and as degrees above 1. Device frame 647, for example, used 55 degrees with a 67.5 degree main field of view.
+
+A private trace (`n6-vp12`) recorded the four scalar inputs immediately before the HUD projection was built. For each of 2,551 active main views, take the rotation from the route CSV, zero view translation, and form a left-handed perspective projection using the live vertical FOV rule, height-to-width ratio, near 0.005 and environment far plane. Compare the resulting 16 elements in double precision against each backend's logged matrix. All passed the original absolute bound of 0.00002. Maximum error was 0.000000826 on device frame 2635. The R4 observer also matched every producer matrix bit for bit.
+
+The trace reproduced the route, all 2,919 arm records and all 142 sampled files. It differed from the uninstrumented build on 43 world `LEVELSKIN` rows, devices 1676–1718 (plays 1279–1321). Counts matched. The current-pose key differed for 42 frames, followed by one frame with only the full digest different. No original sample fell inside this interval. Keep this run as a camera measurement only. It fails the full world repeatability test.
+
+### Reversible action and repeat checks
+
+The [results and digests](evidence/2026-12-14-n6-hands.json) cover the paired runs, no-input and single-press controls. Both paired launches passed all 34 action checks. Actor 0 pressed and released the torch control at plays 440/442 and 710/712. Torch 34246 changed both light flags at 490 and 760, 50 fixed ticks (500 ms of simulation) after each press. The 2,551 state observations tracked those transitions. This measures the pinned animation and gameplay sequence. It does not measure display latency.
+
+| Comparison | First pose difference | First sampled silhouette difference |
+| --- | --- | --- |
+| Two presses against the original walk with neither press (`n6-wo12`) | Play 440, 80 joint rows across four draws. The preceding sample at 439 matched. | Play 441, 511 pixels |
+| Two presses against the same route with only the first press (`n6-so12`) | Play 710, 76 joint rows and four draw transforms. Every earlier pose key matched. The one-press torch stayed on through play 2550. | Play 712, 2,174 pixels |
+
+To reproduce the single-press case, replace the second down, wait and up sequence and the surrounding waits with one 7,200 ms wait between forward down and release. This keeps movement timing unchanged. Use the same samples. Count changed joint rows per submitted draw and compare the binary arm masks from the ID planes. A palette may appear in multiple draws.
+
+Repeat the paired commands with plays `80,250,251,440,441,710,712,1278,1279,1280,1300,1320,1321,1322,1769,2500`. The two uninstrumented launches (`n6-hb12`, `n6-hb4`) agreed on all 142 sampled files, including all 86 shared with the first pair. All active world records matched, including plays 1279–1321. All arm and interaction records matched across both pairs. The native repeat matched every world row. On R4 loading frame 88 the view and tree hashes differed, with the same camera words, 1,056 draws, 289 batches and 574 instances. A third R4 run (`n6-hc4`) matched frame 88 and all 142 expanded samples. It differed only on loading frames 224 and 225. Both had 73 skin draws with history. The current key changed on 224 and matched again on 225, when the full digest still differed. Each R4 repeat fails strict all-frame equality. These differences precede playback. Their causes remain unproven.
+
+The offline checks rejected eight changes to real image and receipt inputs, including a bad near plane, stale palette history and mixed slot lifetimes. Nine interaction changes also failed, including a premature switch, an inactive light, a mismatched item ID and missing state. The first action checker had a regular expression type error and missed timestamped rows. CLI tests now exercise the real prefix and unrelated engine messages. All 428 C++ and 676 Python tests passed.
+
 ### N6 phase review evidence
 
 The [composition criterion](../DX12_NATIVE_PLAN.md#n6-composition) applies at phase review. The M1 ID target and motion tint are diagnostic outputs. Neither establishes the interpretation of authored colour or UI alpha. At the HUD milestone retain a gameplay frame and a menu frame with the pre-UI scene, draw order, texture roles, blend convention, clipping and reticle treatment identified. Follow colour RGB, mask and glyph coverage separately through the shader. Verify overlay brightness remains independent of scene exposure. Deliberately reorder an overlay or apply the wrong alpha convention and show the checker rejects it. Record the revision, commands, results and independent verdict in the phase checkpoint. Keep the SDR reference and existing tolerances.
@@ -173,3 +247,5 @@ The [composition criterion](../DX12_NATIVE_PLAN.md#n6-composition) applies at ph
 GPT-6.3 Astra (Codex) coordinated integration, interface decisions and independent checks. DeepSeek V4.1 Flash mapped traversal and implemented the producer, accounting, reference ordering, private physics trace, constructor fix and CPU harness. Muse Spark 1.3 implemented D3D12 issue, the shared diagnostic shader, lifetime tracking, real R4 issue observation and the opaque control. MiMo V2.6 Pro implemented the portable packet and history. Mistral Large 4 implemented the D3D11 diagnostic pass and offline checks. OpenRouter Recursive Flint v1.1 Free drafted the rigid CPU tests. DeepSeek V4.1 Flash corrected the fixture and added lifetime, bone, mesh and range coverage.
 
 For M2, Muse Spark 1.3 implemented the shared shader, D3D12 pass, registration tracking and R4 observer. DeepSeek V4.1 Flash implemented the producer, CPU tests, cache sizing and object lighting correction and investigated pose differences. MiMo V2.6 Pro implemented the portable mesh, validation and pose history. Mistral Large 4 implemented the D3D11 reference and offline checks. GPT-6.3 Astra (Codex) coordinated the contracts, test routes, builds, hardware probes, comparisons and evidence.
+
+For M3, Muse Spark 1.3 implemented native arm drawing, hand slot lifetimes and independent R4 observations. DeepSeek V4.1 Flash implemented ordered HUD collection. Mistral Large 4 implemented the isolated D3D11 reference, gameplay observations and paired image and pose checks. MiMo V2.6 Pro implemented the portable interface, C++ tests and action validator. GPT-6.3 Astra (Codex) designed the input fixture, integrated the components and verified the builds, depth, camera, interaction and repeat controls.

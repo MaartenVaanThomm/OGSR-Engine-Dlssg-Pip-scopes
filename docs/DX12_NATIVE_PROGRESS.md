@@ -1,10 +1,10 @@
 # R5 (DX12) · First native OGSR level
 
-**Updated 13 December 2026** · [Interactive dashboard](https://murzinio.github.io/ogsr-dx12-research/#native) · [Plan](DX12_NATIVE_PLAN.md) · [Research tracker](DX12_PROGRESS.md) · [History](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commits/dx12-research/docs/DX12_NATIVE_PROGRESS.md)
+**Updated 14 December 2026** · [Interactive dashboard](https://murzinio.github.io/ogsr-dx12-research/#native) · [Plan](DX12_NATIVE_PLAN.md) · [Research tracker](DX12_PROGRESS.md) · [History](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commits/dx12-research/docs/DX12_NATIVE_PROGRESS.md)
 
 ![Native Cordon delivery and follow-up checks by phase](renderer/native-progress.svg)
 
-**Next up · Phase N6** — [Rigid objects and animated NPCs](renderer/N6_GAMEPLAY.md#matched-stock-poses) passed the reduced opaque checks. Next are first-person animation and a reversible interaction.
+**Next up · Phase N6** — [Rigid objects and animated NPCs](renderer/N6_GAMEPLAY.md#matched-stock-poses) passed the reduced opaque checks. [First-person animation and reversible input](renderer/N6_GAMEPLAY.md#first-person-geometry-results) also passed. Next are native HUD, text and menu composition, including the HDR readiness check.
 
 N5 passed independent Neon Medium review. N6 remains open. The full R4 workload still differs on eight sampled rigid receipts. Preserve that comparison through full scene integration.
 
@@ -78,7 +78,7 @@ Restore [moving objects and interaction](DX12_NATIVE_PLAN.md#n6) on the same rou
 
 - [x] Submit dynamic rigid meshes with stable object identity and motion history.
 - [x] Render animated NPCs and verify bone transforms, occlusion, spawn and despawn.
-- [ ] Exercise first-person animation and an interaction with responsive input.
+- [x] Exercise first-person animation and an interaction with responsive input.
 - [ ] Draw the HUD, text and menus natively with correct ordering and scaling.
 
 ### N7 · Lighting and effects
