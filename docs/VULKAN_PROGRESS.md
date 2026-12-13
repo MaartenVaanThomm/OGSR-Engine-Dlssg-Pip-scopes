@@ -6,7 +6,7 @@
 
 ![Vulkan milestone chart](renderer/vulkan/progress.svg)
 
-**Next up · Presentation measurements** — Compare paired yard launches and recheck hardware coverage. Exact Direct3D parity and GA rendering remain open.
+**Next up · Decision audit** — Review the native path and hardware evidence. The timing series measures host returns only. Gameplay and frame generation remain unqualified.
 
 The frozen terrain draw matched all five outputs byte for byte on the cold, warm and historical captures. Three skip controls detected the missing draw. The shader uses ordered arithmetic and an empirical mip correction specific to the tested RTX 3090 driver. This is detached replay only.
 

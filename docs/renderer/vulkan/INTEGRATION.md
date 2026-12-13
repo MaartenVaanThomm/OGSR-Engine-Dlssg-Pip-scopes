@@ -34,3 +34,17 @@ The second run exited cleanly with status 1 when Windows refused the global fore
 Turning on the second camera changed 202,801 pixels confined to the expected inclusive border (640,10)–(1269,366). Rendering the same pair again produced identical bytes. Inside the border, mean absolute RGB error versus nearest-neighbor camera 120 was 0.865 steps, versus 42.492 for camera zero. This discriminates a second camera from a copied main view. It establishes a complete procedural scene under the revised scope only. The original Escape scene is incomplete.
 
 Reproduce with PowerShell 7 from the checkout using tools/vulkan_research/run_yard.ps1 -Name yard-new, then run the analyzer with the fresh D:/Build/OGSR-vulkan-research/yard-new directory and optional reference root. Use -Amd for physical device 1 on this PC. Check the actual adapter marker before attributing results. Only the launcher starts the game.
+
+## 4B.4 · Presentation experiment, gameplay comparison blocked
+
+The ten yard-t1 directories in this folder hold launch records and raw host intervals. Run python -B tools/vulkan_research/yard_times.py docs/renderer/vulkan to check identities, markers and SHA-256 after restoring Windows CSV line endings. On RTX 3090 use run_yard.ps1 with -Benchmark, alternating -MainOnly and dual view in five blocks, reversing order on odd blocks. The game used the same executable and DLL as yard-d, 1280×720 mailbox with three images and two frame slots, FG disabled, validation and diagnostic copies disabled. Discard a 600-frame camera loop, then measure one full loop between successful endFrame returns. Each launch acquires and releases the shared test lock independently. Builds by other projects and desktop activity outside the lock are uncontrolled.
+
+| Host interval in ms | Main median of five (range) | Two cameras median of five (range) |
+| --- | --- | --- |
+| Median | 0.562 (0.468–0.578) | 0.558 (0.483–1.718) |
+| p95 | 0.791 (0.625–0.927) | 0.724 (0.654–18.853) |
+| p99 | 0.993 (0.795–1.935) | 0.903 (0.806–60.764) |
+
+Keep the 78.699 ms worst dual-view interval. Its cause is unknown. The spread precludes a small performance claim. Mailbox can drop submitted images. Host return spacing cannot identify scanout, input latency, GPU execution, or even how many frames were displayed. No matched R4 or DX12 gameplay timing follows.
+
+The [SDK investigation](../../VULKAN_RENDERER_ASSESSMENT.md) established linkability. The live yard has no motion vectors, UI separation, provider swapchain or vendor evaluation. The existing D3D12 bridge cannot consume the native swapchain by construction. A real trial needs a supported adapter, depth and motion, explicit resource lifetime and a measured fallback. No FG capability or generated frames are credited. Stop this experiment before implementing a second presentation stack. Keep 4B.4 open.

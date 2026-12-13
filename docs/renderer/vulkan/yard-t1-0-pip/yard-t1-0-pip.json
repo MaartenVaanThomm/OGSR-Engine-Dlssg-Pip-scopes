@@ -1,0 +1,20 @@
+{
+  "flags": "-nodlssg -renderer_r5_vk -r5_yard -vk_bench",
+  "engine": "833D0BAE65015A7E5737A7E481A21EC5E3BAD963D6880E58C91338A11BD1C881",
+  "dll": "D073AF97D0E5862ABCEC5A1F35028E7E6897B7DA4261399DA62F701E170C0FB1",
+  "files": [
+    "game.log B84C15652F2355E8525E871DF80D8E43F09790216E17C0D3BF6C5C518342FAF5",
+    "present.csv D4534279A4ECFD62895AC31D1FED055F39E4BB54AC4AC905E82A76D7E5EA38A1"
+  ],
+  "results": [
+    "[13.12.26 01:41:50.629] [76940] R5VK gpu 0 NVIDIA GeForce RTX 3090: usable, VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, api 1.4.351, driver raw 2588573696",
+    "[13.12.26 01:41:50.629] [76940] R5VK gpu 1 AMD Radeon(TM) Graphics: usable, VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, api 1.4.315, driver raw 8388961",
+    "[13.12.26 01:41:50.681] [76940] R5VK adapter: NVIDIA GeForce RTX 3090 (queue family 0, validation off)",
+    "[13.12.26 01:41:50.699] [76940] R5VK vkwsi: swapchain 1280x720 VK_FORMAT_B8G8R8A8_UNORM VK_PRESENT_MODE_MAILBOX_KHR images=3 retired=0",
+    "[13.12.26 01:41:50.699] [76940] R5VK extent 1280 720",
+    "[13.12.26 01:41:51.310] [76940] R5VK vkwsi: destroyed (swapchains created=1 destroyed=1)",
+    "[13.12.26 01:41:51.342] [76940] R5VK presented 1200 resized 0 focus 0/1 errors 0 warnings 0",
+    "[13.12.26 01:41:51.343] [76940] R5VK PASS",
+    "[13.12.26 01:41:51.348] [76940] R5VK yard exit=0"
+  ]
+}

@@ -6,6 +6,10 @@
 
 [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md#task-outcomes-through-1ed11743a) · [Independent reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md)
 
+## Bound Vulkan yard presentation and retain the slow launch · 24 of 32 milestones
+
+[Ten launches](renderer/vulkan/INTEGRATION.md) produced 6,000 timed intervals. One dual-view launch reached 60.764 ms p99. Keep 4B.4 open pending matched gameplay and FG. Proceed to external review and the decision audit.
+
 ## Verify native OGSR yard main and second camera · 24 of 32 milestones
 
 [Dual-view result](renderer/vulkan/INTEGRATION.md) confirms the second camera and exact repeats. 954 D3D11 and 952 D3D12 pixel differences remain at frame 120. This milestone uses the procedural scene defined in VK-023.
