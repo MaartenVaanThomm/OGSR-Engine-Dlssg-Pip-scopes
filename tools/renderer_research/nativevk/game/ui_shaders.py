@@ -14,7 +14,10 @@ def output(*args):
 
 
 def variables(reflection, category):
-    return {(entry["location"], entry["type"]) for entry in reflection[category]}
+    entries = reflection[category]
+    if len({x["location"] for x in entries}) != len(entries) or any("array" in x for x in entries):
+        raise ValueError("UI stage expects distinct, non-array locations")
+    return {(entry["location"], entry["type"]) for entry in entries}
 
 
 def check_interface(vertex, fragment):
@@ -27,6 +30,8 @@ def check_interface(vertex, fragment):
         raise ValueError("UI fragment output differs from the color attachment")
     push, = vertex["push_constants"]
     members = vertex["types"][push["type"]]["members"]
+    if any("array" in x for x in members + fragment.get("textures", [])):
+        raise ValueError("UI expects a single scale and sampler, no arrays")
     if [(member["type"], member["offset"]) for member in members] != [("vec2", 0)]:
         raise ValueError("UI push constants differ from the vertex scale")
     if [(entry["set"], entry["binding"], entry["type"]) for entry in fragment.get("textures", [])] != [(0, 0, "sampler2D")]:

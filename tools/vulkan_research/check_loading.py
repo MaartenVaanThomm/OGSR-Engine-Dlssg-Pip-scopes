@@ -63,6 +63,12 @@ def check(folder):
             engine["texturedTriangles"] > 0 and engine["scissoredBatches"] > 0, "UI coverage")
     require(ui["vertices"] == 3 * (engine["texturedTriangles"] + engine["fontTriangles"]), "submitted vertices")
     require(ui["batches"] == engine["texturedBatches"] + engine["fontBatches"], "submitted batches")
+    require(ui["slotsOutstandingHighWater"] == 2 and
+            ui["fenceProtectedReuses"] == ui["uiFrames"] - 2 > 0, "frame slot rotation")
+    require(ui["vertexUploadBytes"] == ui["vertices"] * 20 and
+            ui["slotUploadCapacity"] >= ui["peakFrameUploadBytes"] > 0, "mapped vertex uploads")
+    require(ui["descriptors"] >= ui["uiFrames"] > ui["textureUploads"] >= 3 and
+            ui["textureUploadBytes"] > 0, "descriptor or persistent image reuse")
     require(ui["captureWritten"] == 1, "missing capture")
     marker, = re.findall(r"R5VK game UI capture frame=(\d+) slot=(\d+) extent=(\d+)x(\d+) rgbFnv1a64=([0-9a-f]{16}) nonuniformPixels=(\d+)", text)
     image = capture(folder / "ui.ppm", marker)
