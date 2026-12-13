@@ -371,16 +371,6 @@ void CHW::DestroyDevice()
     if (usingNative())
     {
         R_CHK(r5::drain());
-        if (r5::liveStaticMode())
-        {
-            const r5::LevelPathCounters path = r5::levelPathCounters();
-            Msg("LEVELPATH disabled=%d unwrap=%llu compose=%llu direct=%llu blank=%llu",
-                path.disabled ? 1 : 0,
-                static_cast<unsigned long long>(path.unwrap),
-                static_cast<unsigned long long>(path.compose),
-                static_cast<unsigned long long>(path.direct),
-                static_cast<unsigned long long>(path.blank));
-        }
         // Memory exercise evidence: exactly one line, after R5AA and
         // before R5NATIVE end. After the successful drain above,
         // verified == retired == tables and uploads == 3 * epochs hold.
@@ -396,6 +386,16 @@ void CHW::DestroyDevice()
             static_cast<unsigned long long>(pipe.verified),
             static_cast<unsigned>(pipe.psos),
             static_cast<unsigned long long>(pipe.hits));
+        if (r5::liveStaticMode())
+        {
+            const r5::LevelPathCounters path = r5::levelPathCounters();
+            Msg("LEVELPATH disabled=%d unwrap=%llu compose=%llu direct=%llu blank=%llu",
+                path.disabled ? 1 : 0,
+                static_cast<unsigned long long>(path.unwrap),
+                static_cast<unsigned long long>(path.compose),
+                static_cast<unsigned long long>(path.direct),
+                static_cast<unsigned long long>(path.blank));
+        }
         UINT errors = 0, warnings = 0;
         UINT64 discarded = 0;
         // Native keeps per-message diagnostics visible under a separate
