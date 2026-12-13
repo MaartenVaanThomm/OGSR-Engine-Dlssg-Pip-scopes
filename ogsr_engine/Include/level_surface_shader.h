@@ -70,6 +70,14 @@ VSOutput VSMain(VSInput input)
     return output;
 }
 
+float orderedDot3(float3 lhs, float3 rhs)
+{
+    precise float3 product = lhs * rhs;
+    precise float sumXY = product.x + product.y;
+    precise float sumXYZ = sumXY + product.z;
+    return sumXYZ;
+}
+
 struct VSTreeInput
 {
     float3 position : POSITION0;
@@ -94,9 +102,9 @@ VSOutput VSTree(VSTreeInput input)
     output.position = mul(float4(instancePosition, 1.0f), vp);
     output.texcoord = texcoord;
     output.normal = float3(
-        dot(input.instance0.xyz, objectNormal),
-        dot(input.instance1.xyz, objectNormal),
-        dot(input.instance2.xyz, objectNormal));
+        orderedDot3(input.instance0.xyz, objectNormal),
+        orderedDot3(input.instance1.xyz, objectNormal),
+        orderedDot3(input.instance2.xyz, objectNormal));
     output.viewDepth = output.position.w;
     return output;
 }
@@ -109,7 +117,7 @@ struct PSOutput
 
 float3 normalized(float3 value)
 {
-    precise float lengthSquared = dot(value, value);
+    precise float lengthSquared = orderedDot3(value, value);
     precise float3 result = lengthSquared > 0.000000000001f
         ? value / sqrt(lengthSquared)
         : float3(0.0f, 1.0f, 0.0f);
@@ -156,7 +164,7 @@ PSOutput PSMain(VSOutput input)
         precise float3 irradiance =
             saturate(0.35f + 2.0f * ambient +
             sky * (0.2f + 0.2f * saturate(normal.y)) +
-            sun * saturate(dot(normal, lightDirection)));
+            sun * saturate(orderedDot3(normal, lightDirection)));
         precise float fogFactor =
             saturate((input.viewDepth - fogNear) / (fogFar - fogNear));
         precise float3 litColor = color.rgb * irradiance;
@@ -204,14 +212,14 @@ PSOutput PSSky(VSSkyOutput input)
     precise float3 y =
         column1 - input.ndc.y * column3;
     precise float3 ray = normalized(cross(x, y));
-    if (dot(ray, column3) < 0.0f)
+    if (orderedDot3(ray, column3) < 0.0f)
         ray = -ray;
     precise float3 lightDirection = -normalized(direction);
     precise float gradientFactor =
         saturate(0.20f + 1.6f * ray.y);
     precise float3 gradient = lerp(fog, 2.0f * sky, gradientFactor);
     precise float cosine =
-        saturate(dot(ray, lightDirection));
+        saturate(orderedDot3(ray, lightDirection));
     precise float3 color =
         saturate(gradient + sun *
         (0.25f * pow(cosine, 128.0f) +
