@@ -716,6 +716,16 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         S.mount_t += cdt;
         S.mount_k = zoomed ? pipdlssg::AimMountDecay(S.mount_t / _max(S.mount_time, 0.05f)) : 0.f;
 
+        // Aiming on the arms (ADS only, x zm): the support hand pushes the front the way the weapon swings and a pitch
+        // slides the stock along the shoulder (forward/back from the sway angles the springs hold now), and breathing.
+        // So the eye distance lives as in the GAMMA reference and each correction leaves a different shadow.
+        m_breath_phase += cdt * 0.25f * (1.f + 0.6f * pipdlssg::MotionLevel(m_move_mem.x, m_move_mem.z, m_turn_mem_yaw, m_turn_mem_pitch));
+        if (m_breath_phase > 1000.f)
+            m_breath_phase -= 1000.f;
+        const pipdlssg::AdsBreath breath = pipdlssg::AdsBreathing(m_breath_phase, pipdlssg::MotionLevel(m_move_mem.x, m_move_mem.z, m_turn_mem_yaw, m_turn_mem_pitch),
+                                                                  ReadImmersionFloat(g_immersion_ads_breath, 1.f, 0.f, 3.f));
+        const float ads_push_z = zm * pipdlssg::AdsPushZ(S.yaw.x, S.pitch.x, ReadImmersionFloat(g_immersion_ads_push, 1.f, 0.f, 3.f), ReadImmersionFloat(g_immersion_ads_push_pitch, 1.f, -3.f, 3.f));
+
         const float tgt_yaw =
             turn_sign * SoftClamp(Channel::WpnYaw, m_yaw_vel_ema * 0.0360f * amp, max_yaw, recordWeapon)
             - SoftClamp(Channel::WpnYaw, m_local_vel_ema.x * deg2rad(0.36f) * amp, deg2rad(2.0f) * amp, recordWeapon) + st_yaw;
@@ -738,15 +748,6 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
             SoftClamp(Channel::WpnY, m_pitch_vel_ema * 0.0085f * amp, 0.022f * amp, recordWeapon) * turn_slide
             - SoftClamp(Channel::WpnY, m_local_vel_ema.y * 0.0040f * amp, 0.022f * amp, recordWeapon) + st_y + zm * breath.y;
 
-        // Aiming on the arms (ADS only, x zm): the support hand pushes the front the way the weapon swings and a pitch
-        // slides the stock along the shoulder (forward/back from the sway angles the springs hold now), and breathing.
-        // So the eye distance lives as in the GAMMA reference and each correction leaves a different shadow.
-        m_breath_phase += cdt * 0.25f * (1.f + 0.6f * pipdlssg::MotionLevel(m_move_mem.x, m_move_mem.z, m_turn_mem_yaw, m_turn_mem_pitch));
-        if (m_breath_phase > 1000.f)
-            m_breath_phase -= 1000.f;
-        const pipdlssg::AdsBreath breath = pipdlssg::AdsBreathing(m_breath_phase, pipdlssg::MotionLevel(m_move_mem.x, m_move_mem.z, m_turn_mem_yaw, m_turn_mem_pitch),
-                                                                  ReadImmersionFloat(g_immersion_ads_breath, 1.f, 0.f, 3.f));
-        const float ads_push_z = zm * pipdlssg::AdsPushZ(S.yaw.x, S.pitch.x, ReadImmersionFloat(g_immersion_ads_push, 1.f, 0.f, 3.f), ReadImmersionFloat(g_immersion_ads_push_pitch, 1.f, -3.f, 3.f));
         const float tgt_pitch = tgt_pitch_base + zm * breath.pitch;
 
         const float tgt_z =
