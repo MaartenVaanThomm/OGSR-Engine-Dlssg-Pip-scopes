@@ -54,7 +54,7 @@ def main():
     page = render(source, revision, True)
     if ("dx12-research" in page or "R5 (Vulkan)" not in page or "Native Vulkan · Cordon" not in page
             or SNAPSHOT_URL not in page or page.count(f'href="{REPO}/commit/{revision}"') != 2
-            or page.count("<details ") != 19 or 'href="#native"' not in page or 'href="#research"' not in page):
+            or page.count("<details ") != 21 or 'href="#native"' not in page or 'href="#research"' not in page):
         raise SystemExit("Wrong dashboard")
     if not (args.verify or args.publish):
         print("Validated Vulkan tracker", revision)

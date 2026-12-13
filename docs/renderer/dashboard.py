@@ -35,6 +35,32 @@ def inline(line, branch):
     return re.sub(r"\[([^\]]+)\]\(([^)]+)\)", link, escape(line))
 
 
+def render_rows(source, scores, view, heading, branch):
+    rows = []
+    for (key, label, n), section in zip(scores, source.split("\n### ")[1:], strict=True):
+        description = section.partition("\n- [")[0].partition("\n")[2].strip()
+        if not description:
+            raise ValueError(f"Missing description in phase {key}")
+        checks = re.findall(r"^- \[([ xX])\] (.+)$", section, re.M)
+        if len(checks) != 4:
+            raise ValueError(f"Missing milestone text in phase {key}")
+        items = "".join(
+            f'<li class="{"todo" if mark == " " else "done"}">'
+            f'<span>{"○" if mark == " " else "✓"}</span>{inline(text, branch)}</li>'
+            for mark, text in checks
+        )
+        bars = "".join('<i class="filled"></i>' if mark != " " else "<i></i>"
+                       for mark, _ in checks)
+        state = "complete" if n == 4 else "started" if n else "waiting"
+        opened = " open" if heading.endswith("Phase " + key) else ""
+        rows.append(f"""<details data-phase="{view}-{key}" class="{state}"{opened}>
+          <summary><b>{key}</b><strong>{escape(label)}</strong>
+          <span class="bars">{bars}</span><span class="count">{n}/4</span>
+          <em>{n*25}%</em></summary>
+          <p>{inline(description, branch)}</p><ul>{items}</ul></details>""")
+    return "\n".join(rows)
+
+
 def render_view(source, revision, sequence, *, vulkan, native=False):
     renderer = "Vulkan" if vulkan else "DX12"
     branch = NATIVE_BRANCH if vulkan else "dx12-research"
@@ -80,28 +106,17 @@ def render_view(source, revision, sequence, *, vulkan, native=False):
     if not heading.startswith("**Next up") or not status:
         raise ValueError("Missing tracker summary")
     updated = source.split("**Updated ", 1)[1].split("**", 1)[0]
-    rows = []
-    for (key, label, n), section in zip(scores, source.split("\n### ")[1:], strict=True):
-        description = section.partition("\n- [")[0].partition("\n")[2].strip()
-        if not description:
-            raise ValueError(f"Missing description in phase {key}")
-        checks = re.findall(r"^- \[([ xX])\] (.+)$", section, re.M)
-        if len(checks) != 4:
-            raise ValueError(f"Missing milestone text in phase {key}")
-        items = "".join(
-            f'<li class="{"todo" if mark == " " else "done"}">'
-            f'<span>{"○" if mark == " " else "✓"}</span>{inline(text, branch)}</li>'
-            for mark, text in checks
-        )
-        bars = "".join('<i class="filled"></i>' if mark != " " else "<i></i>"
-                       for mark, _ in checks)
-        state = "complete" if n == 4 else "started" if n else "waiting"
-        opened = " open" if heading.endswith("Phase " + key) else ""
-        rows.append(f"""<details data-phase="{labels['view']}-{key}" class="{state}"{opened}>
-          <summary><b>{key}</b><strong>{escape(label)}</strong>
-          <span class="bars">{bars}</span><span class="count">{n}/4</span>
-          <em>{n*25}%</em></summary>
-          <p>{inline(description, branch)}</p><ul>{items}</ul></details>""")
+    rows = render_rows(source, scores, labels["view"], heading, branch)
+    hdr = ""
+    if native:
+        # Keep post-parity work independent of all native and research totals.
+        roadmap = (HERE.parent / "VULKAN_HDR_PROGRESS.md").read_text(encoding="utf-8")
+        phases = read_scores(roadmap, ("HDR-1", "HDR-2"))
+        completed, planned = totals(phases)
+        checks = render_rows(roadmap, phases, "native", heading, branch)
+        hdr = f"""<div class="row"><h2>Post-parity HDR</h2><p>{completed} of {planned} milestones · Tracked separately</p></div>
+<section class="phases hdr">{checks}</section>
+<p>Planned after gameplay and SDR visual parity. HDR work requires separate owner approval.</p>"""
     template = Template((HERE / "dashboard_view.html").read_text(encoding="utf-8"))
     return template.substitute(
         **labels, branch=branch,
@@ -109,7 +124,7 @@ def render_view(source, revision, sequence, *, vulkan, native=False):
         repo=REPO, docs=f"{REPO}/blob/{branch}/docs/", revision=escape(revision), short=escape(revision[:9]),
         updated=escape(updated), heading=escape(heading[2:]), task=inline(task, branch),
         status=inline(status, branch), evidence=inline(evidence, branch), done=done, total=total, percent=round(100*done/total),
-        rows="\n".join(rows))
+        rows=rows, hdr=hdr)
 
 
 def render(source, revision, vulkan=False):

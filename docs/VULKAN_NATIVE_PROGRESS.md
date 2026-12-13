@@ -18,6 +18,8 @@ N0–N8 contain 36 checks for one playable level. N3, N5 and N7 are previews. N8
 
 A phase contains four milestones. Checkpoint and push every verified milestone. Close each phase after independent Neon Medium review, then checkpoint, push and pause for compaction. [Operating rules](VULKAN_REAL_LEVELS_PLAN.md#operating-rules)
 
+**Post-parity HDR** · [HDR-1 and HDR-2](VULKAN_HDR_PROGRESS.md) track eight milestones separately. Both require gameplay and SDR visual parity and owner approval.
+
 ## Milestones
 
 ### N0 · R4 reference
