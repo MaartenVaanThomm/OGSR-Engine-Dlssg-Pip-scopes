@@ -8,7 +8,10 @@ void Msg(const char*, ...);
 #include "r4_casters.h"
 #include "r4_level_inventory.h"
 #include <unordered_map>
+#include <atomic>
 #include <cstdint>
+#include <cstdio>
+#include <cstring>
 
 namespace r4draw { unsigned objectId(const void* visual); }
 namespace r4casters {
@@ -41,10 +44,18 @@ struct Context {
     r4level::Selection sel;
     bool active, sealed, inLeaf, normal, accumulating, pip, snapshot;
     const char* error;
+    // DYNINV narrow dynamic bracket (pending only; entries go to the pool below).
+    const void* dynOwner;
+    unsigned dynType, dynMaterial, dynPass, dynXfp, dynDigest;
+    float dynLod, dynTrans[3];
+    char dynModel[r4dyninv::kModelChars];
+    bool dynOpen;
 };
 struct Play { unsigned ctx, list; };
 Context contexts[contextLimit];
 Play plays[playLimit];
+r4dyninv::Entry dynPool[r4dyninv::kMaxCastPool];
+std::atomic<unsigned> dynPoolCount;
 unsigned frame, playCount;
 bool started;
 const char* error;
@@ -60,8 +71,30 @@ void reset() {
         c.visual = c.pass = nullptr;
         c.active = c.sealed = c.inLeaf = c.normal = c.accumulating = c.pip = false;
         c.error = nullptr;
+        c.dynOpen = false;
     }
+    dynPoolCount.store(0, std::memory_order_relaxed);
     frame = playCount = 0; started = false; error = nullptr;
+}
+// DYNINV side record for one actual dynamic submission. Slot reservation is
+// atomic: deferred contexts record concurrently. Overflow fails the context
+// explicitly (dyn_overflow), mirroring record_overflow; it never truncates.
+void noteDyn(unsigned ctx, Context& c, unsigned ordinal, unsigned baseV, unsigned startI, unsigned indexCount) {
+    const unsigned slot = dynPoolCount.fetch_add(1, std::memory_order_relaxed);
+    if (slot >= r4dyninv::kMaxCastPool) { fail(c, "dyn_overflow"); return; }
+    r4dyninv::Entry& e = dynPool[slot];
+    e.view = c.pip ? 0u : 1u;
+    e.cascade = c.cascade;
+    e.scope = ctx;
+    e.ordinal = ordinal; // record index within the list, fallbacks included
+    e.list = c.listCount;
+    e.type = c.dynType; e.pass = c.dynPass;
+    e.count = indexCount; e.base = baseV; e.start = startI;
+    e.lod = c.dynLod; e.xfp = c.dynXfp;
+    std::memcpy(e.trans, c.dynTrans, sizeof e.trans);
+    e.digestValue = c.dynDigest; e.material = c.dynMaterial;
+    e.object = r4dyninv::kUnknown; // render layer cannot resolve CObject ids
+    std::memcpy(e.model, c.dynModel, r4dyninv::kModelChars);
 }
 }
 void prepare(unsigned f, bool pip, unsigned cascade, unsigned ctx) {
@@ -72,7 +105,7 @@ void prepare(unsigned f, bool pip, unsigned cascade, unsigned ctx) {
     if (c->active || cascade > 2 || c->listCount == listLimit) {
         fail(*c, "prepare_state"); return;
     }
-    c->active = true; c->sealed = false; c->inLeaf = false; c->accumulating = false;
+    c->active = true; c->sealed = false; c->inLeaf = false; c->accumulating = false; c->dynOpen = false;
 #ifndef R4CASTERS_CPU_TEST
     c->snapshot = r4draw::snapshotEnabled();
 #else
@@ -89,6 +122,35 @@ void leaf(unsigned ctx, const void* visual, const void* pass, unsigned passIndex
 void endLeaf(unsigned ctx) {
     auto c = get(ctx); if (!c || !c->active || c->sealed) return;
     if (!c->inLeaf) { fail(*c, "leaf_state"); return; } c->inLeaf = false;
+}
+// Narrow dynamic bracket around one item.pVisual->Render in the dynamic graph.
+// Copies/hashes everything synchronously; never fails the capture, so a stray
+// call is a silent no-op and classifications are untouched (inLeaf unchanged).
+void dynamicLeaf(unsigned ctx, const r4dyninv::Begin& b) {
+    auto c = get(ctx); if (!c || !c->active || c->sealed) return;
+#ifndef R4CASTERS_CPU_TEST
+    if (!r4level::active) return;
+#endif
+    c->dynOwner = b.owner;
+    c->dynType = b.type;
+    c->dynMaterial = b.material;
+    c->dynPass = b.pass;
+    c->dynLod = b.lod;
+    c->dynXfp = r4dyninv::fingerprint(b.matrix16);
+    if (b.matrix16) {
+        c->dynTrans[0] = b.matrix16[12];
+        c->dynTrans[1] = b.matrix16[13];
+        c->dynTrans[2] = b.matrix16[14];
+    } else c->dynTrans[0] = c->dynTrans[1] = c->dynTrans[2] = 0.f;
+    c->dynDigest = r4dyninv::digest(b.model);
+    if (b.model) {
+        std::strncpy(c->dynModel, b.model, r4dyninv::kModelChars - 1);
+        c->dynModel[r4dyninv::kModelChars - 1] = 0;
+    } else c->dynModel[0] = 0;
+    c->dynOpen = true;
+}
+void endDynamicLeaf(unsigned ctx) {
+    auto c = get(ctx); if (c) c->dynOpen = false;
 }
 void submitted(unsigned ctx) {
     auto c = get(ctx); if (!c || !c->active || c->sealed) return;
@@ -127,6 +189,10 @@ bool indexed(unsigned ctx, const void* vb, const void* ib, const void* layout, u
         r.invPass = c->inLeaf ? c->passIndex : 0; r.invBase = baseV; r.invStart = startI; r.invCount = indexCount;
     }
 #endif
+    // dynOpen implies r4level::active (dynamicLeaf gates on it); unconditional so
+    // noteDyn stays referenced under R4CASTERS_CPU_TEST, where dynOpen is never
+    // set and this is a no-op.
+    if (c->dynOpen) noteDyn(ctx, *c, c->count - c->first, baseV, startI, indexCount);
     add(*c, r);
     return c->snapshot && !r.reason && c->count != before;
 }
@@ -138,6 +204,7 @@ void nonIndexed(unsigned ctx) {
     if (r4level::active) { r.invVisual = c->inLeaf ? c->visual : nullptr; r.sel = c->sel; r.invPass = c->inLeaf ? c->passIndex : 0; }
 #endif
     add(*c, r);
+    if (c->dynOpen) noteDyn(ctx, *c, c->count - 1 - c->first, 0, 0, 0);
 }
 void levelSelect(unsigned ctx, const r4level::Selection& s) {
     auto c = get(ctx); if (c && c->active && !c->sealed && c->inLeaf) c->sel = s;
@@ -255,6 +322,38 @@ bool endFrame() {
             }
         }
         Msg("R4CASTMISS end %u %u", frame, misses);
+        // DYNINV side records for actual dynamic caster draws, in play order
+        // then real submission order. Fields mirror the draw block plus the
+        // cascade: view, cascade, ordinal, visual type, pass, index count, base
+        // vertex, start index, LOD bits, transform fingerprint, model digest,
+        // level material id, gameplay object id, model name, world translation;
+        // explicit `unknown` wherever unavailable.
+        const unsigned poolUsed = dynPoolCount.load(std::memory_order_relaxed);
+        unsigned dynStored = 0;
+        for (unsigned i = 0; i < 6; ++i)
+            for (unsigned k = 0; k < poolUsed; ++k)
+                if (dynPool[k].scope == plays[i].ctx && dynPool[k].list == plays[i].list) ++dynStored;
+        Msg("DYNINV begin cast %u %u", frame, dynStored);
+        for (unsigned i = 0; i < 6; ++i) {
+            for (unsigned k = 0; k < poolUsed; ++k) {
+                const r4dyninv::Entry& e = dynPool[k];
+                if (e.scope != plays[i].ctx || e.list != plays[i].list) continue;
+                unsigned lodBits;
+                std::memcpy(&lodBits, &e.lod, sizeof lodBits);
+                char xfp[16], dig[16], mat[16];
+                if (e.xfp == r4dyninv::kUnknown) std::strcpy(xfp, "unknown");
+                else std::snprintf(xfp, sizeof xfp, "%08x", e.xfp);
+                if (e.digestValue == r4dyninv::kUnknown) std::strcpy(dig, "unknown");
+                else std::snprintf(dig, sizeof dig, "%08x", e.digestValue);
+                if (!e.material) std::strcpy(mat, "unknown");
+                else std::snprintf(mat, sizeof mat, "%u", e.material);
+                Msg("DYNINV cast %s %u %u %u %u %u %u %u %08x %s %s %s unknown %s %.3f %.3f %.3f",
+                    e.view ? "main" : "pip", e.cascade, e.ordinal, e.type, e.pass, e.count,
+                    e.base, e.start, lodBits, xfp, dig, mat, e.model[0] ? e.model : "unknown",
+                    e.trans[0], e.trans[1], e.trans[2]);
+            }
+        }
+        Msg("DYNINV end cast %u %u", frame, dynStored);
     }
 #endif
     reset(); return true;
