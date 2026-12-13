@@ -534,6 +534,10 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
             g.list->Close();
             return hr;
         }
+        // Native hybrid only: Unwrap schedules GPU work without flushing,
+        // so flush again before the D3D12 side touches the resource.
+        if (useNative)
+            g.immediateContext->Flush();
         const auto read = Transition(scene.Get(), D3D12_RESOURCE_STATE_COMMON,
             D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
         g.list->ResourceBarrier(1, &read);
