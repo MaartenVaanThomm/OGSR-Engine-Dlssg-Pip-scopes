@@ -72,10 +72,14 @@ Validates:
   a <view>.trees binary receipt (concatenated little-endian uint32 words,
   exactly the hash input: per batch ordinal, lod bit pattern (-1 =
   0xffffffff), instance count, then 16 uint32 LE float-bit words per
-  instance; no header): the whole grammar is parsed, ordinals must be
-  strictly increasing, unique and in range, counts nonzero, payload floats
-  finite, totals and the recomputed FNV-1a64 digest must match the paired
-  LEVELTREE row, and the bytes must be identical across both runs. Explicit
+  instance; no header): the whole grammar is parsed, ordinals index the
+  ENTIRE matching .issued (all selected draws including non-trees, so they
+  need not be dense) and must be strictly increasing, unique and < the
+  view's whole selected draw count, counts nonzero, payload floats finite,
+  totals and the recomputed FNV-1a64 digest must match the paired LEVELTREE
+  row, tree batches must not exceed the view's selected draws (checked for
+  every view, including unsampled ones without a .trees receipt), and the
+  bytes must be identical across both runs. Explicit
   "LEVELTREE error" / "LEVELTREEISSUE error" lines are rejected even without
   the flag. Without --foliage the run is unchanged and any .trees file in a
   sample directory fails as an extra entry.
@@ -994,12 +998,15 @@ def read_raw_once(
     return data
 
 
-def parse_trees_binary(data: bytes, label: str, run: ParsedRun) -> list[tuple[int, int, list[int]]] | None:
+def parse_trees_binary(data: bytes, total_draws: int, label: str, run: ParsedRun) -> list[tuple[int, int, list[int]]] | None:
     """Parse the whole .trees grammar (fail closed): concatenated little-endian
     uint32 words, exactly the LEVELTREE hash input — per batch ordinal, lod bit
     pattern (-1 = 0xffffffff), instance count, then 16 uint32 LE float-bit words
-    per instance, no header. Ordinals must be strictly increasing, unique and in
-    range; counts nonzero; payload floats finite. Returns the batch list or None."""
+    per instance, no header. A batch ordinal is the index of the tree's draw in
+    the ENTIRE matching .issued receipt (all selected draws, trees interleaved
+    with non-trees), so it must be strictly increasing, unique and < total_draws
+    (the whole selected draw count of the view, not the tree-only batch count);
+    counts nonzero; payload floats finite. Returns the batch list or None."""
     if len(data) > TREES_MAX_BYTES:
         run.errors.append(f"trees_oversize:{label}:{len(data)}")
         return None
@@ -1029,12 +1036,11 @@ def parse_trees_binary(data: bytes, label: str, run: ParsedRun) -> list[tuple[in
                 return None
         batches.append((ordinal, lod, payload))
         i = end
-    total = len(batches)
     prev = -1
     for idx, (ordinal, _, _) in enumerate(batches):
-        if ordinal <= prev or ordinal >= total:
+        if ordinal <= prev or ordinal >= total_draws:
             run.errors.append(
-                f"trees_ordinal_not_strictly_increasing_in_range:{label}:batch{idx}:{ordinal}"
+                f"trees_ordinal_not_strictly_increasing_in_range:{label}:batch{idx}:{ordinal}:total_draws{total_draws}"
             )
             return None
         prev = ordinal
@@ -1290,7 +1296,8 @@ def validate_samples(
             if foliage and files is not None:
                 tdata = read_raw_once(files.get(f"{view}.trees"), None, cache, label, primary)
                 if tdata is not None:
-                    batches = parse_trees_binary(tdata, label, primary)
+                    # Ordinals index the whole selected .issued of this view.
+                    batches = parse_trees_binary(tdata, row.draws, label, primary)
                     if batches is not None:
                         trow = next(
                             (t for t in primary.trees if t.dev == row.dev and t.view == view),
@@ -1593,6 +1600,14 @@ def validate_foliage(primary: ParsedRun, other: ParsedRun) -> list[str]:
         vseq = [(r.dev, r.view) for r in run.view_rows]
         tseq = [(r.dev, r.view) for r in run.trees]
         _check_row_seq(stream, "leveltree", vseq, tseq, add)
+        # Tree batches are a subset of the selected draws, so their count can
+        # never exceed the view row's draws — enforced here for every view,
+        # including unsampled ones that have no .trees receipt on disk.
+        for vrow, trow in zip(run.view_rows, run.trees):
+            if trow.batches > vrow.draws:
+                add(stream, "leveltree_batches_exceed_selected",
+                    f"{stream}:dev{vrow.dev}_{vrow.view}_line{trow.lineno}:"
+                    f"{trow.batches}>{vrow.draws}", trow.view)
 
     # Exactly one ordered LEVELTREEISSUE per LEVELIVE view row in the control.
     vseq_o = [(r.dev, r.view) for r in other.view_rows]
