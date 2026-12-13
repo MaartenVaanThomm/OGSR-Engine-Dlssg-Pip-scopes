@@ -25,9 +25,32 @@
 // Typeless resource formats are labelled by their depth/stencil or colour interpretation above.
 // Limits: single-sample Texture2D only; array resources dump slice 0 only (logged in "array_slice0").
 // Only the immediate context is supported. Internal DLSS/FSR history is not exposed by those
-// libraries and cannot be dumped; only the TAA history (rt_Generic_0_prev) is. PiP renders without
-// velocity or TAA (jitter off), so no velocity is dumped for PiP; this is logged as an error record.
-// Dumps cover whole resources, including pixels this pass did not write.
+// libraries and cannot be dumped; only the TAA history (rt_Generic_0_prev) is.
+// Dumps cover whole resources, including pixels this pass did not write (a PiP scope pass writes
+// only its scissor rect; the rest of the shared targets holds earlier content).
+//
+// Stage / role names (stable). View main unless noted; sizes are the real resource sizes:
+//   gbuffer       position (rt_Position), color (rt_Color), depth (rt_Base_Depth), velocity (rt_Velocity)
+//                 Taken at the start of phase_combine, i.e. after the geometry pass. Not lighting output.
+//   pre_aa        scene_color (rt_Generic_0, lit/tonemapped, render size), taa_history_in (rt_Generic_0_prev),
+//                 velocity, depth
+//   post_aa       aa_output (rt_Generic_combine if DLSS/FSR produced it, else rt_Generic_0), taa_history_out
+//                 (rt_Generic_0_prev; TAA only, equals aa_output) or error upscaler_history_not_exposed
+//   post_aa_display display_color (rt_Postprocess_0 after BeginPostprocess and CAS, display size, fp16)
+//   post_combine2 display_color (rt_Postprocess_0 after the combine_2 copy, display size, fp16)
+//   post_pp       base_color: the swap-chain-sized base render target (get_base_rt) right after phase_pp,
+//                 before flares, HUD and UI. Not rt_Postprocess_0. Invalid with -r4_final, which redirects
+//                 phase_pp output to a mirror target.
+//   pre_present   base_color: the same target in CRender::End just before Present, after HUD, UI and
+//                 ImGui. Not captured when the DLSS-G bridge is active (error dlssg_bridge_base_rt).
+//   pip_out (view pip) scope_color (rt_Generic_combine_scope, the lens input)
+// PiP view: it returns from phase_combine before pre_aa/post_aa, so it has no TAA, no history and no
+// jitter. Its records carry taa.aa_mode "none", jitter_valid false and history_reset_pending -1.
+// PiP gbuffer velocity is an error record "velocity_unbound_pip" only when r_3dss_pip_opt_mrt_trim is 1
+// (default; the slot is unbound and uncleared); with 0 it is bound, written and dumped as a normal
+// velocity record, though nothing consumes it. The main view's gbuffer records report the main pass's
+// own TAA/jitter/size state, taken at the start of its phase_combine (history_reset_pending is the
+// pending flag at that point; it is consumed later by TAA, so post-AA records still report it).
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -51,8 +74,11 @@ struct State {
     unsigned long long budget = 0, used = 0;
     int curPlay = -2;
     unsigned seq[2] = {0, 0};
-    int resetPending = -1;
-    unsigned rw = 0, rh = 0, dw = 0, dh = 0;
+    // Per-view snapshot taken at the start of that view's phase_combine; used by every record of the
+    // view so jitter/size state cannot drift (the PiP view overwrites the jitter globals).
+    struct ViewState { bool set = false; int resetPending = -1; unsigned rw = 0, rh = 0, dw = 0, dh = 0;
+        unsigned aaMode = 0; bool jitterValid = false; float jpx[2] = {}, jndc[2] = {}, phase = 0.f; };
+    ViewState view[2];
 };
 inline State& state() { static State s; return s; }
 
@@ -163,15 +189,31 @@ inline bool selected() {
     State& s = state();
     const int play = ImmersionReplay::PlayFrameIndex();
     if (play < 0 || std::find(s.frames.begin(), s.frames.end(), play) == s.frames.end()) return false;
-    if (play != s.curPlay) { s.curPlay = play; s.seq[0] = s.seq[1] = 0; s.resetPending = -1; }
+    if (play != s.curPlay) { s.curPlay = play; s.seq[0] = s.seq[1] = 0; s.view[0] = s.view[1] = State::ViewState{}; }
     return true;
 }
-// Call on the main view just before TAA with the pending history-reset flag and sizes.
-inline void noteTemporal(bool resetPending, unsigned rw, unsigned rh, unsigned dw, unsigned dh) {
-    State& s = state();
-    s.resetPending = resetPending ? 1 : 0; s.rw = rw; s.rh = rh; s.dw = dw; s.dh = dh;
+// Call at the start of a view's phase_combine (before its first dump) with the pending history-reset
+// flag (main only; pass -1 for PiP) and the target sizes. Snapshots the TAA/jitter globals for that view.
+inline void noteView(bool pip, int resetPending, unsigned rw, unsigned rh, unsigned dw, unsigned dh) {
+    State::ViewState& v = state().view[pip ? 1 : 0];
+    v.set = true; v.resetPending = resetPending; v.rw = rw; v.rh = rh; v.dw = dw; v.dh = dh;
+    v.aaMode = pip ? NO_AA : unsigned(ps_r_pp_aa_mode); // PiP never runs an AA pass
+    v.jitterValid = ps_r_taa_jitter.z >= 0.f;
+    v.jpx[0] = ps_r_taa_jitter_full.x; v.jpx[1] = ps_r_taa_jitter_full.y;
+    v.jndc[0] = ps_r_taa_jitter.x; v.jndc[1] = ps_r_taa_jitter.y; v.phase = ps_r_taa_jitter.z;
 }
-inline void dump(u32 contextId, const char* stage, const char* role, ID3D11Resource* res, bool pip) {
+// Fill in sizes only if nothing noted them this frame (the frame-end dump of a main view whose
+// phase_combine did not run). Uses live globals for the rest.
+inline void noteMainIfUnset(unsigned rw, unsigned rh, unsigned dw, unsigned dh) {
+    if (!state().view[0].set) noteView(false, -1, rw, rh, dw, dh);
+}
+// Kept for the pre_aa call site: refreshes only the pending flag and sizes.
+inline void noteTemporal(bool resetPending, unsigned rw, unsigned rh, unsigned dw, unsigned dh) {
+    State::ViewState& v = state().view[0];
+    v.resetPending = resetPending ? 1 : 0; v.rw = rw; v.rh = rh; v.dw = dw; v.dh = dh;
+}
+// viewFmt: format of the view the pass wrote through; used only when the resource is typeless.
+inline void dump(u32 contextId, const char* stage, const char* role, ID3D11Resource* res, bool pip, DXGI_FORMAT viewFmt = DXGI_FORMAT_UNKNOWN) {
     State& s = state();
     if (contextId != CHW::IMM_CTX_ID) { errorRecord(stage, role, pip, "deferred_context"); return; }
     if (!res) { errorRecord(stage, role, pip, "null_resource"); return; }
@@ -180,7 +222,9 @@ inline void dump(u32 contextId, const char* stage, const char* role, ID3D11Resou
     D3D11_TEXTURE2D_DESC d{}; src->GetDesc(&d);
     Format f{};
     const char* err = nullptr;
-    if (!lookup(d.Format, f)) err = "unsupported_format";
+    DXGI_FORMAT eff = d.Format;
+    if (viewFmt != DXGI_FORMAT_UNKNOWN && (d.Format == DXGI_FORMAT_R8G8B8A8_TYPELESS || d.Format == DXGI_FORMAT_R16G16B16A16_TYPELESS || d.Format == DXGI_FORMAT_R10G10B10A2_TYPELESS)) eff = viewFmt;
+    if (!lookup(eff, f)) err = "unsupported_format";
     else if (d.SampleDesc.Count != 1) err = "msaa";
     if (err) { char det[48]; std::snprintf(det, sizeof(det), "dxgi=%u", unsigned(d.Format)); errorRecord(stage, role, pip, err, det); src->Release(); return; }
     const unsigned long long bytes = static_cast<unsigned long long>(d.Width) * d.Height * f.bpp;
@@ -209,6 +253,8 @@ inline void dump(u32 contextId, const char* stage, const char* role, ID3D11Resou
     copy->Release();
     for (unsigned char c : tight) { hash ^= c; hash *= UINT64_C(1099511628211); }
     const unsigned view = pip ? 1u : 0u;
+    const State::ViewState& vs = s.view[view];
+    const bool jv = vs.set ? vs.jitterValid : ps_r_taa_jitter.z >= 0.f;
     char name[160];
     std::snprintf(name, sizeof(name), "f%d_%s_%02u_%s_%s.raw", s.curPlay, pip ? "pip" : "main", s.seq[view], stage, role);
     const std::filesystem::path file = s.dir / name;
@@ -233,10 +279,26 @@ inline void dump(u32 contextId, const char* stage, const char* role, ID3D11Resou
         "\"history_reset_pending\":%d,\"render_size\":[%u,%u],\"display_size\":[%u,%u]}",
         s.curPlay, unsigned(Device.dwFrame), pip ? "pip" : "main", s.seq[view]++, stage, role, d.Width, d.Height,
         f.label, f.bpp, f.components, f.bits, f.numeric, d.ArraySize > 1 ? "true" : "false", bytes, name, static_cast<unsigned long long>(hash),
-        aaLabel(ps_r_pp_aa_mode), ps_r_taa_jitter.z >= 0.f ? "true" : "false", ps_r_taa_jitter_full.x, ps_r_taa_jitter_full.y,
-        ps_r_taa_jitter.x, ps_r_taa_jitter.y, ps_r_taa_jitter.z, s.resetPending, s.rw, s.rh, s.dw, s.dh);
+        aaLabel(vs.set ? vs.aaMode : (pip ? unsigned(NO_AA) : unsigned(ps_r_pp_aa_mode))), jv ? "true" : "false",
+        vs.set ? vs.jpx[0] : ps_r_taa_jitter_full.x, vs.set ? vs.jpx[1] : ps_r_taa_jitter_full.y,
+        vs.set ? vs.jndc[0] : ps_r_taa_jitter.x, vs.set ? vs.jndc[1] : ps_r_taa_jitter.y, vs.set ? vs.phase : ps_r_taa_jitter.z,
+        vs.resetPending, vs.rw, vs.rh, vs.dw, vs.dh);
     manifestWrite(b);
     Msg("R4DUMP dump %d %s %s %s %ux%u %s %llu bytes", s.curPlay, pip ? "pip" : "main", stage, role, d.Width, d.Height, f.label, bytes);
+}
+// Dump the resource behind a render target view. GetResource adds a reference that is released here;
+// the view's own format is honoured for typeless resources. Used for the swap-chain base target.
+inline void rtv(u32 contextId, const char* stage, const char* role, ID3D11RenderTargetView* view, bool pip) {
+    if (!view) { errorRecord(stage, role, pip, "null_target"); return; }
+    ID3D11Resource* res = nullptr; view->GetResource(&res);
+    D3D11_RENDER_TARGET_VIEW_DESC vd{}; view->GetDesc(&vd);
+    dump(contextId, stage, role, res, pip, vd.Format);
+    if (res) res->Release();
+}
+// Same, but records an error instead of reading a bridge-owned shared back buffer.
+inline void baseRt(u32 contextId, const char* stage, const char* role, ID3D11RenderTargetView* view, bool bridgeActive) {
+    if (bridgeActive) { errorRecord(stage, role, false, "dlssg_bridge_base_rt"); return; }
+    rtv(contextId, stage, role, view, false);
 }
 template <class RT>
 inline void rt(u32 contextId, const char* stage, const char* role, const RT& target, bool pip) {
