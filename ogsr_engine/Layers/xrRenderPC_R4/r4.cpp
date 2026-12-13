@@ -1166,7 +1166,7 @@ void CRender::End()
 
     ImmersionReplay::OnPresentedFrame();
     r4draw::endFrame(Device.dwFrame);
-    const bool castersOk = r4casters::endFrame();
+    const bool castersOk = r4casters::endFrame(r4draw::mainOnly());
     const bool snapshotsOk = r4snapshot::complete();
     r4snapshot::reset();
     r4draw::endFrameComplete(castersOk && snapshotsOk);

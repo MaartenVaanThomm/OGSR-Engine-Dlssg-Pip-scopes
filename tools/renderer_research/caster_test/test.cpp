@@ -40,5 +40,17 @@ int main() {
     assert(lines.size() == 1 && lines[0] == "R4CAST error context_overflow");
     lines.clear(); six(); prepare(8, true, 0, 0); endFrame();
     assert(lines.size() == 1 && lines[0] == "R4CAST error frame_mismatch");
+    lines.clear();
+    for (unsigned i = 0; i < 3; ++i) capture(i, false, i, 100 + i);
+    assert(endFrame(true));
+    assert(lines.size() == 11 && lines[1] == "R4CAST list main 0 1 2" && lines.back() == "R4CAST end 7 6");
+    lines.clear();
+    for (unsigned i = 0; i < 3; ++i) capture(i, i == 0, i, 100 + i);
+    assert(!endFrame(true) && lines.front() == "R4CAST error play_order");
+    lines.clear(); six();
+    assert(!endFrame(true) && lines.front() == "R4CAST error play_count");
+    lines.clear();
+    for (unsigned i = 0; i < 3; ++i) capture(i, false, i, 100 + i);
+    assert(!endFrame() && lines.front() == "R4CAST error play_count");
     lines.clear(); shutdown(); endFrame(); assert(lines.empty());
 }

@@ -66,6 +66,7 @@ unsigned visualIds[tableSize], visualCount;
 bool visualTableReady;
 bool checked, enabled, done, active, inView, inGraph, inLeaf, mainView, stationaryMode, snapshotMode;
 bool lightMode, lightArmed, lightIssued, freezePip, lensMode, inLens, linkMode, sourceArmed, motionMode, motionPending;
+bool mainOnlyMode; // -r4_main_only reserves the two PiP slots without exporting them.
 bool boundsMode, leafHasBox;
 float leafBox[6];
 unsigned motionFrame;
@@ -109,6 +110,7 @@ void init() {
     bool capture = false, conflict = false, offsetSeen = false, invalid = false, snapshot = false, light = false, pip = false, lens = false, link = false, motion = false, ordered = false, bounds = false, inventory = false;
     for (int i = 1; i < argc; ++i) {
         if (std::wcscmp(argv[i], L"-r4_draw_capture") == 0) capture = true;
+        else if (std::wcscmp(argv[i], L"-r4_main_only") == 0) mainOnlyMode = true;
         else if (std::wcscmp(argv[i], L"-r4_bounds") == 0) bounds = true;
         else if (std::wcscmp(argv[i], L"-r4_level_inventory") == 0) inventory = true;
         else if (std::wcscmp(argv[i], L"-r4_snapshot") == 0) snapshot = true;
@@ -139,6 +141,9 @@ void init() {
     r4freeze::configure(capture && stationaryMode && snapshot && !conflict && !invalid && !(motion && ordered), light, pip, lens, link, motion);
     if (motion && (!capture || !stationaryMode || !snapshot || conflict || invalid || ordered || light || pip || lens || link)) { fail("motion_configuration"); return; }
     if (invalid || (offsetSeen && (!capture || !stationaryMode))) { fail("draw_offset"); return; }
+    if (mainOnlyMode && (!capture || !inventory || !snapshot || !stationaryMode || !ordered || motion || light || pip || lens || link)) {
+        fail("main_only_configuration"); return;
+    }
     if (!capture) { if (inventory) fail("level_inventory_configuration"); return; }
     if (conflict) { fail("capture_conflict"); return; }
     enabled = true;
@@ -268,7 +273,7 @@ void exportPair() {
     std::memset(tables, 0, sizeof(tables));
     std::memset(nextIds, 0, sizeof(nextIds));
     Msg("R4DRAW begin %u", captureFrame);
-    for (unsigned s = 0; s < 4; ++s) {
+    for (unsigned s = mainOnlyMode ? 2u : 0u; s < 4; ++s) {
         const Scope& scope = scopes[s];
         Msg("R4DRAW scope %s %s %u", s < 2 ? "pip" : "main", s % 2 ? "dynamic" : "static", scope.submitted);
         for (unsigned i = scope.first; i < scope.first + scope.count; ++i) {
@@ -297,6 +302,7 @@ bool selected(unsigned frame) {
         (frame == r4_stationary::startFrame + drawOffset || (motionMode && frame == r4_stationary::startFrame + drawOffset + 1));
 }
 bool snapshotEnabled() { return snapshotMode; }
+bool mainOnly() { return mainOnlyMode; }
 bool levelInventory() { init(); return inventoryMode; }
 void levelSelect(const r4level::Selection& s) { if (inventoryMode && active && inLeaf) leafSel = s; }
 unsigned objectId(const void* visual) { return internVisual(visual); }
@@ -307,12 +313,13 @@ void begin(unsigned frame, bool pip) {
         if (!inView && scopeCount == 2 && !pip && frame == captureFrame) { inView = mainView = true; return; }
         fail("interrupted_frame"); return;
     }
-    if (!pip) return;
+    if (mainOnlyMode && pip) { fail("unexpected_pip"); return; }
+    if (!mainOnlyMode && !pip) return;
     if (stationaryMode) {
         if (!r4_stationary::startFrame || frame != r4_stationary::startFrame + drawOffset + (motionMode && motionFrame ? 1 : 0)) return;
     } else if (++pipCount < 60) return;
-    active = inView = true; mainView = false;
-    captureFrame = frame; scopeCount = recordCount = 0;
+    active = inView = true; mainView = mainOnlyMode;
+    captureFrame = frame; scopeCount = mainOnlyMode ? 2u : 0u; recordCount = 0;
     dynCount = 0; dynOpen = false;
     if (motionMode && !motionFrame) { motionFrame = frame; Msg("R4MOTION begin %u", frame); }
     std::memset(scopes, 0, sizeof(scopes));
@@ -508,7 +515,7 @@ void shutdown() {
     checked = enabled = done = active = inView = inGraph = inLeaf = mainView = false;
     stationaryMode = snapshotMode = lightMode = lightArmed = lightIssued = freezePip = lensMode = inLens = false;
     lensOrdinal = 0; linkMode = sourceArmed = motionMode = motionPending = false; motionFrame = 0;
-    boundsMode = leafHasBox = inventoryMode = false;
+    mainOnlyMode = boundsMode = leafHasBox = inventoryMode = false;
     r4level::active = false;
     visualTableReady = false;
     drawOffset = 64;
@@ -623,7 +630,7 @@ void endBlock(const char* kind, unsigned frame, unsigned count) {
 }
 #else
 namespace r4draw {
-bool selected(unsigned) { return false; } bool snapshotEnabled() { return false; } bool levelInventory() { return false; } void levelSelect(const r4level::Selection&) {} unsigned objectId(const void*) { return 0; }
+bool selected(unsigned) { return false; } bool snapshotEnabled() { return false; } bool mainOnly() { return false; } bool levelInventory() { return false; } void levelSelect(const r4level::Selection&) {} unsigned objectId(const void*) { return 0; }
 void begin(unsigned, bool) {} void graph(bool) {} void endGraph() {}
 void leaf(const void*, const void*, unsigned, bool) {} void leafBounds(float, float, float, float, float, float) {} bool boundsEnabled() { return false; } void endLeaf() {} void dynamicLeaf(const r4dyninv::Begin&) {} void endDynamicLeaf() {} void submitted() {}
 bool indexed(const void*, const void*, const void*, unsigned, unsigned, unsigned, unsigned, unsigned, bool) { return false; }

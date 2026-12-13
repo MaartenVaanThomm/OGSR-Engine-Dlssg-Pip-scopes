@@ -27,6 +27,6 @@ void nonIndexed(unsigned ctx);
 void seal(unsigned ctx, const void* list);
 void executed(unsigned ctx, const void* list);
 void release(unsigned ctx);
-bool endFrame();
+bool endFrame(bool mainOnly = false);
 void shutdown();
 }

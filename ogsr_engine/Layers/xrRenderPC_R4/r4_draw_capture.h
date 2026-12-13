@@ -36,6 +36,7 @@
 namespace r4draw {
 bool selected(unsigned frame);
 bool snapshotEnabled();
+bool mainOnly();
 bool levelInventory(); // exact -r4_level_inventory with capture, stationary and snapshot
 void levelSelect(const r4level::Selection& s); // immediate context only
 unsigned objectId(const void* visual);
