@@ -345,6 +345,12 @@ void CHW::DestroyDevice()
             static_cast<unsigned long long>(mem.verified),
             static_cast<unsigned long long>(mem.tables),
             static_cast<unsigned long long>(mem.epochs));
+        const r5::NativePipeCounters pipe = r5::nativePipeCounters();
+        Msg("R5PIPE draws=%llu verified=%llu psos=%u hits=%llu",
+            static_cast<unsigned long long>(pipe.draws),
+            static_cast<unsigned long long>(pipe.verified),
+            static_cast<unsigned>(pipe.psos),
+            static_cast<unsigned long long>(pipe.hits));
         UINT errors = 0, warnings = 0;
         UINT64 discarded = 0;
         // Native keeps per-message diagnostics visible under a separate

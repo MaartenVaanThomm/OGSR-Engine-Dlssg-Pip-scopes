@@ -9,6 +9,7 @@
 // Native yard frames never check out the compatibility texture.
 
 #include "r5_device.h"
+#include "r5_native_draw.h"
 #include "r5_native_frames.h"
 #include "r5_native_probe.h"
 #include "r5_scene.h"
@@ -23,6 +24,7 @@
 #pragma comment(lib, "d3d12.lib")
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dxgi.lib")
+#pragma comment(lib, "d3dcompiler.lib") // Draw::init FXC VS/PS compile
 
 namespace r5
 {
@@ -56,6 +58,9 @@ struct State
     // N1m2 memory exercise: per-slot arenas plus one device registry,
     // recorded on the slot's open native list every hybrid frame.
     native::Probe probe;
+    // N1m3 pipe: one tiny offscreen draw per hybrid frame sampling the
+    // M2 epoch texture; one PSO cache retained across resize epochs.
+    native::Draw draw;
     bool nativeActive = false;
 };
 
@@ -372,6 +377,17 @@ HRESULT createNativeHybrid(IDXGIAdapter* adapter, unsigned flags, ID3D11Device**
         return hr;
     }
 
+    // Pipe after the probe (it samples the M2 epoch texture) with the
+    // same rollback contract.
+    hr = g.draw.init(core.device12.Get());
+    if (FAILED(hr))
+    {
+        g.probe.reset();
+        g.native.release();
+        closeCoreEvent(core);
+        return hr;
+    }
+
     // Optional legacy services attach on top for the hybrid R4 world,
     // loading, UI and compose. They never touch the native ring.
     Legacy legacy;
@@ -379,6 +395,7 @@ HRESULT createNativeHybrid(IDXGIAdapter* adapter, unsigned flags, ID3D11Device**
     hr = attachLegacy(core, flags, legacy, chosen);
     if (FAILED(hr))
     {
+        g.draw.reset();
         g.probe.reset();
         g.native.release();
         closeCoreEvent(core);
@@ -426,7 +443,17 @@ NativeMemCounters nativeMemCounters()
     return counters;
 }
 
-const void* nativeRegistry()
+NativePipeCounters nativePipeCounters()
+{
+    NativePipeCounters counters{};
+    counters.draws = g.draw.draws();
+    counters.verified = g.draw.verified();
+    counters.psos = g.draw.psos();
+    counters.hits = g.draw.hits();
+    return counters;
+}
+
+native::Resources* nativeRegistry()
 {
     return g.probe.registry();
 }
@@ -549,6 +576,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     auto abandon = [&]() {
         if (useNative)
         {
+            g.draw.abandon();
             g.probe.abandon();
             g.native.abandon(nativeSlot);
         }
@@ -562,6 +590,16 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     {
         const unsigned long long completed = g.fence->GetCompletedValue();
         hr = g.probe.beginFrame(nativeList, nativeSlot, completed);
+        if (FAILED(hr))
+        {
+            g.list->Close();
+            abandon();
+            return hr;
+        }
+        // Pipe draw on the same open list: samples the M2 epoch texture
+        // through the probe's fresh t0 table with a per-frame b0 serial.
+        hr = g.draw.beginFrame(nativeList, nativeSlot, nativeSerial,
+            g.probe.arenaFor(nativeSlot), g.probe.frameTable());
         if (FAILED(hr))
         {
             g.list->Close();
@@ -660,6 +698,19 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
             }
             return hr;
         }
+        // Seal the pipe draw with the same submission fence; a seal
+        // failure poisons the draw and returns the checked-out scene the
+        // same way.
+        hr = g.draw.commit(signalled);
+        if (FAILED(hr))
+        {
+            if (scene)
+            {
+                ID3D12Fence* fence = g.fence.Get();
+                g.on12->ReturnUnderlyingResource(g.surface11.Get(), 1, &g.indexFence[index], &fence);
+            }
+            return hr;
+        }
     }
     if (scene) {
         ID3D12Fence* fence = g.fence.Get();
@@ -707,6 +758,9 @@ HRESULT drain()
         if (FAILED(hr))
             return hr;
         hr = g.probe.drain(g.fence->GetCompletedValue());
+        if (FAILED(hr))
+            return hr;
+        hr = g.draw.drain(g.fence->GetCompletedValue());
         if (FAILED(hr))
             return hr;
     }
@@ -800,7 +854,9 @@ void destroy()
     {
         g.native.drainVerify();
         g.probe.drain(g.fence->GetCompletedValue());
+        g.draw.drain(g.fence->GetCompletedValue());
     }
+    g.draw.reset();
     g.probe.reset();
     g.native.release();
     g.nativeActive = false;

@@ -68,11 +68,29 @@ struct NativeMemCounters
 };
 NativeMemCounters nativeMemCounters();
 
-// Borrowed handle to the live device-level native registry (an
-// r5::native::Resources, see r5_native_probe.h) for the next milestone.
-// Null unless hybrid native is active. Borrowed: valid until destroy().
-// The portable interface stays free of D3D types; the backend casts it.
-const void* nativeRegistry();
+// Cumulative GPU-verified pipe proof (N1m3; all zero when native mode
+// never ran). Draws counts committed offscreen draws, verified counts
+// retired pixel verifications, psos/hits are the retained PSO cache size
+// and hit count (1/1 in a nominal run: one PSO, one init re-request hit).
+// Survives teardown for shutdown logging.
+struct NativePipeCounters
+{
+    unsigned long long draws; // committed offscreen draws
+    unsigned long long verified; // retired pixels verified exact
+    unsigned psos; // retained PSO cache size
+    unsigned long long hits; // cache hits (no hot lookup)
+};
+NativePipeCounters nativePipeCounters();
+
+namespace native
+{
+class Resources;
+} // namespace native
+
+// Borrowed handle to the live device-level native registry for the next
+// milestone. Null unless hybrid native is active. Borrowed non-const:
+// valid until destroy(); the backend owns it and N2 records through it.
+native::Resources* nativeRegistry();
 
 // Borrowed handle to the single DIRECT queue (null until create()).
 // No AddRef; lifetime belongs to the bridge (destroy()).

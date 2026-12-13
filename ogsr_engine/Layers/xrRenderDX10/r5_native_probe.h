@@ -166,6 +166,7 @@ public:
         vb_ = Handle{};
         ib_ = Handle{};
         tex_ = Handle{};
+        tableLive_ = false;
         epochLive_ = false;
         freshEpoch_ = false;
         current_ = kNativeFrameSlots;
@@ -180,6 +181,19 @@ public:
     // Non-const: the backend owns it and N2 records through it.
     Resources* registry() { return initialized_ ? &resources_ : nullptr; }
     const Resources* registry() const { return initialized_ ? &resources_ : nullptr; }
+
+    // Borrowed SRV table carved by the latest exerciseFrame (the M2
+    // epoch texture's t0 view, valid until the next beginFrame, drain or
+    // reset). Lets the N1m3 pipe sample through t0 without carving a
+    // duplicate per-slot SRV. Empty (null heap) when no frame is open.
+    Table frameTable() const { return tableLive_ ? table_ : Table{}; }
+
+    // Borrowed slot arena for per-frame uploads (b0 constants). Null
+    // unless initialized or for an out-of-range slot.
+    FrameArena* arenaFor(unsigned slot)
+    {
+        return (initialized_ && slot < kNativeFrameSlots) ? &slots_[slot].arena : nullptr;
+    }
 
     unsigned long long uploads() const { return uploads_; }
     unsigned long long verified() const { return verified_; }
@@ -204,6 +218,7 @@ public:
             return openHr(list, slot);
         if (current_ < kNativeFrameSlots)
             return E_UNEXPECTED; // previous frame never committed nor abandoned
+        tableLive_ = false;
         completed_ = completed;
         if (pending_[slot])
         {
@@ -294,6 +309,7 @@ public:
             return;
         current_ = kNativeFrameSlots;
         freshEpoch_ = false;
+        tableLive_ = false;
         epochLive_ = false;
         vb_ = Handle{};
         ib_ = Handle{};
@@ -334,6 +350,7 @@ public:
             first = hr;
         if (FAILED(first))
             poison(first);
+        tableLive_ = false;
         epochLive_ = false;
         freshEpoch_ = false;
         vb_ = Handle{};
@@ -487,6 +504,8 @@ private:
         srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
         srv.Texture2D.MipLevels = 1;
         device_->CreateShaderResourceView(texRes, &srv, table.cpu);
+        table_ = table;
+        tableLive_ = true;
         return S_OK;
     }
 
@@ -535,6 +554,8 @@ private:
 
     Slot slots_[kNativeFrameSlots];
     bool pending_[kNativeFrameSlots]{};
+    Table table_{};
+    bool tableLive_ = false;
     Resources resources_;
     Microsoft::WRL::ComPtr<ID3D12Device> device_;
     D3D12_SUBRESOURCE_FOOTPRINT texFoot_{};
