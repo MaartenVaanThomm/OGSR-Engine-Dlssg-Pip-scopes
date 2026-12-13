@@ -1,0 +1,123 @@
+{
+  "frames": [
+    1014,
+    1015
+  ],
+  "ordinal": 0,
+  "draws": [
+    [
+      {
+        "archive_sha256": "2e599d454d90288e3f8ce66c9e908743a9da13f3ab3a2ab670eb47eb50ec18e7",
+        "frame": 1014,
+        "view": 0,
+        "ordinal": 0,
+        "object": 1,
+        "material": 1,
+        "issue_args": {
+          "pass_index": 0,
+          "base": 51659,
+          "start": 496878,
+          "count": 339,
+          "shadow": 0
+        }
+      },
+      {
+        "archive_sha256": "37f6495b75aacced9b479fd2e83476c346b71454c40b446edad2e9649692684e",
+        "frame": 1014,
+        "view": 1,
+        "ordinal": 0,
+        "object": 1,
+        "material": 1,
+        "issue_args": {
+          "pass_index": 0,
+          "base": 51659,
+          "start": 496878,
+          "count": 339,
+          "shadow": 0
+        }
+      }
+    ],
+    [
+      {
+        "archive_sha256": "4bd1b376b1c811b5d6e87525cc72814bd3621f0c11e2fa44f659e27b51c216f0",
+        "frame": 1015,
+        "view": 0,
+        "ordinal": 0,
+        "object": 1,
+        "material": 1,
+        "issue_args": {
+          "pass_index": 0,
+          "base": 51659,
+          "start": 496878,
+          "count": 339,
+          "shadow": 0
+        }
+      },
+      {
+        "archive_sha256": "9e0b834ed4e251f65e1aa43ea83be10fe078cafad851bf02eab76357fb0eb96b",
+        "frame": 1015,
+        "view": 1,
+        "ordinal": 0,
+        "object": 1,
+        "material": 1,
+        "issue_args": {
+          "pass_index": 0,
+          "base": 51659,
+          "start": 496878,
+          "count": 339,
+          "shadow": 0
+        }
+      }
+    ]
+  ],
+  "history": {
+    "pip": {
+      "Wold_matches_prior_W": true,
+      "Vold_matches_prior_V": true,
+      "Pold_matches_prior_pip_P": false,
+      "Pold_matches_prior_main_P": true
+    },
+    "main": {
+      "Wold_matches_prior_W": true,
+      "Vold_matches_prior_V": true,
+      "Pold_matches_prior_pip_P": false,
+      "Pold_matches_prior_main_P": true
+    }
+  },
+  "provenance": {
+    "vs": "61ae79ebc12822a472f57385bb8cf453bad254284fbb5d1cb9973ec3d451ce77",
+    "ps": "c7a64aa39ee00a8eb6a84623e61416c2371388fa234d4f1ac9c7bca2f26e2f27",
+    "gs": [],
+    "cache": [
+      [
+        "hit",
+        "hit"
+      ],
+      [
+        "hit",
+        "hit"
+      ],
+      [
+        "hit",
+        "hit"
+      ],
+      [
+        "hit",
+        "hit"
+      ]
+    ]
+  },
+  "archives": {
+    "draw.bin.0.pip": "2e599d454d90288e3f8ce66c9e908743a9da13f3ab3a2ab670eb47eb50ec18e7",
+    "draw.bin.0.main": "37f6495b75aacced9b479fd2e83476c346b71454c40b446edad2e9649692684e",
+    "draw.bin.1.pip": "4bd1b376b1c811b5d6e87525cc72814bd3621f0c11e2fa44f659e27b51c216f0",
+    "draw.bin.1.main": "9e0b834ed4e251f65e1aa43ea83be10fe078cafad851bf02eab76357fb0eb96b"
+  },
+  "inputs": {
+    "exe_sha256": "34C1465C3BC47ED023AB9B825B5ADD01DB1F7F70E9C2A6E971CECE660AE33320",
+    "imr_sha256": "B43077C31D8AA8B9D0991B35103497221DD7AEBF33FFF6CCB88D75882F7015FF",
+    "profile_sha256": "CDB53F3C46C0D79CBFDB695F99C92955AB1AD6DFE0F594DD05D231E63682C2D5",
+    "save_sha256": "7BD26E8808CD0A81D2CE005F40715968FC89279173359CA079CEED5B1E471799"
+  },
+  "offset": 192
+}

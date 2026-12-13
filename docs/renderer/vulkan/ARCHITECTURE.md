@@ -68,3 +68,11 @@ The [terrain path](TERRAIN.md) selects two offline-generated modules via the str
 ## Linked render targets
 
 [Linked replay](LINKED.md) shares device setup and image upload with terrain. The producer and lens each record one dynamic rendering pass. A queue idle wait keeps each pass's staging, descriptor and pipeline lifetimes simple. The producer target outlives the first submission. Readback leaves it in transfer-source layout. The second command buffer transitions it to shader read and binds the same view to the lens. The poison control inserts a transfer clear before that transition. The archived-input diagnostic deliberately bypasses this edge. The two serial submissions give no evidence of overlap or safe multi-frame allocation reuse.
+
+## Moving and lighting replay
+
+[Phase 3](PHASE_3.md) has two disconnected boundaries. Moving opaque draws use two color attachments for PiP and four for main. Each view loads its own captured depth and constants. Lighting consumes archived intermediates, including cubemaps, with a separate D24S8 attachment. The upload helper uses layer-major, mip-minor subresource order and transitions all layers. No cross-frame EGL, DXGI or Vulkan image sharing is implied.
+
+## Indirect execution and materials
+
+The [box experiment](VISIBILITY.md) uses compute barriers between visibility masks and compaction, then a shader-write to indirect-read barrier before counted execution. A fence precedes host inspection. The [material experiment](MATERIALS.md) separately retains both immutable descriptors until every pass has retired. The two code paths have no shared live scene database.

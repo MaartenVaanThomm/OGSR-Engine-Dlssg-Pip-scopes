@@ -1,0 +1,688 @@
+{
+  "run": {
+    "exe_sha256": "34C1465C3BC47ED023AB9B825B5ADD01DB1F7F70E9C2A6E971CECE660AE33320",
+    "profile_sha256": "CDB53F3C46C0D79CBFDB695F99C92955AB1AD6DFE0F594DD05D231E63682C2D5",
+    "save_sha256": "7BD26E8808CD0A81D2CE005F40715968FC89279173359CA079CEED5B1E471799",
+    "replay_sha256": "61AB63E3A323733279CF7AA2AC7DADEE8FB14ACB3E3B80C4B89BC624892D5A9A",
+    "arguments": "-nodlssg -r4_stationary -r4_snapshot -r4_freeze -r4_freeze_light -r4_draw_capture -r4_draw_offset 64 -immersion_replay immersion_replay\\r4_static.imr -start server(test/single/alife/load) client(localhost)",
+    "cache": "D:\\Build\\OGSR-vulkan-research\\light-cache-a"
+  },
+  "stages": [
+    {
+      "name": "stub_screen_space",
+      "entry": "main",
+      "profile": "vs_5_0",
+      "flags": 8,
+      "source": "r3/stub_screen_space.vs",
+      "sha256": "b3ff9d6f59701b723976528d0c870a490e4538769cb3806a81dab620cbea59cd",
+      "macros": [
+        [
+          "SMAP_size",
+          "0"
+        ],
+        [
+          "FP16_FILTER",
+          "1"
+        ],
+        [
+          "FP16_BLEND",
+          "1"
+        ],
+        [
+          "USE_HWSMAP",
+          "1"
+        ],
+        [
+          "USE_HWSMAP_PCF",
+          "1"
+        ],
+        [
+          "USE_BRANCHING",
+          "1"
+        ],
+        [
+          "USE_VTF",
+          "1"
+        ],
+        [
+          "SKIN_NONE",
+          "1"
+        ],
+        [
+          "USE_SOFT_WATER",
+          "1"
+        ],
+        [
+          "USE_SOFT_PARTICLES",
+          "1"
+        ],
+        [
+          "SUN_SHAFTS_QUALITY",
+          "3"
+        ],
+        [
+          "ALLOW_STEEPPARALLAX",
+          "1"
+        ],
+        [
+          "GBUFFER_OPTIMIZATION",
+          "1"
+        ],
+        [
+          "SM_5",
+          "1"
+        ],
+        [
+          "SSLR_ENABLED",
+          "1"
+        ],
+        [
+          "SSFX_FOG",
+          "1"
+        ],
+        [
+          "SSFX_BLOOM",
+          "1"
+        ],
+        [
+          "USE_ACES",
+          "1"
+        ],
+        [
+          "SSFX_INTER_GRASS",
+          "1"
+        ],
+        [
+          "SSFX_RAIN_QUALITY",
+          "2"
+        ]
+      ],
+      "includes": [
+        [
+          "0",
+          "common.h",
+          "r3\\common.h",
+          "34a281bbcf73946e01d2c4deb13410ae3895ab8bb102b5538dbe11decd054c7d"
+        ],
+        [
+          "1",
+          "shared\\common.h",
+          "r3\\shared\\common.h",
+          "cfdab946a0b34cc725a2bccf4f559d9466afe618d72314d123cdc56ba1dba272"
+        ],
+        [
+          "1",
+          "common_defines.h",
+          "r3\\common_defines.h",
+          "19a092ea2427884db0f1bfb00c2d0d6a98745566ba0637ba7d95d1d8976525e8"
+        ],
+        [
+          "1",
+          "common_iostructs.h",
+          "r3\\common_iostructs.h",
+          "5bf201108d8c6268ce45c9e9ceefd86e2fd8676eac66f26a5b2b9eb94a9bf93b"
+        ],
+        [
+          "1",
+          "common_samplers.h",
+          "r3\\common_samplers.h",
+          "523b2e0d432451f0cc15d980d098ee66f47880a7c32b0889cb8a2235c4d3dd32"
+        ],
+        [
+          "1",
+          "common_cbuffers.h",
+          "r3\\common_cbuffers.h",
+          "1406e513c6efd80755971abde0c022bbe1548ce94515169bd932c13709fe9ccf"
+        ],
+        [
+          "1",
+          "common_functions.h",
+          "r3\\common_functions.h",
+          "d3a676722c30b79b2750da555ef3f3e57dea53b360d42a513681d5309d4af7e0"
+        ],
+        [
+          "7",
+          "srgb.h",
+          "r3\\srgb.h",
+          "15276450643f9772ba612db909090643a53c2f99dac220e8786f37a23a51fd8a"
+        ],
+        [
+          "8",
+          "tonemap_srgb.h",
+          "r3\\tonemap_srgb.h",
+          "33a0be7ffbe5612618794a624c679dbc60bef6128096c3cc28dbb41dd6cebebb"
+        ],
+        [
+          "9",
+          "ACES.h",
+          "r3\\ACES.h",
+          "06e0cc00a29864704299cb9870a063f187c2f5957842faaeadafb2004f5eaac2"
+        ],
+        [
+          "10",
+          "ACES_LMT.h",
+          "r3\\ACES_LMT.h",
+          "b024c7ff2705f5ce7d44dbf9932990ec55db320a177babea933a2c851634c5ff"
+        ],
+        [
+          "11",
+          "ACES_Color_Grading.h",
+          "r3\\ACES_Color_Grading.h",
+          "7ff0464204c40d9f8761550b3f4ce57194e1f1c2bbecd0ff11d0c9e2c3aedff2"
+        ],
+        [
+          "12",
+          "ACES_settings.h",
+          "r3\\ACES_settings.h",
+          "15a89fe422d6c6f8ab3eca707069bee65c98157aeb05b216a450ced21024e9cc"
+        ],
+        [
+          "11",
+          "ACES_LMTs\\LMT_Contrast_Reduction.h",
+          "r3\\ACES_LMTs\\LMT_Contrast_Reduction.h",
+          "2fb266bb2a37d586887235c8b5b61121eebd6d8364cbcf565baf6c0d43d73f95"
+        ],
+        [
+          "11",
+          "ACES_LMTs\\LMT_Technicolor.h",
+          "r3\\ACES_LMTs\\LMT_Technicolor.h",
+          "169086770475951ddb9f64caf14b13b05ab63c9d94a7a261c95bb7c86c094398"
+        ],
+        [
+          "11",
+          "ACES_LMTs\\LMT_Bleach_Bypass.h",
+          "r3\\ACES_LMTs\\LMT_Bleach_Bypass.h",
+          "48923e84155c51f0e4638ddce189e2973c0f62c9982ce56a55866cd592eb5358"
+        ],
+        [
+          "11",
+          "ACES_LMTs\\LMT_Blue_Fix.h",
+          "r3\\ACES_LMTs\\LMT_Blue_Fix.h",
+          "216e781525e5042854f5cdddbcd75c1f34f5a31930d54d54dfc858d4ebce72f7"
+        ]
+      ],
+      "preprocessed": "56e4ffc012330779b4c6c8f764cb5c1b2eec319a07096ff101fca7882872bc33",
+      "dxbc": "06b5fa848bdcf510226d06c4fc806c507301587972b3b0f2ece7d6bc5effbe99"
+    },
+    {
+      "name": "combine_1",
+      "entry": "main",
+      "profile": "ps_5_0",
+      "flags": 8,
+      "source": "r3/combine_1.ps",
+      "sha256": "875d4c3cd82dc525ef54440abe096a00d4bd1217342d1e1c47562d49d800c858",
+      "macros": [
+        [
+          "SMAP_size",
+          "3072"
+        ],
+        [
+          "FP16_FILTER",
+          "1"
+        ],
+        [
+          "FP16_BLEND",
+          "1"
+        ],
+        [
+          "USE_HWSMAP",
+          "1"
+        ],
+        [
+          "USE_HWSMAP_PCF",
+          "1"
+        ],
+        [
+          "USE_BRANCHING",
+          "1"
+        ],
+        [
+          "USE_VTF",
+          "1"
+        ],
+        [
+          "SKIN_NONE",
+          "1"
+        ],
+        [
+          "USE_SOFT_WATER",
+          "1"
+        ],
+        [
+          "USE_SOFT_PARTICLES",
+          "1"
+        ],
+        [
+          "SUN_SHAFTS_QUALITY",
+          "3"
+        ],
+        [
+          "ALLOW_STEEPPARALLAX",
+          "1"
+        ],
+        [
+          "GBUFFER_OPTIMIZATION",
+          "1"
+        ],
+        [
+          "SM_5",
+          "1"
+        ],
+        [
+          "SSLR_ENABLED",
+          "1"
+        ],
+        [
+          "SSFX_FOG",
+          "1"
+        ],
+        [
+          "SSFX_BLOOM",
+          "1"
+        ],
+        [
+          "USE_ACES",
+          "1"
+        ],
+        [
+          "SSFX_INTER_GRASS",
+          "1"
+        ],
+        [
+          "SSFX_RAIN_QUALITY",
+          "2"
+        ]
+      ],
+      "includes": [
+        [
+          "0",
+          "common.h",
+          "r3\\common.h",
+          "34a281bbcf73946e01d2c4deb13410ae3895ab8bb102b5538dbe11decd054c7d"
+        ],
+        [
+          "1",
+          "shared\\common.h",
+          "r3\\shared\\common.h",
+          "cfdab946a0b34cc725a2bccf4f559d9466afe618d72314d123cdc56ba1dba272"
+        ],
+        [
+          "1",
+          "common_defines.h",
+          "r3\\common_defines.h",
+          "19a092ea2427884db0f1bfb00c2d0d6a98745566ba0637ba7d95d1d8976525e8"
+        ],
+        [
+          "1",
+          "common_iostructs.h",
+          "r3\\common_iostructs.h",
+          "5bf201108d8c6268ce45c9e9ceefd86e2fd8676eac66f26a5b2b9eb94a9bf93b"
+        ],
+        [
+          "1",
+          "common_samplers.h",
+          "r3\\common_samplers.h",
+          "523b2e0d432451f0cc15d980d098ee66f47880a7c32b0889cb8a2235c4d3dd32"
+        ],
+        [
+          "1",
+          "common_cbuffers.h",
+          "r3\\common_cbuffers.h",
+          "1406e513c6efd80755971abde0c022bbe1548ce94515169bd932c13709fe9ccf"
+        ],
+        [
+          "1",
+          "common_functions.h",
+          "r3\\common_functions.h",
+          "d3a676722c30b79b2750da555ef3f3e57dea53b360d42a513681d5309d4af7e0"
+        ],
+        [
+          "7",
+          "srgb.h",
+          "r3\\srgb.h",
+          "15276450643f9772ba612db909090643a53c2f99dac220e8786f37a23a51fd8a"
+        ],
+        [
+          "8",
+          "tonemap_srgb.h",
+          "r3\\tonemap_srgb.h",
+          "33a0be7ffbe5612618794a624c679dbc60bef6128096c3cc28dbb41dd6cebebb"
+        ],
+        [
+          "9",
+          "ACES.h",
+          "r3\\ACES.h",
+          "06e0cc00a29864704299cb9870a063f187c2f5957842faaeadafb2004f5eaac2"
+        ],
+        [
+          "10",
+          "ACES_LMT.h",
+          "r3\\ACES_LMT.h",
+          "b024c7ff2705f5ce7d44dbf9932990ec55db320a177babea933a2c851634c5ff"
+        ],
+        [
+          "11",
+          "ACES_Color_Grading.h",
+          "r3\\ACES_Color_Grading.h",
+          "7ff0464204c40d9f8761550b3f4ce57194e1f1c2bbecd0ff11d0c9e2c3aedff2"
+        ],
+        [
+          "12",
+          "ACES_settings.h",
+          "r3\\ACES_settings.h",
+          "15a89fe422d6c6f8ab3eca707069bee65c98157aeb05b216a450ced21024e9cc"
+        ],
+        [
+          "11",
+          "ACES_LMTs\\LMT_Contrast_Reduction.h",
+          "r3\\ACES_LMTs\\LMT_Contrast_Reduction.h",
+          "2fb266bb2a37d586887235c8b5b61121eebd6d8364cbcf565baf6c0d43d73f95"
+        ],
+        [
+          "11",
+          "ACES_LMTs\\LMT_Technicolor.h",
+          "r3\\ACES_LMTs\\LMT_Technicolor.h",
+          "169086770475951ddb9f64caf14b13b05ab63c9d94a7a261c95bb7c86c094398"
+        ],
+        [
+          "11",
+          "ACES_LMTs\\LMT_Bleach_Bypass.h",
+          "r3\\ACES_LMTs\\LMT_Bleach_Bypass.h",
+          "48923e84155c51f0e4638ddce189e2973c0f62c9982ce56a55866cd592eb5358"
+        ],
+        [
+          "11",
+          "ACES_LMTs\\LMT_Blue_Fix.h",
+          "r3\\ACES_LMTs\\LMT_Blue_Fix.h",
+          "216e781525e5042854f5cdddbcd75c1f34f5a31930d54d54dfc858d4ebce72f7"
+        ],
+        [
+          "0",
+          "check_screenspace.h",
+          "r3\\check_screenspace.h",
+          "4a3759da0c4b0204fa70ab48b4f48edeca80b3e898a87b5fceb1aca604a08093"
+        ],
+        [
+          "18",
+          "check_screenspace_ES.h",
+          "r3\\check_screenspace_ES.h",
+          "31fdd9d48693a1c95b951575412fddd2c40f37aa8dd309f3c358732f9f19992e"
+        ],
+        [
+          "18",
+          "check_screenspace_AO.h",
+          "r3\\check_screenspace_AO.h",
+          "ac4f6bbfcd429c0d2224bbb1c8e01febc072d92b606fca8127e7a4d77dea1cc1"
+        ],
+        [
+          "18",
+          "check_screenspace_NVG.h",
+          "r3\\check_screenspace_NVG.h",
+          "c34fae4025d9bbcb58b5c1220a11fbc09cc0eb34c448dcdf13e1e5447a74d80b"
+        ],
+        [
+          "18",
+          "check_screenspace_DEBAND.h",
+          "r3\\check_screenspace_DEBAND.h",
+          "92af2c6aea6ff4ff0d8874649c3f6d54b657b15f4f7bd176360977ec373c29d0"
+        ],
+        [
+          "18",
+          "check_screenspace_FOG.h",
+          "r3\\check_screenspace_FOG.h",
+          "b4d3ee5b77901af8093c8a06f4fefb8cdc70f75feecd5520ad65ff2bd3a1a6af"
+        ],
+        [
+          "18",
+          "check_screenspace_IL.h",
+          "r3\\check_screenspace_IL.h",
+          "6b3bdb82e62c4363123d11120d7265c4c3e2c4a9040d14b83351b877f502b6ff"
+        ],
+        [
+          "18",
+          "check_screenspace_FLORA.h",
+          "r3\\check_screenspace_FLORA.h",
+          "916891bdaf97750ad5b7e58034593ed3de830b94244459a28fc1fa7d5e9c406f"
+        ],
+        [
+          "18",
+          "check_screenspace_INTER_GRASS.h",
+          "r3\\check_screenspace_INTER_GRASS.h",
+          "d85ec28a33c493e0505acc3b38ebb650b182607874d60cf11e88c1f5813ae0a0"
+        ],
+        [
+          "18",
+          "check_screenspace_NEWGLOSS.h",
+          "r3\\check_screenspace_NEWGLOSS.h",
+          "01d840ba8e7ccb0b2ef92265a59c28c4f2322ff8a4d365d316ff6955047d6256"
+        ],
+        [
+          "18",
+          "check_screenspace_WIND.h",
+          "r3\\check_screenspace_WIND.h",
+          "f6077f63b36e2777927595014660153d3e7c018ceda4488057eae2d84e0d3cee"
+        ],
+        [
+          "18",
+          "check_screenspace_SHADOWS.h",
+          "r3\\check_screenspace_SHADOWS.h",
+          "3fcb19394a833de5ac44b715c67409fe396c7257b2ad9c97293fb6b8ab0fd9ce"
+        ],
+        [
+          "18",
+          "check_screenspace_SSS.h",
+          "r3\\check_screenspace_SSS.h",
+          "e60680bf74485a46b8da2040d4251fb7916e74e30cf30cf9255962028eb97e41"
+        ],
+        [
+          "18",
+          "check_screenspace_LUT.h",
+          "r3\\check_screenspace_LUT.h",
+          "c697f0fbf508646164068ad8bc0fbf93426593792eb5b524dc3e8ed26809210f"
+        ],
+        [
+          "18",
+          "check_screenspace_BLOOM.h",
+          "r3\\check_screenspace_BLOOM.h",
+          "a8dca0e6dfd49b2d6a40d505663f612058a384ef9165a4f2549d1cb1b19e9496"
+        ],
+        [
+          "18",
+          "check_screenspace_PUDDLES.h",
+          "r3\\check_screenspace_PUDDLES.h",
+          "9b938adecbca506a3b7c8c16001c3e4a184607c2ad726ee9b2115a281d55cb3b"
+        ],
+        [
+          "0",
+          "night_vision.h",
+          "r3\\night_vision.h",
+          "b7604851cbeafcb49a8318e90bbb9dbfbdad8a410fe2c732f7d97d9130bb3e69"
+        ],
+        [
+          "34",
+          "common.h",
+          "r3\\common.h",
+          "34a281bbcf73946e01d2c4deb13410ae3895ab8bb102b5538dbe11decd054c7d"
+        ],
+        [
+          "0",
+          "screenspace_fog.h",
+          "r3\\screenspace_fog.h",
+          "d10889f3aba70dc3e5d0f67d73698093bdbcafbb8c817322cc6f35951ec52fc1"
+        ],
+        [
+          "36",
+          "settings_screenspace_FOG.h",
+          "r3\\settings_screenspace_FOG.h",
+          "e17944be9d3bb42dbcd484ba8ae0610dc896796d6082e9f3f244dc88a1cd376b"
+        ],
+        [
+          "0",
+          "lmodel.h",
+          "r3\\lmodel.h",
+          "e3bc44e3942ca8fcb8c885e662c7bb4e622211ecd3ddf84677d9f70248175fa6"
+        ],
+        [
+          "38",
+          "common.h",
+          "r3\\common.h",
+          "34a281bbcf73946e01d2c4deb13410ae3895ab8bb102b5538dbe11decd054c7d"
+        ],
+        [
+          "38",
+          "common_brdf.h",
+          "r3\\common_brdf.h",
+          "f4f72fcd852e0308714bf10f68c654b6b208fcedfe7d2688b86f72b54acb6efd"
+        ],
+        [
+          "40",
+          "settings_screenspace_FLORA.h",
+          "r3\\settings_screenspace_FLORA.h",
+          "d7e2d3eef4936daa8c6b16705f11b7f424279df85a534d10681c43a5efce003b"
+        ],
+        [
+          "38",
+          "pbr_brdf.h",
+          "r3\\pbr_brdf.h",
+          "21bd569ade569209289595001a45c0fe4de048532a91d4e96b5e28a1c0547e7c"
+        ],
+        [
+          "42",
+          "pbr_settings.h",
+          "r3\\pbr_settings.h",
+          "ff8e501f827692f703e34ec599cd19a34cbb55e4fbebfa8c2dd2a685050a6273"
+        ],
+        [
+          "42",
+          "pbr_brdf_blinn.h",
+          "r3\\pbr_brdf_blinn.h",
+          "dc3333ad9aa8b66b230d7768e26541015624da6cdd872ffb0085fc0534791e19"
+        ],
+        [
+          "42",
+          "pbr_brdf_ggx.h",
+          "r3\\pbr_brdf_ggx.h",
+          "e3c8e52202da99e2b1a4b1da0a72ee68fb3ed3c2d31b7e5a82cdf923428e2ce2"
+        ],
+        [
+          "0",
+          "hmodel.h",
+          "r3\\hmodel.h",
+          "05661c79b8ef72facbc00ecae161f112418de2ca2ed209617275a5eb2ef06601"
+        ],
+        [
+          "46",
+          "pbr_cubemap_check.h",
+          "r3\\pbr_cubemap_check.h",
+          "fc7a9b35ad9455c4e5a1a3e713cbe7e14d3348058d8bcbc6838f1aebcf5bd7b5"
+        ]
+      ],
+      "preprocessed": "b35a7b01047afb2655ff619b69f855bdfd94800a0a1c79d8d420ca56245ec2d9",
+      "dxbc": "9b18b1b58252d4b182b4c73f6d95512863ec79de43b2f74d45d1e8ad7e10b399"
+    }
+  ],
+  "modules": {
+    "vs": {
+      "sha256": "fc56e9eb2feb902b5cc86afee3c81b94c8351b12849658feb53d052f3e5dbc14",
+      "slots": {}
+    },
+    "ps": {
+      "sha256": "16664f62067b62bf730a51ed8716965593198e6216ee25de99a07f3af48af0a7",
+      "slots": {
+        "dynamic_transforms": [
+          0,
+          1,
+          16
+        ],
+        "static_globals": [
+          0,
+          2,
+          18
+        ],
+        "dynamic_light": [
+          0,
+          3,
+          19
+        ],
+        "$Globals": [
+          0,
+          0,
+          20
+        ],
+        "s_position": [
+          2,
+          0,
+          49
+        ],
+        "s_diffuse": [
+          2,
+          1,
+          52
+        ],
+        "s_accumulator": [
+          2,
+          2,
+          53
+        ],
+        "env_s0": [
+          2,
+          3,
+          60
+        ],
+        "env_s1": [
+          2,
+          4,
+          61
+        ],
+        "smp_nofilter": [
+          3,
+          0,
+          64
+        ],
+        "smp_base": [
+          3,
+          1,
+          67
+        ]
+      }
+    }
+  },
+  "cold": {
+    "issue": {
+      "archive_sha256": "cc20e891fba52362197d660aa51aa1e2f59459ef5c8ad07485c17b1238f78ddf",
+      "frame": 863,
+      "view": 1,
+      "ordinal": 4294967295,
+      "capture": "light"
+    },
+    "hashes": [
+      "vs 604 06b5fa848bdcf510226d06c4fc806c507301587972b3b0f2ece7d6bc5effbe99",
+      "ps 11732 9b18b1b58252d4b182b4c73f6d95512863ec79de43b2f74d45d1e8ad7e10b399",
+      "rt0-before/10/2560x1440 29491200 5b1e8cbae66e0f5b74f02349cbf4c89b0e110ddd3735d4fdf2f0fef7c414638a",
+      "rt0-after/10/2560x1440 29491200 48d1b07ca1d64150938eafe411477b345de73b87f7d242fa6803adb415764d82",
+      "depth-before/44/2560x1440 14745600 529c65e780d3147a642de1345cb2ea24e861c21c2886506a4d552855e19d885b",
+      "depth-after/44/2560x1440 14745600 529c65e780d3147a642de1345cb2ea24e861c21c2886506a4d552855e19d885b"
+    ],
+    "log": "1a3e8d367186cea0a68ab6d93a7574502b86d030897b114b1b531dae15b1bb4a",
+    "proof": "d7341e2290011e7fed5cb53b8db2543526e61494d97c042316f544aa4743acc7"
+  },
+  "warm": {
+    "issue": {
+      "archive_sha256": "dcf73d38f14266074fc9c945341355462b9cf7666a9e238b211ae81a6b01d91e",
+      "frame": 831,
+      "view": 1,
+      "ordinal": 4294967295,
+      "capture": "light"
+    },
+    "hashes": [
+      "vs 604 06b5fa848bdcf510226d06c4fc806c507301587972b3b0f2ece7d6bc5effbe99",
+      "ps 11732 9b18b1b58252d4b182b4c73f6d95512863ec79de43b2f74d45d1e8ad7e10b399",
+      "rt0-before/10/2560x1440 29491200 21b785e06736384d091a77a5785d7d2abf38fd154b7cdd97c3a51a8925c1aa0a",
+      "rt0-after/10/2560x1440 29491200 9fa7f515bf93ad0818e8bf78cec4a6af6bec850292ab673c51d990c32f7beacd",
+      "depth-before/44/2560x1440 14745600 8861040966872c2ce1172a6cb8222cf468151810f69a71649718180cd85c0d40",
+      "depth-after/44/2560x1440 14745600 8861040966872c2ce1172a6cb8222cf468151810f69a71649718180cd85c0d40"
+    ],
+    "log": "1a5fcb460333fbca36bcd3a12275a70723733f02cc3f4726e1bcc35165ef232c",
+    "proof": "b25c318c4b708d8b9a0c946ea93d9aa6e72cd11570d9830542ee75a9107b752f"
+  }
+}

@@ -44,7 +44,8 @@ void transition(CommandBuffer cmd, Target &t, ImageAspectFlags aspect,
   b.newLayout = next;
   b.image = *t.image;
   b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-  b.subresourceRange = {aspect, 0, VK_REMAINING_MIP_LEVELS, 0, 1};
+  b.subresourceRange = {aspect, 0, VK_REMAINING_MIP_LEVELS, 0,
+                        VK_REMAINING_ARRAY_LAYERS};
   b.srcAccessMask = b.dstAccessMask =
       AccessFlagBits::eMemoryRead | AccessFlagBits::eMemoryWrite;
   cmd.pipelineBarrier(PipelineStageFlagBits::eAllCommands,
@@ -53,8 +54,8 @@ void transition(CommandBuffer cmd, Target &t, ImageAspectFlags aspect,
   t.layout = next;
 }
 BufferImageCopy region(ImageAspectFlags aspect, uint32_t mip, uint32_t w,
-                       uint32_t h) {
-  return {0, 0, 0, {aspect, mip, 0, 1}, {0, 0, 0}, {w, h, 1}};
+                       uint32_t h, uint32_t layer = 0) {
+  return {0, 0, 0, {aspect, mip, layer, 1}, {0, 0, 0}, {w, h, 1}};
 }
 using Bytes = frozen::Bytes;
 
@@ -67,7 +68,12 @@ Target uploadImage(Device d, CommandBuffer cmd, Allocate &allocate,
   auto &x = t.desc;
   bool ds = fmt == DXGI_FORMAT_D24_UNORM_S8_UINT;
   auto aspect = ds ? packed : ImageAspectFlags(color);
-  require(x.MipLevels == t.data.size() && x.MipLevels > 0 && x.ArraySize == 1 &&
+  // A cube is six square 2D layers, subresource order layer * mips + mip
+  // (D3D11), sampled only.
+  const bool cube = x.ArraySize == 6 && sampled && x.Width == x.Height &&
+                    (x.MiscFlags & D3D11_RESOURCE_MISC_TEXTURECUBE);
+  require(x.MipLevels > 0 && x.ArraySize > 0 && (x.ArraySize == 1 || cube) &&
+              t.data.size() == size_t(x.MipLevels) * x.ArraySize &&
               x.SampleDesc.Count == 1 &&
               (ds ? x.Format == DXGI_FORMAT_R24G8_TYPELESS : x.Format == fmt),
           "texture shape or format");
@@ -82,12 +88,13 @@ Target uploadImage(Device d, CommandBuffer cmd, Allocate &allocate,
   if (reusable)
     usage |= ImageUsageFlagBits::eSampled;
   auto f = formatOf(fmt);
-  out.image = d.createImageUnique({{},
+  out.image = d.createImageUnique({cube ? ImageCreateFlags(ImageCreateFlagBits::eCubeCompatible)
+                                        : ImageCreateFlags{},
                                    ImageType::e2D,
                                    f,
                                    {x.Width, x.Height, 1},
                                    x.MipLevels,
-                                   1,
+                                   x.ArraySize,
                                    SampleCountFlagBits::e1,
                                    ImageTiling::eOptimal,
                                    usage | ImageUsageFlagBits::eTransferDst});
@@ -96,12 +103,16 @@ Target uploadImage(Device d, CommandBuffer cmd, Allocate &allocate,
   d.bindImageMemory(*out.image, *out.memory, 0);
   out.view = d.createImageViewUnique({{},
                                       *out.image,
-                                      ImageViewType::e2D,
+                                      cube ? ImageViewType::eCube
+                                           : ImageViewType::e2D,
                                       f,
                                       {},
-                                      {aspect, 0, x.MipLevels, 0, 1}});
+                                      {aspect, 0, x.MipLevels, 0,
+                                       x.ArraySize}});
   transition(cmd, out, aspect, transfer);
+  for (unsigned layer = 0; layer < x.ArraySize; ++layer)
   for (unsigned i = 0; i < x.MipLevels; ++i) {
+    const auto &data = t.data[size_t(layer) * x.MipLevels + i];
     auto width = std::max(1u, x.Width >> i),
          height = std::max(1u, x.Height >> i);
     bool bc = fmt == DXGI_FORMAT_BC1_UNORM || fmt == DXGI_FORMAT_BC3_UNORM;
@@ -109,20 +120,20 @@ Target uploadImage(Device d, CommandBuffer cmd, Allocate &allocate,
                             (fmt == DXGI_FORMAT_BC1_UNORM ? 8 : 16)
                       : size_t(width) * height *
                             (fmt == DXGI_FORMAT_R16G16B16A16_FLOAT ? 8 : 4);
-    require(t.data[i].size() == bytes, "mip size");
+    require(data.size() == bytes, "mip size");
     auto copy = [&](const Bytes &b, ImageAspectFlags plane) {
       cmd.copyBufferToImage(upload(b, BufferUsageFlagBits::eTransferSrc),
                             *out.image, transfer,
-                            region(plane, i, width, height));
+                            region(plane, i, width, height, layer));
     };
     if (ds) {
       for (bool s : {false, true}) {
         Bytes plane(pixels * (s ? 1 : 4));
-        frozen::splitDepthStencilRow(t.data[i].data(), plane.data(), pixels, s);
+        frozen::splitDepthStencilRow(data.data(), plane.data(), pixels, s);
         copy(plane, s ? stencil : depth);
       }
     } else
-      copy(t.data[i], color);
+      copy(data, color);
   }
   transition(cmd, out, aspect,
              sampled ? readOnly

@@ -6,6 +6,10 @@
 
 [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md#task-outcomes-through-1ed11743a) · [Independent reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md)
 
+## Phase 3 comparison boundary · 21 of 32 milestones
+
+[All eight moving terrain captures matched](renderer/vulkan/PHASE_3.md). Linked lens and combine remain divergent. Independent temporal and final output are absent. Keep 3.2 and 3.3 open. Seek external review and continue capacity and lifecycle experiments.
+
 ## Phase 4.3 material isolation · 21 of 32 milestones
 
 [Indexed material fixture](renderer/vulkan/MATERIALS.md) passed 128 batches in each mode and five adversarial controls. Scope stays synthetic. Next compare density under a fixed budget and finish the moving diagnostics.

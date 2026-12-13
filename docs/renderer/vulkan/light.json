@@ -1,0 +1,284 @@
+{
+  "cold": {
+    "a": "ref",
+    "b": "vk",
+    "changed": {
+      "ref": 3509748,
+      "vk": 3509748
+    },
+    "coverage": {
+      "a_only": 0,
+      "b_only": 0,
+      "first_a_only": null,
+      "first_b_only": null
+    },
+    "mismatched_pixels": 1235,
+    "mismatched_bytes": 1240,
+    "channels": [
+      {
+        "channel": "R",
+        "mismatched_pixels": 386,
+        "mismatched_bytes": 388,
+        "max_abs": 0.000244140625,
+        "max_abs_at": [
+          575,
+          271
+        ],
+        "max_abs_values": [
+          0.259033203125,
+          0.2587890625
+        ],
+        "max_ulp": 1,
+        "max_ulp_at": [
+          1853,
+          0
+        ],
+        "max_ulp_values": [
+          0.080810546875,
+          0.08074951171875
+        ]
+      },
+      {
+        "channel": "G",
+        "mismatched_pixels": 418,
+        "mismatched_bytes": 419,
+        "max_abs": 0.000244140625,
+        "max_abs_at": [
+          125,
+          119
+        ],
+        "max_abs_values": [
+          0.3125,
+          0.312744140625
+        ],
+        "max_ulp": 1,
+        "max_ulp_at": [
+          913,
+          6
+        ],
+        "max_ulp_values": [
+          0.062225341796875,
+          0.06219482421875
+        ]
+      },
+      {
+        "channel": "B",
+        "mismatched_pixels": 417,
+        "mismatched_bytes": 419,
+        "max_abs": 0.000244140625,
+        "max_abs_at": [
+          2334,
+          426
+        ],
+        "max_abs_values": [
+          0.2509765625,
+          0.250732421875
+        ],
+        "max_ulp": 1,
+        "max_ulp_at": [
+          331,
+          29
+        ],
+        "max_ulp_values": [
+          0.0616455078125,
+          0.061676025390625
+        ]
+      },
+      {
+        "channel": "A",
+        "mismatched_pixels": 14,
+        "mismatched_bytes": 14,
+        "max_abs": 3.0517578125e-05,
+        "max_abs_at": [
+          492,
+          343
+        ],
+        "max_abs_values": [
+          0.04766845703125,
+          0.047637939453125
+        ],
+        "max_ulp": 1,
+        "max_ulp_at": [
+          2519,
+          8
+        ],
+        "max_ulp_values": [
+          0.0008401870727539062,
+          0.0008397102355957031
+        ]
+      }
+    ],
+    "images": {
+      "light.initial": "5b1e8cbae66e0f5b74f02349cbf4c89b0e110ddd3735d4fdf2f0fef7c414638a",
+      "light.ref": "48d1b07ca1d64150938eafe411477b345de73b87f7d242fa6803adb415764d82",
+      "light.vk": "ffa788b1fcef08b5a2833f3c9761770085021d31d1070feab1b2d4217c7f3da4"
+    },
+    "logs": {
+      "light11-a": {
+        "exe": "f307a6b95911975c23a8ebf0ac21c4811470790543234470156b3e9cff9cdfb5",
+        "log": "9d6ee7706aa37872f47777e8bfcefc98dd5fa2c6a048b96b14d4ebd7fa73474b",
+        "changed": 3509748,
+        "mismatch": 0
+      },
+      "light11-a-skip": {
+        "exe": "f307a6b95911975c23a8ebf0ac21c4811470790543234470156b3e9cff9cdfb5",
+        "log": "c2ea84d5242e9ac3694653805e8fddc8df69f8d56d941ff1051ca7abe5aebc34",
+        "changed": 0,
+        "mismatch": 22900669
+      },
+      "lightvk-a": {
+        "exe": "9ac03ea7b74d20ba325dc4773443f245de7b71c10e1c95bd544ad8b571acff91",
+        "log": "eedc4407bf7b6999d458381c01ec05466440be3e31986a06d21b821d37bffdc7",
+        "changed": 3509748,
+        "mismatch": 1240
+      },
+      "lightvk-a-skip": {
+        "exe": "9ac03ea7b74d20ba325dc4773443f245de7b71c10e1c95bd544ad8b571acff91",
+        "log": "028dde191103c7e874752f50b2b3c6b7c4991fc71002351bcf45fcacff754261",
+        "changed": 0,
+        "mismatch": 22900669
+      }
+    }
+  },
+  "warm": {
+    "a": "ref",
+    "b": "vk",
+    "changed": {
+      "ref": 3514401,
+      "vk": 3514401
+    },
+    "coverage": {
+      "a_only": 0,
+      "b_only": 0,
+      "first_a_only": null,
+      "first_b_only": null
+    },
+    "mismatched_pixels": 1219,
+    "mismatched_bytes": 1224,
+    "channels": [
+      {
+        "channel": "R",
+        "mismatched_pixels": 379,
+        "mismatched_bytes": 380,
+        "max_abs": 0.000244140625,
+        "max_abs_at": [
+          1409,
+          546
+        ],
+        "max_abs_values": [
+          0.2041015625,
+          0.203857421875
+        ],
+        "max_ulp": 2,
+        "max_ulp_at": [
+          1409,
+          546
+        ],
+        "max_ulp_values": [
+          0.2041015625,
+          0.203857421875
+        ]
+      },
+      {
+        "channel": "G",
+        "mismatched_pixels": 410,
+        "mismatched_bytes": 413,
+        "max_abs": 0.000244140625,
+        "max_abs_at": [
+          3,
+          185
+        ],
+        "max_abs_values": [
+          0.250244140625,
+          0.25
+        ],
+        "max_ulp": 1,
+        "max_ulp_at": [
+          948,
+          0
+        ],
+        "max_ulp_values": [
+          0.09954833984375,
+          0.099609375
+        ]
+      },
+      {
+        "channel": "B",
+        "mismatched_pixels": 422,
+        "mismatched_bytes": 423,
+        "max_abs": 0.000244140625,
+        "max_abs_at": [
+          2337,
+          409
+        ],
+        "max_abs_values": [
+          0.2568359375,
+          0.256591796875
+        ],
+        "max_ulp": 1,
+        "max_ulp_at": [
+          495,
+          5
+        ],
+        "max_ulp_values": [
+          0.04071044921875,
+          0.040740966796875
+        ]
+      },
+      {
+        "channel": "A",
+        "mismatched_pixels": 8,
+        "mismatched_bytes": 8,
+        "max_abs": 7.62939453125e-06,
+        "max_abs_at": [
+          283,
+          489
+        ],
+        "max_abs_values": [
+          0.01094818115234375,
+          0.0109405517578125
+        ],
+        "max_ulp": 2,
+        "max_ulp_at": [
+          2090,
+          275
+        ],
+        "max_ulp_values": [
+          0.003643035888671875,
+          0.00363922119140625
+        ]
+      }
+    ],
+    "images": {
+      "light.initial": "21b785e06736384d091a77a5785d7d2abf38fd154b7cdd97c3a51a8925c1aa0a",
+      "light.ref": "9fa7f515bf93ad0818e8bf78cec4a6af6bec850292ab673c51d990c32f7beacd",
+      "light.vk": "10a224b5c127c8ba76a7922dfef145e2f4114458994bec7528264b55c4fd23db"
+    },
+    "logs": {
+      "light11-a": {
+        "exe": "f307a6b95911975c23a8ebf0ac21c4811470790543234470156b3e9cff9cdfb5",
+        "log": "f25e641d5b4526ac356e22c6d679d66f9b192d5f89c422dcc45ab853e61b7d4e",
+        "changed": 3514401,
+        "mismatch": 0
+      },
+      "light11-a-skip": {
+        "exe": "f307a6b95911975c23a8ebf0ac21c4811470790543234470156b3e9cff9cdfb5",
+        "log": "b7dab5870f41960356ac2cc87e875f1f62d0068daa4c58c1de543eafe9b24fbc",
+        "changed": 0,
+        "mismatch": 22931747
+      },
+      "lightvk-a": {
+        "exe": "9ac03ea7b74d20ba325dc4773443f245de7b71c10e1c95bd544ad8b571acff91",
+        "log": "5826a70a0117abf6a08352e46d16d72881e6226007e9af16c1899329f01a3aba",
+        "changed": 3514401,
+        "mismatch": 1224
+      },
+      "lightvk-a-skip": {
+        "exe": "9ac03ea7b74d20ba325dc4773443f245de7b71c10e1c95bd544ad8b571acff91",
+        "log": "d806d2185af25116d2a97e74f770c07382d0e89649a687a08712959ce3fa9649",
+        "changed": 0,
+        "mismatch": 22931747
+      }
+    }
+  }
+}

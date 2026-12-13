@@ -147,9 +147,9 @@ def verify(directory, expect_vs=None, expect_ps=None, digest=DIGEST, require_dig
     require(offset in OFFSETS, "unsupported offset")
     require(isinstance(run["lens_trace"], bool), "bad lens_trace")
     require(run["arguments"] == expected_arguments(offset, run["lens_trace"]), "unexpected arguments")
-    require((run["imr_sha256"], run["profile_sha256"], run["save_sha256"]) ==
+    require(tuple(run[k].lower() for k in ("imr_sha256", "profile_sha256", "save_sha256")) ==
             (IMR_SHA256, PROFILE_SHA256, SAVE_SHA256), "unexpected replay inputs")
-    require(run["expect_vs"] == expect_vs and run["expect_ps"] == expect_ps,
+    require((run["expect_vs"] or None) == expect_vs and (run["expect_ps"] or None) == expect_ps,
             "expected hashes differ from launch")
     names = {"run.json", "game.log"}
     for suffix in SUFFIXES:

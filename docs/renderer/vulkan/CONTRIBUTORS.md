@@ -101,3 +101,7 @@ Claude Sonnet 5.5 prepared the DX12 visibility imports and five CPU cases, the m
 ### GPU visibility
 
 Claude Sonnet 5.5 built the compute, compaction, box raster and CPU tests. All five CPU controls passed. GPT-6.3 Astra added the direct baseline and counted single draw, fixed premature debug messenger destruction found during testing, ran both locked processes and validated the failures. The CPU build alone missed both the submission distinction and the lifetime bug.
+
+### Phase 3 boundary
+
+Claude Sonnet 5.5 implemented matched lens probes, D3D11 diagnostic output, the moving launcher and the lighting path. GPT-6.3 Astra implemented the Vulkan lens diagnostics, extra grain probes, PiP specialization, validation and ledgers. The lighting code built and ran on its first live trial, exposing small reproducible failures. The moving verifier needed two PowerShell serialization fixes before live verification. All eight moving captures then passed detached replay. These are task outcomes without a controlled model comparison.

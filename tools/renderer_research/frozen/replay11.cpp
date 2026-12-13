@@ -113,6 +113,35 @@ Counts compare(ID3D11Device* d, ID3D11DeviceContext* c, ID3D11Texture2D* source,
     dump.finish();
     return counts;
 }
+// Diagnostic lens probe helpers.
+constexpr size_t kLensBytes=2560ull*1440ull*8ull;
+void require_ps5_dxbc(const std::vector<unsigned char>& b) {
+    auto u32=[&](size_t o){ require(o<=b.size() && b.size()-o>=4,"probe DXBC truncated"); uint32_t v; std::memcpy(&v,b.data()+o,4); return v; };
+    require(b.size()>=32 && std::memcmp(b.data(),"DXBC",4)==0,"probe shader is not a DXBC container");
+    require(u32(24)==b.size(),"probe DXBC size field mismatch");
+    const uint32_t n=u32(28); require(n>0 && n<=64,"probe DXBC chunk count invalid");
+    bool found=false;
+    for(uint32_t i=0;i<n;++i) {
+        const uint32_t off=u32(32+4ull*i); require(off>=32+4ull*n && off<=b.size()-8,"probe DXBC chunk offset invalid");
+        const bool shdr=std::memcmp(b.data()+off,"SHDR",4)==0, shex=std::memcmp(b.data()+off,"SHEX",4)==0;
+        if(!shdr && !shex) continue;
+        require(!found,"probe DXBC has several shader chunks"); found=true;
+        const uint32_t size=u32(off+4); require(size>=4 && size<=b.size()-off-8,"probe DXBC shader chunk size invalid");
+        const uint32_t version=u32(off+8);
+        require((version>>16)==0,"probe shader is not a pixel shader");
+        require(((version>>4)&0xF)==5,"probe pixel shader is not shader model 5");
+    }
+    require(found,"probe DXBC has no shader chunk");
+}
+void write_new(const wchar_t* path, const unsigned char* data, size_t size) {
+    HANDLE h=CreateFileW(path,GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+    require(h!=INVALID_HANDLE_VALUE,"cannot create output (exists or inaccessible)");
+    bool ok=true; size_t done=0;
+    while(ok && done<size) { DWORD w=0; const DWORD n=static_cast<DWORD>(std::min<size_t>(size-done,1u<<24)); ok=WriteFile(h,data+done,n,&w,nullptr) && w==n; done+=w; }
+    ok = ok && done==size && FlushFileBuffers(h);
+    ok = CloseHandle(h) && ok;
+    if(!ok) { DeleteFileW(path); throw std::runtime_error("output write failed"); }
+}
 void debug(ID3D11InfoQueue* q) {
     bool bad=false; for(UINT64 i=0;i<q->GetNumStoredMessagesAllowedByRetrievalFilter();++i) { SIZE_T n=0; check(q->GetMessage(i,nullptr,&n),"GetMessage size"); std::vector<char> storage(n); auto m=reinterpret_cast<D3D11_MESSAGE*>(storage.data()); check(q->GetMessage(i,m,&n),"GetMessage"); if(m->Severity==D3D11_MESSAGE_SEVERITY_CORRUPTION || m->Severity==D3D11_MESSAGE_SEVERITY_ERROR) { std::cerr << "D3D11 error: " << m->pDescription << '\n'; bad=true; } }
     require(!bad,"D3D11 debug errors");
@@ -201,8 +230,9 @@ int wmain(int argc, wchar_t** argv) {
     const bool linear = argc==4 && std::wstring(argv[2])==L"--diagnostic-linear";
     const bool sampling = argc==5 && std::wstring(argv[2])==L"--diagnostic-sampler";
     const bool mips = argc==5 && std::wstring(argv[2])==L"--diagnostic-mips";
+    const bool lensProbe = argc==5 && std::wstring(argv[2])==L"--lens-probe";
     const bool probe = mips || (argc==5 && std::wstring(argv[2])==L"--diagnostic-ps");
-    for(int i=2;valid && !(linear || probe || sampling) && i<argc;++i) {
+    for(int i=2;valid && !(linear || probe || sampling || lensProbe) && i<argc;++i) {
         std::wstring arg=argv[i];
         if(arg==L"--next") {
             if(++i>=argc || std::wstring(argv[i]).rfind(L"--",0)==0 || paths.size()>=8) valid=false;
@@ -224,8 +254,8 @@ int wmain(int argc, wchar_t** argv) {
         else valid=false;
     }
     if((sourcePath!=nullptr)!=slotSet || (sourcePath && (paths.size()!=1 || history)) || (poison && !sourcePath) || (linkedColour && !sourcePath)) valid=false;
-    if(!valid) { std::wcerr << L"usage: replay11 <file> [--next <file> ...] [--skip-draw | --current-as-history] | replay11 <lens> --source <file> --slot <N> [--poison-source | --skip-draw] [--linked-colour]\n"; return 2; }
-    ComPtr<ID3D11InfoQueue> queue; int result=1;
+    if(!valid) { std::wcerr << L"usage: replay11 <lens draw.bin> --lens-probe <ps.dxbc|original> <fresh.raw> | replay11 <file> [--next <file> ...] [--skip-draw | --current-as-history] | replay11 <lens> --source <file> --slot <N> [--poison-source | --skip-draw] [--linked-colour]\n"; return 2; }
+    ComPtr<ID3D11InfoQueue> queue; int result=1; std::wstring rawWritten;
     try {
         std::vector<frozen::Draw> draws; for(auto path:paths) draws.push_back(frozen::read(path));
         validate_sequence(draws);
@@ -259,7 +289,37 @@ int wmain(int argc, wchar_t** argv) {
         check(D3D11CreateDevice(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,D3D11_CREATE_DEVICE_DEBUG,nullptr,0,D3D11_SDK_VERSION,&device,nullptr,&context),"D3D11CreateDevice");
         check(device.As(&queue),"ID3D11InfoQueue required");
         Outputs outputs;
-        if (linear || probe || sampling) {
+        if (lensProbe) {
+            // Diagnostic only: archived lens draw + archived PS t5 (no producer), blend off, raw RGBA16F dump.
+            // Initial target contents and all other state are kept; parity against the reference is not checked.
+            auto& draw=draws[0];
+            require(draw.view==1 && draw.ordinal==UINT_MAX-1,"not an archived lens draw (view 1, lens ordinal)");
+            require(!draw.gs.code.empty(),"lens geometry shader required");
+            require(draw.targets.size()==1,"lens probe requires one render target");
+            const auto& tg=draw.targets[0]; validate(tg.before); validate(tg.after);
+            require(same_desc(tg.before.desc,tg.after.desc),"lens target descriptor changed");
+            require(tg.before.desc.Format==DXGI_FORMAT_R16G16B16A16_FLOAT && tg.before.desc.Width==2560 && tg.before.desc.Height==1440 && tg.before.desc.MipLevels==1 && tg.before.desc.ArraySize==1,"lens probe requires 2560x1440 RGBA16F");
+            int t5=0; for(const auto& r:draw.ps.resources) if(r.slot==5) ++t5;
+            require(t5==1,"lens PS t5 missing or duplicated");
+            require(GetFileAttributesW(argv[4])==INVALID_FILE_ATTRIBUTES,"output already exists");
+            if(std::wstring(argv[3])!=L"original") {
+                std::ifstream file(std::filesystem::path(argv[3]),std::ios::binary | std::ios::ate);
+                require(!!file,"probe shader open");
+                const auto n=file.tellg(); require(n>0 && n<=1048576,"invalid probe shader size");
+                std::vector<unsigned char> code(static_cast<size_t>(n)); file.seekg(0);
+                require(!!file.read(reinterpret_cast<char*>(code.data()),n),"probe shader read");
+                require_ps5_dxbc(code);
+                draw.ps.code=std::move(code);
+            }
+            for(auto& rt:draw.blend.RenderTarget) rt.BlendEnable=FALSE;
+            auto output=draw;
+            run(draw,false,device.Get(),context.Get(),outputs,true,false,UINT_MAX,nullptr,false,&output);
+            debug(queue.Get());
+            const auto& raw=output.targets[0].after.data.at(0);
+            require(raw.size()==kLensBytes,"captured lens size mismatch");
+            write_new(argv[4],raw.data(),raw.size()); rawWritten=argv[4];
+            std::cout << "Lens probe raw " << raw.size() << " bytes, diagnostic only, no parity claim" << std::endl;
+        } else if (linear || probe || sampling) {
             auto& draw=draws[0];
             if (probe) {
                 if (mips) {
@@ -319,5 +379,6 @@ int wmain(int argc, wchar_t** argv) {
         result=0;
     } catch(const std::exception& e) { std::cerr << "replay failed: " << e.what() << '\n'; }
     if(queue) try { debug(queue.Get()); } catch(const std::exception& e) { std::cerr << e.what() << '\n'; result=1; }
+    if(result!=0 && !rawWritten.empty()) DeleteFileW(rawWritten.c_str());
     return result;
 }

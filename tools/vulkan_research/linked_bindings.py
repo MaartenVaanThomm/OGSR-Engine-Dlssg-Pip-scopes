@@ -16,11 +16,11 @@ def bindings(archive, role, directory=OUT.parent / 'translation-linked'):
         header = re.fullmatch(r'(VS|GS|PS) (\S+) type=(\d+) slot=(\d+) count=1 dimension=(\d+)', line)
         if header:
             stage, name, kind, slot, dimension = header.groups()
-            require((kind, dimension) in [('0', '0'), ('2', '4'), ('3', '0')], line)
+            require((kind, dimension) in [('0', '0'), ('2', '4'), ('2', '9'), ('3', '0')], line)
             key = (stage.lower(), name, int(kind))
             require(key not in dx, line)
             members = {}
-            dx[key] = (int(slot), members)
+            dx[key] = (int(slot), members, dimension)
         elif line != 'Reflection validation passed':
             var = re.fullmatch(r'  (\S+) offset=(\d+) size=(\d+)', line)
             require(var and key[2] == 0, line)
@@ -44,14 +44,14 @@ def bindings(archive, role, directory=OUT.parent / 'translation-linked'):
         for group, kind in [('ubos', 0), ('separate_images', 2), ('separate_samplers', 3)]:
             for item in module.get(group, []):
                 name = item['name'].removeprefix('type.')
-                slot, members = dx.pop((stage, name, kind))
+                slot, members, dimension = dx.pop((stage, name, kind))
                 require(item['set'] == 0 and item['binding'] not in used and 'array' not in item, name)
                 used.add(item['binding'])
                 if kind == 0:
                     offsets = {m['name']:m['offset'] for m in module['types'][item['type']]['members']}
                     require(offsets == members, f'{role}/{stage}/{name} offsets {offsets} vs {members}')
                 else:
-                    require(item['type'] == ('texture2D' if kind == 2 else 'sampler'), name)
+                    require(item['type'] == {'0':'sampler','4':'texture2D','9':'textureCube'}[dimension], name)
                 slots[name] = [kind, slot, item['binding']]
         result[stage] = dict(sha256=sha(binary.read_bytes()), slots=slots)
     require(not dx, f'untranslated {dx}')

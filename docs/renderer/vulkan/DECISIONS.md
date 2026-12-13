@@ -81,3 +81,7 @@ Use up to three Claude workers for independent tasks while capacity permits. Use
 ## VK-018 · Match the Vulkan adapter by LUID
 
 GPT-6.3 Astra found repeated DXGI adapter descriptions during the first stress run. Require a valid Vulkan LUID, sample one matching DXGI adapter and fail if its usage cannot be read. Keep the aggregate run only as a control. Compare the same DX12 archive for correctness. Different draw sequences preclude a timing ranking.
+
+## VK-019 · Preserve strict failures at the Phase 3 boundary
+
+Carry the verified terrain and depth paths into further experiments. Keep lens and lighting results failed even where only one binary16 step differs. Reopening requires reproducible arithmetic or an independently justified comparison policy frozen before a new holdout. The private moving replay exposes shared prior projection and cannot certify independent history. Proceed with orthogonal capacity and integration work under these limitations.
