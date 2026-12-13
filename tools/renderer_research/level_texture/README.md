@@ -47,6 +47,7 @@ python level_texture.py --level-dir DIR --log native.log --other-log r4.log --ou
 python level_texture.py --level-dir DIR --log native.log        # single, mode inferred
 python level_texture.py --level-dir DIR --log r4.log            # single r4
 python level_texture.py --level-dir DIR --log native.log --surface --shaders-ltx shaders.ltx   # M2 surface mode
+python level_texture.py --level-dir DIR --log native.log --foliage --shaders-ltx shaders.ltx   # M3 foliage (implies --surface)
 ```
 
 With `--other-log` the pair must be native then r4 and must match on every field except
@@ -83,8 +84,12 @@ is verified against the independently resolved model:
 - kind: `default` / `def_shaders\def_vertex` = 1 (Base), `levels\l01_escape_*` = 2
   (Terrain), `def_shaders\def_aref_noblend` / `flora\leaf_wave` = 3 (Cutout), else 0
   (Diagnostic);
-- slots: `base` is the first chunk-2 texture; terrain `mask` is `<base>_mask` and
-  `r/g/b/a` come from config `r2_r/g/b/a`; nonterrain fills the unused slots with `base`;
+- slots: the six slots are canonical decimal image ids — indices into the dense
+  texture name list derived from chunk 2 plus the terrain extras (names, noncanonical
+  numbers such as leading zeros, and out-of-range ids all fail closed); `base` is the
+  id of the first chunk-2 texture; terrain `mask` is the id of `<base>_mask` and
+  `r/g/b/a` the ids of the config `r2_r/g/b/a` textures; nonterrain fills the unused
+  slots with the `base` id;
 - `scale`: exactly `1` for nonterrain; terrain must be positive finite and agree across
   all binds sharing the same base;
 - `alphaRef`: the config `alpha_ref` first number divided by 255 as float32 (printed with
@@ -92,6 +97,19 @@ is verified against the independently resolved model:
 
 In pair mode the `LEVELMAT` rows must additionally be identical between the native and
 r4 logs. Any duplicate, out-of-order, malformed or missing row fails closed.
+
+## Foliage mode (opt-in, N4 M3)
+
+Author: mistral-large-4-0
+
+`--foliage` implies `--surface` and therefore still requires `--shaders-ltx FILE`
+(`--foliage` alone without the config is a usage error, as is `--shaders-ltx` without
+either flag). On top of the unchanged surface gates it applies the two extra Base
+mappings from the frozen contract B: `flora\trunk_wave` and
+`def_shaders\def_objects_lod` resolve as Base (kind 1, `alpha_blend=false`, alphaRef 0,
+scale exactly 1) only in foliage mode, while `flora\leaf_wave` stays Cutout with its
+0.5 default alphaRef. Without `--foliage` those two families remain Diagnostic (kind
+0) and no other gate changes. The JSON report carries a `foliage` boolean.
 
 Tests (synthetic data only, no private level content is copied or named):
 
