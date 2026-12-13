@@ -89,7 +89,7 @@ inline constexpr Glyph glyphs[] = {
     {'.', {0x0, 0x0, 0x0, 0x0, 0x6, 0x0}}, {'/', {0x1, 0x2, 0x4, 0x4, 0x8, 0x0}},
 };
 
-const Glyph* findGlyph(char symbol)
+inline const Glyph* findGlyph(char symbol)
 {
     for (const Glyph& glyph : glyphs)
         if (glyph.symbol == symbol) return &glyph;
