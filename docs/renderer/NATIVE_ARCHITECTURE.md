@@ -90,3 +90,24 @@ git log --follow --format="%h %s | %(trailers:key=AI-Model,valueonly)" -- ogsr_e
 | 1 | Copilot MAI Code 2, Medium | Persistent level upload, readback and retirement `dc24a4365`, `b344967b0`. |
 | 1 | Mistral Large 4, Low | Independent Python source decoder and checker `fbd76ca1e`. |
 | 1 | Z.ai GLM 5.3 Flash, High | Catalog invariants, failed append rollback and CPU tests `338dfbf2c`. |
+
+### D06 · Carry per-view draws by value
+
+The [N2 diagnostic contract](N2_GEOMETRY.md#opaque-diagnostic-contract) deliberately picks one material family from the real static graph. An independent binary decoder can validate every selected range. A prebuilt scene or hardcoded camera would skip the loader and live traversal that this milestone is meant to test.
+
+`level_view.h` owns the portable draw description, matrix convention, selection predicates and exclusion counters. The R4 adapter converts a backend topology to a triangle-list predicate and joins each submitted record to the catalog using the live registry. Addresses serve only as temporary lookup keys inside the adapter. The published record carries level IDs and the original ordinal. The view owns its matrix, list and diagnostic directory. No queued view borrows the engine's graph storage.
+
+The adapter runs immediately after the priority-zero static graph closes. PiP comes first. The main view must belong to the same device frame. Each copy happens before the next view can change the camera. The N0 log and the source files supply independent checks on the two captures. This one-shot capture hook is suitable for diagnostics. A continuous N3 producer must decouple selection from the stationary capture window, separate diagnostic I/O from scene data and retain synchronization with worker traversal.
+
+### D07 · Separate API recording and compare outputs
+
+R4 uses a separate deferred D3D11 context with the original level buffers. Executing its command list with state restoration enabled preserves immediate-context bindings and keeps the engine state cache coherent. Staging readback is synchronous on this control path.
+
+D3D12 queues copies of both views and records them on the existing N1 native list. It looks up persistent buffers by kind, set and index, checks the byte spans, binds the original stride and a 16-bit index view and allocates one 256-byte-aligned constant slice per call. The N1 root signature covers vertex b0. The compiled pixel shader has no resources. A separate cache with one slot keeps the diagnostic PSO independent of N1's proof counters.
+
+The submission fence owns the targets, descriptors, PSO and padded readbacks until completion. Collection at frame start may see earlier work still pending. In that case the next frame leaves the diagnostic alone. A full drain also checks for an incomplete pair. Only a completed pair may write the tightly packed planes and actual call receipts. There is no extra GPU wait in the native frame path. File writes and shader compilation can stall the CPU, so these runs cannot supply performance numbers.
+
+| Milestone | Model and setting | Responsibility |
+| --- | --- | --- |
+| 2 | Gemini 4 Hydrogen, Medium | Portable view records and selection `de21154dc`, `2240685f6`, live R4 capture adapter `a2caa926c` and isolated D3D11 reference `a1856b1ec`. |
+| 2 | Copilot MAI Code 2, Medium | Shared diagnostic shader `859efef53`, D3D12 recording `9f9177199`, retirement `ea74f8815`, reflection `b15f7b585` and optimized clear values `10841c38c`. |

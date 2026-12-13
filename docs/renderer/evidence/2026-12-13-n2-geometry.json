@@ -1,0 +1,199 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-13",
+  "revision": "10841c38cea3a8db566036817b3004ab17f0f428",
+  "exe_sha256": "02718b23afeb63400e1c90850115e72ba9aff042f54ab82bd66014ca5e3681e3",
+  "build": "Release x64 VS 2022",
+  "profile": "cordon-ga-r4-taa-stock-1440-v1",
+  "content_sha256": "7abc9df4097de5913b9ce77086f4e9f0c4226b96d9eb7df14a3490d47dc50b72",
+  "native_world_claimed": false,
+  "runs": [
+    {
+      "tag": "draw12a",
+      "args": "-nodlssg -r5_native -immersion_sim -immersion_reference -r4_ordered -r4_level_inventory -r4_stationary -r4_draw_capture -r4_draw_offset 200 -r4_snapshot -r4_bounds -level_catalog -level_draw_dir <fresh-dir> -immersion_replay immersion_replay\\cordon.imr -start server(test/single/alife/load) client(localhost)",
+      "mode": "native",
+      "exit": 0,
+      "log_sha256": "4f7749125eb394cb76aa489f7026ae94148892597c39bcf8f4fe3590673ff692",
+      "markers": [
+        "R5NATIVE requested=renderer_r5_native",
+        "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=r4 present=unwrap vendor=10de device=2204 size=2560x1440",
+        "R5NATIVE services=load,resources,world,ui,imgui",
+        "R5RESIZE 2560 1440",
+        "R5NATIVE first_present=1",
+        "R5AA taa=2269 other=0",
+        "R5MEM uploads=3 verified=2297 tables=2297 epochs=1",
+        "R5PIPE draws=2297 verified=2297 psos=1 hits=1",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=2297 retired=2297"
+      ],
+      "diagnostics": {
+        "enabled": false,
+        "errors": 0,
+        "warnings": 0
+      },
+      "sampled_modules": [
+        "d3d11.dll",
+        "d3d12.dll",
+        "d3d11on12.dll",
+        "rtsshooks64.dll",
+        "nvspcap64.dll"
+      ],
+      "replay": "cordon",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "route_rows": 1911,
+      "desktop_session_unchanged": true,
+      "catalog": {
+        "mode": "native",
+        "shaders": 549,
+        "visuals": 16513,
+        "normal": 11416,
+        "alternate": 4871,
+        "windows": 450887,
+        "zero_tri_windows": 26,
+        "materials": "043d0e62b9ce34ea",
+        "geometry": "19649977541bcc79",
+        "buffers": {
+          "nv": 22,
+          "ni": 10,
+          "xv": 10,
+          "xi": 8
+        }
+      },
+      "byte_count": 88171692,
+      "gpu_verified_buffers": 50,
+      "ordered_level_matches_n0": true,
+      "order_frame": 647,
+      "measured": {
+        "pip": {
+          "submitted": 161,
+          "indices": 158547,
+          "materials": 109,
+          "unique_visuals": 161,
+          "visible_visuals": 101,
+          "pixels": 1013804,
+          "depth_min": 0.9825602769851685,
+          "vp_max_error": 8.01080750534311e-06,
+          "oracle_pixels": 113,
+          "oracle_visuals": 28,
+          "oracle_max_depth_error": 1.8754872900261788e-06,
+          "hashes": {
+            "pip.color.raw": "a73c6577d218b92036b390a01049baad76c705046a24f2348d5336ae29f30330",
+            "pip.depth.raw": "0ce74144843ffd5db2604836f5e74f7b44eeaa8d4c138e6d764fe9392b674dad",
+            "pip.id.raw": "eb32afdaf2fd12b4f9119ef0d44b4bad23e7e2fd0cf96e9fba71fa9517140f9d",
+            "pip.issued": "4a577082f005efe5135f27da245e9d2ed2d527ad9db098d5aef1e2c01ef43ef6"
+          }
+        },
+        "main": {
+          "submitted": 438,
+          "indices": 293877,
+          "materials": 185,
+          "unique_visuals": 438,
+          "visible_visuals": 166,
+          "pixels": 816050,
+          "depth_min": 0.9815449118614197,
+          "vp_max_error": 8.01080750534311e-06,
+          "oracle_pixels": 94,
+          "oracle_visuals": 25,
+          "oracle_max_depth_error": 2.0205417328167385e-06,
+          "hashes": {
+            "main.color.raw": "eca9df4b978038fceefff3a137db978f0a4e8c458f2e8c0c4214bb4a3987faaf",
+            "main.depth.raw": "7ed5a0e33c7a1155ecad5b284c066d48c72a9030b5941225e8e670e2a7f4b29d",
+            "main.id.raw": "8d95a0fa0e281a26456e27b7f13bc37a55da33219c5f7224637d691cc38099b7",
+            "main.issued": "4803f33f622e708983d0208d9b4bc0429102983e2f4d6554e1345d582b122efc"
+          }
+        }
+      },
+      "view_inputs": [
+        "LEVELDRAW begin pip 647 250 2560 1440 276 161",
+        "LEVELDRAW_FILTER pip total=276 selected=161 reason=63 not_level=0 type=0 set=0 lod=0 pass=0 shader=52",
+        "LEVELDRAW vp pip be54b034 bf00bdbb bf76046d bf75ea36 b72e2e9c 400beb7e be68a7b8 be688eee 3f9f6e91 bdabb553 be2419a6 be24082a 4316c8ac c255cada c329a2c3 c3295d7c",
+        "LEVELDRAW end pip 161",
+        "LEVELDRAW begin main 647 250 2560 1440 1061 438",
+        "LEVELDRAW_FILTER main total=1061 selected=438 reason=397 not_level=0 type=0 set=0 lod=0 pass=0 shader=226",
+        "LEVELDRAW vp main be0dcacc beaba7a2 bf76046d bf75ea36 b6e83e24 3fba8f51 be68a7b8 be688eee 3f54936b bd64f1c1 be2419a6 be24082a 42c90b8f c20e873b c329a2c3 c3295d7c",
+        "LEVELDRAW end main 438"
+      ]
+    }
+  ],
+  "source_sha256": {
+    "level": "37e33ec381f93b3969a56c504d0fe341b5218be2724bd8da6dce5a12afa610fb",
+    "level.geom": "c0f6a837489685c9919ed60b01b744871976ce95559ccc0eb5c20eb2d93cdba1",
+    "level.geomx": "88009dee2f31c60f20b814ee1b13e4c8604456c0f6e01d6d2e41a0635b17697a"
+  },
+  "scope": "N2 milestone 2. One offscreen diagnostic pair. Normal set, MT_NORMAL, pass 0, default/ family. R4 supplies scene traversal and presentation.",
+  "single_check": {
+    "validator": "ff1398961",
+    "actual_log": {
+      "dev_frame": 647,
+      "r4draw_frame": 647,
+      "r4draw_scopes": {
+        "pip_static": 276,
+        "pip_dynamic": 37,
+        "main_static": 1061,
+        "main_dynamic": 132
+      },
+      "levelinv_frame": 647,
+      "levelinv_counts": {
+        "visuals": 16513,
+        "draws_total": 1337,
+        "shaders": 242,
+        "vb_n": 22,
+        "ib_n": 10,
+        "pip_static": 276,
+        "main_static": 1061
+      }
+    },
+    "errors": []
+  },
+  "independent_projection": {
+    "source": "N0 bs, play 250, original Cordon chunks",
+    "grid_origin": [
+      40,
+      40
+    ],
+    "grid_step": 80,
+    "min_triangle_weight": 0.04,
+    "min_depth_gap": 1e-05,
+    "max_abs_depth_error": 1e-05,
+    "view_projection_atol": 2e-06,
+    "view_projection_rtol": 2e-07,
+    "id_mismatches": 0,
+    "depth_failures": 0,
+    "ordered_receipt_mismatches": 0,
+    "material_pixel_mismatches": 0
+  },
+  "private_preflight": {
+    "adapter": "10de:2204",
+    "dimensions": [
+      31,
+      13
+    ],
+    "views": 2,
+    "synthetic_only": true,
+    "debug_layer": true,
+    "earlier_failures": [
+      "incorrect PS reflection expectation, E_INVALIDARG",
+      "four #820 warnings for missing optimized clear values"
+    ],
+    "runs": [
+      {
+        "tag": "preflight1",
+        "stdout_sha256": "58bbe2d288db2288e4e3bdd34b69d0078bcfc350872d6aebbb51ef0d2cfc209e",
+        "exit": 1
+      },
+      {
+        "tag": "preflight2",
+        "stdout_sha256": "085fd3c2d6aa6c44d6c471a112813f4fcea5e17f9fadda29cf8ddb075c79199a",
+        "exit": 1
+      },
+      {
+        "tag": "preflight3",
+        "stdout_sha256": "be0622b8339fcf2326d367dddae8566715fd8d57978391b1a990a720ffc96df6",
+        "exit": 0
+      }
+    ],
+    "final_diagnostic_faults": 0,
+    "final_exact_pixels": 806,
+    "exe_sha256": "2b5317776f0dfd11612242f27e67012e035ea1c6e2ff18bcb96b8715b95a262d"
+  }
+}
