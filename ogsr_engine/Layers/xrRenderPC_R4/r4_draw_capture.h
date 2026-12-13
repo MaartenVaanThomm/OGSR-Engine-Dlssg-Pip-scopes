@@ -29,12 +29,21 @@
 // LEVELINV block follows the R4DRAW block; see r4_level_inventory.h. A DYNINV block
 // with per-submission identity for actual dynamic draws follows that; see
 // r4_dynamic_inventory.h. Not otherwise active.
+// N4 M3 foliage: with exact -level_foliage (requires the M2 -level_surface
+// -level_materials pairing) the -level_live_control observer also watches the
+// static graph's instanced tree draws: indexed captures pending evidence
+// outside every leaf, submitted confirms the draw issued, and treePostRender
+// consumes both right after the actual cmd_list.Render call, immediate
+// context only. Each observed foliage static graph emits one LEVELTREEISSUE
+// row (error row on any failure); see r4_live_issue.h. Other modes untouched.
 // Implementation: OpenAI gpt-6.1-terra (Codex); inventory: Claude Sonnet 5.5;
-// dynamic identity: Muse Spark 1.3.
+// dynamic identity: Muse Spark 1.3; foliage issue observation: GLM 5.3 Flash (Z.ai).
 #include <string>
 #include "../../Include/level_view.h"
 #include "r4_level_inventory.h"
 #include "r4_dynamic_inventory.h"
+struct FloraVertData; // global engine instance payload; first 16 floats observed
+
 namespace r4draw {
 bool selected(unsigned frame);
 bool snapshotEnabled();
@@ -50,9 +59,20 @@ bool boundsEnabled();
 void endLeaf();
 void dynamicLeaf(const r4dyninv::Begin& b); // narrow dynamic bracket; no-op unless capturing with -r4_level_inventory
 void endDynamicLeaf();
+// N4 M3 foliage: consume the instanced indexed()+submitted() evidence for the
+// tree draw FTreeVisual::DoRenderInstanced just issued; immediate context
+// only, no-op in every other mode. Copies the first 16 floats per instance
+// from the same source the draw memcpys (never the mapped upload buffer).
+void treePostRender(unsigned contextId, const void* visual, unsigned type, unsigned shaderId,
+    const level_geometry::GeometryRef& geom, const level_geometry::Selection& sel,
+    const void* vb, const void* ib, unsigned stride, unsigned countV, unsigned baseV,
+    unsigned startI, unsigned pc, const FloraVertData* const* instances, unsigned instanceCount);
+// True only while the foliage issue observer is inside an observed static graph;
+// lets FTreeVisual gate the call-site treeSelection and payload work.
+bool treeIssueActive();
 void submitted();
 bool indexed(const void* vb, const void* ib, const void* layout, unsigned stride, unsigned topology,
-    unsigned baseV, unsigned startI, unsigned indexCount, bool instanced);
+    unsigned baseV, unsigned startI, unsigned indexCount, bool instanced, unsigned instances = 0);
 void attach(unsigned handle);
 bool freezeCandidate(unsigned& frame, unsigned& ordinal, bool& eligible);
 void armSource(unsigned frame);

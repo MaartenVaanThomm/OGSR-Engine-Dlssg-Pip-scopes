@@ -37,6 +37,7 @@ namespace {
 r4live::Observer liveObs;
 bool liveParsed, liveActive, liveConfigBad, liveConfigReported, liveMapBuilt;
 bool liveSurfaceRequested; // valid -level_surface -level_materials pairing
+bool liveFoliageRequested; // valid -level_foliage on top of the surface pairing
 
 class LiveEvidence final : public r4live::Evidence {
     bool normalVbMatches(uint32_t id, const void* ptr) const override {
@@ -55,13 +56,14 @@ void liveConfigure() {
     const auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (!argv) return;
     bool control = false, catalog = false, producer = false;
-    bool surface = false, materials = false;
+    bool surface = false, materials = false, foliage = false;
     for (int i = 1; i < argc; ++i) {
         if (std::wcscmp(argv[i], L"-level_live_control") == 0) control = true;
         else if (std::wcscmp(argv[i], L"-level_catalog") == 0) catalog = true;
         else if (std::wcscmp(argv[i], L"-level_live") == 0) producer = true;
         else if (std::wcscmp(argv[i], L"-level_surface") == 0) surface = true;
         else if (std::wcscmp(argv[i], L"-level_materials") == 0) materials = true;
+        else if (std::wcscmp(argv[i], L"-level_foliage") == 0) foliage = true;
     }
     LocalFree(argv);
     if (!control) return;
@@ -69,7 +71,11 @@ void liveConfigure() {
     // M2 surface mode needs the M1 -level_materials pairing; a bare
     // -level_surface is a misconfiguration, reported like any other.
     if (surface && !materials) { liveConfigBad = true; return; }
+    // N4 M3 foliage extends the M2 pairing; a bare -level_foliage is a
+    // misconfiguration like a bare -level_surface.
+    if (foliage && (!surface || !materials)) { liveConfigBad = true; return; }
     liveSurfaceRequested = surface;
+    liveFoliageRequested = foliage;
     liveActive = true;
     liveObs.setEnabled(true);
     liveObs.setEvidence(&liveEvidence);
@@ -90,9 +96,20 @@ void liveEmit(const r4live::Report& r) {
             static_cast<unsigned long long>(r.progressiveDigest), r.submitted);
 }
 
+void liveTreeEmit(const r4live::TreeReport& r) {
+    if (r.error)
+        Msg("LEVELTREEISSUE error %u %s %s %u %u %u", r.dev, r.pip ? "pip" : "main", r.reason,
+            r.batches, r.instances, r.zeroTriangles);
+    else
+        Msg("LEVELTREEISSUE %u %s %u %u %016llx %u", r.dev, r.pip ? "pip" : "main",
+            r.batches, r.instances, static_cast<unsigned long long>(r.digest), r.zeroTriangles);
+}
+
 void liveFlushPending() {
     r4live::Report r;
     if (liveObs.takePending(r)) liveEmit(r);
+    r4live::TreeReport t;
+    if (liveObs.takePendingTree(t)) liveTreeEmit(t);
 }
 
 void liveEnsureMap() {
@@ -113,6 +130,7 @@ void liveTapBegin(unsigned frame, bool pip) {
     // The surface catalog flips only at level load/unload; read it per frame.
     liveObs.setSurfaceRequired(liveSurfaceRequested);
     liveObs.setSurface(liveSurfaceRequested && level_surface::instance().ready);
+    liveObs.setFoliage(liveFoliageRequested && level_surface::instance().foliage);
     liveObs.beginFrame(frame, pip);
 }
 void liveTapGraph(bool dynamic) {
@@ -125,11 +143,13 @@ void liveTapEndGraph() {
     if (!liveActive) return;
     liveFlushPending();
     liveEmit(liveObs.endGraph());
+    liveFlushPending();
 }
 void liveTapCancel() {
     if (!liveActive) return;
     liveFlushPending();
     liveEmit(liveObs.cancel());
+    liveFlushPending();
 }
 void liveTapLeaf(const void* visual, unsigned passIndex, bool normal) {
     if (!liveActive) return;
@@ -137,11 +157,16 @@ void liveTapLeaf(const void* visual, unsigned passIndex, bool normal) {
 }
 void liveTapEndLeaf() { if (liveActive) liveObs.endLeaf(); }
 void liveTapIndexed(const void* vb, const void* ib, unsigned stride, unsigned topology,
-    unsigned baseV, unsigned startI, unsigned indexCount, bool instanced) {
+    unsigned baseV, unsigned startI, unsigned indexCount, bool instanced, unsigned instances) {
     if (!liveActive) return;
     liveObs.indexed(vb, ib, stride, topology, baseV, startI, indexCount, instanced);
+    liveObs.treeIndexed(vb, ib, stride, topology, baseV, startI, indexCount, instances);
 }
-void liveTapSubmitted() { if (liveActive) liveObs.submitted(); }
+void liveTapSubmitted() {
+    if (!liveActive) return;
+    liveObs.submitted();
+    liveObs.treeSubmitted();
+}
 void liveUnload() {
     liveMapBuilt = false;
     liveObs.unload();
@@ -519,8 +544,8 @@ void submitted() {
     ++scopes[scopeCount - 1].submitted;
 }
 bool indexed(const void* vb, const void* ib, const void* layout, unsigned stride, unsigned topology,
-    unsigned baseV, unsigned startI, unsigned indexCount, bool instanced) {
-    liveTapIndexed(vb, ib, stride, topology, baseV, startI, indexCount, instanced);
+    unsigned baseV, unsigned startI, unsigned indexCount, bool instanced, unsigned instances) {
+    liveTapIndexed(vb, ib, stride, topology, baseV, startI, indexCount, instanced, instances);
     if (!active || !inGraph) return false;
     if (!inView || !inGraph) { fail("record_state"); return false; }
     Record r{};
@@ -730,6 +755,37 @@ bool collectStaticLevelView(bool pip, level_view::View& outView, unsigned& outSo
     }
     return true;
 }
+// N4 M3 foliage: consume the instanced draw evidence right after the actual
+// cmd_list.Render call in FTreeVisual::DoRenderInstanced. Immediate context
+// only; deferred contexts never touch observer state. The instance payload is
+// copied from the same FloraVertData entries the draw memcpys - the
+// write-only mapped upload buffer is never read back.
+void treePostRender(unsigned contextId, const void* visual, unsigned type, unsigned shaderId,
+    const level_geometry::GeometryRef& geom, const level_geometry::Selection& sel,
+    const void* vb, const void* ib, unsigned stride, unsigned countV, unsigned baseV,
+    unsigned startI, unsigned pc, const FloraVertData* const* instances, unsigned instanceCount) {
+    if (contextId != CHW::IMM_CTX_ID) return;
+    liveConfigure();
+    if (liveConfigBad) return;
+    if (!liveObs.treeObserving()) return;
+    if (instances && instanceCount) {
+        for (unsigned i = 0; i < instanceCount; ++i) {
+            if (!instances[i]) {
+                liveObs.treeFail("null_tree_instance");
+                return;
+            }
+        }
+    }
+    std::vector<level_view::TreeInstance> payload;
+    if (instances && instanceCount) {
+        payload.resize(instanceCount);
+        for (unsigned i = 0; i < instanceCount; ++i)
+            std::memcpy(payload[i].data, instances[i]->data, sizeof(payload[i].data));
+    }
+    liveObs.treeConsume(visual, type, shaderId, geom, sel, vb, ib, stride, countV, baseV,
+        startI, pc, payload.empty() ? nullptr : payload.data(), instanceCount);
+}
+bool treeIssueActive() { return liveObs.treeObserving(); }
 }
 namespace r4level {
 namespace {
@@ -841,7 +897,11 @@ namespace r4draw {
 bool selected(unsigned) { return false; } bool snapshotEnabled() { return false; } bool levelInventory() { return false; } void levelSelect(const r4level::Selection&) {} unsigned objectId(const void*) { return 0; }
 void begin(unsigned, bool) {} void graph(bool) {} void endGraph() {}
 void leaf(const void*, const void*, unsigned, bool) {} void leafBounds(float, float, float, float, float, float) {} bool boundsEnabled() { return false; } void endLeaf() {} void dynamicLeaf(const r4dyninv::Begin&) {} void endDynamicLeaf() {} void submitted() {}
-bool indexed(const void*, const void*, const void*, unsigned, unsigned, unsigned, unsigned, unsigned, bool) { return false; }
+bool indexed(const void*, const void*, const void*, unsigned, unsigned, unsigned, unsigned, unsigned, bool, unsigned) { return false; }
+void treePostRender(unsigned, const void*, unsigned, unsigned, const level_geometry::GeometryRef&,
+    const level_geometry::Selection&, const void*, const void*, unsigned, unsigned, unsigned,
+    unsigned, unsigned, const FloraVertData* const*, unsigned) {}
+bool treeIssueActive() { return false; }
 bool freezeCandidate(unsigned&, unsigned&, bool&) { return false; }
 void armSource(unsigned) {} bool sourceCandidate(unsigned&, unsigned, unsigned, unsigned, unsigned, unsigned) { return false; } void disarmSource() {}
 void beginLens(unsigned) {} void endLens() {} bool lensActive() { return false; }

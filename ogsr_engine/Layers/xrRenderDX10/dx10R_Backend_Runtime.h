@@ -343,7 +343,7 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
     // issuance. The packet belongs to this context and this exact invocation.
     const bool shadow = context_id != CHW::IMM_CTX_ID;
     const bool eligible = !shadow
-        ? r4draw::indexed(vb, ib, m_pInputLayout, vb_stride, unsigned(Topology), baseV, startI, iIndexCount, inst_cnt > 0)
+        ? r4draw::indexed(vb, ib, m_pInputLayout, vb_stride, unsigned(Topology), baseV, startI, iIndexCount, inst_cnt > 0, inst_cnt)
         : r4casters::indexed(context_id, vb, ib, m_pInputLayout, vb_stride, unsigned(Topology), baseV, startI, iIndexCount, inst_cnt > 0);
     unsigned packet = 0;
     if (eligible)

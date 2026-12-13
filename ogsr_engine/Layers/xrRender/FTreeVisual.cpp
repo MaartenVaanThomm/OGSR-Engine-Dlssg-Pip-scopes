@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include "../xrRenderPC_R4/r4_pass_inventory.h"
+#include "../xrRenderPC_R4/r4_draw_capture.h"
 #endif
 
 constexpr D3DVERTEXELEMENT9 FTreeVisualDecl[]{{0, 0, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0},
@@ -202,6 +203,22 @@ void FTreeVisual::DoRenderInstanced(CBackend& cmd_list, const xr_vector<FloraVer
     HW.get_context(cmd_list.context_id)->Unmap(current_vbuffer, 0);
 
     cmd_list.Render(D3DPT_TRIANGLELIST, vBase, 0, countV, startI, PC, flora_count);
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+    // N4 M3 foliage issue observation: consume the backend's instanced
+    // indexed()+submitted() evidence for this exact draw. Runs immediately
+    // after the actual Render call, before anything can issue another draw;
+    // missing or dangling evidence fails the observed graph instead of
+    // counting a call the backend skipped (bad layout). The payload comes
+    // from the same data source as the memcpy above, never from the mapped
+    // upload buffer.
+    if (cmd_list.context_id == CHW::IMM_CTX_ID && r4draw::treeIssueActive()) {
+        r4level::Selection treeSel{};
+        treeSelection(cmd_list.context_id, treeSel);
+        r4draw::treePostRender(cmd_list.context_id, this, Type, getLevelShaderId(), tree_geom,
+            treeSel, rm_geom->vb, rm_geom->ib, FTreeVisualVertBufferSize, countV, vBase,
+            startI, PC, data.data(), flora_count);
+    }
+#endif
     cmd_list.stat.r.s_flora.add(flora_count, countV);
     //Msg("--[%s] rendered [%u] trees", __FUNCTION__, flora_count);
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
