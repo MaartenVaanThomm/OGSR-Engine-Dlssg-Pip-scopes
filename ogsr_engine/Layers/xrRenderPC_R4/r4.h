@@ -175,6 +175,7 @@ private:
     void LoadBuffers(CStreamReader* fs, BOOL _alternative);
     void LoadVisuals(IReader* fs);
     void LoadLights(IReader* fs);
+    friend class VkLevelWorld; // CPU sector graph and CDB, no hardware buffers
     void LoadSectors(IReader* fs);
     void LoadSWIs(CStreamReader* fs);
     void Load3DFluid();

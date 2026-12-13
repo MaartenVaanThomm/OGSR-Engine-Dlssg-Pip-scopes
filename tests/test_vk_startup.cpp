@@ -92,3 +92,15 @@ TEST(VkStartup, WorldFaultsRequireControlsAndFixedOutdoorPose)
     const auto shift = Select({L"-renderer_r5_vk", L"-vk_world", L"-vk_controls", L"-vk_world_shift", L"-load"});
     CHECK(shift.mode == Mode::game && !shift.omitDraw && shift.shiftTransform);
 }
+
+TEST(VkStartup, LiveRouteAndReloadAreExplicit)
+{
+    CHECK(Select({L"-vk_live"}).mode == Mode::invalid);
+    CHECK(Select({L"-renderer_r5_vk", L"-vk_world", L"-vk_live", L"-world_indoor", L"-load"}).mode == Mode::invalid);
+    CHECK(Select({L"-renderer_r5_vk", L"-vk_world", L"-vk_live", L"-vk_world_reload", L"-load"}).mode == Mode::invalid);
+    CHECK(Select({L"-vk_controls", L"-vk_world_reload", L"-renderer_r5_vk", L"-vk_world", L"-load"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_live_world", L"-renderer_r5_vk", L"-load"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_live_world", L"-start"}).liveReference);
+    const auto vk = Select({L"-renderer_r5_vk", L"-vk_controls", L"-vk_world", L"-vk_live", L"-vk_world_reload", L"-load"});
+    CHECK(vk.mode == Mode::game && vk.live && vk.reloadWorld);
+}

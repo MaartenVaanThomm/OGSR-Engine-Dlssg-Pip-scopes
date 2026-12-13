@@ -3,13 +3,113 @@
 #include "../../Include/vk_static_draws.h"
 #include "../../xr_3da/vk_startup.h"
 #include "../../Include/cordon_camera.h"
+#include "../xrRender/FLOD.h"
+#include "cordon_live.h"
+#include "../../xr_3da/x_ray.h"
+#include "../../xr_3da/IGame_Persistent.h"
 
 class VkLevelWorld
 {
     uint32_t lastGeneration = 0;
     uint32_t resident = 0;
     level_reader::Level level;
-    std::vector<level_view::Draw> liveDraws;
+    bool visibilityLoaded = false;
+    bool reloading = false;
+
+    // Keep the normal five level progress stages and refresh between long
+    // CPU operations. The loading UI advances the engine clock used by HOM.
+    void progress(const char* title = nullptr) const
+    {
+        if (!vk_game::live || reloading) return;
+        if (title) g_pGamePersistent->LoadTitle(title);
+        else pApp->LoadDraw();
+    }
+
+    // Let the existing CPU visibility graph consume N1 bounds and ordered
+    // references. None of these nodes owns a shader, VB, IB or command list.
+    bool loadVisibility(IReader& stream, const vk_static::Selection& selected)
+    {
+        auto& renderer = RImplementation;
+        auto& scene = cordon_live::scene;
+        if (!renderer.Visuals.empty() || !scene.meshes.empty()) return false;
+        progress("st_loading_spatial_db");
+        scene.native = true;
+        scene.meshes.resize(level.visuals.size());
+        for (const auto& d : selected.draws) scene.meshes[d.visual].draw = d;
+        for (const auto& visual : level.visuals)
+        {
+            dxRender_Visual* node;
+            if (visual.type == MT_HIERRARHY || visual.type == MT_LOD)
+            {
+                auto* group = visual.type == MT_LOD ? xr_new<FLOD>() : xr_new<FHierrarhyVisual>();
+                for (u32 child : visual.children) group->children.push_back(renderer.Visuals.at(child));
+                node = group;
+            }
+            else
+                node = xr_new<dxRender_Visual>();
+            node->is_level_static = true;
+            node->Type = visual.type;
+            auto& vis = node->getVisData();
+            vis.box.set(visual.boxMin[0], visual.boxMin[1], visual.boxMin[2], visual.boxMax[0], visual.boxMax[1], visual.boxMax[2]);
+            vis.sphere.P.set(visual.sphereCenter[0], visual.sphereCenter[1], visual.sphereCenter[2]);
+            vis.sphere.R = visual.sphereRadius;
+            if (visual.type == MT_LOD)
+            {
+                // Same projected area correction as FLOD::Load, without billboard resources.
+                Fvector3 size;
+                vis.box.getradius(size);
+                std::sort(&size.x, &size.x + 3);
+                const float a = size.y, r = vis.sphere.R;
+                const float area = 4.f * (0.5f * (r * r * asin(a / r) + a * _sqrt(r * r - a * a)));
+                static_cast<FLOD*>(node)->lod_factor = area / (M_PI * r * r);
+            }
+            if (visual.type == MT_PROGRESSIVE)
+            {
+                const auto& g = visual.normal;
+                const auto& ref = g.ref;
+                const auto& vb = level.normalVbs.at(ref.vbId);
+                if (vk_static::detail::hasFloat3Position0(vb))
+                {
+                    auto& m = scene.meshes[visual.id];
+                    m.draw = {0, visual.id, visual.shaderId, ref.vbId, ref.ibId, vb.stride,
+                        ref.vBase, ref.vCount, ref.iBase, ref.iCount};
+                    for (const auto& w : g.windows) m.windows.push_back({w.offset, w.numVerts, w.numTris});
+                }
+            }
+            renderer.Visuals.push_back(node);
+            scene.ids.emplace(node, visual.id);
+        }
+        progress("st_loading_sectors_portals");
+        renderer.LoadSectors(&stream);
+        extern bool RESET_SECTORS_HACK;
+        RESET_SECTORS_HACK = true;
+        progress();
+        renderer.HOM.Load();
+        visibilityLoaded = true;
+        return true;
+    }
+
+    void unloadVisibility()
+    {
+        auto& renderer = RImplementation;
+        renderer.HOM.Unload();
+        xr_delete(renderer.rmPortals);
+        renderer.last_sector_id = renderer.largest_sector_id = IRender_Sector::INVALID_SECTOR_ID;
+        renderer.cleanup_contexts();
+        for (auto& graph : renderer.contexts_pool) graph.unload();
+        renderer.sector_portals_structure.unload();
+        cordon_live::scene = {};
+        for (auto*& node : renderer.Visuals)
+        {
+            // Children are non-owning links into the same flat table.
+            if (node->Type == MT_HIERRARHY || node->Type == MT_LOD)
+                static_cast<FHierrarhyVisual*>(node)->children.clear();
+            xr_delete(node);
+        }
+        renderer.Visuals.clear();
+        visibilityLoaded = false;
+    }
+
 
     static bool readGeometry(const char* name, std::vector<uint8_t>& bytes)
     {
@@ -47,7 +147,15 @@ public:
             Msg("! R5VK world invalid load or no diagnostic camera for level");
             return false;
         }
-        if (!decode(stream, error) || !level_reader::verify_retained(level, error) ||
+        progress("st_loading_geometry");
+        if (!decode(stream, error))
+        {
+            Msg("! R5VK world decode failed: %s", error.c_str());
+            return false;
+        }
+        progress();
+        progress("st_loading_shaders");
+        if (!level_reader::verify_retained(level, error) ||
             !vk_static::select(level, selected, error))
         {
             Msg("! R5VK world decode or selection failed: %s", error.c_str());
@@ -60,6 +168,7 @@ public:
         if (!selected.terrain || !selected.buildings || selected.draws.empty())
             return false;
 
+        progress("st_loading_details");
         std::vector<vk_game::VertexSource> vertices;
         std::vector<vk_game::IndexSource> indices;
         for (const auto& vb : level.normalVbs)
@@ -73,8 +182,7 @@ public:
         resident = lastGeneration;
         if (vk_game::live)
         {
-            liveDraws = std::move(selected.draws);
-            return true;
+            return loadVisibility(stream, selected);
         }
 
         const auto& camera = cordon_camera::poses[vk_startup::options.pose];
@@ -100,21 +208,56 @@ public:
             for (size_t i = 0; i < 16; i += 4) vp[i] += vp[i + 3] * 0.125f;
             Msg("R5VK world injected shift clipX=0.125W");
         }
-        return vk_game::api->worldFrame(resident, vp, selected.draws.data(), static_cast<uint32_t>(selected.draws.size()));
+        return vk_game::api->worldFrame(resident, vp, selected.draws.data(), static_cast<uint32_t>(selected.draws.size()), -2);
     }
 
     bool frame()
     {
-        return resident && vk_game::api && vk_game::api->worldFrame(resident, &Device.mFullTransform._11,
-            liveDraws.data(), static_cast<uint32_t>(liveDraws.size()));
+        if (!resident || !vk_game::api || !visibilityLoaded) return false;
+        auto& renderer = RImplementation;
+        // Separate control run. Discard all level-side ownership, then reopen
+        // the archive while the actor and collision space stay alive.
+        if (vk_startup::options.reloadWorld && resident == 1 && ImmersionReplay::Recording() &&
+            ImmersionReplay::PlayFrameIndex() == 10)
+        {
+            unload();
+            if (vk_game::failed) return false;
+            IReader* source = FS.r_open(fsgame::level, "level");
+            if (!source) return false;
+            reloading = true;
+            const bool ok = load(*source, g_pGameLevel->name().c_str());
+            reloading = false;
+            FS.r_close(source);
+            if (!ok || resident != 2) return false;
+            Msg("R5VK world reloaded play=10 generation=%u", resident);
+        }
+        auto& graph = renderer.get_imm_context();
+        graph.lstLODs.clear();
+        graph.main_pass = true;
+        graph.phase = CRender::PHASE_NORMAL;
+        ++graph.marker;
+        // Mirror CalculateInternal's native-extent SSA constants. No RCache.
+        extern float g_fSCREEN, r_ssaLOD_A, r_ssaLOD_B;
+        g_fSCREEN = float(Device.dwWidth * Device.dwHeight) * _sqr(90.f / Device.fFOV) * (EPS_S + ps_r__LOD);
+        r_ssaDISCARD = _sqr(ps_r__ssaDISCARD) / g_fSCREEN;
+        r_ssaLOD_A = _sqr(ps_r2_ssaLOD_A / 3) / g_fSCREEN;
+        r_ssaLOD_B = _sqr(ps_r2_ssaLOD_B / 3) / g_fSCREEN;
+        r_ssaGLOD_start = _sqr(ps_r__GLOD_ssa_start / 3) / g_fSCREEN;
+        r_ssaGLOD_end = _sqr(ps_r__GLOD_ssa_end / 3) / g_fSCREEN;
+        renderer.ViewBase.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
+        renderer.HOM.DispatchRender();
+        renderer.main_pass_static(graph);
+        const auto& s = cordon_live::scene.sample;
+        return !s.invalid && vk_game::api->worldFrame(resident, &s.vp._11, s.draws.data(),
+            static_cast<uint32_t>(s.draws.size()), cordon_live::capturePlay(s.play));
     }
 
     void unload()
     {
         if (resident && (!vk_game::api || !vk_game::api->unloadWorld(resident)))
             vk_game::failed = true;
+        if (visibilityLoaded) unloadVisibility();
         resident = 0;
         level = {};
-        liveDraws = {};
     }
 };

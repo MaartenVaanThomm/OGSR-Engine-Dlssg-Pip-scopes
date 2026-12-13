@@ -26,6 +26,11 @@ struct Renderer
     bool open = false;
     bool failed = false;
 
+    bool validWorld(uint32_t generation) const
+    {
+        return world && world->generation() == generation;
+    }
+
     bool create(HWND window, bool validation)
     {
         if (!IsWindow(window))
@@ -242,22 +247,30 @@ bool __cdecl uploadWorld(const vk_game::WorldBuffers* src) noexcept
         if (state.failed || state.open || state.world || !src || src->generation <= state.lastGeneration)
             return state.fail("invalid world upload generation or state");
         state.world = std::make_unique<gamevk::World>(state.context.physical, state.context.device, state.log, *src);
+        if (state.lastGeneration)
+        {
+            // Exercise the same admission check as frame and unload, before
+            // acquiring a swapchain image or consuming any draw pointers.
+            if (state.validWorld(state.lastGeneration) || !state.validWorld(src->generation))
+                return state.fail("world generation alias");
+            if (state.log) state.log("R5VK world staleRejected=%u current=%u", state.lastGeneration, src->generation);
+        }
         state.lastGeneration = src->generation;
         return true;
     });
 }
 
-bool __cdecl worldFrame(uint32_t generation, const float* vp, const level_view::Draw* draws, uint32_t count) noexcept
+bool __cdecl worldFrame(uint32_t generation, const float* vp, const level_view::Draw* draws, uint32_t count, int32_t capturePlay) noexcept
 {
     return call<bool>([&](Renderer& state) {
-        if (state.failed || state.open || !state.world || state.world->generation() != generation)
+        if (state.failed || state.open || !state.validWorld(generation))
             return state.fail("invalid world frame generation or state");
         vkwsi::Frame frame{};
         const auto acquired = state.presenter.beginFrame(frame);
         if (acquired.status != vkwsi::Status::Ok && acquired.status != vkwsi::Status::Suboptimal)
             return state.fail("world diagnostic could not acquire");
         state.open = true;
-        state.world->record(frame, vp, draws, count);
+        state.world->record(frame, vp, draws, count, capturePlay);
         const auto result = state.presenter.endFrame(frame);
         state.open = false;
         if (result.status != vkwsi::Status::Ok && result.status != vkwsi::Status::Suboptimal)
@@ -271,7 +284,7 @@ bool __cdecl worldFrame(uint32_t generation, const float* vp, const level_view::
 bool __cdecl unloadWorld(uint32_t generation) noexcept
 {
     return call<bool>([&](Renderer& state) {
-        if (!state.world || state.world->generation() != generation)
+        if (!state.validWorld(generation))
             return state.fail("invalid world unload generation");
         if (vkDeviceWaitIdle(state.context.device) != VK_SUCCESS)
             return state.fail("world retirement failed");

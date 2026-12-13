@@ -11,6 +11,7 @@
 #include "particlegroup.h"
 #include "FTreeVisual.h"
 #include "PipEyecup.h"
+#include "../xrRenderPC_R4/cordon_live.h"
 #include "../xr_3da/x_ray.h"
 
 using namespace R_dsgraph;
@@ -334,6 +335,9 @@ void R_dsgraph_structure::r_dsgraph_insert_static(dxRender_Visual* pVisual)
     float dist_sqr;
     const float SSA = CalcSSA(dist_sqr, pVisual->getVisData().sphere.P, pVisual->getVisData().sphere.R /*+ 0*/);
     if (SSA <= r_ssaDISCARD)
+        return;
+
+    if (cordon_live::collecting && cordon_live::observe(pVisual, SSA))
         return;
 
     // Distortive geometry should be marked and R2 special-cases it

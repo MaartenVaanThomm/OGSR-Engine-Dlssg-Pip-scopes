@@ -6,7 +6,7 @@ namespace level_view { struct Draw; }
 
 namespace vk_game
 {
-constexpr uint32_t version = 2;
+constexpr uint32_t version = 3;
 using Log = void(__cdecl*)(const char*, ...);
 using Texture = uint64_t; // 0 is invalid
 struct Vertex
@@ -43,7 +43,7 @@ struct Api
     bool (__cdecl* controls)(); // opt-in negative tests on an active device
     bool (__cdecl* uploadWorld)(const WorldBuffers* sources);
     // vp is row-major, row vectors, depth 0..1. Draw offsets count elements.
-    bool (__cdecl* worldFrame)(uint32_t generation, const float* vp, const level_view::Draw* draws, uint32_t count);
+    bool (__cdecl* worldFrame)(uint32_t generation, const float* vp, const level_view::Draw* draws, uint32_t count, int32_t capturePlay);
     bool (__cdecl* unloadWorld)(uint32_t generation);
 };
 using Query = const Api* (__cdecl*)(); // export GetVkGameApi

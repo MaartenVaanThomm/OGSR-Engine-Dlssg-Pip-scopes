@@ -8,6 +8,7 @@
 #include "r4_attachment_dump.h"
 #include "r4_pass_inventory_frame.h"
 #include "r4_twin.h"
+#include "cordon_live.h"
 #include "r4_casters.h"
 #include "../xrRender/fbasicvisual.h"
 #include "../../xr_3da/CustomHUD.h"
@@ -1071,6 +1072,7 @@ void CRender::Clear()
 void CRender::End()
 {
     r_main.sync();
+    if (!cordon_live::scene.meshes.empty()) cordon_live::referenceFrame();
 
     // DoAsyncScreenshot();
 

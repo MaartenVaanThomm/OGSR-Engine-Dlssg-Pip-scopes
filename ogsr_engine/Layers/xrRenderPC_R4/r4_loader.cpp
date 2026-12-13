@@ -23,6 +23,8 @@
 #include "../../Include/cordon_camera.h"
 #include <d3dcompiler.h>
 #include "r4_level_diagnostic.h"
+#include "cordon_live.h"
+#include "../xrRender/FProgressive.h"
 
 namespace {
 // Adapter: the only place API vertex declarations become API-independent data
@@ -115,7 +117,62 @@ bool captureCordonWorld(CRender& renderer, const std::vector<std::string>& famil
         view.draws.size(), static_cast<unsigned>(ok));
     return ok;
 }
+void registerLiveReference(CRender& renderer, const std::vector<std::string>& family)
+{
+    auto& scene = cordon_live::scene;
+    scene.meshes.resize(renderer.Visuals.size());
+    for (u32 id = 0; id < renderer.Visuals.size(); ++id)
+    {
+        auto* visual = renderer.Visuals[id];
+        scene.ids.emplace(visual, id);
+        if (visual->Type != MT_NORMAL && visual->Type != MT_PROGRESSIVE) continue;
+        const u32 material = visual->getLevelShaderId();
+        const auto& name = family.at(material);
+        if (visual->Type == MT_NORMAL && name != "default" && name != "def_shaders\\def_vertex"
+            && !name.starts_with("levels\\l01_escape_")) continue;
+
+        const auto* mesh = smart_cast<Fvisual*>(visual);
+        R_ASSERT(mesh && mesh->lv_normal.valid);
+        const auto& ref = mesh->lv_normal;
+        auto* decl = renderer.nDC.at(ref.vbId).begin();
+        const u32 stride = FVF::ComputeVertexSize(decl, 0);
+        if (!level_view::hasPositionFloat3Stream0Offset0(levelInvLayout(decl, stride, 0))) continue;
+        auto& m = scene.meshes[id];
+        m.draw = {0, id, material, ref.vbId, ref.ibId, stride, ref.vBase, ref.vCount, ref.iBase, ref.iCount};
+        if (visual->Type == MT_PROGRESSIVE)
+        {
+            const auto& windows = smart_cast<FProgressive*>(visual)->normalWindows();
+            R_ASSERT(windows.count);
+            for (u32 i = 0; i < windows.count; ++i)
+            {
+                const auto& w = windows.sw[i];
+                m.windows.push_back({w.offset, w.num_verts, w.num_tris});
+            }
+        }
+    }
+}
 } // namespace
+
+void cordon_live::referenceFrame()
+{
+    const auto& s = scene.sample;
+    if (capturePlay(s.play) < 0) return;
+    wchar_t root[32768];
+    const DWORD size = GetEnvironmentVariableW(L"OGSR_R4_WORLD_CAPTURE", root, static_cast<DWORD>(std::size(root)));
+    if (!size || size >= std::size(root) || s.invalid)
+    {
+        Msg("! CORDONLIVE invalid reference");
+        return;
+    }
+    level_view::View view{};
+    view.width = Device.dwWidth;
+    view.height = Device.dwHeight;
+    view.directory = std::wstring(root) + L"\\f" + std::to_wstring(s.play);
+    std::memcpy(view.viewProjection, &s.vp._11, sizeof(view.viewProjection));
+    view.draws = s.draws;
+    const bool ok = CreateDirectoryW(view.directory.c_str(), nullptr) && r4diag::submit(view, RImplementation);
+    Msg("CORDONREF play=%d draws=%zu ok=%u", s.play, view.draws.size(), unsigned(ok));
+}
 
 void CRender::level_Load(IReader* fs)
 {
@@ -135,7 +192,7 @@ void CRender::level_Load(IReader* fs)
 
     IReader* chunk;
 
-    const bool referenceWorld = vk_startup::options.reference;
+    const bool referenceWorld = vk_startup::options.reference || vk_startup::options.liveReference;
     std::vector<std::string> worldFamilies;
     // Shaders
     g_pGamePersistent->LoadTitle("st_loading_shaders");
@@ -198,7 +255,9 @@ void CRender::level_Load(IReader* fs)
         chunk = fs->open_chunk(fsL_VISUALS);
         LoadVisuals(chunk);
         chunk->close();
-        if (referenceWorld && !captureCordonWorld(*this, worldFamilies))
+        if (vk_startup::options.liveReference)
+            registerLiveReference(*this, worldFamilies);
+        else if (referenceWorld && !captureCordonWorld(*this, worldFamilies))
             Msg("! R4WORLD diagnostic failed");
 
         // Details
@@ -326,6 +385,7 @@ void CRender::level_Unload()
     Lights.Unload();
 
     r4level::unload();
+    if (vk_startup::options.liveReference) cordon_live::scene = {};
 
     //*** Visuals
     for (I = 0; I < Visuals.size(); I++)

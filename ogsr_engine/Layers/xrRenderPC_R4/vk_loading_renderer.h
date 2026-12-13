@@ -96,6 +96,10 @@ class VkLoadingRenderer final : public IRender_interface
     LPCSTR getShaderPath() override { return "r3\\"; }
     IRenderVisual* getVisual(int) override { unsupported(__FUNCTION__); return nullptr; }
     u32 getVisualCount() override { return 0; }
+    IRender_Sector::sector_id_t get_camera_sector_id() const override
+    {
+        return vk_game::live ? RImplementation.last_sector_id : IRender_Sector::INVALID_SECTOR_ID;
+    }
     LoadingTarget target;
     IRender_Target* getTarget() override { return &target; }
     Ivector2 get_view_extent() override { return Ivector2().set(int(Device.dwWidth), int(Device.dwHeight)); }

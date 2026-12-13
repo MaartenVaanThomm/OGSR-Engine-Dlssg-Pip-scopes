@@ -150,7 +150,7 @@ struct World::State
     VkDeviceMemory allocation{};
     bool transferPending = true;
     uint32_t transferSlot = UINT32_MAX;
-    std::filesystem::path capture;
+    std::filesystem::path captureRoot, capture;
 
     State(VkDevice dev, vk_game::Log callback, uint32_t id)
         : device(dev), log(callback), generation(id), upload(dev) {}
@@ -173,8 +173,9 @@ struct World::State
         check(length < std::size(path), "world capture path too long");
         if (length)
         {
-            capture = path;
-            check(capture.is_absolute() && std::filesystem::is_directory(capture) && std::filesystem::is_empty(capture),
+            captureRoot = path;
+            const auto& captureDir = captureRoot;
+            check(captureDir.is_absolute() && std::filesystem::is_directory(captureDir) && std::filesystem::is_empty(captureDir),
                 "world capture requires an empty absolute directory");
         }
         VkDeviceSize bytes = 0;
@@ -343,10 +344,20 @@ World::World(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, const
 World::~World() = default;
 uint32_t World::generation() const { return state_->generation; }
 
-void World::record(const vkwsi::Frame& frame, const float* vp, const level_view::Draw* draws, uint32_t count)
+void World::record(const vkwsi::Frame& frame, const float* vp, const level_view::Draw* draws, uint32_t count, int32_t capturePlay)
 {
     auto& s = *state_;
-    check(vp && draws && count, "empty world view");
+    check(vp && (draws || !count), "invalid world view");
+    // -2 is the fixed camera, -1 disables readback, otherwise use the replay play index.
+    if (!s.captureRoot.empty() && capturePlay != -1)
+    {
+        s.capture = s.captureRoot;
+        if (capturePlay >= 0)
+        {
+            s.capture /= L"f" + std::to_wstring(capturePlay);
+            check(std::filesystem::create_directory(s.capture), "duplicate world sample");
+        }
+    }
     Constants pc{};
     std::memcpy(pc.vp, vp, sizeof(pc.vp));
     for (float v : pc.vp) check(std::isfinite(v), "invalid camera");

@@ -15,7 +15,9 @@ struct Options
     bool controls = false;
     bool world = false;
     bool live = false;
+    bool reloadWorld = false;
     bool reference = false;
+    bool liveReference = false;
     bool omitDraw = false;
     bool shiftTransform = false;
     unsigned pose = 0;
@@ -46,6 +48,8 @@ inline Options Select(const wchar_t* const* args, int count)
             probeDump = true;
         else if (arg == L"-vk_validation")
             result.validation = true;
+        else if (arg == L"-r4_live_world")
+            result.liveReference = true;
         else if (arg == L"-r4_world")
             result.reference = true;
         else if (arg == L"-world_doorway" || arg == L"-world_indoor")
@@ -57,6 +61,8 @@ inline Options Select(const wchar_t* const* args, int count)
             result.omitDraw = true;
         else if (arg == L"-vk_world_shift")
             result.shiftTransform = true;
+        else if (arg == L"-vk_world_reload")
+            result.reloadWorld = true;
         else if (arg == L"-vk_live")
             result.live = true;
         else if (arg == L"-vk_world")
@@ -73,7 +79,11 @@ inline Options Select(const wchar_t* const* args, int count)
             otherRenderer = true;
     }
 
-    if (result.live && (!result.world || result.pose || result.omitDraw || result.shiftTransform))
+    if (result.liveReference && (result.reference || game || yard || probe || probeDump || !autoStart || result.pose || result.world))
+        result.error = "live R4 comparison requires its own normal level load";
+    else if (result.reloadWorld && (!result.live || !result.controls))
+        result.error = "world reload requires -vk_live and -vk_controls";
+    else if (result.live && (!result.world || result.pose || result.omitDraw || result.shiftTransform))
         result.error = "live camera requires -vk_world without fixed-pose controls";
     else if ((result.omitDraw || result.shiftTransform) &&
         (!result.world || !result.controls || result.pose || (result.omitDraw && result.shiftTransform)))

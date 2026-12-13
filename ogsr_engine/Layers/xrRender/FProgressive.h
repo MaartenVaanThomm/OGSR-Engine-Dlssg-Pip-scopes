@@ -14,6 +14,7 @@ protected:
     FSlideWindowItem* xSWI;
 
 public:
+    const FSlideWindowItem& normalWindows() const { return nSWI; }
     FProgressive();
     virtual ~FProgressive();
 

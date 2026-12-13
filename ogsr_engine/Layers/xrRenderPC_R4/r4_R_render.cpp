@@ -2,6 +2,7 @@
 #include "r4_draw_capture.h"
 #include "r4_attachment.h"
 #include "r4_twin.h"
+#include "cordon_live.h"
 #include "r4_pass_inventory_frame.h"
 #include "../../xr_3da/igame_persistent.h"
 #include "../xrRender/FBasicVisual.h"
@@ -63,6 +64,7 @@ void CRender::main_pass_static(R_dsgraph_structure& dsgraph)
 {
     ZoneScoped;
 
+    cordon_live::begin();
     bool sectors_added = false;
 
     if (!ps_r2_ls_flags_ext.test(R2FLAGEXT_DISABLE_SECTORS))
@@ -139,6 +141,7 @@ void CRender::main_pass_static(R_dsgraph_structure& dsgraph)
                 // Determine visibility for static geometry hierrarhy
                 for (const auto& r_sector : sectors)
                 {
+                    cordon_live::visit(r_sector->unique_id, static_cast<u32>(r_sector->r_frustums.size()));
                     dxRender_Visual* root = r_sector->root();
                     for (u32 v_it = 0; v_it < r_sector->r_frustums.size(); v_it++)
                     {
@@ -156,9 +159,11 @@ void CRender::main_pass_static(R_dsgraph_structure& dsgraph)
     {
         for (const auto& r_sector : dsgraph.sector_portals_structure.Sectors)
         {
+            cordon_live::visit(r_sector->unique_id, 1);
             dsgraph.add_static(r_sector->root(), ViewBase, ViewBase.getMask());
         }
     }
+    cordon_live::finish(last_sector_id);
 }
 
 void CRender::main_pass_dynamic(R_dsgraph_structure& dsgraph, bool fill_lights)
