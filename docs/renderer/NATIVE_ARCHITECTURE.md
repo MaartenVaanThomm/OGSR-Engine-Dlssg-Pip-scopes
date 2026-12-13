@@ -298,3 +298,9 @@ The N5 workers used disjoint paths and path-limited commits in the shared implem
 The final [preview and rollback](N5_WALKABLE.md#reproduce-the-preview) separate acceptance on stock sources from a private recording build. The coordinator restored the staged header and executable and rechecked the 3,556 tracked files. Overlay modules remained loaded. The film captures the main output only. The diagnostic PiP view is separate, with no lens composite.
 
 Vulkan acknowledged the three-cycle recipe and proposed current-view pixels on R4, a positive client size before acquisition, actual acquired extent for Vulkan loading, and the last valid size during skipped or minimized frames. These are coordination notes on an unreviewed N2 proposal, without a shared ABI change here.
+
+### Legacy startup dependency discovered by Vulkan
+
+The Vulkan coordinator reported a game-factory failure when bypassing the R4 resource manager. In this branch `ogsr_engine/Luabind/src/luabind_memory.cpp:12` initializes the allocator pointer to zero. The two resource-manager scripting variants install it in `ogsr_engine/Layers/xrRenderDX10/dx10ResourceManager_Scripting.cpp:465` and `ogsr_engine/Layers/xrRender/ResourceManager_Scripting.cpp:509`. The game VM calls `luabind::open` at `ogsr_engine/COMMON_AI/script_engine.cpp:128`. N5 still has the legacy initialization path.
+
+Before removing that path, give CPU startup ownership of allocator installation before persistent game creation (`ogsr_engine/xr_3da/x_ray.cpp:232`). Check both shader-VM-present and shader-VM-absent startup, including failure before normal cleanup. The process-scoped keyboard and screen-saver filter at `x_ray.cpp:282–351,455` also needs an explicit decision for windowed diagnostics. A crash can bypass destructor cleanup. Preserve prelaunch state and verify it after every run. No allocator or input-filter behavior changed here.

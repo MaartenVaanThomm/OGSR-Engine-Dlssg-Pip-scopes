@@ -4,6 +4,12 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N5 phase review
+
+**PASS · Gemini 4 Neon, Medium.** The independent reviewer examined `4fd0ab4b8..039a2565e` against the [N5 criteria](DX12_NATIVE_PLAN.md#n5). Engine and ODE sources match tested Release x64 `5364e539e`. No blocking fixes or changes to thresholds were required. The reviewer reproduced the archived walk, lifetime, window, isolation and rejection checks. [Review findings and disposition](renderer/N5_WALKABLE.md#independent-review) cover failed-wait fence accounting, stale identity beyond the first buffer, live-only arena peaks, precache scheduling and the window probe. The coordinator also recorded the [Vulkan startup dependency](renderer/NATIVE_ARCHITECTURE.md#legacy-startup-dependency-discovered-by-vulkan).
+
+**Resume after approval.** Start from this checkpoint on `dx12-native-level`, read the shared board, confirm the tested tree and use the [N5 preview](renderer/N5_WALKABLE.md#reproduce-the-preview) as the rollback control. The first N6 objective is portable rigid-object identity with current and previous transforms. No N6 work has started. The static preview retains D3D11On12 services. Strict debug runs still fail on warnings. Human play and desktop Alt+Tab remain N8 acceptance work.
+
 ## 13 December 2026 · N5 milestone 4 · Reproducible preview
 
 [Preview and rollback](renderer/N5_WALKABLE.md#reproduce-the-preview) · [Revised estimate](DX12_NATIVE_PLAN.md#n5-revision--13-december-2026). Release x64 `5364e539e` reproduced the 3,169 views, 90 sampled files and route exactly against the reduced control. Default R4, compatibility and hybrid isolation passed. The ordinary-clock preview retired all 2,999 presents. Keep the 25.52 s HEVC recording private. Assets, binary and video are excluded from the published evidence. Budget 36–76 further elapsed AI hours through N8 under the stated assumptions. Full debug, gameplay and human play remain open. Next action is the independent N5 review.
