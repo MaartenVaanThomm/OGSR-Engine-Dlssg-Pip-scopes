@@ -30,7 +30,9 @@ struct Options {
     std::string dataset, geometry, mask, name = "custom", shaders = VISVK_SHADER_DIR, json, dump;
     std::vector<std::string> cases;
     std::uint32_t size = 512;
-    bool swapFault = false;
+    bool swapFault = false, timing = false;
+    std::string density;
+    unsigned split = 0;
 };
 
 [[noreturn]] void usage(const char* why) {
@@ -47,7 +49,10 @@ Options parse(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         auto val = [&] { if (i + 1 >= argc) usage(("missing value for " + a).c_str()); return std::string(argv[++i]); };
-        if (a == "--dataset") o.dataset = val();
+        if (a == "--subdivide") o.split = 1;
+        else if (a == "--density") o.density = val();
+        else if (a == "--timing") o.timing = true;
+        else if (a == "--dataset") o.dataset = val();
         else if (a == "--geometry") o.geometry = val();
         else if (a == "--mask") o.mask = val();
         else if (a == "--name") o.name = val();
@@ -64,6 +69,9 @@ Options parse(int argc, char** argv) {
     if (o.dataset.empty() == o.geometry.empty()) usage("give exactly one of --dataset or --geometry");
     if (o.size < 64 || o.size > 4096) usage("--size must be 64..4096");
     if (o.cases.empty() || (o.cases.size() == 1 && o.cases[0] == "all")) o.cases = {"synthetic", "swapped", "L064", "L0192", "L0319"};
+    if ((o.split || o.timing) && o.density.empty()) usage("timing requires density output");
+    if (!o.density.empty() && (o.swapFault || o.cases.size()!=1 || o.cases[0]!="L064" || o.size!=512 || !o.geometry.empty()))
+        usage("density requires --dataset tree --cases L064 at 512");
     return o;
 }
 
@@ -135,7 +143,7 @@ struct Gpu {
     }
 };
 
-std::unique_ptr<Gpu> openGpu() {
+std::unique_ptr<Gpu> openGpu(bool timing, bool fp64) {
     auto g = std::make_unique<Gpu>();
     const char* layers[] = {"VK_LAYER_KHRONOS_validation"};
     const char* extensions[] = {VK_EXT_DEBUG_UTILS_EXTENSION_NAME, VK_EXT_VALIDATION_FEATURES_EXTENSION_NAME};
@@ -144,7 +152,9 @@ std::unique_ptr<Gpu> openGpu() {
     ApplicationInfo app("visibility_vk", 1, "research", 1, VK_API_VERSION_1_3);
     InstanceCreateInfo ici({}, &app, 1, layers, 2, extensions);
     ici.pNext = &vf;
+    if (timing) ici = InstanceCreateInfo({}, &app);
     g->instance = createInstanceUnique(ici);
+    if (!timing) {
     auto create = reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(g->instance->getProcAddr("vkCreateDebugUtilsMessengerEXT"));
     auto destroy = reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(g->instance->getProcAddr("vkDestroyDebugUtilsMessengerEXT"));
     if (!create || !destroy) throw std::runtime_error("debug utils unavailable");
@@ -158,6 +168,7 @@ std::unique_ptr<Gpu> openGpu() {
     g->guard.i = static_cast<VkInstance>(*g->instance);
     g->guard.m = messenger;
     g->guard.f = destroy;
+    }
 
     for (auto candidate : g->instance->enumeratePhysicalDevices()) {
         auto props = candidate.getProperties();
@@ -165,6 +176,7 @@ std::unique_ptr<Gpu> openGpu() {
         auto families = candidate.getQueueFamilyProperties();
         const bool ok = props.apiVersion >= VK_API_VERSION_1_3 &&
                         fs2.get<PhysicalDeviceFeatures2>().features.multiDrawIndirect &&
+                        (!fp64 || fs2.get<PhysicalDeviceFeatures2>().features.shaderFloat64) &&
                         fs2.get<PhysicalDeviceVulkan12Features>().drawIndirectCount &&
                         fs2.get<PhysicalDeviceVulkan13Features>().dynamicRendering &&
                         fs2.get<PhysicalDeviceVulkan13Features>().synchronization2;
@@ -176,12 +188,12 @@ std::unique_ptr<Gpu> openGpu() {
     }
     if (!g->phys) throw std::runtime_error("no Vulkan 1.3 device with multiDrawIndirect, drawIndirectCount, dynamicRendering, synchronization2");
     g->adapter = g->phys.getProperties().deviceName.data();
-    std::printf("adapter: %s; validation + synchronization validation enabled\n", g->adapter.c_str());
+    std::printf("adapter: %s; %s\n", g->adapter.c_str(), timing ? "timing without validation" : "validation + synchronization validation enabled");
     float priority = 1;
     DeviceQueueCreateInfo qi({}, g->family, 1, &priority);
     PhysicalDeviceVulkan13Features f13; f13.dynamicRendering = true; f13.synchronization2 = true;
     PhysicalDeviceVulkan12Features f12; f12.drawIndirectCount = true; f12.pNext = &f13;
-    PhysicalDeviceFeatures f; f.multiDrawIndirect = true;
+    PhysicalDeviceFeatures f; f.multiDrawIndirect = true; f.shaderFloat64 = fp64;
     DeviceCreateInfo dc({}, qi);
     dc.pNext = &f12; dc.pEnabledFeatures = &f;
     g->device = g->phys.createDeviceUnique(dc);
@@ -201,7 +213,7 @@ constexpr Format kColor = Format::eR32Uint;
 constexpr Format kDepth = Format::eD32Sfloat;
 constexpr uint32_t kBindings = 9;  // 0 camera, 1 leaves, 2 masks, 3 bins, 4/5 direct pip/main, 6/7 counted pip/main, 8 counts
 
-Pipelines makePipelines(const Gpu& g, const std::string& dir) {
+Pipelines makePipelines(const Gpu& g, const std::string& dir, bool fp64) {
     auto d = *g.device;
     for (Format f : {kColor, kDepth}) {
         auto fp = g.phys.getFormatProperties(f);
@@ -218,7 +230,7 @@ Pipelines makePipelines(const Gpu& g, const std::string& dir) {
     PushConstantRange push(ShaderStageFlagBits::eCompute | ShaderStageFlagBits::eVertex, 0, 8);
     auto setLayout = *p.setLayout;
     p.layout = d.createPipelineLayoutUnique({{}, 1, &setLayout, 1, &push});
-    p.cullModule = shader(d, dir + "/CSMain.spv");
+    p.cullModule = shader(d, dir + (fp64 ? "/CSMain64.spv" : "/CSMain.spv"));
     p.compactModule = shader(d, dir + "/CompactMain.spv");
     p.vert = shader(d, dir + "/raster.vert.spv");
     p.frag = shader(d, dir + "/raster.frag.spv");
@@ -300,10 +312,27 @@ CaseResult runCase(const Gpu& g, const Pipelines& pl, const Options& opt, const 
     CaseResult r;
     r.name = name;
     auto geo = visibility::read(geometryPath);
+    if (opt.split > 1) {
+        auto source = std::move(geo.leaves);
+        geo.leaves.clear();
+        // Keep the original bounds union, assigning each slab its own stable ID.
+        for (auto leaf : source) {
+            unsigned axis = 0;
+            for (unsigned a = 1; a < 3; ++a)
+                if (leaf.bounds[a+3]-leaf.bounds[a] > leaf.bounds[axis+3]-leaf.bounds[axis]) axis = a;
+            const double lo = leaf.bounds[axis], hi = leaf.bounds[axis+3];
+            for (unsigned k=0; k<opt.split; ++k) {
+                leaf.bounds[axis] = float(lo + (hi-lo)*k/opt.split);
+                leaf.bounds[axis+3] = float(lo + (hi-lo)*(k+1)/opt.split);
+                leaf.id = uint32_t(geo.leaves.size()+1);
+                geo.leaves.push_back(leaf);
+            }
+        }
+    }
     const uint32_t n = static_cast<uint32_t>(geo.leaves.size()), groups = static_cast<uint32_t>(visvk::groupCount(n));
     r.frame = geo.frame; r.leaves = n;
     visvk::MaskFile oracle;
-    if (maskPath.empty()) { oracle = visvk::cpuMask(geo); r.oracle = "cpu-double (computed here)"; }
+    if (maskPath.empty() || opt.split > 1) { oracle = visvk::cpuMask(geo); r.oracle = "cpu-double (computed here)"; }
     else { oracle = visvk::parseMask(slurp(maskPath)); r.oracle = maskPath.generic_string(); }
     if (oracle.count != n) throw std::runtime_error("oracle leaf count differs from geometry");
     auto add = [&](const std::string& what, bool ok, const std::string& detail = "") { r.checks.push_back({what, ok, detail}); };
@@ -369,7 +398,7 @@ CaseResult runCase(const Gpu& g, const Pipelines& pl, const Options& opt, const 
     for (int i = 0; i < 2 * kModes; ++i) targets.push_back(makeTarget(g, S));
     auto slot = [](Mode m, int view) { return int(m) * 2 + view; };
 
-    auto renderOne = [&](Mode mode, int view) {
+    auto renderOne = [&](Mode mode, int view, unsigned copies = 1, bool copy = true) {
         auto& t = targets[slot(mode, view)];
         const PipelineStageFlags2 attach = PipelineStageFlagBits2::eColorAttachmentOutput;
         imageBarrier(cmd, *t.color.image, ImageAspectFlagBits::eColor, ImageLayout::eUndefined, ImageLayout::eColorAttachmentOptimal,
@@ -391,7 +420,7 @@ CaseResult runCase(const Gpu& g, const Pipelines& pl, const Options& opt, const 
         cmd.setViewport(0, Viewport(0, 0, float(S), float(S), 0, 1));
         cmd.setScissor(0, Rect2D({0, 0}, {S, S}));
         cmd.bindIndexBuffer(*bIndex.buffer, 0, IndexType::eUint16);
-        switch (mode) {
+        for (unsigned j=0; j<copies; ++j) switch (mode) {
         case kDirect:
             for (uint32_t i = 0; i < n; ++i)
                 if (oracle.rows[i].view[view]) cmd.drawIndexed(36, 1, 0, i * 8, 0);
@@ -404,6 +433,7 @@ CaseResult runCase(const Gpu& g, const Pipelines& pl, const Options& opt, const 
         default: break;
         }
         cmd.endRendering();
+        if (!copy) return;
         imageBarrier(cmd, *t.color.image, ImageAspectFlagBits::eColor, ImageLayout::eColorAttachmentOptimal, ImageLayout::eTransferSrcOptimal,
                      attach, AccessFlagBits2::eColorAttachmentWrite, PipelineStageFlagBits2::eCopy, AccessFlagBits2::eTransferRead);
         cmd.copyImageToBuffer(*t.color.image, ImageLayout::eTransferSrcOptimal, *bRead.buffer,
@@ -425,7 +455,7 @@ CaseResult runCase(const Gpu& g, const Pipelines& pl, const Options& opt, const 
     };
 
     // Submission A: cull, bins, compaction, then four render modes for both views.
-    submit([&] {
+    auto classify = [&] {
         const std::array<uint32_t, 2> push = {0, opt.swapFault ? 1u : 0u};
         cmd.bindDescriptorSets(PipelineBindPoint::eCompute, *pl.layout, 0, set, {});
         cmd.pushConstants<uint32_t>(*pl.layout, ShaderStageFlagBits::eCompute | ShaderStageFlagBits::eVertex, 0, push);
@@ -438,6 +468,9 @@ CaseResult runCase(const Gpu& g, const Pipelines& pl, const Options& opt, const 
         memoryBarrier(cmd, PipelineStageFlagBits2::eComputeShader, AccessFlagBits2::eShaderStorageWrite,
                       PipelineStageFlagBits2::eDrawIndirect | PipelineStageFlagBits2::eVertexShader,
                       AccessFlagBits2::eIndirectCommandRead | AccessFlagBits2::eShaderStorageRead);
+    };
+    submit([&] {
+        classify();
         for (Mode m : {kDirect, kFixed, kCounted, kFull, kZero})
             for (int v = 0; v < 2; ++v) renderOne(m, v);
     });
@@ -558,6 +591,45 @@ CaseResult runCase(const Gpu& g, const Pipelines& pl, const Options& opt, const 
             }
         }
     }
+    if (!opt.density.empty() && r.pass()) {
+        std::ofstream out(opt.density, opt.split>1 ? std::ios::app : std::ios::trunc);
+        out.exceptions(std::ios::badbit | std::ios::failbit);
+        if (opt.split<=1) out << "block,copies,mode,sample,us\n";
+        // Paired series. Direct uses the static oracle. Counted reclassifies once per pair of views.
+        const auto ref0 = pixels(kDirect, 0), ref1 = pixels(kDirect, 1);
+        for (unsigned block=0; block<(opt.timing ? 5u : 1u); ++block)
+            for (unsigned level=0; level<(opt.split ? 1u : 8u); ++level) {
+                unsigned copies=opt.split ? opt.split : 1u << (block%2 ? 7-level : level);
+                for (unsigned k=0; k<2; ++k) {
+                    const Mode mode = (block+k+level)%2 ? kCounted : kDirect;
+                    auto run = [&](bool read) {
+                        submit([&] {
+                            if (mode==kCounted) classify();
+                            for (int v=0; v<2; ++v) renderOne(mode,v,opt.split ? 1u : copies,read);
+                        });
+                    };
+                    auto verify = [&] {
+                        run(true);
+                        if (pixels(mode,0)!=ref0 || pixels(mode,1)!=ref1)
+                            throw std::runtime_error("density image mismatch");
+                    };
+                    verify();
+                    if (opt.timing) {
+                        for (int i=0;i<8;++i) run(false);
+                        std::array<double,64> samples{};
+                        for (auto& sample : samples) {
+                            auto begin=std::chrono::steady_clock::now();
+                            run(false);
+                            sample=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-begin).count();
+                        }
+                        verify();
+                        for (size_t i=0; i<samples.size(); ++i)
+                            out << block << ',' << copies << ',' << kModeName[mode] << ',' << i << ',' << samples[i] << '\n';
+                    }
+                }
+            }
+        out.close();
+    }
     add("validation_errors_zero", errors.load() == errorsBefore, std::to_string(errors.load() - errorsBefore) + " new");
     return r;
 }
@@ -593,8 +665,8 @@ std::string toJson(const Options& opt, const Gpu& g, const std::vector<CaseResul
 int main(int argc, char** argv) {
     try {
         Options opt = parse(argc, argv);
-        auto gpu = openGpu();
-        auto pipelines = makePipelines(*gpu, opt.shaders);
+        auto gpu = openGpu(opt.timing, opt.split != 0);
+        auto pipelines = makePipelines(*gpu, opt.shaders, opt.split != 0);
         std::vector<CaseResult> results;
         auto run = [&](const std::string& name, const fs::path& geometry, const fs::path& mask) {
             results.push_back(runCase(*gpu, pipelines, opt, name, geometry, mask));
@@ -606,7 +678,11 @@ int main(int argc, char** argv) {
             fs::path root = opt.dataset;
             for (auto& c : opt.cases) {
                 fs::path geometry = c == "synthetic" ? root / "controls.bin" : c == "swapped" ? root / "swapped.bin" : root / "captures" / c / "visibility" / "geometry.bin";
-                run(c, geometry, root / "oracle" / (c + ".mask"));
+                auto mask = root / "oracle" / (c + ".mask");
+                if (opt.split) {
+                    for (opt.split=1; opt.split<=64; opt.split*=2)
+                        run(c+"-x"+std::to_string(opt.split), geometry, mask);
+                } else run(c, geometry, mask);
             }
         }
         gpu->device->waitIdle();

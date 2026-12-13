@@ -89,3 +89,7 @@ Carry the verified terrain and depth paths into further experiments. Keep lens a
 ## VK-020 · Use the pinned l01_escape scene and keep R4 visible during a twin
 
 The [scene inventory](SCENE.md) identifies D3D11 ownership in startup, resource loading, UI and presentation. Replacing only the swapchain would leave the render graph unchanged. Choose the smallest pinned scoped scene as the integration target. Exercise a synchronous Vulkan terrain comparison inside the real engine process first. Keep R4 as the visible renderer until a complete native graph exists. Reserve renderer_r5_vk for the actual renderer. The twin and the standalone presentation test cannot claim that name.
+
+## VK-021 · Keep direct as the default
+
+The matched L064 box pass favored direct execution at the original population. Doubling a repeated command list is different from increasing unique candidates. Subdivision exposed a binary32 disagreement and poor scaling in the group scan. Keep both controls and the failure. Revisit counted execution after a hierarchical prefix sum, matched dynamic CPU work, realistic material buckets and independent scene-level images.

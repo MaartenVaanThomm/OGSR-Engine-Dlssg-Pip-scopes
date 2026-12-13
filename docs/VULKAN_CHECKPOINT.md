@@ -6,6 +6,10 @@
 
 [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md#task-outcomes-through-1ed11743a) · [Independent reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md)
 
+## Phase 4 capacity boundary · 22 of 32 milestones
+
+[Capacity measurements](renderer/vulkan/DENSITY.md) support keeping direct execution. Counted improved repeated submission capacity but lost on distinct subdivided boxes. No game timing claim. Obtain independent Phase 4 review, then report the engine twin and presentation controls.
+
 ## Scene inventory and Phase 3 review · 21 of 32 milestones
 
 [4B.1](renderer/vulkan/SCENE.md) selected the existing scoped l01_escape replay and mapped 16 pass groups. [Neon review](renderer/vulkan/REVIEWS.md) reopened 3.4, qualifying the serial measurements and 3.1 shader result. Corrected moving provenance and reran all eight proofs plus the CPU tests. Next run the in-engine diagnostic, check the submission-density series and review the Phase 4 boundary.

@@ -11,10 +11,16 @@ if(NOT TARGET visibility_geometry)
 endif()
 
 set(VISVK_SHADERS "")
-foreach(entry CSMain CompactMain)
+foreach(entry CSMain CompactMain CSMain64)
+    set(defines "")
+    set(fn ${entry})
+    if(entry STREQUAL "CSMain64")
+        set(defines -DVISVK_DOUBLE=1)
+        set(fn CSMain)
+    endif()
     set(out "${CMAKE_CURRENT_BINARY_DIR}/${entry}.spv")
     add_custom_command(OUTPUT "${out}"
-        COMMAND "${VISVK_DXC}" -spirv -fspv-target-env=vulkan1.3 -T cs_6_0 -E ${entry}
+        COMMAND "${VISVK_DXC}" -spirv -fspv-target-env=vulkan1.3 -T cs_6_0 -E ${fn} ${defines}
                 -fvk-use-dx-layout -fvk-b-shift 0 0 -fvk-t-shift 1 0 -fvk-u-shift 2 0
                 -I "${VISVK_D3D_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/cull_vk.hlsl" -Fo "${out}"
         DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cull_vk.hlsl" "${VISVK_D3D_DIR}/cull.hlsl" "${VISVK_D3D_DIR}/bins.hlsli" VERBATIM)
