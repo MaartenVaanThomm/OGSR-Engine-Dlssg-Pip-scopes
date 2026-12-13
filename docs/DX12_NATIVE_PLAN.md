@@ -20,7 +20,7 @@ The [rail yard and translated game](renderer/PHASE_4B.md#device-and-frame-contra
 
 ## Integration order
 
-**Approved 13 December 2026.** [N0](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n0-phase-review) and [N1](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n1-phase-review) passed independent review. N2 is underway. See the [architecture and decisions](renderer/NATIVE_ARCHITECTURE.md) for runtime paths, ownership, model contributions and the audit trail. Review and checkpoint each phase before proceeding.
+**Approved 13 December 2026.** [N0](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n0-phase-review), [N1](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n1-phase-review) and [N2](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n2-phase-review) passed independent review. N3 is next. See the [architecture and decisions](renderer/NATIVE_ARCHITECTURE.md) for runtime paths, ownership, model contributions and the audit trail. Review and checkpoint each phase before proceeding.
 
 ### Shared engine work
 
@@ -138,6 +138,23 @@ These are cumulative hours from implementation approval with three worker slots,
 | N8 | Native Cordon acceptance and evidence | 60–120 |
 
 Re-estimate after N0, N2 and N5 using measured integration cycles, outstanding material and pass coverage, legacy device dependencies and test throughput. The [research retrospective](renderer/RETROSPECTIVE.md#coordination-cost-and-recovery) documents earlier parallel work and the serial hardware checks. It provides no measured speedup factor. Estimate N9 and N10 separately after delivery.
+
+### Revision after the N2 runs
+
+N0 took about three elapsed AI hours and N1 about 70 minutes. N2 took about an hour through independent review. One simple shader family used the existing N1 root signature, with R4 still handling visibility and presentation. Across eleven N2 launches that produced the complete eight diagnostic files, the median interval between the first and last timestamped game log messages was 27.25 seconds, ranging from 18.83 to 34.60 seconds. This describes iteration time only. It excludes builds, offline verification and review.
+
+With the same three worker slots, coordinator and single shared GPU, budget the following **additional** elapsed AI hours per phase. These are engineering judgments. Retain the rounded **60–120 hours cumulative through N8** until N5 establishes movement and reload costs. The initial table above is preserved for comparison.
+
+| Phase | Additional hours | Main uncertainty |
+| --- | ---: | --- |
+| N3 | 3–6 | Produce records before D3D11 binding, maintain traversal and joins, present without importing the R4 scene |
+| N4 | 6–12 | Texture formats, mip chains and samplers, alpha testing, instancing, terrain and shader linkage |
+| N5 | 4–9 | Free movement, load cycles, window transitions and retirement under repeated use |
+| N6 | 10–18 | Object generations, animation history, unexplained material identities, HUD and interaction |
+| N7 | 13–27 | Independent shadow traversal, lighting, transparency and the breadth of the N0 pass inventory |
+| N8 | 18–42 | Remove legacy services and translated work, reconcile PiP histories and UI, complete debug and play acceptance |
+
+Only 599 of 1,337 static calls per ordered sample reached the diagnostic. The remaining 738 include 319 instanced and 141 progressive submissions. All dynamic draws, material shading, lighting, lens composition and the legacy loading and UI paths still need work. Passing the first family provides little evidence about those costs. Re-estimate after N5. Human availability, unrelated lock contention and quota interruptions remain outside the ranges.
 
 ### Original engineering estimates
 

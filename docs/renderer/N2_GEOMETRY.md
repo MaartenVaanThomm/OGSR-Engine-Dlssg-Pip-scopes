@@ -224,3 +224,27 @@ At `65a5c9816`, four fresh clean runs repeated the two positive comparisons. All
 Three additional smoke runs omitted the ordered, reference and diagnostic switches. Default R4, compatibility and hybrid each qualified 256 PiP samples. None emitted draw diagnostics. The hybrid alone recorded its normal level catalog and retired 1,090 frames. All ten game launches on this revision returned zero, retained the desktop settings and used the normal device with the debug layer off. Both overlay modules remained resident. The isolated 31 × 13 debug preflight with faults disabled passed again on hardware. The CPU suites passed 188 C++ and 400 Python tests.
 
 For the next phase keep the N1 hybrid debug failure visible. No translated stock shader warning has been waived by these tests. The native targets are still offscreen. The game does not yet present an independently rendered native world.
+
+## Rebuilding and tracing a regression
+
+Use the implementation branch. The documentation mirror on `dx12-research` does not carry the N2 engine files. The final tested source is `65a5c9816372104477afdfcdd491bc8725b1f5a1`. Build a disposable copy with the [repository prerequisites](../../CLAUDE.md#project-facts), preserve the build log outside the checkout and keep the game install separate. The recorded build used VS 2022 Release x64 with this command from the staged solution directory.
+
+```powershell
+MSBuild.exe Engine.sln -m:6 -nologo -v:m -p:Configuration=Release -p:Platform=x64 -nr:false
+Get-FileHash ./bin_x64/xrEngine.exe -Algorithm SHA256
+```
+
+Record the new executable hash. The published digest identifies the tested binary. The compiler and linker can produce different bytes on a fresh build. When reusing an existing build directory verify the staged sources against the intended Git tree, including headers and ODE. Replace stale or deleted paths as well as edited files. Rebuild if the project inputs, dependencies or compiler changed.
+
+| First discrepancy | Inspect first | Next independent check |
+| --- | --- | --- |
+| Missing buffer, stale hash or layout | `CRender::LoadBuffers`, `level_catalog::Catalog`, `r5::native::LevelUpload` | Decode the original three files and compare `LEVELCAT` in both modes. |
+| Wrong selected count, range or material | `r4draw::collectStaticLevelView`, `level_view::selectStaticDraw` | Compare shader prefixes and source ordinals with `LEVELINV` including skips. |
+| Wrong view or frame | `level_view_bridge::onStaticGraphEnd` | Check route index, device frame, PiP before main, `R4SNAP` inputs and `LEVELDRAW vp`. |
+| Correct selection, wrong receipt | `r4diag::submit` and `LevelDiagnostic::recordView` | Find the first differing ordinal. Check index units, base vertex and the selected buffer set. |
+| Correct receipts, wrong image | `level_diagnostic_shader.h`, constants, depth and viewport state | Confirm the camera at the sampled rays. Check clear values, interpolation and readback pitch. |
+| Correct draws, missing files | `r5::present`, `LevelDiagnostic::commit`, `collect` and `drain` | Check the actual submission fence, completion value, fresh directory and process teardown. |
+
+For a clean rollback launch the default R4 path without `-r5_native`, the native renderer alias or any diagnostic switches. Restore the disposable install's original executable, profile and prefetch file after testing. Recheck the desktop session before releasing the test lease.
+
+See the [independent review](../DX12_NATIVE_CHECKPOINT.md#13-december-2026--n2-phase-review) and [integration risks](NATIVE_ARCHITECTURE.md#n2-review-and-integration-risks) before extending this diagnostic to multiple frames or levels.
