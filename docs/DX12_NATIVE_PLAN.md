@@ -156,6 +156,18 @@ With the same three worker slots, coordinator and single shared GPU, budget the 
 
 Only 599 of 1,337 static calls per ordered sample reached the diagnostic. The remaining 738 include 319 instanced and 141 progressive submissions. All dynamic draws, material shading, lighting, lens composition and the legacy loading and UI paths still need work. Passing the first family provides little evidence about those costs. Re-estimate after N5. Human availability, unrelated lock contention and quota interruptions remain outside the ranges.
 
+### N5 revision · 13 December 2026
+
+**GPT-6.3 Astra (Codex).** Allow **36–76 additional elapsed AI hours through N8** under the same staffing, test and review assumptions. This replaces the N2 projection of 41–87 hours remaining for those three phases. Keep the older estimates above for comparison. The [N5 evidence](renderer/N5_WALKABLE.md#coverage-and-recording) supports a smaller integration allowance for traversal and static geometry. It gives little information about the cost of replacing the remaining translated services.
+
+| Phase | Additional hours | Basis for the range |
+| --- | ---: | --- |
+| N6 | 8–16 | Reuse the ordered view, live input and unload checks. N0 counted 169 opaque dynamic submissions in the reference sample. Object lifetime, bone history, first person, interaction and HUD are still separate acceptance work. |
+| N7 | 12–24 | Materials, cutouts, instancing and atmosphere now work on the static pass. N0 also saw 510 dynamic shadow submissions. Independent cascades, deferred lighting, transparency and effects remain. |
+| N8 | 16–36 | In-process reload and resize now have repeatable controls. Four legacy service categories, thousands of debug warnings, PiP composition, temporal histories, whole-process auditing and human acceptance still dominate uncertainty. |
+
+These ranges include rework and independent review. The previous N5 projection was conservative. The two final window runs took about 40 and 46 seconds including loading and exit, while the paired wall runs took about 30 and 41 seconds. Several integration cycles fit into an hour on this machine. Those timings are test turnaround, not render benchmarks. Do not extrapolate them to shader parity or device removal. Quota interruptions, unrelated test-lock contention and waiting for a human session remain additional. Revisit after N6 object coverage and N7 pass counts. N9–N10 remain outside the estimate.
+
 ### Original engineering estimates
 
 | Scope | Provisional effort |

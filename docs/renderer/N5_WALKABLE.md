@@ -83,3 +83,57 @@ The shorter debug run is **inconclusive**. Its resize consumed the interval betw
 The final debug layer reported zero errors and 2,561 warnings (1,300 ID 695, 1,196 ID 1328, 61 ID 820, four ID 680). These are the same categories seen during N3. The translated services remain active. Strict `--debug` validation fails and stays open for N8. This test covers a windowed minimize and restore on one desktop. It provides no evidence for exclusive fullscreen, desktop Alt+Tab, device removal or adapter migration.
 
 For each log the lifecycle validator rejected seven independent changes to the unload count, completed value, load marker, retirement count, retained texture count, target count and resize width. Run the independent startup checker with the measured exit code as in the reload procedure.
+
+## Reproduce the preview
+
+[Final evidence](evidence/2026-12-13-n5-preview.json) · [Tested engine source](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/5364e539e) · [Input scripts and window helper](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/57c2d99fa/tools/renderer_research/level_life/fixtures)
+
+This is a static-world engineering preview for a disposable copy of the [N0 game install](N0_CORDON.md). Keep your own saves and normal install separate. Use the same game content, Cordon `test.sav`, prefetch list and 2560×1440 profile. The input manifest identifies the private files. Its older reference executable is unrelated to the N5 executable digest above. The repository excludes game assets, saves, binaries, recordings and machine paths.
+
+1. Use a short local build path on Windows with Visual Studio 2022 Desktop C++ and the pinned dependencies. From a developer shell run `.\Update_Components.cmd` and `msbuild Engine.sln -m:6 -nologo -v:m -p:Configuration=Release -p:Platform=x64 -nr:false`. The tested build used an isolated source tree and an RTX 3090.
+2. Back up the disposable install's executable, profile and prefetch list. Install the Release x64 executable under `bin_x64` with its matching dependencies, including the pinned DLSS and DLSSG runtime DLLs. Preserve hashes of the originals. Keep the executable path and argument string together below xrCore's 512-byte limit.
+3. For the verified ordinary-clock walk, copy `n5-free.imr` into `_appdata_/immersion_replay/`. From the disposable `bin_x64` directory use the following arguments under the test lock. The script ends the session. For an interactive inspection remove the replay switch and its filename. Interactive play has separate acceptance criteria.
+
+```powershell
+.\xrEngine.exe -nodlssg -r5_native -level_live -level_live_no_import -level_materials -level_surface -level_foliage -level_atmosphere -r4_lens_trace -immersion_replay 'immersion_replay\n5-free.imr' -start 'server(test/single/alife/load)' 'client(localhost)'
+```
+
+The final ordinary-clock check ran 2,207 play frames and reached 7.204 m maximum horizontal displacement. All 2,999 presents retired, including 28 blank frames. The lifecycle validator passed with one cycle.
+
+Expect black loading frames, then the static level. The no-import mode deliberately blanks frames without a world view. Do not rely on menu visibility. Look for `world=static present=direct`, `LEVELPATH disabled=1 unwrap=0 compose=0`, a nonzero direct count, a zero process exit and matching presents and retirements. The complete comparison uses the [wall walk](#repeat-the-walk) and a separate R4 control run. A normal R4 screenshot is unsuitable as the numerical reference for this reduced shader.
+
+**Return to R4.** Exit the game completely. Remove the replay and its argument, simulation/reference flags, lens trace, all `-level_*` switches with their values, `-r5_native`, `-r5` and any explicit renderer override. Restore the original executable, profile and prefetch files. Check their hashes, remove only the copied fixtures and verify the desktop preferences against the pre-launch sample. A separate default launch must log `R5START active=renderer_r4 d3d11`. The isolation checks used the N5 executable and the short static replay. Default R4, compatibility and plain native hybrid launches all exited normally without live-path markers. The plain native switch alone still uses the R4 world and surface unwrap.
+
+### Coverage and recording
+
+The final executable reproduced all 90 [walk hashes](evidence/2026-12-13-n5-walk.json), 13 movement checks and all 12,676 ordered view, LOD, tree and atmosphere lines. The two APIs had identical route CSVs. The independent R4 observer counted 2,236,400 submitted static calls across 3,169 views. The selected stream accounted for the same number in matching per-view order. This denominator covers the instrumented static graph only.
+
+| Sampled content | Issued draws | Pixels in 18 views |
+| --- | ---: | ---: |
+| Base | 6,771 | 42,427,923 |
+| Terrain | 596 | 14,044,406 |
+| Cutout | 1,343 | 7,828,373 |
+| Sky | Separate fullscreen pass | 2,054,498 |
+| Diagnostic | 0 | 0 |
+
+All 66,355,200 pixels are accounted for. The full catalog still has 22 diagnostic bindings, including transparency, water, wallmarks and glass. The route omits native dynamic actors, animated equipment, HUD and menus, wind, detail grass, full weather, shadows, deferred lighting, transparency, postprocessing, TAA and final lens composition. The native path retains D3D11On12 for loading, resources, UI and ImGui. Overlay DLLs remained present. No performance or driver-memory claim follows from these runs.
+
+The private HEVC clip is 2560×1440 at 50 fps for 25.52 s, with no audio. A staged capture build increased only the sampled-play capacity and included the main colour plane of every even play 0–2550 along with the verification samples. All 90 original files, all four ordered streams and the route matched the stock test before encoding. FFmpeg consumed the raw swap-chain RGBA rows in play order, converted to BT.709 limited-range YUV420p and encoded with libx265 at CRF 24. A full decode and frame count passed. This is replay time. It does not measure renderer throughput. The stock executable and source header were restored and verified.
+
+### Verification inventory
+
+The final CPU pass included 350 C++ tests and 593 Python tests. The console output from negative fixtures includes expected rejection examples. Require the suite exit code and the unittest result. Use Python 3.11 with NumPy and set `LEVEL_CATALOG_DIR` to the private original level directory for the catalog test.
+
+| Python suite under `tools/renderer_research` | Tests |
+| --- | ---: |
+| `startup` | 200 |
+| `route` | 91 |
+| `level_catalog` | 28 |
+| `level_draw` | 17 |
+| `level_projection` | 25 |
+| `level_texture` | 63 |
+| `level_live` | 106 |
+| `level_walk` | 15 |
+| `level_life` | 48 |
+
+For each row run `py -3.11 -B -m unittest discover -s "tools/renderer_research/$suite"` from the implementation checkout. Run `tests\run_tests.cmd` for the C++ tests. Validate the final replay inventory by hashing each path relative to the live dump directory and comparing to `sample_sha256` in the walk evidence. To reconstruct the sample coverage, map the third field of each issued row through the `LEVELMAT bind` records. Count a draw once per issued row, including a tree batch once. For pixels look up each nonzero unsigned 32-bit ID minus one against the second issued field within that view. ID zero belongs to the sky. Count the two PiP samples separately from the 16 main views.

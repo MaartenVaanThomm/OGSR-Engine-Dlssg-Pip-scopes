@@ -4,6 +4,10 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N5 milestone 4 · Reproducible preview
+
+[Preview and rollback](renderer/N5_WALKABLE.md#reproduce-the-preview) · [Revised estimate](DX12_NATIVE_PLAN.md#n5-revision--13-december-2026). Release x64 `5364e539e` reproduced the 3,169 views, 90 sampled files and route exactly against the reduced control. Default R4, compatibility and hybrid isolation passed. The ordinary-clock preview retired all 2,999 presents. Keep the 25.52 s HEVC recording private. Assets, binary and video are excluded from the published evidence. Budget 36–76 further elapsed AI hours through N8 under the stated assumptions. Full debug, gameplay and human play remain open. Next action is the independent N5 review.
+
 ## 13 December 2026 · N5 milestone 3 · Window transitions
 
 [Measured window results](renderer/N5_WALKABLE.md#window-results) · Tested `5364e539e` with the helper in `ef9cba822`. Confirmed minimize and restore at 720p, a return to 1440p, continued movement and clean exit. All 6,263 normal and 1,328 debug-layer presents retired. Four in-level drains retained level resources and released frame targets. The short debug attempt was inconclusive. The longer run had zero errors and 2,561 warnings. Preview instructions, exclusions, estimates and independent review remain.
