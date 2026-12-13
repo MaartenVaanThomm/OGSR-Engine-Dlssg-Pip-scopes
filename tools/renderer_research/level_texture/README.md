@@ -46,12 +46,52 @@ Usage:
 python level_texture.py --level-dir DIR --log native.log --other-log r4.log --output report.json
 python level_texture.py --level-dir DIR --log native.log        # single, mode inferred
 python level_texture.py --level-dir DIR --log r4.log            # single r4
+python level_texture.py --level-dir DIR --log native.log --surface --shaders-ltx shaders.ltx   # M2 surface mode
 ```
 
 With `--other-log` the pair must be native then r4 and must match on every field except
 `verifiedHash` and mode. No counts or digests are hardcoded; everything is derived from
 the level file and the logs. Exit code 0 on success, 1 on any failure; `--output` writes
 a JSON report with the per-image hashes and all checks.
+
+## Surface mode (opt-in)
+
+Author: mistral-large-4-0
+
+`--surface` together with `--shaders-ltx FILE` (a pinned cp1251 `shaders.ltx`, required
+pair; each flag alone is a usage error) enables the M2 surface validation on top of the
+unchanged M1 checks. Without `--surface` the validator behaves exactly as before and any
+`LEVELMAT` markers in the log are ignored.
+
+The validator independently resolves the original chunk-2 shader entries (family plus the
+comma-separated texture slot map per shader id) and the cp1251 config sections. Terrain
+shaders (family prefix `levels\l01_escape_`) append five extras after the original unique
+names, in shader-id order and deduped by first use (shader id, then slot):
+`<base>_mask` followed by the config `r2_r`, `r2_g`, `r2_b`, `r2_a` detail channels.
+`LEVELTEX` must then cover the extended name list, so `begin textures`, the image id
+range, and the `ready`/`unload` counts all include the extras.
+
+Between `LEVELTEX ready` and `LEVELTEX unload`, exactly one bind row per shader id
+`1..n-1`, in id order:
+
+```text
+LEVELMAT bind <shader> <kindUInt> <base> <mask> <r> <g> <b> <a> <scale> <alphaRef>
+```
+
+is verified against the independently resolved model:
+
+- kind: `default` / `def_shaders\def_vertex` = 1 (Base), `levels\l01_escape_*` = 2
+  (Terrain), `def_shaders\def_aref_noblend` / `flora\leaf_wave` = 3 (Cutout), else 0
+  (Diagnostic);
+- slots: `base` is the first chunk-2 texture; terrain `mask` is `<base>_mask` and
+  `r/g/b/a` come from config `r2_r/g/b/a`; nonterrain fills the unused slots with `base`;
+- `scale`: exactly `1` for nonterrain; terrain must be positive finite and agree across
+  all binds sharing the same base;
+- `alphaRef`: the config `alpha_ref` first number divided by 255 as float32 (printed with
+  `%.9g`), defaulting to `0.5` only for Cutout and `0` otherwise.
+
+In pair mode the `LEVELMAT` rows must additionally be identical between the native and
+r4 logs. Any duplicate, out-of-order, malformed or missing row fails closed.
 
 Tests (synthetic data only, no private level content is copied or named):
 
