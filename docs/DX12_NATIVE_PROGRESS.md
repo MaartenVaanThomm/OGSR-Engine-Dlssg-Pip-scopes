@@ -14,7 +14,7 @@ N5 passed independent Neon Medium review. The static preview matched the reduced
 
 Each phase has four milestones, one per checkbox. N0–N8 contain 36 milestones for one playable level. N3, N5 and N7 are partial previews. N8 requires the complete pinned profile on native D3D12. N9–N10 add eight follow-up milestones for density and rollout. Each milestone counts equally within its group. Percentages measure verified milestones. A phase closes after independent Neon Medium review and resolution of blocking findings. Effort and visual coverage vary by phase. The [original research score](DX12_PROGRESS.md) remains independent.
 
-**Deferred roadmap** · [HDR-1](DX12_NATIVE_PLAN.md#hdr-1) follows native gameplay and SDR visual parity. It is outside both milestone totals. [Architecture audit](renderer/decisions/0021-hdr-readiness.md).
+**Post-parity HDR** · [HDR-1 and HDR-2](DX12_HDR_PROGRESS.md) track eight milestones separately. Both require gameplay and SDR visual parity and owner approval. [Architecture audit](renderer/decisions/0021-hdr-readiness.md).
 
 ## Milestones
 
