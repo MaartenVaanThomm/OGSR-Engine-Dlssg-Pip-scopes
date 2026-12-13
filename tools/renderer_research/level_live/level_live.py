@@ -1,0 +1,785 @@
+#!/usr/bin/env python3
+"""Offline validator for N3 live level diagnostics (LEVELIVE logs and f<play> dumps).
+
+Python 3.11 + NumPy. CPU only. No D3D/DXGI/Vulkan dependencies.
+
+Validates:
+- LEVELIVE view rows: exact field format, optional pip then main per device frame,
+  main required, contiguous device frames, single generation, bounded dimensions,
+  lowercase 16-hex FNV-1a64 digest, 16 lowercase hex8 VP words (finite float32),
+  non-stale camera across sampled main frames, UINT32_MAX rows only at the edges.
+- LEVELIVE present rows: one per device frame after successful Present, main and
+  optional pip draw counts and digests matched against the view rows, import=0,
+  and no R4 presents in the native log.
+- Any LEVELIVE error line fails immediately.
+- Gapless main coverage from play 0..--last when --last is given, and sampled
+  plays exactly matching --frames.
+- Pair mode (--other-log/--other-dump): all rows with play != UINT32_MAX must be
+  exactly equal across both runs.
+- Sampled f<play> directories validate as N2 (exact 8-file set, tightly packed
+  width*height*4 raws, id/color/depth semantics, LF receipts) and receipts
+  recompute the FNV-1a64 digest; receipt and raw bytes must match byte-for-byte
+  across both runs. One frame is processed at a time so many frames never hold
+  many raw arrays simultaneously.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import stat
+import struct
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+UINT32_MAX = 0xFFFFFFFF
+MAX_RENDER_DIM = 16384
+FNV_OFFSET = 14695981039346656037
+FNV_PRIME = 1099511628211
+MASK64 = 0xFFFFFFFFFFFFFFFF
+
+HEX8_RE = re.compile(r"^[0-9a-f]{8}$")
+HEX16_RE = re.compile(r"^[0-9a-f]{16}$")
+UINT_RE = re.compile(r"^\d+$")
+SINT_RE = re.compile(r"^-?\d+$")
+LOG_PREFIX_RE = re.compile(
+    r"^(?:\[\d{2}\.\d{2}\.\d{2,4}\s+\d{2}:\d{2}:\d{2}\.\d{3}\]\s+\[[^\]]+\]\s+)?(.*)$"
+)
+R4_PRESENT_RE = re.compile(r"^R4\w*PRESENT\b", re.IGNORECASE)
+
+EXPECTED_VIEWS = ("main", "pip")
+SAMPLE_VIEWS = ("pip", "main")
+EXPECTED_SAMPLE_FILES = frozenset(
+    f"{view}.{ext}"
+    for view in SAMPLE_VIEWS
+    for ext in ("id.raw", "color.raw", "depth.raw", "issued")
+)
+
+
+def fnv1a64_words(rows: list[tuple[int, ...]]) -> str:
+    h = FNV_OFFSET
+    for row in rows:
+        for value in row:
+            for byte in struct.pack("<I", value & 0xFFFFFFFF):
+                h ^= byte
+                h = (h * FNV_PRIME) & MASK64
+    return f"{h:016x}"
+
+
+def parse_uint(tok: str) -> int | None:
+    if not UINT_RE.match(tok):
+        return None
+    return int(tok)
+
+
+def strip_log_prefix(line: str) -> str:
+    line = line.rstrip("\r\n")
+    m = LOG_PREFIX_RE.match(line)
+    return m.group(1) if m else line
+
+
+def hex_words_to_f32(words: list[str]) -> np.ndarray | None:
+    if len(words) != 16:
+        return None
+    vals: list[float] = []
+    for w in words:
+        if not HEX8_RE.match(w):
+            return None
+        vals.append(struct.unpack("<f", bytes.fromhex(w))[0])
+    return np.array(vals, dtype=np.float32).reshape(4, 4)
+
+
+@dataclass
+class ViewRow:
+    dev: int
+    play: int
+    view: str
+    sector: int
+    generation: int
+    width: int
+    height: int
+    draws: int
+    digest: str
+    vp_bits: tuple[str, ...]
+    lineno: int
+    vp_f32: np.ndarray | None = None
+
+
+@dataclass
+class PresentRow:
+    dev: int
+    play: int
+    main_draws: int
+    main_digest: str
+    pip_draws: int
+    pip_digest: str
+    import0: bool
+    lineno: int
+
+
+@dataclass
+class ParsedRun:
+    log_path: str
+    dump_path: str
+    errors: list[str] = field(default_factory=list)
+    view_rows: list[ViewRow] = field(default_factory=list)
+    presents: list[PresentRow] = field(default_factory=list)
+    frames: dict[int, dict[str, ViewRow]] = field(default_factory=dict)
+
+
+def lstat_regular_file(path: Path) -> tuple[os.stat_result | None, str | None]:
+    try:
+        st = os.lstat(path)
+    except OSError as e:
+        return None, str(e)
+    if stat.S_ISLNK(st.st_mode):
+        return None, "symlink"
+    if not stat.S_ISREG(st.st_mode):
+        return None, "not_regular_file"
+    return st, None
+
+
+def parse_log(log_path: Path, run: ParsedRun) -> None:
+    _, stat_err = lstat_regular_file(log_path)
+    if stat_err == "symlink":
+        run.errors.append(f"symlink_log:{log_path}")
+        return
+    if stat_err is not None:
+        run.errors.append(f"missing_log:{log_path}")
+        return
+
+    with log_path.open("r", encoding="utf-8", errors="replace") as f:
+        for lineno, raw_line in enumerate(f, 1):
+            msg = strip_log_prefix(raw_line)
+            if not msg.startswith("LEVELIVE"):
+                if R4_PRESENT_RE.match(msg):
+                    run.errors.append(f"r4_present_line_{lineno}:{msg}")
+                continue
+            parts = msg.split()
+            if len(parts) < 2:
+                run.errors.append(f"malformed_levelive_line_{lineno}")
+                continue
+            sub = parts[1]
+            if sub == "error":
+                run.errors.append(f"levelive_error_line_{lineno}:{msg}")
+                continue
+            if sub == "view":
+                # Layout: LEVELIVE view <dev> <play> <main|pip> <sector> <generation>
+                #         <width> <height> <draws> <digest> <vp x16>
+                if len(parts) != 27 or parts[4] not in EXPECTED_VIEWS:
+                    run.errors.append(f"malformed_levelive_view_line_{lineno}")
+                    continue
+                dev = parse_uint(parts[2])
+                play = parse_uint(parts[3])
+                sector = int(parts[5]) if SINT_RE.match(parts[5]) else None
+                generation = parse_uint(parts[6])
+                width = parse_uint(parts[7])
+                height = parse_uint(parts[8])
+                draws = parse_uint(parts[9])
+                digest = parts[10]
+                vp_words = parts[11:27]
+                if (
+                    dev is None
+                    or play is None
+                    or sector is None
+                    or generation is None
+                    or width is None
+                    or height is None
+                    or draws is None
+                    or not HEX16_RE.match(digest)
+                    or not all(HEX8_RE.match(w) for w in vp_words)
+                ):
+                    run.errors.append(f"malformed_levelive_view_fields_line_{lineno}")
+                    continue
+                run.view_rows.append(
+                    ViewRow(
+                        dev=dev,
+                        play=play,
+                        view=parts[4],
+                        sector=sector,
+                        generation=generation,
+                        width=width,
+                        height=height,
+                        draws=draws,
+                        digest=digest,
+                        vp_bits=tuple(vp_words),
+                        lineno=lineno,
+                        vp_f32=hex_words_to_f32(vp_words),
+                    )
+                )
+                continue
+            if sub == "present":
+                if len(parts) != 9 or parts[8] != "import=0":
+                    if len(parts) == 9 and parts[8].startswith("import="):
+                        run.errors.append(f"levelive_present_import_not_zero_line_{lineno}:{parts[8]}")
+                    else:
+                        run.errors.append(f"malformed_levelive_present_line_{lineno}")
+                    continue
+                dev = parse_uint(parts[2])
+                play = parse_uint(parts[3])
+                main_draws = parse_uint(parts[4])
+                main_digest = parts[5]
+                pip_draws = parse_uint(parts[6])
+                pip_digest = parts[7]
+                if (
+                    dev is None
+                    or play is None
+                    or main_draws is None
+                    or not HEX16_RE.match(main_digest)
+                    or pip_draws is None
+                    or (pip_digest != "-" and not HEX16_RE.match(pip_digest))
+                ):
+                    run.errors.append(f"malformed_levelive_present_fields_line_{lineno}")
+                    continue
+                run.presents.append(
+                    PresentRow(
+                        dev=dev,
+                        play=play,
+                        main_draws=main_draws,
+                        main_digest=main_digest,
+                        pip_draws=pip_draws,
+                        pip_digest=pip_digest,
+                        import0=True,
+                        lineno=lineno,
+                    )
+                )
+                continue
+            run.errors.append(f"unknown_levelive_subcommand_line_{lineno}:{sub}")
+
+
+def validate_run(run: ParsedRun, frames: list[int], last: int | None) -> None:
+    # Per-frame grouping in log order.
+    order: list[int] = []
+    for row in run.view_rows:
+        if row.dev not in run.frames:
+            run.frames[row.dev] = {}
+            order.append(row.dev)
+        if row.view in run.frames[row.dev]:
+            run.errors.append(f"duplicate_view_in_frame:{row.dev}_{row.view}_line_{row.lineno}")
+            continue
+        run.frames[row.dev][row.view] = row
+
+    # Ordering within a frame: optional pip then main.
+    dev_view_seq: list[tuple[int, str]] = [(r.dev, r.view) for r in run.view_rows]
+    last_dev = None
+    seen_in_dev: list[str] = []
+    for dev, vname in dev_view_seq:
+        if dev != last_dev:
+            if seen_in_dev and seen_in_dev != ["pip", "main"] and seen_in_dev != ["main"]:
+                run.errors.append(f"swapped_view_order:{last_dev}:{seen_in_dev}")
+            seen_in_dev = []
+            last_dev = dev
+        seen_in_dev.append(vname)
+    if seen_in_dev and seen_in_dev not in (["pip", "main"], ["main"]):
+        run.errors.append(f"swapped_view_order:{last_dev}:{seen_in_dev}")
+
+    for dev in order:
+        if "main" not in run.frames[dev]:
+            run.errors.append(f"missing_main_view_frame:{dev}")
+
+    # Contiguous device frames.
+    for prev, cur in zip(order, order[1:]):
+        if cur != prev + 1:
+            run.errors.append(f"noncontiguous_dev:{prev}->{cur}")
+
+    # Generation: single value per run.
+    gens = {r.generation for r in run.view_rows}
+    if len(gens) > 1:
+        run.errors.append(f"multiple_generations:{sorted(gens)}")
+
+    # UINT32_MAX rows only before the first or after the last sampled row.
+    sampled_seen = False
+    unsampled_after_sampled = False
+    for row in run.view_rows:
+        if row.play == UINT32_MAX:
+            if sampled_seen:
+                unsampled_after_sampled = True
+        else:
+            if unsampled_after_sampled:
+                run.errors.append(f"uint32max_inside_play_range_line_{row.lineno}")
+            sampled_seen = True
+
+    # Per-row field checks.
+    main_sampled_vps: list[tuple[str, ...]] = []
+    for row in run.view_rows:
+        tag = f"{row.view}_dev{row.dev}_line{row.lineno}"
+        if row.width == 0 or row.height == 0 or row.width > MAX_RENDER_DIM or row.height > MAX_RENDER_DIM:
+            run.errors.append(f"invalid_dimensions:{tag}:{row.width}x{row.height}")
+        if row.vp_f32 is None:
+            run.errors.append(f"invalid_vp_hex:{tag}")
+        elif not np.all(np.isfinite(row.vp_f32)):
+            run.errors.append(f"nonfinite_vp:{tag}")
+        if row.view == "main" and row.play != UINT32_MAX:
+            main_sampled_vps.append(row.vp_bits)
+
+    # Stale camera: sampled main frames must not all share one VP.
+    if len(main_sampled_vps) >= 2 and len(set(main_sampled_vps)) < 2:
+        run.errors.append("stale_camera:identical_main_vp_across_sampled_frames")
+
+    # Sampled plays must match --frames exactly.
+    sampled_plays = sorted({r.play for r in run.view_rows if r.play != UINT32_MAX})
+    if sampled_plays != sorted(frames):
+        run.errors.append(f"sampled_plays_mismatch:{sampled_plays}!={sorted(frames)}")
+
+    # Gapless main from play 0..last.
+    if last is not None:
+        main_plays = {r.play for r in run.view_rows if r.view == "main" and r.play != UINT32_MAX}
+        missing = [p for p in range(0, last + 1) if p not in main_plays]
+        if missing:
+            run.errors.append(f"non_gapless_main_plays:missing={missing[:8]}")
+
+    # Present rows: exactly one per frame with a main view, matched fields.
+    present_by_dev: dict[int, PresentRow] = {}
+    for p in run.presents:
+        if p.dev in present_by_dev:
+            run.errors.append(f"duplicate_present_dev:{p.dev}_line_{p.lineno}")
+            continue
+        present_by_dev[p.dev] = p
+    for dev in order:
+        p = present_by_dev.pop(dev, None)
+        if p is None:
+            if "main" in run.frames[dev]:
+                run.errors.append(f"dropped_present_dev:{dev}")
+            continue
+        main = run.frames[dev].get("main")
+        pip = run.frames[dev].get("pip")
+        if main is not None:
+            if p.play != main.play:
+                run.errors.append(f"present_play_mismatch_dev:{dev}:{p.play}!={main.play}")
+            if p.main_draws != main.draws or p.main_digest != main.digest:
+                run.errors.append(f"present_main_mismatch_dev:{dev}")
+        if pip is not None:
+            if p.pip_draws != pip.draws or p.pip_digest != pip.digest:
+                run.errors.append(f"present_pip_mismatch_dev:{dev}")
+        else:
+            if p.pip_draws != 0 or p.pip_digest != "-":
+                run.errors.append(f"present_pip_should_be_absent_dev:{dev}")
+    if present_by_dev:
+        run.errors.append(f"present_without_view_frame:{sorted(present_by_dev)}")
+
+
+def parse_receipt(path: Path, label: str, run: ParsedRun) -> list[tuple[int, ...]] | None:
+    st, stat_err = lstat_regular_file(path)
+    if stat_err == "symlink":
+        run.errors.append(f"symlink_receipt:{label}")
+        return None
+    if stat_err is not None or st is None:
+        run.errors.append(f"receipt_read_error:{label}:{stat_err}")
+        return None
+    if st.st_size == 0:
+        run.errors.append(f"empty_receipt:{label}")
+        return None
+    try:
+        raw = path.read_bytes()
+    except OSError as e:
+        run.errors.append(f"receipt_read_error:{label}:{e}")
+        return None
+    if b"\r" in raw:
+        run.errors.append(f"crlf_in_receipt:{label}")
+        return None
+    if not raw.endswith(b"\n"):
+        run.errors.append(f"missing_trailing_lf_receipt:{label}")
+        return None
+    try:
+        text = raw[:-1].decode("ascii")
+    except UnicodeDecodeError:
+        run.errors.append(f"non_ascii_receipt:{label}")
+        return None
+    rows: list[tuple[int, ...]] = []
+    for idx, line in enumerate(text.split("\n"), 1):
+        if not line:
+            run.errors.append(f"blank_row_receipt:{label}_line_{idx}")
+            return None
+        parts = line.split(" ")
+        if len(parts) != 10:
+            run.errors.append(f"malformed_receipt:{label}_line_{idx}")
+            return None
+        vals: list[int] = []
+        for tok in parts:
+            v = parse_uint(tok)
+            if v is None:
+                run.errors.append(f"non_uint_receipt:{label}_line_{idx}")
+                return None
+            vals.append(v)
+        rows.append(tuple(vals))
+    return rows
+
+
+def scan_sample_dir(dir_path: Path, label: str, run: ParsedRun) -> dict[str, Path] | None:
+    try:
+        dst = os.lstat(dir_path)
+    except OSError:
+        run.errors.append(f"missing_sample_dir:{label}:{dir_path}")
+        return None
+    if stat.S_ISLNK(dst.st_mode) or not stat.S_ISDIR(dst.st_mode):
+        run.errors.append(f"invalid_sample_dir:{label}:{dir_path}")
+        return None
+    found: dict[str, Path] = {}
+    try:
+        with os.scandir(dir_path) as it:
+            for entry in it:
+                if entry.is_symlink():
+                    run.errors.append(f"symlink_in_sample_dir:{label}:{entry.name}")
+                    continue
+                if not entry.is_file(follow_symlinks=False):
+                    run.errors.append(f"non_regular_entry_in_sample_dir:{label}:{entry.name}")
+                    continue
+                found[entry.name] = dir_path / entry.name
+    except OSError as e:
+        run.errors.append(f"sample_dir_scan_error:{label}:{e}")
+        return None
+    missing = sorted(EXPECTED_SAMPLE_FILES - found.keys())
+    extra = sorted(found.keys() - EXPECTED_SAMPLE_FILES)
+    if missing:
+        run.errors.append(f"missing_sample_files:{label}:{','.join(missing)}")
+    if extra:
+        run.errors.append(f"extra_sample_files:{label}:{','.join(extra)}")
+    return found
+
+
+def validate_sample_images(
+    files: dict[str, Path],
+    view: str,
+    row: ViewRow,
+    receipts: list[tuple[int, ...]],
+    label: str,
+    run: ParsedRun,
+) -> dict[str, Any]:
+    meta: dict[str, Any] = {"view": view, "play": row.play, "dev": row.dev}
+    expected_bytes = row.width * row.height * 4
+    raws: dict[str, bytes] = {}
+    for kind in ("id", "color", "depth"):
+        fname = f"{view}.{kind}.raw"
+        path = files.get(fname)
+        if path is None:
+            continue
+        st, stat_err = lstat_regular_file(path)
+        if stat_err == "symlink":
+            run.errors.append(f"symlink_in_sample_dir:{label}:{fname}")
+            continue
+        if stat_err is not None or st is None:
+            run.errors.append(f"raw_stat_error:{label}:{fname}:{stat_err}")
+            continue
+        if st.st_size != expected_bytes:
+            run.errors.append(
+                f"raw_size_mismatch:{label}:{fname}:{st.st_size}!={expected_bytes}"
+            )
+            continue
+        try:
+            raw = path.read_bytes()
+        except OSError as e:
+            run.errors.append(f"raw_read_error:{label}:{fname}:{e}")
+            continue
+        raws[kind] = raw
+        meta[kind] = {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+
+    id_arr: np.ndarray | None = None
+    fg: np.ndarray | None = None
+    if "id" in raws:
+        id_arr = np.frombuffer(raws["id"], dtype="<u4").reshape((row.height, row.width))
+        fg = id_arr != 0
+        fg_count = int(np.count_nonzero(fg))
+        meta["id"]["foreground_pixels"] = fg_count
+        if fg_count == 0 and row.draws > 0:
+            run.errors.append(f"empty_foreground:{label}:{view}")
+        vis_mat: dict[int, int | None] = {}
+        for r in receipts:
+            visual, material = r[1], r[2]
+            if visual > 0xFFFFFFFE:
+                continue
+            if visual not in vis_mat:
+                vis_mat[visual] = material if material <= 0xFFFFFF else None
+            elif vis_mat[visual] != (material if material <= 0xFFFFFF else None):
+                vis_mat[visual] = None
+        sorted_visuals = sorted(vis_mat.keys())
+        expected_ids = np.array([v + 1 for v in sorted_visuals], dtype="<u4")
+        expected_colors = np.array(
+            [(vis_mat[v] | 0xFF000000) if vis_mat[v] is not None else 0 for v in sorted_visuals],
+            dtype="<u4",
+        )
+        has_color = np.array([vis_mat[v] is not None for v in sorted_visuals], dtype=bool)
+        if fg_count > 0:
+            fg_ids = id_arr[fg]
+            if expected_ids.size == 0:
+                run.errors.append(f"unbound_id:{label}:{view}:count={fg_count}")
+            else:
+                pos = np.searchsorted(expected_ids, fg_ids)
+                in_bounds = pos < expected_ids.size
+                matched = np.zeros(fg_ids.shape, dtype=bool)
+                matched[in_bounds] = expected_ids[pos[in_bounds]] == fg_ids[in_bounds]
+                if not np.all(matched):
+                    bad = int(np.count_nonzero(~matched))
+                    run.errors.append(f"unbound_id:{label}:{view}:count={bad}")
+                if "color" in raws:
+                    color_u32 = np.frombuffer(raws["color"], dtype="<u4").reshape((row.height, row.width))
+                    fg_colors = color_u32[fg]
+                    mpos = pos[matched]
+                    cmask = has_color[mpos]
+                    if np.any(cmask):
+                        mism = fg_colors[matched][cmask] != expected_colors[mpos[cmask]]
+                        bad = int(np.count_nonzero(mism))
+                        if bad > 0:
+                            run.errors.append(f"fg_color_mismatch:{label}:{view}:pixels={bad}")
+        if "color" in raws:
+            color_u32 = np.frombuffer(raws["color"], dtype="<u4").reshape((row.height, row.width))
+            bg_nonzero = int(np.count_nonzero(color_u32[~fg] != 0))
+            if bg_nonzero > 0:
+                run.errors.append(f"nonzero_bg_color:{label}:{view}:pixels={bg_nonzero}")
+
+    if "depth" in raws:
+        depth_arr = np.frombuffer(raws["depth"], dtype="<f4").reshape((row.height, row.width))
+        if not np.all(np.isfinite(depth_arr)):
+            bad = int(depth_arr.size - np.count_nonzero(np.isfinite(depth_arr)))
+            run.errors.append(f"nonfinite_depth:{label}:{view}:pixels={bad}")
+        else:
+            oob = (depth_arr < 0.0) | (depth_arr > 1.0)
+            if np.any(oob):
+                bad = int(np.count_nonzero(oob))
+                run.errors.append(f"out_of_range_depth:{label}:{view}:pixels={bad}")
+            meta["depth"]["min"] = float(np.min(depth_arr))
+            meta["depth"]["max"] = float(np.max(depth_arr))
+            if id_arr is not None and fg is not None:
+                bg_bad = int(np.count_nonzero((~fg) & (depth_arr != np.float32(1.0))))
+                if bg_bad > 0:
+                    run.errors.append(f"bg_depth_not_one:{label}:{view}:pixels={bg_bad}")
+    return meta
+
+
+def validate_samples(
+    frames: list[int],
+    primary: ParsedRun,
+    other: ParsedRun | None,
+) -> list[dict[str, Any]]:
+    sample_reports: list[dict[str, Any]] = []
+    for play in frames:
+        entry: dict[str, Any] = {"play": play}
+        # Find the device frame carrying this sampled play in the primary run.
+        rows = [r for r in primary.view_rows if r.play == play]
+        if not rows:
+            primary.errors.append(f"missing_sampled_play_in_log:{play}")
+            sample_reports.append(entry)
+            continue
+        views: dict[str, ViewRow] = {}
+        for r in rows:
+            views.setdefault(r.view, r)
+        for view in SAMPLE_VIEWS:
+            row = views.get(view)
+            if row is None:
+                continue
+            label = f"f{play}/{view}"
+            files = scan_sample_dir(Path(primary.dump_path) / f"f{play}", label, primary)
+            if files is None:
+                continue
+            issued_path = files.get(f"{view}.issued")
+            receipts: list[tuple[int, ...]] | None = None
+            if issued_path is not None:
+                receipts = parse_receipt(issued_path, label, primary)
+            if receipts is not None:
+                if len(receipts) != row.draws:
+                    primary.errors.append(
+                        f"receipt_count_mismatch:{label}:{len(receipts)}!={row.draws}"
+                    )
+                recomputed = fnv1a64_words(receipts)
+                if recomputed != row.digest:
+                    primary.errors.append(
+                        f"digest_recompute_mismatch:{label}:{recomputed}!={row.digest}"
+                    )
+                entry.setdefault("views", {})[view] = {
+                    "digest": row.digest,
+                    "recomputed": recomputed,
+                    "receipt_rows": len(receipts),
+                }
+                meta = validate_sample_images(files, view, row, receipts, label, primary)
+                entry["views"][view].update(meta)
+            # Pair comparison: byte-exact receipt and raws against the other run.
+            if other is not None:
+                other_rows = [r for r in other.view_rows if r.play == play and r.view == view]
+                olabel = f"other_f{play}/{view}"
+                ofiles = scan_sample_dir(Path(other.dump_path) / f"f{play}", olabel, other)
+                if ofiles is not None:
+                    oreceipts = None
+                    oissued = ofiles.get(f"{view}.issued")
+                    if oissued is not None:
+                        oreceipts = parse_receipt(oissued, olabel, other)
+                    if oreceipts is not None and receipts is not None and oreceipts != receipts:
+                        primary.errors.append(f"pair_receipt_mismatch:f{play}/{view}")
+                    if other_rows:
+                        orow = other_rows[0]
+                        ometa = validate_sample_images(ofiles, view, orow, oreceipts or [], olabel, other)
+                        entry["views"][view]["other"] = {
+                            k: ometa.get(k) for k in ("id", "color", "depth")
+                        }
+                    if receipts is not None and oreceipts is not None:
+                        if fnv1a64_words(oreceipts) != row.digest:
+                            other.errors.append(
+                                f"digest_recompute_mismatch:{olabel}"
+                            )
+                    for kind in ("id.raw", "color.raw", "depth.raw", "issued"):
+                        fname = f"{view}.{kind}"
+                        a = files.get(fname)
+                        b = ofiles.get(fname)
+                        if a is None or b is None:
+                            continue
+                        ba = a.read_bytes() if a.exists() else None
+                        bb = b.read_bytes() if b.exists() else None
+                        if ba != bb:
+                            if kind == "issued":
+                                primary.errors.append(f"pair_receipt_bytes_mismatch:f{play}/{view}")
+                            else:
+                                primary.errors.append(f"pair_raw_bytes_mismatch:f{play}/{fname}")
+        sample_reports.append(entry)
+    return sample_reports
+
+
+def compare_runs(primary: ParsedRun, other: ParsedRun) -> list[str]:
+    errors: list[str] = []
+    p_rows = {(r.play, r.view): r for r in primary.view_rows if r.play != UINT32_MAX}
+    o_rows = {(r.play, r.view): r for r in other.view_rows if r.play != UINT32_MAX}
+    if set(p_rows) != set(o_rows):
+        errors.append(
+            f"pair_sampled_row_keys_mismatch:only_primary={sorted(set(p_rows)-set(o_rows))[:8]}"
+            f"_only_other={sorted(set(o_rows)-set(p_rows))[:8]}"
+        )
+    for key in sorted(set(p_rows) & set(o_rows)):
+        a, b = p_rows[key], o_rows[key]
+        fields = (
+            "dev",
+            "sector",
+            "generation",
+            "width",
+            "height",
+            "draws",
+            "digest",
+            "vp_bits",
+        )
+        for f in fields:
+            if getattr(a, f) != getattr(b, f):
+                errors.append(f"pair_row_mismatch:{key[0]}_{key[1]}_{f}:{getattr(a, f)}!={getattr(b, f)}")
+                break
+    return errors
+
+
+def serialize_run(run: ParsedRun) -> dict[str, Any]:
+    return {
+        "log_path": run.log_path,
+        "dump_path": run.dump_path,
+        "view_rows": [
+            {
+                "dev": r.dev,
+                "play": r.play,
+                "view": r.view,
+                "sector": r.sector,
+                "generation": r.generation,
+                "width": r.width,
+                "height": r.height,
+                "draws": r.draws,
+                "digest": r.digest,
+                "vp_bits": list(r.vp_bits),
+                "lineno": r.lineno,
+            }
+            for r in run.view_rows
+        ],
+        "presents": [
+            {
+                "dev": p.dev,
+                "play": p.play,
+                "main_draws": p.main_draws,
+                "main_digest": p.main_digest,
+                "pip_draws": p.pip_draws,
+                "pip_digest": p.pip_digest,
+                "lineno": p.lineno,
+            }
+            for p in run.presents
+        ],
+        "errors": run.errors,
+    }
+
+
+def parse_frames_arg(raw: str) -> list[int]:
+    toks = [t for t in raw.split(",") if t != ""]
+    vals = [int(t) for t in toks]
+    if not vals or any(v < 0 or v == UINT32_MAX for v in vals):
+        raise ValueError("--frames must be a non-empty comma-separated list of play indices != UINT32_MAX")
+    if len(set(vals)) != len(vals):
+        raise ValueError("--frames must be unique")
+    return vals
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Validate N3 LEVELIVE live level logs and f<play> dumps.")
+    parser.add_argument("--log", required=True, help="Native live engine log file")
+    parser.add_argument("--dump", required=True, help="Native live dump root directory")
+    parser.add_argument("--other-log", default=None, help="Optional R4 control log for pair comparison")
+    parser.add_argument("--other-dump", default=None, help="Optional R4 control dump root for pair comparison")
+    parser.add_argument("--frames", required=True, help="Comma-separated sampled play frames")
+    parser.add_argument("--last", type=int, default=None, help="Require gapless main plays 0..last")
+    parser.add_argument("--output", default=None, help="Path to write JSON report")
+    args = parser.parse_args(argv)
+
+    if (args.other_log is None) != (args.other_dump is None):
+        print("Error: --other-log and --other-dump must be provided together", file=sys.stderr)
+        return 2
+    try:
+        frames = parse_frames_arg(args.frames)
+    except ValueError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 2
+    if args.last is not None and args.last < 0:
+        print("Error: --last must be non-negative", file=sys.stderr)
+        return 2
+
+    primary = ParsedRun(log_path=args.log, dump_path=args.dump)
+    parse_log(Path(args.log), primary)
+    validate_run(primary, frames, args.last)
+
+    other: ParsedRun | None = None
+    pair_errors: list[str] = []
+    if args.other_log is not None and args.other_dump is not None:
+        other = ParsedRun(log_path=args.other_log, dump_path=args.other_dump)
+        parse_log(Path(args.other_log), other)
+        validate_run(other, frames, args.last)
+        pair_errors = compare_runs(primary, other)
+
+    samples = validate_samples(frames, primary, other)
+
+    all_errors = list(primary.errors)
+    if other is not None:
+        all_errors.extend(other.errors)
+    all_errors.extend(pair_errors)
+
+    report: dict[str, Any] = {
+        "ok": len(all_errors) == 0,
+        "frames": frames,
+        "last": args.last,
+        "primary": serialize_run(primary),
+        "samples": samples,
+        "pair_errors": pair_errors,
+    }
+    if other is not None:
+        report["other"] = serialize_run(other)
+    report["errors"] = all_errors
+
+    payload = json.dumps(report, indent=2, allow_nan=False)
+    if args.output:
+        out_path = Path(args.output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(payload + "\n", encoding="utf-8")
+    else:
+        print(payload)
+
+    if all_errors:
+        for err in all_errors:
+            print(f"FAIL: {err}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
