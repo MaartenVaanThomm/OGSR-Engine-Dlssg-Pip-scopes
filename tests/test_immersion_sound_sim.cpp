@@ -20,8 +20,8 @@ std::uint32_t SeedOf(const char* text, std::uint32_t sim_ms, std::uint32_t ordin
 TEST(ImmersionSoundSim, StepKeepsHistoricalRange)
 {
     // Same 0.5 s step and +/-0.030 s window as the wall-clock pulse.
-    CHECK_EQ(PulseSec, 0.5f);
-    CHECK_EQ(PulseHalfRangeSec, 0.03f);
+    static_assert(PulseSec == 0.5f, "PulseSec");
+    static_assert(PulseHalfRangeSec == 0.03f, "PulseHalfRangeSec");
     for (std::uint32_t ordinal = 0; ordinal < 200; ++ordinal)
     {
         const float step = ReferencePulseStepSec("esc_dog_food", 12, 10000u + ordinal * 10u, ordinal);
