@@ -47,6 +47,10 @@ Preserve the [pilot records](evidence/2026-12-13-n1-startup.json) when reproduci
 
 The same pilot revision completed a debug PiP replay but failed at `CHW::DestroyDevice` when reading D3D12 diagnostics. The engine's legacy error path returned zero. The validator rejected the fatal log and absent end marker. The missing readout prevents identifying the exact D3D12 message count. The D3D11 trace contained the familiar hull, geometry and unbound target messages, plus 1,458 vertex-to-pixel linkage messages across six texts absent from the N0 clean debug capture. Keep hybrid debug qualification open. A native resource test must also run separately from the translated workload.
 
+### Desktop session safeguard
+
+The legacy failure handler can exit before the desktop guard in `x_ray.cpp` restores the session's screen saver and Sticky, Filter and Toggle Keys flags. A fatal pilot took this path. No pre-launch snapshot exists for that run, so the prior session state cannot be inferred from saved preferences. For subsequent game tests, record those four live values inside the mutex immediately before launch and compare after process exit, including failure cleanup. Stop on a discrepancy. Keep session details private and leave persisted preferences alone.
+
 ## Startup results
 
 [Release x64 at c322aff4e](evidence/2026-12-13-n1-startup.json) used the N0 installation on the RTX 3090. The game content digest matched before the series. Each process used a separate T3 lease, and each restoration checked the original executable, profile and prefetch digests. Both overlay DLLs remained resident. The owner had disabled overlays.
