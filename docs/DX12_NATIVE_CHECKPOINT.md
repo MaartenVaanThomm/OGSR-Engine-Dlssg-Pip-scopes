@@ -4,6 +4,14 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N4 milestone 4 · Sky, sun and fog
+
+Release x64 `459263f0c` passed the [lit-world comparison](renderer/N4_MATERIALS.md#atmosphere-results). The live camera and environment matched across 2,151 playback views. All 65 files from 13 sampled views agreed byte for byte. There were no diagnostic pixels among 47,923,200 sampled pixels. One loading view before play 0 differed in both tree grouping and instance count. See [measurements and controls](renderer/evidence/2026-12-13-n4-atmosphere.json).
+
+An [environment snapshot](renderer/NATIVE_ARCHITECTURE.md#d14--snapshot-the-environment-with-each-camera) travels with each view. Passing clip W fixed the near/far fog test. A guarded reciprocal square root removed the 29 one-code pixel differences without changing the comparison. The separate CPU checks examined 4,703 geometry hits and 2,164 sky points. The active path used zero surface imports.
+
+The four N4 milestones now have evidence. Independent review remains open. This preview covers static level geometry with reduced lighting. It excludes dynamics, shadows, clouds, wind, detail grass, sorted transparency and post-processing. Free movement and lifecycle qualification belong to N5.
+
 ## 13 December 2026 · N4 milestone 3 · Instanced vegetation
 
 Release x64 `2d2bb3a32` matched all 65 [foliage files](renderer/evidence/2026-12-13-n4-foliage.json). All 2,151 playback views agreed across D3D11 and D3D12. Original level chunks accounted for 4,278 sampled instances, including 319 progressive instance keys seen with multiple LODs. The independent R4 observer agreed with the selector across 2,519 views. One [pre-replay difference](renderer/N4_MATERIALS.md#foliage-results) remains outside the cross-run playback check. Frame 51 grouped the same instance count into 288 versus 289 batches.
