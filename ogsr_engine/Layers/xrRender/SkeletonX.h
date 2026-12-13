@@ -142,9 +142,11 @@ public:
     // [N6 M1] CPU replicas for the -level_rigid producer: the whole loaded
     // local-space single-bone vertex block (position and normal live in the
     // records) and the whole u16 index replica built by _DuplicateIndices.
-    // Never a GPU read. Null when the visual was not loaded in that mode.
-    const vertBoned1W* rigidVertices1W() const { return *Vertices1W; }
-    const u16* rigidIndices() const { return *m_Indices; }
+    // The reported sizes are the replica sizes the producer must match against
+    // Fvisual::vCount / iCount before it reads a single element. Never a GPU
+    // read; null when the visual was not loaded in that mode.
+    const vertBoned1W* rigidVertices1W(u32& rows) { rows = Vertices1W.size(); return *Vertices1W; }
+    const u16* rigidIndices(u32& count) { count = m_Indices.size(); return *m_Indices; }
     CKinematics* rigidParent() const { return Parent; }
 
 protected:

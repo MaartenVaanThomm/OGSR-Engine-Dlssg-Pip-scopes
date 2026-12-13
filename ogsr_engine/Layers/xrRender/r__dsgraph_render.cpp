@@ -7,8 +7,11 @@
 #include "../../xr_3da/xr_object.h" // CObject::ID for DYNINV, same as LightTrack
 #include "../xrRenderPC_R4/r4_pass_inventory.h" // R4SORTINV view + draw totals
 #include "../xrRenderPC_R4/level_live_bridge.h"
+#include "../xrRenderPC_R4/r4_rigid_issue.h" // N6 M1 independent R4 issue observer hooks
+#include "../../Include/level_object_lifetime.h" // N6 M1 gameplay object lifetime
 #include "../xrRenderDX10/level_live_mode.h"
 #include "FVisual.h"
+#include "FSkinned.h" // N6 M1 rigid producer: CSkeletonX CPU replicas
 #include "FTreeVisual.h"
 #include <cstdio>
 #include <cstring>
@@ -142,6 +145,142 @@ void levelLiveConsiderTree(u32 context, const _TreeItem& tree, const bool skip_t
     }
     level_live_bridge::considerTree(std::move(candidate));
 }
+
+namespace {
+// [N6 M1] -level_rigid producer, one pass-0 dynamic item of the immediate view.
+// The candidate is classified by the actual visual type and render mode, never
+// by its name. Only the CPU replicas kept by the loader are read: the whole
+// local-space single-bone vertex block and the duplicated u16 index buffer.
+// The world matrix is the one CSkeletonX::_Render composes for RM_SINGLE, and
+// the range is the one Render selects for this LOD. Anything that does not fit
+// the frozen stream contract fails the view; nothing is skipped silently.
+void levelRigidConsiderItem(const _MatrixItem& item, float lod)
+{
+    if (!item.pVisual)
+    {
+        level_rigid_bridge::fail("null_visual");
+        return;
+    }
+
+    const u32 type = item.pVisual->Type;
+    const bool skeletonType = type == MT_SKELETON_GEOMDEF_PM || type == MT_SKELETON_GEOMDEF_ST;
+    CSkeletonX* skeleton = skeletonType ? dynamic_cast<CSkeletonX*>(item.pVisual) : nullptr;
+    if (skeletonType && !skeleton)
+    {
+        level_rigid_bridge::fail("rigid_skeleton_cast_failed");
+        return;
+    }
+
+    level_rigid_bridge::Candidate candidate{};
+    if (!skeleton)
+    {
+        candidate.kind = level_rigid_bridge::Kind::Other;
+        level_rigid_bridge::consider(candidate);
+        return;
+    }
+    if (!skeleton->rigidSingle())
+    {
+        candidate.kind = level_rigid_bridge::Kind::Multi;
+        level_rigid_bridge::consider(candidate);
+        return;
+    }
+
+    candidate.kind = level_rigid_bridge::Kind::Single;
+    CKinematics* parent = skeleton->rigidParent();
+    if (!parent)
+    {
+        level_rigid_bridge::fail("rigid_parent_missing");
+        return;
+    }
+    const u32 bone = skeleton->rigidBone();
+    if (bone >= parent->LL_BoneCount())
+    {
+        level_rigid_bridge::fail("rigid_bone_out_of_range");
+        return;
+    }
+    Fmatrix world;
+    world.mul_43(item.Matrix, parent->LL_GetTransform_R(u16(bone)));
+    std::memcpy(candidate.world, &world, sizeof(candidate.world));
+
+    Fvisual* mesh = smart_cast<Fvisual*>(item.pVisual);
+    if (!mesh)
+    {
+        level_rigid_bridge::fail("rigid_mesh_missing");
+        return;
+    }
+    // Skeleton parts are never placed in a shared index buffer: the actual
+    // call starts at index 0 (ST) or at the PM window offset.
+    if (mesh->iBase != 0)
+    {
+        level_rigid_bridge::fail("rigid_index_base");
+        return;
+    }
+    u32 rows = 0;
+    const vertBoned1W* vertices = skeleton->rigidVertices1W(rows);
+    if (!vertices || rows == 0 || rows != mesh->vCount)
+    {
+        level_rigid_bridge::fail("rigid_vertex_replica_mismatch");
+        return;
+    }
+    u32 indices = 0;
+    const u16* index = skeleton->rigidIndices(indices);
+    if (!index || indices != mesh->iCount || indices < 3)
+    {
+        level_rigid_bridge::fail("rigid_index_replica_mismatch");
+        return;
+    }
+    candidate.vb = vertices;
+    candidate.vbRows = rows;
+    candidate.ib = index;
+    candidate.ibCount = indices;
+
+    if (type == MT_SKELETON_GEOMDEF_PM)
+    {
+        CSkeletonX_PM* pm = dynamic_cast<CSkeletonX_PM*>(item.pVisual);
+        if (!pm)
+        {
+            level_rigid_bridge::fail("rigid_pm_cast_failed");
+            return;
+        }
+        u32 numVerts = 0, offset = 0, numTris = 0;
+        if (!pm->rigidWindow(lod, numVerts, offset, numTris))
+        {
+            level_rigid_bridge::fail("rigid_window_missing");
+            return;
+        }
+        candidate.vertices = numVerts;
+        candidate.first = offset; // absolute: iBase is proven 0 above
+        candidate.count = numTris * 3u;
+    }
+    else
+    {
+        // CSkeletonX_ST::Render passes offset 0 and the part's full range.
+        candidate.vertices = mesh->vCount;
+        candidate.first = 0;
+        candidate.count = mesh->dwPrimitives * 3u;
+    }
+
+    const CObject* object = item.pObject ? smart_cast<CObject*>(item.pObject) : nullptr;
+    if (!object)
+    {
+        level_rigid_bridge::fail("rigid_object_missing");
+        return;
+    }
+    candidate.object = object->ID();
+    candidate.lifetime = levelObjectLifetime(object);
+    if (candidate.lifetime == 0)
+    {
+        level_rigid_bridge::fail("rigid_object_unregistered");
+        return;
+    }
+
+    shared_str modelName = item.pVisual->getDebugName();
+    candidate.model = modelName.c_str();
+    candidate.child = skeleton->rigidChild();
+    candidate.bone = bone;
+    level_rigid_bridge::consider(candidate);
+}
+} // namespace
 #endif
 
 void R_dsgraph_structure::r_dsgraph_render_graph_static(const u32 _priority, const bool skip_tree_branches)
@@ -384,6 +523,25 @@ unsigned gameplayObjectId(IRenderable* p) {
 
 void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
 {
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+    // [N6 M1] rigid producer. The harvest reads the same sorted list this loop
+    // renders, in the same order, at priority 0, pass 0, phase NORMAL on the
+    // immediate context. Native rigid mode renders nothing here: every D3D11
+    // call of this graph, state sets included, is skipped and only the list is
+    // harvested and cleared. The bypass follows the view request, not the
+    // producer's health, so a failure can never fall back to D3D11. Control
+    // mode renders the original graph and offers each pass-0 item to the
+    // independent issue observer.
+    const bool rigidRequest = level_rigid_bridge::requested() && context_id == CHW::IMM_CTX_ID &&
+                              _priority == 0 && phase == CRender::PHASE_NORMAL;
+    const bool nativeRigid = rigidRequest && level_rigid_bridge::native();
+    const bool rigidLeaf = rigidRequest && level_rigid_bridge::control();
+#else
+    constexpr bool rigidRequest = false;
+    constexpr bool nativeRigid = false;
+    constexpr bool rigidLeaf = false;
+#endif
+
     // **************************************************** MATRIX
     // Perform sorting based on ScreenSpaceArea
     // Sorting by SSA and changes minimizations
@@ -400,6 +558,9 @@ void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
             ID3DState* state{};
             STextureList* textures{};
 
+            // Candidates are the pass-0 list only; higher passes never join.
+            const bool harvestPass = rigidRequest && iPass == 0;
+
             for (const auto& it : map)
             {
                 if (it.second.items->empty())
@@ -407,26 +568,36 @@ void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
 
                 // cmd_list.set_Pass(it->first);
 
-                cmd_list.set_VS(it.first->vs);
-                cmd_list.set_GS(it.first->gs);
-                cmd_list.set_PS(it.first->ps);
-                cmd_list.set_HS(it.first->hs);
-                cmd_list.set_DS(it.first->ds);
+                if (!nativeRigid)
+                {
+                    cmd_list.set_VS(it.first->vs);
+                    cmd_list.set_GS(it.first->gs);
+                    cmd_list.set_PS(it.first->ps);
+                    cmd_list.set_HS(it.first->hs);
+                    cmd_list.set_DS(it.first->ds);
 
-                cmd_list.set_Constants(it.first->constants);
-                if (it.first->state._get()->state != state)
-                {
-                    cmd_list.set_States(state = it.first->state._get()->state);
-                }
-                if (it.first->T._get() != textures)
-                {
-                    cmd_list.set_Textures(textures = it.first->T._get());
-                    cmd_list.apply_lmaterial();
+                    cmd_list.set_Constants(it.first->constants);
+                    if (it.first->state._get()->state != state)
+                    {
+                        cmd_list.set_States(state = it.first->state._get()->state);
+                    }
+                    if (it.first->T._get() != textures)
+                    {
+                        cmd_list.set_Textures(textures = it.first->T._get());
+                        cmd_list.apply_lmaterial();
+                    }
                 }
 
                 const mapMatrixItems& items = it.second;
                 for (auto& item : *items.items)
                 {
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+                    if (harvestPass)
+                        levelRigidConsiderItem(item, calcLOD(item.ssa));
+#endif
+                    if (nativeRigid)
+                        continue;
+
                     cmd_list.set_xform_world(item.Matrix);
                     RImplementation.apply_object(cmd_list, item.pObject, phase == CRender::PHASE_NORMAL);
                     cmd_list.apply_lmaterial();
@@ -457,9 +628,14 @@ void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
                         else
                             r4casters::dynamicLeaf(context_id, dynBegin);
                     }
+                    // [N6 M1] independent issue observer bracket, pass 0 only.
+                    if (rigidLeaf)
+                        r4rigid::leaf(item.pObject, item.pVisual);
 #endif
                     item.pVisual->Render(cmd_list, lod, phase != CRender::PHASE_NORMAL);
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+                    if (rigidLeaf)
+                        r4rigid::endLeaf();
                     if (dynInv) {
                         if (context_id == CHW::IMM_CTX_ID)
                             r4draw::endDynamicLeaf();

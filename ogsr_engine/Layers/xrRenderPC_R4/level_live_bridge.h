@@ -36,9 +36,16 @@
 // Each accepted view logs one LEVELSKY row right after its LEVELTREE row.
 // LEVELIVE, LEVELLOD and LEVELTREE formats, all actual R4 submissions and the
 // unlit view bytes are unchanged.
+// N6 M1 rigid objects: the exact -level_rigid switch (level_rigid_bridge.h)
+// extends this producer with the pass-0 dynamic list of the same view and
+// emits the LEVELRIGID/LEVELRIGIDKEY rows after the view's LEVELSKY row. The
+// sampled-view directory stays owned here, so the rigid adapter writes its
+// file into the same per-play directory and never re-derives it. Without the
+// switch nothing in this file changes.
 // Authors: Grok 4.7 (Cursor); surface additions by GLM 5.3 Flash (Z.ai);
 // foliage additions by GLM 5.3 Flash (Z.ai); atmosphere additions by
-// Qwen4 35B-A3B UD-Q6_K_XL (Modal, T3 Code)
+// Qwen4 35B-A3B UD-Q6_K_XL (Modal, T3 Code); rigid-producer hooks by
+// DeepSeek V4.1 Flash (deepseek)
 
 #include <cstdint>
 #include <cstdio>
@@ -58,6 +65,7 @@
 #include "../../xr_3da/IGame_Persistent.h"
 #include "../xrRenderDX10/r5_level_draw.h"
 #include "r4_level_diagnostic.h"
+#include "level_rigid_bridge.h"
 
 extern ENGINE_API bool g_r5_native;
 extern ENGINE_API int g_current_renderer;
@@ -318,12 +326,17 @@ inline void onLevelLoad() {
         return;
     }
     ++s.generation;
+    // N6 M1: one generation for the rigid stream too, no continuity across
+    // the replacement.
+    level_rigid_bridge::onLevelLoad();
 }
 
 inline void onLevelUnload() {
     State& s = state();
     s.visuals.clear();
     s.trees.clear();
+    // N6 M1 rigid producer: drop the rigid continuity on unload.
+    level_rigid_bridge::onLevelUnload();
 }
 
 inline void noteVisual(
@@ -904,6 +917,18 @@ inline void commit(
         return;
     }
 
+    // N6 M1: exactly one rigid view must be prepared for a view that began a
+    // harvest. A request that cannot be prepared or whose collection failed
+    // fails this commit before any dispatch, never a static-only view.
+    bool rigid = false;
+    if (level_rigid_bridge::requested()) {
+        if (!level_rigid_bridge::prepare(view, view.frame, view.pip)) {
+            fail("rigid_prepare_failed");
+            return;
+        }
+        rigid = true;
+    }
+
     if (s.native) {
         if (!r5::enqueueLiveView(view)) {
             fail(pip ? "backend_rejected_pip" : "backend_rejected_main");
@@ -927,6 +952,9 @@ inline void commit(
         Msg("%s", formatTreeLine(view.frame, view.pip, s.zeroTriangles, view.trees).c_str());
     if (s.atmosphereActive)
         Msg("%s", formatSkyLine(view.frame, view.pip, view.atmosphere).c_str());
+    // N6 M1: accepted-view rows follow the view's LEVELSKY row exactly.
+    if (rigid)
+        level_rigid_bridge::logAccepted(view.frame, view.pip, view.rigid);
 }
 
 inline void fillBinding(const void* key, level_live::Candidate& candidate) {

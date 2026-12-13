@@ -2,6 +2,8 @@
 #include "r4_draw_capture.h"
 #include "level_view_bridge.h"
 #include "level_live_bridge.h"
+#include "level_rigid_bridge.h"
+#include "r4_rigid_issue.h" // N6 M1 independent R4 issue observer hooks
 #include "../xrRenderDX10/level_live_mode.h"
 #include <cstring>
 #include "r4_attachment.h"
@@ -331,6 +333,15 @@ void CRender::Render()
             dsgraph.r_dsgraph_render_graph_static(0);
         }
 
+        // N6 M1 rigid: the same view also harvests its pass-0 dynamic list in
+        // the original order, without issuing any D3D11 call. The stream joins
+        // the view inside level_live_bridge::commit, which dispatches it. The
+        // graph is only entered after the producer opened the view, so a
+        // producer that refuses can never fall through to D3D11 here.
+        const bool rigidArmed = level_rigid_bridge::native() && level_live_bridge::collecting();
+        if (rigidArmed && level_rigid_bridge::beginView(Device.dwFrame, m_bRenderingPipScope))
+            dsgraph.r_dsgraph_render_graph_dynamic(0);
+
         float liveVp[16];
         static_assert(sizeof(liveVp) == sizeof(Device.mFullTransform), "live VP must copy the full camera matrix");
         std::memcpy(liveVp, &Device.mFullTransform, sizeof(liveVp));
@@ -339,6 +350,11 @@ void CRender::Render()
             : static_cast<int64_t>(last_sector_id);
         level_live_bridge::commit(*this, m_bRenderingPipScope, Device.dwFrame,
             Target->GetRenderWidth(), Target->GetRenderHeight(), liveVp, liveSector);
+        // A live view that bailed before handing the stream over leaves the
+        // rigid request closed here; a producer failure keeps it so commit
+        // above failed instead of publishing a static-only view.
+        if (level_rigid_bridge::requested())
+            level_rigid_bridge::cancel();
 
         Target->EndTemporalUpscaleInput();
         Target->u_setrt(cmd_list, Device.dwWidth, Device.dwHeight, Target->get_base_rt(), nullptr, nullptr, nullptr);
@@ -442,16 +458,43 @@ void CRender::Render()
             const int64_t liveSector = last_sector_id == IRender_Sector::INVALID_SECTOR_ID
                 ? level_live::kUnknownSector
                 : static_cast<int64_t>(last_sector_id);
-            level_live_bridge::commit(*this, m_bRenderingPipScope, Device.dwFrame,
-                Target->GetRenderWidth(), Target->GetRenderHeight(), liveVp, liveSector);
+            // N6 M1 rigid control: the rigid stream is harvested from the same
+            // view's dynamic graph, so the live view is committed after it.
+            // Without the switch this stays the original order.
+            const bool rigidArmed = level_rigid_bridge::control() && level_live_bridge::collecting();
+            if (!rigidArmed)
+            {
+                level_live_bridge::commit(*this, m_bRenderingPipScope, Device.dwFrame,
+                    Target->GetRenderWidth(), Target->GetRenderHeight(), liveVp, liveSector);
+            }
             level_view_bridge::onStaticGraphEnd(*this, m_bRenderingPipScope, Device.dwFrame,
                 Target->GetRenderWidth(), Target->GetRenderHeight(), Device.mFullTransform);
 
             r_main.wait_dynamic();
 
             r4draw::graph(true);
+            bool rigidView = false;
+            if (rigidArmed)
+            {
+                // Pass-0 hook window of the independent R4 issue observer.
+                rigidView = level_rigid_bridge::beginView(Device.dwFrame, m_bRenderingPipScope);
+                if (rigidView)
+                    r4rigid::begin(Device.dwFrame, m_bRenderingPipScope);
+            }
             dsgraph.r_dsgraph_render_graph_dynamic(0);
+            if (rigidView)
+                r4rigid::end();
             r4draw::endGraph();
+            if (rigidArmed)
+            {
+                level_live_bridge::commit(*this, m_bRenderingPipScope, Device.dwFrame,
+                    Target->GetRenderWidth(), Target->GetRenderHeight(), liveVp, liveSector);
+                // A live view that bailed before handing the stream over leaves
+                // the rigid request closed here; a producer failure keeps it so
+                // commit above failed instead of publishing a static-only view.
+                if (level_rigid_bridge::requested())
+                    level_rigid_bridge::cancel();
+            }
             if (twin) { r4twin::seal(cmd_list.context_id); r4twin::compare(cmd_list.context_id); }
             r4attach::gbuffer(Device.dwFrame, m_bRenderingPipScope);
         }
