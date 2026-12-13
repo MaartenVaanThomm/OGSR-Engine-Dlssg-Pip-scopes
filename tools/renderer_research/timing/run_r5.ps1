@@ -14,6 +14,7 @@ param(
     [string[]]$Order = ('0a 0r 1a 1b 1r 2r 2b 2a 3b 3a 3r 4r 4a 4b 5a 5r 5b'.Split(' ')),
     [string]$Lock = "$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1",
     [switch]$SampleMemory,
+    [switch]$Timeline,
     [switch]$DebugLayer,
     [switch]$Execute,
     [switch]$MatchedTaa,
@@ -64,10 +65,12 @@ function AssertInputs {
 function Names([string]$dir, [string]$filter) {
     @(Get-ChildItem -LiteralPath $dir -File -Filter $filter | ForEach-Object { $_.Name })
 }
+if ($Timeline -and ($Movement -or -not $MatchedTaa)) { throw 'Timeline requires stationary matched TAA.' }
 if ($Movement -and -not $MatchedTaa) { throw 'Movement requires matched TAA.' }
 $replayName = if ($Movement) { 'r5_motion.imr' } else { 'r4_static.imr' }
 function Arguments([string]$id) {
     $extra = if ($id.EndsWith('r')) { ' -r5' } else { '' }
+    if ($Timeline) { $extra += ' -r4_stationary -r5_timeline' }
     if ($DebugLayer) { $extra += ' -dxdbg' }
     '-nodlssg' + $extra + ' -immersion_replay immersion_replay\' + $replayName + ' -start server(test/single/alife/load) client(localhost)'
 }

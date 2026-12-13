@@ -7,6 +7,9 @@
 #include "r4_snapshot.h"
 #include "r4_twin.h"
 #include "r4_casters.h"
+#include "../../Include/r4_stationary.h"
+#include "r5_timeline.h"
+#include <shellapi.h>
 #include "../xrRender/fbasicvisual.h"
 #include "../../xr_3da/CustomHUD.h"
 #include "../../xr_3da/igame_persistent.h"
@@ -158,6 +161,7 @@ void CRender::destroy()
     r4draw::shutdown();
     r4snapshot::reset();
     r4final::reset();
+    r5timeline::reset();
 #ifdef DX10_FLUID_ENABLE
     FluidManager.Destroy();
 #endif
@@ -190,6 +194,7 @@ void CRender::reset_begin()
     r4casters::shutdown();
     r4snapshot::reset();
     r4final::reset();
+    r5timeline::reset();
 
     // Update incremental shadowmap-visibility solver
     // BUG-ID: 10646
@@ -1023,8 +1028,28 @@ void CRender::OnCameraUpdated(bool from_actor)
     }
 }
 
+// Only the dedicated stationary diagnostic enables queries. Its time
+// series must never be pooled with clean launches of either renderer.
+static bool timelineEnabled()
+{
+    static const bool enabled = [] {
+        int count = 0;
+        auto args = CommandLineToArgvW(GetCommandLineW(), &count);
+        if (!args) return false;
+        bool found = false;
+        for (int i = 1; i < count; ++i)
+            if (wcscmp(args[i], L"-r5_timeline") == 0) found = true;
+        LocalFree(args);
+        return found;
+    }();
+    return enabled;
+}
+
 void CRender::Begin()
 {
+    if (timelineEnabled() && r4_stationary::startFrame && Device.dwFrame >= r4_stationary::startFrame)
+        r5timeline::begin(HW.pDevice, HW.get_context(CHW::IMM_CTX_ID), Device.dwFrame, Device.dwFrame - r4_stationary::startFrame);
+
     for (auto& id : contexts_pool)
     {
         id.cmd_list.OnFrameBegin();
@@ -1077,7 +1102,9 @@ void CRender::End()
     {
         ZoneScopedN("PresentWait");
 
+        if (timelineEnabled()) r5timeline::beforeWait();
         HW.WaitOnSwapChain(); // wait for prev Present to finish. not sure that it is best place to wait, but it works
+        if (timelineEnabled()) r5timeline::afterWait();
     }
 
     {
@@ -1131,6 +1158,7 @@ void CRender::End()
         }
 
         r4final::compare();
+        if (timelineEnabled()) r5timeline::beforePresent();
 
         if (psDeviceFlags.test(rsVSync))
             {
@@ -1143,6 +1171,7 @@ void CRender::End()
             }
     }
 
+    if (timelineEnabled()) r5timeline::afterPresent();
     ImmersionReplay::OnPresentedFrame();
     r4density::finish(Device.dwFrame);
     r4draw::endFrame(Device.dwFrame);
