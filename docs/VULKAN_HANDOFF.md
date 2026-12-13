@@ -2,7 +2,7 @@
 
 **Author — GPT-6.3 Astra (Codex)** · 13 December 2026
 
-[Tracker](https://murzinio.github.io/ogsr-vulkan-research/) · [Checklist](VULKAN_PROGRESS.md) · [Checkpoints](VULKAN_CHECKPOINT.md) · [Original plan](VULKAN_RESEARCH_PLAN.md)
+[Native Cordon tracker](https://murzinio.github.io/ogsr-vulkan-research/#native) · [Level plan](VULKAN_REAL_LEVELS_PLAN.md) · [Research tracker](https://murzinio.github.io/ogsr-vulkan-research/#research) · [Checklist](VULKAN_PROGRESS.md) · [Checkpoints](VULKAN_CHECKPOINT.md) · [Original plan](VULKAN_RESEARCH_PLAN.md)
 
 Phase 5 closed at `83bbe4463` with **27 of 32 evidence checks**. Redirect Windows work to R4 and shared tools. We could not measure a gameplay advantage or loss against R4 or DX12. The [audit](renderer/vulkan/AUDIT.md) explains the decision and the low-confidence 42–80 person-week estimate for production work.
 
@@ -74,4 +74,6 @@ Check the [architecture](renderer/vulkan/ARCHITECTURE.md) and [decisions](render
 
 The branch includes source, test programs, manifests, selected raw intervals and result tables. Original saves, shader caches, draw archives, raw attachment dumps and most game logs remain private. Preserve the D: build root and the E: references named in [visibility inputs](renderer/vulkan/VISIBILITY_INPUTS.md) and [integration](renderer/vulkan/INTEGRATION.md). Check hashes before reusing them. Record new captures separately if the pins change.
 
-For model roles and lessons use the [contributor log](renderer/vulkan/CONTRIBUTORS.md) and [final retrospective](renderer/vulkan/RETROSPECTIVE.md). The latter includes restart criteria. For a future milestone update the checkpoint and checklist, regenerate with `python -B docs/renderer/progress.py --vulkan`, commit and push to `vulkan-research`. Run `python -B docs/renderer/vulkan/publish.py --publish` from the clean pushed head, then use `--verify` after Pages deploys. The publisher writes only the separate Vulkan site and reads DX12 as a control.
+For model roles and lessons use the [contributor log](renderer/vulkan/CONTRIBUTORS.md) and [final retrospective](renderer/vulkan/RETROSPECTIVE.md). The latter includes restart criteria.
+
+For native Cordon milestones use the [new publication procedure](VULKAN_REAL_LEVELS_PLAN.md#updating-the-tracker) on `vulkan-native`. The original research branch and its publisher predate the two-view site. Publishing from that branch would replace the native tracker.

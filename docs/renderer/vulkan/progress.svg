@@ -7,7 +7,7 @@
 <text x="97" y="99" text-anchor="middle" font-size="33" font-weight="700" fill="#f0f6fc">84%</text>
 <text x="193" y="62" text-anchor="start" font-size="16" font-weight="700" fill="#54e1b4">R5 (Vulkan)   /   RESEARCH PROGRESS</text>
 <text x="193" y="103" text-anchor="start" font-size="34" font-weight="700" fill="#f0f6fc">27 of 32 milestones</text>
-<text x="193" y="134" text-anchor="start" font-size="18" font-weight="500" fill="#a9bbce">8 required phases   ·   First runnable build in 4B</text>
+<text x="193" y="134" text-anchor="start" font-size="18" font-weight="500" fill="#a9bbce">8 research phases   ·   4B covers the native yard demo</text>
 <path d="M32 173H768" stroke="#304156"/>
 <text x="36" y="206" text-anchor="start" font-size="18" font-weight="700" fill="#54e1b4">0</text>
 <text x="89" y="206" text-anchor="start" font-size="19" font-weight="500" fill="#f0f6fc">Contract</text>
@@ -60,8 +60,8 @@
 <text x="36" y="482" text-anchor="start" font-size="18" font-weight="700" fill="#79c0ff">4B</text>
 <text x="89" y="482" text-anchor="start" font-size="19" font-weight="500" fill="#f0f6fc">Runnable build</text>
 <rect x="344" y="469" width="66" height="12" rx="4" fill="#79c0ff"/>
-<rect x="415" y="469" width="66" height="12" rx="4" fill="#79c0ff"/>
-<rect x="486" y="469" width="66" height="12" rx="4" fill="#293b52"/>
+<rect x="415" y="469" width="66" height="12" rx="4" fill="#293b52"/>
+<rect x="486" y="469" width="66" height="12" rx="4" fill="#79c0ff"/>
 <rect x="557" y="469" width="66" height="12" rx="4" fill="#293b52"/>
 <text x="684" y="482" text-anchor="end" font-size="17" font-weight="500" fill="#a9bbce">2/4</text>
 <text x="762" y="482" text-anchor="end" font-size="19" font-weight="700" fill="#79c0ff">50%</text>

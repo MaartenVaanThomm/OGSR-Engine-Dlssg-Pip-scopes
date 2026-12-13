@@ -1,11 +1,15 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>R5 ($renderer) research · OGSR</title>
+<title>$title · OGSR</title>
 <style>
 :root{color-scheme:dark;--line:#293846;--dim:#a6b8c9;--mint:#68ebbe;--sky:#86cbff}
 *{box-sizing:border-box}
 body{margin:0;background:#0a1018;color:#eff6fc;font:16px/1.5 system-ui,sans-serif}
+#native{display:none}
+#native:target{display:block}
+#native:target ~ #research{display:none}
+.switch{font-weight:700;color:var(--sky)}
 main{width:min(980px,94%);margin:auto;padding:28px 0}
 a{color:var(--sky);text-underline-offset:3px}
 nav,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -19,7 +23,7 @@ h2{font-size:21px;letter-spacing:-.03em;margin:0}
 .hero{display:grid;grid-template-columns:auto 1fr 1.65fr;gap:24px;padding:26px;align-items:center;
 background:radial-gradient(ellipse at left top,#153235,transparent 70%),#101b27}
 .ring{display:grid;place-items:center;width:134px;aspect-ratio:1;border-radius:50%;
-background:conic-gradient(var(--mint) $percent%,#293d48 0)}
+background:conic-gradient(var(--mint) var(--progress),#293d48 0)}
 .ring strong{display:grid;place-items:center;background:#12242c;border-radius:50%;width:86%;aspect-ratio:1;font-size:36px;letter-spacing:-.06em}
 .score{font-size:26px;font-weight:650;letter-spacing:-.04em}
 p{margin:5px 0 0;font-size:15px}
@@ -53,10 +57,10 @@ footer{padding-top:22px;font-size:12px}
 .hero{grid-template-columns:auto 1fr;gap:16px;padding:20px}
 .next{grid-column:1/-1;border:0;border-top:1px solid var(--line);padding:14px 0 0}
 .ring{width:105px}.ring strong{font-size:29px}
-summary{gap:10px;padding:14px;grid-template-columns:30px 1.5fr 1fr 30px 44px 12px}
+summary{gap:10px;padding:14px;grid-template-columns:34px 1.5fr 1fr 30px 44px 12px}
 details p{margin-left:54px}ul{padding-left:75px}}
 @media(max-width:580px){
-summary{grid-template-columns:28px 1fr auto auto 12px;gap:8px;font-size:14px}
+summary{grid-template-columns:34px 1fr auto auto 12px;gap:8px;font-size:14px}
 .bars{grid-row:2;grid-column:2/5}i{height:5px}
 details p{margin:0 14px 12px;font-size:14px}
 ul{padding-left:50px;padding-right:14px}
@@ -64,23 +68,5 @@ ul{padding-left:50px;padding-right:14px}
 .tag{font-size:11px}.hero,.proof{padding:16px}main{padding-top:16px}}
 </style></head>
 <body><main>
-<nav><strong>OGSR / Renderer</strong><span>Updated $updated</span>
-<a href="${docs}${prefix}_RESEARCH_PLAN.md">Research plan ↗</a></nav>
-<h1>R5 ($renderer) research progress</h1>
-<section class="hero">
-<div class="ring"><strong>$percent%</strong></div>
-<div><div class="tag">Overall</div><div class="score">$done of $total</div>Required milestones
-<p><a href="$repo/commits/$revision/" title="First-parent commits since $base. Each merge counts once.">$commits research commits</a></p></div>
-<div class="next"><strong class="tag">$heading</strong><p>$task</p></div>
-</section>
-<div class="row"><h2>Phases</h2><p>Expand a phase for milestones and evidence</p></div>
-<section class="phases">$rows</section>
-<p>All $total milestones count equally, including the first runnable build in Phase 4B. Percentages measure research coverage, not time remaining.</p>
-<section class="proof"><h2>Validation</h2><p>$status</p>
-$evidence
-<a href="${docs}${prefix}_CHECKPOINT.md">Latest checkpoint</a>
-<a href="$repo/commits/$branch/docs/${prefix}_CHECKPOINT.md">Checkpoint history</a></section>
-<footer><span>Dashboard by GPT-6.3 Astra · Tracker by GPT-6.1 Terra and GPT-6.3 Astra (Codex)</span>
-<a href="${docs}renderer/${contributors}CONTRIBUTORS.md">Model contributions</a>
-<a href="$repo/commit/$revision">$short</a></footer>
+$views
 </main></body></html>

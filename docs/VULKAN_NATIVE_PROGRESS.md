@@ -1,0 +1,122 @@
+# Native Vulkan · Cordon
+
+**Author — GPT-6.3 Astra (Codex)** · **Updated 13 December 2026**
+
+[Interactive dashboard](https://murzinio.github.io/ogsr-vulkan-research/#native) · [Level plan](VULKAN_REAL_LEVELS_PLAN.md) · [Research tracker](VULKAN_PROGRESS.md) · [History](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commits/vulkan-native/docs/VULKAN_NATIVE_PROGRESS.md)
+
+![Native Vulkan Cordon delivery and follow-up checks by phase](renderer/vulkan/native-progress.svg)
+
+**Next up · Phase N0** — Pin the Cordon save and settings. Record an R4 walk through an outdoor area and a doorway, then repeat it to measure camera and image variation.
+
+Planning only. R4 still renders every visible pixel of Cordon. Vulkan has presented a procedural yard and replayed selected terrain draws offscreen. Neither test runs a playable level.
+
+[Acceptance criteria](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) · [Research handoff](VULKAN_HANDOFF.md) · [Escape pass inventory](renderer/vulkan/SCENE.md) · [Known gaps](renderer/vulkan/AUDIT.md)
+
+## How to read the chart
+
+N0–N8 contain 36 checks for one playable level. N3, N5 and N7 are previews. N8 requires the complete agreed Cordon profile, including PiP. N9–N10 add eight checks for another level and performance. Each check has equal weight within its group. The [27 research checks](VULKAN_PROGRESS.md) remain separate.
+
+## Milestones
+
+### N0 · R4 reference
+
+Establish the [Cordon reference](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) on the existing GA installation.
+
+- [ ] Pin the save, game content, engine build, shader set, adapter and driver by revision or digest.
+- [ ] Define a single-view preview profile and a full delivery profile. Record the required passes and exclusions for each.
+- [ ] Record stationary, walking, doorway, turn and PiP transitions with camera matrices and actor poses.
+- [ ] Repeat each R4 control and freeze comparison limits for colour, depth, motion and visibility before testing Vulkan.
+
+### N1 · Level data
+
+Separate [level decoding](VULKAN_REAL_LEVELS_PLAN.md#1-capture-the-cpu-inputs-before-r4-creates-resources) from GPU upload.
+
+- [ ] Read packed Cordon assets through the engine filesystem without creating a graphics device.
+- [ ] Reconcile vertex formats, index ranges, alternate meshes and progressive LODs with R4.
+- [ ] Match material lists, visual hierarchies, sector roots and portal links across repeated loads.
+- [ ] Reject invalid ranges and broken references in CPU tests. Confirm that R4 still reproduces its control.
+
+### N2 · Native startup
+
+Run the [ordinary game startup](VULKAN_REAL_LEVELS_PLAN.md#2-bring-vulkan-through-normal-startup) with Vulkan owning the engine window.
+
+- [ ] Select the Vulkan renderer before device creation. Keep R4 as the default and report startup failures explicitly.
+- [ ] Present the loading screen, text and UI through Vulkan and reach the normal level load callback.
+- [ ] Validate shader bindings, persistent buffers, per-frame descriptors and uploads with overlapping submissions.
+- [ ] Test stale handles, early reuse, resize, shutdown and relaunch with Vulkan validation enabled.
+
+### N3 · Live geometry
+
+Draw [real Cordon geometry](VULKAN_REAL_LEVELS_PLAN.md#3-draw-escape-from-the-live-level-stream) under the live actor camera. Diagnostic colours are acceptable here.
+
+- [ ] Upload terrain and buildings from the live level stream and draw indexed meshes into Vulkan colour and depth.
+- [ ] Compare visual IDs, coverage and depth against R4 at outdoor, doorway and indoor poses.
+- [ ] Detect a deliberately missing draw and an incorrect base vertex or transform.
+- [ ] Move with normal input and simulation. Match portal traversal, visible geometry and LODs through a sector change.
+
+### N4 · Materials and sky
+
+Restore [recognizable landmarks](VULKAN_REAL_LEVELS_PLAN.md#3-draw-escape-from-the-live-level-stream) from the installed game assets.
+
+- [ ] Decode DDS formats, mip chains and colour spaces and verify texture sampling.
+- [ ] Apply terrain layers, building materials and static prop textures with the correct shader permutations.
+- [ ] Check instanced foliage, alpha cutouts and LOD transitions against the R4 route.
+- [ ] Render the sky, fog and basic lighting. List every missing material and its affected draws.
+
+### N5 · Walkable preview
+
+Exercise the [single-view preview](VULKAN_REAL_LEVELS_PLAN.md#4-finish-the-playable-loop) with the actual player and world.
+
+- [ ] Load the save, walk with collision and enter a building. Check the same landmarks and occlusion as R4.
+- [ ] Reload the level repeatedly and verify that retired resources and descriptors are released.
+- [ ] Pass resize, minimize, restore and exit without validation errors or unexplained stalls.
+- [ ] Publish the preview revision, reproduction steps, known gaps and revised estimate.
+
+### N6 · Actors and HUD
+
+Restore [live interaction](VULKAN_REAL_LEVELS_PLAN.md#4-finish-the-playable-loop) and game-facing model services.
+
+- [ ] Render dynamic rigid meshes with stable object IDs and per-object motion history.
+- [ ] Verify skeleton poses, skinning, attachments, spawn and despawn on moving NPCs.
+- [ ] Check first-person animation, object interaction, inventory, HUD and pause menus.
+- [ ] Save to a fresh slot with a thumbnail and reload it. Confirm the world state and player position.
+
+### N7 · Lighting and effects
+
+Rebuild the [remaining world passes](VULKAN_REAL_LEVELS_PLAN.md#after-the-first-playable-build) with live Vulkan resources.
+
+- [ ] Compare G-buffer attachments, lighting resolve, local lights, sky and weather with the agreed reference.
+- [ ] Verify all sun cascades, including off-camera and alpha-tested casters. Detect an omitted caster.
+- [ ] Exercise decals, particles, sorted transparency and post-processing on the route.
+- [ ] Reconcile material and pass coverage and show the gameplay preview with all remaining gaps listed.
+
+### N8 · First native level
+
+Accept [playable Cordon](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) only after the complete delivery profile passes.
+
+- [ ] Prove independent main and PiP histories on moving frames. Check motion, lens coverage and temporal effects.
+- [ ] Verify Vulkan ownership from loading through shutdown with no D3D rendering device, imported R4 images or replay inputs.
+- [ ] Pass paired routes, manual play, real application switching, resize, save reload, clean exit and separate R4 recovery.
+- [ ] Publish the build identity, launch instructions, pass inventory, comparisons and supported configuration.
+
+### N9 · Second level
+
+Test [travel between maps](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) with different visibility and lighting demands.
+
+- [ ] Select a contrasting installed map and pin a compatible save and R4 control.
+- [ ] Verify geometry, lights, actors and UI on the second map against its own reference.
+- [ ] Travel from Cordon to the second map and back in one process. Check simulation and camera state.
+- [ ] Repeat three return trips and account for live handles, retained bytes and outstanding GPU work after each unload.
+
+### N10 · Performance review
+
+Revisit the [production decision](renderer/vulkan/AUDIT.md) with equivalent gameplay workloads.
+
+- [ ] Match profiles, visible draws, casters and histories on two CPU-limited routes and a GPU-heavy control.
+- [ ] Compare real frame times, tails, latency, memory and cold starts against optimized R4 and any equivalent DX12 build.
+- [ ] Check a second adapter, FIFO restore behaviour, driver variation and remaining compatibility gaps.
+- [ ] Publish the evidence, uncertainty, maintenance cost and recommendation for further rollout.
+
+---
+
+[Update procedure](VULKAN_REAL_LEVELS_PLAN.md#updating-the-tracker) · [Chart generator](renderer/progress.py)

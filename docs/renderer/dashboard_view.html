@@ -1,0 +1,22 @@
+<div id="$view">
+<nav><strong>OGSR / Renderer</strong>
+$switch<span>Updated $updated</span>
+<a href="${docs}$plan">$plan_label ↗</a></nav>
+<h1>$title</h1>
+<section class="hero">
+<div class="ring" style="--progress:$percent%"><strong>$percent%</strong></div>
+<div><div class="tag">$group</div><div class="score">$done of $total</div>$unit
+<p>$secondary</p></div>
+<div class="next"><strong class="tag">$heading</strong><p>$task</p></div>
+</section>
+<div class="row"><h2>Phases</h2><p>Expand a phase for milestones and evidence</p></div>
+<section class="phases">$rows</section>
+<p>$note</p>
+<section class="proof"><h2>Validation</h2><p>$status</p>
+$evidence
+<a href="${docs}$record">$record_label</a>
+<a href="$repo/commits/$branch/docs/$record">$history</a></section>
+<footer><span>$credit</span>
+<a href="${docs}renderer/${contributors}CONTRIBUTORS.md">Model contributions</a>
+<a href="$repo/commit/$revision">$short</a></footer>
+</div>

@@ -7,9 +7,11 @@ import subprocess
 from string import Template
 from urllib.parse import urljoin
 
-from progress import HERE, read_scores, totals
+from progress import HERE, LEVEL_PHASES, NATIVE_PHASES, PHASES, read_scores, totals
 
 REPO = "https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes"
+NATIVE_BRANCH = "vulkan-native"
+RESEARCH_REVISION = "3508937b6b3f753b27856d7b743a1a99cb534178"
 VULKAN_BASE = "712683f1d93733d9b0211f5e79afb27cc7f19fd8"
 BRANCH_BASE = "9d07d8e4c57587dfcabf8cb5cd09fb721c439f1c"
 
@@ -32,12 +34,35 @@ def inline(line, branch):
     return re.sub(r"\[([^\]]+)\]\(([^)]+)\)", link, escape(line))
 
 
-def render(source, revision, vulkan=False):
-    branch = "vulkan-research" if vulkan else "dx12-research"
-    base = VULKAN_BASE if vulkan else BRANCH_BASE
+def render_view(source, revision, *, vulkan, native=False):
     renderer = "Vulkan" if vulkan else "DX12"
-    scores = read_scores(source)
-    done, total = totals(scores)
+    branch = NATIVE_BRANCH if native else "vulkan-research" if vulkan else "dx12-research"
+    scores = read_scores(source, NATIVE_PHASES if native else PHASES)
+    if native:
+        done, total = totals(scores[:len(LEVEL_PHASES)])
+        extra, count = totals(scores[len(LEVEL_PHASES):])
+        labels = dict(
+            view="native", switch='<a class="switch" href="#research">Research tracker ↗</a>',
+            title="Native Vulkan · Cordon", plan="VULKAN_REAL_LEVELS_PLAN.md", plan_label="Level plan",
+            group="N0–N8 · Delivery", unit="Level checks", secondary=f"N9–N10 · {extra} of {count} follow-up checks",
+            note="N3, N5 and N7 are previews. N8 requires playable Cordon with the full agreed profile. "
+                 "The ring excludes the second map and performance checks.",
+            record="VULKAN_NATIVE_PROGRESS.md", record_label="Checklist", history="Tracker history",
+            credit="Native tracker and dashboard by GPT-6.3 Astra (Codex)")
+    else:
+        done, total = totals(scores)
+        base = VULKAN_BASE if vulkan else BRANCH_BASE
+        labels = dict(
+            view="research", switch='<a class="switch" href="#native">Native level tracker ↗</a>' if vulkan else "",
+            title=f"R5 ({renderer}) research progress", plan=f"{renderer.upper()}_RESEARCH_PLAN.md", plan_label="Research plan",
+            group="Overall", unit="Research milestones",
+            secondary=f'<a href="{REPO}/commits/{escape(revision)}/" '
+                      f'title="First-parent commits since {base[:9]}. Each merge counts once.">'
+                      f'{commit_count(revision, base)} research commits</a>',
+            note=f"All {total} research milestones count equally. Phase 4B covers the procedural yard. "
+                 "Native level delivery has a separate checklist." if vulkan else f"All {total} research milestones count equally.",
+            record=f"{renderer.upper()}_CHECKPOINT.md", record_label="Latest checkpoint", history="Checkpoint history",
+            credit="Dashboard by GPT-6.3 Astra · Tracker by GPT-6.1 Terra and GPT-6.3 Astra (Codex)")
     summary = source.split("## How to read the chart", 1)[0].split("**Next up", 1)[1]
     next_up, status, evidence = ("**Next up" + summary).strip().split("\n\n")
     heading, task = next_up.split("** — ", 1)
@@ -66,15 +91,27 @@ def render(source, revision, vulkan=False):
           <span class="bars">{bars}</span><span class="count">{n}/4</span>
           <em>{n*25}%</em></summary>
           <p>{inline(description, branch)}</p><ul>{items}</ul></details>""")
-    template = Template((HERE / "dashboard.html").read_text(encoding="utf-8"))
+    template = Template((HERE / "dashboard_view.html").read_text(encoding="utf-8"))
     return template.substitute(
-        renderer=renderer, prefix=renderer.upper(), branch=branch,
+        **labels, branch=branch,
         contributors="vulkan/" if vulkan else "",
         repo=REPO, docs=f"{REPO}/blob/{branch}/docs/", revision=escape(revision), short=escape(revision[:9]),
-        commits=commit_count(revision, base), base=base[:9],
         updated=escape(updated), heading=escape(heading[2:]), task=inline(task, branch),
         status=inline(status, branch), evidence=inline(evidence, branch), done=done, total=total, percent=round(100*done/total),
         rows="\n".join(rows))
+
+
+def render(source, revision, vulkan=False):
+    if vulkan:
+        native = (HERE.parent / "VULKAN_NATIVE_PROGRESS.md").read_text(encoding="utf-8")
+        views = render_view(native, revision, vulkan=True, native=True)
+        views += render_view(source, RESEARCH_REVISION, vulkan=True)
+        title = "R5 (Vulkan) · Native Cordon and research"
+    else:
+        views = render_view(source, revision, vulkan=False)
+        title = "R5 (DX12) research"
+    template = Template((HERE / "dashboard.html").read_text(encoding="utf-8"))
+    return template.substitute(title=title, views=views)
 
 
 if __name__ == "__main__":

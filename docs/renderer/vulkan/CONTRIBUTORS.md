@@ -113,3 +113,7 @@ Claude Sonnet 5.5 added the edge cases and three compaction controls. GPT-6.3 As
 ### Decision and closeout
 
 GPT-6.3 Astra medium integrated the final controls and audit. Antigravity Gemini 4 Neon medium challenged the runnable path at 05226e21b. Antigravity Claude Opus 5.5 medium independently challenged the decision at 422b8e3fd. [Review dispositions](REVIEWS.md) and the [retrospective](RETROSPECTIVE.md#ai-work-and-supervision) separate the contributors, observed failures, fixes and limits of model comparisons.
+
+### Native Cordon planning · 13 December 2026
+
+GPT-6.3 Astra (Codex, high) wrote the [real-level plan](../../VULKAN_REAL_LEVELS_PLAN.md) and [native checklist](../../VULKAN_NATIVE_PROGRESS.md), adapted the DX12 tracker at `20bf821d9` and separated the native and archived research revisions on the Vulkan site. No gameplay checks were awarded.

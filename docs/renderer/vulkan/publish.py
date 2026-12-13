@@ -9,11 +9,10 @@ from urllib.request import urlopen
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from dashboard import render
-from progress import chart, read_scores
+from dashboard import NATIVE_BRANCH, REPO, RESEARCH_REVISION, render
 
 SITE = "Murzinio/ogsr-vulkan-research"
-SOURCE = "MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes"
+SOURCE = REPO.removeprefix("https://github.com/")
 
 
 def command(*args, data=None):
@@ -28,11 +27,21 @@ def main():
     args = parser.parse_args()
     revision = command("git", "rev-parse", "HEAD")
     source = (HERE.parents[1] / "VULKAN_PROGRESS.md").read_text(encoding="utf-8")
-    if chart(read_scores(source), "Vulkan") != (HERE / "progress.svg").read_text(encoding="utf-8"):
-        raise SystemExit("Stale Vulkan chart")
+    command(sys.executable, "-B", "../progress.py", "--vulkan", "--check")
+    if command("git", "diff", "--name-only", RESEARCH_REVISION, "--", "../../VULKAN_PROGRESS.md"):
+        raise SystemExit("Keep the archived research checklist pinned")
     page = render(source, revision, True)
-    if "dx12-research" in page or "R5 (Vulkan)" not in page or page.count("<details ") != 8:
+    if ("dx12-research" in page or "R5 (Vulkan)" not in page or "Native Vulkan · Cordon" not in page
+            or page.count("<details ") != 19 or 'href="#native"' not in page or 'href="#research"' not in page):
         raise SystemExit("Wrong dashboard")
+    if not (args.verify or args.publish):
+        print("Validated Vulkan tracker", revision)
+        return
+    if command("git", "status", "--porcelain", "--", "../.."):
+        raise SystemExit("Commit documentation first")
+    head = command("gh", "api", f"repos/{SOURCE}/commits/{NATIVE_BRANCH}", "--jq", ".sha")
+    if head != revision:
+        raise SystemExit(f"Publish only the pushed {NATIVE_BRANCH} head")
     if args.verify:
         with urlopen(f"https://murzinio.github.io/ogsr-vulkan-research/?v={revision}", timeout=30) as response:
             if response.read().decode().replace("\r\n", "\n") != page:
@@ -45,20 +54,12 @@ def main():
                 raise SystemExit("Check DX12 Pages against its current branch head")
         print("Verified Vulkan", revision, "and DX12", dx)
         return
-    if not args.publish:
-        print("Validated Vulkan tracker", revision)
-        return
-    if command("git", "status", "--porcelain", "--", "../.."):
-        raise SystemExit("Commit documentation first")
     endpoint = f"repos/{SITE}/contents/index.html"
     current = json.loads(command("gh", "api", endpoint))
-    head = command("gh", "api", f"repos/{SOURCE}/commits/vulkan-research", "--jq", ".sha")
-    if head != revision:
-        raise SystemExit("Publish only the pushed vulkan-research head")
     if base64.b64decode(current["content"]) == page.encode():
         print("Already published", revision)
         return
-    payload = dict(message=f"Update R5 Vulkan tracker at {revision[:9]}",
+    payload = dict(message=f"Update R5 Vulkan tracker at {revision[:9]}\n\nAI-Model: GPT-6.3 Astra (Codex)",
                    content=base64.b64encode(page.encode()).decode(), sha=current["sha"], branch="main")
     print(command("gh", "api", endpoint, "-X", "PUT", "--input", "-", "--jq", ".commit.html_url",
                   data=json.dumps(payload).encode()))
