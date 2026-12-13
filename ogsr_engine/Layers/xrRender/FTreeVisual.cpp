@@ -1,6 +1,12 @@
 #include "stdafx.h"
 #include "ftreevisual.h"
 
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+#include <cstdio>
+#include <cstring>
+#include "../xrRenderPC_R4/r4_pass_inventory.h"
+#endif
+
 constexpr D3DVERTEXELEMENT9 FTreeVisualDecl[]{{0, 0, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0},
                                               {0, 12, D3DDECLTYPE_D3DCOLOR, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_NORMAL, 0},
                                               {0, 16, D3DDECLTYPE_D3DCOLOR, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TANGENT, 0},
@@ -42,6 +48,7 @@ void FTreeVisual::Load(const char* N, IReader* data, u32 dwFlags)
 
         p_rm_Vertices = RImplementation.getVB(ID);
         p_rm_Vertices->AddRef();
+        tree_geom.vbId = ID;
 
         // indices
         ID = data->r_u32();
@@ -59,6 +66,13 @@ void FTreeVisual::Load(const char* N, IReader* data, u32 dwFlags)
 
         p_rm_Indices = RImplementation.getIB(ID);
         p_rm_Indices->AddRef();
+
+        tree_geom.valid = true;
+        tree_geom.vBase = vBase;
+        tree_geom.vCount = vCount;
+        tree_geom.iBase = iBase;
+        tree_geom.iCount = iCount;
+        tree_geom.ibId = ID;
     }
 
     // load tree-def
@@ -110,6 +124,55 @@ void FTreeVisual::Load(const char* N, IReader* data, u32 dwFlags)
 
 void FTreeVisual::Render(CBackend& cmd_list, float lod, bool use_fast_geo) { R_ASSERT(0); }
 
+void FTreeVisual::treeSelection(unsigned, r4level::Selection& out) const {
+    out.valid = true;
+    out.set = r4level::GeomSet::normal;
+    out.lodId = -1;
+    out.lodCount = 0;
+    out.windowOffset = out.windowVerts = out.windowTris = 0;
+}
+
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+namespace {
+// TREEINV side record for one DoRenderInstanced call. Observe-only: reads the
+// batch vector, visual identity and selected LOD, then emits one Msg line.
+// No submission, state or ordering change.
+void treeInvEmit(const FTreeVisual& v, unsigned ctx, const xr_vector<FloraVertData*>& data,
+    unsigned countV, unsigned startI, unsigned pc) {
+    if (ctx >= r4treeinv::kCtxMax)
+        return;
+    const unsigned view = r4pass::st().view.load(std::memory_order_relaxed);
+    r4level::Selection sel{};
+    v.treeSelection(ctx, sel);
+    const shared_str name = v.getDebugName();
+    const char* model = name.c_str();
+    if (!model || !*model)
+        model = nullptr;
+    unsigned h = 2166136261u;
+    for (const FloraVertData* d : data) {
+        if (!d) {
+            h ^= r4treeinv::kUnknown;
+            h *= 16777619u;
+        } else
+            h = r4treeinv::hashFloats(h, d->data, r4treeinv::kInstanceFloats);
+    }
+    char dig[16];
+    if (data.empty())
+        std::strcpy(dig, "unknown");
+    else
+        std::snprintf(dig, sizeof dig, "%08x", h);
+    Msg("TREEINV tree %s %u %u %u %s %u %u %u %u %u %u %u %u %d %u %u %u %u %u %s %.63s",
+        view == r4pass::kMain ? "main" : view == r4pass::kPip ? "pip" : "frame",
+        Device.dwFrame, ctx, r4treeinv::nextOrdinal(ctx, Device.dwFrame),
+        sel.lodId >= 0 ? "pm" : "st",
+        v.tree_geom.vbId, v.tree_geom.ibId, v.tree_geom.vBase, v.tree_geom.iBase,
+        v.getLevelShaderId(), countV, startI, pc,
+        sel.lodId, sel.lodCount, sel.windowOffset, sel.windowVerts, sel.windowTris,
+        static_cast<unsigned>(data.size()), dig, model ? model : "unknown");
+}
+}
+#endif
+
 void FTreeVisual::DoRenderInstanced(CBackend& cmd_list, const xr_vector<FloraVertData*>& data, const u32 countV, const u32 startI, const u32 PC)
 {
     ZoneScoped;
@@ -141,6 +204,10 @@ void FTreeVisual::DoRenderInstanced(CBackend& cmd_list, const xr_vector<FloraVer
     cmd_list.Render(D3DPT_TRIANGLELIST, vBase, 0, countV, startI, PC, flora_count);
     cmd_list.stat.r.s_flora.add(flora_count, countV);
     //Msg("--[%s] rendered [%u] trees", __FUNCTION__, flora_count);
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+    if (r4pass::active() && r4level::active)
+        treeInvEmit(*this, cmd_list.context_id, data, countV, startI, PC);
+#endif
 }
 
 #define PCOPY(a) a = pFrom->a
@@ -169,6 +236,7 @@ void FTreeVisual::Copy(dxRender_Visual* pSrc)
     PCOPY(dwPrimitives);
 
     PCOPY(tree_data);
+    PCOPY(tree_geom);
     for (u32 id = 0; id < R__NUM_CONTEXTS; ++id)
         PCOPY(crc[id]);
     PCOPY(base_crc);
@@ -229,6 +297,30 @@ void FTreeVisual_PM::Load(const char* N, IReader* data, u32 dwFlags)
             crc[id] = base_crc;
 
         pSWI = RImplementation.getSWI(ID);
+        if (pSWI)
+            tree_geom.lodCount = pSWI->count;
+    }
+}
+
+void FTreeVisual_PM::treeSelection(unsigned ctx, r4level::Selection& out) const {
+    out.valid = pSWI != nullptr;
+    out.set = r4level::GeomSet::normal;
+    if (!pSWI || ctx >= R__NUM_CONTEXTS) {
+        out.lodId = -1;
+        out.lodCount = 0;
+        out.windowOffset = out.windowVerts = out.windowTris = 0;
+        return;
+    }
+    const unsigned lod = selected_lod_id[ctx];
+    out.lodId = static_cast<std::int32_t>(lod);
+    out.lodCount = pSWI->count;
+    if (lod < pSWI->count) {
+        const FSlideWindow& sw = pSWI->sw[lod];
+        out.windowOffset = sw.offset;
+        out.windowVerts = sw.num_verts;
+        out.windowTris = sw.num_tris;
+    } else {
+        out.windowOffset = out.windowVerts = out.windowTris = 0;
     }
 }
 
