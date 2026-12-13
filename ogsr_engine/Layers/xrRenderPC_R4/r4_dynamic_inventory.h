@@ -9,6 +9,11 @@
 // gameplay object id, with explicit `unknown` wherever a field is unavailable.
 // `model` and `matrix16` are borrowed: hashed or copied synchronously during
 // the call, never retained as aliases, never dereferenced afterwards.
+// DYNMAT (paired with each DYNINV record in the same export loop) carries the
+// bit-exact world matrix as 16 hex8 words in original memory order, or the
+// single token `unknown` when no matrix was supplied, so continuous
+// transform drift can be bounded word by word. The copy is by memcpy into
+// owned uint32 words; no pointer into the source matrix is retained.
 // Capacity: up to kMaxDraw dynamic draws per captured frame (immediate context)
 // and up to kMaxCastPool dynamic caster draws across the 6 lists (2048 per
 // list; far cascades alone exceed 500 across contexts). Overflow fails the
@@ -20,6 +25,7 @@
 // LightTrack uses, guarded against null and invalid ids. Implementation: Muse Spark 1.3.
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 namespace r4dyninv {
 constexpr unsigned kUnknown = 0xFFFFFFFFu; // explicit unknown marker
@@ -44,6 +50,17 @@ inline unsigned digest(const char* s) {
 inline unsigned fingerprint(const float* m16) {
     if (!m16) return kUnknown;
     return hashBytes(2166136261u, m16, 16 * sizeof(float));
+}
+// Bit-exact copy of 16 contiguous floats into owned words, in original memory
+// order. Returns false (and zeroes `out`) when `m16` is null. Portable: std
+// only, so R4CASTERS_CPU_TEST builds keep working with no engine deps.
+inline bool copyMatrixWords(std::uint32_t out[16], const float* m16) {
+    if (!m16) {
+        std::memset(out, 0, 16 * sizeof(std::uint32_t));
+        return false;
+    }
+    std::memcpy(out, m16, 16 * sizeof(float));
+    return true;
 }
 
 // Bracket parameters at the dynamic-graph call site. `model` is borrowed: the
@@ -77,5 +94,7 @@ struct Entry {
     unsigned material = 0;
     unsigned object = kUnknown; // gameplay CObject id (u16 widened), or unknown
     char model[kModelChars] = {};
+    std::uint32_t matrix[16] = {}; // bit-exact world matrix words (DYNMAT), valid when hasMatrix
+    bool hasMatrix = false; // false = matrix missing, DYNMAT prints `unknown`
 };
 } // namespace r4dyninv

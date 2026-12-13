@@ -54,6 +54,8 @@ struct DynPending {
     float lod;
     float trans[3];
     char model[r4dyninv::kModelChars];
+    std::uint32_t matrix[16];
+    bool hasMatrix;
 };
 DynPending dynPending;
 bool dynOpen;
@@ -89,6 +91,8 @@ void noteDyn(unsigned baseV, unsigned startI, unsigned indexCount) {
     e.digestValue = dynPending.digestValue; e.material = dynPending.material;
     e.object = dynPending.object;
     std::memcpy(e.model, dynPending.model, r4dyninv::kModelChars);
+    std::memcpy(e.matrix, dynPending.matrix, sizeof e.matrix);
+    e.hasMatrix = dynPending.hasMatrix;
 }
 void fail(const char* reason) {
     if (!errorReason) errorReason = reason;
@@ -245,6 +249,14 @@ void exportDynInv() {
                 e.view ? "main" : "pip", e.ordinal, e.type, e.pass, e.count, e.base, e.start,
                 lodBits, xfp, dig, mat, obj, e.model[0] ? e.model : "unknown",
                 e.trans[0], e.trans[1], e.trans[2]);
+            if (e.hasMatrix)
+                Msg("DYNMAT draw %s %u %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x",
+                    e.view ? "main" : "pip", e.ordinal,
+                    e.matrix[0], e.matrix[1], e.matrix[2], e.matrix[3], e.matrix[4], e.matrix[5],
+                    e.matrix[6], e.matrix[7], e.matrix[8], e.matrix[9], e.matrix[10], e.matrix[11],
+                    e.matrix[12], e.matrix[13], e.matrix[14], e.matrix[15]);
+            else
+                Msg("DYNMAT draw %s %u unknown", e.view ? "main" : "pip", e.ordinal);
         }
     }
     Msg("DYNINV end draw %u %u", captureFrame, dynCount);
@@ -353,6 +365,7 @@ void dynamicLeaf(const r4dyninv::Begin& b) {
     dynPending.pass = b.pass;
     dynPending.lod = b.lod;
     dynPending.xfp = r4dyninv::fingerprint(b.matrix16);
+    dynPending.hasMatrix = r4dyninv::copyMatrixWords(dynPending.matrix, b.matrix16);
     if (b.matrix16) {
         dynPending.trans[0] = b.matrix16[12];
         dynPending.trans[1] = b.matrix16[13];

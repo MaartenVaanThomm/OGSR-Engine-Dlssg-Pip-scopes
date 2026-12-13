@@ -49,6 +49,8 @@ struct Context {
     unsigned dynType, dynMaterial, dynPass, dynXfp, dynDigest;
     float dynLod, dynTrans[3];
     char dynModel[r4dyninv::kModelChars];
+    std::uint32_t dynMatrix[16];
+    bool dynHasMatrix;
     bool dynOpen;
 };
 struct Play { unsigned ctx, list; };
@@ -95,6 +97,8 @@ void noteDyn(unsigned ctx, Context& c, unsigned ordinal, unsigned baseV, unsigne
     e.digestValue = c.dynDigest; e.material = c.dynMaterial;
     e.object = c.dynObject;
     std::memcpy(e.model, c.dynModel, r4dyninv::kModelChars);
+    std::memcpy(e.matrix, c.dynMatrix, sizeof e.matrix);
+    e.hasMatrix = c.dynHasMatrix;
 }
 }
 void prepare(unsigned f, bool pip, unsigned cascade, unsigned ctx) {
@@ -137,6 +141,7 @@ void dynamicLeaf(unsigned ctx, const r4dyninv::Begin& b) {
     c->dynPass = b.pass;
     c->dynLod = b.lod;
     c->dynXfp = r4dyninv::fingerprint(b.matrix16);
+    c->dynHasMatrix = r4dyninv::copyMatrixWords(c->dynMatrix, b.matrix16);
     if (b.matrix16) {
         c->dynTrans[0] = b.matrix16[12];
         c->dynTrans[1] = b.matrix16[13];
@@ -353,6 +358,14 @@ bool endFrame() {
                     e.view ? "main" : "pip", e.cascade, e.ordinal, e.type, e.pass, e.count,
                     e.base, e.start, lodBits, xfp, dig, mat, obj, e.model[0] ? e.model : "unknown",
                     e.trans[0], e.trans[1], e.trans[2]);
+                if (e.hasMatrix)
+                    Msg("DYNMAT cast %s %u %u %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x",
+                        e.view ? "main" : "pip", e.cascade, e.ordinal,
+                        e.matrix[0], e.matrix[1], e.matrix[2], e.matrix[3], e.matrix[4], e.matrix[5],
+                        e.matrix[6], e.matrix[7], e.matrix[8], e.matrix[9], e.matrix[10], e.matrix[11],
+                        e.matrix[12], e.matrix[13], e.matrix[14], e.matrix[15]);
+                else
+                    Msg("DYNMAT cast %s %u %u unknown", e.view ? "main" : "pip", e.cascade, e.ordinal);
             }
         }
         Msg("DYNINV end cast %u %u", frame, dynStored);
