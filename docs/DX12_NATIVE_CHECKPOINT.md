@@ -4,6 +4,10 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N5 milestone 1 · Collision and landmarks
+
+Release x64 `c15320bff` passed the [pinned and extended walk](renderer/N5_WALKABLE.md#walk-results) and the [movement gate](renderer/evidence/2026-12-13-n5-walk.json). The first pre-fix pair failed at loading frame 51. After deferring reference precache collection, loading, playback and all 90 sampled files agreed. The real-time input script measured 7.204 m displacement. Human play is still untested. The next check is repeated unload and save reload in one process. Concurrent lifetime work is outside this milestone's tested revision.
+
 ## 13 December 2026 · N4 phase review
 
 **PASS · Gemini 4 Neon, Medium.** The independent reviewer examined `13cd58eef..fcd874f60` against the [N4 criteria](DX12_NATIVE_PLAN.md#n4). The engine and ODE sources match tested Release x64 `459263f0c`. Subsequent changes document the review, [recording method](renderer/N4_MATERIALS.md#recording-provenance) and [backend reuse](renderer/NATIVE_ARCHITECTURE.md#reuse-from-a-vulkan-backend). No blocking fixes or changes to the acceptance thresholds were required.
