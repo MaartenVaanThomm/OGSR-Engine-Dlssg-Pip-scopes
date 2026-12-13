@@ -1,0 +1,61 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "instrumentation": "DeepSeek V4.1 Flash",
+  "scope": "Private probe on a1cd00ea9, supplemental only. Shortened route through play 250. Observed state before the visible draw, no proof of unique causation.",
+  "exe_sha256": "cfa6c23110bb5eacd6bb03542adcf2b2eef32c4d2de1be08e6214977c45df93c",
+  "source_sha256": "136ba338c5a9802cef29f0441c95f2d70ea162769f9f27aaee20ead305b1eaa5",
+  "script_sha256": "4b061609df589989ac35c5521532b89871b8fa2326e5d986e0c2d74e89e7d4da",
+  "first_step_rows_equal": 14,
+  "first_root_q3_difference_at_update": 184,
+  "first_root_q3_difference_at_tune": 185,
+  "runs": {
+    "pa12": {
+      "exit_code": 0,
+      "session_restored": true,
+      "trace_sha256": "8a0bffd96ea67ddf5907843441156f858f9b809fc1215709965f8c0c382321a4",
+      "log_sha256": "3d386af5f9cda831699291c3491c89532993452070f0f8ff7379cdeea3b8e050",
+      "route_sha256": "199b352ec92e8a11593021262ba89cbc16f4bebb8f11631a131fd58de70887b1",
+      "rows": 3908,
+      "keys": 799,
+      "at29": true,
+      "enabled_bone1_at30": 1,
+      "play250_key": "LEVELRIGIDKEY 647 main 52 5e11c292b81762e0"
+    },
+    "pa4": {
+      "exit_code": 0,
+      "session_restored": true,
+      "trace_sha256": "a3ec038445e6446b517b9a0afdde5db8239104a00e144715499f6814cc0832d1",
+      "log_sha256": "3f713866a10fc3a57fd035bcf2460b2980ae04c44794c4754204b30e55e8984b",
+      "route_sha256": "199b352ec92e8a11593021262ba89cbc16f4bebb8f11631a131fd58de70887b1",
+      "rows": 3906,
+      "keys": 799,
+      "at29": false,
+      "enabled_bone1_at30": 0,
+      "play250_key": "LEVELRIGIDKEY 647 main 52 c539594b4cb26b2c"
+    },
+    "pb12": {
+      "exit_code": 0,
+      "session_restored": true,
+      "trace_sha256": "a3ec038445e6446b517b9a0afdde5db8239104a00e144715499f6814cc0832d1",
+      "log_sha256": "a9f4cb4512fa027b3d87c70445e2f0d96f32b135528f5f989f82621c9d57338f",
+      "route_sha256": "199b352ec92e8a11593021262ba89cbc16f4bebb8f11631a131fd58de70887b1",
+      "rows": 3906,
+      "keys": 799,
+      "at29": false,
+      "enabled_bone1_at30": 0,
+      "play250_key": "LEVELRIGIDKEY 647 main 52 c539594b4cb26b2c"
+    },
+    "pb4": {
+      "exit_code": 0,
+      "session_restored": true,
+      "trace_sha256": "a3ec038445e6446b517b9a0afdde5db8239104a00e144715499f6814cc0832d1",
+      "log_sha256": "c2f37e6d6a6ce510d06280e63910ad52cdf02fd725722f4c26bd3a2f4f13cc97",
+      "route_sha256": "199b352ec92e8a11593021262ba89cbc16f4bebb8f11631a131fd58de70887b1",
+      "rows": 3906,
+      "keys": 799,
+      "at29": false,
+      "enabled_bone1_at30": 0,
+      "play250_key": "LEVELRIGIDKEY 647 main 52 c539594b4cb26b2c"
+    }
+  }
+}

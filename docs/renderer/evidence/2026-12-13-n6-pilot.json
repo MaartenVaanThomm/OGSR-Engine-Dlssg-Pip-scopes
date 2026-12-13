@@ -1,0 +1,252 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "scope": "N6 M1 rejected pilots only. Separate synthetic slot test passed. No milestone credit.",
+  "tested": "799337c9f",
+  "staged_sources": 3563,
+  "reason": "All selection counters cleared before log emission. Cross-run key digests and sampled rigid receipts also disagree.",
+  "validator": "01cd1420a",
+  "strict_exit": 1,
+  "views": 3169,
+  "static_rows_equal": 12676,
+  "sampled_views": 18,
+  "files_per_run": 108,
+  "sample_digest_input": "Sorted UTF-8 relative path, space, lowercase file SHA-256, LF, repeated over all files below live/.",
+  "key_digest_input": "LEVELRIGIDKEY lines without logger prefix, trailing LF on every line.",
+  "runs": {
+    "pil12": {
+      "tag": "n6-pil12",
+      "exe_sha256": "15a20dc2cc1cabd3c8d641274e6b5b0932baf4ba3f7f73190717a30826dc2634",
+      "log_sha256": "e32dafe4daf4115abbcfc54a8cf5c63c948f3466df6c43730a72ccbd897d3fa7",
+      "exit_code": 0,
+      "session_restored": true,
+      "route_sha256": [
+        "0cb0759e32ee02c39c8084da8eedf8b47676ee9dcfe780e4743c37665bec3410"
+      ],
+      "markers": [
+        "LEVELLIFE resize gen=0 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=1 completed=1 arenaBytes=0 arenaDesc=0 stale=0",
+        "R5RESIZE 2560 1440",
+        "LEVELLIFE load gen=1 buffers=50 geoBytes=88171692 textures=403 texBytes=244023348 heaps=2 targets=0 fence=1 completed=1 arenaBytes=0 arenaDesc=0 stale=0",
+        "LEVELLIFE unload gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=3401 completed=3401 arenaBytes=2778338 arenaDesc=1 stale=0",
+        "R5AA taa=0 other=0",
+        "R5MEM uploads=3 verified=2947 tables=2947 epochs=1",
+        "R5PIPE draws=2947 verified=2947 psos=1 hits=1",
+        "LEVELLIFE shutdown gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=3403 completed=3403 arenaBytes=2778338 arenaDesc=1 stale=0",
+        "LEVELPATH disabled=1 unwrap=0 compose=0 direct=2919 blank=28",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=2947 retired=2947"
+      ],
+      "samples_sha256": "48992815507c01369e1555ca97179305a26a064a27ffcb2e5cb094a9c5160ed5",
+      "rigid_key_stream_sha256": "045b2296d141e1c460533ac9728d8cefbfe4149269cfce13735d8ba96a83b80a"
+    },
+    "pil4": {
+      "tag": "n6-pil4",
+      "exe_sha256": "15a20dc2cc1cabd3c8d641274e6b5b0932baf4ba3f7f73190717a30826dc2634",
+      "log_sha256": "e80e0922cd306375b883f00c4b1c23bda52817194ac55287289b399ba1e346d7",
+      "exit_code": 0,
+      "session_restored": true,
+      "route_sha256": [
+        "0cb0759e32ee02c39c8084da8eedf8b47676ee9dcfe780e4743c37665bec3410"
+      ],
+      "markers": [
+        "R5AA taa=2919 other=0"
+      ],
+      "samples_sha256": "b16c175770a663626a67ebd2f178885ff073341cb37f6f98ec033d6be79172a6",
+      "rigid_key_stream_sha256": "568c10fa9e51a98bd90baabde07356fd9b96a95f9f658813d9054ef88ad6d994"
+    },
+    "rep12": {
+      "tag": "n6-rep12",
+      "exe_sha256": "15a20dc2cc1cabd3c8d641274e6b5b0932baf4ba3f7f73190717a30826dc2634",
+      "log_sha256": "f42bee5c83e93a59bc89458f7259cc953c0863505963e9d8acaa74f558db29eb",
+      "exit_code": 0,
+      "session_restored": true,
+      "route_sha256": [
+        "0cb0759e32ee02c39c8084da8eedf8b47676ee9dcfe780e4743c37665bec3410"
+      ],
+      "markers": [
+        "LEVELLIFE resize gen=0 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=1 completed=1 arenaBytes=0 arenaDesc=0 stale=0",
+        "R5RESIZE 2560 1440",
+        "LEVELLIFE load gen=1 buffers=50 geoBytes=88171692 textures=403 texBytes=244023348 heaps=2 targets=0 fence=1 completed=1 arenaBytes=0 arenaDesc=0 stale=0",
+        "LEVELLIFE unload gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=3401 completed=3401 arenaBytes=2778338 arenaDesc=1 stale=0",
+        "R5AA taa=0 other=0",
+        "R5MEM uploads=3 verified=2947 tables=2947 epochs=1",
+        "R5PIPE draws=2947 verified=2947 psos=1 hits=1",
+        "LEVELLIFE shutdown gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=3403 completed=3403 arenaBytes=2778338 arenaDesc=1 stale=0",
+        "LEVELPATH disabled=1 unwrap=0 compose=0 direct=2919 blank=28",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=2947 retired=2947"
+      ],
+      "samples_sha256": "48992815507c01369e1555ca97179305a26a064a27ffcb2e5cb094a9c5160ed5",
+      "rigid_key_stream_sha256": "045b2296d141e1c460533ac9728d8cefbfe4149269cfce13735d8ba96a83b80a"
+    },
+    "rep4": {
+      "tag": "n6-rep4",
+      "exe_sha256": "15a20dc2cc1cabd3c8d641274e6b5b0932baf4ba3f7f73190717a30826dc2634",
+      "log_sha256": "30925e52e4f8c7a48879da5e1541c5d29406a2b17211d4583dda703d938f5177",
+      "exit_code": 0,
+      "session_restored": true,
+      "route_sha256": [
+        "0cb0759e32ee02c39c8084da8eedf8b47676ee9dcfe780e4743c37665bec3410"
+      ],
+      "markers": [
+        "R5AA taa=2919 other=0"
+      ],
+      "samples_sha256": "c821be34ffe1a6935ff474a757e0c12ca1d47400b870ce1d6a2b9806fbb0d38a",
+      "rigid_key_stream_sha256": "8bc69d7ce68bae457926eba896abce00d65255eb3b754a83373e187741c837ed"
+    }
+  },
+  "comparison": {
+    "pil12_pil4": {
+      "digest_changes": 1967,
+      "changed_samples": {
+        "rigid": 8
+      }
+    },
+    "pil12_rep12": {
+      "digest_changes": 0,
+      "changed_samples": {}
+    },
+    "pil4_rep4": {
+      "digest_changes": 10,
+      "changed_samples": {
+        "rigid": 2
+      }
+    }
+  },
+  "receipts": {
+    "f80/main.rigid": {
+      "native": 52,
+      "full_control": 52,
+      "identity_delta": 0,
+      "common_different_position": 6,
+      "common_different_payload": 1
+    },
+    "f250/main.rigid": {
+      "native": 52,
+      "full_control": 52,
+      "identity_delta": 0,
+      "common_different_position": 6,
+      "common_different_payload": 1
+    },
+    "f250/pip.rigid": {
+      "native": 11,
+      "full_control": 11,
+      "identity_delta": 0,
+      "common_different_position": 0,
+      "common_different_payload": 1
+    },
+    "f251/main.rigid": {
+      "native": 52,
+      "full_control": 52,
+      "identity_delta": 0,
+      "common_different_position": 6,
+      "common_different_payload": 1
+    },
+    "f251/pip.rigid": {
+      "native": 11,
+      "full_control": 11,
+      "identity_delta": 0,
+      "common_different_position": 0,
+      "common_different_payload": 1
+    },
+    "f800/main.rigid": {
+      "native": 43,
+      "full_control": 43,
+      "identity_delta": 0,
+      "common_different_position": 0,
+      "common_different_payload": 7
+    },
+    "f1342/main.rigid": {
+      "native": 41,
+      "full_control": 47,
+      "identity_delta": 8,
+      "common_different_position": 6,
+      "common_different_payload": 6
+    },
+    "f1375/main.rigid": {
+      "native": 34,
+      "full_control": 37,
+      "identity_delta": 5,
+      "common_different_position": 4,
+      "common_different_payload": 6
+    },
+    "f1408/main.rigid": {
+      "native": 8,
+      "full_control": 8,
+      "identity_delta": 0,
+      "common_different_position": 0,
+      "common_different_payload": 0
+    },
+    "f1768/main.rigid": {
+      "native": 4,
+      "full_control": 4,
+      "identity_delta": 0,
+      "common_different_position": 0,
+      "common_different_payload": 0
+    },
+    "f1769/main.rigid": {
+      "native": 4,
+      "full_control": 4,
+      "identity_delta": 0,
+      "common_different_position": 0,
+      "common_different_payload": 0
+    },
+    "f1775/main.rigid": {
+      "native": 4,
+      "full_control": 4,
+      "identity_delta": 0,
+      "common_different_position": 0,
+      "common_different_payload": 0
+    },
+    "f1900/main.rigid": {
+      "native": 3,
+      "full_control": 3,
+      "identity_delta": 0,
+      "common_different_position": 0,
+      "common_different_payload": 0
+    },
+    "f1972/main.rigid": {
+      "native": 2,
+      "full_control": 2,
+      "identity_delta": 0,
+      "common_different_position": 0,
+      "common_different_payload": 0
+    },
+    "f2050/main.rigid": {
+      "native": 2,
+      "full_control": 2,
+      "identity_delta": 0,
+      "common_different_position": 0,
+      "common_different_payload": 0
+    },
+    "f2125/main.rigid": {
+      "native": 2,
+      "full_control": 2,
+      "identity_delta": 0,
+      "common_different_position": 0,
+      "common_different_payload": 0
+    },
+    "f2299/main.rigid": {
+      "native": 2,
+      "full_control": 2,
+      "identity_delta": 0,
+      "common_different_position": 0,
+      "common_different_payload": 0
+    },
+    "f2500/main.rigid": {
+      "native": 2,
+      "full_control": 2,
+      "identity_delta": 0,
+      "common_different_position": 0,
+      "common_different_payload": 0
+    }
+  },
+  "synthetic": {
+    "frames": 9,
+    "views": 14,
+    "issued": 26,
+    "faults": 0,
+    "source_sha256": "93c6744938d9811cf3765e08ec24a93da387ebc8f9aae884f5e682fb0aa9c8bf",
+    "out_sha256": "8555d1f122a19fe4d7f0e5fc6f38dc06c6263c1a23b99ce8447952c7de2af279",
+    "exe_sha256": "dc7e18800a8d159e9cb4038f9ff305a7c5474f98741344d0bb38d17cfe965041"
+  }
+}

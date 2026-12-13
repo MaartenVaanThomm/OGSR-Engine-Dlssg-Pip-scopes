@@ -4,6 +4,12 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N6 milestone 1 · Rigid objects
+
+[Implementation and reproduction](renderer/N6_GAMEPLAY.md) · [Final comparisons](renderer/evidence/2026-12-13-n6-rigid.json) · [Physics trace](renderer/evidence/2026-12-13-n6-physics.json). Release x64 `06b78850d` initializes the shared physics sleep latch. Two native and two reduced opaque control launches matched all 3,169 ordered single-bone keys, 108 sampled files and the wall route. All 67 adjacent previous transforms matched. Six corruption tests failed as required. All 90 N5 files survived rollback. The full R4 control still differs in 1,908 keys and eight sampled receipts. Keep that failure open for the complete workload. The [composition review](DX12_NATIVE_PLAN.md#n6-composition) remains mandatory before closing N6.
+
+**Next** implement multi-bone draws and validate poses, occlusion and real registration changes. At device frame 238 the two workloads disagreed on three excluded multi-bone calls before playback. Check each R4 submission against its own producer throughout loading. Preserve all active-play comparisons, separate main and PiP histories and the original SDR gates.
+
 ## 13 December 2026 · N5 phase review
 
 **PASS · Gemini 4 Neon, Medium.** The independent reviewer examined `4fd0ab4b8..039a2565e` against the [N5 criteria](DX12_NATIVE_PLAN.md#n5). Engine and ODE sources match tested Release x64 `5364e539e`. No blocking fixes or changes to thresholds were required. The reviewer reproduced the archived walk, lifetime, window, isolation and rejection checks. [Review findings and disposition](renderer/N5_WALKABLE.md#independent-review) cover failed-wait fence accounting, stale identity beyond the first buffer, live-only arena peaks, precache scheduling and the window probe. The coordinator also recorded the [Vulkan startup dependency](renderer/NATIVE_ARCHITECTURE.md#legacy-startup-dependency-discovered-by-vulkan).
