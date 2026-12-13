@@ -53,6 +53,8 @@ struct State
     unsigned long long indexFence[kMaxBuffers] = {}; // per swapchain index
     ComPtr<ID3D12CommandAllocator> allocator[kMaxBuffers];
     ComPtr<ID3D12GraphicsCommandList> list;
+    ComPtr<ID3D12DescriptorHeap> blankRtvHeap;
+    UINT blankRtvStride = 0;
     ComPtr<ID3D11Texture2D> surface11;
     unsigned width = 0, height = 0;
     bool debug = false;
@@ -72,6 +74,7 @@ struct State
     // M2 epoch texture; one PSO cache retained across resize epochs.
     native::Draw draw;
     bool nativeActive = false;
+    LevelPathCounters levelPath{};
 };
 
 State g;
@@ -324,6 +327,7 @@ HRESULT create(IDXGIAdapter* adapter, unsigned flags, ID3D11Device** device11,
     }
     g.list = legacy.list;
     g.debug = wantDebug;
+    g.levelPath = {};
 
     *device11 = legacy.device11.Detach();
     *immediateContext = legacy.immediateContext.Detach();
@@ -431,6 +435,7 @@ HRESULT createNativeHybrid(IDXGIAdapter* adapter, unsigned flags, ID3D11Device**
     g.list = legacy.list;
     g.debug = wantDebug;
     g.nativeActive = true;
+    g.levelPath = {};
 
     *device11 = legacy.device11.Detach();
     *immediateContext = legacy.immediateContext.Detach();
@@ -542,6 +547,17 @@ native::Resources* nativeRegistry()
     return g.probe.registry();
 }
 
+void setLevelLiveNoImport(bool disabled)
+{
+    if (g.device12)
+        g.levelPath.disabled = disabled;
+}
+
+LevelPathCounters levelPathCounters()
+{
+    return g.levelPath;
+}
+
 HRESULT surface(unsigned width, unsigned height, ID3D11Texture2D** outTexture)
 {
     if (!outTexture)
@@ -572,6 +588,30 @@ HRESULT surface(unsigned width, unsigned height, ID3D11Texture2D** outTexture)
 
 HRESULT pixels12(ID3D12Device*, ID3D12GraphicsCommandList*, ID3D12Resource*);
 HRESULT savePixels12(const wchar_t*);
+
+static HRESULT ensureBlankRtvHeap()
+{
+    if (g.blankRtvHeap)
+        return S_OK;
+
+    D3D12_DESCRIPTOR_HEAP_DESC desc{};
+    desc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+    desc.NumDescriptors = kMaxBuffers;
+    desc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
+    ComPtr<ID3D12DescriptorHeap> heap;
+    HRESULT hr = g.device12->CreateDescriptorHeap(&desc, IID_PPV_ARGS(&heap));
+    if (FAILED(hr))
+        return hr;
+
+    const UINT stride =
+        g.device12->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+    if (stride == 0)
+        return E_FAIL;
+
+    g.blankRtvHeap = heap;
+    g.blankRtvStride = stride;
+    return S_OK;
+}
 
 HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     unsigned presentFlags)
@@ -606,6 +646,12 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
             return hr;
     }
     const bool useLive = useNative && g.levelLive.hasMain();
+    const bool useBlank = useNative && g.levelPath.disabled && !useLive;
+    if (useBlank)
+    {
+        LevelLivePresent stale{};
+        g.levelLive.takePresent(stale);
+    }
     if (useNative)
     {
         hr = g.native.begin(g.fence.Get(), g.fenceEvent,
@@ -648,10 +694,18 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     }
 
     ComPtr<ID3D12Resource> scene;
-    if (useLive)
+    if (useLive || useBlank)
         g.immediateContext->Flush();
     else if (!yardActive) {
         g.immediateContext->Flush();
+        ++g.levelPath.unwrap;
+        if (g.levelPath.disabled)
+        {
+            if (useNative)
+                g.native.abandon(nativeSlot);
+            g.list->Close();
+            return E_UNEXPECTED;
+        }
         hr = g.on12->UnwrapUnderlyingResource(g.surface11.Get(), g.directQueue.Get(), IID_PPV_ARGS(&scene));
         if (FAILED(hr))
         {
@@ -735,12 +789,41 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     g.list->ResourceBarrier(1, &toOutputWork);
 
     if (useLive)
+    {
         hr = g.levelLive.copyToOutput(g.list.Get(), output.Get());
+        if (SUCCEEDED(hr))
+            ++g.levelPath.direct;
+    }
+    else if (useBlank)
+    {
+        hr = ensureBlankRtvHeap();
+        if (SUCCEEDED(hr))
+        {
+            D3D12_RENDER_TARGET_VIEW_DESC view{};
+            view.Format = kSurfaceFormat;
+            view.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
+            view.Texture2D.MipSlice = 0;
+            view.Texture2D.PlaneSlice = 0;
+            D3D12_CPU_DESCRIPTOR_HANDLE target =
+                g.blankRtvHeap->GetCPUDescriptorHandleForHeapStart();
+            target.ptr += static_cast<SIZE_T>(index) * g.blankRtvStride;
+            g.device12->CreateRenderTargetView(output.Get(), &view, target);
+            constexpr float kBlack[] = { 0.0f, 0.0f, 0.0f, 1.0f };
+            g.list->ClearRenderTargetView(target, kBlack, 0, nullptr);
+            ++g.levelPath.blank;
+        }
+    }
     else
+    {
         // Native pass (other worker): input enters/exits PIXEL_SHADER_RESOURCE,
         // output enters/exits RENDER_TARGET.
-        hr = compose(g.device12.Get(), g.list.Get(), scene.Get(),
-            output.Get(), index);
+        ++g.levelPath.compose;
+        if (g.levelPath.disabled)
+            hr = E_UNEXPECTED;
+        else
+            hr = compose(g.device12.Get(), g.list.Get(), scene.Get(),
+                output.Get(), index);
+    }
     if (SUCCEEDED(hr) && samplePath[0])
         hr = pixels12(g.device12.Get(), g.list.Get(), output.Get());
     if (FAILED(hr))
@@ -1047,6 +1130,8 @@ void destroy()
     g.surface11.Reset();
     g.width = 0;
     g.height = 0;
+    g.blankRtvHeap.Reset();
+    g.blankRtvStride = 0;
 
     g.list.Reset();
     for (unsigned i = 0; i < kMaxBuffers; ++i)

@@ -109,6 +109,22 @@ HRESULT surface(unsigned width, unsigned height, ID3D11Texture2D** outTexture);
 // only after submission.
 HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval, unsigned presentFlags);
 
+// Disables 11On12 scene import and legacy composition for native live mode.
+// Called once after successful device creation; normal live mode leaves it off.
+void setLevelLiveNoImport(bool disabled);
+
+// Cumulative presentation-path evidence. Counts are reset on successful
+// device creation and survive drain/resizes for shutdown diagnostics.
+struct LevelPathCounters
+{
+    bool disabled;
+    unsigned long long unwrap;
+    unsigned long long compose;
+    unsigned long long direct;
+    unsigned long long blank;
+};
+LevelPathCounters levelPathCounters();
+
 // Waits every queue idle (D3D11 flush + fence wait on the direct queue),
 // releases the engine surface, zeroes the
 // per-index fence values, then calls the external resetComposition().

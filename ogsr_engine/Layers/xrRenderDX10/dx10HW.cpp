@@ -31,6 +31,25 @@ static bool usingR5() { return g_current_renderer == 5; }
 static bool usingNative() { return g_r5_native; }
 static unsigned long long nativePresents = 0;
 
+static bool levelLiveNoImportRequested()
+{
+    int argc = 0;
+    LPWSTR* const argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (!argv)
+        return false;
+
+    for (int i = 1; i < argc; ++i)
+    {
+        if (std::wcscmp(argv[i], L"-level_live_no_import") == 0)
+        {
+            LocalFree(argv);
+            return true;
+        }
+    }
+    LocalFree(argv);
+    return false;
+}
+
 void fill_vid_mode_list(CHW* _hw);
 void free_vid_mode_list();
 
@@ -205,6 +224,8 @@ void CHW::CreateDevice(HWND m_hWnd)
             R_CHK(r5::createNativeHybrid(m_pAdapter, createDeviceFlags, &pDevice, &pContext, &FeatureLevel));
         else
             R_CHK(r5::create(m_pAdapter, createDeviceFlags, &pDevice, &pContext, &FeatureLevel));
+        r5::setLevelLiveNoImport(
+            usingNative() && r5::liveStaticMode() && levelLiveNoImportRequested());
     }
     else
     R_CHK(D3D11CreateDevice(
@@ -350,6 +371,16 @@ void CHW::DestroyDevice()
     if (usingNative())
     {
         R_CHK(r5::drain());
+        if (r5::liveStaticMode())
+        {
+            const r5::LevelPathCounters path = r5::levelPathCounters();
+            Msg("LEVELPATH disabled=%d unwrap=%llu compose=%llu direct=%llu blank=%llu",
+                path.disabled ? 1 : 0,
+                static_cast<unsigned long long>(path.unwrap),
+                static_cast<unsigned long long>(path.compose),
+                static_cast<unsigned long long>(path.direct),
+                static_cast<unsigned long long>(path.blank));
+        }
         // Memory exercise evidence: exactly one line, after R5AA and
         // before R5NATIVE end. After the successful drain above,
         // verified == retired == tables and uploads == 3 * epochs hold.
