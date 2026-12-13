@@ -23,6 +23,7 @@
 #include "../xrRender/dxUIShader.h"
 #include "../xrRender/ParticleGroup.h"
 #include "../xrRender/ParticleEffectDef.h"
+#include "../xrRenderDX10/level_live_mode.h"
 
 #include "../xrRenderDX10/3DFluid/dx103DFluidManager.h"
 #include "../xrRender/ShaderResourceTraits.h"
@@ -260,7 +261,7 @@ void CRender::OnFrame()
 {
     ZoneScoped;
 
-    if (Details)
+    if (Details && !r5::liveStaticMode())
     {
         Details->StartCalculationAsync();
     }

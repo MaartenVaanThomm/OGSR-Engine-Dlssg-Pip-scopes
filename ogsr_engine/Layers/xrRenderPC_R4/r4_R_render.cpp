@@ -2,6 +2,7 @@
 #include "r4_draw_capture.h"
 #include "level_view_bridge.h"
 #include "level_live_bridge.h"
+#include "../xrRenderDX10/level_live_mode.h"
 #include <cstring>
 #include "r4_attachment.h"
 #include "r4_twin.h"
@@ -275,7 +276,9 @@ void CRender::main_pass_dynamic(R_dsgraph_structure& dsgraph, bool fill_lights)
 
 void CRender::Render()
 {
-    r4draw::begin(Device.dwFrame, m_bRenderingPipScope);
+    const bool liveStatic = r5::liveStaticMode();
+    if (!liveStatic)
+        r4draw::begin(Device.dwFrame, m_bRenderingPipScope);
     const r4pass::ViewGuard passView(m_bRenderingPipScope); // -r4_pass_inventory view tag; restored on every return
     ZoneScoped;
 
@@ -298,7 +301,8 @@ void CRender::Render()
         Target->EndTemporalUpscaleInput();
         Target->u_setrt(cmd_list, Device.dwWidth, Device.dwHeight, Target->get_base_rt(), nullptr, nullptr, nullptr);
         rmNormal(cmd_list);
-        r4draw::cancel();
+        if (!liveStatic)
+            r4draw::cancel();
         return;
     }
 
@@ -308,7 +312,37 @@ void CRender::Render()
         Target->EndTemporalUpscaleInput();
         Target->u_setrt(cmd_list, Device.dwWidth, Device.dwHeight, Target->get_base_rt(), nullptr, nullptr, nullptr);
         rmNormal(cmd_list);
-        r4draw::cancel();
+        if (!liveStatic)
+            r4draw::cancel();
+        return;
+    }
+
+    if (liveStatic)
+    {
+        Target->EndTemporalUpscaleInput();
+
+        r_main.ensure_calculate_static();
+        r_main.wait_static();
+
+        r_main.calculate_dynamic();
+        r_main.wait_dynamic();
+
+        {
+            r4density::Scope density(Device.dwFrame, m_bRenderingPipScope, -1);
+            level_live_bridge::beginGBuffer();
+            dsgraph.r_dsgraph_render_graph_static(0);
+        }
+
+        float liveVp[16];
+        static_assert(sizeof(liveVp) == sizeof(Device.mFullTransform), "live VP must copy the full camera matrix");
+        std::memcpy(liveVp, &Device.mFullTransform, sizeof(liveVp));
+        const int64_t liveSector = last_sector_id == IRender_Sector::INVALID_SECTOR_ID
+            ? level_live::kUnknownSector
+            : static_cast<int64_t>(last_sector_id);
+        level_live_bridge::commit(*this, m_bRenderingPipScope, Device.dwFrame,
+            Target->GetRenderWidth(), Target->GetRenderHeight(), liveVp, liveSector);
+
+        cleanup_contexts();
         return;
     }
 

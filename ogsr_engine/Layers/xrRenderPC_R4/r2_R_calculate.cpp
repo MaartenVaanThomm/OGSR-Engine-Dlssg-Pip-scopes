@@ -8,6 +8,7 @@
 #include "../../xrGame/pip_bench.h" // SPipBenchSnapshot (shared with the bench in xrGame\pip_bench.cpp)
 #include "../../Include/pip_dlssg_math.h" // PipLensTight / PipLensSetSteady (r_3dss_pip_opt_lens_bounds)
 #include "../xrRender/PipEyecup.h" // PipLensPrevDiscs: previous frame's lens registration
+#include "../xrRenderDX10/level_live_mode.h"
 #include "r4_attachment.h"
 
 float g_fSCREEN;
@@ -988,10 +989,12 @@ void CRender::CalculateInternal()
     if (m_bFirstFrameAfterReset)
         return;
 
+    const bool liveStatic = r5::liveStaticMode();
+
     // Update sun only once per frame when sharing sun shadowmaps; otherwise full native sun per pass
     const bool reuse_pip_sun = (!m_bRenderingPipScope && ps_r_3dss_pip_share_sun && m_bPipSunShadowsReady);
-    if (!reuse_pip_sun)
-    Lights.UpdateSun();
+    if (!liveStatic && !reuse_pip_sun)
+        Lights.UpdateSun();
 
     // Clear selection
     Lights.package.clear();
@@ -1008,6 +1011,9 @@ void CRender::CalculateInternal()
     }
 
     update_sectors_awaiter = TTAPI->submit([this] { UpdateSectors(); });
+    if (liveStatic)
+        return;
+
     light_waiter = TTAPI->submit([this] { ExportLights(); });
 
     if ((m_bRenderingPipScope || !m_bPipScopeReady) && ps_r2_ls_flags.test(R2FLAG_EXP_MT_RAIN))
@@ -1017,16 +1023,16 @@ void CRender::CalculateInternal()
 
     if (!reuse_pip_sun)
     {
-    r_sun.init();
+        r_sun.init();
         r_sun.run();
     }
 
     const bool reuse_pip_rain = (!m_bRenderingPipScope && ps_r_3dss_pip_share_rain && m_bPipRainReady);
     if (!reuse_pip_rain)
     {
-    r_rain.init();
+        r_rain.init();
 
-    r_rain.run();
+        r_rain.run();
     }
 }
 
