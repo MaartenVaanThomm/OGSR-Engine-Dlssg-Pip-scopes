@@ -262,6 +262,45 @@ public:
         return S_OK;
     }
 
+    // Telemetry accessors for r5_level_upload.h. Numeric results are UINT64.
+    UINT64 bufferCount() const { return entries_.size(); }
+
+    UINT64 geometryBytes() const
+    {
+        UINT64 total = 0;
+        for (const Entry& entry : entries_)
+            total += entry.bytes;
+        return total;
+    }
+
+    Handle firstHandle() const
+    {
+        if (entries_.empty())
+            return Handle{};
+        return entries_.front().handle;
+    }
+
+    // Proves the registry rejected a captured pre-unload handle: true only
+    // when `old` gets E_INVALIDARG/null while the current first handle gets
+    // S_OK/nonnull, with both on the same slot at different generations.
+    // A zero-generation handle was never valid, so it is never "old".
+    bool rejectsOld(Handle old)
+    {
+        if (entries_.empty())
+            return false;
+        const Handle current = entries_.front().handle;
+        if (old.generation == 0 || old.index != current.index ||
+            old.generation == current.generation)
+        {
+            return false;
+        }
+        ID3D12Resource* stale = nullptr;
+        if (resources_.get(old, &stale) != E_INVALIDARG || stale != nullptr)
+            return false;
+        ID3D12Resource* live = nullptr;
+        return resources_.get(current, &live) == S_OK && live != nullptr;
+    }
+
     // The caller has first waited for the shared queue to become idle.
     HRESULT unloadIdle()
     {

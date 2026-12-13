@@ -281,6 +281,35 @@ public:
 
     HRESULT failure() const { return brokenHr_; }
 
+    // Telemetry accessor for r5_level_upload.h: individual ID/color/depth
+    // attachments plus every readback resource across all frame slots.
+    // Descriptor heaps are deliberately not counted.
+    UINT64 targetCount() const
+    {
+        UINT64 count = 0;
+        for (const Slot& slot : slots_)
+        {
+            for (const Target& target : slot.targets)
+            {
+                if (target.id)
+                    ++count;
+                if (target.color)
+                    ++count;
+                if (target.depth)
+                    ++count;
+                if (target.idReadback.resource)
+                    ++count;
+                if (target.colorReadback.resource)
+                    ++count;
+                if (target.depthReadback.resource)
+                    ++count;
+            }
+            if (slot.outputReadback)
+                ++count;
+        }
+        return count;
+    }
+
 private:
     struct Readback
     {

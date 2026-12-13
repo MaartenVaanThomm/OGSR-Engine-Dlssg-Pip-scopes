@@ -308,6 +308,11 @@ public:
         return S_OK;
     }
 
+    // Telemetry accessors: current allocation cursors. Both rewind to zero
+    // on begin() and read zero on an uninitialized or reset arena.
+    UINT64 usedBytes() const { return cursor_; }
+    UINT64 usedDescriptors() const { return descriptorUsed_; }
+
     // Full teardown (valid after idle only); safe on an empty arena.
     void reset() noexcept
     {

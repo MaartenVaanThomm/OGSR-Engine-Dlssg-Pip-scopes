@@ -374,7 +374,8 @@ public:
                 if (std::memcmp(source, actual,
                         static_cast<size_t>(rowBytes[i])) != 0)
                 {
-                    pendingReadback_->Unmap(0, nullptr);
+                    const D3D12_RANGE noWrite{ 0, 0 };
+                    pendingReadback_->Unmap(0, &noWrite);
                     pendingReadbackCpu_ = nullptr;
                     return poison(E_FAIL);
                 }
@@ -387,7 +388,8 @@ public:
         }
         if (hash != sourceHash)
         {
-            pendingReadback_->Unmap(0, nullptr);
+            const D3D12_RANGE noWrite{ 0, 0 };
+            pendingReadback_->Unmap(0, &noWrite);
             pendingReadbackCpu_ = nullptr;
             return poison(E_FAIL);
         }
@@ -490,6 +492,27 @@ public:
         for (const Entry& entry : entries_)
             total += entry.bytes;
         return total;
+    }
+
+    // Telemetry accessors for r5_level_upload.h. Numeric results are UINT64.
+    UINT64 textureCount() const
+    {
+        UINT64 count = 0;
+        for (const Entry& entry : entries_)
+            if (entry.resource)
+                ++count;
+        return count;
+    }
+
+    // SRV and sampler heap existence: 2 while loaded, 0 once released.
+    UINT64 heapCount() const
+    {
+        UINT64 count = 0;
+        if (srvHeap_)
+            ++count;
+        if (samplerHeap_)
+            ++count;
+        return count;
     }
 
     HRESULT unloadIdle()
