@@ -1,0 +1,63 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "id": "cordon-ga-r4-taa-stock-1440-v1",
+  "date": "2026-12-13",
+  "purpose": "N0 milestone 1 input identity and clean-build smoke only",
+  "revision": "d023920dfb2d46fdd849715adb1f136cb0996006",
+  "build": "Release x64 VS 2022, no Tracy",
+  "exe_sha256": "59ec2ff5aacf84608468393159eef6801a7f55ca819f860b7aa1d64fafc059f2",
+  "adapter": "NVIDIA GeForce RTX 3090",
+  "pci": "10de:2204",
+  "driver": "32.0.16.1742",
+  "install": "Dedicated copy of GA disposable install, GA/bin_x64/xrEngine.exe",
+  "content_sha256": "7abc9df4097de5913b9ce77086f4e9f0c4226b96d9eb7df14a3490d47dc50b72",
+  "content_method": "run_r5.ps1 ContentHash, before and after. Loose gamedata and mods, root archives, fsgame.ltx and bin DLLs.",
+  "save_sha256": "7bd26e8808cd0a81d2ce005f40715968fc89279173359ca079ceed5b1e471799",
+  "level": "l01_escape",
+  "level_sha256": "37e33ec381f93b3969a56c504d0fe341b5218be2724bd8da6dce5a12afa610fb",
+  "cform_sha256": "336bda2461a208c0db99574f4d2f87d9c1a6be598f27f14898d638441cc4363a",
+  "profile_sha256": "e8254422d22c9e4dbce57d140adab57731d4725144679f35b2c82f82ac1119fe",
+  "profile": "2560x1440 windowed TAA, VSync off, FG off, PiP 2560x1440, stock reticle",
+  "stock_shader_sha256": {
+    "vs": "ee5cf827e456cc6c8159832315ccdd670315ad1fcd5b3b4dc42d503efdb8efac",
+    "gs": "841507f2e7a80bfb12c7d060b3bd34a6d29a386e607544cd0a5cafc789e3bb0c",
+    "ps": "bb677d20f13a4012fb264eefc601cd5476dda49ac5cc8d21e25f54a458db89ba"
+  },
+  "shader_cache": "Prewarmed disposable copy, reuse between runs. Excluded from content hash.",
+  "overlays": "Owner confirmed off. RTSS per-exe EnableHooking=0. Sampled RTSSHooks64.dll and nvspcap64.dll still resident. No claim of module absence.",
+  "replay_sha256": "61ab63e3a323733279cf7aa2ac7dadee8fb14acb3e3b80c4b89bc624892d5a9a",
+  "args": "-nodlssg -immersion_replay immersion_replay\\r4_static.imr -start server(test/single/alife/load) client(localhost)",
+  "replay_step_ms": 10,
+  "simulation": "Clean executable uses real time for physics. Fixed simulation diagnostics require a separate build.",
+  "weather": "Save-driven SWTC, restored time factor 5. Wind and sun shafts vary by launch. Keep paired comparisons blocked until measured.",
+  "reference_weather_samples": [
+    [
+      286,
+      3.2114057540894,
+      0.23960000276566
+    ],
+    [
+      202,
+      1.7802358865738,
+      0.15520000457764
+    ]
+  ],
+  "weather_columns": [
+    "wind_velocity",
+    "wind_direction",
+    "sun_shafts_intensity"
+  ],
+  "capture": "ref-clean",
+  "exit": 0,
+  "replay_rows": 771,
+  "counted": 400,
+  "legacy_py_qualified": true,
+  "validated_frames": 256,
+  "artifacts_sha256": {
+    "game_log": "e4c0db57fba0d8330a74e3a111a4d77b7999fb36097e58ac1748f253d1ccc875",
+    "bench_csv": "6a5801c4b73ff3580985cd57ff8e6055d309513b6d1b83a2a6054b5e1fc17bf4",
+    "motion_csv": "4fbeda9309fa3eb30544553f761b238a946be27374865cf2f9379108752892ed",
+    "modules": "8d935f87aca37448dc85cfed0902da9b5fd8bac1076f227704cc7fd896a153d8"
+  },
+  "restored_exe_and_profile": true
+}
