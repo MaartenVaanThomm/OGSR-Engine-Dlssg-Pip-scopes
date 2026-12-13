@@ -730,14 +730,16 @@ private:
         list->OMSetRenderTargets(2, &rtv, TRUE, &dsv);
         target.issued.clear();
         target.issuedTrees.clear();
+        std::vector<level_view::TreeBatch> receiptPool;
         try
         {
             target.issued.reserve(view.draws.size());
             if (view.foliage && !view.directory.empty())
             {
-                target.issuedTrees.resize(view.trees.size());
+                target.issuedTrees.reserve(view.trees.size());
+                receiptPool.resize(view.trees.size());
                 for (std::size_t i = 0; i < view.trees.size(); ++i)
-                    target.issuedTrees[i].instances.resize(
+                    receiptPool[i].instances.resize(
                         view.trees[i].instances.size());
             }
         }
@@ -831,7 +833,7 @@ private:
                 if (view.foliage && !view.directory.empty())
                 {
                     level_view::TreeBatch& receipt =
-                        target.issuedTrees[treeIndex - 1];
+                        receiptPool[treeIndex - 1];
                     receipt.ordinal = tree->ordinal;
                     receipt.lod = tree->lod;
                     for (std::size_t i = 0; i < tree->instances.size(); ++i)
@@ -840,7 +842,8 @@ private:
                             tree->instances[i].data,
                             sizeof(level_view::TreeInstance));
                     }
-                    instances = &receipt.instances;
+                    target.issuedTrees.push_back(std::move(receipt));
+                    instances = &target.issuedTrees.back().instances;
                 }
                 hr = arena->upload(instanceBytes, 16, instanceUpload);
                 if (FAILED(hr))
