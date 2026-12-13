@@ -23,6 +23,7 @@
 #include "IKLimbsController.h"
 #include "player_hud.h"
 #include "ImmersionReplay.h"
+#include "../Include/immersion_sim_clock.h"
 
 namespace
 {
@@ -43,6 +44,27 @@ bool gait_hemi_trace_enabled()
         return false;
     }();
     return enabled;
+}
+
+// Reference-mode first-foot draw over [0, 2), matching Random.randI(2). Keyed by
+// immersion_sim::Seed, the stable object ID and Device.dwFrame (FNV-1a plus
+// splitmix64, as in LightTrack.cpp and IKLimb.cpp), never a pointer, so A/A
+// reference runs pick the same starting foot on the same frame without drawing
+// from the shared ::Random stream. Live play keeps the ::Random draw.
+u32 gait_ref_first_foot_draw(u32 obj_id, u32 frame)
+{
+    u64 h = 1469598103934665603ull;
+    h ^= frame;
+    h *= 1099511628211ull;
+    h ^= immersion_sim::Seed;
+    h *= 1099511628211ull;
+    h ^= obj_id;
+    h *= 1099511628211ull;
+    u64 z = h + 0x9e3779b97f4a7c15ull;
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+    z ^= z >> 31;
+    return static_cast<u32>(z & 1u);
 }
 } // namespace
 
@@ -621,7 +643,10 @@ void CActor::g_SetAnimation(u32 mstate_rl)
         m_current_legs_blend = smart_cast<IKinematicsAnimated*>(Visual())->PlayCycle(M_legs, TRUE, legs_play_callback, this);
         if ((!(mstate_old & mcAnyMove)) && (mstate_real & mcAnyMove))
         {
-            pos = 0.5f * Random.randI(2);
+            if (ImmersionReplay::ReferenceActive())
+                pos = 0.5f * static_cast<float>(gait_ref_first_foot_draw(static_cast<u32>(ID()), Device.dwFrame));
+            else
+                pos = 0.5f * Random.randI(2);
             if (ImmersionReplay::ReferenceActive() && gait_hemi_trace_enabled())
                 Msg("GAITINV dev=%u id=%u phase=%.9g", static_cast<unsigned>(Device.dwFrame), static_cast<unsigned>(ID()), static_cast<double>(pos));
         }
