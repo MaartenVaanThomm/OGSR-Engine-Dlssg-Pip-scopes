@@ -1,0 +1,75 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "revision": "ebb904f81",
+  "setup": "2026-12-13-n0-order-controls.json",
+  "draw_offset": {
+    "aa": 200,
+    "ab": 200,
+    "ai": 201,
+    "aj": 201
+  },
+  "run_hashes": {
+    "aa": {
+      "log": "32c5cfbafcefe6d717463b45e2d60b5c38d4b4ffd1d2b9893447d8faf9dcf3d8",
+      "issue": "fa3400489a08f29dde79fd42932f9aa53f83f4b00a92239f7b531a49f3e852ce",
+      "main_history_250_out_251_in": "36c15ecea4b5e674221dc3dd451f8381f6698da42393ef495dcf581b1cb28c39"
+    },
+    "ab": {
+      "log": "67ab50064e60eefd3c50a0325c39dd7e55f45213e2464a965a7b2c44d2156ba8",
+      "issue": "fa3400489a08f29dde79fd42932f9aa53f83f4b00a92239f7b531a49f3e852ce",
+      "main_history_250_out_251_in": "8a6c5bd3d12059f4710c64f41770e5e99ccb6988e222d9a373846ba9a5f3dc6c"
+    },
+    "ai": {
+      "log": "537c7d744209411a8955eb7ca9cc9d8a205a0423f51768dda7859abc9b834203",
+      "issue": "613e6a3a307fd6316a9208e00edebd87059f828eb07e9167bbeefd52df1567d1",
+      "main_history_250_out_251_in": "c416369b6695d4668ba6b9d85c36d43cdaa54106d4b73fa27cd480afee002714"
+    },
+    "aj": {
+      "log": "cf9e9aa3d232b12f308c910879ad36174e37305f97f39b9a7f76c6291124a486",
+      "issue": "613e6a3a307fd6316a9208e00edebd87059f828eb07e9167bbeefd52df1567d1",
+      "main_history_250_out_251_in": "1de0d1bc5007a14d1eeaa75047576bc3de9cd0ee60f25caf5ff088bb7eee982b"
+    }
+  },
+  "matrix_hash": "SHA-256 over 16 float32 bit patterns in the printed order, most significant byte first",
+  "matrices": {
+    "250": {
+      "pip": {
+        "V": "fc6b8f9891b8d923d73cec7cbe3c9fb3d323418c8bed45c6355ca27e5156f30b",
+        "P": "27d194980c68f365053241e06caeede3611592085f8ae3e01e31a18d75718df6",
+        "Vold": "9177ad023677a69d911b41aa8e5536c65f85b6d8e3f91fd399952427294a558f",
+        "Pold": "c605baf93a5396d225307567ad5b1bb1b8d78dd0851ac1b1ffd0b31d11393645"
+      },
+      "main": {
+        "V": "fc6b8f9891b8d923d73cec7cbe3c9fb3d323418c8bed45c6355ca27e5156f30b",
+        "P": "c605baf93a5396d225307567ad5b1bb1b8d78dd0851ac1b1ffd0b31d11393645",
+        "Vold": "9177ad023677a69d911b41aa8e5536c65f85b6d8e3f91fd399952427294a558f",
+        "Pold": "c605baf93a5396d225307567ad5b1bb1b8d78dd0851ac1b1ffd0b31d11393645"
+      }
+    },
+    "251": {
+      "pip": {
+        "V": "3059eb5dc2f84bc4b4a7cd1a7ec28b120a98b9ac4b815de133082e7688eb2599",
+        "P": "27d194980c68f365053241e06caeede3611592085f8ae3e01e31a18d75718df6",
+        "Vold": "fc6b8f9891b8d923d73cec7cbe3c9fb3d323418c8bed45c6355ca27e5156f30b",
+        "Pold": "c605baf93a5396d225307567ad5b1bb1b8d78dd0851ac1b1ffd0b31d11393645"
+      },
+      "main": {
+        "V": "3059eb5dc2f84bc4b4a7cd1a7ec28b120a98b9ac4b815de133082e7688eb2599",
+        "P": "c605baf93a5396d225307567ad5b1bb1b8d78dd0851ac1b1ffd0b31d11393645",
+        "Vold": "fc6b8f9891b8d923d73cec7cbe3c9fb3d323418c8bed45c6355ca27e5156f30b",
+        "Pold": "c605baf93a5396d225307567ad5b1bb1b8d78dd0851ac1b1ffd0b31d11393645"
+      }
+    }
+  },
+  "image_acceptance": false,
+  "passes_251_pair": true,
+  "levels_251_pair": true,
+  "batches_251_pair": true,
+  "dyn_251_pair": false,
+  "dynamic_differences_251": [
+    "draw transform_sha256 differs",
+    "cast transform_sha256 differs",
+    "draw pip transform_sha256 differs",
+    "cast pip 2 transform_sha256 differs"
+  ]
+}
