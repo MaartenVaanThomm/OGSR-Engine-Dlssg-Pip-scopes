@@ -17,7 +17,7 @@ The native command list transitions the current swap image from PRESENT
 to RENDER_TARGET and back. The diagnostic copy uses COPY_SOURCE only
 while transferring to readback. The CPU reads data after retirement.
 Never regard the device-removal sentinel as completion. On resize,
-release the wrapped resource, flush pending D3D11 work, drain the direct
+flush pending D3D11 work, drain the direct
 queue, release cached composition resources and rebuild the size-dependent
 views. Shutdown follows the same drain before releasing the swap chain.
 
@@ -28,11 +28,11 @@ drive [D3D11](../../ogsr_engine/Layers/xrRenderDX10/r5_yard11.cpp) and
 [direct D3D12](../../ogsr_engine/Layers/xrRenderDX10/r5_yard12.cpp).
 There is no simulation, level loading, actor, PiP, DLAA or gameplay UI
 in this path. R5 initializes compatibility services during startup and
-retains a wrapped surface, but the native yard draw never samples it.
+retains a D3D11 engine surface, but the native yard draw never samples it.
 
-With no yard switch, R5 instead releases the D3D11On12 scene surface,
-flushes, composes it via an integer-coordinate [fullscreen load](../../ogsr_engine/Layers/xrRenderDX10/r5_compose.cpp),
-then reacquires the surface for the next game frame. Queue order provides
+With no yard switch, R5 flushes the D3D11 context and unwraps the scene surface,
+transitions from COMMON to PIXEL_SHADER_RESOURCE, composes it via an integer-coordinate [fullscreen load](../../ogsr_engine/Layers/xrRenderDX10/r5_compose.cpp),
+returns the surface to COMMON and passes the submitted fence to ReturnUnderlyingResource. Queue order provides
 the dependency. This path inherits the compatibility layer's shader and
 feature restrictions and cannot stand in for native whole-game timing.
 
@@ -50,3 +50,68 @@ shell. This run establishes startup and presentation only.
 The earlier compatibility pilot at E:/Build/r5-compat-first/0r retired
 1,088 frames on 8efd9d5d9 but reported DLSS unavailable. Discard its
 timings. Require executed TAA counters on all later game arms.
+
+## Runnable scene
+
+**Build 35ce756b9 · 13 December 2026 · GPT-6.3 Astra (Codex)**
+
+The local release folder is `E:/Build/r5-release-35ce756b9`. Run
+`pwsh -File E:/Build/r5-release-35ce756b9/Start-R5.ps1`. Add
+`-Renderer r4` for the reference. Esc exits the looping depot.
+The wrapper checks the binary digest and calls the repository
+[launcher](../../tools/renderer_research/timing/start_yard.ps1).
+Its bounded `-SelfTest` variant passed 360 frames and restored the
+user profile. The interactive loop was not manually played.
+
+The launcher requires a separate game installation with matching DLLs,
+a .r4-disposable marker, profile-before.ltx, an existing user profile
+and the shared T3 test lock. It runs a uniquely named executable beside
+the DLLs, then removes the copy and restores the profile. The game,
+artwork dumps, executable and local wrapper are outside Git. To reproduce
+on another checkout, build XR_3DA in Engine.sln with VS 2022 x64 Release
+and run the following in PowerShell 7 from the repository root.
+Use the actual binary produced by the linker. The local build overrides
+XR_3DA OutDir, which produces MSB8012. Existing overflow warnings also
+remain. A new compile can have a different digest.
+
+```powershell
+$timing = "tools/renderer_research/timing"
+& "$timing/start_yard.ps1" -Game $game -Exe $exe -Renderer r5
+$common = @{Game=$game; Exe=$exe; Revision=(git rev-parse HEAD); Execute=$true}
+& "$timing/run_yard.ps1" @common -Mode test -Output $normal
+python -B "$timing/yard_images.py" $normal
+& "$timing/run_yard.ps1" @common -Mode test -DebugLayer -Output $debugDir
+python -B "$timing/yard_images.py" $debugDir --debug
+& "$timing/run_yard.ps1" @common -Mode bench -Output $bench
+python -B "$timing/yard.py" $bench
+```
+
+Use new absolute output paths. The executable must be outside the
+install. Each launch enters and releases the shared test lock separately.
+On abnormal termination verify the original executable and profile
+before resuming. Use default R4 to return to the production API.
+
+### Acceptance evidence
+
+[Normal](evidence/2026-12-13-yard.json) and [debug](evidence/2026-12-13-yard-debug.json)
+reports pin identical images, executable, adapter and settings. The local
+archives are r5-yard-shared and r5-yard-shared-debug under E:/Build.
+Frames 40 and 220 used 2560×1440. Frame 120 used 1280×720. Both paths
+reset at 80 and 160, paused on deactivation at 200 and recovered on
+reactivation, then exited at 360. The secondary window exercised actual
+thread activation. The unattended desktop reported away=0 back=0.
+Physical Alt+Tab, desktop switching, exclusive fullscreen and device
+removal are still open. Visual inspection confirmed the sky seam was gone.
+The checker rejects a single changed byte, truncation and a flat image.
+
+Precise arithmetic alone reduced the first failed sky comparison to
+5, 2 and 4 channel differences. Reconstructing the sky direction from
+pixel centres and the camera basis removed the residual differences.
+The debug layer still found three errors on revision 244f72f2d. Logging
+the messages identified ID 916 once for each engine surface creation.
+Creating the surface through 11On12 and skipping checkout in native yard
+mode removed all three. No messages were filtered. The final D3D12
+diagnostic counted 156 warnings about buffer initial states (1328)
+and 13 about missing optimized clear values (820). This is an error-free
+sample with outstanding warnings. It does not certify every frame,
+the gameplay path or GPU-based validation.

@@ -4,11 +4,11 @@
 
 ![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
-**Next up · 4B** — Verify native scene pixels, resize, focus and shutdown.
+**Next up · 4B** — Measure warmed rail yard pairs with R4 repeat controls.
 
-Both engine paths completed 360 frames. The sky revision failed exact colour comparison, so the visual gate remains open.
+R5 launches in xrEngine. Three back buffers matched exactly with and without debug validation. Gameplay remains a separate compatibility path.
 
-[Startup evidence](renderer/PHASE_4B.md#startup-verification) · [Decision](renderer/decisions/0019-scene.md) · [Checkpoint](DX12_CHECKPOINT.md#phase-4b-native-presentation)
+[Launch guide](renderer/PHASE_4B.md#runnable-scene) · [Decision](renderer/decisions/0019-scene.md) · [Checkpoint](DX12_CHECKPOINT.md#phase-4b-runnable-scene)
 
 ## How to read the chart
 
@@ -76,7 +76,7 @@ Make R5 selectable alongside R4 at startup. Milestone 3 delivers the first runna
 
 - [x] [Scope one complete scene and estimate missing passes](renderer/decisions/0019-scene.md).
 - [x] [Select R4 or R5 and present on D3D12](renderer/PHASE_4B.md#startup-verification).
-- [ ] Run one complete scene in the engine with DX12. Check visual parity, loading, resize, Alt+Tab and shutdown.
+- [x] [Run the native yard, check pixels, resize, engine focus recovery and shutdown](renderer/PHASE_4B.md#runnable-scene). Desktop Alt+Tab remains unverified.
 - [ ] Measure paired runs in the engine.
 
 ### 5 · Production decision

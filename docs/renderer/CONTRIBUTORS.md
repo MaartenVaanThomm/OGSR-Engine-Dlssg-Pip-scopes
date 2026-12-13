@@ -144,3 +144,6 @@ The project owner requested Muse workers from this phase onward.
 | Phase 4 independent review through a4c4b10a1 | Muse Wonder 1.0, medium | Recomputed launch statistics and checked raw ranges, fallback counts and caster controls. Accepted the negative selection decision and recommended retaining an open density milestone. |
 | 0da1154b6, 9b763e9de | Muse Spark 1.3 and OpenAI Codex GPT-6.3 Astra respectively | Spark revised the rail yard background and ground detail after inspection. Codex added activity checks, AA instrumentation, the interactive launcher and image verification. |
 | 0da1154b6, 7836aee58, 9291d6ecb | Muse Spark 1.3 | Revised yard art, matched TAA series analyzer and staging. |
+| 9b763e9de through 35ce756b9, 16893d57b | GPT-6.3 Astra (Codex) | Engine focus and counters, FXC and sky corrections, debug queue, 11On12 surface handoff, launch verification. |
+| ad3ea6c82, eb26df453 | Muse Spark 1.3 | Movement script and validator. The latter was transferred from a misplaced commit before restoring the original PiP checkout. |
+| 3577d3d39 | GPT-6.3 Astra (Codex) | Added clean pre-zoom rows, motion CSV archival, paired analysis integration and separate memory diagnostics. |

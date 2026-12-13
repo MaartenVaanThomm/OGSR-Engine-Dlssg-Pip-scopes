@@ -333,6 +333,12 @@ separate. No GPU-driven performance result qualifies yet.
 
 Engine 1cf20ac09 selected R4 and R5 on the same adapter. R5 retired 360 frames. The first revised sky missed exact comparison by one code value in 383, 173 and 639 channel samples. See [startup](renderer/PHASE_4B.md#startup-verification).
 
+## Phase 4B runnable scene
+
+13 December 2026 · 26 of 32 milestones.
+
+Engine 35ce756b9 passed three byte-exact RGBA8 checkpoints per pair in normal and debug modes. Both renderers completed 360 frames and two resets. A focus transfer exercised pause and recovery inside the process. Desktop switching is unverified. R5 reported 0 errors and 169 warnings. [Run and reproduce](renderer/PHASE_4B.md#runnable-scene).
+
 ## Resume
 
-Retest the sky correction and focus path before timing. Use matched TAA for separate compatibility timing.
+Complete the 17-launch yard series and independent review. Evaluate compatibility separately under matched TAA.
