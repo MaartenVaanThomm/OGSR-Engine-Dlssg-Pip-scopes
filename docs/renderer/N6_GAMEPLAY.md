@@ -48,6 +48,38 @@ Use the [N5 wall replay](../../tools/renderer_research/level_walk/cordon-wall.im
 
 The isolated experiment at `c90b0abdc` keeps real D3D11 opaque setup, submission and observation. It joins dynamics before the static draw walk, skips detail, light, shadow and asynchronous weather work, and returns before late passes. It restores the display target and viewport. PiP scissor cleanup and context reset stay with the outer owner. The Release x64 build matched all 3,564 staged entries. A separate CPU harness checked 23 command-line cases through the real header, including duplicates before the requesting switch, wrong renderer, absent reference and a similar-looking token. This establishes build and selection behaviour only.
 
+### Repeatability and independent controls
+
+The [repeat matrix](evidence/2026-12-13-n6-repeat.json) retains all three native runs, all three opaque controls, the full R4 run and both rollback runs on `c90b0abdc`. Each replay covered 2,551 active main plays, with 18 sampled views across 16 plays. All nine combinations of the three native and three opaque runs went through the same strict checker. The rows below identify launches in chronological order within each backend.
+
+| Native against opaque R4 | iso4 | rig4 | dup4 |
+| --- | --- | --- | --- |
+| iso12 | Fail | Fail | Pass |
+| rig12 | Pass | Pass | Fail |
+| dup12 | Pass | Pass | Fail |
+
+These are six launches, **not nine independent trials**. Of the original consecutive pairs only the middle one passed. Every launch matched all 54 image planes. Both APIs produced both variants of the selected transform stream. Each variant has a matching counterpart on the other API. All three R4 producers matched their own actual ordered issue keys in all 3,169 views.
+
+The four failing comparisons have 1,643 different key rows starting at device frame 185. Six sampled main receipts differ at plays 80, 250, 251, 800, 1342 and 1375. In those samples only the rotation components and their histories on parts 1 and 3 of object 7782 differ. For example, the first off-diagonal float at play 250 is `0x1bdb8000` or `0x1c094000`. The two parts belong to the same radio prop. No sampled translation, object key, order or pixel changes with these values. The unsampled rows contain hashes, so the samples alone cannot attribute all 1,643 differences. Keep the exact float check and investigate the producer of these poses.
+
+Two other differences precede playback. At device frame 238 the middle pair has 76 versus 73 excluded multi-bone draws and the same 52 rigid draws. At device frame 98 the last opaque run differs in static and tree digests. Cross-process playback checks exclude loading by design. Each control still has to reconcile its own actual calls during loading.
+
+**Depth and history.** For the middle pair, compare the 18 views to the archived N5 static run. All 12,676 static log rows and the route agree. Of 329 sampled rigid calls, 24 contribute pixels. All 11,276 changed IDs are high-bit rigid hits strictly closer than the previous static depth. Elsewhere depth and colour are unchanged. Parts with changed valid transforms contribute 229 pixels. All 67 eligible previous matrices reproduce the preceding sampled device frame bit for bit. These observations cover the samples only.
+
+**Corruption tests.** Start with the two adjacent plays 250 and 251. The clean subset passes. The checker rejects swapped rows, an unbound high-bit pixel ID, stale previous transform, changed mesh identity with history still valid, missing R4 issue evidence and a cleared history bit on a continuing key. Apply the same receipt and image mutations to both samples of the pair and recompute the receipt digest and count for history mutations. This tests more than agreement between backends.
+
+**Full R4.** The separate full control ran TAA 2,919 times and agreed with its actual calls on every view. Against `rig12`, 1,908 ordered key rows and eight sampled rigid receipts differ, including 41 versus 47 selected draws at play 1342. The 54 sampled planes still agree. Keep this failure open for full workload parity. The isolated comparison qualifies only submission of the selected rigid geometry under the matched opaque workload.
+
+**Rollback.** Without `-level_rigid`, all 90 N5 files on both backends match the archived originals. The native writer also created 18 empty `.rigid` files. The unchanged N5 gate rejected those extra files. Revision `a1cd00ea9` gates creation and writing on the active flag for each sampled view. Active views with zero draws must still produce a zero-byte receipt.
+
+The [rebuilt rollback pair](evidence/2026-12-13-n6-rollback.json) passed the original N5 checker with 90 exact files per run and no extras. Release x64 matched all 3,564 staged inputs. The 350 existing C++ tests passed. The native live arena peaked at 612,096 bytes in static mode and 2,778,164 with rigid draws enabled. This measures the slot upload cursor, excluding retained resources and padding outside the arena.
+
+The new rigid pair still failed on the six main receipts. Its native run matched all 108 files from `rig12`, and its opaque control matched all 108 from `dup4`. Both cross-revision controls with the corresponding opposite backend passed. The rebuilt full control still disagreed on eight sampled receipts. Keep repeatability open. Cross-revision controls establish that the writer change preserved active output for both variants.
+
+### N6 phase review evidence
+
+The [composition criterion](../DX12_NATIVE_PLAN.md#n6-composition) applies at phase review. The M1 ID target and motion tint are diagnostic outputs. Neither establishes the interpretation of authored colour or UI alpha. At the HUD milestone retain a gameplay frame and a menu frame with the pre-UI scene, draw order, texture roles, blend convention, clipping and reticle treatment identified. Follow colour RGB, mask and glyph coverage separately through the shader. Verify overlay brightness remains independent of scene exposure. Deliberately reorder an overlay or apply the wrong alpha convention and show the checker rejects it. Record the revision, commands, results and independent verdict in the phase checkpoint. Keep the SDR reference and existing tolerances.
+
 ### Contributors
 
 GPT-6.3 Astra (Codex) coordinated integration, interface decisions and independent checks. DeepSeek V4.1 Flash mapped traversal and implemented the producer, accounting and reference ordering. Muse Spark 1.3 implemented D3D12 issue, the shared diagnostic shader, lifetime tracking, real R4 issue observation and the opaque control. MiMo V2.6 Pro implemented the portable packet and history. Mistral Large 4 implemented the D3D11 diagnostic pass and offline checks.

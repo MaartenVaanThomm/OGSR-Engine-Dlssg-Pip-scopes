@@ -1,0 +1,579 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "tested": "c90b0abdc",
+  "staged_sources": 3564,
+  "scope": "Reduced static plus opaque RM_SINGLE motion. All three native and three opaque controls, one full R4 and both N5 isolation controls. The latter caught extra empty native receipts.",
+  "digest_input": "SHA-256 of UTF-8 lines with trailing LF. For samples sort by relative path below live, then write path, space, hex SHA-256. For key and packet streams strip logger prefix and first marker token. For static streams strip logger prefix alone (LEVELIVE view, LEVELLOD, LEVELTREE, LEVELSKY).",
+  "runs": {
+    "iso12": {
+      "tag": "n6-iso12",
+      "exe_sha256": "a14d5bccea64241de40cab106a9cb76aaa4523e16b11ff76453398f2a79497ed",
+      "log_sha256": "525e66398a850ba243660121f4bc3a8c4e12d3dfed5e0b90488dd1a26206e33e",
+      "exit_code": 0,
+      "session_restored": true,
+      "route_sha256": [
+        "0cb0759e32ee02c39c8084da8eedf8b47676ee9dcfe780e4743c37665bec3410"
+      ],
+      "markers": [
+        "LEVELLIFE resize gen=0 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=1 completed=1 arenaBytes=0 arenaDesc=0 stale=0",
+        "R5RESIZE 2560 1440",
+        "LEVELLIFE load gen=1 buffers=50 geoBytes=88171692 textures=403 texBytes=244023348 heaps=2 targets=0 fence=1 completed=1 arenaBytes=0 arenaDesc=0 stale=0",
+        "LEVELLIFE unload gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=3401 completed=3401 arenaBytes=2778164 arenaDesc=1 stale=0",
+        "R5AA taa=0 other=0",
+        "R5MEM uploads=3 verified=2947 tables=2947 epochs=1",
+        "R5PIPE draws=2947 verified=2947 psos=1 hits=1",
+        "LEVELLIFE shutdown gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=3403 completed=3403 arenaBytes=2778164 arenaDesc=1 stale=0",
+        "LEVELPATH disabled=1 unwrap=0 compose=0 direct=2919 blank=28",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=2947 retired=2947"
+      ],
+      "sample_count": 108,
+      "samples_digest": "3b89b2a7d700646080c2de042e94797997819a757d65400486753b0959fea6b6",
+      "key_digest": "738ff3176362ca4dbcdb416cfb3a96ccbf9c55bb35b4193f5cfc267fe594f16a",
+      "packet_digest": "a2cd961c0b62cfd663425b9f2e9d757b0360f0667c3aa51400f6a1ac5f430fd9",
+      "actual_issue_rows": 0,
+      "static_digest": "bd29bb4e671333a0ab74c916a9ac4f8df92be144b379a807c40a880ba4839a4b"
+    },
+    "rig12": {
+      "tag": "n6-rig12",
+      "exe_sha256": "a14d5bccea64241de40cab106a9cb76aaa4523e16b11ff76453398f2a79497ed",
+      "log_sha256": "ddddcd68ce9bf727a5704be163488d52c80375b04e4fc179d6b88197c406804c",
+      "exit_code": 0,
+      "session_restored": true,
+      "route_sha256": [
+        "0cb0759e32ee02c39c8084da8eedf8b47676ee9dcfe780e4743c37665bec3410"
+      ],
+      "markers": [
+        "LEVELLIFE resize gen=0 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=1 completed=1 arenaBytes=0 arenaDesc=0 stale=0",
+        "R5RESIZE 2560 1440",
+        "LEVELLIFE load gen=1 buffers=50 geoBytes=88171692 textures=403 texBytes=244023348 heaps=2 targets=0 fence=1 completed=1 arenaBytes=0 arenaDesc=0 stale=0",
+        "LEVELLIFE unload gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=3401 completed=3401 arenaBytes=2778164 arenaDesc=1 stale=0",
+        "R5AA taa=0 other=0",
+        "R5MEM uploads=3 verified=2947 tables=2947 epochs=1",
+        "R5PIPE draws=2947 verified=2947 psos=1 hits=1",
+        "LEVELLIFE shutdown gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=3403 completed=3403 arenaBytes=2778164 arenaDesc=1 stale=0",
+        "LEVELPATH disabled=1 unwrap=0 compose=0 direct=2919 blank=28",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=2947 retired=2947"
+      ],
+      "sample_count": 108,
+      "samples_digest": "2fa41681bddb91ce172a7d75441b5834284484d52e949812ef41c4c7cc3b4228",
+      "key_digest": "8bfb0e3d6afcb9fda8fd7ad77ad33d844499b2b6921fc5519d4e3c4f6bbd588b",
+      "packet_digest": "c537a51c9d4a8785d33dfacc01c647acdd17fe27697fb494cf39d7a96e48fc77",
+      "actual_issue_rows": 0,
+      "static_digest": "bd29bb4e671333a0ab74c916a9ac4f8df92be144b379a807c40a880ba4839a4b"
+    },
+    "dup12": {
+      "tag": "n6-dup12",
+      "exe_sha256": "a14d5bccea64241de40cab106a9cb76aaa4523e16b11ff76453398f2a79497ed",
+      "log_sha256": "fb8f00b7a846bc818ba8aa8325cd71dc974052117a9d69ca3cd9676b69f5330e",
+      "exit_code": 0,
+      "session_restored": true,
+      "route_sha256": [
+        "0cb0759e32ee02c39c8084da8eedf8b47676ee9dcfe780e4743c37665bec3410"
+      ],
+      "markers": [
+        "LEVELLIFE resize gen=0 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=1 completed=1 arenaBytes=0 arenaDesc=0 stale=0",
+        "R5RESIZE 2560 1440",
+        "LEVELLIFE load gen=1 buffers=50 geoBytes=88171692 textures=403 texBytes=244023348 heaps=2 targets=0 fence=1 completed=1 arenaBytes=0 arenaDesc=0 stale=0",
+        "LEVELLIFE unload gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=3401 completed=3401 arenaBytes=2778164 arenaDesc=1 stale=0",
+        "R5AA taa=0 other=0",
+        "R5MEM uploads=3 verified=2947 tables=2947 epochs=1",
+        "R5PIPE draws=2947 verified=2947 psos=1 hits=1",
+        "LEVELLIFE shutdown gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=3403 completed=3403 arenaBytes=2778164 arenaDesc=1 stale=0",
+        "LEVELPATH disabled=1 unwrap=0 compose=0 direct=2919 blank=28",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=2947 retired=2947"
+      ],
+      "sample_count": 108,
+      "samples_digest": "2fa41681bddb91ce172a7d75441b5834284484d52e949812ef41c4c7cc3b4228",
+      "key_digest": "8bfb0e3d6afcb9fda8fd7ad77ad33d844499b2b6921fc5519d4e3c4f6bbd588b",
+      "packet_digest": "c537a51c9d4a8785d33dfacc01c647acdd17fe27697fb494cf39d7a96e48fc77",
+      "actual_issue_rows": 0,
+      "static_digest": "bd29bb4e671333a0ab74c916a9ac4f8df92be144b379a807c40a880ba4839a4b"
+    },
+    "iso4": {
+      "tag": "n6-iso4",
+      "exe_sha256": "a14d5bccea64241de40cab106a9cb76aaa4523e16b11ff76453398f2a79497ed",
+      "log_sha256": "b68fc7a3cab6506328c5e7fa153db6af72d7d3a593ad4de7cfc8404b1a5d5320",
+      "exit_code": 0,
+      "session_restored": true,
+      "route_sha256": [
+        "0cb0759e32ee02c39c8084da8eedf8b47676ee9dcfe780e4743c37665bec3410"
+      ],
+      "markers": [
+        "R5AA taa=0 other=0"
+      ],
+      "sample_count": 108,
+      "samples_digest": "2fa41681bddb91ce172a7d75441b5834284484d52e949812ef41c4c7cc3b4228",
+      "key_digest": "8bfb0e3d6afcb9fda8fd7ad77ad33d844499b2b6921fc5519d4e3c4f6bbd588b",
+      "packet_digest": "67d85ee8782559812ab1c5f167f9031d43436748864edc7a470f343f82d87ffd",
+      "actual_issue_rows": 3169,
+      "static_digest": "bd29bb4e671333a0ab74c916a9ac4f8df92be144b379a807c40a880ba4839a4b"
+    },
+    "rig4": {
+      "tag": "n6-rig4",
+      "exe_sha256": "a14d5bccea64241de40cab106a9cb76aaa4523e16b11ff76453398f2a79497ed",
+      "log_sha256": "775d6b70026ee33fde8c87d45b42c0fa980de33f57635d5859d087505c63ec8c",
+      "exit_code": 0,
+      "session_restored": true,
+      "route_sha256": [
+        "0cb0759e32ee02c39c8084da8eedf8b47676ee9dcfe780e4743c37665bec3410"
+      ],
+      "markers": [
+        "R5AA taa=0 other=0"
+      ],
+      "sample_count": 108,
+      "samples_digest": "2fa41681bddb91ce172a7d75441b5834284484d52e949812ef41c4c7cc3b4228",
+      "key_digest": "8bfb0e3d6afcb9fda8fd7ad77ad33d844499b2b6921fc5519d4e3c4f6bbd588b",
+      "packet_digest": "67d85ee8782559812ab1c5f167f9031d43436748864edc7a470f343f82d87ffd",
+      "actual_issue_rows": 3169,
+      "static_digest": "bd29bb4e671333a0ab74c916a9ac4f8df92be144b379a807c40a880ba4839a4b"
+    },
+    "dup4": {
+      "tag": "n6-dup4",
+      "exe_sha256": "a14d5bccea64241de40cab106a9cb76aaa4523e16b11ff76453398f2a79497ed",
+      "log_sha256": "1de71bfe45219771ed0fc900c9de02f087013dd714430ab7b4adce405d009c9c",
+      "exit_code": 0,
+      "session_restored": true,
+      "route_sha256": [
+        "0cb0759e32ee02c39c8084da8eedf8b47676ee9dcfe780e4743c37665bec3410"
+      ],
+      "markers": [
+        "R5AA taa=0 other=0"
+      ],
+      "sample_count": 108,
+      "samples_digest": "3b89b2a7d700646080c2de042e94797997819a757d65400486753b0959fea6b6",
+      "key_digest": "738ff3176362ca4dbcdb416cfb3a96ccbf9c55bb35b4193f5cfc267fe594f16a",
+      "packet_digest": "702c28dd801806178d2aa797cac6c3dde6c45042f2f250f4d0d683f488338320",
+      "actual_issue_rows": 3169,
+      "static_digest": "5b92ded0b3a7443e27baa0992204d5a16a69f331d0c9ec30bddc263d68a631f3"
+    },
+    "full4": {
+      "tag": "n6-full4",
+      "exe_sha256": "a14d5bccea64241de40cab106a9cb76aaa4523e16b11ff76453398f2a79497ed",
+      "log_sha256": "37574a367221b27d788c5136e7161d63feefba87109078ccfb1297a81ba81e74",
+      "exit_code": 0,
+      "session_restored": true,
+      "route_sha256": [
+        "0cb0759e32ee02c39c8084da8eedf8b47676ee9dcfe780e4743c37665bec3410"
+      ],
+      "markers": [
+        "R5AA taa=2919 other=0"
+      ],
+      "sample_count": 108,
+      "samples_digest": "f3464c1d65eed8317653ef93722e7801e4977a1a2d6e69ca51996251ee54d67e",
+      "key_digest": "182c05b4b3d103b09a890c454063e727538533f9e5351f5ccb1d58c7866e6440",
+      "packet_digest": "cdea61933d3258033b1efb009715387e66dad37fceee26a24ae9ef2c64bf2fcf",
+      "actual_issue_rows": 3169,
+      "static_digest": "bd29bb4e671333a0ab74c916a9ac4f8df92be144b379a807c40a880ba4839a4b"
+    },
+    "base12": {
+      "tag": "n6-base12",
+      "exe_sha256": "a14d5bccea64241de40cab106a9cb76aaa4523e16b11ff76453398f2a79497ed",
+      "log_sha256": "d47fb7d43a52490d7e7a02fa13c99bab69415bc25c13b84c93e5ae5b2f91bbf1",
+      "exit_code": 0,
+      "session_restored": true,
+      "route_sha256": [
+        "0cb0759e32ee02c39c8084da8eedf8b47676ee9dcfe780e4743c37665bec3410"
+      ],
+      "markers": [
+        "LEVELLIFE resize gen=0 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=1 completed=1 arenaBytes=0 arenaDesc=0 stale=0",
+        "R5RESIZE 2560 1440",
+        "LEVELLIFE load gen=1 buffers=50 geoBytes=88171692 textures=403 texBytes=244023348 heaps=2 targets=0 fence=1 completed=1 arenaBytes=0 arenaDesc=0 stale=0",
+        "LEVELLIFE unload gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=3401 completed=3401 arenaBytes=612096 arenaDesc=1 stale=0",
+        "R5AA taa=0 other=0",
+        "R5MEM uploads=3 verified=2947 tables=2947 epochs=1",
+        "R5PIPE draws=2947 verified=2947 psos=1 hits=1",
+        "LEVELLIFE shutdown gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=3403 completed=3403 arenaBytes=612096 arenaDesc=1 stale=0",
+        "LEVELPATH disabled=1 unwrap=0 compose=0 direct=2919 blank=28",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=2947 retired=2947"
+      ],
+      "sample_count": 108,
+      "samples_digest": "5110ccf44f1174e06146e142873041068dfc3d742eac4bb1742d8a9b93446e5d",
+      "static_digest": "bd29bb4e671333a0ab74c916a9ac4f8df92be144b379a807c40a880ba4839a4b"
+    },
+    "base4": {
+      "tag": "n6-base4",
+      "exe_sha256": "a14d5bccea64241de40cab106a9cb76aaa4523e16b11ff76453398f2a79497ed",
+      "log_sha256": "a2c6e2a5fc23ee7b13e46b32b8edb2e059f2c5b07114204d8cb2c39315fd1c0e",
+      "exit_code": 0,
+      "session_restored": true,
+      "route_sha256": [
+        "0cb0759e32ee02c39c8084da8eedf8b47676ee9dcfe780e4743c37665bec3410"
+      ],
+      "markers": [
+        "R5AA taa=2919 other=0"
+      ],
+      "sample_count": 90,
+      "samples_digest": "1d09e399b9dae6314e3982925698e562d5241ad297877c09f4b21eafa90375d2",
+      "static_digest": "bd29bb4e671333a0ab74c916a9ac4f8df92be144b379a807c40a880ba4839a4b"
+    }
+  },
+  "comparisons": {
+    "iso12-iso4": {
+      "file_differences": [
+        "f1342/main.rigid",
+        "f1375/main.rigid",
+        "f250/main.rigid",
+        "f251/main.rigid",
+        "f80/main.rigid",
+        "f800/main.rigid"
+      ],
+      "static_row_differences": 0,
+      "key_differences": 1643,
+      "packet_differences": 1643,
+      "strict_pass": false
+    },
+    "iso12-rig4": {
+      "file_differences": [
+        "f1342/main.rigid",
+        "f1375/main.rigid",
+        "f250/main.rigid",
+        "f251/main.rigid",
+        "f80/main.rigid",
+        "f800/main.rigid"
+      ],
+      "static_row_differences": 0,
+      "key_differences": 1643,
+      "packet_differences": 1643,
+      "strict_pass": false
+    },
+    "iso12-dup4": {
+      "file_differences": [],
+      "static_row_differences": 2,
+      "key_differences": 0,
+      "packet_differences": 1,
+      "strict_pass": true
+    },
+    "rig12-iso4": {
+      "file_differences": [],
+      "static_row_differences": 0,
+      "key_differences": 0,
+      "packet_differences": 1,
+      "strict_pass": true
+    },
+    "rig12-rig4": {
+      "file_differences": [],
+      "static_row_differences": 0,
+      "key_differences": 0,
+      "packet_differences": 1,
+      "strict_pass": true
+    },
+    "rig12-dup4": {
+      "file_differences": [
+        "f1342/main.rigid",
+        "f1375/main.rigid",
+        "f250/main.rigid",
+        "f251/main.rigid",
+        "f80/main.rigid",
+        "f800/main.rigid"
+      ],
+      "static_row_differences": 2,
+      "key_differences": 1643,
+      "packet_differences": 1643,
+      "strict_pass": false
+    },
+    "dup12-iso4": {
+      "file_differences": [],
+      "static_row_differences": 0,
+      "key_differences": 0,
+      "packet_differences": 1,
+      "strict_pass": true
+    },
+    "dup12-rig4": {
+      "file_differences": [],
+      "static_row_differences": 0,
+      "key_differences": 0,
+      "packet_differences": 1,
+      "strict_pass": true
+    },
+    "dup12-dup4": {
+      "file_differences": [
+        "f1342/main.rigid",
+        "f1375/main.rigid",
+        "f250/main.rigid",
+        "f251/main.rigid",
+        "f80/main.rigid",
+        "f800/main.rigid"
+      ],
+      "static_row_differences": 2,
+      "key_differences": 1643,
+      "packet_differences": 1643,
+      "strict_pass": false
+    },
+    "rig12-full4": {
+      "file_differences": [
+        "f1342/main.rigid",
+        "f1375/main.rigid",
+        "f250/main.rigid",
+        "f250/pip.rigid",
+        "f251/main.rigid",
+        "f251/pip.rigid",
+        "f80/main.rigid",
+        "f800/main.rigid"
+      ],
+      "static_row_differences": 0,
+      "key_differences": 1908,
+      "packet_differences": 2339,
+      "strict_pass": false
+    },
+    "base12-base4": {
+      "file_differences": [
+        "f1342/main.rigid",
+        "f1375/main.rigid",
+        "f1408/main.rigid",
+        "f1768/main.rigid",
+        "f1769/main.rigid",
+        "f1775/main.rigid",
+        "f1900/main.rigid",
+        "f1972/main.rigid",
+        "f2050/main.rigid",
+        "f2125/main.rigid",
+        "f2299/main.rigid",
+        "f250/main.rigid",
+        "f250/pip.rigid",
+        "f2500/main.rigid",
+        "f251/main.rigid",
+        "f251/pip.rigid",
+        "f80/main.rigid",
+        "f800/main.rigid"
+      ],
+      "static_row_differences": 0,
+      "key_differences": 0,
+      "packet_differences": 0,
+      "strict_pass": false
+    }
+  },
+  "independent_checks_rig_pair": {
+    "samples": [
+      {
+        "play": 80,
+        "view": "main",
+        "issued": 52,
+        "visible_draws": 6,
+        "closer_pixels": 1681,
+        "moving_draws": 16,
+        "moving_pixels": 29,
+        "previous_matches": 0
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "issued": 11,
+        "visible_draws": 2,
+        "closer_pixels": 72,
+        "moving_draws": 5,
+        "moving_pixels": 71,
+        "previous_matches": 0
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "issued": 52,
+        "visible_draws": 6,
+        "closer_pixels": 1674,
+        "moving_draws": 16,
+        "moving_pixels": 30,
+        "previous_matches": 0
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "issued": 11,
+        "visible_draws": 2,
+        "closer_pixels": 69,
+        "moving_draws": 5,
+        "moving_pixels": 68,
+        "previous_matches": 11
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "issued": 52,
+        "visible_draws": 6,
+        "closer_pixels": 1674,
+        "moving_draws": 16,
+        "moving_pixels": 31,
+        "previous_matches": 52
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "issued": 43,
+        "visible_draws": 2,
+        "closer_pixels": 6106,
+        "moving_draws": 15,
+        "moving_pixels": 0,
+        "previous_matches": 0
+      },
+      {
+        "play": 1342,
+        "view": "main",
+        "issued": 41,
+        "visible_draws": 0,
+        "closer_pixels": 0,
+        "moving_draws": 18,
+        "moving_pixels": 0,
+        "previous_matches": 0
+      },
+      {
+        "play": 1375,
+        "view": "main",
+        "issued": 34,
+        "visible_draws": 0,
+        "closer_pixels": 0,
+        "moving_draws": 12,
+        "moving_pixels": 0,
+        "previous_matches": 0
+      },
+      {
+        "play": 1408,
+        "view": "main",
+        "issued": 8,
+        "visible_draws": 0,
+        "closer_pixels": 0,
+        "moving_draws": 0,
+        "moving_pixels": 0,
+        "previous_matches": 0
+      },
+      {
+        "play": 1768,
+        "view": "main",
+        "issued": 4,
+        "visible_draws": 0,
+        "closer_pixels": 0,
+        "moving_draws": 0,
+        "moving_pixels": 0,
+        "previous_matches": 0
+      },
+      {
+        "play": 1769,
+        "view": "main",
+        "issued": 4,
+        "visible_draws": 0,
+        "closer_pixels": 0,
+        "moving_draws": 0,
+        "moving_pixels": 0,
+        "previous_matches": 4
+      },
+      {
+        "play": 1775,
+        "view": "main",
+        "issued": 4,
+        "visible_draws": 0,
+        "closer_pixels": 0,
+        "moving_draws": 0,
+        "moving_pixels": 0,
+        "previous_matches": 0
+      },
+      {
+        "play": 1900,
+        "view": "main",
+        "issued": 3,
+        "visible_draws": 0,
+        "closer_pixels": 0,
+        "moving_draws": 0,
+        "moving_pixels": 0,
+        "previous_matches": 0
+      },
+      {
+        "play": 1972,
+        "view": "main",
+        "issued": 2,
+        "visible_draws": 0,
+        "closer_pixels": 0,
+        "moving_draws": 0,
+        "moving_pixels": 0,
+        "previous_matches": 0
+      },
+      {
+        "play": 2050,
+        "view": "main",
+        "issued": 2,
+        "visible_draws": 0,
+        "closer_pixels": 0,
+        "moving_draws": 0,
+        "moving_pixels": 0,
+        "previous_matches": 0
+      },
+      {
+        "play": 2125,
+        "view": "main",
+        "issued": 2,
+        "visible_draws": 0,
+        "closer_pixels": 0,
+        "moving_draws": 0,
+        "moving_pixels": 0,
+        "previous_matches": 0
+      },
+      {
+        "play": 2299,
+        "view": "main",
+        "issued": 2,
+        "visible_draws": 0,
+        "closer_pixels": 0,
+        "moving_draws": 0,
+        "moving_pixels": 0,
+        "previous_matches": 0
+      },
+      {
+        "play": 2500,
+        "view": "main",
+        "issued": 2,
+        "visible_draws": 0,
+        "closer_pixels": 0,
+        "moving_draws": 0,
+        "moving_pixels": 0,
+        "previous_matches": 0
+      }
+    ],
+    "tally": {
+      "main_candidates": 232661,
+      "main_selected": 87687,
+      "main_multi": 144974,
+      "main_other": 0,
+      "main_histories": 87080,
+      "pip_candidates": 14124,
+      "pip_selected": 4690,
+      "pip_multi": 9434,
+      "pip_other": 0,
+      "pip_histories": 4548
+    },
+    "static_match": 12676,
+    "rigid_rows": 6338,
+    "full_differences": 1,
+    "rigid_stream_sha256": "8aacd7462f9cb5cbfdd43e83725a6bb28343747cf5dccac2a02d10d982756ed2"
+  },
+  "negative_controls_rig_pair": {
+    "clean": {
+      "exit": 0,
+      "failure": ""
+    },
+    "row_swap": {
+      "exit": 1,
+      "failure": "FAIL: rigid_non_dense_ordinal:f251:draw0:1"
+    },
+    "wrong_id": {
+      "exit": 1,
+      "failure": "FAIL: rigid_id_ordinal_out_of_range:f251:main:max=2147483647:draws=52"
+    },
+    "stale_previous": {
+      "exit": 1,
+      "failure": "FAIL: rigid_history_without_adjacent_proof:f_view:main:dev648:draw17"
+    },
+    "false_replacement": {
+      "exit": 1,
+      "failure": "FAIL: rigid_history_on_new_key:f_view:main:dev648:draw17"
+    },
+    "missing_issue": {
+      "exit": 1,
+      "failure": "FAIL: levelrigidissue_missing:other:[(2947, 'main')]"
+    },
+    "wrong_history_bit": {
+      "exit": 1,
+      "failure": "FAIL: rigid_history_missing_for_persistent_key:f_view:main:dev648:draw17"
+    }
+  }
+}
