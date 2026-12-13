@@ -49,6 +49,30 @@ VSOutput VSMain(VSInput input)
     return output;
 }
 
+struct VSTreeInput
+{
+    float3 position : POSITION0;
+    int4 texcoord : TEXCOORD0;
+    float4 instance0 : TEXCOORD1;
+    float4 instance1 : TEXCOORD2;
+    float4 instance2 : TEXCOORD3;
+    float4 instance3 : TEXCOORD4;
+};
+
+VSOutput VSTree(VSTreeInput input)
+{
+    VSOutput output;
+    precise float4 position = float4(input.position, 1.0f);
+    precise float3 instancePosition = float3(
+        dot(input.instance0, position),
+        dot(input.instance1, position),
+        dot(input.instance2, position));
+    precise float2 texcoord = float2(input.texcoord.xy) * input.instance3.xy;
+    output.position = mul(float4(instancePosition, 1.0f), vp);
+    output.texcoord = texcoord;
+    return output;
+}
+
 struct PSOutput
 {
     uint id : SV_Target0;
