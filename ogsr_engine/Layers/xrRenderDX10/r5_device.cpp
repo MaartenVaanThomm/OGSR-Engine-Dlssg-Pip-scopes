@@ -11,12 +11,14 @@
 #include "r5_device.h"
 #include "r5_level_draw.h"
 #include "r5_level_upload.h"
+#include "r5_texture_upload.h"
 #include "r5_native_draw.h"
 #include "r5_native_frames.h"
 #include "r5_native_level.h"
 #include "r5_native_level_draw.h"
 #include "r5_native_live.h"
 #include "r5_native_probe.h"
+#include "r5_native_textures.h"
 #include "r5_scene.h"
 
 #include <windows.h>
@@ -70,6 +72,7 @@ struct State
     native::LevelUpload level;
     native::LevelDiagnostic levelDraw;
     native::LevelLive levelLive;
+    native::TextureUpload levelTextures;
     // N1m3 pipe: one tiny offscreen draw per hybrid frame sampling the
     // M2 epoch texture; one PSO cache retained across resize epochs.
     native::Draw draw;
@@ -482,6 +485,34 @@ bool levelEnd()
     return SUCCEEDED(g.level.end());
 }
 
+bool textureBegin(uint32_t count, const level_texture::Sampler& sampler)
+{
+    if (!g.nativeActive || !g.device12)
+        return false;
+    return SUCCEEDED(g.levelTextures.begin(
+        g.device12.Get(), static_cast<UINT>(count), sampler));
+}
+
+bool textureUpload(const level_texture::Image& image,
+    uint64_t& verifiedHash)
+{
+    if (!g.nativeActive || !g.device12 || !g.directQueue ||
+        !g.fence || !g.fenceEvent)
+    {
+        return false;
+    }
+    return SUCCEEDED(g.levelTextures.upload(
+        g.device12.Get(), g.directQueue.Get(), g.fence.Get(),
+        g.fenceEvent, g.fenceNext, image, verifiedHash));
+}
+
+bool textureEnd()
+{
+    if (!g.nativeActive)
+        return false;
+    return SUCCEEDED(g.levelTextures.end());
+}
+
 bool levelUnload()
 {
     if (!g.nativeActive || !g.directQueue || !g.fence || !g.fenceEvent)
@@ -501,7 +532,9 @@ bool levelUnload()
     hr = g.levelLive.drain(g.fence->GetCompletedValue());
     if (FAILED(hr))
         return false;
-    return SUCCEEDED(g.level.unloadIdle());
+    const HRESULT textureHr = g.levelTextures.unloadIdle();
+    const HRESULT geometryHr = g.level.unloadIdle();
+    return SUCCEEDED(textureHr) && SUCCEEDED(geometryHr);
 }
 
 bool enqueueLevelView(const level_view::View& view, const LevelDrawOptions& options)
@@ -529,6 +562,21 @@ HRESULT levelLookup(bool alternate, bool indices, UINT32 id,
     ID3D12Resource** borrowed, UINT64* bytes)
 {
     return g.level.lookup(alternate, indices, id, borrowed, bytes);
+}
+
+HRESULT textureLookup(UINT32 id, ID3D12Resource** borrowed,
+    D3D12_SHADER_RESOURCE_VIEW_DESC* descriptor,
+    D3D12_CPU_DESCRIPTOR_HANDLE* cpu,
+    D3D12_GPU_DESCRIPTOR_HANDLE* gpu)
+{
+    return g.levelTextures.lookup(
+        id, borrowed, descriptor, cpu, gpu);
+}
+
+HRESULT textureTables(ID3D12DescriptorHeap** srv,
+    ID3D12DescriptorHeap** samplers)
+{
+    return g.levelTextures.tables(srv, samplers);
 }
 } // namespace native
 
@@ -1116,6 +1164,7 @@ void destroy()
         g.level.reset();
         g.levelDraw.reset();
         g.levelLive.reset();
+        g.levelTextures.reset();
     }
     else
         g.levelLive.reset();
