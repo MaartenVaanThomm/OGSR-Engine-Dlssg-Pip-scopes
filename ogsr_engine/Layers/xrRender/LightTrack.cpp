@@ -8,6 +8,56 @@
 #include "../../xr_3da/xr_object.h"
 #include "../../xr_3da/igame_persistent.h"
 #include "../../xr_3da/environment.h"
+#include "../../xrGame/ImmersionReplay.h"
+#include "../../Include/immersion_sim_clock.h"
+
+namespace
+{
+// -immersion_reference (docs/DX12_NATIVE_PLAN.md N0) isolates the LightTrack
+// retest schedule and sun countdown from ::Random, whose stream position depends
+// on unrelated consumers, so A/A captures sample the same objects on the same
+// frames. Uniform over [range_min, range_max), matching
+// ::Random.randI(range_min, range_max), keyed by frame, stable object ID, call
+// site and the reference seed. Object IDs (CObject::ID) are stable across runs;
+// no addresses are hashed. Without the reference flag the default ::Random
+// stream is drawn from exactly as before.
+constexpr u64 cros_ref_mix(u64 h, u64 w)
+{
+    h ^= w;
+    h *= 1099511628211ull;
+    return h;
+}
+constexpr u64 cros_ref_avalanche(u64 z)
+{
+    z += 0x9e3779b97f4a7c15ull;
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+    return z ^ (z >> 31);
+}
+u32 cros_ref_delay(u32 obj_id, u32 frame, u32 site, u32 range_min, u32 range_max)
+{
+    u64 h = 1469598103934665603ull;
+    h = cros_ref_mix(h, frame);
+    h = cros_ref_mix(h, immersion_sim::Seed);
+    h = cros_ref_mix(h, site);
+    h = cros_ref_mix(h, obj_id);
+    return range_min + u32(cros_ref_avalanche(h) % (range_max - range_min));
+}
+
+s32 cros_tick_delay(u32 obj_id, u32 frame, u32 site, s32 range_min, s32 range_max)
+{
+    if (!ImmersionReplay::ReferenceActive())
+        return ::Random.randI(range_min, range_max);
+    if (range_max <= range_min)
+        return range_min;
+    return s32(cros_ref_delay(obj_id, frame, site, u32(range_min), u32(range_max)));
+}
+
+constexpr u32 cros_site_first = 1;
+constexpr u32 cros_site_moved = 2;
+constexpr u32 cros_site_idle = 3;
+constexpr u32 cros_site_sun = 4;
+} // namespace
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -143,7 +193,11 @@ void CROS_impl::update(IRenderable* O)
     O->renderable.xform.transform_tiny(position, vis.sphere.P);
     position.y += .3f * vis.sphere.R;
     Fvector direction;
-    direction.random_dir();
+    // -immersion_reference: direction is unused below; drawing random_dir here
+    // only advances the shared ::Random stream and desynchronizes A/A captures,
+    // so reference mode skips the draw. The default path draws exactly as before.
+    if (!ImmersionReplay::ReferenceActive())
+        direction.random_dir();
 
     // function call order is important at least for r1
     for (float& i : hemi_cube)
@@ -252,6 +306,9 @@ void CROS_impl::smart_update(IRenderable* O)
     //	Acquire current position
     Fvector position;
     VERIFY(smart_cast<CROS_impl*>(O->renderable_ROS()));
+    // No extra RTTI on the default path: the stable ID lookup runs only in reference mode.
+    const CObject* obj = ImmersionReplay::ReferenceActive() ? smart_cast<CObject*>(O) : nullptr;
+    const u32 obj_id = obj ? obj->ID() : 0;
     const vis_data& vis = O->renderable.visual->getVisData();
     O->renderable.xform.transform_tiny(position, vis.sphere.P);
 
@@ -261,11 +318,11 @@ void CROS_impl::smart_update(IRenderable* O)
         last_position = position;
 
         if (result_count < lt_hemisamples)
-            ticks_to_update = ::Random.randI(s_iUTFirstTimeMin, s_iUTFirstTimeMax + 1);
+            ticks_to_update = cros_tick_delay(obj_id, Device.dwFrame, cros_site_first, s_iUTFirstTimeMin, s_iUTFirstTimeMax + 1);
         else if (sky_rays_uptodate < lt_hemisamples)
-            ticks_to_update = ::Random.randI(s_iUTPosChangedMin, s_iUTPosChangedMax + 1);
+            ticks_to_update = cros_tick_delay(obj_id, Device.dwFrame, cros_site_moved, s_iUTPosChangedMin, s_iUTPosChangedMax + 1);
         else
-            ticks_to_update = ::Random.randI(s_iUTIdleMin, s_iUTIdleMax + 1);
+            ticks_to_update = cros_tick_delay(obj_id, Device.dwFrame, cros_site_idle, s_iUTIdleMin, s_iUTIdleMax + 1);
     }
     else
     {
@@ -277,9 +334,9 @@ void CROS_impl::smart_update(IRenderable* O)
             last_position = position;
 
             if (result_count < lt_hemisamples)
-                ticks_to_update = ::Random.randI(s_iUTFirstTimeMin, s_iUTFirstTimeMax + 1);
+                ticks_to_update = cros_tick_delay(obj_id, Device.dwFrame, cros_site_first, s_iUTFirstTimeMin, s_iUTFirstTimeMax + 1);
             else
-                ticks_to_update = ::Random.randI(s_iUTPosChangedMin, s_iUTPosChangedMax + 1);
+                ticks_to_update = cros_tick_delay(obj_id, Device.dwFrame, cros_site_moved, s_iUTPosChangedMin, s_iUTPosChangedMax + 1);
         }
     }
 }
@@ -317,7 +374,7 @@ void CROS_impl::calc_sun_value(const Fvector& position, const CObject* _object)
     {
         if (--result_sun < 0)
         {
-            result_sun += ::Random.randI(lt_hemisamples / 4, lt_hemisamples / 2);
+            result_sun += cros_tick_delay(_object ? _object->ID() : 0, Device.dwFrame, cros_site_sun, lt_hemisamples / 4, lt_hemisamples / 2);
             Fvector direction;
             direction.set(sun->direction).invert().normalize();
             sun_value = !(g_pGameLevel->ObjectSpace.RayTest(position, direction, 500.f, collide::rqtBoth, &cache_sun, _object)) ? 1.f : 0.f;
