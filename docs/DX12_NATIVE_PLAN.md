@@ -15,12 +15,13 @@ Load the existing OGSR GA save on Cordon (`l01_escape`) through normal engine st
 | N7 · Gameplay preview | Animated actors, first-person model, HUD, lights, shadows and transparency appear on the route. | Gameplay coverage has expanded. PiP, temporal state and final acceptance remain open. Partial. |
 | N8 · First native level | The entire pinned route and a manual play session pass with all required rendering on D3D12. | One existing level is delivered. Record the supported configuration and remaining limits. |
 | N9–N10 · Follow-up | Compare increasing scene density and decide whether to expand R5. | Independent research and production decisions. A negative result is valid. |
+| [HDR-1](#hdr-1) · Deferred | Optional native HDR display output after gameplay and visual parity. | Separate qualification per backend and display mode. SDR remains the default and reference. |
 
 The [rail yard and translated game](renderer/PHASE_4B.md#device-and-frame-contract) remain smoke tests. A captured frame, procedural substitute, final DX12 blit or hidden R4 world render earns no native level credit. During bring-up, log any legacy startup or loading services and label every hybrid build partial. The proposed N8 acceptance test requires a clean launch without D3D11On12, including load, gameplay, UI, reset and shutdown. Treat a remaining dependency as a blocker and record its owner.
 
 ## Integration order
 
-**Approved 13 December 2026.** [N0](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n0-phase-review), [N1](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n1-phase-review), [N2](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n2-phase-review), [N3](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n3-phase-review) [N4](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n4-phase-review) and [N5](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n5-phase-review) passed independent review. The N4 texture, foliage and atmosphere records support future Vulkan reuse. The [walkable static preview](renderer/N5_WALKABLE.md#reproduce-the-preview) is available. N6 awaits owner approval. See the [architecture and decisions](renderer/NATIVE_ARCHITECTURE.md) for runtime paths, ownership, model contributions and the audit trail. Review and checkpoint each phase before proceeding.
+**Approved 13 December 2026.** [N0](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n0-phase-review), [N1](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n1-phase-review), [N2](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n2-phase-review), [N3](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n3-phase-review) [N4](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n4-phase-review) and [N5](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n5-phase-review) passed independent review. The N4 texture, foliage and atmosphere records support future Vulkan reuse. The [walkable static preview](renderer/N5_WALKABLE.md#reproduce-the-preview) is available. The owner approved N6 on 13 December 2026. Start with rigid object identity and motion history. See the [architecture and decisions](renderer/NATIVE_ARCHITECTURE.md) for runtime paths, ownership, model contributions and the audit trail. Review and checkpoint each phase before proceeding.
 
 ### Shared engine work
 
@@ -118,6 +119,15 @@ Run the repeatable route and a human-controlled session. Verify actual desktop A
 ## N10
 
 **Decide whether to expand.** Apply the [production criteria](renderer/PHASE_5.md#production-decision). Require two equivalent CPU-limited workloads with at least 5% median whole-frame improvement beyond noise and acceptable tails and latency, or a separately budgeted, demonstrated capacity or feature benefit. Report VRAM, cold starts, warm timings, driver coverage and unsupported cases. Revisit discrete Radeon and older hardware. Retain R4 while evidence or maintenance ownership is missing. Document a go, defer or stop decision separately from any release.
+
+## HDR-1
+
+**Deferred post-parity milestone · Native HDR display output.** Start only after native gameplay and SDR visual parity are accepted and the owner schedules this work. It is independent of the N0–N10 checklists, their denominators and delivery estimates. No HDR implementation or display hardware is required for N6–N8. Apply the [colour conventions](renderer/NATIVE_ARCHITECTURE.md#colour-management-and-display-ownership) as new pass boundaries are designed. [Decision 0021](renderer/decisions/0021-hdr-readiness.md) records the source audit, feature constraints and validation design.
+
+1. Detect the active display, OS HDR state and supported format and colour-space combinations. Offer HDR10 and scRGB only where qualified. Persist requested and effective modes separately. Re-evaluate on monitor and device changes. Verify SDR fallback on unsupported, disabled or failed transitions without changing desktop settings.
+2. Calibrate peak, black floor, scene white and independent UI paper white using patterns and per-display overrides. Validate exposure, grading, tone and gamut mapping, linear UI blending and final encoding against known numerical samples.
+3. Check highlights, transparency, bloom, PiP and histories in motion. Test supported upscalers and Frame Generation combinations with explicit colour and exposure inputs. Record incompatible combinations and their fallback.
+4. Publish linear and encoded captures, real display checks, negative controls, VRAM and GPU timing deltas, and unchanged SDR regressions before enabling an optional mode. Keep SDR selected by default.
 
 ## Planning ranges
 

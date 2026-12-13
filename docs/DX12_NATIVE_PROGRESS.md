@@ -4,7 +4,7 @@
 
 ![Native Cordon delivery and follow-up checks by phase](renderer/native-progress.svg)
 
-**Next up · Phase N6** — Await owner approval before starting actors and HUD.
+**Next up · Phase N6** — Work has started on rigid object identity and motion history. No N6 milestone has been credited yet.
 
 N5 passed independent Neon Medium review. The static preview matched the reduced R4 control, reloaded and survived window changes. Dynamic gameplay and strict debug qualification remain open.
 
@@ -13,6 +13,8 @@ N5 passed independent Neon Medium review. The static preview matched the reduced
 ## How to read the chart
 
 Each phase has four milestones, one per checkbox. N0–N8 contain 36 milestones for one playable level. N3, N5 and N7 are partial previews. N8 requires the complete pinned profile on native D3D12. N9–N10 add eight follow-up milestones for density and rollout. Each milestone counts equally within its group. Percentages measure verified milestones. A phase closes after independent Neon Medium review and resolution of blocking findings. Effort and visual coverage vary by phase. The [original research score](DX12_PROGRESS.md) remains independent.
+
+**Deferred roadmap** · [HDR-1](DX12_NATIVE_PLAN.md#hdr-1) follows native gameplay and SDR visual parity. It is outside both milestone totals. [Architecture audit](renderer/decisions/0021-hdr-readiness.md).
 
 ## Milestones
 
