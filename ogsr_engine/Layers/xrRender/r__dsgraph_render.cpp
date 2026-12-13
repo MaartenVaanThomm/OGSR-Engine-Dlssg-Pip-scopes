@@ -4,6 +4,9 @@
 #include "../xrRenderPC_R4/r4_draw_capture.h"
 #include "../xrRenderPC_R4/r4_casters.h"
 #include "../../xr_3da/xr_object.h" // CObject::ID for DYNINV, same as LightTrack
+#include "../xrRenderPC_R4/r4_pass_inventory.h" // R4SORTINV view + draw totals
+#include <cstdio>
+#include <cstring>
 #endif
 
 #include "../../xr_3da/render.h"
@@ -320,6 +323,71 @@ ICF void sort_back_to_front_render_and_clean(u32 context_id, T& vec)
     vec.clear();
 }
 
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+// R4SORTINV tracing state. Set only around the two traversals in
+// r_dsgraph_render_sorted (strict-sorted geoms); the traversal is synchronous
+// immediate-context work, so plain statics are sufficient.
+const char* sortInvScope = nullptr;
+unsigned sortInvOrd = 0;
+
+const char* sortInvView(unsigned v) { return v == r4pass::kMain ? "main" : v == r4pass::kPip ? "pip" : "frame"; }
+
+// Traced render_item for sort_back_to_front_render_and_clean_tagged below:
+// emits one R4SORTINV line per item in traversal (render) order, then renders
+// exactly as render_item. Gate reads only (no init): zero cost otherwise.
+template <class T>
+void render_item_sortinv(u32 context_id, const T& item) {
+    bool trace = sortInvScope && r4pass::active() && r4level::active;
+    unsigned view = r4pass::kFrame, before = 0;
+    if (trace) {
+        view = r4pass::st().view.load(std::memory_order_relaxed);
+        if (context_id < r4pass::kMaxCtx)
+            before = r4pass::st().total[view][context_id].load(std::memory_order_relaxed);
+        else
+            trace = false;
+    }
+    render_item(context_id, item);
+    if (!trace)
+        return;
+    const unsigned after = r4pass::st().total[view][context_id].load(std::memory_order_relaxed);
+    dxRender_Visual* const visual = item.second.pVisual;
+    char typeTok[16], objTok[16], drawsTok[16];
+    if (visual)
+        std::snprintf(typeTok, sizeof typeTok, "%u", visual->Type);
+    else
+        std::strcpy(typeTok, "unknown");
+    const unsigned obj = gameplayObjectId(item.second.pObject);
+    if (obj == r4dyninv::kUnknown)
+        std::strcpy(objTok, "unknown");
+    else
+        std::snprintf(objTok, sizeof objTok, "%u", obj);
+    std::snprintf(drawsTok, sizeof drawsTok, "%u", after - before);
+    const char* model = "unknown";
+    shared_str modelName;
+    if (visual) {
+        modelName = visual->getDebugName();
+        if (modelName.c_str() && *modelName.c_str())
+            model = modelName.c_str();
+    }
+    // position: visual world-matrix translation; key: traversal sort key as
+    // stored; draws: backend Render calls issued while rendering this item.
+    Msg("R4SORTINV item %s %s %u %u %u %s %s %.9g %.3f %.3f %.3f %s %.63s",
+        sortInvScope, sortInvView(view), Device.dwFrame, context_id, sortInvOrd,
+        typeTok, objTok, item.first,
+        item.second.Matrix.c.x, item.second.Matrix.c.y, item.second.Matrix.c.z,
+        drawsTok, model);
+    ++sortInvOrd;
+}
+
+template <class T>
+ICF void sort_back_to_front_render_and_clean_tagged(u32 context_id, T& vec, const char* scope) {
+    sortInvScope = scope;
+    sortInvOrd = 0;
+    vec.traverse_right_left(context_id, render_item_sortinv);
+    sortInvScope = nullptr;
+}
+#endif
+
 void render_large_map(const u32 context_id, mapSortedLarge_T& map)
 {
     auto& dsgraph = RImplementation.get_context(context_id);
@@ -427,7 +495,11 @@ void R_dsgraph_structure::r_dsgraph_render_sorted()
     {
         PIX_EVENT_CTX(cmd_list, dsgraph_render_sorted);
 
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+        sort_back_to_front_render_and_clean_tagged(context_id, mapSorted, "sorted");
+#else
         sort_back_to_front_render_and_clean(context_id, mapSorted);
+#endif
     }
 
     if (!mapHUDSorted.empty())
@@ -438,7 +510,11 @@ void R_dsgraph_structure::r_dsgraph_render_sorted()
 
         RImplementation.rmNear(cmd_list);
 
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+        sort_back_to_front_render_and_clean_tagged(context_id, mapHUDSorted, "hud_sorted");
+#else
         sort_back_to_front_render_and_clean(context_id, mapHUDSorted);
+#endif
 
         RImplementation.rmNormal(cmd_list);
     }
