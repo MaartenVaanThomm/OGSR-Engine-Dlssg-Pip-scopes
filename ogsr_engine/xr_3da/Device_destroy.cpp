@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../Include/vk_game_api.h"
 
 #include "../Include/xrRender/DrawUtils.h"
 #include "render.h"
@@ -8,11 +9,13 @@
 
 void CRenderDevice::_Destroy(BOOL bKeepTextures)
 {
-    DU->OnDeviceDestroy();
+    if (!vk_game::selected)
+        DU->OnDeviceDestroy();
 
     // before destroy
     b_is_Ready = FALSE;
-    Statistic->OnDeviceDestroy();
+    if (!vk_game::selected)
+        Statistic->OnDeviceDestroy();
     ::Render->destroy();
     m_pRender->OnDeviceDestroy(bKeepTextures);
 
@@ -26,9 +29,10 @@ void CRenderDevice::Destroy(void)
 
     ZoneScoped;
 
-    Log("Destroying Direct3D...");
+    Log(vk_game::selected ? "Destroying Vulkan..." : "Destroying Direct3D...");
 
-    pInput->clip_cursor(false);
+    if (pInput)
+        pInput->clip_cursor(false);
 
     _Destroy(FALSE);
 

@@ -2,6 +2,171 @@
 
 #include "../Include/xrRender/DrawUtils.h"
 #include "render.h"
+#include "../Include/vk_game_api.h"
+#include "vk_startup.h"
+
+#include <utility>
+
+namespace
+{
+bool ConfigureVkWindow(HWND window)
+{
+    if (!window || !IsWindow(window))
+    {
+        Msg("! R5VK game create: engine window unavailable");
+        return false;
+    }
+
+    constexpr DWORD style = WS_OVERLAPPEDWINDOW;
+    RECT bounds{0, 0, static_cast<LONG>(psCurrentVidMode[0]), static_cast<LONG>(psCurrentVidMode[1])};
+    const auto extendedStyle = static_cast<DWORD>(GetWindowLongPtrW(window, GWL_EXSTYLE));
+    SetLastError(ERROR_SUCCESS);
+    if ((!SetWindowLongPtrW(window, GWL_STYLE, style) && GetLastError() != ERROR_SUCCESS)
+        || !AdjustWindowRectEx(&bounds, style, FALSE, extendedStyle)
+        || !SetWindowPos(window, HWND_NOTOPMOST, 0, 0, bounds.right - bounds.left, bounds.bottom - bounds.top,
+            SWP_NOMOVE | SWP_FRAMECHANGED | SWP_NOACTIVATE)
+        || !SetWindowTextW(window, L"OGSR Engine / R5 Vulkan"))
+    {
+        Msg("! R5VK game window setup failed win32=%lu", GetLastError());
+        return false;
+    }
+    return true;
+}
+
+bool UpdateVkExtent(HWND window, u32& width, u32& height, float& halfWidth, float& halfHeight)
+{
+    RECT client{};
+    if (!GetClientRect(window, &client) || client.right <= client.left || client.bottom <= client.top)
+        return false;
+
+    width = static_cast<u32>(client.right - client.left);
+    height = static_cast<u32>(client.bottom - client.top);
+    halfWidth = static_cast<float>(width) / 2.f;
+    halfHeight = static_cast<float>(height) / 2.f;
+    return true;
+}
+
+class VkDeviceRender final : public IRenderDeviceRender
+{
+public:
+    ~VkDeviceRender() override { Destroy(); }
+    void Copy(IRenderDeviceRender&) override {}
+    void OnDeviceDestroy(BOOL) override {}
+    void SetupStates() override {}
+    void OnDeviceCreate() override {}
+
+    void Create(HWND window, u32& width, u32& height, float& halfWidth, float& halfHeight) override
+    {
+        if (!ConfigureVkWindow(window) || !UpdateVkExtent(window, width, height, halfWidth, halfHeight))
+        {
+            Fail("engine window or client extent unavailable");
+            return;
+        }
+
+        module = vk_startup::LoadModule();
+        if (!module)
+        {
+            Fail("module unavailable");
+            return;
+        }
+
+        const auto query = reinterpret_cast<vk_game::Query>(GetProcAddress(module, "GetVkGameApi"));
+        if (!query)
+        {
+            Msg("! R5VK GetVkGameApi export unavailable win32=%lu", GetLastError());
+            Fail("module export unavailable");
+            return;
+        }
+
+        const auto* api = query();
+        if (!api || api->abi != vk_game::version || api->bytes < sizeof(vk_game::Api))
+        {
+            Msg("! R5VK game ABI mismatch expected=%u/%zu received=%u/%u", vk_game::version, sizeof(vk_game::Api),
+                api ? api->abi : 0u, api ? api->bytes : 0u);
+            Fail("incompatible module ABI");
+            return;
+        }
+        if (!api->create || !api->resize || !api->begin || !api->texture || !api->release || !api->draw || !api->end
+            || !api->destroy || !api->controls)
+        {
+            Fail("incomplete module API");
+            return;
+        }
+        if (!api->create(window, Msg, vk_startup::options.validation))
+        {
+            Fail("Vulkan device initialization failed");
+            return;
+        }
+
+        vk_game::api = api;
+        if (vk_startup::options.controls)
+        {
+            const bool passed = api->controls();
+            Msg("R5VK game controls passed=%d", static_cast<int>(passed));
+            if (!passed)
+            {
+                Fail("Vulkan controls failed");
+                return;
+            }
+        }
+
+        Msg("R5VK game device ready extent=%ux%u validation=%d", width, height, static_cast<int>(vk_startup::options.validation));
+    }
+
+    void Destroy() override
+    {
+        if (module)
+        {
+            const auto* api = std::exchange(vk_game::api, nullptr);
+            if (api && !api->destroy())
+            {
+                Msg("! R5VK game device teardown reported failure");
+                vk_game::failed = true;
+            }
+            if (!FreeLibrary(std::exchange(module, nullptr)))
+            {
+                Msg("! R5VK module unload failed win32=%lu", GetLastError());
+                vk_game::failed = true;
+            }
+        }
+    }
+
+    void Reset(HWND window, u32& width, u32& height, float& halfWidth, float& halfHeight) override
+    {
+        if (const auto* api = vk_game::api)
+        {
+            api->resize();
+            UpdateVkExtent(window, width, height, halfWidth, halfHeight);
+        }
+    }
+
+    void DeferredLoad(BOOL) override {}
+    void ResourcesDeferredUpload() override {}
+    void ResourcesGetMemoryUsage(u32& mBase, u32& cBase, u32& mLmaps, u32& cLmaps) override
+    {
+        mBase = cBase = mLmaps = cLmaps = 0;
+    }
+    void ResourcesDumpMemoryUsage() override {}
+    void ResourcesPrefetchCreateTexture(LPCSTR) override {}
+    DeviceState GetDeviceState() override { return vk_game::api && !vk_game::failed ? dsOK : dsLost; }
+    void OnAssetsChanged() override {}
+    IResourceManager* GetResourceManager() const override { return nullptr; }
+
+private:
+    HMODULE module = nullptr;
+
+    void Fail(const char* reason)
+    {
+        Msg("! R5VK game device creation failed: %s", reason);
+        vk_game::failed = true;
+        Destroy();
+    }
+};
+}
+
+IRenderDeviceRender* CreateVkDeviceRender() { return xr_new<VkDeviceRender>(); }
+
+void DestroyVkDeviceRender(IRenderDeviceRender* device) { xr_delete(device); }
 
 void CRenderDevice::_SetupStates()
 {
@@ -58,7 +223,15 @@ void CRenderDevice::Create()
     fFOV = 90.f;
     fASPECT = 1.f;
     m_pRender->Create(m_hWnd, dwWidth, dwHeight, fWidth_2, fHeight_2);
- 
+    if (vk_game::selected && vk_game::failed)
+    {
+        RenderFactory->DestroyRenderDeviceRender(m_pRender);
+        m_pRender = nullptr;
+        cdb_clRAY = cdb_clBOX = cdb_clFRUSTUM = nullptr;
+        xr_delete(Statistic);
+        return;
+    }
+
     _Create();
 
     PreCache(0, false, false);

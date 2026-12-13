@@ -6,6 +6,7 @@
 #include "EngineAPI.h"
 #include "xr_ioconsole.h"
 #include "xr_ioc_cmd.h"
+#include "../Include/vk_game_api.h"
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -44,9 +45,19 @@ void xrFactory_Destroy(DLL_Pure* O);
 void CEngineAPI::Initialize()
 {
     void AttachRender();
-    AttachRender();
-    g_current_renderer = 4;
-    Console->Execute("renderer renderer_r4");
+    if (vk_game::selected)
+    {
+        void AttachVkRender();
+        AttachVkRender();
+        g_current_renderer = 5;
+        Msg("R5VK requested=renderer_r5_vk mode=game");
+    }
+    else
+    {
+        AttachRender();
+        g_current_renderer = 4;
+        Console->Execute("renderer renderer_r4");
+    }
 
     Device.ConnectToRender();
 

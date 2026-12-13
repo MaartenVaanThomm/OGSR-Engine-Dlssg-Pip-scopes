@@ -1,0 +1,75 @@
+#pragma once
+
+// Startup option selection by GPT-6.2 Sol (Codex).
+#include <string_view>
+
+namespace vk_startup
+{
+enum class Mode { r4, probe, yard, game, invalid };
+
+struct Options
+{
+    Mode mode = Mode::r4;
+    const char* error = nullptr;
+    bool validation = false;
+    bool controls = false;
+    bool startupOnly = false;
+};
+
+// Takes arguments after the executable name. Windows supplies the tokenization.
+inline Options Select(const wchar_t* const* args, int count)
+{
+    Options result;
+    bool game = false;
+    bool yard = false;
+    bool probe = false;
+    bool probeDump = false;
+    bool otherRenderer = false;
+    bool autoStart = false;
+
+    for (int i = 0; i < count; ++i)
+    {
+        const std::wstring_view arg = args[i];
+        if (arg == L"-renderer_r5_vk")
+            game = true;
+        else if (arg == L"-r5_yard")
+            yard = true;
+        else if (arg == L"-vk_level_probe")
+            probe = true;
+        else if (arg == L"-vk_level_probe_dump")
+            probeDump = true;
+        else if (arg == L"-vk_validation")
+            result.validation = true;
+        else if (arg == L"-vk_controls")
+            result.controls = true;
+        else if (arg == L"-vk_startup_only")
+            result.startupOnly = true;
+        else if (arg == L"-start" || arg == L"-load")
+            autoStart = true;
+        else if (arg == L"-r1" || arg == L"-r2" || arg == L"-r3" || arg == L"-r4" || arg == L"-r5"
+            || arg == L"-r5_native" || arg == L"-r5_timeline" || arg == L"-renderer" || arg.starts_with(L"-renderer=")
+            || arg.starts_with(L"-renderer_r"))
+            otherRenderer = true;
+    }
+
+    if ((game || yard || probe || probeDump) && otherRenderer)
+        result.error = "conflicting renderer selections";
+    else if ((probe || probeDump) && (game || yard || autoStart || result.startupOnly || result.controls))
+        result.error = "level probe cannot be combined with renderer or game startup";
+    else if (yard && (!game || autoStart || result.startupOnly || result.controls))
+        result.error = "yard requires -renderer_r5_vk -r5_yard without game startup";
+    else if (!game && (result.startupOnly || result.controls))
+        result.error = "Vulkan game controls require -renderer_r5_vk";
+
+    if (result.error)
+        result.mode = Mode::invalid;
+    else if (probe || probeDump)
+        result.mode = Mode::probe;
+    else if (yard)
+        result.mode = Mode::yard;
+    else if (game)
+        result.mode = Mode::game;
+
+    return result;
+}
+}

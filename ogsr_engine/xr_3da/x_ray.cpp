@@ -20,6 +20,9 @@
 #include "Render.h"
 #include "splash.h"
 #include "vk_level_probe.h"
+#include "vk_startup.h"
+#include "../Include/vk_game_api.h"
+#include <shellapi.h>
 
 #define CORE_FEATURE_SET(feature, section) Core.Features.set(xrCore::Feature::feature, READ_IF_EXISTS(pSettings, r_bool, section, #feature, false))
 
@@ -202,29 +205,40 @@ void execUserScript()
     }
 }
 
-void Startup()
+int Startup()
 {
     InitSound1();
     execUserScript();
     InitSound2();
 
-    // ...command line for auto start
-    const auto startupParams = immersion_replay::WithoutReplayOption(Core.Params);
+    // The device milestone stops before any game object can receive startup commands.
+    if (!vk_game::selected)
     {
-        LPCSTR pStartup = strstr(startupParams.c_str(), "-start ");
-        if (pStartup)
-            Console->Execute(pStartup + 1);
-    }
-    {
-        LPCSTR pStartup = strstr(startupParams.c_str(), "-load ");
-        if (pStartup)
-            Console->Execute(pStartup + 1);
+        const auto startupParams = immersion_replay::WithoutReplayOption(Core.Params);
+        if (LPCSTR start = strstr(startupParams.c_str(), "-start "))
+            Console->Execute(start + 1);
+        if (LPCSTR load = strstr(startupParams.c_str(), "-load "))
+            Console->Execute(load + 1);
     }
 
-    // Initialize APP
-    use_reshade = init_reshade();
+    use_reshade = !vk_game::selected && init_reshade();
+    if (vk_game::selected)
+        Msg("R5VK game ReShade disabled");
 
     Device.Create();
+    if (vk_game::selected)
+    {
+        if (!vk_game::failed)
+            Msg("R5VK game deliberate stop boundary=Device.Create startup_only=%d", static_cast<int>(vk_startup::options.startupOnly));
+
+        destroyConsole();
+        destroyEngine();
+        destroyInput();
+        destroySound();
+        destroySettings();
+        return vk_game::failed ? 3 : 0;
+    }
+
     LALib.OnCreate();
     pApp = xr_new<CApplication>();
     g_pGamePersistent = (IGame_Persistent*)NEW_INSTANCE(CLSID_GAME_PERSISTANT);
@@ -271,6 +285,7 @@ void Startup()
     destroySound();
 
     destroyEngine();
+    return 0;
 }
 
 constexpr auto dwStickyKeysStructSize = sizeof(STICKYKEYS);
@@ -420,75 +435,89 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* lp
 
     Core._initialize("xray", NULL, TRUE, fsgame[0] ? fsgame : NULL);
     InitSettings();
-    // Research scene only. Own the engine HWND before R4 or DXGI creates a device.
-    const auto flag = [lpCmdLine](const char* key) {
-        for (const char* p = lpCmdLine; (p = strstr(p, key)) != nullptr; ++p)
-        {
-            const char end = p[strlen(key)];
-            if ((p == lpCmdLine || p[-1] == ' ' || p[-1] == '\t') && (!end || end == ' ' || end == '\t'))
-                return true;
-        }
-        return false;
-    };
-    // N1 research: read one packed level through the engine filesystem with no graphics device.
-    // Opt-in only (-vk_level_probe <level>); mixed startup or renderer switches are refused inside.
-    // Runs before the yard and before Device.Initialize, and tears down the same way the yard does.
-    if (flag("-vk_level_probe") || flag("-vk_level_probe_dump"))
+    const auto finish = [&](int result)
     {
-        // Statically linked R4 objects still need their factories during CRT teardown (same as the
-        // yard below). This only assigns pointers: no R4 console commands, device or swapchain.
-        void AttachRenderInterfaces();
-        AttachRenderInterfaces();
-        // The splash window was shown above (ShowSplash); this branch never creates the device
-        // window, so hide the splash here.
-        HideSplash();
-        const int result = vk_level_probe::Run(lpCmdLine);
-        Msg("LEVELPROBE exit=%d", result);
-        destroySettings();
         Core._destroy();
-        if (hCheckPresenceMutex != INVALID_HANDLE_VALUE) CloseHandle(hCheckPresenceMutex);
+        if (hCheckPresenceMutex != INVALID_HANDLE_VALUE)
+            CloseHandle(hCheckPresenceMutex);
         return result;
-    }
-    if (flag("-renderer_r5_vk") || flag("-r5_yard"))
+    };
+    const auto destroyStartupWindow = []
     {
-        // Statically linked R4 objects still need their factories during CRT teardown.
-        // No R4 console commands, device, swapchain or render loop.
+        if (IsWindow(Device.m_hWnd))
+            DestroyWindow(Device.m_hWnd);
+        Device.m_hWnd = nullptr;
+        gGameWindow = nullptr;
+        HideSplash();
+    };
+
+    using vk_startup::Mode;
+    int argc = 0;
+    if (auto* args = CommandLineToArgvW(GetCommandLineW(), &argc))
+    {
+        vk_startup::options = vk_startup::Select(args + 1, argc - 1);
+        LocalFree(args);
+    }
+    else
+    {
+        vk_startup::options.mode = Mode::invalid;
+        vk_startup::options.error = "could not parse command line";
+    }
+
+    const auto mode = vk_startup::options.mode;
+    if (mode == Mode::probe || mode == Mode::yard || mode == Mode::invalid)
+    {
+        // Statically linked R4 objects need factory pointers during CRT teardown.
         void AttachRenderInterfaces();
         AttachRenderInterfaces();
+
         int result = 2;
-        if (!flag("-renderer_r5_vk") || !flag("-r5_yard") || flag("-start") || flag("-load") || flag("-r4") || flag("-r5"))
-            Msg("R5VK requires -renderer_r5_vk -r5_yard without game startup");
-        else
+        if (mode == Mode::probe)
+        {
+            HideSplash();
+            result = vk_level_probe::Run(lpCmdLine);
+            Msg("LEVELPROBE exit=%d", result);
+        }
+        else if (mode == Mode::yard)
         {
             Device.Initialize();
             HideSplash();
-            wchar_t path[32768];
-            const DWORD len = GetModuleFileNameW(nullptr, path, 32768);
-            if (len && len < 32768 && Device.m_hWnd)
+            result = 3;
+            if (!Device.m_hWnd)
+                Msg("! R5VK yard engine window unavailable");
+            else if (const auto module = vk_startup::LoadModule())
             {
-                const std::wstring exe(path, len);
-                const auto dll = exe.substr(0, exe.find_last_of(L"\\/") + 1) + L"renderer_r5_vk.dll";
-                const auto module = LoadLibraryExW(dll.c_str(), nullptr,
-                    LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
-                if (module)
+                using Run = int (__cdecl*)(HWND, const char*, void (__cdecl*)(const char*, ...));
+                const auto run = reinterpret_cast<Run>(GetProcAddress(module, "RunYard"));
+                if (run)
+                    result = run(Device.m_hWnd, lpCmdLine, Msg);
+                else
+                    Msg("! R5VK RunYard export unavailable win32=%lu", GetLastError());
+                if (!FreeLibrary(module))
                 {
-                    using Run = int (__cdecl*)(HWND, const char*, void (__cdecl*)(const char*, ...));
-                    const auto run = reinterpret_cast<Run>(GetProcAddress(module, "RunYard"));
-                    if (run) result = run(Device.m_hWnd, lpCmdLine, Msg);
-                    if (!FreeLibrary(module)) result = 3;
+                    Msg("! R5VK yard module unload failed win32=%lu", GetLastError());
+                    result = 3;
                 }
-                else Msg("R5VK load failed %u", GetLastError());
-                if (IsWindow(Device.m_hWnd)) DestroyWindow(Device.m_hWnd);
-                Device.m_hWnd = nullptr;
             }
+            Msg("R5VK yard exit=%d", result);
         }
-        Msg("R5VK yard exit=%d", result);
+        else if (vk_level_probe::hasFlag(lpCmdLine, "-vk_level_probe") || vk_level_probe::hasFlag(lpCmdLine, "-vk_level_probe_dump"))
+        {
+            Msg("! LEVELPROBE error %s", vk_startup::options.error);
+            Msg("LEVELPROBE exit=%d", result);
+        }
+        else
+        {
+            Msg("! R5VK startup rejected: %s", vk_startup::options.error);
+            Msg("R5VK startup exit=%d", result);
+        }
+
+        destroyStartupWindow();
         destroySettings();
-        Core._destroy();
-        if (hCheckPresenceMutex != INVALID_HANDLE_VALUE) CloseHandle(hCheckPresenceMutex);
-        return result;
+        return finish(result);
     }
 
+    vk_game::selected = mode == Mode::game;
 
     // Adjust player & computer name for Asian
     if (pSettings->line_exist("string_table", "no_native_input"))
@@ -502,20 +531,32 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* lp
         (void)filter;
 
         InitEngine();
+        if (vk_game::selected && !Device.m_hWnd)
+        {
+            void AttachRenderInterfaces();
+            AttachRenderInterfaces();
+            vk_game::failed = true;
+            Msg("! R5VK game engine window unavailable");
+            Engine.Destroy();
+            destroySettings();
+            destroyStartupWindow();
+            Msg("R5VK game exit=3");
+            return finish(3);
+        }
+
         InitInput();
         InitConsole();
 
         Engine.External.Initialize();
         Console->Execute("stat_memory");
-        Startup();
-        Core._destroy();
-
-        if (!strstr(lpCmdLine, "-multi_instances")) // Delete application presence mutex
-            CloseHandle(hCheckPresenceMutex);
+        const int result = Startup();
+        if (vk_game::selected)
+        {
+            destroyStartupWindow();
+            Msg("R5VK game exit=%d", result);
+        }
+        return finish(result);
     }
-    // here damn_keys_filter class instanse will be destroyed
-
-    return 0;
 }
 
 int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* lpCmdLine, int nCmdShow)

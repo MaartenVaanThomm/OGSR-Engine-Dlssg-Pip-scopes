@@ -4,6 +4,7 @@
 #include "../xrRender/dxRenderFactory.h"
 #include "../xrRender/dxUIRender.h"
 #include "../xrRender/dxDebugRender.h"
+#include "vk_loading_renderer.h"
 
 void AttachRenderInterfaces()
 {

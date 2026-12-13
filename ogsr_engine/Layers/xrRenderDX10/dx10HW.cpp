@@ -2,6 +2,7 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
+#include "../../Include/vk_game_api.h"
 
 #include "../xrRender/HW.h"
 #include "../../xr_3da/XR_IOConsole.h"
@@ -102,6 +103,11 @@ void CHW::DestroyD3D()
 
 void CHW::CreateSwapChain2(HWND hw)
 {
+    if (vk_game::selected)
+    {
+        Msg("! R5VK forbidden D3D path %s", __FUNCTION__);
+        std::abort();
+    }
     // Set up the presentation parameters
     DXGI_SWAP_CHAIN_DESC1 desc{};
 
@@ -157,6 +163,11 @@ void CHW::CreateSwapChain2(HWND hw)
 
 void CHW::CreateDevice(HWND m_hWnd)
 {
+    if (vk_game::selected)
+    {
+        Msg("! R5VK forbidden D3D path %s", __FUNCTION__);
+        std::abort();
+    }
     CreateD3D();
 
     // Display the name of video board
