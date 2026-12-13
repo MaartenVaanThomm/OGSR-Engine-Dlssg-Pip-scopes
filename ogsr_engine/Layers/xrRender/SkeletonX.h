@@ -149,6 +149,28 @@ public:
     const u16* rigidIndices(u32& count) { count = m_Indices.size(); return *m_Indices; }
     CKinematics* rigidParent() const { return Parent; }
 
+    // [N6 M2] -level_skin identity, published before the skin producer exists so
+    // the independent R4 observer can compile against the frozen interface.
+    // skinInfluences() is the joint slot count per vertex (1..4) only for the
+    // hardware multibone modes RM_SKINNING_1B..4B; every other render mode -
+    // RM_SINGLE and the software fallback included - reports zero, so a caller
+    // can never read a single-bone or software part as a skin mesh.
+    // skinBones() is RMS_bonecount (the highest referenced joint index + 1,
+    // never BonesUsed.size()) when such a mode is eligible, zero otherwise.
+    // Both are read-only and have no side effects.
+    u32 skinInfluences() const
+    {
+        switch (RenderMode)
+        {
+        case RM_SKINNING_1B: return 1;
+        case RM_SKINNING_2B: return 2;
+        case RM_SKINNING_3B: return 3;
+        case RM_SKINNING_4B: return 4;
+        default: return 0;
+        }
+    }
+    u32 skinBones() const { return skinInfluences() != 0 ? RMS_bonecount : 0; }
+
 protected:
     void _DuplicateIndices(const char* N, IReader* data);
 
