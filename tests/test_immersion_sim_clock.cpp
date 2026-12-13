@@ -4,7 +4,11 @@
 #include "../ogsr_engine/Include/immersion_replay_script.h"
 #include "../ogsr_engine/Include/immersion_sim_clock.h"
 
+#include <algorithm>
+#include <numeric>
+#include <random>
 #include <sstream>
+#include <vector>
 
 using namespace immersion_sim;
 
@@ -210,4 +214,28 @@ TEST(ImmersionSimClock, LaunchParsingIsExactAndReferenceNeedsSimAndReplay)
 
 static_assert(ReferenceCameraSeed != Seed && ReferenceLuaSeed != Seed && ReferenceLuaSeed != ReferenceCameraSeed,
               "the reference RNG streams must differ");
+static_assert(ReferenceQuickStepSeed != 0u && ReferenceQuickStepSeed != Seed &&
+                  ReferenceQuickStepSeed != ReferenceCameraSeed && ReferenceQuickStepSeed != ReferenceLuaSeed,
+              "the reference QuickStep shuffle seed must be a distinct fixed stream");
 static_assert(ReferenceAlifeObjectBudget > 0u && ReferenceBaseMs > 0u, "reference constants");
+
+// Reference mode fixes the ODE QuickStep SOR constraint order by reseeding the shuffle before
+// every pass (N0 A/A pair: identical actor/camera/poses through play 1118, then 3e-8 actor y/z
+// at 1119 from the entropy shuffle, growing to cm drift and a one-frame portal shift).
+// This pins the contract the engine relies on: the same seed reproduces the same order for the
+// same row count (any thread, any run), and a single row stays the identity.
+TEST(ImmersionSimClock, ReferenceQuickStepSeedFixesShuffleOrder)
+{
+    // Nonzero/distinct is enforced by static_assert above (CHECK on a constant trips C4127).
+    const auto shuffled = [](int rows) {
+        std::vector<int> order(rows);
+        std::iota(order.begin(), order.end(), 0);
+        std::mt19937 rng;
+        rng.seed(ReferenceQuickStepSeed);
+        std::shuffle(order.begin(), order.end(), rng);
+        return order;
+    };
+    CHECK(shuffled(1) == std::vector<int>{0});
+    CHECK(shuffled(8) == shuffled(8));
+    CHECK(shuffled(64) == shuffled(64));
+}

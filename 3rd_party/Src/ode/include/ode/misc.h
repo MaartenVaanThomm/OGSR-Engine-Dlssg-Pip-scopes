@@ -45,6 +45,12 @@ unsigned long dRand();
 unsigned long  dRandGetSeed();
 void dRandSetSeed (unsigned long s);
 
+/* OGSR: opt-in fixed seed for the QuickStep SOR constraint shuffle (repeatable
+ * reference captures). Zero (default) keeps the historical entropy shuffle; a
+ * nonzero seed makes every shuffle with the same row count produce the same
+ * order on any thread. Set from the engine only in -immersion_reference mode. */
+void dQuickStepSetFixedShuffleSeed (unsigned long seed);
+
 /* return a random integer between 0..n-1. the distribution will get worse
  * as n approaches 2^32.
  */
