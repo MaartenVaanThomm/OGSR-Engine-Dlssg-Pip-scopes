@@ -5,6 +5,7 @@
 #include "../../../tools/renderer_research/frozen/metadata.h"
 #include "r4_draw_capture.h"
 #include "r4_snapshot.h"
+#include "r4_attachment_dump.h"
 #include "r4_twin.h"
 #include "r4_casters.h"
 #include "../xrRender/fbasicvisual.h"
@@ -1138,6 +1139,13 @@ void CRender::End()
             // Clear the actual present surface after scene, HUD and editor rendering.
             HW.m_dlssgBridge.BeforeBackbufferWrite();
             RCache.ClearRT(Target->get_base_rt(), Fcolor{1.f, 1.f, 1.f, 1.f});
+        }
+
+        // After scene, HUD, UI and ImGui; the exact surface handed to Present.
+        if (r4dump::selected())
+        {
+            r4dump::noteMainIfUnset(Target->GetRenderWidth(), Target->GetRenderHeight(), Target->GetDisplayWidth(), Target->GetDisplayHeight());
+            r4dump::baseRt(CHW::IMM_CTX_ID, "pre_present", "base_color", Target->get_base_rt(), HW.m_dlssgBridge.IsActive());
         }
 
         r4final::compare();

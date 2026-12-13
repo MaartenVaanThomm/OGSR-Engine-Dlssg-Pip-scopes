@@ -18,13 +18,18 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
     {
         const bool dumpPip = RImplementation.IsRenderingPipScope();
         const u32 dumpCtx = cmd_list.context_id;
+        // Snapshot this view's sizes and TAA/jitter state before the first record. The pending history
+        // reset is only meaningful for the main view (PiP has no history: -1).
+        r4dump::noteView(dumpPip, dumpPip ? -1 : (m_resetTemporalHistory ? 1 : 0), GetRenderWidth(), GetRenderHeight(), GetDisplayWidth(), GetDisplayHeight());
         r4dump::rt(dumpCtx, "gbuffer", "position", rt_Position, dumpPip);
         r4dump::rt(dumpCtx, "gbuffer", "color", rt_Color, dumpPip);
         r4dump::rt(dumpCtx, "gbuffer", "depth", rt_Base_Depth, dumpPip);
-        if (dumpPip)
+        // PiP leaves the velocity slot unbound and uncleared only with r_3dss_pip_opt_mrt_trim (default 1,
+        // see phase_scene.cpp); otherwise it is bound and written (never consumed), so dump it.
+        if (dumpPip && ps_r_3dss_pip_opt_mrt_trim)
             r4dump::errorRecord("gbuffer", "velocity", true, "velocity_unbound_pip");
         else
-            r4dump::rt(dumpCtx, "gbuffer", "velocity", rt_Velocity, false);
+            r4dump::rt(dumpCtx, "gbuffer", "velocity", rt_Velocity, dumpPip);
     }
     {
         RR_PIP_GPU_ZONE("rr_gpu_combine");
@@ -484,7 +489,8 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
             phase_pp(cmd_list);
         }
         if (r4dump::selected())
-            r4dump::rt(cmd_list.context_id, "post_pp", "display_color", rt_Postprocess_0, false);
+            // phase_pp draws into get_base_rt() (swap-chain-sized R8G8B8A8), not rt_Postprocess_0.
+            r4dump::baseRt(cmd_list.context_id, "post_pp", "base_color", get_base_rt(), HW.m_dlssgBridge.IsActive());
     
         {
             //	Re-adapt luminance
