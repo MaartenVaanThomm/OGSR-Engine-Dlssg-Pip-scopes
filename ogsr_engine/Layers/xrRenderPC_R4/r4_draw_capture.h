@@ -28,7 +28,7 @@
 // With exact -r4_level_inventory (requires capture, stationary, snapshot) a separate
 // LEVELINV block follows the R4DRAW block; see r4_level_inventory.h. Not otherwise
 // active. Implementation: OpenAI gpt-6.1-terra (Codex); inventory: Claude Sonnet 5.5.
-namespace r4level { struct Selection; }
+#include "r4_level_inventory.h"
 namespace r4draw {
 bool selected(unsigned frame);
 bool snapshotEnabled();
