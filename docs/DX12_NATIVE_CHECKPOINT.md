@@ -4,6 +4,12 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N2 milestone 2 of 4
+
+**Native indexed geometry passed for one opaque family.** Release x64 `10841c38c` at Cordon play 250 issued 161 PiP and 438 main calls on the N1 native list using original level buffers. The call receipts matched N0 and the decoded ranges. All 207 independent ray samples agreed within the preselected bounds. The game retired 2,297 frames and reproduced the complete N0 route. R4 still renders the visible game.
+
+The isolated debug preflight first caught a bad pixel-stage binding assumption, then four missing optimized clear warnings. After correction it completed without diagnostic faults. The hybrid game used the normal device. See [results](renderer/N2_GEOMETRY.md#native-draw-results), [evidence](renderer/evidence/2026-12-13-n2-geometry.json) and [ownership](renderer/NATIVE_ARCHITECTURE.md#d07--separate-api-recording-and-compare-outputs). Next compare the complete planes and receipts against the matching D3D11 reference at both play frames.
+
 ## 13 December 2026 · N2 milestone 1 of 4
 
 **Verified · Delivery 9/36.** The Release x64 engine at `338dfbf2c` loaded the full pinned Cordon geometry. Read the [loader notes](renderer/N2_GEOMETRY.md#loader-results), [evidence](renderer/evidence/2026-12-13-n2-catalog.json) and [architecture and model index](renderer/NATIVE_ARCHITECTURE.md#n2--implementation-index).

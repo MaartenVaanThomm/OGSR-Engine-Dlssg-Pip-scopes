@@ -71,3 +71,59 @@ The [milestone 1 evidence](evidence/2026-12-13-n2-catalog.json) uses the Release
 Thirteen changes to the real native log failed validation. They covered incorrect GPU, source, layout, material or geometry digests, changed element count, wrong alternate id, embedded marker, repeated field, omission, truncation, duplication and reordering. The CPU checks passed 178 C++ cases, 28 catalog tests including the private source case, and 355 earlier Python checks. These are geometry storage and identity checks. R4 still supplies all visible world pixels.
 
 The [N1 resize script](N1_RESOURCES.md#game-controls) completed at 2560 × 1440, 1280 × 720 and 2560 × 1440. One level catalog spanned all three probe epochs and 681 retired frames. This verifies the absence of a reload during resize. The ordinary R4 and compatibility smoke tests each qualified 256 PiP samples and emitted no catalog markers. The live desktop settings matched the pre-launch snapshots after all five runs. Both overlay DLLs remained resident. The game runs used the normal device without the debug layer. The earlier full-process debug failure remains open.
+
+## Opaque diagnostic contract
+
+**Purpose.** Check that the loader's geometry, material identities and camera reach indexed draws. Keep the two renderers on a deliberately simple opaque pass so differences in lighting, textures, temporal jitter or lens compositing cannot disguise a bad range or transform. The diagnostic targets do not replace the game back buffer.
+
+### Selection and ordering
+
+Use the ordered R4 static list at priority zero, first pass, separately for PiP and main. Retain every directly captured, normal-set, non-progressive `MT_NORMAL` visual whose source shader string begins exactly with `default/`. The original static ordinal includes skipped records. Preserve that ordinal through selection and submission so removing one draw cannot silently renumber later records. Selected vertices start with a stream-zero three-float position at byte offset zero. Retain the source stride and original unsigned 16-bit index data. This choice exercises many materials and shared buffers without introducing instancing or pose dependencies.
+
+| N0 play 250 and 251, per sample | Static source | Instanced | Other type | Other normal materials | Selected | Distinct selected materials | Indices |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| PiP | 276 | 29 | 34 | 52 | 161 | 109 | 158,547 |
+| Main | 1,061 | 290 | 107 | 226 | 438 | 185 | 293,877 |
+
+The selected calls are a subset of the [N0 ordered control](N0_CORDON.md#ordered-control-at-250-and-251). The 169 dynamic opaque draws and all shadow lists are outside this table. Counts alone cannot prove identity or order. Compare actual draw receipts to the source records and the rendered pixels to a separate R4 control.
+
+### Shader and targets
+
+The [diagnostic shader](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/859efef53/ogsr_engine/Layers/xrRenderDX10/level_diagnostic_shader.h) uses only `POSITION0`. Independent compilation with SDK 10.0.26100.0 FXC, `/Ges /O3 /WX`, confirmed the VS b0 layout and no pixel-stage resources. The shared 80-byte constant block holds the row-major 4 × 4 view-projection matrix at byte 0, unsigned visual and material IDs at 64 and 68, and two unused words at 72 and 76. The vertex shader multiplies the world-space row vector by that matrix. The two IDs use constant interpolation. For these static draws the world transform is identity.
+
+Use one sample, no blending, no face culling, full depth clipping and less-than depth testing with writes. Draw each view into its own full-size viewport. The source PiP list already reflects scope culling, but this pass does not crop the viewport to the lens. Exclude TAA jitter and history. Compare each view to its own control.
+
+| File suffix | Pixel encoding | Clear | Meaning |
+| --- | --- | --- | --- |
+| `.id.raw` | Little-endian unsigned 32-bit | 0 | Visual index plus one, reserving zero for background |
+| `.color.raw` | Four unsigned bytes in RGBA order | Transparent black | Low, middle and high material-id bytes with alpha 255 |
+| `.depth.raw` | Little-endian float32 | 1 | Post-projection depth of the nearest selected fragment |
+| `.issued` | ASCII, one line per call | Empty before submission | Source ordinal, visual, material, VB, IB, stride, base vertex, vertex count, first index and index count |
+
+Prefix each name with `pip` or `main`. Raw files store the top row first, four bytes per pixel, without row padding. A 2560 × 1440 plane is exactly 14,745,600 bytes. Every foreground ID must resolve to a submitted visual, every colour must decode to that visual's material, and all depth samples must be finite and in range. Empty views cannot pass.
+
+### Reconstructing the camera and checking individual pixels
+
+A single shader source keeps the two APIs comparable. It also lets a shared mistake survive an exact pair comparison. For a separate check, reconstruct a small set of rays directly from the original Cordon files and the frozen N0 logs. Use the original reference for each play frame, including the scope's own matrices.
+
+1. For each static view require an identity world matrix and one unique view matrix and projection matrix across the captured draws. Reinterpret the logged hexadecimal words as float32. Multiply view by projection in float64. Compare each component of the logged live transform with that product using absolute tolerance `2e-6` plus relative tolerance `2e-7`. Between API runs the transform words must match exactly.
+2. Recover each selected visual's original material, base vertex, vertex count, first index and index count from its level chunk. Check its ordered record and receipt against those fields. For each triangle, fetch three positions using the normal-set declaration stride and the unsigned indices plus base vertex. Append a homogeneous one and multiply each vertex by the reconstructed transform.
+3. Start at pixel (40, 40) and step 80 pixels along both axes. Test the centre of each pixel. Convert to normalized device coordinates `u = 2(x + 0.5)/width − 1` and `v = 1 − 2(y + 0.5)/height`. For the three clip-space vertices form the two triples `X − uW` and `Y − vW`. Their cross product gives triangle weights after division by their sum. Skip a zero sum, negative weights and hits outside `0 < Z < W`. Interpolating before the perspective divide allows triangles that cross the eye plane.
+4. Choose the smallest interpolated `Z/W`. Discard the sample if its smallest weight is below 0.04 or the next hit is less than `1e-5` farther in depth. These exclusions avoid ambiguous edge coverage and near ties. Require the exact visual ID and at most `1e-5` absolute depth error for every retained point. This sparse float64 check does not relax the full-image comparison.
+
+The sampling grid, filters and thresholds were set before reading either GPU result. The N0 inputs produce 113 PiP samples spanning 28 visual IDs and 94 main samples spanning 25 visual IDs per frame. The raw reference logs and level bytes stay private.
+
+## Native draw results
+
+The [milestone 2 record](evidence/2026-12-13-n2-geometry.json) pins the executable, ordered frame, input matrices, plane and receipt hashes, selection counts and residuals. Use the loader procedure with both `-r5_native` and `-level_catalog`, adding `-level_draw_dir <fresh-dir>`. The directory must not already exist. For play 250 use offset 200. For play 251 use offset 201 in a separate process with another directory. Leave the game running to normal exit so the fence and file checks complete.
+
+**Preflight.** A private 31 × 13 two-view test on the RTX 3090 exercised the actual native upload and draw classes under the debug layer. The first attempt failed with `E_INVALIDARG`. FXC had removed all pixel-stage resources, but the cache request expected the vertex constant buffer in both stages. Supplying the reflected empty pixel set allowed the draw to run. The next attempt produced correct pixels and four debug warnings, ID 820. Providing matching zero clear values when creating the two render targets in each view eliminated those warnings. The final test checked both 256-byte pitch and tight output, simulated an incomplete fence reading after submission, then collected once and drained again. All 806 pixels had the expected view-specific visual ID, material 300 and depth 0.5. No warning, error or message loss was reported. This synthetic control covers the isolated diagnostic classes.
+
+**Game.** Release x64 `10841c38c` ran play 250 at device frame 647 with the debug layer off. Both actual call receipts matched the original ranges and order. The 1,911 route rows matched N0 byte for byte. All 2,297 hybrid frames retired. The desktop settings matched the initial snapshot and both overlay modules were resident. The game-window result still comes from R4. These counts describe the offscreen opaque subset only.
+
+| View | Calls | Triangles | Visible IDs | Foreground pixels | Checked rays | Largest sampled depth error |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| PiP | 161 | 52,849 | 101 | 1,013,804 | 113 | 0.000001876 |
+| Main | 438 | 97,959 | 166 | 816,050 | 94 | 0.000002021 |
+
+A call can be completely occluded or outside the diagnostic viewport. The receipt therefore checks calls that a pixel comparison cannot observe. Both views passed the independent projection test. A separate complete scan found no unexpected IDs, invalid depths, background inconsistencies or material colour errors.
