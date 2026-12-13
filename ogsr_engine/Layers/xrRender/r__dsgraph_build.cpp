@@ -5,6 +5,7 @@
 #include "../../xr_3da/CustomHUD.h"
 
 #include "fhierrarhyvisual.h"
+#include "../../xrGame/ImmersionReplay.h"
 #include "SkeletonCustom.h"
 #include "flod.h"
 #include "particlegroup.h"
@@ -393,7 +394,23 @@ void R_dsgraph_structure::r_dsgraph_insert_static(dxRender_Visual* pVisual)
         {
             mapNormal_T& map = mapNormalPasses[sh->flags.iPriority / 2][iPass];
             SPass* pass = sh->passes[iPass]._get();
-            mapNormalItems& normalItems = map[pass];
+            mapNormalItems* normalItemsPtr;
+            if (ImmersionReplay::ReferenceActive())
+            {
+                // Record traversal creation order for the reference equal-ssa
+                // tie-break. The default path below is unchanged.
+                const auto found = map.find(pass);
+                if (found == map.end())
+                {
+                    normalItemsPtr = &map[pass];
+                    normalItemsPtr->refOrder = refOrderNext++;
+                }
+                else
+                    normalItemsPtr = &found->second;
+            }
+            else
+                normalItemsPtr = &map[pass];
+            mapNormalItems& normalItems = *normalItemsPtr;
 
             normalItems.ssa = std::max(SSA, normalItems.ssa);
 
@@ -796,6 +813,7 @@ void R_dsgraph_structure::reset()
         mapMatrixPasses[0][i].clear();
         mapMatrixPasses[1][i].clear();
     }
+    refOrderNext = 0;
 
     mapSorted.clear();
     mapDistort.clear();

@@ -11,6 +11,7 @@
 
 #include "../../xr_3da/render.h"
 #include "../../xr_3da/CustomHUD.h"
+#include "../../xrGame/ImmersionReplay.h"
 
 #include "FBasicVisual.h"
 #include "HUDInitializer.h"
@@ -49,7 +50,21 @@ void R_dsgraph_structure::r_dsgraph_render_graph_static(const u32 _priority, con
                 normalSorted.push_back(it);
             }
 
-            std::ranges::sort(normalSorted, [](const auto& a, const auto& b) { return a->second.ssa > b->second.ssa; });
+            if (ImmersionReplay::ReferenceActive())
+            {
+                // Reference recording needs a repeatable pass order. Equal ssa
+                // falls back to build creation order, never to map (pointer)
+                // order. The default path below is unchanged.
+                std::ranges::sort(normalSorted, [](const auto& a, const auto& b) {
+                    if (a->second.ssa > b->second.ssa)
+                        return true;
+                    if (b->second.ssa > a->second.ssa)
+                        return false;
+                    return a->second.refOrder < b->second.refOrder;
+                });
+            }
+            else
+                std::ranges::sort(normalSorted, [](const auto& a, const auto& b) { return a->second.ssa > b->second.ssa; });
 
             for (auto& it : normalSorted)
             {

@@ -40,6 +40,9 @@ public:
 public:
     // Dynamic scene graph
     u32 mapNormalCount{};
+    // Reference recording only: next traversal creation ordinal for new static
+    // pass entries. Per context, so concurrent frames stay independent.
+    u32 refOrderNext{};
     R_dsgraph::mapNormalPasses_T mapNormalPasses[2]; // 2==(priority/2)
     u32 mapMatrixCount{};
     R_dsgraph::mapMatrixPasses_T mapMatrixPasses[2];
