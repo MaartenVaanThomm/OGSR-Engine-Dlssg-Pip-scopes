@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Synthetic positive and negative tests for tools/renderer_research/level_live/level_live.py."""
 
+
 from __future__ import annotations
 
 import json
@@ -64,7 +65,8 @@ def present_line(dev: int, play: int, main: list[tuple[int, ...]] | None,
 
 def write_sample(dump_root: Path, play: int, view: str, w: int, h: int,
                  draws: list[tuple[int, ...]], corrupt_depth: bool = False,
-                 corrupt_pixels: bool = False) -> None:
+                 corrupt_pixels: bool = False, fg_depth_one: bool = False,
+                 raw_scale: float = 1.0) -> None:
     d = dump_root / f"f{play}"
     d.mkdir(parents=True, exist_ok=True)
     issued = "".join(" ".join(str(v) for v in row) + "\n" for row in draws)
@@ -73,64 +75,81 @@ def write_sample(dump_root: Path, play: int, view: str, w: int, h: int,
     color_arr = np.zeros((h, w), dtype="<u4")
     depth_arr = np.ones((h, w), dtype="<f4")
     if draws:
-        id_arr[0, 0] = draws[0][1] + 1
-        color_arr[0, 0] = (draws[0][2] | 0xFF000000)
-        depth_arr[0, 0] = np.float32(0.5)
+        id_arr[0, 0] = np.uint32(draws[0][1] + 1)
+        color_arr[0, 0] = np.uint32(draws[0][2] | 0xFF000000)
+        depth_arr[0, 0] = np.float32(1.0 if fg_depth_one else 0.5)
     if corrupt_depth and draws:
         depth_arr[0, 0] = np.float32(np.nan)
     if corrupt_pixels:
         color_arr[0, 0] = np.uint32(0xFF000001)
+    if raw_scale != 1.0:
+        (d / f"{view}.id.raw").write_bytes(id_arr.tobytes()[: int(len(id_arr.tobytes()) * raw_scale)])
+        (d / f"{view}.color.raw").write_bytes(color_arr.tobytes())
+        (d / f"{view}.depth.raw").write_bytes(depth_arr.tobytes())
+        return
     (d / f"{view}.id.raw").write_bytes(id_arr.tobytes())
     (d / f"{view}.color.raw").write_bytes(color_arr.tobytes())
     (d / f"{view}.depth.raw").write_bytes(depth_arr.tobytes())
 
 
-def build_fixture(root: Path, name: str = "native", frames=(0, 1, 2), with_pip: bool = True,
-                  w: int = 4, h: int = 4, gen: int = 7) -> tuple[Path, Path]:
-    """Build a synthetic native log + dump root. Returns (log_path, dump_root)."""
+def build_run(root: Path, name: str, plays: range, sampled: tuple[int, ...],
+              pip_plays: frozenset[int] = frozenset(), with_present: bool = True,
+              w: int = 4, h: int = 4, gen: int = 7, dev0: int = 100) -> tuple[Path, Path]:
+    """Build a synthetic run: ALL plays logged, only `sampled` on disk.
+
+    pip_plays get a pip view plus pip sample files; other sampled plays are
+    main-only. Returns (log_path, dump_root).
+    """
     log_path = root / f"{name}.log"
     dump_root = root / f"{name}_dump"
     dump_root.mkdir(parents=True, exist_ok=True)
     lines: list[str] = []
-    dev = 100
-    for play in range(0, max(frames) + 1):
+    dev = dev0
+    for play in plays:
         main_draws = make_draws(2 + (play % 2))
-        pip_draws = make_draws(1) if with_pip else None
+        has_pip = play in pip_plays
+        pip_draws = make_draws(1) if has_pip else None
         vp_main = vp_for(play)
         vp_pip = vp_for(play + 1000)
-        if play in frames:
+        if play in sampled:
             write_sample(dump_root, play, "main", w, h, main_draws)
-            if with_pip:
+            if has_pip:
                 write_sample(dump_root, play, "pip", w, h, pip_draws or [])
-        if with_pip and pip_draws is not None:
+        if has_pip and pip_draws is not None:
             lines.append(view_line(dev, play, "pip", -1, gen, w, h, pip_draws, vp_pip))
         lines.append(view_line(dev, play, "main", 5, gen, w, h, main_draws, vp_main))
-        lines.append(present_line(dev, play, main_draws, pip_draws))
+        if with_present:
+            lines.append(present_line(dev, play, main_draws, pip_draws))
         dev += 1
     log_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return log_path, dump_root
 
 
-def build_control(root: Path, native_log: Path, native_dump: Path, name: str = "control",
-                  frames=(0, 1, 2), mutate: str | None = None) -> tuple[Path, Path]:
-    """Copy the native fixture as the R4 control, optionally mutating it."""
+def build_realistic_pair(root: Path) -> tuple[Path, Path, Path, Path]:
+    """5 plays (0..4), only plays 1 and 3 sampled; play 1 pip+main, play 3
+    main-only; the R4 control log has view rows but no LEVELIVE present."""
+    plays = range(0, 5)
+    sampled = (1, 3)
+    pip_plays = frozenset({1})
+    log, dump = build_run(root, "native", plays, sampled, pip_plays, with_present=True)
+    olog, odump = build_run(root, "control", plays, sampled, pip_plays, with_present=False)
+    return log, dump, olog, odump
+
+
+def build_control_copy(root: Path, native_log: Path, native_dump: Path,
+                       name: str = "control") -> tuple[Path, Path]:
+    import shutil
     log_path = root / f"{name}.log"
     dump_root = root / f"{name}_dump"
     text = native_log.read_text(encoding="utf-8")
-    if mutate == "pixel":
-        for play in frames:
-            write_sample(dump_root, play, "main", 4, 4, make_draws(2 + (play % 2)),
-                         corrupt_pixels=True)
-            write_sample(dump_root, play, "pip", 4, 4, make_draws(1))
-    else:
-        import shutil
-        if dump_root.exists():
-            shutil.rmtree(dump_root)
-        shutil.copytree(native_dump, dump_root)
-    if mutate == "digest":
-        text = text.replace(
-            level_live.fnv1a64_words(make_draws(2)), "0000000000000000", 1)
+    # R4 control: strip every LEVELIVE present row.
+    text = "\n".join(
+        l for l in text.splitlines() if not l.startswith("LEVELIVE present")
+    ) + "\n"
     log_path.write_text(text, encoding="utf-8")
+    if dump_root.exists():
+        shutil.rmtree(dump_root)
+    shutil.copytree(native_dump, dump_root)
     return log_path, dump_root
 
 
@@ -138,57 +157,435 @@ class LevelLiveTests(unittest.TestCase):
     def run_cli(self, *argv: str) -> int:
         return level_live.main(list(argv))
 
-    def test_positive_pair(self):
+    def run_cli_json(self, *argv: str) -> tuple[int, dict]:
+        argv = list(argv)
+        rc = self.run_cli(*argv)
+        if "--output" in argv:
+            out = Path(argv[argv.index("--output") + 1])
+            return rc, json.loads(out.read_text())
+        return rc, {}
+
+    # ---- positive ----
+
+    def test_vp_hex8_big_endian_bits(self):
+        words = ["3f800000"] + ["00000000"] * 15
+        m = level_live.hex_words_to_f32(words)
+        self.assertIsNotNone(m)
+        self.assertEqual(float(m[0, 0]), 1.0)
+        nan_words = ["7fc00000"] + ["00000000"] * 15
+        m2 = level_live.hex_words_to_f32(nan_words)
+        self.assertTrue(np.isnan(m2[0, 0]))
+
+    def test_realistic_sparse_pair(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            log, dump = build_fixture(root, "native", frames=(0, 1, 2))
-            olog, odump = build_control(root, log, dump)
+            log, dump, olog, odump = build_realistic_pair(root)
             out = root / "report.json"
             rc = self.run_cli("--log", str(log), "--dump", str(dump),
                               "--other-log", str(olog), "--other-dump", str(odump),
-                              "--frames", "0,1,2", "--last", "2", "--output", str(out))
-            self.assertEqual(rc, 0, out.read_text() if out.exists() else "")
+                              "--frames", "1,3", "--last", "4", "--output", str(out))
+            self.assertEqual(rc, 0, out.read_text())
             report = json.loads(out.read_text())
             self.assertTrue(report["ok"])
+            self.assertEqual(report["frames"], [1, 3])
+            # 5 plays logged in each run, all compared in pair mode.
+            self.assertEqual(len(report["primary"]["view_rows"]), 6)  # 5 main + 1 pip
+            self.assertEqual(len(report["other"]["view_rows"]), 6)
+            self.assertEqual(len(report["primary"]["presents"]), 5)
+            self.assertEqual(len(report["other"]["presents"]), 0)
+
+    def test_single_run_main_only_samples(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 3), (0, 2))
+            rc = self.run_cli("--log", str(log), "--dump", str(dump),
+                              "--frames", "0,2", "--last", "2")
+            self.assertEqual(rc, 0)
+
+    def test_prefixed_lines_accepted(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 2), (0,))
+            lines = [
+                f"[13.12.2026 10:00:00.123] [thread] {l}" if l.startswith("LEVELIVE") else l
+                for l in log.read_text().splitlines()
+            ]
+            log.write_text("\n".join(lines) + "\n")
+            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0")
+            self.assertEqual(rc, 0)
+
+    def test_uint32max_edges_with_loading_gaps(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 2), (0,))
+            text = log.read_text()
+            # Loading-gap UINT32_MAX frames at the edges may skip device numbers.
+            lead = (view_line(90, UINT32_MAX, "main", -1, 7, 4, 4, [], vp_for(0)) + "\n"
+                    + present_line(90, UINT32_MAX, [], None) + "\n"
+                    + view_line(95, UINT32_MAX, "main", -1, 7, 4, 4, [], vp_for(0)) + "\n"
+                    + present_line(95, UINT32_MAX, [], None) + "\n")
+            trail = (view_line(200, UINT32_MAX, "main", -1, 7, 4, 4, [], vp_for(0)) + "\n"
+                     + present_line(200, UINT32_MAX, [], None) + "\n")
+            log.write_text(lead + text + trail)
+            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0")
+            self.assertEqual(rc, 0)
+
+    # ---- bug 1: disk samples vs log, present placement, control presents ----
+
+    def test_extra_sample_folder_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 3), (0, 2))
+            (dump / "f1").mkdir()  # not a sampled frame
+            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0,2")
+            self.assertEqual(rc, 1)
+
+    def test_missing_pip_files_when_pip_logged_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 2), (0,), frozenset({0}))
+            for ext in ("id.raw", "color.raw", "depth.raw", "issued"):
+                (dump / "f0" / f"pip.{ext}").unlink()
+            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0")
+            self.assertEqual(rc, 1)
+
+    def test_pip_files_on_main_only_sample_fail(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 2), (0, 1), frozenset({0}))
+            # play 1 is main-only; planting pip files there must fail.
+            write_sample(dump, 1, "pip", 4, 4, make_draws(1))
+            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0,1")
+            self.assertEqual(rc, 1)
+
+    def test_present_in_control_log_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, _, _ = build_realistic_pair(root)
+            olog, odump = build_control_copy(root, log, dump)
+            # R4 control must reject any LEVELIVE present row.
+            olog.write_text(olog.read_text() + present_line(100, 0, make_draws(2), None) + "\n")
+            rc = self.run_cli("--log", str(log), "--dump", str(dump),
+                              "--other-log", str(olog), "--other-dump", str(odump),
+                              "--frames", "1,3", "--last", "4")
+            self.assertEqual(rc, 1)
+
+    def test_present_before_main_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 2), (0,), frozenset({0}))
+            lines = log.read_text().splitlines()
+            # frame dev 100: [pip view, main view, present]; move present before main.
+            self.assertTrue(lines[1].startswith("LEVELIVE view") and " main " in lines[1])
+            lines[1], lines[2] = lines[2], lines[1]
+            log.write_text("\n".join(lines) + "\n")
+            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0")
+            self.assertEqual(rc, 1)
+
+    def test_duplicate_present_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 2), (0,))
+            lines = log.read_text().splitlines()
+            dup = next(l for l in lines if l.startswith("LEVELIVE present 100"))
+            lines.insert(lines.index(dup) + 1, dup)
+            log.write_text("\n".join(lines) + "\n")
+            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0")
+            self.assertEqual(rc, 1)
+
+    # ---- bug 2: VP hex8 bit strings ----
+
+    def test_vp_nan_7fc00000_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 2), (0, 1))
+            lines = []
+            for line in log.read_text().splitlines():
+                if line.startswith("LEVELIVE view") and " main " in line:
+                    parts = line.split()
+                    parts[11] = "7fc00000"
+                    line = " ".join(parts)
+                lines.append(line)
+            log.write_text("\n".join(lines) + "\n")
+            out = root / "r.json"
+            rc, report = self.run_cli_json("--log", str(log), "--dump", str(dump),
+                                           "--frames", "0,1", "--output", str(out))
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("nonfinite_vp" in e for e in report["errors"]))
+
+    # ---- bug 3: chronology, pip match, generation, contiguity ----
+
+    def test_duplicate_main_play_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 3), (0,))
+            lines = log.read_text().splitlines()
+            main0 = next(l for l in lines if l.startswith("LEVELIVE view") and " main " in l)
+            lines.append(main0)  # same play 0 again at the end
+            log.write_text("\n".join(lines) + "\n")
+            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0")
+            self.assertEqual(rc, 1)
+
+    def test_reordered_main_play_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 3), (0, 2))
+            lines = log.read_text().splitlines()
+            mains = [i for i, l in enumerate(lines)
+                     if l.startswith("LEVELIVE view") and " main " in l]
+            p1 = lines[mains[1]].split()
+            p2 = lines[mains[2]].split()
+            p1[3], p2[3] = p2[3], p1[3]  # swap play 1 and 2 -> out of order
+            lines[mains[1]] = " ".join(p1)
+            lines[mains[2]] = " ".join(p2)
+            log.write_text("\n".join(lines) + "\n")
+            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0,2")
+            self.assertEqual(rc, 1)
+
+    def test_pip_play_mismatch_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 2), (0,), frozenset({0}))
+            lines = log.read_text().splitlines()
+            pip = next(l for l in lines if l.startswith("LEVELIVE view") and " pip " in l)
+            parts = pip.split()
+            parts[3] = str(int(parts[3]) + 1)
+            lines[lines.index(pip)] = " ".join(parts)
+            log.write_text("\n".join(lines) + "\n")
+            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0")
+            self.assertEqual(rc, 1)
+
+    def test_zero_generation_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 2), (0,), gen=0)
+            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0")
+            self.assertEqual(rc, 1)
+
+    def test_noncontiguous_dev_inside_span_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 4), (0,))
+            lines = log.read_text().splitlines()
+            # Drop the whole dev-102 frame (play 2); no --last so only the
+            # device-contiguity check can fire.
+            kept = [l for l in lines if not l.startswith("LEVELIVE view 102") and not l.startswith("LEVELIVE present 102")]
+            log.write_text("\n".join(kept) + "\n")
+            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0")
+            self.assertEqual(rc, 1)
+
+    def test_gapless_main_required_with_last(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 4), (0, 3))
+            lines = log.read_text().splitlines()
+            kept = [l for l in lines if not l.startswith("LEVELIVE view 102") and not l.startswith("LEVELIVE present 102")]
+            log.write_text("\n".join(kept) + "\n")
+            rc = self.run_cli("--log", str(log), "--dump", str(dump),
+                              "--frames", "0,3", "--last", "3")
+            self.assertEqual(rc, 1)
+
+    # ---- bug 4: canonical fields, receipt rules, pixel rules ----
+
+    def test_noncanonical_uint_field_fails(self):
+        for bad in ("007", "4294967296", "+5"):
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                log, dump = build_run(root, "native", range(0, 2), (0,))
+                lines = log.read_text().splitlines()
+                parts = lines[0].split()
+                parts[2] = bad  # dev field
+                lines[0] = " ".join(parts)
+                log.write_text("\n".join(lines) + "\n")
+                rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0")
+                self.assertEqual(rc, 1, bad)
+
+    def test_bad_sector_fails(self):
+        for bad in ("-2", "4294967296", "abc"):
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                log, dump = build_run(root, "native", range(0, 2), (0,))
+                lines = log.read_text().splitlines()
+                parts = lines[0].split()
+                parts[5] = bad
+                lines[0] = " ".join(parts)
+                log.write_text("\n".join(lines) + "\n")
+                rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0")
+                self.assertEqual(rc, 1, bad)
+
+    def test_non_dense_receipt_ordinal_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 2), (0,))
+            draws = make_draws(2)
+            shifted = [(i + 1,) + row[1:] for i, row in enumerate(draws)]
+            issued = "".join(" ".join(str(v) for v in row) + "\n" for row in shifted)
+            (dump / "f0" / "main.issued").write_bytes(issued.encode("ascii"))
+            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0")
+            self.assertEqual(rc, 1)
+
+    def test_out_of_range_visual_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 2), (0,))
+            draws = [(0, UINT32_MAX, 10, 0, 0, 32, 0, 50, 0, 30)]
+            # Keep the log consistent: 1 draw, matching digest.
+            lines = log.read_text().splitlines()
+            main0 = next(i for i, l in enumerate(lines)
+                         if l.startswith("LEVELIVE view") and " main " in l)
+            parts = lines[main0].split()
+            parts[9] = "1"
+            parts[10] = level_live.fnv1a64_words(draws)
+            lines[main0] = " ".join(parts)
+            pres = next(i for i, l in enumerate(lines) if l.startswith("LEVELIVE present 100"))
+            pparts = lines[pres].split()
+            pparts[4] = "1"
+            pparts[5] = parts[10]
+            lines[pres] = " ".join(pparts)
+            log.write_text("\n".join(lines) + "\n")
+            issued = " ".join(str(v) for v in draws[0]) + "\n"
+            (dump / "f0" / "main.issued").write_bytes(issued.encode("ascii"))
+            out = root / "r.json"
+            rc, report = self.run_cli_json("--log", str(log), "--dump", str(dump),
+                                           "--frames", "0", "--output", str(out))
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("out_of_range_visual" in e for e in report["errors"]))
+
+    def test_material_over_24_bits_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 2), (0,))
+            draws = [(0, 100, 0x1000000, 0, 0, 32, 0, 50, 0, 30)]
+            lines = log.read_text().splitlines()
+            main0 = next(i for i, l in enumerate(lines)
+                         if l.startswith("LEVELIVE view") and " main " in l)
+            parts = lines[main0].split()
+            parts[9] = "1"
+            parts[10] = level_live.fnv1a64_words(draws)
+            lines[main0] = " ".join(parts)
+            pres = next(i for i, l in enumerate(lines) if l.startswith("LEVELIVE present 100"))
+            pparts = lines[pres].split()
+            pparts[4] = "1"
+            pparts[5] = parts[10]
+            lines[pres] = " ".join(pparts)
+            log.write_text("\n".join(lines) + "\n")
+            issued = " ".join(str(v) for v in draws[0]) + "\n"
+            (dump / "f0" / "main.issued").write_bytes(issued.encode("ascii"))
+            out = root / "r.json"
+            rc, report = self.run_cli_json("--log", str(log), "--dump", str(dump),
+                                           "--frames", "0", "--output", str(out))
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("material_over_24_bits" in e for e in report["errors"]))
+
+    def test_conflicting_material_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 2), (0,))
+            draws = make_draws(2)
+            # Same visual as row 0 but a different material -> conflict.
+            rows = [draws[0], (1, draws[0][1], draws[0][2] + 1, 0, 0, 32, 10, 50, 3, 30)]
+            lines = log.read_text().splitlines()
+            main0 = next(i for i, l in enumerate(lines)
+                         if l.startswith("LEVELIVE view") and " main " in l)
+            parts = lines[main0].split()
+            parts[9] = "2"
+            parts[10] = level_live.fnv1a64_words(rows)
+            lines[main0] = " ".join(parts)
+            pres = next(i for i, l in enumerate(lines) if l.startswith("LEVELIVE present 100"))
+            pparts = lines[pres].split()
+            pparts[4] = "2"
+            pparts[5] = parts[10]
+            lines[pres] = " ".join(pparts)
+            log.write_text("\n".join(lines) + "\n")
+            issued = "".join(" ".join(str(v) for v in r) + "\n" for r in rows)
+            (dump / "f0" / "main.issued").write_bytes(issued.encode("ascii"))
+            out = root / "r.json"
+            rc, report = self.run_cli_json("--log", str(log), "--dump", str(dump),
+                                           "--frames", "0", "--output", str(out))
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("conflicting_material" in e for e in report["errors"]))
+
+    def test_foreground_depth_one_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 2), (0,))
+            write_sample(dump, 0, "main", 4, 4, make_draws(2), fg_depth_one=True)
+            out = root / "r.json"
+            rc, report = self.run_cli_json("--log", str(log), "--dump", str(dump),
+                                           "--frames", "0", "--output", str(out))
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("fg_depth_one" in e for e in report["errors"]))
+
+    # ---- bug 5: pair robustness, no KeyError, no large rereads ----
+
+    def test_pair_bad_primary_receipt_fails_with_json(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = build_realistic_pair(root)
+            # Corrupt the primary receipt (CRLF) -> must fail via JSON report,
+            # not raise KeyError in the pair block.
+            issued = (dump / "f1" / "main.issued").read_bytes()
+            (dump / "f1" / "main.issued").write_bytes(issued.replace(b"\n", b"\r\n"))
+            out = root / "r.json"
+            rc, report = self.run_cli_json("--log", str(log), "--dump", str(dump),
+                                           "--other-log", str(olog), "--other-dump", str(odump),
+                                           "--frames", "1,3", "--last", "4", "--output", str(out))
+            self.assertEqual(rc, 1)
+            self.assertFalse(report["ok"])
+            self.assertTrue(any("crlf_in_receipt" in e for e in report["errors"]))
+
+    def test_pair_length_invalid_raw_fails_with_json(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = build_realistic_pair(root)
+            # Truncate one primary raw so its length is invalid.
+            write_sample(dump, 3, "main", 4, 4, make_draws(3), raw_scale=0.5)
+            out = root / "r.json"
+            rc, report = self.run_cli_json("--log", str(log), "--dump", str(dump),
+                                           "--other-log", str(olog), "--other-dump", str(odump),
+                                           "--frames", "1,3", "--last", "4", "--output", str(out))
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("raw_size_mismatch" in e for e in report["errors"]))
+
+    # ---- carried-over regressions ----
 
     def test_swapped_ordering_fails(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            log, dump = build_fixture(root, "native", frames=(0, 1))
+            log, dump = build_run(root, "native", range(0, 2), (0,), frozenset({0}))
             lines = log.read_text().splitlines()
-            # Swap pip and main within the first frame (lines 0 and 1).
-            lines[0], lines[1] = lines[1], lines[0]
+            lines[0], lines[1] = lines[1], lines[0]  # main before pip
             log.write_text("\n".join(lines) + "\n")
-            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0,1")
+            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0")
             self.assertEqual(rc, 1)
 
     def test_dropped_present_fails(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            log, dump = build_fixture(root, "native", frames=(0, 1))
-            lines = [l for l in log.read_text().splitlines() if not l.startswith("LEVELIVE present 101")]
+            log, dump = build_run(root, "native", range(0, 2), (0,))
+            lines = [l for l in log.read_text().splitlines()
+                     if not l.startswith("LEVELIVE present 101")]
             log.write_text("\n".join(lines) + "\n")
-            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0,1")
+            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0")
             self.assertEqual(rc, 1)
 
     def test_mismatched_digest_fails(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            log, dump = build_fixture(root, "native", frames=(0, 1))
+            log, dump = build_run(root, "native", range(0, 2), (0,))
             good = level_live.fnv1a64_words(make_draws(2))
-            lines = log.read_text().replace(good, "ffffffffffffffff", 1)
-            log.write_text(lines)
-            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0,1")
+            log.write_text(log.read_text().replace(good, "ffffffffffffffff", 1))
+            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0")
             self.assertEqual(rc, 1)
 
     def test_stale_camera_fails(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            log, dump = build_fixture(root, "native", frames=(0, 1, 2))
+            log, dump = build_run(root, "native", range(0, 3), (0, 1, 2))
             same = " ".join(mat_to_hex_words(vp_for(0)))
             lines = []
             for line in log.read_text().splitlines():
-                if " main " in line and line.startswith("LEVELIVE view"):
+                if line.startswith("LEVELIVE view") and " main " in line:
                     parts = line.split()
                     parts[11:27] = same.split()
                     line = " ".join(parts)
@@ -200,66 +597,65 @@ class LevelLiveTests(unittest.TestCase):
     def test_invalid_depth_fails(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            log, dump = build_fixture(root, "native", frames=(0,))
+            log, dump = build_run(root, "native", range(0, 2), (0,))
             write_sample(dump, 0, "main", 4, 4, make_draws(2), corrupt_depth=True)
-            write_sample(dump, 0, "pip", 4, 4, make_draws(1))
             rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0")
             self.assertEqual(rc, 1)
 
-    def test_wrong_shared_pixels_fail_in_pair(self):
+    def test_wrong_pixels_fail_in_pair(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            log, dump = build_fixture(root, "native", frames=(0, 1))
-            olog, odump = build_control(root, log, dump, mutate="pixel")
+            log, dump, _, _ = build_realistic_pair(root)
+            olog, odump = build_control_copy(root, log, dump)
+            write_sample(odump, 1, "main", 4, 4, make_draws(3), corrupt_pixels=True)
             rc = self.run_cli("--log", str(log), "--dump", str(dump),
                               "--other-log", str(olog), "--other-dump", str(odump),
-                              "--frames", "0,1")
+                              "--frames", "1,3", "--last", "4")
             self.assertEqual(rc, 1)
 
-    def test_gapless_main_and_edge_uint32max(self):
+    def test_pair_row_value_mismatch_fails(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            log, dump = build_fixture(root, "native", frames=(0, 2))
-            lines = log.read_text().splitlines()
-            # Remove the play=1 main row and its present (dev 101) to create a gap.
-            kept = [l for l in lines if " 101 " not in l]
-            log.write_text("\n".join(kept) + "\n")
-            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0,2", "--last", "2")
+            log, dump, _, _ = build_realistic_pair(root)
+            olog, odump = build_control_copy(root, log, dump)
+            lines = olog.read_text().splitlines()
+            # Change a width on an unsampled play row in the control log.
+            for i, l in enumerate(lines):
+                parts = l.split()
+                if l.startswith("LEVELIVE view") and len(parts) > 7 and parts[4] == "main" and parts[3] == "2":
+                    parts[7] = "8"
+                    lines[i] = " ".join(parts)
+                    break
+            olog.write_text("\n".join(lines) + "\n")
+            rc = self.run_cli("--log", str(log), "--dump", str(dump),
+                              "--other-log", str(olog), "--other-dump", str(odump),
+                              "--frames", "1,3", "--last", "4")
             self.assertEqual(rc, 1)
-            # Edge UINT32_MAX rows are allowed.
-            log2, dump2 = build_fixture(root, "edge", frames=(0,))
-            text = log2.read_text()
-            lead = (view_line(99, UINT32_MAX, "main", -1, 7, 4, 4, [], vp_for(0)) + "\n"
-                    + present_line(99, UINT32_MAX, [], None))
-            trail = (view_line(101, UINT32_MAX, "main", -1, 7, 4, 4, [], vp_for(0)) + "\n"
-                     + present_line(101, UINT32_MAX, [], None))
-            log2.write_text(lead + "\n" + text + "\n" + trail + "\n")
-            rc = self.run_cli("--log", str(log2), "--dump", str(dump2), "--frames", "0")
-            self.assertEqual(rc, 0)
 
-    def test_levelive_error_and_import_fail(self):
+    def test_levelive_error_import_and_r4present_fail(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            log, dump = build_fixture(root, "native", frames=(0,))
+            log, dump = build_run(root, "native", range(0, 2), (0,))
             log.write_text(log.read_text() + "LEVELIVE error boom\n")
             rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0")
             self.assertEqual(rc, 1)
-            log2, dump2 = build_fixture(root, "native2", frames=(0,))
+
+            log2, dump2 = build_run(root, "native2", range(0, 2), (0,))
             log2.write_text(log2.read_text().replace("import=0", "import=1", 1))
             rc = self.run_cli("--log", str(log2), "--dump", str(dump2), "--frames", "0")
             self.assertEqual(rc, 1)
 
-    def test_prefixed_lines_accepted(self):
+            log3, dump3 = build_run(root, "native3", range(0, 2), (0,))
+            log3.write_text(log3.read_text() + "R4PRESENT something\n")
+            rc = self.run_cli("--log", str(log3), "--dump", str(dump3), "--frames", "0")
+            self.assertEqual(rc, 1)
+
+    def test_sampled_play_missing_from_log_fails(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            log, dump = build_fixture(root, "native", frames=(0,))
-            lines = [
-                f"[13.12.2026 10:00:00.123] [thread] {l}" if l.startswith("LEVELIVE") else l
-                for l in log.read_text().splitlines()
-            ]
-            log.write_text("\n".join(lines) + "\n")
-            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0")
-            self.assertEqual(rc, 0)
+            log, dump = build_run(root, "native", range(0, 3), (0, 2))
+            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0,2,9")
+            self.assertEqual(rc, 1)
 
 
 if __name__ == "__main__":
