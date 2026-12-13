@@ -21,7 +21,7 @@ git show origin/dx12-native-level:docs/DX12_NATIVE_CHECKPOINT.md
 
 Check for local edits and divergence. Preserve unrelated work. Read [CLAUDE.md](../CLAUDE.md), the last [Vulkan checkpoint](VULKAN_NATIVE_CHECKPOINT.md), the [plan](VULKAN_REAL_LEVELS_PLAN.md) and the [checklist](VULKAN_NATIVE_PROGRESS.md). Refresh the actual DX12 state on first start. The snapshot in the planning checkpoint will age.
 
-**Wait for a reviewed DX12 N3** unless the owner explicitly changes the sequence. Find its tested SHA, review result and live geometry evidence. If it is still pending, report the latest verified DX12 milestone and stop. Leave the Vulkan tracker unchanged. Once the dependency is met and the owner starts the work, pin that SHA and record it in N0.1. On later resumes use the pinned revision and latest Vulkan checkpoint.
+**DX12 N3 was accepted** at tested `ad9dcf4b0` and Vulkan N0 passed independent review at `b2e93b6bb`. Keep the accepted dependency pinned. Follow the last checkpoint for the current phase. The [N0 closure](VULKAN_NATIVE_CHECKPOINT.md#n0-phase-accepted) includes the N1.1 source map and restart instructions.
 
 ## What to reuse
 
@@ -34,7 +34,7 @@ The [DX12 agreement](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-s
 | [Route results](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/dx12-native-level/docs/renderer/evidence/2026-12-13-n0-route.json) | Keep the early drifting pairs as negative controls. Use the reviewed repeatability evidence for comparison design. |
 | DX12 N2 and N3 | Identify the tested geometry reader, material IDs, CPU selection and per-view submission records from their checkpoints. Port only the relevant commits and prerequisites. |
 
-N0.1 begins with the identity comparison. Record missing or changed inputs explicitly. Run the imported offline tests and requalify the R4 route on the Vulkan branch before claiming N0. The Vulkan checklist has its own phase numbering, evidence and reviews.
+The [N0 engineering record](renderer/vulkan/N0.md) covers the input comparison, adopted validators, R4 repeats and remaining limits. The Vulkan checklist has its own phase numbering, evidence and reviews.
 
 ## Local setup and limits
 

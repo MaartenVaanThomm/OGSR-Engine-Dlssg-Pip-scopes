@@ -30,9 +30,10 @@ N1 should compare the pinned CPU decoders, hierarchy and material descriptions a
 | GLM 5.3 Flash, Z.ai | CPU-only input audit. Matched content and identified the staged TAA derivation. The integrated PowerShell audit reads the actual profile and loose shaders. |
 | Claude Sonnet 5.5 | CPU-only preview validator, ADS and PiP rejection, movement and pair tests. See `ff70fa48b`. |
 | MAI Code 2, Copilot | CPU-only attachment profiles and calibration tools. See `63de32989`. |
+| Gemini 4 Neon Medium, Antigravity | [Independent N0 review](N0.md#independent-phase-review). Accepted the integrated branch at `b2e93b6bb` with no blocking findings. |
 | Original DX12 contributors | [Per-commit bylines](N0_SOURCES.md). Their prior phase reviews remain specific to the source branch. |
 
-The workers returned staged files. The coordinator verified and integrated them. Phase acceptance requires a fresh Gemini 4 Neon Medium assessment of this branch. Record the reviewed range, findings, fixes, reruns and remaining uncertainty in the phase checkpoint.
+The workers returned staged files. The coordinator verified and integrated them. Each new phase requires a fresh Gemini 4 Neon Medium assessment. Record the reviewed range, findings, fixes, reruns and remaining uncertainty in the phase checkpoint.
 
 ## Troubleshooting and handoff
 

@@ -6,9 +6,9 @@
 
 ![Native Vulkan Cordon delivery and follow-up checks by phase](renderer/vulkan/native-progress.svg)
 
-**Next up · Phase N0** — Obtain independent Gemini 4 Neon Medium review before closing N0.
+**Next up · Phase N1** — After compaction, read packed Cordon assets through the engine filesystem without creating a graphics device.
 
-Four unseen R4 pairs qualified across both profiles and offsets. Two additional pairs failed the crow checks. The limits stayed fixed for their reruns. Vulkan gameplay remains untested.
+Gemini 4 Neon Medium accepted N0. Four R4 pairs qualified across both profiles and offsets. Two more failed on crow movement or missing shadow draws. Vulkan gameplay remains untested.
 
 [Native handoff](VULKAN_NATIVE_HANDOFF.md) · [Checkpoints](VULKAN_NATIVE_CHECKPOINT.md) · [Phase reviews](VULKAN_REAL_LEVELS_PLAN.md#milestones-and-phase-reviews) · [Acceptance criteria](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) · [Research handoff](VULKAN_HANDOFF.md) · [Escape pass inventory](renderer/vulkan/SCENE.md) · [Known gaps](renderer/vulkan/AUDIT.md)
 
@@ -22,7 +22,7 @@ A phase contains four milestones. Checkpoint and push every verified milestone. 
 
 ### N0 · R4 reference
 
-Establish the [Cordon reference](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) on the existing GA installation.
+Established the [Cordon reference](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) on a disposable copy of GA. [Accepted phase review](renderer/vulkan/N0.md#independent-phase-review)
 
 - [x] Pin the save, game content, engine build, shader set, adapter and driver by revision or digest. [Inputs and smoke runs](renderer/vulkan/n0-inputs.json)
 - [x] Define a single-view preview profile and a full delivery profile. Record the required passes and exclusions for each. [Profiles and exclusions](renderer/vulkan/N0.md#profiles)
