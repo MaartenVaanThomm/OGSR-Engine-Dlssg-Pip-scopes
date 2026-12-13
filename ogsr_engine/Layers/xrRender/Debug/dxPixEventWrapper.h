@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../../xrRenderPC_R4/r4_pass_inventory.h"
+
 #ifdef TRACY_ENABLE
 #include "dxPixEvents.h"
 
@@ -10,9 +12,10 @@ class dxPixEventWrapper
     CBackend& cmd_list;
 
     size_t idx{};
+    r4pass::Scope inventory; // opt-in -r4_pass_inventory; inert unless a selected frame is active
 
 public:
-    dxPixEventWrapper(CBackend& cmd_list_in, const char* name, const wchar_t* wname) : cmd_list(cmd_list_in)
+    dxPixEventWrapper(CBackend& cmd_list_in, const char* name, const wchar_t* wname) : cmd_list(cmd_list_in), inventory(cmd_list_in.context_id, name)
     {
         cmd_list.gpu_mark_begin(wname);
 
@@ -38,8 +41,10 @@ public:
 
 #else
 
-#define PIX_EVENT(Name) __noop(RCache, L## #Name)
-#define PIX_EVENT_CTX(C, Name) __noop(C, L## #Name)
+// Release: no GPU marker. The scope only feeds the opt-in -r4_pass_inventory diagnostic
+// (r4_pass_inventory.h); with the switch off it costs one relaxed atomic load.
+#define PIX_EVENT(Name) r4pass::Scope pixEvent##Name(RCache.context_id, #Name)
+#define PIX_EVENT_CTX(C, Name) r4pass::Scope pixEvent##Name((C).context_id, #Name)
 
 #define PIX_FRAME_START()
 #define PIX_FRAME_END()

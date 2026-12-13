@@ -10,6 +10,7 @@
 #include "../xrRenderPC_R4/r4_casters.h"
 #include "../xrRenderPC_R4/r4_snapshot.h"
 #include "../xrRenderPC_R4/r4_twin.h"
+#include "../xrRenderPC_R4/r4_pass_inventory.h"
 #endif
 
 IC void CBackend::set_pass_targets(const ref_rt& _1, const ref_rt& _2, const ref_rt& _3, const ref_rt& _4, const ref_rt& zb)
@@ -416,6 +417,7 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
     // Independent counts reflect calls actually issued, including fallbacks.
     if (shadow) r4casters::submitted(context_id);
     else r4draw::submitted();
+    r4pass::draw(context_id);
 #endif
 
     PGO(Msg("PGO:DIP:%dv/%df", countV, PC));
@@ -472,6 +474,7 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 startV, u32 PC)
         r4casters::submitted(context_id);
         r4casters::nonIndexed(context_id);
     }
+    r4pass::draw(context_id);
 #endif
 
     PGO(Msg("PGO:DIP:%dv/%df", 3 * PC, PC));
@@ -514,6 +517,7 @@ IC void CBackend::Render(const u32 Vcount)
         r4casters::submitted(context_id);
         r4casters::nonIndexed(context_id);
     }
+    r4pass::draw(context_id);
 #endif
 }
 

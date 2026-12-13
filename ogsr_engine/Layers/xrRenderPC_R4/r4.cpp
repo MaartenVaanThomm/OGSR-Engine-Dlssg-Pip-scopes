@@ -6,6 +6,7 @@
 #include "r4_draw_capture.h"
 #include "r4_snapshot.h"
 #include "r4_attachment_dump.h"
+#include "r4_pass_inventory_frame.h"
 #include "r4_twin.h"
 #include "r4_casters.h"
 #include "../xrRender/fbasicvisual.h"
@@ -1036,6 +1037,7 @@ void CRender::OnCameraUpdated(bool from_actor)
 
 void CRender::Begin()
 {
+    r4pass::beginFrame(); // opt-in -r4_pass_inventory; no-op unless the switch and a selected frame match
     for (auto& id : contexts_pool)
     {
         id.cmd_list.OnFrameBegin();
@@ -1147,6 +1149,7 @@ void CRender::End()
             r4dump::noteMainIfUnset(Target->GetRenderWidth(), Target->GetRenderHeight(), Target->GetDisplayWidth(), Target->GetDisplayHeight());
             r4dump::baseRt(CHW::IMM_CTX_ID, "pre_present", "base_color", Target->get_base_rt(), HW.m_dlssgBridge.IsActive());
         }
+        r4pass::endFrame();
 
         r4final::compare();
 
