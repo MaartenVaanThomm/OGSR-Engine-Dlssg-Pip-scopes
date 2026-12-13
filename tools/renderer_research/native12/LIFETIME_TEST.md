@@ -1,92 +1,37 @@
-# LIFETIME_TEST.md — N1 milestone 4 lifetime test
+# Native D3D12 resize and shutdown test
 
-Author: Muse Spark 1.3 (test sub-agent).
+**Author — Muse Spark 1.3**
 
-## What it proves
+**Contributor — Muse Ember 1.1**
 
-`lifetime_test.cpp` proves safe swapchain resize/recreate and full shutdown
-while GPU work is still pending, on a physical GPU with the D3D12 debug
-layer, without 11On12 or any legacy dependency. It reuses the real
-`r5::NativeFrames` ring, `r5::native::Probe` (M2) and `r5::native::Draw`
-(M3 offscreen pipe, next to the Probe) from
-`ogsr_engine/Layers/xrRenderDX10/` and exercises real back buffers with
-plain `PRESENT -> RENDER_TARGET -> PRESENT` transitions (no swapchain
-clear). Every submit — normal and gated — records the real M3 draw on the
-slot's open list (offscreen 4x4 target sampling the Probe's fresh t0 table,
-verified per retired serial with no extra waits).
+**Integration and test results — GPT-6.3 Astra (Codex)**
 
-Each era runs five normal frames (more than the 3-slot ring, each with
-`Present`; `DXGI_STATUS_OCCLUDED` is accepted and reported for the hidden
-window — five presents per era, 15 total), then a gated pending phase: the
-queue is drained first so no slot-reuse wait and no `Present` can occur while
-gated, a test-only CPU-signalled queue `WAIT` gate is armed, and three frames
-touching a swap buffer and the native probe are submitted behind it. At drain
-entry the test asserts all three slot retirement fences are still incomplete
-and rejects `UINT64_MAX` completion. The drain signals after the pending
-work, releases the gate, waits queue-idle with the bounded
-`r5::WaitForValue` (device-removed and timeout fail closed, never unbounded),
-verifies every serial and resource readback, and repeats the idle drain for
-idempotence. No `Present` is issued between the gated drain and
-`ResizeBuffers`: an earlier post-gate `Present` queued swapchain work
-referencing a back buffer after the last fence wait, so `ResizeBuffers`
-final-released that buffer with GPU work still in flight (D3D12 #921,
-exception `87d`). Swap-buffer references are released before each
-`ResizeBuffers` (width and height change twice); dimensions are asserted
-via `GetBuffer` descriptors while the same ring and probe continue with a
-fresh epoch. Final teardown repeats the gated phase with work pending at
-drain entry, then destroys ring, probe and all device children before the
-live-object check.
+The standalone test uses the engine's `NativeFrames`, `Probe` and `Draw` on a direct queue with a three-slot ring and two swap buffers. Each frame transitions the current swap buffer from present to render target and back. The draw uses the separate 4 × 4 offscreen target. The test checks the serial, resource bytes and pixels after the corresponding fence completes.
 
-No queue wait runs without a fail-safe gate release (`GateReleaser` signals
-on unwind). No debug-layer suppressions: the retrieval filter is untouched
-and nothing is cleared or filtered.
+At 320 × 200, 640 × 360 and 480 × 270 the test runs five normal frames, enough to reuse a slot. It drains, blocks the queue on a separate fence and submits three frames behind the gate. The test checks that all three retirement fences are incomplete before starting the drain. The queue receives a signal after the three submissions and the CPU releases the gate. The drain waits for completion and checks all three readbacks of each kind. An immediate second drain must verify zero additional frames. A scope guard releases the gate on early exit.
 
-## Run (owner only, physical GPU)
+The first two rounds resize immediately after drain. A fourth gated batch exercises final shutdown. The test rejects the removed-device fence sentinel and checks the final completed value against the last signal. The debug info queue retains startup messages. The test requires a live-object summary, rejects any remaining device children and checks that releasing the last device reference returns zero.
 
-The test creates its own hidden, never-activated window and must run on a
-physical GPU. Never run it under WARP, never from the game, never as part
-of an engine build. From PowerShell 7 (PS7) at the checkout root:
+## Reproduction
+
+Use PowerShell 7 with the x64 Visual Studio developer environment. Build from the repository root outside the test lock. The test creates a hidden window. Use a physical GPU.
 
 ```powershell
-cl /nologo /W4 /WX /DNOMINMAX /std:c++20 /EHsc `
-  tools\renderer_research\native12\lifetime_test.cpp `
-  /Fo$env:TEMP\r5lifetest\ /Fe$env:TEMP\r5lifetest\lifetime_test.exe `
-  /link d3d12.lib dxgi.lib dxguid.lib d3dcompiler.lib user32.lib
-& "$env:TEMP\r5lifetest\lifetime_test.exe"
+cl /nologo /W4 /WX /DNOMINMAX /std:c++20 /EHsc /Iogsr_engine\Layers\xrRenderDX10 `
+  /Fo"$env:TEMP\lifetime_test.obj" /Fe"$env:TEMP\lifetime_test.exe" `
+  tools\renderer_research\native12\lifetime_test.cpp /link d3d12.lib dxgi.lib dxguid.lib d3dcompiler.lib user32.lib
+if ($LASTEXITCODE) { throw 'Build failed' }
+
+& "$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1" `
+    -Owner "OGSR native / lifetime" -WaitSeconds 600 -Run {
+    if (Get-Process xrEngine,PresentMon*,resource_test,pipeline_test,lifetime_test,renderdoccmd,qrenderdoc,obs64,pixwin,WinPixGpuCapturer,benchmark*,vulkaninfo -ErrorAction SilentlyContinue) {
+        throw 'Renderer busy'
+    }
+    & "$env:TEMP\lifetime_test.exe"
+    if ($LASTEXITCODE) { throw 'GPU test failed' }
+}
 ```
 
-Exit 0 on pass; nonzero on any failed assertion, `HRESULT`, timeout,
-device removal, info-queue warning/error/discard, or live-object fault.
-Stdout is unbuffered (`setvbuf` `_IONBF` in `main`), so progress lines
-survive a crash under a debugger. No T3 GPU mutex is implemented in the C++
-itself; the owner serialises GPU runs externally.
+## Verified results
 
-## Expected output
-
-Compact lines: `ADAPTER` (hardware=1), `DRAW` (PSO cache size 1, 1 hit),
-per-era `SIZE`, `PENDING` (3 incomplete at each drain), `DRAIN`
-(ring/probe/draw verified deltas, repeat stable), `COUNTS` (submitted,
-ring/probe/draw verified, draws, uploads, tables, epochs, presented,
-occluded — `presented` is cumulative 5/10/15 across eras, 15 at shutdown),
-`RESIZE` (dims asserted), `INFO` (errors=0 warnings=0
-discarded=0), `LIVE` (parsed `LIVE_OBJECT_SUMMARY` plus the allowed
-`LIVE_DEVICE` from the info queue; any other `LIVE_*` device child fails
-the run — never a silent pass; the report is requested with
-`D3D12_RLDO_SUMMARY | D3D12_RLDO_DETAIL`, since `DETAIL` alone never emits
-the summary), `SHUTDOWN` (submitted, ring/probe/draw
-verified, draws, last signal vs final completed fence, cumulative
-evidence), `RESULT`. Shutdown asserts measured books only:
-`ring.verified() == submitted == probe.verified() == probe.tables()`,
-`draw.verified() == ring.verified()`, `draw.draws() == submitted`,
-`uploads == 3 * epochs`, final completed fence past the last signal.
-
-## Limits
-
-Compile/link verified with MSVC `/std:c++20 /EHsc /DNOMINMAX /W4 /WX`,
-zero warnings. Not executed here: GPU/device execution is owner-run on a
-physical GPU (all GPU launches left to the owner). Live-child evidence is
-parsed from the info queue: the `LIVE_OBJECT_SUMMARY` must be present
-(nonvacuous) and only `LIVE_DEVICE` may remain; the automated fail-closed
-checks are that parse plus the release checklist (every owned child reset,
-including `c.device.Reset() == 0` — the remaining refcount after the last
-release) and the zero-message info-queue gate. No messages are suppressed.
+[Revision ac576c139](../../../docs/renderer/evidence/2026-12-13-n1-lifetime.json) passed 112 checks on the RTX 3090. All 27 submissions retired, with 15 successful presents, zero occlusions and four groups of three gated frames. The test reports `DXGI_STATUS_OCCLUDED` separately when the hidden window is occluded. The [integration notes](../../../docs/renderer/N1_RESOURCES.md#native-d3d12) cover the first failed resize and the corrected order.
