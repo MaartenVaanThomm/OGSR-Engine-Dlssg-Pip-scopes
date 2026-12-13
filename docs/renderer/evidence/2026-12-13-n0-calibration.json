@@ -1,0 +1,212 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "pairs": [
+    "bc-bd",
+    "be-bf",
+    "bc-be",
+    "bd-bf",
+    "bc-bf",
+    "bd-be",
+    "bg-bh",
+    "bi-bj",
+    "bg-bi",
+    "bh-bj",
+    "bh-bi",
+    "bg-bj",
+    "bk-bl",
+    "bm-bn",
+    "bo-bp",
+    "bq-br"
+  ],
+  "image_peaks": {
+    "pip/gbuffer/position": {
+      "color": {
+        "max_abs": 2311.0,
+        "mae": 0.0006521506985235545,
+        "p99": 0,
+        "changed_pixel_ratio": 6.781684027777777e-06
+      }
+    },
+    "pip/gbuffer/color": {
+      "color": {
+        "max_abs": 0.5019607843137255,
+        "mae": 2.5610830269607846e-07,
+        "p99": 0,
+        "changed_pixel_ratio": 6.510416666666667e-06
+      }
+    },
+    "pip/gbuffer/depth": {
+      "depth": {
+        "max_abs": 2.092123156316461e-05,
+        "mae": 1.7058079423326293e-11,
+        "p99": 0,
+        "changed_pixel_ratio": 6.781684027777777e-06
+      },
+      "stencil": {
+        "max_abs": 0,
+        "mae": 0,
+        "p99": 0,
+        "changed_pixel_ratio": 0
+      }
+    },
+    "pip/pip_out/scope_color": {
+      "color": {
+        "max_abs": 0.18353271484375,
+        "mae": 2.6102907011388905e-07,
+        "p99": 0,
+        "changed_pixel_ratio": 0.0009136284722222223
+      }
+    },
+    "main/gbuffer/position": {
+      "color": {
+        "max_abs": 2316.0,
+        "mae": 0.0008862281166430977,
+        "p99": 0,
+        "changed_pixel_ratio": 3.7977430555555556e-05
+      }
+    },
+    "main/gbuffer/color": {
+      "color": {
+        "max_abs": 0.43529411764705883,
+        "mae": 2.505233864379085e-07,
+        "p99": 0,
+        "changed_pixel_ratio": 2.902560763888889e-05
+      }
+    },
+    "main/gbuffer/depth": {
+      "depth": {
+        "max_abs": 0.00019890071147088406,
+        "mae": 6.438414432576805e-11,
+        "p99": 0,
+        "changed_pixel_ratio": 3.90625e-05
+      },
+      "stencil": {
+        "max_abs": 0,
+        "mae": 0,
+        "p99": 0,
+        "changed_pixel_ratio": 0
+      }
+    },
+    "main/gbuffer/velocity": {
+      "color": {
+        "max_abs": 0.00012409687042236328,
+        "mae": 1.2144381697807046e-09,
+        "p99": 0,
+        "changed_pixel_ratio": 3.960503472222222e-05
+      }
+    },
+    "main/pre_aa/scene_color": {
+      "color": {
+        "max_abs": 1.0350565314292908,
+        "mae": 2.229296498828464e-07,
+        "p99": 0,
+        "changed_pixel_ratio": 0.0010419379340277778
+      }
+    },
+    "main/pre_aa/taa_history_in": {
+      "color": {
+        "max_abs": 0.16650390625,
+        "mae": 2.8379591337094705e-07,
+        "p99": 0,
+        "changed_pixel_ratio": 0.0023733181423611113
+      }
+    },
+    "main/pre_aa/velocity": {
+      "color": {
+        "max_abs": 0.00012409687042236328,
+        "mae": 1.2144381697807046e-09,
+        "p99": 0,
+        "changed_pixel_ratio": 3.960503472222222e-05
+      }
+    },
+    "main/pre_aa/depth": {
+      "depth": {
+        "max_abs": 0.00019890071147088406,
+        "mae": 6.438414432576805e-11,
+        "p99": 0,
+        "changed_pixel_ratio": 3.90625e-05
+      },
+      "stencil": {
+        "max_abs": 0,
+        "mae": 0,
+        "p99": 0,
+        "changed_pixel_ratio": 0
+      }
+    },
+    "main/post_aa/aa_output": {
+      "color": {
+        "max_abs": 0.086669921875,
+        "mae": 2.0039448928501871e-07,
+        "p99": 0,
+        "changed_pixel_ratio": 0.0022639973958333334
+      }
+    },
+    "main/post_aa/taa_history_out": {
+      "color": {
+        "max_abs": 0.086669921875,
+        "mae": 2.0039448928501871e-07,
+        "p99": 0,
+        "changed_pixel_ratio": 0.0022639973958333334
+      }
+    },
+    "main/post_aa_display/display_color": {
+      "color": {
+        "max_abs": 0.1331787109375,
+        "mae": 3.993485976631443e-07,
+        "p99": 0,
+        "changed_pixel_ratio": 0.00474365234375
+      }
+    },
+    "main/post_combine2/display_color": {
+      "color": {
+        "max_abs": 0.0899658203125,
+        "mae": 5.191214020467466e-07,
+        "p99": 0,
+        "changed_pixel_ratio": 0.007879231770833333
+      }
+    },
+    "main/post_pp/base_color": {
+      "color": {
+        "max_abs": 0.09019607843137256,
+        "mae": 5.183334184368191e-07,
+        "p99": 0,
+        "changed_pixel_ratio": 0.0004275173611111111
+      }
+    },
+    "main/pre_present/base_color": {
+      "color": {
+        "max_abs": 0.09019607843137256,
+        "mae": 5.050359987745097e-07,
+        "p99": 0,
+        "changed_pixel_ratio": 0.0004142252604166667
+      }
+    }
+  },
+  "matrix_peaks": {
+    "7782": {
+      "translation_m": 0,
+      "basis_abs": 6.45035441668851e-20,
+      "lod_abs": 0
+    },
+    "7764": {
+      "translation_m": 1.5078914929239175e-06,
+      "basis_abs": 9.655952453613281e-06,
+      "lod_abs": 0
+    },
+    "8455": {
+      "translation_m": 0.010245299701012183,
+      "basis_abs": 0.002083301544189453,
+      "lod_abs": 0.00014835596084594727
+    },
+    "8430": {
+      "translation_m": 0.00014100196516629197,
+      "basis_abs": 0.000356525182723999,
+      "lod_abs": 8.493661880493164e-07
+    }
+  },
+  "sorted_peaks": {
+    "max_abs_key": 0.060799999999744614,
+    "max_abs_translation_m": 0.0010000000000047748,
+    "max_differing": 1
+  }
+}

@@ -1,0 +1,189 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "first_calibration": [
+    "bc-bd",
+    "be-bf",
+    "bc-be",
+    "bd-bf",
+    "bc-bf",
+    "bd-be",
+    "bg-bh",
+    "bi-bj",
+    "bg-bi",
+    "bh-bj",
+    "bh-bi",
+    "bg-bj"
+  ],
+  "rejected_holdout": {
+    "bk-bl": {
+      "failures": [
+        {
+          "code": "tolerance_exceeded",
+          "side": null,
+          "target": "f251/pip/gbuffer/depth",
+          "detail": "depth.max_abs 1.0132790215777732e-06 > caller bound 9.5367431640625e-07"
+        },
+        {
+          "code": "tolerance_exceeded",
+          "side": null,
+          "target": "f800/main/gbuffer/position",
+          "detail": "color.changed_pixel_ratio 3.7977430555555556e-05 > caller bound 1.52587890625e-05"
+        },
+        {
+          "code": "tolerance_exceeded",
+          "side": null,
+          "target": "f800/main/gbuffer/color",
+          "detail": "color.changed_pixel_ratio 2.902560763888889e-05 > caller bound 1.52587890625e-05"
+        },
+        {
+          "code": "tolerance_exceeded",
+          "side": null,
+          "target": "f800/main/gbuffer/depth",
+          "detail": "depth.changed_pixel_ratio 3.90625e-05 > caller bound 1.52587890625e-05"
+        },
+        {
+          "code": "tolerance_exceeded",
+          "side": null,
+          "target": "f800/main/pre_aa/depth",
+          "detail": "depth.changed_pixel_ratio 3.90625e-05 > caller bound 1.52587890625e-05"
+        }
+      ],
+      "matrix": []
+    },
+    "bm-bn": {
+      "failures": [
+        {
+          "code": "tolerance_exceeded",
+          "side": null,
+          "target": "f251/pip/gbuffer/depth",
+          "detail": "depth.max_abs 1.0132790215777732e-06 > caller bound 9.5367431640625e-07"
+        }
+      ],
+      "matrix": [
+        {
+          "object": 8430,
+          "count": 6,
+          "maxima": {
+            "translation_m": 0.00014100196516629197,
+            "basis_abs": 0.000356525182723999,
+            "lod_abs": 8.493661880493164e-07
+          }
+        },
+        {
+          "object": 8455,
+          "count": 6,
+          "maxima": {
+            "translation_m": 0.0017589115723537828,
+            "basis_abs": 0.002083301544189453,
+            "lod_abs": 1.2874603271484375e-05
+          }
+        }
+      ]
+    }
+  },
+  "sha256": {
+    "images": "b2b3772b51954923c5b5025d2ae64b03ec61e9413574e080e12cdbb51d81fee0",
+    "matrix": "8e0853d07fe63fada526d8dadd91eea054b6f4146a6d52ebc243c90de895f26b",
+    "sorted": "e6bfef5e5decc45ec0c3da2e46dcc4e8a807da1d2e64399e92fbefba74b92735",
+    "calibration": "cb3bd81064b187b92ee3c5ce1c68d66c31d937c7820e4017e7c59fc9bb1437f2"
+  },
+  "second_calibration": [
+    "bc-bd",
+    "be-bf",
+    "bc-be",
+    "bd-bf",
+    "bc-bf",
+    "bd-be",
+    "bg-bh",
+    "bi-bj",
+    "bg-bi",
+    "bh-bj",
+    "bh-bi",
+    "bg-bj",
+    "bk-bl",
+    "bm-bn"
+  ],
+  "second_holdout": {
+    "bo-bp": {
+      "status": "gate_passed",
+      "failures": [],
+      "matrix": []
+    },
+    "bq-br": {
+      "status": "gate_failed",
+      "failures": [
+        {
+          "code": "tolerance_exceeded",
+          "side": null,
+          "target": "f251/pip/gbuffer/position",
+          "detail": "color.max_abs 2311.0 > caller bound 512.0"
+        },
+        {
+          "code": "tolerance_exceeded",
+          "side": null,
+          "target": "f251/pip/gbuffer/position",
+          "detail": "color.mae 0.0006521506985235545 > caller bound 0.0001220703125"
+        },
+        {
+          "code": "tolerance_exceeded",
+          "side": null,
+          "target": "f251/pip/gbuffer/color",
+          "detail": "color.max_abs 0.5019607843137255 > caller bound 0.5"
+        },
+        {
+          "code": "tolerance_exceeded",
+          "side": null,
+          "target": "f251/pip/gbuffer/color",
+          "detail": "color.mae 2.5610830269607846e-07 > caller bound 1.1920928955078125e-07"
+        },
+        {
+          "code": "tolerance_exceeded",
+          "side": null,
+          "target": "f251/pip/gbuffer/depth",
+          "detail": "depth.max_abs 2.092123156316461e-05 > caller bound 3.814697265625e-06"
+        },
+        {
+          "code": "tolerance_exceeded",
+          "side": null,
+          "target": "f251/pip/gbuffer/depth",
+          "detail": "depth.mae 1.7058079423326293e-11 > caller bound 3.637978807091713e-12"
+        },
+        {
+          "code": "tolerance_exceeded",
+          "side": null,
+          "target": "f250/pip/pip_out/scope_color",
+          "detail": "color.changed_pixel_ratio 0.0009136284722222223 > caller bound 1.52587890625e-05"
+        },
+        {
+          "code": "tolerance_exceeded",
+          "side": null,
+          "target": "f251/pip/pip_out/scope_color",
+          "detail": "color.mae 2.6102907011388905e-07 > caller bound 2.384185791015625e-07"
+        },
+        {
+          "code": "tolerance_exceeded",
+          "side": null,
+          "target": "f251/pip/pip_out/scope_color",
+          "detail": "color.changed_pixel_ratio 0.0009130859375 > caller bound 1.52587890625e-05"
+        }
+      ],
+      "matrix": [
+        {
+          "object": 8455,
+          "count": 1,
+          "maxima": {
+            "translation_m": 0.010245299701012183,
+            "basis_abs": 0.001953423023223877,
+            "lod_abs": 0.00014835596084594727
+          }
+        }
+      ]
+    }
+  },
+  "second_sha256": {
+    "images": "b0d462e968455daebc8d4422ebfece29838e9256487fd8ffac7a35475310d109",
+    "matrix": "b8a6fd8a3243ace0bc015b94f05d87c9be4baf0da5a93c26638a0bdca3501526",
+    "sorted": "e6bfef5e5decc45ec0c3da2e46dcc4e8a807da1d2e64399e92fbefba74b92735",
+    "calibration": "0941b8524be73af6fc4806c562582c4e69d3015543fd6f1bd3dce446499f765f"
+  }
+}

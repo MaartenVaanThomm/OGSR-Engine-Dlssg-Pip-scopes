@@ -5,7 +5,7 @@
 
 [Reference inputs](evidence/2026-12-13-n0-inputs.json) · [Route](evidence/2026-12-13-n0-route.json) · [Delivery checklist](../DX12_NATIVE_PROGRESS.md)
 
-**Status · N0 in progress.** The [failed controls](evidence/2026-12-13-n0-rejected.json) identify known disagreements. No paired run qualifies for comparison with a new renderer yet. Frame numbers refer to the replay after the flash unless marked otherwise.
+**R4 repeatability verified for one profile.** See the [accepted control and reproduction commands](#repeatability-at-b8377d682) and [holdout evidence](evidence/2026-12-13-n0-repeat.json). Retain the [failed controls](evidence/2026-12-13-n0-rejected.json) as negative tests. Frame numbers refer to the replay after the flash unless marked otherwise.
 
 ## Coverage and exclusions
 
@@ -154,3 +154,55 @@ The AY/AZ swap coincided with 1,221, 1,204 and 1,253 changed main G-buffer colou
 Object 8455 has multiple models under the same owner ID. The root transform was identical. The largest displacement was on an attached visual in the PiP opaque list, with a much smaller displacement in the other view. The [per-object checker](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/dx12-native-level/tools/renderer_research/dynamic_inventory) rejected all six affected entries when tested with allowances for the other two IDs only. Every unlisted owner must retain the exact matrix words and continuous LOD bits.
 
 A separate `c8db5252f` control used only `-immersion_sim` with Cordon, without the reference or renderer diagnostics. The clock started at 9,109 ms and advanced 2,211 fixed ticks including settle and flash. All 1,911 route rows passed the single-run validator. The engine reported 2,269 TAA passes, zero other AA passes and exit 0. The private log SHA-256 was `2ba4663ea1e325cc3fa2468c0c588edff7a4ed64c759b5bbe9d8a998e222988b`. This checks the independent clock mode only.
+
+## Repeatability at b8377d682
+
+The [reference change](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/b8377d682) breaks equal static pass screen-area ties by the order in which traversal created the groups within that context. The default path keeps its original sort. The tie explanation comes from source inspection. The earlier capture did not log the two area values. The observed result is that every tested pair now agrees on all 7,376 tree batch identities, instance payload digests and per-context ordinals. The AY/AZ control still fails.
+
+### How the limits were chosen
+
+Four launches at offset 200 and four at 201 gave six pairings at each offset. The [first proposed gate](evidence/2026-12-13-n0-first-gate.json) failed on fresh runs BK/BL and BM/BN. Both produced a 17-code PiP D24 difference at 251. BK/BL changed 144 main depth pixels at 800. Unprojection put 126 of those near the outdoor NPC around (−166.72, −19.03, −147.65) and 18 near (−189.70, −19.21, −146.20). BM/BN also exposed moving attachments on owners 8430 and 8455. The failed pairs became calibration data. They earn no independent validation credit.
+
+The second proposal passed BO/BP. BQ/BR failed in the PiP view. The transform of the visual at draw ordinal 28 on owner 8455 repeated the two BA/BB states in reverse order. Its displacement reached 10.2453 mm at 251 while the owner root stayed fixed. That pair also produced nine image metric failures, including a change in 25 PiP depth pixels and a larger scope-colour difference. Both pairs were moved into calibration. The [failed-gate record](evidence/2026-12-13-n0-first-gate.json) retains the prior bound-file hashes and failures.
+
+The [final calibration](evidence/2026-12-13-n0-calibration.json) includes 16 pairings from 16 launches. All camera and actor comparisons use the [zero-drift route profile](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/dx12-native-level/tools/renderer_research/route/profiles/cordon-zero.json). Require exact route bytes, object and geometry identity, selected windows, fallback counts, per-list order, recorded pass order per context, layouts, TAA phase and reset state. Keep missing material information explicitly unknown. No sample alignment, reordering or pixel mask is allowed.
+
+- **[Images](evidence/2026-12-13-n0-images.json).** For each view, stage, role and numeric group take the largest measured maximum absolute error, mean absolute error, 99th percentile and changed-pixel ratio across frames and pairs, independently. Leave zero exact. For each positive peak round twice that peak up to a power of two, capped at 1 for UNORM maxima. This gives a reproducible allowance for sparse changes at moving edges. The PiP G-buffer colour maximum reaches the UNORM range limit, so its tighter mean and changed-pixel checks matter. All four limits apply together, with zero change threshold. Large position maxima include the packed hemisphere and material field interpreted as a half float. They cannot be interpreted as metres. Depth is checked independently. Stencil and every 99th percentile remain exact. The final surface permits at most 3,600 changed pixels out of 3,686,400, mean absolute error at most 0.000001908 and maximum error at most 0.25 in normalized units. Calibration peaked at 1,527 changed pixels and 23 codes on that surface.
+- **[Transforms](evidence/2026-12-13-n0-matrix.json).** Only the four measured owner IDs receive exceptions. For each metric use 1.25 times that owner's measured maximum, rounded to five significant digits. This leaves a small margin around the observed range without applying one object's displacement to the entire scene. Only owner 8455 permits up to 12.807 mm. This exception applies to every visual belonging to that owner, including its root. The other three owners allow at most 0.177 mm. Unlisted matrices and LODs are bit-exact. Check the exact affine column, model digest, selected ranges, identity and order even for those four owners.
+- **[Sorted items](evidence/2026-12-13-n0-sorted.json).** Use the image rounding rule for the continuous sort key and maximum per-axis translation, which is printed to three decimal places. Limit changed items to twice the observed count. Require exact rank, identifiers, item draw counts and complete coverage of the sorted scopes. Independently reconcile the instanced tree count with the two-stream 32/80-byte layouts.
+- **Negative controls.** The revised image gate rejected the earlier AO/AP indoor lighting disagreement with 31 failed metric checks across the sample, including pre-present mean and 99th-percentile failures at 1,775. AY/AZ still fails ordering. The controls above also cover invalid sectors, truncated data and unauthorised owner drift.
+
+### Independent holdouts
+
+The [holdout record](evidence/2026-12-13-n0-repeat.json) covers four fresh launches after the final freeze. All 20 launches matched the entire route file and the recording digests. Both holdout pairs passed the complete numeric gate with zero warnings and two documented PiP velocity absences. Of 78 applicable images per pair, 57 were byte-identical in BS/BT and 42 in BU/BV. The largest numbers of changed pixels before present were 1,159 and 1,018 at frame 800. The maximum main depth counts were zero and 19. The maximum PiP depth counts were 17 and zero. The indoor frame matched in both pairs. History continuity and both previous-matrix slots matched the checks above. The ordinary smoke with the same executable passed the 256-sample legacy check without reference switches. No native renderer has been compared.
+
+These limits apply to the pinned Cordon profile and the five specified frames only. Refuse an out-of-envelope R4 control before assessing another renderer. Any new calibration needs fresh holdouts and a separate record of its failures. The adjusted clocks, seeds, tie-breaks and synchronous readbacks make this build unsuitable for performance measurement.
+
+### Reproduction
+
+Use the native checkout. Stage the [pinned inputs](evidence/2026-12-13-n0-inputs.json), visual prefetch file and [replay](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/dx12-native-level/tools/renderer_research/route/fixtures/cordon.imr) in a disposable GA installation. Use the [fixed-clock arguments](evidence/2026-12-13-n0-reference-clock.json) with the full capture options. Use a fresh private output directory on each launch. Each invocation needs its own [T3 lease](../DX12_NATIVE_PLAN.md#t3-test-mutex), including exit and restoration. Offset 200 captures play frame 250. Repeat with offset 201 for play frame 251. Keep simulation, audio, particles and weather enabled. Expect 1,911 route rows and 2,269 main TAA passes. Reject log errors, query timeouts, an unexpected active renderer, upscaler, clock, profile, route digest or frame count, and any unaccounted diagnostic loss.
+
+Run the following offline from the native root using Python 3.11 with NumPy. Set `$left` and `$right` to the two logs, `$routeA` and `$routeB` to their route CSVs, and `$dumpA` and `$dumpB` to their raw directories. Use a single offset per pair. Require exit zero for every check.
+
+```powershell
+$base = 'tools/renderer_research'
+$ev = 'docs/renderer/evidence/2026-12-13-n0'
+$frames = '80,250,251,800,1775'
+$PSNativeCommandUseErrorActionPreference = $true
+$ErrorActionPreference = 'Stop'
+python -B "$base/route/route_validator.py" $routeA $routeB --profile "$base/route/profiles/cordon.json" --portal "$base/route/portals/l01_escape_portal39.json" --tolerances "$base/route/profiles/cordon-zero.json"
+foreach ($tool in 'issue','snapshot') {
+    $options = @()
+    if ($tool -eq 'issue') { $options = @('--mode','ordered') }
+    $a = python -B "$base/overlap/$tool.py" $left @options
+    $b = python -B "$base/overlap/$tool.py" $right @options
+    if (($a -join "`n") -cne ($b -join "`n")) { throw $tool }
+}
+python -B "$base/level_inventory/level_inventory.py" $left --pair $right
+python -B "$base/pass_inventory/pass_inventory.py" $left $right --frames $frames
+python -B "$base/batch_inventory/batch_inventory.py" $left $right --frames $frames --sorted-tolerances "$ev-sorted.json"
+python -B "$base/dynamic_inventory/dynamic_inventory.py" $left $right --require-matrices --object-tolerances "$ev-matrix.json"
+python -B "$base/attachments/attachment_compare.py" --a $dumpA --b $dumpB --expect "$base/attachments/cordon.json" --require-full-gate --require-same-phase --tolerances "$ev-images.json"
+```
+
+Check within each launch that every TAA output equals its saved history and that the history exported at 250 is exactly the input at 251. Compare the old matrices at 251 against the main matrices at 250 as described above. Keep the two current projections distinct. The image tool checks FNV-1a by default. For the recorded runs a separate compiled reader verified every unpadded length and FNV-1a before accepting results, so the numerical pass could skip the slower Python checksum loop. Raw SHA-256 values remain in the private reports.

@@ -4,6 +4,14 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N0 milestone 3 of 4
+
+**Delivery 3/36, follow-up 0/8.** [R4 build b8377d682](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/b8377d682) passed [two independent holdout pairs](renderer/evidence/2026-12-13-n0-repeat.json) after calibration on 16 launches. Keep the approved clean R4 build as the smoke baseline. Only the diagnostic path supplies fixed-clock controls.
+
+- **Verification.** Use the [reproduction commands](renderer/N0_CORDON.md#reproduction) and the frozen [image](renderer/evidence/2026-12-13-n0-images.json), [owner](renderer/evidence/2026-12-13-n0-matrix.json) and [sorted-item](renderer/evidence/2026-12-13-n0-sorted.json) limits. BS/BT captured the ordered lists at 250 and BU/BV at 251. Each pair passed 78 image comparisons at five frames, exact route and recording order, level geometry, tree instances, sorted items and object checks. The ordinary R4 smoke passed 256 samples over 400 counted frames with diagnostics off. All 150 CPU tests and 234 tests in the six validation suites passed. Every game launch had a separate T3 lease.
+- **Limits.** [Earlier holds](renderer/evidence/2026-12-13-n0-first-gate.json) exposed motion and scope differences. Exceptions are numerical only. Four owners have nonzero bounds. Gameplay and performance require separate testing. The [R4 debug baseline](renderer/evidence/2026-12-13-n0-debug.json) has existing warnings. The owner disabled overlays but the two hook DLLs remain resident. PiP has no TAA or motion buffer here. The old projection in both scopes is the previous main projection.
+- **Next.** Publish the per-view pass inventory, fallback accounting and scope limits. Then request Neon Medium review before closing N0. Native implementation and Vulkan remain outside this checkpoint.
+
 ## 13 December 2026 · N0 milestone 2 of 4
 
 **Delivery 2/36, follow-up 0/8.** The [route evidence](renderer/evidence/2026-12-13-n0-route.json) records four completed R4 runs of the [same replay](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/dx12-native-level/tools/renderer_research/route/fixtures/cordon.imr). Use [6018b0b42](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/6018b0b42) for the diagnostic engine. Keep the clean [milestone 1 reference](renderer/evidence/2026-12-13-n0-inputs.json) separate.
