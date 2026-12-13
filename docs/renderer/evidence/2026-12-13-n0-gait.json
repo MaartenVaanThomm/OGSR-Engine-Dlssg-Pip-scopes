@@ -1,0 +1,97 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "inputs": "2026-12-13-n0-order-controls.json",
+  "extra": "-r4_hemi_trace",
+  "before": {
+    "runs": [
+      "ao",
+      "ap"
+    ],
+    "revision": "3c304c7d1",
+    "exe_sha256": "4d4732f6d8105fbe3c6f218b3d8ed4e362116890411f5057ce5ffedd019f7e2b",
+    "log_sha256": [
+      "da252527490f1a9f8708b70c632f6e640e1588635db7f09b4a39af554bf7274c",
+      "a9d1989246437050fc3bceee5584a3b6903afcab33e7fd9c901c63fc141b6ac0"
+    ],
+    "gait": [
+      [
+        "dev=957 id=0 phase=0",
+        "dev=1837 id=0 phase=0"
+      ],
+      [
+        "dev=957 id=0 phase=0",
+        "dev=1837 id=0 phase=0.5"
+      ]
+    ],
+    "lighting_updates_per_run": 2269,
+    "different": {
+      "pos": {
+        "count": 403,
+        "first_dev": 1838,
+        "last_dev": 2240
+      },
+      "r": {
+        "count": 402,
+        "first_dev": 1838,
+        "last_dev": 2240
+      },
+      "mask": {
+        "count": 36,
+        "first_dev": 1871,
+        "last_dev": 2105
+      },
+      "hemi": {
+        "count": 36,
+        "first_dev": 1871,
+        "last_dev": 2105
+      },
+      "hsmooth": {
+        "count": 344,
+        "first_dev": 1871,
+        "last_dev": 2295
+      },
+      "cube": {
+        "count": 427,
+        "first_dev": 1871,
+        "last_dev": 2297
+      }
+    },
+    "indoor_image_matches": {
+      "gbuffer_position": false,
+      "gbuffer_depth": true,
+      "pre_present_base_color": false
+    }
+  },
+  "after": {
+    "runs": [
+      "aq",
+      "ar"
+    ],
+    "revision": "82b0dc62b",
+    "exe_sha256": "9ea0dde9d0a9e3a92271c33074089800cdd670e879a79f31f3940473422459c8",
+    "log_sha256": [
+      "782d24884f4df173fd8cc45a11d22339ba4e6e980228d2bb8c54036b117d6f3d",
+      "7391ba7b79ecfde29ed7cdc1b169e95994537473dc56869e7c185cd4b0007b38"
+    ],
+    "gait": [
+      [
+        "dev=957 id=0 phase=0.5",
+        "dev=1837 id=0 phase=0.5"
+      ],
+      [
+        "dev=957 id=0 phase=0.5",
+        "dev=1837 id=0 phase=0.5"
+      ]
+    ],
+    "lighting_updates_per_run": 2269,
+    "different": {},
+    "indoor_image_matches": {
+      "gbuffer_position": true,
+      "gbuffer_depth": true,
+      "pre_present_base_color": true
+    }
+  },
+  "semantics": "HEMIINV position, radius and lighting values use four decimal places. Masks and gait choices are exact. Image matches compare raw SHA-256 at play 1775. Both pairs ran with sound enabled.",
+  "changed_hemi_only_pixels_at_1775_before": 459272,
+  "image_acceptance": false
+}
