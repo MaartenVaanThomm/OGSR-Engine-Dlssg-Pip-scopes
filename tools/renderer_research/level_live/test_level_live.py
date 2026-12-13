@@ -1154,11 +1154,11 @@ class LevelLiveTests(unittest.TestCase):
 
     def build_surface_pair(self, root: Path, shaders: int = 4, textures: int = 8,
                            with_issue_lod: bool = True,
-                           bad_material: int | None = None):
+                           bad_material: int | None = None,
+                           sampled: tuple[int, ...] = (1, 3)):
         """Surface pair: LEVELTEX cycle + ordered LEVELMAT binds around the view
         rows, surface pixel semantics in samples, optional issue/lod rows."""
         plays = range(0, 5)
-        sampled = (1, 3)
         pip_plays = frozenset({1})
         paths = {}
         for name, with_present in (("native", True), ("control", False)):
@@ -1474,11 +1474,12 @@ class LevelLiveTests(unittest.TestCase):
                 f"{level_live.trees_digest(data)} {zero}")
 
     def build_foliage_pair(self, root: Path, batches_per_main: int = 2,
-                           with_trees: bool = True):
+                           with_trees: bool = True,
+                           sampled: tuple[int, ...] = (1, 3)):
         """Surface pair plus one ordered LEVELTREE row per view in both logs,
         LEVELTREEISSUE rows in the control, and <view>.trees receipts in the
         sampled views of both dump roots."""
-        log, dump, olog, odump = self.build_surface_pair(root)
+        log, dump, olog, odump = self.build_surface_pair(root, sampled=sampled)
         for name, lg, dm, issue in (("native", log, dump, False),
                                     ("control", olog, odump, True)):
             lines = lg.read_text(encoding="utf-8").splitlines()
@@ -1491,7 +1492,7 @@ class LevelLiveTests(unittest.TestCase):
                 if issue:
                     extra.append(self.tree_line(dev, view, data, len(batches),
                                                 tag="LEVELTREEISSUE"))
-                if with_trees and dev - 100 in (1, 3):
+                if with_trees and dev - 100 in sampled:
                     (dm / f"f{dev - 100}" / f"{view}.trees").write_bytes(data)
             lg.write_text("\n".join(lines + extra) + "\n", encoding="utf-8")
         return log, dump, olog, odump
@@ -1821,17 +1822,18 @@ class LevelLiveTests(unittest.TestCase):
 
     def build_atmosphere_pair(self, root: Path, sky_shift: int = 0,
                               bad_bg_alpha: bool = False,
-                              fg_at_grid: bool = False, with_skies: bool = True):
+                              fg_at_grid: bool = False, with_skies: bool = True,
+                              sampled: tuple[int, ...] = (1, 3)):
         """Foliage pair whose sampled views are rewritten with a sky
         background matching the oracle, plus one ordered LEVELSKY row per
         view row in each log."""
-        log, dump, olog, odump = self.build_foliage_pair(root)
+        log, dump, olog, odump = self.build_foliage_pair(root, sampled=sampled)
         for lg, dm in ((log, dump), (olog, odump)):
             if with_skies:
                 self.append_skies(lg)
             for dev, view, _, _ in view_rows_from_log(lg):
                 play = dev - 100
-                if play not in (1, 3):
+                if play not in sampled:
                     continue
                 draws = (self.surface_draws(2 + (play % 2)) if view == "main"
                     else self.surface_draws(1))
@@ -2022,25 +2024,43 @@ class LevelLiveTests(unittest.TestCase):
     # ---- N6 M1: --rigid mode ----
 
     def rigid_rows_for(self, play: int, view: str, gen: int = 7,
-                       stale_history: bool = False) -> list[list[int]]:
+                       stale_history: bool = False,
+                       history_plays: tuple[int, ...] = (2,),
+                       drop_history: bool = False,
+                       extra_main: int = 0,
+                       new_key_history: bool = False) -> list[list[int]]:
         """Synthetic 46-word .rigid rows: dense ordinals, valid B fields,
-        affine identity matrices. Main views at sampled play 3 carry
-        history=1 with previous equal to play 1's world (adjacent proof) and
-        a moved world (moving history); stale_history breaks the proof by
-        making previous equal the moved world instead."""
-        n = 2 if view == "main" else 1
+        affine identity matrices. Main views at the sampled history plays
+        (default play 2, adjacent to sampled play 1) carry history=1 with
+        previous equal to play 1's world (adjacent proof) and a moved world
+        (moving history); stale_history breaks the proof by making previous
+        equal the moved world instead; drop_history keeps history=0 on the
+        persistent keys; new_key_history adds a fresh key with history=1."""
+        n = (2 if view == "main" else 1) + (extra_main if view == "main" else 0)
         rows = []
         for i in range(n):
             world = np.eye(4, dtype=np.float32)
             prev = np.eye(4, dtype=np.float32)
             history = 0
-            if play == 3 and view == "main":
+            if play in history_plays and view == "main" and not drop_history:
                 history = 1
                 world[3, 0] = 1.0  # moved since play 1 (index 12, affine-safe)
                 if stale_history:
                     prev = world.copy()  # not play 1's world: no proof
             words = [i, 10 + i, 100 + i, 0xABCD + i, 0x1234, 0, 0,
                      0xF00D + i, 0, 0, 6, 8, history, gen]
+            words += [struct.unpack("<I", struct.pack("<f", float(x)))[0]
+                      for x in world.ravel()]
+            words += [struct.unpack("<I", struct.pack("<f", float(x)))[0]
+                      for x in prev.ravel()]
+            rows.append(words)
+        if new_key_history and play in history_plays and view == "main":
+            # Brand-new key absent from the previous adjacent sampled frame.
+            world = np.eye(4, dtype=np.float32)
+            world[3, 0] = 2.0
+            prev = np.eye(4, dtype=np.float32)
+            words = [n, 10 + n, 100 + n, 0xABCD + n, 0x1234, 0, 0,
+                     0xF00D + n, 0, 0, 6, 8, 1, gen]
             words += [struct.unpack("<I", struct.pack("<f", float(x)))[0]
                       for x in world.ravel()]
             words += [struct.unpack("<I", struct.pack("<f", float(x)))[0]
@@ -2099,26 +2119,30 @@ class LevelLiveTests(unittest.TestCase):
         (d / f"{view}.depth.raw").write_bytes(depth_arr.tobytes())
 
     def build_rigid_pair(self, root: Path, stale_history: bool = False,
-                         no_rigid_pixels: bool = False):
+                         no_rigid_pixels: bool = False,
+                         sampled: tuple[int, ...] = (1, 2),
+                         **row_kwargs):
         """Atmosphere pair plus ordered LEVELRIGID/LEVELRIGIDKEY rows per view
         in both logs, LEVELRIGIDISSUE rows in the control, <view>.rigid
         receipts in the sampled views of both dumps, and one high-bit rigid
-        pixel per sampled view."""
-        log, dump, olog, odump = self.build_atmosphere_pair(root)
+        pixel per sampled view. Sampled plays are adjacent (1, 2) so the
+        history proof runs on consecutive device frames."""
+        log, dump, olog, odump = self.build_atmosphere_pair(root, sampled=sampled)
         for lg, dm, issue in ((log, dump, False), (olog, odump, True)):
             lines = lg.read_text(encoding="utf-8").splitlines()
             extra = []
             for dev, view, _, _ in view_rows_from_log(lg):
                 play = dev - 100
-                rows = self.rigid_rows_for(play, view, stale_history=stale_history)
+                rows = self.rigid_rows_for(play, view, stale_history=stale_history,
+                                           **row_kwargs)
                 extra.extend(self.rigid_log_lines(dev, view, rows, issue))
-                if play in (1, 3):
+                if play in sampled:
                     (dm / f"f{play}" / f"{view}.rigid").write_bytes(self.rigid_bytes(rows))
             lg.write_text("\n".join(lines + extra) + "\n", encoding="utf-8")
         for dm in (dump, odump):
             for dev, view, _, _ in view_rows_from_log(log):
                 play = dev - 100
-                if play not in (1, 3):
+                if play not in sampled:
                     continue
                 draws = (self.surface_draws(2 + (play % 2)) if view == "main"
                          else self.surface_draws(1))
@@ -2127,11 +2151,11 @@ class LevelLiveTests(unittest.TestCase):
                                         no_rigid=no_rigid_pixels)
         return log, dump, olog, odump
 
-    def run_rigid(self, root, log, dump, olog, odump, *extra):
+    def run_rigid(self, root, log, dump, olog, odump, *extra, frames="1,2"):
         out = root / "rr.json"
         return self.run_cli_json("--log", str(log), "--dump", str(dump),
                                  "--other-log", str(olog), "--other-dump", str(odump),
-                                 "--frames", "1,3", "--last", "4",
+                                 "--frames", frames, "--last", "4",
                                  "--output", str(out), "--rigid", *extra)
 
     def test_rigid_positive(self):
@@ -2154,8 +2178,8 @@ class LevelLiveTests(unittest.TestCase):
             self.assertEqual(rigid["history"], 0)
             self.assertEqual(rigid["digest"], rigid["recomputed"])
             self.assertEqual(play1["views"]["main"]["rigid_foreground_pixels"], 1)
-            play3 = next(s for s in report["samples"] if s["play"] == 3)
-            self.assertEqual(play3["views"]["main"]["rigid"]["history"], 2)
+            play2 = next(s for s in report["samples"] if s["play"] == 2)
+            self.assertEqual(play2["views"]["main"]["rigid"]["history"], 2)
 
     def test_rigid_requires_pair(self):
         with tempfile.TemporaryDirectory() as td:
@@ -2346,6 +2370,86 @@ class LevelLiveTests(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertTrue(any("pair_rigid_bytes_mismatch" in e for e in report["errors"]))
 
+    def test_rigid_sparse_frames_with_motion_pass(self):
+        """Sampled frames 1,2,4: the 2->4 gap has unknown intermediate views,
+        so the moving history at play 4 is never compared across the gap;
+        the adjacent 1->2 pair still provides the mandatory real proof."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_rigid_pair(
+                root, sampled=(1, 2, 4), history_plays=(2, 4))
+            rc, report = self.run_rigid(root, log, dump, olog, odump, frames="1,2,4")
+            self.assertEqual(rc, 0, report["errors"])
+            play4 = next(s for s in report["samples"] if s["play"] == 4)
+            self.assertEqual(play4["views"]["main"]["rigid"]["history"], 2)
+
+    def test_rigid_dropped_history_on_persistent_key_fails(self):
+        """Adjacent sampled frames where a key present in both drops to
+        history=0: rejected as missing history for a persistent key."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_rigid_pair(root, drop_history=True)
+            rc, report = self.run_rigid(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("rigid_history_missing_for_persistent_key" in e
+                                for e in report["errors"]))
+
+    def test_rigid_history_on_new_key_fails(self):
+        """A history=1 draw whose key is absent from the previous adjacent
+        sampled frame is rejected as history on a new key."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_rigid_pair(root, new_key_history=True)
+            rc, report = self.run_rigid(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("rigid_history_on_new_key" in e
+                                for e in report["errors"]))
+
+    def test_rigid_more_dynamic_than_static_valid(self):
+        """selected may exceed the LEVELIVE draws count (static-only) as long
+        as it stays within the 4096 dynamic bound."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_rigid_pair(root, extra_main=4)
+            rc, report = self.run_rigid(root, log, dump, olog, odump)
+            self.assertEqual(rc, 0, report["errors"])
+            play1 = next(s for s in report["samples"] if s["play"] == 1)
+            # 6 rigid draws against 3 static LEVELIVE draws: valid.
+            self.assertEqual(play1["views"]["main"]["rigid"]["draws"], 6)
+
+    def test_rigid_selected_over_limit_rejected_before_decode(self):
+        """selected > 4096 is rejected from the log row and before the .rigid
+        receipt is decoded (garbage receipt bytes are never parsed)."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_rigid_pair(root)
+            for lg in (log, olog):
+                out = []
+                for l in lg.read_text(encoding="utf-8").splitlines():
+                    parts = l.split()
+                    if len(parts) > 4 and parts[0] == "LEVELRIGID" and parts[1] == "101" \
+                            and parts[2] == "main":
+                        parts[3] = "5002"  # total = selected+multi+other
+                        parts[4] = "5000"
+                        l = " ".join(parts)
+                    elif len(parts) == 5 and parts[0] == "LEVELRIGIDKEY" \
+                            and parts[1] == "101" and parts[2] == "main":
+                        parts[3] = "5000"
+                        l = " ".join(parts)
+                    out.append(l)
+                lg.write_text("\n".join(out) + "\n", encoding="utf-8")
+            for dm in (dump, odump):
+                (dm / "f1" / "main.rigid").write_bytes(b"\x01\x02\x03")
+            rc, report = self.run_rigid(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelrigid_selected_over_limit" in e
+                                for e in report["errors"]))
+            self.assertTrue(any("levelrigid_selected_exceeds_limit" in e
+                                for e in report["errors"]))
+            # The unaligned garbage receipt was never decoded.
+            self.assertFalse(any("rigid_size_not_row_aligned" in e
+                                 for e in report["errors"]))
+
     def test_parse_rigid_binary_fail_closed(self):
         good = self.rigid_rows_for(1, "main")
         good_bytes = self.rigid_bytes(good)
@@ -2389,6 +2493,9 @@ class LevelLiveTests(unittest.TestCase):
         self.assertTrue(any("rigid_zero_model" in e for e in errs))
         _, errs = parse(corrupt(10, 4))
         self.assertTrue(any("rigid_count_not_positive" in e for e in errs))
+        # first+count widened past the uint32 domain (no wraparound allowed).
+        _, errs = parse(corrupt(9, 0xFFFFFFFF))
+        self.assertTrue(any("rigid_first_count_uint32_overflow" in e for e in errs))
         _, errs = parse(corrupt(12, 2))
         self.assertTrue(any("rigid_history_not_0_or_1" in e for e in errs))
         # Generation mismatch.

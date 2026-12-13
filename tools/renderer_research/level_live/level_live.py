@@ -111,9 +111,12 @@ Validates:
   <main|pip> <selected> <hash16> row per LEVELIVE view row in the same
   (dev, view) order, and the R4 control log must additionally carry exactly
   one ordered LEVELRIGIDISSUE row per view row (none in the native log).
-  total must equal selected+multi+other, selected must not exceed the view's
-  draws (checked for every view, including UINT32_MAX edge and unsampled
-  ones), historyCount must not exceed selected, and a zero selected count
+  total must equal selected+multi+other, selected must not exceed the
+  4096 dynamic bound (LEVELIVE draws counts static geometry only; checked
+  for every view, including UINT32_MAX edge and unsampled ones, and a
+  sampled view whose selected exceeds 4096 is rejected before its .rigid
+  receipt is decoded), historyCount must not exceed selected, and a zero
+  selected count
   requires the empty digest cbf29ce484222325 for both the LEVELRIGID digest
   and the LEVELRIGIDKEY/LEVELRIGIDISSUE hash. LEVELRIGIDKEY must equal
   LEVELRIGIDISSUE field-for-field for the same view in the control, and both
@@ -128,8 +131,10 @@ Validates:
   fail-closed (size cap before allocation, word alignment, whole-row
   alignment, dense ordinals, B-contract field rules: object/child/bone
   < 65535, lifetime > 0, model nonzero, 0 < vertices <= 65536, count > 0 and
-  a multiple of 3, history 0/1, generation equal to the view generation,
-  finite world/previous matrices, affine row-major [3,7,11,15]=0,0,0,1,
+  a multiple of 3, first+count verified in the uint32 domain (the widened
+  sum must not wrap past 2^32), history 0/1, generation equal to the view
+  generation, finite world/previous matrices, affine row-major
+  [3,7,11,15]=0,0,0,1,
   history=0 requires previous bitwise identical to world, no duplicate
   (object,lifetime,model,child) per view). The recomputed FNV-1a64 over the
   46-word rows must equal the paired LEVELRIGID digest, and the recomputed
@@ -137,10 +142,14 @@ Validates:
   lifetime, modelLo, modelHi, child, bone, first, count, vertices, world[16])
   must equal the paired LEVELRIGIDKEY hash in both logs and the
   LEVELRIGIDISSUE hash in the control; the .rigid bytes must be identical
-  across both runs. A history=1 draw in a sampled view must match the same
-  (object,lifetime,model,child,bone,mesh) draw of the previous sampled device
-  frame of the same view, and its previous matrix must equal that draw's
-  world bit-for-bit. Across the whole run at least one high-bit (0x80000000)
+  across both runs. History is proven only on adjacent sampled device frames
+  of the same view (dev_b == dev_a + 1); gaps between sampled frames have
+  unknown intermediate views and are never compared across samples. The draw
+  key includes the generation and the full mesh hash; a persistent key
+  without history=1 is rejected, history=1 on a new key is rejected, and a
+  history=1 persistent draw must reuse the previous frame's world as its
+  previous matrix bit-for-bit. Across the whole run at least one high-bit
+  (0x80000000)
   id.raw foreground pixel, at least one moving history draw (history=1 with
   previous != world) and at least one adjacent-frame history proof are
   required. With --rigid, high-bit foreground ids decode their low 31 bits as
@@ -201,6 +210,9 @@ LOD_ST = 0xFFFFFFFF  # lod=-1 single-tree bit pattern in the .trees grammar
 RIGID_WORDS_PER_ROW = 46
 RIGID_ROW_BYTES = RIGID_WORDS_PER_ROW * 4
 RIGID_MAX_BYTES = 1 << 28  # 256 MiB, far above any legitimate rigid dump
+# Dynamic bound for LEVELRIGID selected counts: LEVELIVE draws counts static
+# geometry only, so selected (which includes dynamic draws) is bounded here.
+MAX_RIGID_DRAWS = 4096
 # High-bit id.raw foreground flag: low 31 bits decode the rigid draw ordinal.
 RIGID_ID_FLAG = 0x80000000
 RIGID_ID_MASK = 0x7FFFFFFF
@@ -1322,6 +1334,11 @@ def parse_rigid_binary(
         if count == 0 or count % 3 != 0:
             run.errors.append(f"rigid_count_not_positive_multiple_of_3:{tag}:{count}")
             return None
+        # first+count is verified in the uint32 domain: the widened sum of the
+        # two uint32 fields must itself fit in uint32 (no wraparound).
+        if first + count > UINT32_MAX + 1:
+            run.errors.append(f"rigid_first_count_uint32_overflow:{tag}:{first}+{count}")
+            return None
         if history not in (0, 1):
             run.errors.append(f"rigid_history_not_0_or_1:{tag}:{history}")
             return None
@@ -1904,19 +1921,28 @@ def validate_samples(
             # Rigid mode: parse the whole .rigid grammar and reconcile it with
             # the paired LEVELRIGID/LEVELRIGIDKEY rows (counts, both digests).
             if rigid and files is not None:
-                rdata = read_raw_once(files.get(f"{view}.rigid"), None, cache, label, primary)
-                if rdata is not None:
-                    rrows = parse_rigid_binary(rdata, row.generation, label, primary)
+                rrow = next(
+                    (r for r in primary.rigids if r.dev == row.dev and r.view == view),
+                    None,
+                )
+                krow = next(
+                    (k for k in primary.rigid_keys if k.dev == row.dev and k.view == view),
+                    None,
+                )
+                if rrow is not None and rrow.selected > MAX_RIGID_DRAWS:
+                    # Reject oversized selected counts before decoding big receipts.
+                    primary.errors.append(
+                        f"levelrigid_selected_over_limit:{label}:{view}:"
+                        f"dev{row.dev}:{rrow.selected}>{MAX_RIGID_DRAWS}"
+                    )
+                else:
+                    rdata = read_raw_once(files.get(f"{view}.rigid"), None, cache, label, primary)
+                    if rdata is None:
+                        rrows = None
+                    else:
+                        rrows = parse_rigid_binary(rdata, row.generation, label, primary)
                     if rrows is not None:
                         rigid_sampled.setdefault(view, []).append((row.dev, rrows))
-                        rrow = next(
-                            (r for r in primary.rigids if r.dev == row.dev and r.view == view),
-                            None,
-                        )
-                        krow = next(
-                            (k for k in primary.rigid_keys if k.dev == row.dev and k.view == view),
-                            None,
-                        )
                         if rrow is None:
                             primary.errors.append(
                                 f"levelrigid_missing_for_sampled_view:{label}:{view}:dev{row.dev}"
@@ -1970,24 +1996,39 @@ def validate_samples(
         # no minimum per individual (possibly indoor) view.
         primary.errors.append("no_sky_coverage_across_run")
     if rigid:
-        # History proof on adjacent sampled device frames of the same view:
-        # a history=1 draw must reuse the previous sampled frame's world as
-        # its previous matrix, bit-for-bit, for the same draw key.
+        # History proof on adjacent sampled device frames of the same view
+        # only (dev_b == dev_a + 1): gaps between sampled frames have unknown
+        # intermediate views, so no cross-sample comparison happens there.
+        # The draw key carries the generation and the full mesh hash; a
+        # persistent key must carry history=1 and reuse the previous frame's
+        # world as its previous matrix bit-for-bit, and a new key must not
+        # claim history.
         for view, entries in rigid_sampled.items():
             entries.sort(key=lambda e: e[0])
-            for (_dev_a, rows_a), (dev_b, rows_b) in zip(entries, entries[1:]):
+            for (dev_a, rows_a), (dev_b, rows_b) in zip(entries, entries[1:]):
+                if dev_b != dev_a + 1:
+                    continue
                 prev_world = {
-                    r[1:9]: r[14:30] for r in rows_a  # object..meshHi -> world bits
+                    (r[13],) + r[1:9]: tuple(r[14:30]) for r in rows_a
                 }
                 for r in rows_b:
-                    if r[12] != 1:
-                        continue
-                    key = r[1:9]
-                    if key in prev_world and tuple(prev_world[key]) == tuple(r[30:46]):
-                        rigid_total["adjacent"] += 1
-                    else:
+                    key = (r[13],) + r[1:9]
+                    if key in prev_world:
+                        if r[12] != 1:
+                            primary.errors.append(
+                                f"rigid_history_missing_for_persistent_key:f_view:{view}:"
+                                f"dev{dev_b}:draw{r[0]}"
+                            )
+                        elif tuple(r[30:46]) == prev_world[key]:
+                            rigid_total["adjacent"] += 1
+                        else:
+                            primary.errors.append(
+                                f"rigid_history_without_adjacent_proof:f_view:{view}:"
+                                f"dev{dev_b}:draw{r[0]}"
+                            )
+                    elif r[12] == 1:
                         primary.errors.append(
-                            f"rigid_history_without_adjacent_proof:f_view:{view}:dev{dev_b}:draw{r[0]}"
+                            f"rigid_history_on_new_key:f_view:{view}:dev{dev_b}:draw{r[0]}"
                         )
         # Run-level proofs: real rigid foreground, moving history, adjacent proof.
         if rigid_total["pixels"] == 0:
@@ -2053,6 +2094,28 @@ def _check_row_seq(
         if e != a:
             add(stream, f"{prefix}_order_mismatch", f"{stream}:idx{i}:expected{e}:got{a}", e[1])
             break
+
+
+def _active_play_pairs(
+    primary: ParsedRun,
+    other: ParsedRun,
+    add: Any,
+    code: str,
+) -> list[tuple[int, int]] | None:
+    """Pair active play rows by their exact ordered active keys (play !=
+    UINT32_MAX) on both sides, never by zipping the edge-inclusive row
+    sequences against a play lookup from the other side. Returns the paired
+    view-row indices (into view_rows and the positionally aligned row lists)
+    or None when the active key sequences differ."""
+    p_idx = [i for i, r in enumerate(primary.view_rows) if r.play != UINT32_MAX]
+    o_idx = [i for i, r in enumerate(other.view_rows) if r.play != UINT32_MAX]
+    p_keys = [(primary.view_rows[i].dev, primary.view_rows[i].view) for i in p_idx]
+    o_keys = [(other.view_rows[i].dev, other.view_rows[i].view) for i in o_idx]
+    if p_keys != o_keys:
+        add("primary", f"{code}_active_keys_mismatch",
+            f"primary={p_keys[:8]}_other={o_keys[:8]}")
+        return None
+    return list(zip(p_idx, o_idx))
 
 
 def validate_surface_run(run: ParsedRun) -> list[str]:
@@ -2198,16 +2261,19 @@ def validate_issue_lod(
                     f"{tag}:{lrow.progressive}!={irow.progressive}:"
                     f"{lrow.prog_digest}!={irow.prog_digest}", lrow.view)
 
-        # LEVELLOD rows must match between runs for every active play key.
-        play_of = {(r.dev, r.view): r.play for r in other.view_rows}
-        for lrow_p, lrow_o in zip(primary.lods, other.lods):
-            play = play_of.get((lrow_o.dev, lrow_o.view), UINT32_MAX)
-            if play == UINT32_MAX:
-                continue
-            if lrow_p.progressive != lrow_o.progressive or lrow_p.prog_digest != lrow_o.prog_digest:
-                add("primary", "levellod_pair_mismatch",
-                    f"play{play}_{lrow_p.view}:{lrow_p.progressive}!={lrow_o.progressive}:"
-                    f"{lrow_p.prog_digest}!={lrow_o.prog_digest}", lrow_p.view)
+        # LEVELLOD rows must match between runs for every active play key,
+        # paired by the exact ordered active keys of both runs.
+        pairs = _active_play_pairs(primary, other, add, "levellod_pair")
+        if pairs is not None:
+            for pi, oi in pairs:
+                if pi >= len(primary.lods) or oi >= len(other.lods):
+                    continue
+                lrow_p, lrow_o = primary.lods[pi], other.lods[oi]
+                play = primary.view_rows[pi].play
+                if lrow_p.progressive != lrow_o.progressive or lrow_p.prog_digest != lrow_o.prog_digest:
+                    add("primary", "levellod_pair_mismatch",
+                        f"play{play}_{lrow_p.view}:{lrow_p.progressive}!={lrow_o.progressive}:"
+                        f"{lrow_p.prog_digest}!={lrow_o.prog_digest}", lrow_p.view)
 
     return errors, mismatches
 
@@ -2298,19 +2364,22 @@ def validate_foliage(primary: ParsedRun, other: ParsedRun) -> list[str]:
                 add(stream, "leveltree_zero_batches_digest",
                     f"{stream}:dev{t.dev}_{t.view}_line{t.lineno}:{t.digest}", t.view)
 
-    # Reconcile LEVELTREE rows across runs for every active play key.
-    play_of = {(r.dev, r.view): r.play for r in other.view_rows}
-    for tp, to in zip(primary.trees, other.trees):
-        play = play_of.get((to.dev, to.view), UINT32_MAX)
-        if play == UINT32_MAX:
-            continue
-        if (tp.batches, tp.instances, tp.digest, tp.zero_triangles) != (
-            to.batches, to.instances, to.digest, to.zero_triangles
-        ):
-            add("primary", "leveltree_pair_mismatch",
-                f"play{play}_{tp.view}:{tp.batches}/{tp.instances}/{tp.digest}/"
-                f"{tp.zero_triangles}!={to.batches}/{to.instances}/{to.digest}/"
-                f"{to.zero_triangles}", tp.view)
+    # Reconcile LEVELTREE rows across runs for every active play key, paired
+    # by the exact ordered active keys of both runs.
+    pairs = _active_play_pairs(primary, other, add, "leveltree_pair")
+    if pairs is not None:
+        for pi, oi in pairs:
+            if pi >= len(primary.trees) or oi >= len(other.trees):
+                continue
+            tp, to = primary.trees[pi], other.trees[oi]
+            play = primary.view_rows[pi].play
+            if (tp.batches, tp.instances, tp.digest, tp.zero_triangles) != (
+                to.batches, to.instances, to.digest, to.zero_triangles
+            ):
+                add("primary", "leveltree_pair_mismatch",
+                    f"play{play}_{tp.view}:{tp.batches}/{tp.instances}/{tp.digest}/"
+                    f"{tp.zero_triangles}!={to.batches}/{to.instances}/{to.digest}/"
+                    f"{to.zero_triangles}", tp.view)
 
     return errors
 
@@ -2362,7 +2431,8 @@ def validate_rigid(primary: ParsedRun, other: ParsedRun) -> list[str]:
 
         # Same-run edge checks for every view row, including UINT32_MAX edge
         # frames and unsampled views: total = selected+multi+other, selected
-        # and history bounded by the view, key selected matches, and zero
+        # bounded by the 4096 dynamic limit (LEVELIVE draws is static-only),
+        # history bounded by selected, key selected matches, and zero
         # selected requires the empty digest for both rows.
         for vrow, rrow, krow in zip(run.view_rows, run.rigids, run.rigid_keys):
             tag = f"{stream}:dev{vrow.dev}_{vrow.view}_line{rrow.lineno}"
@@ -2370,9 +2440,9 @@ def validate_rigid(primary: ParsedRun, other: ParsedRun) -> list[str]:
                 add(stream, "levelrigid_sum_mismatch",
                     f"{tag}:{rrow.total}!={rrow.selected}+{rrow.multi}+{rrow.other}",
                     vrow.view)
-            if rrow.selected > vrow.draws:
-                add(stream, "levelrigid_selected_exceeds_draws",
-                    f"{tag}:{rrow.selected}>{vrow.draws}", vrow.view)
+            if rrow.selected > MAX_RIGID_DRAWS:
+                add(stream, "levelrigid_selected_exceeds_limit",
+                    f"{tag}:{rrow.selected}>{MAX_RIGID_DRAWS}", vrow.view)
             if rrow.history > rrow.selected:
                 add(stream, "levelrigid_history_exceeds_selected",
                     f"{tag}:{rrow.history}>{rrow.selected}", vrow.view)
@@ -2403,28 +2473,34 @@ def validate_rigid(primary: ParsedRun, other: ParsedRun) -> list[str]:
         if irow.selected == 0 and irow.hash16 != EMPTY_FNV64:
             add("other", "levelrigidissue_zero_digest", f"{tag}:{irow.hash16}", krow.view)
 
-    # Exact pair equality for every active play key (play != UINT32_MAX).
-    play_of = {(r.dev, r.view): r.play for r in other.view_rows}
-    for rp, ro in zip(primary.rigids, other.rigids):
-        play = play_of.get((ro.dev, ro.view), UINT32_MAX)
-        if play == UINT32_MAX:
-            continue
-        if (rp.total, rp.selected, rp.multi, rp.other, rp.history, rp.digest) != (
-            ro.total, ro.selected, ro.multi, ro.other, ro.history, ro.digest
-        ):
-            add("primary", "levelrigid_pair_mismatch",
-                f"play{play}_{rp.view}:dev{rp.dev}:"
-                f"{rp.total}/{rp.selected}/{rp.multi}/{rp.other}/{rp.history}/{rp.digest}"
-                f"!={ro.total}/{ro.selected}/{ro.multi}/{ro.other}/{ro.history}/{ro.digest}",
-                rp.view)
-    for kp, ko in zip(primary.rigid_keys, other.rigid_keys):
-        play = play_of.get((ko.dev, ko.view), UINT32_MAX)
-        if play == UINT32_MAX:
-            continue
-        if (kp.selected, kp.hash16) != (ko.selected, ko.hash16):
-            add("primary", "levelrigidkey_pair_mismatch",
-                f"play{play}_{kp.view}:dev{kp.dev}:"
-                f"{kp.selected}/{kp.hash16}!={ko.selected}/{ko.hash16}", kp.view)
+    # Exact pair equality for every active play key (play != UINT32_MAX),
+    # paired by the exact ordered active keys of both runs.
+    pairs = _active_play_pairs(primary, other, add, "levelrigid_pair")
+    if pairs is not None:
+        for pi, oi in pairs:
+            if pi >= len(primary.rigids) or oi >= len(other.rigids):
+                continue
+            rp, ro = primary.rigids[pi], other.rigids[oi]
+            play = primary.view_rows[pi].play
+            if (rp.total, rp.selected, rp.multi, rp.other, rp.history, rp.digest) != (
+                ro.total, ro.selected, ro.multi, ro.other, ro.history, ro.digest
+            ):
+                add("primary", "levelrigid_pair_mismatch",
+                    f"play{play}_{rp.view}:dev{rp.dev}:"
+                    f"{rp.total}/{rp.selected}/{rp.multi}/{rp.other}/{rp.history}/{rp.digest}"
+                    f"!={ro.total}/{ro.selected}/{ro.multi}/{ro.other}/{ro.history}/{ro.digest}",
+                    rp.view)
+    pairs = _active_play_pairs(primary, other, add, "levelrigidkey_pair")
+    if pairs is not None:
+        for pi, oi in pairs:
+            if pi >= len(primary.rigid_keys) or oi >= len(other.rigid_keys):
+                continue
+            kp, ko = primary.rigid_keys[pi], other.rigid_keys[oi]
+            play = primary.view_rows[pi].play
+            if (kp.selected, kp.hash16) != (ko.selected, ko.hash16):
+                add("primary", "levelrigidkey_pair_mismatch",
+                    f"play{play}_{kp.view}:dev{kp.dev}:"
+                    f"{kp.selected}/{kp.hash16}!={ko.selected}/{ko.hash16}", kp.view)
 
     return errors
 
