@@ -1,0 +1,27 @@
+[
+  {
+    "Algorithm": "SHA256",
+    "Hash": "43A0F359A2E229D0F1ED44C75D86CE233C3AE3C595019657C1AA1E044E445185",
+    "Path": "E:\\Programming Projects\\OGSR-vulkan-research\\tools\\renderer_research\\fixture\\example.fixture"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "B17957B072D270A0B590C9AE8DB924891FA7164DF1B34B8904D4D26265FB958C",
+    "Path": "D:\\Build\\OGSR-vulkan-research\\standalone\\nativevk\\Release\\nativevk_fixture.exe"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "F4FCD86B5ACE99695E67131C3CC8700B253A224A25AE4799CB3887B4CC6554FF",
+    "Path": "D:\\Build\\OGSR-vulkan-research\\standalone\\nativevk\\fixture.frag.spv"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "FC63E10A968DC733FED89263A08FDF1C0D9A820D0ABC5014F9A454BFB4DF0BFB",
+    "Path": "D:\\Build\\OGSR-vulkan-research\\standalone\\nativevk\\fixture.material.frag.spv"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "6C8F17403866344E5D1EA9BF382DEB0C1BD28F52CA06F022A292F0FBE067C379",
+    "Path": "D:\\Build\\OGSR-vulkan-research\\standalone\\nativevk\\fixture.vert.spv"
+  }
+]

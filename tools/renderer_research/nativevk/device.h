@@ -44,7 +44,7 @@ struct Target {
   ImageLayout layout = ImageLayout::eUndefined;
 };
 template <class F>
-void withDevice(const std::string &fault, bool opaqueDraw, F work, bool geometry = false) {
+void withDevice(const std::string &fault, bool opaqueDraw, F work, bool geometry = false, bool indexedMaterials = false) {
   const char *layers[] = {"VK_LAYER_KHRONOS_validation"};
   const char *extensions[] = {VK_EXT_DEBUG_UTILS_EXTENSION_NAME,
                               VK_EXT_VALIDATION_FEATURES_EXTENSION_NAME};
@@ -124,6 +124,11 @@ void withDevice(const std::string &fault, bool opaqueDraw, F work, bool geometry
   PhysicalDeviceVulkan13Features features;
   features.dynamicRendering = true;
   PhysicalDeviceFeatures enabled;
+  if (indexedMaterials) {
+    if (!gpu.getFeatures().shaderUniformBufferArrayDynamicIndexing)
+      throw std::runtime_error("dynamic material indexing unavailable");
+    enabled.shaderUniformBufferArrayDynamicIndexing = true;
+  }
   if (opaqueDraw) {
     enabled.geometryShader = geometry;
     features.shaderDemoteToHelperInvocation = geometry;

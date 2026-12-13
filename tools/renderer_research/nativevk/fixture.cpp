@@ -8,7 +8,7 @@ struct Constants {
   uint32_t padding[3];
 };
 void drawFixture(const renderer_replay::Scene &scene, unsigned repeat,
-                 const std::string &dump, const std::string &fault, bool shifted,
+                 const std::string &dump, const std::string &fault, bool shifted, bool indexed,
                  Device d, Queue queue, uint32_t family, auto allocate, auto buffer) {
   auto target = [&](Format format, ImageAspectFlags aspect,
                     ImageUsageFlags usage) {
@@ -54,13 +54,16 @@ void drawFixture(const renderer_replay::Scene &scene, unsigned repeat,
   DescriptorSetLayoutBinding binding(0, DescriptorType::eUniformBuffer, 1,
                                      ShaderStageFlagBits::eVertex |
                                          ShaderStageFlagBits::eFragment);
-  auto setLayout = d.createDescriptorSetLayoutUnique({{}, binding});
+  std::vector<DescriptorSetLayoutBinding> bindings{binding};
+  if (indexed)
+    bindings.emplace_back(1, DescriptorType::eUniformBuffer, 2, ShaderStageFlagBits::eFragment);
+  auto setLayout = d.createDescriptorSetLayoutUnique({{}, bindings});
   auto layout = d.createPipelineLayoutUnique({{}, *setLayout});
 
   // Six pass submissions per two-frame batch plus a spare for the skipped draw
   // control.
   constexpr unsigned count = 6;
-  DescriptorPoolSize ps(DescriptorType::eUniformBuffer, count + 1);
+  DescriptorPoolSize ps(DescriptorType::eUniformBuffer, (count + 1) * (indexed ? 3 : 1));
   auto pool = d.createDescriptorPoolUnique({{}, count + 1, ps});
   std::array<Buffer, count + 1> uniforms;
   std::array<DescriptorSet, count + 1> sets;
@@ -70,6 +73,19 @@ void drawFixture(const renderer_replay::Scene &scene, unsigned repeat,
     uniforms[i] =
         buffer(sizeof(Constants), BufferUsageFlagBits::eUniformBuffer);
     sets[i] = d.allocateDescriptorSets({*pool, *setLayout}).front();
+  }
+  std::array<Buffer, 2> materials;
+  if (indexed) {
+    std::array<DescriptorBufferInfo, 2> infos;
+    for (unsigned i = 0; i < 2; ++i) {
+      const float albedo[] = {i == 0 ? 1.f : 0.f, i == 1 ? 1.f : 0.f, 0.f, 1.f};
+      materials[i] = buffer(sizeof albedo, BufferUsageFlagBits::eUniformBuffer);
+      upload(materials[i], albedo, sizeof albedo);
+      infos[i] = DescriptorBufferInfo(*materials[i].buffer, 0, sizeof albedo);
+    }
+    for (auto set : sets)
+      d.updateDescriptorSets(WriteDescriptorSet(set, 1, 0, 2, DescriptorType::eUniformBuffer,
+                                               nullptr, infos.data()), {});
   }
   auto prepare = [&](unsigned descriptor, unsigned storage,
                      const Constants &data, unsigned ticket) {
@@ -88,7 +104,7 @@ void drawFixture(const renderer_replay::Scene &scene, unsigned repeat,
     descriptorOwner[descriptor] = uploadOwner[storage] = ticket;
   };
   auto vs = shader(d, std::string(NATIVEVK_SHADER_DIR) + "/fixture.vert.spv");
-  auto fs = shader(d, std::string(NATIVEVK_SHADER_DIR) + "/fixture.frag.spv");
+  auto fs = shader(d, std::string(NATIVEVK_SHADER_DIR) + (indexed ? "/fixture.material.frag.spv" : "/fixture.frag.spv"));
   std::array<PipelineShaderStageCreateInfo, 2> stages{
       {{{}, ShaderStageFlagBits::eVertex, *vs, "main"},
        {{}, ShaderStageFlagBits::eFragment, *fs, "main"}}};
@@ -295,6 +311,14 @@ void drawFixture(const renderer_replay::Scene &scene, unsigned repeat,
           for (int c = 0; c < 4; ++c)
             constants.color[c] = draw.color[c] / 255.f;
           constants.id = draw.object_id;
+          if (indexed) {
+            if (constants.id != 11 && constants.id != 22)
+              throw std::runtime_error("unknown fixture material");
+            constants.padding[0] = constants.id == 22 ? 1u : 0u;
+            if (fault == "material" && slot == 2) constants.padding[0] ^= 1u;
+            std::memset(constants.color, 0, sizeof constants.color);
+          }
+          if (fault == "caster" && shadow) constants.world[14] += .125f;
           if (slot == 1) {
             if (fault == "color")
               constants.color[0] = 0;
@@ -423,11 +447,11 @@ void drawFixture(const renderer_replay::Scene &scene, unsigned repeat,
   d.waitIdle();
 }
 void run(const renderer_replay::Scene &scene, unsigned repeat,
-         const std::string &dump, const std::string &fault, bool shifted) {
+         const std::string &dump, const std::string &fault, bool shifted, bool indexed) {
   withDevice(fault, false, [&](Device d, Queue queue, uint32_t family,
                               auto allocate, auto buffer) {
-    drawFixture(scene, repeat, dump, fault, shifted, d, queue, family, allocate, buffer);
-  });
+    drawFixture(scene, repeat, dump, fault, shifted, indexed, d, queue, family, allocate, buffer);
+  }, false, indexed);
 }
 void verify(unsigned repeat, size_t frames) {
   std::printf("PASS: %u repetitions, %zu frames\n", repeat, frames);
@@ -436,7 +460,7 @@ void verify(unsigned repeat, size_t frames) {
 int main(int argc, char **argv) {
   try {
     std::string path, dump, fault;
-    bool shifted = false;
+    bool shifted = false, indexed = false;
     unsigned repeat = 1;
     for (int i = 1; i < argc; ++i) {
       if (!std::strcmp(argv[i], "--fixture") && i + 1 < argc)
@@ -445,6 +469,8 @@ int main(int argc, char **argv) {
         dump = argv[++i];
       else if (!std::strcmp(argv[i], "--fault") && i + 1 < argc)
         fault = argv[++i];
+      else if (!std::strcmp(argv[i], "--indexed-materials"))
+        indexed = true;
       else if (!std::strcmp(argv[i], "--shift"))
         shifted = true;
       else if (!std::strcmp(argv[i], "--repeat") && i + 1 < argc) {
@@ -456,7 +482,7 @@ int main(int argc, char **argv) {
         repeat = static_cast<unsigned>(n);
       } else
         throw std::runtime_error(
-            "usage: nativevk_fixture --fixture path [--repeat N] [--dump dir | "
+            "usage: nativevk_fixture --fixture path [--indexed-materials] [--repeat N] [--dump dir | "
             "--shift | --fault name]");
     }
     if (path.empty())
@@ -467,7 +493,7 @@ int main(int argc, char **argv) {
     const auto scene = renderer_replay::decode(renderer_fixture::read(in));
     if (!dump.empty() && (shifted || !fault.empty()))
       throw std::runtime_error("dump requires unmodified replay");
-    run(scene, repeat, dump, fault, shifted || fault == "viewport");
+    run(scene, repeat, dump, fault, shifted || fault == "viewport", indexed);
     if (errors)
       throw std::runtime_error("Vulkan validation errors");
     if (!fault.empty())

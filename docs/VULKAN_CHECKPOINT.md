@@ -6,6 +6,10 @@
 
 [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md#task-outcomes-through-1ed11743a) · [Independent reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md)
 
+## Phase 4.3 material isolation · 21 of 32 milestones
+
+[Indexed material fixture](renderer/vulkan/MATERIALS.md) passed 128 batches in each mode and five adversarial controls. Scope stays synthetic. Next compare density under a fixed budget and finish the moving diagnostics.
+
 ## Phase 4.2 ordered box draws · 20 of 32 milestones
 
 [Five CPU and Vulkan cases](renderer/vulkan/VISIBILITY.md) match direct, fixed indirect and counted indirect ID images. All wrong-camera controls failed the ordered list checks. No real material or density claim. Continue moving and linked diagnostics in Phase 3 and the indexed material comparison in Phase 4.

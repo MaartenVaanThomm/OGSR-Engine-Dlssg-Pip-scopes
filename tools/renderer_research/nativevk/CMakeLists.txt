@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 find_program(NATIVEVK_GLSLC NAMES glslc HINTS "$ENV{VULKAN_SDK}/Bin" REQUIRED)
-foreach(stage vert frag)
+foreach(stage vert frag material.frag)
     add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/fixture.${stage}.spv"
         COMMAND "${NATIVEVK_GLSLC}" "${CMAKE_CURRENT_SOURCE_DIR}/fixture.${stage}" -o "${CMAKE_CURRENT_BINARY_DIR}/fixture.${stage}.spv"
         DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/fixture.${stage}" VERBATIM)
