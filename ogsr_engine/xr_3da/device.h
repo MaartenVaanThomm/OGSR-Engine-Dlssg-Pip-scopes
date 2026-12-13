@@ -206,10 +206,16 @@ public:
 
     // Opt-in fixed simulation clock (ImmersionReplay, launch flag -immersion_sim). All three stay
     // at their defaults otherwise, and TimerAsync() is then the raw TimerGlobal reading as before.
-    bool bSimAsyncFixed{};   // TimerAsync() returns dwSimAsyncValue
-    u32 dwSimAsyncValue{};
-    u32 dwSimAsyncAdjust{};  // added to the raw reading (modulo 2^32) after the fixed clock ends
-    u32 TimerAsync() { return bSimAsyncFixed ? dwSimAsyncValue : TimerGlobal.GetElapsed_ms() + dwSimAsyncAdjust; }
+    // TimerAsync() is called from other threads, so these are atomic. The main thread writes the value (or
+    // the adjust) before it flips bSimAsyncFixed (release), and readers load the flag with acquire.
+    std::atomic<bool> bSimAsyncFixed{};  // TimerAsync() returns dwSimAsyncValue
+    std::atomic<u32> dwSimAsyncValue{};
+    std::atomic<u32> dwSimAsyncAdjust{}; // added to the raw reading (modulo 2^32) after the fixed clock ends
+    u32 TimerAsync()
+    {
+        return bSimAsyncFixed.load(std::memory_order_acquire) ? dwSimAsyncValue.load(std::memory_order_relaxed)
+                                                              : TimerGlobal.GetElapsed_ms() + dwSimAsyncAdjust.load(std::memory_order_relaxed);
+    }
     u32 TimerAsync_MMT() { return TimerMM.GetElapsed_ms() + Timer_MM_Delta; }
 
     // Creation & Destroying

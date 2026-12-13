@@ -195,7 +195,7 @@ void ApplyContinued()
     Device.dwTimeGlobal = global;
     Device.dwTimeContinual = continual;
     Device.fTimeGlobal = static_cast<float>(static_cast<double>(global) / 1000.0);
-    Device.dwSimAsyncAdjust = g_clock.offsetMs();
+    Device.dwSimAsyncAdjust.store(g_clock.offsetMs(), std::memory_order_relaxed);
     g_lastGlobal = global;
     g_lastContinual = continual;
 }
@@ -221,8 +221,9 @@ void StopSimClock(const char* reason)
     const u32 last = g_lastGlobal;
     g_clock.Stop(g_rawGlobal);
     g_continual.Stop(g_rawContinual);
-    Device.bSimAsyncFixed = false;
-    Device.dwSimAsyncAdjust = g_clock.offsetMs();
+    // Adjust first, then release the fixed flag, so a concurrent TimerAsync() never sees the raw clock without it.
+    Device.dwSimAsyncAdjust.store(g_clock.offsetMs(), std::memory_order_relaxed);
+    Device.bSimAsyncFixed.store(false, std::memory_order_release);
     Log("immersion_sim: clock stop reason=" + std::string(reason) + " ticks=" + std::to_string(ticks) +
         " last_ms=" + std::to_string(last) + " continue_offset_ms=" + std::to_string(static_cast<s32>(g_clock.offsetMs())));
 }
@@ -233,6 +234,10 @@ void DriveSimClock(const Replay& run, bool ready)
     g_rawGlobal = Device.dwTimeGlobal;
     g_rawContinual = Device.dwTimeContinual;
     const bool hold = Device.Paused() || !Device.b_is_Active;
+    // A fixed clock that outlived its level (unload, actor gone, loading) must not tick through the load:
+    // stop it, the run restarts it when the level is playable again.
+    if (g_clock.Fixed() && !run.csv.is_open() && (!ready || Device.dwPrecacheFrame))
+        StopSimClock("level_not_ready");
     if (!g_clock.Fixed())
     {
         // Real clock until the level is playable: loading time never enters the fixed timeline.
@@ -246,15 +251,15 @@ void DriveSimClock(const Replay& run, bool ready)
     if (hold)
     {
         WriteDeviceClock(g_clock.Hold(), g_continual.Hold(), 0.f);
-        Device.bSimAsyncFixed = true;
-        Device.dwSimAsyncValue = g_lastGlobal;
+        Device.dwSimAsyncValue.store(g_lastGlobal, std::memory_order_relaxed);
+        Device.bSimAsyncFixed.store(true, std::memory_order_release);
         return;
     }
     const auto global = g_clock.Tick();
     const auto continual = g_continual.Tick();
     WriteDeviceClock(global, continual, global.deltaSec);
-    Device.bSimAsyncFixed = true;
-    Device.dwSimAsyncValue = global.valueMs;
+    Device.dwSimAsyncValue.store(global.valueMs, std::memory_order_relaxed);
+    Device.bSimAsyncFixed.store(true, std::memory_order_release);
 }
 
 void Finish()
@@ -815,7 +820,7 @@ void OnLevelUnload(CLevel& level)
     else
     {
         PipBench_ReplayAbort("level_unload"); // armed but not started: drop the bench with the level
-        // The fixed clock keeps running (frozen while loading) so the load time never enters it.
+        StopSimClock("level_unload"); // the load time must never enter the fixed timeline
         replay->level = nullptr;
         replay->actor = nullptr;
     }

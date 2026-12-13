@@ -1,7 +1,10 @@
 // Author: Claude Sonnet 5.5 (claude-sonnet-5-5)
 #include "mini_test.h"
 
+#include "../ogsr_engine/Include/immersion_replay_script.h"
 #include "../ogsr_engine/Include/immersion_sim_clock.h"
+
+#include <sstream>
 
 using namespace immersion_sim;
 
@@ -108,4 +111,22 @@ TEST(ImmersionSimClock, StopOnlyAppliesToFixed)
     clock.Stop(5000);
     CHECK(clock.mode() == Clock::Mode::Real);
     CHECK_EQ(clock.Adjust(5000), 5000u);
+}
+
+// The step the engine feeds to the clock is the script's fixed_dt, parsed the way ImmersionReplay parses it.
+TEST(ImmersionSimClock, ScriptFixedDtDrivesTheClock)
+{
+    std::istringstream input("fixed_dt 0.02\nsettle 1000\nwait 100\n");
+    immersion_replay::Script script;
+    std::string error;
+    CHECK(immersion_replay::ParseScript(input, script, error));
+    CHECK_NEAR(script.fixedDt, 0.02, 1e-12);
+    CHECK_EQ(SettleFrames(script.settleMs, script.fixedDt), 50u);
+    CHECK_EQ(FlashFramesFor(script.fixedDt), 5u);
+    Clock clock;
+    clock.Start(1000, script.fixedDt);
+    const Sample s = clock.Tick();
+    CHECK_EQ(s.valueMs, 1020u);
+    CHECK_EQ(s.deltaMs, 20u);
+    CHECK_NEAR(s.deltaSec, 0.02, 1e-7);
 }
