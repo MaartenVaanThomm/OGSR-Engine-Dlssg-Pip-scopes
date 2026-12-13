@@ -35,17 +35,21 @@ def inline(line, branch):
     return re.sub(r"\[([^\]]+)\]\(([^)]+)\)", link, escape(line))
 
 
-def render_view(source, revision, *, vulkan, native=False):
+def render_view(source, revision, sequence, *, vulkan, native=False):
     renderer = "Vulkan" if vulkan else "DX12"
     branch = NATIVE_BRANCH if vulkan else "dx12-research"
     scores = read_scores(source, NATIVE_PHASES if native else PHASES)
     if native:
         done, total = totals(scores[:len(LEVEL_PHASES)])
         extra, count = totals(scores[len(LEVEL_PHASES):])
+        history_link = (f'<a href="{REPO}/commits/{escape(revision)}/" '
+                        f'title="First-parent commits since {VULKAN_BASE[:9]}. Each merge counts once.">'
+                        f'{sequence} branch commits</a>')
         labels = dict(
             view="native", switch='<a class="switch" href="#research">Research tracker ↗</a>',
             title="Native Vulkan · Cordon", plan="VULKAN_REAL_LEVELS_PLAN.md", plan_label="Level plan",
-            group="N0–N8 · Delivery", unit="Level checks", secondary=f"N9–N10 · {extra} of {count} follow-up checks",
+            group="N0–N8 · Delivery", unit="Level checks",
+            secondary=f"N9–N10 · {extra} of {count} follow-up checks<br>{history_link}",
             note="N3, N5 and N7 are previews. N8 requires playable Cordon with the full agreed profile. "
                  "The ring excludes the second map and performance checks.",
             record="VULKAN_NATIVE_PROGRESS.md", record_label="Checklist", history="Tracker history",
@@ -60,7 +64,7 @@ def render_view(source, revision, *, vulkan, native=False):
         else:
             secondary = (f'<a href="{REPO}/commits/{escape(revision)}/" '
                          f'title="First-parent commits since {BRANCH_BASE[:9]}. Each merge counts once.">'
-                         f'{commit_count(revision, BRANCH_BASE)} research commits</a>')
+                         f'{sequence} research commits</a>')
         labels = dict(
             view="research", switch='<a class="switch" href="#native">Native level tracker ↗</a>' if vulkan else "",
             title=f"R5 ({renderer}) research progress", plan=f"{renderer.upper()}_RESEARCH_PLAN.md", plan_label="Research plan",
@@ -109,17 +113,18 @@ def render_view(source, revision, *, vulkan, native=False):
 
 
 def render(source, revision, vulkan=False):
+    sequence = commit_count(revision, VULKAN_BASE if vulkan else BRANCH_BASE)
     if vulkan:
         native = (HERE.parent / "VULKAN_NATIVE_PROGRESS.md").read_text(encoding="utf-8")
-        views = render_view(native, revision, vulkan=True, native=True)
-        views += render_view(source, revision, vulkan=True)
+        views = render_view(native, revision, sequence, vulkan=True, native=True)
+        views += render_view(source, revision, sequence, vulkan=True)
         title = "R5 (Vulkan) · Native Cordon and research"
     else:
-        views = render_view(source, revision, vulkan=False)
+        views = render_view(source, revision, sequence, vulkan=False)
         title = "R5 (DX12) research"
     template = Template((HERE / "dashboard.html").read_text(encoding="utf-8"))
     return template.substitute(title=title, views=views, revision=escape(revision),
-                               sequence=commit_count(revision, VULKAN_BASE if vulkan else BRANCH_BASE))
+                               sequence=sequence)
 
 
 if __name__ == "__main__":
