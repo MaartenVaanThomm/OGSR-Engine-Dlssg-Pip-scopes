@@ -532,14 +532,22 @@ void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
     // producer's health, so a failure can never fall back to D3D11. Control
     // mode renders the original graph and offers each pass-0 item to the
     // independent issue observer.
-    const bool rigidRequest = level_rigid_bridge::requested() && context_id == CHW::IMM_CTX_ID &&
-                              _priority == 0 && phase == CRender::PHASE_NORMAL;
+    // The context test comes first: deferred shadow workers short-circuit
+    // before requested()/native()/control() are ever touched.
+    const bool rigidRequest = context_id == CHW::IMM_CTX_ID && _priority == 0 && phase == CRender::PHASE_NORMAL &&
+                              level_rigid_bridge::requested();
     const bool nativeRigid = rigidRequest && level_rigid_bridge::native();
     const bool rigidLeaf = rigidRequest && level_rigid_bridge::control();
+    // [N6 M1 pilot] Reference recording: the rigid view (R4 control and
+    // native alike) walks the dynamic pass maps in stable first-insertion
+    // order instead of SPass* order, so both sides render the same group
+    // sequence. Every other mode keeps the map order below.
+    const bool rigidOrder = rigidRequest && ImmersionReplay::ReferenceActive();
 #else
     constexpr bool rigidRequest = false;
     constexpr bool nativeRigid = false;
     constexpr bool rigidLeaf = false;
+    constexpr bool rigidOrder = false;
 #endif
 
     // **************************************************** MATRIX
@@ -549,6 +557,11 @@ void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
         ZoneScopedN("dsgraph_render_dynamic");
 
         PIX_EVENT_CTX(cmd_list, dsgraph_render_dynamic);
+
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+        // Pointer scratch for rigidOrder; never filled outside those passes.
+        xr_vector<const mapMatrix_T::value_type*> rigidGroupOrder;
+#endif
 
         // Render several passes
         for (u32 iPass = 0; iPass < SHADER_PASSES_MAX; ++iPass)
@@ -561,10 +574,10 @@ void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
             // Candidates are the pass-0 list only; higher passes never join.
             const bool harvestPass = rigidRequest && iPass == 0;
 
-            for (const auto& it : map)
+            const auto renderGroup = [&](const mapMatrix_T::value_type& it)
             {
                 if (it.second.items->empty())
-                    continue;
+                    return;
 
                 // cmd_list.set_Pass(it->first);
 
@@ -645,6 +658,30 @@ void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
 #endif
                 }
                 items.items->clear();
+            };
+
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+            if (rigidOrder)
+            {
+                // Stable first-insertion order for the rigid reference view:
+                // sort pointers to the map entries, no copy and no ownership
+                // change, and keep the grouping as is.
+                rigidGroupOrder.clear();
+                rigidGroupOrder.reserve(map.size());
+                for (const auto& it : map)
+                    rigidGroupOrder.push_back(&it);
+                std::ranges::sort(rigidGroupOrder, [](const auto* lhs, const auto* rhs) {
+                    return lhs->second.refOrder < rhs->second.refOrder;
+                });
+                for (const auto* it : rigidGroupOrder)
+                    renderGroup(*it);
+                rigidGroupOrder.clear();
+            }
+            else
+#endif
+            {
+                for (const auto& it : map)
+                    renderGroup(it);
             }
             map.clear();
         }

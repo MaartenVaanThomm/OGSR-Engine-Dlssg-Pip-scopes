@@ -319,6 +319,14 @@ void R_dsgraph_structure::r_dsgraph_insert_dynamic(IRenderable* root, dxRender_V
         SPass* pass = sh->passes[iPass]._get();
         mapMatrixItems& matrixItems = map[pass];
 
+        // [N6 M1] A pass group is created together with its first item and only
+        // emptied when the whole map is cleared after rendering (or in reset()),
+        // so an empty list here means this is that first insertion: stamp the
+        // stable ordinal (this entry is the last one just added). Local to the
+        // map, no shared counter; only the rigid reference rendering reads it.
+        if (matrixItems.items->empty())
+            matrixItems.refOrder = u32(map.size() - 1);
+
         matrixItems.items->emplace_back(_MatrixItem{.ssa= SSA, .pObject= root, .pVisual= pVisual, .Matrix= xform});
     }
 }
