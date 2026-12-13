@@ -14,6 +14,10 @@
 #include <mutex>
 #include <atomic>
 
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+#include "../xrRenderPC_R4/r4_rigid_issue.h" // N6 M2 G: independent skin palette observer
+#endif
+
 Fvector4 g_pip_lens_clamp_rect_rt{0.f, 0.f, -1.f, -1.f}; // H2: u1 < u0 = clamp inactive
 
 namespace
@@ -120,6 +124,15 @@ void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iO
                     this->Parent->dbg_name.c_str(), RMS_bonecount);
             }
         }
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+        // N6 M2 G: hand the actual CPU palette rows to the independent skin
+        // observer immediately after the successful fill_array, before any
+        // flush. Immediate context only, so deferred shadow workers never
+        // touch observer state; the mapped upload is never read. No-op
+        // unless a skin leaf is open (control mode with -level_skin).
+        if (cmd_list.context_id == CHW::IMM_CTX_ID)
+            r4rigid::skinPalette(reinterpret_cast<const float*>(c_bones_array), reinterpret_cast<const float*>(c_bones_array_old), RMS_bonecount);
+#endif
 
         // render
         cmd_list.set_Geometry(hGeom);

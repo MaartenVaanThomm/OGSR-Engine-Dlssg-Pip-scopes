@@ -839,6 +839,36 @@ bool rigidGate()
     return gateOn;
 }
 
+// N6 M2 G: exact -level_skin opt-in on top of the rigid pairing. Parsed once
+// on the immediate-context thread, like the rigid gate above; every observer
+// entry point runs there, so no locking is needed.
+bool skinGateParsed = false;
+bool skinGateOn = false;
+
+bool skinGate()
+{
+    if (skinGateParsed)
+        return skinGateOn;
+    skinGateParsed = true;
+    int argc = 0;
+    if (auto* argv = CommandLineToArgvW(GetCommandLineW(), &argc))
+    {
+        for (int i = 1; i < argc; ++i)
+            if (std::wcscmp(argv[i], L"-level_skin") == 0)
+            {
+                skinGateOn = true;
+                break;
+            }
+        LocalFree(argv);
+    }
+    return skinGateOn;
+}
+
+bool skinActive()
+{
+    return rigidGate() && skinGate();
+}
+
 bool session = false;
 bool failed = false;
 const char* failWhy = nullptr;
@@ -846,6 +876,11 @@ std::uint32_t frame = 0;
 bool pip = false;
 unsigned selected = 0;
 std::uint64_t acc = fnvOffset;
+// N6 M2 G: independent skin key over the same view, one FNV-1a/64 stream
+// across the ordered skin rows (frozen key words, then world, then current
+// palette). Untouched unless the skin switch is on.
+unsigned skinSelected = 0;
+std::uint64_t skinAcc = fnvOffset;
 
 bool leafOpen = false;
 bool leafIgnored = false;
@@ -855,6 +890,16 @@ dxRender_Visual* leafVisual = nullptr;
 const CSkeletonX* leafSkeleton = nullptr;
 unsigned indexedN = 0;
 unsigned submittedN = 0;
+// N6 M2 G: per-leaf skin identity from D's accessors plus the palette copy
+// taken immediately after the real fill_array. Fixed 128-bone blocks: over
+// the paired profile the view fails closed, never truncates.
+bool leafSkin = false;
+unsigned leafInfluences = 0;
+unsigned leafBones = 0;
+bool skinCaptured = false;
+unsigned skinCapturedBones = 0;
+float skinCurrent[128u * 12u] = {};
+float skinPrevious[128u * 12u] = {};
 
 struct Call
 {
@@ -895,10 +940,16 @@ void begin(std::uint32_t dev, bool p)
     pip = p;
     selected = 0;
     acc = fnvOffset;
+    skinSelected = 0;
+    skinAcc = fnvOffset;
     leafOpen = leafIgnored = leafPending = false;
     leafObject = nullptr;
     leafVisual = nullptr;
     leafSkeleton = nullptr;
+    leafSkin = false;
+    leafInfluences = leafBones = 0;
+    skinCaptured = false;
+    skinCapturedBones = 0;
 }
 
 void leaf(IRenderable* object, dxRender_Visual* visual)
@@ -917,14 +968,49 @@ void leaf(IRenderable* object, dxRender_Visual* visual)
     leafVisual = nullptr;
     leafSkeleton = nullptr;
     indexedN = submittedN = 0;
+    leafSkin = false;
+    leafInfluences = leafBones = 0;
+    skinCaptured = false;
+    skinCapturedBones = 0;
     if (!visual)
     {
         fail("leaf_visual");
         return;
     }
     const CSkeletonX* sx = smart_cast<CSkeletonX*>(visual);
-    if (!sx || !sx->rigidSingle())
-        return; // not rigid-single: independent ignore, no row contribution
+    if (!sx)
+        return; // not a skeleton: producer counts Other, no row contribution
+    if (sx->rigidSingle())
+    {
+        const CObject* co = object ? smart_cast<CObject*>(object) : nullptr;
+        if (!co)
+        {
+            fail("leaf_object");
+            return;
+        }
+        leafIgnored = false;
+        leafObject = co;
+        leafVisual = visual;
+        leafSkeleton = sx;
+        return;
+    }
+    // N6 M2 G: multi-bone skin path inside the same bracket. Mode off keeps
+    // the M1 ignore; a non-hardware mode or an over-profile bone count fails
+    // closed exactly like the producer (never truncated, never skipped).
+    if (!skinActive())
+        return; // not skin-observed: independent ignore, no row contribution
+    const unsigned influences = sx->skinInfluences();
+    const unsigned bones = sx->skinBones();
+    if (influences < 1u || influences > 4u)
+    {
+        fail("skin_influences");
+        return;
+    }
+    if (bones < 1u || bones > 128u)
+    {
+        fail("skin_bones");
+        return;
+    }
     const CObject* co = object ? smart_cast<CObject*>(object) : nullptr;
     if (!co)
     {
@@ -932,9 +1018,12 @@ void leaf(IRenderable* object, dxRender_Visual* visual)
         return;
     }
     leafIgnored = false;
+    leafSkin = true;
     leafObject = co;
     leafVisual = visual;
     leafSkeleton = sx;
+    leafInfluences = influences;
+    leafBones = bones;
 }
 
 void endLeaf()
@@ -950,6 +1039,83 @@ void endLeaf()
     leafPending = false;
     if (failed || leafIgnored)
         return;
+    if (leafSkin)
+    {
+        // N6 M2 G: frozen skin key row over the actual call. Palette rows are
+        // the CPU copy taken right after the real fill_array; world and range
+        // are the actual backend tap values; submission is confirmed.
+        if (indexedN != 1 || submittedN != 1)
+        {
+            fail("draw_count");
+            return;
+        }
+        if (call.inst != 0)
+        {
+            fail("instanced");
+            return;
+        }
+        if (call.baseV != 0)
+        {
+            fail("base");
+            return;
+        }
+        if (call.indexCount == 0 || call.countV == 0)
+        {
+            fail("range");
+            return;
+        }
+        if (!skinCaptured || skinCapturedBones != leafBones)
+        {
+            fail("palette");
+            return;
+        }
+        const unsigned object = leafObject->ID();
+        if (object >= 0xffff)
+        {
+            fail("object");
+            return;
+        }
+        const unsigned lifetime = levelObjectLifetime(leafObject);
+        if (lifetime == 0)
+        {
+            fail("lifetime");
+            return;
+        }
+        const std::uint64_t model = level_rigid::modelHash(leafVisual->getDebugName().c_str());
+        if (model == 0)
+        {
+            fail("model");
+            return;
+        }
+        const unsigned child = leafSkeleton->rigidChild();
+        std::uint32_t words[11];
+        words[0] = skinSelected;
+        words[1] = object;
+        words[2] = lifetime;
+        words[3] = static_cast<std::uint32_t>(model & 0xffffffffULL);
+        words[4] = static_cast<std::uint32_t>(model >> 32);
+        words[5] = child;
+        words[6] = call.startI;
+        words[7] = call.indexCount;
+        words[8] = call.countV;
+        words[9] = leafInfluences;
+        words[10] = leafBones;
+        for (int i = 0; i < 11; ++i)
+            fnvWord(skinAcc, words[i]);
+        std::uint32_t worldBits[16] = {};
+        std::memcpy(worldBits, call.world, sizeof(worldBits));
+        for (int i = 0; i < 16; ++i)
+            fnvWord(skinAcc, worldBits[i]);
+        const unsigned floats = leafBones * 12u;
+        for (unsigned i = 0; i < floats; ++i)
+        {
+            std::uint32_t bits = 0;
+            std::memcpy(&bits, &skinCurrent[i], sizeof(bits));
+            fnvWord(skinAcc, bits);
+        }
+        ++skinSelected;
+        return;
+    }
     if (indexedN != 1 || submittedN != 1)
     {
         fail("draw_count");
@@ -1016,15 +1182,59 @@ void end()
         leafOpen = false;
         fail("leaf_open");
     }
+    // N6 M2 G: the skin row rides the same view close. Silent without the
+    // skin switch (never on native); a skin failure closes to its own error
+    // row, never to a silent wrong hash.
+    const bool skin = skinActive();
     if (failed)
+    {
         Msg("LEVELRIGIDISSUE error %u %s %s", frame, pip ? "pip" : "main", failWhy ? failWhy : "unknown");
+        if (skin)
+            Msg("LEVELSKINISSUE error %u %s %s", frame, pip ? "pip" : "main", failWhy ? failWhy : "unknown");
+    }
     else
+    {
         Msg("LEVELRIGIDISSUE %u %s %u %016llx", frame, pip ? "pip" : "main", selected, static_cast<unsigned long long>(acc));
+        if (skin)
+            Msg("LEVELSKINISSUE %u %s %u %016llx", frame, pip ? "pip" : "main", skinSelected, static_cast<unsigned long long>(skinAcc));
+    }
     session = false;
     leafOpen = leafIgnored = leafPending = false;
     leafObject = nullptr;
     leafVisual = nullptr;
     leafSkeleton = nullptr;
+    leafSkin = false;
+    leafInfluences = leafBones = 0;
+    skinCaptured = false;
+    skinCapturedBones = 0;
+}
+
+void skinPalette(const float* current, const float* previous, unsigned boneCount)
+{
+    // Outside an open skin leaf (HUD draws, shadow/deferred contexts, or a
+    // mode-off capture) this is a silent no-op: only the observed immediate
+    // leaf contributes a row.
+    if (!session || failed || !leafOpen || leafIgnored || !leafSkin)
+        return;
+    if (skinCaptured)
+    {
+        fail("palette_overlap");
+        return;
+    }
+    if (!current || !previous)
+    {
+        fail("null_palette");
+        return;
+    }
+    if (boneCount == 0 || boneCount > 128u || boneCount != leafBones)
+    {
+        fail("palette_bones");
+        return;
+    }
+    std::memcpy(skinCurrent, current, boneCount * 12u * sizeof(float));
+    std::memcpy(skinPrevious, previous, boneCount * 12u * sizeof(float));
+    skinCaptured = true;
+    skinCapturedBones = boneCount;
 }
 
 void indexed(unsigned baseV, unsigned startI, unsigned indexCount, unsigned countV, unsigned instCount, const float* world)
@@ -1209,6 +1419,7 @@ void endLeaf() {}
 void end() {}
 void indexed(unsigned, unsigned, unsigned, unsigned, unsigned, const float*) {}
 void submitted() {}
+void skinPalette(const float*, const float*, unsigned) {}
 }
 namespace r4level {
 bool enabled() { return false; }

@@ -7,6 +7,18 @@
 // Only exact -level_rigid runs observe; every other configuration is a
 // silent no-op with no new work. Failures close to a LEVELRIGIDISSUE error
 // row, never to silent wrong hashes.
+// N6 M2 G-owned: the same brackets carry the multi-bone skin observer.
+// Active only on the exact -level_skin switch on top of the valid -level_rigid
+// pairing. leaf() also accepts RM_SKINNING_1B..4B parts (identity via D's
+// CSkeletonX::skinInfluences()/skinBones() plus rigidChild()); the actual CPU
+// palette rows are captured by skinPalette() from CSkeletonX::_Render
+// immediately after its successful fill_array, before flushing, on the
+// immediate context only - never a mapped-upload read. endLeaf() hashes the
+// frozen skin key (ordinal, object, lifetime, modelLo, modelHi, child, first,
+// count, vertices, influences, boneCount, world[16], current palette) over one
+// FNV-1a/64 stream across the ordered rows; end() emits one LEVELSKINISSUE
+// <dev> <pip|main> <selected> <keyDigest16> row per view, error row on
+// failure, and nothing at all without the skin switch (never on native).
 // Implementation: Muse Spark 1.3.
 #include <cstdint>
 
@@ -27,4 +39,10 @@ void end();
 // through submitted() with no indexed() call.
 void indexed(unsigned baseV, unsigned startI, unsigned indexCount, unsigned countV, unsigned instCount, const float* world);
 void submitted();
+// N6 M2 G: immediate-context palette capture from CSkeletonX::_Render,
+// called once per skin leaf immediately after its successful fill_array and
+// before any flush. Copies boneCount*12 floats from each array (the actual
+// CPU rows, never a mapped-upload read); calls outside an open skin leaf are
+// silent no-ops. Over-128 bone counts are rejected, never truncated.
+void skinPalette(const float* current, const float* previous, unsigned boneCount);
 } // namespace r4rigid
