@@ -22,6 +22,7 @@
 #include "r5_device.h"
 #include "r5_level_draw.h"
 #include "r5_scene.h"
+#include "level_live_mode.h"
 #pragma comment(lib, "d3d12.lib")
 
 extern ENGINE_API int g_current_renderer;
@@ -229,12 +230,24 @@ void CHW::CreateDevice(HWND m_hWnd)
     CreateSwapChain2(m_hWnd);
     if (usingNative())
     {
-        // Native hybrid: D3D12 device with the D3D11On12 present path over the
-        // shared R4 world. Services reuse the shared engine stack; the line
-        // order (active before services) matches the startup validator.
-        Msg("R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=r4 present=unwrap vendor=%04x device=%04x size=%ux%u",
-            Desc.VendorId, Desc.DeviceId, m_ChainDesc.BufferDesc.Width, m_ChainDesc.BufferDesc.Height);
-        Msg("R5NATIVE services=load,resources,world,ui,imgui");
+        if (r5::liveStaticMode())
+        {
+            // N3 live: static identity world, direct main-colour present, no
+            // world service; marker syntax is validated by
+            // tools/renderer_research/startup/startup.py --mode live.
+            Msg("R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=static present=direct vendor=%04x device=%04x size=%ux%u",
+                Desc.VendorId, Desc.DeviceId, m_ChainDesc.BufferDesc.Width, m_ChainDesc.BufferDesc.Height);
+            Msg("R5NATIVE services=load,resources,ui,imgui");
+        }
+        else
+        {
+            // Native hybrid: D3D12 device with the D3D11On12 present path over the
+            // shared R4 world. Services reuse the shared engine stack; the line
+            // order (active before services) matches the startup validator.
+            Msg("R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=r4 present=unwrap vendor=%04x device=%04x size=%ux%u",
+                Desc.VendorId, Desc.DeviceId, m_ChainDesc.BufferDesc.Width, m_ChainDesc.BufferDesc.Height);
+            Msg("R5NATIVE services=load,resources,world,ui,imgui");
+        }
     }
     else
     Msg("R5START active=%s vendor=%04x device=%04x size=%ux%u feature=%x",
