@@ -22,7 +22,18 @@ SORTS = [
 ]
 
 
-def block(trees=None, sorts=None, evts=None, ctxdraws=None, play=80, dev=477):
+def layout_lines(total=3, strides="32,80", play=80, dev=477):
+    nstream = len(strides.split(",")) if strides != "?" else 1
+    return [
+        f"R4LAYOUT begin play={play} dev={dev}",
+        f"R4LAYOUT layout 1 hash=00000001 nelem=1 nstream={nstream} sok=1 bad=0 "
+        f"main={total} pip=0 frame=0 total={total} strides={strides} elems=s0.0.f3.pos0.v.0",
+        "R4LAYOUT unknown main=0 pip=0 frame=0 total=0",
+        f"R4LAYOUT end play={play} dev={dev} layouts=1 bad_ctx=0",
+    ]
+
+
+def block(trees=None, sorts=None, evts=None, ctxdraws=None, play=80, dev=477, layouts=None):
     trees = TREES if trees is None else trees
     sorts = SORTS if sorts is None else sorts
     if evts is None:
@@ -43,10 +54,21 @@ def block(trees=None, sorts=None, evts=None, ctxdraws=None, play=80, dev=477):
              + [P + x for x in evts + ctxdraws]
              + [P + f"R4PASS end play={play} play_at_end={play} dev={dev} "
                     f"events={len(evts)} dropped=0 open=0 bad_ctx=0"])
+    if layouts is not None:
+        lines += [P + x for x in layouts]
     return "\n".join(lines) + "\n"
 
 
-def run_tool(*texts, frames="80"):
+def strict_block(**kw):
+    kw.setdefault("layouts", layout_lines())
+    return block(**kw)
+
+
+# Synthetic only: boundary fixture values, not a chosen tolerance profile.
+TOL_WITHIN = {"max_abs_key": 2.0, "max_abs_translation_m": 0.25, "max_differing": 1}
+
+
+def run_tool_raw(*texts, frames="80", tolerances=None):
     with tempfile.TemporaryDirectory() as td:
         paths = []
         for i, text in enumerate(texts):
@@ -56,8 +78,17 @@ def run_tool(*texts, frames="80"):
         cmd = [sys.executable, "-B", str(TOOL), *paths]
         if frames:
             cmd += ["--frames", frames]
-        proc = subprocess.run(cmd, capture_output=True, text=True)
-        return proc.returncode, json.loads(proc.stdout)
+        if tolerances is not None:
+            tol_path = Path(td) / "tol.json"
+            tol_path.write_text(tolerances if isinstance(tolerances, str)
+                                else json.dumps(tolerances), encoding="utf-8")
+            cmd += ["--sorted-tolerances", str(tol_path)]
+        return subprocess.run(cmd, capture_output=True, text=True)
+
+
+def run_tool(*texts, frames="80", tolerances=None):
+    proc = run_tool_raw(*texts, frames=frames, tolerances=tolerances)
+    return proc.returncode, json.loads(proc.stdout)
 
 
 def mutated(lines, index, old, new):
@@ -222,6 +253,146 @@ class NegativeTests(unittest.TestCase):
         code, report = run_tool(block(), other)
         self.assertNotEqual(code, 0)
         self.assertTrue(any(d["kind"] == "sort_sequence" for d in report["differences"]))
+
+
+class StrictTests(unittest.TestCase):
+    def drift_pair(self):
+        other_sorts = mutated(SORTS, 0, "100.5 1.000", "102.5 1.250")
+        return strict_block(), strict_block(sorts=other_sorts)
+
+    def assert_strict_invalid(self, report, code, needle=None):
+        self.assertNotEqual(code, 0, report)
+        self.assertFalse(report["valid"])
+        if needle:
+            blob = " ".join(report["first"]["errors"] + report["second"]["errors"])
+            self.assertIn(needle, blob)
+
+    def test_strict_within_tolerances_at_boundary(self):
+        a, b = self.drift_pair()
+        code, report = run_tool(a, b, tolerances=TOL_WITHIN)
+        self.assertEqual(code, 0, report)
+        self.assertTrue(report["sorted_strict"]["pass"])
+        self.assertEqual(report["sorted_strict"]["differing"], 1)
+        self.assertEqual(report["sorted_strict"]["max_abs_key"], "2.0")
+        self.assertEqual(report["sorted_strict"]["max_abs_translation_m"], "0.250")
+        self.assertEqual(report["first"]["frames"][0]["expected_trees_strides_32_80"], 3)
+
+    def test_strict_identical_pair_zero_tolerances(self):
+        tol = {"max_abs_key": 0, "max_abs_translation_m": 0, "max_differing": 0}
+        code, report = run_tool(strict_block(), strict_block(), tolerances=tol)
+        self.assertEqual(code, 0, report)
+
+    def test_strict_key_excess_fails(self):
+        a, b = self.drift_pair()
+        tol = dict(TOL_WITHIN, max_abs_key=1.9)
+        code, report = run_tool(a, b, tolerances=tol)
+        self.assertNotEqual(code, 0, report)
+        self.assertFalse(report["valid"])
+        self.assertFalse(report["sorted_strict"]["pass"])
+        self.assertTrue(report["match"])
+
+    def test_strict_translation_excess_fails_per_axis(self):
+        # y-only drift of 0.250 must fail a 0.24 per-axis translation cap.
+        other_sorts = mutated(SORTS, 0, "2.000", "2.250")
+        tol = dict(TOL_WITHIN, max_abs_translation_m=0.24)
+        code, report = run_tool(strict_block(), strict_block(sorts=other_sorts), tolerances=tol)
+        self.assertNotEqual(code, 0, report)
+        self.assertFalse(report["sorted_strict"]["pass"])
+        self.assertEqual(report["sorted_strict"]["max_abs_translation_m"], "0.250")
+
+    def test_strict_differing_excess_fails(self):
+        a, b = self.drift_pair()
+        tol = dict(TOL_WITHIN, max_differing=0)
+        code, report = run_tool(a, b, tolerances=tol)
+        self.assertNotEqual(code, 0, report)
+        self.assertFalse(report["sorted_strict"]["pass"])
+        self.assertTrue(report["match"])
+
+    def test_strict_exact_discrete_difference_fails(self):
+        other = strict_block(sorts=mutated(SORTS, 0, "5 12", "5 13"))
+        code, report = run_tool(strict_block(), other, tolerances=TOL_WITHIN)
+        self.assertNotEqual(code, 0, report)
+        self.assertFalse(report["match"])
+        self.assertFalse(report["sorted_strict"]["pass"])
+
+    def test_strict_partial_sort_coverage_fails(self):
+        # Both logs lose one sorted draw identically: exact pair still
+        # matches, and the default profile allows the partial sum, but the
+        # strict summed draws (2) no longer equal the scope own draws (3).
+        partial = strict_block(sorts=mutated(SORTS, 0, "3.000 2", "3.000 1"))
+        code, report = run_tool(partial, partial, tolerances=TOL_WITHIN)
+        self.assert_strict_invalid(report, code, "strict sort coverage")
+
+    def test_strict_missing_hud_coverage_fails(self):
+        sorts = SORTS[:2]  # hud_sorted scope own draws=1, no hud items
+        code, report = run_tool(strict_block(sorts=sorts), strict_block(sorts=sorts),
+                                tolerances=TOL_WITHIN)
+        self.assert_strict_invalid(report, code, "strict sort coverage")
+
+    def test_strict_restart_fails(self):
+        sorts = SORTS + ["R4SORTINV item sorted main 477 9 0 5 13 50 7.000 8.000 9.000 0 model_c"]
+        text = strict_block(sorts=sorts)
+        code, report = run_tool(text, text, tolerances=TOL_WITHIN)
+        self.assert_strict_invalid(report, code, "strict sort restart")
+
+    def test_strict_missing_layout_fails(self):
+        text = block()  # no R4LAYOUT block at all
+        code, report = run_tool(text, text, tolerances=TOL_WITHIN)
+        self.assert_strict_invalid(report, code, "missing complete R4LAYOUT")
+
+    def test_strict_tree_count_mismatch_fails(self):
+        text = strict_block(layouts=layout_lines(total=4))  # 3 trees, expects 4
+        code, report = run_tool(text, text, tolerances=TOL_WITHIN)
+        self.assert_strict_invalid(report, code, "strides=32,80 total 4")
+
+    def test_strict_wrong_strides_fails(self):
+        text = strict_block(layouts=layout_lines(total=3, strides="32"))
+        code, report = run_tool(text, text, tolerances=TOL_WITHIN)
+        self.assert_strict_invalid(report, code, "no R4LAYOUT entries with strides=32,80")
+
+    def test_strict_malformed_layout_fails(self):
+        bad = layout_lines()
+        bad[1] = bad[1].replace("total=3", "total=9")
+        text = strict_block(layouts=bad)
+        code, report = run_tool(text, text, tolerances=TOL_WITHIN)
+        self.assert_strict_invalid(report, code, "layout total 9")
+
+    def test_strict_needs_pair(self):
+        proc = run_tool_raw(strict_block(), tolerances=TOL_WITHIN)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("--sorted-tolerances", proc.stderr)
+
+    def test_tolerance_file_rejects_bad_shapes(self):
+        bad_files = [
+            '{"max_abs_key": 1, "max_abs_translation_m": 1}',  # missing key
+            '{"max_abs_key": 1, "max_abs_translation_m": 1, "max_differing": 1, "extra": 0}',
+            '{"max_abs_key": 1, "max_abs_key": 2, "max_abs_translation_m": 1, "max_differing": 1}',
+            '{"max_abs_key": -1, "max_abs_translation_m": 1, "max_differing": 1}',
+            '{"max_abs_key": NaN, "max_abs_translation_m": 1, "max_differing": 1}',
+            '{"max_abs_key": Infinity, "max_abs_translation_m": 1, "max_differing": 1}',
+            '{"max_abs_key": true, "max_abs_translation_m": 1, "max_differing": 1}',
+            '{"max_abs_key": 1, "max_abs_translation_m": 1, "max_differing": 1.0}',
+            '{"max_abs_key": 1, "max_abs_translation_m": 1, "max_differing": -1}',
+            '{"max_abs_key": 1, "max_abs_translation_m": 1, "max_differing": true}',
+            '["max_abs_key"]',
+            'not json',
+        ]
+        for raw in bad_files:
+            with self.subTest(raw=raw):
+                proc = run_tool_raw(strict_block(), strict_block(), tolerances=raw)
+                self.assertNotEqual(proc.returncode, 0, proc.stdout)
+                self.assertIn("--sorted-tolerances", proc.stderr)
+
+    def test_tolerance_file_missing_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            a = Path(td) / "a.log"; b = Path(td) / "b.log"
+            a.write_text(strict_block(), encoding="utf-8")
+            b.write_text(strict_block(), encoding="utf-8")
+            proc = subprocess.run([sys.executable, "-B", str(TOOL), str(a), str(b),
+                                   "--sorted-tolerances", str(Path(td) / "nope.json")],
+                                  capture_output=True, text=True)
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("--sorted-tolerances", proc.stderr)
 
 
 if __name__ == "__main__":

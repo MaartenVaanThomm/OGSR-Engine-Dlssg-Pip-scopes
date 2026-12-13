@@ -22,6 +22,15 @@ separately and only quantified (differing positions, max abs delta), they
 do not fail the pair match. Recorded file order per group is CPU Msg call
 order; across contexts it is call order, not GPU execution order.
 
+Opt-in strict pair (--sorted-tolerances FILE, JSON object with exactly
+max_abs_key, max_abs_translation_m, max_differing): in addition to the
+exact match, any continuous excess over the file values fails, and each
+log must show complete sorted coverage (summed item draws equal the
+matching R4PASS scope own draws per (play, view, ctx, scope), zero sort
+restarts) and a tree count per play equal to the total of its R4LAYOUT
+entries with strides=32,80, parsed from the raw log. Missing or
+malformed strict evidence rejects; the default behaviour is unchanged.
+
 Standard library only; no graphics API is involved.
 """
 import argparse
@@ -30,6 +39,7 @@ import json
 import math
 import re
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 VIEWS = ("main", "pip", "frame")
@@ -179,7 +189,11 @@ def parse_sort(tokens, line_no, errors):
         return None
     return {"scope": scope, "view": view, "frame": frame, "ctx": ctx, "ord": ordinal,
             "type": type_tok, "obj": obj_tok, "key": key, "x": pos[0], "y": pos[1],
-            "z": pos[2], "draws": draws, "model": model, "line": line_no}
+            "z": pos[2], "draws": draws, "model": model, "line": line_no,
+            # Exact printed decimals for the strict tolerance verdict; the
+            # float fields above feed the unchanged continuous statistics.
+            "key_dec": Decimal(tokens[9]),
+            "pos_dec": [Decimal(tokens[10 + i]) for i in range(3)]}
 
 
 def tree_exact(rec):
@@ -214,7 +228,50 @@ def parse_pass_evt(tokens, line_no, errors):
     return {"view": view, "ctx": ctx, "draws": draws, "name": tokens[11], "line": line_no}
 
 
-def validate_log(frames, trees, sorts, errors, expected_frames, enabled_frames):
+def parse_layout_strict(tokens, line_no, errors):
+    # R4LAYOUT layout <ord> hash=.. nelem=.. nstream=.. sok=.. bad=..
+    #           main=.. pip=.. frame=.. total=.. strides=.. elems=..
+    # Only the fields the strict tree-count check consumes are validated
+    # here (counts, total, sok, strides); a malformed such field rejects.
+    # Full layout validation stays with pass_inventory.py.
+    if len(tokens) != 14:
+        errors.append(f"line {line_no}: R4LAYOUT layout needs 14 tokens, got {len(tokens)}")
+        return None
+    ordinal = uint(tokens[2], line_no, "layout ordinal", errors)
+    hash_tok = kv_value(tokens[3], "hash", line_no, errors)
+    nelem = field_uint(tokens[4], "nelem", line_no, errors)
+    nstream = field_uint(tokens[5], "nstream", line_no, errors)
+    sok = field_uint(tokens[6], "sok", line_no, errors)
+    bad = field_uint(tokens[7], "bad", line_no, errors)
+    counts = {}
+    for idx, view in enumerate(VIEWS):
+        counts[view] = field_uint(tokens[8 + idx], view, line_no, errors)
+    total = field_uint(tokens[11], "total", line_no, errors)
+    strides_raw = kv_value(tokens[12], "strides", line_no, errors)
+    if hash_tok is not None and not HASH8.match(hash_tok):
+        errors.append(f"line {line_no}: bad layout hash {hash_tok!r} (want 8 lowercase hex)")
+    if sok not in (0, 1):
+        errors.append(f"line {line_no}: sok must be 0 or 1, got {sok!r}")
+    if None not in counts.values() and total is not None and total != sum(counts.values()):
+        errors.append(f"line {line_no}: layout total {total} != main+pip+frame {sum(counts.values())}")
+    if sok == 0:
+        if strides_raw != "?":
+            errors.append(f"line {line_no}: sok=0 needs strides=?, got {strides_raw!r}")
+    elif sok == 1 and strides_raw is not None:
+        parts = strides_raw.split(",")
+        values = [uint(p, line_no, "stride", errors) for p in parts]
+        if None not in values and nstream is not None and len(values) != nstream:
+            errors.append(f"line {line_no}: {len(values)} strides for nstream={nstream}")
+        if None in values or any(v == 0 for v in values if v is not None):
+            errors.append(f"line {line_no}: strides must be positive, got {strides_raw!r}")
+    if None in (ordinal, nelem, nstream, sok, bad, total) or None in counts.values() or strides_raw is None:
+        return None
+    return {"ordinal": ordinal, "counts": counts, "total": total,
+            "strides": strides_raw, "line": line_no}
+
+
+def validate_log(frames, trees, sorts, errors, expected_frames, enabled_frames,
+                 strict=False, layouts_by_play=None):
     plays = [f["play"] for f in frames]
     devs = [f["dev"] for f in frames]
     if not frames:
@@ -305,17 +362,67 @@ def validate_log(frames, trees, sorts, errors, expected_frames, enabled_frames):
         elif total_draws > own:
             errors.append(f"play={play} view={view} ctx={ctx} scope={scope}: R4SORTINV draws {total_draws} "
                           f"> {want_name} own draws {own}")
+    if strict:
+        # Strict profile: complete sorted coverage and zero restarts.
+        # Summed item draws must equal the matching R4PASS scope own draws
+        # per (play, view, ctx, scope); a partial sum (allowed above)
+        # rejects here, as does any restart traversal.
+        for rec in sorts:
+            if rec.get("restart"):
+                errors.append(f"line {rec['line']}: strict sort restart for frame={rec['frame']} "
+                              f"ctx={rec['ctx']} view={rec['view']} scope={rec['scope']} (want zero restarts)")
+        own_by_key = {}
+        rev_scope = {v: k for k, v in PASS_SCOPE.items()}
+        for fr in frames:
+            for e in fr["events"]:
+                scope = rev_scope.get(e["name"])
+                if scope is None:
+                    continue
+                key = (fr["play"], e["view"], e["ctx"], scope)
+                own_by_key[key] = own_by_key.get(key, 0) + e["draws"]
+        for key in sorted(set(sort_draws) | set(own_by_key)):
+            play, view, ctx, scope = key
+            if key not in own_by_key:
+                errors.append(f"play={play} view={view} ctx={ctx} scope={scope}: strict sort coverage: "
+                              f"R4SORTINV draws {sort_draws.get(key, 0)} but no {PASS_SCOPE[scope]} "
+                              f"R4PASS scope for this view/ctx")
+            elif sort_draws.get(key, 0) != own_by_key[key]:
+                errors.append(f"play={play} view={view} ctx={ctx} scope={scope}: strict sort coverage: "
+                              f"summed R4SORTINV draws {sort_draws.get(key, 0)} != "
+                              f"{PASS_SCOPE[scope]} own draws {own_by_key[key]}")
+        # Strict profile: expected tree count per play from the raw
+        # R4LAYOUT entries with strides=32,80 (the tree vertex layout).
+        layouts_by_play = layouts_by_play or {}
+        for fr in frames:
+            play = fr["play"]
+            block = layouts_by_play.get(play)
+            if block is None:
+                errors.append(f"play={play}: strict: missing complete R4LAYOUT block "
+                              f"(no expected tree count from strides=32,80 entries)")
+                continue
+            entries = [e for e in block["entries"] if e["strides"] == "32,80"]
+            if not entries:
+                errors.append(f"play={play}: strict: no R4LAYOUT entries with strides=32,80 "
+                              f"(no expected tree count)")
+                continue
+            expected_trees = sum(e["total"] for e in entries)
+            actual_trees = sum(n for (p, _vc), n in tree_counts.items() if p == play)
+            if actual_trees != expected_trees:
+                errors.append(f"play={play}: strict: {actual_trees} tree records != "
+                              f"R4LAYOUT strides=32,80 total {expected_trees}")
     return {"tree_counts": tree_counts, "sort_counts": sort_counts, "sort_draws": sort_draws,
-            "play_of": play_of, "by_dev": by_dev}
+            "play_of": play_of, "by_dev": by_dev, "layouts_by_play": layouts_by_play or {}}
 
 
-def parse_log(path, expected_frames):
+def parse_log(path, expected_frames, strict=False):
     errors = []
     frames = []
     trees = []
     sorts = []
     enabled_frames = None
     frame = None
+    layouts_by_play = {}
+    layout_frame = None
     try:
         lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError as exc:
@@ -324,7 +431,7 @@ def parse_log(path, expected_frames):
                 "_frames": frames, "_extra": {}}
     for line_no, raw_line in enumerate(lines, 1):
         hits = [i for i in (raw_line.find("TREEINV"), raw_line.find("R4SORTINV"),
-                            raw_line.find("R4PASS")) if i >= 0]
+                            raw_line.find("R4PASS"), raw_line.find("R4LAYOUT")) if i >= 0]
         if not hits:
             continue
         start = min(hits)
@@ -344,6 +451,82 @@ def parse_log(path, expected_frames):
             rec = parse_sort(tokens, line_no, errors)
             if rec is not None:
                 sorts.append(rec)
+            continue
+        if tag == "R4LAYOUT":
+            if not strict:
+                continue
+            if sub == "begin":
+                if layout_frame is not None:
+                    errors.append(f"line {line_no}: R4LAYOUT begin inside a block (previous incomplete)"); continue
+                if len(tokens) not in (4, 5):
+                    errors.append(f"line {line_no}: R4LAYOUT begin needs 4 tokens, got {len(tokens)}"); continue
+                play = field_uint(tokens[2], "play", line_no, errors)
+                dev = field_uint(tokens[3], "dev", line_no, errors)
+                if len(tokens) == 5:
+                    errors.append(f"line {line_no}: R4LAYOUT begin extra token {tokens[4]!r} (incomplete=1 rejected)")
+                if play is None or dev is None:
+                    continue
+                if not any(f["play"] == play and f["dev"] == dev for f in frames):
+                    errors.append(f"line {line_no}: R4LAYOUT begin play={play} dev={dev} has no completed R4PASS block")
+                if play in layouts_by_play:
+                    errors.append(f"line {line_no}: duplicate R4LAYOUT block for play={play}")
+                layout_frame = {"play": play, "dev": dev, "entries": [], "seen_unknown": False, "line": line_no}
+                continue
+            if sub == "layout":
+                if layout_frame is None:
+                    errors.append(f"line {line_no}: R4LAYOUT layout outside a block"); continue
+                if layout_frame["seen_unknown"]:
+                    errors.append(f"line {line_no}: R4LAYOUT layout after unknown line")
+                rec = parse_layout_strict(tokens, line_no, errors)
+                if rec is not None:
+                    if rec["ordinal"] != len(layout_frame["entries"]) + 1:
+                        errors.append(f"line {line_no}: layout ordinal {rec['ordinal']} != "
+                                      f"{len(layout_frame['entries']) + 1}")
+                    layout_frame["entries"].append(rec)
+                continue
+            if sub == "unknown":
+                if layout_frame is None:
+                    errors.append(f"line {line_no}: R4LAYOUT unknown outside a block"); continue
+                if len(tokens) != 6:
+                    errors.append(f"line {line_no}: R4LAYOUT unknown needs 6 tokens, got {len(tokens)}"); continue
+                vals = {}
+                for idx, view in enumerate(VIEWS):
+                    vals[view] = field_uint(tokens[2 + idx], view, line_no, errors)
+                total = field_uint(tokens[5], "total", line_no, errors)
+                if None in vals.values() or total is None:
+                    errors.append(f"line {line_no}: malformed R4LAYOUT unknown"); continue
+                if total != sum(vals.values()):
+                    errors.append(f"line {line_no}: R4LAYOUT unknown total {total} != sum {sum(vals.values())}")
+                if layout_frame["seen_unknown"]:
+                    errors.append(f"line {line_no}: duplicate R4LAYOUT unknown line")
+                layout_frame["seen_unknown"] = True
+                continue
+            if sub == "end":
+                if layout_frame is None:
+                    errors.append(f"line {line_no}: R4LAYOUT end outside a block"); continue
+                if len(tokens) != 6:
+                    errors.append(f"line {line_no}: R4LAYOUT end needs 6 tokens, got {len(tokens)}"); layout_frame = None; continue
+                play = field_uint(tokens[2], "play", line_no, errors)
+                dev = field_uint(tokens[3], "dev", line_no, errors)
+                nlay = field_uint(tokens[4], "layouts", line_no, errors)
+                bad_ctx = field_uint(tokens[5], "bad_ctx", line_no, errors)
+                if None in (play, dev, nlay, bad_ctx):
+                    errors.append(f"line {line_no}: malformed R4LAYOUT end"); layout_frame = None; continue
+                if (play, dev) != (layout_frame["play"], layout_frame["dev"]):
+                    errors.append(f"line {line_no}: R4LAYOUT end play={play} dev={dev} != begin "
+                                  f"play={layout_frame['play']} dev={layout_frame['dev']}")
+                if nlay != len(layout_frame["entries"]):
+                    errors.append(f"line {line_no}: R4LAYOUT end layouts={nlay} != "
+                                  f"{len(layout_frame['entries'])} layout lines")
+                if bad_ctx != 0:
+                    errors.append(f"line {line_no}: R4LAYOUT bad_ctx={bad_ctx} (rejected)")
+                if not layout_frame["seen_unknown"]:
+                    errors.append(f"line {line_no}: R4LAYOUT block has no unknown line")
+                if layout_frame["play"] not in layouts_by_play:
+                    layouts_by_play[layout_frame["play"]] = layout_frame
+                layout_frame = None
+                continue
+            errors.append(f"line {line_no}: unknown R4LAYOUT record {tokens[:2]!r}")
             continue
         # R4PASS subset: begin / evt / ctxdraws / end / enabled / error.
         if sub == "error":
@@ -420,7 +603,10 @@ def parse_log(path, expected_frames):
     if frame is not None:
         errors.append(f"play={frame['play']}: incomplete trailing R4PASS block")
         frames.append(frame)
-    extra = validate_log(frames, trees, sorts, errors, expected_frames, enabled_frames)
+    if layout_frame is not None:
+        errors.append(f"play={layout_frame['play']}: incomplete trailing R4LAYOUT block")
+    extra = validate_log(frames, trees, sorts, errors, expected_frames, enabled_frames,
+                         strict=strict, layouts_by_play=layouts_by_play)
     summaries, totals = summarize(frames, trees, sorts, extra)
     return {"path": str(path), "valid": not errors, "enabled_frames": enabled_frames,
             "errors": errors, "frames": summaries, "totals": totals,
@@ -479,6 +665,10 @@ def summarize(frames, trees, sorts, extra):
                                for (p, c, v, s), recs in sorted(sort_groups.items()) if p == play},
             "sort_restarts": sum(1 for s in ps if s.get("restart")),
         })
+        layout_block = extra.get("layouts_by_play", {}).get(play)
+        if layout_block is not None:
+            summaries[-1]["expected_trees_strides_32_80"] = sum(
+                e["total"] for e in layout_block["entries"] if e["strides"] == "32,80")
     totals = {"frames": len(summaries), "trees": len(trees),
               "tree_st": sum(1 for t in trees if t["kind"] == "st"),
               "tree_pm": sum(1 for t in trees if t["kind"] == "pm"),
@@ -565,6 +755,83 @@ def compare_logs(first, second):
             "continuous": {"overall": continuous, "by_group": by_group}}
 
 
+SORT_TOLERANCE_KEYS = ("max_abs_key", "max_abs_translation_m", "max_differing")
+
+
+def load_sorted_tolerances(path):
+    """Load the strict tolerance file: a JSON object with exactly the keys
+    max_abs_key, max_abs_translation_m (finite nonnegative numbers) and
+    max_differing (a nonnegative integer count of changed items). Duplicate
+    keys, extra or missing keys, booleans, NaN/Infinity tokens, and
+    non-integer max_differing all raise ValueError (fail closed). Numbers
+    are returned as Decimal so the verdict compares the printed decimals
+    exactly, without binary float error."""
+    try:
+        text = Path(path).read_text(encoding="utf-8-sig")
+    except OSError as exc:
+        raise ValueError(f"cannot read --sorted-tolerances file {path!r}: {exc}") from exc
+
+    def no_duplicates(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError(f"duplicate key {key!r} in --sorted-tolerances file {path!r}")
+            obj[key] = value
+        return obj
+
+    def bad_constant(token):
+        raise ValueError(f"non-finite constant {token!r} in --sorted-tolerances file {path!r}")
+
+    try:
+        data = json.loads(text, object_pairs_hook=no_duplicates,
+                          parse_float=Decimal, parse_constant=bad_constant)
+    except ValueError as exc:
+        raise ValueError(f"invalid --sorted-tolerances file {path!r}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ValueError(f"--sorted-tolerances file {path!r} must be a JSON object")
+    if set(data) != set(SORT_TOLERANCE_KEYS):
+        raise ValueError(f"--sorted-tolerances file {path!r} needs exactly the keys "
+                         f"{sorted(SORT_TOLERANCE_KEYS)}, got {sorted(data)}")
+    out = {}
+    for name in ("max_abs_key", "max_abs_translation_m"):
+        value = data[name]
+        if isinstance(value, bool) or not isinstance(value, (int, Decimal)):
+            raise ValueError(f"{name} must be a number, got {value!r}")
+        dec = Decimal(value) if isinstance(value, int) else value
+        if not dec.is_finite() or dec < 0:
+            raise ValueError(f"{name} must be finite and nonnegative, got {value!r}")
+        out[name] = dec
+    differing = data["max_differing"]
+    if isinstance(differing, bool) or not isinstance(differing, int) or differing < 0:
+        raise ValueError(f"max_differing must be a nonnegative integer, got {differing!r}")
+    out["max_differing"] = differing
+    return out
+
+
+def strict_continuous(first, second, tolerances):
+    """Exact-decimal continuous verdict for the strict pair: differing item
+    count and per-field maxima over the groups present in both logs (any
+    group or exact-sequence mismatch already fails the exact check)."""
+    sg_a = group_sorts(first["_sorts"], first["_extra"]["play_of"])
+    sg_b = group_sorts(second["_sorts"], second["_extra"]["play_of"])
+    differing = 0
+    max_key = Decimal(0)
+    max_translation = Decimal(0)
+    for key in sorted(set(sg_a) & set(sg_b)):
+        for a, b in zip(sg_a[key], sg_b[key]):
+            deltas = [abs(a["key_dec"] - b["key_dec"])] + \
+                     [abs(x - y) for x, y in zip(a["pos_dec"], b["pos_dec"])]
+            if any(d != 0 for d in deltas):
+                differing += 1
+            max_key = max(max_key, deltas[0])
+            max_translation = max(max_translation, *deltas[1:])
+    return {"differing": differing, "max_abs_key": max_key,
+            "max_abs_translation_m": max_translation,
+            "pass": differing <= tolerances["max_differing"]
+                    and max_key <= tolerances["max_abs_key"]
+                    and max_translation <= tolerances["max_abs_translation_m"]}
+
+
 def parse_frames_arg(text):
     if text is None:
         return None
@@ -583,15 +850,27 @@ def main(argv=None):
         description="Validate TREEINV/R4SORTINV batches in one or two xray logs against R4PASS.")
     parser.add_argument("logs", nargs="+", help="one log to validate, or two logs to compare")
     parser.add_argument("--frames", help="expected play frames in order, e.g. 80,250,251,800,1775")
+    parser.add_argument("--sorted-tolerances", metavar="FILE",
+                        help="strict pair profile: JSON file with exactly max_abs_key, "
+                             "max_abs_translation_m, max_differing")
     parser.add_argument("--output", help="also write the JSON report to this file")
     args = parser.parse_args(argv)
     if len(args.logs) > 2:
         parser.error("at most two logs")
+    if args.sorted_tolerances and len(args.logs) != 2:
+        parser.error("--sorted-tolerances is a strict pair profile and needs exactly two logs")
     try:
         expected = parse_frames_arg(args.frames)
     except ValueError as exc:
         parser.error(str(exc))
-    logs = [parse_log(p, expected) for p in args.logs]
+    tolerances = None
+    if args.sorted_tolerances:
+        try:
+            tolerances = load_sorted_tolerances(args.sorted_tolerances)
+        except ValueError as exc:
+            parser.error(str(exc))
+    strict = tolerances is not None
+    logs = [parse_log(p, expected, strict=strict) for p in args.logs]
     if len(logs) == 1:
         report = {"mode": "single", "valid": logs[0]["valid"], "log": public(logs[0])}
         ok = logs[0]["valid"]
@@ -602,6 +881,22 @@ def main(argv=None):
                   "difference_count": cmp["difference_count"], "differences": cmp["differences"],
                   "continuous": cmp["continuous"],
                   "first": public(logs[0]), "second": public(logs[1])}
+        if tolerances is not None:
+            verdict = strict_continuous(logs[0], logs[1], tolerances)
+            shown = {"max_abs_key": float(tolerances["max_abs_key"]),
+                     "max_abs_translation_m": float(tolerances["max_abs_translation_m"]),
+                     "max_differing": tolerances["max_differing"]}
+            strict_pass = bool(cmp["match"] and verdict["pass"])
+            report["sorted_tolerances"] = shown
+            report["sorted_strict"] = {
+                "pass": strict_pass,
+                "differing": verdict["differing"],
+                "max_abs_key": str(verdict["max_abs_key"]),
+                "max_abs_translation_m": str(verdict["max_abs_translation_m"]),
+                "tolerances": shown,
+            }
+            report["valid"] = bool(ok and strict_pass)
+            ok = report["valid"]
     text = json.dumps(report, indent=2, ensure_ascii=True)
     if args.output:
         Path(args.output).write_text(text + "\n", encoding="utf-8")
