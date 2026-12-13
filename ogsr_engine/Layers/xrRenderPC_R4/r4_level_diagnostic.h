@@ -1,6 +1,19 @@
 #pragma once
 // R4 D3D11 reference level diagnostic backend (N2 M2/M3).
 // Included in engine PCH context (r4_R_render.cpp via level_view_bridge.h after r4.h).
+// N4 M2 adds the surface mode: when level_surface::instance() is ready (the
+// R4 live_control -level_surface load completed cleanly), submit() renders
+// the view through the shared reduced surface shader (level_surface_shader.h,
+// the exact source and both UV-offset input layouts of the native adapter)
+// instead of the N2 material diagnostic: per draw it resolves the binding,
+// binds the six control SRVs from the r4surface factory, the wrap aniso
+// sampler, the 96-byte constants and the typed MRT pair. Draw order, the
+// ten-word issued receipt, target formats, readback and file paths are
+// unchanged. The deferred context plus ExecuteCommandList(RestoreContextState)
+// follow the existing isolated N2 control draw, so no control resource leaks
+// into the normal path. Levels without the surface catalog keep the exact
+// legacy path below.
+// Author (N4 M2 surface mode): Qwen4 35B-A3B UD-Q6_K_XL (Modal, T3 Code)
 
 #include <climits>
 #include <cstdint>
@@ -10,8 +23,11 @@
 #include <vector>
 #include <wrl/client.h>
 
+#include "../../Include/level_surface.h"
+#include "../../Include/level_surface_shader.h"
 #include "../../Include/level_view.h"
 #include "../xrRenderDX10/level_diagnostic_shader.h"
+#include "r4_surface_textures.h"
 
 namespace r4diag {
 
@@ -477,9 +493,489 @@ inline bool writeNewFile(const std::wstring& path, const void* data, size_t size
     return true;
 }
 
+// N4 M2 surface mode: one view draw resolved against the loaded surface
+// catalog. binding points into level_surface::instance().materials, which is
+// immutable while ready and cleared on level unload, so it stays valid for
+// the whole submit; srv slots come from the r4surface control factory.
+struct SurfaceResolvedDraw {
+    ID3D11Buffer* vb = nullptr;
+    ID3D11Buffer* ib = nullptr;
+    level_view::Draw draw{};
+    const level_surface::Binding* binding = nullptr;
+    uint32_t uvOffset = 0; // 24 or 28, selects the input layout
+    ID3D11ShaderResourceView* srv[6] = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
+};
+
+struct SurfacePipeline {
+    ComPtr<ID3D11VertexShader> vs;
+    ComPtr<ID3D11PixelShader> ps;
+    ComPtr<ID3D11InputLayout> inputLayout[2]; // [0] TEXCOORD0@24, [1] TEXCOORD0@28
+    ComPtr<ID3D11RasterizerState> rasterizer;
+    ComPtr<ID3D11DepthStencilState> depthStencil;
+    ComPtr<ID3D11BlendState> blend;
+    ComPtr<ID3D11Buffer> constantBuffer;
+};
+
+// D3D11 cbuffer packing of the shared surface contract, checked per stage:
+// 96 bytes, vp@0/64, visual@64, material@68, kind@72, scale@76, alphaRef@80
+// and the float3 pad@84/12, exactly matching level_surface::Constants.
+inline bool validateSurfaceConstants(ID3D11ShaderReflection* refl, const char* stage) {
+    D3D11_SHADER_INPUT_BIND_DESC bindDesc{};
+    HRESULT hr = refl->GetResourceBindingDescByName("LevelConstants", &bindDesc);
+    if (FAILED(hr) ||
+        bindDesc.Type != D3D_SIT_CBUFFER ||
+        bindDesc.BindPoint != 0u ||
+        bindDesc.BindCount != 1u) {
+        Msg("LEVELDRAW error r4surf_reflect_cbuffer_binding_mismatch_%s", stage);
+        return false;
+    }
+
+    ID3D11ShaderReflectionConstantBuffer* cb = refl->GetConstantBufferByName("LevelConstants");
+    if (!cb) {
+        Msg("LEVELDRAW error r4surf_reflect_missing_cbuffer_%s", stage);
+        return false;
+    }
+    D3D11_SHADER_BUFFER_DESC cbDesc{};
+    hr = cb->GetDesc(&cbDesc);
+    if (FAILED(hr) || cbDesc.Size != sizeof(level_surface::Constants)) {
+        Msg("LEVELDRAW error r4surf_reflect_cbuffer_size_mismatch_%s", stage);
+        return false;
+    }
+
+    return checkShaderVar(cb, "vp", 0u, 64u) &&
+        checkShaderVar(cb, "visual", 64u, 4u) &&
+        checkShaderVar(cb, "material", 68u, 4u) &&
+        checkShaderVar(cb, "kind", 72u, 4u) &&
+        checkShaderVar(cb, "scale", 76u, 4u) &&
+        checkShaderVar(cb, "alphaRef", 80u, 4u) &&
+        checkShaderVar(cb, "pad", 84u, 12u);
+}
+
+inline bool validateSurfaceShaderReflection(ID3DBlob* vsBlob, ID3DBlob* psBlob) {
+    ComPtr<ID3D11ShaderReflection> vsRefl;
+    HRESULT hr = D3DReflect(vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), IID_PPV_ARGS(&vsRefl));
+    if (FAILED(hr) || !vsRefl) {
+        Msg("LEVELDRAW error r4surf_vs_reflect_failed_0x%08x", static_cast<unsigned>(hr));
+        return false;
+    }
+    if (!validateSurfaceConstants(vsRefl.Get(), "vs"))
+        return false;
+
+    D3D11_SHADER_DESC vsDesc{};
+    hr = vsRefl->GetDesc(&vsDesc);
+    if (FAILED(hr) || vsDesc.InputParameters < 1u) {
+        Msg("LEVELDRAW error r4surf_reflect_vs_inputs");
+        return false;
+    }
+    D3D11_SIGNATURE_PARAMETER_DESC inDesc{};
+    hr = vsRefl->GetInputParameterDesc(0u, &inDesc);
+    if (FAILED(hr) || !inDesc.SemanticName ||
+        std::strcmp(inDesc.SemanticName, "POSITION") != 0 || inDesc.SemanticIndex != 0u) {
+        Msg("LEVELDRAW error r4surf_reflect_vs_position_semantic");
+        return false;
+    }
+
+    ComPtr<ID3D11ShaderReflection> psRefl;
+    hr = D3DReflect(psBlob->GetBufferPointer(), psBlob->GetBufferSize(), IID_PPV_ARGS(&psRefl));
+    if (FAILED(hr) || !psRefl) {
+        Msg("LEVELDRAW error r4surf_ps_reflect_failed_0x%08x", static_cast<unsigned>(hr));
+        return false;
+    }
+    if (!validateSurfaceConstants(psRefl.Get(), "ps"))
+        return false;
+
+    // Six texture bindings t0..t5 in slot order and sampler s0, exactly as
+    // the control draw binds them per draw.
+    static const char* const textureNames[6] = {
+        "baseTexture", "maskTexture", "detailRTexture", "detailGTexture", "detailBTexture", "detailATexture"
+    };
+    for (UINT slot = 0u; slot < 6u; ++slot) {
+        D3D11_SHADER_INPUT_BIND_DESC bindDesc{};
+        hr = psRefl->GetResourceBindingDescByName(textureNames[slot], &bindDesc);
+        if (FAILED(hr) ||
+            bindDesc.Type != D3D_SIT_TEXTURE ||
+            bindDesc.Dimension != D3D_SRV_DIMENSION_TEXTURE2D ||
+            bindDesc.BindPoint != slot ||
+            bindDesc.BindCount != 1u) {
+            Msg("LEVELDRAW error r4surf_reflect_texture_binding_%s", textureNames[slot]);
+            return false;
+        }
+    }
+
+    D3D11_SHADER_INPUT_BIND_DESC samplerDesc{};
+    hr = psRefl->GetResourceBindingDescByName("smp_base", &samplerDesc);
+    if (FAILED(hr) ||
+        samplerDesc.Type != D3D_SIT_SAMPLER ||
+        samplerDesc.BindPoint != 0u ||
+        samplerDesc.BindCount != 1u) {
+        Msg("LEVELDRAW error r4surf_reflect_sampler_binding");
+        return false;
+    }
+
+    D3D11_SHADER_DESC psDesc{};
+    hr = psRefl->GetDesc(&psDesc);
+    if (FAILED(hr) || psDesc.OutputParameters < 2u) {
+        Msg("LEVELDRAW error r4surf_reflect_ps_outputs");
+        return false;
+    }
+    return true;
+}
+
+inline bool createSurfacePipeline(ID3D11Device* device, SurfacePipeline& out) {
+    constexpr UINT compileFlags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
+    const size_t sourceLen = sizeof(level_surface::source) - 1u;
+
+    ComPtr<ID3DBlob> vsBlob;
+    ComPtr<ID3DBlob> psBlob;
+    ComPtr<ID3DBlob> errBlob;
+
+    HRESULT hr = D3DCompile(
+        level_surface::source, sourceLen, "level_surface_shader.h",
+        nullptr, nullptr, "VSMain", "vs_5_0", compileFlags, 0u, &vsBlob, &errBlob);
+    if (FAILED(hr) || !vsBlob) {
+        Msg("LEVELDRAW error r4surf_compile_vs_0x%08x", static_cast<unsigned>(hr));
+        return false;
+    }
+
+    errBlob.Reset();
+    hr = D3DCompile(
+        level_surface::source, sourceLen, "level_surface_shader.h",
+        nullptr, nullptr, "PSMain", "ps_5_0", compileFlags, 0u, &psBlob, &errBlob);
+    if (FAILED(hr) || !psBlob) {
+        Msg("LEVELDRAW error r4surf_compile_ps_0x%08x", static_cast<unsigned>(hr));
+        return false;
+    }
+
+    if (!validateSurfaceShaderReflection(vsBlob.Get(), psBlob.Get())) {
+        return false;
+    }
+
+    hr = device->CreateVertexShader(vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), nullptr, &out.vs);
+    if (FAILED(hr) || !out.vs) {
+        Msg("LEVELDRAW error r4surf_create_vs_0x%08x", static_cast<unsigned>(hr));
+        return false;
+    }
+
+    hr = device->CreatePixelShader(psBlob->GetBufferPointer(), psBlob->GetBufferSize(), nullptr, &out.ps);
+    if (FAILED(hr) || !out.ps) {
+        Msg("LEVELDRAW error r4surf_create_ps_0x%08x", static_cast<unsigned>(hr));
+        return false;
+    }
+
+    // The two input layouts differ only in the TEXCOORD0 offset (24 or 28),
+    // selected per draw by level_surface::resolve; the rest of the layout is
+    // identical to the native adapter's surface PSO input layouts.
+    static const D3D11_INPUT_ELEMENT_DESC input24[4] = {
+        { "POSITION", 0u, DXGI_FORMAT_R32G32B32_FLOAT, 0u, 0u, D3D11_INPUT_PER_VERTEX_DATA, 0u },
+        { "TANGENT", 0u, DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 16u, D3D11_INPUT_PER_VERTEX_DATA, 0u },
+        { "BINORMAL", 0u, DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 20u, D3D11_INPUT_PER_VERTEX_DATA, 0u },
+        { "TEXCOORD", 0u, DXGI_FORMAT_R16G16_SINT, 0u, 24u, D3D11_INPUT_PER_VERTEX_DATA, 0u }
+    };
+    static const D3D11_INPUT_ELEMENT_DESC input28[4] = {
+        { "POSITION", 0u, DXGI_FORMAT_R32G32B32_FLOAT, 0u, 0u, D3D11_INPUT_PER_VERTEX_DATA, 0u },
+        { "TANGENT", 0u, DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 16u, D3D11_INPUT_PER_VERTEX_DATA, 0u },
+        { "BINORMAL", 0u, DXGI_FORMAT_R8G8B8A8_UNORM, 0u, 20u, D3D11_INPUT_PER_VERTEX_DATA, 0u },
+        { "TEXCOORD", 0u, DXGI_FORMAT_R16G16_SINT, 0u, 28u, D3D11_INPUT_PER_VERTEX_DATA, 0u }
+    };
+    for (UINT i = 0u; i < 2u; ++i) {
+        const D3D11_INPUT_ELEMENT_DESC* input = i == 0u ? input24 : input28;
+        hr = device->CreateInputLayout(
+            input, 4u, vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), &out.inputLayout[i]);
+        if (FAILED(hr) || !out.inputLayout[i]) {
+            Msg("LEVELDRAW error r4surf_create_input_layout_%u_0x%08x", i, static_cast<unsigned>(hr));
+            return false;
+        }
+    }
+
+    // Rasterizer, depth-stencil and blend identical to the legacy control
+    // pipeline and the native surface PSO: solid, no culling, depth clip,
+    // depth LESS with full write, no blending, full write mask on both MRTs.
+    D3D11_RASTERIZER_DESC rsDesc{};
+    rsDesc.FillMode = D3D11_FILL_SOLID;
+    rsDesc.CullMode = D3D11_CULL_NONE;
+    rsDesc.FrontCounterClockwise = FALSE;
+    rsDesc.DepthClipEnable = TRUE;
+    rsDesc.ScissorEnable = TRUE;
+    hr = device->CreateRasterizerState(&rsDesc, &out.rasterizer);
+    if (FAILED(hr) || !out.rasterizer) {
+        Msg("LEVELDRAW error r4surf_create_rs_0x%08x", static_cast<unsigned>(hr));
+        return false;
+    }
+
+    D3D11_DEPTH_STENCIL_DESC dsDesc{};
+    dsDesc.DepthEnable = TRUE;
+    dsDesc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
+    dsDesc.DepthFunc = D3D11_COMPARISON_LESS;
+    dsDesc.StencilEnable = FALSE;
+    hr = device->CreateDepthStencilState(&dsDesc, &out.depthStencil);
+    if (FAILED(hr) || !out.depthStencil) {
+        Msg("LEVELDRAW error r4surf_create_dss_0x%08x", static_cast<unsigned>(hr));
+        return false;
+    }
+
+    D3D11_BLEND_DESC bsDesc{};
+    bsDesc.AlphaToCoverageEnable = FALSE;
+    bsDesc.IndependentBlendEnable = FALSE;
+    bsDesc.RenderTarget[0].BlendEnable = FALSE;
+    bsDesc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+    bsDesc.RenderTarget[1].BlendEnable = FALSE;
+    bsDesc.RenderTarget[1].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+    hr = device->CreateBlendState(&bsDesc, &out.blend);
+    if (FAILED(hr) || !out.blend) {
+        Msg("LEVELDRAW error r4surf_create_bs_0x%08x", static_cast<unsigned>(hr));
+        return false;
+    }
+
+    // 96-byte dynamic constant buffer for level_surface::Constants (a
+    // multiple of 16, required for D3D11 constant buffers).
+    static_assert(sizeof(level_surface::Constants) == 96u && sizeof(level_surface::Constants) % 16u == 0u,
+        "level_surface::Constants must be a 96-byte D3D11 constant buffer");
+    D3D11_BUFFER_DESC cbDesc{};
+    cbDesc.ByteWidth = sizeof(level_surface::Constants);
+    cbDesc.Usage = D3D11_USAGE_DYNAMIC;
+    cbDesc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    cbDesc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+    hr = device->CreateBuffer(&cbDesc, nullptr, &out.constantBuffer);
+    if (FAILED(hr) || !out.constantBuffer) {
+        Msg("LEVELDRAW error r4surf_create_cb_0x%08x", static_cast<unsigned>(hr));
+        return false;
+    }
+
+    return true;
+}
+
+// Resolves every draw against the surface catalog and the control texture
+// factory before any GPU work: invalid views, catalogs or bindings fail
+// loudly here instead of mid-frame.
+inline bool resolveSurfaceDraws(
+    const std::vector<ResolvedDraw>& resolved,
+    std::vector<SurfaceResolvedDraw>& outDraws) {
+    outDraws.clear();
+    outDraws.reserve(resolved.size());
+
+    for (const ResolvedDraw& item : resolved) {
+        SurfaceResolvedDraw resolvedDraw{};
+        resolvedDraw.vb = item.vb;
+        resolvedDraw.ib = item.ib;
+        resolvedDraw.draw = item.draw;
+
+        const level_surface::Binding* binding = nullptr;
+        uint32_t uvOffset = 0;
+        if (!level_surface::resolve(item.draw, binding, uvOffset) ||
+            binding == nullptr || (uvOffset != 24u && uvOffset != 28u)) {
+            Msg("LEVELDRAW error r4surf_resolve_ord_%u", item.draw.ordinal);
+            return false;
+        }
+        resolvedDraw.binding = binding;
+        resolvedDraw.uvOffset = uvOffset;
+
+        for (UINT slot = 0u; slot < 6u; ++slot) {
+            resolvedDraw.srv[slot] = r4surface::srv(binding->images[slot]);
+            if (!resolvedDraw.srv[slot]) {
+                Msg("LEVELDRAW error r4surf_srv_missing_ord_%u_slot_%u_id_%u",
+                    item.draw.ordinal, slot, binding->images[slot]);
+                return false;
+            }
+        }
+
+        outDraws.push_back(resolvedDraw);
+    }
+
+    return true;
+}
+
 } // namespace detail
 
+// N4 M2 surface mode submit: same isolated deferred control draw, targets,
+// readback and file paths as the legacy diagnostic, but the world renders
+// through the shared reduced surface shader with per-draw surface bindings.
+inline bool submitSurface(const level_view::View& view, CRender& renderer) {
+    std::string err;
+    if (!level_view::validateViewHeader(view, err)) {
+        Msg("LEVELDRAW error r4diag_%s", err.c_str());
+        return false;
+    }
+
+    ID3D11Device* device = HW.pDevice;
+    ID3D11DeviceContext* immCtx = HW.get_context(CHW::IMM_CTX_ID);
+    if (!device || !immCtx) {
+        Msg("LEVELDRAW error r4diag_missing_d3d11_device");
+        return false;
+    }
+
+    // The control texture factory must hold every decoded image; level_surface
+    // ready without it means an inconsistent load, never a silent fallback.
+    if (!r4surface::active()) {
+        Msg("LEVELDRAW error r4surf_factory_not_active");
+        return false;
+    }
+    if (!r4surface::complete()) {
+        Msg("LEVELDRAW error r4surf_factory_incomplete");
+        return false;
+    }
+
+    std::vector<detail::ResolvedDraw> resolved;
+    if (!detail::validateDrawsAndResolveBuffers(view, renderer, resolved)) {
+        return false;
+    }
+
+    std::vector<detail::SurfaceResolvedDraw> draws;
+    if (!detail::resolveSurfaceDraws(resolved, draws)) {
+        return false;
+    }
+
+    detail::Targets targets;
+    if (!detail::createTargets(device, view.width, view.height, targets)) {
+        return false;
+    }
+
+    detail::SurfacePipeline pipe;
+    if (!detail::createSurfacePipeline(device, pipe)) {
+        return false;
+    }
+
+    detail::ComPtr<ID3D11DeviceContext> deferred;
+    HRESULT hr = device->CreateDeferredContext(0u, &deferred);
+    if (FAILED(hr) || !deferred) {
+        Msg("LEVELDRAW error r4diag_create_deferred_ctx_0x%08x", static_cast<unsigned>(hr));
+        return false;
+    }
+
+    const float clearZero[4]{ 0.0f, 0.0f, 0.0f, 0.0f };
+    deferred->ClearRenderTargetView(targets.idRtv.Get(), clearZero);
+    deferred->ClearRenderTargetView(targets.colorRtv.Get(), clearZero);
+    deferred->ClearDepthStencilView(targets.dsv.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0u);
+
+    // Typed MRTs: RT0 R32_UINT identity, RT1 R8G8B8A8_UNORM opaque colour.
+    ID3D11RenderTargetView* rtvs[2]{ targets.idRtv.Get(), targets.colorRtv.Get() };
+    deferred->OMSetRenderTargets(2u, rtvs, targets.dsv.Get());
+    deferred->OMSetDepthStencilState(pipe.depthStencil.Get(), 0u);
+    deferred->OMSetBlendState(pipe.blend.Get(), nullptr, 0xFFFFFFFFu);
+
+    const D3D11_VIEWPORT vp{
+        0.0f, 0.0f, static_cast<float>(view.width), static_cast<float>(view.height), 0.0f, 1.0f
+    };
+    const D3D11_RECT scissor{
+        0, 0, static_cast<LONG>(view.width), static_cast<LONG>(view.height)
+    };
+    deferred->RSSetState(pipe.rasterizer.Get());
+    deferred->RSSetViewports(1u, &vp);
+    deferred->RSSetScissorRects(1u, &scissor);
+
+    deferred->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    deferred->VSSetShader(pipe.vs.Get(), nullptr, 0u);
+    deferred->PSSetShader(pipe.ps.Get(), nullptr, 0u);
+    ID3D11Buffer* cbPtr = pipe.constantBuffer.Get();
+    deferred->VSSetConstantBuffers(0u, 1u, &cbPtr);
+    deferred->PSSetConstantBuffers(0u, 1u, &cbPtr);
+
+    std::string receipt;
+    receipt.reserve(draws.size() * 64u);
+
+    for (const detail::SurfaceResolvedDraw& item : draws) {
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        hr = deferred->Map(cbPtr, 0u, D3D11_MAP_WRITE_DISCARD, 0u, &mapped);
+        if (FAILED(hr) || !mapped.pData) {
+            Msg("LEVELDRAW error r4surf_map_cb_0x%08x", static_cast<unsigned>(hr));
+            return false;
+        }
+        auto* constants = static_cast<level_surface::Constants*>(mapped.pData);
+        std::memcpy(constants->viewProjection, view.viewProjection, sizeof(constants->viewProjection));
+        constants->visual = item.draw.visual;
+        constants->material = item.draw.material;
+        constants->kind = static_cast<uint32_t>(item.binding->kind);
+        constants->scale = item.binding->scale;
+        constants->alphaRef = item.binding->alphaRef;
+        deferred->Unmap(cbPtr, 0u);
+
+        deferred->PSSetShaderResources(0u, 6u, item.srv);
+        ID3D11SamplerState* smp = r4surface::sampler();
+        if (!smp) {
+            Msg("LEVELDRAW error r4surf_sampler_missing");
+            return false;
+        }
+        deferred->PSSetSamplers(0u, 1u, &smp);
+        deferred->IASetInputLayout(pipe.inputLayout[item.uvOffset == 24u ? 0u : 1u].Get());
+
+        const UINT stride = item.draw.stride;
+        const UINT offset = 0u;
+        deferred->IASetVertexBuffers(0u, 1u, &item.vb, &stride, &offset);
+        deferred->IASetIndexBuffer(item.ib, DXGI_FORMAT_R16_UINT, 0u);
+        deferred->DrawIndexed(
+            item.draw.indexCount,
+            item.draw.firstIndex,
+            static_cast<INT>(item.draw.baseVertex));
+
+        char line[192];
+        const int len = std::snprintf(
+            line, sizeof(line), "%u %u %u %u %u %u %u %u %u %u\n",
+            item.draw.ordinal,
+            item.draw.visual,
+            item.draw.material,
+            item.draw.vb,
+            item.draw.ib,
+            item.draw.stride,
+            item.draw.baseVertex,
+            item.draw.vertexCount,
+            item.draw.firstIndex,
+            item.draw.indexCount);
+        if (len <= 0 || static_cast<size_t>(len) >= sizeof(line)) {
+            Msg("LEVELDRAW error r4surf_format_receipt");
+            return false;
+        }
+        receipt.append(line, static_cast<size_t>(len));
+    }
+
+    detail::ComPtr<ID3D11CommandList> cmdList;
+    hr = deferred->FinishCommandList(FALSE, &cmdList);
+    if (FAILED(hr) || !cmdList) {
+        Msg("LEVELDRAW error r4surf_finish_cmdlist_0x%08x", static_cast<unsigned>(hr));
+        return false;
+    }
+
+    // RestoreContextState=TRUE saves and restores the immediate context
+    // state around the command list, exactly as the existing N2 control
+    // draw does; no control resource survives into the normal path.
+    immCtx->ExecuteCommandList(cmdList.Get(), TRUE);
+
+    std::vector<uint8_t> idBytes;
+    std::vector<uint8_t> colorBytes;
+    std::vector<uint8_t> depthBytes;
+    if (!detail::readbackTight4Bpp(immCtx, targets.idTex.Get(), targets.idStaging.Get(), view.width, view.height, idBytes, "id") ||
+        !detail::readbackTight4Bpp(immCtx, targets.colorTex.Get(), targets.colorStaging.Get(), view.width, view.height, colorBytes, "color") ||
+        !detail::readbackTight4Bpp(immCtx, targets.depthTex.Get(), targets.depthStaging.Get(), view.width, view.height, depthBytes, "depth")) {
+        return false;
+    }
+
+    const size_t expectedBytes = static_cast<size_t>(view.width) * static_cast<size_t>(view.height) * 4u;
+    if (idBytes.size() != expectedBytes || colorBytes.size() != expectedBytes || depthBytes.size() != expectedBytes) {
+        Msg("LEVELDRAW error r4diag_readback_size_mismatch");
+        return false;
+    }
+
+    const wchar_t* prefix = view.pip ? L"pip" : L"main";
+    const std::wstring idPath = detail::joinPath(view.directory, (std::wstring(prefix) + L".id.raw").c_str());
+    const std::wstring colorPath = detail::joinPath(view.directory, (std::wstring(prefix) + L".color.raw").c_str());
+    const std::wstring depthPath = detail::joinPath(view.directory, (std::wstring(prefix) + L".depth.raw").c_str());
+    const std::wstring issuedPath = detail::joinPath(view.directory, (std::wstring(prefix) + L".issued").c_str());
+
+    if (!detail::writeNewFile(idPath, idBytes.data(), idBytes.size(), "id") ||
+        !detail::writeNewFile(colorPath, colorBytes.data(), colorBytes.size(), "color") ||
+        !detail::writeNewFile(depthPath, depthBytes.data(), depthBytes.size(), "depth") ||
+        !detail::writeNewFile(issuedPath, receipt.data(), receipt.size(), "issued")) {
+        return false;
+    }
+
+    return true;
+}
+
 inline bool submit(const level_view::View& view, CRender& renderer) {
+    // N4 M2: the loaded surface catalog is the mode signal for both adapters;
+    // the world then renders through the shared reduced surface shader. Every
+    // other mode keeps the exact legacy path below.
+    if (level_surface::instance().ready)
+        return submitSurface(view, renderer);
+
     std::string err;
     if (!level_view::validateViewHeader(view, err)) {
         Msg("LEVELDRAW error r4diag_%s", err.c_str());
