@@ -160,6 +160,64 @@ Validates:
   a rigid block. Without --rigid any .rigid file in a sample directory fails
   as an extra entry and the run is otherwise unchanged.
 
+- --skin (pair-only; implies --rigid and therefore --atmosphere/--foliage/
+  --surface/--require-lod/--require-issue): N6 M2 skin mode. Each log must
+  carry exactly one ordered LEVELSKIN <dev> <main|pip> <selected> <history>
+  <digest16> <keyDigest16> row per LEVELIVE view row in the same (dev, view)
+  order, positioned after LEVELRIGIDKEY, and the R4 control log must
+  additionally carry exactly one ordered LEVELSKINISSUE <dev> <main|pip>
+  <selected> <keyDigest16> row per view row (none in the native log). The
+  skin selected count must equal the paired LEVELRIGID multi count for the
+  same view, must not exceed the 4096 dynamic bound (checked for every view,
+  including UINT32_MAX edge and unsampled ones, and a sampled view whose
+  selected exceeds 4096 is rejected before its .skin receipt is decoded),
+  history must not exceed selected, and a zero selected count requires the
+  empty digest cbf29ce484222325 for both LEVELSKIN digests. LEVELSKINISSUE
+  must equal the control LEVELSKIN row field-for-field (selected, keyDigest)
+  for the same view, and LEVELSKIN rows must match between runs for every
+  active play key (play != UINT32_MAX). Explicit "LEVELSKIN error" /
+  "LEVELSKINISSUE error" lines are rejected even without the flag. In this
+  mode every sampled view also holds a <view>.skin binary receipt:
+  concatenated little-endian uint32 words with no header, variable length
+  per draw — ordinal, object, lifetime, modelLo, modelHi, child, meshLo,
+  meshHi, first, count, vertices, influences, boneCount, history(0/1),
+  generation (15), world[16], previous[16] (47), then the current palette
+  (boneCount*12) and the previous palette (boneCount*12). The grammar is
+  parsed fail-closed (size cap before allocation, word alignment, no
+  truncated row, dense ordinals, object/child < 65535, lifetime > 0, model
+  nonzero, 0 < vertices <= 65536, count > 0 and a multiple of 3,
+  first+count verified in the uint32 domain, influences 1..4, boneCount
+  1..128 (fail closed over 128), history 0/1, generation equal to the view
+  generation, finite world/previous matrices and finite palette floats,
+  affine row-major [3,7,11,15]=0,0,0,1, history=0 requires previous and
+  previous palette bitwise identical to world and current palette, no
+  duplicate (object,lifetime,model,child) per view). The recomputed FNV-1a64
+  over all receipt words in issue order must equal the paired LEVELSKIN
+  digest, and the recomputed FNV-1a64 over the ordered per-draw key
+  projection (ordinal, object, lifetime, modelLo, modelHi, child, first,
+  count, vertices, influences, boneCount (11), world[16], current palette
+  boneCount*12, one FNV stream continued across ordered rows) must equal the
+  paired LEVELSKIN keyDigest in both logs and the LEVELSKINISSUE keyDigest
+  in the control; the .skin bytes must be identical across both runs.
+  History is proven only on adjacent sampled device frames of the same view
+  (dev_b == dev_a + 1); the draw key carries the generation and the full
+  mesh hash with the bone field replaced by the palette size (boneCount),
+  a persistent key without history=1 is rejected, history=1 on a new key is
+  rejected, and a history=1 persistent draw must reuse the previous frame's
+  world as its previous matrix and its current palette as its previous
+  palette, both bit-for-bit. Across the whole run at least one skin
+  (0xc0000000) id.raw foreground pixel, at least one moving history draw
+  (history=1 with previous world or previous palette differing) and at
+  least one adjacent-frame history proof are required. With --skin, skin
+  foreground ids (>= 0xc0000000) decode their low 30 bits as a skin ordinal,
+  must be < the view's selected skin count, require opaque alpha (byte 255)
+  and solid depth like any foreground pixel, and are excluded from both the
+  static receipt lookups and the rigid ordinal decode; without --skin they
+  fail as unbound ids. The report carries skin, skin_errors, skin_streams
+  and per sampled view a skin block. Without --skin any .skin file in a
+  sample directory fails as an extra entry and the run is otherwise
+  unchanged.
+
 - Counts are canonical decimal uint32 and digests lowercase 16-hex FNV-1a64
   over little-endian uint32 word sequences; a zero count requires the empty
   digest cbf29ce484222325. Explicit "LEVELISSUE error" / "LEVELLOD error"
@@ -169,6 +227,7 @@ Validates:
 
 Author — Mistral Large 4
 N6 M1 E rigid mode — Mistral Large 4
+N6 M2 E skin mode — Mistral Large 4
 
 """
 
@@ -218,6 +277,16 @@ RIGID_ID_FLAG = 0x80000000
 RIGID_ID_MASK = 0x7FFFFFFF
 # Per-draw key-hash projection length: 10 scalar words + world[16].
 RIGID_KEY_WORDS = 26
+# .skin receipts are variable-length; refuse absurd sizes before allocating.
+SKIN_MAX_BYTES = 1 << 28  # 256 MiB, far above any legitimate skin dump
+# Fixed part of a .skin draw row: 15 scalars + world[16] + previous[16].
+SKIN_HEAD_WORDS = 47
+# Skin id.raw foreground flag: low 30 bits decode the skin draw ordinal.
+SKIN_ID_FLAG = 0xC0000000
+SKIN_ID_MASK = 0x3FFFFFFF
+# Paired profile limits: 1..4 influences per vertex, 1..128 palette bones.
+MAX_INFLUENCES = 4
+MAX_SKIN_BONES = 128
 
 HEX8_RE = re.compile(r"^[0-9a-f]{8}$")
 HEX16_RE = re.compile(r"^[0-9a-f]{16}$")
@@ -387,6 +456,17 @@ class RigidKeyRow:
 
 
 @dataclass
+class SkinRow:
+    dev: int
+    view: str
+    selected: int
+    history: int
+    digest: str
+    key_digest: str
+    lineno: int
+
+
+@dataclass
 class TexBeginRow:
     native: int
     shaders: int
@@ -423,6 +503,7 @@ class ParsedRun:
     foliage: bool = False
     atmosphere: bool = False
     rigid: bool = False
+    skin: bool = False
     errors: list[str] = field(default_factory=list)
     view_rows: list[ViewRow] = field(default_factory=list)
     presents: list[PresentRow] = field(default_factory=list)
@@ -434,6 +515,8 @@ class ParsedRun:
     rigids: list[RigidRow] = field(default_factory=list)
     rigid_keys: list[RigidKeyRow] = field(default_factory=list)
     rigid_issues: list[RigidKeyRow] = field(default_factory=list)
+    skins: list[SkinRow] = field(default_factory=list)
+    skin_issues: list[RigidKeyRow] = field(default_factory=list)
     tex_begins: list[TexBeginRow] = field(default_factory=list)
     tex_readies: list[TexReadyRow] = field(default_factory=list)
     tex_unloads: list[tuple[int, int]] = field(default_factory=list)  # (names, lineno)
@@ -667,6 +750,64 @@ def parse_rigid_line(msg: str, lineno: int, run: ParsedRun, tag: str) -> None:
     (run.rigid_keys if tag == "LEVELRIGIDKEY" else run.rigid_issues).append(row)
 
 
+def parse_skin_line(msg: str, lineno: int, run: ParsedRun, tag: str) -> None:
+    """LEVELSKIN <dev> <main|pip> <selected> <history> <digest16> <keyDigest16>
+    and LEVELSKINISSUE <dev> <main|pip> <selected> <keyDigest16>. An explicit
+    "<tag> error" line is rejected always, even without --skin; structural
+    rules apply only in skin mode."""
+    parts = msg.split()
+    if not parts or parts[0] != tag:
+        return
+    if len(parts) >= 2 and parts[1] == "error":
+        run.errors.append(f"{tag.lower()}_error_line_{lineno}:{msg}")
+        return
+    if not run.skin:
+        return
+    if tag == "LEVELSKIN":
+        if len(parts) != 7 or parts[2] not in EXPECTED_VIEWS:
+            run.errors.append(f"malformed_levelskin_line_{lineno}")
+            return
+        dev = parse_uint(parts[1])
+        selected = parse_uint(parts[3])
+        history = parse_uint(parts[4])
+        digest = parts[5]
+        key_digest = parts[6]
+        if (
+            dev is None
+            or selected is None
+            or history is None
+            or not HEX16_RE.match(digest)
+            or not HEX16_RE.match(key_digest)
+        ):
+            run.errors.append(f"malformed_levelskin_fields_line_{lineno}")
+            return
+        run.skins.append(
+            SkinRow(
+                dev=dev,
+                view=parts[2],
+                selected=selected,
+                history=history,
+                digest=digest,
+                key_digest=key_digest,
+                lineno=lineno,
+            )
+        )
+        return
+    # LEVELSKINISSUE shares the 5-field layout with LEVELRIGIDKEY/ISSUE.
+    if len(parts) != 5 or parts[2] not in EXPECTED_VIEWS:
+        run.errors.append(f"malformed_levelskinissue_line_{lineno}")
+        return
+    dev = parse_uint(parts[1])
+    selected = parse_uint(parts[3])
+    key_digest = parts[4]
+    if dev is None or selected is None or not HEX16_RE.match(key_digest):
+        run.errors.append(f"malformed_levelskinissue_fields_line_{lineno}")
+        return
+    run.skin_issues.append(
+        RigidKeyRow(dev=dev, view=parts[2], selected=selected, hash16=key_digest, lineno=lineno)
+    )
+
+
 def parse_tex_line(msg: str, lineno: int, run: ParsedRun) -> None:
     """LEVELTEX begin native=<u> shaders=<u> textures=<u> aniso=<u> bias=<g>,
     LEVELTEX ready <names> <mips> <bytes>, LEVELTEX unload <names>. An explicit
@@ -807,6 +948,12 @@ def parse_log(log_path: Path, run: ParsedRun) -> None:
                 continue
             if msg.startswith("LEVELRIGID"):
                 parse_rigid_line(msg, lineno, run, "LEVELRIGID")
+                continue
+            if msg.startswith("LEVELSKINISSUE"):
+                parse_skin_line(msg, lineno, run, "LEVELSKINISSUE")
+                continue
+            if msg.startswith("LEVELSKIN"):
+                parse_skin_line(msg, lineno, run, "LEVELSKIN")
                 continue
             if not msg.startswith("LEVELIVE"):
                 if R4_PRESENT_RE.match(msg):
@@ -1381,6 +1528,139 @@ def rigid_key_hash(rows: list[tuple[int, ...]]) -> str:
     return fnv1a64_words(projection)
 
 
+def parse_skin_binary(
+    data: bytes, generation: int, label: str, run: ParsedRun
+) -> list[tuple[int, ...]] | None:
+    """Parse the whole .skin grammar (fail closed): concatenated little-endian
+    uint32 words with no header, variable length per draw — ordinal, object,
+    lifetime, modelLo, modelHi, child, meshLo, meshHi, first, count, vertices,
+    influences, boneCount, history(0/1), generation (15), world[16],
+    previous[16] (47), current palette (boneCount*12), previous palette
+    (boneCount*12). Enforces the B-contract structural rules: dense ordinals,
+    object/child < 65535, lifetime > 0, model nonzero, 0 < vertices <= 65536,
+    count > 0 and a multiple of 3, first+count verified in the uint32 domain,
+    influences 1..4, boneCount 1..128 (fail closed over 128), history 0/1,
+    generation equal to the view generation, finite world/previous matrices
+    and finite palette floats, affine row-major [3,7,11,15] = 0,0,0,1,
+    history=0 requires previous and previous palette bitwise identical to
+    world and current palette, and no duplicate (object,lifetime,model,child)
+    per view. Returns the row list or None."""
+    if len(data) > SKIN_MAX_BYTES:
+        run.errors.append(f"skin_oversize:{label}:{len(data)}")
+        return None
+    if len(data) % 4 != 0:
+        run.errors.append(f"skin_size_not_word_aligned:{label}:{len(data)}")
+        return None
+    words = struct.unpack(f"<{len(data) // 4}I", data)
+    rows: list[tuple[int, ...]] = []
+    seen_keys: set[tuple[int, int, int, int]] = set()
+    i = 0
+    n = len(words)
+    idx = 0
+    while i < n:
+        tag = f"{label}:draw{idx}"
+        if i + SKIN_HEAD_WORDS > n:
+            run.errors.append(f"skin_truncated_row:{tag}:word{i}")
+            return None
+        head = words[i:i + SKIN_HEAD_WORDS]
+        ordinal, object_id, lifetime = head[0], head[1], head[2]
+        model = head[3] | (head[4] << 32)
+        child = head[5]
+        first, count, vertices = head[8], head[9], head[10]
+        influences, bone_count = head[11], head[12]
+        history, gen = head[13], head[14]
+        if influences < 1 or influences > MAX_INFLUENCES:
+            run.errors.append(f"skin_influences_out_of_range:{tag}:{influences}")
+            return None
+        if bone_count < 1 or bone_count > MAX_SKIN_BONES:
+            run.errors.append(f"skin_bone_count_out_of_range:{tag}:{bone_count}")
+            return None
+        palette_words = bone_count * 12
+        row_len = SKIN_HEAD_WORDS + 2 * palette_words
+        if i + row_len > n:
+            run.errors.append(f"skin_truncated_palette:{tag}:word{i}")
+            return None
+        row = words[i:i + row_len]
+        if ordinal != idx:
+            run.errors.append(f"skin_non_dense_ordinal:{tag}:{ordinal}")
+            return None
+        if object_id >= 65535:
+            run.errors.append(f"skin_object_out_of_range:{tag}:{object_id}")
+            return None
+        if lifetime == 0:
+            run.errors.append(f"skin_zero_lifetime:{tag}")
+            return None
+        if model == 0:
+            run.errors.append(f"skin_zero_model:{tag}")
+            return None
+        if child >= 65535:
+            run.errors.append(f"skin_child_out_of_range:{tag}:{child}")
+            return None
+        if vertices == 0 or vertices > 65536:
+            run.errors.append(f"skin_vertices_out_of_range:{tag}:{vertices}")
+            return None
+        if count == 0 or count % 3 != 0:
+            run.errors.append(f"skin_count_not_positive_multiple_of_3:{tag}:{count}")
+            return None
+        if first + count > UINT32_MAX + 1:
+            run.errors.append(f"skin_first_count_uint32_overflow:{tag}:{first}+{count}")
+            return None
+        if history not in (0, 1):
+            run.errors.append(f"skin_history_not_0_or_1:{tag}:{history}")
+            return None
+        if gen != generation:
+            run.errors.append(f"skin_generation_mismatch:{tag}:{gen}!={generation}")
+            return None
+        world, previous = row[15:31], row[31:47]
+        palette = row[47:47 + palette_words]
+        prev_palette = row[47 + palette_words:row_len]
+        if not all(_f32_bits_finite(w) for w in world) or not all(
+            _f32_bits_finite(w) for w in previous
+        ):
+            run.errors.append(f"skin_nonfinite_matrix:{tag}")
+            return None
+        if not all(_f32_bits_finite(w) for w in palette) or not all(
+            _f32_bits_finite(w) for w in prev_palette
+        ):
+            run.errors.append(f"skin_nonfinite_palette:{tag}")
+            return None
+        if world[3] != 0 or world[7] != 0 or world[11] != 0 or world[15] != 0x3F800000:
+            run.errors.append(f"skin_world_not_affine:{tag}")
+            return None
+        if previous[3] != 0 or previous[7] != 0 or previous[11] != 0 or previous[15] != 0x3F800000:
+            run.errors.append(f"skin_previous_not_affine:{tag}")
+            return None
+        if history == 0 and (tuple(previous) != tuple(world) or tuple(prev_palette) != tuple(palette)):
+            run.errors.append(f"skin_no_history_previous_differs:{tag}")
+            return None
+        key = (object_id, lifetime, model, child)
+        if key in seen_keys:
+            run.errors.append(f"skin_duplicate_draw_key:{tag}")
+            return None
+        seen_keys.add(key)
+        rows.append(tuple(row))
+        i += row_len
+        idx += 1
+    return rows
+
+
+def skin_key_digest(rows: list[tuple[int, ...]]) -> str:
+    """FNV-1a64 over the ordered per-draw key projection of each .skin draw:
+    ordinal, object, lifetime, modelLo, modelHi, child, first, count,
+    vertices, influences, boneCount (11), world[16], current palette
+    (boneCount*12) — one FNV stream continued across ordered rows. This is the
+    LEVELSKIN keyDigest / LEVELSKINISSUE hash input."""
+    projection = []
+    for r in rows:
+        bone_count = r[12]
+        projection.append(
+            (r[0], r[1], r[2], r[3], r[4], r[5], r[8], r[9], r[10], r[11], r[12])
+            + r[15:31]
+            + r[47:47 + bone_count * 12]
+        )
+    return fnv1a64_words(projection)
+
+
 SKY_WORD_COUNT = 17  # sky[3] fogNear fog[3] fogFar sun[3] direction[3] ambient[3]
 # Solar-rim cosine above which the numerical probe is excluded from the
 # byte tolerance (never from the exact pair compare over the whole frame).
@@ -1525,6 +1805,9 @@ def validate_sample_images(
     rigid: bool = False,
     rigid_draws: int = 0,
     rigid_total: dict[str, int] | None = None,
+    skin: bool = False,
+    skin_draws: int = 0,
+    skin_total: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     meta: dict[str, Any] = {"view": view, "play": row.play, "dev": row.dev}
     expected_bytes = row.width * row.height * 4
@@ -1568,7 +1851,21 @@ def validate_sample_images(
         )
         if fg_count > 0:
             fg_ids = id_arr[fg]
-            rigid_mask = (fg_ids >= RIGID_ID_FLAG) if rigid else np.zeros(fg_ids.shape, dtype=bool)
+            # Skin ids (>= 0xc0000000) also carry the rigid high bit, so the
+            # skin mask is taken first and excluded from the rigid decode.
+            skin_mask = (fg_ids >= SKIN_ID_FLAG) if skin else np.zeros(fg_ids.shape, dtype=bool)
+            if np.any(skin_mask):
+                # Low 30 bits decode the skin draw ordinal.
+                ords = (fg_ids[skin_mask] & SKIN_ID_MASK).astype(np.int64)
+                if skin_draws == 0 or int(ords.max()) >= skin_draws:
+                    run.errors.append(
+                        f"skin_id_ordinal_out_of_range:{label}:{view}:"
+                        f"max={int(ords.max())}:draws={skin_draws}"
+                    )
+                if skin_total is not None:
+                    skin_total["pixels"] += int(np.count_nonzero(skin_mask))
+                meta["skin_foreground_pixels"] = int(np.count_nonzero(skin_mask))
+            rigid_mask = ((fg_ids >= RIGID_ID_FLAG) & ~skin_mask) if rigid else np.zeros(fg_ids.shape, dtype=bool)
             if np.any(rigid_mask):
                 # High-bit ids decode the low 31 bits as a rigid draw ordinal;
                 # with --rigid they leave the static receipt lookups entirely.
@@ -1581,7 +1878,7 @@ def validate_sample_images(
                 if rigid_total is not None:
                     rigid_total["pixels"] += int(np.count_nonzero(rigid_mask))
                 meta["rigid_foreground_pixels"] = int(np.count_nonzero(rigid_mask))
-            static_ids = fg_ids[~rigid_mask]
+            static_ids = fg_ids[~rigid_mask & ~skin_mask]
             if static_ids.size == 0:
                 if expected_ids.size == 0 and static_ids.size == 0 and not np.any(rigid_mask):
                     run.errors.append(f"unbound_id:{label}:{view}:count={fg_count}")
@@ -1596,6 +1893,15 @@ def validate_sample_images(
                 if "color" in raws:
                     color_u32 = np.frombuffer(raws["color"], dtype="<u4").reshape((row.height, row.width))
                     all_fg_colors = color_u32[fg]
+                    if np.any(skin_mask):
+                        # Skin foreground pixels must be opaque (alpha 255).
+                        skin_alpha_bad = int(
+                            np.count_nonzero((all_fg_colors[skin_mask] >> 24) != 0xFF)
+                        )
+                        if skin_alpha_bad > 0:
+                            run.errors.append(
+                                f"skin_alpha_not_255:{label}:{view}:pixels={skin_alpha_bad}"
+                            )
                     if np.any(rigid_mask):
                         # Rigid foreground pixels are shaded by the diagnostic
                         # pass; like solids they must be opaque (alpha 255).
@@ -1606,7 +1912,7 @@ def validate_sample_images(
                             run.errors.append(
                                 f"rigid_alpha_not_255:{label}:{view}:pixels={rigid_alpha_bad}"
                             )
-                    fg_colors = all_fg_colors[~rigid_mask]
+                    fg_colors = all_fg_colors[~rigid_mask & ~skin_mask]
                     mpos = pos[matched]
                     if surface_kinds is not None:
                         # Surface mode: no packed material RGB; foreground alpha
@@ -1726,6 +2032,7 @@ def validate_samples(
     foliage: bool = False,
     atmosphere: bool = False,
     rigid: bool = False,
+    skin: bool = False,
 ) -> list[dict[str, Any]]:
     p_kinds, o_kinds = surface_kind_maps(
         primary, other if other is not None else primary
@@ -1733,6 +2040,8 @@ def validate_samples(
     sky_total = {"checked": 0}
     rigid_total = {"pixels": 0, "moving": 0, "adjacent": 0}
     rigid_sampled: dict[str, list[tuple[int, list[tuple[int, ...]]]]] = {}
+    skin_total = {"pixels": 0, "moving": 0, "adjacent": 0}
+    skin_sampled: dict[str, list[tuple[int, list[tuple[int, ...]]]]] = {}
     sample_reports: list[dict[str, Any]] = []
     scan_dump_root(Path(primary.dump_path), frames, "primary", primary)
     if other is not None:
@@ -1748,7 +2057,8 @@ def validate_samples(
         views: dict[str, ViewRow] = {}
         for r in rows:
             views.setdefault(r.view, r)
-        exts = SAMPLE_EXTS + (("trees",) if foliage else ()) + (("rigid",) if rigid else ())
+        exts = (SAMPLE_EXTS + (("trees",) if foliage else ()) + (("rigid",) if rigid else ())
+                + (("skin",) if skin else ()))
         expected = frozenset(f"{view}.{ext}" for view in views for ext in exts)
         label = f"f{play}"
         files = scan_sample_dir(Path(primary.dump_path) / f"f{play}", expected, label, primary)
@@ -1787,6 +2097,9 @@ def validate_samples(
                 rrow = next(
                     (r for r in primary.rigids if r.dev == row.dev and r.view == view), None
                 )
+                skrow = next(
+                    (s for s in primary.skins if s.dev == row.dev and s.view == view), None
+                )
                 meta = validate_sample_images(files, view, row, receipts, label, primary, cache,
                                               p_kinds if surface else None,
                                               atmosphere=atmosphere,
@@ -1794,7 +2107,10 @@ def validate_samples(
                                               sky_total=sky_total,
                                               rigid=rigid,
                                               rigid_draws=rrow.selected if rrow else 0,
-                                              rigid_total=rigid_total)
+                                              rigid_total=rigid_total,
+                                              skin=skin,
+                                              skin_draws=skrow.selected if skrow else 0,
+                                              skin_total=skin_total if skin else None)
                 ventry.update(meta)
             # Pair comparison: byte-exact receipt and raws against the other run.
             if other is not None:
@@ -1823,12 +2139,17 @@ def validate_samples(
                     orow_r = next(
                         (r for r in other.rigids if r.dev == orow.dev and r.view == view), None
                     )
+                    orow_s = next(
+                        (s for s in other.skins if s.dev == orow.dev and s.view == view), None
+                    )
                     ometa = validate_sample_images(
                         ofiles, view, orow, oreceipts or [], olabel, other, ocache,
                         o_kinds if surface else None,
                         atmosphere=atmosphere,
                         rigid=rigid,
                         rigid_draws=orow_r.selected if orow_r else 0,
+                        skin=skin,
+                        skin_draws=orow_s.selected if orow_s else 0,
                     )
                     ventry["other"] = {k: ometa.get(k) for k in ("id", "color", "depth")}
                 # Byte-exact compare through the size-guarded one-read cache so
@@ -1872,6 +2193,15 @@ def validate_samples(
                     )
                     if a is not None and b is not None and a != b:
                         primary.errors.append(f"pair_rigid_bytes_mismatch:f{play}/{view}")
+                if skin:
+                    a = read_raw_once(
+                        files.get(f"{view}.skin") if files else None, None, cache, label, primary
+                    )
+                    b = read_raw_once(
+                        ofiles.get(f"{view}.skin") if ofiles else None, None, ocache, olabel, other
+                    )
+                    if a is not None and b is not None and a != b:
+                        primary.errors.append(f"pair_skin_bytes_mismatch:f{play}/{view}")
             # Foliage mode: parse the whole .trees grammar and reconcile it with
             # the paired LEVELTREE row (totals and exact digest).
             if foliage and files is not None:
@@ -1990,6 +2320,65 @@ def validate_samples(
                                 "bytes": len(rdata),
                                 "sha256": hashlib.sha256(rdata).hexdigest(),
                             }
+            # Skin mode: parse the whole variable-length .skin grammar and
+            # reconcile it with the paired LEVELSKIN rows (counts, both digests).
+            if skin and files is not None:
+                krow = next(
+                    (s for s in primary.skins if s.dev == row.dev and s.view == view),
+                    None,
+                )
+                if krow is not None and krow.selected > MAX_RIGID_DRAWS:
+                    # Reject oversized selected counts before decoding big receipts.
+                    primary.errors.append(
+                        f"levelskin_selected_over_limit:{label}:{view}:"
+                        f"dev{row.dev}:{krow.selected}>{MAX_RIGID_DRAWS}"
+                    )
+                else:
+                    sdata = read_raw_once(files.get(f"{view}.skin"), None, cache, label, primary)
+                    if sdata is None:
+                        srows = None
+                    else:
+                        srows = parse_skin_binary(sdata, row.generation, label, primary)
+                    if srows is not None:
+                        skin_sampled.setdefault(view, []).append((row.dev, srows))
+                        if krow is None:
+                            primary.errors.append(
+                                f"levelskin_missing_for_sampled_view:{label}:{view}:dev{row.dev}"
+                            )
+                        else:
+                            sdigest = fnv1a64_words(srows)
+                            kdigest = skin_key_digest(srows)
+                            history = sum(1 for r in srows if r[13] == 1)
+                            if len(srows) != krow.selected:
+                                primary.errors.append(
+                                    f"levelskin_selected_mismatch:{label}:{view}:"
+                                    f"{len(srows)}!={krow.selected}"
+                                )
+                            if history != krow.history:
+                                primary.errors.append(
+                                    f"levelskin_history_mismatch:{label}:{view}:"
+                                    f"{history}!={krow.history}"
+                                )
+                            if sdigest != krow.digest:
+                                primary.errors.append(
+                                    f"levelskin_digest_mismatch:{label}:{view}:"
+                                    f"{sdigest}!={krow.digest}"
+                                )
+                            if kdigest != krow.key_digest:
+                                primary.errors.append(
+                                    f"levelskin_key_digest_mismatch:{label}:{view}:"
+                                    f"{kdigest}!={krow.key_digest}"
+                                )
+                            ventry["skin"] = {
+                                "draws": len(srows),
+                                "history": history,
+                                "digest": krow.digest,
+                                "recomputed": sdigest,
+                                "key_digest": krow.key_digest,
+                                "recomputed_key": kdigest,
+                                "bytes": len(sdata),
+                                "sha256": hashlib.sha256(sdata).hexdigest(),
+                            }
         sample_reports.append(entry)
     if atmosphere and sky_total["checked"] == 0:
         # Positive sky coverage is required across the whole route; there is
@@ -2044,6 +2433,62 @@ def validate_samples(
             primary.errors.append("no_moving_history_across_run")
         if rigid_total["adjacent"] == 0:
             primary.errors.append("no_adjacent_history_proof_across_run")
+    if skin:
+        # History proof on adjacent sampled device frames of the same view
+        # only (dev_b == dev_a + 1). The draw key carries the generation and
+        # the full mesh hash with the bone field replaced by the palette size
+        # (boneCount); a persistent key must carry history=1 and reuse the
+        # previous frame's world as its previous matrix and its current
+        # palette as its previous palette, both bit-for-bit, and a new key
+        # must not claim history.
+        for view, entries in skin_sampled.items():
+            entries.sort(key=lambda e: e[0])
+            for (dev_a, rows_a), (dev_b, rows_b) in zip(entries, entries[1:]):
+                if dev_b != dev_a + 1:
+                    continue
+                prev_frame = {
+                    (r[14], r[1], r[2], r[3], r[4], r[5], r[12], r[6], r[7]):
+                    (tuple(r[15:31]), tuple(r[47:47 + r[12] * 12]))
+                    for r in rows_a
+                }
+                for r in rows_b:
+                    key = (r[14], r[1], r[2], r[3], r[4], r[5], r[12], r[6], r[7])
+                    if key in prev_frame:
+                        if r[13] != 1:
+                            primary.errors.append(
+                                f"skin_history_missing_for_persistent_key:skin_view:{view}:"
+                                f"dev{dev_b}:draw{r[0]}"
+                            )
+                        else:
+                            prev_world, prev_palette = prev_frame[key]
+                            cur_palette = tuple(r[47:47 + r[12] * 12])
+                            if tuple(r[31:47]) == prev_world and tuple(r[47 + r[12] * 12:]) == prev_palette:
+                                skin_total["adjacent"] += 1
+                            else:
+                                primary.errors.append(
+                                    f"skin_history_without_adjacent_proof:skin_view:{view}:"
+                                    f"dev{dev_b}:draw{r[0]}"
+                                )
+                    elif r[13] == 1:
+                        primary.errors.append(
+                            f"skin_history_on_new_key:skin_view:{view}:dev{dev_b}:draw{r[0]}"
+                        )
+        # Run-level proofs: real skin foreground, moving history, adjacent proof.
+        if skin_total["pixels"] == 0:
+            primary.errors.append("no_skin_foreground_across_run")
+        moving = sum(
+            1
+            for entries in skin_sampled.values()
+            for _, rows in entries
+            for r in rows
+            if r[13] == 1
+            and (tuple(r[15:31]) != tuple(r[31:47])
+                 or tuple(r[47:47 + r[12] * 12]) != tuple(r[47 + r[12] * 12:]))
+        )
+        if moving == 0:
+            primary.errors.append("no_moving_skin_history_across_run")
+        if skin_total["adjacent"] == 0:
+            primary.errors.append("no_adjacent_skin_history_proof_across_run")
     return sample_reports
 
 
@@ -2530,6 +2975,110 @@ def rigid_stream_stats(primary: ParsedRun, other: ParsedRun | None) -> dict[str,
     return streams
 
 
+def validate_skin(primary: ParsedRun, other: ParsedRun) -> list[str]:
+    """--skin pair validation: one ordered LEVELSKIN per view row in each log,
+    LEVELSKINISSUE in the R4 control only, selected equal to the paired
+    LEVELRIGID multi, sum/edge same-run checks, issue=skin in the control,
+    and exact pair equality of LEVELSKIN rows for every active play key."""
+    errors: list[str] = []
+
+    def add(stream: str, code: str, detail: str, view: str = "") -> None:
+        errors.append(f"{code}:{detail}" if detail else code)
+
+    # LEVELSKINISSUE belongs to the R4 control stream only.
+    for r in primary.skin_issues:
+        add("primary", "levelskinissue_not_allowed_in_native",
+            f"line_{r.lineno}:dev{r.dev}_{r.view}", r.view)
+
+    for stream, run in (("primary", primary), ("other", other)):
+        vseq = [(r.dev, r.view) for r in run.view_rows]
+        _check_row_seq(stream, "levelskin", vseq,
+                       [(r.dev, r.view) for r in run.skins], add)
+
+        # Same-run edge checks for every view row, including UINT32_MAX edge
+        # frames and unsampled views: the skin selected count equals the
+        # paired LEVELRIGID multi count, is bounded by the 4096 dynamic
+        # limit, history is bounded by selected, and zero selected requires
+        # the empty digest for both LEVELSKIN digests.
+        for vrow, rrow, srow in zip(run.view_rows, run.rigids, run.skins):
+            tag = f"{stream}:dev{vrow.dev}_{vrow.view}_line{srow.lineno}"
+            if srow.selected != rrow.multi:
+                add(stream, "levelskin_selected_not_rigid_multi",
+                    f"{tag}:{srow.selected}!={rrow.multi}", vrow.view)
+            if srow.selected > MAX_RIGID_DRAWS:
+                add(stream, "levelskin_selected_exceeds_limit",
+                    f"{tag}:{srow.selected}>{MAX_RIGID_DRAWS}", vrow.view)
+            if srow.history > srow.selected:
+                add(stream, "levelskin_history_exceeds_selected",
+                    f"{tag}:{srow.history}>{srow.selected}", vrow.view)
+            if srow.selected == 0 and srow.digest != EMPTY_FNV64:
+                add(stream, "levelskin_zero_selected_digest",
+                    f"{tag}:{srow.digest}", vrow.view)
+            if srow.selected == 0 and srow.key_digest != EMPTY_FNV64:
+                add(stream, "levelskin_zero_key_digest",
+                    f"{stream}:dev{srow.dev}_{srow.view}_line{srow.lineno}:{srow.key_digest}",
+                    vrow.view)
+
+    # Exactly one ordered LEVELSKINISSUE per LEVELIVE view row in the control.
+    vseq_o = [(r.dev, r.view) for r in other.view_rows]
+    _check_row_seq("other", "levelskinissue", vseq_o,
+                   [(r.dev, r.view) for r in other.skin_issues], add)
+
+    # issue=skin: the control LEVELSKINISSUE must equal the control LEVELSKIN
+    # row field-for-field (selected, keyDigest) for the same view.
+    for srow, irow in zip(other.skins, other.skin_issues):
+        tag = f"other:dev{srow.dev}_{srow.view}_line{irow.lineno}"
+        if (irow.selected, irow.hash16) != (srow.selected, srow.key_digest):
+            add("other", "levelskinissue_mismatch",
+                f"{tag}:{irow.selected}/{irow.hash16}!={srow.selected}/{srow.key_digest}",
+                srow.view)
+        if irow.selected == 0 and irow.hash16 != EMPTY_FNV64:
+            add("other", "levelskinissue_zero_digest", f"{tag}:{irow.hash16}", srow.view)
+
+    # Exact pair equality for every active play key (play != UINT32_MAX),
+    # paired by the exact ordered active keys of both runs.
+    pairs = _active_play_pairs(primary, other, add, "levelskin_pair")
+    if pairs is not None:
+        for pi, oi in pairs:
+            if pi >= len(primary.skins) or oi >= len(other.skins):
+                continue
+            sp, so = primary.skins[pi], other.skins[oi]
+            play = primary.view_rows[pi].play
+            if (sp.selected, sp.history, sp.digest, sp.key_digest) != (
+                so.selected, so.history, so.digest, so.key_digest
+            ):
+                add("primary", "levelskin_pair_mismatch",
+                    f"play{play}_{sp.view}:dev{sp.dev}:"
+                    f"{sp.selected}/{sp.history}/{sp.digest}/{sp.key_digest}"
+                    f"!={so.selected}/{so.history}/{so.digest}/{so.key_digest}",
+                    sp.view)
+
+    return errors
+
+
+def skin_stream_stats(primary: ParsedRun, other: ParsedRun | None) -> dict[str, Any]:
+    """Per-stream, per-view skin coverage: rows, totals, history totals and
+    distinct digests/key digests."""
+    streams: dict[str, Any] = {}
+    runs = [("primary", primary)] + ([("other", other)] if other is not None else [])
+    for stream, run in runs:
+        per_view: dict[str, Any] = {}
+        for view in EXPECTED_VIEWS:
+            skins = [r for r in run.skins if r.view == view]
+            issues = [r for r in run.skin_issues if r.view == view]
+            per_view[view] = {
+                "view_rows": sum(1 for r in run.view_rows if r.view == view),
+                "skin_rows": len(skins),
+                "issue_rows": len(issues),
+                "total_selected": sum(r.selected for r in skins),
+                "total_history": sum(r.history for r in skins),
+                "distinct_digests": sorted({r.digest for r in skins}),
+                "distinct_key_digests": sorted({r.key_digest for r in skins}),
+            }
+        streams[stream] = per_view
+    return streams
+
+
 def serialize_run(run: ParsedRun) -> dict[str, Any]:
     return {
         "log_path": run.log_path,
@@ -2652,6 +3201,28 @@ def serialize_run(run: ParsedRun) -> dict[str, Any]:
             }
             for r in run.rigid_issues
         ],
+        "skins": [
+            {
+                "dev": r.dev,
+                "view": r.view,
+                "selected": r.selected,
+                "history": r.history,
+                "digest": r.digest,
+                "key_digest": r.key_digest,
+                "lineno": r.lineno,
+            }
+            for r in run.skins
+        ],
+        "skin_issues": [
+            {
+                "dev": r.dev,
+                "view": r.view,
+                "selected": r.selected,
+                "hash16": r.hash16,
+                "lineno": r.lineno,
+            }
+            for r in run.skin_issues
+        ],
         "tex_begins": [
             {
                 "native": b.native,
@@ -2756,21 +3327,30 @@ def main(argv: list[str] | None = None) -> int:
                              "binary <view>.rigid receipts (46 LE words per draw) in "
                              "sampled views, including both FNV recomputations, "
                              "adjacent-frame history proofs and high-bit rigid ids")
+    parser.add_argument("--skin", action="store_true",
+                        help="Pair-only N6 M2 skin mode; implies --rigid (and thus "
+                             "--atmosphere/--foliage/--surface/--require-lod/"
+                             "--require-issue), validates ordered LEVELSKIN rows in both "
+                             "logs, LEVELSKINISSUE in the control only, and the "
+                             "variable-length <view>.skin receipts in sampled views, "
+                             "including both FNV recomputations, adjacent-frame history "
+                             "and previous-palette proofs and 0xc0000000 skin ids")
     parser.add_argument("--output", default=None, help="Path to write JSON report")
     args = parser.parse_args(argv)
 
     if (args.other_log is None) != (args.other_dump is None):
         print("Error: --other-log and --other-dump must be provided together", file=sys.stderr)
         return 2
-    rigid = bool(args.rigid)
+    skin = bool(args.skin)
+    rigid = bool(args.rigid) or skin
     atmosphere = bool(args.atmosphere) or rigid
     foliage = bool(args.foliage) or atmosphere
     surface = bool(args.surface) or foliage
     require_lod = bool(args.require_lod) or surface
     require_issue = bool(args.require_issue) or require_lod
     if require_issue and (args.other_log is None or args.other_dump is None):
-        print("Error: --require-issue/--require-lod/--surface/--foliage/--atmosphere/--rigid "
-              "are pair-only and require --other-log and --other-dump", file=sys.stderr)
+        print("Error: --require-issue/--require-lod/--surface/--foliage/--atmosphere/--rigid/"
+              "--skin are pair-only and require --other-log and --other-dump", file=sys.stderr)
         return 2
     try:
         frames = parse_frames_arg(args.frames)
@@ -2784,7 +3364,7 @@ def main(argv: list[str] | None = None) -> int:
     primary = ParsedRun(log_path=args.log, dump_path=args.dump, expect_present=True,
                         require_issue=require_issue, require_lod=require_lod,
                         surface=surface, foliage=foliage, atmosphere=atmosphere,
-                        rigid=rigid)
+                        rigid=rigid, skin=skin)
     parse_log(Path(args.log), primary)
     validate_run(primary, frames, args.last)
 
@@ -2795,13 +3375,14 @@ def main(argv: list[str] | None = None) -> int:
     foliage_errors: list[str] = []
     atmosphere_errors: list[str] = []
     rigid_errors: list[str] = []
+    skin_errors: list[str] = []
     mismatch_counts: dict[tuple[str, str], int] = {}
     if args.other_log is not None and args.other_dump is not None:
         # The R4 control log carries view rows only; any LEVELIVE present is rejected.
         other = ParsedRun(log_path=args.other_log, dump_path=args.other_dump, expect_present=False,
                           require_issue=require_issue, require_lod=require_lod,
                           surface=surface, foliage=foliage, atmosphere=atmosphere,
-                          rigid=rigid)
+                          rigid=rigid, skin=skin)
         parse_log(Path(args.other_log), other)
         validate_run(other, frames, args.last)
         pair_errors = compare_runs(primary, other)
@@ -2816,9 +3397,11 @@ def main(argv: list[str] | None = None) -> int:
             atmosphere_errors = validate_atmosphere(primary, other)
         if rigid:
             rigid_errors = validate_rigid(primary, other)
+        if skin:
+            skin_errors = validate_skin(primary, other)
 
     samples = validate_samples(frames, primary, other, surface=surface, foliage=foliage,
-                               atmosphere=atmosphere, rigid=rigid)
+                               atmosphere=atmosphere, rigid=rigid, skin=skin)
 
     all_errors = list(primary.errors)
     if other is not None:
@@ -2829,6 +3412,7 @@ def main(argv: list[str] | None = None) -> int:
     all_errors.extend(foliage_errors)
     all_errors.extend(atmosphere_errors)
     all_errors.extend(rigid_errors)
+    all_errors.extend(skin_errors)
 
     report: dict[str, Any] = {
         "ok": len(all_errors) == 0,
@@ -2840,6 +3424,7 @@ def main(argv: list[str] | None = None) -> int:
         "foliage": foliage,
         "atmosphere": atmosphere,
         "rigid": rigid,
+        "skin": skin,
         "primary": serialize_run(primary),
         "samples": samples,
         "pair_errors": pair_errors,
@@ -2847,6 +3432,7 @@ def main(argv: list[str] | None = None) -> int:
         "foliage_errors": foliage_errors,
         "atmosphere_errors": atmosphere_errors,
         "rigid_errors": rigid_errors,
+        "skin_errors": skin_errors,
         "issue_lod": {
             "require_issue": require_issue,
             "require_lod": require_lod,
@@ -2855,6 +3441,7 @@ def main(argv: list[str] | None = None) -> int:
         "foliage_streams": foliage_stream_stats(primary, other) if foliage else None,
         "atmosphere_streams": atmosphere_stream_stats(primary, other) if atmosphere else None,
         "rigid_streams": rigid_stream_stats(primary, other) if rigid else None,
+        "skin_streams": skin_stream_stats(primary, other) if skin else None,
     }
     if other is not None:
         report["other"] = serialize_run(other)

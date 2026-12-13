@@ -2522,5 +2522,485 @@ class LevelLiveTests(unittest.TestCase):
         self.assertEqual(errs, [])
 
 
+    # ---- N6 M2: --skin mode ----
+
+    def skin_rows_for(self, play: int, view: str, gen: int = 7,
+                      stale_history: bool = False,
+                      history_plays: tuple[int, ...] = (2,),
+                      drop_history: bool = False,
+                      bone_count: int = 4, influences: int = 3) -> list[list[int]]:
+        """Synthetic variable-length .skin rows. Main views carry 2 draws;
+        pip views carry zero (empty receipt, empty digests). Main views at
+        the sampled history plays (default play 2, adjacent to sampled play
+        1) carry history=1 with previous equal to play 1's world and palette
+        (adjacent proof) and a moved world (moving history); stale_history
+        breaks the proof by making previous the moved world and palette;
+        drop_history keeps history=0 on the persistent keys."""
+        n = 2 if view == "main" else 0
+        rows = []
+        for i in range(n):
+            world = np.eye(4, dtype=np.float32)
+            prev = np.eye(4, dtype=np.float32)
+            palette = (np.arange(bone_count * 12, dtype=np.float32) * 0.01 + 1.0)
+            prev_palette = palette.copy()
+            history = 0
+            if play in history_plays and view == "main" and not drop_history:
+                history = 1
+                world[3, 0] = 1.0  # moved since play 1 (index 15+12, affine-safe)
+                if stale_history:
+                    prev = world.copy()  # not play 1's world: no proof
+                    prev_palette = palette + 1.0  # not play 1's palette either
+            words = [i, 20 + i, 200 + i, 0xBEEF + i, 0x5678, 0,
+                     0xCAFE + i, 0, 0, 6, 8, influences, bone_count, history, gen]
+            for mat in (world, prev):
+                words += [struct.unpack("<I", struct.pack("<f", float(x)))[0]
+                          for x in mat.ravel()]
+            for pal in (palette, prev_palette):
+                words += [struct.unpack("<I", struct.pack("<f", float(x)))[0]
+                          for x in pal.ravel()]
+            rows.append(words)
+        return rows
+
+    def skin_bytes(self, rows: list[list[int]]) -> bytes:
+        words = [w for r in rows for w in r]
+        return struct.pack(f"<{len(words)}I", *words)
+
+    def skin_log_lines(self, dev: int, view: str, rows: list[list[int]],
+                       issue: bool, corrupt_key_digest: bool = False) -> list[str]:
+        tuples = [tuple(r) for r in rows]
+        selected = len(tuples)
+        history = sum(1 for r in tuples if r[13] == 1)
+        digest = level_live.fnv1a64_words(tuples)
+        kdigest = level_live.skin_key_digest(tuples)
+        if corrupt_key_digest:
+            kdigest = f"{int(kdigest, 16) ^ 1:016x}"
+        lines = [f"LEVELSKIN {dev} {view} {selected} {history} {digest} {kdigest}"]
+        if issue:
+            lines.append(f"LEVELSKINISSUE {dev} {view} {selected} {kdigest}")
+        return lines
+
+    def write_skin_sample(self, dump_root: Path, play: int, view: str,
+                          w: int, h: int, draws: list[tuple[int, ...]],
+                          vp: np.ndarray, skin_ordinal: int = 0,
+                          skin_alpha: int = 255, no_skin: bool = False) -> None:
+        """Sky-background sample (skin implies rigid implies atmosphere) with
+        one static foreground pixel at (1, 1), one high-bit rigid pixel at
+        (0, 1) and one skin (0xc0000000) pixel at (0, 2)."""
+        d = dump_root / f"f{play}"
+        issued = "".join(" ".join(str(v) for v in row) + "\n" for row in draws)
+        (d / f"{view}.issued").write_bytes(issued.encode("ascii"))
+        vals = level_live.sky_words_to_f32(tuple(self.sky_words()))
+        id_arr = np.zeros((h, w), dtype="<u4")
+        color_arr = np.zeros((h, w), dtype="<u4")
+        depth_arr = np.ones((h, w), dtype="<f4")
+        for y in range(h):
+            for x in range(w):
+                r, g, b, _a, _c = level_live.sky_pixel_rgba(vp, vals, x, y, w, h)
+                color_arr[y, x] = np.uint32(r | (g << 8) | (b << 16) | (255 << 24))
+        if draws:
+            id_arr[1, 1] = np.uint32(draws[0][1] + 1)
+            kind = self.SURFACE_KINDS.get(draws[0][2], 1)
+            rgb = (255, 0, 255) if kind == 0 else (7, 8, 9)
+            color_arr[1, 1] = np.uint32(rgb[0] | (rgb[1] << 8) | (rgb[2] << 16) | (255 << 24))
+            depth_arr[1, 1] = np.float32(0.5)
+        # (0, 1) rigid pixel: the (0, 0) grid point must stay sky so the
+        # atmosphere oracle keeps coverage across the run.
+        id_arr[0, 1] = np.uint32(0x80000000 | 0)
+        color_arr[0, 1] = np.uint32(9 | (8 << 8) | (7 << 16) | (255 << 24))
+        depth_arr[0, 1] = np.float32(0.25)
+        if not no_skin:
+            id_arr[0, 2] = np.uint32(0xC0000000 | skin_ordinal)
+            color_arr[0, 2] = np.uint32(5 | (6 << 8) | (7 << 16) | (skin_alpha << 24))
+            depth_arr[0, 2] = np.float32(0.25)
+        (d / f"{view}.id.raw").write_bytes(id_arr.tobytes())
+        (d / f"{view}.color.raw").write_bytes(color_arr.tobytes())
+        (d / f"{view}.depth.raw").write_bytes(depth_arr.tobytes())
+
+    def build_skin_pair(self, root: Path, stale_history: bool = False,
+                        drop_history: bool = False,
+                        sampled: tuple[int, ...] = (1, 2),
+                        no_skin_pixels: bool = False, skin_ordinal: int = 0,
+                        skin_alpha: int = 255,
+                        corrupt_key_digest: bool = False) -> tuple[Path, Path, Path, Path]:
+        """Rigid pair plus ordered LEVELSKIN rows per view in both logs,
+        LEVELSKINISSUE rows in the control, <view>.skin receipts in the
+        sampled views of both dumps (empty for pip), the LEVELRIGID multi
+        field rewritten to the skin selected count, and one 0xc0000000 skin
+        pixel per sampled view. Sampled plays are adjacent (1, 2)."""
+        log, dump, olog, odump = self.build_rigid_pair(root, sampled=sampled)
+        for lg, dm, issue in ((log, dump, False), (olog, odump, True)):
+            lines = lg.read_text(encoding="utf-8").splitlines()
+            skin_rows: dict[tuple[int, str], list[list[int]]] = {}
+            for dev, view, _, _ in view_rows_from_log(lg):
+                play = dev - 100
+                rows = self.skin_rows_for(play, view, stale_history=stale_history,
+                                          drop_history=drop_history)
+                skin_rows[(dev, view)] = rows
+                if play in sampled:
+                    (dm / f"f{play}" / f"{view}.skin").write_bytes(self.skin_bytes(rows))
+            out = []
+            for line in lines:
+                parts = line.split()
+                if parts[:1] == ["LEVELRIGID"] and parts[2] in ("main", "pip"):
+                    dev, view = int(parts[1]), parts[2]
+                    multi = len(skin_rows[(dev, view)])
+                    selected, other = int(parts[4]), int(parts[6])
+                    parts[3] = str(selected + multi + other)  # total
+                    parts[5] = str(multi)
+                    line = " ".join(parts)
+                out.append(line)
+            extra = []
+            for dev, view, _, _ in view_rows_from_log(lg):
+                extra.extend(self.skin_log_lines(dev, view, skin_rows[(dev, view)],
+                                                 issue,
+                                                 corrupt_key_digest=corrupt_key_digest))
+            lg.write_text("\n".join(out + extra) + "\n", encoding="utf-8")
+        for dm in (dump, odump):
+            for dev, view, _, _ in view_rows_from_log(log):
+                play = dev - 100
+                if play not in sampled:
+                    continue
+                draws = (self.surface_draws(2 + (play % 2)) if view == "main"
+                         else self.surface_draws(1))
+                vp = vp_for(play + 1000) if view == "pip" else vp_for(play)
+                self.write_skin_sample(dm, play, view, 4, 4, draws, vp,
+                                       no_skin=no_skin_pixels or view == "pip",
+                                       skin_ordinal=skin_ordinal,
+                                       skin_alpha=skin_alpha)
+        return log, dump, olog, odump
+
+    def run_skin(self, root, log, dump, olog, odump, *extra, frames="1,2"):
+        out = root / "rs.json"
+        return self.run_cli_json("--log", str(log), "--dump", str(dump),
+                                 "--other-log", str(olog), "--other-dump", str(odump),
+                                 "--frames", frames, "--last", "4",
+                                 "--output", str(out), "--skin", *extra)
+
+    def test_skin_positive(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_skin_pair(root)
+            rc, report = self.run_skin(root, log, dump, olog, odump)
+            self.assertEqual(rc, 0, report["errors"])
+            self.assertTrue(report["skin"] and report["rigid"])
+            self.assertEqual(len(report["primary"]["skins"]), 6)
+            self.assertEqual(len(report["primary"]["skin_issues"]), 0)
+            self.assertEqual(len(report["other"]["skin_issues"]), 6)
+            self.assertEqual(report["skin_streams"]["primary"]["main"]["total_selected"], 10)
+            self.assertEqual(report["skin_streams"]["primary"]["main"]["total_history"], 2)
+            # Pip views carry zero skin draws with the empty digests.
+            pip = next(r for r in report["primary"]["skins"] if r["view"] == "pip")
+            self.assertEqual(pip["selected"], 0)
+            self.assertEqual(pip["digest"], "cbf29ce484222325")
+            self.assertEqual(pip["key_digest"], "cbf29ce484222325")
+            play1 = next(s for s in report["samples"] if s["play"] == 1)
+            skin = play1["views"]["main"]["skin"]
+            self.assertEqual(skin["draws"], 2)
+            self.assertEqual(skin["history"], 0)
+            self.assertEqual(skin["digest"], skin["recomputed"])
+            self.assertEqual(skin["key_digest"], skin["recomputed_key"])
+            self.assertEqual(play1["views"]["main"]["skin_foreground_pixels"], 1)
+            play2 = next(s for s in report["samples"] if s["play"] == 2)
+            self.assertEqual(play2["views"]["main"]["skin"]["history"], 2)
+
+    def test_skin_requires_pair(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, _, _ = self.build_skin_pair(root)
+            rc = self.run_cli("--log", str(log), "--dump", str(dump),
+                              "--frames", "1,2", "--skin")
+            self.assertEqual(rc, 2)
+
+    def test_skin_implies_rigid_and_gates(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_skin_pair(root)
+            # Strip the LEVELRIGID rows: --skin implies --rigid, so the rigid
+            # gate must fire too.
+            for p in (log, olog):
+                p.write_text("\n".join(
+                    l for l in p.read_text().splitlines()
+                    if not l.startswith("LEVELRIGID ")) + "\n", encoding="utf-8")
+            rc, report = self.run_skin(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(report["skin"] and report["rigid"])
+            self.assertTrue(any("levelrigid_missing" in e for e in report["errors"]))
+
+    def test_skinissue_in_native_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_skin_pair(root)
+            srow = next(l for l in log.read_text().splitlines()
+                        if l.startswith("LEVELSKIN "))
+            parts = srow.split()
+            issue = f"LEVELSKINISSUE {parts[1]} {parts[2]} {parts[3]} {parts[6]}"
+            log.write_text(log.read_text() + issue + "\n")
+            rc, report = self.run_skin(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelskinissue_not_allowed_in_native" in e
+                                for e in report["errors"]))
+
+    def test_skinissue_mismatch_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_skin_pair(root)
+            lines = olog.read_text().splitlines()
+            for i, l in enumerate(lines):
+                if l.startswith("LEVELSKINISSUE "):
+                    parts = l.split()
+                    parts[4] = "0" if parts[4] != "0" else "1"
+                    lines[i] = " ".join(parts)
+                    break
+            olog.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_skin(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelskinissue_mismatch" in e for e in report["errors"]))
+
+    def test_skin_selected_not_rigid_multi_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_skin_pair(root)
+            # Same wrong selected on both sides: the pair compare agrees, but
+            # the within-log multi equality must fail.
+            for p in (log, olog):
+                lines = p.read_text().splitlines()
+                for i, l in enumerate(lines):
+                    parts = l.split()
+                    if parts[:1] == ["LEVELSKIN"] and parts[2] == "main":
+                        parts[3] = str(int(parts[3]) + 1)  # wrong selected
+                        lines[i] = " ".join(parts)
+                        break
+                p.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_skin(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelskin_selected_not_rigid_multi" in e
+                                for e in report["errors"]))
+
+    def test_skin_corrupted_key_digest_agrees_both_sides_fails(self):
+        """Both logs carry the same wrong keyDigest (pair compare passes), but
+        the internally recomputed key digest from the .skin receipt must fail."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_skin_pair(root, corrupt_key_digest=True)
+            rc, report = self.run_skin(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelskin_key_digest_mismatch" in e
+                                for e in report["errors"]))
+            self.assertFalse(any("levelskin_pair_mismatch" in e for e in report["errors"]))
+            self.assertFalse(any("pair_skin_bytes_mismatch" in e for e in report["errors"]))
+
+    def test_skin_corrupted_history_agrees_both_sides_fails(self):
+        """Stale history written identically into both runs: the byte-exact
+        pair compare and the recomputed digests agree, but the adjacent-frame
+        history proof must still reject it on internally recomputed data."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_skin_pair(root, stale_history=True)
+            rc, report = self.run_skin(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("skin_history_without_adjacent_proof" in e
+                                for e in report["errors"]))
+            self.assertFalse(any("pair_skin_bytes_mismatch" in e for e in report["errors"]))
+            self.assertFalse(any("levelskin_digest_mismatch" in e for e in report["errors"]))
+            self.assertFalse(any("levelskin_pair_mismatch" in e for e in report["errors"]))
+
+    def test_skin_dropped_history_on_persistent_key_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_skin_pair(root, drop_history=True)
+            rc, report = self.run_skin(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("skin_history_missing_for_persistent_key" in e
+                                for e in report["errors"]))
+
+    def test_skin_error_lines_fail_without_flag(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 2), (0,))
+            log.write_text(log.read_text() + "LEVELSKIN error boom\n"
+                           + "LEVELSKINISSUE error boom\n")
+            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0")
+            self.assertEqual(rc, 1)
+
+    def test_skin_file_extra_without_flag_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_rigid_pair(root)
+            (dump / "f1" / "main.skin").write_bytes(b"")
+            rc, report = self.run_rigid(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("extra_sample_files" in e for e in report["errors"]))
+
+    def test_skin_pair_bytes_mismatch_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_skin_pair(root)
+            data = bytearray((odump / "f1" / "main.skin").read_bytes())
+            data[0] ^= 0xFF
+            (odump / "f1" / "main.skin").write_bytes(bytes(data))
+            rc, report = self.run_skin(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("pair_skin_bytes_mismatch" in e for e in report["errors"]))
+
+    def test_skin_id_ordinal_out_of_range_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_skin_pair(root, skin_ordinal=5)
+            rc, report = self.run_skin(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("skin_id_ordinal_out_of_range" in e
+                                for e in report["errors"]))
+
+    def test_skin_alpha_not_255_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_skin_pair(root, skin_alpha=128)
+            rc, report = self.run_skin(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("skin_alpha_not_255" in e for e in report["errors"]))
+
+    def test_skin_no_foreground_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_skin_pair(root, no_skin_pixels=True)
+            rc, report = self.run_skin(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("no_skin_foreground_across_run" in e
+                                for e in report["errors"]))
+
+    def test_skin_zero_selected_wrong_digest_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_skin_pair(root)
+            # Corrupt the zero-selected pip LEVELSKIN digest identically on
+            # both sides: the pair compare agrees, the empty-digest rule fails.
+            for p in (log, olog):
+                lines = p.read_text().splitlines()
+                for i, l in enumerate(lines):
+                    parts = l.split()
+                    if parts[:1] == ["LEVELSKIN"] and parts[2] == "pip" and parts[3] == "0":
+                        parts[5] = "0000000000000001"
+                        parts[6] = "0000000000000001"
+                        lines[i] = " ".join(parts)
+                p.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_skin(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelskin_zero_selected_digest" in e
+                                for e in report["errors"]))
+            self.assertTrue(any("levelskin_zero_key_digest" in e
+                                for e in report["errors"]))
+
+    def test_skin_selected_over_limit_rejected_before_decode(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_skin_pair(root)
+            for p in (log, olog):
+                lines = p.read_text().splitlines()
+                for i, l in enumerate(lines):
+                    parts = l.split()
+                    if parts[:1] == ["LEVELSKIN"] and parts[1] == "101" and parts[2] == "main":
+                        parts[3] = "5000"
+                        lines[i] = " ".join(parts)
+                p.write_text("\n".join(lines) + "\n")
+            for dm in (dump, odump):
+                (dm / "f1" / "main.skin").write_bytes(b"\x01\x02\x03")
+            rc, report = self.run_skin(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelskin_selected_over_limit" in e
+                                for e in report["errors"]))
+            self.assertTrue(any("levelskin_selected_exceeds_limit" in e
+                                for e in report["errors"]))
+            # The unaligned garbage receipt was never decoded.
+            self.assertFalse(any("skin_size_not_word_aligned" in e
+                                 for e in report["errors"]))
+
+    def test_parse_skin_binary_fail_closed(self):
+        good = self.skin_rows_for(1, "main")
+        good_bytes = self.skin_bytes(good)
+
+        class FakeRun:
+            errors: list[str] = []
+
+        def parse(data, gen=7):
+            run = FakeRun()
+            run.errors = []
+            rows = level_live.parse_skin_binary(data, gen, "t", run)
+            return rows, run.errors
+
+        rows, errs = parse(good_bytes)
+        self.assertIsNotNone(rows)
+        self.assertEqual(errs, [])
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(len(rows[0]), 47 + 2 * 4 * 12)
+        self.assertEqual(level_live.skin_key_digest(rows),
+                         level_live.skin_key_digest([tuple(r) for r in good]))
+
+        def corrupt(word_idx, value):
+            bad = list(struct.unpack(f"<{len(good_bytes)//4}I", good_bytes))
+            bad[word_idx] = value
+            return struct.pack(f"<{len(bad)}I", *bad)
+
+        # Not word aligned / truncated row / truncated palette.
+        _, errs = parse(good_bytes + b"\x01")
+        self.assertTrue(any("skin_size_not_word_aligned" in e for e in errs))
+        _, errs = parse(good_bytes[:-4])
+        self.assertTrue(any("skin_truncated_palette" in e for e in errs))
+        _, errs = parse(good_bytes[:100])
+        self.assertTrue(any("skin_truncated_row" in e for e in errs))
+        # Non-dense ordinal.
+        _, errs = parse(corrupt(47 + 96, 5))
+        self.assertTrue(any("skin_non_dense_ordinal" in e for e in errs))
+        # Zero lifetime / zero model / bad count / first+count overflow.
+        _, errs = parse(corrupt(2, 0))
+        self.assertTrue(any("skin_zero_lifetime" in e for e in errs))
+        bad = list(struct.unpack(f"<{len(good_bytes)//4}I", good_bytes))
+        bad[3] = 0
+        bad[4] = 0
+        _, errs = parse(struct.pack(f"<{len(bad)}I", *bad))
+        self.assertTrue(any("skin_zero_model" in e for e in errs))
+        _, errs = parse(corrupt(9, 4))
+        self.assertTrue(any("skin_count_not_positive" in e for e in errs))
+        _, errs = parse(corrupt(8, 0xFFFFFFFF))
+        self.assertTrue(any("skin_first_count_uint32_overflow" in e for e in errs))
+        # Influences 0 / 5, boneCount 0 / 129 (fail closed over 128).
+        _, errs = parse(corrupt(11, 0))
+        self.assertTrue(any("skin_influences_out_of_range" in e for e in errs))
+        _, errs = parse(corrupt(11, 5))
+        self.assertTrue(any("skin_influences_out_of_range" in e for e in errs))
+        _, errs = parse(corrupt(12, 0))
+        self.assertTrue(any("skin_bone_count_out_of_range" in e for e in errs))
+        _, errs = parse(corrupt(12, 129))
+        self.assertTrue(any("skin_bone_count_out_of_range" in e for e in errs))
+        # History / generation.
+        _, errs = parse(corrupt(13, 2))
+        self.assertTrue(any("skin_history_not_0_or_1" in e for e in errs))
+        _, errs = parse(good_bytes, gen=8)
+        self.assertTrue(any("skin_generation_mismatch" in e for e in errs))
+        # Non-finite world / palette.
+        _, errs = parse(corrupt(15, 0x7FC00000))
+        self.assertTrue(any("skin_nonfinite_matrix" in e for e in errs))
+        _, errs = parse(corrupt(47, 0x7FC00000))
+        self.assertTrue(any("skin_nonfinite_palette" in e for e in errs))
+        # Non-affine world.
+        _, errs = parse(corrupt(15 + 15, 0x3F800001))
+        self.assertTrue(any("skin_world_not_affine" in e for e in errs))
+        # history=0 with previous palette differing (prev palette starts at
+        # 47 + boneCount*12 = 95 for boneCount=4).
+        _, errs = parse(corrupt(47 + 48, 0x3F800001))
+        self.assertTrue(any("skin_no_history_previous_differs" in e for e in errs))
+        # Duplicate (object,lifetime,model,child) key in draw 1.
+        row_len = 47 + 2 * 4 * 12
+        bad = list(struct.unpack(f"<{len(good_bytes)//4}I", good_bytes))
+        bad[row_len + 1] = 20
+        bad[row_len + 2] = 200
+        bad[row_len + 3] = 0xBEEF
+        _, errs = parse(struct.pack(f"<{len(bad)}I", *bad))
+        self.assertTrue(any("skin_duplicate_draw_key" in e for e in errs))
+        # Empty file is a valid zero-draw receipt.
+        rows, errs = parse(b"")
+        self.assertEqual(rows, [])
+        self.assertEqual(errs, [])
+
+
 if __name__ == "__main__":
     unittest.main()
