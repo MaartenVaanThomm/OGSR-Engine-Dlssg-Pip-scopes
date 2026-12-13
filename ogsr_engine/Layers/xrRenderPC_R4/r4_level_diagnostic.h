@@ -13,7 +13,18 @@
 // follow the existing isolated N2 control draw, so no control resource leaks
 // into the normal path. Levels without the surface catalog keep the exact
 // legacy path below.
+// N4 M3 adds the foliage mode on top of the surface path: when a view carries
+// level_view::View::foliage, its tree draws (visual types 7/11, bijective with
+// the level_view::View::trees batches by dense ordinal) render through the
+// shared VSTree entry of the same shader source with a per-draw instance
+// buffer (four float4 rows, 64-byte stride, slot 1) and DrawIndexedInstanced;
+// the VSTree entry is compiled only inside foliage mode. Every foliage view
+// additionally writes <view>.trees: the submitted instance words in hash
+// order, zero bytes when no tree drew; other modes write no such file. Draw
+// order, the ten-word issued receipt, targets, readback and all earlier modes
+// keep their exact behavior.
 // Author (N4 M2 surface mode): Qwen4 35B-A3B UD-Q6_K_XL (Modal, T3 Code)
+// Author (N4 M3 foliage mode): Qwen4 35B-A3B UD-Q6_K_XL (Modal, T3 Code)
 
 #include <climits>
 #include <cstdint>
@@ -23,6 +34,7 @@
 #include <vector>
 #include <wrl/client.h>
 
+#include "../../Include/level_foliage.h"
 #include "../../Include/level_surface.h"
 #include "../../Include/level_surface_shader.h"
 #include "../../Include/level_view.h"
@@ -43,6 +55,14 @@ struct alignas(16) LevelConstants {
     uint32_t pad1;
 };
 static_assert(sizeof(LevelConstants) == 80, "LevelConstants must be 80 bytes");
+
+// N4 M3 tree instance rows: four float4 rows per instance (the first 16
+// FloraVertData floats in order), 64 bytes, bound as per-instance data on
+// stream 1; identical layout to the native adapter's tree PSO.
+constexpr UINT kTreeInstanceStride = 4u * level_foliage::kInstanceFloats;
+static_assert(kTreeInstanceStride == 64u, "tree instance stride must be 64 bytes");
+static_assert(sizeof(level_view::TreeInstance) == kTreeInstanceStride,
+    "level_view::TreeInstance must be four float4 rows without padding");
 
 struct ResolvedDraw {
     ID3D11Buffer* vb = nullptr;
@@ -493,6 +513,51 @@ inline bool writeNewFile(const std::wstring& path, const void* data, size_t size
     return true;
 }
 
+// N4 M3 .trees receipt: one stream of little-endian uint32 words, exactly
+// the level_foliage hash input (per batch: ordinal, lod bit pattern with -1
+// as 0xffffffff, instance count, then the 16 float bit patterns of every
+// instance in order), no header. Sizes are checked before any allocation.
+inline void appendLe32(std::string& bytes, uint32_t value) {
+    for (unsigned shift = 0u; shift < 32u; shift += 8u)
+        bytes.push_back(static_cast<char>((value >> shift) & 0xFFu));
+}
+
+// Checked total byte count of the receipt for trees: empty batches (the
+// contract forbids them), oversized instance counts and total overflow all
+// fail closed before any reserve or append.
+inline bool treesReceiptByteLimit(const std::vector<level_view::TreeBatch>& trees, size_t& outBytes) {
+    uint64_t words = 0u;
+    for (const level_view::TreeBatch& tree : trees) {
+        if (tree.instances.empty() ||
+            tree.instances.size() > static_cast<uint64_t>(UINT32_MAX)) {
+            return false;
+        }
+        const uint64_t batchWords = 3ull + 16ull * tree.instances.size();
+        if (words > static_cast<uint64_t>(SIZE_MAX) - batchWords)
+            return false;
+        words += batchWords;
+    }
+    if (words > static_cast<uint64_t>(SIZE_MAX) / 4u)
+        return false;
+    outBytes = static_cast<size_t>(words) * 4u;
+    return true;
+}
+
+// Appends one submitted batch to the receipt from its CPU values; call only
+// for a batch that was actually drawn, in draw order.
+inline void appendTreeBatchWords(std::string& out, const level_view::TreeBatch& tree) {
+    appendLe32(out, tree.ordinal);
+    appendLe32(out, static_cast<uint32_t>(tree.lod)); // bit pattern; -1 = 0xffffffff
+    appendLe32(out, static_cast<uint32_t>(tree.instances.size()));
+    for (const level_view::TreeInstance& instance : tree.instances) {
+        for (uint32_t i = 0u; i < level_foliage::kInstanceFloats; ++i) {
+            uint32_t bits = 0u;
+            std::memcpy(&bits, &instance.data[i], sizeof(bits));
+            appendLe32(out, bits);
+        }
+    }
+}
+
 // N4 M2 surface mode: one view draw resolved against the loaded surface
 // catalog. binding points into level_surface::instance().materials, which is
 // immutable while ready and cleared on level unload, so it stays valid for
@@ -510,6 +575,11 @@ struct SurfacePipeline {
     ComPtr<ID3D11VertexShader> vs;
     ComPtr<ID3D11PixelShader> ps;
     ComPtr<ID3D11InputLayout> inputLayout[2]; // [0] TEXCOORD0@24, [1] TEXCOORD0@28
+    // N4 M3 foliage only: the shared VSTree entry and its tree input layout
+    // (Short4 TEXCOORD0 at 24, four float4 instance rows on slot 1). Null
+    // outside foliage mode; the VSTree entry is never compiled before it.
+    ComPtr<ID3D11VertexShader> vsTree;
+    ComPtr<ID3D11InputLayout> treeInputLayout;
     ComPtr<ID3D11RasterizerState> rasterizer;
     ComPtr<ID3D11DepthStencilState> depthStencil;
     ComPtr<ID3D11BlendState> blend;
@@ -621,12 +691,13 @@ inline bool validateSurfaceShaderReflection(ID3DBlob* vsBlob, ID3DBlob* psBlob) 
     return true;
 }
 
-inline bool createSurfacePipeline(ID3D11Device* device, SurfacePipeline& out) {
+inline bool createSurfacePipeline(ID3D11Device* device, SurfacePipeline& out, bool foliage) {
     constexpr UINT compileFlags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
     const size_t sourceLen = sizeof(level_surface::source) - 1u;
 
     ComPtr<ID3DBlob> vsBlob;
     ComPtr<ID3DBlob> psBlob;
+    ComPtr<ID3DBlob> vsTreeBlob;
     ComPtr<ID3DBlob> errBlob;
 
     HRESULT hr = D3DCompile(
@@ -683,6 +754,50 @@ inline bool createSurfacePipeline(ID3D11Device* device, SurfacePipeline& out) {
             input, 4u, vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), &out.inputLayout[i]);
         if (FAILED(hr) || !out.inputLayout[i]) {
             Msg("LEVELDRAW error r4surf_create_input_layout_%u_0x%08x", i, static_cast<unsigned>(hr));
+            return false;
+        }
+    }
+
+    if (foliage) {
+        // N4 M3: the shared VSTree entry, compiled only inside foliage mode
+        // (never before it). Same source, flags and profile as VSMain; the
+        // pixel shader above is reused unchanged (same VP and PS, no wind).
+        errBlob.Reset();
+        hr = D3DCompile(
+            level_surface::source, sourceLen, "level_surface_shader.h",
+            nullptr, nullptr, "VSTree", "vs_5_0", compileFlags, 0u, &vsTreeBlob, &errBlob);
+        if (FAILED(hr) || !vsTreeBlob) {
+            Msg("LEVELDRAW error r4surf_compile_vs_tree_0x%08x", static_cast<unsigned>(hr));
+            return false;
+        }
+
+        if (!validateSurfaceShaderReflection(vsTreeBlob.Get(), psBlob.Get())) {
+            return false;
+        }
+
+        hr = device->CreateVertexShader(vsTreeBlob->GetBufferPointer(), vsTreeBlob->GetBufferSize(), nullptr, &out.vsTree);
+        if (FAILED(hr) || !out.vsTree) {
+            Msg("LEVELDRAW error r4surf_create_vs_tree_0x%08x", static_cast<unsigned>(hr));
+            return false;
+        }
+
+        // Tree input layout, identical to the native adapter's tree PSO:
+        // position and signed Short4 TEXCOORD0 at byte 24 on stream 0, then
+        // the four float4 instance rows on slot 1 at bytes 0/16/32/48 with
+        // per-instance step rate 1. CreateInputLayout validates the pairing
+        // against the VSTree signature here.
+        static const D3D11_INPUT_ELEMENT_DESC inputTree[6] = {
+            { "POSITION", 0u, DXGI_FORMAT_R32G32B32_FLOAT, 0u, 0u, D3D11_INPUT_PER_VERTEX_DATA, 0u },
+            { "TEXCOORD", 0u, DXGI_FORMAT_R16G16B16A16_SINT, 0u, 24u, D3D11_INPUT_PER_VERTEX_DATA, 0u },
+            { "TEXCOORD", 1u, DXGI_FORMAT_R32G32B32A32_FLOAT, 1u, 0u, D3D11_INPUT_PER_INSTANCE_DATA, 1u },
+            { "TEXCOORD", 2u, DXGI_FORMAT_R32G32B32A32_FLOAT, 1u, 16u, D3D11_INPUT_PER_INSTANCE_DATA, 1u },
+            { "TEXCOORD", 3u, DXGI_FORMAT_R32G32B32A32_FLOAT, 1u, 32u, D3D11_INPUT_PER_INSTANCE_DATA, 1u },
+            { "TEXCOORD", 4u, DXGI_FORMAT_R32G32B32A32_FLOAT, 1u, 48u, D3D11_INPUT_PER_INSTANCE_DATA, 1u }
+        };
+        hr = device->CreateInputLayout(
+            inputTree, 6u, vsTreeBlob->GetBufferPointer(), vsTreeBlob->GetBufferSize(), &out.treeInputLayout);
+        if (FAILED(hr) || !out.treeInputLayout) {
+            Msg("LEVELDRAW error r4surf_create_input_layout_tree_0x%08x", static_cast<unsigned>(hr));
             return false;
         }
     }
@@ -796,6 +911,15 @@ inline bool submitSurface(const level_view::View& view, CRender& renderer) {
         return false;
     }
 
+    // N4 M3: validate the whole view against the catalog before any GPU work.
+    // A non-foliage view may never carry tree batches and every foliage view
+    // must biject its tree draws (visual types 7/11) with the batches; any
+    // violation fails closed here instead of mid-frame.
+    if (!level_foliage::validate(view)) {
+        Msg("LEVELDRAW error r4surf_foliage_validate");
+        return false;
+    }
+
     ID3D11Device* device = HW.pDevice;
     ID3D11DeviceContext* immCtx = HW.get_context(CHW::IMM_CTX_ID);
     if (!device || !immCtx) {
@@ -824,13 +948,27 @@ inline bool submitSurface(const level_view::View& view, CRender& renderer) {
         return false;
     }
 
+    // N4 M3: checked .trees receipt limit before any allocation. Foliage
+    // views always write the file (zero bytes when no tree drew); every
+    // batch must be drawn exactly once, so the submitted word count is the
+    // validated total up front.
+    size_t treeReceiptBytes = 0u;
+    std::string treeReceipt;
+    if (view.foliage) {
+        if (!detail::treesReceiptByteLimit(view.trees, treeReceiptBytes)) {
+            Msg("LEVELDRAW error r4surf_trees_receipt_limit");
+            return false;
+        }
+        treeReceipt.reserve(treeReceiptBytes);
+    }
+
     detail::Targets targets;
     if (!detail::createTargets(device, view.width, view.height, targets)) {
         return false;
     }
 
     detail::SurfacePipeline pipe;
-    if (!detail::createSurfacePipeline(device, pipe)) {
+    if (!detail::createSurfacePipeline(device, pipe, view.foliage)) {
         return false;
     }
 
@@ -872,7 +1010,31 @@ inline bool submitSurface(const level_view::View& view, CRender& renderer) {
     std::string receipt;
     receipt.reserve(draws.size() * 64u);
 
+    // N4 M3: keep every tree instance buffer alive until the command list
+    // has executed; the buffers are only ever written by CreateBuffer from
+    // the CPU-side batch data, never mapped.
+    std::vector<detail::ComPtr<ID3D11Buffer>> instanceBuffers;
+    if (view.foliage)
+        instanceBuffers.reserve(view.trees.size());
+
+    // Tree batches interleave into the draw order by dense ordinal (one per
+    // nonempty tree draw, strictly increasing); a batch behind the current
+    // draw or one left unconsumed fails closed.
+    size_t treeIndex = 0u;
     for (const detail::SurfaceResolvedDraw& item : draws) {
+        const level_view::TreeBatch* tree = nullptr;
+        if (treeIndex < view.trees.size()) {
+            const level_view::TreeBatch& next = view.trees[treeIndex];
+            if (next.ordinal < item.draw.ordinal) {
+                Msg("LEVELDRAW error r4surf_tree_order_batch_%u_draw_%u", next.ordinal, item.draw.ordinal);
+                return false;
+            }
+            if (next.ordinal == item.draw.ordinal) {
+                tree = &next;
+                ++treeIndex;
+            }
+        }
+
         D3D11_MAPPED_SUBRESOURCE mapped{};
         hr = deferred->Map(cbPtr, 0u, D3D11_MAP_WRITE_DISCARD, 0u, &mapped);
         if (FAILED(hr) || !mapped.pData) {
@@ -895,16 +1057,68 @@ inline bool submitSurface(const level_view::View& view, CRender& renderer) {
             return false;
         }
         deferred->PSSetSamplers(0u, 1u, &smp);
-        deferred->IASetInputLayout(pipe.inputLayout[item.uvOffset == 24u ? 0u : 1u].Get());
 
-        const UINT stride = item.draw.stride;
-        const UINT offset = 0u;
-        deferred->IASetVertexBuffers(0u, 1u, &item.vb, &stride, &offset);
-        deferred->IASetIndexBuffer(item.ib, DXGI_FORMAT_R16_UINT, 0u);
-        deferred->DrawIndexed(
-            item.draw.indexCount,
-            item.draw.firstIndex,
-            static_cast<INT>(item.draw.baseVertex));
+        if (tree != nullptr) {
+            // N4 M3 tree draw: the VSTree entry with the tree input layout
+            // (resolve guarantees uvOffset 24 for the Short4@24 tree
+            // layout), the real mesh buffer on stream 0 and a separate
+            // per-draw instance buffer with the actual 64-byte rows on
+            // stream 1, drawn with DrawIndexedInstanced and the real
+            // instance count.
+            if (!pipe.vsTree || !pipe.treeInputLayout || item.uvOffset != 24u) {
+                Msg("LEVELDRAW error r4surf_tree_pipeline_ord_%u", item.draw.ordinal);
+                return false;
+            }
+            if (tree->instances.empty() ||
+                tree->instances.size() > static_cast<uint64_t>(UINT32_MAX) ||
+                tree->instances.size() > static_cast<uint64_t>(UINT32_MAX) / detail::kTreeInstanceStride) {
+                Msg("LEVELDRAW error r4surf_tree_instances_ord_%u", item.draw.ordinal);
+                return false;
+            }
+            const UINT instanceCount = static_cast<UINT>(tree->instances.size());
+            D3D11_BUFFER_DESC instanceDesc{};
+            instanceDesc.ByteWidth = instanceCount * detail::kTreeInstanceStride;
+            instanceDesc.Usage = D3D11_USAGE_DEFAULT;
+            instanceDesc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+            instanceDesc.CPUAccessFlags = 0u; // never mappable: no upload readback path exists
+            D3D11_SUBRESOURCE_DATA instanceData{};
+            instanceData.pSysMem = tree->instances.data(); // contiguous rows, copied by CreateBuffer
+            detail::ComPtr<ID3D11Buffer> instanceBuffer;
+            hr = device->CreateBuffer(&instanceDesc, &instanceData, &instanceBuffer);
+            if (FAILED(hr) || !instanceBuffer) {
+                Msg("LEVELDRAW error r4surf_create_instance_buffer_ord_%u_0x%08x",
+                    item.draw.ordinal, static_cast<unsigned>(hr));
+                return false;
+            }
+            instanceBuffers.push_back(std::move(instanceBuffer));
+
+            deferred->IASetInputLayout(pipe.treeInputLayout.Get());
+            ID3D11Buffer* vertexBuffers[2]{ item.vb, instanceBuffers.back().Get() };
+            const UINT strides[2]{ item.draw.stride, detail::kTreeInstanceStride };
+            const UINT offsets[2]{ 0u, 0u };
+            deferred->IASetVertexBuffers(0u, 2u, vertexBuffers, strides, offsets);
+            deferred->IASetIndexBuffer(item.ib, DXGI_FORMAT_R16_UINT, 0u);
+            deferred->DrawIndexedInstanced(
+                item.draw.indexCount,
+                instanceCount,
+                item.draw.firstIndex,
+                static_cast<INT>(item.draw.baseVertex),
+                0u);
+
+            // Owned receipt from the submitted CPU values, in batch order.
+            detail::appendTreeBatchWords(treeReceipt, *tree);
+        } else {
+            deferred->IASetInputLayout(pipe.inputLayout[item.uvOffset == 24u ? 0u : 1u].Get());
+
+            const UINT stride = item.draw.stride;
+            const UINT offset = 0u;
+            deferred->IASetVertexBuffers(0u, 1u, &item.vb, &stride, &offset);
+            deferred->IASetIndexBuffer(item.ib, DXGI_FORMAT_R16_UINT, 0u);
+            deferred->DrawIndexed(
+                item.draw.indexCount,
+                item.draw.firstIndex,
+                static_cast<INT>(item.draw.baseVertex));
+        }
 
         char line[192];
         const int len = std::snprintf(
@@ -924,6 +1138,19 @@ inline bool submitSurface(const level_view::View& view, CRender& renderer) {
             return false;
         }
         receipt.append(line, static_cast<size_t>(len));
+    }
+
+    // Every tree batch must have been consumed exactly once and the receipt
+    // must hold exactly the checked submitted words; anything else (a batch
+    // without a draw, an extra or missing record) fails closed.
+    if (treeIndex != view.trees.size()) {
+        Msg("LEVELDRAW error r4surf_tree_unconsumed_%u",
+            static_cast<unsigned>(view.trees.size() - treeIndex));
+        return false;
+    }
+    if (view.foliage && treeReceipt.size() != treeReceiptBytes) {
+        Msg("LEVELDRAW error r4surf_trees_receipt_size");
+        return false;
     }
 
     detail::ComPtr<ID3D11CommandList> cmdList;
@@ -966,6 +1193,16 @@ inline bool submitSurface(const level_view::View& view, CRender& renderer) {
         return false;
     }
 
+    // N4 M3: the .trees receipt exists only for foliage views (zero bytes
+    // when no tree drew) and carries exactly the submitted words above.
+    if (view.foliage) {
+        const std::wstring treesPath =
+            detail::joinPath(view.directory, (std::wstring(prefix) + L".trees").c_str());
+        if (!detail::writeNewFile(treesPath, treeReceipt.data(), treeReceipt.size(), "trees")) {
+            return false;
+        }
+    }
+
     return true;
 }
 
@@ -975,6 +1212,14 @@ inline bool submit(const level_view::View& view, CRender& renderer) {
     // other mode keeps the exact legacy path below.
     if (level_surface::instance().ready)
         return submitSurface(view, renderer);
+
+    // N4 M3: foliage views require the surface path above; the legacy
+    // diagnostic never draws or receipts trees, so this fails closed instead
+    // of silently dropping them.
+    if (view.foliage || !view.trees.empty()) {
+        Msg("LEVELDRAW error r4diag_foliage_requires_surface");
+        return false;
+    }
 
     std::string err;
     if (!level_view::validateViewHeader(view, err)) {
