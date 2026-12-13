@@ -81,3 +81,7 @@ Next review the integrated range from `ede4eb3d6` through this milestone with Ge
 ## N1.1 · Device-free Cordon load
 
 **13 December 2026 · GPT-6.3 Astra (Codex, high reasoning)** · Delivery **5/36**, follow-up **0/8**, research **27/32**. [Engine and controls](renderer/vulkan/n1-inputs.json) · [Procedure and source credits](renderer/vulkan/N1.md). Release x64 `bdf92f56e`, tools `75fca0da3`. Cordon loaded twice with destruction between cycles and 88,171,692 retained geometry bytes. All four files matched both passes and the previously opaque level and collision digests matched N0. Mixed renderer selection returned 2 before loading. All 228 C++ and 60 catalog Python tests passed with the real input enabled. No GPU rendering, presentation or paired gameplay evidence changes the five research checks. Next compare the independent source parse to all eight qualified N0 R4 inventories, keeping unassigned records separate.
+
+## N1.2 · R4 geometry agreement
+
+**13 December 2026 · GPT-6.3 Astra (Codex, high reasoning)** · Delivery **6/36**, follow-up **0/8**, research **27/32**. [Engine and R4 agreement](renderer/vulkan/N1.md#n12--source-and-r4-selection-agreement) binds `bdf92f56e` to eight SHA-256 checked controls from `da3245cfa` and the earlier DX12 R4 control. All 50 buffers, 324 used shaders and 29,880 assigned selections matched. Four deliberate substitutions failed. This checks source data and R4 choices only. No new research gate passed. Next check both load cycles, including hierarchy, portals and collision, on Cordon and the underground candidate.

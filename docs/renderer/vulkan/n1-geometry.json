@@ -1,0 +1,171 @@
+{
+  "author": "GPT-6.3 Astra (Codex) with mai-code-2 validators",
+  "engine": "bdf92f56ed5e9d6d6238b2aad9dbb560d1e99a53",
+  "r4": "da3245cfa7b85f0d0074ef9ab73ac1cc45f375e3",
+  "dx12_r4": "338dfbf2c2958fdf35a117912437471b99cb18dd",
+  "dx12_run": "cat11",
+  "geometry": {
+    "alternate": 4871,
+    "buffers": {
+      "ni": 10,
+      "nv": 22,
+      "xi": 8,
+      "xv": 10
+    },
+    "fnv1a64": "19649977541bcc79",
+    "normal": 11416,
+    "referenced_index_values": {
+      "count": 39322956,
+      "sha256": "245bb611a234dc022e2864b7bfa4d372115172bae52a1a6b1dfcfd284197c8bd"
+    },
+    "visuals": 16513,
+    "windows": 450887,
+    "zero_tri_windows": 26
+  },
+  "global_swi_items": 111,
+  "inputs": "n1-inputs.json",
+  "profiles": {
+    "main-only": {
+      "selections": {
+        "cast": {
+          "assigned": 1975,
+          "distinct_id_set_lod": 1171,
+          "distinct_level_ids": 1171,
+          "selection_sha256": "924cceb5d21c072f09e5d5dc90437c7a81caa7e8ac1f7af9845531f86becd644",
+          "unassigned": 1050,
+          "unassigned_by_reason": {
+            "accumulation": 4,
+            "instanced": 792,
+            "missing": 254
+          }
+        },
+        "draw": {
+          "assigned": 771,
+          "distinct_id_set_lod": 771,
+          "distinct_level_ids": 771,
+          "selection_sha256": "232dcc538596e18bede4aab83e2005acf8909d6048967820650b4469d11dee3b",
+          "unassigned": 290,
+          "unassigned_by_reason": {
+            "instanced": 290
+          }
+        }
+      },
+      "dynamic_draws": {
+        "distinct_id_set_lod": 0,
+        "distinct_level_ids": 0,
+        "per_view": {
+          "main": 132
+        },
+        "unassigned": 132,
+        "unassigned_by_reason": {
+          "dynamic": 132
+        }
+      }
+    },
+    "full": {
+      "selections": {
+        "cast": {
+          "assigned": 3706,
+          "distinct_id_set_lod": 1300,
+          "distinct_level_ids": 1218,
+          "selection_sha256": "375a7512b69459fbb61584fca1bd44d5d154abee44136cb2e3e670e40e30714b",
+          "unassigned": 1877,
+          "unassigned_by_reason": {
+            "accumulation": 8,
+            "instanced": 1359,
+            "missing": 510
+          }
+        },
+        "draw": {
+          "assigned": 1018,
+          "distinct_id_set_lod": 795,
+          "distinct_level_ids": 772,
+          "selection_sha256": "735319604a2640fc41e48639a7bc5c758d71c817b66bc473ce411cd8c927210b",
+          "unassigned": 319,
+          "unassigned_by_reason": {
+            "instanced": 319
+          }
+        }
+      },
+      "dynamic_draws": {
+        "distinct_id_set_lod": 0,
+        "distinct_level_ids": 0,
+        "per_view": {
+          "main": 132,
+          "pip": 37
+        },
+        "unassigned": 169,
+        "unassigned_by_reason": {
+          "dynamic": 169
+        }
+      }
+    }
+  },
+  "logs": {
+    "pm": {
+      "mode": "main-only",
+      "frame": 647,
+      "play": 250,
+      "sha256": "6b8da7766c84f8676fa1908504f7afe73ed64f2a5a5eeb7c09ec292f5d87c857"
+    },
+    "pn": {
+      "mode": "main-only",
+      "frame": 647,
+      "play": 250,
+      "sha256": "e9ddb48bd8cbcae14875543d06fd3a3445e4586ca1bf4844d08e33af634c5b8a"
+    },
+    "pq": {
+      "mode": "main-only",
+      "frame": 648,
+      "play": 251,
+      "sha256": "b72668cf75eea0cb3e46089672171f5c5d37b7c63e08c6bc88ec6426f2a6d029"
+    },
+    "pr": {
+      "mode": "main-only",
+      "frame": 648,
+      "play": 251,
+      "sha256": "a513e55c6f1ff03253b8d4fecbf99252c5e24f4eec5426d5210fe4e408ad6f44"
+    },
+    "fo": {
+      "mode": "full",
+      "frame": 648,
+      "play": 251,
+      "sha256": "399a2deb1dfc7f058807ba1483e686da146d724d0df941fb9a9d79e6dea21ef7"
+    },
+    "fp": {
+      "mode": "full",
+      "frame": 648,
+      "play": 251,
+      "sha256": "cb30a015ba90746dd110f302ed9244fba0a24c54de3573501997349dc734cbe2"
+    },
+    "fq": {
+      "mode": "full",
+      "frame": 647,
+      "play": 250,
+      "sha256": "02af5944d1f0871188d172aa8b18902080e49522e5ba6fda340198f599adceae"
+    },
+    "fr": {
+      "mode": "full",
+      "frame": 647,
+      "play": 250,
+      "sha256": "de0b177fa60880d77f6f5ea8a5628eea8c0f427556e51355bc1b125f5a94615b"
+    }
+  },
+  "in_memory_fo_rejections": [
+    "same size c4u8 to u4 layout substitution at line 18348",
+    "change LOD ordinal at 16770",
+    "shift first index by 3 at 16768",
+    "alter alternate vertex buffer id at 40652"
+  ],
+  "shaders": {
+    "sha256": "998ef6a27ad4a8122bd763d7361cfdda196a05c165200ab8f2fd4bafbd00b630",
+    "used_count": 324
+  },
+  "buffers": {
+    "alternate_ib": 8,
+    "alternate_vb": 10,
+    "buffer_sha256": "79893f7a22c4978987e92fba704f1be33bdeb76457c50df0d10186ab2ff1827b",
+    "normal_ib": 10,
+    "normal_vb": 22
+  }
+}
