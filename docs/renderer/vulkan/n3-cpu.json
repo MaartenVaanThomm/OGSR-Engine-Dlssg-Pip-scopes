@@ -1,0 +1,50 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "runtime": "f0128b9ff3b34c61d7b185fffcaa8ee16f132a2e",
+  "tools": "9f9b3f775589de3cd454e42d6706aa522a036230",
+  "scope": "CPU and build checks only. No native score.",
+  "cpp_passed": 253,
+  "python_passed": 20,
+  "source_expectation": {
+    "visuals": 16513,
+    "draws": 4183,
+    "opaque_base": 3632,
+    "terrain": 551,
+    "unsupported": 7233,
+    "structural": 5097,
+    "vbs": 22,
+    "ibs": 10,
+    "bytes": 64034736,
+    "triangles": 720405,
+    "geometry": "19649977541bcc79",
+    "materials": "043d0e62b9ce34ea"
+  },
+  "shader_rejections": {
+    "world": [
+      "input",
+      "varying",
+      "target",
+      "matrix",
+      "offset"
+    ],
+    "ui": [
+      "binding",
+      "set",
+      "sampler array",
+      "vertex location",
+      "varying",
+      "target",
+      "push offset"
+    ]
+  },
+  "sha256": {
+    "world-a.exe": "044eacafba458ab55b09a6f085757286d2dbc67b9632c30a27fbebc09c277af6",
+    "draw-a.dll": "f8e8b51b2612bf0fe3b31693815d5e7361f9198e01c2880c54d01793e1a6e4bc",
+    "cpu-a.log": "5ad57009db0970530d67fad4f6280465669cc03ff5d4107c766ff0798d0c3f4a",
+    "checks-a.log": "29190e9c0b7086be26a272964b47ffa5742d64c747d3336158b729f6a30ae3c0",
+    "cpu.expected": "6ab03976954a3c5769aea0f87fdf6d7a1fa8c60375ed4fe60b9833a2a9bbbf12",
+    "shader-a.log": "6f8db9dfbd05ed496f7dd8a19578347dae67fc0f7c436fc04ca3a61180d2e986",
+    "vk/nativevk/yard/game_ui_spv.h": "45b4f33dbcb586ea52f0411063cf029d39336fb3f0ac3e04eac1acf14abdc11b",
+    "vk/nativevk/yard/game_world_spv.h": "f39153ae424e2503e1d6e64c73de34f660e6d4915dbbf88c0ee374f02dd2fe57"
+  }
+}

@@ -21,7 +21,7 @@ git show origin/dx12-native-level:docs/DX12_NATIVE_CHECKPOINT.md
 
 Check for local edits and divergence. Preserve unrelated work. Read [CLAUDE.md](../CLAUDE.md), the last [Vulkan checkpoint](VULKAN_NATIVE_CHECKPOINT.md), the [plan](VULKAN_REAL_LEVELS_PLAN.md) and the [checklist](VULKAN_NATIVE_PROGRESS.md). Refresh the actual DX12 state on first start. The snapshot in the planning checkpoint will age.
 
-Keep the accepted DX12 N3 pin `ad9dcf4b0`. Vulkan N0 and N1 passed independent review at `b2e93b6bb` and `bc3968b43`. Gemini 4 Neon Medium [accepted N2](renderer/vulkan/N2.md#independent-phase-review) at `7929e5004`. See the [N2 closure](VULKAN_NATIVE_CHECKPOINT.md#n2-phase-accepted) for source pins, scope limits and exact N3.1 instructions. Pause for compaction and owner approval before N3.
+Keep the accepted DX12 N3 pin `ad9dcf4b0`. Vulkan N0 and N1 passed independent review at `b2e93b6bb` and `bc3968b43`. Gemini 4 Neon Medium [accepted N2](renderer/vulkan/N2.md#independent-phase-review) at `7929e5004`. See the [N2 closure](VULKAN_NATIVE_CHECKPOINT.md#n2-phase-accepted) for source pins, scope limits and exact N3.1 instructions. The owner approved N3 after N2 closure. Resume from the latest [checkpoint](VULKAN_NATIVE_CHECKPOINT.md). Keep direct Qwen monthly capacity at or above 80% remaining.
 
 ## Shared renderer board
 

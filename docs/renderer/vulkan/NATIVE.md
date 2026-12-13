@@ -68,3 +68,5 @@ For each phase add a linked chapter with the ownership changes, invariants, evid
 **Forward design · display HDR.** [VK-034](DECISIONS.md#vk-034--keep-display-encoding-out-of-scene-lighting) records the [source audit and working conventions](HDR.md). The [two post-parity phases](../../VULKAN_REAL_LEVELS_PLAN.md#post-parity-milestone--native-hdr-display) separate opt-in output from hardware qualification. Neither affects the native or research scores.
 
 **N2 accepted · 13 December 2026.** Gemini 4 Neon Medium accepted `7929e5004` with no required fixes. [Review and dispositions](N2.md#independent-phase-review) · [N3.1 entry point](../../VULKAN_NATIVE_CHECKPOINT.md#n2-phase-accepted). The engine stops at the renderer callback. Exact probe retirement at first slot reuse remains unmeasured.
+
+**N3.1 in progress · 13 December 2026.** [The fixed-camera path](N3.md) consumes the game level stream and the N1 owned buffers. [CPU reference](n3-cpu.json) established. Pending live drawing and teardown evidence.
