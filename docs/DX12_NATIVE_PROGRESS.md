@@ -4,9 +4,9 @@
 
 ![Native Cordon delivery and follow-up checks by phase](renderer/native-progress.svg)
 
-**Next up · Phase N0** — Complete the independent Neon Medium review before closing N0.
+**Next up · Phase N1** — After compaction, add opt-in native startup and distinguish it from R4 and R5 compatibility in the logs.
 
-Two fresh R4 pairs passed the frozen Cordon checks. The five sampled frames cover 34,940 backend calls, 59 named scopes and 16 layouts. Dynamic material bindings and GPU execution order remain unverified. R4 stays the default.
+N0 passed independent Neon Medium review. Two fresh R4 pairs passed the frozen Cordon checks across five frames, 34,940 backend calls, 59 named scopes and 16 layouts. R4 stays the default. Native rendering remains unverified.
 
 [Checkpoint](DX12_NATIVE_CHECKPOINT.md) · [Phase reviews](DX12_NATIVE_PLAN.md#phase-reviews) · [Delivery contract](DX12_NATIVE_PLAN.md#delivery-contract) · [Research handoff](renderer/HANDOFF.md) · [R4 reference](renderer/evidence/2026-12-13-n0-inputs.json) · [Route](renderer/evidence/2026-12-13-n0-route.json) · [Planning ranges](DX12_NATIVE_PLAN.md#planning-ranges) · [Repeatability](renderer/N0_CORDON.md#repeatability-at-b8377d682) · [Inventory](renderer/N0_CORDON.md#pass-and-service-inventory)
 

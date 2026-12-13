@@ -4,6 +4,29 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N0 phase review
+
+**PASS · N0 closed · Delivery 4/36, follow-up 0/8.** Gemini 4 Neon at Medium reviewed `603941c09..49844fb60` against all four [N0 criteria](DX12_NATIVE_PLAN.md#n0). The tested R4 engine is `b8377d682`. The reviewer found no blockers. The [Cordon reference](renderer/N0_CORDON.md) qualifies one R4 profile. Native implementation starts in N1.
+
+- **Independent verification.** Neon reran 234 offline tests, checked the six published JSON records against the private copies and reproduced the route, ordered draw, level, layout, batch, matrix and geometry checks on BS/BT and BU/BV. It inspected the [image results](renderer/evidence/2026-12-13-n0-repeat.json), integrity counts and ordinary R4 smoke. Each pair passed 78 applicable image comparisons. The reviewer used existing captures and made no new GPU runs.
+- **Negative controls.** Neon reproduced rejection of the invalid sector, swapped tree groups, owner 8455 drift without its allowance, and the AO/AP lighting change with 31 failed metrics. Keep the 16 calibration launches separate from the four holdout launches.
+- **Review follow-up.** Clarified both colour maxima, the wider intermediate combine2 pixel allowance, capture flags and the Python 3.11 invocation in the [reproduction guide](renderer/N0_CORDON.md#reproduction). Recorded the smoke digests below. Engine, validators, raw data and frozen limits are unchanged.
+- **Carry forward.** The [inventory](renderer/N0_CORDON.md#pass-and-service-inventory) leaves 679 dynamic material slots and eight accumulation identities open per ordered sample. It establishes per-context CPU order. GPU execution order and attribution of 222 screen draws to individual widgets remain open. Check the [existing R4 warnings](renderer/evidence/2026-12-13-n0-debug.json) before adopting shader permutations. Both overlay DLLs remained resident after the owner disabled overlays. In N6 scrutinize owner 8455 separately because its 12.807 mm allowance also covers the root. Use the clean R4 revision `d023920df` for performance controls.
+- **Estimate.** N0 took about three elapsed AI hours. Across the last 20 launches the median interval from the game log timestamp to the archived executable hash was about 28 seconds. This measures test throughput only. With three worker slots, one coordinator and one shared GPU, allow another 2–5 hours for N1. Retain the [60–120 cumulative AI hours through N8](DX12_NATIVE_PLAN.md#parallel-ai-elapsed-time) pending real material coverage and removal of legacy dependencies. Revisit after N2 and N5.
+- **Resume after compaction.** Use `dx12-native-level`. Begin [N1 milestone 1](DX12_NATIVE_PROGRESS.md#n1--native-resources) with an opt-in native path and distinct markers for R4, R5 compatibility and native startup. Report any hybrid services. Keep R4 selectable and default. Keep geometry extraction, material descriptions, visibility, per-view draws and validators API-independent, with separate reusable commits where practical. Isolate D3D12 resources and submission. No Vulkan implementation. Use the [T3 mutex](DX12_NATIVE_PLAN.md#t3-test-mutex) separately for each game, GPU or focus test. Follow the [checkpoint and review cadence](DX12_NATIVE_PLAN.md#checkpoint-cadence).
+
+### Ordinary R4 smoke digests
+
+The run used the same executable with diagnostics off. The legacy check qualified 256 samples and the log contained no reference capture markers. Raw files stay private.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Executable | `d9ecf01896cbd2340ebaa97d569f8cf8ee1e5f6362c7104567d3d7c6c6aad13e` |
+| Engine log | `a9b71742ab8d815cf45975a2b35106edabac9c76fee8ee04cadf127591d1ee27` |
+| Replay CSV | `b09e3802450eb402050a1f7eed77458f52c2464ae1abaa1384cd5446b9c74289` |
+| Benchmark CSV | `a22fe5efaf3c0264c13f836cecf13b5b569d7f5cf82b32036957eb51a5087455` |
+| Legacy qualification JSON | `a8bdfea4414183778ba7c4dd8e004056a4d4ed32f68ca3769cb46ed661ebd607` |
+
 ## 13 December 2026 · N0 milestone 4 of 4
 
 **Delivery 4/36, follow-up 0/8. N0 awaits independent review.** [The inventory](renderer/evidence/2026-12-13-n0-inventory.json) comes from the same four R4 launches on `b8377d682` that passed the [frozen checks](renderer/evidence/2026-12-13-n0-repeat.json). See the [required features and exclusions](renderer/N0_CORDON.md#coverage-and-exclusions) and [ownership map](renderer/N0_CORDON.md#pass-and-service-inventory).
