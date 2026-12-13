@@ -1,0 +1,387 @@
+#!/usr/bin/env python3
+"""Tests for level_life.py. Author: Mistral Large 4
+
+Synthetic logs shaped like the real engine emitters (timestamp prefix,
+LEVELCAT/LEVELTEX cycle markers, LEVELLIFE life rows, R5RESIZE, R5AA,
+R5NATIVE end). Run:
+py -3 -m unittest discover -s tools/renderer_research/level_life -p "test_*.py"
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+
+import level_life
+
+
+def log(*messages: str) -> list[str]:
+    return [f"[13.12.26 20:17:43.010] [5088] {m}" for m in messages]
+
+
+def life(kind: str, gen: int, *, fence: int, completed: int | None = None,
+         arena: tuple[int, int] = (0, 0), stale: int | None = None,
+         cordon: bool = True, targets: int = 0) -> str:
+    if stale is None:
+        stale = 0 if gen <= 1 else 1
+    if completed is None:
+        completed = fence
+    if kind in ("load", "resize") and cordon and gen != 0:
+        buffers, geo, textures, tex, heaps = 50, 88171692, 403, 244023348, 2
+    else:
+        buffers = geo = textures = tex = heaps = 0
+    return (
+        f"LEVELLIFE {kind} gen={gen} buffers={buffers} geoBytes={geo} "
+        f"textures={textures} texBytes={tex} heaps={heaps} targets={targets} "
+        f"fence={fence} completed={completed} arenaBytes={arena[0]} "
+        f"arenaDesc={arena[1]} stale={stale}"
+    )
+
+
+def cycle(gen: int, fence: int, resizes=(), arena=(4096, 64)) -> list[str]:
+    """One full valid cycle. fence is the load fence; each resize/unload
+    strictly increases it. Returns (lines, next_fence)."""
+    lines = [
+        f"LEVELCAT begin native=1",
+        f"LEVELCAT ready shaders=549 visuals=16513",
+        f"LEVELTEX begin native=1 shaders=549 textures=403 aniso=16 bias=-0.5",
+        f"LEVELTEX ready 403 3782 244023348",
+        life("load", gen, fence=fence),
+    ]
+    cur = fence
+    for w, h in resizes:
+        cur += 1
+        lines.append(life("resize", gen, fence=cur))
+        lines.append(f"R5RESIZE {w} {h}")
+        lines.append(f"LEVELIVE view 10 4294967295 main 15 {gen} 2560 1440 600 "
+                     f"abf235dd817e24bf 3f4cf69d 00000000 be9e485b be9e3778 "
+                     f"00000000 3fbf90c5 00000000 00000000 3e853177 00000000 "
+                     f"3f73926d 3f737871 431cbb86 41b6e7d6 42b94cc7 42b99f69")
+    lines.append(f"LEVELIVE view 10 4294967295 main 15 {gen} 2560 1440 600 "
+                 f"abf235dd817e24bf 3f4cf69d 00000000 be9e485b be9e3778 "
+                 f"00000000 3fbf90c5 00000000 00000000 3e853177 00000000 "
+                 f"3f73926d 3f737871 431cbb86 41b6e7d6 42b94cc7 42b99f69")
+    cur += 1
+    lines.append(life("unload", gen, fence=cur, arena=arena))
+    lines.append("LEVELCAT unload")
+    lines.append("LEVELTEX unload 403")
+    return lines, cur + 1
+
+
+def valid_log(cycles: int = 3, resizes=((1280, 720), (2560, 1440))) -> list[str]:
+    lines = [
+        "R5NATIVE requested=renderer_r5_native",
+        "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1",
+        "R5NATIVE first_present=1",
+        # Mandatory startup pair: LEVELLIFE resize gen=0 all zero + R5RESIZE.
+        life("resize", 0, fence=1, completed=1),
+        "R5RESIZE 2560 1440",
+    ]
+    fence = 1
+    for g in range(1, cycles + 1):
+        c_lines, fence = cycle(g, fence, resizes=resizes if g == 2 else ())
+        lines += c_lines
+    lines.append("R5AA taa=0 other=0")
+    lines.append(life("shutdown", cycles, fence=fence))
+    lines.append(f"R5NATIVE end presents=2686 retired=2686")
+    return log(*lines)
+
+
+def run_tool(lines: list[str], cycles: int, resizes: str | None) -> tuple[int, dict]:
+    with tempfile.NamedTemporaryFile("w", suffix=".log", delete=False) as f:
+        f.write("\n".join(lines) + "\n")
+        path = f.name
+    argv = ["--log", path, "--cycles", str(cycles)]
+    if resizes is not None:
+        argv += ["--resizes", resizes]
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        code = level_life.main(argv)
+    return code, json.loads(buf.getvalue())
+
+
+class ValidRunTests(unittest.TestCase):
+    def test_valid_three_cycles_with_resizes(self):
+        code, report = run_tool(valid_log(), 3, "1280x720,2560x1440")
+        self.assertEqual(code, 0, report["errors"])
+        self.assertEqual(report["status"], "pass")
+        self.assertEqual(report["presents"], 2686)
+        self.assertEqual(
+            report["high_water"],
+            {"1": {"arenaBytes": 4096, "arenaDesc": 64},
+             "2": {"arenaBytes": 4096, "arenaDesc": 64},
+             "3": {"arenaBytes": 4096, "arenaDesc": 64}},
+        )
+
+    def test_valid_without_resizes_flag(self):
+        lines = valid_log(cycles=2, resizes=())
+        code, report = run_tool(lines, 2, None)
+        self.assertEqual(code, 0, report["errors"])
+
+    def test_raw_lines_without_prefix(self):
+        lines = [m.split("] ", 2)[2] for m in valid_log(1, resizes=())]
+        code, report = run_tool(lines, 1, None)
+        self.assertEqual(code, 0, report["errors"])
+
+
+class NegativeTests(unittest.TestCase):
+    def assert_fails(self, lines, cycles=3, resizes="1280x720,2560x1440", needle=None):
+        code, report = run_tool(lines, cycles, resizes)
+        self.assertEqual(code, 1)
+        self.assertEqual(report["status"], "fail")
+        if needle is not None:
+            self.assertTrue(any(needle in e for e in report["errors"]),
+                            f"missing {needle!r} in {report['errors']}")
+
+    def test_missing_levellife_fails(self):
+        lines = [m for m in valid_log() if not m.split("] ", 2)[2].startswith("LEVELLIFE")]
+        self.assert_fails(lines, needle="life_generations")
+
+    def test_wrong_gen_sequence(self):
+        lines = valid_log()
+        lines = [m.replace("gen=2", "gen=5") if "LEVELLIFE" in m else m for m in lines]
+        self.assert_fails(lines, needle="sequential")
+
+    def test_gen1_stale_one(self):
+        lines = valid_log()
+        out = []
+        for m in lines:
+            msg = m.split("] ", 2)[2]
+            if msg.startswith("LEVELLIFE") and "gen=1 " in msg:
+                msg = msg.replace("stale=0", "stale=1")
+            out.append(f"[13.12.26 20:17:43.010] [5088] {msg}")
+        self.assert_fails(out, needle="gen1_stale")
+
+    def test_later_gen_stale_zero(self):
+        lines = valid_log()
+        out = []
+        for m in lines:
+            msg = m.split("] ", 2)[2]
+            if msg.startswith("LEVELLIFE") and "gen=3 " in msg:
+                msg = msg.replace("stale=1", "stale=0")
+            out.append(f"[13.12.26 20:17:43.010] [5088] {msg}")
+        self.assert_fails(out, needle="later_gen_stale")
+
+    def test_cordon_mismatch(self):
+        lines = valid_log()
+        out = []
+        for m in lines:
+            msg = m.split("] ", 2)[2]
+            if msg.startswith("LEVELLIFE load"):
+                msg = msg.replace("buffers=50", "buffers=49")
+            out.append(f"[13.12.26 20:17:43.010] [5088] {msg}")
+        self.assert_fails(out, needle="cordon_mismatch")
+
+    def test_unload_not_zero(self):
+        lines = valid_log()
+        out = []
+        for m in lines:
+            msg = m.split("] ", 2)[2]
+            if msg.startswith("LEVELLIFE unload"):
+                msg = msg.replace("textures=0", "textures=403")
+            out.append(f"[13.12.26 20:17:43.010] [5088] {msg}")
+        self.assert_fails(out, needle="unload_not_zero")
+
+    def test_targets_not_zero(self):
+        lines = valid_log()
+        out = []
+        for m in lines:
+            msg = m.split("] ", 2)[2]
+            if msg.startswith("LEVELLIFE shutdown"):
+                msg = msg.replace("targets=0", "targets=2")
+            out.append(f"[13.12.26 20:17:43.010] [5088] {msg}")
+        self.assert_fails(out, needle="targets_not_zero")
+
+    def test_fence_not_strict_at_unload(self):
+        lines = valid_log()
+        out = []
+        for m in lines:
+            msg = m.split("] ", 2)[2]
+            if msg.startswith("LEVELLIFE unload gen=2"):
+                # keep the same fence as the preceding resize
+                msg = msg.replace("fence=6", "fence=5").replace("completed=6", "completed=5")
+            out.append(f"[13.12.26 20:17:43.010] [5088] {msg}")
+        self.assert_fails(out, needle="strictly_increasing")
+
+    def test_fence_uint64max(self):
+        lines = valid_log()
+        out = []
+        for m in lines:
+            msg = m.split("] ", 2)[2]
+            if msg.startswith("LEVELLIFE shutdown"):
+                msg = msg.replace("fence=9", "fence=18446744073709551615")
+            out.append(f"[13.12.26 20:17:43.010] [5088] {msg}")
+        self.assert_fails(out, needle="uint64max")
+
+    def test_completed_below_fence(self):
+        lines = valid_log()
+        out = []
+        for m in lines:
+            msg = m.split("] ", 2)[2]
+            if msg.startswith("LEVELLIFE load gen=2"):
+                msg = msg.replace("completed=3", "completed=2")
+            out.append(f"[13.12.26 20:17:43.010] [5088] {msg}")
+        self.assert_fails(out, needle="completed_lt_fence")
+
+    def test_load_arena_nonzero(self):
+        lines = valid_log()
+        out = []
+        for m in lines:
+            msg = m.split("] ", 2)[2]
+            if msg.startswith("LEVELLIFE load gen=1"):
+                msg = msg.replace("arenaBytes=0", "arenaBytes=128")
+            out.append(f"[13.12.26 20:17:43.010] [5088] {msg}")
+        self.assert_fails(out, needle="load_arena_not_zero")
+
+    def test_unload_arena_over_limit(self):
+        lines = valid_log()
+        out = []
+        for m in lines:
+            msg = m.split("] ", 2)[2]
+            if msg.startswith("LEVELLIFE unload gen=1"):
+                msg = msg.replace("arenaBytes=4096", "arenaBytes=8388609")
+            out.append(f"[13.12.26 20:17:43.010] [5088] {msg}")
+        self.assert_fails(out, needle="arenaBytes_out_of_range")
+
+    def test_permanent_arena_growth(self):
+        lines = valid_log()
+        arenas = {1: (1024, 16), 2: (2048, 32), 3: (4096, 64)}
+        out = []
+        for m in lines:
+            msg = m.split("] ", 2)[2]
+            for g, (ab, ad) in arenas.items():
+                if msg.startswith(f"LEVELLIFE unload gen={g}"):
+                    msg = msg.replace("arenaBytes=4096", f"arenaBytes={ab}")
+                    msg = msg.replace("arenaDesc=64", f"arenaDesc={ad}")
+            out.append(f"[13.12.26 20:17:43.010] [5088] {msg}")
+        self.assert_fails(out, needle="permanent_arena_bytes_growth")
+
+    def test_resize_count_mismatch(self):
+        self.assert_fails(valid_log(), resizes="1280x720", needle="in_level_r5resize_count")
+
+    def test_resize_dimension_mismatch(self):
+        self.assert_fails(valid_log(), resizes="1280x720,1920x1080", needle="r5resize line")
+
+    def test_resize_without_flag(self):
+        code, report = run_tool(valid_log(), 3, None)
+        self.assertEqual(code, 1)
+        self.assertTrue(any("in_level_r5resize_count" in e for e in report["errors"]))
+
+    def test_missing_startup_pair(self):
+        lines = valid_log()
+        out = []
+        for m in lines:
+            msg = m.split("] ", 2)[2]
+            if msg.startswith("LEVELLIFE resize gen=0") or msg == "R5RESIZE 2560 1440":
+                continue
+            out.append(f"[13.12.26 20:17:43.010] [5088] {msg}")
+        self.assert_fails(out, needle="startup R5RESIZE")
+
+    def test_duplicate_startup_pair(self):
+        lines = valid_log()
+        msgs = [m.split("] ", 2)[2] for m in lines]
+        i = next(i for i, m in enumerate(msgs) if m.startswith("LEVELLIFE resize gen=0"))
+        msgs[i:i + 2] = [msgs[i], msgs[i + 1], msgs[i], msgs[i + 1]]
+        self.assert_fails(log(*msgs), needle="startup R5RESIZE")
+
+    def test_populated_startup_pair(self):
+        lines = valid_log()
+        out = []
+        for m in lines:
+            msg = m.split("] ", 2)[2]
+            if msg.startswith("LEVELLIFE resize gen=0"):
+                msg = msg.replace("buffers=0", "buffers=50")
+            out.append(f"[13.12.26 20:17:43.010] [5088] {msg}")
+        self.assert_fails(out, needle="startup_resize_gen0_not_zero")
+
+    def test_startup_pair_zero_fence(self):
+        lines = valid_log()
+        out = []
+        for m in lines:
+            msg = m.split("] ", 2)[2]
+            if msg.startswith("LEVELLIFE resize gen=0"):
+                msg = msg.replace("fence=1", "fence=0").replace("completed=1", "completed=0")
+            out.append(f"[13.12.26 20:17:43.010] [5088] {msg}")
+        self.assert_fails(out, needle="startup_resize_fence_zero")
+
+    def test_r5resize_without_preceding_life(self):
+        lines = valid_log()
+        out = []
+        for m in lines:
+            msg = m.split("] ", 2)[2]
+            if msg.startswith("R5RESIZE 1280 720"):
+                continue  # drop the life resize before it too
+            if msg.startswith("LEVELLIFE resize gen=2"):
+                continue
+            out.append(f"[13.12.26 20:17:43.010] [5088] {msg}")
+        # now R5RESIZE 1280x720 lacks the adjacent life resize but count changed
+        self.assert_fails(out, needle="in_level_r5resize_count")
+
+    def test_shutdown_before_r5aa(self):
+        lines = valid_log()
+        msgs = [m.split("] ", 2)[2] for m in lines]
+        i_aa = next(i for i, m in enumerate(msgs) if m.startswith("R5AA"))
+        i_sd = next(i for i, m in enumerate(msgs) if m.startswith("LEVELLIFE shutdown"))
+        msgs[i_aa], msgs[i_sd] = msgs[i_sd], msgs[i_aa]
+        self.assert_fails(log(*msgs), needle="must follow R5AA")
+
+    def test_two_shutdowns(self):
+        lines = valid_log()
+        msgs = [m.split("] ", 2)[2] for m in lines]
+        i_sd = next(i for i, m in enumerate(msgs) if m.startswith("LEVELLIFE shutdown"))
+        msgs.insert(i_sd + 1, msgs[i_sd])
+        self.assert_fails(log(*msgs), needle="exactly one LEVELLIFE shutdown")
+
+    def test_missing_main_view(self):
+        lines = valid_log()
+        out = [m for m in lines if "LEVELIVE view" not in m]
+        self.assert_fails(out, needle="no LEVELIVE main view")
+
+    def test_view_gen_mismatch(self):
+        lines = valid_log()
+        out = []
+        for m in lines:
+            msg = m.split("] ", 2)[2]
+            if msg.startswith("LEVELIVE view") and " main 15 2 " in msg:
+                msg = msg.replace(" main 15 2 ", " main 15 9 ")
+            out.append(f"[13.12.26 20:17:43.010] [5088] {msg}")
+        self.assert_fails(out, needle="generation 9")
+
+    def test_levelive_error_line(self):
+        lines = valid_log()
+        msgs = [m.split("] ", 2)[2] for m in lines]
+        msgs.insert(5, "LEVELIVE error boom")
+        self.assert_fails(log(*msgs), needle="levelive_error")
+
+    def test_malformed_life_line(self):
+        lines = valid_log()
+        out = []
+        for m in lines:
+            msg = m.split("] ", 2)[2]
+            if msg.startswith("LEVELLIFE load gen=1"):
+                msg = msg.replace("stale=0", "stale=2x")
+            out.append(f"[13.12.26 20:17:43.010] [5088] {msg}")
+        self.assert_fails(out, needle="malformed_levellife")
+
+    def test_r5native_end_low_presents(self):
+        lines = valid_log()
+        out = [m.replace("presents=2686 retired=2686", "presents=3 retired=3") for m in lines]
+        self.assert_fails(out, needle="not > 3")
+
+    def test_missing_r5native_end(self):
+        lines = [m for m in valid_log() if "R5NATIVE end" not in m]
+        self.assert_fails(lines, needle="missing R5NATIVE end")
+
+    def test_missing_log_file(self):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = level_life.main(["--log", "no/such/file.log", "--cycles", "1"])
+        self.assertEqual(code, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
