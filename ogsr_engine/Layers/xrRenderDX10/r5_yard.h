@@ -818,7 +818,7 @@ inline std::array<float, 16> camera(unsigned frame, float aspect)
 // One-cbuffer benchmark shader. VSMain (vs_5_0) transforms by vp and passes
 // albedo through; PSMain (ps_5_0) applies a fixed warm sun + sky/ground
 // ambient, a faint backlight wrap so silhouettes never crush, and distance
-// fog into the clear colour. Sky pixels (|world.xz| > 400) ignore vertex
+// fog into the clear colour. Sky pixels (outer cylinder and its elevated cap) ignore vertex
 // colour/lighting and re-evaluate a smooth world-direction gradient with
 // faint two-octave value-noise clouds (no sin-based hashes: fract/floor
 // arithmetic only, bit-identical DX11/DX12). No textures, samplers, UAVs or
@@ -838,7 +838,7 @@ struct VSIn
 
 struct VSOut
 {
-    float4 clip  : SV_Position;
+    precise float4 clip  : SV_Position;
     float3 norm  : NORMAL;
     float3 col   : COLOR;
     float3 world : TEXCOORD0;
@@ -870,9 +870,9 @@ float skyNoise(float2 p)
         lerp(skyHash(ip + float2(0.0f, 1.0f)), skyHash(ip + float2(1.0f, 1.0f)), u.x), u.y);
 }
 
-float4 PSMain(VSOut i) : SV_Target
+precise float4 PSMain(VSOut i) : SV_Target
 {
-    float isSky = step(400.0f, length(i.world.xz));
+    float isSky = step(400.0f, length(i.world.xz)) + step(171.0f, i.world.y);
     if (isSky > 0.5f)
     {
         // Continuous gradient from world height: no vertex bands, no facets.
