@@ -74,9 +74,31 @@ report keeps ``partial: true`` and ``native_world_claimed: false`` (a
 live run never claims full native-world coverage) and records the
 receipt count as ``live_present_count``.
 
+``--require-path direct|no-import`` (live only) requires exactly one
+``LEVELPATH disabled=<0|1> unwrap=<n> compose=<n> direct=<n> blank=<n>``
+shutdown line after ``R5PIPE`` and before ``R5NATIVE end`` (canonical
+unsigned 64-bit decimals) whose ``disabled`` flag matches the requested
+path mode. Whenever a LEVELPATH line is present it is validated the same
+way, with or without the flag; a LEVELPATH line outside a live log is a
+mixed-mode failure. ``direct`` must equal the well-formed ``LEVELIVE
+present`` receipt count and be positive; ``disabled=0`` (direct)
+additionally requires ``blank=0``, ``unwrap == compose`` and
+``direct + compose == presents``; ``disabled=1`` (no-import) requires
+``unwrap == compose == 0`` and ``direct + blank == presents``.
+
+``--live-control`` (r4 only) permits a genuine ``-level_live_control``
+R4 log to carry ``LEVELIVE view`` rows: at least one row, after
+``R5START active`` and before ``R5AA``, with no ``LEVELIVE present``,
+``LEVELIVE error`` or unknown ``LEVELIVE`` line. Per-view evidence
+validation (gapless plays, digest recomputation, VP matrices) belongs to
+``tools/renderer_research/level_live/level_live.py``. Without the flag
+the strict r4 behaviour is kept: any ``LEVELIVE`` marker fails as
+mixed-mode.
+
 Usage:
     python startup.py --mode r4|compat|native|live --log FILE --exit-code N
                       [--debug] [--require-memory] [--require-pipeline]
+                      [--require-path direct|no-import] [--live-control]
                       [--output REPORT.json]
 
 Exit codes: 0 = pass, 1 = validation failed, 2 = bad caller input
@@ -100,7 +122,7 @@ TOOL = "renderer-startup-validator"
 # message text (for example inside an R5INFO description) is not a marker.
 MARKER_RE = re.compile(
     r"^(?:\[[^\]]*\](?: \[[^\]]*\])? )?"
-    r"(R5START|R5PRESENT|R5END|R5MEM|R5PIPE|R5DEBUG|R5AA|R5INFO|R5NINFO|R5YARD|R5NATIVE|LEVELIVE)\b(.*)$"
+    r"(R5START|R5PRESENT|R5END|R5MEM|R5PIPE|R5DEBUG|R5AA|R5INFO|R5NINFO|R5YARD|R5NATIVE|LEVELIVE|LEVELPATH)\b(.*)$"
 )
 
 FATAL_RE = re.compile(
@@ -196,10 +218,20 @@ LEVELIVE_PRESENT_RE = re.compile(
 # Second-token kinds recognised on a LEVELIVE line; anything else is unknown.
 LEVELIVE_KINDS = ("present", "view", "error")
 
+# N3 LEVELPATH shutdown counters (live only). Numbers are canonical unsigned
+# 64-bit decimals: no leading zeros, no sign, 0..2**64-1.
+UINT64_MAX = 18446744073709551615
+_UINT64_DEC = r"(0|[1-9][0-9]*)"
+LEVELPATH_RE = re.compile(
+    rf"^LEVELPATH disabled=([01]) unwrap={_UINT64_DEC} compose={_UINT64_DEC} "
+    rf"direct={_UINT64_DEC} blank={_UINT64_DEC}$"
+)
+
 
 class Report:
     def __init__(self, mode: str, log: str, exit_code: int, debug_flag: bool,
-                 require_memory: bool = False, require_pipeline: bool = False) -> None:
+                 require_memory: bool = False, require_pipeline: bool = False,
+                 require_path: str | None = None, live_control: bool = False) -> None:
         self.mode = mode
         self.log = log
         self.exit_code = exit_code
@@ -209,6 +241,10 @@ class Report:
         # report records.
         self.require_memory = require_memory or require_pipeline or mode == "live"
         self.require_pipeline = require_pipeline or mode == "live"
+        # --require-path carries the requested path mode ("direct" or
+        # "no-import") in live mode; --live-control marks an r4 control log.
+        self.require_path = require_path
+        self.live_control = live_control
         self.errors: list[str] = []
         self.markers: dict = {}
         self.debug_info = None
@@ -228,6 +264,8 @@ class Report:
             "debug_flag": self.debug_flag,
             "require_memory": self.require_memory,
             "require_pipeline": self.require_pipeline,
+            "require_path": self.require_path,
+            "live_control": self.live_control,
             "status": "fail" if self.errors else "pass",
             "errors": self.errors,
             "markers": self.markers,
@@ -401,9 +439,103 @@ def check_levelive_presents(report: Report, by_kind: dict, named: dict) -> None:
         )
 
 
+def check_levelpath(report: Report, by_kind: dict, named: dict) -> None:
+    """Live-mode LEVELPATH shutdown line (N3 path counters).
+
+    Exactly one ``LEVELPATH disabled=<0|1> unwrap=<n> compose=<n>
+    direct=<n> blank=<n>`` line, after ``R5PIPE`` and before ``R5NATIVE
+    end``, with canonical unsigned 64-bit decimals. Whenever the line is
+    present it is validated the same way, with or without
+    ``--require-path``; the flag additionally makes it mandatory and pins
+    ``disabled`` to the requested path mode (direct=0, no-import=1).
+    ``direct`` counts the actual live native main copies and must equal
+    the well-formed ``LEVELIVE present`` receipt count and be positive;
+    ``disabled=0`` (direct) requires ``blank=0``, ``unwrap == compose``
+    and ``direct + compose == presents``; ``disabled=1`` (no-import)
+    requires ``unwrap == compose == 0`` and ``direct + blank ==
+    presents``.
+    """
+    entries = by_kind.get("levelpath", [])
+    if not entries:
+        if report.require_path is not None:
+            report.fail("missing LEVELPATH line (--require-path requires exactly one LEVELPATH line)")
+        return
+    if len(entries) > 1:
+        where = ", ".join(str(n) for n, _ in entries)
+        report.fail(f"duplicate LEVELPATH marker on lines {where}")
+    lineno, text = entries[0]
+    match = LEVELPATH_RE.match(text)
+    if not match:
+        report.fail(f"malformed LEVELPATH line {lineno}: {text[:160]}")
+        return
+    disabled = int(match.group(1))
+    unwrap, compose, direct, blank = (int(match.group(i)) for i in range(2, 6))
+    report.markers["levelpath"] = {
+        "disabled": disabled, "unwrap": unwrap, "compose": compose,
+        "direct": direct, "blank": blank,
+    }
+    for field, value in (("unwrap", unwrap), ("compose", compose),
+                         ("direct", direct), ("blank", blank)):
+        if value > UINT64_MAX:
+            report.fail(
+                f"LEVELPATH {field}={value} on line {lineno} is out of uint64 "
+                f"range (max {UINT64_MAX})"
+            )
+    pipe_entries = by_kind.get("r5pipe", [])
+    if not pipe_entries:
+        report.fail(
+            f"LEVELPATH marker on line {lineno} requires an R5PIPE marker before it "
+            f"(missing R5PIPE marker)"
+        )
+    elif lineno <= pipe_entries[0][0]:
+        report.fail(f"LEVELPATH marker on line {lineno} must come after R5PIPE (line {pipe_entries[0][0]})")
+    if "end" in named and lineno >= named["end"]:
+        report.fail(f"LEVELPATH marker on line {lineno} must come before R5NATIVE end (line {named['end']})")
+    if direct <= 0:
+        report.fail(f"LEVELPATH direct={direct} is not positive")
+    if report.live_present_count is not None and direct != report.live_present_count:
+        report.fail(
+            f"LEVELPATH direct={direct} does not match the LEVELIVE present "
+            f"receipt count {report.live_present_count}"
+        )
+    presents = report.markers.get("presents")
+    if disabled == 0:
+        if blank != 0:
+            report.fail(f"LEVELPATH blank={blank} must be 0 with disabled=0 (direct path)")
+        if unwrap != compose:
+            report.fail(f"LEVELPATH unwrap={unwrap} != compose={compose} with disabled=0 (direct path)")
+        if presents is not None and direct + compose != presents:
+            report.fail(
+                f"LEVELPATH direct={direct} + compose={compose} != R5NATIVE end "
+                f"presents={presents} with disabled=0 (direct path)"
+            )
+    else:
+        if unwrap != 0:
+            report.fail(f"LEVELPATH unwrap={unwrap} must be 0 with disabled=1 (no-import path)")
+        if compose != 0:
+            report.fail(f"LEVELPATH compose={compose} must be 0 with disabled=1 (no-import path)")
+        if presents is not None and direct + blank != presents:
+            report.fail(
+                f"LEVELPATH direct={direct} + blank={blank} != R5NATIVE end "
+                f"presents={presents} with disabled=1 (no-import path)"
+            )
+    if report.require_path == "direct" and disabled != 0:
+        report.fail(
+            f"--require-path direct requires LEVELPATH disabled=0, got "
+            f"disabled={disabled} on line {lineno}"
+        )
+    if report.require_path == "no-import" and disabled != 1:
+        report.fail(
+            f"--require-path no-import requires LEVELPATH disabled=1, got "
+            f"disabled={disabled} on line {lineno}"
+        )
+
+
 def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_name: str,
-             require_memory: bool = False, require_pipeline: bool = False) -> Report:
-    report = Report(mode, log_name, exit_code, debug_flag, require_memory, require_pipeline)
+             require_memory: bool = False, require_pipeline: bool = False,
+             require_path: str | None = None, live_control: bool = False) -> Report:
+    report = Report(mode, log_name, exit_code, debug_flag, require_memory, require_pipeline,
+                    require_path, live_control)
     effective_require_memory = report.require_memory
     by_kind, fatal_lines = collect_markers(lines)
 
@@ -433,20 +565,39 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
             report.fail("--require-pipeline is only applicable to native (no R5PIPE marker is emitted in this mode; --require-pipeline implies --require-memory)")
         else:
             report.fail("--require-memory is only applicable to native (no R5MEM marker is emitted in this mode)")
+    if require_path is not None and mode != "live":
+        report.fail("--require-path is only applicable to live (the LEVELPATH shutdown line is emitted only in live logs)")
+    if live_control and mode != "r4":
+        report.fail("--live-control is only applicable to r4 (the -level_live_control control run is an R4 log)")
 
     if mode == "r4":
         for kind, label in (
             ("r5present", "R5PRESENT"), ("r5debug", "R5DEBUG"), ("r5end", "R5END"),
             ("r5info", "R5INFO"), ("r5ninfo", "R5NINFO"), ("r5mem", "R5MEM"),
-            ("r5pipe", "R5PIPE"),
+            ("r5pipe", "R5PIPE"), ("levelpath", "LEVELPATH"),
         ):
             if by_kind.get(kind):
                 report.fail(f"mixed mode: {label} marker in r4 log (line {by_kind[kind][0][0]})")
         if any(k.startswith("native_") for k in by_kind):
             report.fail("mixed mode: R5NATIVE marker in r4 log")
-        if any(k.startswith("levelive_") for k in by_kind):
-            first = min(n for k in by_kind if k.startswith("levelive_") for n, _ in by_kind[k])
-            report.fail(f"mixed mode: LEVELIVE marker in r4 log (line {first})")
+        if not live_control:
+            if any(k.startswith("levelive_") for k in by_kind):
+                first = min(n for k in by_kind if k.startswith("levelive_") for n, _ in by_kind[k])
+                report.fail(f"mixed mode: LEVELIVE marker in r4 log (line {first})")
+        else:
+            # --live-control permits genuine LEVELIVE view rows only (r4
+            # -level_live_control logs); every other LEVELIVE kind stays a
+            # mixed-mode failure.
+            for kind, label in (
+                ("levelive_present", "LEVELIVE present"),
+                ("levelive_error", "LEVELIVE error"),
+                ("levelive_unknown", "unknown LEVELIVE"),
+            ):
+                for lineno, _text in by_kind.get(kind, []):
+                    report.fail(
+                        f"mixed mode: {label} marker in r4 control log (line {lineno}; "
+                        f"--live-control permits LEVELIVE view rows only)"
+                    )
         if debug_flag:
             report.fail("--debug is not applicable to r4 (no D3D12 debug marker is emitted)")
     elif mode == "compat":
@@ -455,7 +606,8 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
         if any(k.startswith("levelive_") for k in by_kind):
             first = min(n for k in by_kind if k.startswith("levelive_") for n, _ in by_kind[k])
             report.fail(f"mixed mode: LEVELIVE marker in compat log (line {first})")
-        for kind, label in (("r5ninfo", "R5NINFO"), ("r5mem", "R5MEM"), ("r5pipe", "R5PIPE")):
+        for kind, label in (("r5ninfo", "R5NINFO"), ("r5mem", "R5MEM"), ("r5pipe", "R5PIPE"),
+                            ("levelpath", "LEVELPATH")):
             if by_kind.get(kind):
                 report.fail(f"mixed mode: {label} marker in compat log (line {by_kind[kind][0][0]})")
     elif mode in ("native", "live"):
@@ -469,6 +621,11 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
         if any(k.startswith("levelive_") for k in by_kind) and mode != "live":
             first = min(n for k in by_kind if k.startswith("levelive_") for n, _ in by_kind[k])
             report.fail(f"mixed mode: LEVELIVE marker in native log (line {first}; live receipts require --mode live)")
+        if by_kind.get("levelpath") and mode != "live":
+            report.fail(
+                f"mixed mode: LEVELPATH marker in native log (line {by_kind['levelpath'][0][0]}; "
+                f"the LEVELPATH shutdown line requires --mode live)"
+            )
         report.partial = True
 
     named: dict[str, int] = {}
@@ -765,10 +922,33 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
 
         if mode == "live":
             check_levelive_presents(report, by_kind, named)
+            check_levelpath(report, by_kind, named)
 
         order_check(report, named, ["requested", "active", "services", "first_present", "r5aa", "debug", "end"])
 
     else:  # r4: requested + active + the DestroyDevice R5AA shutdown marker.
+        if live_control:
+            # Genuine LEVELIVE view rows in a -level_live_control r4 log are
+            # counted and positioned here; their per-view evidence
+            # validation belongs to level_live.py.
+            views = by_kind.get("levelive_view", [])
+            report.markers["levelive_view_count"] = len(views)
+            if not views:
+                report.fail(
+                    "missing LEVELIVE view line (--live-control requires at least "
+                    "one genuine LEVELIVE view row in the control log)"
+                )
+            for lineno in (n for n, _ in views):
+                if "active" in named and lineno <= named["active"]:
+                    report.fail(
+                        f"LEVELIVE view on line {lineno} must come after "
+                        f"R5START active (line {named['active']})"
+                    )
+                if "r5aa" in named and lineno >= named["r5aa"]:
+                    report.fail(
+                        f"LEVELIVE view on line {lineno} must come before "
+                        f"R5AA (line {named['r5aa']})"
+                    )
         order_check(report, named, ["requested", "active", "r5aa"])
 
     if mode not in ("native", "live"):
@@ -790,6 +970,10 @@ def main(argv=None) -> int:
                         help="native only (M2; live implies it): require exactly one validated R5MEM marker")
     parser.add_argument("--require-pipeline", action="store_true",
                         help="native only (M3; live implies it): require exactly one validated R5PIPE marker (implies --require-memory)")
+    parser.add_argument("--require-path", choices=("direct", "no-import"), default=None,
+                        help="live only: require exactly one validated LEVELPATH line whose disabled flag matches this path mode (direct=0, no-import=1)")
+    parser.add_argument("--live-control", action="store_true",
+                        help="r4 only: permit (and require) genuine LEVELIVE view rows in a -level_live_control R4 log")
     parser.add_argument("--output", help="also write the JSON report to this path")
     args = parser.parse_args(argv)
 
@@ -798,14 +982,16 @@ def main(argv=None) -> int:
         raw = log_path.read_bytes()
     except OSError as exc:
         report = Report(args.mode, str(log_path), args.exit_code, args.debug,
-                        args.require_memory, args.require_pipeline)
+                        args.require_memory, args.require_pipeline,
+                        args.require_path, args.live_control)
         report.fail(f"cannot read log file: {exc}")
         print(json.dumps(report.to_dict(), indent=2))
         return 2
 
     lines = raw.decode("utf-8", errors="replace").splitlines()
     report = validate(args.mode, lines, args.exit_code, args.debug, str(log_path),
-                      args.require_memory, args.require_pipeline)
+                      args.require_memory, args.require_pipeline,
+                      args.require_path, args.live_control)
     data = report.to_dict()
     if args.output:
         try:

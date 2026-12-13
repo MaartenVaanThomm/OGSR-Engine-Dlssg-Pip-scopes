@@ -84,10 +84,35 @@ LIVE_OK = log(
     "R5NATIVE end presents=10 retired=10",
 )
 
+# --require-path (live only): exactly one LEVELPATH shutdown line after
+# R5PIPE and before R5NATIVE end, canonical unsigned 64-bit decimals.
+LEVELPATH_DIRECT = "LEVELPATH disabled=0 unwrap=8 compose=8 direct=2 blank=0"
+LEVELPATH_NOIMPORT = "LEVELPATH disabled=1 unwrap=0 compose=0 direct=2 blank=8"
 
-def run(lines, mode, exit_code=0, debug=False, require_memory=False, require_pipeline=False):
+LIVE_PATH_DIRECT_OK = LIVE_OK[:9] + log(LEVELPATH_DIRECT) + LIVE_OK[9:]
+LIVE_PATH_NOIMPORT_OK = LIVE_OK[:9] + log(LEVELPATH_NOIMPORT) + LIVE_OK[9:]
+
+# --live-control (r4 only): a genuine -level_live_control R4 log carries
+# LEVELIVE view rows between R5START active and R5AA (row shapes from the
+# real n3-pilot4 control log).
+CONTROL_VIEW_A = (
+    "LEVELIVE view 29 4294967295 main -1 1 2560 1440 1 5c28f58f3cc5f22c "
+    "3f7a67e1 00000000 be54e6d1 00000000 00000000 3f800000 00000000 00000000 "
+    "3e54e6d1 00000000 3f7a67e1 00000000 00000000 00000000 00000000 3f800000"
+)
+CONTROL_VIEW_B = (
+    "LEVELIVE view 30 4294967295 main 15 1 2560 1440 107 8bde2798c311ca59 "
+    "3f72254e 00000000 be9e7241 be9e3778 00000000 3f8520bd 00000000 00000000 "
+    "3e9d5b16 00000000 3f73d2e7 3f737871 43392a55 417e382d 42b97dd5 42b99f69"
+)
+
+CONTROL_OK = R4_OK[:2] + log(CONTROL_VIEW_A, CONTROL_VIEW_B) + R4_OK[2:]
+
+
+def run(lines, mode, exit_code=0, debug=False, require_memory=False, require_pipeline=False,
+        require_path=None, live_control=False):
     report = startup.validate(mode, lines, exit_code, debug, "synthetic.log",
-                              require_memory, require_pipeline)
+                              require_memory, require_pipeline, require_path, live_control)
     return report
 
 
@@ -329,6 +354,195 @@ class LiveFailTests(unittest.TestCase):
     def test_live_with_r5start_mixed(self):
         lines = LIVE_OK[:1] + log("R5START requested=renderer_r5_native") + LIVE_OK[1:]
         self.assertFails(lines, "live", "mixed mode")
+
+
+class RequirePathPassTests(unittest.TestCase):
+    # --require-path direct|no-import (live only): exactly one LEVELPATH
+    # line, disabled matching the flag; validated whenever present.
+    def test_live_levelpath_direct_passes_without_flag(self):
+        report = run(LIVE_PATH_DIRECT_OK, "live")
+        self.assertEqual(report.errors, [])
+        self.assertEqual(report.markers["levelpath"],
+                         {"disabled": 0, "unwrap": 8, "compose": 8, "direct": 2, "blank": 0})
+
+    def test_live_levelpath_noimport_passes_without_flag(self):
+        report = run(LIVE_PATH_NOIMPORT_OK, "live")
+        self.assertEqual(report.errors, [])
+        self.assertEqual(report.markers["levelpath"]["disabled"], 1)
+
+    def test_require_path_direct_passes(self):
+        report = run(LIVE_PATH_DIRECT_OK, "live", require_path="direct")
+        self.assertEqual(report.errors, [])
+        self.assertEqual(report.require_path, "direct")
+        self.assertEqual(report.to_dict()["require_path"], "direct")
+
+    def test_require_path_noimport_passes(self):
+        report = run(LIVE_PATH_NOIMPORT_OK, "live", require_path="no-import")
+        self.assertEqual(report.errors, [])
+
+    def test_levelpath_between_debug_and_end_is_valid(self):
+        # Position is pinned after R5PIPE and before R5NATIVE end only.
+        lines = LIVE_OK[:10] + log(LEVELPATH_DIRECT) + LIVE_OK[10:]
+        self.assertEqual(run(lines, "live", require_path="direct").errors, [])
+
+
+class RequirePathFailTests(unittest.TestCase):
+    def assertFails(self, lines, mode, needle, **kw):
+        report = run(lines, mode, **kw)
+        self.assertTrue(any(needle in e for e in report.errors),
+                        f"expected {needle!r} in {report.errors}")
+
+    def test_require_path_missing_levelpath_rejected(self):
+        self.assertFails(LIVE_OK, "live", "missing LEVELPATH line", require_path="direct")
+
+    def test_require_path_disabled_mismatch_rejected(self):
+        self.assertFails(LIVE_PATH_NOIMPORT_OK, "live",
+                         "--require-path direct requires LEVELPATH disabled=0",
+                         require_path="direct")
+        self.assertFails(LIVE_PATH_DIRECT_OK, "live",
+                         "--require-path no-import requires LEVELPATH disabled=1",
+                         require_path="no-import")
+
+    def test_require_path_not_applicable_to_native(self):
+        self.assertFails(NATIVE_PIPE_OK, "native", "--require-path is only applicable to live",
+                         require_path="direct")
+
+    def test_require_path_not_applicable_to_compat(self):
+        self.assertFails(COMPAT_OK, "compat", "only applicable to live", require_path="no-import")
+
+    def test_require_path_not_applicable_to_r4(self):
+        self.assertFails(R4_OK, "r4", "only applicable to live", require_path="direct")
+
+    def test_levelpath_in_native_rejected(self):
+        lines = NATIVE_PIPE_OK + log(LEVELPATH_NOIMPORT)
+        self.assertFails(lines, "native", "mixed mode: LEVELPATH")
+
+    def test_levelpath_in_compat_rejected(self):
+        lines = COMPAT_OK + log(LEVELPATH_DIRECT)
+        self.assertFails(lines, "compat", "mixed mode: LEVELPATH")
+
+    def test_levelpath_in_r4_rejected(self):
+        lines = R4_OK + log(LEVELPATH_DIRECT)
+        self.assertFails(lines, "r4", "mixed mode: LEVELPATH")
+
+    def test_levelpath_duplicate_rejected(self):
+        lines = LIVE_PATH_DIRECT_OK + log(LEVELPATH_DIRECT)
+        self.assertFails(lines, "live", "duplicate LEVELPATH marker")
+
+    def test_levelpath_malformed_rejected(self):
+        lines = swap(LIVE_PATH_DIRECT_OK, "unwrap=8", "unwrap=08")
+        self.assertFails(lines, "live", "malformed LEVELPATH line")
+
+    def test_levelpath_negative_rejected(self):
+        lines = swap(LIVE_PATH_DIRECT_OK, "blank=0", "blank=-1")
+        self.assertFails(lines, "live", "malformed LEVELPATH line")
+
+    def test_levelpath_trailing_text_rejected(self):
+        lines = swap(LIVE_PATH_DIRECT_OK, LEVELPATH_DIRECT, LEVELPATH_DIRECT + " note")
+        self.assertFails(lines, "live", "malformed LEVELPATH line")
+
+    def test_levelpath_out_of_uint64_range_rejected(self):
+        lines = swap(LIVE_PATH_NOIMPORT_OK, "unwrap=0", "unwrap=18446744073709551616")
+        self.assertFails(lines, "live", "out of uint64 range")
+
+    def test_levelpath_zero_direct_rejected(self):
+        lines = swap(LIVE_PATH_DIRECT_OK, "direct=2", "direct=0")
+        self.assertFails(lines, "live", "direct=0 is not positive")
+
+    def test_levelpath_direct_not_receipt_count_rejected(self):
+        lines = swap(LIVE_PATH_DIRECT_OK, "direct=2", "direct=3")
+        self.assertFails(lines, "live", "does not match the LEVELIVE present receipt count 2")
+
+    def test_levelpath_direct_blank_nonzero_rejected(self):
+        lines = swap(LIVE_PATH_DIRECT_OK, "blank=0", "blank=1")
+        self.assertFails(lines, "live", "blank=1 must be 0 with disabled=0")
+
+    def test_levelpath_direct_unwrap_not_compose_rejected(self):
+        lines = swap(LIVE_PATH_DIRECT_OK, "unwrap=8", "unwrap=7")
+        self.assertFails(lines, "live", "unwrap=7 != compose=8 with disabled=0")
+
+    def test_levelpath_direct_sum_not_presents_rejected(self):
+        lines = swap(LIVE_PATH_DIRECT_OK, "compose=8", "compose=7")
+        self.assertFails(lines, "live", "+ compose=7 != R5NATIVE end presents=10")
+
+    def test_levelpath_noimport_unwrap_nonzero_rejected(self):
+        lines = swap(LIVE_PATH_NOIMPORT_OK, "unwrap=0", "unwrap=1")
+        self.assertFails(lines, "live", "unwrap=1 must be 0 with disabled=1")
+
+    def test_levelpath_noimport_compose_nonzero_rejected(self):
+        lines = swap(LIVE_PATH_NOIMPORT_OK, "compose=0", "compose=1")
+        self.assertFails(lines, "live", "compose=1 must be 0 with disabled=1")
+
+    def test_levelpath_noimport_sum_not_presents_rejected(self):
+        lines = swap(LIVE_PATH_NOIMPORT_OK, "blank=8", "blank=7")
+        self.assertFails(lines, "live", "+ blank=7 != R5NATIVE end presents=10")
+
+    def test_levelpath_before_r5pipe_rejected(self):
+        lines = LIVE_PATH_DIRECT_OK[:8] + log(LEVELPATH_DIRECT) + LIVE_PATH_DIRECT_OK[8:]
+        self.assertFails(lines, "live", "must come after R5PIPE")
+
+    def test_levelpath_after_end_rejected(self):
+        lines = LIVE_OK + log(LEVELPATH_DIRECT)
+        self.assertFails(lines, "live", "must come before R5NATIVE end")
+
+    def test_levelpath_without_r5pipe_rejected(self):
+        lines = drop(LIVE_PATH_DIRECT_OK, "R5PIPE")
+        self.assertFails(lines, "live", "requires an R5PIPE marker before it")
+
+
+class LiveControlTests(unittest.TestCase):
+    # --live-control (r4 only): genuine LEVELIVE view rows in a
+    # -level_live_control R4 log; old strict behaviour without the flag.
+    def assertFails(self, lines, mode, needle, **kw):
+        report = run(lines, mode, **kw)
+        self.assertTrue(any(needle in e for e in report.errors),
+                        f"expected {needle!r} in {report.errors}")
+
+    def test_r4_control_pass(self):
+        report = run(CONTROL_OK, "r4", live_control=True)
+        self.assertEqual(report.errors, [])
+        self.assertTrue(report.live_control)
+        self.assertFalse(report.partial)
+        self.assertEqual(report.markers["levelive_view_count"], 2)
+        data = report.to_dict()
+        self.assertTrue(data["live_control"])
+        self.assertEqual(data["markers"]["levelive_view_count"], 2)
+
+    def test_r4_control_without_flag_mixed(self):
+        self.assertFails(CONTROL_OK, "r4", "mixed mode: LEVELIVE")
+
+    def test_r4_control_requires_at_least_one_view(self):
+        self.assertFails(R4_OK, "r4", "missing LEVELIVE view line", live_control=True)
+
+    def test_r4_control_view_before_active_rejected(self):
+        lines = [CONTROL_OK[0]] + CONTROL_OK[2:4] + [CONTROL_OK[1]] + CONTROL_OK[4:]
+        self.assertFails(lines, "r4", "must come after R5START active", live_control=True)
+
+    def test_r4_control_view_after_r5aa_rejected(self):
+        lines = CONTROL_OK[:2] + CONTROL_OK[4:] + CONTROL_OK[2:4]
+        self.assertFails(lines, "r4", "must come before R5AA", live_control=True)
+
+    def test_r4_control_present_line_rejected(self):
+        lines = CONTROL_OK[:4] + log(LIVE_PRESENT_A) + CONTROL_OK[4:]
+        self.assertFails(lines, "r4", "mixed mode: LEVELIVE present", live_control=True)
+
+    def test_r4_control_error_line_rejected(self):
+        lines = CONTROL_OK[:4] + log("LEVELIVE error enqueue_failed") + CONTROL_OK[4:]
+        self.assertFails(lines, "r4", "mixed mode: LEVELIVE error", live_control=True)
+
+    def test_r4_control_unknown_kind_rejected(self):
+        lines = CONTROL_OK[:4] + log("LEVELIVE garbage 1 2 3") + CONTROL_OK[4:]
+        self.assertFails(lines, "r4", "mixed mode: unknown LEVELIVE", live_control=True)
+
+    def test_r4_control_levelpath_rejected(self):
+        lines = CONTROL_OK + log(LEVELPATH_DIRECT)
+        self.assertFails(lines, "r4", "mixed mode: LEVELPATH", live_control=True)
+
+    def test_live_control_not_applicable_to_live(self):
+        self.assertFails(LIVE_OK, "live", "--live-control is only applicable to r4", live_control=True)
+
+    def test_live_control_not_applicable_to_compat(self):
+        self.assertFails(COMPAT_OK, "compat", "only applicable to r4", live_control=True)
 
 
 class FailTests(unittest.TestCase):
@@ -819,6 +1033,46 @@ class CliTests(unittest.TestCase):
         self.assertEqual(data["markers"]["live_presents"], 2)
         self.assertTrue(data["require_memory"])
         self.assertTrue(data["require_pipeline"])
+
+    def test_cli_require_path_pass_exit0(self):
+        code, data = self.run_cli(LIVE_PATH_DIRECT_OK, "live", extra=("--require-path", "direct"))
+        self.assertEqual(code, 0)
+        self.assertEqual(data["status"], "pass")
+        self.assertEqual(data["require_path"], "direct")
+        self.assertEqual(data["markers"]["levelpath"]["direct"], 2)
+
+    def test_cli_require_path_missing_exit1(self):
+        code, data = self.run_cli(LIVE_OK, "live", extra=("--require-path", "no-import"))
+        self.assertEqual(code, 1)
+        self.assertEqual(data["status"], "fail")
+
+    def test_cli_require_path_native_exit1(self):
+        code, data = self.run_cli(NATIVE_PIPE_OK, "native", extra=("--require-path", "direct"))
+        self.assertEqual(code, 1)
+        self.assertEqual(data["status"], "fail")
+
+    def test_cli_require_path_bad_choice_exit2(self):
+        with self.assertRaises(SystemExit) as ctx:
+            startup.main(["--mode", "live", "--log", "Z:/no/such/game.log",
+                          "--exit-code", "0", "--require-path", "wrapped"])
+        self.assertEqual(ctx.exception.code, 2)
+
+    def test_cli_live_control_pass_exit0(self):
+        code, data = self.run_cli(CONTROL_OK, "r4", extra=("--live-control",))
+        self.assertEqual(code, 0)
+        self.assertEqual(data["status"], "pass")
+        self.assertTrue(data["live_control"])
+        self.assertEqual(data["markers"]["levelive_view_count"], 2)
+
+    def test_cli_live_control_missing_views_exit1(self):
+        code, data = self.run_cli(R4_OK, "r4", extra=("--live-control",))
+        self.assertEqual(code, 1)
+        self.assertEqual(data["status"], "fail")
+
+    def test_cli_live_control_live_mode_exit1(self):
+        code, data = self.run_cli(LIVE_OK, "live", extra=("--live-control",))
+        self.assertEqual(code, 1)
+        self.assertEqual(data["status"], "fail")
 
     def test_cli_missing_log_exit2(self):
         out = io.StringIO()

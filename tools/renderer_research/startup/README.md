@@ -1,6 +1,6 @@
 # Game startup log validator
 
-Author: Muse Ember 1.1
+Authors: Muse Ember 1.1, GLM 5.3 Flash (Z.ai)
 
 Small portable (Python standard library only, Python >= 3.10) fail-closed
 validator for real game logs from the four renderer modes. It checks the
@@ -19,10 +19,10 @@ never-full-coverage semantics.
 ## Run
 
 ```powershell
-py -3 -B tools/renderer_research/startup/startup.py --mode r4     --log <game.log> --exit-code 0
+py -3 -B tools/renderer_research/startup/startup.py --mode r4     --log <game.log> --exit-code 0 [--live-control]
 py -3 -B tools/renderer_research/startup/startup.py --mode compat --log <game.log> --exit-code 0 [--debug]
 py -3 -B tools/renderer_research/startup/startup.py --mode native --log <game.log> --exit-code 0 [--debug] [--require-memory] [--require-pipeline] [--output report.json]
-py -3 -B tools/renderer_research/startup/startup.py --mode live  --log <game.log> --exit-code 0 [--output report.json]
+py -3 -B tools/renderer_research/startup/startup.py --mode live  --log <game.log> --exit-code 0 [--require-path direct|no-import] [--output report.json]
 py -3 -B -m unittest discover -s tools/renderer_research/startup -p "test_*.py"
 ```
 
@@ -34,6 +34,8 @@ py -3 -B -m unittest discover -s tools/renderer_research/startup -p "test_*.py"
 | `--debug` | Optional strict debug run. Requires the debug layer to be enabled and debug warnings to be `0`. Not applicable to `r4` (fails). |
 | `--require-memory` | Optional, native only (M2). Requires exactly one validated `R5MEM` marker. Fails with `r4` or `compat`; redundant (accepted no-op) with `live`, which requires it implicitly. |
 | `--require-pipeline` | Optional, native only (M3). Requires exactly one validated `R5PIPE` marker and implies `--require-memory`. Fails with `r4` or `compat`; redundant (accepted no-op) with `live`. The report records both `require_pipeline` and the effective `require_memory`. |
+| `--require-path direct\|no-import` | Optional, live only. Requires exactly one validated `LEVELPATH disabled=<0\|1> unwrap=<n> compose=<n> direct=<n> blank=<n>` line whose `disabled` flag matches the requested path mode (see [below](#levelpath-shutdown-line---require-path-live-only)). Fails with `r4`, `compat` or `native`; a present `LEVELPATH` line is validated even without the flag. |
+| `--live-control` | Optional, r4 only. Permits (and requires) genuine `LEVELIVE view` rows from a `-level_live_control` R4 control log (see [below](#r4-control-logs---live-control)). Without the flag any `LEVELIVE` marker in an r4 log fails as mixed-mode. |
 | `--output PATH` | Optional. Also write the JSON report to `PATH`. |
 
 Exit code: `0` = pass, `1` = validation failed, `2` = bad caller input
@@ -51,10 +53,10 @@ and the shutdown markers at `:327` (`R5AA`), `:345`/`357` (diagnostics),
 
 | Mode | Required markers (exact, in this order) |
 |---|---|
-| `r4` | `R5START requested=renderer_r4`; `R5START active=renderer_r4 d3d11 vendor=%04x device=%04x size=%ux%u feature=%x`; `R5AA taa=<n> other=0`, `n > 0` (the `CHW::DestroyDevice` shutdown marker at `ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:327`, emitted in every mode) |
+| `r4` | `R5START requested=renderer_r4`; `R5START active=renderer_r4 d3d11 vendor=%04x device=%04x size=%ux%u feature=%x`; `R5AA taa=<n> other=0`, `n > 0` (the `CHW::DestroyDevice` shutdown marker at `ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:327`, emitted in every mode); with `--live-control` (below), at least one genuine `LEVELIVE view` row between `R5START active` and `R5AA` |
 | `compat` | `R5START requested=renderer_r5`; `R5START active=renderer_r5 d3d12 11on12 vendor=%04x device=%04x size=%ux%u feature=%x`; `R5PRESENT first d3d12`; `R5AA taa=<n> other=0`, `n > 0`; `R5INFO severity=<0\|1\|2> id=<n> <text>` (zero or more, compat only); `R5DEBUG enabled=<0\|1> errors=<n> warnings=<n>`; `R5END retired=<n>`, `n > 0` |
 | `native` | `R5NATIVE requested=renderer_r5_native`; `R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=r4 present=unwrap` (optionally followed by ` vendor=%04x device=%04x size=%ux%u`); `R5NATIVE services=load,resources,world,ui,imgui`; `R5NATIVE first_present=1`; shared `R5AA taa=<n> other=0`, `n > 0` (same `DestroyDevice` line as the other modes); `R5NINFO severity=<0\|1\|2> id=<n> <text>` (zero or more, native only); `R5NATIVE debug=<0\|1> errors=<n> warnings=<n>`; `R5NATIVE end presents=<n> retired=<n>` with `presents == retired > 3`; with `--require-memory`, exactly one `R5MEM uploads=<n> verified=<n> tables=<n> epochs=<n>` after `R5AA` and before `R5NATIVE end`; with `--require-pipeline` (implies `--require-memory`), exactly one `R5PIPE draws=<n> verified=<n> psos=1 hits=1` after `R5MEM` and before `R5NATIVE debug`/`R5NATIVE end` |
-| `live` | Same native contract with the N3 (`-level_live`, contract frozen at `2a2a394e4`) changes: the active line reads `R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=static present=direct` (same optional ` vendor=%04x device=%04x size=%ux%u` suffix); `R5NATIVE services=load,resources,ui,imgui` (no `world` service); shared `R5AA taa=0 other=0` (static diagnostic profile, no TAA); `R5MEM` and `R5PIPE` required implicitly (native rules otherwise unchanged); plus at least one well-formed `LEVELIVE present` receipt (below). `R5NATIVE first_present=1` is still required and may follow the first live present (the emitter writes the receipt inside `PresentSwapChain` before the first-present counter bump). |
+| `live` | Same native contract with the N3 (`-level_live`, contract frozen at `2a2a394e4`) changes: the active line reads `R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=static present=direct` (same optional ` vendor=%04x device=%04x size=%ux%u` suffix); `R5NATIVE services=load,resources,ui,imgui` (no `world` service); shared `R5AA taa=0 other=0` (static diagnostic profile, no TAA); `R5MEM` and `R5PIPE` required implicitly (native rules otherwise unchanged); plus at least one well-formed `LEVELIVE present` receipt (below). `R5NATIVE first_present=1` is still required and may follow the first live present (the emitter writes the receipt inside `PresentSwapChain` before the first-present counter bump); with `--require-path` (below), exactly one matching `LEVELPATH` line after `R5PIPE` and before `R5NATIVE end` |
 
 The `R5NATIVE` lines are emitted by the engine since `cd2ae8b5f`. Native
 does not reuse the `R5START`, `R5PRESENT`, `R5DEBUG` or `R5END` markers;
@@ -138,6 +140,65 @@ well-formed receipt count as `live_present_count` and under
 geometry with partial world coverage and never claims a full native
 world.
 
+## LEVELPATH shutdown line (--require-path, live only)
+
+`--require-path direct|no-import` (live only; fails with `r4`, `compat`
+or `native`) requires exactly one
+`LEVELPATH disabled=<0|1> unwrap=<n> compose=<n> direct=<n> blank=<n>`
+shutdown line, emitted after `R5PIPE` and before `R5NATIVE end`. All
+four counters are canonical unsigned 64-bit decimals (no leading zeros,
+no sign, `0..18446744073709551615`). Whenever a `LEVELPATH` line is
+present it is validated the same way, with or without the flag; in
+`r4`, `compat` or `native` logs it is a mixed-mode failure. Validation:
+
+- `direct` is the count of actual live native main copies; it must equal
+  the well-formed `LEVELIVE present` receipt count and be positive;
+- `disabled=0` (direct path) additionally requires `blank=0`,
+  `unwrap == compose` and `direct + compose == presents` (the
+  `R5NATIVE end` present count);
+- `disabled=1` (no-import path) additionally requires
+  `unwrap == compose == 0` and `direct + blank == presents`;
+- the flag value must match the line (`direct` -> `disabled=0`,
+  `no-import` -> `disabled=1`) and the line must be present when the
+  flag is given;
+- duplicate, malformed, non-canonical or out-of-range lines fail
+  explicitly.
+
+The report records the flag as `require_path` and the counters under
+`markers.levelpath`.
+
+## R4 control logs (--live-control)
+
+The N3 `-level_live_control` run is a plain R4 log (D3D11, no native
+markers) that carries genuine `LEVELIVE view` rows. `--mode r4` alone
+keeps the strict behaviour: any `LEVELIVE` marker fails as mixed-mode.
+`--mode r4 --live-control` instead permits `LEVELIVE view` rows and
+requires at least one of them, each after `R5START active` and before
+`R5AA`. `LEVELIVE present`, `LEVELIVE error` and unknown `LEVELIVE`
+lines still fail, as does a `LEVELPATH` line. The rows are only counted
+(`markers.levelive_view_count`) and positioned here; their per-view
+evidence validation (gapless plays, digest recomputation, VP matrices,
+dumps) belongs to `tools/renderer_research/level_live/level_live.py`.
+
+## Examples
+
+```powershell
+# Plain R4 run
+py -3 -B tools/renderer_research/startup/startup.py --mode r4 --log E:/Build/native-N0-20261213/plain-b8377d682/xray_kpawe_13-12-26_13-42-24.log --exit-code 0
+
+# Genuine -level_live_control R4 log with LEVELIVE view rows (verified, see Evidence)
+py -3 -B tools/renderer_research/startup/startup.py --mode r4 --live-control --log E:/Build/native-N0-20261213/n3-pilot4/xray_kpawe_13-12-26_16-50-12.log --exit-code 0
+
+# N3 -level_live run requiring the direct LEVELPATH line and a JSON report
+py -3 -B tools/renderer_research/startup/startup.py --mode live --require-path direct --log <live.log> --exit-code 0 --output report.json
+
+# N3 -level_live run in no-import mode
+py -3 -B tools/renderer_research/startup/startup.py --mode live --require-path no-import --log <live.log> --exit-code 0
+
+# Native M3 run with the full shutdown chain
+py -3 -B tools/renderer_research/startup/startup.py --mode native --require-pipeline --log <native.log> --exit-code 0
+```
+
 Rules that apply across modes:
 
 - R4 emits no first-present, debug or end markers, so `--mode r4` does not
@@ -198,7 +259,10 @@ Rules that apply across modes:
   `R5AA` before debug before end (native inserts `services` after active;
   r4 is requested before active before `R5AA`; a present `R5MEM` must sit
   after `R5AA` and before `R5NATIVE end`; a present `R5PIPE` must sit
-  after `R5MEM` and before `R5NATIVE debug`/`R5NATIVE end`).
+  after `R5MEM` and before `R5NATIVE debug`/`R5NATIVE end`; a present
+  `LEVELPATH` must sit after `R5PIPE` and before `R5NATIVE end`; with
+  `--live-control`, `LEVELIVE view` rows must sit after `R5START active`
+  and before `R5AA`).
 - Fatal-error text (`FATAL`, `fatal error`, `Unhandled exception`,
   `access violation`, `stack trace`) anywhere in the log fails validation.
 - Missing end-of-run markers count as truncation and fail in every mode.
@@ -230,4 +294,13 @@ M3 log from a build that emits it is available to validate. `--mode live`
 (N3) is validated against synthetic fixtures shaped after the engine
 emitters (`dx10HW.cpp:804`/`:811` present receipts, `level_live.h` view
 rows) and the contract text frozen at `2a2a394e4`, until a real
-`-level_live` log from an N3 build is available to validate.
+`-level_live` log from an N3 build is available to validate. The
+`-level_live_control` log
+`E:/Build/native-N0-20261213/n3-pilot4/xray_kpawe_13-12-26_16-50-12.log`
+(exit code 0, `R5START requested=renderer_r4`, 2519 genuine `LEVELIVE
+view` rows after the active line and before `R5AA taa=2269 other=0`, no
+`LEVELIVE present`/`error`/unknown lines) passes `--mode r4
+--live-control` and fails plain `--mode r4` as mixed-mode, as intended.
+`--require-path` and the `LEVELPATH` line are covered by synthetic unit
+tests shaped after this contract until a real `-level_live` log from a
+build that emits `LEVELPATH` is available to validate.
