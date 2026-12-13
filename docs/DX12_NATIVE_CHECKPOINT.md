@@ -4,6 +4,14 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N1 milestone 3 of 4
+
+**Pipeline checks passed · Delivery 7/36, follow-up 0/8.** [Release x64 b9da3306e](renderer/evidence/2026-12-13-n1-pipeline.json) verified all 3,381 offscreen draws across the stationary PiP and full Cordon runs. Both launches created one pipeline and reused it. The route matched N0 byte for byte.
+
+- **Checks.** All 262 cached permutations passed reflection validation, with 982 bindings cross-checked independently. The [standalone test](renderer/N1_RESOURCES.md#standalone-indexed-draw) passed 235 checks on the RTX 3090. The startup validator passed 121 tests and rejected twelve mutations of the real log.
+- **Limits.** One real shader pair drew synthetic geometry. The hybrid game used a diagnostic triangle, with R4 still responsible for world rendering. The first root signature supports only a subset of the cache.
+- **Next.** Check resize and shutdown with three submissions held pending. Keep the integrated debug verdict separate from the isolated D3D12 checks.
+
 ## 13 December 2026 · N1 milestone 2 of 4
 
 **Persistent storage verified · Delivery 6/36, follow-up 0/8.** [Release x64 d17468ddd](renderer/evidence/2026-12-13-n1-memory.json) verified 3,370 GPU readbacks and descriptor allocations. Each launch uploaded two buffers and a 13 × 7 texture once. The full route matched all 1,911 N0 rows exactly. R4 still renders the world.

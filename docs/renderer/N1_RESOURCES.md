@@ -89,3 +89,59 @@ Both stationary debug launches in the [memory manifest](evidence/2026-12-13-n1-m
 The pre-fix diagnostic pilot reported 1,762 state errors (ID 527), 881 in each direction between common and render-target states on a single resource. The native hybrid now flushes immediately after acquiring the translated surface. [Microsoft's unwrap documentation](https://learn.microsoft.com/en-us/windows/win32/api/d3d11on12/nf-d3d11on12-id3d11on12device2-unwrapunderlyingresource) explains that unwrapping can schedule work without flushing it. The next 881-frame debug replay reported zero state errors and all 881 memory readbacks matched. The revisions also differ in memory instrumentation. Compatibility keeps its original path.
 
 **Debug qualification remains open for the translated workload.** The second run recorded 27 shader linkage errors, nine ID 664 and eighteen ID 666, plus 36,491 warnings. The D3D11 trace again included vertex-to-pixel linkage failures alongside hull and geometry linkage. This M2 build's native probe records no draws. Its D3D12 composition pair passes only position between stages and has no hull or geometry stage. The failing TEXCOORD interfaces belong to translated rendering. Warning categories include missing optimized clear values, ignored buffer initial states, an empty scissor and unbound targets. Check each permutation before adopting it on D3D12. Retain the strict rejection and measure native resource lifetime separately.
+
+## Shader checks
+
+The [CPU checker](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/dx12-native-level/tools/renderer_research/native12/SHADER_CHECK.md) scans the private R4 cache recursively. For each file it checks the bytecode CRC, the directory stage, the filename target, the reflected shader model and the complete named binding list. The first header word identifies preprocessed source. This test checks the bytecode against the second word. It cannot establish source provenance from the first CRC alone.
+
+At `5aa4aa181` all 30 self-tests passed. Five additional inputs failed independently, including a valid vertex program placed under a pixel shader name with a matching payload CRC. The other four were an empty shader directory, a corrupted payload, a truncated header and a contradictory target label.
+
+| Cache inventory | Observed |
+| --- | ---: |
+| Cache files / unique DXBC payloads | 262 / 240 |
+| Vertex / pixel / geometry / hull / domain | 105 / 148 / 5 / 2 / 2 |
+| Constant buffers / textures / samplers | 386 / 393 / 203 |
+| Largest constant buffer | 12,288 bytes |
+
+An independent local parser decoded the DXBC resource definition chunks directly. It matched every one of the 982 reflected bindings in file order on name, class, register, count, dimension and constant buffer size. Cache presence alone cannot show whether a particular frame used a permutation.
+
+## Pipeline scope
+
+The initial root signature accepts one shared constant buffer at b0, a pixel Texture2D at t0 and a static point-clamp sampler at s0. Only 45 vertex and 45 pixel files fit these individual stage limits. That count excludes cross-stage and input-layout checks. It is an upper bound on candidates. N2 and later work will need additional signatures and texture handling as material coverage grows.
+
+The bounded cache owns its root signature, shader bytes, input semantic names and pipeline objects. It compares all supported state fields and the complete bytecode. A cache hit revalidates the supplied bindings against stored reflection. A full cache still serves hits and fails new insertions. Unsupported shader stages, stream output, foreign roots and cached driver blobs are outside this first implementation. Clear pipelines only after draining their last use. Destroy the cache to release its device and root.
+
+## Reproducing the pipeline inputs
+
+Use the private `shaders_cache` directory as `$cache` and a fresh private output directory as `$out`. Strip exactly eight bytes from the two validated entries. The standalone pipeline test expects these raw shader programs, in vertex then pixel order. Keep shader blobs and cache contents out of Git.
+
+```powershell
+foreach ($stage in 'vs', 'ps') {
+    $source = Join-Path $cache "deffer_base_flat.$stage/main-${stage}_5_0-8"
+    $blob = [IO.File]::ReadAllBytes($source)
+    $path = Join-Path $out "n1-flat.$stage.dxbc"
+    [IO.File]::WriteAllBytes($path, $blob[8..($blob.Length - 1)])
+    Get-FileHash $path -Algorithm SHA256
+}
+```
+
+For this pair the shared `dynamic_transforms` buffer spans 464 bytes. The pixel shader also expects `s_base` at t0 and `smp_base` at s0. The input declaration uses a 28-byte stride with float3 position, three normalized four-byte vectors and a signed short2 texture coordinate. The shader receives a fourth position component from the input assembler. The pipeline has four colour targets and D24S8 depth/stencil.
+
+## Pipeline results
+
+[Release x64 b9da3306e](evidence/2026-12-13-n1-pipeline.json) ran a separate 4 × 4 offscreen draw on the native list for every hybrid present. It sampled texel (5, 3) of the persistent 13 × 7 texture through the slot's descriptor table. A 16-byte constant in a 256-byte allocation varied the red channel with the low byte of the frame serial. After the retirement fence completed, all 16 pixels had to match `((80 + serial) & 255, 96, 64, 255)`. The ring also checked the complete serial separately. Both shaders compiled at startup. The second pipeline request hit the cache and subsequent draws reused that pipeline.
+
+| Hybrid launch | Presents | Verified draws | Pipeline creations / hits | Replay result |
+| --- | ---: | ---: | ---: | --- |
+| `-r5_native` | 1,084 | 1,084 | 1 / 1 | 256 qualified PiP samples |
+| `-renderer renderer_r5_native` | 2,297 | 2,297 | 1 / 1 | All 1,911 route rows matched N0 byte for byte |
+
+Both runs used the original TAA profile with debug layers off. Use the [startup validator](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/ff01755b6/tools/renderer_research/startup) with `--mode native --require-pipeline` for M3 and later. This includes the memory checks. The unmodified stationary log passed. All twelve mutations failed, including missing or incorrect pipeline evidence. The test target never replaces the image that the player sees.
+
+### Standalone indexed draw
+
+The separate GPU test runs the cached Cordon vertex and pixel shaders on synthetic vertices. Six indexed draws cycle through three slots. Readback checks two of the four colour targets. Changing a constant and substituting the texture must each produce its own predicted result and fail the original expectation. Depth and the other two colour outputs have no numerical comparison in this test. N2 owns the first comparisons against real level draws.
+
+The [pipeline test at 9f65727b0](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/9f65727b0/tools/renderer_research/native12/PIPELINE_TEST.md) passed 235 checks on the RTX 3090 with the D3D12 debug layer enabled. The six positive draws and both negative controls passed. No warning, error or message loss occurred. The printed cache size and hit count follow an explicit reset and one new insertion. Cache identity checks run before that reset.
+
+The first version at `8ece0992e` failed 48 checks, including cascading failures from assuming identical root signatures always have distinct addresses. Other invalid test inputs included an unaligned vertex offset, a missing POSITION semantic and incompatible shader registers. The revised test uses a distinct root signature and legal state changes. It also checks unpadded row length separately from padded readback pitch. Neither the engine cache nor the expected draw outputs changed to pass the test.
