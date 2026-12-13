@@ -4,11 +4,11 @@
 
 ![Native Cordon delivery and follow-up checks by phase](renderer/native-progress.svg)
 
-**Next up · Phase N1** — After compaction, add opt-in native startup and distinguish it from R4 and R5 compatibility in the logs.
+**Next up · Phase N1** — Verify persistent geometry and texture uploads, bounded staging and descriptor retirement.
 
-N0 passed independent Neon Medium review. Two fresh R4 pairs passed the frozen Cordon checks across five frames, 34,940 backend calls, 59 named scopes and 16 layouts. R4 stays the default. Native rendering remains unverified.
+Both hybrid selectors passed. The D3D12 queue verified 3,370 frame serials across two launches. The Cordon route matched N0 exactly. R4 still renders the world. The first debug pilot failed during shutdown diagnostics.
 
-[Checkpoint](DX12_NATIVE_CHECKPOINT.md) · [Phase reviews](DX12_NATIVE_PLAN.md#phase-reviews) · [Delivery contract](DX12_NATIVE_PLAN.md#delivery-contract) · [Research handoff](renderer/HANDOFF.md) · [R4 reference](renderer/evidence/2026-12-13-n0-inputs.json) · [Route](renderer/evidence/2026-12-13-n0-route.json) · [Planning ranges](DX12_NATIVE_PLAN.md#planning-ranges) · [Repeatability](renderer/N0_CORDON.md#repeatability-at-b8377d682) · [Inventory](renderer/N0_CORDON.md#pass-and-service-inventory)
+[Checkpoint](DX12_NATIVE_CHECKPOINT.md) · [Phase reviews](DX12_NATIVE_PLAN.md#phase-reviews) · [Delivery contract](DX12_NATIVE_PLAN.md#delivery-contract) · [Research handoff](renderer/HANDOFF.md) · [R4 reference](renderer/evidence/2026-12-13-n0-inputs.json) · [Route](renderer/evidence/2026-12-13-n0-route.json) · [Planning ranges](DX12_NATIVE_PLAN.md#planning-ranges) · [Repeatability](renderer/N0_CORDON.md#repeatability-at-b8377d682) · [Inventory](renderer/N0_CORDON.md#pass-and-service-inventory) · [N1 startup](renderer/N1_RESOURCES.md#startup-results)
 
 ## How to read the chart
 
@@ -29,7 +29,7 @@ Establish the [Cordon reference](DX12_NATIVE_PLAN.md#n0) and measure how much tw
 
 Give the [native path](DX12_NATIVE_PLAN.md#n1) explicit control of GPU memory and frame lifetime.
 
-- [ ] Select the native path at startup and verify distinct markers for R4, compatibility and native runs.
+- [x] Select the native path at startup and verify distinct markers for R4, compatibility and native runs.
 - [ ] Upload persistent buffers and textures. Bound and retire temporary storage and descriptors by fence.
 - [ ] Validate shader bindings, pipeline cache keys, state transitions and per-frame constants.
 - [ ] Exercise stale handles, exhaustion, resize and shutdown with work in flight under the debug layer.

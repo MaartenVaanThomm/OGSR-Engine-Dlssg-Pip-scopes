@@ -1,0 +1,173 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-13",
+  "revision": "c322aff4e365df5ab94483d93f14bfb0eed05ef9",
+  "exe_sha256": "dd905200bf5718d6025e41869ec8a8992289a2a97434f65c05a64ac5a0688471",
+  "build": "Release x64 VS 2022",
+  "profile": "cordon-ga-r4-taa-stock-1440-v1",
+  "content_sha256": "7abc9df4097de5913b9ce77086f4e9f0c4226b96d9eb7df14a3490d47dc50b72",
+  "native_world_claimed": false,
+  "runs": [
+    {
+      "tag": "default",
+      "args": "-nodlssg  -immersion_replay immersion_replay\\r4_static.imr -start server(test/single/alife/load) client(localhost)",
+      "mode": "r4",
+      "exit": 0,
+      "log_sha256": "43217e841e6fc736bd064b3b5a53a41883d4261aeab3d0cb276f1427a49e5f57",
+      "markers": [
+        "R5START requested=renderer_r4",
+        "R5START active=renderer_r4 d3d11 vendor=10de device=2204 size=2560x1440 feature=b100",
+        "R5AA taa=1411 other=0"
+      ],
+      "diagnostics": null,
+      "sampled_modules": [
+        "d3d11.dll",
+        "d3d12.dll",
+        "rtsshooks64.dll",
+        "nvspcap64.dll"
+      ],
+      "replay": "r4_static",
+      "bench_sha256": "664d559d15d0804d2a9fd3a285b05860ea639ab153511de3de651a998cdf5673",
+      "counted": 400,
+      "qualified": 256
+    },
+    {
+      "tag": "compat",
+      "args": "-nodlssg -r5 -immersion_replay immersion_replay\\r4_static.imr -start server(test/single/alife/load) client(localhost)",
+      "mode": "compat",
+      "exit": 0,
+      "log_sha256": "55c3faf1d7beae4be30e2b9d4be49020d92185e564f44abbe0e006698e8a40db",
+      "markers": [
+        "R5START requested=renderer_r5",
+        "R5START active=renderer_r5 d3d12 11on12 vendor=10de device=2204 size=2560x1440 feature=b100",
+        "R5RESIZE 2560 1440",
+        "R5PRESENT first d3d12",
+        "R5AA taa=1057 other=0",
+        "R5DEBUG enabled=0 errors=0 warnings=0",
+        "R5END retired=1085"
+      ],
+      "diagnostics": {
+        "enabled": false,
+        "errors": 0,
+        "warnings": 0
+      },
+      "sampled_modules": [
+        "d3d11.dll",
+        "d3d12.dll",
+        "d3d11on12.dll",
+        "rtsshooks64.dll",
+        "nvspcap64.dll"
+      ],
+      "replay": "r4_static",
+      "bench_sha256": "727661200bba8fdac845c228c8619b7e4544b3aeccde9bab5098a5d7aea70d0a",
+      "counted": 400,
+      "qualified": 256
+    },
+    {
+      "tag": "hybrid",
+      "args": "-nodlssg -r5_native -immersion_replay immersion_replay\\r4_static.imr -start server(test/single/alife/load) client(localhost)",
+      "mode": "native",
+      "exit": 0,
+      "log_sha256": "dfef614430404406833ddfa7d3a6044dbe307e925ff68a51ab596abb6b26cdac",
+      "markers": [
+        "R5NATIVE requested=renderer_r5_native",
+        "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=r4 present=unwrap vendor=10de device=2204 size=2560x1440",
+        "R5NATIVE services=load,resources,world,ui,imgui",
+        "R5RESIZE 2560 1440",
+        "R5NATIVE first_present=1",
+        "R5AA taa=1045 other=0",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=1073 retired=1073"
+      ],
+      "diagnostics": {
+        "enabled": false,
+        "errors": 0,
+        "warnings": 0
+      },
+      "sampled_modules": [
+        "d3d11.dll",
+        "d3d12.dll",
+        "d3d11on12.dll",
+        "rtsshooks64.dll",
+        "nvspcap64.dll"
+      ],
+      "replay": "r4_static",
+      "bench_sha256": "35558c97101b924fc9c1c2f334f65029a04fb41c798dbed5cdffc8541aa6b567",
+      "counted": 400,
+      "qualified": 256
+    },
+    {
+      "tag": "alias",
+      "args": "-nodlssg -renderer renderer_r5_native -immersion_sim -immersion_reference -immersion_replay immersion_replay\\cordon.imr -start server(test/single/alife/load) client(localhost)",
+      "mode": "native",
+      "exit": 0,
+      "log_sha256": "60b72af20c0a66d8cdd60307f5810e713ee23ef06e3964df9df96ee3fbcf8a1f",
+      "markers": [
+        "R5NATIVE requested=renderer_r5_native",
+        "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=r4 present=unwrap vendor=10de device=2204 size=2560x1440",
+        "R5NATIVE services=load,resources,world,ui,imgui",
+        "R5RESIZE 2560 1440",
+        "R5NATIVE first_present=1",
+        "R5AA taa=2269 other=0",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=2297 retired=2297"
+      ],
+      "diagnostics": {
+        "enabled": false,
+        "errors": 0,
+        "warnings": 0
+      },
+      "sampled_modules": [
+        "d3d11.dll",
+        "d3d12.dll",
+        "d3d11on12.dll",
+        "rtsshooks64.dll",
+        "nvspcap64.dll"
+      ],
+      "replay": "cordon",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "route_rows": 1911
+    }
+  ],
+  "negative_controls": [
+    {
+      "tag": "reject-compat",
+      "args": "-nodlssg -r5_native -r5 -immersion_replay immersion_replay\\r4_static.imr -start server(test/single/alife/load) client(localhost)",
+      "exit": 1,
+      "log_sha256": "135c20ef413a31b2c7772324926935df2fe35158d2792d680c900cf85e121523"
+    },
+    {
+      "tag": "reject-yard",
+      "args": "-nodlssg -renderer renderer_r5_native -r5_yard -immersion_replay immersion_replay\\r4_static.imr -start server(test/single/alife/load) client(localhost)",
+      "exit": 1,
+      "log_sha256": "fd07fb0343188ebfe4cf481d43842d90fa2a2631425acc14d1bf2ead762e1a7a"
+    }
+  ],
+  "rejected_pilots": [
+    {
+      "tag": "conflict1",
+      "args": "-nodlssg -r5_native -r5 -immersion_replay immersion_replay\\r4_static.imr -start server(test/single/alife/load) client(localhost)",
+      "exit": -1073741819,
+      "log_sha256": "a7e2a85625acbb13ca532380a24dc3ce770d230d0babb3e869e857f65bf533df",
+      "revision": "cd2ae8b5f",
+      "reason": "Rejected selection followed by static destruction of uninitialized renderer. Fixed by c322aff4e."
+    },
+    {
+      "tag": "conflict2",
+      "args": "-nodlssg -r5_native -r5 -immersion_replay immersion_replay\\r4_static.imr -start server(test/single/alife/load) client(localhost)",
+      "exit": -1073741819,
+      "log_sha256": "5233d2ded000886bbb10c4a600d6b3c70eab42a9ab801e8f8e067cfa64d82210",
+      "revision": "cd2ae8b5f",
+      "reason": "Rejected selection followed by static destruction of uninitialized renderer. Fixed by c322aff4e."
+    },
+    {
+      "tag": "pilot",
+      "args": "-nodlssg -r5_native -dxdbg -immersion_replay immersion_replay\\r4_static.imr -start server(test/single/alife/load) client(localhost)",
+      "exit": 0,
+      "log_sha256": "d95e93c0514672399ab1ed186a6b3fccd39cc8d9b0f9b3e535ee680e31539ee3",
+      "revision": "cd2ae8b5f",
+      "reason": "Failed debugStatus at hybrid shutdown, despite process exit 0. No valid retirement proof.",
+      "vs_ps_messages": 1458
+    }
+  ]
+}
