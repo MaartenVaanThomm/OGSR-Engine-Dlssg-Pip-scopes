@@ -307,14 +307,6 @@ void CRenderDevice::on_idle()
             SecondThreadTasksElapsedTime = SecondThreadTasksEndTime - SecondThreadTasksStartTime;
         });
 
-        // -immersion_reference (N0 repeatable R4 control only): join the second thread before
-        // rendering so seqFrameMT (PHWorld, NetProcessor) has finished stepping this frame's
-        // world state; otherwise rendering reads pre-step transforms nondeterministically.
-        // The post-render wait below stays (std::future::wait is repeatable) and nothing is
-        // resubmitted. No perf use: this serializes the overlap the submit exists to create.
-        if (ImmersionReplay::ReferenceActive() && awaiter.valid())
-            awaiter.wait();
-
         Statistic->RenderTOTAL_Real.FrameStart();
         Statistic->RenderTOTAL_Real.Begin();
 
