@@ -1,6 +1,6 @@
 # Route validator (N0 milestone 2)
 
-Author: Claude Sonnet 5.5 (AI-generated).
+Author: Claude Sonnet 5.5 (AI-generated). Revised by Claude Haiku 5.5 (AI-generated): ray hit/miss handling, strict JSON output, sector lag limit 0.
 
 Offline checks for the route CSVs written by `immersion_route_capture 1`
 (`ogsr_engine/xrGame/ImmersionReplay.cpp`, `WriteRouteSample`, commit `e46dd55dc`; file `<replay csv>.route.csv`).
@@ -8,8 +8,10 @@ Python standard library only. No graphics API, no vendor SDK, no game or GPU.
 
 Status: run once against a real capture, `walk1` (Cordon, 1911 rows), which predates the camera-sector column
 (commit `fd293314a`): every `sector` is the old invalid actor sector `4294967295`. It is kept as a negative control and
-must fail the portal and sector checks while passing every route phase. No capture with the camera-sector column has
-been validated yet; `sector_lag_frames` in the portal file is a limit, not a measured value.
+must fail the portal and sector checks while passing every route phase. The camera-sector column has been validated on four
+post-fix captures of build `native-N0-20261213`: `route-a`, `route-b`, `capture-a` and `capture-b` (Cordon, `profiles/cordon.json`,
+`portals/l01_escape_portal39.json`). All four pass every check with a measured sector lag of 0 frames, so
+`sector_lag_frames` is set to 0 (the earlier limit was 2).
 
 ## Files
 
@@ -37,7 +39,7 @@ python route_validator.py run1.route.csv --profile profiles/cordon.json --portal
 python route_validator.py run1.route.csv run2.route.csv --profile profiles/cordon.json --portal portals/l01_escape_portal39.json --tolerances tol.json --out pair.report.json
 ```
 
-Exit codes: 0 pass, 1 validation or comparison failure, 2 configuration error. `--portal` may be omitted to skip the portal check.
+Exit codes: 0 pass, 1 validation or comparison failure, 2 configuration error. `--portal` may be omitted to skip the portal check. The `--out` report is written with `allow_nan=False`: a non-finite value is a bug and stops the write rather than producing invalid JSON.
 The JSON report holds errors, per-run phase windows (replay frames), PiP entries and exits, portal crossing rows and sector lag, per-frame metric summaries, marker frames, and for pairs the per-metric max, mean, worst frame, first frame over tolerance and drift slope.
 
 ## Per-run checks
@@ -63,7 +65,7 @@ Rows are paired strictly by `replay_frame`, and `replay_frame`, `play_frame` and
 
 `row_count, marker_frame, window_frame, sector_lag_frames, cam_pos_m, actor_pos_m, actor_dir, view_abs, proj_abs, cam_jump_m, drift_slope_m_per_frame, script_t_ms, dev_time_global_s, dev_time_step_s, game_time_s, ray_m, pip_fov, zoom_factor`
 
-Checks: row counts; exact `level`, `weather`, `env`, `state`, `pip`, `zoomed`, `pip_cvar`; exact per-frame event strings; marker names and order exactly, with frames within `marker_frame`; actor sector within `sector_lag_frames` of A; per-frame camera and actor position, direction, full view and projection matrices, `cam_jump`, script time, device time, game time, PiP FOV and zoom factor against their tolerances; frame-pacing difference per step (`dev_time_step_s`); static-ray ranges (a hit versus a miss is a failure); the slope of camera separation over the run (`drift_slope_m_per_frame`, catches drift that stays inside the per-frame tolerance); and the start and end frames of stationary, turn and walk windows, PiP entries and exits and the portal crossing within `window_frame`.
+Checks: row counts; exact `level`, `weather`, `env`, `state`, `pip`, `zoomed`, `pip_cvar`; exact per-frame event strings; marker names and order exactly, with frames within `marker_frame`; actor sector within `sector_lag_frames` of A; per-frame camera and actor position, direction, full view and projection matrices, `cam_jump`, script time, device time, game time, PiP FOV and zoom factor against their tolerances; frame-pacing difference per step (`dev_time_step_s`); static rays: a hit/miss mismatch on any ray column fails as `pair_ray_hit` with the count of mismatched frames and the first `replay_frame` (those frames are not measured as distances, so no infinite or NaN value is produced); distances (`ray_m`) are compared only where both runs hit; the slope of camera separation over the run (`drift_slope_m_per_frame`, catches drift that stays inside the per-frame tolerance); and the start and end frames of stationary, turn and walk windows, PiP entries and exits and the portal crossing within `window_frame`.
 A tolerance of 0 means exact equality.
 
 ## Limitations
@@ -71,8 +73,8 @@ A tolerance of 0 means exact equality.
 - Route agreement only. Matching camera, actor, timing, event and marker data does **not** show deterministic draw submission, identical images or identical object and LOD selection. Those need the separate capture and image checks. Every report carries this note.
 - Thresholds in `profile.template.json` are placeholders and not derived from a real capture. `profiles/cordon.json` takes its turn thresholds from `walk1` (walking head bob stays below 0.04 deg of yaw per row; the large turn peaks at 2 deg per row). Tolerances are never defaulted.
 - The writer's semantics were read from source only: `view_position_tol_m` (eye recovered from the row-vector view matrix equals `Device.vCameraPosition`) and the look-axis column used for yaw are assumptions to confirm on the first real CSV; disable the first with a negative value if it does not hold.
-- The sector column is the renderer main-camera sector (R4 `last_sector_id`), not the actor's sector. The renderer-side lag between the camera crossing and the sector change has not been measured. The camera's rectangle test uses its own height, so the actor origin height has to keep both the chest (`+chest_offset_y`) and the eye inside the rectangle's y range.
+- The sector column is the renderer main-camera sector (R4 `last_sector_id`), not the actor's sector. The renderer-side lag between the camera crossing and the sector change is 0 frames on the four post-fix captures listed above; it has not been measured on other builds, levels or portals. The camera's rectangle test uses its own height, so the actor origin height has to keep both the chest (`+chest_offset_y`) and the eye inside the rectangle's y range.
 - Phase detection: stationary needs every frame within the drift limits of the window's first frame; a turn is a run of rows whose per-row yaw change is at least `turn.min_step_deg` (gaps up to `turn.max_gap_frames`, ended by a direction reversal), starting on the last row before the yaw begins to change, with the net change at least `min_yaw_deg` and the camera inside a drift radius; walk needs consecutive horizontal actor steps in `[min_step_m, max_step_m]`. Slow walks below `min_step_m` are not walks.
 - Crossings are found between consecutive rows by linear interpolation, so a fast crossing within one frame is interpolated, not sampled.
-- Rays are compared only as hit or miss and range; the 3 m cap of the writer is not enforced.
+- Rays: hit or miss must match exactly; distance is compared only where both runs hit. The 3 m cap of the writer is not enforced.
 - No GUI, plots or image analysis. Pair comparison covers two runs only.
