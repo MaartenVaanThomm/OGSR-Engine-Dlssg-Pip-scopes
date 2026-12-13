@@ -8,7 +8,7 @@ This is the engineering map for the Cordon implementation. Use the checkpoint fo
 
 ## Colour management and display ownership
 
-[Decision 0021](decisions/0021-hdr-readiness.md) audits the N5 baseline and records the conventions agreed with the Vulkan coordinator. SDR is the shipping default and visual-parity reference. After parity and separate authorization, [HDR-1](../DX12_NATIVE_PLAN.md#hdr-1) builds experimental output and [HDR-2](../DX12_NATIVE_PLAN.md#hdr-2) qualifies it. The decision adds no current runtime types, passes, allocations or acceptance checks.
+[Decision 0021](decisions/0021-hdr-readiness.md) audits the N5 baseline and records the conventions agreed with the Vulkan coordinator. SDR is the shipping default and visual-parity reference. After parity and separate authorization, [HDR-1](../DX12_NATIVE_PLAN.md#hdr-1) builds experimental output and [HDR-2](../DX12_NATIVE_PLAN.md#hdr-2) qualifies it. The [N6–N8 readiness checks](../DX12_NATIVE_PLAN.md#hdr-readiness-at-phase-review) are required for phase acceptance. They require no new HDR output passes or allocations.
 
 | When | Decision to preserve as the relevant code is written | Deferred work |
 | --- | --- | --- |
