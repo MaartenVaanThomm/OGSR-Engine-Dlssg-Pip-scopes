@@ -44,7 +44,7 @@ u32 crow_ref_seed_for(u16 id, u32 tag)
     return static_cast<u32>(crow_ref_avalanche(h) >> 32);
 }
 constexpr u32 crow_ref_sim_tag = 0xC20u;
-constexpr u32 crow_ref_fx_tag = 0xCFXu;
+constexpr u32 crow_ref_fx_tag = 0xCF0u;
 u32 crow_ref_next(u32 seed, u32 calls)
 {
     u64 h = 1469598103934665603ull;
