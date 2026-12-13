@@ -6,13 +6,13 @@
 
 **Next up · Phase N0** — Pin the Cordon save, route and settings. Repeat the run on R4 to establish how much the images and camera vary.
 
-Planning only. The rail yard uses generated geometry. Existing gameplay still runs through D3D11On12. Native level verification has yet to start. R4 remains the default.
+Awaiting owner approval to start implementation. The rail yard uses generated geometry. Existing gameplay still runs through D3D11On12. Native level verification has yet to start. R4 remains the default.
 
-[Delivery contract](DX12_NATIVE_PLAN.md#delivery-contract) · [Research handoff](renderer/HANDOFF.md) · [Candidate inputs](renderer/evidence/2026-12-13-game-inputs.json) · [Planning ranges](DX12_NATIVE_PLAN.md#planning-ranges)
+[Phase reviews](DX12_NATIVE_PLAN.md#phase-reviews) · [Delivery contract](DX12_NATIVE_PLAN.md#delivery-contract) · [Research handoff](renderer/HANDOFF.md) · [Candidate inputs](renderer/evidence/2026-12-13-game-inputs.json) · [Planning ranges](DX12_NATIVE_PLAN.md#planning-ranges)
 
 ## How to read the chart
 
-N0–N8 contain 36 checks for one playable level. N3, N5 and N7 are partial previews. N8 requires the complete pinned profile on native D3D12. N9–N10 add eight follow-up checks for density and rollout. Each check counts equally within its group. Percentages measure verified checks. Effort and visual coverage vary by phase. The [original research score](DX12_PROGRESS.md) remains independent.
+Each phase has four milestones, one per checkbox. N0–N8 contain 36 milestones for one playable level. N3, N5 and N7 are partial previews. N8 requires the complete pinned profile on native D3D12. N9–N10 add eight follow-up milestones for density and rollout. Each milestone counts equally within its group. Percentages measure verified milestones. A phase closes after independent Neon Medium review and resolution of blocking findings. Effort and visual coverage vary by phase. The [original research score](DX12_PROGRESS.md) remains independent.
 
 ## Milestones
 

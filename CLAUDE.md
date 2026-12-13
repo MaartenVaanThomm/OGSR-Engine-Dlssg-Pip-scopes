@@ -12,6 +12,10 @@ Fork of the OGSR engine (S.T.A.L.K.E.R. Shadow of Chernobyl, C++/DX11), based on
 - Do not modify `build.bat`, `build.log`, `mod/`, `bin_x64/`.
 - Unit tests (no engine build, MSVC only): `tests\run_tests.cmd [filter]`; details in `docs/BUILDING_AND_TESTING.md` section 5. Pure logic shared with the engine lives in `ogsr_engine/Include/pip_dlssg_math.h` (std only); new testable logic goes there, with a test in `tests/`.
 
+## Native DX12 delivery
+
+On `dx12-native-level`, read the [handoff](docs/renderer/HANDOFF.md), [native plan](docs/DX12_NATIVE_PLAN.md#integration-order) and [checklist](docs/DX12_NATIVE_PROGRESS.md). Wait for owner approval before starting implementation or dispatching workers. Follow the [worker assignments](docs/DX12_NATIVE_PLAN.md#parallel-work) and [phase review procedure](docs/DX12_NATIVE_PLAN.md#phase-reviews). N0, N1 and subsequent N numbers are phases. Each checkbox is a milestone. Require an independent Gemini 4 Neon review at Medium after every phase. Native delivery guidance by GPT-6.3 Astra (Codex).
+
 ## Documentation
 
 - On `dx12-research`, read the [R5 handoff](docs/renderer/HANDOFF.md) first. The native rail yard and D3D11On12 gameplay experiments are separate. A real level on native D3D12 remains open. Handoff by GPT-6.3 Astra (Codex).

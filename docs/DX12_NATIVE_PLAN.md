@@ -6,9 +6,9 @@
 
 ## Delivery contract
 
-Load the existing OGSR GA save on Cordon (`l01_escape`) through normal engine startup. The player must be able to walk, turn, enter a building, see moving actors, use the HUD and switch into and out of PiP. The engine must simulate the level and render the complete agreed profile on D3D12. **N8 is the delivery milestone.** R4 stays selectable and remains the default.
+Load the existing OGSR GA save on Cordon (`l01_escape`) through normal engine startup. The player must be able to walk, turn, enter a building, see moving actors, use the HUD and switch into and out of PiP. The engine must simulate the level and render the complete agreed profile on D3D12. **Phase N8 completes delivery.** R4 stays selectable and remains the default.
 
-| Checkpoint | What the player sees | What it proves |
+| Phase | What the player sees | What it proves |
 | --- | --- | --- |
 | N3 · First live geometry | The real actor camera moves through depth-tested Cordon geometry. Diagnostic colours are allowed. | The loader, live camera, visibility and native submission work together. Partial. |
 | N5 · Walkable world | A textured outdoor and indoor route with foliage, sky and simple lighting survives reload and resize. | The static world is usable. Actors, UI and effects may still be missing. Partial. |
@@ -20,7 +20,32 @@ The [rail yard and translated game](renderer/PHASE_4B.md#device-and-frame-contra
 
 ## Integration order
 
-Keep the plan and tracker on `dx12-research`. When implementation is authorized, branch `dx12-native-level` from the reviewed research tip, pin the base and test an isolated build. Keep the existing PiP checkout independent. Share the simulation and CPU traversal with R4. Feed a per-view draw list into the native backend and retain the original R4 submission path for controls. Record implementation revisions in the tracker even when the code lives on another branch.
+**Waiting for owner approval.** Only branch preparation and documentation are authorized. Do not start N0, dispatch workers, build the engine or run game or GPU tests until the owner approves implementation.
+
+The implementation branch is `dx12-native-level`, based on `dx12-research` at `20bf821d9d45907cc0fcfa1d90f929e2feb0c4e1`. Keep the PiP checkout independent. After approval, verify an isolated build. Share simulation and CPU traversal with R4, emit ordered per-view draw records for native submission and preserve R4 submission for controls. Publish the tested implementation revisions and evidence through the tracker on `dx12-research`.
+
+## Parallel work
+
+Use up to three concurrent workers plus one coordinator. Assign work by subsystem and keep one owner per shared interface. The approved implementation pool is Claude Sonnet, Claude Haiku, Muse Spark and Muse Ember. Prefer Sonnet or Spark for renderer changes and Haiku or Ember for bounded checks, fixtures and documentation. Confirm availability and quota before dispatch. Ask the owner if a required model is unavailable.
+
+| Owner | First assignments after approval | Later assignments |
+| --- | --- | --- |
+| A · Backend | Separate native startup from compatibility, inventory legacy services, implement queue and resource lifetime, descriptors and pipeline state | Lighting, shadows, reset and removal of remaining device dependencies |
+| B · Scene | Map the level loader and traversal, define geometry and material identity, preserve draw order and LODs | Static materials, foliage, dynamic objects, animation and transparency |
+| C · Validation | Qualify the R4 route, compare repeated runs, build independent image and submission checks | HUD, UI, PiP and temporal state, with independent review of the affected checks |
+| Coordinator | Freeze interfaces, assign shared headers and build registration, integrate revisions and operate the test machine | Verify fixes, collect evidence, update estimates and schedule phase reviews |
+
+Start N0 recording, N1 device work and N2 loader analysis together. Freeze the draw record, resource ownership and comparison format before parallel producers and consumers depend on them. N2 comparisons require a repeatable N0 reference and working N1 resources. N3 requires live N2 draws. Start independent later work as interfaces stabilize. Keep acceptance in phase order.
+
+Each writer checks the assigned checkout, base and allowed paths before editing. Use separate worktrees and build outputs. One operator runs game, GPU and focus tests on a disposable install under the [shared test lock](renderer/HANDOFF.md#verification-and-test-ownership). Release after each launch and cleanup. Keep offline checks outside the lock and builds outside timing runs.
+
+## Phase reviews
+
+N0 through N10 are **phases**. Each phase has four **milestones**, the individual [checklist items](DX12_NATIVE_PROGRESS.md#milestones). After **every phase**, starting with N0, use a freed worker slot for a fresh independent review by **Gemini 4 Neon at Medium** (`gemini-4-neon`, `thought_level=medium`). This applies to N9 and N10 if undertaken. Review the integrated phase once its four milestones have evidence. Individual milestones do not each trigger a Neon review.
+
+1. Give Neon the phase criteria, base and tested revisions, diff, reproducible commands, evidence locations, negative controls and known gaps. Ask it to challenge the claimed coverage and identify missing or contradictory evidence.
+2. Assign blocking findings to the responsible workers. Rebuild and rerun affected checks. Request a fresh Neon Medium recheck of the revised evidence and unresolved objections.
+3. Record the reviewed revision, reviewer and effort, verdict, findings, fixes and residual limits in the phase checkpoint. Keep the phase open if review is unavailable or blockers remain. Close it only after review and verification. Reviews add no extra tracker milestones.
 
 ## N0
 
@@ -80,6 +105,26 @@ Run the repeatable route and a human-controlled session. Verify actual desktop A
 **Decide whether to expand.** Apply the [production criteria](renderer/PHASE_5.md#production-decision). Require two equivalent CPU-limited workloads with at least 5% median whole-frame improvement beyond noise and acceptable tails and latency, or a separately budgeted, demonstrated capacity or feature benefit. Report VRAM, cold starts, warm timings, driver coverage and unsupported cases. Revisit discrete Radeon and older hardware. Retain R4 while evidence or maintenance ownership is missing. Document a go, defer or stop decision separately from any release.
 
 ## Planning ranges
+
+### Parallel AI elapsed time
+
+These are cumulative hours from implementation approval with three worker slots, one coordinator and one shared GPU. They include integration, normal hardware runs, review and rework. The planning midpoint through N8 is **90 hours**. Quota interruptions, waits for unrelated GPU users and scheduling the required human play session are additional. N8 stays open until that session passes.
+
+| Phase | Evidence expected | Elapsed hours |
+| --- | --- | ---: |
+| N0 | Repeatable R4 reference and pass inventory | 2–5 |
+| N1 | Native resource lifetime and validation | 4–9 |
+| N2 | First real opaque geometry with fault controls | 7–14 |
+| N3 | Live camera through Cordon geometry | 10–20 |
+| N4 | Textured world, foliage and sky | 15–30 |
+| N5 | Walkable static preview with reload and resize | 20–40 |
+| N6 | Actors, interaction and HUD | 30–55 |
+| N7 | Lighting, shadows and effects preview | 42–80 |
+| N8 | Native Cordon acceptance and evidence | 60–120 |
+
+Re-estimate after N0, N2 and N5 using measured integration cycles, outstanding material and pass coverage, legacy device dependencies and test throughput. The [research retrospective](renderer/RETROSPECTIVE.md#coordination-cost-and-recovery) documents earlier parallel work and the serial hardware checks. It provides no measured speedup factor. Estimate N9 and N10 separately after delivery.
+
+### Original engineering estimates
 
 | Scope | Provisional effort |
 | --- | ---: |
