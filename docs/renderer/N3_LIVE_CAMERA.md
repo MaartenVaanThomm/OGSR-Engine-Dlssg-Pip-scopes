@@ -160,3 +160,39 @@ py -3.11 -B "$tools/level_projection/level_projection.py" --level-dir $levelDir 
 ```
 
 For negative controls, keep the full logs and use private copies of only the `f250` and `f251` directories, with `--frames 250,251`. Verify the clean subset first. Change one input at a time. The validator rejected an imported present, a missing present, a changed view tag, a corrupted R4 issue digest, a corrupted progressive digest, a missing LOD row and a swap of the first two receipt lines. It also rejected each blind replacement of the three main planes at 250 with the real [N2 omitted-draw or shifted-camera images](N2_GEOMETRY.md#submission-fault-controls). The replacements keep the clean N3 logs and receipts. No new fault flag or injected draw is needed.
+
+## Direct output with import disabled
+
+**Milestone 4 · Release x64 `ad9dcf4b0` · [Path counters, samples and controls](evidence/2026-12-13-n3-direct.json)**
+
+Repeat the live command with `-r5_native -level_live -level_live_no_import` and a new dump directory. Keep the trace and replay flags. Validate with `startup.py --mode live --require-path no-import --log $nativeLog --exit-code 0` after confirming the real process exit. Repeat the ordered and projection checks against the same R4 control. The optional switch makes the loading screens black, so leave it off for ordinary use.
+
+| Run | Direct main outputs | Unwraps | Legacy compositions | Black clears | Retired |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `route12` · live | 2,269 | 28 | 28 | 0 | 2,297 |
+| `blocked12` · all surface import disabled | 2,269 | 0 | 0 | 28 | 2,297 |
+| `clock12` · disabled, ordinary clock | 1,589 | 0 | 0 | 28 | 1,617 |
+
+All 52 sampled files from `blocked12` matched both the R4 control and ordinary live mode. Comparing **different plays** within the disabled run, 1,557,486 output colour pixels changed between 1342 and 1375. Between 1768 and 1769, 128,961 colour pixels and 3,675,827 depth pixels changed. The main colour was read back from the swap-chain buffer before Present. These measurements show the static world moving relative to the camera. They say nothing about dynamic actor rendering or display scan-out.
+
+The ordinary-clock run used the scripted `r4_static.imr` input without fixed simulation, reference seeds or a sample directory. It rendered 649 offscreen scope views. The default R4, compatibility and original native hybrid controls had no live views. Each of those three runs and the ordinary-clock run qualified 256 PiP bench samples. The separate `guard` check on `71fd6d516` passed the disable switch without `-level_live` and retained hybrid behaviour. Every launch used the shared test mutex. The active screen saver and three keyboard accessibility settings agreed before and after each run. Resident overlay DLLs remained present.
+
+The startup checks rejected both reversed import expectations, a deleted path record, a single unwrap, a single legacy composition, a missing direct frame, a missing clear, a present marked as imported, the original misordered shutdown and an R4 control passed as ordinary R4. Only the clean no-import log passed that control set.
+
+### Debug-layer limits
+
+Both full-process runs with `-dxdbg` **failed strict debug validation**. Run the corresponding startup command with `--debug` to reproduce. Both exited zero, retired 2,297 frames, reported zero errors and reproduced all 52 files, camera records and ordered checks. Warnings are still failures.
+
+| D3D12 diagnostic | Ordinary live | Import disabled |
+| --- | ---: | ---: |
+| 695 · non-indexed draw with an empty scissor | 2,269 | 2,269 |
+| 1328 · ignored initial buffer state | 1,560 | 1,611 |
+| 820 · cleared target without an optimized clear value | 19 | 19 |
+| 680 · pipeline expects depth without a bound depth format | 4 | 4 |
+| Total warnings | 3,852 | 3,903 |
+
+All four IDs also occurred on the [N1 hybrid](N1_RESOURCES.md). The earlier vertex-to-hull errors did not recur here. ID 695 names `DrawInstanced`, whereas the live level uses `DrawIndexedInstanced`. The N1 proof triangle sets a 4×4 scissor and verifies its pixels. These observations narrow the investigation, but the queue messages do not prove which translated pass or resource caused each warning. Preserve the unsuppressed logs for service removal and repeat the strict check after each new pass family.
+
+### Handoff to materials
+
+The result is a moving view of a subset of the level. It still uses material IDs for colours. Textures, terrain blending, trees, dynamic visuals, lighting, transparency, HUD and scope composition do not appear in the native image. R4/11On12 still provides services. Keep the existing diagnostic family as a separate regression target when introducing materials. Allow the material path to add families without replacing the exact ID and depth controls. No performance, manual play, complete game or full-process debug qualification follows from N3.
