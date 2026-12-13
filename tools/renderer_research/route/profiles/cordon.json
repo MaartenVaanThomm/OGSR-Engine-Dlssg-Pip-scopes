@@ -1,0 +1,63 @@
+{
+  "_note": "Cordon route of fixtures/cordon.imr: 10 ms fixed simulation, 1901 play rows + 10 flash rows. Phases in order: stationary, PiP, first walk, a separate in-place turn of >= 45 deg after it, then the portal-39 doorway. Limits for route verification only; the turn step and gap values are measured on walk1 (walking head bob stays below 0.04 deg per row, the 90 deg turn peaks at 2 deg per row and the small first turn at 0.29).",
+  "level": "l01_escape",
+  "fixed_dt_s": 0.01,
+  "script_t_tol_ms": 0.01,
+  "min_rows": 1911,
+  "max_rows": 1911,
+  "expected_play_frames": 1901,
+  "max_leading_flash_rows": 10,
+  "max_cam_jump_m": 2.0,
+  "cam_jump_tol_m": 0.0001,
+  "allowed_cut_play_frames": [],
+  "max_dev_frame_gap": 1,
+  "max_dev_time_step_s": 0.011,
+  "dev_time_ms_tol_ms": 1.5,
+  "weather_may_change": false,
+  "view_orthonormal_tol": 0.001,
+  "view_position_tol_m": 0.01,
+  "proj_min_abs_diag": 0.01,
+  "dir_norm_tol": 0.01,
+  "required_markers": [
+    "seg:still",
+    "seg:turn",
+    "seg:walk",
+    "seg:door"
+  ],
+  "markers_ordered": true,
+  "phase_order": [
+    "stationary",
+    "pip",
+    "walk",
+    "turn",
+    "portal"
+  ],
+  "stationary": {
+    "min_frames": 30,
+    "max_cam_drift_m": 0.001,
+    "max_actor_drift_m": 0.001,
+    "max_view_abs_delta": 0.0005
+  },
+  "turn": {
+    "min_yaw_deg": 45,
+    "min_frames": 10,
+    "max_cam_drift_m": 0.02,
+    "min_step_deg": 0.1,
+    "max_gap_frames": 3
+  },
+  "walk": {
+    "min_path_m": 10,
+    "min_frames": 30,
+    "min_step_m": 0.005,
+    "max_step_m": 0.5
+  },
+  "pip": {
+    "min_entries": 1,
+    "min_exits": 1,
+    "min_on_frames": 10,
+    "min_off_frames_before_entry": 5,
+    "min_off_frames_after_exit": 5
+  },
+  "dev_time_step_ms": 10,
+  "expected_weather": "default_swtc_etalon"
+}

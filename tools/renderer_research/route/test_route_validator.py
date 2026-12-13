@@ -4,10 +4,12 @@
 Author: Claude Sonnet 5.5 (AI-generated).
 
 All fixtures are generated in memory and written to a temp directory. No game data, no private
-assets. Run: python -I -m unittest -v test_route_validator   (from this directory)
+assets. The one optional test that reads a real capture (the invalid-sector negative control) is skipped
+unless the file exists. Run: python -I -m unittest -v test_route_validator   (from this directory)
 """
 import copy
 import csv
+import hashlib
 import io
 import json
 import math
@@ -21,6 +23,11 @@ import route_validator as rv
 HERE = Path(__file__).resolve().parent
 PORTAL_PATH = HERE / "portals" / "l01_escape_portal39.json"
 PROFILE_TEMPLATE = HERE / "profile.template.json"
+CORDON_PROFILE = HERE / "profiles" / "cordon.json"
+CORDON_IMR = HERE / "fixtures" / "cordon.imr"
+CORDON_IMR_SHA256 = "ce35bb79d0cd6ded20c2296e851a6e7087d9458b1e94c3067765e6e79e18c296"
+# Real capture made before the camera-sector column existed (actor sector 4294967295 on every row). Not committed.
+NEG_CONTROL = Path(os.environ.get("ROUTE_NEG_CONTROL", "E:/Build/native-N0-20261213/walk1/walk1_20261213_111557.csv.route.csv"))
 DT = 1.0 / 60.0
 PLANE = -135.99
 CAM_H = 1.5  # synthetic eye height above the actor origin; keeps the camera inside the portal y range
@@ -33,7 +40,7 @@ def make_profile(**over):
 
 
 def gen_states(*, stand=40, turn=30, pip_on=20, walk_to_z=-133.0, step=0.05, x=-170.1, y=-19.5,
-               start_z=-140.0, lag=3, level="l01_escape", weather="clear", sector_from=15, sector_to=4,
+               start_z=-140.0, lag=1, level="l01_escape", weather="clear", sector_from=15, sector_to=4,
                yaw_turn=math.pi / 2, pip_exit=True, markers=True, flash=2):
     """Physical route: stand, turn in place, back, PiP in/out standing, walk across the portal."""
     S = []
@@ -81,7 +88,81 @@ def gen_states(*, stand=40, turn=30, pip_on=20, walk_to_z=-133.0, step=0.05, x=-
     return S
 
 
-def build_rows(S, *, level_name="l01_escape"):
+def gen_cordon(*, big_turn_deg=90.0, big_turn="after_walk", lag=1, weather="default_swtc_etalon", pip_yaw_drift_deg=0.002):
+    """Cordon-like route at 10 ms: still, PiP (with a tiny yaw creep), small turn, walk, large turn, walk across portal 39.
+
+    The 0.002 deg/row creep after PiP entry copies the real capture, where the view starts to change by
+    thousandths of a degree before the PiP-on frame, long before any turn.
+    """
+    x0, y, z0 = -182.0, -19.5, -140.0
+    S = []
+
+    def add(**kw):
+        d = dict(pos=(x0, y, z0), yaw=0.0, pip=0, zoomed=0, sector=15, weather=weather, level="l01_escape",
+                 marker="", flash=0)
+        if S:
+            d.update(pos=S[-1]["pos"], yaw=S[-1]["yaw"], pip=S[-1]["pip"], zoomed=S[-1]["zoomed"])
+        d.update(kw)
+        S.append(d)
+
+    def ramp(deg, frames):
+        y0 = S[-1]["yaw"]
+        for i in range(frames):
+            add(yaw=y0 + math.radians(deg) * (i + 1) / frames)
+
+    def turn_big():
+        for _ in range(20):
+            add()
+        ramp(big_turn_deg, 70)
+        for _ in range(20):
+            add()
+
+    for _ in range(10):
+        add(flash=1, marker="flash")
+    for i in range(130):
+        add(marker="seg:still" if i == 0 else "")
+    y0 = S[-1]["yaw"]
+    for i in range(100):
+        add(pip=1, zoomed=1, yaw=y0 + math.radians(pip_yaw_drift_deg) * (i + 1))
+    for _ in range(10):
+        add(pip=0, zoomed=0)
+    add(marker="seg:turn")
+    ramp(9.0, 54)
+    for _ in range(20):
+        add()
+    if big_turn == "before_walk":
+        turn_big()
+    add(marker="seg:walk")
+    n1 = 397
+    for i in range(n1):
+        add(pos=(x0 + 0.03 * (i + 1), y, z0))
+    if big_turn == "after_walk":
+        turn_big()
+    xs = S[-1]["pos"][0]
+    add(marker="seg:door")
+    z, cross = z0, None
+    while z < -133.0:
+        z += 0.05
+        add(pos=(xs, y, z))
+        if cross is None and z >= PLANE:
+            cross = len(S) - 1
+    for _ in range(20):
+        add()
+    for i, s in enumerate(S):
+        if cross is not None and i >= cross + lag:
+            s["sector"] = 4
+    return S
+
+
+def cordon_profile(S, **over):
+    p = json.loads(CORDON_PROFILE.read_text())
+    n = len(S)
+    p.update(min_rows=n, max_rows=n, expected_play_frames=sum(1 for s in S if not s["flash"]))
+    p.update(over)
+    return p
+
+
+def build_rows(S, *, dt=DT, level_name="l01_escape"):
     rows = []
     play = 0
     t = 5.0
@@ -96,8 +177,8 @@ def build_rows(S, *, level_name="l01_escape"):
         view = [r[0], u[0], f[0], 0, r[1], u[1], f[1], 0, r[2], u[2], f[2], 0, tr[0], tr[1], tr[2], 1.0]
         proj = [1.5, 0, 0, 0, 0, 2.0, 0, 0, 0, 0, 1.001, 1.0, 0, 0, -0.1, 0]
         row = {"route_idx": i, "replay_frame": i, "play_frame": -1 if s["flash"] else play, "flash": s["flash"],
-               "marker": s["marker"], "script_t_ms": -1.0 if s["flash"] else play * DT * 1000.0,
-               "dev_frame": dev + i, "dev_time_global_s": t + i * DT, "dev_time_ms": int(round((t + i * DT) * 1000)),
+               "marker": s["marker"], "script_t_ms": -1.0 if s["flash"] else play * dt * 1000.0,
+               "dev_frame": dev + i, "dev_time_global_s": t + i * dt, "dev_time_ms": int(round((t + i * dt) * 1000)),
                "game_h": 12, "game_m": 0, "game_s": i // 60, "level": s["level"], "sector": s["sector"],
                "weather": s["weather"], "env": "env_a", "pip": s["pip"], "pip_cvar": 1, "zoomed": s["zoomed"],
                "pip_fov": 10.0, "zoom_factor": 4.0 if s["zoomed"] else 1.0, "state": 0,
@@ -160,8 +241,8 @@ class Base(unittest.TestCase):
         p.write_bytes(text.encode("utf-8"))
         return p
 
-    def run_states(self, S, prof=None, name="a.csv"):
-        return self.run_rows(build_rows(S), prof, name)
+    def run_states(self, S, prof=None, name="a.csv", dt=DT):
+        return self.run_rows(build_rows(S, dt=dt), prof, name)
 
     def run_rows(self, rows, prof=None, name="a.csv"):
         rep, parsed = rv.validate_run(self.write(name, to_text(rows)), prof or self.prof, self.portal)
@@ -186,7 +267,7 @@ class Positive(Base):
         self.assertTrue(w["stationary"] and w["turn"] and w["walk"])
         self.assertEqual(len(w["pip_entries"]), 1)
         self.assertEqual(len(w["pip_exits"]), 1)
-        self.assertEqual(w["portal"]["sector_lag_frames"], 3)
+        self.assertEqual(w["portal"]["sector_lag_frames"], 1)
         self.assertIn("frame_metrics", rep.info)
 
     def test_shipped_files_load(self):
@@ -194,7 +275,7 @@ class Positive(Base):
         rv.load_profile(PROFILE_TEMPLATE)
 
     def test_sector_lag_within_limit(self):
-        rep, _ = self.run_states(gen_states(lag=8))
+        rep, _ = self.run_states(gen_states(lag=self.portal["sector_lag_frames"]))
         self.assertTrue(rep.ok, rep.errors[:5])
 
     def test_allowed_cut(self):
@@ -434,8 +515,9 @@ class Route(Base):
         self.assertTrue(any("wrong direction" in e["message"] for e in rep.errors), rep.errors[:6])
 
     def test_sector_lag_too_large(self):
-        rep, _ = self.run_states(gen_states(lag=15))
-        self.assertTrue(any("expected 4" in e["message"] for e in rep.errors))
+        for lag in (self.portal["sector_lag_frames"] + 1, 15):
+            rep, _ = self.run_states(gen_states(lag=lag))
+            self.assertTrue(any("expected 4" in e["message"] for e in rep.errors), lag)
 
     def test_sector_early(self):
         S = gen_states(lag=-2)
@@ -444,12 +526,161 @@ class Route(Base):
 
     def test_wrong_from_sector(self):
         rep, _ = self.run_states(gen_states(sector_from=9))
-        self.assertTrue(any("sector before crossing" in e["message"] for e in rep.errors))
+        self.assertTrue(any("expected 15" in e["message"] for e in rep.errors))
 
     def test_phase_order(self):
         prof = make_profile(phase_order=["portal", "stationary"])
         rep, _ = self.run_states(gen_states(), prof)
         self.assertTrue(any("must start before" in e["message"] for e in rep.errors))
+
+
+class Cordon(Base):
+    """The shipped Cordon profile against a synthetic route with the same phase structure and 10 ms steps."""
+
+    def run_cordon(self, S=None, **over):
+        S = S or gen_cordon()
+        prof = cordon_profile(S, **over)
+        return self.run_states(S, prof, dt=0.01), S, prof
+
+    def test_cordon_route_passes(self):
+        (rep, rows), S, prof = self.run_cordon()
+        self.assertTrue(rep.ok, rep.errors[:5])
+        w = rep.info["windows"]
+        self.assertEqual(len(w["turn"]), 1)
+        self.assertGreaterEqual(w["turn"][0]["start_replay_frame"], w["walk"][0]["end_replay_frame"])
+        self.assertEqual(w["portal"]["sector_lag_frames"], 1)
+
+    def test_turn_window_is_the_actual_yaw_change(self):
+        S = gen_cordon()
+        rows = build_rows(S, dt=0.01)
+        prof = cordon_profile(S)
+        wins = rv.find_turn(rows, prof)
+        # exactly the 90 deg ramp: it starts on the last still row and ends on the last row of the ramp
+        first_big = next(i for i in range(1, len(rows)) if abs(rows[i]["view2"] - rows[i - 1]["view2"]) > 0.01
+                         and i > 500)
+        self.assertEqual(len(wins), 1)
+        self.assertEqual(wins[0], (first_big - 1, first_big + 69))
+
+    def test_still_before_pip_not_part_of_a_turn(self):
+        S = gen_cordon()
+        rows = build_rows(S, dt=0.01)
+        pip_on = next(i for i, r in enumerate(rows) if r["pip"])
+        for a, b in rv.find_turn(rows, cordon_profile(S)):
+            self.assertGreater(a, pip_on + 100)
+
+    def test_small_turn_not_counted_as_the_large_turn(self):
+        (rep, _), _, _ = self.run_cordon(gen_cordon(big_turn_deg=40.0))
+        self.assertFails(rep, "phase")
+        self.assertTrue(any("no actual turn" in e["message"] for e in rep.errors))
+
+    def test_turn_before_first_walk_rejected(self):
+        (rep, _), _, _ = self.run_cordon(gen_cordon(big_turn="before_walk"))
+        self.assertFails(rep, "phase")
+        self.assertTrue(any("after the first walk" in e["message"] for e in rep.errors), rep.errors[:4])
+
+    def test_turn_direction_reversal_splits_turns(self):
+        rows = build_rows(gen_states(turn=30, yaw_turn=math.pi / 2), dt=0.01)  # 90 deg out, 90 deg back
+        prof = make_profile()
+        prof["turn"].update(min_yaw_deg=45.0)
+        self.assertEqual(len(rv.find_turn(rows, prof)), 2)
+
+    def test_dev_time_ms_step_must_be_exact(self):
+        S = gen_cordon()
+        rows = build_rows(S, dt=0.01)
+        for r in rows[300:]:
+            r["dev_time_ms"] += 1
+            r["dev_time_global_s"] += 0.001
+        rep, _ = self.run_rows(rows, cordon_profile(S))
+        self.assertFails(rep, "timing")
+        self.assertTrue(any("exact 10" in e["message"] for e in rep.errors))
+
+    def test_raw_delta_consistency(self):
+        S = gen_cordon()
+        rows = build_rows(S, dt=0.01)
+        rows[300]["dev_time_global_s"] += 0.0004  # float step off by 0.4 ms: inside the 1.5 ms limit
+        self.assertTrue(self.run_rows(rows, cordon_profile(S))[0].ok)
+        rows[300]["dev_time_global_s"] += 0.004  # raw ms says 10, seconds say 14.4
+        rep, _ = self.run_rows(rows, cordon_profile(S, dev_time_ms_tol_ms=1.5))
+        self.assertTrue(any("raw dev_time_ms step" in e["message"] for e in rep.errors), rep.errors[:4])
+
+    def test_weather_identity(self):
+        S = gen_cordon(weather="rain")
+        rep, _ = self.run_states(S, cordon_profile(S), dt=0.01)
+        self.assertTrue(any(e["code"] == "weather" and "expected 'default_swtc_etalon'" in e["message"] for e in rep.errors))
+
+    def test_exact_frame_counts(self):
+        S = gen_cordon()
+        rows = build_rows(S, dt=0.01)
+        prof = cordon_profile(S)
+        rep, _ = self.run_rows(rows[:-1], prof)
+        self.assertTrue(any(e["code"] == "rowcount" for e in rep.errors))
+        self.assertTrue(any(e["code"] == "truncated" for e in rep.errors))
+
+    def test_invalid_sector_sentinels_rejected(self):
+        for bad in (-1, 4294967295):
+            S = gen_cordon()
+            for s in S:
+                s["sector"] = bad
+            rep, _ = self.run_states(S, cordon_profile(S), dt=0.01)
+            self.assertFails(rep, "sector")
+            self.assertTrue(any(e["code"] == "portal" for e in rep.errors), bad)
+
+    def test_sector_follows_camera_crossing_not_actor(self):
+        # camera trails the actor by 0.11 m (two rows at 0.05 m/row): it crosses the plane two rows after the chest
+        S = gen_cordon(lag=0)
+        rows = build_rows(S, dt=0.01)
+        for i, r in enumerate(rows):
+            r["cam_z"] -= 0.11
+            r["_line"] = i + 2
+        info = rv.check_portal(rows, self.portal, cordon_profile(S), rv.Report("x"))
+        ia, ic = info["actor_crossing_row"], info["camera_crossing_row"]
+        self.assertEqual(ic - ia, 2)
+        for r in rows:  # sector switches on the actor crossing row: two rows before the camera crossing
+            r["sector"] = 4 if r["replay_frame"] >= ia else 15
+        rep = rv.Report("x")
+        rv.check_portal(rows, self.portal, cordon_profile(S), rep)
+        self.assertTrue(any("camera sector already 4" in e["message"] for e in rep.errors), rep.errors)
+        for r in rows:  # switches on the camera crossing row: passes
+            r["sector"] = 4 if r["replay_frame"] >= ic else 15
+        rep = rv.Report("x")
+        info = rv.check_portal(rows, self.portal, cordon_profile(S), rep)
+        self.assertEqual(rep.errors, [])
+        self.assertEqual(info["sector_lag_frames"], 0)
+
+    def test_real_invalid_sector_capture_still_fails_portal(self):
+        if not NEG_CONTROL.exists():
+            self.skipTest(f"{NEG_CONTROL} not present")
+        rep, _ = rv.validate_run(NEG_CONTROL, json.loads(CORDON_PROFILE.read_text()), self.portal)
+        self.assertFalse(rep.ok)
+        codes = {e["code"] for e in rep.errors}
+        self.assertIn("portal", codes)
+        self.assertIn("sector", codes)
+        self.assertNotIn("phase", codes, "the route itself is valid: only the sector column is")
+
+
+class Fixtures(unittest.TestCase):
+    def test_cordon_imr_frozen(self):
+        data = CORDON_IMR.read_bytes()
+        self.assertEqual(hashlib.sha256(data).hexdigest(), CORDON_IMR_SHA256)
+        lines = data.decode("utf-8").splitlines()
+        self.assertIn("fixed_dt 0.01", lines)
+        prof = rv.load_profile(CORDON_PROFILE)
+        self.assertEqual(prof["fixed_dt_s"], 0.01)
+        markers = [ln.split(" ", 1)[1] for ln in lines if ln.startswith("marker ")]
+        for m in prof["required_markers"]:
+            self.assertIn(m, markers)
+
+    def test_cordon_profile_limits(self):
+        p = rv.load_profile(CORDON_PROFILE)
+        self.assertEqual(p["phase_order"], ["stationary", "pip", "walk", "turn", "portal"])
+        self.assertEqual(p["turn"]["min_yaw_deg"], 45)
+        self.assertEqual((p["min_rows"], p["max_rows"], p["expected_play_frames"]), (1911, 1911, 1901))
+        self.assertEqual((p["dev_time_step_ms"], p["expected_weather"]), (10, "default_swtc_etalon"))
+
+    def test_portal_provenance(self):
+        note = json.loads(PORTAL_PATH.read_text())["_note"]
+        self.assertIn("chunk 4", note)
+        self.assertNotIn("Owner-supplied", note)
 
 
 class Config(unittest.TestCase):
@@ -608,6 +839,31 @@ class Pair(Base):
             r["dev_time_global_s"] += 0.01
         rep = self.pair(b, a, tol(dev_time_global_s=1.0))
         self.assertTrue(any(e["code"] == "pair_dev_time_step_s" for e in rep.errors))
+
+    def test_absolute_clock_offset_reported_not_judged(self):
+        a = self.good_rows()
+        b = copy.deepcopy(a)
+        for r in b:  # run B loaded 3.7 s longer: its device clock and frame counter start later
+            r["dev_time_global_s"] += 3.7
+            r["dev_time_ms"] += 3700
+            r["dev_frame"] += 222
+        rep = self.pair(b, a)
+        self.assertTrue(rep.ok, rep.errors[:5])
+        off = rep.info["metrics"]["dev_clock_offset"]
+        self.assertAlmostEqual(off["dev_time_global_s_first"], 3.7, places=6)
+        self.assertEqual(off["dev_time_ms_first"], 3700)
+        self.assertEqual((off["dev_frame_first"], off["dev_frame_min"], off["dev_frame_max"]), (222, 222, 222))
+        self.assertLess(rep.info["metrics"]["dev_time_global_s"]["max"], 1e-9)
+
+    def test_relative_clock_error_judged(self):
+        a = self.good_rows()
+        b = copy.deepcopy(a)
+        for i, r in enumerate(b):
+            r["dev_time_global_s"] += 3.7 + 0.0001 * i  # offset plus a slowly growing clock error
+            r["dev_time_ms"] = int(round(r["dev_time_global_s"] * 1000))
+        rep = self.pair(b, a, tol(dev_time_global_s=0.005, dev_time_step_s=1.0))
+        self.assertTrue(any(e["code"] == "pair_dev_time_global_s" for e in rep.errors), rep.errors)
+        self.assertGreater(rep.info["metrics"]["dev_clock_offset"]["dev_time_global_s_max"], 3.7)
 
     def test_ray_hit_vs_miss(self):
         a = self.good_rows()
