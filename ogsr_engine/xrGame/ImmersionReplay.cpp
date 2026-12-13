@@ -7,6 +7,7 @@
 #include "Actor.h"
 #include "Inventory.h"
 #include "Level.h"
+#include "torch.h"
 #include "PHWorld.h"
 #include "Weapon.h"
 #include "xr_level_controller.h"
@@ -43,6 +44,9 @@ extern void Sound_SetReferenceSoundTime(bool active, u32 valueMs);
 
 namespace ImmersionReplay
 {
+// -level_hands + reference gate for the torch observation rows, defined below; Torch.cpp declares it too.
+bool LevelHandsActive();
+
 // Tracks whether the fixed sound clock was ever published: deactivation must only fire after an
 // activation, otherwise the offset would be computed from an empty mirror and shift the wall
 // timeline of plain-sim and default runs.
@@ -214,6 +218,78 @@ const immersion_sim::Launch& LaunchFlags()
         return result;
     }();
     return launch;
+}
+
+// Opt-in torch observation rows (launch flag -level_hands, exact and case-sensitive like the engine
+// flags), only on top of reference replay. Parsed once from the command line like LaunchFlags.
+bool LevelHandsRequested()
+{
+    static const bool requested = [] {
+        int count{};
+        bool found = false;
+        if (auto argv = CommandLineToArgvW(GetCommandLineW(), &count))
+        {
+            for (int i = 1; i < count; ++i)
+                if (std::wstring_view{argv[i]} == L"-level_hands")
+                    found = true;
+            LocalFree(argv);
+        }
+        return found;
+    }();
+    return requested;
+}
+
+// The torch the actor owns in its torch slot, by slot and owner, never by name or test actor.
+CTorch* ActorTorch(CActor* actor)
+{
+    return actor ? smart_cast<CTorch*>(actor->inventory().ItemFromSlot(TORCH_SLOT)) : nullptr;
+}
+
+std::string LevelNum(unsigned value) { return std::to_string(value); }
+std::string LevelBool(bool value) { return std::to_string(value ? 1u : 0u); }
+
+// LEVELTORCH error <dev> <play> <actorID> absent: an absent or invalid torch is never silently skipped.
+void LogTorchError(unsigned dev, int play, u16 actorID)
+{
+    Log("LEVELTORCH error " + LevelNum(dev) + ' ' + LevelNum(static_cast<unsigned>(play)) + ' ' +
+        LevelNum(actorID) + " absent");
+}
+
+// LEVELACTION <dev> <play> <down|up> <actorID> <torchID> <onBefore>, called from SetAction only on an
+// actual delivered press/release (duplicates and no-op releases were already filtered out there).
+void LogTorchAction(const Replay& run, bool down)
+{
+    if (!LevelHandsActive())
+        return;
+    const unsigned dev = Device.dwFrame;
+    const unsigned play = static_cast<unsigned>(run.playIndex);
+    const unsigned actorID = run.actor->ID();
+    auto* torch = ActorTorch(run.actor);
+    if (!torch)
+    {
+        LogTorchError(dev, run.playIndex, actorID);
+        return;
+    }
+    Log("LEVELACTION " + LevelNum(dev) + ' ' + LevelNum(play) + ' ' + (down ? "down" : "up") + ' ' +
+        LevelNum(actorID) + ' ' + LevelNum(torch->ID()) + ' ' + LevelBool(torch->torch_active()));
+}
+
+// LEVELTORCH <dev> <play> <actorID> <torchID> <on>, one row per route sample after live input.
+void LogTorchSample(const Replay& run)
+{
+    if (!LevelHandsActive())
+        return;
+    const unsigned dev = Device.dwFrame;
+    const unsigned play = static_cast<unsigned>(run.playIndex);
+    const unsigned actorID = run.actor->ID();
+    auto* torch = ActorTorch(run.actor);
+    if (!torch)
+    {
+        LogTorchError(dev, run.playIndex, actorID);
+        return;
+    }
+    Log("LEVELTORCH " + LevelNum(dev) + ' ' + LevelNum(play) + ' ' + LevelNum(actorID) + ' ' +
+        LevelNum(torch->ID()) + ' ' + LevelBool(torch->torch_active()));
 }
 
 void WriteDeviceClock(const immersion_sim::Sample& global, const immersion_sim::Sample& continual, float fTimeDelta)
@@ -580,6 +656,8 @@ void SetAction(Replay& run, const Command& command, EGameActions id)
     {
         if (found != run.held.end())
         {
+            if (id == kTORCH)
+                LogTorchAction(run, false);
             Release(*run.actor, *found);
             run.held.erase(found);
         }
@@ -588,6 +666,9 @@ void SetAction(Replay& run, const Command& command, EGameActions id)
 
     if (found != run.held.end())
         return;
+
+    if (id == kTORCH)
+        LogTorchAction(run, true);
 
     const bool sprint = _stricmp(command.text.c_str(), "sprint") == 0;
     const bool wasSprinting = (run.actor->get_state_wishful() & mcSprint) != 0;
@@ -743,6 +824,10 @@ void WriteRouteSample(Replay& run, const Frame& frame, bool pip, bool zoomed, fl
         for (int i = 0; i < 16; ++i)
             out << ',' << (&m->_11)[i];
     out << '\n';
+
+    // After-dispatch sampling: the row reflects the live input of this frame, flash frames excluded.
+    if (!flash)
+        LogTorchSample(run);
 }
 
 class CCC_Replay final : public IConsole_Command
@@ -828,6 +913,9 @@ void ArmFromCommandLine()
 } // namespace
 
 bool ReferenceActive() { return LaunchFlags().referenceReady() && !g_reference_refused.load(std::memory_order_relaxed); }
+
+// Exact -level_hands plus reference replay only; no rows in any older mode.
+bool LevelHandsActive() { return LevelHandsRequested() && ReferenceActive(); }
 
 CRandom& CameraRandom()
 {

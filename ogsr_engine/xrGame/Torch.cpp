@@ -18,6 +18,14 @@
 #include "actorEffector.h"
 #include "CustomOutfit.h"
 #include "HUDTarget.h"
+#include "ImmersionReplay.h"
+
+#include <string>
+
+namespace ImmersionReplay {
+// Defined in ImmersionReplay.cpp: true only for the exact -level_hands launch flag on reference replay.
+bool LevelHandsActive();
+}
 
 static const float TIME_2_HIDE = 5.f;
 static const float TORCH_INERTION_CLAMP = PI_DIV_6;
@@ -203,6 +211,10 @@ void CTorch::Switch()
 
 void CTorch::Switch(bool light_on)
 {
+    // Observed only under exact -level_hands + reference during actual playback, actor-owned torch only.
+    const bool observe = ImmersionReplay::LevelHandsActive() && ImmersionReplay::Recording();
+    const bool onBefore = m_switched_on;
+
     if (auto pActor = smart_cast<CActor*>(H_Parent()); pActor && pActor->g_Alive())
     {
         if (light_on && !m_switched_on)
@@ -230,6 +242,18 @@ void CTorch::Switch(bool light_on)
         pVisual->LL_SetBoneVisible(bi, light_on, TRUE);
         pVisual->CalculateBones(TRUE);
     }
+
+    // LEVELSWITCH <dev> <actorID> <torchID> <onBefore> <onAfter> <spotActive> <omniActive>,
+    // only after a real state change; no-op Switch calls (unload, NPCs) stay silent.
+    if (observe && onBefore != m_switched_on)
+        if (auto* pActor = smart_cast<CActor*>(H_Parent()))
+            Log("LEVELSWITCH " + std::to_string(Device.dwFrame) + ' ' +
+                std::to_string(static_cast<unsigned>(pActor->ID())) + ' ' +
+                std::to_string(static_cast<unsigned>(ID())) + ' ' +
+                std::to_string(onBefore ? 1u : 0u) + ' ' +
+                std::to_string(m_switched_on ? 1u : 0u) + ' ' +
+                std::to_string(light_render->get_active() ? 1u : 0u) + ' ' +
+                std::to_string(light_omni->get_active() ? 1u : 0u));
 }
 
 bool CTorch::torch_active() const { return (m_switched_on); }
