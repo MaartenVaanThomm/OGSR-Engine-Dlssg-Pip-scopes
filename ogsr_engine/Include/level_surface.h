@@ -11,7 +11,11 @@
 // resolve() validates one draw against the shared catalogs before any adapter
 // may surface-render it: material index, complete texture ids, visual identity
 // and the portable 32-byte vertex layout (Float3 position at byte 0,
-// Color4x8 normal/tangent/binormal at 12/16/20, Short2 TEXCOORD0 at 24 or 28).
+// Color4x8 normal/tangent/binormal at 12/16/20, Short2 TEXCOORD0 at 24 or 28;
+// static-tree visuals of type 7/11 resolve only in foliage mode with the
+// tree layout Short4 TEXCOORD0 at 24, reported as uvOffset 24). The catalog
+// foliage flag marks the N4 M3 foliage mode and is stored by the R4 texture
+// loader; it clears with the whole catalog on level unload.
 // Self-contained (standard headers + level_catalog.h / level_texture.h /
 // level_view.h only). No D3D/DXGI/DirectXTex/engine types appear here; actual
 // hardware input layout requirements stay in the renderer adapters. The
@@ -39,9 +43,16 @@ struct Binding {
     float alphaRef = 0.0f;
 };
 
+// Original fmesh.h static-tree visual types (N4 M3; mirror the constants in
+// level_foliage.h). A tree draw resolves only in foliage mode and only with
+// the tree layout: position and basis unchanged, Short4 TEXCOORD0 at 24.
+constexpr uint32_t kTreeTypeST = 7u;  // MT_TREE_ST
+constexpr uint32_t kTreeTypePM = 11u; // MT_TREE_PM
+
 struct Catalog {
     bool ready = false;
     std::vector<Binding> materials;
+    bool foliage = false; // N4 M3: tree draws (visual types 7/11) resolve with the foliage rules
 };
 
 inline Catalog& instance() {
@@ -90,6 +101,12 @@ inline bool resolve(const level_view::Draw& draw, const Binding*& out, uint32_t&
         draw.stride != 32u)
         return false;
 
+    // Tree draws (visual types 7/11) resolve only in foliage mode and demand
+    // the fixed tree vertex layout; every other draw keeps the static rules.
+    const bool treeDraw = entry->type == kTreeTypeST || entry->type == kTreeTypePM;
+    if (treeDraw && !cat.foliage)
+        return false;
+
     bool havePosition = false, haveNormal = false, haveTangent = false, haveBinormal = false,
          haveTexCoord = false;
     uint32_t texCoordOffset = 0;
@@ -105,8 +122,9 @@ inline bool resolve(const level_view::Draw& draw, const Binding*& out, uint32_t&
             haveTangent = true;
         else if (e.type == level_geometry::Color4x8 && e.usage == level_geometry::Binormal && e.offset == 20)
             haveBinormal = true;
-        else if (e.type == level_geometry::Short2 && e.usage == level_geometry::TexCoord &&
-                 (e.offset == 24u || e.offset == 28u)) {
+        else if (e.usage == level_geometry::TexCoord &&
+                 ((treeDraw && e.type == level_geometry::Short4 && e.offset == 24u) ||
+                  (!treeDraw && e.type == level_geometry::Short2 && (e.offset == 24u || e.offset == 28u)))) {
             if (haveTexCoord)
                 return false; // duplicate eligible TEXCOORD0: ambiguous input layout
             haveTexCoord = true;

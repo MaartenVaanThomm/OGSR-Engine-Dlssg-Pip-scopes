@@ -25,6 +25,17 @@
 // marker per shader id in order; on level unload all surface catalog state is
 // cleared. Any surface error stops the load with LEVELTEX error, never a
 // silent fallback to the texture-only or N3 modes.
+// N4 M3 adds the static-tree foliage mode, gated by the exact case-sensitive
+// argv -level_foliage on top of an enabled surface pairing; foliage requested
+// without that pairing is an invalid mode and stops the load with a LEVELTEX
+// error instead of falling back. The flag is stored in
+// level_surface::instance().foliage (cleared naturally on unload with the
+// whole catalog) and only changes the material mapping: the tree shader
+// families flora\trunk_wave and def_shaders\def_objects_lod bind as Base
+// (alpha_blend=false) in foliage mode, while flora\leaf_wave keeps its
+// Cutout binding with the same alpha-ref rules as before. Tree draws resolve
+// through level_surface::resolve with the 32-byte tree layout (Short4
+// TEXCOORD0 at 24); adapters distinguish them via the view tree batches.
 // Author: GLM-5.3-flash (T3 Code)
 
 #include <cstdint>
@@ -58,6 +69,7 @@ struct State {
     bool enabled = false;   // exact -level_materials mode pairing seen
     bool native = false;    // -r5_native -level_live variant
     bool surface = false;   // exact -level_surface seen; M2 needs it on top of enabled
+    bool foliage = false;   // exact -level_foliage seen; M3 needs it on top of an enabled surface pairing
 };
 
 inline State& state() {
@@ -71,6 +83,11 @@ inline bool surfaceActive() {
     return s.enabled && s.surface;
 }
 
+// M3 foliage mode: -level_foliage plus an enabled surface pairing.
+inline bool foliageActive() {
+    return surfaceActive() && state().foliage;
+}
+
 inline void initOnce() {
     State& s = state();
     if (s.parsed)
@@ -81,7 +98,8 @@ inline void initOnce() {
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (!argv)
         return;
-    bool materials = false, live = false, control = false, catalog = false, surface = false;
+    bool materials = false, live = false, control = false, catalog = false, surface = false,
+        foliage = false;
     for (int i = 1; i < argc; ++i) {
         if (std::wcscmp(argv[i], L"-level_materials") == 0)
             materials = true;
@@ -93,6 +111,8 @@ inline void initOnce() {
             catalog = true;
         else if (std::wcscmp(argv[i], L"-level_surface") == 0)
             surface = true;
+        else if (std::wcscmp(argv[i], L"-level_foliage") == 0)
+            foliage = true;
     }
     LocalFree(argv);
 
@@ -105,6 +125,7 @@ inline void initOnce() {
         s.enabled = true;
     }
     s.surface = surface;
+    s.foliage = foliage;
 }
 
 // ASCII case fold; backslashes stay. The FS search appends ".dds", so a
@@ -162,7 +183,10 @@ inline std::string baseTextureOriginal(const std::string& full) {
 // is the textures description scale of the base exactly as CTexture::Preload
 // reads it. Cutout families (def_shaders\def_aref_noblend, flora\leaf_wave):
 // alphaRef from the section's alpha_ref over 255, or the documented 0.5
-// fallback of this reduced profile when the section defines none. All other
+// fallback of this reduced profile when the section defines none. In the M3
+// foliage mode the tree families flora\trunk_wave and
+// def_shaders\def_objects_lod additionally bind as Base (alpha_blend=false),
+// and the catalog foliage flag is stored with the bindings. All other
 // families render Diagnostic; plain base shaders only carry the base image.
 // Extra image names are appended after the original inventory names, deduped
 // first use by shader id then slot, so the LEVELTEX loop below decodes and
@@ -172,6 +196,7 @@ inline bool buildSurfaceBindings(const std::vector<std::string>& shaders) {
     level_surface::Catalog& surf = level_surface::instance();
     surf.ready = false;
     surf.materials.clear();
+    surf.foliage = foliageActive();
 
     string_path path{};
     if (!FS.exist(path, fsgame::game_data, "shaders.ltx")) {
@@ -221,6 +246,11 @@ inline bool buildSurfaceBindings(const std::vector<std::string>& shaders) {
             binding.kind = level_surface::Kind::Base;
         else if (family.rfind("levels\\l01_escape_", 0) == 0)
             binding.kind = level_surface::Kind::Terrain;
+        else if (foliageActive() &&
+            (family == "flora\\trunk_wave" || family == "def_shaders\\def_objects_lod"))
+            // M3 foliage only: opaque tree trunk / LOD-object shaders surface
+            // as Base; outside foliage they stay Diagnostic.
+            binding.kind = level_surface::Kind::Base;
         else if (family == "def_shaders\\def_aref_noblend" || family == "flora\\leaf_wave")
             binding.kind = level_surface::Kind::Cutout;
 
@@ -339,6 +369,12 @@ inline level_texture::Format mapFormat(DXGI_FORMAT format) {
 inline void load() {
     initOnce();
     State& s = state();
+    // M3 foliage is valid only on top of an enabled surface pairing; a bare
+    // -level_foliage is an invalid mode and must fail loudly, never fall back.
+    if (s.foliage && !surfaceActive()) {
+        Msg("LEVELTEX error foliage_without_surface_pairing");
+        return;
+    }
     if (!s.enabled)
         return;
 

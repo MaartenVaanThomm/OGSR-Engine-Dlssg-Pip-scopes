@@ -13,7 +13,13 @@
 namespace level_view {
 
 struct Draw { uint32_t ordinal, visual, material, vb, ib, stride, baseVertex, vertexCount, firstIndex, indexCount; };
-struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; };
+// N4 M3 foliage: one batch per nonempty static-tree draw, appended right after
+// the draw it names. data holds the first 16 FloraVertData floats in order, no
+// padding; lod is -1 for a ST tree or the selected PM slide-window index;
+// ordinal is the dense per-view draw ordinal of the tree draw (view.draws).
+struct TreeInstance { float data[16]; };
+struct TreeBatch { uint32_t ordinal; int32_t lod; std::vector<TreeInstance> instances; };
+struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; };
 
 constexpr uint32_t kMaxRenderWidth = 16384u;
 constexpr uint32_t kMaxRenderHeight = 16384u;
