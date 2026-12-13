@@ -11,6 +11,7 @@
 
 #include <cwchar>
 #include <cstring>
+#include <mutex>
 #include <shellapi.h>
 
 #include "CustomHUD.h"
@@ -251,29 +252,42 @@ void CObjectList::ProcessDestroyQueue()
 }
 
 namespace {
-// N6 M1 G: main-thread per-ID generation for exact -level_rigid runs.
+// N6 M1 G: per-ID generation for exact -level_rigid runs; N6 M2 G adds the
+// exact -level_skin registration audit (LEVELACTOR) on top of the same table.
 // File-local state only: no header or CObject layout changes. Generations are
 // scoped to each level (cleared on Load), incremented once per new live
 // registration, and revoked on unregister. Counter exhaustion sticks at 0.
+//
+// Delayed trader/monster spawns with children run off the main thread
+// (Level_network_spawn.cpp via ProcessGameSpawns on the seqParallel worker,
+// see Level.cpp/Device seqParallel drain), so every table access is guarded by
+// a scoped mutex once -level_rigid parsed on: lookup, register, unregister
+// and clear alike. Config parsing is once-only and thread-safe. No logging
+// and no engine calls happen while the lock is held; the gameplay registration
+// itself (map_NETID) is untouched and no work moves across threads.
+std::once_flag rigidGateFlag;
 bool rigidGateParsed = false;
 bool rigidGateOn = false;
+bool skinGateOn = false;
+std::mutex lifetimeMutex;
 
 void rigidEnsureGate()
 {
-    if (rigidGateParsed || !Device.OnMainThread())
-        return;
-    rigidGateParsed = true;
-    int argc = 0;
-    if (auto* argv = CommandLineToArgvW(GetCommandLineW(), &argc))
-    {
-        for (int i = 1; i < argc; ++i)
-            if (std::wcscmp(argv[i], L"-level_rigid") == 0)
+    std::call_once(rigidGateFlag, [] {
+        rigidGateParsed = true;
+        int argc = 0;
+        if (auto* argv = CommandLineToArgvW(GetCommandLineW(), &argc))
+        {
+            for (int i = 1; i < argc; ++i)
             {
-                rigidGateOn = true;
-                break;
+                if (std::wcscmp(argv[i], L"-level_rigid") == 0)
+                    rigidGateOn = true;
+                else if (std::wcscmp(argv[i], L"-level_skin") == 0)
+                    skinGateOn = true;
             }
-        LocalFree(argv);
-    }
+            LocalFree(argv);
+        }
+    });
 }
 
 constexpr u16 rigidMaxID = 0xffff;
@@ -297,7 +311,10 @@ unsigned int levelObjectLifetime(const CObject* object)
     if (!rigidGateOn)
         return 0;
     const u16 id = object->ID();
-    if (id >= rigidMaxID || rigidOwner[id] != object)
+    if (id >= rigidMaxID)
+        return 0;
+    std::lock_guard<std::mutex> lock(lifetimeMutex);
+    if (rigidOwner[id] != object)
         return 0;
     return rigidGeneration[id];
 }
@@ -307,9 +324,12 @@ void CObjectList::net_Register(CObject* O)
     R_ASSERT(O && O->ID() < 0xffff);
 
     rigidEnsureGate();
-    if (rigidGateOn && Device.OnMainThread())
+    const u16 id = O->ID();
+    bool logAdd = false;
+    u32 addLifetime = 0;
+    if (rigidGateOn)
     {
-        const u16 id = O->ID();
+        std::lock_guard<std::mutex> lock(lifetimeMutex);
         if (rigidOwner[id] != O && !rigidExhausted[id])
         {
             rigidOwner[id] = O;
@@ -320,20 +340,48 @@ void CObjectList::net_Register(CObject* O)
                 rigidGeneration[id] = 0;
             }
             else
+            {
                 rigidGeneration[id] = next;
+                if (skinGateOn)
+                {
+                    addLifetime = next;
+                    logAdd = true;
+                }
+            }
         }
     }
 
-    map_NETID[O->ID()] = O;
+    map_NETID[id] = O;
+
+    if (logAdd)
+        Msg("LEVELACTOR %u add %u %u", Device.dwFrame, static_cast<unsigned>(id), addLifetime);
 }
 
 void CObjectList::net_Unregister(CObject* O)
 {
-    if (O->ID() < 0xffff) // demo_spectator can have 0xffff
+    const u16 id = O->ID();
+    if (id < 0xffff) // demo_spectator can have 0xffff
     {
-        if (rigidOwner[O->ID()] == O)
-            rigidOwner[O->ID()] = nullptr;
-        map_NETID[O->ID()] = nullptr;
+        bool logRemove = false;
+        u32 removeLifetime = 0;
+        if (rigidGateOn)
+        {
+            std::lock_guard<std::mutex> lock(lifetimeMutex);
+            if (rigidOwner[id] == O)
+            {
+                removeLifetime = rigidGeneration[id];
+                rigidOwner[id] = nullptr;
+                // Only a matching owner logs, and never a zero lifetime:
+                // exhaustion sticks at 0 and an unregistered id has none.
+                if (skinGateOn && removeLifetime != 0)
+                    logRemove = true;
+            }
+        }
+        else if (rigidOwner[id] == O)
+            rigidOwner[id] = nullptr;
+        map_NETID[id] = nullptr;
+        if (logRemove)
+            Msg("LEVELACTOR %u remove %u %u", Device.dwFrame, static_cast<unsigned>(id), removeLifetime);
     }
 }
 
@@ -439,9 +487,17 @@ void CObjectList::o_crow(CObject* O)
 void CObjectList::Load()
 {
     R_ASSERT(objects_active.empty() && destroy_queue.empty() && objects_sleeping.empty());
-    rigidEnsureGate(); // main-thread parse, so the per-level clear below is meaningful from the first level
+    rigidEnsureGate(); // once-only parse, so the per-level clear below is meaningful from the first level
     if (rigidGateParsed) // generations are scoped to each level; untouched when never parsed
-        rigidClear();
+    {
+        if (rigidGateOn)
+        {
+            std::lock_guard<std::mutex> lock(lifetimeMutex);
+            rigidClear();
+        }
+        else
+            rigidClear();
+    }
 }
 
 void CObjectList::Unload()
