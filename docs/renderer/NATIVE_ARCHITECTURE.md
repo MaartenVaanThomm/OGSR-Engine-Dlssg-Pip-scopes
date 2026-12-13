@@ -8,14 +8,15 @@ This is the engineering map for the Cordon implementation. Use the checkpoint fo
 
 ## Colour management and display ownership
 
-[Decision 0021](decisions/0021-hdr-readiness.md) audits the N5 baseline and records the conventions agreed with the Vulkan coordinator. SDR is the shipping default and visual-parity reference. HDR output is deferred to [HDR-1](../DX12_NATIVE_PLAN.md#hdr-1). The decision adds no runtime types, passes, allocations or acceptance checks.
+[Decision 0021](decisions/0021-hdr-readiness.md) audits the N5 baseline and records the conventions agreed with the Vulkan coordinator. SDR is the shipping default and visual-parity reference. After parity and separate authorization, [HDR-1](../DX12_NATIVE_PLAN.md#hdr-1) builds experimental output and [HDR-2](../DX12_NATIVE_PLAN.md#hdr-2) qualifies it. The decision adds no current runtime types, passes, allocations or acceptance checks.
 
 | When | Decision to preserve as the relevant code is written | Deferred work |
 | --- | --- | --- |
 | N6 · Actors and UI | Keep material colour separate from data channels. Keep HUD draw order, alpha convention, masks, text and reticles identifiable, with a pre-UI composition point. Keep animated object history separate from image history. | UI brightness controls, separate overlays where needed, calibration menus |
 | N7 · Lighting and effects | Label texture interpretation and pass inputs. Use linear Rec.709 primaries with D65 white for the shared scene convention. Preserve highlights in appropriate FP16 lighting and effect targets. Keep the reduced preview clamps local to that shader. Avoid tying scene format to the swap chain. | HDR artistic tuning, new grading assets and wide-gamut asset conversion |
 | N8 · Composition and temporal state | Record exposure and validity per main and PiP history. Identify the tone-mapping point for each lens input. Keep exposure, grading, display mapping and encoding distinguishable even if fused. Allow output format to participate in PSO and view selection where these are created. | Alternate output chains, platform detection, HDR capture and SDK qualification |
-| HDR-1 · After parity | Share colour equations, units and test vectors. Backends own capabilities, signalling, compatible image formats and recovery. | Schedule and measure separately after parity approval |
+| HDR-1 · After parity | Share colour equations, units and test vectors. Backends own capabilities, signalling, compatible image formats and recovery. | Opt-in display tests, calibration and independent review |
+| HDR-2 · After HDR-1 review | Qualify temporal effects, vendor features, monitor transitions, SDR recovery and real display behaviour per backend. | Performance and memory measurements and independent release review |
 
 This guidance applies to new work as it reaches each boundary. No retrofit of the current RGBA8 diagnostic path or change to the pinned R4 baseline is required.
 
