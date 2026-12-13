@@ -1645,10 +1645,10 @@ class LevelLiveTests(unittest.TestCase):
         class FakeRun:
             errors: list[str] = []
 
-        def parse(data):
+        def parse(data, total=5):
             run = FakeRun()
             run.errors = []
-            return level_live.parse_trees_binary(data, "t", run), run.errors
+            return level_live.parse_trees_binary(data, total, "t", run), run.errors
 
         batches, errs = parse(good_bytes)
         self.assertIsNotNone(batches)
@@ -1673,19 +1673,61 @@ class LevelLiveTests(unittest.TestCase):
         bad[3] = 0x7FC00000
         _, errs = parse(struct.pack(f"<{len(bad)}I", *bad))
         self.assertTrue(any("trees_nonfinite_payload" in e for e in errs))
-        # Ordinals not strictly increasing / out of range.
+        # Ordinals not strictly increasing / out of range of the whole issued.
         bad = list(struct.unpack(f"<{len(good_bytes)//4}I", good_bytes))
         bad[19] = 0  # second batch ordinal repeats 0
         _, errs = parse(struct.pack(f"<{len(bad)}I", *bad))
         self.assertTrue(any("trees_ordinal" in e for e in errs))
         bad = list(struct.unpack(f"<{len(good_bytes)//4}I", good_bytes))
-        bad[19] = 5  # in range value but >= batch count 2... still out of range
+        bad[19] = 5  # >= whole selected draw count 5, out of range
         _, errs = parse(struct.pack(f"<{len(bad)}I", *bad))
         self.assertTrue(any("trees_ordinal" in e for e in errs))
         # Empty file is a valid zero-batch receipt.
         batches, errs = parse(b"")
         self.assertEqual(batches, [])
         self.assertEqual(errs, [])
+
+    def test_parse_trees_binary_ordinal_indexes_whole_issued(self):
+        """Tree ordinals index the ENTIRE matching .issued (all selected draws,
+        trees interleaved with non-trees), not the tree-only batch list:
+        ordinals 1 and 4 among 5 interleaved calls are valid and must stay
+        strictly increasing, unique and < the whole draw count."""
+
+        class FakeRun:
+            errors: list[str] = []
+
+        def parse(data, total):
+            run = FakeRun()
+            run.errors = []
+            return level_live.parse_trees_binary(data, total, "t", run), run.errors
+
+        def batch(ordinal, lod):
+            inst = [float(ordinal + j) * 0.25 for j in range(16)]
+            return [ordinal, lod, 1] + [
+                struct.unpack("<I", struct.pack("<f", v))[0] for v in inst
+            ]
+
+        # Ordinals 1 and 4 among 5 interleaved draws: valid, not dense.
+        data = self.trees_bytes([batch(1, 0xFFFFFFFF), batch(4, 1)])
+        batches, errs = parse(data, 5)
+        self.assertIsNotNone(batches)
+        self.assertEqual(errs, [])
+        self.assertEqual([b[0] for b in batches], [1, 4])
+        # Same bytes are fine with a larger issued, rejected with a smaller one.
+        batches, errs = parse(data, 6)
+        self.assertIsNotNone(batches)
+        self.assertEqual(errs, [])
+        _, errs = parse(data, 4)  # ordinal 4 >= whole draw count 4
+        self.assertTrue(any("trees_ordinal" in e for e in errs))
+        # Out of range: ordinal == whole draw count.
+        _, errs = parse(self.trees_bytes([batch(5, 0)]), 5)
+        self.assertTrue(any("trees_ordinal" in e for e in errs))
+        # Repeated ordinal.
+        _, errs = parse(self.trees_bytes([batch(1, 0), batch(1, 1)]), 5)
+        self.assertTrue(any("trees_ordinal" in e for e in errs))
+        # Unsorted (4 then 1).
+        _, errs = parse(self.trees_bytes([batch(4, 0), batch(1, 1)]), 5)
+        self.assertTrue(any("trees_ordinal" in e for e in errs))
 
     def test_foliage_malformed_trees_file_fails_cli(self):
         with tempfile.TemporaryDirectory() as td:
@@ -1697,6 +1739,29 @@ class LevelLiveTests(unittest.TestCase):
             rc, report = self.run_foliage(root, log, dump, olog, odump)
             self.assertEqual(rc, 1)
             self.assertTrue(any("trees_truncated" in e for e in report["errors"]))
+
+    def test_foliage_tree_batches_exceed_selected_unsampled_fails(self):
+        """Play 0 (dev 100) is logged but not sampled, so no .trees receipt
+        exists for it; its LEVELTREE batches must still not exceed the view's
+        selected draws (2 at play 0). Bump the row in both logs and the
+        control LEVELTREEISSUE consistently so only this gate fires."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_foliage_pair(root)
+            for path, tag in ((log, "LEVELTREE"), (olog, "LEVELTREE"),
+                              (olog, "LEVELTREEISSUE")):
+                lines = path.read_text(encoding="utf-8").splitlines()
+                for i, l in enumerate(lines):
+                    parts = l.split()
+                    if (parts[:1] == [tag] and parts[1] == "100"
+                            and parts[2] == "main"):
+                        parts[3] = "3"  # > 2 selected draws
+                        lines[i] = " ".join(parts)
+                path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            rc, report = self.run_foliage(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("leveltree_batches_exceed_selected" in e
+                                for e in report["errors"]))
 
 
 if __name__ == "__main__":
