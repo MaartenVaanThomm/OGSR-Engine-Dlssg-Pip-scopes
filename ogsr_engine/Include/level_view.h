@@ -11,6 +11,9 @@
 // N6 M1 adds the per-view rigid stream: level_rigid::Stream rigid{} appended
 // at the end of View, filled by the producer and validated/hashed by
 // level_rigid.h, so again every earlier mode keeps its exact previous bytes.
+// N6 M2 adds the per-view skin stream: level_skin::Stream skin{} appended
+// at the end of View, filled by the producer and validated/hashed by
+// level_skin.h, so again every earlier mode keeps its exact previous bytes.
 
 #include <cmath>
 #include <cstdint>
@@ -19,6 +22,7 @@
 
 #include "level_catalog.h"
 #include "level_rigid.h"
+#include "level_skin.h"
 
 namespace level_view {
 
@@ -36,7 +40,7 @@ struct TreeBatch { uint32_t ordinal; int32_t lod; std::vector<TreeInstance> inst
 // fog[3] fogFar sun[3] direction[3] ambient[3].
 struct Atmosphere { float sky[3]{}; float fogNear=0; float fog[3]{}; float fogFar=0; float sun[3]{}; float padSun=0; float direction[3]{}; float padDirection=0; float ambient[3]{}; float padAmbient=0; };
 static_assert(sizeof(Atmosphere) == 80, "level_view::Atmosphere must be 80 bytes");
-struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; Atmosphere atmosphere{}; bool lit=false; level_rigid::Stream rigid{}; };
+struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; Atmosphere atmosphere{}; bool lit=false; level_rigid::Stream rigid{}; level_skin::Stream skin{}; };
 
 constexpr uint32_t kMaxRenderWidth = 16384u;
 constexpr uint32_t kMaxRenderHeight = 16384u;
