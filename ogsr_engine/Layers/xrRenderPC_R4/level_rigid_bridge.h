@@ -590,14 +590,32 @@ inline bool prepare(level_view::View& view, uint32_t dev, bool pip)
         return false;
     }
 
+    // Accounting identity of consider(): every counted candidate is exactly
+    // one selected, multi or other. A stream whose draw count disagrees with
+    // the selected counter is malformed; fail closed before dispatch.
+    const uint64_t classified =
+        static_cast<uint64_t>(s.selected) + static_cast<uint64_t>(s.multi) + static_cast<uint64_t>(s.other);
+    if (classified != static_cast<uint64_t>(s.total))
+    {
+        fail("rigid_count_mismatch");
+        return false;
+    }
+    if (static_cast<uint64_t>(s.selected) != static_cast<uint64_t>(stream.draws.size()))
+    {
+        fail("rigid_selected_count_mismatch");
+        return false;
+    }
+
     view.rigid = std::move(stream);
-    clearCounters(s);
+    // Counters stay live for logAccepted(), which clears them after its rows.
+    // beginView, cancel, fail and unload still clear them on every other path.
     s.viewRequested = false;
     return true;
 }
 
 // One pair of rows per accepted view, after its LEVELSKY row. The counts and
-// the submitted stream come from prepare().
+// the submitted stream come from prepare(), which deliberately leaves the
+// counters live so this row sees them; they are cleared here afterwards.
 inline void logAccepted(uint32_t dev, bool pip, const level_rigid::Stream& rigid)
 {
     State& s = state();
