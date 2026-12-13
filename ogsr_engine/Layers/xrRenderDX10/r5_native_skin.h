@@ -17,6 +17,17 @@
 // below pin the vertex and matrix ABI the input layout relies on, plus
 // the 48-byte bone rows the b1 palette upload relies on.
 //
+// N6 M3 hands (A): the first-person hand overlay reuses this pass
+// unchanged — same shared HLSL, same b0/b1 layout and motion diagnostic,
+// same bounded mesh cache and arena discipline, no second PSO or root
+// signature. recordHands() issues a level_skin::Stream of main-view arm
+// draws with the separate ID space kIdHighBitHands (0xE0000000u | cursor)
+// so the native caller submits hands immediately after the world skin
+// pass into the same ID/colour/depth targets. Issued hands serialize
+// through receipt(), the same headerless LE grammar as the .skin body,
+// so the caller writes the sampled main.hands file from the same
+// IssuedDraw vector.
+//
 // Placement: the caller issues record() after the rigid pass with the
 // same viewport, scissor and MRT bindings still set. record() sets its
 // own root signature and PSO, so after a frame that drew at least one
@@ -95,6 +106,10 @@ class SkinPass
 {
 public:
     static constexpr std::uint32_t kIdHighBit = 0xC0000000u;
+    // N6 M3: separate MRT id space for the hand overlay. Cursor stays
+    // below kMaxDraws, so (id & 0x1FFFFFFFu) recovers the dense ordinal
+    // and the two spaces never collide.
+    static constexpr std::uint32_t kIdHighBitHands = 0xE0000000u;
     static constexpr std::size_t kMaxDraws = 4096;
     static constexpr std::size_t kMaxVertices = 65536;
     static constexpr std::size_t kVertexBytes = 48;
@@ -162,64 +177,42 @@ public:
     // zeroes generation first; on success generation carries the stream
     // generation and drew reports whether any draw was issued (false for
     // empty streams, which still carry the generation). Inactive streams
-    // return S_OK immediately with empty output: zero GPU cost.
+    // return S_OK immediately with empty output: zero GPU cost. The
+    // caller validates the stream first (level_skin::validate at
+    // enqueue); the per-draw fail-closed checks below stay as defense in
+    // depth.
     HRESULT record(ID3D12Device* device, ID3D12GraphicsCommandList* list,
         FrameArena* arena, const float viewProjection[16],
         const level_skin::Stream& stream, std::vector<IssuedDraw>& issued,
         std::uint32_t& generation, bool& drew)
     {
-        issued.clear();
-        generation = 0;
-        drew = false;
-        if (!stream.active)
-            return S_OK;
-        if (device == nullptr || list == nullptr || arena == nullptr ||
-            viewProjection == nullptr)
+        return recordImpl(device, list, arena, viewProjection, stream,
+            issued, generation, drew, kIdHighBit);
+    }
+
+    // N6 M3 hands issue (A): identical to record() — same HLSL, same b0
+    // constants and b1 palette uploads, same mesh cache and arena budget,
+    // no second PSO — except the MRT id word carries kIdHighBitHands
+    // (0xE0000000u | cursor). The caller submits immediately after the
+    // world skin pass into the same targets and validates first
+    // (level_hands::validate on the owning view, which reuses
+    // level_skin::validate); the hands projection must additionally be
+    // finite. Issued draws serialize through receipt() exactly like skin.
+    HRESULT recordHands(ID3D12Device* device, ID3D12GraphicsCommandList* list,
+        FrameArena* arena, const float handsProjection[16],
+        const level_skin::Stream& hands, std::vector<IssuedDraw>& issued,
+        std::uint32_t& generation, bool& drew)
+    {
+        if (hands.active && handsProjection != nullptr)
         {
-            return E_POINTER;
+            for (unsigned i = 0; i < 16; ++i)
+            {
+                if (!std::isfinite(handsProjection[i]))
+                    return E_INVALIDARG;
+            }
         }
-        if (stream.generation == 0)
-            return E_INVALIDARG;
-        if (stream.draws.size() > kMaxDraws)
-            return E_INVALIDARG;
-        if (stream.draws.empty())
-        {
-            generation = stream.generation;
-            return S_OK;
-        }
-        HRESULT hr = ensure(device);
-        if (FAILED(hr))
-            return hr;
-        try
-        {
-            issued.reserve(stream.draws.size());
-        }
-        catch (...)
-        {
-            return E_OUTOFMEMORY;
-        }
-        list->SetGraphicsRootSignature(root_.Get());
-        list->SetPipelineState(pso_);
-        // The mesh bucket is draw.mesh: the producer hashed the whole
-        // immutable payload and level_skin::validate re-checked it at
-        // enqueue, so no second FNV pass over the geometry is needed
-        // here. The cache still verifies every lookup with a full
-        // payload byte compare, so a hash match can never alias a
-        // different payload.
-        std::uint32_t cursor = 0;
-        for (const auto& draw : stream.draws)
-        {
-            if (!draw.geometry)
-                return E_INVALIDARG;
-            hr = drawOnce(device, list, arena, viewProjection, draw,
-                cursor, issued);
-            if (FAILED(hr))
-                return hr;
-            ++cursor;
-        }
-        drew = !issued.empty();
-        generation = stream.generation;
-        return S_OK;
+        return recordImpl(device, list, arena, handsProjection, hands,
+            issued, generation, drew, kIdHighBitHands);
     }
 
     // Serializes issued draws (GPU issue order) to the raw LE file body:
@@ -301,6 +294,65 @@ public:
     }
 
 private:
+    HRESULT recordImpl(ID3D12Device* device, ID3D12GraphicsCommandList* list,
+        FrameArena* arena, const float viewProjection[16],
+        const level_skin::Stream& stream, std::vector<IssuedDraw>& issued,
+        std::uint32_t& generation, bool& drew, std::uint32_t idHighBit)
+    {
+        issued.clear();
+        generation = 0;
+        drew = false;
+        if (!stream.active)
+            return S_OK;
+        if (device == nullptr || list == nullptr || arena == nullptr ||
+            viewProjection == nullptr)
+        {
+            return E_POINTER;
+        }
+        if (stream.generation == 0)
+            return E_INVALIDARG;
+        if (stream.draws.size() > kMaxDraws)
+            return E_INVALIDARG;
+        if (stream.draws.empty())
+        {
+            generation = stream.generation;
+            return S_OK;
+        }
+        HRESULT hr = ensure(device);
+        if (FAILED(hr))
+            return hr;
+        try
+        {
+            issued.reserve(stream.draws.size());
+        }
+        catch (...)
+        {
+            return E_OUTOFMEMORY;
+        }
+        list->SetGraphicsRootSignature(root_.Get());
+        list->SetPipelineState(pso_);
+        // The mesh bucket is draw.mesh: the producer hashed the whole
+        // immutable payload and level_skin::validate re-checked it at
+        // enqueue, so no second FNV pass over the geometry is needed
+        // here. The cache still verifies every lookup with a full
+        // payload byte compare, so a hash match can never alias a
+        // different payload.
+        std::uint32_t cursor = 0;
+        for (const auto& draw : stream.draws)
+        {
+            if (!draw.geometry)
+                return E_INVALIDARG;
+            hr = drawOnce(device, list, arena, viewProjection, draw,
+                cursor, idHighBit, issued);
+            if (FAILED(hr))
+                return hr;
+            ++cursor;
+        }
+        drew = !issued.empty();
+        generation = stream.generation;
+        return S_OK;
+    }
+
     struct CachedMesh
     {
         // The producer's payload identity (FNV-1a over influences, vb/ib
@@ -432,7 +484,7 @@ private:
     HRESULT drawOnce(ID3D12Device* device, ID3D12GraphicsCommandList* list,
         FrameArena* arena, const float viewProjection[16],
         const level_skin::Draw& draw, std::uint32_t cursor,
-        std::vector<IssuedDraw>& issued)
+        std::uint32_t idHighBit, std::vector<IssuedDraw>& issued)
     {
         if (cursor >= kMaxDraws)
             return E_INVALIDARG;
@@ -486,7 +538,7 @@ private:
         std::memcpy(constants.vp, viewProjection, sizeof constants.vp);
         std::memcpy(constants.world, draw.world, sizeof constants.world);
         std::memcpy(constants.previous, draw.previous, sizeof constants.previous);
-        constants.id = kIdHighBit | cursor;
+        constants.id = idHighBit | cursor;
         level_skin::Palettes palettes{};
         std::memcpy(palettes.current, draw.palette.data(),
             boneCount * sizeof(level_skin::Bone));

@@ -23,6 +23,9 @@
 #include "../../Include/level_foliage.h"
 #include "../../Include/level_rigid.h"
 #include "../../Include/level_view.h"
+// N6 M3 hands (A): B-owned level_hands.h, landed with the View.hands
+// fields per the frozen n6-m3.txt interface.
+#include "../../Include/level_hands.h"
 #include "level_diagnostic_shader.h"
 #include "r5_level_draw.h"
 #include "r5_native_arena.h"
@@ -71,6 +74,11 @@ public:
         if (!level_rigid::validate(view.rigid))
             return poison(E_INVALIDARG);
         if (!level_skin::validate(view.skin))
+            return poison(E_INVALIDARG);
+        // N6 M3: full hands check (reuses level_skin validation plus the
+        // arm-slot, generation and projection rules). Rejects armed PiP;
+        // PiP views stay hands-inactive.
+        if (!level_hands::validate(view))
             return poison(E_INVALIDARG);
         if (!pending_.empty())
         {
@@ -350,6 +358,10 @@ private:
         std::uint32_t rigidGeneration = 0;
         std::vector<SkinPass::IssuedDraw> issuedSkin;
         std::uint32_t skinGeneration = 0;
+        // N6 M3: main-view first-person hands, same rows as skin. Only
+        // ever filled on the main target; hands never issue in PiP.
+        std::vector<SkinPass::IssuedDraw> issuedHands;
+        std::uint32_t handsGeneration = 0;
     };
 
     struct Slot
@@ -780,6 +792,8 @@ private:
         target.rigidGeneration = 0;
         target.issuedSkin.clear();
         target.skinGeneration = 0;
+        target.issuedHands.clear();
+        target.handsGeneration = 0;
         if (view.lit)
         {
             const HRESULT hr = surface_.sky(list, arena, view);
@@ -980,6 +994,51 @@ private:
             }
         }
 
+        // N6 M3: hand overlay immediately after skin into the same ID,
+        // colour and depth targets with depth LESS writes. Main views
+        // only when armed; PiP never carries hands (enqueue validation
+        // already rejects an armed PiP view, fail closed again here). The
+        // stream was validated above via level_hands::validate;
+        // recordHands reuses the shared skin shader, PSO and mesh cache
+        // with the 0xE0000000u ID space. The 0..0.02 viewport matches
+        // CRender::rmNear; the original full viewport and pipeline are
+        // restored afterwards. Depth is never cleared here.
+        if (view.pip)
+        {
+            if (view.hands.active)
+                return E_INVALIDARG;
+        }
+        else if (view.hands.active)
+        {
+            if (!level_hands::validate(view))
+                return E_INVALIDARG;
+            D3D12_VIEWPORT handsViewport = viewport;
+            handsViewport.MinDepth = 0.0f;
+            handsViewport.MaxDepth = 0.02f;
+            list->RSSetViewports(1, &handsViewport);
+            bool handsDrew = false;
+            const HRESULT handsHr = skin_.recordHands(device, list, arena,
+                view.handsProjection, view.hands, target.issuedHands,
+                target.handsGeneration, handsDrew);
+            list->RSSetViewports(1, &viewport);
+            if (FAILED(handsHr))
+                return handsHr;
+            if (handsDrew)
+            {
+                if (surface)
+                {
+                    const HRESULT restoreHr = surface_.prepare(device, list);
+                    if (FAILED(restoreHr))
+                        return restoreHr;
+                }
+                else
+                {
+                    list->SetGraphicsRootSignature(cache_->root());
+                    list->SetPipelineState(pso_);
+                }
+            }
+        }
+
         std::vector<D3D12_RESOURCE_BARRIER> barriers;
         try
         {
@@ -1053,6 +1112,8 @@ private:
         std::vector<std::string> rigidReceipts;
         std::vector<std::size_t> skinFiles;
         std::vector<std::string> skinReceipts;
+        std::vector<std::size_t> handsFiles;
+        std::vector<std::string> handsReceipts;
         const std::size_t kNoPath = std::numeric_limits<std::size_t>::max();
         try
         {
@@ -1112,6 +1173,25 @@ private:
                 else
                 {
                     skinReceipts.emplace_back();
+                }
+                // N6 M3: one raw LE .hands body per sampled main view
+                // whose hands stream is active, even when it issued
+                // nothing (empty file). Same headerless grammar as .skin
+                // via SkinPass::receipt. Inactive views and PiP never
+                // write one; the per-view path index keeps the mixed
+                // main+PiP case correct.
+                handsFiles.push_back(view.hands.active && !view.pip
+                    ? paths.size() : kNoPath);
+                if (view.hands.active && !view.pip)
+                {
+                    paths.push_back(filePath(view.directory, name, L".hands"));
+                    handsReceipts.push_back(SkinPass::receipt(
+                        slot.targets[view.pip ? 1 : 0].issuedHands,
+                        slot.targets[view.pip ? 1 : 0].handsGeneration));
+                }
+                else
+                {
+                    handsReceipts.emplace_back();
                 }
             }
         }
@@ -1186,6 +1266,13 @@ private:
                 {
                     hr = writeFileContents(files[skinFiles[i]],
                         skinReceipts[i].data(), skinReceipts[i].size());
+                    if (FAILED(hr))
+                        break;
+                }
+                if (view.hands.active && !view.pip)
+                {
+                    hr = writeFileContents(files[handsFiles[i]],
+                        handsReceipts[i].data(), handsReceipts[i].size());
                     if (FAILED(hr))
                         break;
                 }
