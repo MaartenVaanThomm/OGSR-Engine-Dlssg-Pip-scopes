@@ -132,6 +132,26 @@ These drive the in-game replay tests in `tools/immersion_test/` (see its [README
 | `immersion_replay <file> [csv_out]` | Runs a `.imr` replay script and writes one CSV row per frame. Relative paths resolve against `_appdata_`. | `ogsr_engine/xrGame/ImmersionReplay.cpp:431` |
 | `immersion_replay_stop` | Aborts a running replay and releases held actions. | `ogsr_engine/xrGame/ImmersionReplay.cpp:432` |
 | `-immersion_replay <file>` (command line) | Arms a replay that starts once a level is loaded and the actor exists. Put `-start server(<save>/single/alife/load) client(localhost)` last. | `ogsr_engine/xrGame/ImmersionReplay.cpp:417` |
+| `-immersion_sim` (command line) | With a replay whose script has `fixed_dt`: from the first playable frame the device clock advances by exactly `fixed_dt` per frame; settle and flash are counted in frames. | `ogsr_engine/xrGame/ImmersionReplay.cpp:768` |
+| `-immersion_reference` (command line) | Reproducible reference mode. Needs `-immersion_sim`, `-immersion_replay <file>` and `fixed_dt 0.01` in the script, otherwise the launch is refused with an `immersion_replay: error` log line. Details below. | `ogsr_engine/xrGame/ImmersionReplay.cpp:785` |
+
+#### `-immersion_reference`
+
+Off by default. Normal play, benchmarking and plain `-immersion_sim` runs are unchanged. Launch example (put `-start` last): `xrEngine.exe -nodlssg -immersion_sim -immersion_reference -immersion_replay immersion_replay\cordon.imr -start server(test/single/alife/load) client(localhost)`.
+
+| Source of run-to-run difference | What reference mode does |
+| :--- | :--- |
+| Fixed clock started at the first playable frame, from the then-current wall reading, after about 80 real-time frames (`dev_time_ms` differed by seconds, game time by one second, actor physics started from a different sub-step phase) | The clock runs from the first frame at a constant base (10000 ms). It holds its value while no level exists or the game is paused or inactive, and ticks `fixed_dt` per frame afterwards. Level loading does not tick it. |
+| Net-event stamps and latency (`Level().timeServer()`) read the wall timer, so events arrived a varying number of frames later | `IPureClient::timeServer()` reads `Device.TimerAsync()` (the simulated clock; the wall timer otherwise). |
+| Physics sub-step remainder at the first recorded frame | Reset to zero when the CSV opens. Actor, collision and input are untouched. |
+| Main-thread `Random` | Seeded at clock start and again at the first recorded frame. |
+| Camera effects (zoom sway, shot kick, psy shake, controller hand shake) shared the main-thread generator with AI, sound and particles | They draw from a dedicated fixed-seed generator (`ImmersionReplay::CameraRandom()`). |
+| Game script `math.random` (weather wind, sun shafts, forecast) is seeded from `os.time()` by `_g.script` | After `_G` loads, `math.randomseed` gets a constant and `os.time()` follows the simulated clock. |
+| Scheduler and ALife level update sliced by wall time | The scheduler has no wall-time budget; the ALife level registry updates a fixed 512 objects per pass. |
+
+Real timers (`CTimer`, `GetTickCount`, the frame time used by the PiP bench and DLSS) stay real. Not covered: AI, sound and particle worker threads (their `Random` is per thread), Lua garbage collection timing, DirectInput timing and shader/texture streaming order. The `-immersion_reference` replay must be the command-line one: arming another replay from the console is refused. Unit tests: `tests/test_immersion_sim_clock.cpp`.
+
+*`-immersion_sim` and `-immersion_reference` rows and section by Claude Sonnet 5.5 (claude-sonnet-5-5). Not engine-built or run in game when written.*
 
 ## Credits
 
