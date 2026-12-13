@@ -1,0 +1,94 @@
+{
+  "author": "GPT-6.3 Astra (Codex) with Z.ai GLM 5.3 Flash input audit",
+  "dx12_review": "13cd58eef5412e9446241a8be3b8da30e611c6f6",
+  "dx12_tested": "ad9dcf4b038e603f5112138c4f887e5117cf928e",
+  "dx12_reference_source": "b8377d682748fe742266062c3e3811af86af2b11",
+  "vulkan_branch_release": "612fe72fff1a3b700b302520c8e5fb6cfdb4a6d2",
+  "install_audit": {
+    "reference": "d023920dfb2d46fdd849715adb1f136cb0996006",
+    "comparison": {
+      "bin_x64/xrEngine.exe": {
+        "match": true,
+        "sha256": "59ec2ff5aacf84608468393159eef6801a7f55ca819f860b7aa1d64fafc059f2"
+      },
+      "_appdata_/savedgames/test.sav": {
+        "match": true,
+        "sha256": "7bd26e8808cd0a81d2ce005f40715968fc89279173359ca079ceed5b1e471799"
+      },
+      "_appdata_/immersion_replay/r4_static.imr": {
+        "match": true,
+        "sha256": "61ab63e3a323733279cf7aa2ac7dadee8fb14acb3e3b80c4b89bc624892d5a9a"
+      },
+      "_appdata_/user_ogsr.ltx": {
+        "match": false,
+        "sha256": "cdb53f3c46c0d79cbfdb695f99c92955ab1ad6dfe0f594dd05d231e63682c2d5"
+      },
+      "gamedata/shaders/r3/3dss_reticle.vs": {
+        "match": true,
+        "sha256": "ee5cf827e456cc6c8159832315ccdd670315ad1fcd5b3b4dc42d503efdb8efac"
+      },
+      "gamedata/shaders/r3/3dss_reticle.gs": {
+        "match": true,
+        "sha256": "841507f2e7a80bfb12c7d060b3bd34a6d29a386e607544cd0a5cafc789e3bb0c"
+      },
+      "gamedata/shaders/r3/3dss_reticle.ps": {
+        "match": true,
+        "sha256": "bb677d20f13a4012fb264eefc601cd5476dda49ac5cc8d21e25f54a458db89ba"
+      },
+      "content": {
+        "match": true,
+        "sha256": "7abc9df4097de5913b9ce77086f4e9f0c4226b96d9eb7df14a3490d47dc50b72"
+      }
+    },
+    "loose_shader_files": 561,
+    "loose_shader_sha256": "86aff61d95164204d148dc11f8cddc5efea2498b399843b35891753cb7e44125",
+    "unverified": [
+      "archive internals including level and cform",
+      "adapter and driver",
+      "runtime state"
+    ]
+  },
+  "adapter": {
+    "Name": "NVIDIA GeForce RTX 3090",
+    "DriverVersion": "32.0.16.1742",
+    "PCI": "PCI\\VEN_10DE&DEV_2204"
+  },
+  "original_prefetch_sha256": "480f324ec5e7fe655d214d6652fbe8962ba332b39a05f928a4346e66ec103555",
+  "replay_cordon_sha256": "ce35bb79d0cd6ded20c2296e851a6e7087d9458b1e94c3067765e6e79e18c296",
+  "smokes": [
+    {
+      "tag": "clean-a",
+      "exe_sha256": "59ec2ff5aacf84608468393159eef6801a7f55ca819f860b7aa1d64fafc059f2",
+      "staged_profile_sha256": "e8254422d22c9e4dbce57d140adab57731d4725144679f35b2c82f82ac1119fe",
+      "staged_prefetch_sha256": "704508bb247e831cfde9b77cda01d84cd00442869eda0adc4b94a64d549ba058",
+      "args": "-nodlssg  -immersion_replay immersion_replay\\r4_static.imr -start server(test/single/alife/load) client(localhost)",
+      "log_sha256": "966dc317b2a529776f18f6aa51910098ea12990f537fbe073941a12bc4be8127",
+      "bench_sha256": "2efe95643a5d47bf3a5d9a9833eedf8c3f330e03d295d59bbe26283d4b3e1ff3",
+      "samples": 256,
+      "exit": 0,
+      "restored": true,
+      "session_unchanged": true,
+      "overlay_modules": [
+        "nvspcap64.dll",
+        "RTSSHooks64.dll"
+      ]
+    },
+    {
+      "tag": "port-a",
+      "exe_sha256": "98a4e62606e528da182b4a9f8ae6e5a845c6866f5151c38f6664c5038f48408d",
+      "staged_profile_sha256": "e8254422d22c9e4dbce57d140adab57731d4725144679f35b2c82f82ac1119fe",
+      "staged_prefetch_sha256": "704508bb247e831cfde9b77cda01d84cd00442869eda0adc4b94a64d549ba058",
+      "args": "-nodlssg  -immersion_replay immersion_replay\\r4_static.imr -start server(test/single/alife/load) client(localhost)",
+      "log_sha256": "204bf9e0aa075e5d81527e6aa38719d2d5df615cf985e13816abd8802fa3d842",
+      "bench_sha256": "db03058e58a9b7f0e36b093ec2d1b70e66d12ac779920a9cb1bda662a2d1884d",
+      "samples": 256,
+      "exit": 0,
+      "restored": true,
+      "session_unchanged": true,
+      "overlay_modules": [
+        "nvspcap64.dll",
+        "RTSSHooks64.dll"
+      ]
+    }
+  ]
+}

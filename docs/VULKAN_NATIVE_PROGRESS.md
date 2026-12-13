@@ -6,9 +6,9 @@
 
 ![Native Vulkan Cordon delivery and follow-up checks by phase](renderer/vulkan/native-progress.svg)
 
-**Next up · Phase N0** — Wait for the DX12 N3 review. Then pin its tested revision and compare the Cordon input manifest with the private Vulkan install.
+**Next up · Phase N0** — Define the single-view preview and full TAA/PiP profiles and verify their pass inventories.
 
-The [research checklist](VULKAN_PROGRESS.md) is active again. Native delivery remains at the planning stage. R4 still renders every visible pixel of Cordon. Vulkan has presented a procedural yard and replayed selected terrain draws offscreen. Neither test runs a playable level.
+The clean and rebuilt R4 controls each loaded Cordon and qualified 256 PiP samples. The original profile and prefetch differ from the staged inputs. Native Vulkan gameplay remains untested.
 
 [Native handoff](VULKAN_NATIVE_HANDOFF.md) · [Checkpoints](VULKAN_NATIVE_CHECKPOINT.md) · [Phase reviews](VULKAN_REAL_LEVELS_PLAN.md#milestones-and-phase-reviews) · [Acceptance criteria](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) · [Research handoff](VULKAN_HANDOFF.md) · [Escape pass inventory](renderer/vulkan/SCENE.md) · [Known gaps](renderer/vulkan/AUDIT.md)
 
@@ -24,7 +24,7 @@ A phase contains four milestones. Checkpoint and push every verified milestone. 
 
 Establish the [Cordon reference](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) on the existing GA installation.
 
-- [ ] Pin the save, game content, engine build, shader set, adapter and driver by revision or digest.
+- [x] Pin the save, game content, engine build, shader set, adapter and driver by revision or digest. [Inputs and smoke runs](renderer/vulkan/n0-inputs.json)
 - [ ] Define a single-view preview profile and a full delivery profile. Record the required passes and exclusions for each.
 - [ ] Record stationary, walking, doorway, turn and PiP transitions with camera matrices and actor poses.
 - [ ] Repeat each R4 control and freeze comparison limits for colour, depth, motion and visibility before testing Vulkan.
