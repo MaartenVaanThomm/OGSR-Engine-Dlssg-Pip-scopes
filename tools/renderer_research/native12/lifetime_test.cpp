@@ -8,10 +8,14 @@
 // Per era: normal frames (> ring size, each with Present), then a gated
 // pending phase (test-only CPU-signalled queue WAIT gate, three submits
 // touching a swap buffer plus native memory probe and offscreen draw, no
-// present until ungated), pending assertions at drain entry, gated drain,
-// idempotent repeat drain, one ungated Present, then ResizeBuffers (both
-// dims change). Final teardown repeats the gated phase with work pending at
-// drain entry. Back buffers see plain PRESENT -> RENDER_TARGET -> PRESENT
+// present in the gated phase), pending assertions at drain entry, gated
+// drain, idempotent repeat drain, then ResizeBuffers (both dims change)
+// with no intervening Present: a Present here would queue swapchain work
+// referencing a back buffer after the last fence wait, so ResizeBuffers
+// would final-
+// release that buffer with GPU work still in flight (#921). Final teardown
+// repeats the gated phase with work pending at drain entry. Back buffers
+// see plain PRESENT -> RENDER_TARGET -> PRESENT
 // transitions only (no swapchain clear). Every serial, resource readback
 // and draw pixel is verified; the info queue must show zero
 // warnings/errors/corruption and zero discards; live device children are
@@ -505,7 +509,9 @@ void Run()
             NormalFrame(c);
         EXPECT(c.probe.epochs() > epochsBefore, "fresh-epoch");
         GatedPhase(c, era == 0 ? "resize-0" : era == 1 ? "resize-1" : "pre-shutdown");
-        PresentOnce(c); // ungated: no present happened while gated
+        // No Present between the gated drain and Resize: it would queue
+        // swapchain work after the last fence wait, leaving a back buffer
+        // in flight when ResizeBuffers final-releases it (#921).
         std::printf("COUNTS era=%d submitted=%llu ring-verified=%llu probe-verified=%llu "
                     "draw-verified=%llu draws=%llu uploads=%llu tables=%llu epochs=%llu "
                     "presented=%u occluded=%u\n",
@@ -556,15 +562,19 @@ void Run()
     ComPtr<ID3D12DebugDevice> debugDevice;
     CheckHR(c.device.As(&debugDevice), "debug-device");
     const UINT64 liveBefore = info->GetNumStoredMessagesAllowedByRetrievalFilter();
+    // SUMMARY is required for the LIVE_OBJECT_SUMMARY message the parse
+    // below asserts; DETAIL alone never emits it.
     CheckHR(debugDevice->ReportLiveDeviceObjects(
-        D3D12_RLDO_DETAIL | D3D12_RLDO_IGNORE_INTERNAL), "live-report");
+        D3D12_RLDO_SUMMARY | D3D12_RLDO_DETAIL | D3D12_RLDO_IGNORE_INTERNAL), "live-report");
     InspectLiveReport(info.Get(), liveBefore);
     debugDevice.Reset();
     info.Reset();
     factory.Reset();
     EXPECT(debugDevice.Get() == nullptr, "debugdevice-released");
     EXPECT(info.Get() == nullptr, "info-released");
-    c.device.Reset();
+    // Last device reference: Reset() returns the remaining refcount, so
+    // zero proves the device itself was destroyed, not merely detached.
+    EXPECT(c.device.Reset() == 0, "device-reset-zero");
     EXPECT(c.device.Get() == nullptr, "device-released");
     DestroyWindow(hwnd);
 
@@ -583,6 +593,7 @@ void Run()
 
 int main()
 {
+    std::setvbuf(stdout, nullptr, _IONBF, 0); // progress survives a crash
     try
     {
         Run();
