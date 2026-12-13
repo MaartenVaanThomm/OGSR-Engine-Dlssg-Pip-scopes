@@ -1,0 +1,272 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "reference": "2026-12-13-n0-route.json",
+  "purpose": "Rejected R4 controls. Never use to set image tolerances.",
+  "extra_flags_d_to_g": "-immersion_reference -r4_ordered -r4_level_inventory",
+  "extra_flags_f_g": "-r4_pass_inventory",
+  "base_arguments": "Use args and extra_for_capture_a_b from the reference with a fresh dump directory for each run.",
+  "device_frame_offset_from_play": 397,
+  "ordered_play_frame": 250,
+  "rejected_pairs": [
+    {
+      "revision": "511e6c202",
+      "exe_sha256": "05592b6d4644f2f98e84f3d2906ecec749d79d7151aeb02c6d63fcec7a3a59d6",
+      "accepted": false,
+      "captures": [
+        {
+          "id": "d",
+          "route_sha256": "2018505fe27d27f086dcb8527c51eab90257de0e8547d6bc83c9229764f5fc5f",
+          "log_sha256": "cbe99c756e783aa475d86863fc1da59888e84b58d365315fb3954cd62f24180a",
+          "manifest_sha256": "6391ee730238f61387f1d9f5c454abf8bf6b73bdb0c9ea6f8a0fcfafa40f3a1a",
+          "crossing_play": 1770,
+          "opaque_draws": 1504,
+          "shadow_submissions": 5571
+        },
+        {
+          "id": "e",
+          "route_sha256": "7003d2ab5ca756b1a8c5e5a5f5e0b267e5bef91157faa7812b6073d8f4ef8d46",
+          "log_sha256": "4ef1f41ed515e01044b0f22163fcf9b8a71f8ffba3ac16fb07fab351e521fe8b",
+          "manifest_sha256": "7b83d0107fed00499d81da08d02e640befa2fcbda1b0665b29a4ed9c4e6e57e3",
+          "crossing_play": 1771,
+          "opaque_draws": 1504,
+          "shadow_submissions": 5573
+        }
+      ],
+      "measurement_only": {
+        "fnv_checked": false,
+        "targets": 78,
+        "byte_equal": 0,
+        "depth_changed_pixels_main_250": 351414
+      }
+    },
+    {
+      "revision": "33326a7bc",
+      "exe_sha256": "d7c6076a49b90119c6d19079833d2e02b3c07cf3d17687daa849758ee6e54056",
+      "accepted": false,
+      "captures": [
+        {
+          "id": "f",
+          "route_sha256": "5106d6c5b46c39c56e3a607bab4c6185ce1ce770b73ced238728c90558482cef",
+          "log_sha256": "10379d17b200cd27a02e0982e4db052b1dc219497354443327dcfdacb2c063d0",
+          "manifest_sha256": "78782c8809ba690bbf84414332680166d1d260640e7d9f97f3b1c4ca66fd156c",
+          "crossing_play": 1770,
+          "opaque_draws": 1506,
+          "shadow_submissions": 5577
+        },
+        {
+          "id": "g",
+          "route_sha256": "053cb0de9fb7e08edb67edbb94531a61d944ebfbf8d18c046192bcb51f9d71f1",
+          "log_sha256": "23b5ed5b3385364af8dd1a91e0d819f95d589af1f5ba0d7313c8ea057adcab66",
+          "manifest_sha256": "bdfac24ed60f4d65527c5fc7cca68c73bb300be338059b32846fe9305e559399",
+          "crossing_play": 1770,
+          "opaque_draws": 1504,
+          "shadow_submissions": 5581
+        }
+      ],
+      "measurement_only": {
+        "fnv_checked": false,
+        "targets": 78,
+        "byte_equal": 0,
+        "depth_changed_pixels_main_250": 474171
+      }
+    }
+  ],
+  "observed_scope_names": [
+    "CAS",
+    "CLOUDS_RENDER",
+    "CRender_Render",
+    "DEFER_COMBINE",
+    "DEFER_LIGHT",
+    "DEFER_PART0_SPLIT",
+    "DEFER_PART1_SPLIT",
+    "DEFER_RAIN",
+    "DEFER_SELF_ILLUM",
+    "DEFER_SUN",
+    "DEFER_TEST_LIGHT_VIS",
+    "DEFER_WALLMARKS",
+    "DetailManager_Render",
+    "Main_Bullets_Before_PiP",
+    "PHASE_BLUR",
+    "POINT_LIGHTS_ACCUM",
+    "Perform_lighting",
+    "PiP_Bullets",
+    "RenderFlares",
+    "SE_SUN_FAR",
+    "SE_SUN_MIDDLE",
+    "SE_SUN_NEAR",
+    "SE_SUN_NEAR_sub_phase",
+    "SHADOWED_LIGHTS",
+    "SKY_RENDER",
+    "SPOT_LIGHTS_ACCUM_VOLUMETRIC",
+    "TAA",
+    "accum_direct_blend",
+    "combine_1",
+    "combine_2",
+    "combine_distort",
+    "combine_tonemap",
+    "copy_zbuffer",
+    "copy_zbuffer_scope",
+    "copy_zbuffer_scope_depth",
+    "dsgraph_render_distort",
+    "dsgraph_render_dynamic",
+    "dsgraph_render_emissive",
+    "dsgraph_render_graph",
+    "dsgraph_render_hud",
+    "dsgraph_render_hud_scope_depth",
+    "dsgraph_render_lods",
+    "dsgraph_render_scope_sorted",
+    "dsgraph_render_sorted",
+    "dsgraph_render_static",
+    "dsgraph_render_wmarks",
+    "phase_3DSSReticle",
+    "phase_SS_SS_OGSE",
+    "phase_bloom",
+    "phase_pp",
+    "phase_scene_prepare",
+    "phase_ss_ss",
+    "phase_ssfx_bloom",
+    "render_distort_objects",
+    "render_forward",
+    "render_sun_cascade_0",
+    "render_sun_cascade_1",
+    "render_sun_cascade_2",
+    "render_sun_flush"
+  ],
+  "immediate_order_method": "SHA-256 of UTF-8 view/name in trace order, separated by LF, without a final newline. Deferred event timing describes CPU recording only.",
+  "pass_traces": [
+    {
+      "id": "f",
+      "log_sha256": "10379d17b200cd27a02e0982e4db052b1dc219497354443327dcfdacb2c063d0",
+      "route_sha256": "5106d6c5b46c39c56e3a607bab4c6185ce1ce770b73ced238728c90558482cef",
+      "manifest_sha256": "78782c8809ba690bbf84414332680166d1d260640e7d9f97f3b1c4ca66fd156c",
+      "modules_sha256": "5ce720593672c28c3b82565ad7033781bc7c5141cc07c1358785a5a351cd6fe2",
+      "history_250_to_251_sha256": "faabbbe6ec2bb076f3bb093b220d2dbcd2398a22708f553c6a89c148de3d3d64",
+      "passes": {
+        "80": {
+          "events": 124,
+          "draws": 5903,
+          "outside_scopes": 44,
+          "immediate_order_sha256": "05b8ce85a1348b41576d82bda0c96a7c3d42c02b03e7bce4badd09a041a64ac7"
+        },
+        "250": {
+          "events": 225,
+          "draws": 10007,
+          "outside_scopes": 44,
+          "immediate_order_sha256": "24e587384871c77bb10679aecbd8f80de26e7d7a1faf1f89e8657d27e8f0507e"
+        },
+        "251": {
+          "events": 225,
+          "draws": 10051,
+          "outside_scopes": 44,
+          "immediate_order_sha256": "24e587384871c77bb10679aecbd8f80de26e7d7a1faf1f89e8657d27e8f0507e"
+        },
+        "800": {
+          "events": 106,
+          "draws": 5603,
+          "outside_scopes": 43,
+          "immediate_order_sha256": "05b8ce85a1348b41576d82bda0c96a7c3d42c02b03e7bce4badd09a041a64ac7"
+        },
+        "1775": {
+          "events": 65,
+          "draws": 3212,
+          "outside_scopes": 47,
+          "immediate_order_sha256": "35a0f9d8bd168f8c0f6799c2f6ba9d8e580aefd6de6a71a602ae69801a28f001"
+        }
+      },
+      "opaque": 1506,
+      "shadow": 5577
+    },
+    {
+      "id": "g",
+      "log_sha256": "23b5ed5b3385364af8dd1a91e0d819f95d589af1f5ba0d7313c8ea057adcab66",
+      "route_sha256": "053cb0de9fb7e08edb67edbb94531a61d944ebfbf8d18c046192bcb51f9d71f1",
+      "manifest_sha256": "bdfac24ed60f4d65527c5fc7cca68c73bb300be338059b32846fe9305e559399",
+      "modules_sha256": "8d935f87aca37448dc85cfed0902da9b5fd8bac1076f227704cc7fd896a153d8",
+      "history_250_to_251_sha256": "63f3cf9bf5361fee5d98180235cca66201f2805917a7c4c15432bce1cad819ea",
+      "passes": {
+        "80": {
+          "events": 121,
+          "draws": 5914,
+          "outside_scopes": 44,
+          "immediate_order_sha256": "05b8ce85a1348b41576d82bda0c96a7c3d42c02b03e7bce4badd09a041a64ac7"
+        },
+        "250": {
+          "events": 225,
+          "draws": 10011,
+          "outside_scopes": 44,
+          "immediate_order_sha256": "24e587384871c77bb10679aecbd8f80de26e7d7a1faf1f89e8657d27e8f0507e"
+        },
+        "251": {
+          "events": 225,
+          "draws": 10053,
+          "outside_scopes": 44,
+          "immediate_order_sha256": "24e587384871c77bb10679aecbd8f80de26e7d7a1faf1f89e8657d27e8f0507e"
+        },
+        "800": {
+          "events": 106,
+          "draws": 5639,
+          "outside_scopes": 43,
+          "immediate_order_sha256": "05b8ce85a1348b41576d82bda0c96a7c3d42c02b03e7bce4badd09a041a64ac7"
+        },
+        "1775": {
+          "events": 65,
+          "draws": 3200,
+          "outside_scopes": 47,
+          "immediate_order_sha256": "35a0f9d8bd168f8c0f6799c2f6ba9d8e580aefd6de6a71a602ae69801a28f001"
+        }
+      },
+      "opaque": 1504,
+      "shadow": 5581
+    }
+  ],
+  "default_smoke": {
+    "revision": "33326a7bc",
+    "replay": "r4_static.imr",
+    "replay_sha256": "61ab63e3a323733279cf7aa2ac7dadee8fb14acb3e3b80c4b89bc624892d5a9a",
+    "log_sha256": "647de9b2f7492145f565a2b3c49e9228238706c37e2b9dd676d61b3d2bf98bd8",
+    "new_switches": false,
+    "diagnostic_markers": false,
+    "samples": 256,
+    "counted": 400,
+    "exit": 0
+  },
+  "level_data": {
+    "level.geom": {
+      "sha256": "c0f6a837489685c9919ed60b01b744871976ce95559ccc0eb5c20eb2d93cdba1",
+      "layout_buffer_counts": {
+        "position0 f32x3 @0, normal0 color8x4 @12, tangent0 color8x4 @16, binormal0 color8x4 @20, uv0 s16x4 @24": 4,
+        "position0 f32x3 @0, normal0 color8x4 @12, tangent0 color8x4 @16, binormal0 color8x4 @20, color0 color8x4 @24, uv0 s16x2 @28": 6,
+        "position0 f32x3 @0, normal0 color8x4 @12, tangent0 color8x4 @16, binormal0 color8x4 @20, uv0 s16x2 @24, uv1 s16x2 @28": 12
+      },
+      "vertices": 1346895,
+      "indices": 10467039,
+      "vb": 22,
+      "ib": 10,
+      "slide_window_sets": 111
+    },
+    "level.geomx": {
+      "sha256": "88009dee2f31c60f20b814ee1b13e4c8604456c0f6e01d6d2e41a0635b17697a",
+      "layout_buffer_counts": {
+        "position0 f32x3 @0": 10
+      },
+      "vertices": 654912,
+      "indices": 8139015,
+      "vb": 10,
+      "ib": 8,
+      "slide_window_sets": 0
+    },
+    "level": {
+      "visuals": 16513,
+      "shader_table_entries": 549,
+      "visual_shader_indices": 548,
+      "visual_type_counts": {
+        "0": 4400,
+        "2": 728,
+        "7": 3953,
+        "11": 2335,
+        "6": 2271,
+        "1": 2826
+      }
+    }
+  }
+}

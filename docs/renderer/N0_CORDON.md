@@ -1,0 +1,82 @@
+# N0 · Cordon R4 reference
+
+**Author — GPT-6.3 Astra (Codex) · 13 December 2026**
+**Source audits — Claude Sonnet 5.5 and Claude Haiku 5.5**
+
+[Reference inputs](evidence/2026-12-13-n0-inputs.json) · [Route](evidence/2026-12-13-n0-route.json) · [Delivery checklist](../DX12_NATIVE_PROGRESS.md)
+
+**Status · N0 in progress.** The [failed controls](evidence/2026-12-13-n0-rejected.json) identify known disagreements. No paired run qualifies for comparison with a new renderer yet. Frame numbers refer to the replay after the flash unless marked otherwise.
+
+## Coverage and exclusions
+
+The primary control uses the GA Cordon save, 2560×1440 windowed TAA, stock reticle shaders, full-resolution PiP and frame generation off. Preserve simulation, collision, visible opaque and dynamic geometry, LODs, cutouts, details, all required shadows, lighting, forward effects, main temporal resolve, lens composition, HUD, menus and presentation. R4 stays selectable and default. Test the running game separately from capture tools. Other levels, other mods, vendor upscalers, frame generation, third-party injectors and performance claims are outside the first level acceptance.
+
+The pinned profile enables PiP details, separate sun passes, lens bounds, direct scope composition and unused-target trimming. It selects low sun quality and disables PiP SMAA, sun detail shadows, SSAO and volumetric lights. Conditional effects still need accounting whenever they run. See the [renderer settings](../../ogsr_engine/Layers/xrRender/xrRender_console.cpp#L919) and the [PiP controls](../../ogsr_engine/Layers/xrRender/xrRender_console.cpp#L1018). Keep changes to any of these settings under a separate profile identity.
+
+## Level data
+
+The Cordon archives and loose content matched the pinned digest. In each of D through G the 32 vertex declarations and vertex counts, plus the 18 index counts, matched the decoded containers exactly. Offline decoding of the two geometry files gave the totals below. The per-buffer counts and model total agree with each of the four R4 route logs. The original loader reads normal and alternate streams independently. Preserve the set and index together with the range. See [LoadBuffers](../../ogsr_engine/Layers/xrRenderPC_R4/r4_loader.cpp#L261), [LoadVisuals](../../ogsr_engine/Layers/xrRenderPC_R4/r4_loader.cpp#L333) and [visual types](../../ogsr_engine/xr_3da/fmesh.h#L6).
+
+| Geometry set | Vertex buffers | Vertices | Index buffers | 16-bit indices | Slide window sets |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Normal | 22 | 1,346,895 | 10 | 10,467,039 | 111 |
+| Alternate | 10 | 654,912 | 8 | 8,139,015 | 0 |
+
+All 22 normal buffers use 32-byte vertices. They begin with three position floats and packed normal, tangent and binormal at offsets 12, 16 and 20. Twelve have two pairs of signed 16-bit texture coordinates at offsets 24 and 28. Six have packed colour at 24 and a signed 16-bit pair at 28. Four have four signed 16-bit components at 24. The ten alternate buffers use only three position floats. These counts describe the level containers. Dynamic, particle, detail and UI streams need their own descriptions.
+
+Of 16,513 level visuals, 4,400 are normal, 2,826 hierarchy, 728 progressive, 2,271 LOD, 3,953 static tree and 2,335 progressive tree. Their headers reference 548 distinct indices in a 549-entry shader table. A table index does not establish a bound material permutation. The [progressive renderer](../../ogsr_engine/Layers/xrRender/FProgressive.cpp#L65) selects a slide window for the actual draw.
+
+## R4 services and pass boundaries
+
+The following map comes from source inspection. The measured counts below cover only the specified scopes.
+
+- **Startup.** [EngineAPI](../../ogsr_engine/xr_3da/EngineAPI.cpp#L44) selects the renderer. [CHW](../../ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp#L197) owns D3D11 device creation, immediate and deferred contexts, DXGI presentation and ImGui DX11 initialization. R4 resource management, streams and statistics initialize through [device creation](../../ogsr_engine/Layers/xrRender/dxRenderDeviceRender.cpp#L17). Existing compatibility mode explicitly [creates D3D11On12](../../ogsr_engine/Layers/xrRenderDX10/r5_device.cpp#L163). Module presence alone cannot prove device creation. The R4 module sample included DXGI, D3D11, D3D12, D3DCompiler, NGX, DirectInput, XInput, OpenAL and the two overlay DLLs. The log identified the active R4 D3D11 path.
+- **Visibility and world.** [Static and dynamic traversal](../../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L62) use the camera sector, portals, frustum and occlusion. Preserve the selected normal or alternate mesh, slide window, material, transform and draw sequence per view. [Opaque graph capture](../../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L390) brackets the first static and dynamic graphs. LOD impostors, details, HUD depth, wallmarks, rain, sun lists, emissive geometry and local lights have other submission paths. [Forward traversal](../../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L628) includes secondary geometry, portal fades and sorted transparency.
+- **PiP.** The pinned profile [leaves the velocity slot unbound](../../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_scene.cpp#L38) during the scope pass. The [scope branch](../../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_combine.cpp#L304) returns before main TAA. Track PiP current and prior transforms, scope colour and independent validity. Do not invent a PiP TAA texture or compare stale main velocity as PiP motion.
+- **Main.** [TAA](../../ogsr_engine/Layers/xrRender/RenderTargetPhaseAA.cpp#L17) copies the resolved frame to its history. Later composition, lens, postprocessing, flares and UI lead to presentation. The [postprocess pass](../../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_PP.cpp) writes the base target. The corrected adapter samples the base surface after postprocessing and again immediately before present. F and G each produced distinct images at those two boundaries on all five sampled frames.
+
+## Rejected pair at 6018b0b42
+
+The [route manifest](evidence/2026-12-13-n0-route.json) identifies the diagnostic runs and launch flags. Both used the legacy R4 issue path. The [snapshot analyzer](../../tools/renderer_research/overlap/snapshot.py) reconciled eligible records and fallbacks with all ten logged lists at play frame 250. The [issue analyzer](../../tools/renderer_research/overlap/issue.py) found different ordered digests for both views. The labels A and B below refer to `capture-a` and `capture-b`.
+
+| Scope | A submitted | B submitted | A snapshots | B snapshots | A fallbacks | B fallbacks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| PiP static | 277 | 276 | 214 | 213 | 63 | 63 |
+| PiP dynamic | 37 | 37 | 0 | 0 | 37 | 37 |
+| Main static | 1,061 | 1,062 | 664 | 665 | 397 | 397 |
+| Main dynamic | 132 | 132 | 0 | 0 | 132 | 132 |
+| PiP cascade 0 | 274 | 274 | 181 | 181 | 93 | 93 |
+| PiP cascade 1 | 727 | 727 | 472 | 472 | 255 | 255 |
+| PiP cascade 2 | 1,552 | 1,551 | 875 | 875 | 677 | 676 |
+| Main cascade 0 | 348 | 348 | 212 | 212 | 136 | 136 |
+| Main cascade 1 | 839 | 839 | 504 | 504 | 335 | 335 |
+| Main cascade 2 | 1,834 | 1,836 | 1,020 | 1,020 | 814 | 816 |
+
+Shadow totals count submissions, including accumulation and unsupported draws. They are not counts of unique objects. Fallback means a submission outside the diagnostic snapshot subset. Neither view has any native credit. The captured order uses frame-local IDs and geometry ranges. Matching sums alone would miss the per-view differences.
+
+The main TAA output equalled the saved history at frames 250 and 251. Each run carried frame 250 history into 251 byte for byte. Across launches the camera, weather samples and draw lists differed despite equal jitter phases. The original `post_pp` hook also sampled the input texture. Exclude these runs from tolerance calibration and any cross-backend verdict.
+
+## Ordered controls that failed
+
+The reference switch fixes the clock base and the per-frame step. It also seeds the camera and Lua streams, aligns the initial physics remainder and uses a fixed ALife update budget. These changes apply to the diagnostic profile. Keep the clean launch and timing measurements separate.
+
+| Pair | Revision | Camera separation, max | Crossing play frames | Main depth pixels changed at 250 | Shadow submissions at 250 |
+| --- | --- | ---: | --- | ---: | --- |
+| D and E | `511e6c202` | 17.644 mm | 1,770 / 1,771 | 351,414 | 5,571 / 5,573 |
+| F and G | `33326a7bc` | 0.0058 mm | 1,770 / 1,770 | 474,171 | 5,577 / 5,581 |
+
+Both pairs used the ordered R4 path. All four started recording at simulation tick 359 and engine frame 387. D and E first differed in actor position at play frame 1,119. F and G reached the same crossing frame but failed the dynamic and shadow checks. The main and PiP static graph digests, including supported transforms and histories, matched at frame 250. All 78 image targets differed within each pair. The diagnostic comparison skipped the slow FNV recheck. Keep these failures out of any tolerance calculation.
+
+The independent level-file check matched 1,018 static draws and 3,706 shadow ranges in D against the visual chunk IDs and normal or alternate containers. These include 141 and 442 progressive selections respectively. The selected window offset, vertex count and triangle count agreed with the on-disk slide window. The same check passed in E and G. The remaining records include instancing, dynamic draws and accumulation. A transient upload offset can change between runs. Keep unknown geometry explicit and preserve every fallback in sequence.
+
+## Measured pass boundaries
+
+The initial pass trace in F and G recorded 59 different scope names in five frames. The immediate context entered the same sequence in each pair of corresponding frames. The trace counted each backend render call at the innermost scope. It also counted 44, 44, 44, 43 and 47 calls outside named scopes in frames 80, 250, 251, 800 and 1,775 respectively, all on the immediate context outside the two world views. No scope remained open, overflowed or used an invalid context. The CPU order of deferred recording can change with scheduling. Use the caster execution ledger for the three sun cascades of each view.
+
+At frame 250, F and G made 10,007 and 10,011 backend render calls. PiP details accounted for 14 and 15. The immediate main dynamic graphs differed by two calls. Deferred dynamic graphs differed by six for main and two for PiP. At frame 80 the main light visibility scope issued 2 and 42 calls. Keep the trace separate from clears, copies, dispatches, direct API calls outside the backend and presentation. A scope name alone does not establish that the effect contributed pixels.
+
+## Default path and tools
+
+The same Release executable at `33326a7bc` passed the original stationary replay without the new switches. It logged native D3D11 R4, 400 counted PiP frames and zero non-TAA passes. The legacy checker accepted 256 samples. No reference, inventory or attachment marker appeared. Both overlay modules were still resident with the owner’s overlays disabled. This run checks startup, completion and switch isolation. It establishes no performance bound.
+
+Use the [portable level inventory checker](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/dx12-native-level/tools/renderer_research/level_inventory) for geometry and fallback order. It rejected D versus E on the main far cascade and F versus G on multiple lists. The [attachment expectations](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/dx12-native-level/tools/renderer_research/attachments/cordon.json) require 78 raw targets and two explicit unbound PiP velocity records. Keep the validation tools and [level geometry types](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/dx12-native-level/ogsr_engine/Include/level_geometry.h) independent of backend resource types.
