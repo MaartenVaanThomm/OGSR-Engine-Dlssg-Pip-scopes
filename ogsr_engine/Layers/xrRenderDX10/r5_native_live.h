@@ -1017,6 +1017,7 @@ private:
         std::vector<std::size_t> pathBases;
         std::vector<std::size_t> rigidFiles;
         std::vector<std::string> rigidReceipts;
+        const std::size_t kNoPath = std::numeric_limits<std::size_t>::max();
         try
         {
             for (const level_view::View& view : active_)
@@ -1042,13 +1043,23 @@ private:
                 {
                     treeReceipts.emplace_back();
                 }
-                // N6 M1: one raw LE .rigid body per sampled view,
-                // even when it issued nothing.
-                rigidFiles.push_back(paths.size());
-                paths.push_back(filePath(view.directory, name, L".rigid"));
-                rigidReceipts.push_back(RigidPass::receipt(
-                    slot.targets[view.pip ? 1 : 0].issuedRigid,
-                    slot.targets[view.pip ? 1 : 0].rigidGeneration));
+                // N6 M1: one raw LE .rigid body per sampled view whose
+                // rigid stream is active, even when it issued nothing.
+                // Inactive views get no file at all (matching R4); the
+                // per-view path index keeps the mixed-view case correct.
+                rigidFiles.push_back(view.rigid.active
+                    ? paths.size() : kNoPath);
+                if (view.rigid.active)
+                {
+                    paths.push_back(filePath(view.directory, name, L".rigid"));
+                    rigidReceipts.push_back(RigidPass::receipt(
+                        slot.targets[view.pip ? 1 : 0].issuedRigid,
+                        slot.targets[view.pip ? 1 : 0].rigidGeneration));
+                }
+                else
+                {
+                    rigidReceipts.emplace_back();
+                }
             }
         }
         catch (...)
@@ -1111,10 +1122,13 @@ private:
                     if (FAILED(hr))
                         break;
                 }
-                hr = writeFileContents(files[rigidFiles[i]],
-                    rigidReceipts[i].data(), rigidReceipts[i].size());
-                if (FAILED(hr))
-                    break;
+                if (view.rigid.active)
+                {
+                    hr = writeFileContents(files[rigidFiles[i]],
+                        rigidReceipts[i].data(), rigidReceipts[i].size());
+                    if (FAILED(hr))
+                        break;
+                }
             }
         }
         for (HANDLE file : files)
