@@ -7,6 +7,7 @@
 #include "../../xr_3da/xr_object.h" // CObject::ID for DYNINV, same as LightTrack
 #include "../xrRenderPC_R4/r4_pass_inventory.h" // R4SORTINV view + draw totals
 #include "../xrRenderPC_R4/level_live_bridge.h"
+#include "../xrRenderDX10/level_live_mode.h"
 #include "FVisual.h"
 #include <cstdio>
 #include <cstring>
@@ -61,13 +62,52 @@ void levelLiveConsiderItem(const _NormalItem& item, u32 pass)
     }
     level_live_bridge::consider(candidate);
 }
+
+void levelLiveConsiderProgressive(const _NormalItem& item)
+{
+    if (!item.pVisual)
+    {
+        level_live_bridge::fail("null_visual");
+        return;
+    }
+
+    level_live::ProgressiveQuery query{};
+    query.ssa = item.ssa;
+    query.glodStart = r_ssaGLOD_start;
+    query.glodEnd = r_ssaGLOD_end;
+    query.lodK = ps_r__LOD_k;
+    query.type = item.pVisual->Type;
+    query.shaderId = item.pVisual->getLevelShaderId();
+    if (Fvisual* mesh = smart_cast<Fvisual*>(item.pVisual))
+    {
+        if (mesh->rm_geom)
+        {
+            query.hasMesh = true;
+            query.stride = mesh->rm_geom->vb_stride;
+            query.baseVertex = mesh->vBase;
+            query.indexBase = mesh->iBase;
+        }
+    }
+    level_live_bridge::considerProgressive(item.pVisual, query);
+}
 #endif
 
 void R_dsgraph_structure::r_dsgraph_render_graph_static(const u32 _priority, const bool skip_tree_branches)
 {
     Device.Statistic->RenderDUMP.Begin();
 
-    cmd_list.set_xform_world(Fidentity);
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+    // Immediate context before the native-live decision and before any producer
+    // call. Deferred shadow workers keep the original draws and never touch it.
+    bool nativeLiveStatic = false;
+    if (context_id == CHW::IMM_CTX_ID)
+        nativeLiveStatic = r5::liveStaticMode() && _priority == 0 && phase == CRender::PHASE_NORMAL;
+#else
+    constexpr bool nativeLiveStatic = false;
+#endif
+
+    if (!nativeLiveStatic)
+        cmd_list.set_xform_world(Fidentity);
 
     // **************************************************** NORMAL
     {
@@ -138,10 +178,23 @@ void R_dsgraph_structure::r_dsgraph_render_graph_static(const u32 _priority, con
                     {
                         if (!level_live_bridge::collecting())
                             break;
-                        levelLiveConsiderItem(item, iPass);
+                        if (item.pVisual && item.pVisual->Type == MT_PROGRESSIVE)
+                            levelLiveConsiderProgressive(item);
+                        else
+                            levelLiveConsiderItem(item, iPass);
                     }
                 }
 #endif
+
+                // Native live keeps the sort and the selection above, then drops
+                // the batch. No D3D11 bind, shader, world matrix, visual Render
+                // or tree/instance draw. Scratch is cleared even after a failure.
+                if (nativeLiveStatic)
+                {
+                    items.items->clear();
+                    items.trees->clear();
+                    continue;
+                }
 
                 cmd_list.set_VS(it->first->vs);
                 cmd_list.set_GS(it->first->gs);

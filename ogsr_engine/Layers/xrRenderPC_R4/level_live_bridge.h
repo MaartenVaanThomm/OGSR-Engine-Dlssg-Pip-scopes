@@ -1,7 +1,9 @@
 #pragma once
 // N3 live producer. Included from R4 translation units after stdafx.h / r4.h.
 // Collects the already-sorted immediate G-buffer static list and publishes one
-// level_view::View per main or PiP world view. Author: Grok 4.7 (Cursor)
+// level_view::View per main or PiP world view. M2 also records the pass-0
+// progressive slide windows (all shaders) and emits one LEVELLOD line for
+// every accepted view, sampled or not. Author: Grok 4.7 (Cursor)
 
 #include <cstdint>
 #include <cstdio>
@@ -47,6 +49,8 @@ struct State {
     uint32_t createdCount = 0;
     std::wstring root;
     std::vector<level_view::Draw> draws;
+    level_catalog::Fnv1a64 progressive{};
+    uint32_t progressiveCount = 0;
     std::unordered_map<const void*, Binding> visuals;
 };
 
@@ -276,10 +280,49 @@ inline void consider(const level_live::Candidate& in) {
     s.draws.push_back(draw);
 }
 
+inline void considerProgressive(const void* key, level_live::ProgressiveQuery query) {
+    State& s = state();
+    if (!s.collecting || s.failed) return;
+    if (!key) {
+        fail("null_visual");
+        return;
+    }
+
+    const auto it = s.visuals.find(key);
+    if (it != s.visuals.end()) {
+        const Binding& binding = it->second;
+        query.hasBinding = true;
+        query.object = binding.visual;
+        query.generation = binding.generation;
+        query.boundType = binding.type;
+        query.boundShader = binding.shaderId;
+        query.boundNormal = binding.normal;
+    }
+
+    level_live::ProgressiveDraw chosen{};
+    std::string error;
+    if (!level_live::selectProgressive(level_catalog::instance(), query, chosen, error)) {
+        fail(error.empty() ? "progressive_select_failed" : error.c_str());
+        return;
+    }
+    if (query.generation != s.generation || s.generation == 0) {
+        fail("identity_mismatch");
+        return;
+    }
+    if (s.progressiveCount == UINT32_MAX) {
+        fail("progressive_overflow");
+        return;
+    }
+    level_live::hashProgressiveDraw(s.progressive, chosen);
+    ++s.progressiveCount;
+}
+
 inline void beginGBuffer() {
     initOnce();
     State& s = state();
     s.draws.clear();
+    s.progressive.reset();
+    s.progressiveCount = 0;
     s.collecting = false;
     s.open = false;
     if (!s.enabled || s.failed) return;
@@ -401,6 +444,9 @@ inline void commit(
         view.frame, view.play, view.pip, sector, s.generation, view.width, view.height,
         view.draws.data(), view.draws.size(), view.viewProjection);
     Msg("%s", line.c_str());
+    const std::string lodLine = level_live::formatLodLine(
+        view.frame, view.pip, s.progressiveCount, s.progressive.state);
+    Msg("%s", lodLine.c_str());
 }
 
 inline void fillBinding(const void* key, level_live::Candidate& candidate) {
