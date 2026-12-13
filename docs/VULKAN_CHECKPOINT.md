@@ -6,6 +6,10 @@
 
 [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md#task-outcomes-through-1ed11743a) · [Independent reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md)
 
+## Phase 4.2 ordered box draws · 20 of 32 milestones
+
+[Five CPU and Vulkan cases](renderer/vulkan/VISIBILITY.md) match direct, fixed indirect and counted indirect ID images. All wrong-camera controls failed the ordered list checks. No real material or density claim. Continue moving and linked diagnostics in Phase 3 and the indexed material comparison in Phase 4.
+
 ## Phase 3.4 lifetime and matching archive · 19 of 32 milestones
 
 [Two 32-cycle runs](renderer/vulkan/LIFETIME_SETUP.md#results) reproduced every attachment of the DX12 frame 680 pilot. LUID-matched post-retirement video memory was flat. The paired game timing and temporal gates remain open. Continue Phase 3.2 and 3.3, then obtain independent review.

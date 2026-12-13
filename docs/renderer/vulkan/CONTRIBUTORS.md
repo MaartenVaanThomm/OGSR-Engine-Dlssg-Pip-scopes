@@ -97,3 +97,7 @@ For [sun0](SUN.md), two Claude Sonnet 5.5 medium workers delivered per-context s
 ### Visibility reference and Phase 3 test preparation
 
 Claude Sonnet 5.5 prepared the DX12 visibility imports and five CPU cases, the moving launcher and the lifetime harness in parallel. GPT-6.3 Astra reproduced the masks, ran the C++ geometry test, integrated the light capture switch, separated the PowerShell ordinal parameter from the capture sentinel and fixed a broken C++ format string before the Release build passed. The setup documents describe procedures. Runtime acceptance is tracked separately.
+
+### GPU visibility
+
+Claude Sonnet 5.5 built the compute, compaction, box raster and CPU tests. All five CPU controls passed. GPT-6.3 Astra added the direct baseline and counted single draw, fixed premature debug messenger destruction found during testing, ran both locked processes and validated the failures. The CPU build alone missed both the submission distinction and the lifetime bug.
