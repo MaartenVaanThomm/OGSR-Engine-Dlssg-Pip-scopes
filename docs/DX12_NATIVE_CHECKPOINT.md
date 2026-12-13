@@ -4,6 +4,12 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N2 milestone 4 of 4
+
+**Both live fault controls detected.** Release x64 `65a5c9816` reproduced the two clean API pairs at play 250 and 251. At play 250, omitting main ordinal 341 removed exactly one issued call and changed 175,631 IDs. Shifting the main transform retained every receipt and changed 602,972 IDs. PiP remained exact. Both failed again with a clean log substituted for the faulty arm. An absent ordinal produced an error with no output directory. See the [fault record](renderer/evidence/2026-12-13-n2-faults.json), [results](renderer/N2_GEOMETRY.md#fault-results-at-65a5c9816) and [coverage gaps](renderer/N2_GEOMETRY.md#geometry-gaps-and-next-integration-boundary).
+
+The offline suites passed 188 C++ and 400 Python tests. Three ordinary startup controls each qualified 256 PiP samples without draw traces. R4 still presents the game. The full-process debug issue remains open. Next obtain independent Gemini 4 Neon Medium review before closing N2.
+
 ## 13 December 2026 · N2 milestone 3 of 4
 
 **Matched diagnostic comparison passed.** The same build at `10841c38c` ran four times, once per API at each of play frames 250 and 251. Both views agreed on input matrices, transform bits and all 1,198 ordered calls per API. Every ID, colour and depth plane matched byte for byte. The checker at `01478a5aa` passed 17 synthetic tests and rejected ten real-input mutations including identical wrong material colours in both arms. See [comparison](renderer/N2_GEOMETRY.md#matched-r4-comparison) and [evidence](renderer/evidence/2026-12-13-n2-comparison.json).

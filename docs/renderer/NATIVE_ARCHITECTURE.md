@@ -29,6 +29,8 @@ The opt-in path remains **partial**. The first milestone requiring an independen
 | Native frames | `r5_native_frames.h`, `r5_native_arena.h`, three serial-indexed slots | Each slot owns a list, allocator and temporary storage. The swap chain index selects composition storage separately. |
 | Persistent allocations | `r5_native_resources.h`, scoped to the owning registry | A handle is a slot and generation in one registry. Retirement invalidates lookup immediately. Release follows the last-use fence. Generation exhaustion cannot wrap into an old handle. |
 | Shaders and pipelines | `r5_native_shader.h`, `r5_native_pipeline.h`, device scope | Validate reflected resources and stage visibility. Compare owned bytecode, semantic strings and state fields on cache lookup. A bytecode pointer or truncated hash cannot prove equality. |
+| Level geometry | `Include/level_catalog.h` from load to unload, GPU buffers in `r5_native_level.h` | Both sets share the level lifetime. Use a set, buffer kind and index. No pointer crosses unload. |
+| Diagnostic views | `Include/level_view.h`, `level_view_bridge.h`, `r4_level_diagnostic.h`, `r5_native_level_draw.h` | Hold each camera by value. N2 has a single ordered pair per process. Compare input order separately from issued calls and pixels. |
 | Evidence | `tools/renderer_research/` and `docs/renderer/evidence/` | Private logs, assets and images stay outside Git. Publish input digests, controls, counts, limits, failures and explicit exclusions. |
 
 Keep renderer-neutral data in ordinary C++ types with explicit units and stable IDs. Translate engine vertex declarations once at the loader boundary. Backend handles, SDK objects, resource barriers and command submission belong in backend files. R4 may inspect its own bindings locally. Offline tools should consume typed records or raw pixels with an explicit format. This separation is intended for reuse by another graphics backend. This branch implements D3D12 only.
@@ -71,11 +73,12 @@ A native-only flush after unwrap fixed a state-transition failure. The [hybrid d
 | N0 and N1 | Gemini 4 Neon, Medium | Independent phase reviews. See the [N0 verdict](../DX12_NATIVE_CHECKPOINT.md#13-december-2026--n0-phase-review) and [N1 verdict](../DX12_NATIVE_CHECKPOINT.md#13-december-2026--n1-phase-review). |
 | Across phases | GPT-6.3 Astra (Codex) | Coordination, interface contracts, integration, test operation, analysis, evidence, documentation and publishing. |
 
-Use the commit trailers for file-level provenance. Reviews and read-only investigations can have no corresponding implementation commit. The phase checkpoints identify their results.
+Use the commit messages for file-level provenance. Git parses only the final trailer block. A provider can append a byline after a blank line and leave the model field in the body. For example, the trailer query returns an empty value for `dc24a4365`, `b344967b0` and `fbd76ca1e`. Read the full message before classifying a contribution as unattributed. Reviews and read-only investigations can have no corresponding implementation commit. The phase checkpoints identify their results.
 
 ```powershell
 git log --reverse --format="%h %s | %(trailers:key=AI-Model,valueonly)" 603941c09..HEAD
 git log --follow --format="%h %s | %(trailers:key=AI-Model,valueonly)" -- ogsr_engine/Include/level_geometry.h
+git show -s --format="%h %B" dc24a4365 b344967b0 fbd76ca1e
 ```
 
 ## N2 · Implementation index
@@ -117,3 +120,15 @@ The submission fence owns the targets, descriptors, PSO and padded readbacks unt
 Each diagnostic run must satisfy the selection, transform, receipt and material-colour rules before a matching pair can pass. Comparing hashes alone would let both arms share a bug. The recorded static ranges come from the N0 inventory. Source decoding also supplies the vertex count absent from the log. The per-view verifier independently reconstructs the camera and requires exact cross-API bits. The [comparison notes](N2_GEOMETRY.md#matched-r4-comparison) give the decision order, evidence and mutation cases.
 
 Gemini 4 Hydrogen at Medium implemented the offline checker in `ff1398961` and strengthened individual image checks, filter reconciliation and file validation in `01478a5aa`. GPT-6.3 Astra ran the hardware controls, decoded the source ranges, projected independent rays, checked all raw planes separately and exercised the verifier on changed real inputs.
+
+### D09 · Inject faults at the last responsible call
+
+In `65a5c9816` the bridge retains the PiP view by value until the main selection and omission ordinal validate. Otherwise an invalid ordinal could strand one view in the native queue. Both views keep their original ordinals and logged matrices. Only the main-view backend can skip an actual call or modify the constant uploaded for that call. One negative should change the receipt and pixels. The other should change pixels while preserving every receipt. A separate offline substitution of clean logs tests whether the checker relies on seeing a fault marker.
+
+Gemini 4 Hydrogen at Medium implemented the controls. Z.ai GLM 5.3 Flash at High added ten CPU selection tests in `4d4683d33`. The latter exercise the portable header with synthetic data, including mixed exclusion reasons, rejected geometry and exact preservation of source ordinals. Run `tests/run_tests.cmd LevelView` for that subset.
+
+### Working notes for later contributors
+
+The N2 worker pool used Gemini 4 Hydrogen, Copilot MAI Code 2, Z.ai GLM 5.3 Flash and Mistral Large 4 for the commits listed above. OpenRouter's free Recursive Flint v1.1 model was also assigned an optional standalone upload test. That assignment was cancelled after the private debug preflight and full Cordon runs covered the upload path. It contributed no branch changes or acceptance evidence. The N1 resource test retains its original command line. The N2 isolated check ran on the RTX 3090. No N2 WARP result is claimed.
+
+The [geometry record](N2_GEOMETRY.md) separates reproducible branch checks from private verification. The branch includes the catalog, draw and startup validators and the C++ tests. The original level bytes, raw images, full logs, route CSVs, scratch projection scripts and the small native preflight driver remain on the test machine. The notes specify the sampling method so another operator can independently reconstruct the checks with the pinned inputs.
