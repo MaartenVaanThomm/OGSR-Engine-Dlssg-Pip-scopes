@@ -6,6 +6,8 @@
 
 Read the [research handoff](HANDOFF.md) before building. It distinguishes the native demo, translated gameplay and detached replays, identifies the measured revisions and lists the first steps for a real level.
 
+For the first playable DX12 level, see the [Cordon plan](../DX12_NATIVE_PLAN.md), [native checklist](../DX12_NATIVE_PROGRESS.md) and [interactive tracker](https://murzinio.github.io/ogsr-dx12-research/#native). The original research checklist stays separate.
+
 ## Run the engine build
 
 Use [Phase 4B](PHASE_4B.md#runnable-scene) for the launcher, binary

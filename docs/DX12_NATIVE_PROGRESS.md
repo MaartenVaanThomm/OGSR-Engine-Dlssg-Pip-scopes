@@ -1,0 +1,120 @@
+# R5 (DX12) · First native OGSR level
+
+**Updated 13 December 2026** · [Interactive dashboard](https://murzinio.github.io/ogsr-dx12-research/#native) · [Plan](DX12_NATIVE_PLAN.md) · [Research tracker](DX12_PROGRESS.md) · [History](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commits/dx12-research/docs/DX12_NATIVE_PROGRESS.md)
+
+![Native Cordon delivery and follow-up checks by phase](renderer/native-progress.svg)
+
+**Next up · Phase N0** — Pin the Cordon save, route and settings. Repeat the run on R4 to establish how much the images and camera vary.
+
+Planning only. The rail yard uses generated geometry. Existing gameplay still runs through D3D11On12. Native level verification has yet to start. R4 remains the default.
+
+[Delivery contract](DX12_NATIVE_PLAN.md#delivery-contract) · [Research handoff](renderer/HANDOFF.md) · [Candidate inputs](renderer/evidence/2026-12-13-game-inputs.json) · [Planning ranges](DX12_NATIVE_PLAN.md#planning-ranges)
+
+## How to read the chart
+
+N0–N8 contain 36 checks for one playable level. N3, N5 and N7 are partial previews. N8 requires the complete pinned profile on native D3D12. N9–N10 add eight follow-up checks for density and rollout. Each check counts equally within its group. Percentages measure verified checks. Effort and visual coverage vary by phase. The [original research score](DX12_PROGRESS.md) remains independent.
+
+## Milestones
+
+### N0 · R4 reference
+
+Establish the [Cordon reference](DX12_NATIVE_PLAN.md#n0) and measure how much two runs of the same build differ.
+
+- [ ] Pin the GA save, profile, shaders, content, build, driver and adapter by revision or digest.
+- [ ] Record a repeatable route with a stationary view, walking, a doorway, camera turns and PiP transitions.
+- [ ] Repeat R4 runs and freeze tolerances for camera poses, colour, depth, motion and history.
+- [ ] Publish the pass inventory, draw order, caster and fallback counts, required features and exclusions.
+
+### N1 · Native resources
+
+Give the [native path](DX12_NATIVE_PLAN.md#n1) explicit control of GPU memory and frame lifetime.
+
+- [ ] Select the native path at startup and verify distinct markers for R4, compatibility and native runs.
+- [ ] Upload persistent buffers and textures. Bound and retire temporary storage and descriptors by fence.
+- [ ] Validate shader bindings, pipeline cache keys, state transitions and per-frame constants.
+- [ ] Exercise stale handles, exhaustion, resize and shutdown with work in flight under the debug layer.
+
+### N2 · Level geometry
+
+Prove that [real level data](DX12_NATIVE_PLAN.md#n2) reaches a native indexed draw. This is a partial scene.
+
+- [ ] Load Cordon through the engine and preserve vertex layouts, index ranges, alternate meshes and LODs.
+- [ ] Bind the live camera and material IDs, then draw the first opaque family into native colour and depth.
+- [ ] Compare geometry IDs, colour and depth against the matching R4 diagnostic pass.
+- [ ] Detect a deliberately omitted draw and a wrong transform. Report remaining geometry gaps.
+
+### N3 · Live camera
+
+Move through the [live scene](DX12_NATIVE_PLAN.md#n3) with the actual actor and normal engine loop.
+
+- [ ] Drive native draws from simulation, input and the live actor camera.
+- [ ] Preserve sector traversal, portal clipping, occlusion, LOD selection and worker synchronization.
+- [ ] Reconcile the ordered visible draw list with R4 through a turn and a sector transition.
+- [ ] Demonstrate moving geometry with the R4 scene import disabled. Archive the partial result.
+
+### N4 · Materials and sky
+
+Make [Cordon recognizable](DX12_NATIVE_PLAN.md#n4) from its terrain, landmarks and vegetation.
+
+- [ ] Upload decoded DDS textures with correct formats, colour space, mips and sampling.
+- [ ] Render terrain layers, buildings and static props with the selected level materials.
+- [ ] Validate foliage instances, cutouts and LOD transitions against R4.
+- [ ] Add sky, sun and fog. Report diagnostic material coverage and missing effects.
+
+### N5 · Walkable preview
+
+Validate the [static world](DX12_NATIVE_PLAN.md#n5) during movement, reload and window changes. This preview remains partial.
+
+- [ ] Walk the outdoor and indoor route with collision. Check landmarks and visibility against R4.
+- [ ] Repeat level unload and save reload without stale handles or growing resource use.
+- [ ] Pass resize, minimize, restore and clean exit with retired frames and no debug errors.
+- [ ] Publish a reproducible preview, coverage gaps, rollback steps and revised estimate.
+
+### N6 · Actors and HUD
+
+Restore [moving objects and interaction](DX12_NATIVE_PLAN.md#n6) on the same route.
+
+- [ ] Submit dynamic rigid meshes with stable object identity and motion history.
+- [ ] Render animated NPCs and verify bone transforms, occlusion, spawn and despawn.
+- [ ] Exercise first-person animation and an interaction with responsive input.
+- [ ] Draw the HUD, text and menus natively with correct ordering and scaling.
+
+### N7 · Lighting and effects
+
+Restore [world passes](DX12_NATIVE_PLAN.md#n7) and verify shadows independently of camera visibility.
+
+- [ ] Validate G-buffer outputs, lighting resolve, local lights, sky and weather.
+- [ ] Compare every sun cascade including off-screen, alternate and alpha-tested casters.
+- [ ] Detect omitted casters and incorrect shadow transforms in the depth comparisons.
+- [ ] Verify decals, particles and sorted transparency. Reconcile remaining profile gaps.
+
+### N8 · First native level
+
+Accept [one playable Cordon level](DX12_NATIVE_PLAN.md#n8) only after the entire agreed profile renders on D3D12.
+
+- [ ] Verify independent main and PiP targets, histories, motion, lens composition, TAA and post effects.
+- [ ] Verify that launch through shutdown uses no 11On12 device or imported R4 image. Account for every required draw as native.
+- [ ] Pass the paired route and manual play, desktop Alt+Tab, resize, reload, exit and separate R4 recovery.
+- [ ] Publish the runnable build identity, instructions, comparison evidence, coverage report and limitations.
+
+### N9 · Density comparison
+
+After N8, reopen the [remaining research experiment](DX12_NATIVE_PLAN.md#n9) with additional distinct objects.
+
+- [ ] Pin a density sweep and a second workload with matched quality and camera motion.
+- [ ] Reconcile both views, all casters, histories and fallbacks before timing.
+- [ ] Compare ordered R4 and R5, compute culling and counted indirect draws in clean paired runs.
+- [ ] Report p95 limits, repeat variation and inconclusive results. Link accepted evidence to [Phase 4](renderer/PHASE_4.md#independent-review).
+
+### N10 · Rollout decision
+
+Use the [production criteria](DX12_NATIVE_PLAN.md#n10) to recommend expansion, deferral or a stop.
+
+- [ ] Assess two equivalent CPU-limited workloads or a separately budgeted capacity or feature case.
+- [ ] Report median and tail frame times, latency, memory, cold starts and warm runs.
+- [ ] Review adapter coverage, compatibility, remaining cost, maintenance ownership and rollback.
+- [ ] Record the decision, evidence, uncertainty and conditions for revisiting it. Keep release approval separate.
+
+---
+
+Tracker by GPT-6.3 Astra (Codex). [Update procedure](DX12_NATIVE_PLAN.md#updating-the-tracker) · [Chart generator](renderer/progress.py)

@@ -12,6 +12,8 @@ Phase 5 concluded with production deferred. The procedural yard missed the R4 p9
 
 ## How to read the chart
 
+The [Cordon tracker](DX12_NATIVE_PROGRESS.md) and [implementation plan](DX12_NATIVE_PLAN.md) track the playable level separately. [Open the native dashboard](https://murzinio.github.io/ogsr-dx12-research/#native).
+
 Each required phase has four equally weighted milestones. Overall progress counts checked milestones across the eight required phases, rounded to the nearest percent. The percentages describe research coverage. Engineering time and production readiness follow different timelines.
 
 ## Milestones

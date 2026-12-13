@@ -7,7 +7,7 @@ import subprocess
 from string import Template
 from urllib.parse import urljoin
 
-from progress import HERE, read_scores, totals
+from progress import HERE, LEVEL_PHASES, NATIVE_PHASES, PHASES, read_scores, totals
 
 REPO = "https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes"
 DOCS = REPO + "/blob/dx12-research/docs/"
@@ -32,9 +32,32 @@ def inline(line):
     return re.sub(r"\[([^\]]+)\]\(([^)]+)\)", link, escape(line))
 
 
-def render(source, revision):
-    scores = read_scores(source)
-    done, total = totals(scores)
+def render_view(source, revision, *, native):
+    scores = read_scores(source, NATIVE_PHASES if native else PHASES)
+    if native:
+        done, total = totals(scores[:len(LEVEL_PHASES)])
+        extra, count = totals(scores[len(LEVEL_PHASES):])
+        labels = dict(
+            view="native", other="research", switch="Research tracker",
+            title="Native DX12 · Cordon", plan="DX12_NATIVE_PLAN.md", plan_label="Level plan",
+            group="N0–N8 · Delivery", unit="Level checks", secondary=f"N9–N10 · {extra} of {count} follow-up checks",
+            note="N3, N5 and N7 are partial previews. N8 requires a complete playable level. "
+                 "The ring counts only verified level checks. Density and rollout are separate.",
+            record="DX12_NATIVE_PROGRESS.md", record_label="Checklist", history="Tracker history",
+            credit="Native tracker and dashboard by GPT-6.3 Astra (Codex)")
+    else:
+        done, total = totals(scores)
+        labels = dict(
+            view="research", other="native", switch="Native level tracker",
+            title="R5 (DX12) research progress", plan="DX12_RESEARCH_PLAN.md", plan_label="Research plan",
+            group="Overall", unit="Research milestones",
+            secondary=f'<a href="{REPO}/commits/{escape(revision)}/" '
+                      f'title="First-parent commits since {BRANCH_BASE[:9]}. Each merge counts once.">'
+                      f'{commit_count(revision)} branch commits</a>',
+            note=f"All {total} research milestones count equally. Phase 4B covers the procedural yard demo. "
+                 "The percentage does not measure native game port completion.",
+            record="DX12_CHECKPOINT.md", record_label="Latest checkpoint", history="Checkpoint history",
+            credit="Dashboard by GPT-6.3 Astra · Tracker by GPT-6.1 Terra and GPT-6.3 Astra (Codex)")
     summary = source.split("## How to read the chart", 1)[0].split("**Next up", 1)[1]
     next_up, status, evidence = ("**Next up" + summary).strip().split("\n\n")
     heading, task = next_up.split("** — ", 1)
@@ -63,13 +86,20 @@ def render(source, revision):
           <span class="bars">{bars}</span><span class="count">{n}/4</span>
           <em>{n*25}%</em></summary>
           <p>{inline(description)}</p><ul>{items}</ul></details>""")
-    template = Template((HERE / "dashboard.html").read_text(encoding="utf-8"))
+    template = Template((HERE / "dashboard_view.html").read_text(encoding="utf-8"))
     return template.substitute(
         repo=REPO, docs=DOCS, revision=escape(revision), short=escape(revision[:9]),
-        commits=commit_count(revision), base=BRANCH_BASE[:9],
+        **labels,
         updated=escape(updated), heading=escape(heading[2:]), task=inline(task),
         status=inline(status), evidence=inline(evidence), done=done, total=total, percent=round(100*done/total),
         rows="\n".join(rows))
+
+
+def render(source, revision):
+    native = (HERE.parent / "DX12_NATIVE_PROGRESS.md").read_text(encoding="utf-8")
+    views = render_view(native, revision, native=True) + render_view(source, revision, native=False)
+    template = Template((HERE / "dashboard.html").read_text(encoding="utf-8"))
+    return template.substitute(views=views)
 
 
 if __name__ == "__main__":

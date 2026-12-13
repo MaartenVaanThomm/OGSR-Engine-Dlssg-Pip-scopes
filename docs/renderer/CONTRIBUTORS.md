@@ -2,6 +2,8 @@
 
 **Author — GPT-6.3 Astra (Codex)** · 12 December 2026
 
+**Native Cordon planning · 13 December 2026** — GPT-6.3 Astra (Codex, high) wrote the [delivery plan](../DX12_NATIVE_PLAN.md), [checklist](../DX12_NATIVE_PROGRESS.md), chart and dashboard changes and checked the separate milestone counts. The user requested a new tracker for the real level. No native implementation or new game measurements are included.
+
 This record combines commit trailers, worker reports and the linked research bylines. Review entries name the reviewed revision where no commit exists. Effort is the reported setting. Unreported provider details remain unknown.
 
 ## Human direction

@@ -51,6 +51,8 @@ For future authorized game, GPU or focus tests on this machine, use the shared P
 
 ## First real level
 
+The [Cordon plan](../DX12_NATIVE_PLAN.md) and [native tracker](../DX12_NATIVE_PROGRESS.md) now expand this proposal. [Open the live checklist](https://murzinio.github.io/ogsr-dx12-research/#native). Only N0–N8 count toward level delivery.
+
 Suggested sequence if native work resumes. This is a proposed acceptance plan, with no change to the completed experiments.
 
 1. Pin an existing level, save, camera route, profile and shader set. Record R4 images, draw order, fallback counts and view histories. Verify repeatability on R4 before comparing APIs.
