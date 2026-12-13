@@ -308,5 +308,270 @@ class LevelTextureTests(unittest.TestCase):
             lt.compare_pair(n, r)
 
 
+SURF_SHADERS = [
+    b"",
+    b"def_shaders\\def_vertex/mtl\\mtl_a",
+    b"def_shaders\\def_aref_noblend/mtl\\mtl_cut",
+    b"flora\\leaf_wave/trees\\trees_x",
+    b"levels\\l01_escape_test/terrain\\terr,terrain\\terr_lm",
+    b"levels\\l01_escape_test2/terrain\\terr2,terrain\\terr2_lm",
+    b"levels\\l01_escape_test3/terrain\\terr,terrain\\terr_lm2",
+    b"effects\\glow/GLOW\\GLOW_04.DDS",
+]
+
+SURF_LTX = (
+    "[def_shaders\\def_aref_noblend]\r\n"
+    "computer = DESCRUO\r\n"  # cp1251 non-ASCII exercises the decoder
+    "alpha_ref = 33, 0, 255\r\n"
+    "\r\n"
+    "[flora\\leaf_wave]\r\n"
+    "base_name = $base0\r\n"
+    "\r\n"
+    "[levels\\l01_escape_test]\r\n"
+    "r2_r = detail\\det_r\r\n"
+    "r2_g = detail\\det_g.dds\r\n"
+    "r2_b = detail\\det_b\r\n"
+    "r2_a = detail\\det_a\r\n"
+    "\r\n"
+    "[levels\\l01_escape_test2]\r\n"
+    "r2_r = detail\\det_r\r\n"
+    "r2_g = detail\\det_g\r\n"
+    "r2_b = detail\\det_b\r\n"
+    "r2_a = detail\\det_a\r\n"
+    "\r\n"
+    "[levels\\l01_escape_test3]\r\n"
+    "r2_r = detail\\det_r\r\n"
+    "r2_g = detail\\det_g\r\n"
+    "r2_b = detail\\det_b\r\n"
+    "r2_a = detail\\det_a\r\n"
+)
+
+
+class SurfaceModeTests(unittest.TestCase):
+    """Synthetic CPU tests for --surface/--shaders-ltx. No private data copied or named."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        make_level(self.dir, SURF_SHADERS)
+        self.ltx = self.dir / "shaders.ltx"
+        self.ltx.write_bytes(SURF_LTX.encode("cp1251"))
+        self.shader_count, self.entries = lt.parse_shader_entries(self.dir)
+        self.sections = lt.parse_shaders_ltx(self.ltx)
+        self.model = lt.build_surface_model(self.shader_count, self.entries, self.sections)
+        self.names = self.model["names"]
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write_log(self, text, name="native.log"):
+        p = self.dir / name
+        p.write_text(text, encoding="utf-8")
+        return p
+
+    def make_surface_log(self, mode, mutate=None, terrain_scale="2.5"):
+        native = "1" if mode == "native" else "0"
+        total = len(self.names)
+        lines = [f"LEVELTEX begin native={native} shaders={self.shader_count} "
+                 f"textures={total} aniso=16 bias=-0.5"]
+        srcs = [f"{i + 1:016x}" for i in range(total)]
+        for i, name in enumerate(self.names):
+            verified = srcs[i] if mode == "native" else "-"
+            nbytes = lt.active_bytes("BC1", 4, 4, 1)
+            lines.append(f"LEVELTEX image {i} {name} BC1 4 4 1 {nbytes} {srcs[i]} {verified}")
+        sum_mips = total * 1
+        sum_bytes = total * lt.active_bytes("BC1", 4, 4, 1)
+        lines.append(f"LEVELTEX ready {total} {sum_mips} {sum_bytes}")
+        for b in self.model["binds"]:
+            scale = terrain_scale if b["scale"] is None else lt.format_g9(b["scale"])
+            lines.append(f"LEVELMAT bind {b['shader']} {b['kind']} {b['base']} {b['mask']} "
+                         f"{b['r']} {b['g']} {b['b']} {b['a']} {scale} {lt.format_g9(b['alphaRef'])}")
+        lines.append(f"LEVELTEX unload {total}")
+        text = "\n".join(lines) + "\n"
+        if mutate:
+            text = mutate(text)
+        return text
+
+    def validate_surface(self, text, mode=None, name="native.log"):
+        return lt.validate_log(self.write_log(text, name), self.shader_count, self.names,
+                               mode, self.model)
+
+    def test_model_names_and_extras_order(self):
+        originals = lt.unique_names_from_entries(self.shader_count, self.entries)
+        self.assertEqual(self.names[:len(originals)], originals)
+        extras = self.names[len(originals):]
+        self.assertEqual(extras, ["terrain\\terr_mask", "detail\\det_r", "detail\\det_g",
+                                  "detail\\det_b", "detail\\det_a", "terrain\\terr2_mask"])
+
+    def test_model_kinds_and_slots(self):
+        kinds = [b["kind"] for b in self.model["binds"]]
+        self.assertEqual(kinds, [lt.KIND_BASE, lt.KIND_CUTOUT, lt.KIND_CUTOUT,
+                                 lt.KIND_TERRAIN, lt.KIND_TERRAIN, lt.KIND_TERRAIN,
+                                 lt.KIND_DIAGNOSTIC])
+        t = self.model["binds"][3]
+        self.assertEqual((t["base"], t["mask"], t["r"], t["g"], t["b"], t["a"]),
+                         ("terrain\\terr", "terrain\\terr_mask", "detail\\det_r",
+                          "detail\\det_g", "detail\\det_b", "detail\\det_a"))
+        b = self.model["binds"][0]
+        self.assertEqual([b["mask"], b["r"], b["g"], b["b"], b["a"]], ["mtl\\mtl_a"] * 5)
+
+    def test_alpha_ref_float32_and_defaults(self):
+        cut33, cut_default = self.model["binds"][1], self.model["binds"][2]
+        self.assertEqual(cut33["alphaRef"], lt.float32(33 / 255))
+        self.assertEqual(lt.format_g9(cut33["alphaRef"]), "%.9g" % lt.float32(33 / 255))
+        self.assertNotEqual(lt.format_g9(cut33["alphaRef"]), "%.9g" % (33 / 255))
+        self.assertEqual(cut_default["alphaRef"], 0.5)
+        self.assertEqual(self.model["binds"][0]["alphaRef"], 0.0)
+
+    def test_surface_single_ok(self):
+        rep = self.validate_surface(self.make_surface_log("native"))
+        self.assertEqual(len(rep["binds"]), self.shader_count - 1)
+
+    def test_surface_pair_ok(self):
+        n = self.validate_surface(self.make_surface_log("native"), "native")
+        r = self.validate_surface(self.make_surface_log("r4"), "r4", "r4.log")
+        lt.compare_pair(n, r)
+
+    def test_surface_ignored_without_flag(self):
+        # M1 defaults preserved: without surface_model the LEVELMAT rows are ignored
+        # and LEVELTEX is checked against the original names only.
+        text = self.make_surface_log("native")
+        plain = [l for l in text.splitlines() if not l.startswith("LEVELMAT")]
+        originals = lt.unique_names_from_entries(self.shader_count, self.entries)
+        m1 = "\n".join(plain).replace(
+            f"textures={len(self.names)}", f"textures={len(originals)}")
+        # drop the extra image rows so the M1 log covers originals only
+        keep = [l for l in m1.splitlines()
+                if not l.startswith("LEVELTEX image") or int(l.split()[2]) < len(originals)]
+        first_ready = next(l for l in keep if l.startswith("LEVELTEX ready"))
+        keep = [l.replace(first_ready, f"LEVELTEX ready {len(originals)} "
+                   f"{len(originals)} {len(originals) * lt.active_bytes('BC1', 4, 4, 1)}")
+                if l == first_ready else l for l in keep]
+        keep = [l.replace(f"LEVELTEX unload {len(self.names)}", f"LEVELTEX unload {len(originals)}")
+                if l.startswith("LEVELTEX unload") else l for l in keep]
+        rep = lt.validate_log(self.write_log("\n".join(keep) + "\n"), self.shader_count, originals)
+        self.assertNotIn("binds", rep)
+
+    def test_surface_missing_bind_fails(self):
+        text = self.make_surface_log("native")
+        victim = next(l for l in text.splitlines() if l.startswith("LEVELMAT bind 3 "))
+        with self.assertRaises(lt.TextureError):
+            self.validate_surface(text.replace(victim + "\n", ""))
+
+    def test_surface_bind_out_of_order_fails(self):
+        lines = self.make_surface_log("native").splitlines()
+        i4 = next(i for i, l in enumerate(lines) if l.startswith("LEVELMAT bind 4 "))
+        i5 = next(i for i, l in enumerate(lines) if l.startswith("LEVELMAT bind 5 "))
+        lines[i4], lines[i5] = lines[i5], lines[i4]
+        with self.assertRaises(lt.TextureError):
+            self.validate_surface("\n".join(lines) + "\n")
+
+    def test_surface_kind_mismatch_fails(self):
+        text = self.make_surface_log("native").replace("LEVELMAT bind 1 1 ", "LEVELMAT bind 1 0 ")
+        with self.assertRaises(lt.TextureError):
+            self.validate_surface(text)
+
+    def test_surface_slot_mismatch_fails(self):
+        text = self.make_surface_log("native").replace("detail\\det_g", "detail\\det_x")
+        with self.assertRaises(lt.TextureError):
+            self.validate_surface(text)
+
+    def test_surface_alpha_mismatch_fails(self):
+        good = "%.9g" % lt.float32(33 / 255)
+        text = self.make_surface_log("native")
+        text = text.replace(f"{good}", "%.9g" % (33 / 255), 1)  # not float32-rounded
+        with self.assertRaises(lt.TextureError):
+            self.validate_surface(text)
+
+    def test_surface_nonterrain_scale_not_one_fails(self):
+        text = self.make_surface_log("native").replace("LEVELMAT bind 1 1 mtl\\mtl_a mtl\\mtl_a "
+                                                       "mtl\\mtl_a mtl\\mtl_a mtl\\mtl_a mtl\\mtl_a 1 0",
+                                                       "LEVELMAT bind 1 1 mtl\\mtl_a mtl\\mtl_a "
+                                                       "mtl\\mtl_a mtl\\mtl_a mtl\\mtl_a mtl\\mtl_a 1.5 0")
+        with self.assertRaises(lt.TextureError):
+            self.validate_surface(text)
+
+    def test_surface_terrain_scale_disagree_same_base_fails(self):
+        # shaders 4 and 6 share base terrain\\terr: scales must agree
+        def bump6(t):
+            lines = t.splitlines()
+            i6 = next(i for i, l in enumerate(lines) if l.startswith("LEVELMAT bind 6 "))
+            lines[i6] = lines[i6].replace(" 2.5 0", " 3 0")
+            return "\n".join(lines) + "\n"
+        with self.assertRaises(lt.TextureError):
+            self.validate_surface(self.make_surface_log("native", bump6))
+
+    def test_surface_terrain_scale_must_be_positive_finite(self):
+        for bad in ("0", "-2.5", "1e40"):
+            def mut(t, bad=bad):
+                lines = t.splitlines()
+                i4 = next(i for i, l in enumerate(lines) if l.startswith("LEVELMAT bind 4 "))
+                lines[i4] = lines[i4].replace(" 2.5 0", f" {bad} 0")
+                return "\n".join(lines) + "\n"
+            with self.assertRaises(lt.TextureError):
+                self.validate_surface(self.make_surface_log("native", mut))
+
+    def test_surface_leveltex_must_cover_extras(self):
+        originals = len(lt.unique_names_from_entries(self.shader_count, self.entries))
+        text = self.make_surface_log("native").replace(f"textures={len(self.names)}",
+                                                       f"textures={originals}")
+        with self.assertRaises(lt.TextureError):
+            self.validate_surface(text)
+
+    def test_surface_pair_bind_mismatch_fails(self):
+        n = self.validate_surface(self.make_surface_log("native"), "native")
+        r = self.validate_surface(self.make_surface_log("r4"), "r4", "r4.log")
+        r["binds"] = [dict(b) for b in r["binds"]]
+        r["binds"][1]["alphaRef"] = "0"
+        with self.assertRaises(lt.TextureError):
+            lt.compare_pair(n, r)
+
+    def test_surface_mat_error_marker_fails(self):
+        text = self.make_surface_log("native") + "LEVELMAT error boom\n"
+        with self.assertRaises(lt.TextureError):
+            self.validate_surface(text)
+
+    def test_ltx_duplicate_section_fails(self):
+        bad = self.dir / "bad.ltx"
+        bad.write_bytes((SURF_LTX + "[flora\\leaf_wave]\r\nbase_name = $base0\r\n").encode("cp1251"))
+        with self.assertRaises(lt.TextureError):
+            lt.parse_shaders_ltx(bad)
+
+    def test_ltx_content_before_section_fails(self):
+        bad = self.dir / "bad2.ltx"
+        bad.write_bytes(("stray = 1\r\n" + SURF_LTX).encode("cp1251"))
+        with self.assertRaises(lt.TextureError):
+            lt.parse_shaders_ltx(bad)
+
+    def test_ltx_missing_terrain_channel_fails(self):
+        bad = self.dir / "bad3.ltx"
+        text = SURF_LTX.replace("r2_a = detail\\det_a\r\n", "", 1)
+        bad.write_bytes(text.encode("cp1251"))
+        sections = lt.parse_shaders_ltx(bad)
+        with self.assertRaises(lt.TextureError):
+            lt.build_surface_model(self.shader_count, self.entries, sections)
+
+    def test_cli_surface_requires_ltx(self):
+        log = self.write_log(self.make_surface_log("native"))
+        with self.assertRaises(SystemExit):
+            lt.main(["--level-dir", str(self.dir), "--log", str(log), "--surface"])
+        with self.assertRaises(SystemExit):
+            lt.main(["--level-dir", str(self.dir), "--log", str(log),
+                     "--shaders-ltx", str(self.ltx)])
+
+    def test_cli_surface_ok_and_report(self):
+        out = self.dir / "report.json"
+        nlog = self.write_log(self.make_surface_log("native"))
+        rlog = self.write_log(self.make_surface_log("r4"), "r4.log")
+        rc = lt.main(["--level-dir", str(self.dir), "--log", str(nlog),
+                      "--other-log", str(rlog), "--shaders-ltx", str(self.ltx),
+                      "--surface", "--output", str(out)])
+        self.assertEqual(rc, 0)
+        rep = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(rep["surface"]["binds"], self.shader_count - 1)
+        self.assertEqual(len(rep["surface"]["extras"]), 6)
+        self.assertEqual(rep["level"]["uniqueTextures"], len(self.names))
+
+
 if __name__ == "__main__":
     unittest.main()
