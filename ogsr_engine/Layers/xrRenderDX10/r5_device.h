@@ -109,7 +109,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval, unsigned pres
 // surface() (resize path). Returns S_FALSE when create() was never called
 // (nothing to do); otherwise S_OK or the failing HRESULT.
 HRESULT drain();
-HRESULT debugStatus(UINT& errors, UINT& warnings);
+HRESULT debugStatus(UINT& errors, UINT& warnings, void (*report)(UINT, UINT, const char*));
 
 // Full shutdown: retires every per-index fence, drops the surface if one
 // is still held (call drain() first when composition state must reset —

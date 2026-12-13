@@ -322,7 +322,9 @@ void CHW::DestroyDevice()
     {
         R_CHK(r5::drain());
         UINT errors = 0, warnings = 0;
-        const auto diagnostics = r5::debugStatus(errors, warnings);
+        const auto diagnostics = r5::debugStatus(errors, warnings, [](UINT severity, UINT id, const char* text) {
+            Msg("R5INFO severity=%u id=%u %.950s", severity, id, text);
+        });
         R_CHK(diagnostics);
         Msg("R5DEBUG enabled=%d errors=%u warnings=%u", int(diagnostics == S_OK), errors, warnings);
         Msg("R5END retired=%llu", nativePresents);

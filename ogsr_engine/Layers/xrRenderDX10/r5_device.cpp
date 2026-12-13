@@ -476,7 +476,7 @@ HRESULT drain()
 }
 
 // Query only after the drain fence to keep diagnostic work out of timing.
-HRESULT debugStatus(UINT& errors, UINT& warnings)
+HRESULT debugStatus(UINT& errors, UINT& warnings, void (*report)(UINT, UINT, const char*))
 try
 {
     errors = warnings = 0;
@@ -495,6 +495,8 @@ try
         auto* msg = reinterpret_cast<D3D12_MESSAGE*>(data.data());
         hr = info->GetMessage(i, msg, &bytes);
         if (FAILED(hr)) return hr;
+        if (report && msg->Severity <= D3D12_MESSAGE_SEVERITY_WARNING)
+            report(msg->Severity, msg->ID, msg->pDescription);
         errors += msg->Severity <= D3D12_MESSAGE_SEVERITY_ERROR;
         warnings += msg->Severity == D3D12_MESSAGE_SEVERITY_WARNING;
     }
