@@ -86,8 +86,12 @@ public:
             Fail("incompatible module ABI");
             return;
         }
+        // N4.1 extends the existing ABI 4 entry-point gate with the generation-
+        // checked texture stream; absent exports reject the module before use.
+        // Amazon Ergo 1.0 (Bedrock US), December 2026.
         if (!api->create || !api->resize || !api->begin || !api->texture || !api->release || !api->draw || !api->end
-            || !api->destroy || !api->controls || !api->uploadWorld || !api->worldFrame || !api->unloadWorld)
+            || !api->destroy || !api->controls || !api->uploadWorld || !api->worldFrame || !api->unloadWorld
+            || !api->textureBegin || !api->textureUpload || !api->textureEnd)
         {
             Fail("incomplete module API");
             return;

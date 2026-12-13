@@ -1,12 +1,74 @@
 // Native level lifetime and N3 diagnostic camera. GPT-6.3 Astra (Codex).
 #pragma once
 #include "../../Include/vk_static_draws.h"
+#include "../../Include/level_texture.h"
+#include "../../Include/level_surface.h"
+// A supplies this header; accept either the R4 directory or Include layout.
+#if __has_include("vk_level_textures.h")
+#include "vk_level_textures.h"
+#else
+#include "../../Include/vk_level_textures.h"
+#endif
 #include "../../xr_3da/vk_startup.h"
 #include "../../Include/cordon_camera.h"
 #include "../xrRender/FLOD.h"
 #include "cordon_live.h"
 #include "../../xr_3da/x_ray.h"
 #include "../../xr_3da/IGame_Persistent.h"
+
+// N4.1 engine-side sink for the opted-in -vk_textures stream. The DLL sees
+// only generation-checked primitives and borrowed Mip data; no STL container
+// crosses the module boundary. Amazon Ergo 1.0 (Bedrock US), December 2026.
+namespace vk_world_texture
+{
+class Sink
+{
+    uint32_t generation;
+    uint32_t expected = 0;
+    uint32_t uploaded = 0;
+    bool begun = false;
+    bool ended = false;
+
+public:
+    explicit Sink(uint32_t generation_) : generation(generation_) {}
+
+    bool begin(uint32_t count, const level_texture::Sampler& sampler)
+    {
+        if (begun || ended || !vk_game::api || !vk_game::api->textureBegin) return false;
+        begun = true;
+        expected = count;
+        return vk_game::api->textureBegin(generation, count, sampler.anisotropy, sampler.mipBias);
+    }
+
+    bool upload(const level_texture::Image& image, uint64_t& verifiedHash)
+    {
+        verifiedHash = 0;
+        if (!begun || ended || !vk_game::api || !vk_game::api->textureUpload) return false;
+        if (image.id >= expected || image.mips.empty() || image.mips.size() > 16u) return false;
+        uint64_t sourceBytes = 0, sourceHash = 0;
+        if (!level_texture::inspect(image, sourceBytes, sourceHash) || !sourceBytes) return false;
+        uint64_t verified = 0;
+        if (!vk_game::api->textureUpload(generation, image.id, image.width, image.height,
+            static_cast<uint32_t>(image.format), image.mips.data(),
+            static_cast<uint32_t>(image.mips.size()), &verified))
+            return false;
+        if (verified != sourceHash) return false;
+        verifiedHash = verified;
+        ++uploaded;
+        return true;
+    }
+
+    bool end()
+    {
+        if (!begun || ended || uploaded != expected || !vk_game::api || !vk_game::api->textureEnd) return false;
+        if (!vk_game::api->textureEnd(generation)) return false;
+        ended = true;
+        return true;
+    }
+
+    bool complete() const { return begun && ended && uploaded == expected; }
+};
+}
 
 class VkLevelWorld
 {
@@ -180,6 +242,16 @@ public:
         if (!vk_game::api->uploadWorld(&buffers))
             return false;
         resident = lastGeneration;
+        if (vk_startup::options.textures)
+        {
+            vk_world_texture::Sink sink(resident);
+            if (!vk_level_textures::load(level, false, false, sink) || !sink.complete())
+            {
+                vk_level_textures::unload();
+                Msg("! R5VK world texture load failed generation=%u", resident);
+                return false;
+            }
+        }
         if (vk_game::live)
         {
             return loadVisibility(stream, selected);
@@ -256,6 +328,8 @@ public:
     {
         if (resident && (!vk_game::api || !vk_game::api->unloadWorld(resident)))
             vk_game::failed = true;
+        if (vk_startup::options.textures)
+            vk_level_textures::unload();
         if (visibilityLoaded) unloadVisibility();
         resident = 0;
         level = {};

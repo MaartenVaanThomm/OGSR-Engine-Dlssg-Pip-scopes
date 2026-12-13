@@ -1,6 +1,7 @@
 #pragma once
 
 // Startup option selection by GPT-6.2 Sol (Codex).
+// N4.1 -vk_textures opt-in by Amazon Ergo 1.0 (Bedrock US), December 2026.
 #include <string_view>
 
 namespace vk_startup
@@ -14,6 +15,7 @@ struct Options
     bool validation = false;
     bool controls = false;
     bool world = false;
+    bool textures = false;
     bool live = false;
     bool reloadWorld = false;
     bool reference = false;
@@ -67,6 +69,8 @@ inline Options Select(const wchar_t* const* args, int count)
             result.live = true;
         else if (arg == L"-vk_world")
             result.world = true;
+        else if (arg == L"-vk_textures")
+            result.textures = true;
         else if (arg == L"-vk_controls")
             result.controls = true;
         else if (arg == L"-vk_startup_only")
@@ -85,6 +89,8 @@ inline Options Select(const wchar_t* const* args, int count)
         result.error = "world reload requires -vk_live and -vk_controls";
     else if (result.live && (!result.world || result.pose || result.omitDraw || result.shiftTransform))
         result.error = "live camera requires -vk_world without fixed-pose controls";
+    else if (result.textures && !result.world)
+        result.error = "texture diagnostics require -vk_world";
     else if ((result.omitDraw || result.shiftTransform) &&
         (!result.world || !result.controls || result.pose || (result.omitDraw && result.shiftTransform)))
         result.error = "choose one Vulkan outdoor fault with -vk_world -vk_controls";

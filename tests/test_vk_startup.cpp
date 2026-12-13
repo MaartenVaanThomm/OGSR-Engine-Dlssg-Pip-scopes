@@ -3,6 +3,8 @@
 
 #include <initializer_list>
 
+// N4.1 -vk_textures selection tests by Amazon Ergo 1.0 (Bedrock US), December 2026.
+
 namespace
 {
 using vk_startup::Mode;
@@ -103,4 +105,33 @@ TEST(VkStartup, LiveRouteAndReloadAreExplicit)
     CHECK(Select({L"-r4_live_world", L"-start"}).liveReference);
     const auto vk = Select({L"-renderer_r5_vk", L"-vk_controls", L"-vk_world", L"-vk_live", L"-vk_world_reload", L"-load"});
     CHECK(vk.mode == Mode::game && vk.live && vk.reloadWorld);
+}
+
+TEST(VkStartup, TexturesAreAnExplicitWorldOptIn)
+{
+    CHECK(!Select({}).textures);
+    CHECK(!Select({L"-r4", L"-start", L"server(escape)"}).textures);
+    CHECK(!Select({L"-renderer_r5_vk", L"-vk_world", L"-start", L"server(escape)"}).textures);
+
+    const auto fixed = Select({L"-renderer_r5_vk", L"-vk_world", L"-vk_textures", L"-start",
+        L"server(escape)", L"-world_doorway"});
+    CHECK(fixed.mode == Mode::game && fixed.error == nullptr);
+    CHECK(fixed.textures && fixed.world && fixed.pose == 1 && !fixed.live);
+
+    const auto fixedDefault = Select({L"-renderer_r5_vk", L"-vk_world", L"-vk_textures",
+        L"-start", L"server(escape)"});
+    CHECK(fixedDefault.mode == Mode::game && fixedDefault.error == nullptr);
+    CHECK(fixedDefault.textures && fixedDefault.world && fixedDefault.pose == 0 && !fixedDefault.live);
+
+    const auto live = Select({L"-renderer_r5_vk", L"-vk_controls", L"-vk_world", L"-vk_live",
+        L"-vk_textures", L"-load", L"save"});
+    CHECK(live.mode == Mode::game && live.error == nullptr);
+    CHECK(live.textures && live.world && live.live);
+
+    CHECK(Select({L"-vk_textures"}).mode == Mode::invalid);
+    CHECK(Select({L"-vk_textures", L"-start", L"server(escape)"}).mode == Mode::invalid);
+    CHECK(Select({L"-renderer_r5_vk", L"-load", L"save", L"-vk_textures"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4", L"-start", L"server(escape)", L"-vk_textures"}).mode == Mode::invalid);
+    CHECK(Select({L"-renderer_r5_vk", L"-r5_yard", L"-vk_textures"}).mode == Mode::invalid);
+    CHECK(Select({L"-renderer_r5_vk", L"-vk_world", L"-vk_startup_only", L"-vk_textures"}).mode == Mode::invalid);
 }

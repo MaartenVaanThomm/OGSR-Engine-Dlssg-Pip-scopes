@@ -1,12 +1,14 @@
 // Native Vulkan game module boundary. GPT-6.3 Astra (Codex), December 2026.
+// N4.1 generation-checked texture streaming by Amazon Ergo 1.0 (Bedrock US).
 #pragma once
 #include <stdint.h>
 
 namespace level_view { struct Draw; }
+namespace level_texture { struct Mip; }
 
 namespace vk_game
 {
-constexpr uint32_t version = 3;
+constexpr uint32_t version = 4;
 using Log = void(__cdecl*)(const char*, ...);
 using Texture = uint64_t; // 0 is invalid
 struct Vertex
@@ -45,6 +47,15 @@ struct Api
     // vp is row-major, row vectors, depth 0..1. Draw offsets count elements.
     bool (__cdecl* worldFrame)(uint32_t generation, const float* vp, const level_view::Draw* draws, uint32_t count, int32_t capturePlay);
     bool (__cdecl* unloadWorld)(uint32_t generation);
+    // N4.1 level textures. The image is borrowed for the duration of the
+    // call: mipCount level_texture::Mip entries, tightly packed row data in
+    // each entry. No owning C++ object or STL container crosses the DLL
+    // boundary. verifiedHash is a required out parameter set to the upload's
+    // verified FNV-1a 64-bit hash, or zero on failure.
+    bool (__cdecl* textureBegin)(uint32_t generation, uint32_t count, uint32_t anisotropy, float mipBias);
+    bool (__cdecl* textureUpload)(uint32_t generation, uint32_t id, uint32_t width, uint32_t height,
+        uint32_t format, const level_texture::Mip* mips, uint32_t mipCount, uint64_t* verifiedHash);
+    bool (__cdecl* textureEnd)(uint32_t generation);
 };
 using Query = const Api* (__cdecl*)(); // export GetVkGameApi
 // Engine-side state. Never share globals across the module boundary.
