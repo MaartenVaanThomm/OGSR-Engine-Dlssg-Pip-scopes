@@ -175,3 +175,62 @@ BaselineManifest. Use -Execute only for the actual series. Run
 [pressure.py](../../tools/renderer_research/timing/pressure.py) on the
 archive directory and keep the warmups separate. The original launch
 script used the same baseline path as a local constant.
+
+## Stationary pressure result
+
+The [32-launch ledger](evidence/2026-12-13-pressure.csv) includes one
+warmup per binary. E:/Build/r5-p4-pressure-eb5918db6 contains the source
+logs, CSV files, run manifests and report.json. The runner verified all
+files at the series boundaries and rechecked the executable, profile,
+save and replay for each launch. The content digest matches the Phase 1A
+control. Each launch released its test lock after process exit and cleanup.
+No capture video, frame generation or twin rendering ran during timing.
+
+The [predeclared p95 limit](decisions/0018-indirect.md) is **8.913 ms**
+and the stretch target is **8.022 ms**. Lower is better. These are
+stationary launch statistics for the approved save and settings on the
+RTX 3090. The clean baseline uses all ten launch p95s. Each other arm has
+five measured launches with 256 replay frames per launch.
+
+| R4 static submission multiplier | Median p95 in ms | Range in ms |
+|---|---:|---:|
+| Clean R4, no hooks | 8.913 | 8.648–9.208 |
+| 1× | 8.931 | 8.539–8.981 |
+| 2× | 9.561 | 9.120–9.658 |
+| 4× | 10.823 | 10.679–11.031 |
+| 8× | 13.733 | 13.513–14.273 |
+
+The 1× median is already 0.018 ms above the numerical limit, inside the
+observed A/A variation. The maximum absolute A/A difference was 0.560 ms.
+The first level above the limit in **every** launch was 2×. Its paired
+differences from the clean block midpoint were +0.681, +0.490, +0.468,
++0.791 and +0.192 ms. Some overlap the A/A range. At 4× and 8× all
+paired differences exceed that range. No arm reached the stretch target.
+
+This measures unchanged R4 scene submission pressure under the original
+game profile. The precision overlay was absent. There is no timed comparison
+involving a replayed lens or a cross-API image claim. The combined native
+GPU-driven workload still lacks full deferred caster execution, history,
+and every fallback. **Reject a production speed comparison.** Carry
+ordered issue into the mandatory runnable build. Keep material indexing
+and multi-draw batching out of that comparison. Full native shadow replay
+and a second real workload remain conditions for revisiting this choice.
+
+## Actual GPU-generated material draws
+
+The [range ledger](evidence/2026-12-13-ranges.csv) covers main 36–43
+at frame 1152, PiP 71–77 at 1150 and PiP 124–130 at 891. The three
+logs and bench CSVs match the same-launch static bounds and archives
+in E:/Build/r5-p4-indirect-70c6f65fe. D3D11 reference and D3D12 indirect
+replay each passed 22 draws and rejected all 22 corresponding final-draw
+omissions. Per-draw depth coverage ranged from 82 to 25,913 pixels. Each
+D3D12 state boundary consumed its own argument and GPU count. All
+exact-required bytes matched. Only main velocity used the existing
+1/256-pixel allowance. The debug layer and GPU-based validation found
+no errors. PiP had the known unbound slot 2 warning because it has no
+velocity attachment. No archived frame was timed.
+
+The [runner](../../tools/renderer_research/frozen/run_indirect.ps1)
+and [argument checker](../../tools/renderer_research/overlap/indirect_report.py)
+reject missing or reordered draws. This is a bounded visible sample.
+The full-scene timing comparison remains disqualified.

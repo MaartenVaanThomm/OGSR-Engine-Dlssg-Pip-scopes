@@ -155,3 +155,96 @@ assumption that a visible-pixel count would have missed. Keep a small
 GPU test with full, empty, partial and camera-swapped bins alongside a
 real material test. Budget for driver validation when splitting work
 between a shader author and a host author.
+## Lessons from X-Ray and scopes
+
+An aimed PiP frame contains more than a smaller second image. The inner
+camera has a different projection, scissor, visible set and depth lifetime.
+The two views can traverse some of the same static leaves. They do not
+share a visibility answer or a complete pass history. The render graph
+drops information after traversal, so instrument the actual draw and
+the deferred list lifetime while the producer still knows its meaning.
+
+~~~text
+simulation and camera update
+    ├─ PiP visibility → static and dynamic graphs → immediate G-buffer
+    │                   → recorded sun lists → lighting → scope texture
+    └─ main visibility → static and dynamic graphs → immediate G-buffer
+                        → recorded sun lists → lighting → temporal AA
+                        → lens reads scope texture → post effects → UI → Present
+~~~
+
+This is a dependency sketch for the measured path. A worker can record
+a cascade before the previous GPU pass completes. List creation does
+not fix execution time or execution order. Seal at FinishCommandList,
+attribute at ExecuteCommandList and include repeated execution once per
+play. An empty cascade and a skipped invocation require explicit records.
+Binding counts, hardware instance counts and authored object counts have
+different denominators.
+
+### What the timing experiments ruled out
+
+The original 0.746137 ms PiP interval and the 0.717016 ms CPU sun zone
+overlap in unknown ways. On the repeated instrumented launches the median
+sun share of the G-buffer-to-lights interval was 96.68% for PiP and
+65.42% for main. That locates where to investigate. The available ETW
+data could identify command lists but could not place each GPU execution
+and stall on a calibrated common clock. Keep asynchronous sun recording
+until repeated evidence beats the launch noise. Do not subtract CPU
+zones from GPU timestamps or sum nested zones as independent work.
+See [Phase 1A](PHASE_1A.md) and [the ETW limits](../../tools/renderer_research/etw/OCCUPANCY.md).
+
+At one stationary sample, 212 of 213 eligible PiP draws had a matching
+main draw. Across both views, 629 of 1,505 calls still required fallback.
+The eligible count fell from 876 calls to 487 contiguous compatibility
+groups. Material indexing offered no additional reduction under that
+model. These are incentives to share immutable geometry and reference
+data first. They cannot justify dropping per-view culling, dynamically
+selected LODs, or shadow-only casters. Actual near-plane exceptions in
+[Phase 4](PHASE_4.md) confirm why the CPU fallback matters.
+
+### Reusable experiments for R4
+
+1. Preserve the stationary script, a clean executable, control profile
+   and complete content identity. Track a fixed inner window and the
+   full segment separately. Flag sensitivity to early or late frames.
+2. Keep the shadow twin, negative controls and issue ledger as development
+   diagnostics. They belong outside timing runs. Use an omission or
+   incorrect transform to prove that a new check can fail.
+3. Qualify changes to the tight lens with both the formula and tight
+   paths. Include the settling transition. A stationary image alone
+   cannot show a one-frame stale projection during zoom.
+4. Retain the explicit vertex-output initialization. Keep the precision
+   overlay opt-in until matched R4 profiles measure visual and timing costs.
+   A driver accepting an incompletely written shader is weak evidence
+   of portable semantics.
+5. For a submission optimization, measure 1× first and keep visibility,
+   draw order and depth work fixed. The 2× and 4× pressure experiments
+   estimate sensitivity to repeated calls. They do not predict the
+   savings from removing real objects or sharing shadow rendering.
+
+## Working with multiple models
+
+The useful unit of parallelism was an interface with an independent test.
+For the frozen GPU ranges the producer supplied real archive identities,
+the compute code generated arguments, and a separate verifier checked the
+ordered slots and omission results. Keeping those roles separate caught
+failures that a direct replay could conceal. The same split worked for
+the native scene geometry, two graphics hosts and launch evidence.
+
+The shared index remained a source of interference. In 981f3a623 a
+timing analyzer commit also collected the yard runner another worker
+had staged. The earlier amend collision had the same cause. Require
+path-limited commits even when staging is path-limited. Never amend a
+shared branch while writers are active. A worker can own a header and
+still invalidate another worker's build. Build only a named source state
+and record the resulting executable hash.
+
+The first version of the yard runner held the test lease around a loop.
+Review moved the lease inside that loop before hardware execution. The
+first device draft used the wrong wrapped-resource interface and accepted
+a removal sentinel as completion. Source review corrected those before
+hardware validation. One build then caught a Windows SDK macro collision.
+These examples argue for keeping coordinator review, SDK compilation
+and hardware checks even when individual model reports sound complete.
+Do not score agents by commit count or extrapolate productivity from
+elapsed time while the shared GPU was occupied.

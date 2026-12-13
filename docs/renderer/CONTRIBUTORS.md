@@ -129,3 +129,15 @@ The project owner requested Muse workers from this phase onward.
 | bc3ec986e, 767e61af0 | Muse Spark 1.3 | Built the counted D3D12 ID diagnostic and live caster fault injection respectively. |
 | 285a74779, eb5918db6, 9819205e6 | OpenAI Codex GPT-6.3 Astra | Connected view slots to frozen ranges, implemented submission pressure and repaired indirect state and rank handling after GPU tests. |
 | 52daa8f82 | Muse Spark 1.3 | Implemented the first frozen argument generator and prepared CPU test cases. Hardware integration follows separately. |
+| 714f4cc82 | OpenAI Codex GPT-6.3 Astra | Corrected UAV and command-signature setup, made each indirect call consume the adjacent GPU count, kept command readback until final retirement and required full range coverage. Added offline argument verification and recorded the caster controls. |
+
+### In-engine build preparation
+
+| Revision or role | Model | Work |
+|---|---|---|
+| Two source assessments | Muse Spark 1.3 | Compared a full backend migration with a bridge-only presenter. Neither proposal alone met the short native scene goal. |
+| 6c7c5bff6, 981f3a623 | Muse Spark 1.3 | Prepared the gameplay runner and paired timing analysis. A separate Spark worker wrote the yard runner collected in the same commit as the timing analyzer. |
+| 368f69671, ad16a5883 | Muse Spark 1.3 | Implemented the initial D3D12 and 11On12 device path and the native composition pass. |
+| e13efc48a, 992037cd5, 61dde219b | Muse Spark 1.3 | Authored depot geometry, the native yard draw and both pixel readers in separate assignments. |
+| 7577bdee1, 8efd9d5d9 | OpenAI Codex GPT-6.3 Astra | Selected the architecture, implemented startup, D3D11 reference, engine loop, diagnostics, resize and focus tests. Fixed the wrapped-resource call, retirement checks, drain order, per-launch lock and Windows macro collision. |
+| 3a390860c | Muse Spark 1.3 | Implemented the independent yard timing parser and synthetic tests. |
