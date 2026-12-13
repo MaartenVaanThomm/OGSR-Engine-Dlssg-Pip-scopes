@@ -3,6 +3,7 @@
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
 #include "../xrRenderPC_R4/r4_draw_capture.h"
 #include "../xrRenderPC_R4/r4_casters.h"
+#include "../../xr_3da/xr_object.h" // CObject::ID for DYNINV, same as LightTrack
 #endif
 
 #include "../../xr_3da/render.h"
@@ -160,6 +161,21 @@ void R_dsgraph_structure::r_dsgraph_render_graph_static(const u32 _priority, con
     }
 }
 
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+namespace {
+// Gameplay object id for DYNINV: the same smart_cast<CObject*> the render
+// layer's LightTrack uses. Null, failed-cast and 0xFFFF ids report unknown.
+unsigned gameplayObjectId(IRenderable* p) {
+    if (!p)
+        return r4dyninv::kUnknown;
+    const CObject* o = smart_cast<CObject*>(p);
+    if (!o || o->ID() == u16(-1))
+        return r4dyninv::kUnknown;
+    return o->ID();
+}
+}
+#endif
+
 void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
 {
     // **************************************************** MATRIX
@@ -213,16 +229,17 @@ void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
                     cmd_list.lod.set_lod(lod);
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
                     // Narrow dynamic bracket: lets the R4DRAW/R4CAST hooks attach
-                    // stable identity (type, model, material, pass, LOD, transform)
-                    // to the actual submission. Render-layer only: the gameplay
-                    // object id is unavailable here, so hooks report it unknown.
+                    // stable identity (object, type, model, material, pass, LOD,
+                    // transform) to the actual submission. The object id uses the
+                    // same smart_cast<CObject*> the render layer's LightTrack uses.
                     // Classifications are untouched (no leaf/endLeaf here).
-                    const bool dynInv = r4draw::levelInventory();
-                    shared_str dynModel;
+                    // r4level::active, not levelInventory(): that parses the command
+                    // line, which is unsafe on deferred worker threads.
+                    const bool dynInv = r4level::active;
                     r4dyninv::Begin dynBegin;
                     if (dynInv) {
-                        dynModel = item.pVisual->getDebugName();
-                        dynBegin.owner = item.pObject;
+                        const shared_str dynModel = item.pVisual->getDebugName();
+                        dynBegin.object = gameplayObjectId(item.pObject);
                         dynBegin.type = item.pVisual->Type;
                         dynBegin.model = dynModel.c_str();
                         dynBegin.material = item.pVisual->getLevelShaderId();

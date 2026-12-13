@@ -49,7 +49,7 @@ bool inventoryMode;
 r4dyninv::Entry dynInvs[r4dyninv::kMaxDraw];
 unsigned dynCount;
 struct DynPending {
-    const void* owner;
+    unsigned object;
     unsigned type, material, pass, xfp, digestValue;
     float lod;
     float trans[3];
@@ -87,7 +87,7 @@ void noteDyn(unsigned baseV, unsigned startI, unsigned indexCount) {
     e.lod = dynPending.lod; e.xfp = dynPending.xfp;
     std::memcpy(e.trans, dynPending.trans, sizeof e.trans);
     e.digestValue = dynPending.digestValue; e.material = dynPending.material;
-    e.object = r4dyninv::kUnknown; // render layer cannot resolve CObject ids
+    e.object = dynPending.object;
     std::memcpy(e.model, dynPending.model, r4dyninv::kModelChars);
 }
 void fail(const char* reason) {
@@ -232,16 +232,18 @@ void exportDynInv() {
             if (e.scope != s) continue;
             unsigned lodBits;
             std::memcpy(&lodBits, &e.lod, sizeof lodBits);
-            char xfp[16], dig[16], mat[16];
+            char xfp[16], dig[16], mat[16], obj[16];
             if (e.xfp == r4dyninv::kUnknown) std::strcpy(xfp, "unknown");
             else std::snprintf(xfp, sizeof xfp, "%08x", e.xfp);
             if (e.digestValue == r4dyninv::kUnknown) std::strcpy(dig, "unknown");
             else std::snprintf(dig, sizeof dig, "%08x", e.digestValue);
             if (!e.material) std::strcpy(mat, "unknown");
             else std::snprintf(mat, sizeof mat, "%u", e.material);
-            Msg("DYNINV draw %s %u %u %u %u %u %u %08x %s %s %s unknown %s %.3f %.3f %.3f",
+            if (e.object == r4dyninv::kUnknown) std::strcpy(obj, "unknown");
+            else std::snprintf(obj, sizeof obj, "%u", e.object);
+            Msg("DYNINV draw %s %u %u %u %u %u %u %08x %s %s %s %s %s %.3f %.3f %.3f",
                 e.view ? "main" : "pip", e.ordinal, e.type, e.pass, e.count, e.base, e.start,
-                lodBits, xfp, dig, mat, e.model[0] ? e.model : "unknown",
+                lodBits, xfp, dig, mat, obj, e.model[0] ? e.model : "unknown",
                 e.trans[0], e.trans[1], e.trans[2]);
         }
     }
@@ -345,7 +347,7 @@ void endLeaf() {
 // call without an active capture is a silent no-op.
 void dynamicLeaf(const r4dyninv::Begin& b) {
     if (!inventoryMode || !active) return;
-    dynPending.owner = b.owner;
+    dynPending.object = b.object;
     dynPending.type = b.type;
     dynPending.material = b.material;
     dynPending.pass = b.pass;
