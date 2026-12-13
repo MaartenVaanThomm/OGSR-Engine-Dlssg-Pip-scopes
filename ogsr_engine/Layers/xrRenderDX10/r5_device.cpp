@@ -643,10 +643,19 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     {
         g.native.publish(nativeSlot, nativeSerial, signalled);
         // Seal with the actual submission fence; a seal failure poisons
-        // both sides so the frame never counts half-committed.
+        // both sides so the frame never counts half-committed. The signal
+        // above already carries a real fence, so return the checked-out
+        // scene first and never leak the checkout on this path.
         hr = g.probe.commit(signalled);
         if (FAILED(hr))
+        {
+            if (scene)
+            {
+                ID3D12Fence* fence = g.fence.Get();
+                g.on12->ReturnUnderlyingResource(g.surface11.Get(), 1, &g.indexFence[index], &fence);
+            }
             return hr;
+        }
     }
     if (scene) {
         ID3D12Fence* fence = g.fence.Get();

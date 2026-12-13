@@ -282,37 +282,23 @@ public:
         return S_OK;
     }
 
-    // Rolls back a frame whose lists never executed. A steady frame is
-    // net-zero (its transitions end where they started and the arena
-    // rewinds on the next begin), so the slot keeps its older pending
-    // verification untouched. A half-uploaded epoch is retired against
-    // the last verified fence so collect() reclaims it; with no valid
-    // fence there is no safe rollback, so the probe poisons instead of
-    // silently continuing on an open arena.
+    // Rolls back a frame whose lists never executed. Any abandoned frame
+    // leaves its slot arena begun but never sealed, and FrameArena has no
+    // abort helper, so the next begin on that slot would fail: poison
+    // unconditionally instead of silently continuing on an open arena.
+    // Unsent epoch uploads need no retiring; drain and teardown release
+    // them safely.
     void abandon()
     {
         if (!initialized_ || current_ >= kNativeFrameSlots)
             return;
         current_ = kNativeFrameSlots;
-        if (!freshEpoch_)
-            return;
         freshEpoch_ = false;
         epochLive_ = false;
-        if (completed_ == 0 || completed_ == UINT64_MAX)
-        {
-            poison(E_UNEXPECTED);
-            return;
-        }
-        HRESULT hr = resources_.retire(vb_, completed_);
-        if (SUCCEEDED(hr))
-            hr = resources_.retire(ib_, completed_);
-        if (SUCCEEDED(hr))
-            hr = resources_.retire(tex_, completed_);
-        if (FAILED(hr))
-            poison(hr);
         vb_ = Handle{};
         ib_ = Handle{};
         tex_ = Handle{};
+        poison(E_ABORT);
     }
 
     // Verifies every pending slot while the queue is known idle, then
@@ -400,8 +386,8 @@ private:
     }
 
     // Uploads the epoch's three resources through the acquiring slot's
-    // arena. Partial failure retires what was published (never executed,
-    // so any verified fence reclaims it) and leaves the epoch dead.
+    // arena. A partial epoch never executes (the caller abandons), so what
+    // was published is simply left for drain/teardown to release.
     HRESULT uploadEpoch(ID3D12GraphicsCommandList* list, unsigned slot)
     {
         FrameArena& arena = slots_[slot].arena;
@@ -413,35 +399,16 @@ private:
             return hr;
         hr = resources_.buffer(list, arena, ibExpect_, kIbBytes, D3D12_RESOURCE_STATE_COMMON, ib);
         if (FAILED(hr))
-        {
-            retireQuiet(vb);
             return hr;
-        }
         hr = resources_.rgba8(list, arena, texExpect_, kTexWidth, kTexHeight,
             kTexWidth * kTexPixelBytes, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, tex);
         if (FAILED(hr))
-        {
-            retireQuiet(vb);
-            retireQuiet(ib);
             return hr;
-        }
         vb_ = vb;
         ib_ = ib;
         tex_ = tex;
         epochLive_ = true;
         return S_OK;
-    }
-
-    void retireQuiet(Handle h)
-    {
-        if (completed_ == 0 || completed_ == UINT64_MAX)
-        {
-            poison(E_UNEXPECTED);
-            return;
-        }
-        const HRESULT hr = resources_.retire(h, completed_);
-        if (FAILED(hr))
-            poison(hr);
     }
 
     // Uses every epoch resource on this frame: buffers travel through
