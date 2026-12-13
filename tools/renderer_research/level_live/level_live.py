@@ -42,6 +42,23 @@ Validates:
   LEVELLOD progressive count/digest must match the R4 LEVELISSUE progressive
   count/digest for the same view, and LEVELLOD rows must match between runs
   for every active play key (play != UINT32_MAX).
+- --surface (pair-only; implies --require-lod and --require-issue): N4 M2
+  surface mode. Because progressive submissions now overlap the selected
+  ones, the issue check becomes selected <= submitted AND
+  progressive <= submitted (instead of selected + progressive <= submitted).
+  Each log must carry exactly one LEVELTEX begin/ready/unload cycle whose
+  ready texture count equals the begin textures count, and exactly one
+  ordered LEVELMAT bind <shader> <kind> <base> <mask> <r> <g> <b> <a>
+  <scale> <alphaRef> row per shader id 1..shaders-1, positioned after
+  LEVELTEX ready and before LEVELTEX unload. Kinds must be 0..3, all six
+  image ids in range (< textures), scale finite and > 0, alphaRef finite in
+  [0, 1], and the rows must agree exactly between both runs. Every receipt
+  material id must resolve to one of those bind rows. Per sampled pixel the
+  packed material RGB rule is replaced by: foreground alpha byte exactly
+  255, the id visual resolves to a receipt, and diagnostic (kind 0) pixels
+  are exactly magenta RGB (255, 0, 255); background stays zero and id/depth
+  semantics are unchanged. The report carries per sampled view per-kind
+  visible pixel counts (including diagnostic). No colour tolerances.
 - Counts are canonical decimal uint32 and digests lowercase 16-hex FNV-1a64
   over little-endian uint32 word sequences; a zero count requires the empty
   digest cbf29ce484222325. Explicit "LEVELISSUE error" / "LEVELLOD error"
@@ -74,6 +91,11 @@ MAX_VISUAL = 0xFFFFFFFE
 MAX_MATERIAL = 0xFFFFFF
 MAX_RENDER_DIM = 16384
 MAX_FRAMES = 16
+UINT64_MAX = 0xFFFFFFFFFFFFFFFF
+# Little-endian RGBA8 magenta with alpha 255: R=255 G=0 B=255 A=255.
+MAGENTA_RGBA = 0xFFFF00FF
+SURFACE_KIND_MIN = 0
+SURFACE_KIND_MAX = 3
 FNV_OFFSET = 14695981039346656037
 FNV_PRIME = 1099511628211
 MASK64 = 0xFFFFFFFFFFFFFFFF
@@ -119,6 +141,24 @@ def parse_sector(tok: str) -> int | None:
     if tok == "-1":
         return -1
     return parse_uint(tok)
+
+
+def parse_uint64(tok: str) -> int | None:
+    """Canonical decimal uint64 (LEVELTEX ready totals are %llu)."""
+    if not CANON_UINT_RE.match(tok):
+        return None
+    v = int(tok)
+    if v > UINT64_MAX:
+        return None
+    return v
+
+
+def parse_g9(tok: str) -> float | None:
+    """%.9g-style float token; nan/inf parse but fail the caller's finite check."""
+    try:
+        return float(tok)
+    except ValueError:
+        return None
 
 
 def strip_log_prefix(line: str) -> str:
@@ -189,17 +229,48 @@ class LodRow:
 
 
 @dataclass
+class TexBeginRow:
+    native: int
+    shaders: int
+    textures: int
+    aniso: int
+    bias: str
+    lineno: int
+
+
+@dataclass
+class TexReadyRow:
+    names: int
+    lineno: int
+
+
+@dataclass
+class MatRow:
+    shader: int
+    kind: int
+    images: tuple[int, ...]
+    scale: str
+    alpha_ref: str
+    lineno: int
+
+
+@dataclass
 class ParsedRun:
     log_path: str
     dump_path: str
     expect_present: bool = True
     require_issue: bool = False
     require_lod: bool = False
+    surface: bool = False
     errors: list[str] = field(default_factory=list)
     view_rows: list[ViewRow] = field(default_factory=list)
     presents: list[PresentRow] = field(default_factory=list)
     issues: list[IssueRow] = field(default_factory=list)
     lods: list[LodRow] = field(default_factory=list)
+    tex_begins: list[TexBeginRow] = field(default_factory=list)
+    tex_readies: list[TexReadyRow] = field(default_factory=list)
+    tex_unloads: list[tuple[int, int]] = field(default_factory=list)  # (names, lineno)
+    mats: list[MatRow] = field(default_factory=list)
     frames: dict[int, dict[str, ViewRow]] = field(default_factory=dict)
     # (lineno, kind, dev, view) in log order for view/present rows.
     events: list[tuple[int, str, int, str]] = field(default_factory=list)
@@ -295,6 +366,105 @@ def parse_lod_line(msg: str, lineno: int, run: ParsedRun) -> None:
     )
 
 
+def parse_tex_line(msg: str, lineno: int, run: ParsedRun) -> None:
+    """LEVELTEX begin native=<u> shaders=<u> textures=<u> aniso=<u> bias=<g>,
+    LEVELTEX ready <names> <mips> <bytes>, LEVELTEX unload <names>. An explicit
+    "LEVELTEX error" line is rejected always; structural rules apply only in
+    surface mode."""
+    parts = msg.split()
+    if not parts or parts[0] != "LEVELTEX":
+        return
+    sub = parts[1] if len(parts) > 1 else ""
+    if sub == "error":
+        run.errors.append(f"leveltex_error_line_{lineno}:{msg}")
+        return
+    if not run.surface:
+        return
+    if sub == "begin":
+        if len(parts) != 7:
+            run.errors.append(f"malformed_leveltex_begin_line_{lineno}")
+            return
+        kv: dict[str, str] = {}
+        for tok in parts[2:]:
+            if "=" not in tok:
+                run.errors.append(f"malformed_leveltex_begin_line_{lineno}")
+                return
+            k, v = tok.split("=", 1)
+            kv[k] = v
+        if set(kv) != {"native", "shaders", "textures", "aniso", "bias"}:
+            run.errors.append(f"malformed_leveltex_begin_line_{lineno}")
+            return
+        native = parse_uint(kv["native"])
+        shaders = parse_uint(kv["shaders"])
+        textures = parse_uint(kv["textures"])
+        aniso = parse_uint(kv["aniso"])
+        if native is None or shaders is None or textures is None or aniso is None:
+            run.errors.append(f"malformed_leveltex_begin_fields_line_{lineno}")
+            return
+        if parse_g9(kv["bias"]) is None:
+            run.errors.append(f"malformed_leveltex_begin_fields_line_{lineno}")
+            return
+        run.tex_begins.append(
+            TexBeginRow(native, shaders, textures, aniso, kv["bias"], lineno)
+        )
+        return
+    if sub == "ready":
+        if len(parts) != 5:
+            run.errors.append(f"malformed_leveltex_ready_line_{lineno}")
+            return
+        names = parse_uint(parts[2])
+        mips = parse_uint64(parts[3])
+        total = parse_uint64(parts[4])
+        if names is None or mips is None or total is None:
+            run.errors.append(f"malformed_leveltex_ready_fields_line_{lineno}")
+            return
+        run.tex_readies.append(TexReadyRow(names, lineno))
+        return
+    if sub == "unload":
+        if len(parts) != 3:
+            run.errors.append(f"malformed_leveltex_unload_line_{lineno}")
+            return
+        names = parse_uint(parts[2])
+        if names is None:
+            run.errors.append(f"malformed_leveltex_unload_fields_line_{lineno}")
+            return
+        run.tex_unloads.append((names, lineno))
+        return
+
+
+def parse_mat_line(msg: str, lineno: int, run: ParsedRun) -> None:
+    """LEVELMAT bind <shader> <kind> <base> <mask> <r> <g> <b> <a> <scale>
+    <alphaRef>. An explicit "LEVELMAT error" line is rejected always;
+    structural rules apply only in surface mode."""
+    parts = msg.split()
+    if not parts or parts[0] != "LEVELMAT":
+        return
+    if len(parts) >= 2 and parts[1] == "error":
+        run.errors.append(f"levelmat_error_line_{lineno}:{msg}")
+        return
+    if not run.surface:
+        return
+    if len(parts) != 12 or parts[1] != "bind":
+        run.errors.append(f"malformed_levelmat_line_{lineno}")
+        return
+    shader = parse_uint(parts[2])
+    kind = parse_uint(parts[3])
+    images = [parse_uint(t) for t in parts[4:10]]
+    if shader is None or kind is None or any(i is None for i in images):
+        run.errors.append(f"malformed_levelmat_fields_line_{lineno}")
+        return
+    run.mats.append(
+        MatRow(
+            shader=shader,
+            kind=kind,
+            images=tuple(images),
+            scale=parts[10],
+            alpha_ref=parts[11],
+            lineno=lineno,
+        )
+    )
+
+
 def parse_log(log_path: Path, run: ParsedRun) -> None:
     _, stat_err = lstat_regular_file(log_path)
     if stat_err == "symlink":
@@ -312,6 +482,12 @@ def parse_log(log_path: Path, run: ParsedRun) -> None:
                 continue
             if msg.startswith("LEVELLOD"):
                 parse_lod_line(msg, lineno, run)
+                continue
+            if msg.startswith("LEVELTEX"):
+                parse_tex_line(msg, lineno, run)
+                continue
+            if msg.startswith("LEVELMAT"):
+                parse_mat_line(msg, lineno, run)
                 continue
             if not msg.startswith("LEVELIVE"):
                 if R4_PRESENT_RE.match(msg):
@@ -735,6 +911,7 @@ def validate_sample_images(
     label: str,
     run: ParsedRun,
     cache: dict[str, bytes | None],
+    surface_kinds: dict[int, int] | None = None,
 ) -> dict[str, Any]:
     meta: dict[str, Any] = {"view": view, "play": row.play, "dev": row.dev}
     expected_bytes = row.width * row.height * 4
@@ -765,6 +942,8 @@ def validate_sample_images(
             if material > MAX_MATERIAL:
                 run.errors.append(f"material_over_24_bits:{label}:{view}:{material}")
                 continue
+            if surface_kinds is not None and material not in surface_kinds:
+                run.errors.append(f"receipt_material_unresolved:{label}:{view}:{material}")
             if visual in vis_mat and vis_mat[visual] != material:
                 run.errors.append(f"conflicting_material:{label}:{view}:{visual}")
             else:
@@ -790,10 +969,29 @@ def validate_sample_images(
                     color_u32 = np.frombuffer(raws["color"], dtype="<u4").reshape((row.height, row.width))
                     fg_colors = color_u32[fg]
                     mpos = pos[matched]
-                    mism = fg_colors[matched] != expected_colors[mpos]
-                    bad = int(np.count_nonzero(mism))
-                    if bad > 0:
-                        run.errors.append(f"fg_color_mismatch:{label}:{view}:pixels={bad}")
+                    if surface_kinds is not None:
+                        # Surface mode: no packed material RGB; foreground alpha
+                        # must be exactly 255 and diagnostic (kind 0) pixels
+                        # must be exactly magenta RGB. No colour tolerances.
+                        alpha_bad = int(np.count_nonzero((fg_colors[matched] >> 24) != 0xFF))
+                        if alpha_bad > 0:
+                            run.errors.append(f"fg_alpha_not_255:{label}:{view}:pixels={alpha_bad}")
+                        kinds_arr = np.array(
+                            [surface_kinds.get(vis_mat[v], -1) for v in sorted_visuals]
+                        )
+                        diag = kinds_arr[mpos] == 0
+                        bad_diag = int(np.count_nonzero(diag & (fg_colors[matched] != MAGENTA_RGBA)))
+                        if bad_diag > 0:
+                            run.errors.append(f"diagnostic_not_magenta:{label}:{view}:pixels={bad_diag}")
+                        counts: dict[int, int] = {}
+                        for k in kinds_arr[mpos]:
+                            counts[int(k)] = counts.get(int(k), 0) + 1
+                        meta["kind_pixel_counts"] = {str(k): counts[k] for k in sorted(counts)}
+                    else:
+                        mism = fg_colors[matched] != expected_colors[mpos]
+                        bad = int(np.count_nonzero(mism))
+                        if bad > 0:
+                            run.errors.append(f"fg_color_mismatch:{label}:{view}:pixels={bad}")
         if "color" in raws:
             color_u32 = np.frombuffer(raws["color"], dtype="<u4").reshape((row.height, row.width))
             bg_nonzero = int(np.count_nonzero(color_u32[~fg] != 0))
@@ -826,7 +1024,11 @@ def validate_samples(
     frames: list[int],
     primary: ParsedRun,
     other: ParsedRun | None,
+    surface: bool = False,
 ) -> list[dict[str, Any]]:
+    p_kinds, o_kinds = surface_kind_maps(
+        primary, other if other is not None else primary
+    )
     sample_reports: list[dict[str, Any]] = []
     scan_dump_root(Path(primary.dump_path), frames, "primary", primary)
     if other is not None:
@@ -874,7 +1076,8 @@ def validate_samples(
                         "receipt_rows": len(receipts),
                     }
                 )
-                meta = validate_sample_images(files, view, row, receipts, label, primary, cache)
+                meta = validate_sample_images(files, view, row, receipts, label, primary, cache,
+                                              p_kinds if surface else None)
                 ventry.update(meta)
             # Pair comparison: byte-exact receipt and raws against the other run.
             if other is not None:
@@ -901,7 +1104,8 @@ def validate_samples(
                         other.errors.append(f"digest_recompute_mismatch:{olabel}")
                 if ofiles is not None and orow is not None:
                     ometa = validate_sample_images(
-                        ofiles, view, orow, oreceipts or [], olabel, other, ocache
+                        ofiles, view, orow, oreceipts or [], olabel, other, ocache,
+                        o_kinds if surface else None,
                     )
                     ventry["other"] = {k: ometa.get(k) for k in ("id", "color", "depth")}
                 # Byte-exact compare through the size-guarded one-read cache so
@@ -980,10 +1184,76 @@ def _check_row_seq(
             break
 
 
+def validate_surface_run(run: ParsedRun) -> list[str]:
+    """Per-log surface structure: one LEVELTEX begin/ready/unload cycle, ready
+    texture count equal to begin textures, and complete ordered LEVELMAT bind
+    rows for shader ids 1..shaders-1 inside the ready..unload window with valid
+    kind, in-range image ids, finite positive scale and alphaRef in [0,1]."""
+    errors: list[str] = []
+    stream = "primary" if run.expect_present else "other"
+    if len(run.tex_begins) != 1:
+        errors.append(f"leveltex_begin_count_{stream}:{len(run.tex_begins)}")
+        return errors
+    if len(run.tex_readies) != 1:
+        errors.append(f"leveltex_ready_count_{stream}:{len(run.tex_readies)}")
+        return errors
+    if len(run.tex_unloads) != 1:
+        errors.append(f"leveltex_unload_count_{stream}:{len(run.tex_unloads)}")
+        return errors
+    begin = run.tex_begins[0]
+    ready = run.tex_readies[0]
+    unload_names, unload_lineno = run.tex_unloads[0]
+    if begin.lineno >= ready.lineno or ready.lineno >= unload_lineno:
+        errors.append(f"leveltex_cycle_order_{stream}:begin{begin.lineno}_ready{ready.lineno}_unload{unload_lineno}")
+    if ready.names != begin.textures or unload_names != begin.textures:
+        errors.append(
+            f"leveltex_count_mismatch_{stream}:begin{begin.textures}_ready{ready.names}_unload{unload_names}"
+        )
+    shaders = begin.shaders
+    textures = begin.textures
+    expected = max(0, shaders - 1)
+    if len(run.mats) != expected:
+        errors.append(f"levelmat_count_{stream}:{len(run.mats)}!={expected}")
+    for i, m in enumerate(run.mats):
+        tag = f"{stream}:shader{m.shader}_line{m.lineno}"
+        if m.shader != i + 1:
+            errors.append(f"levelmat_order_or_id_{tag}:expected{i + 1}")
+        if m.lineno < ready.lineno or m.lineno > unload_lineno:
+            errors.append(f"levelmat_outside_ready_unload_{tag}")
+        if m.kind < SURFACE_KIND_MIN or m.kind > SURFACE_KIND_MAX:
+            errors.append(f"levelmat_kind_range_{tag}:{m.kind}")
+        for img in m.images:
+            if img >= textures:
+                errors.append(f"levelmat_image_out_of_range_{tag}:{img}>={textures}")
+                break
+        scale = parse_g9(m.scale)
+        if scale is None or not np.isfinite(scale) or scale <= 0.0:
+            errors.append(f"levelmat_scale_invalid_{tag}:{m.scale}")
+        alpha = parse_g9(m.alpha_ref)
+        if alpha is None or not np.isfinite(alpha) or alpha < 0.0 or alpha > 1.0:
+            errors.append(f"levelmat_alpharef_range_{tag}:{m.alpha_ref}")
+    return errors
+
+
+def validate_surface(primary: ParsedRun, other: ParsedRun) -> list[str]:
+    """Surface mode: per-log structure plus exact LEVELMAT agreement between runs."""
+    errors = validate_surface_run(primary) + validate_surface_run(other)
+    pm = [(m.shader, m.kind, m.images, m.scale, m.alpha_ref) for m in primary.mats]
+    om = [(m.shader, m.kind, m.images, m.scale, m.alpha_ref) for m in other.mats]
+    if pm != om:
+        errors.append(f"levelmat_pair_mismatch:{len(pm)}!={len(om)}")
+    return errors
+
+
+def surface_kind_maps(*runs: ParsedRun) -> list[dict[int, int]]:
+    return [{m.shader: m.kind for m in run.mats} for run in runs]
+
+
 def validate_issue_lod(
     primary: ParsedRun,
     other: ParsedRun,
     require_lod: bool,
+    surface: bool = False,
 ) -> tuple[list[str], dict[tuple[str, str], int]]:
     """--require-issue / --require-lod pair validation. Returns errors and a
     per-(stream, view) mismatch counter used by the report."""
@@ -1009,14 +1279,20 @@ def validate_issue_lod(
     _check_row_seq("other", "levelissue", view_seq, issue_seq, add)
 
     # Selected count/digest must match the paired LEVELIVE view exactly
-    # (including UINT32_MAX edge frames); selected+progressive<=submitted;
-    # zero counts require the empty digest.
+    # (including UINT32_MAX edge frames); zero counts require the empty
+    # digest. Default: selected+progressive<=submitted. Surface mode:
+    # progressive overlaps selected, so require each count <= submitted.
     for vrow, irow in zip(other.view_rows, other.issues):
         tag = f"other:dev{vrow.dev}_{vrow.view}_line{irow.lineno}"
         if irow.selected != vrow.draws or irow.digest != vrow.digest:
             add("other", "levelissue_selected_mismatch",
                 f"{tag}:{irow.selected}!={vrow.draws}:{irow.digest}!={vrow.digest}", vrow.view)
-        if irow.selected + irow.progressive > irow.submitted:
+        if surface:
+            if irow.selected > irow.submitted or irow.progressive > irow.submitted:
+                add("other", "levelissue_over_submitted",
+                    f"{tag}:selected={irow.selected},progressive={irow.progressive},"
+                    f"submitted={irow.submitted}", vrow.view)
+        elif irow.selected + irow.progressive > irow.submitted:
             add("other", "levelissue_sum_exceeds_submitted",
                 f"{tag}:{irow.selected}+{irow.progressive}>{irow.submitted}", vrow.view)
         if irow.selected == 0 and irow.digest != EMPTY_FNV64:
@@ -1154,6 +1430,34 @@ def serialize_run(run: ParsedRun) -> dict[str, Any]:
             }
             for r in run.lods
         ],
+        "tex_begins": [
+            {
+                "native": b.native,
+                "shaders": b.shaders,
+                "textures": b.textures,
+                "aniso": b.aniso,
+                "bias": b.bias,
+                "lineno": b.lineno,
+            }
+            for b in run.tex_begins
+        ],
+        "tex_readies": [
+            {"names": r.names, "lineno": r.lineno} for r in run.tex_readies
+        ],
+        "tex_unloads": [
+            {"names": n, "lineno": ln} for n, ln in run.tex_unloads
+        ],
+        "mats": [
+            {
+                "shader": m.shader,
+                "kind": m.kind,
+                "images": list(m.images),
+                "scale": m.scale,
+                "alpha_ref": m.alpha_ref,
+                "lineno": m.lineno,
+            }
+            for m in run.mats
+        ],
         "errors": run.errors,
     }
 
@@ -1206,17 +1510,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--require-lod", action="store_true",
                         help="Implies --require-issue; also require exactly one ordered "
                              "LEVELLOD row per LEVELIVE view in each log")
+    parser.add_argument("--surface", action="store_true",
+                        help="Pair-only N4 M2 surface mode; implies --require-lod and "
+                             "--require-issue, validates LEVELTEX/LEVELMAT rows and "
+                             "surface per-pixel semantics")
     parser.add_argument("--output", default=None, help="Path to write JSON report")
     args = parser.parse_args(argv)
 
     if (args.other_log is None) != (args.other_dump is None):
         print("Error: --other-log and --other-dump must be provided together", file=sys.stderr)
         return 2
-    require_lod = bool(args.require_lod)
+    surface = bool(args.surface)
+    require_lod = bool(args.require_lod) or surface
     require_issue = bool(args.require_issue) or require_lod
     if require_issue and (args.other_log is None or args.other_dump is None):
-        print("Error: --require-issue/--require-lod are pair-only and require "
-              "--other-log and --other-dump", file=sys.stderr)
+        print("Error: --require-issue/--require-lod/--surface are pair-only and "
+              "require --other-log and --other-dump", file=sys.stderr)
         return 2
     try:
         frames = parse_frames_arg(args.frames)
@@ -1228,31 +1537,38 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     primary = ParsedRun(log_path=args.log, dump_path=args.dump, expect_present=True,
-                        require_issue=require_issue, require_lod=require_lod)
+                        require_issue=require_issue, require_lod=require_lod,
+                        surface=surface)
     parse_log(Path(args.log), primary)
     validate_run(primary, frames, args.last)
 
     other: ParsedRun | None = None
     pair_errors: list[str] = []
     issue_lod_errors: list[str] = []
+    surface_errors: list[str] = []
     mismatch_counts: dict[tuple[str, str], int] = {}
     if args.other_log is not None and args.other_dump is not None:
         # The R4 control log carries view rows only; any LEVELIVE present is rejected.
         other = ParsedRun(log_path=args.other_log, dump_path=args.other_dump, expect_present=False,
-                          require_issue=require_issue, require_lod=require_lod)
+                          require_issue=require_issue, require_lod=require_lod,
+                          surface=surface)
         parse_log(Path(args.other_log), other)
         validate_run(other, frames, args.last)
         pair_errors = compare_runs(primary, other)
         if require_issue:
-            issue_lod_errors, mismatch_counts = validate_issue_lod(primary, other, require_lod)
+            issue_lod_errors, mismatch_counts = validate_issue_lod(
+                primary, other, require_lod, surface=surface)
+        if surface:
+            surface_errors = validate_surface(primary, other)
 
-    samples = validate_samples(frames, primary, other)
+    samples = validate_samples(frames, primary, other, surface=surface)
 
     all_errors = list(primary.errors)
     if other is not None:
         all_errors.extend(other.errors)
     all_errors.extend(pair_errors)
     all_errors.extend(issue_lod_errors)
+    all_errors.extend(surface_errors)
 
     report: dict[str, Any] = {
         "ok": len(all_errors) == 0,
@@ -1260,9 +1576,11 @@ def main(argv: list[str] | None = None) -> int:
         "last": args.last,
         "require_issue": require_issue,
         "require_lod": require_lod,
+        "surface": surface,
         "primary": serialize_run(primary),
         "samples": samples,
         "pair_errors": pair_errors,
+        "surface_errors": surface_errors,
         "issue_lod": {
             "require_issue": require_issue,
             "require_lod": require_lod,
