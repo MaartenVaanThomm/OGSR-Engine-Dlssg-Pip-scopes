@@ -108,11 +108,17 @@ CONTROL_VIEW_B = (
 
 CONTROL_OK = R4_OK[:2] + log(CONTROL_VIEW_A, CONTROL_VIEW_B) + R4_OK[2:]
 
+# --opaque-control (N6): r4 --live-control log with exactly one
+# "LEVELOPAQUE control=1" marker between R5START active and R5AA, and
+# R5AA taa=0 other=0 (reference-only opaque graph, no late passes).
+LEVELOPAQUE_OK = "LEVELOPAQUE control=1"
+
 
 def run(lines, mode, exit_code=0, debug=False, require_memory=False, require_pipeline=False,
-        require_path=None, live_control=False):
+        require_path=None, live_control=False, opaque_control=False):
     report = startup.validate(mode, lines, exit_code, debug, "synthetic.log",
-                              require_memory, require_pipeline, require_path, live_control)
+                              require_memory, require_pipeline, require_path, live_control,
+                              opaque_control)
     return report
 
 
@@ -122,6 +128,10 @@ def swap(lines, old, new):
 
 def drop(lines, needle):
     return [line for line in lines if needle not in line]
+
+
+OPAQUE_OK = R4_OK[:2] + log(CONTROL_VIEW_A, CONTROL_VIEW_B, LEVELOPAQUE_OK) + \
+    swap(R4_OK[2:], "taa=1352", "taa=0")
 
 
 class PassTests(unittest.TestCase):
@@ -543,6 +553,125 @@ class LiveControlTests(unittest.TestCase):
 
     def test_live_control_not_applicable_to_compat(self):
         self.assertFails(COMPAT_OK, "compat", "only applicable to r4", live_control=True)
+
+
+class OpaqueControlTests(unittest.TestCase):
+    # --opaque-control (N6): r4 --live-control only; exactly one
+    # LEVELOPAQUE control=1 between R5START active and R5AA, R5AA taa=0
+    # other=0; all other --live-control gates kept; separate partial label.
+    def assertFails(self, lines, mode, needle, **kw):
+        report = run(lines, mode, **kw)
+        self.assertTrue(any(needle in e for e in report.errors),
+                        f"expected {needle!r} in {report.errors}")
+
+    def test_opaque_control_pass(self):
+        report = run(OPAQUE_OK, "r4", live_control=True, opaque_control=True)
+        self.assertEqual(report.errors, [])
+        self.assertTrue(report.opaque_control)
+        self.assertTrue(report.live_control)
+        self.assertTrue(report.partial)
+        self.assertFalse(report.to_dict()["native_world_claimed"])
+        self.assertEqual(report.markers["levelopaque"], {"control": 1})
+        self.assertEqual(report.markers["levelive_view_count"], 2)
+        self.assertEqual(report.markers["r5aa"], {"taa": 0, "other": 0})
+        data = report.to_dict()
+        self.assertTrue(data["opaque_control"])
+        self.assertTrue(data["partial"])
+
+    def test_opaque_control_requires_live_control(self):
+        self.assertFails(OPAQUE_OK, "r4", "--opaque-control requires --mode r4 --live-control",
+                         opaque_control=True)
+
+    def test_opaque_control_not_applicable_to_live(self):
+        self.assertFails(LIVE_OK, "live", "--opaque-control requires --mode r4 --live-control",
+                         live_control=True, opaque_control=True)
+
+    def test_opaque_control_not_applicable_to_compat(self):
+        self.assertFails(COMPAT_OK, "compat", "--opaque-control requires --mode r4 --live-control",
+                         opaque_control=True)
+
+    def test_opaque_control_not_applicable_to_native(self):
+        self.assertFails(NATIVE_OK, "native", "--opaque-control requires --mode r4 --live-control",
+                         opaque_control=True)
+
+    def test_levelopaque_in_plain_r4_unrequested(self):
+        self.assertFails(OPAQUE_OK, "r4", "unrequested LEVELOPAQUE marker")
+
+    def test_levelopaque_in_live_control_without_opaque_flag_unrequested(self):
+        # Old full --live-control without --opaque-control must fail.
+        self.assertFails(OPAQUE_OK, "r4", "unrequested LEVELOPAQUE marker", live_control=True)
+
+    def test_levelopaque_in_live_mixed(self):
+        lines = LIVE_OK + log(LEVELOPAQUE_OK)
+        self.assertFails(lines, "live", "mixed mode: LEVELOPAQUE")
+
+    def test_levelopaque_in_compat_mixed(self):
+        lines = COMPAT_OK + log(LEVELOPAQUE_OK)
+        self.assertFails(lines, "compat", "mixed mode: LEVELOPAQUE")
+
+    def test_levelopaque_in_native_mixed(self):
+        lines = NATIVE_OK + log(LEVELOPAQUE_OK)
+        self.assertFails(lines, "native", "mixed mode: LEVELOPAQUE")
+
+    def test_opaque_missing_marker_rejected(self):
+        self.assertFails(CONTROL_OK, "r4", "missing LEVELOPAQUE control=1",
+                         live_control=True, opaque_control=True)
+
+    def test_opaque_duplicate_marker_rejected(self):
+        lines = OPAQUE_OK[:4] + log(LEVELOPAQUE_OK) + OPAQUE_OK[4:]
+        self.assertFails(lines, "r4", "duplicate LEVELOPAQUE marker",
+                         live_control=True, opaque_control=True)
+
+    def test_opaque_malformed_control0_rejected(self):
+        lines = swap(OPAQUE_OK, "LEVELOPAQUE control=1", "LEVELOPAQUE control=0")
+        self.assertFails(lines, "r4", "malformed LEVELOPAQUE marker",
+                         live_control=True, opaque_control=True)
+
+    def test_opaque_malformed_trailing_text_rejected(self):
+        lines = swap(OPAQUE_OK, LEVELOPAQUE_OK, LEVELOPAQUE_OK + " note")
+        self.assertFails(lines, "r4", "malformed LEVELOPAQUE marker",
+                         live_control=True, opaque_control=True)
+
+    def test_opaque_marker_before_active_rejected(self):
+        lines = [OPAQUE_OK[0], OPAQUE_OK[3], OPAQUE_OK[1], OPAQUE_OK[2]] + OPAQUE_OK[4:]
+        self.assertFails(lines, "r4", "must come after R5START active",
+                         live_control=True, opaque_control=True)
+
+    def test_opaque_marker_after_r5aa_rejected(self):
+        lines = OPAQUE_OK[:4] + OPAQUE_OK[5:] + [OPAQUE_OK[4]]
+        self.assertFails(lines, "r4", "must come before R5AA",
+                         live_control=True, opaque_control=True)
+
+    def test_opaque_nonzero_taa_rejected(self):
+        lines = swap(OPAQUE_OK, "taa=0 other=0", "taa=9 other=0")
+        self.assertFails(lines, "r4", "must be 0 with --opaque-control",
+                         live_control=True, opaque_control=True)
+
+    def test_opaque_nonzero_other_aa_rejected(self):
+        lines = swap(OPAQUE_OK, "taa=0 other=0", "taa=0 other=1")
+        self.assertFails(lines, "r4", "must be 0 for this TAA profile",
+                         live_control=True, opaque_control=True)
+
+    def test_opaque_still_requires_levelive_view(self):
+        lines = R4_OK[:2] + log(LEVELOPAQUE_OK) + swap(R4_OK[2:], "taa=1352", "taa=0")
+        self.assertFails(lines, "r4", "missing LEVELIVE view line",
+                         live_control=True, opaque_control=True)
+
+    def test_opaque_still_rejects_levelive_present(self):
+        lines = OPAQUE_OK[:4] + log(LIVE_PRESENT_A) + OPAQUE_OK[4:]
+        self.assertFails(lines, "r4", "mixed mode: LEVELIVE present",
+                         live_control=True, opaque_control=True)
+
+    def test_opaque_still_rejects_levelpath(self):
+        lines = OPAQUE_OK + log(LEVELPATH_DIRECT)
+        self.assertFails(lines, "r4", "mixed mode: LEVELPATH",
+                         live_control=True, opaque_control=True)
+
+    def test_full_r4_positive_taa_preserved_without_opaque_flag(self):
+        # The old positive-TAA requirement for full R4 is unchanged.
+        self.assertEqual(run(R4_OK, "r4").errors, [])
+        lines = swap(R4_OK, "taa=1352 other=0", "taa=0 other=0")
+        self.assertFails(lines, "r4", "taa=0 is not positive")
 
 
 class FailTests(unittest.TestCase):
@@ -1071,6 +1200,25 @@ class CliTests(unittest.TestCase):
 
     def test_cli_live_control_live_mode_exit1(self):
         code, data = self.run_cli(LIVE_OK, "live", extra=("--live-control",))
+        self.assertEqual(code, 1)
+        self.assertEqual(data["status"], "fail")
+
+    def test_cli_opaque_control_pass_exit0(self):
+        code, data = self.run_cli(OPAQUE_OK, "r4", extra=("--live-control", "--opaque-control"))
+        self.assertEqual(code, 0)
+        self.assertEqual(data["status"], "pass")
+        self.assertTrue(data["opaque_control"])
+        self.assertTrue(data["partial"])
+        self.assertFalse(data["native_world_claimed"])
+        self.assertEqual(data["markers"]["levelopaque"], {"control": 1})
+
+    def test_cli_opaque_control_without_live_control_exit1(self):
+        code, data = self.run_cli(OPAQUE_OK, "r4", extra=("--opaque-control",))
+        self.assertEqual(code, 1)
+        self.assertEqual(data["status"], "fail")
+
+    def test_cli_levelopaque_unrequested_exit1(self):
+        code, data = self.run_cli(OPAQUE_OK, "r4", extra=("--live-control",))
         self.assertEqual(code, 1)
         self.assertEqual(data["status"], "fail")
 

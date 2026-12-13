@@ -1,6 +1,6 @@
 # Game startup log validator
 
-Authors: Muse Ember 1.1, GLM 5.3 Flash (Z.ai)
+Authors: Muse Ember 1.1, GLM 5.3 Flash (Z.ai), Mistral Vibe (vibe@mistral.ai)
 
 Small portable (Python standard library only, Python >= 3.10) fail-closed
 validator for real game logs from the four renderer modes. It checks the
@@ -19,7 +19,7 @@ never-full-coverage semantics.
 ## Run
 
 ```powershell
-py -3 -B tools/renderer_research/startup/startup.py --mode r4     --log <game.log> --exit-code 0 [--live-control]
+py -3 -B tools/renderer_research/startup/startup.py --mode r4     --log <game.log> --exit-code 0 [--live-control] [--opaque-control]
 py -3 -B tools/renderer_research/startup/startup.py --mode compat --log <game.log> --exit-code 0 [--debug]
 py -3 -B tools/renderer_research/startup/startup.py --mode native --log <game.log> --exit-code 0 [--debug] [--require-memory] [--require-pipeline] [--output report.json]
 py -3 -B tools/renderer_research/startup/startup.py --mode live  --log <game.log> --exit-code 0 [--require-path direct|no-import] [--output report.json]
@@ -36,6 +36,7 @@ py -3 -B -m unittest discover -s tools/renderer_research/startup -p "test_*.py"
 | `--require-pipeline` | Optional, native only (M3). Requires exactly one validated `R5PIPE` marker and implies `--require-memory`. Fails with `r4` or `compat`; redundant (accepted no-op) with `live`. The report records both `require_pipeline` and the effective `require_memory`. |
 | `--require-path direct\|no-import` | Optional, live only. Requires exactly one validated `LEVELPATH disabled=<0\|1> unwrap=<n> compose=<n> direct=<n> blank=<n>` line whose `disabled` flag matches the requested path mode (see [below](#levelpath-shutdown-line---require-path-live-only)). Fails with `r4`, `compat` or `native`; a present `LEVELPATH` line is validated even without the flag. |
 | `--live-control` | Optional, r4 only. Permits (and requires) genuine `LEVELIVE view` rows from a `-level_live_control` R4 control log (see [below](#r4-control-logs---live-control)). Without the flag any `LEVELIVE` marker in an r4 log fails as mixed-mode. |
+| `--opaque-control` | Optional. Requires `--mode r4 --live-control` explicitly (N6 reference-only opaque graph experiment, see [below](#n6-opaque-control---opaque-control)). Requires exactly one `LEVELOPAQUE control=1` marker between `R5START active` and `R5AA`, plus `R5AA taa=0 other=0`. Fails with any other mode, without `--live-control`, or on an unrequested/malformed `LEVELOPAQUE` marker. |
 | `--output PATH` | Optional. Also write the JSON report to `PATH`. |
 
 Exit code: `0` = pass, `1` = validation failed, `2` = bad caller input
@@ -179,6 +180,31 @@ lines still fail, as does a `LEVELPATH` line. The rows are only counted
 (`markers.levelive_view_count`) and positioned here; their per-view
 evidence validation (gapless plays, digest recomputation, VP matrices,
 dumps) belongs to `tools/renderer_research/level_live/level_live.py`.
+
+## N6 opaque control (--opaque-control)
+
+`--opaque-control` (N6) is a reference-only opaque graph experiment gate. It
+requires `--mode r4 --live-control` explicitly; with any other mode, or
+without `--live-control`, it fails. On top of every `--live-control` r4 gate
+(at least one genuine `LEVELIVE view` row after `R5START active` and before
+`R5AA`, no `LEVELIVE present`/`error`/unknown lines, no `LEVELPATH`, no
+native or mixed-mode markers) it requires:
+
+- exactly one ASCII `LEVELOPAQUE control=1` marker, positioned after
+  `R5START active` and before `R5AA` — missing, duplicate, malformed (any
+  other text, e.g. `control=0`) or misordered markers fail;
+- `R5AA taa=0 other=0` — a nonzero `taa` (late passes) or any other AA
+  (`other != 0`) fails.
+
+A `LEVELOPAQUE` marker in any other mode fails as mixed-mode, and in an r4
+log without `--opaque-control` — including a plain `--live-control` log —
+fails as unrequested. The full-r4 positive-TAA requirement (`taa > 0`) is
+unchanged when the flag is absent. The opaque-control report is labelled
+separately as `"partial": true` with `"opaque_control": true` in the JSON
+(`native_world_claimed` stays `false`): the opaque graph is a reference-only
+partial diagnostic, not a native-world claim. Exclusions: no engine build,
+GPU, device, WARP or game run is involved; the marker contract is validated
+against synthetic fixtures only until an N6 build emits a real log.
 
 ## Examples
 

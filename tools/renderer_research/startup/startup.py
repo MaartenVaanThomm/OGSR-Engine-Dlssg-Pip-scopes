@@ -95,11 +95,25 @@ validation (gapless plays, digest recomputation, VP matrices) belongs to
 the strict r4 behaviour is kept: any ``LEVELIVE`` marker fails as
 mixed-mode.
 
+``--opaque-control`` (N6) requires ``--mode r4 --live-control``
+explicitly and validates the reference-only opaque graph experiment:
+exactly one ASCII ``LEVELOPAQUE control=1`` marker between ``R5START
+active`` and ``R5AA``, plus ``R5AA taa=0 other=0`` (no late passes).
+All other r4 ``--live-control`` gates stay in force: at least one
+genuine ``LEVELIVE view`` row, no ``LEVELIVE present``/``error``/unknown
+lines, no ``LEVELPATH``, and no native or mixed-mode markers. A
+``LEVELOPAQUE`` marker in any other mode, or in an r4 log without
+``--opaque-control`` (including a plain ``--live-control`` log), fails
+as unrequested or mixed-mode; a missing, duplicate, malformed or
+misordered marker fails too. The full-r4 positive-TAA requirement
+(``taa > 0``) is unchanged without the flag. The opaque-control report
+is labelled separately as ``partial: true`` in the JSON report.
+
 Usage:
     python startup.py --mode r4|compat|native|live --log FILE --exit-code N
                       [--debug] [--require-memory] [--require-pipeline]
                       [--require-path direct|no-import] [--live-control]
-                      [--output REPORT.json]
+                      [--opaque-control] [--output REPORT.json]
 
 Exit codes: 0 = pass, 1 = validation failed, 2 = bad caller input
 (missing/unreadable log, argparse error). The JSON report is printed to
@@ -122,7 +136,7 @@ TOOL = "renderer-startup-validator"
 # message text (for example inside an R5INFO description) is not a marker.
 MARKER_RE = re.compile(
     r"^(?:\[[^\]]*\](?: \[[^\]]*\])? )?"
-    r"(R5START|R5PRESENT|R5END|R5MEM|R5PIPE|R5DEBUG|R5AA|R5INFO|R5NINFO|R5YARD|R5NATIVE|LEVELIVE|LEVELPATH)\b(.*)$"
+    r"(R5START|R5PRESENT|R5END|R5MEM|R5PIPE|R5DEBUG|R5AA|R5INFO|R5NINFO|R5YARD|R5NATIVE|LEVELIVE|LEVELPATH|LEVELOPAQUE)\b(.*)$"
 )
 
 FATAL_RE = re.compile(
@@ -227,11 +241,16 @@ LEVELPATH_RE = re.compile(
     rf"direct={_UINT64_DEC} blank={_UINT64_DEC}$"
 )
 
+# N6 reference-only opaque graph experiment: exactly one ASCII
+# "LEVELOPAQUE control=1" marker (r4 --live-control --opaque-control only).
+LEVELOPAQUE_RE = re.compile(r"^LEVELOPAQUE control=1$")
+
 
 class Report:
     def __init__(self, mode: str, log: str, exit_code: int, debug_flag: bool,
                  require_memory: bool = False, require_pipeline: bool = False,
-                 require_path: str | None = None, live_control: bool = False) -> None:
+                 require_path: str | None = None, live_control: bool = False,
+                 opaque_control: bool = False) -> None:
         self.mode = mode
         self.log = log
         self.exit_code = exit_code
@@ -245,6 +264,9 @@ class Report:
         # "no-import") in live mode; --live-control marks an r4 control log.
         self.require_path = require_path
         self.live_control = live_control
+        # --opaque-control (N6, r4 --live-control only): reference-only
+        # opaque graph experiment marker.
+        self.opaque_control = opaque_control
         self.errors: list[str] = []
         self.markers: dict = {}
         self.debug_info = None
@@ -266,6 +288,7 @@ class Report:
             "require_pipeline": self.require_pipeline,
             "require_path": self.require_path,
             "live_control": self.live_control,
+            "opaque_control": self.opaque_control,
             "status": "fail" if self.errors else "pass",
             "errors": self.errors,
             "markers": self.markers,
@@ -533,9 +556,10 @@ def check_levelpath(report: Report, by_kind: dict, named: dict) -> None:
 
 def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_name: str,
              require_memory: bool = False, require_pipeline: bool = False,
-             require_path: str | None = None, live_control: bool = False) -> Report:
+             require_path: str | None = None, live_control: bool = False,
+             opaque_control: bool = False) -> Report:
     report = Report(mode, log_name, exit_code, debug_flag, require_memory, require_pipeline,
-                    require_path, live_control)
+                    require_path, live_control, opaque_control)
     effective_require_memory = report.require_memory
     by_kind, fatal_lines = collect_markers(lines)
 
@@ -569,6 +593,8 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
         report.fail("--require-path is only applicable to live (the LEVELPATH shutdown line is emitted only in live logs)")
     if live_control and mode != "r4":
         report.fail("--live-control is only applicable to r4 (the -level_live_control control run is an R4 log)")
+    if opaque_control and (mode != "r4" or not live_control):
+        report.fail("--opaque-control requires --mode r4 --live-control explicitly (N6 reference-only opaque graph experiment)")
 
     if mode == "r4":
         for kind, label in (
@@ -580,6 +606,12 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
                 report.fail(f"mixed mode: {label} marker in r4 log (line {by_kind[kind][0][0]})")
         if any(k.startswith("native_") for k in by_kind):
             report.fail("mixed mode: R5NATIVE marker in r4 log")
+        if by_kind.get("levelopaque") and not opaque_control:
+            first = by_kind["levelopaque"][0][0]
+            report.fail(
+                f"unrequested LEVELOPAQUE marker in r4 log (line {first}; "
+                f"--opaque-control not given)"
+            )
         if not live_control:
             if any(k.startswith("levelive_") for k in by_kind):
                 first = min(n for k in by_kind if k.startswith("levelive_") for n, _ in by_kind[k])
@@ -607,7 +639,7 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
             first = min(n for k in by_kind if k.startswith("levelive_") for n, _ in by_kind[k])
             report.fail(f"mixed mode: LEVELIVE marker in compat log (line {first})")
         for kind, label in (("r5ninfo", "R5NINFO"), ("r5mem", "R5MEM"), ("r5pipe", "R5PIPE"),
-                            ("levelpath", "LEVELPATH")):
+                            ("levelpath", "LEVELPATH"), ("levelopaque", "LEVELOPAQUE")):
             if by_kind.get(kind):
                 report.fail(f"mixed mode: {label} marker in compat log (line {by_kind[kind][0][0]})")
     elif mode in ("native", "live"):
@@ -625,6 +657,11 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
             report.fail(
                 f"mixed mode: LEVELPATH marker in native log (line {by_kind['levelpath'][0][0]}; "
                 f"the LEVELPATH shutdown line requires --mode live)"
+            )
+        if by_kind.get("levelopaque"):
+            report.fail(
+                f"mixed mode: LEVELOPAQUE marker in {mode} log (line "
+                f"{by_kind['levelopaque'][0][0]}; --opaque-control is r4-only)"
             )
         report.partial = True
 
@@ -680,10 +717,15 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
             named["r5aa"] = aa[0]
             taa, other = int(match.group(1)), int(match.group(2))
             report.markers["r5aa"] = {"taa": taa, "other": other}
-            if mode == "live":
+            if mode == "live" or opaque_control:
                 # N3 live runs static diagnostic geometry: no TAA passes.
+                # The N6 opaque-control experiment is reference-only with no
+                # late passes either, so taa must be 0 there as well.
                 if taa != 0:
                     report.fail(
+                        f"R5AA taa={taa} must be 0 with --opaque-control (reference-only "
+                        f"opaque graph, no late passes)"
+                        if opaque_control else
                         f"R5AA taa={taa} must be 0 in live mode (static "
                         f"diagnostic profile, no TAA)"
                     )
@@ -949,10 +991,40 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
                         f"LEVELIVE view on line {lineno} must come before "
                         f"R5AA (line {named['r5aa']})"
                     )
+        if opaque_control:
+            # N6 reference-only opaque graph: exactly one ASCII
+            # "LEVELOPAQUE control=1" marker between R5START active and R5AA.
+            entries = by_kind.get("levelopaque", [])
+            if not entries:
+                report.fail(
+                    "missing LEVELOPAQUE control=1 marker (--opaque-control requires "
+                    "exactly one LEVELOPAQUE control=1 line)"
+                )
+            else:
+                if len(entries) > 1:
+                    where = ", ".join(str(n) for n, _ in entries)
+                    report.fail(f"duplicate LEVELOPAQUE marker on lines {where}")
+                lineno, text = entries[0]
+                if not LEVELOPAQUE_RE.match(text):
+                    report.fail(f"malformed LEVELOPAQUE marker on line {lineno}: {text[:160]}")
+                else:
+                    report.markers["levelopaque"] = {"control": 1}
+                    if "active" in named and lineno <= named["active"]:
+                        report.fail(
+                            f"LEVELOPAQUE marker on line {lineno} must come after "
+                            f"R5START active (line {named['active']})"
+                        )
+                    if "r5aa" in named and lineno >= named["r5aa"]:
+                        report.fail(
+                            f"LEVELOPAQUE marker on line {lineno} must come before "
+                            f"R5AA (line {named['r5aa']})"
+                        )
         order_check(report, named, ["requested", "active", "r5aa"])
 
     if mode not in ("native", "live"):
-        report.partial = False
+        # The N6 opaque-control run is a separate partial diagnostic
+        # (reference-only opaque graph), labelled explicitly in the report.
+        report.partial = bool(opaque_control)
     return report
 
 
@@ -974,6 +1046,8 @@ def main(argv=None) -> int:
                         help="live only: require exactly one validated LEVELPATH line whose disabled flag matches this path mode (direct=0, no-import=1)")
     parser.add_argument("--live-control", action="store_true",
                         help="r4 only: permit (and require) genuine LEVELIVE view rows in a -level_live_control R4 log")
+    parser.add_argument("--opaque-control", action="store_true",
+                        help="requires --mode r4 --live-control (N6): require exactly one LEVELOPAQUE control=1 marker between R5START active and R5AA, plus R5AA taa=0 other=0")
     parser.add_argument("--output", help="also write the JSON report to this path")
     args = parser.parse_args(argv)
 
@@ -983,7 +1057,7 @@ def main(argv=None) -> int:
     except OSError as exc:
         report = Report(args.mode, str(log_path), args.exit_code, args.debug,
                         args.require_memory, args.require_pipeline,
-                        args.require_path, args.live_control)
+                        args.require_path, args.live_control, args.opaque_control)
         report.fail(f"cannot read log file: {exc}")
         print(json.dumps(report.to_dict(), indent=2))
         return 2
@@ -991,7 +1065,7 @@ def main(argv=None) -> int:
     lines = raw.decode("utf-8", errors="replace").splitlines()
     report = validate(args.mode, lines, args.exit_code, args.debug, str(log_path),
                       args.require_memory, args.require_pipeline,
-                      args.require_path, args.live_control)
+                      args.require_path, args.live_control, args.opaque_control)
     data = report.to_dict()
     if args.output:
         try:
