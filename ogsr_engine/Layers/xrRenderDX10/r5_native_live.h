@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 
+#include "../../Include/level_atmosphere.h"
 #include "../../Include/level_foliage.h"
 #include "../../Include/level_view.h"
 #include "level_diagnostic_shader.h"
@@ -342,6 +343,8 @@ private:
         for (float value : view.viewProjection)
             if (!std::isfinite(value))
                 return E_INVALIDARG;
+        if (view.lit && !level_atmosphere::validate(view.atmosphere))
+            return E_INVALIDARG;
         for (std::size_t i = 0; i < view.draws.size(); ++i)
         {
             const level_view::Draw& draw = view.draws[i];
@@ -411,7 +414,7 @@ private:
         for (const level_view::View& view : active_)
         {
             if (view.foliage != level_surface::instance().foliage ||
-                (view.foliage && !surface))
+                (view.foliage && !surface) || (view.lit && !surface))
             {
                 return E_INVALIDARG;
             }
@@ -730,6 +733,13 @@ private:
         list->OMSetRenderTargets(2, &rtv, TRUE, &dsv);
         target.issued.clear();
         target.issuedTrees.clear();
+        if (view.lit)
+        {
+            const HRESULT hr = surface_.sky(list, arena, view);
+            if (FAILED(hr))
+                return hr;
+            list->DrawInstanced(3, 1, 0, 0);
+        }
         std::vector<level_view::TreeBatch> receiptPool;
         try
         {

@@ -3,6 +3,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "level_view.h"
+
 namespace level_surface
 {
 
@@ -15,7 +17,18 @@ cbuffer LevelConstants : register(b0)
     uint kind;
     float scale;
     float alphaRef;
-    float3 pad;
+    uint lit;
+    float2 pad;
+    float3 sky;
+    float fogNear;
+    float3 fog;
+    float fogFar;
+    float3 sun;
+    float padSun;
+    float3 direction;
+    float padDirection;
+    float3 ambient;
+    float padAmbient;
 };
 
 Texture2D baseTexture : register(t0);
@@ -29,6 +42,7 @@ SamplerState smp_base : register(s0);
 struct VSInput
 {
     float3 position : POSITION0;
+    float4 normal : NORMAL0;
     float4 tangent : TANGENT0;
     float4 binormal : BINORMAL0;
     int2 texcoord : TEXCOORD0;
@@ -38,6 +52,7 @@ struct VSOutput
 {
     float4 position : SV_Position;
     float2 texcoord : TEXCOORD1;
+    float3 normal : TEXCOORD2;
 };
 
 VSOutput VSMain(VSInput input)
@@ -46,12 +61,15 @@ VSOutput VSMain(VSInput input)
     output.position = mul(float4(input.position, 1.0f), vp);
     output.texcoord =
         (float2(input.texcoord) + float2(input.tangent.w, input.binormal.w)) / 1024.0f;
+    precise float3 objectNormal = 2.0f * input.normal.bgr - 1.0f;
+    output.normal = objectNormal;
     return output;
 }
 
 struct VSTreeInput
 {
     float3 position : POSITION0;
+    float4 normal : NORMAL0;
     int4 texcoord : TEXCOORD0;
     float4 instance0 : TEXCOORD1;
     float4 instance1 : TEXCOORD2;
@@ -68,8 +86,13 @@ VSOutput VSTree(VSTreeInput input)
         dot(input.instance1, position),
         dot(input.instance2, position));
     precise float2 texcoord = float2(input.texcoord.xy) * input.instance3.xy;
+    precise float3 objectNormal = 2.0f * input.normal.bgr - 1.0f;
     output.position = mul(float4(instancePosition, 1.0f), vp);
     output.texcoord = texcoord;
+    output.normal = float3(
+        dot(input.instance0.xyz, objectNormal),
+        dot(input.instance1.xyz, objectNormal),
+        dot(input.instance2.xyz, objectNormal));
     return output;
 }
 
@@ -78,6 +101,15 @@ struct PSOutput
     uint id : SV_Target0;
     precise float4 color : SV_Target1;
 };
+
+float3 normalized(float3 value)
+{
+    precise float lengthSquared = dot(value, value);
+    precise float3 result = lengthSquared > 0.000000000001f
+        ? value / sqrt(lengthSquared)
+        : float3(0.0f, 1.0f, 0.0f);
+    return result;
+}
 
 PSOutput PSMain(VSOutput input)
 {
@@ -112,9 +144,77 @@ PSOutput PSMain(VSOutput input)
         clip(base.a - alphaRef);
     }
 
+    if (lit != 0u && kind != 0u)
+    {
+        precise float3 normal = normalized(input.normal);
+        precise float3 lightDirection = -normalized(direction);
+        precise float3 irradiance =
+            saturate(0.35f + 2.0f * ambient +
+            sky * (0.2f + 0.2f * saturate(normal.y)) +
+            sun * saturate(dot(normal, lightDirection)));
+        precise float fogFactor =
+            saturate((1.0f / input.position.w - fogNear) / (fogFar - fogNear));
+        precise float3 litColor = color.rgb * irradiance;
+        color.rgb = lerp(litColor, fog, fogFactor);
+    }
+
     PSOutput output;
     output.id = visual + 1u;
     output.color = float4(color.rgb, 1.0f);
+    return output;
+}
+
+struct VSSkyOutput
+{
+    float4 position : SV_Position;
+    float2 ndc : TEXCOORD0;
+};
+
+VSSkyOutput VSSky(uint vertexId : SV_VertexID)
+{
+    float2 ndc;
+    if (vertexId == 0u)
+        ndc = float2(-1.0f, -1.0f);
+    else if (vertexId == 1u)
+        ndc = float2(3.0f, -1.0f);
+    else
+        ndc = float2(-1.0f, 3.0f);
+
+    VSSkyOutput output;
+    output.position = float4(ndc, 0.0f, 1.0f);
+    output.ndc = ndc;
+    return output;
+}
+
+PSOutput PSSky(VSSkyOutput input)
+{
+    precise float3 column0 =
+        float3(vp[0][0], vp[1][0], vp[2][0]);
+    precise float3 column1 =
+        float3(vp[0][1], vp[1][1], vp[2][1]);
+    precise float3 column3 =
+        float3(vp[0][3], vp[1][3], vp[2][3]);
+    precise float3 x =
+        column0 - input.ndc.x * column3;
+    precise float3 y =
+        column1 - input.ndc.y * column3;
+    precise float3 ray = normalized(cross(x, y));
+    if (dot(ray, column3) < 0.0f)
+        ray = -ray;
+    precise float3 lightDirection = -normalized(direction);
+    precise float gradientFactor =
+        saturate(0.20f + 1.6f * ray.y);
+    precise float3 gradient = lerp(fog, 2.0f * sky, gradientFactor);
+    precise float cosine =
+        saturate(dot(ray, lightDirection));
+    precise float3 color =
+        saturate(gradient + sun *
+        (0.25f * pow(cosine, 128.0f) +
+        smoothstep(0.99992f, 0.99997f, cosine)));
+
+    PSOutput output;
+    output.id = 0u;
+    output.color = float4(color, 1.0f);
     return output;
 }
 )";
@@ -127,11 +227,15 @@ struct alignas(16) Constants
     std::uint32_t kind;
     float scale;
     float alphaRef;
-    float pad[3];
+    std::uint32_t lit;
+    float pad[2];
+    level_view::Atmosphere atmosphere;
 };
 
-static_assert(sizeof(Constants) == 96);
+static_assert(sizeof(Constants) == 176);
 static_assert(offsetof(Constants, viewProjection) == 0);
 static_assert(offsetof(Constants, alphaRef) == 80);
+static_assert(offsetof(Constants, lit) == 84);
+static_assert(offsetof(Constants, atmosphere) == 96);
 
 } // namespace level_surface

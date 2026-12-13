@@ -14,6 +14,7 @@
 #include <cstring>
 #include <utility>
 
+#include "../../Include/level_atmosphere.h"
 #include "../../Include/level_surface.h"
 #include "../../Include/level_surface_shader.h"
 #include "../../Include/level_view.h"
@@ -80,6 +81,8 @@ public:
         {
             return E_INVALIDARG;
         }
+        if (view.lit && !level_atmosphere::validate(view.atmosphere))
+            return E_INVALIDARG;
 
         D3D12_GPU_DESCRIPTOR_HANDLE sampler{};
         ID3D12DescriptorHeap* srvHeap = nullptr;
@@ -125,6 +128,11 @@ public:
         constants.kind = bindingKind;
         constants.scale = binding->scale;
         constants.alphaRef = binding->alphaRef;
+        if (view.lit)
+        {
+            constants.lit = 1;
+            constants.atmosphere = view.atmosphere;
+        }
         UploadSlice upload{};
         hr = arena->constants(&constants, sizeof constants, upload);
         if (FAILED(hr))
@@ -142,15 +150,44 @@ public:
         return S_OK;
     }
 
+    HRESULT sky(ID3D12GraphicsCommandList* list, FrameArena* arena,
+        const level_view::View& view)
+    {
+        if (list == nullptr || arena == nullptr)
+            return E_POINTER;
+        if (!view.lit || !level_atmosphere::validate(view.atmosphere))
+            return E_INVALIDARG;
+        if (!psos_[3] || !root_)
+            return E_UNEXPECTED;
+
+        level_surface::Constants constants{};
+        std::memcpy(constants.viewProjection, view.viewProjection,
+            sizeof constants.viewProjection);
+        constants.lit = 1;
+        constants.atmosphere = view.atmosphere;
+        UploadSlice upload{};
+        const HRESULT hr = arena->constants(
+            &constants, sizeof constants, upload);
+        if (FAILED(hr))
+            return hr;
+
+        list->SetPipelineState(psos_[3].Get());
+        list->SetGraphicsRootConstantBufferView(0, upload.gpu);
+        return S_OK;
+    }
+
     void reset() noexcept
     {
         psos_[0].Reset();
         psos_[1].Reset();
         psos_[2].Reset();
+        psos_[3].Reset();
         root_.Reset();
         vs_.Reset();
         vsTree_.Reset();
+        vsSky_.Reset();
         ps_.Reset();
+        psSky_.Reset();
         initialized_ = false;
     }
 
@@ -164,7 +201,9 @@ private:
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> vs;
         Microsoft::WRL::ComPtr<ID3DBlob> vsTree;
+        Microsoft::WRL::ComPtr<ID3DBlob> vsSky;
         Microsoft::WRL::ComPtr<ID3DBlob> ps;
+        Microsoft::WRL::ComPtr<ID3DBlob> psSky;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
         HRESULT hr = D3DCompile(level_surface::source,
             sizeof(level_surface::source) - 1, "level_surface_shader.h",
@@ -180,8 +219,20 @@ private:
         errors.Reset();
         hr = D3DCompile(level_surface::source,
             sizeof(level_surface::source) - 1, "level_surface_shader.h",
+            nullptr, nullptr, "VSSky", "vs_5_0", flags, 0, &vsSky, &errors);
+        if (FAILED(hr) || !vsSky || vsSky->GetBufferSize() == 0)
+            return FAILED(hr) ? hr : E_FAIL;
+        errors.Reset();
+        hr = D3DCompile(level_surface::source,
+            sizeof(level_surface::source) - 1, "level_surface_shader.h",
             nullptr, nullptr, "PSMain", "ps_5_0", flags, 0, &ps, &errors);
         if (FAILED(hr) || !ps || ps->GetBufferSize() == 0)
+            return FAILED(hr) ? hr : E_FAIL;
+        errors.Reset();
+        hr = D3DCompile(level_surface::source,
+            sizeof(level_surface::source) - 1, "level_surface_shader.h",
+            nullptr, nullptr, "PSSky", "ps_5_0", flags, 0, &psSky, &errors);
+        if (FAILED(hr) || !psSky || psSky->GetBufferSize() == 0)
             return FAILED(hr) ? hr : E_FAIL;
 
         D3D12_DESCRIPTOR_RANGE srvRanges[6]{};
@@ -238,13 +289,15 @@ private:
         if (FAILED(hr) || !root)
             return FAILED(hr) ? hr : E_FAIL;
 
-        Microsoft::WRL::ComPtr<ID3D12PipelineState> psos[3];
-        for (std::size_t i = 0; i < 3; ++i)
+        Microsoft::WRL::ComPtr<ID3D12PipelineState> psos[4];
+        for (std::size_t i = 0; i < 4; ++i)
         {
             D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
+            const bool sky = i == 3;
             fillPipelineDesc(desc, root.Get(),
-                i == 2 ? vsTree.Get() : vs.Get(), ps.Get(),
-                i == 0 ? 24u : 28u, i == 2);
+                sky ? vsSky.Get() : (i == 2 ? vsTree.Get() : vs.Get()),
+                sky ? psSky.Get() : ps.Get(), i == 0 ? 24u : 28u,
+                i == 2, sky);
             hr = device->CreateGraphicsPipelineState(
                 &desc, IID_PPV_ARGS(&psos[i]));
             if (FAILED(hr) || !psos[i])
@@ -253,11 +306,14 @@ private:
 
         vs_ = std::move(vs);
         vsTree_ = std::move(vsTree);
+        vsSky_ = std::move(vsSky);
         ps_ = std::move(ps);
+        psSky_ = std::move(psSky);
         root_ = std::move(root);
         psos_[0] = std::move(psos[0]);
         psos_[1] = std::move(psos[1]);
         psos_[2] = std::move(psos[2]);
+        psos_[3] = std::move(psos[3]);
         initialized_ = true;
         return S_OK;
     }
@@ -265,10 +321,12 @@ private:
     static void fillPipelineDesc(
         D3D12_GRAPHICS_PIPELINE_STATE_DESC& desc,
         ID3D12RootSignature* root, ID3DBlob* vs, ID3DBlob* ps,
-        UINT uvOffset, bool tree)
+        UINT uvOffset, bool tree, bool sky)
     {
         static const D3D12_INPUT_ELEMENT_DESC input24[] = {
             { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "NORMAL", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 12,
                 D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
             { "TANGENT", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 16,
                 D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
@@ -280,6 +338,8 @@ private:
         static const D3D12_INPUT_ELEMENT_DESC input28[] = {
             { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,
                 D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "NORMAL", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 12,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
             { "TANGENT", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 16,
                 D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
             { "BINORMAL", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 20,
@@ -289,6 +349,8 @@ private:
         };
         static const D3D12_INPUT_ELEMENT_DESC inputTree[] = {
             { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "NORMAL", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 12,
                 D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
             { "TEXCOORD", 0, DXGI_FORMAT_R16G16B16A16_SINT, 0, 24,
                 D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
@@ -308,8 +370,8 @@ private:
         desc.VS.BytecodeLength = vs->GetBufferSize();
         desc.PS.pShaderBytecode = ps->GetBufferPointer();
         desc.PS.BytecodeLength = ps->GetBufferSize();
-        desc.InputLayout.pInputElementDescs = input;
-        desc.InputLayout.NumElements = static_cast<UINT>(tree ?
+        desc.InputLayout.pInputElementDescs = sky ? nullptr : input;
+        desc.InputLayout.NumElements = sky ? 0 : static_cast<UINT>(tree ?
             sizeof inputTree / sizeof inputTree[0] :
             sizeof input24 / sizeof input24[0]);
         desc.BlendState.IndependentBlendEnable = FALSE;
@@ -328,8 +390,9 @@ private:
         desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
         desc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
         desc.RasterizerState.DepthClipEnable = TRUE;
-        desc.DepthStencilState.DepthEnable = TRUE;
-        desc.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
+        desc.DepthStencilState.DepthEnable = sky ? FALSE : TRUE;
+        desc.DepthStencilState.DepthWriteMask =
+            sky ? D3D12_DEPTH_WRITE_MASK_ZERO : D3D12_DEPTH_WRITE_MASK_ALL;
         desc.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS;
         desc.DepthStencilState.StencilReadMask =
             D3D12_DEFAULT_STENCIL_READ_MASK;
@@ -356,10 +419,12 @@ private:
     }
 
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;
-    Microsoft::WRL::ComPtr<ID3D12PipelineState> psos_[3];
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> psos_[4];
     Microsoft::WRL::ComPtr<ID3DBlob> vs_;
     Microsoft::WRL::ComPtr<ID3DBlob> vsTree_;
+    Microsoft::WRL::ComPtr<ID3DBlob> vsSky_;
     Microsoft::WRL::ComPtr<ID3DBlob> ps_;
+    Microsoft::WRL::ComPtr<ID3DBlob> psSky_;
     bool initialized_ = false;
 };
 
