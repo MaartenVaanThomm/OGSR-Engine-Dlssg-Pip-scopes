@@ -81,7 +81,7 @@ def render_view(source, revision, *, native):
                        for mark, _ in checks)
         state = "complete" if n == 4 else "started" if n else "waiting"
         opened = " open" if heading.endswith("Phase " + key) else ""
-        rows.append(f"""<details class="{state}"{opened}>
+        rows.append(f"""<details data-phase="{labels['view']}-{key}" class="{state}"{opened}>
           <summary><b>{key}</b><strong>{escape(label)}</strong>
           <span class="bars">{bars}</span><span class="count">{n}/4</span>
           <em>{n*25}%</em></summary>
@@ -99,7 +99,7 @@ def render(source, revision):
     native = (HERE.parent / "DX12_NATIVE_PROGRESS.md").read_text(encoding="utf-8")
     views = render_view(native, revision, native=True) + render_view(source, revision, native=False)
     template = Template((HERE / "dashboard.html").read_text(encoding="utf-8"))
-    return template.substitute(views=views)
+    return template.substitute(views=views, revision=escape(revision))
 
 
 if __name__ == "__main__":
