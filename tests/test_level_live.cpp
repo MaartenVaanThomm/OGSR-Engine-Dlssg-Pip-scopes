@@ -1,6 +1,7 @@
 #include "mini_test.h"
 
 #include "../ogsr_engine/Include/level_live.h"
+#include "../ogsr_engine/Layers/xrRenderPC_R4/r4_live_issue.h"
 
 #include <cmath>
 #include <cstdint>
@@ -17,6 +18,11 @@
 // Render-LOD formulas against hand-computed values, the ps_r__LOD_k clamp, window-index
 // rounding, slide-window selection over nonzero-iBase meshes and zero-triangle windows,
 // the LEVELLOD digest and line format, and the selectProgressive rejection paths.
+// The M2 surface cordon gets producer and observer regressions: the known
+// leaf_wave tree-layout conflict is excluded after validation, the compatible
+// layout and other shaders stay selected, the observer expects no indexed call
+// from the cordoned leaf, rejects one with unexpected_indexed_tree_layout, and
+// keeps leaf_without_indexed with the LEVELMISSED context for every valid leaf.
 // No D3D/device/game state involved.
 
 namespace
@@ -1175,6 +1181,534 @@ TEST(LevelLive, FormatLodLineLayout)
     std::string expectedMain = "LEVELLOD 0 main 42 ";
     expectedMain += digestBuf;
     CHECK_EQ(level_live::formatLodLine(0, false, 42, digest), expectedMain);
+}
+
+// --- M2 surface cordon: tree-family leaf_wave layout conflict ----------------
+
+constexpr uint32_t kLeafStride = 32;   // pos f3 @0, nrm f3 @12, COLOR0 c4x8 @24, Short2 TEXCOORD0 @28
+constexpr uint32_t kCompatStride = 44; // the known layout plus COLOR1..3 at 32..43
+constexpr uint32_t kLeafVerts = 16;
+constexpr uint32_t kNoUvStride = 28;   // pos f3 @0, nrm f3 @12, COLOR0 c4x8 @24, no UV marker
+
+// The known 32-byte leaf_wave static layout; withInstanceColors adds the three
+// per-instance tree rows that make the v_tree signature satisfiable.
+level_geometry::VertexLayout MakeLeafLayout(uint32_t verts, uint32_t stride, bool withInstanceColors)
+{
+    level_geometry::VertexLayout l{};
+    l.stride = stride;
+    l.vertexCount = verts;
+    l.elementCount = 4;
+    l.elements[0] = {0, level_geometry::Float3, level_geometry::Position, 0, 0, 0};
+    l.elements[1] = {0, level_geometry::Float3, level_geometry::Normal, 0, 0, 12};
+    l.elements[2] = {0, level_geometry::Color4x8, level_geometry::Color, 0, 0, 24};
+    l.elements[3] = {0, level_geometry::Short2, level_geometry::TexCoord, 0, 0, 28};
+    if (withInstanceColors) {
+        l.elements[4] = {0, level_geometry::Color4x8, level_geometry::Color, 1, 0, 32};
+        l.elements[5] = {0, level_geometry::Color4x8, level_geometry::Color, 2, 0, 36};
+        l.elements[6] = {0, level_geometry::Color4x8, level_geometry::Color, 3, 0, 40};
+        l.elementCount = 7;
+    }
+    return l;
+}
+
+// The same block without the Short2 UV marker: structurally not the known
+// conflict layout, so leaf_wave visuals on it stay in the surface selection.
+level_geometry::VertexLayout MakeColorOnlyLayout(uint32_t verts)
+{
+    level_geometry::VertexLayout l = MakeLeafLayout(verts, kNoUvStride, false);
+    l.elementCount = 3;
+    return l;
+}
+
+// Cordon catalog. Shaders:
+//   0: "default/zone"         2: "flora\leaf_wave" (prefix boundary, no slash)
+//   1: "flora\leaf_wave/0"    3: "flora\Leaf_Wave/0" (wrong case)
+// Vertex buffers:
+//   0: healthy default/ layout       2: the known layout plus COLOR1..3
+//   1: the known 32-byte layout      3: COLOR0 only, no UV marker
+// Visuals (type 0 unless noted):
+//   0: shader 0 vb0 (control)                       4: shader 2 vb1 (prefix boundary)
+//   1: shader 1 vb1 (the cordoned conflict)         5: shader 3 vb1 (wrong case)
+//   2: shader 1 vb2 (compatible layout)             6: type 2 shader 1 vb1 (progressive)
+//   3: shader 0 vb1 (default/ on the known layout)  7: shader 1 vb1 again
+//   8: shader 1 vb3 (layout markers missing)
+bool MakeCordonCatalog(Catalog& cat)
+{
+    const std::vector<unsigned char> vb0(kVerts * kStride, 0);
+    const std::vector<unsigned char> vb1(kLeafVerts * kLeafStride, 0);
+    const std::vector<unsigned char> vb2(kLeafVerts * kCompatStride, 0);
+    const std::vector<unsigned char> vb3(kLeafVerts * kNoUvStride, 0);
+    const std::vector<unsigned char> ib0(kIndices * 2, 0);
+
+    if (!cat.begin(false) || !cat.beginShaders(4) ||
+        !cat.addShader(0, "default/zone") ||
+        !cat.addShader(1, "flora\\leaf_wave/0") ||
+        !cat.addShader(2, "flora\\leaf_wave") ||
+        !cat.addShader(3, "flora\\Leaf_Wave/0") ||
+        !cat.beginVertexBuffers(false, 4) || !cat.beginVertexBuffers(true, 0) ||
+        !cat.addVertexBuffer(false, 0, MakeLayout(kVerts, kStride), vb0.data(),
+                             static_cast<uint32_t>(vb0.size()), false, 0) ||
+        !cat.addVertexBuffer(false, 1, MakeLeafLayout(kLeafVerts, kLeafStride, false), vb1.data(),
+                             static_cast<uint32_t>(vb1.size()), false, 0) ||
+        !cat.addVertexBuffer(false, 2, MakeLeafLayout(kLeafVerts, kCompatStride, true), vb2.data(),
+                             static_cast<uint32_t>(vb2.size()), false, 0) ||
+        !cat.addVertexBuffer(false, 3, MakeColorOnlyLayout(kLeafVerts), vb3.data(),
+                             static_cast<uint32_t>(vb3.size()), false, 0) ||
+        !cat.beginIndexBuffers(false, 1) || !cat.beginIndexBuffers(true, 0) ||
+        !cat.addIndexBuffer(false, 0, kIndices, ib0.data(),
+                            static_cast<uint32_t>(ib0.size()), false, 0) ||
+        !cat.beginGlobalSWIs(0))
+        return false;
+
+    const level_catalog::SlideWindow w6[1] = {{0, 2, 8}};
+
+    level_catalog::VisualEntry v{};
+    const auto add = [&](uint32_t index, uint32_t type, uint32_t shader, const GeometryRef& ref,
+                         const level_catalog::SlideWindow* wins = nullptr, uint32_t winCount = 0) {
+        v.levelIndex = index;
+        v.type = type;
+        v.shaderId = shader;
+        v.normal.ref = ref;
+        return cat.addVisual(v, wins, winCount, nullptr, 0);
+    };
+
+    if (!add(0, 0, 0, MakeRef(0, 0, 0, kVerts, 0, kIndices, 0)))
+        return false;
+    if (!add(1, 0, 1, MakeRef(1, 0, 0, 8, 0, kIndices, 0)))
+        return false;
+    if (!add(2, 0, 1, MakeRef(2, 0, 0, 8, 0, kIndices, 0)))
+        return false;
+    if (!add(3, 0, 0, MakeRef(1, 0, 0, 8, 0, kIndices, 0)))
+        return false;
+    if (!add(4, 0, 2, MakeRef(1, 0, 0, 8, 0, kIndices, 0)))
+        return false;
+    if (!add(5, 0, 3, MakeRef(1, 0, 0, 8, 0, kIndices, 0)))
+        return false;
+    if (!add(6, level_live::kProgressiveType, 1, MakeRef(1, 0, 0, 8, 0, 6, 1), w6, 1))
+        return false;
+    if (!add(7, 0, 1, MakeRef(1, 0, 0, 8, 0, kIndices, 0)))
+        return false;
+    if (!add(8, 0, 1, MakeRef(3, 0, 0, 8, 0, kIndices, 0)))
+        return false;
+
+    return cat.finalize();
+}
+
+// A candidate that cleanly selects the given type 0 visual of the cordon catalog.
+Candidate MakeCordonCandidate(uint32_t object, uint32_t shaderId, const GeometryRef& ref,
+                              uint32_t stride, uint32_t vertexCount)
+{
+    Candidate in{};
+    in.hasBinding = true;
+    in.levelStatic = true;
+    in.object = object;
+    in.generation = 1;
+    in.type = 0;
+    in.boundType = 0;
+    in.shaderId = shaderId;
+    in.boundShader = shaderId;
+    in.boundNormal = ref;
+    in.set = level_geometry::GeomSet::normal;
+    in.lodId = -1;
+    in.pass = 0;
+    in.triangleList = true;
+    in.stride = stride;
+    in.baseVertex = ref.vBase;
+    in.vertexCount = vertexCount;
+    in.firstIndex = ref.iBase;
+    in.indexCount = kIndices;
+    return in;
+}
+
+Outcome RunSurfaceClassify(const Catalog& cat, const Candidate& in, Identity& identity, Draw& draw,
+                           std::string& error)
+{
+    identity = Identity{};
+    draw = Draw{};
+    error.clear();
+    return level_live::classify(cat, in, identity, draw, error, true);
+}
+
+TEST(LevelLive, SurfaceCordonExcludesOnlyKnownTreeLayout)
+{
+    Catalog cat;
+    CHECK(MakeCordonCatalog(cat));
+
+    Identity identity;
+    Draw draw;
+    std::string error;
+
+    // Visuals 1 and 7: the exact conflict, independent of the visual id.
+    for (uint32_t object : {1u, 7u}) {
+        const Candidate in = MakeCordonCandidate(object, 1, MakeRef(1, 0, 0, 8, 0, kIndices, 0),
+                                                 kLeafStride, 8);
+        CHECK(RunSurfaceClassify(cat, in, identity, draw, error) == Outcome::Excluded);
+        CHECK(error.empty());
+    }
+
+    // The same layout with the instance colors present stays selected.
+    {
+        const Candidate in = MakeCordonCandidate(2, 1, MakeRef(2, 0, 0, 8, 0, kIndices, 0),
+                                                 kCompatStride, 8);
+        CHECK(RunSurfaceClassify(cat, in, identity, draw, error) == Outcome::Selected);
+        CHECK(error.empty());
+        CHECK_EQ(draw.material, 1u);
+        CHECK_EQ(draw.vb, 2u);
+        CHECK_EQ(draw.stride, kCompatStride);
+        CHECK_EQ(draw.vertexCount, 8u);
+        CHECK_EQ(draw.indexCount, kIndices);
+    }
+
+    // The prefix must match exactly: no trailing slash and wrong case both fall
+    // through to the unchanged selection.
+    {
+        const Candidate in = MakeCordonCandidate(4, 2, MakeRef(1, 0, 0, 8, 0, kIndices, 0),
+                                                 kLeafStride, 8);
+        CHECK(RunSurfaceClassify(cat, in, identity, draw, error) == Outcome::Selected);
+        CHECK(error.empty());
+    }
+    {
+        const Candidate in = MakeCordonCandidate(5, 3, MakeRef(1, 0, 0, 8, 0, kIndices, 0),
+                                                 kLeafStride, 8);
+        CHECK(RunSurfaceClassify(cat, in, identity, draw, error) == Outcome::Selected);
+        CHECK(error.empty());
+    }
+
+    // Another shader on the same colorless layout stays selected.
+    {
+        const Candidate in = MakeCordonCandidate(3, 0, MakeRef(1, 0, 0, 8, 0, kIndices, 0),
+                                                 kLeafStride, 8);
+        CHECK(RunSurfaceClassify(cat, in, identity, draw, error) == Outcome::Selected);
+        CHECK(error.empty());
+    }
+
+    // The layout markers decide: without the Short2 UV element it is not the
+    // known conflict and the leaf_wave visual stays selected.
+    {
+        const Candidate in = MakeCordonCandidate(8, 1, MakeRef(3, 0, 0, 8, 0, kIndices, 0),
+                                                 kNoUvStride, 8);
+        CHECK(RunSurfaceClassify(cat, in, identity, draw, error) == Outcome::Selected);
+        CHECK(error.empty());
+    }
+}
+
+TEST(LevelLive, SurfaceCordonRunsAfterValidation)
+{
+    Catalog cat;
+    CHECK(MakeCordonCatalog(cat));
+
+    Identity identity;
+    Draw draw;
+    std::string error;
+
+    // The exclusion happens after the usual checks, so a cordoned visual with
+    // malformed data keeps its honest error instead of a silent exclusion.
+    {
+        Candidate in = MakeCordonCandidate(1, 1, MakeRef(1, 0, 0, 8, 0, kIndices, 0),
+                                           kLeafStride, 8);
+        in.indexCount = 4; // not a multiple of three
+        CHECK(RunSurfaceClassify(cat, in, identity, draw, error) == Outcome::Error);
+        CHECK_EQ(error, "invalid_triangle_index_count");
+    }
+    {
+        Candidate in = MakeCordonCandidate(1, 1, MakeRef(1, 0, 0, 8, 0, kIndices, 0),
+                                           kLeafStride, 8);
+        in.stride = 40;
+        CHECK(RunSurfaceClassify(cat, in, identity, draw, error) == Outcome::Error);
+        CHECK_EQ(error, "vb_stride_mismatch");
+    }
+    {
+        Catalog broken;
+        CHECK(MakeCordonCatalog(broken));
+        broken.normalIBs[0].indexCount = 9;
+        const Candidate in = MakeCordonCandidate(1, 1, MakeRef(1, 0, 0, 8, 0, kIndices, 0),
+                                                 kLeafStride, 8);
+        CHECK(RunSurfaceClassify(broken, in, identity, draw, error) == Outcome::Error);
+        CHECK_EQ(error, "ib_index_bounds_exceeded");
+    }
+}
+
+TEST(LevelLive, SurfaceCordonKeepsProgressiveAndN3)
+{
+    Catalog cat;
+    CHECK(MakeCordonCatalog(cat));
+
+    // A progressive leaf_wave visual stays selectable in surface mode.
+    level_live::ProgressiveQuery in{};
+    in.ssa = 100.f; // lod 1: window 0
+    in.glodStart = 100.f;
+    in.glodEnd = 0.f;
+    in.lodK = 1.f;
+    in.hasBinding = true;
+    in.object = 6;
+    in.generation = 5;
+    in.type = level_live::kProgressiveType;
+    in.boundType = level_live::kProgressiveType;
+    in.shaderId = 1;
+    in.boundShader = 1;
+    in.boundNormal = MakeRef(1, 0, 0, 8, 0, 6, 1);
+    in.hasMesh = true;
+    in.stride = kLeafStride;
+    in.baseVertex = 0;
+    in.indexBase = 0;
+
+    level_live::ProgressiveDraw chosen{};
+    std::string error;
+    CHECK(level_live::selectProgressive(cat, in, chosen, error, true));
+    CHECK(error.empty());
+    CHECK_EQ(chosen.visual, 6u);
+    CHECK_EQ(chosen.material, 1u);
+    CHECK_EQ(chosen.vb, 1u);
+    CHECK_EQ(chosen.startIndex, 0u);
+    CHECK_EQ(chosen.indexCount, 6u);
+    CHECK_EQ(chosen.numVerts, 8u);
+
+    // N3 mode (no surface flag) is unchanged: leaf_wave stays excluded by the
+    // default/ gate, the control visual stays selected.
+    Identity identity;
+    Draw draw;
+    {
+        const Candidate excluded = MakeCordonCandidate(1, 1, MakeRef(1, 0, 0, 8, 0, kIndices, 0),
+                                                       kLeafStride, 8);
+        CHECK(level_live::classify(cat, excluded, identity, draw, error, false) == Outcome::Excluded);
+        CHECK(error.empty());
+    }
+    {
+        const Candidate control = MakeCordonCandidate(0, 0, MakeRef(0, 0, 0, kVerts, 0, kIndices, 0),
+                                                      kStride, kVerts);
+        CHECK(level_live::classify(cat, control, identity, draw, error, false) == Outcome::Selected);
+        CHECK(error.empty());
+    }
+}
+
+// --- M2 surface cordon: independent observer ---------------------------------
+
+// The observer reads the level_catalog singleton; build it fresh and clear it
+// around every case.
+struct SingletonCatalogGuard
+{
+    Catalog& cat = level_catalog::instance();
+    SingletonCatalogGuard() { cat.clear(); }
+    ~SingletonCatalogGuard() { cat.clear(); }
+};
+
+unsigned char g_visualToken0, g_visualToken1, g_visualToken2, g_visualToken3, g_visualToken7;
+unsigned char g_vbToken;
+unsigned char g_ibToken;
+
+class CordonEvidence : public r4live::Evidence
+{
+public:
+    bool normalVbMatches(uint32_t id, const void* ptr) const override
+    {
+        return (id == 0 || id == 1 || id == 2 || id == 3) && ptr == &g_vbToken;
+    }
+    bool normalIbMatches(uint32_t id, const void* ptr) const override
+    {
+        return id == 0 && ptr == &g_ibToken;
+    }
+};
+
+void ExpectReason(const r4live::Report& r, const char* expected)
+{
+    CHECK(r.reason != nullptr);
+    if (r.reason)
+        CHECK(std::strcmp(r.reason, expected) == 0);
+}
+
+// One leaf that issues one indexed call, like the hooked R4 leaf flow.
+void DriveLeaf(r4live::Observer& obs, const void* visual, const void* vb, const void* ib,
+               unsigned stride, unsigned baseV, unsigned startI, unsigned indexCount)
+{
+    obs.leaf(visual, 0, true);
+    obs.indexed(vb, ib, stride, 4, baseV, startI, indexCount, false);
+    obs.submitted();
+    obs.endLeaf();
+}
+
+TEST(LevelLive, ObserverSurfaceTreeCordonExpectsNoIndexedCall)
+{
+    SingletonCatalogGuard guard;
+    CHECK(MakeCordonCatalog(guard.cat));
+
+    r4live::Observer obs;
+    CordonEvidence evidence;
+    obs.setEvidence(&evidence);
+    obs.setEnabled(true);
+    obs.setSurface(true);
+    obs.addVisual(&g_visualToken0, 0);
+    obs.addVisual(&g_visualToken1, 1);
+    obs.addVisual(&g_visualToken3, 3);
+    obs.addVisual(&g_visualToken7, 7);
+
+    // Mixed graph: a healthy default/ leaf and a default/ leaf on the same
+    // colorless layout draw normally; the cordoned leaf ends without any
+    // indexed call and without failing the graph.
+    obs.beginFrame(3, false);
+    obs.graph(false);
+    DriveLeaf(obs, &g_visualToken0, &g_vbToken, &g_ibToken, kStride, 0, 0, kIndices);
+    DriveLeaf(obs, &g_visualToken3, &g_vbToken, &g_ibToken, kLeafStride, 0, 0, kIndices);
+    obs.leaf(&g_visualToken1, 0, true);
+    obs.submitted();
+    obs.endLeaf();
+    const r4live::Report mixed = obs.endGraph();
+    CHECK(mixed.valid);
+    CHECK(!mixed.error);
+    CHECK(mixed.reason == nullptr);
+    CHECK_EQ(mixed.selected, 2u);
+    CHECK_EQ(mixed.missed.valid, false);
+    CHECK(mixed.digest != 14695981039346656037ULL);
+
+    // The second cordoned visual in its own graph: the same clean outcome.
+    obs.beginFrame(4, false);
+    obs.graph(false);
+    obs.leaf(&g_visualToken7, 0, true);
+    obs.submitted();
+    obs.endLeaf();
+    const r4live::Report alone = obs.endGraph();
+    CHECK(alone.valid);
+    CHECK(!alone.error);
+    CHECK_EQ(alone.selected, 0u);
+    CHECK_EQ(alone.missed.valid, false);
+}
+
+TEST(LevelLive, ObserverSurfaceTreeCordonRejectsIndexedCall)
+{
+    SingletonCatalogGuard guard;
+    CHECK(MakeCordonCatalog(guard.cat));
+
+    r4live::Observer obs;
+    CordonEvidence evidence;
+    obs.setEvidence(&evidence);
+    obs.setEnabled(true);
+    obs.setSurface(true);
+    obs.addVisual(&g_visualToken1, 1);
+
+    obs.beginFrame(5, false);
+    obs.graph(false);
+    obs.leaf(&g_visualToken1, 0, true);
+    obs.indexed(&g_vbToken, &g_ibToken, kLeafStride, 4, 0, 0, kIndices, false);
+    obs.submitted();
+    obs.endLeaf();
+    const r4live::Report r = obs.endGraph();
+    CHECK(r.valid);
+    CHECK(r.error);
+    ExpectReason(r, "unexpected_indexed_tree_layout");
+    CHECK_EQ(r.selected, 0u);
+    CHECK_EQ(r.digest, 14695981039346656037ULL);
+    CHECK_EQ(r.missed.valid, false);
+}
+
+TEST(LevelLive, ObserverSurfaceValidLeafStillFailsWithoutIndexed)
+{
+    SingletonCatalogGuard guard;
+    CHECK(MakeCordonCatalog(guard.cat));
+
+    r4live::Observer obs;
+    CordonEvidence evidence;
+    obs.setEvidence(&evidence);
+    obs.setEnabled(true);
+    obs.setSurface(true);
+    obs.addVisual(&g_visualToken0, 0);
+
+    // A selected leaf that ends without a call still fails, with the
+    // LEVELMISSED context intact.
+    obs.beginFrame(6, false);
+    obs.graph(false);
+    obs.leaf(&g_visualToken0, 0, true);
+    obs.submitted();
+    obs.endLeaf();
+    const r4live::Report r = obs.endGraph();
+    CHECK(r.valid);
+    CHECK(r.error);
+    ExpectReason(r, "leaf_without_indexed");
+    CHECK_EQ(r.missed.valid, true);
+    CHECK_EQ(r.missed.visual, 0u);
+    CHECK_EQ(r.missed.type, 0u);
+    CHECK_EQ(r.missed.shader, 0u);
+    CHECK_EQ(r.missed.vb, 0u);
+    CHECK_EQ(r.missed.ib, 0u);
+    CHECK_EQ(r.missed.base, 0u);
+    CHECK_EQ(r.missed.first, 0u);
+    CHECK_EQ(r.missed.count, kIndices);
+}
+
+TEST(LevelLive, ObserverSurfaceCompatibleTreeLeafKeepsMissingCallFailure)
+{
+    SingletonCatalogGuard guard;
+    CHECK(MakeCordonCatalog(guard.cat));
+
+    r4live::Observer obs;
+    CordonEvidence evidence;
+    obs.setEvidence(&evidence);
+    obs.setEnabled(true);
+    obs.setSurface(true);
+    obs.addVisual(&g_visualToken2, 2);
+
+    // A leaf_wave visual with a compatible layout is a normal selected leaf:
+    // ending without a call still fails it.
+    obs.beginFrame(7, false);
+    obs.graph(false);
+    obs.leaf(&g_visualToken2, 0, true);
+    obs.submitted();
+    obs.endLeaf();
+    const r4live::Report missing = obs.endGraph();
+    CHECK(missing.valid);
+    CHECK(missing.error);
+    ExpectReason(missing, "leaf_without_indexed");
+    CHECK_EQ(missing.missed.valid, true);
+    CHECK_EQ(missing.missed.visual, 2u);
+    CHECK_EQ(missing.missed.shader, 1u);
+    CHECK_EQ(missing.missed.vb, 2u);
+
+    // With the call it verifies and joins the selected digest.
+    obs.beginFrame(8, false);
+    obs.graph(false);
+    DriveLeaf(obs, &g_visualToken2, &g_vbToken, &g_ibToken, kCompatStride, 0, 0, kIndices);
+    const r4live::Report drawn = obs.endGraph();
+    CHECK(drawn.valid);
+    CHECK(!drawn.error);
+    CHECK_EQ(drawn.selected, 1u);
+    CHECK_EQ(drawn.missed.valid, false);
+    CHECK(drawn.digest != 14695981039346656037ULL);
+}
+
+TEST(LevelLive, ObserverN3ModeKeepsLeafWaveExcluded)
+{
+    SingletonCatalogGuard guard;
+    CHECK(MakeCordonCatalog(guard.cat));
+
+    r4live::Observer obs;
+    CordonEvidence evidence;
+    obs.setEvidence(&evidence);
+    obs.setEnabled(true);
+    obs.addVisual(&g_visualToken1, 1);
+
+    // Without surface mode the cordon does not apply: the leaf_wave leaf is
+    // excluded by the default/ gate exactly as before, silently with or
+    // without an indexed call.
+    obs.beginFrame(9, false);
+    obs.graph(false);
+    obs.leaf(&g_visualToken1, 0, true);
+    obs.submitted();
+    obs.endLeaf();
+    const r4live::Report quiet = obs.endGraph();
+    CHECK(quiet.valid);
+    CHECK(!quiet.error);
+    CHECK_EQ(quiet.selected, 0u);
+    CHECK_EQ(quiet.missed.valid, false);
+
+    obs.beginFrame(10, false);
+    obs.graph(false);
+    obs.leaf(&g_visualToken1, 0, true);
+    obs.indexed(&g_vbToken, &g_ibToken, kLeafStride, 4, 0, 0, kIndices, false);
+    obs.submitted();
+    obs.endLeaf();
+    const r4live::Report ignored = obs.endGraph();
+    CHECK(ignored.valid);
+    CHECK(!ignored.error);
+    CHECK_EQ(ignored.selected, 0u);
+    CHECK_EQ(ignored.missed.valid, false);
 }
 
 } // namespace
