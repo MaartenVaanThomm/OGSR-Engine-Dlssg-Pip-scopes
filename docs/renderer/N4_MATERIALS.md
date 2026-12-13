@@ -141,3 +141,54 @@ Release x64 `55cdbccc2` on the RTX 3090 used 2560×1440 views and the pinned Cor
 The pass still omits instanced trees, sky and dynamic objects. Counts refer to the normal static pass. Nothing here qualifies final R4 lighting, full composition, runtime performance or a Vulkan device.
 
 **Contributors.** Copilot MAI Code 2 at Medium implemented the shared HLSL, native surface pipeline and precision change. Z.ai GLM 5.3 Flash at High handled material resolution, progressive draw order and the independent R4 observer. Modal Qwen4 35B at XHigh implemented the D3D11 reference. Mistral Large 4 at Low built the two offline validators. OpenRouter Nemotron 3 Ultra Free at High wrote 42 synthetic surface tests. GPT-6.3 Astra at High handled interface design, builds, game runs, original-file checks, controls and documentation.
+
+## Instanced vegetation
+
+`-level_foliage` extends the surface controls. A tree is a draw with an ordered list of instances. Treating every tree as an ordinary static mesh would lose its world transform. Expanding it to one draw per instance would change the submission order and batching contract.
+
+| Source | Meaning in the portable view |
+| --- | --- |
+| Static graph walk | Append each batch after the ordinary items of its shader, at its actual position in the selected draw list. Keep the existing branch filter. |
+| Static tree (type 7) | Use the full geometry and LOD −1. |
+| Progressive tree (type 11) | Use the selected normal-set slide window, first index including the container base, and the window's own vertex count. |
+| Instance data | The original packing has a stride of 80 bytes. Copy the leading 16 floats into a 64-byte stream. The first three rows carry the affine transform and the last row contains UV scale and lighting coefficients. |
+| Vertex input | Position is a float triple. The packed tree texture coordinate is a signed short quartet at byte 24. Multiply XY by the instance scale. Transform the position with three row dot products before applying the view projection. |
+
+One ordinary ten-word receipt identifies each submitted batch. Its visual ID belongs to the representative geometry. It cannot identify an individual instance. A second binary receipt, `<view>.trees`, carries the exact ordered payload used for drawing. Read little-endian 32-bit ordinal, signed LOD and instance count, followed by 16 float32 words per instance. The ordinal indexes the entire `.issued` file. An ordinary mesh between tree batches creates a legitimate gap. Compare the whole file and hash the same words without a header, pointer or padding.
+
+Static foliage here means the instance transforms and selected geometry come from the live graph. Wind displacement, grass from the detail manager, shadows and the final vegetation lighting model remain outside this check.
+
+### Foliage verification
+
+Add `-level_foliage` to both [surface runs](#reproduce-the-surface-comparison). In the two Python comparisons replace `--surface` with `--foliage`. Keep the original frame list, shader configuration and source directory. Use a fresh capture root for each replay. A passing pair requires `LEVELTREE` on every view and `LEVELTREEISSUE` only on the control. Compare the ordered count, instance sum, payload digest and number of empty-window decisions. Sampling gates disk output alone. Even on a frame without a capture directory the view must pass validation.
+
+The live R4 control and the sampled D3D11 reference serve different purposes. The former observes the engine's actual calls. The latter consumes the same reduced shading model as the D3D12 backend. To catch shared mistakes, reconstruct the following independently.
+
+1. Read each tree visual's 104-byte `OGF_TREEDEF2` chunk. Interpret the matrix as little-endian float32 and take the first three columns as the three packed affine rows. The last row is `(1/2048, 1/2048, scale.hemi × 0.5 × s, bias.hemi × 0.5 × s)`, where `s = 1.5f * 1.3333f`. Preserve float32 rounding on the operands and products. Computing that product in double precision before narrowing changes its bits from `3ffffe5c` to `3ffffe5d`.
+2. Build an index on shader ID, VB, IB, base vertex, base index and the exact 64 bytes above. Resolve every captured instance against the index. Validate each progressive window against the mesh's original slide table. Count a transition only for the same view kind, geometry key and instance bytes with distinct selected windows.
+3. At the five N0 sample plays, compare with the original immediate-context `TREEINV` records. The N0 ordinal continues across PiP and main in a device frame. Verify continuity before splitting by view. Compare the ordered geometry, LOD, instance count and FNV-1a32 of the payload with those historical records. They do not contain the new mixed-draw ordinal.
+4. Remove only tree batches and densely renumber the remaining draws. They must reproduce the M2 receipts, including the independent N2 reconstruction on plays 250 and 251. Check the original ID, packed colour, depth and both receipt files byte for byte between the two APIs.
+
+The isolated D3D12 test uses a 31×13 target over nine submissions, alternating single and dual views. It exercises a translated instance outside the viewport, a visible second instance, leaf alpha above and below the cutout threshold, and the previous surface behind the cutout. Verify the expected ID, colour and depth at all 5,642 pixel locations and compare the submitted instance words. A hidden or discarded leaf must preserve the previous depth.
+
+### Why the geometry checks need a pixel check
+
+With `88190fbf4` all 13 ordered draw files and all 13 instance files matched. Every ID, colour and depth image differed. The D3D11 reference had created the tree shader, changed its input layout and submitted the instance data, but the original mesh vertex shader remained bound. In 12 of 13 views the reference still produced exactly the earlier image without vegetation. Mistral Large 4 corrected the shader selection at each draw in `0e986f190`. Rebinding the ordinary shader when a mesh follows a tree is equally important. The D3D12 shader and the comparison thresholds stayed unchanged.
+
+### Foliage results
+
+Release x64 `2d2bb3a32` on the RTX 3090 produced the [foliage measurements](evidence/2026-12-13-n4-foliage.json). The original camera route was unchanged. During the measured replay, 1,901 main and 250 PiP views matched between APIs. They contain 462,175 tree batches and 926,448 instances. The separate comparison of R4's selector against its own actual calls also includes all 368 edge views outside playback.
+
+One pre-replay view differed between APIs. On device frame 51, before play 0, R4 grouped 1,063 instances into 289 batches and the native run grouped them into 288. The trace does not establish a cause. This row remains in the evidence. The N3 contract compares cross-run order only during playback. Do not infer deterministic loading from these results.
+
+| Check | Result |
+| --- | --- |
+| Real control calls | All 2,519 R4 views matched the independent observer. On plays 250 and 251 the selected sequence contains 1,061 main draws and 276 PiP draws per play. |
+| Sampled geometry | 8,089 draws across 13 views. 418 static tree and 1,724 progressive tree batches joined the 5,947 earlier draws. |
+| Instance data | All 4,278 instances resolved against the original 6,288 tree definitions. 319 progressive instance keys used multiple windows. The N0 subset matched all 1,213 batches and 2,467 instances. |
+| Visibility | At the doorway the main view changed from 188 tree batches at play 1768 to 20 at 1769. Leaf surfaces covered 7,618,425 sampled pixels. |
+| Material coverage | 497 base, 25 alpha-tested, four terrain and 22 diagnostic bindings across the 548-entry table. Zero sampled pixels used diagnostic shading. |
+| Exact comparison | All 65 files matched. Altering a single instance word, changing colour or depth, reordering receipts and swapping terrain slots on both sides all failed the checks. |
+| Tests | 350 C++ tests, 106 live tests, 63 texture tests and 200 startup tests passed. The isolated D3D12 test reported zero faults. |
+
+**Contributors.** Z.ai GLM 5.3 Flash at High implemented the portable contract, loader, graph collection and independent observation. Copilot MAI Code 2 at Medium implemented the native instance stream. Modal Qwen4 35B at XHigh implemented the D3D11 reference. Mistral Large 4 at Low extended both validators and fixed the D3D11 shader selection. OpenRouter Nemotron 3 Ultra Free at High wrote synthetic tests. GPT-6.3 Astra at High defined the interface, ran the builds and captures, reconstructed level content and wrote the evidence and documentation.
