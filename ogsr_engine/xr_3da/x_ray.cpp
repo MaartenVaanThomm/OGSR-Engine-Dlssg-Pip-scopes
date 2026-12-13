@@ -824,6 +824,10 @@ void CApplication::DestroyLoadingScreen()
 
 void CApplication::LoadDraw() const
 {
+    // on_idle requests a final loading draw after the level callback. The
+    // fixed-camera diagnostic already presented the world in that callback.
+    if (vk_game::selected && vk_startup::options.world && vk_game::reachedLevel)
+        return;
     if (g_appLoaded || (vk_game::selected && (vk_game::failed || vk_game::closing || !loadingScreen)))
         return;
     Device.dwFrame += 1;
