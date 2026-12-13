@@ -6,9 +6,9 @@
 
 ![Native Vulkan Cordon delivery and follow-up checks by phase](renderer/vulkan/native-progress.svg)
 
-**Next up · Phase N1** — After compaction, read packed Cordon assets through the engine filesystem without creating a graphics device.
+**Next up · Phase N1** — Reconcile both geometry sets and the actual R4 draw and shadow selections.
 
-Gemini 4 Neon Medium accepted N0. Four R4 pairs qualified across both profiles and offsets. Two more failed on crow movement or missing shadow draws. Vulkan gameplay remains untested.
+Engine bdf92f56e decoded Cordon twice through the engine filesystem. All four file hashes matched across loads. No graphics device was created.
 
 [Native handoff](VULKAN_NATIVE_HANDOFF.md) · [Checkpoints](VULKAN_NATIVE_CHECKPOINT.md) · [Phase reviews](VULKAN_REAL_LEVELS_PLAN.md#milestones-and-phase-reviews) · [Acceptance criteria](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) · [Research handoff](VULKAN_HANDOFF.md) · [Escape pass inventory](renderer/vulkan/SCENE.md) · [Known gaps](renderer/vulkan/AUDIT.md)
 
@@ -33,7 +33,7 @@ Established the [Cordon reference](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-suc
 
 Separate [level decoding](VULKAN_REAL_LEVELS_PLAN.md#1-capture-the-cpu-inputs-before-r4-creates-resources) from GPU upload.
 
-- [ ] Read packed Cordon assets through the engine filesystem without creating a graphics device.
+- [x] Read packed Cordon assets through the engine filesystem without creating a graphics device. [Two loads and rejection control](renderer/vulkan/n1-inputs.json)
 - [ ] Reconcile vertex formats, index ranges, alternate meshes and progressive LODs with R4.
 - [ ] Match material lists, visual hierarchies, sector roots and portal links across repeated loads.
 - [ ] Reject invalid ranges and broken references in CPU tests. Confirm that R4 still reproduces its control.

@@ -1,0 +1,64 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-13",
+  "engine": "bdf92f56ed5e9d6d6238b2aad9dbb560d1e99a53",
+  "tools": "75fca0da3dbc3edba4ccc7a448db5780ed7fdaf7",
+  "dx12_source": "ad9dcf4b038e603f5112138c4f887e5117cf928e",
+  "content_sha256": "7abc9df4097de5913b9ce77086f4e9f0c4226b96d9eb7df14a3490d47dc50b72",
+  "loose_level_files": 0,
+  "archive_sha256": "6cb1b2c90bf4f16eb72e9ef7d92bd621d70bff85ae3867ec37a629e803b97617",
+  "run": {
+    "tag": "escape-a",
+    "build": "bdf92f56e",
+    "sha256": "BBF72A57D3378FAEA65AADA3C9814EF7BFB9C04C02BD52F1CDA1260306889A01",
+    "args": "-nodlssg -vk_level_probe l01_escape -vk_level_probe_dump",
+    "restored": true,
+    "session_unchanged": true,
+    "exit": 0
+  },
+  "log_sha256": "09883c2e5f42eea59ed635a7f1597d665e29174cbdff69c90de235e92b0d284f",
+  "files": {
+    "level": {
+      "bytes": 5588481,
+      "sha256": "37e33ec381f93b3969a56c504d0fe341b5218be2724bd8da6dce5a12afa610fb"
+    },
+    "level.cform": {
+      "bytes": 31920672,
+      "sha256": "336bda2461a208c0db99574f4d2f87d9c1a6be598f27f14898d638441cc4363a"
+    },
+    "level.geom": {
+      "bytes": 64307962,
+      "sha256": "c0f6a837489685c9919ed60b01b744871976ce95559ccc0eb5c20eb2d93cdba1"
+    },
+    "level.geomx": {
+      "bytes": 24137254,
+      "sha256": "88009dee2f31c60f20b814ee1b13e4c8604456c0f6e01d6d2e41a0635b17697a"
+    }
+  },
+  "cycles": 2,
+  "cycles_match": true,
+  "both_loads_match_lengths_and_sha256": true,
+  "retained_vb_ib_bytes": 88171692,
+  "warnings": 0,
+  "collision": {
+    "faces": 1421763,
+    "vertices": 764369,
+    "version": 4,
+    "trailing_bytes": 0,
+    "structure_fnv": "eb62b98a4ed7901a"
+  },
+  "folder_count": 23,
+  "negative_control": {
+    "tag": "conflict-a",
+    "build": "bdf92f56e",
+    "sha256": "BBF72A57D3378FAEA65AADA3C9814EF7BFB9C04C02BD52F1CDA1260306889A01",
+    "args": "-nodlssg -vk_level_probe l01_escape -vk_level_probe_dump -renderer_r5_vk",
+    "restored": true,
+    "session_unchanged": true,
+    "exit": 2
+  },
+  "negative_log_sha256": "3914b7d493b027db5e30bef1eea8fb209946e0c60253df5eca71cfb17a94e99e",
+  "negative_result": "Conflict detected before any load or dump",
+  "device_created": false,
+  "gameplay": false
+}

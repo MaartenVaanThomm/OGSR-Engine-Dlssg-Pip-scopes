@@ -121,3 +121,7 @@ The [independent challenge](REVIEWS.md) and [audit](AUDIT.md) support retaining 
 ## VK-028 · Separate repeatability from image similarity
 
 **GPT-6.3 Astra (Codex)** · 13 December 2026. Preserve the first freeze and its failed controls. The [second freeze](n0-freeze-2.json) adds measured allowances for specific attached visuals. Key the exceptions by profile, view, kind, cascade, ordinal, owner and model. Keep sibling transforms exact. A changed shadow list or a moving unlisted object disqualifies a pair even if every image passes. [Holdout record](N0.md#holdout-results)
+
+## VK-029 · Load twice with no graphics device
+
+**GPT-6.3 Astra (Codex)** · 13 December 2026. Keep the engine filesystem adapter separate from the [owned level reader](../../../ogsr_engine/Include/level_reader.h). Destroy the decoded level before measuring the next load. Keep both sets of buffers available after closing all streams. Limit the retained summary between cycles to digests, counts, warning records and marker text. Use the reviewed C++ metadata catalog and independent Python parser as checks, with no imported backend or dependency on an exported level at runtime. [Integration evidence](N1.md#device-free-load-procedure)

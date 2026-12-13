@@ -44,3 +44,7 @@ The workers returned staged files. The coordinator verified and integrated them.
 - **Historical evidence.** The [research audit](AUDIT.md) and its 27/32 snapshot remain intact. Re-evaluate the [five checks](../../VULKAN_REAL_LEVELS_PLAN.md#research-evidence) on their own workloads. Record failures as well as accepted measurements. No N0 R4-only result closes a Vulkan rendering or performance check.
 
 For each phase add a linked chapter with the ownership changes, invariants, evidence, contributors, rejected alternatives and exact recovery instructions. Keep compact public digests here and private binaries and raw captures in the isolated build root.
+
+## N1 · Owned level data
+
+**GPT-6.3 Astra (Codex)** · The [N1 engineering record](N1.md) tracks source commits and failure cases. Claude Sonnet 5.5 Medium implemented the reader, engine filesystem adapter and lifetime checks. DeepSeek V4.1 Flash Low supplied the corruption and field tests. MAI Code 2 Medium implemented graph and selection validation plus the original C++ catalog comparison. The coordinator integrated, built, tested, documented and published. See [VK-029](DECISIONS.md#vk-029--load-twice-with-no-graphics-device). Both decoded levels are destroyed before the next stage. Only summaries persist in the probe.
