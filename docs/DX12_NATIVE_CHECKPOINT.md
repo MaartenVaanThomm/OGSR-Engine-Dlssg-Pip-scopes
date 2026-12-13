@@ -4,6 +4,14 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N2 milestone 1 of 4
+
+**Verified · Delivery 9/36.** The Release x64 engine at `338dfbf2c` loaded the full pinned Cordon geometry. Read the [loader notes](renderer/N2_GEOMETRY.md#loader-results), [evidence](renderer/evidence/2026-12-13-n2-catalog.json) and [architecture and model index](renderer/NATIVE_ARCHITECTURE.md#n2--implementation-index).
+
+- The R4 catalog control and native hybrid matched all 1,911 route rows and the N0 ordered level inventory at play 250. All 50 native GPU readbacks matched 88,171,692 source bytes. The level kept normal and alternate ranges, 549 shader entries, 16,513 visual identities and 450,887 resolved windows, including 26 empty selections.
+- The resize replay recorded one level catalog through three probe epochs. Thirteen corruptions of the real native log failed validation. All 178 C++ and 383 Python tests passed. Keep the N1 hybrid debug limitation open.
+- Next, select the ordered static opaque `default/` family, bind the actual camera and material id for each view, then draw into dedicated native ID, colour and depth targets. R4 still renders the visible scene. No native scene coverage or performance claim.
+
 ## 13 December 2026 · N1 phase review
 
 **PASS · N1 closed · Delivery 8/36, follow-up 0/8.** Gemini 4 Neon at Medium reviewed `79712f8b0..e58e79218` against all four [N1 criteria](DX12_NATIVE_PLAN.md#n1). No blockers. The final tested engine is `b9da3306e`. Its engine sources match the reviewed revision. Subsequent documentation changes add tested reproduction commands and the [desktop session safeguard](renderer/N1_RESOURCES.md#desktop-session-safeguard).

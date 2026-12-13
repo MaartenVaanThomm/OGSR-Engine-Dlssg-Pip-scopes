@@ -20,7 +20,7 @@ The [rail yard and translated game](renderer/PHASE_4B.md#device-and-frame-contra
 
 ## Integration order
 
-**Approved 13 December 2026.** [N0](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n0-phase-review) and [N1](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n1-phase-review) passed independent review. N2 is next. Review and checkpoint each phase before proceeding.
+**Approved 13 December 2026.** [N0](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n0-phase-review) and [N1](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n1-phase-review) passed independent review. N2 is underway. See the [architecture and decisions](renderer/NATIVE_ARCHITECTURE.md) for runtime paths, ownership, model contributions and the audit trail. Review and checkpoint each phase before proceeding.
 
 ### Shared engine work
 
@@ -30,7 +30,7 @@ The implementation branch is `dx12-native-level`, based on `dx12-research` at `2
 
 ## Parallel work
 
-Use up to three concurrent workers plus one coordinator. Assign work by subsystem and keep one owner per shared interface. The approved implementation pool is Claude Sonnet, Claude Haiku, Muse Spark and Muse Ember. Prefer Sonnet or Spark for renderer changes and Haiku or Ember for bounded checks, fixtures and documentation. Confirm availability and quota before dispatch. Ask the owner if a required model is unavailable.
+Use up to three concurrent workers plus one coordinator. Assign work by subsystem and keep one owner per shared interface. The owner expanded the initial Claude Sonnet, Claude Haiku, Muse Spark and Muse Ember pool for N2. Prefer suitable non-Muse workers for bounded tasks. Available choices include GLM 5.3 Flash through Z.ai, Mistral Large 4, Modal Qwen4, Copilot models, free OpenRouter models and Antigravity Hydrogen. Keep private captures and assets away from free model endpoints. Record actual assignments and effort separately from the available pool. Confirm availability and quota before dispatch. Ask the owner if a required model is unavailable.
 
 | Owner | First assignments after approval | Later assignments |
 | --- | --- | --- |

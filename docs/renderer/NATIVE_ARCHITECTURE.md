@@ -1,0 +1,92 @@
+# Native renderer architecture and decisions
+
+**Author — GPT-6.3 Astra (Codex) · 13 December 2026**
+
+[Delivery contract](../DX12_NATIVE_PLAN.md#delivery-contract) · [Current status](../DX12_NATIVE_PROGRESS.md) · [Revisions and review outcomes](../DX12_NATIVE_CHECKPOINT.md) · [Implementation tree](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/dx12-native-level/ogsr_engine) · [Validation tools](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/dx12-native-level/tools/renderer_research)
+
+This is the engineering map for the Cordon implementation. Use the checkpoint for the latest verified revision, the phase notes for exact commands and failed experiments, and the evidence files for measured results. Paths below are relative to the implementation checkout. The research branch mirrors documentation. Build from `dx12-native-level`.
+
+## Runtime paths
+
+The engine statically links the R4 renderer. Start at `ogsr_engine/xr_3da/EngineAPI.cpp`, then follow `Layers/xrRenderDX10/dx10HW.cpp` under the same engine root. The console renderer number alone cannot distinguish the two R5 paths. Check the flags, startup marker, service list, first present and final counters together.
+
+| Selection | Device and submission | Visible scene |
+| --- | --- | --- |
+| Default or `-r4` | Native D3D11 | R4 control |
+| `-r5` | D3D11On12, D3D12 queue and composition | Translated R4 control |
+| `-r5_native` or `-renderer renderer_r5_native` | D3D12 owns the device, direct queue, fence and native lists. D3D11On12 still supplies legacy services. | R4 via surface unwrap. Native diagnostics are offscreen. |
+
+The opt-in path remains **partial**. The first milestone requiring an independently visible native scene is N3. The final gate requires a clean process without translated startup, loading, world, UI or presentation dependencies. Preserve the controls until each service has an owner and replacement. The [N0 service inventory](N0_CORDON.md#service-ownership) lists the dependencies.
+
+## Ownership and lifetime
+
+| Data | Producer and lifetime | Consumer and invariant |
+| --- | --- | --- |
+| Replay clock, route and camera | `xrGame/ImmersionReplay.cpp` and `Include/immersion_sim_clock.h`, reference run only | Align by replay index and actual camera. The unmodified clock is the timing control. |
+| Level identity | `Include/level_geometry.h`, populated by the level loader | Use the level visual chunk index, geometry set and container indices. An address or a frame-local encounter number cannot identify a visual across runs. |
+| R4 recording | `Layers/xrRenderPC_R4/r4_draw_capture.cpp`, `r4_casters.cpp` and pass hooks | Preserve order within each view, context and cascade. CPU event interleaving cannot establish GPU execution order. |
+| Shared timeline | `Layers/xrRenderDX10/r5_device.cpp` for the device lifetime | Submit on one direct queue. Reuse an allocator, mapped storage or descriptors only after the actual submission fence completes. A completed value of all ones means device removal. |
+| Native frames | `r5_native_frames.h`, `r5_native_arena.h`, three serial-indexed slots | Each slot owns a list, allocator and temporary storage. The swap chain index selects composition storage separately. |
+| Persistent allocations | `r5_native_resources.h`, scoped to the owning registry | A handle is a slot and generation in one registry. Retirement invalidates lookup immediately. Release follows the last-use fence. Generation exhaustion cannot wrap into an old handle. |
+| Shaders and pipelines | `r5_native_shader.h`, `r5_native_pipeline.h`, device scope | Validate reflected resources and stage visibility. Compare owned bytecode, semantic strings and state fields on cache lookup. A bytecode pointer or truncated hash cannot prove equality. |
+| Evidence | `tools/renderer_research/` and `docs/renderer/evidence/` | Private logs, assets and images stay outside Git. Publish input digests, controls, counts, limits, failures and explicit exclusions. |
+
+Keep renderer-neutral data in ordinary C++ types with explicit units and stable IDs. Translate engine vertex declarations once at the loader boundary. Backend handles, SDK objects, resource barriers and command submission belong in backend files. R4 may inspect its own bindings locally. Offline tools should consume typed records or raw pixels with an explicit format. This separation is intended for reuse by another graphics backend. This branch implements D3D12 only.
+
+## Decision record
+
+### D01 · Freeze the control before comparing renderers
+
+Identical input scripts originally produced different physics, animation, lighting, particles and even tree order. The [N0 experiments](N0_CORDON.md#ordered-controls-that-failed) isolate those causes. Reference mode pins time and selected random streams and breaks equal-visibility ties by traversal order. A pre-render thread wait failed four controls and was removed in `30ace961a`. Preserve the exact route, ordered identity and unlisted object matrices. Apply calibrated exceptions only to the named outputs and owners in the [holdout record](evidence/2026-12-13-n0-repeat.json). Recalibration needs a new independent holdout. The reference mode changes scheduling and is unsuitable for performance measurements.
+
+### D02 · Split device ownership before replacing the scene
+
+Creating the D3D12 device and queue before attaching the translation layer lets us test native work on the same timeline while R4 continues loading the game. A native command list alone cannot establish that the scene is native. The hybrid markers declare which path supplies the world and presentation. The [startup validator](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/dx12-native-level/tools/renderer_research/startup) checks the selected mode and teardown because a fatal pilot returned exit code zero.
+
+### D03 · Separate lifetime proofs from world rendering
+
+Three slots exercise fence reuse independently of back-buffer count. The N1 probe uploads three small resources per resize epoch and checks retired data. Its offscreen triangle tests bindings and pixel output. Gated standalone tests queue work behind an unsignalled fence to force real pending submissions across drains. Keep level data in a separate owner so ending a probe epoch during resize cannot invalidate the level. See [N1 frame ownership](N1_RESOURCES.md#frame-ownership) and [lifetime tests](N1_RESOURCES.md#resize-and-shutdown).
+
+### D04 · Keep debug failures visible
+
+A native-only flush after unwrap fixed a state-transition failure. The [hybrid debug replay](N1_RESOURCES.md#hybrid-debug-investigation) still failed on translated vertex-to-hull shader linkage. Standalone native tests ran clean with the debug layer. These results have different scopes. Retain the failed full-process verdict and check linkage for each adopted shader pair. A root signature that accepts a binding layout does not establish stage compatibility. The N1 root has a shared b0, pixel t0 and static point-clamp s0. It covers only a subset of the shader cache.
+
+## Reproduction and fault isolation
+
+1. Confirm the branch, source SHA, executable hash, profile, content and shader cache against the milestone record. Follow the [build instructions](../../CLAUDE.md#project-facts) and [N0 reproduction steps](N0_CORDON.md#reproduction). Keep private inputs and build output outside the checkout.
+2. Run offline tests first. For every game, GPU, WARP or focus test, acquire the [shared T3 mutex](../DX12_NATIVE_PLAN.md#t3-test-mutex) separately. Check competing processes inside it, capture the live desktop settings, run synchronously, restore the disposable install and compare the settings before releasing. If they differ, retain the snapshots and report the difference. See the [desktop safeguard](N1_RESOURCES.md#desktop-session-safeguard).
+3. Confirm the route and renderer selection before comparing geometry. Check level data, draw order, camera, bindings and output in that order. Investigate the earliest difference. Keep failed pilots and negative controls alongside the passing run.
+4. Publish small manifests and link them to the checkpoint. Record both the tested engine SHA and later changes to tools or docs. Use `git diff <tested>..<checkpoint> -- ogsr_engine 3rd_party/Src/ode` to check whether the engine changed. A clean diff covers those paths only.
+
+## Contributors and audit trail
+
+| Phase | Model | Work and examples |
+| --- | --- | --- |
+| N0 | Claude Sonnet 5.5 | Route capture, simulation clock, reference controls and initial attachment, level and pass instrumentation. Examples include `e46dd55dc`, `35bbfbb96`, `aceafa3d8` and `a85e6f48a`. |
+| N0 | Claude Haiku 5.5 | Strict route reporting and the portable geometry split in `92f8e5c47` and `b2c0f10c0`. |
+| N0 | Muse Spark 1.3 | Repeatability, object and tree attribution, timing and order fixes, including `33d852160`, `c8db5252f` and `b8377d682`. |
+| N0 | Muse Ember 1.1 | Offline identity, pass, matrix and batch checks, strict numeric gates and bounded engine corrections. See `c0a519f6e`, `769784ee6` and `b6bbc1732`. |
+| N1 | Muse Spark 1.3 | Selection, queue and frame ownership, storage, reflection, pipeline and device tests. See `cd2ae8b5f`, `394d965ca`, `017be8b7a` and `39b561a32`. |
+| N1 | Muse Ember 1.1 | Startup and diagnostic checks, conflict cleanup and test corrections, including `c322aff4e`, `ff01755b6` and `ac576c139`. |
+| N0 and N1 | Gemini 4 Neon, Medium | Independent phase reviews. See the [N0 verdict](../DX12_NATIVE_CHECKPOINT.md#13-december-2026--n0-phase-review) and [N1 verdict](../DX12_NATIVE_CHECKPOINT.md#13-december-2026--n1-phase-review). |
+| Across phases | GPT-6.3 Astra (Codex) | Coordination, interface contracts, integration, test operation, analysis, evidence, documentation and publishing. |
+
+Use the commit trailers for file-level provenance. Reviews and read-only investigations can have no corresponding implementation commit. The phase checkpoints identify their results.
+
+```powershell
+git log --reverse --format="%h %s | %(trailers:key=AI-Model,valueonly)" 603941c09..HEAD
+git log --follow --format="%h %s | %(trailers:key=AI-Model,valueonly)" -- ogsr_engine/Include/level_geometry.h
+```
+
+## N2 · Implementation index
+
+### D05 · Retain source identities through upload
+
+[Geometry notes](N2_GEOMETRY.md#loader-contract) describe the two container sets and exact digest format. Reading the original chunks avoids reconstructing the level from legacy GPU state. The portable catalog owns names, ranges, layouts and resolved windows. It does not keep a second copy of raw vertex and index bytes. The level registry owns the actual D3D12 buffers until an idle unload. A full load-time readback costs extra copies and fence waits. That cost is acceptable for this diagnostic. Revisit staging and readback policy before timing a production path.
+
+| Milestone | Model and setting | Responsibility |
+| --- | --- | --- |
+| 1 | Gemini 4 Hydrogen, Medium | Portable catalog `b3e3931b3`, loader adapter `e1219b6f2` and offline validation hardening `5a6f9c812`. |
+| 1 | Copilot MAI Code 2, Medium | Persistent level upload, readback and retirement `dc24a4365`, `b344967b0`. |
+| 1 | Mistral Large 4, Low | Independent Python source decoder and checker `fbd76ca1e`. |
+| 1 | Z.ai GLM 5.3 Flash, High | Catalog invariants, failed append rollback and CPU tests `338dfbf2c`. |
