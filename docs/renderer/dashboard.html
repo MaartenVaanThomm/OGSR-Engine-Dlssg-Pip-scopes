@@ -96,17 +96,17 @@ if (location.protocol === "https:" || location.protocol === "http:") {
     if (checking) return;
     checking = true;
     try {
-      // The publisher commits index.html before Pages finishes building.
-      let next;
-      let source = "GitHub";
-      try {
-        next = await readDashboard(new URL("https://raw.githubusercontent.com/Murzinio/ogsr-dx12-research/main/index.html"));
-      } catch {
-        source = "Pages";
-        next = await readDashboard(new URL(location.pathname, location.origin));
-      }
+      // Pages builds and GitHub's raw file cache can lag independently.
+      const results = await Promise.allSettled([
+        readDashboard(new URL(location.pathname, location.origin)),
+        readDashboard(new URL("https://raw.githubusercontent.com/Murzinio/ogsr-dx12-research/main/index.html"))
+      ]);
+      const [pages, github] = results.map(result => result.value);
+      if (!pages && !github) throw results[0].reason;
+      const next = !pages || Number(github?.dataset.sequence) > Number(pages.dataset.sequence)
+        ? github : pages;
+      const source = next === pages ? "Pages" : "GitHub";
       const checked = source + " checked " + new Date().toLocaleTimeString();
-      // Pages can lag behind the last successful GitHub check.
       if (Number(next.dataset.sequence) <= Number(main.dataset.sequence)) {
         statusText(checked);
         return;
