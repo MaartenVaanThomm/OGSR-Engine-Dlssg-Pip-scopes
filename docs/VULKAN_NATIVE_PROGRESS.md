@@ -6,9 +6,9 @@
 
 ![Native Vulkan Cordon delivery and follow-up checks by phase](renderer/vulkan/native-progress.svg)
 
-**Next up · Phase N3** — Independent review of the Cordon static world
+**Next up · Phase N4** — Paused before DDS texture sampling and colour-space validation
 
-[Live actor movement](renderer/vulkan/N3.md#n34--live-traversal-draw-order-and-reload) matched all 1,901 ordered R4 diagnostic frames and ten sampled captures. Both renderer reloads rejected the old generation. Materials, HUD and PiP remain open. R4 stays the default.
+[Gemini 4 Neon Medium accepted N3](renderer/vulkan/N3.md#independent-phase-review). The live actor crossed portal 39. All 1,901 ordered static diagnostic frames and ten sampled captures matched R4. Materials, in-game HUD and PiP remain open. R4 stays the default.
 
 [Native handoff](VULKAN_NATIVE_HANDOFF.md) · [Checkpoints](VULKAN_NATIVE_CHECKPOINT.md) · [Phase reviews](VULKAN_REAL_LEVELS_PLAN.md#milestones-and-phase-reviews) · [Acceptance criteria](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) · [Research handoff](VULKAN_HANDOFF.md) · [Escape pass inventory](renderer/vulkan/SCENE.md) · [Known gaps](renderer/vulkan/AUDIT.md)
 

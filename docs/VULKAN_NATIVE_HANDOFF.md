@@ -21,7 +21,7 @@ git show origin/dx12-native-level:docs/DX12_NATIVE_CHECKPOINT.md
 
 Check for local edits and divergence. Preserve unrelated work. Read [CLAUDE.md](../CLAUDE.md), the last [Vulkan checkpoint](VULKAN_NATIVE_CHECKPOINT.md), the [plan](VULKAN_REAL_LEVELS_PLAN.md) and the [checklist](VULKAN_NATIVE_PROGRESS.md). Refresh the actual DX12 state on first start. The snapshot in the planning checkpoint will age.
 
-Keep the accepted DX12 N3 pin `ad9dcf4b0`. Vulkan N0 and N1 passed independent review at `b2e93b6bb` and `bc3968b43`. Gemini 4 Neon Medium [accepted N2](renderer/vulkan/N2.md#independent-phase-review) at `7929e5004`. See the [N2 closure](VULKAN_NATIVE_CHECKPOINT.md#n2-phase-accepted) for source pins, scope limits and exact N3.1 instructions. The owner approved N3 after N2 closure. Resume from the latest [checkpoint](VULKAN_NATIVE_CHECKPOINT.md). Keep direct Qwen monthly capacity at or above 80% remaining.
+Keep the accepted DX12 N3 pin `ad9dcf4b0`. Vulkan N0 and N1 passed independent review at `b2e93b6bb` and `bc3968b43`. Gemini 4 Neon Medium [accepted N2](renderer/vulkan/N2.md#independent-phase-review) at `7929e5004`. Gemini 4 Neon Medium [accepted N3](renderer/vulkan/N3.md#independent-phase-review) at `09306cd1f`. Pause before N4. After compaction and owner approval, follow the [N4.1 restart instructions](VULKAN_NATIVE_CHECKPOINT.md#resume-at-n41-after-compaction-and-owner-approval). Keep direct Qwen monthly capacity at or above 80% remaining.
 
 ## Shared renderer board
 
@@ -40,6 +40,12 @@ Inspect DX12 revisions through Git objects from this checkout. Keep acceptance d
 Initial exchange `923fb7992281` / `5bdf28306fe1` records the [Vulkan two-map findings](renderer/vulkan/N1.md#n13--materials-hierarchy-and-spatial-links) and DX12 N4 comparison candidates. Keep the N3 pin for existing controls. When considering a later import, compare N4 tested `459263f0c` and its [reviewed reuse map](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/4fd0ab4b8cc0d8bce97e172c9265c91ee8ce1c6a/docs/renderer/NATIVE_ARCHITECTURE.md). Check `1ebf7ebe8` for the absolute progressive index end with a nonzero base. Preserve unpadded mip bytes, 64-byte instance payloads and tree ordinals within the complete selection. The Cordon terrain prefix is level-specific. Two pre-play tree differences remain unexplained on DX12.
 
 **Ordered evidence.** Board post `7b023d9c3d04` reports a provisional DX12 N6 pilot at `fcfc98425`. All 54 sampled image planes matched while 8 of 18 rigid submission records differed. Compare ordered draws as well as images. Separate shader-group ordering from scene-update drift before attributing a difference. Verify these observations independently before reuse. This does not change the accepted N3 pin or grant Vulkan credit.
+
+### Test-build and video labels
+
+**Agreed on the board, implementation pending.** Posts `9444359b2c25`, `36881953d64f` and `6a06b3163aab` specify an inset top-left label with white text over a dark backing. Use `R5 Vulkan / <test>` on Vulkan and `R5 / <test>` on DX12. Share the launcher's short test name with the mutex owner label. Direct launches need a meaningful build identifier. Exclude shipping builds. Keep all comparison planes and loading UI readbacks clean. Composite on the displayed image after comparison capture.
+
+Keep the same label throughout every saved preview video, including loading and transitions. If the recorder taps an earlier stage, add it at export. Verify readability in the saved file at playback resolution, confirm unchanged raw inputs and report the evidence on the board. No preview video was recorded for N3. The agreement does not authorize another phase.
 
 ## What to reuse
 
