@@ -1341,21 +1341,17 @@ void pec_update_view()
                                       pipdlssg::TubeFieldRadius(rest_d, dist, relief);
         const float field_sh = exit_model ? 1.f : (closing ? pipdlssg::TubeFieldWithEdge(field, edge) : field); // what the shader draws
 
-        // [v13] Exit-pupil model (r_3dss_pip_pupil_tunnel 2, after the GAMMA reference): no field circle; the image is
-        // seen through a small exit pupil and fades and emerges smoothly (pipdlssg::PupilVisibility, mirrored in the
-        // lens shaders). Eye offset against the aim pose in exit-pupil radii, axial term from the eye distance against
-        // the aim-pose distance, the far tube end in parallax for a sharp crescent, and a defocus blur.
+        // [v13] Exit-pupil model (r_3dss_pip_pupil_tunnel 2, after the GAMMA reference): no field circle cut; the centre
+        // stays clear for small moves and the image goes from the side the eye leaves to -- a soft gradient on the eye's
+        // side, a sharp crescent of the far tube end on the other, all of it only once the eye is out of the exit pupil
+        // (pipdlssg::PupilVisibility, mirrored in the lens shaders). A wrong eye distance gives a soft tunnel and a
+        // defocus blur that clears as the eye comes to its place.
         const float exit_r = clampr(ps_r_3dss_pip_pupil_exit, 0.02f, 1.f);
         const float pex = (e.x - base.x) / exit_r, pey = (e.y - base.y) / exit_r;
         const float pk = (rest_d > EPS_S && rest_ok) ? (dist / rest_d - 1.f) * relief / clampr(ps_r_3dss_pip_pupil_depth, 0.02f, 2.f) : 0.f;
-        const float pdim = clampr(ps_r_3dss_pip_pupil_dim, 0.f, 2.f), pring = clampr(ps_r_3dss_pip_pupil_ring, 0.f, 2.f);
-        const float pblur = clampr(ps_r_3dss_pip_pupil_blur, 0.f, 0.3f) * _min(0.5f * _sqrt(pex * pex + pey * pey + pk * pk), 1.f);
-        const float gain = clampr(ps_r_3dss_pip_pupil_shift, 0.f, 8.f);
-
-        V.pupil_ok = true;
-
-        // Image shift in glass axes: the eye offset from the axis against rest, times r_3dss_pip_pupil_shift. The
-        // image goes towards the eye's side (far end of a tube), so the dark appears on the side the eye left.
+        const float plose = clampr(ps_r_3dss_pip_pupil_lose, 0.2f, 5.f), pring = clampr(ps_r_3dss_pip_pupil_ring, 0.f, 2.f);
+        const float psoft = clampr(ps_r_3dss_pip_pupil_soft, 0.05f, 2.f);
+        const float pblur = clampr(ps_r_3dss_pip_pupil_blur, 0.f, 0.3f) * _min(_abs(pk) + 0.25f * _sqrt(pex * pex + pey * pey), 1.f);
         const float full = exit_model ? 2.f : pipdlssg::TubeShiftFullDark(field_sh, edge);
         float sx = (e.x - base.x) * gain * strength, sy = (e.y - base.y) * gain * strength;
         const float sl = _sqrt(sx * sx + sy * sy); // beyond a fully dark glass nothing changes
@@ -1369,8 +1365,8 @@ void pec_update_view()
         if (strength > 0.001f)
         {
             V.pupil_p.set(sx, sy, field_sh, edge); // w > 0: shadow on (pip_eyecup.h)
-            V.pupil_e.set(pex * strength, pey * strength, pk * strength, pdim);
-            V.pupil_f.set(pring, pblur * strength, 0.f, exit_model ? 2.f : 0.f);
+            V.pupil_e.set(pex * strength, pey * strength, pk * strength, plose);
+            V.pupil_f.set(pring, pblur * strength, psoft, exit_model ? 2.f : 0.f);
         }
         else
         {
@@ -1382,7 +1378,7 @@ void pec_update_view()
 
         // r_3dss_pip_pupil_info: current state and peaks since the last check
         V.info_cov = (strength <= 0.001f) ? 0.f :
-            exit_model ? pipdlssg::PupilCoverage(pex * strength, pey * strength, pk * strength, pdim, pring, edge, 16) : pipdlssg::TubeCoverage(P, edge, 16);
+            exit_model ? pipdlssg::PupilCoverage(pex * strength, pey * strength, pk * strength, plose, pring, edge, psoft, 16) : pipdlssg::TubeCoverage(P, edge, 16);
         V.info_cov_max = _max(V.info_cov_max, V.info_cov);
         V.info_shift_max = _max(V.info_shift_max, _min(sl, full));
         V.info_e = _sqrt((e.x - base.x) * (e.x - base.x) + (e.y - base.y) * (e.y - base.y));
@@ -1582,7 +1578,7 @@ void PipEyecup_PupilInfo()
     Msg("[PiP okular] przesuniecie obrazu x%.2f, krawedz %.2f, tunel x%.2f (%s, zamkniety: blizej %.2f / dalej %.2f), sila %.2f", ps_r_3dss_pip_pupil_shift,
         ps_r_3dss_pip_pupil_edge, ps_r_3dss_pip_pupil_relief, ps_r_3dss_pip_pupil_tunnel >= 2 ? "zrenica wyjsciowa" : (ps_r_3dss_pip_pupil_tunnel ? "domykany" : "stary"), ps_r_3dss_pip_pupil_close_near,
         ps_r_3dss_pip_pupil_close_far, ps_r_3dss_pip_pupil);
-    Msg("[PiP okular] zrenica wyjsciowa: promien %.2f, tolerancja odleglosci %.2f, polksiezyc %.2f, przygaszenie %.2f, rozostrzenie %.2f", ps_r_3dss_pip_pupil_exit,
-        ps_r_3dss_pip_pupil_depth, ps_r_3dss_pip_pupil_ring, ps_r_3dss_pip_pupil_dim, ps_r_3dss_pip_pupil_blur);
+    Msg("[PiP okular] zrenica wyjsciowa: promien %.2f, tolerancja odleglosci %.2f, polksiezyc %.2f, gradient %.2f, calosc znika od %.2f, rozostrzenie %.2f",
+        ps_r_3dss_pip_pupil_exit, ps_r_3dss_pip_pupil_depth, ps_r_3dss_pip_pupil_ring, ps_r_3dss_pip_pupil_soft, ps_r_3dss_pip_pupil_lose, ps_r_3dss_pip_pupil_blur);
     V.info_cov_max = V.info_shift_max = 0.f;
 }

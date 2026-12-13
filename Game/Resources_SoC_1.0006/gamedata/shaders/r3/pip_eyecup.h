@@ -20,24 +20,25 @@ uniform float4 pip_eyecup_b; // [v3] x: body (Kb = 1 + (K-1)*body), z/w: rampa w
 uniform float4 pip_eyecup_d; // [v2] per draw: x = 1 dla podmeshu korpusu lunety, y: od tego promienia [R] powrot do 1
 uniform float4 pip_eyecup_p; // [v8] exit-pupil tube: xy image shift, z field-circle radius (1 = glass radius), w edge width (0 = shadow off)
 
-uniform float4 pip_eyecup_e; // [v13] exit-pupil model: xy eye offset [exit-pupil radii, glass axes], z axial term k, w dim
-uniform float4 pip_eyecup_f; // [v13] x tube-end parallax (ring), y defocus blur radius [R], w model (2 = exit pupil)
+uniform float4 pip_eyecup_e; // [v13] exit-pupil model: xy eye offset M [exit-pupil radii, glass axes], z axial term k, w lose
+uniform float4 pip_eyecup_f; // [v13] x tube-end parallax (ring), y defocus blur [R], z soft gradient width [R], w model (2 = exit pupil)
 
 bool pip_eyecup_active() { return pip_eyecup_c.w > 1.001; }
 bool pip_pupil_exit_model() { return pip_eyecup_f.w > 1.5; }
 
 // [v13] Exit-pupil model (engine: pipdlssg::PupilVisibility, keep the two the same). q = glass point (1 = glass
-// radius). The bundle of q lands k*q off the eye's ideal spot; it misses the eye by s (plus dim*k: the whole image dims
-// while the eye is too far or near); visible 1 - smoothstep(0, 1, s). The far tube end in parallax (centre ring*E) cuts
-// a sharp crescent over the edge width on the side opposite the eye.
+// radius). The centre stays clear for small moves: the field circle (radius 1 / (1 + |k|)) moves half of M away from the
+// eye, so the eye's side fades over a soft gradient; the far tube end, a unit circle moved ring * M towards the eye,
+// cuts a sharp crescent on the other side; the whole image goes only when |M| reaches lose (the eye out of the pupil).
 float pip_pupil_visibility(float2 q, float edge)
 {
-    float2 b = pip_eyecup_e.z * q - pip_eyecup_e.xy;
-    float dk = pip_eyecup_e.w * pip_eyecup_e.z;
-    float s = min(sqrt(dot(b, b) + dk * dk), 1.0);
-    float soft = 1.0 - s * s * (3.0 - 2.0 * s);
-    float t = saturate((length(q - pip_eyecup_f.x * pip_eyecup_e.xy) - 1.0) / max(edge, 1e-3));
-    return soft * (1.0 - t * t * (3.0 - 2.0 * t));
+    float2 M = pip_eyecup_e.xy;
+    float rho = 1.0 / (1.0 + abs(pip_eyecup_e.z));
+    float vsoft = 1.0 - smoothstep(rho, rho + max(pip_eyecup_f.z, 0.01), length(q + 0.5 * M));
+    float vsharp = 1.0 - smoothstep(1.0, 1.0 + max(edge, 1e-3), length(q - pip_eyecup_f.x * M));
+    float lose = max(pip_eyecup_e.w, 0.05);
+    float vall = 1.0 - smoothstep(0.5 * lose, lose, length(M));
+    return vsoft * vsharp * vall;
 }
 bool pip_eyecup_body_draw() { return pip_eyecup_d.x > 0.5; }
 

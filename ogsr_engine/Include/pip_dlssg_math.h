@@ -426,26 +426,34 @@ inline float AimMountDecay(float u)
     return 1.f - x * x * x * (x * (x * 6.f - 15.f) + 10.f);
 }
 
-// Exit-pupil model (r_3dss_pip_pupil_tunnel 2), after the GAMMA reference: the image is seen through a small exit
-// pupil, so it fades and emerges smoothly instead of being cut by a field circle. Glass point q (1 = glass radius),
-// eye offset E against the aim pose in exit-pupil radii (glass axes), axial term k = (eye distance / aim-pose
-// distance - 1) / depth tolerance. The bundle of q lands k*q off the eye's ideal spot; s = how far it misses the
-// eye, plus dim*k (the whole image dims while the eye is too far or too near). Visible 1 - smoothstep(0, 1, s):
-// fading as soon as the eye leaves, gone one exit-pupil radius away. On top the far end of the tube in parallax
-// (centre ring*E) cuts a sharp crescent over the edge width on the side opposite the eye. Mirrored in
-// 3dss_reticle_*.ps (pip_pupil_visibility in pip_eyecup.h).
-inline float PupilVisibility(float qx, float qy, float ex, float ey, float k, float dim, float ring, float edge)
+// Exit-pupil model (r_3dss_pip_pupil_tunnel 2), after the GAMMA reference. The centre stays clear for small moves; the
+// image goes from the side the eye leaves to, as the weapon turns: glass point q (1 = glass radius), eye offset M
+// against the aim pose in exit-pupil radii (glass axes), axial term k = (eye distance / aim-pose distance - 1) / depth.
+//  - soft: the exit pupil -- the field circle (radius 1 / (1 + |k|), so a wrong eye distance gives a tunnel) moves
+//    half of M away from the eye, so the side of the eye fades over a gradient `soft` wide (glass radii),
+//  - sharp: the far tube end in parallax, a unit circle moved ring * M towards the eye -- a sharp crescent over the
+//    edge width on the side opposite the eye (both at once when the weapon leaves its axis),
+//  - lose: the eye out of the exit pupil altogether -- the whole image goes between lose / 2 and lose (a kick).
+// Mirrored in pip_pupil_visibility (pip_eyecup.h).
+inline float SmoothStep(float a, float b, float x)
 {
-    const float bx = k * qx - ex, by = k * qy - ey, dk = dim * k;
-    const float s = (std::min)(std::sqrt(bx * bx + by * by + dk * dk), 1.f);
-    const float soft = 1.f - s * s * (3.f - 2.f * s);
-    const float rx = qx - ring * ex, ry = qy - ring * ey;
-    const float t = (std::min)((std::max)((std::sqrt(rx * rx + ry * ry) - 1.f) / (std::max)(edge, 1e-3f), 0.f), 1.f);
-    return soft * (1.f - t * t * (3.f - 2.f * t));
+    const float t = (std::min)((std::max)((x - a) / (std::max)(b - a, 1e-6f), 0.f), 1.f);
+    return t * t * (3.f - 2.f * t);
+}
+inline float PupilVisibility(float qx, float qy, float mx, float my, float k, float lose, float ring, float edge, float soft)
+{
+    const float rho = 1.f / (1.f + std::fabs(k));
+    const float sx = qx + 0.5f * mx, sy = qy + 0.5f * my;
+    const float vsoft = 1.f - SmoothStep(rho, rho + (std::max)(soft, 0.01f), std::sqrt(sx * sx + sy * sy));
+    const float rx = qx - ring * mx, ry = qy - ring * my;
+    const float vsharp = 1.f - SmoothStep(1.f, 1.f + (std::max)(edge, 1e-3f), std::sqrt(rx * rx + ry * ry));
+    const float l = (std::max)(lose, 0.05f);
+    const float vall = 1.f - SmoothStep(0.5f * l, l, std::sqrt(mx * mx + my * my));
+    return vsoft * vsharp * vall;
 }
 
 // Dark share of the glass with PupilVisibility (n x n grid inside the unit disk).
-inline float PupilCoverage(float ex, float ey, float k, float dim, float ring, float edge, int n)
+inline float PupilCoverage(float mx, float my, float k, float lose, float ring, float edge, float soft, int n)
 {
     double acc = 0.0;
     int cnt = 0;
@@ -455,7 +463,7 @@ inline float PupilCoverage(float ex, float ey, float k, float dim, float ring, f
             const float qx = -1.f + (2.f * float(i) + 1.f) / float(n), qy = -1.f + (2.f * float(j) + 1.f) / float(n);
             if (qx * qx + qy * qy > 1.f)
                 continue;
-            acc += 1.0 - double(PupilVisibility(qx, qy, ex, ey, k, dim, ring, edge));
+            acc += 1.0 - double(PupilVisibility(qx, qy, mx, my, k, lose, ring, edge, soft));
             ++cnt;
         }
     return cnt ? float(acc / cnt) : 0.f;

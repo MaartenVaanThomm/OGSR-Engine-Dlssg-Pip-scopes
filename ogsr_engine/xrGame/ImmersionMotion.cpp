@@ -38,6 +38,8 @@ float g_immersion_ads_stiffness{1.0f};
 float g_immersion_aim_settle{1.f};
 float g_immersion_aim_settle_time{1.f};
 float g_immersion_aim_mount{1.f};
+float g_immersion_aim_pivot{0.2f};
+int g_pip_kick_axes{1};
 float g_immersion_aim_mount_time{1.f};
 int g_pip_aim_path_log{0};
 Fvector g_immersion_kick_shoulder{0.f, -0.10f, -0.10f};
@@ -76,6 +78,13 @@ inline float SoftClamp(Channel channel, float value, float limit, bool record = 
 // before it settles (~0.4 s), like the eyepiece of a rifle that has just fired.
 constexpr float kKickOmega = 34.f;
 constexpr float kKickZeta = 0.32f;
+// [Dec 2026] g_pip_kick_axes 1: each kick axis springs back at its own rate (z, y, x, pitch, yaw, roll), so the weapon
+// comes back along a curving path and the lens shadow comes and goes from different sides; peaks stay the same.
+// Pitch keeps the base spring, the sideways axes are slower and less damped. 0 = one spring for all (before).
+constexpr float kKickAxisOmega[6] = {36.f, 30.f, 22.f, 34.f, 21.f, 26.f};
+constexpr float kKickAxisZeta[6] = {0.40f, 0.32f, 0.28f, 0.32f, 0.27f, 0.30f};
+inline float KickOmega(int axis) { return g_pip_kick_axes ? kKickAxisOmega[axis] : kKickOmega; }
+inline float KickZeta(int axis) { return g_pip_kick_axes ? kKickAxisZeta[axis] : kKickZeta; }
 
 inline float EmaAlpha(float dt, float tau)
 {
@@ -863,6 +872,13 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
                     S.hinge_bore_ok = true;
                 }
             }
+            // g_immersion_aim_pivot: the turn pivot slides from the trigger hand (0) along the bore towards the muzzle
+            // (1); the default 0.2 is about the magazine, so the barrel leads and the eyepiece and stock swing behind it
+            if (S.hinge_hand_ok && S.hinge_bore_ok)
+            {
+                const float pf = ReadImmersionFloat(g_immersion_aim_pivot, 0.2f, 0.f, 1.f);
+                ads_sep_piv.lerp(S.hinge_hand, S.hinge_bore, pf);
+            }
         }
     }
 
@@ -936,12 +952,12 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     if (S.kick_frame != Device.dwFrame)
     {
         S.kick_frame = Device.dwFrame;
-        S.kick_z.Step(0.f, kKickOmega, kKickZeta, cdt);
-        S.kick_y.Step(0.f, kKickOmega, kKickZeta, cdt);
-        S.kick_x.Step(0.f, kKickOmega, kKickZeta, cdt);
-        S.kick_pitch.Step(0.f, kKickOmega, kKickZeta, cdt);
-        S.kick_yaw.Step(0.f, kKickOmega, kKickZeta, cdt);
-        S.kick_roll.Step(0.f, kKickOmega, kKickZeta, cdt);
+        S.kick_z.Step(0.f, KickOmega(0), KickZeta(0), cdt);
+        S.kick_y.Step(0.f, KickOmega(1), KickZeta(1), cdt);
+        S.kick_x.Step(0.f, KickOmega(2), KickZeta(2), cdt);
+        S.kick_pitch.Step(0.f, KickOmega(3), KickZeta(3), cdt);
+        S.kick_yaw.Step(0.f, KickOmega(4), KickZeta(4), cdt);
+        S.kick_roll.Step(0.f, KickOmega(5), KickZeta(5), cdt);
     }
     if (_abs(S.kick_z.x) + _abs(S.kick_y.x) + _abs(S.kick_x.x) + _abs(S.kick_pitch.x) + _abs(S.kick_yaw.x) + _abs(S.kick_roll.x) > 1e-6f)
     {
@@ -983,12 +999,12 @@ void CImmersionMotion::OnShotKick(const CHudItem* item, float amp)
         rnd[i] = pipdlssg::HashUnit(S.shot_count, 0x100u + u32(slot) * 16u + i);
     const float level = pipdlssg::MotionLevel(m_move_mem.x, m_move_mem.z, m_turn_mem_yaw, m_turn_mem_pitch);
     const pipdlssg::ShotKick k = pipdlssg::ShotKickPeaks(amp, level, m_prev_crouch, rnd);
-    S.kick_pitch.Impulse(pipdlssg::SpringImpulseForPeak(k.pitch, kKickOmega, kKickZeta));
-    S.kick_yaw.Impulse(pipdlssg::SpringImpulseForPeak(k.yaw, kKickOmega, kKickZeta));
-    S.kick_roll.Impulse(pipdlssg::SpringImpulseForPeak(k.roll, kKickOmega, kKickZeta));
-    S.kick_z.Impulse(pipdlssg::SpringImpulseForPeak(k.z, kKickOmega, kKickZeta));
-    S.kick_y.Impulse(pipdlssg::SpringImpulseForPeak(k.y, kKickOmega, kKickZeta));
-    S.kick_x.Impulse(pipdlssg::SpringImpulseForPeak(k.x, kKickOmega, kKickZeta));
+    S.kick_pitch.Impulse(pipdlssg::SpringImpulseForPeak(k.pitch, KickOmega(3), KickZeta(3)));
+    S.kick_yaw.Impulse(pipdlssg::SpringImpulseForPeak(k.yaw, KickOmega(4), KickZeta(4)));
+    S.kick_roll.Impulse(pipdlssg::SpringImpulseForPeak(k.roll, KickOmega(5), KickZeta(5)));
+    S.kick_z.Impulse(pipdlssg::SpringImpulseForPeak(k.z, KickOmega(0), KickZeta(0)));
+    S.kick_y.Impulse(pipdlssg::SpringImpulseForPeak(k.y, KickOmega(1), KickZeta(1)));
+    S.kick_x.Impulse(pipdlssg::SpringImpulseForPeak(k.x, KickOmega(2), KickZeta(2)));
 }
 
 void CImmersionMotion::ClearWeapon(const CHudItem* item)

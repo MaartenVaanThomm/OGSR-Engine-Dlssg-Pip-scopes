@@ -35,6 +35,10 @@ extern float g_immersion_aim_settle_time;
 // Aim-in mount (any sight): the weapon goes forward on the arms while the stock is brought to the shoulder, then
 // back to the eye in one smooth move (pipdlssg::AimMountProfile). Scale of the push (0 = off) and of its time (1 = 0.5 s still)
 extern float g_immersion_aim_mount;
+// Turn pivot while aiming, from the trigger hand (0) along the bore to the muzzle (1); 0.2 = about the magazine
+extern float g_immersion_aim_pivot;
+// 1 = each shot-kick axis springs back at its own rate (organic, curving return); 0 = one spring for all
+extern int g_pip_kick_axes;
 extern float g_immersion_aim_mount_time;
 // 1 = one log line per frame for 1.2 s from the aim click: the path of the weapon to the eye (HudItem.cpp)
 extern int g_pip_aim_path_log;

@@ -1059,8 +1059,10 @@ float4 main(vf I) : SV_Target
             }
 
             // [v13] defocus while the eye is out of place (pip_eyecup_f.y glass radii, 0 in place): the image comes sharp
-            // as the eye comes to its place
-            if (pupil3d && pip_eyecup_f.y > 0.002)
+            // as the eye comes to its place. Only the flat centre of the glass, faded out before the thick-glass rim, so
+            // the rim keeps its refraction (no switching between the two while aiming); weight eased in, no popping.
+            float dw = pupil3d ? saturate(pip_eyecup_f.y / 0.02) * (1.0 - smoothstep(PIP_GLASS_START - 0.1, PIP_GLASS_START, r_norm)) : 0.0;
+            if (dw > 0.001)
             {
                 float2 dfu = lg_pixels(float2(pip_eyecup_f.y * 0.5, 0.0), lg_a, lg_b, lg_det) * screen_res.zw * uv_scale;
                 float2 dfv = lg_pixels(float2(0.0, pip_eyecup_f.y * 0.5), lg_a, lg_b, lg_det) * screen_res.zw * uv_scale;
@@ -1070,7 +1072,7 @@ float4 main(vf I) : SV_Target
                     float dang = di * 0.7853982;
                     dacc += s_prev_frame.SampleLevel(smp_base, scope_tc + cos(dang) * dfu + sin(dang) * dfv, 0).rgb;
                 }
-                back = dacc / 9.0;
+                back = lerp(back, dacc / 9.0, dw);
             }
 
             // Energy-conserving inner tube wall reflection (zero o-ring on bright uniform sky, vivid arcs on dark rims/night)

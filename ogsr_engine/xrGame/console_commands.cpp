@@ -1851,6 +1851,8 @@ void CCC_RegisterCommands()
     CMD4(CCC_Float, "g_immersion_aim_settle", &g_immersion_aim_settle, 0.f, 3.f);
     CMD4(CCC_Float, "g_immersion_aim_settle_time", &g_immersion_aim_settle_time, 0.3f, 3.f);
     CMD4(CCC_Float, "g_immersion_aim_mount", &g_immersion_aim_mount, 0.f, 3.f);
+    CMD4(CCC_Float, "g_immersion_aim_pivot", &g_immersion_aim_pivot, 0.f, 1.f);
+    CMD4(CCC_Integer, "g_pip_kick_axes", &g_pip_kick_axes, 0, 1);
     CMD4(CCC_Float, "g_immersion_aim_mount_time", &g_immersion_aim_mount_time, 0.3f, 3.f);
     CMD4(CCC_Vector3, "g_immersion_kick_shoulder", &g_immersion_kick_shoulder, Fvector().set(-0.5f, -0.5f, -0.5f), Fvector().set(0.5f, 0.5f, 0.5f));
     CMD1(CCC_ImmersionHingeInfo, "g_immersion_hinge_info");

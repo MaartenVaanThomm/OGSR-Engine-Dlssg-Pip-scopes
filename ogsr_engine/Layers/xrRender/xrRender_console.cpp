@@ -118,7 +118,8 @@ int ps_r_3dss_pip_pupil_tunnel{2}; // [PiP okular v13] 2 = zrenica wyjsciowa (ob
 float ps_r_3dss_pip_pupil_exit{0.10f}; // [PiP okular v13] promien zrenicy wyjsciowej [promienie szkla]: przy takim zejsciu oka z osi obraz znika
 float ps_r_3dss_pip_pupil_depth{0.25f}; // [PiP okular v13] tolerancja odleglosci oka (ulamek): przy takiej zmianie brzeg szkla gasnie
 float ps_r_3dss_pip_pupil_ring{0.3f}; // [PiP okular v13] paralaksa konca tuby: ostry polksiezyc po stronie przeciwnej do oka (0 = brak)
-float ps_r_3dss_pip_pupil_dim{0.4f}; // [PiP okular v13] wylanianie: jak bardzo zla odleglosc oka przygasza caly obraz
+float ps_r_3dss_pip_pupil_lose{1.2f}; // [PiP okular v13] zejscie oka [promienie zrenicy], przy ktorym znika caly obraz (kopniecie); male ruchy tylko boki
+float ps_r_3dss_pip_pupil_soft{0.5f}; // [PiP okular v13] szerokosc miekkiego gradientu po stronie oka [promienie szkla]
 float ps_r_3dss_pip_pupil_blur{0.06f}; // [PiP okular v13] rozostrzenie obrazu przy zlym ustawieniu oka [promienie szkla]
 float ps_r_3dss_pip_pupil_close_near{0.12f}; // [PiP okular v12] oko blizej niz w pozie celowania o ten ulamek odleglosci -> tunel zamkniety
 float ps_r_3dss_pip_pupil_close_far{1.0f}; // [PiP okular v12] oko dalej niz w pozie celowania o ten ulamek odleglosci -> tunel zamkniety
@@ -1037,7 +1038,8 @@ void xrRender_initconsole()
     CMD4(CCC_Float, "r_3dss_pip_pupil_exit", &ps_r_3dss_pip_pupil_exit, 0.02f, 1.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_depth", &ps_r_3dss_pip_pupil_depth, 0.02f, 2.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_ring", &ps_r_3dss_pip_pupil_ring, 0.f, 2.f);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_dim", &ps_r_3dss_pip_pupil_dim, 0.f, 2.f);
+    CMD4(CCC_Float, "r_3dss_pip_pupil_lose", &ps_r_3dss_pip_pupil_lose, 0.2f, 5.f);
+    CMD4(CCC_Float, "r_3dss_pip_pupil_soft", &ps_r_3dss_pip_pupil_soft, 0.05f, 2.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_blur", &ps_r_3dss_pip_pupil_blur, 0.f, 0.3f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_close_near", &ps_r_3dss_pip_pupil_close_near, 0.02f, 1.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_close_far", &ps_r_3dss_pip_pupil_close_far, 0.05f, 3.f);

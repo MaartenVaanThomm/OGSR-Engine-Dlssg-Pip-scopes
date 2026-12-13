@@ -236,29 +236,29 @@ TEST(AimMount, OneSmoothMoveBackToTheEye)
     CHECK(AimMountDecay(0.98f) < 0.001f);       // no bump when the stock beds
 }
 
-TEST(PupilModel, ExitPupilFadeAndEmergence)
+TEST(PupilModel, SidesGoFirstCentreStays)
 {
-    const float dim = 0.4f, ring = 0.3f, edge = 0.08f;
+    const float lose = 1.2f, ring = 0.3f, edge = 0.08f, soft = 0.5f;
+    auto V = [&](float qx, float qy, float mx, float my, float k) { return PupilVisibility(qx, qy, mx, my, k, lose, ring, edge, soft); };
     // eye in the aim pose: the whole glass clear
-    CHECK_NEAR(PupilCoverage(0.f, 0.f, 0.f, dim, ring, edge, 32), 0.f, 1e-6f);
-    // sideways: the whole image fades at once, gone at one exit-pupil radius
-    CHECK_NEAR(PupilVisibility(0.f, 0.f, 0.5f, 0.f, 0.f, dim, ring, edge), 0.5f, 1e-5f);
-    CHECK_NEAR(PupilCoverage(1.f, 0.f, 0.f, dim, ring, edge, 32), 1.f, 1e-6f);
-    // small offsets already show (no dead zone)
-    CHECK(PupilCoverage(0.2f, 0.f, 0.f, dim, ring, edge, 32) > 0.05f);
-    // eye too far: a soft tunnel, the centre dimmed too (the image emerges as the eye comes to its place)
-    const float centre = PupilVisibility(0.f, 0.f, 0.f, 0.f, 1.f, dim, ring, edge);
-    CHECK(centre < 0.8f && centre > 0.4f);
-    CHECK(PupilVisibility(0.5f, 0.f, 0.f, 0.f, 1.f, dim, ring, edge) < centre);
-    CHECK(PupilCoverage(0.f, 0.f, 0.5f, dim, ring, edge, 32) < PupilCoverage(0.f, 0.f, 1.f, dim, ring, edge, 32));
-    // offset and distance together: asymmetric -- clear on one side, faded on the other
-    const float a = PupilVisibility(0.5f, 0.f, 0.4f, 0.f, 0.8f, dim, ring, edge), b = PupilVisibility(-0.5f, 0.f, 0.4f, 0.f, 0.8f, dim, ring, edge);
-    CHECK(a > b + 0.3f);
-    // the far tube end cuts a sharp crescent on the side opposite the eye
-    CHECK(PupilVisibility(-0.97f, 0.f, 0.3f, 0.f, 0.f, 0.f, 1.f, 0.03f) < 0.05f);
-    CHECK(PupilVisibility(0.97f, 0.f, 0.3f, 0.f, 0.f, 0.f, 1.f, 0.03f) > 0.7f);
-    // with ring 0 no crescent
-    CHECK(PupilVisibility(-0.97f, 0.f, 0.3f, 0.f, 0.f, 0.f, 0.f, 0.03f) > 0.7f);
+    CHECK_NEAR(PupilCoverage(0.f, 0.f, 0.f, lose, ring, edge, soft, 32), 0.f, 1e-6f);
+    // a small sideways correction: centre clear, soft gradient on the eye's side, sharp crescent on the other, top clear
+    CHECK_NEAR(V(0.f, 0.f, 0.6f, 0.f, 0.f), 1.f, 0.01f);
+    CHECK(V(0.95f, 0.f, 0.6f, 0.f, 0.f) < 0.8f && V(0.95f, 0.f, 0.6f, 0.f, 0.f) > 0.2f); // gradient, not black
+    CHECK(V(-0.97f, 0.f, 0.6f, 0.f, 0.f) < 0.05f);                                      // crescent
+    CHECK(V(-0.7f, 0.f, 0.6f, 0.f, 0.f) > 0.95f);                                       // sharp: clear just inside it
+    CHECK(V(0.f, 0.95f, 0.6f, 0.f, 0.f) > 0.8f);
+    // a vertical correction: top and bottom, the sides clear
+    CHECK(V(0.f, 0.95f, 0.f, 0.6f, 0.f) < 0.8f && V(0.f, -0.97f, 0.f, 0.6f, 0.f) < 0.05f);
+    CHECK(V(0.95f, 0.f, 0.f, 0.6f, 0.f) > 0.8f);
+    // the eye out of the exit pupil (a kick): the whole glass dark
+    CHECK(PupilCoverage(1.5f, 0.f, 0.f, lose, ring, edge, soft, 32) > 0.99f);
+    // a wrong eye distance: a soft tunnel, the centre stays clear
+    CHECK_NEAR(V(0.f, 0.f, 0.f, 0.f, 1.f), 1.f, 1e-5f);
+    CHECK(V(0.9f, 0.f, 0.f, 0.f, 1.f) < 0.3f);
+    CHECK(PupilCoverage(0.f, 0.f, 0.5f, lose, ring, edge, soft, 32) < PupilCoverage(0.f, 0.f, 1.f, lose, ring, edge, soft, 32));
+    // ring 0: no crescent
+    CHECK(PupilVisibility(-0.97f, 0.f, 0.6f, 0.f, 0.f, lose, 0.f, edge, soft) > 0.9f);
 }
 
 TEST(ImmersionSprings, HipAndAimApart)
