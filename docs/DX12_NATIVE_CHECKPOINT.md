@@ -4,6 +4,12 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N3 milestone 2 · Visibility and LOD
+
+Release x64 `ad9dcf4b0` preserved sector changes, portal clipping, HOM traversal, scope bounds and progressive range choices. The ordered [visibility report](renderer/evidence/2026-12-13-n3-visibility.json) covers all 2,519 views. Eleven instrumented frames had zero translated backend draws inside main and scope views, with 504 frame-level calls retained. See [CPU scheduling and ownership](renderer/NATIVE_ARCHITECTURE.md#n3-world-scheduling-and-ownership) and [verification](renderer/N3_LIVE_CAMERA.md#visibility-results).
+
+The earlier `846638153` pair failed the shutdown marker sequence. Copilot MAI Code 2 at Low corrected the message order in `ad9dcf4b0`. The real log remains a negative control. The new build matched 3,545 staged files. All 208 CPU tests and 566 offline tests passed. Progressive ranges have selection evidence only. Next, reconcile ordered draws and pixels through the turn and doorway.
+
 ## 13 December 2026 · N3 milestone 1 · Live actor camera
 
 Release x64 `eae6f434c` passed the [live camera comparison](renderer/N3_LIVE_CAMERA.md#live-camera-results). The route bytes, 2,151 gameplay view records, eleven sampled frames and N2 anchors agreed. The real-time scripted smoke also produced live frames with no fixed clock, sample flags or one-shot capture. All 201 CPU tests passed. See the [run evidence](renderer/evidence/2026-12-13-n3-camera.json) and [ownership map](renderer/NATIVE_ARCHITECTURE.md#n3-camera-implementation-and-checks).

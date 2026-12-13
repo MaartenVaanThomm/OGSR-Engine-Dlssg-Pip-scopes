@@ -1,0 +1,507 @@
+{
+  "phase": "N3",
+  "milestone": 2,
+  "runs": [
+    {
+      "tag": "route12",
+      "mode": "live",
+      "revision": "ad9dcf4b0",
+      "log_sha256": "1715d7ebe8d26ea5d2d84ced1ac6da54a09cf884bed671b38b0b2c290abec969",
+      "binary_sha256": "9d1f8224b3e2e923e07f2ab1f43f6d89e899f3f43dda737c083744cbd6d01d0e",
+      "session_unchanged": true,
+      "exit": 0,
+      "startup_and_shutdown": [
+        "R5NATIVE requested=renderer_r5_native",
+        "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=static present=direct vendor=10de device=2204 size=2560x1440",
+        "R5NATIVE services=load,resources,ui,imgui",
+        "R5NATIVE first_present=1",
+        "LEVELCAT ready shaders=549 visuals=16513 normal=11416 alternate=4871 windows=450887 materials=043d0e62b9ce34ea geometry=19649977541bcc79",
+        "LEVELCAT unload",
+        "R5AA taa=0 other=0",
+        "R5MEM uploads=3 verified=2297 tables=2297 epochs=1",
+        "R5PIPE draws=2297 verified=2297 psos=1 hits=1",
+        "LEVELPATH disabled=0 unwrap=28 compose=28 direct=2269 blank=0",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=2297 retired=2297"
+      ],
+      "views_by_kind": {
+        "main": 2269,
+        "pip": 250
+      },
+      "live_presents": 2269,
+      "resident_hooks": [
+        "nvspcap64.dll",
+        "RTSSHooks64.dll"
+      ],
+      "replay_sha256": "ce35bb79d0cd6ded20c2296e851a6e7087d9458b1e94c3067765e6e79e18c296",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "playing": {
+        "main": 1901,
+        "pip": 250,
+        "presents": 1901,
+        "unique_main_vp": 1751,
+        "max_abs_vp_error": 1.2913627870148048e-05,
+        "unique_main_digests": 1197,
+        "main_calls": 669743,
+        "pip_calls": 51210
+      },
+      "n2_checks_matched": 32
+    },
+    {
+      "tag": "route4",
+      "mode": "r4_control",
+      "revision": "ad9dcf4b0",
+      "log_sha256": "64ec85560c18ffdb922a83be59ce4a722dae915ff50d11c7d487e073961ee685",
+      "binary_sha256": "9d1f8224b3e2e923e07f2ab1f43f6d89e899f3f43dda737c083744cbd6d01d0e",
+      "session_unchanged": true,
+      "exit": 0,
+      "startup_and_shutdown": [
+        "R5START requested=renderer_r4",
+        "R5START active=renderer_r4 d3d11 vendor=10de device=2204 size=2560x1440 feature=b100",
+        "LEVELCAT ready shaders=549 visuals=16513 normal=11416 alternate=4871 windows=450887 materials=043d0e62b9ce34ea geometry=19649977541bcc79",
+        "LEVELCAT unload",
+        "R5AA taa=2269 other=0"
+      ],
+      "views_by_kind": {
+        "main": 2269,
+        "pip": 250
+      },
+      "live_presents": 0,
+      "resident_hooks": [
+        "nvspcap64.dll",
+        "RTSSHooks64.dll"
+      ],
+      "replay_sha256": "ce35bb79d0cd6ded20c2296e851a6e7087d9458b1e94c3067765e6e79e18c296",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "playing": {
+        "main": 1901,
+        "pip": 250,
+        "presents": 0,
+        "unique_main_vp": 1751,
+        "max_abs_vp_error": 1.2913627870148048e-05,
+        "unique_main_digests": 1197,
+        "main_calls": 669743,
+        "pip_calls": 51210
+      },
+      "n2_checks_matched": 32
+    }
+  ],
+  "control_observation": {
+    "matched_views": 2519,
+    "playing": {
+      "main_selected": 669743,
+      "main_progressive": 176665,
+      "main_static": 1681289,
+      "pip_selected": 51210,
+      "pip_progressive": 10977,
+      "pip_static": 91983
+    },
+    "playing_progressive_distinct": {
+      "main": 906,
+      "pip": 4
+    }
+  },
+  "pilot_trace_revision": "eae6f434c",
+  "traces": [
+    {
+      "tag": "route12",
+      "log_sha256": "1715d7ebe8d26ea5d2d84ced1ac6da54a09cf884bed671b38b0b2c290abec969",
+      "lens": {
+        "inactive": 2019,
+        "formula": 46,
+        "tight": 204
+      },
+      "lens_sha256": "7fa1bc25278181008b1b22fc3470b8ce1eb51cc83e3c86eb69482ef15d9bd679",
+      "camera_bit_matches": 1901,
+      "count": 2519,
+      "view_sha256": "e44d01854f5eb51d89088d3e078c28c34f5395e2905292050837d67a8442e8ef",
+      "lod_count": 2519,
+      "lod_sha256": "2a0e79f83642b20f428d2e1a8cbc0212e1b6273cc2b66eb1caaee3b1efc5e6ae",
+      "pass_draws": {
+        "main": 0,
+        "pip": 0,
+        "frame": 504
+      },
+      "pass_frames": [
+        {
+          "play": 80,
+          "main": 0,
+          "pip": 0,
+          "frame": 44
+        },
+        {
+          "play": 250,
+          "main": 0,
+          "pip": 0,
+          "frame": 44
+        },
+        {
+          "play": 251,
+          "main": 0,
+          "pip": 0,
+          "frame": 44
+        },
+        {
+          "play": 800,
+          "main": 0,
+          "pip": 0,
+          "frame": 43
+        },
+        {
+          "play": 1342,
+          "main": 0,
+          "pip": 0,
+          "frame": 47
+        },
+        {
+          "play": 1375,
+          "main": 0,
+          "pip": 0,
+          "frame": 47
+        },
+        {
+          "play": 1408,
+          "main": 0,
+          "pip": 0,
+          "frame": 47
+        },
+        {
+          "play": 1768,
+          "main": 0,
+          "pip": 0,
+          "frame": 47
+        },
+        {
+          "play": 1769,
+          "main": 0,
+          "pip": 0,
+          "frame": 47
+        },
+        {
+          "play": 1775,
+          "main": 0,
+          "pip": 0,
+          "frame": 47
+        },
+        {
+          "play": 1900,
+          "main": 0,
+          "pip": 0,
+          "frame": 47
+        }
+      ],
+      "scope_names": [
+        "CRender_Render",
+        "dsgraph_render_static"
+      ]
+    },
+    {
+      "tag": "route4",
+      "log_sha256": "64ec85560c18ffdb922a83be59ce4a722dae915ff50d11c7d487e073961ee685",
+      "lens": {
+        "inactive": 2019,
+        "formula": 46,
+        "tight": 204
+      },
+      "lens_sha256": "7fa1bc25278181008b1b22fc3470b8ce1eb51cc83e3c86eb69482ef15d9bd679",
+      "camera_bit_matches": 1901,
+      "count": 2519,
+      "view_sha256": "e44d01854f5eb51d89088d3e078c28c34f5395e2905292050837d67a8442e8ef",
+      "lod_count": 2519,
+      "lod_sha256": "2a0e79f83642b20f428d2e1a8cbc0212e1b6273cc2b66eb1caaee3b1efc5e6ae",
+      "pass_draws": {
+        "main": 51149,
+        "pip": 8218,
+        "frame": 504
+      },
+      "pass_frames": [
+        {
+          "play": 80,
+          "main": 5905,
+          "pip": 0,
+          "frame": 44
+        },
+        {
+          "play": 250,
+          "main": 5904,
+          "pip": 4109,
+          "frame": 44
+        },
+        {
+          "play": 251,
+          "main": 5911,
+          "pip": 4109,
+          "frame": 44
+        },
+        {
+          "play": 800,
+          "main": 5605,
+          "pip": 0,
+          "frame": 43
+        },
+        {
+          "play": 1342,
+          "main": 5491,
+          "pip": 0,
+          "frame": 47
+        },
+        {
+          "play": 1375,
+          "main": 5367,
+          "pip": 0,
+          "frame": 47
+        },
+        {
+          "play": 1408,
+          "main": 3890,
+          "pip": 0,
+          "frame": 47
+        },
+        {
+          "play": 1768,
+          "main": 3596,
+          "pip": 0,
+          "frame": 47
+        },
+        {
+          "play": 1769,
+          "main": 3175,
+          "pip": 0,
+          "frame": 47
+        },
+        {
+          "play": 1775,
+          "main": 3175,
+          "pip": 0,
+          "frame": 47
+        },
+        {
+          "play": 1900,
+          "main": 3130,
+          "pip": 0,
+          "frame": 47
+        }
+      ],
+      "scope_names": [
+        "CAS",
+        "CLOUDS_RENDER",
+        "CRender_Render",
+        "DEFER_COMBINE",
+        "DEFER_LIGHT",
+        "DEFER_PART0_SPLIT",
+        "DEFER_PART1_SPLIT",
+        "DEFER_RAIN",
+        "DEFER_SELF_ILLUM",
+        "DEFER_SUN",
+        "DEFER_TEST_LIGHT_VIS",
+        "DEFER_WALLMARKS",
+        "DetailManager_Render",
+        "Main_Bullets_Before_PiP",
+        "PHASE_BLUR",
+        "POINT_LIGHTS_ACCUM",
+        "Perform_lighting",
+        "PiP_Bullets",
+        "RenderFlares",
+        "SE_SUN_FAR",
+        "SE_SUN_MIDDLE",
+        "SE_SUN_NEAR",
+        "SE_SUN_NEAR_sub_phase",
+        "SHADOWED_LIGHTS",
+        "SKY_RENDER",
+        "SPOT_LIGHTS_ACCUM_VOLUMETRIC",
+        "TAA",
+        "accum_direct_blend",
+        "combine_1",
+        "combine_2",
+        "combine_distort",
+        "combine_tonemap",
+        "copy_zbuffer",
+        "copy_zbuffer_scope",
+        "copy_zbuffer_scope_depth",
+        "dsgraph_render_distort",
+        "dsgraph_render_dynamic",
+        "dsgraph_render_emissive",
+        "dsgraph_render_graph",
+        "dsgraph_render_hud",
+        "dsgraph_render_hud_scope_depth",
+        "dsgraph_render_lods",
+        "dsgraph_render_scope_sorted",
+        "dsgraph_render_sorted",
+        "dsgraph_render_static",
+        "dsgraph_render_wmarks",
+        "phase_3DSSReticle",
+        "phase_SS_SS_OGSE",
+        "phase_bloom",
+        "phase_pp",
+        "phase_scene_prepare",
+        "phase_ss_ss",
+        "phase_ssfx_bloom",
+        "render_distort_objects",
+        "render_forward",
+        "render_sun_cascade_0",
+        "render_sun_cascade_1",
+        "render_sun_cascade_2",
+        "render_sun_flush"
+      ]
+    },
+    {
+      "tag": "trace4",
+      "log_sha256": "87a3d16fdb814a99af559f61e5aa54753787dc290d60da5a15435bf056e4e7fd",
+      "lens": {
+        "inactive": 2019,
+        "formula": 46,
+        "tight": 204
+      },
+      "lens_sha256": "7fa1bc25278181008b1b22fc3470b8ce1eb51cc83e3c86eb69482ef15d9bd679",
+      "camera_bit_matches": 1901,
+      "count": 2519,
+      "view_sha256": "e44d01854f5eb51d89088d3e078c28c34f5395e2905292050837d67a8442e8ef",
+      "lod_count": 0,
+      "lod_sha256": null,
+      "pass_draws": {
+        "main": 51149,
+        "pip": 8218,
+        "frame": 504
+      },
+      "pass_frames": [
+        {
+          "play": 80,
+          "main": 5905,
+          "pip": 0,
+          "frame": 44
+        },
+        {
+          "play": 250,
+          "main": 5904,
+          "pip": 4109,
+          "frame": 44
+        },
+        {
+          "play": 251,
+          "main": 5911,
+          "pip": 4109,
+          "frame": 44
+        },
+        {
+          "play": 800,
+          "main": 5605,
+          "pip": 0,
+          "frame": 43
+        },
+        {
+          "play": 1342,
+          "main": 5491,
+          "pip": 0,
+          "frame": 47
+        },
+        {
+          "play": 1375,
+          "main": 5367,
+          "pip": 0,
+          "frame": 47
+        },
+        {
+          "play": 1408,
+          "main": 3890,
+          "pip": 0,
+          "frame": 47
+        },
+        {
+          "play": 1768,
+          "main": 3596,
+          "pip": 0,
+          "frame": 47
+        },
+        {
+          "play": 1769,
+          "main": 3175,
+          "pip": 0,
+          "frame": 47
+        },
+        {
+          "play": 1775,
+          "main": 3175,
+          "pip": 0,
+          "frame": 47
+        },
+        {
+          "play": 1900,
+          "main": 3130,
+          "pip": 0,
+          "frame": 47
+        }
+      ],
+      "scope_names": [
+        "CAS",
+        "CLOUDS_RENDER",
+        "CRender_Render",
+        "DEFER_COMBINE",
+        "DEFER_LIGHT",
+        "DEFER_PART0_SPLIT",
+        "DEFER_PART1_SPLIT",
+        "DEFER_RAIN",
+        "DEFER_SELF_ILLUM",
+        "DEFER_SUN",
+        "DEFER_TEST_LIGHT_VIS",
+        "DEFER_WALLMARKS",
+        "DetailManager_Render",
+        "Main_Bullets_Before_PiP",
+        "PHASE_BLUR",
+        "POINT_LIGHTS_ACCUM",
+        "Perform_lighting",
+        "PiP_Bullets",
+        "RenderFlares",
+        "SE_SUN_FAR",
+        "SE_SUN_MIDDLE",
+        "SE_SUN_NEAR",
+        "SE_SUN_NEAR_sub_phase",
+        "SHADOWED_LIGHTS",
+        "SKY_RENDER",
+        "SPOT_LIGHTS_ACCUM_VOLUMETRIC",
+        "TAA",
+        "accum_direct_blend",
+        "combine_1",
+        "combine_2",
+        "combine_distort",
+        "combine_tonemap",
+        "copy_zbuffer",
+        "copy_zbuffer_scope",
+        "copy_zbuffer_scope_depth",
+        "dsgraph_render_distort",
+        "dsgraph_render_dynamic",
+        "dsgraph_render_emissive",
+        "dsgraph_render_graph",
+        "dsgraph_render_hud",
+        "dsgraph_render_hud_scope_depth",
+        "dsgraph_render_lods",
+        "dsgraph_render_scope_sorted",
+        "dsgraph_render_sorted",
+        "dsgraph_render_static",
+        "dsgraph_render_wmarks",
+        "phase_3DSSReticle",
+        "phase_SS_SS_OGSE",
+        "phase_bloom",
+        "phase_pp",
+        "phase_scene_prepare",
+        "phase_ss_ss",
+        "phase_ssfx_bloom",
+        "render_distort_objects",
+        "render_forward",
+        "render_sun_cascade_0",
+        "render_sun_cascade_1",
+        "render_sun_cascade_2",
+        "render_sun_flush"
+      ]
+    }
+  ],
+  "stream_hash_rule": "Each matching message after the thread prefix including the marker, LF after each line, SHA-256. Includes edge frames.",
+  "rejected_run": {
+    "tag": "walk12",
+    "revision": "846638153",
+    "log_sha256": "5c3e0ea3985f3555055e04e3fe741819cc0ae22e929072fad87fa05964804f0f",
+    "binary_sha256": "232e5615ad75853d90aaf599f5a8f9fed4360eb5021775a14bdd024ae069164b",
+    "startup_errors": [
+      "LEVELPATH marker on line 11113 must come after R5PIPE (line 11115)"
+    ]
+  }
+}

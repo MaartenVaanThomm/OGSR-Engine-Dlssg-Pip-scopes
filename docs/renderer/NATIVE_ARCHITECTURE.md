@@ -169,3 +169,30 @@ Grok 4.7 through Cursor at Medium wrote the portable selector in `c5d8cb163` and
 Copilot MAI Code 2 at Medium implemented the continuous D3D12 backend and swap-chain barriers in `2a8d73817` and `0748ee8bb`. GLM 5.3 Flash through Z.ai at High implemented an independent R4 observer in `eae6f434c`. It builds its own visual map, checks bound buffers, stride and indexed arguments and observes submitted counts. The R4 backend hook lacks the vertex-count argument, so that word comes from the catalog. Progressive ranges have their own digest. Trees and nonzero passes only enter the total. The observer reconciled 2,519 control views including pre-roll.
 
 Mistral Large 4 at Low added 13 portable C++ tests in `d604d1c77`. The full CPU suite passed 201 tests. Mistral Large 4 at Low and Medium developed the live evidence checks. GLM 5.3 Flash through Z.ai at High developed the projection check and the distinct startup contract in `81ff6df8d`. The [camera notes](N3_LIVE_CAMERA.md#offline-validation) describe failures caught during integration. GPT-6.3 Astra (Codex) coordinated the contracts, ran the builds, controlled hardware and independent comparisons and maintained the evidence and documentation.
+
+### N3 world scheduling and ownership
+
+The live switch has two jobs. The R4 adapter decides which CPU work to schedule. The D3D12 backend decides how each back buffer receives its image. Keep the two checks separate. Skipping the import alone still leaves the entire R4 world running in the pilot. Skipping every CPU task would discard visibility inputs used by the next frame.
+
+| Owner | Live behaviour | Reason |
+| --- | --- | --- |
+| `r4.cpp`, `r2_R_calculate.cpp` | Skip detail dispatch, sun update, light export, asynchronous environment, rain and sun work before submission. Keep sector updates, main particles and bones. | A bypassed consumer cannot provide the corresponding join. |
+| `render_main` | Reuse early static work where available, ensure it otherwise, then join. Dispatch dynamic calculation, wait for the particle and bone jobs and join dynamic work before extracting the list. | HOM, portal frusta and scene insertion must finish before reading or clearing their graph. CPU HUD insertion also registers lens bounds. |
+| `CRender::Render` | Extract the priority-zero static graph with the current view and sector. End the temporal input interval, restore the display target and normal viewport. | Later UI work expects display state. A scope view owns a temporary projection and a separate visibility calculation. |
+| `RenderPipScopePass` and `End` | Keep cleanup at the existing owners. | An early reset or a second cleanup can erase state for the next view. |
+
+GLM 5.3 Flash through Z.ai implemented the native live gate in `0d837ff34`. Copilot MAI Code 2 at Medium implemented the scheduling split in `0207505dd` and restored the display state in `2985e47ed`. Mistral Large 4 at Medium added the paired issue and LOD checks in `87ec5f3a4`. GLM 5.3 Flash through Z.ai at High implemented the route matrix correction in `e48720fbe`. The inputs, precision decision and original failing cases are in the [camera investigation](N3_LIVE_CAMERA.md#camera-precision-investigation).
+
+### Separating direct presentation from disabling import
+
+Copilot MAI Code 2 at Medium implemented `71fd6d516`. A live main view always copies the D3D12 diagnostic colour to the current swap-chain buffer. When there is no world view, ordinary live mode can still present R4 loading work. For a stronger control use `-r5_native -level_live -level_live_no_import`. The last switch only applies inside native live mode. It replaces the loading image with a black D3D12 clear. The test deliberately loses those screens. It does not remove the D3D11 device, translated asset creation or the CPU work that feeds visibility.
+
+The backend records actual path counts. A disabled path that reaches unwrap or composition fails. Confirm the direct count against successful live present receipts. In ordinary live mode require equal unwrap and composition counts, zero black clears and direct plus composition equal to the total retired. With import disabled require zero unwrap and composition counts and direct plus black clears equal to the total retired. Any missing gameplay view also fails the separate chronological camera and draw checks. GLM 5.3 Flash through Z.ai implemented the distinct R4 control and live shutdown checks in `5692e2784`. Keep the old R4, compatibility and hybrid startup checks strict.
+
+### Progressive window selection
+
+Grok 4.7 through Cursor at Medium implemented the traversal and window selection in `846638153`. Use the same normal-pass map order, stable reference tie-break and descending projected-area item sort in both paths. In the native immediate pass skip the world transform bind and clear the sorted batches before any shader, geometry or instance submission. The normal R4 control still draws them. Never read immediate collector state from deferred contexts.
+
+The portable `level_live.h` selector calculates the progressive window using projected area, the two engine thresholds, the LOD multiplier and the original float rounding. The native producer reads the normal catalog table and checks the mesh bases. The R4 observer sees the resulting first index and count at the draw site. An independent ordered digest of the six fields catches disagreement without adding type 2 to the type 0 renderer. This distinction matters for N4. Progressive trees, alternate shadow geometry and actual rendering of those LODs are separate work.
+
+GLM 5.3 Flash through Z.ai at High added seven permanent cases in `65fae176d`. Run `tests\run_tests.cmd LevelLive` for the twenty live tests or omit the filter for the full suite. The tests cover the projected-area thresholds, multiplier clamps, halfway rounding, a nonzero index base, an empty triangle range, invalid metadata and the six-word order digest. The reference hash includes the zero-count row. Dropping that row would change subsequent ordinals while leaving the image unchanged.
