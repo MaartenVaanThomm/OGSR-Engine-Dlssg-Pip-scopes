@@ -1,0 +1,239 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "revision": "8a78f6dca8cc711c59b4f41d91bbacdc730a48ac",
+  "launches": {
+    "outdoor-c": {
+      "exe": "world-b",
+      "exe_sha256": "8af98b7f86a838f4703ce08e964059ffd24a826b2a2b9d66881fe90d60ea6e39",
+      "dll_sha256": "f8e8b51b2612bf0fe3b31693815d5e7361f9198e01c2880c54d01793e1a6e4bc",
+      "args": "-nodlssg -renderer_r5_vk -vk_validation -vk_controls -vk_world -start server(test/single/alife/load) client(localhost)",
+      "log_sha256": "188de2e13bd54225a00e7ba4a7c48ae325be2ee9a4da5691df40940f462cb9a8",
+      "restored": true,
+      "exit": 0
+    },
+    "outdoor-d": {
+      "exe": "world-b",
+      "exe_sha256": "8af98b7f86a838f4703ce08e964059ffd24a826b2a2b9d66881fe90d60ea6e39",
+      "dll_sha256": "f8e8b51b2612bf0fe3b31693815d5e7361f9198e01c2880c54d01793e1a6e4bc",
+      "args": "-nodlssg -renderer_r5_vk -vk_validation -vk_controls -vk_world -load test",
+      "log_sha256": "78164a9cbfcd0010e9595797c2f97b342ae62155807824d17553820ac461c360",
+      "restored": true,
+      "exit": 0
+    },
+    "loading-a": {
+      "exe": "world-b",
+      "exe_sha256": "8af98b7f86a838f4703ce08e964059ffd24a826b2a2b9d66881fe90d60ea6e39",
+      "dll_sha256": "f8e8b51b2612bf0fe3b31693815d5e7361f9198e01c2880c54d01793e1a6e4bc",
+      "args": "-nodlssg -renderer_r5_vk -vk_validation -vk_controls -start server(test/single/alife/load) client(localhost)",
+      "log_sha256": "bfdc82dce9523b80ebabbbb097465ddf40aed46fa316d76baa2154c79d1dd940",
+      "restored": true,
+      "exit": 0
+    }
+  },
+  "world": {
+    "source": {
+      "visuals": 16513,
+      "draws": 4183,
+      "unsupported": 7233,
+      "default": 3632,
+      "terrain": 551,
+      "structural": 5097,
+      "vbs": 22,
+      "ibs": 10,
+      "bytes": 64034736,
+      "triangles": 720405,
+      "geometry": "19649977541bcc79",
+      "materials": "043d0e62b9ce34ea"
+    },
+    "runs": [
+      {
+        "tag": "outdoor-c",
+        "log_sha256": "188de2e13bd54225a00e7ba4a7c48ae325be2ee9a4da5691df40940f462cb9a8",
+        "lifecycle": {
+          "serial": 12,
+          "presented": 13,
+          "validation_errors": 0,
+          "validation_warnings": 0
+        },
+        "pixels": {
+          "other_base": 567845,
+          "roof_or_wall": 347397,
+          "terrain": 1695592
+        },
+        "capture": {
+          "label": "main",
+          "issued": {
+            "count": 4183,
+            "sha256": "6ab03976954a3c5769aea0f87fdf6d7a1fa8c60375ed4fe60b9833a2a9bbbf12"
+          },
+          "issued_rows": 4183,
+          "outputs": {
+            "id": {
+              "bytes": 14745600,
+              "sha256": "eb9e2e944a1a942e0eec5afd6eacd2e210f7e0fce5e3f50c07837ecd8360252d",
+              "foreground_pixels": 2610834,
+              "background_pixels": 1075566,
+              "visible_id_count": 220
+            },
+            "color": {
+              "bytes": 14745600,
+              "sha256": "834b7485aa539b5e5c205d4a15dcf00b37a2d964385eb7f25e88e04d896cefb5"
+            },
+            "depth": {
+              "bytes": 14745600,
+              "sha256": "37b824ad05dc35797d4706ef2875cea89c7ae45b9bc485fe6904fe9b2c6e2c13",
+              "min": 0.8601595759391785,
+              "max": 1.0
+            }
+          },
+          "foreground_pixels": 2610834,
+          "background_pixels": 1075566,
+          "visible_id_count": 220,
+          "depth_min": 0.8601595759391785,
+          "depth_max": 1.0,
+          "errors": []
+        }
+      },
+      {
+        "tag": "outdoor-d",
+        "log_sha256": "78164a9cbfcd0010e9595797c2f97b342ae62155807824d17553820ac461c360",
+        "lifecycle": {
+          "serial": 12,
+          "presented": 13,
+          "validation_errors": 0,
+          "validation_warnings": 0
+        },
+        "pixels": {
+          "other_base": 567845,
+          "roof_or_wall": 347397,
+          "terrain": 1695592
+        },
+        "capture": {
+          "label": "main",
+          "issued": {
+            "count": 4183,
+            "sha256": "6ab03976954a3c5769aea0f87fdf6d7a1fa8c60375ed4fe60b9833a2a9bbbf12"
+          },
+          "issued_rows": 4183,
+          "outputs": {
+            "id": {
+              "bytes": 14745600,
+              "sha256": "eb9e2e944a1a942e0eec5afd6eacd2e210f7e0fce5e3f50c07837ecd8360252d",
+              "foreground_pixels": 2610834,
+              "background_pixels": 1075566,
+              "visible_id_count": 220
+            },
+            "color": {
+              "bytes": 14745600,
+              "sha256": "834b7485aa539b5e5c205d4a15dcf00b37a2d964385eb7f25e88e04d896cefb5"
+            },
+            "depth": {
+              "bytes": 14745600,
+              "sha256": "37b824ad05dc35797d4706ef2875cea89c7ae45b9bc485fe6904fe9b2c6e2c13",
+              "min": 0.8601595759391785,
+              "max": 1.0
+            }
+          },
+          "foreground_pixels": 2610834,
+          "background_pixels": 1075566,
+          "visible_id_count": 220,
+          "depth_min": 0.8601595759391785,
+          "depth_max": 1.0,
+          "errors": []
+        }
+      }
+    ]
+  },
+  "repeat": {
+    "receipts_exact_match": true,
+    "images": {
+      "id": {
+        "exact_bytes": true,
+        "bytes": 14745600,
+        "total_pixels": 3686400,
+        "changed_pixels": 0
+      },
+      "color": {
+        "exact_bytes": true,
+        "bytes": 14745600,
+        "total_pixels": 3686400,
+        "changed_pixels": 0
+      },
+      "depth": {
+        "exact_bytes": true,
+        "bytes": 14745600,
+        "total_pixels": 3686400,
+        "changed_pixels": 0
+      }
+    },
+    "errors": []
+  },
+  "loading_only": {
+    "log_sha256": "bfdc82dce9523b80ebabbbb097465ddf40aed46fa316d76baa2154c79d1dd940",
+    "engine": {
+      "texturedBatches": 22,
+      "texturedTriangles": 44,
+      "fontBatches": 88,
+      "fontGlyphQuads": 6574,
+      "fontTriangles": 13148,
+      "scissoredBatches": 22,
+      "drawFailures": 0
+    },
+    "ui": {
+      "uiFrames": 13,
+      "uiPresented": 13,
+      "batches": 111,
+      "vertices": 39579,
+      "clipped": 0,
+      "descriptors": 36,
+      "textureUploads": 4,
+      "textureUploadBytes": 25137156,
+      "vertexUploadBytes": 791580,
+      "peakFrameUploadBytes": 14832480,
+      "slotUploadCapacity": 15689148,
+      "texturesCreated": 7,
+      "texturesDestroyed": 7,
+      "handlesReleased": 7,
+      "handlesAtShutdown": 0,
+      "liveTextureBytes": 0,
+      "peakTextureBytes": 26673152,
+      "slotsOutstandingHighWater": 2,
+      "fenceProtectedReuses": 11,
+      "staleRejected": 2,
+      "earlyReuseRejected": 1,
+      "controlTextureRetired": 1,
+      "captureWritten": 1
+    },
+    "game": {
+      "begun": 13,
+      "presented": 13,
+      "minimize": 0,
+      "notReady": 0,
+      "resizeExtent": 0,
+      "resizeRequested": 0,
+      "acquireOutOfDate": 0,
+      "presentOutOfDate": 0,
+      "swapchainsCreated": 1,
+      "swapchainsDestroyed": 1,
+      "validationErrors": 0,
+      "validationWarnings": 0
+    },
+    "capture": {
+      "frame": 9,
+      "slot": 0,
+      "width": 2560,
+      "height": 1440,
+      "rgb_fnv": "96c02a0d9fdea121",
+      "nonuniform": 3685451,
+      "sha256": "25a4e09940e5336966ee3ec2facae9fe92448c3991146ea53262d2b44111a19d"
+    },
+    "window": null,
+    "general_notices": 3
+  },
+  "rejected": {
+    "tag": "outdoor-b",
+    "log_sha256": "0b0200e095c439939ecc2f3367f1e45d5087979930c80f5d58b3b37a1ad1f97d",
+    "runtime": "f0128b9ff",
+    "reason": "World serial 12 followed by another UI present, 14 total"
+  }
+}

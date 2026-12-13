@@ -70,3 +70,5 @@ For each phase add a linked chapter with the ownership changes, invariants, evid
 **N2 accepted · 13 December 2026.** Gemini 4 Neon Medium accepted `7929e5004` with no required fixes. [Review and dispositions](N2.md#independent-phase-review) · [N3.1 entry point](../../VULKAN_NATIVE_CHECKPOINT.md#n2-phase-accepted). The engine stops at the renderer callback. Exact probe retirement at first slot reuse remains unmeasured.
 
 **N3.1 in progress · 13 December 2026.** [The fixed-camera path](N3.md) consumes the game level stream and the N1 owned buffers. [CPU reference](n3-cpu.json) established. Pending live drawing and teardown evidence.
+
+**N3.1 · 13 December 2026.** [Live outdoor geometry](n3-static.json). Engine `8a78f6dca`, module `f0128b9ff`. Two launches matched all 4,183 draws and every diagnostic pixel. Loading-only passed. The first rejected launch exposed a trailing UI frame. No live actor yet.

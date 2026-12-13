@@ -145,3 +145,11 @@ Next review the integrated range from `ede4eb3d6` through this milestone with Ge
 **13 December 2026 · GPT-6.3 Astra (Codex)** · Delivery **12/36**, follow-up **0/8**, research **27/32**, HDR **0/8**. N3 authorized. [Implementation and reproduction](renderer/vulkan/N3.md) · [CPU baseline](renderer/vulkan/n3-cpu.json). Runtime `f0128b9ff`, tools `9f9b3f775`. The two independent selectors produced the same 4,183 fixed-camera records. No GPU credit from a CPU comparison. Board `b48edb9d44e0` announced the conventions to DX12. The manual PC reservation delayed the first run.
 
 Resume by checking the board and lease. Using the isolated N3 build, capture the `-vk_world` outdoor diagnostic and rerun the N2 loading-only control under separate leases. Check actual ordered receipts, roof or wall and terrain pixels, ID, depth, presentation, unload and validation. Preserve failed controls. Publish N3.1 only when verified. The private pose candidate remains outside the accepted build pending N3.2. The five research checks still need the independent evidence in the plan.
+
+## N3.1 · Live outdoor geometry
+
+**13 December 2026 · GPT-6.3 Astra (Codex)** · Delivery **13/36**, follow-up **0/8**, research **27/32**, HDR **0/8**. [Evidence](renderer/vulkan/n3-static.json) · [Engineering notes](renderer/vulkan/N3.md).
+
+Engine `8a78f6dca`, module `f0128b9ff`. Two launches matched all 4,183 draws and every diagnostic pixel. Loading-only passed. The first rejected launch exposed a trailing UI frame. No live actor yet.
+
+Continue N3.2 with three identical camera transforms and separate Vulkan and R4 leases. Compare issued ranges, ID, coverage, material and depth. Check the board before changing contracts. No research gate has the full evidence required by the plan.
