@@ -204,7 +204,12 @@ public:
     IC CTimer_paused* GetTimerGlobal() { return &TimerGlobal; }
 #pragma warning(pop)
 
-    u32 TimerAsync() { return TimerGlobal.GetElapsed_ms(); }
+    // Opt-in fixed simulation clock (ImmersionReplay, launch flag -immersion_sim). All three stay
+    // at their defaults otherwise, and TimerAsync() is then the raw TimerGlobal reading as before.
+    bool bSimAsyncFixed{};   // TimerAsync() returns dwSimAsyncValue
+    u32 dwSimAsyncValue{};
+    u32 dwSimAsyncAdjust{};  // added to the raw reading (modulo 2^32) after the fixed clock ends
+    u32 TimerAsync() { return bSimAsyncFixed ? dwSimAsyncValue : TimerGlobal.GetElapsed_ms() + dwSimAsyncAdjust; }
     u32 TimerAsync_MMT() { return TimerMM.GetElapsed_ms() + Timer_MM_Delta; }
 
     // Creation & Destroying

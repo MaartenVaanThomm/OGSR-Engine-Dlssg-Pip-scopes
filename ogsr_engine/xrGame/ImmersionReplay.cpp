@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "ImmersionReplay.h"
 #include "../Include/immersion_replay_script.h"
+#include "../Include/immersion_sim_clock.h"
 #include "pip_bench.h"
 
 #include "Actor.h"
@@ -103,6 +104,11 @@ struct Replay
     u32 cameraFrame{u32(-1)};
     unsigned played{};   // non-flash frames started so far
     int playIndex{-1};   // index of the current frame among the non-flash frames, -1 for flash
+    bool sim{};          // -immersion_sim: fixed simulation clock, frame-count settle and flash
+    unsigned flashFrames{}; // sim only
+    unsigned settleFrames{}; // sim only
+    std::uint64_t readyTick{}; // sim only: clock tick when the level became playable
+    std::uint32_t firstSimMs{}; // sim only: clock value at the first presented frame
     bool benchReplay{};  // a leading "cmd pip_bench replay" asked for the PiP bench
     bool pendingFrame{};
     bool finishAfterFrame{};
@@ -114,6 +120,16 @@ bool leadingCommands = false;
 
 // Opt-in route capture (docs/DX12_NATIVE_PLAN.md N0 milestone 2). Not saved to the config; 0 = off.
 int g_route_capture = 0;
+
+// Opt-in fixed simulation clock (launch flag -immersion_sim). Process-wide, not per replay, so the
+// continuation after a replay ends stays monotonic for the rest of the process.
+bool g_sim_requested = false;
+immersion_sim::Clock g_clock;      // dwTimeGlobal / fTimeGlobal / TimerAsync timeline
+immersion_sim::Clock g_continual;  // dwTimeContinual timeline
+std::uint32_t g_rawGlobal{};       // latest raw (real) dwTimeGlobal / dwTimeContinual seen in OnFrame
+std::uint32_t g_rawContinual{};
+std::uint32_t g_lastGlobal{};      // values last written, to rebuild the deltas while continuing
+std::uint32_t g_lastContinual{};
 
 class CCC_RouteCapture final : public CCC_Integer
 {
@@ -151,10 +167,101 @@ void Release(CActor& actor, const HeldAction& action)
         actor.IR_OnKeyboardPress(kSPRINT_TOGGLE);
 }
 
+void WriteDeviceClock(const immersion_sim::Sample& global, const immersion_sim::Sample& continual, float fTimeDelta)
+{
+    Device.dwTimeGlobal = global.valueMs;
+    Device.dwTimeDelta = global.deltaMs;
+    Device.fTimeGlobal = global.valueSec;
+    Device.fTimeDelta = fTimeDelta;
+    Device.dwTimeContinual = continual.valueMs;
+    Device.dwTimeDeltaContinual = continual.deltaMs;
+    g_lastGlobal = global.valueMs;
+    g_lastContinual = continual.valueMs;
+}
+
+// Not fixed: after a finished fixed run the raw clock continues from where the fixed clock ended.
+// FrameMove already replaced the device clock with the raw reading this frame, so the deltas are
+// rebuilt from the values written last frame (FrameMove's own deltas would see the old offset).
+void ApplyContinued()
+{
+    g_rawGlobal = Device.dwTimeGlobal;
+    g_rawContinual = Device.dwTimeContinual;
+    if (g_clock.mode() != immersion_sim::Clock::Mode::Continued)
+        return;
+    const u32 global = g_clock.Adjust(g_rawGlobal);
+    const u32 continual = g_continual.Adjust(g_rawContinual);
+    Device.dwTimeDelta = global - g_lastGlobal;
+    Device.dwTimeDeltaContinual = continual - g_lastContinual;
+    Device.dwTimeGlobal = global;
+    Device.dwTimeContinual = continual;
+    Device.fTimeGlobal = static_cast<float>(static_cast<double>(global) / 1000.0);
+    Device.dwSimAsyncAdjust = g_clock.offsetMs();
+    g_lastGlobal = global;
+    g_lastContinual = continual;
+}
+
+void StartSimClock(const Replay& run)
+{
+    // Continuity: the fixed timeline starts at the value the engine shows now.
+    g_clock.Start(g_rawGlobal, run.script.fixedDt);
+    g_continual.Start(g_rawContinual, run.script.fixedDt);
+    g_lastGlobal = g_clock.Adjust(g_rawGlobal);
+    g_lastContinual = g_continual.Adjust(g_rawContinual);
+    Random.seed(immersion_sim::Seed); // this thread's generator only
+    Log("immersion_sim: clock start base_ms=" + std::to_string(g_lastGlobal) + " dt=" + std::to_string(run.script.fixedDt) +
+        " settle_frames=" + std::to_string(run.settleFrames) + " flash_frames=" + std::to_string(run.flashFrames) +
+        " seed=" + std::to_string(immersion_sim::Seed));
+}
+
+void StopSimClock(const char* reason)
+{
+    if (!g_clock.Fixed())
+        return;
+    const auto ticks = g_clock.ticks();
+    const u32 last = g_lastGlobal;
+    g_clock.Stop(g_rawGlobal);
+    g_continual.Stop(g_rawContinual);
+    Device.bSimAsyncFixed = false;
+    Device.dwSimAsyncAdjust = g_clock.offsetMs();
+    Log("immersion_sim: clock stop reason=" + std::string(reason) + " ticks=" + std::to_string(ticks) +
+        " last_ms=" + std::to_string(last) + " continue_offset_ms=" + std::to_string(static_cast<s32>(g_clock.offsetMs())));
+}
+
+// Called every FrameMove (after the engine clock was computed) while a -immersion_sim replay is armed.
+void DriveSimClock(const Replay& run, bool ready)
+{
+    g_rawGlobal = Device.dwTimeGlobal;
+    g_rawContinual = Device.dwTimeContinual;
+    const bool hold = Device.Paused() || !Device.b_is_Active;
+    if (!g_clock.Fixed())
+    {
+        // Real clock until the level is playable: loading time never enters the fixed timeline.
+        if (!ready || hold || Device.dwPrecacheFrame)
+        {
+            ApplyContinued();
+            return;
+        }
+        StartSimClock(run);
+    }
+    if (hold)
+    {
+        WriteDeviceClock(g_clock.Hold(), g_continual.Hold(), 0.f);
+        Device.bSimAsyncFixed = true;
+        Device.dwSimAsyncValue = g_lastGlobal;
+        return;
+    }
+    const auto global = g_clock.Tick();
+    const auto continual = g_continual.Tick();
+    WriteDeviceClock(global, continual, global.deltaSec);
+    Device.bSimAsyncFixed = true;
+    Device.dwSimAsyncValue = global.valueMs;
+}
+
 void Finish()
 {
     // The bench CSV is closed here (or earlier, on the last frame) before the replay reports done.
     PipBench_ReplayAbort("replay_finished");
+    StopSimClock("replay_finished");
     auto finished = std::move(replay);
     if (!finished || !finished->csv.is_open())
         return;
@@ -228,6 +335,18 @@ void Arm(fs::path scriptPath, fs::path outputPath = {})
         next->actionIds[i] = action->id;
     }
     next->benchReplay = HasLeadingPipBenchReplay(next->script);
+    if (g_sim_requested)
+    {
+        // Fail visibly: a replay that was asked to be simulated must not silently run on the real clock.
+        if (!(next->script.fixedDt > 0))
+        {
+            Error(Utf8(next->scriptPath) + ": -immersion_sim needs a positive fixed_dt in the script");
+            return;
+        }
+        next->sim = true;
+        next->flashFrames = immersion_sim::FlashFramesFor(next->script.fixedDt);
+        next->settleFrames = immersion_sim::SettleFrames(next->script.settleMs, next->script.fixedDt);
+    }
     replay = std::move(next);
 }
 
@@ -552,6 +671,11 @@ void ArmFromCommandLine()
 
     for (int i = 1; i < count; ++i)
     {
+        if (std::wstring_view{argv[i]} == L"-immersion_sim")
+            g_sim_requested = true;
+    }
+    for (int i = 1; i < count; ++i)
+    {
         if (std::wstring_view{argv[i]} != L"-immersion_replay")
             continue;
         if (i + 1 == count || !*argv[i + 1] || *argv[i + 1] == L'-')
@@ -561,6 +685,9 @@ void ArmFromCommandLine()
         break;
     }
     LocalFree(argv);
+    if (g_sim_requested)
+        Log(std::string{"immersion_sim: requested (fixed simulation clock for replays with fixed_dt)"} +
+            (replay ? "" : "; no replay armed from the command line"));
 }
 } // namespace
 
@@ -574,15 +701,26 @@ void RegisterCommands()
 
 void OnFrame()
 {
-    if (!replay || !Device.b_is_Active)
+    if (!replay)
+    {
+        ApplyContinued(); // no-op unless a finished -immersion_sim run left an offset
         return;
+    }
 
     auto& run = *replay;
-    PipBench_ReplayOnFrameStart();
-    const auto now = Clock::now();
     auto* actor = Actor();
     const bool ready = g_pGameLevel && g_pGameLevel->bReady && actor && actor->g_Alive() &&
         Level().CurrentEntity() == actor;
+    if (run.sim)
+        DriveSimClock(run, ready);
+    else
+        ApplyContinued();
+
+    if (!Device.b_is_Active)
+        return;
+
+    PipBench_ReplayOnFrameStart();
+    const auto now = Clock::now();
 
     if (!run.csv.is_open())
     {
@@ -597,6 +735,7 @@ void OnFrame()
             run.level = &Level();
             run.actor = actor;
             run.readySince = now;
+            run.readyTick = g_clock.ticks();
             struct LeadingGuard
             {
                 LeadingGuard() { leadingCommands = true; }
@@ -611,11 +750,13 @@ void OnFrame()
                     return;
             }
         }
-        if (now - run.readySince < std::chrono::milliseconds(run.script.settleMs))
+        if (run.sim ? g_clock.ticks() - run.readyTick < run.settleFrames
+                    : now - run.readySince < std::chrono::milliseconds(run.script.settleMs))
             return;
         if (!OpenCsv(run))
         {
             PipBench_ReplayAbort("replay_csv_failed");
+            StopSimClock("replay_csv_failed");
             replay.reset();
             return;
         }
@@ -629,6 +770,7 @@ void OnFrame()
                 run.csv.close();
                 std::error_code removeError;
                 fs::remove(run.outputPath, removeError);
+                StopSimClock("bench_failed");
                 replay.reset();
                 return;
             }
@@ -650,7 +792,9 @@ void OnFrame()
     run.frame = {};
     run.pendingFrame = true;
     run.playIndex = -1;
-    if (run.frames < FlashFrames || now - run.firstPresent < std::chrono::milliseconds(100))
+    // Simulated runs count flash frames, never wall time: max(3, ceil(100 ms / fixed_dt)).
+    if (run.sim ? run.frames < run.flashFrames
+                : (run.frames < FlashFrames || now - run.firstPresent < std::chrono::milliseconds(100)))
         run.frame.marker = "flash";
     else
     {
@@ -669,10 +813,13 @@ void OnLevelUnload(CLevel& level)
     else
     {
         PipBench_ReplayAbort("level_unload"); // armed but not started: drop the bench with the level
+        // The fixed clock keeps running (frozen while loading) so the load time never enters it.
         replay->level = nullptr;
         replay->actor = nullptr;
     }
 }
+
+bool SimClockActive() { return g_clock.Fixed(); }
 
 bool FlashFrame()
 {
@@ -694,7 +841,10 @@ void OnPresentedFrame()
 
     const auto now = Clock::now();
     if (run.frames == 0)
+    {
         run.firstPresent = now;
+        run.firstSimMs = Device.dwTimeGlobal;
+    }
     if (FlashFrame())
         Log("immersion_replay: flash frame=" + std::to_string(run.frames));
 
@@ -704,7 +854,8 @@ void OnPresentedFrame()
     const float zoom = weapon ? weapon->GetZRotatingFactor() : 0.f;
     const bool pip = ps_r_3dss_pip && Is3dssZoomed && g_3dss_pip_fov > 1.f;
     const float dt = run.script.fixedDt > 0 ? FixedDt() : (frame.cameraDt > 0 ? frame.cameraDt : frame.weaponDt);
-    run.csv << run.frames << ',' << std::chrono::duration<double, std::milli>(now - run.firstPresent).count() << ','
+    run.csv << run.frames << ',' << (run.sim ? static_cast<double>(Device.dwTimeGlobal - run.firstSimMs)
+                        : std::chrono::duration<double, std::milli>(now - run.firstPresent).count()) << ','
             << dt << ',' << zoom << ',' << frame.z << ',' << pip << ',' << frame.dx << ',' << frame.dy << ','
             << (camera ? camera->yaw : 0.f) << ',' << (camera ? camera->pitch : 0.f) << ',';
 
