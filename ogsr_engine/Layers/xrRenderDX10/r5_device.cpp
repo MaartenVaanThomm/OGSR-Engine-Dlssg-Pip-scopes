@@ -4,12 +4,9 @@
 // includes, only the Windows SDK. C++20. Link d3d12.lib, d3d11.lib,
 // dxgi.lib (pragma below). See r5_device.h for the ownership contract.
 //
-// Single-queue design: the D3D11on12 device, the native compose pass and
-// the present all run on ONE direct queue, so ReleaseWrappedResources ->
-// compose -> AcquireWrappedResources stay FIFO-ordered without extra
-// fences. The only GPU wait in present() is the per-index allocator-reuse
-// wait; everything else is fire-and-forget with a per-index fence value
-// recorded after each present.
+// One direct queue orders both APIs. For gameplay only, unwrap the
+// 11On12 texture, consume it, then return it with the submission fence.
+// Native yard frames never check out the compatibility texture.
 
 #include "r5_device.h"
 #include "r5_scene.h"
@@ -40,18 +37,15 @@ struct State
     ComPtr<ID3D12CommandQueue> directQueue;
     ComPtr<ID3D11Device> device11;
     ComPtr<ID3D11DeviceContext> immediateContext;
-    ComPtr<ID3D11On12Device> on12;
+    ComPtr<ID3D11On12Device2> on12;
     ComPtr<ID3D12Fence> fence;
     HANDLE fenceEvent = nullptr;
     unsigned long long fenceNext = 1; // next value to signal; 0 = "no work"
     unsigned long long indexFence[kMaxBuffers] = {}; // per swapchain index
     ComPtr<ID3D12CommandAllocator> allocator[kMaxBuffers];
     ComPtr<ID3D12GraphicsCommandList> list;
-    ComPtr<ID3D12Resource> input12;      // offscreen RGBA8 D3D12 texture
-    ComPtr<ID3D11Texture2D> wrapped;     // same texture, wrapped for D3D11
-    unsigned width = 0;
-    unsigned height = 0;
-    bool acquired = false; // wrapped resource currently acquired for D3D11
+    ComPtr<ID3D11Texture2D> surface11;
+    unsigned width = 0, height = 0;
     bool debug = false;
 };
 
@@ -173,7 +167,7 @@ HRESULT create(IDXGIAdapter* adapter, unsigned flags, ID3D11Device** device11,
     if (FAILED(hr))
         return hr;
 
-    ComPtr<ID3D11On12Device> on12;
+    ComPtr<ID3D11On12Device2> on12;
     hr = outDevice.As(&on12);
     if (FAILED(hr))
         return hr;
@@ -255,69 +249,23 @@ HRESULT surface(unsigned width, unsigned height, ID3D11Texture2D** outTexture)
         return E_UNEXPECTED; // create() first
     if (width == 0 || height == 0)
         return E_INVALIDARG;
-    if (g.wrapped && g.input12)
-    {
-        const auto desc = g.input12->GetDesc();
-        if (desc.Width != width || desc.Height != height) return E_INVALIDARG;
-        return g.wrapped.CopyTo(outTexture);
+    if (g.surface11) {
+        if (g.width != width || g.height != height) return E_INVALIDARG;
+        return g.surface11.CopyTo(outTexture);
     }
-
-    D3D12_HEAP_PROPERTIES heap = {};
-    heap.Type = D3D12_HEAP_TYPE_DEFAULT;
-
-    D3D12_RESOURCE_DESC desc = {};
-    desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    // Create with a real D3D11 descriptor. Wrapping a D3D12-allocated
+    // target triggered debug message 916 on each initialization/reset.
+    D3D11_TEXTURE2D_DESC desc{};
     desc.Width = width;
     desc.Height = height;
-    desc.DepthOrArraySize = 1;
-    desc.MipLevels = 1;
+    desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
     desc.Format = kSurfaceFormat;
-    desc.SampleDesc.Count = 1;
-    desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
-    desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
-
-    D3D12_CLEAR_VALUE clear = {};
-    clear.Format = kSurfaceFormat;
-    clear.Color[3] = 1.0f;
-
-    // The D3D12 side idles in PIXEL_SHADER_RESOURCE: that is both the
-    // wrapped out-state (after the engine's Release) and the state
-    // compose() expects on entry and restores on exit, so the input needs
-    // no barrier in present().
-    ComPtr<ID3D12Resource> input12;
-    HRESULT hr = g.device12->CreateCommittedResource(&heap,
-        D3D12_HEAP_FLAG_NONE, &desc,
-        D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, &clear,
-        IID_PPV_ARGS(&input12));
-    if (FAILED(hr))
-        return hr;
-
-    D3D11_RESOURCE_FLAGS resourceFlags = {};
-    resourceFlags.BindFlags =
-        D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-    const D3D12_RESOURCE_STATES inState =
-        D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
-    const D3D12_RESOURCE_STATES outState =
-        D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
-    ComPtr<ID3D11Texture2D> wrapped;
-    hr = g.on12->CreateWrappedResource(input12.Get(), &resourceFlags, inState, outState,
-        IID_PPV_ARGS(&wrapped));
-    if (FAILED(hr))
-        return hr;
-
-    // Acquire for the engine: from here on the engine owns the texture
-    // until present() releases it for the native pass.
-    ID3D11Resource* const acquire[] = { wrapped.Get() };
-    g.on12->AcquireWrappedResources(acquire, 1);
-
-    g.input12 = input12;
-    g.wrapped = wrapped;
+    desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    HRESULT hr = g.device11->CreateTexture2D(&desc, nullptr, &g.surface11);
+    if (FAILED(hr)) return hr;
     g.width = width;
     g.height = height;
-    g.acquired = true;
-
-    *outTexture = wrapped.Detach();
-    return S_OK;
+    return g.surface11.CopyTo(outTexture);
 }
 
 HRESULT pixels12(ID3D12Device*, ID3D12GraphicsCommandList*, ID3D12Resource*);
@@ -328,7 +276,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
 {
     if (!swapchain)
         return E_POINTER;
-    if (!g.device12 || !g.wrapped || !g.acquired)
+    if (!g.device12 || !g.surface11)
         return E_UNEXPECTED; // create() + surface() first, no live frame
 
     const unsigned index = swapchain->GetCurrentBackBufferIndex();
@@ -356,12 +304,19 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     if (FAILED(hr))
         return hr;
 
-    // Hand the engine's work to D3D12: release the wrapped texture (lands
-    // in PIXEL_SHADER_RESOURCE per the wrapped out-state) and flush.
-    ID3D11Resource* const tracked[] = { g.wrapped.Get() };
-    g.on12->ReleaseWrappedResources(tracked, 1);
-    g.acquired = false;
-    g.immediateContext->Flush();
+    ComPtr<ID3D12Resource> scene;
+    if (!yardActive) {
+        g.immediateContext->Flush();
+        hr = g.on12->UnwrapUnderlyingResource(g.surface11.Get(), g.directQueue.Get(), IID_PPV_ARGS(&scene));
+        if (FAILED(hr)) { g.list->Close(); return hr; }
+        const auto read = Transition(scene.Get(), D3D12_RESOURCE_STATE_COMMON,
+            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        g.list->ResourceBarrier(1, &read);
+    }
+    // An abandoned list never executed and therefore has no fence.
+    auto abandon = [&]() {
+        if (scene) g.on12->ReturnUnderlyingResource(g.surface11.Get(), 0, nullptr, nullptr);
+    };
 
     const D3D12_RESOURCE_BARRIER toRenderTarget = Transition(
         output.Get(), D3D12_RESOURCE_STATE_PRESENT,
@@ -370,44 +325,42 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
 
     // Native pass (other worker): input enters/exits PIXEL_SHADER_RESOURCE,
     // output enters/exits RENDER_TARGET.
-    hr = compose(g.device12.Get(), g.list.Get(), g.input12.Get(),
+    hr = compose(g.device12.Get(), g.list.Get(), scene.Get(),
         output.Get(), index);
     if (SUCCEEDED(hr) && samplePath[0])
         hr = pixels12(g.device12.Get(), g.list.Get(), output.Get());
     if (FAILED(hr))
     {
-        // Fail closed: no execute, no Present. Close the half-recorded
-        // list (next present() Resets it) and re-acquire the wrapped
-        // texture so the engine context stays usable.
         g.list->Close();
-        g.on12->AcquireWrappedResources(tracked, 1);
-        g.acquired = true;
+        abandon();
         return hr;
     }
-
+    if (scene) {
+        const auto release = Transition(scene.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+            D3D12_RESOURCE_STATE_COMMON);
+        g.list->ResourceBarrier(1, &release);
+    }
     const D3D12_RESOURCE_BARRIER toPresent = Transition(output.Get(),
         D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
     g.list->ResourceBarrier(1, &toPresent);
     hr = g.list->Close();
     if (FAILED(hr))
     {
-        g.on12->AcquireWrappedResources(tracked, 1);
-        g.acquired = true;
+        abandon();
         return hr;
     }
 
     ID3D12CommandList* const lists[] = { g.list.Get() };
     g.directQueue->ExecuteCommandLists(1, lists);
 
-    // Re-acquire for the next engine frame. Same queue => FIFO after the
-    // compose work above; no extra fence needed.
-    g.on12->AcquireWrappedResources(tracked, 1);
-    g.acquired = true;
-
     hr = g.directQueue->Signal(g.fence.Get(), g.fenceNext);
-    if (FAILED(hr))
-        return hr;
+    if (FAILED(hr)) return hr;
     g.indexFence[index] = g.fenceNext++;
+    if (scene) {
+        ID3D12Fence* fence = g.fence.Get();
+        hr = g.on12->ReturnUnderlyingResource(g.surface11.Get(), 1, &g.indexFence[index], &fence);
+        if (FAILED(hr)) return hr;
+    }
     if (samplePath[0])
     {
         hr = WaitForValue(g.fence.Get(), g.indexFence[index], g.fenceEvent);
@@ -425,15 +378,6 @@ HRESULT drain()
 {
     if (!g.device12)
         return S_FALSE; // never created: nothing to do
-
-    // Release the wrapped texture if the engine still holds it, so the
-    // D3D12 texture can be dropped from a clean state.
-    if (g.acquired && g.wrapped)
-    {
-        ID3D11Resource* const tracked[] = { g.wrapped.Get() };
-        g.on12->ReleaseWrappedResources(tracked, 1);
-        g.acquired = false;
-    }
 
     g.immediateContext->Flush();
 
@@ -465,8 +409,7 @@ HRESULT drain()
 
     // Drop the surface; device/queue/fence/allocators/list are preserved
     // for the next surface() (resize path).
-    g.wrapped.Reset();
-    g.input12.Reset();
+    g.surface11.Reset();
     g.width = 0;
     g.height = 0;
 
@@ -522,11 +465,10 @@ void destroy()
     // NOTE: no resetComposition() here — drain() owns the compose-side
     // reset. Call drain() before destroy() when composition state must be
     // reset; destroy() alone only retires fences and releases objects.
-    g.wrapped.Reset();
-    g.input12.Reset();
+    g.surface11.Reset();
     g.width = 0;
     g.height = 0;
-    g.acquired = false;
+
     g.list.Reset();
     for (unsigned i = 0; i < kMaxBuffers; ++i)
         g.allocator[i].Reset();

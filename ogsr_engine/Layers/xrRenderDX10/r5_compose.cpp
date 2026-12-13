@@ -246,7 +246,7 @@ HRESULT compose(ID3D12Device* device, ID3D12GraphicsCommandList* list, ID3D12Res
 {
     try
     {
-        if (!device || !list || !input || !output)
+        if (!device || !list || (!input && !yardActive) || !output)
             return E_POINTER;
         if (index >= kSlots)
             return E_INVALIDARG;
