@@ -9,8 +9,10 @@
 // Native yard frames never check out the compatibility texture.
 
 #include "r5_device.h"
+#include "r5_level_upload.h"
 #include "r5_native_draw.h"
 #include "r5_native_frames.h"
+#include "r5_native_level.h"
 #include "r5_native_probe.h"
 #include "r5_scene.h"
 
@@ -58,6 +60,9 @@ struct State
     // N1m2 memory exercise: per-slot arenas plus one device registry,
     // recorded on the slot's open native list every hybrid frame.
     native::Probe probe;
+    // N2 level geometry: dedicated registry and arena retained independently
+    // of the native frame ring and across resize drains.
+    native::LevelUpload level;
     // N1m3 pipe: one tiny offscreen draw per hybrid frame sampling the
     // M2 epoch texture; one PSO cache retained across resize epochs.
     native::Draw draw;
@@ -442,6 +447,55 @@ NativeMemCounters nativeMemCounters()
     counters.epochs = g.probe.epochs();
     return counters;
 }
+
+bool levelBegin()
+{
+    if (!g.nativeActive || !g.device12 || !g.directQueue || !g.fence || !g.fenceEvent)
+        return false;
+    return SUCCEEDED(g.level.begin(g.device12.Get()));
+}
+
+bool levelBuffer(bool alternate, bool indices, std::uint32_t id,
+    const void* src, std::uint32_t bytes, std::uint64_t& verifiedHash)
+{
+    if (!g.nativeActive || !g.device12 || !g.directQueue || !g.fence || !g.fenceEvent)
+        return false;
+    return SUCCEEDED(g.level.buffer(g.device12.Get(), g.directQueue.Get(),
+        g.fence.Get(), g.fenceEvent, g.fenceNext, alternate, indices,
+        id, src, bytes, verifiedHash));
+}
+
+bool levelEnd()
+{
+    if (!g.nativeActive)
+        return false;
+    return SUCCEEDED(g.level.end());
+}
+
+bool levelUnload()
+{
+    if (!g.nativeActive || !g.directQueue || !g.fence || !g.fenceEvent)
+        return false;
+
+    const unsigned long long value = g.fenceNext;
+    HRESULT hr = g.directQueue->Signal(g.fence.Get(), value);
+    if (FAILED(hr))
+        return false;
+    ++g.fenceNext;
+    hr = WaitForValue(g.fence.Get(), value, g.fenceEvent);
+    if (FAILED(hr))
+        return false;
+    return SUCCEEDED(g.level.unloadIdle());
+}
+
+namespace native
+{
+HRESULT levelLookup(bool alternate, bool indices, UINT32 id,
+    ID3D12Resource** borrowed, UINT64* bytes)
+{
+    return g.level.lookup(alternate, indices, id, borrowed, bytes);
+}
+} // namespace native
 
 NativePipeCounters nativePipeCounters()
 {
@@ -857,6 +911,7 @@ void destroy()
         g.draw.drain(g.fence->GetCompletedValue());
     }
     g.draw.reset();
+    g.level.reset();
     g.probe.reset();
     g.native.release();
     g.nativeActive = false;
