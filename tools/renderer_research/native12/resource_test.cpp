@@ -111,17 +111,26 @@ std::string NarrowName(const wchar_t* wide)
 }
 
 // Bounded fence wait: never blocks forever. Returns S_OK once completed.
+// A UINT64_MAX completion on either read means the device was removed
+// (as in r5_native_frames.h), so reject it before any >= comparison:
+// UINT64_MAX would otherwise satisfy every target value.
 HRESULT WaitForValue(ID3D12Fence* fence, UINT64 value, HANDLE event, DWORD timeoutMs)
 {
-    if (fence->GetCompletedValue() >= value)
+    const UINT64 first = fence->GetCompletedValue();
+    if (first == UINT64_MAX)
+        return DXGI_ERROR_DEVICE_REMOVED;
+    if (first >= value)
         return S_OK;
     HRESULT hr = fence->SetEventOnCompletion(value, event);
     if (FAILED(hr))
         return hr;
     const DWORD wait = WaitForSingleObject(event, timeoutMs);
+    const UINT64 completed = fence->GetCompletedValue();
+    if (completed == UINT64_MAX)
+        return DXGI_ERROR_DEVICE_REMOVED;
     if (wait != WAIT_OBJECT_0)
         return HRESULT_FROM_WIN32(WAIT_TIMEOUT);
-    return fence->GetCompletedValue() >= value ? S_OK : E_FAIL;
+    return completed >= value ? S_OK : E_FAIL;
 }
 
 struct InfoStats {
@@ -701,8 +710,9 @@ int Run(bool warp)
     CheckHR(device.As(&info), "info-queue");
     // No suppression: the default retrieval filter is untouched, so every
     // debug message is stored; DrainInfo fails on warnings/errors or loss.
-    info->SetMessageCountLimit(4096);
-    info->ClearStoredMessages();
+    // Stored messages are deliberately not cleared here, so startup issues
+    // raised before this point are not missed.
+    CheckHR(info->SetMessageCountLimit(4096), "info-message-limit");
 
     D3D12_COMMAND_QUEUE_DESC queueDesc{};
     queueDesc.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
@@ -712,6 +722,9 @@ int Run(bool warp)
     TestArena(device.Get());
     TestResourcesValidation(device.Get());
     TestPending(device.Get(), queue.Get());
+
+    // Final device health check after all tests, before draining info.
+    CheckHR(device->GetDeviceRemovedReason(), "device-ok-after-tests");
 
     const InfoStats stats = DrainInfo(info.Get(), true);
     EXPECT(!stats.lost, "info-no-lost-messages");
