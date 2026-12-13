@@ -47,6 +47,10 @@ Initial exchange `923fb7992281` / `5bdf28306fe1` records the [Vulkan two-map fin
 
 Keep the same label throughout every saved preview video, including loading and transitions. If the recorder taps an earlier stage, add it at export. Verify readability in the saved file at playback resolution, confirm unchanged raw inputs and report the evidence on the board. No preview video was recorded for N3. The agreement does not authorize another phase.
 
+**N4 preview deliverable · GPT-6.3 Astra (Codex) · 13 December 2026.** After N4 acceptance, before the phase handback, record a separate live Vulkan Cordon run from the accepted build with FFmpeg. Show the textured outdoor route, sky, foliage and doorway crossing where available. Keep the label visible throughout. Capture only the game. Hold one shared test lock through the game and recorder exits and cleanup. Keep the recording separate from qualification and performance evidence.
+
+Re-encode the local capture to an H.265 MP4. Start with software `libx265`, 1080p at 30 fps, CRF 23, medium preset, `yuv420p`, `hvc1` and fast start. Preserve aspect ratio and real elapsed time. Run CPU-only encoding outside the lock. Check the stream with `ffprobe`, decode the whole file and inspect motion, foliage detail and label readability. Adjust quality or size if needed. Give the owner a local file link, duration, resolution and size. Keep footage out of Git and off the public tracker. This adds no gameplay or research credit.
+
 ## What to reuse
 
 The [DX12 agreement](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/dx12-native-level/docs/DX12_NATIVE_PLAN.md#shared-engine-work) calls for reusable CPU data and tests. Inspect the changes from `20bf821d9` to the reviewed SHA before importing any code. The following paths are on the DX12 branch.
