@@ -319,8 +319,6 @@ void CRender::Render()
 
     if (liveStatic)
     {
-        Target->EndTemporalUpscaleInput();
-
         r_main.ensure_calculate_static();
         r_main.wait_static();
 
@@ -342,7 +340,9 @@ void CRender::Render()
         level_live_bridge::commit(*this, m_bRenderingPipScope, Device.dwFrame,
             Target->GetRenderWidth(), Target->GetRenderHeight(), liveVp, liveSector);
 
-        cleanup_contexts();
+        Target->EndTemporalUpscaleInput();
+        Target->u_setrt(cmd_list, Device.dwWidth, Device.dwHeight, Target->get_base_rt(), nullptr, nullptr, nullptr);
+        rmNormal(cmd_list);
         return;
     }
 
