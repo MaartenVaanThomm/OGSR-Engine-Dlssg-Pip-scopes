@@ -21,6 +21,117 @@ namespace r4level { bool active; }
 #include <cstring>
 #include <cmath>
 
+#include "r4.h" // RImplementation: visuals chunk and buffer containers (observer only)
+#include "r4_live_issue.h" // independent -level_live_control observer core
+
+// Independent -level_live_control observer glue (N3 control worker). Parses the
+// exact switches, maps visual pointers to stable visual chunk indices from
+// RImplementation.Visuals (built once per level, invalidated on unload),
+// resolves container slot pointers, and formats LEVELISSUE lines. Read-only:
+// it never touches N0 capture state, submissions, or the live producer, and
+// prints no addresses. -level_live_control requires -level_catalog and
+// excludes -level_live; anything else stays fully silent, a misconfigured
+// control request reports LEVELISSUE error config once.
+namespace {
+r4live::Observer liveObs;
+bool liveParsed, liveActive, liveConfigBad, liveConfigReported, liveMapBuilt;
+
+class LiveEvidence final : public r4live::Evidence {
+    bool normalVbMatches(uint32_t id, const void* ptr) const override {
+        return id < RImplementation.nVB.size() && static_cast<const void*>(RImplementation.nVB[id]) == ptr;
+    }
+    bool normalIbMatches(uint32_t id, const void* ptr) const override {
+        return id < RImplementation.nIB.size() && static_cast<const void*>(RImplementation.nIB[id]) == ptr;
+    }
+};
+const LiveEvidence liveEvidence;
+
+void liveConfigure() {
+    if (liveParsed) return;
+    liveParsed = true;
+    int argc = 0;
+    const auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (!argv) return;
+    bool control = false, catalog = false, producer = false;
+    for (int i = 1; i < argc; ++i) {
+        if (std::wcscmp(argv[i], L"-level_live_control") == 0) control = true;
+        else if (std::wcscmp(argv[i], L"-level_catalog") == 0) catalog = true;
+        else if (std::wcscmp(argv[i], L"-level_live") == 0) producer = true;
+    }
+    LocalFree(argv);
+    if (!control) return;
+    if (!catalog || producer) { liveConfigBad = true; return; }
+    liveActive = true;
+    liveObs.setEnabled(true);
+    liveObs.setEvidence(&liveEvidence);
+}
+
+void liveEmit(const r4live::Report& r) {
+    if (!r.valid) return;
+    if (r.error)
+        Msg("LEVELISSUE error %u %s %s %u %u %u", r.dev, r.pip ? "pip" : "main", r.reason,
+            r.selected, r.progressive, r.submitted);
+    else
+        Msg("LEVELISSUE %u %s %u %016llx %u %016llx %u", r.dev, r.pip ? "pip" : "main",
+            r.selected, static_cast<unsigned long long>(r.digest), r.progressive,
+            static_cast<unsigned long long>(r.progressiveDigest), r.submitted);
+}
+
+void liveFlushPending() {
+    r4live::Report r;
+    if (liveObs.takePending(r)) liveEmit(r);
+}
+
+void liveEnsureMap() {
+    if (liveMapBuilt) return;
+    liveMapBuilt = true;
+    const u32 count = u32(RImplementation.Visuals.size());
+    for (u32 i = 0; i < count; ++i) liveObs.addVisual(RImplementation.Visuals[i], i);
+}
+
+void liveTapBegin(unsigned frame, bool pip) {
+    liveConfigure();
+    if (liveConfigBad) {
+        if (!liveConfigReported) { liveConfigReported = true; Msg("LEVELISSUE error config"); }
+        return;
+    }
+    if (!liveActive) return;
+    liveFlushPending();
+    liveObs.beginFrame(frame, pip);
+}
+void liveTapGraph(bool dynamic) {
+    if (!liveActive) return;
+    liveFlushPending();
+    if (!dynamic) liveEnsureMap();
+    liveObs.graph(dynamic);
+}
+void liveTapEndGraph() {
+    if (!liveActive) return;
+    liveFlushPending();
+    liveEmit(liveObs.endGraph());
+}
+void liveTapCancel() {
+    if (!liveActive) return;
+    liveFlushPending();
+    liveEmit(liveObs.cancel());
+}
+void liveTapLeaf(const void* visual, unsigned passIndex, bool normal) {
+    if (!liveActive) return;
+    liveObs.leaf(visual, passIndex, normal);
+}
+void liveTapEndLeaf() { if (liveActive) liveObs.endLeaf(); }
+void liveTapIndexed(const void* vb, const void* ib, unsigned stride, unsigned topology,
+    unsigned baseV, unsigned startI, unsigned indexCount, bool instanced) {
+    if (!liveActive) return;
+    liveObs.indexed(vb, ib, stride, topology, baseV, startI, indexCount, instanced);
+}
+void liveTapSubmitted() { if (liveActive) liveObs.submitted(); }
+void liveUnload() {
+    liveMapBuilt = false;
+    liveObs.unload();
+}
+} // namespace
+
 namespace r4draw {
 namespace {
 constexpr unsigned maxRecords = 65536;
@@ -301,6 +412,7 @@ bool levelInventory() { init(); return inventoryMode; }
 void levelSelect(const r4level::Selection& s) { if (inventoryMode && active && inLeaf) leafSel = s; }
 unsigned objectId(const void* visual) { return internVisual(visual); }
 void begin(unsigned frame, bool pip) {
+    liveTapBegin(frame, pip);
     init();
     if (!enabled || done) return;
     if (active) {
@@ -318,6 +430,7 @@ void begin(unsigned frame, bool pip) {
     std::memset(scopes, 0, sizeof(scopes));
 }
 void graph(bool dynamic) {
+    liveTapGraph(dynamic);
     if (!active) return;
     if (!inView || inGraph || inLeaf || scopeCount >= 4 ||
         (scopeCount % 2 != static_cast<unsigned>(dynamic)) ||
@@ -326,6 +439,7 @@ void graph(bool dynamic) {
     ++scopeCount; inGraph = true;
 }
 void endGraph() {
+    liveTapEndGraph();
     if (!active) return;
     if (!inView || !inGraph || inLeaf) { fail("graph_state"); return; }
     const Scope& scope = scopes[scopeCount - 1];
@@ -333,6 +447,7 @@ void endGraph() {
     inGraph = false;
 }
 void leaf(const void* visual, const void* pass, unsigned passIndex, bool normal) {
+    liveTapLeaf(visual, passIndex, normal);
     if (!active || !inGraph) return;
     if (!inView || !inGraph || inLeaf) { fail("leaf_state"); return; }
     inLeaf = true; leafVisual = visual; leafPass = pass; leafPassIndex = passIndex; leafNormal = normal;
@@ -350,6 +465,7 @@ void leafBounds(float minX, float minY, float minZ, float maxX, float maxY, floa
 }
 bool boundsEnabled() { return boundsMode; }
 void endLeaf() {
+    liveTapEndLeaf();
     if (!active || !inGraph) return;
     if (!inView || !inGraph || !inLeaf) { fail("leaf_state"); return; }
     inLeaf = false;
@@ -380,6 +496,7 @@ void dynamicLeaf(const r4dyninv::Begin& b) {
 }
 void endDynamicLeaf() { dynOpen = false; }
 void submitted() {
+    liveTapSubmitted();
     if (!active || !inGraph) return;
     if (!inView || !inGraph) { fail("submission_state"); return; }
     if (scopes[scopeCount - 1].submitted == maxRecords) { fail("submission_overflow"); return; }
@@ -387,6 +504,7 @@ void submitted() {
 }
 bool indexed(const void* vb, const void* ib, const void* layout, unsigned stride, unsigned topology,
     unsigned baseV, unsigned startI, unsigned indexCount, bool instanced) {
+    liveTapIndexed(vb, ib, stride, topology, baseV, startI, indexCount, instanced);
     if (!active || !inGraph) return false;
     if (!inView || !inGraph) { fail("record_state"); return false; }
     Record r{};
@@ -481,7 +599,10 @@ void finish() {
     if (!inView || inGraph || inLeaf || (scopeCount != (mainView ? 4u : 2u))) { fail("view_state"); return; }
     inView = false;
 }
-void cancel() { if (active) fail("cancelled"); }
+void cancel() {
+    liveTapCancel();
+    if (active) fail("cancelled");
+}
 bool freezePipView() { return motionMode && !mainView; }
 void endFrame(unsigned frame) {
     if (motionMode && enabled && !done && r4_stationary::startFrame && frame >= r4_stationary::startFrame + drawOffset + (motionFrame ? 1 : 0) && !active) fail("motion_missing_frame");
@@ -643,6 +764,7 @@ void shader(uint32_t id, const char* name) {
 }
 void visual(const void* key, const VisualMeta& meta) { if (key) visuals[key] = meta; }
 void unload() {
+    liveUnload();
     vbs[0].clear(); vbs[1].clear(); ibs[0].clear(); ibs[1].clear();
     shaderNames.clear(); shaderUsed.clear(); visuals.clear();
 }
