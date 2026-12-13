@@ -1030,7 +1030,11 @@ void CRender::OnCameraUpdated(bool from_actor)
             if (!ShouldSkipRender() && !(ps_r_3dss_pip && Is3dssZoomed && g_3dss_pip_fov > 1.f))
             {
                 r_main.init();
-                r_main.calculate_static();
+                // Reference replay can change FOV on precache frames; an early dispatch would let the
+                // worker cull against the r_ssa*/g_fSCREEN values CalculateInternal() is rewriting.
+                // Render()'s ensure_calculate_static() starts the traversal after they are published.
+                if (!(ImmersionReplay::ReferenceActive() && Device.dwPrecacheFrame))
+                    r_main.calculate_static();
             }
         }
     }
