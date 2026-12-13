@@ -127,6 +127,31 @@ void CSoundRender_Core::stop_emitters()
         s_emitters[eit]->stop(FALSE);
 }
 
+void CSoundRender_Core::set_reference_time(bool active, u32 valueMs)
+{
+    if (active)
+    {
+        m_referenceMs.store(valueMs, std::memory_order_relaxed);
+    }
+    else
+    {
+        // Publish the wall continuation BEFORE clearing the flag: a game-thread
+        // reference_or_wall_sec() between deactivation and the next sound update must already
+        // observe wall + offset (the last fixed value), never the raw wall clock going backwards.
+        const float offsetSec = m_referenceMirrorSec.load(std::memory_order_acquire) - Timer.GetElapsed_sec();
+        m_referenceExitOffsetSec.store(offsetSec, std::memory_order_release);
+    }
+    m_referenceActive.store(active, std::memory_order_release);
+}
+
+float CSoundRender_Core::reference_or_wall_sec() const
+{
+    // GetElapsed_sec is const, so this stays callable from const game-thread call sites.
+    if (reference_time_active())
+        return m_referenceMirrorSec.load(std::memory_order_acquire);
+    return Timer.GetElapsed_sec() + m_referenceExitOffsetSec.load(std::memory_order_acquire);
+}
+
 int CSoundRender_Core::pause_emitters(bool val)
 {
     m_iPauseCounter += val ? +1 : -1;
@@ -685,3 +710,13 @@ void CSoundRender_Core::object_relcase(CObject* obj)
 }
 
 XRSOUND_API float SoundRenderGetOcculution(Fvector& P, float R, Fvector* occ) { return SoundRender->get_occlusion(P, R, occ); }
+
+// -immersion_reference only: game-thread publisher for the fixed sound timeline (see
+// SoundRender_Core.h). Same library-boundary pattern as SoundRenderGetOcculution: a free function
+// so xrGame needs no new headers and xrSound gains no game dependency. Null-safe: with -nosound
+// (or before init) SoundRender may be null and the call is a no-op.
+XRSOUND_API void Sound_SetReferenceSoundTime(bool active, u32 valueMs)
+{
+    if (SoundRender)
+        SoundRender->set_reference_time(active, valueMs);
+}

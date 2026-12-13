@@ -27,7 +27,7 @@ void CSoundRender_Emitter::start(ref_sound* _owner, BOOL _loop, float delay)
     else
     {
         m_current_state = _loop ? stStartingLoopedDelayed : stStartingDelayed;
-        fTimeToPropagade = SoundRender->Timer.GetElapsed_sec();
+        fTimeToPropagade = SoundRender->reference_or_wall_sec();
     }
     bStopping = FALSE;
     bRewind = FALSE;
@@ -60,7 +60,7 @@ void CSoundRender_Emitter::rewind()
 {
     bStopping = FALSE;
 
-    float fTime = SoundRender->Timer.GetElapsed_sec();
+    float fTime = SoundRender->reference_or_wall_sec();
     float fDiff = fTime - fTimeStarted;
     fTimeStarted += fDiff;
     fTimeToStop += fDiff;
