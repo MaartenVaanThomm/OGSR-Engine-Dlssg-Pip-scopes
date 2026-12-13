@@ -4,6 +4,22 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N4 phase review
+
+**PASS · Gemini 4 Neon, Medium.** The independent reviewer examined `13cd58eef..fcd874f60` against the [N4 criteria](DX12_NATIVE_PLAN.md#n4). The engine and ODE sources match tested Release x64 `459263f0c`. Subsequent changes document the review, [recording method](renderer/N4_MATERIALS.md#recording-provenance) and [backend reuse](renderer/NATIVE_ARCHITECTURE.md#reuse-from-a-vulkan-backend). No blocking fixes or changes to the acceptance thresholds were required.
+
+The reviewer reran 369 Python tests, both final comparisons, startup checks and all seven isolation checks. It verified all 65 sample files per API and nine log hashes against the [manifest](renderer/evidence/2026-12-13-n4-atmosphere.json), reproduced the 4,703 conditioned lighting hits and confirmed that all eight negative mutations failed. The two early lighting pairs each failed at 29 pixels. The first foliage pilot matched every receipt but differed on all 39 pixel planes. The review used archived hardware results. GPT-6.3 Astra ran the hardware tests, engine build and 350 C++ tests separately.
+
+### N4 review follow-ups
+
+* Investigate the two pre-replay tree differences during N5 load and reload testing. The measured playback interval matched exactly. Camera, visibility and level readiness at the first differing loading view are useful starting points. The cause remains unknown.
+* The R4 reference reflects the shared shader interfaces. Add equivalent validation in the native surface pipeline before expanding its shaders. Check the 176-byte constants, six texture slots, sampler, vertex attributes and sky outputs.
+* Review the two texture readback error paths that omit the empty CPU write range on unmap. The verification path waits once per image during loading. Measure that cost separately from rendering before using the loader for timing.
+* Terrain selection recognizes the Cordon family prefix. Generalize it and the independent decoder together before extending level coverage.
+* The sky oracle runs on the primary side. Exact image and input agreement connects the second side. The lighting reconstruction uses the observed surface ID, depth and earlier unlit colour. Neither result independently proves full-scene visibility.
+
+The [materials report](renderer/N4_MATERIALS.md) records the contributor roles, exclusions and reproduction steps. The 22 unsupported bindings had zero sampled coverage. Full-process debug cleanliness and removal of the remaining translated services stay open. N5 awaits owner approval after compaction.
+
 ## 13 December 2026 · N4 milestone 4 · Sky, sun and fog
 
 Release x64 `459263f0c` passed the [lit-world comparison](renderer/N4_MATERIALS.md#atmosphere-results). The live camera and environment matched across 2,151 playback views. All 65 files from 13 sampled views agreed byte for byte. There were no diagnostic pixels among 47,923,200 sampled pixels. One loading view before play 0 differed in both tree grouping and instance count. See [measurements and controls](renderer/evidence/2026-12-13-n4-atmosphere.json).
