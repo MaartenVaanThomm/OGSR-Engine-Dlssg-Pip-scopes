@@ -49,6 +49,8 @@ public:
             return E_POINTER;
         if (initialized_)
             return E_UNEXPECTED;
+        if (count == 0)
+            return E_INVALIDARG;
         if (sampler.anisotropy < 1 || sampler.anisotropy > 16 ||
             !std::isfinite(sampler.mipBias) || sampler.mipBias < -3.f ||
             sampler.mipBias > 3.f)
@@ -215,12 +217,19 @@ public:
         {
             UINT32 expectedRowBytes = 0;
             UINT32 expectedRows = 0;
+            const bool compressed = IsCompressed(image.format);
+            const UINT footprintWidth = compressed
+                ? ((image.mips[i].width + 3u) & ~3u)
+                : image.mips[i].width;
+            const UINT footprintHeight = compressed
+                ? ((image.mips[i].height + 3u) & ~3u)
+                : image.mips[i].height;
             if (!level_texture::layout(
                     image.format, image.mips[i].width,
                     image.mips[i].height, expectedRowBytes, expectedRows) ||
                 footprints[i].Footprint.Format != desc.Format ||
-                footprints[i].Footprint.Width != image.mips[i].width ||
-                footprints[i].Footprint.Height != image.mips[i].height ||
+                footprints[i].Footprint.Width != footprintWidth ||
+                footprints[i].Footprint.Height != footprintHeight ||
                 footprints[i].Footprint.Depth != 1 ||
                 rows[i] == 0 || expectedRows == 0 ||
                 rows[i] != expectedRows || rowBytes[i] != expectedRowBytes ||
@@ -563,6 +572,19 @@ private:
         case Format::Invalid: break;
         }
         return DXGI_FORMAT_UNKNOWN;
+    }
+
+    static bool IsCompressed(level_texture::Format format)
+    {
+        using Format = level_texture::Format;
+        return format == Format::BC1 || format == Format::BC1_SRGB ||
+            format == Format::BC2 || format == Format::BC2_SRGB ||
+            format == Format::BC3 || format == Format::BC3_SRGB ||
+            format == Format::BC4 || format == Format::BC4_SNORM ||
+            format == Format::BC5 || format == Format::BC5_SNORM ||
+            format == Format::BC6H_UF16 ||
+            format == Format::BC6H_SF16 ||
+            format == Format::BC7 || format == Format::BC7_SRGB;
     }
 
     static HRESULT CreateTransfer(
