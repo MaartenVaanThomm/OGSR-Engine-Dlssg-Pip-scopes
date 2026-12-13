@@ -4,6 +4,12 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N3 milestone 1 · Live actor camera
+
+Release x64 `eae6f434c` passed the [live camera comparison](renderer/N3_LIVE_CAMERA.md#live-camera-results). The route bytes, 2,151 gameplay view records, eleven sampled frames and N2 anchors agreed. The real-time scripted smoke also produced live frames with no fixed clock, sample flags or one-shot capture. All 201 CPU tests passed. See the [run evidence](renderer/evidence/2026-12-13-n3-camera.json) and [ownership map](renderer/NATIVE_ARCHITECTURE.md#n3-camera-implementation-and-checks).
+
+The pilot still runs the R4 scene and receives no native world credit. Two independent CPU depth checks failed with a double-precision camera product. Reproducing the engine's float32 operation order fixed the discrepancy at the two affected samples without widening limits. Verify the corrected full oracle with the next comparison. Next, preserve visibility, LOD and synchronization while bypassing unused world work.
+
 ## 13 December 2026 · N2 phase review
 
 **PASS · N2 closed · Delivery 12/36, follow-up 0/8.** Gemini 4 Neon at Medium reviewed `8a99915b1..fdf0fdeb5` against all four [N2 criteria](DX12_NATIVE_PLAN.md#n2). No blockers. The reviewed engine and ODE sources match the final tested build `65a5c9816`. The updated estimates, troubleshooting guide and this handoff were added after review.
