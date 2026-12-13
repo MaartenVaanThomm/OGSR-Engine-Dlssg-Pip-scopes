@@ -142,3 +142,4 @@ The project owner requested Muse workers from this phase onward.
 | 7577bdee1, 8efd9d5d9 | OpenAI Codex GPT-6.3 Astra | Selected the architecture, implemented startup, D3D11 reference, engine loop, diagnostics, resize and focus tests. Fixed the wrapped-resource call, retirement checks, drain order, per-launch lock and Windows macro collision. |
 | 3a390860c | Muse Spark 1.3 | Implemented the independent yard timing parser and synthetic tests. |
 | Phase 4 independent review through a4c4b10a1 | Muse Wonder 1.0, medium | Recomputed launch statistics and checked raw ranges, fallback counts and caster controls. Accepted the negative selection decision and recommended retaining an open density milestone. |
+| 0da1154b6, 9b763e9de | Muse Spark 1.3 and OpenAI Codex GPT-6.3 Astra respectively | Spark revised the rail yard background and ground detail after inspection. Codex added activity checks, AA instrumentation, the interactive launcher and image verification. |

@@ -321,6 +321,12 @@ separate. No GPU-driven performance result qualifies yet.
 
 [Independent review](renderer/PHASE_4.md#independent-review) accepted ordered integration. All 27 CPU research tests passed. The [22 range checks](renderer/evidence/2026-12-13-ranges.csv), [six shadow launches](renderer/evidence/2026-12-13-caster.csv) and [32 pressure launches](renderer/evidence/2026-12-13-pressure.csv) support a negative selection decision. The comparison milestone stays open. Do not equate repeated R4 submissions with native scene capacity.
 
+## Phase 4B scene selection
+
+13 December 2026 · 24 of 32 milestones.
+
+[Decision 0019](renderer/decisions/0019-scene.md) selects the complete rail yard for the in-engine graphics comparison. The first GA level estimate is 28–53 engineer-weeks before wider product support. [Device contract](renderer/PHASE_4B.md#device-and-frame-contract).
+
 ## Resume
 
-Continue the mandatory runnable build under the [overnight decisions](renderer/OVERNIGHT.md). No further input required.
+Validate startup, actual API, presentation and recovery. Confirm AA execution separately for gameplay. Continue under the overnight instructions.

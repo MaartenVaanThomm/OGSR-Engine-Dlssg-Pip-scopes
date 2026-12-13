@@ -4,11 +4,11 @@
 
 ![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
-**Next up · 4** — Carry ordered native draws into the first runnable build.
+**Next up · 4B** — Verify native device startup and presentation in the engine.
 
-Both APIs passed 22 selected draws and detected every omission. R4 set an 8.913 ms p95 budget. A full cross-API density comparison remains open.
+The rail depot uses direct D3D12 geometry and an equivalent D3D11 reference. The separate gameplay experiment translates R4 calls with D3D11On12.
 
-[Review](renderer/PHASE_4.md#independent-review) [Timing](renderer/evidence/2026-12-13-pressure.csv) [Checkpoint](DX12_CHECKPOINT.md#phase-4-decision)
+[Scope](renderer/decisions/0019-scene.md) [Engine contract](renderer/PHASE_4B.md#device-and-frame-contract) [Checkpoint](DX12_CHECKPOINT.md#phase-4b-scene-selection)
 
 ## How to read the chart
 
@@ -74,7 +74,7 @@ Test whether the GPU can select visible objects and issue draws more efficiently
 
 Make R5 selectable alongside R4 at startup. Milestone 3 delivers the first runnable build with one complete scene. Running that scene through both renderers shows how R5 performs with the rest of the engine active.
 
-- [ ] [Scope one complete scene](DX12_RESEARCH_PLAN.md#4b-first-runnable-build) and estimate the missing render passes.
+- [x] [Scope one complete scene and estimate missing passes](renderer/decisions/0019-scene.md).
 - [ ] Add startup selection between R4 (DX11) and R5 (DX12) and implement R5 presentation.
 - [ ] Run one complete scene in the engine with DX12. Check visual parity, loading, resize, Alt+Tab and shutdown.
 - [ ] Measure paired runs in the engine.
