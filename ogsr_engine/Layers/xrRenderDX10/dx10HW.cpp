@@ -21,6 +21,7 @@
 #include <d3d12.h>
 #include "r5_device.h"
 #include "r5_level_draw.h"
+#include "r5_level_life_log.h"
 #include "r5_scene.h"
 #include "level_live_mode.h"
 #pragma comment(lib, "d3d12.lib")
@@ -388,6 +389,7 @@ void CHW::DestroyDevice()
             static_cast<unsigned long long>(pipe.hits));
         if (r5::liveStaticMode())
         {
+            r5::logLevelLife("shutdown");
             const r5::LevelPathCounters path = r5::levelPathCounters();
             Msg("LEVELPATH disabled=%d unwrap=%llu compose=%llu direct=%llu blank=%llu",
                 path.disabled ? 1 : 0,
@@ -886,6 +888,7 @@ void CHW::ResizeSwapChainBuffers(u32 width, u32 height)
     if (usingR5())
     {
         R_CHK(r5::drain());
+        r5::logLevelLife("resize");
         Msg("R5RESIZE %u %u", width, height);
     }
     R_CHK(m_pSwapChain->ResizeBuffers(

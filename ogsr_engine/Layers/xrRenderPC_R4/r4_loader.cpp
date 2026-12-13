@@ -17,6 +17,7 @@
 #include "r4_level_inventory.h"
 #include "../../Include/level_catalog.h"
 #include "../xrRenderDX10/r5_level_upload.h"
+#include "../xrRenderDX10/r5_level_life_log.h"
 #include "level_live_bridge.h"
 #include "level_texture_loader.h"
 
@@ -338,6 +339,7 @@ void CRender::level_Load(IReader* fs)
         }
 
         level_texture_loader::load();
+        r5::logLevelLife("load");
 
         // Details
         g_pGamePersistent->LoadTitle("st_loading_details");
@@ -472,6 +474,7 @@ void CRender::level_Unload()
         {
             if (cat.nativeMode && !r5::levelUnload())
                 FATAL("r5::levelUnload failed");
+            r5::logLevelLife("unload");
             cat.clear();
             Msg("LEVELCAT unload");
         }
