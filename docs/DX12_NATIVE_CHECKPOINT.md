@@ -4,6 +4,12 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N3 milestone 3 · Ordered live geometry
+
+Release x64 `ad9dcf4b0` matched R4 through the turn and portal 39 on the pinned Cordon replay. All 52 files agreed, including ID, colour, depth and ordered draw receipts. Original level chunks resolved 2,969 main draws. The corrected projection check passed 2,774 well-conditioned points without widening any threshold. All nine negative controls failed as intended. See the [comparison and commands](renderer/N3_LIVE_CAMERA.md#ordered-draw-and-image-comparison) and [file digests](renderer/evidence/2026-12-13-n3-order.json).
+
+This comparison covers the selected static family. Ordinary live mode can still import the R4 surface when there is no world view. Next, disable import for the entire session and repeat the route.
+
 ## 13 December 2026 · N3 milestone 2 · Visibility and LOD
 
 Release x64 `ad9dcf4b0` preserved sector changes, portal clipping, HOM traversal, scope bounds and progressive range choices. The ordered [visibility report](renderer/evidence/2026-12-13-n3-visibility.json) covers all 2,519 views. Eleven instrumented frames had zero translated backend draws inside main and scope views, with 504 frame-level calls retained. See [CPU scheduling and ownership](renderer/NATIVE_ARCHITECTURE.md#n3-world-scheduling-and-ownership) and [verification](renderer/N3_LIVE_CAMERA.md#visibility-results).
