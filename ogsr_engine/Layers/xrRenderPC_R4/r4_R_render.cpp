@@ -3,6 +3,7 @@
 #include "r4_attachment.h"
 #include "r4_twin.h"
 #include "r4_density.h"
+#include "r4_pass_inventory_frame.h"
 #include "../../xr_3da/igame_persistent.h"
 #include "../xrRender/FBasicVisual.h"
 #include "../../xr_3da/customhud.h"
@@ -272,6 +273,7 @@ void CRender::main_pass_dynamic(R_dsgraph_structure& dsgraph, bool fill_lights)
 void CRender::Render()
 {
     r4draw::begin(Device.dwFrame, m_bRenderingPipScope);
+    const r4pass::ViewGuard passView(m_bRenderingPipScope); // -r4_pass_inventory view tag; restored on every return
     ZoneScoped;
 
     TracyD3D11Zone(HW.profiler_ctx, "Render");

@@ -6,6 +6,7 @@
 #include "r4_density.h"
 #include "r4_snapshot.h"
 #include "r4_attachment_dump.h"
+#include "r4_pass_inventory_frame.h"
 #include "r4_twin.h"
 #include "r4_casters.h"
 #include "../../Include/r4_stationary.h"
@@ -1048,6 +1049,8 @@ static bool timelineEnabled()
 
 void CRender::Begin()
 {
+    r4pass::beginFrame(); // opt-in -r4_pass_inventory; no-op unless the switch and a selected frame match
+
     if (timelineEnabled() && r4_stationary::startFrame && Device.dwFrame >= r4_stationary::startFrame)
         r5timeline::begin(HW.pDevice, HW.get_context(CHW::IMM_CTX_ID), Device.dwFrame, Device.dwFrame - r4_stationary::startFrame);
 
@@ -1164,6 +1167,7 @@ void CRender::End()
             r4dump::noteMainIfUnset(Target->GetRenderWidth(), Target->GetRenderHeight(), Target->GetDisplayWidth(), Target->GetDisplayHeight());
             r4dump::baseRt(CHW::IMM_CTX_ID, "pre_present", "base_color", Target->get_base_rt(), HW.m_dlssgBridge.IsActive());
         }
+        r4pass::endFrame();
 
         r4final::compare();
         if (timelineEnabled()) r5timeline::beforePresent();
