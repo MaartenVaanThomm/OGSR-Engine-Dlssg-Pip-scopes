@@ -1,0 +1,270 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "revision": "671f7aff9b933d87656a2a09c7a7ff5c1c3c2424",
+  "launches": {
+    "fault-clean": {
+      "exe": "fault-b",
+      "exe_sha256": "6a05aa6bd8adc504e2a84d905dc9511b7d65a464eeff2f2920d05517a33afa20",
+      "dll_sha256": "f8e8b51b2612bf0fe3b31693815d5e7361f9198e01c2880c54d01793e1a6e4bc",
+      "args": "-nodlssg -renderer_r5_vk -vk_validation -vk_controls -vk_world  -start server(test/single/alife/load) client(localhost)",
+      "log_sha256": "0e34a75c1dc38188d99990a92008d29f37fb84d668e8f86006a709e7fe8304f6",
+      "restored": true,
+      "exit": 0
+    },
+    "fault-omit": {
+      "exe": "fault-b",
+      "exe_sha256": "6a05aa6bd8adc504e2a84d905dc9511b7d65a464eeff2f2920d05517a33afa20",
+      "dll_sha256": "f8e8b51b2612bf0fe3b31693815d5e7361f9198e01c2880c54d01793e1a6e4bc",
+      "args": "-nodlssg -renderer_r5_vk -vk_validation -vk_controls -vk_world -vk_world_omit -start server(test/single/alife/load) client(localhost)",
+      "log_sha256": "26de60c8cc72ae742d055d4733639c64d9d7bd81edfdb4564589f5eb2f3b5310",
+      "restored": true,
+      "exit": 0
+    },
+    "fault-shift": {
+      "exe": "fault-b",
+      "exe_sha256": "6a05aa6bd8adc504e2a84d905dc9511b7d65a464eeff2f2920d05517a33afa20",
+      "dll_sha256": "f8e8b51b2612bf0fe3b31693815d5e7361f9198e01c2880c54d01793e1a6e4bc",
+      "args": "-nodlssg -renderer_r5_vk -vk_validation -vk_controls -vk_world -vk_world_shift -start server(test/single/alife/load) client(localhost)",
+      "log_sha256": "f82a48949b19b404f18272a0d982db2eeb8f0f6fc323fae4330731fed6de2555",
+      "restored": true,
+      "exit": 0
+    }
+  },
+  "baseline": {
+    "source": {
+      "visuals": 16513,
+      "draws": 4183,
+      "unsupported": 7233,
+      "default": 3632,
+      "terrain": 551,
+      "structural": 5097,
+      "vbs": 22,
+      "ibs": 10,
+      "bytes": 64034736,
+      "triangles": 720405,
+      "geometry": "19649977541bcc79",
+      "materials": "043d0e62b9ce34ea"
+    },
+    "runs": [
+      {
+        "tag": "fault-clean",
+        "log_sha256": "0e34a75c1dc38188d99990a92008d29f37fb84d668e8f86006a709e7fe8304f6",
+        "lifecycle": {
+          "serial": 12,
+          "presented": 13,
+          "validation_errors": 0,
+          "validation_warnings": 0
+        },
+        "pixels": {
+          "other_base": 567845,
+          "roof_or_wall": 347397,
+          "terrain": 1695592
+        },
+        "capture": {
+          "label": "main",
+          "issued": {
+            "count": 4183,
+            "sha256": "6ab03976954a3c5769aea0f87fdf6d7a1fa8c60375ed4fe60b9833a2a9bbbf12"
+          },
+          "issued_rows": 4183,
+          "outputs": {
+            "id": {
+              "bytes": 14745600,
+              "sha256": "eb9e2e944a1a942e0eec5afd6eacd2e210f7e0fce5e3f50c07837ecd8360252d",
+              "foreground_pixels": 2610834,
+              "background_pixels": 1075566,
+              "visible_id_count": 220
+            },
+            "color": {
+              "bytes": 14745600,
+              "sha256": "834b7485aa539b5e5c205d4a15dcf00b37a2d964385eb7f25e88e04d896cefb5"
+            },
+            "depth": {
+              "bytes": 14745600,
+              "sha256": "37b824ad05dc35797d4706ef2875cea89c7ae45b9bc485fe6904fe9b2c6e2c13",
+              "min": 0.8601595759391785,
+              "max": 1.0
+            }
+          },
+          "foreground_pixels": 2610834,
+          "background_pixels": 1075566,
+          "visible_id_count": 220,
+          "depth_min": 0.8601595759391785,
+          "depth_max": 1.0,
+          "errors": []
+        }
+      }
+    ]
+  },
+  "injections": {
+    "omit": {
+      "log_sha256": "26de60c8cc72ae742d055d4733639c64d9d7bd81edfdb4564589f5eb2f3b5310",
+      "changed": {
+        "receipts_exact_match": false,
+        "images": {
+          "id": {
+            "exact_bytes": false,
+            "bytes": 14745600,
+            "total_pixels": 3686400,
+            "changed_pixels": 1004352
+          },
+          "color": {
+            "exact_bytes": false,
+            "bytes": 14745600,
+            "total_pixels": 3686400,
+            "changed_pixels": 1004352
+          },
+          "depth": {
+            "exact_bytes": false,
+            "bytes": 14745600,
+            "total_pixels": 3686400,
+            "changed_pixels": 1004352
+          }
+        },
+        "errors": [
+          "reference_receipt_mismatch_main",
+          "reference_raw_mismatch_main_id:changed_pixels=1004352",
+          "reference_raw_mismatch_main_color:changed_pixels=1004352",
+          "reference_raw_mismatch_main_depth:changed_pixels=1004352"
+        ]
+      },
+      "hashes": {
+        "id": "557a751b0b78a76c977894d67f1ae01d84dd2d1bddae4497e7b8c7d5429f19e4",
+        "color": "3562f593655059ee78973c6ce5c7a27e239660fd1f8a90099ee7aedaca8cb00f",
+        "depth": "6b3ea7215d494e722856308b6548a24a7a012da9499bab8db71e24a720a9ae19"
+      },
+      "receipt_sha256": "917c2446a923a5e0b62334ad75fde1aca6cc42d3732e9513a37c47dc7bbaa1c8",
+      "baseline_omission_pixels": 1004352
+    },
+    "shift": {
+      "log_sha256": "f82a48949b19b404f18272a0d982db2eeb8f0f6fc323fae4330731fed6de2555",
+      "changed": {
+        "receipts_exact_match": true,
+        "images": {
+          "id": {
+            "exact_bytes": false,
+            "bytes": 14745600,
+            "total_pixels": 3686400,
+            "changed_pixels": 1073393
+          },
+          "color": {
+            "exact_bytes": false,
+            "bytes": 14745600,
+            "total_pixels": 3686400,
+            "changed_pixels": 905620
+          },
+          "depth": {
+            "exact_bytes": false,
+            "bytes": 14745600,
+            "total_pixels": 3686400,
+            "changed_pixels": 2732468
+          }
+        },
+        "errors": [
+          "reference_raw_mismatch_main_id:changed_pixels=1073393",
+          "reference_raw_mismatch_main_color:changed_pixels=905620",
+          "reference_raw_mismatch_main_depth:changed_pixels=2732468"
+        ]
+      },
+      "hashes": {
+        "id": "220af7db63a2154e6fc2984100796ffd7781f6b14e48268c4961e2d93d8ba054",
+        "color": "ede168ff14447f78df552168a425c9c78ccac7afc2ae00100b7dc049447f09d5",
+        "depth": "43f9940c1ee614ede3343219dd32177d75cc7cde4397c15c680985b169916753"
+      },
+      "receipt_sha256": "6ab03976954a3c5769aea0f87fdf6d7a1fa8c60375ed4fe60b9833a2a9bbbf12",
+      "baseline_omission_pixels": 1004352
+    }
+  },
+  "reference": "n3-poses.json r4-outdoor",
+  "against_r4": {
+    "clean": {
+      "receipts_exact_match": true,
+      "images": {
+        "id": {
+          "exact_bytes": true,
+          "bytes": 14745600,
+          "total_pixels": 3686400,
+          "changed_pixels": 0
+        },
+        "color": {
+          "exact_bytes": true,
+          "bytes": 14745600,
+          "total_pixels": 3686400,
+          "changed_pixels": 0
+        },
+        "depth": {
+          "exact_bytes": true,
+          "bytes": 14745600,
+          "total_pixels": 3686400,
+          "changed_pixels": 0
+        }
+      },
+      "errors": []
+    },
+    "omit": {
+      "receipts_exact_match": false,
+      "images": {
+        "id": {
+          "exact_bytes": false,
+          "bytes": 14745600,
+          "total_pixels": 3686400,
+          "changed_pixels": 1004352
+        },
+        "color": {
+          "exact_bytes": false,
+          "bytes": 14745600,
+          "total_pixels": 3686400,
+          "changed_pixels": 1004352
+        },
+        "depth": {
+          "exact_bytes": false,
+          "bytes": 14745600,
+          "total_pixels": 3686400,
+          "changed_pixels": 1004352
+        }
+      },
+      "errors": [
+        "reference_receipt_mismatch_main",
+        "reference_raw_mismatch_main_id:changed_pixels=1004352",
+        "reference_raw_mismatch_main_color:changed_pixels=1004352",
+        "reference_raw_mismatch_main_depth:changed_pixels=1004352"
+      ]
+    },
+    "shift": {
+      "receipts_exact_match": true,
+      "images": {
+        "id": {
+          "exact_bytes": false,
+          "bytes": 14745600,
+          "total_pixels": 3686400,
+          "changed_pixels": 1073393
+        },
+        "color": {
+          "exact_bytes": false,
+          "bytes": 14745600,
+          "total_pixels": 3686400,
+          "changed_pixels": 905620
+        },
+        "depth": {
+          "exact_bytes": false,
+          "bytes": 14745600,
+          "total_pixels": 3686400,
+          "changed_pixels": 2732468
+        }
+      },
+      "errors": [
+        "reference_raw_mismatch_main_id:changed_pixels=1073393",
+        "reference_raw_mismatch_main_color:changed_pixels=905620",
+        "reference_raw_mismatch_main_depth:changed_pixels=2732468"
+      ]
+    }
+  },
+  "tests": {
+    "cpp": 255,
+    "python": 22
+  },
+  "sha256": {
+    "fault-b-cpu.log": "430c42ac85e391c69fb567cbb9d1677ae3d093d1ae86a974548b340b6caca522",
+    "fault-tests.log": "63ecf23925405557132fc0c8c4e565f6699851752780278ca473865b2de52437"
+  }
+}

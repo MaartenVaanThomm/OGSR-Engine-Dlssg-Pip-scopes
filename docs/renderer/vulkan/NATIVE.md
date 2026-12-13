@@ -74,3 +74,5 @@ For each phase add a linked chapter with the ownership changes, invariants, evid
 **N3.1 · 13 December 2026.** [Live outdoor geometry](n3-static.json). Engine `8a78f6dca`, module `f0128b9ff`. Two launches matched all 4,183 draws and every diagnostic pixel. Loading-only passed. The first rejected launch exposed a trailing UI frame. No live actor yet.
 
 **N3.2 · 13 December 2026.** [Three fixed camera pairs](n3-poses.json). Engine `8ee4606ba`, validator `73fa5cdf8`. Six launches, 4,183 indexed draws each. Every R4 and Vulkan pair matched exactly. The float64 vertex projection missed 44 doorway depths on each backend. Modelling the compiled reference order passes all 1,239 original points per backend, with worst error 1.80e−6 or less. All six wrong-depth controls failed as required.
+
+**N3.3 · 13 December 2026.** [Live fault controls](n3-faults.json). Engine `671f7aff9`. Three live launches on the same build. Clean matched R4. Both omissions and transform drift were detected. The fixed-camera projection model has a known edge-coverage limitation on a separate DX12 archive. Keep the original oracle.

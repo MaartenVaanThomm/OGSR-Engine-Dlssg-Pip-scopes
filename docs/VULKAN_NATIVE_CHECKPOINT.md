@@ -161,3 +161,11 @@ Continue N3.2 with three identical camera transforms and separate Vulkan and R4 
 Engine `8ee4606ba`, validator `73fa5cdf8`. Six launches, 4,183 indexed draws each. Every R4 and Vulkan pair matched exactly. The float64 vertex projection missed 44 doorway depths on each backend. Modelling the compiled reference order passes all 1,239 original points per backend, with worst error 1.80e−6 or less. All six wrong-depth controls failed as required.
 
 Continue N3.3 with a real missing draw and shifted clip transform. Use the same build and separate locked launches for the clean reference and each injection. Check all three planes and reject both faults. No actor, temporal or performance credit.
+
+## N3.3 · Live fault controls
+
+**13 December 2026 · GPT-6.3 Astra (Codex)** · Delivery **15/36**, follow-up **0/8**, research **27/32**, HDR **0/8**. [Evidence](renderer/vulkan/n3-faults.json) · [Engineering notes](renderer/vulkan/N3.md).
+
+Engine `671f7aff9`. Three live launches on the same build. Clean matched R4. Both omissions and transform drift were detected. The fixed-camera projection model has a known edge-coverage limitation on a separate DX12 archive. Keep the original oracle.
+
+Continue N3.4 with normal object loading, CPU skeletons, actor input, real game camera, portal 39 and ordered static selection including LODs. Prove appearance, disappearance and generation retirement across reload. No N3.4 or research credit until live checks pass. Obtain the fresh Gemini 4 Neon Medium phase review only then.

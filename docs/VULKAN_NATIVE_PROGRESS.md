@@ -6,9 +6,9 @@
 
 ![Native Vulkan Cordon delivery and follow-up checks by phase](renderer/vulkan/native-progress.svg)
 
-**Next up · Phase N3** — Inject missing and mis-transformed geometry
+**Next up · Phase N3** — Move the live actor through portal 39
 
-[Vulkan and R4 match at three fixed poses](renderer/vulkan/N3.md#n32--three-fixed-cameras) down to the last ID, colour and depth byte. Live movement and visibility remain open. R4 stays the default.
+[Three fixed poses](renderer/vulkan/N3.md#n32--three-fixed-cameras) matched R4. [Both injected faults](renderer/vulkan/N3.md#n33--live-fault-controls) failed comparison as expected. Actor simulation, visibility, LODs and reload remain open. R4 stays the default.
 
 [Native handoff](VULKAN_NATIVE_HANDOFF.md) · [Checkpoints](VULKAN_NATIVE_CHECKPOINT.md) · [Phase reviews](VULKAN_REAL_LEVELS_PLAN.md#milestones-and-phase-reviews) · [Acceptance criteria](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) · [Research handoff](VULKAN_HANDOFF.md) · [Escape pass inventory](renderer/vulkan/SCENE.md) · [Known gaps](renderer/vulkan/AUDIT.md)
 
@@ -55,7 +55,7 @@ Draw [real Cordon geometry](VULKAN_REAL_LEVELS_PLAN.md#3-draw-escape-from-the-li
 
 - [x] Upload terrain and buildings from the live level stream and draw indexed meshes into Vulkan colour and depth. [Live outdoor geometry](renderer/vulkan/n3-static.json)
 - [x] Compare visual IDs, coverage and depth against R4 at outdoor, doorway and indoor poses. [Three fixed camera pairs](renderer/vulkan/n3-poses.json)
-- [ ] Detect a deliberately missing draw and an incorrect base vertex or transform.
+- [x] Detect a deliberately missing draw and an incorrect base vertex or transform. [Live fault controls](renderer/vulkan/n3-faults.json)
 - [ ] Move with normal input and simulation. Match portal traversal, visible geometry and LODs through a sector change.
 
 ### N4 · Materials and sky
