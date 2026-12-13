@@ -1,0 +1,200 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "id": "cordon-ga-route-v1",
+  "reference": "2026-12-13-n0-inputs.json",
+  "revision": "6018b0b42e818a861a4f700762b1f72c0c9bd25d",
+  "exe_sha256": "2ba63ed6bd23cdaeeb912ae100acdcc59e28ba73be20135a9447df64853acec8",
+  "build": "VS 2022 Release x64, separate instrumented R4 executable",
+  "replay_sha256": "ce35bb79d0cd6ded20c2296e851a6e7087d9458b1e94c3067765e6e79e18c296",
+  "validator_revision": "92f8e5c477ee34073e29874ce77408c8c85e5294",
+  "profile_git_blob": "ce4fadee6354053bc082aa1bf172d4550b0f7949",
+  "portal_git_blob": "1e4892ebc25a21f67113c3cbbab6b55216dafccb",
+  "args": "-nodlssg -immersion_sim -immersion_replay immersion_replay\\cordon.imr -start server(test/single/alife/load) client(localhost)",
+  "extra_for_capture_a_b": "-r4_attach_dump_frames 80,250,251,800,1775 -r4_attach_dump_dir <fresh-dir> -r4_attach_dump_max_mb 3072 -r4_stationary -r4_draw_capture -r4_draw_offset 200 -r4_snapshot -r4_bounds",
+  "fixed_step_ms": 10,
+  "settle_frames": 300,
+  "flash_frames": 10,
+  "weather": "default_swtc_etalon",
+  "portal": "Cordon level chunk 4, zero-based record 39. Cross z=-135.99 increasing within x=[-170.638,-169.578], y=[-19.9727,-17.8327]. Sector 15 to 4.",
+  "indexing": "Crossing row is the first replay row beyond the plane, including 10 flash frames. Events use zero-based play frames.",
+  "route_a_windows_replay_frames": {
+    "stationary": [
+      {
+        "start_replay_frame": 10,
+        "end_replay_frame": 131
+      }
+    ],
+    "turn": [
+      {
+        "start_replay_frame": 1352,
+        "end_replay_frame": 1418
+      }
+    ],
+    "walk": [
+      {
+        "start_replay_frame": 573,
+        "end_replay_frame": 1296
+      },
+      {
+        "start_replay_frame": 1451,
+        "end_replay_frame": 1826
+      }
+    ],
+    "pip_entries": [
+      137
+    ],
+    "pip_exits": [
+      387
+    ]
+  },
+  "runs": [
+    {
+      "id": "route-a",
+      "exit": 0,
+      "replay_rows": 1911,
+      "play_rows": 1901,
+      "log_sha256": "0fbd813025763ea40863b57f7f6905b110bd899ad248066dbb3d85177bd79bee",
+      "route_sha256": "f371d5b55b66b1e5273ac0762f574765f10d4da0d027a39d3b4b43831e1f62e8",
+      "bench_sha256": "52ad827d23c9d49e19805948b6afbc1977a01f24176f0a13bfac164e2a9b490a",
+      "events_play_frame_name_sector": [
+        "127 pip_on+zoom_on 15",
+        "377 pip_off+zoom_off 15",
+        "1769 sector 4"
+      ],
+      "crossings": [
+        {
+          "who": "actor_chest",
+          "row": 1778,
+          "direction": 1,
+          "u": -169.94229484333152,
+          "v": -19.07404203833694,
+          "in_rect": true
+        },
+        {
+          "who": "camera",
+          "row": 1779,
+          "direction": 1,
+          "u": -169.94229522250734,
+          "v": -18.356529782435764,
+          "in_rect": true
+        }
+      ],
+      "sector_lag_frames": 0,
+      "max_camera_step_m": 0.032578446,
+      "route_qualified": true
+    },
+    {
+      "id": "route-b",
+      "exit": 0,
+      "replay_rows": 1911,
+      "play_rows": 1901,
+      "log_sha256": "64123ca1704ef244bdbe110e81e5b26a8bbca39ceddf4140de939e02c0815320",
+      "route_sha256": "abfc34294e2ae215d0684ecff833e7da37c6b1ceb919915a90f8d607dd57cfbb",
+      "bench_sha256": "f0ca9a6f09612d4015f48881ca9cfeab5f3875be2c77764e78fa299ab5488025",
+      "events_play_frame_name_sector": [
+        "127 pip_on+zoom_on 15",
+        "377 pip_off+zoom_off 15",
+        "1769 sector 4"
+      ],
+      "crossings": [
+        {
+          "who": "actor_chest",
+          "row": 1778,
+          "direction": 1,
+          "u": -169.9615126268607,
+          "v": -19.07367465611909,
+          "in_rect": true
+        },
+        {
+          "who": "camera",
+          "row": 1779,
+          "direction": 1,
+          "u": -169.96151274171658,
+          "v": -18.358408640998004,
+          "in_rect": true
+        }
+      ],
+      "sector_lag_frames": 0,
+      "max_camera_step_m": 0.0332220495,
+      "route_qualified": true
+    },
+    {
+      "id": "capture-a",
+      "exit": 0,
+      "replay_rows": 1911,
+      "play_rows": 1901,
+      "log_sha256": "5ce4d53af0b2aa56fbf0cfa34bc934e7010cc53d381b3009da2d723b2ef6a30b",
+      "route_sha256": "a0d3383958111e78c18dc3eac65aa00a2ee7a80bdac52cc30359e18e5b3659eb",
+      "bench_sha256": "89b86819edb3c7c7d83bb5dcff993715c02449f53a40bbf2f58e95d8cd842d31",
+      "events_play_frame_name_sector": [
+        "127 pip_on+zoom_on 15",
+        "377 pip_off+zoom_off 15",
+        "1769 sector 4"
+      ],
+      "crossings": [
+        {
+          "who": "actor_chest",
+          "row": 1778,
+          "direction": 1,
+          "u": -169.95408024768648,
+          "v": -19.07371510069488,
+          "in_rect": true
+        },
+        {
+          "who": "camera",
+          "row": 1779,
+          "direction": 1,
+          "u": -169.95408079809937,
+          "v": -18.357315362095953,
+          "in_rect": true
+        }
+      ],
+      "sector_lag_frames": 0,
+      "max_camera_step_m": 0.0329744294,
+      "route_qualified": true
+    },
+    {
+      "id": "capture-b",
+      "exit": 0,
+      "replay_rows": 1911,
+      "play_rows": 1901,
+      "log_sha256": "874ab52d5da968e8d47ab457c1bc2cb9582d3ab9c500e5e887ee1948bca21532",
+      "route_sha256": "eb83025d4b230c45b58306cf78cca71c0230792060ec7ed1d9242d795d29f371",
+      "bench_sha256": "d72ab8a47d830ecd46d73ed78c25759664e8433b553aea3ca916df08899d9dca",
+      "events_play_frame_name_sector": [
+        "127 pip_on+zoom_on 15",
+        "377 pip_off+zoom_off 15",
+        "1770 sector 4"
+      ],
+      "crossings": [
+        {
+          "who": "actor_chest",
+          "row": 1779,
+          "direction": 1,
+          "u": -169.96858705469492,
+          "v": -19.078640497641896,
+          "in_rect": true
+        },
+        {
+          "who": "camera",
+          "row": 1780,
+          "direction": 1,
+          "u": -169.96858727928574,
+          "v": -18.36245836542612,
+          "in_rect": true
+        }
+      ],
+      "sector_lag_frames": 0,
+      "max_camera_step_m": 0.0328291617,
+      "route_qualified": true
+    }
+  ],
+  "negative_control": {
+    "revision": "aff1bea3b738f43a6daca3d903a5363282f0704b",
+    "id": "walk1",
+    "route_sha256": "ef6a0981cbf7be897742336d3faa8627bd9cc34726d2e7061e848553a97221c1",
+    "rejected": "Invalid actor sector on every row despite crossing the polygon."
+  },
+  "pair_qualified": false,
+  "pair_limit": "Route completion only. route-a and route-b differ by up to 0.025712 m in camera position. capture-a and capture-b cross one frame apart. Their legacy snapshot scopes at play frame 250 show 5574 and 5575 shadow submissions. Do not compare backends."
+}
