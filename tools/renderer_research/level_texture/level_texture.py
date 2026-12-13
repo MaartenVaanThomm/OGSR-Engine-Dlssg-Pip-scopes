@@ -28,23 +28,24 @@ field or mismatch fails closed with a nonzero exit.
 
 import argparse
 import json
-import math
 import re
 import struct
 import sys
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 FS_L_SHADERS = 2
 COMPRESS_MARK = 0x80000000
 
 MAX_DIM = 16384          # bounded dims per the frozen contract
-MAX_BYTES = 1 << 63     # overflow guard: no field may reach 2^63
+UINT32_MAX = 0xFFFFFFFF
+MAX_BYTES = 1 << 63     # overflow guard: byte totals stay 64-bit but below 2^63
 PINNED_ANISO = 16
-PINNED_BIAS = -0.5
+PINNED_BIAS = Decimal("-0.5")
 
 HEX16 = re.compile(r"^[0-9a-f]{16}$")
-UINT_RE = re.compile(r"^\d+$")
-FLOAT_RE = re.compile(r"^-?\d+(\.\d+)?([eE][-+]?\d+)?$")
+ASCII_UINT_RE = re.compile(r"^[0-9]+$")          # ASCII digits only, no Unicode digits
+FLOAT_RE = re.compile(r"^-?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?$")
 MARKER_LINE_RE = re.compile(
     r"^(?:\[\d{2}\.\d{2}\.\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3}\]\s+\[[^\]]+\]\s+)?LEVELTEX(?:\s+(.*))?$"
 )
@@ -122,24 +123,28 @@ def parse_shader_table(level_dir: Path):
     shader_count = struct.unpack_from("<I", sh, 0)[0]
     raw = sh[4:]
     if shader_count == 0:
-        if raw:
-            raise TextureError("level: trailing bytes in empty shaders chunk")
-        return 0, []
+        raise TextureError("level: zero shaders in shader table")
     if not raw.endswith(b"\x00") or raw.count(0) != shader_count:
         raise TextureError("level: shader count does not match NUL-terminated strings")
     entries = raw.split(b"\x00")[:-1]
+    if entries[0]:
+        raise TextureError(f"level: shader 0 must be empty, got {entries[0]!r}")
     names = []
     seen = set()
-    for idx in range(1, shader_count):  # empty shader 0 skipped
+    for idx in range(1, shader_count):  # shader 0 skipped (enforced empty above)
         entry = entries[idx]
         if b"/" not in entry:
             raise TextureError(f"level: shader {idx} has no slash separator: {entry!r}")
-        tex_part = entry.split(b"/", 1)[1]
+        family, tex_part = entry.split(b"/", 1)
+        if not family:
+            raise TextureError(f"level: shader {idx} has an empty family: {entry!r}")
         for tok in tex_part.split(b","):
             name = normalize_name(tok, f"level shader {idx}")
             if name not in seen:
                 seen.add(name)
                 names.append(name)
+    if not names:
+        raise TextureError("level: shader table lists no textures")
     return shader_count, names
 
 
@@ -178,18 +183,44 @@ def extract_markers(log_text: str):
 
 
 def parse_uint(token: str, what: str) -> int:
-    if not UINT_RE.match(token):
-        raise TextureError(f"malformed integer for {what}: {token}")
-    return int(token)
+    """Strict ASCII unsigned int, no leading zeros, bounded to uint32."""
+    if not ASCII_UINT_RE.match(token):
+        raise TextureError(f"malformed integer for {what}: {token!r}")
+    if len(token) > 1 and token[0] == "0":
+        raise TextureError(f"leading zero not allowed for {what}: {token!r}")
+    if len(token) > 10:  # uint32 max has 10 digits; fail cleanly on excessive digits
+        raise TextureError(f"excessive digits for {what}: {token!r}")
+    val = int(token)
+    if val > UINT32_MAX:
+        raise TextureError(f"integer out of uint32 range for {what}: {token!r}")
+    return val
+
+
+def parse_byte_count(token: str, what: str) -> int:
+    """Strict ASCII unsigned byte total: no leading zeros, kept 64-bit, must stay < 2^63."""
+    if not ASCII_UINT_RE.match(token):
+        raise TextureError(f"malformed byte count for {what}: {token!r}")
+    if len(token) > 1 and token[0] == "0":
+        raise TextureError(f"leading zero not allowed for {what}: {token!r}")
+    if len(token) > 19:  # 2^63-1 has 19 digits; fail cleanly on excessive digits
+        raise TextureError(f"excessive digits for {what}: {token!r}")
+    val = int(token)
+    if val >= MAX_BYTES:
+        raise TextureError(f"byte count reaches 2^63 for {what}: {token!r}")
+    return val
 
 
 def parse_bias(token: str) -> float:
+    """Bias must equal -0.5 exactly by decimal value (no float rounding of near text)."""
     if not FLOAT_RE.match(token):
-        raise TextureError(f"malformed float for bias: {token}")
-    val = float(token)
-    if not math.isfinite(val):
-        raise TextureError(f"non-finite bias: {token}")
-    return val
+        raise TextureError(f"malformed float for bias: {token!r}")
+    try:
+        val = Decimal(token)
+    except InvalidOperation:
+        raise TextureError(f"malformed float for bias: {token!r}")
+    if val != PINNED_BIAS:
+        raise TextureError(f"begin bias not pinned {PINNED_BIAS}: {token!r}")
+    return float(val)
 
 
 def validate_log(log_path: Path, shader_count: int, names: list, mode=None):
@@ -237,8 +268,7 @@ def validate_log(log_path: Path, shader_count: int, names: list, mode=None):
             aniso = parse_uint(fields["aniso"], "begin aniso")
             if not 1 <= aniso <= 16 or aniso != PINNED_ANISO:
                 raise TextureError(f"begin aniso not pinned {PINNED_ANISO}: {m}")
-            if parse_bias(fields["bias"]) != PINNED_BIAS:
-                raise TextureError(f"begin bias not pinned {PINNED_BIAS}: {m}")
+            parse_bias(fields["bias"])  # enforces exact decimal -0.5
             begin_seen = True
             state = "images"
         elif tok[0] == "image":
@@ -264,7 +294,7 @@ def validate_log(log_path: Path, shader_count: int, names: list, mode=None):
             if not 1 <= mip_count <= full_mip_count(width, height):
                 raise TextureError(f"bad mip chain {mip_count} for {width}x{height}: {m}")
             nbytes = active_bytes(fmt, width, height, mip_count)
-            if parse_uint(bytes_s, "image activeBytes") != nbytes:
+            if parse_byte_count(bytes_s, "image activeBytes") != nbytes:
                 raise TextureError(f"image {idx} activeBytes mismatch: log {bytes_s} != computed {nbytes}: {m}")
             if not HEX16.match(src):
                 raise TextureError(f"image {idx} sourceHash not 16 lowercase hex: {m}")
@@ -286,7 +316,7 @@ def validate_log(log_path: Path, shader_count: int, names: list, mode=None):
             if len(tok) != 4:
                 raise TextureError(f"ready field count: {m}")
             if (parse_uint(tok[1], "ready textures"), parse_uint(tok[2], "ready mips"),
-                    parse_uint(tok[3], "ready bytes")) != (total, sum_mips, sum_bytes):
+                    parse_byte_count(tok[3], "ready bytes")) != (total, sum_mips, sum_bytes):
                 raise TextureError(f"ready sums mismatch: {m}")
             ready_seen = True
             state = "unload"
@@ -304,7 +334,7 @@ def validate_log(log_path: Path, shader_count: int, names: list, mode=None):
     if not (begin_seen and len(images) == total and ready_seen and unload_seen):
         raise TextureError("truncated marker sequence (missing begin/images/ready/unload)")
     return {"mode": mode, "shaders": shader_count, "textures": total,
-            "aniso": PINNED_ANISO, "bias": PINNED_BIAS,
+            "aniso": PINNED_ANISO, "bias": float(PINNED_BIAS),
             "sumMipCount": sum_mips, "sumActiveBytes": sum_bytes,
             "images": images}
 
