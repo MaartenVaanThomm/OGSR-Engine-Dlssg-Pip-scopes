@@ -10,12 +10,62 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <string_view>
+#include <vector>
 
 namespace immersion_sim
 {
 constexpr unsigned MinFlashFrames = 3;   // matches the wall-clock replay (ImmersionReplay FlashFrames)
 constexpr double MinFlashMs = 100.0;     // matches the wall-clock replay's 100 ms minimum
 constexpr std::uint32_t Seed = 0x51D0C10Cu;
+
+// Reference mode (launch flag -immersion_reference, N0 reproducible R4 reference). It needs
+// -immersion_sim and -immersion_replay, a script with fixed_dt 0.01, and then removes the wall-time
+// leaks that remain in plain -immersion_sim: the fixed clock runs from the first frame instead of
+// from the first playable frame, starting at a constant value.
+constexpr std::uint32_t ReferenceBaseMs = 10000u;                // clock value before the first tick
+constexpr double ReferenceDt = 0.01;                             // the only step the reference accepts
+constexpr std::uint32_t ReferenceCameraSeed = Seed ^ 0xCA3E7A00u; // dedicated camera-effect stream
+constexpr std::uint32_t ReferenceLuaSeed = Seed ^ 0x1AA50000u;    // math.randomseed of the game script VM
+constexpr std::uint32_t ReferenceOsTimeBase = 1700000000u;        // os.time() = base + simulated seconds
+constexpr std::uint32_t ReferenceAlifeObjectBudget = 512u;       // objects per ALife level-registry pass
+
+inline bool IsReferenceStep(double dtSec) { return std::fabs(dtSec - ReferenceDt) < 1e-9; }
+
+// What the command line asked for. Matching is exact and case-sensitive, like the engine flags.
+struct Launch
+{
+    bool sim{};
+    bool reference{};
+    bool replay{};
+
+    bool referenceReady() const { return reference && sim && replay; }
+    const char* referenceProblem() const
+    {
+        if (!reference)
+            return nullptr;
+        if (!sim)
+            return "-immersion_reference needs -immersion_sim";
+        if (!replay)
+            return "-immersion_reference needs -immersion_replay <file>";
+        return nullptr;
+    }
+};
+
+inline Launch ParseLaunch(const std::vector<std::string_view>& args)
+{
+    Launch launch;
+    for (const auto arg : args)
+    {
+        if (arg == "-immersion_sim")
+            launch.sim = true;
+        else if (arg == "-immersion_reference")
+            launch.reference = true;
+        else if (arg == "-immersion_replay")
+            launch.replay = true;
+    }
+    return launch;
+}
 
 // ceil(ms / step) with a tolerance for the binary representation of the step (10 ms -> exact).
 inline unsigned CeilFrames(double ms, double dtSec)
@@ -63,15 +113,18 @@ public:
     // Value shown for a raw clock reading while not Fixed.
     std::uint32_t Adjust(std::uint32_t rawMs) const { return rawMs + offsetMs_; }
 
-    // Begin the fixed timeline at the value the engine shows for rawMs now (no jump).
-    void Start(std::uint32_t rawMs, double dtSec)
+    // Begin the fixed timeline at an explicit value (reference mode: a constant, no raw reading).
+    void StartAt(std::uint32_t baseMs, double dtSec)
     {
-        baseMs_ = Adjust(rawMs);
-        lastMs_ = baseMs_;
+        baseMs_ = baseMs;
+        lastMs_ = baseMs;
         ticks_ = 0;
         dtSec_ = dtSec;
         mode_ = Mode::Fixed;
     }
+
+    // Begin the fixed timeline at the value the engine shows for rawMs now (no jump).
+    void Start(std::uint32_t rawMs, double dtSec) { StartAt(Adjust(rawMs), dtSec); }
 
     // One simulated step. The first Tick after Start reports exactly one step of delta.
     Sample Tick()
