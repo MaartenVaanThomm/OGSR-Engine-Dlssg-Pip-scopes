@@ -13,8 +13,11 @@ param(
     [string]$BRevision,
     [string[]]$Order = ('0a 0r 1a 1b 1r 2r 2b 2a 3b 3a 3r 4r 4a 4b 5a 5r 5b'.Split(' ')),
     [string]$Lock = "$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1",
+    [switch]$SampleMemory,
+    [switch]$DebugLayer,
     [switch]$Execute,
-    [switch]$MatchedTaa
+    [switch]$MatchedTaa,
+    [switch]$Movement
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -61,9 +64,12 @@ function AssertInputs {
 function Names([string]$dir, [string]$filter) {
     @(Get-ChildItem -LiteralPath $dir -File -Filter $filter | ForEach-Object { $_.Name })
 }
+if ($Movement -and -not $MatchedTaa) { throw 'Movement requires matched TAA.' }
+$replayName = if ($Movement) { 'r5_motion.imr' } else { 'r4_static.imr' }
 function Arguments([string]$id) {
     $extra = if ($id.EndsWith('r')) { ' -r5' } else { '' }
-    '-nodlssg' + $extra + ' -immersion_replay immersion_replay\r4_static.imr -start server(test/single/alife/load) client(localhost)'
+    if ($DebugLayer) { $extra += ' -dxdbg' }
+    '-nodlssg' + $extra + ' -immersion_replay immersion_replay\' + $replayName + ' -start server(test/single/alife/load) client(localhost)'
 }
 if (($AExe -and -not $ARevision) -or ((-not $AExe) -and $ARevision)) { throw 'A exe and revision must be given together.' }
 if (($BExe -and -not $BRevision) -or ((-not $BExe) -and $BRevision)) { throw 'B exe and revision must be given together.' }
@@ -101,7 +107,8 @@ $engine = Join-Path $gamePath 'bin_x64/xrEngine.exe'
 $profile = Join-Path $gamePath 'profile-before.ltx'
 $userProfile = Join-Path $gamePath '_appdata_/user_ogsr.ltx'
 $save = Join-Path $gamePath '_appdata_/savedgames/test.sav'
-$imr = Join-Path $gamePath '_appdata_/immersion_replay/r4_static.imr'
+$installedImr = Join-Path $gamePath "_appdata_/immersion_replay/$replayName"
+$imr = if ($Movement) { Join-Path $PSScriptRoot $replayName } else { $installedImr }
 $logs = Join-Path $gamePath '_appdata_/logs'
 $replays = Join-Path $gamePath '_appdata_/immersion_replay'
 foreach ($p in @($engine, $profile, $userProfile, $save, $imr, $logs, $replays)) { NoLinks $p }
@@ -141,6 +148,7 @@ if (-not $Execute) {
     }
     return
 }
+$samplerPath = (Resolve-Path "$PSScriptRoot/sample_memory.ps1").Path
 $marker = Join-Path $gamePath '.r4-disposable'
 if (-not (Test-Path -LiteralPath $marker -PathType Leaf)) { throw 'Live execution requires game/.r4-disposable.' }
 NoLinks $marker
@@ -188,7 +196,13 @@ try {
         $stageShaders = if ($usePrecise) { $preciseHashes } elseif ($matchedTaa) { $stockHashes } else { $null }
         $times = & $Lock -Owner "OGSR R5 / $id" -WaitSeconds 600 -Run {
             if (Get-Process xrEngine,frozen11,frozen12,visibility11,visibility12 -ErrorAction SilentlyContinue) { throw 'Renderer busy' }
+            $createdReplay = $false
             try {
+                if ($Movement) {
+                    [IO.File]::Copy($imr, $installedImr, $false)
+                    $createdReplay = $true
+                    if ((Hash $installedImr) -ne $imrHash) { throw 'Movement replay changed.' }
+                }
                 Copy-Item -LiteralPath $source -Destination $engine -Force
                 Copy-Item -LiteralPath $stageProfile -Destination $userProfile -Force
                 if ($matchedTaa) {
@@ -202,7 +216,9 @@ try {
                 $beforeLogs = Names $logs 'xray*.log'; $beforeCsv = Names $replays '*.bench.csv'
                 $started = [DateTimeOffset]::Now
                 $process = Start-Process -FilePath $engine -ArgumentList (Arguments $id) -WorkingDirectory (Join-Path $gamePath 'bin_x64') -WindowStyle Hidden -PassThru
-                if (-not $process.WaitForExit(90000)) {
+                if ($SampleMemory) {
+                    & $samplerPath -GameProcess $process -OutputFile (Join-Path $runDir 'memory.csv')
+                } elseif (-not $process.WaitForExit(90000)) {
                     $process.Kill($true)
                     $process.WaitForExit()
                     throw "$id timed out after 90 seconds."
@@ -213,8 +229,10 @@ try {
                 if ($matchedTaa -and ((Hash $gameVs) -ne $stageShaders.vs -or (Hash $gameGs) -ne $stageShaders.gs -or (Hash $gamePs) -ne $stageShaders.ps)) { throw "$id shader changed." }
                 [pscustomobject]@{start=$started;end=$ended;logs=$beforeLogs;csv=$beforeCsv}
             } finally {
-                try { [IO.File]::WriteAllBytes($engine, $originalEngine) }
-                finally {
+                try {
+                    try { if ($createdReplay) { Remove-Item -LiteralPath $installedImr } }
+                    finally { [IO.File]::WriteAllBytes($engine, $originalEngine) }
+                } finally {
                     try { [IO.File]::WriteAllBytes($userProfile, $originalProfile) }
                     finally {
                         if ($matchedTaa) {
@@ -239,8 +257,15 @@ try {
         $runDir = Join-Path $outputPath $id; [IO.Directory]::CreateDirectory($runDir) | Out-Null
         Copy-Item -LiteralPath $newLogs[0].FullName -Destination (Join-Path $runDir 'game.log')
         Copy-Item -LiteralPath $newCsv[0].FullName -Destination (Join-Path $runDir $newCsv[0].Name)
-        $meta = [ordered]@{ id=$id; pressure=$null; revision=$rev; exe_sha256=$expectedExe; profile_sha256=$stageProfileHash; save_sha256=$saveHash; imr_sha256=$imrHash; content_sha256=$contentHash; args=(Arguments $id); started=$started.ToString('o'); ended=$ended.ToString('o'); exit=0; csv=$newCsv[0].Name; csv_sha256=(Hash (Join-Path $runDir $newCsv[0].Name)); log_sha256=(Hash (Join-Path $runDir 'game.log')) }
+        $meta = [ordered]@{ sampled_memory=[bool]$SampleMemory; id=$id; pressure=$null; revision=$rev; exe_sha256=$expectedExe; profile_sha256=$stageProfileHash; save_sha256=$saveHash; imr_sha256=$imrHash; content_sha256=$contentHash; args=(Arguments $id); started=$started.ToString('o'); ended=$ended.ToString('o'); exit=0; csv=$newCsv[0].Name; csv_sha256=(Hash (Join-Path $runDir $newCsv[0].Name)); log_sha256=(Hash (Join-Path $runDir 'game.log')) }
         if ($matchedTaa) { $meta['shaders'] = [ordered]@{ vs=$stageShaders.vs; gs=$stageShaders.gs; ps=$stageShaders.ps } }
+        if ($Movement) {
+            $motionName = $newCsv[0].Name.Replace('.bench.csv','.csv')
+            $motionFile = Join-Path $replays $motionName
+            NoLinks $motionFile
+            Copy-Item -LiteralPath $motionFile -Destination (Join-Path $runDir $motionName)
+            $meta['motion_sha256'] = Hash $motionFile
+        }
         $meta | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $runDir 'run.json') -Encoding utf8NoBOM
     }
 } finally {

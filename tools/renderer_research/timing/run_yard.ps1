@@ -19,6 +19,7 @@ param(
     [string]$Order = '',
     [string]$Lock = "$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1",
     [switch]$DebugLayer,
+    [switch]$SampleMemory,
     [switch]$Execute
 )
 Set-StrictMode -Version Latest
@@ -91,6 +92,7 @@ if (-not $Execute) {
     return
 }
 
+$samplerPath = (Resolve-Path "$PSScriptRoot/sample_memory.ps1").Path
 $marker = Join-Path $gamePath '.r4-disposable'
 if (-not (Test-Path -LiteralPath $marker -PathType Leaf)) { throw 'Live execution requires game/.r4-disposable.' }
 NoLinks $marker
@@ -117,7 +119,9 @@ foreach ($id in $ids) {
             $beforeLogs = Names $logs 'xray*.log'
             $started = [DateTimeOffset]::Now
             $process = Start-Process -FilePath $engine -ArgumentList (Arguments $id) -WorkingDirectory (Join-Path $gamePath 'bin_x64') -WindowStyle Hidden -PassThru
-            if (-not $process.WaitForExit(90000)) {
+            if ($SampleMemory) {
+                & $samplerPath -GameProcess $process -OutputFile (Join-Path $runDir 'memory.csv')
+            } elseif (-not $process.WaitForExit(90000)) {
                 $process.Kill($true)
                 $process.WaitForExit()
             }
@@ -133,7 +137,7 @@ foreach ($id in $ids) {
     NoLinks $new[0].FullName
     $log = Join-Path $runDir 'game.log'
     Copy-Item -LiteralPath $new[0].FullName -Destination $log
-    $meta = [ordered]@{id=$id;revision=$rev;exe_sha256=$exeHash;profile_sha256=$profileHash;log_sha256=(Hash $log);
+    $meta = [ordered]@{ sampled_memory=[bool]$SampleMemory;id=$id;revision=$rev;exe_sha256=$exeHash;profile_sha256=$profileHash;log_sha256=(Hash $log);
         started=$result.start.ToString('o');ended=$result.end.ToString('o');exit=$result.code;args=(Arguments $id)}
     $meta | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $runDir 'run.json') -Encoding utf8NoBOM
     if ($result.code -ne 0 -or -not (Select-String -LiteralPath $log -Pattern 'R5YARD end frames=360')) {

@@ -47,12 +47,12 @@ The first played frame consumes no script time, and the first frames are
 | `wait 1000` (pre-roll, absorbs first-frame and flash) | 1 | ~101, unsegmented |
 | `marker seg:off`, `mouse_smooth 600 120 4000`, `marker seg_end` | 3 | 400 in `off` |
 | `wait 1000` idle | 1 | ~100, unsegmented |
-| `marker seg:zoom`, `action wpn_zoom down`, `mouse_smooth 300 60 2000`, `action wpn_zoom up`, `mouse_smooth 300 -60 2000`, `marker seg_end` | 6 | 200 + 200 = 400 in `zoom` |
+| `marker seg:zoom`, `wait 300`, `action wpn_zoom down`, `mouse_smooth 300 60 1700`, `action wpn_zoom up`, `mouse_smooth 300 -60 2000`, `marker seg_end` | 7 | 30 + 170 + 200 = 400 in `zoom` |
 | `wait 1000` idle | 1 | ~100, unsegmented |
 | `marker seg:walk`, `action forward down`, `mouse_smooth 200 0 4000`, `action forward up`, `marker seg_end` | 5 | 400 in `walk` |
 | `wait 1000` idle, `quit` | 2 | ~100, unsegmented, then quit |
 
-`seg:zoom` holds `wpn_zoom` through the first 2000 ms pan (zoom-in / zoomed
+`seg:zoom` starts with 300 ms unzoomed, then holds `wpn_zoom` through the first 1700 ms pan (zoom-in / zoomed
 pan) and releases it for the second 2000 ms pan (zoom-out / unzoomed pan), so
 one segment exercises both PiP transitions. `seg:walk` holds `forward` for
 the full 4000 ms with a 200-count lateral pan. `seg:off` pans unzoomed with no

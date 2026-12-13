@@ -56,8 +56,8 @@ DEBUG = re.compile(r'R5DEBUG enabled=0 errors=0 warnings=0(?=\s|$)')
 BAD = re.compile(r'R5ERROR|R5FALLBACK|fallback', re.IGNORECASE)
 
 
-def stats(values):
-    series.require(len(values) == 256 and all(type(x) in (int, float) and math.isfinite(x) and x > 0 for x in values), 'invalid matched frame times')
+def stats(values, count=256):
+    series.require(len(values) == count and all(type(x) in (int, float) and math.isfinite(x) and x > 0 for x in values), 'invalid matched frame times')
     ordered = sorted(values)
     return {'mean_ms': statistics.mean(values), **{f'p{p}_ms': ordered[math.ceil(p * len(ordered) / 100) - 1] for p in (50, 95, 99)}}
 
@@ -123,17 +123,23 @@ def shader_digests(directory):
     return digests
 
 
-def analyze(directory, matched_taa=False):
+def analyze(directory, matched_taa=False, segment=None):
     directory = Path(directory)
     series.require(directory.is_dir(), 'series directory missing')
     order = TAA_ORDER if matched_taa else ORDER
     warmups = TAA_WARMUPS if matched_taa else WARMUPS
     expected_args = TAA_ARGS if matched_taa else ARGS
+    if segment is not None:
+        import movement
+        series.require(matched_taa and segment in ('off','zoom','walk'), 'invalid movement mode')
+        expected_args = {arm: arg.replace('r4_static.imr','r5_motion.imr') for arm,arg in expected_args.items()}
+        imr_hash = series.digest(Path(__file__).with_name('r5_motion.imr'))
     shaders = shader_digests(directory) if matched_taa else None
     runs, common, build, adapter, previous_end = {}, None, None, None, None
     for run_id in order:
         folder = directory / run_id
         meta = json.loads((folder / 'run.json').read_text(encoding='utf-8-sig'), object_pairs_hook=series.unique_json)
+        series.require(isinstance(meta, dict) and meta.get('sampled_memory', False) is False, 'exclude memory sampling from timing')
         series.require(isinstance(meta, dict) and meta.get('id') == run_id, f'{run_id}: invalid id')
         series.require(type(meta.get('exit')) is int and meta['exit'] == 0, f'{run_id}: invalid exit')
         series.require(meta.get('pressure') in (None, ''), f'{run_id}: unexpected pressure')
@@ -170,7 +176,12 @@ def analyze(directory, matched_taa=False):
         series.require(triple == adapter, f'{run_id}: adapter vendor, device or size changed')
         paths = [m.group(1) for line in lines if (m := series.LOG_PATH.search(line))]
         series.require(len(paths) == 1 and ntpath.basename(paths[0]).lower() == name.lower(), f'{run_id}: logged CSV basename mismatch')
-        runs[run_id] = stats(legacy.validate(log, csv_path))
+        if segment is None:
+            runs[run_id] = stats(legacy.validate(log, csv_path))
+        else:
+            series.require(identity[2] == imr_hash, 'movement input changed')
+            series.require(name.endswith('.bench.csv') and series.digest(folder / name.replace('.bench.csv', '.csv')) == meta.get('motion_sha256'), 'motion archive changed')
+            runs[run_id] = stats(movement.validate(log, csv_path)[segment], 400)
     blocks = []
     for number in range(1, 6):
         a, b, r = (runs[f'{number}{arm}'] for arm in 'abr')
@@ -195,6 +206,8 @@ def analyze(directory, matched_taa=False):
         overlay = {metric: {'median': statistics.median(v), 'min': min(v), 'max': max(v)} for metric in METRICS if (v := [(runs[f'{n}a'][metric] + runs[f'{n}b'][metric]) / 2 for n in range(1, 6)])}
         report['stock_vs_overlay'] = {'stock': stock, 'overlay_mean': overlay, 'S-M': summary['S-M'],
                                       'note': 'S-M compares the stock-R4 run per block with mean(A,B); compare the S-M spread with the B-A noise reference; descriptive only.'}
+    if segment is not None:
+        report["segment"] = segment
     return report
 
 
@@ -202,9 +215,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
     parser.add_argument('--matched-taa', action='store_true', help='validate the 23-run TAA series with stock-R4 arms')
+    parser.add_argument('--segment', choices=['off', 'zoom', 'walk'])
     args = parser.parse_args(argv)
     try:
-        print(json.dumps(analyze(args.directory, args.matched_taa), indent=2, allow_nan=False))
+        print(json.dumps(analyze(args.directory, args.matched_taa, args.segment), indent=2, allow_nan=False))
         return 0
     except (OSError, UnicodeError, csv.Error, ValueError, KeyError, TypeError) as exc:
         print(json.dumps({'qualified': False, 'error': str(exc)}))

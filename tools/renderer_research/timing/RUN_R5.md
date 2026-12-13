@@ -29,3 +29,21 @@ pwsh -File tools/renderer_research/timing/run_r5.ps1 `
 Before any launch, the runner derives `profile-taa.ltx` in the fresh output by changing only the single `r_aa_mode st_opt_dlss` line of `profile-before.ltx` to `r_aa_mode st_opt_taa` (Latin-1 byte-preserving, exactly one such line required), archives the three original game `3dss_reticle.{vs,gs,ps}` shaders from `gamedata/shaders/r3/` to `output/stock/`, and generates the precision overlay via `../frozen/lens_precision.py` to `output/precise/`. The dry run prints the TAA profile hash and the per-arm shader set (`stock` or `precise`) and writes nothing.
 
 The default order becomes `0s 0a 0r 1s 1a 1b 1r 2r 2b 2a 2s 3b 3s 3r 3a 4r 4a 4s 4b 5a 5r 5b 5s`; arms `a`/`b`/`r` stage the `precise` overlay while arm `s` stages the original `stock` shader. Pass `-Order` for an arbitrary subset for smoke (for example `-Order @('0s','0a')`); an `s` id without `-MatchedTaa` is rejected. Each launch still holds one T3 lock per process: inside the lease it stages the executable, the TAA profile, and the selected shader set, verifies all hashes before and after the run, and restores the original game executable, user profile, and all three shaders immediately in the per-launch `finally`. `run.json` keeps the identical schema except `profile_sha256` is the staged TAA profile and a `shaders` object (`vs`/`gs`/`ps` hashes of the actually selected files) is appended; `content_sha256` is always the base original game content before and after. Do not run anything else against the install concurrently; concurrent staging from a second process is not supported.
+
+### Extra workload and diagnostics
+
+Add `-Movement -MatchedTaa` to run [the three-segment script](R5_MOTION.md).
+Use a fresh output directory and pass `--matched-taa --segment off`,
+`--matched-taa --segment zoom` or `--matched-taa --segment walk` to
+r5_pairs.py. The replay file must be absent in the install. Each launch
+creates its own copy and removes it on exit. The runner archives both
+CSVs. A change to the checked-in replay requires pinning the matching
+source revision before analyzing an older series.
+
+For a separate diagnostic launch use `-Order 0r -DebugLayer` or
+`-Order 0a,0r -SampleMemory`. Memory sampling uses per-process Windows
+GPU performance counters, which update asynchronously. Treat the largest
+sample as a lower bound. Keep these runs outside the timing series.
+The yard runner also accepts `-SampleMemory` with `-Order '0a,0r'`.
+Its order argument is a comma-delimited string. The gameplay runner
+takes a PowerShell string array. Inspect R5INFO for debug messages.

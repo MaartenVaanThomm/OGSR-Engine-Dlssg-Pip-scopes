@@ -7,8 +7,9 @@ mouse_smooth 600 120 4000
 marker seg_end
 wait 1000
 marker seg:zoom
+wait 300
 action wpn_zoom down
-mouse_smooth 300 60 2000
+mouse_smooth 300 60 1700
 action wpn_zoom up
 mouse_smooth 300 -60 2000
 marker seg_end

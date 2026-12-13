@@ -124,6 +124,7 @@ def analyze(directory):
     for run_id in ORDER:
         folder = directory / run_id
         meta = json.loads((folder / 'run.json').read_text(encoding='utf-8-sig'), object_pairs_hook=series.unique_json)
+        series.require(isinstance(meta, dict) and meta.get('sampled_memory', False) is False, 'exclude memory sampling from timing')
         series.require(isinstance(meta, dict) and meta.get('id') == run_id, f'{run_id}: invalid id')
         series.require(type(meta.get('exit')) is int and meta['exit'] == 0, f'{run_id}: invalid exit')
         series.require(isinstance(meta.get('revision'), str) and series.REV.fullmatch(meta['revision']), f'{run_id}: invalid revision')
