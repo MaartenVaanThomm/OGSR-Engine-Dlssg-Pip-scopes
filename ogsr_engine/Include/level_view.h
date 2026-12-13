@@ -18,7 +18,6 @@ struct View { bool pip; uint32_t frame, play, width, height; float viewProjectio
 constexpr uint32_t kMaxRenderWidth = 16384u;
 constexpr uint32_t kMaxRenderHeight = 16384u;
 constexpr uint32_t kStaticNormalType = 0u;
-constexpr uint32_t kTriangleListTopology = 4u;
 constexpr char kDefaultShaderPrefix[] = "default/";
 
 struct CandidateInput {
@@ -31,7 +30,7 @@ struct CandidateInput {
     uint32_t recordPassIndex = 0;
     uint32_t invPassIndex = 0;
     uint32_t stride = 0;
-    uint32_t topology = 0;
+    bool triangleList = false;
     uint32_t baseVertex = 0;
     uint32_t firstIndex = 0;
     uint32_t indexCount = 0;
@@ -90,7 +89,8 @@ inline bool hasPositionFloat3Stream0Offset0(const level_geometry::VertexLayout& 
             e.offset == 0 &&
             e.type == level_geometry::Float3 &&
             e.usage == level_geometry::Position &&
-            e.usageIndex == 0) {
+            e.usageIndex == 0 &&
+            e.method == 0) {
             return true;
         }
     }
@@ -178,13 +178,17 @@ inline SelectOutcome selectStaticDraw(
     }
 
     // Selected candidate: every remaining property must cross-check cleanly.
+    if (in.selection.lodId != -1) {
+        error = "invalid_non_lod_id";
+        return SelectOutcome::Error;
+    }
     if (in.baseVertex != in.invBaseVertex ||
         in.firstIndex != in.invFirstIndex ||
         in.indexCount != in.invIndexCount) {
         error = "record_inv_range_mismatch";
         return SelectOutcome::Error;
     }
-    if (in.topology != kTriangleListTopology) {
+    if (!in.triangleList) {
         error = "unsupported_topology";
         return SelectOutcome::Error;
     }
@@ -200,6 +204,10 @@ inline SelectOutcome selectStaticDraw(
         error = "normal_geometry_ref_mismatch";
         return SelectOutcome::Error;
     }
+    if (entry->normal.ref.lodCount != 0) {
+        error = "unexpected_lod_count_on_non_lod";
+        return SelectOutcome::Error;
+    }
     if (entry->normal.ref.vbId == level_geometry::unknown ||
         entry->normal.ref.ibId == level_geometry::unknown ||
         entry->normal.ref.vCount == 0) {
@@ -207,14 +215,13 @@ inline SelectOutcome selectStaticDraw(
         return SelectOutcome::Error;
     }
 
-    const uint64_t drawEndIndex = static_cast<uint64_t>(in.firstIndex) + static_cast<uint64_t>(in.indexCount);
-    const uint64_t refEndIndex = static_cast<uint64_t>(entry->normal.ref.iBase) + static_cast<uint64_t>(entry->normal.ref.iCount);
     if (in.baseVertex != entry->normal.ref.vBase ||
-        in.firstIndex < entry->normal.ref.iBase ||
-        drawEndIndex > refEndIndex) {
-        error = "draw_range_outside_catalog_ref";
+        in.firstIndex != entry->normal.ref.iBase ||
+        in.indexCount != entry->normal.ref.iCount) {
+        error = "draw_range_mismatch_catalog_ref";
         return SelectOutcome::Error;
     }
+    const uint64_t drawEndIndex = static_cast<uint64_t>(in.firstIndex) + static_cast<uint64_t>(in.indexCount);
 
     const level_catalog::VertexBufferMeta* vbMeta = catalog.getVertexBuffer(false, entry->normal.ref.vbId);
     if (!vbMeta) {
