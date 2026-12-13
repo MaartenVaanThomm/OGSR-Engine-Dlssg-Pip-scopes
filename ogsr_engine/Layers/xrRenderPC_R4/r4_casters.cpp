@@ -45,7 +45,7 @@ struct Context {
     bool active, sealed, inLeaf, normal, accumulating, pip, snapshot;
     const char* error;
     // DYNINV narrow dynamic bracket (pending only; entries go to the pool below).
-    const void* dynOwner;
+    unsigned dynObject;
     unsigned dynType, dynMaterial, dynPass, dynXfp, dynDigest;
     float dynLod, dynTrans[3];
     char dynModel[r4dyninv::kModelChars];
@@ -93,7 +93,7 @@ void noteDyn(unsigned ctx, Context& c, unsigned ordinal, unsigned baseV, unsigne
     e.lod = c.dynLod; e.xfp = c.dynXfp;
     std::memcpy(e.trans, c.dynTrans, sizeof e.trans);
     e.digestValue = c.dynDigest; e.material = c.dynMaterial;
-    e.object = r4dyninv::kUnknown; // render layer cannot resolve CObject ids
+    e.object = c.dynObject;
     std::memcpy(e.model, c.dynModel, r4dyninv::kModelChars);
 }
 }
@@ -131,7 +131,7 @@ void dynamicLeaf(unsigned ctx, const r4dyninv::Begin& b) {
 #ifndef R4CASTERS_CPU_TEST
     if (!r4level::active) return;
 #endif
-    c->dynOwner = b.owner;
+    c->dynObject = b.object;
     c->dynType = b.type;
     c->dynMaterial = b.material;
     c->dynPass = b.pass;
@@ -340,16 +340,18 @@ bool endFrame() {
                 if (e.scope != plays[i].ctx || e.list != plays[i].list) continue;
                 unsigned lodBits;
                 std::memcpy(&lodBits, &e.lod, sizeof lodBits);
-                char xfp[16], dig[16], mat[16];
+                char xfp[16], dig[16], mat[16], obj[16];
                 if (e.xfp == r4dyninv::kUnknown) std::strcpy(xfp, "unknown");
                 else std::snprintf(xfp, sizeof xfp, "%08x", e.xfp);
                 if (e.digestValue == r4dyninv::kUnknown) std::strcpy(dig, "unknown");
                 else std::snprintf(dig, sizeof dig, "%08x", e.digestValue);
                 if (!e.material) std::strcpy(mat, "unknown");
                 else std::snprintf(mat, sizeof mat, "%u", e.material);
-                Msg("DYNINV cast %s %u %u %u %u %u %u %u %08x %s %s %s unknown %s %.3f %.3f %.3f",
+                if (e.object == r4dyninv::kUnknown) std::strcpy(obj, "unknown");
+                else std::snprintf(obj, sizeof obj, "%u", e.object);
+                Msg("DYNINV cast %s %u %u %u %u %u %u %u %08x %s %s %s %s %s %.3f %.3f %.3f",
                     e.view ? "main" : "pip", e.cascade, e.ordinal, e.type, e.pass, e.count,
-                    e.base, e.start, lodBits, xfp, dig, mat, e.model[0] ? e.model : "unknown",
+                    e.base, e.start, lodBits, xfp, dig, mat, obj, e.model[0] ? e.model : "unknown",
                     e.trans[0], e.trans[1], e.trans[2]);
             }
         }

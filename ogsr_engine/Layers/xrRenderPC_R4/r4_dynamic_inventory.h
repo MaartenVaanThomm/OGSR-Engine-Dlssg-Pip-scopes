@@ -7,9 +7,8 @@
 // type, pass index, geometry index/Base/Start counts, LOD, world-matrix
 // fingerprint, world translation, model-name digest, level material id and
 // gameplay object id, with explicit `unknown` wherever a field is unavailable.
-// Pointers passed in are opaque identity tokens: hashed or copied synchronously
-// during the call, never retained as aliases, never dereferenced afterwards,
-// never exported.
+// `model` and `matrix16` are borrowed: hashed or copied synchronously during
+// the call, never retained as aliases, never dereferenced afterwards.
 // Capacity: up to kMaxDraw dynamic draws per captured frame (immediate context)
 // and up to kMaxCastPool dynamic caster draws across the 6 lists (2048 per
 // list; far cascades alone exceed 500 across contexts). Overflow fails the
@@ -17,8 +16,8 @@
 // the existing record_overflow handling.
 // API-neutral: only <cstddef>/<cstdint>, no D3D/DXGI/Vulkan/xrCore types, so the
 // R4CASTERS_CPU_TEST harness and the render layer share it. The render layer
-// cannot resolve gameplay CObject ids, so the object field stays unknown until a
-// local hook provides one. Implementation: Muse Spark 1.3.
+// resolves the gameplay CObject id with the same smart_cast the render layer's
+// LightTrack uses, guarded against null and invalid ids. Implementation: Muse Spark 1.3.
 #include <cstddef>
 #include <cstdint>
 
@@ -51,7 +50,7 @@ inline unsigned fingerprint(const float* m16) {
 // callee copies or hashes it during the call and never retains it. `matrix16`
 // is 16 contiguous floats (Fmatrix storage order: translation at [12..14]).
 struct Begin {
-    const void* owner = nullptr; // opaque gameplay object token, never exported
+    unsigned object = kUnknown; // gameplay CObject id (u16 widened), or unknown
     unsigned type = kUnknown; // dxRender_Visual::Type (MT_*), or unknown
     const char* model = nullptr; // stable model debug name, or null
     unsigned material = 0; // level shader id, 0 = unknown
@@ -76,7 +75,7 @@ struct Entry {
     float trans[3] = {}; // world translation, for pinpointing divergences (valid when xfp is known)
     unsigned digestValue = kUnknown;
     unsigned material = 0;
-    unsigned object = kUnknown; // gameplay CObject id when a local hook provides one
+    unsigned object = kUnknown; // gameplay CObject id (u16 widened), or unknown
     char model[kModelChars] = {};
 };
 } // namespace r4dyninv
