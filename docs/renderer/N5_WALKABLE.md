@@ -137,3 +137,19 @@ The final CPU pass included 350 C++ tests and 593 Python tests. The console outp
 | `level_life` | 48 |
 
 For each row run `py -3.11 -B -m unittest discover -s "tools/renderer_research/$suite"` from the implementation checkout. Run `tests\run_tests.cmd` for the C++ tests. Validate the final replay inventory by hashing each path relative to the live dump directory and comparing to `sample_sha256` in the walk evidence. To reconstruct the sample coverage, map the third field of each issued row through the `LEVELMAT bind` records. Count a draw once per issued row, including a tree batch once. For pixels look up each nonzero unsigned 32-bit ID minus one against the second issued field within that view. ID zero belongs to the sky. Count the two PiP samples separately from the 16 main views.
+
+## Independent review
+
+**Gemini 4 Neon at Medium · PASS** on `4fd0ab4b8..039a2565e`. No blocking changes. The reviewer used the archived hardware outputs and independent CPU checks. The review did not launch the game, recompile C++ or operate the desktop. It verified the four manifests, all sampled digests, the ordered streams, route, resize and reload results, isolated modes and desktop preferences. It reproduced the earlier progressive mismatch, rejected a stale-proof mutation and a false retirement count, and confirmed the short debug run lacked a valid OS receipt. The coordinator ran the private catalog test with `LEVEL_CATALOG_DIR` set. That optional case was skipped in the independent pass.
+
+### Follow-up decisions
+
+| Finding | Disposition |
+| --- | --- |
+| Fence allocation on failed waits | Before timeout recovery, advance the next value on a successful signal consistently. Compare `r5_device.cpp:575–580` and `:1132–1138`. A wait failure can otherwise leave a previously signalled value available for reuse. All N5 waits completed. |
+| First-slot reuse | The proof intentionally fails if the initial slot changes. For dynamic objects, use generation-aware identities independent of allocator order and retain negative lookups across despawn. Texture and target identity need separate checks. |
+| Arena growth | The checker flags strictly increasing peaks and applies fixed caps. A plateau then a jump can pass. Retain the per-generation numbers. All measured reload peaks decreased, and unload counts independently returned to zero. Extend sampling beyond live world frames when HUD or loading draws use the arena. |
+| Precache schedule | The reference-only change protects the reproducibility gate. The ordinary clock still allows early dispatch. Investigate threshold publication if an ordinary-clock race is observed. |
+| Window helper and comments | Each restart comprises two complete resize pairs. Retain ownership and exit checks around asynchronous calls. Refresh process details when extending the probe. The previous-visibility objection concerns [ShowWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindow). [ShowWindowAsync](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindowasync) reports whether the request started. The helper also requires observed iconic and restored states. |
+
+N5 closes only the static-preview criteria. The earlier warning reports, translated services and unscripted play requirement remain visible in the [delivery plan](../DX12_NATIVE_PLAN.md#n8).

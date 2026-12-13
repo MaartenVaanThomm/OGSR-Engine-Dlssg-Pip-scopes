@@ -20,7 +20,7 @@ The [rail yard and translated game](renderer/PHASE_4B.md#device-and-frame-contra
 
 ## Integration order
 
-**Approved 13 December 2026.** [N0](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n0-phase-review), [N1](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n1-phase-review), [N2](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n2-phase-review), [N3](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n3-phase-review) and [N4](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n4-phase-review) passed independent review. The N4 texture, foliage and atmosphere records support future Vulkan reuse. N5 is approved and in progress. See the [architecture and decisions](renderer/NATIVE_ARCHITECTURE.md) for runtime paths, ownership, model contributions and the audit trail. Review and checkpoint each phase before proceeding.
+**Approved 13 December 2026.** [N0](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n0-phase-review), [N1](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n1-phase-review), [N2](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n2-phase-review), [N3](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n3-phase-review) [N4](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n4-phase-review) and [N5](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n5-phase-review) passed independent review. The N4 texture, foliage and atmosphere records support future Vulkan reuse. The [walkable static preview](renderer/N5_WALKABLE.md#reproduce-the-preview) is available. N6 awaits owner approval. See the [architecture and decisions](renderer/NATIVE_ARCHITECTURE.md) for runtime paths, ownership, model contributions and the audit trail. Review and checkpoint each phase before proceeding.
 
 ### Shared engine work
 
