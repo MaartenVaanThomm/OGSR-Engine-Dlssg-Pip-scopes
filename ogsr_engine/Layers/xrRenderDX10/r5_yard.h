@@ -33,15 +33,18 @@
 //
 // Scene (all vertex-coloured albedo; light/fog live in the shader):
 //   warm weathered concrete ground with patchwork tone shifts, gravel rail
-//   bed with two steel rails + ~60 creosote sleepers, siding stub, six
-//   corrugated-rib containers (oxide red / slate blue / olive / ochre),
-//   warehouse hall with gable roof, door + window bands, span gantry crane,
-//   seven power-line poles with sagging catenary wire pairs, ring of pines,
-//   distant hills, drifting cloud billboards, fence run, barrels / crates /
-//   pallets / shed / signal / light mast / puddle, dark contact-shadow
-//   quads under masses, and an inward-facing sky gradient shell so no pixel
-//   is ever left to the clear colour alone.
-// Triangle budget: ~10k triangles total (vertices ~40k), hard cap 300k.
+//   bed with ballast shoulders + cinder centre strip, two steel rails +
+//   ~60 creosote sleepers, siding stub, service road with dashed centreline
+//   and grounded weed tufts, six detailed containers (oxide red / slate blue
+//   / olive / ochre) with end-door locking rods, warehouse hall with gable
+//   roof, plinth / pilasters / ridge / gutters, door + window bands, span
+//   gantry crane, seven power-line poles with sagging catenary wire pairs,
+//   ring of pines, distant hills, fence run, barrels / crates / pallets /
+//   shed / signal / light mast / puddle, dark contact-shadow quads under
+//   masses, and an inward-facing sky shell whose smooth gradient + faint
+//   procedural clouds are evaluated per-pixel from world direction (no
+//   billboard clouds) so no pixel is ever left to the clear colour alone.
+// Triangle budget: ~11k triangles total (vertices ~45k), hard cap 300k.
 // Z-fighting: every decal/shadow quad is lifted >= 0.015 above its parent;
 // no two surfaces are coplanar.
 
@@ -383,6 +386,20 @@ inline Mesh build()
     for (float sx = 4.25f; sx <= 5.75f; sx += 1.5f)
         b.box(sx, 0.30f, 34.0f, 0.09f, 0.12f, 26.0f, rust.data(), 0.10f, 32);
     b.box(5.0f, 0.55f, 46.5f, 2.2f, 0.9f, 0.8f, creosote.data(), 0.1f, 33); // stop block
+    // Ballast shoulders (pale crushed-stone strips, sit on bed top, no coplanar).
+    {
+        const float shoulder[3] = { 0.52f, 0.50f, 0.46f };
+        const float cinder[3] = { 0.30f, 0.285f, 0.27f };
+        const float n[3] = { 0, 1, 0 };
+        b.quad(-2.95f, 0.265f, -70.0f, -2.95f, 0.265f, 60.0f, -2.05f, 0.265f, 60.0f,
+            -2.05f, 0.265f, -70.0f, n[0], n[1], n[2], shoulder);
+        b.quad(2.05f, 0.265f, -70.0f, 2.05f, 0.265f, 60.0f, 2.95f, 0.265f, 60.0f,
+            2.95f, 0.265f, -70.0f, n[0], n[1], n[2], shoulder);
+        // Dark cinder/oil centre strip between the rails (above ballast top,
+        // below rail heads; sleepers pierce it, never coplanar with them).
+        b.quad(-0.55f, 0.265f, -70.0f, -0.55f, 0.265f, 60.0f, 0.55f, 0.265f, 60.0f,
+            0.55f, 0.265f, -70.0f, n[0], n[1], n[2], cinder);
+    }
 
     // ---- Containers: six ribbed boxes, three stacks.
     {
@@ -411,6 +428,38 @@ inline Mesh build()
                 for (int ez = -1; ez <= 1; ez += 2)
                     b.box(cx + ex * (sx * 0.5f - 0.12f), y0 + 1.32f, cz + ez * (sz * 0.5f - 0.12f),
                         0.24f, 2.6f, 0.24f, darkTrim.data());
+            // End-door leaves + locking rods on one short face (grounded detail).
+            {
+                const float doorC[3] = { pc[0] * 0.88f, pc[1] * 0.88f, pc[2] * 0.88f };
+                const float rodC[3] = { 0.22f, 0.21f, 0.20f };
+                const float ex = alongX ? (sx * 0.5f + 0.035f) : 0.0f;
+                const float ez = alongX ? 0.0f : (sz * 0.5f + 0.035f);
+                const float eyc = y0 + 1.32f;
+                if (alongX)
+                {
+                    b.box(cx + sx * 0.5f + 0.02f, eyc, cz, 0.06f, 2.4f, sz - 0.3f, doorC, 0.06f,
+                        static_cast<std::uint32_t>(340 + k * 4));
+                    for (int lr = 0; lr < 4; ++lr)
+                    {
+                        const float fz = (lr - 1.5f) * 0.5f * (sz - 0.3f);
+                        b.box(cx + sx * 0.5f + 0.07f, eyc, cz + fz,
+                            0.05f, 2.3f, 0.05f, rodC);
+                    }
+                    (void)ex;
+                    (void)ez;
+                }
+                else
+                {
+                    b.box(cx, eyc, cz + sz * 0.5f + 0.02f, sx - 0.3f, 2.4f, 0.06f, doorC, 0.06f,
+                        static_cast<std::uint32_t>(340 + k * 4));
+                    for (int lr = 0; lr < 4; ++lr)
+                    {
+                        const float fx = (lr - 1.5f) * 0.5f * (sx - 0.3f);
+                        b.box(cx + fx, eyc, cz + sz * 0.5f + 0.07f,
+                            0.05f, 2.3f, 0.05f, rodC);
+                    }
+                }
+            }
             // Corrugation ribs on the long sides.
             const int ribs = 9;
             for (int r = 0; r < ribs; ++r)
@@ -442,6 +491,20 @@ inline Mesh build()
         b.box(-16.0f, 3.5f, -18.0f, 15.0f, 7.0f, 24.0f, wall.data(), 0.08f, 401);
         b.gable(-23.5f, -8.5f, 7.0f, 3.2f, -30.0f, -6.0f, roof.data());
         b.box(-16.0f, 7.05f, -18.0f, 16.2f, 0.25f, 25.2f, darkTrim.data()); // eave trim
+        // Concrete plinth, pilaster strips, ridge cap and gutters (all offset,
+        // never coplanar with the walls / roof planes).
+        b.box(-8.42f, 0.55f, -18.0f, 0.16f, 1.1f, 24.2f, C(0.52f, 0.49f, 0.44f).data()); // plinth
+        for (int pi = 0; pi < 5; ++pi)
+            b.box(-8.40f, 3.5f, -27.0f + pi * 4.5f, 0.18f, 7.0f, 0.5f, C(0.60f, 0.55f, 0.48f).data(),
+                0.06f, static_cast<std::uint32_t>(410 + pi)); // pilasters
+        {
+            const float ridgeA[3] = { -16.0f, 10.2f, -30.2f }, ridgeB[3] = { -16.0f, 10.2f, -5.8f };
+            b.beam(ridgeA, ridgeB, 0.35f, 0.18f, darkTrim.data()); // ridge cap
+            const float g0a[3] = { -23.6f, 7.0f, -30.1f }, g0b[3] = { -23.6f, 7.0f, -5.9f };
+            const float g1a[3] = { -8.4f, 7.0f, -30.1f }, g1b[3] = { -8.4f, 7.0f, -5.9f };
+            b.beam(g0a, g0b, 0.16f, 0.16f, darkTrim.data()); // gutters
+            b.beam(g1a, g1b, 0.16f, 0.16f, darkTrim.data());
+        }
         // Sliding doors (dark insets on the +X face, lifted to avoid coplanar).
         for (int d = 0; d < 3; ++d)
         {
@@ -547,20 +610,49 @@ inline Mesh build()
                 hillC, hillCap, static_cast<std::uint32_t>(1100 + i));
     }
 
-    // ---- Cloud billboards high over the north horizon.
+    // ---- Service road with dashed centreline + grounded weed tufts.
+    // (Clouds now live in the pixel shader; no floating billboards.)
     {
-        for (int i = 0; i < 7; ++i)
+        const float asphalt[3] = { 0.38f, 0.375f, 0.365f };
+        const float dashW[3] = { 0.72f, 0.70f, 0.64f };
+        const float n[3] = { 0, 1, 0 };
+        // East-west service road south of the fence: z in [17.5, 21.5].
+        // Rides at 0.032 to clear the 0.015 expansion-joint inlays.
+        b.quad(-30.0f, 0.032f, 17.5f, -30.0f, 0.032f, 21.5f, 24.0f, 0.032f, 21.5f,
+            24.0f, 0.032f, 17.5f, n[0], n[1], n[2], asphalt);
+        for (int d = 0; d < 13; ++d)
         {
-            const float x = -180.0f + i * 60.0f + (detail::hash01(1200 + i) - 0.5f) * 30.0f;
-            const float y = 78.0f + detail::hash01(1210 + i) * 34.0f;
-            const float z = -190.0f - detail::hash01(1220 + i) * 60.0f;
-            const float w = 34.0f + detail::hash01(1230 + i) * 22.0f;
-            const float h = 7.0f + detail::hash01(1240 + i) * 4.0f;
-            const float m = 0.92f + detail::hash01(1250 + i) * 0.08f;
-            const float c[3] = { 0.93f * m, 0.94f * m, 0.95f * m };
-            const float n[3] = { 0, 0, 1 };
-            b.quad(x - w / 2, y - h / 2, z, x - w / 2, y + h / 2, z,
-                x + w / 2, y + h / 2, z, x + w / 2, y - h / 2, z, n[0], n[1], n[2], c);
+            const float x0 = -28.0f + d * 4.0f;
+            b.quad(x0, 0.040f, 19.35f, x0, 0.040f, 19.65f, x0 + 2.0f, 0.040f, 19.65f,
+                x0 + 2.0f, 0.040f, 19.35f, n[0], n[1], n[2], dashW);
+        }
+        // Low weed/grass tufts: small grounded pyramids, never floating.
+        for (int g = 0; g < 70; ++g)
+        {
+            const float gx = -40.0f + detail::hash01(1200 + g) * 80.0f;
+            const float gz = -60.0f + detail::hash01(1260 + g) * 110.0f;
+            // Keep tufts off the track bed / road / building footprints.
+            if (gx > -3.5f && gx < 3.5f && gz > -70.0f && gz < 60.0f)
+                continue;
+            if (gz > 16.0f && gz < 23.0f)
+                continue;
+            if (gx > -24.0f && gx < -8.0f && gz > -31.0f && gz < -5.0f)
+                continue;
+            if (gx > 10.5f && gx < 16.5f && gz > 10.0f && gz < 15.0f)
+                continue; // tool shed footprint
+            const float gs = 0.18f + detail::hash01(1320 + g) * 0.30f;
+            const float gh = 0.25f + detail::hash01(1380 + g) * 0.45f;
+            const float gg = 0.8f + detail::hash01(1390 + g) * 0.4f;
+            const float leaf[3] = { 0.30f * gg, 0.38f * gg, 0.18f * gg };
+            const float yb = 0.0f;
+            const std::uint32_t a = b.vert(gx - gs, yb, gz, 0, 1, 0, leaf[0], leaf[1], leaf[2]);
+            const std::uint32_t cc = b.vert(gx + gs, yb, gz, 0, 1, 0, leaf[0], leaf[1], leaf[2]);
+            const std::uint32_t dd = b.vert(gx, yb, gz + gs, 0, 1, 0, leaf[0], leaf[1], leaf[2]);
+            const std::uint32_t ee = b.vert(gx, yb, gz - gs, 0, 1, 0, leaf[0], leaf[1], leaf[2]);
+            const std::uint32_t tip = b.vert(gx, yb + gh, gz, 0, 1, 0,
+                leaf[0] * 1.15f, leaf[1] * 1.15f, leaf[2] * 1.15f);
+            b.tri(a, cc, tip);
+            b.tri(dd, ee, tip);
         }
     }
 
@@ -596,11 +688,11 @@ inline Mesh build()
             b.box(x, 0.10f, z, s + 0.25f, 0.14f, s + 0.25f, creosote.data(), 0.1f,
                 static_cast<std::uint32_t>(1470 + i)); // pallet
         }
-        // Tool shed.
-        b.box(13.5f, 0.02f, 18.0f, 4.4f, 0.04f, 3.6f, shadowC.data());
-        b.box(13.5f, 1.5f, 18.0f, 3.8f, 3.0f, 3.0f, C(0.58f, 0.52f, 0.44f).data(), 0.08f, 1501);
-        b.box(13.5f, 3.15f, 18.0f, 4.3f, 0.22f, 3.5f, rust.data(), 0.08f, 1502);
-        b.box(13.5f, 1.3f, 16.44f, 1.1f, 2.0f, 0.10f, darkTrim.data()); // shed door
+        // Tool shed (north of the service road, clear of its surface).
+        b.box(13.5f, 0.02f, 12.5f, 4.4f, 0.04f, 3.6f, shadowC.data());
+        b.box(13.5f, 1.5f, 12.5f, 3.8f, 3.0f, 3.0f, C(0.58f, 0.52f, 0.44f).data(), 0.08f, 1501);
+        b.box(13.5f, 3.15f, 12.5f, 4.3f, 0.22f, 3.5f, rust.data(), 0.08f, 1502);
+        b.box(13.5f, 1.3f, 10.94f, 1.1f, 2.0f, 0.10f, darkTrim.data()); // shed door
         // Fence run along z = 14, x in [-20, 4].
         for (int i = 0; i <= 12; ++i)
         {
@@ -626,14 +718,14 @@ inline Mesh build()
         b.box(-8.9f, 13.15f, 12.0f, 0.55f, 0.30f, 0.40f, C(0.93f, 0.90f, 0.80f).data());
         b.box(-7.1f, 13.15f, 12.0f, 0.55f, 0.30f, 0.40f, C(0.93f, 0.90f, 0.80f).data());
         b.box(-8.0f, 0.02f, 12.0f, 1.2f, 0.04f, 1.2f, shadowC.data());
-        // Puddle with mud rim on the concrete apron.
+        // Puddle with mud rim, riding above the service road (road at 0.032).
         {
             const float mud[3] = { 0.40f, 0.37f, 0.32f };
             const float wet[3] = { 0.52f, 0.60f, 0.66f };
             const float n[3] = { 0, 1, 0 };
-            b.quad(2.5f, 0.018f, 20.0f, 2.5f, 0.018f, 24.0f, 7.5f, 0.018f, 24.0f, 7.5f, 0.018f, 20.0f,
+            b.quad(2.5f, 0.048f, 20.0f, 2.5f, 0.048f, 24.0f, 7.5f, 0.048f, 24.0f, 7.5f, 0.048f, 20.0f,
                 n[0], n[1], n[2], mud);
-            b.quad(3.0f, 0.026f, 20.5f, 3.0f, 0.026f, 23.5f, 7.0f, 0.026f, 23.5f, 7.0f, 0.026f, 20.5f,
+            b.quad(3.0f, 0.056f, 20.5f, 3.0f, 0.056f, 23.5f, 7.0f, 0.056f, 23.5f, 7.0f, 0.056f, 20.5f,
                 n[0], n[1], n[2], wet);
         }
     }
@@ -642,11 +734,14 @@ inline Mesh build()
     // Viewed from inside (culling is disabled on the host); normals point
     // inward so the fixed sun/ambient term in the shader stays well defined.
     {
-        constexpr std::uint32_t kSeg = 64;
+        constexpr std::uint32_t kSeg = 96;
         constexpr float kPi = 3.14159265358979323846f;
         constexpr float kR = 500.0f;
-        const float bands[5] = { -10.0f, 20.0f, 70.0f, 130.0f, 172.0f };
-        for (int band = 0; band < 4; ++band)
+        // Eight fine bands: vertex colours already near-continuous; the pixel
+        // shader re-evaluates the same gradient from world direction, so no
+        // Mach-band ring can survive interpolation.
+        const float bands[9] = { -10.0f, 12.0f, 34.0f, 56.0f, 80.0f, 104.0f, 128.0f, 150.0f, 172.0f };
+        for (int band = 0; band < 8; ++band)
         {
             const float y0 = bands[band], y1 = bands[band + 1];
             for (std::uint32_t i = 0; i < kSeg; ++i)
@@ -723,9 +818,11 @@ inline std::array<float, 16> camera(unsigned frame, float aspect)
 // One-cbuffer benchmark shader. VSMain (vs_5_0) transforms by vp and passes
 // albedo through; PSMain (ps_5_0) applies a fixed warm sun + sky/ground
 // ambient, a faint backlight wrap so silhouettes never crush, and distance
-// fog into the clear colour. The sky shell (|world.xz| > 400) keeps most of
-// its gradient. No textures, samplers, UAVs or extra bindings; every path
-// returns a defined float4.
+// fog into the clear colour. Sky pixels (|world.xz| > 400) ignore vertex
+// colour/lighting and re-evaluate a smooth world-direction gradient with
+// faint two-octave value-noise clouds (no sin-based hashes: fract/floor
+// arithmetic only, bit-identical DX11/DX12). No textures, samplers, UAVs or
+// extra bindings; every path returns a defined float4.
 inline constexpr char shader[] = R"HLSL(
 cbuffer Frame : register(b0)
 {
@@ -757,8 +854,45 @@ VSOut VSMain(VSIn i)
     return o;
 }
 
+float skyHash(float2 p)
+{
+    float3 p3 = fract(float3(p.xyx) * 0.3183099f + float3(0.11f, 0.17f, 0.13f));
+    p3 *= 19.19f;
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+float skyNoise(float2 p)
+{
+    float2 ip = floor(p);
+    float2 fp = fract(p);
+    float2 u = fp * fp * (3.0f - 2.0f * fp);
+    return lerp(lerp(skyHash(ip), skyHash(ip + float2(1.0f, 0.0f)), u.x),
+        lerp(skyHash(ip + float2(0.0f, 1.0f)), skyHash(ip + float2(1.0f, 1.0f)), u.x), u.y);
+}
+
 float4 PSMain(VSOut i) : SV_Target
 {
+    float isSky = step(400.0f, length(i.world.xz));
+    if (isSky > 0.5f)
+    {
+        // Continuous gradient from world height: no vertex bands, no facets.
+        float h = saturate((i.world.y + 10.0f) / 182.0f);
+        float hs = h * h * (3.0f - 2.0f * h);
+        float3 horizon = float3(0.76f, 0.82f, 0.86f);
+        float3 mid     = float3(0.47f, 0.63f, 0.79f);
+        float3 zenith  = float3(0.30f, 0.48f, 0.68f);
+        float3 skyCol = lerp(horizon, mid, saturate(hs * 2.0f));
+        skyCol = lerp(skyCol, zenith, saturate(hs * 2.0f - 1.0f));
+        // Faint procedural cirrus from view direction (two value-noise octaves).
+        float3 dir = i.world - float3(0.0f, 8.0f, 0.0f);
+        dir /= length(dir);
+        float2 skyp = dir.xz / (abs(dir.y) + 0.35f);
+        float nse = skyNoise(skyp * 1.4f) * 0.65f + skyNoise(skyp * 2.9f + 7.3f) * 0.35f;
+        float fade = saturate((h - 0.04f) / 0.22f) * (1.0f - saturate((h - 0.72f) / 0.24f));
+        float cl = smoothstep(0.58f, 0.85f, nse) * fade;
+        skyCol = lerp(skyCol, float3(0.92f, 0.93f, 0.94f), cl * 0.40f);
+        return float4(saturate(skyCol), 1.0f);
+    }
     float3 n = normalize(i.norm);
     float3 sunDir  = normalize(float3(-0.45f, 0.72f, 0.38f));
     float3 sunTint = float3(1.0f, 0.93f, 0.82f);
@@ -767,9 +901,7 @@ float4 PSMain(VSOut i) : SV_Target
     float  skyAmt  = n.y * 0.5f + 0.5f;
     float3 amb     = lerp(float3(0.30f, 0.305f, 0.32f), float3(0.55f, 0.60f, 0.68f), skyAmt);
     float3 col    = i.col * (amb + sunTint * diff * 0.95f);
-    float  isSky  = step(400.0f, length(i.world.xz));
     float  fogF   = saturate((i.clip.w - 60.0f) / (420.0f - 60.0f));
-    fogF *= (1.0f - isSky * 0.92f);
     float3 fogCol = float3(0.65f, 0.73f, 0.78f);
     col = lerp(col, fogCol, fogF);
     return float4(saturate(col), 1.0f);
