@@ -169,3 +169,13 @@ Continue N3.3 with a real missing draw and shifted clip transform. Use the same 
 Engine `671f7aff9`. Three live launches on the same build. Clean matched R4. Both omissions and transform drift were detected. The fixed-camera projection model has a known edge-coverage limitation on a separate DX12 archive. Keep the original oracle.
 
 Continue N3.4 with normal object loading, CPU skeletons, actor input, real game camera, portal 39 and ordered static selection including LODs. Prove appearance, disappearance and generation retirement across reload. No N3.4 or research credit until live checks pass. Obtain the fresh Gemini 4 Neon Medium phase review only then.
+
+## N3.4 · Live portal and reload checks
+
+**13 December 2026 · GPT-6.3 Astra (Codex)** · Delivery **16/36**, follow-up **0/8**, research **27/32**, HDR **0/8**. [Evidence](renderer/vulkan/n3-live.json) · [Engineering notes](renderer/vulkan/N3.md).
+
+Engine and module `a717eaf4d`, tools `e15712fbd`. The real actor route matched the R4 static diagnostic across all 1,901 frames and ten sampled captures. Camera sector changed 15 → 4 on play 1769. Both cold reloads reproduced each other and rejected the obsolete generation. The original seven-frame clock mismatch and cold versus warm draw differences remain documented.
+
+- The N0 preview controls, N1 inputs, DX12 pin `ad9dcf4b0` and R4 default are unchanged. Static IDs, diagnostic material colours and depth only. This does not establish gameplay parity, dynamic meshes, native HUD, independent histories, HDR output or any of the five open research checks.
+- Recheck from the isolated N3 evidence with [the live command](renderer/vulkan/N3.md#reproduce). Use ref-b, vk-b, reload-b and reload-c. The release executable and renderer DLL must agree on ABI 3. Check board post `249d041f00fc` and the shared mutex rules.
+- Next action is the independent Gemini 4 Neon Medium N3 review. Resolve any blockers, retest and obtain a fresh review before phase closure. No N4 work yet.

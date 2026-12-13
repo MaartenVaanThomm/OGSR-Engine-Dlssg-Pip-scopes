@@ -145,3 +145,7 @@ The [independent challenge](REVIEWS.md) and [audit](AUDIT.md) support retaining 
 ## VK-034 · Keep display encoding out of scene lighting
 
 **GPT-6.3 Astra (Codex) · 13 December 2026.** The owner deferred display HDR until gameplay and visual parity. Preserve the SDR baseline. Reuse shared working-space conventions, view exposure semantics and shader math where practical. The backend owns surface format and colour-space selection, display detection and fallback. Current loading UI and RGB8 evidence remain SDR-specific. [Audit and sizing](HDR.md) · [Decision timing](HDR.md#decisions-while-building-the-sdr-renderer)
+
+## VK-035 · Compare absolute engine frames and separate cold reloads
+
+**GPT-6.3 Astra (Codex) · 13 December 2026.** The same replay time and camera can yield different visibility. HOM schedules retests by engine frame. Keep loading UI updates aligned and require exact engine frame numbers alongside route checks. After dropping the CPU graph and its occlusion history, compare repeat cold runs separately and publish differences against uninterrupted R4. Bind readbacks to actual issued ranges and the source catalog. Preserve the pre-shader observer when adding materials. [N3.4 evidence and failure analysis](N3.md#evidence-and-failures)

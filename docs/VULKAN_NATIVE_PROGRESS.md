@@ -6,9 +6,9 @@
 
 ![Native Vulkan Cordon delivery and follow-up checks by phase](renderer/vulkan/native-progress.svg)
 
-**Next up · Phase N3** — Move the live actor through portal 39
+**Next up · Phase N3** — Independent review of the Cordon static world
 
-[Three fixed poses](renderer/vulkan/N3.md#n32--three-fixed-cameras) matched R4. [Both injected faults](renderer/vulkan/N3.md#n33--live-fault-controls) failed comparison as expected. Actor simulation, visibility, LODs and reload remain open. R4 stays the default.
+[Live actor movement](renderer/vulkan/N3.md#n34--live-traversal-draw-order-and-reload) matched all 1,901 ordered R4 diagnostic frames and ten sampled captures. Both renderer reloads rejected the old generation. Materials, HUD and PiP remain open. R4 stays the default.
 
 [Native handoff](VULKAN_NATIVE_HANDOFF.md) · [Checkpoints](VULKAN_NATIVE_CHECKPOINT.md) · [Phase reviews](VULKAN_REAL_LEVELS_PLAN.md#milestones-and-phase-reviews) · [Acceptance criteria](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) · [Research handoff](VULKAN_HANDOFF.md) · [Escape pass inventory](renderer/vulkan/SCENE.md) · [Known gaps](renderer/vulkan/AUDIT.md)
 
@@ -56,7 +56,7 @@ Draw [real Cordon geometry](VULKAN_REAL_LEVELS_PLAN.md#3-draw-escape-from-the-li
 - [x] Upload terrain and buildings from the live level stream and draw indexed meshes into Vulkan colour and depth. [Live outdoor geometry](renderer/vulkan/n3-static.json)
 - [x] Compare visual IDs, coverage and depth against R4 at outdoor, doorway and indoor poses. [Three fixed camera pairs](renderer/vulkan/n3-poses.json)
 - [x] Detect a deliberately missing draw and an incorrect base vertex or transform. [Live fault controls](renderer/vulkan/n3-faults.json)
-- [ ] Move with normal input and simulation. Match portal traversal, visible geometry and LODs through a sector change.
+- [x] Move with normal input and simulation. Match portal traversal, visible geometry and LODs through a sector change. [Live portal and reload checks](renderer/vulkan/n3-live.json)
 
 ### N4 · Materials and sky
 
