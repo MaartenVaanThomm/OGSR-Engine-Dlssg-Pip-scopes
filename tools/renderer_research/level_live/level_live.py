@@ -83,6 +83,27 @@ Validates:
   "LEVELTREE error" / "LEVELTREEISSUE error" lines are rejected even without
   the flag. Without --foliage the run is unchanged and any .trees file in a
   sample directory fails as an extra entry.
+- --atmosphere (pair-only; implies --foliage and therefore --surface,
+  --require-lod and --require-issue): N4 M4 atmosphere mode. Each log must
+  carry exactly one ordered LEVELSKY <dev> <main|pip> <17 lowercase hex8
+  words> row per LEVELIVE view row in the same (dev, view) order, the 17
+  words being the big-endian uint32 float32 bits of sky[3], fogNear,
+  fog[3], fogFar, sun[3], direction[3], ambient[3] (pad fields excluded).
+  All words must be finite, sky/fog/sun/ambient components nonnegative,
+  fogNear >= 0, fogFar > fogNear and direction nonzero; LEVELSKY rows must
+  match bit-for-bit between runs for every active play key. An explicit
+  "LEVELSKY error" line is rejected even without the flag. In this mode a
+  background pixel (id 0, depth 1) must be opaque (alpha byte exactly 255)
+  instead of zero-coloured, all foreground checks (including diagnostic
+  magenta) are unchanged, and sampled sky pixels are probed against an
+  independent double-precision oracle built from the view VP and the env
+  words: row-major VP, NDC (2*(x+0.5)/width-1, 1-2*(y+0.5)/height), unit ray
+  towards +w, pixel-centre grid of stride 32. The report carries the checked
+  point count and the max per-channel RGBA8 byte difference per sampled view;
+  more than 1 code per channel away from the solar rim (cosine > 0.99989
+  excluded from the tolerance probe only, never from the exact pair compare
+  over the whole frame) fails, and at least one sky pixel must be checked
+  across the whole run. Without --atmosphere the run is unchanged.
 - Counts are canonical decimal uint32 and digests lowercase 16-hex FNV-1a64
   over little-endian uint32 word sequences; a zero count requires the empty
   digest cbf29ce484222325. Explicit "LEVELISSUE error" / "LEVELLOD error"
@@ -267,6 +288,14 @@ class TreeRow:
 
 
 @dataclass
+class SkyRow:
+    dev: int
+    view: str
+    words: tuple[str, ...]  # 17 lowercase hex8 words, pad fields excluded
+    lineno: int
+
+
+@dataclass
 class TexBeginRow:
     native: int
     shaders: int
@@ -301,6 +330,7 @@ class ParsedRun:
     require_lod: bool = False
     surface: bool = False
     foliage: bool = False
+    atmosphere: bool = False
     errors: list[str] = field(default_factory=list)
     view_rows: list[ViewRow] = field(default_factory=list)
     presents: list[PresentRow] = field(default_factory=list)
@@ -308,6 +338,7 @@ class ParsedRun:
     lods: list[LodRow] = field(default_factory=list)
     trees: list[TreeRow] = field(default_factory=list)
     tree_issues: list[TreeRow] = field(default_factory=list)
+    skies: list[SkyRow] = field(default_factory=list)
     tex_begins: list[TexBeginRow] = field(default_factory=list)
     tex_readies: list[TexReadyRow] = field(default_factory=list)
     tex_unloads: list[tuple[int, int]] = field(default_factory=list)  # (names, lineno)
@@ -455,6 +486,29 @@ def parse_tree_line(msg: str, lineno: int, run: ParsedRun, tag: str) -> None:
     (run.trees if tag == "LEVELTREE" else run.tree_issues).append(row)
 
 
+def parse_sky_line(msg: str, lineno: int, run: ParsedRun) -> None:
+    """LEVELSKY <dev> <main|pip> <17 lowercase hex8 words: sky[3] fogNear
+    fog[3] fogFar sun[3] direction[3] ambient[3], pad fields excluded>.
+    An explicit "LEVELSKY error" line is rejected always, even without
+    --atmosphere; structural rules apply only in atmosphere mode."""
+    parts = msg.split()
+    if not parts or parts[0] != "LEVELSKY":
+        return
+    if len(parts) >= 2 and parts[1] == "error":
+        run.errors.append(f"levelsky_error_line_{lineno}:{msg}")
+        return
+    if not run.atmosphere:
+        return
+    if len(parts) != 20 or parts[2] not in EXPECTED_VIEWS:
+        run.errors.append(f"malformed_levelsky_line_{lineno}")
+        return
+    dev = parse_uint(parts[1])
+    if dev is None or not all(HEX8_RE.match(w) for w in parts[3:]):
+        run.errors.append(f"malformed_levelsky_fields_line_{lineno}")
+        return
+    run.skies.append(SkyRow(dev=dev, view=parts[2], words=tuple(parts[3:]), lineno=lineno))
+
+
 def parse_tex_line(msg: str, lineno: int, run: ParsedRun) -> None:
     """LEVELTEX begin native=<u> shaders=<u> textures=<u> aniso=<u> bias=<g>,
     LEVELTEX ready <names> <mips> <bytes>, LEVELTEX unload <names>. An explicit
@@ -583,6 +637,9 @@ def parse_log(log_path: Path, run: ParsedRun) -> None:
                 continue
             if msg.startswith("LEVELMAT"):
                 parse_mat_line(msg, lineno, run)
+                continue
+            if msg.startswith("LEVELSKY"):
+                parse_sky_line(msg, lineno, run)
                 continue
             if not msg.startswith("LEVELIVE"):
                 if R4_PRESENT_RE.match(msg):
@@ -1052,6 +1109,135 @@ def trees_digest(data: bytes) -> str:
     return fnv1a64_words([struct.unpack(f"<{len(data) // 4}I", data)])
 
 
+SKY_WORD_COUNT = 17  # sky[3] fogNear fog[3] fogFar sun[3] direction[3] ambient[3]
+# Solar-rim cosine above which the numerical probe is excluded from the
+# byte tolerance (never from the exact pair compare over the whole frame).
+SKY_RIM_COSINE = 0.99989
+# Pixel-centre sampling grid stride for the sky oracle (no full-frame float alloc).
+SKY_GRID_STRIDE = 32
+
+
+def sky_words_to_f32(words: tuple[str, ...]) -> np.ndarray | None:
+    """17 hex8 words -> float32 values (big-endian bit strings); None if malformed."""
+    if len(words) != SKY_WORD_COUNT or not all(HEX8_RE.match(w) for w in words):
+        return None
+    return np.array(
+        [struct.unpack(">f", bytes.fromhex(w))[0] for w in words], dtype=np.float32
+    )
+
+
+def sky_env_problems(vals: np.ndarray) -> list[str]:
+    """B-side env validation: finite words, nonnegative RGB, fogNear >= 0,
+    fogFar > fogNear, nonzero direction. No clamping, fail closed."""
+    problems: list[str] = []
+    if not np.all(np.isfinite(vals)):
+        return ["nonfinite_words"]
+    sky, fog_near, fog, fog_far = vals[0:3], vals[3], vals[4:7], vals[7]
+    sun, direction, ambient = vals[8:11], vals[11:14], vals[14:17]
+    for name, v in (("sky", sky), ("fog", fog), ("sun", sun), ("ambient", ambient)):
+        if np.any(v < 0.0):
+            problems.append(f"negative_{name}_rgb")
+    if fog_near < 0.0:
+        problems.append("negative_fog_near")
+    if not fog_far > fog_near:
+        problems.append("fog_far_not_greater_fog_near")
+    if not np.any(direction != 0.0):
+        problems.append("zero_direction")
+    return problems
+
+
+def _saturate64(x: np.ndarray | float) -> np.ndarray | float:
+    return np.minimum(np.maximum(x, 0.0), 1.0)
+
+
+def sky_pixel_rgba(
+    vp: np.ndarray, vals: np.ndarray, x: int, y: int, width: int, height: int
+) -> tuple[int, int, int, int, float]:
+    """Independent double-precision sky oracle for one pixel centre.
+
+    Row-major VP, NDC (2*(x+0.5)/width-1, 1-2*(y+0.5)/height), unit ray towards
+    +w. Returns (r, g, b, a, cosine) as RGBA8 bytes plus the sun cosine."""
+    m = np.asarray(vp, dtype=np.float64).reshape(4, 4)
+    ndc_x = 2.0 * (x + 0.5) / width - 1.0
+    ndc_y = 1.0 - 2.0 * (y + 0.5) / height
+    col3 = m[0:3, 3]
+    ray_x = m[0:3, 0] - ndc_x * col3
+    ray_y = m[0:3, 1] - ndc_y * col3
+    r = np.cross(ray_x, ray_y)
+    norm = np.linalg.norm(r)
+    if norm > 0.0:
+        r = r / norm
+    if np.dot(r, col3) < 0.0:
+        r = -r
+    env = np.asarray(vals, dtype=np.float64)
+    sky, fog, sun = env[0:3], env[4:7], env[8:11]
+    direction = env[11:14]
+    grad_t = float(_saturate64(0.20 + 1.6 * r[1]))
+    gradient = fog + (2.0 * sky - fog) * grad_t
+    s = -direction / np.linalg.norm(direction)
+    cosine = float(_saturate64(np.dot(r, s)))
+    t = float(_saturate64((cosine - 0.99992) / (0.99997 - 0.99992)))
+    disc = 0.25 * cosine**128 + t * t * (3.0 - 2.0 * t)
+    rgb = _saturate64(gradient + sun * disc)
+    out = [int(np.floor(c * 255.0 + 0.5)) for c in rgb]
+    out = [min(max(c, 0), 255) for c in out]
+    return out[0], out[1], out[2], 255, cosine
+
+
+def validate_atmosphere(primary: ParsedRun, other: ParsedRun) -> list[str]:
+    """--atmosphere pair validation: exactly one ordered LEVELSKY row per view
+    row in each log, valid env words, and bit-exact LEVELSKY equality across
+    runs for every active play key."""
+    errors: list[str] = []
+
+    def add(stream: str, code: str, detail: str, view: str = "") -> None:
+        errors.append(f"{code}:{detail}" if detail else code)
+
+    for stream, run in (("primary", primary), ("other", other)):
+        vseq = [(r.dev, r.view) for r in run.view_rows]
+        sseq = [(r.dev, r.view) for r in run.skies]
+        _check_row_seq(stream, "levelsky", vseq, sseq, add)
+        for s in run.skies:
+            tag = f"{stream}:dev{s.dev}_{s.view}_line{s.lineno}"
+            vals = sky_words_to_f32(s.words)
+            if vals is None:
+                add(stream, "levelsky_malformed_words", tag, s.view)
+                continue
+            for problem in sky_env_problems(vals):
+                add(stream, f"levelsky_{problem}", tag, s.view)
+
+    # Bit-exact LEVELSKY comparison for every active play key.
+    play_of = {(r.dev, r.view): r.play for r in other.view_rows}
+    for sp, so in zip(primary.skies, other.skies):
+        play = play_of.get((so.dev, so.view), UINT32_MAX)
+        if play == UINT32_MAX:
+            continue
+        if sp.words != so.words:
+            add("primary", "levelsky_pair_mismatch",
+                f"play{play}_{sp.view}:dev{sp.dev}_line{sp.lineno}!=dev{so.dev}_line{so.lineno}",
+                sp.view)
+
+    return errors
+
+
+def atmosphere_stream_stats(primary: ParsedRun, other: ParsedRun | None) -> dict[str, Any]:
+    """Per-stream, per-view LEVELSKY coverage: view rows, sky rows, distinct
+    word sets."""
+    streams: dict[str, Any] = {}
+    runs = [("primary", primary)] + ([("other", other)] if other is not None else [])
+    for stream, run in runs:
+        per_view: dict[str, Any] = {}
+        for view in EXPECTED_VIEWS:
+            skies = [r for r in run.skies if r.view == view]
+            per_view[view] = {
+                "view_rows": sum(1 for r in run.view_rows if r.view == view),
+                "sky_rows": len(skies),
+                "distinct_word_sets": len({r.words for r in skies}),
+            }
+        streams[stream] = per_view
+    return streams
+
+
 def validate_sample_images(
     files: dict[str, Path],
     view: str,
@@ -1061,6 +1247,9 @@ def validate_sample_images(
     run: ParsedRun,
     cache: dict[str, bytes | None],
     surface_kinds: dict[int, int] | None = None,
+    atmosphere: bool = False,
+    sky_words: tuple[str, ...] | None = None,
+    sky_total: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     meta: dict[str, Any] = {"view": view, "play": row.play, "dev": row.dev}
     expected_bytes = row.width * row.height * 4
@@ -1143,9 +1332,68 @@ def validate_sample_images(
                             run.errors.append(f"fg_color_mismatch:{label}:{view}:pixels={bad}")
         if "color" in raws:
             color_u32 = np.frombuffer(raws["color"], dtype="<u4").reshape((row.height, row.width))
-            bg_nonzero = int(np.count_nonzero(color_u32[~fg] != 0))
-            if bg_nonzero > 0:
-                run.errors.append(f"nonzero_bg_color:{label}:{view}:pixels={bg_nonzero}")
+            if atmosphere:
+                # Atmosphere mode draws the sky as background: id 0 / depth 1
+                # pixels must be opaque (alpha byte exactly 255) instead of
+                # zero-coloured. Only then; other modes keep the zero check.
+                bg_alpha_bad = int(np.count_nonzero((color_u32[~fg] >> 24) != 0xFF))
+                if bg_alpha_bad > 0:
+                    run.errors.append(f"bg_alpha_not_255:{label}:{view}:pixels={bg_alpha_bad}")
+            else:
+                bg_nonzero = int(np.count_nonzero(color_u32[~fg] != 0))
+                if bg_nonzero > 0:
+                    run.errors.append(f"nonzero_bg_color:{label}:{view}:pixels={bg_nonzero}")
+        if (
+            atmosphere
+            and sky_words is not None
+            and sky_total is not None
+            and id_arr is not None
+            and fg is not None
+            and "color" in raws
+            and row.vp_f32 is not None
+        ):
+            # Independent double-precision sky oracle on the pixel-centre grid
+            # of stride 32 over background pixels only (no full-frame alloc).
+            vals = sky_words_to_f32(sky_words)
+            if vals is None or np.any(sky_env_problems(vals)):
+                run.errors.append(f"sky_oracle_invalid_env:{label}:{view}")
+            else:
+                color_u32 = np.frombuffer(raws["color"], dtype="<u4").reshape(
+                    (row.height, row.width)
+                )
+                checked = 0
+                rim_excluded = 0
+                max_diff = 0
+                for py in range(0, row.height, SKY_GRID_STRIDE):
+                    for px in range(0, row.width, SKY_GRID_STRIDE):
+                        if bool(fg[py, px]) or id_arr[py, px] != 0:
+                            continue  # sky pixels are background (id 0) only
+                        er, eg, eb, _ea, cosine = sky_pixel_rgba(
+                            row.vp_f32, vals, px, py, row.width, row.height
+                        )
+                        actual = int(color_u32[py, px])
+                        diffs = (
+                            abs((actual & 0xFF) - er),
+                            abs(((actual >> 8) & 0xFF) - eg),
+                            abs(((actual >> 16) & 0xFF) - eb),
+                        )
+                        checked += 1
+                        if cosine > SKY_RIM_COSINE:
+                            # Solar rim: excluded from the tolerance probe only;
+                            # the exact pair compare still covers the whole frame.
+                            rim_excluded += 1
+                        else:
+                            max_diff = max(max_diff, *diffs)
+                sky_total["checked"] += checked
+                if max_diff > 1:
+                    run.errors.append(
+                        f"sky_oracle_mismatch:{label}:{view}:max_byte_diff={max_diff}"
+                    )
+                meta["sky_oracle"] = {
+                    "checked": checked,
+                    "max_byte_diff": max_diff,
+                    "rim_excluded": rim_excluded,
+                }
 
     if "depth" in raws:
         depth_arr = np.frombuffer(raws["depth"], dtype="<f4").reshape((row.height, row.width))
@@ -1175,10 +1423,12 @@ def validate_samples(
     other: ParsedRun | None,
     surface: bool = False,
     foliage: bool = False,
+    atmosphere: bool = False,
 ) -> list[dict[str, Any]]:
     p_kinds, o_kinds = surface_kind_maps(
         primary, other if other is not None else primary
     )
+    sky_total = {"checked": 0}
     sample_reports: list[dict[str, Any]] = []
     scan_dump_root(Path(primary.dump_path), frames, "primary", primary)
     if other is not None:
@@ -1227,8 +1477,14 @@ def validate_samples(
                         "receipt_rows": len(receipts),
                     }
                 )
+                srow = next(
+                    (s for s in primary.skies if s.dev == row.dev and s.view == view), None
+                )
                 meta = validate_sample_images(files, view, row, receipts, label, primary, cache,
-                                              p_kinds if surface else None)
+                                              p_kinds if surface else None,
+                                              atmosphere=atmosphere,
+                                              sky_words=srow.words if srow else None,
+                                              sky_total=sky_total)
                 ventry.update(meta)
             # Pair comparison: byte-exact receipt and raws against the other run.
             if other is not None:
@@ -1257,6 +1513,7 @@ def validate_samples(
                     ometa = validate_sample_images(
                         ofiles, view, orow, oreceipts or [], olabel, other, ocache,
                         o_kinds if surface else None,
+                        atmosphere=atmosphere,
                     )
                     ventry["other"] = {k: ometa.get(k) for k in ("id", "color", "depth")}
                 # Byte-exact compare through the size-guarded one-read cache so
@@ -1338,6 +1595,10 @@ def validate_samples(
                                 "sha256": hashlib.sha256(tdata).hexdigest(),
                             }
         sample_reports.append(entry)
+    if atmosphere and sky_total["checked"] == 0:
+        # Positive sky coverage is required across the whole route; there is
+        # no minimum per individual (possibly indoor) view.
+        primary.errors.append("no_sky_coverage_across_run")
     return sample_reports
 
 
@@ -1752,6 +2013,15 @@ def serialize_run(run: ParsedRun) -> dict[str, Any]:
             }
             for r in run.tree_issues
         ],
+        "skies": [
+            {
+                "dev": r.dev,
+                "view": r.view,
+                "words": list(r.words),
+                "lineno": r.lineno,
+            }
+            for r in run.skies
+        ],
         "tex_begins": [
             {
                 "native": b.native,
@@ -1841,19 +2111,27 @@ def main(argv: list[str] | None = None) -> int:
                              "--require-lod/--require-issue), validates LEVELTREE rows in "
                              "both logs, LEVELTREEISSUE in the control only, and the "
                              "binary <view>.trees receipts in sampled views")
+    parser.add_argument("--atmosphere", action="store_true",
+                        help="Pair-only N4 M4 atmosphere mode; implies --foliage (and "
+                             "thus --surface/--require-lod/--require-issue), validates "
+                             "ordered LEVELSKY rows in both logs with valid finite env "
+                             "words and bit-exact pair equality, requires opaque "
+                             "background alpha 255, and probes sampled sky pixels "
+                             "against an independent double-precision oracle")
     parser.add_argument("--output", default=None, help="Path to write JSON report")
     args = parser.parse_args(argv)
 
     if (args.other_log is None) != (args.other_dump is None):
         print("Error: --other-log and --other-dump must be provided together", file=sys.stderr)
         return 2
-    foliage = bool(args.foliage)
+    atmosphere = bool(args.atmosphere)
+    foliage = bool(args.foliage) or atmosphere
     surface = bool(args.surface) or foliage
     require_lod = bool(args.require_lod) or surface
     require_issue = bool(args.require_issue) or require_lod
     if require_issue and (args.other_log is None or args.other_dump is None):
-        print("Error: --require-issue/--require-lod/--surface/--foliage are pair-only and "
-              "require --other-log and --other-dump", file=sys.stderr)
+        print("Error: --require-issue/--require-lod/--surface/--foliage/--atmosphere are "
+              "pair-only and require --other-log and --other-dump", file=sys.stderr)
         return 2
     try:
         frames = parse_frames_arg(args.frames)
@@ -1866,7 +2144,7 @@ def main(argv: list[str] | None = None) -> int:
 
     primary = ParsedRun(log_path=args.log, dump_path=args.dump, expect_present=True,
                         require_issue=require_issue, require_lod=require_lod,
-                        surface=surface, foliage=foliage)
+                        surface=surface, foliage=foliage, atmosphere=atmosphere)
     parse_log(Path(args.log), primary)
     validate_run(primary, frames, args.last)
 
@@ -1875,12 +2153,13 @@ def main(argv: list[str] | None = None) -> int:
     issue_lod_errors: list[str] = []
     surface_errors: list[str] = []
     foliage_errors: list[str] = []
+    atmosphere_errors: list[str] = []
     mismatch_counts: dict[tuple[str, str], int] = {}
     if args.other_log is not None and args.other_dump is not None:
         # The R4 control log carries view rows only; any LEVELIVE present is rejected.
         other = ParsedRun(log_path=args.other_log, dump_path=args.other_dump, expect_present=False,
                           require_issue=require_issue, require_lod=require_lod,
-                          surface=surface, foliage=foliage)
+                          surface=surface, foliage=foliage, atmosphere=atmosphere)
         parse_log(Path(args.other_log), other)
         validate_run(other, frames, args.last)
         pair_errors = compare_runs(primary, other)
@@ -1891,8 +2170,11 @@ def main(argv: list[str] | None = None) -> int:
             surface_errors = validate_surface(primary, other)
         if foliage:
             foliage_errors = validate_foliage(primary, other)
+        if atmosphere:
+            atmosphere_errors = validate_atmosphere(primary, other)
 
-    samples = validate_samples(frames, primary, other, surface=surface, foliage=foliage)
+    samples = validate_samples(frames, primary, other, surface=surface, foliage=foliage,
+                               atmosphere=atmosphere)
 
     all_errors = list(primary.errors)
     if other is not None:
@@ -1901,6 +2183,7 @@ def main(argv: list[str] | None = None) -> int:
     all_errors.extend(issue_lod_errors)
     all_errors.extend(surface_errors)
     all_errors.extend(foliage_errors)
+    all_errors.extend(atmosphere_errors)
 
     report: dict[str, Any] = {
         "ok": len(all_errors) == 0,
@@ -1910,17 +2193,20 @@ def main(argv: list[str] | None = None) -> int:
         "require_lod": require_lod,
         "surface": surface,
         "foliage": foliage,
+        "atmosphere": atmosphere,
         "primary": serialize_run(primary),
         "samples": samples,
         "pair_errors": pair_errors,
         "surface_errors": surface_errors,
         "foliage_errors": foliage_errors,
+        "atmosphere_errors": atmosphere_errors,
         "issue_lod": {
             "require_issue": require_issue,
             "require_lod": require_lod,
             "streams": issue_lod_stream_stats(primary, other, mismatch_counts),
         },
         "foliage_streams": foliage_stream_stats(primary, other) if foliage else None,
+        "atmosphere_streams": atmosphere_stream_stats(primary, other) if atmosphere else None,
     }
     if other is not None:
         report["other"] = serialize_run(other)

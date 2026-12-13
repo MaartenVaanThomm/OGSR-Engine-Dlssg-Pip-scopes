@@ -1763,6 +1763,261 @@ class LevelLiveTests(unittest.TestCase):
             self.assertTrue(any("leveltree_batches_exceed_selected" in e
                                 for e in report["errors"]))
 
+    # ---- N4 M4: --atmosphere mode ----
+
+    ATMOS_ENV = [0.2, 0.3, 0.5, 10.0, 0.5, 0.6, 0.7, 100.0,
+                 1.0, 0.9, 0.8, -0.3, -1.0, -0.2, 0.1, 0.12, 0.15]
+
+    def sky_words(self, env=None) -> list[str]:
+        return [f32_to_hex(v) for v in (self.ATMOS_ENV if env is None else env)]
+
+    def sky_line(self, dev: int, view: str, words=None) -> str:
+        return f"LEVELSKY {dev} {view} " + " ".join(
+            words if words is not None else self.sky_words())
+
+    def append_skies(self, log: Path, words=None) -> None:
+        """Append one ordered LEVELSKY row per view row, in the same order."""
+        lines = log.read_text(encoding="utf-8").splitlines()
+        extra = [self.sky_line(dev, view, words)
+                 for dev, view, _, _ in view_rows_from_log(log)]
+        log.write_text("\n".join(lines + extra) + "\n", encoding="utf-8")
+
+    def rewrite_atmosphere_sample(self, dump_root: Path, play: int, view: str,
+                                  w: int, h: int, draws: list[tuple[int, ...]],
+                                  vp: np.ndarray, sky_shift: int = 0,
+                                  bad_bg_alpha: bool = False,
+                                  fg_at_grid: bool = False) -> None:
+        """Rewrite a 4-file sample with a sky background: every background
+        pixel carries the oracle RGBA8 (optionally shifted) with alpha 255;
+        one foreground pixel at (1, 1) (or at the (0, 0) grid point when
+        fg_at_grid) keeps the surface foreground semantics."""
+        d = dump_root / f"f{play}"
+        issued = "".join(" ".join(str(v) for v in row) + "\n" for row in draws)
+        (d / f"{view}.issued").write_bytes(issued.encode("ascii"))
+        vals = level_live.sky_words_to_f32(tuple(self.sky_words()))
+        id_arr = np.zeros((h, w), dtype="<u4")
+        color_arr = np.zeros((h, w), dtype="<u4")
+        depth_arr = np.ones((h, w), dtype="<f4")
+        for y in range(h):
+            for x in range(w):
+                r, g, b, _a, _c = level_live.sky_pixel_rgba(vp, vals, x, y, w, h)
+                r = min(255, max(0, r + sky_shift))
+                g = min(255, max(0, g + sky_shift))
+                b = min(255, max(0, b + sky_shift))
+                alpha = 0 if bad_bg_alpha else 255
+                color_arr[y, x] = np.uint32(
+                    r | (g << 8) | (b << 16) | (alpha << 24))
+        if draws:
+            fy, fx = (0, 0) if fg_at_grid else (min(1, h - 1), min(1, w - 1))
+            id_arr[fy, fx] = np.uint32(draws[0][1] + 1)
+            kind = self.SURFACE_KINDS.get(draws[0][2], 1)
+            rgb = (255, 0, 255) if kind == 0 else (7, 8, 9)
+            color_arr[fy, fx] = np.uint32(
+                rgb[0] | (rgb[1] << 8) | (rgb[2] << 16) | (255 << 24))
+            depth_arr[fy, fx] = np.float32(0.5)
+        (d / f"{view}.id.raw").write_bytes(id_arr.tobytes())
+        (d / f"{view}.color.raw").write_bytes(color_arr.tobytes())
+        (d / f"{view}.depth.raw").write_bytes(depth_arr.tobytes())
+
+    def build_atmosphere_pair(self, root: Path, sky_shift: int = 0,
+                              bad_bg_alpha: bool = False,
+                              fg_at_grid: bool = False, with_skies: bool = True):
+        """Foliage pair whose sampled views are rewritten with a sky
+        background matching the oracle, plus one ordered LEVELSKY row per
+        view row in each log."""
+        log, dump, olog, odump = self.build_foliage_pair(root)
+        for lg, dm in ((log, dump), (olog, odump)):
+            if with_skies:
+                self.append_skies(lg)
+            for dev, view, _, _ in view_rows_from_log(lg):
+                play = dev - 100
+                if play not in (1, 3):
+                    continue
+                draws = (self.surface_draws(2 + (play % 2)) if view == "main"
+                    else self.surface_draws(1))
+                vp = vp_for(play + 1000) if view == "pip" else vp_for(play)
+                self.rewrite_atmosphere_sample(
+                    dm, play, view, 4, 4, draws, vp,
+                    sky_shift=sky_shift, bad_bg_alpha=bad_bg_alpha,
+                    fg_at_grid=fg_at_grid)
+        return log, dump, olog, odump
+
+    def run_atmosphere(self, root, log, dump, olog, odump, *extra):
+        out = root / "ra.json"
+        return self.run_cli_json("--log", str(log), "--dump", str(dump),
+                                 "--other-log", str(olog), "--other-dump", str(odump),
+                                 "--frames", "1,3", "--last", "4",
+                                 "--output", str(out), "--atmosphere", *extra)
+
+    def test_atmosphere_positive(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_atmosphere_pair(root)
+            rc, report = self.run_atmosphere(root, log, dump, olog, odump)
+            self.assertEqual(rc, 0, report["errors"])
+            self.assertTrue(report["atmosphere"])
+            self.assertTrue(report["foliage"] and report["surface"])
+            self.assertTrue(report["require_lod"] and report["require_issue"])
+            self.assertEqual(len(report["primary"]["skies"]), 6)
+            self.assertEqual(len(report["other"]["skies"]), 6)
+            play1 = next(s for s in report["samples"] if s["play"] == 1)
+            oracle = play1["views"]["main"]["sky_oracle"]
+            self.assertEqual(oracle["checked"], 1)  # 4x4 grid: only (0, 0) is sky
+            self.assertEqual(oracle["max_byte_diff"], 0)
+
+    def test_atmosphere_requires_pair(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, _, _ = self.build_atmosphere_pair(root)
+            rc = self.run_cli("--log", str(log), "--dump", str(dump),
+                              "--frames", "1,3", "--atmosphere")
+            self.assertEqual(rc, 2)
+
+    def test_atmosphere_implies_foliage_and_gates(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            # Foliage pair without any LEVELSKY rows: --atmosphere must demand them.
+            log, dump, olog, odump = self.build_atmosphere_pair(root, with_skies=False)
+            rc, report = self.run_atmosphere(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(report["atmosphere"] and report["foliage"])
+            self.assertTrue(any("levelsky_missing" in e for e in report["errors"]))
+
+    def test_atmosphere_malformed_row_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_atmosphere_pair(root)
+            for p in (log, olog):
+                lines = p.read_text().splitlines()
+                idx = next(i for i, l in enumerate(lines) if l.startswith("LEVELSKY "))
+                parts = lines[idx].split()
+                lines[idx] = " ".join(parts[:-1])  # drop one env word
+                p.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_atmosphere(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("malformed_levelsky" in e for e in report["errors"]))
+
+    def test_atmosphere_nonfinite_word_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_atmosphere_pair(root)
+            bad = self.sky_words()
+            bad[0] = "7fc00000"  # NaN sky[0]
+            for p in (log, olog):
+                lines = p.read_text().splitlines()
+                for i, l in enumerate(lines):
+                    if l.startswith("LEVELSKY "):
+                        parts = l.split()
+                        lines[i] = " ".join(parts[:3] + bad)
+                p.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_atmosphere(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelsky_nonfinite_words" in e for e in report["errors"]))
+
+    def test_atmosphere_invalid_env_fails(self):
+        cases = {
+            "negative_sky_rgb": (0, -0.5),
+            "fog_far_not_greater_fog_near": (7, 10.0),  # fogFar == fogNear
+            "negative_fog_near": (3, -1.0),
+        }
+        for name, (idx, val) in cases.items():
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                log, dump, olog, odump = self.build_atmosphere_pair(root)
+                env = list(self.ATMOS_ENV)
+                env[idx] = val
+                words = self.sky_words(env)
+                for p in (log, olog):
+                    lines = p.read_text().splitlines()
+                    for i, l in enumerate(lines):
+                        if l.startswith("LEVELSKY "):
+                            parts = l.split()
+                            lines[i] = " ".join(parts[:3] + words)
+                    p.write_text("\n".join(lines) + "\n")
+                rc, report = self.run_atmosphere(root, log, dump, olog, odump)
+                self.assertEqual(rc, 1, name)
+                self.assertTrue(any(f"levelsky_" in e for e in report["errors"]), name)
+        # Zero direction (all three components 0).
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_atmosphere_pair(root)
+            env = list(self.ATMOS_ENV)
+            env[11] = env[12] = env[13] = 0.0
+            words = self.sky_words(env)
+            for p in (log, olog):
+                lines = p.read_text().splitlines()
+                for i, l in enumerate(lines):
+                    if l.startswith("LEVELSKY "):
+                        parts = l.split()
+                        lines[i] = " ".join(parts[:3] + words)
+                p.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_atmosphere(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelsky_zero_direction" in e for e in report["errors"]))
+
+    def test_atmosphere_pair_mismatch_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_atmosphere_pair(root)
+            words = self.sky_words()
+            words[0] = f32_to_hex(0.21)  # control env differs in one word
+            lines = olog.read_text().splitlines()
+            for i, l in enumerate(lines):
+                if l.startswith("LEVELSKY "):
+                    parts = l.split()
+                    lines[i] = " ".join(parts[:3] + words)
+            olog.write_text("\n".join(lines) + "\n")
+            rc, report = self.run_atmosphere(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("levelsky_pair_mismatch" in e for e in report["errors"]))
+
+    def test_levelsky_error_line_fails_without_flag(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump = build_run(root, "native", range(0, 2), (0,))
+            log.write_text(log.read_text() + "LEVELSKY error boom\n")
+            rc = self.run_cli("--log", str(log), "--dump", str(dump), "--frames", "0")
+            self.assertEqual(rc, 1)
+
+    def test_atmosphere_bg_alpha_not_255_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_atmosphere_pair(root, bad_bg_alpha=True)
+            rc, report = self.run_atmosphere(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("bg_alpha_not_255" in e for e in report["errors"]))
+
+    def test_atmosphere_oracle_rejects_wrong_sky_even_when_pair_agrees(self):
+        """Both runs carry the same wrong sky bytes (pair compare passes), but
+        the independent oracle must still reject >1 code per channel away
+        from the solar rim."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_atmosphere_pair(root, sky_shift=2)
+            rc, report = self.run_atmosphere(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("sky_oracle_mismatch" in e for e in report["errors"]))
+            self.assertFalse(any("pair_raw_bytes_mismatch" in e for e in report["errors"]))
+
+    def test_atmosphere_sky_off_by_one_passes(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_atmosphere_pair(root, sky_shift=1)
+            rc, report = self.run_atmosphere(root, log, dump, olog, odump)
+            self.assertEqual(rc, 0, report["errors"])
+            play1 = next(s for s in report["samples"] if s["play"] == 1)
+            self.assertEqual(play1["views"]["main"]["sky_oracle"]["max_byte_diff"], 1)
+
+    def test_atmosphere_no_sky_coverage_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            # Foreground on the only grid point of every sampled view: zero
+            # sky pixels checked across the whole run.
+            log, dump, olog, odump = self.build_atmosphere_pair(root, fg_at_grid=True)
+            rc, report = self.run_atmosphere(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("no_sky_coverage_across_run" in e for e in report["errors"]))
+
 
 if __name__ == "__main__":
     unittest.main()
