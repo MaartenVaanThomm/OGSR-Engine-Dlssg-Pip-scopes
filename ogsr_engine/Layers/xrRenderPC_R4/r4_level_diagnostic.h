@@ -1035,6 +1035,11 @@ inline bool submitSurface(const level_view::View& view, CRender& renderer) {
             }
         }
 
+        // Bind the per-draw vertex shader: VSTree for a tree draw, the
+        // ordinary VSMain otherwise, so the reference device executes the
+        // tree entry for DrawIndexedInstanced instead of the restored VS.
+        deferred->VSSetShader(tree != nullptr ? pipe.vsTree.Get() : pipe.vs.Get(), nullptr, 0u);
+
         D3D11_MAPPED_SUBRESOURCE mapped{};
         hr = deferred->Map(cbPtr, 0u, D3D11_MAP_WRITE_DISCARD, 0u, &mapped);
         if (FAILED(hr) || !mapped.pData) {
