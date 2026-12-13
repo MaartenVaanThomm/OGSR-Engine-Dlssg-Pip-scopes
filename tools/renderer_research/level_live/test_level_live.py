@@ -2528,14 +2528,18 @@ class LevelLiveTests(unittest.TestCase):
                       stale_history: bool = False,
                       history_plays: tuple[int, ...] = (2,),
                       drop_history: bool = False,
-                      bone_count: int = 4, influences: int = 3) -> list[list[int]]:
+                      bone_count: int = 4, influences: int = 3,
+                      move_palette: bool = True) -> list[list[int]]:
         """Synthetic variable-length .skin rows. Main views carry 2 draws;
         pip views carry zero (empty receipt, empty digests). Main views at
         the sampled history plays (default play 2, adjacent to sampled play
         1) carry history=1 with previous equal to play 1's world and palette
-        (adjacent proof) and a moved world (moving history); stale_history
-        breaks the proof by making previous the moved world and palette;
-        drop_history keeps history=0 on the persistent keys."""
+        (adjacent proof) and a moved world; with move_palette (default) the
+        current palette also moves numerically since play 1 (moving bone
+        history); move_palette=False leaves the palette static (world-only
+        motion, which must NOT count as moving). stale_history breaks the
+        proof by making previous the moved world and palette; drop_history
+        keeps history=0 on the persistent keys."""
         n = 2 if view == "main" else 0
         rows = []
         for i in range(n):
@@ -2550,6 +2554,8 @@ class LevelLiveTests(unittest.TestCase):
                 if stale_history:
                     prev = world.copy()  # not play 1's world: no proof
                     prev_palette = palette + 1.0  # not play 1's palette either
+                elif move_palette:
+                    palette = palette + 0.5  # numeric bone motion since play 1
             words = [i, 20 + i, 200 + i, 0xBEEF + i, 0x5678, 0,
                      0xCAFE + i, 0, 0, 6, 8, influences, bone_count, history, gen]
             for mat in (world, prev):
@@ -2621,7 +2627,8 @@ class LevelLiveTests(unittest.TestCase):
                         sampled: tuple[int, ...] = (1, 2),
                         no_skin_pixels: bool = False, skin_ordinal: int = 0,
                         skin_alpha: int = 255,
-                        corrupt_key_digest: bool = False) -> tuple[Path, Path, Path, Path]:
+                        corrupt_key_digest: bool = False,
+                        move_palette: bool = True) -> tuple[Path, Path, Path, Path]:
         """Rigid pair plus ordered LEVELSKIN rows per view in both logs,
         LEVELSKINISSUE rows in the control, <view>.skin receipts in the
         sampled views of both dumps (empty for pip), the LEVELRIGID multi
@@ -2634,7 +2641,8 @@ class LevelLiveTests(unittest.TestCase):
             for dev, view, _, _ in view_rows_from_log(lg):
                 play = dev - 100
                 rows = self.skin_rows_for(play, view, stale_history=stale_history,
-                                          drop_history=drop_history)
+                                          drop_history=drop_history,
+                                          move_palette=move_palette)
                 skin_rows[(dev, view)] = rows
                 if play in sampled:
                     (dm / f"f{play}" / f"{view}.skin").write_bytes(self.skin_bytes(rows))
@@ -2913,6 +2921,108 @@ class LevelLiveTests(unittest.TestCase):
             # The unaligned garbage receipt was never decoded.
             self.assertFalse(any("skin_size_not_word_aligned" in e
                                  for e in report["errors"]))
+
+    def test_skin_world_only_motion_not_moving_fails(self):
+        """All observed draws carry world motion with history=1 but no bone
+        palette change, with both files and hashes self-consistent: the run
+        must fail with no_moving_skin_history_across_run and no history-proof
+        errors (the adjacent bitwise checks still pass)."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log, dump, olog, odump = self.build_skin_pair(root, move_palette=False)
+            rc, report = self.run_skin(root, log, dump, olog, odump)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("no_moving_skin_history_across_run" in e
+                                for e in report["errors"]))
+            # Files and hashes are self-consistent: digests, pair bytes and
+            # the adjacent bitwise history proofs all pass.
+            self.assertFalse(any("levelskin_digest_mismatch" in e
+                                 for e in report["errors"]))
+            self.assertFalse(any("levelskin_key_digest_mismatch" in e
+                                 for e in report["errors"]))
+            self.assertFalse(any("pair_skin_bytes_mismatch" in e
+                                 for e in report["errors"]))
+            self.assertFalse(any("skin_history_without_adjacent_proof" in e
+                                 for e in report["errors"]))
+            self.assertFalse(any("no_adjacent_skin_history_proof_across_run" in e
+                                 for e in report["errors"]))
+
+    def test_skin_draw_moved_numeric_palette_only(self):
+        """skin_draw_moved requires an actual numeric bone palette change on
+        a history=1 draw: world-only motion and signed-zero bit flips in the
+        palette are not motion."""
+        rows = self.skin_rows_for(2, "main")  # history=1, world+palette moved
+        moved = tuple(rows[0])
+        self.assertEqual(moved[13], 1)
+        self.assertTrue(level_live.skin_draw_moved(moved))
+
+        # World-only motion: static palette -> not moving.
+        rows = self.skin_rows_for(2, "main", move_palette=False)
+        world_only = tuple(rows[0])
+        self.assertEqual(world_only[13], 1)
+        self.assertNotEqual(tuple(world_only[15:31]), tuple(world_only[31:47]))
+        self.assertFalse(level_live.skin_draw_moved(world_only))
+
+        # Signed-zero bit flip in the previous palette is not motion (base
+        # row has bitwise-identical palettes; flip +0.0 to -0.0 on one word).
+        row = list(world_only)
+        row[47] = 0x00000000  # current palette word = +0.0
+        row[47 + world_only[12] * 12] = 0x80000000  # previous palette word = -0.0
+        self.assertNotEqual(tuple(row[47:47 + world_only[12] * 12]),
+                            tuple(row[47 + world_only[12] * 12:]))
+        self.assertFalse(level_live.skin_draw_moved(tuple(row)))
+
+        # history=0 never counts as moving, even with a palette difference
+        # (which the parser would reject anyway).
+        row = list(moved)
+        row[13] = 0
+        self.assertFalse(level_live.skin_draw_moved(tuple(row)))
+
+    def test_parse_skin_binary_record_and_size_caps(self):
+        """The parser rejects decoding more than 4096 records even when the
+        named count is low, and a tightened max_bytes bound rejects the file
+        before the word tuple is allocated."""
+        class FakeRun:
+            errors: list[str] = []
+
+        def parse(data, gen=7, max_bytes=None):
+            run = FakeRun()
+            run.errors = []
+            rows = level_live.parse_skin_binary(data, gen, "t", run,
+                                                max_bytes=max_bytes)
+            return rows, run.errors
+
+        # 4097 minimal valid rows (bone_count=1): excess rejected at record 4096.
+        row_len = 47 + 2 * 1 * 12
+        words = []
+        eye = list(np.eye(4, dtype=np.float32).ravel())
+        pal = [1.0] * 12
+        for i in range(level_live.MAX_SKIN_DRAWS + 1):
+            head = [i, i, 1, 0xBEEF, 0x5678, 0, 0xCAFE, 0, 0, 3, 8, 1, 1, 0, 7]
+            vals = head + eye + eye + pal + pal
+            words += [struct.unpack("<I", struct.pack("<f", float(x)))[0]
+                      if j >= 15 else x for j, x in enumerate(vals)]
+        data = struct.pack(f"<{len(words)}I", *words)
+        rows, errs = parse(data)
+        self.assertIsNone(rows)
+        self.assertTrue(any("skin_too_many_draws" in e for e in errs))
+
+        # Exactly 4096 records still parse.
+        words = words[:4096 * row_len]
+        data = struct.pack(f"<{len(words)}I", *words)
+        rows, errs = parse(data)
+        self.assertIsNotNone(rows)
+        self.assertEqual(len(rows), 4096)
+        self.assertEqual(errs, [])
+
+        # Tightened allocation bound: min(format cap, max_bytes) applies.
+        good = self.skin_bytes(self.skin_rows_for(1, "main"))
+        rows, errs = parse(good, max_bytes=len(good) - 4)
+        self.assertIsNone(rows)
+        self.assertTrue(any("skin_oversize" in e for e in errs))
+        rows, errs = parse(good, max_bytes=len(good))
+        self.assertIsNotNone(rows)
+        self.assertEqual(errs, [])
 
     def test_parse_skin_binary_fail_closed(self):
         good = self.skin_rows_for(1, "main")

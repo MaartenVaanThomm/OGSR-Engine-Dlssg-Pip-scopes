@@ -207,8 +207,14 @@ Validates:
   world as its previous matrix and its current palette as its previous
   palette, both bit-for-bit. Across the whole run at least one skin
   (0xc0000000) id.raw foreground pixel, at least one moving history draw
-  (history=1 with previous world or previous palette differing) and at
-  least one adjacent-frame history proof are required. With --skin, skin
+  (history=1 with an actual numeric bone palette change: current vs
+  previous palette compared as float32 values, so world-only motion and a
+  signed-zero bit flip are not motion) and at least one adjacent-frame
+  history proof are required. .skin reads are bounded before reading and
+  the parser's word-tuple allocation to min(256 MiB, selected *
+  (47+128*24)*4) bytes with selected <= 4096, and the parser rejects
+  decoding more than 4096 records even when the named count is lower.
+  With --skin, skin
   foreground ids (>= 0xc0000000) decode their low 30 bits as a skin ordinal,
   must be < the view's selected skin count, require opaque alpha (byte 255)
   and solid depth like any foreground pixel, and are excluded from both the
@@ -287,6 +293,11 @@ SKIN_ID_MASK = 0x3FFFFFFF
 # Paired profile limits: 1..4 influences per vertex, 1..128 palette bones.
 MAX_INFLUENCES = 4
 MAX_SKIN_BONES = 128
+# Skin draws per view receipt are bounded by the same 4096 dynamic limit; the
+# parser rejects decoding more records even when the named count is lower.
+MAX_SKIN_DRAWS = MAX_RIGID_DRAWS
+# Largest possible single .skin draw row: 47 head words + 2*128*12 palette.
+SKIN_ROW_MAX_WORDS = SKIN_HEAD_WORDS + 2 * MAX_SKIN_BONES * 12
 
 HEX8_RE = re.compile(r"^[0-9a-f]{8}$")
 HEX16_RE = re.compile(r"^[0-9a-f]{16}$")
@@ -1335,10 +1346,13 @@ def read_raw_once(
     cache: dict[str, bytes | None],
     label: str,
     run: ParsedRun,
+    max_bytes: int | None = None,
 ) -> bytes | None:
     """Read a sample file once; record an error and return None when the file
     is missing, a symlink, unreadable or length-invalid (no large rereads).
-    expected_bytes=None skips the length check (small already-parsed text)."""
+    expected_bytes=None skips the length check (small already-parsed text).
+    max_bytes, when given, bounds the read before it happens: an oversized
+    file is rejected from its stat size without being read."""
     if path is None:
         return None
     key = str(path)
@@ -1351,6 +1365,12 @@ def read_raw_once(
         return None
     if stat_err is not None or st is None:
         run.errors.append(f"raw_stat_error:{label}:{path.name}:{stat_err}")
+        cache[key] = None
+        return None
+    if max_bytes is not None and st.st_size > max_bytes:
+        run.errors.append(
+            f"raw_oversize:{label}:{path.name}:{st.st_size}>{max_bytes}"
+        )
         cache[key] = None
         return None
     if expected_bytes is not None and st.st_size != expected_bytes:
@@ -1529,7 +1549,8 @@ def rigid_key_hash(rows: list[tuple[int, ...]]) -> str:
 
 
 def parse_skin_binary(
-    data: bytes, generation: int, label: str, run: ParsedRun
+    data: bytes, generation: int, label: str, run: ParsedRun,
+    max_bytes: int | None = None,
 ) -> list[tuple[int, ...]] | None:
     """Parse the whole .skin grammar (fail closed): concatenated little-endian
     uint32 words with no header, variable length per draw — ordinal, object,
@@ -1544,8 +1565,12 @@ def parse_skin_binary(
     and finite palette floats, affine row-major [3,7,11,15] = 0,0,0,1,
     history=0 requires previous and previous palette bitwise identical to
     world and current palette, and no duplicate (object,lifetime,model,child)
-    per view. Returns the row list or None."""
-    if len(data) > SKIN_MAX_BYTES:
+    per view. At most MAX_SKIN_DRAWS records are decoded even when the named
+    selected count is lower. max_bytes, when given, tightens the allocation
+    bound to min(SKIN_MAX_BYTES, max_bytes) before any word tuple is built.
+    Returns the row list or None."""
+    cap = SKIN_MAX_BYTES if max_bytes is None else min(SKIN_MAX_BYTES, max_bytes)
+    if len(data) > cap:
         run.errors.append(f"skin_oversize:{label}:{len(data)}")
         return None
     if len(data) % 4 != 0:
@@ -1559,6 +1584,9 @@ def parse_skin_binary(
     idx = 0
     while i < n:
         tag = f"{label}:draw{idx}"
+        if idx >= MAX_SKIN_DRAWS:
+            run.errors.append(f"skin_too_many_draws:{tag}:>{MAX_SKIN_DRAWS}")
+            return None
         if i + SKIN_HEAD_WORDS > n:
             run.errors.append(f"skin_truncated_row:{tag}:word{i}")
             return None
@@ -1659,6 +1687,26 @@ def skin_key_digest(rows: list[tuple[int, ...]]) -> str:
             + r[47:47 + bone_count * 12]
         )
     return fnv1a64_words(projection)
+
+
+def skin_draw_moved(row: tuple[int, ...]) -> bool:
+    """True when a history=1 .skin draw carries an actual numeric bone
+    palette change: the current and previous palettes are decoded as float32
+    values and compared numerically, so world-only motion and a signed-zero
+    bit flip (0.0 vs -0.0) are not motion. Palettes are finite by the time
+    this runs (parse_skin_binary rejects non-finite palette words)."""
+    if row[13] != 1:
+        return False
+    bone_count = row[12]
+    cur = np.fromiter(
+        (struct.unpack("<f", struct.pack("<I", w))[0] for w in row[47:47 + bone_count * 12]),
+        dtype=np.float32, count=bone_count * 12,
+    )
+    prev = np.fromiter(
+        (struct.unpack("<f", struct.pack("<I", w))[0] for w in row[47 + bone_count * 12:]),
+        dtype=np.float32, count=bone_count * 12,
+    )
+    return bool(np.any(cur != prev))
 
 
 SKY_WORD_COUNT = 17  # sky[3] fogNear fog[3] fogFar sun[3] direction[3] ambient[3]
@@ -2334,11 +2382,18 @@ def validate_samples(
                         f"dev{row.dev}:{krow.selected}>{MAX_RIGID_DRAWS}"
                     )
                 else:
-                    sdata = read_raw_once(files.get(f"{view}.skin"), None, cache, label, primary)
+                    # Bound the .skin read before it happens and the parser's
+                    # word-tuple allocation to min(format cap, selected *
+                    # (47+128*24)*4); selected <= 4096 is enforced above.
+                    selected = krow.selected if krow is not None else MAX_SKIN_DRAWS
+                    bound = min(SKIN_MAX_BYTES, selected * SKIN_ROW_MAX_WORDS * 4)
+                    sdata = read_raw_once(files.get(f"{view}.skin"), None, cache, label,
+                                          primary, max_bytes=bound)
                     if sdata is None:
                         srows = None
                     else:
-                        srows = parse_skin_binary(sdata, row.generation, label, primary)
+                        srows = parse_skin_binary(sdata, row.generation, label, primary,
+                                                  max_bytes=bound)
                     if srows is not None:
                         skin_sampled.setdefault(view, []).append((row.dev, srows))
                         if krow is None:
@@ -2476,14 +2531,14 @@ def validate_samples(
         # Run-level proofs: real skin foreground, moving history, adjacent proof.
         if skin_total["pixels"] == 0:
             primary.errors.append("no_skin_foreground_across_run")
+        # Moving means an actual numeric bone palette change on a history=1
+        # draw; world-only motion and signed-zero bit flips do not count.
         moving = sum(
             1
             for entries in skin_sampled.values()
             for _, rows in entries
             for r in rows
-            if r[13] == 1
-            and (tuple(r[15:31]) != tuple(r[31:47])
-                 or tuple(r[47:47 + r[12] * 12]) != tuple(r[47 + r[12] * 12:]))
+            if skin_draw_moved(r)
         )
         if moving == 0:
             primary.errors.append("no_moving_skin_history_across_run")
