@@ -469,6 +469,299 @@ class DynamicInventoryTests(unittest.TestCase):
                                             mat_changes={key: {11: 1.0}}),
                            matrix_tolerances=tol)
 
+    def test_object_tolerances_validate_shape(self):
+        good = {'translation_m': 0.5, 'basis_abs': 0.25, 'lod_abs': 0.0}
+        self.assertEqual(dynamic_inventory.validate_object_tolerances({}), {})
+        self.assertEqual(
+            dynamic_inventory.validate_object_tolerances({'42': good, 9: good}),
+            {42: good, 9: good})
+        bad_values = [
+            {'translation_m': 0.5, 'basis_abs': 0.25},          # missing bound
+            {**good, 'extra': 1},                               # unknown bound
+            {**good, 'basis_abs': -1},
+            {**good, 'basis_abs': float('inf')},
+            {**good, 'basis_abs': float('nan')},
+            {**good, 'basis_abs': True},                        # wrong bool
+            {**good, 'basis_abs': '0.25'},
+            [0.5, 0.25, 0.0],
+            '42',
+        ]
+        for item in bad_values:
+            with self.subTest(item=item), self.assertRaises(ValueError):
+                dynamic_inventory.validate_object_tolerances({'42': item})
+        for bad_id in ('042', '+42', '-1', '42.0', ' 42', '42 ', '', 'unknown',
+                       '4294967296', '4294967295', 42.0, True, -1, 4294967296,
+                       4294967295):
+            with self.subTest(bad_id=bad_id), self.assertRaises(ValueError):
+                dynamic_inventory.validate_object_tolerances({bad_id: good})
+        # Duplicate after normalization: '42' and 42 are the same id.
+        with self.assertRaises(ValueError):
+            dynamic_inventory.validate_object_tolerances({'42': good, 42: good})
+
+    def test_object_tolerances_load_rejects_bad_json(self):
+        good = '{"translation_m": 0.5, "basis_abs": 0.25, "lod_abs": 0.0}'
+        cases = [
+            ('{}', {}),
+            ('{"42": ' + good + '}', {42: {'translation_m': 0.5,
+                                           'basis_abs': 0.25, 'lod_abs': 0.0}}),
+            ('{"42": ' + good + ', "42": ' + good + '}', None),   # duplicate id
+            ('{"42": {"translation_m": 0.5, "translation_m": 0.5, '
+             '"basis_abs": 0.25, "lod_abs": 0.0}}', None),        # duplicate bound
+            ('{"042": ' + good + '}', None),
+            ('{"unknown": ' + good + '}', None),
+            ('{"42": {"translation_m": NaN, "basis_abs": 0.25, '
+             '"lod_abs": 0.0}}', None),
+            ('{"42": {"translation_m": Infinity, "basis_abs": 0.25, '
+             '"lod_abs": 0.0}}', None),
+            ('{"42": {"translation_m": true, "basis_abs": 0.25, '
+             '"lod_abs": 0.0}}', None),
+            ('{"42": {"translation_m": 0.5, "basis_abs": 0.25}}', None),
+            ('[42]', None),
+            ('not json', None),
+            ('', None),
+        ]
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'objects.json'
+            for text, expected in cases:
+                with self.subTest(text=text[:40]):
+                    path.write_text(text, encoding='utf-8')
+                    if expected is None:
+                        with self.assertRaises(ValueError):
+                            dynamic_inventory.load_object_tolerances(path)
+                    else:
+                        self.assertEqual(
+                            dynamic_inventory.load_object_tolerances(path),
+                            expected)
+
+    def test_object_tolerances_pair_allowed_disallowed_and_exact(self):
+        tol123 = {123: {'translation_m': 0.5, 'basis_abs': 0.25,
+                        'lod_abs': 1e-6}}
+        key = ('cast', 'main', 2, 1)  # object 123
+        first = analyze_strict(build_strict_log(known_evidence=True),
+                               object_tolerances=tol123)
+        self.assertEqual(first['object_tolerances'],
+                         {'123': tol123[123]})
+        self.assertNotIn('matrix_tolerances', first)
+        within = analyze_strict(build_strict_log(
+            known_evidence=True,
+            mat_trans={key: (-0.2, 1.9, 2.5)},
+            dyn_trans={key: ['-0.200', '1.900', '2.500']},
+            mat_changes={key: {0: 1.25}},
+            lod_changes={key: '3f800001'}), object_tolerances=tol123)
+        self.assertEqual(dynamic_inventory.compare(
+            first, within, object_tolerances=tol123), [])
+        report = dynamic_inventory.compare_matrices(
+            first, within, object_tolerances=tol123)
+        for field in ('tolerances', 'maxima', 'differing_entry_count',
+                      'entries_with_any_difference', 'affine_difference_count',
+                      'exceeds_tolerances', 'misaligned', 'per_slot'):
+            self.assertIn(field, report)
+        self.assertEqual(report['tolerances'], {'123': tol123[123]})
+        self.assertEqual(report['object_tolerances'], {'123': tol123[123]})
+        self.assertEqual(report['differing_entry_count'], 0)
+        self.assertEqual(report['entries_with_any_difference'], 1)
+        self.assertEqual(report['violations'], [])
+        self.assertEqual(report['violations_by_object'], [])
+        self.assertAlmostEqual(report['maxima']['translation_m'], 0.5, places=6)
+        # Beyond the listed object's own bound: recorded by object.
+        beyond = analyze_strict(build_strict_log(
+            known_evidence=True,
+            mat_trans={key: (0.1, 1.5, 2.5)},
+            dyn_trans={key: ['0.100', '1.500', '2.500']}),
+            object_tolerances=tol123)
+        diffs = dynamic_inventory.compare(first, beyond,
+                                          object_tolerances=tol123)
+        self.assertTrue(any('object 123' in d and 'exceeds tolerance' in d
+                            for d in diffs), diffs)
+        report = dynamic_inventory.compare_matrices(
+            first, beyond, object_tolerances=tol123)
+        self.assertEqual(report['differing_entry_count'], 1)
+        self.assertEqual(len(report['violations_by_object']), 1)
+        by_object = report['violations_by_object'][0]
+        self.assertEqual(by_object['object'], 123)
+        self.assertEqual(by_object['count'], 1)
+        self.assertAlmostEqual(by_object['maxima']['translation_m'], 0.6,
+                               places=6)
+        self.assertEqual(by_object['entries'][0]['ordinal'], 1)
+        # A disallowed object (object 9, draw main 0) drifting by the same
+        # amount fails bit-exact even though 123 is allowed to drift.
+        key9 = ('draw', 'main', 0, 0)
+        drift9 = analyze_strict(build_strict_log(
+            known_evidence=True,
+            mat_trans={key9: (4.3, 5.0, 6.0)},
+            dyn_trans={key9: ['4.300', '5.000', '6.000']},
+            lod_changes={key9: '3f000001'}), object_tolerances=tol123)
+        diffs = dynamic_inventory.compare(first, drift9,
+                                          object_tolerances=tol123)
+        self.assertTrue(any('object 9' in d and 'bit-exact' in d
+                            for d in diffs), diffs)
+        report = dynamic_inventory.compare_matrices(
+            first, drift9, object_tolerances=tol123)
+        self.assertEqual([v['object'] for v in report['violations_by_object']],
+                         [9])
+        self.assertTrue(report['violations'][0]['bit_exact'])
+        # Empty map: every object is bit-exact, including LOD-only drift.
+        exact = analyze_strict(build_strict_log(known_evidence=True),
+                               object_tolerances={})
+        lod_only = analyze_strict(build_strict_log(
+            known_evidence=True, lod_changes={key: '3f800001'}),
+            object_tolerances={})
+        diffs = dynamic_inventory.compare(exact, lod_only, object_tolerances={})
+        self.assertTrue(any('object 123' in d and 'bit-exact' in d
+                            for d in diffs), diffs)
+        # Bit-exact words: -0.0 basis differs in bits but not numerically.
+        neg_zero = analyze_strict(build_strict_log(
+            known_evidence=True, mat_changes={key: {1: -0.0}}),
+            object_tolerances={})
+        diffs = dynamic_inventory.compare(exact, neg_zero, object_tolerances={})
+        self.assertTrue(any('bit-exact' in d for d in diffs), diffs)
+        # Self-pair under an empty map still passes.
+        self.assertEqual(dynamic_inventory.compare(
+            exact, exact, object_tolerances={}), [])
+        # Defaults unchanged: no object_tolerances key without the option.
+        self.assertNotIn('object_tolerances', analyze())
+        self.assertNotIn('object_tolerances', analyze_strict(
+            build_strict_log(), require_matrices=True))
+
+    def test_object_tolerances_reject_metadata_affine_geometry_order(self):
+        tol = {}
+        # Missing metadata: unknown object, unknown digest, unknown model.
+        with self.assertRaises(ValueError):
+            analyze_strict(build_strict_log(), object_tolerances=tol)
+        known = build_strict_log(known_evidence=True)
+        with self.assertRaises(ValueError):
+            analyze_strict(known.replace(' 123 ', ' unknown ', 1),
+                           object_tolerances=tol)
+        # Affine last column stays exact even for a listed object.
+        key = ('cast', 'main', 2, 1)
+        with self.assertRaises(ValueError):
+            analyze_strict(build_strict_log(
+                known_evidence=True, mat_changes={key: {11: 1.0}}),
+                object_tolerances={123: {'translation_m': 9.0,
+                                         'basis_abs': 9.0, 'lod_abs': 9.0}})
+        # Geometry disagreement is rejected before any tolerance applies.
+        with self.assertRaises(ValueError):
+            analyze_strict(known.replace('30 0 600', '31 0 600', 1),
+                           object_tolerances=tol)
+        # Reordered DYNINV cast records are rejected.
+        lines = known.splitlines()
+        first_i = next(i for i, line in enumerate(lines)
+                       if line.startswith('DYNINV cast pip 0 1 '))
+        second_i = next(i for i, line in enumerate(lines)
+                        if line.startswith('DYNINV cast pip 0 2 '))
+        lines[first_i], lines[second_i] = lines[second_i], lines[first_i]
+        with self.assertRaises(ValueError):
+            analyze_strict('\n'.join(lines) + '\n', object_tolerances=tol)
+        # Identity drift (object id change) stays exact under tolerances.
+        base = analyze_strict(known, object_tolerances=tol)
+        other = analyze_strict(known.replace(' 123 ', ' 124 ', 1),
+                               object_tolerances=tol)
+        diffs = dynamic_inventory.compare(base, other, object_tolerances=tol)
+        self.assertTrue(any('identity' in d for d in diffs), diffs)
+        # Mutual exclusion in every API entry point.
+        global_tol = {'translation_m': 0.5, 'basis_abs': 0.25, 'lod_abs': 0.0}
+        with self.assertRaises(ValueError):
+            analyze_strict(known, matrix_tolerances=global_tol,
+                           object_tolerances=tol)
+        with self.assertRaises(ValueError):
+            dynamic_inventory.compare(base, base, matrix_tolerances=global_tol,
+                                      object_tolerances=tol)
+        with self.assertRaises(ValueError):
+            dynamic_inventory.compare_matrices(
+                base, base, global_tol, object_tolerances=tol)
+
+    def test_cli_object_tolerances(self):
+        key = ('cast', 'main', 2, 1)  # object 123
+        key9 = ('draw', 'main', 0, 0)  # object 9
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / 'game.log'
+            other = Path(temp) / 'other.log'
+            obj_file = Path(temp) / 'objects.json'
+            glob_file = Path(temp) / 'tol.json'
+            command = [sys.executable, '-B', str(Path(dynamic_inventory.__file__))]
+            log.write_text(build_strict_log(known_evidence=True),
+                           encoding='utf-8')
+            # Allowed drift for object 123 only.
+            obj_file.write_text(json.dumps({'123': {
+                'translation_m': 0.5, 'basis_abs': 0.25, 'lod_abs': 0.0}}),
+                encoding='utf-8')
+            other.write_text(build_strict_log(
+                known_evidence=True,
+                mat_trans={key: (-0.2, 1.9, 2.5)},
+                dyn_trans={key: ['-0.200', '1.900', '2.500']},
+                mat_changes={key: {0: 1.25}}), encoding='utf-8')
+            run = subprocess.run(command + [str(log), str(other),
+                                            '--object-tolerances',
+                                            str(obj_file)],
+                                 capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            payload = json.loads(run.stdout)
+            self.assertTrue(payload['match'])
+            self.assertEqual(payload['first']['object_tolerances'],
+                             {'123': {'translation_m': 0.5,
+                                      'basis_abs': 0.25, 'lod_abs': 0.0}})
+            self.assertIn('matrix_comparison', payload)
+            self.assertEqual(payload['matrix_comparison']
+                             ['differing_entry_count'], 0)
+            # Disallowed object 9 drifting fails and names the object.
+            other.write_text(build_strict_log(
+                known_evidence=True,
+                mat_trans={key9: (4.3, 5.0, 6.0)},
+                dyn_trans={key9: ['4.300', '5.000', '6.000']}),
+                encoding='utf-8')
+            run = subprocess.run(command + [str(log), str(other),
+                                            '--object-tolerances',
+                                            str(obj_file)],
+                                 capture_output=True, text=True)
+            self.assertEqual(run.returncode, 1, run.stderr)
+            payload = json.loads(run.stdout)
+            self.assertFalse(payload['match'])
+            self.assertTrue(any('object 9' in d for d in payload['differences']))
+            self.assertEqual([v['object'] for v in payload['matrix_comparison']
+                              ['violations_by_object']], [9])
+            # Empty map means all bit-exact: the allowed drift now fails.
+            obj_file.write_text('{}', encoding='utf-8')
+            other.write_text(build_strict_log(
+                known_evidence=True,
+                mat_trans={key: (-0.2, 1.9, 2.5)},
+                dyn_trans={key: ['-0.200', '1.900', '2.500']}),
+                encoding='utf-8')
+            run = subprocess.run(command + [str(log), str(other),
+                                            '--object-tolerances',
+                                            str(obj_file)],
+                                 capture_output=True, text=True)
+            self.assertEqual(run.returncode, 1, run.stderr)
+            self.assertFalse(json.loads(run.stdout)['match'])
+            # Mutual exclusion with --matrix-tolerances.
+            glob_file.write_text(json.dumps({
+                'translation_m': 0.5, 'basis_abs': 0.25, 'lod_abs': 0.0}),
+                encoding='utf-8')
+            run = subprocess.run(command + [str(log),
+                                            '--matrix-tolerances',
+                                            str(glob_file),
+                                            '--object-tolerances',
+                                            str(obj_file)],
+                                 capture_output=True, text=True)
+            self.assertEqual(run.returncode, 1)
+            self.assertFalse(run.stdout)
+            self.assertIn('mutually exclusive', run.stderr)
+            # Duplicate keys and invalid ids fail with no JSON on stdout.
+            for text in ('{"123": {"translation_m": 0.5, "basis_abs": 0.25, '
+                         '"lod_abs": 0.0}, "123": {"translation_m": 0.5, '
+                         '"basis_abs": 0.25, "lod_abs": 0.0}}',
+                         '{"0123": {"translation_m": 0.5, "basis_abs": 0.25, '
+                         '"lod_abs": 0.0}}',
+                         '{"123": {"translation_m": true, "basis_abs": 0.25, '
+                         '"lod_abs": 0.0}}'):
+                obj_file.write_text(text, encoding='utf-8')
+                run = subprocess.run(command + [str(log),
+                                                '--object-tolerances',
+                                                str(obj_file)],
+                                     capture_output=True, text=True)
+                self.assertEqual(run.returncode, 1, text)
+                self.assertFalse(run.stdout)
+                self.assertIn('error:', run.stderr)
+
     def test_cli_matrix_flags(self):
         with tempfile.TemporaryDirectory() as temp:
             log = Path(temp) / 'game.log'
