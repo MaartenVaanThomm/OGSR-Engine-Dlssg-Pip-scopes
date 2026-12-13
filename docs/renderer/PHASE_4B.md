@@ -35,3 +35,18 @@ flushes, composes it via an integer-coordinate [fullscreen load](../../ogsr_engi
 then reacquires the surface for the next game frame. Queue order provides
 the dependency. This path inherits the compatibility layer's shader and
 feature restrictions and cannot stand in for native whole-game timing.
+
+## Startup verification
+
+Both arms of E:/Build/r5-yard-final ran revision 1cf20ac09 with
+executable SHA-256 21ea0274d28b79413904769460277c3a55b205ecebe6865510ec69005461f807.
+The logs identify 10de/2204 at 2560×1440. Each arm completed 360 frames
+and both reset calls. R5 logged first D3D12 Present and retired 360 at
+shutdown. The first sky revision differed by one RGBA8 step in 383,
+173 and 639 channel samples at frames 40, 120 and 220. The image also
+exposed a circular seam where a radial test missed the top of the sky
+shell. This run establishes startup and presentation only.
+
+The earlier compatibility pilot at E:/Build/r5-compat-first/0r retired
+1,088 frames on 8efd9d5d9 but reported DLSS unavailable. Discard its
+timings. Require executed TAA counters on all later game arms.

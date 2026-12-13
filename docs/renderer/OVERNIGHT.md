@@ -35,3 +35,4 @@ and any change of direction before final handoff.
 - Directly exercise focus transfer using an engine-owned second window
   to avoid sending global key presses to another project. Report actual
   window deactivation separately from a physical keyboard Alt+Tab.
+- Match TAA on every gameplay arm after the compatibility pilot could not initialize DLSS. Separate stock and precise lens costs on R4.

@@ -4,11 +4,11 @@
 
 ![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
-**Next up · 4B** — Verify native device startup and presentation in the engine.
+**Next up · 4B** — Verify native scene pixels, resize, focus and shutdown.
 
-The rail depot uses direct D3D12 geometry and an equivalent D3D11 reference. The separate gameplay experiment translates R4 calls with D3D11On12.
+Both engine paths completed 360 frames. The sky revision failed exact colour comparison, so the visual gate remains open.
 
-[Scope](renderer/decisions/0019-scene.md) [Engine contract](renderer/PHASE_4B.md#device-and-frame-contract) [Checkpoint](DX12_CHECKPOINT.md#phase-4b-scene-selection)
+[Startup evidence](renderer/PHASE_4B.md#startup-verification) · [Decision](renderer/decisions/0019-scene.md) · [Checkpoint](DX12_CHECKPOINT.md#phase-4b-native-presentation)
 
 ## How to read the chart
 
@@ -75,7 +75,7 @@ Test whether the GPU can select visible objects and issue draws more efficiently
 Make R5 selectable alongside R4 at startup. Milestone 3 delivers the first runnable build with one complete scene. Running that scene through both renderers shows how R5 performs with the rest of the engine active.
 
 - [x] [Scope one complete scene and estimate missing passes](renderer/decisions/0019-scene.md).
-- [ ] Add startup selection between R4 (DX11) and R5 (DX12) and implement R5 presentation.
+- [x] [Select R4 or R5 and present on D3D12](renderer/PHASE_4B.md#startup-verification).
 - [ ] Run one complete scene in the engine with DX12. Check visual parity, loading, resize, Alt+Tab and shutdown.
 - [ ] Measure paired runs in the engine.
 

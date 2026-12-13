@@ -327,6 +327,12 @@ separate. No GPU-driven performance result qualifies yet.
 
 [Decision 0019](renderer/decisions/0019-scene.md) selects the complete rail yard for the in-engine graphics comparison. The first GA level estimate is 28–53 engineer-weeks before wider product support. [Device contract](renderer/PHASE_4B.md#device-and-frame-contract).
 
+## Phase 4B native presentation
+
+13 December 2026 · 25 of 32 milestones.
+
+Engine 1cf20ac09 selected R4 and R5 on the same adapter. R5 retired 360 frames. The first revised sky missed exact comparison by one code value in 383, 173 and 639 channel samples. See [startup](renderer/PHASE_4B.md#startup-verification).
+
 ## Resume
 
-Validate startup, actual API, presentation and recovery. Confirm AA execution separately for gameplay. Continue under the overnight instructions.
+Retest the sky correction and focus path before timing. Use matched TAA for separate compatibility timing.
