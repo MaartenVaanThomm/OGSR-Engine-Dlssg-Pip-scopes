@@ -4,7 +4,8 @@
 param(
     [Parameter(Mandatory)][string]$Game,
     [Parameter(Mandatory)][string]$Exe,
-    [ValidateSet('r4','r5')][string]$Renderer='r5'
+    [ValidateSet('r4','r5')][string]$Renderer='r5',
+    [switch]$SelfTest
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -28,7 +29,16 @@ foreach ($path in @($bin,$install,$userProfile,(Split-Path $userProfile))) {
     [IO.File]::Copy($source,$launch,$false)
     try {
         [IO.File]::Copy($inputProfile,$userProfile,$true)
-        $child = Start-Process -FilePath $launch -WorkingDirectory $bin -ArgumentList "-nodlssg -r5_yard -$Renderer" -PassThru -Wait
+        $scene = if ($SelfTest) { "-r5_yard_test" } else { "-r5_yard" }
+        $params = @{FilePath=$launch; WorkingDirectory=$bin; ArgumentList="-nodlssg $scene -$Renderer"; PassThru=$true}
+        if ($SelfTest) { $params.WindowStyle='Hidden' }
+        $child = Start-Process @params
+        if ($SelfTest -and -not $child.WaitForExit(90000)) {
+            $child.Kill($true)
+            $child.WaitForExit()
+            throw 'Test launch timed out'
+        }
+        $child.WaitForExit()
         if ($child.ExitCode -ne 0) { throw "Renderer exited with $($child.ExitCode)" }
     } finally {
         try { [IO.File]::WriteAllBytes($userProfile,$backup) }
