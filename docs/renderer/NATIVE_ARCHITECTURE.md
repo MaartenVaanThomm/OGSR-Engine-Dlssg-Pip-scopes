@@ -334,3 +334,17 @@ Vulkan acknowledged the three-cycle recipe and proposed current-view pixels on R
 The Vulkan coordinator reported a game-factory failure when bypassing the R4 resource manager. In this branch `ogsr_engine/Luabind/src/luabind_memory.cpp:12` initializes the allocator pointer to zero. The two resource-manager scripting variants install it in `ogsr_engine/Layers/xrRenderDX10/dx10ResourceManager_Scripting.cpp:465` and `ogsr_engine/Layers/xrRender/ResourceManager_Scripting.cpp:509`. The game VM calls `luabind::open` at `ogsr_engine/COMMON_AI/script_engine.cpp:128`. N5 still has the legacy initialization path.
 
 Before removing that path, give CPU startup ownership of allocator installation before persistent game creation (`ogsr_engine/xr_3da/x_ray.cpp:232`). Check both shader-VM-present and shader-VM-absent startup, including failure before normal cleanup. The process-scoped keyboard and screen-saver filter at `x_ray.cpp:282–351,455` also needs an explicit decision for windowed diagnostics. A crash can bypass destructor cleanup. Preserve prelaunch state and verify it after every run. No allocator or input-filter behavior changed here.
+
+## N6 · Dynamic geometry and motion history
+
+**GPT-6.3 Astra (Codex).** The [first dynamic pass](N6_GAMEPLAY.md) uses the engine's single-bone render decision. A skeleton geometry tag by itself cannot distinguish a rigid part from a skinned one. Treat the local mesh, lifetime and pose as separate inputs. No buffer address or allocation order becomes part of a portable identity.
+
+| Boundary | Ownership and checks |
+| --- | --- |
+| Registration | The main thread assigns an incrementing lifetime per network ID and revokes ownership at unregister. Level generation separates reloads. No change to object layout. |
+| Opaque traversal | The immediate normal, priority-zero, pass-zero graph feeds the producer before binding. During reference playback with rigid capture, order pass groups by first insertion on both paths. Preserve order inside each group. Count every excluded candidate by class. |
+| Portable draw | `level_rigid.h` owns the local positions, normals, 16-bit indices, selected window, current and previous matrices. Reuse history only for an adjacent device frame of the same view with matching generation, lifetime, object, model, child, bone and whole-mesh hash. A new LOD range alone can retain history. |
+| Adapters | Use the same diagnostic shader, depth test and high-bit ID scheme in both adapters. D3D12 uploads local buffers in the protected slot arena. D3D11 uses an isolated deferred context on sampled views. Both record issued ranges in order. The independent R4 observer also checks the actual original draw and applied matrix. |
+| Evidence | Keep the reduced opaque comparison, full R4 and previous static control separate. A match with the reduced workload cannot establish full visibility, material or animation parity. Preserve the existing SDR attachment and ID semantics. Diagnostic colours are outside authored colour management. |
+
+The producer and history can be reused with Vulkan. Backend resource storage, queue completion, input descriptions and pipeline bindings stay local. Keep view history independent of the display encoding. The CPU lifetime key protects temporal continuity. GPU memory still needs its own retirement proof.

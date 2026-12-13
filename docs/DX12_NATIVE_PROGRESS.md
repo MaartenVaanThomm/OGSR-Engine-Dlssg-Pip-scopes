@@ -4,9 +4,9 @@
 
 ![Native Cordon delivery and follow-up checks by phase](renderer/native-progress.svg)
 
-**Next up · Phase N6** — Work has started on rigid object identity and motion history. No N6 milestone has been credited yet.
+**Next up · Phase N6** — Rigid geometry and motion history passed the [matched opaque checks](renderer/N6_GAMEPLAY.md#post-fix-comparison). Next are animated NPCs, bone transforms, occlusion, spawn and despawn.
 
-N5 passed independent Neon Medium review. The static preview matched the reduced R4 control, reloaded and survived window changes. Dynamic gameplay and strict debug qualification remain open.
+N5 passed independent Neon Medium review. N6 remains open. The full R4 workload still differs on eight sampled rigid receipts. Preserve that comparison through full scene integration.
 
 [Checkpoint](DX12_NATIVE_CHECKPOINT.md) · [Phase reviews](DX12_NATIVE_PLAN.md#phase-reviews) · [Delivery contract](DX12_NATIVE_PLAN.md#delivery-contract) · [Research handoff](renderer/HANDOFF.md) · [R4 reference](renderer/evidence/2026-12-13-n0-inputs.json) · [Route](renderer/evidence/2026-12-13-n0-route.json) · [Planning ranges](DX12_NATIVE_PLAN.md#planning-ranges) · [Repeatability](renderer/N0_CORDON.md#repeatability-at-b8377d682) · [Inventory](renderer/N0_CORDON.md#pass-and-service-inventory) · [N1 startup](renderer/N1_RESOURCES.md#startup-results) · [Memory](renderer/N1_RESOURCES.md#memory-results) · [Pipelines](renderer/N1_RESOURCES.md#pipeline-results) · [Lifetime](renderer/N1_RESOURCES.md#resize-and-shutdown) · [N1 review](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n1-phase-review) · [Architecture](renderer/NATIVE_ARCHITECTURE.md) · [N2 geometry](renderer/N2_GEOMETRY.md#loader-results) · [Native draws](renderer/N2_GEOMETRY.md#native-draw-results) · [Matched R4 comparison](renderer/N2_GEOMETRY.md#matched-r4-comparison) · [Fault controls](renderer/N2_GEOMETRY.md#submission-fault-controls) · [N2 review](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n2-phase-review) · [N3 camera](renderer/N3_LIVE_CAMERA.md#live-camera-results) · [Visibility](renderer/N3_LIVE_CAMERA.md#visibility-results) · [Ordered draws](renderer/N3_LIVE_CAMERA.md#ordered-draw-and-image-comparison) · [Direct output](renderer/N3_LIVE_CAMERA.md#direct-output-with-import-disabled) · [N3 review](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n3-phase-review) · [N4 textures](renderer/N4_MATERIALS.md#texture-upload-results) · [N4 surfaces](renderer/N4_MATERIALS.md#surface-results) · [N4 foliage](renderer/N4_MATERIALS.md#foliage-results) · [N4 atmosphere](renderer/N4_MATERIALS.md#atmosphere-results) · [N4 review](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n4-phase-review) · [N5 walk](renderer/N5_WALKABLE.md#walk-results) · [N5 reload](renderer/N5_WALKABLE.md#reload-results) · [N5 window](renderer/N5_WALKABLE.md#window-results) · [N5 preview](renderer/N5_WALKABLE.md#reproduce-the-preview) · [N5 review](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n5-phase-review)
 
@@ -76,7 +76,7 @@ Validate the [static world](DX12_NATIVE_PLAN.md#n5) during movement, reload and 
 
 Restore [moving objects and interaction](DX12_NATIVE_PLAN.md#n6) on the same route. [Required HDR readiness check](DX12_NATIVE_PLAN.md#n6-composition).
 
-- [ ] Submit dynamic rigid meshes with stable object identity and motion history.
+- [x] Submit dynamic rigid meshes with stable object identity and motion history.
 - [ ] Render animated NPCs and verify bone transforms, occlusion, spawn and despawn.
 - [ ] Exercise first-person animation and an interaction with responsive input.
 - [ ] Draw the HUD, text and menus natively with correct ordering and scaling.
