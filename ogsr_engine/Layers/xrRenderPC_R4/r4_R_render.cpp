@@ -4,6 +4,7 @@
 #include "level_live_bridge.h"
 #include "level_opaque_control.h"
 #include "level_rigid_bridge.h"
+#include "level_hands_bridge.h" // N6 M3 first-person hand producer entry
 #include "r4_rigid_issue.h" // N6 M1 independent R4 issue observer hooks
 #include "../xrRenderDX10/level_live_mode.h"
 #include <cstring>
@@ -347,6 +348,14 @@ void CRender::Render()
         if (rigidArmed && level_rigid_bridge::beginView(Device.dwFrame, m_bRenderingPipScope))
             dsgraph.r_dsgraph_render_graph_dynamic(0);
 
+        // N6 M3 hands: main view only, at the end of that same immediate
+        // priority-0 normal dynamic traversal and before the view commit. The
+        // native path issues no D3D11 call here: it harvests the frame's main
+        // mapHUD and replays only the CPU-observable side effects of the hand
+        // leaves.
+        if (!m_bRenderingPipScope)
+            level_hands_bridge::onMainDynamicEnd(dsgraph, false);
+
         float liveVp[16];
         static_assert(sizeof(liveVp) == sizeof(Device.mFullTransform), "live VP must copy the full camera matrix");
         std::memcpy(liveVp, &Device.mFullTransform, sizeof(liveVp));
@@ -360,6 +369,8 @@ void CRender::Render()
         // above failed instead of publishing a static-only view.
         if (level_rigid_bridge::requested())
             level_rigid_bridge::cancel();
+        if (level_hands_bridge::requested())
+            level_hands_bridge::cancel();
 
         Target->EndTemporalUpscaleInput();
         Target->u_setrt(cmd_list, Device.dwWidth, Device.dwHeight, Target->get_base_rt(), nullptr, nullptr, nullptr);
@@ -495,6 +506,14 @@ void CRender::Render()
             if (rigidView)
                 r4rigid::end();
             r4draw::endGraph();
+            // N6 M3 hands: opaque control only, main view only, at the end of
+            // that same immediate priority-0 normal dynamic traversal (after
+            // r4rigid::end and r4draw::endGraph) and before the view commit.
+            // The real hand leaves of this frame's mapHUD are issued here under
+            // CHUDTransformHelper(true, true) and rmNear, inside the r4hands
+            // bracket; the producer's world session is untouched.
+            if (opaqueControl && !m_bRenderingPipScope)
+                level_hands_bridge::onMainDynamicEnd(dsgraph, true);
             if (rigidArmed)
             {
                 level_live_bridge::commit(*this, m_bRenderingPipScope, Device.dwFrame,
@@ -505,6 +524,8 @@ void CRender::Render()
                 if (level_rigid_bridge::requested())
                     level_rigid_bridge::cancel();
             }
+            if (level_hands_bridge::requested())
+                level_hands_bridge::cancel();
             if (twin) { r4twin::seal(cmd_list.context_id); r4twin::compare(cmd_list.context_id); }
             r4attach::gbuffer(Device.dwFrame, m_bRenderingPipScope);
 

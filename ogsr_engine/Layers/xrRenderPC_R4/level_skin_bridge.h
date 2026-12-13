@@ -57,6 +57,12 @@
 // LEVELRIGID multi count of the same view. Errors are loud and fail closed
 // (one LEVELIVE error line, never a silent fallback to a narrower mode).
 //
+// N6 M3 hands: the same immutable geometry cache and packing are reused by the
+// first-person hand producer through geometryForHands(), which reports a
+// rejected resolve through an error token instead of failing this stream, so a
+// hands-only error can never poison the world skin state. The M2 behavior of
+// geometryFor() (cache, tokens, fail-closed) is unchanged.
+//
 // Authors: DeepSeek V4.1 Flash 1017 (deepseek)
 
 #include <cmath>
@@ -646,13 +652,18 @@ inline bool packRow(const CSkeletonX::SSkinReplica& replica, uint32_t row, uint3
     return core::packVertex(position, normal, joints, weights, influences, out, error);
 }
 
-// Resolves (or builds once) the immutable geometry of one replica. On a miss
-// every source row is validated and packed; on a hit the cached mesh is
-// reused and only the O(1) joint bound of the draw remains. Never caches an
-// invalid mesh and never reads a mutated replica after the first build: the
-// entry owns its own immutable copy of the whole block.
-inline const GeometryEntry* geometryFor(const Candidate& c)
+// Resolves (or builds once) the immutable geometry of one replica in the one
+// shared per-generation cache. On a miss every source row is validated and
+// packed; on a hit the cached mesh is reused and only the O(1) joint bound of
+// the draw remains. Never caches an invalid mesh and never reads a mutated
+// replica after the first build: the entry owns its own immutable copy of the
+// whole block. A rejected resolve reports its token through outError and
+// mutates nothing; the caller owns the failure path, so the N6 M3 hands
+// producer can share this cache without failing the world skin stream for a
+// hands-only error.
+inline const GeometryEntry* geometryForHands(const Candidate& c, const char*& outError)
 {
+    outError = nullptr;
     State& s = state();
     const GeometryKey key{c.replica.vertexBlock, c.replica.indexBlock, c.replica.influences, c.replica.rows, c.replica.indexCount};
     const auto found = s.geometry.find(key);
@@ -660,17 +671,17 @@ inline const GeometryEntry* geometryFor(const Candidate& c)
         return &found->second;
     if (s.geometry.size() >= kMaxGeometry)
     {
-        fail("skin_geometry_limit");
+        outError = "skin_geometry_limit";
         return nullptr;
     }
     if (c.replica.influences != c.influences)
     {
-        fail("skin_replica_influence_mismatch");
+        outError = "skin_replica_influence_mismatch";
         return nullptr;
     }
     if (!c.replica.vertices || !c.replica.index)
     {
-        fail("skin_replica_missing");
+        outError = "skin_replica_missing";
         return nullptr;
     }
 
@@ -687,7 +698,7 @@ inline const GeometryEntry* geometryFor(const Candidate& c)
     {
         if (!packRow(c.replica, row, c.influences, mesh->vb[row], error))
         {
-            fail(error);
+            outError = error;
             return nullptr;
         }
         for (uint32_t i = 0; i < c.influences; ++i)
@@ -695,7 +706,7 @@ inline const GeometryEntry* geometryFor(const Candidate& c)
             const uint32_t joint = static_cast<uint32_t>(mesh->vb[row].joints[i]);
             if (joint >= c.boneCount)
             {
-                fail("skin_joint_out_of_range");
+                outError = "skin_joint_out_of_range";
                 return nullptr;
             }
             if (joint + 1u > maxJoint)
@@ -708,6 +719,17 @@ inline const GeometryEntry* geometryFor(const Candidate& c)
     entry.maxJoint = maxJoint;
     const auto inserted = s.geometry.emplace(key, std::move(entry));
     return &inserted.first->second;
+}
+
+// World skin path: the shared resolve above, with a rejected resolve failing
+// the view (identical tokens and behavior to the M2 producer).
+inline const GeometryEntry* geometryFor(const Candidate& c)
+{
+    const char* error = nullptr;
+    const GeometryEntry* entry = geometryForHands(c, error);
+    if (!entry && error)
+        fail(error);
+    return entry;
 }
 
 // One non-RM_SINGLE skeleton of the M1 selection. Every structural

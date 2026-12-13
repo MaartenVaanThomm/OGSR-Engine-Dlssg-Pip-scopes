@@ -49,10 +49,18 @@
 // level_view::View::skin before dispatch and each accepted view logs its
 // LEVELSKIN row right after LEVELRIGIDKEY. Without the switch nothing in this
 // file changes.
+// N6 M3 first-person hands: the exact -level_hands switch on top of a valid
+// -level_skin path (level_hands_bridge.h) adds the main HUD hand stream of the
+// same view, harvested from the real mapHUD after the dynamic traversal and
+// before this commit. The prepared stream joins level_view::View::hands with
+// handsProjection, the view is validated with level_hands::validate before
+// dispatch and each accepted main view logs its LEVELHANDS row right after
+// LEVELSKIN. Without the switch nothing in this file changes.
 // Authors: Grok 4.7 (Cursor); surface additions by GLM 5.3 Flash (Z.ai);
 // foliage additions by GLM 5.3 Flash (Z.ai); atmosphere additions by
 // Qwen4 35B-A3B UD-Q6_K_XL (Modal, T3 Code); rigid-producer hooks by
 // DeepSeek V4.1 Flash (deepseek); skin-producer hooks by
+// DeepSeek V4.1 Flash 1017 (deepseek); hands-producer hooks by
 // DeepSeek V4.1 Flash 1017 (deepseek)
 
 #include <cstdint>
@@ -66,6 +74,7 @@
 #include <shellapi.h>
 
 #include "../../Include/level_atmosphere.h"
+#include "../../Include/level_hands.h"
 #include "../../Include/level_live.h"
 #include "../../Include/level_surface.h"
 #include "../../Include/level_foliage.h"
@@ -75,6 +84,7 @@
 #include "r4_level_diagnostic.h"
 #include "level_rigid_bridge.h"
 #include "level_skin_bridge.h"
+#include "level_hands_bridge.h"
 
 extern ENGINE_API bool g_r5_native;
 extern ENGINE_API int g_current_renderer;
@@ -341,6 +351,9 @@ inline void onLevelLoad() {
     // N6 M2: the skin stream gets its own generation, drops its geometry cache
     // and its continuity at the same boundary.
     level_skin_bridge::onLevelLoad();
+    // N6 M3: the hand stream shares the skin generation; only its continuity
+    // and its open view state are dropped at the boundary.
+    level_hands_bridge::onLevelLoad();
 }
 
 inline void onLevelUnload() {
@@ -351,6 +364,8 @@ inline void onLevelUnload() {
     level_rigid_bridge::onLevelUnload();
     // N6 M2 skin producer: drop the skin continuity and its immutable geometry.
     level_skin_bridge::onLevelUnload();
+    // N6 M3 hands producer: drop the hand continuity and its open view state.
+    level_hands_bridge::onLevelUnload();
 }
 
 inline void noteVisual(
@@ -957,6 +972,31 @@ inline void commit(
         skin = true;
     }
 
+    // N6 M3: the hand stream of the same main view is prepared after the skin
+    // stream it is paired with and validated with level_hands::validate before
+    // any dispatch. An armed main view always carries an active hands stream
+    // (zero draws included); a PiP view keeps it inactive and never logs a row.
+    // Without the exact -level_hands switch this whole block is dead.
+    bool hands = false;
+    if (level_hands_bridge::enabled() || level_hands_bridge::failed()) {
+        if (level_hands_bridge::failed() || (!view.pip && level_hands_bridge::requested())) {
+            if (!level_hands_bridge::prepare(view, view.frame, view.pip)) {
+                fail("hands_prepare_failed");
+                return;
+            }
+        }
+        if (!view.pip && !view.hands.active) {
+            fail("hands_not_active_on_main");
+            return;
+        }
+        if (!level_hands::validate(view)) {
+            level_hands_bridge::fail("hands_view_validation_failed");
+            fail("hands_view_validation_failed");
+            return;
+        }
+        hands = !view.pip;
+    }
+
     if (s.native) {
         if (!r5::enqueueLiveView(view)) {
             fail(pip ? "backend_rejected_pip" : "backend_rejected_main");
@@ -986,6 +1026,10 @@ inline void commit(
     // N6 M2: the LEVELSKIN row follows the same view's LEVELRIGIDKEY row.
     if (skin)
         level_skin_bridge::logAccepted(view.frame, view.pip, view.skin);
+    // N6 M3: the LEVELHANDS row follows the same main view's LEVELSKIN row, in
+    // the accepted-view order, including preplay and zero-draw frames.
+    if (hands)
+        level_hands_bridge::logAccepted(view.frame, view.pip, view.hands, view.handsProjection);
 }
 
 inline void fillBinding(const void* key, level_live::Candidate& candidate) {

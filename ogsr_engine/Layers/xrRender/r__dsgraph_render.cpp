@@ -8,6 +8,7 @@
 #include "../xrRenderPC_R4/r4_pass_inventory.h" // R4SORTINV view + draw totals
 #include "../xrRenderPC_R4/level_live_bridge.h"
 #include "../xrRenderPC_R4/r4_rigid_issue.h" // N6 M1 independent R4 issue observer hooks
+#include "../../Include/level_hand_identity.h" // N6 M3 player-hand identity (levelHandSlot)
 #include "../../Include/level_object_lifetime.h" // N6 M1 gameplay object lifetime
 #include "../xrRenderDX10/level_live_mode.h"
 #include "FVisual.h"
@@ -1024,6 +1025,358 @@ void render_large_map(const u32 context_id, mapSortedLarge_T& map)
     map.clear();
 }
 } // namespace
+
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+namespace {
+// [N6 M3] -level_hands producer, one item of the immediate main mapHUD in its
+// real traverse_left_right order. Only a hardware skinned CSkeletonX part whose
+// IKinematics parent is a live player hand (levelHandSlot slot 1/2 with a
+// nonzero pair lifetime) belongs to the hands stream; every other HUD item,
+// attached weapon parts included, is excluded from this milestone, never packed
+// and never drawn here. An accepted leaf is packed from the same CPU replicas
+// and palette rows the world skin producer reads, into this view's separate
+// hands stream: source rows through the shared immutable geometry cache
+// (level_skin_bridge::geometryForHands), the real current palette from the same
+// LL_GetTransform_R fill_array uploads, the selected mesh window of the
+// original calcLOD(item.first), and the real part matrix. Object identity is
+// the hand slot in a namespace scoped to hands, so the two slot instances stay
+// distinct even when two loads share one model name and one shared geometry.
+bool levelHandsAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
+{
+    if (!level_hands_bridge::collecting())
+        return false;
+
+    dxRender_Visual* V = item.second.pVisual;
+    if (!V)
+    {
+        level_hands_bridge::fail("null_visual");
+        return false;
+    }
+
+    const u32 type = V->Type;
+    const bool skeletonType = type == MT_SKELETON_GEOMDEF_PM || type == MT_SKELETON_GEOMDEF_ST;
+    if (!skeletonType)
+        return false; // no animated arm leaf, nothing of this milestone
+    CSkeletonX* skeleton = dynamic_cast<CSkeletonX*>(V);
+    if (!skeleton)
+    {
+        level_hands_bridge::fail("hands_skeleton_cast_failed");
+        return false;
+    }
+    CKinematics* parent = skeleton->rigidParent();
+    if (!parent)
+        return false; // not a child of a skeleton model: never a hand
+    // The frozen identity API takes the CKinematics parent behind the visual as
+    // a const void*: the live pointer only, no name, mask or address.
+    unsigned lifetime = 0;
+    const unsigned slot = levelHandSlot(parent->dcast_RenderVisual(), lifetime);
+    if (slot == 0 && lifetime == 0)
+        return false; // not a registered player hand
+    if (slot < 1u || slot > 2u || lifetime == 0)
+    {
+        level_hands_bridge::fail("hands_identity_malformed");
+        return false;
+    }
+
+    // Paired 1B..4B profile only: a registered hand leaf that this profile
+    // cannot express fails the view instead of being dropped or approximated.
+    if (skeleton->rigidSingle())
+    {
+        level_hands_bridge::fail("hands_single_bone_part");
+        return false;
+    }
+    Fvisual* mesh = smart_cast<Fvisual*>(V);
+    if (!mesh)
+    {
+        level_hands_bridge::fail("hands_mesh_missing");
+        return false;
+    }
+    // The actual call starts at index 0 (ST) or at the PM window offset; a
+    // skeleton part is never placed in a shared index buffer.
+    if (mesh->iBase != 0)
+    {
+        level_hands_bridge::fail("hands_index_base");
+        return false;
+    }
+    const u32 influences = skeleton->skinInfluences();
+    const u32 boneCount = skeleton->skinBones();
+    if (influences == 0u || boneCount == 0u)
+    {
+        level_hands_bridge::fail("hands_mode_unsupported");
+        return false;
+    }
+    if (boneCount > level_skin_bridge::kMaxBones)
+    {
+        level_hands_bridge::fail("hands_bone_count");
+        return false;
+    }
+    CSkeletonX::SSkinReplica replica;
+    if (!skeleton->skinReplica(replica))
+    {
+        level_hands_bridge::fail("hands_replica_missing");
+        return false;
+    }
+    if (replica.rows != mesh->vCount)
+    {
+        level_hands_bridge::fail("hands_vertex_replica_mismatch");
+        return false;
+    }
+    if (replica.indexCount != mesh->iCount)
+    {
+        level_hands_bridge::fail("hands_index_replica_mismatch");
+        return false;
+    }
+
+    level_skin_bridge::Candidate candidate{};
+    const float lod = calcLOD(item.first); // the original HUD pass LOD
+    if (type == MT_SKELETON_GEOMDEF_PM)
+    {
+        CSkeletonX_PM* pm = dynamic_cast<CSkeletonX_PM*>(V);
+        if (!pm)
+        {
+            level_hands_bridge::fail("hands_pm_cast_failed");
+            return false;
+        }
+        u32 numVerts = 0, offset = 0, numTris = 0;
+        if (!pm->rigidWindow(lod, numVerts, offset, numTris))
+        {
+            level_hands_bridge::fail("hands_window_missing");
+            return false;
+        }
+        candidate.vertices = numVerts;
+        candidate.first = offset; // absolute: iBase is proven 0 above
+        candidate.count = numTris * 3u;
+    }
+    else
+    {
+        // CSkeletonX_ST::Render passes offset 0 and the part's full range.
+        if (mesh->dwPrimitives > (UINT32_MAX / 3u))
+        {
+            level_hands_bridge::fail("hands_index_count_overflow");
+            return false;
+        }
+        candidate.vertices = mesh->vCount;
+        candidate.first = 0;
+        candidate.count = mesh->dwPrimitives * 3u;
+    }
+
+    if (candidate.vertices == 0u || candidate.vertices > replica.rows)
+    {
+        level_hands_bridge::fail("hands_vertex_range");
+        return false;
+    }
+    if (candidate.count == 0u || (candidate.count % 3u) != 0u)
+    {
+        level_hands_bridge::fail("hands_index_count");
+        return false;
+    }
+    if (static_cast<uint64_t>(candidate.first) + candidate.count >
+        static_cast<uint64_t>(replica.indexCount))
+    {
+        level_hands_bridge::fail("hands_index_range");
+        return false;
+    }
+
+    candidate.object = slot;
+    candidate.lifetime = lifetime;
+    shared_str modelName = V->getDebugName();
+    candidate.model = modelName.c_str();
+    candidate.child = skeleton->rigidChild();
+    std::memcpy(candidate.world, &item.second.Matrix, sizeof(candidate.world));
+    candidate.influences = influences;
+    candidate.boneCount = boneCount;
+    candidate.parentBones = parent->LL_BoneCount();
+    candidate.parent = parent;
+    candidate.replica = std::move(replica);
+
+    level_hands_bridge::State& s = level_hands_bridge::state();
+    if (s.offered == UINT32_MAX)
+    {
+        level_hands_bridge::fail("hands_offer_overflow");
+        return false;
+    }
+    ++s.offered;
+    if (!candidate.model || !*candidate.model)
+    {
+        level_hands_bridge::fail("hands_model_missing");
+        return false;
+    }
+    if (candidate.child >= 65535u)
+    {
+        level_hands_bridge::fail("hands_child_id");
+        return false;
+    }
+    for (int i = 0; i < 16; ++i)
+    {
+        if (!std::isfinite(candidate.world[i]))
+        {
+            level_hands_bridge::fail("hands_world_not_finite");
+            return false;
+        }
+    }
+    if (s.stream.draws.size() >= level_hands_bridge::kMaxDraws)
+    {
+        level_hands_bridge::fail("hands_draw_limit");
+        return false;
+    }
+
+    // Shared immutable geometry: the same per-generation cache, replica-keyed
+    // entries and packRow quantization as the world skin stream.
+    const char* geometryError = nullptr;
+    const level_skin_bridge::GeometryEntry* entry =
+        level_skin_bridge::geometryForHands(candidate, geometryError);
+    if (!entry)
+    {
+        level_hands_bridge::fail(geometryError);
+        return false;
+    }
+    if (entry->maxJoint > candidate.boneCount)
+    {
+        level_hands_bridge::fail("hands_joint_out_of_range");
+        return false;
+    }
+
+    // Real current palette: 3 consecutive float4 rows per bone in fill_array
+    // order, read from the same LL_GetTransform_R the engine uploads.
+    std::vector<level_skin::Bone> palette;
+    if (!level_skin_bridge::fillPalette(parent, boneCount, palette))
+    {
+        level_hands_bridge::fail("hands_palette_not_finite");
+        return false;
+    }
+
+    level_skin::Draw draw{};
+    draw.object = candidate.object;
+    draw.lifetime = candidate.lifetime;
+    draw.model = level_rigid::modelHash(candidate.model);
+    if (draw.model == 0)
+    {
+        level_hands_bridge::fail("hands_model_hash");
+        return false;
+    }
+    draw.child = candidate.child;
+    draw.mesh = entry->mesh;
+    draw.first = candidate.first;
+    draw.count = candidate.count;
+    draw.vertices = candidate.vertices;
+    std::memcpy(draw.world, candidate.world, sizeof(draw.world));
+    // No accepted history yet: the no-history rule requires an identical
+    // previous world and previous palette until History::resolve proves
+    // continuity.
+    std::memcpy(draw.previous, candidate.world, sizeof(draw.previous));
+    draw.history = false;
+    draw.geometry = entry->geometry;
+    draw.palette = std::move(palette);
+    draw.previousPalette = draw.palette;
+
+    for (const level_skin::Draw& other : s.stream.draws)
+    {
+        if (other.object == draw.object && other.lifetime == draw.lifetime &&
+            other.model == draw.model && other.child == draw.child)
+        {
+            level_hands_bridge::fail("duplicate_hands_draw");
+            return false;
+        }
+    }
+
+    s.stream.draws.push_back(std::move(draw));
+    ++s.selected;
+    return true;
+}
+
+// Native live: the ordinary HUD pass never runs, so the CPU side effect
+// render_item would have produced for a hand item is replayed at the same
+// per-item boundary - the apply_object(main) lighting update only, exactly like
+// the M2 native skin path. No D3D11 call, no state set, no visual Render, and
+// nothing at all for non-hand items.
+void levelHandsCpuOnly(const R_dsgraph::mapSorted_T::value_type& item)
+{
+    if (!item.second.pObject)
+        return;
+    if (IRender_ObjectSpecific* ros = item.second.pObject->renderable_ROS())
+    {
+        if (CROS_impl* lt = smart_cast<CROS_impl*>(ros))
+            lt->update_smooth(item.second.pObject);
+    }
+}
+
+void levelHandsItemNative(u32, const R_dsgraph::mapSorted_T::value_type& item)
+{
+    if (!level_hands_bridge::collecting())
+        return;
+    if (!levelHandsAcceptItem(item))
+        return;
+    levelHandsCpuOnly(item);
+}
+
+void levelHandsItemDraw(u32 context_id, const R_dsgraph::mapSorted_T::value_type& item)
+{
+    if (!level_hands_bridge::collecting())
+        return;
+    if (!levelHandsAcceptItem(item))
+        return;
+    // The real hand submission of the R4 opaque-control path: the frozen
+    // r4hands bracket around exactly the item render_item issues, inside the
+    // HUD transform and the rmNear viewport established by the caller.
+    dxRender_Visual* V = item.second.pVisual; // non-null: acceptance above
+    r4hands::leaf(V);
+    render_item(context_id, item);
+    r4hands::endLeaf();
+}
+} // namespace
+
+void level_hands_bridge::onMainDynamicEnd(R_dsgraph_structure& dsgraph, bool draw)
+{
+    if (!level_hands_bridge::enabled())
+        return;
+    if (dsgraph.context_id != CHW::IMM_CTX_ID)
+    {
+        level_hands_bridge::fail("hands_non_immediate_context");
+        return;
+    }
+    if (draw != level_hands_bridge::state().control)
+    {
+        level_hands_bridge::fail("hands_mode_mismatch");
+        return;
+    }
+    // The projection is the frame's real HUD transform, bit for bit, taken
+    // before any draw and installed in the view by prepare().
+    if (!level_hands_bridge::beginMain(Device.dwFrame, &Device.mFullTransform_hud.m[0][0]))
+        return;
+
+    if (draw)
+    {
+        // R4 control is a reference-replay diagnostic: the real hand draws and
+        // the r4hands row exist only inside an active reference replay. Checked
+        // here at the first actual render, never at init, because the replay
+        // state is not final when the command line is first read (the existing
+        // level_opaque_control gate refuses the same combination earlier, this
+        // keeps the hands contract self-contained).
+        if (!ImmersionReplay::ReferenceActive())
+        {
+            level_hands_bridge::fail("hands_requires_reference");
+            return;
+        }
+        CBackend& cmd_list = dsgraph.cmd_list;
+        CHUDTransformHelper initializer(cmd_list, true, true);
+        RImplementation.rmNear(cmd_list);
+        r4hands::begin(Device.dwFrame);
+        dsgraph.mapHUD.traverse_left_right(dsgraph.context_id, levelHandsItemDraw);
+        r4hands::end();
+        RImplementation.rmNormal(cmd_list);
+    }
+    else
+    {
+        dsgraph.mapHUD.traverse_left_right(dsgraph.context_id, levelHandsItemNative);
+    }
+    // Consumption: the native live and opaque-control paths both return before
+    // the ordinary HUD pass, so this mode owns the HUD set of the frame. The
+    // traversed map was this frame's complete set (created and rendered every
+    // frame, no differencing) and is dropped here, never re-read as stale data.
+    // No depth is cleared and the original viewport/pipeline are restored above.
+    dsgraph.mapHUD.clear();
+}
+#endif
 
 //////////////////////////////////////////////////////////////////////////
 // HUD render
