@@ -7,6 +7,8 @@
 #include "AnimationKeyCalculate.h"
 #include "SkeletonX.h"
 #include "../../xr_3da/fmesh.h"
+#include "../../xrGame/ImmersionReplay.h"
+#include "../xrRenderPC_R4/r4_pass_inventory.h"
 
 #ifdef DEBUG
 #include "../../xrcore/dump_string.h"
@@ -567,6 +569,61 @@ void CKinematicsAnimated::UpdateTracks()
     }
     Update_LastTime = Device.dwTimeGlobal;
     LL_UpdateTracks(dt, false, false);
+    EmitAnimInventory();
+}
+
+// Opt-in ANIMINV telemetry for the N0 R4 A/A pose-drift comparison: one line per active cycle
+// blend after the tracks update, gated on -immersion_reference plus an active -r4_pass_inventory
+// frame window (a cached bool plus one relaxed atomic load when off; Msg only inside the window).
+// World-independent by construction: slot/idx motion ids with stable motion names, normalized
+// time/weight data, no world matrices and no pointers. The bones digest is FNV-1a over the last
+// computed bone matrices (Bone_Calculate runs after UpdateTracks inside CalculateBones), so it
+// lags the freshly updated blend times by one skeleton update; equal across A/A runs regardless.
+// Read-only: blend vectors and bone transforms are only read, nothing is started, stopped or
+// reordered, and the normal path is untouched.
+void CKinematicsAnimated::EmitAnimInventory()
+{
+    if (!ImmersionReplay::ReferenceActive() || !r4pass::active())
+        return;
+
+    const u16 bone_count = LL_BoneCount();
+    const bool have_bones = (bone_instances != nullptr) && (bone_count != 0);
+    u32 digest = 2166136261u;
+    if (have_bones)
+    {
+        for (u16 i = 0; i < bone_count; ++i)
+        {
+            const u32* w = reinterpret_cast<const u32*>(&LL_GetTransform(i));
+            for (u32 k = 0; k < 16; ++k)
+            {
+                digest ^= w[k];
+                digest *= 16777619u;
+            }
+        }
+    }
+    char bones[16];
+    if (have_bones)
+        xr_sprintf(bones, "%08x", digest);
+    else
+        xr_sprintf(bones, "none");
+
+    const int play = ImmersionReplay::PlayFrameIndex();
+    const u32 fx = static_cast<u32>(blend_fx.size());
+    for (u16 part = 0; part < MAX_PARTS; ++part)
+    {
+        if (m_Partition->part(part).Name == nullptr)
+            continue;
+        for (const CBlend* B : blend_cycles[part])
+        {
+            if (!B || B->blend_state() == CBlend::eFREE_SLOT)
+                continue;
+            const std::pair<LPCSTR, LPCSTR> names = LL_MotionDefName_dbg(B->motionID);
+            Msg("ANIMINV play=%d dev=%u model=%s part=%u slot=%u idx=%u motion=%s tcur=%.3f ttot=%.3f amt=%.3f spd=%.3f end=%u fx=%u bones=%s",
+                play, Device.dwFrame, dbg_name.c_str(), static_cast<unsigned>(part), static_cast<unsigned>(B->motionID.slot),
+                static_cast<unsigned>(B->motionID.idx), names.first ? names.first : "unknown", B->timeCurrent, B->timeTotal, B->blendAmount, B->speed,
+                B->stop_at_end ? 1u : 0u, fx, bones);
+        }
+    }
 }
 
 void CKinematicsAnimated::Release()
