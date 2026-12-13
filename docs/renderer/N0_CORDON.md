@@ -206,3 +206,44 @@ python -B "$base/attachments/attachment_compare.py" --a $dumpA --b $dumpB --expe
 ```
 
 Check within each launch that every TAA output equals its saved history and that the history exported at 250 is exactly the input at 251. Compare the old matrices at 251 against the main matrices at 250 as described above. Keep the two current projections distinct. The image tool checks FNV-1a by default. For the recorded runs a separate compiled reader verified every unpadded length and FNV-1a before accepting results, so the numerical pass could skip the slower Python checksum loop. Raw SHA-256 values remain in the private reports.
+
+## Pass and service inventory
+
+The [machine-readable inventory](evidence/2026-12-13-n0-inventory.json) lists all 59 observed scope names, all 16 vertex layouts with stream strides and step rates, and the per-frame call counts. Each scope has separate own-draw totals for main, PiP and work outside both views. The last column counts scope entries. A scope can execute without issuing a draw. The frame records digest the ordered names, nesting, own and inclusive counts separately by recording context. Timing and cross-thread interleaving have no role in the digest. This is CPU recording order. An execution trace would be needed to establish GPU scheduling across command lists.
+
+The five frames covered 34,940 backend render calls. Of these, 222 fell outside named scopes. They all used the transformed 28-byte screen layout outside the world views. Attribution stops at that layout and view boundary. The 102 strict-sorted items accounted for all draws in their scopes. The 7,376 tree batches matched the instanced 32/80-byte stream totals and contained 19,692 instances over 37 level shader IDs. All 5,824 progressive tree batches matched a legal window in the referenced level geometry.
+
+| Play frame | Main | PiP | Outside views | Total calls | Tree batches | Sorted draws |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 80 | 5,905 | 0 | 44 | 5,949 | 1,334 | 19 |
+| 250 | 5,904 | 4,109 | 44 | 10,057 | 2,018 | 25 |
+| 251 | 5,911 | 4,109 | 44 | 10,064 | 2,018 | 25 |
+| 800 | 5,605 | 0 | 43 | 5,648 | 1,197 | 24 |
+| 1775 | 3,175 | 0 | 47 | 3,222 | 809 | 9 |
+
+The last two columns are subsets of the total calls. The table below describes each ordered sample separately. The counts agreed across both frames.
+
+### Ordered control at 250 and 251
+
+| List | Submitted | Captured directly | Instanced | Other visual type | Dynamic | Accumulation |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| PiP and main opaque | 1,506 | 877 | 319 | 141 | 169 | 0 |
+| Three cascades per view | 5,583 | 3,264 | 1,359 | 442 | 510 | 8 |
+
+These are diagnostic fallback categories. The original R4 draw still runs once. The caster recorder labels the 510 dynamic submissions `missing` because they lack a static leaf. The dynamic trace reconciles each with the corresponding cause bit, ordinal and range. The 679 dynamic submissions have model digests, gameplay IDs and full world matrices. Their material slots remain unknown. The eight accumulation records carry no stable resource identity. Keep both gaps explicit in later comparisons.
+
+The level records identified 4,724 submissions with 324 distinct level shader indices. Their visual headers, shader names, buffer bounds and progressive windows matched the decoded level. The other 2,196 level records cover instancing, dynamic casters and accumulation. The 169 dynamic opaque draws have a separate list. The 37 tree shader indices are disjoint from the 324 in the level records, giving 361 distinct indices across the two samples. N2 and N4 still need to resolve the actual material dependencies and bound shader permutations. This inventory establishes the R4 workload and fallback totals only.
+
+### Service ownership
+
+| Observed or source-verified responsibility | Native requirement |
+| --- | --- |
+| Renderer selection, adapter, device and swap chain, window changes, presentation, debug reporting and teardown | N1 establishes native ownership. N8 must remove every legacy dependency from the native path through shutdown. |
+| Resource manager, streams, mesh buffers, shader compilation, textures and state caches | N2–N4 share source descriptions and stable identities. Each backend owns its resources, descriptors and pipeline state. |
+| Camera and sector, portals, HOM, graph traversal, occlusion queries, deferred recording and shadow lists | N3 and N7 preserve both views and all ordered lists. Account for each fallback before claiming native coverage. |
+| Sky, lighting, foliage, animation, HUD geometry, transparencies, particles and effects | N5–N7 cover the active profile and conditional effects whenever present. A zero-draw scope alone cannot prove coverage. |
+| TAA, postprocessing, scope lens, HUD, UI, ImGui, resize, reset and recovery | N8 owns full-profile acceptance. Include all pre-present work, menus, errors and a manual play session. |
+| Input, scripts, physics, audio and game simulation | Keep the engine services available. Reference clocks and seeds are diagnostic controls. Run ordinary gameplay separately. |
+| Tracy and optional capture tools, vendor upscalers, frame generation, overlays and injectors | Excluded from the acceptance profile. Diagnostics can run separately. Module presence alone cannot identify an active backend. |
+
+The service map combines the startup and frame source audit above with module sampling and observed recording scopes. Unseen weather, menus, cuts and device recovery require additional tests. Keep R4 as the default. Neither this inventory nor the [repeatability test](evidence/2026-12-13-n0-repeat.json) earns native rendering credit.

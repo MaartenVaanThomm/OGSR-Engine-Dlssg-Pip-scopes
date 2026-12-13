@@ -4,6 +4,14 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N0 milestone 4 of 4
+
+**Delivery 4/36, follow-up 0/8. N0 awaits independent review.** [The inventory](renderer/evidence/2026-12-13-n0-inventory.json) comes from the same four R4 launches on `b8377d682` that passed the [frozen checks](renderer/evidence/2026-12-13-n0-repeat.json). See the [required features and exclusions](renderer/N0_CORDON.md#coverage-and-exclusions) and [ownership map](renderer/N0_CORDON.md#pass-and-service-inventory).
+
+- **Verification.** Both pairs agreed on all five recorded frames across 59 named scopes, 16 layouts and 34,940 backend calls. The ordered samples at 250 and 251 each covered 1,506 opaque and 5,583 cascade submissions. Offline checks against the level confirmed 4,724 level references per sample and all 5,824 progressive tree batches across the five frames.
+- **Limits.** Per-context recording order leaves GPU scheduling across contexts open. The 222 unscoped calls use the 28-byte screen layout outside the views. The 679 dynamic material slots and eight accumulation resource identities per sample remain unresolved. Keep these cases visible in subsequent work. The baseline establishes no native rendering or performance claim.
+- **Next.** Review the integrated N0 diff from `603941c09` with Gemini 4 Neon at Medium. Resolve blocking findings and publish the separate phase checkpoint before N1. Preserve API-independent engine data and validators in separate commits where practical.
+
 ## 13 December 2026 · N0 milestone 3 of 4
 
 **Delivery 3/36, follow-up 0/8.** [R4 build b8377d682](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/b8377d682) passed [two independent holdout pairs](renderer/evidence/2026-12-13-n0-repeat.json) after calibration on 16 launches. Keep the approved clean R4 build as the smoke baseline. Only the diagnostic path supplies fixed-clock controls.
