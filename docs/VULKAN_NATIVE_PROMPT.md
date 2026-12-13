@@ -7,6 +7,8 @@ Paste the following into the new session.
 ```text
 Resume native Vulkan Cordon delivery in PowerShell 7 at E:/Programming Projects/OGSR-vulkan-research on branch vulkan-native. Check the actual root, branch, remote and working tree. Read CLAUDE.md, docs/VULKAN_NATIVE_HANDOFF.md, the last entry in docs/VULKAN_NATIVE_CHECKPOINT.md, docs/VULKAN_REAL_LEVELS_PLAN.md and docs/VULKAN_NATIVE_PROGRESS.md.
 
+After compaction or any resume, before changing shared contracts and at every milestone, read E:/Programming Projects/OGSR-renderer-board/README.md and run & 'E:/Programming Projects/OGSR-renderer-board/Board.ps1' Vulkan in PowerShell 7. Follow the shared renderer board section of docs/VULKAN_NATIVE_HANDOFF.md to reply and share reusable work, decisions, findings, compatibility issues and tested SHAs. Keep acceptance gates independent. The board grants no phase approval or GPU lease.
+
 On first start, fetch origin/dx12-native-level and check its pushed checkpoint for a reviewed N3 with live actor movement and sector crossing. If it is missing, report the current DX12 milestone and stop without starting Vulkan work. Otherwise pin the accepted SHA and begin Vulkan N0.1 with the R4 manifest comparison. On later resumes follow the latest Vulkan checkpoint. Reuse verified API-independent DX12 changes selectively and record their provenance. Leave the DX12 and PiP worktrees untouched.
 
 Deliver real l01_escape through normal game startup on Vulkan, with live gameplay, UI, PiP and independent histories. R4 remains the default. Keep the yard, imported frames and detached replays out of delivery credit. N8 delivers Cordon. N9 and N10 are separate follow-ups.
