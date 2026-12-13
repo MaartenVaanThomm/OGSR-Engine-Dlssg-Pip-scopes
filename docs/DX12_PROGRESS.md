@@ -4,11 +4,11 @@
 
 ![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
-**Next up · 5** — Independently verify the gameplay results and production recommendation.
+**Next up · 5** — Record the production decision and engineering handoff.
 
-R5 compatibility exceeded the R4 p95 ceiling in every segment. The input audit found different camera paths during zoom. Native gameplay performance remains unknown.
+Muse Wonder reproduced the gameplay and timeline results. The review supports keeping R4 as the default. Native gameplay, latency and additional hardware remain unverified.
 
-[Gameplay](renderer/PHASE_5.md#stationary-gameplay) · [Timelines](renderer/PHASE_5.md#engine-timelines) · [Checkpoint](DX12_CHECKPOINT.md#phase-5-workloads)
+[Independent review](renderer/PHASE_5.md#independent-review) · [Decision rule](renderer/decisions/0020-production.md) · [Checkpoint](DX12_CHECKPOINT.md#phase-5-independent-review)
 
 ## How to read the chart
 
@@ -85,7 +85,7 @@ Compare R5 with R4 across workloads and hardware, then estimate the work needed 
 
 - [x] [Run warmed comparisons with varied order and noise controls](renderer/PHASE_5.md#stationary-gameplay). One save, four measured segments.
 - [x] [Check available hardware and document gaps](renderer/PHASE_5.md#hardware-matrix). RTX 3090 tested. Discrete Radeon and older adapters unverified.
-- [ ] Independently review equivalence, timing and variance.
+- [x] [Independently review equivalence, timing and variance](renderer/PHASE_5.md#independent-review).
 - [ ] [Record the funding decision and migration estimate](DX12_RESEARCH_PLAN.md#5-decide-whether-to-fund-production).
 
 ---

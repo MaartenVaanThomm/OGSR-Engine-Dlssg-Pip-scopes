@@ -218,6 +218,48 @@ selected LODs, or shadow-only casters. Actual near-plane exceptions in
    estimate sensitivity to repeated calls. They do not predict the
    savings from removing real objects or sharing shadow rendering.
 
+## What the runnable build changed
+
+The [native depot](PHASE_4B.md#native-yard-measurements) answered whether
+the engine could select R5, draw a complete bounded scene directly,
+survive changes in resolution and retire resources. It did. Its one
+indexed batch also removed most of the submission pressure that was the
+reason to investigate DX12. Even with identical sampled output, the p95
+result of 1.7122 ms missed the R4 ceiling of 1.41265 ms. Only one of five
+paired p95 penalties exceeded the largest R4 repeat difference. The
+decision holds without claiming the APIs have a general performance
+ordering. Keep this scene as a startup, precision and lifetime test.
+
+The [full-game experiment](PHASE_5.md#stationary-gameplay) exposed a
+different risk. Maintaining R4 submission through D3D11On12 kept a
+playable path accessible but cost 19.4798 ms at stationary p95 against
+7.7389 ms on R4. In one instrumented pair, the GPU timestamp span
+before swap wait was slightly shorter on the translated route, while
+CPU time before that wait rose by 6.88 ms and the presentation call
+by 3.51 ms. A fast GPU span can coexist with slow frames. A useful
+next trace would separate D3D11 command recording and translation,
+resource handoff, queue waits and DXGI presentation on the CPU. Measure
+residency events alongside it before blaming the higher sampled shared
+memory. No measured number prices the cost of a native port of that level.
+
+The [movement audit](PHASE_5.md#movement-and-scope-transitions) changed
+the acceptance rule for future scope work. Sending the same recorded
+mouse deltas and actions every 10 ms reproduced the unzoomed angles.
+The zoom segment still differed on up to 12 of 400 PiP decisions, and
+angle differences remained after the player left zoom. A frame mask
+catches this even when total PiP counts differ by only a few frames.
+Capture the mask and pose before comparing scope costs. If they differ,
+first reproduce it on A/A, then identify the earliest difference among
+input consumption, camera smoothing, zoom state and lens selection.
+Discarding transition frames after seeing the results would remove
+the case most likely to expose the bug.
+
+The separate R4 reticle arms are useful for assessing risk. The
+stationary launch-mean differences stayed within the sampled A/A
+envelope. That does not validate stock images, prove the precision
+overlay is free, or show which cached shader ran. Keep the override
+opt-in until actual shader identity and both moving lens paths pass.
+
 ## Working with multiple models
 
 The useful unit of parallelism was an interface with an independent test.
@@ -249,8 +291,8 @@ elapsed time while the shared GPU was occupied.
 
 The [contributor log](CONTRIBUTORS.md) is the task and review record.
 The following audit is deliberately narrower. Run
-`python -B docs/renderer/model_inventory.py 9ef5eaf62` to count model
-labels through the evidence exporter. The script walks the first parent,
+`python -B docs/renderer/model_inventory.py b44528bce` to count model
+labels through the Phase 5 workload checkpoint. The script walks the first parent,
 excludes merges and reads AI-Model, Model and co-author lines. It avoids
 counting the unrelated PiP history imported at 8b70fb06b. These are
 integration windows. Work on one phase sometimes started during another.
@@ -261,8 +303,8 @@ integration windows. Work on one phase sometimes started during another.
 | 712683f1d, live control | 40 | 8 | 32 | 0 | 0 |
 | 8e14ed2e6, detached replay | 69 | 21 | 48 | 0 | 0 |
 | 9e72afdcb, visibility and early build | 34 | 18 | 0 | 16 | 0 |
-| 9ef5eaf62, engine and instrumentation | 17 | 13 | 0 | 4 | 0 |
-| **Total** | **252** | **96** | **135** | **20** | **1** |
+| b44528bce, engine through gameplay results | 26 | 20 | 0 | 6 | 0 |
+| **Total** | **261** | **103** | **135** | **22** | **1** |
 
 This audit omits read-only work, other branches, squashed contributions
 and later closeout edits. One commit can contain two assignments. One
@@ -298,7 +340,7 @@ be misleading.
 ### Coordination cost and recovery
 
 The audited commit timestamps span 12 December at 11:32:49 to
-13 December at 01:49:29 local time. That is 14 h 16 min 40 s between
+13 December at 02:21:23 local time. That is 14 h 48 min 34 s between
 recorded commits, including unrelated waits and possible imported dates.
 It is neither billable labour nor a total duration through the decision.
 The original allowances were 3–5 engineering days for measurement,
@@ -315,8 +357,11 @@ channel samples. Precise arithmetic reduced those counts to 5, 2 and
 debug run then found the surface ownership problem. Running more
 implementers on the sky could not have replaced these serial observations.
 
-Late yard timing used 53.08 aggregate process seconds, while the
-series took substantially longer with lock contention. The lock protects
+The 17 yard launches used 53.08 aggregate process seconds. The 23
+stationary launches added 410.11 seconds and the 23 motion launches
+added 505.35. That totals 968.54 seconds for 63 launches, including
+warmups. Exclude pilots, failures, memory samples and timing probes
+from this subtotal. Wall time was longer with lock contention. The lock protects
 other tests and releases after each process. Time between launches
 includes scheduling and staging. No complete timestamps exist for
 exclusive GPU use, builds, review or worker overlap across every phase.

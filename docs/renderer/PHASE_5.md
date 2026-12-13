@@ -165,8 +165,8 @@ all 20 measured launches with 1a. Actions and integer mouse deltas
 matched every row. The unzoomed pan also matched logged yaw and
 pitch. During zoom, yaw diverged by up to 0.01061 radians and pitch
 by 0.00179. PiP executed on 167–170 frames. Up to 12 rows disagreed
-on whether it ran. The walk had no PiP but retained up to 0.01030
-radians of yaw difference. Neither logged angles nor action counts
+on whether it ran. The walk had no PiP but retained up to 0.01029
+radians of yaw difference and 0.00179 radians of pitch difference. Neither logged angles nor action counts
 prove identical camera positions, visible geometry or output.
 
 These descriptive results make the compatibility path unattractive
@@ -215,3 +215,21 @@ Measure command translation, allocation and queue waits independently
 before trying to optimize this path. Neither a presentation return nor
 a GPU timestamp establishes input-to-display latency. That gate remains
 unmeasured.
+
+## Independent review
+
+Muse Wonder 1.0 at medium effort reviewed b44528bce, the revision
+with 29 milestones complete. The reviewer reran all four workload
+analyses against both raw archives, checked the input and camera audit
+and reproduced the diagnostic pair. All 20 paired R5 p95 penalties
+were larger than their respective maximum absolute B−A differences.
+Stock minus precision crossed zero in each segment. The review
+supports keeping R4 as default and deferring production for the tested
+profile. The walk pitch difference is now explicitly included above.
+
+The two diagnostic alignments began at engine frames 926 and 591.
+Only the relative replay offsets match. One pair cannot explain the
+cause or establish latency. No native full-game, broader hardware or
+additional workload qualification was inferred. The review excluded
+subsequent retrospective edits. The combined density milestone stays
+open. A verified, equivalent native workload could change the decision.
