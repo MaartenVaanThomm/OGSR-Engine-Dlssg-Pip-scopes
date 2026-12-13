@@ -13,6 +13,7 @@
 #include "FVisual.h"
 #include "FSkinned.h" // N6 M1 rigid producer: CSkeletonX CPU replicas
 #include "FTreeVisual.h"
+#include "LightTrack.h" // N6 M2 corrective: CROS_impl::update_smooth parity
 #include <cstdio>
 #include <cstring>
 #endif
@@ -747,6 +748,31 @@ void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
                         const float harvestLod = calcLOD(item.ssa);
                         levelRigidConsiderItem(item, harvestLod);
                         levelSkinConsiderItem(item, harvestLod);
+                    }
+#endif
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+                    // [N6 M2 corrective experiment] The control path below calls
+                    // CRender::apply_object (r4.h) for this item and every pass;
+                    // on a main-phase item that runs CROS_impl::update_smooth(O).
+                    // smart_update -> update -> calc_sun_value ->
+                    // ObjectSpace.RayTest(rqtBoth) then queries dynamic collide
+                    // forms on the main thread and can reach
+                    // CCF_Skeleton::Calculate -> BuildState, which invalidates
+                    // and recalculates bones, so this CPU work is gameplay
+                    // observable. The native bypass skips the whole control
+                    // path and with it that per-frame update. Restore only the
+                    // update at the same per-item boundary, in all passes, and
+                    // only while a -level_skin view is requested. The null,
+                    // renderable_ROS and smart_cast guard mirror apply_object;
+                    // no D3D11 call, state, backend or cmd_list use, and the
+                    // non-skin native rigid path is unchanged.
+                    if (nativeRigid && level_skin_bridge::requested() && item.pObject)
+                    {
+                        if (IRender_ObjectSpecific* ros = item.pObject->renderable_ROS())
+                        {
+                            if (CROS_impl* lt = smart_cast<CROS_impl*>(ros))
+                                lt->update_smooth(item.pObject);
+                        }
                     }
 #endif
                     if (nativeRigid)
