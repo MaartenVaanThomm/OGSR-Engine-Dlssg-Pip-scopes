@@ -19,6 +19,7 @@
 #include "DiscordRPC.hpp"
 #include "Render.h"
 #include "splash.h"
+#include "vk_level_probe.h"
 
 #define CORE_FEATURE_SET(feature, section) Core.Features.set(xrCore::Feature::feature, READ_IF_EXISTS(pSettings, r_bool, section, #feature, false))
 
@@ -429,6 +430,25 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* lp
         }
         return false;
     };
+    // N1 research: read one packed level through the engine filesystem with no graphics device.
+    // Opt-in only (-vk_level_probe <level>); mixed startup or renderer switches are refused inside.
+    // Runs before the yard and before Device.Initialize, and tears down the same way the yard does.
+    if (flag("-vk_level_probe") || flag("-vk_level_probe_dump"))
+    {
+        // Statically linked R4 objects still need their factories during CRT teardown (same as the
+        // yard below). This only assigns pointers: no R4 console commands, device or swapchain.
+        void AttachRenderInterfaces();
+        AttachRenderInterfaces();
+        // The splash window was shown above (ShowSplash); this branch never creates the device
+        // window, so hide the splash here.
+        HideSplash();
+        const int result = vk_level_probe::Run(lpCmdLine);
+        Msg("LEVELPROBE exit=%d", result);
+        destroySettings();
+        Core._destroy();
+        if (hCheckPresenceMutex != INVALID_HANDLE_VALUE) CloseHandle(hCheckPresenceMutex);
+        return result;
+    }
     if (flag("-renderer_r5_vk") || flag("-r5_yard"))
     {
         // Statically linked R4 objects still need their factories during CRT teardown.
