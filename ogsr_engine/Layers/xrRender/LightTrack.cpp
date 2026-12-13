@@ -57,6 +57,26 @@ constexpr u32 cros_site_first = 1;
 constexpr u32 cros_site_moved = 2;
 constexpr u32 cros_site_idle = 3;
 constexpr u32 cros_site_sun = 4;
+
+// Exact "-r4_hemi_trace" launch token (N0 hemi repeatability trace). Token-exact,
+// not a substring match, so longer flags sharing the prefix do not enable it.
+// Parsed once; read-only afterwards, so the per-update gate stays cheap.
+bool cros_hemi_trace_enabled()
+{
+    static const bool enabled = [] {
+        constexpr char flag[] = "-r4_hemi_trace";
+        constexpr size_t len = sizeof(flag) - 1;
+        for (const char* at = Core.Params; (at = strstr(at, flag)) != nullptr; at += len)
+        {
+            const bool head = (at == Core.Params) || (at[-1] == ' ') || (at[-1] == '\t') || (at[-1] == '"');
+            const char tail = at[len];
+            if (head && (tail == '\0' || tail == ' ' || tail == '\t' || tail == '"'))
+                return true;
+        }
+        return false;
+    }();
+    return enabled;
+}
 } // namespace
 
 //////////////////////////////////////////////////////////////////////
@@ -286,6 +306,27 @@ void CROS_impl::update(IRenderable* O)
 
     update_smooth();
     approximate = accum;
+
+    // -r4_hemi_trace (docs/DX12_NATIVE_PLAN.md N0): opt-in per-update trace of the
+    // view-entity hemi sample. Gated by the exact flag token plus ReferenceActive()
+    // and the CurrentViewEntity() identity, so the off-path cost is two cheap
+    // checks. Reads state only; rendering and light state are untouched.
+    if (ImmersionReplay::ReferenceActive() && cros_hemi_trace_enabled() && g_pGameLevel && _object == g_pGameLevel->CurrentViewEntity())
+    {
+        u32 pass_mask = 0;
+        for (int it = 0; it < result_count; ++it)
+            if (result[it])
+                pass_mask |= (1u << static_cast<u32>(it));
+        float dyn = 0.f;
+        for (const auto& lit : lights)
+            if (lit.source && !lit.source->flags.bStatic)
+                dyn += lit.energy;
+        Msg("HEMIINV frame=%u obj=%u pos=%.4f,%.4f,%.4f r=%.4f iter=%u count=%d mask=%08X sun=%.4f hemi=%.4f hsmooth=%.4f cube=%.4f,%.4f,%.4f,%.4f,%.4f,%.4f dt=%.5f lights=%u dyn=%.4f",
+            Device.dwFrame, _object->ID(), position.x, position.y, position.z, vis.sphere.R, result_iterator,
+            result_count, pass_mask, sun_value, hemi_value, hemi_smooth, hemi_cube_smooth[0], hemi_cube_smooth[1],
+            hemi_cube_smooth[2], hemi_cube_smooth[3], hemi_cube_smooth[4], hemi_cube_smooth[5], Device.fTimeDelta,
+            static_cast<u32>(lights.size()), dyn);
+    }
 }
 
 //	Update ticks settings
