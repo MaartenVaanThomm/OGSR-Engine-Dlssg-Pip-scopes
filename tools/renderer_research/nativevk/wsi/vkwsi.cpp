@@ -345,6 +345,7 @@ Result Presenter::beginFrame(Frame &out) {
   if (frameOpen_) return fatal(Status::Error, VK_SUCCESS, "beginFrame", "previous frame not ended");
   if (!IsWindow(hwnd_)) return fatal(Status::WindowLost, VK_SUCCESS, "beginFrame:window", "HWND destroyed");
   if (IsIconic(hwnd_)) {
+    needsRecreate_ = true; // Restore with a fresh swapchain even at the same extent.
     ++stats_.minimizedSkips;
     return make(Status::Minimized, VK_SUCCESS, "beginFrame", "window is iconic");
   }
@@ -353,6 +354,7 @@ Result Presenter::beginFrame(Frame &out) {
   VkResult vr = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical_, surface_, &caps);
   if (vr != VK_SUCCESS) return fatalVk(vr, "vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
   if (caps.currentExtent.width == 0 || caps.currentExtent.height == 0) {
+    needsRecreate_ = true; // Restore with a fresh swapchain even at the same extent.
     ++stats_.minimizedSkips;
     return make(Status::Minimized, VK_SUCCESS, "beginFrame", "zero-sized surface");
   }

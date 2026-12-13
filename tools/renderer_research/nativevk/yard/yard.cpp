@@ -159,7 +159,7 @@ extern "C" __declspec(dllexport) int __cdecl RunYard(HWND h, const char* command
         ci.queueFamily=ctx.family;
         ci.hwnd=h;
         ci.readback=test;
-        ci.presentMode=VK_PRESENT_MODE_MAILBOX_KHR;
+        ci.presentMode=args.find("-vk_fifo")!=std::string_view::npos ? VK_PRESENT_MODE_FIFO_KHR : VK_PRESENT_MODE_MAILBOX_KHR;
         ci.log=co.log;
         if(p.create(ci).fatal()) throw std::runtime_error(p.lastError());
         std::unique_ptr<yardvk::Draw> draw;
@@ -181,6 +181,7 @@ extern "C" __declspec(dllexport) int __cdecl RunYard(HWND h, const char* command
                 Frame f;
                 auto result=p.beginFrame(f);
                 if(result.fatal()) throw std::runtime_error(p.lastError());
+                if(bench) check(result.status==Status::Ok,"benchmark acquire interrupted");
                 if(result.status!=Status::Ok && result.status!=Status::Suboptimal) { Sleep(10); continue; }
                 if(format!=f.format || extent.width!=f.extent.width || extent.height!=f.extent.height) {
                     check(vkDeviceWaitIdle(ctx.device)==VK_SUCCESS,"resize wait");
@@ -196,6 +197,7 @@ extern "C" __declspec(dllexport) int __cdecl RunYard(HWND h, const char* command
                 if(capture) read.record(ctx.physical,f);
                 result=p.endFrame(f);
                 if(result.fatal()) throw std::runtime_error(p.lastError());
+                if(bench) check(result.status==Status::Ok,"benchmark present interrupted");
                 if(result.status==Status::OutOfDate) { check(!bench,"benchmark interrupted"); continue; }
                 if(capture) read.save(out/names[i]);
                 const auto now=Clock::now();
@@ -230,8 +232,9 @@ extern "C" __declspec(dllexport) int __cdecl RunYard(HWND h, const char* command
                     ShowWindow(h,SW_RESTORE);
                     SetForegroundWindow(h);
                     pump();
-                    window.resize(1280,720);
+                    log("R5VK restored at frame %u",i);
                 }
+                if(test && i==60) window.resize(1280,720);
                 if((test && i==120)||(bench && i==1200)) break;
             }
         }

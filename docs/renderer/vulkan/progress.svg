@@ -61,16 +61,16 @@
 <text x="89" y="482" text-anchor="start" font-size="19" font-weight="500" fill="#f0f6fc">Runnable build</text>
 <rect x="344" y="469" width="66" height="12" rx="4" fill="#79c0ff"/>
 <rect x="415" y="469" width="66" height="12" rx="4" fill="#79c0ff"/>
-<rect x="486" y="469" width="66" height="12" rx="4" fill="#79c0ff"/>
+<rect x="486" y="469" width="66" height="12" rx="4" fill="#293b52"/>
 <rect x="557" y="469" width="66" height="12" rx="4" fill="#293b52"/>
-<text x="684" y="482" text-anchor="end" font-size="17" font-weight="500" fill="#a9bbce">3/4</text>
-<text x="762" y="482" text-anchor="end" font-size="19" font-weight="700" fill="#79c0ff">75%</text>
+<text x="684" y="482" text-anchor="end" font-size="17" font-weight="500" fill="#a9bbce">2/4</text>
+<text x="762" y="482" text-anchor="end" font-size="19" font-weight="700" fill="#79c0ff">50%</text>
 <text x="36" y="528" text-anchor="start" font-size="18" font-weight="700" fill="#79c0ff">5</text>
 <text x="89" y="528" text-anchor="start" font-size="19" font-weight="500" fill="#f0f6fc">Decision</text>
 <rect x="344" y="515" width="66" height="12" rx="4" fill="#79c0ff"/>
-<rect x="415" y="515" width="66" height="12" rx="4" fill="#293b52"/>
+<rect x="415" y="515" width="66" height="12" rx="4" fill="#79c0ff"/>
 <rect x="486" y="515" width="66" height="12" rx="4" fill="#293b52"/>
 <rect x="557" y="515" width="66" height="12" rx="4" fill="#293b52"/>
-<text x="684" y="528" text-anchor="end" font-size="17" font-weight="500" fill="#a9bbce">1/4</text>
-<text x="762" y="528" text-anchor="end" font-size="19" font-weight="700" fill="#79c0ff">25%</text>
+<text x="684" y="528" text-anchor="end" font-size="17" font-weight="500" fill="#a9bbce">2/4</text>
+<text x="762" y="528" text-anchor="end" font-size="19" font-weight="700" fill="#79c0ff">50%</text>
 </g></svg>

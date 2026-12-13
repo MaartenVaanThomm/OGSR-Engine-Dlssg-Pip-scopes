@@ -1,6 +1,6 @@
 # PowerShell 7. One private-install launch, including cleanup under the shared lock.
 param([Parameter(Mandatory)][ValidatePattern('^yard-[a-z0-9-]+$')][string]$Name,
-      [switch]$Amd,[switch]$Benchmark,[switch]$MainOnly)
+      [switch]$Amd,[switch]$Fifo,[switch]$Benchmark,[switch]$MainOnly)
 $ErrorActionPreference='Stop'
 $r='D:/Build/OGSR-vulkan-research'
 $game='D:/Gry/OGSR-GA-vulkan-research'
@@ -11,6 +11,7 @@ $dll="$bin/renderer_r5_vk.dll"
 $src="$r/engine/bin_x64/xrEngine.exe"
 $lib="$r/standalone/nativevk/yard/Release/renderer_r5_vk.dll"
 $flags='-nodlssg -renderer_r5_vk -r5_yard '+$(if($Benchmark){'-vk_bench'}else{'-vk_test'})
+if($Fifo){$flags+=' -vk_fifo'}
 if($Amd){$flags+=' -vk_amd'}
 if($MainOnly){$flags+=' -vk_no_pip'}
 $null=New-Item $out -ItemType Directory

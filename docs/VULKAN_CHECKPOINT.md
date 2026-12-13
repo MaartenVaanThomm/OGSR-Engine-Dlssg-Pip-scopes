@@ -6,6 +6,10 @@
 
 [Architecture](renderer/vulkan/ARCHITECTURE.md) · [Decisions](renderer/vulkan/DECISIONS.md) · [Model performance](renderer/vulkan/CONTRIBUTORS.md#task-outcomes-through-1ed11743a) · [Independent reviews](renderer/vulkan/REVIEWS.md) · [Retrospective](renderer/vulkan/RETROSPECTIVE.md)
 
+## Audit production criteria and reopen system focus after review · 25 of 32 milestones
+
+[Audit](renderer/vulkan/AUDIT.md) completed. [Phase 4B review](renderer/vulkan/REVIEWS.md) reopened system focus, offsetting this milestone. Fixed narrow-inset arithmetic and interrupted benchmarks. Eleven CPU suites passed. RTX FIFO still stalled despite successful shutdown.
+
 ## Recheck moving inputs and integrated Radeon presentation · 25 of 32 milestones
 
 [Hardware audit](renderer/vulkan/AUDIT.md) verified all eight moving inputs. Identical binaries presented on RTX 3090 and integrated AMD. The paired image differed at 46,009 pixels. Discrete Radeon evidence is missing.

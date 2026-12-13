@@ -6,7 +6,7 @@
 
 ![Vulkan milestone chart](renderer/vulkan/progress.svg)
 
-**Next up · Production criteria** — Audit parity, timing, memory, feature and platform gaps. Integrated AMD passed the lifecycle checks with image differences.
+**Next up · Independent decision review** — The evidence favors retaining R4 and shared tools. The yard is a scoped demonstration. The RTX FIFO stall persisted after swapchain replacement.
 
 The frozen terrain draw matched all five outputs byte for byte on the cold, warm and historical captures. Three skip controls detected the missing draw. The shader uses ordered arithmetic and an empirical mip correction specific to the tested RTX 3090 driver. This is detached replay only.
 
@@ -72,10 +72,10 @@ Measure the value of reducing work separately from API parity.
 
 ### 4B · Runnable build
 
-Render one complete scene through renderer_r5_vk.
+The procedural yard is the only complete native scene. The original Escape game scene remains incomplete.
 
 - [x] Select the smallest complete scene and inventory missing passes.
-- [x] Implement opt-in startup, acquire, present, resize, owned-window focus loss and recovery, retirement and shutdown.
+- [ ] Implement startup, acquire, present, resize, system Alt+Tab, retirement and shutdown. Owned-window focus passed. Global switching remains open.
 - [x] Launch OGSR and render the complete procedural yard (VK-023) with main and PiP on Vulkan.
 - [ ] Run paired game measurements and a bounded presentation and frame-generation feasibility test. Report unsupported features and hardware gaps.
 
@@ -84,6 +84,6 @@ Render one complete scene through renderer_r5_vk.
 Decide whether a Windows production port is justified.
 
 - [x] Recheck a second workload and hardware coverage.
-- [ ] Audit parity, timing, latency, memory, mods and feature gaps.
+- [x] Audit parity, timing, latency, memory, mods and feature gaps.
 - [ ] Obtain a fresh independent review and resolve findings.
 - [ ] Publish go, redirect or stop, retained shared improvements, a separate production estimate and the final engineering and AI retrospective.

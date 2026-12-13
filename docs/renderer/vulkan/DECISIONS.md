@@ -101,3 +101,7 @@ Only the shared CPU box list supports a matched image comparison. Replacing the 
 ## VK-023 · Keep two scene definitions visible
 
 The later DX12 implementation supplied a self-contained native scene after the original GA inventory. Adopt that shared yard to answer whether OGSR can own and display a complete Vulkan scene with two cameras. Keep the original Escape workload as the production gate. This changes the scope of 4B.3 and cannot discharge the GA pass inventory, temporal parity, matched gameplay timings or frame generation. Stop expanding the scene if the decision can already be made from those blockers.
+
+## VK-024 · Retain measured failures and reopen system focus
+
+Retain VK-023 as an explicit change of scene. Restore the original system-switch requirement for 4B.2. The practical RTX FIFO stall survived a clean swapchain replacement and a second resize. Treat an exit code of zero as insufficient evidence for pacing. Keep the unfiltered launch series and do not infer relative GPU cost from mailbox host intervals.

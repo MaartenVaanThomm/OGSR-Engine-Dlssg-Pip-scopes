@@ -84,7 +84,7 @@ struct Draw::Impl {
   }
 
   void init(VkPhysicalDevice phys, VkDevice d, VkFormat colorFormat, VkExtent2D ext) {
-    if (ext.width < 64 || ext.height < 64)
+    if (!ext.width || !ext.height)
       throw std::runtime_error("yardvk: extent too small");
     dev = d;
     extent = ext;
@@ -277,11 +277,13 @@ struct Draw::Impl {
     const float aspect = static_cast<float>(extent.width) / static_cast<float>(extent.height);
     drawScene(cmd, {0, 0, extent.width, extent.height}, frame, aspect);
 
-    if (pip) {
+    if (pip && extent.width >= 64 && extent.height >= 64) {
       // Inset: content keeps the main aspect; border b around it; margin m from top/right.
       const int32_t b2 = static_cast<int32_t>(std::max(3u, extent.height / 200u));
       const int32_t margin = static_cast<int32_t>(std::max(6u, extent.height / 72u));
-      const uint32_t cw = std::max(16u, extent.width / 2u - 2u * static_cast<uint32_t>(b2) - static_cast<uint32_t>(margin));
+      const int32_t available = static_cast<int32_t>(extent.width / 2u) - 2 * b2 - margin;
+      if (available < 16) { vkCmdEndRendering(cmd); return; }
+      const uint32_t cw = static_cast<uint32_t>(available);
       const uint32_t ch = std::max(16u, static_cast<uint32_t>(static_cast<uint64_t>(cw) * extent.height / extent.width));
       const Rect outer{static_cast<int32_t>(extent.width) - margin - static_cast<int32_t>(cw) - 2 * b2, margin,
                        cw + 2u * static_cast<uint32_t>(b2), ch + 2u * static_cast<uint32_t>(b2)};
