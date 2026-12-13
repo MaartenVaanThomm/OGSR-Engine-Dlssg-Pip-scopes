@@ -48,6 +48,7 @@ private:
     // Motion control
     void Bone_Motion_Start(CBoneData* bd, CBlend* handle); // with recursion
     void Bone_Motion_Stop(CBoneData* bd, CBlend* handle); // with recursion
+    void EmitAnimInventory(); // opt-in ANIMINV reference telemetry, gated inside; read-only
 
     void Bone_Motion_Start_IM(CBoneData* bd, CBlend* handle) const;
     void Bone_Motion_Stop_IM(CBoneData* bd, CBlend* handle);
