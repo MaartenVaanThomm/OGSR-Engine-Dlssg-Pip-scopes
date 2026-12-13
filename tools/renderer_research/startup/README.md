@@ -19,16 +19,17 @@ with `"native_world_claimed": false` in every report.
 ```powershell
 py -3 -B tools/renderer_research/startup/startup.py --mode r4     --log <game.log> --exit-code 0
 py -3 -B tools/renderer_research/startup/startup.py --mode compat --log <game.log> --exit-code 0 [--debug]
-py -3 -B tools/renderer_research/startup/startup.py --mode native --log <game.log> --exit-code 0 [--debug] [--output report.json]
+py -3 -B tools/renderer_research/startup/startup.py --mode native --log <game.log> --exit-code 0 [--debug] [--require-memory] [--output report.json]
 py -3 -B -m unittest discover -s tools/renderer_research/startup -p "test_*.py"
 ```
 
 | Option | Meaning |
 |---|---|
-| `--mode r4\|compat\|native` | Required. `r4` = plain R4/D3D11, `compat` = `renderer_r5` D3D12+11On12 compatibility path, `native` = future `renderer_r5_native` hybrid path. |
+| `--mode r4\|compat\|native` | Required. `r4` = plain R4/D3D11, `compat` = `renderer_r5` D3D12+11On12 compatibility path, `native` = `renderer_r5_native` hybrid path (implemented in `cd2ae8b5f`). |
 | `--log FILE` | Required. The real game log of the run. |
 | `--exit-code N` | Required. Process exit code of the logged run; must be `0`. |
 | `--debug` | Optional strict debug run. Requires the debug layer to be enabled and debug warnings to be `0`. Not applicable to `r4` (fails). |
+| `--require-memory` | Optional, native only (M2). Requires exactly one validated `R5MEM` marker. Fails with `r4` or `compat`. |
 | `--output PATH` | Optional. Also write the JSON report to `PATH`. |
 
 Exit code: `0` = pass, `1` = validation failed, `2` = bad caller input
@@ -37,25 +38,37 @@ report is always printed to stdout.
 
 ## Marker contract
 
-Formats for `r4` and `compat` are read from the engine at `79712f8b0`:
-requested at `ogsr_engine/xr_3da/EngineAPI.cpp:70`, active, first-present
-and shutdown markers at `ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:224`,
-`ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:741`,
-`ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:329` and
-`ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:330`.
+Formats are read from the engine at `cd2ae8b5f` and later: requested at
+`ogsr_engine/xr_3da/EngineAPI.cpp:71` (native) and `:73` (r4/compat),
+active at `ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:234` (native) and
+`:239` (r4/compat), first-present at `:775` (native) and `:777` (compat),
+and the shutdown markers at `:327` (`R5AA`), `:345`/`357` (diagnostics),
+`:348`/`360` (debug summary) and `:349`/`361` (end).
 
 | Mode | Required markers (exact, in this order) |
 |---|---|
-| `r4` | `R5START requested=renderer_r4`; `R5START active=renderer_r4 d3d11 vendor=%04x device=%04x size=%ux%u feature=%x`; `R5AA taa=<n> other=0`, `n > 0` (the `CHW::DestroyDevice` shutdown marker at `ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:312`, emitted in every mode) |
-| `compat` | `R5START requested=renderer_r5`; `R5START active=renderer_r5 d3d12 11on12 vendor=%04x device=%04x size=%ux%u feature=%x`; `R5PRESENT first d3d12`; `R5AA taa=<n> other=0`, `n > 0`; `R5DEBUG enabled=<0\|1> errors=<n> warnings=<n>`; `R5END retired=<n>`, `n > 0` |
-| `native` | `R5NATIVE requested=renderer_r5_native`; `R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=r4 present=unwrap` (optionally followed by ` vendor=%04x device=%04x size=%ux%u`); `R5NATIVE services=load,resources,world,ui,imgui`; `R5NATIVE first_present=1`; shared `R5AA taa=<n> other=0`, `n > 0` (same `DestroyDevice` line as the other modes); `R5NATIVE debug=<0\|1> errors=<n> warnings=<n>`; `R5NATIVE end presents=<n> retired=<n>` with `presents == retired > 3` |
+| `r4` | `R5START requested=renderer_r4`; `R5START active=renderer_r4 d3d11 vendor=%04x device=%04x size=%ux%u feature=%x`; `R5AA taa=<n> other=0`, `n > 0` (the `CHW::DestroyDevice` shutdown marker at `ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:327`, emitted in every mode) |
+| `compat` | `R5START requested=renderer_r5`; `R5START active=renderer_r5 d3d12 11on12 vendor=%04x device=%04x size=%ux%u feature=%x`; `R5PRESENT first d3d12`; `R5AA taa=<n> other=0`, `n > 0`; `R5INFO severity=<0\|1\|2> id=<n> <text>` (zero or more, compat only); `R5DEBUG enabled=<0\|1> errors=<n> warnings=<n>`; `R5END retired=<n>`, `n > 0` |
+| `native` | `R5NATIVE requested=renderer_r5_native`; `R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=r4 present=unwrap` (optionally followed by ` vendor=%04x device=%04x size=%ux%u`); `R5NATIVE services=load,resources,world,ui,imgui`; `R5NATIVE first_present=1`; shared `R5AA taa=<n> other=0`, `n > 0` (same `DestroyDevice` line as the other modes); `R5NINFO severity=<0\|1\|2> id=<n> <text>` (zero or more, native only); `R5NATIVE debug=<0\|1> errors=<n> warnings=<n>`; `R5NATIVE end presents=<n> retired=<n>` with `presents == retired > 3`; with `--require-memory`, exactly one `R5MEM uploads=<n> verified=<n> tables=<n> epochs=<n>` after `R5AA` and before `R5NATIVE end` |
 
-The `R5NATIVE` lines are a frozen contract only: no engine code emits them
-yet, and no native-mode game log exists. Native does not reuse the
-`R5START`, `R5PRESENT`, `R5DEBUG` or `R5END` markers; those remain the
-compat contract. The shared `R5AA` line keeps its `DestroyDevice` meaning
-in all three modes; in the frozen native contract it sits between
+The `R5NATIVE` lines are emitted by the engine since `cd2ae8b5f`. Native
+does not reuse the `R5START`, `R5PRESENT`, `R5DEBUG` or `R5END` markers;
+those remain the compat contract. The shared `R5AA` line keeps its
+`DestroyDevice` meaning in all three modes; in native logs it sits between
 `first_present` and `debug`, matching the compat shutdown order.
+
+Diagnostics are mode-specific: compat emits `R5INFO severity=<n> id=<n> <text>`
+(`dx10HW.cpp:357`), native emits the same shape under the `R5NINFO` prefix
+(`dx10HW.cpp:345`). The other prefix in a log is a mixed-mode failure.
+
+`R5MEM uploads=<n> verified=<n> tables=<n> epochs=<n>` is the M2 native
+memory marker. It is not emitted by M1 builds. With `--require-memory` a
+native log must carry exactly one such line, after `R5AA` and before
+`R5NATIVE end`, with `verified == tables == presents == retired > 3` and
+`uploads == 3 * epochs` with `epochs > 0`. A present `R5MEM` line is held
+to the same rules even without the flag; in `r4` or `compat` logs it is a
+mixed-mode failure, and M1 native logs without the marker still pass when
+the flag is absent.
 
 Rules that apply across modes:
 
@@ -65,7 +78,7 @@ Rules that apply across modes:
   `R5AA`) or with `R5AA` before `active` fails.
 - Native uses no `R5START`/`R5PRESENT`/`R5DEBUG`/`R5END` markers; any of
   them in a native log fails as mixed-mode. The shared `R5AA taa=<n> other=<n>`
-  line (`dx10HW.cpp:312`, emitted by `CHW::DestroyDevice` in every mode) is
+  line (`dx10HW.cpp:327`, emitted by `CHW::DestroyDevice` in every mode) is
   mandatory in every mode, including native, and is checked for exact
   format, a single occurrence, correct position, `taa > 0` and `other = 0`
   (the TAA profile this validator is used for).
@@ -79,22 +92,35 @@ Rules that apply across modes:
 - Debug counts and severities follow `D3D12_MESSAGE_SEVERITY` in SDK
   10.0.26100.0 (`d3d12sdklayers.h`): `CORRUPTION=0`, `ERROR=1`,
   `WARNING=2`, `INFO=3`, `MESSAGE=4`. `r5_device.cpp` `debugStatus()`
-  emits `R5INFO` (`dx10HW.cpp:326`) only for severity `<= 2`, counts
-  `errors` as severity `<= 1` and `warnings` as severity `== 2`. Therefore:
-  - an `R5INFO` line with severity `0` or `1` is a diagnostic fault and
+  emits one diagnostic line per message with severity `<= 2` — `R5INFO`
+  in compat (`dx10HW.cpp:357`), `R5NINFO` in native (`dx10HW.cpp:345`) —
+  counts `errors` as severity `<= 1` and `warnings` as severity `== 2`.
+  Diagnostics belong to their mode: `R5INFO` in a native log, `R5NINFO`
+  in a compat log, or either prefix in an r4 log fails as mixed-mode.
+  Therefore:
+  - a diagnostic line with severity `0` or `1` is a diagnostic fault and
     always fails, even when the summary counts claim zero;
-  - an `R5INFO` line with severity `>= 3` is unknown for this contract
+  - a diagnostic line with severity `>= 3` is unknown for this contract
     (it cannot be emitted by the `<= 2` predicate) and always fails;
   - the summary `errors` and `warnings` fields must reconcile exactly
-    with the actual `R5INFO` lines (compat: against `R5DEBUG`; native:
-    against `R5NATIVE debug`, where no `R5INFO` channel exists in the
-    frozen contract, so a nonzero summary cannot reconcile);
+    with the actual diagnostic lines of the mode's own prefix (compat:
+    `R5INFO` against `R5DEBUG`; native: `R5NINFO` against
+    `R5NATIVE debug`); a missing summary marker also fails, so counts
+    are never accepted on a summary alone;
   - summary `errors > 0` always fails; warnings fail with `--debug`
-    (checked against both the summary and the actual `R5INFO` lines),
-    which also requires the debug layer to be enabled.
+    (checked against both the summary and the actual diagnostic lines),
+    which also requires the debug layer to be enabled;
+  - a diagnostic line after the debug summary marker fails.
+- `R5MEM` (native, M2) is accepted only in native logs, at most once, and
+  only between `R5AA` and `R5NATIVE end`. Whenever present it must carry
+  `verified == tables == presents == retired > 3` (against the
+  `R5NATIVE end` line) and `uploads == 3 * epochs` with `epochs > 0`.
+  `--require-memory` additionally makes the marker mandatory; without
+  the flag an M1 native log with no `R5MEM` line passes unchanged.
 - Order is checked: requested before active before first-present before
   `R5AA` before debug before end (native inserts `services` after active;
-  r4 is requested before active before `R5AA`).
+  r4 is requested before active before `R5AA`; a present `R5MEM` must sit
+  after `R5AA` and before `R5NATIVE end`).
 - Fatal-error text (`FATAL`, `fatal error`, `Unhandled exception`,
   `access violation`, `stack trace`) anywhere in the log fails validation.
 - Missing end-of-run markers count as truncation and fail in every mode.
@@ -114,5 +140,11 @@ and the historical `-r5` log `E:/Build/r5-game-motion/0r/game.log`
 `renderer_r5 d3d12 11on12` active line, `R5PRESENT first d3d12`,
 `R5AA taa=1893 other=0`, `R5DEBUG enabled=0 errors=0 warnings=0` and
 `R5END retired=1921`).
-No native-mode game log exists yet; the `R5NATIVE` formats above are the
-frozen N1 contract and are covered by synthetic unit tests only.
+Native mode is implemented since `cd2ae8b5f`. The failed debug pilot
+`E:/Build/native-N0-20261213/n1-pilot/xray_kpawe_13-12-26_14-24-59.log`
+fails `--mode native` validation (fatal-error text after `R5AA`, no
+`R5NATIVE debug`/`end` markers), as intended for that run. The N1 run
+logs under `E:/Build/native-N0-20261213/n1-default/` (r4),
+`n1-compat/` (compat), `n1-hybrid/` and `n1-alias/` (native) are checked
+by the caller with the matching `--mode`; `R5MEM` is covered by synthetic
+unit tests until an M2 build emits it.

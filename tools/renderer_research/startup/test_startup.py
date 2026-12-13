@@ -47,8 +47,13 @@ NATIVE_OK = log(
 )
 
 
-def run(lines, mode, exit_code=0, debug=False):
-    report = startup.validate(mode, lines, exit_code, debug, "synthetic.log")
+NATIVE_MEM_OK = NATIVE_OK[:5] + [
+    "[13.12.26 13:42:48.393] [13036] R5MEM uploads=30 verified=10 tables=10 epochs=10",
+] + NATIVE_OK[5:]
+
+
+def run(lines, mode, exit_code=0, debug=False, require_memory=False):
+    report = startup.validate(mode, lines, exit_code, debug, "synthetic.log", require_memory)
     return report
 
 
@@ -95,6 +100,26 @@ class PassTests(unittest.TestCase):
 
     def test_native_shared_r5aa_required_in_fixture(self):
         # NATIVE_OK already carries the mandatory shared R5AA line.
+        self.assertEqual(run(NATIVE_OK, "native").errors, [])
+
+    def test_native_r5ninfo_warning_pass_without_debug_flag(self):
+        lines = swap(NATIVE_OK, "R5NATIVE debug=0 errors=0 warnings=0",
+                     "R5NATIVE debug=1 errors=0 warnings=1")
+        lines = lines[:5] + ["[13.12.26 13:42:48.393] [13036] R5NINFO severity=2 id=7 heads-up"] + lines[5:]
+        report = run(lines, "native")
+        self.assertEqual(report.errors, [])
+        self.assertEqual(report.markers["r5ninfo_warnings"], 1)
+
+    def test_native_memory_pass_with_require_memory(self):
+        report = run(NATIVE_MEM_OK, "native", require_memory=True)
+        self.assertEqual(report.errors, [])
+        self.assertEqual(report.markers["r5mem"]["epochs"], 10)
+
+    def test_native_memory_pass_without_flag_when_present(self):
+        self.assertEqual(run(NATIVE_MEM_OK, "native").errors, [])
+
+    def test_m1_native_without_r5mem_passes_without_flag(self):
+        # M1 logs predate R5MEM; absence is fine unless --require-memory.
         self.assertEqual(run(NATIVE_OK, "native").errors, [])
 
 
@@ -224,10 +249,113 @@ class FailTests(unittest.TestCase):
         lines = swap(lines, "R5DEBUG enabled=0", "R5DEBUG enabled=1")
         self.assertFails(lines, "compat", "warnings fail", debug=True)
 
-    def test_native_warning_summary_without_r5info_rejected(self):
+    def test_native_warning_summary_without_r5ninfo_rejected(self):
         lines = swap(NATIVE_OK, "R5NATIVE debug=0 errors=0 warnings=0",
                      "R5NATIVE debug=1 errors=0 warnings=2")
-        self.assertFails(lines, "native", "does not match actual R5INFO warning count")
+        self.assertFails(lines, "native", "does not match actual R5NINFO warning count")
+
+    # Native diagnostics use the R5NINFO prefix (engine dx10HW.cpp); the
+    # compat R5INFO prefix in a native log is mixed-mode, and vice versa.
+    def test_r5ninfo_error_severity1_is_diagnostic_fault_even_if_summary_lies(self):
+        lines = NATIVE_OK[:5] + ["[13.12.26 13:42:48.393] [13036] R5NINFO severity=1 id=42 boom"] + NATIVE_OK[5:]
+        self.assertFails(lines, "native", "diagnostic fault")
+
+    def test_r5ninfo_corruption_severity0_is_diagnostic_fault(self):
+        lines = NATIVE_OK[:5] + ["[13.12.26 13:42:48.393] [13036] R5NINFO severity=0 id=1 boom"] + NATIVE_OK[5:]
+        self.assertFails(lines, "native", "diagnostic fault")
+
+    def test_r5ninfo_unknown_severity3_rejected(self):
+        lines = NATIVE_OK[:5] + ["[13.12.26 13:42:48.393] [13036] R5NINFO severity=3 id=1 note"] + NATIVE_OK[5:]
+        self.assertFails(lines, "native", "unknown R5NINFO severity")
+
+    def test_r5ninfo_warning_fails_with_debug_flag_even_if_summary_lies(self):
+        lines = swap(NATIVE_OK, "R5NATIVE debug=0", "R5NATIVE debug=1")
+        lines = lines[:5] + ["[13.12.26 13:42:48.393] [13036] R5NINFO severity=2 id=7 heads-up"] + lines[5:]
+        self.assertFails(lines, "native", "warnings fail", debug=True)
+
+    def test_r5ninfo_after_native_debug_rejected(self):
+        lines = swap(NATIVE_OK, "R5NATIVE debug=0 errors=0 warnings=0",
+                     "R5NATIVE debug=1 errors=0 warnings=1")
+        lines = lines + ["[13.12.26 13:42:48.393] [13036] R5NINFO severity=2 id=7 late"]
+        self.assertFails(lines, "native", "after R5NATIVE debug")
+
+    def test_malformed_r5ninfo_rejected(self):
+        lines = NATIVE_OK[:5] + ["[13.12.26 13:42:48.393] [13036] R5NINFO severity=x id=1 boom"] + NATIVE_OK[5:]
+        self.assertFails(lines, "native", "malformed R5NINFO")
+
+    def test_native_with_r5info_mixed(self):
+        lines = NATIVE_OK[:5] + ["[13.12.26 13:42:48.393] [13036] R5INFO severity=2 id=7 wrong-prefix"] + \
+            swap(NATIVE_OK[5:], "R5NATIVE debug=0 errors=0 warnings=0",
+                 "R5NATIVE debug=1 errors=0 warnings=1")
+        self.assertFails(lines, "native", "mixed mode")
+
+    def test_compat_with_r5ninfo_mixed(self):
+        lines = COMPAT_OK[:4] + ["[13.12.26 13:42:48.393] [13036] R5NINFO severity=2 id=7 wrong-prefix"] + COMPAT_OK[4:]
+        self.assertFails(lines, "compat", "mixed mode")
+
+    def test_r4_with_r5ninfo_mixed(self):
+        lines = R4_OK + ["[x] R5NINFO severity=2 id=7 nope"]
+        self.assertFails(lines, "r4", "mixed mode")
+
+    # R5MEM (M2): exactly one, after R5AA, before R5NATIVE end.
+    def test_require_memory_missing_rejected(self):
+        self.assertFails(NATIVE_OK, "native", "missing R5MEM", require_memory=True)
+
+    def test_require_memory_not_applicable_to_compat(self):
+        lines = COMPAT_OK[:4] + ["[x] R5MEM uploads=30 verified=10 tables=10 epochs=10"] + COMPAT_OK[4:]
+        self.assertFails(lines, "compat", "only applicable to native", require_memory=True)
+
+    def test_require_memory_not_applicable_to_r4(self):
+        self.assertFails(R4_OK, "r4", "only applicable to native", require_memory=True)
+
+    def test_r5mem_in_compat_mixed(self):
+        lines = COMPAT_OK + ["[x] R5MEM uploads=30 verified=10 tables=10 epochs=10"]
+        self.assertFails(lines, "compat", "mixed mode")
+
+    def test_r5mem_in_r4_mixed(self):
+        lines = R4_OK + ["[x] R5MEM uploads=30 verified=10 tables=10 epochs=10"]
+        self.assertFails(lines, "r4", "mixed mode")
+
+    def test_r5mem_duplicate_rejected(self):
+        lines = NATIVE_MEM_OK + [NATIVE_MEM_OK[5]]
+        self.assertFails(lines, "native", "duplicate R5MEM", require_memory=True)
+
+    def test_r5mem_malformed_rejected(self):
+        lines = swap(NATIVE_MEM_OK, "epochs=10", "epochs=many")
+        self.assertFails(lines, "native", "malformed R5MEM", require_memory=True)
+
+    def test_r5mem_before_r5aa_rejected(self):
+        lines = NATIVE_MEM_OK[:4] + [NATIVE_MEM_OK[5]] + NATIVE_MEM_OK[4:5] + NATIVE_MEM_OK[6:]
+        self.assertFails(lines, "native", "must come after R5AA", require_memory=True)
+
+    def test_r5mem_after_end_rejected(self):
+        lines = drop(NATIVE_MEM_OK, "R5MEM") + [NATIVE_MEM_OK[5]]
+        self.assertFails(lines, "native", "must come before R5NATIVE end", require_memory=True)
+
+    def test_r5mem_verified_not_tables_rejected(self):
+        lines = swap(NATIVE_MEM_OK, "verified=10 tables=10", "verified=10 tables=9")
+        self.assertFails(lines, "native", "verified=10 != tables=9", require_memory=True)
+
+    def test_r5mem_verified_not_presents_rejected(self):
+        lines = swap(NATIVE_MEM_OK, "verified=10 tables=10", "verified=9 tables=9")
+        self.assertFails(lines, "native", "must equal", require_memory=True)
+
+    def test_r5mem_verified_not_above_3_rejected(self):
+        lines = swap(NATIVE_MEM_OK, "verified=10 tables=10", "verified=3 tables=3")
+        self.assertFails(lines, "native", "not > 3", require_memory=True)
+
+    def test_r5mem_uploads_not_three_per_epoch_rejected(self):
+        lines = swap(NATIVE_MEM_OK, "uploads=30", "uploads=29")
+        self.assertFails(lines, "native", "uploads=29 != 3*epochs=30", require_memory=True)
+
+    def test_r5mem_zero_epochs_rejected(self):
+        lines = swap(NATIVE_MEM_OK, "uploads=30 verified=10 tables=10 epochs=10",
+                     "uploads=0 verified=10 tables=10 epochs=0")
+        self.assertFails(lines, "native", "epochs=0 is not positive", require_memory=True)
+
+    def test_r5mem_validated_even_without_flag(self):
+        lines = swap(NATIVE_MEM_OK, "uploads=30", "uploads=29")
+        self.assertFails(lines, "native", "uploads=29 != 3*epochs=30")
 
     def test_order_violation(self):
         lines = COMPAT_OK[:2] + COMPAT_OK[4:] + COMPAT_OK[2:4]
@@ -349,6 +477,22 @@ class CliTests(unittest.TestCase):
         self.assertEqual(data["status"], "pass")
         self.assertTrue(data["partial"])
         self.assertFalse(data["native_world_claimed"])
+
+    def test_cli_require_memory_pass_exit0(self):
+        code, data = self.run_cli(NATIVE_MEM_OK, "native", extra=("--require-memory",))
+        self.assertEqual(code, 0)
+        self.assertTrue(data["require_memory"])
+        self.assertEqual(data["markers"]["r5mem"]["verified"], 10)
+
+    def test_cli_require_memory_missing_exit1(self):
+        code, data = self.run_cli(NATIVE_OK, "native", extra=("--require-memory",))
+        self.assertEqual(code, 1)
+        self.assertEqual(data["status"], "fail")
+
+    def test_cli_require_memory_compat_exit1(self):
+        code, data = self.run_cli(COMPAT_OK, "compat", extra=("--require-memory",))
+        self.assertEqual(code, 1)
+        self.assertEqual(data["status"], "fail")
 
     def test_cli_fail_exit1(self):
         code, data = self.run_cli(drop(NATIVE_OK, "R5NATIVE end"), "native")

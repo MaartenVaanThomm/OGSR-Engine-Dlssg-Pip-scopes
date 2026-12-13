@@ -11,22 +11,36 @@ exit code fails validation. The report never claims a native world: the
 native mode is a hybrid (D3D11On12 present path, R4 world) and is reported
 as ``partial``.
 
-Marker formats are taken from the engine at the base revision:
+Marker formats are taken from the engine (native implemented in
+``cd2ae8b5f``):
 
-- ``ogsr_engine/xr_3da/EngineAPI.cpp:70`` -- ``R5START requested=...``
-- ``ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:224`` -- ``R5START active=...``
-- ``ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:741`` -- ``R5PRESENT first d3d12``
-- ``ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:312`` -- ``R5AA taa=.. other=..``
-- ``ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:326`` -- ``R5INFO severity=.. id=..``
-- ``ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:329`` -- ``R5DEBUG enabled=..``
-- ``ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:330`` -- ``R5END retired=..``
+- ``ogsr_engine/xr_3da/EngineAPI.cpp:73`` -- ``R5START requested=...``
+  (compat/r4); ``EngineAPI.cpp:71`` -- ``R5NATIVE requested=...`` (native)
+- ``ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:239`` -- ``R5START active=...``
+  (compat/r4); ``dx10HW.cpp:234`` -- ``R5NATIVE active=...`` (native)
+- ``ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:777`` -- ``R5PRESENT first d3d12``
+  (compat); ``dx10HW.cpp:775`` -- ``R5NATIVE first_present=1`` (native)
+- ``ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:327`` -- ``R5AA taa=.. other=..``
+- ``ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:357`` -- ``R5INFO severity=.. id=..``
+  (compat); ``dx10HW.cpp:345`` -- ``R5NINFO severity=.. id=..`` (native)
+- ``ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:360`` -- ``R5DEBUG enabled=..``
+  (compat); ``dx10HW.cpp:348`` -- ``R5NATIVE debug=..`` (native)
+- ``ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:361`` -- ``R5END retired=..``
+  (compat); ``dx10HW.cpp:349`` -- ``R5NATIVE end presents=.. retired=..``
 
-Native mode (``renderer_r5_native``) does not exist in the engine yet; its
-``R5NATIVE`` lines are the contract frozen for N1 and are listed in README.md.
+Diagnostics belong to exactly one mode: compat logs carry ``R5INFO`` lines,
+native logs carry ``R5NINFO`` lines, and the other prefix (or either prefix
+in an r4 log) is a mixed-mode failure.
+
+``--require-memory`` (native only, M2) additionally requires exactly one
+``R5MEM uploads=<n> verified=<n> tables=<n> epochs=<n>`` line after ``R5AA``
+and before ``R5NATIVE end``. Whenever an ``R5MEM`` line is present it is
+validated the same way, with or without the flag; M1 logs without the
+marker pass unchanged when the flag is absent.
 
 Usage:
     python startup.py --mode r4|compat|native --log FILE --exit-code N
-                      [--debug] [--output REPORT.json]
+                      [--debug] [--require-memory] [--output REPORT.json]
 
 Exit codes: 0 = pass, 1 = validation failed, 2 = bad caller input
 (missing/unreadable log, argparse error). The JSON report is printed to
@@ -49,7 +63,7 @@ TOOL = "renderer-startup-validator"
 # message text (for example inside an R5INFO description) is not a marker.
 MARKER_RE = re.compile(
     r"^(?:\[[^\]]*\](?: \[[^\]]*\])? )?"
-    r"(R5START|R5PRESENT|R5END|R5DEBUG|R5AA|R5INFO|R5YARD|R5NATIVE)\b(.*)$"
+    r"(R5START|R5PRESENT|R5END|R5MEM|R5DEBUG|R5AA|R5INFO|R5NINFO|R5YARD|R5NATIVE)\b(.*)$"
 )
 
 FATAL_RE = re.compile(
@@ -59,11 +73,12 @@ FATAL_RE = re.compile(
 
 # D3D12_MESSAGE_SEVERITY (d3d12sdklayers.h, SDK 10.0.26100.0):
 # CORRUPTION=0, ERROR=1, WARNING=2, INFO=3, MESSAGE=4.
-# r5_device.cpp debugStatus() emits R5INFO only for severity <= WARNING (2),
-# counts errors as severity <= ERROR (1) and warnings as severity == WARNING.
-# So severity 0/1 on an R5INFO line is always a diagnostic fault (even when
-# the summary counts lie), severity 2 is a counted warning, and severity
-# >= 3 cannot be emitted by that predicate and is rejected as unknown here.
+# r5_device.cpp debugStatus() emits one diagnostic line per message with
+# severity <= WARNING (2) -- R5INFO in compat, R5NINFO in native -- counts
+# errors as severity <= ERROR (1) and warnings as severity == WARNING.
+# So severity 0/1 on a diagnostic line is always a diagnostic fault (even
+# when the summary counts lie), severity 2 is a counted warning, and
+# severity >= 3 cannot be emitted by that predicate and is rejected here.
 SEVERITY_CORRUPTION = 0
 SEVERITY_ERROR = 1
 SEVERITY_WARNING = 2
@@ -97,6 +112,10 @@ ACTIVE_RES = {
 
 R5AA_RE = re.compile(r"^R5AA taa=([0-9]+) other=([0-9]+)$")
 R5INFO_RE = re.compile(r"^R5INFO severity=([0-9]+) id=([0-9]+) (.*)$")
+R5NINFO_RE = re.compile(r"^R5NINFO severity=([0-9]+) id=([0-9]+) (.*)$")
+R5MEM_RE = re.compile(
+    r"^R5MEM uploads=([0-9]+) verified=([0-9]+) tables=([0-9]+) epochs=([0-9]+)$"
+)
 R5PRESENT_RE = re.compile(r"^R5PRESENT first d3d12$")
 R5DEBUG_RE = re.compile(r"^R5DEBUG enabled=([01]) errors=([0-9]+) warnings=([0-9]+)$")
 R5END_RE = re.compile(r"^R5END retired=([0-9]+)$")
@@ -113,11 +132,13 @@ NATIVE_KINDS = ("requested", "active", "services", "first_present", "debug", "en
 
 
 class Report:
-    def __init__(self, mode: str, log: str, exit_code: int, debug_flag: bool) -> None:
+    def __init__(self, mode: str, log: str, exit_code: int, debug_flag: bool,
+                 require_memory: bool = False) -> None:
         self.mode = mode
         self.log = log
         self.exit_code = exit_code
         self.debug_flag = debug_flag
+        self.require_memory = require_memory
         self.errors: list[str] = []
         self.markers: dict = {}
         self.debug_info = None
@@ -133,6 +154,7 @@ class Report:
             "log": self.log,
             "exit_code": self.exit_code,
             "debug_flag": self.debug_flag,
+            "require_memory": self.require_memory,
             "status": "fail" if self.errors else "pass",
             "errors": self.errors,
             "markers": self.markers,
@@ -200,16 +222,16 @@ def check_debug_counts(report: Report, enabled, errors, warnings, label: str) ->
 
 def reconcile_debug_counts(report: Report, label: str, summary_errors: int,
                            summary_warnings: int, actual_errors: int,
-                           actual_warnings: int) -> None:
-    """Summary counts must match the R5INFO lines actually emitted."""
+                           actual_warnings: int, diag_token: str = "R5INFO") -> None:
+    """Summary counts must match the diagnostic lines actually emitted."""
     if int(summary_errors) != int(actual_errors):
         report.fail(
-            f"{label} errors={summary_errors} does not match actual R5INFO "
+            f"{label} errors={summary_errors} does not match actual {diag_token} "
             f"error/corruption count {actual_errors}"
         )
     if int(summary_warnings) != int(actual_warnings):
         report.fail(
-            f"{label} warnings={summary_warnings} does not match actual R5INFO "
+            f"{label} warnings={summary_warnings} does not match actual {diag_token} "
             f"warning count {actual_warnings}"
         )
 
@@ -224,8 +246,9 @@ def order_check(report: Report, named_lines: dict, sequence: list[str]) -> None:
             )
 
 
-def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_name: str) -> Report:
-    report = Report(mode, log_name, exit_code, debug_flag)
+def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_name: str,
+             require_memory: bool = False) -> Report:
+    report = Report(mode, log_name, exit_code, debug_flag, require_memory)
     by_kind, fatal_lines = collect_markers(lines)
 
     for lineno, text in fatal_lines:
@@ -247,10 +270,13 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
 
     # Forbidden-by-mode kinds (mixed modes). R5AA is shared, mandatory in
     # every mode, and validated below.
+    if require_memory and mode != "native":
+        report.fail("--require-memory is only applicable to native (no R5MEM marker is emitted in this mode)")
+
     if mode == "r4":
         for kind, label in (
             ("r5present", "R5PRESENT"), ("r5debug", "R5DEBUG"), ("r5end", "R5END"),
-            ("r5info", "R5INFO"),
+            ("r5info", "R5INFO"), ("r5ninfo", "R5NINFO"), ("r5mem", "R5MEM"),
         ):
             if by_kind.get(kind):
                 report.fail(f"mixed mode: {label} marker in r4 log (line {by_kind[kind][0][0]})")
@@ -261,6 +287,9 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
     elif mode == "compat":
         if any(k.startswith("native_") for k in by_kind):
             report.fail("mixed mode: R5NATIVE marker in compat log")
+        for kind, label in (("r5ninfo", "R5NINFO"), ("r5mem", "R5MEM")):
+            if by_kind.get(kind):
+                report.fail(f"mixed mode: {label} marker in compat log (line {by_kind[kind][0][0]})")
     elif mode == "native":
         for kind, label in (
             ("requested", "R5START requested"), ("active", "R5START active"),
@@ -328,35 +357,46 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
             if other != 0:
                 report.fail(f"R5AA other={other} must be 0 for this TAA profile")
 
-    infos = by_kind.get("r5info", [])
-    report.markers["r5info_count"] = len(infos)
+    # Diagnostics belong to one mode: compat emits R5INFO, native emits
+    # R5NINFO. Only the mode's own prefix feeds the actual counts below;
+    # the other prefix already failed as mixed-mode above.
+    if mode == "native":
+        diag_token, diag_re, diag_kind = "R5NINFO", R5NINFO_RE, "r5ninfo"
+    else:
+        diag_token, diag_re, diag_kind = "R5INFO", R5INFO_RE, "r5info"
+    infos = by_kind.get(diag_kind, [])
+    report.markers["r5info_count"] = len(by_kind.get("r5info", []))
+    report.markers["r5ninfo_count"] = len(by_kind.get("r5ninfo", []))
     actual_errors = 0
     actual_warnings = 0
     for lineno, text in infos:
-        match = R5INFO_RE.match(text)
+        match = diag_re.match(text)
         if not match:
-            report.fail(f"malformed R5INFO line {lineno}: {text[:160]}")
+            report.fail(f"malformed {diag_token} line {lineno}: {text[:160]}")
             continue
         severity = int(match.group(1))
         if severity <= SEVERITY_FAULT_MAX:
             actual_errors += 1
             report.fail(
-                f"diagnostic fault on line {lineno}: R5INFO severity={severity} "
+                f"diagnostic fault on line {lineno}: {diag_token} severity={severity} "
                 f"(CORRUPTION/ERROR) id={match.group(2)}"
             )
         elif severity == SEVERITY_WARNING:
             actual_warnings += 1
         else:
             report.fail(
-                f"unknown R5INFO severity on line {lineno}: severity={severity} "
-                f"id={match.group(2)} (R5INFO is emitted only for severity <= "
+                f"unknown {diag_token} severity on line {lineno}: severity={severity} "
+                f"id={match.group(2)} ({diag_token} is emitted only for severity <= "
                 f"{SEVERITY_EMITTED_MAX}; >= {SEVERITY_EMITTED_MAX + 1} is unknown for this contract)"
             )
-    report.markers["r5info_errors"] = actual_errors
-    report.markers["r5info_warnings"] = actual_warnings
+    # In r4 both prefixes are mixed-mode, so the tallies above stay 0 here.
+    report.markers["r5info_errors"] = actual_errors if mode == "compat" else 0
+    report.markers["r5info_warnings"] = actual_warnings if mode == "compat" else 0
+    report.markers["r5ninfo_errors"] = actual_errors if mode == "native" else 0
+    report.markers["r5ninfo_warnings"] = actual_warnings if mode == "native" else 0
     if debug_flag and actual_warnings > 0:
         report.fail(
-            f"R5INFO warnings={actual_warnings} with --debug "
+            f"{diag_token} warnings={actual_warnings} with --debug "
             f"(warnings fail in strict debug runs, even if the summary lies)"
         )
 
@@ -436,9 +476,12 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
                 check_debug_counts(report, match.group(1), match.group(2), match.group(3), "R5NATIVE debug")
                 reconcile_debug_counts(
                     report, "R5NATIVE debug", int(match.group(2)), int(match.group(3)),
-                    actual_errors, actual_warnings,
+                    actual_errors, actual_warnings, diag_token,
                 )
+                if infos and max(n for n, _ in infos) > dbg[0]:
+                    report.fail("R5NINFO diagnostic line appears after R5NATIVE debug")
 
+        presents = retired = None
         end = singleton(report, by_kind, "native_end", "R5NATIVE end")
         if end is None:
             report.fail("missing R5NATIVE end marker (truncated shutdown)")
@@ -455,6 +498,41 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
                     report.fail(f"R5NATIVE end presents={presents} != retired={retired}")
                 if presents <= 3:
                     report.fail(f"R5NATIVE end presents={presents} is not > 3")
+
+        # R5MEM (M2): required only with --require-memory, but validated
+        # whenever present. Position is pinned by the task contract only
+        # relative to R5AA and R5NATIVE end, not to the debug summary.
+        mem_entries = by_kind.get("r5mem", [])
+        if require_memory and not mem_entries:
+            report.fail("missing R5MEM marker (--require-memory requires exactly one R5MEM line)")
+        if mem_entries:
+            mem = singleton(report, by_kind, "r5mem", "R5MEM")
+            match = R5MEM_RE.match(mem[1]) if mem else None
+            if not match:
+                report.fail(f"malformed R5MEM marker on line {mem[0]}: {mem[1][:160]}")
+            else:
+                uploads, verified, tables, epochs = (int(match.group(i)) for i in range(1, 5))
+                report.markers["r5mem"] = {
+                    "uploads": uploads, "verified": verified, "tables": tables, "epochs": epochs,
+                }
+                if "r5aa" in named and mem[0] <= named["r5aa"]:
+                    report.fail(f"R5MEM marker on line {mem[0]} must come after R5AA (line {named['r5aa']})")
+                if "end" in named and mem[0] >= named["end"]:
+                    report.fail(f"R5MEM marker on line {mem[0]} must come before R5NATIVE end (line {named['end']})")
+                if epochs <= 0:
+                    report.fail(f"R5MEM epochs={epochs} is not positive")
+                if uploads != 3 * epochs:
+                    report.fail(f"R5MEM uploads={uploads} != 3*epochs={3 * epochs}")
+                if verified != tables:
+                    report.fail(f"R5MEM verified={verified} != tables={tables}")
+                if verified <= 3:
+                    report.fail(f"R5MEM verified={verified} is not > 3")
+                if presents is not None and retired is not None:
+                    if not (verified == tables == presents == retired):
+                        report.fail(
+                            f"R5MEM verified={verified} tables={tables} must equal "
+                            f"R5NATIVE end presents={presents} retired={retired}"
+                        )
 
         order_check(report, named, ["requested", "active", "services", "first_present", "r5aa", "debug", "end"])
 
@@ -476,6 +554,8 @@ def main(argv=None) -> int:
                         help="process exit code of the logged run (must be 0)")
     parser.add_argument("--debug", action="store_true",
                         help="strict debug run: debug layer must be enabled and warnings must be 0")
+    parser.add_argument("--require-memory", action="store_true",
+                        help="native only (M2): require exactly one validated R5MEM marker")
     parser.add_argument("--output", help="also write the JSON report to this path")
     args = parser.parse_args(argv)
 
@@ -483,13 +563,14 @@ def main(argv=None) -> int:
     try:
         raw = log_path.read_bytes()
     except OSError as exc:
-        report = Report(args.mode, str(log_path), args.exit_code, args.debug)
+        report = Report(args.mode, str(log_path), args.exit_code, args.debug, args.require_memory)
         report.fail(f"cannot read log file: {exc}")
         print(json.dumps(report.to_dict(), indent=2))
         return 2
 
     lines = raw.decode("utf-8", errors="replace").splitlines()
-    report = validate(args.mode, lines, args.exit_code, args.debug, str(log_path))
+    report = validate(args.mode, lines, args.exit_code, args.debug, str(log_path),
+                      args.require_memory)
     data = report.to_dict()
     if args.output:
         try:
