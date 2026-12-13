@@ -19,7 +19,7 @@ with `"native_world_claimed": false` in every report.
 ```powershell
 py -3 -B tools/renderer_research/startup/startup.py --mode r4     --log <game.log> --exit-code 0
 py -3 -B tools/renderer_research/startup/startup.py --mode compat --log <game.log> --exit-code 0 [--debug]
-py -3 -B tools/renderer_research/startup/startup.py --mode native --log <game.log> --exit-code 0 [--debug] [--require-memory] [--output report.json]
+py -3 -B tools/renderer_research/startup/startup.py --mode native --log <game.log> --exit-code 0 [--debug] [--require-memory] [--require-pipeline] [--output report.json]
 py -3 -B -m unittest discover -s tools/renderer_research/startup -p "test_*.py"
 ```
 
@@ -30,6 +30,7 @@ py -3 -B -m unittest discover -s tools/renderer_research/startup -p "test_*.py"
 | `--exit-code N` | Required. Process exit code of the logged run; must be `0`. |
 | `--debug` | Optional strict debug run. Requires the debug layer to be enabled and debug warnings to be `0`. Not applicable to `r4` (fails). |
 | `--require-memory` | Optional, native only (M2). Requires exactly one validated `R5MEM` marker. Fails with `r4` or `compat`. |
+| `--require-pipeline` | Optional, native only (M3). Requires exactly one validated `R5PIPE` marker and implies `--require-memory`. Fails with `r4` or `compat`. The report records both `require_pipeline` and the effective `require_memory`. |
 | `--output PATH` | Optional. Also write the JSON report to `PATH`. |
 
 Exit code: `0` = pass, `1` = validation failed, `2` = bad caller input
@@ -49,7 +50,7 @@ and the shutdown markers at `:327` (`R5AA`), `:345`/`357` (diagnostics),
 |---|---|
 | `r4` | `R5START requested=renderer_r4`; `R5START active=renderer_r4 d3d11 vendor=%04x device=%04x size=%ux%u feature=%x`; `R5AA taa=<n> other=0`, `n > 0` (the `CHW::DestroyDevice` shutdown marker at `ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:327`, emitted in every mode) |
 | `compat` | `R5START requested=renderer_r5`; `R5START active=renderer_r5 d3d12 11on12 vendor=%04x device=%04x size=%ux%u feature=%x`; `R5PRESENT first d3d12`; `R5AA taa=<n> other=0`, `n > 0`; `R5INFO severity=<0\|1\|2> id=<n> <text>` (zero or more, compat only); `R5DEBUG enabled=<0\|1> errors=<n> warnings=<n>`; `R5END retired=<n>`, `n > 0` |
-| `native` | `R5NATIVE requested=renderer_r5_native`; `R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=r4 present=unwrap` (optionally followed by ` vendor=%04x device=%04x size=%ux%u`); `R5NATIVE services=load,resources,world,ui,imgui`; `R5NATIVE first_present=1`; shared `R5AA taa=<n> other=0`, `n > 0` (same `DestroyDevice` line as the other modes); `R5NINFO severity=<0\|1\|2> id=<n> <text>` (zero or more, native only); `R5NATIVE debug=<0\|1> errors=<n> warnings=<n>`; `R5NATIVE end presents=<n> retired=<n>` with `presents == retired > 3`; with `--require-memory`, exactly one `R5MEM uploads=<n> verified=<n> tables=<n> epochs=<n>` after `R5AA` and before `R5NATIVE end` |
+| `native` | `R5NATIVE requested=renderer_r5_native`; `R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=r4 present=unwrap` (optionally followed by ` vendor=%04x device=%04x size=%ux%u`); `R5NATIVE services=load,resources,world,ui,imgui`; `R5NATIVE first_present=1`; shared `R5AA taa=<n> other=0`, `n > 0` (same `DestroyDevice` line as the other modes); `R5NINFO severity=<0\|1\|2> id=<n> <text>` (zero or more, native only); `R5NATIVE debug=<0\|1> errors=<n> warnings=<n>`; `R5NATIVE end presents=<n> retired=<n>` with `presents == retired > 3`; with `--require-memory`, exactly one `R5MEM uploads=<n> verified=<n> tables=<n> epochs=<n>` after `R5AA` and before `R5NATIVE end`; with `--require-pipeline` (implies `--require-memory`), exactly one `R5PIPE draws=<n> verified=<n> psos=1 hits=1` after `R5MEM` and before `R5NATIVE debug`/`R5NATIVE end` |
 
 The `R5NATIVE` lines are emitted by the engine since `cd2ae8b5f`. Native
 does not reuse the `R5START`, `R5PRESENT`, `R5DEBUG` or `R5END` markers;
@@ -69,6 +70,20 @@ native log must carry exactly one such line, after `R5AA` and before
 to the same rules even without the flag; in `r4` or `compat` logs it is a
 mixed-mode failure, and M1 native logs without the marker still pass when
 the flag is absent.
+
+`R5PIPE draws=<n> verified=<n> psos=<n> hits=<n>` is the M3 native
+pipeline marker, emitted by `CHW::DestroyDevice` in
+`ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp` immediately after `R5MEM`.
+With `--require-pipeline` (which implies `--require-memory`, native only)
+a native log must carry exactly one such line, after `R5MEM` and before
+the `R5NATIVE debug` summary and `R5NATIVE end`, with
+`draws == verified == presents == retired > 3` and `psos == hits == 1`.
+A present `R5PIPE` line is held to the same rules even without the flag,
+including a preceding `R5MEM` line (the emitter always writes `R5MEM`
+first); in `r4` or `compat` logs it is a mixed-mode failure, and M1/M2
+native logs without the marker still pass when the flag is absent. The
+report records `require_pipeline`, the effective `require_memory`, and
+the `r5pipe` counters under `markers` when the line is well-formed.
 
 Rules that apply across modes:
 
@@ -117,10 +132,19 @@ Rules that apply across modes:
   `R5NATIVE end` line) and `uploads == 3 * epochs` with `epochs > 0`.
   `--require-memory` additionally makes the marker mandatory; without
   the flag an M1 native log with no `R5MEM` line passes unchanged.
+- `R5PIPE` (native, M3) is accepted only in native logs, at most once,
+  only after `R5MEM` and before `R5NATIVE debug` and `R5NATIVE end`.
+  Whenever present it must carry
+  `draws == verified == presents == retired > 3` (against the
+  `R5NATIVE end` line) with `psos == hits == 1`.
+  `--require-pipeline` additionally makes the marker mandatory and
+  implies `--require-memory`; without the flag an M1/M2 native log with
+  no `R5PIPE` line passes unchanged.
 - Order is checked: requested before active before first-present before
   `R5AA` before debug before end (native inserts `services` after active;
   r4 is requested before active before `R5AA`; a present `R5MEM` must sit
-  after `R5AA` and before `R5NATIVE end`).
+  after `R5AA` and before `R5NATIVE end`; a present `R5PIPE` must sit
+  after `R5MEM` and before `R5NATIVE debug`/`R5NATIVE end`).
 - Fatal-error text (`FATAL`, `fatal error`, `Unhandled exception`,
   `access violation`, `stack trace`) anywhere in the log fails validation.
 - Missing end-of-run markers count as truncation and fail in every mode.
@@ -147,4 +171,5 @@ fails `--mode native` validation (fatal-error text after `R5AA`, no
 logs under `E:/Build/native-N0-20261213/n1-default/` (r4),
 `n1-compat/` (compat), `n1-hybrid/` and `n1-alias/` (native) are checked
 by the caller with the matching `--mode`; `R5MEM` is covered by synthetic
-unit tests until an M2 build emits it.
+unit tests until an M2 build emits it, and `R5PIPE` likewise until an
+M3 log from a build that emits it is available to validate.

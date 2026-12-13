@@ -27,6 +27,8 @@ Marker formats are taken from the engine (native implemented in
   (compat); ``dx10HW.cpp:348`` -- ``R5NATIVE debug=..`` (native)
 - ``ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp:361`` -- ``R5END retired=..``
   (compat); ``dx10HW.cpp:349`` -- ``R5NATIVE end presents=.. retired=..``
+  (native); ``CHW::DestroyDevice`` in ``dx10HW.cpp`` -- ``R5PIPE
+  draws=.. verified=.. psos=.. hits=..`` (native, M3, after ``R5MEM``)
 
 Diagnostics belong to exactly one mode: compat logs carry ``R5INFO`` lines,
 native logs carry ``R5NINFO`` lines, and the other prefix (or either prefix
@@ -38,9 +40,20 @@ and before ``R5NATIVE end``. Whenever an ``R5MEM`` line is present it is
 validated the same way, with or without the flag; M1 logs without the
 marker pass unchanged when the flag is absent.
 
+``--require-pipeline`` (native only, M3) requires exactly one
+``R5PIPE draws=<n> verified=<n> psos=<n> hits=<n>`` line and implies
+``--require-memory``. The ``R5PIPE`` line must come after ``R5MEM`` and
+before the ``R5NATIVE debug`` summary and ``R5NATIVE end``, with
+``draws == verified == presents == retired > 3`` and ``psos == hits == 1``.
+Whenever an ``R5PIPE`` line is present it is validated the same way, with
+or without the flag; M1/M2 logs without the marker pass unchanged when
+the flag is absent. An ``R5PIPE`` line without a preceding ``R5MEM``
+line is rejected, since the emitter always writes ``R5MEM`` first.
+
 Usage:
     python startup.py --mode r4|compat|native --log FILE --exit-code N
-                      [--debug] [--require-memory] [--output REPORT.json]
+                      [--debug] [--require-memory] [--require-pipeline]
+                      [--output REPORT.json]
 
 Exit codes: 0 = pass, 1 = validation failed, 2 = bad caller input
 (missing/unreadable log, argparse error). The JSON report is printed to
@@ -63,7 +76,7 @@ TOOL = "renderer-startup-validator"
 # message text (for example inside an R5INFO description) is not a marker.
 MARKER_RE = re.compile(
     r"^(?:\[[^\]]*\](?: \[[^\]]*\])? )?"
-    r"(R5START|R5PRESENT|R5END|R5MEM|R5DEBUG|R5AA|R5INFO|R5NINFO|R5YARD|R5NATIVE)\b(.*)$"
+    r"(R5START|R5PRESENT|R5END|R5MEM|R5PIPE|R5DEBUG|R5AA|R5INFO|R5NINFO|R5YARD|R5NATIVE)\b(.*)$"
 )
 
 FATAL_RE = re.compile(
@@ -116,6 +129,9 @@ R5NINFO_RE = re.compile(r"^R5NINFO severity=([0-9]+) id=([0-9]+) (.*)$")
 R5MEM_RE = re.compile(
     r"^R5MEM uploads=([0-9]+) verified=([0-9]+) tables=([0-9]+) epochs=([0-9]+)$"
 )
+R5PIPE_RE = re.compile(
+    r"^R5PIPE draws=([0-9]+) verified=([0-9]+) psos=([0-9]+) hits=([0-9]+)$"
+)
 R5PRESENT_RE = re.compile(r"^R5PRESENT first d3d12$")
 R5DEBUG_RE = re.compile(r"^R5DEBUG enabled=([01]) errors=([0-9]+) warnings=([0-9]+)$")
 R5END_RE = re.compile(r"^R5END retired=([0-9]+)$")
@@ -133,12 +149,15 @@ NATIVE_KINDS = ("requested", "active", "services", "first_present", "debug", "en
 
 class Report:
     def __init__(self, mode: str, log: str, exit_code: int, debug_flag: bool,
-                 require_memory: bool = False) -> None:
+                 require_memory: bool = False, require_pipeline: bool = False) -> None:
         self.mode = mode
         self.log = log
         self.exit_code = exit_code
         self.debug_flag = debug_flag
-        self.require_memory = require_memory
+        # --require-pipeline implies --require-memory (native only); the
+        # effective memory requirement is what the report records.
+        self.require_memory = require_memory or require_pipeline
+        self.require_pipeline = require_pipeline
         self.errors: list[str] = []
         self.markers: dict = {}
         self.debug_info = None
@@ -155,6 +174,7 @@ class Report:
             "exit_code": self.exit_code,
             "debug_flag": self.debug_flag,
             "require_memory": self.require_memory,
+            "require_pipeline": self.require_pipeline,
             "status": "fail" if self.errors else "pass",
             "errors": self.errors,
             "markers": self.markers,
@@ -247,8 +267,9 @@ def order_check(report: Report, named_lines: dict, sequence: list[str]) -> None:
 
 
 def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_name: str,
-             require_memory: bool = False) -> Report:
-    report = Report(mode, log_name, exit_code, debug_flag, require_memory)
+             require_memory: bool = False, require_pipeline: bool = False) -> Report:
+    report = Report(mode, log_name, exit_code, debug_flag, require_memory, require_pipeline)
+    effective_require_memory = report.require_memory
     by_kind, fatal_lines = collect_markers(lines)
 
     for lineno, text in fatal_lines:
@@ -270,13 +291,17 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
 
     # Forbidden-by-mode kinds (mixed modes). R5AA is shared, mandatory in
     # every mode, and validated below.
-    if require_memory and mode != "native":
-        report.fail("--require-memory is only applicable to native (no R5MEM marker is emitted in this mode)")
+    if effective_require_memory and mode != "native":
+        if require_pipeline:
+            report.fail("--require-pipeline is only applicable to native (no R5PIPE marker is emitted in this mode; --require-pipeline implies --require-memory)")
+        else:
+            report.fail("--require-memory is only applicable to native (no R5MEM marker is emitted in this mode)")
 
     if mode == "r4":
         for kind, label in (
             ("r5present", "R5PRESENT"), ("r5debug", "R5DEBUG"), ("r5end", "R5END"),
             ("r5info", "R5INFO"), ("r5ninfo", "R5NINFO"), ("r5mem", "R5MEM"),
+            ("r5pipe", "R5PIPE"),
         ):
             if by_kind.get(kind):
                 report.fail(f"mixed mode: {label} marker in r4 log (line {by_kind[kind][0][0]})")
@@ -287,7 +312,7 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
     elif mode == "compat":
         if any(k.startswith("native_") for k in by_kind):
             report.fail("mixed mode: R5NATIVE marker in compat log")
-        for kind, label in (("r5ninfo", "R5NINFO"), ("r5mem", "R5MEM")):
+        for kind, label in (("r5ninfo", "R5NINFO"), ("r5mem", "R5MEM"), ("r5pipe", "R5PIPE")):
             if by_kind.get(kind):
                 report.fail(f"mixed mode: {label} marker in compat log (line {by_kind[kind][0][0]})")
     elif mode == "native":
@@ -503,8 +528,11 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
         # whenever present. Position is pinned by the task contract only
         # relative to R5AA and R5NATIVE end, not to the debug summary.
         mem_entries = by_kind.get("r5mem", [])
-        if require_memory and not mem_entries:
-            report.fail("missing R5MEM marker (--require-memory requires exactly one R5MEM line)")
+        if effective_require_memory and not mem_entries:
+            if require_pipeline:
+                report.fail("missing R5MEM marker (--require-pipeline implies --require-memory; exactly one R5MEM line required)")
+            else:
+                report.fail("missing R5MEM marker (--require-memory requires exactly one R5MEM line)")
         if mem_entries:
             mem = singleton(report, by_kind, "r5mem", "R5MEM")
             match = R5MEM_RE.match(mem[1]) if mem else None
@@ -534,6 +562,46 @@ def validate(mode: str, lines: list[str], exit_code: int, debug_flag: bool, log_
                             f"R5NATIVE end presents={presents} retired={retired}"
                         )
 
+        # R5PIPE (M3): required only with --require-pipeline (which implies
+        # --require-memory), but validated whenever present. Emitter order
+        # in CHW::DestroyDevice: R5AA, R5MEM, R5PIPE, (R5NINFO ...),
+        # R5NATIVE debug, R5NATIVE end.
+        pipe_entries = by_kind.get("r5pipe", [])
+        if require_pipeline and not pipe_entries:
+            report.fail("missing R5PIPE marker (--require-pipeline requires exactly one R5PIPE line)")
+        if pipe_entries:
+            pipe = singleton(report, by_kind, "r5pipe", "R5PIPE")
+            match = R5PIPE_RE.match(pipe[1]) if pipe else None
+            if not match:
+                report.fail(f"malformed R5PIPE marker on line {pipe[0]}: {pipe[1][:160]}")
+            else:
+                draws, pipe_verified, psos, hits = (int(match.group(i)) for i in range(1, 5))
+                report.markers["r5pipe"] = {
+                    "draws": draws, "verified": pipe_verified, "psos": psos, "hits": hits,
+                }
+                if not mem_entries:
+                    report.fail(f"R5PIPE marker on line {pipe[0]} requires an R5MEM marker before it (missing R5MEM marker)")
+                elif pipe[0] <= mem_entries[0][0]:
+                    report.fail(f"R5PIPE marker on line {pipe[0]} must come after R5MEM (line {mem_entries[0][0]})")
+                if "debug" in named and pipe[0] >= named["debug"]:
+                    report.fail(f"R5PIPE marker on line {pipe[0]} must come before R5NATIVE debug (line {named['debug']})")
+                if "end" in named and pipe[0] >= named["end"]:
+                    report.fail(f"R5PIPE marker on line {pipe[0]} must come before R5NATIVE end (line {named['end']})")
+                if draws != pipe_verified:
+                    report.fail(f"R5PIPE draws={draws} != verified={pipe_verified}")
+                if draws <= 3:
+                    report.fail(f"R5PIPE draws={draws} is not > 3")
+                if psos != 1:
+                    report.fail(f"R5PIPE psos={psos} must be 1")
+                if hits != 1:
+                    report.fail(f"R5PIPE hits={hits} must be 1")
+                if presents is not None and retired is not None:
+                    if not (draws == pipe_verified == presents == retired):
+                        report.fail(
+                            f"R5PIPE draws={draws} verified={pipe_verified} must equal "
+                            f"R5NATIVE end presents={presents} retired={retired}"
+                        )
+
         order_check(report, named, ["requested", "active", "services", "first_present", "r5aa", "debug", "end"])
 
     else:  # r4: requested + active + the DestroyDevice R5AA shutdown marker.
@@ -556,6 +624,8 @@ def main(argv=None) -> int:
                         help="strict debug run: debug layer must be enabled and warnings must be 0")
     parser.add_argument("--require-memory", action="store_true",
                         help="native only (M2): require exactly one validated R5MEM marker")
+    parser.add_argument("--require-pipeline", action="store_true",
+                        help="native only (M3): require exactly one validated R5PIPE marker (implies --require-memory)")
     parser.add_argument("--output", help="also write the JSON report to this path")
     args = parser.parse_args(argv)
 
@@ -563,14 +633,15 @@ def main(argv=None) -> int:
     try:
         raw = log_path.read_bytes()
     except OSError as exc:
-        report = Report(args.mode, str(log_path), args.exit_code, args.debug, args.require_memory)
+        report = Report(args.mode, str(log_path), args.exit_code, args.debug,
+                        args.require_memory, args.require_pipeline)
         report.fail(f"cannot read log file: {exc}")
         print(json.dumps(report.to_dict(), indent=2))
         return 2
 
     lines = raw.decode("utf-8", errors="replace").splitlines()
     report = validate(args.mode, lines, args.exit_code, args.debug, str(log_path),
-                      args.require_memory)
+                      args.require_memory, args.require_pipeline)
     data = report.to_dict()
     if args.output:
         try:

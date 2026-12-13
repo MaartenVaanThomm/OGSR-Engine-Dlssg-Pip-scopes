@@ -51,9 +51,14 @@ NATIVE_MEM_OK = NATIVE_OK[:5] + [
     "[13.12.26 13:42:48.393] [13036] R5MEM uploads=30 verified=10 tables=10 epochs=10",
 ] + NATIVE_OK[5:]
 
+NATIVE_PIPE_OK = NATIVE_MEM_OK[:6] + [
+    "[13.12.26 13:42:48.393] [13036] R5PIPE draws=10 verified=10 psos=1 hits=1",
+] + NATIVE_MEM_OK[6:]
 
-def run(lines, mode, exit_code=0, debug=False, require_memory=False):
-    report = startup.validate(mode, lines, exit_code, debug, "synthetic.log", require_memory)
+
+def run(lines, mode, exit_code=0, debug=False, require_memory=False, require_pipeline=False):
+    report = startup.validate(mode, lines, exit_code, debug, "synthetic.log",
+                              require_memory, require_pipeline)
     return report
 
 
@@ -121,6 +126,25 @@ class PassTests(unittest.TestCase):
     def test_m1_native_without_r5mem_passes_without_flag(self):
         # M1 logs predate R5MEM; absence is fine unless --require-memory.
         self.assertEqual(run(NATIVE_OK, "native").errors, [])
+
+    def test_native_pipeline_pass_with_require_pipeline(self):
+        report = run(NATIVE_PIPE_OK, "native", require_pipeline=True)
+        self.assertEqual(report.errors, [])
+        self.assertEqual(report.markers["r5pipe"],
+                         {"draws": 10, "verified": 10, "psos": 1, "hits": 1})
+        # --require-pipeline implies --require-memory in the report.
+        self.assertTrue(report.require_pipeline)
+        self.assertTrue(report.require_memory)
+        data = report.to_dict()
+        self.assertTrue(data["require_pipeline"])
+        self.assertTrue(data["require_memory"])
+
+    def test_native_pipeline_pass_without_flag_when_present(self):
+        self.assertEqual(run(NATIVE_PIPE_OK, "native").errors, [])
+
+    def test_m2_native_without_r5pipe_passes_without_flag(self):
+        # M2 logs predate R5PIPE; absence is fine without the flag.
+        self.assertEqual(run(NATIVE_MEM_OK, "native").errors, [])
 
 
 class FailTests(unittest.TestCase):
@@ -357,6 +381,82 @@ class FailTests(unittest.TestCase):
         lines = swap(NATIVE_MEM_OK, "uploads=30", "uploads=29")
         self.assertFails(lines, "native", "uploads=29 != 3*epochs=30")
 
+    # R5PIPE (M3): exactly one, after R5MEM, before R5NATIVE debug/end,
+    # draws == verified == presents == retired > 3, psos == hits == 1.
+    def test_require_pipeline_missing_pipe_rejected(self):
+        self.assertFails(NATIVE_MEM_OK, "native", "missing R5PIPE", require_pipeline=True)
+
+    def test_require_pipeline_implies_require_memory(self):
+        # R5PIPE present but no R5MEM: the implied memory requirement fails.
+        lines = drop(NATIVE_PIPE_OK, "R5MEM")
+        self.assertFails(lines, "native", "missing R5MEM", require_pipeline=True)
+
+    def test_require_pipeline_missing_both_rejected(self):
+        self.assertFails(NATIVE_OK, "native", "missing R5MEM", require_pipeline=True)
+
+    def test_require_pipeline_not_applicable_to_compat(self):
+        self.assertFails(COMPAT_OK, "compat", "only applicable to native", require_pipeline=True)
+
+    def test_require_pipeline_not_applicable_to_r4(self):
+        self.assertFails(R4_OK, "r4", "only applicable to native", require_pipeline=True)
+
+    def test_r5pipe_in_compat_mixed(self):
+        lines = COMPAT_OK + ["[x] R5PIPE draws=10 verified=10 psos=1 hits=1"]
+        self.assertFails(lines, "compat", "mixed mode")
+
+    def test_r5pipe_in_r4_mixed(self):
+        lines = R4_OK + ["[x] R5PIPE draws=10 verified=10 psos=1 hits=1"]
+        self.assertFails(lines, "r4", "mixed mode")
+
+    def test_r5pipe_duplicate_rejected(self):
+        lines = NATIVE_PIPE_OK + [NATIVE_PIPE_OK[6]]
+        self.assertFails(lines, "native", "duplicate R5PIPE", require_pipeline=True)
+
+    def test_r5pipe_malformed_rejected(self):
+        lines = swap(NATIVE_PIPE_OK, "hits=1", "hits=one")
+        self.assertFails(lines, "native", "malformed R5PIPE", require_pipeline=True)
+
+    def test_r5pipe_psos_not_one_rejected(self):
+        lines = swap(NATIVE_PIPE_OK, "psos=1", "psos=2")
+        self.assertFails(lines, "native", "R5PIPE psos=2 must be 1", require_pipeline=True)
+
+    def test_r5pipe_hits_not_one_rejected(self):
+        lines = swap(NATIVE_PIPE_OK, "hits=1", "hits=0")
+        self.assertFails(lines, "native", "R5PIPE hits=0 must be 1", require_pipeline=True)
+
+    def test_r5pipe_draws_not_verified_rejected(self):
+        lines = swap(NATIVE_PIPE_OK, "draws=10 verified=10", "draws=10 verified=9")
+        self.assertFails(lines, "native", "R5PIPE draws=10 != verified=9", require_pipeline=True)
+
+    def test_r5pipe_draws_not_presents_rejected(self):
+        lines = swap(NATIVE_PIPE_OK, "draws=10 verified=10", "draws=9 verified=9")
+        self.assertFails(lines, "native", "must equal", require_pipeline=True)
+
+    def test_r5pipe_draws_not_above_3_rejected(self):
+        lines = swap(NATIVE_PIPE_OK, "draws=10 verified=10", "draws=3 verified=3")
+        self.assertFails(lines, "native", "not > 3", require_pipeline=True)
+
+    def test_r5pipe_before_r5mem_rejected(self):
+        lines = NATIVE_PIPE_OK[:5] + [NATIVE_PIPE_OK[6], NATIVE_PIPE_OK[5]] + NATIVE_PIPE_OK[7:]
+        self.assertFails(lines, "native", "must come after R5MEM", require_pipeline=True)
+
+    def test_r5pipe_after_debug_rejected(self):
+        lines = drop(NATIVE_PIPE_OK, "R5PIPE")
+        lines = lines[:7] + [NATIVE_PIPE_OK[6]] + lines[7:]
+        self.assertFails(lines, "native", "must come before R5NATIVE debug", require_pipeline=True)
+
+    def test_r5pipe_after_end_rejected(self):
+        lines = drop(NATIVE_PIPE_OK, "R5PIPE") + [NATIVE_PIPE_OK[6]]
+        self.assertFails(lines, "native", "must come before R5NATIVE end", require_pipeline=True)
+
+    def test_r5pipe_validated_even_without_flag(self):
+        lines = swap(NATIVE_PIPE_OK, "psos=1", "psos=2")
+        self.assertFails(lines, "native", "R5PIPE psos=2 must be 1")
+
+    def test_r5pipe_without_r5mem_rejected_even_without_flag(self):
+        lines = drop(NATIVE_PIPE_OK, "R5MEM")
+        self.assertFails(lines, "native", "requires an R5MEM marker before it")
+
     def test_order_violation(self):
         lines = COMPAT_OK[:2] + COMPAT_OK[4:] + COMPAT_OK[2:4]
         self.assertFails(lines, "compat", "marker order")
@@ -491,6 +591,26 @@ class CliTests(unittest.TestCase):
 
     def test_cli_require_memory_compat_exit1(self):
         code, data = self.run_cli(COMPAT_OK, "compat", extra=("--require-memory",))
+        self.assertEqual(code, 1)
+        self.assertEqual(data["status"], "fail")
+
+    def test_cli_require_pipeline_pass_exit0(self):
+        code, data = self.run_cli(NATIVE_PIPE_OK, "native", extra=("--require-pipeline",))
+        self.assertEqual(code, 0)
+        self.assertTrue(data["require_pipeline"])
+        self.assertTrue(data["require_memory"])
+        self.assertEqual(data["markers"]["r5pipe"],
+                         {"draws": 10, "verified": 10, "psos": 1, "hits": 1})
+
+    def test_cli_require_pipeline_missing_exit1(self):
+        code, data = self.run_cli(NATIVE_MEM_OK, "native", extra=("--require-pipeline",))
+        self.assertEqual(code, 1)
+        self.assertEqual(data["status"], "fail")
+        self.assertTrue(data["require_pipeline"])
+        self.assertTrue(data["require_memory"])
+
+    def test_cli_require_pipeline_compat_exit1(self):
+        code, data = self.run_cli(COMPAT_OK, "compat", extra=("--require-pipeline",))
         self.assertEqual(code, 1)
         self.assertEqual(data["status"], "fail")
 
