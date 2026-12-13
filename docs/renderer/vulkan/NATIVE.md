@@ -65,6 +65,6 @@ For each phase add a linked chapter with the ownership changes, invariants, evid
 
 **N2.4 · Cancellation and resource lifetime.** Validated handle rejection, resize, two early closes and two fresh launches. Default R4 qualified on 256 samples. The engine stops before actor spawn. [Engineering notes](N2.md) · [Measured evidence](n2-lifetime.json)
 
-**Forward design · display HDR.** [VK-034](DECISIONS.md#vk-034--keep-display-encoding-out-of-scene-lighting) records the [source audit and working conventions](HDR.md). The [separate post-parity milestone](../../VULKAN_REAL_LEVELS_PLAN.md#post-parity-milestone--native-hdr-display) does not affect the native or research scores.
+**Forward design · display HDR.** [VK-034](DECISIONS.md#vk-034--keep-display-encoding-out-of-scene-lighting) records the [source audit and working conventions](HDR.md). The [two post-parity phases](../../VULKAN_REAL_LEVELS_PLAN.md#post-parity-milestone--native-hdr-display) separate opt-in output from hardware qualification. Neither affects the native or research scores.
 
 **N2 accepted · 13 December 2026.** Gemini 4 Neon Medium accepted `7929e5004` with no required fixes. [Review and dispositions](N2.md#independent-phase-review) · [N3.1 entry point](../../VULKAN_NATIVE_CHECKPOINT.md#n2-phase-accepted). The engine stops at the renderer callback. Exact probe retirement at first slot reuse remains unmeasured.

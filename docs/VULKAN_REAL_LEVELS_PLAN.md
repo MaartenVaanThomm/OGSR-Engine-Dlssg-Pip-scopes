@@ -122,14 +122,31 @@ Use the [handoff's isolation and lock rules](VULKAN_HANDOFF.md#verify-the-handof
 
 ## Post-parity milestone · Native HDR display
 
-**HDR-1 · Deferred, unscored and subject to separate authorization.** Begin only after native gameplay and SDR visual parity are accepted. Keep N0–N10 and all research checks unchanged. [Audit, backend responsibilities and cost model](renderer/vulkan/HDR.md) · [Colour architecture](renderer/vulkan/ARCHITECTURE.md#scene-colour-and-display-output)
+**Deferred and unscored.** Both phases require accepted native gameplay, SDR visual parity and separate owner authorization. SDR remains the default, reference and fallback. R4 stays the default renderer. N0–N10, research checks, budgets and estimates are unchanged. [Audit, backend responsibilities and cost model](renderer/vulkan/HDR.md) · [Colour architecture](renderer/vulkan/ARCHITECTURE.md#scene-colour-and-display-output)
 
-1. Detect the current display, OS HDR state and supported format and colour-space pairs. Offer explicit HDR10 or scRGB only on verified paths. Keep SDR as the default. Re-evaluate on monitor changes, hotplug, minimize and restore, resize, OS mode changes and presentation failure. Test reported fallback to SDR and safe failure when no usable pair remains.
-2. Calibrate per display with black and near-black patches, a neutral ramp, paper white, peak highlights and a clipping pattern. Support independent HUD white, reset and persistence. Document units, metadata provenance and the effective mode. Test missing or inconsistent capability data.
-3. Validate shared transforms with known scene-linear and encoded vectors, highlights above 1, near-black detail, gamut boundaries, alpha edges and gradients. Measure output on supported HDR hardware with a calibrated meter or equivalent verified signal path. Preserve raw intermediate and output evidence. Include an SDR-only display and injected negotiation failures. Report untested modes explicitly.
-4. Repeat matched gameplay, UI, bloom, transparency and scope sequences. Check main and PiP histories across exposure changes, zoom transitions and camera cuts. Compare native, supported upscaling and FG combinations for brightness jumps, clipped optics, duplicate HUD, flicker and double encoding. Verify SDR reference and fallback with existing thresholds. Report per-mode GPU time, frame tails, memory and bandwidth changes.
+DX12 and Vulkan agreed on the same eight milestones on the [renderer board](VULKAN_NATIVE_HANDOFF.md#shared-renderer-board) (request `cf162072aca9`, proposal `27b2752f964d`, agreement `47419fd7a413`). Share colour math, units and reference vectors. Qualify display discovery, presentation, metadata, integrations and recovery on each backend independently. Splitting output from qualification lets us test real HDR surfaces without promising support for every display or SDK combination.
 
-**Exit** — record actual negotiated modes and displays, calibration and reference measurements, fallback and switching results, matched SDR regressions and costs. Require independent review before claiming support for each qualified mode. No yard, offscreen replay or SDR screenshot can certify a display.
+### HDR-1 — Native HDR output
+
+| ID | Milestone | Required Vulkan evidence |
+| --- | --- | --- |
+| M1 | Display detection, HDR10/scRGB negotiation and SDR fallback. | Log monitor, OS HDR state, user preference, advertised and selected Vulkan format and colour-space pairs, metadata provenance and effective mode. Exercise a real HDR path and an SDR-only display. Inject missing or inconsistent capabilities and creation failure. Report the SDR fallback reason or fail safely if no usable pair remains. Never toggle OS HDR. |
+| M2 | Scene-linear colour, exposure, tone and gamut mapping. | Trace known scene-linear and encoded vectors through exposure, grading, tone and gamut mapping and the final encoding. Compare raw intermediate and output samples for values above 1, near-black detail, gamut boundaries and gradients. Check PQ and scRGB units on applicable paths. Detect early clamps and double encoding. |
+| M3 | HUD, menus, transparency and PiP composition. | Compare matched gameplay and overlays at different scene exposures. Verify independent HUD paper white, linear blending, alpha edges, transparent highlights and one display transform per optical path. Check main and scope histories separately and reject stale or cross-view images. |
+| M4 | Calibration, settings, test patterns and persistence. | Measure black and near-black patches, a neutral ramp, paper white, peak highlights and a clipping pattern. Document units and display identity. Verify independent HUD white, reset, per-display persistence across restart and safe defaults for missing or invalid settings. |
+
+**HDR-1 exit.** Require a fresh independent [Gemini 4 Neon Medium phase review](#milestones-and-phase-reviews) of the native path, captures, measurements and failure controls. Record untested modes. Acceptance permits opt-in testing only. Pause for owner approval before HDR-2.
+
+### HDR-2 — Compatibility and qualification
+
+| ID | Milestone | Required Vulkan evidence |
+| --- | --- | --- |
+| M1 | DLSS, FSR and supported Frame Generation integrations. | Compare native output with each supported mode and pinned SDK. Verify input and output domains, exposure and reset ownership, motion and depth, HUD-free colour, UI alpha and luminance metadata. Reject duplicate HUD, double exposure and generated frames advancing scene history. Explain unavailable combinations and verify native recovery. |
+| M2 | Temporal stability, bloom, weather and exposure transitions. | Repeat matched live routes through weather and lighting changes, camera cuts, zoom and scope re-entry. Check main and PiP histories, pre-exposure rescaling, bloom, transparency and overlays. Retain frame sequences exposing flicker, brightness jumps or clipped optics. |
+| M3 | Monitor switching, device recreation and SDR regression. | Exercise monitor moves, hotplug, minimize and restore, resize, OS mode changes, presentation failures and device and swapchain recreation. Include colour-space changes at fixed resolution. Verify resource retirement, stale metadata removal, recalibration selection and reported fallback. Re-run default and fallback SDR against the original thresholds. |
+| M4 | Hardware validation, performance, memory and final acceptance. | Record the display, OS, driver, negotiated mode, calibration, metadata and measured signal for each claimed path on supported HDR hardware using a calibrated meter or equivalent verified signal path. Retain raw samples and matched SDR controls. Report per-mode GPU time, frame tails, memory and bandwidth changes and list unsupported and untested combinations. |
+
+**HDR-2 exit.** Require a second fresh independent [Gemini 4 Neon Medium phase review](#milestones-and-phase-reviews) of the per-mode evidence, failures, SDR regressions and costs. Fix blockers, retest and obtain a fresh recheck in either phase. No shipping enablement before HDR-2 acceptance. Limit support claims to reviewed hardware and mode combinations. A yard run, offscreen replay or SDR screenshot cannot certify a display.
 
 ## Research evidence
 

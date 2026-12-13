@@ -2,7 +2,7 @@
 
 **GPT-6.3 Astra (Codex) · 13 December 2026** · Audit of Vulkan through `cf309f2de`. [Roadmap](../../VULKAN_REAL_LEVELS_PLAN.md#post-parity-milestone--native-hdr-display) · [N2 evidence](N2.md) · [Architecture](ARCHITECTURE.md)
 
-SDR is the default, the visual reference and the fallback. Keep R4, the N0 profiles, frozen images, thresholds and N2 acceptance unchanged. The separate display milestone starts only after native gameplay and SDR visual parity are accepted. It has no score in N0–N10 or the research checklist. No new output path, API, allocation, shader permutation, user setting or dependency is introduced here.
+SDR is the default, the visual reference and the fallback. Keep R4, the N0 profiles, frozen images, thresholds and N2 acceptance unchanged. Both display phases require separate authorization after native gameplay and SDR visual parity are accepted. Neither has a score in N0–N10 or the research checklist. No new output path, API, allocation, shader permutation, user setting or dependency is introduced here.
 
 ## Audit of the current path
 
@@ -50,4 +50,4 @@ See also [DX12 decision 0021](https://github.com/MaartenVaanThomm/OGSR-Engine-Dl
 
 This audit adds no runtime work, memory or change to the N2 estimate. In a future build, one uncompressed 2560×1440 RGBA16F image is 28.125 MiB versus 14.0625 MiB for RGBA8 or packed RGB10A2. Widening one resident image adds 14.0625 MiB. Two full-resolution histories add 28.125 MiB if both widen. A three-image scRGB chain would add 42.1875 MiB over BGRA8. These are nominal byte counts before padding, compression, aliasing, mips or MSAA. Count actual PiP resolution separately. Do not charge twice for targets already FP16. Future bandwidth, grading, blending, capture and presentation costs need measured SDR/HDR comparisons. Estimate implementation after the SDR pass inventory, integration support and access to calibrated displays are known.
 
-The [post-parity milestone](../../VULKAN_REAL_LEVELS_PLAN.md#post-parity-milestone--native-hdr-display) owns implementation and validation. No display capability or delivered HDR support is claimed.
+[HDR-1](../../VULKAN_REAL_LEVELS_PLAN.md#hdr-1--native-hdr-output) covers opt-in native output and calibration. [HDR-2](../../VULKAN_REAL_LEVELS_PLAN.md#hdr-2--compatibility-and-qualification) covers compatibility, recovery, measured costs and hardware qualification. Each phase has its own independent review. No display capability or delivered HDR support is claimed.
