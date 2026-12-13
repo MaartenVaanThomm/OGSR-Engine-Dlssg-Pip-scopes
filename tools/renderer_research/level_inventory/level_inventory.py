@@ -69,23 +69,44 @@ def parse_tail(tokens, line_no):
 
 
 def parse_layout(token, line_no):
-    truncated = token.endswith(';truncated')
-    if truncated:
-        token = token[:-len(';truncated')]
+    if token.endswith(';truncated'):
+        # A truncated description cannot be compared exactly; refuse it rather
+        # than silently hashing/comparing a partial layout.
+        raise ValueError(f'line {line_no}: truncated vertex layout')
     elements = []
     for part in token.split(';'):
         match = ELEMENT.match(part)
         if not match:
             raise ValueError(f'line {line_no}: malformed vertex element {part!r}')
-        stream, offset, typ, usage, _index = match.groups()
+        stream, offset, typ, usage, index = match.groups()
         if typ not in TYPE_SIZES:
             raise ValueError(f'line {line_no}: unknown element type {typ!r}')
         if usage not in USAGES:
             raise ValueError(f'line {line_no}: unknown element usage {usage!r}')
-        elements.append((int(stream), int(offset), TYPE_SIZES[typ]))
+        # Keep type and usage verbatim: a same-size substitution (e.g. c4u8/nrm
+        # vs u4/pos) must change the buffer digest, not collapse to byte size.
+        elements.append((int(stream), int(offset), typ, usage, int(index), TYPE_SIZES[typ]))
     if not elements or len(elements) > 32:
         raise ValueError(f'line {line_no}: vertex layout element count out of range')
-    return elements, truncated
+    return elements
+
+
+def buffer_entries(buffers):
+    """Stable exact buffer description: sizes, strides and full layouts."""
+    entries = []
+    for gset in ('n', 'x'):
+        book = buffers.get(gset, {'vb': {}, 'ib': {}})
+        vbs = [[vb_id, book['vb'][vb_id]['vertexCount'], book['vb'][vb_id]['stride'],
+                [list(el[:5]) for el in book['vb'][vb_id]['layout']]]
+               for vb_id in sorted(book['vb'])]
+        ibs = [[ib_id, book['ib'][ib_id]] for ib_id in sorted(book['ib'])]
+        entries.append([gset, vbs, ibs])
+    return entries
+
+
+def shader_entries(shaders):
+    """Stable shader id -> name (material metadata) description."""
+    return [[shader_id, shaders[shader_id]] for shader_id in sorted(shaders)]
 
 
 class Cursor:
@@ -158,8 +179,8 @@ def parse_buffers(cur, kind):
             if len(row) != 4:
                 raise ValueError(f'line {row_no}: malformed LEVELINV shader')
             shader_id = num(row[2], row_no)
-            if not shader_id or shader_id in shaders or not row[3]:
-                raise ValueError(f'line {row_no}: duplicate/invalid shader id')
+            if not shader_id or shader_id in shaders or not row[3] or row[3] == '-':
+                raise ValueError(f'line {row_no}: duplicate/invalid shader id or missing shader name')
             shaders[shader_id] = row[3]
         elif row[:2] == ['LEVELINV', 'end']:
             break
@@ -183,9 +204,9 @@ def parse_buffers(cur, kind):
                 vertex_count, stride = num(row[4], row_no), num(row[5], row_no)
                 if not vertex_count or not stride:
                     raise ValueError(f'line {row_no}: vb vertexCount/stride must be nonzero')
-                elements, _truncated = parse_layout(row[6], row_no)
+                elements = parse_layout(row[6], row_no)
                 spans = {}
-                for stream, offset, size in elements:
+                for stream, offset, _typ, _usage, _index, size in elements:
                     if offset + size > stride:
                         raise ValueError(f'line {row_no}: element exceeds stride')
                     spans.setdefault(stream, []).append((offset, offset + size))
@@ -194,7 +215,7 @@ def parse_buffers(cur, kind):
                     for (_, end), (start, _) in zip(stream_spans, stream_spans[1:]):
                         if start < end:
                             raise ValueError(f'line {row_no}: overlapping vertex elements')
-                vbs[vb_id] = {'vertexCount': vertex_count, 'stride': stride}
+                vbs[vb_id] = {'vertexCount': vertex_count, 'stride': stride, 'layout': elements}
             ibs = {}
             for _ in range(ib_count):
                 row_no, row = cur.expect('LEVELINV ib', lambda t: t[:2] == ['LEVELINV', 'ib'])
@@ -211,9 +232,14 @@ def parse_buffers(cur, kind):
     return shaders, buffers
 
 
-def validate_tail(tail, buffers, line_no):
+def validate_tail(tail, buffers, line_no, visual_count=None):
     if tail['range'] == 'bad':
         raise ValueError(f'line {line_no}: range reported bad')
+    # A known level id is a chunk index into the level visuals chunk, whose
+    # size the LEVELINV begin line prints; it must lie inside that range.
+    # Applies even on unk rows, where level (unlike buffers) may be known.
+    if visual_count is not None and tail['level'] is not None and tail['level'] >= visual_count:
+        raise ValueError(f'line {line_no}: level id {tail["level"]} outside visual count {visual_count}')
     if tail['range'] == 'unk':
         # Unknown identity: no buffer set may be claimed from transient data.
         if tail['set'] != '-' or tail['vb'] is not None or tail['ib'] is not None:
@@ -259,6 +285,9 @@ def parse_levelinv_draw(cur, frame, draw_scopes, buffers_out):
                             lambda t: t[:3] == ['LEVELINV', 'begin', 'draw'] and len(t) == 5)
     if num(t[3], line_no) != frame:
         raise ValueError(f'line {line_no}: LEVELINV draw frame mismatch')
+    visual_count = num(t[4], line_no)
+    if not visual_count:
+        raise ValueError(f'line {line_no}: LEVELINV draw visual count must be nonzero')
     static = [draw_scopes[0], draw_scopes[2]]
     views = {}
     for scope in static:
@@ -289,7 +318,7 @@ def parse_levelinv_draw(cur, frame, draw_scopes, buffers_out):
     buffers_out.update(buffers)
     for view_entries in views.values():
         for entry in view_entries:
-            validate_tail(entry['tail'], buffers, entry['line'])
+            validate_tail(entry['tail'], buffers, entry['line'], visual_count)
             shader = entry['tail']['shader']
             if entry['tail']['range'] == 'ok' and shader is not None and shader not in shaders:
                 raise ValueError(f"line {entry['line']}: shader id not in shader records")
@@ -302,7 +331,7 @@ def parse_levelinv_draw(cur, frame, draw_scopes, buffers_out):
     total = sum(scope['submitted'] for scope in static)
     if num(t[3], line_no) != frame or num(t[4], line_no) != total:
         raise ValueError(f'line {line_no}: LEVELINV draw end frame/total mismatch')
-    return views
+    return views, shaders, visual_count
 
 
 def parse_r4cast(cur, frame):
@@ -340,11 +369,15 @@ def parse_r4cast(cur, frame):
     return lists
 
 
-def parse_levelinv_cast(cur, frame, cast_lists, buffers):
+def parse_levelinv_cast(cur, frame, cast_lists, buffers, draw_shaders, draw_visual_count):
     line_no, t = cur.expect('LEVELINV begin cast',
                             lambda t: t[:3] == ['LEVELINV', 'begin', 'cast'] and len(t) == 5)
     if num(t[3], line_no) != frame:
         raise ValueError(f'line {line_no}: LEVELINV cast frame mismatch')
+    visual_count = num(t[4], line_no)
+    if visual_count != draw_visual_count:
+        raise ValueError(f'line {line_no}: LEVELINV cast visual count {visual_count} '
+                         f'differs from draw visual count {draw_visual_count}')
     cascades = {}
     for lst in cast_lists:
         entries = []
@@ -369,7 +402,7 @@ def parse_levelinv_cast(cur, frame, cast_lists, buffers):
                 raise ValueError(f'line {row_no}: fallback record does not align with R4CAST')
             if reason == 'ok' and tail['range'] != 'ok':
                 raise ValueError(f'line {row_no}: ok cast without ok range')
-            validate_tail(tail, buffers, row_no)
+            validate_tail(tail, buffers, row_no, visual_count)
             if kind == 'draw' and tail['range'] == 'ok':
                 stride = buffers[tail['set']]['vb'][tail['vb']]['stride']
                 if stride != value[5]:
@@ -381,11 +414,19 @@ def parse_levelinv_cast(cur, frame, cast_lists, buffers):
             if e['tail']['range'] == 'ok' and e['tail']['shader'] is not None}
     if used != set(shaders):
         raise ValueError('LEVELINV cast shader records do not match used shader ids')
+    # The draw block legitimately uses a subset of cast shaders, so the sets
+    # need not be equal; but an id printed in both must carry the same name
+    # (material metadata) in both blocks.
+    for shader_id, name in shaders.items():
+        if shader_id in draw_shaders and draw_shaders[shader_id] != name:
+            raise ValueError(f'LEVELINV shader id {shader_id} name differs between draw and cast blocks')
+    merged_shaders = dict(draw_shaders)
+    merged_shaders.update(shaders)
     line_no, t = cur.expect('LEVELINV end cast',
                             lambda t: t[:3] == ['LEVELINV', 'end', 'cast'] and len(t) == 5)
     if num(t[3], line_no) != frame or num(t[4], line_no) != sum(x['submitted'] for x in cast_lists):
         raise ValueError(f'line {line_no}: LEVELINV cast end frame/total mismatch')
-    return cascades
+    return cascades, merged_shaders
 
 
 def fallback_counts(entries):
@@ -402,19 +443,28 @@ def analyze(lines):
         raise ValueError('no R4DRAW/LEVELINV records found')
     frame, draw_scopes = parse_r4draw(cur)
     buffers = {}
-    draw_views = parse_levelinv_draw(cur, frame, draw_scopes, buffers)
+    draw_views, draw_shaders, visual_count = parse_levelinv_draw(cur, frame, draw_scopes, buffers)
     cast_lists = parse_r4cast(cur, frame)
-    cast_views = parse_levelinv_cast(cur, frame, cast_lists, buffers)
+    cast_views, shaders = parse_levelinv_cast(cur, frame, cast_lists, buffers,
+                                              draw_shaders, visual_count)
     if not cur.at_end():
         raise ValueError('extra records after LEVELINV cast end (duplicate block?)')
 
-    dynamic_entries = [s for s in draw_scopes if s['kind'] == 'dynamic']
+    # Dynamic scopes have no LEVELINV rows. Track reasons in submission
+    # sequence separately per view: an aggregate count alone would let a
+    # fallback moved from pip to main (or reordered) pass a pair comparison.
+    dynamic_views = {}
     dynamic_fallbacks = {}
-    for scope in dynamic_entries:
+    for scope in draw_scopes:
+        if scope['kind'] != 'dynamic':
+            continue
+        reasons = []
         for kind, value in scope['entries']:
             if kind != 'fallback':
                 raise ValueError('dynamic scope contains a draw record without LEVELINV accounting')
+            reasons.append(value)
             dynamic_fallbacks[value] = dynamic_fallbacks.get(value, 0) + 1
+        dynamic_views[scope['view']] = reasons
 
     views = []
     for view in ('pip', 'main'):
@@ -432,14 +482,31 @@ def analyze(lines):
                          'submitted': lst['submitted'], 'fallbacks': fallback_counts(entries),
                          'unknown': sum(1 for e in entries if e['tail']['range'] == 'unk'),
                          'order_sha256': digest([identity_entry(e['reason'], e['tail']) for e in entries])})
-    return {'frame': frame, 'views': views, 'cascades': cascades,
+    return {'frame': frame, 'visual_count': visual_count,
+            'views': views, 'cascades': cascades,
             'dynamic_fallbacks': dynamic_fallbacks,
+            'dynamic_views': dynamic_views,
+            'shaders': {'count': len(shaders), 'sha256': digest(shader_entries(shaders))},
+            'buffers_sha256': digest(buffer_entries(buffers)),
             'buffers': {gset: {'vb': len(book['vb']), 'ib': len(book['ib'])}
                         for gset, book in buffers.items()}}
 
 
 def compare(left, right):
     diffs = []
+    if left.get('frame') != right.get('frame'):
+        diffs.append('frame differs')
+    if left.get('visual_count') != right.get('visual_count'):
+        diffs.append('visual count differs')
+    if left.get('shaders') != right.get('shaders'):
+        diffs.append('shader id/name records differ')
+    if left.get('buffers_sha256') != right.get('buffers_sha256'):
+        diffs.append('buffer sizes/layouts differ')
+    for view in ('pip', 'main'):
+        a = (left.get('dynamic_views') or {}).get(view)
+        b = (right.get('dynamic_views') or {}).get(view)
+        if a != b:
+            diffs.append(f'dynamic fallback sequence for view {view} differs')
     for a, b in zip(left['views'], right['views']):
         for key in ('view', 'submitted', 'fallbacks', 'unknown', 'order_sha256'):
             if a[key] != b[key]:
