@@ -339,6 +339,12 @@ Engine 1cf20ac09 selected R4 and R5 on the same adapter. R5 retired 360 frames. 
 
 Engine 35ce756b9 passed three byte-exact RGBA8 checkpoints per pair in normal and debug modes. Both renderers completed 360 frames and two resets. A focus transfer exercised pause and recovery inside the process. Desktop switching is unverified. R5 reported 0 errors and 169 warnings. [Run and reproduce](renderer/PHASE_4B.md#runnable-scene).
 
+## Phase 4B paired measurements
+
+13 December 2026 · 27 of 32 milestones.
+
+Muse Wonder reproduced the 17 launches and image checks. All five p95 differences favoured R4, one outside A/A spread. The [yard](renderer/PHASE_4B.md#native-yard-measurements) missed both targets. The native milestone is complete for this scene. The gameplay and production gates are separate.
+
 ## Resume
 
-Complete the 17-launch yard series and independent review. Evaluate compatibility separately under matched TAA.
+Run the [matched gameplay series](renderer/decisions/0020-production.md) and verify hardware limits, independent review, funding and retrospective.

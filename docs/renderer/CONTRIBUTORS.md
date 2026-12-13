@@ -147,3 +147,5 @@ The project owner requested Muse workers from this phase onward.
 | 9b763e9de through 35ce756b9, 16893d57b | GPT-6.3 Astra (Codex) | Engine focus and counters, FXC and sky corrections, debug queue, 11On12 surface handoff, launch verification. |
 | ad3ea6c82, eb26df453 | Muse Spark 1.3 | Movement script and validator. The latter was transferred from a misplaced commit before restoring the original PiP checkout. |
 | 3577d3d39 | GPT-6.3 Astra (Codex) | Added clean pre-zoom rows, motion CSV archival, paired analysis integration and separate memory diagnostics. |
+| Phase 4B through ee68fbd76 | Muse Wonder 1.0 medium | Recomputed yard timings and image hashes, accepted scoped scene and timing, clarified ceiling and gameplay exclusions. |
+| 9ef5eaf62, 7deb06310 | GPT-6.3 Astra (Codex) | Exported engine evidence and repaired sampler failure cleanup. |

@@ -36,3 +36,4 @@ and any change of direction before final handoff.
   to avoid sending global key presses to another project. Report actual
   window deactivation separately from a physical keyboard Alt+Tab.
 - Match TAA on every gameplay arm after the compatibility pilot could not initialize DLSS. Separate stock and precise lens costs on R4.
+- Freeze the runnable artifact at 35ce756b9. Treat engine focus transfer as a scoped test, retain desktop Alt+Tab as unverified. Keep R4 as default after the yard missed both p95 goals.

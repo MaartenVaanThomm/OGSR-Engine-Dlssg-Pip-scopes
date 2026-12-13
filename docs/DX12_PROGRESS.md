@@ -4,11 +4,11 @@
 
 ![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
-**Next up · 4B** — Measure warmed rail yard pairs with R4 repeat controls.
+**Next up · 5** — Check the separate gameplay compatibility path and the production evidence.
 
-R5 launches in xrEngine. Three back buffers matched exactly with and without debug validation. Gameplay remains a separate compatibility path.
+Native yard p95 was 1.7122 ms against a 1.41265 ms R4 ceiling. The direct scene is runnable. Full gameplay still uses D3D11On12.
 
-[Launch guide](renderer/PHASE_4B.md#runnable-scene) · [Decision](renderer/decisions/0019-scene.md) · [Checkpoint](DX12_CHECKPOINT.md#phase-4b-runnable-scene)
+[Results and review](renderer/PHASE_4B.md#native-yard-measurements) · [Decision rule](renderer/decisions/0020-production.md) · [Checkpoint](DX12_CHECKPOINT.md#phase-4b-paired-measurements)
 
 ## How to read the chart
 
@@ -77,7 +77,7 @@ Make R5 selectable alongside R4 at startup. Milestone 3 delivers the first runna
 - [x] [Scope one complete scene and estimate missing passes](renderer/decisions/0019-scene.md).
 - [x] [Select R4 or R5 and present on D3D12](renderer/PHASE_4B.md#startup-verification).
 - [x] [Run the native yard, check pixels, resize, engine focus recovery and shutdown](renderer/PHASE_4B.md#runnable-scene). Desktop Alt+Tab remains unverified.
-- [ ] Measure paired runs in the engine.
+- [x] [Measure the paired in-engine yard runs](renderer/PHASE_4B.md#native-yard-measurements).
 
 ### 5 · Production decision
 

@@ -115,3 +115,59 @@ diagnostic counted 156 warnings about buffer initial states (1328)
 and 13 about missing optimized clear values (820). This is an error-free
 sample with outstanding warnings. It does not certify every frame,
 the gameplay path or GPU-based validation.
+
+## Native yard measurements
+
+[All launches, digests and metrics](evidence/2026-12-13-yard-timing.csv)
+come from E:/Build/r5-yard-bench, executable 35ce756b9 as pinned in
+[the image report](evidence/2026-12-13-yard.json). Use
+`python -B tools/renderer_research/timing/engine_evidence.py <root> yard <new.csv>`
+to validate the raw logs and reproduce the export. R4 and R5 share the
+same vertex data, projection, shaders and scene. The direct yard draw
+does not measure R4 gameplay. It exercises one warmed batch and the
+real engine loop with different API presentation paths.
+
+Two warmup launches precede ABR, RBA, BAR, RAB, ARB. A and B repeat
+R4. R is direct R5. The window uses 300 intervals per launch, frames
+60–359, collected with QPC around the loop including Present. There
+were 4,500 measured intervals but only five paired blocks. The 17
+processes spent 53.08 seconds between launch and exit in aggregate.
+Do not count waiting for the shared lock as benchmark time.
+
+| Median across measured launches, ms | Mean | p50 | p95 | p99 | Launch p95 range |
+|---|---:|---:|---:|---:|---:|
+| R4, ten | 0.3409 | 0.1538 | 1.41265 | 2.1722 | 1.1359–1.6739 |
+| R5, five | 0.4242 | 0.1911 | 1.7122 | 2.7556 | 1.3644–1.9917 |
+
+The median first interval was 21.497 ms on R4 and 21.377 ms on R5.
+That includes first use of the scene resources, excludes earlier process
+startup and does not guarantee cold driver caches. Neither the steady
+interval nor the first interval measures input-to-display latency.
+
+| Block | B minus A p95, ms | R minus average of A and B p95, ms |
+|---|---:|---:|
+| 1 | −0.2721 | +0.22315 |
+| 2 | +0.3430 | +0.2753 |
+| 3 | −0.3250 | +0.6420 |
+| 4 | −0.0342 | +0.1507 |
+| 5 | −0.1908 | +0.1933 |
+
+R5 missed the R4 p95 ceiling and the 1.271385 ms stretch goal. All
+five p95 comparisons favoured R4, but only one exceeded the largest
+absolute A/A difference. The median paired p95 penalty was 0.22315 ms.
+The median paired mean and p99 penalties were 0.0811 ms and 0.4974 ms.
+Time in the queue, driver work and display pacing have not been
+separated. Keep R4 as the default. These measurements provide no
+evidence for migrating the gameplay renderer on speed grounds.
+
+### Independent review
+
+Muse Wonder 1.0 reviewed ee68fbd76, recalculated all 17 launches,
+checked both sets of image and log hashes and confirmed the launcher
+self-test. The review accepted the bounded milestone and flagged two
+important distinctions. The R4 reference is a ceiling on CPU-loop p95.
+The measurements apply only to the yard. All yard AA counters were
+zero. Sync interval zero and tearing permit a fast return from Present.
+The p50 gap exceeds repeat variation in all five blocks. No inference
+about scanout or a native gameplay speedup follows. Physical desktop
+focus and device recovery remain unqualified.
