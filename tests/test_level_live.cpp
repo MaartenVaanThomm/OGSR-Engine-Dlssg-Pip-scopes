@@ -2,6 +2,7 @@
 
 #include "../ogsr_engine/Include/level_live.h"
 
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <limits>
@@ -12,7 +13,11 @@
 // (selection, exclusions, every error string), identity generation, geometry-range and
 // stride cross-checks, the sample-frame list parser, view-header validation, VP word
 // formatting and the multi-draw FNV-1a64 digest checked against an independent
-// implementation. No D3D/device/game state involved.
+// implementation. The M2 progressive helpers get the same treatment: the calcLOD and
+// Render-LOD formulas against hand-computed values, the ps_r__LOD_k clamp, window-index
+// rounding, slide-window selection over nonzero-iBase meshes and zero-triangle windows,
+// the LEVELLOD digest and line format, and the selectProgressive rejection paths.
+// No D3D/device/game state involved.
 
 namespace
 {
@@ -642,4 +647,484 @@ TEST(LevelLive, FormatViewLineLayout)
                     "00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 "
                     "00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000");
 }
+
+// --- M2 progressive helpers -------------------------------------------------
+
+// Independent FNV-1a64 over the six-word little-endian row sequence hashed by
+// level_live::hashProgressive, written from the spec so the header cannot share a
+// bug with the check.
+uint64_t RefHashProgressive(const level_live::ProgressiveDraw* draws, size_t count)
+{
+    uint64_t h = 14695981039346656037ULL;
+    auto u32 = [&h](uint32_t v) {
+        for (int s = 0; s < 4; ++s) {
+            h ^= static_cast<uint64_t>((v >> (8 * s)) & 0xFFu);
+            h *= 1099511628211ULL;
+        }
+    };
+    if (!draws)
+        return h;
+    for (size_t i = 0; i < count; ++i) {
+        u32(draws[i].visual);
+        u32(draws[i].material);
+        u32(draws[i].vb);
+        u32(draws[i].ib);
+        u32(draws[i].startIndex);
+        u32(draws[i].indexCount);
+    }
+    return h;
+}
+
+constexpr uint32_t kProgStride = 20;
+constexpr uint32_t kProgVerts = 16;
+constexpr uint32_t kProgIndices = 36;
+
+// Progressive-only catalog, all visuals type 2 unless noted:
+//   0: four slide windows {0,6,16} {18,4,12} {30,2,8} {36,0,0} on vb0/ib0
+//   1: two windows {0,3,12} {9,1,4} on a mesh with vBase 4 / iBase 12
+//   2: lodCount 0 (type 2 without windows)
+//   3: invalid normal ref
+//   4: zero vertex count with one degenerate window {0,1,0}
+//   5: type 0, not progressive
+bool MakeProgressiveCatalog(Catalog& cat)
+{
+    const std::vector<unsigned char> vb0(kProgVerts * kProgStride, 0);
+    const std::vector<unsigned char> ib0(kProgIndices * 2, 0);
+
+    if (!cat.begin(false) || !cat.beginShaders(1) || !cat.addShader(0, "default/zone") ||
+        !cat.beginVertexBuffers(false, 1) || !cat.beginVertexBuffers(true, 0) ||
+        !cat.addVertexBuffer(false, 0, MakeLayout(kProgVerts, kProgStride), vb0.data(),
+                             static_cast<uint32_t>(vb0.size()), false, 0) ||
+        !cat.beginIndexBuffers(false, 1) || !cat.beginIndexBuffers(true, 0) ||
+        !cat.addIndexBuffer(false, 0, kProgIndices, ib0.data(),
+                            static_cast<uint32_t>(ib0.size()), false, 0) ||
+        !cat.beginGlobalSWIs(0))
+        return false;
+
+    const level_catalog::SlideWindow fourWins[4] = {{0, 6, 16}, {18, 4, 12}, {30, 2, 8}, {36, 0, 0}};
+    const level_catalog::SlideWindow twoWins[2] = {{0, 3, 12}, {9, 1, 4}};
+    const level_catalog::SlideWindow degenerate[1] = {{0, 1, 0}};
+
+    level_catalog::VisualEntry v{};
+    v.type = level_live::kProgressiveType;
+
+    v.levelIndex = 0;
+    v.normal.ref = MakeRef(0, 0, 0, kProgVerts, 0, kProgIndices, 4);
+    if (!cat.addVisual(v, fourWins, 4, nullptr, 0))
+        return false;
+    v.levelIndex = 1;
+    v.normal.ref = MakeRef(0, 0, 4, 12, 12, 12, 2);
+    if (!cat.addVisual(v, twoWins, 2, nullptr, 0))
+        return false;
+    v.levelIndex = 2;
+    v.normal.ref = MakeRef(0, 0, 0, 4, 0, 3, 0);
+    if (!cat.addVisual(v, nullptr, 0, nullptr, 0))
+        return false;
+    v.levelIndex = 3;
+    v.normal.ref = GeometryRef{};
+    if (!cat.addVisual(v, nullptr, 0, nullptr, 0))
+        return false;
+    v.levelIndex = 4;
+    v.normal.ref = MakeRef(0, 0, 0, 0, 0, 3, 1);
+    if (!cat.addVisual(v, degenerate, 1, nullptr, 0))
+        return false;
+    v.levelIndex = 5;
+    v.type = level_view::kStaticNormalType;
+    v.normal.ref = MakeRef(0, 0, 0, 4, 0, 3, 0);
+    if (!cat.addVisual(v, nullptr, 0, nullptr, 0))
+        return false;
+
+    return cat.finalize();
+}
+
+// Healthy full-detail query for the given progressive catalog visual.
+level_live::ProgressiveQuery MakeProgressiveQuery(uint32_t object)
+{
+    GeometryRef ref;
+    switch (object) {
+    case 0: ref = MakeRef(0, 0, 0, kProgVerts, 0, kProgIndices, 4); break;
+    case 1: ref = MakeRef(0, 0, 4, 12, 12, 12, 2); break;
+    case 2: ref = MakeRef(0, 0, 0, 4, 0, 3, 0); break;
+    case 3: ref = GeometryRef{}; break;
+    case 4: ref = MakeRef(0, 0, 0, 0, 0, 3, 1); break;
+    default: ref = MakeRef(0, 0, 0, 4, 0, 3, 0); break;
+    }
+
+    level_live::ProgressiveQuery in{};
+    in.ssa = 100.f; // lod 1 at the default thresholds below: window 0
+    in.glodStart = 100.f;
+    in.glodEnd = 0.f;
+    in.lodK = 1.f;
+    in.hasBinding = true;
+    in.object = object;
+    in.generation = 5;
+    in.type = level_live::kProgressiveType;
+    in.boundType = level_live::kProgressiveType;
+    in.boundNormal = ref;
+    in.hasMesh = true;
+    in.stride = kProgStride;
+    in.baseVertex = ref.vBase;
+    in.indexBase = ref.iBase;
+    return in;
+}
+
+template <class Tweak>
+void ExpectProgressiveError(const Catalog& cat, uint32_t object, Tweak tweak,
+                            const char* expectedError, level_live::ProgressiveDraw& draw,
+                            std::string& error)
+{
+    level_live::ProgressiveQuery in = MakeProgressiveQuery(object);
+    tweak(in);
+    error.clear();
+    CHECK(!level_live::selectProgressive(cat, in, draw, error));
+    CHECK_EQ(error, expectedError);
+}
+
+TEST(LevelLive, LodFromScreenAreaKnownValues)
+{
+    // Hand-computed sqrt(clamp((ssa - end) / (start - end), 0.01, 1)) values.
+    CHECK_NEAR(level_live::lodFromScreenArea(100.f, 100.f, 0.f), 1.0, 1e-6);
+    CHECK_NEAR(level_live::lodFromScreenArea(150.f, 100.f, 0.f), 1.0, 1e-6);      // above start saturates
+    CHECK_NEAR(level_live::lodFromScreenArea(0.f, 100.f, 0.f), 0.1, 1e-6);        // at end: floor clamp
+    CHECK_NEAR(level_live::lodFromScreenArea(-50.f, 100.f, 0.f), 0.1, 1e-6);      // below end clamps too
+    CHECK_NEAR(level_live::lodFromScreenArea(1.f, 100.f, 0.f), 0.1, 1e-6);        // ratio exactly 0.01
+    CHECK_NEAR(level_live::lodFromScreenArea(1.001f, 100.f, 0.f), 0.10005, 1e-6); // just above the floor
+    CHECK_NEAR(level_live::lodFromScreenArea(50.f, 100.f, 0.f), 0.707106781186548, 1e-6);
+    CHECK_NEAR(level_live::lodFromScreenArea(25.f, 100.f, 0.f), 0.5, 1e-6);
+
+    // A different threshold pair {start 25, end 1}.
+    CHECK_NEAR(level_live::lodFromScreenArea(26.f, 25.f, 1.f), 1.0, 1e-6);
+    CHECK_NEAR(level_live::lodFromScreenArea(13.f, 25.f, 1.f), 0.707106781186548, 1e-6); // ratio 0.5
+    CHECK_NEAR(level_live::lodFromScreenArea(4.f, 25.f, 1.f), 0.353553390593, 1e-6);     // sqrt(0.125)
+    CHECK_NEAR(level_live::lodFromScreenArea(2.f, 25.f, 1.f), 0.204124145232, 1e-6);     // sqrt(1/24)
+    CHECK_NEAR(level_live::lodFromScreenArea(1.005f, 25.f, 1.f), 0.1, 1e-6); // ratio 5e-4 -> floor
+
+    // Fractional thresholds.
+    CHECK_NEAR(level_live::lodFromScreenArea(0.375f, 0.5f, 0.25f), 0.707106781186548, 1e-6);
+
+    // start == end == ssa is 0/0: the NaN survives the std::clamp-shaped clamp.
+    CHECK(std::isnan(level_live::lodFromScreenArea(5.f, 5.f, 5.f)));
+}
+
+TEST(LevelLive, ProgressiveRenderLodClamp)
+{
+    // clamp(1 - (1 - lod) * lodK, 0.01, 1) against hand-computed values.
+    CHECK_NEAR(level_live::progressiveRenderLod(1.f, 1.f), 1.0, 1e-6);
+    CHECK_NEAR(level_live::progressiveRenderLod(0.f, 1.f), 0.01, 1e-6);   // low clamp
+    CHECK_NEAR(level_live::progressiveRenderLod(0.25f, 1.f), 0.25, 1e-6);
+    CHECK_NEAR(level_live::progressiveRenderLod(0.25f, 2.f), 0.01, 1e-6); // negative -> clamped
+    CHECK_NEAR(level_live::progressiveRenderLod(0.25f, 0.5f), 0.625, 1e-6);
+    CHECK_NEAR(level_live::progressiveRenderLod(0.5f, 1.25f), 0.375, 1e-6);
+    CHECK_NEAR(level_live::progressiveRenderLod(0.5f, 3.f), 0.01, 1e-6);  // strong k saturates low
+    CHECK_NEAR(level_live::progressiveRenderLod(0.5f, 0.25f), 0.875, 1e-6);
+    CHECK_NEAR(level_live::progressiveRenderLod(0.f, 0.f), 1.0, 1e-6);    // k = 0 keeps full detail
+    CHECK_NEAR(level_live::progressiveRenderLod(0.f, -1.f), 1.0, 1e-6);   // k < 0 pushes above 1
+}
+
+TEST(LevelLive, ProgressiveWindowIndexRounding)
+{
+    uint32_t lodId = 99;
+    std::string error;
+
+    // No windows: fail with a reset index.
+    CHECK(!level_live::progressiveWindowIndex(0.5f, 0, lodId, error));
+    CHECK_EQ(error, "progressive_without_windows");
+    CHECK_EQ(lodId, 0u);
+
+    // One window: every lod resolves to index 0.
+    CHECK(level_live::progressiveWindowIndex(0.f, 1, lodId, error));
+    CHECK_EQ(lodId, 0u);
+    CHECK(level_live::progressiveWindowIndex(1.f, 1, lodId, error));
+    CHECK_EQ(lodId, 0u);
+
+    // Five windows: floor((1 - lod) * 4 + 0.5), hand-computed.
+    const struct
+    {
+        float lod;
+        uint32_t idx;
+    } rows[] = {
+        {1.0f, 0}, {0.9f, 0}, {0.8f, 1}, {0.7f, 1}, {0.6f, 2},
+        {0.5f, 2}, {0.4f, 2}, {0.3f, 3}, {0.1f, 4}, {0.0f, 4},
+    };
+    for (const auto& row : rows) {
+        CHECK(level_live::progressiveWindowIndex(row.lod, 5, lodId, error));
+        CHECK_EQ(lodId, row.idx);
+    }
+
+    // Exact midpoint with two windows: floor(0.5 + 0.5) = 1.
+    CHECK(level_live::progressiveWindowIndex(0.5f, 2, lodId, error));
+    CHECK_EQ(lodId, 1u);
+
+    // Inputs outside [0, 1] clamp before the index math.
+    CHECK(level_live::progressiveWindowIndex(1.5f, 4, lodId, error));
+    CHECK_EQ(lodId, 0u);
+    CHECK(level_live::progressiveWindowIndex(-0.5f, 4, lodId, error));
+    CHECK_EQ(lodId, 3u);
+
+    // NaN cannot be floored into a valid index.
+    CHECK(!level_live::progressiveWindowIndex(std::numeric_limits<float>::quiet_NaN(), 4, lodId, error));
+    CHECK_EQ(error, "lod_out_of_range");
+}
+
+TEST(LevelLive, SelectProgressiveChoosesWindows)
+{
+    Catalog cat;
+    CHECK(MakeProgressiveCatalog(cat));
+
+    level_live::ProgressiveDraw draw{};
+    std::string error;
+
+    // Full screen area picks window 0 of visual 0.
+    CHECK(level_live::selectProgressive(cat, MakeProgressiveQuery(0), draw, error));
+    CHECK(error.empty());
+    CHECK_EQ(draw.visual, 0u);
+    CHECK_EQ(draw.material, 0u);
+    CHECK_EQ(draw.vb, 0u);
+    CHECK_EQ(draw.ib, 0u);
+    CHECK_EQ(draw.startIndex, 0u);
+    CHECK_EQ(draw.indexCount, 18u);
+
+    // Half-way screen area lands exactly on window 2: offset 30, two triangles.
+    {
+        level_live::ProgressiveQuery in = MakeProgressiveQuery(0);
+        in.ssa = 25.f; // lod 0.5 -> renderLod 0.5 -> floor(1.5 + 0.5) = 2
+        CHECK(level_live::selectProgressive(cat, in, draw, error));
+        CHECK_EQ(draw.startIndex, 30u);
+        CHECK_EQ(draw.indexCount, 6u);
+    }
+    // Just past the halfway point the window index drops back to 1.
+    {
+        level_live::ProgressiveQuery in = MakeProgressiveQuery(0);
+        in.ssa = 26.f; // lod 0.5099... -> renderLod < 0.5 -> floor(<1.5 + 0.5) = 1
+        CHECK(level_live::selectProgressive(cat, in, draw, error));
+        CHECK_EQ(draw.startIndex, 18u);
+        CHECK_EQ(draw.indexCount, 12u);
+    }
+    // Fading out picks the last, zero-triangle window: kept in the draw.
+    {
+        level_live::ProgressiveQuery in = MakeProgressiveQuery(0);
+        in.ssa = 0.f; // lod 0.1 -> renderLod 0.1 -> floor(2.7 + 0.5) = 3
+        CHECK(level_live::selectProgressive(cat, in, draw, error));
+        CHECK_EQ(draw.startIndex, 36u);
+        CHECK_EQ(draw.indexCount, 0u);
+    }
+    // ps_r__LOD_k above 1 saturates at the low clamp: window 3 again.
+    {
+        level_live::ProgressiveQuery in = MakeProgressiveQuery(0);
+        in.ssa = 25.f;
+        in.lodK = 10.f; // renderLod 1 - 0.5*10 -> clamp 0.01 -> floor(2.97 + 0.5) = 3
+        CHECK(level_live::selectProgressive(cat, in, draw, error));
+        CHECK_EQ(draw.startIndex, 36u);
+        CHECK_EQ(draw.indexCount, 0u);
+    }
+    // ps_r__LOD_k below 1 holds detail back: window 2 moves down to 1.
+    {
+        level_live::ProgressiveQuery in = MakeProgressiveQuery(0);
+        in.ssa = 25.f;
+        in.lodK = 0.5f; // renderLod 0.75 -> floor(0.75 + 0.5) = 1
+        CHECK(level_live::selectProgressive(cat, in, draw, error));
+        CHECK_EQ(draw.startIndex, 18u);
+        CHECK_EQ(draw.indexCount, 12u);
+    }
+
+    // A mesh with a nonzero iBase: startIndex = iBase + window offset.
+    {
+        level_live::ProgressiveQuery in = MakeProgressiveQuery(1);
+        CHECK(level_live::selectProgressive(cat, in, draw, error));
+        CHECK_EQ(draw.startIndex, 12u); // iBase 12 + window offset 0
+        CHECK_EQ(draw.indexCount, 9u);
+    }
+    {
+        level_live::ProgressiveQuery in = MakeProgressiveQuery(1);
+        in.ssa = 16.f; // lod 0.4 -> renderLod 0.4 -> floor(0.6 + 0.5) = 1
+        CHECK(level_live::selectProgressive(cat, in, draw, error));
+        CHECK_EQ(draw.startIndex, 21u); // iBase 12 + window offset 9
+        CHECK_EQ(draw.indexCount, 3u);
+    }
+}
+
+TEST(LevelLive, SelectProgressiveRejections)
+{
+    Catalog cat;
+    CHECK(MakeProgressiveCatalog(cat));
+
+    level_live::ProgressiveDraw draw{};
+    std::string error;
+
+    // Query-level rejections.
+    ExpectProgressiveError(cat, 0, [](level_live::ProgressiveQuery& q) { q.type = 0; q.boundType = 0; },
+                           "not_progressive", draw, error);
+    ExpectProgressiveError(cat, 0, [](level_live::ProgressiveQuery& q) { q.hasBinding = false; },
+                           "visual_not_in_map", draw, error);
+    ExpectProgressiveError(cat, 0, [](level_live::ProgressiveQuery& q) { q.generation = 0; },
+                           "invalid_generation", draw, error);
+    ExpectProgressiveError(cat, 0, [](level_live::ProgressiveQuery& q) { q.boundType = 1; },
+                           "visual_meta_mismatch", draw, error);
+    ExpectProgressiveError(cat, 0, [](level_live::ProgressiveQuery& q) { q.boundShader = 1; },
+                           "visual_meta_mismatch", draw, error);
+    ExpectProgressiveError(cat, 0, [](level_live::ProgressiveQuery& q) { q.hasMesh = false; },
+                           "progressive_missing_geom", draw, error);
+    ExpectProgressiveError(cat, 99, [](level_live::ProgressiveQuery&) {},
+                           "visual_not_in_catalog", draw, error);
+    // Catalog visual 5 is type 0 while the query claims type 2.
+    ExpectProgressiveError(cat, 5, [](level_live::ProgressiveQuery&) {},
+                           "visual_meta_mismatch", draw, error);
+    {
+        // An unfinished catalog is an error, not a skip.
+        Catalog unready;
+        ExpectProgressiveError(unready, 0, [](level_live::ProgressiveQuery&) {},
+                               "catalog_not_ready", draw, error);
+    }
+
+    // Catalog geometry rejections.
+    ExpectProgressiveError(cat, 2, [](level_live::ProgressiveQuery&) {},
+                           "progressive_without_windows", draw, error);
+    ExpectProgressiveError(cat, 3, [](level_live::ProgressiveQuery&) {},
+                           "invalid_normal_geometry_ref", draw, error);
+    ExpectProgressiveError(cat, 0, [](level_live::ProgressiveQuery& q) { q.boundNormal.iBase = 6; },
+                           "normal_geometry_ref_mismatch", draw, error);
+    ExpectProgressiveError(cat, 4, [](level_live::ProgressiveQuery&) {},
+                           "incomplete_geometry_ids_or_verts", draw, error);
+    ExpectProgressiveError(cat, 0, [](level_live::ProgressiveQuery& q) { q.baseVertex = 1; },
+                           "base_vertex_mismatch", draw, error);
+    // Query index base disagrees with the mesh iBase of visual 1 (12).
+    ExpectProgressiveError(cat, 1, [](level_live::ProgressiveQuery& q) { q.indexBase = 0; },
+                           "index_base_mismatch", draw, error);
+    // A NaN screen-area ratio (start == end == ssa) cannot map to a window.
+    ExpectProgressiveError(cat, 0,
+                           [](level_live::ProgressiveQuery& q) { q.ssa = 5.f; q.glodStart = 5.f; q.glodEnd = 5.f; },
+                           "lod_out_of_range", draw, error);
+
+    // Buffer tables missing or lying about their extents mirror the classify checks.
+    {
+        Catalog broken;
+        CHECK(MakeProgressiveCatalog(broken));
+        broken.shaders.clear();
+        ExpectProgressiveError(broken, 0, [](level_live::ProgressiveQuery&) {},
+                               "shader_not_in_catalog", draw, error);
+    }
+    {
+        Catalog broken;
+        CHECK(MakeProgressiveCatalog(broken));
+        broken.normalVBs.clear();
+        ExpectProgressiveError(broken, 0, [](level_live::ProgressiveQuery&) {},
+                               "vb_not_in_catalog", draw, error);
+    }
+    {
+        Catalog broken;
+        CHECK(MakeProgressiveCatalog(broken));
+        broken.normalIBs.clear();
+        ExpectProgressiveError(broken, 0, [](level_live::ProgressiveQuery&) {},
+                               "ib_not_in_catalog", draw, error);
+    }
+    ExpectProgressiveError(cat, 0, [](level_live::ProgressiveQuery& q) { q.stride = 24; },
+                           "vb_stride_mismatch", draw, error);
+    {
+        Catalog broken;
+        CHECK(MakeProgressiveCatalog(broken));
+        broken.normalVBs[0].layout.vertexCount = 8;
+        ExpectProgressiveError(broken, 0, [](level_live::ProgressiveQuery&) {},
+                               "vb_vertex_bounds_exceeded", draw, error);
+    }
+    {
+        Catalog broken;
+        CHECK(MakeProgressiveCatalog(broken));
+        broken.normalVBs[0].layout.elements[0].offset = 12;
+        ExpectProgressiveError(broken, 0, [](level_live::ProgressiveQuery&) {},
+                               "vb_missing_f3_pos0_stream0_offset0", draw, error);
+    }
+    {
+        Catalog broken;
+        CHECK(MakeProgressiveCatalog(broken));
+        broken.normalIBs[0].indexCount = 12;
+        ExpectProgressiveError(broken, 0, [](level_live::ProgressiveQuery&) {},
+                               "ib_index_bounds_exceeded", draw, error);
+    }
+
+    // Slide-window table rejections.
+    {
+        // Windows wiped after finalize: the reference survives but has no rows.
+        Catalog broken;
+        CHECK(MakeProgressiveCatalog(broken));
+        broken.windows.clear();
+        ExpectProgressiveError(broken, 0, [](level_live::ProgressiveQuery&) {},
+                               "windows_missing", draw, error);
+    }
+    {
+        // Window count disagreeing with the reference lodCount.
+        Catalog broken;
+        CHECK(MakeProgressiveCatalog(broken));
+        broken.visuals[0].normal.windowCount = 3;
+        ExpectProgressiveError(broken, 0, [](level_live::ProgressiveQuery&) {},
+                               "lod_count_mismatch", draw, error);
+    }
+    {
+        // Window offset pushed past 32 bits together with the mesh iBase.
+        Catalog broken;
+        CHECK(MakeProgressiveCatalog(broken));
+        broken.windows[4].offset = 0xFFFFFFF4u; // visual 1, window 0
+        ExpectProgressiveError(broken, 1, [](level_live::ProgressiveQuery&) {},
+                               "window_offset_overflow", draw, error);
+    }
+
+    // Every failed selection leaves the output draw cleared.
+    CHECK_EQ(draw.visual, 0u);
+    CHECK_EQ(draw.startIndex, 0u);
+    CHECK_EQ(draw.indexCount, 0u);
+}
+
+TEST(LevelLive, HashProgressiveMatchesIndependentFnv)
+{
+    level_live::ProgressiveDraw draws[3] = {
+        {7, 0, 3, 1, 12, 9},
+        {8, 1, 3, 1, 21, 3},
+        {9, 0, 3, 1, 36, 0}, // zero-count row stays in the sequence
+    };
+
+    const uint64_t digest = level_live::hashProgressive(draws, 3);
+    CHECK_EQ(digest, RefHashProgressive(draws, 3));
+    CHECK(digest != 14695981039346656037ULL); // nonempty input leaves the offset basis
+
+    // Order matters and still matches the independent hash.
+    level_live::ProgressiveDraw reordered[3] = {draws[2], draws[0], draws[1]};
+    const uint64_t reorderedDigest = level_live::hashProgressive(reordered, 3);
+    CHECK(reorderedDigest != digest);
+    CHECK_EQ(reorderedDigest, RefHashProgressive(reordered, 3));
+
+    // Dropping the zero-count row changes the digest: empty rows still hash.
+    const uint64_t two = level_live::hashProgressive(draws, 2);
+    CHECK_EQ(two, RefHashProgressive(draws, 2));
+    CHECK(two != digest);
+
+    // Field changes propagate: same rows, different startIndex.
+    level_live::ProgressiveDraw shifted[3] = {draws[0], draws[1], {9, 0, 3, 1, 37, 0}};
+    CHECK(level_live::hashProgressive(shifted, 3) != digest);
+
+    // Null and empty inputs reduce to the FNV offset basis.
+    CHECK_EQ(level_live::hashProgressive(nullptr, 2), 14695981039346656037ULL);
+    CHECK_EQ(level_live::hashProgressive(draws, 0), 14695981039346656037ULL);
+
+    // The single-row helper matches the batch hash of one draw.
+    level_catalog::Fnv1a64 single;
+    level_live::hashProgressiveDraw(single, draws[1]);
+    CHECK_EQ(single.state, level_live::hashProgressive(draws + 1, 1));
+}
+
+TEST(LevelLive, FormatLodLineLayout)
+{
+    level_live::ProgressiveDraw draws[2] = {{3, 0, 1, 0, 12, 9}, {4, 0, 1, 0, 21, 3}};
+    const uint64_t digest = level_live::hashProgressive(draws, 2);
+
+    char digestBuf[17];
+    level_catalog::Fnv1a64::formatHex(RefHashProgressive(draws, 2), digestBuf, sizeof(digestBuf));
+
+    std::string expected = "LEVELLOD 2 pip 1 ";
+    expected += digestBuf;
+    CHECK_EQ(level_live::formatLodLine(2, true, 1, digest), expected);
+
+    std::string expectedMain = "LEVELLOD 0 main 42 ";
+    expectedMain += digestBuf;
+    CHECK_EQ(level_live::formatLodLine(0, false, 42, digest), expectedMain);
+}
+
 } // namespace
