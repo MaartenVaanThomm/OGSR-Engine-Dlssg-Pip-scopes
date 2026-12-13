@@ -1,0 +1,14 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-13",
+  "reviewed_head": "7929e50045ed7b8b755af7a3edeb308c8b37ccff",
+  "scope": "Coordinator CPU-only rerun after independent acceptance. Separate from 233 MSVC unit tests.",
+  "source": "tools/renderer_research/nativevk/game/test_ui_dds.cpp",
+  "input": "Game/Resources_SoC_1.0006/gamedata/textures/ui/fonts/Bender-Bold.dds",
+  "exe_sha256": "0215eb8da17bc8633db6349ebae91bdb8fbb136b6dea557823819129a3656cf5",
+  "exit": 0,
+  "log_sha256": "38f2271c2787eb4b16106da2d81bdd20582e0215cba1e52a2c4ecdd829873fd4",
+  "result": "PASS real Bender-Bold DDS 1024x512, RGBA8/BC3, font alpha and malformed DDS controls",
+  "source_sha256": "c23c1690e326b601222a80665fa8bdaecde4a6cf91242f80a2647fe32a7c5604",
+  "input_sha256": "93362139d2dcbd71eb51fe980aa61872de2308616772d7a708ac029dd283921e"
+}

@@ -6,9 +6,9 @@
 
 ![Native Vulkan Cordon delivery and follow-up checks by phase](renderer/vulkan/native-progress.svg)
 
-**Next up · Phase N2** — Independent review pending
+**Next up · Phase N3** — Live Cordon geometry, paused for compaction and owner approval
 
-Validated handle rejection, resize, two early closes and two fresh launches. Default R4 qualified on 256 samples. The engine stops before actor spawn.
+Gemini 4 Neon Medium [accepted N2](renderer/vulkan/N2.md#independent-phase-review). Vulkan presents the loading UI and reaches the Cordon save’s level callback. World drawing and live movement remain open. R4 stays the default.
 
 [Native handoff](VULKAN_NATIVE_HANDOFF.md) · [Checkpoints](VULKAN_NATIVE_CHECKPOINT.md) · [Phase reviews](VULKAN_REAL_LEVELS_PLAN.md#milestones-and-phase-reviews) · [Acceptance criteria](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) · [Research handoff](VULKAN_HANDOFF.md) · [Escape pass inventory](renderer/vulkan/SCENE.md) · [Known gaps](renderer/vulkan/AUDIT.md)
 
