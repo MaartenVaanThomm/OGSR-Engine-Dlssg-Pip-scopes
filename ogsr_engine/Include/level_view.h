@@ -2,6 +2,12 @@
 // Portable, API-independent per-view draw list and selection helpers (N2 M2).
 // Self-contained (C++ standard library + level_catalog.h / level_geometry.h only).
 // No D3D/DXGI/Vulkan/engine types appear here.
+// N4 M4 adds the per-view Atmosphere sample: the live environment words of one
+// lit view, filled by the producer from the actual environment descriptor
+// (never a fabricated default), validated by level_atmosphere.h (included
+// separately by consumers) and logged as one LEVELSKY row per accepted view.
+// Unlit views keep atmosphere{} and lit=false, so every earlier mode and the
+// unlit byte behavior are unchanged.
 
 #include <cmath>
 #include <cstdint>
@@ -19,7 +25,14 @@ struct Draw { uint32_t ordinal, visual, material, vb, ib, stride, baseVertex, ve
 // ordinal is the dense per-view draw ordinal of the tree draw (view.draws).
 struct TreeInstance { float data[16]; };
 struct TreeBatch { uint32_t ordinal; int32_t lod; std::vector<TreeInstance> instances; };
-struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; };
+// N4 M4 atmosphere: the live environment sample of one lit view. direction is
+// the incoming actual sun_dir, copied as is; nothing is clamped or rescaled.
+// The pads are explicit, always zero from the producer, and excluded from the
+// LEVELSKY row, whose 17 words keep this exact non-pad order: sky[3] fogNear
+// fog[3] fogFar sun[3] direction[3] ambient[3].
+struct Atmosphere { float sky[3]{}; float fogNear=0; float fog[3]{}; float fogFar=0; float sun[3]{}; float padSun=0; float direction[3]{}; float padDirection=0; float ambient[3]{}; float padAmbient=0; };
+static_assert(sizeof(Atmosphere) == 80, "level_view::Atmosphere must be 80 bytes");
+struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; Atmosphere atmosphere{}; bool lit=false; };
 
 constexpr uint32_t kMaxRenderWidth = 16384u;
 constexpr uint32_t kMaxRenderHeight = 16384u;
