@@ -15,10 +15,15 @@
 #include "../xrRender/FHierrarhyVisual.h"
 #include "../xrRender/FVisual.h"
 #include "r4_level_inventory.h"
+#include "../../Include/level_catalog.h"
+#include "../xrRenderDX10/r5_level_upload.h"
 
+#include <limits>
 #include <Utilities/FlexibleVertexFormat.h>
 
 #include "../xrRenderDX10/3DFluid/dx103DFluidVolume.h"
+
+extern ENGINE_API bool g_r5_native;
 
 namespace {
 // Adapter: the only place API vertex declarations become API-independent data
@@ -67,12 +72,176 @@ void registerLevelVisual(dxRender_Visual* V, u32 index)
     }
     r4level::visual(V, m); // pointer is a lookup key only
 }
+
+bool hasLevelCatalogSwitch()
+{
+    static bool cached = false;
+    static bool value = false;
+    if (!cached)
+    {
+        cached = true;
+        int argc = 0;
+        if (auto argv = CommandLineToArgvW(GetCommandLineW(), &argc))
+        {
+            for (int i = 1; i < argc; ++i)
+            {
+                if (std::wcscmp(argv[i], L"-level_catalog") == 0)
+                {
+                    value = true;
+                    break;
+                }
+            }
+            LocalFree(argv);
+        }
+    }
+    return value;
+}
+
+void readSlideWindows(IReader* reader, u32 visualIndex, const char* tag, std::vector<level_catalog::SlideWindow>& out)
+{
+    if (!reader)
+        FATAL("level_catalog: failed to open %s SWI chunk for visual %u", tag, visualIndex);
+    if (reader->length() < 20)
+        FATAL("level_catalog: truncated %s SWI header for visual %u", tag, visualIndex);
+    reader->advance(16);
+    const u32 swCount = reader->r_u32();
+    const u64 expectedBytes = static_cast<u64>(swCount) * sizeof(FSlideWindow);
+    if (expectedBytes > (std::numeric_limits<u32>::max)() || expectedBytes != static_cast<u64>(reader->elapsed()))
+        FATAL("level_catalog: invalid %s SWI count %u for visual %u", tag, swCount, visualIndex);
+    out.resize(swCount);
+    for (u32 i = 0; i < swCount; ++i)
+    {
+        FSlideWindow sw{};
+        reader->r(&sw, sizeof(FSlideWindow));
+        out[i] = {sw.offset, sw.num_tris, sw.num_verts};
+    }
+}
+
+void registerCatalogVisual(dxRender_Visual* V, u32 index, const ogf_header& H, IReader* chunk)
+{
+    auto& cat = level_catalog::instance();
+    if (V->Type != H.type || V->getLevelShaderId() != H.shader_id)
+        FATAL("level_catalog: header mismatch at visual %u (type %u vs %u, shader %u vs %u)",
+              index, unsigned(V->Type), unsigned(H.type), unsigned(V->getLevelShaderId()), unsigned(H.shader_id));
+
+    level_catalog::VisualEntry entry{};
+    entry.levelIndex = index;
+    entry.type = H.type;
+    entry.shaderId = H.shader_id;
+
+    std::vector<level_catalog::SlideWindow> normalWins;
+    std::vector<level_catalog::SlideWindow> altWins;
+
+    chunk->seek(0);
+    const u32 gSize = chunk->find_chunk(OGF_GCONTAINER);
+    if (gSize != 0)
+    {
+        if (gSize != 24)
+            FATAL("level_catalog: invalid OGF_GCONTAINER size %u at visual %u", gSize, index);
+        entry.normal.ref.valid = true;
+        entry.normal.ref.vbId = chunk->r_u32();
+        entry.normal.ref.vBase = chunk->r_u32();
+        entry.normal.ref.vCount = chunk->r_u32();
+        entry.normal.ref.ibId = chunk->r_u32();
+        entry.normal.ref.iBase = chunk->r_u32();
+        entry.normal.ref.iCount = chunk->r_u32();
+
+        chunk->seek(0);
+        const bool hasInlineSWI = chunk->find_chunk(OGF_SWIDATA) != 0;
+        chunk->seek(0);
+        const u32 globalSWISize = chunk->find_chunk(OGF_SWICONTAINER);
+        if (hasInlineSWI && globalSWISize != 0)
+            FATAL("level_catalog: visual %u has both OGF_SWIDATA and OGF_SWICONTAINER", index);
+
+        if (hasInlineSWI)
+        {
+            chunk->seek(0);
+            IReader* lods = chunk->open_chunk(OGF_SWIDATA);
+            readSlideWindows(lods, index, "normal", normalWins);
+            lods->close();
+            entry.normal.ref.lodCount = static_cast<u32>(normalWins.size());
+        }
+        else if (globalSWISize != 0)
+        {
+            if (globalSWISize != 4)
+                FATAL("level_catalog: invalid OGF_SWICONTAINER size %u at visual %u", globalSWISize, index);
+            const u32 swiId = chunk->r_u32();
+            if (swiId >= cat.globalSWIs.size())
+                FATAL("level_catalog: OGF_SWICONTAINER id %u out of bounds (%zu) at visual %u", swiId, cat.globalSWIs.size(), index);
+            normalWins = cat.globalSWIs[swiId];
+            entry.normal.ref.lodCount = static_cast<u32>(normalWins.size());
+        }
+
+        chunk->seek(0);
+        if (chunk->find_chunk(OGF_FASTPATH) != 0)
+        {
+            chunk->seek(0);
+            IReader* fast = chunk->open_chunk(OGF_FASTPATH);
+            if (!fast)
+                FATAL("level_catalog: failed to open OGF_FASTPATH at visual %u", index);
+            const u32 fastGSize = fast->find_chunk(OGF_GCONTAINER);
+            if (fastGSize != 24)
+                FATAL("level_catalog: invalid OGF_FASTPATH OGF_GCONTAINER size %u at visual %u", fastGSize, index);
+            entry.alternate.ref.valid = true;
+            entry.alternate.ref.vbId = fast->r_u32();
+            entry.alternate.ref.vBase = fast->r_u32();
+            entry.alternate.ref.vCount = fast->r_u32();
+            entry.alternate.ref.ibId = fast->r_u32();
+            entry.alternate.ref.iBase = fast->r_u32();
+            entry.alternate.ref.iCount = fast->r_u32();
+
+            fast->seek(0);
+            if (fast->find_chunk(OGF_SWIDATA) != 0)
+            {
+                fast->seek(0);
+                IReader* def = fast->open_chunk(OGF_SWIDATA);
+                readSlideWindows(def, index, "alternate", altWins);
+                def->close();
+                entry.alternate.ref.lodCount = static_cast<u32>(altWins.size());
+            }
+            fast->close();
+        }
+    }
+    else
+    {
+        chunk->seek(0);
+        if (chunk->find_chunk(OGF_FASTPATH) != 0)
+            FATAL("level_catalog: visual %u has OGF_FASTPATH without OGF_GCONTAINER", index);
+    }
+
+    if (const auto* f = smart_cast<const Fvisual*>(V))
+    {
+        auto checkRef = [&](const char* tag, const level_geometry::GeometryRef& a, const level_geometry::GeometryRef& b) {
+            if (a.valid != b.valid || (a.valid && (a.vbId != b.vbId || a.vBase != b.vBase || a.vCount != b.vCount ||
+                a.ibId != b.ibId || a.iBase != b.iBase || a.iCount != b.iCount || a.lodCount != b.lodCount)))
+            {
+                FATAL("level_catalog: Fvisual %s mismatch at visual %u", tag, index);
+            }
+        };
+        checkRef("normal", entry.normal.ref, f->lv_normal);
+        checkRef("alternate", entry.alternate.ref, f->lv_fast);
+    }
+
+    if (!cat.addVisual(entry, normalWins.data(), static_cast<u32>(normalWins.size()), altWins.data(), static_cast<u32>(altWins.size())))
+        FATAL("level_catalog: %s", cat.lastError.c_str());
+}
 } // namespace
 
 void CRender::level_Load(IReader* fs)
 {
     R_ASSERT(0 != g_pGameLevel);
     R_ASSERT(!b_loaded);
+
+    const bool catalogActive = g_r5_native || hasLevelCatalogSwitch();
+    if (catalogActive)
+    {
+        auto& cat = level_catalog::instance();
+        if (!cat.begin(g_r5_native))
+            FATAL("level_catalog: %s", cat.lastError.c_str());
+        if (g_r5_native && !r5::levelBegin())
+            FATAL("r5::levelBegin failed");
+        Msg("LEVELCAT begin native=%u", g_r5_native ? 1u : 0u);
+    }
 
     u32 m_base, c_base, m_lmaps, c_lmaps;
     Device.m_pRender->ResourcesGetMemoryUsage(m_base, c_base, m_lmaps, c_lmaps);
@@ -94,11 +263,15 @@ void CRender::level_Load(IReader* fs)
         R_ASSERT(chunk, "Level doesn't builded correctly.");
         const u32 count = chunk->r_u32();
         Shaders.resize(count);
+        if (catalogActive && !level_catalog::instance().beginShaders(count))
+            FATAL("level_catalog: %s", level_catalog::instance().lastError.c_str());
         for (u32 i = 0; i < count; i++) // skip first shader as "reserved" one
         {
             string512 n_sh, n_tlist;
             LPCSTR n = LPCSTR(chunk->pointer());
             chunk->skip_stringZ();
+            if (catalogActive && !level_catalog::instance().addShader(i, n))
+                FATAL("level_catalog: %s", level_catalog::instance().lastError.c_str());
             if (0 == n[0])
                 continue;
             xr_strcpy(n_sh, n);
@@ -140,6 +313,26 @@ void CRender::level_Load(IReader* fs)
         chunk = fs->open_chunk(fsL_VISUALS);
         LoadVisuals(chunk);
         chunk->close();
+
+        if (catalogActive)
+        {
+            auto& cat = level_catalog::instance();
+            if (!cat.finalize())
+                FATAL("level_catalog: %s", cat.lastError.c_str());
+            if (cat.nativeMode && !r5::levelEnd())
+                FATAL("r5::levelEnd failed");
+            char matHex[17], geoHex[17];
+            level_catalog::Fnv1a64::formatHex(cat.materialsHash, matHex, sizeof(matHex));
+            level_catalog::Fnv1a64::formatHex(cat.geometryHash, geoHex, sizeof(geoHex));
+            Msg("LEVELCAT ready shaders=%u visuals=%u normal=%u alternate=%u windows=%u materials=%s geometry=%s",
+                static_cast<u32>(cat.shaders.size()),
+                static_cast<u32>(cat.visuals.size()),
+                cat.normalCount,
+                cat.alternateCount,
+                cat.windowRefCount,
+                matHex,
+                geoHex);
+        }
 
         // Details
         g_pGamePersistent->LoadTitle("st_loading_details");
@@ -267,6 +460,17 @@ void CRender::level_Unload()
 
     r4level::unload();
 
+    {
+        auto& cat = level_catalog::instance();
+        if (cat.active)
+        {
+            if (cat.nativeMode && !r5::levelUnload())
+                FATAL("r5::levelUnload failed");
+            cat.clear();
+            Msg("LEVELCAT unload");
+        }
+    }
+
     //*** Visuals
     for (I = 0; I < Visuals.size(); I++)
     {
@@ -322,6 +526,7 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
     xr_vector<ID3DIndexBuffer*>& _IB = _alternative ? xIB : nIB;
 
     const bool inventory = r4level::enabled();
+    const bool catalogActive = level_catalog::instance().active;
 
     // Vertex buffers
     {
@@ -333,6 +538,8 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
         _VB.resize(count);
         if (inventory)
             r4level::beginVertexBuffers(_alternative != FALSE, count);
+        if (catalogActive && !level_catalog::instance().beginVertexBuffers(_alternative != FALSE, count))
+            FATAL("level_catalog: %s", level_catalog::instance().lastError.c_str());
 
         // decl
         const u32 buffer_size = (MAXD3DDECLLENGTH + 1) * sizeof(D3DVERTEXELEMENT9);
@@ -350,6 +557,12 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
             // count, size
             const u32 vCount = fs->r_u32();
             const u32 vSize = FVF::ComputeVertexSize(dcl, 0);
+            if (catalogActive)
+            {
+                const u64 byteSize64 = static_cast<u64>(vCount) * static_cast<u64>(vSize);
+                if (byteSize64 > (std::numeric_limits<u32>::max)())
+                    FATAL("level_catalog: VB %u byte size overflow (%u * %u)", i, vCount, vSize);
+            }
             Msg("* [Loading VB] %d verts, %d Kb", vCount, (vCount * vSize) / 1024);
 
             //	TODO: DX10: Check fragmentation.
@@ -358,6 +571,25 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
             fs->r(pData, vCount * vSize);
             if (inventory)
                 r4level::vertexBuffer(_alternative != FALSE, i, levelInvLayout(dcl, vSize, vCount));
+            if (catalogActive)
+            {
+                auto& cat = level_catalog::instance();
+                const u32 byteSize = vCount * vSize;
+                uint64_t verifiedHash = 0;
+                if (cat.nativeMode && !r5::levelBuffer(_alternative != FALSE, false, i, pData, byteSize, verifiedHash))
+                    FATAL("r5::levelBuffer VB failed (alt=%u id=%u bytes=%u)", _alternative ? 1u : 0u, i, byteSize);
+                level_catalog::VertexBufferMeta vbMeta;
+                if (!cat.addVertexBuffer(_alternative != FALSE, i, levelInvLayout(dcl, vSize, vCount), pData, byteSize, cat.nativeMode, verifiedHash, &vbMeta))
+                    FATAL("level_catalog: %s", cat.lastError.c_str());
+                char layoutHex[17], srcHex[17], verHex[17];
+                level_catalog::Fnv1a64::formatHex(vbMeta.layoutHash, layoutHex, sizeof(layoutHex));
+                level_catalog::Fnv1a64::formatHex(vbMeta.srcHash, srcHex, sizeof(srcHex));
+                if (cat.nativeMode)
+                    level_catalog::Fnv1a64::formatHex(vbMeta.verifiedHash, verHex, sizeof(verHex));
+                else
+                    std::strcpy(verHex, "-");
+                Msg("LEVELCAT buffer %c v %u %u %u %s %s %s", _alternative ? 'x' : 'n', i, vCount, vSize, layoutHex, srcHex, verHex);
+            }
             R_CHK(dx10BufferUtils::CreateVertexBuffer(&_VB[i], pData, vCount * vSize));
             DXUT_SetDebugName(_VB[i], "fsL_VB");
             xr_free(pData);
@@ -374,9 +606,17 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
         _IB.resize(count);
         if (inventory)
             r4level::beginIndexBuffers(_alternative != FALSE, count);
+        if (catalogActive && !level_catalog::instance().beginIndexBuffers(_alternative != FALSE, count))
+            FATAL("level_catalog: %s", level_catalog::instance().lastError.c_str());
         for (u32 i = 0; i < count; i++)
         {
             const u32 iCount = fs->r_u32();
+            if (catalogActive)
+            {
+                const u64 byteSize64 = static_cast<u64>(iCount) * 2ULL;
+                if (byteSize64 > (std::numeric_limits<u32>::max)())
+                    FATAL("level_catalog: IB %u byte size overflow (%u)", i, iCount);
+            }
             if (inventory)
                 r4level::indexBuffer(_alternative != FALSE, i, iCount);
             Msg("* [Loading IB] %d indices, %d Kb", iCount, (iCount * 2) / 1024);
@@ -385,6 +625,24 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
             //	Check if buffer is less then 2048 kb
             BYTE* pData = xr_alloc<BYTE>(iCount * 2);
             fs->r(pData, iCount * 2);
+            if (catalogActive)
+            {
+                auto& cat = level_catalog::instance();
+                const u32 byteSize = iCount * 2;
+                uint64_t verifiedHash = 0;
+                if (cat.nativeMode && !r5::levelBuffer(_alternative != FALSE, true, i, pData, byteSize, verifiedHash))
+                    FATAL("r5::levelBuffer IB failed (alt=%u id=%u bytes=%u)", _alternative ? 1u : 0u, i, byteSize);
+                level_catalog::IndexBufferMeta ibMeta;
+                if (!cat.addIndexBuffer(_alternative != FALSE, i, iCount, pData, byteSize, cat.nativeMode, verifiedHash, &ibMeta))
+                    FATAL("level_catalog: %s", cat.lastError.c_str());
+                char srcHex[17], verHex[17];
+                level_catalog::Fnv1a64::formatHex(ibMeta.srcHash, srcHex, sizeof(srcHex));
+                if (cat.nativeMode)
+                    level_catalog::Fnv1a64::formatHex(ibMeta.verifiedHash, verHex, sizeof(verHex));
+                else
+                    std::strcpy(verHex, "-");
+                Msg("LEVELCAT buffer %c i %u %u 2 - %s %s", _alternative ? 'x' : 'n', i, iCount, srcHex, verHex);
+            }
             R_CHK(dx10BufferUtils::CreateIndexBuffer(&_IB[i], pData, iCount * 2));
             DXUT_SetDebugName(_IB[i], "fsL_IB");
             xr_free(pData);
@@ -412,6 +670,8 @@ void CRender::LoadVisuals(IReader* fs)
         V->is_level_static = true;
         if (r4level::enabled())
             registerLevelVisual(V, index);
+        if (level_catalog::instance().active)
+            registerCatalogVisual(V, index, H, chunk);
 
         Visuals.push_back(V);
 
@@ -562,6 +822,9 @@ void CRender::LoadSWIs(CStreamReader* base_fs)
         SWIs.clear();
 
         SWIs.resize(item_count);
+        const bool catalogActive = level_catalog::instance().active;
+        if (catalogActive && !level_catalog::instance().beginGlobalSWIs(item_count))
+            FATAL("level_catalog: %s", level_catalog::instance().lastError.c_str());
         for (u32 c = 0; c < item_count; c++)
         {
             FSlideWindowItem& swi = SWIs[c];
@@ -570,9 +833,19 @@ void CRender::LoadSWIs(CStreamReader* base_fs)
             swi.reserved[2] = fs->r_u32();
             swi.reserved[3] = fs->r_u32();
             swi.count = fs->r_u32();
+            if (catalogActive && static_cast<u64>(swi.count) * sizeof(FSlideWindow) > (std::numeric_limits<u32>::max)())
+                FATAL("level_catalog: global SWI %u count overflow (%u)", c, swi.count);
             VERIFY(NULL == swi.sw);
             swi.sw = xr_alloc<FSlideWindow>(swi.count);
             fs->r(swi.sw, sizeof(FSlideWindow) * swi.count);
+            if (catalogActive)
+            {
+                std::vector<level_catalog::SlideWindow> wins(swi.count);
+                for (u32 w = 0; w < swi.count; ++w)
+                    wins[w] = {swi.sw[w].offset, swi.sw[w].num_tris, swi.sw[w].num_verts};
+                if (!level_catalog::instance().addGlobalSWI(c, wins.data(), swi.count))
+                    FATAL("level_catalog: %s", level_catalog::instance().lastError.c_str());
+            }
         }
         fs->close();
     }
