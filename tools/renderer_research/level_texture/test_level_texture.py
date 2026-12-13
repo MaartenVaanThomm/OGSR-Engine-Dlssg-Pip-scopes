@@ -219,6 +219,94 @@ class LevelTextureTests(unittest.TestCase):
         rc = lt.main(["--level-dir", str(self.dir), "--log", str(nlog)])
         self.assertEqual(rc, 0)
 
+    def test_zero_shaders_fail(self):
+        make_level(self.dir, [])
+        with self.assertRaises(lt.TextureError):
+            lt.parse_shader_table(self.dir)
+
+    def test_nonempty_shader0_fails(self):
+        make_level(self.dir, [b"default/x"] + SHADERS[1:])
+        with self.assertRaises(lt.TextureError):
+            lt.parse_shader_table(self.dir)
+
+    def test_no_textures_fails(self):
+        make_level(self.dir, [b""])
+        with self.assertRaises(lt.TextureError):
+            lt.parse_shader_table(self.dir)
+
+    def test_empty_family_fails(self):
+        make_level(self.dir, [b"", b"/mtl\\mtl_fence5"])
+        with self.assertRaises(lt.TextureError):
+            lt.parse_shader_table(self.dir)
+
+    def test_parse_uint_rejects_leading_zeros(self):
+        with self.assertRaises(lt.TextureError):
+            lt.parse_uint("05", "test")
+        with self.assertRaises(lt.TextureError):
+            lt.parse_uint("00", "test")
+        self.assertEqual(lt.parse_uint("0", "test"), 0)
+        self.assertEqual(lt.parse_uint("4294967295", "test"), 4294967295)
+
+    def test_parse_uint_rejects_unicode_digits(self):
+        with self.assertRaises(lt.TextureError):
+            lt.parse_uint("٥", "test")  # Arabic-Indic digit five
+        with self.assertRaises(lt.TextureError):
+            lt.parse_uint("12٣", "test")
+
+    def test_parse_uint_bounds_and_excessive_digits(self):
+        with self.assertRaises(lt.TextureError):
+            lt.parse_uint("4294967296", "test")  # uint32 + 1
+        with self.assertRaises(lt.TextureError):
+            lt.parse_uint("9" * 11, "test")      # more digits than uint32 can hold
+        with self.assertRaises(lt.TextureError):
+            lt.parse_uint("9" * 5000, "test")  # fails cleanly, no int() blowup
+        with self.assertRaises(lt.TextureError):
+            lt.parse_uint("-1", "test")
+        with self.assertRaises(lt.TextureError):
+            lt.parse_uint("1.0", "test")
+
+    def test_byte_count_kept_64bit_below_2pow63(self):
+        self.assertEqual(lt.parse_byte_count(str((1 << 62) + 12345), "bytes"), (1 << 62) + 12345)
+        with self.assertRaises(lt.TextureError):
+            lt.parse_byte_count(str(1 << 63), "bytes")
+        with self.assertRaises(lt.TextureError):
+            lt.parse_byte_count("9" * 20, "bytes")
+        with self.assertRaises(lt.TextureError):
+            lt.parse_byte_count("0" + "1", "bytes")
+
+    def test_bias_exact_decimal(self):
+        self.assertEqual(lt.parse_bias("-0.5"), -0.5)
+        self.assertEqual(lt.parse_bias("-0.50"), -0.5)          # same decimal value, ok
+        self.assertEqual(lt.parse_bias("-5e-1"), -0.5)          # same decimal value, ok
+        # float("-0.5000000000000001") == -0.5, but decimal value differs: must fail
+        with self.assertRaises(lt.TextureError):
+            lt.parse_bias("-0.5000000000000001")
+        with self.assertRaises(lt.TextureError):
+            lt.parse_bias("-0.4999999999999999")
+        with self.assertRaises(lt.TextureError):
+            lt.parse_bias("−0.5")                                # Unicode minus
+        with self.assertRaises(lt.TextureError):
+            lt.parse_bias("-0,5")
+
+    def test_bias_subtle_text_fails_in_log(self):
+        text = make_log_text("native").replace("bias=-0.5", "bias=-0.5000000000000001")
+        with self.assertRaises(lt.TextureError):
+            lt.validate_log(self.write_log(text), self.shader_count, self.names)
+
+    def test_leading_zero_in_log_fails(self):
+        text = make_log_text("native").replace("shaders=5", "shaders=05")
+        with self.assertRaises(lt.TextureError):
+            lt.validate_log(self.write_log(text), self.shader_count, self.names)
+
+    def test_pair_same_size_format_swap_fails(self):
+        # BC1 and BC1_SRGB are both 8 bytes per 4x4 block: activeBytes identical,
+        # so only the explicit format comparison in the pair check can catch the swap.
+        n = lt.validate_log(self.write_log(make_log_text("native")), self.shader_count, self.names, "native")
+        r_text = make_log_text("r4").replace(" BC1 ", " BC1_SRGB ")
+        r = lt.validate_log(self.write_log(r_text, "r4.log"), self.shader_count, self.names, "r4")
+        with self.assertRaises(lt.TextureError):
+            lt.compare_pair(n, r)
+
 
 if __name__ == "__main__":
     unittest.main()

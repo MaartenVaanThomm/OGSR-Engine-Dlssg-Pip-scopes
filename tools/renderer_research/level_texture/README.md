@@ -30,6 +30,16 @@ mip rows (block formats per 4x4 block, pixel formats per pixel) with an overflow
 r4 mode it must be `-`; ready/unload sums; no `LEVELTEX error` markers; no mixing of
 error and ready. Engine log timestamp/thread prefixes are tolerated.
 
+Parsing is strict and fails closed: chunk 2 must declare at least one shader, shader 0
+must be empty, every shader entry needs a nonempty family before the first slash, and the
+table must yield at least one unique texture. Log integers are ASCII digits only (no
+Unicode digits, no leading zeros); ordinary fields are bounded to uint32 while byte
+totals stay 64-bit and must remain below 2^63, with excessive digit strings rejected
+cleanly. The pinned `bias` is compared by exact decimal value (`Decimal`), so text like
+`-0.5000000000000001` that a float would round to `-0.5` still fails. In pair mode a
+same-byte-size format swap between the two logs (e.g. `BC1` vs `BC1_SRGB`) is rejected
+by the explicit per-image format comparison.
+
 Usage:
 
 ```text
