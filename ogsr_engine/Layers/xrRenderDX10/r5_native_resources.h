@@ -63,30 +63,13 @@ public:
     Resources(const Resources&) = delete;
     Resources& operator=(const Resources&) = delete;
 
-    Resources(Resources&& other) noexcept
-        : device_(std::move(other.device_))
-        , entries_(std::move(other.entries_))
-        , initialized_(other.initialized_)
-    {
-        other.initialized_ = false;
-    }
-
-    Resources& operator=(Resources&& other) noexcept
-    {
-        if (this != &other)
-        {
-            reset();
-            device_ = std::move(other.device_);
-            entries_ = std::move(other.entries_);
-            initialized_ = other.initialized_;
-            other.initialized_ = false;
-        }
-        return *this;
-    }
+    Resources(Resources&&) = delete;
+    Resources& operator=(Resources&&) = delete;
 
     // Preallocates a fixed registry of `capacity` slots. Rejects re-init
-    // while live; reset() first. Generations survive reset/clear so an
-    // old handle can never become valid again.
+    // while live; reset() first. Generations survive reset/clear and
+    // capacity changes so an old handle can never become valid again:
+    // backing storage never shrinks, only the active prefix is used.
     HRESULT init(ID3D12Device* device, UINT capacity)
     {
         if (initialized_)
@@ -95,15 +78,16 @@ public:
             return E_INVALIDARG;
         try
         {
-            if (entries_.size() != capacity)
+            if (entries_.size() < capacity)
                 entries_.resize(capacity);
         }
         catch (...)
         {
             return E_OUTOFMEMORY;
         }
-        for (Entry& e : entries_)
+        for (UINT i = 0; i < capacity; ++i)
         {
+            Entry& e = entries_[i];
             e.resource.Reset();
             e.state = D3D12_RESOURCE_STATE_COMMON;
             e.fence = 0;
@@ -111,6 +95,7 @@ public:
             e.retiring = false;
             e.isTexture = false;
         }
+        capacity_ = capacity;
         device_ = device;
         initialized_ = true;
         return S_OK;
@@ -128,8 +113,12 @@ public:
             return E_INVALIDARG;
         if (bytes == 0 || !IsBufferState(finalState))
             return E_INVALIDARG;
+        if (bytes > 2048ULL * 1024ULL * 1024ULL)
+            return E_INVALIDARG;
         const UINT free = FindFree();
         if (free == UINT32_MAX)
+            return E_OUTOFMEMORY;
+        if (entries_[free].generation == UINT_MAX)
             return E_OUTOFMEMORY;
 
         Microsoft::WRL::ComPtr<ID3D12Resource> resource;
@@ -166,11 +155,15 @@ public:
             return E_INVALIDARG;
         if (width == 0 || height == 0 || !IsTextureState(finalState))
             return E_INVALIDARG;
+        if (width > D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION || height > D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION)
+            return E_INVALIDARG;
         const UINT64 rowBytes = static_cast<UINT64>(width) * 4;
         if (static_cast<UINT64>(srcPitch) < rowBytes)
             return E_INVALIDARG;
         const UINT free = FindFree();
         if (free == UINT32_MAX)
+            return E_OUTOFMEMORY;
+        if (entries_[free].generation == UINT_MAX)
             return E_OUTOFMEMORY;
 
         D3D12_RESOURCE_DESC desc{};
@@ -188,9 +181,25 @@ public:
         UINT64 rowPitch = 0;
         UINT64 totalBytes = 0;
         device_->GetCopyableFootprints(&desc, 0, 1, 0, &layout, &numRows, &rowPitch, &totalBytes);
-        if (numRows == 0 || numRows > height || totalBytes == 0)
+        if (numRows != height || totalBytes == 0)
             return E_UNEXPECTED;
-        if (rowPitch < rowBytes)
+        // Out-param rowPitch is the UNPADDED row size: it must equal width*4
+        // exactly. The footprint's RowPitch is the PADDED destination pitch:
+        // it must cover the row and stay 256 aligned.
+        if (rowPitch != rowBytes)
+            return E_UNEXPECTED;
+        if (layout.Footprint.Width != width || layout.Footprint.Height != height)
+            return E_UNEXPECTED;
+        if (layout.Footprint.Format != DXGI_FORMAT_R8G8B8A8_UNORM)
+            return E_UNEXPECTED;
+        const UINT64 paddedPitch = layout.Footprint.RowPitch;
+        if (paddedPitch < rowBytes)
+            return E_UNEXPECTED;
+        if ((paddedPitch % D3D12_TEXTURE_DATA_PITCH_ALIGNMENT) != 0)
+            return E_UNEXPECTED;
+        if (layout.Offset != 0)
+            return E_UNEXPECTED;
+        if (totalBytes < paddedPitch * static_cast<UINT64>(numRows - 1) + rowBytes)
             return E_UNEXPECTED;
 
         Microsoft::WRL::ComPtr<ID3D12Resource> resource;
@@ -294,8 +303,9 @@ public:
             return E_UNEXPECTED;
         if (completed == UINT64_MAX)
             return DXGI_ERROR_DEVICE_REMOVED;
-        for (Entry& e : entries_)
+        for (UINT i = 0; i < capacity_; ++i)
         {
+            Entry& e = entries_[i];
             if (!e.retiring || e.fence == 0 || e.fence > completed)
                 continue;
             e.resource.Reset();
@@ -312,8 +322,9 @@ public:
     {
         if (!initialized_)
             return E_UNEXPECTED;
-        for (Entry& e : entries_)
+        for (UINT i = 0; i < capacity_; ++i)
         {
+            Entry& e = entries_[i];
             e.resource.Reset();
             e.live = false;
             e.retiring = false;
@@ -330,8 +341,9 @@ public:
     {
         if (!initialized_)
             return;
-        for (Entry& e : entries_)
+        for (UINT i = 0; i < capacity_; ++i)
         {
+            Entry& e = entries_[i];
             if (e.live || e.retiring)
             {
                 if (!e.isTexture)
@@ -341,7 +353,8 @@ public:
     }
 
     // Full teardown for device destruction. Safe on an empty registry.
-    // Keeps slot generations so a later init() cannot resurrect handles.
+    // Keeps slot generations and backing storage so a later init() at
+    // any capacity cannot resurrect handles.
     void reset()
     {
         for (Entry& e : entries_)
@@ -354,6 +367,7 @@ public:
             e.isTexture = false;
         }
         device_.Reset();
+        capacity_ = 0;
         initialized_ = false;
     }
 
@@ -381,7 +395,12 @@ private:
             static_cast<UINT>(D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE) |
             static_cast<UINT>(D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
         const UINT bits = static_cast<UINT>(s);
-        return bits != 0 && (bits & ~kAllowed) == 0;
+        if (bits == 0 || (bits & ~kAllowed) != 0)
+            return false;
+        if ((bits & static_cast<UINT>(D3D12_RESOURCE_STATE_COPY_DEST)) != 0 &&
+            bits != static_cast<UINT>(D3D12_RESOURCE_STATE_COPY_DEST))
+            return false;
+        return true;
     }
 
     static bool IsTextureState(D3D12_RESOURCE_STATES s)
@@ -393,7 +412,12 @@ private:
             static_cast<UINT>(D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE) |
             static_cast<UINT>(D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
         const UINT bits = static_cast<UINT>(s);
-        return bits != 0 && (bits & ~kAllowed) == 0;
+        if (bits == 0 || (bits & ~kAllowed) != 0)
+            return false;
+        if ((bits & static_cast<UINT>(D3D12_RESOURCE_STATE_COPY_DEST)) != 0 &&
+            bits != static_cast<UINT>(D3D12_RESOURCE_STATE_COPY_DEST))
+            return false;
+        return true;
     }
 
     static void TransitionBarrier(
@@ -435,10 +459,10 @@ private:
 
     UINT FindFree() const
     {
-        for (UINT i = 0; i < static_cast<UINT>(entries_.size()); ++i)
+        for (UINT i = 0; i < capacity_; ++i)
         {
             const Entry& e = entries_[i];
-            if (!e.live && !e.retiring)
+            if (!e.live && !e.retiring && e.generation != UINT_MAX)
                 return i;
         }
         return UINT32_MAX;
@@ -446,7 +470,7 @@ private:
 
     Entry* FindLive(Handle h)
     {
-        if (h.generation == 0 || h.index >= entries_.size())
+        if (h.generation == 0 || h.index >= capacity_ || h.index >= entries_.size())
             return nullptr;
         Entry& e = entries_[h.index];
         if (!e.live || e.generation != h.generation)
@@ -456,7 +480,7 @@ private:
 
     const Entry* FindLive(Handle h) const
     {
-        if (h.generation == 0 || h.index >= entries_.size())
+        if (h.generation == 0 || h.index >= capacity_ || h.index >= entries_.size())
             return nullptr;
         const Entry& e = entries_[h.index];
         if (!e.live || e.generation != h.generation)
@@ -467,9 +491,9 @@ private:
     void Publish(UINT index, Microsoft::WRL::ComPtr<ID3D12Resource>& resource, D3D12_RESOURCE_STATES tracked, bool isTexture, Handle& out)
     {
         Entry& e = entries_[index];
-        UINT next = e.generation + 1;
-        if (next == 0)
-            next = 1;
+        // FindFree() never hands out an exhausted (UINT_MAX) slot, so the
+        // increment below cannot wrap to zero; generations never recycle.
+        const UINT next = e.generation + 1;
         e.generation = next;
         e.resource = resource;
         e.state = tracked;
@@ -483,6 +507,7 @@ private:
 
     Microsoft::WRL::ComPtr<ID3D12Device> device_;
     std::vector<Entry> entries_;
+    UINT capacity_ = 0;
     bool initialized_ = false;
 };
 
