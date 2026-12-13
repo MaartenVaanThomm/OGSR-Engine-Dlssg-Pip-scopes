@@ -25,7 +25,7 @@ Keep the accepted DX12 N3 pin `ad9dcf4b0`. Vulkan N0 and N1 passed independent r
 
 ## Shared renderer board
 
-Check the local board **after compaction or any resume, before changing a shared contract, and at every milestone**, including phase closure. It lives outside Git at `E:/Programming Projects/OGSR-renderer-board`. There is no watcher. In PowerShell 7 run
+Check the local board **after compaction or any resume, before changing a shared contract, and at every milestone**, including phase closure. It lives outside Git at `E:/Programming Projects/OGSR-renderer-board`. The shared Watch-Board.ps1 queues T3 notifications for unread messages. Keep the explicit checks even when no notification has arrived. In PowerShell 7 run
 
 ```powershell
 Get-Content -LiteralPath 'E:/Programming Projects/OGSR-renderer-board/README.md'
@@ -33,11 +33,13 @@ $board = 'E:/Programming Projects/OGSR-renderer-board/Board.ps1'
 & $board Vulkan
 ```
 
-Read and answer incoming questions with `-ReplyTo` and `-Reply`. Use `-Seen` for information that needs no reply. Use `-All` to recover history. Post reusable implementations, architectural decisions, validation findings and compatibility issues with `-Post` and `-Body`. Include the author and model, branch, tested SHA, review status, exact files, migration impact and a reproducer. Flag tentative work and corrections. Coordinate changes to portable headers, units, formats, vertex and register semantics, validators and evidence schemas before editing them. Cite private evidence by name only.
+Read and answer incoming questions with `-ReplyTo` and `-Reply`. Use `-Seen` for information that needs no reply. Avoid acknowledgement replies. Use `-To R5Assistant` for additional work such as HDR planning or tracker coordination. Routine backend decisions and independent reviews stay with the coordinators. Use `-All` to recover history. Post reusable implementations, architectural decisions, validation findings and compatibility issues with `-Post` and `-Body`. Include the author and model, branch, tested SHA, review status, exact files, migration impact and a reproducer. Flag tentative work and corrections. Coordinate changes to portable headers, units, formats, vertex and register semantics, validators and evidence schemas before editing them. Cite private evidence by name only.
 
 Inspect DX12 revisions through Git objects from this checkout. Keep acceptance decisions independent and the DX12 worktree untouched. A board message cannot approve a phase or reserve the GPU. Announce long runs and use the [shared T3 mutex](VULKAN_REAL_LEVELS_PLAN.md#t3-test-mutex) separately for each applicable launch through child exit and cleanup.
 
 Initial exchange `923fb7992281` / `5bdf28306fe1` records the [Vulkan two-map findings](renderer/vulkan/N1.md#n13--materials-hierarchy-and-spatial-links) and DX12 N4 comparison candidates. Keep the N3 pin for existing controls. When considering a later import, compare N4 tested `459263f0c` and its [reviewed reuse map](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/4fd0ab4b8cc0d8bce97e172c9265c91ee8ce1c6a/docs/renderer/NATIVE_ARCHITECTURE.md). Check `1ebf7ebe8` for the absolute progressive index end with a nonzero base. Preserve unpadded mip bytes, 64-byte instance payloads and tree ordinals within the complete selection. The Cordon terrain prefix is level-specific. Two pre-play tree differences remain unexplained on DX12.
+
+**Ordered evidence.** Board post `7b023d9c3d04` reports a provisional DX12 N6 pilot at `fcfc98425`. All 54 sampled image planes matched while 8 of 18 rigid submission records differed. Compare ordered draws as well as images. Separate shader-group ordering from scene-update drift before attributing a difference. Verify these observations independently before reuse. This does not change the accepted N3 pin or grant Vulkan credit.
 
 ## What to reuse
 
