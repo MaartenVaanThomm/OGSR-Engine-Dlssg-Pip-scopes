@@ -337,25 +337,36 @@ void CHW::DestroyDevice()
     {
         R_CHK(r5::drain());
         UINT errors = 0, warnings = 0;
+        UINT64 discarded = 0;
         // Native keeps per-message diagnostics visible under a separate
         // R5NINFO prefix (never R5INFO, which is forbidden in native logs).
-        // The counts below still feed the R5NATIVE debug marker, so errors
-        // and presents/retired mismatches visibly fail validation.
-        const auto diagnostics = r5::debugStatus(errors, warnings, [](UINT severity, UINT id, const char* text) {
+        // A diagnostics failure is logged explicitly and teardown continues
+        // (no R_CHK/FATAL here, so OS restoration still runs); the missing
+        // end marker fails validation instead.
+        const auto diagnostics = r5::debugStatus(errors, warnings, discarded, [](UINT severity, UINT id, const char* text) {
             Msg("R5NINFO severity=%u id=%u %.950s", severity, id, text);
-        });
-        R_CHK(diagnostics);
-        Msg("R5NATIVE debug=%d errors=%u warnings=%u", int(diagnostics == S_OK), errors, warnings);
-        Msg("R5NATIVE end presents=%llu retired=%llu", nativePresents,
-            static_cast<unsigned long long>(r5::nativeRetired()));
+        }, true);
+        if (FAILED(diagnostics))
+        {
+            Msg("R5NATIVE error=diagnostics hr=0x%08x errors=%u warnings=%u discarded=%llu",
+                static_cast<unsigned>(diagnostics), errors, warnings,
+                static_cast<unsigned long long>(discarded));
+        }
+        else
+        {
+            Msg("R5NATIVE debug=%d errors=%u warnings=%u", int(diagnostics == S_OK), errors, warnings);
+            Msg("R5NATIVE end presents=%llu retired=%llu", nativePresents,
+                static_cast<unsigned long long>(r5::nativeRetired()));
+        }
     }
     else if (usingR5())
     {
         R_CHK(r5::drain());
         UINT errors = 0, warnings = 0;
-        const auto diagnostics = r5::debugStatus(errors, warnings, [](UINT severity, UINT id, const char* text) {
+        UINT64 discarded = 0;
+        const auto diagnostics = r5::debugStatus(errors, warnings, discarded, [](UINT severity, UINT id, const char* text) {
             Msg("R5INFO severity=%u id=%u %.950s", severity, id, text);
-        });
+        }, false);
         R_CHK(diagnostics);
         Msg("R5DEBUG enabled=%d errors=%u warnings=%u", int(diagnostics == S_OK), errors, warnings);
         Msg("R5END retired=%llu", nativePresents);

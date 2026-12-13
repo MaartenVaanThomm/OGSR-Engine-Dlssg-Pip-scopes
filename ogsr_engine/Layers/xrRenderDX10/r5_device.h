@@ -76,7 +76,17 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval, unsigned pres
 // surface() (resize path). Returns S_FALSE when create() was never called
 // (nothing to do); otherwise S_OK or the failing HRESULT.
 HRESULT drain();
-HRESULT debugStatus(UINT& errors, UINT& warnings, void (*report)(UINT, UINT, const char*));
+// Teardown-only D3D12 info-queue dump (call after the drain fence). Fills
+// exact stored error/warning counts (never a false zero) and the actual
+// message-loss count, with one `report` callback per stored message at
+// severity WARNING or worse (no aggregation, no suppressions). Always
+// returns E_FAIL on message loss. On error-severity messages it returns
+// E_FAIL only when `failOnErrors` is set (native): the compat path keeps
+// its historical behavior of reporting the counts with S_OK. Returns
+// S_FALSE when the debug layer is off. Never fatal itself: the caller logs
+// the HRESULT and finishes teardown.
+HRESULT debugStatus(UINT& errors, UINT& warnings, UINT64& discarded,
+    void (*report)(UINT, UINT, const char*), bool failOnErrors);
 
 // Full shutdown: retires every per-index fence, drops the surface if one
 // is still held (call drain() first when composition state must reset —

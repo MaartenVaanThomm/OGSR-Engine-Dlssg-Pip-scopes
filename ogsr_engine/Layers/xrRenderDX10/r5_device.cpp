@@ -60,6 +60,7 @@ State g;
 // Defined below; createCore runs before them.
 HRESULT EnableDebugLayer();
 HRESULT ArmInfoQueue(ID3D12Device* device);
+HRESULT ArmHybridInfoQueue(ID3D12Device* device);
 
 // Native-owned core: the D3D12 device, the single DIRECT queue, the fence
 // and its event. Built before any legacy service attaches (hybrid) or any
@@ -225,6 +226,22 @@ HRESULT ArmInfoQueue(ID3D12Device* device)
     return queue->SetBreakOnSeverity(D3D12_MESSAGE_SEVERITY_ERROR, TRUE);
 }
 
+// Hybrid-only info-queue capacity: a bounded (256K) message history on the
+// shared D3D12 device, set before any legacy service attaches so 11On12
+// traffic is captured too. No filters or suppressions: every stored message
+// stays retrievable and any loss is reported by debugStatus.
+constexpr UINT64 kHybridInfoQueueLimit = 262144;
+HRESULT ArmHybridInfoQueue(ID3D12Device* device)
+{
+    if (!device)
+        return E_POINTER;
+    ComPtr<ID3D12InfoQueue> queue;
+    HRESULT hr = device->QueryInterface(IID_PPV_ARGS(&queue));
+    if (FAILED(hr))
+        return hr;
+    return queue->SetMessageCountLimit(kHybridInfoQueueLimit);
+}
+
 // Fills a PRESENT<->RENDER_TARGET transition barrier for `resource`.
 D3D12_RESOURCE_BARRIER Transition(ID3D12Resource* resource,
     D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after)
@@ -319,6 +336,19 @@ HRESULT createNativeHybrid(IDXGIAdapter* adapter, unsigned flags, ID3D11Device**
     HRESULT hr = createCore(adapter, wantDebug, core);
     if (FAILED(hr))
         return hr;
+
+    // Bounded hybrid-only history before legacy attaches, debug builds
+    // only (the queue may not exist without the debug layer; the compat
+    // path always keeps the default limit). Failure rolls back as usual.
+    if (wantDebug)
+    {
+        hr = ArmHybridInfoQueue(core.device12.Get());
+        if (FAILED(hr))
+        {
+            closeCoreEvent(core);
+            return hr;
+        }
+    }
 
     // Ring before Detach: a ring failure rolls back with caller outputs
     // still null (never half-initialized) and nothing committed to g.
@@ -632,16 +662,26 @@ HRESULT drain()
 }
 
 // Query only after the drain fence to keep diagnostic work out of timing.
-HRESULT debugStatus(UINT& errors, UINT& warnings, void (*report)(UINT, UINT, const char*))
+// Counts every stored message exactly (never a false zero) and reports the
+// actual discard count through `discarded`. One callback per stored message
+// at severity WARNING or worse; no INFO/MESSAGE, no aggregation and no
+// suppressions even when messages repeat. Always fails on message loss;
+// error-severity messages fail only when `failOnErrors` is set (native).
+// Warnings alone pass. The native caller logs the counts and keeps tearing
+// down (no fatal here): the missing end marker fails validation instead of
+// aborting OS restoration.
+HRESULT debugStatus(UINT& errors, UINT& warnings, UINT64& discarded,
+    void (*report)(UINT, UINT, const char*), bool failOnErrors)
 try
 {
     errors = warnings = 0;
+    discarded = 0;
     if (!g.debug) return S_FALSE;
     ComPtr<ID3D12InfoQueue> info;
     HRESULT hr = g.device12.As(&info);
     if (FAILED(hr)) return hr;
-    if (info->GetNumMessagesDiscardedByMessageCountLimit()) return E_FAIL;
-    const auto n = info->GetNumStoredMessagesAllowedByRetrievalFilter();
+    discarded = info->GetNumMessagesDiscardedByMessageCountLimit();
+    const UINT64 n = info->GetNumStoredMessagesAllowedByRetrievalFilter();
     for (UINT64 i = 0; i < n; ++i)
     {
         SIZE_T bytes = 0;
@@ -656,6 +696,8 @@ try
         errors += msg->Severity <= D3D12_MESSAGE_SEVERITY_ERROR;
         warnings += msg->Severity == D3D12_MESSAGE_SEVERITY_WARNING;
     }
+    if (discarded || (failOnErrors && errors))
+        return E_FAIL;
     return S_OK;
 }
 catch (...) { return E_OUTOFMEMORY; }
