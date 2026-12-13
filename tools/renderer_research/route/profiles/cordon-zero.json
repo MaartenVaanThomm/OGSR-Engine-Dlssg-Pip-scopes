@@ -1,0 +1,20 @@
+{
+  "row_count": 0,
+  "marker_frame": 0,
+  "window_frame": 0,
+  "sector_lag_frames": 0,
+  "cam_pos_m": 0,
+  "actor_pos_m": 0,
+  "actor_dir": 0,
+  "view_abs": 0,
+  "proj_abs": 0,
+  "cam_jump_m": 0,
+  "drift_slope_m_per_frame": 0,
+  "script_t_ms": 0,
+  "dev_time_global_s": 0,
+  "dev_time_step_s": 0,
+  "game_time_s": 0,
+  "ray_m": 0,
+  "pip_fov": 0,
+  "zoom_factor": 0
+}
