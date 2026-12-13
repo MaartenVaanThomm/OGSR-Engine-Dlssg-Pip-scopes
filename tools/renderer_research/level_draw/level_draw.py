@@ -30,6 +30,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import struct
 import sys
 from dataclasses import dataclass, field
@@ -132,6 +133,7 @@ class ParsedRun:
     r4draw_scopes: dict[tuple[str, str], int] = field(default_factory=dict)
     levelinv_frame: int | None = None
     levelinv_counts: dict[str, int] = field(default_factory=dict)
+    r4snap_vp_bits: dict[str, dict[str, tuple[str, ...]]] = field(default_factory=dict)
     receipts: dict[str, list[tuple[int, ...]]] = field(default_factory=dict)
     receipt_meta: dict[str, dict[str, Any]] = field(default_factory=dict)
     raw_bytes: dict[str, dict[str, bytes]] = field(default_factory=dict)
@@ -197,8 +199,24 @@ def parse_filter_line(payload: str) -> tuple[str, dict[str, int]] | None:
     return view, parsed
 
 
+def lstat_regular_file(path: Path) -> tuple[os.stat_result | None, str | None]:
+    try:
+        st = os.lstat(path)
+    except OSError as e:
+        return None, str(e)
+    if stat.S_ISLNK(st.st_mode):
+        return None, "symlink"
+    if not stat.S_ISREG(st.st_mode):
+        return None, "not_regular_file"
+    return st, None
+
+
 def parse_and_validate_log(log_path: Path, expected_play: int, run: ParsedRun) -> None:
-    if not log_path.is_file():
+    _, stat_err = lstat_regular_file(log_path)
+    if stat_err == "symlink":
+        run.errors.append(f"symlink_log:{log_path}")
+        return
+    if stat_err is not None:
         run.errors.append(f"missing_log:{log_path}")
         return
 
@@ -245,6 +263,9 @@ def parse_and_validate_log(log_path: Path, expected_play: int, run: ParsedRun) -
                     continue
                 if current_view.filter_stats is not None:
                     run.errors.append(f"duplicate_leveldraw_filter_line_{lineno}:{fview}")
+                    continue
+                if current_view.vp_bits:
+                    run.errors.append(f"leveldraw_filter_after_vp_line_{lineno}:{fview}")
                     continue
                 current_view.filter_stats = fstats
                 continue
@@ -535,7 +556,9 @@ def parse_and_validate_log(log_path: Path, expected_play: int, run: ParsedRun) -
             run.errors.append(f"missing_leveldraw_vp:{vname}")
         elif not np.all(np.isfinite(ldv.vp_f32)):
             run.errors.append(f"nonfinite_leveldraw_vp:{vname}")
-        if ldv.filter_stats is not None:
+        if ldv.filter_stats is None:
+            run.errors.append(f"missing_leveldraw_filter:{vname}")
+        else:
             fs = ldv.filter_stats
             if fs["total"] != ldv.source_static_count:
                 run.errors.append(f"filter_total_mismatch_{vname}:{fs['total']}!={ldv.source_static_count}")
@@ -553,6 +576,20 @@ def parse_and_validate_log(log_path: Path, expected_play: int, run: ParsedRun) -
             )
             if part_sum != fs["total"]:
                 run.errors.append(f"filter_sum_mismatch_{vname}:{part_sum}!={fs['total']}")
+
+        vis_to_mat: dict[int, int] = {}
+        for d in ldv.draws:
+            if d.material > 0xFFFFFF:
+                run.errors.append(f"material_exceeds_24bits_{vname}_ord_{d.ordinal}:{d.material}")
+            if d.visual + 1 > 0xFFFFFFFF:
+                run.errors.append(f"visual_id_overflow_{vname}_ord_{d.ordinal}:{d.visual}")
+            if d.visual in vis_to_mat:
+                if vis_to_mat[d.visual] != d.material:
+                    run.errors.append(
+                        f"conflicting_visual_material_{vname}:{d.visual}({vis_to_mat[d.visual]}!={d.material})"
+                    )
+            else:
+                vis_to_mat[d.visual] = d.material
 
     if "pip" in run.leveldraw_views and "main" in run.leveldraw_views:
         f_pip = run.leveldraw_views["pip"].dev_frame
@@ -581,8 +618,11 @@ def parse_and_validate_log(log_path: Path, expected_play: int, run: ParsedRun) -
             if w_mat is None or not np.all(np.isfinite(w_mat)) or not np.array_equal(w_mat, np.eye(4, dtype=np.float32)):
                 run.errors.append(f"r4snap_{vname}_W_not_identity")
         if len(r4snap_mats[vname]["V"]) == 1 and len(r4snap_mats[vname]["P"]) == 1:
-            v_mat = hex_words_to_f32_matrix(list(next(iter(r4snap_mats[vname]["V"]))))
-            p_mat = hex_words_to_f32_matrix(list(next(iter(r4snap_mats[vname]["P"]))))
+            v_words = next(iter(r4snap_mats[vname]["V"]))
+            p_words = next(iter(r4snap_mats[vname]["P"]))
+            run.r4snap_vp_bits[vname] = {"V": v_words, "P": p_words}
+            v_mat = hex_words_to_f32_matrix(list(v_words))
+            p_mat = hex_words_to_f32_matrix(list(p_words))
             if v_mat is None or p_mat is None or not np.all(np.isfinite(v_mat)) or not np.all(np.isfinite(p_mat)):
                 run.errors.append(f"r4snap_{vname}_VP_nonfinite")
             else:
@@ -624,15 +664,53 @@ def parse_and_validate_log(log_path: Path, expected_play: int, run: ParsedRun) -
                 f"leveldraw_source_static_count_mismatch_{vname}:{ldv.source_static_count}!={len(rows)}"
             )
 
+        inv_filter_counts = {
+            "total": len(rows),
+            "selected": 0,
+            "reason": 0,
+            "not_level": 0,
+            "type": 0,
+            "set": 0,
+            "lod": 0,
+            "pass": 0,
+            "shader": 0,
+        }
         selected_inv: list[InvDrawRow] = []
         for r in rows:
+            if r.reason != "ok":
+                inv_filter_counts["reason"] += 1
+                continue
+            if r.visual is None:
+                inv_filter_counts["not_level"] += 1
+                continue
+            if r.vis_type != 0:
+                inv_filter_counts["type"] += 1
+                continue
+            if r.geom_set != "n":
+                inv_filter_counts["set"] += 1
+                continue
+            if r.lod != "-":
+                inv_filter_counts["lod"] += 1
+                continue
+            if r.pass_idx != 0:
+                inv_filter_counts["pass"] += 1
+                continue
+            if r.shader_id is None:
+                inv_filter_counts["shader"] += 1
+                run.errors.append(f"levelinv_ok_dash_field_{vname}_{r.ordinal}")
+                continue
+            sname = inv_shaders.get(r.shader_id)
+            if sname is None:
+                inv_filter_counts["shader"] += 1
+                run.errors.append(f"levelinv_missing_shader_{vname}_{r.ordinal}:{r.shader_id}")
+                continue
+            if not sname.startswith("default/"):
+                inv_filter_counts["shader"] += 1
+                continue
+
+            inv_filter_counts["selected"] += 1
             if (
-                r.reason == "ok"
-                and r.pass_idx == 0
-                and r.vis_type == 0
-                and r.geom_set == "n"
-                and r.lod == "-"
-                and r.win_off == "-"
+                r.win_off == "-"
                 and r.win_tris == "-"
                 and r.win_verts == "-"
                 and r.lod_count == "-"
@@ -643,17 +721,19 @@ def parse_and_validate_log(log_path: Path, expected_play: int, run: ParsedRun) -
                     continue
                 if any(
                     x is None
-                    for x in (r.visual, r.shader_id, r.vb, r.ib, r.base_vertex, r.first_index, r.index_count)
+                    for x in (r.vb, r.ib, r.base_vertex, r.first_index, r.index_count)
                 ):
                     run.errors.append(f"levelinv_ok_dash_field_{vname}_{r.ordinal}")
                     continue
-                assert r.shader_id is not None
-                sname = inv_shaders.get(r.shader_id)
-                if sname is None:
-                    run.errors.append(f"levelinv_missing_shader_{vname}_{r.ordinal}:{r.shader_id}")
-                    continue
-                if sname.startswith("default/"):
-                    selected_inv.append(r)
+                selected_inv.append(r)
+
+        if ldv.filter_stats is not None:
+            for k, expected_val in inv_filter_counts.items():
+                actual_val = ldv.filter_stats.get(k)
+                if actual_val != expected_val:
+                    run.errors.append(
+                        f"filter_vs_levelinv_mismatch_{vname}_{k}:{actual_val}!={expected_val}"
+                    )
 
         if len(selected_inv) != len(ldv.draws):
             run.errors.append(
@@ -698,13 +778,20 @@ def parse_and_validate_log(log_path: Path, expected_play: int, run: ParsedRun) -
 
 
 def parse_receipt(path: Path, view: str, run: ParsedRun) -> list[tuple[int, ...]] | None:
+    st, stat_err = lstat_regular_file(path)
+    if stat_err == "symlink":
+        run.errors.append(f"symlink_receipt_{view}")
+        return None
+    if stat_err is not None or st is None:
+        run.errors.append(f"receipt_read_error_{view}:{stat_err}")
+        return None
+    if st.st_size == 0:
+        run.errors.append(f"empty_receipt:{view}")
+        return None
     try:
         raw = path.read_bytes()
     except OSError as e:
         run.errors.append(f"receipt_read_error_{view}:{e}")
-        return None
-    if not raw:
-        run.errors.append(f"empty_receipt:{view}")
         return None
     if b"\r" in raw:
         run.errors.append(f"crlf_in_receipt:{view}")
@@ -745,7 +832,12 @@ def parse_receipt(path: Path, view: str, run: ParsedRun) -> list[tuple[int, ...]
 
 
 def validate_dump(dump_path: Path, run: ParsedRun) -> None:
-    if not dump_path.exists() or dump_path.is_symlink() or not dump_path.is_dir():
+    try:
+        dst = os.lstat(dump_path)
+    except OSError:
+        run.errors.append(f"invalid_dump_dir:{dump_path}")
+        return
+    if stat.S_ISLNK(dst.st_mode) or not stat.S_ISDIR(dst.st_mode):
         run.errors.append(f"invalid_dump_dir:{dump_path}")
         return
 
@@ -787,13 +879,6 @@ def validate_dump(dump_path: Path, run: ParsedRun) -> None:
 
         ldv = run.leveldraw_views.get(vname)
         view_raw: dict[str, bytes] = {}
-        for kind in ("id", "color", "depth"):
-            fname = f"{vname}.{kind}.raw"
-            if fname in found_names:
-                try:
-                    view_raw[kind] = (dump_path / fname).read_bytes()
-                except OSError as e:
-                    run.errors.append(f"raw_read_error_{fname}:{e}")
         run.raw_bytes[vname] = view_raw
 
         if ldv is None or ldv.width == 0 or ldv.height == 0 or ldv.width > MAX_RENDER_DIM or ldv.height > MAX_RENDER_DIM:
@@ -802,14 +887,33 @@ def validate_dump(dump_path: Path, run: ParsedRun) -> None:
         expected_bytes = ldv.width * ldv.height * 4
         meta: dict[str, Any] = {}
         for kind in ("id", "color", "depth"):
-            raw = view_raw.get(kind)
-            if raw is None:
+            fname = f"{vname}.{kind}.raw"
+            if fname not in found_names:
+                continue
+            raw_path = dump_path / fname
+            st, stat_err = lstat_regular_file(raw_path)
+            if stat_err == "symlink":
+                run.errors.append(f"symlink_in_dump:{fname}")
+                continue
+            if stat_err is not None or st is None:
+                run.errors.append(f"raw_stat_error_{fname}:{stat_err}")
+                continue
+            if st.st_size != expected_bytes:
+                run.errors.append(f"raw_size_mismatch_{vname}_{kind}:{st.st_size}!={expected_bytes}")
+                continue
+            try:
+                raw = raw_path.read_bytes()
+            except OSError as e:
+                run.errors.append(f"raw_read_error_{fname}:{e}")
                 continue
             if len(raw) != expected_bytes:
                 run.errors.append(f"raw_size_mismatch_{vname}_{kind}:{len(raw)}!={expected_bytes}")
                 continue
+            view_raw[kind] = raw
             meta[kind] = {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
 
+        id_arr: np.ndarray | None = None
+        fg: np.ndarray | None = None
         if "id" in meta:
             id_arr = np.frombuffer(view_raw["id"], dtype="<u4").reshape((ldv.height, ldv.width))
             fg = id_arr != 0
@@ -817,12 +921,56 @@ def validate_dump(dump_path: Path, run: ParsedRun) -> None:
             meta["id"]["foreground_pixels"] = fg_count
             if fg_count == 0:
                 run.errors.append(f"empty_foreground:{vname}")
-            else:
-                selected_visuals = {d.visual for d in ldv.draws}
-                unique_fg = np.unique(id_arr[fg])
-                unbound = [int(u - 1) for u in unique_fg if int(u - 1) not in selected_visuals]
-                if unbound:
-                    run.errors.append(f"unbound_id_{vname}:count={len(unbound)}_sample={unbound[0]}")
+
+            # Build bounded lookup table sorted by expected ID (visual + 1).
+            vis_mat_state: dict[int, int | None] = {}
+            for d in ldv.draws:
+                if d.visual > 0xFFFFFFFE:
+                    continue
+                if d.visual not in vis_mat_state:
+                    vis_mat_state[d.visual] = d.material if d.material <= 0xFFFFFF else None
+                elif vis_mat_state[d.visual] != d.material:
+                    vis_mat_state[d.visual] = None
+
+            sorted_visuals = sorted(vis_mat_state.keys())
+            expected_ids = np.array([v + 1 for v in sorted_visuals], dtype="<u4")
+            expected_colors = np.array(
+                [(vis_mat_state[v] | 0xFF000000) if vis_mat_state[v] is not None else 0 for v in sorted_visuals],
+                dtype="<u4",
+            )
+            has_expected_color = np.array([vis_mat_state[v] is not None for v in sorted_visuals], dtype=bool)
+
+            if fg_count > 0:
+                fg_ids = id_arr[fg]
+                if expected_ids.size == 0:
+                    sample_vis = int(fg_ids[0]) - 1
+                    run.errors.append(f"unbound_id_{vname}:count={fg_count}_sample={sample_vis}")
+                else:
+                    pos = np.searchsorted(expected_ids, fg_ids)
+                    in_bounds = pos < expected_ids.size
+                    matched = np.zeros(fg_ids.shape, dtype=bool)
+                    matched[in_bounds] = expected_ids[pos[in_bounds]] == fg_ids[in_bounds]
+                    if not np.all(matched):
+                        unbound_vals = fg_ids[~matched]
+                        sample_vis = int(unbound_vals[0]) - 1
+                        run.errors.append(f"unbound_id_{vname}:count={int(unbound_vals.size)}_sample={sample_vis}")
+
+                    if "color" in meta:
+                        color_u32 = np.frombuffer(view_raw["color"], dtype="<u4").reshape((ldv.height, ldv.width))
+                        fg_colors = color_u32[fg]
+                        matched_pos = pos[matched]
+                        check_color_mask = has_expected_color[matched_pos]
+                        if np.any(check_color_mask):
+                            mismatches = fg_colors[matched][check_color_mask] != expected_colors[matched_pos[check_color_mask]]
+                            bad_fg_color = int(np.count_nonzero(mismatches))
+                            if bad_fg_color > 0:
+                                run.errors.append(f"fg_color_mismatch_{vname}:pixels={bad_fg_color}")
+
+            if "color" in meta:
+                color_u32 = np.frombuffer(view_raw["color"], dtype="<u4").reshape((ldv.height, ldv.width))
+                bg_nonzero = int(np.count_nonzero(color_u32[~fg] != 0))
+                if bg_nonzero > 0:
+                    run.errors.append(f"nonzero_bg_color_{vname}:pixels={bg_nonzero}")
 
         if "depth" in meta:
             depth_arr = np.frombuffer(view_raw["depth"], dtype="<f4").reshape((ldv.height, ldv.width))
@@ -838,28 +986,57 @@ def validate_dump(dump_path: Path, run: ParsedRun) -> None:
                 meta["depth"]["min"] = float(np.min(depth_arr))
                 meta["depth"]["max"] = float(np.max(depth_arr))
 
+            if id_arr is not None and fg is not None:
+                bg_bad_depth = int(np.count_nonzero((~fg) & (depth_arr != np.float32(1.0))))
+                if bg_bad_depth > 0:
+                    run.errors.append(f"bg_depth_not_one_{vname}:pixels={bg_bad_depth}")
+                fg_bad_depth = int(np.count_nonzero(fg & (depth_arr == np.float32(1.0))))
+                if fg_bad_depth > 0:
+                    run.errors.append(f"fg_depth_is_one_{vname}:pixels={fg_bad_depth}")
+
         run.output_meta[vname] = meta
 
 
 def compare_pair(a: ParsedRun, b: ParsedRun) -> dict[str, Any]:
     pair_errors: list[str] = []
     vp_exact: dict[str, bool] = {}
+    input_vp_exact: dict[str, bool] = {}
     draws_exact: dict[str, bool] = {}
     receipts_exact: dict[str, bool] = {}
     images: dict[str, Any] = {}
+
+    if a.dev_frame is not None and b.dev_frame is not None and a.dev_frame != b.dev_frame:
+        pair_errors.append(f"pair_dev_frame_mismatch:{a.dev_frame}!={b.dev_frame}")
 
     for vname in EXPECTED_VIEWS:
         ld_a = a.leveldraw_views.get(vname)
         ld_b = b.leveldraw_views.get(vname)
         if ld_a is not None and ld_b is not None:
+            if ld_a.dev_frame != ld_b.dev_frame:
+                pair_errors.append(f"pair_view_dev_frame_mismatch_{vname}:{ld_a.dev_frame}!={ld_b.dev_frame}")
             if (ld_a.width, ld_a.height) != (ld_b.width, ld_b.height):
                 pair_errors.append(f"pair_dimensions_mismatch_{vname}:{ld_a.width}x{ld_a.height}!={ld_b.width}x{ld_b.height}")
             if ld_a.source_static_count != ld_b.source_static_count:
                 pair_errors.append(f"pair_source_count_mismatch_{vname}:{ld_a.source_static_count}!={ld_b.source_static_count}")
+            if ld_a.filter_stats is not None and ld_b.filter_stats is not None and ld_a.filter_stats != ld_b.filter_stats:
+                pair_errors.append(f"pair_filter_mismatch_{vname}")
             vp_match = bool(ld_a.vp_bits and ld_a.vp_bits == ld_b.vp_bits)
             vp_exact[vname] = vp_match
             if not vp_match:
                 pair_errors.append(f"pair_vp_bits_mismatch_{vname}")
+
+            v_a = a.r4snap_vp_bits.get(vname, {}).get("V")
+            v_b = b.r4snap_vp_bits.get(vname, {}).get("V")
+            p_a = a.r4snap_vp_bits.get(vname, {}).get("P")
+            p_b = b.r4snap_vp_bits.get(vname, {}).get("P")
+            in_v_match = bool(v_a is not None and v_b is not None and v_a == v_b)
+            in_p_match = bool(p_a is not None and p_b is not None and p_a == p_b)
+            input_vp_exact[vname] = in_v_match and in_p_match
+            if v_a is not None and v_b is not None and not in_v_match:
+                pair_errors.append(f"pair_r4snap_v_bits_mismatch_{vname}")
+            if p_a is not None and p_b is not None and not in_p_match:
+                pair_errors.append(f"pair_r4snap_p_bits_mismatch_{vname}")
+
             draws_match = [d.as_tuple() for d in ld_a.draws] == [d.as_tuple() for d in ld_b.draws]
             draws_exact[vname] = draws_match
             if not draws_match:
@@ -910,6 +1087,7 @@ def compare_pair(a: ParsedRun, b: ParsedRun) -> dict[str, Any]:
 
     return {
         "vp_exact_bits_match": vp_exact,
+        "input_vp_exact_bits_match": input_vp_exact,
         "draws_exact_match": draws_exact,
         "receipts_exact_match": receipts_exact,
         "images": images,
@@ -989,7 +1167,7 @@ def main(argv: list[str] | None = None) -> int:
     report["errors"] = all_errors
     report["ok"] = len(all_errors) == 0
 
-    payload = json.dumps(report, indent=2)
+    payload = json.dumps(report, indent=2, allow_nan=False)
     if args.output:
         out_path = Path(args.output)
         out_path.parent.mkdir(parents=True, exist_ok=True)

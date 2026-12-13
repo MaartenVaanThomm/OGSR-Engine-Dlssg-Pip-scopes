@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -356,6 +357,230 @@ class TestLevelDraw(unittest.TestCase):
             rc, data = self.run_cli(["--log", str(log_p), "--dump", str(dump_p), "--play", "250"])
             self.assertNotEqual(rc, 0)
             self.assertTrue(any("r4snap_pip_V_unique_count:2" in e for e in data["errors"]))
+
+    def test_shared_wrong_material_color_and_bg_depth_fail_in_pair(self):
+        # Matching wrong images in both runs must fail (formerly passed in pair mode).
+        with tempfile.TemporaryDirectory() as tmp:
+            log_a, dump_a = build_synthetic_fixture(Path(tmp), "a")
+            log_b, dump_b = build_synthetic_fixture(Path(tmp), "b")
+            for dump_p in (dump_a, dump_b):
+                col = np.frombuffer((dump_p / "pip.color.raw").read_bytes(), dtype=np.uint8).reshape((4, 4, 4)).copy()
+                col[1, 1] = [99, 0, 0, 255]  # wrong material color (expected 10)
+                (dump_p / "pip.color.raw").write_bytes(col.tobytes())
+            rc, data = self.run_cli(
+                ["--log", str(log_a), "--dump", str(dump_a), "--other-log", str(log_b), "--other-dump", str(dump_b), "--play", "250"]
+            )
+            self.assertNotEqual(rc, 0)
+            self.assertFalse(data["ok"])
+            self.assertTrue(any("fg_color_mismatch_pip" in e for e in data["errors"]))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            log_a, dump_a = build_synthetic_fixture(Path(tmp), "a")
+            log_b, dump_b = build_synthetic_fixture(Path(tmp), "b")
+            for dump_p in (dump_a, dump_b):
+                col = np.frombuffer((dump_p / "pip.color.raw").read_bytes(), dtype=np.uint8).reshape((4, 4, 4)).copy()
+                col[0, 0] = [1, 0, 0, 255]  # nonzero background color
+                (dump_p / "pip.color.raw").write_bytes(col.tobytes())
+            rc, data = self.run_cli(
+                ["--log", str(log_a), "--dump", str(dump_a), "--other-log", str(log_b), "--other-dump", str(dump_b), "--play", "250"]
+            )
+            self.assertNotEqual(rc, 0)
+            self.assertTrue(any("nonzero_bg_color_pip" in e for e in data["errors"]))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            log_a, dump_a = build_synthetic_fixture(Path(tmp), "a")
+            log_b, dump_b = build_synthetic_fixture(Path(tmp), "b")
+            for dump_p in (dump_a, dump_b):
+                dep = np.frombuffer((dump_p / "pip.depth.raw").read_bytes(), dtype="<f4").reshape((4, 4)).copy()
+                dep[0, 0] = 0.5  # background id==0 with depth != 1.0
+                dep[1, 1] = 1.0  # foreground id!=0 with depth == 1.0
+                (dump_p / "pip.depth.raw").write_bytes(dep.tobytes())
+            rc, data = self.run_cli(
+                ["--log", str(log_a), "--dump", str(dump_a), "--other-log", str(log_b), "--other-dump", str(dump_b), "--play", "250"]
+            )
+            self.assertNotEqual(rc, 0)
+            self.assertTrue(any("bg_depth_not_one_pip" in e for e in data["errors"]))
+            self.assertTrue(any("fg_depth_is_one_pip" in e for e in data["errors"]))
+
+    def test_material_24bit_visual_overflow_and_conflicting_mapping_fail(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log_p, dump_p = build_synthetic_fixture(Path(tmp))
+            txt = log_p.read_text(encoding="utf-8")
+            txt = txt.replace("LEVELDRAW draw pip 1 200 10 ", "LEVELDRAW draw pip 1 200 16777216 ")
+            log_p.write_text(txt, encoding="utf-8")
+            rc, data = self.run_cli(["--log", str(log_p), "--dump", str(dump_p), "--play", "250"])
+            self.assertNotEqual(rc, 0)
+            self.assertTrue(any("material_exceeds_24bits_pip" in e for e in data["errors"]))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            log_p, dump_p = build_synthetic_fixture(Path(tmp))
+            txt = log_p.read_text(encoding="utf-8")
+            txt = txt.replace("LEVELDRAW draw pip 1 200 10 ", "LEVELDRAW draw pip 1 4294967295 10 ")
+            log_p.write_text(txt, encoding="utf-8")
+            rc, data = self.run_cli(["--log", str(log_p), "--dump", str(dump_p), "--play", "250"])
+            self.assertNotEqual(rc, 0)
+            self.assertTrue(any("visual_id_overflow_pip" in e for e in data["errors"]))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            log_p, dump_p = build_synthetic_fixture(Path(tmp))
+            txt = log_p.read_text(encoding="utf-8")
+            # Make both main draws use visual=300 with different materials (10 vs 11)
+            txt = txt.replace("LEVELDRAW draw main 2 302 11 ", "LEVELDRAW draw main 2 300 11 ")
+            log_p.write_text(txt, encoding="utf-8")
+            rc, data = self.run_cli(["--log", str(log_p), "--dump", str(dump_p), "--play", "250"])
+            self.assertNotEqual(rc, 0)
+            self.assertTrue(any("conflicting_visual_material_main:300(10!=11)" in e for e in data["errors"]))
+
+    def test_untrusted_huge_id_and_nonfinite_depth_valid_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log_p, dump_p = build_synthetic_fixture(Path(tmp))
+            id_arr = np.frombuffer((dump_p / "pip.id.raw").read_bytes(), dtype="<u4").copy()
+            id_arr[0] = 0xFFFFFFFF
+            (dump_p / "pip.id.raw").write_bytes(id_arr.tobytes())
+
+            dep_arr = np.frombuffer((dump_p / "main.depth.raw").read_bytes(), dtype="<f4").copy()
+            dep_arr[0] = np.inf
+            (dump_p / "main.depth.raw").write_bytes(dep_arr.tobytes())
+
+            out_json = Path(tmp) / "out.json"
+            rc = level_draw.main(["--log", str(log_p), "--dump", str(dump_p), "--play", "250", "--output", str(out_json)])
+            self.assertNotEqual(rc, 0)
+
+            def reject_const(tok: str):
+                raise ValueError(f"Invalid JSON constant: {tok}")
+
+            data = json.loads(out_json.read_text(encoding="utf-8"), parse_constant=reject_const)
+            self.assertTrue(any("unbound_id_pip" in e for e in data["errors"]))
+            self.assertTrue(any("nonfinite_depth_main" in e for e in data["errors"]))
+
+    def test_pair_rejects_diff_dims_dev_frames_and_input_vp_bits(self):
+        # Differing dimensions
+        with tempfile.TemporaryDirectory() as tmp:
+            log_a, dump_a = build_synthetic_fixture(Path(tmp), "a")
+            log_b, dump_b = build_synthetic_fixture(Path(tmp), "b")
+            txt_b = log_b.read_text(encoding="utf-8").replace("LEVELDRAW begin pip 647 250 4 4 2 1", "LEVELDRAW begin pip 647 250 8 8 2 1")
+            log_b.write_text(txt_b, encoding="utf-8")
+            rc, data = self.run_cli(
+                ["--log", str(log_a), "--dump", str(dump_a), "--other-log", str(log_b), "--other-dump", str(dump_b), "--play", "250"]
+            )
+            self.assertNotEqual(rc, 0)
+            self.assertTrue(any("pair_dimensions_mismatch_pip" in e for e in data["errors"]))
+
+        # Differing device frames
+        with tempfile.TemporaryDirectory() as tmp:
+            log_a, dump_a = build_synthetic_fixture(Path(tmp), "a")
+            log_b, dump_b = build_synthetic_fixture(Path(tmp), "b")
+            txt_b = log_b.read_text(encoding="utf-8").replace(" 647", " 648")
+            log_b.write_text(txt_b, encoding="utf-8")
+            rc, data = self.run_cli(
+                ["--log", str(log_a), "--dump", str(dump_a), "--other-log", str(log_b), "--other-dump", str(dump_b), "--play", "250"]
+            )
+            self.assertNotEqual(rc, 0)
+            self.assertTrue(any("pair_dev_frame_mismatch:647!=648" in e for e in data["errors"]))
+
+        # Mismatched input VP bits (R4SNAP matrix V differs in LSB, LEVELDRAW vp untouched)
+        with tempfile.TemporaryDirectory() as tmp:
+            log_a, dump_a = build_synthetic_fixture(Path(tmp), "a")
+            log_b, dump_b = build_synthetic_fixture(Path(tmp), "b")
+            txt_b = log_b.read_text(encoding="utf-8").replace("R4SNAP matrix V 3f800000", "R4SNAP matrix V 3f800001", 1)
+            log_b.write_text(txt_b, encoding="utf-8")
+            rc, data = self.run_cli(
+                ["--log", str(log_a), "--dump", str(dump_a), "--other-log", str(log_b), "--other-dump", str(dump_b), "--play", "250"]
+            )
+            self.assertNotEqual(rc, 0)
+            self.assertTrue(any("pair_r4snap_v_bits_mismatch_pip" in e for e in data["errors"]))
+
+    def test_leveldraw_filter_required_order_reconcile_and_pair_agree(self):
+        # Missing LEVELDRAW_FILTER
+        with tempfile.TemporaryDirectory() as tmp:
+            log_p, dump_p = build_synthetic_fixture(Path(tmp))
+            lines = [ln for ln in log_p.read_text(encoding="utf-8").splitlines() if "LEVELDRAW_FILTER pip" not in ln]
+            log_p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            rc, data = self.run_cli(["--log", str(log_p), "--dump", str(dump_p), "--play", "250"])
+            self.assertNotEqual(rc, 0)
+            self.assertTrue(any("missing_leveldraw_filter:pip" in e for e in data["errors"]))
+
+        # LEVELDRAW_FILTER after LEVELDRAW vp
+        with tempfile.TemporaryDirectory() as tmp:
+            log_p, dump_p = build_synthetic_fixture(Path(tmp))
+            lines = log_p.read_text(encoding="utf-8").splitlines()
+            idx_f = next(i for i, ln in enumerate(lines) if "LEVELDRAW_FILTER pip" in ln)
+            idx_vp = next(i for i, ln in enumerate(lines) if "LEVELDRAW vp pip" in ln)
+            lines[idx_f], lines[idx_vp] = lines[idx_vp], lines[idx_f]
+            log_p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            rc, data = self.run_cli(["--log", str(log_p), "--dump", str(dump_p), "--play", "250"])
+            self.assertNotEqual(rc, 0)
+            self.assertTrue(any("leveldraw_filter_after_vp_line_" in e for e in data["errors"]))
+
+        # Category counts disagree with LEVELINV even when sum == total
+        with tempfile.TemporaryDirectory() as tmp:
+            log_p, dump_p = build_synthetic_fixture(Path(tmp))
+            txt = log_p.read_text(encoding="utf-8").replace(
+                "LEVELDRAW_FILTER pip total=2 selected=1 reason=0 not_level=0 type=0 set=0 lod=0 pass=0 shader=1",
+                "LEVELDRAW_FILTER pip total=2 selected=1 reason=1 not_level=0 type=0 set=0 lod=0 pass=0 shader=0",
+            )
+            log_p.write_text(txt, encoding="utf-8")
+            rc, data = self.run_cli(["--log", str(log_p), "--dump", str(dump_p), "--play", "250"])
+            self.assertNotEqual(rc, 0)
+            self.assertTrue(any("filter_vs_levelinv_mismatch_pip_reason:1!=0" in e for e in data["errors"]))
+            self.assertTrue(any("filter_vs_levelinv_mismatch_pip_shader:0!=1" in e for e in data["errors"]))
+
+        # Pair must agree on filter stats
+        with tempfile.TemporaryDirectory() as tmp:
+            log_a, dump_a = build_synthetic_fixture(Path(tmp), "a")
+            log_b, dump_b = build_synthetic_fixture(Path(tmp), "b")
+            txt_b = log_b.read_text(encoding="utf-8")
+            txt_b = txt_b.replace(
+                "LEVELINV draw pip 0 1 ok 0 199 0 20 n 0 0 0 0 12 - - - - - ok",
+                "LEVELINV draw pip 0 1 unsupported 0 199 0 20 n 0 0 0 0 12 - - - - - ok",
+            ).replace(
+                "LEVELDRAW_FILTER pip total=2 selected=1 reason=0 not_level=0 type=0 set=0 lod=0 pass=0 shader=1",
+                "LEVELDRAW_FILTER pip total=2 selected=1 reason=1 not_level=0 type=0 set=0 lod=0 pass=0 shader=0",
+            )
+            log_b.write_text(txt_b, encoding="utf-8")
+            rc, data = self.run_cli(
+                ["--log", str(log_a), "--dump", str(dump_a), "--other-log", str(log_b), "--other-dump", str(dump_b), "--play", "250"]
+            )
+            self.assertNotEqual(rc, 0)
+            self.assertTrue(any("pair_filter_mismatch_pip" in e for e in data["errors"]))
+
+    def test_symlinks_rejected_without_reading_and_raw_size_checked_before_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_p = Path(tmp)
+            log_p, dump_p = build_synthetic_fixture(tmp_p)
+            sym_log = tmp_p / "sym.log"
+            try:
+                os.symlink(tmp_p / "nonexistent.log", sym_log)
+            except OSError as e:
+                self.skipTest(f"symlink creation unavailable: {e}")
+
+            rc, data = self.run_cli(["--log", str(sym_log), "--dump", str(dump_p), "--play", "250"])
+            self.assertNotEqual(rc, 0)
+            self.assertTrue(any("symlink_log:" in e for e in data["errors"]))
+
+            # Symlink inside dump directory
+            (dump_p / "pip.id.raw").unlink()
+            os.symlink(tmp_p / "nonexistent.raw", dump_p / "pip.id.raw")
+            rc, data = self.run_cli(["--log", str(log_p), "--dump", str(dump_p), "--play", "250"])
+            self.assertNotEqual(rc, 0)
+            self.assertTrue(any("symlink_in_dump:pip.id.raw" in e for e in data["errors"]))
+
+        # Wrong raw size must fail without calling read_bytes on that file
+        with tempfile.TemporaryDirectory() as tmp:
+            log_p, dump_p = build_synthetic_fixture(Path(tmp))
+            bad_raw = dump_p / "pip.color.raw"
+            bad_raw.write_bytes(b"\x00")
+            orig_read_bytes = Path.read_bytes
+
+            def guarded_read_bytes(self_path: Path) -> bytes:
+                if self_path.name == "pip.color.raw":
+                    raise AssertionError("read_bytes must not be called on wrong-sized raw file")
+                return orig_read_bytes(self_path)
+
+            with mock.patch.object(Path, "read_bytes", guarded_read_bytes):
+                rc, data = self.run_cli(["--log", str(log_p), "--dump", str(dump_p), "--play", "250"])
+            self.assertNotEqual(rc, 0)
+            self.assertTrue(any("raw_size_mismatch_pip_color:1!=64" in e for e in data["errors"]))
 
 
 if __name__ == "__main__":

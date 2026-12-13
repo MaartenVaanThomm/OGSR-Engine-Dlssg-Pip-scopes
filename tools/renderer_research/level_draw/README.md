@@ -17,7 +17,8 @@ py -3.11 -B -m unittest discover -s tools/renderer_research/level_draw -v
 
 - **Diagnostic marker stream (`LEVELDRAW`)**:
   - Requires one exact `LEVELDRAW` sequence per view in `pip` then `main` order, matching `--play`, sharing the same device frame as `R4DRAW` and `LEVELINV` draw blocks, with non-empty selections and valid dimensions (`1..16384`).
-  - Treats `LEVELDRAW_FILTER` as a separate prefix and checks its breakdown sum against `source_static_count` and `selected_count` when present.
+  - Requires `LEVELDRAW_FILTER` exactly once per view between `LEVELDRAW begin` and `LEVELDRAW vp`, verifies `total == selected + reason + not_level + type + set + lod + pass + shader`, and reconciles every category count against `LEVELINV draw` rows.
+  - Enforces 24-bit `material` (`<= 0xFFFFFF`), representable `visual + 1` (`<= 0xFFFFFFFF`), and an unambiguous `visual -> material` mapping per view.
   - Fails immediately on any `LEVELDRAW error` or `LEVELDRAW_FAULT` marker.
 - **Cross-check against `LEVELINV` and `R4DRAW` / `R4SNAP`**:
   - Matches `source_static_count` against all `LEVELINV draw <view>` rows (including excluded rows) and `R4DRAW scope <view> static`.
@@ -25,8 +26,8 @@ py -3.11 -B -m unittest discover -s tools/renderer_research/level_draw -v
   - Bounds `vertexCount` (absent from `LEVELINV`) via `baseVertex + vertexCount <= vb_vertex_count` (`> 0`) and `firstIndex + indexCount <= ib_index_count` (`> 0`).
   - Verifies `W == identity` and a single repeated `V` and `P` matrix within each `R4DRAW` static scope (ignoring dynamic scopes), and requires `LEVELDRAW vp` to match `V @ P` computed in `float64` within `atol=2e-6, rtol=2e-7`.
 - **Receipts and raw outputs (`--dump`)**:
-  - Enforces the exact 8-file set (`pip.{id,color,depth}.raw`, `pip.issued`, `main.{id,color,depth}.raw`, `main.issued`), rejecting missing/extra files, subdirectories, symlinks, CRLF/blank/malformed receipt rows, and receipt mismatches against `LEVELDRAW draw`.
-  - Verifies tightly packed `width * height * 4` byte sizes, non-empty foreground (`id != 0`), bound visual IDs (`id - 1` in selected view visuals), and finite `D32_FLOAT` depth values in `[0.0, 1.0]`.
+  - Enforces the exact 8-file set (`pip.{id,color,depth}.raw`, `pip.issued`, `main.{id,color,depth}.raw`, `main.issued`), rejecting missing/extra files, subdirectories, symlinks (on both `--log` and `--dump` entries without reading), wrong raw file sizes before reading, CRLF/blank/malformed receipt rows, and receipt mismatches against `LEVELDRAW draw`.
+  - Verifies tightly packed `width * height * 4` byte sizes, non-empty foreground (`id != 0`), bounded lookup for foreground visual IDs (`id = visual + 1`), exact `uint32` LE foreground `color == (material | 0xff000000)`, zero background color (`id == 0 => color == 0`), `(id == 0) iff (depth == 1.0)`, and finite `D32_FLOAT` depth values in `[0.0, 1.0]` (always emitting valid JSON with `allow_nan=False`).
 - **Pair comparison (`--other-log`, `--other-dump`)**:
-  - Enforces exact `LEVELDRAW vp` hex bits, exact `LEVELDRAW draw` rows (including `vertexCount`), exact receipts, and byte-for-byte equality across all raw images (zero tolerance).
+  - Enforces matching dimensions, matching `dev_frame`, matching `LEVELDRAW_FILTER` category counts, exact `R4SNAP` input `V`/`P` and `LEVELDRAW vp` hex bits, exact `LEVELDRAW draw` rows (including `vertexCount`), exact receipts, and byte-for-byte equality across all raw images (zero tolerance).
   - Keeps `actual_log`, `diagnostic`, `receipt`, and `outputs` distinct in the JSON report, and reports per-view ID/color/depth `changed_pixels` even when receipt or log checks fail.
