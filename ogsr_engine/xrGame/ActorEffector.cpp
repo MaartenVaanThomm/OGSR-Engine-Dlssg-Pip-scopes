@@ -1,6 +1,7 @@
 #include "stdafx.h"
 
 #include "ActorEffector.h"
+#include "ImmersionReplay.h"
 #include "PostprocessAnimator.h"
 #include "../xr_3da/effectorPP.h"
 #include "../xr_3da/ObjectAnimator.h"
@@ -335,7 +336,8 @@ CControllerPsyHitCamEffector::CControllerPsyHitCamEffector(ECamEffectorType type
     m_dest_fov = dest_fov;
     m_time_total = time;
     m_time_current = 0;
-    m_dangle_target.set(angle_normalize(Random.randFs(DELTA_ANGLE_X)), angle_normalize(Random.randFs(DELTA_ANGLE_Y)), angle_normalize(Random.randFs(DELTA_ANGLE_Z)));
+    m_dangle_target.set(angle_normalize(ImmersionReplay::CameraRandom().randFs(DELTA_ANGLE_X)), angle_normalize(ImmersionReplay::CameraRandom().randFs(DELTA_ANGLE_Y)),
+                        angle_normalize(ImmersionReplay::CameraRandom().randFs(DELTA_ANGLE_Z)));
 
     m_dangle_current.set(0.f, 0.f, 0.f);
     m_position_source = src_pos;
@@ -357,17 +359,17 @@ BOOL CControllerPsyHitCamEffector::ProcessCam(SCamEffectorInfo& info)
 
     if (angle_lerp(m_dangle_current.x, m_dangle_target.x, ANGLE_SPEED, Device.fTimeDelta))
     {
-        m_dangle_target.x = angle_normalize(Random.randFs(DELTA_ANGLE_X));
+        m_dangle_target.x = angle_normalize(ImmersionReplay::CameraRandom().randFs(DELTA_ANGLE_X));
     }
 
     if (angle_lerp(m_dangle_current.y, m_dangle_target.y, ANGLE_SPEED, Device.fTimeDelta))
     {
-        m_dangle_target.y = angle_normalize(Random.randFs(DELTA_ANGLE_Y));
+        m_dangle_target.y = angle_normalize(ImmersionReplay::CameraRandom().randFs(DELTA_ANGLE_Y));
     }
 
     if (angle_lerp(m_dangle_current.z, m_dangle_target.z, ANGLE_SPEED, Device.fTimeDelta))
     {
-        m_dangle_target.z = angle_normalize(Random.randFs(DELTA_ANGLE_Z));
+        m_dangle_target.z = angle_normalize(ImmersionReplay::CameraRandom().randFs(DELTA_ANGLE_Z));
     }
 
     //////////////////////////////////////////////////////////////////////////
