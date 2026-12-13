@@ -17,6 +17,11 @@
 
 namespace level_catalog {
 
+// Last enumerators of the own element type/usage numbering (level_geometry.h);
+// element fields beyond these values are invalid and rejected at load.
+constexpr uint8_t elementTypeMax = static_cast<uint8_t>(level_geometry::Float16x4);
+constexpr uint8_t elementUsageMax = static_cast<uint8_t>(level_geometry::Sample);
+
 struct Fnv1a64 {
     static constexpr uint64_t kOffsetBasis = 14695981039346656037ULL;
     static constexpr uint64_t kPrime = 1099511628211ULL;
@@ -257,12 +262,16 @@ struct Catalog {
             return fail("addVertexBuffer called before beginVertexBuffers");
         if (id != vec.size() || id >= expected)
             return fail("addVertexBuffer id out of sequence or out of bounds");
+        if (layout.elementCount == 0)
+            return fail("addVertexBuffer empty vertex layout");
         if (layout.truncated || layout.elementCount > level_geometry::maxElements)
             return fail("addVertexBuffer layout truncated or exceeds maxElements");
         for (uint32_t i = 0; i < layout.elementCount; ++i) {
-            if (layout.elements[i].type == level_geometry::TypeUnknown ||
-                layout.elements[i].usage == level_geometry::UsageUnknown)
-                return fail("addVertexBuffer unknown element type or usage");
+            const level_geometry::Element& e = layout.elements[i];
+            if (e.type == level_geometry::TypeUnknown || e.type > elementTypeMax)
+                return fail("addVertexBuffer element type unknown or outside enum");
+            if (e.usage == level_geometry::UsageUnknown || e.usage > elementUsageMax)
+                return fail("addVertexBuffer element usage unknown or outside enum");
         }
         if (layout.vertexCount > 0 && layout.stride == 0)
             return fail("addVertexBuffer non-empty vertex buffer with zero stride");
@@ -358,7 +367,8 @@ struct Catalog {
         if (count > 0 && !sw)
             return fail("addGlobalSWI null window pointer");
         std::vector<SlideWindow> copy;
-        copy.assign(sw, sw + count);
+        if (count > 0)
+            copy.assign(sw, sw + count);
         globalSWIs.push_back(static_cast<std::vector<SlideWindow>&&>(copy));
         return true;
     }
@@ -424,10 +434,14 @@ struct Catalog {
         if (shadersBegun && entry.shaderId >= shaders.size())
             return fail("addVisual shaderId out of bounds");
 
-        if (!validateAndAppendGeometry(false, entry.normal, normalWins, normalWinCount))
+        const size_t windowsBefore = windows.size();
+        if (!validateAndAppendGeometry(false, entry.normal, normalWins, normalWinCount) ||
+            !validateAndAppendGeometry(true, entry.alternate, altWins, altWinCount)) {
+            // A failing set may have appended windows before its validation error;
+            // roll back so the failed append cannot leave orphan windows behind.
+            windows.resize(windowsBefore);
             return false;
-        if (!validateAndAppendGeometry(true, entry.alternate, altWins, altWinCount))
-            return false;
+        }
 
         visuals.push_back(entry);
         return true;
@@ -436,18 +450,45 @@ struct Catalog {
     bool finalize() {
         if (!active || ready)
             return fail("finalize called in invalid catalog state");
-        if (shadersBegun && shaders.size() != expectedShaders)
+        if (!shadersBegun || !normalVBBegun || !normalIBBegun || !altVBBegun || !altIBBegun || !swisBegun)
+            return fail("finalize called before all table begin calls");
+        if (shaders.size() != expectedShaders)
             return fail("shader count mismatch at finalize");
-        if (normalVBBegun && normalVBs.size() != expectedNormalVBs)
+        if (normalVBs.size() != expectedNormalVBs)
             return fail("normal VB count mismatch at finalize");
-        if (normalIBBegun && normalIBs.size() != expectedNormalIBs)
+        if (normalIBs.size() != expectedNormalIBs)
             return fail("normal IB count mismatch at finalize");
-        if (altVBBegun && alternateVBs.size() != expectedAltVBs)
+        if (alternateVBs.size() != expectedAltVBs)
             return fail("alternate VB count mismatch at finalize");
-        if (altIBBegun && alternateIBs.size() != expectedAltIBs)
+        if (alternateIBs.size() != expectedAltIBs)
             return fail("alternate IB count mismatch at finalize");
-        if (swisBegun && globalSWIs.size() != expectedSWIs)
+        if (globalSWIs.size() != expectedSWIs)
             return fail("global SWI count mismatch at finalize");
+        if (visuals.empty())
+            return fail("finalize with no visuals");
+        if (shaders.empty())
+            return fail("finalize with empty shader table");
+        if (normalVBs.empty() || normalIBs.empty())
+            return fail("finalize with empty primary vertex or index buffer table");
+
+        // Verified-hash contract: in native mode every buffer of both types must
+        // carry a verified hash exactly equal to its source hash; outside native
+        // mode no buffer may claim one.
+        auto verifiedHashOk = [this](bool hasVerified, uint64_t src, uint64_t verified) {
+            if (hasVerified != nativeMode)
+                return fail("buffer verified-hash flag does not match native mode");
+            if (nativeMode && src != verified)
+                return fail("native verified hash does not match source hash");
+            return true;
+        };
+        for (const VertexBufferMeta& m : normalVBs)
+            if (!verifiedHashOk(m.hasVerifiedHash, m.srcHash, m.verifiedHash)) return false;
+        for (const VertexBufferMeta& m : alternateVBs)
+            if (!verifiedHashOk(m.hasVerifiedHash, m.srcHash, m.verifiedHash)) return false;
+        for (const IndexBufferMeta& m : normalIBs)
+            if (!verifiedHashOk(m.hasVerifiedHash, m.srcHash, m.verifiedHash)) return false;
+        for (const IndexBufferMeta& m : alternateIBs)
+            if (!verifiedHashOk(m.hasVerifiedHash, m.srcHash, m.verifiedHash)) return false;
 
         Fnv1a64 matHash;
         for (const std::string& s : shaders)
