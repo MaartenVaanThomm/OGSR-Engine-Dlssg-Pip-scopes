@@ -1,0 +1,35 @@
+fixed_dt 0.01
+settle 3000
+cmd pip_bench replay
+cmd immersion_route_capture 1
+wait 500
+marker seg:still
+wait 700
+action wpn_zoom down
+wait 2500
+marker seg_end
+action wpn_zoom up
+wait 1100
+marker seg:turn
+mouse_smooth 99 -100 600
+marker seg_end
+wait 200
+marker seg:walk
+action forward down
+wait 7200
+action forward up
+wait 500
+marker seg_end
+marker seg:observe
+mouse_smooth -99 100 600
+wait 1500
+mouse_smooth 99 -100 600
+marker seg_end
+marker seg:return
+action back down
+wait 7600
+action back up
+wait 600
+marker seg_end
+wait 500
+quit
