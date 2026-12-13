@@ -31,6 +31,8 @@
 // r4_dynamic_inventory.h. Not otherwise active.
 // Implementation: OpenAI gpt-6.1-terra (Codex); inventory: Claude Sonnet 5.5;
 // dynamic identity: Muse Spark 1.3.
+#include <string>
+#include "../../Include/level_view.h"
 #include "r4_level_inventory.h"
 #include "r4_dynamic_inventory.h"
 namespace r4draw {
@@ -70,4 +72,6 @@ bool freezePipView();
 void endFrame(unsigned frame);
 void endFrameComplete(bool castersOk);
 void shutdown();
+bool collectStaticLevelView(bool pip, level_view::View& outView, unsigned& outSourceCount,
+    level_view::ExclusionCounts& outStats, std::string& outError);
 }

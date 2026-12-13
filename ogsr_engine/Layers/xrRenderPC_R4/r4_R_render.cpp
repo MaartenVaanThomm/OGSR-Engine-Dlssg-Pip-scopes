@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "r4_draw_capture.h"
+#include "level_view_bridge.h"
 #include "r4_attachment.h"
 #include "r4_twin.h"
 #include "r4_density.h"
@@ -398,6 +399,8 @@ void CRender::Render()
                 dsgraph.r_dsgraph_render_graph_static(0);
             }
             r4draw::endGraph();
+            level_view_bridge::onStaticGraphEnd(*this, m_bRenderingPipScope, Device.dwFrame,
+                Target->GetRenderWidth(), Target->GetRenderHeight(), Device.mFullTransform);
 
             r_main.wait_dynamic();
 

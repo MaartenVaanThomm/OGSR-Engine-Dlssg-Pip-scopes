@@ -516,6 +516,83 @@ void shutdown() {
     dynCount = 0; dynOpen = false;
     errorReason = nullptr;
 }
+bool collectStaticLevelView(bool pip, level_view::View& outView, unsigned& outSourceCount,
+    level_view::ExclusionCounts& outStats, std::string& outError) {
+    outView.draws.clear();
+    outSourceCount = 0;
+    outStats = level_view::ExclusionCounts{};
+
+    if (!enabled || !active || !inventoryMode) {
+        outError = errorReason ? errorReason : (!inventoryMode ? "level_inventory_disabled" : "capture_inactive");
+        return false;
+    }
+    if (!inView || inGraph || inLeaf) {
+        outError = "invalid_capture_state";
+        return false;
+    }
+    if (pip != !mainView) {
+        outError = "view_mismatch";
+        return false;
+    }
+
+    const unsigned expectedScopeCount = pip ? 1u : 3u;
+    if (scopeCount != expectedScopeCount) {
+        outError = "unexpected_static_scope";
+        return false;
+    }
+
+    const Scope& scope = scopes[expectedScopeCount - 1];
+    if (scope.first + scope.count > recordCount || scope.count != scope.submitted) {
+        outError = "scope_count_mismatch";
+        return false;
+    }
+
+    const level_catalog::Catalog& cat = level_catalog::instance();
+    if (!cat.ready) {
+        outError = "catalog_not_ready";
+        return false;
+    }
+
+    outSourceCount = scope.count;
+    outView.draws.reserve(scope.count);
+
+    for (unsigned i = 0; i < scope.count; ++i) {
+        const unsigned idx = scope.first + i;
+        const Record& r = records[idx];
+        const Inv& v = invs[idx];
+
+        level_view::CandidateInput in{};
+        in.ordinal = i;
+        in.hasCaptureRecord = (r.reason == nullptr);
+        in.visualMatches = (r.visual == v.visual);
+        const r4level::VisualMeta* meta = v.visual ? r4level::find(v.visual) : nullptr;
+        in.hasVisualMeta = (meta != nullptr);
+        if (meta) in.visualMeta = *meta;
+        in.selection = v.sel;
+        in.recordPassIndex = r.passIndex;
+        in.invPassIndex = v.passIndex;
+        in.stride = r.stride;
+        in.triangleList = (r.topology == 4u);
+        in.baseVertex = r.baseV;
+        in.firstIndex = r.startI;
+        in.indexCount = r.indexCount;
+        in.invBaseVertex = v.baseV;
+        in.invFirstIndex = v.startI;
+        in.invIndexCount = v.count;
+
+        level_view::Draw draw{};
+        const level_view::SelectOutcome outcome = level_view::selectStaticDraw(cat, in, draw, outStats, outError);
+        if (outcome == level_view::SelectOutcome::Error) {
+            outError += " at ordinal " + std::to_string(i);
+            outView.draws.clear();
+            return false;
+        }
+        if (outcome == level_view::SelectOutcome::Selected) {
+            outView.draws.push_back(draw);
+        }
+    }
+    return true;
+}
 }
 namespace r4level {
 namespace {
@@ -637,6 +714,14 @@ void disarmLight() {}
 void attach(unsigned) {}
 bool freezePipView() { return false; }
 void nonIndexed() {} void finish() {} void cancel() {} void endFrame(unsigned) {} void endFrameComplete(bool) {} void shutdown() {}
+bool collectStaticLevelView(bool, level_view::View& outView, unsigned& outSourceCount,
+    level_view::ExclusionCounts& outStats, std::string& outError) {
+    outView.draws.clear();
+    outSourceCount = 0;
+    outStats = level_view::ExclusionCounts{};
+    outError = "capture_disabled_in_build";
+    return false;
+}
 }
 namespace r4level {
 bool enabled() { return false; }
