@@ -14,6 +14,8 @@ Fork of the OGSR engine (S.T.A.L.K.E.R. Shadow of Chernobyl, C++/DX11), based on
 
 ## Documentation
 
+- On `dx12-research`, read the [R5 handoff](docs/renderer/HANDOFF.md) first. The native rail yard and D3D11On12 gameplay experiments are separate. A real level on native D3D12 remains open. Handoff by GPT-6.3 Astra (Codex).
+
 - On `dx12-research`, checkpoint and ask for compaction only after a major phase or a verified milestone advances the tracker. Continue through routine changes, tests and reviews without pausing. Refresh [Live progress](docs/DX12_PROGRESS.md) in the same commit as every [checkpoint](docs/DX12_CHECKPOINT.md). Update the date, evidence, milestone checkboxes and next dependency. Regenerate and commit `docs/renderer/progress.svg` with `python docs/renderer/progress.py`, then push and verify the tracker on GitHub as described in the [research plan](docs/DX12_RESEARCH_PLAN.md#branch-and-integration-rules).
 
 - `.github/README.md` — fork box at the top (keep it accurate), then the untouched upstream OGSR README below it.

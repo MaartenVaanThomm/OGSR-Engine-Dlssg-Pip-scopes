@@ -2,6 +2,10 @@
 
 **Author — GPT-6.3 Astra (Codex)** · 13 December 2026
 
+## Start here
+
+Read the [research handoff](HANDOFF.md) before building. It distinguishes the native demo, translated gameplay and detached replays, identifies the measured revisions and lists the first steps for a real level.
+
 ## Run the engine build
 
 Use [Phase 4B](PHASE_4B.md#runnable-scene) for the launcher, binary
@@ -37,7 +41,7 @@ Follow the [Phase 2 run guide](PHASE_2.md) for the in-game diagnostic. The [issu
 
 ## Run the experiment
 
-Use PowerShell 7 from the repository root with CMake 3.20+, VS 2022 Desktop C++ x64, Windows SDK, WARP and the D3D11 and D3D12 debug layers. Use Python 3.10+ for full coverage. CMake registers the six offline Python suites when it finds the interpreter. The [ETW reader](../../tools/renderer_research/etw/README.md) builds on Windows x64. Its offline unit tests use synthetic records. No game installation or shader cache is needed for these commands. Keep graphics tests serial.
+Use PowerShell 7 from the repository root with CMake 3.20+, VS 2022 Desktop C++ x64, Windows SDK, WARP and the D3D11 and D3D12 debug layers. Use Python 3.10+ for full coverage. CMake registers the seven offline Python suites when it finds the interpreter. The [ETW reader](../../tools/renderer_research/etw/README.md) builds on Windows x64. Its offline unit tests use synthetic records. No game installation or shader cache is needed for these commands. Keep graphics tests serial. On the shared T3 machine follow the [test lock procedure](HANDOFF.md#verification-and-test-ownership) for each graphics process. The commands below assume an isolated test machine.
 
 ```powershell
 $out = Join-Path $env:LOCALAPPDATA "ogsr-research-$([guid]::NewGuid())"

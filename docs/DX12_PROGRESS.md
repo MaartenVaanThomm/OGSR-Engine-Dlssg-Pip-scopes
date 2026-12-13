@@ -4,11 +4,11 @@
 
 ![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
-**Next up · 5** — Keep R4 as the default. Reopen R5 only for a measurable workload.
+**Next up** — Keep R4 as default. Native OGSR level rendering remains unimplemented. See the [handoff](renderer/HANDOFF.md).
 
-Phase 5 complete. The native depot runs, but missed its R4 target. The separate 11On12 gameplay path was slower in every measured segment. One research milestone remains open for equivalent all-view density testing.
+Phase 5 concluded with production deferred. The procedural yard missed the R4 p95 ceiling. Gameplay through D3D11On12 was slower in every measured segment. Native gameplay performance is unknown. The all-view density comparison remains open.
 
-[Decision](renderer/PHASE_5.md#production-decision) · [Run R5](renderer/PHASE_4B.md#runnable-scene) · [Retrospective](renderer/RETROSPECTIVE.md) · [Estimate](renderer/PRODUCTION_ESTIMATE.md) · [Checkpoint](DX12_CHECKPOINT.md#phase-5-production-decision)
+[Decision](renderer/PHASE_5.md#production-decision) · [Run the yard](renderer/PHASE_4B.md#runnable-scene) · [Retrospective](renderer/RETROSPECTIVE.md) · [Estimate](renderer/PRODUCTION_ESTIMATE.md) · [Checkpoint](DX12_CHECKPOINT.md#phase-5-production-decision)
 
 ## How to read the chart
 
@@ -70,11 +70,11 @@ Test whether the GPU can select visible objects and issue draws more efficiently
 - [x] [Validate D3D12 indirect draws against the same reference](renderer/PHASE_4.md#counted-d3d12-indirect-draws).
 - [ ] [Compare density limits and quality across all views](renderer/PHASE_4.md#independent-review). Open pending equivalent native casters, histories and fallbacks.
 
-### 4B · First runnable build
+### 4B · Native yard demo
 
-Make R5 selectable alongside R4 at startup. Milestone 3 delivers the first runnable build with one complete scene. Running that scene through both renderers shows how R5 performs with the rest of the engine active.
+These four checks cover a generated scene running in the engine loop. It bypasses level loading, simulation, PiP and the gameplay UI. The intended real-level deliverable remains open outside this original research score.
 
-- [x] [Scope one complete scene and estimate missing passes](renderer/decisions/0019-scene.md).
+- [x] [Scope the procedural yard and estimate missing game passes](renderer/decisions/0019-scene.md).
 - [x] [Select R4 or R5 and present on D3D12](renderer/PHASE_4B.md#startup-verification).
 - [x] [Run the native yard, check pixels, resize, engine focus recovery and shutdown](renderer/PHASE_4B.md#runnable-scene). Desktop Alt+Tab remains unverified.
 - [x] [Measure the paired in-engine yard runs](renderer/PHASE_4B.md#native-yard-measurements).

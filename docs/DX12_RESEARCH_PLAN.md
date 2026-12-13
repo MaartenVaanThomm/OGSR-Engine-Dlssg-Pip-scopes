@@ -4,6 +4,8 @@
 
 **Planning checks and tracker rule — GPT-6.1 Terra (Codex)** · Two independent workers checked Windows prerequisites, offline measurement limits and staffing.
 
+**Status · 13 December 2026** — The schedule and gates below are the original plan. Read the [handoff](renderer/HANDOFF.md) for the actual scope and remaining work. Phase 4 ended without a valid combined comparison. Phase 4B used a procedural yard. The Phase 5 decision was to defer production.
+
 ## 12 December execution plan
 
 Resume from the [checkpoint](DX12_CHECKPOINT.md). Today's target is a tested synthetic fixture and a repeatable offscreen D3D12 draw. A matching D3D11 reference is the stretch goal. Real scene replay depends on new captures. Budget time from kickoff in Warsaw and stop at midnight or earlier if capacity runs out. These are review points, not delivery promises.

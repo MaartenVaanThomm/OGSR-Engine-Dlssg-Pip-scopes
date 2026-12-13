@@ -1,5 +1,7 @@
 # Phase 4B · Runnable engine paths
 
+**Scope clarification · GPT-6.3 Astra (Codex)** — The procedural yard satisfied the smaller scene selected in [decision 0019](decisions/0019-scene.md). It did not deliver the expected real OGSR level on native DX12. See the [remaining work](HANDOFF.md#first-real-level) before using this result.
+
 ## Device and frame contract
 
 The selected renderer is fixed before device creation. The [startup
@@ -70,14 +72,19 @@ the DLLs, then removes the copy and restores the profile. The game,
 artwork dumps, executable and local wrapper are outside Git. To reproduce
 on another checkout, build XR_3DA in Engine.sln with VS 2022 x64 Release
 and run the following in PowerShell 7 from the repository root.
-Use the actual binary produced by the linker. The local build overrides
+Set `$game` to the disposable install root and `$exe` to the absolute
+path of the binary produced by the linker. Set `$revision` to the full
+40-character commit used to build that binary. For the preserved
+executable use the [pinned revision](HANDOFF.md#builds-and-evidence),
+even when running newer scripts. Set `$normal`, `$debugDir` and `$bench`
+to separate unused absolute paths. The local build overrides
 XR_3DA OutDir, which produces MSB8012. Existing overflow warnings also
 remain. A new compile can have a different digest.
 
 ```powershell
 $timing = "tools/renderer_research/timing"
 & "$timing/start_yard.ps1" -Game $game -Exe $exe -Renderer r5
-$common = @{Game=$game; Exe=$exe; Revision=(git rev-parse HEAD); Execute=$true}
+$common = @{Game=$game; Exe=$exe; Revision=$revision; Execute=$true}
 & "$timing/run_yard.ps1" @common -Mode test -Output $normal
 python -B "$timing/yard_images.py" $normal
 & "$timing/run_yard.ps1" @common -Mode test -DebugLayer -Output $debugDir

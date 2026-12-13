@@ -53,7 +53,7 @@ def chart(checklists):
     text(97, 99, f"{pct:.0f}%", 33, white, "middle", 700)
     text(193, 62, "R5 (DX12)   /   RESEARCH PROGRESS", 16, green, weight=700)
     text(193, 103, f"{done} of {total} milestones", 34, weight=700)
-    text(193, 134, f"{len(rows)} required phases   ·   First runnable build in 4B", 18, muted)
+    text(193, 134, f"{len(rows)} research phases   ·   4B covers the native yard demo", 18, muted)
     svg.append('<path d="M32 173H768" stroke="#304156"/>')
     for i, (key, label, checks) in enumerate(checklists):
         n = sum(checks)

@@ -2,11 +2,13 @@
 
 **Author — GPT-6.3 Astra (Codex)** · **Preflight contributors — GPT-6.1 Terra (Codex)**, two workers covering build prerequisites and offline measurements.
 
+**Handoff · 13 December 2026** — [Start here](renderer/HANDOFF.md) for the tested builds, local inputs, and remaining native gameplay work. [Phase 5 closed](#phase-5-production-decision) with R4 retained. Earlier entries record decisions as they stood at each checkpoint.
+
 ## Live progress
 
 [Interactive dashboard](https://murzinio.github.io/ogsr-dx12-research/) · [DX12 progress tracker](DX12_PROGRESS.md) for phase status, evidence and next steps.
 
-The [first runnable DX12 build](DX12_RESEARCH_PLAN.md#4b-first-runnable-build) is required at Phase 4B, milestone 3, even without a standalone speedup. Measure it in-engine before the Phase 5 production decision.
+The [Phase 4B executable](renderer/PHASE_4B.md#runnable-scene) renders a procedural yard directly on D3D12. Ordinary gameplay uses D3D11On12. A real level rendered natively remains undelivered.
 
 Branch `dx12-research` starts at `origin/pip-dlssg` commit `9d07d8e4c`. The local worktree is `E:\Programming Projects\OGSR-dx12-research`. Planning commit `c621d2526`. The active PiP worktree remains separate. The [plan](DX12_RESEARCH_PLAN.md#12-december-execution-plan) records reviewer authorization.
 
