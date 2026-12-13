@@ -13,6 +13,84 @@
 #include "../../level.h"
 #include "../../../Include/xrRender/Kinematics.h"
 #include "xrserver_objects_alife_monsters.h"
+#include "../../ImmersionReplay.h"
+#include "../../../Include/immersion_sim_clock.h"
+
+namespace
+{
+// -immersion_reference per-crow stream mixer (FNV-1a plus splitmix64 avalanche, same style as
+// HOM.cpp and SkeletonRigid.cpp): equal (seed, counter) inputs give equal outputs on every run.
+constexpr u64 crow_ref_mix(u64 h, u64 w)
+{
+    h ^= w;
+    h *= 1099511628211ull;
+    return h;
+}
+constexpr u64 crow_ref_avalanche(u64 z)
+{
+    z += 0x9e3779b97f4a7c15ull;
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+    return z ^ (z >> 31);
+}
+// Stable 32-bit stream seed from the crow network ID (never a pointer). Distinct tags keep the
+// sim and fx streams independent.
+u32 crow_ref_seed_for(u16 id, u32 tag)
+{
+    u64 h = 1469598103934665603ull;
+    h = crow_ref_mix(h, immersion_sim::Seed);
+    h = crow_ref_mix(h, tag);
+    h = crow_ref_mix(h, id);
+    return static_cast<u32>(crow_ref_avalanche(h) >> 32);
+}
+constexpr u32 crow_ref_sim_tag = 0xC20u;
+constexpr u32 crow_ref_fx_tag = 0xCFXu;
+u32 crow_ref_next(u32 seed, u32 calls)
+{
+    u64 h = 1469598103934665603ull;
+    h = crow_ref_mix(h, seed);
+    h = crow_ref_mix(h, calls);
+    return static_cast<u32>(crow_ref_avalanche(h) >> 32);
+}
+} // namespace
+
+void CAI_Crow::crow_ref_seed(u16 id)
+{
+    m_crow_ref_sim_seed = crow_ref_seed_for(id, crow_ref_sim_tag);
+    m_crow_ref_sim_calls = 0;
+    m_crow_ref_fx_seed = crow_ref_seed_for(id, crow_ref_fx_tag);
+    m_crow_ref_fx_calls = 0;
+}
+
+u32 CAI_Crow::crow_ref_draw(u32& calls, u32 seed) { return crow_ref_next(seed, calls++); }
+
+int CAI_Crow::crow_ref_randI(u32& calls, u32 seed, int mn, int mx)
+{
+    if (mx <= mn)
+        return mn;
+    return mn + static_cast<int>(crow_ref_draw(calls, seed) % static_cast<u32>(mx - mn));
+}
+
+float CAI_Crow::crow_ref_randF(u32& calls, u32 seed)
+{
+    return static_cast<float>(crow_ref_draw(calls, seed)) / 4294967295.0f;
+}
+
+float CAI_Crow::crow_ref_randF(u32& calls, u32 seed, float mn, float mx) { return mn + crow_ref_randF(calls, seed) * (mx - mn); }
+
+const MotionID& CAI_Crow::crow_anim_pick(SAnim& anims)
+{
+    if (ImmersionReplay::ReferenceActive())
+        return anims.m_Animations[crow_ref_randI(m_crow_ref_fx_calls, m_crow_ref_fx_seed, 0, (int)anims.m_Animations.size())];
+    return anims.GetRandom();
+}
+
+ref_sound& CAI_Crow::crow_sound_pick(SSound& sounds)
+{
+    if (ImmersionReplay::ReferenceActive())
+        return sounds.m_Sounds[crow_ref_randI(m_crow_ref_fx_calls, m_crow_ref_fx_seed, 0, (int)sounds.m_Sounds.size())];
+    return sounds.GetRandom();
+}
 
 void CAI_Crow::SAnim::Load(IKinematicsAnimated* visual, LPCSTR prefix)
 {
@@ -80,7 +158,12 @@ void CAI_Crow::init()
 {
     st_current = eUndef;
     st_target = eFlyIdle;
-    vGoalDir.set(10.0f * (Random.randF() - Random.randF()), 10.0f * (Random.randF() - Random.randF()), 10.0f * (Random.randF() - Random.randF()));
+    // Reference mode draws nothing from the shared generator here (the network ID is not known
+    // yet); net_Spawn re-derives the goal deterministically from the ID-seeded sim stream.
+    if (ImmersionReplay::ReferenceActive())
+        vGoalDir.set(0, 0, 0);
+    else
+        vGoalDir.set(10.0f * (Random.randF() - Random.randF()), 10.0f * (Random.randF() - Random.randF()), 10.0f * (Random.randF() - Random.randF()));
     vCurrentDir.set(0, 0, 1);
     vHPB.set(0, 0, 0);
     fDHeading = 0;
@@ -117,12 +200,28 @@ void CAI_Crow::Load(LPCSTR section)
     fMinHeight = pSettings->r_float(section, "min_height");
     vVarGoal = pSettings->r_fvector3(section, "goal_variability");
     fIdleSoundDelta = pSettings->r_float(section, "idle_sound_delta");
-    fIdleSoundTime = fIdleSoundDelta + fIdleSoundDelta * Random.randF(-.5f, .5f);
+    // Reference mode draws nothing from the shared generator here; net_Spawn sets the same
+    // formula deterministically from the ID-seeded sim stream once the ID is known.
+    fIdleSoundTime = ImmersionReplay::ReferenceActive() ? fIdleSoundDelta : fIdleSoundDelta + fIdleSoundDelta * Random.randF(-.5f, .5f);
 }
 
 BOOL CAI_Crow::net_Spawn(CSE_Abstract* DC)
 {
     BOOL R = inherited::net_Spawn(DC);
+    // Reference mode: the ID is valid from here on. Seed the per-crow streams and re-derive the
+    // values init()/Load() left neutral, in the same draw order and ranges the live path uses
+    // (six goal draws, then the idle-time draw), so the first scheduled frame is deterministic.
+    if (ImmersionReplay::ReferenceActive())
+    {
+        crow_ref_seed(ID());
+        vGoalDir.set(10.0f * (crow_ref_randF(m_crow_ref_sim_calls, m_crow_ref_sim_seed) - crow_ref_randF(m_crow_ref_sim_calls, m_crow_ref_sim_seed)),
+            10.0f * (crow_ref_randF(m_crow_ref_sim_calls, m_crow_ref_sim_seed) - crow_ref_randF(m_crow_ref_sim_calls, m_crow_ref_sim_seed)),
+            10.0f * (crow_ref_randF(m_crow_ref_sim_calls, m_crow_ref_sim_seed) - crow_ref_randF(m_crow_ref_sim_calls, m_crow_ref_sim_seed)));
+        fIdleSoundTime = fIdleSoundDelta + fIdleSoundDelta * crow_ref_randF(m_crow_ref_sim_calls, m_crow_ref_sim_seed, -.5f, .5f);
+        // vOldPosition is otherwise first written by state_Flying; pin it to the spawn position
+        // so the opening FlyIdle/FlyUp choice below does not read uninitialized memory.
+        vOldPosition.set(Position());
+    }
     setVisible(TRUE);
     setEnabled(TRUE);
 
@@ -176,8 +275,8 @@ void CAI_Crow::net_Destroy()
 }
 
 // crow update
-void CAI_Crow::switch2_FlyUp() { smart_cast<IKinematicsAnimated*>(Visual())->PlayCycle(m_Anims.m_fly.GetRandom()); }
-void CAI_Crow::switch2_FlyIdle() { smart_cast<IKinematicsAnimated*>(Visual())->PlayCycle(m_Anims.m_idle.GetRandom()); }
+void CAI_Crow::switch2_FlyUp() { smart_cast<IKinematicsAnimated*>(Visual())->PlayCycle(crow_anim_pick(m_Anims.m_fly)); }
+void CAI_Crow::switch2_FlyIdle() { smart_cast<IKinematicsAnimated*>(Visual())->PlayCycle(crow_anim_pick(m_Anims.m_idle)); }
 void CAI_Crow::switch2_DeathDead()
 {
     // AI need to pickup this
@@ -185,14 +284,14 @@ void CAI_Crow::switch2_DeathDead()
     if (self)
         self->spatial.type |= STYPE_VISIBLEFORAI;
     //
-    smart_cast<IKinematicsAnimated*>(Visual())->PlayCycle(m_Anims.m_death_dead.GetRandom());
+    smart_cast<IKinematicsAnimated*>(Visual())->PlayCycle(crow_anim_pick(m_Anims.m_death_dead));
 }
 void CAI_Crow::switch2_DeathFall()
 {
     Fvector V;
     V.mul(XFORM().k, fSpeed);
     //	m_PhysicMovementControl->SetVelocity(V);
-    smart_cast<IKinematicsAnimated*>(Visual())->PlayCycle(m_Anims.m_death.GetRandom(), TRUE, cb_OnHitEndPlaying, this);
+    smart_cast<IKinematicsAnimated*>(Visual())->PlayCycle(crow_anim_pick(m_Anims.m_death), TRUE, cb_OnHitEndPlaying, this);
 }
 
 void CAI_Crow::state_Flying(float fdt)
@@ -261,7 +360,7 @@ void CAI_Crow::state_DeathFall()
     }
     if (bPlayDeathIdle)
     {
-        smart_cast<IKinematicsAnimated*>(Visual())->PlayCycle(m_Anims.m_death_idle.GetRandom());
+        smart_cast<IKinematicsAnimated*>(Visual())->PlayCycle(crow_anim_pick(m_Anims.m_death_idle));
         bPlayDeathIdle = false;
     }
 }
@@ -339,23 +438,27 @@ void CAI_Crow::shedule_Update(u32 DT)
     }
     if ((eDeathFall != st_current) && (eDeathDead != st_current))
     {
+        // Reference mode draws from the ID-seeded per-crow sim stream (same order and ranges
+        // the live path uses); otherwise the shared generator is used exactly as before.
+        const bool ref = ImmersionReplay::ReferenceActive();
+        auto refF = [this](float mn, float mx) { return crow_ref_randF(m_crow_ref_sim_calls, m_crow_ref_sim_seed, mn, mx); };
         // At random times, change the direction (goal) of the plane
         if (fGoalChangeTime <= 0)
         {
-            fGoalChangeTime += fGoalChangeDelta + fGoalChangeDelta * Random.randF(-0.5f, 0.5f);
+            fGoalChangeTime += fGoalChangeDelta + fGoalChangeDelta * (ref ? refF(-0.5f, 0.5f) : Random.randF(-0.5f, 0.5f));
             Fvector vP;
             vP.set(Device.vCameraPosition.x, Device.vCameraPosition.y + fMinHeight, Device.vCameraPosition.z);
-            vGoalDir.x = vP.x + vVarGoal.x * Random.randF(-0.5f, 0.5f);
-            vGoalDir.y = vP.y + vVarGoal.y * Random.randF(-0.5f, 0.5f);
-            vGoalDir.z = vP.z + vVarGoal.z * Random.randF(-0.5f, 0.5f);
+            vGoalDir.x = vP.x + vVarGoal.x * (ref ? refF(-0.5f, 0.5f) : Random.randF(-0.5f, 0.5f));
+            vGoalDir.y = vP.y + vVarGoal.y * (ref ? refF(-0.5f, 0.5f) : Random.randF(-0.5f, 0.5f));
+            vGoalDir.z = vP.z + vVarGoal.z * (ref ? refF(-0.5f, 0.5f) : Random.randF(-0.5f, 0.5f));
         }
         fGoalChangeTime -= fDT;
         // sounds
         if (fIdleSoundTime <= 0)
         {
-            fIdleSoundTime = fIdleSoundDelta + fIdleSoundDelta * Random.randF(-0.5f, 0.5f);
+            fIdleSoundTime = fIdleSoundDelta + fIdleSoundDelta * (ref ? refF(-0.5f, 0.5f) : Random.randF(-0.5f, 0.5f));
             // if (st_current==eFlyIdle)
-            ::Sound->play_at_pos(m_Sounds.m_idle.GetRandom(), H_Root(), Position());
+            ::Sound->play_at_pos(crow_sound_pick(m_Sounds.m_idle), H_Root(), Position());
         }
         fIdleSoundTime -= fDT;
     }
@@ -397,7 +500,7 @@ void CAI_Crow::HitSignal(float /**HitAmount/**/, Fvector& /**local_dir/**/, CObj
         st_target = eDeathFall;
     }
     else
-        smart_cast<IKinematicsAnimated*>(Visual())->PlayCycle(m_Anims.m_death_dead.GetRandom());
+        smart_cast<IKinematicsAnimated*>(Visual())->PlayCycle(crow_anim_pick(m_Anims.m_death_dead));
 }
 
 void CAI_Crow::CreateSkeleton()
