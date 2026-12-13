@@ -1,0 +1,208 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-13",
+  "revision": "d17468dddcb05d7dae47433160a03ec12d20812b",
+  "exe_sha256": "48bcacde0b64bf899f0f58e04e9017a0e7ab789bfe8282922907734381911e43",
+  "build": "Release x64 VS 2022",
+  "profile": "cordon-ga-r4-taa-stock-1440-v1",
+  "content_sha256": "7abc9df4097de5913b9ce77086f4e9f0c4226b96d9eb7df14a3490d47dc50b72",
+  "native_world_claimed": false,
+  "runs": [
+    {
+      "tag": "mem",
+      "args": "-nodlssg -r5_native -immersion_replay immersion_replay\\r4_static.imr -start server(test/single/alife/load) client(localhost)",
+      "mode": "native",
+      "exit": 0,
+      "log_sha256": "a943e8c22e63bbd0f66bfee8cea1b89f57cd7bba41a94003a84b684af50cdbad",
+      "markers": [
+        "R5NATIVE requested=renderer_r5_native",
+        "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=r4 present=unwrap vendor=10de device=2204 size=2560x1440",
+        "R5NATIVE services=load,resources,world,ui,imgui",
+        "R5RESIZE 2560 1440",
+        "R5NATIVE first_present=1",
+        "R5AA taa=1045 other=0",
+        "R5MEM uploads=3 verified=1073 tables=1073 epochs=1",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=1073 retired=1073"
+      ],
+      "diagnostics": {
+        "enabled": false,
+        "errors": 0,
+        "warnings": 0
+      },
+      "sampled_modules": [
+        "d3d11.dll",
+        "d3d12.dll",
+        "d3d11on12.dll",
+        "rtsshooks64.dll",
+        "nvspcap64.dll"
+      ],
+      "replay": "r4_static",
+      "bench_sha256": "bd65bbba49b3e52def00c7b6d59a405c0341550adf0dd83e327a3a4f58f1b26b",
+      "counted": 400,
+      "qualified": 256
+    },
+    {
+      "tag": "memroute",
+      "args": "-nodlssg -renderer renderer_r5_native -immersion_sim -immersion_reference -immersion_replay immersion_replay\\cordon.imr -start server(test/single/alife/load) client(localhost)",
+      "mode": "native",
+      "exit": 0,
+      "log_sha256": "145e83fb5393729cc7f6043ae4fdfc7686ab103363020a925e829efff1d52d21",
+      "markers": [
+        "R5NATIVE requested=renderer_r5_native",
+        "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=r4 present=unwrap vendor=10de device=2204 size=2560x1440",
+        "R5NATIVE services=load,resources,world,ui,imgui",
+        "R5RESIZE 2560 1440",
+        "R5NATIVE first_present=1",
+        "R5AA taa=2269 other=0",
+        "R5MEM uploads=3 verified=2297 tables=2297 epochs=1",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=2297 retired=2297"
+      ],
+      "diagnostics": {
+        "enabled": false,
+        "errors": 0,
+        "warnings": 0
+      },
+      "sampled_modules": [
+        "d3d11.dll",
+        "d3d12.dll",
+        "d3d11on12.dll",
+        "rtsshooks64.dll",
+        "nvspcap64.dll"
+      ],
+      "replay": "cordon",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "route_rows": 1911
+    }
+  ],
+  "negative_exit_codes": {
+    "original": 0,
+    "missing_memory": 1,
+    "duplicate_memory": 1,
+    "wrong_diagnostic_family": 1,
+    "wrong_uploads": 1,
+    "wrong_verified": 1,
+    "wrong_tables": 1,
+    "wrong_epochs": 1
+  },
+  "startup_unittests": 96,
+  "resource_test": {
+    "revision": "cad8a7e5386baeb5ab59516751ba7230b232027e",
+    "test_exe_sha256": "48d1135279b87d7566f5131d86c35e785e52c4c663e59f4398d33cc4fcf011c0",
+    "debug_layer": true,
+    "results": [
+      {
+        "tag": "res-b",
+        "exit": 0,
+        "summary": [
+          "ADAPTER name=NVIDIA GeForce RTX 3090 hardware=1",
+          "RESULT checks=59 fails=0",
+          "COUNTS uploads=20 verified=1 tables=3 epochs=4"
+        ],
+        "stdout_sha256": "c42914520a92a1fc712810eda8f34c65d9b14994441ebd007a619925784ef1e5",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "debug_errors": 0,
+        "debug_warnings": 0
+      },
+      {
+        "tag": "res-warp",
+        "exit": 0,
+        "summary": [
+          "ADAPTER name=Microsoft Basic Render Driver hardware=0",
+          "RESULT checks=59 fails=0",
+          "COUNTS uploads=20 verified=1 tables=3 epochs=4"
+        ],
+        "stdout_sha256": "892829da2451c3a02e8da35aca50ddee8f00e88d80e1c95f732dbc8104153ef2",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "debug_errors": 0,
+        "debug_warnings": 0
+      }
+    ],
+    "previous_revision": "90cd58bee199a290b336f625268245b40c007750",
+    "rejected": {
+      "tag": "res-a",
+      "exit": 1,
+      "summary": [
+        "ADAPTER name=NVIDIA GeForce RTX 3090 hardware=1",
+        "FAIL info-no-errors line=663",
+        "FAIL info-no-warnings line=664",
+        "RESULT checks=55 fails=2",
+        "COUNTS uploads=13 verified=1 tables=3 epochs=4"
+      ],
+      "stdout_sha256": "9244ee185b634f0496d4c1189a9e30114fa7fb44137c523d8f53526652c8ac9e",
+      "stderr_sha256": "f8e9e700f3ad060279ccb1f436df43b6f0834a5d8ed9b9561d39bcad807b4ead",
+      "debug_errors": 7,
+      "debug_warnings": 9
+    }
+  },
+  "hybrid_debug": [
+    {
+      "tag": "dbg2",
+      "sha256": "243b1316a431d3d69ad74f3ffa3d3de9e2300330cc765208bcff449d698dcd20",
+      "exe_sha256": "3c1c4a02aa74a9d61be922d1dcb3e078da4981844fc701f4e6df6f248a5cc43e",
+      "exit": 0,
+      "markers": [
+        "R5NATIVE requested=renderer_r5_native",
+        "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=r4 present=unwrap vendor=10de device=2204 size=2560x1440",
+        "R5NATIVE services=load,resources,world,ui,imgui",
+        "R5RESIZE 2560 1440",
+        "R5NATIVE first_present=1",
+        "immersion_replay: done frames=754",
+        "R5AA taa=853 other=0",
+        "R5NATIVE error=diagnostics hr=0x80004005 errors=1771 warnings=36055 discarded=0"
+      ],
+      "d3d12": {
+        "severity=2 id=1328": 1713,
+        "severity=2 id=820": 14147,
+        "severity=2 id=680": 27,
+        "severity=1 id=527": 1762,
+        "severity=2 id=821": 19231,
+        "severity=2 id=679": 84,
+        "severity=2 id=695": 853,
+        "severity=1 id=664": 9
+      },
+      "d3d11_linkage": {
+        "ID3D11DeviceContext::DrawIndexed: Vertex Shader - Hull Shader": 12453,
+        "ID3D11DeviceContext::DrawIndexed: Vertex Shader - Geometry Shader": 2600
+      },
+      "startup_check": "fail",
+      "revision": "de6839b50059313b4ff45f5c5c3761c515ded0d5",
+      "note": "Local diagnostics pilot before the success marker and compatibility failure policy were corrected in bc94b9342. This pilot is not a branch tip."
+    },
+    {
+      "tag": "dbg3",
+      "sha256": "294a9c28df506169701d68b3384620b23dc7dc76d562932847ad96f57bbdb859",
+      "exe_sha256": "48bcacde0b64bf899f0f58e04e9017a0e7ab789bfe8282922907734381911e43",
+      "exit": 0,
+      "markers": [
+        "R5NATIVE requested=renderer_r5_native",
+        "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=r4 present=unwrap vendor=10de device=2204 size=2560x1440",
+        "R5NATIVE services=load,resources,world,ui,imgui",
+        "R5RESIZE 2560 1440",
+        "R5NATIVE first_present=1",
+        "immersion_replay: done frames=754",
+        "R5AA taa=853 other=0",
+        "R5MEM uploads=3 verified=881 tables=881 epochs=1",
+        "R5NATIVE error=diagnostics hr=0x80004005 errors=27 warnings=36491 discarded=0"
+      ],
+      "d3d12": {
+        "severity=2 id=1328": 2149,
+        "severity=2 id=820": 14147,
+        "severity=2 id=680": 27,
+        "severity=2 id=821": 19231,
+        "severity=2 id=679": 84,
+        "severity=2 id=695": 853,
+        "severity=1 id=664": 9,
+        "severity=1 id=666": 18
+      },
+      "d3d11_linkage": {
+        "ID3D11DeviceContext::DrawIndexed: Vertex Shader - Hull Shader": 12446,
+        "ID3D11DeviceContext::DrawIndexed: Vertex Shader - Geometry Shader": 2600,
+        "ID3D11DeviceContext::DrawIndexed: Vertex Shader - Pixel Shader": 6666
+      },
+      "startup_check": "fail",
+      "revision": "d17468dddcb05d7dae47433160a03ec12d20812b"
+    }
+  ]
+}

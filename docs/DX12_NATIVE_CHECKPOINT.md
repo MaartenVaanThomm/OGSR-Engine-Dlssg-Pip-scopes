@@ -4,6 +4,14 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N1 milestone 2 of 4
+
+**Persistent storage verified · Delivery 6/36, follow-up 0/8.** [Release x64 d17468ddd](renderer/evidence/2026-12-13-n1-memory.json) verified 3,370 GPU readbacks and descriptor allocations. Each launch uploaded two buffers and a 13 × 7 texture once. The full route matched all 1,911 N0 rows exactly. R4 still renders the world.
+
+- **Checks.** At `cad8a7e53`, the RTX 3090 and WARP each passed 59 standalone debug checks, including a deliberately blocked queue, stale generations and exhaustion. All 96 startup tests passed and seven altered real logs failed. See [memory results](renderer/N1_RESOURCES.md#memory-results).
+- **Limits.** The [hybrid debug replay](renderer/N1_RESOURCES.md#hybrid-debug-investigation) showed zero remaining state mismatches after the post-unwrap flush. It still failed on translated shader linkage errors and warnings. Keep this failure visible.
+- **Next.** Validate reflected bindings, pipeline identity and changing constants on the GPU. Shader and pipeline code prepared in parallel receives credit only after integrated checks. Keep GPU launches separate under the T3 mutex.
+
 ## 13 December 2026 · N1 milestone 1 of 4
 
 **Startup verified · Delivery 5/36, follow-up 0/8.** [Release x64 c322aff4e](renderer/evidence/2026-12-13-n1-startup.json) passed default R4, R5 compatibility and both hybrid selectors. The D3D12 frame ring verified 1,073 stationary and 2,297 full-route GPU serials after retirement. The full route matched all 1,911 N0 rows exactly. R4 still renders the world through D3D11On12 in hybrid mode. No native level credit.
