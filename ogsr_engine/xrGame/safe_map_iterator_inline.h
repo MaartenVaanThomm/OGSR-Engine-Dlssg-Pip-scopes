@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include "ImmersionReplay.h"
+
 #define TEMPLATE_SPEZIALIZATION template <typename _key_type, typename _data_type, typename _predicate, bool use_time_limit, typename _cycle_type, bool use_first_update>
 
 #define CSSafeMapIterator CSafeMapIterator<_key_type, _data_type, _predicate, use_time_limit, _cycle_type, use_first_update>
@@ -78,10 +80,22 @@ TEMPLATE_SPEZIALIZATION
 IC typename CSSafeMapIterator::_iterator& CSSafeMapIterator::next() { return (m_next_iterator); }
 
 TEMPLATE_SPEZIALIZATION
-IC void CSSafeMapIterator::start_timer() { m_timer.Start(); }
+IC void CSSafeMapIterator::start_timer()
+{
+    m_timer.Start();
+    m_reference_budget_used = 0;
+}
 
 TEMPLATE_SPEZIALIZATION
-IC bool CSSafeMapIterator::time_over() { return (use_time_limit && !m_first_update && (m_timer.GetElapsed_sec() >= m_max_process_time)); }
+IC bool CSSafeMapIterator::time_over()
+{
+    if (!use_time_limit || m_first_update)
+        return false;
+    // -immersion_reference: a fixed object count per pass instead of wall time, so the same objects update in the same frames
+    if (ImmersionReplay::ReferenceActive())
+        return ++m_reference_budget_used > ImmersionReplay::ReferenceAlifeObjectBudget();
+    return m_timer.GetElapsed_sec() >= m_max_process_time;
+}
 
 TEMPLATE_SPEZIALIZATION
 IC void CSSafeMapIterator::set_process_time(const float& process_time) { m_max_process_time = process_time; }

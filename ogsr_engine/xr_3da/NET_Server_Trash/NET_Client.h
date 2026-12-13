@@ -58,8 +58,10 @@ public:
     virtual void OnConnectRejected(){};
 
     // time management
-    IC u32 timeServer() { return device_timer->GetElapsed_ms(); }
-    IC u32 timeServer_Async() { return device_timer->GetElapsed_ms(); }
+    // Both follow Device.TimerAsync(), which is the raw device timer unless the opt-in simulated clock
+    // (-immersion_sim) is active: then net-event stamps and latency count simulated time, not wall time.
+    u32 timeServer();
+    u32 timeServer_Async();
 
     BOOL net_Syncronised;
     virtual BOOL net_IsSyncronised() { return net_Syncronised; }
