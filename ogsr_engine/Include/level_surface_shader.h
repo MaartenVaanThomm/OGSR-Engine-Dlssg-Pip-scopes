@@ -118,9 +118,12 @@ struct PSOutput
 float3 normalized(float3 value)
 {
     precise float lengthSquared = orderedDot3(value, value);
-    precise float3 result = lengthSquared > 0.000000000001f
-        ? value / sqrt(lengthSquared)
-        : float3(0.0f, 1.0f, 0.0f);
+    precise float3 result = float3(0.0f, 1.0f, 0.0f);
+    [branch] if (lengthSquared > 0.000000000001f)
+    {
+        precise float inverseLength = rsqrt(lengthSquared);
+        result = value * inverseLength;
+    }
     return result;
 }
 
