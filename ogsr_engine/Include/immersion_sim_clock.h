@@ -27,6 +27,7 @@ constexpr std::uint32_t ReferenceBaseMs = 10000u;                // clock value 
 constexpr double ReferenceDt = 0.01;                             // the only step the reference accepts
 constexpr std::uint32_t ReferenceCameraSeed = Seed ^ 0xCA3E7A00u; // dedicated camera-effect stream
 constexpr std::uint32_t ReferenceLuaSeed = Seed ^ 0x1AA50000u;    // math.randomseed of the game script VM
+constexpr std::uint32_t ReferenceQuickStepSeed = Seed ^ 0x71E50000u; // ODE SOR constraint-shuffle order
 constexpr std::uint32_t ReferenceOsTimeBase = 1700000000u;        // os.time() = base + simulated seconds
 constexpr std::uint32_t ReferenceAlifeObjectBudget = 512u;       // objects per ALife level-registry pass
 

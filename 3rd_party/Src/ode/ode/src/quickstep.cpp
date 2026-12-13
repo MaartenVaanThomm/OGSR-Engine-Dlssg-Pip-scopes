@@ -297,6 +297,17 @@ struct IndexError {
 	int index;		// row index
 };
 
+// OGSR: opt-in deterministic QuickStep constraint order for -immersion_reference
+// (repeatable R4 reference). Zero (default) keeps the historical entropy shuffle.
+// A nonzero seed, set from the engine only in reference mode, reseeds the shuffle
+// before every pass, so the same row count always yields the same order on any thread.
+static unsigned long qs_fixed_shuffle_seed = 0;
+
+void dQuickStepSetFixedShuffleSeed (unsigned long seed)
+{
+	qs_fixed_shuffle_seed = seed;
+}
+
 
 #ifdef REORDER_CONSTRAINTS
 
@@ -426,6 +437,9 @@ static void SOR_LCP (int m, int nb, dRealMutablePtr J, int *jb, dxBody * const *
 #ifdef RANDOMLY_REORDER_CONSTRAINTS
 		if ((iteration & 3) == 0) {
             static thread_local std::mt19937 rng{std::random_device{}()};
+            // OGSR: reference mode fixes the order (same row count, same order, any thread).
+            if (qs_fixed_shuffle_seed)
+                rng.seed(qs_fixed_shuffle_seed);
 
 			std::shuffle(order, order + m, rng);
 			/*

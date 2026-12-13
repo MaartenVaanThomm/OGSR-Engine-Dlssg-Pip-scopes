@@ -245,6 +245,9 @@ void StartSimClock(const Replay& run)
         g_lastContinual = immersion_sim::ReferenceBaseMs;
         g_camera_random.seed(immersion_sim::ReferenceCameraSeed);
         g_camera_seeded = true;
+        // Deterministic QuickStep SOR constraint order from the first fixed tick (the shuffle
+        // otherwise draws from OS entropy per run and the actor drifts within ~750 steps).
+        dQuickStepSetFixedShuffleSeed(immersion_sim::ReferenceQuickStepSeed);
     }
     else
     {
@@ -288,6 +291,7 @@ void StopSimClock(const char* reason)
     // Adjust first, then release the fixed flag, so a concurrent TimerAsync() never sees the raw clock without it.
     Device.dwSimAsyncAdjust.store(g_clock.offsetMs(), std::memory_order_relaxed);
     Device.bSimAsyncFixed.store(false, std::memory_order_release);
+    dQuickStepSetFixedShuffleSeed(0); // back to the entropy shuffle for post-run gameplay
     Log("immersion_sim: clock stop reason=" + std::string(reason) + " ticks=" + std::to_string(ticks) +
         " last_ms=" + std::to_string(last) + " continue_offset_ms=" + std::to_string(static_cast<s32>(g_clock.offsetMs())));
 }
