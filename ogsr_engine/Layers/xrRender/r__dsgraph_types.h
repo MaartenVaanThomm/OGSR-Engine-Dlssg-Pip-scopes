@@ -63,6 +63,10 @@ public:
     float ssa{};
     mapNormalDirect* items{};
     xr_unordered_map<u32, _TreeItem>* trees{};
+    // Reference recording only: traversal creation ordinal of this pass entry
+    // for the current build, tie-breaks equal ssa deterministically. Unused
+    // otherwise; assigned in r_dsgraph_insert_static, read in render_graph_static.
+    u32 refOrder{};
 
     mapNormalItems()
     {
