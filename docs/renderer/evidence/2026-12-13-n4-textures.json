@@ -1,0 +1,276 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-13",
+  "milestone": "N4 M1",
+  "scope": "Texture ingestion and hardware sampling. The level pass still displays material IDs.",
+  "engine": "5076f741b",
+  "adapter": "RTX 3090",
+  "reference": "N3 blocked12",
+  "tests": {
+    "cpu": 239,
+    "level_texture": 35
+  },
+  "runs": {
+    "tex12": {
+      "tag": "tex12",
+      "mode": "live",
+      "revision": "5076f741b",
+      "log_sha256": "fd28bab682ba2ff4cf794fbe9b6168adba2c0ff9deb882a4709ac297fd79732b",
+      "binary_sha256": "03969dc2024ef706b8a2bc434f2dee53e7db1a82d9d7c21c00c9e8c25a10eebf",
+      "session_unchanged": true,
+      "exit": 0,
+      "startup_and_shutdown": [
+        "R5NATIVE requested=renderer_r5_native",
+        "R5NATIVE active=renderer_r5_native api=d3d12 mode=hybrid partial=1 d11on12=1 world=static present=direct vendor=10de device=2204 size=2560x1440",
+        "R5NATIVE services=load,resources,ui,imgui",
+        "R5NATIVE first_present=1",
+        "LEVELCAT ready shaders=549 visuals=16513 normal=11416 alternate=4871 windows=450887 materials=043d0e62b9ce34ea geometry=19649977541bcc79",
+        "LEVELCAT unload",
+        "R5AA taa=0 other=0",
+        "R5MEM uploads=3 verified=2297 tables=2297 epochs=1",
+        "R5PIPE draws=2297 verified=2297 psos=1 hits=1",
+        "LEVELPATH disabled=1 unwrap=0 compose=0 direct=2269 blank=28",
+        "R5NATIVE debug=0 errors=0 warnings=0",
+        "R5NATIVE end presents=2297 retired=2297"
+      ],
+      "views_by_kind": {
+        "main": 2269,
+        "pip": 250
+      },
+      "live_presents": 2269,
+      "resident_hooks": [
+        "nvspcap64.dll",
+        "RTSSHooks64.dll"
+      ],
+      "replay_sha256": "ce35bb79d0cd6ded20c2296e851a6e7087d9458b1e94c3067765e6e79e18c296",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "samples_sha256": {
+        "f1342/main.color.raw": "f3cc06e7988ea2e171bf8710ed030f2608ed1fdd5116554077bd697ba45a0107",
+        "f1342/main.depth.raw": "3d545604ebfbfc21e2eaaa8eef64a08da903ffd81b02eba85deed468b4f22309",
+        "f1342/main.id.raw": "a8ebf577fddd0f3c5f8f457865f066ab0b76b981314821e98b910a05c5064b0d",
+        "f1342/main.issued": "d775fc0e1f8b2d3b4dd27b3b50b6b67bce0c50952f0e5a737e4d464103d6331b",
+        "f1375/main.color.raw": "65fedb8591b3e517a6ea77e9186d291fe56a5dee818764e9d9fff94031e58868",
+        "f1375/main.depth.raw": "8f3d6021fee86963bd307eb93ce21dcf0d7dafcde946194eaed791f668f6cd28",
+        "f1375/main.id.raw": "cab54a08ea4cc67626c413c18c4c9d992efbcea0d0b1e390e8ecc3280b53432d",
+        "f1375/main.issued": "c84fb58fb20f7a7efd287d44ff66f29d2739815e724342c5e1108bbbb71e0879",
+        "f1408/main.color.raw": "ccdb1ec8300ac66d6a69702dbf49796b3fcb4f4d564fc187449708d4138319a8",
+        "f1408/main.depth.raw": "565a79d36389324a8bcf388b60c3720839ee074a34435f106324a6673efa7abd",
+        "f1408/main.id.raw": "2fb8759bcdfd8f1d6368f2bd8e44544fac4ce6e173b205dd3f68da61a08509b2",
+        "f1408/main.issued": "c32d636f6b573eab4492bab3941031f08bed623967f8e934c9f30653d610b614",
+        "f1768/main.color.raw": "278bda4cd6478e5e8ab18a9cf62f43f52cee9ce3e76a9fc94da69b906567b65d",
+        "f1768/main.depth.raw": "cfdb4c095bd1a1cc1e2eaa4ec472d31f9266493d645cbd7ac28390dceb4cec58",
+        "f1768/main.id.raw": "af61d9f7514066818b01ce6559e7f7a7b8db8edb9ec070fa1392bdc4985cb18a",
+        "f1768/main.issued": "e8b2eeb39678613136a8865565717c10d3d79ce9c5a763613c450368a21e013e",
+        "f1769/main.color.raw": "deb914b2d4582011e50244f71ec4dea5d98c695005530f3064d330b6427f6e36",
+        "f1769/main.depth.raw": "bb435b8a6a9a08345fa4de12952250119a24ab12c732049566e0fc4704582394",
+        "f1769/main.id.raw": "b92ccfc11854fa7a25c4897c4550542715aaf9d05f46ae8b285bad905557d9b3",
+        "f1769/main.issued": "5e92929cbc0c63349d4cba950bdf6a66e635b8340cda0a0faa74878d6b89aed2",
+        "f1775/main.color.raw": "a3bd5772189629cfced67df8dfdd2334a541d44247d598ffacc04b7f1754e9af",
+        "f1775/main.depth.raw": "4a73c741e0c1ec5086f7ff3d4debda33d328b1c6aba973d181deb238ccf1175e",
+        "f1775/main.id.raw": "e4868a777cb5f3c83d313e9dee0a37294437c0dd30645f7d57c9f7c5a4e11b36",
+        "f1775/main.issued": "e8e604c81c46cfa968bb75d0b266a0b25cd48459f26b3134df68bedbe4d7c818",
+        "f1900/main.color.raw": "3fac6fff79f8f7ddc84d65245fe3585e85bccae2554422339bacbaea4837b504",
+        "f1900/main.depth.raw": "190c2302e3cb2518cfc1d301baf687a6167de36b1b112660e47c6feccf8daeea",
+        "f1900/main.id.raw": "5e95bbb7429a04b58a667a60828f5ea5193e7640872f9e55809c4a537256f70e",
+        "f1900/main.issued": "07404b9c2a2ad431f81e04fd9600b9d218e0a72a17236a4d4e291bcdcb5c9610",
+        "f250/main.color.raw": "eca9df4b978038fceefff3a137db978f0a4e8c458f2e8c0c4214bb4a3987faaf",
+        "f250/main.depth.raw": "7ed5a0e33c7a1155ecad5b284c066d48c72a9030b5941225e8e670e2a7f4b29d",
+        "f250/main.id.raw": "8d95a0fa0e281a26456e27b7f13bc37a55da33219c5f7224637d691cc38099b7",
+        "f250/main.issued": "97ccf2f38f84a648b9089d7122d93851ae4e8f12146de4c6da1ffc60dc69934c",
+        "f250/pip.color.raw": "a73c6577d218b92036b390a01049baad76c705046a24f2348d5336ae29f30330",
+        "f250/pip.depth.raw": "0ce74144843ffd5db2604836f5e74f7b44eeaa8d4c138e6d764fe9392b674dad",
+        "f250/pip.id.raw": "eb32afdaf2fd12b4f9119ef0d44b4bad23e7e2fd0cf96e9fba71fa9517140f9d",
+        "f250/pip.issued": "524af25937e7a98d3673a7c14cf695b6ca0b4d392656bad620171d06901bc45b",
+        "f251/main.color.raw": "e29bead037f7ca3f9ae1da6fb787ea3e9df126ac901a91e83afc72e886cea052",
+        "f251/main.depth.raw": "d75b44e10031cc30de27bd2a01d72f2b8f03e3d55b4c54364db56f0228e147e2",
+        "f251/main.id.raw": "ffb29c87f3deda0a9e7caa0e51e13053ecc77ccff2496d776759fbd38a5bb501",
+        "f251/main.issued": "97ccf2f38f84a648b9089d7122d93851ae4e8f12146de4c6da1ffc60dc69934c",
+        "f251/pip.color.raw": "129fcc86fbc011d2d3de225d05986e780a03f872343a5d3a07f7e13aab339ea4",
+        "f251/pip.depth.raw": "93444c047ea83715a7b3a5c0b61b3bb079d0e9f1ac4008d387fccf0a97e49e29",
+        "f251/pip.id.raw": "ad89ebbc853faa0575a90e02620a3222b6dd5ca337183da5ea31ddb49f366f60",
+        "f251/pip.issued": "524af25937e7a98d3673a7c14cf695b6ca0b4d392656bad620171d06901bc45b",
+        "f80/main.color.raw": "2319d464518add07e763ce5a8267c7a5f7bc6644f686c8a422e60dcb8bf034ef",
+        "f80/main.depth.raw": "a700aa4976f6a462000f2863185572f91a4411457c66e75784f08c1bcec3af54",
+        "f80/main.id.raw": "a6317026fd5484b8f3ef1116f97091cf14287ef49b70bce3afff68139199862c",
+        "f80/main.issued": "97ccf2f38f84a648b9089d7122d93851ae4e8f12146de4c6da1ffc60dc69934c",
+        "f800/main.color.raw": "77d2c307b374f59065ce671fc56d0fff7468c9ddd515ca5fdd7fc75efbbb77f4",
+        "f800/main.depth.raw": "c6d2de8a1e0d7bc1638764f7aaa33481bfa0b3c54d645f264e36b0fef50e51e8",
+        "f800/main.id.raw": "8a86686b70df3da79098aa77b7920380ce4b1060b6066b4f5c40f4b582594f4a",
+        "f800/main.issued": "b0750cdefce60a423358f4eb5aeaa9d6e91775723b93593a93c8a71546496190"
+      },
+      "originals": {
+        "images": 398,
+        "mips": 3736,
+        "bytes": 203479052,
+        "formats": {
+          "BC3": 53,
+          "BC1": 331,
+          "BC2": 12,
+          "RGBA8": 1,
+          "BGRA8": 1
+        },
+        "origins": {
+          "gamedata.sq_textures": 353,
+          "gamedata.sq_levels": 19,
+          "S.G.C_Summer.sq_addons": 26
+        },
+        "source_files_sha256": "47444f60b135050ecded4f123612910369a3ed72a76540daff5156eae55487ef",
+        "decoded_stream_sha256": "66f21fa8521c99bf363558d9ad5a242a16de1cb8d19dce23ac2bc9affbe41cdf",
+        "native_verified": 398,
+        "LEVELIVE view": {
+          "count": 2519,
+          "n3_exact": true
+        },
+        "LEVELLOD": {
+          "count": 2519,
+          "n3_exact": true
+        },
+        "LEVELIVE present": {
+          "count": 2269,
+          "n3_exact": true
+        },
+        "exact_n3_files": 52
+      },
+      "texture_markers": [
+        "LEVELTEX begin native=1 shaders=549 textures=398 aniso=16 bias=-0.5",
+        "LEVELTEX ready 398 3736 203479052",
+        "LEVELTEX unload 398"
+      ]
+    },
+    "tex4": {
+      "tag": "tex4",
+      "mode": "control",
+      "revision": "5076f741b",
+      "log_sha256": "e539dc384d3cc1443bbc21e024e3ca4513eae7dc20d37abfd949413b3e0076d5",
+      "binary_sha256": "03969dc2024ef706b8a2bc434f2dee53e7db1a82d9d7c21c00c9e8c25a10eebf",
+      "session_unchanged": true,
+      "exit": 0,
+      "startup_and_shutdown": [
+        "R5START requested=renderer_r4",
+        "R5START active=renderer_r4 d3d11 vendor=10de device=2204 size=2560x1440 feature=b100",
+        "LEVELCAT ready shaders=549 visuals=16513 normal=11416 alternate=4871 windows=450887 materials=043d0e62b9ce34ea geometry=19649977541bcc79",
+        "LEVELCAT unload",
+        "R5AA taa=2269 other=0"
+      ],
+      "views_by_kind": {
+        "main": 2269,
+        "pip": 250
+      },
+      "live_presents": 0,
+      "resident_hooks": [
+        "nvspcap64.dll",
+        "RTSSHooks64.dll"
+      ],
+      "replay_sha256": "ce35bb79d0cd6ded20c2296e851a6e7087d9458b1e94c3067765e6e79e18c296",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "originals": {
+        "images": 398,
+        "mips": 3736,
+        "bytes": 203479052,
+        "formats": {
+          "BC3": 53,
+          "BC1": 331,
+          "BC2": 12,
+          "RGBA8": 1,
+          "BGRA8": 1
+        },
+        "origins": {
+          "gamedata.sq_textures": 353,
+          "gamedata.sq_levels": 19,
+          "S.G.C_Summer.sq_addons": 26
+        },
+        "source_files_sha256": "47444f60b135050ecded4f123612910369a3ed72a76540daff5156eae55487ef",
+        "decoded_stream_sha256": "66f21fa8521c99bf363558d9ad5a242a16de1cb8d19dce23ac2bc9affbe41cdf",
+        "native_verified": 0,
+        "LEVELIVE view": {
+          "count": 2519,
+          "n3_exact": true
+        },
+        "LEVELLOD": {
+          "count": 2519,
+          "n3_exact": true
+        },
+        "exact_n3_files": 52
+      },
+      "texture_markers": [
+        "LEVELTEX begin native=0 shaders=549 textures=398 aniso=16 bias=-0.5",
+        "LEVELTEX ready 398 3736 203479052",
+        "LEVELTEX unload 398"
+      ],
+      "sample_hashes_equal_to": "tex12"
+    },
+    "plain": {
+      "tag": "plain",
+      "mode": "r4",
+      "revision": "5076f741b",
+      "log_sha256": "f889f62f53af6bf78ec831d2062a87f47e47a29f050e02d2667c7789cdae60e1",
+      "binary_sha256": "03969dc2024ef706b8a2bc434f2dee53e7db1a82d9d7c21c00c9e8c25a10eebf",
+      "session_unchanged": true,
+      "exit": 0,
+      "startup_and_shutdown": [
+        "R5START requested=renderer_r4",
+        "R5START active=renderer_r4 d3d11 vendor=10de device=2204 size=2560x1440 feature=b100",
+        "R5AA taa=1368 other=0"
+      ],
+      "views_by_kind": {},
+      "live_presents": 0,
+      "resident_hooks": [
+        "nvspcap64.dll",
+        "RTSSHooks64.dll"
+      ],
+      "replay_sha256": "61ab63e3a323733279cf7aa2ac7dadee8fb14acb3e3b80c4b89bc624892d5a9a",
+      "diagnostic_markers": 0,
+      "qualified_samples": 256
+    }
+  },
+  "gpu_checks": {
+    "texdiag1": {
+      "exit": 0,
+      "output_sha256": "cf2ed118a0da98374978d9f02e6211c38db635432c9c08d9d48dcabee6a4ffe4",
+      "results": [
+        "adapter=10de:2204",
+        "faults=0"
+      ]
+    },
+    "sample1": {
+      "exit": 1,
+      "output_sha256": "8c5e36dba15c7b55d4ae1fea1ea2c0572e49d3a1d8bd970671e131f7879c184c",
+      "results": [
+        "adapter=10de:2204",
+        "sample 0 expected 0.50196078 0.21586050 actual 0.50196081 0.21582031",
+        "sample 1 expected 0.25098039 0.05126946 actual 0.37647060 0.13354492",
+        "sample 2 expected 0.75294118 0.52711513 actual 0.50196081 0.28930664",
+        "sample 3 expected 0.50196078 0.21586050 actual 0.50196081 0.21582031",
+        "faults=0"
+      ]
+    },
+    "sample2": {
+      "exit": 0,
+      "output_sha256": "f720bad5585f7a8080a3e35e71fcb1809cbc95eaa67aca15347f96948790e642",
+      "results": [
+        "adapter=10de:2204",
+        "sample 0 expected 0.50196078 0.21586050 actual 0.50196081 0.21582031",
+        "sample 1 expected 0.37647059 0.13356498 actual 0.37647060 0.13354492",
+        "sample 2 expected 0.50196078 0.28919229 actual 0.50196081 0.28930664",
+        "sample 3 expected 0.50196078 0.21586050 actual 0.50196081 0.21582031",
+        "sample 4 expected 0.25098039 0.05126946 actual 0.25098041 0.05126953",
+        "sample 5 expected 0.75294118 0.52711513 actual 0.75294119 0.52734375",
+        "faults=0"
+      ]
+    },
+    "wrongbias": {
+      "exit": 1,
+      "output_sha256": "f105a01efd77935b4a79d36219d9202a96f9d3cdbea6a1d36d49b94f8a7f6a0f",
+      "results": [
+        "adapter=10de:2204",
+        "sample 0 expected 0.50196078 0.21586050 actual 0.50196081 0.21582031",
+        "sample 1 expected 0.37647059 0.13356498 actual 0.25098041 0.05126953",
+        "sample 2 expected 0.50196078 0.28919229 actual 0.75294119 0.52734375",
+        "sample 3 expected 0.50196078 0.21586050 actual 0.50196081 0.21582031",
+        "sample 4 expected 0.25098039 0.05126946 actual 0.50196081 0.28930664",
+        "sample 5 expected 0.75294118 0.52711513 actual 0.75294119 0.52734375",
+        "faults=0"
+      ]
+    }
+  }
+}

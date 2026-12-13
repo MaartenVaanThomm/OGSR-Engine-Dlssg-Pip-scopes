@@ -4,11 +4,11 @@
 
 ![Native Cordon delivery and follow-up checks by phase](renderer/native-progress.svg)
 
-**Next up · Phase N4** — Upload DDS textures with the original formats, colour spaces, mip chains and sampling.
+**Next up · Phase N4** — Draw terrain layers, buildings and static props with the selected level materials.
 
-N3 passed independent review for partial live geometry. The actor camera drives native draws with surface import disabled. Materials and full-process debug qualification remain open.
+All 398 Cordon texture images matched their original files and D3D12 readbacks. The live route still shows N3 material IDs. The matched surface pass and full-process debug qualification remain open.
 
-[Checkpoint](DX12_NATIVE_CHECKPOINT.md) · [Phase reviews](DX12_NATIVE_PLAN.md#phase-reviews) · [Delivery contract](DX12_NATIVE_PLAN.md#delivery-contract) · [Research handoff](renderer/HANDOFF.md) · [R4 reference](renderer/evidence/2026-12-13-n0-inputs.json) · [Route](renderer/evidence/2026-12-13-n0-route.json) · [Planning ranges](DX12_NATIVE_PLAN.md#planning-ranges) · [Repeatability](renderer/N0_CORDON.md#repeatability-at-b8377d682) · [Inventory](renderer/N0_CORDON.md#pass-and-service-inventory) · [N1 startup](renderer/N1_RESOURCES.md#startup-results) · [Memory](renderer/N1_RESOURCES.md#memory-results) · [Pipelines](renderer/N1_RESOURCES.md#pipeline-results) · [Lifetime](renderer/N1_RESOURCES.md#resize-and-shutdown) · [N1 review](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n1-phase-review) · [Architecture](renderer/NATIVE_ARCHITECTURE.md) · [N2 geometry](renderer/N2_GEOMETRY.md#loader-results) · [Native draws](renderer/N2_GEOMETRY.md#native-draw-results) · [Matched R4 comparison](renderer/N2_GEOMETRY.md#matched-r4-comparison) · [Fault controls](renderer/N2_GEOMETRY.md#submission-fault-controls) · [N2 review](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n2-phase-review) · [N3 camera](renderer/N3_LIVE_CAMERA.md#live-camera-results) · [Visibility](renderer/N3_LIVE_CAMERA.md#visibility-results) · [Ordered draws](renderer/N3_LIVE_CAMERA.md#ordered-draw-and-image-comparison) · [Direct output](renderer/N3_LIVE_CAMERA.md#direct-output-with-import-disabled) · [N3 review](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n3-phase-review)
+[Checkpoint](DX12_NATIVE_CHECKPOINT.md) · [Phase reviews](DX12_NATIVE_PLAN.md#phase-reviews) · [Delivery contract](DX12_NATIVE_PLAN.md#delivery-contract) · [Research handoff](renderer/HANDOFF.md) · [R4 reference](renderer/evidence/2026-12-13-n0-inputs.json) · [Route](renderer/evidence/2026-12-13-n0-route.json) · [Planning ranges](DX12_NATIVE_PLAN.md#planning-ranges) · [Repeatability](renderer/N0_CORDON.md#repeatability-at-b8377d682) · [Inventory](renderer/N0_CORDON.md#pass-and-service-inventory) · [N1 startup](renderer/N1_RESOURCES.md#startup-results) · [Memory](renderer/N1_RESOURCES.md#memory-results) · [Pipelines](renderer/N1_RESOURCES.md#pipeline-results) · [Lifetime](renderer/N1_RESOURCES.md#resize-and-shutdown) · [N1 review](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n1-phase-review) · [Architecture](renderer/NATIVE_ARCHITECTURE.md) · [N2 geometry](renderer/N2_GEOMETRY.md#loader-results) · [Native draws](renderer/N2_GEOMETRY.md#native-draw-results) · [Matched R4 comparison](renderer/N2_GEOMETRY.md#matched-r4-comparison) · [Fault controls](renderer/N2_GEOMETRY.md#submission-fault-controls) · [N2 review](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n2-phase-review) · [N3 camera](renderer/N3_LIVE_CAMERA.md#live-camera-results) · [Visibility](renderer/N3_LIVE_CAMERA.md#visibility-results) · [Ordered draws](renderer/N3_LIVE_CAMERA.md#ordered-draw-and-image-comparison) · [Direct output](renderer/N3_LIVE_CAMERA.md#direct-output-with-import-disabled) · [N3 review](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n3-phase-review) · [N4 textures](renderer/N4_MATERIALS.md#texture-upload-results)
 
 ## How to read the chart
 
@@ -56,7 +56,7 @@ Move through the [live scene](DX12_NATIVE_PLAN.md#n3) with the actual actor and 
 
 Make [Cordon recognizable](DX12_NATIVE_PLAN.md#n4) from its terrain, landmarks and vegetation.
 
-- [ ] Upload decoded DDS textures with correct formats, colour space, mips and sampling.
+- [x] Upload decoded DDS textures with correct formats, colour space, mips and sampling.
 - [ ] Render terrain layers, buildings and static props with the selected level materials.
 - [ ] Validate foliage instances, cutouts and LOD transitions against R4.
 - [ ] Add sky, sun and fog. Report diagnostic material coverage and missing effects.
