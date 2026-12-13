@@ -1,0 +1,160 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-13",
+  "engine": "071634eb34b94c0b9eb0b018bf477fb3864bb14e",
+  "cpp_tests": 233,
+  "cpp_log_sha256": "dd5b34ab40cb486919fc9bb8d71c2fc06a733c2a1b084ca3b9efe5d239825dc7",
+  "loader_notices": "3 GalaxyOverlayVkLayer naming notices, separate from validation-type warnings",
+  "runs": [
+    {
+      "tag": "select-ok",
+      "build": "select-b",
+      "module": "startup",
+      "sha256": [
+        "9B98210E9BB14657D4E5609C6467377A59056A96B2C30F4F315A481AF79FBB49",
+        "E8A548A945E5F6A77527D30D0BD0242449BA14F97A3D66279DDC0AD3FE5C9C73",
+        "704508BB247E831CFDE9B77CDA01D84CD00442869EDA0ADC4B94A64D549BA058"
+      ],
+      "dll": "398E967AC5AD4C4562BD1DEFF5A7F6682EC8C70487798770C482A950A8867F2D",
+      "args": "-nodlssg -renderer_r5_vk -vk_validation -vk_startup_only -start server(test/single/alife/load) client(localhost)",
+      "expected": 0,
+      "exit": 0,
+      "restored": true,
+      "log_sha256": "774f4f168b48b39d2feba39c27f7a8e035cfcc0c82ab4c1400ee1bfbd7dff28c",
+      "ordered_markers": [
+        "R5VK bound loading",
+        "R5VK requested=renderer_r5_vk mode=game",
+        "Starting RENDER device",
+        "NVIDIA GeForce RTX 3090 (queue family 0, validation on)",
+        "swapchain 2560x1440",
+        "boundary=Device.Create",
+        "begun=0 presented=0",
+        "swapchainsCreated=1 swapchainsDestroyed=1 validationErrors=0 validationWarnings=0",
+        "R5VK game exit=0"
+      ]
+    },
+    {
+      "tag": "select-conflict",
+      "build": "select-b",
+      "module": "none",
+      "sha256": [
+        "9B98210E9BB14657D4E5609C6467377A59056A96B2C30F4F315A481AF79FBB49",
+        "E8A548A945E5F6A77527D30D0BD0242449BA14F97A3D66279DDC0AD3FE5C9C73",
+        "704508BB247E831CFDE9B77CDA01D84CD00442869EDA0ADC4B94A64D549BA058"
+      ],
+      "dll": null,
+      "args": "-nodlssg -renderer_r5_vk -r4",
+      "expected": 2,
+      "exit": 2,
+      "restored": true,
+      "log_sha256": "135214f13bb20e5f0d37b2fea7e0823540d6de41cba9076efd235e57529d0255",
+      "ordered_markers": [
+        "startup rejected: conflicting renderer selections",
+        "R5VK startup exit=2"
+      ]
+    },
+    {
+      "tag": "select-missing",
+      "build": "select-b",
+      "module": "none",
+      "sha256": [
+        "9B98210E9BB14657D4E5609C6467377A59056A96B2C30F4F315A481AF79FBB49",
+        "E8A548A945E5F6A77527D30D0BD0242449BA14F97A3D66279DDC0AD3FE5C9C73",
+        "704508BB247E831CFDE9B77CDA01D84CD00442869EDA0ADC4B94A64D549BA058"
+      ],
+      "dll": null,
+      "args": "-nodlssg -renderer_r5_vk -vk_startup_only",
+      "expected": 3,
+      "exit": 3,
+      "restored": true,
+      "log_sha256": "1206a8dfdddfd9b41415cde6b50906fdedd3d34d0b2c36d3b4c1d37176374b1a",
+      "ordered_markers": [
+        "failed win32=126",
+        "creation failed: module unavailable",
+        "R5VK game exit=3"
+      ]
+    },
+    {
+      "tag": "select-probe",
+      "build": "select-b",
+      "module": "none",
+      "sha256": [
+        "9B98210E9BB14657D4E5609C6467377A59056A96B2C30F4F315A481AF79FBB49",
+        "E8A548A945E5F6A77527D30D0BD0242449BA14F97A3D66279DDC0AD3FE5C9C73",
+        "704508BB247E831CFDE9B77CDA01D84CD00442869EDA0ADC4B94A64D549BA058"
+      ],
+      "dll": null,
+      "args": "-nodlssg -vk_level_probe l01_escape",
+      "expected": 0,
+      "exit": 0,
+      "restored": true,
+      "log_sha256": "9ed00e2ea84902da80f53718d299e5429824c6dd7c955f16bd178959281a9bbe",
+      "ordered_markers": [
+        "graph=8ddb6a37ecbd95ae",
+        "graph=8ddb6a37ecbd95ae",
+        "LEVELPROBE ok level=l01_escape",
+        "LEVELPROBE exit=0"
+      ]
+    },
+    {
+      "tag": "select-yard",
+      "build": "select-b",
+      "module": "startup",
+      "sha256": [
+        "9B98210E9BB14657D4E5609C6467377A59056A96B2C30F4F315A481AF79FBB49",
+        "E8A548A945E5F6A77527D30D0BD0242449BA14F97A3D66279DDC0AD3FE5C9C73",
+        "704508BB247E831CFDE9B77CDA01D84CD00442869EDA0ADC4B94A64D549BA058"
+      ],
+      "dll": "398E967AC5AD4C4562BD1DEFF5A7F6682EC8C70487798770C482A950A8867F2D",
+      "args": "-nodlssg -renderer_r5_vk -r5_yard -vk_test",
+      "expected": 0,
+      "exit": 1,
+      "restored": true,
+      "log_sha256": "185ff6c8db75cb52a3ea01b3dc6d0f5b32ee18c6fe9ee39fdc0a7f49b009f930",
+      "ordered_markers": [
+        "FAIL fresh output required",
+        "R5VK yard exit=1"
+      ]
+    },
+    {
+      "tag": "select-yard-b",
+      "build": "select-b",
+      "module": "startup",
+      "sha256": [
+        "9B98210E9BB14657D4E5609C6467377A59056A96B2C30F4F315A481AF79FBB49",
+        "E8A548A945E5F6A77527D30D0BD0242449BA14F97A3D66279DDC0AD3FE5C9C73",
+        "704508BB247E831CFDE9B77CDA01D84CD00442869EDA0ADC4B94A64D549BA058"
+      ],
+      "dll": "398E967AC5AD4C4562BD1DEFF5A7F6682EC8C70487798770C482A950A8867F2D",
+      "args": "-nodlssg -renderer_r5_vk -r5_yard -vk_test",
+      "expected": 0,
+      "exit": 0,
+      "restored": true,
+      "log_sha256": "15a8b27107966b62d5f07dd41ff5c62e9b78dc8fec6fc6567f0c83e8415c9629",
+      "ordered_markers": [
+        "presented 120 resized 2",
+        "R5VK PASS",
+        "R5VK yard exit=0"
+      ]
+    }
+  ],
+  "r4": {
+    "tag": "n2-select-r4",
+    "build": "071634eb3",
+    "profile": "full",
+    "offset": 0,
+    "sha256": [
+      "9B98210E9BB14657D4E5609C6467377A59056A96B2C30F4F315A481AF79FBB49",
+      "E8254422D22C9E4DBCE57D140ADAB57731D4725144679F35B2C82F82AC1119FE",
+      "704508BB247E831CFDE9B77CDA01D84CD00442869EDA0ADC4B94A64D549BA058"
+    ],
+    "args": "-nodlssg  -immersion_replay immersion_replay\\r4_static.imr -start server(test/single/alife/load) client(localhost)",
+    "restored": true,
+    "session_unchanged": true,
+    "exit": 0,
+    "log_sha256": "0e20c730625cc2a2fb5a00e9dfdde67d9b543057f4512944f44355644586e5a1",
+    "csv_sha256": "b22a0febc67b95fa1897e2c1fce581f1a9b477417f555fb1197eca334986903c",
+    "qualified": true,
+    "samples": 256
+  }
+}

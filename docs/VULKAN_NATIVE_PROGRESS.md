@@ -6,9 +6,9 @@
 
 ![Native Vulkan Cordon delivery and follow-up checks by phase](renderer/vulkan/native-progress.svg)
 
-**Next up · Phase N2** — Paused before Vulkan startup selection pending compaction and owner approval.
+**Next up · Phase N2** — Present the loading UI and reach the normal level callback.
 
-Gemini 4 Neon Medium accepted N1 at bc3968b43. Two packed maps passed device-free checks. R4 remains the default and reproduced both Cordon profiles.
+At 071634eb3 the engine selected Vulkan before device creation. Missing and conflicting requests failed explicitly. The default R4 smoke passed.
 
 [Native handoff](VULKAN_NATIVE_HANDOFF.md) · [Checkpoints](VULKAN_NATIVE_CHECKPOINT.md) · [Phase reviews](VULKAN_REAL_LEVELS_PLAN.md#milestones-and-phase-reviews) · [Acceptance criteria](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) · [Research handoff](VULKAN_HANDOFF.md) · [Escape pass inventory](renderer/vulkan/SCENE.md) · [Known gaps](renderer/vulkan/AUDIT.md)
 
@@ -42,7 +42,7 @@ Separate [level decoding](VULKAN_REAL_LEVELS_PLAN.md#1-capture-the-cpu-inputs-be
 
 Run the [ordinary game startup](VULKAN_REAL_LEVELS_PLAN.md#2-bring-vulkan-through-normal-startup) with Vulkan owning the engine window.
 
-- [ ] Select the Vulkan renderer before device creation. Keep R4 as the default and report startup failures explicitly.
+- [x] Select the Vulkan renderer before device creation. Keep R4 as the default and report startup failures explicitly. [Device selection](renderer/vulkan/n2-startup.json)
 - [ ] Present the loading screen, text and UI through Vulkan and reach the normal level load callback.
 - [ ] Validate shader bindings, persistent buffers, per-frame descriptors and uploads with overlapping submissions.
 - [ ] Test stale handles, early reuse, resize, shutdown and relaunch with Vulkan validation enabled.

@@ -72,7 +72,7 @@ Measure the value of reducing work separately from API parity.
 
 ### 4B · Runnable build
 
-The procedural yard is the only complete native scene. The original Escape game scene remains incomplete.
+Native Cordon startup is tracked [separately](renderer/vulkan/N2.md). At 071634eb3 Vulkan created and released the engine swapchain without presenting. Research 4B.2 still needs acquire, presentation, resize, system switching and recovery. No new credit.
 
 - [x] Select the smallest complete scene and inventory missing passes.
 - [ ] Implement startup, acquire, present, resize, system Alt+Tab, retirement and shutdown. Owned-window focus passed. Global switching remains open.

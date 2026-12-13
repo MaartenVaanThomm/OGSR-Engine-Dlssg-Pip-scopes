@@ -148,3 +148,7 @@ Vulkan has a dedicated Pages repository. The original DX12 workflow, branch and 
 ## Original Phase 0 handoff
 
 Audit stationary overhead and coverage in 1A alongside standalone Vulkan depth and fixture work in 1B. Keep GPU and focus work serialized through the shared wrapper until cleanup. Leave frozen draw adoption to Phase 2 once DX12 publishes a tested revision. No live Vulkan game or performance conclusion yet.
+
+## Native N2.1 · Device selection
+
+**GPT-6.3 Astra (Codex)** · 13 December 2026 · [Evidence](renderer/vulkan/n2-startup.json). At 071634eb3 Vulkan created and released the engine swapchain without presenting. Research 4B.2 still needs acquire, presentation, resize, system switching and recovery. No new credit.
