@@ -4,6 +4,14 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 13 December 2026 · N4 milestone 3 · Instanced vegetation
+
+Release x64 `2d2bb3a32` matched all 65 [foliage files](renderer/evidence/2026-12-13-n4-foliage.json). All 2,151 playback views agreed across D3D11 and D3D12. Original level chunks accounted for 4,278 sampled instances, including 319 progressive instance keys seen with multiple LODs. The independent R4 observer agreed with the selector across 2,519 views. One [pre-replay difference](renderer/N4_MATERIALS.md#foliage-results) remains outside the cross-run playback check. Frame 51 grouped the same instance count into 288 versus 289 batches.
+
+The [instance contract](renderer/NATIVE_ARCHITECTURE.md#d13--keep-tree-instances-attached-to-the-ordered-draw) associates a compact payload with an ordinal in the complete draw list. The pilot submitted the correct instances on D3D11 with the wrong vertex shader. Image checks caught what the matching receipts missed. Rebinding the vertex shader on every draw fixed all 13 views. A one-bit instance mutation still failed.
+
+Next, light the surfaces and add sky and distance fog from the live environment. Grass, wind, shadows, dynamics, full-process debug qualification and Vulkan execution remain open.
+
 ## 13 December 2026 · N4 milestone 2 · Terrain and static surfaces
 
 Release x64 `55cdbccc2` rendered textured terrain, buildings, fences and progressive geometry on the live D3D12 path. The reduced D3D11 reference matched all 52 files in 13 sampled views. The independent R4 observer agreed across all 2,519 views, including the loading rotation. Both routes retained the N3 camera trace. The native run retired 2,297 frames with no legacy surface import. See [measurements and controls](renderer/N4_MATERIALS.md#surface-results) and the [evidence record](renderer/evidence/2026-12-13-n4-surfaces.json).
