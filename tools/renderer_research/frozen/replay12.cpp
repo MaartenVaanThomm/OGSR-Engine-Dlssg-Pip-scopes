@@ -200,7 +200,7 @@ void runIteration(const std::vector<frozen::Draw>& draws, bool skip, bool statio
         // indirect call still issues once but renders nothing.
         const int indirectRow = indirect ? (*indirectRows)[index] : -1;
         if (indirectRow >= 0) {
-            if (!indirectSig) indirectSig = frozen::make_indirect_signature(device, p.root.Get());
+            if (!indirectSig) indirectSig = frozen::make_indirect_signature(device);
             indirect->execute(list.Get(), static_cast<size_t>(indirectRow), indirectSig.Get());
         }
         else if (!(skip && index + 1 == draws.size())) list->DrawIndexedInstanced(draw.count, 1, draw.start, draw.base, 0);
@@ -214,12 +214,12 @@ void runIteration(const std::vector<frozen::Draw>& draws, bool skip, bool statio
             t.readback(depth.Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE,
                 draw.depthAfter, draws[1].depthBefore, "view reset");
         }
-        if (indirect) indirect->finish(list.Get());
+        if (indirect && index + 1 == draws.size()) indirect->finish(list.Get());
         check(list->Close(), "close command list"); ID3D12CommandList* lists[]{list.Get()}; queue->ExecuteCommandLists(1, lists); native12::retire(queue, fence, device, event, ++serial);
         // Every requested draw must be visible with archived arguments before
         // the pixel comparison runs; under --skip-draw the suppressed final
         // draw still validates here and faults on the pixels instead.
-        if (indirect) indirect->validate();
+        if (indirect && index + 1 == draws.size()) indirect->validate();
         t.compare(stationaryVelocity, stationaryVelocity ? &previousVelocity : nullptr, movingVelocity && (!reuseDepth || index == 1), linkedColour ? &draw : nullptr);
         if (index + 1 < draws.size()) {
             t.outputs.clear(); t.keep.clear();

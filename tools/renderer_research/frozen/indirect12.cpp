@@ -109,7 +109,7 @@ void CSMain(uint3 dispatchId : SV_DispatchThreadID)
     if (BoxVisible(leaf.boxMin, leaf.boxMax, gView, gProj))
     {
         result.args = args;
-        result.visible = 1;
+        result.visible = args.indexCount != 0 ? 1u : 0u;
     }
     else
     {
@@ -210,6 +210,8 @@ ComPtr<ID3D12Resource> make_buffer(ID3D12Device* device, std::uint64_t size,
     desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER; desc.Width = size;
     desc.Height = 1; desc.DepthOrArraySize = 1; desc.MipLevels = 1;
     desc.SampleDesc.Count = 1; desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    if (heapType == D3D12_HEAP_TYPE_DEFAULT)
+        desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
     ComPtr<ID3D12Resource> buffer;
     check(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
         state, nullptr, IID_PPV_ARGS(&buffer)), what);
@@ -292,16 +294,14 @@ std::vector<int> match_indirect(const IndirectFile& file, std::uint32_t frame,
 {
     if (file.frame != frame)
         fail("frame " + std::to_string(file.frame) + " does not match archive frame " + std::to_string(frame));
+    if (ordinals.size() != file.rows.size()) fail("indirect slots must cover the entire range");
     if (ordinals.empty()) fail("no archived draws to match");
     std::vector<int> rowOfDraw(ordinals.size(), -1);
     for (std::size_t r = 0; r < file.rows.size(); ++r)
     {
-        int found = -1;
-        for (std::size_t d = 0; d < ordinals.size(); ++d)
-            if (ordinals[d] == file.rows[r].ordinal) { found = static_cast<int>(d); break; }
-        if (found < 0)
-            fail("ordinal " + std::to_string(file.rows[r].ordinal) + " has no archived draw");
-        rowOfDraw[std::size_t(found)] = static_cast<int>(r);
+        if (ordinals[r] != file.rows[r].ordinal)
+            fail("wrong archived draw at row " + std::to_string(r));
+        rowOfDraw[r] = static_cast<int>(r);
     }
     return rowOfDraw;
 }
@@ -323,7 +323,7 @@ void check_indirect_rows(const std::vector<IndirectExpect>& expect,
         if (row.id != expect[r].leaf)
             fail(where + ": id echo " + std::to_string(row.id) +
                 " does not match leaf " + std::to_string(expect[r].leaf));
-        if (row.visible != 1)
+        if (row.visible != (expect[r].indexCount ? 1u : 0u))
             fail(where + ": requested draw is not visible");
         const std::uint32_t actual[] = {row.args.indexCount, row.args.instanceCount,
             row.args.startIndex, std::uint32_t(row.args.baseVertex), row.args.startInstance};
@@ -372,9 +372,9 @@ ComPtr<ID3DBlob> compile_indirect_cull()
 }
 
 ComPtr<ID3D12CommandSignature> make_indirect_signature(
-    ID3D12Device* device, ID3D12RootSignature* root)
+    ID3D12Device* device)
 {
-    require(device && root, "indirect slots: missing device or root signature");
+    require(device, "indirect slots: missing device");
     D3D12_INDIRECT_ARGUMENT_DESC arg{};
     arg.Type = D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED;
     D3D12_COMMAND_SIGNATURE_DESC desc{};
@@ -382,7 +382,7 @@ ComPtr<ID3D12CommandSignature> make_indirect_signature(
     desc.NumArgumentDescs = 1;
     desc.pArgumentDescs = &arg;
     ComPtr<ID3D12CommandSignature> signature;
-    check(device->CreateCommandSignature(&desc, root, IID_PPV_ARGS(&signature)),
+    check(device->CreateCommandSignature(&desc, nullptr, IID_PPV_ARGS(&signature)),
         "create indirect command signature");
     return signature;
 }
@@ -428,7 +428,7 @@ IndirectState::IndirectState(ID3D12Device* device, ID3D12GraphicsCommandList* li
     std::vector<unsigned char> sentinel(outBytes_, 0xFF);
     auto staging = upload_buffer(device, sentinel.data(), sentinel.size(), "create cull sentinel");
     out_ = make_buffer(device, outBytes_, D3D12_HEAP_TYPE_DEFAULT,
-        D3D12_RESOURCE_STATE_COPY_DEST, "create cull output");
+        D3D12_RESOURCE_STATE_COMMON, "create cull output");
     readback_ = make_buffer(device, outBytes_, D3D12_HEAP_TYPE_READBACK,
         D3D12_RESOURCE_STATE_COPY_DEST, "create cull read-back");
     list->CopyBufferRegion(out_.Get(), 0, staging.Get(), 0, outBytes_);
@@ -521,9 +521,11 @@ void IndirectState::execute(ID3D12GraphicsCommandList* list, std::size_t row,
     require(list && signature, "indirect slots: missing execute resources");
     require(row < expect_.size(), "indirect slots: row out of range");
     // The caller binds the draw's original graphics state first; this keeps
-    // the original state boundary and issues exactly one command per row.
+    // the original state boundary. The adjacent visibility word is a GPU
+    // count, so even the omission control uses the same indirect call.
     list->ExecuteIndirect(signature, 1, out_.Get(),
-        static_cast<UINT64>(row * kIndirectOutStride), nullptr, 0);
+        static_cast<UINT64>(row * kIndirectOutStride), out_.Get(),
+        static_cast<UINT64>(row * kIndirectOutStride + offsetof(CullOut, visible)));
 }
 
 void IndirectState::finish(ID3D12GraphicsCommandList* list)
@@ -543,11 +545,10 @@ void IndirectState::validate() const
     check_indirect_rows(expect_, mapped, outBytes_);
     for (std::size_t r = 0; r < expect_.size(); ++r)
         std::cout << "indirect row=" << r << " ordinal=" << expect_[r].ordinal
-            << " leaf=" << expect_[r].leaf << " visible=1 index_count=" << expect_[r].indexCount
+            << " leaf=" << expect_[r].leaf << " visible=" << (expect_[r].indexCount ? 1 : 0) << " index_count=" << expect_[r].indexCount
             << " start=" << expect_[r].startIndex << " base=" << expect_[r].baseVertex << '\n';
     D3D12_RANGE noWrite{0, 0};
     readback_->Unmap(0, &noWrite);
 }
 
 } // namespace frozen
-

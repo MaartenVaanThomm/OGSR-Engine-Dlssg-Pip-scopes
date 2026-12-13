@@ -56,6 +56,6 @@ foreach ($fault in 0..$n) {
 Confirm-Inputs
 if ((Get-FileHash -LiteralPath $program).Hash -ne $identity) { throw 'Replay program changed' }
 if ($api -eq 12) {
-    python -B "$PSScriptRoot/../overlap/coverage_range.py" $Prefix
+    python -B "$PSScriptRoot/../overlap/indirect_report.py" $Prefix
     if ($LASTEXITCODE) { throw 'Coverage or control failure' }
 }

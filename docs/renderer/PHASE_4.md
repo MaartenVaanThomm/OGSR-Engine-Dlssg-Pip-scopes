@@ -139,3 +139,39 @@ for an indexed-only command. StartInstanceLocation also failed to encode
 rank through SV_InstanceID as assumed. Three distinct indices per rank
 now encode it through SV_VertexID. Buffers can decay to COMMON between
 submissions. Fence retirement precedes CPU inspection and resource reuse.
+
+## Combined R4 controls
+
+The [quality runs](evidence/2026-12-13-caster.csv) used build eb5918db6
+and the native stationary GA profile in the disposable install. Compare
+the production path to its same-frame twin at offset 64. Each view has
+one static graph and three deferred sun lists. The replay and caster
+ledgers include unsupported work. Count the visited slots separately
+from issued twin draws because the omission arm suppresses eligible
+draws after the visit. The matrix fault translates eligible twin
+casters by 100,000 world units along X and restores the original matrix
+and constants before issuing the production draw.
+
+| Twin control | Different PiP depth pixels in cascades 0 / 1 / 2 | Different main depth pixels in cascades 0 / 1 / 2 |
+|---|---|---|
+| Unchanged at each of 1×, 2×, 4× and 8× | 0 / 0 / 0 | 0 / 0 / 0 |
+| Omit selected casters | 328,966 / 458,617 / 159,760 | 196,193 / 328,554 / 191,812 |
+| Wrong world matrix | 324,944 / 458,546 / 160,635 | 197,636 / 330,978 / 193,502 |
+
+The G-buffer comparison found zero differences in all six launches.
+The eight selected counts at offset 64 matched the snapshot counts
+individually. Across the 256 recorded pairs per launch, the selected
+static population ranged from 4,137 to 4,144 calls per pair. A repeated
+submission reuses the exact geometry and state immediately. Extra
+fragments can fail depth. The series measures submission pressure
+without measuring additional unique objects, changed traversal or
+more shadow-map coverage. It qualifies live R4 shadow sensitivity only.
+The six archives are in E:/Build/r5-p4-shadow-eb5918db6.
+
+Run the [guarded series](../../tools/renderer_research/timing/run_pressure.ps1)
+with the clean and hook executables, both full revisions, disposable
+game directory, a fresh output directory and the accepted 1a run.json as
+BaselineManifest. Use -Execute only for the actual series. Run
+[pressure.py](../../tools/renderer_research/timing/pressure.py) on the
+archive directory and keep the warmups separate. The original launch
+script used the same baseline path as a local constant.

@@ -17,3 +17,21 @@ d023920df for the renderer baseline.
 
 This file tracks choices made while the user is away. Append the evidence
 and any change of direction before final handoff.
+
+### Implementation notes
+
+- The Phase 4 pressure sweep repeats identical static calls in both views
+  and all six cascades. It cannot represent new objects or a detached
+  D3D12 shadow backend. Keep the result as an R4 control.
+- Early code preparation can proceed while the serial tests run. No
+  concurrent engine builds during timing. Publish each milestone with
+  a checkpoint and continue through the reviews without a compact pause.
+- For 4B, use two explicit paths. The complete bounded scene is a
+  procedural rail yard rendered directly to the flip-chain image with
+  one indexed D3D12 draw and an equivalent D3D11 reference. It runs in
+  the engine window and loop. Normal gameplay is a separate 11On12
+  compatibility experiment with native final composition. It retains R4
+  scene code and cannot establish a full native renderer speedup.
+- Directly exercise focus transfer using an engine-owned second window
+  to avoid sending global key presses to another project. Report actual
+  window deactivation separately from a physical keyboard Alt+Tab.

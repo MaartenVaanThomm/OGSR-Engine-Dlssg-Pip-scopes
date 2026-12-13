@@ -357,3 +357,37 @@ afterwards. This checker requires a positive depth change per draw and
 a depth mismatch on omission. It excludes invisible work and colour-only
 draws by design. The launcher must check the process status and archive
 identity separately.
+
+## Hardware indirect control
+
+The [slot exporter](../overlap/indirect_slots.py) binds one contiguous
+range to the corresponding camera and static bounds. The JSON ledger pins
+the log, each archive, the original issue arguments and the ASCII slots.
+The runner consumes files with a common prefix. Keep the original game
+log in the run directory and supply the binaries from the same build.
+
+~~~powershell
+$prefix = 'E:/Build/r5-p4-indirect-70c6f65fe/L0319'
+$bin = 'E:/Build/r5-link-check/frozen/Release'
+& ./tools/renderer_research/frozen/run_indirect.ps1 -Mode reference -Exe "$bin/frozen11.exe" -Prefix $prefix
+& ./tools/renderer_research/frozen/run_indirect.ps1 -Mode indirect -Exe "$bin/frozen12.exe" -Prefix $prefix
+python -B tools/renderer_research/overlap/indirect_report.py $prefix
+~~~
+
+Use a fresh destination for new reports. The reference seeds the output
+once. D3D12 dispatches one frustum test per archived row and retains the
+command buffer across submissions. Each 28-byte result stores the five
+indexed arguments, a 0/1 count and a leaf-ID echo. The command signature
+changes no root parameters. Each draw keeps its original state and its
+own ExecuteIndirect call. The same buffer supplies the count at byte 20
+of the row. The count and arguments are checked after the final fence.
+The omission control suppresses the final command of each prefix. All
+preceding depths must agree and the omitted draw must change the reference.
+The runner also requires the expected process status, validation state,
+fence count and output error.
+
+This validates indirect execution within selected material draws. A
+positive range contains visible leaves by construction. The separate
+[visibility diagnostic](../visibility/README.md) exercises geometric
+rejection and variable counts. Neither test establishes a throughput
+advantage for batched commands.

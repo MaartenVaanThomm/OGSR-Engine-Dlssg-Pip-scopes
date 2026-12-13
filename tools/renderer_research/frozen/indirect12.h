@@ -50,9 +50,8 @@ struct IndirectFile
 // contiguous ordinals, no junk. Throws std::runtime_error naming the fault.
 IndirectFile parse_indirect(const std::string& text);
 
-// Maps each archived ordinal to its manifest row index (-1 when the draw
-// keeps the direct path). Requires manifest frame == archive frame and every
-// manifest ordinal present in the archives. Throws std::runtime_error.
+// Require an exact one-to-one mapping in frame and ordinal order.
+// Never silently execute a missing row as a direct draw.
 std::vector<int> match_indirect(const IndirectFile& file, std::uint32_t frame,
     const std::vector<std::uint32_t>& ordinals);
 
@@ -82,11 +81,9 @@ std::string read_ascii(const wchar_t* path);
 // Throws std::runtime_error, echoing compiler output to stderr first.
 Microsoft::WRL::ComPtr<ID3DBlob> compile_indirect_cull();
 
-// DRAW_INDEXED command signature over kIndirectOutStride rows, created from
-// the first selected draw's graphics root (every draw binds an equivalent
-// root; the signature itself carries no root arguments).
+// Only DrawIndexed arguments are indirect. No root parameters are modified.
 Microsoft::WRL::ComPtr<ID3D12CommandSignature> make_indirect_signature(
-    ID3D12Device* device, ID3D12RootSignature* root);
+    ID3D12Device* device);
 
 // Per-iteration GPU state: uploads the manifest, runs the cull kernel,
 // transitions the output buffer to INDIRECT_ARGUMENT, executes one
