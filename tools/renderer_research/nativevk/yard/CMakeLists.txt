@@ -67,12 +67,13 @@ add_custom_command(OUTPUT "${skin_spv}"
     WORKING_DIRECTORY "${game_root}"
     DEPENDS "${game_root}/compile_skin.py" "${game_root}/compile_surface.py" "${game_root}/skin.vert" "${game_root}/skin.frag" VERBATIM)
 # N6.3 flat HUD composition shader build by Gemini 4 Hydrogen (Medium), December 2026.
+# N6.3 flat UI host linkage (flat.cpp) by Gemini 4 Hydrogen (Medium), December 2026.
 set(flat_spv "${CMAKE_CURRENT_BINARY_DIR}/game_flat_spv.h")
 add_custom_command(OUTPUT "${flat_spv}"
     COMMAND "${Python3_EXECUTABLE}" -B compile_flat.py "${flat_spv}"
     WORKING_DIRECTORY "${game_root}"
     DEPENDS "${game_root}/compile_flat.py" "${game_root}/compile_surface.py" "${game_root}/flat.vert" "${game_root}/flat.frag" VERBATIM)
-add_library(renderer_r5_vk SHARED "${game_root}/world.cpp" "${world_spv}" yard.cpp draw.cpp "${spv}" "${game_root}/game.cpp" "${game_root}/ui.cpp" "${game_spv}" "${game_root}/textures.cpp" "${game_root}/mip_probe.cpp" "${mip_spv}" "${surface_spv}" "${lighting_spv}" "${rigid_spv}" "${skin_spv}" "${flat_spv}")
+add_library(renderer_r5_vk SHARED "${game_root}/world.cpp" "${world_spv}" yard.cpp draw.cpp "${spv}" "${game_root}/game.cpp" "${game_root}/ui.cpp" "${game_spv}" "${game_root}/flat.cpp" "${game_root}/textures.cpp" "${game_root}/mip_probe.cpp" "${mip_spv}" "${surface_spv}" "${lighting_spv}" "${rigid_spv}" "${skin_spv}" "${flat_spv}")
 target_include_directories(renderer_r5_vk PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${yard_root}" "${engine_include}")
 target_link_libraries(renderer_r5_vk PRIVATE vkwsi vkwsi_context)
 target_compile_features(renderer_r5_vk PRIVATE cxx_std_20)

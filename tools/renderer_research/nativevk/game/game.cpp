@@ -12,6 +12,8 @@
 // N6.1 rigid-body draw stream ABI 8 by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.2 skinned draw stream ABI 9 by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.3 first-person hands draw stream ABI 10 by Gemini 4 Hydrogen (Medium), December 2026.
+// N6.3 flat UI host ABI 11 by Gemini 4 Hydrogen (Medium), December 2026.
+#include "flat.h"
 #include "ui.h"
 #include "world.h"
 #include "textures.h"
@@ -20,6 +22,11 @@
 #include "level_atmosphere.h"
 #include "level_surface.h"
 #include "level_texture.h"
+#include "level_ui.h"
+
+#if defined(OGSR_VK_TEST_LABEL)
+#include "test_label.h"
+#endif
 
 #include "vkwsi.h"
 #include "vkwsi_context.h"
@@ -29,12 +36,16 @@
 #include <cstring>
 #include <exception>
 #include <memory>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
 
 namespace
 {
 constexpr uint32_t frameSlots = gamevk::Ui::slotCount;
 constexpr uint32_t maxSurfaceMaterials = 65536;
-static_assert(vk_game::version == 10, "N6.3 requires Vulkan game ABI 10");
+static_assert(vk_game::version == 11, "N6.3 flat host requires Vulkan game ABI 11");
 static_assert(offsetof(vk_game::Api, treeFrame) + sizeof(void*) == offsetof(vk_game::Api, litFrame),
     "litFrame must directly follow treeFrame");
 static_assert(offsetof(vk_game::Api, litFrame) + sizeof(void*) == offsetof(vk_game::Api, rigidFrame),
@@ -43,14 +54,19 @@ static_assert(offsetof(vk_game::Api, rigidFrame) + sizeof(void*) == offsetof(vk_
     "skinFrame must directly follow rigidFrame");
 static_assert(offsetof(vk_game::Api, skinFrame) + sizeof(void*) == offsetof(vk_game::Api, handsFrame),
     "handsFrame must directly follow skinFrame");
-static_assert(offsetof(vk_game::Api, handsFrame) + sizeof(void*) == sizeof(vk_game::Api),
-    "handsFrame must be the final appended ABI member");
+static_assert(offsetof(vk_game::Api, handsFrame) + sizeof(void*) == offsetof(vk_game::Api, createFlat),
+    "createFlat must directly follow handsFrame");
+static_assert(offsetof(vk_game::Api, createFlat) + sizeof(void*) == offsetof(vk_game::Api, flatFrame),
+    "flatFrame must directly follow createFlat");
+static_assert(offsetof(vk_game::Api, flatFrame) + sizeof(void*) == sizeof(vk_game::Api),
+    "flatFrame must be the final appended ABI member");
 
 struct Renderer
 {
     vk_game::Log log;
     vkwsi::Context context;
     std::unique_ptr<gamevk::Ui> ui;
+    std::unique_ptr<gamevk::Flat> flat;
     std::unique_ptr<gamevk::World> world;
     std::unique_ptr<gamevk::Textures> textures;
     uint32_t textureGeneration = 0;
@@ -67,6 +83,7 @@ struct Renderer
     VkExtent2D reportedExtent{};
     bool open = false;
     bool failed = false;
+    bool flatEnabled = false;
 
     bool validWorld(uint32_t generation) const
     {
@@ -383,7 +400,249 @@ struct Renderer
             true, skin, skinCount, true, hands, handCount, handsProjection);
     }
 
-    bool create(HWND window, bool validation)
+    bool flatFrame(const vk_game::FlatScene* scene, const vk_game::FlatFrame* flatInput,
+        vk_game::FlatResult* flatOutput)
+    {
+        if (flatOutput)
+        {
+            flatOutput->issued = 0;
+            flatOutput->digest = 0;
+        }
+        if (failed || open || textureOpen)
+            return fail("invalid flat frame state");
+        if (!flatEnabled)
+            return fail("flatFrame requires createFlat");
+        if (!flatInput || !flatOutput)
+            return fail("invalid flatFrame arguments");
+        if (flatInput->menu != (scene == nullptr))
+            return fail("flatFrame menu/scene mismatch");
+        if (flatInput->deviceFrame == 0u)
+            return fail("invalid flat deviceFrame");
+        if (flatInput->width == 0u || flatInput->width > level_ui::detail::kMaxExtent ||
+            flatInput->height == 0u || flatInput->height > level_ui::detail::kMaxExtent)
+            return fail("invalid flat frame extent");
+        if (flatInput->count > level_ui::detail::kMaxDraws)
+            return fail("flat draw count exceeds limit");
+        if (flatInput->count > 0u && !flatInput->draws)
+            return fail("invalid flat draws pointer");
+
+        const uint64_t expectedReadbackBytes =
+            static_cast<uint64_t>(flatInput->width) * static_cast<uint64_t>(flatInput->height) * 4ull;
+        if (flatInput->sample)
+        {
+            if (!flatOutput->before || !flatOutput->after ||
+                static_cast<uint64_t>(flatOutput->bytes) != expectedReadbackBytes)
+                return fail("invalid flat sample readback buffers");
+        }
+        else if (flatOutput->before != nullptr || flatOutput->after != nullptr || flatOutput->bytes != 0u)
+        {
+            return fail("unexpected flat non-sample readback buffers");
+        }
+
+        // Validate all borrowed pointers, lengths, and cumulative portable limits
+        // before allocating any level_ui buffers.
+        uint64_t totalVertices = 0;
+        uint64_t totalImageBytes = 0;
+        std::unordered_set<const vk_game::FlatImage*> seenImages;
+        for (uint32_t i = 0; i < flatInput->count; ++i)
+        {
+            const vk_game::FlatDraw& fd = flatInput->draws[i];
+            if (fd.role < static_cast<uint32_t>(level_ui::Role::Artwork) ||
+                fd.role > static_cast<uint32_t>(level_ui::Role::TintedGlyph))
+                return fail("invalid flat draw role");
+            const bool reticle = fd.role == static_cast<uint32_t>(level_ui::Role::Reticle);
+            const bool font = fd.role == static_cast<uint32_t>(level_ui::Role::Glyph) ||
+                fd.role == static_cast<uint32_t>(level_ui::Role::Inverse) ||
+                fd.role == static_cast<uint32_t>(level_ui::Role::TintedGlyph);
+            if (fd.shadow && !font)
+                return fail("invalid flat draw shadow flag");
+            if (reticle)
+            {
+                if (fd.vertexCount == 0u || (fd.vertexCount & 1u) != 0u)
+                    return fail("invalid flat reticle vertex count");
+                if (fd.name != nullptr || fd.nameBytes != 0u || fd.image != nullptr)
+                    return fail("flat reticle must not have name or image");
+            }
+            else
+            {
+                if (fd.vertexCount == 0u || (fd.vertexCount % 3u) != 0u ||
+                    (font && (fd.vertexCount % 6u) != 0u))
+                    return fail("invalid flat draw vertex count");
+                if (!fd.name || fd.nameBytes == 0u ||
+                    fd.nameBytes > level_ui::detail::kMaxNameBytes || !fd.image)
+                    return fail("invalid flat draw name or image");
+                for (uint32_t b = 0; b < fd.nameBytes; ++b)
+                {
+                    const char c = fd.name[b];
+                    if (c == '\0' || c == '/' || (c >= 'A' && c <= 'Z'))
+                        return fail("invalid flat draw name character");
+                }
+            }
+            if (!fd.vertices)
+                return fail("invalid flat draw vertices pointer");
+            totalVertices += fd.vertexCount;
+            if (totalVertices > level_ui::detail::kMaxVertices)
+                return fail("flat vertex count exceeds limit");
+
+            const int32_t l = fd.clip[0], t = fd.clip[1], r = fd.clip[2], b = fd.clip[3];
+            if (l < 0 || t < 0 || r < 0 || b < 0 || l > r || t > b ||
+                r > static_cast<int32_t>(flatInput->width) ||
+                b > static_cast<int32_t>(flatInput->height))
+                return fail("invalid flat draw clip");
+
+            for (uint32_t v = 0; v < fd.vertexCount; ++v)
+            {
+                const level_ui::Vertex& vert = fd.vertices[v];
+                if (!std::isfinite(vert.x) || !std::isfinite(vert.y) ||
+                    !std::isfinite(vert.u) || !std::isfinite(vert.v))
+                    return fail("non-finite flat vertex");
+            }
+
+            if (fd.image && seenImages.insert(fd.image).second)
+            {
+                const vk_game::FlatImage& img = *fd.image;
+                if (img.width == 0u || img.width > level_ui::detail::kMaxExtent ||
+                    img.height == 0u || img.height > level_ui::detail::kMaxExtent)
+                    return fail("invalid flat image extent");
+                const uint64_t len = static_cast<uint64_t>(img.width) * static_cast<uint64_t>(img.height) * 4ull;
+                if (len > level_ui::detail::kMaxImageBytes ||
+                    static_cast<uint64_t>(img.bytes) != len || !img.rgba || img.hash == 0ull)
+                    return fail("invalid flat image payload");
+                if (flatInput->sample && img.hash != level_ui::hashBytes(img.rgba, img.bytes))
+                    return fail("flat image hash mismatch");
+                totalImageBytes += len;
+                if (totalImageBytes > level_ui::detail::kMaxFrameImageBytes)
+                    return fail("flat frame image payload exceeds limit");
+            }
+        }
+
+        // Translate into owned internal level_ui::Frame, deduplicating shared FlatImage pointers.
+        std::unordered_map<const vk_game::FlatImage*, std::shared_ptr<const level_ui::Image>> imageMap;
+        imageMap.reserve(seenImages.size());
+        for (const vk_game::FlatImage* srcImg : seenImages)
+        {
+            auto dstImg = std::make_shared<level_ui::Image>();
+            dstImg->width = srcImg->width;
+            dstImg->height = srcImg->height;
+            dstImg->hash = srcImg->hash;
+            dstImg->rgba.assign(srcImg->rgba, srcImg->rgba + srcImg->bytes);
+            imageMap.emplace(srcImg, std::move(dstImg));
+        }
+
+        level_ui::Frame uiFrame;
+        uiFrame.deviceFrame = flatInput->deviceFrame;
+        uiFrame.width = flatInput->width;
+        uiFrame.height = flatInput->height;
+        uiFrame.menu = flatInput->menu;
+        uiFrame.sample = flatInput->sample;
+        uiFrame.draws.reserve(flatInput->count);
+        for (uint32_t i = 0; i < flatInput->count; ++i)
+        {
+            const vk_game::FlatDraw& fd = flatInput->draws[i];
+            level_ui::Draw d;
+            d.role = static_cast<level_ui::Role>(fd.role);
+            d.shadow = fd.shadow;
+            std::memcpy(d.clip, fd.clip, sizeof(d.clip));
+            if (d.role != level_ui::Role::Reticle)
+            {
+                d.name.assign(fd.name, fd.nameBytes);
+                d.image = imageMap.at(fd.image);
+            }
+            d.vertices.assign(fd.vertices, fd.vertices + fd.vertexCount);
+            uiFrame.draws.push_back(std::move(d));
+        }
+        if (!level_ui::validate(uiFrame))
+            return fail("flat frame failed portable validation");
+
+        if (scene)
+        {
+            if (!scene->atmosphere || !level_atmosphere::validate(*scene->atmosphere))
+                return fail("invalid lit atmosphere");
+            if (!validWorld(scene->generation))
+                return fail("invalid tree frame generation or state");
+            if (!surfaceMode)
+                return fail("tree frame requires surface bindings");
+            if (!scene->vp)
+                return fail("invalid tree view");
+            for (uint32_t i = 0; i < 16; ++i)
+                if (!std::isfinite(scene->vp[i]))
+                    return fail("invalid tree camera");
+            world->validateTreeFrame(scene->draws, scene->count, scene->batches, scene->batchCount);
+            if (!scene->rigid)
+                return fail("skin frame requires active rigid stream");
+            if (!scene->skin)
+                return fail("skin frame requires active skin stream");
+            if (!scene->hands)
+                return fail("hands frame requires active hands stream");
+            if (!scene->handsProjection)
+                return fail("hands frame requires valid hands projection");
+            world->validateRigidFrame(scene->generation, scene->rigid, scene->rigidCount);
+            world->validateSkinFrame(scene->generation, scene->skin, scene->skinCount);
+            world->validateHandsFrame(scene->generation, scene->vp, scene->hands, scene->handCount, scene->handsProjection);
+        }
+
+        if (!flat)
+            flat = std::make_unique<gamevk::Flat>(context.physical, context.device, log);
+
+        if (scene)
+            worldFrameStarted = true;
+        vkwsi::Frame vkFrame{};
+        const auto acquired = presenter.beginFrame(vkFrame);
+        if (acquired.status != vkwsi::Status::Ok && acquired.status != vkwsi::Status::Suboptimal)
+            return fail(scene ? "tree frame could not acquire" : "flat menu frame could not acquire");
+        open = true;
+
+        level_ui::Result uiResult{};
+        if (scene)
+        {
+            world->recordHands(vkFrame, scene->vp, scene->draws, scene->count, scene->capturePlay,
+                scene->batches, scene->batchCount, scene->atmosphere,
+                scene->rigid, scene->rigidCount, scene->skin, scene->skinCount,
+                scene->hands, scene->handCount, scene->handsProjection,
+                flat.get(), &uiFrame, &uiResult);
+        }
+        else
+        {
+            flat->record(vkFrame, uiFrame, uiResult);
+#if defined(OGSR_VK_TEST_LABEL)
+            gamevk::testlabel::record(vkFrame.cmd, vkFrame.image, vkFrame.view, vkFrame.extent);
+#endif
+        }
+
+        const auto endRes = presenter.endFrame(vkFrame);
+        open = false;
+        if (endRes.status != vkwsi::Status::Ok && endRes.status != vkwsi::Status::Suboptimal)
+            return fail(scene ? "tree frame did not present" : "flat menu frame did not present");
+
+        bool waited = false;
+        if (scene)
+            waited = world->submitted(vkFrame);
+
+        if (uiFrame.sample)
+        {
+            if (!waited && vkDeviceWaitIdle(context.device) != VK_SUCCESS)
+                return fail("flat sample wait failed");
+            flat->finishAfterWait(vkFrame, uiResult);
+            if (uiResult.before.size() != flatOutput->bytes || uiResult.after.size() != flatOutput->bytes)
+                return fail("flat sample readback size mismatch");
+            std::memcpy(flatOutput->before, uiResult.before.data(), flatOutput->bytes);
+            std::memcpy(flatOutput->after, uiResult.after.data(), flatOutput->bytes);
+        }
+
+        if (uiResult.issued != uiFrame.draws.size())
+            return fail("flat issued draw count mismatch");
+        flatOutput->issued = uiResult.issued;
+        flatOutput->digest = uiResult.digest;
+
+        if (scene && log)
+            log("R5VK world presented generation=%u serial=%llu", scene->generation, vkFrame.serial);
+        if (log)
+            log("R5VK flat presented dev=%u serial=%llu menu=%u count=%u",
+                uiFrame.deviceFrame, vkFrame.serial, uiFrame.menu ? 1u : 0u, uiResult.issued);
+        return true;
+    }
+
+    bool create(HWND window, bool validation, bool withFlat = false)
     {
         if (!IsWindow(window))
             return fail("invalid engine HWND");
@@ -398,6 +657,7 @@ struct Renderer
 
         if (validation && !context.validationActive)
             return fail("requested validation could not be activated");
+        flatEnabled = withFlat;
         ui = std::make_unique<gamevk::Ui>(context.physical, context.device, log);
 
         vkwsi::CreateInfo info;
@@ -408,7 +668,7 @@ struct Renderer
         info.queueFamily = context.family;
         info.hwnd = window;
         info.framesInFlight = frameSlots;
-        info.readback = ui->readbackRequested();
+        info.readback = ui->readbackRequested() || flatEnabled;
         info.presentMode = VK_PRESENT_MODE_MAILBOX_KHR;
         info.log = options.log;
         if (presenter.create(info).fatal())
@@ -477,6 +737,7 @@ struct Renderer
         const VkResult idle = vkDeviceWaitIdle(context.device);
         if (idle != VK_SUCCESS && log) log("! R5VK game vkDeviceWaitIdle during teardown returned %d", static_cast<int>(idle));
         presenter.destroy();
+        flat.reset();
         if (world) fail("unreleased world at shutdown");
         world.reset();
         if (textures) fail("unreleased textures at shutdown");
@@ -500,7 +761,7 @@ struct Renderer
 
 std::unique_ptr<Renderer> renderer;
 
-bool __cdecl create(void* window, vk_game::Log log, bool validation) noexcept
+bool __cdecl createImpl(void* window, vk_game::Log log, bool validation, bool withFlat) noexcept
 {
     if (renderer)
     {
@@ -512,7 +773,7 @@ bool __cdecl create(void* window, vk_game::Log log, bool validation) noexcept
     {
         auto candidate = std::make_unique<Renderer>();
         candidate->log = log;
-        if (!candidate->create(static_cast<HWND>(window), validation))
+        if (!candidate->create(static_cast<HWND>(window), validation, withFlat))
             return false;
         renderer = std::move(candidate);
         return true;
@@ -527,6 +788,16 @@ bool __cdecl create(void* window, vk_game::Log log, bool validation) noexcept
         if (log) log("! R5VK game create: unexpected exception");
         return false;
     }
+}
+
+bool __cdecl create(void* window, vk_game::Log log, bool validation) noexcept
+{
+    return createImpl(window, log, validation, false);
+}
+
+bool __cdecl createFlat(void* window, vk_game::Log log, bool validation) noexcept
+{
+    return createImpl(window, log, validation, true);
 }
 
 template<class Result, class Operation>
@@ -685,6 +956,14 @@ bool __cdecl handsFrame(uint32_t generation, const float* vp, const level_view::
     });
 }
 
+bool __cdecl flatFrame(const vk_game::FlatScene* scene, const vk_game::FlatFrame* frame,
+    vk_game::FlatResult* result) noexcept
+{
+    return call<bool>([&](Renderer& state) {
+        return state.flatFrame(scene, frame, result);
+    });
+}
+
 bool __cdecl unloadWorld(uint32_t generation) noexcept
 {
     return call<bool>([&](Renderer& state) {
@@ -692,6 +971,7 @@ bool __cdecl unloadWorld(uint32_t generation) noexcept
             return state.fail("invalid world unload generation");
         if (vkDeviceWaitIdle(state.context.device) != VK_SUCCESS)
             return state.fail("world retirement failed");
+        state.flat.reset();
         if (state.surfaceMode && state.ui)
             state.ui->retireAfterIdle();
         // A surface World owns descriptors that reference the sealed texture set,
@@ -739,7 +1019,7 @@ bool __cdecl surfaceBegin(uint32_t generation, const level_surface::Binding* bin
 
 constexpr vk_game::Api gameApi{vk_game::version, sizeof(vk_game::Api), create, resize, begin, texture, release, draw,
     end, destroy, controls, uploadWorld, worldFrame, unloadWorld, textureBegin, textureUpload, textureEnd,
-    surfaceBegin, treeFrame, litFrame, rigidFrame, skinFrame, handsFrame};
+    surfaceBegin, treeFrame, litFrame, rigidFrame, skinFrame, handsFrame, createFlat, flatFrame};
 }
 
 extern "C" __declspec(dllexport) const vk_game::Api* __cdecl GetVkGameApi() noexcept

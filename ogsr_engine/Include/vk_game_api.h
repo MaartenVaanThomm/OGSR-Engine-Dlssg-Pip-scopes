@@ -10,6 +10,7 @@
 // N6.1 rigid draw stream ABI 8 by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.2 skinned draw stream ABI 9 by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.3 first-person hands draw stream ABI 10 by Gemini 4 Hydrogen (Medium), December 2026.
+// N6.3 flat UI host ABI 11 by Gemini 4 Hydrogen (Medium), December 2026.
 #pragma once
 #include <stdint.h>
 
@@ -17,10 +18,11 @@ namespace level_view { struct Atmosphere; struct Draw; struct TreeInstance; }
 namespace level_texture { struct Mip; }
 namespace level_surface { struct Binding; }
 namespace level_skin { struct Vertex; }
+namespace level_ui { struct Vertex; }
 
 namespace vk_game
 {
-constexpr uint32_t version = 10;
+constexpr uint32_t version = 11;
 // Surface vertex-buffer layout tag for the static-tree input: Short4
 // TEXCOORD0 at byte 24. Ordinary surfaceBegin uvOffsets entries keep their
 // existing meaning (0 unsupported, 24 or 28 Short2); a tree vertex buffer is
@@ -89,6 +91,64 @@ struct SkinDraw
     uint32_t vertexCount;
     const uint16_t* indices;
     uint32_t indexCount;
+};
+
+// N6.3 flat UI display pass borrowed POD ABI 11. No STL or allocations cross
+// the DLL boundary.
+struct FlatImage
+{
+    uint32_t width, height;
+    uint64_t hash;
+    const uint8_t* rgba;
+    uint32_t bytes;
+};
+
+struct FlatDraw
+{
+    uint32_t role;
+    bool shadow;
+    int32_t clip[4];
+    const char* name;
+    uint32_t nameBytes;
+    const FlatImage* image;
+    const level_ui::Vertex* vertices;
+    uint32_t vertexCount;
+};
+
+struct FlatFrame
+{
+    uint32_t deviceFrame, width, height;
+    bool menu, sample;
+    const FlatDraw* draws;
+    uint32_t count;
+};
+
+struct FlatResult
+{
+    uint32_t issued;
+    uint64_t digest;
+    uint8_t* before;
+    uint8_t* after;
+    uint32_t bytes;
+};
+
+struct FlatScene
+{
+    uint32_t generation;
+    const float* vp;
+    const level_view::Draw* draws;
+    uint32_t count;
+    int32_t capturePlay;
+    const TreeBatch* batches;
+    uint32_t batchCount;
+    const level_view::Atmosphere* atmosphere;
+    const RigidDraw* rigid;
+    uint32_t rigidCount;
+    const SkinDraw* skin;
+    uint32_t skinCount;
+    const SkinDraw* hands;
+    uint32_t handCount;
+    const float* handsProjection;
 };
 
 struct Api
@@ -179,6 +239,11 @@ struct Api
         const SkinDraw* skin, uint32_t skinCount,
         const SkinDraw* hands, uint32_t handCount,
         const float* handsProjection);
+    // N6.3 flat UI host ABI 11. createFlat invokes create with flat readback
+    // enabled; flatFrame records and submits one synchronous flat UI frame
+    // (scene == nullptr for paused menu, non-null for game).
+    bool (__cdecl* createFlat)(void* hwnd, Log log, bool validation);
+    bool (__cdecl* flatFrame)(const FlatScene* scene, const FlatFrame* frame, FlatResult* result);
 };
 using Query = const Api* (__cdecl*)(); // export GetVkGameApi
 // Engine-side state. Never share globals across the module boundary.

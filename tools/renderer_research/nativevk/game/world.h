@@ -9,15 +9,18 @@
 // N6.1 rigid-body draw stream by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.2 skinned draw stream by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.3 first-person hands draw stream by Gemini 4 Hydrogen (Medium), December 2026.
+// N6.3 flat UI host hook by Gemini 4 Hydrogen (Medium), December 2026.
 #pragma once
 #include "vk_game_api.h"
 #include "vkwsi.h"
 #include <memory>
 
 namespace level_surface { struct Binding; }
+namespace level_ui { struct Frame; struct Result; }
 
 namespace gamevk
 {
+class Flat;
 class Textures;
 
 class World
@@ -85,14 +88,16 @@ public:
         const vk_game::RigidDraw* rigid, uint32_t rigidCount,
         const vk_game::SkinDraw* skin, uint32_t skinCount,
         const vk_game::SkinDraw* hands, uint32_t handCount,
-        const float* handsProjection);
+        const float* handsProjection,
+        Flat* flat = nullptr, const level_ui::Frame* flatUi = nullptr,
+        level_ui::Result* flatResult = nullptr);
     // N6.3 fail-closed CPU validation (including level_hands::validate, HUD
     // projection, slot ownership, FNV-1a mesh hashes, palettes and receipt
     // fields) before the presenter is opened.
     void validateHandsFrame(uint32_t generation, const float* vp,
         const vk_game::SkinDraw* hands, uint32_t handCount,
         const float* handsProjection) const;
-    void submitted(const vkwsi::Frame& frame);
+    bool submitted(const vkwsi::Frame& frame);
 private:
     void recordFrame(const vkwsi::Frame& frame, const float* vp,
         const level_view::Draw* draws, uint32_t count, int32_t capturePlay,
@@ -103,7 +108,9 @@ private:
         bool skinActive = false, const vk_game::SkinDraw* skin = nullptr,
         uint32_t skinCount = 0,
         bool handsActive = false, const vk_game::SkinDraw* hands = nullptr,
-        uint32_t handCount = 0, const float* handsProjection = nullptr);
+        uint32_t handCount = 0, const float* handsProjection = nullptr,
+        Flat* flat = nullptr, const level_ui::Frame* flatUi = nullptr,
+        level_ui::Result* flatResult = nullptr);
     struct State;
     std::unique_ptr<State> state_;
 };

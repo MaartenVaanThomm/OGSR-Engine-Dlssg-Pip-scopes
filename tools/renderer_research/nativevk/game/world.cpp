@@ -11,7 +11,9 @@
 // N6.1 rigid-body diagnostic pass by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.2 skinned diagnostic pass by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.3 first-person hands diagnostic pass by Gemini 4 Hydrogen (Medium), December 2026.
+// N6.3 flat UI host hook by Gemini 4 Hydrogen (Medium), December 2026.
 #include "world.h"
+#include "flat.h"
 #include "ui.h"
 #include "buffers.h"
 #include "game_world_spv.h"
@@ -634,7 +636,6 @@ struct RigidState
     VkPipelineLayout layout{};
     VkDescriptorPool descriptorPool{};
     std::array<VkDescriptorSet, Ui::slotCount> sets{};
-    std::array<VkDescriptorSet, Ui::slotCount> handsSets{};
     std::map<VkFormat, VkPipeline> pipelines;
 
     explicit RigidState(VkDevice dev) : device(dev)
@@ -664,7 +665,6 @@ struct RigidState
         descriptorPool = VK_NULL_HANDLE;
         setLayout = VK_NULL_HANDLE;
         sets.fill(VK_NULL_HANDLE);
-        handsSets.fill(VK_NULL_HANDLE);
     }
 
     void create()
@@ -1727,10 +1727,12 @@ void World::recordHands(const vkwsi::Frame& frame, const float* vp, const level_
     const level_view::Atmosphere* atmosphere, const vk_game::RigidDraw* rigid, uint32_t rigidCount,
     const vk_game::SkinDraw* skin, uint32_t skinCount,
     const vk_game::SkinDraw* hands, uint32_t handCount,
-    const float* handsProjection)
+    const float* handsProjection,
+    Flat* flat, const level_ui::Frame* flatUi, level_ui::Result* flatResult)
 {
     recordFrame(frame, vp, draws, count, capturePlay, true, batches, batchCount, true, atmosphere,
-        true, rigid, rigidCount, true, skin, skinCount, true, hands, handCount, handsProjection);
+        true, rigid, rigidCount, true, skin, skinCount, true, hands, handCount, handsProjection,
+        flat, flatUi, flatResult);
 }
 
 void World::validateTreeFrame(const level_view::Draw* draws, uint32_t count,
@@ -1764,7 +1766,8 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
     bool rigidFrame, const vk_game::RigidDraw* rigid, uint32_t rigidCount,
     bool skinFrame, const vk_game::SkinDraw* skin, uint32_t skinCount,
     bool handsFrame, const vk_game::SkinDraw* hands, uint32_t handCount,
-    const float* handsProjection)
+    const float* handsProjection,
+    Flat* flat, const level_ui::Frame* flatUi, level_ui::Result* flatResult)
 {
     auto& s = *state_;
     check(vp && (draws || !count), "invalid world view");
@@ -2086,6 +2089,8 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
     if (!s.capture.empty()) State::copyPlanes(frame, slot);
     // Extension point: subsequent flat gameplay UI pass renders onto frame.image/frame.view
     // after scene copyPlanes and before testlabel::record.
+    if (flat && flatUi && flatResult)
+        flat->record(frame, *flatUi, *flatResult);
 #if defined(OGSR_VK_TEST_LABEL)
     testlabel::record(cmd, frame.image, frame.view, frame.extent);
 #endif
@@ -2094,10 +2099,10 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
             s.generation, frame.extent.width, frame.extent.height, count, triangles, frame.slot, frame.serial);
 }
 
-void World::submitted(const vkwsi::Frame& frame)
+bool World::submitted(const vkwsi::Frame& frame)
 {
     auto& s = *state_;
-    if (s.capture.empty()) return;
+    if (s.capture.empty()) return false;
     // Explicit diagnostic readback only. Gameplay never waits here.
     require(vkDeviceWaitIdle(s.device), "complete world readback");
     auto& slot = *s.slots.at(frame.slot);
@@ -2116,5 +2121,6 @@ void World::submitted(const vkwsi::Frame& frame)
     if (slot.handsActive)
         writeNew(s.capture / "main.hands", slot.hands.data(), slot.hands.size());
     s.capture.clear();
+    return true;
 }
 }
