@@ -306,3 +306,27 @@ All 4,889 draws matched the vertex shader, pixel shader and complete set of pixe
 Across the level, 1,080 of 1,094 normal passes fell into priority group zero under the renderer's integer division by two. Of these, 1,052 used one of 23 deferred shader variants. The remaining 28 used other shaders outside the observed static G-buffer path. Registering the needed gloss maps for both elements adds 301 distinct images to the existing 403, compared with 176 additional images in the sampled subset. All 301 resolved in the pinned archives. They contribute 3,117 mip levels and 307,323,892 bytes of DDS payload before GPU alignment.
 
 The [portable gloss selector](../../ogsr_engine/Include/level_gloss.h) classified all 1,052 supported pass entries into the expected modes, rejected the other 28 and matched the planned stage lists. Replacing each used image ID in turn with 704, one past the last valid ID, failed validation in every case. The isolated test archive initially omitted the PiP replay scripts and configuration. With the fixtures restored from the same commit, the unchanged binary passed all 519 C++ tests. This checks binding selection and bounds. GPU sampling remains a separate check.
+
+### Static gloss on hardware
+
+The [gloss build](evidence/2026-12-14-n7-static-gloss.json) at `3bbe03ac8` collected the selected pass for each static draw. It used the real wetness and foliage constants, red channels of bump maps, detail alpha or detail bump red, and four masked terrain maps. The gloss value occupies albedo alpha. The native pass still used the original mesh coordinates without parallax offsets. The two routes were dry.
+
+| 2560 × 1440 capture | Stock Cordon | Torch walk |
+| --- | ---: | ---: |
+| Gloss build / same-build input control | `gl12` / `gl0` | `gm12` / `gm0` |
+| Earlier zero-gloss control | `di12` | `dj12` |
+| Matching playback light summaries | 2,151 | 2,801 |
+| Sampled views, including two PiP | 7 | 18 |
+| Static draws | 4,889 | 14,673 |
+| Static pixels with nonzero gloss | 14,585,186 | 37,895,016 |
+| Changed FP16 scene pixels | 3,102,230 | 8,482,071 |
+
+With both N7 switches off, `gn0` reproduced the route, 11 marker streams and all 142 files of `dk0` without any lighting or G-buffer markers. The input controls reproduced all 54 and 142 files of `di0` and `dj0` respectively. The gloss runs matched their own input controls on all IDs, depth values, draw receipts, lighting packets and routes. The torch pair passed all 34 action and 13 walk checks. Against the zero-gloss controls, base RGB, packed position and accumulation were unchanged. All scene changes were on static pixels. The independent CPU calculation found no absolute difference above 0.001 in either lighting accumulation or resolved RGB at 399,196 stock and 1,029,534 torch foreground samples.
+
+All 704 images matched the independently read source payloads, including format, dimensions, mip count, byte length and hash. The [lifetime checker](../../tools/renderer_research/level_life/README.md) rejected both new loads under the original 403-image profile. Its explicit `--gloss` profile requires 704 images and 551,347,240 bytes. Both loads passed with all presents retired and no resources left at shutdown. Applying that profile to `gl0` failed as expected.
+
+The [offline gloss verifier](../../tools/renderer_research/level_lighting/GLOSS.md) initially misread the keyed texture header and the trailing image fields. With the parser corrected it passed both captures. Substituting the old zero-gloss images failed the flat and foliage byte checks on each of the seven stock views.
+
+The private comparison matched all 4,889 stock bindings to the R4 pass inventory and rejected a one-draw rotation at 1,282 positions. All 23,416,978 static pixels fell inside the ranges implied by the relevant channels across all source mips. This range check cannot establish the exact UV or mip. The stock and torch routes diverge before sample 800. Applying the stock pass list blindly to the torch run failed at 1,068 versus 1,104 draws. Only five torch views with byte-identical ordered draw records reused the stock pass comparison, covering 3,735 draws. All other torch bindings were checked against the available load-time variants for the shader ID.
+
+On the same 10,767,199 static pixels near R4 depth, mean absolute gloss error fell from 10.920 to 0.365 codes out of 255. Exact matches increased from 4,629,997 to 8,772,958. These diagnostics use the earlier proximity rule and do not establish matched geometry or image parity. Detail textures and terrain still differ. The baseline mean normal angle differs by 87.56° on the foliage override and 14.85° on detailed terrain. Both still use mesh normals in this build.

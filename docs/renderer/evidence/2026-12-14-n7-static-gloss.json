@@ -1,0 +1,815 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "scope": "N7 M1 static gloss, dry Cordon. Comparison diagnostics only. No full R4 parity claim.",
+  "build": "3bbe03ac8",
+  "exeSHA256": "7ed7f25266fe0120230d7ed5c2a032eb41b65d2ed7e4835dbbdb110972392b1b",
+  "sourceFiles": 3589,
+  "tests": {
+    "cpp": 519,
+    "python": 939,
+    "suites": {
+      "dynamic_inventory": 21,
+      "level_action": 36,
+      "level_actor": 23,
+      "level_catalog": 28,
+      "level_draw": 17,
+      "level_life": 58,
+      "level_lighting": 221,
+      "level_live": 175,
+      "level_projection": 25,
+      "level_texture": 63,
+      "level_ui": 32,
+      "level_walk": 15,
+      "startup": 225
+    }
+  },
+  "catalog": {
+    "textures": 704,
+    "mips": 6899,
+    "texBytes": 551347240,
+    "extraImages": 301,
+    "extraBytes": 307323892,
+    "independentPayloadMatches": 704,
+    "wrongProfile": {
+      "gl12": "cordon_mismatch:load_gen1_line2319: buffers=50 geoBytes=88171692 textures=704 texBytes=551347240 heaps=2",
+      "gm12": "cordon_mismatch:load_gen1_line2319: buffers=50 geoBytes=88171692 textures=704 texBytes=551347240 heaps=2",
+      "gl0": "cordon_mismatch:load_gen1_line2018: buffers=50 geoBytes=88171692 textures=403 texBytes=244023348 heaps=2"
+    }
+  },
+  "cordon": {
+    "deferred": "gl12",
+    "zeroGloss": "di12",
+    "rollback": {
+      "tag": "gl0",
+      "reference": "di0",
+      "route": true,
+      "streams": 9,
+      "files": 54
+    },
+    "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+    "presentsRetired": 2297,
+    "lighting": {
+      "active_views": 2151,
+      "summaries_matched": 2151,
+      "word_sets_compared": 7,
+      "word_sets_matched": 7,
+      "mismatches": []
+    },
+    "geometry": {
+      "sampledPixels": 25804800,
+      "idDifferences": 0,
+      "depthDifferences": 0,
+      "receiptDifferences": 0
+    },
+    "cpuLighting": {
+      "checked": 399196,
+      "checks": {
+        "accum": {
+          "maxAbs": 0.0008267773962009617,
+          "over001": 0
+        },
+        "scene": {
+          "maxAbs": 0.0002440970139904186,
+          "over001": 0
+        },
+        "noSun": {
+          "maxAbs": 0.79296875,
+          "over001": 187916
+        },
+        "noLocal": {
+          "maxAbs": 0.64013671875,
+          "over001": 624
+        },
+        "wrongFog": {
+          "maxAbs": 0.37494302587390815,
+          "over001": 399196
+        },
+        "clamp": {
+          "maxAbs": 0.0,
+          "over001": 0
+        }
+      }
+    },
+    "display": {
+      "views": 7,
+      "static_pixels": 23416978,
+      "constant_positive": 6411102,
+      "textured_nonzero": 8174084,
+      "scene_changed_static_rgb": 3102230,
+      "color_changed_rgb": 1718850
+    },
+    "glossTotals": {
+      "draws": 4889,
+      "r4Bindings": 4889,
+      "rotatedWrong": 1282,
+      "staticPixels": 23416978,
+      "nonzero": 14585186,
+      "changedScene": 3102230
+    },
+    "glossByMode": {
+      "1": {
+        "pixels": 367310,
+        "codes": 1,
+        "nonzero": 367310,
+        "median": 2
+      },
+      "2": {
+        "pixels": 6043792,
+        "codes": 1,
+        "nonzero": 6043792,
+        "median": 51
+      },
+      "3": {
+        "pixels": 1798965,
+        "codes": 3,
+        "nonzero": 49,
+        "median": 0
+      },
+      "4": {
+        "pixels": 996107,
+        "codes": 53,
+        "nonzero": 993573,
+        "median": 16
+      },
+      "5": {
+        "pixels": 5565013,
+        "codes": 10,
+        "nonzero": 315291,
+        "median": 0
+      },
+      "6": {
+        "pixels": 8645791,
+        "codes": 58,
+        "nonzero": 6865171,
+        "median": 10
+      }
+    },
+    "views": [
+      {
+        "play": 80,
+        "view": "main",
+        "draws": 1061,
+        "r4Bindings": 1061,
+        "rotatedWrong": 241,
+        "staticPixels": 3359728,
+        "nonzero": 2606620,
+        "changedScene": 612073
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "draws": 276,
+        "r4Bindings": 276,
+        "rotatedWrong": 135,
+        "staticPixels": 3383318,
+        "nonzero": 2220842,
+        "changedScene": 354432
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "draws": 1061,
+        "r4Bindings": 1061,
+        "rotatedWrong": 241,
+        "staticPixels": 3302710,
+        "nonzero": 2549444,
+        "changedScene": 609378
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "draws": 276,
+        "r4Bindings": 276,
+        "rotatedWrong": 135,
+        "staticPixels": 3383311,
+        "nonzero": 2220840,
+        "changedScene": 354403
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "draws": 1061,
+        "r4Bindings": 1061,
+        "rotatedWrong": 241,
+        "staticPixels": 3302701,
+        "nonzero": 2549398,
+        "changedScene": 609361
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "draws": 1068,
+        "r4Bindings": 1068,
+        "rotatedWrong": 244,
+        "staticPixels": 3186565,
+        "nonzero": 2340036,
+        "changedScene": 509864
+      },
+      {
+        "play": 1775,
+        "view": "main",
+        "draws": 86,
+        "r4Bindings": 86,
+        "rotatedWrong": 45,
+        "staticPixels": 3498645,
+        "nonzero": 98006,
+        "changedScene": 52719
+      }
+    ]
+  },
+  "torch": {
+    "deferred": "gm12",
+    "zeroGloss": "dj12",
+    "rollback": {
+      "tag": "gm0",
+      "reference": "dj0",
+      "route": true,
+      "streams": 11,
+      "files": 142
+    },
+    "routeSHA256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+    "presentsRetired": 2947,
+    "lighting": {
+      "active_views": 2801,
+      "summaries_matched": 2801,
+      "word_sets_compared": 18,
+      "word_sets_matched": 18,
+      "mismatches": []
+    },
+    "geometry": {
+      "sampledPixels": 66355200,
+      "idDifferences": 0,
+      "depthDifferences": 0,
+      "receiptDifferences": 0
+    },
+    "cpuLighting": {
+      "checked": 1029534,
+      "checks": {
+        "accum": {
+          "maxAbs": 0.0009764125481470654,
+          "over001": 0
+        },
+        "scene": {
+          "maxAbs": 0.0002440970139904186,
+          "over001": 0
+        },
+        "noSun": {
+          "maxAbs": 0.79296875,
+          "over001": 468391
+        },
+        "noLocal": {
+          "maxAbs": 1.41015625,
+          "over001": 54464
+        },
+        "wrongFog": {
+          "maxAbs": 0.39803918993306253,
+          "over001": 1029534
+        },
+        "clamp": {
+          "maxAbs": 0.0,
+          "over001": 0
+        }
+      }
+    },
+    "display": {
+      "views": 18,
+      "static_pixels": 60480596,
+      "constant_positive": 17930907,
+      "textured_nonzero": 19964109,
+      "scene_changed_static_rgb": 8482071,
+      "color_changed_rgb": 4798922
+    },
+    "glossTotals": {
+      "draws": 14673,
+      "r4Bindings": 3735,
+      "rotatedWrong": 3580,
+      "staticPixels": 60480596,
+      "nonzero": 37895016,
+      "changedScene": 8482071
+    },
+    "glossByMode": {
+      "1": {
+        "pixels": 975710,
+        "codes": 1,
+        "nonzero": 975710,
+        "median": 2
+      },
+      "2": {
+        "pixels": 16955197,
+        "codes": 1,
+        "nonzero": 16955197,
+        "median": 51
+      },
+      "3": {
+        "pixels": 6387739,
+        "codes": 5,
+        "nonzero": 66,
+        "median": 0
+      },
+      "4": {
+        "pixels": 2511108,
+        "codes": 57,
+        "nonzero": 2504902,
+        "median": 16
+      },
+      "5": {
+        "pixels": 12841249,
+        "codes": 9,
+        "nonzero": 645029,
+        "median": 0
+      },
+      "6": {
+        "pixels": 20809593,
+        "codes": 58,
+        "nonzero": 16814112,
+        "median": 10
+      }
+    },
+    "views": [
+      {
+        "play": 80,
+        "view": "main",
+        "draws": 1061,
+        "r4Bindings": 1061,
+        "rotatedWrong": 241,
+        "staticPixels": 3359728,
+        "nonzero": 2606620,
+        "changedScene": 612073
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "draws": 276,
+        "r4Bindings": 276,
+        "rotatedWrong": 135,
+        "staticPixels": 3383318,
+        "nonzero": 2220842,
+        "changedScene": 354432
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "draws": 1061,
+        "r4Bindings": 1061,
+        "rotatedWrong": 241,
+        "staticPixels": 3302710,
+        "nonzero": 2549444,
+        "changedScene": 609378
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "draws": 276,
+        "r4Bindings": 276,
+        "rotatedWrong": 135,
+        "staticPixels": 3383311,
+        "nonzero": 2220840,
+        "changedScene": 354403
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "draws": 1061,
+        "r4Bindings": 1061,
+        "rotatedWrong": 241,
+        "staticPixels": 3302701,
+        "nonzero": 2549398,
+        "changedScene": 609361
+      },
+      {
+        "play": 439,
+        "view": "main",
+        "draws": 1061,
+        "r4Bindings": 0,
+        "rotatedWrong": 241,
+        "staticPixels": 3358561,
+        "nonzero": 2605212,
+        "changedScene": 607189
+      },
+      {
+        "play": 440,
+        "view": "main",
+        "draws": 1061,
+        "r4Bindings": 0,
+        "rotatedWrong": 241,
+        "staticPixels": 3358565,
+        "nonzero": 2605201,
+        "changedScene": 606921
+      },
+      {
+        "play": 441,
+        "view": "main",
+        "draws": 1061,
+        "r4Bindings": 0,
+        "rotatedWrong": 241,
+        "staticPixels": 3358700,
+        "nonzero": 2605368,
+        "changedScene": 607136
+      },
+      {
+        "play": 489,
+        "view": "main",
+        "draws": 1062,
+        "r4Bindings": 0,
+        "rotatedWrong": 252,
+        "staticPixels": 3572707,
+        "nonzero": 2841672,
+        "changedScene": 548739
+      },
+      {
+        "play": 490,
+        "view": "main",
+        "draws": 1063,
+        "r4Bindings": 0,
+        "rotatedWrong": 253,
+        "staticPixels": 3572183,
+        "nonzero": 2839770,
+        "changedScene": 549308
+      },
+      {
+        "play": 710,
+        "view": "main",
+        "draws": 1107,
+        "r4Bindings": 0,
+        "rotatedWrong": 260,
+        "staticPixels": 3155751,
+        "nonzero": 2227743,
+        "changedScene": 638118
+      },
+      {
+        "play": 712,
+        "view": "main",
+        "draws": 1106,
+        "r4Bindings": 0,
+        "rotatedWrong": 258,
+        "staticPixels": 3155476,
+        "nonzero": 2229917,
+        "changedScene": 635651
+      },
+      {
+        "play": 759,
+        "view": "main",
+        "draws": 1027,
+        "r4Bindings": 0,
+        "rotatedWrong": 232,
+        "staticPixels": 3412087,
+        "nonzero": 2644877,
+        "changedScene": 630207
+      },
+      {
+        "play": 760,
+        "view": "main",
+        "draws": 1024,
+        "r4Bindings": 0,
+        "rotatedWrong": 231,
+        "staticPixels": 3411860,
+        "nonzero": 2643884,
+        "changedScene": 504713
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "draws": 1104,
+        "r4Bindings": 0,
+        "rotatedWrong": 257,
+        "staticPixels": 3137238,
+        "nonzero": 2303299,
+        "changedScene": 512771
+      },
+      {
+        "play": 1769,
+        "view": "main",
+        "draws": 83,
+        "r4Bindings": 0,
+        "rotatedWrong": 44,
+        "staticPixels": 3496846,
+        "nonzero": 153576,
+        "changedScene": 96481
+      },
+      {
+        "play": 2125,
+        "view": "main",
+        "draws": 73,
+        "r4Bindings": 0,
+        "rotatedWrong": 39,
+        "staticPixels": 3259861,
+        "nonzero": 1540,
+        "changedScene": 0
+      },
+      {
+        "play": 2500,
+        "view": "main",
+        "draws": 106,
+        "r4Bindings": 0,
+        "rotatedWrong": 38,
+        "staticPixels": 3498993,
+        "nonzero": 45813,
+        "changedScene": 5190
+      }
+    ],
+    "interactions": {
+      "failed": 0,
+      "passed": 34,
+      "total": 34
+    },
+    "walk": {
+      "failed": 0,
+      "passed": 13,
+      "total": 13
+    }
+  },
+  "unarmed": {
+    "tag": "gn0",
+    "reference": "dk0",
+    "route": true,
+    "streams": 11,
+    "files": 142,
+    "n7MarkerCount": 0
+  },
+  "reference": {
+    "original": "pc",
+    "selection": "R4 stencil bit 0 and native static ID, abs(view depth difference) <= max(0.05, 0.002 * R4 view depth). No matching surface guarantee or acceptance mask.",
+    "before": {
+      "run": "di12",
+      "meanAbsoluteError": 10.919925692838035,
+      "pixels": 10767199,
+      "absoluteError": 117577013,
+      "exact": 4629997,
+      "withinTwo": 5213624,
+      "nativeTotal": 0,
+      "r4Total": 117577013
+    },
+    "after": {
+      "run": "gl12",
+      "meanAbsoluteError": 0.36530577729639807,
+      "pixels": 10767199,
+      "absoluteError": 3933320,
+      "exact": 8772958,
+      "withinTwo": 10476713,
+      "nativeTotal": 118001921,
+      "r4Total": 117577013
+    },
+    "byMode": {
+      "1": {
+        "pixels": 276092,
+        "absoluteError": 603,
+        "exact": 275785,
+        "withinTwo": 276092,
+        "nativeTotal": 552184,
+        "r4Total": 551581
+      },
+      "2": {
+        "pixels": 1146245,
+        "absoluteError": 397789,
+        "exact": 1136492,
+        "withinTwo": 1136492,
+        "nativeTotal": 58458495,
+        "r4Total": 58060706
+      },
+      "3": {
+        "pixels": 1408817,
+        "absoluteError": 40,
+        "exact": 1408777,
+        "withinTwo": 1408817,
+        "nativeTotal": 55,
+        "r4Total": 49
+      },
+      "4": {
+        "pixels": 449740,
+        "absoluteError": 829663,
+        "exact": 240695,
+        "withinTwo": 343336,
+        "nativeTotal": 8076624,
+        "r4Total": 8150901
+      },
+      "5": {
+        "pixels": 2861085,
+        "absoluteError": 45866,
+        "exact": 2821500,
+        "withinTwo": 2860903,
+        "nativeTotal": 196623,
+        "r4Total": 202151
+      },
+      "6": {
+        "pixels": 4625220,
+        "absoluteError": 2659359,
+        "exact": 2889709,
+        "withinTwo": 4451073,
+        "nativeTotal": 50717940,
+        "r4Total": 50611625
+      }
+    },
+    "sourceRange": {
+      "1": {
+        "pixels": 367310,
+        "constrained": 367310,
+        "outside": 0,
+        "wrongZero": 367310,
+        "wrongOne": 367310,
+        "wrongInverted": 367310
+      },
+      "2": {
+        "pixels": 6043792,
+        "constrained": 6043792,
+        "outside": 0,
+        "wrongZero": 6043792,
+        "wrongOne": 6043792,
+        "wrongInverted": 6043792
+      },
+      "3": {
+        "pixels": 1798965,
+        "constrained": 1798965,
+        "outside": 0,
+        "wrongZero": 0,
+        "wrongOne": 1798965,
+        "wrongInverted": 1798965
+      },
+      "4": {
+        "pixels": 996107,
+        "constrained": 996107,
+        "outside": 0,
+        "wrongZero": 0,
+        "wrongOne": 996107,
+        "wrongInverted": 996107
+      },
+      "5": {
+        "pixels": 5565013,
+        "constrained": 5565013,
+        "outside": 0,
+        "wrongZero": 0,
+        "wrongOne": 5565013,
+        "wrongInverted": 5565013
+      },
+      "6": {
+        "pixels": 8645791,
+        "constrained": 8645791,
+        "outside": 0,
+        "wrongZero": 0,
+        "wrongOne": 8645791,
+        "wrongInverted": 8645791
+      }
+    },
+    "byShader": {
+      "deffer_base_aref_bump-hq": {
+        "pixels": 1146245,
+        "absoluteError": 397789,
+        "exact": 1136492,
+        "withinTwo": 1136492,
+        "nativeTotal": 58458495,
+        "r4Total": 58060706
+      },
+      "deffer_base_bump_d-hq": {
+        "pixels": 449181,
+        "absoluteError": 829440,
+        "exact": 240225,
+        "withinTwo": 342808,
+        "nativeTotal": 8060554,
+        "r4Total": 8134830
+      },
+      "deffer_base_bump_db-hq": {
+        "pixels": 64205,
+        "absoluteError": 11904,
+        "exact": 52745,
+        "withinTwo": 64190,
+        "nativeTotal": 72522,
+        "r4Total": 72290
+      },
+      "deffer_base_flat": {
+        "pixels": 204959,
+        "absoluteError": 105,
+        "exact": 204903,
+        "withinTwo": 204959,
+        "nativeTotal": 409918,
+        "r4Total": 409813
+      },
+      "deffer_base_lmh_bump_d-hq": {
+        "pixels": 559,
+        "absoluteError": 223,
+        "exact": 470,
+        "withinTwo": 528,
+        "nativeTotal": 16070,
+        "r4Total": 16071
+      },
+      "deffer_base_lmh_bump_db-hq": {
+        "pixels": 2560948,
+        "absoluteError": 33889,
+        "exact": 2532839,
+        "withinTwo": 2560783,
+        "nativeTotal": 124101,
+        "r4Total": 129788
+      },
+      "deffer_base_lmh_flat": {
+        "pixels": 49034,
+        "absoluteError": 293,
+        "exact": 48887,
+        "withinTwo": 49034,
+        "nativeTotal": 98068,
+        "r4Total": 97775
+      },
+      "deffer_base_lmh_flat_d": {
+        "pixels": 22099,
+        "absoluteError": 205,
+        "exact": 21995,
+        "withinTwo": 22099,
+        "nativeTotal": 44198,
+        "r4Total": 43993
+      },
+      "deffer_base_lmh_steep-hq": {
+        "pixels": 1408817,
+        "absoluteError": 40,
+        "exact": 1408777,
+        "withinTwo": 1408817,
+        "nativeTotal": 55,
+        "r4Total": 49
+      },
+      "deffer_base_lmh_steep_db-hq": {
+        "pixels": 235932,
+        "absoluteError": 73,
+        "exact": 235916,
+        "withinTwo": 235930,
+        "nativeTotal": 0,
+        "r4Total": 73
+      },
+      "deffer_impl_flat_d": {
+        "pixels": 4625220,
+        "absoluteError": 2659359,
+        "exact": 2889709,
+        "withinTwo": 4451073,
+        "nativeTotal": 50717940,
+        "r4Total": 50611625
+      }
+    },
+    "normalAndColorBaseline": {
+      "deffer_base_aref_bump-hq": {
+        "pixels": 1146245,
+        "degrees": 100366643.81440474,
+        "over30": 1127928,
+        "rgbError": 40366999
+      },
+      "deffer_base_bump_d-hq": {
+        "pixels": 449181,
+        "degrees": 7469872.345661322,
+        "over30": 72509,
+        "rgbError": 14093783
+      },
+      "deffer_base_bump_db-hq": {
+        "pixels": 64205,
+        "degrees": 470334.64644549653,
+        "over30": 811,
+        "rgbError": 1525917
+      },
+      "deffer_base_flat": {
+        "pixels": 204959,
+        "degrees": 201333.6839256662,
+        "over30": 1792,
+        "rgbError": 1897378
+      },
+      "deffer_base_lmh_bump_d-hq": {
+        "pixels": 559,
+        "degrees": 3106.286116888132,
+        "over30": 11,
+        "rgbError": 10975
+      },
+      "deffer_base_lmh_bump_db-hq": {
+        "pixels": 2560948,
+        "degrees": 27272784.33631763,
+        "over30": 119287,
+        "rgbError": 115077541
+      },
+      "deffer_base_lmh_flat": {
+        "pixels": 49034,
+        "degrees": 55815.09480427995,
+        "over30": 592,
+        "rgbError": 452507
+      },
+      "deffer_base_lmh_flat_d": {
+        "pixels": 22099,
+        "degrees": 5832.837533458638,
+        "over30": 50,
+        "rgbError": 206100
+      },
+      "deffer_base_lmh_steep-hq": {
+        "pixels": 1408817,
+        "degrees": 18156665.719064854,
+        "over30": 85640,
+        "rgbError": 45678941
+      },
+      "deffer_base_lmh_steep_db-hq": {
+        "pixels": 235932,
+        "degrees": 1807031.406246603,
+        "over30": 3620,
+        "rgbError": 5800392
+      },
+      "deffer_impl_flat_d": {
+        "pixels": 4625220,
+        "degrees": 68663451.78582068,
+        "over30": 340967,
+        "rgbError": 63042967
+      }
+    }
+  },
+  "zeroGlossSubstitution": {
+    "flat_byte_mismatch": 7,
+    "foliage_byte_mismatch": 7
+  }
+}
