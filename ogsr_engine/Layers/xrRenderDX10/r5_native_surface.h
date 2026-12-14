@@ -497,7 +497,7 @@ private:
         {
             D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
             const bool sky = i == 3;
-            ID3DBlob* vsBlob = vs.Get();
+            ID3DBlob* vsBlob = sky ? vsSky.Get() : vs.Get();
             if (!sky && i == 1 && deferred)
                 vsBlob = vsUv28.Get();
             else if (!sky && i == 2)
