@@ -447,8 +447,7 @@ private:
         desc.RasterizerState.CullMode = (ps != nullptr)
             ? D3D12_CULL_MODE_BACK
             : D3D12_CULL_MODE_NONE;
-        desc.RasterizerState.FrontCounterClockwise =
-            (ps != nullptr) ? TRUE : FALSE;
+        desc.RasterizerState.FrontCounterClockwise = FALSE;
         desc.RasterizerState.DepthBias = 0;
         desc.RasterizerState.DepthBiasClamp = 0.0f;
         desc.RasterizerState.SlopeScaledDepthBias = 0.0f;
