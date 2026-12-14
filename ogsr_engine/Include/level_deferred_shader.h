@@ -169,8 +169,15 @@ inline Constants constants(const level_lighting::Stream& stream, uint32_t width,
 // redefined here; A prepends level_gbuffer::source first for DecodeNormal /
 // DecodeSurface). Integer Load only, no samplers. b0 DeferredConstants
 // names mirror Constants exactly with row_major matrices; b1
-// DeferredLights holds 1024 64-byte rows (exactly 65536 bytes) mirroring
-// level_lighting::Light field order including uint kind/shadow.
+// lightWords is a raw 65536-byte view (1024 64-byte rows in exact
+// level_lighting::Light field order) bound at t5. A cbuffer struct array
+// here (LightRow lights[1024] or float4 lightWords[4096] at b1) makes FXC
+// expand a per-row ieq/movc select ladder over all 1024 rows per loop
+// iteration (11670 slots, 265 temps, CB1[4096] immediateIndexed, ~1.1 s
+// per frame for 70 lights) and even the flat float4 form slow-compiles
+// (>65 s). Raw-buffer loads with a loop-varying byte address stay truly
+// dynamic (ld_raw) and compile fast. kind/shadow ride as raw uints; the
+// C++ upload is an unchanged bit copy of the Light rows.
 inline constexpr char source[] = R"(
 cbuffer DeferredConstants : register(b0)
 {
@@ -195,21 +202,10 @@ cbuffer DeferredConstants : register(b0)
     float padFog1;
 };
 
-struct LightRow
-{
-    float4 posInvRange2;
-    float4 dirCosHalf;
-    float4 colorSpec;
-    uint kind;
-    uint shadow;
-    float range;
-    float lod;
-};
-
-cbuffer DeferredLights : register(b1)
-{
-    LightRow lights[1024];
-};
+// Byte offsets per 64-byte row (match level_lighting::Light exactly):
+// pos xyz @0, invRange2 @12, dir xyz @16, cosHalf @28, color rgb @32,
+// specular @44, kind @48, shadow @52, range @56, lod @60.
+ByteAddressBuffer lightWords : register(t5);
 
 Texture2D<uint> gObjectId : register(t0);
 Texture2D<float4> gAlbedoGloss : register(t1);
@@ -310,15 +306,24 @@ float4 PSAccum(float4 svPos : SV_Position) : SV_Target0
 
     for (uint i = 0; i < count; ++i)
     {
-        LightRow L = lights[i];
-        float3 L2P = P - L.posInvRange2.xyz;
+        // Raw loads at a loop-varying byte address: truly dynamic
+        // (ld_raw), one fetch per field, no per-row select ladder.
+        uint base = i * 64u;
+        float3 lightPos = asfloat(lightWords.Load3(base));
+        float invRange2 = asfloat(lightWords.Load(base + 12u));
+        float3 lightDir = asfloat(lightWords.Load3(base + 16u));
+        float cosHalf = asfloat(lightWords.Load(base + 28u));
+        float3 lightColor = asfloat(lightWords.Load3(base + 32u));
+        float lightSpec = asfloat(lightWords.Load(base + 44u));
+        uint kind = lightWords.Load(base + 48u);
+        float3 L2P = P - lightPos;
         float rsqrTrue = dot(L2P, L2P);
         if (rsqrTrue < 1e-12f)
         {
             continue;
         }
         float rsqr = max(rsqrTrue, 0.1f);
-        float att = saturate(1.0f - rsqr * L.posInvRange2.w);
+        float att = saturate(1.0f - rsqr * invRange2);
         att = pow(att, 2.2f);
         if (att <= 0.0f)
         {
@@ -326,14 +331,14 @@ float4 PSAccum(float4 svPos : SV_Position) : SV_Target0
         }
         float3 toLight = -L2P * rsqrt(rsqrTrue);
         float gate = 1.0f;
-        if (L.kind == 2)
+        if (kind == 2)
         {
-            float axial = dot(-toLight, L.dirCosHalf.xyz);
-            gate = (axial >= L.dirCosHalf.w) ? 1.0f : 0.0f;
+            float axial = dot(-toLight, lightDir);
+            gate = (axial >= cosHalf) ? 1.0f : 0.0f;
         }
-        else if (L.kind == 3)
+        else if (kind == 3)
         {
-            gate = (N7FaceId(N7ToWorld(L2P)) == N7FaceId(N7ToWorld(L.dirCosHalf.xyz))) ? 1.0f : 0.0f;
+            gate = (N7FaceId(N7ToWorld(L2P)) == N7FaceId(N7ToWorld(lightDir))) ? 1.0f : 0.0f;
         }
         if (gate == 0.0f)
         {
@@ -341,12 +346,12 @@ float4 PSAccum(float4 svPos : SV_Position) : SV_Target0
         }
         float3 localN = (abs(material - 0.15f) <= 0.05f) ? toLight : N;
         float nDotL = saturate(dot(localN, toLight));
-        diff += att * gate * nDotL * N7Linearize(L.colorSpec.rgb);
+        diff += att * gate * nDotL * N7Linearize(lightColor);
         if (nDotL > 0.0f)
         {
             float3 H = toLight + V;
             H /= max(length(H), 1e-6f);
-            spec += att * gate * L.colorSpec.w * pow(saturate(dot(localN, H)), 16.0f);
+            spec += att * gate * lightSpec * pow(saturate(dot(localN, H)), 16.0f);
         }
     }
 

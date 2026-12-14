@@ -24,10 +24,11 @@
 // after record() returns.
 //
 // Per record(): bind the full viewport/scissor, bind
-// LightTargets::srvHeap() once with t0..t4 as one contiguous table,
-// root CBVs for b0/b1 (constants fill all 256 bytes including the final
-// fogNear/fogFar row, lights zero-filled past count*64; the mapped
-// pointers are write-only, never read), one single-target
+// LightTargets::srvHeap() once with t0..t4 as one contiguous table, a
+// root CBV for b0 (constants fill all 256 bytes including the final
+// fogNear/fogFar row) and a root SRV for t5 lightWords (same 64 KiB
+// upload, zero-filled past count*64; the mapped pointers are
+// write-only, never read), one single-target
 // OMSetRenderTargets per
 // pass (no depth, no blend, no cull, no clears), then DrawInstanced(3,
 // 1, 0, 0) per pixel shader in order: PSAccum into the Accum plane,
@@ -38,10 +39,10 @@
 // Shaders compile once per device (strictness + O3, SM5) from
 // std::string(level_gbuffer::source) + "\n" + level_deferred::source,
 // and every entry point is D3DReflect-validated against the exact
-// frozen registers, cbuffer sizes (b0 256 bytes incl. fogNear/fogFar)
-// and single-SV_Target0 signatures.
+// frozen registers (b0 256 bytes incl. fogNear/fogFar; t5 raw light
+// words over the same 64 KiB upload) and single-SV_Target0 signatures.
 // FXC thins entry-local dead bindings under O3, so each entry is
-// checked for its required subset (Accum: b0 b1 t0 t2; Resolve: b0 t0
+// checked for its required subset (Accum: b0 t0 t2 t5; Resolve: b0 t0
 // t1 t2 t3; Display: t4) with every reflected binding required to
 // match a frozen register exactly — no fallback, fail closed. A
 // second device is rejected until reset() (call it only while the
@@ -285,11 +286,11 @@ public:
             list->RSSetScissorRects(1, &scissor);
             list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
-            // Accum: reads t0 (id) + t2 (position), writes Accum.
+            // Accum: reads t0 (id) + t2 (position) + t5 (lights).
             list->SetPipelineState(psoAccum_.Get());
             list->SetGraphicsRootConstantBufferView(0,
                 upload.constants_->GetGPUVirtualAddress());
-            list->SetGraphicsRootConstantBufferView(1,
+            list->SetGraphicsRootShaderResourceView(1,
                 upload.lights_->GetGPUVirtualAddress());
             list->SetGraphicsRootDescriptorTable(2, targets.srv(0));
             list->OMSetRenderTargets(1, &accumRtv, FALSE, nullptr);
@@ -310,7 +311,7 @@ public:
             list->SetPipelineState(psoResolve_.Get());
             list->SetGraphicsRootConstantBufferView(0,
                 upload.constants_->GetGPUVirtualAddress());
-            list->SetGraphicsRootConstantBufferView(1,
+            list->SetGraphicsRootShaderResourceView(1,
                 upload.lights_->GetGPUVirtualAddress());
             list->SetGraphicsRootDescriptorTable(2, targets.srv(0));
             list->OMSetRenderTargets(1, &sceneRtv, FALSE, nullptr);
@@ -326,7 +327,7 @@ public:
             list->SetPipelineState(psoDisplay_.Get());
             list->SetGraphicsRootConstantBufferView(0,
                 upload.constants_->GetGPUVirtualAddress());
-            list->SetGraphicsRootConstantBufferView(1,
+            list->SetGraphicsRootShaderResourceView(1,
                 upload.lights_->GetGPUVirtualAddress());
             list->SetGraphicsRootDescriptorTable(2, targets.srv(0));
             list->OMSetRenderTargets(1, &displayRtv, FALSE, nullptr);
@@ -406,7 +407,6 @@ private:
 
         static constexpr FrozenBinding kFrozen[] = {
             { "DeferredConstants", 0 /*CBUFFER*/, 0, 1, 0, 256 },
-            { "DeferredLights", 0 /*CBUFFER*/, 1, 1, 0, 65536 },
             { nullptr, 2 /*TEXTURE*/, 0, 1,
                 4 /*TEXTURE2D*/, 0 }, // t0 objectId
             { nullptr, 2 /*TEXTURE*/, 1, 1,
@@ -417,6 +417,8 @@ private:
                 4 /*TEXTURE2D*/, 0 }, // t3 accumulated
             { nullptr, 2 /*TEXTURE*/, 4, 1,
                 4 /*TEXTURE2D*/, 0 }, // t4 scene
+            { nullptr, 7 /*BYTEADDRESS*/, 5, 1,
+                1 /*BUFFER*/, 0 }, // t5 lightWords (raw 64 KiB)
         };
 
         static const FrozenBinding* find(UINT type, UINT slot) noexcept
@@ -486,6 +488,15 @@ private:
                     {
                         if (bind.Dimension !=
                             D3D_SRV_DIMENSION_TEXTURE2D)
+                        {
+                            return E_INVALIDARG;
+                        }
+                    }
+                    else if (bind.Type == D3D_SIT_BYTEADDRESS)
+                    {
+                        // t5 lightWords only: raw buffer view, no size
+                        // in reflection (64 KiB enforced by kLightsBytes).
+                        if (bind.Dimension != D3D_SRV_DIMENSION_BUFFER)
                         {
                             return E_INVALIDARG;
                         }
@@ -667,7 +678,7 @@ private:
     }
 
     // VS: no bindings, SV_VertexID in, SV_Position out. Accum needs b0
-    // b1 t0 t2; Resolve needs b0 t0 t1 t2 t3; Display needs t4. Every
+    // t0 t2 t5; Resolve needs b0 t0 t1 t2 t3; Display needs t4. Every
     // entry writes exactly one SV_Target0.
     static HRESULT reflect(ID3DBlob* vs, ID3DBlob* psAccum, ID3DBlob* psResolve,
         ID3DBlob* psDisplay)
@@ -706,13 +717,14 @@ private:
                 ID3DBlob* code;
                 UINT requiredMask;
             };
-            // Mask bits: 0 b0, 1 b1, 2 t0, 3 t1, 4 t2, 5 t3, 6 t4.
+            // Mask bits: 0 b0, 1 t0, 2 t1, 3 t2, 4 t3, 5 t4, 6 t5.
             const Entry entries[3] = {
-                { psAccum, (1u << 0) | (1u << 1) | (1u << 2) | (1u << 4) },
+                { psAccum,
+                    (1u << 0) | (1u << 1) | (1u << 3) | (1u << 6) },
                 { psResolve,
-                    (1u << 0) | (1u << 2) | (1u << 3) | (1u << 4) |
-                        (1u << 5) },
-                { psDisplay, (1u << 6) },
+                    (1u << 0) | (1u << 1) | (1u << 2) | (1u << 3) |
+                        (1u << 4) },
+                { psDisplay, (1u << 5) },
             };
             for (const Entry& entry : entries)
             {
@@ -751,9 +763,12 @@ private:
             params[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
             params[0].Descriptor.ShaderRegister = 0;
             params[0].Descriptor.RegisterSpace = 0;
-            params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+            // Slot 1 is the t5 raw light-word buffer: a root SRV over
+            // the same 64 KiB upload the old b1 lights CBV used; b1 is
+            // gone, b0 and the contiguous t0..t4 SRV table are intact.
+            params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
             params[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-            params[1].Descriptor.ShaderRegister = 1;
+            params[1].Descriptor.ShaderRegister = 5;
             params[1].Descriptor.RegisterSpace = 0;
             D3D12_DESCRIPTOR_RANGE range{};
             range.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
