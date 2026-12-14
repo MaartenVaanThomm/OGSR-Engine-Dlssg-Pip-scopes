@@ -6,8 +6,9 @@
 // end of level_view::View, so the producer, both render adapters and the
 // observer validate the same words. Additive only: every earlier mode keeps
 // its exact previous bytes. CPU packets from real per-view data only; no
-// imported GPU pixels and no private shader text. No sun disc, lens flares,
-// rain or environment lighting in this slice.
+// imported GPU pixels and no private shader text. No sun disc, lens flares
+// or rain in this slice; environment lighting enters only as the two ambient
+// cube images on Stream.
 // Author: Muse Spark (Meta, T3 Code)
 
 #include <cmath>
@@ -60,6 +61,10 @@ struct Stream {
     std::uint32_t wind = 0;
     Layer sky{};
     Layer dome{};
+    // Ambient environment cubes from the small env textures (R4 combine
+    // binding), resolved independently of sky. Present on every active view,
+    // with or without clouds; null on disabled streams.
+    std::shared_ptr<const Image> environment[2]{};
 };
 
 namespace detail {
@@ -161,16 +166,18 @@ inline bool validateImage(const Image& image, bool rehash) {
 }
 
 // Strict fail-closed stream check; rehash=true on sampled views forwards to
-// validateImage. Disabled streams are valid exactly with generation 0,
-// !clouds, time == wind == 0 and both layers empty (no vertices/indices or
-// images; color and WVP words are unchecked). Active streams require a
-// positive generation, finite nonnegative time, finite matrices and vertices,
-// a 12-vertex / 60-index sky with nonzero-length sky directions and real
-// validated cube images. With clouds=false the dome must be empty and wind 0;
-// with clouds=true the dome carries 3..65535 vertices with zero directions
-// and position.y >= 0, 3..393216 indices (a multiple of 3) and validated 2D
-// images. Both layers require every index in bounds; identical image pointers
-// are allowed.
+// validateImage, including for the environment cubes. Disabled streams are
+// valid exactly with generation 0, !clouds, time == wind == 0, both layers
+// empty (no vertices/indices or images; color and WVP words are unchecked)
+// and both environment pointers null. Active streams require a positive
+// generation, finite nonnegative time, finite matrices and vertices, a
+// 12-vertex / 60-index sky with nonzero-length sky directions and real
+// validated cube images, plus two real validated environment cube images
+// (clouds or not; sharing one pointer is allowed). With clouds=false the dome
+// must be empty and wind 0; with clouds=true the dome carries 3..65535
+// vertices with zero directions and position.y >= 0, 3..393216 indices (a
+// multiple of 3) and validated 2D images. Both layers require every index in
+// bounds; identical image pointers are allowed.
 inline bool validate(const Stream& s, bool rehash = false) {
     if (!s.active) {
         if (s.generation != 0u || s.clouds)
@@ -180,6 +187,8 @@ inline bool validate(const Stream& s, bool rehash = false) {
         if (!detail::layerGeometryEmpty(s.sky) || !detail::layerImagesEmpty(s.sky))
             return false;
         if (!detail::layerGeometryEmpty(s.dome) || !detail::layerImagesEmpty(s.dome))
+            return false;
+        if (s.environment[0] || s.environment[1])
             return false;
         return true;
     }
@@ -204,6 +213,13 @@ inline bool validate(const Stream& s, bool rehash = false) {
             return false;
     }
     for (const std::shared_ptr<const Image>& image : s.sky.images) {
+        if (!image || !image->cube || !validateImage(*image, rehash))
+            return false;
+    }
+    // Environment: both cubes valid on every active view, clouds or not.
+    // Pointers are never identity: sharing one pointer is validated by
+    // content, not rejected.
+    for (const std::shared_ptr<const Image>& image : s.environment) {
         if (!image || !image->cube || !validateImage(*image, rehash))
             return false;
     }
