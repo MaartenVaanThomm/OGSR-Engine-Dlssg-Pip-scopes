@@ -79,7 +79,22 @@
 //
 // The input mode alone never changes GPU shading; the gated graphics pass is
 // a separate later milestone.
-// Author: Qwen3.8-Max (OpenAI, T3 Code)
+//
+// N7 M1 deferred arm (-level_deferred, exact argv switch): on top of an
+// accepted -level_light_inputs request the exact case-sensitive -level_deferred
+// switch arms deferred lighting for this run. It is native only: the request
+// must carry the legal -level_live -level_live_no_import hands pairing, and
+// the R4 opaque-control pairing, a missing -level_light_inputs, a duplicate
+// switch or any other invalid pairing fails loudly with one LEVELLIGHT error
+// token exactly like the input mode does - even when no -level_light_inputs
+// was requested at all. No activation by substring, and no unarmed changes:
+// without the switch every earlier mode, including -level_light_inputs alone,
+// stays byte identical. When armed, prepare() sets view.deferred = true
+// exclusively on a real validated lighting-enabled native view; the
+// sanctioned boot case and every disabled stream keep false. The GPU backend
+// (r5_native_live.h) only reads the flag; this producer owns it.
+// Authors: Qwen3.8-Max (OpenAI, T3 Code); deferred arm by
+// GLM 5.3 Flash (Z.ai, T3 Code)
 
 #include <algorithm>
 #include <cmath>
@@ -113,6 +128,7 @@ struct State
 {
     bool parsed = false;
     bool enabled = false; // exact -level_light_inputs on a valid -level_hands mode
+    bool deferred = false; // exact -level_deferred armed on the native input mode
     bool failed = false;
     bool native = false;  // -level_live + -level_live_no_import
     bool control = false; // -level_live_control + -level_opaque_control
@@ -166,12 +182,14 @@ inline void initOnce()
     }
 
     bool sawLight = false;
+    bool sawDeferred = false;
     bool sawHands = false;
     bool sawLive = false;
     bool sawLiveControl = false;
     bool sawOpaque = false;
     bool sawNoImport = false;
     bool duplicate = false;
+    bool duplicateDeferred = false;
     // Full scan: never stop at the first duplicate, the remaining tokens still
     // have to be seen so the whole request is judged at once.
     for (int i = 1; i < argc; ++i)
@@ -181,6 +199,12 @@ inline void initOnce()
             if (sawLight)
                 duplicate = true;
             sawLight = true;
+        }
+        else if (std::wcscmp(argv[i], L"-level_deferred") == 0)
+        {
+            if (sawDeferred)
+                duplicateDeferred = true;
+            sawDeferred = true;
         }
         else if (std::wcscmp(argv[i], L"-level_hands") == 0)
             sawHands = true;
@@ -195,11 +219,24 @@ inline void initOnce()
     }
     LocalFree(argv);
 
-    if (!sawLight)
-        return; // Not requested: silent, every other mode is untouched.
+    if (!sawLight && !sawDeferred)
+        return; // Neither requested: silent, every other mode is untouched.
     if (duplicate)
     {
         fail("duplicate_level_light_inputs_switch");
+        return;
+    }
+    if (duplicateDeferred)
+    {
+        fail("duplicate_level_deferred_switch");
+        return;
+    }
+    // The deferred arm is meaningless without the input mode: reject loudly
+    // instead of silently ignoring it, even though no older flag was
+    // requested and the unarmed parse would otherwise stay silent.
+    if (sawDeferred && !sawLight)
+    {
+        fail("level_deferred_requires_level_light_inputs");
         return;
     }
     if (!sawHands)
@@ -241,6 +278,14 @@ inline void initOnce()
         fail("level_light_requires_mode");
         return;
     }
+    // Deferred lighting is native only: the R4 opaque-control pairing can
+    // never carry it, and an import pairing was already rejected above. Any
+    // remaining non-native request shape fails here instead of arming.
+    if (sawDeferred && !s.native)
+    {
+        fail("level_deferred_requires_native");
+        return;
+    }
     // The hands producer owns the frozen pairing checks down to the live
     // chain; a malformed hands combination is already a loud failure there,
     // and the lighting stream can never be prepared on top of it.
@@ -250,6 +295,7 @@ inline void initOnce()
         return;
     }
 
+    s.deferred = sawDeferred;
     s.enabled = true;
 }
 
@@ -456,6 +502,9 @@ inline bool prepare(
         isIdentityProjection(Device.mProject))
     {
         view.lighting = level_lighting::Stream{};
+        // N7 M1 deferred: the sanctioned boot view keeps the disabled stream
+        // and never arms deferred lighting, whatever the run requested.
+        view.deferred = false;
         s.viewGen = generation;
         s.bootView = true;
         return true;
@@ -654,6 +703,10 @@ inline bool prepare(
     }
 
     view.lighting = std::move(stream);
+    // N7 M1 deferred: only a real validated lighting-enabled view of the
+    // armed native run carries the flag; the parse already rejected the
+    // control pairing, so a control capture keeps false here.
+    view.deferred = s.deferred;
     s.viewGen = generation;
     return true;
 }
