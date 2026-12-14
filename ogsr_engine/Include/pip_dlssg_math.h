@@ -684,6 +684,15 @@ inline float PipStretchBoundGershgorin(
     return std::sqrt(std::max(r0, std::max(r1, r2)));
 }
 
+// A mesh lifetime identifies the fitted geometry. The texture selects its GS scale.
+struct PipLensKey
+{
+    std::uint64_t meshId;
+    bool susat;
+
+    bool operator==(const PipLensKey& other) const { return meshId == other.meshId && susat == other.susat; }
+};
+
 // Fix round 9 (K2): a fit whose index traversal failed early bounds nothing at any
 // scale. Its partial passR covered only the prefix walked so far, so even the
 // S == 1 passthrough path must not use it: the mesh is formula-only.

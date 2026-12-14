@@ -8,11 +8,18 @@ param(
     [ValidateSet('Off','On')][string]$Mode = 'Off',
     [switch]$CaptureRoute,
     [ValidateSet(90,120)][int]$CaptureFps = 90,
-    [string]$Save = 'test'
+    [string]$Save = 'test',
+    [string]$TestLockPath = $env:OGSR_TEST_LOCK
 )
 $ErrorActionPreference = 'Stop'
 $runner = Join-Path $PSScriptRoot 'run_replay.ps1'
-$mutex = Join-Path $HOME '.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1'
+if (!$TestLockPath) {
+    $TestLockPath = Join-Path $HOME '.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1'
+}
+if (!(Test-Path -LiteralPath $TestLockPath -PathType Leaf) -or [IO.Path]::GetExtension($TestLockPath) -ne '.ps1') {
+    throw "Shared test lock script unavailable at '$TestLockPath'. Set -TestLockPath or OGSR_TEST_LOCK."
+}
+$mutex = (Resolve-Path -LiteralPath $TestLockPath).ProviderPath
 $failures = @()
 foreach ($path in $Scenario) {
     $label = [IO.Path]::GetFileNameWithoutExtension($path)

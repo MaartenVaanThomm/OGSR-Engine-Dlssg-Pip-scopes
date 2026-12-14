@@ -29,11 +29,13 @@ void CSkeletonX::AfterLoad(CKinematics* parent, u16 child_idx)
 {
     SetParent(parent);
     ChildIDX = child_idx;
+    pipMeshId = 0;
 }
 void CSkeletonX::_Copy(CSkeletonX* B)
 {
     Parent = nullptr;
     ChildIDX = B->ChildIDX;
+    pipMeshId = 0;
     Vertices1W = B->Vertices1W;
     Vertices2W = B->Vertices2W;
     Vertices3W = B->Vertices3W;
@@ -141,6 +143,7 @@ void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iO
 
 void CSkeletonX::_Load(const char* N, IReader* data, u32& dwVertCount)
 {
+    pipMeshId = 0;
     xr_vector<u16> bids;
 
     // Load vertices
@@ -972,17 +975,14 @@ void CSkeletonX::PipGatherPosed(xr_vector<Fvector>& out)
     }
 }
 
-const void* CSkeletonX::PipDataKey(u32& count)
+// Both cache lookups hold g_pec_lock. Assign only to visuals that reach them.
+// Copies can share vertex storage but have different parents or index buffers.
+u64 CSkeletonX::PipMeshId()
 {
-    if ((count = Vertices1W.size()) != 0)
-        return *Vertices1W;
-    if ((count = Vertices2W.size()) != 0)
-        return *Vertices2W;
-    if ((count = Vertices3W.size()) != 0)
-        return *Vertices3W;
-    if ((count = Vertices4W.size()) != 0)
-        return *Vertices4W;
-    return nullptr;
+    static u64 nextId{};
+    if (!pipMeshId)
+        pipMeshId = ++nextId;
+    return pipMeshId;
 }
 
 extern float g_3dss_pip_lens_scale_eff; // [PiP okular v3] xrGame\Weapon.cpp: konsola albo config broni, z narastaniem
@@ -993,8 +993,7 @@ namespace
 {
 struct SPecCalib
 {
-    const void* key{};
-    u32 count{};
+    u64 meshId{};
     u32 used_stamp{};
     bool ok{};
     u16 bone{};
@@ -1055,8 +1054,7 @@ std::atomic<u32> g_pec_draw_frame{u32(-1)}; // [v2] klatka, w ktorej stan per-dr
 // only for the PiP scissor / cull bounds, never for shader constants. Guarded by g_pec_lock.
 struct SPipLensFitCache
 {
-    const void* key{};
-    u32 count{};
+    pipdlssg::PipLensKey key{};
     bool ok{}; // disc fitted
     bool has_disc{}; // the mesh has lens disc vertices (false: pure 2D body overlay)
     bool rigid{}; // every disc vertex single-boned to `bone` (else checked per pose below)
@@ -1072,7 +1070,6 @@ struct SPipLensFitCache
     float tE{}, tD{}, tPass{}; // fix round 10 (L1): slab off-plane shape (bind units)
     bool tOk{}; // fix round 10 (L1): the off-plane shape has a proven normal
     CSkeletonX::SPipLensGsBound gsCls{}; // J2: expansion bound + triangle classes, for the fit log
-    bool susat{}; // H5: the SUSAT GS branch scales this mesh (texture name match)
 };
 struct SPipLensFrame
 {
@@ -1140,17 +1137,15 @@ bool pip_lens_is_susat(const char* tex)
 
 const SPipLensFitCache& pip_lens_fit(CSkeletonX* X, const char* tex)
 {
-    u32 count{};
-    const void* key = X->PipDataKey(count);
+    const pipdlssg::PipLensKey key{X->PipMeshId(), pip_lens_is_susat(tex)};
     for (const SPipLensFitCache& e : g_pip_lens_cache)
-        if (e.key == key && e.count == count)
+        if (e.key == key)
             return e;
 
     if (g_pip_lens_cache.size() >= 64)
         g_pip_lens_cache.clear();
     SPipLensFitCache e;
     e.key = key;
-    e.count = count;
     float rms{}, maxRes{};
     bool rigid{};
     xr_vector<u16> usedBones;
@@ -1178,7 +1173,6 @@ const SPipLensFitCache& pip_lens_fit(CSkeletonX* X, const char* tex)
         // the expanded one, and the expansion result no longer folds into e.ok: an
         // unstable triangle invalidates the expansion only (used when S > 1), while
         // plain positions stay bounded (used when the GS passes through, S == 1).
-        e.susat = pip_lens_is_susat(tex);
         e.triOk = X->PipLensGsBound(e.gsCls, e.c, e.du, e.dv);
         // Fix round 9 (K2): an early index-traversal failure leaves a partial passR
         // that bounds nothing, so the fit is unusable at every scale (formula path).
@@ -1193,7 +1187,7 @@ const SPipLensFitCache& pip_lens_fit(CSkeletonX* X, const char* tex)
     }
     Msg("* [PiP lens bounds] %s, texture %s: %s, fit %.3f (rms %.4f, max %.4f of R %.4f, %s, %u bones, gs %s E %.4f D %.4f pass %.4f, thick %sE %.4f D %.4f pass %.4f, tri body %u/pass %u/exp %u/unstable %u)", X->PipModelName(), tex,
         e.ok ? "lens disc fitted" : (e.has_disc ? "lens disc fit FAILED, formula bounds" : "2D overlay, ignored"), e.fit, rms, maxRes, R,
-        e.rigid ? "rigid" : "skinned, pose-checked", u32(usedBones.size()), e.triOk ? (e.susat ? "susat" : "generic") : "UNBOUNDED", e.gsE, e.gsD, e.passR,
+        e.rigid ? "rigid" : "skinned, pose-checked", u32(usedBones.size()), e.triOk ? (e.key.susat ? "susat" : "generic") : "UNBOUNDED", e.gsE, e.gsD, e.passR,
         e.tOk ? "" : "N/A ", e.tE, e.tD, e.tPass,
         e.gsCls.nBody, e.gsCls.nPass, e.gsCls.nExp, e.gsCls.nUnstable);
     return g_pip_lens_cache.emplace_back(e);
@@ -1247,7 +1241,7 @@ void pip_lens_register(dxRender_Visual* lens_visual, const Fmatrix& xform)
     float eyecupFit = -1.f;
     if (g_pec_reg.lens == lens_visual && g_pec_reg.frame + 1 == Device.dwFrame && g_pec_reg.t.z > 0.f)
         eyecupFit = g_pec_reg.t.z;
-    const float gsS = pipdlssg::PipGsMeshScale(K, fit.susat, eyecupFit);
+    const float gsS = pipdlssg::PipGsMeshScale(K, fit.key.susat, eyecupFit);
     if (gsS > 1.f && !fit.triOk)
     {
         F.invalid = true;
@@ -1299,7 +1293,7 @@ void pip_lens_register(dxRender_Visual* lens_visual, const Fmatrix& xform)
     d.gsD = fit.gsD;
     d.passR = fit.passR;
     d.gsStretch = stretch;
-    d.gsSusat = fit.susat;
+    d.gsSusat = fit.key.susat;
 
     u32 i = 0;
     while (i < F.count && F.visual[i] != lens_visual)
@@ -1651,14 +1645,13 @@ void pec_calibrate(SPecCalib& cal, CSkeletonX* X, const Fmatrix& xform)
 
 SPecCalib* pec_find_or_calibrate(CSkeletonX* X, const Fmatrix& xform)
 {
-    u32 count{};
-    const void* key = X->PipDataKey(count);
-    if (!key)
+    if (!X->PipHasVertices())
         return nullptr;
 
+    const u64 meshId = X->PipMeshId();
     ++g_pec_stamp;
     for (SPecCalib& c : g_pec_cache)
-        if (c.key == key && c.count == count)
+        if (c.meshId == meshId)
         {
             c.used_stamp = g_pec_stamp;
             return &c;
@@ -1672,8 +1665,7 @@ SPecCalib* pec_find_or_calibrate(CSkeletonX* X, const Fmatrix& xform)
     }
 
     SPecCalib& cal = g_pec_cache.emplace_back();
-    cal.key = key;
-    cal.count = count;
+    cal.meshId = meshId;
     cal.used_stamp = g_pec_stamp;
     pec_calibrate(cal, X, xform);
     return &cal;

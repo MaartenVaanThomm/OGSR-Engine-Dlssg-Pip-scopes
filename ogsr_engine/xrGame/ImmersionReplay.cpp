@@ -829,6 +829,13 @@ void OnPresentedFrame()
         return;
     }
 
+    if (run.benchReplay && (!g_pGamePersistent || !g_pGamePersistent->Environment().CurrentEnv))
+    {
+        Error("replay environment unavailable before present");
+        Finish();
+        return;
+    }
+
     const auto now = Clock::now();
     if (run.frames == 0)
         run.firstPresent = now;

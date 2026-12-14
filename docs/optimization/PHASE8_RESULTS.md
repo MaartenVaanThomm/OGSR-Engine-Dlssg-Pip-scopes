@@ -2,7 +2,7 @@
 
 OpenAI GPT-6.3 Astra · 13 December 2026
 
-**Timing collection is complete. Human acceptance is pending.** All 98 PiP cases met the mean and p95 frame-time limits. Eight PiP cases remain inconclusive at p99. Across the 98 cases the median FPS gain was **16.4%**. Individual gains ranged from 6.8% to 32.9%. No selected case met the statistical definition of a timing regression.
+**Timing collection is complete. The tester reported playtesting on 14 December.** The exact build, coverage and outcome were not recorded. All 98 PiP cases met the mean and p95 frame-time limits. Eight PiP cases remain inconclusive at p99. Across the 98 cases the median FPS gain was **16.4%**. Individual gains ranged from 6.8% to 32.9%. No selected case met the statistical definition of a timing regression.
 
 ## What was measured
 
@@ -61,4 +61,26 @@ All 21 selected cases have Off/Off and Off/On comparisons. The clips cover stati
 
 The offline check reproduced all 161 FPS values and timing classifications from sealed cases. The full manifest, both saves, both profiles and the executable matched after the final retry. All 22 supplemental comparisons, 11 later-baseline comparisons and the fresh interior pair passed evidence hash checks. All 699 dashboard links resolved. The Python suite passed 58 tests. No game or capture process from this run remained active.
 
-The next decision is human visual acceptance after reviewing the exceptions. Keep release approval open. An inconclusive interval is neither a measured regression nor a performance pass.
+A 14 December check of the archived launch metadata found no fork-command warnings in the 1,932 timing runs or the 63 primary video launches. This checks the runner's install and log criteria. It does not certify third-party shader packs or resolve the visual exceptions above. An inconclusive interval is neither a measured regression nor a performance pass.
+
+## PR 14 review follow-up · 14 December 2026
+
+Gemini 4 Neon (medium) identified possible cross-mesh cache hits. OpenAI GPT-6.3 Astra changed the lens and eyecup caches to use a per-instance mesh ID that resets on load, copy and parent setup. The lens key also includes the texture-selected shader variant. The original issue was found by inspection. These tests do not force allocator address reuse.
+
+The Release x64 build and 132 C++ tests, 128 PowerShell checks and 58 Python tests passed. The fixture launcher and executable changed, so start a fresh matrix for new runs. Use the original build and harness at `04fb3040c` to check the archived matrix.
+
+### Isolated sun culling check
+
+The GA test used the same RTX 3090 at 2560×1440 with DLAA, frame generation off and no video capture. The two daytime cases were vista/SUSAT and village/PSO2. Each fresh launch started with the other six optimizations enabled and `r_3dss_pip_share_sun 0`. After 250 zoom ticks, alternate only `r_3dss_pip_opt_sun_frustum` in Off/On/On/Off or On/Off/Off/On order. Wait 60 ticks before each 300-frame segment and 20 after it. Exit zoom and re-enter once after timing. Use the replay CSV to check the seven settings against each counted bench frame. Aggregate the two segments per setting within each launch before computing paired differences.
+
+All eight launches passed the strict install check. Each logged one successful lens fit with the expected shader across two zoom entries. All 9,600 counted frames were aimed, ran PiP and matched the expected settings. Four launches per scene balanced the two orders. The save and profile hashes were unchanged. This was a telemetry smoke test without pixel comparison.
+
+| Metric | Sun off | Sun on | Paired mean change, on minus off (95% t interval, 8 launches) |
+|---|---:|---:|---:|
+| Pooled aimed FPS | 159.4 | 162.7 | |
+| Total frame time | 6.275 ms | 6.147 ms | −0.128 ms [−0.390, +0.133] |
+| Whole PiP CPU time | 1.283 ms | 1.255 ms | −0.028 ms [−0.108, +0.053] |
+
+Keep the default enabled. Both intervals include zero. The first launch had unusually high frame times and remains in the table. Omitting it as a sensitivity check gives −0.022 ms total and less than 0.001 ms difference in PiP CPU time. Neither estimate establishes a reliable speedup or slowdown. The replay measures the whole PiP CPU pass. Attributing the historical Tracy `pip_rr_sun` increase still requires a zone trace.
+
+Local evidence is in `V:/OGSR-issue10/pr14-neon` with the launch script, scenarios, logs, paired CSVs and offline checker. Release executable SHA-256 `068C2BE7A3FE2D68BE41DFDDC7F120CB7C8D8B58221400DD5A05A7B4B15C3501`.

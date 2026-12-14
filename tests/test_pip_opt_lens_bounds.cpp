@@ -892,6 +892,14 @@ TEST(PipLensGs, StretchBoundWidensWithScale)
         std::nanf(""), 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f)));
 }
 
+TEST(PipLensGs, CacheSeparatesMeshLifetimesAndShaderVariants)
+{
+    const PipLensKey first{1, false}, same{1, false}, changedShader{1, true}, reloaded{2, false};
+    CHECK(first == same);
+    CHECK(!(first == changedShader));
+    CHECK(!(first == reloaded));
+}
+
 // Fix round 9 (K2): an early index-traversal failure invalidates the fit at every
 // scale, since the partial passR covered only the walked prefix.
 TEST(PipLensGs, IncompleteTraversalInvalidatesFit)

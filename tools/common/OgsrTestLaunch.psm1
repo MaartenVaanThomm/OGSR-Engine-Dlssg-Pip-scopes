@@ -217,8 +217,8 @@ function Test-OgsrScenarioWantsBench {
     foreach ($raw in [IO.File]::ReadAllLines($ScenarioPath)) {
         $line = ($raw -replace '#.*$', '').Trim()
         if (-not $line) { continue }
-        if ($line -match '^cmd\s+pip_bench\s+replay(\s|$)') { return $true }
-        if ($line -notmatch '^(fixed_dt|settle|cmd)(\s|$)') { return $false }
+        if ($line -cmatch '^cmd\s+(?i:pip_bench\s+replay)$') { return $true }
+        if ($line -cnotmatch '^(fixed_dt|settle|cmd)(\s|$)') { return $false }
     }
     return $false
 }

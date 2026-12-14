@@ -199,12 +199,27 @@ Test-Case 'module: Wait-OgsrStableWindow' {
     Check 'exited process throws' ($e.Error -match 'Game exited before opening a stable window')
 }
 
+Test-Case 'fixture launcher: shared lock is configurable and mandatory' {
+    $launcher = Join-Path $toolsDir 'immersion_test/run_fixtures.ps1'
+    $lock = Join-Path $root 'mock lock.ps1'
+    $params = @{ Install=$root; Exe='missing.exe'; Scenario='probe.imr'; OutDir=$root; TestLockPath=$lock }
+    $res = Invoke-Captured { & $launcher @params }
+    Check 'missing lock fails before launch' ($res.Error -like 'Shared test lock script unavailable*')
+    Set-Content $lock 'param($Owner, $WaitSeconds, [scriptblock]$Run) throw "locked by stub $Owner $WaitSeconds"'
+    $res = Invoke-Captured { & $launcher @params }
+    Check 'configured wrapper controls the launch' ($res.Error -eq 'locked by stub OGSR fixtures / probe 600')
+}
+
 Test-Case 'module: scenario bench detection / bench CSV' {
     $a = Join-Path $root 'a.imr'; Set-Content $a @('# c', 'fixed_dt 0.016', 'settle 3000', 'cmd r_fps_lock fpslock60', 'cmd pip_bench replay seg', 'wait 10')
     $b = Join-Path $root 'b.imr'; Set-Content $b @('fixed_dt 0.016', 'cmd r_fps_lock x', 'wait 10', 'cmd pip_bench replay')
     $c = Join-Path $root 'c.imr'; Set-Content $c @('cmd pip_bench replay # comment', 'quit')
     $d = Join-Path $root 'd.imr'; Set-Content $d @('cmd pip_bench_other 1', 'quit')
-    Check 'leading cmd pip_bench replay' (Test-OgsrScenarioWantsBench -ScenarioPath $a)
+    Check 'trailing replay arguments rejected' (-not (Test-OgsrScenarioWantsBench -ScenarioPath $a))
+    Set-Content $a @('cmd r_fps_lock fpslock60', 'cmd PiP_Bench REPLAY', 'wait 10')
+    Check 'leading mixed-case bench command' (Test-OgsrScenarioWantsBench -ScenarioPath $a)
+    Set-Content $a 'CMD pip_bench replay'
+    Check 'script opcode is case sensitive' (-not (Test-OgsrScenarioWantsBench -ScenarioPath $a))
     Check 'only leading cmds count' (-not (Test-OgsrScenarioWantsBench -ScenarioPath $b))
     Check 'trailing comment ok' (Test-OgsrScenarioWantsBench -ScenarioPath $c)
     Check 'other pip_bench command is not replay' (-not (Test-OgsrScenarioWantsBench -ScenarioPath $d))

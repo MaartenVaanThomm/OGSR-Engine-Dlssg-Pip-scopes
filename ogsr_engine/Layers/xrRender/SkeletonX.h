@@ -129,8 +129,11 @@ public:
     bool PipLensGsBound(SPipLensGsBound& b, const Fvector& c, const Fvector& du, const Fvector& dv);
     // Dopisuje pozycje wszystkich wierzcholkow w aktualnej pozie (przestrzen modelu).
     void PipGatherPosed(xr_vector<Fvector>& out);
-    // Klucz danych wierzcholkow (wspolna pamiec modelu) i ich liczba.
-    const void* PipDataKey(u32& count);
+    u64 PipMeshId();
+    bool PipHasVertices() { return Vertices1W.size() || Vertices2W.size() || Vertices3W.size() || Vertices4W.size(); }
+
+private:
+    u64 pipMeshId{};
 
 protected:
     void _DuplicateIndices(const char* N, IReader* data);
