@@ -13,6 +13,7 @@
 // N6.2 skinned draw stream ABI 9 by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.3 first-person hands draw stream ABI 10 by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.3 flat UI host ABI 11 by Gemini 4 Hydrogen (Medium), December 2026.
+// N6.3 flat reticle Bresenham opt-in by Gemini 4 Hydrogen (Medium), December 2026.
 #include "flat.h"
 #include "ui.h"
 #include "world.h"
@@ -582,7 +583,7 @@ struct Renderer
         }
 
         if (!flat)
-            flat = std::make_unique<gamevk::Flat>(context.physical, context.device, log);
+            flat = std::make_unique<gamevk::Flat>(context.physical, context.device, log, context.bresenhamLines);
 
         if (scene)
             worldFrameStarted = true;
@@ -649,6 +650,7 @@ struct Renderer
 
         vkwsi::Context::Options options;
         options.validation = validation;
+        options.bresenhamLines = withFlat;
         options.log = [callback = log](const std::string& line) {
             if (callback) callback("R5VK game %s", line.c_str());
         };
@@ -658,6 +660,9 @@ struct Renderer
         if (validation && !context.validationActive)
             return fail("requested validation could not be activated");
         flatEnabled = withFlat;
+        if (flatEnabled && !context.bresenhamLines && log)
+            log("R5VK flat line rasterization fallback: VK_EXT_line_rasterization/bresenhamLines unavailable; "
+                "reticle uses default line rasterization");
         ui = std::make_unique<gamevk::Ui>(context.physical, context.device, log);
 
         vkwsi::CreateInfo info;

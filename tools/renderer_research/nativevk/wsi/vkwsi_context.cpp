@@ -1,5 +1,6 @@
 // Author: Claude Sonnet 5.5 (Claude Code), 13 December 2026.
 // N4.1 optional native texture features by Amazon Ergo 1.0 (Bedrock US).
+// N6.3 opt-in Bresenham line rasterization by Gemini 4 Hydrogen (Medium), December 2026.
 #include "vkwsi_context.h"
 
 #include <vulkan/vk_enum_string_helper.h>
@@ -52,6 +53,7 @@ bool Context::create(const Options &o) {
   opts_ = o;
   error_.clear();
   unavailable_ = false;
+  bresenhamLines = false;
   auto log = [&](const std::string &s) { if (opts_.log) opts_.log(s); };
 
   uint32_t apiVersion = VK_API_VERSION_1_0;
@@ -188,13 +190,43 @@ bool Context::create(const Options &o) {
   VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
   f13.dynamicRendering = VK_TRUE;
   f13.synchronization2 = VK_TRUE;
-  const char *devExt[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+  std::vector<const char *> devExt = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+  VkPhysicalDeviceLineRasterizationFeaturesEXT lineEnable{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_LINE_RASTERIZATION_FEATURES_EXT};
+  bool wantBresenham = false;
+  const char *enabledLineExt = nullptr;
+  const char *lineFallbackReason = nullptr;
+  if (o.bresenhamLines) {
+    uint32_t dn = 0;
+    vkEnumerateDeviceExtensionProperties(physical, nullptr, &dn, nullptr);
+    std::vector<VkExtensionProperties> dext(dn);
+    vkEnumerateDeviceExtensionProperties(physical, nullptr, &dn, dext.data());
+    const char *lineExt = hasName(dext, VK_EXT_LINE_RASTERIZATION_EXTENSION_NAME)
+                              ? VK_EXT_LINE_RASTERIZATION_EXTENSION_NAME
+                              : (hasName(dext, VK_KHR_LINE_RASTERIZATION_EXTENSION_NAME) ? VK_KHR_LINE_RASTERIZATION_EXTENSION_NAME : nullptr);
+    if (lineExt) {
+      VkPhysicalDeviceLineRasterizationFeaturesEXT lineAvail{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_LINE_RASTERIZATION_FEATURES_EXT};
+      VkPhysicalDeviceFeatures2 f2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+      f2.pNext = &lineAvail;
+      vkGetPhysicalDeviceFeatures2(physical, &f2);
+      if (lineAvail.bresenhamLines == VK_TRUE) {
+        devExt.push_back(lineExt);
+        lineEnable.bresenhamLines = VK_TRUE;
+        f13.pNext = &lineEnable;
+        wantBresenham = true;
+        enabledLineExt = lineExt;
+      } else {
+        lineFallbackReason = "bresenhamLines feature unsupported";
+      }
+    } else {
+      lineFallbackReason = "VK_EXT_line_rasterization / VK_KHR_line_rasterization unavailable";
+    }
+  }
   VkDeviceCreateInfo dci{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
   dci.pNext = &f13;
   dci.queueCreateInfoCount = 1;
   dci.pQueueCreateInfos = &qci;
-  dci.enabledExtensionCount = 1;
-  dci.ppEnabledExtensionNames = devExt;
+  dci.enabledExtensionCount = static_cast<uint32_t>(devExt.size());
+  dci.ppEnabledExtensionNames = devExt.data();
   dci.pEnabledFeatures = &enabled;
   vr = vkCreateDevice(physical, &dci, nullptr, &device);
   if (vr != VK_SUCCESS) return fail(std::string("vkCreateDevice: ") + string_VkResult(vr), false);
@@ -203,7 +235,14 @@ bool Context::create(const Options &o) {
   // against the physical-device feature set before exposing textureBegin.
   samplerAnisotropy = enabled.samplerAnisotropy == VK_TRUE && available.samplerAnisotropy == VK_TRUE;
   textureCompressionBC = enabled.textureCompressionBC == VK_TRUE && available.textureCompressionBC == VK_TRUE;
+  bresenhamLines = wantBresenham && lineEnable.bresenhamLines == VK_TRUE;
   log("adapter: " + adapter + " (queue family " + std::to_string(family) + ", validation " + (validationActive ? "on" : "off") + ")");
+  if (o.bresenhamLines) {
+    if (bresenhamLines)
+      log(std::string("bresenhamLines=1 (") + enabledLineExt + ")");
+    else
+      log(std::string("bresenhamLines=0 (fallback: ") + (lineFallbackReason ? lineFallbackReason : "unknown") + ")");
+  }
   return true;
 }
 
@@ -215,6 +254,7 @@ void Context::destroy() {
   samplerAnisotropy = false;
   textureCompressionBC = false;
   computeQueue = false;
+  bresenhamLines = false;
   if (messenger_ && destroyMessenger_) destroyMessenger_(instance, messenger_, nullptr);
   messenger_ = VK_NULL_HANDLE;
   if (instance) vkDestroyInstance(instance, nullptr);

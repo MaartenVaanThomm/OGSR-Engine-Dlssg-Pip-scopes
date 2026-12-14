@@ -2,6 +2,7 @@
 // Only for the diagnostic executable; a game passes its own handles to vkwsi::Presenter.
 // Author: Claude Sonnet 5.5 (Claude Code), 13 December 2026.
 // N4.1 optional native texture features by Amazon Ergo 1.0 (Bedrock US).
+// N6.3 opt-in Bresenham line rasterization by Gemini 4 Hydrogen (Medium), December 2026.
 #pragma once
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -27,6 +28,7 @@ public:
   struct Options {
     bool validation = true;  // layer + synchronization validation; create() fails if missing
     int gpu = -1;            // physical device index, -1 = best suitable
+    bool bresenhamLines = false;  // opt-in VK_EXT_line_rasterization bresenhamLines (falls back if unsupported)
     std::function<void(const std::string &)> log;
   };
 
@@ -53,6 +55,9 @@ public:
   bool samplerAnisotropy = false;
   bool textureCompressionBC = false;
   bool computeQueue = false;
+  // N6.3: true only when Options::bresenhamLines was requested and the line
+  // rasterization extension + bresenhamLines feature were confirmed and enabled.
+  bool bresenhamLines = false;
   // Counters survive destroy(). Errors: any ERROR message. Warnings: WARNING of type VALIDATION.
   std::atomic<unsigned> validationErrors{0}, validationWarnings{0};
 

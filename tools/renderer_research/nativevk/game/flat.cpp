@@ -1,4 +1,5 @@
 // N6.3 flat UI display pass by Gemini 4 Hydrogen (Medium), December 2026.
+// N6.3 reticle Bresenham line rasterization option by Gemini 4 Hydrogen (Medium), December 2026.
 #include "flat.h"
 
 #include "buffers.h"
@@ -180,7 +181,7 @@ void feedDrawReceipt(uint64_t& digestState, uint32_t ordinal, const level_ui::Dr
 
 struct Pipeline
 {
-    explicit Pipeline(VkDevice device) : device(device) {}
+    Pipeline(VkDevice device, bool bresenhamLines) : device(device), bresenhamLines(bresenhamLines) {}
     ~Pipeline()
     {
         for (const auto& entry : pipelines)
@@ -231,6 +232,7 @@ struct Pipeline
         struct Shader
         {
             VkDevice device;
+    bool bresenhamLines = false;
             VkShaderModule module = VK_NULL_HANDLE;
             ~Shader() { if (module) vkDestroyShaderModule(device, module, nullptr); }
             void create(const uint32_t* words, size_t bytes)
@@ -268,7 +270,14 @@ struct Pipeline
         viewport.viewportCount = 1;
         viewport.scissorCount = 1;
 
+        VkPipelineRasterizationLineStateCreateInfoEXT lineState{
+            VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_LINE_STATE_CREATE_INFO_EXT};
+        lineState.lineRasterizationMode = VK_LINE_RASTERIZATION_MODE_BRESENHAM_EXT;
+        lineState.stippledLineEnable = VK_FALSE;
+
         VkPipelineRasterizationStateCreateInfo raster{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+        if (lineList && bresenhamLines)
+            raster.pNext = &lineState;
         raster.polygonMode = VK_POLYGON_MODE_FILL;
         raster.cullMode = VK_CULL_MODE_NONE;
         raster.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
@@ -318,6 +327,7 @@ struct Pipeline
     }
 
     VkDevice device;
+    bool bresenhamLines = false;
     VkSampler sampler = VK_NULL_HANDLE;
     VkDescriptorSetLayout descriptorLayout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
@@ -367,6 +377,7 @@ struct GpuImage
     }
 
     VkDevice device;
+    bool bresenhamLines = false;
     VkImage image = VK_NULL_HANDLE;
     VkDeviceMemory memory = VK_NULL_HANDLE;
     VkImageView view = VK_NULL_HANDLE;
@@ -434,6 +445,7 @@ struct Slot
     }
 
     VkDevice device;
+    bool bresenhamLines = false;
     MappedBuffer upload;
     MappedBuffer beforeReadback;
     MappedBuffer afterReadback;
@@ -474,8 +486,8 @@ struct PreparedDraw
 
 struct Flat::State
 {
-    State(VkPhysicalDevice physical, VkDevice device, vk_game::Log log)
-        : device(device), log(log), pipeline(device),
+    State(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, bool bresenhamLines)
+        : device(device), log(log), pipeline(device, bresenhamLines),
           slots{{Slot(device), Slot(device)}}
     {
         VkPhysicalDeviceProperties properties{};
@@ -819,6 +831,7 @@ struct Flat::State
     }
 
     VkDevice device;
+    bool bresenhamLines = false;
     vk_game::Log log;
     VkPhysicalDeviceMemoryProperties memory{};
     uint32_t maxImageSize = 0;
@@ -831,8 +844,8 @@ struct Flat::State
     size_t retainedCacheBytes = 0;
 };
 
-Flat::Flat(VkPhysicalDevice physical, VkDevice device, vk_game::Log log)
-    : state_(std::make_unique<State>(physical, device, log)) {}
+Flat::Flat(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, bool bresenhamLines)
+    : state_(std::make_unique<State>(physical, device, log, bresenhamLines)) {}
 
 Flat::~Flat() = default;
 

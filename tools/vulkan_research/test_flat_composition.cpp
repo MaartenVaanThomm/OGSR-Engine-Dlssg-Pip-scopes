@@ -1,4 +1,5 @@
 // N6.3 flat UI composition test by Gemini 4 Hydrogen (Medium), December 2026.
+// N6.3 reticle diamond-exit endpoint coverage tests by Gemini 4 Hydrogen (Medium), December 2026.
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -283,6 +284,61 @@ bool checkFullBuffer(
         return false;
     }
     return checkRect(label, buf, 0, 0, kWidth, kHeight, expected, tol, errOut);
+}
+
+bool diamondExitCoversPixel(double x0, double y0, double x1, double y1, int px, int py)
+{
+    const double cx = static_cast<double>(px) + 0.5;
+    const double cy = static_cast<double>(py) + 0.5;
+    const double dx = x1 - x0;
+    const double dy = y1 - y0;
+    double tMin = 0.0;
+    double tMax = 1.0;
+    for (double sx : {-1.0, 1.0})
+    {
+        for (double sy : {-1.0, 1.0})
+        {
+            const double a = sx * dx + sy * dy;
+            const double b = 0.5 - (sx * (x0 - cx) + sy * (y0 - cy));
+            if (std::abs(a) < 1e-12)
+            {
+                if (b < 0.0)
+                    return false;
+            }
+            else if (a > 0.0)
+            {
+                tMax = std::min(tMax, b / a);
+            }
+            else
+            {
+                tMin = std::max(tMin, b / a);
+            }
+        }
+    }
+    return tMin <= tMax && tMax < 1.0 - 1e-12 && (tMin < tMax || (tMin > 0.0 && tMax < 1.0));
+}
+
+bool checkDiamondExitLine(
+    const std::string& label,
+    const std::vector<uint8_t>& buf,
+    float vx0, float vy0, float vx1, float vy1,
+    Rgba fg, Rgba bg,
+    std::string& errOut)
+{
+    const double sx0 = static_cast<double>(vx0) + 0.5;
+    const double sy0 = static_cast<double>(vy0) + 0.5;
+    const double sx1 = static_cast<double>(vx1) + 0.5;
+    const double sy1 = static_cast<double>(vy1) + 0.5;
+    for (uint32_t y = 0; y < kHeight; ++y)
+    {
+        for (uint32_t x = 0; x < kWidth; ++x)
+        {
+            const bool covered = diamondExitCoversPixel(sx0, sy0, sx1, sy1, static_cast<int>(x), static_cast<int>(y));
+            if (!checkPixel(label, buf, x, y, covered ? fg : bg, 0, errOut))
+                return false;
+        }
+    }
+    return true;
 }
 
 void vkRequire(VkResult res, const char* op)
@@ -698,7 +754,7 @@ private:
     uint32_t framesSubmitted_ = 0;
 };
 
-bool runFormatSuite(Harness& harness, VkFormat format, NegativeMode negMode, std::string& failureMsg)
+bool runFormatSuite(Harness& harness, VkFormat format, NegativeMode negMode, bool bresenhamLines, std::string& failureMsg)
 {
     const std::string fmtName = (format == VK_FORMAT_B8G8R8A8_UNORM) ? "BGRA" : "RGBA";
     const std::array<int32_t, 4> fullClip{0, 0, static_cast<int32_t>(kWidth), static_cast<int32_t>(kHeight)};
@@ -767,6 +823,37 @@ bool runFormatSuite(Harness& harness, VkFormat format, NegativeMode negMode, std
                        checkRect(fmtName + " reticle below", r.after, 12, 11, 38, 12, bg, 0, err);
             }, failureMsg))
             return false;
+    }
+
+    // 5b. Subpixel reticle endpoint coverage against diamond-exit rule (requires bresenhamLines)
+    if (bresenhamLines)
+    {
+        struct SegmentCase
+        {
+            const char* name;
+            float x0, y0, x1, y1;
+        };
+        const SegmentCase cases[] = {
+            {"vert_stop_inside_diamond", 20.115f, 15.236f, 20.115f, 3.436f},
+            {"horiz_start_and_exit", 30.025f, 9.145f, 42.825f, 9.145f},
+            {"horiz_short_span_two_diamonds", 50.115f, 9.145f, 51.115f, 9.145f},
+            {"vert_start_and_exit", 65.255f, 4.041f, 65.255f, 16.841f},
+        };
+        const Rgba reticleColor{255, 255, 255, 255};
+        for (const SegmentCase& c : cases)
+        {
+            level_ui::Frame ui;
+            ui.menu = false;
+            ui.sample = true;
+            ui.draws.push_back(makeReticleLine(fullClip, c.x0, c.y0, c.x1, c.y1, reticleColor));
+            if (!harness.submit(format, kGray128, ui,
+                [fmtName, c, reticleColor](const level_ui::Result& r, std::string& err) {
+                    return checkFullBuffer(fmtName + " " + c.name + " before", r.before, kGray128, 0, err) &&
+                           checkDiamondExitLine(fmtName + " " + c.name + " after", r.after,
+                               c.x0, c.y0, c.x1, c.y1, reticleColor, kGray128, err);
+                }, failureMsg))
+                return false;
+        }
     }
 
     // 6. Half-open scissor and zero-area scissor
@@ -991,6 +1078,7 @@ int main(int argc, char** argv)
     vkwsi::Context::Options opts;
     opts.validation = true;
     opts.gpu = -1;
+    opts.bresenhamLines = true;
     opts.log = [](const std::string& msg) { std::cout << "[vkwsi] " << msg << "\n"; };
 
     if (!ctx.create(opts))
@@ -1004,6 +1092,11 @@ int main(int argc, char** argv)
         ctx.destroy();
         return 1;
     }
+    if (!ctx.bresenhamLines)
+    {
+        std::cout << "[flat] fallback: VK_EXT_line_rasterization/bresenhamLines unavailable; "
+                     "skipping diamond-exit endpoint coverage parity checks\n";
+    }
 
     int exitCode = 0;
     std::string failureMsg;
@@ -1011,11 +1104,11 @@ int main(int argc, char** argv)
 
     try
     {
-        gamevk::Flat flat(ctx.physical, ctx.device, logCallback);
+        gamevk::Flat flat(ctx.physical, ctx.device, logCallback, ctx.bresenhamLines);
         Harness harness(ctx, flat, negMode == NegativeMode::None);
 
-        if (!runFormatSuite(harness, VK_FORMAT_B8G8R8A8_UNORM, negMode, failureMsg) ||
-            !runFormatSuite(harness, VK_FORMAT_R8G8B8A8_UNORM, negMode, failureMsg) ||
+        if (!runFormatSuite(harness, VK_FORMAT_B8G8R8A8_UNORM, negMode, ctx.bresenhamLines, failureMsg) ||
+            !runFormatSuite(harness, VK_FORMAT_R8G8B8A8_UNORM, negMode, ctx.bresenhamLines, failureMsg) ||
             !harness.drainAll(failureMsg))
         {
             exitCode = 1;

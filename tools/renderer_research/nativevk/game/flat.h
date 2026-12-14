@@ -1,4 +1,5 @@
 // N6.3 flat UI display pass by Gemini 4 Hydrogen (Medium), December 2026.
+// N6.3 reticle Bresenham line rasterization option by Gemini 4 Hydrogen (Medium), December 2026.
 #pragma once
 
 #include "level_ui.h"
@@ -12,7 +13,7 @@ namespace gamevk
 class Flat
 {
 public:
-    Flat(VkPhysicalDevice physical, VkDevice device, vk_game::Log log);
+    Flat(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, bool bresenhamLines = false);
     ~Flat();
     Flat(const Flat&) = delete;
     Flat& operator=(const Flat&) = delete;
