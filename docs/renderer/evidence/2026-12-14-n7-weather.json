@@ -1,0 +1,1240 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "scope": "N7 M1 deferred dry sky and moving clouds, no parity or HDR acceptance",
+  "engine": "fdea8755f",
+  "stagedSourceFiles": 3593,
+  "exeSHA256": "ad566c35a6869605d96427d8882aa5cf261c80edb53763f046e4da651e10dfb2",
+  "tools": "66bcbc3d9",
+  "size": [
+    2560,
+    1440
+  ],
+  "cpp": 559,
+  "python": {
+    "dynamic_inventory": 21,
+    "level_action": 36,
+    "level_actor": 23,
+    "level_catalog": 28,
+    "level_draw": 17,
+    "level_life": 82,
+    "level_lighting": 242,
+    "level_live": 175,
+    "level_projection": 25,
+    "level_texture": 63,
+    "level_ui": 32,
+    "level_walk": 15,
+    "startup": 225
+  },
+  "scoreOrder": [
+    "mean",
+    "median",
+    "p99",
+    "maximum",
+    "count above 0.01"
+  ],
+  "metric": "Maximum absolute RGB channel error per grid location in encoded units, before conversion to linear RGB",
+  "BC3": {
+    "probe": "Synthetic hardware Texture2D.Load over 4096 green endpoint pairs and four selectors. Fixed red and blue endpoint codes 24 and 1. Only BC3 green lookup substituted across the complete cube.",
+    "tableSHA256": "481411319536bad1dc391808f532952fcee5bdb2126877f660d03c7fa64da449",
+    "block": [
+      "c638",
+      "0821",
+      "aaaaaaaa"
+    ],
+    "selectorsRGBA": [
+      198,
+      199,
+      198,
+      255,
+      8,
+      4,
+      8,
+      255,
+      134,
+      138,
+      134,
+      255,
+      71,
+      65,
+      71,
+      255
+    ],
+    "PillowGreen": 134,
+    "originalFailuresXY": [
+      [
+        1769,
+        2416,
+        166
+      ],
+      [
+        1769,
+        2245,
+        193
+      ],
+      [
+        2125,
+        2245,
+        193
+      ],
+      [
+        2500,
+        2407,
+        184
+      ]
+    ]
+  },
+  "stock": {
+    "run": "wa12",
+    "parallaxControl": "pa12",
+    "inputOnly": "ea0",
+    "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+    "liveSeconds": 128.3344845,
+    "preflightPlusWaitUpperSeconds": 0.784,
+    "presentsRetired": 2297,
+    "lighting": {
+      "active_views": 2151,
+      "summaries_matched": 2151,
+      "word_sets_compared": 7,
+      "word_sets_matched": 7,
+      "mismatches": []
+    },
+    "inputOnlyMarkerDifferences": {
+      "LEVELSKIN": {
+        "different": 59,
+        "deviceRanges": [
+          [
+            1522,
+            1580
+          ]
+        ],
+        "positions": {
+          "5,6": 58,
+          "5": 1
+        },
+        "playRanges": [
+          [
+            1125,
+            1183
+          ]
+        ]
+      }
+    },
+    "unchangedAgainstParallax": [
+      "route CSV",
+      "nine marker streams",
+      "id",
+      "depth",
+      "issued",
+      "trees",
+      "rigid",
+      "skin",
+      "hands on main",
+      "albedo",
+      "position",
+      "accum",
+      "foreground scene"
+    ],
+    "deferred": {
+      "views": 7,
+      "foreground_pixels": 24481284,
+      "background_pixels": 1323516,
+      "changed_rgb_pixels": 25789125,
+      "accum_nonzero_pixels": 15045102,
+      "transfer_max_byte_diff": 1,
+      "sky_pixels": 1323516,
+      "cloud_changed_rgb_pixels": 7339336,
+      "conversion_max_abs_error": 0.000966889,
+      "sky_rgb_max": 1.352539,
+      "weather_rgb_max": 1.285156
+    },
+    "skyInterior": 290396,
+    "cloudGrid": 318080,
+    "originalSkyOver001": 0,
+    "originalSkyMax": 0.009489,
+    "measuredGreenSkyMax": 0.0053478,
+    "cloudMax": 0.0043279,
+    "overLimitWithMeasuredGreen": {
+      "sky": 0,
+      "cloud": 0,
+      "swap": 290396,
+      "alias": 78730,
+      "frozen": 53144,
+      "swizzle": 52246
+    },
+    "visibleSky": {
+      "sceneAbove1": 111644,
+      "clamped": 111644,
+      "missingTransfer": 1323516,
+      "transferredTwice": 1323516,
+      "noCloud": 1110254
+    },
+    "maxSceneSky": 1.736328125,
+    "samples": [
+      {
+        "play": 80,
+        "view": "main",
+        "skyGridInterior": 41823,
+        "cloudGrid": 45440,
+        "skyOriginal": [
+          0.0043626,
+          0.0051947,
+          0.0052495,
+          0.0053478,
+          0
+        ],
+        "skyWithMeasuredGreen": [
+          0.0009221,
+          0.0003816,
+          0.0052206,
+          0.0053478,
+          0
+        ],
+        "cloud": [
+          0.0001295,
+          0.0,
+          0.0012472,
+          0.0032886,
+          0
+        ],
+        "imageFNV": [
+          "acdda3f9e0609bfd",
+          "a2f74e93bc7c956a",
+          "4d747b1f12f16767",
+          "4d747b1f12f16767"
+        ],
+        "clock": 14.489999771118164
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "skyGridInterior": 40421,
+        "cloudGrid": 45440,
+        "skyOriginal": [
+          0.0043727,
+          0.0048729,
+          0.0052192,
+          0.0053345,
+          0
+        ],
+        "skyWithMeasuredGreen": [
+          0.0008047,
+          0.0003816,
+          0.0051891,
+          0.0053345,
+          0
+        ],
+        "cloud": [
+          6.18e-05,
+          0.0,
+          0.0007597,
+          0.0027684,
+          0
+        ],
+        "imageFNV": [
+          "acdda3f9e0609bfd",
+          "a2f74e93bc7c956a",
+          "4d747b1f12f16767",
+          "4d747b1f12f16767"
+        ],
+        "clock": 16.190000534057617
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "skyGridInterior": 41823,
+        "cloudGrid": 45440,
+        "skyOriginal": [
+          0.0041456,
+          0.0048729,
+          0.0052334,
+          0.0053261,
+          0
+        ],
+        "skyWithMeasuredGreen": [
+          0.0009214,
+          0.0003816,
+          0.0052128,
+          0.0053261,
+          0
+        ],
+        "cloud": [
+          0.0001289,
+          0.0,
+          0.0012315,
+          0.0042621,
+          0
+        ],
+        "imageFNV": [
+          "acdda3f9e0609bfd",
+          "a2f74e93bc7c956a",
+          "4d747b1f12f16767",
+          "4d747b1f12f16767"
+        ],
+        "clock": 16.190000534057617
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "skyGridInterior": 40421,
+        "cloudGrid": 45440,
+        "skyOriginal": [
+          0.0043729,
+          0.0048729,
+          0.0052192,
+          0.0053272,
+          0
+        ],
+        "skyWithMeasuredGreen": [
+          0.0008048,
+          0.0003816,
+          0.0051912,
+          0.0053272,
+          0
+        ],
+        "cloud": [
+          6.18e-05,
+          0.0,
+          0.0007752,
+          0.0027178,
+          0
+        ],
+        "imageFNV": [
+          "acdda3f9e0609bfd",
+          "a2f74e93bc7c956a",
+          "4d747b1f12f16767",
+          "4d747b1f12f16767"
+        ],
+        "clock": 16.200000762939453
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "skyGridInterior": 41823,
+        "cloudGrid": 45440,
+        "skyOriginal": [
+          0.0041455,
+          0.0048729,
+          0.0052334,
+          0.0053379,
+          0
+        ],
+        "skyWithMeasuredGreen": [
+          0.0009213,
+          0.0003816,
+          0.0052139,
+          0.0053379,
+          0
+        ],
+        "cloud": [
+          0.0001292,
+          0.0,
+          0.0012371,
+          0.0043279,
+          0
+        ],
+        "imageFNV": [
+          "acdda3f9e0609bfd",
+          "a2f74e93bc7c956a",
+          "4d747b1f12f16767",
+          "4d747b1f12f16767"
+        ],
+        "clock": 16.200000762939453
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "skyGridInterior": 42043,
+        "cloudGrid": 45440,
+        "skyOriginal": [
+          0.0040696,
+          0.0052059,
+          0.0052059,
+          0.0053118,
+          0
+        ],
+        "skyWithMeasuredGreen": [
+          0.0010629,
+          0.0003816,
+          0.0051746,
+          0.0053118,
+          0
+        ],
+        "cloud": [
+          0.0002398,
+          0.0,
+          0.0018748,
+          0.0037857,
+          0
+        ],
+        "imageFNV": [
+          "acdda3f9e0609bfd",
+          "a2f74e93bc7c956a",
+          "4d747b1f12f16767",
+          "4d747b1f12f16767"
+        ],
+        "clock": 21.690000534057617
+      },
+      {
+        "play": 1775,
+        "view": "main",
+        "skyGridInterior": 42042,
+        "cloudGrid": 45440,
+        "skyOriginal": [
+          0.0040216,
+          0.0052005,
+          0.0052005,
+          0.009489,
+          0
+        ],
+        "skyWithMeasuredGreen": [
+          0.0009361,
+          0.0001825,
+          0.0050622,
+          0.005321,
+          0
+        ],
+        "cloud": [
+          0.0001878,
+          0.0,
+          0.001274,
+          0.0042632,
+          0
+        ],
+        "imageFNV": [
+          "acdda3f9e0609bfd",
+          "a2f74e93bc7c956a",
+          "4d747b1f12f16767",
+          "4d747b1f12f16767"
+        ],
+        "clock": 31.440000534057617
+      }
+    ]
+  },
+  "torch": {
+    "run": "wb12",
+    "parallaxControl": "pb12",
+    "inputOnly": "eb0",
+    "routeSHA256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+    "liveSeconds": 138.6845844,
+    "preflightPlusWaitUpperSeconds": 204.383,
+    "presentsRetired": 2947,
+    "lighting": {
+      "active_views": 2801,
+      "summaries_matched": 2801,
+      "word_sets_compared": 18,
+      "word_sets_matched": 18,
+      "mismatches": []
+    },
+    "inputOnlyMarkerDifferences": {},
+    "unchangedAgainstParallax": [
+      "route CSV",
+      "nine marker streams",
+      "id",
+      "depth",
+      "issued",
+      "trees",
+      "rigid",
+      "skin",
+      "hands on main",
+      "albedo",
+      "position",
+      "accum",
+      "foreground scene"
+    ],
+    "deferred": {
+      "views": 18,
+      "foreground_pixels": 63195924,
+      "background_pixels": 3159276,
+      "changed_rgb_pixels": 66309637,
+      "accum_nonzero_pixels": 38642857,
+      "transfer_max_byte_diff": 1,
+      "sky_pixels": 3159276,
+      "cloud_changed_rgb_pixels": 20566716,
+      "conversion_max_abs_error": 0.000966889,
+      "sky_rgb_max": 1.352539,
+      "weather_rgb_max": 1.289062
+    },
+    "skyInterior": 751853,
+    "cloudGrid": 817920,
+    "originalSkyOver001": 4,
+    "originalSkyMax": 0.0203959,
+    "measuredGreenSkyMax": 0.0053839,
+    "cloudMax": 0.0069333,
+    "overLimitWithMeasuredGreen": {
+      "sky": 0,
+      "cloud": 0,
+      "swap": 751850,
+      "alias": 207647,
+      "frozen": 154942,
+      "swizzle": 155240
+    },
+    "visibleSky": {
+      "sceneAbove1": 377741,
+      "clamped": 377741,
+      "missingTransfer": 3159276,
+      "transferredTwice": 3159276,
+      "noCloud": 2946014
+    },
+    "maxSceneSky": 1.736328125,
+    "samples": [
+      {
+        "play": 80,
+        "view": "main",
+        "skyGridInterior": 41823,
+        "cloudGrid": 45440,
+        "skyOriginal": [
+          0.0043626,
+          0.0051947,
+          0.0052495,
+          0.0053478,
+          0
+        ],
+        "skyWithMeasuredGreen": [
+          0.0009221,
+          0.0003816,
+          0.0052206,
+          0.0053478,
+          0
+        ],
+        "cloud": [
+          0.0001295,
+          0.0,
+          0.0012472,
+          0.0032886,
+          0
+        ],
+        "imageFNV": [
+          "acdda3f9e0609bfd",
+          "a2f74e93bc7c956a",
+          "4d747b1f12f16767",
+          "4d747b1f12f16767"
+        ],
+        "clock": 14.489999771118164
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "skyGridInterior": 40421,
+        "cloudGrid": 45440,
+        "skyOriginal": [
+          0.0043727,
+          0.0048729,
+          0.0052192,
+          0.0053345,
+          0
+        ],
+        "skyWithMeasuredGreen": [
+          0.0008047,
+          0.0003816,
+          0.0051891,
+          0.0053345,
+          0
+        ],
+        "cloud": [
+          6.18e-05,
+          0.0,
+          0.0007597,
+          0.0027684,
+          0
+        ],
+        "imageFNV": [
+          "acdda3f9e0609bfd",
+          "a2f74e93bc7c956a",
+          "4d747b1f12f16767",
+          "4d747b1f12f16767"
+        ],
+        "clock": 16.190000534057617
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "skyGridInterior": 41823,
+        "cloudGrid": 45440,
+        "skyOriginal": [
+          0.0041456,
+          0.0048729,
+          0.0052334,
+          0.0053261,
+          0
+        ],
+        "skyWithMeasuredGreen": [
+          0.0009214,
+          0.0003816,
+          0.0052128,
+          0.0053261,
+          0
+        ],
+        "cloud": [
+          0.0001289,
+          0.0,
+          0.0012315,
+          0.0042621,
+          0
+        ],
+        "imageFNV": [
+          "acdda3f9e0609bfd",
+          "a2f74e93bc7c956a",
+          "4d747b1f12f16767",
+          "4d747b1f12f16767"
+        ],
+        "clock": 16.190000534057617
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "skyGridInterior": 40421,
+        "cloudGrid": 45440,
+        "skyOriginal": [
+          0.0043729,
+          0.0048729,
+          0.0052192,
+          0.0053272,
+          0
+        ],
+        "skyWithMeasuredGreen": [
+          0.0008048,
+          0.0003816,
+          0.0051912,
+          0.0053272,
+          0
+        ],
+        "cloud": [
+          6.18e-05,
+          0.0,
+          0.0007752,
+          0.0027178,
+          0
+        ],
+        "imageFNV": [
+          "acdda3f9e0609bfd",
+          "a2f74e93bc7c956a",
+          "4d747b1f12f16767",
+          "4d747b1f12f16767"
+        ],
+        "clock": 16.200000762939453
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "skyGridInterior": 41823,
+        "cloudGrid": 45440,
+        "skyOriginal": [
+          0.0041455,
+          0.0048729,
+          0.0052334,
+          0.0053379,
+          0
+        ],
+        "skyWithMeasuredGreen": [
+          0.0009213,
+          0.0003816,
+          0.0052139,
+          0.0053379,
+          0
+        ],
+        "cloud": [
+          0.0001292,
+          0.0,
+          0.0012371,
+          0.0043279,
+          0
+        ],
+        "imageFNV": [
+          "acdda3f9e0609bfd",
+          "a2f74e93bc7c956a",
+          "4d747b1f12f16767",
+          "4d747b1f12f16767"
+        ],
+        "clock": 16.200000762939453
+      },
+      {
+        "play": 439,
+        "view": "main",
+        "skyGridInterior": 41840,
+        "cloudGrid": 45440,
+        "skyOriginal": [
+          0.0041494,
+          0.0048729,
+          0.0052334,
+          0.0053839,
+          0
+        ],
+        "skyWithMeasuredGreen": [
+          0.0009222,
+          0.0003816,
+          0.0052146,
+          0.0053839,
+          0
+        ],
+        "cloud": [
+          0.0001325,
+          0.0,
+          0.0012601,
+          0.0069333,
+          0
+        ],
+        "imageFNV": [
+          "acdda3f9e0609bfd",
+          "a2f74e93bc7c956a",
+          "4d747b1f12f16767",
+          "4d747b1f12f16767"
+        ],
+        "clock": 18.079999923706055
+      },
+      {
+        "play": 440,
+        "view": "main",
+        "skyGridInterior": 41833,
+        "cloudGrid": 45440,
+        "skyOriginal": [
+          0.0041483,
+          0.0048729,
+          0.0052336,
+          0.0053358,
+          0
+        ],
+        "skyWithMeasuredGreen": [
+          0.0009221,
+          0.0003816,
+          0.0052162,
+          0.0053358,
+          0
+        ],
+        "cloud": [
+          0.0001316,
+          0.0,
+          0.0012645,
+          0.0055381,
+          0
+        ],
+        "imageFNV": [
+          "acdda3f9e0609bfd",
+          "a2f74e93bc7c956a",
+          "4d747b1f12f16767",
+          "4d747b1f12f16767"
+        ],
+        "clock": 18.09000015258789
+      },
+      {
+        "play": 441,
+        "view": "main",
+        "skyGridInterior": 41823,
+        "cloudGrid": 45440,
+        "skyOriginal": [
+          0.0041461,
+          0.0048729,
+          0.0052329,
+          0.0053458,
+          0
+        ],
+        "skyWithMeasuredGreen": [
+          0.0009213,
+          0.0003816,
+          0.0052137,
+          0.0053458,
+          0
+        ],
+        "cloud": [
+          0.0001315,
+          0.0,
+          0.0012616,
+          0.0040785,
+          0
+        ],
+        "imageFNV": [
+          "acdda3f9e0609bfd",
+          "a2f74e93bc7c956a",
+          "4d747b1f12f16767",
+          "4d747b1f12f16767"
+        ],
+        "clock": 18.100000381469727
+      },
+      {
+        "play": 489,
+        "view": "main",
+        "skyGridInterior": 41811,
+        "cloudGrid": 45440,
+        "skyOriginal": [
+          0.0043549,
+          0.0050394,
+          0.0052059,
+          0.005328,
+          0
+        ],
+        "skyWithMeasuredGreen": [
+          0.0008706,
+          0.0003816,
+          0.0051863,
+          0.005328,
+          0
+        ],
+        "cloud": [
+          0.0001056,
+          0.0,
+          0.0010997,
+          0.0040303,
+          0
+        ],
+        "imageFNV": [
+          "acdda3f9e0609bfd",
+          "a2f74e93bc7c956a",
+          "4d747b1f12f16767",
+          "4d747b1f12f16767"
+        ],
+        "clock": 18.579999923706055
+      },
+      {
+        "play": 490,
+        "view": "main",
+        "skyGridInterior": 41827,
+        "cloudGrid": 45440,
+        "skyOriginal": [
+          0.0043542,
+          0.0050394,
+          0.0052059,
+          0.0053177,
+          0
+        ],
+        "skyWithMeasuredGreen": [
+          0.0008714,
+          0.0003816,
+          0.0051881,
+          0.0053177,
+          0
+        ],
+        "cloud": [
+          0.0001067,
+          0.0,
+          0.0010881,
+          0.0044125,
+          0
+        ],
+        "imageFNV": [
+          "acdda3f9e0609bfd",
+          "a2f74e93bc7c956a",
+          "4d747b1f12f16767",
+          "4d747b1f12f16767"
+        ],
+        "clock": 18.59000015258789
+      },
+      {
+        "play": 710,
+        "view": "main",
+        "skyGridInterior": 42050,
+        "cloudGrid": 45440,
+        "skyOriginal": [
+          0.0040703,
+          0.0052059,
+          0.0052059,
+          0.0053596,
+          0
+        ],
+        "skyWithMeasuredGreen": [
+          0.0010615,
+          0.0003816,
+          0.0051773,
+          0.0053514,
+          0
+        ],
+        "cloud": [
+          0.0002404,
+          0.0,
+          0.0019231,
+          0.0058324,
+          0
+        ],
+        "imageFNV": [
+          "acdda3f9e0609bfd",
+          "a2f74e93bc7c956a",
+          "4d747b1f12f16767",
+          "4d747b1f12f16767"
+        ],
+        "clock": 20.790000915527344
+      },
+      {
+        "play": 712,
+        "view": "main",
+        "skyGridInterior": 42057,
+        "cloudGrid": 45440,
+        "skyOriginal": [
+          0.004068,
+          0.0052059,
+          0.0052059,
+          0.0055541,
+          0
+        ],
+        "skyWithMeasuredGreen": [
+          0.0010708,
+          0.0003816,
+          0.0051743,
+          0.0053706,
+          0
+        ],
+        "cloud": [
+          0.0002394,
+          0.0,
+          0.0019108,
+          0.004023,
+          0
+        ],
+        "imageFNV": [
+          "acdda3f9e0609bfd",
+          "a2f74e93bc7c956a",
+          "4d747b1f12f16767",
+          "4d747b1f12f16767"
+        ],
+        "clock": 20.809999465942383
+      },
+      {
+        "play": 759,
+        "view": "main",
+        "skyGridInterior": 42006,
+        "cloudGrid": 45440,
+        "skyOriginal": [
+          0.0041822,
+          0.0052059,
+          0.0052059,
+          0.0053443,
+          0
+        ],
+        "skyWithMeasuredGreen": [
+          0.0010087,
+          0.0003816,
+          0.0051714,
+          0.0053443,
+          0
+        ],
+        "cloud": [
+          0.0001931,
+          0.0,
+          0.0016681,
+          0.0038772,
+          0
+        ],
+        "imageFNV": [
+          "acdda3f9e0609bfd",
+          "a2f74e93bc7c956a",
+          "4d747b1f12f16767",
+          "4d747b1f12f16767"
+        ],
+        "clock": 21.280000686645508
+      },
+      {
+        "play": 760,
+        "view": "main",
+        "skyGridInterior": 42006,
+        "cloudGrid": 45440,
+        "skyOriginal": [
+          0.0041845,
+          0.0052059,
+          0.0052059,
+          0.0054878,
+          0
+        ],
+        "skyWithMeasuredGreen": [
+          0.0010143,
+          0.0003816,
+          0.0051769,
+          0.0053342,
+          0
+        ],
+        "cloud": [
+          0.0001924,
+          0.0,
+          0.0016267,
+          0.0042058,
+          0
+        ],
+        "imageFNV": [
+          "acdda3f9e0609bfd",
+          "a2f74e93bc7c956a",
+          "4d747b1f12f16767",
+          "4d747b1f12f16767"
+        ],
+        "clock": 21.290000915527344
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "skyGridInterior": 42048,
+        "cloudGrid": 45440,
+        "skyOriginal": [
+          0.0040726,
+          0.0052059,
+          0.0052059,
+          0.005326,
+          0
+        ],
+        "skyWithMeasuredGreen": [
+          0.0010451,
+          0.0003816,
+          0.0051761,
+          0.005326,
+          0
+        ],
+        "cloud": [
+          0.0002321,
+          0.0,
+          0.0018536,
+          0.0045877,
+          0
+        ],
+        "imageFNV": [
+          "acdda3f9e0609bfd",
+          "a2f74e93bc7c956a",
+          "4d747b1f12f16767",
+          "4d747b1f12f16767"
+        ],
+        "clock": 21.690000534057617
+      },
+      {
+        "play": 1769,
+        "view": "main",
+        "skyGridInterior": 42067,
+        "cloudGrid": 45440,
+        "skyOriginal": [
+          0.0040154,
+          0.0052005,
+          0.0052005,
+          0.0203959,
+          2
+        ],
+        "skyWithMeasuredGreen": [
+          0.0009296,
+          0.0001825,
+          0.0050623,
+          0.005307,
+          0
+        ],
+        "cloud": [
+          0.0001908,
+          0.0,
+          0.0012964,
+          0.0035751,
+          0
+        ],
+        "imageFNV": [
+          "acdda3f9e0609bfd",
+          "a2f74e93bc7c956a",
+          "4d747b1f12f16767",
+          "4d747b1f12f16767"
+        ],
+        "clock": 31.3799991607666
+      },
+      {
+        "play": 2125,
+        "view": "main",
+        "skyGridInterior": 41959,
+        "cloudGrid": 45440,
+        "skyOriginal": [
+          0.0038534,
+          0.0048779,
+          0.0051652,
+          0.0186443,
+          1
+        ],
+        "skyWithMeasuredGreen": [
+          0.0009911,
+          0.0003222,
+          0.0050339,
+          0.0053112,
+          0
+        ],
+        "cloud": [
+          0.0001896,
+          0.0,
+          0.0013232,
+          0.0031916,
+          0
+        ],
+        "imageFNV": [
+          "acdda3f9e0609bfd",
+          "a2f74e93bc7c956a",
+          "4d747b1f12f16767",
+          "4d747b1f12f16767"
+        ],
+        "clock": 34.939998626708984
+      },
+      {
+        "play": 2500,
+        "view": "main",
+        "skyGridInterior": 42215,
+        "cloudGrid": 45440,
+        "skyOriginal": [
+          0.0040073,
+          0.0052092,
+          0.0052092,
+          0.0146902,
+          1
+        ],
+        "skyWithMeasuredGreen": [
+          0.001028,
+          0.0003548,
+          0.0050097,
+          0.0053144,
+          0
+        ],
+        "cloud": [
+          0.000193,
+          0.0,
+          0.0013138,
+          0.0033481,
+          0
+        ],
+        "imageFNV": [
+          "acdda3f9e0609bfd",
+          "a2f74e93bc7c956a",
+          "4d747b1f12f16767",
+          "4d747b1f12f16767"
+        ],
+        "clock": 38.689998626708984
+      }
+    ],
+    "walk": {
+      "failed": 0,
+      "passed": 13,
+      "total": 13
+    },
+    "action": {
+      "failed": 0,
+      "passed": 34,
+      "total": 34
+    }
+  },
+  "preselectedSHA256": "643d919fba70a38eaeca164871e33570ba5ed439c8a57c88b4d111d3a025928e",
+  "anchors": [
+    {
+      "play": 80,
+      "hasAnchor": true,
+      "x": 1319,
+      "y": 22,
+      "channel": 0,
+      "sky": 1.34375,
+      "clouds": 1.17578125,
+      "minimum3x3": 1.171875,
+      "resolved": 1.17578125,
+      "forward": 1.17578125,
+      "prebloom": 1.17578125,
+      "nativeSky": 1.345703125,
+      "nativeWeather": 1.1767578125,
+      "nativeLinear": 1.4296875,
+      "nativeDisplay": 255,
+      "clampDelta": 0.4296875
+    },
+    {
+      "play": 250,
+      "hasAnchor": true,
+      "x": 1331,
+      "y": 73,
+      "channel": 0,
+      "sky": 1.3466796875,
+      "clouds": 1.15625,
+      "minimum3x3": 1.15625,
+      "resolved": 1.15625,
+      "forward": 1.15625,
+      "prebloom": 1.15625,
+      "nativeSky": 1.3466796875,
+      "nativeWeather": 1.1572265625,
+      "nativeLinear": 1.3779296875,
+      "nativeDisplay": 255,
+      "clampDelta": 0.3779296875
+    },
+    {
+      "play": 251,
+      "hasAnchor": true,
+      "x": 1331,
+      "y": 71,
+      "channel": 0,
+      "sky": 1.3466796875,
+      "clouds": 1.15625,
+      "minimum3x3": 1.1552734375,
+      "resolved": 1.15625,
+      "forward": 1.15625,
+      "prebloom": 1.15625,
+      "nativeSky": 1.3466796875,
+      "nativeWeather": 1.15625,
+      "nativeLinear": 1.3759765625,
+      "nativeDisplay": 255,
+      "clampDelta": 0.3759765625
+    },
+    {
+      "play": 800,
+      "hasAnchor": true,
+      "x": 1697,
+      "y": 110,
+      "channel": 0,
+      "sky": 1.3447265625,
+      "clouds": 1.267578125,
+      "minimum3x3": 1.2666015625,
+      "resolved": 1.267578125,
+      "forward": 1.267578125,
+      "prebloom": 1.267578125,
+      "nativeSky": 1.3447265625,
+      "nativeWeather": 1.267578125,
+      "nativeLinear": 1.6845703125,
+      "nativeDisplay": 255,
+      "clampDelta": 0.6845703125
+    },
+    {
+      "play": 1775,
+      "hasAnchor": false
+    }
+  ],
+  "clampTest": {
+    "play": 80,
+    "x": 1319,
+    "y": 22,
+    "channel": 0,
+    "original": 1.4296875,
+    "mutated": 1,
+    "display": 255,
+    "displaySHA256": "8ce1bf4f11be35ecdc9fce4451f50569e124dc41d8738d2ff941d0a2054381ef",
+    "originalResult": [
+      0,
+      "valid",
+      []
+    ],
+    "clampResult": [
+      1,
+      "invalid",
+      [
+        {
+          "code": "weather_conversion_mismatch",
+          "target": "f80/main",
+          "detail": "1 background pixels where scene differs from pow(weather,2.2) rows 0..128"
+        }
+      ]
+    ]
+  },
+  "prefix": {
+    "replaySHA256": "4856f1784949fb1b368e2f15eafb7d50e3203cee655f17d180b9c7d72fcc1f0d",
+    "short": 255,
+    "full": 1901,
+    "through": 251,
+    "routeRows": 262,
+    "streamRows": {
+      "LEVELIVE": 745,
+      "LEVELLOD": 745,
+      "LEVELTREE": 745,
+      "LEVELSKY": 745,
+      "LEVELRIGID": 745,
+      "LEVELRIGIDKEY": 745,
+      "LEVELSKIN": 745,
+      "LEVELHANDS": 620,
+      "LEVELLIGHTBOOT": 1,
+      "LEVELLIGHT": 744,
+      "LEVELLIGHTDATA": 264,
+      "LEVELGBMAT": 237,
+      "LEVELGBGLOSS": 936,
+      "LEVELGBLEAF": 475,
+      "LEVELGBDETAIL": 1944,
+      "LEVELGBPOM": 2423,
+      "LEVELWEATHER": 5,
+      "LEVELWEATHERWVP": 10
+    },
+    "fileCount": 68,
+    "fileInventorySHA256": "e5d8ce0bb99563c724035d0541a55d98f5cae7d63f710daced88b45b4f8ddf67",
+    "live": 61.3399965,
+    "wait": 0.065717
+  }
+}
