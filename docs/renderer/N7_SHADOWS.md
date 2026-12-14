@@ -4,7 +4,7 @@
 
 ## Full R4 reference
 
-The [capture record](evidence/2026-12-14-n7-sun-reference.json) covers the dry Cordon route at 2560 × 1440. This is the reference side of M2. The [first native comparison](#static-depth-comparison) covers ordinary and alpha-tested static geometry. Tree and dynamic submissions and the M3 omission and transform controls remain open.
+The [capture record](evidence/2026-12-14-n7-sun-reference.json) covers the dry Cordon route at 2560 × 1440. This is the reference side of M2. The [first native comparison](#static-depth-comparison) covers ordinary and alpha-tested static geometry. The [tree comparison](#tree-depth-comparison) adds wind and alpha-tested branches. Dynamic submissions and the M3 omission and transform controls remain open.
 
 Muse Spark 1.3 added a private observer to `render_sun::accumulate_cascade` on top of `bd2070313`. After each submitted list and before context release, the immediate context copied the rendered sun depth texture and recorded the fitted culling matrix and the matrix used for drawing. An unrendered cascade produced an error. The observer never issued copies from a shadow worker. The recorded context 9 is the immediate context. The shadow list contexts at play 250 were 1 through 6.
 
@@ -109,3 +109,39 @@ At play 250, both R4 route files identify device frame 647. The checker original
 Full R4 covered 7,783,504 more texels across the 15 maps. Native covered no extra texels. Of 34,692,300 jointly covered samples, 13,076,608 matched D24 exactly, 578,315 stored a nearer native depth and 21,037,377 a farther one. The off-camera near PiP sample at (1884, 1186) matched code 13,861,866. Depth agreement alone cannot establish caster identity. Preserve this result as a baseline for adding trees and dynamic casters.
 
 Against the late traversal pilot through 251, all 262 route rows, 23 common marker families and 68 pre-existing sampled files agreed. The no-import and parallax lifetime checks passed. All 651 presents retired and unload reported zero live resources. The debug layer was disabled for this run. The locked test took 60.56 seconds. It was queued before the live label update.
+
+## Tree integration build
+
+At `31315f018`, the native sun walk interleaves static draws and instanced trees in each cascade. Each batch carries its selected visual, vertex and index ranges, progressive window and 16 floats per instance. The recorder writes the `.trees` receipt after the indexed draw and publishes it after the frame fence retires. The existing `.issued` file retains its static-only layout.
+
+The two traversal pilots agree on 5,092 tree batches across the 21 sampled maps. At play 250 the six R4 lists contain 1,359 tree batches and 4,167 instances. The expected split is 692 moving trunk batches with 2,411 instances, 31 still batches with 32 instances and 636 alpha-tested branch batches with 1,724 instances. Compare the selected ranges, ordinals and instance hashes against the R4 inventory before using any depth difference to assess the wind calculation.
+
+The live shadow element supplies the wind image through its vertex texture binding. The [wind lifetime profile](../../tools/renderer_research/level_life/README.md) expects exactly one extra image after the parallax catalog. Its nine mip levels occupy 349,524 bytes after expansion to RGBA8. The active total is 1,036 images and 821,693,396 bytes. Earlier profiles retain their own counts.
+
+Muse Spark 1.3 implemented the tree packet, scene collection, shaders and recording. Nemotron 3 Ultra added the lifetime profile. The stock C++ suite passed 625 tests, including 24 shadow tests. The test sources and portable headers stayed unchanged from `da59d43dd` through the integration commit. All 417 lighting tests and 96 lifetime tests passed from an archive of `31315f018`.
+
+The private Release x64 static and tree builds share a presentation-only label overlay. The overlay uses the Segoe UI Semibold rasterizer adapted by Muse Spark 1.3 from Gemini 4 Hydrogen Medium’s Vulkan helper at `3335228d6`. The two executable SHA-256 values are `6d3a21bc6800887bff3572deff0cb042e058d7f3818e3f11109ccc07f7810730` and `3125e58a86f1be713fb02e7b569329544a5f4eba1c45c0fcf27019a0ae0b9998`. Removing the overlay restored all 3,608 and 3,610 staged files to their respective Git contents after line-ending normalization.
+
+## Tree depth comparison
+
+The [tree capture record](evidence/2026-12-14-n7-sun-trees.json) pairs the full static-only run `z7b` with `t7b` on the same recorded inputs. Both reproduced the R4 route hash and all 21 cascade transforms. All 2,297 presents retired in each run, no scene import occurred, and unload released all targets. The in-game debug layer was disabled.
+
+At play 250 all 3,706 static draws and 1,359 tree batches matched the independent R4 inventory in order. The tree comparison includes the selected ranges, window, batch size and the 32-bit hash of the instance bytes. Across all sampled maps the recorder issued 5,092 batches with 15,550 instances. The original 1,035 texture records stayed identical. Both hashes of the new wind image matched the independent decoded bytes at `072fee848fea0157`.
+
+| Across 21 maps | Static only | Static and trees |
+| --- | ---: | ---: |
+| R4 alone covered | 9,810,793 | 231 |
+| Native alone covered | 0 | 16 |
+| Both covered | 50,427,073 | 60,237,635 |
+| Identical D24 among shared coverage | 18,362,717 | 56,427,078 |
+| Within four D24 codes, including identical | 19,731,645 | 60,182,513 |
+
+Adding trees moved 40,478,023 texels nearer, including 9,810,578 previously clear texels. No depth moved farther. Animated casters still need their own comparison. Neither aggregate coverage nor close depths identify the caster responsible for an individual sample.
+
+All 96 sampled camera files, all 6,453 sun summaries and all lighting and hands summaries matched the static baseline. Outside the sampled plays, 69 rigid summaries, 68 rigid key digests and 134 skin summaries differed in main views between plays 958 and 1150. Only digest fields differed. A repeat with the same tree executable and five additional sample plays matched every static-baseline actor summary and all 159 files shared with the first tree run. The two tree runs have different sample schedules. The cause of the earlier pose differences remains unresolved.
+
+## Private presentation check
+
+In the locked `z7b` game run the post-draw backbuffer witness matched a separate Win32 text rasterization byte for byte. The label at (8, 4) occupied 212 × 46 pixels with 423 intermediate-coverage pixels and 1,180 white pixels. The 15 common D24 maps matched the earlier unlabelled prefix exactly.
+
+A hardware probe on adapter `10de:2204` created, reset and recreated three tree and ten animated shadow pipelines. Its first metadata check omitted the literal `label=` prefix and failed despite a matching pixel witness. After correcting that expectation, the probe verified the full target around the label, repeated the cached draw and checked the pixels at 2560 × 1440 and 1280 × 720. The half-size box at (4, 2) measured 106 × 23. Both runs reported zero debug faults and zero discarded messages. The probe did not draw animated casters. The next exported preview still needs both playback checks.
