@@ -15,6 +15,8 @@
 // scope, and b0 already declares previous (identical to rigid), so the
 // second b1 array is previousPalette to keep the shared source compilable;
 // the C++ Palettes members stay current/previous per the frozen contract.
+// deferredSource is the separate G-buffer variant (same rules as the rigid
+// one); DeferredConstants extend b0 to 256 bytes, b1 is unchanged.
 
 #include "level_skin.h"
 
@@ -169,5 +171,154 @@ static_assert(sizeof(Bone) == 48, "level_skin::Bone must be 48 bytes");
 static_assert(sizeof(Palettes) == 12288, "level_skin::Palettes must be 12288 bytes");
 static_assert(offsetof(Palettes, current) == 0, "current must start at 0");
 static_assert(offsetof(Palettes, previous) == 6144, "previous must start at 6144");
+
+// N6 deferred G-buffer variant (Worker K, first instrumentation only).
+// Compile ONLY prepended with level_gbuffer::source (which provides
+// EncodeNormal/PackPosition); never appended to level_skin::source, which
+// redeclares b0 LevelSkinConstants and the entry names. Behavior deltas
+// vs the N6 default, all intentional: three MRTs (Target0 uint id, Target1
+// neutral base/gloss, Target2 PackPosition of the view-space normal, the
+// interpolated clip W as positive view depth, and neutral hemi/material),
+// no motion tint, one extra b0 tail (viewRotation[3], padded float4 rows,
+// xyz used), and no skinned-previous/motion computation (previous matrices
+// and both palettes are still uploaded byte-identically). The caller passes
+// view.lighting.view row-major; only the rotation rows are consumed
+// (translation never applies to normals). The same rows also rotate HUD
+// (hands) normals as an approximation. No dynamic material inputs exist in
+// N6 streams, so Target1/Target2 carry explicit neutral calibration
+// constants ONLY (base RGB 0.5, gloss 0, hemi 0.5, material 0). Real
+// per-draw material data and a full HUD view/projection reconstruction
+// chain are still missing (see the native pass notes); they must extend
+// the stream, receipts and uploads together.
+// Author: Muse Spark 1.3 (T3 Code).
+inline constexpr char deferredSource[] = R"(
+cbuffer LevelSkinConstants : register(b0)
+{
+    row_major float4x4 vp;
+    row_major float4x4 world;
+    row_major float4x4 previous;
+    uint id;
+    uint3 pad;
+    float4 viewRotation[3];
+};
+
+cbuffer LevelSkinPalettes : register(b1)
+{
+    float4 current[384];
+    float4 previousPalette[384];
+};
+
+struct VSInput
+{
+    float3 position : POSITION0;
+    float3 normal : NORMAL0;
+    uint4 joints : BLENDINDICES0;
+    float4 weights : BLENDWEIGHT0;
+};
+
+struct VSOutput
+{
+    float4 position : SV_Position;
+    precise float3 viewNormal : TEXCOORD0;
+    precise float viewDepth : TEXCOORD1;
+};
+
+precise float orderedDot3(precise float3 lhs, precise float3 rhs)
+{
+    precise float3 product = lhs * rhs;
+    precise float sumXY = product.x + product.y;
+    precise float sumXYZ = sumXY + product.z;
+    return sumXYZ;
+}
+
+precise float orderedDot4(precise float4 lhs, precise float4 rhs)
+{
+    precise float4 product = lhs * rhs;
+    precise float sumXY = product.x + product.y;
+    precise float sumZW = product.z + product.w;
+    return sumXY + sumZW;
+}
+
+precise float3 normalizedNormal(precise float3 value)
+{
+    precise float lengthSquared = orderedDot3(value, value);
+    precise float3 result = float3(0.0f, 0.0f, 1.0f);
+    [branch] if (lengthSquared > 0.000000000001f)
+    {
+        precise float inverseLength = rsqrt(lengthSquared);
+        result = value * inverseLength;
+    }
+    return result;
+}
+
+VSOutput VSDeferred(VSInput input)
+{
+    VSOutput output;
+    precise float4 pin = float4(input.position, 1.0f);
+    precise float4 nin = float4(input.normal, 0.0f);
+    precise float3 skinned = float3(0.0f, 0.0f, 0.0f);
+    precise float3 skinnedNormal = float3(0.0f, 0.0f, 0.0f);
+    [unroll] for (uint k = 0; k < 4; ++k)
+    {
+        uint bone = input.joints[k];
+        float weight = input.weights[k];
+        uint base = bone * 3;
+        skinned += weight * float3(
+            orderedDot4(pin, current[base]),
+            orderedDot4(pin, current[base + 1]),
+            orderedDot4(pin, current[base + 2]));
+        skinnedNormal += weight * float3(
+            orderedDot4(nin, current[base]),
+            orderedDot4(nin, current[base + 1]),
+            orderedDot4(nin, current[base + 2]));
+    }
+    precise float4 worldPosition = mul(float4(skinned, 1.0f), world);
+    output.position = mul(worldPosition, vp);
+    precise float3 worldNormal = float3(
+        orderedDot3(skinnedNormal, float3(world[0][0], world[1][0], world[2][0])),
+        orderedDot3(skinnedNormal, float3(world[0][1], world[1][1], world[2][1])),
+        orderedDot3(skinnedNormal, float3(world[0][2], world[1][2], world[2][2])));
+    output.viewNormal = float3(
+        orderedDot3(worldNormal, viewRotation[0].xyz),
+        orderedDot3(worldNormal, viewRotation[1].xyz),
+        orderedDot3(worldNormal, viewRotation[2].xyz));
+    output.viewDepth = output.position.w;
+    return output;
+}
+
+struct PSOutput
+{
+    uint id : SV_Target0;
+    float4 albedoGloss : SV_Target1;
+    float4 positionData : SV_Target2;
+};
+
+PSOutput PSDeferred(VSOutput input)
+{
+    precise float3 normal = normalizedNormal(input.viewNormal);
+    PSOutput output;
+    output.id = id;
+    output.albedoGloss = float4(0.5f, 0.5f, 0.5f, 0.0f);
+    output.positionData = PackPosition(normal, input.viewDepth, 0.5f, 0.0f);
+    return output;
+}
+)";
+
+struct DeferredConstants
+{
+    float vp[16];
+    float world[16];
+    float previous[16];
+    std::uint32_t id;
+    std::uint32_t pad[3];
+    float viewRotation[3][4]{};
+};
+
+static_assert(sizeof(DeferredConstants) == 256, "level_skin::DeferredConstants must be 256 bytes");
+static_assert(offsetof(DeferredConstants, vp) == 0, "vp must start at 0");
+static_assert(offsetof(DeferredConstants, world) == 64, "world must start at 64");
+static_assert(offsetof(DeferredConstants, previous) == 128, "previous must start at 128");
+static_assert(offsetof(DeferredConstants, id) == 192, "id must start at 192");
+static_assert(offsetof(DeferredConstants, viewRotation) == 208, "viewRotation must start at 208");
 
 } // namespace level_skin

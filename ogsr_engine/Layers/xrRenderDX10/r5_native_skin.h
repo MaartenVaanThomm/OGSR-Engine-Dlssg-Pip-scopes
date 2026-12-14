@@ -35,6 +35,17 @@
 // Inactive streams cost no GPU work at all: no pipeline compile, no
 // uploads, no state changes.
 //
+// Deferred G-buffer mode (Worker K): passing a non-null deferredView to
+// record()/recordHands() selects a separate three-target pipeline (same
+// ID R32_UINT, same neutral base/gloss RGBA8, plus the PackPosition
+// RGBA16F plane) with the same position, coverage, ID, depth, real
+// skinned normals (rotated to view space), hands near-range behavior,
+// palette and prior transforms. The caller keeps one SkinPass instance
+// per mode; the first non-empty record pins the mode and any later
+// opposite-mode record fails with E_UNEXPECTED until reset(). See
+// record() for the pointer contract and the neutral-calibration and HUD
+// limitations.
+//
 // Per issued draw (GPU issue order, dense 0-based cursor): the draw's
 // mesh VB/IB come from a bounded per-level cache keyed by the
 // producer's validated mesh id (draw.mesh, the FNV-1a of the whole
@@ -84,6 +95,7 @@
 #include <d3dcompiler.h>
 #include <wrl/client.h>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -94,6 +106,7 @@
 #include <utility>
 #include <vector>
 
+#include "../../Include/level_gbuffer_shader.h"
 #include "../../Include/level_skin.h"
 #include "../../Include/level_skin_shader.h"
 #include "r5_native_arena.h"
@@ -150,6 +163,16 @@ public:
         level_skin::Bone previousPalette[kMaxBones]{};
     };
 
+    // Per-instance pipeline mode. The first non-empty record (world or
+    // hands) pins it; a later opposite-mode record fails until reset().
+    // Inactive and empty streams never pin and accept either mode.
+    enum class Mode : std::uint8_t
+    {
+        Unset,
+        Legacy,
+        Deferred,
+    };
+
     SkinPass() = default;
     SkinPass(const SkinPass&) = delete;
     SkinPass& operator=(const SkinPass&) = delete;
@@ -181,27 +204,59 @@ public:
     // caller validates the stream first (level_skin::validate at
     // enqueue); the per-draw fail-closed checks below stay as defense in
     // depth.
+    //
+    // The optional LAST argument selects the deferred G-buffer pipeline:
+    // null (the default) keeps the original two-target diagnostic exactly;
+    // non-null points at view.lighting.view[16] row-major (all 16 floats
+    // finite, else E_INVALIDARG) and records the three-target variant
+    // instead: SV_Target0 carries the same MRT id, Target1 the neutral
+    // base/gloss calibration (RGB 0.5, gloss 0), Target2 the
+    // level_gbuffer::PackPosition of the normalized view-space normal, the
+    // interpolated clip W as positive view depth, and neutral hemi 0.5 /
+    // material 0. Only the lighting-view rotation rows are consumed;
+    // translation is never applied to normals. There are no dynamic
+    // material inputs in N6, so this first instrumentation hard-codes the
+    // neutral calibration (no motion tint); real per-draw material data is
+    // still missing and must extend the stream, receipts and uploads
+    // together. HUD (hands) pixels reuse the same world rotation rows as
+    // an approximation: full HUD reconstruction needs the hands
+    // view/projection chain, which this pass does not take.
+    //
+    // The caller keeps separate SkinPass instances per mode. The first
+    // non-empty record (world or hands) pins the instance mode; a later
+    // record with the opposite mode fails with E_UNEXPECTED and appends
+    // nothing. Inactive and empty streams never pin and accept either
+    // mode. reset() unpins.
     HRESULT record(ID3D12Device* device, ID3D12GraphicsCommandList* list,
         FrameArena* arena, const float viewProjection[16],
         const level_skin::Stream& stream, std::vector<IssuedDraw>& issued,
-        std::uint32_t& generation, bool& drew)
+        std::uint32_t& generation, bool& drew,
+        const float* deferredView = nullptr)
     {
         return recordImpl(device, list, arena, viewProjection, stream,
-            issued, generation, drew, kIdHighBit);
+            issued, generation, drew, kIdHighBit, deferredView);
     }
 
     // N6 M3 hands issue (A): identical to record() — same HLSL, same b0
     // constants and b1 palette uploads, same mesh cache and arena budget,
-    // no second PSO — except the MRT id word carries kIdHighBitHands
-    // (0xE0000000u | cursor). The caller submits immediately after the
-    // world skin pass into the same targets and validates first
-    // (level_hands::validate on the owning view, which reuses
-    // level_skin::validate); the hands projection must additionally be
-    // finite. Issued draws serialize through receipt() exactly like skin.
+    // no second PSO in legacy mode — except the MRT id word carries
+    // kIdHighBitHands (0xE0000000u | cursor). The caller submits
+    // immediately after the world skin pass into the same targets and
+    // validates first (level_hands::validate on the owning view, which
+    // reuses level_skin::validate); the hands projection must
+    // additionally be finite. Issued draws serialize through receipt()
+    // exactly like skin. The optional LAST argument selects the same
+    // deferred G-buffer pipeline as record() (same pointer contract, same
+    // per-mode instances, same neutral calibration); the hands near-range
+    // behavior is unchanged — the projection finiteness gate below stays
+    // exactly as it was, and full hands depth-range validation stays with
+    // the caller-side level_hands::validate. The deferred rotation rows
+    // are only an approximation for HUD normals (see record()).
     HRESULT recordHands(ID3D12Device* device, ID3D12GraphicsCommandList* list,
         FrameArena* arena, const float handsProjection[16],
         const level_skin::Stream& hands, std::vector<IssuedDraw>& issued,
-        std::uint32_t& generation, bool& drew)
+        std::uint32_t& generation, bool& drew,
+        const float* deferredView = nullptr)
     {
         if (hands.active && handsProjection != nullptr)
         {
@@ -212,7 +267,7 @@ public:
             }
         }
         return recordImpl(device, list, arena, handsProjection, hands,
-            issued, generation, drew, kIdHighBitHands);
+            issued, generation, drew, kIdHighBitHands, deferredView);
     }
 
     // Serializes issued draws (GPU issue order) to the raw LE file body:
@@ -291,13 +346,15 @@ public:
         root_.Reset();
         vs_.Reset();
         ps_.Reset();
+        mode_ = Mode::Unset;
     }
 
 private:
     HRESULT recordImpl(ID3D12Device* device, ID3D12GraphicsCommandList* list,
         FrameArena* arena, const float viewProjection[16],
         const level_skin::Stream& stream, std::vector<IssuedDraw>& issued,
-        std::uint32_t& generation, bool& drew, std::uint32_t idHighBit)
+        std::uint32_t& generation, bool& drew, std::uint32_t idHighBit,
+        const float* deferredView)
     {
         issued.clear();
         generation = 0;
@@ -318,6 +375,19 @@ private:
             generation = stream.generation;
             return S_OK;
         }
+        const bool deferred = (deferredView != nullptr);
+        if (deferred)
+        {
+            for (unsigned i = 0; i < 16; ++i)
+            {
+                if (!std::isfinite(deferredView[i]))
+                    return E_INVALIDARG;
+            }
+        }
+        if (mode_ == Mode::Unset)
+            mode_ = deferred ? Mode::Deferred : Mode::Legacy;
+        else if ((mode_ == Mode::Deferred) != deferred)
+            return E_UNEXPECTED;
         HRESULT hr = ensure(device);
         if (FAILED(hr))
             return hr;
@@ -343,7 +413,7 @@ private:
             if (!draw.geometry)
                 return E_INVALIDARG;
             hr = drawOnce(device, list, arena, viewProjection, draw,
-                cursor, idHighBit, issued);
+                cursor, idHighBit, issued, deferredView);
             if (FAILED(hr))
                 return hr;
             ++cursor;
@@ -484,7 +554,8 @@ private:
     HRESULT drawOnce(ID3D12Device* device, ID3D12GraphicsCommandList* list,
         FrameArena* arena, const float viewProjection[16],
         const level_skin::Draw& draw, std::uint32_t cursor,
-        std::uint32_t idHighBit, std::vector<IssuedDraw>& issued)
+        std::uint32_t idHighBit, std::vector<IssuedDraw>& issued,
+        const float* deferredView)
     {
         if (cursor >= kMaxDraws)
             return E_INVALIDARG;
@@ -534,18 +605,48 @@ private:
         if (FAILED(hr))
             return hr;
 
-        level_skin::Constants constants{};
-        std::memcpy(constants.vp, viewProjection, sizeof constants.vp);
-        std::memcpy(constants.world, draw.world, sizeof constants.world);
-        std::memcpy(constants.previous, draw.previous, sizeof constants.previous);
-        constants.id = idHighBit | cursor;
+        UploadSlice constantsUpload{};
+        if (deferredView != nullptr)
+        {
+            // Deferred b0: legacy words byte-identical, plus the
+            // lighting-view rotation rows (xyz; w lanes stay zero padding).
+            // Translation is never uploaded: normals ignore it.
+            level_skin::DeferredConstants deferredConstants{};
+            std::memcpy(deferredConstants.vp, viewProjection,
+                sizeof deferredConstants.vp);
+            std::memcpy(deferredConstants.world, draw.world,
+                sizeof deferredConstants.world);
+            std::memcpy(deferredConstants.previous, draw.previous,
+                sizeof deferredConstants.previous);
+            deferredConstants.id = idHighBit | cursor;
+            deferredConstants.viewRotation[0][0] = deferredView[0];
+            deferredConstants.viewRotation[0][1] = deferredView[1];
+            deferredConstants.viewRotation[0][2] = deferredView[2];
+            deferredConstants.viewRotation[1][0] = deferredView[4];
+            deferredConstants.viewRotation[1][1] = deferredView[5];
+            deferredConstants.viewRotation[1][2] = deferredView[6];
+            deferredConstants.viewRotation[2][0] = deferredView[8];
+            deferredConstants.viewRotation[2][1] = deferredView[9];
+            deferredConstants.viewRotation[2][2] = deferredView[10];
+            hr = arena->constants(&deferredConstants,
+                sizeof deferredConstants, constantsUpload);
+        }
+        else
+        {
+            level_skin::Constants constants{};
+            std::memcpy(constants.vp, viewProjection, sizeof constants.vp);
+            std::memcpy(constants.world, draw.world, sizeof constants.world);
+            std::memcpy(constants.previous, draw.previous,
+                sizeof constants.previous);
+            constants.id = idHighBit | cursor;
+            hr = arena->constants(&constants, sizeof constants,
+                constantsUpload);
+        }
         level_skin::Palettes palettes{};
         std::memcpy(palettes.current, draw.palette.data(),
             boneCount * sizeof(level_skin::Bone));
         std::memcpy(palettes.previous, draw.previousPalette.data(),
             boneCount * sizeof(level_skin::Bone));
-        UploadSlice constantsUpload{};
-        hr = arena->constants(&constants, sizeof constants, constantsUpload);
         if (FAILED(hr))
             return hr;
         UploadSlice paletteUpload{};
@@ -602,29 +703,51 @@ private:
             return S_OK;
         if (device == nullptr)
             return E_POINTER;
+        // The pinned mode selects the shader translation unit: legacy
+        // compiles level_skin::source alone, deferred compiles
+        // level_gbuffer::source prepended to level_skin::deferredSource.
+        // Entry names stay per-unit (VSMain/PSMain vs VSDeferred/
+        // PSDeferred); flags are strictness + O3 in both modes. The b1
+        // palette layout is identical in both modes, so the root
+        // signature below is unchanged; only the b0 byte size differs
+        // (208 legacy, 256 deferred with the viewRotation tail).
+        const bool deferred = (mode_ == Mode::Deferred);
+        const std::string deferredFull = deferred
+            ? (std::string(level_gbuffer::source) + "\n" +
+                level_skin::deferredSource)
+            : std::string();
+        const char* srcData =
+            deferred ? deferredFull.c_str() : level_skin::source;
+        const SIZE_T srcSize = deferred
+            ? static_cast<SIZE_T>(deferredFull.size())
+            : static_cast<SIZE_T>(sizeof(level_skin::source) - 1);
+        const char* srcName =
+            deferred ? "level_skin_deferred" : "level_skin_shader.h";
+        const char* vsEntry = deferred ? "VSDeferred" : "VSMain";
+        const char* psEntry = deferred ? "PSDeferred" : "PSMain";
         constexpr UINT flags =
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        HRESULT hr = D3DCompile(level_skin::source, sizeof(level_skin::source) - 1,
-            "level_skin_shader.h", nullptr, nullptr, "VSMain", "vs_5_0",
-            flags, 0, &vs_, &errors);
+        HRESULT hr = D3DCompile(srcData, srcSize, srcName, nullptr, nullptr,
+            vsEntry, "vs_5_0", flags, 0, &vs_, &errors);
         if (FAILED(hr) || !vs_ || vs_->GetBufferSize() == 0)
             return FAILED(hr) ? hr : E_FAIL;
         errors.Reset();
-        hr = D3DCompile(level_skin::source, sizeof(level_skin::source) - 1,
-            "level_skin_shader.h", nullptr, nullptr, "PSMain", "ps_5_0",
-            flags, 0, &ps_, &errors);
+        hr = D3DCompile(srcData, srcSize, srcName, nullptr, nullptr,
+            psEntry, "ps_5_0", flags, 0, &ps_, &errors);
         if (FAILED(hr) || !ps_ || ps_->GetBufferSize() == 0)
             return FAILED(hr) ? hr : E_FAIL;
 
+        const UINT b0Bytes = deferred
+            ? static_cast<UINT>(sizeof(level_skin::DeferredConstants))
+            : static_cast<UINT>(sizeof(level_skin::Constants));
         ShaderInfo vsInfo{};
         hr = reflectShader(vs_->GetBufferPointer(), vs_->GetBufferSize(),
             static_cast<UINT>(ShaderStage::Vertex), vsInfo);
         if (FAILED(hr))
             return hr;
         const std::vector<ShaderBinding> vsBindings = {
-            { "LevelSkinConstants", D3D_SIT_CBUFFER, 0, 1, 0,
-                static_cast<UINT>(sizeof(level_skin::Constants)) },
+            { "LevelSkinConstants", D3D_SIT_CBUFFER, 0, 1, 0, b0Bytes },
             { "LevelSkinPalettes", D3D_SIT_CBUFFER, 1, 1, 0,
                 static_cast<UINT>(sizeof(level_skin::Palettes)) },
         };
@@ -637,8 +760,7 @@ private:
         if (FAILED(hr))
             return hr;
         const std::vector<ShaderBinding> psBindings = {
-            { "LevelSkinConstants", D3D_SIT_CBUFFER, 0, 1, 0,
-                static_cast<UINT>(sizeof(level_skin::Constants)) },
+            { "LevelSkinConstants", D3D_SIT_CBUFFER, 0, 1, 0, b0Bytes },
         };
         hr = validateBindings(psInfo, psBindings);
         if (FAILED(hr))
@@ -688,7 +810,9 @@ private:
 
     // Same MRT/depth/rasterizer contract as the rigid diagnostic pass,
     // plus the skinning inputs: id R32_UINT, color RGBA8, D32_FLOAT depth
-    // LESS-write, one viewport/scissor, solid fill, no culling.
+    // LESS-write, one viewport/scissor, solid fill, no culling. Deferred
+    // mode appends the PackPosition RGBA16F plane as the third target;
+    // everything else is identical.
     void fillPipelineDesc(D3D12_GRAPHICS_PIPELINE_STATE_DESC& desc) const
     {
         static const D3D12_INPUT_ELEMENT_DESC input[] = {
@@ -742,6 +866,11 @@ private:
         desc.NumRenderTargets = 2;
         desc.RTVFormats[0] = DXGI_FORMAT_R32_UINT;
         desc.RTVFormats[1] = DXGI_FORMAT_R8G8B8A8_UNORM;
+        if (mode_ == Mode::Deferred)
+        {
+            desc.NumRenderTargets = 3;
+            desc.RTVFormats[2] = DXGI_FORMAT_R16G16B16A16_FLOAT;
+        }
         desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
         desc.SampleDesc.Count = 1;
     }
@@ -765,6 +894,7 @@ private:
         appendLe32(bytes, bits);
     }
 
+    Mode mode_ = Mode::Unset;
     std::vector<CachedMesh> meshCache_;
     std::uint64_t cachedBytes_ = 0;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;

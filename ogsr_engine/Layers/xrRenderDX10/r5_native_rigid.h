@@ -23,6 +23,15 @@
 // and PSO. Inactive streams cost no GPU work at all: no pipeline
 // compile, no uploads, no state changes.
 //
+// Deferred G-buffer mode (Worker K): passing a non-null deferredView
+// selects a separate three-target pipeline (same ID R32_UINT, same neutral
+// base/gloss RGBA8, plus the PackPosition RGBA16F plane) with the same
+// position, coverage, ID, depth, real normals (rotated to view space) and
+// prior transforms. The caller keeps one RigidPass instance per mode; the
+// first non-empty record pins the mode and any later opposite-mode record
+// fails with E_UNEXPECTED until reset(). See record() for the pointer
+// contract and the neutral-calibration and HUD limitations.
+//
 // Per issued draw (GPU issue order, dense 0-based cursor): the whole
 // local VB (vertices * 24 bytes) and IB (indices * 2 bytes) are uploaded
 // through the slot-owned frame arena, one b0 constant buffer carrying
@@ -48,6 +57,7 @@
 #include <d3dcompiler.h>
 #include <wrl/client.h>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -58,6 +68,7 @@
 #include <utility>
 #include <vector>
 
+#include "../../Include/level_gbuffer_shader.h"
 #include "../../Include/level_rigid.h"
 #include "../../Include/level_rigid_shader.h"
 #include "r5_native_arena.h"
@@ -93,6 +104,16 @@ public:
         float previous[16]{};
     };
 
+    // Per-instance pipeline mode. The first non-empty record pins it;
+    // a later opposite-mode record fails until reset(). Inactive and
+    // empty streams never pin and accept either mode.
+    enum class Mode : std::uint8_t
+    {
+        Unset,
+        Legacy,
+        Deferred,
+    };
+
     RigidPass() = default;
     RigidPass(const RigidPass&) = delete;
     RigidPass& operator=(const RigidPass&) = delete;
@@ -109,10 +130,33 @@ public:
     // generation and drew reports whether any draw was issued (false for
     // empty streams, which still carry the generation). Inactive streams
     // return S_OK immediately with empty output: zero GPU cost.
+    //
+    // The optional LAST argument selects the deferred G-buffer pipeline:
+    // null (the default) keeps the original two-target diagnostic exactly;
+    // non-null points at view.lighting.view[16] row-major (all 16 floats
+    // finite, else E_INVALIDARG) and records the three-target variant
+    // instead: SV_Target0 carries the same MRT id, Target1 the neutral
+    // base/gloss calibration (RGB 0.5, gloss 0), Target2 the
+    // level_gbuffer::PackPosition of the normalized view-space normal, the
+    // interpolated clip W as positive view depth, and neutral hemi 0.5 /
+    // material 0. Only the lighting-view rotation rows are consumed;
+    // translation is never applied to normals. There are no dynamic
+    // material inputs in N6, so this first instrumentation hard-codes the
+    // neutral calibration (no motion tint); real per-draw material data is
+    // still missing and must extend the stream, receipts and uploads
+    // together. HUD (hands) pixels reuse the same world rotation rows as
+    // an approximation: full HUD reconstruction needs the hands
+    // view/projection chain, which this pass does not take.
+    //
+    // The caller keeps separate RigidPass instances per mode. The first
+    // non-empty record pins the instance mode; a later record with the
+    // opposite mode fails with E_UNEXPECTED and appends nothing. Inactive
+    // and empty streams never pin and accept either mode. reset() unpins.
     HRESULT record(ID3D12Device* device, ID3D12GraphicsCommandList* list,
         FrameArena* arena, const float viewProjection[16],
         const level_rigid::Stream& stream, std::vector<IssuedDraw>& issued,
-        std::uint32_t& generation, bool& drew)
+        std::uint32_t& generation, bool& drew,
+        const float* deferredView = nullptr)
     {
         issued.clear();
         generation = 0;
@@ -133,6 +177,19 @@ public:
             generation = stream.generation;
             return S_OK;
         }
+        const bool deferred = (deferredView != nullptr);
+        if (deferred)
+        {
+            for (unsigned i = 0; i < 16; ++i)
+            {
+                if (!std::isfinite(deferredView[i]))
+                    return E_INVALIDARG;
+            }
+        }
+        if (mode_ == Mode::Unset)
+            mode_ = deferred ? Mode::Deferred : Mode::Legacy;
+        else if ((mode_ == Mode::Deferred) != deferred)
+            return E_UNEXPECTED;
         HRESULT hr = ensure(device);
         if (FAILED(hr))
             return hr;
@@ -149,7 +206,8 @@ public:
         std::uint32_t cursor = 0;
         for (const auto& draw : stream.draws)
         {
-            hr = drawOnce(list, arena, viewProjection, draw, cursor, issued);
+            hr = drawOnce(list, arena, viewProjection, draw, cursor, issued,
+                deferredView);
             if (FAILED(hr))
                 return hr;
             ++cursor;
@@ -207,12 +265,14 @@ public:
         pso_ = nullptr;
         vs_.Reset();
         ps_.Reset();
+        mode_ = Mode::Unset;
     }
 
 private:
     HRESULT drawOnce(ID3D12GraphicsCommandList* list, FrameArena* arena,
         const float viewProjection[16], const level_rigid::Draw& draw,
-        std::uint32_t cursor, std::vector<IssuedDraw>& issued)
+        std::uint32_t cursor, std::vector<IssuedDraw>& issued,
+        const float* deferredView)
     {
         if (cursor >= kMaxDraws)
             return E_INVALIDARG;
@@ -244,13 +304,44 @@ private:
             return E_INVALIDARG;
         }
 
-        level_rigid::Constants constants{};
-        std::memcpy(constants.vp, viewProjection, sizeof constants.vp);
-        std::memcpy(constants.world, draw.world, sizeof constants.world);
-        std::memcpy(constants.previous, draw.previous, sizeof constants.previous);
-        constants.id = kIdHighBit | cursor;
         UploadSlice constantsUpload{};
-        HRESULT hr = arena->constants(&constants, sizeof constants, constantsUpload);
+        HRESULT hr;
+        if (deferredView != nullptr)
+        {
+            // Deferred b0: legacy words byte-identical, plus the
+            // lighting-view rotation rows (xyz; w lanes stay zero padding).
+            // Translation is never uploaded: normals ignore it.
+            level_rigid::DeferredConstants deferredConstants{};
+            std::memcpy(deferredConstants.vp, viewProjection,
+                sizeof deferredConstants.vp);
+            std::memcpy(deferredConstants.world, draw.world,
+                sizeof deferredConstants.world);
+            std::memcpy(deferredConstants.previous, draw.previous,
+                sizeof deferredConstants.previous);
+            deferredConstants.id = kIdHighBit | cursor;
+            deferredConstants.viewRotation[0][0] = deferredView[0];
+            deferredConstants.viewRotation[0][1] = deferredView[1];
+            deferredConstants.viewRotation[0][2] = deferredView[2];
+            deferredConstants.viewRotation[1][0] = deferredView[4];
+            deferredConstants.viewRotation[1][1] = deferredView[5];
+            deferredConstants.viewRotation[1][2] = deferredView[6];
+            deferredConstants.viewRotation[2][0] = deferredView[8];
+            deferredConstants.viewRotation[2][1] = deferredView[9];
+            deferredConstants.viewRotation[2][2] = deferredView[10];
+            hr = arena->constants(&deferredConstants, sizeof deferredConstants,
+                constantsUpload);
+        }
+        else
+        {
+            level_rigid::Constants constants{};
+            std::memcpy(constants.vp, viewProjection, sizeof constants.vp);
+            std::memcpy(constants.world, draw.world, sizeof constants.world);
+            std::memcpy(constants.previous, draw.previous,
+                sizeof constants.previous);
+            constants.id = kIdHighBit | cursor;
+            hr = arena->constants(&constants, sizeof constants,
+                constantsUpload);
+        }
         if (FAILED(hr))
             return hr;
         UploadSlice vertexUpload{};
@@ -307,18 +398,35 @@ private:
     {
         if (cache_)
             return S_OK;
+        // The pinned mode selects the shader translation unit: legacy
+        // compiles level_rigid::source alone, deferred compiles
+        // level_gbuffer::source prepended to level_rigid::deferredSource.
+        // Entry names stay per-unit (VSMain/PSMain vs VSDeferred/
+        // PSDeferred); flags are strictness + O3 in both modes.
+        const bool deferred = (mode_ == Mode::Deferred);
+        const std::string deferredFull = deferred
+            ? (std::string(level_gbuffer::source) + "\n" +
+                level_rigid::deferredSource)
+            : std::string();
+        const char* srcData =
+            deferred ? deferredFull.c_str() : level_rigid::source;
+        const SIZE_T srcSize = deferred
+            ? static_cast<SIZE_T>(deferredFull.size())
+            : static_cast<SIZE_T>(sizeof(level_rigid::source) - 1);
+        const char* srcName =
+            deferred ? "level_rigid_deferred" : "level_rigid_shader.h";
+        const char* vsEntry = deferred ? "VSDeferred" : "VSMain";
+        const char* psEntry = deferred ? "PSDeferred" : "PSMain";
         constexpr UINT flags =
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        HRESULT hr = D3DCompile(level_rigid::source, sizeof(level_rigid::source) - 1,
-            "level_rigid_shader.h", nullptr, nullptr, "VSMain", "vs_5_0",
-            flags, 0, &vs_, &errors);
+        HRESULT hr = D3DCompile(srcData, srcSize, srcName, nullptr, nullptr,
+            vsEntry, "vs_5_0", flags, 0, &vs_, &errors);
         if (FAILED(hr) || !vs_ || vs_->GetBufferSize() == 0)
             return FAILED(hr) ? hr : E_FAIL;
         errors.Reset();
-        hr = D3DCompile(level_rigid::source, sizeof(level_rigid::source) - 1,
-            "level_rigid_shader.h", nullptr, nullptr, "PSMain", "ps_5_0",
-            flags, 0, &ps_, &errors);
+        hr = D3DCompile(srcData, srcSize, srcName, nullptr, nullptr,
+            psEntry, "ps_5_0", flags, 0, &ps_, &errors);
         if (FAILED(hr) || !ps_ || ps_->GetBufferSize() == 0)
             return FAILED(hr) ? hr : E_FAIL;
 
@@ -335,9 +443,11 @@ private:
             return hr;
         D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
         fillPipelineDesc(desc);
+        const UINT b0Bytes = deferred
+            ? static_cast<UINT>(sizeof(level_rigid::DeferredConstants))
+            : static_cast<UINT>(sizeof(level_rigid::Constants));
         const std::vector<ShaderBinding> cbuffer = {
-            { "LevelRigidConstants", D3D_SIT_CBUFFER, 0, 1, 0,
-                static_cast<UINT>(sizeof(level_rigid::Constants)) },
+            { "LevelRigidConstants", D3D_SIT_CBUFFER, 0, 1, 0, b0Bytes },
         };
         hr = cache_->get(desc, cbuffer, cbuffer, &pso_);
         return FAILED(hr) ? hr : (pso_ ? S_OK : E_FAIL);
@@ -345,7 +455,9 @@ private:
 
     // Same MRT/depth/rasterizer contract as the static diagnostic pass,
     // plus the NORMAL0 input: id R32_UINT, color RGBA8, D32_FLOAT depth
-    // LESS-write, one viewport/scissor, solid fill, no culling.
+    // LESS-write, one viewport/scissor, solid fill, no culling. Deferred
+    // mode appends the PackPosition RGBA16F plane as the third target;
+    // everything else is identical.
     void fillPipelineDesc(D3D12_GRAPHICS_PIPELINE_STATE_DESC& desc) const
     {
         static const D3D12_INPUT_ELEMENT_DESC input[] = {
@@ -395,6 +507,11 @@ private:
         desc.NumRenderTargets = 2;
         desc.RTVFormats[0] = DXGI_FORMAT_R32_UINT;
         desc.RTVFormats[1] = DXGI_FORMAT_R8G8B8A8_UNORM;
+        if (mode_ == Mode::Deferred)
+        {
+            desc.NumRenderTargets = 3;
+            desc.RTVFormats[2] = DXGI_FORMAT_R16G16B16A16_FLOAT;
+        }
         desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
         desc.SampleDesc.Count = 1;
     }
@@ -418,6 +535,7 @@ private:
         appendLe32(bytes, bits);
     }
 
+    Mode mode_ = Mode::Unset;
     std::unique_ptr<PipelineCache> cache_;
     Microsoft::WRL::ComPtr<ID3DBlob> vs_;
     Microsoft::WRL::ComPtr<ID3DBlob> ps_;
