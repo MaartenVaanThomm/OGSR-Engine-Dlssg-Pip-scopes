@@ -64,6 +64,8 @@ Record one combined preview from the final integrated build of each phase. Cover
 
 Capture the final presented image after scene, first-person geometry, effects and UI composition. Keep comparison readbacks clean and place the private test label last. Verify representative decoded frames against the final display samples, check timing, edges and label readability, and report resolution, duration and file size. Keep footage private unless the owner requests publication. Record the preview location in the handoff to the owner.
 
+Deliver phase previews as **H.265 (HEVC) in MP4** with the `hvc1` tag and fast start. Encode directly from the original capture when available. Preserve resolution, frame rate, colour information and chapter timing. For 1440p50 SDR, start with x265 slow at CRF 26. If the file needs to be smaller, test a 17 Mb/s rate limit with a 30 Mbit buffer and adjust for motion and foliage. Compare file size and decoded quality before choosing the final encode. Inspect moving foliage, small HUD text, dark gradients and the test label. Retain the source until verification passes.
+
 ## Phase reviews
 
 N0 through N10 are **phases**. Each phase has four **milestones**, the individual [checklist items](DX12_NATIVE_PROGRESS.md#milestones). After **every phase**, starting with N0, use a freed worker slot for a fresh independent review by **Gemini 4 Neon at Medium** (`gemini-4-neon`, `thought_level=medium`). This applies to N9 and N10 if undertaken. Review the integrated phase once its four milestones have evidence. Individual milestones do not each trigger a Neon review.
