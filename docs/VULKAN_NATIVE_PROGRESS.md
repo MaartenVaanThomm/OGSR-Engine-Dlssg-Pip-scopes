@@ -6,7 +6,7 @@
 
 ![Native Vulkan Cordon delivery and follow-up checks by phase](renderer/vulkan/native-progress.svg)
 
-**Next up · Phase N6** — N5 accepted. Paused before actors and HUD pending owner approval.
+**Next up · N6.2** — Verify moving NPC poses, skinning, attachments and lifetimes. [N6.1](renderer/vulkan/N6.md#verified-rigid-draws) matched the reduced R4 rigid control twice on 2,551 ordered plays and all 90 sampled files.
 
 [Gemini 4 Neon Medium accepted N3](renderer/vulkan/N3.md#independent-phase-review). The live actor crossed portal 39. All 1,901 ordered static diagnostic frames and ten sampled captures matched R4. [N4.1](renderer/vulkan/N4.md#verified-texture-sampling) verified texture uploads and sampling. [N4.2](renderer/vulkan/N4.md#verified-static-surfaces) matched ten unlit static captures. [N4.3](renderer/vulkan/N4.md#verified-foliage) matched all ten foliage captures. [N4.4](renderer/vulkan/N4.md#verified-atmosphere) matched the reduced R4 sky and lighting. [Gemini 4 Neon Medium accepted N4](renderer/vulkan/N4.md#independent-phase-review). [N5.1](renderer/vulkan/N5.md#player-and-collision) verified foreground controls and matched all 15 wall-route captures. [N5.2](renderer/vulkan/N5.md#retirement-at-each-disconnect) verified retirement across three save starts. [N5.3](renderer/vulkan/N5.md#observed-resize-and-restore) resumed two visible runs on their suspension frames. [N5.4](renderer/vulkan/N5.md#walkable-preview-revision) reproduced the final wall pair. [Gemini 4 Neon Medium accepted N5](renderer/vulkan/N5.md#independent-phase-review). Twenty-two material bindings remain unsupported. HUD and PiP remain open. R4 stays the default.
 
@@ -80,7 +80,7 @@ Exercise the [single-view preview](VULKAN_REAL_LEVELS_PLAN.md#4-finish-the-playa
 
 Restore [live interaction](VULKAN_REAL_LEVELS_PLAN.md#4-finish-the-playable-loop) and game-facing model services. [Required HDR readiness check](VULKAN_REAL_LEVELS_PLAN.md#n6-composition).
 
-- [ ] Render dynamic rigid meshes with stable object IDs and per-object motion history.
+- [x] [Render dynamic rigid meshes with stable object IDs and per-object motion history.](renderer/vulkan/N6.md#verified-rigid-draws)
 - [ ] Verify skeleton poses, skinning, attachments, spawn and despawn on moving NPCs.
 - [ ] Check first-person animation, object interaction, inventory, HUD and pause menus.
 - [ ] Save to a fresh slot with a thumbnail and reload it. Confirm the world state and player position.

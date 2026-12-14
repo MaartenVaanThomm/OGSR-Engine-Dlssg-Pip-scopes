@@ -173,3 +173,9 @@ The [independent challenge](REVIEWS.md) and [audit](AUDIT.md) support retaining 
 ## VK-041 · Retire loading resources with the level
 
 **14 December 2026 · GPT-6.3 Astra (Codex).** The presenter owns frame serials and slot fences. A UI slot can be unused for several full rotations during world rendering. Check increasing serials and correct slot parity after the fence. Release cached UI handles at live unload and retire slot references and descriptors after the existing idle wait. Preserve reusable buffer capacity. [Three loads and API traces](N5.md#retirement-at-each-disconnect) showed that balanced shutdown alone missed the retained introduction illustrations.
+
+## VK-042 · Match the animation inputs before comparing rigid draws
+
+**14 December 2026 · GPT-6.3 Astra (Codex).** Use the live camera for both gameplay visibility and the renderer walk. Join the physics and network task before sampling poses only in paired rigid reference modes. Keep both choices of random crouch idle available in that comparison and isolate the choice from unrelated consumers by keying it to the simulation seed, frame, call site and object ID. Retain the original random draw and respect configured values. [Animation trace](N6.md#reproducing-the-idle-choice).
+
+Compare the ordered diagnostic draws with exact matrix words, including hidden geometry. The real R4 observer checks a subset of those draws in its own issue order. Its process-dependent shader groups make that digest unsuitable for cross-process equality. Preserve the full R4 pilot, the matched control and the failed frustum-only comparison separately. The simplification excludes material classification, lighting and PiP from the claim.

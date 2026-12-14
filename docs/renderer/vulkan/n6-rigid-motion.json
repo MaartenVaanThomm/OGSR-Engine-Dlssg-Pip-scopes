@@ -1,0 +1,142 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "base": "36c51c06a",
+  "diagnostic_only": true,
+  "sha256": {
+    "early-tracks.exe": "03b4a3881517c3ec008ed2e0d37598d942c87353ba847086c119aa4be2ac70fd",
+    "draw-rigid-b.dll": "54e66e9819f25226563d3c98107baaa82d1383c657aeac74d2c882010c913a04",
+    "run-n6.ps1": "b704c97ebd17331c2094e84a2a57f6d1b1c1d415abfa9218ab3024c6c86efdfd",
+    "rigid-early.imr": "ba5b0c0330fd9339251433377d8f138cab45de6cdf7e7b90a17981e94488385a",
+    "trk-a-ref/game.log": "f283ffe1fbd9c9dc0641a20a60703fce01950d9e2e38854c7a5649bb6d1976f4",
+    "trk-a-ref/run.json": "a17eaef315c52f159ace1e13ff79aa1c97d171445cc15283c8a82fb87ef2f002",
+    "trk-a-vk/game.log": "1d4b1a8c6d40ab1044c00658fcc510fcc00d8a38b75cd49aea9441a187517bfb",
+    "trk-a-vk/run.json": "557a3e03e94e8d10ffca7b51743d3bc56371eccd019e7ddcaf889d46a938b577"
+  },
+  "overlays": {
+    "Include/vk_trace_anim.h": "7543f33eae193c77939f987cbca726f8d3c0bd7521d96d39b9e06206bf07c5a0",
+    "xrGame/IKLimbsController.cpp": "9017e1a66720e1495736be78934e1fb810214962e0cdfc3cd0e69456890345d8",
+    "Layers/xrRender/SkeletonAnimated.cpp": "f413aa18d2da56c465dfdac362d2ef20c49041e2fb0e0036e468e2218d25b64e"
+  },
+  "runs": {
+    "trk-a-ref": {
+      "plays": 121,
+      "rigid": "843f4c7f1090a81cbdd58e2b44ec22975e2e2384889d6caa95e1c9e50d359922",
+      "events": 690,
+      "events_without_stack_or_thread": "93f773ab7978cd4b0a9bf28b9d791ee2bb146da23a8aa0c88484904262ebf2f5",
+      "choices": [
+        {
+          "dev": "29",
+          "part": "2",
+          "slot": "1",
+          "idx": "231",
+          "motion": "head_idle_0"
+        },
+        {
+          "dev": "29",
+          "part": "1",
+          "slot": "1",
+          "idx": "1413",
+          "motion": "norm_torso_0_aim_0"
+        },
+        {
+          "dev": "29",
+          "part": "0",
+          "slot": "1",
+          "idx": "1993",
+          "motion": "norm_idle_0"
+        },
+        {
+          "dev": "87",
+          "part": "1",
+          "slot": "1",
+          "idx": "1127",
+          "motion": "cr_torso_0_aim_0"
+        },
+        {
+          "dev": "87",
+          "part": "0",
+          "slot": "1",
+          "idx": "2042",
+          "motion": "cr_idle_0"
+        },
+        {
+          "dev": "115",
+          "part": "0",
+          "slot": "1",
+          "idx": "1113",
+          "motion": "idle_to_wounded_3"
+        },
+        {
+          "dev": "115",
+          "part": "1",
+          "slot": "1",
+          "idx": "1113",
+          "motion": "idle_to_wounded_3"
+        }
+      ]
+    },
+    "trk-a-vk": {
+      "plays": 121,
+      "rigid": "3f1da4894cb565375f89db9f2e7449e290a3d5c0689feddfcef5808147ec308e",
+      "events": 690,
+      "events_without_stack_or_thread": "a809166fd5724381ee4c50731f76112e9d605f0259d96b4356078d90635b0157",
+      "choices": [
+        {
+          "dev": "29",
+          "part": "2",
+          "slot": "1",
+          "idx": "231",
+          "motion": "head_idle_0"
+        },
+        {
+          "dev": "29",
+          "part": "1",
+          "slot": "1",
+          "idx": "1413",
+          "motion": "norm_torso_0_aim_0"
+        },
+        {
+          "dev": "29",
+          "part": "0",
+          "slot": "1",
+          "idx": "1993",
+          "motion": "norm_idle_0"
+        },
+        {
+          "dev": "87",
+          "part": "1",
+          "slot": "1",
+          "idx": "1127",
+          "motion": "cr_torso_0_aim_0"
+        },
+        {
+          "dev": "87",
+          "part": "0",
+          "slot": "1",
+          "idx": "2077",
+          "motion": "cr_idle_1"
+        },
+        {
+          "dev": "115",
+          "part": "0",
+          "slot": "1",
+          "idx": "1113",
+          "motion": "idle_to_wounded_3"
+        },
+        {
+          "dev": "115",
+          "part": "1",
+          "slot": "1",
+          "idx": "1113",
+          "motion": "idle_to_wounded_3"
+        }
+      ]
+    }
+  },
+  "first_difference_event_index": 217,
+  "choice_differences": [
+    4
+  ],
+  "unequal_plays": 23
+}

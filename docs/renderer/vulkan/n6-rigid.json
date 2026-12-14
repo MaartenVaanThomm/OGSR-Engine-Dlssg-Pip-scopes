@@ -1,0 +1,229 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "engine": "2ad36501f",
+  "module": "e8ea56c34",
+  "checker": "763410961",
+  "runs": {
+    "idle-a-ref": {
+      "route": "18de6d1fdac89890a81744bc5af02e87f8ca58c6314b95166f1347501843954e",
+      "capture_count": 90,
+      "captures": "47006acd278e6d77389ef628e471971d41f27503383cd9dd1ce565cfe312ba74",
+      "streams": {
+        "CORDONLIVE": "b916efe48c38cedb3995074d4561e8d28507638812283b028a444feb9e384af8",
+        "LEVELTREE": "baeb9ab7d3bcab455fe2b3d7428c899b94f0f9440e07cb308de0b82b45133193",
+        "LEVELSKY": "f6b94d759f2352c1d5b05c05457c03700fb086832b78a712f33ed7c4b856ae7a",
+        "CORDONVP": "2cb27ca9fcadca93c47dfe775ce8596ed7dae5a850adc41b07717dfd68d42730",
+        "LEVELRIGID": "996d2ace467bc19cf56f1859c50e600620988248874cfab5fdbd7f0a0276371f",
+        "LEVELRIGIDKEY": "20102a7783943ad14f922627fe16a1ad18178c1cc515fd40101f5db148b11c15",
+        "LEVELRIGIDISSUE": "8284dc9a9fab7a953a2355594f7e2f3f0fc583959bd626c8535f5baf5569def8"
+      },
+      "selected": 87633,
+      "with_history": 87167,
+      "actual_calls": 70259
+    },
+    "idle-a-vk": {
+      "route": "18de6d1fdac89890a81744bc5af02e87f8ca58c6314b95166f1347501843954e",
+      "capture_count": 90,
+      "captures": "47006acd278e6d77389ef628e471971d41f27503383cd9dd1ce565cfe312ba74",
+      "streams": {
+        "CORDONLIVE": "b916efe48c38cedb3995074d4561e8d28507638812283b028a444feb9e384af8",
+        "LEVELTREE": "baeb9ab7d3bcab455fe2b3d7428c899b94f0f9440e07cb308de0b82b45133193",
+        "LEVELSKY": "f6b94d759f2352c1d5b05c05457c03700fb086832b78a712f33ed7c4b856ae7a",
+        "CORDONVP": "2cb27ca9fcadca93c47dfe775ce8596ed7dae5a850adc41b07717dfd68d42730",
+        "LEVELRIGID": "996d2ace467bc19cf56f1859c50e600620988248874cfab5fdbd7f0a0276371f",
+        "LEVELRIGIDKEY": "20102a7783943ad14f922627fe16a1ad18178c1cc515fd40101f5db148b11c15"
+      },
+      "selected": 87633,
+      "with_history": 87167
+    },
+    "idle-b-ref": {
+      "route": "18de6d1fdac89890a81744bc5af02e87f8ca58c6314b95166f1347501843954e",
+      "capture_count": 90,
+      "captures": "47006acd278e6d77389ef628e471971d41f27503383cd9dd1ce565cfe312ba74",
+      "streams": {
+        "CORDONLIVE": "b916efe48c38cedb3995074d4561e8d28507638812283b028a444feb9e384af8",
+        "LEVELTREE": "baeb9ab7d3bcab455fe2b3d7428c899b94f0f9440e07cb308de0b82b45133193",
+        "LEVELSKY": "f6b94d759f2352c1d5b05c05457c03700fb086832b78a712f33ed7c4b856ae7a",
+        "CORDONVP": "2cb27ca9fcadca93c47dfe775ce8596ed7dae5a850adc41b07717dfd68d42730",
+        "LEVELRIGID": "996d2ace467bc19cf56f1859c50e600620988248874cfab5fdbd7f0a0276371f",
+        "LEVELRIGIDKEY": "20102a7783943ad14f922627fe16a1ad18178c1cc515fd40101f5db148b11c15",
+        "LEVELRIGIDISSUE": "8284dc9a9fab7a953a2355594f7e2f3f0fc583959bd626c8535f5baf5569def8"
+      },
+      "selected": 87633,
+      "with_history": 87167,
+      "actual_calls": 70259
+    },
+    "idle-b-vk": {
+      "route": "18de6d1fdac89890a81744bc5af02e87f8ca58c6314b95166f1347501843954e",
+      "capture_count": 90,
+      "captures": "47006acd278e6d77389ef628e471971d41f27503383cd9dd1ce565cfe312ba74",
+      "streams": {
+        "CORDONLIVE": "b916efe48c38cedb3995074d4561e8d28507638812283b028a444feb9e384af8",
+        "LEVELTREE": "baeb9ab7d3bcab455fe2b3d7428c899b94f0f9440e07cb308de0b82b45133193",
+        "LEVELSKY": "f6b94d759f2352c1d5b05c05457c03700fb086832b78a712f33ed7c4b856ae7a",
+        "CORDONVP": "2cb27ca9fcadca93c47dfe775ce8596ed7dae5a850adc41b07717dfd68d42730",
+        "LEVELRIGID": "996d2ace467bc19cf56f1859c50e600620988248874cfab5fdbd7f0a0276371f",
+        "LEVELRIGIDKEY": "20102a7783943ad14f922627fe16a1ad18178c1cc515fd40101f5db148b11c15"
+      },
+      "selected": 87633,
+      "with_history": 87167
+    }
+  },
+  "sha256": {
+    "rigid-idle.exe": "e1b68ab38e0c7288e88ffbc65d4afd185f9f419d24a897299677a18682197d96",
+    "draw-rigid-b.dll": "54e66e9819f25226563d3c98107baaa82d1383c657aeac74d2c882010c913a04",
+    "run-n6.ps1": "b704c97ebd17331c2094e84a2a57f6d1b1c1d415abfa9218ab3024c6c86efdfd",
+    "run-smoke.ps1": "69f9bbba6f297bceb45f9c18d55430918db92533b9afb25ec40660e5176f5736",
+    "rigid-idle-cpu.log": "87049a3c27d23eca913d3ef9850ce95f7d96c35f8f288b00528e5385fa1cecb4",
+    "idle-python.log": "2214b58ceb7a75589fa880dcca4fdb521a78aa9db62be87377b1762888d1009a",
+    "idle-a-check.json": "6600acf6fc83aa9937e2c3e1478d0f6b835e1c970a8d333ac937246e42442a65",
+    "idle-b-check.json": "ee3182b7dc45771a2fef689112f1024f7c8551ad93b86db4e1c9ce43a770f19a",
+    "idle-a-tex.json": "ec1bb6975574eb230d540dee667661efc8c4347e47b09ba6cd9b09c5efae3b9d",
+    "idle-b-tex.json": "ec1bb6975574eb230d540dee667661efc8c4347e47b09ba6cd9b09c5efae3b9d",
+    "idle-a-ref/game.log": "a4e7f18e996d78cd1b5cf2185bdfa7d671c7e4a70cf02c2153e8bcc44c52ff44",
+    "idle-a-ref/run.json": "64e9875b2b9cc800ccb937b1ad97b37944fba4cbaa23e43a0628585dab9456fd",
+    "idle-a-vk/game.log": "a0ecce6bdd63bd8709fa6b6a2e65a8f8784ae22ac1e7316d12eacddeef06d80b",
+    "idle-a-vk/run.json": "72e03eed63fbc546ae4c3a598d07e231eee6d6d66ce24029cc7c7cbe52eb0d52",
+    "idle-b-ref/game.log": "71350416336e79073b73526dc162571062dda9c286fdebdd1e5225ab2d8ccd44",
+    "idle-b-ref/run.json": "129769ed497e78ecba1a54916e3cd641cee1a0d585eaba0dba263c6c78cc1a90",
+    "idle-b-vk/game.log": "0266762a0b260760408dc479884edd84a04b123fb4f6fad77b54318c35840709",
+    "idle-b-vk/run.json": "6d1475c5b5738790d4310d0aa4e824be2daef7fba5e20cc2268b70548e83eef8",
+    "vk-frustum-wall/game.log": "a720f7231b134e68bc3072cd77bc35cb9122a0364c2e845ea86da1fbef80c0d2",
+    "vk-frustum-wall/run.json": "2a29fc8ab80d4a2554c074c6e41bc34ac287d6e6ed57d58ae4d250c286ce50a5",
+    "vk-frustum-wall.json": "cbba742cd61549fb9f4c4be4e48097d383cce8c927e6d6d6d776583b78f7b769",
+    "r4-frustum/game.log": "0353c4cd7cae65c08f242158b02294915426a9383a277b006661b3ec0aad7b39",
+    "r4-frustum/run.json": "b36f4679fc17d41b1a3516d699716e0ace5887dcaaa19bea7f541281f459bbcf",
+    "r4-frustum.json": "8ac9a446a216ce57443a68ea758d4efb3ec854f7b38840c833627aa1eb223475",
+    "vk-idle-wall/game.log": "2bd7be8a0c7b00c09c1e24ad149489dd4fbec793c21cf16e217eaa524cd63e36",
+    "vk-idle-wall/run.json": "e66404f36d02e09d6bc4415f7b4b300f10a1c4b3e2e2747775aba0c85f216abb",
+    "vk-idle-wall.json": "737abe1a2150a42744fedff2e8af4a4cbdd74a597d193a298eb8a2f3772ea783",
+    "r4-idle/game.log": "ca65b028929169dd690c1173cd51b675b132fd4ef54414ea93c665f62b72f9e7",
+    "r4-idle/run.json": "b0a696e8fe2b1d8484fd2b3fa80030674b7bca15eaf66b617b3258a890f397ed",
+    "r4-idle.json": "4cd97d24d39056ce803d868705a01baa2329900922d305d1b1d0c3cac7c211ba"
+  },
+  "idle-a": {
+    "play_frames": 2551,
+    "capture_files": 90,
+    "rigid_counts": {
+      "r4": {
+        "frames": 2551,
+        "total": 209866,
+        "selected": 87633,
+        "multi": 122233,
+        "other": 0,
+        "history": 87167,
+        "levelrigidkey_rows": 2551,
+        "key_selected": 87633,
+        "levelrigidissue_rows": 2551,
+        "issued": 70259,
+        "issue_frames_below_selected": 2551,
+        "issue_zero_frames": 0
+      },
+      "vk": {
+        "frames": 2551,
+        "total": 209866,
+        "selected": 87633,
+        "multi": 122233,
+        "other": 0,
+        "history": 87167,
+        "levelrigidkey_rows": 2551,
+        "key_selected": 87633,
+        "levelrigidissue_rows": 0,
+        "issued": 0,
+        "issue_frames_below_selected": 0,
+        "issue_zero_frames": 0
+      }
+    },
+    "samples": {
+      "rigid_pixels": 9559,
+      "moving_draws": 74,
+      "visible_moving_draws": 5,
+      "adjacent_history_proofs": 10
+    },
+    "presentation": {
+      "route_sha256": "18de6d1fdac89890a81744bc5af02e87f8ca58c6314b95166f1347501843954e",
+      "log_sha256": "a0ecce6bdd63bd8709fa6b6a2e65a8f8784ae22ac1e7316d12eacddeef06d80b",
+      "records_sha256": "3bf7defece74aec1bcf87441d12a4ef7d310b301504240b8cbce23d1eaeeae3e",
+      "presents": 2947,
+      "world_presents": 2919,
+      "generations": 1,
+      "stale_rejected": false,
+      "validation_errors": 0,
+      "validation_warnings": 0
+    },
+    "sky": {
+      "checked": 616,
+      "rim_excluded": 0,
+      "max_rgb_delta": 1,
+      "sky_pixels": 588683
+    }
+  },
+  "idle-b": {
+    "play_frames": 2551,
+    "capture_files": 90,
+    "rigid_counts": {
+      "r4": {
+        "frames": 2551,
+        "total": 209866,
+        "selected": 87633,
+        "multi": 122233,
+        "other": 0,
+        "history": 87167,
+        "levelrigidkey_rows": 2551,
+        "key_selected": 87633,
+        "levelrigidissue_rows": 2551,
+        "issued": 70259,
+        "issue_frames_below_selected": 2551,
+        "issue_zero_frames": 0
+      },
+      "vk": {
+        "frames": 2551,
+        "total": 209866,
+        "selected": 87633,
+        "multi": 122233,
+        "other": 0,
+        "history": 87167,
+        "levelrigidkey_rows": 2551,
+        "key_selected": 87633,
+        "levelrigidissue_rows": 0,
+        "issued": 0,
+        "issue_frames_below_selected": 0,
+        "issue_zero_frames": 0
+      }
+    },
+    "samples": {
+      "rigid_pixels": 9559,
+      "moving_draws": 74,
+      "visible_moving_draws": 5,
+      "adjacent_history_proofs": 10
+    },
+    "presentation": {
+      "route_sha256": "18de6d1fdac89890a81744bc5af02e87f8ca58c6314b95166f1347501843954e",
+      "log_sha256": "0266762a0b260760408dc479884edd84a04b123fb4f6fad77b54318c35840709",
+      "records_sha256": "3bf7defece74aec1bcf87441d12a4ef7d310b301504240b8cbce23d1eaeeae3e",
+      "presents": 2947,
+      "world_presents": 2919,
+      "generations": 1,
+      "stale_rejected": false,
+      "validation_errors": 0,
+      "validation_warnings": 0
+    },
+    "sky": {
+      "checked": 616,
+      "rim_excluded": 0,
+      "max_rgb_delta": 1,
+      "sky_pixels": 588683
+    }
+  },
+  "earlier_regression": {
+    "engine": "36c51c06a",
+    "n5_static_captures": "6ed3966e17cfead0b1717ada4568b5e3a0636957cd13c2940b5bfb8d38eac7e5",
+    "r4_samples": 256
+  },
+  "regression": {
+    "engine": "2ad36501f",
+    "n5_static_captures": "6ed3966e17cfead0b1717ada4568b5e3a0636957cd13c2940b5bfb8d38eac7e5",
+    "r4_samples": 256
+  }
+}
