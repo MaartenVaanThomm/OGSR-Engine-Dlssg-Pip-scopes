@@ -15,10 +15,13 @@
 // prepare) moves the scratch into View::modelSurface, and only when all three
 // scratch streams size-match the view's rigid/skin/hands streams exactly;
 // sampled deferred views then log one LEVELMODEL row per draw in rigid, skin,
-// hands order, right after their LEVELBRDF row. Without the deferred arm
+// hands order, right after their LEVELBRDF row, followed by one
+// LEVELMODELCUT row per Mode::Aref binding with the live
+// ps_r_alphatest_threshold word. Without the deferred arm
 // (level_lighting_bridge::active() && state().deferred) nothing in this file
 // runs: the harvest call sites return before touching it.
-// Producer bridge by Muse Spark (Meta, T3 Code).
+// Producer bridge by Muse Spark (Meta, T3 Code); alpha-cut rows by
+// GLM 5.3 Flash (Z.ai, T3 Code).
 
 #include <cstdint>
 #include <cstdio>
@@ -287,6 +290,45 @@ inline void logModel(uint32_t dev, bool pip, const Stream& stream) {
     for (int k = 0; k < 3; ++k) {
         for (uint32_t i = 0; i < static_cast<uint32_t>(lists[k]->size()); ++i)
             Msg("%s", formatModelLine(dev, pip, kinds[k], i, (*lists[k])[i]).c_str());
+    }
+}
+
+// LEVELMODELCUT <dev> <pip|main> <rigid|skin> <ordinal> <threshold8>: the
+// deferred alpha-test threshold of one Mode::Aref binding, the live
+// ps_r_alphatest_threshold word the binding was harvested with (never
+// texture-derived and never a hardcoded profile value). One row per Aref
+// binding of one sampled deferred view: dense rows in the original rigid
+// then skin order, each ordinal that binding's own stream ordinal - the
+// same number its LEVELMODEL row carries - so every cut row corresponds
+// exactly to one mode-2 LEVELMODEL row and no row exists for any other
+// mode. threshold8 is the float's IEEE bit pattern as lowercase hex8.
+// Aref cannot appear on hands, so the cut grammar has no hands kind.
+inline std::string formatCutLine(uint32_t dev, bool pip, const char* kind, uint32_t ordinal,
+    float alphaRef) {
+    std::string line = "LEVELMODELCUT ";
+    line += std::to_string(dev);
+    line.push_back(' ');
+    line += pip ? "pip" : "main";
+    line.push_back(' ');
+    line += kind;
+    line.push_back(' ');
+    line += std::to_string(ordinal);
+    appendHex8(line, alphaRef);
+    return line;
+}
+
+// Ordered LEVELMODELCUT rows of one sampled deferred view, right after that
+// view's LEVELMODEL rows. No row in any other mode.
+inline void logCut(uint32_t dev, bool pip, const Stream& stream) {
+    const char* kinds[2] = {"rigid", "skin"};
+    const std::vector<level_model_surface::Binding>* lists[2] = {&stream.rigid, &stream.skin};
+    for (int k = 0; k < 2; ++k) {
+        for (uint32_t i = 0; i < static_cast<uint32_t>(lists[k]->size()); ++i) {
+            const level_model_surface::Binding& binding = (*lists[k])[i];
+            if (binding.mode != level_model_surface::Mode::Aref)
+                continue;
+            Msg("%s", formatCutLine(dev, pip, kinds[k], i, binding.alphaRef).c_str());
+        }
     }
 }
 

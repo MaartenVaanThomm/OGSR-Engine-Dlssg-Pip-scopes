@@ -125,6 +125,13 @@
 // sampled-only LEVELMODEL rows after LEVELBRDF plus one LEVELMODELGEOM row
 // per new geometry. Without the arm nothing in this file changes.
 // model rows by Muse Spark (Meta, T3 Code)
+// N7 M1 animated alpha (D): the same sampled deferred views also log one
+// LEVELMODELCUT row per Mode::Aref binding right after their LEVELMODEL
+// rows - dense in the original rigid then skin order, the ordinal is the
+// binding's own stream ordinal and the threshold is the live
+// ps_r_alphatest_threshold word harvested with the binding. LEVELMODEL
+// rows and every existing marker stay byte-identical.
+// alpha-cut rows by GLM 5.3 Flash (Z.ai, T3 Code)
 
 #include <cstdint>
 #include <cstdio>
@@ -1663,6 +1670,12 @@ inline void commit(
         // rigid, skin, hands order right after the LEVELBRDF row, sampled
         // deferred views only.
         level_model_bridge::logModel(view.frame, view.pip, view.modelSurface);
+        // N7 M1 animated alpha (D): one LEVELMODELCUT row per Mode::Aref
+        // binding right after those LEVELMODEL rows, dense in the original
+        // rigid then skin order with the binding's own stream ordinal and
+        // the live ps_r_alphatest_threshold word. Existing LEVELMODEL rows
+        // stay byte-identical; every other mode stays row-free.
+        level_model_bridge::logCut(view.frame, view.pip, view.modelSurface);
     }
 }
 

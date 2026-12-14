@@ -13,7 +13,8 @@
 // list, the CPU vertex replicas and the hemi cube are read, nothing is
 // loaded, bound, uploaded or waited on, and no D3D11 call is made. Single
 // render thread.
-// Model harvest by Muse Spark (Meta, T3 Code).
+// Model harvest by Muse Spark (Meta, T3 Code); alphaRef harvest by
+// GLM 5.3 Flash (Z.ai, T3 Code).
 
 #include "../xrRender/ResourceManager.h"
 #include "../xrRender/SkeletonX.h"
@@ -157,6 +158,11 @@ inline const char* buildBinding(SPass* pass, CSkeletonX* skeleton, CROS_impl* ro
     if (mode == level_model_surface::Mode::Classic ||
         mode == level_model_surface::Mode::DetailClassic)
         binding.parallax = ps_r2_df_parallax_h;
+    // Aref cutout threshold: the live console global exactly as
+    // binder_taa_jitter publishes it in m_taa_jitter.w; never derived from
+    // a texture and never a hardcoded profile value.
+    if (mode == level_model_surface::Mode::Aref)
+        binding.alphaRef = ps_r_alphatest_threshold;
     if (ros == nullptr)
         return logFail(psName, "model_ros_missing");
     const float* hemi = ros->get_hemi_cube();

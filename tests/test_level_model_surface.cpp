@@ -15,7 +15,8 @@
 // (hands, material, hemisphere, scale, parallax, image slots, replica rows,
 // rehash) and the trailing View::modelSurface default. No D3D/device/game
 // state, no allocation beyond small fixtures.
-// Tests by Muse Spark (Meta, T3 Code).
+// Tests by Muse Spark (Meta, T3 Code); alphaRef cases by
+// GLM 5.3 Flash (Z.ai, T3 Code).
 
 namespace {
 
@@ -253,6 +254,48 @@ TEST(ModelSurface, ValidateParallax) {
         Binding b = MakeBinding(mode);
         b.parallax = 0.25f;
         CHECK(!validateBinding(b, WantsHands(mode), 4, true));
+    }
+}
+
+TEST(ModelSurface, ValidateAlphaRefBoundaries) {
+    // Default is exactly zero and valid on every mode.
+    for (Mode mode : {Mode::Flat, Mode::Aref, Mode::Bump, Mode::Classic, Mode::DetailClassic,
+                      Mode::BumpPN, Mode::DetailPN, Mode::Hud, Mode::HudPN}) {
+        Binding b = MakeBinding(mode);
+        CHECK(b.alphaRef == 0.f);
+        CHECK(validateBinding(b, WantsHands(mode), 4, true));
+    }
+    // Aref accepts the exact 0 and 1 boundaries.
+    Binding zero = MakeBinding(Mode::Aref);
+    zero.alphaRef = 0.f;
+    CHECK(validateBinding(zero, false, 4, true));
+    Binding one = MakeBinding(Mode::Aref);
+    one.alphaRef = 1.f;
+    CHECK(validateBinding(one, false, 4, true));
+    CHECK(validateBinding(one, false, 4, false));
+}
+
+TEST(ModelSurface, ValidateAlphaRefRange) {
+    // Aref rejects nonfinite and out-of-range words.
+    for (float bad : {kNaN, kInf, -kInf, -0.1f, 1.0001f, 2.f}) {
+        Binding b = MakeBinding(Mode::Aref);
+        b.alphaRef = bad;
+        CHECK(!validateBinding(b, false, 4, true));
+        CHECK(!validateBinding(b, false, 4, false));
+    }
+}
+
+TEST(ModelSurface, ValidateAlphaRefDisabledGate) {
+    // The alpha test is disabled on every non-Aref mode: any nonzero word,
+    // nonfinite included, fails closed.
+    for (Mode mode : {Mode::Flat, Mode::Bump, Mode::Classic, Mode::DetailClassic,
+                      Mode::BumpPN, Mode::DetailPN, Mode::Hud, Mode::HudPN}) {
+        for (float bad : {0.5f, 1.f, kNaN, -1.f}) {
+            Binding b = MakeBinding(mode);
+            b.alphaRef = bad;
+            CHECK(!validateBinding(b, WantsHands(mode), 4, true));
+            CHECK(!validateBinding(b, WantsHands(mode), 4, false));
+        }
     }
 }
 
