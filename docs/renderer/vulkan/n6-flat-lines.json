@@ -1,0 +1,90 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "source": "94823d90f41df96af5722b9c1209f552f5fe12b3",
+  "implementation": "Gemini 4 Hydrogen (Medium)",
+  "scope": "Offscreen overlay on the RTX 3090 with VK_EXT_line_rasterization enabled for the line pipeline",
+  "runs": {
+    "device": {
+      "exit": 0,
+      "frames": 66,
+      "validation_errors": 0,
+      "validation_warnings": 0,
+      "loader_naming_notices": 3,
+      "result": "PASS: all flat UI composition checks succeeded (66 frames, guard probes exercised)"
+    },
+    "wrong-alpha": {
+      "exit": 1,
+      "frames": 14,
+      "validation_errors": 0,
+      "validation_warnings": 0,
+      "loader_naming_notices": 3,
+      "result": "FAIL: BGRA overlap A-only pixel mismatch at (12,4): got (200,59,75,255), expected (174,84,94,255) tol=1"
+    },
+    "reorder": {
+      "exit": 1,
+      "frames": 14,
+      "validation_errors": 0,
+      "validation_warnings": 0,
+      "loader_naming_notices": 3,
+      "result": "FAIL: BGRA overlap A->B pixel mismatch at (26,6): got (137,73,132,255), expected (66,96,196,255) tol=2"
+    }
+  },
+  "sha256": {
+    "lines-a/test_flat_composition.exe": "c82c10b651c7fbaffc0c5f948116666c9f8df47580cb82d0ef95297a2a5873ad",
+    "draw-flat-c.dll": "ab505f8e1259712d5e721766f2d13803e7097806ce6b7ea2e1fd7057dd0583c7",
+    "vk-flat-c/nativevk/yard/game_flat_spv.h": "ba2ab4345b28bbc4184899ce14d08b622a627f96f0074e40dcf523ceac67770f",
+    "lines-a-device.log": "fb5692df638ea60700dc827b7f84624cd450adae25860881601148b28bd9bebe",
+    "lines-a-wrong-alpha.log": "2ddd06edfca39bb0cc9aa0575a652fb15d34ce0fe21479abe555b006145636d4",
+    "lines-a-reorder.log": "73f899946c9600ae3204412cc31ee24913adc1ecbb119a5e05428e10df635a62",
+    "flat-b.exe": "71d6adcdbd686fbd6708dbb43040f7a7a962ef08b91887664bcc620903128d47",
+    "menu-c-vk/game.log": "5d4bae58ac866ff1384cb405735f434ebae13d0c9cf34c54afce5ed605a39be5",
+    "menu-c-vk/run.json": "4b90c0fd4ea90098560a99844264f6889b83e42db45eb975db2c4835be099aa8",
+    "menu-c-vk-flat_cordon-check.json": "4d2493e1e72b07f14153260df8d3604b1c79716f4e1265c612963da91ee88c29",
+    "flat-b-cpu.log": "29b00dc32039c6dc41359dd017b173472be9bb51dd93a1979e648e7d3dcd83ef"
+  },
+  "menu_retest": {
+    "engine": "c57294927",
+    "module": "94823d90f",
+    "r4": "menu-a-ref",
+    "vk": "menu-c-vk",
+    "accepted": false,
+    "checks": {
+      "failed": 1,
+      "passed": 20,
+      "total": 21
+    },
+    "failed": "log.marker_agreement",
+    "different_digest_device_frames": [
+      29,
+      86
+    ],
+    "matching_samples": [
+      300,
+      398,
+      399,
+      400,
+      405
+    ],
+    "runs": {
+      "r4": {
+        "log_sha256": "e74dd48f8cfb6cd834c0e807d254cb84f5f5ae316b3d446db01cd810c0f37047",
+        "ref_count": 5,
+        "run_json_sha256": "683ecfec37cb0f549776c5f153dc7b5d7107cf0e1156cb5b313435b9fdebec38",
+        "ui_count": 377
+      },
+      "vk": {
+        "begun": 405,
+        "flat_presented_count": 377,
+        "general_notices": 3,
+        "log_sha256": "5d4bae58ac866ff1384cb405735f434ebae13d0c9cf34c54afce5ed605a39be5",
+        "presented": 405,
+        "run_json_sha256": "4b90c0fd4ea90098560a99844264f6889b83e42db45eb975db2c4835be099aa8",
+        "ui_count": 377,
+        "ui_loading_presented": 28,
+        "world_presented_count": 371,
+        "world_recorded_count": 371
+      }
+    }
+  }
+}
