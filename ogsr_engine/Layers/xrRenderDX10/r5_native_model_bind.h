@@ -11,20 +11,28 @@
 //
 // Worker K owns this file. It provides the deferred-model pieces both
 // passes share, so the two passes stay behavior-identical: the 16-DWORD
-// b2 root-constant fill from level_model_surface::Binding, the
+// b2 root-constant fill from level_model_surface::Binding, the 20-DWORD
+// b3 PN fill (pnProjection + tessFactor(tessLod), zero pad), the
 // concatenated model-variant compile (level_gbuffer::source + "\n" +
 // level_model_shader::source + "\n" + the rigid/skin deferredSource,
 // entries VSDeferred/PSDeferred, strictness + O3) with CPU reflection
 // validation (VS b0, skin b1, b2; PS b0, b2, modelTex0..5, modelSampler),
-// the per-instance model root signature (b0 CBV, skin b1 CBV vertex-only,
-// 16 b2 inline DWORDs, six single-descriptor pixel SRV tables t0..t5,
-// one pixel sampler table s0), the matching deferred MRT pipeline
-// description and input layout (legacy slot 0 plus the deferred-only
-// slot-1 TEXCOORD0/TANGENT0/BINORMAL0 elements, stride 32), and the
+// the PN hull/domain compile (same concatenation + Worker C
+// level_model_pn::source, entries HSModel/DSModel, strictness + O3)
+// with CPU reflection validation (each stage exactly b3 LevelModelPN,
+// 80 bytes, projection at 0, factor at 64), the per-instance model
+// root signature (b0 CBV, skin b1 CBV vertex-only, 16 b2 inline DWORDs,
+// six single-descriptor pixel SRV tables t0..t5, one pixel sampler
+// table s0, 20 b3 PN inline DWORDs last), the matching deferred MRT
+// pipeline description (triangle plus its PATCH twin) and input layout
+// (legacy slot 0 plus the deferred-only slot-1
+// TEXCOORD0/TANGENT0/BINORMAL0 elements, stride 32), and the
 // per-stream/per-draw bind (one SetDescriptorHeaps from the resident
 // ModelCache heap plus the existing sampler heap, per-draw lookups with
 // the image0 fallback for unused stages, full row-count verification of
-// the second buffer, slot-1 IASetVertexBuffers alongside slot 0).
+// the second buffer, per-draw PSO/topology selection on
+// level_model_surface::isPN with changes only, slot-1
+// IASetVertexBuffers alongside slot 0).
 //
 // Unused model texture slots bind the stage-0 image handle. No geometry
 // uploads happen here: every lookup must already be resident (registered
@@ -39,6 +47,7 @@
 #endif
 
 #include <windows.h>
+#include <d3d11shader.h>
 #include <d3d12.h>
 #include <d3dcompiler.h>
 #include <wrl/client.h>
@@ -53,6 +62,7 @@
 
 #include "../../Include/level_gbuffer_shader.h"
 #include "../../Include/level_model_assets.h"
+#include "../../Include/level_model_pn_shader.h"
 #include "../../Include/level_model_shader.h"
 #include "../../Include/level_model_surface.h"
 #include "../../Include/level_skin.h"
@@ -76,6 +86,20 @@ inline constexpr char kModelPsEntry[] = "PSDeferred";
 inline constexpr char kModelConstantsName[] = "LevelModelConstants";
 inline constexpr char kModelSamplerName[] = "modelSampler";
 
+// N7 M1 PN patch pieces (Workers C/D): the b3 LevelModelPN cbuffer byte
+// for byte (row-major pnProjection, pnFactor, zero pad) is 20 inline
+// root DWORDs / 80 bytes, visible to all stages as the last deferred-model
+// root parameter. HSModel/DSModel are the Worker C entry points.
+inline constexpr UINT kModelPnDwords = 20;
+inline constexpr UINT kModelPnBytes = 80;
+inline constexpr char kModelHsEntry[] = "HSModel";
+inline constexpr char kModelDsEntry[] = "DSModel";
+inline constexpr char kModelPnConstantsName[] = "LevelModelPN";
+inline constexpr char kModelPnProjectionName[] = "pnProjection";
+inline constexpr char kModelPnFactorName[] = "pnFactor";
+inline constexpr UINT kModelPnProjectionOffset = 0;
+inline constexpr UINT kModelPnFactorOffset = 64;
+
 inline const char* modelTextureName(UINT index) noexcept
 {
     static constexpr const char* kNames[kModelTextureCount] = {
@@ -85,10 +109,10 @@ inline const char* modelTextureName(UINT index) noexcept
     return index < kModelTextureCount ? kNames[index] : "";
 }
 
-// Root parameter assignment. Rigid has no b1 (9 parameters: b0, b2,
-// six SRV tables, sampler); skin carries the palette CBV at 1 (10
-// parameters). Everything else shares indices only through this struct,
-// never by magic number.
+// Root parameter assignment. Rigid has no b1 (10 parameters: b0, b2,
+// six SRV tables, sampler, b3 PN); skin carries the palette CBV at 1
+// (11 parameters). Everything else shares indices only through this
+// struct, never by magic number. b3 is always last.
 struct ModelRootLayout
 {
     UINT b0 = 0;
@@ -97,10 +121,19 @@ struct ModelRootLayout
     UINT b2 = 0;
     UINT srvFirst = 0; // t0; t1..t5 follow densely
     UINT sampler = 0;  // s0
+    UINT b3 = 0;       // LevelModelPN, 20 DWORDs
 };
 
-inline constexpr ModelRootLayout kRigidModelRoot{ 0, 0, false, 1, 2, 8 };
-inline constexpr ModelRootLayout kSkinModelRoot{ 0, 1, true, 2, 3, 9 };
+// Headroom for the current 10/11 parameters plus the bound check below.
+inline constexpr UINT kModelRootMaxParams = 12;
+
+inline constexpr ModelRootLayout kRigidModelRoot{ 0, 0, false, 1, 2, 8, 9 };
+inline constexpr ModelRootLayout kSkinModelRoot{ 0, 1, true, 2, 3, 9, 10 };
+
+static_assert(kRigidModelRoot.b3 < kModelRootMaxParams,
+    "rigid b3 must fit the root parameter array");
+static_assert(kSkinModelRoot.b3 < kModelRootMaxParams,
+    "skin b3 must fit the root parameter array");
 
 // C++ mirror of the b2 LevelModelConstants block, filled from the draw
 // Binding in declaration order (no C++ mirror comes from Worker C).
@@ -293,11 +326,153 @@ inline HRESULT compileModelVariant(const char* tailSource, const char* tailName,
     return S_OK;
 }
 
+// C++ mirror of the b3 LevelModelPN block, filled from the draw
+// Binding: tessProjection in declaration order, tessFactor(tessLod),
+// zero pad. Fully assigned on every model draw — no uninitialized bytes
+// reach SetGraphicsRoot32BitConstants, on PN or triangle draws alike.
+struct ModelPnConstants
+{
+    float projection[16]{};
+    float factor = 0.0f;
+    float pad[3]{};
+};
+
+static_assert(sizeof(ModelPnConstants) == kModelPnBytes,
+    "ModelPnConstants must be 80 bytes (20 root DWORDs)");
+static_assert(offsetof(ModelPnConstants, projection) == kModelPnProjectionOffset,
+    "pnProjection must start at 0");
+static_assert(offsetof(ModelPnConstants, factor) == kModelPnFactorOffset,
+    "pnFactor must start at 64");
+
+inline void fillModelPnConstants(ModelPnConstants& out,
+    const level_model_surface::Binding& binding) noexcept
+{
+    static_assert(sizeof(out.projection) == sizeof(binding.tessProjection),
+        "Binding::tessProjection must be 16 floats");
+    std::memcpy(out.projection, binding.tessProjection, sizeof out.projection);
+    out.factor = level_model_surface::tessFactor(binding.tessLod);
+    out.pad[0] = 0.0f;
+    out.pad[1] = 0.0f;
+    out.pad[2] = 0.0f;
+}
+
+// Validates one compiled PN stage on the CPU: exactly the b3
+// LevelModelPN cbuffer (80 bytes), with pnProjection at byte 0 and
+// pnFactor at byte 64. Anything else fails closed. No GPU or device work.
+inline HRESULT validatePnStage(const void* code, SIZE_T size, UINT expectedStage)
+{
+    if (code == nullptr || size == 0)
+        return E_INVALIDARG;
+    ShaderInfo info{};
+    HRESULT hr = reflectShader(code, size, expectedStage, info);
+    if (FAILED(hr))
+        return hr;
+    const std::vector<ShaderBinding> want = {
+        { kModelPnConstantsName, D3D_SIT_CBUFFER, 3, 1, 0, kModelPnBytes },
+    };
+    hr = validateBindings(info, want);
+    if (FAILED(hr))
+        return hr;
+    Microsoft::WRL::ComPtr<ID3D11ShaderReflection> reflection;
+    hr = D3DReflect(code, size, IID_PPV_ARGS(&reflection));
+    if (FAILED(hr) || !reflection)
+        return FAILED(hr) ? hr : E_FAIL;
+    ID3D11ShaderReflectionConstantBuffer* buffer =
+        reflection->GetConstantBufferByName(kModelPnConstantsName);
+    if (buffer == nullptr)
+        return E_FAIL;
+    ID3D11ShaderReflectionVariable* projectionVar =
+        buffer->GetVariableByName(kModelPnProjectionName);
+    ID3D11ShaderReflectionVariable* factorVar =
+        buffer->GetVariableByName(kModelPnFactorName);
+    if (projectionVar == nullptr || factorVar == nullptr)
+        return E_FAIL;
+    D3D11_SHADER_VARIABLE_DESC projectionDesc{};
+    D3D11_SHADER_VARIABLE_DESC factorDesc{};
+    hr = projectionVar->GetDesc(&projectionDesc);
+    if (FAILED(hr))
+        return hr;
+    hr = factorVar->GetDesc(&factorDesc);
+    if (FAILED(hr))
+        return hr;
+    if (projectionDesc.StartOffset != kModelPnProjectionOffset ||
+        factorDesc.StartOffset != kModelPnFactorOffset)
+        return E_INVALIDARG;
+    return S_OK;
+}
+
+// Compiles one deferred-model PN hull/domain pair and validates its exact
+// resource contract on the CPU: the full Worker C concatenation
+// (level_gbuffer::source + level_model_shader::source + the rigid/skin
+// deferredSource + level_model_pn::source), entries HSModel/DSModel,
+// strictness + O3. Each stage must bind exactly b3 LevelModelPN
+// (80 bytes, projection at 0, factor at 64) and nothing else.
+// No GPU or device work.
+inline HRESULT compileModelPatchStages(const char* tailSource, const char* tailName,
+    Microsoft::WRL::ComPtr<ID3DBlob>& hsOut,
+    Microsoft::WRL::ComPtr<ID3DBlob>& dsOut)
+{
+    hsOut.Reset();
+    dsOut.Reset();
+    if (tailSource == nullptr || tailName == nullptr)
+        return E_POINTER;
+    std::string full;
+    try
+    {
+        full.reserve(sizeof(level_gbuffer::source) +
+            sizeof(level_model_shader::source) +
+            sizeof(level_model_pn::source) + 4);
+        full += level_gbuffer::source;
+        full += "\n";
+        full += level_model_shader::source;
+        full += "\n";
+        full += tailSource;
+        full += "\n";
+        full += level_model_pn::source;
+    }
+    catch (...)
+    {
+        return E_OUTOFMEMORY;
+    }
+    constexpr UINT flags =
+        D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
+    Microsoft::WRL::ComPtr<ID3DBlob> errors;
+    HRESULT hr = D3DCompile(full.c_str(), full.size(), tailName, nullptr,
+        nullptr, kModelHsEntry, "hs_5_0", flags, 0, &hsOut, &errors);
+    if (FAILED(hr) || !hsOut || hsOut->GetBufferSize() == 0)
+        return FAILED(hr) ? hr : E_FAIL;
+    hr = validatePnStage(hsOut->GetBufferPointer(), hsOut->GetBufferSize(),
+        static_cast<UINT>(ShaderStage::Hull));
+    if (FAILED(hr))
+    {
+        hsOut.Reset();
+        return hr;
+    }
+    errors.Reset();
+    hr = D3DCompile(full.c_str(), full.size(), tailName, nullptr, nullptr,
+        kModelDsEntry, "ds_5_0", flags, 0, &dsOut, &errors);
+    if (FAILED(hr) || !dsOut || dsOut->GetBufferSize() == 0)
+    {
+        hsOut.Reset();
+        return FAILED(hr) ? hr : E_FAIL;
+    }
+    hr = validatePnStage(dsOut->GetBufferPointer(), dsOut->GetBufferSize(),
+        static_cast<UINT>(ShaderStage::Domain));
+    if (FAILED(hr))
+    {
+        hsOut.Reset();
+        dsOut.Reset();
+        return hr;
+    }
+    return S_OK;
+}
+
 // Builds the model root signature for one layout: b0 CBV (all), skin b1
 // CBV (vertex only), b2 inline constants (all), six one-descriptor pixel
-// SRV tables (t0..t5), one pixel sampler table (s0). Hull/domain/geometry
-// stages are denied, input-assembler layouts allowed — same discipline
-// as the sibling passes.
+// SRV tables (t0..t5), one pixel sampler table (s0), b3 PN inline
+// constants (all, last). Only the geometry stage is denied — hull and
+// domain must see b3 — input-assembler layouts allowed, same discipline
+// as the sibling passes otherwise.
 inline HRESULT createModelRootSignature(ID3D12Device* device,
     const ModelRootLayout& layout, ID3D12RootSignature** out)
 {
@@ -325,7 +500,7 @@ inline HRESULT createModelRootSignature(ID3D12Device* device,
     samplerRange.RegisterSpace = 0;
     samplerRange.OffsetInDescriptorsFromTableStart = 0;
 
-    D3D12_ROOT_PARAMETER params[11]{};
+    D3D12_ROOT_PARAMETER params[kModelRootMaxParams]{};
     UINT count = 0;
     params[count].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
     params[count].Descriptor.ShaderRegister = 0;
@@ -370,13 +545,23 @@ inline HRESULT createModelRootSignature(ID3D12Device* device,
     if (layout.sampler != count)
         return E_INVALIDARG;
     ++count;
+    // PN constants last: 20 b3 DWORDs, visible to all stages so the
+    // hull/domain pair of the patch PSO can read them.
+    if (layout.b3 != count || count >= kModelRootMaxParams)
+        return E_INVALIDARG;
+    params[count].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+    params[count].Constants.ShaderRegister = 3;
+    params[count].Constants.RegisterSpace = 0;
+    params[count].Constants.Num32BitValues = kModelPnDwords;
+    params[count].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    ++count;
+    if (count > kModelRootMaxParams)
+        return E_INVALIDARG;
 
     D3D12_ROOT_SIGNATURE_DESC rsDesc{};
     rsDesc.NumParameters = count;
     rsDesc.pParameters = params;
     rsDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT |
-                   D3D12_ROOT_SIGNATURE_FLAG_DENY_HULL_SHADER_ROOT_ACCESS |
-                   D3D12_ROOT_SIGNATURE_FLAG_DENY_DOMAIN_SHADER_ROOT_ACCESS |
                    D3D12_ROOT_SIGNATURE_FLAG_DENY_GEOMETRY_SHADER_ROOT_ACCESS;
     Microsoft::WRL::ComPtr<ID3DBlob> serialized;
     Microsoft::WRL::ComPtr<ID3DBlob> serializeErrors;
@@ -517,6 +702,44 @@ inline void fillModelPipelineDesc(D3D12_GRAPHICS_PIPELINE_STATE_DESC& desc,
     desc.SampleDesc.Count = 1;
 }
 
+// Turns one deferred-model triangle description into its PN patch twin:
+// same root, VS/PS, states and buffers, but PATCH topology with the
+// compiled hull/domain pair. The caller fills the triangle description
+// first with fillModelPipelineDesc.
+inline void fillModelPatchDesc(D3D12_GRAPHICS_PIPELINE_STATE_DESC& desc,
+    ID3DBlob* hs, ID3DBlob* ds)
+{
+    desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_PATCH;
+    desc.HS.pShaderBytecode = hs != nullptr ? hs->GetBufferPointer() : nullptr;
+    desc.HS.BytecodeLength = hs != nullptr ? hs->GetBufferSize() : 0;
+    desc.DS.pShaderBytecode = ds != nullptr ? ds->GetBufferPointer() : nullptr;
+    desc.DS.BytecodeLength = ds != nullptr ? ds->GetBufferSize() : 0;
+}
+
+// Selects the per-draw pipeline and topology from the PN mode: the patch
+// PSO with 3-control-point patch lists on PN bindings, the triangle PSO
+// with triangle lists otherwise. Issues the API calls only when the
+// selection changes (always on the first draw), so alternating PN and
+// triangle draws share one root signature and one heap binding with no
+// per-draw churn. Fail-closed on bad pointers.
+inline HRESULT selectModelPso(ID3D12GraphicsCommandList* list, bool pn,
+    ID3D12PipelineState* trianglePso, ID3D12PipelineState* patchPso,
+    bool& currentPatch, bool& haveCurrent)
+{
+    if (list == nullptr || trianglePso == nullptr || patchPso == nullptr)
+        return E_POINTER;
+    if (!haveCurrent || pn != currentPatch)
+    {
+        list->SetPipelineState(pn ? patchPso : trianglePso);
+        list->IASetPrimitiveTopology(pn ?
+            D3D_PRIMITIVE_TOPOLOGY_3_CONTROL_POINT_PATCHLIST :
+            D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        currentPatch = pn;
+        haveCurrent = true;
+    }
+    return S_OK;
+}
+
 // Heaps bound once per non-empty model stream: the resident ModelCache
 // SRV heap plus the existing sampler heap. The sampler table handle is
 // captured here so per-draw binds only touch the six model SRV tables.
@@ -550,12 +773,14 @@ inline HRESULT beginModelStream(ID3D12GraphicsCommandList* list,
     return S_OK;
 }
 
-// Resolved per-draw model state: the 16 b2 DWORDs, the six t0..t5 table
-// handles and the verified slot-1 vertex view. Runs no uploads: every
-// handle must already be resident. Unused stages bind the stage-0 image.
+// Resolved per-draw model state: the 16 b2 DWORDs, the 20 b3 PN
+// DWORDs, the six t0..t5 table handles and the verified slot-1 vertex
+// view. Runs no uploads: every handle must already be resident. Unused
+// stages bind the stage-0 image.
 struct ModelDrawBind
 {
     ModelRootConstants constants{};
+    ModelPnConstants pn{};
     D3D12_GPU_DESCRIPTOR_HANDLE srvTables[kModelTextureCount]{};
     D3D12_VERTEX_BUFFER_VIEW modelVb{};
 };
@@ -571,6 +796,7 @@ inline HRESULT resolveModelDraw(ModelCache* models,
             binding, hands, replicaRows, false))
         return E_INVALIDARG;
     fillModelRootConstants(out.constants, binding, deferredView, hands);
+    fillModelPnConstants(out.pn, binding);
 
     D3D12_VERTEX_BUFFER_VIEW vbv{};
     HRESULT hr = models->lookup(binding.geometry.get(), vbv);
@@ -612,8 +838,9 @@ inline HRESULT resolveModelDraw(ModelCache* models,
 }
 
 // Issues the per-draw model state: b0 (+b1 on skin), the 16 b2 DWORDs,
-// the six SRV tables and the slot-1 model vertex buffer alongside the
-// caller-bound slot 0. The sampler table was set once per stream.
+// the 20 b3 PN DWORDs, the six SRV tables and the slot-1 model vertex
+// buffer alongside the caller-bound slot 0. The sampler table was set
+// once per stream.
 inline void applyModelDraw(ID3D12GraphicsCommandList* list,
     const ModelRootLayout& layout, const ModelDrawBind& bind,
     D3D12_GPU_VIRTUAL_ADDRESS b0, D3D12_GPU_VIRTUAL_ADDRESS b1)
@@ -623,6 +850,8 @@ inline void applyModelDraw(ID3D12GraphicsCommandList* list,
         list->SetGraphicsRootConstantBufferView(layout.b1, b1);
     list->SetGraphicsRoot32BitConstants(layout.b2, kModelRootDwords,
         &bind.constants, 0);
+    list->SetGraphicsRoot32BitConstants(layout.b3, kModelPnDwords,
+        &bind.pn, 0);
     for (UINT i = 0; i < kModelTextureCount; ++i)
     {
         list->SetGraphicsRootDescriptorTable(

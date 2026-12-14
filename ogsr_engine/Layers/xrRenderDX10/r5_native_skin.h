@@ -374,7 +374,10 @@ public:
         modelRoot_.Reset();
         modelVs_.Reset();
         modelPs_.Reset();
-        modelPso_ = nullptr;
+        modelHs_.Reset();
+        modelDs_.Reset();
+        modelPso_.Reset();
+        modelPatchPso_.Reset();
         mode_ = Mode::Unset;
     }
 
@@ -440,10 +443,14 @@ private:
         {
             return E_OUTOFMEMORY;
         }
+        // One root signature and one heap binding per stream; the
+        // PSO/topology follow each draw's PN mode below, changing only
+        // when PN and triangle draws alternate.
+        bool haveModelPso = false;
+        bool useModelPatch = false;
         if (deferred)
         {
             list->SetGraphicsRootSignature(modelRoot_.Get());
-            list->SetPipelineState(modelPso_);
             ModelStreamBind streamBind{};
             hr = beginModelStream(list, kSkinModelRoot, models, streamBind);
             if (FAILED(hr))
@@ -467,6 +474,14 @@ private:
                 return E_INVALIDARG;
             const level_model_surface::Binding* binding =
                 deferred ? &(*bindings)[cursor] : nullptr;
+            if (deferred)
+            {
+                hr = selectModelPso(list,
+                    level_model_surface::isPN(binding->mode),
+                    modelPso_.Get(), modelPatchPso_.Get(), useModelPatch, haveModelPso);
+                if (FAILED(hr))
+                    return hr;
+            }
             hr = drawOnce(device, list, arena, viewProjection, draw,
                 cursor, idHighBit, issued, deferredView, models, binding,
                 hands);
@@ -878,12 +893,15 @@ private:
     // N7 M1 deferred-model pipeline: compiles the shared model variant
     // (Worker C sources, VSDeferred/PSDeferred, strictness + O3, CPU
     // reflection validated), builds the model root signature (b0, skin
-    // b1, b2, six SRV tables, sampler table) and creates the dedicated
-    // PSO with the slot-1 model input elements. The mesh cache, receipt
-    // and lifetime discipline stay exactly as in the legacy path.
+    // b1, b2, six SRV tables, sampler table, trailing b3 PN constants
+    // with hull/domain access) and creates the dedicated triangle PSO
+    // with the slot-1 model input elements, plus its PATCH twin (same
+    // VS/PS, states and buffers, strict O3 HSModel/DSModel pair). The
+    // mesh cache, receipt and lifetime discipline stay exactly as in
+    // the legacy path.
     HRESULT ensureModel(ID3D12Device* device)
     {
-        if (modelRoot_ && modelPso_)
+        if (modelRoot_ && modelPso_ && modelPatchPso_ && modelHs_ && modelDs_)
             return S_OK;
         if (device == nullptr)
             return E_POINTER;
@@ -893,6 +911,10 @@ private:
             "level_skin_deferred_model", "LevelSkinConstants",
             static_cast<UINT>(sizeof(level_skin::DeferredConstants)),
             true, modelVs_, modelPs_);
+        if (FAILED(hr))
+            return hr;
+        hr = compileModelPatchStages(level_skin::deferredSource,
+            "level_skin_deferred_model", modelHs_, modelDs_);
         if (FAILED(hr))
             return hr;
         hr = createModelRootSignature(device, kSkinModelRoot, &modelRoot_);
@@ -906,6 +928,17 @@ private:
             &desc, IID_PPV_ARGS(&modelPso_));
         if (FAILED(hr) || !modelPso_)
         {
+            modelRoot_.Reset();
+            const HRESULT removed = device->GetDeviceRemovedReason();
+            return FAILED(removed) ? removed : (FAILED(hr) ? hr : E_FAIL);
+        }
+        D3D12_GRAPHICS_PIPELINE_STATE_DESC patchDesc = desc;
+        fillModelPatchDesc(patchDesc, modelHs_.Get(), modelDs_.Get());
+        hr = device->CreateGraphicsPipelineState(
+            &patchDesc, IID_PPV_ARGS(&modelPatchPso_));
+        if (FAILED(hr) || !modelPatchPso_)
+        {
+            modelPso_.Reset();
             modelRoot_.Reset();
             const HRESULT removed = device->GetDeviceRemovedReason();
             return FAILED(removed) ? removed : (FAILED(hr) ? hr : E_FAIL);
@@ -1012,7 +1045,15 @@ private:
     Microsoft::WRL::ComPtr<ID3D12RootSignature> modelRoot_;
     Microsoft::WRL::ComPtr<ID3DBlob> modelVs_;
     Microsoft::WRL::ComPtr<ID3DBlob> modelPs_;
-    ID3D12PipelineState* modelPso_ = nullptr;
+    Microsoft::WRL::ComPtr<ID3DBlob> modelHs_;
+    Microsoft::WRL::ComPtr<ID3DBlob> modelDs_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> modelPso_;
+    // N7 M1 PN patch twin: same VS/PS, states and buffers as modelPso_,
+    // PATCH topology with the HSModel/DSModel pair. Selected per draw on
+    // isPN (world and hands alike); released with the triangle PSO above.
+    // Both are owning (CreateGraphicsPipelineState); the legacy PSO stays
+    // a non-owning raw view.
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> modelPatchPso_;
 };
 
 } // namespace r5::native
