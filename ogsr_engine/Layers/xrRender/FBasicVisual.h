@@ -76,6 +76,10 @@ protected:
 public:
     // Level shader table index from the visual header; 0 = none.
     inline u32 getLevelShaderId() const { return dbg_shader_id; }
+    // Replaced/OGF_TEXTURE shader name and texture list; empty when unused.
+    // N7 M1 narrow read-only getters by Gemini 4 Hydrogen (Medium), 14 December 2026.
+    inline const char* getLevelShaderName() const { return dbg_shader_name.data(); }
+    inline const char* getLevelTextureName() const { return dbg_texture_name.data(); }
     inline bool getRZFlag() const { return _renderFlag; }
     inline void setRZFlag(const bool f) { _renderFlag = f; }
     /************************* End add *************************************/

@@ -4,6 +4,7 @@
 
 #include "stdafx.h"
 #include "../../Include/vk_game_api.h"
+#include "../../xr_3da/vk_startup.h" // N7 M1 -level_static_inputs dbg_* clone gate (Mistral Vibe, mistral-large-4-0)
 
 
 #include "../../xr_3da/render.h"
@@ -182,6 +183,15 @@ void dxRender_Visual::Copy(dxRender_Visual* pFrom)
     PCOPY(vis);
     PCOPY(dbg_name);
     PCOPY(IsHudVisual);
+    // N7 M1: Load keeps the shader id or the replaced shader name + texture
+    // list in the dbg_* fields on both paths; clones retain all three only
+    // in the -level_static_inputs mode (Mistral Vibe, mistral-large-4-0).
+    if (vk_startup::options.staticInputs)
+    {
+        PCOPY(dbg_shader_name);
+        PCOPY(dbg_texture_name);
+        PCOPY(dbg_shader_id);
+    }
 }
 
 void dxRender_Visual::MarkAsHot(bool is_hot)
