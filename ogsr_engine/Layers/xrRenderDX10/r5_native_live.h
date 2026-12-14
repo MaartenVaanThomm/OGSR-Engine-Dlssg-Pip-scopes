@@ -40,6 +40,7 @@
 #include "r5_native_rigid.h"
 #include "r5_native_skin.h"
 #include "r5_native_surface.h"
+#include "r5_native_weather.h"
 
 namespace r5::native
 {
@@ -134,6 +135,16 @@ public:
                         return poison(E_INVALIDARG);
                 }
             }
+            // N7 M1 native weather (L): the packet rides only on deferred
+            // views and shares the lighting generation when active.
+            // Sampled views rehash image bytes.
+            if (view.weather.active != view.deferred)
+                return poison(E_INVALIDARG);
+            if (view.weather.active &&
+                view.weather.generation != view.lighting.generation)
+                return poison(E_INVALIDARG);
+            if (!level_weather::validate(view.weather, !view.directory.empty()))
+                return poison(E_INVALIDARG);
         }
         else if (!view.staticMaterial.empty() || !view.staticGloss.empty())
         {
@@ -436,6 +447,14 @@ private:
         // cancel. The upload outlives its submission by construction.
         LightTargets light;
         DeferredPass::Upload upload;
+        // N7 M1 native weather (L): one pass plus one upload per retired
+        // slot AND view. Sized with the target, reset with it, reused only
+        // after fence retirement; never released on cancel. The upload
+        // outlives its submission by construction. The pass is heap-held:
+        // WeatherPass is non-movable, so a direct member would make the
+        // Target non-movable.
+        std::unique_ptr<WeatherPass> weatherPass;
+        WeatherPass::Upload weatherUpload;
     };
 
     struct Slot
@@ -1239,12 +1258,39 @@ private:
         target.skinGeneration = 0;
         target.issuedHands.clear();
         target.handsGeneration = 0;
-        if (view.lit)
+        // N7 M1 native weather (L): sky plus the optional dome into the
+        // Accum plane, composited into the Scene plane. Restores the
+        // G-buffer heap/root, viewport/scissor and triangle list before
+        // geometry: the binds below assume the G-buffer state and never an
+        // empty first draw.
         {
-            const HRESULT hr = gbufferSurface_.sky(list, arena, view);
-            if (FAILED(hr))
-                return hr;
-            list->DrawInstanced(3, 1, 0, 0);
+            const bool sampled = !view.directory.empty();
+            if (!target.weatherPass)
+            {
+                try
+                {
+                    target.weatherPass = std::make_unique<WeatherPass>();
+                }
+                catch (...)
+                {
+                    return E_OUTOFMEMORY;
+                }
+                if (!target.weatherPass)
+                    return E_OUTOFMEMORY;
+            }
+            const HRESULT weatherHr = target.weatherPass->record(device, list,
+                view.weather, view.width, view.height,
+                light.texture(LightTargets::Plane::Accum), accumRtv, sceneRtv,
+                sampled, target.weatherUpload);
+            if (FAILED(weatherHr))
+                return weatherHr;
+            const HRESULT weatherRestoreHr =
+                gbufferSurface_.prepare(device, list, true);
+            if (FAILED(weatherRestoreHr))
+                return weatherRestoreHr;
+            list->RSSetViewports(1, &viewport);
+            list->RSSetScissorRects(1, &scissor);
+            list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         }
         D3D12_CPU_DESCRIPTOR_HANDLE geometryRtvs[3] = {
             rtv, albedoRtv, positionRtv,
@@ -1646,6 +1692,30 @@ private:
                         }
                         gbufferBytes.push_back(std::move(bytes));
                     }
+                    // N7 M1 native weather (L): two tight RGBA16F planes per
+                    // sampled deferred view after .scene.raw, post-sky then
+                    // post-cloud, 8 B/px each, never silently omitted.
+                    paths.push_back(filePath(view.directory, name, L".sky.raw"));
+                    paths.push_back(filePath(view.directory, name, L".weather.raw"));
+                    if (!gtarget.weatherPass)
+                        return E_UNEXPECTED;
+                    for (unsigned weatherPlane = 0; weatherPlane < 2; ++weatherPlane)
+                    {
+                        std::vector<std::uint8_t> weatherBytes;
+                        const HRESULT weatherHr = gtarget.weatherPass->read(
+                            gtarget.weatherUpload, weatherPlane == 1, weatherBytes);
+                        if (FAILED(weatherHr))
+                            return weatherHr;
+                        const UINT64 weatherExpect =
+                            static_cast<UINT64>(view.width) *
+                            static_cast<UINT64>(view.height) * 8ull;
+                        if (weatherExpect == 0 ||
+                            static_cast<UINT64>(weatherBytes.size()) != weatherExpect)
+                        {
+                            return E_UNEXPECTED;
+                        }
+                        gbufferBytes.push_back(std::move(weatherBytes));
+                    }
                 }
             }
         }
@@ -1754,6 +1824,18 @@ private:
                     hr = writeFileContents(files[gbase + 3],
                         gbufferBytes[dbase + 3].data(),
                         gbufferBytes[dbase + 3].size());
+                    if (FAILED(hr))
+                        break;
+                    // N7 M1 native weather (L): .sky.raw then .weather.raw
+                    // after .scene.raw, same view, same rollback.
+                    hr = writeFileContents(files[gbase + 4],
+                        gbufferBytes[dbase + 4].data(),
+                        gbufferBytes[dbase + 4].size());
+                    if (FAILED(hr))
+                        break;
+                    hr = writeFileContents(files[gbase + 5],
+                        gbufferBytes[dbase + 5].data(),
+                        gbufferBytes[dbase + 5].size());
                     if (FAILED(hr))
                         break;
                 }
