@@ -41,6 +41,25 @@ skin and main hands rows of 47 + 24 * boneCount words (level_skin.h layout),
 checking truncation, dense ordinals, bounds and counts, including draws with
 no visible pixels.
 
+With --cutout the tool validates the deferred alpha-test profile instead:
+--dump is the postcut run, --control the prior textured uncut run of the
+same frames and --control-log that run's log (required with --cutout,
+forbidden otherwise). The prior log pairs every sampled LEVELIVE header and
+its LEVELMODEL rows byte for byte; the postcut log adds LEVELMODELCUT
+dev view rigid|skin ordinal threshold8 rows after each sampled view's
+LEVELMODEL rows, exactly the view's Mode::Aref bindings in rigid then skin
+order with the pinned .78431 threshold word. LEVELMODELCUT rows fail the
+default profile and the control log. Postcut id/depth may change only where
+the prior id resolves to a recorded Mode 2 binding; new depth stays finite
+in [0,1], never shallower, exactly 1.0 where the new id is background;
+retained-id pixels keep bit-exact depth; every other pixel keeps exact
+albedo/position/accum/scene/color and the sky/weather planes stay
+byte-identical; receipts stay byte-identical. Postcut material codes and
+Flat/Aref gloss bytes are validated on every surviving and newly revealed
+animated pixel, the run must change at least one id pixel, and the report
+carries per-view changed counts and new id classes. No tolerance anywhere
+and no fabricated control inputs.
+
 The default calibration runs before the animated alpha checks: identity of
 the shared bytes and exactness outside animated pixels is the acceptance
 gate, and the animated-pixel rules only interpret calibrated pairs. This tool
@@ -99,18 +118,21 @@ TOOL = "level_lighting_models"
 AUTHOR = "GLM 5.3 Flash (Z.ai, T3 Code)"
 CONTRACT = "N7 M1 animated surface calibration gate (LEVELMODEL)"
 ANCESTOR = "fb7b5519b"
+CUTOUT_ANCESTOR = "b28915c6c"
 PARITY_NOTE = ("Validates the LEVELMODEL/LEVELMODELGEOM rows, the rigid/skin/hands "
                "receipt grammar, the pair calibration and the animated-pixel material "
                "and gloss bytes; it proves no image decoding, textured UV sampling "
                "or source parity.")
 
 ERROR_MARKERS = tuple(BASE_ERROR_MARKERS) + ("LEVELBRDF", "LEVELMODEL",
-                                             "LEVELMODELGEOM")
+                                             "LEVELMODELGEOM", "LEVELMODELCUT")
 
 KINDS = ("rigid", "skin", "hands")
 RIGID_TAG = 0x80000000
 SKIN_TAG = 0xC0000000
 HANDS_TAG = 0xE0000000
+TAGS = {"rigid": RIGID_TAG, "skin": SKIN_TAG, "hands": HANDS_TAG}
+CUT_KINDS = ("rigid", "skin")
 MODE_NAMES = {1: "Flat", 2: "Aref", 3: "Bump", 4: "Classic", 5: "DetailClassic",
               6: "BumpPN", 7: "DetailPN", 8: "Hud", 9: "HudPN"}
 STAGE_COUNT = {1: 1, 2: 1, 3: 2, 4: 3, 5: 6, 6: 2, 7: 5, 8: 2, 9: 2}
@@ -118,6 +140,12 @@ DETAIL_SCALE_MODES = (5, 7)
 PARALLAX_MODES = (4, 5)
 FLAT_AREF_MODES = (1, 2)
 FLAT_GLOSS_BYTE = 2
+# The cutout profile pins the alpha-test threshold word: the live
+# ps_r_alphatest_threshold the bindings were harvested with is float32
+# 200/255 = 0.78431..., logged as its IEEE bit pattern.
+CUTOUT_THRESHOLD = 200.0 / 255.0
+CUTOUT_THRESHOLD_BITS = int(np.array([CUTOUT_THRESHOLD], dtype="<f4").view("<u4")[0])
+CUTOUT_BACKGROUND_BITS = 0x3F800000  # float32 bit pattern of exactly 1.0
 
 RIGID_RECEIPT_WORDS = 46
 SKIN_RECEIPT_WORDS = 47
@@ -159,6 +187,22 @@ def parse_geom_row(tokens):
     }
 
 
+def parse_cut_row(tokens):
+    """LEVELMODELCUT <dev> <pip|main> <rigid|skin> <ordinal> <threshold8>."""
+    if len(tokens) != 6:
+        raise ParseError(f"cut row has {len(tokens)} tokens, expected 6")
+    kind = tokens[3]
+    if kind not in CUT_KINDS:
+        raise ParseError(f"cut kind {kind!r} is not rigid|skin")
+    return {
+        "dev": _u32(tokens[1], "dev"),
+        "view": _view_token(tokens[2], "view"),
+        "kind": kind,
+        "ordinal": _u32(tokens[4], "ordinal"),
+        "threshold_bits": int(_hex8(tokens[5], "threshold"), 16),
+    }
+
+
 def parse_model_row(tokens):
     """LEVELMODEL dev view kind ordinal mode geomHash16 9 hex8 words 6 hex16 hashes."""
     if len(tokens) != 22:
@@ -181,7 +225,11 @@ def parse_model_row(tokens):
 
 # --------------------------------------------------------------------------- log scan
 class Block:
-    """One accepted LEVELIVE view row and the model rows that follow it."""
+    """One accepted LEVELIVE view row and the model rows that follow it.
+
+    In the cutout profile the block also collects the LEVELMODELCUT rows
+    that follow the view's LEVELMODEL rows.
+    """
 
     def __init__(self, row, index):
         self.row = row
@@ -189,6 +237,7 @@ class Block:
         self.key = (row["dev"], row["view"])
         self.brdf = None
         self.models = {kind: [] for kind in KINDS}
+        self.cuts = []
         self.kind_phase = 0
         self.broken = False
 
@@ -246,12 +295,17 @@ def _accept_geom(tokens, where, geoms, rep):
         geoms["budget_failed"] = True
 
 
-def scan_log(path, frames, rep):
-    """Parse the log. Returns (views, geoms, models, brdfs); problems go to rep.
+def scan_log(path, frames, rep, profile="default"):
+    """Parse the log. Returns (views, geoms, models, brdfs, cuts); problems go
+    to rep.
 
     views: LEVELIVE rows in log order. geoms: geometry declaration accounting
     with O(1) bounded counters. models: {(dev, view): {kind: [rows]}} and
-    brdfs: {(dev, view): row} for sampled views only.
+    brdfs: {(dev, view): row} for sampled views only. cuts:
+    {(dev, view): [LEVELMODELCUT rows]} for sampled views of the cutout
+    dump log. profile is "default" (LEVELMODELCUT rows fail), "dump"
+    (cutout dump log, cut rows collected) or "control" (prior textured
+    log, cut rows fail).
     """
     views = []
     geoms = {"decls": {}, "sample": [], "declarations": 0, "distinct": 0,
@@ -259,6 +313,7 @@ def scan_log(path, frames, rep):
              "cap_failed": False, "budget_failed": False}
     models = {}
     brdfs = {}
+    cuts = {}
     try:
         handle = open(path, "r", encoding="utf-8-sig", errors="replace", newline="")
     except OSError as error:
@@ -310,7 +365,7 @@ def scan_log(path, frames, rep):
                         continue
                     row["line"] = lineno
                     if block is not None:
-                        _finalize_block(block, frameset, models, brdfs, rep)
+                        _finalize_block(block, frameset, models, brdfs, cuts, rep)
                     key = (row["dev"], row["view"])
                     if key in seen_keys:
                         rep.fail("view_duplicate",
@@ -349,11 +404,29 @@ def scan_log(path, frames, rep):
                 if marker == "LEVELMODEL":
                     _accept_model(tokens, where, block, frameset, geoms, rep)
                     continue
+                if marker == "LEVELMODELCUT":
+                    if profile != "dump":
+                        if profile == "default":
+                            rep.fail("cut_row_in_default",
+                                     f"{where}: LEVELMODELCUT row without --cutout",
+                                     where)
+                        else:
+                            rep.fail("cut_row_in_control",
+                                     f"{where}: LEVELMODELCUT row in the prior "
+                                     f"textured control log", where)
+                        continue
+                    if block is None:
+                        rep.fail("row_out_of_order",
+                                 f"{where}: LEVELMODELCUT without a current view",
+                                 where)
+                        continue
+                    _accept_cut(tokens, where, block, frameset, rep)
+                    continue
             if block is not None:
-                _finalize_block(block, frameset, models, brdfs, rep)
+                _finalize_block(block, frameset, models, brdfs, cuts, rep)
     except OSError as error:
         rep.fail("log_unreadable", f"{path}: {error}", "log")
-    return views, geoms, models, brdfs
+    return views, geoms, models, brdfs, cuts
 
 
 def _accept_brdf(tokens, where, block, frameset, rep):
@@ -407,6 +480,12 @@ def _accept_model(tokens, where, block, frameset, geoms, rep):
                  f"{where}: LEVELMODEL before the view's LEVELBRDF", block.target())
         block.broken = True
         return
+    if block.cuts:
+        rep.fail("model_after_cut",
+                 f"{where}: LEVELMODEL after the view's LEVELMODELCUT rows",
+                 block.target())
+        block.broken = True
+        return
     if row["kind"] == "hands" and block.row["view"] == "pip":
         rep.fail("model_hands_in_pip",
                  f"{where}: hands model row on a pip view", block.target())
@@ -441,7 +520,48 @@ def _accept_model(tokens, where, block, frameset, geoms, rep):
     block.models[kind].append(row)
 
 
-def _finalize_block(block, frameset, models, brdfs, rep):
+def _accept_cut(tokens, where, block, frameset, rep):
+    """One LEVELMODELCUT row: bound to the current sampled view, after its
+    LEVELMODEL rows, with the pinned threshold word."""
+    try:
+        row = parse_cut_row(tokens)
+    except ParseError as error:
+        rep.fail("line_malformed", f"{where}: {error}", block.target())
+        block.broken = True
+        return
+    if (row["dev"], row["view"]) != block.key:
+        rep.fail("cut_key_mismatch",
+                 f"{where}: cut key {(row['dev'], row['view'])} != current "
+                 f"{block.key}", block.target())
+        block.broken = True
+        return
+    if block.row["play"] not in frameset:
+        rep.fail("cut_unsampled",
+                 f"{where}: LEVELMODELCUT on unsampled play {block.row['play']}",
+                 block.target())
+        block.broken = True
+        return
+    if not any(block.models.values()):
+        rep.fail("cut_before_model",
+                 f"{where}: LEVELMODELCUT before any LEVELMODEL row of the view",
+                 block.target())
+        block.broken = True
+        return
+    if row["threshold_bits"] != CUTOUT_THRESHOLD_BITS:
+        rep.fail("cut_threshold",
+                 f"{where}: threshold word {tokens[5]} is not the pinned "
+                 f"{CUTOUT_THRESHOLD_BITS:08x} (float32 200/255)", block.target())
+        block.broken = True
+        return
+    if len(block.cuts) >= GATHER_MAX:
+        rep.fail("cut_oversize",
+                 f"{where}: cut rows exceed {GATHER_MAX}", block.target())
+        block.broken = True
+        return
+    block.cuts.append(row)
+
+
+def _finalize_block(block, frameset, models, brdfs, cuts, rep):
     if block.row["play"] not in frameset or block.broken:
         return
     target = block.target()
@@ -450,6 +570,7 @@ def _finalize_block(block, frameset, models, brdfs, rep):
         return
     models[block.key] = block.models
     brdfs[block.key] = block.brdf
+    cuts[block.key] = block.cuts
 
 
 # --------------------------------------------------------------------------- roots
@@ -763,8 +884,47 @@ def _validate_rows(kind, rows, draws, geoms, target, rep):
 
 
 # --------------------------------------------------------------------------- per-view
+def _resolve_ids(ids, receipt_draws, view, pixels, rep, target, stats, prefix=""):
+    """Resolve every animated id tag against the receipts of the view.
+
+    Returns {kind: resolved pixel mask}; unresolved references fail with
+    prefix-free codes for the dump plane and "control_"-prefixed codes for
+    the prior textured plane of the cutout profile.
+    """
+    background = ids == np.uint32(0)
+    static = (ids > np.uint32(0)) & (ids < np.uint32(RIGID_TAG))
+    stats[f"{prefix}background_pixels"] = int(background.sum())
+    stats[f"{prefix}static_pixels"] = int(static.sum())
+    stats[f"{prefix}tagged_pixels"] = int((~background & ~static).sum())
+    resolved_masks = {}
+    for kind in KINDS:
+        tag = np.uint32(TAGS[kind])
+        if kind == "hands":
+            mask = ids >= tag
+        else:
+            mask = (ids >= tag) & (ids < np.uint32(TAGS[KINDS[KINDS.index(kind) + 1]]))
+        count = len(receipt_draws[kind] or [])
+        ok = (ids[mask] - tag).astype(np.int64) < count
+        resolved = np.zeros(pixels, dtype=bool)
+        resolved[np.flatnonzero(mask)[ok]] = True
+        resolved_masks[kind] = resolved
+        unresolved = int((~ok).sum())
+        stats[f"{prefix}unresolved_{kind}"] = unresolved
+        if unresolved:
+            if kind == "hands" and view == "pip":
+                rep.fail(f"{prefix}hands_tag_in_pip",
+                         f"{unresolved} hands-tagged pixels on a pip view, which "
+                         f"carries no hands receipt", target)
+            else:
+                sample = (ids[mask][~ok][:4] - tag).tolist()
+                rep.fail(f"{prefix}unresolved_animated_id",
+                         f"{unresolved} {kind} id ordinals have no receipt draw, "
+                         f"e.g. {sample}", target)
+    return resolved_masks
+
+
 def _analyze_view(play, view, view_row, models, geoms, paths, weather, width, height,
-                  pixels, rep):
+                  pixels, rep, cutout=False):
     """Full pair check of one sampled view; returns its stats dict."""
     target = f"f{play}/{view}"
     dump_paths = paths["dump"]
@@ -840,19 +1000,22 @@ def _analyze_view(play, view, view_row, models, geoms, paths, weather, width, he
         }
     stats["models"] = row_stats
 
-    # Byte-identical planes, then the compared planes.
+    # Byte-identical planes, then the compared planes. In the cutout profile
+    # id.raw/depth.raw may change under the cutout rules instead.
     planes = {}
     for suffix in ("id.raw", "depth.raw"):
         data, control = _plane_pair(dump_paths, control_paths, view, suffix,
                                     pixels, rep, target)
         if data is None:
             return stats
-        if data != control:
+        if not cutout and data != control:
             rep.fail("pair_byte_mismatch",
                      f"{view}.{suffix}: first byte difference at offset "
                      f"{_common_prefix(data, control)}", target)
             return stats
         planes[suffix] = data
+        if cutout:
+            planes[f"control.{suffix}"] = control
     if weather:
         for suffix in WEATHER_SUFFIXES:
             data, control = _plane_pair(dump_paths, control_paths, view, suffix,
@@ -873,51 +1036,21 @@ def _analyze_view(play, view, view_row, models, geoms, paths, weather, width, he
         planes[suffix] = data
         planes[f"control.{suffix}"] = control
     stats["identical"] = {suffix: True for suffix in
-                          ("id.raw", "depth.raw") + (WEATHER_SUFFIXES if weather
-                                                     else ())}
+                          (() if cutout else ("id.raw", "depth.raw")) +
+                          (WEATHER_SUFFIXES if weather else ())}
 
-    # Animated pixels: pixels of resolved animated draws. The id plane is byte
-    # identical across the pair, so the tags are trustworthy on both sides.
+    # Animated pixels: pixels of resolved animated draws. In the default
+    # profile the id plane is byte identical across the pair, so the tags are
+    # trustworthy on both sides; the cutout profile resolves the prior
+    # textured plane separately below.
     alb = np.frombuffer(planes["albedo.raw"], dtype=np.uint8).reshape(pixels, 4)
     alb_ctrl = np.frombuffer(planes["control.albedo.raw"],
                              dtype=np.uint8).reshape(pixels, 4)
     rgb_changed = (alb[:, :3] != alb_ctrl[:, :3]).any(axis=1)
 
     ids = np.frombuffer(planes["id.raw"], dtype="<u4")
-    background = ids == np.uint32(0)
-    static = (ids > np.uint32(0)) & (ids < np.uint32(RIGID_TAG))
-    stats["background_pixels"] = int(background.sum())
-    stats["static_pixels"] = int(static.sum())
-    stats["tagged_pixels"] = int((~background & ~static).sum())
-
-    # Every animated-tagged id ordinal must resolve to an actual receipt draw.
-    tags = {"rigid": RIGID_TAG, "skin": SKIN_TAG, "hands": HANDS_TAG}
-    resolved_masks = {}
-    ordinals = {}
-    for kind in KINDS:
-        tag = np.uint32(tags[kind])
-        if kind == "hands":
-            mask = ids >= tag
-        else:
-            mask = (ids >= tag) & (ids < np.uint32(tags[KINDS[KINDS.index(kind) + 1]]))
-        count = len(receipt_draws[kind] or [])
-        ordinals[kind] = (ids[mask] - tag).astype(np.int64)
-        ok = ordinals[kind] < count
-        resolved = np.zeros(pixels, dtype=bool)
-        resolved[np.flatnonzero(mask)[ok]] = True
-        resolved_masks[kind] = resolved
-        unresolved = int((~ok).sum())
-        stats[f"unresolved_{kind}"] = unresolved
-        if unresolved:
-            if kind == "hands" and view == "pip":
-                rep.fail("hands_tag_in_pip",
-                         f"{unresolved} hands-tagged pixels on a pip view, which "
-                         f"carries no hands receipt", target)
-            else:
-                sample = (ids[mask][~ok][:4] - tag).tolist()
-                rep.fail("unresolved_animated_id",
-                         f"{unresolved} {kind} id ordinals have no receipt draw, "
-                         f"e.g. {sample}", target)
+    resolved_masks = _resolve_ids(ids, receipt_draws, view, pixels, rep, target,
+                                  stats)
     animated = resolved_masks["rigid"] | resolved_masks["skin"] | \
         resolved_masks["hands"]
     for kind in KINDS:
@@ -925,17 +1058,97 @@ def _analyze_view(play, view, view_row, models, geoms, paths, weather, width, he
     stats["animated_pixels"] = int(animated.sum())
     stats["albedo_rgb_changed_animated"] = int((rgb_changed & animated).sum())
 
-    # Calibration: every compared plane stays exactly equal outside animated pixels.
+    # Cutout rules: the id plane may leave its prior value only where the
+    # prior id resolves to a recorded Mode 2 binding; retained ids keep
+    # bit-exact hardware depth and changed pixels keep a legal new depth.
+    cut_changed = None
+    if cutout:
+        control_ids = np.frombuffer(planes["control.id.raw"], dtype="<u4")
+        control_masks = _resolve_ids(control_ids, receipt_draws, view, pixels, rep,
+                                     target, stats, "control_")
+        prior_aref = np.zeros(pixels, dtype=bool)
+        for kind in CUT_KINDS:
+            mode_list = bindings[kind]["modes"]
+            selected = control_masks[kind]
+            indexes = np.flatnonzero(selected)
+            if not mode_list or not indexes.size:
+                continue
+            per_pixel = _pixel_ordinals(control_ids, TAGS[kind], kind,
+                                        receipt_draws, selected)
+            mode_array = np.array(mode_list, dtype=np.int64)
+            prior_aref[indexes] = mode_array[per_pixel[indexes]] == 2
+        cut_changed = ids != control_ids
+        stats["cut_changed_pixels"] = int(cut_changed.sum())
+        foreign = cut_changed & ~prior_aref
+        stats["cut_foreign_pixels"] = int(foreign.sum())
+        if foreign.any():
+            rep.fail("cut_foreign_pixel",
+                     f"{int(foreign.sum())} pixels changed id where the prior id "
+                     f"is not a resolved Mode 2 binding, first at "
+                     f"{int(np.flatnonzero(foreign)[0])}", target)
+        depth_new = np.frombuffer(planes["depth.raw"], dtype="<u4")
+        depth_old = np.frombuffer(planes["control.depth.raw"], dtype="<u4")
+        retained = ~cut_changed & (depth_new != depth_old)
+        stats["cut_retained_depth_changes"] = int(retained.sum())
+        if retained.any():
+            rep.fail("retained_depth_change",
+                     f"{int(retained.sum())} pixels kept their id but changed "
+                     f"hardware depth, first at "
+                     f"{int(np.flatnonzero(retained)[0])}", target)
+        legal = np.flatnonzero(cut_changed & prior_aref)
+        if legal.size:
+            new_words = depth_new[legal]
+            new_floats = new_words.view("<f4")
+            new_values = new_floats.astype(np.float64)
+            invalid = ~np.isfinite(new_floats) | (new_values < 0.0) | \
+                (new_values > 1.0)
+            stats["cut_depth_invalid"] = int(invalid.sum())
+            if invalid.any():
+                rep.fail("cut_depth_invalid",
+                         f"{int(invalid.sum())} changed pixels carry a new depth "
+                         f"that is not finite within [0, 1], first at "
+                         f"{int(legal[int(np.flatnonzero(invalid)[0])])}", target)
+            shallower = new_values < depth_old[legal].view("<f4").astype(np.float64)
+            stats["cut_depth_shallower"] = int(shallower.sum())
+            if shallower.any():
+                rep.fail("cut_depth_shallower",
+                         f"{int(shallower.sum())} changed pixels carry a shallower "
+                         f"depth than the prior textured run, first at "
+                         f"{int(legal[int(np.flatnonzero(shallower)[0])])}", target)
+            background = legal[ids[legal] == np.uint32(0)]
+            bad_background = background[depth_new[background] !=
+                                       np.uint32(CUTOUT_BACKGROUND_BITS)]
+            stats["cut_background_depth_mismatches"] = int(bad_background.size)
+            if bad_background.size:
+                rep.fail("cut_background_depth",
+                         f"{int(bad_background.size)} pixels revealed background "
+                         f"without the exact depth 1.0, first at "
+                         f"{int(bad_background[0])}", target)
+        new_ids = ids[cut_changed]
+        stats["cut_new_id_classes"] = {
+            "background": int((new_ids == np.uint32(0)).sum()),
+            "static": int(((new_ids > np.uint32(0)) &
+                           (new_ids < np.uint32(RIGID_TAG))).sum()),
+            "rigid": int(((new_ids >= np.uint32(RIGID_TAG)) &
+                          (new_ids < np.uint32(SKIN_TAG))).sum()),
+            "skin": int(((new_ids >= np.uint32(SKIN_TAG)) &
+                         (new_ids < np.uint32(HANDS_TAG))).sum()),
+            "hands": int((new_ids >= np.uint32(HANDS_TAG)).sum()),
+        }
+
+    # Calibration: every compared plane stays exactly equal outside the
+    # animated pixels (default) and outside the changed id pixels (cutout).
+    exact_mask = animated if cutout is False else cut_changed
     for suffix in ("albedo.raw",) + COMPARED_SUFFIXES:
         bpp = PLANE_BPP[suffix]
         data = np.frombuffer(planes[suffix], dtype=np.uint8).reshape(pixels, bpp)
         control = np.frombuffer(planes[f"control.{suffix}"],
                                 dtype=np.uint8).reshape(pixels, bpp)
         changed = (data != control).any(axis=1)
-        outside = int((changed & ~animated).sum())
+        outside = int((changed & ~exact_mask).sum())
         stats[f"outside_mismatch_{suffix[:-4]}"] = outside
         if outside:
-            first = int(np.flatnonzero(changed & ~animated)[0])
+            first = int(np.flatnonzero(changed & ~exact_mask)[0])
             rep.fail(f"outside_mismatch_{suffix[:-4]}",
                      f"{view}.{suffix}: {outside} pixels outside the animated draws "
                      f"changed, first at {first}", target)
@@ -956,7 +1169,7 @@ def _analyze_view(play, view, view_row, models, geoms, paths, weather, width, he
         selected = np.flatnonzero(mask)
         if not selected.size:
             continue
-        pixel_ordinals = _pixel_ordinals(ids, tags[kind], kind, receipt_draws, mask)
+        pixel_ordinals = _pixel_ordinals(ids, TAGS[kind], kind, receipt_draws, mask)
         material_mismatches += int((mtl[selected] != binding["codes"][
             pixel_ordinals[selected]]).sum())
         pixel_modes = np.array(binding["modes"],
@@ -989,6 +1202,9 @@ def _analyze_view(play, view, view_row, models, geoms, paths, weather, width, he
     color_changed = (color[:, :3] != color_ctrl[:, :3]).any(axis=1)
     stats["color_changed_animated"] = int((color_changed & animated).sum())
     stats["color_changed_rgb"] = int(color_changed.sum())
+    if cutout:
+        stats["cut_albedo_rgb_changed"] = int((rgb_changed & cut_changed).sum())
+        stats["cut_color_changed"] = int((color_changed & cut_changed).sum())
     if nonflat_alpha:
         histogram_values = np.concatenate(nonflat_alpha)
     else:
@@ -1014,10 +1230,63 @@ def _pixel_ordinals(ids, tag, kind, receipt_draws, mask):
     return ordinals
 
 
+def _pair_control_log(expected, views, rows_by_key, models, cuts, control_views,
+                      control_models, frameset, rep):
+    """Cutout cross-log pairing: every sampled LEVELIVE header of the dump log
+    needs its prior textured counterpart with the same dev and play, and every
+    sampled LEVELMODEL group must stay byte-identical to it. Each view's
+    LEVELMODELCUT rows must be exactly its Mode::Aref bindings in rigid then
+    skin order."""
+    control_by_pv = {}
+    for row in control_views or []:
+        if row["play"] in frameset:
+            control_by_pv[(row["play"], row["view"])] = row
+    for play, view in expected:
+        target = f"f{play}/{view}"
+        model_row = next((row for row in rows_by_key.values()
+                          if row["play"] == play and row["view"] == view), None)
+        control_row = control_by_pv.get((play, view))
+        if model_row is None or control_row is None:
+            continue  # pair_view_sequence / control side already reported
+        if control_row["dev"] != model_row["dev"]:
+            rep.fail("control_view_mismatch",
+                     f"control log dev {control_row['dev']} != dump log dev "
+                     f"{model_row['dev']} for play {play} {view}", "control log")
+            continue
+        model_key = (model_row["dev"], view)
+        control_key = (control_row["dev"], view)
+        if model_key in models and control_key in control_models:
+            for kind in KINDS:
+                if models[model_key][kind] != control_models[control_key][kind]:
+                    rep.fail("control_model_rows",
+                             f"{kind} LEVELMODEL rows differ from the prior "
+                             f"textured control log", target)
+        if model_key in models:
+            expected_cuts = [(kind, row["ordinal"])
+                             for kind in CUT_KINDS
+                             for row in models[model_key][kind]
+                             if row["mode"] == 2]
+            got_cuts = [(row["kind"], row["ordinal"])
+                        for row in cuts.get(model_key, [])]
+            if expected_cuts != got_cuts:
+                rep.fail("cut_correspondence",
+                         f"LEVELMODELCUT rows {got_cuts} do not match the view's "
+                         f"Mode 2 LEVELMODEL rows {expected_cuts}", target)
+
+
 # --------------------------------------------------------------------------- analysis
-def analyze(log_path, dump_dir, control_dir, frames, pip, width, height):
+def analyze(log_path, dump_dir, control_dir, frames, pip, width, height,
+            cutout=False, control_log=None):
     rep = Report()
-    views, geoms, models, brdfs = scan_log(Path(log_path), frames, rep)
+    views, geoms, models, brdfs, cuts = scan_log(
+        Path(log_path), frames, rep, "dump" if cutout else "default")
+    control_views = None
+    control_models = None
+    if cutout:
+        if control_log is None:
+            raise InputError("--cutout requires --control-log")
+        control_views, _, control_models, _, _ = scan_log(
+            Path(control_log), frames, rep, "control")
     paths, weather = check_roots(Path(dump_dir), Path(control_dir), frames,
                                  set(pip), rep)
 
@@ -1036,6 +1305,9 @@ def analyze(log_path, dump_dir, control_dir, frames, pip, width, height):
                  "pair")
 
     rows_by_key = {(row["dev"], row["view"]): row for row in views}
+    if cutout:
+        _pair_control_log(expected, views, rows_by_key, models, cuts,
+                          control_views, control_models, frameset, rep)
     view_stats = []
     if paths is not None:
         for play, view in expected:
@@ -1046,7 +1318,7 @@ def analyze(log_path, dump_dir, control_dir, frames, pip, width, height):
                 continue
             stats = _analyze_view(play, view, rows_by_key[key], models[key], geoms,
                                   paths[(play, view)], weather, width, height,
-                                  width * height, rep)
+                                  width * height, rep, cutout=cutout)
             view_stats.append(stats)
 
     totals = {
@@ -1063,6 +1335,8 @@ def analyze(log_path, dump_dir, control_dir, frames, pip, width, height):
                                         for view in view_stats),
         "flat_gloss_mismatches": sum(view.get("flat_gloss_mismatches", 0)
                                      for view in view_stats),
+        "cut_changed_pixels": sum(view.get("cut_changed_pixels", 0)
+                                  for view in view_stats),
         "geometry_declarations": geoms["declarations"],
         "geometry_distinct_hashes": geoms["distinct"],
         "geometry_rows": geoms["total_rows"],
@@ -1081,7 +1355,12 @@ def analyze(log_path, dump_dir, control_dir, frames, pip, width, height):
     expected_views = len(expected)
     if len(view_stats) == expected_views and \
             all(view.get("complete") for view in view_stats) and not rep.failures:
-        if totals["albedo_rgb_changed_animated"] == 0:
+        if cutout:
+            if totals["cut_changed_pixels"] == 0:
+                rep.fail("no_cutout_change",
+                         "no pixel changed id against the prior textured control "
+                         "over the run", "run")
+        elif totals["albedo_rgb_changed_animated"] == 0:
             rep.fail("no_animated_change",
                      "no animated pixel changed albedo RGB against the neutral "
                      "control over the run", "run")
@@ -1089,10 +1368,10 @@ def analyze(log_path, dump_dir, control_dir, frames, pip, width, height):
             if totals["color_changed_animated"] == 0:
                 rep.fail("no_display_change",
                          "no animated pixel changed display RGB over the run", "run")
-        for kind in KINDS:
-            if totals[f"{kind}_visible"] == 0:
-                rep.fail(f"no_{kind}_witness",
-                         f"no visible {kind} pixel in any sampled view", "run")
+            for kind in KINDS:
+                if totals[f"{kind}_visible"] == 0:
+                    rep.fail(f"no_{kind}_witness",
+                             f"no visible {kind} pixel in any sampled view", "run")
 
     distinct_tex_capped = distinct_tex[:HASH_SAMPLE_LIMIT]
     return {
@@ -1100,14 +1379,17 @@ def analyze(log_path, dump_dir, control_dir, frames, pip, width, height):
         "author": AUTHOR,
         "contract": CONTRACT,
         "ancestor": ANCESTOR,
+        "cutout_ancestor": CUTOUT_ANCESTOR,
         "parity_claimed": False,
         "note": PARITY_NOTE,
-        "mode": "dump_against_matched_neutral_control",
+        "mode": "cutout_against_prior_textured_control" if cutout else
+                "dump_against_matched_neutral_control",
         "status": "invalid" if rep.failures else "valid",
         "inputs": {"log": str(log_path), "dump": str(dump_dir),
                    "control": str(control_dir), "frames": list(frames),
                    "pip": list(pip), "size": f"{width}x{height}",
-                   "sampled_views": expected_views},
+                   "sampled_views": expected_views,
+                   **({"control_log": str(control_log)} if cutout else {})},
         "geoms": {
             "declarations": geoms["declarations"],
             "distinct_hashes": geoms["distinct"],
@@ -1151,13 +1433,24 @@ def main(argv=None):
     ap = argparse.ArgumentParser(
         description="Independent CPU validation of the N7 M1 LEVELMODEL animated "
                     "surface stream: one deferred dump and one log against one "
-                    "matched deferred neutral control root.")
+                    "matched deferred neutral control root, or, with --cutout, "
+                    "the postcut deferred alpha-test run against the prior "
+                    "textured uncut run of the same frames.")
     ap.add_argument("--log", required=True,
                     help="engine log with LEVELIVE/LEVELBRDF/LEVELMODELGEOM/"
-                         "LEVELMODEL rows")
-    ap.add_argument("--dump", required=True, help="textured animated live root")
+                         "LEVELMODEL rows (plus LEVELMODELCUT rows with --cutout)")
+    ap.add_argument("--dump", required=True,
+                    help="textured animated live root, or the postcut root with "
+                         "--cutout")
     ap.add_argument("--control", required=True,
-                    help="matched deferred neutral live root of the same level")
+                    help="matched deferred neutral live root of the same level, "
+                         "or the prior textured uncut root with --cutout")
+    ap.add_argument("--control-log", dest="control_log",
+                    help="with --cutout: the prior textured run's log; forbidden "
+                         "without --cutout")
+    ap.add_argument("--cutout", action="store_true",
+                    help="validate the deferred alpha-test profile: --dump is the "
+                         "postcut run, --control the prior textured uncut run")
     ap.add_argument("--frames", required=True,
                     help="comma-separated sampled plays, e.g. 80,250,251,800,1775")
     ap.add_argument("--pip", default="",
@@ -1166,6 +1459,10 @@ def main(argv=None):
     ap.add_argument("--output", help="write the JSON report here instead of stdout")
     args = ap.parse_args(argv)
     try:
+        if args.cutout and not args.control_log:
+            raise InputError("--cutout requires --control-log")
+        if args.control_log and not args.cutout:
+            raise InputError("--control-log is only valid together with --cutout")
         frames = _parse_frames(args.frames)
         pip = _parse_frames(args.pip) if args.pip.strip() else []
         if set(pip) - set(frames):
@@ -1174,7 +1471,8 @@ def main(argv=None):
     except InputError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
-    report = analyze(args.log, args.dump, args.control, frames, pip, width, height)
+    report = analyze(args.log, args.dump, args.control, frames, pip, width, height,
+                     cutout=args.cutout, control_log=args.control_log)
     text = json.dumps(report, indent=2, allow_nan=False) + "\n"
     if args.output:
         try:

@@ -3,8 +3,9 @@
 **GLM 5.3 Flash (Z.ai, T3 Code) · 14 December 2026**
 
 Offline CPU-only verifier for the sampled animated surface stream
-(`LEVELMODEL`/`LEVELMODELGEOM`) of the frozen N7 M1 animated surface gate
-(branch `dx12-native-level`, brief ancestor `fb7b5519b`; the frozen contract
+(`LEVELMODEL`/`LEVELMODELGEOM`, plus `LEVELMODELCUT` in the cutout profile)
+of the frozen N7 M1 animated surface gate (branch `dx12-native-level`; brief
+ancestor `fb7b5519b`, cutout profile ancestor `b28915c6c`; the frozen contract
 text is held outside the repository). Python 3.11 standard library + NumPy
 only: no image files, no texture decoding, no D3D/DXGI/Vulkan calls and no
 engine APIs. It reuses the frozen `LEVELIVE` row grammar of `materials.py`,
@@ -19,11 +20,17 @@ py -3.11 -B tools/renderer_research/level_lighting/models.py `
   --control <matched deferred neutral live root> `
   --frames 80,250,251,800,1775 --pip 250,251 --size 2560x1440 --output report.json
 
+py -3.11 -B tools/renderer_research/level_lighting/models.py `
+  --log <postcut.log> --control-log <prior_textured.log> --cutout `
+  --dump <postcut live root> --control <prior textured uncut live root> `
+  --frames 80,250,251,800,1775 --pip 250,251 --size 2560x1440 --output cutout.json
+
 py -3.11 -B -m unittest discover -s tools/renderer_research/level_lighting -p "test_models.py"
 ```
 
 Exit code `0` valid, `1` invalid, `2` bad arguments. `--pip` is optional; every
-`--pip` play must be a `--frames` play. Native dimensions are 1..16384 per axis
+`--pip` play must be a `--frames` play. `--control-log` is required with
+`--cutout` and forbidden without it. Native dimensions are 1..16384 per axis
 with at most 33554432 pixels. The default calibration runs before the animated
 alpha checks: identity and exactness are the acceptance gate, and the
 animated-pixel rules only interpret calibrated pairs. Other tools (`inputs`,
@@ -35,10 +42,11 @@ independently; nothing here relaxes them.
 One decorated log carries, per view in order: the `LEVELIVE view` row (frozen
 27-token grammar, `materials.py` property), exactly one `LEVELBRDF` row for
 every sampled view, then the view's `LEVELMODEL` rows grouped rigid, skin,
-hands in that order before the next view. `LEVELMODELGEOM` rows may appear
-anywhere from preplay onward. Counts are canonical decimal, hashes lowercase
-16-hex, float words lowercase 8-hex; any `error` row on `LEVELBRDF`,
-`LEVELMODEL` or `LEVELMODELGEOM` fails the run.
+hands in that order before the next view — with `--cutout`, that view's
+`LEVELMODELCUT` rows follow its `LEVELMODEL` rows. `LEVELMODELGEOM` rows may
+appear anywhere from preplay onward. Counts are canonical decimal, hashes
+lowercase 16-hex, float words lowercase 8-hex; any `error` row on `LEVELBRDF`,
+`LEVELMODEL`, `LEVELMODELGEOM` or `LEVELMODELCUT` fails the run.
 
 | Row | Fields |
 | --- | --- |
@@ -46,6 +54,7 @@ anywhere from preplay onward. Counts are canonical decimal, hashes lowercase
 | `LEVELBRDF` | `dev view` + 8 lowercase hex8 words; exactly one per sampled view, before that view's model rows (word semantics stay `direct.py` property) |
 | `LEVELMODELGEOM` | `hash16 rows repaired nonfinite`, all decimal counters unsigned |
 | `LEVELMODEL` | `dev main\|pip rigid\|skin\|hands ordinal mode geomHash16` + 9 float-bit words (material, scale, parallax, positive XYZ, negative XYZ) + 6 texture hashes; absent images `0000000000000000` |
+| `LEVELMODELCUT` | `dev pip\|main rigid\|skin ordinal threshold8`; cutout dump logs only — rejected in the default profile (`cut_row_in_default`) and in the control log (`cut_row_in_control`) |
 
 Geometry declaration accounting: every `LEVELMODELGEOM` row counts against
 the caps — equal hashes do not deduplicate declarations for the declaration
@@ -65,6 +74,20 @@ Sampled `LEVELMODEL` groups: dense ordinals from 0 within each kind, no
 duplicates, no extras, kind groups in rigid, skin, hands order (no
 regression), hands rows on main only. The per-kind row counts must equal the
 parsed receipt draw counts, including draws with no visible pixels.
+
+`LEVELMODELCUT` rows (cutout dump logs) follow the producer grammar exactly:
+`dev`/`ordinal` canonical decimal, `pip|main`, kind `rigid|skin` (Aref cannot
+appear on hands, so the grammar has no hands kind), `threshold8` the IEEE
+float32 bit pattern of the harvested alpha-test threshold. They must sit
+inside their view block after that view's `LEVELMODEL` rows (a `LEVELMODEL`
+row after a cut row, or a cut row before any model row, fails), be bound to
+the current sampled view, and appear on sampled plays only. The threshold
+word is pinned: it must be the float32 bit pattern of 200/255 = 0.78431…
+(`cut_threshold` otherwise). The cut rows of a sampled view must be exactly
+that view's Mode::Aref `LEVELMODEL` rows — same (kind, ordinal) pairs, dense
+in the original rigid then skin order (`cut_correspondence` otherwise), so
+every cut row is tightly bound to one recorded mode-2 source identity and no
+row exists for any other mode.
 
 ## Per-binding rules
 
@@ -142,17 +165,81 @@ Failure codes: `dir_missing`, `dir_not_regular`, `frame_dir_missing`,
 `geom_budget`, `size_mismatch`, `unresolved_animated_id`, `hands_tag_in_pip`,
 `material_code_mismatch`, `flat_gloss_byte`, `no_animated_change`,
 `no_display_change`, `no_rigid_witness`, `no_skin_witness`,
-`no_hands_witness`.
+`no_hands_witness`, `cut_row_in_default`, `cut_row_in_control`,
+`cut_key_mismatch`, `cut_unsampled`, `cut_before_model`, `model_after_cut`,
+`cut_threshold`, `cut_correspondence`, `cut_oversize`,
+`control_view_sequence`, `control_view_mismatch`, `control_model_rows`,
+`control_unresolved_animated_id`, `control_hands_tag_in_pip`,
+`cut_foreign_pixel`, `retained_depth_change`, `cut_depth_shallower`,
+`cut_depth_invalid`, `cut_background_depth`, `no_cutout_change`.
+
+## Cutout profile (`--cutout --control-log`)
+
+`--cutout` validates the deferred alpha-test run instead. `--dump` is the
+postcut root, `--control` the prior textured uncut root of the same frames
+and `--control-log` that prior run's log; `--control-log` is required with
+`--cutout` and forbidden without it (exit code 2). There is no tolerance and
+no fabricated control input anywhere in this profile.
+
+Cross-log pairing: the control log is parsed under the same rules (any
+failure invalidates the run, including `LEVELMODELCUT` rows, which cannot
+exist in a log recorded before the cut). Every sampled `LEVELIVE` header of
+the dump log needs its control counterpart with the same dev, play and view
+in the same order (`control_view_sequence`, `control_view_mismatch`), and
+every sampled `LEVELMODEL` group must be byte-identical to its counterpart
+(`control_model_rows`) — the bindings and geometry identities are unchanged
+by the cut. `LEVELBRDF`/`LEVELMODELGEOM`/`LEVELIVE` payloads are not
+cross-pinned: live state may differ between the two captures.
+
+Receipts stay untouched by the cut: `issued`, `trees`, `rigid`, `skin`,
+`main.hands` remain byte-identical across the pair and are parsed exactly as
+in the default profile, from both roots.
+
+Id/depth legality: the postcut id plane may leave its prior value only where
+the prior id resolves to a rigid/skin receipt draw whose recorded binding
+mode is 2 (`cut_foreign_pixel` otherwise; hands can never qualify). Pixels
+that keep their id keep bit-exact hardware depth (`retained_depth_change`).
+At changed pixels the new depth must be finite within [0, 1]
+(`cut_depth_invalid`), never shallower than the prior depth
+(`cut_depth_shallower`), and exactly the bit pattern of 1.0 wherever the new
+id is background (`cut_background_depth`). Every id on both planes must
+resolve to an actual receipt draw (`unresolved_animated_id` /
+`control_unresolved_animated_id`, `hands_tag_in_pip` /
+`control_hands_tag_in_pip`).
+
+Changed-only-from-Aref exactness: `albedo.raw`, `position.raw`, `accum.raw`,
+`scene.raw` and `color.raw` must stay byte-equal to the prior run at every
+pixel that did not change id — including static, sky and background pixels —
+and `sky.raw`/`weather.raw` stay byte-identical across the pair. The run must
+actually cut: at least one id pixel changes over the run
+(`no_cutout_change`). The report carries per-view changed-pixel counts, new
+id classes of the changed pixels (background/static/rigid/skin/hands) and
+the albedo/display change counts over the changed pixels.
+
+Opaque alpha evidence stays strict on the postcut planes: every surviving
+and newly revealed animated pixel (all three kinds, resolved against the
+receipts) must carry its binding's material code in the position alpha and
+Flat/Aref pixels gloss byte 2, so revealed animated ids are validated like
+any other pixel. The default profile's run gates (changed albedo RGB, changed
+display, per-kind witnesses) belong to the prior textured run and are not
+re-run here.
 
 ## Report
 
-`status`, `failures`, `warnings`, `parity_claimed: false`, per-view evidence
+`status`, `failures`, `warnings`, `parity_claimed: false`, `ancestor` of the
+base brief, `cutout_ancestor` of the cutout profile brief, `mode`
+(`dump_against_matched_neutral_control`, or
+`cutout_against_prior_textured_control` with `--cutout`, which also records
+`control_log` in `inputs`), per-view evidence
 (receipt identity with sizes and SHA-256, per-kind receipt draw counts and
 model row counts, mode histograms, distinct geometry/texture hashes, animated
 pixel counts, unresolved/mismatch counters, outside-mismatch counters,
-visible-mode counts, display-change counts), per-run totals (animated and
-changed pixels, witnesses, declaration accounting, distinct hashes) plus the
-enforced `limits` and a bounded sorted sample of the distinct hashes.
+visible-mode counts, display-change counts, and with `--cutout` the
+changed-pixel counts, new id classes, depth-rule counters and
+`control_`-prefixed prior-plane counters), per-run totals (animated and
+changed pixels, witnesses, cut pixels, declaration accounting, distinct
+hashes) plus the enforced `limits` and a bounded sorted sample of the
+distinct hashes.
 
 ## Limits
 
@@ -162,4 +249,8 @@ correctness claim, no per-light behaviour and no source parity. Receipt
 palettes are bounds-checked only (finite words, counts); `LEVELBRDF` word
 semantics stay `direct.py` property; `LEVELLIGHT`/`LEVELLIGHTDATA`,
 `LEVELGBMAT`/`LEVELGBGLOSS` and the `LEVELTEX` inventory belong to the other
-validators. The report states `parity_claimed: false`.
+validators. The cutout profile proves the logged threshold word against its
+pinned value and the depth/id/alpha-test response of the postcut capture; it
+does not re-derive the alphaRef from any texture and does not validate the
+prior run's own gates — its byte identity to the postcut receipts and logs is
+the acceptance. The report states `parity_claimed: false`.

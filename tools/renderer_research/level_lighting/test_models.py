@@ -41,11 +41,11 @@ SKIN_TAG = 0xC0000000
 HANDS_TAG = 0xE0000000
 ZERO16 = "0000000000000000"
 
-MODE_FLAT, MODE_BUMP = 1, 3
+MODE_FLAT, MODE_AREF, MODE_BUMP = 1, 2, 3
 MODE_CLASSIC, MODE_DETAIL_CLASSIC = 4, 5
 MODE_HUD = 8
-STAGES = {MODE_FLAT: 1, MODE_BUMP: 2, MODE_CLASSIC: 3, MODE_DETAIL_CLASSIC: 6,
-          MODE_HUD: 2}
+STAGES = {MODE_FLAT: 1, MODE_AREF: 1, MODE_BUMP: 2, MODE_CLASSIC: 3,
+          MODE_DETAIL_CLASSIC: 6, MODE_HUD: 2}
 
 
 def f32bits(value):
@@ -88,10 +88,18 @@ def skin_receipt(draws):
 
 
 class Fixture:
-    """One synthetic animated-surface run: log, textured dump, neutral control."""
+    """One synthetic animated-surface run: log, textured dump, neutral control.
 
-    def __init__(self, root, seed=1, mutate=None):
+    With cutout=True the fixture instead models the deferred alpha-test
+    profile: dump/ hold the postcut run, control/ the prior textured uncut
+    run of the same frames, run.log the postcut log (LEVELMODEL rows plus
+    LEVELMODELCUT rows) and prior.log the prior run's log.
+    """
+
+    def __init__(self, root, seed=1, mutate=None, cutout=False):
         self.rng = random.Random(seed * 104729 + 7919)
+        self.cutout = cutout
+        self.cut_pixels = (2, 3)
         self.root = Path(root)
         self.plays = sorted(self.rng.sample(range(100, 9999), 2))
         self.pip_play = self.plays[1]
@@ -104,8 +112,9 @@ class Fixture:
         self.devs = sorted(self.rng.sample(range(100, 90000), 3))
 
         # Bindings: (kind, ordinal, mode, material, scale, parallax, geom, vertices).
+        # rigid 0 is the profile's Mode::Aref (cutout) binding.
         self.bindings = [
-            ("rigid", 0, MODE_FLAT, 0.25, 0.0, 0.0, "r0", 4),
+            ("rigid", 0, MODE_AREF, 0.25, 0.0, 0.0, "r0", 4),
             ("rigid", 1, MODE_BUMP, 0.5, 0.0, 0.0, "r1", 4),
             ("skin", 0, MODE_CLASSIC, 0.75, 0.0, 0.1, "s0", 6),
             ("skin", 1, MODE_DETAIL_CLASSIC, 1.0, 1.5, 0.0, "s1", 3),
@@ -156,8 +165,12 @@ class Fixture:
         raise KeyError((kind, ordinal))
 
     def build_planes(self):
+        # Hardware depth is finite within [0, 1); the cutout rules compare
+        # against it, so the fixture never writes NaN or out-of-range words.
+        self.depth = np.array(
+            [self.rng.uniform(0.05, 0.95) for _ in range(PIX)], dtype="<f4") \
+            .tobytes()
         rng_bytes = bytes(self.rng.randrange(256) for _ in range(PIX * 8))
-        self.depth = rng_bytes[:PIX * 4]
         self.accum = rng_bytes
         scene = np.zeros((PIX, 4), dtype=np.float16)
         scene[:, 3] = np.float16(1.0)
@@ -226,8 +239,8 @@ class Fixture:
                     self.rng.randrange(256) for _ in range(3))
                 if index == self.quiet_changed_pixel:
                     continue  # albedo RGB changes, the display stays equal
-                dump_alpha[index] = 2 if self.binding_at(kind, ordinal)[2] == \
-                    MODE_FLAT else self.rng.randrange(3, 250)
+                dump_alpha[index] = 2 if self.binding_at(kind, ordinal)[2] in \
+                    (MODE_FLAT, MODE_AREF) else self.rng.randrange(3, 250)
             albedo_dump = rgba(bytes(dump_rgb), bytes(dump_alpha))
             albedo_control = rgba(bytes(control_rgb), bytes(control_alpha))
 
@@ -276,15 +289,43 @@ class Fixture:
         return f"LEVELIVE view {dev} {play} {view} 15 7 {W} {H} {draws} " \
             f"{DIGEST} {VP16}"
 
+    def cut_lines(self, dev, view):
+        """LEVELMODELCUT rows of one sampled view: rigid then skin Aref
+        bindings in stream order with the pinned threshold word."""
+        threshold = f32bits(200.0 / 255.0)
+        lines = []
+        for kind in ("rigid", "skin"):
+            for entry in self.bindings:
+                if entry[0] == kind and entry[2] == MODE_AREF:
+                    lines.append(f"LEVELMODELCUT {dev} {view} {kind} {entry[1]} "
+                                 f"{threshold:08x}")
+        return lines
+
     def build_lines(self):
-        self.lines = list(self.geom_lines())
-        self.lines.append(self.view_line(self.devs[0], self.preplay, "main", 0))
-        self.lines.append(self.view_line(self.devs[1], self.plays[0], "main", 5))
-        self.lines += self.model_lines(self.devs[1], "main")
-        self.lines.append(self.view_line(self.devs[2], self.pip_play, "pip", 4))
-        self.lines += self.model_lines(self.devs[2], "pip")
-        self.lines.append(self.view_line(self.devs[2], self.pip_play, "main", 5))
-        self.lines += self.model_lines(self.devs[2], "main")
+        geoms = self.geom_lines()
+        main_models = self.model_lines(self.devs[1], "main")
+        pip_models = self.model_lines(self.devs[2], "pip")
+        main2_models = self.model_lines(self.devs[2], "main")
+
+        def compose(with_cuts):
+            lines = list(geoms)
+            lines.append(self.view_line(self.devs[0], self.preplay, "main", 0))
+            lines.append(self.view_line(self.devs[1], self.plays[0], "main", 5))
+            lines += main_models
+            if with_cuts:
+                lines += self.cut_lines(self.devs[1], "main")
+            lines.append(self.view_line(self.devs[2], self.pip_play, "pip", 4))
+            lines += pip_models
+            if with_cuts:
+                lines += self.cut_lines(self.devs[2], "pip")
+            lines.append(self.view_line(self.devs[2], self.pip_play, "main", 5))
+            lines += main2_models
+            if with_cuts:
+                lines += self.cut_lines(self.devs[2], "main")
+            return lines
+
+        self.lines_prior = compose(False)
+        self.lines = compose(self.cutout)
 
     def log_text(self):
         return "".join(self.prefix + line + "\r\n" for line in self.lines)
@@ -307,6 +348,9 @@ class Fixture:
 
     def write(self):
         self.write_log()
+        if self.cutout:
+            self.write_cutout_roots()
+            return
         for play, view in self.view_plays():
             planes = self.plane_main if view == "main" else self.plane_pip
             folder = self.root / "dump" / f"f{play}"
@@ -326,8 +370,77 @@ class Fixture:
             for name, data in control_files.items():
                 (control_folder / name).write_bytes(data)
 
+    # ---------------------------------------------------------------- cutout
+    def cutout_pair(self, view, base):
+        """Prior textured and postcut file sets of one view. Pixels
+        cut_pixels[0] reveals background and cut_pixels[1] reveals skin
+        ordinal 1; only those two id pixels change, with a legal new depth."""
+        ids = list(struct.unpack(f"<{PIX}I", base["id.raw"]))
+        depth = list(struct.unpack(f"<{PIX}I", base["depth.raw"]))
+        albedo = bytearray(base["albedo.dump"])
+        position = bytearray(base["position.raw"])
+        color = bytearray(base["color.raw"])
+        background_pixel, reveal_pixel = self.cut_pixels
+        ids[background_pixel] = 0
+        depth[background_pixel] = f32bits(1.0)
+        start = background_pixel * 4
+        albedo[start:start + 3] = bytes(self.rng.randrange(256) for _ in range(3))
+        albedo[start + 3] = 0
+        position[background_pixel * 8 + 6:background_pixel * 8 + 8] = \
+            position_word(100, 0)
+        color[start:start + 3] = bytes(self.rng.randrange(256) for _ in range(3))
+        color[start + 3] = 0
+        old_depth = struct.unpack("<f", struct.pack("<I", depth[reveal_pixel]))[0]
+        ids[reveal_pixel] = SKIN_TAG | 1
+        depth[reveal_pixel] = f32bits(min(float(old_depth) + 0.05, 0.97))
+        start = reveal_pixel * 4
+        albedo[start:start + 3] = bytes(self.rng.randrange(256) for _ in range(3))
+        albedo[start + 3] = 5
+        position[reveal_pixel * 8 + 6:reveal_pixel * 8 + 8] = \
+            position_word(100, CODES[1.0])
+        color[start:start + 3] = bytes(self.rng.randrange(256) for _ in range(3))
+        common = {f"{view}.{name}": data for name, data in base.items()
+                  if name not in ("id.raw", "depth.raw", "position.raw",
+                                  "color.raw", "albedo.dump", "albedo.control",
+                                  "control.color.raw")}
+        prior = {f"{view}.id.raw": base["id.raw"],
+                 f"{view}.depth.raw": base["depth.raw"],
+                 f"{view}.position.raw": base["position.raw"],
+                 f"{view}.albedo.raw": base["albedo.dump"],
+                 f"{view}.color.raw": base["color.raw"]}
+        post = {f"{view}.id.raw": struct.pack(f"<{PIX}I", *ids),
+                f"{view}.depth.raw": struct.pack(f"<{PIX}I", *depth),
+                f"{view}.position.raw": bytes(position),
+                f"{view}.albedo.raw": bytes(albedo),
+                f"{view}.color.raw": bytes(color)}
+        for files in (prior, post):
+            files.update(common)
+            files.update(self._receipts(view))
+        return prior, post
+
+    def write_cutout_roots(self):
+        for play, view in self.view_plays():
+            base = self.plane_main if view == "main" else self.plane_pip
+            prior, post = self.cutout_pair(view, base)
+            for side, files in (("dump", post), ("control", prior)):
+                folder = self.root / side / f"f{play}"
+                folder.mkdir(parents=True, exist_ok=True)
+                for name, data in files.items():
+                    (folder / name).write_bytes(data)
+
+    def rewrite_side(self, side, name, data):
+        """Overwrite one file name in every sampled folder of one root."""
+        for play, _view in self.view_plays():
+            path = self.root / side / f"f{play}" / name
+            if path.exists():
+                path.write_bytes(data)
+
     def write_log(self):
         (self.root / "run.log").write_bytes(self.log_text().encode("utf-8"))
+        if self.cutout:
+            prior = "".join(self.prefix + line + "\r\n"
+                            for line in self.lines_prior)
+            (self.root / "prior.log").write_bytes(prior.encode("utf-8"))
 
     def rewrite_plane(self, suffix, dump_bytes, control_bytes=None):
         for play, view in self.view_plays():
@@ -369,9 +482,15 @@ class Fixture:
         raise AssertionError(f"no model line {prefix!r}")
 
     def reload(self):
-        self.report = models.analyze(str(self.root / "run.log"), str(self.dump),
-                                     str(self.control), list(self.plays),
-                                     [self.pip_play], W, H)
+        if self.cutout:
+            self.report = models.analyze(
+                str(self.root / "run.log"), str(self.dump), str(self.control),
+                list(self.plays), [self.pip_play], W, H,
+                cutout=True, control_log=str(self.root / "prior.log"))
+        else:
+            self.report = models.analyze(str(self.root / "run.log"), str(self.dump),
+                                         str(self.control), list(self.plays),
+                                         [self.pip_play], W, H)
         self.codes_list = [failure["code"] for failure in self.report["failures"]]
 
 
@@ -661,12 +780,133 @@ def add_weather(fix, both_sides=True, same_bytes=True):
             (folder / f"{view}.weather.raw").write_bytes(weather)
 
 
+def m_cut_row_default(fix):
+    fix.lines.append(f"LEVELMODELCUT {fix.devs[1]} main rigid 0 "
+                     f"{f32bits(200.0 / 255.0):08x}")
+    fix.write_log()
+
+
+# ---------------------------------------------------------------- cutout mutations
+def c_side_bytes(fix, view, name):
+    play = next(play for play, name_ in fix.view_plays() if name_ == view)
+    return bytearray((fix.root / "dump" / f"f{play}" / name).read_bytes())
+
+
+def c_write_side(fix, view, name, data):
+    fix.rewrite_side("dump", name, bytes(data))
+
+
+def c_missing_threshold(fix):
+    for index, line in enumerate(fix.lines):
+        if line.startswith("LEVELMODELCUT "):
+            fix.lines[index] = " ".join(line.split()[:-1])
+            break
+    fix.write_log()
+
+
+def c_wrong_threshold(fix):
+    for index, line in enumerate(fix.lines):
+        if line.startswith("LEVELMODELCUT "):
+            parts = line.split()
+            parts[5] = f"{f32bits(0.5):08x}"
+            fix.lines[index] = " ".join(parts)
+            break
+    fix.write_log()
+
+
+def c_missed_mode(fix):
+    fix.lines = [line for line in fix.lines
+                 if not line.startswith("LEVELMODELCUT ")]
+    fix.write_log()
+
+
+def c_foreign_pixel(fix):
+    ids = list(struct.unpack(f"<{PIX}I", fix.plane_main["id.raw"]))
+    ids[fix.static_pixel] = 8
+    c_write_side(fix, "main", "main.id.raw", struct.pack(f"<{PIX}I", *ids))
+
+
+def c_retained_depth(fix):
+    words = c_side_bytes(fix, "main", "main.depth.raw")
+    words[5 * 4] ^= 0x01
+    c_write_side(fix, "main", "main.depth.raw", words)
+
+
+def c_shallower(fix):
+    prior = struct.unpack(f"<{PIX}I", fix.plane_main["depth.raw"])
+    old = struct.unpack("<f", struct.pack("<I", prior[fix.cut_pixels[1]]))[0]
+    words = c_side_bytes(fix, "main", "main.depth.raw")
+    words[fix.cut_pixels[1] * 4:fix.cut_pixels[1] * 4 + 4] = \
+        struct.pack("<I", f32bits(float(old) - 0.05))
+    c_write_side(fix, "main", "main.depth.raw", words)
+
+
+def c_depth_nonfinite(fix):
+    words = c_side_bytes(fix, "main", "main.depth.raw")
+    words[fix.cut_pixels[1] * 4:fix.cut_pixels[1] * 4 + 4] = \
+        struct.pack("<I", 0x7FC00000)
+    c_write_side(fix, "main", "main.depth.raw", words)
+
+
+def c_background_depth(fix):
+    words = c_side_bytes(fix, "main", "main.depth.raw")
+    words[fix.cut_pixels[0] * 4:fix.cut_pixels[0] * 4 + 4] = \
+        struct.pack("<I", f32bits(0.999))
+    c_write_side(fix, "main", "main.depth.raw", words)
+
+
+def c_no_change(fix):
+    for play, view in fix.view_plays():
+        base = fix.plane_main if view == "main" else fix.plane_pip
+        folder = fix.root / "dump" / f"f{play}"
+        for suffix, data in (("id.raw", base["id.raw"]),
+                             ("depth.raw", base["depth.raw"]),
+                             ("position.raw", base["position.raw"]),
+                             ("albedo.raw", base["albedo.dump"]),
+                             ("color.raw", base["color.raw"])):
+            (folder / f"{view}.{suffix}").write_bytes(data)
+
+
+def c_cut_rows_in_control(fix):
+    fix.lines_prior += fix.cut_lines(fix.devs[1], "main")
+    fix.write_log()
+
+
+def c_control_model_rows(fix):
+    for index, line in enumerate(fix.lines_prior):
+        if line.startswith("LEVELMODEL "):
+            parts = line.split()
+            parts[16] = f"{fix.rng.getrandbits(64):016x}"
+            fix.lines_prior[index] = " ".join(parts)
+            break
+    fix.write_log()
+
+
+def c_revealed_material(fix):
+    reveal = fix.cut_pixels[1]
+    position = c_side_bytes(fix, "main", "main.position.raw")
+    position[reveal * 8 + 6:reveal * 8 + 8] = position_word(100, CODES[0.5])
+    c_write_side(fix, "main", "main.position.raw", position)
+
+
+def c_retained_plane_change(fix):
+    pixel = 4  # rigid 1 tag, id retained by the cut
+    albedo = c_side_bytes(fix, "main", "main.albedo.raw")
+    albedo[pixel * 4] ^= 0x55
+    c_write_side(fix, "main", "main.albedo.raw", albedo)
+
+
 # ---------------------------------------------------------------- tests
 class ModelsTest(unittest.TestCase):
     def build(self, **kwargs):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         return Fixture(temporary.name, **kwargs)
+
+    def build_cutout(self, **kwargs):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        return Fixture(temporary.name, cutout=True, **kwargs)
 
     def assert_invalid(self, fix, code):
         self.assertEqual(fix.report["status"], "invalid", fix.report["failures"])
@@ -690,7 +930,7 @@ class ModelsTest(unittest.TestCase):
         self.assertEqual(main["models"]["hands"]["rows"], 1)
         self.assertEqual(main["models"]["hands"]["mode_histogram"], {"Hud": 1})
         self.assertEqual(main["receipts"], {"rigid": 2, "skin": 2, "hands": 1})
-        self.assertGreater(main["visible_modes"].get("Flat", 0), 0)
+        self.assertGreater(main["visible_modes"].get("Aref", 0), 0)
         pip = fix.report["views"][1]
         self.assertNotIn("hands", pip["receipts"])
         self.assertEqual(pip["hands_visible"], 0)
@@ -932,6 +1172,137 @@ class ModelsTest(unittest.TestCase):
     def test_unresolved_id(self):
         self.assert_invalid(self.build(seed=233, mutate=m_unresolved_id),
                             "unresolved_animated_id")
+
+    def test_cut_row_in_default(self):
+        self.assert_invalid(self.build(seed=239, mutate=m_cut_row_default),
+                            "cut_row_in_default")
+
+
+# ---------------------------------------------------------------- cutout tests
+class CutoutTest(unittest.TestCase):
+    def build(self, **kwargs):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        return Fixture(temporary.name, cutout=True, **kwargs)
+
+    def assert_invalid(self, fix, code):
+        self.assertEqual(fix.report["status"], "invalid", fix.report["failures"])
+        self.assertIn(code, fix.codes_list)
+
+    def test_pinned_threshold_word(self):
+        self.assertEqual(models.CUTOUT_THRESHOLD_BITS, f32bits(200.0 / 255.0))
+        self.assertAlmostEqual(models.CUTOUT_THRESHOLD, 0.78431, places=5)
+        self.assertEqual(models.CUTOUT_BACKGROUND_BITS, f32bits(1.0))
+
+    def test_valid_cutout_pair_passes(self):
+        fix = self.build(seed=241)
+        self.assertEqual(fix.report["status"], "valid", fix.report["failures"])
+        report = fix.report
+        self.assertEqual(report["mode"], "cutout_against_prior_textured_control")
+        self.assertEqual(report["inputs"]["control_log"],
+                         str(fix.root / "prior.log"))
+        self.assertEqual(report["cutout_ancestor"], models.CUTOUT_ANCESTOR)
+        self.assertEqual(report["totals"]["cut_changed_pixels"], 6)
+        for view in report["views"]:
+            self.assertTrue(view["complete"])
+            self.assertEqual(view["cut_changed_pixels"], 2)
+            self.assertEqual(view["cut_foreign_pixels"], 0)
+            self.assertEqual(view["cut_retained_depth_changes"], 0)
+            self.assertEqual(view["cut_depth_invalid"], 0)
+            self.assertEqual(view["cut_depth_shallower"], 0)
+            self.assertEqual(view["cut_background_depth_mismatches"], 0)
+            self.assertEqual(view["cut_new_id_classes"],
+                             {"background": 1, "static": 0, "rigid": 0,
+                              "skin": 1, "hands": 0})
+            self.assertEqual(view["cut_albedo_rgb_changed"], 2)
+            self.assertEqual(view["material_code_mismatches"], 0)
+            self.assertEqual(view["flat_gloss_mismatches"], 0)
+            self.assertEqual(view["control_unresolved_rigid"], 0)
+            self.assertEqual(view["control_unresolved_skin"], 0)
+            self.assertEqual(view["control_unresolved_hands"], 0)
+            self.assertNotIn("id.raw", view["identical"])
+            self.assertNotIn("depth.raw", view["identical"])
+            self.assertEqual(view["outside_mismatch_albedo"], 0)
+            self.assertEqual(view["outside_mismatch_position"], 0)
+        revealed = fix.report["views"][0]["visible_modes"].get("DetailClassic", 0)
+        self.assertGreaterEqual(revealed, 2)  # surviving plus revealed skin 1
+
+    def test_cutout_cli_output(self):
+        fix = self.build(seed=251)
+        out = Path(fix.root) / "cutout.json"
+        code = models.main(["--log", str(fix.root / "run.log"), "--dump",
+                            str(fix.dump), "--control", str(fix.control),
+                            "--control-log", str(fix.root / "prior.log"),
+                            "--cutout", "--frames",
+                            ",".join(str(play) for play in fix.plays),
+                            "--pip", str(fix.pip_play), "--size", f"{W}x{H}",
+                            "--output", str(out)])
+        self.assertEqual(code, 0)
+        report = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(report["status"], "valid")
+        self.assertEqual(report["mode"], "cutout_against_prior_textured_control")
+
+    def test_cutout_requires_control_log(self):
+        fix = self.build(seed=257)
+        base = ["--log", str(fix.root / "run.log"), "--dump", str(fix.dump),
+                "--control", str(fix.control), "--frames",
+                ",".join(str(play) for play in fix.plays), "--pip",
+                str(fix.pip_play), "--size", f"{W}x{H}"]
+        self.assertEqual(models.main(base + ["--cutout"]), 2)
+        self.assertEqual(models.main(base + ["--control-log",
+                                             str(fix.root / "prior.log")]), 2)
+
+    def test_missing_threshold(self):
+        self.assert_invalid(self.build(seed=263, mutate=c_missing_threshold),
+                            "line_malformed")
+
+    def test_wrong_threshold(self):
+        self.assert_invalid(self.build(seed=269, mutate=c_wrong_threshold),
+                            "cut_threshold")
+
+    def test_missed_mode(self):
+        self.assert_invalid(self.build(seed=271, mutate=c_missed_mode),
+                            "cut_correspondence")
+
+    def test_foreign_pixel(self):
+        self.assert_invalid(self.build(seed=277, mutate=c_foreign_pixel),
+                            "cut_foreign_pixel")
+
+    def test_change_at_retained_id(self):
+        self.assert_invalid(self.build(seed=281, mutate=c_retained_depth),
+                            "retained_depth_change")
+
+    def test_shallower(self):
+        self.assert_invalid(self.build(seed=283, mutate=c_shallower),
+                            "cut_depth_shallower")
+
+    def test_depth_nonfinite(self):
+        self.assert_invalid(self.build(seed=293, mutate=c_depth_nonfinite),
+                            "cut_depth_invalid")
+
+    def test_background_depth(self):
+        self.assert_invalid(self.build(seed=307, mutate=c_background_depth),
+                            "cut_background_depth")
+
+    def test_no_change(self):
+        self.assert_invalid(self.build(seed=311, mutate=c_no_change),
+                            "no_cutout_change")
+
+    def test_cut_rows_in_control_log(self):
+        self.assert_invalid(self.build(seed=313, mutate=c_cut_rows_in_control),
+                            "cut_row_in_control")
+
+    def test_control_model_rows_differ(self):
+        self.assert_invalid(self.build(seed=317, mutate=c_control_model_rows),
+                            "control_model_rows")
+
+    def test_revealed_material_code(self):
+        self.assert_invalid(self.build(seed=331, mutate=c_revealed_material),
+                            "material_code_mismatch")
+
+    def test_retained_pixel_plane_change(self):
+        self.assert_invalid(self.build(seed=337, mutate=c_retained_plane_change),
+                            "outside_mismatch_albedo")
 
 
 if __name__ == "__main__":
