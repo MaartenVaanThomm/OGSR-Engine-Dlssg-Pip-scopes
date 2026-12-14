@@ -5,10 +5,8 @@ Author: GLM 5.3 Flash (Z.AI)
 `cascades.py` is a bounded offline CPU checker for the R4 shadow-cascade planes of one
 schema-1 `r4_attachment_dump` directory. It scopes stage `sun72`, roles `sun0`, `sun1`,
 `sun2`, and reuses only `fnv1a64` and `strict_loads` from [gbuffer.py](gbuffer.py).
-Validation grammar was verified against the pinned R4 baseline
-`E:/Build/native-N0-20261213/dump-n7ra/manifest.jsonl` (header + rows, no footer) and
-positively against the real sun72 pilot `E:/Build/native-N0-20261213/dump-s7a`
-(21 planes, status valid).
+The [R4 reference](../../../docs/renderer/N7_SHADOWS.md) uses a manifest header and rows without a footer.
+The paired check passed on two independent launches with 21 maps each.
 
 ## Usage
 
@@ -62,5 +60,5 @@ changes are counted and warned, never failed. No native parity is claimed anywhe
 (grammar, malformed types, selection, ordering, seq, drift, per-role format, fail-closed
 RGBA8 sun2, error-row variants, plane IO, A/B with device alignment, CLI exit codes,
 pinned-edges run) plus one test that re-validates the pinned baseline manifest
-grammar (skipped when that read-only path is absent). NumPy comes from
-`PYTHONPATH=E:/Build/native-N0-20261213/analysis`.
+grammar. Set `R4_BASELINE_MANIFEST` to the schema-1 baseline manifest path.
+The test skips when the local baseline is absent. Use Python 3.11 with NumPy.
