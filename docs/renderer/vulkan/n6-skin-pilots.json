@@ -1,0 +1,336 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "engine": "bce83157a",
+  "first_module": "d6eeebbec",
+  "runs": {
+    "sk-pilot-ref": {
+      "route": "b54ea77db8b1133b72cee12d289739cbb3641f15503f2ab47dc983b17c0467f2",
+      "module": "none",
+      "plays": 121,
+      "capture_count": 7,
+      "captures": "51eb79ca5ad20674bf901a6f58e99fffe6b7984cd6cacec9abdf8b3391052289",
+      "streams": {
+        "CORDONLIVE": "9694ba4d2af8a0929ce9e3f0849ad1579e67d8c72c114c9609ae894de2b15b8a",
+        "LEVELTREE": "7d5fc6a88b6f41a6df1f3649fd6c87e8421eef1bafbee49226b3a454f33ebc4c",
+        "LEVELSKY": "07318245b39c87ea25666a31d62841e8f28bb04b0361830ffe725a7fa0fdbcec",
+        "CORDONVP": "8aa52b32eebb7b027a220fd787e484caa334d204b08bc0372bd238a3deeaad84",
+        "LEVELRIGID": "843f4c7f1090a81cbdd58e2b44ec22975e2e2384889d6caa95e1c9e50d359922",
+        "LEVELRIGIDKEY": "c00177a74bb6d6f9ab7eed01bd026e3fda139dc28d06453430c4d0f5ab44e972",
+        "LEVELSKIN": "33183f1dc0b68b665d3135ee15600a8c6f55139cbd0fd503ef0e4feef66647ce",
+        "LEVELACTOR": "1ab101cffec6855222429980a4c958e852873fa1c228fc95aa7dae25360a0fa1",
+        "LEVELSKINISSUE": "fbfb3ced29fe6dec0a5504b471536dee072075f9e459d41bf98a3e77c90847c2",
+        "LEVELRIGIDISSUE": "3eef8db7e5183896efc89fcef087d1099dde4182f9a03ed1627d3a7ceeab243b"
+      },
+      "selected": 9741,
+      "with_history": 9739,
+      "events": 2280,
+      "actual_skin_calls": 9620
+    },
+    "sk-pilot-vk": {
+      "route": "b54ea77db8b1133b72cee12d289739cbb3641f15503f2ab47dc983b17c0467f2",
+      "module": "draw-skin-a",
+      "plays": 121,
+      "capture_count": 7,
+      "captures": "51eb79ca5ad20674bf901a6f58e99fffe6b7984cd6cacec9abdf8b3391052289",
+      "streams": {
+        "CORDONLIVE": "9694ba4d2af8a0929ce9e3f0849ad1579e67d8c72c114c9609ae894de2b15b8a",
+        "LEVELTREE": "7d5fc6a88b6f41a6df1f3649fd6c87e8421eef1bafbee49226b3a454f33ebc4c",
+        "LEVELSKY": "07318245b39c87ea25666a31d62841e8f28bb04b0361830ffe725a7fa0fdbcec",
+        "CORDONVP": "8aa52b32eebb7b027a220fd787e484caa334d204b08bc0372bd238a3deeaad84",
+        "LEVELRIGID": "843f4c7f1090a81cbdd58e2b44ec22975e2e2384889d6caa95e1c9e50d359922",
+        "LEVELRIGIDKEY": "c00177a74bb6d6f9ab7eed01bd026e3fda139dc28d06453430c4d0f5ab44e972",
+        "LEVELSKIN": "33183f1dc0b68b665d3135ee15600a8c6f55139cbd0fd503ef0e4feef66647ce",
+        "LEVELACTOR": "1ab101cffec6855222429980a4c958e852873fa1c228fc95aa7dae25360a0fa1"
+      },
+      "selected": 9741,
+      "with_history": 9739,
+      "events": 2280,
+      "differing_files": {}
+    },
+    "sk-wall-a-ref": {
+      "route": "18de6d1fdac89890a81744bc5af02e87f8ca58c6314b95166f1347501843954e",
+      "module": "none",
+      "plays": 2551,
+      "capture_count": 112,
+      "captures": "8605e4956db9ec8d753eec86f7d2ab4026d003803beb3ce821ee71be5eef8169",
+      "streams": {
+        "CORDONLIVE": "b916efe48c38cedb3995074d4561e8d28507638812283b028a444feb9e384af8",
+        "LEVELTREE": "baeb9ab7d3bcab455fe2b3d7428c899b94f0f9440e07cb308de0b82b45133193",
+        "LEVELSKY": "f6b94d759f2352c1d5b05c05457c03700fb086832b78a712f33ed7c4b856ae7a",
+        "CORDONVP": "2cb27ca9fcadca93c47dfe775ce8596ed7dae5a850adc41b07717dfd68d42730",
+        "LEVELRIGID": "996d2ace467bc19cf56f1859c50e600620988248874cfab5fdbd7f0a0276371f",
+        "LEVELRIGIDKEY": "20102a7783943ad14f922627fe16a1ad18178c1cc515fd40101f5db148b11c15",
+        "LEVELSKIN": "1bea185e38b0ddfe4318f1dca47d2e60b2560224856a14fc2975d71c81fac538",
+        "LEVELACTOR": "00c561da61d6d98e6639c2b355bed5e10ce26b3e643a06f3e3ab231e5be3e748",
+        "LEVELSKINISSUE": "61753f2ebaa5d46b4696b9f5d4e1532eedea6919ad83e5ff19acdb58c46f59e5",
+        "LEVELRIGIDISSUE": "8284dc9a9fab7a953a2355594f7e2f3f0fc583959bd626c8535f5baf5569def8"
+      },
+      "selected": 122233,
+      "with_history": 121514,
+      "events": 2284,
+      "actual_skin_calls": 119610
+    },
+    "sk-wall-a-vk": {
+      "route": "18de6d1fdac89890a81744bc5af02e87f8ca58c6314b95166f1347501843954e",
+      "module": "draw-skin-a",
+      "plays": 2551,
+      "capture_count": 112,
+      "captures": "7775147838e51ed289a00b1124a362ff853a8da21e3b212564900c0c48f4a34b",
+      "streams": {
+        "CORDONLIVE": "b916efe48c38cedb3995074d4561e8d28507638812283b028a444feb9e384af8",
+        "LEVELTREE": "baeb9ab7d3bcab455fe2b3d7428c899b94f0f9440e07cb308de0b82b45133193",
+        "LEVELSKY": "f6b94d759f2352c1d5b05c05457c03700fb086832b78a712f33ed7c4b856ae7a",
+        "CORDONVP": "2cb27ca9fcadca93c47dfe775ce8596ed7dae5a850adc41b07717dfd68d42730",
+        "LEVELRIGID": "996d2ace467bc19cf56f1859c50e600620988248874cfab5fdbd7f0a0276371f",
+        "LEVELRIGIDKEY": "20102a7783943ad14f922627fe16a1ad18178c1cc515fd40101f5db148b11c15",
+        "LEVELSKIN": "1bea185e38b0ddfe4318f1dca47d2e60b2560224856a14fc2975d71c81fac538",
+        "LEVELACTOR": "00c561da61d6d98e6639c2b355bed5e10ce26b3e643a06f3e3ab231e5be3e748"
+      },
+      "selected": 122233,
+      "with_history": 121514,
+      "events": 2284,
+      "differing_files": {
+        "f251/main.depth.raw": [
+          [
+            1122,
+            601,
+            "0x3f7ebbc0",
+            "0x3f7ebbba"
+          ],
+          [
+            1123,
+            601,
+            "0x3f7ebba0",
+            "0x3f7ebb9f"
+          ],
+          [
+            1122,
+            602,
+            "0x3f7ebbe9",
+            "0x3f7ebbe3"
+          ],
+          [
+            1123,
+            602,
+            "0x3f7ebbc3",
+            "0x3f7ebbc0"
+          ],
+          [
+            1122,
+            603,
+            "0x3f7ebc20",
+            "0x3f7ebc1c"
+          ],
+          [
+            1123,
+            603,
+            "0x3f7ebbee",
+            "0x3f7ebbeb"
+          ],
+          [
+            1122,
+            604,
+            "0x3f7ebc56",
+            "0x3f7ebc55"
+          ],
+          [
+            1123,
+            604,
+            "0x3f7ebc2a",
+            "0x3f7ebc29"
+          ],
+          [
+            1124,
+            604,
+            "0x3f7ebbf2",
+            "0x3f7ebbf0"
+          ]
+        ]
+      }
+    },
+    "sk-zoom-a-ref": {
+      "route": "8051597bbc416fc6b1dfaf7d7cde457382bbfa906c6d5cdac2baa04d0d2c80db",
+      "module": "none",
+      "plays": 371,
+      "capture_count": 21,
+      "captures": "d81009f1974af9eb2d39502e8b6d75ba9f4533a00a310a08f4adf99101967114",
+      "streams": {
+        "CORDONLIVE": "e198e5a6615050cc0373d18dfb3823bb647b7056356f4409cc3d9ced3ed86b6a",
+        "LEVELTREE": "e983e7df08f7350409c4eac2df9e7d44f9e2134fb7662ceaece96bdb540ed691",
+        "LEVELSKY": "aa797158f6d9b3af781d2e42e9cfe7cb280d33d2dceb39296115fc4831662119",
+        "CORDONVP": "87a4e14c57700443e8c978bc3b9ee434d57743979ff66d896a3391360da6d6c4",
+        "LEVELRIGID": "1005294fbd0ae0bbcff62d5e36695e2a044e48ada0a7599f6a17ac201ca9d227",
+        "LEVELRIGIDKEY": "e4f00f5bea133b100d3526b1cfe49f90c1958fbadd60a6f5e63331b8b2fc4410",
+        "LEVELSKIN": "c148fee2b46d35e74178e94826914e3c1e4cc9c36265cf4ef1de7726741e7c13",
+        "LEVELACTOR": "a92de0e22d1d4aafb354dacb6045293ee9d8070aca38053ce492bd16ecefd868",
+        "LEVELSKINISSUE": "4d8f01c3cc85eb6fa0614d02d0ed7453a15dc6c2a5458c2129ef3f7e6ceb38f7",
+        "LEVELRIGIDISSUE": "cc5956ce8e655e384683bd55d7a028849e6169982da5875ca3e4d64b79a041f6"
+      },
+      "selected": 30114,
+      "with_history": 30103,
+      "events": 2280,
+      "actual_skin_calls": 29743
+    },
+    "sk-zoom-a-vk": {
+      "route": "8051597bbc416fc6b1dfaf7d7cde457382bbfa906c6d5cdac2baa04d0d2c80db",
+      "module": "draw-skin-a",
+      "plays": 371,
+      "capture_count": 21,
+      "captures": "e038fdfee8aad0f46a20c0754fc162da130797c855c8f410a8311137b7a36d15",
+      "streams": {
+        "CORDONLIVE": "e198e5a6615050cc0373d18dfb3823bb647b7056356f4409cc3d9ced3ed86b6a",
+        "LEVELTREE": "e983e7df08f7350409c4eac2df9e7d44f9e2134fb7662ceaece96bdb540ed691",
+        "LEVELSKY": "aa797158f6d9b3af781d2e42e9cfe7cb280d33d2dceb39296115fc4831662119",
+        "CORDONVP": "87a4e14c57700443e8c978bc3b9ee434d57743979ff66d896a3391360da6d6c4",
+        "LEVELRIGID": "1005294fbd0ae0bbcff62d5e36695e2a044e48ada0a7599f6a17ac201ca9d227",
+        "LEVELRIGIDKEY": "e4f00f5bea133b100d3526b1cfe49f90c1958fbadd60a6f5e63331b8b2fc4410",
+        "LEVELSKIN": "c148fee2b46d35e74178e94826914e3c1e4cc9c36265cf4ef1de7726741e7c13",
+        "LEVELACTOR": "a92de0e22d1d4aafb354dacb6045293ee9d8070aca38053ce492bd16ecefd868"
+      },
+      "selected": 30114,
+      "with_history": 30103,
+      "events": 2280,
+      "differing_files": {
+        "f251/main.depth.raw": [
+          [
+            1122,
+            601,
+            "0x3f7ebbc0",
+            "0x3f7ebbba"
+          ],
+          [
+            1123,
+            601,
+            "0x3f7ebba0",
+            "0x3f7ebb9f"
+          ],
+          [
+            1122,
+            602,
+            "0x3f7ebbe9",
+            "0x3f7ebbe3"
+          ],
+          [
+            1123,
+            602,
+            "0x3f7ebbc3",
+            "0x3f7ebbc0"
+          ],
+          [
+            1122,
+            603,
+            "0x3f7ebc20",
+            "0x3f7ebc1c"
+          ],
+          [
+            1123,
+            603,
+            "0x3f7ebbee",
+            "0x3f7ebbeb"
+          ],
+          [
+            1122,
+            604,
+            "0x3f7ebc56",
+            "0x3f7ebc55"
+          ],
+          [
+            1123,
+            604,
+            "0x3f7ebc2a",
+            "0x3f7ebc29"
+          ],
+          [
+            1124,
+            604,
+            "0x3f7ebbf2",
+            "0x3f7ebbf0"
+          ]
+        ]
+      }
+    },
+    "sk-zoom-b-vk": {
+      "route": "8051597bbc416fc6b1dfaf7d7cde457382bbfa906c6d5cdac2baa04d0d2c80db",
+      "module": "draw-skin-b",
+      "plays": 371,
+      "capture_count": 21,
+      "captures": "d81009f1974af9eb2d39502e8b6d75ba9f4533a00a310a08f4adf99101967114",
+      "streams": {
+        "CORDONLIVE": "e198e5a6615050cc0373d18dfb3823bb647b7056356f4409cc3d9ced3ed86b6a",
+        "LEVELTREE": "e983e7df08f7350409c4eac2df9e7d44f9e2134fb7662ceaece96bdb540ed691",
+        "LEVELSKY": "aa797158f6d9b3af781d2e42e9cfe7cb280d33d2dceb39296115fc4831662119",
+        "CORDONVP": "87a4e14c57700443e8c978bc3b9ee434d57743979ff66d896a3391360da6d6c4",
+        "LEVELRIGID": "1005294fbd0ae0bbcff62d5e36695e2a044e48ada0a7599f6a17ac201ca9d227",
+        "LEVELRIGIDKEY": "e4f00f5bea133b100d3526b1cfe49f90c1958fbadd60a6f5e63331b8b2fc4410",
+        "LEVELSKIN": "c148fee2b46d35e74178e94826914e3c1e4cc9c36265cf4ef1de7726741e7c13",
+        "LEVELACTOR": "a92de0e22d1d4aafb354dacb6045293ee9d8070aca38053ce492bd16ecefd868"
+      },
+      "selected": 30114,
+      "with_history": 30103,
+      "events": 2280,
+      "differing_files": {}
+    }
+  },
+  "sha256": {
+    "skin-b.exe": "2904be8dd4ecd6397bfe90493fdfe331ad5a0eb3ad3360bfd7e0cb49d6b400c9",
+    "skin-b-cpu.log": "6d9acf5b5408cc368e4e7c5ada03b40545f8038ce0a4f0b48a20bd888641fa94",
+    "draw-skin-a.dll": "9e21a4041cffbb65c13d410e0be2718c5dd92f195354dd996fe77a1579405cf3",
+    "draw-skin-b.dll": "88d5b8da0bd61d47a8078a4808094b8d4c7ad4a8663517e8c26e4a7a6cd6650e",
+    "draw-skin-c.dll": "725f02d3aaedad319a49a32f601b4448c795457a48cf3cc10b24654c016977b5",
+    "draw-skin-b-shader.log": "3b6c39c9ecbe89d3aed5582648559ee4a2c2dde3f11e552cd80c1ae22e3c6288",
+    "draw-skin-c-shader.log": "b9aec4f9938881487f0f9b56e622495f17da93000fc4f401bdab9551721b77a4",
+    "rigid-early.imr": "ba5b0c0330fd9339251433377d8f138cab45de6cdf7e7b90a17981e94488385a",
+    "skin-zoom.imr": "48add1644f79f38c815e3436bacae7163632d77437b237ffc79f81fa60553f3a",
+    "actor-control/original-skin.spvasm": "abc47fa104b477bf014e2bd075be4bccb0b3a8c70c93fdd7ae39b3ab16122729",
+    "sk-wall-a-tex.json": "ec1bb6975574eb230d540dee667661efc8c4347e47b09ba6cd9b09c5efae3b9d",
+    "run-n6.ps1": "b704c97ebd17331c2094e84a2a57f6d1b1c1d415abfa9218ab3024c6c86efdfd",
+    "run-smoke.ps1": "69f9bbba6f297bceb45f9c18d55430918db92533b9afb25ec40660e5176f5736",
+    "skin-rigid-shader.log": "cdc6c471f78b1558974231985fd7e376d5a87e82f194b2e371f7b7fabd566427",
+    "skin-lighting-shader.log": "cea79bf5e5aafc3fedea97d56f0fec3e06043c357a5a0b8649aa4e7100e90e87",
+    "r4-skin-b.json": "3488052d6d32b5cb81da7da55adb7e3f6a354af096b457ae103657548dfccf00",
+    "abi8-denied/game.log": "b0c5e48e89d5bcd38e657b7d4f4c6ca0e1d430b6ef03b5feb03640f90adf0574",
+    "abi8-denied/run.json": "58d58932494174ee93cc91709c70692808cb88e01895c197adcfcf627816b438",
+    "skin-a.exe": "2005e44d8dd57233baa20a6026f42ff46e8ccde458274186d671a80579b9d8c1",
+    "r4-skin-b/game.log": "aaff7c44e179f09d14eb1f1b93963483526985c40e5ace53408079f458ec6e5f",
+    "r4-skin-b/run.json": "ebefdacc267e06634eab34b3989e94248dd15102ddf7d75ab79f36c73f08c03d",
+    "precision-B/src/tools/renderer_research/nativevk/game/skin.vert": "334c37386a7b4715388de06b56b1159960113a2544cb352652c32fae90db7c09",
+    "precision-B/src/tools/renderer_research/nativevk/game/compile_skin.py": "58c4054f6ed1c03ceca2587f700b4d0dd68c5ea44a9dfa3b86c8d70ff94041ff",
+    "precision-B/src/tools/vulkan_research/verify_skin_shaders.py": "5e400972314c3186e07ad496754e026e92d8850576bb896402811e588911bb38",
+    "precision-B/build/nativevk/yard/game_skin_spv.h": "f5996c8fc53a4c339d08e045d2de84f6f8b8be7fe0f565f595b3f860dd70f8a7",
+    "precision-C/src/tools/renderer_research/nativevk/game/skin.vert": "efd91e660147cafca8fe573a97d767a50530949924a79aa2db0321be1453ad96",
+    "precision-C/src/tools/renderer_research/nativevk/game/compile_skin.py": "bf24c3d8402d6f8500a223c7c8d6e04c6b3342766da993d85c830ce48cd35d2a",
+    "precision-C/src/tools/vulkan_research/verify_skin_shaders.py": "9952c1432887d6218f1dc5b86ad70d32b684db792ca21209478c13d5da255171",
+    "precision-C/build/nativevk/yard/game_skin_spv.h": "7b7365c5e62c06c72537c49540b63d57ccb985b776468c1cdb78f3db46751f80",
+    "sk-pilot-ref-attachments.json": "ced3a859e1ffcb31342aa24cb5fc2b47cd35a0bf080edcc720c32859d38bd251",
+    "sk-pilot-vk-attachments.json": "552365d8e75e296f6064c89677218d4089246664f012c17ef92c106b74485e75",
+    "sk-wall-a-ref-attachments.json": "0faa5d10c5e9d7ff3b080b8efff367f81aa4c73da8d22890a760e28956064694",
+    "sk-wall-a-vk-attachments.json": "2fc12c8caf5ee1c79ba6c3fbf3eeaabd1af1b9b506ce3214fbb2bc6c8a8644db",
+    "sk-pilot-ref/game.log": "95ab61e77c65ddefea7b1858d5461fcb21f01a85e711a22c80a6498cbb632ff5",
+    "sk-pilot-ref/run.json": "3e51a7ef66b6dd7143723ee57d43bb9e59079b70fb430334472b94c9a8ab7090",
+    "sk-pilot-vk/game.log": "65ebc11f5e00e45472e94e7bc8c1e0ef5375fde66a014e54e82ee6bb2d7e217f",
+    "sk-pilot-vk/run.json": "f4ba9b13fd8ce0a3d6a64f4ead18ca3e734785e94a4d8686cf34f9e2fed3d822",
+    "sk-wall-a-ref/game.log": "071a0c84deda16946939687e7a114caf425477e118d5aa7910ee3b7ce0e23528",
+    "sk-wall-a-ref/run.json": "2ae484ba3adec1d09d0bef0cff578b953c74cbe3d6a6ddfc2101902ecb4be47f",
+    "sk-wall-a-vk/game.log": "03698a4ba0fc8be9ed8117dd90d2632afd8eb580c4d43cfb85765f5b22e1872d",
+    "sk-wall-a-vk/run.json": "cb08666b85b6f5b8a38ada2cd5bd826b63017083cb472326328f036ec86971ca",
+    "sk-zoom-a-ref/game.log": "e5ee982a3cc2a092f4d160d7204539a38e5034a594a43e385f9f2f5255afc2b8",
+    "sk-zoom-a-ref/run.json": "8453acc997cf960e5ae0cc1e6278ba76db3880a80a57eea052f958322ace19ae",
+    "sk-zoom-a-vk/game.log": "4b14c596dfc1b93ee13bae312c20c1666360e7824881ba1c3527da66a0d0d8fe",
+    "sk-zoom-a-vk/run.json": "cc1e25f4b762d3a4244db96fc6f37b212b6ceb94e67ec225e1b799f6380abaa7",
+    "sk-zoom-b-vk/game.log": "dda86726e3e43f52d7abebec69d96882ec13e5eac9f664669b78f8a7664bef84",
+    "sk-zoom-b-vk/run.json": "531fbb11d3d51b231d6e4ce293fe2b85b936ff6bb7803f4dd3829b39d915daf4"
+  },
+  "reverse_abi": {
+    "engine": "skin-a",
+    "expected": "9/168",
+    "received": "8/160",
+    "exit": 3,
+    "restored": true
+  },
+  "ordinary_r4": {
+    "samples": 256,
+    "qualified": true,
+    "restored": true
+  }
+}
