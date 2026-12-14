@@ -33,13 +33,23 @@
 // - Light colours are already LOD-adjusted by the producer (colour = R4
 //   Ldynamic_color.rgb, specular = u_diffuse2s of that); nothing here
 //   rescales or clamps them.
-// - Hemisphere: R4 hmodel samples dual environment cubemaps lerped by
-//   env_color.w, adds L_ambient, scales by hemi and the world-normal term.
-//   Cubemaps/AO/rain are not in the stream, so resolve uses the documented
-//   approximation hemiLight = lerp(ambient, environment.rgb, env.w) * hemi
-//   * (0.5 + 0.5 * worldN.y), all linearised with pow(c, 2.2) like R4's own
-//   SRGBToLinear of those terms. Remaining R4 gap: cubemap ambient/specular,
-//   GTAO/SSDO, rain darkening, flora SSS.
+// - Hemisphere: measured ambient BRDF reimplemented from the R4 hmodel /
+//   pbr_brdf formulas in own form (no R4 text copied). Dual environment
+//   cubes at t6/t7 sampled with the R4 Valve 3-axis gather (axis weights
+//   from the original world normal squared, remapped axis plus epsilon)
+//   and one dominant-direction specular fetch per cube; cubes lerped by
+//   environment.w, tinted by environment.rgb, scaled by hemi, offset by
+//   ambient.rgb, then linearised with pow(c, 2.2). PBR albedo, F0, Burley
+//   diffuse, GGX specular, metalness, albedo boost and roughness follow R4
+//   (settings USE_BURLEY_DIFFUSE / USE_GGX_SPECULAR, sunColor.w stands in
+//   for Ldynamic_color.w); terrain shades as material zero, flora zeroes the
+//   whole linearized specular input, SSFX_NEWGLOSS is active so no distance
+//   gloss fade.
+//   Documented gaps vs R4: every fetch at mip 0 (R4 uses CUBE_MIPS 6 for
+//   diffuse and a roughness mip for specular), no AO/GTAO/SSDO, no rain or
+//   foliage albedo/roughness adjustments, no ssfx_lightsetup tint on the
+//   direct specular path (ambient BRDF never used it), linear fog and the
+//   separate SDR display map unchanged.
 // - Fog: R4 combine_1 lerps post-gamma with fog_color using
 //   saturate(dist * fog_params.w + fog_params.x). Here fog uses the explicit
 //   endpoints fogNear/fogFar (b0 final row, set by the caller after
@@ -212,6 +222,9 @@ Texture2D<float4> gAlbedoGloss : register(t1);
 Texture2D<float4> gPositionData : register(t2);
 Texture2D<float4> gAccumulated : register(t3);
 Texture2D<float4> gScene : register(t4);
+TextureCube<float4> gEnv0 : register(t6);
+TextureCube<float4> gEnv1 : register(t7);
+SamplerState gSmp : register(s0);
 
 // R4 cheap sRGB curves (srgb.h uses pow(c, 2.2) and pow(c, 1/2.2)).
 float3 N7Linearize(float3 c)
@@ -358,7 +371,159 @@ float4 PSAccum(float4 svPos : SV_Position) : SV_Target0
     return float4(diff, spec);
 }
 
-// Scene resolve: albedo * (diffuse + hemisphere) plus gloss-modulated spec
+// Finite-safe normalize: floors the length, never NaN on a zero vector.
+float3 N7SafeNorm(float3 v)
+{
+    return v / max(length(v), 1e-6f);
+}
+
+// Largest-axis divide with the R4 fake vertical remap, in own form.
+float3 N7RemapAxis(float3 v)
+{
+    float peak = max(max(abs(v.x), abs(v.y)), abs(v.z));
+    float3 r = v / max(peak, 1e-6f);
+    if (r.y < 0.999f)
+    {
+        r.y = r.y * 2.0f - 1.0f;
+    }
+    return N7SafeNorm(r);
+}
+
+// DICE specular dominant direction: pulls the reflection toward the normal
+// for rough surfaces so the single fetch stays representative.
+float3 N7DominantDir(float3 n, float3 r, float rough)
+{
+    float smooth = saturate(1.0f - rough);
+    float pull = smooth * (sqrt(max(smooth, 0.0f)) + rough);
+    return lerp(n, r, pull);
+}
+
+float3 N7SoftLight(float3 base, float3 blend)
+{
+    float3 root = sqrt(max(base, 0.0f));
+    float3 dark = base - (1.0f - 2.0f * blend) * base * (1.0f - base);
+    float3 lite = base + (2.0f * blend - 1.0f) * (root - base);
+    return lerp(lite, dark, step(blend, 0.5f));
+}
+
+// R4 albedo boost: lifts mid tones by an inverse-luminance soft-light pass.
+float3 N7BoostAlbedo(float3 c)
+{
+    float lum = dot(c, float3(0.2125f, 0.7154f, 0.0721f));
+    float lift = lerp(0.5f, 1.0f - lum, 0.1f);
+    return N7SoftLight(c, float3(lift, lift, lift));
+}
+
+// Binary metalness gated by a gloss ramp around the 0.125 threshold.
+float N7Metalness(float4 albGloss, float m)
+{
+    float softBand = max(0.0f, m * 4.0f - 0.5f) / 4.0f;
+    float gate = (m > 0.751f) ? 1.0f : 0.0f;
+    float edge = pow(0.125f, exp2(softBand));
+    float soft = edge * 0.9f;
+    return gate * saturate((albGloss.a - (edge - soft)) / max(2.0f * soft, 1e-6f));
+}
+
+// PBR albedo: boosted linear colour lerped toward a screen-blend metal tint.
+float3 N7PbrAlbedo(float4 albGloss, float m, float metal)
+{
+    float3 boosted = N7BoostAlbedo(albGloss.rgb);
+    float lum = dot(boosted, float3(0.2125f, 0.7154f, 0.0721f));
+    float3 screen = 1.0f - (1.0f - boosted) * (1.0f - boosted);
+    screen -= lerp(lum, boosted, 0.5f);
+    float3 metalTint = N7Linearize(screen);
+    return saturate(lerp(N7Linearize(boosted), metalTint, metal));
+}
+
+// PBR base reflectivity: 0.01 dielectric lerped toward boosted metal colour
+// with the material/gloss exponential boost.
+float3 N7PbrF0(float4 albGloss, float m, float metal)
+{
+    float mat = saturate(m * 1.425f);
+    float gloss = sqrt(max(albGloss.a, 0.0f));
+    float3 tint = N7Linearize(N7BoostAlbedo(albGloss.rgb));
+    float rise = exp2((mat * 2.0f - 1.0f) + (gloss * 2.0f - 1.0f));
+    float3 diel = float3(0.01f, 0.01f, 0.01f) * rise;
+    return saturate(lerp(diel, tint, metal));
+}
+
+// PBR roughness from gloss, sun specular weight, and the metal boost.
+float N7PbrRough(float4 albGloss, float m, float metal, float sunW)
+{
+    float gloss = pow(max(albGloss.a, 0.0f), 1.0f - metal * 0.25f);
+    float sharp = 0.5f / max(0.001f, 1.0f - sunW);
+    float rough = pow(max(lerp(1.0f, 0.5f, gloss), 0.0f), sharp);
+    return saturate(rough * rough);
+}
+
+// Disney/Burley diffuse scale for the ambient term (Hill curve fit).
+float N7EnvBurley(float rough, float nDotV)
+{
+    float missing = max(1.0f - nDotV, 0.0f);
+    float d0 = 0.97619f - 0.488095f * pow(missing, 5.0f);
+    float d1 = 1.55754f + (-2.02221f + (2.56283f - 1.06244f * nDotV) * nDotV) * nDotV;
+    return lerp(d0, d1, rough);
+}
+
+// UE4 mobile split-sum scale/bias for the GGX ambient specular.
+float2 N7EnvScaleBias(float rough, float nDotV)
+{
+    float4 r = rough * float4(-1.0f, -0.0275f, -0.572f, 0.022f)
+        + float4(1.0f, 0.0425f, 1.04f, -0.04f);
+    float lump = min(r.x * r.x, exp2(-9.28f * nDotV)) * r.x + r.y;
+    return float2(-1.04f, 1.04f) * lump + r.zw;
+}
+
+float3 N7EnvGGX(float3 f0, float rough, float nDotV)
+{
+    float3 f90 = saturate(50.0f * f0);
+    float2 ab = N7EnvScaleBias(rough, nDotV);
+    return f0 * ab.x + ab.y * f90;
+}
+
+// Measured ambient BRDF: dual-cube Valve gather plus one GGX spec fetch per
+// cube, all at mip 0, lerped by the environment weight, tinted, scaled by
+// hemi, offset by ambient, then linearized; flora zeroes the whole
+// linearized specular input (texture plus ambient offset). Terrain shades
+// as material zero. SSFX_NEWGLOSS is active so no distance gloss fade
+// is applied.
+float3 N7HemiAmbient(float4 albGloss, float m, float h, float3 wn, float3 wpnt, float sunW)
+{
+    bool flora = abs(m - 0.15f) <= 0.04f;
+    float me = (abs(m - 0.95f) <= 0.04f) ? 0.0f : m;
+    float metal = N7Metalness(albGloss, me);
+    float3 pbrAlb = N7PbrAlbedo(albGloss, me, metal);
+    float3 f0 = N7PbrF0(albGloss, me, metal);
+    float rough = N7PbrRough(albGloss, me, metal, sunW);
+    float3 nRemap = N7RemapAxis(wn);
+    float3 refl = N7RemapAxis(reflect(wpnt, wn));
+    float3 specDir = N7DominantDir(nRemap, refl, rough);
+    float3 nSq = wn * wn;
+    float3 e0d = nSq.x * gEnv0.SampleLevel(gSmp, float3(nRemap.x, 0.001f, 0.001f), 0).rgb
+        + nSq.y * gEnv0.SampleLevel(gSmp, float3(0.001f, nRemap.y, 0.001f), 0).rgb
+        + nSq.z * gEnv0.SampleLevel(gSmp, float3(0.001f, 0.001f, nRemap.z), 0).rgb;
+    float3 e1d = nSq.x * gEnv1.SampleLevel(gSmp, float3(nRemap.x, 0.001f, 0.001f), 0).rgb
+        + nSq.y * gEnv1.SampleLevel(gSmp, float3(0.001f, nRemap.y, 0.001f), 0).rgb
+        + nSq.z * gEnv1.SampleLevel(gSmp, float3(0.001f, 0.001f, nRemap.z), 0).rgb;
+    float3 e0s = gEnv0.SampleLevel(gSmp, specDir, 0).rgb;
+    float3 e1s = gEnv1.SampleLevel(gSmp, specDir, 0).rgb;
+    float3 envD = lerp(e0d, e1d, environment.w);
+    float3 envS = lerp(e0s, e1s, environment.w);
+    envD = envD * environment.rgb * h + ambient.rgb;
+    envS = envS * environment.rgb * h + ambient.rgb;
+    envD = pow(max(envD, 0.0f), 2.2f);
+    envS = pow(max(envS, 0.0f), 2.2f) * (flora ? 0.0f : 1.0f);
+    float3 toEye = -wpnt;
+    float facing = dot(wn, toEye);
+    float nDotV = max(facing, 1e-5f);
+    float3 diffuse = N7EnvBurley(rough, nDotV) * envD * pbrAlb;
+    float3 spec = N7EnvGGX(f0, rough, nDotV) * envS;
+    float horizon = saturate(facing * 2.0f);
+    spec *= horizon * horizon;
+    return diffuse + spec;
+}
+
+// Scene resolve: exact direct term plus independent measured ambient BRDF,
 // with linear fog, alpha 1. Discards sky (already in scene) and requires
 // positive depth for lit pixels.
 float4 PSResolve(float4 svPos : SV_Position) : SV_Target0
@@ -382,12 +547,12 @@ float4 PSResolve(float4 svPos : SV_Position) : SV_Target0
     float3 P = N7ReconstructViewPos(svPos.xy, depth);
     float4 acc = gAccumulated.Load(int3(px, 0));
 
-    float worldNy = dot(N, view[1].xyz);
-    float3 hemiBase = lerp(N7Linearize(ambient.rgb), N7Linearize(environment.rgb), saturate(environment.w));
-    float3 hemiLight = hemiBase * surf.x * (0.5f + 0.5f * worldNy);
-
     float gloss = albGloss.a;
-    float3 scene = albedo * (acc.rgb + hemiLight) + acc.a * gloss * albedo;
+    float3 scene = albedo * acc.rgb + acc.a * gloss * albedo;
+
+    float3 wn = N7ToWorld(N);
+    float3 wpnt = N7ToWorld(P / max(length(P), 1e-6f));
+    scene += N7HemiAmbient(albGloss, surf.y, surf.x, wn, wpnt, sunColor.w);
 
     float dist = length(P);
     float fogF = 0.0f;
