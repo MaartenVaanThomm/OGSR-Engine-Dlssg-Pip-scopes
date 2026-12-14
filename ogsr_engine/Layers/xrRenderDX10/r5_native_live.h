@@ -1,6 +1,7 @@
 #pragma once
 
 // N7 M1 deferred GPU integration (Worker G) by Muse Spark 1.3 (T3 Code harness).
+// N7 M1 deferred animated models (Worker L) by Muse Spark (Meta, T3 Code).
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -24,6 +25,7 @@
 #include "../../Include/level_atmosphere.h"
 #include "../../Include/level_foliage.h"
 #include "../../Include/level_lighting.h"
+#include "../../Include/level_model_surface.h"
 #include "../../Include/level_rigid.h"
 #include "../../Include/level_view.h"
 // N6 M3 hands (A): B-owned level_hands.h, landed with the View.hands
@@ -36,6 +38,7 @@
 #include "r5_native_frames.h"
 #include "r5_native_level.h"
 #include "r5_native_light_targets.h"
+#include "r5_native_models.h"
 #include "r5_native_pipeline.h"
 #include "r5_native_rigid.h"
 #include "r5_native_skin.h"
@@ -153,9 +156,48 @@ public:
                 return poison(E_INVALIDARG);
             if (!level_weather::validate(view.weather, !view.directory.empty()))
                 return poison(E_INVALIDARG);
+            // N7 M1 deferred animated models (L): exactly one binding per
+            // animated draw, validated against the real row count without
+            // rehash (hands bindings require hands=true, the rest false).
+            if (view.modelSurface.rigid.size() != view.rigid.draws.size() ||
+                view.modelSurface.skin.size() != view.skin.draws.size() ||
+                view.modelSurface.hands.size() != view.hands.draws.size())
+            {
+                return poison(E_INVALIDARG);
+            }
+            for (std::size_t i = 0; i < view.modelSurface.rigid.size(); ++i)
+            {
+                if (!level_model_surface::validateBinding(
+                        view.modelSurface.rigid[i], false,
+                        view.rigid.draws[i].vertices, false))
+                {
+                    return poison(E_INVALIDARG);
+                }
+            }
+            for (std::size_t i = 0; i < view.modelSurface.skin.size(); ++i)
+            {
+                if (!level_model_surface::validateBinding(
+                        view.modelSurface.skin[i], false,
+                        view.skin.draws[i].vertices, false))
+                {
+                    return poison(E_INVALIDARG);
+                }
+            }
+            for (std::size_t i = 0; i < view.modelSurface.hands.size(); ++i)
+            {
+                if (!level_model_surface::validateBinding(
+                        view.modelSurface.hands[i], true,
+                        view.hands.draws[i].vertices, false))
+                {
+                    return poison(E_INVALIDARG);
+                }
+            }
         }
-        else if (!view.staticMaterial.empty() || !view.staticGloss.empty())
+        else if (!view.staticMaterial.empty() || !view.staticGloss.empty() ||
+            !view.modelSurface.rigid.empty() || !view.modelSurface.skin.empty() ||
+            !view.modelSurface.hands.empty())
         {
+            // Non-deferred views carry no animated surface bindings.
             return poison(E_INVALIDARG);
         }
         if (!pending_.empty())
@@ -164,6 +206,13 @@ public:
             if (first.frame != view.frame || first.play != view.play ||
                 first.pip == view.pip || !first.pip || view.pip ||
                 first.deferred != view.deferred)
+            {
+                return poison(E_INVALIDARG);
+            }
+            // N7 M1 deferred animated models (L): one staging begin per
+            // display frame, so PiP and main share the lighting generation.
+            if (first.deferred &&
+                first.lighting.generation != view.lighting.generation)
             {
                 return poison(E_INVALIDARG);
             }
@@ -334,6 +383,11 @@ public:
             return poison(E_UNEXPECTED);
         skin_.drain();
         gbufferSkin_.drain();
+        // N7 M1 deferred animated models (L): verified idle only — reset
+        // every slot staging pair plus the resident cache itself.
+        for (Slot& slot : slots_)
+            slot.modelUpload.reset();
+        models_.reset();
         resetTargets();
         return S_OK;
     }
@@ -341,6 +395,11 @@ public:
     void reset()
     {
         resetTargets();
+        // N7 M1 deferred animated models (L): same idle-owned release as
+        // drain — every slot staging pair plus the resident cache.
+        for (Slot& slot : slots_)
+            slot.modelUpload.reset();
+        models_.reset();
         pending_.clear();
         active_.clear();
         recording_ = false;
@@ -411,7 +470,13 @@ public:
             // N7 M1 deferred (G): owned planes plus present readbacks.
             count += slot.targets[0].light.targetCount();
             count += slot.targets[1].light.targetCount();
+            // N7 M1 deferred animated models (L): per-slot staging.
+            // Descriptor heaps are deliberately not counted.
+            count += slot.modelUpload.count();
         }
+        // N7 M1 deferred animated models (L): owned geometry plus image
+        // resources (not heap memory or staging).
+        count += models_.count();
         return count;
     }
 
@@ -468,6 +533,10 @@ private:
     struct Slot
     {
         Target targets[2];
+        // N7 M1 deferred animated models (L): one staging pair per frame
+        // slot, not per target: PiP and main share it, begun once per
+        // display frame, never reset or begun again between PiP and main.
+        ModelCache::Upload modelUpload;
         Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> rtvHeap;
         Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> dsvHeap;
         Microsoft::WRL::ComPtr<ID3D12Resource> outputReadback;
@@ -577,6 +646,18 @@ private:
             return hr;
 
         Slot& slot = slots_[slotIndex];
+        if (deferred)
+        {
+            // N7 M1 deferred animated models (L): one staging begin per
+            // display frame on this slot, after slot setup and before both
+            // views, pinned to the real lighting generation. Never begun
+            // again between PiP and main; never released on failure (idle
+            // drain/reset owns that).
+            hr = models_.begin(device, active_.front().lighting.generation,
+                slot.modelUpload);
+            if (FAILED(hr))
+                return hr;
+        }
         if (!surface)
         {
             list->SetGraphicsRootSignature(cache_->root());
@@ -1187,6 +1268,32 @@ private:
         return S_OK;
     }
 
+    // N7 M1 deferred animated models (L): registers one stream's binding
+    // geometries plus every non-null image on the recording list into the
+    // frame-slot staging. Shared images dedupe inside the cache; failures
+    // propagate without releasing anything (idle drain/reset owns that).
+    HRESULT stageModelBindings(ID3D12GraphicsCommandList* list,
+        ModelCache::Upload& upload,
+        const std::vector<level_model_surface::Binding>& bindings)
+    {
+        for (const level_model_surface::Binding& binding : bindings)
+        {
+            HRESULT hr = models_.geometry(list, upload, binding.geometry);
+            if (FAILED(hr))
+                return hr;
+            for (const auto& image : binding.images)
+            {
+                if (image)
+                {
+                    hr = models_.image(list, upload, image);
+                    if (FAILED(hr))
+                        return hr;
+                }
+            }
+        }
+        return S_OK;
+    }
+
     // N7 M1 deferred geometry + lighting (G). Sky first into the Scene
     // plane as the single RTV (no ID, no depth), then static geometry,
     // trees, rigid, skin and hands into the existing ID plus the Albedo
@@ -1430,10 +1537,27 @@ private:
         if (treeIndex != view.trees.size())
             return E_UNEXPECTED;
 
+        // N7 M1 deferred animated models (L): register every binding
+        // geometry plus each non-null image on this list into the shared
+        // frame-slot staging before the animated draws that look them up.
+        HRESULT modelHr = stageModelBindings(list, slot.modelUpload,
+            view.modelSurface.rigid);
+        if (FAILED(modelHr))
+            return modelHr;
+        modelHr = stageModelBindings(list, slot.modelUpload,
+            view.modelSurface.skin);
+        if (FAILED(modelHr))
+            return modelHr;
+        modelHr = stageModelBindings(list, slot.modelUpload,
+            view.modelSurface.hands);
+        if (FAILED(modelHr))
+            return modelHr;
+
         bool rigidDrew = false;
         HRESULT rigidHr = gbufferRigid_.record(device, list, arena,
             view.viewProjection, view.rigid, target.issuedRigid,
-            target.rigidGeneration, rigidDrew, view.lighting.view);
+            target.rigidGeneration, rigidDrew, view.lighting.view,
+            &models_, &view.modelSurface.rigid);
         if (FAILED(rigidHr))
             return rigidHr;
         if (rigidDrew)
@@ -1446,7 +1570,8 @@ private:
         bool skinDrew = false;
         HRESULT skinHr = gbufferSkin_.record(device, list, arena,
             view.viewProjection, view.skin, target.issuedSkin,
-            target.skinGeneration, skinDrew, view.lighting.view);
+            target.skinGeneration, skinDrew, view.lighting.view,
+            &models_, &view.modelSurface.skin);
         if (FAILED(skinHr))
             return skinHr;
         if (skinDrew)
@@ -1472,7 +1597,8 @@ private:
             bool handsDrew = false;
             const HRESULT handsHr = gbufferSkin_.recordHands(device, list, arena,
                 view.handsProjection, view.hands, target.issuedHands,
-                target.handsGeneration, handsDrew, view.lighting.view);
+                target.handsGeneration, handsDrew, view.lighting.view,
+                &models_, &view.modelSurface.hands);
             list->RSSetViewports(1, &viewport);
             if (FAILED(handsHr))
                 return handsHr;
@@ -2209,6 +2335,10 @@ private:
     RigidPass gbufferRigid_;
     SkinPass gbufferSkin_;
     DeferredPass deferred_;
+    // N7 M1 deferred animated models (L): one resident cache for the
+    // whole frame, staged once per display frame per slot above. Pinned
+    // device/generation until idle drain/reset; never released on failure.
+    ModelCache models_;
     ID3D12PipelineState* pso_ = nullptr;
     unsigned recordingSlot_ = kNativeFrameSlots;
     bool recording_ = false;
