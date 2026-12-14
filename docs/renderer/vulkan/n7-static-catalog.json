@@ -1,0 +1,239 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "integrated_revision": "0d1b220c0",
+  "scope": "N7 M1 static catalog calibration on the diagnostic hands path",
+  "passed_m1": false,
+  "fixture": "n71-pilot.imr",
+  "fixture_sha256": "0cab11742caf845c021c817a70042df625d5b84d75cb741ded60cf193ad2bd70",
+  "runs": {
+    "static-a-ref": {
+      "exit": -1073741819,
+      "restored": true,
+      "log_sha256": "8db5b419dc52e7aaa3ac89dcfbc190c6ab5d565c99e14e62fbe2f76ea1e2fcd9",
+      "engine_sha256": "ee833fc2b5c7a381640931cdbb84b26bdf77714f24342cea9b6b9350d46305a6",
+      "module_sha256": null,
+      "uploaded": 414,
+      "static_gate": [
+        "LEVELSTATIC gate opaque=526 extra=19 unsupported=3 images=1035 catalog=1035 detail_bump=1 terrain_parallax=0 tess=1 steep=1 pom_refine=0 digest=1b40924863266989"
+      ],
+      "oracle": [],
+      "errors": [
+        "LEVELSTATIC error r4surf_load_failed",
+        "LEVELTEX error upload_failed"
+      ]
+    },
+    "static-a-vk": {
+      "exit": 0,
+      "restored": true,
+      "log_sha256": "8f310eb1e50b0fa86aee4b04b153c7729c4355b82e178fe8896441459f963c06",
+      "engine_sha256": "ee833fc2b5c7a381640931cdbb84b26bdf77714f24342cea9b6b9350d46305a6",
+      "module_sha256": "54dbedc16bf918fac7be2b193231d875b72a66bbda4a6ba4da20cd52d144842d",
+      "uploaded": 1035,
+      "static_gate": [
+        "LEVELSTATIC gate opaque=526 extra=19 unsupported=3 images=1035 catalog=1035 detail_bump=1 terrain_parallax=0 tess=1 steep=1 pom_refine=0 digest=1b40924863266989"
+      ],
+      "oracle": [],
+      "errors": [],
+      "catalog_fnv64": "1b40924863266989",
+      "mips": 10331,
+      "bytes": 821343872,
+      "route_sha256": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165",
+      "capture_sha256": {
+        "main.color.raw": "b5667a127a16e59855838895fcd0c279cf4d70781dbbb6dfa296a3078aa4ef84",
+        "main.depth.raw": "a21f7d011693a1859750141b8a2881d2f0ee857af222212bfc594bae0208c12d",
+        "main.hands": "94603c5de96b9c3d0449b4ca3ba2e56ef203b0e4ea56ffb82f97774537e8115e",
+        "main.id.raw": "6796b8432c0f0bbde4f28fe9528b1eefa3d159871208c3a9b34dfe4f1884ba7a",
+        "main.issued": "1fd8b479afff2cce9fab00944a7fc6af444e9f44719d5eca4e35f027bc5d6da0",
+        "main.rigid": "334a73ba5dc535e6090b3c26129b134745d6026c52be5f2dd4effcec11bb7ebe",
+        "main.skin": "b227a1afb8c1f4abd4e784d97b13ceb54f1b096dd2cde78011a428f915aef1ef",
+        "main.trees": "e558d4a2f854e74e9fe0ab328abb9dd1b0f62b5301b023feb2097630bf734ce6"
+      },
+      "plays": 91,
+      "texture_records_sha256": "97a30b10c750867ae471df813d092d5096fadca2364e1fa2ccd4da6e569df091",
+      "teardown": [
+        "R5VK game teardown begun=487 presented=487 minimize=0 notReady=0 resizeExtent=0 resizeRequested=0 acquireOutOfDate=0 presentOutOfDate=0 swapchainsCreated=1 swapchainsDestroyed=1 validationErrors=0 validationWarnings=0"
+      ]
+    },
+    "static-b-ref": {
+      "exit": 0,
+      "restored": true,
+      "log_sha256": "46a81889f47ce0a7ef4a539849ca47ddd103b7ab756be73a01b468b44a09ccb9",
+      "engine_sha256": "5a02cab6b58e9049fa2883efd8b7d07c4915c7b70fed7f7351a509650a456d2e",
+      "module_sha256": null,
+      "uploaded": 1035,
+      "static_gate": [
+        "LEVELSTATIC gate opaque=526 extra=19 unsupported=3 images=1035 catalog=1035 detail_bump=1 terrain_parallax=0 tess=1 steep=1 pom_refine=0 digest=1b40924863266989"
+      ],
+      "oracle": [
+        "LEVELSTATIC oracle checked=1052 matched=1052 mismatched=0 real_classified_vk_not=0 digest=1b40924863266989",
+        "LEVELSTATIC oracle ok=1"
+      ],
+      "errors": [],
+      "catalog_fnv64": "1b40924863266989",
+      "mips": 10331,
+      "bytes": 821343872,
+      "route_sha256": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165",
+      "capture_sha256": {
+        "main.color.raw": "b5667a127a16e59855838895fcd0c279cf4d70781dbbb6dfa296a3078aa4ef84",
+        "main.depth.raw": "a21f7d011693a1859750141b8a2881d2f0ee857af222212bfc594bae0208c12d",
+        "main.hands": "94603c5de96b9c3d0449b4ca3ba2e56ef203b0e4ea56ffb82f97774537e8115e",
+        "main.id.raw": "6796b8432c0f0bbde4f28fe9528b1eefa3d159871208c3a9b34dfe4f1884ba7a",
+        "main.issued": "1fd8b479afff2cce9fab00944a7fc6af444e9f44719d5eca4e35f027bc5d6da0",
+        "main.rigid": "334a73ba5dc535e6090b3c26129b134745d6026c52be5f2dd4effcec11bb7ebe",
+        "main.skin": "b227a1afb8c1f4abd4e784d97b13ceb54f1b096dd2cde78011a428f915aef1ef",
+        "main.trees": "e558d4a2f854e74e9fe0ab328abb9dd1b0f62b5301b023feb2097630bf734ce6"
+      },
+      "plays": 91,
+      "texture_records_sha256": "97a30b10c750867ae471df813d092d5096fadca2364e1fa2ccd4da6e569df091",
+      "teardown": []
+    },
+    "static-b-vk": {
+      "exit": 0,
+      "restored": true,
+      "log_sha256": "6d48550647b5e15999f7a58077448be27897271b805fa98832de795dff9a7e89",
+      "engine_sha256": "5a02cab6b58e9049fa2883efd8b7d07c4915c7b70fed7f7351a509650a456d2e",
+      "module_sha256": "54dbedc16bf918fac7be2b193231d875b72a66bbda4a6ba4da20cd52d144842d",
+      "uploaded": 1035,
+      "static_gate": [
+        "LEVELSTATIC gate opaque=526 extra=19 unsupported=3 images=1035 catalog=1035 detail_bump=1 terrain_parallax=0 tess=1 steep=1 pom_refine=0 digest=1b40924863266989"
+      ],
+      "oracle": [],
+      "errors": [],
+      "catalog_fnv64": "1b40924863266989",
+      "mips": 10331,
+      "bytes": 821343872,
+      "route_sha256": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165",
+      "capture_sha256": {
+        "main.color.raw": "b5667a127a16e59855838895fcd0c279cf4d70781dbbb6dfa296a3078aa4ef84",
+        "main.depth.raw": "a21f7d011693a1859750141b8a2881d2f0ee857af222212bfc594bae0208c12d",
+        "main.hands": "94603c5de96b9c3d0449b4ca3ba2e56ef203b0e4ea56ffb82f97774537e8115e",
+        "main.id.raw": "6796b8432c0f0bbde4f28fe9528b1eefa3d159871208c3a9b34dfe4f1884ba7a",
+        "main.issued": "1fd8b479afff2cce9fab00944a7fc6af444e9f44719d5eca4e35f027bc5d6da0",
+        "main.rigid": "334a73ba5dc535e6090b3c26129b134745d6026c52be5f2dd4effcec11bb7ebe",
+        "main.skin": "b227a1afb8c1f4abd4e784d97b13ceb54f1b096dd2cde78011a428f915aef1ef",
+        "main.trees": "e558d4a2f854e74e9fe0ab328abb9dd1b0f62b5301b023feb2097630bf734ce6"
+      },
+      "plays": 91,
+      "texture_records_sha256": "97a30b10c750867ae471df813d092d5096fadca2364e1fa2ccd4da6e569df091",
+      "teardown": [
+        "R5VK game teardown begun=487 presented=487 minimize=0 notReady=0 resizeExtent=0 resizeRequested=0 acquireOutOfDate=0 presentOutOfDate=0 swapchainsCreated=1 swapchainsDestroyed=1 validationErrors=0 validationWarnings=0"
+      ]
+    },
+    "static-neg-ref": {
+      "exit": 0,
+      "restored": true,
+      "log_sha256": "6c084195a41820f3ae022376aac8b9a7b88398c0ae2f401827ab3c5f21b9fe14",
+      "engine_sha256": "9f0e8476e7548a0bf8adb02b175055d7c03793fb38c263efa7d4a704742af805",
+      "module_sha256": null,
+      "uploaded": 414,
+      "static_gate": [
+        "LEVELSTATIC gate opaque=526 extra=19 unsupported=3 images=1035 catalog=1035 detail_bump=1 terrain_parallax=0 tess=1 steep=1 pom_refine=0 digest=1b40924863266989"
+      ],
+      "oracle": [],
+      "errors": [
+        "LEVELSTATIC error r4surf_load_failed",
+        "LEVELTEX error upload_failed"
+      ],
+      "rejected": true,
+      "ordered_cleanup": [
+        "- Disconnect",
+        "~ ObjectResources unload completed!",
+        "~ LevelResources unload completed!"
+      ]
+    },
+    "static-c-ref": {
+      "exit": 0,
+      "restored": true,
+      "log_sha256": "e431e5e683c1d760c7d654208c5cd3d264398f8c0cd8e1694154a550c91a684e",
+      "engine_sha256": "7a6e704b324d7e75c463cc5967fea117362a9c7e6abbf91d909ab405a4c769fe",
+      "module_sha256": null,
+      "uploaded": 1035,
+      "static_gate": [
+        "LEVELSTATIC gate opaque=526 extra=19 unsupported=3 images=1035 catalog=1035 detail_bump=1 terrain_parallax=0 tess=1 steep=1 pom_refine=0 digest=1b40924863266989"
+      ],
+      "oracle": [
+        "LEVELSTATIC oracle checked=1052 matched=1052 mismatched=0 real_classified_vk_not=0 digest=1b40924863266989",
+        "LEVELSTATIC oracle ok=1"
+      ],
+      "errors": [],
+      "catalog_fnv64": "1b40924863266989",
+      "mips": 10331,
+      "bytes": 821343872,
+      "route_sha256": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165",
+      "capture_sha256": {
+        "main.color.raw": "b5667a127a16e59855838895fcd0c279cf4d70781dbbb6dfa296a3078aa4ef84",
+        "main.depth.raw": "a21f7d011693a1859750141b8a2881d2f0ee857af222212bfc594bae0208c12d",
+        "main.hands": "94603c5de96b9c3d0449b4ca3ba2e56ef203b0e4ea56ffb82f97774537e8115e",
+        "main.id.raw": "6796b8432c0f0bbde4f28fe9528b1eefa3d159871208c3a9b34dfe4f1884ba7a",
+        "main.issued": "1fd8b479afff2cce9fab00944a7fc6af444e9f44719d5eca4e35f027bc5d6da0",
+        "main.rigid": "334a73ba5dc535e6090b3c26129b134745d6026c52be5f2dd4effcec11bb7ebe",
+        "main.skin": "b227a1afb8c1f4abd4e784d97b13ceb54f1b096dd2cde78011a428f915aef1ef",
+        "main.trees": "e558d4a2f854e74e9fe0ab328abb9dd1b0f62b5301b023feb2097630bf734ce6"
+      },
+      "plays": 91,
+      "texture_records_sha256": "97a30b10c750867ae471df813d092d5096fadca2364e1fa2ccd4da6e569df091",
+      "teardown": []
+    },
+    "static-c-vk": {
+      "exit": 0,
+      "restored": true,
+      "log_sha256": "be2e9f176f320fbc9659189b5aa92161bd22bbbcf8a8165820b207d1ac669a69",
+      "engine_sha256": "7a6e704b324d7e75c463cc5967fea117362a9c7e6abbf91d909ab405a4c769fe",
+      "module_sha256": "54dbedc16bf918fac7be2b193231d875b72a66bbda4a6ba4da20cd52d144842d",
+      "uploaded": 1035,
+      "static_gate": [
+        "LEVELSTATIC gate opaque=526 extra=19 unsupported=3 images=1035 catalog=1035 detail_bump=1 terrain_parallax=0 tess=1 steep=1 pom_refine=0 digest=1b40924863266989"
+      ],
+      "oracle": [],
+      "errors": [],
+      "catalog_fnv64": "1b40924863266989",
+      "mips": 10331,
+      "bytes": 821343872,
+      "route_sha256": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165",
+      "capture_sha256": {
+        "main.color.raw": "b5667a127a16e59855838895fcd0c279cf4d70781dbbb6dfa296a3078aa4ef84",
+        "main.depth.raw": "a21f7d011693a1859750141b8a2881d2f0ee857af222212bfc594bae0208c12d",
+        "main.hands": "94603c5de96b9c3d0449b4ca3ba2e56ef203b0e4ea56ffb82f97774537e8115e",
+        "main.id.raw": "6796b8432c0f0bbde4f28fe9528b1eefa3d159871208c3a9b34dfe4f1884ba7a",
+        "main.issued": "1fd8b479afff2cce9fab00944a7fc6af444e9f44719d5eca4e35f027bc5d6da0",
+        "main.rigid": "334a73ba5dc535e6090b3c26129b134745d6026c52be5f2dd4effcec11bb7ebe",
+        "main.skin": "b227a1afb8c1f4abd4e784d97b13ceb54f1b096dd2cde78011a428f915aef1ef",
+        "main.trees": "e558d4a2f854e74e9fe0ab328abb9dd1b0f62b5301b023feb2097630bf734ce6"
+      },
+      "plays": 91,
+      "texture_records_sha256": "97a30b10c750867ae471df813d092d5096fadca2364e1fa2ccd4da6e569df091",
+      "teardown": [
+        "R5VK game teardown begun=487 presented=487 minimize=0 notReady=0 resizeExtent=0 resizeRequested=0 acquireOutOfDate=0 presentOutOfDate=0 swapchainsCreated=1 swapchainsDestroyed=1 validationErrors=0 validationWarnings=0"
+      ]
+    }
+  },
+  "subblock": [
+    {
+      "id": 414,
+      "format": "BC1",
+      "width": 1,
+      "height": 1,
+      "bytes": 8,
+      "source": "3cd02a862a574321",
+      "readback": "3cd02a862a574321"
+    },
+    {
+      "id": 799,
+      "format": "BC1",
+      "width": 1,
+      "height": 1,
+      "bytes": 8,
+      "source": "deebc7012108c520",
+      "readback": "deebc7012108c520"
+    },
+    {
+      "id": 827,
+      "format": "BC3",
+      "width": 1,
+      "height": 1,
+      "bytes": 16,
+      "source": "6a58025386041c05",
+      "readback": "6a58025386041c05"
+    }
+  ]
+}
