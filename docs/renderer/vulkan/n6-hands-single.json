@@ -1,0 +1,248 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "source": "0f745ce00",
+  "profile_overlay": "Gemini 4 Hydrogen Medium (Antigravity), private timing probes",
+  "reference": "hands-a-vk",
+  "control": "hands-single-cost",
+  "control_times": {
+    "prelease_upper_s": 116.838,
+    "live_log_s": 296.048
+  },
+  "reference_times": {
+    "prelease_upper_s": 129.653,
+    "live_log_s": 294.778
+  },
+  "presented": 2947,
+  "errors": 0,
+  "warnings": 0,
+  "first_hand_difference": 710,
+  "remaining_torch_on": true,
+  "actions": [
+    "LEVELACTION 837 440 down 0 34246 0",
+    "LEVELACTION 839 442 up 0 34246 0"
+  ],
+  "switches": [
+    "LEVELSWITCH 887 0 34246 0 1 1 1"
+  ],
+  "samples": {
+    "f80": {
+      "changed_joints_by_draw": 0,
+      "changed_world_matrices": 0,
+      "changed_mask_pixels": 0
+    },
+    "f250": {
+      "changed_joints_by_draw": 0,
+      "changed_world_matrices": 0,
+      "changed_mask_pixels": 0
+    },
+    "f251": {
+      "changed_joints_by_draw": 0,
+      "changed_world_matrices": 0,
+      "changed_mask_pixels": 0
+    },
+    "f439": {
+      "changed_joints_by_draw": 0,
+      "changed_world_matrices": 0,
+      "changed_mask_pixels": 0
+    },
+    "f440": {
+      "changed_joints_by_draw": 0,
+      "changed_world_matrices": 0,
+      "changed_mask_pixels": 0
+    },
+    "f441": {
+      "changed_joints_by_draw": 0,
+      "changed_world_matrices": 0,
+      "changed_mask_pixels": 0
+    },
+    "f489": {
+      "changed_joints_by_draw": 0,
+      "changed_world_matrices": 0,
+      "changed_mask_pixels": 0
+    },
+    "f490": {
+      "changed_joints_by_draw": 0,
+      "changed_world_matrices": 0,
+      "changed_mask_pixels": 0
+    },
+    "f710": {
+      "changed_joints_by_draw": 76,
+      "changed_world_matrices": 4,
+      "changed_mask_pixels": 0
+    },
+    "f712": {
+      "changed_joints_by_draw": 80,
+      "changed_world_matrices": 4,
+      "changed_mask_pixels": 2174
+    },
+    "f759": {
+      "changed_joints_by_draw": 80,
+      "changed_world_matrices": 4,
+      "changed_mask_pixels": 185902
+    },
+    "f760": {
+      "changed_joints_by_draw": 80,
+      "changed_world_matrices": 4,
+      "changed_mask_pixels": 184981
+    },
+    "f800": {
+      "changed_joints_by_draw": 80,
+      "changed_world_matrices": 4,
+      "changed_mask_pixels": 101652
+    },
+    "f1769": {
+      "changed_joints_by_draw": 0,
+      "changed_world_matrices": 0,
+      "changed_mask_pixels": 0
+    },
+    "f2125": {
+      "changed_joints_by_draw": 0,
+      "changed_world_matrices": 0,
+      "changed_mask_pixels": 0
+    },
+    "f2500": {
+      "changed_joints_by_draw": 0,
+      "changed_world_matrices": 0,
+      "changed_mask_pixels": 0
+    }
+  },
+  "inclusive_costs": {
+    "engine_collect": {
+      "observeCalls": 147811,
+      "observeNs": 488352200,
+      "fillCalls": 159483,
+      "fillNs": 163156000,
+      "fillBones": 3878746,
+      "fillBytes": 186179808,
+      "geomCalls": 159483,
+      "geomNs": 57815100,
+      "geomHits": 159382,
+      "geomMisses": 101,
+      "packNs": 10370400,
+      "packRows": 223268,
+      "packVbBytes": 10716864,
+      "packIbBytes": 4125450,
+      "insertCalls": 101,
+      "insertNs": 11298600,
+      "considerCalls": 147811,
+      "considerNs": 182585900,
+      "considerPalBytes": 326418624
+    },
+    "engine_stream": {
+      "finishCalls": 2919,
+      "finishNs": 72049364000,
+      "colFinishCalls": 2919,
+      "colFinishNs": 71510840100,
+      "sortDupNs": 26726900,
+      "valPreCalls": 2919,
+      "valPreNs": 24227572000,
+      "histWrapCalls": 2919,
+      "histWrapNs": 23547203100,
+      "valPostCalls": 2919,
+      "valPostNs": 23707637400,
+      "digestNs": 376646300,
+      "keyDigestNs": 150251800,
+      "marshalCalls": 5838,
+      "marshalNs": 24998863900,
+      "marshalValNs": 24888098000,
+      "marshalRecNs": 104469600,
+      "marshalDraws": 159483,
+      "marshalRecBytes": 402342420,
+      "marshalOutBytes": 38275920
+    },
+    "engine_level": {
+      "valCalls": 26271,
+      "valNs": 100477846700,
+      "valDraws": 649604,
+      "valUniqMesh": 452512,
+      "checkMeshCalls": 452512,
+      "checkMeshNs": 97857851100,
+      "meshHashCalls": 452613,
+      "meshHashNs": 66797075000,
+      "meshHashBytes": 80405894286,
+      "histCalls": 5838,
+      "histNs": 24581633500,
+      "histValNs": 24499935800,
+      "histDraws": 159483,
+      "histHits": 158329,
+      "histPalBytes": 372359616,
+      "recCalls": 11676,
+      "recNs": 204781600,
+      "recWords": 201171210,
+      "digCalls": 5838,
+      "digNs": 427563600,
+      "kdigCalls": 5838,
+      "kdigNs": 170073900
+    },
+    "dll_frame": {
+      "submitCalls": 2919,
+      "submitNs": 135727852600,
+      "acqNs": 2029740100,
+      "recNs": 50152195900,
+      "presentNs": 59789354900,
+      "preAcqValCalls": 2919,
+      "preAcqValNs": 19908938800,
+      "recValCalls": 2919,
+      "recValNs": 19767513800,
+      "cmdCalls": 2918,
+      "cmdNs": 1014555800,
+      "cmdDraws": 147811,
+      "recptCalls": 16,
+      "recptNs": 4565300,
+      "recptBytes": 2683068
+    },
+    "dll_plan": {
+      "planCalls": 11676,
+      "planNs": 41321230600,
+      "planDraws": 318966,
+      "planUniqMesh": 223338,
+      "meshCopyNs": 3124862500,
+      "meshVbBytes": 28171226304,
+      "meshIbBytes": 11629159692,
+      "drawCopyNs": 265223000,
+      "palBytes": 744719232,
+      "planValNs": 37774316400,
+      "planOffNs": 78817900
+    },
+    "dll_copy": {
+      "prepCalls": 2918,
+      "prepNs": 1113033500,
+      "ensureNs": 10392700,
+      "vbCopyNs": 681524400,
+      "vbBytes": 13423250496,
+      "ibCopyNs": 307529600,
+      "ibBytes": 5692093878,
+      "uniCopyNs": 5816200,
+      "uniBytes": 30744688,
+      "palCopyNs": 68761500,
+      "palZeroBytes": 1816301568,
+      "palPayloadBytes": 326418624,
+      "flushDescNs": 29507600
+    },
+    "dll_level": {
+      "valCalls": 17514,
+      "valNs": 39316960600,
+      "valDraws": 342310,
+      "valUniqMesh": 235010,
+      "checkMeshCalls": 235010,
+      "checkMeshNs": 38280811900,
+      "meshHashCalls": 235010,
+      "meshHashNs": 34193599100,
+      "meshHashBytes": 41372903364,
+      "recCalls": 32,
+      "recNs": 1833700,
+      "recWords": 736751
+    }
+  },
+  "sha256": {
+    "cost-a.exe": "bc4794aef23d7fc04bd2ed4c9b385bfd91f4c93becceba21a7dd03a777fb34ee",
+    "draw-cost-a.dll": "890d40252c40b302d813fc05785cab0e9be0ce3c6ee4e87f6d4116ab64685777",
+    "cost-a.log": "2d30a176103c6c7ee39034034a6ef91008be83977bb525272d90950cd5b7af5b",
+    "hands-fixtures/cordon-single.imr": "4d0073d351d5aa9b7858f0eb303f07681b4e943fec8642cd643d3ee33daf7116",
+    "hands-single-cost/run.json": "e3215e5a927ac545a7828ce461fec6651d2a3cd84955333bf3fb8222e117aca6",
+    "hands-single-cost/game.log": "36d8d92b16074f235a2a8762c508b5342c6c667999e654c14620c4a1dbcbfc7d",
+    "hands-single-cost/cordon-single_20261214_171854.csv.route.csv": "a493ba274c09704816150bb6669301e4f6b12b036d3249687e9660332368d3a8"
+  },
+  "profile_overlay_sha256": "24f070a4a94256216ee3f23f6a3998dc94e618b16a083bae435a452ea3bc961e"
+}
