@@ -263,9 +263,18 @@ inline bool compileShaders(ID3D11Device* device, ComPtr<ID3D11VertexShader>& vs,
     return true;
 }
 
+// The DEFAULT / BIND_RENDER_TARGET target is initialized directly from the
+// exact CPU 'before' input bytes through initial data; no separate immutable
+// upload texture and no CopyResource exist (D3D11On12 rejects the latter with
+// E_INVALIDARG).
 inline bool makeTarget(ID3D11Device* device, uint32_t width, uint32_t height,
+    const std::vector<uint8_t>& before,
     ComPtr<ID3D11Texture2D>& rt, ComPtr<ID3D11RenderTargetView>& rtv,
     ComPtr<ID3D11Texture2D>& staging) {
+    if (before.size() != static_cast<size_t>(width) * height * 4u) {
+        Msg("LEVELUI error r4ui_before_size");
+        return false;
+    }
     D3D11_TEXTURE2D_DESC desc{};
     desc.Width = width;
     desc.Height = height;
@@ -275,7 +284,11 @@ inline bool makeTarget(ID3D11Device* device, uint32_t width, uint32_t height,
     desc.SampleDesc.Count = 1u;
     desc.Usage = D3D11_USAGE_DEFAULT;
     desc.BindFlags = D3D11_BIND_RENDER_TARGET;
-    HRESULT hr = device->CreateTexture2D(&desc, nullptr, &rt);
+    D3D11_SUBRESOURCE_DATA init{};
+    init.pSysMem = before.data();
+    init.SysMemPitch = width * 4u;
+    init.SysMemSlicePitch = width * height * 4u;
+    HRESULT hr = device->CreateTexture2D(&desc, &init, &rt);
     if (FAILED(hr) || !rt) {
         Msg("LEVELUI error r4ui_create_rt_0x%08x", static_cast<unsigned>(hr));
         return false;
@@ -291,31 +304,6 @@ inline bool makeTarget(ID3D11Device* device, uint32_t width, uint32_t height,
     hr = device->CreateTexture2D(&desc, nullptr, &staging);
     if (FAILED(hr) || !staging) {
         Msg("LEVELUI error r4ui_create_staging_0x%08x", static_cast<unsigned>(hr));
-        return false;
-    }
-    return true;
-}
-
-// Immutable upload of the CPU 'before' pixels; never mappable, never read
-// back through a map.
-inline bool makeUpload(ID3D11Device* device, uint32_t width, uint32_t height,
-    const std::vector<uint8_t>& before, ComPtr<ID3D11Texture2D>& upload) {
-    D3D11_TEXTURE2D_DESC desc{};
-    desc.Width = width;
-    desc.Height = height;
-    desc.MipLevels = 1u;
-    desc.ArraySize = 1u;
-    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    desc.SampleDesc.Count = 1u;
-    desc.Usage = D3D11_USAGE_IMMUTABLE;
-    desc.BindFlags = 0u;
-    desc.CPUAccessFlags = 0u;
-    D3D11_SUBRESOURCE_DATA init{};
-    init.pSysMem = before.data();
-    init.SysMemPitch = width * 4u;
-    HRESULT hr = device->CreateTexture2D(&desc, &init, &upload);
-    if (FAILED(hr) || !upload) {
-        Msg("LEVELUI error r4ui_create_upload_0x%08x", static_cast<unsigned>(hr));
         return false;
     }
     return true;
@@ -476,6 +464,11 @@ inline bool render(const level_ui::Frame& frame, const std::vector<uint8_t>& bef
     sampDesc.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
     sampDesc.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
     sampDesc.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+    // Explicit safe values for a non-comparison linear clamp sampler:
+    // ComparisonFunc is only meaningful for comparison filters, NEVER is the
+    // safe explicit value; MaxAnisotropy must be in [1,16], 1 disables aniso.
+    sampDesc.ComparisonFunc = D3D11_COMPARISON_NEVER;
+    sampDesc.MaxAnisotropy = 1u;
     sampDesc.MaxLOD = 0.0f; // mip0
     detail::ComPtr<ID3D11SamplerState> sampler;
     hr = device->CreateSamplerState(&sampDesc, &sampler);
@@ -499,11 +492,7 @@ inline bool render(const level_ui::Frame& frame, const std::vector<uint8_t>& bef
     detail::ComPtr<ID3D11Texture2D> rt;
     detail::ComPtr<ID3D11RenderTargetView> rtv;
     detail::ComPtr<ID3D11Texture2D> staging;
-    if (!detail::makeTarget(device, frame.width, frame.height, rt, rtv, staging)) {
-        return false;
-    }
-    detail::ComPtr<ID3D11Texture2D> upload;
-    if (!detail::makeUpload(device, frame.width, frame.height, before, upload)) {
+    if (!detail::makeTarget(device, frame.width, frame.height, before, rt, rtv, staging)) {
         return false;
     }
     detail::ImageGpu whiteDummy;
@@ -518,9 +507,8 @@ inline bool render(const level_ui::Frame& frame, const std::vector<uint8_t>& bef
         return false;
     }
 
-    // Composite over the identical CPU 'before' pixels.
-    deferred->CopyResource(rt.Get(), upload.Get());
-
+    // The target already holds the identical CPU 'before' pixels from initial
+    // data; composite directly over them.
     ID3D11RenderTargetView* rtvPtr = rtv.Get();
     deferred->OMSetRenderTargets(1u, &rtvPtr, nullptr);
     deferred->OMSetDepthStencilState(depthStencil.Get(), 0u);
