@@ -1,0 +1,94 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "scope": "Temporary loading UI draw instrumentation by Gemini 4 Hydrogen Medium at c57294927",
+  "reference": "warm-a-ref",
+  "vulkan": "warm-a-vk",
+  "samples": {
+    "29": {
+      "draws": 30,
+      "differences": 1,
+      "ordinal": 21,
+      "r4_variant": 2,
+      "vk_variant": 10,
+      "r4_image": "fc19f5ccc3f55844",
+      "vk_image": "5e4a4a1f0f3d71d1"
+    },
+    "30": {
+      "draws": 41,
+      "differences": 1,
+      "ordinal": 32,
+      "r4_variant": 2,
+      "vk_variant": 10,
+      "r4_image": "fc19f5ccc3f55844",
+      "vk_image": "5e4a4a1f0f3d71d1"
+    },
+    "31": {
+      "draws": 53,
+      "differences": 1,
+      "ordinal": 44,
+      "r4_variant": 2,
+      "vk_variant": 10,
+      "r4_image": "fc19f5ccc3f55844",
+      "vk_image": "5e4a4a1f0f3d71d1"
+    },
+    "60": {
+      "draws": 54,
+      "differences": 1,
+      "ordinal": 45,
+      "r4_variant": 2,
+      "vk_variant": 10,
+      "r4_image": "fc19f5ccc3f55844",
+      "vk_image": "5e4a4a1f0f3d71d1"
+    },
+    "85": {
+      "draws": 53,
+      "differences": 1,
+      "ordinal": 44,
+      "r4_variant": 2,
+      "vk_variant": 10,
+      "r4_image": "fc19f5ccc3f55844",
+      "vk_image": "5e4a4a1f0f3d71d1"
+    },
+    "86": {
+      "draws": 54,
+      "differences": 1,
+      "ordinal": 45,
+      "r4_variant": 2,
+      "vk_variant": 10,
+      "r4_image": "fc19f5ccc3f55844",
+      "vk_image": "5e4a4a1f0f3d71d1"
+    },
+    "87": {
+      "draws": 44,
+      "differences": 0
+    },
+    "88": {
+      "draws": 44,
+      "differences": 0
+    }
+  },
+  "sha256": {
+    "warm-a.exe": "5b943fd77ce577e61b4b9f27b327347dac974e557ca911088dfdcfad3026bab0",
+    "warm-a-ref/game.log": "33a53ca978bf3a747b80c6743a39398506215a6b90c119851b92fa0d01521e5d",
+    "warm-a-ref/run.json": "b1e1b8ee54f1370195c990c1159616da014a347bd5c501d3100cf2e39d5d2802",
+    "warm-a-vk/game.log": "75655489c6351f161989460bee4c40e3ad78afabbdc87701d9f09b0fa02dddec",
+    "warm-a-vk/run.json": "98ce129e91e2a0fa1a20b7ee107a1f4394f14b8c0a1ce7625e2526509cd01aa1",
+    "warm-a-ref/world/warm/d29.bin": "ae4b57d1f6b0ce8a045a1111abf9712c10f05046c40273e28dc8e9688d33825a",
+    "warm-a-vk/world/warm/d29.bin": "7c75d531d0a7410c8f9564932fa2249ef876d078c237627bf48f4ae8f9cdde02",
+    "warm-a-ref/world/warm/d30.bin": "6f797429e26426f828da7d7d3d336bc4fb2788cdad5255133b3fb04eab12ec51",
+    "warm-a-vk/world/warm/d30.bin": "c7d4442118e914b576ebbd9f51fe05a10e9f7616540d22d9af2d3f8da9964875",
+    "warm-a-ref/world/warm/d31.bin": "c262244c57557647af5fe2300f9cb2b5fb1c009590e30b002ad256821461b8c7",
+    "warm-a-vk/world/warm/d31.bin": "1d1a11bf42080f5732ba66328f3e97a4d5ed3e47e5d1a3ed6d1a8773bee0533d",
+    "warm-a-ref/world/warm/d60.bin": "3b05b2816b5ce831daed8c69ec3123e25002eab7f05aa2cf11d137974535cc5b",
+    "warm-a-vk/world/warm/d60.bin": "7e78571db89de1a6262aa545f68843e0192713f52515743da0175017e928d1c0",
+    "warm-a-ref/world/warm/d85.bin": "17f548f395e3ddcbae401c2e5b9843d3d69163e4eb734887ee82ba7a7a5e0373",
+    "warm-a-vk/world/warm/d85.bin": "8e36ac949c51f9623c3b73562e9f1134736573e5fb2749bd77422e6ee3e8d151",
+    "warm-a-ref/world/warm/d86.bin": "b8564c838362d0a605a444e64533b2012ff12f99de0883a592fd6c2d53aed9b1",
+    "warm-a-vk/world/warm/d86.bin": "105ef58f176a6b292469e4f35e15feccfab05414bdce5c011026b6112185ec0a",
+    "warm-a-ref/world/warm/d87.bin": "2d8d3d303c6f742ea2516fb4bea53c39357220187294e3514e616029bc4564ca",
+    "warm-a-vk/world/warm/d87.bin": "2d8d3d303c6f742ea2516fb4bea53c39357220187294e3514e616029bc4564ca",
+    "warm-a-ref/world/warm/d88.bin": "3863e7d28a196bf5fa8fd821ba781847746431b8ed56b33de3af41ec812d7f51",
+    "warm-a-vk/world/warm/d88.bin": "3863e7d28a196bf5fa8fd821ba781847746431b8ed56b33de3af41ec812d7f51"
+  }
+}

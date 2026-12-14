@@ -1,0 +1,128 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "reference": "hands-full-b-ref",
+  "no_press": "hands-zero-ref",
+  "samples": {
+    "80": {
+      "changed_joint_rows": 0,
+      "changed_world_transforms": 0,
+      "different_mask_pixels": 0
+    },
+    "250": {
+      "changed_joint_rows": 0,
+      "changed_world_transforms": 0,
+      "different_mask_pixels": 0
+    },
+    "251": {
+      "changed_joint_rows": 0,
+      "changed_world_transforms": 0,
+      "different_mask_pixels": 0
+    },
+    "439": {
+      "changed_joint_rows": 0,
+      "changed_world_transforms": 0,
+      "different_mask_pixels": 0
+    },
+    "440": {
+      "changed_joint_rows": 80,
+      "changed_world_transforms": 0,
+      "different_mask_pixels": 0
+    },
+    "441": {
+      "changed_joint_rows": 80,
+      "changed_world_transforms": 0,
+      "different_mask_pixels": 511
+    },
+    "489": {
+      "changed_joint_rows": 80,
+      "changed_world_transforms": 4,
+      "different_mask_pixels": 177361
+    },
+    "490": {
+      "changed_joint_rows": 80,
+      "changed_world_transforms": 4,
+      "different_mask_pixels": 176895
+    },
+    "710": {
+      "changed_joint_rows": 80,
+      "changed_world_transforms": 4,
+      "different_mask_pixels": 1244
+    },
+    "712": {
+      "changed_joint_rows": 80,
+      "changed_world_transforms": 4,
+      "different_mask_pixels": 2830
+    },
+    "759": {
+      "changed_joint_rows": 80,
+      "changed_world_transforms": 4,
+      "different_mask_pixels": 185800
+    },
+    "760": {
+      "changed_joint_rows": 80,
+      "changed_world_transforms": 4,
+      "different_mask_pixels": 184914
+    },
+    "800": {
+      "changed_joint_rows": 80,
+      "changed_world_transforms": 4,
+      "different_mask_pixels": 101588
+    },
+    "1769": {
+      "changed_joint_rows": 0,
+      "changed_world_transforms": 0,
+      "different_mask_pixels": 0
+    },
+    "2125": {
+      "changed_joint_rows": 0,
+      "changed_world_transforms": 0,
+      "different_mask_pixels": 0
+    },
+    "2500": {
+      "changed_joint_rows": 0,
+      "changed_world_transforms": 0,
+      "different_mask_pixels": 0
+    }
+  },
+  "streams": {
+    "LEVELHANDS": {
+      "different": 875,
+      "first": 440,
+      "last": 1314
+    },
+    "LEVELRIGID": {
+      "different": 567,
+      "first": 447,
+      "last": 1387
+    },
+    "LEVELSKIN": {
+      "different": 1291,
+      "first": 448,
+      "last": 1915
+    },
+    "CORDONLIVE": {
+      "different": 376,
+      "first": 444,
+      "last": 1162
+    },
+    "CORDONVP": {
+      "different": 227,
+      "first": 441,
+      "last": 824
+    },
+    "LEVELTORCH": {
+      "different": 270,
+      "first": 490,
+      "last": 759
+    }
+  },
+  "sha256": {
+    "hands-full-b-ref/run.json": "508bd4104065c77b21bb12f50c4b54b91ad38511f3bb5dd2cef16f7315118dd0",
+    "hands-full-b-ref/game.log": "a1e4e8d9a7c8987e0cf3626e2ce8e48ee53ca5a0af416bfcdb9f17c75d9e9ba1",
+    "hands-full-b-ref/cordon-hands_20261214_180904.csv.route.csv": "f5d03720b1527215d4608b8a28e38a45d7cf40123f1d779779b80db789fe9ed5",
+    "hands-zero-ref/run.json": "36fb5b7e35b51092cb6ef4700bba7bc0fb593f4f71e5388ef37f3451da910d9a",
+    "hands-zero-ref/game.log": "d26f5fbfe2b5447911d995b65020b60d69d04ebefd2be27305c0853603e9efc0",
+    "hands-zero-ref/cordon-wall_20261214_182718.csv.route.csv": "06fd4af154387d6b6c93f957a834419dde5fb002421bffa6f7d167a6039ec0b1"
+  }
+}
