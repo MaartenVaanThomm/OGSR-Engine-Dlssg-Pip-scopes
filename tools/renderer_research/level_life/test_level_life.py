@@ -660,5 +660,141 @@ class GlossTests(unittest.TestCase):
         self.assertEqual(report["profile"], "default")
 
 
+def detail_life_line(line: str) -> str:
+    """Map one log line with a LEVELLIFE load/resize row onto the detail cordon."""
+    if "] LEVELLIFE load " in line or "] LEVELLIFE resize " in line:
+        line = line.replace("textures=403", "textures=792")
+        line = line.replace("texBytes=244023348", "texBytes=601506576")
+    return line
+
+
+def valid_detail_log(cycles: int = 3, resizes=((1280, 720), (2560, 1440)),
+                     arena=(4096, 64)) -> list[str]:
+    """Detail-profile log: same shape as valid_log with the detail cordon on
+    every active load/resize row. LEVELTEX marker lines are untouched."""
+    out = []
+    for m in valid_log(cycles=cycles, resizes=resizes, arena=arena):
+        out.append(detail_life_line(m))
+    return out
+
+
+def run_tool_detail(lines: list[str], cycles: int, resizes: str | None,
+                    gloss: bool = False, detail: bool = False) -> tuple[int, dict]:
+    with tempfile.NamedTemporaryFile("w", suffix=".log", delete=False) as f:
+        f.write("\n".join(lines) + "\n")
+        path = f.name
+    argv = ["--log", path, "--cycles", str(cycles)]
+    if resizes is not None:
+        argv += ["--resizes", resizes]
+    if gloss:
+        argv += ["--gloss"]
+    if detail:
+        argv += ["--detail"]
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        code = level_life.main(argv)
+    return code, json.loads(buf.getvalue())
+
+
+class DetailTests(unittest.TestCase):
+    """--detail profile: explicit opt-in only, no auto-detection."""
+
+    def assert_detail_fails(self, lines, cycles=3,
+                            resizes="1280x720,2560x1440", gloss=False,
+                            detail=True, needle="cordon_mismatch"):
+        code, report = run_tool_detail(lines, cycles, resizes, gloss, detail)
+        self.assertEqual(code, 1)
+        self.assertEqual(report["status"], "fail")
+        self.assertTrue(any(needle in e for e in report["errors"]),
+                        f"missing {needle!r} in {report['errors']}")
+
+    def test_detail_valid_single_cycle(self):
+        code, report = run_tool_detail(valid_detail_log(cycles=1, resizes=()),
+                                       1, None, detail=True)
+        self.assertEqual(code, 0, report["errors"])
+        self.assertEqual(report["status"], "pass")
+        self.assertTrue(report["detail"])
+        self.assertEqual(report["profile"], "detail")
+
+    def test_detail_valid_multi_cycle_with_resizes(self):
+        code, report = run_tool_detail(valid_detail_log(), 3,
+                                       "1280x720,2560x1440", detail=True)
+        self.assertEqual(code, 0, report["errors"])
+        self.assertEqual(report["status"], "pass")
+        self.assertEqual(report["profile"], "detail")
+
+    def test_detail_valid_resize_cordon(self):
+        # An in-level resize row carries the detail counts too (valid_log
+        # attaches resizes to gen 2, so this needs two cycles).
+        lines = valid_detail_log(cycles=2, resizes=((800, 600),))
+        code, report = run_tool_detail(lines, 2, "800x600", detail=True)
+        self.assertEqual(code, 0, report["errors"])
+
+    def test_detail_log_without_flag_fails(self):
+        # Wrong profile, detail -> default direction.
+        self.assert_detail_fails(valid_detail_log(), gloss=False, detail=False)
+
+    def test_default_log_with_detail_flag_fails(self):
+        # Wrong profile, default -> detail direction.
+        self.assert_detail_fails(valid_log(), gloss=False, detail=True)
+
+    def test_gloss_detail_cross_profiles_fail(self):
+        # A gloss log validated with --detail fails, and a detail log
+        # validated with --gloss fails: no auto-detection either way.
+        self.assert_detail_fails(valid_gloss_log(), gloss=False, detail=True)
+        code, report = run_tool_detail(valid_detail_log(cycles=1, resizes=()),
+                                       1, None, gloss=True, detail=False)
+        self.assertEqual(code, 1)
+        self.assertEqual(report["status"], "fail")
+        self.assertTrue(any("cordon_mismatch" in e for e in report["errors"]),
+                        report["errors"])
+
+    def test_conflicting_profile_flags_fail_usage(self):
+        # --gloss and --detail are mutually exclusive: argparse exits 2.
+        with tempfile.NamedTemporaryFile("w", suffix=".log", delete=False) as f:
+            f.write("placeholder\n")
+            path = f.name
+        with self.assertRaises(SystemExit) as cm:
+            level_life.main(["--log", path, "--cycles", "1",
+                             "--gloss", "--detail"])
+        self.assertEqual(cm.exception.code, 2)
+
+    def test_detail_bytes_off_by_one(self):
+        lines = [m.replace("texBytes=601506576", "texBytes=601506575")
+                 if "LEVELLIFE load gen=1" in m else m
+                 for m in valid_detail_log(cycles=1, resizes=())]
+        self.assert_detail_fails(lines, cycles=1, resizes=None)
+
+    def test_detail_missing_texture(self):
+        lines = [m.replace("textures=792", "textures=791")
+                 if "LEVELLIFE load gen=1" in m else m
+                 for m in valid_detail_log(cycles=1, resizes=())]
+        self.assert_detail_fails(lines, cycles=1, resizes=None)
+
+    def test_detail_unload_must_stay_empty(self):
+        # Cleanup failure: an unload carrying detail counts fails in detail
+        # mode too; empty at unload/shutdown is unchanged.
+        out = []
+        for m in valid_detail_log(cycles=1, resizes=()):
+            msg = m.split("] ", 2)[2]
+            if msg.startswith("LEVELLIFE unload gen=1"):
+                msg = ("LEVELLIFE unload gen=1 buffers=50 geoBytes=88171692 "
+                       "textures=792 texBytes=601506576 heaps=2 targets=0 "
+                       "fence=2 completed=2 arenaBytes=4096 arenaDesc=64 stale=0")
+            out.append(f"[13.12.26 20:17:43.010] [5088] {msg}")
+        self.assert_detail_fails(out, cycles=1, resizes=None,
+                                 detail=True, needle="unload_not_zero")
+
+    def test_detail_cli_flag_reports_profile(self):
+        code, report = run_tool_detail(valid_detail_log(cycles=1, resizes=()),
+                                       1, None, detail=True)
+        self.assertEqual(code, 0, report["errors"])
+        self.assertEqual(report["profile"], "detail")
+        code, report = run_tool_detail(valid_log(cycles=1, resizes=()),
+                                       1, None)
+        self.assertEqual(code, 0, report["errors"])
+        self.assertEqual(report["profile"], "default")
+
+
 if __name__ == "__main__":
     unittest.main()
