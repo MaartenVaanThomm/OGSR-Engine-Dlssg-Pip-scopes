@@ -2,6 +2,7 @@
 // N6.2 skinned diagnostic fragment stage: exact mirror of PSMain in
 // ogsr_engine/Include/level_skin_shader.h (070a99a90).
 // Gemini 4 Hydrogen (Medium), December 2026.
+// N6.3 ordered FP32 tint arithmetic matching FXC PSMain — Gemini 4 Hydrogen (Medium), December 2026.
 layout(location=0) in vec3 inNormal;
 layout(location=1) in float inMotion;
 layout(set=0, binding=0, std140) uniform SkinConstants
@@ -44,10 +45,12 @@ void main()
     precise vec3 lightDirection = vec3(0.4472, 0.7155, 0.5367);
     precise float facing =
         clamp(orderedDot3(normal, lightDirection) * 0.5 + 0.5, 0.0, 1.0);
-    precise vec3 base =
-        mix(vec3(1.0, 0.20, 0.55), vec3(1.0, 1.0, 1.0), facing);
-    precise vec3 color =
-        mix(base, vec3(1.0, 0.55, 0.10), inMotion * 0.85);
+    precise vec3 baseScaled = facing * vec3(0.0, 0.80, 0.45);
+    precise vec3 base = baseScaled + vec3(1.0, 0.20, 0.55);
+    precise float motionWeight = inMotion * 0.85;
+    precise vec3 tintDelta = vec3(1.0, 0.55, 0.10) - base;
+    precise vec3 tintScaled = motionWeight * tintDelta;
+    precise vec3 color = base + tintScaled;
     outId = ubo.id;
     renderColor = vec4(color, 1.0);
     displayColor = vec4(color, 1.0);

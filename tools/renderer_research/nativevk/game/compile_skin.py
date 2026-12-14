@@ -3,6 +3,7 @@
 
 Gemini 4 Hydrogen (Medium), December 2026.
 N62Precision alternative B vertex structural gates — Gemini 4 Hydrogen (Medium), December 2026.
+N63Tint fragment anti-FMix and exact NoContraction gates — Gemini 4 Hydrogen (Medium), December 2026.
 Reuses sdk_tool, run, parse_lines, canonical, collect, located, block_struct,
 check_entry and array from compile_surface.py (GLM-5.3-flash (T3 Code)).
 
@@ -40,7 +41,8 @@ PALETTE_MEMBERS = [(0, 384), (6144, 384)]
 VERTEX_CONTRACTIONS = 27
 VERTEX_MATRIX_TIMES_VECTOR = 1
 VERTEX_FMA = 0
-MIN_FRAGMENT_CONTRACTIONS = 7
+FRAGMENT_CONTRACTIONS = 12
+FRAGMENT_FMIX = 0
 
 
 def opcode_count(disassembly, target_opcode):
@@ -185,10 +187,13 @@ def check_module(stage, disassembly):
             raise SystemExit("compile_skin: fragment inputs differ from the skin contract")
         if located(variables, decorations, table, "Output") != FRAGMENT_OUTPUTS:
             raise SystemExit("compile_skin: fragment outputs differ from the skin contract")
-        if contractions < MIN_FRAGMENT_CONTRACTIONS:
-            raise SystemExit(f"compile_skin: fragment math lost its NoContraction (precise) decorations ({contractions} < {MIN_FRAGMENT_CONTRACTIONS})")
+        fmix_count = extinst_counts(disassembly).get("FMix", 0)
+        if fmix_count != FRAGMENT_FMIX:
+            raise SystemExit(f"compile_skin: fragment FMix count {fmix_count} != {FRAGMENT_FMIX}")
         if extinst_counts(disassembly).get("InverseSqrt", 0) < 1:
             raise SystemExit("compile_skin: fragment lost the inversesqrt of normalizedNormal()")
+        if contractions != FRAGMENT_CONTRACTIONS:
+            raise SystemExit(f"compile_skin: fragment NoContraction (precise) count {contractions} != {FRAGMENT_CONTRACTIONS}")
         if "DemoteToHelperInvocation" in capabilities or demotes or kills:
             raise SystemExit("compile_skin: fragment must not kill or demote")
         check_fragment_outputs(table, variables, decorations, disassembly)

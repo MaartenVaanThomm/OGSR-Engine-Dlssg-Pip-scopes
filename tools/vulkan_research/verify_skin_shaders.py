@@ -1,13 +1,14 @@
 """Verify the skinned shader build with real SDK tools.
 Gemini 4 Hydrogen (Medium), December 2026.
 N62Precision alternative B verification gates — Gemini 4 Hydrogen (Medium), December 2026.
+N63Tint fragment ordered-arithmetic pins and controls — Gemini 4 Hydrogen (Medium), December 2026.
 
 Runs compile_skin.py (glslangValidator, spirv-val, spirv-dis reflection)
 against copies of skin.vert and skin.frag, byte-compares the fresh header
 with the built one to fail closed on a stale header, checks determinism in a
 second scratch directory, pins exact source lines that SPIR-V reflection cannot
 see (orderedDot4 skinning, column-major matrix extraction for normal transform,
-and FXC light/tint constants), then corrupts the sources in 17 negative
+and FXC light/tint constants), then corrupts the sources in 26 negative
 controls that must each be rejected with its documented reason and leave no
 header behind.
 
@@ -42,8 +43,12 @@ PINS = {
     ),
     "skin.frag": (
         "vec3(0.4472, 0.7155, 0.5367)",
-        "mix(vec3(1.0, 0.20, 0.55), vec3(1.0, 1.0, 1.0), facing)",
-        "mix(base, vec3(1.0, 0.55, 0.10), inMotion * 0.85)",
+        "precise vec3 baseScaled = facing * vec3(0.0, 0.80, 0.45);",
+        "precise vec3 base = baseScaled + vec3(1.0, 0.20, 0.55);",
+        "precise float motionWeight = inMotion * 0.85;",
+        "precise vec3 tintDelta = vec3(1.0, 0.55, 0.10) - base;",
+        "precise vec3 tintScaled = motionWeight * tintDelta;",
+        "precise vec3 color = base + tintScaled;",
     ),
 }
 
@@ -69,6 +74,11 @@ CONTROLS = [
     ("vsvpfma", "skin.vert", "gl_Position = ubo.vp * worldPosition;", "precise vec4 clipPosition = worldPosition.y * ubo.vp[1];\n    clipPosition = fma(vec4(worldPosition.x), ubo.vp[0], clipPosition);\n    clipPosition = fma(vec4(worldPosition.z), ubo.vp[2], clipPosition);\n    clipPosition = fma(vec4(worldPosition.w), ubo.vp[3], clipPosition);\n    gl_Position = clipPosition;", "MatrixTimesVector count"),
     ("vsworldfma", "skin.vert", "precise vec4 worldZ = skinned.z * ubo.world[2];\n    precise vec4 worldXY = worldX + worldY;\n    precise vec4 worldXYZ = worldXY + worldZ;", "precise vec4 worldXY = worldX + worldY;\n    precise vec4 worldXYZ = fma(vec4(skinned.z), ubo.world[2], worldXY);", "Fma count"),
     ("vsworldassoc", "skin.vert", "precise vec4 worldXYZ = worldXY + worldZ;", "precise vec4 worldXYZ = worldZ + worldXY;", "pinned line"),
+    ("fsbasemix", "skin.frag", "precise vec3 baseScaled = facing * vec3(0.0, 0.80, 0.45);\n    precise vec3 base = baseScaled + vec3(1.0, 0.20, 0.55);", "precise vec3 base = mix(vec3(1.0, 0.20, 0.55), vec3(1.0, 1.0, 1.0), facing);", "FMix count"),
+    ("fstintmix", "skin.frag", "precise vec3 tintDelta = vec3(1.0, 0.55, 0.10) - base;\n    precise vec3 tintScaled = motionWeight * tintDelta;\n    precise vec3 color = base + tintScaled;", "precise vec3 color = mix(base, vec3(1.0, 0.55, 0.10), motionWeight);", "FMix count"),
+    ("fsbasefma", "skin.frag", "precise vec3 baseScaled = facing * vec3(0.0, 0.80, 0.45);\n    precise vec3 base = baseScaled + vec3(1.0, 0.20, 0.55);", "precise vec3 base = fma(vec3(facing), vec3(0.0, 0.80, 0.45), vec3(1.0, 0.20, 0.55));", "NoContraction"),
+    ("fstintform", "skin.frag", "precise vec3 tintDelta = vec3(1.0, 0.55, 0.10) - base;\n    precise vec3 tintScaled = motionWeight * tintDelta;\n    precise vec3 color = base + tintScaled;", "precise vec3 color = base * (1.0 - motionWeight) + vec3(1.0, 0.55, 0.10) * motionWeight;", "NoContraction"),
+    ("fstintassoc", "skin.frag", "precise vec3 color = base + tintScaled;", "precise vec3 color = tintScaled + base;", "pinned line"),
 ]
 
 
