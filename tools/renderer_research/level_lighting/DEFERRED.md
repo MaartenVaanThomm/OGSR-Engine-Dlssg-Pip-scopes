@@ -15,7 +15,8 @@ directory, never in the repository.
 ```powershell
 py -3.11 -B tools/renderer_research/level_lighting/deferred.py `
   --dump <native-deferred-live-root> --control <native-input-only-live-root> `
-  --frames 80,250,251 --pip 250,251 --size 2560x1440 --output report.json
+  --frames 80,250,251 --pip 250,251 --size 2560x1440 --output report.json `
+  [--weather]
 ```
 
 Exit code `0` valid, `1` invalid, `2` bad arguments. The JSON report is written
@@ -38,6 +39,8 @@ less, no symlinked entries). Each sampled folder holds exactly the files for
 | `<view>.albedo.raw` | RGBA8 deferred only | absent | `pixels × 4` |
 | `<view>.accum.raw` | RGBA16F deferred only | absent | `pixels × 8` |
 | `<view>.scene.raw` | RGBA16F deferred only | absent | `pixels × 8` |
+| `<view>.sky.raw` | RGBA16F sky draw, `--weather` dump only | absent | `pixels × 8` |
+| `<view>.weather.raw` | RGBA16F post-cloud weather, `--weather` dump only | absent | `pixels × 8` |
 
 `main.hands` exists on main only; a hands file on `pip` fails. All planes are
 tightly packed little-endian. Raw sizes are stat-checked before any read;
@@ -62,6 +65,15 @@ buffered), and pixel planes are decoded in bounded 128-row chunks.
   `pow(saturate(scene), 1/2.2)` to nearest unorm within 1 code per channel.
 - **Coverage**: at least one foreground pixel and at least one nonzero
   accumulation value across the run.
+- **Weather** (`--weather` only, dump side only): both extra planes are tight
+  RGBA16F, finite everywhere with nonnegative RGB; sky alpha is exactly 0
+  and weather alpha is finite-only. Every background (`id == 0`) pixel must
+  satisfy `scene.rgb == pow(weather.rgb, 2.2)` within
+  `max(0.000002, 0.0011 * expected)` per channel, with no saturation above 1;
+  foreground pixels are untouched by this check. The run additionally needs
+  at least one `id == 0` pixel, one cloud-changed RGB pixel (anywhere,
+  including occluded pixels) and nonzero sky RGB. A view may still carry an
+  empty background. The control side never carries these planes.
 
 Failure codes: `dir_missing`, `dir_not_regular`, `frame_dir_missing`,
 `control_frame_missing`, `extra_frame`, `control_extra_frame`, `missing_file`,
@@ -73,14 +85,21 @@ Failure codes: `dir_missing`, `dir_not_regular`, `frame_dir_missing`,
 `bg_plane_not_zero`, `view_depth_nonpositive`, `packed_word_structure`,
 `normal_not_normalized`, `nonfinite_accum`, `negative_accum`, `nonfinite_scene`,
 `negative_scene`, `scene_alpha_not_one`, `display_alpha_not_255`,
-`transfer_mismatch`, `no_foreground`, `no_accumulation`.
+`transfer_mismatch`, `no_foreground`, `no_accumulation`, `nonfinite_sky`,
+`negative_sky_rgb`, `sky_alpha_not_zero`, `nonfinite_weather`,
+`negative_weather_rgb`, `weather_conversion_mismatch`, `no_sky_pixels`,
+`no_cloud_change`, `no_sky_light`.
 
 ## Report
 
 `status`, `failures`, `warnings`, per-view `files` evidence (bytes, SHA-256,
 control sizes, identity), pixel ranges, packed-structure counters, transfer
 error, changed-RGB counts, and a `highlight` block with foreground/background
-stats side by side, plus run `totals`.
+stats side by side, plus run `totals`. With `--weather` each view also reports
+a `weather` block (sky pixel count, cloud-changed RGB pixel count, maximum
+absolute conversion error, conversion bad-pixel count, sky and weather RGB
+maxima) with per-plane SHA-256 in `files`, and `totals` gains the matching
+run-wide counters.
 
 ## Limits
 

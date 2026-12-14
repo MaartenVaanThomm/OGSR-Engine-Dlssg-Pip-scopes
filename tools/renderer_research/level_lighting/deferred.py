@@ -32,6 +32,15 @@ most 0.02. The report carries per-view foreground/background highlight stats;
 the run needs at least one foreground pixel and nonzero accumulation, but no
 per-light or R4 claims are made (``parity_claimed: false``).
 
+With ``--weather`` (``weather=True``) each sampled dump view additionally
+carries ``<view>.sky.raw`` (sky draw) and ``<view>.weather.raw`` (after the
+clouds), both tight RGBA16F: finite everywhere, nonnegative RGB, sky alpha
+exactly 0 and weather alpha finite only. Every ``id == 0`` pixel must satisfy
+``scene.rgb == pow(weather.rgb, 2.2)`` within ``max(0.000002,
+0.0011 * expected)`` per channel, with no saturation above 1. The run then
+also needs at least one ``id == 0`` pixel, one cloud-changed RGB pixel and
+nonzero sky RGB. The control side never carries the weather planes.
+
 Python 3.11 standard library + NumPy. No D3D/DXGI/Vulkan or engine APIs.
 """
 from __future__ import annotations
@@ -77,6 +86,7 @@ VIEWS = ("main", "pip")
 COMMON_SUFFIXES = ("id.raw", "depth.raw", "color.raw", "issued", "trees",
                    "rigid", "skin")
 DEFERRED_SUFFIXES = ("position.raw", "albedo.raw", "accum.raw", "scene.raw")
+WEATHER_SUFFIXES = ("sky.raw", "weather.raw")
 # Raw bytes per pixel of the tightly packed little-endian planes.
 PLANE_BPP = {
     "id.raw": 4,
@@ -86,7 +96,12 @@ PLANE_BPP = {
     "albedo.raw": 4,
     "accum.raw": 8,
     "scene.raw": 8,
+    "sky.raw": 8,
+    "weather.raw": 8,
 }
+WEATHER_TOL_ABS = 0.000002
+WEATHER_TOL_REL = 0.0011
+WEATHER_GAMMA = 2.2
 
 
 class InputError(Exception):
@@ -210,8 +225,10 @@ def _common_prefix(left, right):
 
 
 # --------------------------------------------------------------------------- structure
-def _expected_names(view):
+def _expected_names(view, weather=False):
     names = [f"{view}.{suffix}" for suffix in COMMON_SUFFIXES + DEFERRED_SUFFIXES]
+    if weather:
+        names += [f"{view}.{suffix}" for suffix in WEATHER_SUFFIXES]
     if view == "main":
         names.append("main.hands")
     return names
@@ -275,7 +292,7 @@ def _check_folder_files(folder, names, rep, target):
     return paths
 
 
-def _folder_views(root, play, views, deferred_expected, rep):
+def _folder_views(root, play, views, deferred_expected, rep, weather=False):
     """Exact file-set check of one f<play> folder against the union of its
     views' files; returns {view: {name: path}} or None on failure."""
     target = f"f{play}"
@@ -292,14 +309,14 @@ def _folder_views(root, play, views, deferred_expected, rep):
         rep.fail("frame_dir_missing", f"{target}: not a directory", target)
         return None
     if deferred_expected:
-        names = [name for view in views for name in _expected_names(view)]
+        names = [name for view in views for name in _expected_names(view, weather)]
     else:
         names = [name for view in views for name in _expected_control_names(view)]
     paths = _check_folder_files(folder, names, rep, target)
     if paths is None:
         return None
     return {view: {name: paths[name] for name in
-                   (_expected_names(view) if deferred_expected
+                   (_expected_names(view, weather) if deferred_expected
                     else _expected_control_names(view))}
             for view in views}
 
@@ -319,7 +336,7 @@ def _num(value, digits=6):
 
 # --------------------------------------------------------------------------- per-view validation
 def _validate_pixels(play, view, planes, control_color, width, height, pixels,
-                     rep, stats, totals):
+                     rep, stats, totals, weather=None):
     """Chunked pixel checks over one view; updates stats and run totals."""
     target = f"f{play}/{view}"
     rows_total = height
@@ -331,12 +348,22 @@ def _validate_pixels(play, view, planes, control_color, width, height, pixels,
     alb_u8 = np.frombuffer(planes["albedo.raw"], dtype=np.uint8).reshape(rows_total, width, 4)
     acc_f16 = np.frombuffer(planes["accum.raw"], dtype="<f2").reshape(rows_total, width, 4)
     scn_f16 = np.frombuffer(planes["scene.raw"], dtype="<f2").reshape(rows_total, width, 4)
+    if weather is not None:
+        sky_f16 = np.frombuffer(weather[0], dtype="<f2").reshape(rows_total, width, 4)
+        wth_f16 = np.frombuffer(weather[1], dtype="<f2").reshape(rows_total, width, 4)
 
     fg_total = 0
     changed_total = 0
     acc_nonzero_total = 0
     transfer_bad = 0
     transfer_max = 0
+    wth_convert_bad = 0
+    wth_convert_max = 0.0
+    wth_convert_seen = False
+    wth_changed_total = 0
+    wth_sky_max = 0.0
+    wth_rgb_max = 0.0
+    wth_finite_seen = False
     oct_x_min, oct_x_max, oct_y_min, oct_y_max = 1.0, 0.0, 1.0, 0.0
     z_fg_min, z_fg_max = math.inf, -math.inf
     depth_min, depth_max = math.inf, -math.inf
@@ -494,13 +521,63 @@ def _validate_pixels(play, view, planes, control_color, width, height, pixels,
                          f"{int((scn[:, 3] != 1.0).sum())} scene pixels with alpha "
                          f"!= 1 rows {start}..{stop}", target)
 
+        # Weather gate (deferred side only): sky before clouds, weather after.
+        if weather is not None:
+            sky = sky_f16[start:stop].reshape(-1, 4).astype(np.float32).astype(np.float64)
+            wth = wth_f16[start:stop].reshape(-1, 4).astype(np.float32).astype(np.float64)
+            if not bool(np.isfinite(sky).all()):
+                rep.fail("nonfinite_sky",
+                         f"non-finite sky values rows {start}..{stop}", target)
+            if bool((sky[:, :3] < 0.0).any()):
+                rep.fail("negative_sky_rgb",
+                         f"{int((sky[:, :3] < 0.0).sum())} negative sky RGB "
+                         f"components rows {start}..{stop}", target)
+            if not bool((sky[:, 3] == 0.0).all()):
+                rep.fail("sky_alpha_not_zero",
+                         f"{int((sky[:, 3] != 0.0).sum())} sky pixels with alpha "
+                         f"!= 0 rows {start}..{stop}", target)
+            if not bool(np.isfinite(wth).all()):
+                rep.fail("nonfinite_weather",
+                         f"non-finite weather values rows {start}..{stop}", target)
+            if bool((wth[:, :3] < 0.0).any()):
+                rep.fail("negative_weather_rgb",
+                         f"{int((wth[:, :3] < 0.0).sum())} negative weather RGB "
+                         f"components rows {start}..{stop}", target)
+            sky_finite = np.isfinite(sky).all(axis=1)
+            wth_finite = np.isfinite(wth).all(axis=1)
+            both_finite = sky_finite & wth_finite
+            if both_finite.any():
+                wth_finite_seen = True
+                wth_sky_max = max(wth_sky_max, float(np.max(sky[both_finite][:, :3])))
+                wth_rgb_max = max(wth_rgb_max, float(np.max(wth[both_finite][:, :3])))
+                wth_changed_total += int((wth[both_finite][:, :3] !=
+                                          sky[both_finite][:, :3]).any(axis=1).sum())
+            scn_finite_row = np.isfinite(scn).all(axis=1)
+            check = bg & scn_finite_row & wth_finite & (wth[:, :3] >= 0.0).all(axis=1)
+            if check.any():
+                with np.errstate(invalid="ignore", over="ignore"):
+                    want = np.where(wth[check][:, :3] >= 0.0,
+                                    wth[check][:, :3], 0.0) ** WEATHER_GAMMA
+                err = np.abs(scn[check][:, :3] - want)
+                tol = np.maximum(WEATHER_TOL_ABS, WEATHER_TOL_REL * want)
+                wth_convert_seen = True
+                wth_convert_max = max(wth_convert_max, float(np.max(err)))
+                bad = int((err > tol).any(axis=1).sum())
+                wth_convert_bad += bad
+                if bad:
+                    rep.fail("weather_conversion_mismatch",
+                             f"{bad} background pixels where scene differs from "
+                             f"pow(weather,2.2) rows {start}..{stop}", target)
+
         # Display: alpha 255 everywhere; RGB matches the SDR transfer of scene.
         disp = color_u8[start:stop].reshape(-1, 4)
         if int((disp[:, 3] != 255).sum()):
             rep.fail("display_alpha_not_255",
                      f"{int((disp[:, 3] != 255).sum())} display pixels with alpha "
                      f"!= 255 rows {start}..{stop}", target)
-        sat = np.clip(scn[:, :3], 0.0, 1.0) ** INV_GAMMA * 255.0
+        with np.errstate(invalid="ignore", over="ignore"):
+            sat = np.clip(np.where(np.isfinite(scn[:, :3]), scn[:, :3], 0.0),
+                          0.0, 1.0) ** INV_GAMMA * 255.0
         expected = np.floor(sat + 0.5).astype(np.int32)
         got = disp[:, :3].astype(np.int32)
         diff = np.abs(got - expected).max(axis=1)
@@ -561,6 +638,24 @@ def _validate_pixels(play, view, planes, control_color, width, height, pixels,
             },
         },
     })
+    if weather is not None:
+        stats["weather"] = {
+            "sky_pixels": bg_total,
+            "cloud_changed_rgb_pixels": wth_changed_total,
+            "conversion_max_abs_error": _num(wth_convert_max) if wth_convert_seen else None,
+            "conversion_bad_pixels": wth_convert_bad,
+            "sky_rgb_max": _num(wth_sky_max) if wth_finite_seen else None,
+            "weather_rgb_max": _num(wth_rgb_max) if wth_finite_seen else None,
+        }
+        totals["sky"] += bg_total
+        totals["cloud_changed"] += wth_changed_total
+        if wth_convert_seen:
+            totals["conversion_max"] = max(totals["conversion_max"], wth_convert_max)
+            totals["conversion_seen"] = True
+        if wth_finite_seen:
+            totals["sky_rgb_max"] = max(totals["sky_rgb_max"], wth_sky_max)
+            totals["weather_rgb_max"] = max(totals["weather_rgb_max"], wth_rgb_max)
+            totals["weather_finite_seen"] = True
     totals["foreground"] += fg_total
     totals["background"] += bg_total
     totals["changed_rgb"] += changed_total
@@ -571,7 +666,7 @@ def _validate_pixels(play, view, planes, control_color, width, height, pixels,
 
 # --------------------------------------------------------------------------- run analysis
 def _analyze_view(dump_paths, control_paths, play, view, width, height, pixels,
-                  rep, totals):
+                  rep, totals, weather=False):
     """Validate one sampled view; returns its stats dict (partial on failure)."""
     target = f"f{play}/{view}"
     stats = {"play": play, "view": view}
@@ -666,9 +761,23 @@ def _analyze_view(dump_paths, control_paths, play, view, width, height, pixels,
         planes[suffix] = dump_data
         files[name] = {"bytes": want, "sha256": _sha256_hex(dump_data)}
 
+    weather_planes = None
+    if weather:
+        extra = {}
+        for suffix in WEATHER_SUFFIXES:
+            name = f"{view}.{suffix}"
+            want = pixels * PLANE_BPP[suffix]
+            dump_data = _read_exact(dump_paths[name], name, want, rep, target)
+            if dump_data is None:
+                return stats
+            extra[suffix] = dump_data
+            files[name] = {"bytes": want, "sha256": _sha256_hex(dump_data)}
+        weather_planes = (extra["sky.raw"], extra["weather.raw"])
+
     stats["files"] = files
     _validate_pixels(play, view, planes, control_color,
-                     width, height, pixels, rep, stats, totals)
+                     width, height, pixels, rep, stats, totals,
+                     weather=weather_planes)
     return stats
 
 
@@ -711,7 +820,7 @@ def _stream_equal_hash(dump_path, control_path, size, digest, rep, target, name)
     return True
 
 
-def analyze(dump_dir, control_dir, frames, pip_frames, size):
+def analyze(dump_dir, control_dir, frames, pip_frames, size, weather=False):
     """Validate the deferred live root against the input-only control root."""
     width, height = size
     pixels = width * height
@@ -722,7 +831,10 @@ def analyze(dump_dir, control_dir, frames, pip_frames, size):
     control_children = _list_live_dir(control_root, rep, None, "control")
     views = []
     totals = {"foreground": 0, "background": 0, "changed_rgb": 0,
-              "accum_nonzero": 0, "transfer_max": 0}
+              "accum_nonzero": 0, "transfer_max": 0, "sky": 0,
+              "cloud_changed": 0, "conversion_max": 0.0,
+              "conversion_seen": False, "sky_rgb_max": 0.0,
+              "weather_rgb_max": 0.0, "weather_finite_seen": False}
     if dump_children is not None and control_children is not None:
         want_folders = sorted(f"f{play}" for play in frames)
         for what, children in (("dump", dump_children), ("control", control_children)):
@@ -741,7 +853,8 @@ def analyze(dump_dir, control_dir, frames, pip_frames, size):
                              f"{what} root: unexpected entries {extra}", None)
         for play in frames:
             views_in_play = ["pip", "main"] if play in pip_frames else ["main"]
-            dump_by_view = _folder_views(dump_root, play, views_in_play, True, rep)
+            dump_by_view = _folder_views(dump_root, play, views_in_play, True, rep,
+                                         weather)
             control_by_view = _folder_views(control_root, play, views_in_play,
                                             False, rep)
             if dump_by_view is None or control_by_view is None:
@@ -750,7 +863,8 @@ def analyze(dump_dir, control_dir, frames, pip_frames, size):
                 continue
             for view in views_in_play:
                 stats = _analyze_view(dump_by_view[view], control_by_view[view],
-                                      play, view, width, height, pixels, rep, totals)
+                                      play, view, width, height, pixels, rep, totals,
+                                      weather)
                 views.append(stats)
     # Coverage gates run only when every expected view reached pixel
     # validation, so partial totals from a structurally broken run stay quiet.
@@ -765,6 +879,35 @@ def analyze(dump_dir, control_dir, frames, pip_frames, size):
         if totals["accum_nonzero"] == 0:
             rep.fail("no_accumulation",
                      "no nonzero accumulation value across the run", None)
+        if weather:
+            if totals["sky"] == 0:
+                rep.fail("no_sky_pixels",
+                         "no id==0 sky pixel across the run", None)
+            if totals["cloud_changed"] == 0:
+                rep.fail("no_cloud_change",
+                         "no RGB pixel changed by clouds across the run", None)
+            if not totals["weather_finite_seen"] or totals["sky_rgb_max"] <= 0.0:
+                rep.fail("no_sky_light",
+                         "no nonzero sky RGB across the run", None)
+    totals_out = {
+        "views": len(views),
+        "foreground_pixels": totals["foreground"],
+        "background_pixels": totals["background"],
+        "changed_rgb_pixels": totals["changed_rgb"],
+        "accum_nonzero_pixels": totals["accum_nonzero"],
+        "transfer_max_byte_diff": totals["transfer_max"],
+    }
+    if weather:
+        totals_out.update({
+            "sky_pixels": totals["sky"],
+            "cloud_changed_rgb_pixels": totals["cloud_changed"],
+            "conversion_max_abs_error": round(totals["conversion_max"], 9)
+            if totals["conversion_seen"] else None,
+            "sky_rgb_max": round(totals["sky_rgb_max"], 6)
+            if totals["weather_finite_seen"] else None,
+            "weather_rgb_max": round(totals["weather_rgb_max"], 6)
+            if totals["weather_finite_seen"] else None,
+        })
     return {
         "tool": TOOL,
         "author": AUTHOR,
@@ -779,18 +922,12 @@ def analyze(dump_dir, control_dir, frames, pip_frames, size):
         "size": {"width": width, "height": height, "pixels": pixels},
         "frames": list(frames),
         "pip": list(pip_frames),
+        "weather": weather,
         "status": "invalid" if rep.failures else "valid",
         "failures": rep.failures,
         "warnings": rep.warnings,
         "views": views,
-        "totals": {
-            "views": len(views),
-            "foreground_pixels": totals["foreground"],
-            "background_pixels": totals["background"],
-            "changed_rgb_pixels": totals["changed_rgb"],
-            "accum_nonzero_pixels": totals["accum_nonzero"],
-            "transfer_max_byte_diff": totals["transfer_max"],
-        },
+        "totals": totals_out,
     }
 
 
@@ -806,6 +943,10 @@ def main(argv=None):
                     help="comma-separated subset of --frames with pip views (default: none)")
     ap.add_argument("--size", required=True, help="required plane size, e.g. 2560x1440")
     ap.add_argument("--output", help="write the JSON report here instead of stdout")
+    ap.add_argument("--weather", action="store_true", default=False,
+                    help="require the two extra deferred-side weather planes per view "
+                         "(<view>.sky.raw after the sky draw, <view>.weather.raw "
+                         "after the clouds)")
     args = ap.parse_args(argv)
     try:
         frames = _parse_frames(args.frames, "--frames")
@@ -817,7 +958,8 @@ def main(argv=None):
         print(f"error: {error}", file=sys.stderr)
         return 2
     try:
-        report = analyze(args.dump, args.control, frames, pip_frames, size)
+        report = analyze(args.dump, args.control, frames, pip_frames, size,
+                         args.weather)
     except InputError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
