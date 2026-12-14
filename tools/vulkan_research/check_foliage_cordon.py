@@ -1,7 +1,9 @@
 """Verify N4.3 foliage Cordon pairs (R4 vs Vulkan), strict main view.
 
 Mistral Large 4 (mistral-large-4-0), December 2026. CPU only. Extends the
-N4.2 surface pair (check_surface_cordon.py) with the foliage receipt stream:
+N4.2 surface pair (check_surface_cordon.py) with the foliage receipt stream.
+Per-sample fresh tree pixel counters and multi_instance_batches reporting
+fix by Mistral Large 4 (mistral-large-4-0).
 reuses read_run / agreement / route from check_live_cordon.py, the capture
 primitives and bind checks from check_surface_cordon.py (with foliage=True),
 and the verified tree receipt model from check_tree_receipts.py plus
@@ -41,7 +43,11 @@ Checks, fail closed with no silent threshold:
 - Aggregate visible terrain/base/cutout pixel counts by material kind and by
   tree type (ST/PM), at least one multi-instance batch, and the same PM
   source instance (mesh + exact 16-word payload bits, not ordinal alone) at
-  two different nonempty windows across two distinct samples.
+  two different nonempty windows across two distinct samples. Each sample
+  report carries fresh per-sample tree_visible_pixels and
+  multi_instance_batches counters (never cumulative across samples); the
+  aggregate report retains the cumulative values and adds the aggregate
+  multi_instance_batches total.
 
 Usage:
 
@@ -216,6 +222,19 @@ def pm_transitions(per_sample):
     return len(hits), example
 
 
+def tree_pixel_counts(visible_ids, pixel_counts, visual_types):
+    """Fresh per-sample tree visible pixel counts by tree type (ST/PM).
+
+    Returns a new Counter per call so a later sample never includes an
+    earlier sample's coverage; the caller folds it into the aggregate."""
+    counts = Counter()
+    for v, n in zip(visible_ids, pixel_counts):
+        t = visual_types.get(v - 1)
+        if t in TREE_TYPES:
+            counts["ST" if t == TREE_TYPE_ST else "PM"] += n
+    return counts
+
+
 def check_samples(raw, folders, streams, trees, kind_of_shader):
     catalog = level_catalog.parse_level_sources(raw)
     level_catalog.check_ranges(catalog)
@@ -258,7 +277,8 @@ def check_samples(raw, folders, streams, trees, kind_of_shader):
         d = streams[0][i]
         check_tree_frame(i, trow, d, f"play {i}")
         check_tree_frame(i, trow, streams[1][i], f"play {i} vk")
-        multi_instance += sum(1 for lod in rec_a["lods"] if lod["instances"] > 1)
+        multi_instance_batches_sample = sum(1 for lod in rec_a["lods"] if lod["instances"] > 1)
+        multi_instance += multi_instance_batches_sample
         visual_material = {row[1]: row[2] for row in run_a.rows}
         drawn = Counter(kind_of_shader.get(row[2], -1) for row in run_a.rows)
         visible_ids, pixel_counts = np.unique(id_a[id_a != 0], return_counts=True)
@@ -271,10 +291,9 @@ def check_samples(raw, folders, streams, trees, kind_of_shader):
                             else "PM"
                             for v in visible_ids.tolist()
                             if model["visual_types"].get(v - 1) in TREE_TYPES)
-        for v, n in zip(visible_ids.tolist(), pixel_counts.tolist()):
-            t = model["visual_types"].get(v - 1)
-            if t in TREE_TYPES:
-                tree_visible_pixels["ST" if t == TREE_TYPE_ST else "PM"] += n
+        tree_pixels_sample = tree_pixel_counts(visible_ids.tolist(), pixel_counts.tolist(),
+                                               model["visual_types"])
+        tree_visible_pixels.update(tree_pixels_sample)
         diagnostic_draws = [{"ordinal": row[0], "visual": row[1], "material": row[2]}
                             for row in run_a.rows
                             if kind_of_shader.get(row[2], -1) == level_texture.KIND_DIAGNOSTIC]
@@ -294,7 +313,8 @@ def check_samples(raw, folders, streams, trees, kind_of_shader):
         samples[i] = dict(**metrics, color=delta,
                           drawn_material_kinds=dict(drawn), visible_material_kinds=dict(visible),
                           visible_pixel_kinds=dict(visible_pixels),
-                          tree_visible_pixels=dict(tree_visible_pixels),
+                          tree_visible_pixels=dict(tree_pixels_sample),
+                          multi_instance_batches=multi_instance_batches_sample,
                           diagnostic_draws=diagnostic_draws, diagnostic_draw_count=len(diagnostic_draws),
                           tree_batches=rec_a["batches"], tree_instances=rec_a["instances"],
                           tree_digest=rec_a["digest"], zero_triangles=trow["zeroTriangles"],
@@ -312,7 +332,8 @@ def check_samples(raw, folders, streams, trees, kind_of_shader):
     require(transitions > 0, "no PM source instance at two different windows across two samples")
     return samples, dict(pm_transitions=transitions, pm_transition_example=example,
                          visible_pixel_kinds=dict(visible_pixels_all),
-                         tree_visible_pixels=dict(tree_visible_pixels))
+                         tree_visible_pixels=dict(tree_visible_pixels),
+                         multi_instance_batches=multi_instance)
 
 
 class _Sink:

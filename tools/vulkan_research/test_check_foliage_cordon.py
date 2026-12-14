@@ -2,6 +2,8 @@
 
 Mistral Large 4 (mistral-large-4-0), December 2026. CPU only, no private
 captures: all fixtures are synthetic and in-memory or in a temp dir.
+Per-sample fresh tree pixel counter regression by Mistral Large 4
+(mistral-large-4-0).
 """
 
 import struct
@@ -20,6 +22,7 @@ from check_foliage_cordon import (
     check_view_rows,
     foliage_ranges,
     pm_transitions,
+    tree_pixel_counts,
     tree_rows,
 )
 
@@ -325,6 +328,27 @@ class PmTransitions(unittest.TestCase):
                250: [(("other",) + self.key[1:], tuple(PM), (330, 15))]}
         count, _ = pm_transitions(per)
         self.assertEqual(count, 0)
+
+
+class PerSampleTreePixels(unittest.TestCase):
+    """Regression: the second sample's tree_visible_pixels must not include
+    the first sample's coverage (fresh counter per sample)."""
+
+    def setUp(self):
+        self.visual_types = synthetic_model()["visual_types"]
+
+    def test_second_sample_excludes_first_coverage(self):
+        # Sample 1 sees only the ST tree (visual 2, id value 2) with 5 px.
+        first = tree_pixel_counts([2], [5], self.visual_types)
+        # Sample 2 sees only the PM tree (visual 4, id value 4) with 7 px.
+        second = tree_pixel_counts([4], [7], self.visual_types)
+        self.assertEqual(dict(first), {"ST": 5})
+        self.assertEqual(dict(second), {"PM": 7})
+        # A cumulative counter would have reported {"ST": 5, "PM": 7} here.
+        self.assertNotIn("ST", second)
+
+    def test_empty_sample_stays_empty(self):
+        self.assertEqual(dict(tree_pixel_counts([], [], self.visual_types)), {})
 
 
 def make_capture(folder, with_trees=True):
