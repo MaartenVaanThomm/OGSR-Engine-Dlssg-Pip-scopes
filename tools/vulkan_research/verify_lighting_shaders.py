@@ -1,4 +1,6 @@
 """Verify the lighting shader build with real SDK tools. GLM-5.3-flash (T3 Code), worker N4.4 GLSL.
+Surface hash refreshed to the b5ab7eca7 measured instance FMA order by
+GLM-5.3-flash (T3 Code), worker N4.4 Pin.
 
 Independent lighting-side counterpart of verify_surface_shaders.py: it runs
 compile_lighting.py (glslangValidator, spirv-val, spirv-dis reflection)
@@ -13,7 +15,7 @@ documented reason and leave no header behind. The unchanged unlit surface
 header is verified by invoking the untouched verify_surface_shaders.py (its
 16 static + tree controls) on the built surface header and requiring its
 PASS line to carry the pinned SHA-256
-d4fbdf167768bf08b722fe7dd6afddefbc3e8e33ea87c965253d4f1143b29125. Tools
+8481102950626585cd91f8a39475b65ccee668a55676c1d397b645751bf59ed4. Tools
 resolve from $VULKAN_SDK/Bin first, then PATH, as in the compilers.
 
 Usage: python -B verify_lighting_shaders.py BUILT_LIGHTING_HEADER BUILT_SURFACE_HEADER
@@ -26,7 +28,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-SURFACE_HASH = "d4fbdf167768bf08b722fe7dd6afddefbc3e8e33ea87c965253d4f1143b29125"
+SURFACE_HASH = "8481102950626585cd91f8a39475b65ccee668a55676c1d397b645751bf59ed4"
 SOURCES = ("surface.frag", "surface.vert", "surface_tree.vert", "sky.vert",
            "sky.frag", "compile_surface.py", "compile_lighting.py")
 # The reflection checks pin offsets, interfaces and opcodes but cannot see
