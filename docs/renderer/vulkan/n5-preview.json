@@ -1,0 +1,185 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "scope": "N5.4 reduced live wall pair plus separate default R4 qualification",
+  "engine": "3ce70b5e4",
+  "module": "03f2c2dd1",
+  "validator": "76ff2ebe6",
+  "runs": {
+    "ref-wall-b": {
+      "profile_sha256": "e8a548a945e5f6a77527d30d0bd0242449ba14f97a3d66279ddc0ad3fe5c9c73",
+      "prefetch_sha256": "704508bb247e831cfde9b77cda01d84cd00442869eda0adc4b94a64d549ba058",
+      "exit": 0,
+      "restored": true,
+      "logged_seconds": 21.972,
+      "records": 42344,
+      "gaps": 29589,
+      "affected_visuals": 28,
+      "used_diagnostic_materials": 11
+    },
+    "vk-wall-b": {
+      "profile_sha256": "e8a548a945e5f6a77527d30d0bd0242449ba14f97a3d66279ddc0ad3fe5c9c73",
+      "prefetch_sha256": "704508bb247e831cfde9b77cda01d84cd00442869eda0adc4b94a64d549ba058",
+      "exit": 0,
+      "restored": true,
+      "logged_seconds": 78.258,
+      "records": 42344,
+      "gaps": 29589,
+      "affected_visuals": 28,
+      "used_diagnostic_materials": 11
+    },
+    "r4-window-b": {
+      "profile_sha256": "e8254422d22c9e4dbce57d140adab57731d4725144679f35b2c82f82ac1119fe",
+      "prefetch_sha256": "704508bb247e831cfde9b77cda01d84cd00442869eda0adc4b94a64d549ba058",
+      "exit": 0,
+      "restored": true,
+      "logged_seconds": 16.829,
+      "qualified": true,
+      "samples": 256,
+      "diagnostic_markers": 0
+    }
+  },
+  "wall": {
+    "runs": {
+      "r4": {
+        "route_sha256": "18de6d1fdac89890a81744bc5af02e87f8ca58c6314b95166f1347501843954e",
+        "log_sha256": "696df8acffe79391e52ab7062e2c01d6f92538915703c9023dd5a3757ae13caf",
+        "records_sha256": "3bf7defece74aec1bcf87441d12a4ef7d310b301504240b8cbce23d1eaeeae3e"
+      },
+      "vk": {
+        "route_sha256": "18de6d1fdac89890a81744bc5af02e87f8ca58c6314b95166f1347501843954e",
+        "log_sha256": "14835cc5adfea091db462e963dddc6ed6cc53ffbefd97b332381862b83cebdbc",
+        "records_sha256": "3bf7defece74aec1bcf87441d12a4ef7d310b301504240b8cbce23d1eaeeae3e",
+        "presents": 2947,
+        "world_presents": 2919,
+        "generations": 1,
+        "stale_rejected": false,
+        "validation_errors": 0,
+        "validation_warnings": 0
+      }
+    },
+    "play_frames": 2551,
+    "flash_frames": 10,
+    "completed_frames": 2561,
+    "exact_ordered_frames": 2551,
+    "capture_samples": 15,
+    "capture_files": 75,
+    "bind_rows": 548,
+    "bind_kinds": {
+      "0": 22,
+      "3": 25,
+      "1": 497,
+      "2": 4
+    },
+    "leveltree_rows": 2551,
+    "levelsky_rows": 2551,
+    "cordonvp_rows": 2551,
+    "occlusion_turnover": {
+      "2064": {
+        "1900": {
+          "pixels": 2709286,
+          "issued": true
+        },
+        "1972": {
+          "pixels": 0,
+          "issued": false
+        }
+      },
+      "2060": {
+        "1972": {
+          "pixels": 600884,
+          "issued": true
+        },
+        "2125": {
+          "pixels": 0,
+          "issued": false
+        },
+        "2500": {
+          "pixels": 604534,
+          "issued": true
+        }
+      }
+    },
+    "pm_transitions": 320,
+    "pm_transition_example": {
+      "vbId": 0,
+      "vBase": 9607,
+      "vCount": 242,
+      "ibId": 0,
+      "iBase": 124350,
+      "iCount": 4374,
+      "payload_sha256": "6a70334d7914866a1df4cd39bff1905699cc14583cf1d2974d24bcbc1c8602a8",
+      "samples": [
+        50,
+        250,
+        800,
+        1600,
+        1760,
+        1768
+      ],
+      "windows": [
+        [
+          127182,
+          600
+        ],
+        [
+          127206,
+          612
+        ],
+        [
+          127248,
+          636
+        ],
+        [
+          127257,
+          642
+        ]
+      ]
+    },
+    "visible_pixel_kinds": {
+      "1": 45276726,
+      "2": 4576661,
+      "3": 3876715,
+      "0": 977215
+    },
+    "tree_visible_pixels": {
+      "ST": 2258106,
+      "PM": 2273905
+    },
+    "multi_instance_batches": 403
+  },
+  "sky": {
+    "checked": 616,
+    "rim_excluded": 0,
+    "max_rgb_delta": 1,
+    "sky_pixels": 588683
+  },
+  "match_N51": true,
+  "ordered_sha256": "16a3805641feebab921bf5a0be20ab515cb3bc6f0dca5e221ed9f6c9b8a2526f",
+  "sha256": {
+    "run-n5.ps1": "4663bc47392d849cd3a92c36cb2fe249ba4cbac0e90436c141287673e4b2ce52",
+    "run-smoke.ps1": "d78f103bcdf7a63179bf47b82ae74ab6938c03032bfb98d428234f3749a7ac6a",
+    "window-b.exe": "2d964501a634d651d9b9e97ffb41afaf8c7019293dd55a23c2498d48f8ba4f19",
+    "draw-cache-b.dll": "b42e97407056fb4e56ac5d7047c66bd143fa301c2a4280f3782ebb301f757310",
+    "final-cpu.log": "133036c51a08c10222243a0cc87a6a7717a7a008d4b1f2ef9f7f2d46aa6548ce",
+    "final-py.log": "718d9ae2082d5d8f6381e4c9fc6315fc28b54924b18885fc99b4a7d18a468730",
+    "final-wall.json": "8dd8b0e48c1cc307c00aae164be780037a46dd738834655e4737e38680b731c7",
+    "final-hashes.json": "081f932cc9bc5d5adf91cd8ddc271f11dbe8df4a9cf2f6b05d49ee0df611ba8f",
+    "route-final.json": "f49f02a93c27b4eb023a0a229e25bb0fc25ebefda21453cb49fd3a44957601c4",
+    "r4-window-b/qualified.json": "8a808769c3066375d016a796dc31770b9d0ee68b4ee57591b29e55ad5f4c7b01",
+    "ref-wall-b/game.log": "696df8acffe79391e52ab7062e2c01d6f92538915703c9023dd5a3757ae13caf",
+    "ref-wall-b/run.json": "5df495c1ae56faae858165bd6152c0710f7a8009045dde46a8ddcba6abbdfa33",
+    "ref-wall-b/cordon-wall_20261214_105251.bench.csv": "3ef06ccfb39a633d2095d4365bdea216c4ea628724d6eb069ea064300b8df7a2",
+    "ref-wall-b/cordon-wall_20261214_105251.csv": "bd19d7fcbc1264a8bc469113d1eea4a96a743c891107b2bca5a9ba5ccbefa8e1",
+    "ref-wall-b/cordon-wall_20261214_105251.csv.route.csv": "18de6d1fdac89890a81744bc5af02e87f8ca58c6314b95166f1347501843954e",
+    "vk-wall-b/game.log": "14835cc5adfea091db462e963dddc6ed6cc53ffbefd97b332381862b83cebdbc",
+    "vk-wall-b/run.json": "00bc022043b08569fc7ab8bf73e7e388371c5ad4744f0170484d3f06e4e8d9f3",
+    "vk-wall-b/cordon-wall_20261214_105621.bench.csv": "94eb1df2d148a99643e31729be3a169c3dd43b3f235a6298499befd523316fda",
+    "vk-wall-b/cordon-wall_20261214_105621.csv": "bd19d7fcbc1264a8bc469113d1eea4a96a743c891107b2bca5a9ba5ccbefa8e1",
+    "vk-wall-b/cordon-wall_20261214_105621.csv.route.csv": "18de6d1fdac89890a81744bc5af02e87f8ca58c6314b95166f1347501843954e",
+    "r4-window-b/game.log": "1f6832dd6b2a5851c0776b77d01149946d3941fd2388ac469bf06ae151d4f151",
+    "r4-window-b/run.json": "7a34efc077f53c9e85d29e71b4571a7919ce0f382fb5617c3499ad77a5f44e53",
+    "r4-window-b/r4_static_20261214_105220.bench.csv": "1d1a6d9edce314ad46a017dc87b0536a28f493594a077a451897e4bfc0e4fe44",
+    "r4-window-b/r4_static_20261214_105220.csv": "f16cab657e4d89d4e20048790986640086eee649854936a124367d0c97fda242"
+  }
+}

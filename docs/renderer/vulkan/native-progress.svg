@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="800" height="738" viewBox="0 0 800 738">
-<title>Native Vulkan Cordon level · 23 of 36 required milestones</title>
+<title>Native Vulkan Cordon level · 24 of 36 required milestones</title>
 <rect width="800" height="738" rx="20" fill="#0d1726"/>
 <g font-family="Segoe UI,Arial,sans-serif">
 <circle cx="97" cy="88" r="58" fill="none" stroke="#28394e" stroke-width="11" pathLength="100" stroke-dasharray="100.0000 100" transform="rotate(-90 97 88)"/>
-<circle cx="97" cy="88" r="58" fill="none" stroke="#54e1b4" stroke-width="11" pathLength="100" stroke-dasharray="63.8889 100" transform="rotate(-90 97 88)"/>
-<text x="97" y="99" text-anchor="middle" font-size="33" font-weight="700" fill="#f0f6fc">64%</text>
+<circle cx="97" cy="88" r="58" fill="none" stroke="#54e1b4" stroke-width="11" pathLength="100" stroke-dasharray="66.6667 100" transform="rotate(-90 97 88)"/>
+<text x="97" y="99" text-anchor="middle" font-size="33" font-weight="700" fill="#f0f6fc">67%</text>
 <text x="193" y="62" text-anchor="start" font-size="16" font-weight="700" fill="#54e1b4">R5 (Vulkan)   /   NATIVE CORDON</text>
-<text x="193" y="103" text-anchor="start" font-size="34" font-weight="700" fill="#f0f6fc">23 of 36 level checks</text>
+<text x="193" y="103" text-anchor="start" font-size="34" font-weight="700" fill="#f0f6fc">24 of 36 level checks</text>
 <text x="193" y="134" text-anchor="start" font-size="18" font-weight="500" fill="#a9bbce">N8 delivers the playable level   ·   N9–N10 are separate</text>
 <path d="M32 173H768" stroke="#304156"/>
 <text x="36" y="206" text-anchor="start" font-size="18" font-weight="700" fill="#54e1b4">N0</text>
@@ -49,14 +49,14 @@
 <rect x="557" y="377" width="66" height="12" rx="4" fill="#54e1b4"/>
 <text x="684" y="390" text-anchor="end" font-size="17" font-weight="500" fill="#a9bbce">4/4</text>
 <text x="762" y="390" text-anchor="end" font-size="19" font-weight="700" fill="#54e1b4">100%</text>
-<text x="36" y="436" text-anchor="start" font-size="18" font-weight="700" fill="#79c0ff">N5</text>
+<text x="36" y="436" text-anchor="start" font-size="18" font-weight="700" fill="#54e1b4">N5</text>
 <text x="89" y="436" text-anchor="start" font-size="19" font-weight="500" fill="#f0f6fc">Walkable preview</text>
-<rect x="344" y="423" width="66" height="12" rx="4" fill="#79c0ff"/>
-<rect x="415" y="423" width="66" height="12" rx="4" fill="#79c0ff"/>
-<rect x="486" y="423" width="66" height="12" rx="4" fill="#79c0ff"/>
-<rect x="557" y="423" width="66" height="12" rx="4" fill="#293b52"/>
-<text x="684" y="436" text-anchor="end" font-size="17" font-weight="500" fill="#a9bbce">3/4</text>
-<text x="762" y="436" text-anchor="end" font-size="19" font-weight="700" fill="#79c0ff">75%</text>
+<rect x="344" y="423" width="66" height="12" rx="4" fill="#54e1b4"/>
+<rect x="415" y="423" width="66" height="12" rx="4" fill="#54e1b4"/>
+<rect x="486" y="423" width="66" height="12" rx="4" fill="#54e1b4"/>
+<rect x="557" y="423" width="66" height="12" rx="4" fill="#54e1b4"/>
+<text x="684" y="436" text-anchor="end" font-size="17" font-weight="500" fill="#a9bbce">4/4</text>
+<text x="762" y="436" text-anchor="end" font-size="19" font-weight="700" fill="#54e1b4">100%</text>
 <text x="36" y="482" text-anchor="start" font-size="18" font-weight="700" fill="#a9bbce">N6</text>
 <text x="89" y="482" text-anchor="start" font-size="19" font-weight="500" fill="#f0f6fc">Actors and HUD</text>
 <rect x="344" y="469" width="66" height="12" rx="4" fill="#293b52"/>
