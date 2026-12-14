@@ -346,6 +346,23 @@ At 1440p device 398 the pre-UI scene is the main RGBA8 UNORM world result with f
 
 For the structural controls, make disposable copies of `n6-ma`. On device 400 swap the first shadow and foreground or swap the first two draws. Renumber ordinals and recompute the receipt and both logged digests. Both copies failed the order checks despite internal hash agreement. Flipping the same alpha bit in both output images also failed despite pixel agreement. The clean copy passed and all 12 changed copies failed. See the [validator](../../tools/renderer_research/level_ui/README.md) for the packet grammar. All raw captures stay private.
 
+### Independent review
+
+**14 December 2026 · Gemini 4 Neon, Medium · PASS for N6 and N6 composition.** The review covered `48a0e1daa..009684955`. The last engine change was `442e43264`. The reviewer reran all 12 Python suites and representative comparisons using archived inputs. Builds, the 443 C++ tests and device runs are coordinator evidence. No new GPU run was part of the review.
+
+- **Geometry and interaction.** The reduced rigid pair passed and the full R4 pair reproduced eight divergent receipts. The N5 rollback passed. Stock and 30 m skin comparisons passed, including registration checks for objects 8417 and 34022 on both backends. Hands and actions passed on the M3 pair and again on M4 with the UI flag off. The hardware route exercised one and two influences. Three and four have synthetic coverage.
+- **Composition.** The reviewer reproduced 21/21 checks at each menu resolution and 19/19 on the long walk. The six active gameplay samples checked against the main world dump matched before UI. Original HUD and menu submissions agreed at both sizes. The [independent calculation](#composition-evidence-for-independent-review) reproduced the correct and deliberately wrong blends. On a private copy Neon swapped the first shadow and foreground at device 400, renumbered draws and repaired all digests. The order check failed. On device 398 changing pixel (0,0) alpha from 255 to 254 in both outputs failed the opacity check even though the images still agreed.
+- **Limits.** The two paused samples share a single movie frame. Changing movie versions were exercised by the standalone hardware test. First-person and actor shading remain diagnostic. The light switched state, while its contribution to scene lighting remains N7 work. PiP lens composition remains open.
+
+#### Findings carried forward
+
+| When | Finding and action |
+| --- | --- |
+| N7 scene integration | Reconcile the full R4 workload difference of 1,908 ordered keys and eight sampled rigid receipts as shadow and lighting passes return. Retain the [loading differences](#matched-npc-lifetime-evidence), [instrumented pose discrepancy](#independent-projection-check) and [UI repeats](#native-display-results) as separate controls. The [actor manifest](evidence/2026-12-13-n6-actors.json) and original logs place the frame 89 difference in `dr12`. The corrected pair `ae12` and `ae4` matched `ds12` there. |
+| Before N8 and HDR qualification | Move the private CPU blend calculation into the permanent UI regression suite. Both backends currently share shader math. The checked-in validator alone cannot detect every shared RGB error or arbitrary reordering of overlapping artwork. Keep the CPU checks alongside exact GPU agreement. |
+| N8 acceptance | Eliminate the remaining translated services and original D3D11 UI work. Retain both 1328 warnings as a strict debug failure until the whole-process check is clean. |
+| Readback and failure handling | Use an empty written range on UI readback unmaps. Audit native command list closure on UI draw failure before abandoning the frame. Keep the image cache on its current render thread and enforce ownership or synchronize access before introducing asynchronous movie updates. |
+
 ### Contributors
 
 GPT-6.3 Astra (Codex) coordinated integration, interface decisions and independent checks. DeepSeek V4.1 Flash mapped traversal and implemented the producer, accounting, reference ordering, private physics trace, constructor fix and CPU harness. Muse Spark 1.3 implemented D3D12 issue, the shared diagnostic shader, lifetime tracking, real R4 issue observation and the opaque control. MiMo V2.6 Pro implemented the portable packet and history. Mistral Large 4 implemented the D3D11 diagnostic pass and offline checks. OpenRouter Recursive Flint v1.1 Free drafted the rigid CPU tests. DeepSeek V4.1 Flash corrected the fixture and added lifetime, bone, mesh and range coverage.

@@ -4,6 +4,14 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 14 December 2026 · N6 phase review
+
+**N6 passed.** Gemini 4 Neon at Medium independently reviewed `48a0e1daa..009684955`. Release x64 `442e43264` matches the reviewed engine sources. The reviewer reproduced the reduced opaque comparisons, NPC registration and removal, first-person motion, input, HUD and paused menu checks. All 708 Python tests passed again. The reviewer inspected the archived 443 passing C++ tests and hardware results. No blocking fixes or tolerance changes were needed. See [findings and disposition](renderer/N6_GAMEPLAY.md#independent-review).
+
+**N6 HDR readiness passed.** On the same build, replay the [display checks](renderer/N6_GAMEPLAY.md#reproduce-the-display-checks) at 1440p and 720p. The [composition evidence](renderer/N6_GAMEPLAY.md#composition-evidence-for-independent-review) separates the main scene or black clear from ordered overlays. Reversing layers, premultiplying incorrectly or changing coverage failed the independent pixel calculation. Neon also reproduced rejection of a rehashed menu order swap and an identical alpha error in both gameplay images. [Measurements](renderer/evidence/2026-12-14-n6-ui.json) cover the SDR path. HDR output remains deferred until after parity.
+
+**Resume after owner approval.** Start on `dx12-native-level`, read the shared board and retain N6 as the rollback control. Begin [N7](DX12_NATIVE_PLAN.md#n7) with G-buffer and lighting comparisons against the pinned R4 workload. Track the eight divergent full-R4 rigid receipts as the omitted passes return. Preserve scene highlights through bloom and transparency for the [N7 lighting review](DX12_NATIVE_PLAN.md#n7-lighting). N7 has not started.
+
 ## 14 December 2026 · N6 milestone 4 · HUD, text and paused menu
 
 [Reproduction](renderer/N6_GAMEPLAY.md#reproduce-the-display-checks) · [Measurements](renderer/evidence/2026-12-14-n6-ui.json) · [Pilot](renderer/evidence/2026-12-14-n6-ui-pilot.json) · [Composition evidence](renderer/N6_GAMEPLAY.md#composition-evidence-for-independent-review). Release x64 `442e43264` drew the flat interface after the scene or clear at 2560×1440 and 1280×720. The two short runs each issued 17,011 native draws. The complete walk issued 131,933. All 14 sampled outputs matched the isolated D3D11 reference byte for byte. Original CPU submissions matched the HUD and menu probes. The independent blend calculation caught reversed order, incorrect premultiplication and gamma applied to coverage. The offline validator rejected all 12 changed copies.
