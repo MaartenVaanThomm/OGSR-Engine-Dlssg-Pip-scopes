@@ -1,6 +1,6 @@
 #include "mini_test.h"
 
-#include "level_weather.h"
+#include "../ogsr_engine/Include/level_weather.h"
 
 #include <cmath>
 #include <cstddef>
