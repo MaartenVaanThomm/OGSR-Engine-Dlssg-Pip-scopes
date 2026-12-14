@@ -10,6 +10,7 @@
 // 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
 // N5.2 bounded per-cycle UI retirement by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.1 rigid-body draw stream ABI 8 by Gemini 4 Hydrogen (Medium), December 2026.
+// N6.2 skinned draw stream ABI 9 by Gemini 4 Hydrogen (Medium), December 2026.
 #include "ui.h"
 #include "world.h"
 #include "textures.h"
@@ -32,13 +33,15 @@ namespace
 {
 constexpr uint32_t frameSlots = gamevk::Ui::slotCount;
 constexpr uint32_t maxSurfaceMaterials = 65536;
-static_assert(vk_game::version == 8, "N6.1 requires Vulkan game ABI 8");
+static_assert(vk_game::version == 9, "N6.2 requires Vulkan game ABI 9");
 static_assert(offsetof(vk_game::Api, treeFrame) + sizeof(void*) == offsetof(vk_game::Api, litFrame),
     "litFrame must directly follow treeFrame");
 static_assert(offsetof(vk_game::Api, litFrame) + sizeof(void*) == offsetof(vk_game::Api, rigidFrame),
     "rigidFrame must directly follow litFrame");
-static_assert(offsetof(vk_game::Api, rigidFrame) + sizeof(void*) == sizeof(vk_game::Api),
-    "rigidFrame must be the final appended ABI member");
+static_assert(offsetof(vk_game::Api, rigidFrame) + sizeof(void*) == offsetof(vk_game::Api, skinFrame),
+    "skinFrame must directly follow rigidFrame");
+static_assert(offsetof(vk_game::Api, skinFrame) + sizeof(void*) == sizeof(vk_game::Api),
+    "skinFrame must be the final appended ABI member");
 
 struct Renderer
 {
@@ -217,21 +220,26 @@ struct Renderer
         return true;
     }
 
-    // Shared N3/N4.1/N4.2/N4.3/N6.1 frame path. tree selects the N4.3 instanced
+    // Shared N3/N4.1/N4.2/N4.3/N6.1/N6.2 frame path. tree selects the N4.3 instanced
     // static-tree submission; atmosphere != nullptr selects the N4.4 lit path;
-    // rigidMode selects N6.1 rigid-body draws on top of the lit frame.
+    // rigidMode selects N6.1 rigid-body draws on top of the lit frame;
+    // skinMode selects N6.2 skinned draws on top of the rigid frame.
     bool submitFrame(bool tree, uint32_t generation, const float* vp,
         const level_view::Draw* draws, uint32_t count, int32_t capturePlay,
         const vk_game::TreeBatch* batches, uint32_t batchCount,
         const level_view::Atmosphere* atmosphere = nullptr,
         bool rigidMode = false, const vk_game::RigidDraw* rigid = nullptr,
-        uint32_t rigidCount = 0)
+        uint32_t rigidCount = 0,
+        bool skinMode = false, const vk_game::SkinDraw* skin = nullptr,
+        uint32_t skinCount = 0)
     {
         const bool lit = atmosphere != nullptr;
         if (lit && !tree)
             return fail("lit frame requires tree framing");
         if (rigidMode && !lit)
             return fail("rigid frame requires lit framing");
+        if (skinMode && !rigidMode)
+            return fail("skin frame requires rigid framing");
         if (tree)
         {
             if (failed || open || textureOpen || !validWorld(generation))
@@ -246,8 +254,17 @@ struct Renderer
             // Validate all borrowed tree/draw data before opening a presenter
             // frame; recordTrees repeats the same check after acquisition.
             world->validateTreeFrame(draws, count, batches, batchCount);
+            if (skinMode)
+            {
+                if (!rigid)
+                    return fail("skin frame requires active rigid stream");
+                if (!skin)
+                    return fail("skin frame requires active skin stream");
+            }
             if (rigidMode)
                 world->validateRigidFrame(generation, rigid, rigidCount);
+            if (skinMode)
+                world->validateSkinFrame(generation, skin, skinCount);
         }
         else if (failed || open || textureOpen || !validWorld(generation))
         {
@@ -259,7 +276,9 @@ struct Renderer
         if (acquired.status != vkwsi::Status::Ok && acquired.status != vkwsi::Status::Suboptimal)
             return fail(tree ? "tree frame could not acquire" : "world diagnostic could not acquire");
         open = true;
-        if (rigidMode)
+        if (skinMode)
+            world->recordSkin(worldFrame, vp, draws, count, capturePlay, batches, batchCount, atmosphere, rigid, rigidCount, skin, skinCount);
+        else if (rigidMode)
             world->recordRigid(worldFrame, vp, draws, count, capturePlay, batches, batchCount, atmosphere, rigid, rigidCount);
         else if (lit)
             world->recordLit(worldFrame, vp, draws, count, capturePlay, batches, batchCount, atmosphere);
@@ -305,6 +324,24 @@ struct Renderer
             return fail("invalid lit atmosphere");
         return submitFrame(true, generation, vp, draws, count, capturePlay,
             batches, batchCount, atmosphere, true, rigid, rigidCount);
+    }
+
+    // N6.2 skinFrame is rigidFrame plus a required active skinned draw stream.
+    // Validate atmosphere, rigid (non-null) and skin (non-null) before
+    // presenter acquisition.
+    bool skinFrame(uint32_t generation, const float* vp, const level_view::Draw* draws,
+        uint32_t count, int32_t capturePlay, const vk_game::TreeBatch* batches,
+        uint32_t batchCount, const level_view::Atmosphere* atmosphere,
+        const vk_game::RigidDraw* rigid, uint32_t rigidCount,
+        const vk_game::SkinDraw* skin, uint32_t skinCount)
+    {
+        if (!atmosphere)
+            return fail("invalid lit atmosphere");
+        if (!level_atmosphere::validate(*atmosphere))
+            return fail("invalid lit atmosphere");
+        return submitFrame(true, generation, vp, draws, count, capturePlay,
+            batches, batchCount, atmosphere, true, rigid, rigidCount,
+            true, skin, skinCount);
     }
 
     bool create(HWND window, bool validation)
@@ -580,6 +617,19 @@ bool __cdecl rigidFrame(uint32_t generation, const float* vp, const level_view::
     });
 }
 
+// N6.2 lit static/tree + rigid-body + skinned frame.
+bool __cdecl skinFrame(uint32_t generation, const float* vp, const level_view::Draw* draws,
+    uint32_t count, int32_t capturePlay, const vk_game::TreeBatch* batches,
+    uint32_t batchCount, const level_view::Atmosphere* atmosphere,
+    const vk_game::RigidDraw* rigid, uint32_t rigidCount,
+    const vk_game::SkinDraw* skin, uint32_t skinCount) noexcept
+{
+    return call<bool>([&](Renderer& state) {
+        return state.skinFrame(generation, vp, draws, count, capturePlay,
+            batches, batchCount, atmosphere, rigid, rigidCount, skin, skinCount);
+    });
+}
+
 bool __cdecl unloadWorld(uint32_t generation) noexcept
 {
     return call<bool>([&](Renderer& state) {
@@ -634,7 +684,7 @@ bool __cdecl surfaceBegin(uint32_t generation, const level_surface::Binding* bin
 
 constexpr vk_game::Api gameApi{vk_game::version, sizeof(vk_game::Api), create, resize, begin, texture, release, draw,
     end, destroy, controls, uploadWorld, worldFrame, unloadWorld, textureBegin, textureUpload, textureEnd,
-    surfaceBegin, treeFrame, litFrame, rigidFrame};
+    surfaceBegin, treeFrame, litFrame, rigidFrame, skinFrame};
 }
 
 extern "C" __declspec(dllexport) const vk_game::Api* __cdecl GetVkGameApi() noexcept

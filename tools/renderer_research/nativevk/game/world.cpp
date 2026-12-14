@@ -9,6 +9,7 @@
 // 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
 // Sky set-1 pipeline layout fix by mistral-large-4-0 (Mistral Vibe, T3 Code sub-agent).
 // N6.1 rigid-body diagnostic pass by Gemini 4 Hydrogen (Medium), December 2026.
+// N6.2 skinned diagnostic pass by Gemini 4 Hydrogen (Medium), December 2026.
 #include "world.h"
 #include "ui.h"
 #include "buffers.h"
@@ -16,8 +17,10 @@
 #include "game_surface_spv.h"
 #include "game_lighting_spv.h"
 #include "game_rigid_spv.h"
+#include "game_skin_spv.h"
 #include "textures.h"
 #include "level_rigid.h"
+#include "level_skin.h"
 #include "level_surface.h"
 #include "level_view.h"
 #if defined(OGSR_VK_TEST_LABEL)
@@ -30,6 +33,7 @@
 #include <cstring>
 #include <filesystem>
 #include <map>
+#include <unordered_map>
 #include <vector>
 
 namespace gamevk
@@ -68,6 +72,27 @@ static_assert(offsetof(RigidConstants, vp) == 0);
 static_assert(offsetof(RigidConstants, world) == 64);
 static_assert(offsetof(RigidConstants, previous) == 128);
 static_assert(offsetof(RigidConstants, id) == 192);
+struct SkinConstants
+{
+    float vp[16];
+    float world[16];
+    float previous[16];
+    uint32_t id;
+    uint32_t pad[3];
+};
+static_assert(sizeof(SkinConstants) == 208, "N6.2 skin constants are exactly 208 bytes");
+static_assert(offsetof(SkinConstants, vp) == 0);
+static_assert(offsetof(SkinConstants, world) == 64);
+static_assert(offsetof(SkinConstants, previous) == 128);
+static_assert(offsetof(SkinConstants, id) == 192);
+struct SkinPalettes
+{
+    level_skin::Bone current[128]{};
+    level_skin::Bone previous[128]{};
+};
+static_assert(sizeof(SkinPalettes) == 12288, "N6.2 skin palettes are exactly 12288 bytes");
+static_assert(offsetof(SkinPalettes, current) == 0);
+static_assert(offsetof(SkinPalettes, previous) == 6144);
 static_assert(sizeof(level_view::Atmosphere) == 80, "N4.4 atmosphere UBO is exactly 80 bytes");
 static_assert(sizeof(level_view::TreeInstance) == treeInstanceStride,
     "tree instances are four packed float4 rows");
@@ -186,7 +211,8 @@ struct Slot
 {
     explicit Slot(VkDevice device)
         : readback(device), instances(device), atmosphere(device)
-        , rigidVb(device), rigidIb(device), rigidUniforms(device) {}
+        , rigidVb(device), rigidIb(device), rigidUniforms(device)
+        , skinVb(device), skinIb(device), skinUniforms(device), skinPalettes(device) {}
     VkExtent2D extent{};
     Target targets[3];
     MappedBuffer readback;
@@ -198,11 +224,18 @@ struct Slot
     MappedBuffer rigidVb;
     MappedBuffer rigidIb;
     MappedBuffer rigidUniforms;
+    // N6.2 per-slot growable mapped buffers for skinned draws.
+    MappedBuffer skinVb;
+    MappedBuffer skinIb;
+    MappedBuffer skinUniforms;
+    MappedBuffer skinPalettes;
     std::string issued;
     std::string trees; // N4.3 .trees receipt, valid after a tree capture
     std::string rigid; // N6.1 .rigid receipt, valid after an active rigid capture
+    std::string skin; // N6.2 .skin receipt, valid after an active skin capture
     bool treeFrame = false;
     bool rigidActive = false;
+    bool skinActive = false;
 };
 
 struct Shader
@@ -735,6 +768,175 @@ struct RigidPlan
     VkDeviceSize ibBytes = 0;
     VkDeviceSize uboBytes = 0;
 };
+
+// N6.2 skinned pipeline and per-slot dynamic uniform descriptor resources.
+struct SkinState
+{
+    VkDevice device;
+    VkDescriptorSetLayout setLayout{};
+    VkPipelineLayout layout{};
+    VkDescriptorPool descriptorPool{};
+    std::array<VkDescriptorSet, Ui::slotCount> sets{};
+    std::map<VkFormat, VkPipeline> pipelines;
+
+    explicit SkinState(VkDevice dev) : device(dev)
+    {
+        try
+        {
+            create();
+        }
+        catch (...)
+        {
+            destroy();
+            throw;
+        }
+    }
+
+    ~SkinState() { destroy(); }
+
+    void destroy()
+    {
+        for (auto& pair : pipelines)
+            if (pair.second) vkDestroyPipeline(device, pair.second, nullptr);
+        pipelines.clear();
+        if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
+        if (descriptorPool) vkDestroyDescriptorPool(device, descriptorPool, nullptr);
+        if (setLayout) vkDestroyDescriptorSetLayout(device, setLayout, nullptr);
+        layout = VK_NULL_HANDLE;
+        descriptorPool = VK_NULL_HANDLE;
+        setLayout = VK_NULL_HANDLE;
+        sets.fill(VK_NULL_HANDLE);
+    }
+
+    void create()
+    {
+        VkDescriptorSetLayoutBinding bindings[2]{};
+        bindings[0].binding = 0;
+        bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+        bindings[0].descriptorCount = 1;
+        bindings[0].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+        bindings[1].binding = 1;
+        bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+        bindings[1].descriptorCount = 1;
+        bindings[1].stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+        VkDescriptorSetLayoutCreateInfo setInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        setInfo.bindingCount = 2;
+        setInfo.pBindings = bindings;
+        require(vkCreateDescriptorSetLayout(device, &setInfo, nullptr, &setLayout),
+            "create skin descriptor set layout");
+
+        VkPipelineLayoutCreateInfo layoutInfo{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        layoutInfo.setLayoutCount = 1;
+        layoutInfo.pSetLayouts = &setLayout;
+        require(vkCreatePipelineLayout(device, &layoutInfo, nullptr, &layout),
+            "create skin pipeline layout");
+
+        const VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, Ui::slotCount * 2};
+        VkDescriptorPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        poolInfo.maxSets = Ui::slotCount;
+        poolInfo.poolSizeCount = 1;
+        poolInfo.pPoolSizes = &poolSize;
+        require(vkCreateDescriptorPool(device, &poolInfo, nullptr, &descriptorPool),
+            "create skin descriptor pool");
+
+        std::array<VkDescriptorSetLayout, Ui::slotCount> layouts{};
+        layouts.fill(setLayout);
+        VkDescriptorSetAllocateInfo alloc{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        alloc.descriptorPool = descriptorPool;
+        alloc.descriptorSetCount = Ui::slotCount;
+        alloc.pSetLayouts = layouts.data();
+        require(vkAllocateDescriptorSets(device, &alloc, sets.data()),
+            "allocate skin descriptor sets");
+    }
+
+    VkPipeline pipeline(VkFormat display)
+    {
+        check(display != VK_FORMAT_UNDEFINED, "invalid skin display format");
+        auto& handle = pipelines[display];
+        if (handle) return handle;
+
+        Shader vertex{device}, fragment{device};
+        const VkPipelineShaderStageCreateInfo stages[]{
+            vertex.stage(VK_SHADER_STAGE_VERTEX_BIT, skin_spv::vertex),
+            fragment.stage(VK_SHADER_STAGE_FRAGMENT_BIT, skin_spv::fragment)};
+        const VkVertexInputBindingDescription binding{0, sizeof(level_skin::Vertex), VK_VERTEX_INPUT_RATE_VERTEX};
+        const VkVertexInputAttributeDescription attributes[]{
+            {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(level_skin::Vertex, position)},
+            {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(level_skin::Vertex, normal)},
+            {2, 0, VK_FORMAT_R16G16B16A16_UINT, offsetof(level_skin::Vertex, joints)},
+            {3, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(level_skin::Vertex, weights)}};
+        VkPipelineVertexInputStateCreateInfo vi{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+        vi.vertexBindingDescriptionCount = 1;
+        vi.pVertexBindingDescriptions = &binding;
+        vi.vertexAttributeDescriptionCount = 4;
+        vi.pVertexAttributeDescriptions = attributes;
+        VkPipelineInputAssemblyStateCreateInfo ia{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+        ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+        VkPipelineViewportStateCreateInfo viewport{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+        viewport.viewportCount = viewport.scissorCount = 1;
+        VkPipelineRasterizationStateCreateInfo rs{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+        rs.polygonMode = VK_POLYGON_MODE_FILL;
+        rs.cullMode = VK_CULL_MODE_NONE;
+        rs.lineWidth = 1.0f;
+        VkPipelineMultisampleStateCreateInfo ms{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+        ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+        VkPipelineDepthStencilStateCreateInfo ds{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+        ds.depthTestEnable = VK_TRUE;
+        ds.depthWriteEnable = VK_TRUE;
+        ds.depthCompareOp = VK_COMPARE_OP_LESS;
+        VkPipelineColorBlendAttachmentState blends[3]{};
+        for (auto& blend : blends) blend.colorWriteMask = 15;
+        VkPipelineColorBlendStateCreateInfo cb{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+        cb.attachmentCount = 3;
+        cb.pAttachments = blends;
+        const VkDynamicState states[]{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+        VkPipelineDynamicStateCreateInfo dyn{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+        dyn.dynamicStateCount = 2;
+        dyn.pDynamicStates = states;
+        const VkFormat formats[]{idFormat, colorFormat, display};
+        VkPipelineRenderingCreateInfo ri{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
+        ri.colorAttachmentCount = 3;
+        ri.pColorAttachmentFormats = formats;
+        ri.depthAttachmentFormat = depthFormat;
+        VkGraphicsPipelineCreateInfo ci{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, &ri};
+        ci.stageCount = 2;
+        ci.pStages = stages;
+        ci.pVertexInputState = &vi;
+        ci.pInputAssemblyState = &ia;
+        ci.pViewportState = &viewport;
+        ci.pRasterizationState = &rs;
+        ci.pMultisampleState = &ms;
+        ci.pDepthStencilState = &ds;
+        ci.pColorBlendState = &cb;
+        ci.pDynamicState = &dyn;
+        ci.layout = layout;
+        require(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &ci, nullptr, &handle),
+            "create skin pipeline");
+        return handle;
+    }
+};
+
+struct SkinMeshUpload
+{
+    const level_skin::Mesh* mesh = nullptr;
+    VkDeviceSize vbOffset = 0;
+    VkDeviceSize ibOffset = 0;
+};
+
+struct SkinPlan
+{
+    bool active = false;
+    level_skin::Stream stream;
+    std::vector<SkinMeshUpload> uploads;
+    std::vector<VkDeviceSize> vbOffsets;
+    std::vector<VkDeviceSize> ibOffsets;
+    std::vector<VkDeviceSize> constOffsets;
+    std::vector<VkDeviceSize> paletteOffsets;
+    VkDeviceSize vbBytes = 0;
+    VkDeviceSize ibBytes = 0;
+    VkDeviceSize constBytes = 0;
+    VkDeviceSize paletteBytes = 0;
+};
 }
 
 struct World::State
@@ -746,6 +948,7 @@ struct World::State
     VkPipelineLayout layout{};
     std::unique_ptr<SurfaceState> surface;
     std::unique_ptr<RigidState> rigidState;
+    std::unique_ptr<SkinState> skinState;
     VkDeviceSize minUniformOffsetAlignment = 256;
     std::map<std::pair<VkFormat, uint32_t>, VkPipeline> pipelines;
     std::array<std::unique_ptr<Slot>, Ui::slotCount> slots;
@@ -763,6 +966,7 @@ struct World::State
 
     ~State()
     {
+        skinState.reset();
         rigidState.reset();
         surface.reset();
         for (auto& pair : pipelines)
@@ -986,6 +1190,132 @@ struct World::State
         return plan;
     }
 
+    // N6.2 fail-closed skin-stream validation before presenter acquisition.
+    SkinPlan validateSkin(uint32_t expectedGeneration, const vk_game::SkinDraw* skin,
+        uint32_t skinCount) const
+    {
+        SkinPlan plan;
+        check(skin != nullptr, "invalid skin draw pointer");
+        plan.active = true;
+        check(expectedGeneration == generation && generation != 0, "invalid skin generation");
+        check(skinCount <= level_skin::detail::kMaxDraws, "skin draw count exceeds limit");
+        plan.stream.active = true;
+        plan.stream.generation = generation;
+        plan.stream.draws.reserve(skinCount);
+
+        struct MeshKey
+        {
+            const level_skin::Vertex* vertices = nullptr;
+            uint32_t vertexCount = 0;
+            const uint16_t* indices = nullptr;
+            uint32_t indexCount = 0;
+            uint32_t influences = 0;
+            bool operator==(const MeshKey&) const = default;
+        };
+        struct MeshKeyHash
+        {
+            size_t operator()(const MeshKey& k) const noexcept
+            {
+                size_t h = std::hash<const void*>{}(k.vertices);
+                h ^= std::hash<uint32_t>{}(k.vertexCount) + 0x9e3779b9u + (h << 6) + (h >> 2);
+                h ^= std::hash<const void*>{}(k.indices) + 0x9e3779b9u + (h << 6) + (h >> 2);
+                h ^= std::hash<uint32_t>{}(k.indexCount) + 0x9e3779b9u + (h << 6) + (h >> 2);
+                h ^= std::hash<uint32_t>{}(k.influences) + 0x9e3779b9u + (h << 6) + (h >> 2);
+                return h;
+            }
+        };
+        std::unordered_map<MeshKey, std::shared_ptr<const level_skin::Mesh>, MeshKeyHash> meshCache;
+
+        for (uint32_t i = 0; i < skinCount; ++i)
+        {
+            const vk_game::SkinDraw& src = skin[i];
+            check(src.words[0] == i, "skin receipt ordinal mismatch");
+            const uint32_t influences = src.words[11];
+            const uint32_t boneCount = src.words[12];
+            check(influences >= 1u && influences <= 4u, "invalid skin influences");
+            check(boneCount >= 1u && boneCount <= level_skin::detail::kMaxBones, "invalid skin bone count");
+            check(src.words[13] == 0u || src.words[13] == 1u, "skin receipt history flag invalid");
+            check(src.words[14] == generation, "skin receipt generation mismatch");
+            check(src.palette != nullptr && src.previousPalette != nullptr, "invalid skin palette");
+            check(src.vertices != nullptr && src.vertexCount > 0 &&
+                src.vertexCount <= level_skin::detail::kMaxVertices,
+                "invalid skin vertex buffer");
+            check(src.indices != nullptr && src.indexCount > 0 &&
+                src.indexCount <= UINT32_MAX / sizeof(uint16_t),
+                "invalid skin index buffer");
+
+            const MeshKey key{src.vertices, src.vertexCount, src.indices, src.indexCount, influences};
+            auto it = meshCache.find(key);
+            if (it == meshCache.end())
+            {
+                auto mesh = std::make_shared<level_skin::Mesh>();
+                mesh->influences = influences;
+                mesh->vb.resize(src.vertexCount);
+                std::memcpy(mesh->vb.data(), src.vertices,
+                    size_t(src.vertexCount) * sizeof(level_skin::Vertex));
+                mesh->ib.assign(src.indices, src.indices + src.indexCount);
+                it = meshCache.emplace(key, std::move(mesh)).first;
+            }
+
+            level_skin::Draw d;
+            d.object = src.words[1];
+            d.lifetime = src.words[2];
+            d.model = uint64_t(src.words[3]) | (uint64_t(src.words[4]) << 32);
+            d.child = src.words[5];
+            d.mesh = uint64_t(src.words[6]) | (uint64_t(src.words[7]) << 32);
+            d.first = src.words[8];
+            d.count = src.words[9];
+            d.vertices = src.words[10];
+            d.history = src.words[13] != 0u;
+            std::memcpy(d.world, &src.words[15], sizeof(d.world));
+            std::memcpy(d.previous, &src.words[31], sizeof(d.previous));
+            d.geometry = it->second;
+            d.palette.resize(boneCount);
+            std::memcpy(d.palette.data(), src.palette,
+                size_t(boneCount) * sizeof(level_skin::Bone));
+            d.previousPalette.resize(boneCount);
+            std::memcpy(d.previousPalette.data(), src.previousPalette,
+                size_t(boneCount) * sizeof(level_skin::Bone));
+            plan.stream.draws.push_back(std::move(d));
+        }
+        check(level_skin::validate(plan.stream), "skin stream validation failed");
+
+        const VkDeviceSize constStride =
+            (sizeof(SkinConstants) + minUniformOffsetAlignment - 1) & ~(minUniformOffsetAlignment - 1);
+        const VkDeviceSize paletteStride =
+            (sizeof(SkinPalettes) + minUniformOffsetAlignment - 1) & ~(minUniformOffsetAlignment - 1);
+        std::unordered_map<const level_skin::Mesh*, std::pair<VkDeviceSize, VkDeviceSize>> meshOffsets;
+        plan.vbOffsets.reserve(plan.stream.draws.size());
+        plan.ibOffsets.reserve(plan.stream.draws.size());
+        plan.constOffsets.reserve(plan.stream.draws.size());
+        plan.paletteOffsets.reserve(plan.stream.draws.size());
+        for (const auto& d : plan.stream.draws)
+        {
+            const level_skin::Mesh* mesh = d.geometry.get();
+            auto offsetIt = meshOffsets.find(mesh);
+            if (offsetIt == meshOffsets.end())
+            {
+                const VkDeviceSize drawVbBytes = VkDeviceSize(mesh->vb.size()) * sizeof(level_skin::Vertex);
+                const VkDeviceSize drawIbBytes = VkDeviceSize(mesh->ib.size()) * sizeof(uint16_t);
+                const VkDeviceSize vbOff = plan.vbBytes;
+                const VkDeviceSize ibOff = plan.ibBytes;
+                plan.vbBytes = (plan.vbBytes + drawVbBytes + 15) & ~VkDeviceSize(15);
+                plan.ibBytes = (plan.ibBytes + drawIbBytes + 3) & ~VkDeviceSize(3);
+                plan.uploads.push_back({mesh, vbOff, ibOff});
+                offsetIt = meshOffsets.emplace(mesh, std::make_pair(vbOff, ibOff)).first;
+            }
+            plan.vbOffsets.push_back(offsetIt->second.first);
+            plan.ibOffsets.push_back(offsetIt->second.second);
+            plan.constOffsets.push_back(plan.constBytes);
+            plan.constBytes += constStride;
+            plan.paletteOffsets.push_back(plan.paletteBytes);
+            plan.paletteBytes += paletteStride;
+        }
+        check(plan.constBytes <= UINT32_MAX, "skin constant buffer size overflow");
+        check(plan.paletteBytes <= UINT32_MAX, "skin palette buffer size overflow");
+        return plan;
+    }
+
     VkPipeline pipeline(VkFormat display, uint32_t stride)
     {
         auto& handle = pipelines[{display, stride}];
@@ -1064,7 +1394,7 @@ struct World::State
         transferSlot = frame.slot;
     }
 
-    Slot& prepare(const vkwsi::Frame& frame, bool treeFrame, bool rigidActive)
+    Slot& prepare(const vkwsi::Frame& frame, bool treeFrame, bool rigidActive, bool skinActive)
     {
         auto& slot = slots.at(frame.slot);
         if (!slot || slot->extent.width != frame.extent.width || slot->extent.height != frame.extent.height)
@@ -1078,8 +1408,10 @@ struct World::State
         slot->issued.clear();
         slot->trees.clear();
         slot->rigid.clear();
+        slot->skin.clear();
         slot->treeFrame = treeFrame;
         slot->rigidActive = rigidActive;
+        slot->skinActive = skinActive;
         if (!capture.empty())
             slot->readback.ensure(memory, VkDeviceSize(frame.extent.width) * frame.extent.height * 12,
                 VK_BUFFER_USAGE_TRANSFER_DST_BIT);
@@ -1158,6 +1490,72 @@ struct World::State
         write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
         write.pBufferInfo = &bufferInfo;
         vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+    }
+
+    // N6.2 per-slot growable mapped VB/IB and dynamic UBO buffers for skinned
+    // draws. Called only after presenter.beginFrame has waited frame.slot's fence.
+    void prepareSkin(const vkwsi::Frame& frame, Slot& slot, const float* vp,
+        const SkinPlan& plan)
+    {
+        if (!plan.active || plan.stream.draws.empty())
+            return;
+        if (!skinState)
+            skinState = std::make_unique<SkinState>(device);
+        check(frame.slot < Ui::slotCount, "invalid skin frame slot");
+        slot.skinVb.ensure(memory, plan.vbBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        slot.skinIb.ensure(memory, plan.ibBytes, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+        slot.skinUniforms.ensure(memory, plan.constBytes, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        slot.skinPalettes.ensure(memory, plan.paletteBytes, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        check(slot.skinVb.mapped && slot.skinIb.mapped &&
+            slot.skinUniforms.mapped && slot.skinPalettes.mapped,
+            "invalid skin buffer mapping");
+        for (const auto& u : plan.uploads)
+        {
+            std::memcpy(slot.skinVb.mapped + u.vbOffset, u.mesh->vb.data(),
+                u.mesh->vb.size() * sizeof(level_skin::Vertex));
+            std::memcpy(slot.skinIb.mapped + u.ibOffset, u.mesh->ib.data(),
+                u.mesh->ib.size() * sizeof(uint16_t));
+        }
+        for (size_t i = 0; i < plan.stream.draws.size(); ++i)
+        {
+            const auto& d = plan.stream.draws[i];
+            SkinConstants sc{};
+            std::memcpy(sc.vp, vp, sizeof(sc.vp));
+            std::memcpy(sc.world, d.world, sizeof(sc.world));
+            std::memcpy(sc.previous, d.previous, sizeof(sc.previous));
+            sc.id = 0xc0000000u | static_cast<uint32_t>(i);
+            std::memcpy(slot.skinUniforms.mapped + plan.constOffsets[i], &sc, sizeof(sc));
+
+            uint8_t* palDst = slot.skinPalettes.mapped + plan.paletteOffsets[i];
+            std::memset(palDst, 0, sizeof(SkinPalettes));
+            std::memcpy(palDst + offsetof(SkinPalettes, current), d.palette.data(),
+                d.palette.size() * sizeof(level_skin::Bone));
+            std::memcpy(palDst + offsetof(SkinPalettes, previous), d.previousPalette.data(),
+                d.previousPalette.size() * sizeof(level_skin::Bone));
+        }
+        slot.skinVb.flush();
+        slot.skinIb.flush();
+        slot.skinUniforms.flush();
+        slot.skinPalettes.flush();
+
+        const VkDescriptorSet set = skinState->sets[frame.slot];
+        check(set != VK_NULL_HANDLE, "invalid skin descriptor set");
+        const VkDescriptorBufferInfo constInfo{slot.skinUniforms.buffer, 0, sizeof(SkinConstants)};
+        const VkDescriptorBufferInfo paletteInfo{slot.skinPalettes.buffer, 0, sizeof(SkinPalettes)};
+        VkWriteDescriptorSet writes[2]{};
+        writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[0].dstSet = set;
+        writes[0].dstBinding = 0;
+        writes[0].descriptorCount = 1;
+        writes[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+        writes[0].pBufferInfo = &constInfo;
+        writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[1].dstSet = set;
+        writes[1].dstBinding = 1;
+        writes[1].descriptorCount = 1;
+        writes[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+        writes[1].pBufferInfo = &paletteInfo;
+        vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
     }
 
     static void copyPlanes(const vkwsi::Frame& frame, Slot& slot)
@@ -1243,6 +1641,15 @@ void World::recordRigid(const vkwsi::Frame& frame, const float* vp, const level_
         true, rigid, rigidCount);
 }
 
+void World::recordSkin(const vkwsi::Frame& frame, const float* vp, const level_view::Draw* draws,
+    uint32_t count, int32_t capturePlay, const vk_game::TreeBatch* batches, uint32_t batchCount,
+    const level_view::Atmosphere* atmosphere, const vk_game::RigidDraw* rigid, uint32_t rigidCount,
+    const vk_game::SkinDraw* skin, uint32_t skinCount)
+{
+    recordFrame(frame, vp, draws, count, capturePlay, true, batches, batchCount, true, atmosphere,
+        true, rigid, rigidCount, true, skin, skinCount);
+}
+
 void World::validateTreeFrame(const level_view::Draw* draws, uint32_t count,
     const vk_game::TreeBatch* batches, uint32_t batchCount) const
 {
@@ -1255,15 +1662,23 @@ void World::validateRigidFrame(uint32_t generation, const vk_game::RigidDraw* ri
     state_->validateRigid(generation, rigid, rigidCount);
 }
 
+void World::validateSkinFrame(uint32_t generation, const vk_game::SkinDraw* skin,
+    uint32_t skinCount) const
+{
+    state_->validateSkin(generation, skin, skinCount);
+}
+
 void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_view::Draw* draws,
     uint32_t count, int32_t capturePlay, bool treeFrame, const vk_game::TreeBatch* batches,
     uint32_t batchCount, bool litFrame, const level_view::Atmosphere* atmosphere,
-    bool rigidFrame, const vk_game::RigidDraw* rigid, uint32_t rigidCount)
+    bool rigidFrame, const vk_game::RigidDraw* rigid, uint32_t rigidCount,
+    bool skinFrame, const vk_game::SkinDraw* skin, uint32_t skinCount)
 {
     auto& s = *state_;
     check(vp && (draws || !count), "invalid world view");
     check(!litFrame || (treeFrame && atmosphere), "invalid lit frame");
     check(!rigidFrame || litFrame, "invalid rigid frame");
+    check(!skinFrame || (rigidFrame && rigid != nullptr && skin != nullptr), "invalid skin frame");
     TreePlan treePlan;
     if (treeFrame)
         treePlan = s.validateTrees(draws, count, batches, batchCount);
@@ -1273,6 +1688,9 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
     RigidPlan rigidPlan;
     if (rigidFrame)
         rigidPlan = s.validateRigid(s.generation, rigid, rigidCount);
+    SkinPlan skinPlan;
+    if (skinFrame)
+        skinPlan = s.validateSkin(s.generation, skin, skinCount);
     // -2 is the fixed camera, -1 disables readback, otherwise use the replay play index.
     if (!s.captureRoot.empty() && capturePlay != -1)
     {
@@ -1290,11 +1708,13 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
     if (s.surface)
         std::memcpy(surfacePc.vp, pc.vp, sizeof(surfacePc.vp));
     s.transfer(frame);
-    auto& slot = s.prepare(frame, treeFrame, rigidPlan.active);
+    auto& slot = s.prepare(frame, treeFrame, rigidPlan.active, skinPlan.active);
     if (litFrame)
         s.prepareAtmosphere(frame, slot, *atmosphere);
     if (rigidPlan.active && !rigidPlan.stream.draws.empty())
         s.prepareRigid(frame, slot, pc.vp, rigidPlan);
+    if (skinPlan.active && !skinPlan.stream.draws.empty())
+        s.prepareSkin(frame, slot, pc.vp, skinPlan);
     // N4.3: presenter.beginFrame has already waited this slot's fence, so the
     // per-slot instance buffer can be grown/reused and written now. The copy is
     // the only use of borrowed tree instance pointers; nothing is retained.
@@ -1503,6 +1923,35 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
                 appendLe32(slot.rigid, w);
         }
     }
+    if (skinPlan.active)
+    {
+        if (!skinPlan.stream.draws.empty())
+        {
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s.skinState->pipeline(frame.format));
+            const VkDescriptorSet skinSet = s.skinState->sets[frame.slot];
+            for (uint32_t i = 0; i < static_cast<uint32_t>(skinPlan.stream.draws.size()); ++i)
+            {
+                const auto& d = skinPlan.stream.draws[i];
+                const VkDeviceSize vbOffset = skinPlan.vbOffsets[i];
+                const uint32_t dynamicOffsets[2]{
+                    static_cast<uint32_t>(skinPlan.constOffsets[i]),
+                    static_cast<uint32_t>(skinPlan.paletteOffsets[i])};
+                vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                    s.skinState->layout, 0, 1, &skinSet, 2, dynamicOffsets);
+                vkCmdBindVertexBuffers(cmd, 0, 1, &slot.skinVb.buffer, &vbOffset);
+                vkCmdBindIndexBuffer(cmd, slot.skinIb.buffer, skinPlan.ibOffsets[i], VK_INDEX_TYPE_UINT16);
+                vkCmdDrawIndexed(cmd, d.count, 1, d.first, 0, 0);
+                triangles += uint64_t(d.count / 3);
+            }
+        }
+        if (!s.capture.empty())
+        {
+            const std::vector<uint32_t> words = level_skin::receipt(skinPlan.stream);
+            slot.skin.reserve(words.size() * 4u);
+            for (uint32_t w : words)
+                appendLe32(slot.skin, w);
+        }
+    }
     vkCmdEndRendering(cmd);
     if (!s.capture.empty()) State::copyPlanes(frame, slot);
 #if defined(OGSR_VK_TEST_LABEL)
@@ -1530,6 +1979,8 @@ void World::submitted(const vkwsi::Frame& frame)
         writeNew(s.capture / "main.trees", slot.trees.data(), slot.trees.size());
     if (slot.rigidActive)
         writeNew(s.capture / "main.rigid", slot.rigid.data(), slot.rigid.size());
+    if (slot.skinActive)
+        writeNew(s.capture / "main.skin", slot.skin.data(), slot.skin.size());
     s.capture.clear();
 }
 }

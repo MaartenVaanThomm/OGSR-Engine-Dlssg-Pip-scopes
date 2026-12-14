@@ -8,16 +8,18 @@
 // N4.4 author: Amazon Ergo 1.0 (model ID: us.amazon.ergo-1.0; provider: amazon-bedrock),
 // 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
 // N6.1 rigid draw stream ABI 8 by Gemini 4 Hydrogen (Medium), December 2026.
+// N6.2 skinned draw stream ABI 9 by Gemini 4 Hydrogen (Medium), December 2026.
 #pragma once
 #include <stdint.h>
 
 namespace level_view { struct Atmosphere; struct Draw; struct TreeInstance; }
 namespace level_texture { struct Mip; }
 namespace level_surface { struct Binding; }
+namespace level_skin { struct Vertex; }
 
 namespace vk_game
 {
-constexpr uint32_t version = 8;
+constexpr uint32_t version = 9;
 // Surface vertex-buffer layout tag for the static-tree input: Short4
 // TEXCOORD0 at byte 24. Ordinary surfaceBegin uvOffsets entries keep their
 // existing meaning (0 unsupported, 24 or 28 Short2); a tree vertex buffer is
@@ -66,6 +68,23 @@ struct RigidDraw
 {
     uint32_t words[46];
     const float* vertices;
+    uint32_t vertexCount;
+    const uint16_t* indices;
+    uint32_t indexCount;
+};
+
+// N6.2 skinned draw record. words holds the 47-word level_skin::receipt
+// prefix for this draw (including world and previous); palette and
+// previousPalette each point to boneCount*12 floats (words[12] is boneCount);
+// vertices points to the whole 48-byte level_skin::Vertex VB (vertexCount in
+// rows); indices points to the whole uint16_t IB (indexCount entries). All
+// pointers are borrowed for the call.
+struct SkinDraw
+{
+    uint32_t words[47];
+    const float* palette;
+    const float* previousPalette;
+    const level_skin::Vertex* vertices;
     uint32_t vertexCount;
     const uint16_t* indices;
     uint32_t indexCount;
@@ -135,6 +154,17 @@ struct Api
         const TreeBatch* batches, uint32_t batchCount,
         const level_view::Atmosphere* atmosphere,
         const RigidDraw* rigid, uint32_t rigidCount);
+    // N6.2 lit static/tree + rigid-body + skinned frame. Identical to
+    // rigidFrame plus a required active skinned draw stream: both rigid and
+    // skin must be non-null (count == 0 is active empty and writes a zero-byte
+    // main.rigid / main.skin on capture); inactive rigid or inactive skin
+    // (nullptr) is rejected.
+    bool (__cdecl* skinFrame)(uint32_t generation, const float* vp,
+        const level_view::Draw* draws, uint32_t count, int32_t capturePlay,
+        const TreeBatch* batches, uint32_t batchCount,
+        const level_view::Atmosphere* atmosphere,
+        const RigidDraw* rigid, uint32_t rigidCount,
+        const SkinDraw* skin, uint32_t skinCount);
 };
 using Query = const Api* (__cdecl*)(); // export GetVkGameApi
 // Engine-side state. Never share globals across the module boundary.

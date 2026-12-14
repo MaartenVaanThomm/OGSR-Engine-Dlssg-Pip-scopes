@@ -60,7 +60,13 @@ add_custom_command(OUTPUT "${rigid_spv}"
     COMMAND "${Python3_EXECUTABLE}" -B compile_rigid.py "${rigid_spv}"
     WORKING_DIRECTORY "${game_root}"
     DEPENDS "${game_root}/compile_rigid.py" "${game_root}/compile_surface.py" "${game_root}/rigid.vert" "${game_root}/rigid.frag" VERBATIM)
-add_library(renderer_r5_vk SHARED "${game_root}/world.cpp" "${world_spv}" yard.cpp draw.cpp "${spv}" "${game_root}/game.cpp" "${game_root}/ui.cpp" "${game_spv}" "${game_root}/textures.cpp" "${game_root}/mip_probe.cpp" "${mip_spv}" "${surface_spv}" "${lighting_spv}" "${rigid_spv}")
+# N6.2 skinned shader build by Gemini 4 Hydrogen (Medium), December 2026.
+set(skin_spv "${CMAKE_CURRENT_BINARY_DIR}/game_skin_spv.h")
+add_custom_command(OUTPUT "${skin_spv}"
+    COMMAND "${Python3_EXECUTABLE}" -B compile_skin.py "${skin_spv}"
+    WORKING_DIRECTORY "${game_root}"
+    DEPENDS "${game_root}/compile_skin.py" "${game_root}/compile_surface.py" "${game_root}/skin.vert" "${game_root}/skin.frag" VERBATIM)
+add_library(renderer_r5_vk SHARED "${game_root}/world.cpp" "${world_spv}" yard.cpp draw.cpp "${spv}" "${game_root}/game.cpp" "${game_root}/ui.cpp" "${game_spv}" "${game_root}/textures.cpp" "${game_root}/mip_probe.cpp" "${mip_spv}" "${surface_spv}" "${lighting_spv}" "${rigid_spv}" "${skin_spv}")
 target_include_directories(renderer_r5_vk PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${yard_root}" "${engine_include}")
 target_link_libraries(renderer_r5_vk PRIVATE vkwsi vkwsi_context)
 target_compile_features(renderer_r5_vk PRIVATE cxx_std_20)

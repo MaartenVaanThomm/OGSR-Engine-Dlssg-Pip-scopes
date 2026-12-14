@@ -7,6 +7,7 @@
 // N4.4 author: Amazon Ergo 1.0 (model ID: us.amazon.ergo-1.0; provider: amazon-bedrock),
 // 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
 // N6.1 rigid-body draw stream by Gemini 4 Hydrogen (Medium), December 2026.
+// N6.2 skinned draw stream by Gemini 4 Hydrogen (Medium), December 2026.
 #pragma once
 #include "vk_game_api.h"
 #include "vkwsi.h"
@@ -41,7 +42,7 @@ public:
         uint32_t batchCount);
     // N4.4: litFrame has exactly treeFrame's frame, batch and capture semantics
     // plus a valid non-null atmosphere. The lit path first draws the atmosphere
-    // sky, then uses lit static/tree surface variants. The atmosphere pointer is
+    // sky, then uses lit static/tree variants. The atmosphere pointer is
     // borrowed for this call only; World copies it into the current slot's
     // 80-byte uniform buffer after the presenter's slot fence wait.
     void recordLit(const vkwsi::Frame& frame, const float* vp, const level_view::Draw* draws,
@@ -61,6 +62,18 @@ public:
     // receipt fields) before the presenter is opened.
     void validateRigidFrame(uint32_t generation, const vk_game::RigidDraw* rigid,
         uint32_t rigidCount) const;
+    // N6.2: skinFrame extends rigidFrame with a required active skinned draw
+    // stream (both rigid and skin must be non-null; non-null + 0 is active
+    // empty and writes a 0-byte main.rigid / main.skin on capture).
+    void recordSkin(const vkwsi::Frame& frame, const float* vp, const level_view::Draw* draws,
+        uint32_t count, int32_t capturePlay, const vk_game::TreeBatch* batches,
+        uint32_t batchCount, const level_view::Atmosphere* atmosphere,
+        const vk_game::RigidDraw* rigid, uint32_t rigidCount,
+        const vk_game::SkinDraw* skin, uint32_t skinCount);
+    // N6.2 fail-closed CPU validation (including FNV-1a mesh hashes, palettes,
+    // weights and receipt fields) before the presenter is opened.
+    void validateSkinFrame(uint32_t generation, const vk_game::SkinDraw* skin,
+        uint32_t skinCount) const;
     void submitted(const vkwsi::Frame& frame);
 private:
     void recordFrame(const vkwsi::Frame& frame, const float* vp,
@@ -68,7 +81,9 @@ private:
         bool treeFrame, const vk_game::TreeBatch* batches, uint32_t batchCount,
         bool litFrame, const level_view::Atmosphere* atmosphere,
         bool rigidActive = false, const vk_game::RigidDraw* rigid = nullptr,
-        uint32_t rigidCount = 0);
+        uint32_t rigidCount = 0,
+        bool skinActive = false, const vk_game::SkinDraw* skin = nullptr,
+        uint32_t skinCount = 0);
     struct State;
     std::unique_ptr<State> state_;
 };
