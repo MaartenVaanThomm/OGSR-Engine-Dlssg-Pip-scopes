@@ -100,7 +100,7 @@ def decorate(line):
     return f"[{STAMP}] [{TID}] {line}"
 
 
-def build_case(tmp, *, game_order=None, menu_order=None, before_alpha=255,
+def build_case(tmp, *, game_order=None, displaced_pair=False, before_alpha=255, after_alpha=255,
                menu_black=True, after_eq_ref=True, with_ref=True, extra_file=None,
                missing_image=False, log_lines=None, frames=FRAMES, require_menu=True,
                drop_reticle=False, digest_override=None, menu_mode_dev101="menu"):
@@ -114,6 +114,19 @@ def build_case(tmp, *, game_order=None, menu_order=None, before_alpha=255,
 
     gd = game_draws(art, font, clip_second=(2, 2, 30, 20),
                     shadow_after=(game_order == "shadow_after"))
+    if displaced_pair:
+        # A valid adjacent pair plus a displaced shadow (moved after the reticle):
+        # the displaced shadow must be rejected even in a multi-pair frame.
+        recs = [
+            (level_ui.ROLE_ARTWORK, 0, (0, 0, W, H), "hud\\default", art, tri() * 2),
+            (level_ui.ROLE_ARTWORK, 0, (2, 2, 30, 20), "hud\\default", art, tri()),
+            (level_ui.ROLE_GLYPH, 1, (4, 4, 40, 20), "hud_font", font, tri() * 2),
+            (level_ui.ROLE_GLYPH, 0, (4, 4, 40, 20), "hud_font", font, tri() * 2),
+            (level_ui.ROLE_RETICLE, 0, (0, 0, W, H), "", None,
+             [(10.0, 10.0, 0xFFFFFFFF, 0.0, 0.0), (20.0, 20.0, 0xFFFFFFFF, 1.0, 1.0)]),
+            (level_ui.ROLE_GLYPH, 1, (4, 4, 40, 20), "hud_font", font, tri() * 2),
+        ]
+        gd = [draw_record(i, *r) for i, r in enumerate(recs)]
     if drop_reticle:
         gd = gd[:4]
     md = menu_draws(movie, art, font)
@@ -129,7 +142,7 @@ def build_case(tmp, *, game_order=None, menu_order=None, before_alpha=255,
     before100[:, :, 0] = 17
     before100[:, :, 3] = before_alpha
     after100 = before100.copy()
-    after100[0, 0] = (200, 100, 50, 255)
+    after100[0, 0] = (200, 100, 50, after_alpha)
     before101 = np.zeros((H, W, 4), dtype=np.uint8)
     before101[:, :, 3] = 255
     if not menu_black:
@@ -163,12 +176,16 @@ def build_case(tmp, *, game_order=None, menu_order=None, before_alpha=255,
         (root / "d100" / extra_file).write_bytes(b"x")
 
     if log_lines is None:
+        # Real logs hold many non-sampled LEVELUI rows alongside the sampled ones;
+        # the unsampled dev 99 row is world-backed but not in --frames.
         log_lines = [
             decorate(f"LEVELIVE present 99 4294967295 45 abc 0 - import=0"),
-            decorate(ui_line(100, "game", 5, dig100, 7, "0123456789abcdef", 1)),
-            decorate(ref_line(100, 7, "0123456789abcdef")),
-            decorate(ui_line(101, menu_mode_dev101, 4, dig101, 5, "fedcba9876543210", 1)),
-            decorate(ref_line(101, 5, "fedcba9876543210")),
+            decorate(ui_line(99, "game", 3, "1111111111111111", 3, "1111111111111111", 0)),
+            decorate(f"LEVELIVE present 100 4294967295 45 abc 0 - import=0"),
+            decorate(ui_line(100, "game", len(gd), dig100, len(gd), "0123456789abcdef", 1)),
+            decorate(ref_line(100, len(gd), "0123456789abcdef")),
+            decorate(ui_line(101, menu_mode_dev101, len(md), dig101, len(md), "fedcba9876543210", 1)),
+            decorate(ref_line(101, len(md), "fedcba9876543210")),
             decorate("some unrelated engine noise"),
         ]
     return "\n".join(log_lines) + "\n", str(root)
@@ -187,12 +204,21 @@ class PositiveTests(unittest.TestCase):
         # LEVELIVE present for dev 100 after the LEVELUI 100 row: same frame, other order.
         with tempfile.TemporaryDirectory() as tmp:
             log, dump = build_case(tmp)
-            lines = [l for l in log.splitlines() if "LEVELIVE present 99" not in l]
+            lines = [l for l in log.splitlines() if "LEVELIVE present 100" not in l]
             ui100 = next(i for i, l in enumerate(lines) if "LEVELUI 100" in l)
             lines.insert(ui100 + 1, decorate("LEVELIVE present 100 4294967295 45 abc 0 - import=0"))
             report = level_ui.verify("\n".join(lines) + "\n", dump, FRAMES, W, H, True)
             world = next(c for c in report["checks"] if c["id"] == "log.gameplay_world")
             self.assertTrue(world["ok"], world["detail"])
+
+    def test_unsampled_rows_accepted(self):
+        # Non-sampled LEVELUI rows (dev 99, sample=0) sit alongside the samples.
+        with tempfile.TemporaryDirectory() as tmp:
+            log, dump = build_case(tmp)
+            report = level_ui.verify(log, dump, FRAMES, W, H, True)
+            order = next(c for c in report["checks"] if c["id"] == "log.frame_order")
+            self.assertTrue(order["ok"], order["detail"])
+            self.assertIn("99", order["detail"])
 
     def test_cli_exit_zero(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -247,8 +273,8 @@ class NegativeTests(unittest.TestCase):
     def test_orphan_ref(self):
         with tempfile.TemporaryDirectory() as tmp:
             log, dump = build_case(tmp)
-            log = log.replace(decorate(ref_line(101, 5, "fedcba9876543210")),
-                              decorate(ref_line(999, 5, "fedcba9876543210")))
+            log = log.replace(decorate(ref_line(101, 4, "fedcba9876543210")),
+                              decorate(ref_line(999, 4, "fedcba9876543210")))
             report = level_ui.verify(log, dump, FRAMES, W, H, True)
             self.assertFalse(report["ok"])
 
@@ -272,6 +298,48 @@ class NegativeTests(unittest.TestCase):
             report = level_ui.verify(log, dump, FRAMES, W, H, True)
             w = next(c for c in report["checks"] if c["id"] == "log.gameplay_world")
             self.assertFalse(w["ok"])
+
+    def test_previous_frame_levelive_rejected(self):
+        # LEVELIVE present only on the previous frame (99) must not back game dev 100.
+        with tempfile.TemporaryDirectory() as tmp:
+            log, dump = build_case(tmp)
+            log = "\n".join(l for l in log.splitlines() if "LEVELIVE present 100" not in l) + "\n"
+            report = level_ui.verify(log, dump, FRAMES, W, H, True)
+            w = next(c for c in report["checks"] if c["id"] == "log.gameplay_world")
+            self.assertFalse(w["ok"])
+
+    def test_menu_with_levelive_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log, dump = build_case(tmp)
+            log = log + decorate("LEVELIVE present 101 4294967295 45 abc 0 - import=0") + "\n"
+            report = level_ui.verify(log, dump, FRAMES, W, H, True)
+            w = next(c for c in report["checks"] if c["id"] == "log.gameplay_world")
+            self.assertFalse(w["ok"])
+
+    def test_displaced_shadow_rejected_in_multipair_frame(self):
+        report = self.check_fail(displaced_pair=True)
+        fr = next(c for c in report["checks"] if c["id"] == "frame.100.receipt")
+        self.assertFalse(fr["ok"])
+        self.assertIn("immediately followed", fr["detail"])
+
+    def test_after_alpha_not_255(self):
+        # Both after and reference mutated identically with alpha 254: still caught.
+        report = self.check_fail(after_alpha=254)
+        pix = next(c for c in report["checks"] if c["id"] == "frame.100.pixels")
+        self.assertFalse(pix["ok"])
+        self.assertIn("after.raw alpha", pix["detail"])
+
+    def test_empty_receipt_digest_is_fnv_basis(self):
+        self.assertEqual(level_ui.hex16(level_ui.fnv1a64(b"")), "cbf29ce484222325")
+        self.assertEqual(level_ui.receipt_digest(b""), "cbf29ce484222325")
+
+    def test_draws_must_equal_issued(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log, dump = build_case(tmp)
+            log = log.replace("LEVELUI 100 game 64 48 5 ", "LEVELUI 100 game 64 48 6 ")
+            report = level_ui.verify(log, dump, FRAMES, W, H, True)
+            b = next(c for c in report["checks"] if c["id"] == "log.row_bounds")
+            self.assertFalse(b["ok"])
 
     def test_sample_list_mismatch(self):
         with tempfile.TemporaryDirectory() as tmp:

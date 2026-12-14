@@ -15,9 +15,12 @@ Log rows (single spaces, canonical unsigned decimals, lowercase 16 hex digests, 
     LEVELUI error <token> ...                       (always fails the run)
 
 A LEVELUIREF row must immediately follow its sampled LEVELUI row within the filtered marker
-rows. LEVELIVE present <dev> rows are world evidence: every game row needs an earlier or
-same-device LEVELIVE present (either order within the same frame); menu rows carry no
-world. The requested sample list (--frames) must be exactly the rows with sample=1.
+rows. LEVELIVE present <dev> rows are world evidence: every game row needs a LEVELIVE
+present for the same device frame (either order within the frame; a previous frame is not
+accepted), and a LEVELIVE present must not coexist with a menu row for that dev; menu rows
+carry no world. --frames is the sampled list only: the log may hold many other non-sampled
+LEVELUI rows, and all rows are validated. The requested sample list (--frames) must be
+exactly the rows with sample=1.
 
 Dump root layout: one directory d<dev> per selected frame holding draws.bin (the B
 receipt, LE words), before.raw, after.raw and, for samples only, reference.raw; plus a
@@ -59,6 +62,10 @@ MAX_IMAGE_BYTES = 128 * 1024 * 1024
 MAX_LOG_BYTES = 256 * 1024 * 1024
 MAX_RECEIPT_BYTES = (MAX_DRAWS * 14 + MAX_VERTICES * 5) * 4 + 4096
 MAX_IMAGE_FILES = 4096
+MAX_DEV = 0xFFFFFFFF
+# Cumulative read caps per invocation, enforced before/while reading.
+MAX_IMAGE_TOTAL_BYTES = 512 * 1024 * 1024
+MAX_PIXEL_TOTAL_BYTES = 2 * 1024 * 1024 * 1024
 
 UINT = r"(?:0|[1-9][0-9]*)"
 HEX16 = r"[0-9a-f]{16}"
@@ -236,17 +243,26 @@ def content_problems(draws, width, height, mode, require_menu_content):
             problems.append("menu frame must start with a Movie draw")
         if ROLE_ARTWORK not in roles:
             problems.append("menu frame has no Artwork draw")
-    # Text shadow must precede a matching foreground of the same role; the shadow may
-    # carry fewer vertices than its foreground.
+    # Adjacent shadow-then-foreground pairs: every font shadow must be immediately
+    # followed by a matching foreground (same role, logical name hash, image hash,
+    # foreground vertex count >= shadow vertex count), and at least one such pair
+    # must exist in the frame. Standalone foregrounds are allowed; swapped or
+    # displaced pairs are rejected even when another valid pair exists.
+    pair_found = False
     for i, d in enumerate(draws):
-        if d["shadow"] and d["role"] in FONT_ROLES:
-            fg = [e for e in draws[i + 1:]
-                  if e["role"] == d["role"] and not e["shadow"]
-                  and len(e["vertices"]) >= len(d["vertices"])]
-            if not fg:
-                problems.append(
-                    f"draw {d['ordinal']}: {ROLE_NAMES[d['role']]} shadow has no later "
-                    f"matching foreground (valid foreground after shadow required)")
+        if not (d["shadow"] and d["role"] in FONT_ROLES):
+            continue
+        nxt = draws[i + 1] if i + 1 < len(draws) else None
+        if (nxt is not None and not nxt["shadow"] and nxt["role"] == d["role"]
+                and nxt["name_hash"] == d["name_hash"] and nxt["image"] == d["image"]
+                and len(nxt["vertices"]) >= len(d["vertices"])):
+            pair_found = True
+        else:
+            problems.append(
+                f"draw {d['ordinal']}: {ROLE_NAMES[d['role']]} shadow is not immediately followed "
+                f"by a matching foreground (same role/name/atlas, foreground vertices >= shadow)")
+    if draws and not pair_found:
+        problems.append("no adjacent shadow-then-foreground font pair in this frame")
     return problems
 
 
@@ -280,6 +296,7 @@ def load_dump(dump_root, frames, width, height, sampled):
 
     data = {}
     referenced_hashes = set()
+    pixel_total = 0
     for dev in frames:
         ddir = root / f"d{dev}"
         if not ddir.is_dir():
@@ -295,6 +312,10 @@ def load_dump(dump_root, frames, width, height, sampled):
         before = _read_bounded(ddir / "before.raw", frame_bytes)
         after = _read_bounded(ddir / "after.raw", frame_bytes)
         reference = _read_bounded(ddir / "reference.raw", frame_bytes) if is_sample else None
+        pixel_total += len(before) + len(after) + (len(reference) if reference else 0)
+        if pixel_total > MAX_PIXEL_TOTAL_BYTES:
+            raise ValueError(f"before+after+reference reads total {pixel_total} bytes, "
+                             f"cap {MAX_PIXEL_TOTAL_BYTES}")
         if len(before) != frame_bytes:
             problems.append(f"d{dev}: before.raw is {len(before)} bytes, expected {frame_bytes}")
         if len(after) != frame_bytes:
@@ -309,6 +330,7 @@ def load_dump(dump_root, frames, width, height, sampled):
                      "reference": reference, "draws": draws, "receipt_problems": rproblems}
 
     images = {}
+    img_total = 0
     img_dir = root / "images"
     if img_dir.is_dir():
         files = sorted(p for p in img_dir.iterdir())
@@ -324,7 +346,12 @@ def load_dump(dump_root, frames, width, height, sampled):
                             f"hashes used in samples ({len(expected_imgs)} expected)")
         for p in files:
             if p.name in expected_imgs:
-                images[p.stem] = _read_bounded(p, MAX_IMAGE_BYTES)
+                blob = _read_bounded(p, MAX_IMAGE_BYTES)
+                img_total += len(blob)
+                if img_total > MAX_IMAGE_TOTAL_BYTES:
+                    raise ValueError(f"images/ reads total {img_total} bytes, "
+                                     f"cap {MAX_IMAGE_TOTAL_BYTES}")
+                images[p.stem] = blob
     return data, images, problems
 
 
@@ -348,15 +375,29 @@ def verify(log_text, dump_root, frames, width, height, require_menu):
     ui_rows = [r for r in rows if r["kind"] == "ui"]
     ref_rows = [r for r in rows if r["kind"] == "uiref"]
 
-    # One row per collected frame, strictly increasing device frames.
+    # One row per collected frame, strictly increasing unique positive u32 device
+    # frames. --frames is the sampled list only: the log may hold many other
+    # non-sampled LEVELUI rows, and all of them are validated here.
     devs = [r["dev"] for r in ui_rows]
     order_problems = []
     if devs != sorted(set(devs)):
         order_problems.append(f"LEVELUI device frames are not strictly increasing and unique: {devs[:10]}")
-    if devs != sorted(frames):
-        order_problems.append(f"collected LEVELUI devs {devs} != requested frames {sorted(frames)}")
     add("log.frame_order", not order_problems,
         _detail(order_problems, f"one LEVELUI row per collected frame, devs strictly increasing: {devs}"))
+
+    # Row field bounds and draw count == issued <= max draws, on every row.
+    bound_problems = []
+    for r in ui_rows:
+        if not (1 <= r["dev"] <= MAX_DEV):
+            bound_problems.append(f"line {r['lineno']}: dev {r['dev']} is not a positive u32")
+        if not (1 <= r["width"] <= MAX_DIM and 1 <= r["height"] <= MAX_DIM):
+            bound_problems.append(f"line {r['lineno']}: size {r['width']}x{r['height']} outside 1..{MAX_DIM}")
+        if r["issued"] > MAX_DRAWS:
+            bound_problems.append(f"line {r['lineno']}: issued {r['issued']} exceeds {MAX_DRAWS}")
+        if r["draws"] != r["issued"]:
+            bound_problems.append(f"line {r['lineno']}: draws {r['draws']} != issued {r['issued']}")
+    add("log.row_bounds", not bound_problems,
+        _detail(bound_problems, f"all {len(ui_rows)} LEVELUI rows within bounds, draws == issued <= {MAX_DRAWS}"))
 
     # Exactly the requested frames are samples; refs only on samples, paired consecutively.
     sampled = sorted(r["dev"] for r in ui_rows if r["sample"] == 1)
@@ -396,15 +437,21 @@ def verify(log_text, dump_root, frames, width, height, require_menu):
     add("log.size", not size_problems,
         _detail(size_problems, f"every LEVELUI row reports {width}x{height}"))
 
+    # A game row needs a LEVELIVE present for the SAME device frame (either log
+    # order within the frame); a previous frame's record is not accepted. A
+    # LEVELIVE present must not coexist with a menu row for the same dev.
     ive_devs = {r["dev"] for r in rows if r["kind"] == "ive"}
     world_problems = []
     for r in ui_rows:
-        if r["mode"] == "game" and not (r["dev"] in ive_devs or any(d < r["dev"] for d in ive_devs)):
-            world_problems.append(f"line {r['lineno']}: game dev {r['dev']} has no earlier/same-device "
-                                  f"LEVELIVE present (menu rows carry no world and are not required to)")
+        if r["mode"] == "game" and r["dev"] not in ive_devs:
+            world_problems.append(f"line {r['lineno']}: game dev {r['dev']} has no same-device "
+                                  f"LEVELIVE present")
+        if r["mode"] == "menu" and r["dev"] in ive_devs:
+            world_problems.append(f"line {r['lineno']}: menu dev {r['dev']} coexists with a "
+                                  f"LEVELIVE present for the same frame")
     add("log.gameplay_world", not world_problems,
-        _detail(world_problems, f"every game row is tied to an earlier or same-device LEVELIVE present "
-                f"({len(ive_devs)} LEVELIVE present devs seen)"))
+        _detail(world_problems, f"every game row is tied to a same-device LEVELIVE present and no "
+                f"LEVELIVE present coexists with a menu row ({len(ive_devs)} LEVELIVE present devs seen)"))
 
     # ---- dump side
     try:
@@ -448,6 +495,9 @@ def verify(log_text, dump_root, frames, width, height, require_menu):
             pix_problems = []
             if not np.all(before[:, :, 3] == 255):
                 pix_problems.append("before.raw alpha channel is not 255 on every pixel")
+            if not np.all(after[:, :, 3] == 255):
+                pix_problems.append("after.raw alpha channel is not 255 on every pixel "
+                                    "(required even if reference and after were mutated identically)")
             if mode == "menu" and not np.all(before == np.array([0, 0, 0, 255], dtype=np.uint8)):
                 pix_problems.append("menu before.raw is not opaque black (0,0,0,255) on every pixel")
             changed = int(np.count_nonzero(np.any(before != after, axis=2)))
@@ -473,7 +523,9 @@ def verify(log_text, dump_root, frames, width, height, require_menu):
             }
 
     # Image files: byte-exact RGBA, FNV of file bytes equals the draw's image hash.
+    # The FNV is computed once per distinct hash per invocation.
     img_problems = []
+    fnv_cache = {}
     for dev in sampled:
         fr = data.get(dev)
         if fr is None or fr["draws"] is None:
@@ -489,7 +541,10 @@ def verify(log_text, dump_root, frames, width, height, require_menu):
                 continue
             if len(blob) != iw * ih * 4:
                 img_problems.append(f"images/{key}.rgba is {len(blob)} bytes, expected {iw * ih * 4}")
-            elif fnv1a64(blob) != ihash:
+                continue
+            if key not in fnv_cache:
+                fnv_cache[key] = fnv1a64(blob)
+            if fnv_cache[key] != ihash:
                 img_problems.append(f"images/{key}.rgba FNV1a64 does not match the draw's image hash")
     add("dump.images", not img_problems,
         _detail(img_problems, f"{len(images)} atlas images byte-exact, FNV over raw RGBA matches every draw"))
@@ -499,12 +554,13 @@ def verify(log_text, dump_root, frames, width, height, require_menu):
                        for d in data[dev]["draws"] if (ui_by_dev.get(dev) or {}).get("mode") == "game")
     clip_seen = any(d["clip"] != (0, 0, width, height)
                     for dev in sampled if dev in data and data[dev]["draws"]
+                    and (ui_by_dev.get(dev) or {}).get("mode") == "game"
                     for d in data[dev]["draws"])
     honest_problems = []
     if not reticle_seen:
         honest_problems.append("no Reticle draw in any sampled gameplay frame")
     if not clip_seen:
-        honest_problems.append("no clipped draw in any sampled frame")
+        honest_problems.append("no clipped draw in any sampled gameplay frame")
     if require_menu:
         menu_sampled = [dev for dev in sampled if ui_by_dev.get(dev, {}).get("mode") == "menu"]
         if not menu_sampled:
