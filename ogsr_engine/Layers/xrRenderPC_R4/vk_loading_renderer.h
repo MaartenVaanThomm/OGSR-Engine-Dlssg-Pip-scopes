@@ -2,6 +2,7 @@
 // GPT-6.3 Astra (Codex), December 2026.
 // N5.2 in-process save reload lifecycle by Gemini 4 Hydrogen (Medium) (Antigravity), 14 December 2026.
 // N5.2 per-cycle UI cache retirement by Gemini 4 Hydrogen (Medium), December 2026.
+// N6.1 add_Visual forwarding for the -vk_rigid CPU dynamic walk by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 #pragma once
 #include "../../Include/vk_game_api.h"
 #include "vk_loading_services.h"
@@ -111,7 +112,18 @@ class VkLoadingRenderer final : public IRender_interface
     LoadingTarget target;
     IRender_Target* getTarget() override { return &target; }
     Ivector2 get_view_extent() override { return Ivector2().set(int(Device.dwWidth), int(Device.dwHeight)); }
-    void add_Visual(u32, IRenderable*, IRenderVisual*, Fmatrix&) override { unsupported(__FUNCTION__); }
+    void add_Visual(u32 context, IRenderable* root, IRenderVisual* visual, Fmatrix& xform) override
+    {
+        // [N6.1] -vk_rigid: only inside the main view's CPU dynamic walk, where
+        // it reaches the same add_leafs_dynamic as R4 and ends at the rigid
+        // harvest before any shader lookup. Anywhere else it stays unsupported.
+        if (vk_game::live && cordon_rigid::collecting)
+        {
+            RImplementation.add_Visual(context, root, visual, xform);
+            return;
+        }
+        unsupported(__FUNCTION__);
+    }
     void add_StaticWallmark(const wm_shader&, const Fvector&, float, CDB::TRI*, Fvector*) override { unsupported(__FUNCTION__); }
     void add_StaticWallmark(IWallMarkArray*, const Fvector&, float, CDB::TRI*, Fvector*) override { unsupported(__FUNCTION__); }
     void add_SkeletonWallmark(Fmatrix*, IKinematics*, IWallMarkArray*, Fvector&, Fvector&, float) override { unsupported(__FUNCTION__); }

@@ -1,5 +1,7 @@
 #include "stdafx.h"
 
+// N6.1 rigid stream attach and level lifetime hooks by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+
 // N4.2 R4 control surface registration and N1 catalog bridge by Amazon Ergo
 // 1.0 (Bedrock US), model ID us.amazon.ergo-1.0, provider amazon-bedrock,
 // December 2026.
@@ -30,6 +32,7 @@
 
 #include "../xrRenderDX10/3DFluid/dx103DFluidVolume.h"
 #include "../../xr_3da/vk_startup.h"
+#include "cordon_rigid.h" // N6.1 (Claude Sonnet 5.5)
 #include "../../Include/cordon_camera.h"
 #include <cmath>
 #include <d3dcompiler.h>
@@ -553,6 +556,7 @@ bool registerLiveReference(CRender& renderer, const std::vector<std::string>& fa
         Msg("! R4SURF no eligible static surfaces");
         return false;
     }
+    cordon_rigid::onLevelLoad(); // [N6.1] new level generation, no continuity across levels
     return true;
 }
 } // namespace
@@ -577,6 +581,17 @@ void cordon_live::referenceFrame()
     view.foliage = scene.foliage;
     if (scene.foliage)
         view.trees = s.trees;
+    if (vk_startup::options.rigid)
+    {
+        // [N6.1] The stream committed for exactly this device frame, or no frame:
+        // a failed or missing rigid harvest never renders a static-only view.
+        if (!cordon_rigid::attach(view.rigid, Device.dwFrame))
+        {
+            Msg("! CORDONREF rigid stream unavailable play=%d dev=%u", s.play, Device.dwFrame);
+            Msg("CORDONREF play=%d draws=%zu ok=0", s.play, view.draws.size());
+            return;
+        }
+    }
     if (scene.atmosphere)
     {
         if (!s.atmosphereValid)
@@ -840,7 +855,11 @@ void CRender::level_Unload()
     if (r4Surface)
         r4surface::reset();
     r4level::unload();
-    if (vk_startup::options.liveReference) cordon_live::scene = {};
+    if (vk_startup::options.liveReference)
+    {
+        cordon_rigid::onLevelUnload(); // [N6.1] drop history, mesh cache and any open view
+        cordon_live::scene = {};
+    }
     if (r4Surface)
     {
         level_catalog::instance().clear();

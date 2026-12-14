@@ -486,6 +486,9 @@
     </ClCompile>
     <ClCompile Include="xrRender_R4.cpp" />
     <ClCompile Include="vk_ui.cpp" />
+    <ClInclude Include="cordon_rigid.h" />
+    <ClInclude Include="r4_rigid.h" />
+    <ClInclude Include="r4_rigid_issue.h" />
     <ClInclude Include="vk_loading_renderer.h" />
     <ClInclude Include="vk_loading_services.h" />
     <ClInclude Include="vk_ui.h" />

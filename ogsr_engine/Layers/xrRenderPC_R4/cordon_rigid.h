@@ -1,0 +1,425 @@
+#pragma once
+// N6.1 dynamic rigid producer adapter for -vk_rigid (CPU-only Vulkan route) and
+// -r4_rigid (R4 control). Engine-bound half of vk_rigid.h: owns the per-run
+// state, the per-level generation and history, the dynamic harvest hook, the
+// view commit with the LEVELRIGID rows, and the R4 issue comparison.
+//
+// What is a candidate. Both backends take the dynamic leaf the moment
+// R_dsgraph_structure::r_dsgraph_insert_dynamic accepts it (immediate context,
+// normal phase, not HUD, not invisible, above the SSA discard threshold, first
+// insertion per marker), BEFORE any shader is selected. The CPU-only Vulkan
+// route has no shader, so a "priority 0, pass 0" test would be unanswerable
+// there; using one rule on both sides keeps total / selected / multi / other
+// comparable. Consequence: the R4 diagnostic also draws rigid parts that stock
+// R4 renders in a later pass (translucent or sorted ones), and the R4 issue
+// observer reports only what R4 really issued in priority 0, pass 0. Particle
+// visuals (types 8 and 9) are not candidates at all: their update timing
+// differs between the routes and they are not rigid meshes.
+//
+// Classification (never by name): MT_SKELETON_GEOMDEF_PM / _ST = skeleton part;
+// RM_SINGLE parts are selected (the part moves with one bone), other skeleton
+// parts are counted as multi, everything else as other. A selected part uses
+// CPU replicas only: the whole local-space single-bone vertex block, the whole
+// index replica, the chosen slide window for calcLOD(ssa) (or the full ST
+// range), and the world matrix CSkeletonX::_Render itself composes,
+// mul_43(item.Matrix, LL_GetTransform_R(bone)). Object identity is the net id
+// plus the per-registration lifetime of xr_object_list.cpp, so two objects that
+// share a mesh, or a replacement that reuses an id or an address, never share
+// history. Anything that does not fit the frozen stream contract fails the run
+// closed with one LEVELIVE error line; nothing is skipped silently.
+//
+// Threads. In R4 the harvest runs inside main_pass_dynamic on a pool thread
+// while CRender::End (main thread) commits after r_main.sync(); the join is the
+// ordering. The thread_local `collecting` flag keeps shadow and secondary
+// contexts out. In the Vulkan route everything runs on the render thread.
+//
+// Ported and adapted from the DX12 N6 M1 producer (level_rigid_bridge.h and
+// r__dsgraph_render.cpp at 06b78850d; DeepSeek V4.1 Flash, Muse Spark 1.3,
+// MiMo V2.6 Pro). Author of this adaptation: Claude Sonnet 5.5 (Anthropic,
+// claude-sonnet-5-5), 14 December 2026.
+// AI-Model: Claude Sonnet 5.5 (claude-sonnet-5-5).
+
+#include "../../Include/level_object_lifetime.h"
+#include "../../Include/level_rigid.h"
+#include "../../Include/vk_rigid.h"
+#include "../../xr_3da/vk_startup.h"
+#include "../../xr_3da/fmesh.h"
+#include "../../xr_3da/xr_object.h"
+#include "../../xr_3da/irenderable.h"
+#include "../../xr_3da/bone.h" // vertBoned1W rows of the CPU replicas
+#include "../../xrGame/ImmersionReplay.h"
+#include "../xrRender/FBasicVisual.h"
+#include "../xrRender/FSkinned.h"
+#include "../xrRender/SkeletonCustom.h"
+#include "../xrRender/r__dsgraph_structure.h" // calcLOD
+#include "r4_rigid_issue.h"
+
+#include <cstring>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace cordon_rigid
+{
+struct Committed
+{
+    bool valid = false;
+    uint32_t dev = 0;
+    level_rigid::Stream stream;
+    vk_rigid::Counters counters{};
+    uint64_t digest = 0;
+};
+
+struct State
+{
+    bool failed = false;
+    uint32_t generation = 0;
+    vk_rigid::Collector collector;
+    level_rigid::History history;
+    vk_rigid::MeshCache cache;
+    bool frameOpen = false;
+    int framePlay = -1;
+    Committed committed;
+};
+
+inline State g;
+// Set only on the thread that is currently walking the immediate-context
+// dynamic list for the main view.
+inline thread_local bool collecting = false;
+
+inline bool armed() { return vk_startup::options.rigid; }
+// -r4_rigid: the R4 control (normal D3D11 render, diagnostic pass, observer).
+inline bool control() { return vk_startup::options.rigid && vk_startup::options.liveReference; }
+// -vk_rigid: the CPU-only Vulkan route.
+inline bool vulkan() { return vk_startup::options.rigid && vk_startup::options.world; }
+inline bool healthy() { return armed() && !g.failed; }
+
+inline int currentPlay() { return ImmersionReplay::Recording() ? ImmersionReplay::PlayFrameIndex() : -1; }
+
+// Sticks on the first failure. Fail closed: the Vulkan frame returns false
+// (the engine then stops the run), the R4 reference frame is refused.
+inline void fail(const char* token)
+{
+    if (g.failed)
+        return;
+    g.failed = true;
+    g.collector.cancel();
+    g.frameOpen = false;
+    g.committed = Committed{};
+    Msg("LEVELIVE error %s", token ? token : "unknown");
+}
+
+// Level replacement: one monotonic generation, no wrap, no continuity across it.
+inline void onLevelLoad()
+{
+    if (!armed())
+        return;
+    if (g.frameOpen)
+    {
+        fail("rigid_view_not_closed");
+        return;
+    }
+    if (g.generation == UINT32_MAX)
+    {
+        fail("rigid_generation_exhausted");
+        return;
+    }
+    ++g.generation;
+    g.history.clear();
+    g.cache.clear();
+    g.committed = Committed{};
+}
+
+inline void onLevelUnload()
+{
+    if (!armed())
+        return;
+    g.collector.cancel();
+    g.frameOpen = false;
+    g.history.clear();
+    g.cache.clear();
+    g.committed = Committed{};
+}
+
+inline bool beginFrame(uint32_t dev, int play)
+{
+    if (!healthy())
+        return false;
+    if (g.frameOpen)
+    {
+        fail("duplicate_rigid_view");
+        return false;
+    }
+    if (g.generation == 0)
+    {
+        fail("invalid_generation");
+        return false;
+    }
+    g.cache.trim();
+    if (!g.collector.begin(g.generation, dev))
+    {
+        fail("duplicate_rigid_view");
+        return false;
+    }
+    g.frameOpen = true;
+    g.framePlay = play;
+    g.committed.valid = false;
+    return true;
+}
+
+// RAII scope of one main-view dynamic harvest. `enable` is false for shadow
+// contexts, PiP and every non-main walk, which then cost nothing.
+class DynamicScope
+{
+public:
+    explicit DynamicScope(bool enable)
+    {
+        if (enable && beginFrame(Device.dwFrame, currentPlay()))
+        {
+            collecting = true;
+            on_ = true;
+        }
+    }
+    ~DynamicScope() { end(); }
+    DynamicScope(const DynamicScope&) = delete;
+    DynamicScope& operator=(const DynamicScope&) = delete;
+    bool on() const { return on_; }
+    void end()
+    {
+        if (on_)
+            collecting = false;
+        on_ = false;
+    }
+
+private:
+    bool on_ = false;
+};
+
+inline bool skipVisualType(u32 type) { return type == MT_PARTICLE_EFFECT || type == MT_PARTICLE_GROUP; }
+
+// One immediate-context dynamic leaf, classified by the actual visual type and
+// render mode. Reads CPU replicas only.
+inline void observe(IRenderable* root, dxRender_Visual* visual, const Fmatrix& xform, float ssa)
+{
+    if (!collecting || !visual || g.failed || !g.collector.open())
+        return;
+    if (root && (root->renderable_HUD() || root->renderable_Invisible()))
+        return;
+    const u32 type = visual->Type;
+    if (skipVisualType(type))
+        return;
+
+    vk_rigid::Candidate candidate;
+    const bool skeletonType = type == MT_SKELETON_GEOMDEF_PM || type == MT_SKELETON_GEOMDEF_ST;
+    CSkeletonX* skeleton = skeletonType ? dynamic_cast<CSkeletonX*>(visual) : nullptr;
+    if (skeletonType && !skeleton)
+    {
+        fail("rigid_skeleton_cast_failed");
+        return;
+    }
+    if (!skeleton)
+    {
+        candidate.kind = vk_rigid::Kind::Other;
+        g.collector.consider(candidate);
+        return;
+    }
+    if (!skeleton->rigidSingle())
+    {
+        candidate.kind = vk_rigid::Kind::Multi;
+        g.collector.consider(candidate);
+        return;
+    }
+
+    candidate.kind = vk_rigid::Kind::Single;
+    CKinematics* parent = skeleton->rigidParent();
+    if (!parent)
+    {
+        fail("rigid_parent_missing");
+        return;
+    }
+    const u32 bone = skeleton->rigidBone();
+    if (bone >= parent->LL_BoneCount())
+    {
+        fail("rigid_bone_out_of_range");
+        return;
+    }
+    Fmatrix world;
+    world.mul_43(xform, parent->LL_GetTransform_R(u16(bone)));
+    std::memcpy(candidate.world, &world, sizeof(candidate.world));
+
+    Fvisual* mesh = smart_cast<Fvisual*>(visual);
+    if (!mesh)
+    {
+        fail("rigid_mesh_missing");
+        return;
+    }
+    // Skeleton parts are never placed in a shared index buffer: the actual call
+    // starts at index 0 (ST) or at the PM window offset.
+    if (mesh->iBase != 0)
+    {
+        fail("rigid_index_base");
+        return;
+    }
+    u32 rows = 0;
+    const vertBoned1W* vertices = skeleton->rigidVertices1W(rows);
+    if (!vertices || rows == 0 || rows != mesh->vCount)
+    {
+        fail("rigid_vertex_replica_mismatch");
+        return;
+    }
+    u32 indices = 0;
+    const u16* index = skeleton->rigidIndices(indices);
+    if (!index || indices != mesh->iCount || indices < 3)
+    {
+        fail("rigid_index_replica_mismatch");
+        return;
+    }
+
+    if (type == MT_SKELETON_GEOMDEF_PM)
+    {
+        CSkeletonX_PM* pm = dynamic_cast<CSkeletonX_PM*>(visual);
+        if (!pm)
+        {
+            fail("rigid_pm_cast_failed");
+            return;
+        }
+        u32 numVerts = 0, offset = 0, numTris = 0;
+        if (!pm->rigidWindow(calcLOD(ssa), numVerts, offset, numTris))
+        {
+            fail("rigid_window_missing");
+            return;
+        }
+        candidate.vertices = numVerts;
+        candidate.first = offset; // absolute: iBase is proven 0 above
+        candidate.count = numTris * 3u;
+    }
+    else
+    {
+        // CSkeletonX_ST::Render passes offset 0 and the part's full range.
+        candidate.vertices = mesh->vCount;
+        candidate.first = 0;
+        candidate.count = mesh->dwPrimitives * 3u;
+    }
+
+    const CObject* object = root ? smart_cast<CObject*>(root) : nullptr;
+    if (!object)
+    {
+        fail("rigid_object_missing");
+        return;
+    }
+    candidate.object = object->ID();
+    candidate.lifetime = levelObjectLifetime(object);
+    if (candidate.lifetime == 0)
+    {
+        fail("rigid_object_unregistered");
+        return;
+    }
+
+    // Local mesh: typed position and normal members, never raw float casts.
+    std::vector<level_rigid::Vertex> local(rows);
+    for (u32 row = 0; row < rows; ++row)
+    {
+        const vertBoned1W& src = vertices[row];
+        local[row].position[0] = src.P.x;
+        local[row].position[1] = src.P.y;
+        local[row].position[2] = src.P.z;
+        local[row].normal[0] = src.N.x;
+        local[row].normal[1] = src.N.y;
+        local[row].normal[2] = src.N.z;
+    }
+    // The index buffer replica identifies the part; the cache still compares the
+    // content, so a recycled address cannot alias another mesh.
+    const auto& cached = g.cache.acquire(index, std::move(local), index, indices);
+    candidate.vb = cached.vb.data();
+    candidate.vbRows = static_cast<uint32_t>(cached.vb.size());
+    candidate.ib = cached.ib.data();
+    candidate.ibCount = static_cast<uint32_t>(cached.ib.size());
+    candidate.hasMeshHash = true;
+    candidate.meshHash = cached.hash;
+
+    const shared_str modelName = visual->getDebugName();
+    candidate.model = modelName.c_str();
+    candidate.child = skeleton->rigidChild();
+    candidate.bone = bone;
+    g.collector.consider(candidate); // copies everything it keeps
+}
+
+enum class Commit { None, Ok, Failed };
+
+// Closes the view after the dynamic job has joined: canonical order, validation,
+// history, accounting; then one LEVELRIGID row and one LEVELRIGIDKEY row when
+// the view is a CORDONLIVE sample (play >= 0). Main thread.
+inline Commit commit()
+{
+    if (!g.frameOpen)
+        return Commit::None;
+    g.frameOpen = false;
+    level_rigid::Stream stream;
+    vk_rigid::Counters counters{};
+    const uint32_t dev = g.collector.dev();
+    const char* error = g.collector.finish(g.history, false, stream, counters);
+    if (error)
+    {
+        fail(error);
+        return Commit::Failed;
+    }
+    g.committed.valid = true;
+    g.committed.dev = dev;
+    g.committed.counters = counters;
+    g.committed.digest = level_rigid::digest(stream);
+    g.committed.stream = std::move(stream);
+    if (g.framePlay >= 0)
+    {
+        const Committed& c = g.committed;
+        Msg("%s", vk_rigid::rigidLine(dev, c.counters, vk_rigid::historyCount(c.stream), c.digest).c_str());
+        Msg("%s", vk_rigid::keyLine(dev, c.counters.selected, vk_rigid::keyHash(c.stream)).c_str());
+    }
+    return Commit::Ok;
+}
+
+// R4 control: commit, then compare what R4 really issued with the selected
+// stream. The LEVELRIGIDISSUE digest follows the actual issue order, which can
+// differ from the canonical diagnostic order and between launches. Called from
+// CRender::End after r_main.sync().
+inline Commit commitControl()
+{
+    const Commit result = commit();
+    if (result != Commit::Ok)
+        return result;
+    const uint32_t dev = g.committed.dev;
+    r4rigid::Observation observation;
+    const char* token = nullptr;
+    if (!r4rigid::take(dev, observation))
+        token = "observer_missing";
+    else if (observation.failed)
+        token = observation.why ? observation.why : "observer_failed";
+    uint64_t hash = 0;
+    if (!token)
+    {
+        // Rows keep the observer's original issue ordinals and the actual R4
+        // issue order. matchIssued checks the dense ordinals, one-to-one
+        // membership in the structural selection (no draw twice, no unknown
+        // call) and hashes the rows as issued; nothing is sorted or renumbered.
+        const std::vector<vk_rigid::KeyRow> rows(observation.rows.begin(), observation.rows.end());
+        token = vk_rigid::matchIssued(g.committed.stream, rows, hash);
+        if (!token && g.framePlay >= 0)
+            Msg("%s", vk_rigid::issueLine(dev, static_cast<uint32_t>(rows.size()), hash).c_str());
+    }
+    if (token)
+    {
+        Msg("%s", vk_rigid::issueErrorLine(dev, token).c_str());
+        fail(token);
+        return Commit::Failed;
+    }
+    return Commit::Ok;
+}
+
+// The committed stream for this device frame, for the R4 diagnostic view.
+inline bool attach(level_rigid::Stream& out, uint32_t dev)
+{
+    if (!g.committed.valid || g.committed.dev != dev || g.failed)
+        return false;
+    out = g.committed.stream;
+    return true;
+}
+} // namespace cordon_rigid

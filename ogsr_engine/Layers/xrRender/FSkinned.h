@@ -2,6 +2,7 @@
 //
 //////////////////////////////////////////////////////////////////////
 
+// N6.1 accessors/hooks by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026, ported from DX12 N6 M1 06b78850d.
 #pragma once
 
 #include "FVisual.h"
@@ -70,6 +71,25 @@ public:
     virtual void EnumBoneVertices(SEnumVerticesCallback& C, u16 bone_id);
     virtual BOOL PickBone(IKinematics::pick_result& r, float dist, const Fvector& start, const Fvector& dir, u16 bone_id);
     virtual void FillVertices(const Fmatrix& view, CSkeletonWallmark& wm, const Fvector& normal, float size, u16 bone_id);
+
+    // [N6.1] -vk_rigid / -r4_rigid producer (ported from DX12 N6 M1 06b78850d):
+    // the exact slide window Render below selects for this LOD, computed with
+    // the same arithmetic (absolute num_verts bound, offset into the part index
+    // replica, triangle count). False when the window table is absent or the
+    // index would be out of range, so the producer fails closed instead of
+    // guessing a window.
+    bool rigidWindow(float lod, u32& numVerts, u32& offset, u32& numTris) const
+    {
+        if (!nSWI.sw || nSWI.count == 0)
+            return false;
+        const int lod_id = iFloor((1.f - clampr(lod, 0.f, 1.f)) * static_cast<float>(nSWI.count - 1) + 0.5f);
+        if (lod_id < 0 || lod_id >= int(nSWI.count))
+            return false;
+        numVerts = nSWI.sw[lod_id].num_verts;
+        offset = nSWI.sw[lod_id].offset;
+        numTris = nSWI.sw[lod_id].num_tris;
+        return true;
+    }
 
 private:
     CSkeletonX_PM(const CSkeletonX_PM& other) = delete;

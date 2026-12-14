@@ -5,6 +5,7 @@
 #include "../xrRenderPC_R4/r4_casters.h"
 #include "../../xr_3da/xr_object.h" // CObject::ID for DYNINV, same as LightTrack
 #include "../xrRenderPC_R4/r4_pass_inventory.h" // R4SORTINV view + draw totals
+#include "../xrRenderPC_R4/cordon_rigid.h" // N6.1 independent rigid issue observer (Claude Sonnet 5.5)
 #include <cstdio>
 #include <cstring>
 #endif
@@ -196,6 +197,20 @@ unsigned gameplayObjectId(IRenderable* p) {
 
 void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
 {
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+    // [N6.1] -r4_rigid independent observer: bracket the real pass-0 leaves of
+    // the main view's immediate priority-0 graph, only on a frame whose dynamic
+    // harvest is open. The closed observation is compared with the selected
+    // stream by cordon_rigid::commitControl. Every other mode takes no branch.
+    const bool rigidObserve = _priority == 0 && context_id == CHW::IMM_CTX_ID && phase == CRender::PHASE_NORMAL &&
+                              !RImplementation.m_bRenderingPipScope && cordon_rigid::control() && cordon_rigid::healthy() &&
+                              cordon_rigid::g.frameOpen;
+    if (rigidObserve)
+        r4rigid::begin(Device.dwFrame, false);
+#else
+    constexpr bool rigidObserve = false;
+#endif
+
     // **************************************************** MATRIX
     // Perform sorting based on ScreenSpaceArea
     // Sorting by SSA and changes minimizations
@@ -270,8 +285,16 @@ void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
                             r4casters::dynamicLeaf(context_id, dynBegin);
                     }
 #endif
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+                    // [N6.1] pass 0 only, like the harvest.
+                    const bool rigidLeaf = rigidObserve && iPass == 0;
+                    if (rigidLeaf)
+                        r4rigid::leaf(item.pObject, item.pVisual);
+#endif
                     item.pVisual->Render(cmd_list, lod, phase != CRender::PHASE_NORMAL);
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+                    if (rigidLeaf)
+                        r4rigid::endLeaf();
                     if (dynInv) {
                         if (context_id == CHW::IMM_CTX_ID)
                             r4draw::endDynamicLeaf();
@@ -285,6 +308,11 @@ void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
             map.clear();
         }
     }
+
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+    if (rigidObserve)
+        r4rigid::end();
+#endif
 
     Device.Statistic->RenderDUMP.End();
 }

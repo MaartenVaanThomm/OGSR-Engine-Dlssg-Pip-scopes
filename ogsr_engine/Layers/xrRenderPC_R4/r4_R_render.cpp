@@ -3,6 +3,7 @@
 #include "r4_attachment.h"
 #include "r4_twin.h"
 #include "cordon_live.h"
+#include "cordon_rigid.h" // N6.1 dynamic rigid harvest (Claude Sonnet 5.5)
 #include "r4_pass_inventory_frame.h"
 #include "../../xr_3da/igame_persistent.h"
 #include "../xrRender/FBasicVisual.h"
@@ -170,6 +171,11 @@ void CRender::main_pass_dynamic(R_dsgraph_structure& dsgraph, bool fill_lights)
 {
     ZoneScoped;
 
+    // [N6.1] -r4_rigid: harvest the main view's immediate normal-phase dynamic
+    // leaves. Shadow, light and PiP walks of the same function cost nothing.
+    const cordon_rigid::DynamicScope rigidScope(cordon_rigid::control() && !m_bRenderingPipScope &&
+                                                dsgraph.context_id == CHW::IMM_CTX_ID && dsgraph.phase == PHASE_NORMAL);
+
     // Calculate sector(s) and their objects
 
     // Traverse object database
@@ -272,6 +278,72 @@ void CRender::main_pass_dynamic(R_dsgraph_structure& dsgraph, bool fill_lights)
             g_hud->Render_MAIN(dsgraph.context_id);
         }
     }
+}
+
+// [N6.1] CPU-only dynamic walk for -vk_rigid. Mirrors the candidate filters of
+// main_pass_dynamic (sector association, DISABLE_DYNAMIC, HOM, optimisation
+// distance and field-of-view rules, front-to-back order) and renders through
+// the object's own renderable_Render, which reaches the same add_Visual ->
+// add_leafs_dynamic -> r_dsgraph_insert_dynamic path as R4. It omits only what
+// the Vulkan route has no use for: the ROS and light tracking updates, the
+// asynchronous particle and bone workers (add_leafs_dynamic computes the bones
+// itself) and the HUD walk. Sectors are updated synchronously first, since the
+// R4 sector job is not scheduled on this route. Returns false and fails the
+// producer when the walk could not run; the caller has opened a DynamicScope.
+bool CRender::main_pass_dynamic_cpu(R_dsgraph_structure& dsgraph)
+{
+    if (!cordon_rigid::collecting || dsgraph.context_id != CHW::IMM_CTX_ID || dsgraph.phase != PHASE_NORMAL)
+        return false;
+
+    UpdateSectors();
+
+    g_SpatialSpace->q_frustum(lstRenderables, 0, STYPE_RENDERABLE, ViewBase);
+    std::sort(lstRenderables.begin(), lstRenderables.end(), pred_sp_sort);
+
+    for (auto spatial : lstRenderables)
+    {
+        const auto& sector_id = spatial->spatial.sector_id;
+        if (sector_id == IRender_Sector::INVALID_SECTOR_ID)
+            continue; // disassociated from S/P structure
+
+        if (!(spatial->spatial.type & STYPE_RENDERABLE) || ps_r2_ls_flags_ext.test(R2FLAGEXT_DISABLE_DYNAMIC))
+            continue;
+
+        IRenderable* renderable = spatial->dcast_Renderable();
+        R_ASSERT(renderable);
+        if (!renderable->renderable.visual)
+            continue;
+
+        // Occlusion
+        vis_data& v_orig = renderable->renderable.visual->getVisData();
+        vis_data v_copy = v_orig;
+        v_copy.box.xform(renderable->renderable.xform);
+        const BOOL bVisible = HOM.visible(v_copy);
+        v_orig.hom_frame = v_copy.hom_frame;
+        v_orig.hom_tested = v_copy.hom_tested;
+        if (!bVisible)
+            continue;
+
+        if (!renderable->renderable.visual->ignore_optimization)
+        {
+            Fvector pos;
+            renderable->renderable.xform.transform_tiny(pos, v_orig.sphere.P);
+            const float distance = Device.vCameraPosition.distance_to(pos);
+
+            if (dsgraph.PortalTraverser.frame() == Device.dwFrame && distance > 15.f)
+            {
+                auto* sector = dsgraph.sector_portals_structure.Sectors[sector_id];
+                if (dsgraph.PortalTraverser.marker() != sector->r_marker)
+                    continue; // inactive (untouched) sector
+            }
+
+            if (!InFieldOfViewR(pos, ps_r__opt_dist, true))
+                continue;
+        }
+
+        renderable->renderable_Render(dsgraph.context_id, renderable);
+    }
+    return !cordon_rigid::g.failed;
 }
 
 void CRender::Render()

@@ -7,6 +7,7 @@
 // us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
 // AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0; amazon-bedrock).
 // N5.2 in-process save reload lifecycle by Gemini 4 Hydrogen (Medium) (Antigravity), 14 December 2026.
+// N6.1 -vk_rigid dynamic rigid submission by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 #pragma once
 #include <limits>
 #include <vector>
@@ -28,6 +29,7 @@
 #include "../../Include/cordon_camera.h"
 #include "../xrRender/FLOD.h"
 #include "cordon_live.h"
+#include "cordon_rigid.h"
 #include "../../xr_3da/x_ray.h"
 #include "../../xr_3da/IGame_Persistent.h"
 
@@ -216,12 +218,14 @@ class VkLevelWorld
         progress();
         renderer.HOM.Load();
         visibilityLoaded = true;
+        cordon_rigid::onLevelLoad(); // [N6.1] new generation, no continuity across levels
         return true;
     }
 
     void unloadVisibility()
     {
         auto& renderer = RImplementation;
+        cordon_rigid::onLevelUnload(); // [N6.1] drop history, mesh cache and any open view
         renderer.HOM.Unload();
         xr_delete(renderer.rmPortals);
         renderer.last_sector_id = renderer.largest_sector_id = IRender_Sector::INVALID_SECTOR_ID;
@@ -526,6 +530,31 @@ public:
         const auto& s = cordon_live::scene.sample;
         if (s.invalid) return false;
         const bool lit = vk_startup::options.atmosphere;
+        // [N6.1] -vk_rigid: the CPU-only dynamic walk of the same device frame.
+        // The harvest sits between the static pass (CORDONLIVE) and submission,
+        // fails the frame closed on any producer error, and hands the committed
+        // canonical stream to rigidFrame as borrowed ABI 8 rows.
+        std::vector<vk_game::RigidDraw> rigidDraws;
+        const bool rigid = vk_startup::options.rigid;
+        if (rigid)
+        {
+            if (!lit || !vk_game::api->rigidFrame || !cordon_rigid::vulkan()) return false;
+            cordon_rigid::DynamicScope scope(true);
+            if (!scope.on()) return false;
+            const bool walked = renderer.main_pass_dynamic_cpu(graph);
+            scope.end();
+            if (!walked)
+            {
+                cordon_rigid::fail("rigid_dynamic_walk_failed");
+                return false;
+            }
+            if (cordon_rigid::commit() != cordon_rigid::Commit::Ok) return false;
+            if (!vk_rigid::marshal(cordon_rigid::g.committed.stream, rigidDraws))
+            {
+                cordon_rigid::fail("rigid_marshal_failed");
+                return false;
+            }
+        }
         if (lit || vk_startup::options.foliage)
         {
             if (lit && (!vk_startup::options.foliage || !cordon_live::scene.atmosphere || !s.atmosphereValid))
@@ -586,6 +615,15 @@ public:
                     return false;
                 batches.push_back({tree.ordinal, tree.lod, tree.instances.data(),
                     static_cast<uint32_t>(tree.instances.size())});
+            }
+            if (lit && rigid)
+            {
+                // ABI 8: an active view with zero draws needs a non-null pointer
+                // and count 0 (null means inactive), see vk_rigid::rigidPointer.
+                return vk_game::api->rigidFrame(resident, &s.vp._11, s.draws.data(),
+                    static_cast<uint32_t>(s.draws.size()), cordon_live::capturePlay(s.play),
+                    batches.data(), static_cast<uint32_t>(batches.size()), &s.atmosphere,
+                    vk_rigid::rigidPointer(rigidDraws), static_cast<uint32_t>(rigidDraws.size()));
             }
             if (lit)
             {

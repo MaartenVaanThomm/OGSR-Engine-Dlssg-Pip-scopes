@@ -5,6 +5,7 @@
 #include <initializer_list>
 #include <limits>
 #include <string>
+#include <vector>
 
 // N4.1 -vk_textures selection tests by Amazon Ergo 1.0 (Bedrock US), December 2026.
 // N4.2 paired reduced surface selection tests by Amazon Ergo 1.0 (Bedrock US),
@@ -14,7 +15,8 @@
 // N4.4 atmosphere pairing tests by Amazon Ergo 1.0 (model ID:
 // us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
 // N5.1 walk telemetry option tests by Gemini 4 Hydrogen (Medium), December 2026.
-// AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock); Gemini 4 Hydrogen (Medium).
+// N6.1 rigid option tests by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock); Gemini 4 Hydrogen (Medium); Claude Sonnet 5.5 (claude-sonnet-5-5).
 
 namespace
 {
@@ -257,6 +259,71 @@ TEST(VkStartup, AtmosphereRejectsDuplicatesAndMixedBackends)
         L"-load", L"save"}).mode == Mode::invalid);
     CHECK(Select({L"-r4_atmosphere", L"-vk_atmosphere", L"-r4_foliage", L"-r4_surface",
         L"-r4_live_world", L"-start", L"server(escape)"}).mode == Mode::invalid);
+}
+
+TEST(VkStartup, RigidRequiresItsOwnAtmospherePairAndStaysOptIn)
+{
+    CHECK(!Select({}).rigid);
+    CHECK(!Select({L"-renderer_r5_vk", L"-vk_controls", L"-vk_world", L"-vk_live", L"-vk_textures", L"-vk_surface",
+        L"-vk_foliage", L"-vk_atmosphere", L"-load", L"save"}).rigid);
+    CHECK(!Select({L"-r4_atmosphere", L"-r4_foliage", L"-r4_surface", L"-r4_live_world", L"-start", L"server(escape)"}).rigid);
+
+    // -vk_rigid / -r4_rigid alone, or on a narrower mode, never fall back.
+    CHECK(Select({L"-vk_rigid"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_rigid"}).mode == Mode::invalid);
+    CHECK(!Select({L"-vk_rigid"}).rigid);
+    CHECK(Select({L"-vk_rigid", L"-vk_foliage", L"-vk_surface", L"-vk_world", L"-vk_live", L"-vk_textures",
+        L"-renderer_r5_vk", L"-load", L"save"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_rigid", L"-r4_foliage", L"-r4_surface", L"-r4_live_world", L"-start", L"server(escape)"}).mode == Mode::invalid);
+
+    const auto vk = Select({L"-renderer_r5_vk", L"-vk_controls", L"-vk_world", L"-vk_live", L"-vk_textures",
+        L"-vk_surface", L"-vk_foliage", L"-vk_atmosphere", L"-vk_rigid", L"-load", L"save"});
+    CHECK(vk.mode == Mode::game);
+    CHECK(vk.error == nullptr);
+    CHECK(vk.rigid && vk.atmosphere && vk.foliage && vk.surface && vk.live && vk.world && vk.textures);
+
+    const auto r4 = Select({L"-r4_rigid", L"-r4_atmosphere", L"-r4_foliage", L"-r4_surface", L"-r4_live_world",
+        L"-start", L"server(escape)"});
+    CHECK(r4.mode == Mode::r4);
+    CHECK(r4.error == nullptr);
+    CHECK(r4.rigid && r4.atmosphere && r4.liveReference);
+    CHECK(!r4.world && !r4.textures && !r4.live);
+
+    // Switch order does not matter, including the rigid switch first.
+    CHECK(Select({L"-start", L"server(escape)", L"-r4_live_world", L"-r4_surface", L"-r4_foliage", L"-r4_atmosphere",
+        L"-r4_rigid"}).rigid);
+}
+
+TEST(VkStartup, RigidRejectsMixedBackendsDuplicatesAndLookalikes)
+{
+    const std::initializer_list<const wchar_t*> vkBase = {L"-renderer_r5_vk", L"-vk_controls", L"-vk_world", L"-vk_live",
+        L"-vk_textures", L"-vk_surface", L"-vk_foliage", L"-vk_atmosphere", L"-load", L"save"};
+    auto with = [&](std::initializer_list<const wchar_t*> extra) {
+        std::vector<const wchar_t*> args(vkBase.begin(), vkBase.end());
+        args.insert(args.end(), extra.begin(), extra.end());
+        return vk_startup::Select(args.data(), static_cast<int>(args.size()));
+    };
+    CHECK(with({L"-vk_rigid"}).mode == Mode::game);
+    CHECK(with({L"-vk_rigid", L"-vk_rigid"}).mode == Mode::invalid);
+    CHECK(with({L"-vk_rigid", L"-r4_rigid"}).mode == Mode::invalid);
+    CHECK(with({L"-r4_rigid"}).mode == Mode::invalid);           // R4 rigid needs the R4 atmosphere pair
+    CHECK(with({L"-level_rigid"}).mode == Mode::game);            // the DX12 switch is not ours
+    CHECK(!with({L"-level_rigid"}).rigid);
+    CHECK(!with({L"-vk_rigid_extra"}).rigid);
+    CHECK(!with({L"-VK_RIGID"}).rigid);                           // exact, case-sensitive
+
+    CHECK(Select({L"-r4_rigid", L"-r4_rigid", L"-r4_atmosphere", L"-r4_foliage", L"-r4_surface", L"-r4_live_world",
+        L"-start", L"server(escape)"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_rigid", L"-vk_rigid", L"-r4_atmosphere", L"-r4_foliage", L"-r4_surface", L"-r4_live_world",
+        L"-start", L"server(escape)"}).mode == Mode::invalid);
+    CHECK(Select({L"-vk_rigid", L"-r4_atmosphere", L"-r4_foliage", L"-r4_surface", L"-r4_live_world",
+        L"-start", L"server(escape)"}).mode == Mode::invalid);
+    // A rejected request clears every derived flag.
+    const auto bad = Select({L"-vk_rigid", L"-r4_rigid"});
+    CHECK(bad.mode == Mode::invalid && !bad.rigid && !bad.atmosphere && bad.error != nullptr);
+    // Other renderer selections still conflict with the R4 control.
+    CHECK(Select({L"-r4_rigid", L"-r4_atmosphere", L"-r4_foliage", L"-r4_surface", L"-r4_live_world", L"-start",
+        L"server(escape)", L"-r3"}).mode == Mode::invalid);
 }
 
 TEST(VkAtmosphere, SkyAndVpRowsUseCanonicalBitsAndOrder)

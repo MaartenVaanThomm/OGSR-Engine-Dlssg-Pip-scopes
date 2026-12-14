@@ -9,6 +9,7 @@
 // N4.4 atmosphere opt-ins by Amazon Ergo 1.0 (model ID:
 // us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
 // N5.1 -vk_walk opt-in by Gemini 4 Hydrogen (Medium), December 2026.
+// N6.1 -vk_rigid / -r4_rigid opt-ins by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock); Gemini 4 Hydrogen (Medium).
 #include <string_view>
 
@@ -31,6 +32,7 @@ struct Options
     bool surface = false; // -vk_surface (Vulkan DLL) or -r4_surface (R4 control, no DLL)
     bool foliage = false; // -vk_foliage or -r4_foliage; always paired with its backend's surface
     bool atmosphere = false; // -vk_atmosphere or -r4_atmosphere; always paired with its backend's foliage
+    bool rigid = false; // -vk_rigid or -r4_rigid; always paired with its backend's atmosphere
     bool omitDraw = false;
     bool shiftTransform = false;
     unsigned pose = 0;
@@ -56,6 +58,9 @@ inline Options Select(const wchar_t* const* args, int count)
     bool r4Atmosphere = false;
     bool duplicateFoliage = false;
     bool duplicateAtmosphere = false;
+    bool vkRigid = false;
+    bool r4Rigid = false;
+    bool duplicateRigid = false;
     bool nonR4Renderer = false;
     bool hasImmersion = false;
 
@@ -121,6 +126,18 @@ inline Options Select(const wchar_t* const* args, int count)
                 duplicateAtmosphere = true;
             r4Atmosphere = true;
         }
+        else if (arg == L"-vk_rigid")
+        {
+            if (vkRigid)
+                duplicateRigid = true;
+            vkRigid = true;
+        }
+        else if (arg == L"-r4_rigid")
+        {
+            if (r4Rigid)
+                duplicateRigid = true;
+            r4Rigid = true;
+        }
         else if (arg == L"-vk_controls")
             result.controls = true;
         else if (arg == L"-vk_startup_only")
@@ -162,8 +179,17 @@ inline Options Select(const wchar_t* const* args, int count)
     result.surface = vkSurface || r4Surface;
     result.foliage = vkFoliage || r4Foliage;
     result.atmosphere = vkAtmosphere || r4Atmosphere;
+    result.rigid = vkRigid || r4Rigid;
 
-    if (vkAtmosphere && r4Atmosphere)
+    if (vkRigid && r4Rigid)
+        result.error = "choose one rigid diagnostic backend";
+    else if (duplicateRigid)
+        result.error = "duplicate rigid diagnostic request";
+    else if (vkRigid && !vkAtmosphere)
+        result.error = "Vulkan rigid diagnostics require -vk_atmosphere";
+    else if (r4Rigid && !r4Atmosphere)
+        result.error = "R4 rigid diagnostics require -r4_atmosphere";
+    else if (vkAtmosphere && r4Atmosphere)
         result.error = "choose one atmosphere diagnostic backend";
     else if (vkFoliage && r4Foliage)
         result.error = "choose one foliage diagnostic backend";
@@ -221,6 +247,7 @@ inline Options Select(const wchar_t* const* args, int count)
         result.surface = false;
         result.foliage = false;
         result.atmosphere = false;
+        result.rigid = false;
         result.walk = false;
     }
     else if (probe || probeDump)

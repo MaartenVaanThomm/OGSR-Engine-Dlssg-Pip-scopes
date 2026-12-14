@@ -9,6 +9,7 @@
 #include "r4_pass_inventory_frame.h"
 #include "r4_twin.h"
 #include "cordon_live.h"
+#include "cordon_rigid.h" // N6.1 (Claude Sonnet 5.5)
 #include "r4_casters.h"
 #include "../xrRender/fbasicvisual.h"
 #include "../../xr_3da/CustomHUD.h"
@@ -1076,7 +1077,15 @@ void CRender::Clear()
 void CRender::End()
 {
     r_main.sync();
-    if (!cordon_live::scene.meshes.empty()) cordon_live::referenceFrame();
+    if (!cordon_live::scene.meshes.empty())
+    {
+        // [N6.1] -r4_rigid: close the main view's dynamic harvest (both worker
+        // jobs have joined above), log LEVELRIGID / LEVELRIGIDKEY and compare the
+        // really issued rigid calls before the diagnostic frame uses the stream.
+        if (cordon_rigid::control())
+            cordon_rigid::commitControl();
+        cordon_live::referenceFrame();
+    }
 
     // DoAsyncScreenshot();
 

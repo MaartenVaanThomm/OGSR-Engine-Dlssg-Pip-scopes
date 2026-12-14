@@ -1,6 +1,7 @@
 // SkeletonX.h: interface for the CSkeletonX class.
 //
 //////////////////////////////////////////////////////////////////////
+// N6.1 accessors/hooks by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026, ported from DX12 N6 M1 06b78850d.
 #pragma once
 
 #include "SkeletonCustom.h"
@@ -90,6 +91,23 @@ public:
 
     // [PiP eyecup] odczyt kopii wierzcholkow trzymanych na CPU przez _Load_hw (bez zmian w buforach GPU)
     CKinematics* PipGetParent() const { return Parent; }
+
+    // [N6.1] -vk_rigid / -r4_rigid identity (ported from DX12 N6 M1 06b78850d).
+    // Read-only, no side effects. rigidBone() is meaningful only for RM_SINGLE
+    // and returns 0 otherwise, so a caller can never read the overlapping
+    // skinning cache fields through it.
+    bool rigidSingle() const { return RenderMode == RM_SINGLE; }
+    u32 rigidChild() const { return ChildIDX; }
+    u32 rigidBone() const { return RenderMode == RM_SINGLE ? RMS_boneid : 0; }
+    // CPU replicas for the producer: the whole loaded local-space single-bone
+    // vertex block (position and normal live in the records) and the whole u16
+    // index replica built by _DuplicateIndices. The reported sizes are the
+    // replica sizes the producer must match against Fvisual::vCount / iCount
+    // before it reads a single element. Never a GPU read; null when the visual
+    // was not loaded in that mode.
+    const vertBoned1W* rigidVertices1W(u32& rows) { rows = Vertices1W.size(); return *Vertices1W; }
+    const u16* rigidIndices(u32& count) { count = m_Indices.size(); return *m_Indices; }
+    CKinematics* rigidParent() const { return Parent; }
     // Nazwa modelu do logu (CSkeletonX jest friend klasy CKinematics, getDebugName() jest tam protected)
     const char* PipModelName() const { return Parent ? Parent->dbg_name.c_str() : ""; }
     // Dopasowanie afiniczne UV -> pozycja (przestrzen bind) dla wierzcholkow soczewki (u <= 1.5).

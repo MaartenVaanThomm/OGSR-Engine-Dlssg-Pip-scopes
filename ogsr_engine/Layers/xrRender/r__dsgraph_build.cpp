@@ -12,6 +12,8 @@
 #include "FTreeVisual.h"
 #include "PipEyecup.h"
 #include "../xrRenderPC_R4/cordon_live.h"
+#include "../xrRenderPC_R4/cordon_rigid.h" // N6.1 dynamic rigid harvest (Claude Sonnet 5.5)
+#include "../../Include/vk_game_api.h"
 #include "../xr_3da/x_ray.h"
 
 using namespace R_dsgraph;
@@ -220,6 +222,19 @@ void R_dsgraph_structure::r_dsgraph_insert_dynamic(IRenderable* root, dxRender_V
 
     if (SSA <= r_ssaDISCARD)
         return;
+
+    // [N6.1] -vk_rigid / -r4_rigid: the candidate is taken here, before shader
+    // selection, by the same rule on both routes (see cordon_rigid.h). Only the
+    // immediate-context normal-phase walk of the main view sets `collecting`.
+    // The CPU-only Vulkan route has no shader to select, so it stops here; the
+    // R4 control carries on and renders exactly as before.
+    if (cordon_rigid::collecting)
+    {
+        if (context_id == CHW::IMM_CTX_ID && phase == CRender::PHASE_NORMAL)
+            cordon_rigid::observe(root, pVisual, xform, SSA);
+        if (vk_game::live)
+            return;
+    }
 
     // Distortive geometry should be marked and R2 special-cases it
     // a) Allow to optimize RT order

@@ -1,3 +1,4 @@
+// N6.1 main_pass_dynamic_cpu declaration by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 #pragma once
 
 #include "../xrRender/r__dsgraph_structure.h"
@@ -191,6 +192,9 @@ public:
 public:
     void main_pass_static(R_dsgraph_structure& dsgraph);
     void main_pass_dynamic(R_dsgraph_structure& dsgraph, bool fill_lights);
+    // [N6.1] CPU-only dynamic walk of the Vulkan route (-vk_rigid): the candidate
+    // rules of main_pass_dynamic without lights, ROS, HUD, workers or any D3D.
+    bool main_pass_dynamic_cpu(R_dsgraph_structure& dsgraph);
 
     void render_forward();
 

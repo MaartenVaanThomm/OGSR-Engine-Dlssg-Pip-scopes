@@ -7,6 +7,12 @@
 
 #include "xr_object.h"
 #include "NET_Server_Trash/net_utils.h"
+#include "../Include/level_object_lifetime.h"
+
+#include <cstring>
+#include <cwchar>
+#include <mutex>
+#include <shellapi.h>
 
 #include "CustomHUD.h"
 
@@ -245,17 +251,103 @@ void CObjectList::ProcessDestroyQueue()
     }
 }
 
+namespace {
+// N6.1: per-ID registration generation for exact -vk_rigid / -r4_rigid runs
+// (ported from DX12 N6 M1 06b78850d, with the later off-main-thread spawn fix:
+// delayed trader and monster spawns with children register on the seqParallel
+// worker, so every table access is guarded by a scoped mutex once the switch
+// parsed on). File-local state only: no header or CObject layout changes.
+// Generations are scoped to each level (cleared on Load), incremented once per
+// new live registration, revoked on unregister, and a counter exhaustion sticks
+// at 0. No logging and no engine calls happen while the lock is held, and the
+// gameplay registration itself (map_NETID) is untouched. Gate and port by
+// Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+std::once_flag rigidGateFlag;
+bool rigidGateOn = false;
+std::mutex lifetimeMutex;
+
+void rigidEnsureGate()
+{
+    std::call_once(rigidGateFlag, [] {
+        int argc = 0;
+        if (auto* argv = CommandLineToArgvW(GetCommandLineW(), &argc))
+        {
+            for (int i = 1; i < argc; ++i)
+                if (std::wcscmp(argv[i], L"-vk_rigid") == 0 || std::wcscmp(argv[i], L"-r4_rigid") == 0)
+                    rigidGateOn = true;
+            LocalFree(argv);
+        }
+    });
+}
+
+constexpr u16 rigidMaxID = 0xffff;
+u32 rigidGeneration[rigidMaxID]{};
+const CObject* rigidOwner[rigidMaxID]{};
+bool rigidExhausted[rigidMaxID]{};
+
+void rigidClear()
+{
+    std::memset(rigidGeneration, 0, sizeof(rigidGeneration));
+    std::memset(rigidOwner, 0, sizeof(rigidOwner));
+    std::memset(rigidExhausted, 0, sizeof(rigidExhausted));
+}
+} // namespace
+
+unsigned int levelObjectLifetime(const CObject* object)
+{
+    if (!object)
+        return 0;
+    rigidEnsureGate();
+    if (!rigidGateOn)
+        return 0;
+    const u16 id = object->ID();
+    if (id >= rigidMaxID)
+        return 0;
+    std::lock_guard<std::mutex> lock(lifetimeMutex);
+    if (rigidOwner[id] != object)
+        return 0;
+    return rigidGeneration[id];
+}
+
 void CObjectList::net_Register(CObject* O)
 {
     R_ASSERT(O && O->ID() < 0xffff);
 
-    map_NETID[O->ID()] = O;
+    rigidEnsureGate();
+    const u16 id = O->ID();
+    if (rigidGateOn)
+    {
+        std::lock_guard<std::mutex> lock(lifetimeMutex);
+        if (rigidOwner[id] != O && !rigidExhausted[id])
+        {
+            rigidOwner[id] = O;
+            const u32 next = rigidGeneration[id] + 1;
+            if (next == 0)
+            {
+                rigidExhausted[id] = true;
+                rigidGeneration[id] = 0;
+            }
+            else
+                rigidGeneration[id] = next;
+        }
+    }
+
+    map_NETID[id] = O;
 }
 
 void CObjectList::net_Unregister(CObject* O)
 {
     if (O->ID() < 0xffff) // demo_spectator can have 0xffff
+    {
+        rigidEnsureGate();
+        if (rigidGateOn)
+        {
+            std::lock_guard<std::mutex> lock(lifetimeMutex);
+            if (rigidOwner[O->ID()] == O)
+                rigidOwner[O->ID()] = nullptr;
+        }
         map_NETID[O->ID()] = nullptr;
+    }
 }
 
 constexpr bool g_Dump_Export_Obj{};
@@ -357,7 +449,16 @@ void CObjectList::o_crow(CObject* O)
     }
 }
 
-void CObjectList::Load() { R_ASSERT(objects_active.empty() && destroy_queue.empty() && objects_sleeping.empty()); }
+void CObjectList::Load()
+{
+    R_ASSERT(objects_active.empty() && destroy_queue.empty() && objects_sleeping.empty());
+    rigidEnsureGate();
+    if (rigidGateOn) // [N6.1] generations are scoped to each level
+    {
+        std::lock_guard<std::mutex> lock(lifetimeMutex);
+        rigidClear();
+    }
+}
 
 void CObjectList::Unload()
 {

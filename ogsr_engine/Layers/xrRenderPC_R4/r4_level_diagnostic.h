@@ -41,6 +41,16 @@
 // Author (N4 M2 surface mode): Qwen4 35B-A3B UD-Q6_K_XL (Modal, T3 Code)
 // Author (N4 M3 foliage mode): Qwen4 35B-A3B UD-Q6_K_XL (Modal, T3 Code)
 // Author (N4 M4 atmosphere mode): Mistral Large 4 (T3 Code)
+// N6.1 adds the rigid diagnostic pass on the surface path (r4_rigid.h, ported
+// unchanged from DX12 N6 M1 06b78850d): when the view carries an active
+// level_rigid::Stream, its draws render after all static geometry and before the
+// readbacks and output through the shared frozen rigid shader
+// (level_rigid_shader.h) on the same isolated deferred context, with own
+// immutable VB/IB per draw and a per-draw b0 (id = 0x80000000u|dense ordinal) in
+// the stream order, and the view writes <view>.rigid (raw LE 46-word receipt,
+// CREATE_NEW) only when active. An inactive stream costs zero GPU work; no other
+// mode changes. Author (N6 M1 rigid pass): Mistral Large 4 (T3 Code); Vulkan
+// native port by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5).
 
 #include <climits>
 #include <cstdint>
@@ -56,6 +66,7 @@
 #include "../../Include/level_view.h"
 #include "../xrRenderDX10/level_diagnostic_shader.h"
 #include "r4_surface_textures.h"
+#include "r4_rigid.h"
 
 namespace r4diag {
 
@@ -1374,6 +1385,32 @@ inline bool submitSurface(const level_view::View& view, CRender& renderer) {
         return false;
     }
 
+    // N6.1: rigid diagnostic pass, after all static geometry and before the
+    // command list finishes (readbacks and output follow the execute). Same
+    // isolated deferred context and MRT pair/viewport/scissor/state; own
+    // immutable VB/IB and per-draw b0 in the stream order. An inactive stream
+    // costs zero GPU work and writes no draws. The immutable buffers stay alive
+    // until the command list below has executed.
+    std::string rigidReceipt;
+    std::vector<detail::ComPtr<ID3D11Buffer>> rigidBuffers;
+    if (view.rigid.active) {
+        rigid::Pipeline rigidPipe;
+        if (!rigid::createPipeline(device, rigidPipe)) {
+            return false;
+        }
+        level_rigid::Stream issued;
+        if (!rigid::issue(
+                device, deferred.Get(), view.rigid, view.viewProjection, rigidPipe,
+                pipe.rasterizer.Get(), pipe.depthStencil.Get(), pipe.blend.Get(),
+                rigidBuffers, issued)) {
+            return false;
+        }
+        if (!rigid::receiptBytes(issued, rigidReceipt)) {
+            Msg("LEVELDRAW error r4rigid_receipt_limit");
+            return false;
+        }
+    }
+
     detail::ComPtr<ID3D11CommandList> cmdList;
     hr = deferred->FinishCommandList(FALSE, &cmdList);
     if (FAILED(hr) || !cmdList) {
@@ -1420,6 +1457,17 @@ inline bool submitSurface(const level_view::View& view, CRender& renderer) {
         const std::wstring treesPath =
             detail::joinPath(view.directory, (std::wstring(prefix) + L".trees").c_str());
         if (!detail::writeNewFile(treesPath, treeReceipt.data(), treeReceipt.size(), "trees")) {
+            return false;
+        }
+    }
+
+    // N6.1: the .rigid receipt exists only for sampled active views (zero bytes
+    // when no rigid draw issued) and carries exactly the issued 46-word LE
+    // records above, written CREATE_NEW like every other receipt file.
+    if (view.rigid.active) {
+        const std::wstring rigidPath =
+            detail::joinPath(view.directory, (std::wstring(prefix) + L".rigid").c_str());
+        if (!detail::writeNewFile(rigidPath, rigidReceipt.data(), rigidReceipt.size(), "rigid")) {
             return false;
         }
     }
