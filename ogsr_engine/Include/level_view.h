@@ -25,6 +25,14 @@
 // by level_lighting.h, so again every earlier mode keeps its exact previous
 // bytes. The original Atmosphere member stays exactly as it was.
 // Lighting stream by Qwen3.8-Max (OpenAI, T3 Code).
+// N7 M1 deferred arm: bool deferred=false appended at the very end of View
+// after lighting{}. The lighting producer sets it true exclusively on a real
+// validated lighting-enabled native view when the exact -level_deferred
+// switch is armed (on top of -level_light_inputs and the native
+// -level_live -level_live_no_import hands pairing); disabled streams and the
+// sanctioned boot view keep false. Additive only: every earlier mode keeps
+// its exact previous bytes.
+// Deferred flag by GLM 5.3 Flash (Z.ai, T3 Code).
 
 #include <cmath>
 #include <cstdint>
@@ -52,7 +60,7 @@ struct TreeBatch { uint32_t ordinal; int32_t lod; std::vector<TreeInstance> inst
 // fog[3] fogFar sun[3] direction[3] ambient[3].
 struct Atmosphere { float sky[3]{}; float fogNear=0; float fog[3]{}; float fogFar=0; float sun[3]{}; float padSun=0; float direction[3]{}; float padDirection=0; float ambient[3]{}; float padAmbient=0; };
 static_assert(sizeof(Atmosphere) == 80, "level_view::Atmosphere must be 80 bytes");
-struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; Atmosphere atmosphere{}; bool lit=false; level_rigid::Stream rigid{}; level_skin::Stream skin{}; level_skin::Stream hands{}; float handsProjection[16]{}; level_lighting::Stream lighting{}; };
+struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; Atmosphere atmosphere{}; bool lit=false; level_rigid::Stream rigid{}; level_skin::Stream skin{}; level_skin::Stream hands{}; float handsProjection[16]{}; level_lighting::Stream lighting{}; bool deferred=false; };
 
 constexpr uint32_t kMaxRenderWidth = 16384u;
 constexpr uint32_t kMaxRenderHeight = 16384u;
