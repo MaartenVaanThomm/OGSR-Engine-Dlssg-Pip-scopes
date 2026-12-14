@@ -16,11 +16,12 @@
 // ensure()/fence discipline, the retired frame arena and the
 // viewport/heap rebind afterwards. Per cascade the pass sets
 // viewport/scissor from the target edge, clears the single DSV to 1.0
-// (no RTVs), then walks statics and tree batches in one ordinal merge:
-// each draw binds its own depth-only PSO and root signature, pushes the
-// 17 root DWORDs (row-major cascade transform plus the draw's alphaRef
-// word) and issues one indexed draw per static or one instanced indexed
-// draw per tree batch in stream order. Cutout/branch draws sample the
+// (no RTVs), then walks statics and tree batches in one ordinal merge
+// followed by every model draw of the cascade in stream order: each
+// static/tree draw binds its own depth-only PSO and root signature,
+// pushes the 17 root DWORDs (row-major cascade transform plus the
+// draw's alphaRef word) and issues one indexed draw per static or one
+// instanced indexed draw per tree batch. Cutout/branch draws sample the
 // real stage-0 image through pixel t0; opaque draws reuse the first
 // resolvable cutout image as a valid fallback t0 when one exists (their
 // depth VS never reads it). Tree batches stage their 64-byte instance
@@ -35,9 +36,17 @@
 // sampled does the pass append receipts — 16 words per static draw and,
 // per tree batch, the same 16 words plus kind and instanceCount plus 16
 // bitcast words per staged instance row — computed from the payload
-// actually copied, then captures once after all 3 cascades.
+// actually copied — and per model draw 65 words plus 12 per palette row
+// through ShadowModels, which binds the camera ModelCache heap itself;
+// afterwards the pass restores the static level-texture heap and drops
+// every cached static/tree root binding, so no stale heap, root, PSO
+// or DSV state survives into the next cascade — then captures once
+// after all 3 cascades. The model mesh cache is shared across cascades,
+// frames and views and released only on reset(), never on a record
+// failure path.
 //
 // Author — Muse Spark 1.3 (T3 Code harness).
+// N7 M2 models (L) by Muse Spark 1.3 (T3 Code harness).
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -55,6 +64,8 @@
 #include "../../Include/level_shadow.h"
 #include "r5_native_arena.h"
 #include "r5_native_level.h"
+#include "r5_native_models.h"
+#include "r5_native_shadow_models.h"
 #include "r5_native_shadow_pipeline.h"
 #include "r5_native_shadow_targets.h"
 #include "r5_native_shadow_tree_pipeline.h"
@@ -73,26 +84,37 @@ public:
     ShadowPass& operator=(ShadowPass&&) noexcept = default;
     ~ShadowPass() = default;
 
-    // Releases both owned pipelines. Call only while the queue is idle.
+    // Releases all owned pipelines including the model mesh cache. Call
+    // only while the queue is idle.
     void reset() noexcept
     {
         pipeline_.reset();
         treePipeline_.reset();
+        models_.reset();
     }
 
+    // Owned model mesh/buffer count, released only on reset().
+    UINT64 modelCount() const noexcept { return models_.count(); }
+
     // Records all three cascades in order; see the file contract above.
-    // Clears issued[3] and treeIssued[3] first; only sampled appends
-    // receipts and captures. arena stages the tree instance rows and must
-    // outlive the submission (the caller passes its retired frame arena).
+    // Clears issued[3], treeIssued[3] and modelIssued[3] first; only
+    // sampled appends receipts and captures. arena stages the tree
+    // instance rows and the model palettes and must outlive the
+    // submission (the caller passes its retired frame arena). models is
+    // the camera ModelCache carrying the staged shadow-model alpha
+    // images; the pass never releases it.
     HRESULT record(ID3D12Device* device, ID3D12GraphicsCommandList* list,
         const level_shadow::Stream& stream, ShadowTargets& targets,
         bool sampled, std::vector<std::uint32_t>(&issued)[3],
-        FrameArena* arena, std::vector<std::uint32_t>(&treeIssued)[3]) noexcept
+        FrameArena* arena, std::vector<std::uint32_t>(&treeIssued)[3],
+        const ModelCache& models,
+        std::vector<std::uint32_t>(&modelIssued)[3]) noexcept
     {
         for (unsigned i = 0; i < 3; ++i)
         {
             issued[i].clear();
             treeIssued[i].clear();
+            modelIssued[i].clear();
         }
         if (device == nullptr || list == nullptr)
             return E_INVALIDARG;
@@ -228,6 +250,18 @@ public:
                     ++ti;
                 }
             }
+            // N7 M2 models (L): every model draw of this cascade after
+            // all statics and trees, on the same list and retired arena.
+            // ShadowModels binds the camera ModelCache heap itself, so
+            // the static level-texture heap is restored afterwards and
+            // every cached static/tree root binding is dropped before
+            // the next cascade sets its own viewport, DSV and draws.
+            hr = models_.record(device, list, arena, models,
+                stream.generation, cascade, sampled, modelIssued[c]);
+            if (FAILED(hr))
+                return hr;
+            list->SetDescriptorHeaps(1, &srvHeap);
+            bound = nullptr;
         }
 
         if (sampled)
@@ -554,6 +588,7 @@ private:
 
     ShadowPipeline pipeline_;
     ShadowTreePipeline treePipeline_;
+    ShadowModels models_;
 };
 
 } // namespace r5::native

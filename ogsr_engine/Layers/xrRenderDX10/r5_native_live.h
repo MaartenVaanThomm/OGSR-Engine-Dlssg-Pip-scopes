@@ -3,6 +3,7 @@
 // N7 M1 deferred GPU integration (Worker G) by Muse Spark 1.3 (T3 Code harness).
 // N7 M1 deferred animated models (Worker L) by Muse Spark (Meta, T3 Code).
 // N7 M2 sun shadow integration (Worker L) by Muse Spark 1.3 (T3 Code harness).
+// N7 M2 dynamic shadow models (Worker L) by Muse Spark 1.3 (T3 Code harness).
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -503,6 +504,8 @@ public:
             // N7 M2 sun shadows (L): owned depth maps plus readbacks.
             count += slot.targets[0].shadowTargets.targetCount();
             count += slot.targets[1].shadowTargets.targetCount();
+            // N7 M2 models (L): owned shadow-model mesh/buffer count.
+            count += shadow_.modelCount();
             // N7 M1 deferred animated models (L): per-slot staging.
             // Descriptor heaps are deliberately not counted.
             count += slot.modelUpload.count();
@@ -565,7 +568,8 @@ private:
         // 16-word-per-draw issued receipts per cascade, per retired slot
         // AND view. Sized with the target, reset with it, reused only
         // after fence retirement; never released on cancel. The upload
-        // outlives its submission by construction.
+        // outlives its submission by construction. N7 M2 models (L):
+        // the per-cascade model receipts below share the same lifetime.
         ShadowTargets shadowTargets;
         std::vector<std::uint32_t> shadowIssued[3];
         // N7 M2 trees (A+L): flat per-cascade tree receipts next to the
@@ -573,6 +577,10 @@ private:
         // instanceCount, then 16 words per staged instance row. Cleared
         // when ShadowPass records, sampled out to .sun<c>.trees.
         std::vector<std::uint32_t> treeIssued[3];
+        // N7 M2 models (L): flat per-cascade model receipts next to the
+        // static/tree ones — 65 words plus 12 per palette row per draw.
+        // Cleared when ShadowPass records, sampled out to .sun<c>.models.
+        std::vector<std::uint32_t> modelIssued[3];
     };
 
     struct Slot
@@ -1705,9 +1713,29 @@ private:
                 return E_INVALIDARG;
             if (view.shadows.active)
             {
+                // N7 M2 models (L): stage every shadow-model alpha image
+                // on this same list into the retired frame slot before
+                // the shadow record, after all camera geometry and
+                // uploads above. Failures propagate without releasing
+                // anything: idle drain/reset owns the cache.
+                for (unsigned cascade = 0; cascade < 3; ++cascade)
+                {
+                    for (const level_shadow_model::Draw& model :
+                        view.shadows.cascades[cascade].models)
+                    {
+                        if (model.alpha)
+                        {
+                            const HRESULT stageHr = models_.image(list,
+                                slot.modelUpload, model.alpha);
+                            if (FAILED(stageHr))
+                                return stageHr;
+                        }
+                    }
+                }
                 const HRESULT shadowHr = shadow_.record(device, list,
                     view.shadows, target.shadowTargets, shadowSampled,
-                    target.shadowIssued, arena, target.treeIssued);
+                    target.shadowIssued, arena, target.treeIssued,
+                    models_, target.modelIssued);
                 if (FAILED(shadowHr))
                     return shadowHr;
                 const HRESULT shadowRestoreHr = gbufferSurface_.prepare(device,
@@ -1830,6 +1858,10 @@ private:
         std::vector<std::size_t> shadowBases;
         std::vector<std::size_t> shadowDataBases;
         std::vector<std::vector<std::uint8_t>> shadowBytes;
+        // N7 M2 models (L): per sampled active view, path base for the
+        // three .sun<c>.models files. The words live in the retired
+        // target receipts, so no byte vectors are needed.
+        std::vector<std::size_t> modelBases;
         const std::size_t kNoPath = std::numeric_limits<std::size_t>::max();
         try
         {
@@ -1975,9 +2007,14 @@ private:
                 // trees is exactly 18 LE words per batch plus 16 LE words
                 // per staged instance (empty when the cascade has no
                 // batches). Sampled-only; earlier modes write nothing.
+                // N7 M2 models (L): one .sun<c>.models file per cascade
+                // after the nine, exactly 65 LE words plus 12 per palette
+                // row per model draw. All .models files are mandatory in
+                // the sampled active shadow profile.
                 const bool shadow = view.shadows.active && !view.directory.empty();
                 shadowBases.push_back(shadow ? paths.size() : kNoPath);
                 shadowDataBases.push_back(shadow ? shadowBytes.size() : kNoPath);
+                modelBases.push_back(kNoPath);
                 if (shadow)
                 {
                     static const wchar_t* shadowSuffix[9] = {
@@ -1988,6 +2025,13 @@ private:
                     for (unsigned suffix = 0; suffix < 9; ++suffix)
                         paths.push_back(filePath(view.directory, name,
                             shadowSuffix[suffix]));
+                    modelBases.back() = paths.size();
+                    static const wchar_t* modelSuffix[3] = {
+                        L".sun0.models", L".sun1.models", L".sun2.models",
+                    };
+                    for (unsigned suffix = 0; suffix < 3; ++suffix)
+                        paths.push_back(filePath(view.directory, name,
+                            modelSuffix[suffix]));
                     const Target& starget = slot.targets[view.pip ? 1 : 0];
                     for (unsigned cascade = 0; cascade < 3; ++cascade)
                     {
@@ -2016,6 +2060,18 @@ private:
                             static_cast<UINT64>(treeCascade.treeInstances) * 16ull;
                         if (static_cast<UINT64>(
                                 starget.treeIssued[cascade].size()) != treeExpect)
+                        {
+                            return E_UNEXPECTED;
+                        }
+                        UINT64 modelExpect = 0;
+                        for (const level_shadow_model::Draw& model :
+                            treeCascade.models)
+                        {
+                            modelExpect += 65ull + 12ull *
+                                static_cast<UINT64>(model.palette.size());
+                        }
+                        if (static_cast<UINT64>(
+                                starget.modelIssued[cascade].size()) != modelExpect)
                         {
                             return E_UNEXPECTED;
                         }
@@ -2146,6 +2202,9 @@ private:
                 }
                 // N7 M2 sun shadows (L): nine files per sampled active view
                 // in creation order, same all-or-none rollback as above.
+                // N7 M2 models (L): three .sun<c>.models files after the
+                // nine, same rollback; earlier receipts keep their exact
+                // previous bytes and positions.
                 if (shadowBases[i] != kNoPath && shadowDataBases[i] != kNoPath)
                 {
                     const std::size_t sbase = shadowBases[i];
@@ -2169,6 +2228,22 @@ private:
                         hr = writeFileContents(files[sbase + cascade * 3 + 2],
                             treeWords.data(),
                             treeWords.size() * sizeof(std::uint32_t));
+                        if (FAILED(hr))
+                            break;
+                    }
+                    if (FAILED(hr))
+                        break;
+                }
+                if (modelBases[i] != kNoPath)
+                {
+                    const std::size_t mbase = modelBases[i];
+                    for (unsigned cascade = 0; cascade < 3; ++cascade)
+                    {
+                        const std::vector<std::uint32_t>& modelWords =
+                            target.modelIssued[cascade];
+                        hr = writeFileContents(files[mbase + cascade],
+                            modelWords.data(),
+                            modelWords.size() * sizeof(std::uint32_t));
                         if (FAILED(hr))
                             break;
                     }
