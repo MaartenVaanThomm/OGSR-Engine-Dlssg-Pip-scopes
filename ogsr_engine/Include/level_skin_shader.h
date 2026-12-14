@@ -172,24 +172,33 @@ static_assert(sizeof(Palettes) == 12288, "level_skin::Palettes must be 12288 byt
 static_assert(offsetof(Palettes, current) == 0, "current must start at 0");
 static_assert(offsetof(Palettes, previous) == 6144, "previous must start at 6144");
 
-// N6 deferred G-buffer variant (Worker K, first instrumentation only).
-// Compile ONLY prepended with level_gbuffer::source (which provides
-// EncodeNormal/PackPosition); never appended to level_skin::source, which
-// redeclares b0 LevelSkinConstants and the entry names. Behavior deltas
-// vs the N6 default, all intentional: three MRTs (Target0 uint id, Target1
-// neutral base/gloss, Target2 PackPosition of the view-space normal, the
-// interpolated clip W as positive view depth, and neutral hemi/material),
-// no motion tint, one extra b0 tail (viewRotation[3], padded float4 rows,
-// xyz used), and no skinned-previous/motion computation (previous matrices
-// and both palettes are still uploaded byte-identically). The caller passes
-// view.lighting.view row-major; only the rotation rows are consumed
-// (translation never applies to normals). The same rows also rotate HUD
-// (hands) normals as an approximation. No dynamic material inputs exist in
-// N6 streams, so Target1/Target2 carry explicit neutral calibration
-// constants ONLY (base RGB 0.5, gloss 0, hemi 0.5, material 0). Real
-// per-draw material data and a full HUD view/projection reconstruction
-// chain are still missing (see the native pass notes); they must extend
-// the stream, receipts and uploads together.
+// N7 M1 deferred animated-model G-buffer variant (Worker C; N6 Worker K text
+// kept below for history). Compile ONLY as level_gbuffer::source + "\n" +
+// level_model_shader::source + "\n" + deferredSource (entries
+// VSDeferred/PSDeferred, shader model 5.0, strictness + O3); never appended
+// to level_skin::source, which redeclares b0 LevelSkinConstants and the
+// entry names. Deltas vs the N6 default, all intentional: three MRTs
+// (Target0 uint id from b0, Target1 albedo/gloss, Target2 PackPosition of
+// the mapped view-space normal, the interpolated clip W adjusted by height
+// as positive view depth, and per-vertex hemi/material), no motion tint and
+// no skinned-previous/motion computation (previous matrices and both
+// palettes are still uploaded byte-identically), one extra b0 tail
+// (viewRotation[3], padded float4 rows, xyz used), per-draw model data in b2
+// LevelModelConstants (16 inline root DWORDs, VS+PS), and six pixel-only
+// model textures t0..t5 with the s0 sampler (see level_model_shader::source).
+// The caller passes view.lighting.view row-major; only the rotation rows
+// are consumed (translation never applies to normals). The same rows also
+// rotate HUD (hands) normals, while the b2 modelTranslation
+// (deferredView[12..14], zero on hands) shifts viewPos. Second vertex stream
+// (slot 1, stride 32, per vertex): TEXCOORD0 float2 @0, TANGENT0 float3 @8,
+// BINORMAL0 float3 @20; the caller appends the matching deferred-only IA
+// elements. Byte-identical hardware coverage vs N6: clip, skin precision,
+// worldPosition, VP assignment, id and depth assignment math are untouched;
+// Aref keeps coverage (no clip). Tangent/binormal rotate like the normal:
+// skin palette with w=0 and the same weights, then world, then view.
+// Original N6 Worker K note: three MRTs carried neutral calibration
+// constants ONLY (base RGB 0.5, gloss 0, hemi 0.5, material 0); real
+// per-draw material data arrived with this N7 variant.
 // Author: Muse Spark 1.3 (T3 Code).
 inline constexpr char deferredSource[] = R"(
 cbuffer LevelSkinConstants : register(b0)
@@ -214,6 +223,11 @@ struct VSInput
     float3 normal : NORMAL0;
     uint4 joints : BLENDINDICES0;
     float4 weights : BLENDWEIGHT0;
+    // Deferred-only second stream (slot 1, stride 32): uv @0, tangent @8,
+    // binormal @20. The caller appends these IA elements per vertex.
+    float2 uv : TEXCOORD0;
+    float3 tangent : TANGENT0;
+    float3 binormal : BINORMAL0;
 };
 
 struct VSOutput
@@ -221,6 +235,11 @@ struct VSOutput
     float4 position : SV_Position;
     precise float3 viewNormal : TEXCOORD0;
     float viewDepth : TEXCOORD1; // ordinary clip W: non-precise keeps legacy clip math
+    float2 uv : TEXCOORD2;
+    float hemi : TEXCOORD3;
+    float3 viewPos : TEXCOORD4;
+    float3 viewTangent : TEXCOORD5;
+    float3 viewBinormal : TEXCOORD6;
 };
 
 precise float orderedDot3(precise float3 lhs, precise float3 rhs)
@@ -256,8 +275,12 @@ VSOutput VSDeferred(VSInput input)
     VSOutput output;
     precise float4 pin = float4(input.position, 1.0f);
     precise float4 nin = float4(input.normal, 0.0f);
+    precise float4 tin = float4(input.tangent, 0.0f);
+    precise float4 bin = float4(input.binormal, 0.0f);
     precise float3 skinned = float3(0.0f, 0.0f, 0.0f);
     precise float3 skinnedNormal = float3(0.0f, 0.0f, 0.0f);
+    precise float3 skinnedTangent = float3(0.0f, 0.0f, 0.0f);
+    precise float3 skinnedBinormal = float3(0.0f, 0.0f, 0.0f);
     [unroll] for (uint k = 0; k < 4; ++k)
     {
         uint bone = input.joints[k];
@@ -271,6 +294,14 @@ VSOutput VSDeferred(VSInput input)
             orderedDot4(nin, current[base]),
             orderedDot4(nin, current[base + 1]),
             orderedDot4(nin, current[base + 2]));
+        skinnedTangent += weight * float3(
+            orderedDot4(tin, current[base]),
+            orderedDot4(tin, current[base + 1]),
+            orderedDot4(tin, current[base + 2]));
+        skinnedBinormal += weight * float3(
+            orderedDot4(bin, current[base]),
+            orderedDot4(bin, current[base + 1]),
+            orderedDot4(bin, current[base + 2]));
     }
     precise float4 worldPosition = mul(float4(skinned, 1.0f), world);
     output.position = mul(worldPosition, vp);
@@ -282,6 +313,31 @@ VSOutput VSDeferred(VSInput input)
         orderedDot3(worldNormal, viewRotation[0].xyz),
         orderedDot3(worldNormal, viewRotation[1].xyz),
         orderedDot3(worldNormal, viewRotation[2].xyz));
+    // Tangent frame skinned like the normal (palette, w=0, same weights),
+    // then world, then view. Ordinary math only; clip keeps its legacy
+    // precise chain.
+    float3 worldTangent = float3(
+        dot(skinnedTangent, float3(world[0][0], world[1][0], world[2][0])),
+        dot(skinnedTangent, float3(world[0][1], world[1][1], world[2][1])),
+        dot(skinnedTangent, float3(world[0][2], world[1][2], world[2][2])));
+    float3 worldBinormal = float3(
+        dot(skinnedBinormal, float3(world[0][0], world[1][0], world[2][0])),
+        dot(skinnedBinormal, float3(world[0][1], world[1][1], world[2][1])),
+        dot(skinnedBinormal, float3(world[0][2], world[1][2], world[2][2])));
+    output.viewTangent = float3(
+        dot(worldTangent, viewRotation[0].xyz),
+        dot(worldTangent, viewRotation[1].xyz),
+        dot(worldTangent, viewRotation[2].xyz));
+    output.viewBinormal = float3(
+        dot(worldBinormal, viewRotation[0].xyz),
+        dot(worldBinormal, viewRotation[1].xyz),
+        dot(worldBinormal, viewRotation[2].xyz));
+    output.viewPos = float3(
+        dot(worldPosition.xyz, viewRotation[0].xyz),
+        dot(worldPosition.xyz, viewRotation[1].xyz),
+        dot(worldPosition.xyz, viewRotation[2].xyz)) + modelTranslation.xyz;
+    output.hemi = ModelHemi(worldNormal, modelPositive.xyz, modelNegative.xyz);
+    output.uv = input.uv;
     output.viewDepth = output.position.w;
     return output;
 }
@@ -295,11 +351,16 @@ struct PSOutput
 
 PSOutput PSDeferred(VSOutput input)
 {
-    precise float3 normal = normalizedNormal(input.viewNormal);
+    // Shared dry-calibration body lives in level_model_shader::source
+    // (ModelShadePixel); this entry only forwards the interpolants so both
+    // variants compile one body. b0 still provides the draw id.
     PSOutput output;
     output.id = id;
-    output.albedoGloss = float4(0.5f, 0.5f, 0.5f, 0.0f);
-    output.positionData = PackPosition(normal, input.viewDepth, 0.5f, 0.0f);
+    ModelPsResult shaded = ModelShadePixel(
+        input.uv, input.hemi, input.viewDepth, input.viewPos,
+        input.viewTangent, input.viewBinormal, input.viewNormal);
+    output.albedoGloss = shaded.albedoGloss;
+    output.positionData = shaded.positionData;
     return output;
 }
 )";
