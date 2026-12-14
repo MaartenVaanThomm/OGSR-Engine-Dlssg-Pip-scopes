@@ -819,3 +819,474 @@ TEST(LevelGloss, ValidateDetailGatesOnSurfaceValidation)
     CHECK(!level_gloss::validate(b, MinimalImageCount(Mode::Detail)));
     CHECK(!level_gloss::validateDetail(b, MinimalImageCount(Mode::Detail)));
 }
+
+// Static-parallax tests for parallaxFor() and validateParallax(): the new
+// Binding fields default to disabled, the exact Classic/Steep PS sets
+// classify independently of the gloss modes, near misses stay None, None
+// needs fully clean fields, Classic/Steep need a Bump-family gloss mode
+// with a bounded height image and their own finite ranges, and the legacy
+// validate()/validateSurface()/validateDetail() never look at the new
+// fields. Boundary ids and one-ulp float edges included, nonfinite
+// rejected everywhere a finite value is required.
+
+// Tests by Muse Spark (Meta, T3 Code).
+
+namespace
+{
+using level_gloss::Parallax;
+
+constexpr std::size_t kParallaxCount = 5;
+
+struct ParallaxSelector { const char* ps; Parallax parallax; };
+
+// The frozen parallax contract restated independently of the header: exactly
+// seven Classic names and exactly five Steep names.
+constexpr ParallaxSelector kClassicSelectors[] = {
+    {"deffer_base_bump-hq", Parallax::Classic},
+    {"deffer_base_lmh_bump-hq", Parallax::Classic},
+    {"deffer_base_bump_d-hq", Parallax::Classic},
+    {"deffer_base_lmh_bump_d-hq", Parallax::Classic},
+    {"deffer_base_bump_db-hq", Parallax::Classic},
+    {"deffer_base_lmh_bump_db-hq", Parallax::Classic},
+    {"deffer_base_aref_bump_db-hq", Parallax::Classic},
+};
+constexpr ParallaxSelector kSteepSelectors[] = {
+    {"deffer_base_steep-hq", Parallax::Steep},
+    {"deffer_base_lmh_steep-hq", Parallax::Steep},
+    {"deffer_base_steep_d-hq", Parallax::Steep},
+    {"deffer_base_steep_db-hq", Parallax::Steep},
+    {"deffer_base_lmh_steep_db-hq", Parallax::Steep},
+};
+
+// Gloss selectors that must stay parallax-disabled: every Flat, the Foliage
+// (mode 2) name, every LQ bump name, both terrain names.
+constexpr const char* kDisabledSelectors[] = {
+    "deffer_base_flat",
+    "deffer_base_flat_d",
+    "deffer_base_lmh_flat",
+    "deffer_base_lmh_flat_d",
+    "deffer_base_aref_flat",
+    "deffer_base_aref_bump-hq",
+    "deffer_base_bump",
+    "deffer_base_aref_bump",
+    "deffer_base_lmh_bump",
+    "deffer_impl_flat_d",
+    "deffer_impl_flat",
+};
+
+// A binding that must pass validateParallax for the requested class on a
+// Bump-family mode: gloss-valid plus the matching parallax fields.
+Binding ValidParallaxBinding(Mode mode, Parallax parallax)
+{
+    Binding b = ValidBinding(mode);
+    if (mode == Mode::DetailBump)
+    {
+        b.detailImage = 2u;
+        b.detailCorrection = 3u;
+    }
+    b.parallax = parallax;
+    if (parallax == Parallax::Classic || parallax == Parallax::Steep)
+    {
+        b.heightImage = 4u;
+        if (parallax == Parallax::Classic)
+        {
+            b.parallaxHeight = 0.02f;
+        }
+        else
+        {
+            b.pom[0] = 16.f;
+            b.pom[1] = 40.f;
+            b.pom[2] = 0.5f;
+            b.pom[3] = 0.75f;
+        }
+    }
+    return b;
+}
+
+} // namespace
+
+TEST(LevelGloss, ParallaxValuesArePinned)
+{
+    uint32_t wantNone = 0u, wantClassic = 1u, wantSteep = 2u;
+    CHECK_EQ(static_cast<uint32_t>(Parallax::None), wantNone);
+    CHECK_EQ(static_cast<uint32_t>(Parallax::Classic), wantClassic);
+    CHECK_EQ(static_cast<uint32_t>(Parallax::Steep), wantSteep);
+
+    // The new fields default to disabled.
+    const Binding b{};
+    CHECK_EQ(static_cast<uint32_t>(b.parallax), static_cast<uint32_t>(Parallax::None));
+    CHECK_EQ(b.heightImage, unused);
+    CHECK_EQ(b.parallaxHeight, 0.f);
+    for (float word : b.pom)
+        CHECK_EQ(word, 0.f);
+}
+
+TEST(LevelGloss, EveryParallaxSelectorClassifiesToItsClass)
+{
+    std::size_t seen = 0;
+    for (const ParallaxSelector& s : kClassicSelectors)
+    {
+        CHECK_EQ(static_cast<uint32_t>(level_gloss::parallaxFor(s.ps)),
+                 static_cast<uint32_t>(Parallax::Classic));
+        ++seen;
+    }
+    for (const ParallaxSelector& s : kSteepSelectors)
+    {
+        CHECK_EQ(static_cast<uint32_t>(level_gloss::parallaxFor(s.ps)),
+                 static_cast<uint32_t>(Parallax::Steep));
+        ++seen;
+    }
+    CHECK_EQ(seen, 7u + 5u);
+
+    // Disabled selectors stay None: foliage, terrain and LQ names included.
+    for (const char* ps : kDisabledSelectors)
+        CHECK_EQ(static_cast<uint32_t>(level_gloss::parallaxFor(ps)),
+                 static_cast<uint32_t>(Parallax::None));
+
+    // The Classic/Steep sets stay disjoint from each other and from the
+    // disabled set.
+    for (const ParallaxSelector& c : kClassicSelectors)
+    {
+        for (const ParallaxSelector& s : kSteepSelectors)
+            CHECK(std::string_view(c.ps) != std::string_view(s.ps));
+        for (const char* ps : kDisabledSelectors)
+            CHECK(std::string_view(c.ps) != std::string_view(ps));
+    }
+    for (const ParallaxSelector& s : kSteepSelectors)
+        for (const char* ps : kDisabledSelectors)
+            CHECK(std::string_view(s.ps) != std::string_view(ps));
+}
+
+TEST(LevelGloss, ParallaxNearMissesStayNone)
+{
+    constexpr const char* kMisses[] = {
+        "",
+        "deffer",
+        "deffer_base_bump-h",
+        "deffer_base_bumphq",
+        "deffer_base_bump_hq",
+        "deffer_base_bump-hqq",
+        "deffer_base_bump-hq ",
+        " deffer_base_bump-hq",
+        "DEFFER_BASE_BUMP-HQ",
+        "Deffer_Base_Bump-HQ",
+        "deffer_base_bump-hq.ps",
+        "deffer_base_bump_d",
+        "deffer_base_bump_db",
+        "deffer_base_lmh_bump_d",
+        "deffer_base_bump_d-hq_",
+        "deffer_base_bump_db-hq2",
+        "deffer_base_lmh_bump_db-hqx",
+        "deffer_base_aref_bump_db-hq ",
+        "deffer_base_steep",
+        "deffer_base_steep_d",
+        "deffer_base_steep_db",
+        "deffer_base_steep_hq",
+        "deffer_base_steep-hq_",
+        "deffer_base_steep-hqq",
+        "deffer_base_steep-hq.ps",
+        "DEFFER_BASE_STEEP-HQ",
+        "deffer_base_steep_d-hq ",
+        "deffer_base_lmh_steep-hq_",
+        "deffer_base_lmh_steep_db-hqq",
+        "deffer_base_lmh_steep_db",
+        "deffer_impl_flat_d",
+        "deffer_base_aref_bump-hq",
+    };
+    for (const char* ps : kMisses)
+        CHECK_EQ(static_cast<uint32_t>(level_gloss::parallaxFor(ps)),
+                 static_cast<uint32_t>(Parallax::None));
+    for (const char* ps : kMisses)
+    {
+        for (const ParallaxSelector& c : kClassicSelectors)
+            CHECK(std::string_view(ps) != std::string_view(c.ps));
+        for (const ParallaxSelector& s : kSteepSelectors)
+            CHECK(std::string_view(ps) != std::string_view(s.ps));
+    }
+}
+
+TEST(LevelGloss, ValidateParallaxAcceptsOneValidBindingPerClass)
+{
+    // Classic and Steep pass on every Bump-family mode, at the minimal and
+    // larger image counts alike.
+    const Mode family[] = {Mode::Bump, Mode::Detail, Mode::DetailBump};
+    for (Mode mode : family)
+    {
+        CHECK(level_gloss::validateParallax(ValidParallaxBinding(mode, Parallax::Classic), kParallaxCount));
+        CHECK(level_gloss::validateParallax(ValidParallaxBinding(mode, Parallax::Classic), kParallaxCount + 1));
+        CHECK(level_gloss::validateParallax(ValidParallaxBinding(mode, Parallax::Classic), 1000000));
+        CHECK(level_gloss::validateParallax(ValidParallaxBinding(mode, Parallax::Steep), kParallaxCount));
+        CHECK(level_gloss::validateParallax(ValidParallaxBinding(mode, Parallax::Steep), kParallaxCount + 1));
+        CHECK(level_gloss::validateParallax(ValidParallaxBinding(mode, Parallax::Steep), 1000000));
+    }
+
+    // Disabled parallax passes wherever the gloss binding is detail-valid:
+    // textureless modes need no images at all.
+    const Mode known[] = {Mode::Flat, Mode::Foliage, Mode::Bump, Mode::Detail,
+                          Mode::DetailBump, Mode::Terrain, Mode::TerrainFlat};
+    for (Mode mode : known)
+    {
+        Binding b = ValidBinding(mode);
+        if (mode == Mode::Foliage)
+            b.foliageNormal = 0u;
+        if (mode == Mode::DetailBump)
+        {
+            b.detailImage = 0u;
+            b.detailCorrection = 1u;
+        }
+        const std::size_t count = MinimalImageCount(mode) + 2;
+        CHECK(level_gloss::validateDetail(b, count));
+        CHECK(level_gloss::validateParallax(b, count));
+        if (UsedSlotCount(mode) == 0 && mode != Mode::Foliage && mode != Mode::DetailBump)
+            CHECK(level_gloss::validateParallax(b, 0));
+    }
+}
+
+TEST(LevelGloss, ValidateParallaxPinsClassicAndSteepToBumpFamilyModes)
+{
+    // Every other gloss mode rejects both enabled classes even with fully
+    // valid parallax fields.
+    const Mode others[] = {Mode::Flat, Mode::Foliage, Mode::Terrain, Mode::TerrainFlat};
+    for (Mode mode : others)
+    {
+        Binding classic = ValidBinding(mode);
+        if (mode == Mode::Foliage)
+            classic.foliageNormal = 0u;
+        classic.parallax = Parallax::Classic;
+        classic.heightImage = 0u;
+        classic.parallaxHeight = 0.02f;
+        CHECK(!level_gloss::validateParallax(classic, 1));
+
+        Binding steep = ValidBinding(mode);
+        if (mode == Mode::Foliage)
+            steep.foliageNormal = 0u;
+        steep.parallax = Parallax::Steep;
+        steep.heightImage = 0u;
+        steep.pom[0] = 16.f;
+        steep.pom[1] = 40.f;
+        steep.pom[2] = 0.5f;
+        steep.pom[3] = 0.5f;
+        CHECK(!level_gloss::validateParallax(steep, 1));
+    }
+
+    // An unknown gloss mode fails in every parallax class.
+    const Parallax classes[] = {Parallax::None, Parallax::Classic, Parallax::Steep};
+    for (Parallax parallax : classes)
+    {
+        Binding b = ValidParallaxBinding(Mode::Bump, parallax);
+        b.mode = static_cast<Mode>(0u);
+        CHECK(!level_gloss::validateParallax(b, kParallaxCount));
+    }
+
+    // An unknown parallax value fails on a gloss-valid binding.
+    Binding b = ValidParallaxBinding(Mode::Bump, Parallax::None);
+    b.parallax = static_cast<Parallax>(3u);
+    CHECK(!level_gloss::validateParallax(b, kParallaxCount));
+    b.parallax = static_cast<Parallax>(0xffffffffu);
+    CHECK(!level_gloss::validateParallax(b, kParallaxCount));
+}
+
+TEST(LevelGloss, ValidateParallaxEnforcesHeightImageBounds)
+{
+    // Unset fails; exactly one past the largest accepted id is the boundary.
+    Binding classic = ValidParallaxBinding(Mode::Bump, Parallax::Classic);
+    classic.heightImage = 4u;
+    CHECK(level_gloss::validateParallax(classic, 5));
+    CHECK(!level_gloss::validateParallax(classic, 4));
+    classic.heightImage = 0u;
+    CHECK(level_gloss::validateParallax(classic, 1));
+    CHECK(!level_gloss::validateParallax(classic, 0));
+    classic.heightImage = unused;
+    CHECK(!level_gloss::validateParallax(classic, 1));
+    CHECK(!level_gloss::validateParallax(classic, 1000000));
+
+    Binding steep = ValidParallaxBinding(Mode::Detail, Parallax::Steep);
+    steep.heightImage = 4u;
+    CHECK(level_gloss::validateParallax(steep, 5));
+    CHECK(!level_gloss::validateParallax(steep, 4));
+    steep.heightImage = unused;
+    CHECK(!level_gloss::validateParallax(steep, 1000000));
+
+    // Reused height ids stay allowed.
+    classic = ValidParallaxBinding(Mode::DetailBump, Parallax::Classic);
+    classic.heightImage = classic.images[0];
+    CHECK(level_gloss::validateParallax(classic, kParallaxCount));
+}
+
+TEST(LevelGloss, ValidateParallaxClassicHeightIsClosedHalfUnit)
+{
+    const float accepted[] = {0.f, 0.5f, 0.02f, 0.25f};
+    for (float height : accepted)
+    {
+        Binding b = ValidParallaxBinding(Mode::Detail, Parallax::Classic);
+        b.parallaxHeight = height;
+        CHECK(level_gloss::validateParallax(b, kParallaxCount));
+    }
+    const float rejected[] = {std::nextafterf(0.f, -1.f), -1e-30f, -1.f,
+                              std::nextafterf(0.5f, 1.f), 0.5001f, 1.f,
+                              std::numeric_limits<float>::quiet_NaN(),
+                              std::numeric_limits<float>::infinity(),
+                              -std::numeric_limits<float>::infinity()};
+    for (float height : rejected)
+    {
+        Binding b = ValidParallaxBinding(Mode::Bump, Parallax::Classic);
+        b.parallaxHeight = height;
+        CHECK(!level_gloss::validateParallax(b, kParallaxCount));
+    }
+
+    // Classic keeps every pom word exactly zero: one-ulp and nonfinite words
+    // fail in each slot.
+    for (int slot = 0; slot < 4; ++slot)
+    {
+        Binding b = ValidParallaxBinding(Mode::Bump, Parallax::Classic);
+        b.pom[slot] = std::nextafterf(0.f, 1.f);
+        CHECK(!level_gloss::validateParallax(b, kParallaxCount));
+        b = ValidParallaxBinding(Mode::Bump, Parallax::Classic);
+        b.pom[slot] = std::numeric_limits<float>::quiet_NaN();
+        CHECK(!level_gloss::validateParallax(b, kParallaxCount));
+    }
+}
+
+TEST(LevelGloss, ValidateParallaxSteepPomRangesAreEnforced)
+{
+    // x in [1, 36]: edges pass, one ulp outside fails.
+    const float acceptedX[] = {1.f, 36.f, 16.f};
+    for (float x : acceptedX)
+    {
+        Binding b = ValidParallaxBinding(Mode::Bump, Parallax::Steep);
+        b.pom[0] = x;
+        CHECK(level_gloss::validateParallax(b, kParallaxCount));
+    }
+    const float rejectedX[] = {std::nextafterf(1.f, 0.f), 0.999f, 0.f, -1.f,
+                               std::nextafterf(36.f, 37.f), 37.f,
+                               std::numeric_limits<float>::quiet_NaN(),
+                               std::numeric_limits<float>::infinity()};
+    for (float x : rejectedX)
+    {
+        Binding b = ValidParallaxBinding(Mode::Bump, Parallax::Steep);
+        b.pom[0] = x;
+        CHECK(!level_gloss::validateParallax(b, kParallaxCount));
+    }
+
+    // y in (0, 60]: zero fails, the smallest denormal passes, 60 passes.
+    Binding b = ValidParallaxBinding(Mode::Detail, Parallax::Steep);
+    b.pom[1] = std::nextafterf(0.f, 1.f);
+    CHECK(level_gloss::validateParallax(b, kParallaxCount));
+    b.pom[1] = 60.f;
+    CHECK(level_gloss::validateParallax(b, kParallaxCount));
+    const float rejectedY[] = {0.f, -1e-30f, -1.f,
+                               std::nextafterf(60.f, 61.f), 61.f,
+                               std::numeric_limits<float>::quiet_NaN(),
+                               std::numeric_limits<float>::infinity(),
+                               -std::numeric_limits<float>::infinity()};
+    for (float y : rejectedY)
+    {
+        b = ValidParallaxBinding(Mode::Detail, Parallax::Steep);
+        b.pom[1] = y;
+        CHECK(!level_gloss::validateParallax(b, kParallaxCount));
+    }
+
+    // z and w in [0, 1]: edges pass, one ulp outside and nonfinite fail.
+    for (int slot = 2; slot < 4; ++slot)
+    {
+        const float accepted[] = {0.f, 1.f, 0.5f};
+        for (float value : accepted)
+        {
+            b = ValidParallaxBinding(Mode::DetailBump, Parallax::Steep);
+            b.pom[slot] = value;
+            CHECK(level_gloss::validateParallax(b, kParallaxCount));
+        }
+        const float rejected[] = {std::nextafterf(0.f, -1.f), -0.5f,
+                                  std::nextafterf(1.f, 2.f), 1.5f,
+                                  std::numeric_limits<float>::quiet_NaN(),
+                                  std::numeric_limits<float>::infinity()};
+        for (float value : rejected)
+        {
+            b = ValidParallaxBinding(Mode::DetailBump, Parallax::Steep);
+            b.pom[slot] = value;
+            CHECK(!level_gloss::validateParallax(b, kParallaxCount));
+        }
+    }
+
+    // Steep keeps parallaxHeight exactly zero.
+    b = ValidParallaxBinding(Mode::Bump, Parallax::Steep);
+    b.parallaxHeight = std::nextafterf(0.f, 1.f);
+    CHECK(!level_gloss::validateParallax(b, kParallaxCount));
+    b.parallaxHeight = 0.02f;
+    CHECK(!level_gloss::validateParallax(b, kParallaxCount));
+    b.parallaxHeight = std::numeric_limits<float>::quiet_NaN();
+    CHECK(!level_gloss::validateParallax(b, kParallaxCount));
+}
+
+TEST(LevelGloss, ValidateParallaxNoneNeedsFullyCleanFields)
+{
+    // One dirty word fails: the height image, the height and each pom word.
+    Binding b = ValidParallaxBinding(Mode::Bump, Parallax::None);
+    CHECK(level_gloss::validateParallax(b, kParallaxCount));
+    b.heightImage = 0u;
+    CHECK(!level_gloss::validateParallax(b, kParallaxCount));
+
+    b = ValidParallaxBinding(Mode::Detail, Parallax::None);
+    b.parallaxHeight = std::nextafterf(0.f, 1.f);
+    CHECK(!level_gloss::validateParallax(b, kParallaxCount));
+    b.parallaxHeight = std::numeric_limits<float>::quiet_NaN();
+    CHECK(!level_gloss::validateParallax(b, kParallaxCount));
+
+    for (int slot = 0; slot < 4; ++slot)
+    {
+        b = ValidParallaxBinding(Mode::DetailBump, Parallax::None);
+        // DetailBump needs its detail ids; only the parallax fields vary.
+        b.detailImage = 2u;
+        b.detailCorrection = 3u;
+        b.pom[slot] = std::nextafterf(0.f, 1.f);
+        CHECK(!level_gloss::validateParallax(b, kParallaxCount));
+        b.pom[slot] = std::numeric_limits<float>::infinity();
+        CHECK(!level_gloss::validateParallax(b, kParallaxCount));
+    }
+}
+
+TEST(LevelGloss, LegacyValidatorsIgnoreParallaxFields)
+{
+    // validate(), validateSurface() and validateDetail() are unchanged: the
+    // parallax fields never change their verdict on any mode.
+    Binding bump = ValidParallaxBinding(Mode::Bump, Parallax::Classic);
+    bump.parallaxHeight = std::numeric_limits<float>::quiet_NaN();
+    bump.pom[0] = std::numeric_limits<float>::infinity();
+    CHECK(level_gloss::validate(bump, kParallaxCount));
+    CHECK(level_gloss::validateSurface(bump, kParallaxCount));
+    CHECK(level_gloss::validateDetail(bump, kParallaxCount));
+
+    Binding steep = ValidParallaxBinding(Mode::DetailBump, Parallax::Steep);
+    steep.parallax = static_cast<Parallax>(0xffffffffu);
+    CHECK(level_gloss::validate(steep, kParallaxCount));
+    CHECK(level_gloss::validateSurface(steep, kParallaxCount));
+    CHECK(level_gloss::validateDetail(steep, kParallaxCount));
+
+    Binding foliage = ValidBinding(Mode::Foliage);
+    foliage.foliageNormal = 0u;
+    foliage.parallax = Parallax::Classic;
+    foliage.heightImage = 0u;
+    CHECK(level_gloss::validate(foliage, 1));
+    CHECK(level_gloss::validateSurface(foliage, 1));
+    CHECK(level_gloss::validateDetail(foliage, 1));
+}
+
+TEST(LevelGloss, ValidateParallaxGatesOnDetailValidation)
+{
+    // A detail-invalid binding fails even with fully clean parallax fields.
+    Binding b = ValidBinding(Mode::Foliage);
+    CHECK(level_gloss::validate(b, MinimalImageCount(Mode::Foliage)));
+    CHECK(!level_gloss::validateParallax(b, MinimalImageCount(Mode::Foliage)));
+    b.foliageNormal = 0u;
+    CHECK(level_gloss::validateParallax(b, 1));
+
+    b = ValidParallaxBinding(Mode::DetailBump, Parallax::Steep);
+    b.detailCorrection = unused;
+    CHECK(!level_gloss::validateDetail(b, kParallaxCount));
+    CHECK(!level_gloss::validateParallax(b, kParallaxCount));
+
+    b = ValidParallaxBinding(Mode::Bump, Parallax::Classic);
+    b.scale = 2.f;
+    CHECK(!level_gloss::validate(b, kParallaxCount));
+    CHECK(!level_gloss::validateParallax(b, kParallaxCount));
+}
