@@ -1,0 +1,174 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "scope": "Unarmed portable packet. No new lighting pass. UI off on the paired hands route.",
+  "full_r4": {
+    "pair": [
+      "n7ra",
+      "re"
+    ],
+    "status": "gate_passed",
+    "total": 78,
+    "byte_exact": 56,
+    "gbuffer_byte_exact": 26
+  },
+  "samples": [
+    80,
+    250,
+    251,
+    439,
+    440,
+    441,
+    489,
+    490,
+    710,
+    712,
+    759,
+    760,
+    800,
+    1769,
+    2125,
+    2500
+  ],
+  "manifest_hash": "SHA-256 of sorted UTF-8 lines with relative POSIX path, space, lowercase file SHA-256 and LF",
+  "runs": {
+    "old12": {
+      "revision": "442e43264",
+      "exe_sha256": "058bf724a4f4f8b8f936bf4d11ebaf9334b7372c238286d87cb81cbebaff06c4",
+      "reference": "n6-hd12",
+      "startup": "pass",
+      "route_equal": true,
+      "route_sha256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+      "views": 3169,
+      "different_device_ranges_inclusive": {},
+      "sampled_files": 142,
+      "different_files": [],
+      "all_sample_files_sha256": "059efcfab1142752076e170a4e3763a11d9a561a7da7162be9fa03bfb331320c",
+      "lifetime": "pass",
+      "retired": 2947,
+      "direct": 2919
+    },
+    "base12": {
+      "revision": "f41a95ba3",
+      "exe_sha256": "2b0e5bf847019ac6e68c8e1649a2818e20ef8e7ee9073283df425d94a136f992",
+      "reference": "n6-hd12",
+      "startup": "pass",
+      "route_equal": true,
+      "route_sha256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+      "views": 3169,
+      "different_device_ranges_inclusive": {
+        "LEVELRIGID": [
+          1088,
+          1769
+        ],
+        "LEVELRIGIDKEY": [
+          1088,
+          1769
+        ],
+        "LEVELSKIN": [
+          1088,
+          1769
+        ]
+      },
+      "sampled_files": 142,
+      "different_files": [
+        "f710/main.color.raw",
+        "f710/main.depth.raw",
+        "f710/main.rigid",
+        "f710/main.skin",
+        "f712/main.color.raw",
+        "f712/main.depth.raw",
+        "f712/main.rigid",
+        "f712/main.skin",
+        "f759/main.rigid",
+        "f759/main.skin",
+        "f760/main.rigid",
+        "f760/main.skin",
+        "f800/main.rigid",
+        "f800/main.skin"
+      ],
+      "all_sample_files_sha256": "f2d5a8c185786f80401ca3e89e74db74613d24bd801e5c714b614ee228e4fb10",
+      "lifetime": "pass",
+      "retired": 2947,
+      "direct": 2919,
+      "vs_base4": {
+        "walk": true,
+        "action": true,
+        "texture": true,
+        "hands": false,
+        "failures": {
+          "pair_raw_bytes_mismatch": 4,
+          "pair_rigid_bytes_mismatch": 5,
+          "pair_skin_bytes_mismatch": 5,
+          "levelrigid_pair_mismatch": 682,
+          "levelrigidkey_pair_mismatch": 682,
+          "levelskin_pair_mismatch": 682
+        }
+      }
+    },
+    "back12": {
+      "revision": "f41a95ba3",
+      "exe_sha256": "2b0e5bf847019ac6e68c8e1649a2818e20ef8e7ee9073283df425d94a136f992",
+      "reference": "n6-hd12",
+      "startup": "pass",
+      "route_equal": true,
+      "route_sha256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+      "views": 3169,
+      "different_device_ranges_inclusive": {},
+      "sampled_files": 142,
+      "different_files": [],
+      "all_sample_files_sha256": "059efcfab1142752076e170a4e3763a11d9a561a7da7162be9fa03bfb331320c",
+      "lifetime": "pass",
+      "retired": 2947,
+      "direct": 2919,
+      "vs_base4": {
+        "walk": true,
+        "action": true,
+        "texture": true,
+        "hands": true,
+        "failures": {}
+      }
+    },
+    "base4": {
+      "revision": "f41a95ba3",
+      "exe_sha256": "2b0e5bf847019ac6e68c8e1649a2818e20ef8e7ee9073283df425d94a136f992",
+      "reference": "n6-hd4",
+      "startup": "pass",
+      "route_equal": true,
+      "route_sha256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+      "views": 3169,
+      "different_device_ranges_inclusive": {
+        "LEVELIVE view": [
+          88,
+          88
+        ],
+        "LEVELTREE": [
+          88,
+          88
+        ]
+      },
+      "sampled_files": 142,
+      "different_files": [],
+      "all_sample_files_sha256": "059efcfab1142752076e170a4e3763a11d9a561a7da7162be9fa03bfb331320c"
+    }
+  },
+  "first_native_difference": {
+    "plays": [
+      691,
+      1372
+    ],
+    "sampled_owner": 7567,
+    "rigid_child": 18,
+    "skin_parts": 3,
+    "color_pixel_counts": {
+      "710": 2,
+      "712": 2
+    },
+    "depth_pixel_counts": {
+      "710": 4,
+      "712": 3
+    },
+    "changed_ids": 0,
+    "affected_pixel_id": "0xc0000041",
+    "cause": "unresolved"
+  }
+}
