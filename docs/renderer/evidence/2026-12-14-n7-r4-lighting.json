@@ -1,0 +1,706 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "private_probe_by": "Muse Spark 1.3",
+  "base": "9b4aa15f3",
+  "backend": "R4 D3D11",
+  "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+  "native_lighting_verified": false,
+  "probe_runs": {
+    "pa": {
+      "revision": 1,
+      "exe_sha256": "30632ed32d42a68302a40958cb0b3b9aedf311cbfd90bc88f0621d510f3dea10",
+      "attachments": 142,
+      "probe_sources": {
+        "r4_R_render.cpp": "e2e43aaff19838c2c5e70ac1c8305bb0cd9bd8d452ef9b6481a2f3c6299b463b",
+        "r4_rendertarget_phase_combine.cpp": "0c15b4893949dee4f519183bad74dc4c0de7a0753ad44b6d6477161db8969156"
+      }
+    },
+    "pb": {
+      "revision": 2,
+      "exe_sha256": "59f03ce56c754fe2a570652b6af83fbd372d2edf9adc86c2b3cedd31f759c324",
+      "attachments": 142,
+      "probe_sources": {
+        "r4_R_render.cpp": "c824afddc045c0c655e817084af679a2a5b359720f444d5059d6cd669e11eac3",
+        "r4_rendertarget_phase_combine.cpp": "0c15b4893949dee4f519183bad74dc4c0de7a0753ad44b6d6477161db8969156"
+      }
+    },
+    "pc": {
+      "revision": 3,
+      "exe_sha256": "11b64c7f8b70b17d761dc79af5ab860bac6963683fde6c8bf7fa0f7eeae74a5f",
+      "attachments": 142,
+      "probe_sources": {
+        "r4_R_render.cpp": "c824afddc045c0c655e817084af679a2a5b359720f444d5059d6cd669e11eac3",
+        "r4_rendertarget_phase_combine.cpp": "f1c520147e12f053e5795522d36d54f33ab7383329c23b6148ca5e8e363812b6"
+      }
+    },
+    "pd": {
+      "revision": 3,
+      "exe_sha256": "11b64c7f8b70b17d761dc79af5ab860bac6963683fde6c8bf7fa0f7eeae74a5f",
+      "attachments": 142,
+      "probe_sources": {
+        "r4_R_render.cpp": "c824afddc045c0c655e817084af679a2a5b359720f444d5059d6cd669e11eac3",
+        "r4_rendertarget_phase_combine.cpp": "f1c520147e12f053e5795522d36d54f33ab7383329c23b6148ca5e8e363812b6"
+      }
+    }
+  },
+  "standard_planes": [
+    {
+      "a": "n7ra",
+      "b": "pa",
+      "issue": true,
+      "snapshot": true,
+      "passes": true,
+      "batches": true,
+      "dyn": true,
+      "status": "gate_failed",
+      "exact": 54,
+      "geometry_exact": 21,
+      "failed_metrics": {
+        "f251/main/gbuffer/velocity": 2,
+        "f251/main/pre_aa/velocity": 2,
+        "f251/main/post_aa/aa_output": 1,
+        "f251/main/post_aa/taa_history_out": 1
+      }
+    },
+    {
+      "a": "n7ra",
+      "b": "pb",
+      "issue": true,
+      "snapshot": true,
+      "passes": true,
+      "batches": true,
+      "dyn": true,
+      "status": "gate_failed",
+      "exact": 54,
+      "geometry_exact": 21,
+      "failed_metrics": {
+        "f251/main/gbuffer/velocity": 2,
+        "f251/main/pre_aa/velocity": 2,
+        "f251/main/post_aa/aa_output": 1,
+        "f251/main/post_aa/taa_history_out": 1
+      }
+    },
+    {
+      "a": "n7ra",
+      "b": "pc",
+      "issue": true,
+      "snapshot": true,
+      "passes": true,
+      "batches": true,
+      "dyn": true,
+      "status": "gate_failed",
+      "exact": 47,
+      "geometry_exact": 18,
+      "failed_metrics": {
+        "f251/main/gbuffer/velocity": 2,
+        "f251/main/pre_aa/velocity": 2,
+        "f251/main/post_aa/aa_output": 1,
+        "f251/main/post_aa/taa_history_out": 1
+      }
+    },
+    {
+      "a": "n7ra",
+      "b": "pd",
+      "issue": true,
+      "snapshot": true,
+      "passes": true,
+      "batches": true,
+      "dyn": true,
+      "status": "gate_failed",
+      "exact": 54,
+      "geometry_exact": 21,
+      "failed_metrics": {
+        "f251/main/gbuffer/velocity": 2,
+        "f251/main/pre_aa/velocity": 2,
+        "f251/main/post_aa/aa_output": 1,
+        "f251/main/post_aa/taa_history_out": 1
+      }
+    },
+    {
+      "a": "pc",
+      "b": "pd",
+      "issue": true,
+      "snapshot": true,
+      "passes": true,
+      "batches": true,
+      "dyn": true,
+      "status": "gate_passed",
+      "exact": 51,
+      "geometry_exact": 18,
+      "failed_metrics": {}
+    }
+  ],
+  "lighting_repeats": {
+    "pc_vs_pb": {
+      "exact": 60,
+      "differences": [
+        {
+          "play": 80,
+          "view": "main",
+          "role": "resolved",
+          "pixels": 6,
+          "max_delta": 0.0260467529296875,
+          "channels": [
+            6,
+            6,
+            6,
+            0
+          ]
+        },
+        {
+          "play": 80,
+          "view": "main",
+          "role": "forward",
+          "pixels": 6,
+          "max_delta": 0.0260467529296875,
+          "channels": [
+            6,
+            6,
+            6,
+            0
+          ]
+        },
+        {
+          "play": 80,
+          "view": "main",
+          "role": "prebloom",
+          "pixels": 6,
+          "max_delta": 0.0260467529296875,
+          "channels": [
+            6,
+            6,
+            6,
+            0
+          ]
+        },
+        {
+          "play": 80,
+          "view": "main",
+          "role": "pressfxbloom",
+          "pixels": 1,
+          "max_delta": 1.0,
+          "channels": [
+            1,
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    "pc_vs_pd": {
+      "exact": 60,
+      "differences": [
+        {
+          "play": 80,
+          "view": "main",
+          "role": "resolved",
+          "pixels": 6,
+          "max_delta": 0.0260467529296875,
+          "channels": [
+            6,
+            6,
+            6,
+            0
+          ]
+        },
+        {
+          "play": 80,
+          "view": "main",
+          "role": "forward",
+          "pixels": 6,
+          "max_delta": 0.0260467529296875,
+          "channels": [
+            6,
+            6,
+            6,
+            0
+          ]
+        },
+        {
+          "play": 80,
+          "view": "main",
+          "role": "prebloom",
+          "pixels": 6,
+          "max_delta": 0.0260467529296875,
+          "channels": [
+            6,
+            6,
+            6,
+            0
+          ]
+        },
+        {
+          "play": 80,
+          "view": "main",
+          "role": "pressfxbloom",
+          "pixels": 3,
+          "max_delta": 1.0,
+          "channels": [
+            2,
+            0,
+            1,
+            0
+          ]
+        }
+      ]
+    }
+  },
+  "views": {
+    "80/main": {
+      "candidates": {
+        "point": 10,
+        "spot": 0,
+        "shadowed": 60
+      },
+      "sun_active": 1,
+      "combine": {
+        "amb": [
+          0.04,
+          0.04,
+          0.04
+        ],
+        "env": [
+          2.902634,
+          2.723268,
+          2.70305,
+          0.008801
+        ],
+        "fog": [
+          0.33236,
+          0.322598,
+          0.367324
+        ],
+        "sunclr": [
+          0.9,
+          0.405792,
+          0.153634,
+          0.7152
+        ],
+        "sundir": [
+          -0.242259,
+          0.028949,
+          0.96978
+        ],
+        "weight": 0.008801,
+        "rain": 0.0,
+        "fogden": 0.9,
+        "wet": 0.0
+      },
+      "foreground_pixels": 3513681,
+      "foreground_over_one": 0,
+      "resolved_over_one": 23768,
+      "above_one_mask_preserved": true,
+      "changed_rgb_pixels": {
+        "prelocal": 0,
+        "accum": 3653,
+        "clouds": 1052683,
+        "resolved": 3513679,
+        "forward": 5740,
+        "prebloom": 168
+      },
+      "fnv1a64": {
+        "sky": "563ee344278440a0",
+        "aftersun": "8850bce4fc00488a",
+        "prelocal": "8850bce4fc00488a",
+        "accum": "e9a2ab849dc6584b",
+        "clouds": "ae3414daf29ef163",
+        "resolved": "943bd5f5270ec182",
+        "forward": "1f0ca3950da5da01",
+        "prebloom": "6c5d320db40f3991",
+        "pressfxbloom": "67b02422695b6aa5",
+        "pressfxemissive": "b762690c07362325"
+      }
+    },
+    "250/pip": {
+      "candidates": {
+        "point": 3,
+        "spot": 0,
+        "shadowed": 14
+      },
+      "sun_active": 1,
+      "combine": {
+        "amb": [
+          0.04,
+          0.04,
+          0.04
+        ],
+        "env": [
+          2.904278,
+          2.725138,
+          2.704127,
+          0.011949
+        ],
+        "fog": [
+          0.332203,
+          0.322383,
+          0.367082
+        ],
+        "sunclr": [
+          0.9,
+          0.406075,
+          0.15386,
+          0.7152
+        ],
+        "sundir": [
+          -0.241797,
+          0.02871,
+          0.969902
+        ],
+        "weight": 0.011949,
+        "rain": 0.0,
+        "fogden": 0.9,
+        "wet": 0.0
+      },
+      "foreground_pixels": 508254,
+      "foreground_over_one": 0,
+      "resolved_over_one": 0,
+      "above_one_mask_preserved": true,
+      "changed_rgb_pixels": {
+        "prelocal": 0,
+        "accum": 1791,
+        "clouds": 0,
+        "resolved": 508254,
+        "forward": 263
+      },
+      "fnv1a64": {
+        "sky": "f5503b4df6ea8c61",
+        "aftersun": "07bd73ea7b62755a",
+        "prelocal": "07bd73ea7b62755a",
+        "accum": "5f302589326ea6d7",
+        "clouds": "f5503b4df6ea8c61",
+        "resolved": "fecd598b5fd6f6f9",
+        "forward": "c03a34da7bc94c8e"
+      }
+    },
+    "250/main": {
+      "candidates": {
+        "point": 10,
+        "spot": 0,
+        "shadowed": 60
+      },
+      "sun_active": 1,
+      "combine": {
+        "amb": [
+          0.04,
+          0.04,
+          0.04
+        ],
+        "env": [
+          2.904278,
+          2.725138,
+          2.704127,
+          0.011949
+        ],
+        "fog": [
+          0.332203,
+          0.322383,
+          0.367082
+        ],
+        "sunclr": [
+          0.9,
+          0.406075,
+          0.15386,
+          0.7152
+        ],
+        "sundir": [
+          -0.241797,
+          0.02871,
+          0.969902
+        ],
+        "weight": 0.011949,
+        "rain": 0.0,
+        "fogden": 0.9,
+        "wet": 0.0
+      },
+      "foreground_pixels": 3511748,
+      "foreground_over_one": 0,
+      "resolved_over_one": 22906,
+      "above_one_mask_preserved": true,
+      "changed_rgb_pixels": {
+        "prelocal": 0,
+        "accum": 3319,
+        "clouds": 1053603,
+        "resolved": 3511746,
+        "forward": 8398,
+        "prebloom": 26
+      },
+      "fnv1a64": {
+        "sky": "4cb5a42a3d488c7b",
+        "aftersun": "18d7b4d5f6bf6bf2",
+        "prelocal": "18d7b4d5f6bf6bf2",
+        "accum": "614f6530b66f8c5c",
+        "clouds": "98745f8aba4ddb51",
+        "resolved": "44132343f7ffc8d2",
+        "forward": "5c076047aea4ac01",
+        "prebloom": "d78d0cde159587eb",
+        "pressfxbloom": "ef241028ad5b3c60",
+        "pressfxemissive": "b762690c07362325"
+      }
+    },
+    "251/pip": {
+      "candidates": {
+        "point": 3,
+        "spot": 0,
+        "shadowed": 14
+      },
+      "sun_active": 1,
+      "combine": {
+        "amb": [
+          0.04,
+          0.04,
+          0.04
+        ],
+        "env": [
+          2.904287,
+          2.725148,
+          2.704133,
+          0.011967
+        ],
+        "fog": [
+          0.332202,
+          0.322381,
+          0.367081
+        ],
+        "sunclr": [
+          0.9,
+          0.406077,
+          0.153862,
+          0.7152
+        ],
+        "sundir": [
+          -0.241794,
+          0.028709,
+          0.969903
+        ],
+        "weight": 0.011967,
+        "rain": 0.0,
+        "fogden": 0.9,
+        "wet": 0.0
+      },
+      "foreground_pixels": 508254,
+      "foreground_over_one": 0,
+      "resolved_over_one": 0,
+      "above_one_mask_preserved": true,
+      "changed_rgb_pixels": {
+        "prelocal": 0,
+        "accum": 1789,
+        "clouds": 0,
+        "resolved": 508254,
+        "forward": 262
+      },
+      "fnv1a64": {
+        "sky": "a9d326699e792543",
+        "aftersun": "f76115968177f2c9",
+        "prelocal": "f76115968177f2c9",
+        "accum": "2b17078cad1fc64c",
+        "clouds": "a9d326699e792543",
+        "resolved": "aa192b63b9a18188",
+        "forward": "58ed74cef7559725"
+      }
+    },
+    "251/main": {
+      "candidates": {
+        "point": 10,
+        "spot": 0,
+        "shadowed": 60
+      },
+      "sun_active": 1,
+      "combine": {
+        "amb": [
+          0.04,
+          0.04,
+          0.04
+        ],
+        "env": [
+          2.904287,
+          2.725148,
+          2.704133,
+          0.011967
+        ],
+        "fog": [
+          0.332202,
+          0.322381,
+          0.367081
+        ],
+        "sunclr": [
+          0.9,
+          0.406077,
+          0.153862,
+          0.7152
+        ],
+        "sundir": [
+          -0.241794,
+          0.028709,
+          0.969903
+        ],
+        "weight": 0.011967,
+        "rain": 0.0,
+        "fogden": 0.9,
+        "wet": 0.0
+      },
+      "foreground_pixels": 3512365,
+      "foreground_over_one": 0,
+      "resolved_over_one": 22735,
+      "above_one_mask_preserved": true,
+      "changed_rgb_pixels": {
+        "prelocal": 0,
+        "accum": 3288,
+        "clouds": 1052140,
+        "resolved": 3512365,
+        "forward": 8116,
+        "prebloom": 33
+      },
+      "fnv1a64": {
+        "sky": "833e9cd9bfcefff4",
+        "aftersun": "164a9ffff3eecfbb",
+        "prelocal": "164a9ffff3eecfbb",
+        "accum": "b5464fad2972946b",
+        "clouds": "f442b8f6e05e0135",
+        "resolved": "21115b8d77ebde68",
+        "forward": "f7b5d111578b9113",
+        "prebloom": "02ffa6c8167573a2",
+        "pressfxbloom": "85f68d4aa27d38e1",
+        "pressfxemissive": "b762690c07362325"
+      }
+    },
+    "800/main": {
+      "candidates": {
+        "point": 11,
+        "spot": 0,
+        "shadowed": 60
+      },
+      "sun_active": 1,
+      "combine": {
+        "amb": [
+          0.04,
+          0.04,
+          0.04
+        ],
+        "env": [
+          2.909594,
+          2.731188,
+          2.70761,
+          0.022134
+        ],
+        "fog": [
+          0.331693,
+          0.321686,
+          0.3663
+        ],
+        "sunclr": [
+          0.9,
+          0.406992,
+          0.154594,
+          0.7152
+        ],
+        "sundir": [
+          -0.400951,
+          -0.096632,
+          0.910989
+        ],
+        "weight": 0.022134,
+        "rain": 0.0,
+        "fogden": 0.9,
+        "wet": 0.0
+      },
+      "foreground_pixels": 3353537,
+      "foreground_over_one": 0,
+      "resolved_over_one": 52473,
+      "above_one_mask_preserved": true,
+      "changed_rgb_pixels": {
+        "prelocal": 0,
+        "accum": 2719,
+        "clouds": 1417815,
+        "resolved": 3353537,
+        "forward": 5646,
+        "prebloom": 364
+      },
+      "fnv1a64": {
+        "sky": "d10a5aa16c8b09f7",
+        "aftersun": "155f4725030bddee",
+        "prelocal": "155f4725030bddee",
+        "accum": "8560037730ffccfa",
+        "clouds": "af2c694cc37e8346",
+        "resolved": "35a2f6ef5ec72e4e",
+        "forward": "51b3734655964dc8",
+        "prebloom": "5a230312a9e384be",
+        "pressfxbloom": "45c0a295d4fdc0e5",
+        "pressfxemissive": "b762690c07362325"
+      }
+    },
+    "1775/main": {
+      "candidates": {
+        "point": 0,
+        "spot": 0,
+        "shadowed": 0
+      },
+      "sun_active": 1,
+      "combine": {
+        "amb": [
+          0.04,
+          0.04,
+          0.04
+        ],
+        "env": [
+          2.919019,
+          2.741913,
+          2.713785,
+          0.04019
+        ],
+        "fog": [
+          0.330791,
+          0.320451,
+          0.364913
+        ],
+        "sunclr": [
+          0.9,
+          0.408617,
+          0.155894,
+          0.7152
+        ],
+        "sundir": [
+          -0.899925,
+          -0.241544,
+          -0.363032
+        ],
+        "weight": 0.04019,
+        "rain": 0.0,
+        "fogden": 0.9,
+        "wet": 0.0
+      },
+      "foreground_pixels": 3686400,
+      "foreground_over_one": 0,
+      "resolved_over_one": 0,
+      "above_one_mask_preserved": true,
+      "changed_rgb_pixels": {
+        "prelocal": 0,
+        "accum": 0,
+        "clouds": 1414780,
+        "resolved": 3686400,
+        "forward": 0,
+        "prebloom": 0
+      },
+      "fnv1a64": {
+        "sky": "043c033cfa047273",
+        "aftersun": "45e95b838a4a2325",
+        "prelocal": "45e95b838a4a2325",
+        "accum": "45e95b838a4a2325",
+        "clouds": "c2cde7a365b380fb",
+        "resolved": "dec1404e0e4fcce6",
+        "forward": "dec1404e0e4fcce6",
+        "prebloom": "dec1404e0e4fcce6",
+        "pressfxbloom": "5dc4ce0f999390c4",
+        "pressfxemissive": "b762690c07362325"
+      }
+    }
+  },
+  "notes": [
+    "Discard pa prelocal counts and pixels. That revision sampled the drained package. pb moved the sample before render_lights. pc and pd also observed active sky and cloud bindings.",
+    "The standard projection retains original bytes and order for all 78 images. Sequence numbers and names restored after removal of 64 extra probes. All raw lengths and FNVs checked before comparison.",
+    "Counts describe sorted package entries including shadow faces, not distinct sources or GPU visibility. Combine values are logged to six decimals. View data refers to pc.",
+    "Extra stages use RGBA16F at 2560x1440 except pressfxbloom (RGBA8 at 1280x720) and pressfxemissive (RGBA8 at 2560x1440). PiP stops before both bloom passes. Deltas for RGBA8 are in code values.",
+    "Foreground uses bit 0 of the stencil byte in D24S8. All resolved channels above one occurred outside this mask. R4 combine encodes RGB before fog. No linear HDR proof."
+  ]
+}

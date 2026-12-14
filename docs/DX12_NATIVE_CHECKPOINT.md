@@ -4,6 +4,10 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 14 December 2026 · N7 reference measurements
+
+The owner approved N7. Work continues on milestone 1. The [full R4 measurements](renderer/N7_LIGHTING.md) establish the input formats, light counts and points to compare. The two final instrumented repeats passed the original image gate against each other. Both failed six temporal checks against the uninstrumented control. Archived N0 parity also remains open. Keep all original bounds. Next compare the live camera, light and weather inputs against R4 and verify the native G-buffer and lighting path. No N7 milestone has passed.
+
 ## 14 December 2026 · N6 phase review
 
 **N6 passed.** Gemini 4 Neon at Medium independently reviewed `48a0e1daa..009684955`. Release x64 `442e43264` matches the reviewed engine sources. The reviewer reproduced the reduced opaque comparisons, NPC registration and removal, first-person motion, input, HUD and paused menu checks. All 708 Python tests passed again. The reviewer inspected the archived 443 passing C++ tests and hardware results. No blocking fixes or tolerance changes were needed. See [findings and disposition](renderer/N6_GAMEPLAY.md#independent-review).

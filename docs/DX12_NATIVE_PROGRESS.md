@@ -4,7 +4,7 @@
 
 ![Native Cordon delivery and follow-up checks by phase](renderer/native-progress.svg)
 
-**Next up · Phase N7** — Awaiting owner approval. Start with [G-buffer and lighting comparisons](DX12_NATIVE_PLAN.md#n7). Track the full R4 differences as shadow and lighting passes return. Verify that [linear highlights survive until display mapping](DX12_NATIVE_PLAN.md#n7-lighting).
+**In progress · Phase N7** — [G-buffer and lighting comparisons](DX12_NATIVE_PLAN.md#n7) against the pinned R4 workload. Keep N6 as the rollback control. Track the full R4 differences as shadow and lighting passes return. Verify that [linear highlights survive until display mapping](DX12_NATIVE_PLAN.md#n7-lighting).
 
 [N6 passed independent Neon Medium review](DX12_NATIVE_CHECKPOINT.md#14-december-2026--n6-phase-review), including [HDR composition readiness](renderer/N6_GAMEPLAY.md#composition-evidence-for-independent-review). The reduced scene supports animated actors, first-person motion, input, HUD, text and paused menus. Full shading, PiP lens composition and removal of D3D11On12 remain open.
 
@@ -83,7 +83,7 @@ Restore [moving objects and interaction](DX12_NATIVE_PLAN.md#n6) on the same rou
 
 ### N7 · Lighting and effects
 
-Restore [world passes](DX12_NATIVE_PLAN.md#n7) and verify shadows independently of camera visibility. [Required HDR readiness check](DX12_NATIVE_PLAN.md#n7-lighting).
+Compare against the [full R4 captures](renderer/N7_LIGHTING.md). Restore [world passes](DX12_NATIVE_PLAN.md#n7) and verify shadows independently of camera visibility. [Required HDR readiness check](DX12_NATIVE_PLAN.md#n7-lighting).
 
 - [ ] Validate G-buffer outputs, lighting resolve, local lights, sky and weather.
 - [ ] Compare every sun cascade including off-screen, alternate and alpha-tested casters.
