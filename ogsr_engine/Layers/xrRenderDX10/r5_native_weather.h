@@ -93,10 +93,11 @@ public:
     // Per-slot-per-view upload pair, kept alive by the caller until the
     // submission that references it retires. Buffers are UPLOAD heaps
     // (constants 512 bytes: sky constants at +0, dome at +256; VB/IB
-    // grown to fit; staging grown to fit the largest image upload);
-    // textures are DEFAULT heaps; readbacks are READBACK heaps sized to
-    // the sampled extent. Refilled/updated on every record(), never
-    // mapped for reading.
+    // grown to fit; per-image-slot staging grown to fit that slot's
+    // upload, so the up-to-4 image copies in one record never share a
+    // staging buffer); textures are DEFAULT heaps; readbacks are
+    // READBACK heaps sized to the sampled extent. Refilled/updated on
+    // every record(), never mapped for reading.
     struct Upload
     {
         Upload() = default;
@@ -119,7 +120,8 @@ public:
                 vb_ = std::move(other.vb_);
                 ib_ = std::move(other.ib_);
                 constants_ = std::move(other.constants_);
-                staging_ = std::move(other.staging_);
+                for (unsigned i = 0; i < kImageSlots; ++i)
+                    staging_[i] = std::move(other.staging_[i]);
                 readbacks_[0] = std::move(other.readbacks_[0]);
                 readbacks_[1] = std::move(other.readbacks_[1]);
                 orphans_ = std::move(other.orphans_);
@@ -129,7 +131,8 @@ public:
                 readbackBytes_[1] = other.readbackBytes_[1];
                 vbBytes_ = other.vbBytes_;
                 ibBytes_ = other.ibBytes_;
-                stagingBytes_ = other.stagingBytes_;
+                for (unsigned i = 0; i < kImageSlots; ++i)
+                    stagingBytes_[i] = other.stagingBytes_[i];
                 srvStride_ = other.srvStride_;
                 capWidth_ = other.capWidth_;
                 capHeight_ = other.capHeight_;
@@ -142,7 +145,8 @@ public:
                 other.readbackBytes_[1] = 0;
                 other.vbBytes_ = 0;
                 other.ibBytes_ = 0;
-                other.stagingBytes_ = 0;
+                for (unsigned i = 0; i < kImageSlots; ++i)
+                    other.stagingBytes_[i] = 0;
                 other.srvStride_ = 0;
                 other.capWidth_ = 0;
                 other.capHeight_ = 0;
@@ -162,14 +166,21 @@ public:
         Microsoft::WRL::ComPtr<ID3D12Resource> vb_;
         Microsoft::WRL::ComPtr<ID3D12Resource> ib_;
         Microsoft::WRL::ComPtr<ID3D12Resource> constants_;
-        Microsoft::WRL::ComPtr<ID3D12Resource> staging_;
+        // One staging buffer per image slot: the copies for all slots
+        // are recorded into the same submission, so sharing one buffer
+        // with Offset 0 would let a later slot overwrite an earlier
+        // slot's rows before the GPU runs. Per-slot buffers give each
+        // copy an independent lifetime; a slot's buffer is only
+        // overwritten by that same slot's next upload, which the caller
+        // guarantees happens after retirement.
+        Microsoft::WRL::ComPtr<ID3D12Resource> staging_[kImageSlots];
         Microsoft::WRL::ComPtr<ID3D12Resource> readbacks_[2];
         std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>> orphans_;
         D3D12_SUBRESOURCE_FOOTPRINT footprints_[2]{};
         UINT64 readbackBytes_[2] = { 0, 0 };
         UINT64 vbBytes_ = 0;
         UINT64 ibBytes_ = 0;
-        UINT64 stagingBytes_ = 0;
+        UINT64 stagingBytes_[kImageSlots] = { 0, 0, 0, 0 };
         UINT srvStride_ = 0;
         UINT capWidth_ = 0;
         UINT capHeight_ = 0;
@@ -1485,10 +1496,32 @@ private:
             heapCpu(upload, slot));
     }
 
+    // Writes a valid null Texture2D descriptor so an unbound cloud
+    // slot still names a real heap entry. The sky/full draws bind the
+    // whole t0..t4 table, so slots 2..3 must be valid even when the
+    // dome is disabled or was just cleared after a previous record.
+    static void writeNullImageSrv(ID3D12Device* device, Upload& upload,
+        UINT slot)
+    {
+        D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
+        srv.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        srv.Shader4ComponentMapping =
+            D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        srv.Texture2D.MostDetailedMip = 0;
+        srv.Texture2D.MipLevels = 1;
+        srv.Texture2D.PlaneSlice = 0;
+        srv.Texture2D.ResourceMinLODClamp = 0.0f;
+        // Null resource: valid descriptor, samples as zero/black.
+        device->CreateShaderResourceView(nullptr, &srv,
+            heapCpu(upload, slot));
+    }
+
     // Per-slot images: sky cubes on slots 0..1, cloud 2D on 2..3 when
     // enabled. Same pointer reuses the texture; a new pointer uploads
     // and orphans the old (retired by caller contract). Disabled cloud
-    // slots are released to orphans.
+    // slots are released to orphans and rebound as null Texture2D
+    // descriptors so the heap stays fully valid.
     static HRESULT ensureImages(ID3D12Device* device,
         ID3D12GraphicsCommandList* list,
         const level_weather::Stream& stream, Upload& upload)
@@ -1518,6 +1551,14 @@ private:
                         std::move(upload.textures_[slot]));
                     upload.owners_[slot].reset();
                 }
+                try
+                {
+                    writeNullImageSrv(device, upload, slot);
+                }
+                catch (...)
+                {
+                    return E_FAIL;
+                }
                 continue;
             }
             const auto& want = stream.dome.images[i];
@@ -1534,11 +1575,14 @@ private:
         return S_OK;
     }
 
-    // Uploads one tight mip0 image pitch-correct through the staging
-    // buffer: staging rows follow the footprint RowPitch (never the tight
-    // source pitch), one CopyTextureRegion per face, six faces in order
-    // for cubes, then a whole-resource transition to readable. The old
-    // texture is orphaned only after the new one is fully ready.
+    // Uploads one tight mip0 image pitch-correct through the slot's own
+    // staging buffer: staging rows follow the footprint RowPitch (never
+    // the tight source pitch), one CopyTextureRegion per face, six faces
+    // in order for cubes, then a whole-resource transition to readable.
+    // Each slot owns its staging buffer so the copies for all slots in
+    // one record never share memory; no wait is needed because nothing
+    // is overwritten while in flight. The old texture is orphaned only
+    // after the new one is fully ready.
     static HRESULT uploadImage(ID3D12Device* device,
         ID3D12GraphicsCommandList* list, Upload& upload, unsigned slot,
         const std::shared_ptr<const level_weather::Image>& owner, bool cube)
@@ -1551,6 +1595,49 @@ private:
             return E_INVALIDARG;
         const UINT edge = image.size;
         const UINT faces = cube ? 6u : 1u;
+
+        // Tight source shape per face: BC rows are block rows
+        // (edge/4), uncompressed rows are texel rows (edge). B
+        // validators guarantee bytes.size() ==
+        // tightByteCount(format, edge, cube); recheck here fail-closed.
+        const bool compressed =
+            image.format == level_weather::Format::BC1 ||
+            image.format == level_weather::Format::BC2 ||
+            image.format == level_weather::Format::BC3;
+        if (compressed && (edge % 4u) != 0u)
+            return E_INVALIDARG;
+        const UINT64 expectRows =
+            static_cast<UINT64>(compressed ? edge / 4u : edge);
+        UINT64 tightFace = 0;
+        switch (image.format)
+        {
+        case level_weather::Format::BC1:
+            tightFace = static_cast<UINT64>(edge / 4u) *
+                static_cast<UINT64>(edge / 4u) * 8u;
+            break;
+        case level_weather::Format::BC2:
+        case level_weather::Format::BC3:
+            tightFace = static_cast<UINT64>(edge / 4u) *
+                static_cast<UINT64>(edge / 4u) * 16u;
+            break;
+        default:
+            tightFace = static_cast<UINT64>(edge) *
+                static_cast<UINT64>(edge) * 4u;
+            break;
+        }
+        if (tightFace == 0 || expectRows == 0)
+            return E_INVALIDARG;
+        if (tightFace > static_cast<UINT64>(SIZE_MAX) /
+            static_cast<UINT64>(faces))
+        {
+            return E_INVALIDARG;
+        }
+        if (static_cast<UINT64>(image.bytes.size()) !=
+            tightFace * static_cast<UINT64>(faces))
+        {
+            return E_INVALIDARG;
+        }
+        const UINT64 tightPitch = tightFace / expectRows;
 
         D3D12_RESOURCE_DESC desc{};
         desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
@@ -1574,36 +1661,33 @@ private:
             return E_FAIL;
         for (UINT f = 0; f < faces; ++f)
         {
-            if (numRows[f] != edge || rowBytes[f] == 0)
+            // Rows and tight bytes come from the footprint query, not
+            // from edge: BC faces carry edge/4 block rows.
+            if (static_cast<UINT64>(numRows[f]) != expectRows ||
+                rowBytes[f] != tightPitch)
+            {
                 return E_FAIL;
-        }
-        // Tight source pitch per face: B validators guarantee
-        // bytes.size() == tightByteCount(format, edge, cube).
-        UINT64 tightFace = 0;
-        switch (image.format)
-        {
-        case level_weather::Format::BC1:
-            tightFace = static_cast<UINT64>(edge / 4u) *
-                static_cast<UINT64>(edge / 4u) * 8u;
-            break;
-        case level_weather::Format::BC2:
-        case level_weather::Format::BC3:
-            tightFace = static_cast<UINT64>(edge / 4u) *
-                static_cast<UINT64>(edge / 4u) * 16u;
-            break;
-        default:
-            tightFace = static_cast<UINT64>(edge) *
-                static_cast<UINT64>(edge) * 4u;
-            break;
-        }
-        if (tightFace == 0 ||
-            image.bytes.size() != tightFace * static_cast<UINT64>(faces))
-        {
-            return E_INVALIDARG;
+            }
+            const UINT64 pitch = layouts[f].Footprint.RowPitch;
+            if (layouts[f].Footprint.Format != format || pitch < rowBytes[f])
+                return E_FAIL;
+            // Offset + (rows-1)*RowPitch + rowBytes <= stagingNeed,
+            // overflow-safe. rows >= 1 here (expectRows != 0, equal).
+            const UINT64 rows = static_cast<UINT64>(numRows[f]);
+            if (pitch == 0)
+                return E_FAIL;
+            if ((rows - 1u) > (UINT64_MAX - rowBytes[f]) / pitch)
+                return E_FAIL;
+            const UINT64 extent = (rows - 1u) * pitch + rowBytes[f];
+            if (layouts[f].Offset > stagingNeed ||
+                extent > stagingNeed - layouts[f].Offset)
+            {
+                return E_FAIL;
+            }
         }
 
-        HRESULT hr = ensureBuffer(device, upload.staging_,
-            upload.stagingBytes_, stagingNeed, upload.orphans_);
+        HRESULT hr = ensureBuffer(device, upload.staging_[slot],
+            upload.stagingBytes_[slot], stagingNeed, upload.orphans_);
         if (FAILED(hr))
             return hr;
 
@@ -1620,7 +1704,8 @@ private:
         }
 
         void* cpu = nullptr;
-        hr = upload.staging_->Map(0, nullptr, &cpu);
+        const D3D12_RANGE noRead{ 0, 0 }; // write-only: CPU never reads
+        hr = upload.staging_[slot]->Map(0, &noRead, &cpu);
         if (FAILED(hr) || cpu == nullptr)
             return FAILED(hr) ? hr : E_FAIL;
         const std::uint8_t* srcFace = image.bytes.data();
@@ -1660,12 +1745,13 @@ private:
             srcFace += tightFace;
         }
         const D3D12_RANGE wrote{ 0, static_cast<SIZE_T>(stagingNeed) };
-        upload.staging_->Unmap(0, &wrote);
+        upload.staging_[slot]->Unmap(0, &wrote);
 
         // Copies are recorded before any render target is bound (the
         // caller runs ensureUpload first), then the texture becomes a
-        // readable input for the rest of the submission. Staging stays
-        // alive in the Upload; it is never released while in flight.
+        // readable input for the rest of the submission. The slot's
+        // staging stays alive in the Upload; it is never released while
+        // in flight, and no other slot writes it.
         for (UINT f = 0; f < faces; ++f)
         {
             D3D12_TEXTURE_COPY_LOCATION dst{};
@@ -1673,7 +1759,7 @@ private:
             dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
             dst.SubresourceIndex = f;
             D3D12_TEXTURE_COPY_LOCATION src{};
-            src.pResource = upload.staging_.Get();
+            src.pResource = upload.staging_[slot].Get();
             src.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
             src.PlacedFootprint = layouts[f];
             list->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
@@ -1815,7 +1901,8 @@ private:
             layers[1].pad0 = 0;
 
             void* cpu = nullptr;
-            HRESULT hr = upload.constants_->Map(0, nullptr, &cpu);
+            const D3D12_RANGE noRead{ 0, 0 }; // write-only
+            HRESULT hr = upload.constants_->Map(0, &noRead, &cpu);
             if (FAILED(hr) || cpu == nullptr)
                 return FAILED(hr) ? hr : E_FAIL;
             std::memcpy(cpu, layers, sizeof(layers));
@@ -1848,7 +1935,8 @@ private:
                 stream.dome.indices.size() * sizeof(std::uint16_t);
 
             void* cpu = nullptr;
-            HRESULT hr = upload.vb_->Map(0, nullptr, &cpu);
+            const D3D12_RANGE noRead{ 0, 0 }; // write-only
+            HRESULT hr = upload.vb_->Map(0, &noRead, &cpu);
             if (FAILED(hr) || cpu == nullptr)
                 return FAILED(hr) ? hr : E_FAIL;
             BYTE* dst = static_cast<BYTE*>(cpu);
@@ -1864,7 +1952,8 @@ private:
             const D3D12_RANGE wroteVb{ 0, skyVb + domeVb };
             upload.vb_->Unmap(0, &wroteVb);
 
-            hr = upload.ib_->Map(0, nullptr, &cpu);
+            const D3D12_RANGE noReadIb{ 0, 0 }; // write-only
+            hr = upload.ib_->Map(0, &noReadIb, &cpu);
             if (FAILED(hr) || cpu == nullptr)
                 return FAILED(hr) ? hr : E_FAIL;
             dst = static_cast<BYTE*>(cpu);
