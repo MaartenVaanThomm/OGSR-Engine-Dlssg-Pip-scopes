@@ -14,8 +14,10 @@
 // untouched, selectTree() over single/progressive tree visuals with the exact
 // stride-32 Short4-UV0 layout, wind gating, and validate() over
 // disabled/active streams, all three cascade matrix fits, ordinal gaps and
-// the tree/draw caps plus tree rederivation, instance data and ordinal merge.
-// No D3D/device/game state.
+// the tree/draw caps plus tree rederivation, instance data and ordinal merge,
+// plus validatePublished() parity: mode agreement on good streams, full-path
+// rejection of forged stale payloads, and published fail-closed on forged
+// windows, metadata, palettes, matrices and counts. No D3D/device/game state.
 // Tests by Muse Spark 1.3 (Meta, T3 Code).
 
 namespace
@@ -1389,6 +1391,141 @@ TEST(LevelShadow, ValidateTrees)
         s.cascades[1].trees.push_back(MakeTree(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, 2, 1));
         s.cascades[1].trees.push_back(MakeTree(cat, 8, 1, TreeMode::Branch, kCutoutImage, kCutoutRef, 3, 1));
         CHECK(ValidateOk(s, cat));
+    }
+}
+
+Stream MakePublishedModelStream(const Catalog& cat)
+{
+    Stream s = MakeValidStream(cat);
+    auto mesh = MakeModelMesh();
+    s.cascades[1].models.push_back(MakeModelDraw(mesh, s.cascades[1].transform, 2));
+    s.cascades[1].models.push_back(MakeModelSkinnedDraw(s.cascades[1].transform, 3));
+    s.cascades[1].dynamic = 2;
+    return s;
+}
+
+bool ValidatePublishedOk(const Stream& s, const Catalog& cat)
+{
+    return level_shadow::validatePublished(s, cat, kImageCount);
+}
+
+TEST(LevelShadow, ValidatePublishedAgreesOnGoodStreams)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    // Good streams validate identically on both paths: the published O(1)
+    // model check is exact when the payload was sealed at publication.
+    CHECK(ValidatePublishedOk(MakePublishedModelStream(cat), cat));
+    Stream off{};
+    CHECK(level_shadow::validate(off, cat, kImageCount));
+    CHECK(ValidatePublishedOk(off, cat));
+}
+
+TEST(LevelShadow, ValidateFullRejectsForgedStalePayload)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    // Forged stale payload: vertex content mutated after the hash was
+    // sealed. The full path rehashes the whole immutable mesh and fails
+    // closed; the published path skips that rescan by design (the rehash
+    // ran at publication and on first registration), so it still accepts.
+    auto stale = MakeModelMesh();
+    stale->vb[0].position[0] += 2.f;
+    Stream s = MakeValidStream(cat);
+    s.cascades[1].models.push_back(MakeModelDraw(stale, s.cascades[1].transform, 2));
+    s.cascades[1].dynamic = 1;
+    CHECK(!ValidateOk(s, cat));
+    CHECK(ValidatePublishedOk(s, cat));
+}
+
+TEST(LevelShadow, ValidatePublishedRejectsBadModelPayloads)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    Stream base = MakeValidStream(cat);
+    const float (&xf)[16] = base.cascades[1].transform;
+    // Every forgery below must fail closed on both paths: the published
+    // check keeps the full window, metadata, palette, matrix and count
+    // rules, skipping only the vertex and hash rescans.
+    auto forged = [&](ModelDraw d) {
+        Stream s = MakeValidStream(cat);
+        s.cascades[1].models.push_back(d);
+        s.cascades[1].dynamic = 1;
+        return !ValidateOk(s, cat) && !ValidatePublishedOk(s, cat);
+    };
+    { // Selected index window: overrun, unaligned count, short vertices,
+      // and a selected index past the vertex count.
+        auto m = MakeModelMesh();
+        ModelDraw d = MakeModelDraw(m, xf, 2);
+        d.first = 10;
+        CHECK(forged(d));
+        d = MakeModelDraw(m, xf, 2);
+        d.count = 4;
+        CHECK(forged(d));
+        d = MakeModelDraw(m, xf, 2);
+        d.vertices = 3;
+        CHECK(forged(d));
+        d = MakeModelDraw(m, xf, 2);
+        d.count = 9;
+        CHECK(forged(d));
+    }
+    { // Immutable metadata: zero hash, too many influences, cached joint.
+        auto m = MakeModelMesh();
+        ModelDraw d = MakeModelDraw(m, xf, 2);
+        m->hash = 0;
+        CHECK(forged(d));
+        m = MakeModelMesh();
+        d = MakeModelDraw(m, xf, 2);
+        m->influences = 5;
+        CHECK(forged(d));
+        m = MakeModelMesh();
+        d = MakeModelDraw(m, xf, 2);
+        m->maxJoint = 5;
+        CHECK(forged(d));
+    }
+    { // Matrices: non-finite objectWorld, non-affine world, stale wvp.
+        auto m = MakeModelMesh();
+        ModelDraw d = MakeModelDraw(m, xf, 2);
+        d.objectWorld[0] = std::numeric_limits<float>::quiet_NaN();
+        CHECK(forged(d));
+        d = MakeModelDraw(m, xf, 2);
+        d.world[15] = 0.f;
+        CHECK(forged(d));
+        d = MakeModelDraw(m, xf, 2);
+        d.wvp[12] += 1.f;
+        CHECK(forged(d));
+        d = MakeModelSkinnedDraw(xf, 2);
+        d.palette.clear();
+        CHECK(forged(d));
+        d = MakeModelDraw(m, xf, 2);
+        level_skin::Bone bone{};
+        d.palette.push_back(bone);
+        CHECK(forged(d));
+    }
+    { // Model lod/type and the pending count rule hold on both paths.
+        auto m = MakeModelMesh();
+        ModelDraw d = MakeModelDraw(m, xf, 2);
+        d.lod = 0.05f;
+        CHECK(forged(d));
+        d = MakeModelDraw(m, xf, 2);
+        d.type = 3;
+        CHECK(forged(d));
+        Stream s = MakeValidStream(cat);
+        s.cascades[1].models.push_back(MakeModelDraw(m, s.cascades[1].transform, 2));
+        s.cascades[1].dynamic = 2;
+        CHECK(!ValidateOk(s, cat));
+        CHECK(!ValidatePublishedOk(s, cat));
+    }
+    { // Stream-level rules agree too: a non-finite cascade transform and
+      // a bad wind image fail on both paths.
+        Stream s = MakePublishedModelStream(cat);
+        s.cascades[1].transform[0] = std::numeric_limits<float>::infinity();
+        CHECK(!ValidateOk(s, cat));
+        CHECK(!ValidatePublishedOk(s, cat));
+        s = MakePublishedModelStream(cat);
+        s.wind.image = kImageCount;
+        CHECK(!ValidateOk(s, cat));
+        CHECK(!ValidatePublishedOk(s, cat));
     }
 }
 } // namespace

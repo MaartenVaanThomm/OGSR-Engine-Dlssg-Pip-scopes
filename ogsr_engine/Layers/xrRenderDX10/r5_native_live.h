@@ -210,10 +210,12 @@ public:
         // against the live catalog; disabled streams stay empty with
         // generation 0 and allocate/record nothing. Active needs deferred
         // lit playback with the lighting generation and shares the sun.
+        // Published streams were fully rehashed at publication, so enqueue
+        // takes the published O(1) model path over the same words.
         {
             const std::uint32_t imageCount = static_cast<std::uint32_t>(
                 level_texture::instance().names.size());
-            if (!level_shadow::validate(view.shadows,
+            if (!level_shadow::validatePublished(view.shadows,
                     level_catalog::instance(), imageCount))
             {
                 return poison(E_INVALIDARG);
@@ -1700,12 +1702,13 @@ private:
         // three cascades, then restores the G-buffer heap/root plus the
         // full viewport/scissor/topology so the deferred pass below and
         // the next view (main after a PiP) rebind cleanly. Inactive views
-        // record nothing.
+        // record nothing. The pre-record check takes the published O(1)
+        // model path: the full rehash ran at publication.
         {
             const bool shadowSampled = !view.directory.empty();
             const std::uint32_t shadowImages = static_cast<std::uint32_t>(
                 level_texture::instance().names.size());
-            if (!level_shadow::validate(view.shadows,
+            if (!level_shadow::validatePublished(view.shadows,
                     level_catalog::instance(), shadowImages))
             {
                 return E_INVALIDARG;

@@ -1608,7 +1608,10 @@ inline void commit(
             return;
         }
         const uint32_t imageCount = static_cast<uint32_t>(level_texture::instance().names.size());
-        if (!level_shadow::validate(sunShadow->stream, level_catalog::instance(), imageCount)) {
+        // N7 M2 sun shadows (D): committed streams were fully rehashed at
+        // publication, so the per-frame commit check takes the published
+        // O(1) model path over the same words.
+        if (!level_shadow::validatePublished(sunShadow->stream, level_catalog::instance(), imageCount)) {
             fail("shadow_validation_failed");
             return;
         }

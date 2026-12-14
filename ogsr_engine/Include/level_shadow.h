@@ -47,6 +47,16 @@
 // never validates). No per-draw long catalog scans, no allocation in
 // validation, and no exceptions.
 //
+// validatePublished() checks the same words over an immutable live stream:
+// identical static/tree/wind/transform/ordinal rules, but model draws run
+// level_shadow_model::validateDraw with inspect=false (O(1) immutable
+// metadata, the active palette, the selected index window, finite/affine
+// matrix checks and validateImage(*alpha, false), no vertex or hash
+// rescans). The full mesh and alpha rehash already ran once at publication
+// and on first backend registration, so re-running it per draw on every
+// playback is pure cost; validate() keeps the full inspect=true path and
+// still fails a forged stale payload.
+//
 // Trees name submitted tree depth draws: kind selects the shader family
 // (Trunk opaque wind bend, Still opaque without wind, Branch cutout with
 // wind and alpha test). Instance carries one 64-byte row of 16 floats.
@@ -534,7 +544,14 @@ inline bool validWind(const Wind& w, uint32_t imageCount) noexcept {
     return true;
 }
 
-inline bool validate(const Stream& s, const level_catalog::Catalog& cat, uint32_t imageCount) noexcept {
+namespace detail {
+
+// Full stream check shared by validate() and validatePublished(): every
+// rule in the header contract above holds on both paths; only the per-draw
+// model inspection depth differs (inspectModels selects the validateDraw
+// path, true rehashing the whole immutable mesh and alpha chain).
+inline bool validateStream(const Stream& s, const level_catalog::Catalog& cat, uint32_t imageCount,
+                           bool inspectModels) noexcept {
     if (!s.active) {
         if (s.generation != 0 || !isDefaultWind(s.wind))
             return false;
@@ -623,7 +640,7 @@ inline bool validate(const Stream& s, const level_catalog::Catalog& cat, uint32_
                 ++ti;
         }
         // Dynamic model draws: the pending count is only valid with one
-        // stored draw per pending dynamic, each fully rederiving through
+        // stored draw per pending dynamic, each checked through
         // level_shadow_model::validateDraw against this cascade transform.
         // Real ordinals are 0-based across all submissions: models continue
         // exactly where statics and trees stop, covering every remaining
@@ -637,13 +654,23 @@ inline bool validate(const Stream& s, const level_catalog::Catalog& cat, uint32_
             if (static_cast<int64_t>(md.ordinal) <= prevModel)
                 return false;
             prevModel = static_cast<int64_t>(md.ordinal);
-            if (!level_shadow_model::validateDraw(md, c.transform, true))
+            if (!level_shadow_model::validateDraw(md, c.transform, inspectModels))
                 return false;
         }
         if (c.dynamic != 0 && static_cast<uint64_t>(prevModel) != modelTotal - 1)
             return false;
     }
     return true;
+}
+
+} // namespace detail
+
+inline bool validate(const Stream& s, const level_catalog::Catalog& cat, uint32_t imageCount) noexcept {
+    return detail::validateStream(s, cat, imageCount, true);
+}
+
+inline bool validatePublished(const Stream& s, const level_catalog::Catalog& cat, uint32_t imageCount) noexcept {
+    return detail::validateStream(s, cat, imageCount, false);
 }
 
 } // namespace level_shadow
