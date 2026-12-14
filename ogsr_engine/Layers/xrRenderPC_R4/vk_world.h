@@ -6,6 +6,7 @@
 // N4.4 lit atmosphere submission by Amazon Ergo 1.0 (model ID:
 // us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
 // AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0; amazon-bedrock).
+// N5.2 in-process save reload lifecycle by Gemini 4 Hydrogen (Medium) (Antigravity), 14 December 2026.
 #pragma once
 #include <limits>
 #include <vector>
@@ -224,6 +225,7 @@ class VkLevelWorld
         renderer.HOM.Unload();
         xr_delete(renderer.rmPortals);
         renderer.last_sector_id = renderer.largest_sector_id = IRender_Sector::INVALID_SECTOR_ID;
+        Device.vCameraPositionSaved.set(0, 0, 0);
         renderer.cleanup_contexts();
         for (auto& graph : renderer.contexts_pool) graph.unload();
         renderer.sector_portals_structure.unload();
@@ -446,12 +448,17 @@ public:
             {
                 vk_level_textures::unload();
                 clearLoadedCatalog();
+                return false;
             }
-            return visibility;
+            Msg("R5VK world loaded level=%s generation=%u", name, resident);
+            return true;
         }
         if (vk_game::live)
         {
-            return loadVisibility(stream, selected, nullptr);
+            if (!loadVisibility(stream, selected, nullptr))
+                return false;
+            Msg("R5VK world loaded level=%s generation=%u", name, resident);
+            return true;
         }
 
         const auto& camera = cordon_camera::poses[vk_startup::options.pose];

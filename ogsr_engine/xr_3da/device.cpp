@@ -1,3 +1,4 @@
+// N5.2 in-process save reload lifecycle by Gemini 4 Hydrogen (Medium) (Antigravity), 14 December 2026.
 #include "stdafx.h"
 #include "../xrGame/ImmersionReplay.h"
 #include "../Include/vk_game_api.h"
@@ -332,18 +333,21 @@ void CRenderDevice::on_idle()
 
             if (vk_game::live)
             {
-                // N3 submits one static pass on the actor camera. Keep the
-                // normal precache countdown and previous camera updates.
-                R_ASSERT(!g_bRendering && !vk_game::frameOpen);
-                g_bRendering = TRUE;
-                ::Render->Render();
-                if (!vk_game::failed)
+                if (!vk_game::failed && !vk_game::closing && g_loading_events.empty() && vk_game::reachedLevel)
                 {
-                    ImmersionReplay::OnPresentedFrame();
-                    if (vk_startup::options.walk)
-                        vk_walk::OnPresentedFrame();
+                    // N3 submits one static pass on the actor camera. Keep the
+                    // normal precache countdown and previous camera updates.
+                    R_ASSERT(!g_bRendering && !vk_game::frameOpen);
+                    g_bRendering = TRUE;
+                    ::Render->Render();
+                    if (!vk_game::failed)
+                    {
+                        ImmersionReplay::OnPresentedFrame();
+                        if (vk_startup::options.walk)
+                            vk_walk::OnPresentedFrame();
+                    }
+                    End();
                 }
-                End();
             }
             else if (Begin())
             {

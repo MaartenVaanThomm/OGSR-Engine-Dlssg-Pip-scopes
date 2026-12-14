@@ -4,6 +4,7 @@
 // Programmers:
 //	Oles		- Oles Shishkovtsov
 //	AlexMX		- Alexander Maksimchuk
+// N5.2 in-process save reload lifecycle by Gemini 4 Hydrogen (Medium) (Antigravity), 14 December 2026.
 //-----------------------------------------------------------------------------
 #include "stdafx.h"
 #include "../Include/immersion_replay_script.h"
@@ -723,6 +724,8 @@ void CApplication::OnEvent(EVENT E, u64 P1, u64 P2)
             xr_free(op_client);
             return;
         }
+        if (vk_game::live)
+            Msg("R5VK live start frame=%u", Device.dwFrame);
 
         R_ASSERT(0 == g_pGameLevel);
         R_ASSERT(g_pGamePersistent);
@@ -746,15 +749,27 @@ void CApplication::OnEvent(EVENT E, u64 P1, u64 P2)
     }
     else if (E == eDisconnect)
     {
-        if (vk_game::selected)
+        const bool vkLiveReload = vk_game::selected && vk_game::live && !vk_game::failed && !vk_game::closing &&
+            Engine.Event.Peek("KERNEL:start");
+        if (vk_game::selected && !vkLiveReload)
         {
             vk_game::closing = true;
             PostQuitMessage(0);
             return;
         }
+        if (vkLiveReload)
+        {
+            Msg("R5VK live disconnect pending_start=1 frame=%u", Device.dwFrame);
+            if (load_screen_renderer.b_registered)
+                load_screen_renderer.stop();
+            else
+                DestroyLoadingScreen();
+            Device.PreCache(0, false, false);
+        }
         if (g_pGameLevel)
         {
-            Console->Execute("main_menu off");
+            if (!vk_game::selected)
+                Console->Execute("main_menu off");
             Console->Hide();
 
             g_pGameLevel->net_Stop();
@@ -762,13 +777,15 @@ void CApplication::OnEvent(EVENT E, u64 P1, u64 P2)
 
             Console->Show();
 
-            if ((FALSE == Engine.Event.Peek("KERNEL:quit")) && (FALSE == Engine.Event.Peek("KERNEL:start")))
+            if (!vk_game::selected && (FALSE == Engine.Event.Peek("KERNEL:quit")) && (FALSE == Engine.Event.Peek("KERNEL:start")))
             {
                 Console->Execute("main_menu on");
             }
         }
 
         g_pGamePersistent->Disconnect();
+        if (vkLiveReload)
+            vk_game::reachedLevel = false;
     }
 }
 
