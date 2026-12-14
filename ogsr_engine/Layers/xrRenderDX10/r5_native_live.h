@@ -87,16 +87,22 @@ public:
             return poison(E_INVALIDARG);
         if (!level_lighting::validate(view.lighting))
             return poison(E_INVALIDARG);
-        // N7 M1 deferred (G): lit views with an active lighting stream
-        // whose generation matches the skin stream; the main view also
-        // carries rigid and skin. Unarmed views keep the old path.
+        // N7 M1 deferred (G): lit views with a valid active lighting
+        // stream; rigid and skin active on both views; hands active
+        // exactly on the main view; and one shared generation across
+        // lighting, rigid and skin (level_hands validation already ties
+        // active hands to the skin generation). Unarmed views keep the
+        // old path.
         if (view.deferred)
         {
             if (!view.lit || !view.lighting.active)
                 return poison(E_INVALIDARG);
-            if (view.lighting.generation != view.skin.generation)
+            if (view.lighting.generation != view.rigid.generation ||
+                view.lighting.generation != view.skin.generation)
                 return poison(E_INVALIDARG);
-            if (!view.pip && (!view.rigid.active || !view.skin.active))
+            if (!view.rigid.active || !view.skin.active)
+                return poison(E_INVALIDARG);
+            if (view.hands.active == view.pip)
                 return poison(E_INVALIDARG);
         }
         if (!pending_.empty())
@@ -1136,6 +1142,18 @@ private:
         if (!level_lighting::validate(view.lighting) || !view.lighting.active)
             return E_INVALIDARG;
         if (!view.lit)
+            return E_INVALIDARG;
+        // Same deferred gate as enqueue, fail closed on a view that
+        // changed after enqueue: one shared lighting/rigid/skin
+        // generation, rigid and skin on both views, hands exactly on
+        // the main view (hands generation is already tied to skin by
+        // level_hands validation).
+        if (view.lighting.generation != view.rigid.generation ||
+            view.lighting.generation != view.skin.generation)
+            return E_INVALIDARG;
+        if (!view.rigid.active || !view.skin.active)
+            return E_INVALIDARG;
+        if (view.hands.active == view.pip)
             return E_INVALIDARG;
         LightTargets& light = target.light;
         const D3D12_CPU_DESCRIPTOR_HANDLE albedoRtv =
