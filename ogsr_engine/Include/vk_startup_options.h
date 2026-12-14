@@ -18,6 +18,7 @@
 // N6.4 -vk_replay_next one-shot replay continuation opt-in by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026;
 // narrowed to Vulkan game + -vk_live + -level_ui (R4 rejected) by Claude Sonnet 5.5, 14 December 2026.
 // N7 M1 -level_light_inputs lighting input opt-in on the existing -level_hands modes only (Vulkan -vk_skin route and matched R4 -r4_rigid_control route), requiring exactly one -immersion_reference, -immersion_sim and -immersion_replay, by Mistral Vibe (mistral-large-4-0), engine worker A, 14 December 2026.
+// N7 M1 -level_static_inputs static material metadata gate opt-in on top of an accepted -level_light_inputs request only (so a matched R4 or Vulkan hands route), rejecting any flat UI menu combination, by Mistral Vibe (mistral-large-4-0), 14 December 2026.
 // Provenance (N7.1, Claude Sonnet 5.5, claude-sonnet-5-5, 14 December 2026): this file's N7 block was split inside the N6.4 credit
 // by an earlier edit; the two credits above are now separate and unchanged in wording. No option behaviour was changed.
 // AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock); Gemini 4 Hydrogen (Medium); Mistral Vibe (mistral-large-4-0); Claude Sonnet 5.5 (claude-sonnet-5-5).
@@ -51,6 +52,7 @@ struct Options
     bool skinActorRoute = false; // -skin_actor_route: supplemental actor route capture list; always with skin
     bool hands = false; // -level_hands: first-person arm stream; always paired with skin (R4: also the matched control)
     bool lightInputs = false; // -level_light_inputs: lighting input stream; only with hands and exactly one reference/sim/replay each
+    bool staticInputs = false; // -level_static_inputs: static material gate; only with an accepted -level_light_inputs (matched R4 or Vulkan hands), never with flat UI
     bool flat = false; // -level_ui: flat UI frame (real HUD/menu collector); always paired with hands and an exact reference replay
     bool flatExitMenu = false; // -level_ui_exit_menu: paused-menu route; only with flat, exclusive with flatInventory
     bool flatInventory = false; // -level_ui_inventory: inventory route; only with flat, exclusive with flatExitMenu
@@ -98,6 +100,8 @@ inline Options Select(const wchar_t* const* args, int count)
     bool duplicateHands = false;
     bool lightInputsSwitch = false;
     bool duplicateLightInputs = false;
+    bool staticInputsSwitch = false;
+    bool duplicateStaticInputs = false;
     bool hasReference = false;
     bool duplicateReference = false;
     bool nonR4Renderer = false;
@@ -227,6 +231,12 @@ inline Options Select(const wchar_t* const* args, int count)
                 duplicateLightInputs = true;
             lightInputsSwitch = true;
         }
+        else if (arg == L"-level_static_inputs")
+        {
+            if (staticInputsSwitch)
+                duplicateStaticInputs = true;
+            staticInputsSwitch = true;
+        }
         else if (arg == L"-level_ui")
         {
             if (levelUi)
@@ -338,6 +348,7 @@ inline Options Select(const wchar_t* const* args, int count)
     result.skinActorRoute = actorRoute;
     result.hands = handsSwitch;
     result.lightInputs = lightInputsSwitch;
+    result.staticInputs = staticInputsSwitch;
     result.flat = levelUi;
     result.flatExitMenu = levelUiExitMenu;
     result.flatInventory = levelUiInventory;
@@ -393,6 +404,16 @@ inline Options Select(const wchar_t* const* args, int count)
         result.error = "lighting inputs require exactly one -immersion_sim";
     else if (lightInputsSwitch && (!hasReplay || duplicateReplay))
         result.error = "lighting inputs require exactly one -immersion_replay";
+    // N7 M1 -level_static_inputs rides on an accepted -level_light_inputs request
+    // only, so the matched R4 or Vulkan hands pairing is inherited; it never
+    // combines with a flat UI menu and every duplicate/orphan/invalid request
+    // fails loudly with its own message.
+    else if (duplicateStaticInputs)
+        result.error = "duplicate static material input request";
+    else if (staticInputsSwitch && !lightInputsSwitch)
+        result.error = "static material inputs require -level_light_inputs";
+    else if (staticInputsSwitch && (levelUi || levelUiExitMenu || levelUiInventory))
+        result.error = "static material inputs reject flat UI routes";
     else if (handsSwitch && duplicateHands)
         result.error = "duplicate hands diagnostic request";
     else if (handsSwitch && !(vkSkin || r4Skin))
@@ -502,6 +523,7 @@ inline Options Select(const wchar_t* const* args, int count)
         result.skinActorRoute = false;
         result.hands = false;
         result.lightInputs = false;
+        result.staticInputs = false;
         result.flat = false;
         result.flatExitMenu = false;
         result.flatInventory = false;

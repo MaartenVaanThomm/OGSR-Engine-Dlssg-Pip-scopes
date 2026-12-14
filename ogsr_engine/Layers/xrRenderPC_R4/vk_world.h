@@ -15,6 +15,7 @@
 // N7 M1 native CLight_DB load/unload and per-view package clear + sun update by Gemini 4 Hydrogen (Medium), 14 December 2026.
 // N7.1 unload() no longer unloads CLight_DB a second time after a successful unloadVisibility() (partial-load cleanup kept)
 // by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// N7.1 fail-closed static gate check on missing catalog by Gemini 4 Hydrogen (Medium), 14 December 2026.
 #pragma once
 #include <limits>
 #include <vector>
@@ -398,8 +399,8 @@ public:
         {
             vk_world_texture::Sink sink(resident);
             const bool loaded = foliage
-                ? vk_level_textures::load(level, true, true, sink)
-                : vk_level_textures::load(level, true, false, sink);
+                ? vk_level_textures::load(level, true, true, sink, vk_startup::options.staticInputs)
+                : vk_level_textures::load(level, true, false, sink, vk_startup::options.staticInputs);
             if (!loaded || !sink.complete())
             {
                 vk_level_textures::unload();
@@ -411,13 +412,20 @@ public:
         else if (vk_startup::options.textures)
         {
             vk_world_texture::Sink sink(resident);
-            if (!vk_level_textures::load(level, false, false, sink) || !sink.complete())
+            if (!vk_level_textures::load(level, false, false, sink, vk_startup::options.staticInputs) || !sink.complete())
             {
                 vk_level_textures::unload();
                 clearLoadedCatalog();
                 Msg("! R5VK world texture load failed generation=%u", resident);
                 return false;
             }
+        }
+        if (vk_startup::options.staticInputs && !vk_static_material::ready())
+        {
+            vk_level_textures::unload();
+            clearLoadedCatalog();
+            Msg("LEVELSTATIC error missing_catalog");
+            return false;
         }
         if (surface)
         {

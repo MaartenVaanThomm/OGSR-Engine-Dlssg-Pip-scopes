@@ -12,6 +12,8 @@
 // us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
 // AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0; amazon-bedrock).
 // Marker fix byline: Mistral Vibe (mistral-large-4-0.0), 14 December 2026.
+// N7.1 static gate integration hardening by Gemini 4 Hydrogen (Medium), 14 December 2026.
+// N71StaticHook3 safe disconnect/quit on armed static gate failure by Gemini 4 Hydrogen (Medium) (Google Antigravity, T3 Code), 14 December 2026.
 #include "r4.h"
 
 #include "../xrRender/ResourceManager.h"
@@ -48,6 +50,15 @@
 #include "../../Include/level_reader_catalog.h"
 #include "../../Include/vk_surface_draws.h"
 #include "vk_level_textures.h"
+#if !defined(OGSR_R4_STATIC_MATERIAL_ORACLE)
+#define OGSR_R4_STATIC_MATERIAL_ORACLE 1
+#define OGSR_R4_STATIC_MATERIAL_ORACLE_LOCAL 1
+#endif
+#include "r4_static_material_oracle.h" // N7 M1 -level_static_inputs matched R4 oracle (Mistral Vibe, mistral-large-4-0); locally enabled for r4_loader.cpp only (Gemini 4 Hydrogen (Medium))
+#if defined(OGSR_R4_STATIC_MATERIAL_ORACLE_LOCAL)
+#undef OGSR_R4_STATIC_MATERIAL_ORACLE
+#undef OGSR_R4_STATIC_MATERIAL_ORACLE_LOCAL
+#endif
 
 namespace {
 // Adapter: the only place API vertex declarations become API-independent data
@@ -243,8 +254,8 @@ bool loadR4Surface(IReader& levelStream)
         return false;
     }
     const bool loaded = foliage
-        ? vk_level_textures::load(level, true, true, sink)
-        : vk_level_textures::load(level, true, false, sink);
+        ? vk_level_textures::load(level, true, true, sink, vk_startup::options.staticInputs)
+        : vk_level_textures::load(level, true, false, sink, vk_startup::options.staticInputs);
     if (!loaded || !sink.complete())
     {
         r4surface::reset();
@@ -562,10 +573,31 @@ bool registerLiveReference(CRender& renderer, const std::vector<std::string>& fa
     cordon_rigid::onLevelLoad(); // [N6.1] new level generation, no continuity across levels
     return true;
 }
+bool g_staticGateFailed = false;
+
+void failStaticGate(const char* reason)
+{
+    g_staticGateFailed = true;
+    cordon_live::scene = {};
+    r4_static_material_oracle::oracleUnload();
+    vk_level_textures::unload();
+    level_catalog::instance().clear();
+    r4surface::reset();
+    if (reason && reason[0] != '\0')
+        Msg("LEVELSTATIC error %s", reason);
+    // Disconnect before quit so CApplication::OnEvent(eDisconnect) tears down
+    // g_pGameLevel and invokes CRender::level_Unload() while Device/Resources
+    // are still live, preventing CRender::~CRender() -> Shader::~Shader() atexit crash.
+    if (Engine.Event.Peek("KERNEL:disconnect") == FALSE)
+        Engine.Event.Defer("KERNEL:disconnect");
+    if (Engine.Event.Peek("KERNEL:quit") == FALSE)
+        Engine.Event.Defer("KERNEL:quit");
+}
 } // namespace
 
 void cordon_live::referenceFrame()
 {
+    if (g_staticGateFailed) return;
     const auto& s = scene.sample;
     const int capture = capturePlay(s.play);
     if (capture < 0) return;
@@ -650,6 +682,7 @@ void CRender::level_Load(IReader* fs)
 {
     R_ASSERT(0 != g_pGameLevel);
     R_ASSERT(!b_loaded);
+    g_staticGateFailed = false;
 
     u32 m_base, c_base, m_lmaps, c_lmaps;
     Device.m_pRender->ResourcesGetMemoryUsage(m_base, c_base, m_lmaps, c_lmaps);
@@ -729,23 +762,125 @@ void CRender::level_Load(IReader* fs)
         chunk->close();
         if (vk_startup::options.liveReference)
         {
+            const bool staticArmed = vk_startup::options.staticInputs;
+            bool liveRefOk = true;
             if (vk_startup::options.surface && !loadR4Surface(*fs))
             {
-                level_catalog::instance().clear();
-                vk_level_textures::unload();
-                r4surface::reset();
-                FATAL("R4SURF surface load failed");
-                return;
+                if (staticArmed)
+                {
+                    failStaticGate("r4surf_load_failed");
+                    liveRefOk = false;
+                }
+                else
+                {
+                    level_catalog::instance().clear();
+                    vk_level_textures::unload();
+                    r4surface::reset();
+                    FATAL("R4SURF surface load failed");
+                    return;
+                }
             }
-            if (!registerLiveReference(*this, worldFamilies))
+            if (liveRefOk && !registerLiveReference(*this, worldFamilies))
             {
                 Msg("! R4SURF live registration failed");
-                cordon_live::scene = {};
-                level_catalog::instance().clear();
-                vk_level_textures::unload();
-                r4surface::reset();
-                FATAL("R4SURF live registration failed");
-                return;
+                if (staticArmed)
+                {
+                    failStaticGate("live_registration_failed");
+                    liveRefOk = false;
+                }
+                else
+                {
+                    cordon_live::scene = {};
+                    level_catalog::instance().clear();
+                    vk_level_textures::unload();
+                    r4surface::reset();
+                    FATAL("R4SURF live registration failed");
+                    return;
+                }
+            }
+
+            // [N7 M1] -level_static_inputs: hook the matched R4 oracle exactly once,
+            // after the renderer's real Shaders have loaded above and the new static
+            // material catalog is ready (loadR4Surface ran the vk_level_textures
+            // hook). The comparison is based on the actual per-generation SPass
+            // inventory. The active catalog keeps the appended real names during
+            // oracleCheckAll so realNames and bind() catalog-size checks stay
+            // consistent, and an RAII guard restores the active catalog on every
+            // path before any fail-closed cleanup runs.
+            if (staticArmed && liveRefOk)
+            {
+                if (!vk_startup::options.surface || !vk_static_material::ready())
+                {
+                    failStaticGate("missing_catalog");
+                }
+                else
+                {
+                    const char* failReason = nullptr;
+                    {
+                        auto& texCat = level_texture::instance();
+                        const size_t activeNames = texCat.names.size();
+                        const bool activeReady = texCat.ready;
+                        struct OracleCatalogGuard
+                        {
+                            level_texture::Catalog& cat;
+                            size_t activeNames;
+                            bool activeReady;
+                            ~OracleCatalogGuard()
+                            {
+                                if (cat.names.size() > activeNames)
+                                    cat.names.resize(activeNames);
+                                cat.ready = activeReady;
+                                r4_static_material_oracle::oracleUnload();
+                            }
+                        } oracleGuard{texCat, activeNames, activeReady};
+
+                        if (!r4_static_material_oracle::oracleLoad(Shaders))
+                        {
+                            Msg("! LEVELSTATIC oracle load failed");
+                            Msg("LEVELSTATIC oracle ok=0 stage=load");
+                            failReason = "oracle_load_failed";
+                        }
+                        else
+                        {
+                            const std::vector<std::string> vkNames(texCat.names.begin(),
+                                texCat.names.begin() + static_cast<ptrdiff_t>(activeNames));
+                            const std::vector<std::string>& realNames = texCat.names;
+                            const level_static_material::LiveParams live =
+                                r4_static_material_oracle::oracleLiveParams();
+                            const auto report = r4_static_material_oracle::oracleCheckAll(Shaders,
+                                vk_static_material::generation().resolver, live, vkNames, realNames);
+
+                            level_catalog::Fnv1a64 digest;
+                            for (const std::string& name : realNames)
+                                digest.updateStringWithNul(name.c_str());
+                            char digestHex[17];
+                            level_catalog::Fnv1a64::formatHex(digest.state, digestHex, sizeof(digestHex));
+                            Msg("LEVELSTATIC oracle checked=%u matched=%u mismatched=%u real_classified_vk_not=%u digest=%s",
+                                report.checked, report.matched, report.mismatched, report.realClassifiedVkNot,
+                                digestHex);
+                            for (const std::string& line : report.first) // bounded per-shader diagnostics (max 16)
+                                Msg("LEVELSTATIC mismatch %s", line.c_str());
+
+                            const bool ok = report.checked > 0 &&
+                                            report.matched == report.checked &&
+                                            report.mismatched == 0 &&
+                                            report.realClassifiedVkNot == 0;
+                            if (!ok)
+                            {
+                                Msg("! LEVELSTATIC oracle comparison failed checked=%u matched=%u mismatched=%u real_classified_vk_not=%u",
+                                    report.checked, report.matched, report.mismatched, report.realClassifiedVkNot);
+                                Msg("LEVELSTATIC oracle ok=0 stage=compare");
+                                failReason = report.checked == 0 ? "oracle_checked_empty" : "oracle_mismatch";
+                            }
+                            else
+                            {
+                                Msg("LEVELSTATIC oracle ok=1");
+                            }
+                        }
+                    }
+                    if (failReason != nullptr)
+                        failStaticGate(failReason);
+                }
             }
         }
         else if (referenceWorld && !captureCordonWorld(*this, worldFamilies))
@@ -884,11 +1019,13 @@ void CRender::level_Unload()
         cordon_rigid::onLevelUnload(); // [N6.1] drop history, mesh cache and any open view
         cordon_live::scene = {};
     }
-    if (r4Surface)
+    if (r4Surface || vk_startup::options.staticInputs)
     {
         level_catalog::instance().clear();
-        vk_level_textures::unload();
+        vk_level_textures::unload(); // also unloads the static material generation
     }
+    r4_static_material_oracle::oracleUnload(); // N7 M1: drop the separate real catalog
+    g_staticGateFailed = false;
 
     //*** Visuals
     for (I = 0; I < Visuals.size(); I++)

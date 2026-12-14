@@ -13,6 +13,7 @@
 //
 // Marker fix byline:
 // Author: Mistral Vibe (mistral-large-4-0.0), 14 December 2026.
+// N7.1 native tessellation flag source and gate diagnostics by Gemini 4 Hydrogen (Medium), 14 December 2026.
 //
 // N4.2 reuses this loader for the R4 control sink as well. The sink declares
 // static constexpr bool nativePath; R4 sets it false so LEVELTEX begin carries
@@ -21,6 +22,17 @@
 // the R4 path claims no GPU verification.
 // failLoad() calls the sink's reset(); the native sink reset is a no-op and
 // the R4 sink releases the r4surface factory. No default mode changes.
+//
+// N7 M1 -level_static_inputs (Mistral Vibe, mistral-large-4-0, 14 December
+// 2026): with staticInputs armed, the static material metadata/calibration
+// gate (vk_static_material::init) runs on BOTH backends right after
+// buildSurfaceBindings and before the sink learns the image count, so the
+// resolver's texture names are decoded and uploaded with the stock ones and
+// every previous texture id stays put; init is then validated with the real
+// console parameter words (vk_static_material::validate). Any failure resets
+// both catalogs and returns false exactly like the other load failures; the
+// generation is unloaded on every failure path and at unload(). The API stays
+// transactional: nothing is committed before sink.begin succeeds. No D3D.
 //
 // Boundary: this header consumes level_reader::Level directly (shader.raw by
 // shader id), uses the engine filesystem / CInifile / Msg and the same
@@ -31,8 +43,9 @@
 // mip pointers are borrowed and valid only for the duration of sink.upload().
 //
 // Fail closed: any malformed table, missing configuration or DDS, decode or
-// shape/format error, accounting mismatch, or Sink failure returns false,
-// leaves both catalogs not-ready and never falls back to a reduced mode.
+// shape/format error, accounting mismatch, Sink failure or static gate failure
+// returns false, leaves both catalogs not-ready and never falls back to a
+// reduced mode.
 
 #include <cmath>
 #include <cstddef>
@@ -53,6 +66,7 @@
 #include "../../Include/level_reader.h"
 #include "../../Include/level_surface.h"
 #include "../../Include/level_texture.h"
+#include "vk_static_material.h"
 
 namespace vk_level_textures {
 namespace detail {
@@ -509,7 +523,8 @@ inline bool buildSurfaceBindings(const level_reader::Level& level, bool foliage,
 // verifiedHash; any other sink leaves verifiedHash=0 and the marker keeps '-'
 // (no GPU verification is claimed off the native path).
 template<class Sink>
-bool load(const level_reader::Level& level, bool surface, bool foliage, Sink& sink) {
+bool load(const level_reader::Level& level, bool surface, bool foliage, Sink& sink,
+          bool staticInputs = false) {
     static_assert(std::is_same_v<decltype(Sink::nativePath), const bool>,
         "sink must declare static constexpr bool nativePath");
     auto& cat = level_texture::instance();
@@ -519,6 +534,7 @@ bool load(const level_reader::Level& level, bool surface, bool foliage, Sink& si
 
     const auto failLoad = [&](const char* reason, const std::string& text = std::string()) {
         sink.reset();
+        vk_static_material::unload(); // a failed generation never keeps a description manager
         cat = level_texture::Catalog{};
         surf = level_surface::Catalog{};
         return detail::logError(reason, text);
@@ -535,9 +551,64 @@ bool load(const level_reader::Level& level, bool surface, bool foliage, Sink& si
     if (!detail::buildMaterials(level, cat))
         return false;
     if (surface && !detail::buildSurfaceBindings(level, foliage, cat, surf)) {
+        vk_static_material::unload();
         cat = level_texture::Catalog{};
         surf = level_surface::Catalog{};
         return false;
+    }
+
+    // N7 M1 -level_static_inputs gate (both backends share this template): after
+    // the surface bindings and BEFORE the sink learns the image count, so the
+    // resolver appends its consumed names after the stock inventory and every
+    // existing texture id stays put. init() reads the REAL rule flags and
+    // validate() the REAL live parameter words; on any failure the generation
+    // is unloaded, both catalogs reset and false returned (fail closed, no
+    // fallback). No D3D anywhere on this path.
+    if (staticInputs) {
+        vk_static_material::Params params;
+        params.detailBumpEnabled = ps_r2_ls_flags.test(R2FLAG_DETAIL_BUMP) != FALSE;
+        params.terrainParallax = ps_r2_ls_flags_ext.test(R2FLAGEXT_TERRAIN_PARALLAX) != FALSE;
+        params.tessellation = Sink::nativePath
+            ? (ps_r2_ls_flags_ext.test(R2FLAGEXT_ENABLE_TESSELLATION) != FALSE)
+            : (RImplementation.o.dx11_enable_tessellation != 0);
+        std::string staticError;
+        if (!vk_static_material::init(level, params, cat, staticError)) {
+            // init logged one LEVELSTATIC error and restored cat.names itself.
+            cat = level_texture::Catalog{};
+            surf = level_surface::Catalog{};
+            return false;
+        }
+        level_static_material::LiveParams live;
+        live.floraDry = ps_ssfx_florafixes_1.z;
+        live.floraWet = ps_ssfx_florafixes_1.w;
+        live.parallaxHeight = ps_r2_df_parallax_h;
+        live.pom[0] = ps_ssfx_pom.x;
+        live.pom[1] = ps_ssfx_pom.y;
+        live.pom[2] = ps_ssfx_pom.z;
+        live.pom[3] = ps_ssfx_pom.w;
+        live.steepParallaxActive = ps_r2_ls_flags.test(R2FLAG_STEEP_PARALLAX) != FALSE;
+        live.pomRefine = ps_ssfx_pom_refine != 0;
+        std::string validateError;
+        if (!vk_static_material::validate(live, validateError)) {
+            vk_static_material::unload();
+            cat = level_texture::Catalog{};
+            surf = level_surface::Catalog{};
+            return detail::logError("static_validate", validateError);
+        }
+        // Pathless per-generation counters plus the catalog digest, logged
+        // independently on each backend through this shared template.
+        const auto& g = vk_static_material::generation();
+        level_catalog::Fnv1a64 digest;
+        for (const std::string& name : cat.names)
+            digest.updateStringWithNul(name.c_str());
+        char digestHex[17];
+        level_catalog::Fnv1a64::formatHex(digest.state, digestHex, sizeof(digestHex));
+        Msg("LEVELSTATIC gate opaque=%u extra=%u unsupported=%u images=%u catalog=%u detail_bump=%u terrain_parallax=%u tess=%u steep=%u pom_refine=%u digest=%s",
+            g.resolver.opaqueCount, g.resolver.extraCount, g.resolver.unsupportedCount,
+            static_cast<uint32_t>(g.resolver.imageCount), static_cast<uint32_t>(cat.names.size()),
+            params.detailBumpEnabled ? 1u : 0u, params.terrainParallax ? 1u : 0u,
+            params.tessellation ? 1u : 0u, live.steepParallaxActive ? 1u : 0u,
+            live.pomRefine ? 1u : 0u, digestHex);
     }
 
     // smp_base: fixed wrap xyz aniso min/mag/mip, driven by the console filter
@@ -674,6 +745,7 @@ bool load(const level_reader::Level& level, bool surface, bool foliage, Sink& si
 // Clears the shared level-lifetime catalogs. The Sink's backend resources are
 // owned and released by the caller, not by this engine-side adapter.
 inline void unload() {
+    vk_static_material::unload(); // generation lifetime ends with the level (incl. partial failure)
     auto& cat = level_texture::instance();
     if (cat.ready)
         Msg("LEVELTEX unload %u", static_cast<uint32_t>(cat.names.size()));

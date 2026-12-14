@@ -54,6 +54,7 @@
 // 2026: thin adapter over the core, null-safe description access, shaders.ltx
 // key guards, catalog hook with rollback, file existence gate, LEVELSTATIC
 // markers. N7 M1 static material resolver, Vulkan N7 M1 engine worker.
+// N7.1 tessellation flag source note by Gemini 4 Hydrogen (Medium), 14 December 2026.
 
 #include <cstdint>
 #include <cstdio>
@@ -74,7 +75,7 @@ namespace vk_static_material {
 struct Params {
     bool detailBumpEnabled = true; // ps_r2_ls_flags.test(R2FLAG_DETAIL_BUMP)
     bool terrainParallax = false;  // ps_r2_ls_flags_ext.test(R2FLAGEXT_TERRAIN_PARALLAX)
-    bool tessellation = false;     // RImplementation.o.dx11_enable_tessellation
+    bool tessellation = false;     // RImplementation.o.dx11_enable_tessellation (R4) or ps_r2_ls_flags_ext.test(R2FLAGEXT_ENABLE_TESSELLATION) (native)
     bool checkFiles = true;        // appended names must exist as .dds like the texture loader needs
 };
 
