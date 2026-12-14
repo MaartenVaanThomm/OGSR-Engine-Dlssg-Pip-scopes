@@ -42,7 +42,19 @@ add_custom_command(OUTPUT "${surface_spv}"
     COMMAND "${Python3_EXECUTABLE}" -B compile_surface.py "${surface_spv}"
     WORKING_DIRECTORY "${game_root}"
     DEPENDS "${game_root}/compile_surface.py" "${game_root}/surface.vert" "${game_root}/surface_tree.vert" "${game_root}/surface.frag" VERBATIM)
-add_library(renderer_r5_vk SHARED "${game_root}/world.cpp" "${world_spv}" yard.cpp draw.cpp "${spv}" "${game_root}/game.cpp" "${game_root}/ui.cpp" "${game_spv}" "${game_root}/textures.cpp" "${game_root}/mip_probe.cpp" "${mip_spv}" "${surface_spv}")
+# N4.4 GLSL worker: compile_lighting.py receives only the output header path
+# and reads surface.frag (the lit variant via -DLIT=1), sky.vert and sky.frag
+# from its own directory, reusing the compile_surface.py utilities it
+# imports (hence the compile_surface.py dependency); the lighting host
+# linkage joins with the N4.4 integration. The unlit surface header above
+# keeps its own command and stays untouched.
+# GLM-5.3-flash (T3 Code), worker N4.4 GLSL.
+set(lighting_spv "${CMAKE_CURRENT_BINARY_DIR}/game_lighting_spv.h")
+add_custom_command(OUTPUT "${lighting_spv}"
+    COMMAND "${Python3_EXECUTABLE}" -B compile_lighting.py "${lighting_spv}"
+    WORKING_DIRECTORY "${game_root}"
+    DEPENDS "${game_root}/compile_lighting.py" "${game_root}/compile_surface.py" "${game_root}/surface.frag" "${game_root}/sky.vert" "${game_root}/sky.frag" VERBATIM)
+add_library(renderer_r5_vk SHARED "${game_root}/world.cpp" "${world_spv}" yard.cpp draw.cpp "${spv}" "${game_root}/game.cpp" "${game_root}/ui.cpp" "${game_spv}" "${game_root}/textures.cpp" "${game_root}/mip_probe.cpp" "${mip_spv}" "${surface_spv}" "${lighting_spv}")
 target_include_directories(renderer_r5_vk PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${yard_root}" "${engine_include}")
 target_link_libraries(renderer_r5_vk PRIVATE vkwsi vkwsi_context)
 target_compile_features(renderer_r5_vk PRIVATE cxx_std_20)
