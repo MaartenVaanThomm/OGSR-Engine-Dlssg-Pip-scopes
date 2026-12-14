@@ -1,0 +1,591 @@
+#pragma once
+
+// r5_native_models.h — N7 M1 deferred-only animated model cache (Worker A).
+//
+// Author: Muse Spark (Meta, T3 Code).
+//
+// Header-only, standalone unit. No PCH, no engine includes — only the real
+// surface-asset header (level_model_assets.h), the Windows SDK, WRL and the
+// C++ standard library. C++20, NOMINMAX, namespace r5::native. CPU-recorded
+// D3D12 work only; no waits, no CPU or GPU readbacks, no exceptions escape.
+//
+// LevelLive owns one ModelCache and one Upload per frame slot. Once per
+// deferred display frame, after the caller has retired its slot and BEFORE
+// both the PiP and the main passes, the caller invokes begin() on the active
+// list's slot, then registers geometry and images via geometry()/image() on
+// the same active direct list that later draws, then performs only lookups
+// during the draws. The same queue guarantees first-use state for the later
+// slots, so no transitions are recorded beyond the initial COPY_DEST entry
+// states. Strong owners are kept by the cache (immutable shared_ptr,
+// identity by live pointer); nothing is evicted or overwritten while
+// resident, validateGeometry/Image(true) runs on first miss only, and every
+// new image/geometry upload is recorded exactly once. The sibling pass binds
+// its existing static sampler heap; this cache owns only one fixed
+// shader-visible 512-descriptor CBV_SRV_UAV heap holding one SRV per image.
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+
+#include "../../Include/level_model_assets.h"
+
+#include <windows.h>
+#include <d3d12.h>
+#include <wrl/client.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <memory>
+#include <utility>
+#include <vector>
+
+namespace r5::native
+{
+
+class ModelCache
+{
+public:
+    static constexpr UINT kHeapSize = 512;
+
+    // Per-frame-slot staging pair. The caller retires the slot before the
+    // next begin() for that slot, so staging buffers recorded into one
+    // submission are never overwritten while in flight. Kept alive by the
+    // caller until the referencing submission retires.
+    struct Upload
+    {
+        Upload() = default;
+        Upload(const Upload&) = delete;
+        Upload& operator=(const Upload&) = delete;
+        Upload(Upload&& other) noexcept { *this = std::move(other); }
+        Upload& operator=(Upload&& other) noexcept
+        {
+            if (this != &other)
+            {
+                staging_ = std::move(other.staging_);
+                other.staging_.clear();
+            }
+            return *this;
+        }
+        ~Upload() = default;
+
+        void reset() noexcept { staging_.clear(); }
+
+        // Number of retained staging resources.
+        UINT64 count() const noexcept
+        {
+            return static_cast<UINT64>(staging_.size());
+        }
+
+    private:
+        friend class ModelCache;
+        std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>> staging_;
+    };
+
+    ModelCache() = default;
+    ModelCache(const ModelCache&) = delete;
+    ModelCache& operator=(const ModelCache&) = delete;
+    ~ModelCache() = default;
+
+    // Pins device/generation until reset() and resets only slot. Creates the
+    // fixed 512-descriptor shader-visible heap on first call. A second
+    // device or a different generation is rejected until reset().
+    HRESULT begin(ID3D12Device* device, UINT32 generation, Upload& slot) noexcept
+    {
+        try
+        {
+            if (device == nullptr)
+                return E_POINTER;
+            if (generation == 0)
+                return E_INVALIDARG;
+            if (ready_)
+            {
+                if (device_ != device || generation_ != generation)
+                    return E_UNEXPECTED;
+            }
+            else
+            {
+                D3D12_DESCRIPTOR_HEAP_DESC heap{};
+                heap.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+                heap.NumDescriptors = kHeapSize;
+                heap.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+                HRESULT hr = device->CreateDescriptorHeap(
+                    &heap, IID_PPV_ARGS(&heap_));
+                if (FAILED(hr))
+                    return hr;
+                srvStride_ = device->GetDescriptorHandleIncrementSize(
+                    D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+                if (srvStride_ == 0)
+                {
+                    heap_.Reset();
+                    return E_FAIL;
+                }
+                device_ = device;
+                generation_ = generation;
+                ready_ = true;
+            }
+            slot.reset();
+            return S_OK;
+        }
+        catch (const std::bad_alloc&)
+        {
+            return E_OUTOFMEMORY;
+        }
+        catch (...)
+        {
+            return E_FAIL;
+        }
+    }
+
+    HRESULT image(ID3D12GraphicsCommandList* list, Upload& slot,
+        const std::shared_ptr<const level_model_surface::Image>& source) noexcept
+    {
+        try
+        {
+            if (list == nullptr || source == nullptr)
+                return E_POINTER;
+            if (!ready_)
+                return E_UNEXPECTED;
+            if (findImage(source.get()) != nullptr)
+                return S_OK; // resident: no re-validation, no re-upload
+            if (!level_model_surface::validateImage(*source, true))
+                return E_INVALIDARG;
+            if (images_.size() >= level_model_surface::maxImages ||
+                images_.size() >= kHeapSize)
+                return E_FAIL; // heap slot / count overflow
+            const UINT64 tightBytes =
+                static_cast<UINT64>(source->bytes.size());
+            if (tightBytes == 0 ||
+                tightBytes > level_model_surface::maxImageBytes ||
+                totalImageBytes_ > level_model_surface::maxTextureBytes - tightBytes)
+                return E_FAIL;
+            const DXGI_FORMAT format = toDxgi(source->format);
+            if (format == DXGI_FORMAT_UNKNOWN)
+                return E_INVALIDARG;
+
+            const UINT16 levels = static_cast<UINT16>(source->levels);
+            D3D12_RESOURCE_DESC desc{};
+            desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+            desc.Width = source->width;
+            desc.Height = source->height;
+            desc.DepthOrArraySize = 1;
+            desc.MipLevels = levels;
+            desc.Format = format;
+            desc.SampleDesc.Count = 1;
+            desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+
+            std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> footprints;
+            std::vector<UINT> rows;
+            std::vector<UINT64> rowBytes;
+            try
+            {
+                footprints.resize(levels);
+                rows.resize(levels);
+                rowBytes.resize(levels);
+            }
+            catch (const std::bad_alloc&)
+            {
+                return E_OUTOFMEMORY;
+            }
+            UINT64 transferBytes = 0;
+            device_->GetCopyableFootprints(&desc, 0, levels, 0,
+                footprints.data(), rows.data(), rowBytes.data(),
+                &transferBytes);
+            if (transferBytes == 0 || transferBytes > tightBytes * 4 + 1024)
+                return E_FAIL;
+
+            // Validate every mip (small BC mips included) against the real
+            // tight layout before touching any upload memory.
+            UINT64 tightOffset = 0;
+            UINT32 w = source->width, h = source->height;
+            for (UINT i = 0; i < levels; ++i)
+            {
+                UINT32 expectedRow = 0, expectedRows = 0;
+                const bool compressed =
+                    level_texture::detail::formatCompressed(source->format);
+                const UINT32 footprintW =
+                    compressed ? ((w + 3u) & ~3u) : w;
+                const UINT32 footprintH =
+                    compressed ? ((h + 3u) & ~3u) : h;
+                if (!level_texture::layout(
+                        source->format, w, h, expectedRow, expectedRows) ||
+                    footprints[i].Footprint.Format != format ||
+                    footprints[i].Footprint.Width != footprintW ||
+                    footprints[i].Footprint.Height != footprintH ||
+                    footprints[i].Footprint.Depth != 1 || rows[i] == 0 ||
+                    rows[i] != expectedRows || rowBytes[i] != expectedRow ||
+                    rowBytes[i] == 0 ||
+                    footprints[i].Footprint.RowPitch < rowBytes[i] ||
+                    (footprints[i].Footprint.RowPitch %
+                        D3D12_TEXTURE_DATA_PITCH_ALIGNMENT) != 0)
+                    return E_INVALIDARG;
+                if (footprints[i].Offset > transferBytes)
+                    return E_INVALIDARG;
+                const UINT64 rowExtent = static_cast<UINT64>(rows[i] - 1) *
+                        footprints[i].Footprint.RowPitch +
+                    rowBytes[i];
+                if (rowExtent > transferBytes - footprints[i].Offset)
+                    return E_INVALIDARG;
+                const UINT64 mipBytes =
+                    static_cast<UINT64>(expectedRow) * expectedRows;
+                if (mipBytes > tightBytes - tightOffset)
+                    return E_INVALIDARG;
+                tightOffset += mipBytes;
+                w = w > 1u ? w >> 1 : 1u;
+                h = h > 1u ? h >> 1 : 1u;
+            }
+            if (tightOffset != tightBytes)
+                return E_INVALIDARG;
+
+            // Reserve/own refs before recording any copy.
+            Microsoft::WRL::ComPtr<ID3D12Resource> texture;
+            Microsoft::WRL::ComPtr<ID3D12Resource> staging;
+            D3D12_HEAP_PROPERTIES defaultHeap{};
+            defaultHeap.Type = D3D12_HEAP_TYPE_DEFAULT;
+            HRESULT hr = device_->CreateCommittedResource(&defaultHeap,
+                D3D12_HEAP_FLAG_NONE, &desc,
+                D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                IID_PPV_ARGS(&texture));
+            if (FAILED(hr))
+                return hr;
+            hr = createBuffer(D3D12_HEAP_TYPE_UPLOAD, transferBytes,
+                D3D12_RESOURCE_STATE_GENERIC_READ, &staging);
+            if (FAILED(hr))
+                return hr;
+
+            const D3D12_RANGE noRead{ 0, 0 };
+            void* cpu = nullptr;
+            hr = staging->Map(0, &noRead, &cpu);
+            if (FAILED(hr) || cpu == nullptr)
+                return FAILED(hr) ? hr : E_FAIL;
+            std::memset(cpu, 0, static_cast<size_t>(transferBytes));
+            auto* base = static_cast<BYTE*>(cpu);
+            tightOffset = 0;
+            for (UINT i = 0; i < levels; ++i)
+            {
+                const UINT64 offset = footprints[i].Offset;
+                const UINT pitch = footprints[i].Footprint.RowPitch;
+                const size_t tightRow = static_cast<size_t>(rowBytes[i]);
+                for (UINT y = 0; y < rows[i]; ++y)
+                {
+                    std::memcpy(
+                        base + static_cast<size_t>(offset) +
+                            static_cast<size_t>(y) * pitch,
+                        source->bytes.data() +
+                            static_cast<size_t>(tightOffset) +
+                            static_cast<size_t>(y) * tightRow,
+                        tightRow);
+                }
+                tightOffset += static_cast<UINT64>(rowBytes[i]) * rows[i];
+            }
+            staging->Unmap(0, nullptr);
+
+            for (UINT i = 0; i < levels; ++i)
+            {
+                D3D12_TEXTURE_COPY_LOCATION dst{};
+                dst.pResource = texture.Get();
+                dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+                dst.SubresourceIndex = i;
+                D3D12_TEXTURE_COPY_LOCATION src{};
+                src.pResource = staging.Get();
+                src.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+                src.PlacedFootprint = footprints[i];
+                list->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+            }
+            const D3D12_RESOURCE_BARRIER toReadable =
+                transition(texture.Get(),
+                    D3D12_RESOURCE_STATE_COPY_DEST,
+                    D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+            list->ResourceBarrier(1, &toReadable);
+
+            // Heap slots are written once only, at the next free index.
+            const UINT heapSlot = static_cast<UINT>(images_.size());
+            D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
+            srv.Format = format;
+            srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+            srv.Shader4ComponentMapping =
+                D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+            srv.Texture2D.MostDetailedMip = 0;
+            srv.Texture2D.MipLevels = levels;
+            D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle =
+                heap_->GetCPUDescriptorHandleForHeapStart();
+            cpuHandle.ptr += static_cast<SIZE_T>(heapSlot) * srvStride_;
+            device_->CreateShaderResourceView(texture.Get(), &srv, cpuHandle);
+            D3D12_GPU_DESCRIPTOR_HANDLE gpuHandle =
+                heap_->GetGPUDescriptorHandleForHeapStart();
+            gpuHandle.ptr += static_cast<UINT64>(heapSlot) * srvStride_;
+
+            try
+            {
+                ImageEntry entry;
+                entry.source = source.get();
+                entry.owner = source;
+                entry.resource = texture;
+                entry.gpu = gpuHandle;
+                images_.push_back(std::move(entry));
+                slot.staging_.push_back(std::move(staging));
+            }
+            catch (const std::bad_alloc&)
+            {
+                return E_OUTOFMEMORY;
+            }
+            totalImageBytes_ += tightBytes;
+            return S_OK;
+        }
+        catch (const std::bad_alloc&)
+        {
+            return E_OUTOFMEMORY;
+        }
+        catch (...)
+        {
+            return E_FAIL;
+        }
+    }
+
+    HRESULT geometry(ID3D12GraphicsCommandList* list, Upload& slot,
+        const std::shared_ptr<const level_model_surface::Geometry>& source) noexcept
+    {
+        try
+        {
+            if (list == nullptr || source == nullptr)
+                return E_POINTER;
+            if (!ready_)
+                return E_UNEXPECTED;
+            if (findGeometry(source.get()) != nullptr)
+                return S_OK; // resident: no re-validation, no re-upload
+            if (!level_model_surface::validateGeometry(*source, true))
+                return E_INVALIDARG;
+            if (geometries_.size() >= level_model_surface::maxGeometries)
+                return E_FAIL; // count overflow
+            const UINT64 byteSize = static_cast<UINT64>(
+                                        source->vertices.size()) *
+                sizeof(level_model_surface::Vertex);
+            if (byteSize == 0 ||
+                byteSize > level_model_surface::maxGeometryBytes ||
+                totalGeometryBytes_ >
+                    level_model_surface::maxGeometryBytes - byteSize)
+                return E_FAIL;
+
+            // Reserve/own refs before recording any copy.
+            Microsoft::WRL::ComPtr<ID3D12Resource> buffer;
+            Microsoft::WRL::ComPtr<ID3D12Resource> staging;
+            D3D12_RESOURCE_DESC desc{};
+            desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+            desc.Width = byteSize;
+            desc.Height = 1;
+            desc.DepthOrArraySize = 1;
+            desc.MipLevels = 1;
+            desc.Format = DXGI_FORMAT_UNKNOWN;
+            desc.SampleDesc.Count = 1;
+            desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+            D3D12_HEAP_PROPERTIES defaultHeap{};
+            defaultHeap.Type = D3D12_HEAP_TYPE_DEFAULT;
+            HRESULT hr = device_->CreateCommittedResource(&defaultHeap,
+                D3D12_HEAP_FLAG_NONE, &desc,
+                D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                IID_PPV_ARGS(&buffer));
+            if (FAILED(hr))
+                return hr;
+            hr = createBuffer(D3D12_HEAP_TYPE_UPLOAD, byteSize,
+                D3D12_RESOURCE_STATE_GENERIC_READ, &staging);
+            if (FAILED(hr))
+                return hr;
+
+            const D3D12_RANGE noRead{ 0, 0 };
+            void* cpu = nullptr;
+            hr = staging->Map(0, &noRead, &cpu);
+            if (FAILED(hr) || cpu == nullptr)
+                return FAILED(hr) ? hr : E_FAIL;
+            std::memcpy(cpu, source->vertices.data(),
+                static_cast<size_t>(byteSize));
+            staging->Unmap(0, nullptr);
+
+            list->CopyBufferRegion(buffer.Get(), 0, staging.Get(), 0,
+                byteSize);
+            const D3D12_RESOURCE_BARRIER toReadable = transition(buffer.Get(),
+                D3D12_RESOURCE_STATE_COPY_DEST,
+                D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER);
+            list->ResourceBarrier(1, &toReadable);
+
+            D3D12_VERTEX_BUFFER_VIEW vbv{};
+            vbv.BufferLocation = buffer->GetGPUVirtualAddress();
+            vbv.SizeInBytes = static_cast<UINT>(byteSize);
+            vbv.StrideInBytes = sizeof(level_model_surface::Vertex);
+
+            try
+            {
+                GeometryEntry entry;
+                entry.source = source.get();
+                entry.owner = source;
+                entry.resource = buffer;
+                entry.view = vbv;
+                geometries_.push_back(std::move(entry));
+                slot.staging_.push_back(std::move(staging));
+            }
+            catch (const std::bad_alloc&)
+            {
+                return E_OUTOFMEMORY;
+            }
+            totalGeometryBytes_ += byteSize;
+            return S_OK;
+        }
+        catch (const std::bad_alloc&)
+        {
+            return E_OUTOFMEMORY;
+        }
+        catch (...)
+        {
+            return E_FAIL;
+        }
+    }
+
+    ID3D12DescriptorHeap* heap() const noexcept { return heap_.Get(); }
+
+    HRESULT lookup(const level_model_surface::Image* source,
+        D3D12_GPU_DESCRIPTOR_HANDLE& out) const
+    {
+        if (source == nullptr)
+            return E_POINTER;
+        const ImageEntry* entry = findImage(source);
+        if (entry == nullptr)
+            return E_INVALIDARG;
+        out = entry->gpu;
+        return S_OK;
+    }
+
+    HRESULT lookup(const level_model_surface::Geometry* source,
+        D3D12_VERTEX_BUFFER_VIEW& out) const
+    {
+        if (source == nullptr)
+            return E_POINTER;
+        const GeometryEntry* entry = findGeometry(source);
+        if (entry == nullptr)
+            return E_INVALIDARG;
+        out = entry->view;
+        return S_OK;
+    }
+
+    // Owned geometry plus image resources (not heap memory or staging).
+    UINT64 count() const noexcept
+    {
+        return static_cast<UINT64>(images_.size() + geometries_.size());
+    }
+
+    // Releases everything and unpins. Call only while the caller has
+    // verified the queue is idle for this cache.
+    void reset() noexcept
+    {
+        images_.clear();
+        geometries_.clear();
+        heap_.Reset();
+        device_ = nullptr;
+        generation_ = 0;
+        srvStride_ = 0;
+        totalImageBytes_ = 0;
+        totalGeometryBytes_ = 0;
+        ready_ = false;
+    }
+
+private:
+    struct ImageEntry
+    {
+        const level_model_surface::Image* source = nullptr;
+        std::shared_ptr<const level_model_surface::Image> owner;
+        Microsoft::WRL::ComPtr<ID3D12Resource> resource;
+        D3D12_GPU_DESCRIPTOR_HANDLE gpu{};
+    };
+
+    struct GeometryEntry
+    {
+        const level_model_surface::Geometry* source = nullptr;
+        std::shared_ptr<const level_model_surface::Geometry> owner;
+        Microsoft::WRL::ComPtr<ID3D12Resource> resource;
+        D3D12_VERTEX_BUFFER_VIEW view{};
+    };
+
+    static DXGI_FORMAT toDxgi(level_texture::Format format) noexcept
+    {
+        switch (format)
+        {
+        case level_texture::Format::BC1:
+            return DXGI_FORMAT_BC1_UNORM;
+        case level_texture::Format::BC2:
+            return DXGI_FORMAT_BC2_UNORM;
+        case level_texture::Format::BC3:
+            return DXGI_FORMAT_BC3_UNORM;
+        case level_texture::Format::RGBA8:
+            return DXGI_FORMAT_R8G8B8A8_UNORM;
+        case level_texture::Format::BGRA8:
+            return DXGI_FORMAT_B8G8R8A8_UNORM;
+        case level_texture::Format::BGRX8:
+            return DXGI_FORMAT_B8G8R8X8_UNORM;
+        default:
+            return DXGI_FORMAT_UNKNOWN;
+        }
+    }
+
+    static D3D12_RESOURCE_BARRIER transition(ID3D12Resource* resource,
+        D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after) noexcept
+    {
+        D3D12_RESOURCE_BARRIER barrier{};
+        barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        barrier.Transition.pResource = resource;
+        barrier.Transition.StateBefore = before;
+        barrier.Transition.StateAfter = after;
+        barrier.Transition.Subresource =
+            D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        return barrier;
+    }
+
+    HRESULT createBuffer(D3D12_HEAP_TYPE heapType, UINT64 bytes,
+        D3D12_RESOURCE_STATES state, ID3D12Resource** out)
+    {
+        D3D12_HEAP_PROPERTIES heap{};
+        heap.Type = heapType;
+        D3D12_RESOURCE_DESC desc{};
+        desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+        desc.Width = bytes;
+        desc.Height = 1;
+        desc.DepthOrArraySize = 1;
+        desc.MipLevels = 1;
+        desc.Format = DXGI_FORMAT_UNKNOWN;
+        desc.SampleDesc.Count = 1;
+        desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        return device_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE,
+            &desc, state, nullptr, IID_PPV_ARGS(out));
+    }
+
+    const ImageEntry* findImage(
+        const level_model_surface::Image* source) const noexcept
+    {
+        for (const ImageEntry& entry : images_)
+        {
+            if (entry.source == source)
+                return &entry;
+        }
+        return nullptr;
+    }
+
+    const GeometryEntry* findGeometry(
+        const level_model_surface::Geometry* source) const noexcept
+    {
+        for (const GeometryEntry& entry : geometries_)
+        {
+            if (entry.source == source)
+                return &entry;
+        }
+        return nullptr;
+    }
+
+    std::vector<ImageEntry> images_;
+    std::vector<GeometryEntry> geometries_;
+    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> heap_;
+    ID3D12Device* device_ = nullptr; // creating device; non-owned
+    UINT32 generation_ = 0;
+    UINT srvStride_ = 0;
+    UINT64 totalImageBytes_ = 0;
+    UINT64 totalGeometryBytes_ = 0;
+    bool ready_ = false;
+};
+
+} // namespace r5::native
