@@ -99,6 +99,12 @@
 // GLM 5.3 Flash (Z.ai, T3 Code); gloss rows by Muse Spark (Meta, T3 Code);
 // detail rows by Muse Spark (Meta MSL, T3 Code);
 // parallax rows by Muse Spark (Meta MSL, T3 Code)
+// N7 M1 weather (D): with the deferred arm live, commit fills View::weather
+// after the lighting prepare (dxEnvironmentRender CPU packet, generation
+// from lighting, validated fail-closed) and logs sampled-only LEVELWEATHER /
+// LEVELWEATHERWVP rows after LEVELGBPOM; the G image cache resets on
+// load/unload/failure. Without the arm nothing in this file changes.
+// weather rows by Muse Spark (Meta, T3 Code)
 
 #include <cstdint>
 #include <cstdio>
@@ -125,6 +131,8 @@
 #include "level_lighting_bridge.h"
 #include "../../Include/level_gloss.h"
 #include "level_gloss_loader.h"
+#include "level_weather_images.h"
+#include "../xrRender/dxEnvironmentRender.h"
 
 extern ENGINE_API bool g_r5_native;
 extern ENGINE_API int g_current_renderer;
@@ -180,6 +188,9 @@ inline void fail(const char* token) {
     if (s.failed) return;
     s.failed = true;
     s.collecting = false;
+    // N7 M1 weather (D): any poisoned run drops the shared weather image
+    // cache too, so a failed view never leaves stale sky/cloud bytes behind.
+    level_weather_images::clear();
     Msg("LEVELIVE error %s", token ? token : "unknown");
 }
 
@@ -393,6 +404,9 @@ inline void onLevelLoad() {
     // N6 M2: the skin stream gets its own generation, drops its geometry cache
     // and its continuity at the same boundary.
     level_skin_bridge::onLevelLoad();
+    // N7 M1 weather (D): the shared weather image cache never survives a
+    // level replacement.
+    level_weather_images::clear();
     // N6 M3: the hand stream shares the skin generation; only its continuity
     // and its open view state are dropped at the boundary.
     level_hands_bridge::onLevelLoad();
@@ -408,6 +422,9 @@ inline void onLevelUnload() {
     s.trees.clear();
     s.staticMaterial.clear();
     s.staticGloss.clear();
+    // N7 M1 weather (D): the shared weather image cache never survives an
+    // unload either.
+    level_weather_images::clear();
     // N6 M1 rigid producer: drop the rigid continuity on unload.
     level_rigid_bridge::onLevelUnload();
     // N6 M2 skin producer: drop the skin continuity and its immutable geometry.
@@ -1018,6 +1035,85 @@ inline void logStaticPom(uint32_t dev, bool pip, const std::vector<level_gloss::
     }
 }
 
+// N7 M1 weather (D), sampled deferred views only, logged after LEVELGBPOM:
+// LEVELWEATHER <dev> <main|pip> <generation> <clouds0or1> <timeHex> <windHex>
+// <skyColorHex> <cloudColorHex> <skyHash0> <skyHash1> <cloudHash0> <cloudHash1>
+// <domeVertexCount> <domeIndexCount>. Single spaces; unsigned decimal except
+// lowercase hex8 words and hex16 hashes; absent cloud fields zero. No texture
+// names or pointers are logged.
+inline std::string formatWeatherLine(uint32_t dev, bool pip, const level_weather::Stream& stream) {
+    static_assert(sizeof(float) == sizeof(uint32_t), "weather float words require 32-bit float");
+    char hex[17];
+    std::string line = "LEVELWEATHER ";
+    level_live::appendU32(line, dev);
+    line.push_back(' ');
+    line += pip ? "pip" : "main";
+    line.push_back(' ');
+    level_live::appendU32(line, stream.generation);
+    line.push_back(' ');
+    level_live::appendU32(line, stream.clouds ? 1u : 0u);
+    uint32_t timeBits = 0;
+    std::memcpy(&timeBits, &stream.time, sizeof(timeBits));
+    std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(timeBits));
+    line.push_back(' ');
+    line += hex;
+    std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(stream.wind));
+    line.push_back(' ');
+    line += hex;
+    std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(stream.sky.color));
+    line.push_back(' ');
+    line += hex;
+    std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(stream.dome.color));
+    line.push_back(' ');
+    line += hex;
+    for (int i = 0; i < 2; ++i) {
+        line.push_back(' ');
+        if (stream.sky.images[i]) {
+            std::snprintf(hex, sizeof(hex), "%016llx",
+                static_cast<unsigned long long>(stream.sky.images[i]->hash));
+            line += hex;
+        } else {
+            line += "0000000000000000";
+        }
+    }
+    for (int i = 0; i < 2; ++i) {
+        line.push_back(' ');
+        if (stream.clouds && stream.dome.images[i]) {
+            std::snprintf(hex, sizeof(hex), "%016llx",
+                static_cast<unsigned long long>(stream.dome.images[i]->hash));
+            line += hex;
+        } else {
+            line += "0000000000000000";
+        }
+    }
+    line.push_back(' ');
+    level_live::appendU32(line, static_cast<uint32_t>(stream.dome.vertices.size()));
+    line.push_back(' ');
+    level_live::appendU32(line, static_cast<uint32_t>(stream.dome.indices.size()));
+    return line;
+}
+
+// LEVELWEATHERWVP <dev> <main|pip> <sky|clouds> <16 hex8 float words>: the
+// row-vector WVP of one weather layer, sky then clouds when active.
+inline void logWeatherWvp(uint32_t dev, bool pip, const char* layer, const float wvp[16]) {
+    static_assert(sizeof(float) == sizeof(uint32_t), "weather WVP words require 32-bit float");
+    char hex[9];
+    std::string line = "LEVELWEATHERWVP ";
+    level_live::appendU32(line, dev);
+    line.push_back(' ');
+    line += pip ? "pip" : "main";
+    line.push_back(' ');
+    line += layer;
+    for (int i = 0; i < 16; ++i) {
+        uint32_t bits = 0;
+        std::memcpy(&bits, &wvp[i], sizeof(bits));
+        std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(bits));
+        line.push_back(' ');
+        line += hex;
+    }
+    Msg("%s", line.c_str());
+}
+
 inline void beginGBuffer() {
     initOnce();
     State& s = state();
@@ -1287,6 +1383,45 @@ inline void commit(
         lighting = true;
     }
 
+    // N7 M1 weather (D): after the lighting prepare, deferred views only
+    // (main and PiP; never boot, legacy or R4). The CPU packet comes from the
+    // live engine via dxEnvironmentRender (no R4 draw and no GPU access), the
+    // generation is the lighting generation, and the stream is validated with
+    // rehash on sampled views. Any invalid step fails closed with one
+    // LEVELWEATHER error row and the existing poison; the G cache is reset.
+    // Without the deferred arm nothing in this file changes.
+    if (view.deferred) {
+        if (!view.lighting.active || view.lighting.generation == 0) {
+            level_weather_images::clear();
+            Msg("LEVELWEATHER error weather_lighting_inactive");
+            fail("weather_prepare_failed");
+            return;
+        }
+        if (!g_pGamePersistent) {
+            level_weather_images::clear();
+            Msg("LEVELWEATHER error weather_null_environment");
+            fail("weather_prepare_failed");
+            return;
+        }
+        level_weather::Stream stream{};
+        std::string weatherError;
+        if (!dxEnvironmentRender::BuildWeatherStream(
+                g_pGamePersistent->Environment(), stream, weatherError)) {
+            level_weather_images::clear();
+            Msg("LEVELWEATHER error %s", weatherError.empty() ? "build_failed" : weatherError.c_str());
+            fail("weather_prepare_failed");
+            return;
+        }
+        stream.generation = view.lighting.generation;
+        if (!level_weather::validate(stream, sampled)) {
+            level_weather_images::clear();
+            Msg("LEVELWEATHER error weather_stream_validate_failed");
+            fail("weather_prepare_failed");
+            return;
+        }
+        view.weather = std::move(stream);
+    }
+
     // N7 M1 deferred: the static material scratch of this view joins the
     // view only once the lighting prepare is known to have confirmed a real
     // deferred view; the sanctioned boot view keeps deferred=false and
@@ -1375,6 +1510,15 @@ inline void commit(
     // decimal throughout except the five float bit words (lowercase hex8).
     if (view.deferred && sampled)
         logStaticPom(view.frame, view.pip, view.staticGloss);
+    // N7 M1 weather (D): the sampled-only LEVELWEATHER row follows the same
+    // view's LEVELGBPOM rows, then one LEVELWEATHERWVP row per active layer
+    // (sky, then clouds when present). Grammar unchanged otherwise.
+    if (view.deferred && sampled) {
+        Msg("%s", formatWeatherLine(view.frame, view.pip, view.weather).c_str());
+        logWeatherWvp(view.frame, view.pip, "sky", view.weather.sky.wvp);
+        if (view.weather.clouds)
+            logWeatherWvp(view.frame, view.pip, "clouds", view.weather.dome.wvp);
+    }
 }
 
 inline void fillBinding(const void* key, level_live::Candidate& candidate) {

@@ -5,6 +5,7 @@
 
 #include "../../xr_3da/environment.h"
 #include "../../Layers/xrRender/ResourceManager.h"
+#include "../xrRenderPC_R4/level_weather_images.h"
 
 #include "../../xr_3da/xr_efflensflare.h"
 
@@ -297,4 +298,166 @@ void dxEnvironmentRender::OnDeviceDestroy()
     skybox_geom.destroy();
     clouds_sh.destroy();
     clouds_geom.destroy();
+}
+
+// N7 M1 native weather slice 1 (D): CPU packet directly from the live engine,
+// no GPU access. Mirrors the exact words of RenderSky/RenderClouds (world
+// matrices, colour and wind words, cloud skip) with WVP from the R4 backend
+// chain wv.mul_43(Device.mView, world); wvp.mul(Device.mProject, wv); native
+// has no jitter. Sky images come from the real active mixer sky_r_textures
+// slots via G (never the small env cubes); clouds likewise from
+// clouds_r_textures. Generation stays 0: the live-bridge caller sets it from
+// lighting and validates. Worker D (Muse Spark, Meta, T3 Code).
+bool dxEnvironmentRender::BuildWeatherStream(CEnvironment& env, level_weather::Stream& stream, std::string& error)
+{
+    stream = level_weather::Stream{};
+
+    CEnvDescriptorMixer* desc = env.CurrentEnv;
+    if (!desc)
+    {
+        error = "null_environment";
+        return false;
+    }
+    if (!desc->m_pDescriptorMixer)
+    {
+        error = "null_mixer";
+        return false;
+    }
+    dxEnvDescriptorMixerRender& mixRen = *smart_cast<dxEnvDescriptorMixerRender*>(&*desc->m_pDescriptorMixer);
+
+    // Sky world: same local matrix as RenderSky, without touching its static
+    // per-pass history (no draw behavior change).
+    Fmatrix mSky;
+    mSky.rotateY(desc->sky_rotation);
+    mSky.translate_over(Device.vCameraPosition);
+
+    const u32 skyColor = color_rgba(iFloor(desc->sky_color.x * 255.f), iFloor(desc->sky_color.y * 255.f),
+        iFloor(desc->sky_color.z * 255.f), iFloor(desc->weight * 255.f));
+
+    Fmatrix wv;
+    wv.mul_43(Device.mView, mSky);
+    Fmatrix wvp;
+    wvp.mul(Device.mProject, wv);
+
+    level_weather::Layer sky{};
+    static_assert(sizeof(sky.wvp) == sizeof(Fmatrix), "sky WVP must copy the full row-vector matrix");
+    std::memcpy(sky.wvp, &wvp, sizeof(sky.wvp));
+    sky.color = skyColor;
+
+    if (mixRen.sky_r_textures.size() != 2)
+    {
+        error = "sky_slot_count";
+        return false;
+    }
+    for (u32 i = 0; i < 2; ++i)
+    {
+        const ref_texture& slot = mixRen.sky_r_textures[i].second;
+        if (slot == nullptr)
+        {
+            error = "sky_texture_null";
+            return false;
+        }
+        const char* name = slot->GetName();
+        if (!name || !*name)
+        {
+            error = "sky_texture_name_empty";
+            return false;
+        }
+        auto image = level_weather_images::resolve(name, true);
+        if (!image)
+        {
+            error = "sky_image_resolve_failed";
+            return false;
+        }
+        sky.images[i] = std::move(image);
+    }
+
+    sky.vertices.resize(12);
+    for (u32 v = 0; v < 12; ++v)
+    {
+        std::memcpy(sky.vertices[v].position, &hbox_verts[v * 2], sizeof(sky.vertices[v].position));
+        std::memcpy(sky.vertices[v].direction, &hbox_verts[v * 2 + 1], sizeof(sky.vertices[v].direction));
+    }
+    sky.indices.assign(hbox_faces, hbox_faces + 20 * 3);
+
+    stream.sky = std::move(sky);
+    stream.active = true;
+    stream.time = Device.fTimeGlobal;
+
+    // Cloud skip exactly like CEnvironment::RenderClouds.
+    if (fis_zero(desc->clouds_color.w, EPS_L))
+        return true;
+
+    Fmatrix mCloud;
+    mCloud.rotateY(desc->sky_rotation);
+
+    Fmatrix mScale;
+    mScale.scale(10, 0.4f, 10);
+    mCloud.mulB_43(mScale);
+
+    mCloud.translate_over(Device.vCameraPosition);
+
+    Fvector wd0, wd1;
+    Fvector4 wind_dir;
+    wd0.setHP(PI_DIV_4, 0);
+    wd1.setHP(PI_DIV_4 + PI_DIV_8, 0);
+    wind_dir.set(wd0.x, wd0.z, wd1.x, wd1.z).mul(0.5f).add(0.5f).mul(255.f);
+    const u32 C0 = color_rgba(iFloor(wind_dir.x), iFloor(wind_dir.y), iFloor(wind_dir.w), iFloor(wind_dir.z));
+    const u32 C1 = color_rgba(iFloor(desc->clouds_color.x * 255.f), iFloor(desc->clouds_color.y * 255.f),
+        iFloor(desc->clouds_color.z * 255.f), iFloor(desc->clouds_color.w * 255.f));
+
+    Fmatrix cwv;
+    cwv.mul_43(Device.mView, mCloud);
+    Fmatrix cwvp;
+    cwvp.mul(Device.mProject, cwv);
+
+    level_weather::Layer dome{};
+    static_assert(sizeof(dome.wvp) == sizeof(Fmatrix), "dome WVP must copy the full row-vector matrix");
+    std::memcpy(dome.wvp, &cwvp, sizeof(dome.wvp));
+    dome.color = C1;
+
+    if (mixRen.clouds_r_textures.size() != 2)
+    {
+        error = "cloud_slot_count";
+        return false;
+    }
+    for (u32 i = 0; i < 2; ++i)
+    {
+        const ref_texture& slot = mixRen.clouds_r_textures[i].second;
+        if (slot == nullptr)
+        {
+            error = "cloud_texture_null";
+            return false;
+        }
+        const char* name = slot->GetName();
+        if (!name || !*name)
+        {
+            error = "cloud_texture_name_empty";
+            return false;
+        }
+        auto image = level_weather_images::resolve(name, false);
+        if (!image)
+        {
+            error = "cloud_image_resolve_failed";
+            return false;
+        }
+        dome.images[i] = std::move(image);
+    }
+
+    // Friend access: CEnvironment names dxEnvironmentRender a friend, so the
+    // live cloud geometry is read directly, never re-derived or re-uploaded.
+    dome.vertices.resize(env.CloudsVerts.size());
+    for (size_t v = 0; v < env.CloudsVerts.size(); ++v)
+    {
+        std::memcpy(dome.vertices[v].position, &env.CloudsVerts[v], sizeof(dome.vertices[v].position));
+        dome.vertices[v].direction[0] = 0.0f;
+        dome.vertices[v].direction[1] = 0.0f;
+        dome.vertices[v].direction[2] = 0.0f;
+    }
+    dome.indices.assign(env.CloudsIndices.begin(), env.CloudsIndices.end());
+
+    stream.dome = std::move(dome);
+    stream.clouds = true;
+    stream.wind = C0;
+    return true;
 }
