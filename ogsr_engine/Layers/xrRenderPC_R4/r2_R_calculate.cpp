@@ -10,6 +10,7 @@
 #include "../xrRender/PipEyecup.h" // PipLensPrevDiscs: previous frame's lens registration
 #include "r4_attachment.h"
 #include "../../xr_3da/vk_startup.h" // N6.1 -r4_rigid_control task selection (Claude Sonnet 5.5)
+#include "vk_lighting_bridge.h" // [N7 M1] -level_light_inputs pinned sun gate (Mistral Vibe, mistral-large-4-0, 14 December 2026)
 
 float g_fSCREEN;
 
@@ -992,6 +993,15 @@ void CRender::CalculateInternal()
 
     o.distortion = o.distortion_enabled;
 
+    // [N7 M1] -level_light_inputs: an armed diagnostic view pins its own sun
+    // update exactly once per view here, ahead of the early returns, because the
+    // diagnostic modes skip the regular CLight_DB::UpdateSun() below. The gate
+    // is dead for every unarmed run and for the full R4 path, which keeps its
+    // original call untouched. No D3D is involved: UpdateSun only adapts the
+    // CPU light database.
+    const bool nativeLightSite = vk_startup::options.rigid && vk_startup::options.world;
+    vk_lighting_bridge::updateSun(*this, nativeLightSite, vk_startup::options.matchedRigidControl());
+
     if (m_bFirstFrameAfterReset)
         return;
 
@@ -1003,7 +1013,7 @@ void CRender::CalculateInternal()
 
     // Update sun only once per frame when sharing sun shadowmaps; otherwise full native sun per pass
     const bool reuse_pip_sun = (!m_bRenderingPipScope && ps_r_3dss_pip_share_sun && m_bPipSunShadowsReady);
-    if (!reuse_pip_sun && !matchedControl)
+    if (!reuse_pip_sun && !matchedControl && !(vk_lighting_bridge::armed() && nativeLightSite))
     Lights.UpdateSun();
 
     // Clear selection

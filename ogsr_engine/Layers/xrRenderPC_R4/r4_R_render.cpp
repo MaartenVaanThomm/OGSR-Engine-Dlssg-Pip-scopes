@@ -4,6 +4,8 @@
 #include "r4_twin.h"
 #include "cordon_live.h"
 #include "cordon_rigid.h" // N6.1 dynamic rigid harvest (Claude Sonnet 5.5)
+// N7 M1 -level_light_inputs beginView/ExportLights/cancel wiring on both diagnostic paths by Mistral Vibe (mistral-large-4-0), 14 December 2026;
+// matched R4 premature cancel removal by Gemini 4 Hydrogen (Medium), 14 December 2026.
 #include "r4_pass_inventory_frame.h"
 #include "../../xr_3da/igame_persistent.h"
 #include "../xrRender/FBasicVisual.h"
@@ -313,6 +315,15 @@ bool CRender::main_pass_dynamic_cpu(R_dsgraph_structure& dsgraph)
 
     UpdateSectors();
 
+    // [N7 M1] -level_light_inputs (CPU-only Vulkan route): open the armed main
+    // view and run the REAL ExportLights() exactly once for it, synchronously
+    // on this render thread after the synchronous sector update and before the
+    // dynamic walk - no D3D device, context, query or submission is involved,
+    // ExportLights only walks the spatial space into Lights.package. The
+    // package is captured by vk_lighting_bridge::prepare in cordon_rigid::commit.
+    if (vk_lighting_bridge::beginView(Device.dwFrame, false))
+        ExportLights();
+
     g_SpatialSpace->q_frustum(lstRenderables, 0, STYPE_RENDERABLE, ViewBase);
     std::sort(lstRenderables.begin(), lstRenderables.end(), pred_sp_sort);
 
@@ -506,7 +517,14 @@ void CRender::Render()
             // draw, like the Vulkan route (static pass, then dynamic walk, then
             // submission). No worker traverses while the static graph issues.
             if (matchedControl)
+            {
                 r_main.wait_dynamic();
+                // [N7 M1] -level_light_inputs (matched R4 opaque control): open the
+                // armed view and run the REAL ExportLights() exactly once for it,
+                // synchronously after the dynamic wait and before the static graph.
+                if (vk_lighting_bridge::beginView(Device.dwFrame, m_bRenderingPipScope))
+                    ExportLights();
+            }
 
             Target->phase_scene_begin(cmd_list);
             const bool twin = r4attach::twinEnabled(Device.dwFrame);

@@ -17,7 +17,10 @@
 // N6.3 -level_ui / -level_ui_exit_menu / -level_ui_inventory flat UI opt-ins by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // N6.4 -vk_replay_next one-shot replay continuation opt-in by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026;
 // narrowed to Vulkan game + -vk_live + -level_ui (R4 rejected) by Claude Sonnet 5.5, 14 December 2026.
-// AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock); Gemini 4 Hydrogen (Medium); Claude Sonnet 5.5 (claude-sonnet-5-5).
+// N7 M1 -level_light_inputs lighting input opt-in on the existing -level_hands modes only (Vulkan -vk_skin route and matched R4 -r4_rigid_control route), requiring exactly one -immersion_reference, -immersion_sim and -immersion_replay, by Mistral Vibe (mistral-large-4-0), engine worker A, 14 December 2026.
+// Provenance (N7.1, Claude Sonnet 5.5, claude-sonnet-5-5, 14 December 2026): this file's N7 block was split inside the N6.4 credit
+// by an earlier edit; the two credits above are now separate and unchanged in wording. No option behaviour was changed.
+// AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock); Gemini 4 Hydrogen (Medium); Mistral Vibe (mistral-large-4-0); Claude Sonnet 5.5 (claude-sonnet-5-5).
 #include "vk_replay_next.h"
 
 #include <string>
@@ -47,6 +50,7 @@ struct Options
     bool skin = false; // -vk_skin or -r4_skin; always paired with its backend's rigid
     bool skinActorRoute = false; // -skin_actor_route: supplemental actor route capture list; always with skin
     bool hands = false; // -level_hands: first-person arm stream; always paired with skin (R4: also the matched control)
+    bool lightInputs = false; // -level_light_inputs: lighting input stream; only with hands and exactly one reference/sim/replay each
     bool flat = false; // -level_ui: flat UI frame (real HUD/menu collector); always paired with hands and an exact reference replay
     bool flatExitMenu = false; // -level_ui_exit_menu: paused-menu route; only with flat, exclusive with flatInventory
     bool flatInventory = false; // -level_ui_inventory: inventory route; only with flat, exclusive with flatExitMenu
@@ -92,6 +96,8 @@ inline Options Select(const wchar_t* const* args, int count)
     bool duplicateActorRoute = false;
     bool handsSwitch = false;
     bool duplicateHands = false;
+    bool lightInputsSwitch = false;
+    bool duplicateLightInputs = false;
     bool hasReference = false;
     bool duplicateReference = false;
     bool nonR4Renderer = false;
@@ -215,6 +221,12 @@ inline Options Select(const wchar_t* const* args, int count)
                 duplicateHands = true;
             handsSwitch = true;
         }
+        else if (arg == L"-level_light_inputs")
+        {
+            if (lightInputsSwitch)
+                duplicateLightInputs = true;
+            lightInputsSwitch = true;
+        }
         else if (arg == L"-level_ui")
         {
             if (levelUi)
@@ -325,6 +337,7 @@ inline Options Select(const wchar_t* const* args, int count)
     result.skin = vkSkin || r4Skin;
     result.skinActorRoute = actorRoute;
     result.hands = handsSwitch;
+    result.lightInputs = lightInputsSwitch;
     result.flat = levelUi;
     result.flatExitMenu = levelUiExitMenu;
     result.flatInventory = levelUiInventory;
@@ -370,6 +383,16 @@ inline Options Select(const wchar_t* const* args, int count)
         result.error = "flat UI requires exactly one -immersion_sim";
     else if (levelUi && (!hasReplay || duplicateReplay))
         result.error = "flat UI requires exactly one -immersion_replay";
+    else if (lightInputsSwitch && duplicateLightInputs)
+        result.error = "duplicate lighting input request";
+    else if (lightInputsSwitch && !handsSwitch)
+        result.error = "lighting inputs require -level_hands";
+    else if (lightInputsSwitch && (!hasReference || duplicateReference))
+        result.error = "lighting inputs require exactly one -immersion_reference";
+    else if (lightInputsSwitch && (!hasSim || duplicateSim))
+        result.error = "lighting inputs require exactly one -immersion_sim";
+    else if (lightInputsSwitch && (!hasReplay || duplicateReplay))
+        result.error = "lighting inputs require exactly one -immersion_replay";
     else if (handsSwitch && duplicateHands)
         result.error = "duplicate hands diagnostic request";
     else if (handsSwitch && !(vkSkin || r4Skin))
@@ -478,6 +501,7 @@ inline Options Select(const wchar_t* const* args, int count)
         result.skin = false;
         result.skinActorRoute = false;
         result.hands = false;
+        result.lightInputs = false;
         result.flat = false;
         result.flatExitMenu = false;
         result.flatInventory = false;

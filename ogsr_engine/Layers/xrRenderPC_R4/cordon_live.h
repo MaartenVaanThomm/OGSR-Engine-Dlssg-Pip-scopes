@@ -12,7 +12,12 @@
 // N6.2 skin capture selection by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // N6.3 hands capture selection by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // N6.3 -level_ui flat sample routing by device frame by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
-// AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0; amazon-bedrock); Gemini 4 Hydrogen (Medium); Claude Sonnet 5.5 (claude-sonnet-5-5).
+// N7 M1 the sample keeps its real sector for the LEVELIVE view row of the
+// -level_light_inputs mode (by Mistral Vibe, mistral-large-4-0, engine worker A).
+// N7.1 the sample and finish() keep the native IRender_Sector::sector_id_t width (only the legacy
+// CORDONLIVE %u field is narrowed, explicitly), so the invalid-sector sentinel survives to
+// cordon_rigid.h; by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0; amazon-bedrock); Gemini 4 Hydrogen (Medium); Mistral Vibe (mistral-large-4-0); Claude Sonnet 5.5 (claude-sonnet-5-5).
 #pragma once
 #include "../../Include/level_foliage.h"
 #include "../../Include/level_live.h"
@@ -61,6 +66,7 @@ struct Sample
     u32 count{}, progressive{}, empty{}, skipped{}, sectors{}, treeZero{};
     bool invalid{};
     int play = -1;
+    IRender_Sector::sector_id_t sector = 0; // [N7 M1] real sector (native width, N7.1) for the LEVELIVE row
     Fmatrix vp{};
     // N4.4 one per-view environment value snapshot. atmosphereValid is only
     // meaningful when Scene::atmosphere is active; atmosphereError is a short
@@ -408,11 +414,12 @@ inline bool observe(const dxRender_Visual* visual, float ssa)
     return collecting->native;
 }
 
-inline void finish(u32 sector)
+inline void finish(IRender_Sector::sector_id_t sector)
 {
     if (!collecting) return;
     collecting = nullptr;
     auto& s = scene.sample;
+    s.sector = sector; // [N7 M1] kept for the LEVELIVE row of the new mode
     if (s.treeZero > s.empty || (!scene.foliage && !s.trees.empty()))
         s.invalid = true;
 
@@ -446,8 +453,9 @@ inline void finish(u32 sector)
         }
     }
     if (s.play < 0 && !s.invalid) return;
+    // [N7.1] the legacy CORDONLIVE %u field keeps its 32-bit text, narrowed explicitly here only.
     Msg("CORDONLIVE play=%d dev=%u sector=%u sectors=%u traversal=%016llx candidates=%u visible=%016llx skipped=%u progressive=%u empty=%u lod=%016llx draws=%zu issued=%016llx invalid=%u",
-        s.play, Device.dwFrame, sector, s.sectors, s.traversal.state, s.count, s.candidates.state, s.skipped, s.progressive,
+        s.play, Device.dwFrame, static_cast<u32>(sector), s.sectors, s.traversal.state, s.count, s.candidates.state, s.skipped, s.progressive,
         s.empty, s.lod.state, s.draws.size(), level_live::hashDraws(s.draws.data(), s.draws.size()), unsigned(s.invalid));
     if (scene.foliage && s.play >= 0)
     {

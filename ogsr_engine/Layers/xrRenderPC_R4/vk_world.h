@@ -11,6 +11,10 @@
 // N6.2 -vk_skin skinned submission after rigid (ABI 9 skinFrame) by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // N6.3 -level_hands first-person submission after skin (ABI 10 handsFrame) by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // N6.3 -level_ui flat game submission (ABI 11 flatFrame through vk_flat::submitNative) by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// N7 M1 -level_light_inputs view cancel after the commit by Mistral Vibe (mistral-large-4-0), 14 December 2026;
+// N7 M1 native CLight_DB load/unload and per-view package clear + sun update by Gemini 4 Hydrogen (Medium), 14 December 2026.
+// N7.1 unload() no longer unloads CLight_DB a second time after a successful unloadVisibility() (partial-load cleanup kept)
+// by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 #pragma once
 #include <limits>
 #include <vector>
@@ -36,6 +40,7 @@
 #include "cordon_skin.h"
 #include "cordon_hands.h"
 #include "vk_flat_bridge.h"
+#include "vk_lighting_bridge.h"
 #include "../../xr_3da/x_ray.h"
 #include "../../xr_3da/IGame_Persistent.h"
 
@@ -220,9 +225,17 @@ class VkLevelWorld
         progress("st_loading_sectors_portals");
         renderer.LoadSectors(&stream);
         extern bool RESET_SECTORS_HACK;
-        RESET_SECTORS_HACK = true;
+        // [N7.2] An armed -level_light_inputs first load does not force the sector lookup
+        // here: stock R4 LoadSectors leaves last_sector_id invalid and requests the lookup
+        // only from CGamePersistent::OnFrame after precache, so both backends must share the
+        // invalid-sector loading view. A reload (no precache request) and every unarmed mode
+        // keep the forced lookup. Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+        if (vk_lighting::forceSectorLookupAtLoad(vk_lighting_bridge::armed(), reloading))
+            RESET_SECTORS_HACK = true;
         progress();
         renderer.HOM.Load();
+        if (vk_lighting_bridge::armed())
+            renderer.LoadLights(&stream);
         visibilityLoaded = true;
         cordon_rigid::onLevelLoad(); // [N6.1] new generation, no continuity across levels
         return true;
@@ -232,6 +245,8 @@ class VkLevelWorld
     {
         auto& renderer = RImplementation;
         cordon_rigid::onLevelUnload(); // [N6.1] drop history, mesh cache and any open view
+        if (vk_lighting_bridge::armed())
+            renderer.Lights.Unload();
         renderer.HOM.Unload();
         xr_delete(renderer.rmPortals);
         renderer.last_sector_id = renderer.largest_sector_id = IRender_Sector::INVALID_SECTOR_ID;
@@ -519,6 +534,13 @@ public:
             if (!ok || resident != 2) return false;
             Msg("R5VK world reloaded play=10 generation=%u", resident);
         }
+        // [N7 M1] -level_light_inputs: VkLoadingRenderer never calls CRender::Calculate,
+        // so clear Lights.package and update the adapted sun once per native view here.
+        if (vk_lighting_bridge::armed())
+        {
+            renderer.Lights.package.clear();
+            vk_lighting_bridge::updateSun(renderer, true, false);
+        }
         auto& graph = renderer.get_imm_context();
         graph.lstLODs.clear();
         graph.main_pass = true;
@@ -566,6 +588,9 @@ public:
                 return false;
             }
             if (cordon_rigid::commit() != cordon_rigid::Commit::Ok) return false;
+            // [N7 M1] -level_light_inputs: close the lighting half of this view
+            // (a no-op when prepare() inside the commit already closed it).
+            vk_lighting_bridge::cancel();
             if (!vk_rigid::marshal(cordon_rigid::g.committed.stream, rigidDraws))
             {
                 cordon_rigid::fail("rigid_marshal_failed");
@@ -756,7 +781,10 @@ public:
             level_catalog::instance().clear();
             catalogLoaded = false;
         }
-        if (visibilityLoaded) unloadVisibility();
+        if (visibilityLoaded)
+            unloadVisibility(); // already unloads CLight_DB when -level_light_inputs is armed
+        else if (vk_lighting_bridge::armed())
+            RImplementation.Lights.Unload(); // partial load: lights may exist without visibility
         resident = 0;
         surfaceBegun = false;
         treeInstances.clear();

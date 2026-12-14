@@ -64,6 +64,18 @@
 // keeps the real R4 priority 0 opaque setup, the real submission, the independent
 // issue observer and the diagnostic pass, but selects the Vulkan task set. See
 // docs/renderer/vulkan/N6-1-rigid-engine.md. Without the flag nothing here runs.
+// N7 M1 -level_light_inputs (by Mistral Vibe, mistral-large-4-0, engine worker A,
+// 14 December 2026; pre-play boot gating and control cleanup by Gemini 4 Hydrogen (Medium)): when the switch is armed, commit() prepares the lighting
+// input stream after the hands half, logs the strict DX12 LEVELIVE view row
+// (real sector, generation, draw count, digest and VP of the same CORDONLIVE
+// sample) immediately before LEVELRIGID on both logs, and the LEVELLIGHT row
+// (plus LEVELLIGHTDATA on every sampled hands play) directly after LEVELHANDS.
+// Without the switch nothing here runs.
+// N7.1 (Claude Sonnet 5.5, claude-sonnet-5-5, 14 December 2026): the LEVELIVE sector keeps the
+// native sector_id_t width (the invalid sentinel now maps to -1 through
+// vk_lighting::sectorToSigned), the boot view logs its LEVELIVE view row directly
+// before LEVELLIGHTBOOT (and nothing else), and an unlogged accepted preplay view
+// ends the boot window. Regular play rows and the inactive route are unchanged.
 // AI-Model: Claude Sonnet 5.5 (claude-sonnet-5-5).
 
 #include "../../Include/level_object_lifetime.h"
@@ -82,11 +94,18 @@
 #include "r4_rigid_issue.h"
 #include "cordon_skin.h" // N6.2 skinned producer (Claude Sonnet 5.5)
 #include "cordon_hands.h" // N6.3 first-person hands producer (Claude Sonnet 5.5)
+#include "cordon_live.h"  // [N7 M1] the CORDONLIVE sample behind the LEVELIVE row
+#include "vk_lighting_bridge.h" // [N7 M1] lighting input producer (-level_light_inputs)
 
 #include <cstring>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
+
+// [N7.1] vk_lighting::sectorToSigned compares at the native width of the sector id.
+static_assert(IRender_Sector::INVALID_SECTOR_ID == (std::numeric_limits<IRender_Sector::sector_id_t>::max)(),
+    "the invalid sector sentinel must be the maximum of its unsigned type");
 
 namespace cordon_rigid
 {
@@ -155,6 +174,8 @@ inline void fail(const char* token)
         cordon_hands::g.prepared = false;
         cordon_hands::g.committed = cordon_hands::Committed{};
     }
+    if (vk_lighting_bridge::armed())
+        vk_lighting_bridge::cancel(); // [N7 M1] a failed view closes the lighting half too
     Msg("LEVELIVE error %s", token ? token : "unknown");
 }
 
@@ -222,6 +243,7 @@ inline void onLevelLoad()
     cordon_hands::onLevelLoad(); // [N6.3] no hand continuity across levels
     if (cordon_hands::armed() && cordon_hands::g.failed)
         failFromHands();
+    vk_lighting_bridge::onLevelLoad(); // [N7 M1] no lighting continuity across levels
 }
 
 inline void onLevelUnload()
@@ -235,6 +257,7 @@ inline void onLevelUnload()
     g.committed = Committed{};
     cordon_skin::onLevelUnload(); // [N6.2]
     cordon_hands::onLevelUnload(); // [N6.3]
+    vk_lighting_bridge::onLevelUnload(); // [N7 M1]
 }
 
 // Render-time gate of the matched control, main thread only. The reference
@@ -528,6 +551,34 @@ inline Commit commit()
             return Commit::Failed;
         }
     }
+    // [N7 M1] -level_light_inputs: prepare the lighting input stream after the
+    // hands half and before any dispatch, from the live main viewpoint, the
+    // rigid generation and the same CORDONLIVE sample. Any capture error fails
+    // the whole view closed. Without the switch nothing here runs.
+    level_lighting::Stream lighting{};
+    bool lightingAccepted = false;
+    const cordon_live::Sample& liveSample = cordon_live::scene.sample;
+    float liveVp[16];
+    std::memcpy(liveVp, &liveSample.vp._11, sizeof(liveVp));
+    // [N7.1] full-width comparison: INVALID_SECTOR_ID -> -1, every real id unchanged.
+    int64_t liveSector = level_live::kUnknownSector;
+    const bool sectorOk = vk_lighting::sectorToSigned(liveSample.sector, liveSector);
+    const bool sampled = g.framePlay >= 0 && vk_hands::handsSample(g.framePlay);
+    if (vk_lighting_bridge::armed())
+    {
+        if (!sectorOk)
+        {
+            fail("light_sector_unrepresentable");
+            return Commit::Failed;
+        }
+        const uint32_t play = g.framePlay < 0 ? level_live::kUnavailablePlay : static_cast<uint32_t>(g.framePlay);
+        if (!vk_lighting_bridge::prepare(RImplementation, dev, g.generation, liveVp, play, liveSector, sampled, lighting))
+        {
+            fail("light_prepare_failed");
+            return Commit::Failed;
+        }
+        lightingAccepted = true;
+    }
     g.committed.valid = true;
     g.committed.dev = dev;
     g.committed.counters = counters;
@@ -536,13 +587,45 @@ inline Commit commit()
     if (g.framePlay >= 0)
     {
         const Committed& c = g.committed;
+        if (lightingAccepted)
+            // [N7 M1] the strict DX12 LEVELIVE view row (real sector, generation,
+            // draw count, issued digest and VP of the same CORDONLIVE sample),
+            // immediately before LEVELRIGID on nonnegative plays only.
+            Msg("%s", level_live::formatViewLine(dev, static_cast<uint32_t>(g.framePlay), false,
+                liveSector, g.generation, Device.dwWidth, Device.dwHeight,
+                liveSample.draws.data(), liveSample.draws.size(), liveVp).c_str());
         Msg("%s", vk_rigid::rigidLine(dev, c.counters, vk_rigid::historyCount(c.stream), c.digest).c_str());
         Msg("%s", vk_rigid::keyLine(dev, c.counters.selected, vk_rigid::keyHash(c.stream)).c_str());
         if (cordon_skin::armed())
             cordon_skin::logRow(); // [N6.2] directly after LEVELRIGIDKEY
         if (cordon_hands::armed())
             cordon_hands::logRow(); // [N6.3] directly after LEVELSKIN
+        if (lightingAccepted && !vk_lighting_bridge::logAccepted(dev, lighting, sampled))
+        {
+            // [N7 M1] LEVELLIGHT directly after LEVELHANDS, plus LEVELLIGHTDATA
+            // chunks on the existing vk_hands::handsSample plays.
+            fail("light_log_failed");
+            return Commit::Failed;
+        }
     }
+    else if (lightingAccepted)
+    {
+        if (vk_lighting_bridge::state().bootView)
+        {
+            // [N7.1] boot view: exactly its LEVELIVE view row (play UINT32_MAX,
+            // sector -1, real generation, size, draws and VP) immediately followed
+            // by LEVELLIGHTBOOT; no LEVELRIGID, LEVELSKIN or LEVELHANDS row.
+            if (!vk_lighting_bridge::logBoot(dev, vk_lighting::bootViewLine(dev, g.generation,
+                    Device.dwWidth, Device.dwHeight, liveSample.draws.data(), liveSample.draws.size(), liveVp)))
+            {
+                fail("light_log_failed");
+                return Commit::Failed;
+            }
+        }
+        else
+            vk_lighting_bridge::consumeFirstMain(); // [N7.1] accepted, unlogged preplay view
+    }
+    vk_lighting_bridge::cancel();
     return Commit::Ok;
 }
 
@@ -609,6 +692,7 @@ inline Commit commitControl()
             return Commit::Failed;
         }
     }
+    vk_lighting_bridge::cancel();
     return Commit::Ok;
 }
 
