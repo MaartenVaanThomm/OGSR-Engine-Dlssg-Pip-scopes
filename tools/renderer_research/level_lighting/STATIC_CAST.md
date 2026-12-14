@@ -11,7 +11,8 @@ live in the system temporary directory, never in the repository.
 
 ```powershell
 py -3.11 -B tools/renderer_research/level_lighting/static_cast.py `
-  --dump <nativeLiveDir> --reference <R4LogFile> --play 250 --output report.json
+  --dump <nativeLiveDir> --reference <R4LogFile> --play 250 `
+  --route <routeCsv> --output report.json
 
 py -3.11 -B -m unittest discover -s tools/renderer_research/level_lighting -p "test_static_cast.py"
 ```
@@ -22,9 +23,11 @@ validation of ordered ranges only, and the report carries no visual names.
 
 ## Reference grammar
 
-One `LEVELINV begin cast <play> <visuals>` … `LEVELINV end cast <play> <total>`
-block is selected by `--play`; any other play's block is out of scope. Inside,
-the six lists appear in canonical order pip 0/1/2 then main 0/1/2, each row:
+One `LEVELINV begin cast <dev> <visuals>` … `LEVELINV end cast <dev> <total>`
+block is selected by device frame (see route mapping below); any other
+frame's block is out of scope, including a block numbered like `--play`.
+Inside, the six lists appear in canonical order pip 0/1/2 then main 0/1/2,
+each row:
 
 `LEVELINV cast <view> <casc> <generation> <ordinal> <reason> <invPass>`
 plus the frozen 15-field describe() tail
@@ -37,6 +40,18 @@ excluded from the static range, `missing` counts as dynamic only, `instanced`
 explains ordinal gaps only, `ok` (type 0) and `unsupported` (type 2) are real
 static, and anything malformed or unknown fails. Optional
 `LEVELINV shader <id> <name>` rows are shape-checked and then ignored.
+
+## Route mapping
+
+`--route` is a required R4 route CSV with `play_frame` and `dev_frame`
+columns (extra columns allowed). It must map the requested `--play` to
+exactly one device frame: both columns present exactly once, no duplicate
+play frame, no missing target, no malformed or out-of-range frame value, and
+no device frame claimed by two plays. Warmup rows with `play_frame` -1 are
+skipped (their device frame must still be valid) — only -1 is a sentinel;
+-2 and other negatives fail. The device frame selects the R4 block only; the
+native receipts stay under `f<play>/`. The report carries both `play` and
+`device_frame`.
 
 ## Native receipts
 

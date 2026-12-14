@@ -5,6 +5,11 @@ Compares the six ordered LEVELINV cast lists of a single R4 play (pip/main x
 cascades 0/1/2) against the six native <view>.sun<c>.issued receipts beside
 them, per the frozen N7 M2 slice (n7-int72.txt sections 3, 4 and 8).
 
+The R4 block is selected by device frame, not by play number: --route maps
+the requested --play through an R4 route CSV (play_frame to dev_frame) and
+only that device frame's LEVELINV block is analysed, while the native
+receipts stay under f<play>/. Both numbers are reported.
+
 Author: Muse Spark 1.3 (Meta, T3 Code)
 
 R4 grammar (frozen describe() tail, 15 fields after the caller prefix)::
@@ -35,6 +40,7 @@ Python 3.11 standard library only.
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import os
 import re
@@ -53,6 +59,7 @@ STATIC_REASONS = ("ok", "unsupported")
 MAX_DRAWS_PER_CASCADE = 65536
 MAX_ISSUED_BYTES = MAX_DRAWS_PER_CASCADE * 16 * 4
 LOG_MAX_BYTES = 64 << 20
+ROUTE_MAX_BYTES = 1 << 20
 DIR_ENTRY_CAP = 1 << 20
 DIAG_CAP = 8
 
@@ -98,6 +105,72 @@ def _num_or_dash(token, what):
     if token == "-":
         return None
     return _u32(token, what)
+
+
+FRAME_RE = re.compile(r"-?\d{1,10}")
+
+
+def _parse_route_frame(raw, column, lineno):
+    """Parse one required route frame value; None marks a warmup sentinel row."""
+    if not isinstance(raw, str):
+        raise InputError(f"--route line {lineno}: {column} is malformed: {raw!r}")
+    text = raw.strip()
+    if not FRAME_RE.fullmatch(text):
+        raise InputError(f"--route line {lineno}: {column} is not a frame integer: {raw!r}")
+    value = int(text)
+    if value < 0:
+        if value == -1 and column == "play_frame":
+            return None  # warmup sentinel row outside every play's range
+        raise InputError(f"--route line {lineno}: {column} is negative: {raw!r}")
+    if value > UINT32_MAX:
+        raise InputError(f"--route line {lineno}: {column} exceeds uint32: {raw!r}")
+    return value
+
+
+def _load_route_mapping(route_path, play):
+    """Load the unique play_frame->dev_frame mapping; return the dev frame."""
+    entry, problem = _lstat_regular(route_path)
+    if problem is not None:
+        raise InputError(f"--route {problem}")
+    if entry.st_size > ROUTE_MAX_BYTES:
+        raise InputError(f"--route {entry.st_size} bytes exceed {ROUTE_MAX_BYTES}")
+    try:
+        text = route_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as error:
+        raise InputError(f"cannot read --route: {error}")
+    try:
+        reader = csv.DictReader(text.splitlines())
+        fieldnames = reader.fieldnames
+        rows = list(reader)
+    except csv.Error as error:
+        raise InputError(f"--route is not valid CSV: {error}")
+    if not fieldnames:
+        raise InputError("--route header is missing required columns "
+                         "play_frame, dev_frame")
+    for column in ("play_frame", "dev_frame"):
+        count = sum(1 for name in fieldnames if name == column)
+        if not count:
+            raise InputError(f"--route header is missing required column {column!r}")
+        if count > 1:
+            raise InputError(f"--route header duplicates required column {column!r}")
+    forward, reverse = {}, {}
+    for lineno, row in enumerate(rows, start=2):
+        if None in row:
+            raise InputError(f"--route line {lineno}: row has more fields than the header")
+        play_value = _parse_route_frame(row.get("play_frame"), "play_frame", lineno)
+        dev_value = _parse_route_frame(row.get("dev_frame"), "dev_frame", lineno)
+        if play_value is None:
+            continue  # validated warmup sentinel, kept out of both maps
+        if play_value in forward:
+            raise InputError(f"--route line {lineno}: duplicate play_frame {play_value}")
+        if dev_value in reverse and reverse[dev_value] != play_value:
+            raise InputError(f"--route line {lineno}: dev_frame {dev_value} already maps "
+                             f"play_frame {reverse[dev_value]}")
+        forward[play_value] = dev_value
+        reverse[dev_value] = play_value
+    if play not in forward:
+        raise InputError(f"--route has no play_frame {play}")
+    return forward[play]
 
 
 def _lstat_regular(path):
@@ -489,23 +562,25 @@ def _check_native(rep, group, statics, words, filename):
     return group["match"]
 
 
-def analyze(dump_dir, reference_text, play):
-    """Validate one play: R4 cast block plus six native issued receipts."""
+def analyze(dump_dir, reference_text, play, device_frame):
+    """Validate one play: device-frame R4 block plus six native issued receipts."""
     rep = Report()
     try:
-        _frame, rows, _visuals, total = _collect_block(reference_text, play)
+        _frame, rows, _visuals, total = _collect_block(reference_text, device_frame)
     except LookupError as error:
-        rep.fail("play_not_found", str(error), target="cast")
-        return {"tool": TOOL, "play": play, "status": "invalid",
-                "failures": rep.failures, "groups": []}
+        rep.fail("play_not_found",
+                 f"play {play} maps to device frame {device_frame}: {error}",
+                 target="cast")
+        return {"tool": TOOL, "play": play, "device_frame": device_frame,
+                "status": "invalid", "failures": rep.failures, "groups": []}
     except ValueError as error:
         rep.fail("reference_malformed", str(error), target="cast")
-        return {"tool": TOOL, "play": play, "status": "invalid",
-                "failures": rep.failures, "groups": []}
+        return {"tool": TOOL, "play": play, "device_frame": device_frame,
+                "status": "invalid", "failures": rep.failures, "groups": []}
     lists = _split_lists(rep, rows)
     if lists is None:
-        return {"tool": TOOL, "play": play, "status": "invalid",
-                "failures": rep.failures, "groups": []}
+        return {"tool": TOOL, "play": play, "device_frame": device_frame,
+                "status": "invalid", "failures": rep.failures, "groups": []}
     if total != sum(len(entry["rows"]) for entry in lists):
         rep.fail("cast_end_total_mismatch",
                  f"end line says {total}, lists hold "
@@ -536,7 +611,7 @@ def analyze(dump_dir, reference_text, play):
     totals = {key: sum(group.get(key, 0) for group in groups)
               for key in ("submitted", "static", "instanced", "missing", "accumulation",
                           "issued_records")}
-    return {"tool": TOOL, "play": play,
+    return {"tool": TOOL, "play": play, "device_frame": device_frame,
             "status": "valid" if rep.ok else "invalid",
             "failures": rep.failures, "groups": groups, "totals": totals}
 
@@ -548,12 +623,15 @@ def main(argv=None):
     parser.add_argument("--dump", required=True, help="native live directory (f<play>/ child)")
     parser.add_argument("--reference", required=True, help="R4 engine log with LEVELINV cast")
     parser.add_argument("--play", required=True, help="play number, e.g. 250")
+    parser.add_argument("--route", required=True,
+                        help="R4 route CSV mapping play_frame to dev_frame")
     parser.add_argument("--output", help="write the JSON report here instead of stdout")
     args = parser.parse_args(argv)
     try:
         if not args.play.isdigit():
             raise InputError(f"--play must be a non-negative integer, got {args.play!r}")
         play = int(args.play)
+        device_frame = _load_route_mapping(Path(args.route), play)
         dump_dir = Path(args.dump)
         try:
             entry = os.lstat(dump_dir)
@@ -575,7 +653,7 @@ def main(argv=None):
     except (OSError, UnicodeError) as error:
         print(f"error: cannot read --reference: {error}", file=sys.stderr)
         return 1
-    report = analyze(dump_dir, text, play)
+    report = analyze(dump_dir, text, play, device_frame)
     text_out = json.dumps(report, indent=2, allow_nan=False) + "\n"
     if args.output:
         try:
@@ -585,7 +663,8 @@ def main(argv=None):
             return 1
     else:
         sys.stdout.write(text_out)
-    print(f"status: {report['status']} ({len(report['failures'])} failures, "
+    print(f"status: {report['status']} (play {play}, device frame {device_frame}, "
+          f"{len(report['failures'])} failures, "
           f"{len(report['groups'])} groups)", file=sys.stderr)
     return 0 if report["status"] == "valid" else 1
 

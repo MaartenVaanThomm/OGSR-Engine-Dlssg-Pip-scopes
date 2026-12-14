@@ -10,6 +10,9 @@ read from or written to the repository. Run with ``py -3.11 -B``::
         -p "test_static_cast.py"
 """
 
+import contextlib
+import csv
+import io
 import json
 import struct
 import tempfile
@@ -19,6 +22,7 @@ from pathlib import Path
 import static_cast
 
 PLAY = 7
+DEV = 647
 GENS = {"pip": (1, 2, 3), "main": (4, 5, 6)}
 ROW_A = "10 0 3 n 0 0 50 0 12 - - - - - ok"
 ROW_B = "11 0 5 x 2 2 60 120 36 - - - - - ok"
@@ -44,15 +48,15 @@ def world_rows(view, casc):
     return rows
 
 
-def log_text(play=PLAY, rows_fn=None):
+def log_text(frame=DEV, rows_fn=None):
     rows = []
     for view, casc in static_cast.LISTS:
         rows.extend((rows_fn or world_rows)(view, casc))
     total = len(rows)
-    lines = [f"LEVELINV begin cast {play} 100"]
+    lines = [f"LEVELINV begin cast {frame} 100"]
     lines.extend(rows)
     lines.append("LEVELINV shader 3 def_shaders/def_vertex/mtl/synthetic")
-    lines.append(f"LEVELINV end cast {play} {total}")
+    lines.append(f"LEVELINV end cast {frame} {total}")
     return "\n".join(lines) + "\n"
 
 
@@ -63,9 +67,19 @@ def issued_records():
              static_cast.ALPHAREF_CUTOUT_BITS, 24)]
 
 
-def write_world(root, play=PLAY, rows_fn=None, records_fn=None, drop=(), extra_root=()):
+def write_route(path, pairs, header=("play_frame", "dev_frame")):
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(list(header))
+        writer.writerows(pairs)
+
+
+def write_world(root, play=PLAY, dev=DEV, rows_fn=None, records_fn=None,
+                drop=(), extra_root=(), route_pairs=None):
     ref = root / "ref.log"
-    ref.write_text(log_text(play, rows_fn), encoding="utf-8")
+    ref.write_text(log_text(dev, rows_fn), encoding="utf-8")
+    write_route(root / "route.csv",
+                [(play, dev)] if route_pairs is None else route_pairs)
     dump = root / "dump"
     play_dir = dump / f"f{play}"
     play_dir.mkdir(parents=True)
@@ -80,11 +94,24 @@ def write_world(root, play=PLAY, rows_fn=None, records_fn=None, drop=(), extra_r
     return ref, dump
 
 
-def run_checker(ref, dump, play=PLAY, extra=()):
+def run_checker(ref, dump, play=PLAY, extra=(), route=None):
     out = ref.parent / "report.json"
+    route_path = Path(route) if route is not None else ref.parent / "route.csv"
     code = static_cast.main(["--dump", str(dump), "--reference", str(ref),
-                             "--play", str(play), "--output", str(out)] + list(extra))
+                             "--play", str(play), "--route", str(route_path),
+                             "--output", str(out)] + list(extra))
     return code, json.loads(out.read_text(encoding="utf-8"))
+
+
+def run_cli(args):
+    """Run the CLI for input-error paths that write no JSON report."""
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        try:
+            code = static_cast.main(args)
+        except SystemExit as stop:
+            code = stop.code
+    return code, err.getvalue()
 
 
 def codes(report):
@@ -98,6 +125,9 @@ class StaticCastTests(unittest.TestCase):
             code, report = run_checker(ref, dump)
             self.assertEqual(code, 0)
             self.assertEqual(report["status"], "valid")
+            self.assertEqual(report["play"], PLAY)
+            self.assertEqual(report["device_frame"], DEV)
+            self.assertNotEqual(report["play"], report["device_frame"])
             self.assertEqual(len(report["groups"]), 6)
             self.assertEqual(report["totals"],
                              {"submitted": 38, "static": 18, "instanced": 6,
@@ -258,9 +288,108 @@ class StaticCastTests(unittest.TestCase):
     def test_play_not_found(self):
         with tempfile.TemporaryDirectory() as tmp:
             ref, dump = write_world(Path(tmp))
-            code, report = run_checker(ref, dump, play=250)
+            code, err = run_cli(["--dump", str(dump), "--reference", str(ref),
+                                 "--play", "250",
+                                 "--route", str(ref.parent / "route.csv")])
+            self.assertEqual(code, 2)
+            self.assertIn("--route", err)
+        with tempfile.TemporaryDirectory() as tmp:
+            ref, dump = write_world(Path(tmp))
+            route = ref.parent / "route999.csv"
+            write_route(route, [(PLAY, 999)])
+            code, report = run_checker(ref, dump, route=route)
             self.assertEqual(code, 1)
             self.assertIn("play_not_found", codes(report))
+            self.assertIn("999", report["failures"][0]["detail"])
+
+    def test_route_selects_device_block_not_play_block(self):
+        def altered(view, casc):
+            out = world_rows(view, casc)
+            if (view, casc) == ("pip", 0):
+                out[0] = out[0].replace("10 0 3", "11 0 3", 1)
+            return out
+        with tempfile.TemporaryDirectory() as tmp:
+            ref, dump = write_world(Path(tmp))
+            real = ref.read_text(encoding="utf-8")
+            ref.write_text(log_text(frame=PLAY, rows_fn=altered) + real,
+                           encoding="utf-8")
+            code, report = run_checker(ref, dump)
+            self.assertEqual(code, 0)
+            self.assertEqual(report["status"], "valid")
+            self.assertEqual(report["play"], PLAY)
+            self.assertEqual(report["device_frame"], DEV)
+
+    def test_route_sentinel_rows_ignored(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ref, dump = write_world(Path(tmp), route_pairs=[("-1", "387"), ("-1", "388"),
+                                                             (PLAY, DEV)])
+            code, report = run_checker(ref, dump)
+            self.assertEqual(code, 0)
+            self.assertEqual(report["status"], "valid")
+
+    def test_route_rejects(self):
+        bad = {
+            "missing_play_column": (("dev_frame",), [("647",)]),
+            "missing_dev_column": (("play_frame",), [("7",)]),
+            "duplicated_play_column": (("play_frame", "play_frame", "dev_frame"),
+                                       [("7", "7", "647")]),
+            "duplicated_dev_column": (("play_frame", "dev_frame", "dev_frame"),
+                                      [("7", "647", "647")]),
+            "duplicate_target": (("play_frame", "dev_frame"),
+                                 [("7", "647"), ("7", "648")]),
+            "missing_target": (("play_frame", "dev_frame"), [("8", "647")]),
+            "malformed_play": (("play_frame", "dev_frame"), [("abc", "647")]),
+            "malformed_dev": (("play_frame", "dev_frame"), [("7", "")]),
+            "out_of_range_play": (("play_frame", "dev_frame"), [("4294967296", "647")]),
+            "out_of_range_dev": (("play_frame", "dev_frame"), [("7", "99999999999")]),
+            "negative_dev": (("play_frame", "dev_frame"), [("7", "-1")]),
+            "negative_play": (("play_frame", "dev_frame"), [("-2", "647")]),
+            "sentinel_bad_dev": (("play_frame", "dev_frame"), [("-1", "abc")]),
+            "sentinel_negative_dev": (("play_frame", "dev_frame"), [("-1", "-1")]),
+            "sentinel_out_of_range_dev": (("play_frame", "dev_frame"),
+                                          [("-1", "4294967296")]),
+            "huge_digits": (("play_frame", "dev_frame"), [("7", "9" * 5000)]),
+            "conflicting_reverse": (("play_frame", "dev_frame"),
+                                    [("7", "647"), ("8", "647")]),
+            "extra_field": (("play_frame", "dev_frame"), [("7", "647", "x")]),
+        }
+        for name, (header, rows) in bad.items():
+            with self.subTest(name=name):
+                with tempfile.TemporaryDirectory() as tmp:
+                    ref, dump = write_world(Path(tmp))
+                    route = ref.parent / "route.csv"
+                    write_route(route, rows, header=header)
+                    code, err = run_cli(["--dump", str(dump), "--reference", str(ref),
+                                         "--play", str(PLAY), "--route", str(route)])
+                    self.assertEqual(code, 2, name)
+                    self.assertIn("--route", err, name)
+
+    def test_route_empty_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ref, dump = write_world(Path(tmp))
+            route = ref.parent / "route.csv"
+            route.write_text("", encoding="utf-8")
+            code, err = run_cli(["--dump", str(dump), "--reference", str(ref),
+                                 "--play", str(PLAY), "--route", str(route)])
+            self.assertEqual(code, 2)
+            self.assertIn("--route", err)
+
+    def test_route_cli_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ref, dump = write_world(Path(tmp))
+            route = str(ref.parent / "route.csv")
+            code, _err = run_cli(["--dump", str(dump), "--reference", str(ref),
+                                  "--play", str(PLAY)])
+            self.assertEqual(code, 2)
+            code, err = run_cli(["--dump", str(dump), "--reference", str(ref),
+                                 "--play", str(PLAY),
+                                 "--route", str(ref.parent / "missing.csv")])
+            self.assertEqual(code, 2)
+            self.assertIn("--route", err)
+            code, err = run_cli(["--dump", str(dump), "--reference", str(ref),
+                                 "--play", str(PLAY), "--route", str(dump)])
+            self.assertEqual(code, 2)
+            self.assertIn("--route", err)
 
     def test_accumulation_suffix_rules(self):
         def short(view, casc):
@@ -319,7 +448,8 @@ class StaticCastTests(unittest.TestCase):
     def test_end_total_mismatch(self):
         with tempfile.TemporaryDirectory() as tmp:
             ref, dump = write_world(Path(tmp))
-            text = ref.read_text(encoding="utf-8").replace("end cast 7 38", "end cast 7 37")
+            text = ref.read_text(encoding="utf-8").replace(f"end cast {DEV} 38",
+                                                           f"end cast {DEV} 37")
             ref.write_text(text, encoding="utf-8")
             code, report = run_checker(ref, dump)
             self.assertEqual(code, 1)
@@ -328,10 +458,12 @@ class StaticCastTests(unittest.TestCase):
     def test_usage_errors(self):
         with tempfile.TemporaryDirectory() as tmp:
             ref, dump = write_world(Path(tmp))
+            route = str(ref.parent / "route.csv")
             self.assertEqual(static_cast.main(["--dump", str(dump), "--reference", str(ref),
-                                              "--play", "x"]), 2)
+                                              "--play", "x", "--route", route]), 2)
             self.assertEqual(static_cast.main(["--dump", str(dump / "nope"),
-                                              "--reference", str(ref), "--play", "7"]), 2)
+                                              "--reference", str(ref),
+                                              "--play", "7", "--route", route]), 2)
 
 
 if __name__ == "__main__":
