@@ -45,6 +45,15 @@
 // selectStaticMaterial below is the portable rule, finite values inside
 // [0, 4/3] only.
 // Static material stream by GLM 5.3 Flash (Z.ai, T3 Code).
+// N7 M1 static gloss: std::vector<level_gloss::Binding> staticGloss{} is
+// appended at the very end of View after staticMaterial, one Binding per
+// accepted static draw indexed by the dense draw ordinal, filled by the
+// producer only on a real deferred view (view.deferred) and left empty for
+// every other mode, so every earlier mode keeps its exact previous bytes.
+// The binding carries the gloss mode classified from the exact PS variant
+// name, the resolved texture stage images and the detail/flora scalars;
+// classification and validation live in the standalone level_gloss.h.
+// Static gloss stream by GLM 5.3 Flash (Z.ai, T3 Code).
 
 #include <cmath>
 #include <cstdint>
@@ -53,6 +62,7 @@
 #include <vector>
 
 #include "level_catalog.h"
+#include "level_gloss.h"
 #include "level_lighting.h"
 #include "level_rigid.h"
 #include "level_skin.h"
@@ -73,7 +83,7 @@ struct TreeBatch { uint32_t ordinal; int32_t lod; std::vector<TreeInstance> inst
 // fog[3] fogFar sun[3] direction[3] ambient[3].
 struct Atmosphere { float sky[3]{}; float fogNear=0; float fog[3]{}; float fogFar=0; float sun[3]{}; float padSun=0; float direction[3]{}; float padDirection=0; float ambient[3]{}; float padAmbient=0; };
 static_assert(sizeof(Atmosphere) == 80, "level_view::Atmosphere must be 80 bytes");
-struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; Atmosphere atmosphere{}; bool lit=false; level_rigid::Stream rigid{}; level_skin::Stream skin{}; level_skin::Stream hands{}; float handsProjection[16]{}; level_lighting::Stream lighting{}; bool deferred=false; std::vector<float> staticMaterial{}; };
+struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; Atmosphere atmosphere{}; bool lit=false; level_rigid::Stream rigid{}; level_skin::Stream skin{}; level_skin::Stream hands{}; float handsProjection[16]{}; level_lighting::Stream lighting{}; bool deferred=false; std::vector<float> staticMaterial{}; std::vector<level_gloss::Binding> staticGloss{}; };
 
 // Exact case-sensitive PS resource names whose original shaders override the
 // L_material word apply_lmaterial derives from the sbase texture:

@@ -1,0 +1,168 @@
+#pragma once
+// Portable static gloss contract for the deferred path (N7 M1 static gloss
+// v1). Self-contained (C++ standard library only, C++20): no D3D/DXGI/
+// Vulkan/engine types. It classifies the exact deferred PS variant names
+// into gloss modes, names the texture stages one mode samples and
+// validates one Binding against the resolved image count. It never touches
+// D3D, never reads textures and never guesses: unknown PS names, unknown
+// modes and invalid bindings fail closed with no partial writes.
+// Static gloss by GLM 5.3 Flash (Z.ai, T3 Code).
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <string_view>
+
+namespace level_gloss {
+
+// The supported static gloss modes. The numeric values are the LEVELGBGLOSS
+// mode words, so they must never change.
+enum class Mode : uint32_t { Flat = 1, Foliage = 2, Bump = 3, Detail = 4, DetailBump = 5, Terrain = 6, TerrainFlat = 7 };
+
+// Sentinel image id for every unused slot in Binding::images.
+inline constexpr uint32_t unused = 0xffffffffu;
+
+// One static gloss binding for one accepted deferred draw. images holds the
+// resolved catalog image ids of the required texture stages in slot order
+// (stages() below), exactly the unused sentinel where the mode needs no
+// stage. scale carries the real stage-0 m_detail_scale where the mode
+// scales UVs (detail and terrain) and dry/wet the real ps_ssfx_florafixes_1
+// z/w weights on Foliage. Reused images across slots stay allowed.
+struct Binding { Mode mode{}; uint32_t images[4]{unused, unused, unused, unused}; float scale = 1.f; float dry = 0.f; float wet = 0.f; };
+
+// The gloss mode of one deferred PS variant name. The exact supported set
+// is matched as the entire name including suffix, case sensitively, with no
+// prefix fallback and no family inference: deffer_base_flat,
+// deffer_base_flat_d, deffer_base_lmh_flat, deffer_base_lmh_flat_d,
+// deffer_base_aref_flat are Flat; deffer_base_aref_bump-hq is Foliage;
+// deffer_base_bump, deffer_base_bump-hq, deffer_base_aref_bump,
+// deffer_base_lmh_bump, deffer_base_lmh_bump-hq, deffer_base_steep-hq,
+// deffer_base_lmh_steep-hq are Bump; deffer_base_bump_d-hq,
+// deffer_base_lmh_bump_d-hq, deffer_base_steep_d-hq are Detail;
+// deffer_base_bump_db-hq, deffer_base_aref_bump_db-hq,
+// deffer_base_lmh_bump_db-hq, deffer_base_steep_db-hq,
+// deffer_base_lmh_steep_db-hq are DetailBump; deffer_impl_flat_d is
+// Terrain; deffer_impl_flat is TerrainFlat. Every other name is unknown:
+// false, out untouched.
+inline bool classify(std::string_view ps, Mode& out) {
+    static constexpr struct { const char* ps; Mode mode; } kModes[] = {
+        {"deffer_base_flat", Mode::Flat},
+        {"deffer_base_flat_d", Mode::Flat},
+        {"deffer_base_lmh_flat", Mode::Flat},
+        {"deffer_base_lmh_flat_d", Mode::Flat},
+        {"deffer_base_aref_flat", Mode::Flat},
+        {"deffer_base_aref_bump-hq", Mode::Foliage},
+        {"deffer_base_bump", Mode::Bump},
+        {"deffer_base_bump-hq", Mode::Bump},
+        {"deffer_base_aref_bump", Mode::Bump},
+        {"deffer_base_lmh_bump", Mode::Bump},
+        {"deffer_base_lmh_bump-hq", Mode::Bump},
+        {"deffer_base_steep-hq", Mode::Bump},
+        {"deffer_base_lmh_steep-hq", Mode::Bump},
+        {"deffer_base_bump_d-hq", Mode::Detail},
+        {"deffer_base_lmh_bump_d-hq", Mode::Detail},
+        {"deffer_base_steep_d-hq", Mode::Detail},
+        {"deffer_base_bump_db-hq", Mode::DetailBump},
+        {"deffer_base_aref_bump_db-hq", Mode::DetailBump},
+        {"deffer_base_lmh_bump_db-hq", Mode::DetailBump},
+        {"deffer_base_steep_db-hq", Mode::DetailBump},
+        {"deffer_base_lmh_steep_db-hq", Mode::DetailBump},
+        {"deffer_impl_flat_d", Mode::Terrain},
+        {"deffer_impl_flat", Mode::TerrainFlat},
+    };
+    for (const auto& entry : kModes) {
+        if (ps == entry.ps) {
+            out = entry.mode;
+            return true;
+        }
+    }
+    return false;
+}
+
+// The texture stages one mode samples, in slot order with the unused
+// sentinel in every slot the mode does not need; false on an unknown mode,
+// out untouched. Flat, Foliage and TerrainFlat sample no stage: Flat writes
+// the constant 2/255, Foliage lerps dry/wet with the real view wetness and
+// TerrainFlat resolves to 0.001f per LQ without a texture. Bump samples
+// pixel stage 1 red. Detail samples stages 1 and 3 (red*alpha*2),
+// DetailBump stages 1 and 4 (red*red*2), Terrain stages 6..9 (the dot of
+// red with the normalized existing t1 RGBA mask, guarded against a zero
+// sum). The base UV is the original mesh UV for bump and the scaled UV for
+// detail and terrain; gloss only, normals and RGB stay untouched.
+inline bool stages(Mode mode, uint32_t (&out)[4]) {
+    switch (mode) {
+    case Mode::Flat:
+    case Mode::Foliage:
+    case Mode::TerrainFlat:
+        out[0] = out[1] = out[2] = out[3] = unused;
+        return true;
+    case Mode::Bump:
+        out[0] = 1;
+        out[1] = out[2] = out[3] = unused;
+        return true;
+    case Mode::Detail:
+        out[0] = 1;
+        out[1] = 3;
+        out[2] = out[3] = unused;
+        return true;
+    case Mode::DetailBump:
+        out[0] = 1;
+        out[1] = 4;
+        out[2] = out[3] = unused;
+        return true;
+    case Mode::Terrain:
+        out[0] = 6;
+        out[1] = 7;
+        out[2] = 8;
+        out[3] = 9;
+        return true;
+    default:
+        return false;
+    }
+}
+
+// Fail-closed validation of one binding against the resolved image count:
+// a known mode whose used slots (the stages() layout) hold image ids that
+// are not the unused sentinel and stay strictly below imageCount, while
+// every unused slot is exactly the unused sentinel; reused images across
+// slots stay allowed. scale must be finite and > 0 on Detail, DetailBump
+// and Terrain and exactly 1 on every other known mode; dry and wet must be
+// finite inside [0, 1] on Foliage and exactly 0 on every other known mode.
+// An unknown mode is invalid.
+inline bool validate(const Binding& binding, std::size_t imageCount) {
+    uint32_t stage[4];
+    if (!stages(binding.mode, stage))
+        return false;
+    for (std::size_t i = 0; i < 4; ++i) {
+        if (stage[i] != unused) {
+            if (binding.images[i] == unused ||
+                static_cast<size_t>(binding.images[i]) >= imageCount)
+                return false;
+        } else if (binding.images[i] != unused) {
+            return false;
+        }
+    }
+    switch (binding.mode) {
+    case Mode::Detail:
+    case Mode::DetailBump:
+    case Mode::Terrain:
+        if (!std::isfinite(binding.scale) || binding.scale <= 0.f)
+            return false;
+        break;
+    default:
+        if (binding.scale != 1.f)
+            return false;
+        break;
+    }
+    if (binding.mode == Mode::Foliage) {
+        if (!std::isfinite(binding.dry) || binding.dry < 0.f || binding.dry > 1.f)
+            return false;
+        if (!std::isfinite(binding.wet) || binding.wet < 0.f || binding.wet > 1.f)
+            return false;
+    } else if (binding.dry != 0.f || binding.wet != 0.f) {
+        return false;
+    }
+    return true;
+}
+
+} // namespace level_gloss
