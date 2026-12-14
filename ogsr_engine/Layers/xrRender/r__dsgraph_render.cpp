@@ -633,6 +633,23 @@ void R_dsgraph_structure::r_dsgraph_render_graph_static(const u32 _priority, con
                         if (level_live_bridge::collecting())
                             level_live_bridge::considerStaticMaterial(staticMaterialFirst, material);
                     }
+
+                    // N7 M1 deferred gloss: one gloss binding per draw this
+                    // group just accepted, from this group's own SPass through
+                    // level_gloss_loader::bind, alongside the material words
+                    // above. Same arm, same accepted range; an unknown PS, a
+                    // null or duplicate required stage or a missing image
+                    // fails the view closed, and a range that stayed empty
+                    // appends nothing.
+                    if (level_live_bridge::staticMaterialActive() &&
+                        level_live_bridge::state().draws.size() > staticMaterialFirst)
+                    {
+                        level_gloss::Binding gloss{};
+                        if (!level_gloss_loader::bind(it->first, gloss))
+                            level_live_bridge::fail("static_gloss_bind_failed");
+                        else if (level_live_bridge::collecting())
+                            level_live_bridge::considerStaticGloss(staticMaterialFirst, gloss);
+                    }
                 }
 #endif
 

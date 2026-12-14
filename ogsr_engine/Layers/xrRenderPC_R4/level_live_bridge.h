@@ -80,6 +80,11 @@
 // keeps deferred=false and discards it), sized exactly like the draws;
 // sampled deferred views log ordered LEVELGBMAT chunks after their lighting
 // rows. Without the arm nothing in this file changes.
+// N7 M1 deferred gloss: the same arm and the same accepted groups carry one
+// level_gloss::Binding per draw (from level_gloss_loader::bind over the
+// group's own SPass), joined to the view alongside staticMaterial and logged
+// as sampled-only LEVELGBGLOSS rows after LEVELGBMAT. Without the arm nothing
+// in this file changes.
 // Authors: Grok 4.7 (Cursor); surface additions by GLM 5.3 Flash (Z.ai);
 // foliage additions by GLM 5.3 Flash (Z.ai); atmosphere additions by
 // Qwen4 35B-A3B UD-Q6_K_XL (Modal, T3 Code); rigid-producer hooks by
@@ -87,7 +92,7 @@
 // DeepSeek V4.1 Flash 1017 (deepseek); hands-producer hooks by
 // DeepSeek V4.1 Flash 1017 (deepseek); lighting-producer hooks by
 // Qwen3.8-Max (OpenAI, T3 Code); deferred static-material producer by
-// GLM 5.3 Flash (Z.ai, T3 Code)
+// GLM 5.3 Flash (Z.ai, T3 Code); gloss rows by Muse Spark (Meta, T3 Code)
 
 #include <cstdint>
 #include <cstdio>
@@ -112,6 +117,8 @@
 #include "level_skin_bridge.h"
 #include "level_hands_bridge.h"
 #include "level_lighting_bridge.h"
+#include "../../Include/level_gloss.h"
+#include "level_gloss_loader.h"
 
 extern ENGINE_API bool g_r5_native;
 extern ENGINE_API int g_current_renderer;
@@ -144,6 +151,7 @@ struct State {
     std::vector<level_view::Draw> draws;
     std::vector<level_view::TreeBatch> trees; // foliage mode: one batch per nonempty tree draw
     std::vector<float> staticMaterial; // deferred arm: one word per accepted draw, in draw order
+    std::vector<level_gloss::Binding> staticGloss; // gloss arm: one binding per accepted draw, in draw order
     level_catalog::Fnv1a64 progressive{};
     uint32_t progressiveCount = 0;
     uint32_t zeroTriangles = 0; // foliage: zero-triangle window decisions, counted not drawn
@@ -393,6 +401,7 @@ inline void onLevelUnload() {
     s.visuals.clear();
     s.trees.clear();
     s.staticMaterial.clear();
+    s.staticGloss.clear();
     // N6 M1 rigid producer: drop the rigid continuity on unload.
     level_rigid_bridge::onLevelUnload();
     // N6 M2 skin producer: drop the skin continuity and its immutable geometry.
@@ -779,6 +788,23 @@ inline void considerStaticMaterial(size_t first, float value) {
         s.staticMaterial.push_back(value);
 }
 
+// N7 M1 deferred gloss: one binding for each draw the just-harvested group
+// appended since first - the caller only calls this for a nonempty accepted
+// range. The value arrives validated from level_gloss_loader::bind over the
+// group's own SPass; the bridge re-checks the bound at this boundary and
+// grows the scratch once per accepted draw, in the exact order the draws
+// were appended.
+inline void considerStaticGloss(size_t first, const level_gloss::Binding& value) {
+    State& s = state();
+    if (!s.collecting || s.failed) return;
+    if (first > s.draws.size()) {
+        fail("static_gloss_ordinal_range");
+        return;
+    }
+    for (size_t i = first; i < s.draws.size(); ++i)
+        s.staticGloss.push_back(value);
+}
+
 // LEVELTREE <dev> <pip|main> <batches> <instances> <hash16> <zeroTriangles>.
 // Digest fields come from the shared portable level_foliage helpers so the
 // producer, adapters and observer agree byte for byte.
@@ -860,12 +886,52 @@ inline void logStaticMaterial(uint32_t dev, bool pip, const std::vector<float>& 
     }
 }
 
+// LEVELGBGLOSS <dev> <pip|main> <firstOrdinal> <records>: the ordered gloss
+// bindings of one sampled deferred view, chunked in dense draw-ordinal order
+// (firstOrdinal is the draw ordinal of the chunk's first record, decimal,
+// 1..4 consecutive draw records per line). Each record is 8 lowercase hex8
+// words - the mode word, the four image words, then the IEEE bit patterns of
+// scale, dry and wet - space separated with no other tokens.
+constexpr size_t kStaticGlossChunkDraws = 4u;
+
+inline void logStaticGloss(uint32_t dev, bool pip, const std::vector<level_gloss::Binding>& bindings) {
+    static_assert(sizeof(float) == sizeof(uint32_t), "gloss float words require 32-bit float");
+    char hex[9];
+    for (size_t offset = 0; offset < bindings.size(); offset += kStaticGlossChunkDraws) {
+        std::string line = "LEVELGBGLOSS ";
+        level_live::appendU32(line, dev);
+        line.push_back(' ');
+        line += pip ? "pip" : "main";
+        line.push_back(' ');
+        level_live::appendU32(line, static_cast<uint32_t>(offset));
+        const size_t end = std::min(offset + kStaticGlossChunkDraws, bindings.size());
+        for (size_t i = offset; i < end; ++i) {
+            const level_gloss::Binding& b = bindings[i];
+            uint32_t words[8] = {
+                static_cast<uint32_t>(b.mode),
+                b.images[0], b.images[1], b.images[2], b.images[3],
+                0u, 0u, 0u,
+            };
+            std::memcpy(&words[5], &b.scale, sizeof(words[5]));
+            std::memcpy(&words[6], &b.dry, sizeof(words[6]));
+            std::memcpy(&words[7], &b.wet, sizeof(words[7]));
+            for (uint32_t word : words) {
+                std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(word));
+                line.push_back(' ');
+                line += hex;
+            }
+        }
+        Msg("%s", line.c_str());
+    }
+}
+
 inline void beginGBuffer() {
     initOnce();
     State& s = state();
     s.draws.clear();
     s.trees.clear();
     s.staticMaterial.clear();
+    s.staticGloss.clear();
     s.progressive.reset();
     s.progressiveCount = 0;
     s.zeroTriangles = 0;
@@ -941,6 +1007,7 @@ inline void commit(
         s.draws.clear();
         s.trees.clear();
         s.staticMaterial.clear();
+        s.staticGloss.clear();
         return;
     }
 
@@ -950,12 +1017,14 @@ inline void commit(
         s.draws.clear();
         s.trees.clear();
         s.staticMaterial.clear();
+        s.staticGloss.clear();
         return;
     }
     if (!level_catalog::instance().ready) {
         s.draws.clear();
         s.trees.clear();
         s.staticMaterial.clear();
+        s.staticGloss.clear();
         fail("catalog_not_ready");
         return;
     }
@@ -963,6 +1032,7 @@ inline void commit(
         s.draws.clear();
         s.trees.clear();
         s.staticMaterial.clear();
+        s.staticGloss.clear();
         fail("invalid_generation");
         return;
     }
@@ -971,6 +1041,7 @@ inline void commit(
         s.draws.clear();
         s.trees.clear();
         s.staticMaterial.clear();
+        s.staticGloss.clear();
         fail("missing_view_projection");
         return;
     }
@@ -1127,14 +1198,22 @@ inline void commit(
     // view only once the lighting prepare is known to have confirmed a real
     // deferred view; the sanctioned boot view keeps deferred=false and
     // discards the scratch. The size must match the dense draws exactly.
+    // The gloss scratch mirrors it: same real-deferred join, same boot
+    // discard, same dense-draw size check.
     if (view.deferred) {
         if (s.staticMaterial.size() != view.draws.size()) {
             fail("static_material_size_mismatch");
             return;
         }
+        if (s.staticGloss.size() != view.draws.size()) {
+            fail("static_gloss_size_mismatch");
+            return;
+        }
         view.staticMaterial = std::move(s.staticMaterial);
+        view.staticGloss = std::move(s.staticGloss);
     }
     s.staticMaterial.clear();
+    s.staticGloss.clear();
 
     if (s.native) {
         if (!r5::enqueueLiveView(view)) {
@@ -1180,6 +1259,10 @@ inline void commit(
     // enqueue/submit above succeeded; sampled deferred views only.
     if (view.deferred && sampled)
         logStaticMaterial(view.frame, view.pip, view.staticMaterial);
+    // N7 M1 deferred gloss: the LEVELGBGLOSS chunks follow this view's
+    // LEVELGBMAT chunks, sampled deferred views only, prior grammar unchanged.
+    if (view.deferred && sampled)
+        logStaticGloss(view.frame, view.pip, view.staticGloss);
 }
 
 inline void fillBinding(const void* key, level_live::Candidate& candidate) {
