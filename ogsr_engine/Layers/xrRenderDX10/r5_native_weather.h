@@ -87,14 +87,18 @@ public:
     static constexpr UINT64 kMaxPixels = 33554432;
     static constexpr UINT64 kMaxReadbackBytes = 256ull * 1024ull * 1024ull;
     static constexpr unsigned kSkySlots = 2;
-    static constexpr unsigned kImageSlots = 4; // t0..t1 sky cubes, t2..t3 clouds
+    // Slots 0..1 sky cubes, 2..3 clouds, 4..5 environment cubes. The heap
+    // keeps only t0..t4 (scratch SRV at kScratchSlot); slots 4..5 are
+    // uploaded here but never given an SRV in this heap.
+    static constexpr unsigned kImageSlots = 6;
     static constexpr unsigned kSrvCount = 5; // t0..t4 incl. per-call scratch
+    static constexpr unsigned kScratchSlot = 4; // heap slot of the scratch SRV
 
     // Per-slot-per-view upload pair, kept alive by the caller until the
     // submission that references it retires. Buffers are UPLOAD heaps
     // (constants 512 bytes: sky constants at +0, dome at +256; VB/IB
     // grown to fit; per-image-slot staging grown to fit that slot's
-    // upload, so the up-to-4 image copies in one record never share a
+    // upload, so the up-to-6 image copies in one record never share a
     // staging buffer); textures are DEFAULT heaps; readbacks are
     // READBACK heaps sized to the sampled extent. Refilled/updated on
     // every record(), never mapped for reading.
@@ -112,10 +116,14 @@ public:
                 textures_[1] = std::move(other.textures_[1]);
                 textures_[2] = std::move(other.textures_[2]);
                 textures_[3] = std::move(other.textures_[3]);
+                textures_[4] = std::move(other.textures_[4]);
+                textures_[5] = std::move(other.textures_[5]);
                 owners_[0] = std::move(other.owners_[0]);
                 owners_[1] = std::move(other.owners_[1]);
                 owners_[2] = std::move(other.owners_[2]);
                 owners_[3] = std::move(other.owners_[3]);
+                owners_[4] = std::move(other.owners_[4]);
+                owners_[5] = std::move(other.owners_[5]);
                 srvHeap_ = std::move(other.srvHeap_);
                 vb_ = std::move(other.vb_);
                 ib_ = std::move(other.ib_);
@@ -158,6 +166,17 @@ public:
         }
         ~Upload() = default;
 
+        // Environment cube for the deferred ambient pass: slot 4+index,
+        // uploaded alongside the sky with the same cube path and fence
+        // lifetimes but with no SRV in this pass's heap. Null for index
+        // > 1 or when the slot holds no texture yet.
+        ID3D12Resource* environment(unsigned index) const noexcept
+        {
+            if (index > 1)
+                return nullptr;
+            return textures_[4 + index].Get();
+        }
+
     private:
         friend class WeatherPass;
         Microsoft::WRL::ComPtr<ID3D12Resource> textures_[kImageSlots];
@@ -180,7 +199,7 @@ public:
         UINT64 readbackBytes_[2] = { 0, 0 };
         UINT64 vbBytes_ = 0;
         UINT64 ibBytes_ = 0;
-        UINT64 stagingBytes_[kImageSlots] = { 0, 0, 0, 0 };
+        UINT64 stagingBytes_[kImageSlots] = { 0, 0, 0, 0, 0, 0 };
         UINT srvStride_ = 0;
         UINT capWidth_ = 0;
         UINT capHeight_ = 0;
@@ -1518,10 +1537,12 @@ private:
     }
 
     // Per-slot images: sky cubes on slots 0..1, cloud 2D on 2..3 when
-    // enabled. Same pointer reuses the texture; a new pointer uploads
-    // and orphans the old (retired by caller contract). Disabled cloud
-    // slots are released to orphans and rebound as null Texture2D
-    // descriptors so the heap stays fully valid.
+    // enabled, environment cubes on 4..5 regardless of clouds. Same
+    // pointer reuses the texture; a new pointer uploads and orphans the
+    // old (retired by caller contract). Disabled cloud slots are
+    // released to orphans and rebound as null Texture2D descriptors so
+    // the heap stays fully valid. Environment slots never touch the
+    // heap: no SRV is written for them here.
     static HRESULT ensureImages(ID3D12Device* device,
         ID3D12GraphicsCommandList* list,
         const level_weather::Stream& stream, Upload& upload)
@@ -1569,6 +1590,22 @@ private:
             }
             HRESULT hr =
                 uploadImage(device, list, upload, slot, want, false);
+            if (FAILED(hr))
+                return hr;
+        }
+        // Environment cubes on slots 4..5 regardless of clouds, via the
+        // same cube upload path and fence lifetimes as the sky. The heap
+        // keeps only t0..t4, so no SRV is written for these slots.
+        for (unsigned i = 0; i < kSkySlots; ++i)
+        {
+            const unsigned slot = 2u * kSkySlots + i;
+            const auto& want = stream.environment[i];
+            if (upload.owners_[slot].get() == want.get() &&
+                upload.textures_[slot])
+            {
+                continue;
+            }
+            HRESULT hr = uploadImage(device, list, upload, slot, want, true);
             if (FAILED(hr))
                 return hr;
         }
@@ -1769,13 +1806,19 @@ private:
             D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
         list->ResourceBarrier(1, &toReadable);
 
-        try
+        // Slots 4..5 (environment cubes) are uploaded but never given an
+        // SRV in this pass's 5-entry heap; the deferred pass binds them
+        // itself from the Upload getter.
+        if (slot < 2u * kSkySlots)
         {
-            writeImageSrv(device, upload, slot, texture.Get(), cube);
-        }
-        catch (...)
-        {
-            return E_FAIL;
+            try
+            {
+                writeImageSrv(device, upload, slot, texture.Get(), cube);
+            }
+            catch (...)
+            {
+                return E_FAIL;
+            }
         }
 
         // Fully ready: orphan the retired texture and adopt the new one
@@ -1999,7 +2042,7 @@ private:
             srv.Texture2D.PlaneSlice = 0;
             srv.Texture2D.ResourceMinLODClamp = 0.0f;
             device->CreateShaderResourceView(scratch, &srv,
-                heapCpu(upload, kImageSlots));
+                heapCpu(upload, kScratchSlot));
             return S_OK;
         }
         catch (...)

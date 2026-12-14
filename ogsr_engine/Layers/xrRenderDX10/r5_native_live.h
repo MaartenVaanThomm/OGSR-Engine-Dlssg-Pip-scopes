@@ -1480,7 +1480,8 @@ private:
             offset(rtv, slot.rtvStride, 1);
         HRESULT hr = deferred_.record(device, list, light, target.id.Get(),
             displayRtv, view.lighting, target.upload, view.atmosphere.fogNear,
-            view.atmosphere.fogFar);
+            view.atmosphere.fogFar, target.weatherUpload.environment(0),
+            target.weatherUpload.environment(1));
         if (FAILED(hr))
             return hr;
         // Restore the G-buffer heaps/root plus viewport/topology for the
