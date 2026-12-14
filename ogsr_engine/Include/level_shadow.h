@@ -26,21 +26,25 @@
 //
 // select() resolves one draw from the catalog without allocating and leaves
 // its output untouched on failure. validate() fail-closes a whole stream:
-// disabled streams are valid exactly when empty with generation 0,
-// numerically zero transforms and default wind; active streams need
-// generation > 0, a ready catalog, finite wind with a valid image id, finite
-// row-major orthographic transforms ([3,7,11,15] = 0,0,0,1) whose column 0
-// (words 0/4/8) and column 1 (words 1/5/9) lengths match 2/span for the
-// 25/60/160 m cascades within 1e-5 relative with a nondegenerate upper 3x3,
-// at most 65536 submitted static + tree + dynamic draws per cascade and
-// 1048576 tree instances, treeInstances >= treeBatches (zero iff zero), at
-// least one static per cascade, strictly increasing ordinals below static
-// count + treeBatches (dynamics widen only the cap), every static exactly
-// rederiving from its stored lod, trees.size() == treeBatches with all
-// instances finite and nonempty, instance sizes summing exactly to
-// treeInstances, every tree draw exactly rederiving via selectTree, and the
-// linear merge of static/tree ordinals covering [0, statics + treeBatches)
-// exactly once in order. No per-draw long catalog scans, no allocation in
+// disabled streams are valid exactly when empty (including models) with
+// generation 0, numerically zero transforms and default wind; active
+// streams need generation > 0, a ready catalog, finite wind with a valid
+// image id, finite row-major orthographic transforms
+// ([3,7,11,15] = 0,0,0,1) whose column 0 (words 0/4/8) and column 1
+// (words 1/5/9) lengths match 2/span for the 25/60/160 m cascades within
+// 1e-5 relative with a nondegenerate upper 3x3, at most 65536 submitted
+// static + tree + dynamic draws per cascade and 1048576 tree instances,
+// treeInstances >= treeBatches (zero iff zero), at least one static per
+// cascade, strictly increasing static/tree ordinals covering
+// [0, statics + treeBatches) exactly once, every static exactly rederiving
+// from its stored lod, trees.size() == treeBatches with all instances
+// finite and nonempty, instance sizes summing exactly to treeInstances,
+// every tree draw exactly rederiving via selectTree, and
+// models.size() == dynamic with every model draw passing
+// level_shadow_model::validateDraw against the cascade transform and model
+// ordinals continuing exactly over [statics + treeBatches, submitted) with
+// no gaps or duplicates (a nonzero pending count with no stored models
+// never validates). No per-draw long catalog scans, no allocation in
 // validation, and no exceptions.
 //
 // Trees name submitted tree depth draws: kind selects the shader family
@@ -64,6 +68,7 @@
 #include <vector>
 
 #include "level_catalog.h"
+#include "level_shadow_model.h"
 
 namespace level_shadow {
 
@@ -116,6 +121,7 @@ struct Cascade {
     uint32_t dynamic = 0;
     std::vector<Static> statics{};
     std::vector<Tree> trees{};
+    std::vector<level_shadow_model::Draw> models{};
 };
 
 struct Stream {
@@ -534,7 +540,7 @@ inline bool validate(const Stream& s, const level_catalog::Catalog& cat, uint32_
             return false;
         for (const Cascade& c : s.cascades) {
             if (c.treeBatches != 0 || c.treeInstances != 0 || c.dynamic != 0 || !c.statics.empty() ||
-                !c.trees.empty())
+                !c.trees.empty() || !c.models.empty())
                 return false;
             for (float w : c.transform) {
                 if (w != 0.f)
@@ -616,6 +622,26 @@ inline bool validate(const Stream& s, const level_catalog::Catalog& cat, uint32_
             else
                 ++ti;
         }
+        // Dynamic model draws: the pending count is only valid with one
+        // stored draw per pending dynamic, each fully rederiving through
+        // level_shadow_model::validateDraw against this cascade transform.
+        // Real ordinals are 0-based across all submissions: models continue
+        // exactly where statics and trees stop, covering every remaining
+        // ordinal once with no gaps or duplicates.
+        if (c.models.size() != c.dynamic)
+            return false;
+        const uint64_t modelBase = total;
+        const uint64_t modelTotal = total + c.dynamic;
+        int64_t prevModel = static_cast<int64_t>(modelBase) - 1;
+        for (const level_shadow_model::Draw& md : c.models) {
+            if (static_cast<int64_t>(md.ordinal) <= prevModel)
+                return false;
+            prevModel = static_cast<int64_t>(md.ordinal);
+            if (!level_shadow_model::validateDraw(md, c.transform, true))
+                return false;
+        }
+        if (c.dynamic != 0 && static_cast<uint64_t>(prevModel) != modelTotal - 1)
+            return false;
     }
     return true;
 }
