@@ -514,3 +514,27 @@ On 14 December the private DX12 build replayed the GGX correction from `214816fd
 | Full LTCG, corrected revision | 81.70 | Corrected formula only |
 
 The warm link recompiled six of 252,535 functions. These are individual link times. They exclude MSBuild scheduling, test queue time and game execution. Use incremental linking only for private iteration with verified source and toolchain provenance. Retain the normal Release build for qualification. Neither benchmark executable entered a capture.
+
+## Animated material calibration
+
+The first textured build `edce77ed3` retained the native rigid and skinned vertex streams, including their original draw ranges. A second stream supplies UVs, tangents and binormals from the full retained vertex block. Progressive draws can use only a subset. The producer pins the source block and its layout, validates the block on publication and zeros both tangent vectors on a bad row. The pixel shader uses the mesh normal where the basis degenerates. The model image cache retains every mip of each selected dry texture. PiP and main share staging until the frame fence retires.
+
+The Release x64 executable SHA-256 was `bc551dbd998a318a697f26dedc3c48f049cc831c4ffd5fb10307ab81ad568a82`. The 255-play prefix `mo12` and 1,901-play stock walk `ms12` agreed on 262 route rows through play 251, all 68 common sample files and all 482 model bindings in those samples. Stock had 621 sampled bindings, 181 distinct sampled texture hashes and 152 geometry declarations across the run. The latter covered 251,430 rows with 3,406 repairs, including 14 non-finite rows. There were 137 distinct geometry hashes. Identical sanitized data can belong to distinct pinned source blocks.
+
+Across seven stock views, hardware depth, IDs, issue receipts, sky and weather remained byte-identical to the neutral `bn12` control. All 1,064,306 animated pixels changed display RGB. No other pixel changed. The sampled material codes and flat gloss matched throughout. The direct-light check passed 399,196 positions with maximum error 0.000437. The route and nine compared marker streams matched `bn12`. The 59 previously identified skin rows still differed against `ea0`.
+
+### Animated view rotation
+
+The first calibration reduced the scene RGB error but made the average normal error slightly worse. The vertex shaders dot a world vector with each uploaded camera axis. The producer had supplied rows of the row-vector view matrix. It needed the columns for all three axes. This affected normals, tangents and the parallax eye. The [rigid](../../ogsr_engine/Layers/xrRenderDX10/r5_native_rigid.h) and [skinned](../../ogsr_engine/Layers/xrRenderDX10/r5_native_skin.h) uploads changed at `10465d747`. The projection and draw ranges stayed unchanged.
+
+For comparison, retain pixels with an animated ID in the neutral capture and a foreground stencil in the full R4 pilot where absolute view-depth disagreement is at most `max(0.05, 0.002 × R4 depth)`. Hold those positions fixed across builds. Decode the two octahedral channels from [0,1] to [−1,1] before unfolding. The first private calculation omitted that conversion. The corrected decoder matched the [G-buffer reader](../../tools/renderer_research/level_lighting/gbuffer.py) at all 66,049 positions on a 257 × 257 grid. Normal error is the mean of one minus the unit-vector dot product. Scene error is the mean absolute RGB difference after raising linear native scene values to the power 1/2.2.
+
+The fixed set includes 275 of 11,265 rigid pixels, 33,178 of 35,074 skinned pixels and 625,261 of 1,017,967 first-person pixels. The totals mostly measure first-person shading. The correction predicted from the seven uncorrected views alone gave mean normal error 0.006548. Keep rigid coverage, cutouts, PN triangles and wet materials open.
+
+### Link-mode controls
+
+The first build of `10465d747` used a private incremental LTCG cache. It was cold. The linker reported compiling all 253,325 functions. SHA-256 was `9a59dae79981e45e8381a2fc48c963183029feabdb50d8f915134d0d96db6d96`.
+
+The stock run `mr12` passed the seven sampled material and direct-light checks. The fixed-set normal error was 0.006565 and scene RGB error was 0.024268. All 621 sampled model rows and 343 sampled lighting chunks matched `ms12`. The **route comparison failed**. There were 238 changed view-matrix fields across 87 route rows. The strict comparison rejected 92 lighting summaries. There were 171 different first-person records. The rigid and skinned records agreed.
+
+On the torch route `mt12`, 684 camera fields changed across 226 rows compared with `bt12`. The checker rejected 302 lighting summaries and sampled words at plays 759, 760, 800 and 2500. The material check also rejected all four samples. At 759 there were changes outside animated geometry in 3,895 accumulation pixels, 798 scene pixels and seven display pixels. At 760 object IDs changed. At 800 and 2500 first-person receipts changed. The direct calculation against the run's own inputs still passed at 1,029,534 positions, with maximum error 0.000455. This illustrates why an internally consistent result still needs a matched replay.
