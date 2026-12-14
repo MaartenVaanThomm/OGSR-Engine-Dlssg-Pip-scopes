@@ -116,6 +116,15 @@
 // deferred view logs one sampled-only LEVELBRDF row after its LEVELENV row.
 // Without the arm nothing in this file changes.
 // direct rows by Muse Spark (Meta, T3 Code)
+// N7 M1 deferred animated models (D): with the same deferred arm live, the
+// accepted rigid/skin draws of the pass-0 dynamic harvest plus the accepted
+// main-hand draws each grow one level_model_surface::Binding from their own
+// SPass (exact PS classification, pixel-stage image resolves, hemi weights,
+// replica-identity geometry), joined to View::modelSurface after the lighting
+// prepare with an exact rigid/skin/hands size match and logged as
+// sampled-only LEVELMODEL rows after LEVELBRDF plus one LEVELMODELGEOM row
+// per new geometry. Without the arm nothing in this file changes.
+// model rows by Muse Spark (Meta, T3 Code)
 
 #include <cstdint>
 #include <cstdio>
@@ -143,6 +152,7 @@
 #include "../../Include/level_gloss.h"
 #include "level_gloss_loader.h"
 #include "level_weather_images.h"
+#include "level_model_bridge.h"
 #include "../xrRender/dxEnvironmentRender.h"
 
 extern ENGINE_API bool g_r5_native;
@@ -202,6 +212,10 @@ inline void fail(const char* token) {
     // N7 M1 weather (D): any poisoned run drops the shared weather image
     // cache too, so a failed view never leaves stale sky/cloud bytes behind.
     level_weather_images::clear();
+    // N7 M1 deferred animated models (D): terminal poison drops the model
+    // scratch, every cached geometry with its retained replica pin and the
+    // shared image cache too, never silently recovering stale state.
+    level_model_bridge::clearCaches();
     Msg("LEVELIVE error %s", token ? token : "unknown");
 }
 
@@ -418,6 +432,10 @@ inline void onLevelLoad() {
     // N7 M1 weather (D): the shared weather image cache never survives a
     // level replacement.
     level_weather_images::clear();
+    // N7 M1 deferred animated models (D): the model scratch, the geometry
+    // cache with its retained replica pins and the shared image cache never
+    // survive a level replacement either.
+    level_model_bridge::clearCaches();
     // N6 M3: the hand stream shares the skin generation; only its continuity
     // and its open view state are dropped at the boundary.
     level_hands_bridge::onLevelLoad();
@@ -436,6 +454,10 @@ inline void onLevelUnload() {
     // N7 M1 weather (D): the shared weather image cache never survives an
     // unload either.
     level_weather_images::clear();
+    // N7 M1 deferred animated models (D): the model scratch, the geometry
+    // cache with its retained replica pins and the shared image cache never
+    // survive an unload either.
+    level_model_bridge::clearCaches();
     // N6 M1 rigid producer: drop the rigid continuity on unload.
     level_rigid_bridge::onLevelUnload();
     // N6 M2 skin producer: drop the skin continuity and its immutable geometry.
@@ -1182,6 +1204,7 @@ inline void beginGBuffer() {
     s.trees.clear();
     s.staticMaterial.clear();
     s.staticGloss.clear();
+    level_model_bridge::resetView();
     s.progressive.reset();
     s.progressiveCount = 0;
     s.zeroTriangles = 0;
@@ -1258,6 +1281,7 @@ inline void commit(
         s.trees.clear();
         s.staticMaterial.clear();
         s.staticGloss.clear();
+        level_model_bridge::resetView();
         return;
     }
 
@@ -1268,6 +1292,7 @@ inline void commit(
         s.trees.clear();
         s.staticMaterial.clear();
         s.staticGloss.clear();
+        level_model_bridge::resetView();
         return;
     }
     if (!level_catalog::instance().ready) {
@@ -1275,6 +1300,7 @@ inline void commit(
         s.trees.clear();
         s.staticMaterial.clear();
         s.staticGloss.clear();
+        level_model_bridge::resetView();
         fail("catalog_not_ready");
         return;
     }
@@ -1283,6 +1309,7 @@ inline void commit(
         s.trees.clear();
         s.staticMaterial.clear();
         s.staticGloss.clear();
+        level_model_bridge::resetView();
         fail("invalid_generation");
         return;
     }
@@ -1292,6 +1319,7 @@ inline void commit(
         s.trees.clear();
         s.staticMaterial.clear();
         s.staticGloss.clear();
+        level_model_bridge::resetView();
         fail("missing_view_projection");
         return;
     }
@@ -1535,6 +1563,24 @@ inline void commit(
     s.staticMaterial.clear();
     s.staticGloss.clear();
 
+    // N7 M1 deferred animated models (D): the model scratch of this view
+    // joins View::modelSurface only once the lighting prepare is known to
+    // have confirmed a real deferred view; the sanctioned boot view keeps
+    // deferred=false and discards the scratch. Every scratch stream must size
+    // -match the view's own rigid/skin/hands streams exactly: one binding per
+    // accepted animated draw, in the same order.
+    if (view.deferred) {
+        level_model_surface::Stream& scratch = level_model_bridge::scratch();
+        if (scratch.rigid.size() != view.rigid.draws.size() ||
+            scratch.skin.size() != view.skin.draws.size() ||
+            scratch.hands.size() != view.hands.draws.size()) {
+            fail("model_stream_size_mismatch");
+            return;
+        }
+        view.modelSurface = std::move(scratch);
+    }
+    level_model_bridge::resetView();
+
     if (s.native) {
         if (!r5::enqueueLiveView(view)) {
             fail(pip ? "backend_rejected_pip" : "backend_rejected_main");
@@ -1613,6 +1659,10 @@ inline void commit(
             logWeatherWvp(view.frame, view.pip, "clouds", view.weather.dome.wvp);
         Msg("%s", formatEnvLine(view.frame, view.pip, view.weather).c_str());
         Msg("%s", formatBrdfLine(view.frame, view.pip, view.direct).c_str());
+        // N7 M1 deferred animated models (D): one LEVELMODEL row per draw in
+        // rigid, skin, hands order right after the LEVELBRDF row, sampled
+        // deferred views only.
+        level_model_bridge::logModel(view.frame, view.pip, view.modelSurface);
     }
 }
 

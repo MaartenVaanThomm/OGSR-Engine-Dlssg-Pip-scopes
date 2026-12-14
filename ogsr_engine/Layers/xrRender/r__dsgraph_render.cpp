@@ -14,6 +14,8 @@
 #include "FVisual.h"
 #include "FSkinned.h" // N6 M1 rigid producer: CSkeletonX CPU replicas
 #include "FTreeVisual.h"
+#include "../xrRenderPC_R4/level_model_bridge.h" // N7 M1 D deferred animated model scratch
+#include "../xrRenderPC_R4/level_model_harvest.h" // N7 M1 D model binding harvest (SkeletonX)
 #include "LightTrack.h" // N6 M2 corrective: CROS_impl::update_smooth parity
 #include <cstdio>
 #include <cstring>
@@ -783,6 +785,89 @@ unsigned gameplayObjectId(IRenderable* p) {
 }
 #endif
 
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+// [N7 M1 D] -level_deferred animated model producer, one accepted dynamic
+// draw. Grown around the rigid/skin consider calls on the actual priority-0
+// pass-0 harvest, after the existing update_smooth and before the native
+// continue: consumes the actual group SPass, the item visual and
+// item.pObject->renderable.pROS - no extra renderable_ROS() call, no timing
+// change, no R4 control change. rigidBefore/skinBefore are the bridge stream
+// sizes taken before the consider calls: exactly one accepted draw grows its
+// stream by one, so the authoritative replica row count comes from the
+// just-appended draw (full replica, never a PM window count). Only with the
+// deferred arm live; any missing data or invalid value fails the view loudly
+// through the live bridge with a model_* token, never a substitute.
+void levelModelFail(SPass* pass, const char* token)
+{
+    const SPS* ps = pass ? pass->ps._get() : nullptr;
+    const char* name = (ps && ps->cName.c_str() && *ps->cName.c_str()) ? ps->cName.c_str() : "<noname>";
+    Msg("LEVELMODELPASS %u %.120s %s", Device.dwFrame, name, token ? token : "unknown");
+    level_live_bridge::fail(token);
+}
+
+void levelModelConsiderDynamic(SPass* pass, const _MatrixItem& item, size_t rigidBefore, size_t skinBefore)
+{
+    if (!level_lighting_bridge::active() || !level_lighting_bridge::state().deferred)
+        return;
+    if (level_live_bridge::state().failed || level_rigid_bridge::state().failed || level_skin_bridge::failed())
+        return;
+    const size_t rigidAfter = level_rigid_bridge::state().stream.draws.size();
+    const size_t skinAfter = level_skin_bridge::state().stream.draws.size();
+    const bool rigidAccepted = rigidAfter == rigidBefore + 1;
+    const bool skinAccepted = !rigidAccepted && skinAfter == skinBefore + 1;
+    if (!rigidAccepted && !skinAccepted)
+        return;
+    CSkeletonX* skeleton = dynamic_cast<CSkeletonX*>(item.pVisual);
+    if (!skeleton)
+    {
+        levelModelFail(pass, "model_skeleton_cast_failed");
+        return;
+    }
+    if (!item.pObject)
+    {
+        levelModelFail(pass, "model_object_missing");
+        return;
+    }
+    CROS_impl* lt = smart_cast<CROS_impl*>(item.pObject->renderable.pROS);
+    if (!lt)
+    {
+        levelModelFail(pass, "model_ros_missing");
+        return;
+    }
+    level_model_surface::Binding binding{};
+    const char* error = nullptr;
+    if (rigidAccepted)
+    {
+        const level_rigid::Draw& draw = level_rigid_bridge::state().stream.draws.back();
+        error = level_model_harvest::buildBinding(
+            pass, skeleton, lt, false, static_cast<u32>(draw.vb.size()), binding);
+        if (error)
+        {
+            level_live_bridge::fail(error);
+            return;
+        }
+        if (!level_model_bridge::considerRigid(std::move(binding)))
+            levelModelFail(pass, "model_draw_limit");
+        return;
+    }
+    const level_skin::Draw& draw = level_skin_bridge::state().stream.draws.back();
+    if (!draw.geometry)
+    {
+        levelModelFail(pass, "model_mesh_missing");
+        return;
+    }
+    error = level_model_harvest::buildBinding(
+        pass, skeleton, lt, false, static_cast<u32>(draw.geometry->vb.size()), binding);
+    if (error)
+    {
+        level_live_bridge::fail(error);
+        return;
+    }
+    if (!level_model_bridge::considerSkin(std::move(binding)))
+        levelModelFail(pass, "model_draw_limit");
+}
+#endif
+
 void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
 {
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
@@ -867,9 +952,13 @@ void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
                 for (auto& item : *items.items)
                 {
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+                    size_t modelRigidDraws = 0;
+                    size_t modelSkinDraws = 0;
                     if (harvestPass)
                     {
                         const float harvestLod = calcLOD(item.ssa);
+                    modelRigidDraws = level_rigid_bridge::state().stream.draws.size();
+                    modelSkinDraws = level_skin_bridge::state().stream.draws.size();
                         levelRigidConsiderItem(item, harvestLod);
                         levelSkinConsiderItem(item, harvestLod);
                     }
@@ -899,6 +988,11 @@ void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
                         }
                     }
 #endif
+                    // [N7 M1 D] deferred animated models: one binding per draw
+                    // the rigid/skin producers just accepted above, after the
+                    // existing update_smooth and before the native continue.
+                    if (harvestPass)
+                        levelModelConsiderDynamic(it.first, item, modelRigidDraws, modelSkinDraws);
                     if (nativeRigid)
                         continue;
 
@@ -1423,6 +1517,65 @@ void levelHandsCpuOnly(const R_dsgraph::mapSorted_T::value_type& item)
     }
 }
 
+// [N7 M1 D] -level_deferred animated hands producer, one accepted main-hand
+// draw. The accept above already validated the part and appended it to the
+// hands stream, and the CpuOnly replay just ran, so this consumes the real
+// item.second.se pass-0 SPass and item.second.pObject->renderable.pROS with
+// no extra renderable_ROS() call. Only with the deferred arm live; failures
+// are loud model_* tokens, never substitutes.
+void levelModelConsiderHands(const R_dsgraph::mapSorted_T::value_type& item)
+{
+    if (!level_lighting_bridge::active() || !level_lighting_bridge::state().deferred)
+        return;
+    if (level_live_bridge::state().failed || level_hands_bridge::failed() || level_skin_bridge::failed())
+        return;
+    const level_skin::Draw& draw = level_hands_bridge::state().stream.draws.back();
+    if (!draw.geometry)
+    {
+        levelModelFail(nullptr, "model_mesh_missing");
+        return;
+    }
+    ShaderElement* se = item.second.se;
+    if (!se || se->passes.empty())
+    {
+        levelModelFail(nullptr, "model_pass_missing");
+        return;
+    }
+    SPass* pass = se->passes[0]._get();
+    if (!pass)
+    {
+        levelModelFail(nullptr, "model_pass_missing");
+        return;
+    }
+    CSkeletonX* skeleton = dynamic_cast<CSkeletonX*>(item.second.pVisual);
+    if (!skeleton)
+    {
+        levelModelFail(pass, "model_skeleton_cast_failed");
+        return;
+    }
+    if (!item.second.pObject)
+    {
+        levelModelFail(pass, "model_object_missing");
+        return;
+    }
+    CROS_impl* lt = smart_cast<CROS_impl*>(item.second.pObject->renderable.pROS);
+    if (!lt)
+    {
+        levelModelFail(pass, "model_ros_missing");
+        return;
+    }
+    level_model_surface::Binding binding{};
+    const char* error = level_model_harvest::buildBinding(
+        pass, skeleton, lt, true, static_cast<u32>(draw.geometry->vb.size()), binding);
+    if (error)
+    {
+        level_live_bridge::fail(error);
+        return;
+    }
+    if (!level_model_bridge::considerHands(std::move(binding)))
+        levelModelFail(pass, "model_draw_limit");
+}
+
 void levelHandsItemNative(u32, const R_dsgraph::mapSorted_T::value_type& item)
 {
     if (!level_hands_bridge::collecting())
@@ -1430,6 +1583,9 @@ void levelHandsItemNative(u32, const R_dsgraph::mapSorted_T::value_type& item)
     if (!levelHandsAcceptItem(item))
         return;
     levelHandsCpuOnly(item);
+    // [N7 M1 D] deferred animated models: one binding for this accepted hand
+    // draw, after the lighting replay above.
+    levelModelConsiderHands(item);
 }
 
 void levelHandsItemDraw(u32 context_id, const R_dsgraph::mapSorted_T::value_type& item)

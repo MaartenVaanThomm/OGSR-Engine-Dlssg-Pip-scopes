@@ -146,6 +146,13 @@ public:
     // Fvisual::vCount / iCount before it reads a single element. Never a GPU
     // read; null when the visual was not loaded in that mode.
     const vertBoned1W* rigidVertices1W(u32& rows) { rows = Vertices1W.size(); return *Vertices1W; }
+    // [N7 M1 D] -level_deferred model producer ownership: retains (copies the
+    // reference-counted handle, never the raw pointer) the same whole
+    // single-bone vertex block rigidVertices1W reports, so the immutable
+    // model geometry cache can never outlive - or alias the address of - a
+    // freed replica.
+    // Model ownership by Muse Spark (Meta, T3 Code).
+    ref_smem<vertBoned1W> retainRigidVertices1W() const { return Vertices1W; }
     const u16* rigidIndices(u32& count) { count = m_Indices.size(); return *m_Indices; }
     CKinematics* rigidParent() const { return Parent; }
 
