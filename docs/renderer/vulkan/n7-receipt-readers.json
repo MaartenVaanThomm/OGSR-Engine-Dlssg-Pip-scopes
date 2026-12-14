@@ -1,0 +1,235 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "scope": "N7 M1 offline compatibility of N6 receipts with the imported DX12 readers before deferred shading",
+  "readers": [
+    "materials.py",
+    "models.py"
+  ],
+  "pair": [
+    "inputs-d-ref",
+    "inputs-d-vk"
+  ],
+  "common": {
+    "total": {
+      "static_draws": 14372,
+      "rigid_draws": 835,
+      "skin_draws": 1088,
+      "hands_draws": 64,
+      "static_pixels": 54027243,
+      "background_pixels": 2569093,
+      "rigid_pixels": 35736,
+      "skin_pixels": 59222,
+      "hands_pixels": 2291106
+    },
+    "peak": {
+      "static_draws": 1126,
+      "rigid_draws": 66,
+      "skin_draws": 90,
+      "hands_draws": 4,
+      "static_pixels": 3572691,
+      "background_pixels": 333833,
+      "rigid_pixels": 6013,
+      "skin_pixels": 7279,
+      "hands_pixels": 426539
+    },
+    "checks": [
+      {
+        "play": 80,
+        "static_draws": 1079,
+        "rigid_draws": 64,
+        "skin_draws": 81,
+        "hands_draws": 4,
+        "static_pixels": 3359681,
+        "background_pixels": 146421,
+        "rigid_pixels": 1728,
+        "skin_pixels": 4009,
+        "hands_pixels": 174561
+      },
+      {
+        "play": 250,
+        "static_draws": 1079,
+        "rigid_draws": 64,
+        "skin_draws": 81,
+        "hands_draws": 4,
+        "static_pixels": 3459572,
+        "background_pixels": 146259,
+        "rigid_pixels": 1716,
+        "skin_pixels": 3689,
+        "hands_pixels": 75164
+      },
+      {
+        "play": 251,
+        "static_draws": 1079,
+        "rigid_draws": 64,
+        "skin_draws": 81,
+        "hands_draws": 4,
+        "static_pixels": 3459565,
+        "background_pixels": 146267,
+        "rigid_pixels": 1717,
+        "skin_pixels": 3687,
+        "hands_pixels": 75164
+      },
+      {
+        "play": 439,
+        "static_draws": 1079,
+        "rigid_draws": 64,
+        "skin_draws": 81,
+        "hands_draws": 4,
+        "static_pixels": 3358547,
+        "background_pixels": 146581,
+        "rigid_pixels": 1743,
+        "skin_pixels": 3605,
+        "hands_pixels": 175924
+      },
+      {
+        "play": 440,
+        "static_draws": 1079,
+        "rigid_draws": 64,
+        "skin_draws": 81,
+        "hands_draws": 4,
+        "static_pixels": 3358549,
+        "background_pixels": 146535,
+        "rigid_pixels": 1743,
+        "skin_pixels": 3606,
+        "hands_pixels": 175967
+      },
+      {
+        "play": 441,
+        "static_draws": 1079,
+        "rigid_draws": 64,
+        "skin_draws": 81,
+        "hands_draws": 4,
+        "static_pixels": 3358692,
+        "background_pixels": 146421,
+        "rigid_pixels": 1725,
+        "skin_pixels": 3601,
+        "hands_pixels": 175961
+      },
+      {
+        "play": 489,
+        "static_draws": 1082,
+        "rigid_draws": 63,
+        "skin_draws": 89,
+        "hands_draws": 4,
+        "static_pixels": 3572691,
+        "background_pixels": 105328,
+        "rigid_pixels": 1808,
+        "skin_pixels": 3800,
+        "hands_pixels": 2773
+      },
+      {
+        "play": 490,
+        "static_draws": 1083,
+        "rigid_draws": 64,
+        "skin_draws": 90,
+        "hands_draws": 4,
+        "static_pixels": 3572172,
+        "background_pixels": 106117,
+        "rigid_pixels": 1799,
+        "skin_pixels": 3787,
+        "hands_pixels": 2525
+      },
+      {
+        "play": 710,
+        "static_draws": 1126,
+        "rigid_draws": 66,
+        "skin_draws": 87,
+        "hands_draws": 4,
+        "static_pixels": 3155571,
+        "background_pixels": 331705,
+        "rigid_pixels": 4592,
+        "skin_pixels": 5183,
+        "hands_pixels": 189349
+      },
+      {
+        "play": 712,
+        "static_draws": 1125,
+        "rigid_draws": 65,
+        "skin_draws": 87,
+        "hands_draws": 4,
+        "static_pixels": 3155309,
+        "background_pixels": 333833,
+        "rigid_pixels": 4367,
+        "skin_pixels": 5190,
+        "hands_pixels": 187701
+      },
+      {
+        "play": 759,
+        "static_draws": 1044,
+        "rigid_draws": 61,
+        "skin_draws": 74,
+        "hands_draws": 4,
+        "static_pixels": 3412090,
+        "background_pixels": 265065,
+        "rigid_pixels": 3365,
+        "skin_pixels": 5880,
+        "hands_pixels": 0
+      },
+      {
+        "play": 760,
+        "static_draws": 1041,
+        "rigid_draws": 60,
+        "skin_draws": 71,
+        "hands_draws": 4,
+        "static_pixels": 3411863,
+        "background_pixels": 265211,
+        "rigid_pixels": 3420,
+        "skin_pixels": 5906,
+        "hands_pixels": 0
+      },
+      {
+        "play": 800,
+        "static_draws": 1123,
+        "rigid_draws": 61,
+        "skin_draws": 82,
+        "hands_draws": 4,
+        "static_pixels": 3137241,
+        "background_pixels": 283350,
+        "rigid_pixels": 6013,
+        "skin_pixels": 7279,
+        "hands_pixels": 252517
+      },
+      {
+        "play": 1769,
+        "static_draws": 88,
+        "rigid_draws": 5,
+        "skin_draws": 12,
+        "hands_draws": 4,
+        "static_pixels": 3496846,
+        "background_pixels": 0,
+        "rigid_pixels": 0,
+        "skin_pixels": 0,
+        "hands_pixels": 189554
+      },
+      {
+        "play": 2125,
+        "static_draws": 75,
+        "rigid_draws": 3,
+        "skin_draws": 5,
+        "hands_draws": 4,
+        "static_pixels": 3259861,
+        "background_pixels": 0,
+        "rigid_pixels": 0,
+        "skin_pixels": 0,
+        "hands_pixels": 426539
+      },
+      {
+        "play": 2500,
+        "static_draws": 111,
+        "rigid_draws": 3,
+        "skin_draws": 5,
+        "hands_draws": 4,
+        "static_pixels": 3498993,
+        "background_pixels": 0,
+        "rigid_pixels": 0,
+        "skin_pixels": 0,
+        "hands_pixels": 187407
+      }
+    ]
+  },
+  "play_80_mutations": {
+    "first_ordinal_1": "issued_non_dense_ordinal",
+    "swap_first_two_payloads_keep_ordinals": "view digest changed",
+    "rigid_skin_hands_each_first_missing_ordinal": "unresolved_animated_id"
+  }
+}
