@@ -1,6 +1,8 @@
 // Author: Claude Sonnet 5.5 (Claude Code), 13 December 2026.
 // N4.1 optional native texture features by Amazon Ergo 1.0 (Bedrock US).
 // N6.3 opt-in Bresenham line rasterization by Gemini 4 Hydrogen (Medium), December 2026.
+// N7.1 opt-in core tessellationShader for the deferred PN path by GLM 5.3 Flash (Z.ai), 14 December 2026.
+// N7.1 Patch 3 opt-in maintenance4 confirmation for the deferred PN path by GLM 5.3 Flash (Z.ai), 14 December 2026.
 #include "vkwsi_context.h"
 
 #include <vulkan/vk_enum_string_helper.h>
@@ -54,6 +56,8 @@ bool Context::create(const Options &o) {
   error_.clear();
   unavailable_ = false;
   bresenhamLines = false;
+  tessellationShader = false;
+  maintenance4 = false;
   auto log = [&](const std::string &s) { if (opts_.log) opts_.log(s); };
 
   uint32_t apiVersion = VK_API_VERSION_1_0;
@@ -151,6 +155,16 @@ bool Context::create(const Options &o) {
     f2.pNext = &f13;
     vkGetPhysicalDeviceFeatures2(gpus[i], &f2);
     if (!f13.dynamicRendering || !f13.synchronization2) { reject("dynamicRendering/synchronization2 missing"); continue; }
+    if (opts_.tessellationShader) {
+      // N7.1: reject adapters without the core tessellationShader feature or
+      // the patch/control limits the deferred PN path needs (3 control points,
+      // tessellation generation levels up to 8).
+      VkPhysicalDeviceFeatures feats{};
+      vkGetPhysicalDeviceFeatures(gpus[i], &feats);
+      if (!feats.tessellationShader) { reject("tessellationShader feature missing"); continue; }
+      if (props.limits.maxTessellationPatchSize < 3) { reject("maxTessellationPatchSize < 3"); continue; }
+      if (props.limits.maxTessellationGenerationLevel < 8) { reject("maxTessellationGenerationLevel < 8"); continue; }
+    }
     uint32_t qn = 0;
     vkGetPhysicalDeviceQueueFamilyProperties(gpus[i], &qn, nullptr);
     std::vector<VkQueueFamilyProperties> qf(qn);
@@ -181,6 +195,19 @@ bool Context::create(const Options &o) {
   VkPhysicalDeviceFeatures enabled{};
   if (available.samplerAnisotropy) enabled.samplerAnisotropy = VK_TRUE;
   if (available.textureCompressionBC) enabled.textureCompressionBC = VK_TRUE;
+  // N7.1: core tessellationShader only on opt-in; selection already rejected
+  // adapters without the feature or the needed patch/control limits.
+  if (o.tessellationShader) enabled.tessellationShader = VK_TRUE;
+
+  // N7.1 Patch 3: maintenance4 relaxes the HS->DS interface vector-size
+  // match behind the deferred PN "Location 11 output discarded" performance
+  // warnings. Enabled only when the tessellation opt-in is requested AND the
+  // selected adapter supports it; never a device selection requirement.
+  VkPhysicalDeviceVulkan13Features selectedF13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
+  VkPhysicalDeviceFeatures2 selectedF2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+  selectedF2.pNext = &selectedF13;
+  vkGetPhysicalDeviceFeatures2(physical, &selectedF2);
+  const bool maintenance4Available = selectedF13.maintenance4 == VK_TRUE;
 
   const float prio = 1.0f;
   VkDeviceQueueCreateInfo qci{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
@@ -190,6 +217,7 @@ bool Context::create(const Options &o) {
   VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
   f13.dynamicRendering = VK_TRUE;
   f13.synchronization2 = VK_TRUE;
+  if (o.tessellationShader && maintenance4Available) f13.maintenance4 = VK_TRUE;
   std::vector<const char *> devExt = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
   VkPhysicalDeviceLineRasterizationFeaturesEXT lineEnable{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_LINE_RASTERIZATION_FEATURES_EXT};
   bool wantBresenham = false;
@@ -236,7 +264,11 @@ bool Context::create(const Options &o) {
   samplerAnisotropy = enabled.samplerAnisotropy == VK_TRUE && available.samplerAnisotropy == VK_TRUE;
   textureCompressionBC = enabled.textureCompressionBC == VK_TRUE && available.textureCompressionBC == VK_TRUE;
   bresenhamLines = wantBresenham && lineEnable.bresenhamLines == VK_TRUE;
+  tessellationShader = o.tessellationShader && enabled.tessellationShader == VK_TRUE && available.tessellationShader == VK_TRUE;
+  maintenance4 = o.tessellationShader && maintenance4Available && f13.maintenance4 == VK_TRUE;
   log("adapter: " + adapter + " (queue family " + std::to_string(family) + ", validation " + (validationActive ? "on" : "off") + ")");
+  if (o.tessellationShader) log(std::string("tessellationShader=") + (tessellationShader ? "1" : "0"));
+  if (o.tessellationShader) log(std::string("maintenance4=") + (maintenance4 ? "1" : "0"));
   if (o.bresenhamLines) {
     if (bresenhamLines)
       log(std::string("bresenhamLines=1 (") + enabledLineExt + ")");
@@ -255,6 +287,8 @@ void Context::destroy() {
   textureCompressionBC = false;
   computeQueue = false;
   bresenhamLines = false;
+  tessellationShader = false;
+  maintenance4 = false;
   if (messenger_ && destroyMessenger_) destroyMessenger_(instance, messenger_, nullptr);
   messenger_ = VK_NULL_HANDLE;
   if (instance) vkDestroyInstance(instance, nullptr);

@@ -3,6 +3,8 @@
 // Author: Claude Sonnet 5.5 (Claude Code), 13 December 2026.
 // N4.1 optional native texture features by Amazon Ergo 1.0 (Bedrock US).
 // N6.3 opt-in Bresenham line rasterization by Gemini 4 Hydrogen (Medium), December 2026.
+// N7.1 opt-in core tessellationShader for the deferred PN path by GLM 5.3 Flash (Z.ai), 14 December 2026.
+// N7.1 Patch 3 opt-in maintenance4 confirmation for the deferred PN path by GLM 5.3 Flash (Z.ai), 14 December 2026.
 #pragma once
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -29,6 +31,11 @@ public:
     bool validation = true;  // layer + synchronization validation; create() fails if missing
     int gpu = -1;            // physical device index, -1 = best suitable
     bool bresenhamLines = false;  // opt-in VK_EXT_line_rasterization bresenhamLines (falls back if unsupported)
+    // N7.1: opt-in core tessellationShader for the deferred PN path. When set,
+    // adapters without the feature or without the needed patch/control limits
+    // (maxTessellationPatchSize >= 3, maxTessellationGenerationLevel >= 8) are
+    // rejected during selection and create() fails if none remains.
+    bool tessellationShader = false;
     std::function<void(const std::string &)> log;
   };
 
@@ -58,6 +65,18 @@ public:
   // N6.3: true only when Options::bresenhamLines was requested and the line
   // rasterization extension + bresenhamLines feature were confirmed and enabled.
   bool bresenhamLines = false;
+  // N7.1: true only when Options::tessellationShader was requested and the
+  // core tessellationShader feature plus the needed patch/control limits
+  // were confirmed on the selected physical device and enabled at device
+  // creation. Reset by destroy().
+  bool tessellationShader = false;
+  // N7.1 Patch 3: true only when Options::tessellationShader was requested
+  // and the Vulkan 1.3 maintenance4 feature was available on the selected
+  // physical device and enabled at device creation (it relaxes the HS->DS
+  // interface vector-size match behind the deferred PN Location 11
+  // performance warnings). Never a device selection requirement. Reset by
+  // destroy().
+  bool maintenance4 = false;
   // Counters survive destroy(). Errors: any ERROR message. Warnings: WARNING of type VALIDATION.
   std::atomic<unsigned> validationErrors{0}, validationWarnings{0};
 
