@@ -7,6 +7,7 @@
 // 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
 // N4.4 author: Amazon Ergo 1.0 (model ID: us.amazon.ergo-1.0; provider: amazon-bedrock),
 // 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
+// Sky set-1 pipeline layout fix by mistral-large-4-0 (Mistral Vibe, T3 Code sub-agent).
 #include "world.h"
 #include "ui.h"
 #include "buffers.h"
@@ -213,7 +214,6 @@ struct SurfaceState
     VkDescriptorSetLayout atmosphereSetLayout{};
     VkPipelineLayout layout{};
     VkPipelineLayout litLayout{};
-    VkPipelineLayout skyLayout{};
     VkDescriptorPool descriptorPool{};
     std::vector<VkDescriptorSet> sets; // index 0 is reserved
     std::array<VkDescriptorSet, Ui::slotCount> atmosphereSets{};
@@ -258,13 +258,11 @@ struct SurfaceState
         skyPipelines.clear();
         if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
         if (litLayout) vkDestroyPipelineLayout(device, litLayout, nullptr);
-        if (skyLayout) vkDestroyPipelineLayout(device, skyLayout, nullptr);
         if (descriptorPool) vkDestroyDescriptorPool(device, descriptorPool, nullptr);
         if (setLayout) vkDestroyDescriptorSetLayout(device, setLayout, nullptr);
         if (atmosphereSetLayout) vkDestroyDescriptorSetLayout(device, atmosphereSetLayout, nullptr);
         layout = VK_NULL_HANDLE;
         litLayout = VK_NULL_HANDLE;
-        skyLayout = VK_NULL_HANDLE;
         descriptorPool = VK_NULL_HANDLE;
         setLayout = VK_NULL_HANDLE;
         atmosphereSetLayout = VK_NULL_HANDLE;
@@ -335,10 +333,9 @@ struct SurfaceState
         layoutInfo.pSetLayouts = litSets;
         require(vkCreatePipelineLayout(device, &layoutInfo, nullptr, &litLayout),
             "create lit surface pipeline layout");
-        layoutInfo.setLayoutCount = 1;
-        layoutInfo.pSetLayouts = &atmosphereSetLayout;
-        require(vkCreatePipelineLayout(device, &layoutInfo, nullptr, &skyLayout),
-            "create sky pipeline layout");
+        // N4.4 the sky pipeline reuses litLayout: sky.frag reads the atmosphere
+        // UBO at set 1 binding 0 and does not statically use set 0, so no
+        // separate sky pipeline layout is created.
 
         const uint32_t materialCount = bindingCount - 1;
         const VkDescriptorPoolSize poolSizes[]{
@@ -530,7 +527,7 @@ struct SurfaceState
         ci.pDepthStencilState = &ds;
         ci.pColorBlendState = &cb;
         ci.pDynamicState = &dyn;
-        ci.layout = skyLayout;
+        ci.layout = litLayout;
         require(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &ci, nullptr, &handle),
             "create sky pipeline");
         return handle;
@@ -1032,8 +1029,8 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
         check(atmosphereSet != VK_NULL_HANDLE, "invalid sky atmosphere descriptor");
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s.surface->sky(frame.format));
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-            s.surface->skyLayout, 0, 1, &atmosphereSet, 0, nullptr);
-        vkCmdPushConstants(cmd, s.surface->skyLayout,
+            s.surface->litLayout, 1, 1, &atmosphereSet, 0, nullptr);
+        vkCmdPushConstants(cmd, s.surface->litLayout,
             VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
             0, sizeof(surfacePc), &surfacePc);
         vkCmdDraw(cmd, 3, 1, 0, 0);
