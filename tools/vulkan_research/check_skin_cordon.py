@@ -138,6 +138,12 @@ The JSON report is strict (allow_nan=False) and pathless (no filesystem
 paths in any key or value); verification failures print the same strict
 pathless JSON with ok=false and exit 1, usage errors exit 2.
 
+N6.3 hands keyword extension (check_run_skin / check_skin_samples hands=) by
+MiMo-V2.6-Pro (Xiaomi, T3 Code): with hands=True the 0xe0000000 hands
+namespace is decoded first and kept out of the skin ordinal decode
+(check_hands_cordon validates it); every N6.2 gate is retained unchanged and
+the defaults keep the N6.2 behaviour exactly.
+
 Usage:
 
     python -B check_skin_cordon.py RAW_LEVEL_DIR R4_FOLDER VULKAN_FOLDER [--actor]
@@ -192,6 +198,11 @@ MAX_SKIN_VERTICES = 65536  # level_skin.h detail::kMaxVertices
 MAX_SKIN_INFLUENCES = 4
 SKIN_ID_FLAG = 0xC0000000  # id.raw: low 30 bits are a skin ordinal
 SKIN_ID_MASK = 0x3FFFFFFF
+# N6.3 (MiMo-V2.6-Pro): hands ids sit above the skin flag; the low 29 bits
+# are a hands ordinal (level_hands.h / level_live --hands at 87e2feb47). They
+# decode FIRST and never alias into the skin namespace.
+HANDS_ID_FLAG = 0xE0000000
+HANDS_ID_MASK = 0x1FFFFFFF
 EMPTY_FNV64 = rigid.EMPTY_FNV64
 AFFINE_ONE = 0x3F800000  # float32 1.0 bit pattern; [3,7,11] must be +0.0
 # Seven capture files per sampled view, byte-exact across the pair.
@@ -557,7 +568,8 @@ def check_skin_history_continuity(entries):
     return proven
 
 
-def check_run_skin(folder, skins, samples, width=WIDTH, height=HEIGHT):
+def check_run_skin(folder, skins, samples, width=WIDTH, height=HEIGHT,
+                   hands=False):
     """Validate one run's sampled skin captures independently against that
     run's own LEVELSKIN rows. Per sample: the seven capture files present
     with exact sizes, main.skin reconciled with the run's LEVELSKIN row
@@ -565,7 +577,11 @@ def check_run_skin(folder, skins, samples, width=WIDTH, height=HEIGHT):
     resolving to real skin draws of the same frame with opaque alpha and
     solid depth, distinguished from rigid and static ids. Across the run:
     history continuity where possible, and nonzero real visible moving
-    palette coverage."""
+    palette coverage. With hands=True (N6.3, MiMo-V2.6-Pro) the 0xe0000000
+    hands namespace is decoded first and excluded from the skin mask, so
+    hands pixels can never alias into the skin ordinal decode (the hands
+    checker validates them); every skin gate is unchanged. The default keeps
+    the N6.2 behaviour exactly."""
     require(samples, "no skin samples")
     require(max(samples) < len(skins), "skin samples beyond marker stream")
     world = folder / "world"
@@ -599,7 +615,15 @@ def check_run_skin(folder, skins, samples, width=WIDTH, height=HEIGHT):
         id_arr = np.frombuffer(got["main.id.raw"], dtype="<u4")
         color = np.frombuffer(got["main.color.raw"], dtype=np.uint8).reshape(-1, 4)
         depth = np.frombuffer(got["main.depth.raw"], dtype="<f4")
-        skin_mask = id_arr >= SKIN_ID_FLAG
+        if hands:
+            # N6.3 (MiMo-V2.6-Pro): the hands mask is taken FIRST, ahead of
+            # the skin mask (the stock level_live --hands decode order at
+            # 87e2feb47). Skin ids then resolve on [0xc0000000, 0xe0000000)
+            # with the unchanged N6.2 ordinal, alpha and depth gates.
+            hands_mask = id_arr >= HANDS_ID_FLAG
+            skin_mask = (id_arr >= SKIN_ID_FLAG) & ~hands_mask
+        else:
+            skin_mask = id_arr >= SKIN_ID_FLAG
         ordinals = id_arr[skin_mask] & SKIN_ID_MASK
         max_ordinal = int(ordinals.max()) if ordinals.size else -1
         require(max_ordinal < srow["selected"],
@@ -661,11 +685,12 @@ def check_run_skin(folder, skins, samples, width=WIDTH, height=HEIGHT):
 
 
 def check_skin_samples(r4, vk, skins_r4, skins_vk, samples,
-                       width=WIDTH, height=HEIGHT):
+                       width=WIDTH, height=HEIGHT, hands=False):
     """Validate the sampled skin captures of one R4 vs Vulkan pair. All seven
     capture files are byte-exact across the pair (strict paired stream,
     including main.skin), and each run's samples are then verified
-    independently against that run's own LEVELSKIN rows (check_run_skin)."""
+    independently against that run's own LEVELSKIN rows (check_run_skin).
+    hands= is passed through to check_run_skin (N6.3, MiMo-V2.6-Pro)."""
     require(samples, "no skin samples")
     for i in samples:
         label = f"play {i}"
@@ -680,9 +705,9 @@ def check_skin_samples(r4, vk, skins_r4, skins_vk, samples,
             require(path_r4.read_bytes() == path_vk.read_bytes(),
                     f"{label}: {name} bytes differ across pair")
     report_r4 = check_run_skin(r4, skins_r4, samples=samples,
-                               width=width, height=height)
+                               width=width, height=height, hands=hands)
     report_vk = check_run_skin(vk, skins_vk, samples=samples,
-                               width=width, height=height)
+                               width=width, height=height, hands=hands)
     return dict(runs={"r4": report_r4, "vk": report_vk},
                 paired_capture_files=len(samples) * len(CAPTURE_NAMES))
 

@@ -4,8 +4,9 @@ Mistral Large 4 (mistral-large-4-0), December 2026. CPU only. Reuses the
 N3 live helpers from check_live_cordon.py (read_run / agreement / route /
 packed draws) and the capture primitives from check_world_planes.py.
 N6 rigid capture support (load_capture rigid=) and N6.2 skin capture
-support (load_capture skin=) by MiMo-V2.6-Pro (Xiaomi, T3 Code); N4.2
-surface authorship unchanged.
+support (load_capture skin=) by MiMo-V2.6-Pro (Xiaomi, T3 Code); N6.3
+hands capture support (load_capture hands=) by MiMo-V2.6-Pro (Xiaomi,
+T3 Code). N4.2 surface authorship unchanged.
 
 Checks, fail closed with no silent threshold:
 - Both run folders parse through check_live_cordon.read_run (1901 ordered
@@ -75,6 +76,10 @@ RIGID_MAX_BYTES = 1 << 28  # 256 MiB, far above any legitimate rigid dump
 # N6 M2 skin ids: 0xc0000000 | ordinal (level_skin.h), a namespace above the
 # rigid flag. Size-before-read cap for main.skin receipts.
 SKIN_MAX_BYTES = 1 << 28  # 256 MiB, far above any legitimate skin dump
+# N6.3 hands ids: 0xe0000000 | ordinal (level_hands.h), a namespace above the
+# skin flag. Size-before-read cap for main.hands receipts (the same frozen
+# level_skin::receipt grammar, so the same cap).
+HANDS_MAX_BYTES = 1 << 28  # 256 MiB, far above any legitimate hands dump
 BIND_RE = re.compile(
     r"(\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\S+) (\S+)")
 
@@ -205,7 +210,8 @@ def require_visible_coverage(visible_all):
             "no visible terrain draw across samples")
 
 
-def load_capture(path, width, height, foliage=False, rigid=False, skin=False):
+def load_capture(path, width, height, foliage=False, rigid=False, skin=False,
+                 hands=False):
     """Validate one N4.2 sample capture: same file set, strict issued rows,
     bound ids, depth rules, and RGBA8 rendered color rules. With foliage=True
     the capture must also carry the exact main.trees receipt bytes. With
@@ -218,10 +224,16 @@ def load_capture(path, width, height, foliage=False, rigid=False, skin=False):
     main.skin receipt bytes behind a size-before-read cap; skin ids
     (0xc0000000 | ordinal) sit above the rigid flag and are likewise excluded
     from the static receipt lookup and the rigid decode (the skin checker
-    validates them). The defaults keep the strict N4.2/N4.3 behaviour
-    unchanged."""
+    validates them). With hands=True (N6.3 extension, MiMo-V2.6-Pro) the
+    capture must also carry the exact main.hands receipt bytes behind a
+    size-before-read cap; hands ids (0xe0000000 | ordinal) sit above the skin
+    flag and are likewise excluded from the static receipt lookup, the rigid
+    decode and the skin decode (the hands checker validates them; the older
+    gates are otherwise unchanged). The defaults keep the strict
+    N4.2/N4.3/N6.2 behaviour unchanged."""
     extras = {name for name, on in (("main.trees", foliage), ("main.rigid", rigid),
-                                    ("main.skin", skin)) if on}
+                                    ("main.skin", skin),
+                                    ("main.hands", hands)) if on}
     files = set(CAPTURE_FILES) | extras
     run = ParsedCapture(label="main", dir_path=str(path), width=width, height=height)
     found = scan_capture_dir(path, run)
@@ -260,16 +272,23 @@ def load_capture(path, width, height, foliage=False, rigid=False, skin=False):
         require(err is None and st is not None, f"{path}: main.skin missing")
         require(st.st_size <= SKIN_MAX_BYTES, f"{path}: main.skin exceeds size cap")
         raw_bytes["skin"] = skin_receipt.read_bytes()
+    if hands:
+        hands_receipt = path / "main.hands"
+        st, err = lstat_regular_file(hands_receipt)
+        require(err is None and st is not None, f"{path}: main.hands missing")
+        require(st.st_size <= HANDS_MAX_BYTES, f"{path}: main.hands exceeds size cap")
+        raw_bytes["hands"] = hands_receipt.read_bytes()
     run.raw_bytes = raw_bytes
     id_arr = np.frombuffer(raw_bytes["id"], dtype="<u4")
     fg = id_arr != 0
     require(np.count_nonzero(fg) > 0, f"{path}: empty foreground")
     bound = {row[1] + 1 for row in run.rows}
     fg_ids = np.unique(id_arr[fg])
-    if rigid or skin:
-        # High-bit ids are rigid (0x80000000) or skin (0xc0000000) draw ids;
-        # they resolve against main.rigid/main.skin in the dynamic checkers
-        # and never against the static issued rows.
+    if rigid or skin or hands:
+        # High-bit ids are rigid (0x80000000), skin (0xc0000000) or hands
+        # (0xe0000000) draw ids; they resolve against main.rigid/main.skin/
+        # main.hands in the dynamic checkers and never against the static
+        # issued rows.
         fg_ids = fg_ids[fg_ids < RIGID_ID_FLAG]
     require(set(fg_ids.tolist()) <= bound, f"{path}: unbound id pixels")
     depth_arr = np.frombuffer(raw_bytes["depth"], dtype="<f4")

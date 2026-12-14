@@ -6,7 +6,8 @@ Per-sample fresh tree pixel counters and multi_instance_batches reporting
 fix by Mistral Large 4 (mistral-large-4-0).
 N5 optional parameterization by Gemini 4 Hydrogen Medium.
 N6 rigid capture support (check_samples rigid=) by MiMo-V2.6-Pro
-(Xiaomi, T3 Code); N4.3 foliage authorship unchanged.
+(Xiaomi, T3 Code); N6.3 hands capture support (check_samples hands=) by
+MiMo-V2.6-Pro (Xiaomi, T3 Code); N4.3 foliage authorship unchanged.
 reuses read_run / agreement / route from check_live_cordon.py, the capture
 primitives and bind checks from check_surface_cordon.py (with foliage=True),
 and the verified tree receipt model from check_tree_receipts.py plus
@@ -236,7 +237,7 @@ def tree_pixel_counts(visible_ids, pixel_counts, visual_types):
 
 
 def check_samples(raw, folders, streams, trees, kind_of_shader, atmosphere=False, samples=SAMPLES,
-                  rigid=False, skin=False):
+                  rigid=False, skin=False, hands=False):
     """N4.3 sampled capture checks. With rigid=True (N6 M1, MiMo-V2.6-Pro)
     the captures additionally carry main.rigid (byte-exact across the pair
     like every other receipt) and the id plane may mix high-bit (0x80000000)
@@ -245,7 +246,11 @@ def check_samples(raw, folders, streams, trees, kind_of_shader, atmosphere=False
     validates them). With skin=True (N6.2, MiMo-V2.6-Pro) the captures also
     carry main.skin and the id plane may mix skin ids (0xc0000000 | ordinal),
     which stay out of the same lookups and the rigid decode (the skin checker
-    validates them). The defaults keep the N4.3 behaviour unchanged."""
+    validates them). With hands=True (N6.3, MiMo-V2.6-Pro) the captures also
+    carry main.hands and the id plane may mix hands ids (0xe0000000 |
+    ordinal), which stay out of the same lookups, the rigid decode and the
+    skin decode (the hands checker validates them). The defaults keep the
+    N4.3/N6.2 behaviour unchanged."""
     catalog = level_catalog.parse_level_sources(raw)
     level_catalog.check_ranges(catalog)
     valid, progressive = foliage_ranges(catalog)
@@ -264,7 +269,8 @@ def check_samples(raw, folders, streams, trees, kind_of_shader, atmosphere=False
         caps = []
         for folder, stream in zip(folders, streams):
             run, id_arr, depth_arr = load_capture(folder / "world" / f"f{i}", WIDTH, HEIGHT,
-                                                  foliage=True, rigid=rigid, skin=skin)
+                                                  foliage=True, rigid=rigid, skin=skin,
+                                                  hands=hands)
             receipt = check_view_rows(run.rows, stream[i], valid, progressive, model,
                                       run.raw_bytes["trees"], f"play {i}")
             caps.append((run, id_arr, depth_arr, receipt))
@@ -276,7 +282,7 @@ def check_samples(raw, folders, streams, trees, kind_of_shader, atmosphere=False
         issued_b = (folders[1] / "world" / f"f{i}" / "main.issued").read_bytes()
         require(issued_a == issued_b, f"play {i}: raw main.issued bytes differ across pair")
         for kind in ("id", "depth", "color", "trees") + (("rigid",) if rigid else ()) \
-                + (("skin",) if skin else ()):
+                + (("skin",) if skin else ()) + (("hands",) if hands else ()):
             require(caps[0][0].raw_bytes[kind] == caps[1][0].raw_bytes[kind],
                     f"play {i}: {kind} bytes differ across pair")
         delta = color_delta(run_a.raw_bytes["color"], run_b.raw_bytes["color"])
