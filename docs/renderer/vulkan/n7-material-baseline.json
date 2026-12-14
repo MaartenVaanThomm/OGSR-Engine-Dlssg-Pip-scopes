@@ -1,0 +1,122 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "scope": "N6 hands samples before adding the Vulkan M1 material path",
+  "columns": [
+    "shader_class",
+    "family",
+    "n6_kind",
+    "issued_draws",
+    "id_pixels"
+  ],
+  "runs": [
+    "hands-full-b-ref",
+    "hands-full-b-vk"
+  ],
+  "table": {
+    "views": 16,
+    "unique": 304,
+    "total": 548,
+    "draws": 14372,
+    "pixels": 54027243,
+    "families": [
+      [
+        "LM",
+        "default",
+        1,
+        6016,
+        17297143
+      ],
+      [
+        "V",
+        "def_shaders\\def_vertex",
+        1,
+        3363,
+        722546
+      ],
+      [
+        "D_TREE",
+        "flora\\leaf_wave",
+        3,
+        1849,
+        15787287
+      ],
+      [
+        "D_TREE",
+        "flora\\trunk_wave",
+        1,
+        1814,
+        2263713
+      ],
+      [
+        "BmmDold",
+        "levels\\l01_escape_grass",
+        2,
+        623,
+        5132969
+      ],
+      [
+        "V_AREF",
+        "def_shaders\\def_aref_noblend",
+        3,
+        338,
+        3098
+      ],
+      [
+        "V_AREF",
+        "def_shaders\\def_trans_v",
+        0,
+        104,
+        0
+      ],
+      [
+        "S_SET",
+        "effects\\wallmarkblend",
+        0,
+        101,
+        190018
+      ],
+      [
+        "D_TREE",
+        "def_shaders\\def_objects_lod",
+        1,
+        59,
+        293267
+      ],
+      [
+        "BmmDold",
+        "levels\\l01_escape_sand",
+        2,
+        47,
+        12337202
+      ],
+      [
+        "S_SET",
+        "effects\\water",
+        0,
+        38,
+        0
+      ],
+      [
+        "BmmDold",
+        "levels\\l01_escape_asfalt",
+        2,
+        12,
+        0
+      ],
+      [
+        "LM_AREF",
+        "def_shaders\\def_trans",
+        0,
+        8,
+        0
+      ]
+    ]
+  },
+  "n6_sha256": {
+    "hands-full-b-ref/game.log": "a1e4e8d9a7c8987e0cf3626e2ce8e48ee53ca5a0af416bfcdb9f17c75d9e9ba1",
+    "hands-full-b-ref/run.json": "508bd4104065c77b21bb12f50c4b54b91ad38511f3bb5dd2cef16f7315118dd0",
+    "hands-full-b-vk/game.log": "f0da274b90ca14f86f47e3874bcdc6f2f4f6a905876ae1006abcc3ddc5a401c1",
+    "hands-full-b-vk/run.json": "fe742210642ed88137c15d4bf7e086831c986b3233540a53f1d184cfa7f4d2e1"
+  }
+}
