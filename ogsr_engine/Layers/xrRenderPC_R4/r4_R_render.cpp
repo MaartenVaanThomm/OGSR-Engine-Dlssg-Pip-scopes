@@ -280,56 +280,6 @@ void CRender::main_pass_dynamic(R_dsgraph_structure& dsgraph, bool fill_lights)
     }
 }
 
-namespace {
-// N7 M2 sun (D) pre-playback CPU traversal for an accepted armed loading
-// view: init/calculate the real sun once on this thread (never
-// run/sync/render/flush), restore the chain exactly as the harvest does,
-// release all allocated contexts once and park o.active. Never injects
-// camera or game state. Fails closed: a missing/inactive adapted sun or an
-// exception poisons the run; the caller continues through the normal
-// commit/cancel logic without submitting.
-// by Muse Spark (Meta MSL, T3 Code)
-void prePlaybackSun(CRender& renderer, render_sun& sun)
-{
-    if (smart_cast<light*>(renderer.Lights.sun_adapted._get()) == nullptr)
-    {
-        level_live_bridge::fail("shadow_no_adapted_sun");
-        return;
-    }
-    bool haveContexts = false;
-    auto release = [&]() {
-        if (!haveContexts)
-            return;
-        haveContexts = false;
-        if (sun.need_to_render_sunshafts)
-            sun.m_sun_cascades[R__NUM_SUN_CASCADES - 1u].reset_chain =
-                sun.last_cascade_chain_mode;
-        for (uint32_t c = 0; c < R__NUM_SUN_CASCADES; ++c)
-            renderer.release_context(sun.contexts_ids[c]);
-        sun.o.active = false;
-    };
-    try
-    {
-        sun.init();
-        if (!sun.o.active || sun.sun == nullptr)
-        {
-            sun.o.active = false;
-            level_live_bridge::fail("shadow_sun_inactive");
-            return;
-        }
-        haveContexts = true;
-        sun.calculate();
-    }
-    catch (...)
-    {
-        release();
-        level_live_bridge::fail("shadow_preplay_exception");
-        return;
-    }
-    release();
-}
-} // namespace
-
 void CRender::Render()
 {
     const bool liveStatic = r5::liveStaticMode();
@@ -382,6 +332,32 @@ void CRender::Render()
         r_main.ensure_calculate_static();
         r_main.wait_static();
 
+        // N7 M2 sun (D) SPLIT, early half: on an armed deferred view (loading
+        // or playback, boot identity skipped) join the dynamic dependencies
+        // as the early72 pilot did, then run the real r_sun.init/calculate
+        // once on this thread, never run/sync/render/flush. Loading preplay
+        // restores/parks immediately with no packets; playback keeps the
+        // calculated contexts alive in splitSun until the original harvest
+        // site below. Unarmed runs never enter. No beginGBuffer or camera
+        // work moves here.
+        // Split after the early72 pilot by Muse Spark (Meta MSL, T3 Code).
+        level_shadow_bridge::SplitSun splitSun(*this, r_sun);
+        {
+            const int sunPlayIdx = ImmersionReplay::PlayFrameIndex();
+            const uint32_t sunPlay =
+                sunPlayIdx < 0 ? level_live::kUnavailablePlay : static_cast<uint32_t>(sunPlayIdx);
+            if ((sunPlay == level_live::kUnavailablePlay || level_lighting_bridge::sunArmed(sunPlay)) &&
+                level_lighting_bridge::sun() && level_lighting_bridge::active() &&
+                level_lighting_bridge::state().deferred)
+            {
+                calculate_particles_wait();
+                calculate_bones_wait();
+                if (update_sectors_awaiter.valid())
+                    update_sectors_awaiter.wait();
+                splitSun.prepare(sunPlay);
+            }
+        }
+
         r_main.calculate_dynamic();
         r_main.wait_dynamic();
 
@@ -417,54 +393,25 @@ void CRender::Render()
         if (!m_bRenderingPipScope)
             level_hands_bridge::onMainDynamicEnd(dsgraph, false);
 
-        // N7 M2 sun (D): armed playback views harvest the real static shadow
-        // casters once per view from the genuine sun cascade graphs (init and
-        // calculate only, never run/sync/render/flush). Unarmed runs skip
-        // this; a poisoned harvest passes null so commit fails the presence
-        // check and skips enqueue, with the cleanup below still running.
+        // N7 M2 sun (D) SPLIT, late half at the original harvest site: armed
+        // playback views consume the early-calculated cascade graphs kept
+        // alive in splitSun, walking them exactly like the late harvest did
+        // (actual palettes and rigid bone transforms are fetched here, fresh;
+        // early-stored matrices, ssa and cull xforms are carried in the live
+        // graphs), then restore/release/park once. Unarmed runs skip this; a
+        // poisoned or missing prepared run passes null so commit fails the
+        // presence check and skips enqueue, with the cleanup below still
+        // running. Loading preplay already ran early; nothing reruns here.
         level_live_bridge::SunInput sunInput{};
         level_live_bridge::SunInput* sunArg = nullptr;
         {
             const int sunPlayIdx = ImmersionReplay::PlayFrameIndex();
             const uint32_t sunPlay =
                 sunPlayIdx < 0 ? level_live::kUnavailablePlay : static_cast<uint32_t>(sunPlayIdx);
-            // N7 M2 sun (D) pre-playback: on a loading view (playback
-            // unavailable) with the sun arm live and a real perspective
-            // projection, run the CPU-only sun cascade build once,
-            // synchronously, exactly as the harvest does minus the graph
-            // walk. Boot identity projections stay skipped and the gated
-            // playback harvest below is unchanged. Unarmed runs never enter.
-            if (sunPlay == level_live::kUnavailablePlay &&
-                level_lighting_bridge::sun() && level_lighting_bridge::active() &&
-                level_lighting_bridge::state().deferred &&
-                !level_lighting_bridge::isIdentityProjection(Device.mProject))
-            {
-                float preProj[16];
-                static_assert(sizeof(preProj) == sizeof(Device.mProject), "pre-playback sun copies the full projection");
-                std::memcpy(preProj, &Device.mProject, sizeof(preProj));
-                bool preValid = true;
-                for (uint32_t i = 0; i < 16u; ++i)
-                {
-                    if (!std::isfinite(preProj[i]))
-                    {
-                        preValid = false;
-                        break;
-                    }
-                }
-                preValid = preValid &&
-                    std::fabs(static_cast<double>(preProj[11]) - 1.0) <=
-                        level_lighting::detail::kUnitTolerance &&
-                    preProj[15] == 0.0f && preProj[0] > 0.0f && preProj[5] > 0.0f &&
-                    preProj[14] < 0.0f;
-                if (!preValid)
-                    level_live_bridge::fail("shadow_preplay_projection");
-                else
-                    prePlaybackSun(*this, r_sun);
-            }
             if (level_lighting_bridge::sunArmed(sunPlay))
             {
                 sunArg = &sunInput;
-                if (!level_shadow_bridge::harvest(*this, r_sun, m_bRenderingPipScope, Device.dwFrame, sunPlay, sunInput))
+                if (!splitSun.consume(sunPlay, m_bRenderingPipScope, Device.dwFrame, sunInput))
                     sunArg = nullptr;
             }
         }

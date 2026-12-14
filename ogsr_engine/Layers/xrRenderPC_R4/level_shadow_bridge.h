@@ -6,10 +6,12 @@
 //
 // Scope: the exact once-only -level_sun arm is parsed in
 // level_lighting_bridge.h (duplicate or no -level_deferred fails loudly).
-// On an armed playback view CRender::Render calls harvest() LATE in the
-// liveStatic branch, after onMainDynamicEnd and before the view commit: it
-// runs the real r_sun.init()/calculate() once for the view (never
-// run/sync/render/flush), requires an adapted sun, share_sun off and the
+// On an armed playback view CRender::Render prepares the real sun cascade
+// graphs EARLY in the liveStatic branch (SplitSun::prepare, right after
+// r_main.wait_static and before r_main.calculate_dynamic) and walks them LATE
+// at the original harvest site (SplitSun::consume, after onMainDynamicEnd and
+// before the view commit: init/calculate run once early for the view, never
+// run/sync/render/flush). Requires an adapted sun, share_sun off and the
 // pinned shadow-target edges, then walks genuine priority-0 pass-0 graphs
 // irrespective of camera. Groups order desc SSA then refOrder, leaves sort
 // desc SSA with the same ranges::sort comparators as r_dsgraph_render.cpp,
@@ -60,6 +62,7 @@
 // Author: Muse Spark 1.3 (Meta, T3 Code)
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <utility>
@@ -155,101 +158,238 @@ inline uint32_t shadowObjectId(IRenderable* p) noexcept
 
 } // namespace detail
 
-// Harvests one view's static shadow casters. The caller runs it only when
-// level_lighting_bridge::sunArmed(play) holds. Returns true with out holding
-// the active stream; returns false after poisoning when the run can no
-// longer stay silent (a missing or inactive adapted sun fails too: armed
-// playback requires all three real sun cascades).
-// The caller passes null to commit on false so the presence check fails
-// before any enqueue, while its existing cleanup still runs.
-inline bool harvest(
-    CRender& renderer,
-    render_sun& sun,
-    bool pip,
-    uint32_t dev,
-    uint32_t play,
-    level_live_bridge::SunInput& out)
+// N7 M2 sun (D) SPLIT timing scope. One object lives on the liveStatic
+// view's stack in CRender::Render, spanning the early init/calculate site
+// (after r_main.wait_static, before r_main.calculate_dynamic) and the
+// original post-onMainDynamicEnd harvest site:
+//
+// - prepare(play) runs early. Loading views replay the 1e8ab6d3b
+//   pre-playback verbatim (arm + perspective gates, real init/calculate,
+//   immediate restore/release/park, no packets). Playback views run the real
+//   init/calculate once and keep the three cascade contexts alive. Every
+//   precondition the graphs assume (adapted sun nonnull, which init
+//   dereferences; generation; share_sun off; pinned smapsize edges; identity
+//   boot skip) is checked before init; the collecting check stays late.
+// - consume(play, pip, dev, out) runs at the original harvest site: it walks
+//   the kept early-calculated graphs exactly like the late harvest did (the
+//   early-stored _MatrixItem.Matrix, ssa and cull xforms are carried in the
+//   live graphs; actual palettes and rigid bone transforms are fetched here,
+//   fresh), then restores/releases/parks once. A missing prepared run or a
+//   closed collection fails closed without submitting.
+//
+// Noncopyable, no global or thread-local state; the destructor is an
+// idempotent noexcept backstop that releases a kept run exactly once and is
+// a side-effect-free no-op otherwise, so every failure path (including
+// exceptions after init) ends released exactly once. No D3D11 submission, no
+// state injection, no
+// environment or diagnostic writes beyond the existing fail tokens. Split
+// after the early72 pilot (which ran the whole sun block early and read
+// stale PiP palettes plus wrong depth pixels): init/calculate moved early,
+// the graph walk stayed late.
+//
+// Author: Muse Spark 1.3 (Meta, T3 Code)
+class SplitSun
 {
-    out = level_live_bridge::SunInput{};
-    static_assert(R__NUM_SUN_CASCADES == 3u, "sun harvest walks exactly 3 cascades");
+public:
+    SplitSun(const SplitSun&) = delete;
+    SplitSun& operator=(const SplitSun&) = delete;
+    SplitSun(CRender& renderer, render_sun& sun) noexcept : renderer_(renderer), sun_(sun) {}
+    ~SplitSun() noexcept { releaseSun(); }
 
-    // Armed playback requires a real adapted sun: a null reference poisons
-    // instead of publishing a sunless stream. Disabled streams stay legal
-    // only on unarmed or non-playback views, which never reach this call.
-    light* adapted = smart_cast<light*>(renderer.Lights.sun_adapted._get());
-    if (adapted == nullptr)
+    // Early half: after r_main.wait_static, before r_main.calculate_dynamic.
+    // The caller joins particles/bones/sectors first, as the pilot did.
+    // Returns true unless the run poisoned; loading preplay keeps nothing.
+    bool prepare(uint32_t play)
     {
-        level_live_bridge::fail("shadow_no_adapted_sun");
-        return false;
-    }
-    if (!level_live_bridge::collecting())
-    {
-        level_live_bridge::fail("shadow_not_collecting");
-        return false;
-    }
-    const uint32_t liveGen = level_live_bridge::state().generation;
-    if (liveGen == 0)
-    {
-        level_live_bridge::fail("shadow_no_generation");
-        return false;
-    }
-    // Coordinator configuration: deterministic harvest needs share_sun off
-    // and the pinned shadow-target edges. Portable constants matching the
-    // verified current r5::native::ShadowTargets::edge API (2048/2048/1024);
-    // the R4 TU stays free of D3D12 backend headers.
-    if (ps_r_3dss_pip_share_sun != 0)
-    {
-        level_live_bridge::fail("shadow_share_sun_enabled");
-        return false;
-    }
-    constexpr uint32_t kPinnedSunEdges[3] = {2048u, 2048u, 1024u};
-    for (uint32_t c = 0; c < 3u; ++c)
-    {
-        if (renderer.o.sun_cascades_smapsize[c] != kPinnedSunEdges[c])
+        const bool loading = (play == level_live::kUnavailablePlay);
+        if (loading)
         {
-            level_live_bridge::fail("shadow_smapsize_unpinned");
+            // Loading pre-playback, verbatim 1e8ab6d3b gates: arm live, boot
+            // identity skipped, perspective projection proven before traversal.
+            if (!(level_lighting_bridge::sun() && level_lighting_bridge::active() &&
+                    level_lighting_bridge::state().deferred))
+                return true;
+            if (level_lighting_bridge::isIdentityProjection(Device.mProject))
+                return true;
+            if (!projectionValid())
+            {
+                level_live_bridge::fail("shadow_preplay_projection");
+                return false;
+            }
+            if (smart_cast<light*>(renderer_.Lights.sun_adapted._get()) == nullptr)
+            {
+                level_live_bridge::fail("shadow_no_adapted_sun");
+                return false;
+            }
+            try
+            {
+                sun_.init();
+                if (!sun_.o.active || sun_.sun == nullptr)
+                {
+                    sun_.o.active = false;
+                    level_live_bridge::fail("shadow_sun_inactive");
+                    return false;
+                }
+                haveContexts_ = true;
+                sun_.calculate();
+            }
+            catch (...)
+            {
+                releaseSun();
+                level_live_bridge::fail("shadow_preplay_exception");
+                return false;
+            }
+            releaseSun();
+            return true;
+        }
+
+        // Playback early half: the old harvest call-site gate plus the boot
+        // skip. Collecting is still closed here (beginGBuffer runs later), so
+        // it is checked only at consume.
+        if (!level_lighting_bridge::sunArmed(play))
+            return true;
+        if (level_lighting_bridge::isIdentityProjection(Device.mProject))
+            return true;
+        // Armed playback requires a real adapted sun: a null reference
+        // poisons instead of publishing a sunless stream.
+        if (smart_cast<light*>(renderer_.Lights.sun_adapted._get()) == nullptr)
+        {
+            level_live_bridge::fail("shadow_no_adapted_sun");
             return false;
         }
+        if (level_live_bridge::state().generation == 0)
+        {
+            level_live_bridge::fail("shadow_no_generation");
+            return false;
+        }
+        // Coordinator configuration: deterministic graphs need share_sun off
+        // and the pinned shadow-target edges. Portable constants matching the
+        // verified current r5::native::ShadowTargets::edge API
+        // (2048/2048/1024); the R4 TU stays free of D3D12 backend headers.
+        if (ps_r_3dss_pip_share_sun != 0)
+        {
+            level_live_bridge::fail("shadow_share_sun_enabled");
+            return false;
+        }
+        constexpr uint32_t kPinnedSunEdges[3] = {2048u, 2048u, 1024u};
+        for (uint32_t c = 0; c < 3u; ++c)
+        {
+            if (renderer_.o.sun_cascades_smapsize[c] != kPinnedSunEdges[c])
+            {
+                level_live_bridge::fail("shadow_smapsize_unpinned");
+                return false;
+            }
+        }
+        try
+        {
+            sun_.init();
+            if (!sun_.o.active || sun_.sun == nullptr)
+            {
+                sun_.o.active = false;
+                level_live_bridge::fail("shadow_sun_inactive");
+                return false;
+            }
+            haveContexts_ = true;
+            // The only graph fill: real cascade build on this thread, never
+            // run/sync/render/flush. Graphs stay alive for consume.
+            sun_.calculate();
+        }
+        catch (...)
+        {
+            releaseSun();
+            level_live_bridge::fail("shadow_exception");
+            return false;
+        }
+        kept_ = true;
+        return true;
     }
 
-    bool haveContexts = false;
-    auto releaseSun = [&]() {
-        if (!haveContexts)
+    // Late half: the original post-onMainDynamicEnd harvest site. Walks the
+    // kept graphs, then restores/releases/parks once. The caller passes null
+    // to commit on false so the presence check fails before any enqueue,
+    // while its existing cleanup still runs.
+    bool consume(uint32_t play, bool pip, uint32_t dev, level_live_bridge::SunInput& out)
+    {
+        out = level_live_bridge::SunInput{};
+        if (!level_live_bridge::collecting())
+        {
+            releaseSun();
+            level_live_bridge::fail("shadow_not_collecting");
+            return false;
+        }
+        // Fail closed when the early half never armed this playback view (or
+        // already poisoned): never walk without prepared graphs and never
+        // release contexts twice.
+        if (!kept_ || !haveContexts_)
+        {
+            releaseSun();
+            level_live_bridge::fail("shadow_not_prepared");
+            return false;
+        }
+        return fill(play, pip, dev, out);
+    }
+
+private:
+    // Idempotent, verbatim 1e8ab6d3b lambda: a never-prepared unarmed or boot
+    // view is a no-op with no side effects (o.active untouched); a prepared
+    // run restores/releases/parks exactly once, so destructor, catch and
+    // failure paths stay safe on re-entry. The inactive-init path parks
+    // o.active at its own site, as before.
+    void releaseSun() noexcept
+    {
+        if (!haveContexts_)
             return;
-        haveContexts = false;
+        haveContexts_ = false;
+        kept_ = false;
         // Restored exactly as render() does, then every context released and
         // the phase parked, on success and on every failure alike.
-        if (sun.need_to_render_sunshafts)
-            sun.m_sun_cascades[R__NUM_SUN_CASCADES - 1u].reset_chain =
-                sun.last_cascade_chain_mode;
+        if (sun_.need_to_render_sunshafts)
+            sun_.m_sun_cascades[R__NUM_SUN_CASCADES - 1u].reset_chain =
+                sun_.last_cascade_chain_mode;
         for (uint32_t c = 0; c < R__NUM_SUN_CASCADES; ++c)
-            renderer.release_context(sun.contexts_ids[c]);
-        sun.o.active = false;
-    };
+            renderer_.release_context(sun_.contexts_ids[c]);
+        sun_.o.active = false;
+    }
 
-    // One bounded diagnostic row for the first failing leaf
-    // (family/visual/reason), then poison. At most one row per run: fail()
-    // keeps the first token and every failure path returns immediately.
-    auto reject = [&](const char* vsn, const char* psn, uint32_t visual, const char* reason) {
-        Msg("LEVELSUNREJECT %u %u %s %.64s %.64s %u %s", dev, play, pip ? "pip" : "main",
-            vsn != nullptr ? vsn : "null", psn != nullptr ? psn : "null", visual,
-            reason != nullptr ? reason : "unknown");
-        level_live_bridge::fail("shadow_leaf_rejected");
-    };
-
-    try
+    // Perspective gate for the loading pre-playback, verbatim 1e8ab6d3b.
+    static bool projectionValid() noexcept
     {
-        sun.init();
-        if (!sun.o.active || sun.sun == nullptr)
+        float proj[16];
+        static_assert(sizeof(proj) == sizeof(Device.mProject), "pre-playback sun copies the full projection");
+        std::memcpy(proj, &Device.mProject, sizeof(proj));
+        for (uint32_t i = 0; i < 16u; ++i)
         {
-            sun.o.active = false;
-            level_live_bridge::fail("shadow_sun_inactive");
-            return false;
+            if (!std::isfinite(proj[i]))
+                return false;
         }
-        haveContexts = true;
-        // The only graph fill: real cascade build on this thread, never
-        // run/sync/render/flush. Graphs are read below, then released.
-        sun.calculate();
+        return std::fabs(static_cast<double>(proj[11]) - 1.0) <=
+                level_lighting::detail::kUnitTolerance &&
+            proj[15] == 0.0f && proj[0] > 0.0f && proj[5] > 0.0f && proj[14] < 0.0f;
+    }
+
+    // Late graph walk, exactly like the late harvest did. The early-stored
+    // _MatrixItem.Matrix, ssa and cull xforms are carried in the live graphs;
+    // actual palettes and rigid bone transforms are fetched here, fresh.
+    bool fill(uint32_t play, bool pip, uint32_t dev, level_live_bridge::SunInput& out)
+    {
+        static_assert(R__NUM_SUN_CASCADES == 3u, "sun harvest walks exactly 3 cascades");
+        // Local aliases so the walk below stays verbatim.
+        CRender& renderer = renderer_;
+        render_sun& sun = sun_;
+        const uint32_t liveGen = level_live_bridge::state().generation;
+
+        // One bounded diagnostic row for the first failing leaf
+        // (family/visual/reason), then poison. At most one row per run: fail()
+        // keeps the first token and every failure path returns immediately.
+        auto reject = [&](const char* vsn, const char* psn, uint32_t visual, const char* reason) {
+            Msg("LEVELSUNREJECT %u %u %s %.64s %.64s %u %s", dev, play, pip ? "pip" : "main",
+                vsn != nullptr ? vsn : "null", psn != nullptr ? psn : "null", visual,
+                reason != nullptr ? reason : "unknown");
+            level_live_bridge::fail("shadow_leaf_rejected");
+        };
+
+        try
+        {
 
         const level_catalog::Catalog& cat = level_catalog::instance();
         const uint32_t imageCount = static_cast<uint32_t>(level_texture::instance().names.size());
@@ -763,6 +903,12 @@ inline bool harvest(
         level_live_bridge::fail("shadow_exception");
         return false;
     }
-}
+    }
+
+    CRender& renderer_;
+    render_sun& sun_;
+    bool haveContexts_ = false;
+    bool kept_ = false;
+}; // class SplitSun
 
 } // namespace level_shadow_bridge
