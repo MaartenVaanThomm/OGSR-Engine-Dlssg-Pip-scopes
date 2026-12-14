@@ -1,0 +1,135 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "engine": "bce83157a",
+  "module": "d8f7d3874",
+  "runs": {
+    "sk-wall-a-ref": {
+      "route": "18de6d1fdac89890a81744bc5af02e87f8ca58c6314b95166f1347501843954e",
+      "module": "none",
+      "plays": 2551,
+      "capture_count": 112,
+      "captures": "8605e4956db9ec8d753eec86f7d2ab4026d003803beb3ce821ee71be5eef8169",
+      "streams": {
+        "CORDONLIVE": "b916efe48c38cedb3995074d4561e8d28507638812283b028a444feb9e384af8",
+        "LEVELTREE": "baeb9ab7d3bcab455fe2b3d7428c899b94f0f9440e07cb308de0b82b45133193",
+        "LEVELSKY": "f6b94d759f2352c1d5b05c05457c03700fb086832b78a712f33ed7c4b856ae7a",
+        "CORDONVP": "2cb27ca9fcadca93c47dfe775ce8596ed7dae5a850adc41b07717dfd68d42730",
+        "LEVELRIGID": "996d2ace467bc19cf56f1859c50e600620988248874cfab5fdbd7f0a0276371f",
+        "LEVELRIGIDKEY": "20102a7783943ad14f922627fe16a1ad18178c1cc515fd40101f5db148b11c15",
+        "LEVELSKIN": "1bea185e38b0ddfe4318f1dca47d2e60b2560224856a14fc2975d71c81fac538",
+        "LEVELACTOR": "00c561da61d6d98e6639c2b355bed5e10ce26b3e643a06f3e3ab231e5be3e748",
+        "LEVELSKINISSUE": "61753f2ebaa5d46b4696b9f5d4e1532eedea6919ad83e5ff19acdb58c46f59e5",
+        "LEVELRIGIDISSUE": "8284dc9a9fab7a953a2355594f7e2f3f0fc583959bd626c8535f5baf5569def8"
+      },
+      "selected": 122233,
+      "with_history": 121514,
+      "events": 2284,
+      "actual_skin_calls": 119610
+    },
+    "sk-wall-b-vk": {
+      "route": "18de6d1fdac89890a81744bc5af02e87f8ca58c6314b95166f1347501843954e",
+      "module": "draw-skin-b",
+      "plays": 2551,
+      "capture_count": 112,
+      "captures": "8605e4956db9ec8d753eec86f7d2ab4026d003803beb3ce821ee71be5eef8169",
+      "streams": {
+        "CORDONLIVE": "b916efe48c38cedb3995074d4561e8d28507638812283b028a444feb9e384af8",
+        "LEVELTREE": "baeb9ab7d3bcab455fe2b3d7428c899b94f0f9440e07cb308de0b82b45133193",
+        "LEVELSKY": "f6b94d759f2352c1d5b05c05457c03700fb086832b78a712f33ed7c4b856ae7a",
+        "CORDONVP": "2cb27ca9fcadca93c47dfe775ce8596ed7dae5a850adc41b07717dfd68d42730",
+        "LEVELRIGID": "996d2ace467bc19cf56f1859c50e600620988248874cfab5fdbd7f0a0276371f",
+        "LEVELRIGIDKEY": "20102a7783943ad14f922627fe16a1ad18178c1cc515fd40101f5db148b11c15",
+        "LEVELSKIN": "1bea185e38b0ddfe4318f1dca47d2e60b2560224856a14fc2975d71c81fac538",
+        "LEVELACTOR": "00c561da61d6d98e6639c2b355bed5e10ce26b3e643a06f3e3ab231e5be3e748"
+      },
+      "selected": 122233,
+      "with_history": 121514,
+      "events": 2284,
+      "differing_files": {}
+    },
+    "sk-wall-c-ref": {
+      "route": "18de6d1fdac89890a81744bc5af02e87f8ca58c6314b95166f1347501843954e",
+      "module": "none",
+      "plays": 2551,
+      "capture_count": 112,
+      "captures": "8605e4956db9ec8d753eec86f7d2ab4026d003803beb3ce821ee71be5eef8169",
+      "streams": {
+        "CORDONLIVE": "b916efe48c38cedb3995074d4561e8d28507638812283b028a444feb9e384af8",
+        "LEVELTREE": "baeb9ab7d3bcab455fe2b3d7428c899b94f0f9440e07cb308de0b82b45133193",
+        "LEVELSKY": "f6b94d759f2352c1d5b05c05457c03700fb086832b78a712f33ed7c4b856ae7a",
+        "CORDONVP": "2cb27ca9fcadca93c47dfe775ce8596ed7dae5a850adc41b07717dfd68d42730",
+        "LEVELRIGID": "996d2ace467bc19cf56f1859c50e600620988248874cfab5fdbd7f0a0276371f",
+        "LEVELRIGIDKEY": "20102a7783943ad14f922627fe16a1ad18178c1cc515fd40101f5db148b11c15",
+        "LEVELSKIN": "1bea185e38b0ddfe4318f1dca47d2e60b2560224856a14fc2975d71c81fac538",
+        "LEVELACTOR": "00c561da61d6d98e6639c2b355bed5e10ce26b3e643a06f3e3ab231e5be3e748",
+        "LEVELSKINISSUE": "61753f2ebaa5d46b4696b9f5d4e1532eedea6919ad83e5ff19acdb58c46f59e5",
+        "LEVELRIGIDISSUE": "8284dc9a9fab7a953a2355594f7e2f3f0fc583959bd626c8535f5baf5569def8"
+      },
+      "selected": 122233,
+      "with_history": 121514,
+      "events": 2284,
+      "actual_skin_calls": 119610
+    },
+    "sk-wall-c-vk": {
+      "route": "18de6d1fdac89890a81744bc5af02e87f8ca58c6314b95166f1347501843954e",
+      "module": "draw-skin-b",
+      "plays": 2551,
+      "capture_count": 112,
+      "captures": "8605e4956db9ec8d753eec86f7d2ab4026d003803beb3ce821ee71be5eef8169",
+      "streams": {
+        "CORDONLIVE": "b916efe48c38cedb3995074d4561e8d28507638812283b028a444feb9e384af8",
+        "LEVELTREE": "baeb9ab7d3bcab455fe2b3d7428c899b94f0f9440e07cb308de0b82b45133193",
+        "LEVELSKY": "f6b94d759f2352c1d5b05c05457c03700fb086832b78a712f33ed7c4b856ae7a",
+        "CORDONVP": "2cb27ca9fcadca93c47dfe775ce8596ed7dae5a850adc41b07717dfd68d42730",
+        "LEVELRIGID": "996d2ace467bc19cf56f1859c50e600620988248874cfab5fdbd7f0a0276371f",
+        "LEVELRIGIDKEY": "20102a7783943ad14f922627fe16a1ad18178c1cc515fd40101f5db148b11c15",
+        "LEVELSKIN": "1bea185e38b0ddfe4318f1dca47d2e60b2560224856a14fc2975d71c81fac538",
+        "LEVELACTOR": "00c561da61d6d98e6639c2b355bed5e10ce26b3e643a06f3e3ab231e5be3e748"
+      },
+      "selected": 122233,
+      "with_history": 121514,
+      "events": 2284,
+      "differing_files": {}
+    }
+  },
+  "sha256": {
+    "skin-b.exe": "2904be8dd4ecd6397bfe90493fdfe331ad5a0eb3ad3360bfd7e0cb49d6b400c9",
+    "skin-b-cpu.log": "6d9acf5b5408cc368e4e7c5ada03b40545f8038ce0a4f0b48a20bd888641fa94",
+    "draw-skin-b.dll": "88d5b8da0bd61d47a8078a4808094b8d4c7ad4a8663517e8c26e4a7a6cd6650e",
+    "skin-b-recheck.log": "3b6c39c9ecbe89d3aed5582648559ee4a2c2dde3f11e552cd80c1ae22e3c6288",
+    "sk-wall-b-tex.json": "ec1bb6975574eb230d540dee667661efc8c4347e47b09ba6cd9b09c5efae3b9d",
+    "sk-wall-c-tex.json": "ec1bb6975574eb230d540dee667661efc8c4347e47b09ba6cd9b09c5efae3b9d",
+    "run-n6.ps1": "b704c97ebd17331c2094e84a2a57f6d1b1c1d415abfa9218ab3024c6c86efdfd",
+    "sk-wall-a-ref-attachments.json": "0faa5d10c5e9d7ff3b080b8efff367f81aa4c73da8d22890a760e28956064694",
+    "sk-wall-b-vk-attachments.json": "7cdc1fa53fb0facef37a2cdecb888514339d717a49e41f08c81b16ec25fd5a5b",
+    "sk-wall-c-ref-attachments.json": "11502da3e5158300ecde8b84019f7a591d21d8b207ecc38c21c5541920e74040",
+    "sk-wall-c-vk-attachments.json": "ab78140a7f9aa3b6f6caf26f5077a027e714e046e33c93119b5130e40be9400a",
+    "sk-wall-a-ref/game.log": "071a0c84deda16946939687e7a114caf425477e118d5aa7910ee3b7ce0e23528",
+    "sk-wall-a-ref/run.json": "2ae484ba3adec1d09d0bef0cff578b953c74cbe3d6a6ddfc2101902ecb4be47f",
+    "sk-wall-b-vk/game.log": "f78e71731fa483fcab56d9277dbed93514b152eff918599e81af670f5dcc7fc8",
+    "sk-wall-b-vk/run.json": "4d78791e12fd65b5f1d682f966f64228a6a0c5adc81a41acce8fbf9d34d126f2",
+    "sk-wall-c-ref/game.log": "c79cd2673f7cb57a51fd9cebe6b7bfc4f56ec218201ba4e739e1a25f2b7b013c",
+    "sk-wall-c-ref/run.json": "6ce95b4523b28c2cc98ebe802e5dcda61ee8b7fca05df344f3eb65f1fbb43370",
+    "sk-wall-c-vk/game.log": "8d84b760a4896f539655cc0d69d3434f34b64a51aee74fa154b95c5c0797ec74",
+    "sk-wall-c-vk/run.json": "eba5bb6dae3ca686f933256553988e6d9b9e838e70053bb99590e5dadfd006d6"
+  },
+  "attachments": {
+    "rigid": 295,
+    "no_sibling": 206,
+    "matched": 89,
+    "matrices": 178,
+    "left_associated_mismatch": 29,
+    "corrupt_rejected": 178,
+    "moving": 67,
+    "moving_with_joint_change": 50
+  },
+  "comparison_with_rigid": {
+    "shared_samples": 15,
+    "draws": 350,
+    "changed_ids": 14874,
+    "nearer_skin_pixels": 14874,
+    "moving_palette_pixels": 14466,
+    "unrelated_depth_or_color_changes": 0
+  }
+}
