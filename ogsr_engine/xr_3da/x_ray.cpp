@@ -6,6 +6,7 @@
 //	AlexMX		- Alexander Maksimchuk
 // N5.2 in-process save reload lifecycle by Gemini 4 Hydrogen (Medium) (Antigravity), 14 December 2026.
 // N6.3 -level_ui flat UI shutdown at clean close by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// N6.3 Vulkan quit: close the active main menu before the level is destroyed, by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 //-----------------------------------------------------------------------------
 #include "stdafx.h"
 #include "../Include/immersion_replay_script.h"
@@ -271,6 +272,18 @@ void StartVkLevelLoading()
 void FinishVkLevelLoading()
 {
     g_loading_events.clear();
+    // The R4 disconnect handler runs "main_menu off" while the level and the Lua state are still
+    // alive (KERNEL:disconnect, above). The Vulkan path returns from that handler early and ends
+    // the level here, so the active menu would otherwise survive ai().unload() (script engine
+    // restart inside ~CLevel) and be closed later from CGamePersistent::OnAppEnd against a dialog
+    // that no longer exists. Close it now, in the same order as R4: deactivate (restores pause,
+    // input capture and the level's frame/render registration), then drop the dialog while the
+    // script engine that owns its class is still live.
+    if (g_pGamePersistent && g_pGamePersistent->m_pMainMenu && g_pGamePersistent->m_pMainMenu->IsActive())
+    {
+        g_pGamePersistent->m_pMainMenu->Activate(false);
+        g_pGamePersistent->m_pMainMenu->DestroyInternal(true);
+    }
     if (g_pGameLevel)
     {
         g_pGameLevel->net_Stop();

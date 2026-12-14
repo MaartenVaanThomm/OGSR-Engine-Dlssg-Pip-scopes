@@ -464,6 +464,13 @@ void CLevel::OnRenderFlatUi()
     if (g_btnHint)
         g_btnHint->OnRender();
     draw_wnds_rects();
+    // Stock seqRender order: CLevel::OnRender (NORMAL), then CLoadScreenRenderer (NORMAL, added
+    // later, only while the level precache window is open), then the cursor (priority 1). R4 draws
+    // the loading screen into the same frame, so the flat capture includes it. Same registration
+    // state as R4, no frame numbers: it is present exactly while load_screen_renderer is registered.
+    // Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+    if (load_screen_renderer.b_registered)
+        load_screen_renderer.OnRender();
     GetUICursor()->OnRender();
     ::Render->ui_is_rendering = false;
 }
