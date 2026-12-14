@@ -1,0 +1,351 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "scope": "N6.4 fresh Cordon slot in a single process, twice. Independent review pending at measurement.",
+  "engine": "e52b570c9",
+  "module": "94823d90f",
+  "abi": 11,
+  "validator": "611674ee8",
+  "fixtures": "d42c2df5f",
+  "runs": [
+    "fresh-b",
+    "fresh-c"
+  ],
+  "checks": [
+    {
+      "detail": "repeat directory is distinct from primary directory",
+      "id": "repeat_distinct_paths",
+      "ok": true
+    },
+    {
+      "detail": "primary run verified",
+      "id": "primary_run",
+      "ok": true
+    },
+    {
+      "detail": "repeat run verified",
+      "id": "repeat_run",
+      "ok": true
+    },
+    {
+      "detail": "VKUIDIAG and VKUIDRAW rows match exactly across --repeat",
+      "id": "repeat_vkuidiag_exact",
+      "ok": true
+    },
+    {
+      "detail": "thumbnail source, DDS hashes, and dev frames match across --repeat",
+      "id": "repeat_thumbnail_exact",
+      "ok": true
+    },
+    {
+      "detail": "route markers, positions, and LEVELTORCH states match across --repeat",
+      "id": "repeat_markers_and_torch_exact",
+      "ok": true
+    }
+  ],
+  "per_launch": {
+    "continuation_dev": 971,
+    "world_presents_by_gen": {
+      "1": 942,
+      "2": 499
+    },
+    "ui_serial_gaps": [
+      28,
+      28
+    ],
+    "flat_presented_count": 1441,
+    "route_markers": {
+      "reloaded": {
+        "markers": {
+          "restored": {
+            "dev_frame": 1410,
+            "play_frame": 30,
+            "pos": [
+              -150.389191,
+              -17.415308,
+              -146.03334
+            ]
+          }
+        },
+        "order": [
+          "restored"
+        ]
+      },
+      "save": {
+        "markers": {
+          "baseline": {
+            "dev_frame": 417,
+            "play_frame": 20,
+            "pos": [
+              -148.38588,
+              -16.8867054,
+              -145.801117
+            ]
+          },
+          "departed": {
+            "dev_frame": 961,
+            "play_frame": 564,
+            "pos": [
+              -148.616287,
+              -16.9822483,
+              -145.649429
+            ]
+          },
+          "saving": {
+            "dev_frame": 659,
+            "play_frame": 262,
+            "pos": [
+              -150.389191,
+              -17.4155216,
+              -146.034882
+            ]
+          }
+        },
+        "order": [
+          "baseline",
+          "saving",
+          "departed"
+        ]
+      }
+    },
+    "displacements_m": {
+      "baseline_to_saving": 2.0851,
+      "restored_to_end": 1.6259,
+      "saving_to_departed": 1.8653,
+      "saving_to_restored": 0.0016
+    },
+    "vkuidiag": {
+      "diag_count": 4,
+      "draw_row_count": 148,
+      "rows_sha256": "c3dc3db3bbbb3033e969a0ebf34b7063c3094d8529fc043c882f1fb37220d0f8",
+      "transitions": [
+        1,
+        0,
+        1,
+        0
+      ]
+    }
+  },
+  "presentation": {
+    "begun_and_presented_each": 1497,
+    "validation_errors_each": 0,
+    "validation_warnings_each": 0,
+    "loader_naming_notices_each": 3,
+    "level_textures_released_per_unload": 403,
+    "remaining_loading_handles_and_bytes": 0
+  },
+  "torch": {
+    "actor": 0,
+    "id": 34246,
+    "baseline": 0,
+    "saving": 1,
+    "departed": 0,
+    "restored": 1
+  },
+  "archive": {
+    "fresh-b": {
+      "bytes": 886496,
+      "header": {
+        "alife_version": 10,
+        "compressed_bytes": 886484,
+        "uncompressed_bytes": 5482552
+      }
+    },
+    "fresh-c": {
+      "bytes": 886504,
+      "header": {
+        "alife_version": 10,
+        "compressed_bytes": 886492,
+        "uncompressed_bytes": 5482552
+      }
+    }
+  },
+  "thumbnail": {
+    "comparison": {
+      "dds_stats": {
+        "max": 255,
+        "min": 0,
+        "range": 255,
+        "std": 58.5955
+      },
+      "mae": 3.6897,
+      "psnr_db": 32.0195,
+      "source_stats": {
+        "max": 255,
+        "min": 0,
+        "range": 255,
+        "std": 61.856
+      }
+    },
+    "dds_bytes": 589952,
+    "dds_fnv1a64": "06aa8e15aadb12ed",
+    "dds_header": {
+      "format": "DXT5",
+      "header_bytes": 128,
+      "payload_bytes": 589824
+    },
+    "dds_sha256": "539a33f029ad42d83ec56840f9f281358eeeaa746a653179996bdd6b005b416a",
+    "request_dev": 661,
+    "source_fnv1a64": "8dc30b59a42a19f3",
+    "source_rgba_sha256": "95f403ef933281bd988070cc80424677630e4f003a82b63f31c9491bbbb5cf94",
+    "thumbnail_dev": 661
+  },
+  "controls": {
+    "menu_pair": [
+      "menu-save-e-ref",
+      "menu-save-e-vk"
+    ],
+    "menu_pair_1440p": {
+      "failed": 0,
+      "passed": 24,
+      "total": 24
+    },
+    "shared_first_ui_observations": 2,
+    "shared_first_ui_draws": 74,
+    "earlier_reference": "menu-d-ref",
+    "shared_gameplay_markers": 371,
+    "exact_ui_files_per_save": 9,
+    "default_R4": "r4-save-b",
+    "qualified_samples": 256,
+    "negative_pilot": "fresh-a",
+    "mutations_rejected": {
+      "absent authorization": "cycle 1 missing or unordered marker 'VKREPLAY continuation dev='",
+      "torch remained off": "LEVELTORCH at restored on=0 != expected 1",
+      "wrong save": "cycle 2 loaded save 'test'/'vkn64slot.sav' does not bind 'vkn64slot.sav'",
+      "swapped issued order": "VKUIDRAW ord 1 != expected 0",
+      "departed position substituted": "saving->restored error 1.7792m > 0.15m",
+      "different valid save substituted": "run.json slotHashes[vkn64slot.sav] mismatch",
+      "stale source with updated digest": "thumbnail MAE 19.190 > 15.0",
+      "flipped source with updated digest": "thumbnail MAE 34.970 > 15.0"
+    }
+  },
+  "elapsed_seconds": {
+    "description": "Log endpoints and total launcher time including queue and cleanup. Diagnostic runs only.",
+    "fresh-b": {
+      "log": 265.929,
+      "total": 270.639
+    },
+    "fresh-c": {
+      "log": 232.987,
+      "total": 235.703
+    }
+  },
+  "tests": {
+    "cpu_passed": 640,
+    "python_discovered": 468,
+    "python_skipped": 1,
+    "python_failed": 0,
+    "action": 36,
+    "actor": 23,
+    "walk": 15,
+    "ui": 32
+  },
+  "limits": [
+    "Fresh slot only. The save file is verified by hash, header and actual reload, without requiring identical serialized bytes.",
+    "Only flat capture and the private thumbnail source were enabled during reload. No second-generation world-plane comparison.",
+    "The bounded draw log covers the initial frame and three changes of loading-screen registration."
+  ],
+  "sha256": {
+    "draw-flat-c.dll": "ab505f8e1259712d5e721766f2d13803e7097806ce6b7ea2e1fd7057dd0583c7",
+    "fresh-a-pilot-negative-611674ee8.json": "f238770914ee61a27bb948d29c1efb55946c593410570451e9ce5f54852c691e",
+    "fresh-b-check-611674ee8.json": "f5397377e00e8626d5c0c1273b6181a42e0b3e965c65c42834347584d7ac10d8",
+    "fresh-b-fresh-c-repeat-611674ee8.json": "9739500c47437c08e8580bf85df58d583aed58e4296dfa92fbd9ebfb9ceaca32",
+    "fresh-b-mutations.json": "81ecab876595f007452b0e39fe32c4acb1e5f9e2edb33990fbaf504353fd8ab8",
+    "fresh-b/game.log": "0f68fcf1f1bd7e59002fe1d8bc4343416e6ec9b9c741a737c2b59a01c18b973a",
+    "fresh-b/n64-reloaded_20261214_191807.csv": "02e113a1c70b6e4a957b6908b3a418c8d645f1733fd5368ccd53920de60e0b8b",
+    "fresh-b/n64-reloaded_20261214_191807.csv.route.csv": "ee4b99e1453de0095f876df80fa3b3aaa0cd94809e6df089e5e9021e5bc8a1a5",
+    "fresh-b/n64-save_20261214_191521.csv": "4c8685d29adbb096a6e6b09759c8077801c47648a5752b9739c5c1f940f5d845",
+    "fresh-b/n64-save_20261214_191521.csv.route.csv": "eb7de7d273d54dca23b107f3397270cf5f187f3641aab3ba72a0ccc5fa8699a8",
+    "fresh-b/run.json": "49b0101f1bd251e8a24b35a85cb358bd1ba89bc4873954229f3d864b736d087e",
+    "fresh-b/vkn64slot.dds": "539a33f029ad42d83ec56840f9f281358eeeaa746a653179996bdd6b005b416a",
+    "fresh-b/vkn64slot.sav": "b809075ccfbd204fdc64cfe5762ef7cc3ea577c90c1a38721c6fc4ae9ffa607b",
+    "fresh-b/world/flat/d300/after.raw": "d7be22202ac0261ec2b215b36fe1a1bd42f3607393178d391122a72d2c0be869",
+    "fresh-b/world/flat/d300/before.raw": "fb36a3718ffb1fd474e4a2c42fba57ce5938f0b4bea16586012eb63178822ece",
+    "fresh-b/world/flat/d300/draws.bin": "221973427a2e80f7bf6e1bd118b6c2a7393c71dd4888641db15a7abb27cf7175",
+    "fresh-b/world/flat/d398/after.raw": "13ebfa74046d1d51a796a8f3f64e9ebdbb3dbfd4502f250f234a85176de9baf0",
+    "fresh-b/world/flat/d398/before.raw": "13c3ea732b1044d597e240d8cb68102dc67ff0c800055246609cdfe5dd74340c",
+    "fresh-b/world/flat/d398/draws.bin": "26dd329a10d4c3967f5e1ce6b4505bd1c6f620bab0eff9622d237dc9b52a3b9c",
+    "fresh-b/world/flat/d399/after.raw": "92cf6a81eca59258c418f825d7b3127c370cc5b2d2ccfd2ae53e93b67aca1429",
+    "fresh-b/world/flat/d399/before.raw": "2525996ab12eccf65715f5abdb1d327cf50e83f2523f09e3a0dfd33fca614226",
+    "fresh-b/world/flat/d399/draws.bin": "19b23066350ecf64c90ad837cc359450c6a595c9832eb8e52d88b98ef22f5ea1",
+    "fresh-b/world/thumbnail/d661.rgba": "95f403ef933281bd988070cc80424677630e4f003a82b63f31c9491bbbb5cf94",
+    "fresh-c/game.log": "e9f945048d58b159175f98cab8ea2588920907903050cbfdb01994c98665f0d9",
+    "fresh-c/n64-reloaded_20261214_192219.csv": "02e113a1c70b6e4a957b6908b3a418c8d645f1733fd5368ccd53920de60e0b8b",
+    "fresh-c/n64-reloaded_20261214_192219.csv.route.csv": "ee4b99e1453de0095f876df80fa3b3aaa0cd94809e6df089e5e9021e5bc8a1a5",
+    "fresh-c/n64-save_20261214_191950.csv": "4c8685d29adbb096a6e6b09759c8077801c47648a5752b9739c5c1f940f5d845",
+    "fresh-c/n64-save_20261214_191950.csv.route.csv": "eb7de7d273d54dca23b107f3397270cf5f187f3641aab3ba72a0ccc5fa8699a8",
+    "fresh-c/run.json": "2a2c6efd0dda76ff128e4a5d9f3fbe5c0cf00836ee2280cdc1fc5035639ad181",
+    "fresh-c/vkn64slot.dds": "539a33f029ad42d83ec56840f9f281358eeeaa746a653179996bdd6b005b416a",
+    "fresh-c/vkn64slot.sav": "14f244d6ca51540ce1073aa8f5343541e8bc9c68a385659a2efab1803c750865",
+    "fresh-c/world/flat/d300/after.raw": "d7be22202ac0261ec2b215b36fe1a1bd42f3607393178d391122a72d2c0be869",
+    "fresh-c/world/flat/d300/before.raw": "fb36a3718ffb1fd474e4a2c42fba57ce5938f0b4bea16586012eb63178822ece",
+    "fresh-c/world/flat/d300/draws.bin": "221973427a2e80f7bf6e1bd118b6c2a7393c71dd4888641db15a7abb27cf7175",
+    "fresh-c/world/flat/d398/after.raw": "13ebfa74046d1d51a796a8f3f64e9ebdbb3dbfd4502f250f234a85176de9baf0",
+    "fresh-c/world/flat/d398/before.raw": "13c3ea732b1044d597e240d8cb68102dc67ff0c800055246609cdfe5dd74340c",
+    "fresh-c/world/flat/d398/draws.bin": "26dd329a10d4c3967f5e1ce6b4505bd1c6f620bab0eff9622d237dc9b52a3b9c",
+    "fresh-c/world/flat/d399/after.raw": "92cf6a81eca59258c418f825d7b3127c370cc5b2d2ccfd2ae53e93b67aca1429",
+    "fresh-c/world/flat/d399/before.raw": "2525996ab12eccf65715f5abdb1d327cf50e83f2523f09e3a0dfd33fca614226",
+    "fresh-c/world/flat/d399/draws.bin": "19b23066350ecf64c90ad837cc359450c6a595c9832eb8e52d88b98ef22f5ea1",
+    "fresh-c/world/thumbnail/d661.rgba": "95f403ef933281bd988070cc80424677630e4f003a82b63f31c9491bbbb5cf94",
+    "guard-run-n6.ps1": "fb7a88b7ae67c71b5e3543594f58bb92121df331302e634f1f0a93259d66ba17",
+    "guard-run-smoke.ps1": "a042898c0f2155641eb716cc4c6508122a37528de7a0330a1267abb013a7b354",
+    "menu-save-e-ref/cordon-menu_20261214_192305.bench.csv": "7015dc88f6ed2f02aa4b92805b8117a876ee0ce4e37ed7d7cdea6e45aa7cc6f3",
+    "menu-save-e-ref/cordon-menu_20261214_192305.csv": "e48a89e178b6924a04cd9d0fee822f9b455a29b27549cbb0ed6e01effcf52ae8",
+    "menu-save-e-ref/cordon-menu_20261214_192305.csv.route.csv": "58a68f55cd265ff9306e38eb336a26e3aea549033ad725c55caefe9038992cdc",
+    "menu-save-e-ref/game.log": "b906e70db178edf1fdb230ea381d4b6e0016af9cd101f1119166a032fbfcd80b",
+    "menu-save-e-ref/run.json": "97776ce18669149211c95110f0d7308e401fc340710e17f82176d11c812f1ab1",
+    "menu-save-e-ref/world/flat/d300/after.raw": "d7be22202ac0261ec2b215b36fe1a1bd42f3607393178d391122a72d2c0be869",
+    "menu-save-e-ref/world/flat/d300/before.raw": "fb36a3718ffb1fd474e4a2c42fba57ce5938f0b4bea16586012eb63178822ece",
+    "menu-save-e-ref/world/flat/d300/draws.bin": "221973427a2e80f7bf6e1bd118b6c2a7393c71dd4888641db15a7abb27cf7175",
+    "menu-save-e-ref/world/flat/d398/after.raw": "13ebfa74046d1d51a796a8f3f64e9ebdbb3dbfd4502f250f234a85176de9baf0",
+    "menu-save-e-ref/world/flat/d398/before.raw": "13c3ea732b1044d597e240d8cb68102dc67ff0c800055246609cdfe5dd74340c",
+    "menu-save-e-ref/world/flat/d398/draws.bin": "26dd329a10d4c3967f5e1ce6b4505bd1c6f620bab0eff9622d237dc9b52a3b9c",
+    "menu-save-e-ref/world/flat/d399/after.raw": "92cf6a81eca59258c418f825d7b3127c370cc5b2d2ccfd2ae53e93b67aca1429",
+    "menu-save-e-ref/world/flat/d399/before.raw": "2525996ab12eccf65715f5abdb1d327cf50e83f2523f09e3a0dfd33fca614226",
+    "menu-save-e-ref/world/flat/d399/draws.bin": "19b23066350ecf64c90ad837cc359450c6a595c9832eb8e52d88b98ef22f5ea1",
+    "menu-save-e-ref/world/flat/d400/after.raw": "5af09e0b44dc951253dec2c761e52ff8dcdae7ada6dc6464f09fdb596d12d149",
+    "menu-save-e-ref/world/flat/d400/before.raw": "cdea412a9ed18f710d049559b136cac7464688e601467877214a7316fd55753b",
+    "menu-save-e-ref/world/flat/d400/draws.bin": "56297b1d6ce9cb3c1615106fb5dfaf1db52113cb1d651880088fb2b58ad61ddc",
+    "menu-save-e-ref/world/flat/d405/after.raw": "5af09e0b44dc951253dec2c761e52ff8dcdae7ada6dc6464f09fdb596d12d149",
+    "menu-save-e-ref/world/flat/d405/before.raw": "cdea412a9ed18f710d049559b136cac7464688e601467877214a7316fd55753b",
+    "menu-save-e-ref/world/flat/d405/draws.bin": "56297b1d6ce9cb3c1615106fb5dfaf1db52113cb1d651880088fb2b58ad61ddc",
+    "menu-save-e-vk-flat_cordon-check.json": "f8d7949d1fe7a128496f9ef24c767a299ab3fe9d9baf95e622e1122bed305dda",
+    "menu-save-e-vk/cordon-menu_20261214_192427.bench.csv": "91285cd0f919550a72b2e1530bd1d0b5e219e00d491b61c3369effa77aaba734",
+    "menu-save-e-vk/cordon-menu_20261214_192427.csv": "e48a89e178b6924a04cd9d0fee822f9b455a29b27549cbb0ed6e01effcf52ae8",
+    "menu-save-e-vk/cordon-menu_20261214_192427.csv.route.csv": "58a68f55cd265ff9306e38eb336a26e3aea549033ad725c55caefe9038992cdc",
+    "menu-save-e-vk/game.log": "ae28e7c185e94394005d19feff7803c2f0e525481e87cbbb9a87fc4eb98d2f71",
+    "menu-save-e-vk/run.json": "154c417796ea7825bd6d95dd93e66d3c2325b2617f10200ad5a6a8ccc9370368",
+    "menu-save-e-vk/world/flat/d300/after.raw": "d7be22202ac0261ec2b215b36fe1a1bd42f3607393178d391122a72d2c0be869",
+    "menu-save-e-vk/world/flat/d300/before.raw": "fb36a3718ffb1fd474e4a2c42fba57ce5938f0b4bea16586012eb63178822ece",
+    "menu-save-e-vk/world/flat/d300/draws.bin": "221973427a2e80f7bf6e1bd118b6c2a7393c71dd4888641db15a7abb27cf7175",
+    "menu-save-e-vk/world/flat/d398/after.raw": "13ebfa74046d1d51a796a8f3f64e9ebdbb3dbfd4502f250f234a85176de9baf0",
+    "menu-save-e-vk/world/flat/d398/before.raw": "13c3ea732b1044d597e240d8cb68102dc67ff0c800055246609cdfe5dd74340c",
+    "menu-save-e-vk/world/flat/d398/draws.bin": "26dd329a10d4c3967f5e1ce6b4505bd1c6f620bab0eff9622d237dc9b52a3b9c",
+    "menu-save-e-vk/world/flat/d399/after.raw": "92cf6a81eca59258c418f825d7b3127c370cc5b2d2ccfd2ae53e93b67aca1429",
+    "menu-save-e-vk/world/flat/d399/before.raw": "2525996ab12eccf65715f5abdb1d327cf50e83f2523f09e3a0dfd33fca614226",
+    "menu-save-e-vk/world/flat/d399/draws.bin": "19b23066350ecf64c90ad837cc359450c6a595c9832eb8e52d88b98ef22f5ea1",
+    "menu-save-e-vk/world/flat/d400/after.raw": "5af09e0b44dc951253dec2c761e52ff8dcdae7ada6dc6464f09fdb596d12d149",
+    "menu-save-e-vk/world/flat/d400/before.raw": "cdea412a9ed18f710d049559b136cac7464688e601467877214a7316fd55753b",
+    "menu-save-e-vk/world/flat/d400/draws.bin": "56297b1d6ce9cb3c1615106fb5dfaf1db52113cb1d651880088fb2b58ad61ddc",
+    "menu-save-e-vk/world/flat/d405/after.raw": "5af09e0b44dc951253dec2c761e52ff8dcdae7ada6dc6464f09fdb596d12d149",
+    "menu-save-e-vk/world/flat/d405/before.raw": "cdea412a9ed18f710d049559b136cac7464688e601467877214a7316fd55753b",
+    "menu-save-e-vk/world/flat/d405/draws.bin": "56297b1d6ce9cb3c1615106fb5dfaf1db52113cb1d651880088fb2b58ad61ddc",
+    "r4-save-b/game.log": "2c76a22bf61db8cf319dfe8846dd79248e7e08344a605b8d7cbb9b1c07a5f21e",
+    "r4-save-b/qualified.json": "f3962d5aacb158b26f9b6c02cdc96504152c5a715468c65fa1e791e42589e76d",
+    "r4-save-b/r4_static_20261214_192459.bench.csv": "2b5987147f894899522db0c7ff51dd7b681f34fd6290e05110fe133d69899a77",
+    "r4-save-b/r4_static_20261214_192459.csv": "43a6615379c1ac7dd7651bb8fc086692b71e81119bd096fc97b3768656e9dcd3",
+    "r4-save-b/run.json": "f630508c5e88ebf7defcc544558436e4b70607a56da88b993ef914e58392a138",
+    "run-save-next.ps1": "7e3ce1a61f1386eb1114d5af06699bf8f4864b4672eb4564fa3d1630da21db65",
+    "save-b-cpu.log": "e65585ad2bad17836154993a3a569dc6ec04c06aca975cbf6f8b5c2f7c1ebe62",
+    "save-b-level_action.log": "a9d9df4ce8dab2adc05048c656bab69e1be3cdb65ea12db50e206be8af6fd44a",
+    "save-b-level_actor.log": "be4ea204515b81abeed9dbe16b7e1bd179b00006a378e1e5c49521d911399de5",
+    "save-b-level_ui.log": "3d21c73f0d667983fd68ac6b844eecf9b11b2fab91c8134b1f5255e1b6e11b41",
+    "save-b-level_walk.log": "69d6b04c7e269738d29bd5cadfa5199765a6bc5880c356db0ebbd2d3394e4345",
+    "save-b.exe": "9f0417ca828117100caed1120c4fda0cfc64ca1f120c654476178db5a984311b",
+    "save-b.log": "ca84c5738c9390f7335417e82653d54d293eca90a82be7e9fa66de6bf8b0d2ac",
+    "save-check3-python.log": "52efdf30eb8744fccb70cf9b0135b3751f68ea6d96116d24a29648c29ca84649",
+    "save-fixtures/n64-load.ltx": "a9bc2cd7c5c35a332e344d6f409b9ca427a91c7c4b94c6b3fc2ea4c7cca9ebdd",
+    "save-fixtures/n64-reloaded.imr": "7e3094a0080f7b302e7293713e990047787fe9da020d4f4c1517122c8d70283c",
+    "save-fixtures/n64-save.imr": "4e4a15757602392563bf4cacce696c7b3ec1b252042cff132c5980f3e9d4ed8d"
+  }
+}
