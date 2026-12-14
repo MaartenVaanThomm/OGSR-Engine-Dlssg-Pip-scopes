@@ -1,32 +1,45 @@
 #!/usr/bin/env python3
-"""Surface shader build: surface.vert/surface.frag -> embedded SPIR-V header.
+"""Surface shader build: surface.vert/surface_tree.vert/surface.frag ->
+embedded SPIR-V header.
 
 GLM-5.3-flash (T3 Code), worker N4.2 GLSL.
+Tree vertex stage (surface_tree.vert) by GLM-5.3-flash (T3 Code), worker
+N4.3 GLSL.
 
 Usage:
     python -B compile_surface.py PATH_TO_OUTPUT_HEADER
 
-Compiles the surface.vert/surface.frag pair next to this script with the
-Vulkan SDK glslangValidator at --target-env vulkan1.2 (both stages), so the
+Compiles surface.vert, surface_tree.vert and surface.frag next to this
+script with the Vulkan SDK glslangValidator at --target-env vulkan1.2 (all
+three stages), so the
 cutout discard stays OpKill and no module requests the
-DemoteToHelperInvocation capability, validates both modules with spirv-val
+DemoteToHelperInvocation capability, validates all three modules with
+spirv-val
 against vulkan1.3 and verifies the graphics interface against the spirv-dis
 disassembly (a fragment module that lost OpKill or gained the demote
 capability or op is rejected), then
-writes the header with namespace gamevk::surface_spv and arrays vertex and
-fragment. The contract mirrors the unlit static VSMain/PSMain of
+writes the header with namespace gamevk::surface_spv and arrays vertex,
+fragment and treeVertex. The contract mirrors the unlit static
+VSMain/PSMain of
 ogsr_engine/Include/level_surface_shader.h at 459263f0c with the world.vert
 push-constant convention. Vertex stage: inputs are locations 0..4 (float3
 position; float4 normal/tangent/binormal bound UNORM Color4x8 by the
 pipeline; ivec2 Short2 texcoord), outputs are locations 0..2 (vec2 texcoord,
-vec3 object normal, float view depth) plus the Position builtin. Fragment
-stage: input location 0 vec2 texcoord, outputs locations 0..2 uint visual
+vec3 object normal, float view depth) plus the Position builtin. Tree vertex
+stage (VSTree, the foliage instance transform of visual types 7/11): inputs
+are locations 0..6 (float3 position, float4 normal, ivec4 Short4 texcoord,
+float4 instance0..3), outputs are the same locations 0..2 plus the Position
+builtin, with the same push constants and the ordered dot()/orderedDot3
+math of the DX12 source kept under NoContraction (at least the nine
+decorations of the instance dots, the orderedDot3 multiply-add sequence and
+the basis unpack). Fragment stage: input location 0 vec2 texcoord, outputs
+locations 0..2 uint visual
 id + 1 and two vec4 rendered color outputs with alpha 1: location 1 is the
 color attachment the N4.2 integration renders from and must carry
 vec4(color.rgb, 1.0), identical to the location 2 display output, not the
 N3 packed material word, and the precise terrain math must keep its
-NoContraction decorations. Push constants are one 84-byte Block in both
-stages: mat4 vp at offset 0 (column major, MatrixStride 16, the N3 byte
+NoContraction decorations. Push constants are one 84-byte Block in every
+stage: mat4 vp at offset 0 (column major, MatrixStride 16, the N3 byte
 layout), uint visual at 64, uint material at 68, uint kind at 72, float
 scale at 76 and float alphaRef at 80; RowMajor, shifted offsets, extra or
 arrayed members are rejected. Fragment descriptors are exactly set 0
@@ -34,7 +47,7 @@ bindings 0..5 combined image samplers (sampler2D: float 2D, not depth, not
 arrayed, not multisampled, Sampled 1) in Binding.images order base, mask,
 detail R, G, B, A; duplicate bindings, other sets, arrays and other image
 dimensions fail. No uniform blocks, storage buffers, separate images or
-samplers are allowed in either stage. Tools resolve from $VULKAN_SDK/Bin
+samplers are allowed in any stage. Tools resolve from $VULKAN_SDK/Bin
 first, then PATH. On any failure the script exits non-zero and leaves no
 header behind (a stale output is removed up front).
 """
@@ -51,6 +64,13 @@ VERTEX_ENTRY = ("Vertex", "main")
 FRAGMENT_ENTRY = ("Fragment", "main")
 VERTEX_INPUTS = {0: "vec3", 1: "vec4", 2: "vec4", 3: "vec4", 4: "ivec2"}
 VERTEX_OUTPUTS = {0: "vec2", 1: "vec3", 2: "float32"}
+TREE_VERTEX_INPUTS = {0: "vec3", 1: "vec4", 2: "ivec4", 3: "vec4", 4: "vec4",
+                      5: "vec4", 6: "vec4"}
+TREE_VERTEX_OUTPUTS = VERTEX_OUTPUTS
+# The ordered VSTree math must keep every one of its nine NoContraction
+# decorations: the three instance-row OpDot, the shared orderedDot3
+# multiply-add sequence and the 2 * basis - 1 unpack (multiply and subtract).
+TREE_VERTEX_CONTRACTIONS = 9
 FRAGMENT_INPUTS = {0: "vec2"}
 FRAGMENT_OUTPUTS = {0: "uint32", 1: "vec4", 2: "vec4"}
 PUSH_MEMBERS = [("mat4", 0), ("uint32", 64), ("uint32", 68), ("uint32", 72),
@@ -312,6 +332,16 @@ def check_module(stage, disassembly):
             raise SystemExit(f"compile_surface: vertex outputs {outputs} differ from the surface contract")
         if contractions < 1:
             raise SystemExit("compile_surface: vertex math lost its NoContraction (precise) decorations")
+    elif stage == "treeVertex":
+        check_entry(VERTEX_ENTRY, entries)
+        if located(variables, decorations, table, "Input") != TREE_VERTEX_INPUTS:
+            raise SystemExit("compile_surface: tree vertex inputs differ from the tree input contract")
+        outputs = located(variables, decorations, table, "Output")
+        if outputs != TREE_VERTEX_OUTPUTS:
+            raise SystemExit(f"compile_surface: tree vertex outputs {outputs} differ from the tree output contract")
+        if contractions < TREE_VERTEX_CONTRACTIONS:
+            raise SystemExit("compile_surface: tree vertex math lost its NoContraction "
+                             "(precise) decorations")
     else:
         check_entry(FRAGMENT_ENTRY, entries, modes)
         if located(variables, decorations, table, "Input") != FRAGMENT_INPUTS:
@@ -339,12 +369,13 @@ def array(name, data):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Compile surface.vert/surface.frag to an embedded SPIR-V header.")
+    parser = argparse.ArgumentParser(description="Compile surface.vert/surface_tree.vert/surface.frag to an embedded SPIR-V header.")
     parser.add_argument("out", type=Path, help="output header path (the CMake target names it game_surface_spv.h)")
     args = parser.parse_args()
     root = Path(__file__).resolve().parent
-    sources = [root / "surface.vert", root / "surface.frag"]
-    for source in sources:
+    sources = [("vertex", root / "surface.vert"), ("fragment", root / "surface.frag"),
+               ("treeVertex", root / "surface_tree.vert")]
+    for _, source in sources:
         if not source.is_file():
             raise SystemExit(f"compile_surface: missing shader source {source}")
     glslang = sdk_tool("glslangValidator")
@@ -354,21 +385,23 @@ def main():
     args.out.unlink(missing_ok=True)  # a failed run must not leave a stale header
     with tempfile.TemporaryDirectory(prefix="ogsr-surface-spv-") as work:
         modules = {}
-        for stage, source in zip(("vertex", "fragment"), sources):
+        for stage, source in sources:
             module = Path(work) / f"surface.{stage}.spv"
-            run([glslang, "-V", "--target-env", "vulkan1.2", "-S", "vert" if stage == "vertex" else "frag",
+            run([glslang, "-V", "--target-env", "vulkan1.2", "-S", "frag" if stage == "fragment" else "vert",
                  source, "-o", module])
             run([spirv_val, "--target-env", "vulkan1.3", module])
             check_module(stage, run([spirv_dis, module]))
             modules[stage] = module
         header = "\n".join((
-            "// Generated from surface.vert and surface.frag by compile_surface.py.",
+            "// Generated from surface.vert, surface_tree.vert and surface.frag by compile_surface.py.",
             "// GLM-5.3-flash (T3 Code), worker N4.2 GLSL.",
+            "// Tree vertex stage by GLM-5.3-flash (T3 Code), worker N4.3 GLSL.",
             "#pragma once",
             "#include <cstdint>",
             "namespace gamevk::surface_spv {",
             array("vertex", modules["vertex"].read_bytes()),
             array("fragment", modules["fragment"].read_bytes()),
+            array("treeVertex", modules["treeVertex"].read_bytes()),
             "}",
         ))
         temporary = args.out.with_suffix(".tmp")

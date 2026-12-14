@@ -33,11 +33,15 @@ add_custom_command(OUTPUT "${mip_spv}"
 # and reads surface.vert/surface.frag from its own directory; the surface
 # host translation unit joins with the N4.2 integration.
 # GLM-5.3-flash (T3 Code), worker N4.2 GLSL.
+# N4.3 GLSL worker: surface_tree.vert is a third source of the same command
+# and is read from the same directory; the tree host linkage joins with the
+# N4.3 integration.
+# GLM-5.3-flash (T3 Code), worker N4.3 GLSL.
 set(surface_spv "${CMAKE_CURRENT_BINARY_DIR}/game_surface_spv.h")
 add_custom_command(OUTPUT "${surface_spv}"
     COMMAND "${Python3_EXECUTABLE}" -B compile_surface.py "${surface_spv}"
     WORKING_DIRECTORY "${game_root}"
-    DEPENDS "${game_root}/compile_surface.py" "${game_root}/surface.vert" "${game_root}/surface.frag" VERBATIM)
+    DEPENDS "${game_root}/compile_surface.py" "${game_root}/surface.vert" "${game_root}/surface_tree.vert" "${game_root}/surface.frag" VERBATIM)
 add_library(renderer_r5_vk SHARED "${game_root}/world.cpp" "${world_spv}" yard.cpp draw.cpp "${spv}" "${game_root}/game.cpp" "${game_root}/ui.cpp" "${game_spv}" "${game_root}/textures.cpp" "${game_root}/mip_probe.cpp" "${mip_spv}" "${surface_spv}")
 target_include_directories(renderer_r5_vk PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${yard_root}" "${engine_include}")
 target_link_libraries(renderer_r5_vk PRIVATE vkwsi vkwsi_context)
