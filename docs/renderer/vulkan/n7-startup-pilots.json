@@ -1,0 +1,241 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "scope": "N7 M1 lighting input startup pilots, plays 0 through 90, one sample at play 80",
+  "passed_m1": false,
+  "control": "pilot-off-b-vk",
+  "exact_comparison": [
+    "CORDONLIVE",
+    "LEVELRIGID",
+    "LEVELSKIN",
+    "LEVELHANDS",
+    "LEVELTORCH",
+    "route",
+    "captures"
+  ],
+  "compared": [
+    "pilot-off-b-vk",
+    "pilot-off-b-ref",
+    "pilot-c-ref",
+    "pilot-off-c-ref",
+    "pilot-off-c-vk"
+  ],
+  "runs": {
+    "pilot-off-b-vk": {
+      "exit": 0,
+      "restored": true,
+      "lighting": false,
+      "engine": "6e24f3cfcd382d4b7502b42855844d19d2a47915fff0de48f3cc7ff308a03ebd",
+      "dll": "54dbedc16bf918fac7be2b193231d875b72a66bbda4a6ba4da20cd52d144842d",
+      "log": "dc3e879fa735014d60c5d4a5a7160d50ec836f552ec0d275c1535bb107180416",
+      "fixture": "0cab11742caf845c021c817a70042df625d5b84d75cb741ded60cf193ad2bd70",
+      "route": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165",
+      "captures": {
+        "main.color.raw": "b5667a127a16e59855838895fcd0c279cf4d70781dbbb6dfa296a3078aa4ef84",
+        "main.depth.raw": "a21f7d011693a1859750141b8a2881d2f0ee857af222212bfc594bae0208c12d",
+        "main.hands": "94603c5de96b9c3d0449b4ca3ba2e56ef203b0e4ea56ffb82f97774537e8115e",
+        "main.id.raw": "6796b8432c0f0bbde4f28fe9528b1eefa3d159871208c3a9b34dfe4f1884ba7a",
+        "main.issued": "1fd8b479afff2cce9fab00944a7fc6af444e9f44719d5eca4e35f027bc5d6da0",
+        "main.rigid": "334a73ba5dc535e6090b3c26129b134745d6026c52be5f2dd4effcec11bb7ebe",
+        "main.skin": "b227a1afb8c1f4abd4e784d97b13ceb54f1b096dd2cde78011a428f915aef1ef",
+        "main.trees": "e558d4a2f854e74e9fe0ab328abb9dd1b0f62b5301b023feb2097630bf734ce6"
+      },
+      "rows": {
+        "CORDONLIVE": 91,
+        "LEVELRIGID": 91,
+        "LEVELSKIN": 91,
+        "LEVELHANDS": 91,
+        "LEVELTORCH": 91
+      },
+      "errors": [],
+      "presents": 487,
+      "validation_errors": 0,
+      "validation_warnings": 0
+    },
+    "pilot-off-b-ref": {
+      "exit": 0,
+      "restored": true,
+      "lighting": false,
+      "engine": "6e24f3cfcd382d4b7502b42855844d19d2a47915fff0de48f3cc7ff308a03ebd",
+      "dll": "",
+      "log": "478c880fc89d1bb118a60d157e2ecb51ae7c044c7d6ed4b0b7550f1b23a6f955",
+      "fixture": "0cab11742caf845c021c817a70042df625d5b84d75cb741ded60cf193ad2bd70",
+      "route": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165",
+      "captures": {
+        "main.color.raw": "b5667a127a16e59855838895fcd0c279cf4d70781dbbb6dfa296a3078aa4ef84",
+        "main.depth.raw": "a21f7d011693a1859750141b8a2881d2f0ee857af222212bfc594bae0208c12d",
+        "main.hands": "94603c5de96b9c3d0449b4ca3ba2e56ef203b0e4ea56ffb82f97774537e8115e",
+        "main.id.raw": "6796b8432c0f0bbde4f28fe9528b1eefa3d159871208c3a9b34dfe4f1884ba7a",
+        "main.issued": "1fd8b479afff2cce9fab00944a7fc6af444e9f44719d5eca4e35f027bc5d6da0",
+        "main.rigid": "334a73ba5dc535e6090b3c26129b134745d6026c52be5f2dd4effcec11bb7ebe",
+        "main.skin": "b227a1afb8c1f4abd4e784d97b13ceb54f1b096dd2cde78011a428f915aef1ef",
+        "main.trees": "e558d4a2f854e74e9fe0ab328abb9dd1b0f62b5301b023feb2097630bf734ce6"
+      },
+      "rows": {
+        "CORDONLIVE": 91,
+        "LEVELRIGID": 91,
+        "LEVELSKIN": 91,
+        "LEVELHANDS": 91,
+        "LEVELTORCH": 91
+      },
+      "errors": []
+    },
+    "pilot-b-ref": {
+      "exit": 0,
+      "restored": true,
+      "lighting": true,
+      "engine": "6e24f3cfcd382d4b7502b42855844d19d2a47915fff0de48f3cc7ff308a03ebd",
+      "dll": "",
+      "log": "f49a9eaa92a81b66b1f90ff3b2d9ed3def12a918bace11d36a72e259aef03b5f",
+      "fixture": "0cab11742caf845c021c817a70042df625d5b84d75cb741ded60cf193ad2bd70",
+      "route": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165",
+      "captures": {},
+      "rows": {
+        "CORDONLIVE": 91,
+        "LEVELHANDS": 1,
+        "LEVELTORCH": 91,
+        "LEVELIVE": 1,
+        "LEVELLIGHT": 1
+      },
+      "errors": [
+        "error hands_view_not_open",
+        "error light_prepare_failed",
+        "error projection_not_perspective"
+      ]
+    },
+    "pilot-b-vk": {
+      "exit": 3,
+      "restored": true,
+      "lighting": true,
+      "engine": "6e24f3cfcd382d4b7502b42855844d19d2a47915fff0de48f3cc7ff308a03ebd",
+      "dll": "54dbedc16bf918fac7be2b193231d875b72a66bbda4a6ba4da20cd52d144842d",
+      "log": "474fe362440a39accd0b03e4e250e54ab6656992b4ba1ae36e9e9a24bcfb2d84",
+      "fixture": "0cab11742caf845c021c817a70042df625d5b84d75cb741ded60cf193ad2bd70",
+      "route": null,
+      "captures": {},
+      "rows": {
+        "LEVELIVE": 1,
+        "LEVELLIGHT": 1
+      },
+      "errors": [
+        "error light_prepare_failed",
+        "error projection_not_perspective"
+      ],
+      "presents": 28,
+      "validation_errors": 0,
+      "validation_warnings": 0
+    },
+    "pilot-c-ref": {
+      "exit": 0,
+      "restored": true,
+      "lighting": true,
+      "engine": "0f4ce0f43d4578cf8242b4afde486109c02298c6f85579a73367f0ff6f90393c",
+      "dll": "",
+      "log": "e1041727347a351c05fe785e89c6107fef0af626eb792dff25760b410a9e34b1",
+      "fixture": "0cab11742caf845c021c817a70042df625d5b84d75cb741ded60cf193ad2bd70",
+      "route": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165",
+      "captures": {
+        "main.color.raw": "b5667a127a16e59855838895fcd0c279cf4d70781dbbb6dfa296a3078aa4ef84",
+        "main.depth.raw": "a21f7d011693a1859750141b8a2881d2f0ee857af222212bfc594bae0208c12d",
+        "main.hands": "94603c5de96b9c3d0449b4ca3ba2e56ef203b0e4ea56ffb82f97774537e8115e",
+        "main.id.raw": "6796b8432c0f0bbde4f28fe9528b1eefa3d159871208c3a9b34dfe4f1884ba7a",
+        "main.issued": "1fd8b479afff2cce9fab00944a7fc6af444e9f44719d5eca4e35f027bc5d6da0",
+        "main.rigid": "334a73ba5dc535e6090b3c26129b134745d6026c52be5f2dd4effcec11bb7ebe",
+        "main.skin": "b227a1afb8c1f4abd4e784d97b13ceb54f1b096dd2cde78011a428f915aef1ef",
+        "main.trees": "e558d4a2f854e74e9fe0ab328abb9dd1b0f62b5301b023feb2097630bf734ce6"
+      },
+      "rows": {
+        "CORDONLIVE": 91,
+        "LEVELRIGID": 91,
+        "LEVELSKIN": 91,
+        "LEVELHANDS": 91,
+        "LEVELTORCH": 91,
+        "LEVELIVE": 92,
+        "LEVELLIGHTBOOT": 1,
+        "LEVELLIGHT": 91,
+        "LEVELLIGHTDATA": 74
+      },
+      "errors": []
+    },
+    "pilot-c-vk": {
+      "exit": 3,
+      "restored": true,
+      "lighting": true,
+      "engine": "0f4ce0f43d4578cf8242b4afde486109c02298c6f85579a73367f0ff6f90393c",
+      "dll": "54dbedc16bf918fac7be2b193231d875b72a66bbda4a6ba4da20cd52d144842d",
+      "log": "4d34c7d640d47e230f528cc8ddd9638469a7da15f8e9d25fdd3198ef8fb94c44",
+      "fixture": "0cab11742caf845c021c817a70042df625d5b84d75cb741ded60cf193ad2bd70",
+      "route": null,
+      "captures": {},
+      "rows": {
+        "LEVELIVE": 1,
+        "LEVELLIGHT": 1
+      },
+      "errors": [
+        "error light_prepare_failed",
+        "error projection_not_perspective"
+      ],
+      "presents": 28,
+      "validation_errors": 0,
+      "validation_warnings": 0
+    },
+    "pilot-off-c-ref": {
+      "exit": 0,
+      "restored": true,
+      "lighting": false,
+      "engine": "0f4ce0f43d4578cf8242b4afde486109c02298c6f85579a73367f0ff6f90393c",
+      "dll": "",
+      "log": "dfef40a6afd512ca0fc6ee67710b461fe430779187c8fc2c27ee4c287a2fd5d8",
+      "fixture": "0cab11742caf845c021c817a70042df625d5b84d75cb741ded60cf193ad2bd70",
+      "route": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165",
+      "captures": {
+        "main.color.raw": "b5667a127a16e59855838895fcd0c279cf4d70781dbbb6dfa296a3078aa4ef84",
+        "main.depth.raw": "a21f7d011693a1859750141b8a2881d2f0ee857af222212bfc594bae0208c12d",
+        "main.hands": "94603c5de96b9c3d0449b4ca3ba2e56ef203b0e4ea56ffb82f97774537e8115e",
+        "main.id.raw": "6796b8432c0f0bbde4f28fe9528b1eefa3d159871208c3a9b34dfe4f1884ba7a",
+        "main.issued": "1fd8b479afff2cce9fab00944a7fc6af444e9f44719d5eca4e35f027bc5d6da0",
+        "main.rigid": "334a73ba5dc535e6090b3c26129b134745d6026c52be5f2dd4effcec11bb7ebe",
+        "main.skin": "b227a1afb8c1f4abd4e784d97b13ceb54f1b096dd2cde78011a428f915aef1ef",
+        "main.trees": "e558d4a2f854e74e9fe0ab328abb9dd1b0f62b5301b023feb2097630bf734ce6"
+      },
+      "rows": {
+        "CORDONLIVE": 91,
+        "LEVELRIGID": 91,
+        "LEVELSKIN": 91,
+        "LEVELHANDS": 91,
+        "LEVELTORCH": 91
+      },
+      "errors": []
+    },
+    "pilot-off-c-vk": {
+      "exit": 0,
+      "restored": true,
+      "lighting": false,
+      "engine": "0f4ce0f43d4578cf8242b4afde486109c02298c6f85579a73367f0ff6f90393c",
+      "dll": "54dbedc16bf918fac7be2b193231d875b72a66bbda4a6ba4da20cd52d144842d",
+      "log": "f8af17e16a6f7a68e67a3b861dd1e49afea6ee9584b2818e06579c1bfe9a9893",
+      "fixture": "0cab11742caf845c021c817a70042df625d5b84d75cb741ded60cf193ad2bd70",
+      "route": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165",
+      "captures": {
+        "main.color.raw": "b5667a127a16e59855838895fcd0c279cf4d70781dbbb6dfa296a3078aa4ef84",
+        "main.depth.raw": "a21f7d011693a1859750141b8a2881d2f0ee857af222212bfc594bae0208c12d",
+        "main.hands": "94603c5de96b9c3d0449b4ca3ba2e56ef203b0e4ea56ffb82f97774537e8115e",
+        "main.id.raw": "6796b8432c0f0bbde4f28fe9528b1eefa3d159871208c3a9b34dfe4f1884ba7a",
+        "main.issued": "1fd8b479afff2cce9fab00944a7fc6af444e9f44719d5eca4e35f027bc5d6da0",
+        "main.rigid": "334a73ba5dc535e6090b3c26129b134745d6026c52be5f2dd4effcec11bb7ebe",
+        "main.skin": "b227a1afb8c1f4abd4e784d97b13ceb54f1b096dd2cde78011a428f915aef1ef",
+        "main.trees": "e558d4a2f854e74e9fe0ab328abb9dd1b0f62b5301b023feb2097630bf734ce6"
+      },
+      "rows": {
+        "CORDONLIVE": 91,
+        "LEVELRIGID": 91,
+        "LEVELSKIN": 91,
+        "LEVELHANDS": 91,
+        "LEVELTORCH": 91
+      },
+      "errors": [],
+      "presents": 487,
+      "validation_errors": 0,
+      "validation_warnings": 0
+    }
+  }
+}
