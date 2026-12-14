@@ -68,3 +68,32 @@ At play 250 compare multisets within each view and cascade. The static key inclu
 The 18 R4-only items belong to owners 7634, 7646 and 7666. The six native-only items belong to 7660 and 7635. The two native orders agree on all 498 identities and 488 complete transforms. The other ten transform changes leave the total matches to R4 unchanged.
 
 Keep the late site for the first static pass. It reproduced all 262 route rows and 68 sampled files through 251 from the longer late build. Across the two binaries, 30 of 295 shader group rows moved in the unsorted map iteration. The multisets agreed, including view and cascade. Moving the walk earlier changed six of those files, all rigid or skin receipts. Through 251 the two orders differed on one camera view summary, one tree summary, 74 rigid summaries, 74 rigid key summaries and 231 skin summaries. Both matched 97 of the 106 skinned camera worlds. Neither placement closes the dynamic gap. The short pair took 114.54 seconds of game time compared with 264.87 seconds for the earlier full pair with different instrumentation. This comparison guides diagnostic scheduling only.
+
+## Static depth pipeline check
+
+Muse Spark 1.3 implemented the [portable caster contract](../../ogsr_engine/Include/level_shadow.h), [targets](../../ogsr_engine/Layers/xrRenderDX10/r5_native_shadow_targets.h), [depth shaders](../../ogsr_engine/Include/level_shadow_shader.h) and [pipeline](../../ogsr_engine/Layers/xrRenderDX10/r5_native_shadow_pipeline.h). The coordinator reran the repository suite at `88c3a2edc`. All 618 cases passed, including 17 shadow cases. A rotated basis checks the lengths of columns 0 and 1 of the row-vector transform. The expected lengths are 2 divided by the cascade span. Measuring rows instead rejected all 21 real transforms.
+
+The private hardware check used the same pipeline and targets on adapter `10de:2204`. It compiled against the clockwise-front correction at `e44396eea`. One run exercised three D24 depth maps, first without sampling and then with lazy readback. The depth-plane footprints reported format 39 and pitches 8192, 8192 and 4096 bytes. Map after the submission fence and zero the unused high byte. Repeat the recording and compare every returned byte. Check rejection of reads before capture, after a fresh ensure, on the moved-from owner and after reset.
+
+Both recordings passed on all three maps. Opaque triangles wrote in both windings. The UV24 and UV28 cutouts passed with alpha 255, discarded with alpha 100 and culled a reversed opaque-alpha triangle. Read the depth endpoints exactly as 0 and 16,777,215. The test used constant textures, so it checks pipeline setup, winding, thresholding and readback. It cannot establish UV accuracy on a varying texture. The queue reported zero warnings or worse and zero discarded messages. The lock wait took 0.051 seconds and the process took 0.584 seconds.
+
+| Private probe artifact | SHA-256 |
+| --- | --- |
+| Source | `64b4c575267c3b910887f448b3c0d8d392c46456054171ab2566689c2043e5cd` |
+| Executable | `d1818193e1d7f9f5c50aa0f7db2d2e0ec130def993380bf0e65323eac3b0b67d` |
+| Log | `26fd3aaaf45d9d5eeb918b2e52132a7995ce296fce220bc5dcf948e088ca3065` |
+
+## Independent tree reference
+
+At play 250, split `TREEINV tree` by view and command context. Ordinals advance within a context across both views of the device frame. Later work can reuse the same context. Locate the complete ordered sequence of instanced base vertices, first indices and index counts from `LEVELINV cast` within each group. All six sequences matched uniquely at offset zero in contexts 0, 1 and 2. Use the context from the tree observer. The execution ordinal in the caster log has a separate meaning.
+
+| View | Cascade | Batches | Progressive | Instances |
+| --- | ---: | ---: | ---: | ---: |
+| PiP | 0 | 51 | 33 | 123 |
+| PiP | 1 | 128 | 98 | 328 |
+| PiP | 2 | 388 | 329 | 1,253 |
+| Main | 0 | 89 | 57 | 198 |
+| Main | 1 | 204 | 162 | 529 |
+| Main | 2 | 499 | 417 | 1,736 |
+
+The two full R4 launches agreed on all 1,359 selected batches and their instance digests. Cross-check the 1,096 progressive windows and 263 full ranges against the catalog using the normal vertex and index buffer IDs, offsets and shader. Several visuals can share that key. The 4,167 ordered instances are covered by the per-batch FNV-1a 32-bit hash of the first 16 floats of each instance, excluding stride padding. The maximum batch size was 135. The CPU traversal matched all six batch and instance totals. Comparing the uploaded geometry and wind deformation remains separate.
