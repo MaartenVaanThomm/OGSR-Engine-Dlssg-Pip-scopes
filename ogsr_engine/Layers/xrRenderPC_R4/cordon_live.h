@@ -10,11 +10,13 @@
 // us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
 // N5.1 extended capturePlay samples for longer wall script by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.2 skin capture selection by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// N6.3 hands capture selection by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0; amazon-bedrock); Gemini 4 Hydrogen (Medium); Claude Sonnet 5.5 (claude-sonnet-5-5).
 #pragma once
 #include "../../Include/level_foliage.h"
 #include "../../Include/level_live.h"
 #include "../../Include/vk_atmosphere_log.h"
+#include "../../Include/vk_hands.h"
 #include "../../Include/vk_skin.h"
 #include "../../xr_3da/vk_startup.h"
 #include "../../xrGame/ImmersionReplay.h"
@@ -87,6 +89,10 @@ inline int capturePlay(int play)
     // route samples the N5 plays plus 251; -skin_actor_route samples only the
     // supplemental actor plays (see vk_skin::capturePlay). Without skin the stock
     // list below is the only selection, unchanged.
+    // [N6.3] -level_hands: exactly the hands list on both backends, and only
+    // then (the skin selection below is untouched without the switch).
+    if (vk_startup::options.hands)
+        return vk_hands::capturePlay(play);
     if (vk_startup::options.skin)
         return vk_skin::capturePlay(play, vk_startup::options.skinActorRoute);
     switch (play)

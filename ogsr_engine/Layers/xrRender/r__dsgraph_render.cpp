@@ -493,6 +493,92 @@ void render_large_map(const u32 context_id, mapSortedLarge_T& map)
 }
 } // namespace
 
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+namespace {
+// [N6.3] -level_hands (matched R4 control): one item of the immediate main mapHUD
+// in its real traverse_left_right order. Only a registered arm leaf (see
+// cordon_hands::acceptItem) is packed into the hands stream and rendered; every
+// other HUD item, attached weapon parts included, is excluded from this pass:
+// never packed and never drawn. The render itself is render_item with the same
+// element, world matrix, lmaterial and calcLOD(item.first), except that the ROS
+// main-pass update is off (apply_object(..., false)) like the rest of the matched
+// control, so no RayTest can invalidate a skeleton between the poses the producer
+// read and the poses the draw uses. The r4hands bracket surrounds exactly the
+// real visual Render.
+void __fastcall levelHandsItemDraw(u32 context_id, const R_dsgraph::mapSorted_T::value_type& item)
+{
+    if (!cordon_hands::collecting())
+        return;
+    dxRender_Visual* V = item.second.pVisual;
+    if (!cordon_hands::acceptItem(item.first, V, item.second.Matrix))
+        return;
+
+    auto& dsgraph = RImplementation.get_context(context_id);
+    dsgraph.cmd_list.set_Element(item.second.se);
+    dsgraph.cmd_list.set_xform_world(item.second.Matrix);
+    RImplementation.apply_object(dsgraph.cmd_list, item.second.pObject, false);
+    dsgraph.cmd_list.apply_lmaterial();
+    const float lod = calcLOD(item.first);
+    dsgraph.cmd_list.lod.set_lod(lod);
+    r4hands::leaf(V);
+    V->Render(dsgraph.cmd_list, lod, false);
+    r4hands::endLeaf();
+}
+
+// An arm leaf that the real insertion routed to the strict back-to-front HUD map
+// instead of mapHUD would be silently absent from the stream: fail closed.
+void __fastcall levelHandsStray(u32, const R_dsgraph::mapSorted_T::value_type& item)
+{
+    unsigned lifetime = 0;
+    CSkeletonX* skeleton = nullptr;
+    CKinematics* parent = nullptr;
+    if (cordon_hands::handSlot(item.second.pVisual, lifetime, skeleton, parent) != 0)
+        cordon_hands::fail("hands_leaf_outside_hud_map");
+}
+} // namespace
+
+void cordon_hands::onMainDynamicEnd(R_dsgraph_structure& dsgraph)
+{
+    if (!armed() || g.failed)
+        return;
+    if (dsgraph.context_id != CHW::IMM_CTX_ID)
+    {
+        fail("hands_non_immediate_context");
+        return;
+    }
+    // R4 control is a reference-replay diagnostic: the real hand draws and the
+    // observer row exist only inside an active reference replay. Checked here at
+    // the first actual render, never at init, because the replay state is not
+    // final when the command line is first read.
+    if (!ImmersionReplay::ReferenceActive())
+    {
+        fail("hands_requires_reference");
+        return;
+    }
+    // The projection is the frame's real HUD transform, bit for bit, taken before
+    // any draw and installed in the committed view.
+    if (!prepare())
+        return;
+
+    CBackend& cmd_list = dsgraph.cmd_list;
+    {
+        CHUDTransformHelper initializer(cmd_list, true, true);
+        RImplementation.rmNear(cmd_list);
+        r4hands::begin(Device.dwFrame);
+        dsgraph.mapHUD.traverse_left_right(dsgraph.context_id, levelHandsItemDraw);
+        r4hands::end();
+        RImplementation.rmNormal(cmd_list);
+    }
+    dsgraph.mapHUDSorted.traverse_left_right(dsgraph.context_id, levelHandsStray);
+    // Consumption: the matched control returns before the ordinary HUD pass, so
+    // this mode owns the HUD set of the frame. The traversed map was this frame's
+    // complete set (created every frame, no differencing) and is dropped here,
+    // never re-read as stale data. No depth is cleared and the original viewport
+    // and pipeline are restored above.
+    dsgraph.mapHUD.clear();
+}
+#endif
+
 //////////////////////////////////////////////////////////////////////////
 // HUD render
 void R_dsgraph_structure::r_dsgraph_render_hud()

@@ -12,6 +12,8 @@
 // N6.1 -vk_rigid / -r4_rigid opt-ins by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // N6.1 -r4_rigid_control (matched opaque R4 control) option by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // N6.2 -vk_skin / -r4_skin / -skin_actor_route opt-ins by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// N6.3 -level_hands first-person hands opt-in (paired with -vk_skin, or with -r4_skin and
+// -r4_rigid_control) by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock); Gemini 4 Hydrogen (Medium); Claude Sonnet 5.5 (claude-sonnet-5-5).
 #include <string_view>
 
@@ -38,6 +40,7 @@ struct Options
     bool rigidControl = false; // -r4_rigid_control: matched opaque R4 control; always with -r4_rigid and -immersion_reference
     bool skin = false; // -vk_skin or -r4_skin; always paired with its backend's rigid
     bool skinActorRoute = false; // -skin_actor_route: supplemental actor route capture list; always with skin
+    bool hands = false; // -level_hands: first-person arm stream; always paired with skin (R4: also the matched control)
     bool omitDraw = false;
     bool shiftTransform = false;
     unsigned pose = 0;
@@ -77,6 +80,8 @@ inline Options Select(const wchar_t* const* args, int count)
     bool duplicateSkin = false;
     bool actorRoute = false;
     bool duplicateActorRoute = false;
+    bool handsSwitch = false;
+    bool duplicateHands = false;
     bool hasReference = false;
     bool duplicateReference = false;
     bool nonR4Renderer = false;
@@ -180,6 +185,12 @@ inline Options Select(const wchar_t* const* args, int count)
                 duplicateActorRoute = true;
             actorRoute = true;
         }
+        else if (arg == L"-level_hands")
+        {
+            if (handsSwitch)
+                duplicateHands = true;
+            handsSwitch = true;
+        }
         else if (arg == L"-vk_controls")
             result.controls = true;
         else if (arg == L"-vk_startup_only")
@@ -233,11 +244,30 @@ inline Options Select(const wchar_t* const* args, int count)
     result.rigidControl = r4RigidControl;
     result.skin = vkSkin || r4Skin;
     result.skinActorRoute = actorRoute;
+    result.hands = handsSwitch;
 
+    // Hands ride on the skin pairing (the arm leaves are skeleton parts packed by
+    // the skin core). Checked first so the exact request is judged at once and a
+    // rejected hands request never falls back to the narrower skin mode: a
+    // duplicate or orphan switch, the actor route, a mixed backend, or the R4
+    // control without its matched opaque mode all fail loudly. Without
+    // -level_hands none of this runs and every earlier rule below is unchanged.
+    if (handsSwitch && duplicateHands)
+        result.error = "duplicate hands diagnostic request";
+    else if (handsSwitch && !(vkSkin || r4Skin))
+        result.error = "hands diagnostics require -vk_skin or -r4_skin";
+    else if (handsSwitch && vkSkin && r4Skin)
+        result.error = "choose one skin diagnostic backend";
+    else if (handsSwitch && actorRoute)
+        result.error = "hands diagnostics reject -skin_actor_route";
+    else if (handsSwitch && vkSkin && r4RigidControl)
+        result.error = "matched rigid control is R4 only";
+    else if (handsSwitch && r4Skin && !r4RigidControl)
+        result.error = "R4 hands diagnostics require -r4_rigid_control";
     // Skin rides on its backend's rigid pairing (the multi-bone set is the
     // rigid producer's Multi branch). Checked first so a missing prerequisite
     // is named precisely; every rigid and control rule below stays unchanged.
-    if (duplicateSkin)
+    else if (duplicateSkin)
         result.error = "duplicate skin diagnostic request";
     else if (duplicateActorRoute)
         result.error = "duplicate skin actor route request";
@@ -329,6 +359,7 @@ inline Options Select(const wchar_t* const* args, int count)
         result.rigidControl = false;
         result.skin = false;
         result.skinActorRoute = false;
+        result.hands = false;
         result.walk = false;
     }
     else if (probe || probeDump)

@@ -486,6 +486,7 @@
     </ClCompile>
     <ClCompile Include="xrRender_R4.cpp" />
     <ClCompile Include="vk_ui.cpp" />
+    <ClInclude Include="cordon_hands.h" />
     <ClInclude Include="cordon_rigid.h" />
     <ClInclude Include="cordon_skin.h" />
     <ClInclude Include="r4_rigid.h" />

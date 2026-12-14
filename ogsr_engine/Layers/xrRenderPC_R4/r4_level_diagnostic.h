@@ -64,6 +64,22 @@
 // Vulkan native port (N6.2): r4_skin.h is the DX12 070a99a90 pass unchanged; the
 // call site below follows the Vulkan rigid pass. Author (N6 M2 skin pass): Mistral
 // Large 4 (T3 Code); port by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5).
+// N6.3 adds the first-person hands pass on the surface path (r4_skin.h
+// issueHands, ported from DX12 87e2feb47): on an armed main view (never PiP,
+// never inactive) with an active level_skin::Stream view.hands, the hands draws
+// render immediately after the skin pass and before the readbacks through the
+// same shared SkinPass shader and the one skin pipeline (no duplicated PSO or
+// constant buffers), with handsProjection (identical 16 floats to
+// Device.mFullTransform_hud) as vp, a separate per-draw ID
+// 0xe0000000u|dense ordinal and the same full viewport with MinDepth=0,
+// MaxDepth=0.02 (CRender::rmNear); the original viewport is restored right after
+// the pass and depth is never cleared. The view is validated (level_hands::
+// validate) before submission and main.hands (same headerless LE receipt grammar
+// as .skin: actual issued rows in order including current and previous palettes,
+// zero bytes when the active stream issued nothing) is written CREATE_NEW only
+// when armed; PiP or inactive hands write no file and cost zero GPU work. No
+// other mode changes. Author (N6 M3 hands pass): Mistral Large 4 (T3 Code); port
+// by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5).
 
 #include <climits>
 #include <cstdint>
@@ -74,6 +90,7 @@
 #include <wrl/client.h>
 
 #include "../../Include/level_foliage.h"
+#include "../../Include/level_hands.h"
 #include "../../Include/level_surface.h"
 #include "../../Include/level_surface_shader.h"
 #include "../../Include/level_view.h"
@@ -1433,13 +1450,19 @@ inline bool submitSurface(const level_view::View& view, CRender& renderer) {
     // order. An inactive stream costs zero GPU work and writes no
     // draws. The immutable buffers stay alive until the command list below
     // has executed.
-    std::string skinReceipt;
-    std::vector<detail::ComPtr<ID3D11Buffer>> skinBuffers;
-    if (view.skin.active) {
-        skin::Pipeline skinPipe;
+    // N6 M2 skin and N6 M3 hands share the one SkinPass pipeline: it is
+    // created once whenever either pass runs, never duplicated.
+    const bool handsActive = !view.pip && view.hands.active;
+    skin::Pipeline skinPipe;
+    if (view.skin.active || handsActive) {
         if (!skin::createPipeline(device, skinPipe)) {
             return false;
         }
+    }
+
+    std::string skinReceipt;
+    std::vector<detail::ComPtr<ID3D11Buffer>> skinBuffers;
+    if (view.skin.active) {
         level_skin::Stream issued;
         if (!skin::issue(
                 device, deferred.Get(), view.skin, view.viewProjection, skinPipe,
@@ -1449,6 +1472,40 @@ inline bool submitSurface(const level_view::View& view, CRender& renderer) {
         }
         if (!skin::receiptBytes(issued, skinReceipt)) {
             Msg("LEVELDRAW error r4skin_receipt_limit");
+            return false;
+        }
+    }
+
+    // N6 M3: hands diagnostic pass, immediately after the skin pass and
+    // before the command list finishes (readbacks and output follow the
+    // execute). Main only, armed only; same isolated deferred context, MRT
+    // pair, scissor and depth LESS writes, same single skin pipeline with
+    // handsProjection as vp and the separate hands ID space; the full
+    // viewport switches to MinDepth=0, MaxDepth=0.02 (CRender::rmNear) for
+    // the pass and is restored right after. No depth clear, no duplicated
+    // PSO/cache or mapped upload reads. The immutable buffers stay alive
+    // until the command list below has executed.
+    std::string handsReceipt;
+    std::vector<detail::ComPtr<ID3D11Buffer>> handsBuffers;
+    if (handsActive) {
+        if (!level_hands::validate(view)) {
+            Msg("LEVELDRAW error r4hands_validate");
+            return false;
+        }
+        const D3D11_VIEWPORT handsVp{
+            0.0f, 0.0f, static_cast<float>(view.width), static_cast<float>(view.height), 0.0f, 0.02f
+        };
+        deferred->RSSetViewports(1u, &handsVp);
+        level_skin::Stream issuedHands;
+        if (!skin::issueHands(
+                device, deferred.Get(), view.hands, view.handsProjection, skinPipe,
+                pipe.rasterizer.Get(), pipe.depthStencil.Get(), pipe.blend.Get(),
+                handsBuffers, issuedHands)) {
+            return false;
+        }
+        deferred->RSSetViewports(1u, &vp); // restore the original full viewport
+        if (!skin::receiptBytes(issuedHands, handsReceipt)) {
+            Msg("LEVELDRAW error r4hands_receipt_limit");
             return false;
         }
     }
@@ -1521,6 +1578,18 @@ inline bool submitSurface(const level_view::View& view, CRender& renderer) {
         const std::wstring skinPath =
             detail::joinPath(view.directory, (std::wstring(prefix) + L".skin").c_str());
         if (!detail::writeNewFile(skinPath, skinReceipt.data(), skinReceipt.size(), "skin")) {
+            return false;
+        }
+    }
+
+    // N6 M3: the .hands receipt exists only for armed main views (never in
+    // PiP and never when the hands stream is inactive; zero bytes when the
+    // active stream issued no draws) and carries exactly the issued LE
+    // receipt words above, written CREATE_NEW like every other receipt file.
+    if (handsActive) {
+        const std::wstring handsPath =
+            detail::joinPath(view.directory, (std::wstring(prefix) + L".hands").c_str());
+        if (!detail::writeNewFile(handsPath, handsReceipt.data(), handsReceipt.size(), "hands")) {
             return false;
         }
     }

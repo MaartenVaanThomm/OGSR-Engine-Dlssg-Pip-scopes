@@ -28,6 +28,18 @@
 // in the order R4 really issued them; cordon_skin.h verifies that list against
 // the selected stream and hashes it as issued (LEVELSKINISSUE). Without -r4_skin
 // nothing new runs and the rigid rows stay exactly as before.
+//
+// N6.3 (Claude Sonnet 5.5, porting Muse Spark 1.3's DX12 N6 M3 observer, r4hands):
+// the first-person hand pass of the exact -level_hands -r4_skin -r4_rigid_control
+// run has its own bracket. The producer (cordon_hands.h, driven by the HUD
+// traversal in r__dsgraph_render.cpp) opens a view inside the HUD transform scope
+// with r4hands::begin (which snapshots the real Device.mFullTransform, i.e. the
+// HUD transform, bit for bit), brackets each accepted hand leaf's real
+// item.pVisual->Render with leaf/endLeaf and closes the view with end(). The
+// backend taps above (indexed/submitted/skinPalette) forward to this separate
+// session first, so one actual call feeds exactly one session. Identity is
+// resolved here independently, from the leaf's own CKinematics parent through
+// levelHandSlot. Without -level_hands nothing new runs.
 #include <array>
 #include <cstdint>
 #include <vector>
@@ -73,3 +85,32 @@ void skinPalette(const float* current, const float* previous, unsigned boneCount
 // observation exists for that device frame.
 bool take(std::uint32_t dev, Observation& out);
 } // namespace r4rigid
+
+namespace r4hands {
+// One closed hand view. `failed` carries a short token and no rows are trusted.
+// `projection` is the IEEE bit pattern of the HUD transform seen at begin().
+struct Observation {
+    std::uint32_t dev = 0;
+    bool failed = false;
+    const char* why = nullptr;
+    std::vector<vk_skin::IssueRow> rows;
+    std::uint32_t projection[16] = {};
+};
+
+// View bracket on the immediate context thread, called inside the active
+// CHUDTransformHelper(true, true) scope (so Device.mFullTransform is the HUD
+// transform). Silent no-op unless the exact matched hands control is running.
+void begin(std::uint32_t dev);
+// One hand leaf: brackets the real item.pVisual->Render.
+void leaf(dxRender_Visual* visual);
+void endLeaf();
+void end();
+// Backend taps, forwarded from the r4rigid taps (same call sites, same
+// arguments); silent no-ops outside an open hand leaf.
+void noteIndexed(unsigned baseV, unsigned startI, unsigned indexCount, unsigned countV, unsigned instCount, const float* world);
+void noteSubmitted();
+void notePalette(const float* current, const float* previous, unsigned boneCount);
+// Moves the last closed view out when it belongs to `dev`; false when no
+// observation exists for that device frame.
+bool take(std::uint32_t dev, Observation& out);
+} // namespace r4hands

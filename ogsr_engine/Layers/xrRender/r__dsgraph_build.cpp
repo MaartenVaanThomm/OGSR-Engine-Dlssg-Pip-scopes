@@ -233,7 +233,16 @@ void R_dsgraph_structure::r_dsgraph_insert_dynamic(IRenderable* root, dxRender_V
         if (context_id == CHW::IMM_CTX_ID && phase == CRender::PHASE_NORMAL)
             cordon_rigid::observe(root, pVisual, xform, SSA);
         if (vk_game::live)
+        {
+            // [N6.3] -level_hands (Vulkan route): the HUD root of the main view stops
+            // here like every other dynamic leaf, before any shader selection, so
+            // the arm leaves are recorded into the hand-only list that replaces the
+            // real mapHUD (same key, same container, see cordon_hands.h). Nothing
+            // else of the HUD is kept and no shader or renderer state is touched.
+            if (root && root->renderable_HUD() && context_id == CHW::IMM_CTX_ID && phase == CRender::PHASE_NORMAL)
+                cordon_hands::insertHud(dist_sqr, SSA, root, pVisual, xform);
             return;
+        }
     }
 
     // Distortive geometry should be marked and R2 special-cases it

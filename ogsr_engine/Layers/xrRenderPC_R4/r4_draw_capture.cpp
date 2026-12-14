@@ -24,6 +24,7 @@ namespace r4level { bool active; }
 
 #include "../../Include/level_object_lifetime.h" // N6.1: gameplay object lifetime
 #include "../../Include/level_rigid.h" // N6.1: modelHash
+#include "../../Include/level_hand_identity.h" // N6.3: arm slot + pair lifetime for the hands observer
 #include "../../xr_3da/vk_startup.h" // N6.1: -r4_rigid gate
 #include "../../xr_3da/xr_object.h" // N6.1: CObject::ID via render-layer smart_cast
 #include "../xrRender/FBasicVisual.h" // N6.1: dxRender_Visual::getDebugName
@@ -969,6 +970,7 @@ void skinPalette(const float* current, const float* previous, unsigned boneCount
     // Outside an open skin leaf (HUD draws, shadow/deferred contexts, or a run
     // without -r4_skin) this is a silent no-op: only the observed immediate leaf
     // contributes a row.
+    r4hands::notePalette(current, previous, boneCount); // N6.3: separate hands session, same tap
     if (!session || failed || !leafOpen || leafIgnored || !leafSkin)
         return;
     if (skinCaptured)
@@ -1003,6 +1005,9 @@ bool take(std::uint32_t dev, Observation& out)
 
 void indexed(unsigned baseV, unsigned startI, unsigned indexCount, unsigned countV, unsigned instCount, const float* world)
 {
+    // N6.3: feed the separate hands session first; a silent no-op unless a hand
+    // leaf is open (the hand pass runs outside the rigid view bracket).
+    r4hands::noteIndexed(baseV, startI, indexCount, countV, instCount, world);
     if (!session || failed || !leafOpen || leafIgnored)
         return;
     if (leafPending)
@@ -1030,6 +1035,7 @@ void indexed(unsigned baseV, unsigned startI, unsigned indexCount, unsigned coun
 
 void submitted()
 {
+    r4hands::noteSubmitted(); // N6.3: silent no-op unless a hand leaf is open
     if (!session || failed || !leafOpen || leafIgnored)
         return;
     if (!leafPending)
@@ -1041,6 +1047,346 @@ void submitted()
     ++submittedN;
 }
 } // namespace r4rigid
+
+// N6.3 independent R4 control observer for the first-person hands issue row
+// (ported from DX12 N6 M3 F, Muse Spark 1.3 at 87e2feb47; port by Claude Sonnet
+// 5.5, claude-sonnet-5-5, 14 December 2026). The hand traversal in
+// r__dsgraph_render.cpp brackets the control hand view with begin/end (inside an
+// active CHUDTransformHelper(true, true) scope) and each accepted hand part's
+// real item.pVisual->Render with leaf/endLeaf; the r4rigid backend taps above
+// forward the actual indexed range, world matrix, submission confirmation and
+// the real fill_array palette to this separate session. Identity (arm slot 1/2,
+// pair lifetime) is resolved here from levelHandSlot on the leaf's CKinematics
+// parent, never from the producer or the diagnostic. Active only for the exact
+// matched hands control; every other mode is a silent no-op. The closed view is
+// handed to cordon_hands.h as ordered rows plus the HUD projection bits; the
+// failure closes to a token, never to a silent wrong hash.
+namespace r4hands {
+namespace {
+bool gateOn() { return vk_startup::options.hands && vk_startup::options.matchedRigidControl(); }
+
+bool session = false;
+bool failed = false;
+const char* failWhy = nullptr;
+std::uint32_t frame = 0;
+std::uint32_t hudProjection[16] = {};
+std::vector<vk_skin::IssueRow> rows;
+
+bool leafOpen = false;
+bool leafPending = false;
+unsigned leafSlot = 0;
+unsigned leafLifetime = 0;
+unsigned leafInfluences = 0;
+unsigned leafBones = 0;
+unsigned leafChild = 0;
+std::uint64_t leafModel = 0;
+unsigned indexedN = 0;
+unsigned submittedN = 0;
+struct Call
+{
+    unsigned baseV = 0, startI = 0, indexCount = 0, countV = 0, inst = 0;
+    float world[16] = {};
+};
+Call call;
+bool paletteCaptured = false;
+unsigned paletteBones = 0;
+float paletteCurrent[128u * 12u] = {};
+
+Observation last;
+bool haveLast = false;
+
+void fail(const char* why)
+{
+    if (!failed)
+    {
+        failed = true;
+        failWhy = why;
+    }
+}
+
+void resetLeaf()
+{
+    leafOpen = leafPending = false;
+    leafSlot = leafLifetime = 0;
+    leafInfluences = leafBones = 0;
+    leafChild = 0;
+    leafModel = 0;
+    indexedN = submittedN = 0;
+    call = Call{};
+    paletteCaptured = false;
+    paletteBones = 0;
+}
+} // namespace
+
+void noteIndexed(unsigned baseV, unsigned startI, unsigned indexCount, unsigned countV, unsigned instCount, const float* world)
+{
+    if (!session || failed || !leafOpen)
+        return;
+    if (leafPending)
+    {
+        fail("draw_overlap");
+        return;
+    }
+    if (!world)
+    {
+        fail("null_world");
+        return;
+    }
+    if (indexedN == 0)
+    {
+        call.baseV = baseV;
+        call.startI = startI;
+        call.indexCount = indexCount;
+        call.countV = countV;
+        call.inst = instCount;
+        std::memcpy(call.world, world, sizeof(call.world));
+    }
+    leafPending = true;
+    ++indexedN;
+}
+
+void noteSubmitted()
+{
+    if (!session || failed || !leafOpen)
+        return;
+    if (!leafPending)
+    {
+        fail("unpaired_submitted");
+        return;
+    }
+    leafPending = false;
+    ++submittedN;
+}
+
+void notePalette(const float* current, const float* previous, unsigned boneCount)
+{
+    // Outside an open hand leaf this is a silent no-op: only the observed
+    // immediate hand leaf contributes a row, from the real fill_array only.
+    if (!session || failed || !leafOpen)
+        return;
+    if (paletteCaptured)
+    {
+        fail("palette_overlap");
+        return;
+    }
+    if (!current || !previous)
+    {
+        fail("null_palette");
+        return;
+    }
+    if (boneCount == 0u || boneCount > 128u || boneCount != leafBones)
+    {
+        fail("palette_bones");
+        return;
+    }
+    std::memcpy(paletteCurrent, current, boneCount * 12u * sizeof(float));
+    paletteCaptured = true;
+    paletteBones = boneCount;
+}
+
+void begin(std::uint32_t dev)
+{
+    if (!gateOn())
+        return;
+    if (haveLast && last.dev == dev)
+    {
+        // A second hand pass for the same device frame: the closed observation
+        // can no longer be trusted. Fail closed.
+        last.failed = true;
+        last.why = "duplicate_view";
+        last.rows.clear();
+        return;
+    }
+    if (session)
+    {
+        // Previous view never ended: close it out exactly like end() so its
+        // observation is still published, then start fresh.
+        if (leafOpen)
+        {
+            leafOpen = false;
+            fail("leaf_open");
+        }
+        end();
+    }
+    session = true;
+    failed = false;
+    failWhy = nullptr;
+    frame = dev;
+    rows.clear();
+    resetLeaf();
+    // The caller opened the CHUDTransformHelper(true, true) scope, so
+    // Device.mFullTransform is the real HUD transform here, bit for bit the
+    // Device.mFullTransform_hud the producer snapshots.
+    std::memcpy(hudProjection, &Device.mFullTransform, sizeof(hudProjection));
+}
+
+void leaf(dxRender_Visual* visual)
+{
+    if (!session || failed)
+        return;
+    if (leafOpen)
+    {
+        fail("leaf_nest");
+        return;
+    }
+    resetLeaf();
+    leafOpen = true;
+    if (!visual)
+    {
+        fail("leaf_visual");
+        return;
+    }
+    const CSkeletonX* sx = smart_cast<CSkeletonX*>(visual);
+    if (!sx)
+    {
+        fail("nonhand");
+        return;
+    }
+    const unsigned influences = sx->skinInfluences();
+    const unsigned bones = sx->skinBones();
+    if (influences < 1u || influences > 4u)
+    {
+        fail("skin_influences");
+        return;
+    }
+    if (bones < 1u || bones > 128u)
+    {
+        fail("skin_bones");
+        return;
+    }
+    CKinematics* parent = sx->rigidParent();
+    if (!parent)
+    {
+        fail("hand_parent");
+        return;
+    }
+    unsigned lifetime = 0;
+    const unsigned slot = levelHandSlot(static_cast<const void*>(parent->dcast_RenderVisual()), lifetime);
+    if (slot != 1u && slot != 2u)
+    {
+        fail("nonhand");
+        return;
+    }
+    if (lifetime == 0u)
+    {
+        fail("hand_lifetime");
+        return;
+    }
+    const std::uint64_t model = level_rigid::modelHash(visual->getDebugName().c_str());
+    if (model == 0u)
+    {
+        fail("model");
+        return;
+    }
+    leafSlot = slot;
+    leafLifetime = lifetime;
+    leafInfluences = influences;
+    leafBones = bones;
+    leafChild = sx->rigidChild();
+    leafModel = model;
+}
+
+void endLeaf()
+{
+    if (!session)
+        return;
+    if (!leafOpen)
+    {
+        fail("leaf_state");
+        return;
+    }
+    leafOpen = false;
+    leafPending = false;
+    if (failed)
+        return;
+    if (leafSlot != 1u && leafSlot != 2u)
+    {
+        fail("nonhand");
+        return;
+    }
+    // A hand leaf is exactly one actual indexed draw, confirmed submitted, with
+    // the real fill_array palette captured: absent or extra indexed calls, an
+    // unconfirmed draw or a missing palette fails closed.
+    if (indexedN != 1 || submittedN != 1)
+    {
+        fail("draw_count");
+        return;
+    }
+    if (call.inst != 0)
+    {
+        fail("instanced");
+        return;
+    }
+    if (call.baseV != 0)
+    {
+        fail("base");
+        return;
+    }
+    if (call.indexCount == 0 || call.countV == 0)
+    {
+        fail("range");
+        return;
+    }
+    if (!paletteCaptured || paletteBones != leafBones)
+    {
+        fail("palette");
+        return;
+    }
+    // The skin key row over the actual call: ordinal, slot, lifetime, model
+    // low/high, child, first, count, vertices, influences, bone count, the 16
+    // world floats and the current palette. The slot is the hands-scoped object
+    // identity (1/2): two slots sharing geometry stay distinct.
+    vk_skin::IssueRow row;
+    row.head[0] = static_cast<std::uint32_t>(rows.size());
+    row.head[1] = leafSlot;
+    row.head[2] = leafLifetime;
+    row.head[3] = static_cast<std::uint32_t>(leafModel & 0xffffffffULL);
+    row.head[4] = static_cast<std::uint32_t>(leafModel >> 32);
+    row.head[5] = leafChild;
+    row.head[6] = call.startI;
+    row.head[7] = call.indexCount;
+    row.head[8] = call.countV;
+    row.head[9] = leafInfluences;
+    row.head[10] = leafBones;
+    std::memcpy(row.world.data(), call.world, sizeof(call.world));
+    const unsigned floats = leafBones * 12u;
+    row.palette.resize(floats);
+    std::memcpy(row.palette.data(), paletteCurrent, floats * sizeof(float));
+    rows.push_back(std::move(row));
+}
+
+void end()
+{
+    if (!session)
+        return;
+    if (leafOpen)
+    {
+        leafOpen = false;
+        fail("leaf_open");
+    }
+    last = Observation{};
+    last.dev = frame;
+    last.failed = failed;
+    last.why = failWhy;
+    std::memcpy(last.projection, hudProjection, sizeof(last.projection));
+    if (!failed)
+        last.rows = std::move(rows);
+    haveLast = true;
+    session = false;
+    rows.clear();
+    resetLeaf();
+}
+
+bool take(std::uint32_t dev, Observation& out)
+{
+    if (!haveLast || last.dev != dev)
+        return false;
+    out = std::move(last);
+    last = Observation{};
+    haveLast = false;
+    return true;
+}
+} // namespace r4hands
 #else
 namespace r4draw {
 bool selected(unsigned) { return false; } bool snapshotEnabled() { return false; } bool mainOnly() { return false; } bool levelInventory() { return false; } void levelSelect(const r4level::Selection&) {} unsigned objectId(const void*) { return 0; }
@@ -1067,6 +1413,17 @@ void end() {}
 void indexed(unsigned, unsigned, unsigned, unsigned, unsigned, const float*) {}
 void submitted() {}
 void skinPalette(const float*, const float*, unsigned) {}
+bool take(std::uint32_t, Observation&) { return false; }
+}
+// N6.3: non-capture builds keep the hands observer linked but inert. Claude Sonnet 5.5.
+namespace r4hands {
+void begin(std::uint32_t) {}
+void leaf(dxRender_Visual*) {}
+void endLeaf() {}
+void end() {}
+void noteIndexed(unsigned, unsigned, unsigned, unsigned, unsigned, const float*) {}
+void noteSubmitted() {}
+void notePalette(const float*, const float*, unsigned) {}
 bool take(std::uint32_t, Observation&) { return false; }
 }
 namespace r4level {

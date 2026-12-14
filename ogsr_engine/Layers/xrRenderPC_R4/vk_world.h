@@ -9,6 +9,7 @@
 // N5.2 in-process save reload lifecycle by Gemini 4 Hydrogen (Medium) (Antigravity), 14 December 2026.
 // N6.1 -vk_rigid dynamic rigid submission by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // N6.2 -vk_skin skinned submission after rigid (ABI 9 skinFrame) by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// N6.3 -level_hands first-person submission after skin (ABI 10 handsFrame) by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 #pragma once
 #include <limits>
 #include <vector>
@@ -32,6 +33,7 @@
 #include "cordon_live.h"
 #include "cordon_rigid.h"
 #include "cordon_skin.h"
+#include "cordon_hands.h"
 #include "../../xr_3da/x_ray.h"
 #include "../../xr_3da/IGame_Persistent.h"
 
@@ -540,8 +542,13 @@ public:
         // [N6.2] -vk_skin: the skin half of the same view (opened and committed by
         // the rigid scope below), submitted after the rigid draws through skinFrame.
         std::vector<vk_game::SkinDraw> skinDraws;
+        // [N6.3] -level_hands: the first-person arm half of the same view, committed
+        // right after skin (own history, HUD projection) and submitted after the skin
+        // draws through handsFrame. Active empty is a valid hidden-HUD view.
+        std::vector<vk_game::SkinDraw> handsDraws;
         const bool rigid = vk_startup::options.rigid;
         const bool skin = vk_startup::options.skin;
+        const bool hands = vk_startup::options.hands;
         if (rigid)
         {
             if (!lit || !vk_game::api->rigidFrame || !cordon_rigid::vulkan()) return false;
@@ -575,10 +582,31 @@ public:
                     return false;
                 }
             }
+            if (hands)
+            {
+                // cordon_rigid::commit() closed the hand half too and logged LEVELHANDS.
+                if (!vk_game::api->handsFrame || !cordon_hands::armed() || !cordon_hands::g.committed.valid ||
+                    cordon_hands::g.committed.dev != cordon_rigid::g.committed.dev ||
+                    cordon_hands::g.committed.stream.generation != cordon_skin::g.committed.stream.generation)
+                {
+                    cordon_hands::fail("hands_stream_unavailable");
+                    return false;
+                }
+                if (!vk_skin::marshal(cordon_hands::g.committed.stream, handsDraws))
+                {
+                    cordon_hands::fail("hands_marshal_failed");
+                    return false;
+                }
+            }
         }
         else if (skin)
         {
             cordon_skin::fail("skin_requires_rigid");
+            return false;
+        }
+        if (hands && !(rigid && skin))
+        {
+            cordon_hands::fail("hands_requires_skin");
             return false;
         }
         if (lit || vk_startup::options.foliage)
@@ -641,6 +669,20 @@ public:
                     return false;
                 batches.push_back({tree.ordinal, tree.lod, tree.instances.data(),
                     static_cast<uint32_t>(tree.instances.size())});
+            }
+            if (lit && rigid && skin && hands)
+            {
+                // ABI 10: handsFrame is skinFrame plus a trailing hand list and the HUD
+                // projection; the same non-null sentinel rule applies to both lists
+                // (active empty = sentinel, count 0). The projection pointer is the
+                // committed per-view copy, never the live Device matrix.
+                return vk_game::api->handsFrame(resident, &s.vp._11, s.draws.data(),
+                    static_cast<uint32_t>(s.draws.size()), cordon_live::capturePlay(s.play),
+                    batches.data(), static_cast<uint32_t>(batches.size()), &s.atmosphere,
+                    vk_rigid::rigidPointer(rigidDraws), static_cast<uint32_t>(rigidDraws.size()),
+                    vk_skin::skinPointer(skinDraws), static_cast<uint32_t>(skinDraws.size()),
+                    vk_skin::skinPointer(handsDraws), static_cast<uint32_t>(handsDraws.size()),
+                    cordon_hands::g.committed.projection);
             }
             if (lit && rigid && skin)
             {

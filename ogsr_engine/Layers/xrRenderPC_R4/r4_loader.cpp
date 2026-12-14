@@ -35,6 +35,7 @@
 #include "../../xr_3da/vk_startup.h"
 #include "cordon_rigid.h" // N6.1 (Claude Sonnet 5.5)
 #include "cordon_skin.h" // N6.2 (Claude Sonnet 5.5)
+#include "cordon_hands.h" // N6.3 (Claude Sonnet 5.5)
 #include "../../Include/cordon_camera.h"
 #include <cmath>
 #include <d3dcompiler.h>
@@ -598,6 +599,15 @@ void cordon_live::referenceFrame()
         if (vk_startup::options.skin && !cordon_skin::attach(view.skin, Device.dwFrame))
         {
             Msg("! CORDONREF skin stream unavailable play=%d dev=%u", s.play, Device.dwFrame);
+            Msg("CORDONREF play=%d draws=%zu ok=0", s.play, view.draws.size());
+            return;
+        }
+        // [N6.3] -level_hands: the hand stream and HUD projection of the same device
+        // frame (active, possibly empty), with the same fail-closed rule: a failed
+        // or missing hand harvest never renders a hand-free view.
+        if (vk_startup::options.hands && !cordon_hands::attach(view.hands, view.handsProjection, Device.dwFrame))
+        {
+            Msg("! CORDONREF hands stream unavailable play=%d dev=%u", s.play, Device.dwFrame);
             Msg("CORDONREF play=%d draws=%zu ok=0", s.play, view.draws.size());
             return;
         }

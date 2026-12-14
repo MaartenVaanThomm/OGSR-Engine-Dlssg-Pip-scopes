@@ -282,7 +282,12 @@ void CRender::main_pass_dynamic(R_dsgraph_structure& dsgraph, bool fill_lights)
         }
     }
 
-    if (g_pGameLevel && g_hud && !m_bRenderingPipScope && !matchedControl)
+    // [N6.3] -level_hands: the matched control restores exactly this HUD walk, and
+    // only it (the ROS and light tracking above stay skipped), because the real
+    // mapHUD it fills is the hand source of the control pass (see
+    // cordon_hands::onMainDynamicEnd). Without the switch the matched control
+    // keeps skipping the HUD.
+    if (g_pGameLevel && g_hud && !m_bRenderingPipScope && (!matchedControl || cordon_hands::healthy()))
     {
         if (dsgraph.phase == PHASE_NORMAL)
         {
@@ -353,6 +358,23 @@ bool CRender::main_pass_dynamic_cpu(R_dsgraph_structure& dsgraph)
         }
 
         renderable->renderable_Render(dsgraph.context_id, renderable);
+    }
+    // [N6.3] -level_hands: the HUD walk of main_pass_dynamic, nothing else of it.
+    // It runs inside the same dynamic scope, so every arm leaf stops at the rigid
+    // harvest before any shader selection and lands in the hand-only list, which
+    // is then offered in its raw order (no D3D renderer, shader or RCache). A view
+    // that cannot walk the HUD fails closed: the frame never publishes a hand-free
+    // stream.
+    if (cordon_hands::healthy())
+    {
+        if (!(g_pGameLevel && g_hud))
+        {
+            cordon_hands::fail("hands_hud_unavailable");
+            return false;
+        }
+        g_hud->Render_MAIN(dsgraph.context_id);
+        if (!cordon_hands::harvestList())
+            return false;
     }
     return !cordon_rigid::g.failed;
 }
@@ -509,6 +531,12 @@ void CRender::Render()
             // The harvest commits and the observer closes in CRender::End.
             if (matchedControl)
             {
+                // [N6.3] -level_hands (main view only): harvest the real mapHUD and
+                // issue the real arm draws after the dynamic graph, its rigid
+                // observer, the twin seal and the attachment snapshot have closed,
+                // so the world draws and their snapshots are never perturbed.
+                if (!m_bRenderingPipScope && cordon_hands::armed())
+                    cordon_hands::onMainDynamicEnd(dsgraph);
                 if (!m_bRenderingPipScope)
                     cordon_rigid::markMatchedView();
                 Target->EndTemporalUpscaleInput();

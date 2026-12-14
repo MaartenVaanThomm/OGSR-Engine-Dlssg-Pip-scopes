@@ -46,6 +46,13 @@
 // LEVELRIGIDKEY and the R4 control also checks the skin issue rows. Without the
 // skin flags nothing in cordon_skin.h runs.
 //
+// N6.3 hands (Claude Sonnet 5.5, claude-sonnet-5-5, 14 December 2026): with
+// -level_hands the first-person arm stream is a third half of the same view
+// (cordon_hands.h). beginFrame opens it after skin, commit() closes it right after
+// the skin half with its own history and logs LEVELHANDS directly after LEVELSKIN,
+// and the matched R4 control also compares the really issued hand calls. Without
+// the switch nothing in cordon_hands.h runs.
+//
 // Matched opaque control (-r4_rigid_control, N6.1 follow-up, Claude Sonnet 5.5,
 // 14 December 2026). The ordinary -r4_rigid control runs the whole R4 frame
 // (light, shadow and weather work, asynchronous bone and particle jobs, ROS and
@@ -74,6 +81,7 @@
 #include "../xrRender/r__dsgraph_structure.h" // calcLOD
 #include "r4_rigid_issue.h"
 #include "cordon_skin.h" // N6.2 skinned producer (Claude Sonnet 5.5)
+#include "cordon_hands.h" // N6.3 first-person hands producer (Claude Sonnet 5.5)
 
 #include <cstring>
 #include <string>
@@ -139,6 +147,14 @@ inline void fail(const char* token)
         cordon_skin::g.frameOpen = false;
         cordon_skin::g.committed = cordon_skin::Committed{};
     }
+    if (cordon_hands::armed())
+    {
+        // N6.3: the hand half of the failed view closes silently too.
+        cordon_hands::g.collector.cancel();
+        cordon_hands::g.frameOpen = false;
+        cordon_hands::g.prepared = false;
+        cordon_hands::g.committed = cordon_hands::Committed{};
+    }
     Msg("LEVELIVE error %s", token ? token : "unknown");
 }
 
@@ -152,6 +168,33 @@ inline void failFromSkin()
     g.collector.cancel();
     g.frameOpen = false;
     g.committed = Committed{};
+    if (cordon_hands::armed())
+    {
+        // N6.3: a skin failure also closes the hand half (it needs the skin stream).
+        cordon_hands::g.collector.cancel();
+        cordon_hands::g.frameOpen = false;
+        cordon_hands::g.prepared = false;
+        cordon_hands::g.committed = cordon_hands::Committed{};
+    }
+}
+
+// N6.3: the hands half failed on its own (a harvest or commit token, already
+// logged by cordon_hands::fail). Closes the rigid and skin halves without a
+// second line.
+inline void failFromHands()
+{
+    if (g.failed)
+        return;
+    g.failed = true;
+    g.collector.cancel();
+    g.frameOpen = false;
+    g.committed = Committed{};
+    if (cordon_skin::armed())
+    {
+        cordon_skin::g.collector.cancel();
+        cordon_skin::g.frameOpen = false;
+        cordon_skin::g.committed = cordon_skin::Committed{};
+    }
 }
 
 // Level replacement: one monotonic generation, no wrap, no continuity across it.
@@ -176,6 +219,9 @@ inline void onLevelLoad()
     cordon_skin::onLevelLoad(); // [N6.2] no history or geometry across levels
     if (cordon_skin::armed() && cordon_skin::g.failed)
         failFromSkin();
+    cordon_hands::onLevelLoad(); // [N6.3] no hand continuity across levels
+    if (cordon_hands::armed() && cordon_hands::g.failed)
+        failFromHands();
 }
 
 inline void onLevelUnload()
@@ -188,6 +234,7 @@ inline void onLevelUnload()
     g.cache.clear();
     g.committed = Committed{};
     cordon_skin::onLevelUnload(); // [N6.2]
+    cordon_hands::onLevelUnload(); // [N6.3]
 }
 
 // Render-time gate of the matched control, main thread only. The reference
@@ -244,6 +291,12 @@ inline bool beginFrame(uint32_t dev, int play)
     if (cordon_skin::armed() && !cordon_skin::beginFrame(g.generation, dev, play))
     {
         failFromSkin();
+        return false;
+    }
+    // [N6.3] The hand half opens right after skin, with the same generation.
+    if (cordon_hands::armed() && !cordon_hands::beginFrame(g.generation, dev, play))
+    {
+        failFromHands();
         return false;
     }
     return true;
@@ -464,6 +517,17 @@ inline Commit commit()
             return Commit::Failed;
         }
     }
+    if (cordon_hands::armed())
+    {
+        // [N6.3] The hand half closes directly after skin: own history, the frozen
+        // validation and the equality of offered and selected leaves. Any hand
+        // failure fails the whole view.
+        if (cordon_hands::g.failed || cordon_hands::finish() != cordon_hands::Commit::Ok)
+        {
+            failFromHands();
+            return Commit::Failed;
+        }
+    }
     g.committed.valid = true;
     g.committed.dev = dev;
     g.committed.counters = counters;
@@ -476,6 +540,8 @@ inline Commit commit()
         Msg("%s", vk_rigid::keyLine(dev, c.counters.selected, vk_rigid::keyHash(c.stream)).c_str());
         if (cordon_skin::armed())
             cordon_skin::logRow(); // [N6.2] directly after LEVELRIGIDKEY
+        if (cordon_hands::armed())
+            cordon_hands::logRow(); // [N6.3] directly after LEVELSKIN
     }
     return Commit::Ok;
 }
@@ -524,6 +590,22 @@ inline Commit commitControl()
         if (cordon_skin::commitIssued(dev, nullptr, observation.skinRows) != cordon_skin::Commit::Ok)
         {
             failFromSkin();
+            return Commit::Failed;
+        }
+    }
+    if (cordon_hands::armed())
+    {
+        // [N6.3] The really issued hand calls of the matched control, in the
+        // order R4 issued them, must be exactly the selected hand stream and the
+        // HUD projection (LEVELHANDSISSUE, after LEVELSKINISSUE).
+        r4hands::Observation handsObservation;
+        const bool seen = r4hands::take(dev, handsObservation);
+        const cordon_hands::Commit handsResult = cordon_hands::commitIssued(dev, seen ? &handsObservation : nullptr);
+        if (handsResult == cordon_hands::Commit::None)
+            cordon_hands::fail("hands_stream_unavailable"); // armed, but no committed stream for this frame
+        if (handsResult != cordon_hands::Commit::Ok)
+        {
+            failFromHands();
             return Commit::Failed;
         }
     }
