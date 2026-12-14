@@ -1,0 +1,504 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "scope": "Targeted repeats on build 7f25564c0 with an altered capture schedule. No claim of deterministic poses.",
+  "torch": {
+    "run": "et12",
+    "control": "et0",
+    "routeSHA256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+    "views": [
+      {
+        "play": 1089,
+        "files": {
+          "main.rigid": {
+            "draws": 43,
+            "equal": true,
+            "sha256": "c088c36bb9371985767e22b2f0c3c8f499bcc68addc14fa3068b8f4bdf9db455"
+          },
+          "main.skin": {
+            "draws": 81,
+            "equal": true,
+            "sha256": "ad1593d3d9df082a19aaceb4d4e556810ec1c55c77ef12619fc002fa8c554b36"
+          },
+          "main.hands": {
+            "draws": 4,
+            "equal": true,
+            "sha256": "3bbe9bc9f30fdde19de13b2cdd0c1550a97e5570db7ed541ef24f52c186bc38e"
+          }
+        }
+      },
+      {
+        "play": 1090,
+        "files": {
+          "main.rigid": {
+            "draws": 43,
+            "equal": true,
+            "sha256": "466606c07ec60d1d1bd0001bd865b9555bdd34bc5ad77c8b5d4e575f0cada1a6"
+          },
+          "main.skin": {
+            "draws": 81,
+            "equal": true,
+            "sha256": "1bf0cfcb1ada706f5741c4ef73135259731acb93189e78751d4baa95b95a5649"
+          },
+          "main.hands": {
+            "draws": 4,
+            "equal": true,
+            "sha256": "b5c52f477099d40125e5db6de284f10882766ce501d0c86406898ee8f8367e38"
+          }
+        }
+      },
+      {
+        "play": 1124,
+        "files": {
+          "main.rigid": {
+            "draws": 43,
+            "equal": true,
+            "sha256": "94ca8fe9398f9367cb2ba145aef307fa6dd9a3eaacce3bc11b3639d16d1337a2"
+          },
+          "main.skin": {
+            "draws": 78,
+            "equal": true,
+            "sha256": "b9b87084c0b2d453ea51d76cce6d38ca454ad6d23bcce39c12aa4ffe430c7502"
+          },
+          "main.hands": {
+            "draws": 4,
+            "equal": true,
+            "sha256": "9a7c04a9039f046ad037760e20545ca62bff7421c535780d971151b699e8f7c1"
+          }
+        }
+      },
+      {
+        "play": 1125,
+        "files": {
+          "main.rigid": {
+            "draws": 44,
+            "equal": true,
+            "sha256": "4f7d7c6b3a68233dde42ae672ef108a11d846e8829903b4a667d8f255730d369"
+          },
+          "main.skin": {
+            "draws": 79,
+            "equal": true,
+            "sha256": "d2e2253375250333a47b7f5f10e5051d21c078e6596c16d9d165c7a795f2c357"
+          },
+          "main.hands": {
+            "draws": 4,
+            "equal": true,
+            "sha256": "093d0d47d57e45ec8cd75ff50e7a40c6c2e2d3fb02453e53c60c6ba2b2bcb726"
+          }
+        }
+      },
+      {
+        "play": 1150,
+        "files": {
+          "main.rigid": {
+            "draws": 40,
+            "equal": true,
+            "sha256": "6f0dc919f23f37dd4d11e0c431ab8c789f9b6a443c185ae47c80b2d701b1ee9b"
+          },
+          "main.skin": {
+            "draws": 80,
+            "equal": true,
+            "sha256": "9fb41195748dee74b68b725eba3c384ae00895322b672830c9f5692ba40a1c62"
+          },
+          "main.hands": {
+            "draws": 4,
+            "equal": true,
+            "sha256": "138740a5edc4d88b4df731b1341da75fd73a0bb153a1991fcb290d27095f4b72"
+          }
+        }
+      },
+      {
+        "play": 1172,
+        "files": {
+          "main.rigid": {
+            "draws": 37,
+            "equal": true,
+            "sha256": "6a159c0c446a94b95f2bf56a2401c92a2c431bcdd9bbd51750046c35feb4594c"
+          },
+          "main.skin": {
+            "draws": 71,
+            "equal": true,
+            "sha256": "ac0265d482ab3d91e18c288b2f61074974ed2f200232da2b3803c19641761a09"
+          },
+          "main.hands": {
+            "draws": 4,
+            "equal": true,
+            "sha256": "d34d79d028614f0de8b2499779f226e3b852d6a0ba34cc559ae33781a1a33579"
+          }
+        }
+      },
+      {
+        "play": 1173,
+        "files": {
+          "main.rigid": {
+            "draws": 38,
+            "equal": true,
+            "sha256": "aa542f58c6c7c0bc9739f1a3f0a52fe080a50b3ca6dffa3ceac1eae0f1d62718"
+          },
+          "main.skin": {
+            "draws": 72,
+            "equal": true,
+            "sha256": "a86c96a76491d1830d882e86a19e4fcee552bc3be65adc730fd43734e01dff95"
+          },
+          "main.hands": {
+            "draws": 4,
+            "equal": true,
+            "sha256": "0ac7d340970c4f58a97cddaa5289de1ca6e463a668148217e26ba3cc5cafe8c9"
+          }
+        }
+      },
+      {
+        "play": 1182,
+        "files": {
+          "main.rigid": {
+            "draws": 42,
+            "equal": true,
+            "sha256": "4be8e85d60767e33e0971d6a625d14e577f76fa74217504249f72fc3deb2ad20"
+          },
+          "main.skin": {
+            "draws": 82,
+            "equal": true,
+            "sha256": "b84084d84a4627bd2a447ab6308fab39f55806f25b6679ab69ad59dbd29a1e72"
+          },
+          "main.hands": {
+            "draws": 4,
+            "equal": true,
+            "sha256": "f10f2f443fb61055502f86c21035486759cdcb2578e1002dc45ecd26ed059d80"
+          }
+        }
+      },
+      {
+        "play": 1183,
+        "files": {
+          "main.rigid": {
+            "draws": 42,
+            "equal": true,
+            "sha256": "6870b86dedb0d251d956105b002eaef687a6fe771301efc30d1a37668a466a1b"
+          },
+          "main.skin": {
+            "draws": 82,
+            "equal": true,
+            "sha256": "3e27e9d1df4f67892b3373bc55748bd7a4aab3e124b27eb851630f0f5a0876f0"
+          },
+          "main.hands": {
+            "draws": 4,
+            "equal": true,
+            "sha256": "2f702b15663dac3e97a21c9f126b90c366a625788d2e3f0d803359838f66c3c2"
+          }
+        }
+      }
+    ],
+    "viewTotal": 16,
+    "deltaID": 0,
+    "deltaDepth": 0,
+    "receiptDifferences": 0,
+    "lighting": {
+      "active_views": 2801,
+      "summaries_matched": 2801,
+      "word_sets_compared": 16,
+      "word_sets_matched": 16,
+      "mismatches": []
+    },
+    "objectDeltas": [],
+    "markerDeltas": {}
+  },
+  "torchVersusOlder": {
+    "run": "et12",
+    "control": "gm0",
+    "streams": 11,
+    "different": {}
+  },
+  "torchVersusFirst": {
+    "run": "et12",
+    "control": "eb12",
+    "streams": 11,
+    "different": {
+      "LEVELRIGID": {
+        "different": 84,
+        "deviceRanges": [
+          [
+            1487,
+            1570
+          ]
+        ],
+        "positions": {
+          "8": 84
+        },
+        "playRanges": [
+          [
+            1090,
+            1173
+          ]
+        ]
+      },
+      "LEVELRIGIDKEY": {
+        "different": 83,
+        "deviceRanges": [
+          [
+            1487,
+            1569
+          ]
+        ],
+        "positions": {
+          "4": 83
+        },
+        "playRanges": [
+          [
+            1090,
+            1172
+          ]
+        ]
+      },
+      "LEVELSKIN": {
+        "different": 84,
+        "deviceRanges": [
+          [
+            1487,
+            1570
+          ]
+        ],
+        "positions": {
+          "5,6": 83,
+          "5": 1
+        },
+        "playRanges": [
+          [
+            1090,
+            1173
+          ]
+        ]
+      }
+    }
+  },
+  "stock": {
+    "run": "es12",
+    "control": "es0",
+    "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+    "views": [
+      {
+        "play": 1089,
+        "files": {
+          "main.rigid": {
+            "draws": 43,
+            "equal": true,
+            "sha256": "c088c36bb9371985767e22b2f0c3c8f499bcc68addc14fa3068b8f4bdf9db455"
+          },
+          "main.skin": {
+            "draws": 81,
+            "equal": true,
+            "sha256": "ad1593d3d9df082a19aaceb4d4e556810ec1c55c77ef12619fc002fa8c554b36"
+          },
+          "main.hands": {
+            "draws": 4,
+            "equal": true,
+            "sha256": "ed6ad24a386e6350301ee34836fe34a4cd501ff2293234ba425fdeced1a05dcb"
+          }
+        }
+      },
+      {
+        "play": 1090,
+        "files": {
+          "main.rigid": {
+            "draws": 43,
+            "equal": true,
+            "sha256": "466606c07ec60d1d1bd0001bd865b9555bdd34bc5ad77c8b5d4e575f0cada1a6"
+          },
+          "main.skin": {
+            "draws": 81,
+            "equal": true,
+            "sha256": "1bf0cfcb1ada706f5741c4ef73135259731acb93189e78751d4baa95b95a5649"
+          },
+          "main.hands": {
+            "draws": 4,
+            "equal": true,
+            "sha256": "fa03919f8bdd1ba5c84583ea81181327d08638da50d58160b273f00cacf2e6de"
+          }
+        }
+      },
+      {
+        "play": 1124,
+        "files": {
+          "main.rigid": {
+            "draws": 43,
+            "equal": true,
+            "sha256": "94ca8fe9398f9367cb2ba145aef307fa6dd9a3eaacce3bc11b3639d16d1337a2"
+          },
+          "main.skin": {
+            "draws": 78,
+            "equal": true,
+            "sha256": "b9b87084c0b2d453ea51d76cce6d38ca454ad6d23bcce39c12aa4ffe430c7502"
+          },
+          "main.hands": {
+            "draws": 4,
+            "equal": true,
+            "sha256": "e6dd06b435e70828046f6804bf965f87bc46ab3c67777638e5523b3b1153a78d"
+          }
+        }
+      },
+      {
+        "play": 1125,
+        "files": {
+          "main.rigid": {
+            "draws": 44,
+            "equal": true,
+            "sha256": "4f7d7c6b3a68233dde42ae672ef108a11d846e8829903b4a667d8f255730d369"
+          },
+          "main.skin": {
+            "draws": 79,
+            "equal": true,
+            "sha256": "d2e2253375250333a47b7f5f10e5051d21c078e6596c16d9d165c7a795f2c357"
+          },
+          "main.hands": {
+            "draws": 4,
+            "equal": true,
+            "sha256": "3302f9f64a3befb732551a22070c6302f8c7cc3f3388e1d4f55c3710bfd5e863"
+          }
+        }
+      },
+      {
+        "play": 1150,
+        "files": {
+          "main.rigid": {
+            "draws": 40,
+            "equal": true,
+            "sha256": "6f0dc919f23f37dd4d11e0c431ab8c789f9b6a443c185ae47c80b2d701b1ee9b"
+          },
+          "main.skin": {
+            "draws": 80,
+            "equal": true,
+            "sha256": "9fb41195748dee74b68b725eba3c384ae00895322b672830c9f5692ba40a1c62"
+          },
+          "main.hands": {
+            "draws": 4,
+            "equal": true,
+            "sha256": "21c4e41ae2527b301114ed68cf039fc8afe59292d24ad23b9376720bcdbc9c9e"
+          }
+        }
+      },
+      {
+        "play": 1172,
+        "files": {
+          "main.rigid": {
+            "draws": 37,
+            "equal": true,
+            "sha256": "6a159c0c446a94b95f2bf56a2401c92a2c431bcdd9bbd51750046c35feb4594c"
+          },
+          "main.skin": {
+            "draws": 71,
+            "equal": true,
+            "sha256": "ac0265d482ab3d91e18c288b2f61074974ed2f200232da2b3803c19641761a09"
+          },
+          "main.hands": {
+            "draws": 4,
+            "equal": true,
+            "sha256": "7c01b30d5e49cbc23b6ed83d0c56b192cac80e4f635ae76b738efeda4717f3ff"
+          }
+        }
+      },
+      {
+        "play": 1173,
+        "files": {
+          "main.rigid": {
+            "draws": 38,
+            "equal": true,
+            "sha256": "aa542f58c6c7c0bc9739f1a3f0a52fe080a50b3ca6dffa3ceac1eae0f1d62718"
+          },
+          "main.skin": {
+            "draws": 72,
+            "equal": true,
+            "sha256": "a86c96a76491d1830d882e86a19e4fcee552bc3be65adc730fd43734e01dff95"
+          },
+          "main.hands": {
+            "draws": 4,
+            "equal": true,
+            "sha256": "67ab9969411312318272817e8c09357270c02b607480d259c5b8afc350df554b"
+          }
+        }
+      },
+      {
+        "play": 1182,
+        "files": {
+          "main.rigid": {
+            "draws": 42,
+            "equal": true,
+            "sha256": "4be8e85d60767e33e0971d6a625d14e577f76fa74217504249f72fc3deb2ad20"
+          },
+          "main.skin": {
+            "draws": 82,
+            "equal": true,
+            "sha256": "b84084d84a4627bd2a447ab6308fab39f55806f25b6679ab69ad59dbd29a1e72"
+          },
+          "main.hands": {
+            "draws": 4,
+            "equal": true,
+            "sha256": "cf23f6756f54a40a2f5e26918a3283d1e4140431b0f054d3f14fcbb2b2ec4ea3"
+          }
+        }
+      },
+      {
+        "play": 1183,
+        "files": {
+          "main.rigid": {
+            "draws": 42,
+            "equal": true,
+            "sha256": "6870b86dedb0d251d956105b002eaef687a6fe771301efc30d1a37668a466a1b"
+          },
+          "main.skin": {
+            "draws": 82,
+            "equal": true,
+            "sha256": "3e27e9d1df4f67892b3373bc55748bd7a4aab3e124b27eb851630f0f5a0876f0"
+          },
+          "main.hands": {
+            "draws": 4,
+            "equal": true,
+            "sha256": "2e0f2a1423d8467577f01cecafaf37d25bfaad0847a6e27a149409a3b7c359f0"
+          }
+        }
+      }
+    ],
+    "viewTotal": 16,
+    "deltaID": 0,
+    "deltaDepth": 0,
+    "receiptDifferences": 0,
+    "lighting": {
+      "active_views": 2151,
+      "summaries_matched": 2151,
+      "word_sets_compared": 16,
+      "word_sets_matched": 16,
+      "mismatches": []
+    },
+    "objectDeltas": [],
+    "markerDeltas": {}
+  },
+  "stockVersusOlder": {
+    "run": "es12",
+    "control": "gl0",
+    "streams": 9,
+    "different": {}
+  },
+  "stockVersusFirstControl": {
+    "run": "es12",
+    "control": "ea0",
+    "streams": 9,
+    "different": {
+      "LEVELSKIN": {
+        "different": 59,
+        "deviceRanges": [
+          [
+            1522,
+            1580
+          ]
+        ],
+        "positions": {
+          "5,6": 58,
+          "5": 1
+        },
+        "playRanges": [
+          [
+            1125,
+            1183
+          ]
+        ]
+      }
+    }
+  }
+}
