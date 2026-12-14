@@ -23,8 +23,9 @@
 //
 // Input meaning honoured:
 // - t1 albedoGloss: RGB is the R4 s_diffuse base colour C (gamma-space),
-//   A is gloss. Resolve linearizes RGB with R4's cheap curve pow(c, 2.2);
-//   gloss/roughness/metalness/rain/foliage paths are NOT evaluated (gap).
+//   A is gloss. PSAccum reads it and evaluates the R4 PBR material path
+//   (albedo boost, metalness, F0, roughness) per light; resolve no longer
+//   applies albedo or gloss to acc. Rain is NOT evaluated (gap).
 // - t2 positionData: xy oct-encoded unit view normal, z positive view depth,
 //   w hemi/material word (bit 30 set, hemi code = trunc(saturate(h)*255.9)
 //   in bits 13..20 reading back as code/254.8 so 255 decodes to ~1.0008,
@@ -59,14 +60,20 @@
 //   zero (standalone synthetic only). The lerp happens pre-display in
 //   linear with linearised fog colour; both differences to R4 are
 //   documented gaps, not parity.
-// - Sun: unshadowed plight_infinity N.L core only; cascades/shadow/lightmap
-//   absent (gap). sunDirection is view-space light-travel direction, so the
-//   vector to the sun is -sunDirection.xyz (unit when active).
-// - Specular: accumulated only for frontfacing pixels (nDotL > 0, so
-//   backfaces and grazing hits contribute none); the half-vector divide is
-//   floored (H /= max(length(H), 1e-6)) so an exactly opposed H yields 0,
-//   never NaN. The accumulated spec scalar is modulated by the real gloss
-//   channel in resolve (t1 is not bound in the accum pass).
+// - Sun: unshadowed plight_infinity path with the full R4 direct BRDF
+//   (Burley diffuse + GGX specular, response.xy dynamic specular scale with
+//   the raw sun RGB, flora SSS); cascades/shadow/lightmap absent (gap).
+//   sunDirection is view-space light-travel direction, so the vector to the
+//   sun is -sunDirection.xyz (unit when active). Sun uses P + 0.015 * N and
+//   the mesh normal, with the view direction from the shifted point.
+// - Direct: each light evaluates (diffuse + specular) * nDotL^2 * PI with
+//   its own specular weight driving roughness, plus flora SSS * albedo for
+//   material 0.15 +/- 0.04 (f0 forced to albGloss.g * 0.05), all multiplied
+//   by the linearized light RGB and the linearized attenuation; summed in
+//   float, alpha 0. Backfaces and grazing hits contribute no BRDF (nDotL 0
+//   gate); half-vector and direction normalizes are floored so an exactly
+//   opposed H yields 0, never NaN; no negative fractional powers and no
+//   intermediate SDR saturation.
 // - Local: R4 q-linear attenuation att = SRGBToLinear(saturate(1 - rsqr *
 //   invRange2)) with the rsqr floor (atteps) 0.1, so zero distance yields 0
 //   contribution, never NaN; attenuation keeps max(rsqr, 0.1). The light
@@ -75,8 +82,8 @@
 //   both local dots below use the true direction even at close range.
 //   Measured R4 foliage rule: material within 0.05 of 0.15 shades local
 //   lights with the light-facing normal, other materials with the geometry
-//   normal; sun and resolve always use the geometry normal. Remaining R4
-//   gap: flora SSS, gloss/roughness/metalness response. Spot cone is
+//   normal (and gloss * 0.3 before the BRDF), other materials with the
+//   geometry normal; sun always uses the geometry normal. Spot cone is
 //   geometry-clipped in R4, hence the hard shader cut
 //   dot(light2point, axis) >= cosHalf here (no smooth R4 equivalent in the
 //   unshadowed path). OmniFace faces share one light each with overlapping
@@ -107,8 +114,9 @@
 
 namespace level_deferred {
 
-// b0 mirror: 256 bytes, 16-byte aligned. The final row carries the fog
-// endpoints (set explicitly by the D3D12 caller after constants()).
+// b0 mirror: 288 bytes, 16-byte aligned. The final row carries the fog
+// endpoints (set explicitly by the D3D12 caller after constants()); the two
+// rows after it (response, unscaledSun) are filled by A after constants().
 struct alignas(16) Constants {
     float view[16]{};
     float projection[16]{};
@@ -129,9 +137,11 @@ struct alignas(16) Constants {
     float fogFar = 0.0f;
     float padFog0 = 0.0f;
     float padFog1 = 0.0f;
+    float response[4]{};
+    float unscaledSun[4]{};
 };
 
-static_assert(sizeof(Constants) == 256, "level_deferred::Constants must be 256 bytes");
+static_assert(sizeof(Constants) == 288, "level_deferred::Constants must be 288 bytes");
 static_assert(alignof(Constants) == 16, "level_deferred::Constants must align as 16");
 static_assert(offsetof(Constants, view) == 0, "Constants::view offset");
 static_assert(offsetof(Constants, projection) == 64, "Constants::projection offset");
@@ -144,6 +154,8 @@ static_assert(offsetof(Constants, rain) == 208, "Constants::rain offset");
 static_assert(offsetof(Constants, sunActive) == 220, "Constants::sunActive offset");
 static_assert(offsetof(Constants, width) == 224, "Constants::width offset");
 static_assert(offsetof(Constants, fogNear) == 240, "Constants::fogNear offset");
+static_assert(offsetof(Constants, response) == 256, "Constants::response offset");
+static_assert(offsetof(Constants, unscaledSun) == 272, "Constants::unscaledSun offset");
 
 // Bit-copies the stream words into the b0 mirror. No validation, no
 // clamping; the caller validates the stream first. Never throws.
@@ -210,6 +222,8 @@ cbuffer DeferredConstants : register(b0)
     float fogFar;
     float padFog0;
     float padFog1;
+    float4 response;
+    float4 unscaledSun;
 };
 
 // Byte offsets per 64-byte row (match level_lighting::Light exactly):
@@ -280,96 +294,8 @@ float4 VSMain(uint vertexId : SV_VertexID) : SV_Position
     return float4(uv.x * 2.0f - 1.0f, 1.0f - uv.y * 2.0f, 0.0f, 1.0f);
 }
 
-// Unshadowed candidate accumulation: diffuse irradiance RGB + scalar spec A.
-// Outputs 0 for sky (id 0) and for non-positive depth on lit pixels.
-float4 PSAccum(float4 svPos : SV_Position) : SV_Target0
-{
-    int2 px = int2(svPos.xy);
-    uint id = gObjectId.Load(int3(px, 0));
-    if (id == 0)
-    {
-        return 0.0f;
-    }
-    float4 posData = gPositionData.Load(int3(px, 0));
-    float depth = posData.z;
-    if (depth <= 0.0f)
-    {
-        return 0.0f;
-    }
-    float3 N = DecodeNormal(posData.xy);
-    float material = DecodeSurface(posData.w).y;
-    float3 P = N7ReconstructViewPos(svPos.xy, depth);
-    float3 V = normalize(-P);
-
-    float3 diff = 0.0f;
-    float spec = 0.0f;
-
-    if (sunActive != 0)
-    {
-        float3 toSun = -sunDirection.xyz;
-        float nDotL = saturate(dot(N, toSun));
-        diff += N7Linearize(sunColor.rgb) * nDotL;
-        if (nDotL > 0.0f)
-        {
-            float3 H = toSun + V;
-            H /= max(length(H), 1e-6f);
-            spec += sunColor.w * pow(saturate(dot(N, H)), 16.0f);
-        }
-    }
-
-    for (uint i = 0; i < count; ++i)
-    {
-        // Raw loads at a loop-varying byte address: truly dynamic
-        // (ld_raw), one fetch per field, no per-row select ladder.
-        uint base = i * 64u;
-        float3 lightPos = asfloat(lightWords.Load3(base));
-        float invRange2 = asfloat(lightWords.Load(base + 12u));
-        float3 lightDir = asfloat(lightWords.Load3(base + 16u));
-        float cosHalf = asfloat(lightWords.Load(base + 28u));
-        float3 lightColor = asfloat(lightWords.Load3(base + 32u));
-        float lightSpec = asfloat(lightWords.Load(base + 44u));
-        uint kind = lightWords.Load(base + 48u);
-        float3 L2P = P - lightPos;
-        float rsqrTrue = dot(L2P, L2P);
-        if (rsqrTrue < 1e-12f)
-        {
-            continue;
-        }
-        float rsqr = max(rsqrTrue, 0.1f);
-        float att = saturate(1.0f - rsqr * invRange2);
-        att = pow(att, 2.2f);
-        if (att <= 0.0f)
-        {
-            continue;
-        }
-        float3 toLight = -L2P * rsqrt(rsqrTrue);
-        float gate = 1.0f;
-        if (kind == 2)
-        {
-            float axial = dot(-toLight, lightDir);
-            gate = (axial >= cosHalf) ? 1.0f : 0.0f;
-        }
-        else if (kind == 3)
-        {
-            gate = (N7FaceId(N7ToWorld(L2P)) == N7FaceId(N7ToWorld(lightDir))) ? 1.0f : 0.0f;
-        }
-        if (gate == 0.0f)
-        {
-            continue;
-        }
-        float3 localN = (abs(material - 0.15f) <= 0.05f) ? toLight : N;
-        float nDotL = saturate(dot(localN, toLight));
-        diff += att * gate * nDotL * N7Linearize(lightColor);
-        if (nDotL > 0.0f)
-        {
-            float3 H = toLight + V;
-            H /= max(length(H), 1e-6f);
-            spec += att * gate * lightSpec * pow(saturate(dot(localN, H)), 16.0f);
-        }
-    }
-
-    return float4(diff, spec);
-}
+// Direct-light PSAccum lives below, after the shared PBR material helpers it
+// reuses (N7Metalness / N7PbrAlbedo / N7PbrF0 / N7PbrRough).
 
 // Finite-safe normalize: floors the length, never NaN on a zero vector.
 float3 N7SafeNorm(float3 v)
@@ -481,6 +407,202 @@ float3 N7EnvGGX(float3 f0, float rough, float nDotV)
     return f0 * ab.x + ab.y * f90;
 }
 
+// R4 direct-light BRDF pieces (lmodel compute_lighting, pbr_brdf Lit_BRDF,
+// pbr_brdf_ggx Lit_GGX, pbr_settings USE_BURLEY_DIFFUSE / USE_GGX_SPECULAR),
+// in own form. Roughness is driven per light by that light's own specular
+// weight (the Ldynamic_color.w analog); the ssfx_lightsetup_1 response in
+// response.xy scales the specular with the RAW light RGB exactly as R4 does
+// (saturate for the grey term, raw for the tint lerp). The flora SSS term
+// (common_brdf) uses response.zw with the unscaled sun RGB. Terrain shades as
+// material zero; flora (0.15 +/- 0.04) forces f0 to albGloss.g * 0.05.
+static const float N7PI = 3.14159265f;
+
+float N7Schlick1(float f0, float f90, float vDotH)
+{
+    return lerp(f0, f90, pow(saturate(1.0f - vDotH), 5.0f));
+}
+
+// Disney/Burley diffuse (Hill curve fit), the direct-light twin of
+// N7EnvBurley with the R4 Lit_Burley signature.
+float N7DirectBurley(float nDotL, float nDotV, float vDotH, float rough)
+{
+    float fd90 = 0.5f + 2.0f * vDotH * vDotH * rough;
+    float lightScatter = N7Schlick1(1.0f, fd90, nDotL);
+    float viewScatter = N7Schlick1(1.0f, fd90, nDotV);
+    return (lightScatter * viewScatter) / N7PI;
+}
+
+// GGX normal distribution (D_GGX in R4).
+float N7DirectDGGX(float nDotH, float a2)
+{
+    float denom = (nDotH * a2 - nDotH) * nDotH + 1.0f;
+    return a2 / max(denom * denom, 1e-12f);
+}
+
+// Height-correlated Smith joint approximation (R4 G2_SmithJointApprox). The
+// only true degeneracy is both dots zero (0/0); that yields no light.
+float N7DirectVisJoint(float nDotL, float nDotV, float a)
+{
+    float visV = nDotL * (nDotV * (1.0f - a) + a);
+    float visL = nDotV * (nDotL * (1.0f - a) + a);
+    float denom = visV + visL;
+    return (denom > 0.0f) ? 0.5f / denom : 0.0f;
+}
+
+// Direct specular (R4 Lit_GGX): UE4 Schlick with saturate(50 * f0).
+float3 N7DirectSpecGGX(float nDotL, float nDotH, float nDotV, float vDotH, float3 f0, float rough)
+{
+    float a = rough * rough;
+    float a2 = a * a;
+    float d = N7DirectDGGX(nDotH, a2);
+    float v = N7DirectVisJoint(nDotL, nDotV, a);
+    float3 f90 = saturate(50.0f * f0);
+    float3 f = lerp(f0, f90, pow(saturate(1.0f - vDotH), 5.0f));
+    return (d * v) * f;
+}
+
+// Full direct-light BRDF for one light (R4 Lit_BRDF): (diffuse + specular) *
+// nDotL^2 * PI, plus flora SSS * albedo. The caller multiplies by the
+// linearized light RGB and the existing linearized attenuation. No
+// intermediate SDR saturation; pow bases are floored so a zero half-vector,
+// an opposed light or an underflowed roughness yields 0, never NaN.
+float3 N7DirectShade(float3 N, float3 V, float3 L, float4 ag, float m, float specW, float3 rawRGB)
+{
+    float me = (abs(m - 0.95f) <= 0.04f) ? 0.0f : m;
+    float metal = N7Metalness(ag, me);
+    float3 albedo = N7PbrAlbedo(ag, me, metal);
+    float3 f0 = N7PbrF0(ag, me, metal);
+    bool flora = abs(m - 0.15f) <= 0.04f;
+    if (flora)
+    {
+        f0 = float3(ag.g * 0.05f, ag.g * 0.05f, ag.g * 0.05f);
+    }
+    float rough = N7PbrRough(ag, me, metal, specW);
+    float nDotL = saturate(dot(N, L));
+    float3 brdf = 0.0f;
+    if (nDotL > 0.0f)
+    {
+        float3 H = N7SafeNorm(V + L);
+        float nDotH = saturate(dot(N, H));
+        float nDotV = max(1e-5f, dot(N, V));
+        float vDotH = saturate(dot(V, H));
+        float3 diffTerm = N7DirectBurley(nDotL, nDotV, vDotH, rough) * albedo;
+        float3 specTerm = N7DirectSpecGGX(nDotL, nDotH, nDotV, vDotH, f0, rough);
+        float horizon = saturate(dot(N, V) * 2.0f);
+        specTerm *= horizon * horizon;
+        float3 lightSat = saturate(rawRGB);
+        float grey = (lightSat.r + lightSat.g + lightSat.b) / 3.0f;
+        specTerm *= 1.0f - grey * (1.0f - response.x);
+        specTerm *= lerp(float3(1.0f, 1.0f, 1.0f), rawRGB, response.y);
+        brdf = (diffTerm + specTerm) * nDotL * nDotL * N7PI;
+    }
+    if (flora)
+    {
+        float s = saturate(dot(V, -(L + N))) * response.z;
+        float3 subsurface = s * lerp(float3(1.0f, 1.0f, 1.0f), unscaledSun.rgb, response.w);
+        brdf += subsurface * albedo;
+    }
+    return brdf;
+}
+
+// Direct-light accumulation: full R4 BRDF per light summed in float linear
+// RGB with alpha 0; 0 on background (sky id 0, non-positive depth). Reads t1
+// albedoGloss plus the prior resources. Sun uses the mesh normal with the
+// R4 virtual offset (P + 0.015 * N, view direction from the shifted point);
+// Spot and OmniFace use the same offset for the view direction, distance and
+// gates; Point uses the unshifted P. Flora local alignment (accum_base /
+// accum_omni_unshadowed: |m - 0.15| <= 0.05) replaces N by the light vector
+// and scales gloss by 0.3 for locals only, before the BRDF. Prior light
+// order, raw t5 loads, cone/face gates and the 0.1 attenuation floor are
+// unchanged; no shadowing or projected cookies yet.
+float4 PSAccum(float4 svPos : SV_Position) : SV_Target0
+{
+    int2 px = int2(svPos.xy);
+    uint id = gObjectId.Load(int3(px, 0));
+    if (id == 0)
+    {
+        return 0.0f;
+    }
+    float4 posData = gPositionData.Load(int3(px, 0));
+    float depth = posData.z;
+    if (depth <= 0.0f)
+    {
+        return 0.0f;
+    }
+    float4 albGloss = gAlbedoGloss.Load(int3(px, 0));
+    float3 N = DecodeNormal(posData.xy);
+    float material = DecodeSurface(posData.w).y;
+    float3 P = N7ReconstructViewPos(svPos.xy, depth);
+
+    float3 acc = 0.0f;
+
+    if (sunActive != 0)
+    {
+        float3 Ps = P + N * 0.015f;
+        float3 toSun = N7SafeNorm(-sunDirection.xyz);
+        float3 V = N7SafeNorm(-Ps);
+        acc += N7Linearize(sunColor.rgb)
+            * N7DirectShade(N, V, toSun, albGloss, material, sunColor.w, sunColor.rgb);
+    }
+
+    for (uint i = 0; i < count; ++i)
+    {
+        // Raw loads at a loop-varying byte address: truly dynamic
+        // (ld_raw), one fetch per field, no per-row select ladder.
+        uint base = i * 64u;
+        float3 lightPos = asfloat(lightWords.Load3(base));
+        float invRange2 = asfloat(lightWords.Load(base + 12u));
+        float3 lightDir = asfloat(lightWords.Load3(base + 16u));
+        float cosHalf = asfloat(lightWords.Load(base + 28u));
+        float3 lightColor = asfloat(lightWords.Load3(base + 32u));
+        float lightSpec = asfloat(lightWords.Load(base + 44u));
+        uint kind = lightWords.Load(base + 48u);
+        bool isPoint = (kind == 1);
+        float3 pref = isPoint ? P : (P + N * 0.015f);
+        float3 V = N7SafeNorm(-pref);
+        float3 L2P = pref - lightPos;
+        float rsqrTrue = dot(L2P, L2P);
+        if (rsqrTrue < 1e-12f)
+        {
+            continue;
+        }
+        float rsqr = max(rsqrTrue, 0.1f);
+        float att = saturate(1.0f - rsqr * invRange2);
+        att = pow(max(att, 0.0f), 2.2f);
+        if (att <= 0.0f)
+        {
+            continue;
+        }
+        float3 toLight = -L2P * rsqrt(rsqrTrue);
+        float gate = 1.0f;
+        if (kind == 2)
+        {
+            float axial = dot(-toLight, lightDir);
+            gate = (axial >= cosHalf) ? 1.0f : 0.0f;
+        }
+        else if (kind == 3)
+        {
+            gate = (N7FaceId(N7ToWorld(L2P)) == N7FaceId(N7ToWorld(lightDir))) ? 1.0f : 0.0f;
+        }
+        if (gate == 0.0f)
+        {
+            continue;
+        }
+        float4 ag = albGloss;
+        float3 Nl = N;
+        if (abs(material - 0.15f) <= 0.05f)
+        {
+            Nl = toLight;
+            ag.a *= 0.3f;
+        }
+        acc += att * gate * N7Linearize(lightColor)
+            * N7DirectShade(Nl, V, toLight, ag, material, lightSpec, lightColor);
+    }
+
+    return float4(acc, 0.0f);
+}
+)"
+R"(
 // Measured ambient BRDF: dual-cube Valve gather plus one GGX spec fetch per
 // cube, all at mip 0, lerped by the environment weight, tinted, scaled by
 // hemi, offset by ambient, then linearized; flora zeroes the whole
@@ -523,8 +645,9 @@ float3 N7HemiAmbient(float4 albGloss, float m, float h, float3 wn, float3 wpnt, 
     return diffuse + spec;
 }
 
-// Scene resolve: exact direct term plus independent measured ambient BRDF,
-// with linear fog, alpha 1. Discards sky (already in scene) and requires
+// Scene resolve: summed direct term (acc.rgb, already linear) plus the
+// independent measured ambient BRDF, with linear fog, alpha 1. No albedo or
+// gloss is applied to acc here. Discards sky (already in scene) and requires
 // positive depth for lit pixels.
 float4 PSResolve(float4 svPos : SV_Position) : SV_Target0
 {
@@ -541,14 +664,12 @@ float4 PSResolve(float4 svPos : SV_Position) : SV_Target0
         discard;
     }
     float4 albGloss = gAlbedoGloss.Load(int3(px, 0));
-    float3 albedo = N7Linearize(albGloss.rgb);
     float2 surf = DecodeSurface(posData.w);
     float3 N = DecodeNormal(posData.xy);
     float3 P = N7ReconstructViewPos(svPos.xy, depth);
     float4 acc = gAccumulated.Load(int3(px, 0));
 
-    float gloss = albGloss.a;
-    float3 scene = albedo * acc.rgb + acc.a * gloss * albedo;
+    float3 scene = acc.rgb;
 
     float3 wn = N7ToWorld(N);
     float3 wpnt = N7ToWorld(P / max(length(P), 1e-6f));
