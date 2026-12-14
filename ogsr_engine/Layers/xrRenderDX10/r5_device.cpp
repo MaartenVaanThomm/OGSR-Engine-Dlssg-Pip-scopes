@@ -9,6 +9,8 @@
 // Native yard frames never check out the compatibility texture.
 
 #include "r5_device.h"
+#include "../../Include/level_ui.h"
+#include "r5_native_ui.h"
 #include "r5_level_draw.h"
 #include "r5_level_upload.h"
 #include "r5_texture_upload.h"
@@ -36,6 +38,9 @@
 
 namespace r5
 {
+// N6 M4 UI pass (A): one NativeUi slot per swap-chain index, retired by
+// the per-index fence wait at the top of present().
+static_assert(native::kUiSlots == kMaxBuffers, "UI slots must match swap-chain slots");
 namespace
 {
 
@@ -73,6 +78,9 @@ struct State
     native::LevelUpload level;
     native::LevelDiagnostic levelDraw;
     native::LevelLive levelLive;
+    // N6 M4 UI pass (A): flat HUD/menu overlay rendered onto the swap-chain
+    // output after the world copy or blank clear, on native no-import only.
+    native::NativeUi levelUi;
     native::TextureUpload levelTextures;
     // N1m3 pipe: one tiny offscreen draw per hybrid frame sampling the
     // M2 epoch texture; one PSO cache retained across resize epochs.
@@ -596,7 +604,8 @@ bool levelUnload()
     g.lifePrevValid = g.lifePrevHandle.generation != 0;
     const HRESULT textureHr = g.levelTextures.unloadIdle();
     const HRESULT geometryHr = g.level.unloadIdle();
-    return SUCCEEDED(textureHr) && SUCCEEDED(geometryHr);
+    const HRESULT uiHr = g.levelUi.unloadIdle();
+    return SUCCEEDED(textureHr) && SUCCEEDED(geometryHr) && SUCCEEDED(uiHr);
 }
 
 LevelLife levelLife()
@@ -742,7 +751,7 @@ static HRESULT ensureBlankRtvHeap()
 }
 
 HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
-    unsigned presentFlags)
+    unsigned presentFlags, const level_ui::Frame* ui, level_ui::Result* uiResult)
 {
     if (!swapchain)
         return E_POINTER;
@@ -964,6 +973,33 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
             hr = compose(g.device12.Get(), g.list.Get(), scene.Get(),
                 output.Get(), index);
     }
+    // N6 M4 UI pass (A): after the world copy or blank clear, before the
+    // PRESENT transition. The output stays RENDER_TARGET ("writable")
+    // except for the brief COPY_SOURCE windows of the sampled readbacks.
+    // Both null keeps every earlier mode identical; a half pair or a UI
+    // request off the native no-import world/blank path fails closed.
+    const bool wantUi = (ui != nullptr) || (uiResult != nullptr);
+    bool uiSampled = false;
+    // Never overwrite a world copy / blank / compose failure with a
+    // successful UI render: the existing FAILED(hr) cleanup below stays.
+    if (SUCCEEDED(hr) && wantUi)
+    {
+        if (ui == nullptr || uiResult == nullptr)
+            hr = E_POINTER;
+        else if (!useNative || !g.levelPath.disabled || (!useLive && !useBlank))
+            hr = E_UNEXPECTED;
+        else
+            hr = g.levelUi.render(g.device12.Get(), g.list.Get(), output.Get(),
+                index, *ui, *uiResult);
+        if (FAILED(hr))
+        {
+            g.list->Close();
+            if (useNative)
+                abandon();
+            return hr;
+        }
+        uiSampled = ui->sample;
+    }
     if (SUCCEEDED(hr) && samplePath[0])
         hr = pixels12(g.device12.Get(), g.list.Get(), output.Get());
     if (FAILED(hr))
@@ -1099,6 +1135,16 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         hr = savePixels12(samplePath);
         if (FAILED(hr)) return hr;
     }
+    if (uiSampled)
+    {
+        // The UI copies ran on g.list above; the fence already covers them.
+        // No mapped upload is read: only the retired readback maps.
+        hr = WaitForValue(g.fence.Get(), g.indexFence[index], g.fenceEvent);
+        if (FAILED(hr)) return hr;
+        hr = g.levelUi.finishSample(index, ui->width, ui->height,
+            uiResult->before, uiResult->after);
+        if (FAILED(hr)) return hr;
+    }
     if (useLive)
     {
         if (g.levelLive.needsSampleWait())
@@ -1161,6 +1207,9 @@ HRESULT drain()
         if (FAILED(hr))
             return hr;
         hr = g.levelLive.drain(g.fence->GetCompletedValue());
+        if (FAILED(hr))
+            return hr;
+        hr = g.levelUi.drain();
         if (FAILED(hr))
             return hr;
     }
@@ -1266,6 +1315,7 @@ void destroy()
         g.levelLive.reset();
     g.draw.reset();
     g.probe.reset();
+    g.levelUi.reset();
     g.native.release();
     g.nativeActive = false;
 
