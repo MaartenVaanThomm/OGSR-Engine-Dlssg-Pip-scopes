@@ -1,0 +1,227 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "scope": "N5.3 visible live window. MAILBOX, no system Alt+Tab or FIFO claim.",
+  "engine": "3ce70b5e4",
+  "module": "03f2c2dd1",
+  "action": "cffc90afc",
+  "validator": "75418d1b0",
+  "runs": {
+    "window-pilot": {
+      "validation": {
+        "ok": false,
+        "error": "run.json exit is not 0"
+      },
+      "failure": "Timed out after 110s during waiting for IsIconic and suspended marker"
+    },
+    "window-a": {
+      "validation": {
+        "ok": true,
+        "flags": 17,
+        "cordonPlays": 2551,
+        "uiPresents": 28,
+        "worldPresents": 2919,
+        "totalPresents": 2947,
+        "swapchainsCreated": 5,
+        "swapchainsRetired": 4,
+        "swapchainsDestroyed": 5,
+        "loaderNotices": 3,
+        "readinessPlay": 100,
+        "dwellMs": 516,
+        "suspendFrame": 505,
+        "maxPresentGapMs": 54.0,
+        "bracketingGapMs": 630.0
+      },
+      "readiness": {
+        "elapsedMs": 33355,
+        "play": 100,
+        "dev": 497,
+        "client": [
+          2560,
+          1440
+        ],
+        "matched1440Count": 468,
+        "firstSerial": 28,
+        "lastSerial": 495
+      },
+      "resizeTo720": {
+        "startMs": 33364,
+        "clientObservedMs": 33397,
+        "renderedMs": 33462,
+        "initialClient": [
+          2560,
+          1440
+        ],
+        "finalClient": [
+          1280,
+          720
+        ],
+        "extent": "1280x720",
+        "matchedCount": 3,
+        "firstSerial": 500,
+        "lastSerial": 502
+      },
+      "minimizeAndRestore": {
+        "initialIconic": false,
+        "minimizeStartMs": 33463,
+        "suspendedObservedMs": 33530,
+        "minimizedIconic": true,
+        "heldIconic": true,
+        "dwellMs": 516,
+        "suspendedMarker": {
+          "frame": 505,
+          "iconic": 1,
+          "client": "0x0"
+        },
+        "restoreStartMs": 34046,
+        "resumedObservedMs": 34142,
+        "restoredIconic": false,
+        "restoredClient": [
+          1280,
+          720
+        ],
+        "resumedMarker": {
+          "frame": 505,
+          "iconic": 0,
+          "client": "1280x720"
+        },
+        "sameDevFrame": true,
+        "fresh720Extent": "1280x720",
+        "fresh720MatchedCount": 4,
+        "fresh720FirstSerial": 505,
+        "fresh720LastSerial": 508
+      },
+      "resizeTo1440": {
+        "startMs": 34143,
+        "clientObservedMs": 34165,
+        "renderedMs": 34200,
+        "initialClient": [
+          1280,
+          720
+        ],
+        "finalClient": [
+          2560,
+          1440
+        ],
+        "extent": "2560x1440",
+        "matchedCount": 2,
+        "firstSerial": 510,
+        "lastSerial": 511
+      }
+    },
+    "window-b": {
+      "validation": {
+        "ok": true,
+        "flags": 17,
+        "cordonPlays": 2551,
+        "uiPresents": 28,
+        "worldPresents": 2919,
+        "totalPresents": 2947,
+        "swapchainsCreated": 5,
+        "swapchainsRetired": 4,
+        "swapchainsDestroyed": 5,
+        "loaderNotices": 3,
+        "readinessPlay": 100,
+        "dwellMs": 513,
+        "suspendFrame": 504,
+        "maxPresentGapMs": 64.0,
+        "bracketingGapMs": 609.0
+      },
+      "readiness": {
+        "elapsedMs": 32844,
+        "play": 100,
+        "dev": 497,
+        "client": [
+          2560,
+          1440
+        ],
+        "matched1440Count": 468,
+        "firstSerial": 28,
+        "lastSerial": 495
+      },
+      "resizeTo720": {
+        "startMs": 32851,
+        "clientObservedMs": 32882,
+        "renderedMs": 32922,
+        "initialClient": [
+          2560,
+          1440
+        ],
+        "finalClient": [
+          1280,
+          720
+        ],
+        "extent": "1280x720",
+        "matchedCount": 3,
+        "firstSerial": 499,
+        "lastSerial": 501
+      },
+      "minimizeAndRestore": {
+        "initialIconic": false,
+        "minimizeStartMs": 32923,
+        "suspendedObservedMs": 32982,
+        "minimizedIconic": true,
+        "heldIconic": true,
+        "dwellMs": 513,
+        "suspendedMarker": {
+          "frame": 504,
+          "iconic": 1,
+          "client": "0x0"
+        },
+        "restoreStartMs": 33495,
+        "resumedObservedMs": 33561,
+        "restoredIconic": false,
+        "restoredClient": [
+          1280,
+          720
+        ],
+        "resumedMarker": {
+          "frame": 504,
+          "iconic": 0,
+          "client": "1280x720"
+        },
+        "sameDevFrame": true,
+        "fresh720Extent": "1280x720",
+        "fresh720MatchedCount": 2,
+        "fresh720FirstSerial": 504,
+        "fresh720LastSerial": 505
+      },
+      "resizeTo1440": {
+        "startMs": 33561,
+        "clientObservedMs": 33589,
+        "renderedMs": 33656,
+        "initialClient": [
+          1280,
+          720
+        ],
+        "finalClient": [
+          2560,
+          1440
+        ],
+        "extent": "2560x1440",
+        "matchedCount": 4,
+        "firstSerial": 507,
+        "lastSerial": 510
+      }
+    }
+  },
+  "sha256": {
+    "run-n5.ps1": "4663bc47392d849cd3a92c36cb2fe249ba4cbac0e90436c141287673e4b2ce52",
+    "window-b.exe": "2d964501a634d651d9b9e97ffb41afaf8c7019293dd55a23c2498d48f8ba4f19",
+    "draw-cache-b.dll": "b42e97407056fb4e56ac5d7047c66bd143fa301c2a4280f3782ebb301f757310",
+    "window-pilot/game.log": "99319ad893dfd3dcd4c8c544b3ea0df8be2ae909d84ac6762496ea8bfa3f4ec1",
+    "window-pilot/run.json": "5d62ebb4b1f89238606d1194818a6276569e07430b6510682579ff3ed933f3a5",
+    "window-pilot-proof.json": "8d472907a46e7d5fd71ab390183c0923d04b1e2f7c49efe85de9adea8cd724b0",
+    "window-pilot/cordon-wall_20261214_105024.csv.route.csv": "b017b68445851b67c85ab31865d373070ca3e241dbb3c1b879ff0aa8f310a57f",
+    "window-a/game.log": "65d26c3f14a8581a53e1787798ab947efcc377fcf2bc1c2d4e892460ea95a771",
+    "window-a/run.json": "219f0e3f2e992b3380ca32ca5989ab2afc0be1aeb21c1687f5b62b4c5c0e1989",
+    "window-a-proof.json": "f0382e3483ab30aa90a36d1b1dd461d7858bc7e911119e975fa993ebee039514",
+    "window-a/cordon-wall_20261214_105412.csv.route.csv": "18de6d1fdac89890a81744bc5af02e87f8ca58c6314b95166f1347501843954e",
+    "window-a/window.json": "e824ee3935ae3d73fa8b3d2f8fdd9aecbcf20a37bc41636af2afb7aaeba8ebd9",
+    "window-b/game.log": "d057266e3456da3fe40df0a06252644f9b697ad3df8e2402d92cffa4182c4c3d",
+    "window-b/run.json": "2feb77ad4def047a748f1c07a4cf6060cc27a41292044221d7ae1980639b3a4d",
+    "window-b-proof.json": "eb389082e1c3bf34e688ae5c137c4d7a55ea53801aed796906a3471268ad6e78",
+    "window-b/cordon-wall_20261214_105514.csv.route.csv": "18de6d1fdac89890a81744bc5af02e87f8ca58c6314b95166f1347501843954e",
+    "window-b/window.json": "d8736a54b6724103675d4784911a7e695ede3fd77e55b87cdeda5a14faf70f9a"
+  }
+}

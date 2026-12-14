@@ -6,9 +6,9 @@
 
 ![Native Vulkan Cordon delivery and follow-up checks by phase](renderer/vulkan/native-progress.svg)
 
-**Next up · Phase N5** — Check resize, minimize, restore and exit during live play
+**Next up · Phase N5** — Publish the walkable preview, remaining gaps and revised estimate
 
-[Gemini 4 Neon Medium accepted N3](renderer/vulkan/N3.md#independent-phase-review). The live actor crossed portal 39. All 1,901 ordered static diagnostic frames and ten sampled captures matched R4. [N4.1](renderer/vulkan/N4.md#verified-texture-sampling) verified texture uploads and sampling. [N4.2](renderer/vulkan/N4.md#verified-static-surfaces) matched ten unlit static captures. [N4.3](renderer/vulkan/N4.md#verified-foliage) matched all ten foliage captures. [N4.4](renderer/vulkan/N4.md#verified-atmosphere) matched the reduced R4 sky and lighting. [Gemini 4 Neon Medium accepted N4](renderer/vulkan/N4.md#independent-phase-review). [N5.1](renderer/vulkan/N5.md#player-and-collision) verified foreground controls and matched all 15 wall-route captures. [N5.2](renderer/vulkan/N5.md#retirement-at-each-disconnect) verified retirement across three save starts. Twenty-two material bindings remain unsupported. HUD and PiP remain open. R4 stays the default.
+[Gemini 4 Neon Medium accepted N3](renderer/vulkan/N3.md#independent-phase-review). The live actor crossed portal 39. All 1,901 ordered static diagnostic frames and ten sampled captures matched R4. [N4.1](renderer/vulkan/N4.md#verified-texture-sampling) verified texture uploads and sampling. [N4.2](renderer/vulkan/N4.md#verified-static-surfaces) matched ten unlit static captures. [N4.3](renderer/vulkan/N4.md#verified-foliage) matched all ten foliage captures. [N4.4](renderer/vulkan/N4.md#verified-atmosphere) matched the reduced R4 sky and lighting. [Gemini 4 Neon Medium accepted N4](renderer/vulkan/N4.md#independent-phase-review). [N5.1](renderer/vulkan/N5.md#player-and-collision) verified foreground controls and matched all 15 wall-route captures. [N5.2](renderer/vulkan/N5.md#retirement-at-each-disconnect) verified retirement across three save starts. [N5.3](renderer/vulkan/N5.md#observed-resize-and-restore) resumed two visible runs on their suspension frames. Twenty-two material bindings remain unsupported. HUD and PiP remain open. R4 stays the default.
 
 [Native handoff](VULKAN_NATIVE_HANDOFF.md) · [Checkpoints](VULKAN_NATIVE_CHECKPOINT.md) · [Phase reviews](VULKAN_REAL_LEVELS_PLAN.md#milestones-and-phase-reviews) · [Acceptance criteria](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) · [Research handoff](VULKAN_HANDOFF.md) · [Escape pass inventory](renderer/vulkan/SCENE.md) · [Known gaps](renderer/vulkan/AUDIT.md)
 
@@ -73,7 +73,7 @@ Exercise the [single-view preview](VULKAN_REAL_LEVELS_PLAN.md#4-finish-the-playa
 
 - [x] Load the save, walk with collision and enter a building. Check the same landmarks and occlusion as R4. [Movement, collision and all 75 files](renderer/vulkan/n5-walk.json)
 - [x] Reload the level repeatedly and verify that retired resources and descriptors are released. [Save cycles and Vulkan trace](renderer/vulkan/n5-reload.json)
-- [ ] Pass resize, minimize, restore and exit without validation errors or unexplained stalls.
+- [x] Pass resize, minimize, restore and exit without validation errors or unexplained stalls. [Two live window runs](renderer/vulkan/n5-window.json)
 - [ ] Publish the preview revision, reproduction steps, known gaps and revised estimate.
 
 ### N6 · Actors and HUD
