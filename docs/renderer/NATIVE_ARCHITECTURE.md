@@ -423,3 +423,16 @@ The [lighting bridge](../../ogsr_engine/Layers/xrRenderPC_R4/level_lighting_brid
 The dry profile uses unshadowed candidates. It does not reproduce R4 occlusion queries, shadow visibility or final postprocessing. Main and PiP camera visibility cannot supply the caster set. The next pass needs an independent traversal for each cascade.
 
 Muse Spark 1.3 implemented the D3D12 paths and shaders. Qwen 3.8 Max and GLM 5.3 Flash contributed scene data and contracts. DeepSeek V4.1 Flash, Qwen 3.8 Flash, Muse Spark 1.3, GLM 5.3 Flash and Nemotron 3 Ultra contributed observations, validators or tests. Exact contributions are recorded in the implementation commits.
+
+## N7 M2 · Sun cascade depth
+
+The optional `-level_sun` path requires the native deferred profile. Each real perspective loading view runs the CPU sun walk to advance the same visibility-dependent simulation as playback. The initial identity view stays outside that path. Only playback views publish [shadow streams](../../ogsr_engine/Include/level_shadow.h).
+
+| Stage | Contract |
+| --- | --- |
+| Selection | [The scene bridge](../../ogsr_engine/Layers/xrRenderPC_R4/level_shadow_bridge.h) fits three independent volumes per view after static traversal and before the dynamic camera pass. A view-local owner retains the three graphs through the camera update. The late walk uses the stored object matrices and reads current rigid bone transforms and skin palettes. Static draws and tree batches share an ordinal sequence, followed by animated casters from each shadow graph. Camera visibility never filters this list. |
+| Geometry | Ordinary and alternate buffers keep their own progressive windows. Tree instances retain the selected wind inputs. [Animated meshes](../../ogsr_engine/Include/level_shadow_model.h) keep immutable vertices and indices, current palettes, object transforms and draw transforms. Asset publication and first GPU registration inspect the complete data. Each view checks bound ranges and transforms. |
+| Recording | [The depth pass](../../ogsr_engine/Layers/xrRenderDX10/r5_native_shadow_pass.h) uses D24S8 at 2048, 2048 and 1024 pixels per edge. Each frame slot and view owns separate depth targets. One cache retains animated geometry per generation. Sampled views capture depth and receipts for static geometry, trees and animated models. |
+| Retirement | Fence completion precedes mapping and publication. Depth rows contain little-endian 32-bit words with the high byte cleared. Grouped publication rolls back on failure. Idle drain releases the shared shadow cache once. |
+
+The [timing experiment](N7_SHADOWS.md#selection-and-pose-timing) explains why selection and pose capture occur at different points. The [comparison](N7_SHADOWS.md) measures the input to sun visibility. The deferred lighting shader still uses unshadowed direct light. Preserve a matching depth baseline when adding the omission and matrix controls.

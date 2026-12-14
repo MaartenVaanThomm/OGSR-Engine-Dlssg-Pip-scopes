@@ -1,0 +1,501 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "observer": "Muse Spark 1.3",
+  "base": "bd2070313",
+  "profile": "Cordon 2560x1440 dry, native deferred, no import, CPU sun traversal only",
+  "runs": {
+    "w7a": {
+      "site": "late",
+      "probeSourceSHA256": "bd40f981c6f38818bf3ad11757bc38c8dea2a745da59e25bc092ca83e6b77d73",
+      "releaseSHA256": "0b5b3354969a107762a1ea32b25f1b3ac38207e78e4661e733337b5d7a0fd172",
+      "replaySHA256": "ce35bb79d0cd6ded20c2296e851a6e7087d9458b1e94c3067765e6e79e18c296",
+      "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "liveSeconds": 131.8859737,
+      "lockWaitSeconds": 0.092638,
+      "playbackViews": 2151,
+      "cascades": 6453,
+      "selectedMatricesExact": 21,
+      "maxima": {
+        "leaves": 1264,
+        "batches": 523,
+        "instances": 1779,
+        "dynamic": 182,
+        "laterPasses": 0
+      },
+      "sessionRestored": true,
+      "selected": [
+        {
+          "device": 477,
+          "play": 80,
+          "view": "main",
+          "cascade": 0,
+          "leaves": 239,
+          "batches": 89,
+          "instances": 198,
+          "dynamic": 18
+        },
+        {
+          "device": 477,
+          "play": 80,
+          "view": "main",
+          "cascade": 1,
+          "leaves": 570,
+          "batches": 206,
+          "instances": 534,
+          "dynamic": 69
+        },
+        {
+          "device": 477,
+          "play": 80,
+          "view": "main",
+          "cascade": 2,
+          "leaves": 1172,
+          "batches": 499,
+          "instances": 1736,
+          "dynamic": 165
+        },
+        {
+          "device": 647,
+          "play": 250,
+          "view": "pip",
+          "cascade": 0,
+          "leaves": 205,
+          "batches": 51,
+          "instances": 123,
+          "dynamic": 16
+        },
+        {
+          "device": 647,
+          "play": 250,
+          "view": "pip",
+          "cascade": 1,
+          "leaves": 525,
+          "batches": 128,
+          "instances": 328,
+          "dynamic": 71
+        },
+        {
+          "device": 647,
+          "play": 250,
+          "view": "pip",
+          "cascade": 2,
+          "leaves": 1002,
+          "batches": 388,
+          "instances": 1253,
+          "dynamic": 163
+        },
+        {
+          "device": 647,
+          "play": 250,
+          "view": "main",
+          "cascade": 0,
+          "leaves": 239,
+          "batches": 89,
+          "instances": 198,
+          "dynamic": 18
+        },
+        {
+          "device": 647,
+          "play": 250,
+          "view": "main",
+          "cascade": 1,
+          "leaves": 565,
+          "batches": 204,
+          "instances": 529,
+          "dynamic": 67
+        },
+        {
+          "device": 647,
+          "play": 250,
+          "view": "main",
+          "cascade": 2,
+          "leaves": 1172,
+          "batches": 499,
+          "instances": 1736,
+          "dynamic": 163
+        },
+        {
+          "device": 648,
+          "play": 251,
+          "view": "pip",
+          "cascade": 0,
+          "leaves": 205,
+          "batches": 51,
+          "instances": 123,
+          "dynamic": 16
+        },
+        {
+          "device": 648,
+          "play": 251,
+          "view": "pip",
+          "cascade": 1,
+          "leaves": 525,
+          "batches": 128,
+          "instances": 328,
+          "dynamic": 71
+        },
+        {
+          "device": 648,
+          "play": 251,
+          "view": "pip",
+          "cascade": 2,
+          "leaves": 1002,
+          "batches": 388,
+          "instances": 1253,
+          "dynamic": 163
+        },
+        {
+          "device": 648,
+          "play": 251,
+          "view": "main",
+          "cascade": 0,
+          "leaves": 239,
+          "batches": 89,
+          "instances": 198,
+          "dynamic": 18
+        },
+        {
+          "device": 648,
+          "play": 251,
+          "view": "main",
+          "cascade": 1,
+          "leaves": 565,
+          "batches": 204,
+          "instances": 529,
+          "dynamic": 67
+        },
+        {
+          "device": 648,
+          "play": 251,
+          "view": "main",
+          "cascade": 2,
+          "leaves": 1172,
+          "batches": 499,
+          "instances": 1736,
+          "dynamic": 163
+        },
+        {
+          "device": 1197,
+          "play": 800,
+          "view": "main",
+          "cascade": 0,
+          "leaves": 294,
+          "batches": 79,
+          "instances": 178,
+          "dynamic": 25
+        },
+        {
+          "device": 1197,
+          "play": 800,
+          "view": "main",
+          "cascade": 1,
+          "leaves": 608,
+          "batches": 207,
+          "instances": 535,
+          "dynamic": 99
+        },
+        {
+          "device": 1197,
+          "play": 800,
+          "view": "main",
+          "cascade": 2,
+          "leaves": 1176,
+          "batches": 505,
+          "instances": 1694,
+          "dynamic": 161
+        },
+        {
+          "device": 2172,
+          "play": 1775,
+          "view": "main",
+          "cascade": 0,
+          "leaves": 307,
+          "batches": 74,
+          "instances": 165,
+          "dynamic": 52
+        },
+        {
+          "device": 2172,
+          "play": 1775,
+          "view": "main",
+          "cascade": 1,
+          "leaves": 555,
+          "batches": 218,
+          "instances": 531,
+          "dynamic": 87
+        },
+        {
+          "device": 2172,
+          "play": 1775,
+          "view": "main",
+          "cascade": 2,
+          "leaves": 1104,
+          "batches": 497,
+          "instances": 1645,
+          "dynamic": 100
+        }
+      ]
+    },
+    "w7b": {
+      "site": "late",
+      "probeSourceSHA256": "bd40f981c6f38818bf3ad11757bc38c8dea2a745da59e25bc092ca83e6b77d73",
+      "releaseSHA256": "0b5b3354969a107762a1ea32b25f1b3ac38207e78e4661e733337b5d7a0fd172",
+      "replaySHA256": "ce35bb79d0cd6ded20c2296e851a6e7087d9458b1e94c3067765e6e79e18c296",
+      "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "liveSeconds": 132.9812829,
+      "lockWaitSeconds": 0.0748794,
+      "playbackViews": 2151,
+      "cascades": 6453,
+      "selectedMatricesExact": 21,
+      "maxima": {
+        "leaves": 1264,
+        "batches": 523,
+        "instances": 1779,
+        "dynamic": 182,
+        "laterPasses": 0
+      },
+      "sessionRestored": true
+    },
+    "o7l": {
+      "site": "late",
+      "probeSourceSHA256": "e50be864e4da3a201e9151dd4c781548a9d912987e9633040951b553cd2e9d63",
+      "releaseSHA256": "45806798f34e381475789ef84e0f217288c553ad617b151b7321abae4770887f",
+      "replaySHA256": "4856f1784949fb1b368e2f15eafb7d50e3203cee655f17d180b9c7d72fcc1f0d",
+      "routeSHA256": "8dbaa153e3f9afaad6d4996e59ee5c887fe4e622a73fde32489453145e3e1e25",
+      "liveSeconds": 58.7831953,
+      "lockWaitSeconds": 82.7104769,
+      "playbackViews": 383,
+      "cascades": 1149,
+      "selectedMatricesExact": 15,
+      "maxima": {
+        "leaves": 1219,
+        "batches": 502,
+        "instances": 1779,
+        "dynamic": 182,
+        "laterPasses": 0
+      },
+      "sessionRestored": true,
+      "selected": [
+        {
+          "device": 477,
+          "play": 80,
+          "view": "main",
+          "cascade": 0,
+          "leaves": 239,
+          "batches": 89,
+          "instances": 198,
+          "dynamic": 18
+        },
+        {
+          "device": 477,
+          "play": 80,
+          "view": "main",
+          "cascade": 1,
+          "leaves": 570,
+          "batches": 206,
+          "instances": 534,
+          "dynamic": 69
+        },
+        {
+          "device": 477,
+          "play": 80,
+          "view": "main",
+          "cascade": 2,
+          "leaves": 1172,
+          "batches": 499,
+          "instances": 1736,
+          "dynamic": 165
+        },
+        {
+          "device": 647,
+          "play": 250,
+          "view": "pip",
+          "cascade": 0,
+          "leaves": 205,
+          "batches": 51,
+          "instances": 123,
+          "dynamic": 16
+        },
+        {
+          "device": 647,
+          "play": 250,
+          "view": "pip",
+          "cascade": 1,
+          "leaves": 525,
+          "batches": 128,
+          "instances": 328,
+          "dynamic": 71
+        },
+        {
+          "device": 647,
+          "play": 250,
+          "view": "pip",
+          "cascade": 2,
+          "leaves": 1002,
+          "batches": 388,
+          "instances": 1253,
+          "dynamic": 163
+        },
+        {
+          "device": 647,
+          "play": 250,
+          "view": "main",
+          "cascade": 0,
+          "leaves": 239,
+          "batches": 89,
+          "instances": 198,
+          "dynamic": 18
+        },
+        {
+          "device": 647,
+          "play": 250,
+          "view": "main",
+          "cascade": 1,
+          "leaves": 565,
+          "batches": 204,
+          "instances": 529,
+          "dynamic": 67
+        },
+        {
+          "device": 647,
+          "play": 250,
+          "view": "main",
+          "cascade": 2,
+          "leaves": 1172,
+          "batches": 499,
+          "instances": 1736,
+          "dynamic": 163
+        },
+        {
+          "device": 648,
+          "play": 251,
+          "view": "pip",
+          "cascade": 0,
+          "leaves": 205,
+          "batches": 51,
+          "instances": 123,
+          "dynamic": 16
+        },
+        {
+          "device": 648,
+          "play": 251,
+          "view": "pip",
+          "cascade": 1,
+          "leaves": 525,
+          "batches": 128,
+          "instances": 328,
+          "dynamic": 71
+        },
+        {
+          "device": 648,
+          "play": 251,
+          "view": "pip",
+          "cascade": 2,
+          "leaves": 1002,
+          "batches": 388,
+          "instances": 1253,
+          "dynamic": 163
+        },
+        {
+          "device": 648,
+          "play": 251,
+          "view": "main",
+          "cascade": 0,
+          "leaves": 239,
+          "batches": 89,
+          "instances": 198,
+          "dynamic": 18
+        },
+        {
+          "device": 648,
+          "play": 251,
+          "view": "main",
+          "cascade": 1,
+          "leaves": 565,
+          "batches": 204,
+          "instances": 529,
+          "dynamic": 67
+        },
+        {
+          "device": 648,
+          "play": 251,
+          "view": "main",
+          "cascade": 2,
+          "leaves": 1172,
+          "batches": 499,
+          "instances": 1736,
+          "dynamic": 163
+        }
+      ],
+      "play250": {
+        "staticMatches": 3706,
+        "staticExtra": 2,
+        "dynamicReference": 510,
+        "dynamicWalk": 498,
+        "identityMatches": 492,
+        "matrixMatches": 459
+      }
+    },
+    "o7e": {
+      "site": "early",
+      "probeSourceSHA256": "e50be864e4da3a201e9151dd4c781548a9d912987e9633040951b553cd2e9d63",
+      "releaseSHA256": "45806798f34e381475789ef84e0f217288c553ad617b151b7321abae4770887f",
+      "replaySHA256": "4856f1784949fb1b368e2f15eafb7d50e3203cee655f17d180b9c7d72fcc1f0d",
+      "routeSHA256": "8dbaa153e3f9afaad6d4996e59ee5c887fe4e622a73fde32489453145e3e1e25",
+      "liveSeconds": 55.7588298,
+      "lockWaitSeconds": 0.0701315,
+      "playbackViews": 383,
+      "cascades": 1149,
+      "selectedMatricesExact": 15,
+      "maxima": {
+        "leaves": 1219,
+        "batches": 502,
+        "instances": 1779,
+        "dynamic": 182,
+        "laterPasses": 0
+      },
+      "sessionRestored": true,
+      "play250": {
+        "staticMatches": 3706,
+        "staticExtra": 2,
+        "dynamicReference": 510,
+        "dynamicWalk": 498,
+        "identityMatches": 492,
+        "matrixMatches": 459
+      }
+    }
+  },
+  "earlyVsLateThrough251": {
+    "routeRows": 262,
+    "commonFiles": 68,
+    "changedFiles": [
+      "f250/main.skin",
+      "f250/pip.rigid",
+      "f250/pip.skin",
+      "f251/main.skin",
+      "f251/pip.rigid",
+      "f251/pip.skin"
+    ],
+    "sameExecutable": true,
+    "unequalMarkerRows": {
+      "LEVELIVE view": 1,
+      "LEVELTREE": 1,
+      "LEVELRIGID": 74,
+      "LEVELRIGIDKEY": 74,
+      "LEVELSKIN": 231
+    },
+    "dynamicPlay250": {
+      "identities": 498,
+      "worlds": 488
+    }
+  },
+  "lateVsLongThrough251": {
+    "routeRows": 262,
+    "commonFiles": 68,
+    "changedFiles": [],
+    "sameExecutable": false,
+    "unequalMarkerRows": {
+      "WGROUP72": 30
+    }
+  }
+}

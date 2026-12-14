@@ -1,0 +1,1024 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "scope": "N7 M2 private full R4 reference only",
+  "nativeCompared": false,
+  "base": "bd207031393d18959f6121a688ddff5f519d3fc4",
+  "observer": "Muse Spark 1.3",
+  "observerSourceSHA256": "0269b0f50e26f75e5c7e53c1496bb617da35aa1249d87ae282345457a4f10e2b",
+  "releaseSHA256": "477371e17f6a7043b0898490f23b44b7c6d188c57d94f3d68b482d451c914690",
+  "runs": [
+    {
+      "tag": "s7a",
+      "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "manifestSHA256": "688c1407e72456c63692942a4e037521472ee667965111b23640984ede49a7e7",
+      "liveSeconds": 29.0492476,
+      "startup": "R5START active=renderer_r4 d3d11 vendor=10de device=2204 size=2560x1440 feature=b100",
+      "taa": 2269,
+      "errorRecords": [
+        "velocity_unbound_pip",
+        "velocity_unbound_pip"
+      ]
+    },
+    {
+      "tag": "s7b",
+      "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "manifestSHA256": "94030b3e968bb2591fda5b6f695bce2a2fc58e08ac524b5071927d4cfe995a24",
+      "liveSeconds": 23.0922686,
+      "startup": "R5START active=renderer_r4 d3d11 vendor=10de device=2204 size=2560x1440 feature=b100",
+      "taa": 2269,
+      "errorRecords": [
+        "velocity_unbound_pip",
+        "velocity_unbound_pip"
+      ]
+    }
+  ],
+  "orderedMarkerComparison": {
+    "TREEINV": {
+      "rows": 7376,
+      "otherRows": 7376,
+      "differences": 5284,
+      "sha256": "29d074a76ab0b443ae87b6a3e8ef52db68d069a7d5da60f0439f1ae60a9dadbc"
+    },
+    "SUN72": {
+      "rows": 42,
+      "otherRows": 42,
+      "differences": 0,
+      "sha256": "c891fb8e485cbf117e59da67d8afcdf48d029bba46ba3d9c6d9ffcd72e69f370"
+    },
+    "R4LAYOUT": {
+      "rows": 94,
+      "otherRows": 94,
+      "differences": 2,
+      "sha256": "ca7185876f56832cc5d7689a6b73d643a7a7e0abf792a6464fba407e9010004e"
+    },
+    "R4DRAW": {
+      "rows": 1512,
+      "otherRows": 1512,
+      "differences": 0,
+      "sha256": "690d7d0eb7a35d0549d23b29b63fb17ba75d56a6593417e30e4521ba51bfb65c"
+    },
+    "R4BOX": {
+      "rows": 877,
+      "otherRows": 877,
+      "differences": 0,
+      "sha256": "3a5517f0a2aa15df9bc44351211bdfab1c97d0866387470b97f5d3ff4613de71"
+    },
+    "R4SNAP": {
+      "rows": 19195,
+      "otherRows": 19195,
+      "differences": 0,
+      "sha256": "d71433cf5cd6f6a7b3438043dd4ec07a2b215b32ec92fa1d240d502b68c9d49a"
+    },
+    "R4ISSUE": {
+      "rows": 4141,
+      "otherRows": 4141,
+      "differences": 0,
+      "sha256": "3e6c4870aa6f524fd7346d448f9cdf45398e6a4cf704688a3a042c3caa91741e"
+    },
+    "LEVELINV": {
+      "rows": 7542,
+      "otherRows": 7542,
+      "differences": 0,
+      "sha256": "e1399028300c9c2cb1239575bfe98640f519998addfd5a6f6b4823917580c5ea"
+    },
+    "DYNINV": {
+      "rows": 683,
+      "otherRows": 683,
+      "differences": 0,
+      "sha256": "a093ccc7898685662f5b16e662efc7f9bb17b3665d6f355ee0b1c4b2c520ff9a"
+    },
+    "DYNMAT": {
+      "rows": 679,
+      "otherRows": 679,
+      "differences": 0,
+      "sha256": "1ebdca0aeb6a3546b27df5b198490c0a1ffcb0edb70c76b486e46031f4e8c928"
+    },
+    "R4CAST": {
+      "rows": 5591,
+      "otherRows": 5591,
+      "differences": 0,
+      "sha256": "e91ea850509f5e45c13e62411dd5a4f475e7b752cbb349e48f36daef3f34c57e"
+    },
+    "R4CASTMISS": {
+      "rows": 512,
+      "otherRows": 512,
+      "differences": 0,
+      "sha256": "2aa31726a5982eb86136febf64afbda192d76682cad26b2eaa188cb3f170ee15"
+    },
+    "matchingAttachmentHashes": 64
+  },
+  "depthFormat": "D24_UNORM_S8_UINT",
+  "shadowPlanes": [
+    {
+      "play": 80,
+      "view": "main",
+      "cascade": 0,
+      "info": {
+        "ctx": "9",
+        "rendered": "1",
+        "map": "2048",
+        "size": "25",
+        "bias": "-6.25e-05",
+        "tight": "0",
+        "opt": "1"
+      },
+      "words": "3d100310 00000000 badbf5f1 00000000 bd008d64 bd936339 b9bc03bf 00000000 bd8463fb 3d0f1d54 ba41a0d4 00000000 c091601a 4078775a 3f125ec9 3f800000",
+      "rawSHA": "75223cf5b1bbf23324a1a6bc68bc77a56988c1dbdc76b47967dc3af988010154",
+      "nonclear": 4054036,
+      "min": 7546775,
+      "nonzeroStencil": 0
+    },
+    {
+      "play": 80,
+      "view": "main",
+      "cascade": 1,
+      "info": {
+        "ctx": "9",
+        "rendered": "1",
+        "map": "2048",
+        "size": "60",
+        "bias": "-0.00015",
+        "tight": "0",
+        "opt": "1"
+      },
+      "words": "3c70051d 00000000 bac9577d 00000000 bc5640fe bcf5a560 b9ac198d 00000000 bcdca6a3 3c6e8638 ba313cfd 00000000 bfef8ad4 3fccae22 3f05fb02 3f800000",
+      "rawSHA": "38e598bfc0e0d73d6018dcd0a96bbb13ba0dda9f7dd560cc1d7723e4cef54957",
+      "nonclear": 3890771,
+      "min": 1263294,
+      "nonzeroStencil": 0
+    },
+    {
+      "play": 80,
+      "view": "main",
+      "cascade": 2,
+      "info": {
+        "ctx": "9",
+        "rendered": "1",
+        "map": "1024",
+        "size": "160",
+        "bias": "-0.0004",
+        "tight": "0",
+        "opt": "1"
+      },
+      "words": "3bb403d5 00000000 baa2217d 00000000 bba0b0be bc383c07 b98a956c 00000000 bc257cfa 3bb2e4aa ba0eb8ae 00000000 bf19881e 3f04a299 3ed7c6ab 3f800000",
+      "rawSHA": "29dfdcb7dcd6d6e425a33feadcd639aa56d3b8fcedc35a1bd335b23286a83f1c",
+      "nonclear": 803426,
+      "min": 6,
+      "nonzeroStencil": 0
+    },
+    {
+      "play": 250,
+      "view": "pip",
+      "cascade": 0,
+      "info": {
+        "ctx": "9",
+        "rendered": "1",
+        "map": "2048",
+        "size": "25",
+        "bias": "-6.25e-05",
+        "tight": "1",
+        "opt": "1"
+      },
+      "words": "3d0ff110 00000000 badbfc84 00000000 bd00df97 bd934e04 b9bc5ec3 00000000 bd8454e4 3d0f748b ba416cc8 00000000 c08ef879 40757b6f 3f12639c 3f800000",
+      "rawSHA": "a6de4c5396edde7316b30af8d95f39b58d5ed8c78fa9cab341ef8530279d38ed",
+      "nonclear": 4000035,
+      "min": 7546590,
+      "nonzeroStencil": 0
+    },
+    {
+      "play": 250,
+      "view": "pip",
+      "cascade": 1,
+      "info": {
+        "ctx": "9",
+        "rendered": "1",
+        "map": "2048",
+        "size": "60",
+        "bias": "-0.00015",
+        "tight": "1",
+        "opt": "1"
+      },
+      "words": "3c6fe71d 00000000 bac95d83 00000000 bc56c9fc bcf58208 b9ac6cde 00000000 bcdc8d7c 3c6f1794 ba310d5a 00000000 bfe97e20 3fc8d189 3f05ff6b 3f800000",
+      "rawSHA": "38ba3ecf55a6dad6db61eb9f724739382475636fadc510df16d6450da6dd93c0",
+      "nonclear": 3506161,
+      "min": 1234259,
+      "nonzeroStencil": 0
+    },
+    {
+      "play": 250,
+      "view": "pip",
+      "cascade": 2,
+      "info": {
+        "ctx": "9",
+        "rendered": "1",
+        "map": "1024",
+        "size": "160",
+        "bias": "-0.0004",
+        "tight": "1",
+        "opt": "1"
+      },
+      "words": "3bb3ed55 00000000 baa22657 00000000 bba1177d bc382186 b98ad884 00000000 bc256a1d 3bb351af ba0e9252 00000000 bf077e97 3eee3a4b 3ed7cdc9 3f800000",
+      "rawSHA": "27f1d115525c7ef017f66a2b0f85cae3aca15e985fbc6c35e7a9309904183c59",
+      "nonclear": 606199,
+      "min": 28,
+      "nonzeroStencil": 0
+    },
+    {
+      "play": 250,
+      "view": "main",
+      "cascade": 0,
+      "info": {
+        "ctx": "9",
+        "rendered": "1",
+        "map": "2048",
+        "size": "25",
+        "bias": "-6.25e-05",
+        "tight": "1",
+        "opt": "1"
+      },
+      "words": "3d0ff110 00000000 badbfc84 00000000 bd00df97 bd934e04 b9bc5ec3 00000000 bd8454e4 3d0f748b ba416cc8 00000000 c0915879 40793b6f 3f12639c 3f800000",
+      "rawSHA": "875bf9d74e241bce7a0098c3388405bcc62f62eed2c6a9af26ed4d5ef1263c69",
+      "nonclear": 4056073,
+      "min": 7546590,
+      "nonzeroStencil": 0
+    },
+    {
+      "play": 250,
+      "view": "main",
+      "cascade": 1,
+      "info": {
+        "ctx": "9",
+        "rendered": "1",
+        "map": "2048",
+        "size": "60",
+        "bias": "-0.00015",
+        "tight": "1",
+        "opt": "1"
+      },
+      "words": "3c6fe71d 00000000 bac95d83 00000000 bc56c9fc bcf58208 b9ac6cde 00000000 bcdc8d7c 3c6f1794 ba310d5a 00000000 bfef7e20 3fcd5189 3f05ff6c 3f800000",
+      "rawSHA": "b330946131d889c0c67029609428da5b4d651e3c53e8a84db0f2174d7b2f5cca",
+      "nonclear": 3891697,
+      "min": 1268838,
+      "nonzeroStencil": 0
+    },
+    {
+      "play": 250,
+      "view": "main",
+      "cascade": 2,
+      "info": {
+        "ctx": "9",
+        "rendered": "1",
+        "map": "1024",
+        "size": "160",
+        "bias": "-0.0004",
+        "tight": "1",
+        "opt": "1"
+      },
+      "words": "3bb3ed55 00000000 baa22657 00000000 bba1177d bc382186 b98ad884 00000000 bc256a1d 3bb351af ba0e9252 00000000 bf197e98 3f051d27 3ed7cdca 3f800000",
+      "rawSHA": "e251b30429f074d2a63300b7c184ee1685af2cd5a31ce561989d6fa93e1778c8",
+      "nonclear": 803571,
+      "min": 12,
+      "nonzeroStencil": 0
+    },
+    {
+      "play": 251,
+      "view": "pip",
+      "cascade": 0,
+      "info": {
+        "ctx": "9",
+        "rendered": "1",
+        "map": "2048",
+        "size": "25",
+        "bias": "-6.25e-05",
+        "tight": "1",
+        "opt": "1"
+      },
+      "words": "3d0ff0f6 00000000 badbfc8f 00000000 bd00e00f bd934de5 b9bc5f4a 00000000 bd8454cd 3d0f750b ba416c7e 00000000 c08ef86c 40757c8f 3f1263a4 3f800000",
+      "rawSHA": "f0e62a251481b1b5aee9e78b92d635ba84c1cf8765babcc9ffc50c17915eefcb",
+      "nonclear": 4000068,
+      "min": 7546591,
+      "nonzeroStencil": 0
+    },
+    {
+      "play": 251,
+      "view": "pip",
+      "cascade": 1,
+      "info": {
+        "ctx": "9",
+        "rendered": "1",
+        "map": "2048",
+        "size": "60",
+        "bias": "-0.00015",
+        "tight": "1",
+        "opt": "1"
+      },
+      "words": "3c6fe6f1 00000000 bac95d8c 00000000 bc56cac4 bcf581d4 b9ac6d59 00000000 bcdc8d57 3c6f1868 ba310d15 00000000 bfe97e0a 3fc8d277 3f05ff73 3f800000",
+      "rawSHA": "a24832f50a8ca117c43f38908802dfc7799b7ea3b0e9c62253d6be6748cc3b27",
+      "nonclear": 3506181,
+      "min": 1233935,
+      "nonzeroStencil": 0
+    },
+    {
+      "play": 251,
+      "view": "pip",
+      "cascade": 2,
+      "info": {
+        "ctx": "9",
+        "rendered": "1",
+        "map": "1024",
+        "size": "160",
+        "bias": "-0.0004",
+        "tight": "1",
+        "opt": "1"
+      },
+      "words": "3bb3ed34 00000000 baa2265e 00000000 bba11813 bc38215f b98ad8e6 00000000 bc256a01 3bb3524e ba0e921b 00000000 bf077e8a 3eee3bb0 3ed7cdd3 3f800000",
+      "rawSHA": "2a9c897cf4e85f00bc864d072ea9536f2f905f9b54184a9718e53000bb52ba44",
+      "nonclear": 606196,
+      "min": 19,
+      "nonzeroStencil": 0
+    },
+    {
+      "play": 251,
+      "view": "main",
+      "cascade": 0,
+      "info": {
+        "ctx": "9",
+        "rendered": "1",
+        "map": "2048",
+        "size": "25",
+        "bias": "-6.25e-05",
+        "tight": "1",
+        "opt": "1"
+      },
+      "words": "3d0ff0f6 00000000 badbfc8f 00000000 bd00e00f bd934de5 b9bc5f4a 00000000 bd8454cd 3d0f750b ba416c7e 00000000 c091586c 40793c8f 3f1263a4 3f800000",
+      "rawSHA": "09b2c85bbc3e757dafe6cc2e9e74562b0b257c620dc8c89a1097c3acc15d9d39",
+      "nonclear": 4056127,
+      "min": 7546591,
+      "nonzeroStencil": 0
+    },
+    {
+      "play": 251,
+      "view": "main",
+      "cascade": 1,
+      "info": {
+        "ctx": "9",
+        "rendered": "1",
+        "map": "2048",
+        "size": "60",
+        "bias": "-0.00015",
+        "tight": "1",
+        "opt": "1"
+      },
+      "words": "3c6fe6f1 00000000 bac95d8c 00000000 bc56cac4 bcf581d4 b9ac6d59 00000000 bcdc8d57 3c6f1868 ba310d15 00000000 bfef7e0a 3fcd5278 3f05ff73 3f800000",
+      "rawSHA": "f84dc49e6e42fdf186a927cbfbfadefb81a50886ebb2c8d4e7de614227dbd3dd",
+      "nonclear": 3891700,
+      "min": 1262749,
+      "nonzeroStencil": 0
+    },
+    {
+      "play": 251,
+      "view": "main",
+      "cascade": 2,
+      "info": {
+        "ctx": "9",
+        "rendered": "1",
+        "map": "1024",
+        "size": "160",
+        "bias": "-0.0004",
+        "tight": "1",
+        "opt": "1"
+      },
+      "words": "3bb3ed34 00000000 baa2265e 00000000 bba11813 bc38215f b98ad8e6 00000000 bc256a01 3bb3524e ba0e921b 00000000 bf197e89 3f051dda 3ed7cdd4 3f800000",
+      "rawSHA": "35ed9b050e98c748e564959c3e9bfad5d0ed8b32299fffb0f6e5ad79134c1497",
+      "nonclear": 803563,
+      "min": 19,
+      "nonzeroStencil": 0
+    },
+    {
+      "play": 800,
+      "view": "main",
+      "cascade": 0,
+      "info": {
+        "ctx": "9",
+        "rendered": "1",
+        "map": "2048",
+        "size": "25",
+        "bias": "-6.25e-05",
+        "tight": "0",
+        "opt": "1"
+      },
+      "words": "3d0fb714 00000000 badc11b1 00000000 bd01e9d6 bd9308ec b9bd8532 00000000 bd842387 3d108f02 ba40c447 00000000 c085eff5 4074157b 3f0f66ee 3f800000",
+      "rawSHA": "f259159e2667c688c00ca20732bcd9738bf78efb1f49fbca0ee729a5b5676a7e",
+      "nonclear": 4039591,
+      "min": 7382652,
+      "nonzeroStencil": 0
+    },
+    {
+      "play": 800,
+      "view": "main",
+      "cascade": 1,
+      "info": {
+        "ctx": "9",
+        "rendered": "1",
+        "map": "2048",
+        "size": "60",
+        "bias": "-0.00015",
+        "tight": "0",
+        "opt": "1"
+      },
+      "words": "3c6f8678 00000000 bac970e3 00000000 bc5885ba bcf50ee0 b9ad7a60 00000000 bcdc3b38 3c70ee59 ba30731b 00000000 bfd89a9b 3fca11e8 3f034377 3f800000",
+      "rawSHA": "3bd6369277c921d7412fc664afdf9df1ce87e76c23b92c8d64312f3c06c6ca05",
+      "nonclear": 3851691,
+      "min": 1093622,
+      "nonzeroStencil": 0
+    },
+    {
+      "play": 800,
+      "view": "main",
+      "cascade": 2,
+      "info": {
+        "ctx": "9",
+        "rendered": "1",
+        "map": "1024",
+        "size": "160",
+        "bias": "-0.0004",
+        "tight": "0",
+        "opt": "1"
+      },
+      "words": "3bb3a4da 00000000 baa235f1 00000000 bba2644b bc37cb27 b98bb189 00000000 bc252c6a 3bb4b2c3 ba0e161d 00000000 bed5a7e3 3f092d6d 3ed36682 3f800000",
+      "rawSHA": "8921b38bfb74123fa7211c1cdcf659258762f869801e4de016edb93576f9c601",
+      "nonclear": 784805,
+      "min": 61,
+      "nonzeroStencil": 0
+    },
+    {
+      "play": 1775,
+      "view": "main",
+      "cascade": 0,
+      "info": {
+        "ctx": "9",
+        "rendered": "1",
+        "map": "2048",
+        "size": "25",
+        "bias": "-6.25e-05",
+        "tight": "0",
+        "opt": "1"
+      },
+      "words": "3d0f5139 3093569d badc36c4 00000000 bd03c306 bd928c89 b9bf8ef7 00000000 bd83c9f0 3d1284d8 ba3f9904 00000000 c01edc2f 402794fd 3f0adefd 3f800000",
+      "rawSHA": "fc05150257c8bf0ca98f34a6940643a8c1c0681c2c8d65bd38dbaf905b4494aa",
+      "nonclear": 4192130,
+      "min": 6912431,
+      "nonzeroStencil": 0
+    },
+    {
+      "play": 1775,
+      "view": "main",
+      "cascade": 1,
+      "info": {
+        "ctx": "9",
+        "rendered": "1",
+        "map": "2048",
+        "size": "60",
+        "bias": "-0.00015",
+        "tight": "0",
+        "opt": "1"
+      },
+      "words": "3c6edcb6 2ff5905d bac992d4 00000000 bc5b9a61 bcf43f90 b9af57fa 00000000 bcdba5e7 3c7432bf ba2f612e 00000000 bf5faefb 3f6ccdaa 3efe3b6f 3f800000",
+      "rawSHA": "9bc9af42f763159e5d555c0e5115cd918cd832e6f5bb10384abb288039ac7c6d",
+      "nonclear": 4097921,
+      "min": 1114885,
+      "nonzeroStencil": 0
+    },
+    {
+      "play": 1775,
+      "view": "main",
+      "cascade": 2,
+      "info": {
+        "ctx": "9",
+        "rendered": "1",
+        "map": "1024",
+        "size": "160",
+        "bias": "-0.0004",
+        "tight": "0",
+        "opt": "1"
+      },
+      "words": "3bb32588 2f382c45 baa25146 00000000 bba4b3c8 bc372fab b98d3221 00000000 bc24bc6d 3bb7260f ba0d398a 00000000 3e3a7987 be2ccb82 3eccb88d 3f800000",
+      "rawSHA": "d77668904662406f166be1ac7f96b7663ff666d8c9fc7a66c19c2437812cf622",
+      "nonclear": 795924,
+      "min": 4,
+      "nonzeroStencil": 0
+    }
+  ],
+  "inventoryPlay": 250,
+  "units": "submissions including accumulation, repeated visuals counted per cascade",
+  "totals": {
+    "submitted": 5583,
+    "alternate": 3613,
+    "progressive": 442,
+    "notInCamera": 1820,
+    "outside": 1248,
+    "outsideAbsent": 1245,
+    "outsideAbsentAlt": 1210,
+    "normal": 93,
+    "instanced": 1359,
+    "missing": 510,
+    "accumulation": 8
+  },
+  "lists": [
+    {
+      "view": "pip",
+      "cascade": 0,
+      "counts": {
+        "submitted": 274,
+        "alternate": 199,
+        "progressive": 24,
+        "notInCamera": 52,
+        "outside": 17,
+        "outsideAbsent": 16,
+        "outsideAbsentAlt": 14,
+        "normal": 6,
+        "instanced": 51,
+        "missing": 16,
+        "accumulation": 2
+      },
+      "outsideExamples": [
+        {
+          "visual": 4572,
+          "ordinal": 3,
+          "mesh": "alternate",
+          "plane": 1,
+          "margin": -5.458330181991073
+        },
+        {
+          "visual": 2875,
+          "ordinal": 30,
+          "mesh": "alternate",
+          "plane": 1,
+          "margin": -17.343584955032213
+        },
+        {
+          "visual": 2876,
+          "ordinal": 100,
+          "mesh": "alternate",
+          "plane": 2,
+          "margin": -58.28519319934446
+        }
+      ],
+      "centroidDiagnostic": {
+        "triangles": 1959,
+        "samples": 104,
+        "draws": 4,
+        "within4": 30,
+        "drawsWithin4": 2,
+        "nearer": 74,
+        "farther": 0,
+        "examples": [
+          {
+            "ordinal": 30,
+            "visual": 2875,
+            "triangle": 25,
+            "x": 1884,
+            "y": 1186,
+            "predicted": 13861867,
+            "observed": 13861866
+          },
+          {
+            "ordinal": 30,
+            "visual": 2875,
+            "triangle": 26,
+            "x": 1647,
+            "y": 1169,
+            "predicted": 13932327,
+            "observed": 13932328
+          },
+          {
+            "ordinal": 30,
+            "visual": 2875,
+            "triangle": 27,
+            "x": 1833,
+            "y": 1297,
+            "predicted": 14084662,
+            "observed": 14084661
+          }
+        ]
+      }
+    },
+    {
+      "view": "pip",
+      "cascade": 1,
+      "counts": {
+        "submitted": 729,
+        "alternate": 515,
+        "progressive": 53,
+        "notInCamera": 303,
+        "outside": 145,
+        "outsideAbsent": 144,
+        "outsideAbsentAlt": 140,
+        "normal": 10,
+        "instanced": 128,
+        "missing": 75,
+        "accumulation": 1
+      },
+      "outsideExamples": [
+        {
+          "visual": 4572,
+          "ordinal": 3,
+          "mesh": "alternate",
+          "plane": 1,
+          "margin": -5.458330181991073
+        },
+        {
+          "visual": 2875,
+          "ordinal": 30,
+          "mesh": "alternate",
+          "plane": 1,
+          "margin": -17.343584955032213
+        },
+        {
+          "visual": 4573,
+          "ordinal": 49,
+          "mesh": "alternate",
+          "plane": 1,
+          "margin": -36.64710607921995
+        }
+      ],
+      "centroidDiagnostic": {
+        "triangles": 39432,
+        "samples": 3444,
+        "draws": 70,
+        "within4": 467,
+        "drawsWithin4": 22,
+        "nearer": 2949,
+        "farther": 28,
+        "examples": [
+          {
+            "ordinal": 30,
+            "visual": 2875,
+            "triangle": 5,
+            "x": 379,
+            "y": 659,
+            "predicted": 12181224,
+            "observed": 12181226
+          },
+          {
+            "ordinal": 30,
+            "visual": 2875,
+            "triangle": 6,
+            "x": 421,
+            "y": 704,
+            "predicted": 12297652,
+            "observed": 12297655
+          },
+          {
+            "ordinal": 30,
+            "visual": 2875,
+            "triangle": 7,
+            "x": 361,
+            "y": 681,
+            "predicted": 12364918,
+            "observed": 12364920
+          }
+        ]
+      }
+    },
+    {
+      "view": "pip",
+      "cascade": 2,
+      "counts": {
+        "submitted": 1555,
+        "alternate": 972,
+        "progressive": 126,
+        "notInCamera": 758,
+        "outside": 430,
+        "outsideAbsent": 429,
+        "outsideAbsentAlt": 419,
+        "normal": 29,
+        "instanced": 388,
+        "missing": 165,
+        "accumulation": 1
+      },
+      "outsideExamples": [
+        {
+          "visual": 4572,
+          "ordinal": 3,
+          "mesh": "alternate",
+          "plane": 1,
+          "margin": -5.458330181991073
+        },
+        {
+          "visual": 2875,
+          "ordinal": 30,
+          "mesh": "alternate",
+          "plane": 1,
+          "margin": -17.343584955032213
+        },
+        {
+          "visual": 4573,
+          "ordinal": 49,
+          "mesh": "alternate",
+          "plane": 1,
+          "margin": -36.64710607921995
+        }
+      ],
+      "centroidDiagnostic": {
+        "triangles": 106380,
+        "samples": 9312,
+        "draws": 196,
+        "within4": 736,
+        "drawsWithin4": 93,
+        "nearer": 8009,
+        "farther": 567,
+        "examples": [
+          {
+            "ordinal": 30,
+            "visual": 2875,
+            "triangle": 5,
+            "x": 470,
+            "y": 506,
+            "predicted": 9802728,
+            "observed": 9802726
+          },
+          {
+            "ordinal": 30,
+            "visual": 2875,
+            "triangle": 7,
+            "x": 467,
+            "y": 510,
+            "predicted": 9944207,
+            "observed": 9944208
+          },
+          {
+            "ordinal": 30,
+            "visual": 2875,
+            "triangle": 10,
+            "x": 436,
+            "y": 493,
+            "predicted": 9971231,
+            "observed": 9971233
+          }
+        ]
+      }
+    },
+    {
+      "view": "main",
+      "cascade": 0,
+      "counts": {
+        "submitted": 348,
+        "alternate": 234,
+        "progressive": 27,
+        "notInCamera": 20,
+        "outside": 20,
+        "outsideAbsent": 20,
+        "outsideAbsentAlt": 19,
+        "normal": 5,
+        "instanced": 89,
+        "missing": 18,
+        "accumulation": 2
+      },
+      "outsideExamples": [
+        {
+          "visual": 4572,
+          "ordinal": 3,
+          "mesh": "alternate",
+          "plane": 1,
+          "margin": -0.23104581969120375
+        },
+        {
+          "visual": 1362,
+          "ordinal": 6,
+          "mesh": "alternate",
+          "plane": 0,
+          "margin": -9.814080040047415
+        },
+        {
+          "visual": 1251,
+          "ordinal": 7,
+          "mesh": "alternate",
+          "plane": 0,
+          "margin": -9.70560198624365
+        }
+      ],
+      "centroidDiagnostic": {
+        "triangles": 3371,
+        "samples": 155,
+        "draws": 7,
+        "within4": 40,
+        "drawsWithin4": 4,
+        "nearer": 115,
+        "farther": 0,
+        "examples": [
+          {
+            "ordinal": 6,
+            "visual": 1362,
+            "triangle": 4,
+            "x": 1819,
+            "y": 1942,
+            "predicted": 15624356,
+            "observed": 15624355
+          },
+          {
+            "ordinal": 6,
+            "visual": 1362,
+            "triangle": 5,
+            "x": 1817,
+            "y": 1940,
+            "predicted": 15623263,
+            "observed": 15623263
+          },
+          {
+            "ordinal": 6,
+            "visual": 1362,
+            "triangle": 6,
+            "x": 1899,
+            "y": 1751,
+            "predicted": 15640184,
+            "observed": 15640184
+          }
+        ]
+      }
+    },
+    {
+      "view": "main",
+      "cascade": 1,
+      "counts": {
+        "submitted": 841,
+        "alternate": 554,
+        "progressive": 61,
+        "notInCamera": 132,
+        "outside": 132,
+        "outsideAbsent": 132,
+        "outsideAbsentAlt": 127,
+        "normal": 11,
+        "instanced": 204,
+        "missing": 71,
+        "accumulation": 1
+      },
+      "outsideExamples": [
+        {
+          "visual": 4572,
+          "ordinal": 3,
+          "mesh": "alternate",
+          "plane": 1,
+          "margin": -0.23104581969120375
+        },
+        {
+          "visual": 1362,
+          "ordinal": 6,
+          "mesh": "alternate",
+          "plane": 0,
+          "margin": -9.814080040047415
+        },
+        {
+          "visual": 1251,
+          "ordinal": 7,
+          "mesh": "alternate",
+          "plane": 0,
+          "margin": -9.70560198624365
+        }
+      ],
+      "centroidDiagnostic": {
+        "triangles": 34236,
+        "samples": 3044,
+        "draws": 68,
+        "within4": 338,
+        "drawsWithin4": 25,
+        "nearer": 2679,
+        "farther": 27,
+        "examples": [
+          {
+            "ordinal": 6,
+            "visual": 1362,
+            "triangle": 4,
+            "x": 1377,
+            "y": 1425,
+            "predicted": 14301698,
+            "observed": 14301698
+          },
+          {
+            "ordinal": 6,
+            "visual": 1362,
+            "triangle": 5,
+            "x": 1376,
+            "y": 1424,
+            "predicted": 14300729,
+            "observed": 14300728
+          },
+          {
+            "ordinal": 6,
+            "visual": 1362,
+            "triangle": 6,
+            "x": 1410,
+            "y": 1346,
+            "predicted": 14316153,
+            "observed": 14316152
+          }
+        ]
+      }
+    },
+    {
+      "view": "main",
+      "cascade": 2,
+      "counts": {
+        "submitted": 1836,
+        "alternate": 1139,
+        "progressive": 151,
+        "notInCamera": 555,
+        "outside": 504,
+        "outsideAbsent": 504,
+        "outsideAbsentAlt": 491,
+        "normal": 32,
+        "instanced": 499,
+        "missing": 165,
+        "accumulation": 1
+      },
+      "outsideExamples": [
+        {
+          "visual": 4572,
+          "ordinal": 3,
+          "mesh": "alternate",
+          "plane": 1,
+          "margin": -0.23104581969120375
+        },
+        {
+          "visual": 1362,
+          "ordinal": 6,
+          "mesh": "alternate",
+          "plane": 0,
+          "margin": -9.814080040047415
+        },
+        {
+          "visual": 1251,
+          "ordinal": 7,
+          "mesh": "alternate",
+          "plane": 0,
+          "margin": -9.70560198624365
+        }
+      ],
+      "centroidDiagnostic": {
+        "triangles": 112602,
+        "samples": 10647,
+        "draws": 227,
+        "within4": 807,
+        "drawsWithin4": 117,
+        "nearer": 9266,
+        "farther": 574,
+        "examples": [
+          {
+            "ordinal": 6,
+            "visual": 1362,
+            "triangle": 5,
+            "x": 630,
+            "y": 628,
+            "predicted": 11515995,
+            "observed": 11515995
+          },
+          {
+            "ordinal": 6,
+            "visual": 1362,
+            "triangle": 6,
+            "x": 636,
+            "y": 614,
+            "predicted": 11527654,
+            "observed": 11527655
+          },
+          {
+            "ordinal": 6,
+            "visual": 1362,
+            "triangle": 8,
+            "x": 636,
+            "y": 613,
+            "predicted": 11528525,
+            "observed": 11528523
+          }
+        ]
+      }
+    }
+  ],
+  "limitations": [
+    "Four D24 codes is a centroid diagnostic only, never a depth acceptance threshold.",
+    "No alpha identity, caster ownership or native contribution follows from a centroid hit.",
+    "14 of 78 other attachment hashes differ, all on main play 80."
+  ],
+  "offlineChecks": {
+    "revision": "c129652d8",
+    "tests": 22,
+    "levelPair": true,
+    "dynamicPairRequireMatrices": true,
+    "depthPair": {
+      "coverage_xor_pixels": 0,
+      "intersection_pixels": 60237866,
+      "differing_raw_depth": 0,
+      "stencil_only_changes": 0,
+      "max_abs_delta": null
+    },
+    "pixels": 66060288
+  },
+  "staticRanges": {
+    "uniqueVisuals": 1218,
+    "alternate12": 3613,
+    "normal32Uv28": 81,
+    "normal32Uv24": 12,
+    "maxExclusiveIndex": 1048575,
+    "empty": 0
+  }
+}

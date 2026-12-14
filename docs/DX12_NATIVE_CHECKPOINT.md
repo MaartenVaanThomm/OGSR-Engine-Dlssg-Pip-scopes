@@ -4,6 +4,18 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 14 December 2026 · N7 milestone 2
+
+**30 of 36 milestones verified.** Release x64 `e5b8c63ea` completed the [sun cascade comparison](renderer/N7_SHADOWS.md#m2-result) on dry Cordon. [Architecture](renderer/NATIVE_ARCHITECTURE.md#n7-m2--sun-cascade-depth) · [R4 pins](renderer/evidence/2026-12-14-n7-sun-reference.json) · [Native runs](renderer/evidence/2026-12-14-n7-sun-models.json) · [Reproduction](renderer/N7_SHADOWS.md#reproduce-the-comparison).
+
+Keep the M1 stock route at 2560 × 1440, add `-level_sun`, disable sun sharing and use the `--wind` lifetime profile. Sample main at plays 80, 250, 251, 800 and 1775, with PiP first at 250 and 251. Select casters before the dynamic camera pass and read poses afterwards. At play 250 both R4 captures matched 3,706 static draws, 1,359 tree batches with 4,167 instances and all 510 ordered animated draws. The static lists included 1,245 submissions outside and absent from the camera view. All 910 uniquely linked animation poses were current across the sampled views.
+
+Both labeled hardware runs matched on all 180 sampled files and 6,453 sun summaries. Each retired all 2,297 presents. The separate clean Release build, 668 stock C++ tests and 1,249 Python tests passed.
+
+All 21 transforms matched. Of 60,237,834 jointly covered texels, 56,431,281 matched exactly and 51,117 differed by more than four D24 codes. R4 alone covered 32 texels and native alone covered 16. The depth comparison records these differences. The deferred receiver still uses unshadowed direct light.
+
+**Pause here for owner compaction and worker redistribution.** Keep Qwen assignments stopped and aim to keep Z.ai five-hour usage below 50%. After redistribution, M3 needs independent omission and wrong-transform controls. Preserve the verified inputs and the residuals above. Sun visibility and filtering, M4 effects, bloom and the HDR readiness checks remain open. N7 requires independent Neon Medium review before phase closeout.
+
 ## 14 December 2026 · N7 milestone 1
 
 **29 of 36 milestones verified.** Release x64 `bd2070313` and the offline checks through `de9280529` passed the dry, unshadowed Cordon lighting milestone. [Architecture](renderer/NATIVE_ARCHITECTURE.md#n7-m1--deferred-lighting) · [Evidence](renderer/evidence/2026-12-14-n7-animated.json) · [Full R4 comparison](renderer/N7_LIGHTING.md#final-dry-lighting-comparison) · [Hardware controls and rollback](renderer/N7_LIGHTING.md#hardware-patch-controls-and-rollback).

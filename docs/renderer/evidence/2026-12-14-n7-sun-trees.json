@@ -1,0 +1,1433 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "milestone": "N7 M2 intermediate",
+  "scope": "Static and tree D24 against full R4. Animated draws still pending. No filtered shadow or parity claim.",
+  "build": "Release x64 with private presentation label. Game debug layer disabled.",
+  "labelSourceSha256": "d3f9ff81654f148f1f601b6f0ea4e4f539cce1999b3fb8763ef0f9d84916d8ec",
+  "countsOrder": [
+    "static",
+    "treeBatches",
+    "treeInstances",
+    "dynamicCandidates",
+    "pendingSingletons"
+  ],
+  "reference": "2026-12-14-n7-sun-reference.json",
+  "runs": [
+    {
+      "tag": "z7b",
+      "base": "72f145836",
+      "exeSha256": "6d3a21bc6800887bff3572deff0cb042e058d7f3818e3f11109ccc07f7810730",
+      "replaySha256": "ce35bb79d0cd6ded20c2296e851a6e7087d9458b1e94c3067765e6e79e18c296",
+      "routeSha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "presents": 2297,
+      "retired": 2297,
+      "noImport": true,
+      "sessionRestored": true,
+      "lifetimeProfile": "parallax",
+      "lockWaitSeconds": 0.0689748,
+      "runtimeSeconds": 132.6212493,
+      "matchingEarlierCameraFiles": 96,
+      "labelPixels": {
+        "text": "R5 / n7-z7b",
+        "width": 212,
+        "height": 46,
+        "maskHeight": 31,
+        "maskWidth": 184,
+        "intermediate": 423,
+        "white": 1180,
+        "different": 0,
+        "maxError": 0,
+        "rawSHA256": "f381d11f111f8794b789945280a9dce11c5eb1440e8fa24b7c18aac52bc062c4"
+      },
+      "sampledDepth": {
+        "nativeOnly": 0,
+        "refOnly": 9810793,
+        "both": 50427073,
+        "exactDepth": 18362717,
+        "nearer": 785488,
+        "farther": 31278868,
+        "within4": 19731645
+      },
+      "maps": [
+        {
+          "play": 80,
+          "dev": 477,
+          "view": "main",
+          "cascade": 0,
+          "counts": [
+            239,
+            89,
+            198,
+            18,
+            0
+          ],
+          "receiptSHA256": "810fc66aa47efff939fe538b60ddd8a87d84f1f4dfd07da8104168dae93755a4",
+          "depthSHA256": "069ff3ee1bdb79707b137a9a4cd3f81d2443e93b0ea58a0d4136c459eeae6863",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 1010981,
+          "both": 3043055,
+          "exactDepth": 1292437,
+          "nearer": 108225,
+          "farther": 1642393,
+          "within4": 1470089
+        },
+        {
+          "play": 80,
+          "dev": 477,
+          "view": "main",
+          "cascade": 1,
+          "counts": [
+            570,
+            206,
+            534,
+            69,
+            0
+          ],
+          "receiptSHA256": "1299e4a47aa7c260b0a1af1453b86b352bc9271b513437227e8b0209cc6b248e",
+          "depthSHA256": "b006456ed7cfaaad3899d16db7df63aef6b186a36a41a6cb7e12fa2dc41d8761",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 630431,
+          "both": 3260340,
+          "exactDepth": 815445,
+          "nearer": 18821,
+          "farther": 2426074,
+          "within4": 874724
+        },
+        {
+          "play": 80,
+          "dev": 477,
+          "view": "main",
+          "cascade": 2,
+          "counts": [
+            1171,
+            499,
+            1736,
+            165,
+            1
+          ],
+          "receiptSHA256": "e91f95a7d082725ba7612d7f3d7eecb59bfbc805574182caef783af644fc2db7",
+          "depthSHA256": "5708f065e69d846f402b824f8e2982ccd4331a39a0ad1654ea89e9847426387a",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 12954,
+          "both": 790472,
+          "exactDepth": 267943,
+          "nearer": 9649,
+          "farther": 512880,
+          "within4": 288803
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "pip",
+          "cascade": 0,
+          "counts": [
+            205,
+            51,
+            123,
+            16,
+            0
+          ],
+          "receiptSHA256": "bcf5a3dd033f65ad3febb51b02ff76f34e3938665eb5ac8191cad4f4cbe245cc",
+          "depthSHA256": "ce46d0225c409268bc1bc3fd643d73be92de013f41b6436702f8423e9d96e6b9",
+          "exact": 205,
+          "withOrdinal": 205,
+          "geometry": 205,
+          "refStatic": 205,
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 911334,
+          "both": 3088701,
+          "exactDepth": 1495392,
+          "nearer": 63912,
+          "farther": 1529397,
+          "within4": 1617055
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "pip",
+          "cascade": 1,
+          "counts": [
+            525,
+            128,
+            328,
+            71,
+            0
+          ],
+          "receiptSHA256": "37bde083bc7f8ad5cfe7dcf18032c55a16950829e3841e3d6982266fecadc9c2",
+          "depthSHA256": "323b20aa75424b484bf2ac3d43f867280d4697b2c644fea3f4d12aff30067bfb",
+          "exact": 525,
+          "withOrdinal": 525,
+          "geometry": 525,
+          "refStatic": 525,
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 489328,
+          "both": 3016833,
+          "exactDepth": 1139125,
+          "nearer": 41607,
+          "farther": 1836101,
+          "within4": 1231863
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "pip",
+          "cascade": 2,
+          "counts": [
+            1001,
+            388,
+            1253,
+            163,
+            1
+          ],
+          "receiptSHA256": "5c1a4291f6ad0cfe1e3ff370c1e52250db690286a62e1c618f828c2098d49e92",
+          "depthSHA256": "5e8a83df0a1a5b40f0e33135b91bf8e9963a4fd591fc193fb628235624d5f24e",
+          "exact": 1001,
+          "withOrdinal": 1001,
+          "geometry": 1001,
+          "refStatic": 1001,
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 12158,
+          "both": 594041,
+          "exactDepth": 240115,
+          "nearer": 9898,
+          "farther": 344028,
+          "within4": 257399
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "main",
+          "cascade": 0,
+          "counts": [
+            239,
+            89,
+            198,
+            18,
+            0
+          ],
+          "receiptSHA256": "810fc66aa47efff939fe538b60ddd8a87d84f1f4dfd07da8104168dae93755a4",
+          "depthSHA256": "4fd5a82b9787c2d53624f603c1110849a58513d66260275bd346ed1a07acc223",
+          "exact": 239,
+          "withOrdinal": 239,
+          "geometry": 239,
+          "refStatic": 239,
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 1010469,
+          "both": 3045604,
+          "exactDepth": 1372693,
+          "nearer": 50491,
+          "farther": 1622420,
+          "within4": 1476829
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "main",
+          "cascade": 1,
+          "counts": [
+            565,
+            204,
+            529,
+            67,
+            0
+          ],
+          "receiptSHA256": "0fc7cf065750a92425ab390b948441c5bc004dc4ae6725cb9bdc69f4f7f2f3c6",
+          "depthSHA256": "03f416e87286f3d65e8065323deb08ba3098c2d5f30c6b5ad07a4c38e950a40e",
+          "exact": 565,
+          "withOrdinal": 565,
+          "geometry": 565,
+          "refStatic": 565,
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 628310,
+          "both": 3263387,
+          "exactDepth": 822693,
+          "nearer": 21787,
+          "farther": 2418907,
+          "within4": 878173
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "main",
+          "cascade": 2,
+          "counts": [
+            1171,
+            499,
+            1736,
+            163,
+            1
+          ],
+          "receiptSHA256": "e91f95a7d082725ba7612d7f3d7eecb59bfbc805574182caef783af644fc2db7",
+          "depthSHA256": "a1b1883f649a9d269121ee985bb2dd99c36aa982a97b21ba9057ede915f3557c",
+          "exact": 1171,
+          "withOrdinal": 1171,
+          "geometry": 1171,
+          "refStatic": 1171,
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 12956,
+          "both": 790615,
+          "exactDepth": 266038,
+          "nearer": 11170,
+          "farther": 513407,
+          "within4": 288214
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "pip",
+          "cascade": 0,
+          "counts": [
+            205,
+            51,
+            123,
+            16,
+            0
+          ],
+          "receiptSHA256": "bcf5a3dd033f65ad3febb51b02ff76f34e3938665eb5ac8191cad4f4cbe245cc",
+          "depthSHA256": "6c812c88480f1b5ba09fcf132d406e84a1710b6df9e24fb43e977e37a2305599",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 911358,
+          "both": 3088710,
+          "exactDepth": 1489052,
+          "nearer": 76289,
+          "farther": 1523369,
+          "within4": 1617844
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "pip",
+          "cascade": 1,
+          "counts": [
+            525,
+            128,
+            328,
+            71,
+            0
+          ],
+          "receiptSHA256": "37bde083bc7f8ad5cfe7dcf18032c55a16950829e3841e3d6982266fecadc9c2",
+          "depthSHA256": "a1c342221becc38384db3958668a1feff493e7796f76f22e239a3fafd1bb6fe9",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 489316,
+          "both": 3016865,
+          "exactDepth": 1176279,
+          "nearer": 42336,
+          "farther": 1798250,
+          "within4": 1235395
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "pip",
+          "cascade": 2,
+          "counts": [
+            1001,
+            388,
+            1253,
+            163,
+            1
+          ],
+          "receiptSHA256": "5c1a4291f6ad0cfe1e3ff370c1e52250db690286a62e1c618f828c2098d49e92",
+          "depthSHA256": "8e255053ea3508b6ca2827393c3e6619fbb84afcaf6f9c0d149b793fc566f5a9",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 12152,
+          "both": 594044,
+          "exactDepth": 240754,
+          "nearer": 7900,
+          "farther": 345390,
+          "within4": 257443
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "main",
+          "cascade": 0,
+          "counts": [
+            239,
+            89,
+            198,
+            18,
+            0
+          ],
+          "receiptSHA256": "810fc66aa47efff939fe538b60ddd8a87d84f1f4dfd07da8104168dae93755a4",
+          "depthSHA256": "b196006629b90da733a495f16661a80a6fc8ee9fe5b71e307c612a1e8b1ba3dc",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 1010513,
+          "both": 3045614,
+          "exactDepth": 1348833,
+          "nearer": 78767,
+          "farther": 1618014,
+          "within4": 1477655
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "main",
+          "cascade": 1,
+          "counts": [
+            565,
+            204,
+            529,
+            67,
+            0
+          ],
+          "receiptSHA256": "0fc7cf065750a92425ab390b948441c5bc004dc4ae6725cb9bdc69f4f7f2f3c6",
+          "depthSHA256": "6fedb2cbf483dacb7cd47e3d41125c8ad15653cbf1efb9beb552a7771995d4e6",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 628294,
+          "both": 3263406,
+          "exactDepth": 845840,
+          "nearer": 22809,
+          "farther": 2394757,
+          "within4": 879953
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "main",
+          "cascade": 2,
+          "counts": [
+            1171,
+            499,
+            1736,
+            163,
+            1
+          ],
+          "receiptSHA256": "e91f95a7d082725ba7612d7f3d7eecb59bfbc805574182caef783af644fc2db7",
+          "depthSHA256": "52889a6517bd1c429968ea9236f173683f8851a34362249041acefcdb991ea4a",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 12950,
+          "both": 790613,
+          "exactDepth": 263969,
+          "nearer": 14654,
+          "farther": 511990,
+          "within4": 288379
+        },
+        {
+          "play": 800,
+          "dev": 1197,
+          "view": "main",
+          "cascade": 0,
+          "counts": [
+            294,
+            79,
+            178,
+            25,
+            0
+          ],
+          "receiptSHA256": "6ef92568c1378f83797e321ef2a303d3241c7dc0ff0960268a55e8d2d8dd5d09",
+          "depthSHA256": "9c65326c743e8da7991bde46c3976b3b04178685dabe2170bef9537f98c5a873",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 971111,
+          "both": 3068480,
+          "exactDepth": 1300866,
+          "nearer": 85635,
+          "farther": 1681979,
+          "within4": 1403575
+        },
+        {
+          "play": 800,
+          "dev": 1197,
+          "view": "main",
+          "cascade": 1,
+          "counts": [
+            608,
+            207,
+            535,
+            99,
+            0
+          ],
+          "receiptSHA256": "644431f248dfe84865b5ba46132402909680cce74a5d109f06936b865ba44674",
+          "depthSHA256": "aca7b8301f7ef6e65e1c7c37afd3358e7fd64d525f216a2f6a0b8cc00495e82b",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 558653,
+          "both": 3293038,
+          "exactDepth": 852944,
+          "nearer": 30544,
+          "farther": 2409550,
+          "within4": 910624
+        },
+        {
+          "play": 800,
+          "dev": 1197,
+          "view": "main",
+          "cascade": 2,
+          "counts": [
+            1175,
+            505,
+            1694,
+            161,
+            1
+          ],
+          "receiptSHA256": "29e2cb2a41e4a1edfe3b736b4f8fa8dfad2f0f91abb7a488c9c200c5a6123b53",
+          "depthSHA256": "a442a46582d1ab84fae223d8b0e360bb901dcb18532da595e046ca029a4aea18",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 14471,
+          "both": 770334,
+          "exactDepth": 272506,
+          "nearer": 8301,
+          "farther": 489527,
+          "within4": 287118
+        },
+        {
+          "play": 1775,
+          "dev": 2172,
+          "view": "main",
+          "cascade": 0,
+          "counts": [
+            307,
+            74,
+            165,
+            52,
+            0
+          ],
+          "receiptSHA256": "4c3d9d35bbc674cae6aca0f28ff772a52c9a61a79869d9f2aae24d75385f5118",
+          "depthSHA256": "9db587e683dae05b6f7d05ffdf483796ba81cc0598dc5b0b856498e92b029de5",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 128075,
+          "both": 4064055,
+          "exactDepth": 1246173,
+          "nearer": 35201,
+          "farther": 2782681,
+          "within4": 1297109
+        },
+        {
+          "play": 1775,
+          "dev": 2172,
+          "view": "main",
+          "cascade": 1,
+          "counts": [
+            555,
+            218,
+            531,
+            87,
+            0
+          ],
+          "receiptSHA256": "f3240683d3ddb0431f445670273fc7ab749c830d73f51408b06b2936a0abeab1",
+          "depthSHA256": "bba4e894e14e44bf0a5ccdb81ae5f28198dcf1b11cf6af2e765fc99bbfd9292d",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 345128,
+          "both": 3752793,
+          "exactDepth": 1232807,
+          "nearer": 33671,
+          "farther": 2486315,
+          "within4": 1283408
+        },
+        {
+          "play": 1775,
+          "dev": 2172,
+          "view": "main",
+          "cascade": 2,
+          "counts": [
+            1104,
+            497,
+            1645,
+            100,
+            0
+          ],
+          "receiptSHA256": "da6a2daaeff1b4d82bb29d8a64c74e47d730cab8d93af7532ff7289be346186c",
+          "depthSHA256": "03115d408a27cab3ec97845fc4203e76fb26ca7c8d8313878fd712f618db2dfc",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 9851,
+          "both": 786073,
+          "exactDepth": 380813,
+          "nearer": 13821,
+          "farther": 391439,
+          "within4": 409993
+        }
+      ]
+    },
+    {
+      "tag": "t7a",
+      "base": "31315f018",
+      "exeSha256": "3125e58a86f1be713fb02e7b569329544a5f4eba1c45c0fcf27019a0ae0b9998",
+      "replaySha256": "4856f1784949fb1b368e2f15eafb7d50e3203cee655f17d180b9c7d72fcc1f0d",
+      "routeSha256": "8dbaa153e3f9afaad6d4996e59ee5c887fe4e622a73fde32489453145e3e1e25",
+      "presents": 651,
+      "retired": 651,
+      "noImport": true,
+      "sessionRestored": true,
+      "lifetimeProfile": "wind",
+      "lockWaitSeconds": 0.0527969,
+      "runtimeSeconds": 60.9526627,
+      "matchingEarlierCameraFiles": 68,
+      "labelPixels": {
+        "text": "R5 / n7-t7a",
+        "width": 205,
+        "height": 46,
+        "maskHeight": 30,
+        "maskWidth": 177,
+        "intermediate": 408,
+        "white": 1118,
+        "different": 0,
+        "maxError": 0,
+        "rawSHA256": "cf8dd4b22eae0c69fc238302d4cd46b369eedad73551491b91417359aa50edce"
+      },
+      "sampledDepth": {
+        "nativeOnly": 11,
+        "refOnly": 226,
+        "both": 42475578,
+        "exactDepth": 39669082,
+        "nearer": 1453192,
+        "farther": 1353304,
+        "within4": 42435971,
+        "newlyCovered": 7783289,
+        "closerThanStatic": 28314795
+      }
+    },
+    {
+      "tag": "t7b",
+      "base": "31315f018",
+      "exeSha256": "3125e58a86f1be713fb02e7b569329544a5f4eba1c45c0fcf27019a0ae0b9998",
+      "replaySha256": "ce35bb79d0cd6ded20c2296e851a6e7087d9458b1e94c3067765e6e79e18c296",
+      "routeSha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "presents": 2297,
+      "retired": 2297,
+      "noImport": true,
+      "sessionRestored": true,
+      "lifetimeProfile": "wind",
+      "lockWaitSeconds": 0.0525456,
+      "runtimeSeconds": 136.0389796,
+      "matchingEarlierCameraFiles": 96,
+      "labelPixels": {
+        "text": "R5 / n7-t7b",
+        "width": 208,
+        "height": 46,
+        "maskHeight": 31,
+        "maskWidth": 180,
+        "intermediate": 399,
+        "white": 1171,
+        "different": 0,
+        "maxError": 0,
+        "rawSHA256": "6b1a2692d3d64c7f4f56caecabef24137431083f15ce5fb58c709a0595905e49"
+      },
+      "sampledDepth": {
+        "nativeOnly": 16,
+        "refOnly": 231,
+        "both": 60237635,
+        "exactDepth": 56427078,
+        "nearer": 1989028,
+        "farther": 1821529,
+        "within4": 60182513,
+        "newlyCovered": 9810578,
+        "closerThanStatic": 40478023
+      },
+      "maps": [
+        {
+          "play": 80,
+          "dev": 477,
+          "view": "main",
+          "cascade": 0,
+          "counts": [
+            239,
+            89,
+            198,
+            18,
+            0
+          ],
+          "receiptSHA256": "810fc66aa47efff939fe538b60ddd8a87d84f1f4dfd07da8104168dae93755a4",
+          "depthSHA256": "6bda4bdcafbf404c45249847d920057e131e966847d90f0697345ee668d01065",
+          "matrixExact": true,
+          "nativeOnly": 5,
+          "refOnly": 3,
+          "both": 4054033,
+          "exactDepth": 3711558,
+          "nearer": 209876,
+          "farther": 132599,
+          "within4": 4048269,
+          "treesSha256": "8ed95c5b2e444fe57dbd484d976fc688560f44c5850290ccf89b484d3a8034ca"
+        },
+        {
+          "play": 80,
+          "dev": 477,
+          "view": "main",
+          "cascade": 1,
+          "counts": [
+            570,
+            206,
+            534,
+            69,
+            0
+          ],
+          "receiptSHA256": "1299e4a47aa7c260b0a1af1453b86b352bc9271b513437227e8b0209cc6b248e",
+          "depthSHA256": "49ae8aa1b98a57db76c7b9e2fed727d5a192aba028e2eb9d5754feefb2bf2133",
+          "matrixExact": true,
+          "nativeOnly": 5,
+          "refOnly": 111,
+          "both": 3890660,
+          "exactDepth": 3618882,
+          "nearer": 118847,
+          "farther": 152931,
+          "within4": 3887132,
+          "treesSha256": "de598937aadc127fb5ff6641dd8850c58eeaffb93e1349563d7c2448c90ffca0"
+        },
+        {
+          "play": 80,
+          "dev": 477,
+          "view": "main",
+          "cascade": 2,
+          "counts": [
+            1171,
+            499,
+            1736,
+            165,
+            1
+          ],
+          "receiptSHA256": "e91f95a7d082725ba7612d7f3d7eecb59bfbc805574182caef783af644fc2db7",
+          "depthSHA256": "8554dee52e18670be36530a21d59bb74e209a17e1d7c688802a8f0abd7d2688b",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 0,
+          "both": 803426,
+          "exactDepth": 748080,
+          "nearer": 26599,
+          "farther": 28747,
+          "within4": 801331,
+          "treesSha256": "4ba084bcb9574cff3400ef118713230e08a3ff25430e2fbbfc3602bba7ae9951"
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "pip",
+          "cascade": 0,
+          "counts": [
+            205,
+            51,
+            123,
+            16,
+            0
+          ],
+          "receiptSHA256": "bcf5a3dd033f65ad3febb51b02ff76f34e3938665eb5ac8191cad4f4cbe245cc",
+          "depthSHA256": "0d0076746cf7ab4c26c935b8c7ccb12d1162ec82646165e69c8391cd9beb0ee3",
+          "exact": 205,
+          "withOrdinal": 205,
+          "geometry": 205,
+          "refStatic": 205,
+          "matrixExact": true,
+          "nativeOnly": 1,
+          "refOnly": 0,
+          "both": 4000035,
+          "exactDepth": 3703988,
+          "nearer": 138517,
+          "farther": 157530,
+          "within4": 3998151,
+          "treesSha256": "5d7161a39ebf6e454ae4c44354f8be4f444c9467ad280a02caed56afb0c10bf0"
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "pip",
+          "cascade": 1,
+          "counts": [
+            525,
+            128,
+            328,
+            71,
+            0
+          ],
+          "receiptSHA256": "37bde083bc7f8ad5cfe7dcf18032c55a16950829e3841e3d6982266fecadc9c2",
+          "depthSHA256": "6ebd46fbb7fa08f7a8c13575674a07d039a65e393e6669973e0d24f26ae524b8",
+          "exact": 525,
+          "withOrdinal": 525,
+          "geometry": 525,
+          "refStatic": 525,
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 25,
+          "both": 3506136,
+          "exactDepth": 3290630,
+          "nearer": 107877,
+          "farther": 107629,
+          "within4": 3499668,
+          "treesSha256": "f72fa154ad846869d08e63f701f95cb49a56e4914465b40464819e290eb5f4af"
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "pip",
+          "cascade": 2,
+          "counts": [
+            1001,
+            388,
+            1253,
+            163,
+            1
+          ],
+          "receiptSHA256": "5c1a4291f6ad0cfe1e3ff370c1e52250db690286a62e1c618f828c2098d49e92",
+          "depthSHA256": "6a72b3f826fd10e74c33a954d0d78e2a35bd904c7716f59669d03201c7e9287d",
+          "exact": 1001,
+          "withOrdinal": 1001,
+          "geometry": 1001,
+          "refStatic": 1001,
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 0,
+          "both": 606199,
+          "exactDepth": 566325,
+          "nearer": 20802,
+          "farther": 19072,
+          "within4": 604671,
+          "treesSha256": "7de25dc9585f6542a05be7f2748af70db8a905b77419be497d244a7128ab5cf5"
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "main",
+          "cascade": 0,
+          "counts": [
+            239,
+            89,
+            198,
+            18,
+            0
+          ],
+          "receiptSHA256": "810fc66aa47efff939fe538b60ddd8a87d84f1f4dfd07da8104168dae93755a4",
+          "depthSHA256": "b6b1a408d158a6c49ea0f1df2bcbc8285e288ab0f60cf20407dcc0cecd3f9630",
+          "exact": 239,
+          "withOrdinal": 239,
+          "geometry": 239,
+          "refStatic": 239,
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 1,
+          "both": 4056072,
+          "exactDepth": 3775967,
+          "nearer": 125486,
+          "farther": 154619,
+          "within4": 4054214,
+          "treesSha256": "8ed95c5b2e444fe57dbd484d976fc688560f44c5850290ccf89b484d3a8034ca"
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "main",
+          "cascade": 1,
+          "counts": [
+            565,
+            204,
+            529,
+            67,
+            0
+          ],
+          "receiptSHA256": "0fc7cf065750a92425ab390b948441c5bc004dc4ae6725cb9bdc69f4f7f2f3c6",
+          "depthSHA256": "a2e9ce6bc2ba4aff0ce4f69746eaa4ae18070295f7ecc474216810b0e092c6a1",
+          "exact": 565,
+          "withOrdinal": 565,
+          "geometry": 565,
+          "refStatic": 565,
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 26,
+          "both": 3891671,
+          "exactDepth": 3669700,
+          "nearer": 108284,
+          "farther": 113687,
+          "within4": 3885976,
+          "treesSha256": "39fa8653f80bec996eba2c5480e43c90bd3f8854d9d0415d21f0f996d638502c"
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "main",
+          "cascade": 2,
+          "counts": [
+            1171,
+            499,
+            1736,
+            163,
+            1
+          ],
+          "receiptSHA256": "e91f95a7d082725ba7612d7f3d7eecb59bfbc805574182caef783af644fc2db7",
+          "depthSHA256": "9d57721aecd9e9968134292d3087ef87102ea2deeb346cc04e6dae6657bc8632",
+          "exact": 1171,
+          "withOrdinal": 1171,
+          "geometry": 1171,
+          "refStatic": 1171,
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 0,
+          "both": 803571,
+          "exactDepth": 745718,
+          "nearer": 28836,
+          "farther": 29017,
+          "within4": 802137,
+          "treesSha256": "4ba084bcb9574cff3400ef118713230e08a3ff25430e2fbbfc3602bba7ae9951"
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "pip",
+          "cascade": 0,
+          "counts": [
+            205,
+            51,
+            123,
+            16,
+            0
+          ],
+          "receiptSHA256": "bcf5a3dd033f65ad3febb51b02ff76f34e3938665eb5ac8191cad4f4cbe245cc",
+          "depthSHA256": "6fe5dd2aed74591d4af06694aa8dfb3de14b9b98f643818949f8afcdcdfd24b9",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 4,
+          "both": 4000064,
+          "exactDepth": 3746938,
+          "nearer": 139882,
+          "farther": 113244,
+          "within4": 3999593,
+          "treesSha256": "5d7161a39ebf6e454ae4c44354f8be4f444c9467ad280a02caed56afb0c10bf0"
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "pip",
+          "cascade": 1,
+          "counts": [
+            525,
+            128,
+            328,
+            71,
+            0
+          ],
+          "receiptSHA256": "37bde083bc7f8ad5cfe7dcf18032c55a16950829e3841e3d6982266fecadc9c2",
+          "depthSHA256": "d8e468b9f89c9d70e8086f24db86dae6ed3fab3fd7dd4b46f5c32f306bb40d46",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 25,
+          "both": 3506156,
+          "exactDepth": 3319534,
+          "nearer": 106164,
+          "farther": 80458,
+          "within4": 3503868,
+          "treesSha256": "f72fa154ad846869d08e63f701f95cb49a56e4914465b40464819e290eb5f4af"
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "pip",
+          "cascade": 2,
+          "counts": [
+            1001,
+            388,
+            1253,
+            163,
+            1
+          ],
+          "receiptSHA256": "5c1a4291f6ad0cfe1e3ff370c1e52250db690286a62e1c618f828c2098d49e92",
+          "depthSHA256": "45ff3ddb00dddef50e88dcd76556c9f664edde8904bb1927380da1c099b3395d",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 0,
+          "both": 606196,
+          "exactDepth": 566543,
+          "nearer": 18645,
+          "farther": 21008,
+          "within4": 604713,
+          "treesSha256": "7de25dc9585f6542a05be7f2748af70db8a905b77419be497d244a7128ab5cf5"
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "main",
+          "cascade": 0,
+          "counts": [
+            239,
+            89,
+            198,
+            18,
+            0
+          ],
+          "receiptSHA256": "810fc66aa47efff939fe538b60ddd8a87d84f1f4dfd07da8104168dae93755a4",
+          "depthSHA256": "472f4b3a1e540ed13ed6914f5954237ba75ef8b606e22a6f5fc223708d9cc354",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 7,
+          "both": 4056120,
+          "exactDepth": 3757353,
+          "nearer": 176696,
+          "farther": 122071,
+          "within4": 4055382,
+          "treesSha256": "8ed95c5b2e444fe57dbd484d976fc688560f44c5850290ccf89b484d3a8034ca"
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "main",
+          "cascade": 1,
+          "counts": [
+            565,
+            204,
+            529,
+            67,
+            0
+          ],
+          "receiptSHA256": "0fc7cf065750a92425ab390b948441c5bc004dc4ae6725cb9bdc69f4f7f2f3c6",
+          "depthSHA256": "8208a642ef81e3d275bedfdf64c10a6147afddb6f148fe5a9e2d9449d2f04188",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 24,
+          "both": 3891676,
+          "exactDepth": 3703078,
+          "nearer": 96593,
+          "farther": 92005,
+          "within4": 3888685,
+          "treesSha256": "39fa8653f80bec996eba2c5480e43c90bd3f8854d9d0415d21f0f996d638502c"
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "main",
+          "cascade": 2,
+          "counts": [
+            1171,
+            499,
+            1736,
+            163,
+            1
+          ],
+          "receiptSHA256": "e91f95a7d082725ba7612d7f3d7eecb59bfbc805574182caef783af644fc2db7",
+          "depthSHA256": "9745983b6596d88c78755a634eab5385b1756bc85b0a4cb1ab6a9671d6a2fe2e",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 0,
+          "both": 803563,
+          "exactDepth": 744788,
+          "nearer": 30088,
+          "farther": 28687,
+          "within4": 802181,
+          "treesSha256": "4ba084bcb9574cff3400ef118713230e08a3ff25430e2fbbfc3602bba7ae9951"
+        },
+        {
+          "play": 800,
+          "dev": 1197,
+          "view": "main",
+          "cascade": 0,
+          "counts": [
+            294,
+            79,
+            178,
+            25,
+            0
+          ],
+          "receiptSHA256": "6ef92568c1378f83797e321ef2a303d3241c7dc0ff0960268a55e8d2d8dd5d09",
+          "depthSHA256": "82c37f73bb51d6b43431b1d2a6d1a942229523c153d9fa3f8d7744ff6adc0f27",
+          "matrixExact": true,
+          "nativeOnly": 1,
+          "refOnly": 3,
+          "both": 4039588,
+          "exactDepth": 3752603,
+          "nearer": 164090,
+          "farther": 122895,
+          "within4": 4038572,
+          "treesSha256": "a3f61e234bf58d94b66332638c0596e07e9971da6a30fcf99ca6ccb3bdbc0bcb"
+        },
+        {
+          "play": 800,
+          "dev": 1197,
+          "view": "main",
+          "cascade": 1,
+          "counts": [
+            608,
+            207,
+            535,
+            99,
+            0
+          ],
+          "receiptSHA256": "644431f248dfe84865b5ba46132402909680cce74a5d109f06936b865ba44674",
+          "depthSHA256": "946b7ffd84b09df12a9712cb0be68b902397b15268f52d73f55ca9995f6ca20f",
+          "matrixExact": true,
+          "nativeOnly": 2,
+          "refOnly": 1,
+          "both": 3851690,
+          "exactDepth": 3629618,
+          "nearer": 105073,
+          "farther": 116999,
+          "within4": 3847323,
+          "treesSha256": "eba5dbe044d8050448aea2c6bc7a801738908462db136af48853314c7c2a8fe2"
+        },
+        {
+          "play": 800,
+          "dev": 1197,
+          "view": "main",
+          "cascade": 2,
+          "counts": [
+            1175,
+            505,
+            1694,
+            161,
+            1
+          ],
+          "receiptSHA256": "29e2cb2a41e4a1edfe3b736b4f8fa8dfad2f0f91abb7a488c9c200c5a6123b53",
+          "depthSHA256": "f90318283b63653009ac2d38831fc4c371dfa755a334386ed9486a2d0cd0766d",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 0,
+          "both": 784805,
+          "exactDepth": 738107,
+          "nearer": 24548,
+          "farther": 22150,
+          "within4": 783082,
+          "treesSha256": "dd68a6531a6ad203efd93a1c76c0c3518dd089c64a444d512c2d745b000a93d4"
+        },
+        {
+          "play": 1775,
+          "dev": 2172,
+          "view": "main",
+          "cascade": 0,
+          "counts": [
+            307,
+            74,
+            165,
+            52,
+            0
+          ],
+          "receiptSHA256": "4c3d9d35bbc674cae6aca0f28ff772a52c9a61a79869d9f2aae24d75385f5118",
+          "depthSHA256": "d9f6286a52d1cb931081a5fb0e89e5ae105e43840b97cc36cc9f379d18276a72",
+          "matrixExact": true,
+          "nativeOnly": 1,
+          "refOnly": 0,
+          "both": 4192130,
+          "exactDepth": 3992093,
+          "nearer": 116096,
+          "farther": 83941,
+          "within4": 4191045,
+          "treesSha256": "8cb7c44a4d8ad4aa3d4dc28302bfbb70923a297b913378ea80d33a05b9abff1b"
+        },
+        {
+          "play": 1775,
+          "dev": 2172,
+          "view": "main",
+          "cascade": 1,
+          "counts": [
+            555,
+            218,
+            531,
+            87,
+            0
+          ],
+          "receiptSHA256": "f3240683d3ddb0431f445670273fc7ab749c830d73f51408b06b2936a0abeab1",
+          "depthSHA256": "9a71a7e3df50742d2003c35c65518ce6c3bbc00d74ae29d7ff44a443cba7506c",
+          "matrixExact": true,
+          "nativeOnly": 1,
+          "refOnly": 1,
+          "both": 4097920,
+          "exactDepth": 3902376,
+          "nearer": 100660,
+          "farther": 94884,
+          "within4": 4092187,
+          "treesSha256": "a8a6ae986e2ad9f52e1a2bc24f61487b54d5ab7c7ec5cdbd554e9ba47b698274"
+        },
+        {
+          "play": 1775,
+          "dev": 2172,
+          "view": "main",
+          "cascade": 2,
+          "counts": [
+            1104,
+            497,
+            1645,
+            100,
+            0
+          ],
+          "receiptSHA256": "da6a2daaeff1b4d82bb29d8a64c74e47d730cab8d93af7532ff7289be346186c",
+          "depthSHA256": "0d89b179dde872c029340413cad7454bc46f4d14e45a92c507bbc646befbc3ce",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 0,
+          "both": 795924,
+          "exactDepth": 743199,
+          "nearer": 25369,
+          "farther": 27356,
+          "within4": 794333,
+          "treesSha256": "3ecea7607b689aa7c180fea163e730ed73ea426fbb216e02cf81e027ab446824"
+        }
+      ]
+    }
+  ],
+  "markers": {
+    "LEVELRIGID": {
+      "rows": 2519,
+      "different": 69,
+      "cols": {
+        "8": 69
+      },
+      "first": [
+        978,
+        1375,
+        "main",
+        ""
+      ],
+      "last": [
+        1046,
+        1443,
+        "main",
+        ""
+      ],
+      "views": {
+        "main": 69
+      }
+    },
+    "LEVELRIGIDKEY": {
+      "rows": 2519,
+      "different": 68,
+      "cols": {
+        "4": 68
+      },
+      "first": [
+        978,
+        1375,
+        "main",
+        ""
+      ],
+      "last": [
+        1045,
+        1442,
+        "main",
+        ""
+      ],
+      "views": {
+        "main": 68
+      }
+    },
+    "LEVELSKIN": {
+      "rows": 2519,
+      "different": 134,
+      "cols": {
+        "5": 134,
+        "6": 132
+      },
+      "first": [
+        958,
+        1355,
+        "main",
+        ""
+      ],
+      "last": [
+        1150,
+        1547,
+        "main",
+        ""
+      ],
+      "views": {
+        "main": 134
+      }
+    },
+    "LEVELHANDS": {
+      "rows": 2269,
+      "different": 0,
+      "cols": {}
+    },
+    "LEVELLIGHT": {
+      "rows": 2518,
+      "different": 0,
+      "cols": {}
+    },
+    "LEVELSUN": {
+      "rows": 6453,
+      "different": 0,
+      "cols": {}
+    }
+  },
+  "play250": {
+    "device": 647,
+    "staticExact": 3706,
+    "treeBatchesExact": 1359,
+    "instances": 4167,
+    "checks": "Six ordered lists per view and cascade across PiP and main. Matched geometry, ordinal, LOD window, batch size and FNV-1a32 of the 16-float instance rows. Hashes are not per-instance identity proofs."
+  },
+  "repeat": {
+    "tag": "t7c",
+    "additionalPlays": [
+      958,
+      978,
+      1006,
+      1046,
+      1150
+    ],
+    "labels": {
+      "text": "R5 / n7-t7c",
+      "width": 204,
+      "height": 46,
+      "maskHeight": 30,
+      "maskWidth": 176,
+      "intermediate": 401,
+      "white": 1066,
+      "different": 0,
+      "maxError": 0,
+      "rawSHA256": "51bccc46fe94f7a05a5750fc174ae70d39d7700fd147b915cc8fc510fb104517"
+    },
+    "vsStaticSummaries": {
+      "LEVELRIGID": {
+        "rows": 2519,
+        "different": 0,
+        "cols": {}
+      },
+      "LEVELRIGIDKEY": {
+        "rows": 2519,
+        "different": 0,
+        "cols": {}
+      },
+      "LEVELSKIN": {
+        "rows": 2519,
+        "different": 0,
+        "cols": {}
+      },
+      "LEVELHANDS": {
+        "rows": 2269,
+        "different": 0,
+        "cols": {}
+      },
+      "LEVELLIGHT": {
+        "rows": 2518,
+        "different": 0,
+        "cols": {}
+      },
+      "LEVELSUN": {
+        "rows": 6453,
+        "different": 0,
+        "cols": {}
+      }
+    },
+    "vsTreeSummaries": {
+      "LEVELRIGID": {
+        "rows": 2519,
+        "different": 69,
+        "cols": {
+          "8": 69
+        },
+        "first": [
+          978,
+          1375,
+          "main",
+          ""
+        ],
+        "last": [
+          1046,
+          1443,
+          "main",
+          ""
+        ],
+        "views": {
+          "main": 69
+        }
+      },
+      "LEVELRIGIDKEY": {
+        "rows": 2519,
+        "different": 68,
+        "cols": {
+          "4": 68
+        },
+        "first": [
+          978,
+          1375,
+          "main",
+          ""
+        ],
+        "last": [
+          1045,
+          1442,
+          "main",
+          ""
+        ],
+        "views": {
+          "main": 68
+        }
+      },
+      "LEVELSKIN": {
+        "rows": 2519,
+        "different": 134,
+        "cols": {
+          "5": 134,
+          "6": 132
+        },
+        "first": [
+          958,
+          1355,
+          "main",
+          ""
+        ],
+        "last": [
+          1150,
+          1547,
+          "main",
+          ""
+        ],
+        "views": {
+          "main": 134
+        }
+      },
+      "LEVELHANDS": {
+        "rows": 2269,
+        "different": 0,
+        "cols": {}
+      },
+      "LEVELLIGHT": {
+        "rows": 2518,
+        "different": 0,
+        "cols": {}
+      },
+      "LEVELSUN": {
+        "rows": 6453,
+        "different": 0,
+        "cols": {}
+      }
+    },
+    "matchingSharedFiles": 159,
+    "poses": "First tree replay differs from static-only in unsampled actor summaries. The extended tree replay matches all original static-only actor summaries. The sample schedule changed. Cause unresolved."
+  },
+  "hardwareProbe": {
+    "scope": "Three tree and ten model PSOs created, reset and recreated. Label drawn twice on each offscreen target. No model or tree draws in this probe.",
+    "device": "10de:2204",
+    "debugFaults": 0,
+    "discarded": 0,
+    "exeSha256": "aaf6fd85560258e7ea74e93167c435aaac8175bb69721776cb8d7fa6094b4370",
+    "labels": [
+      {
+        "text": "R5 / n7-z7b",
+        "width": 212,
+        "height": 46,
+        "maskHeight": 31,
+        "maskWidth": 184,
+        "intermediate": 423,
+        "white": 1180,
+        "different": 0,
+        "maxError": 0,
+        "rawSHA256": "f381d11f111f8794b789945280a9dce11c5eb1440e8fa24b7c18aac52bc062c4"
+      },
+      {
+        "text": "R5 / n7-z7b",
+        "width": 106,
+        "height": 23,
+        "maskHeight": 16,
+        "maskWidth": 92,
+        "intermediate": 210,
+        "white": 222,
+        "different": 0,
+        "maxError": 0,
+        "rawSHA256": "0a3c9fffbff3243e04a0fc4b40a9f90de554e29f54d278c6a8b444fbf462efad"
+      }
+    ]
+  }
+}
