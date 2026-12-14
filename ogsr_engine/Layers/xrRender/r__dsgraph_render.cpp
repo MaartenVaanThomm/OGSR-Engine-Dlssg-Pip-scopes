@@ -151,12 +151,23 @@ void levelLiveConsiderTree(u32 context, const _TreeItem& tree, const bool skip_t
 // N7 M1 deferred static material of one pass-0 static group: the L_material
 // word this group's own SPass feeds CBackend::apply_lmaterial - the stage-0
 // sbase texture's m_material through the same (m_material+.5f)/4.f mapping,
-// with the two pinned exact original-shader overrides. Read-only inspection
-// of the pass resources: the real PS cName and the live texture object are
+// with the pinned exact original-shader overrides: 0.15f for
+// deffer_base_aref_bump-hq and 0.95f for the six deffer terrain variants.
+// Read-only inspection of the pass resources:
+// the real PS cName and the live texture object are
 // read, nothing is loaded, bound or uploaded, and no D3D11 call is made. The
 // pinned observation of 1364 sampled groups holds exactly one stage-0 entry
 // per group; a missing or ambiguous resource, an unsupported shader family
 // or an out-of-range word fails the view through the live bridge.
+//
+// Bounded LEVELGBPASS diagnostics, armed deferred and immediate thread only
+// (the single call site below is guarded on both): one row per exact terrain
+// variant's first accepted occurrence, at most one per variant per run, and
+// one row per rejected PS name right before the view fails. Each row carries
+// Device.dwFrame, the PS name (precision-limited %.120s), the actual sbase m_material and the chosen
+// word, or the failure reason when rejected. No pointer is retained or
+// printed; the flags below are touched only by the immediate thread.
+bool g_levelStaticTerrainLogged[level_view::kStaticMaterialTerrainCount] = {};
 float levelLiveStaticMaterial(SPass* pass)
 {
     if (!pass)
@@ -205,8 +216,22 @@ float levelLiveStaticMaterial(SPass* pass)
     std::string error;
     if (!level_view::selectStaticMaterial(psName, sbase->m_material, material, error))
     {
-        level_live_bridge::fail(error.empty() ? "static_material_select_failed" : error.c_str());
+        const char* reason = error.empty() ? "static_material_select_failed" : error.c_str();
+        // Rejected PS name: one bounded LEVELGBPASS row before the view
+        // fails, with the frame, the name, the actual sbase m_material and
+        // the failure reason.
+        Msg("LEVELGBPASS %u %.120s %f rejected %s", Device.dwFrame, psName, sbase->m_material, reason);
+        level_live_bridge::fail(reason);
         return 0.f;
+    }
+    // First accepted occurrence of each exact terrain variant: one bounded
+    // LEVELGBPASS row with the frame, the PS name, the actual sbase
+    // m_material and the chosen pinned word.
+    const int terrain = level_view::staticMaterialTerrainIndex(psName);
+    if (terrain >= 0 && !g_levelStaticTerrainLogged[terrain])
+    {
+        g_levelStaticTerrainLogged[terrain] = true;
+        Msg("LEVELGBPASS %u %.120s %f chosen %f", Device.dwFrame, psName, sbase->m_material, material);
     }
     return material;
 }

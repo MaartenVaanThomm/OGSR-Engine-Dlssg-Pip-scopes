@@ -40,8 +40,10 @@
 // for every other mode, so every earlier mode keeps its exact previous
 // bytes. The word of one draw mirrors CBackend::apply_lmaterial, the stage-0
 // sbase texture's m_material through the same (m_material+.5f)/4.f mapping,
-// with the two pinned exact original-shader overrides; selectStaticMaterial
-// below is the portable rule, finite values inside [0, 4/3] only.
+// with the pinned exact original-shader overrides - 0.15f for
+// deffer_base_aref_bump-hq and 0.95f for the six deffer terrain variants;
+// selectStaticMaterial below is the portable rule, finite values inside
+// [0, 4/3] only.
 // Static material stream by GLM 5.3 Flash (Z.ai, T3 Code).
 
 #include <cmath>
@@ -74,22 +76,49 @@ static_assert(sizeof(Atmosphere) == 80, "level_view::Atmosphere must be 80 bytes
 struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; Atmosphere atmosphere{}; bool lit=false; level_rigid::Stream rigid{}; level_skin::Stream skin{}; level_skin::Stream hands{}; float handsProjection[16]{}; level_lighting::Stream lighting{}; bool deferred=false; std::vector<float> staticMaterial{}; };
 
 // Exact case-sensitive PS resource names whose original shaders override the
-// L_material word apply_lmaterial derives from the sbase texture. Every other
+// L_material word apply_lmaterial derives from the sbase texture:
+// deffer_base_aref_bump-hq pins 0.15f and the six deffer terrain variants pin
+// 0.95f, verified from the original r3 shader sources - deffer_impl_flat.ps
+// and deffer_terrain_high_flat.ps write 0.95f into pack_gbuffer's pos.w (the
+// SM material word) and the other four include one of these two. Every other
 // observed deffer_base_* draw keeps the texture formula; there is no fuzzy
-// family inference (an aref name never implies flora here) and no private
-// shader text. Names shorter than the prefix never match it.
+// family inference (an aref name never implies flora here, a terrain
+// near-miss never gets the pinned word) and no private shader text. Names
+// shorter than the prefix never match it.
 constexpr char kStaticMaterialArefBumpHq[] = "deffer_base_aref_bump-hq";
-constexpr char kStaticMaterialImplFlatD[] = "deffer_impl_flat_d";
+constexpr const char* kStaticMaterialTerrain[] = {
+    "deffer_impl_flat",
+    "deffer_impl_flat_d",
+    "deffer_impl_lmh_flat",
+    "deffer_impl_lmh_flat_d",
+    "deffer_terrain_high_flat",
+    "deffer_terrain_high_flat_d",
+};
+constexpr size_t kStaticMaterialTerrainCount =
+    sizeof(kStaticMaterialTerrain) / sizeof(kStaticMaterialTerrain[0]);
 constexpr char kStaticMaterialPrefix[] = "deffer_base_";
 constexpr float kStaticMaterialMin = 0.f;
 constexpr float kStaticMaterialMax = 4.f / 3.f;
 
+// The index of the exact terrain PS name in kStaticMaterialTerrain, or -1
+// when the name is not one of them: exact case-sensitive equality only, so a
+// near-miss name never selects the pinned terrain word.
+inline int staticMaterialTerrainIndex(std::string_view name) {
+    for (size_t i = 0; i < kStaticMaterialTerrainCount; ++i)
+        if (name == kStaticMaterialTerrain[i])
+            return static_cast<int>(i);
+    return -1;
+}
+
 // One deferred static material word: the level_live_bridge producer passes
 // the group's real PS resource name and the m_material of its exactly one
 // stage-0 sbase texture, and this rule returns the word apply_lmaterial would
-// feed for the draw. Unsupported shader families, missing names and words
-// that are nonfinite or outside [0, 4/3] are errors, never clamped. The name
-// is borrowed as a string_view: one call per static group allocates nothing.
+// feed for the draw: the texture formula for every other deffer_base_* name,
+// 0.15f for deffer_base_aref_bump-hq and 0.95f for the six terrain variants,
+// the pinned overrides ignoring textureMaterial entirely. Unsupported shader
+// families, missing names and words that are nonfinite or outside [0, 4/3]
+// are errors, never clamped and never guessed. The name is borrowed as a
+// string_view: one call per static group allocates nothing.
 inline bool selectStaticMaterial(std::string_view name, float textureMaterial, float& out, std::string& error) {
     if (name.empty()) {
         error = "static_material_ps_missing";
@@ -97,7 +126,7 @@ inline bool selectStaticMaterial(std::string_view name, float textureMaterial, f
     }
     if (name == kStaticMaterialArefBumpHq) {
         out = 0.15f;
-    } else if (name == kStaticMaterialImplFlatD) {
+    } else if (staticMaterialTerrainIndex(name) >= 0) {
         out = 0.95f;
     } else if (name.compare(0, sizeof(kStaticMaterialPrefix) - 1, kStaticMaterialPrefix) == 0) {
         out = (textureMaterial + 0.5f) / 4.f;
