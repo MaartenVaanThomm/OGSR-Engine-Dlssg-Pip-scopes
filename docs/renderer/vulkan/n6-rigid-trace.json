@@ -1,0 +1,189 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "base": "567bd4c84",
+  "diagnostic_only": true,
+  "sha256": {
+    "rigid-final.exe": "0606c90bcbab05e059192b5ea1a84780e8de6342671f3d5ce3705121612f5b27",
+    "rigid-final-cpu.log": "327160e5309de8529488d6ee20839a0f5e14aea2e6df3bdd591e52307bbad882",
+    "clean-a-check.json": "f652517a8c99665f63d791ab95c5769e0ab7e0ac00d0e96c36ce74d98cecc404",
+    "r4-frustum.json": "8ac9a446a216ce57443a68ea758d4efb3ec854f7b38840c833627aa1eb223475",
+    "r4-frustum/game.log": "0353c4cd7cae65c08f242158b02294915426a9383a277b006661b3ec0aad7b39",
+    "r4-frustum/run.json": "b36f4679fc17d41b1a3516d699716e0ace5887dcaaa19bea7f541281f459bbcf",
+    "rigid-d.exe": "617ad091c90ddb912a962b4746dd0d1c13377c1625f0ce33329bf49d849a4de2",
+    "rigid-pose.exe": "6f8a3518ca7f4e4e30c759c5c0f5b2e2b33c515674d9bf3192eea9ef719d5f07",
+    "rigid-pool2.exe": "4e0c7ca898f93eabe98e55242ef5e6b2ca290b3b097fe29ed12c94e36f2f60ce",
+    "early-ik.exe": "0c11eb2784d8f35fb75a37bb1e0a71862081a82b54d76fef8f331b5a5f7f6957",
+    "rigid-early.imr": "ba5b0c0330fd9339251433377d8f138cab45de6cdf7e7b90a17981e94488385a",
+    "draw-rigid-b.dll": "54e66e9819f25226563d3c98107baaa82d1383c657aeac74d2c882010c913a04",
+    "rigid-frustum.exe": "38c576ca7305633931e523c64c2ddad15b23222b37e3b708e53fbad3ede0e9a4",
+    "run-n6.ps1": "b704c97ebd17331c2094e84a2a57f6d1b1c1d415abfa9218ab3024c6c86efdfd",
+    "ros-ref-b/run.json": "bbc70658915f7d139b4cfbc2f99afc04fd42f5cf05d6451d9d0d82874cec7e01",
+    "ros-ref-b/game.log": "51444b31ddfcdb720e19085a96062ca8426326b3f3c886f6f207c00f894b57c8",
+    "pose-ref-a/run.json": "3f66e5cf768677c4abb72c9a23bc94a0edb88830ebe490981b15736d1c359b04",
+    "pose-ref-a/game.log": "474ab56043b72c7f18b7d1f67066430c359ea6ba94ef2763aa6ad51db5e1e26a",
+    "pose-vk-a/run.json": "f6a754749b80b021a87f184eb6dd9fff98ac2bc8297f50b5ed026ae9750f8a59",
+    "pose-vk-a/game.log": "bf1073c671a387d16e995fcc4c7a0ff30f5b4de5660c8fea8f3bacf6e2723f1d",
+    "pool-vk-a/run.json": "0804855321d3a3c3b16e5b9d1bb6e79164d8863115a351c734b3dd64443f6fcd",
+    "pool-vk-a/game.log": "e3b4048ad82e5ea2643a4f4e521420a30c37b992c809eea47e25a56af81145e1",
+    "ik-ref-a/run.json": "190dc87002429b193f1315d5e1b1f54ddb50ddf35f2b95af6e5f5f980224b5c7",
+    "ik-ref-a/game.log": "f4512a9b0261f03c325d9ba24ba3a6e7d646acba4f5f649da2189afd2a7551f5",
+    "ik-vk-a/run.json": "cb1c41c60c49b126ffc7fd8e1b2b735d3e2ebe1d735eb76d4e85584a215ac8b2",
+    "ik-vk-a/game.log": "b373c64c70880cb76c3b62ad9a2477eb6b9c4101d3f28f7de7bbc043190b2bca",
+    "frustum-vk-a/run.json": "9a2d300749b147b70daa80f8a5e62f83b05a12be650c84bfdfc85c69d984221d",
+    "frustum-vk-a/game.log": "f33b8297ef724c0f9ea407b229c67f336ce893379c1b2405028eaa3fa181be20",
+    "clean-a-ref/run.json": "9763e30ee1a4b5291bd605c09affe58638bf586e25bd474748d2260db4812394",
+    "clean-a-ref/game.log": "dd74077a841645d1506b7839a57afb747b94e0a0dcfbd64b8742794821425253",
+    "clean-a-vk/run.json": "c55ccd3d47180ff72406a8437cfdd4e7d11567dd9a1d558d916d2a0cc5b5dbf1",
+    "clean-a-vk/game.log": "1bead4e03931cb06634fc8dada888f42f2680c47aaaf7c9eee061344d704b845"
+  },
+  "overlays": {
+    "N61A4": {
+      "file": "xr_3da/device.cpp",
+      "sha256": "b019f950336779bc005656e1feb477527d85159ea28099198476e5684cacb108"
+    },
+    "N61ROS": {
+      "file": "Layers/xrRender/r__dsgraph_render.cpp",
+      "sha256": "99092188c96f76f02759772dec8b15c4ff6bc3ea94491014af2d4dc5cdbec047"
+    },
+    "N61Pose": {
+      "file": "Layers/xrRenderPC_R4/cordon_rigid.h",
+      "sha256": "878b61384357fc9074f58c4b99be33fa2e493d04fcac96692639258cc32f40fc"
+    },
+    "N61Pool2": {
+      "file": "Layers/xrRenderPC_R4/vk_world.h",
+      "sha256": "efeeb0d35f04e963b9f760963ec0219e57fa5d175968ee8715f9be670a9bdde8"
+    },
+    "N61IK": {
+      "file": "xrGame/IKLimbsController.cpp",
+      "sha256": "08b5b40ab462a43b2a0205333dd14fe07bb8aa738d3e1d365630068b3e8dc531"
+    },
+    "N61Frustum": {
+      "file": "Layers/xrRenderPC_R4/vk_loading_renderer.h",
+      "sha256": "13abe90161bbbc3ed84278c641196e8f76060f526cd27bf01363edfd5a85321e"
+    }
+  },
+  "runs": {
+    "ros-ref-b": {
+      "build": "rigid-d",
+      "plays": 2551,
+      "rigid": "996d2ace467bc19cf56f1859c50e600620988248874cfab5fdbd7f0a0276371f",
+      "ik": 0,
+      "ik_events_excluding_stack": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "updates": {},
+      "pose": 0,
+      "pose_events": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "pose-ref-a": {
+      "build": "rigid-pose",
+      "plays": 2551,
+      "rigid": "996d2ace467bc19cf56f1859c50e600620988248874cfab5fdbd7f0a0276371f",
+      "ik": 0,
+      "ik_events_excluding_stack": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "updates": {},
+      "pose": 5766,
+      "pose_events": "c1c5883c808364d512a713bfc09bd5fcd3ffb8d4e98e644b0e487116749b7c03"
+    },
+    "pose-vk-a": {
+      "build": "rigid-pose",
+      "plays": 2551,
+      "rigid": "a18e7fe46c5c29ab5cf55b1882ba9efc2f8dffba3c0fc85dd3cf807ed4356e76",
+      "ik": 0,
+      "ik_events_excluding_stack": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "updates": {},
+      "pose": 5766,
+      "pose_events": "12224018f916097b43794cf7db7f716a11b063fbfb90588d592e19cc716fdc35"
+    },
+    "pool-vk-a": {
+      "build": "rigid-pool2",
+      "plays": 2551,
+      "rigid": "a18e7fe46c5c29ab5cf55b1882ba9efc2f8dffba3c0fc85dd3cf807ed4356e76",
+      "ik": 0,
+      "ik_events_excluding_stack": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "updates": {},
+      "pose": 5766,
+      "pose_events": "12224018f916097b43794cf7db7f716a11b063fbfb90588d592e19cc716fdc35"
+    },
+    "ik-ref-a": {
+      "build": "early-ik",
+      "plays": 121,
+      "rigid": "843f4c7f1090a81cbdd58e2b44ec22975e2e2384889d6caa95e1c9e50d359922",
+      "ik": 1913,
+      "ik_events_excluding_stack": "97bb33876e03efb8614ec0bdb372b2381553ddc139504a65f7782c5ea2be9814",
+      "updates": {
+        "8911": 110,
+        "8893": 110,
+        "8485": 110,
+        "7567": 110
+      },
+      "pose": 1255,
+      "pose_events": "5e49d6b3cc88b1259b2d16766148d30bf0639072fe12a39e226d0648b22e63fb"
+    },
+    "ik-vk-a": {
+      "build": "early-ik",
+      "plays": 121,
+      "rigid": "ecd1a832c9c35abee83538c2dbf953aa06d69a35823c2f2030fff29631b8399b",
+      "ik": 2077,
+      "ik_events_excluding_stack": "ebf8621408a56c83d0b753853e0eac3a35dc9ccce8082c5d5de82e7ebbd8c13a",
+      "updates": {
+        "8485": 151,
+        "8893": 151,
+        "8911": 151,
+        "7567": 151
+      },
+      "pose": 1255,
+      "pose_events": "a07b836ccdf56329152bc7f2932cadeed55a0c04840dc913522488b84fa1853c"
+    },
+    "frustum-vk-a": {
+      "build": "rigid-frustum",
+      "plays": 2551,
+      "rigid": "c71ed436a07015935284a4447ae2bccd7ba90a2b117345837d2ec5e5bc5b222a",
+      "ik": 1913,
+      "ik_events_excluding_stack": "7cc3cb3a4dde362a33d97e6b62f7050072ffdba8c68a8fe6e1a08864377ec6ed",
+      "updates": {
+        "8911": 110,
+        "8893": 110,
+        "8485": 110,
+        "7567": 110
+      },
+      "pose": 5766,
+      "pose_events": "e78b62469645449ae934cbd221a29135d71ffa00e5eaa10dc90d70ca071a25e2"
+    },
+    "clean-a-ref": {
+      "build": "rigid-final",
+      "plays": 2551,
+      "rigid": "996d2ace467bc19cf56f1859c50e600620988248874cfab5fdbd7f0a0276371f",
+      "ik": 0,
+      "ik_events_excluding_stack": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "updates": {},
+      "pose": 0,
+      "pose_events": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures": "47006acd278e6d77389ef628e471971d41f27503383cd9dd1ce565cfe312ba74"
+    },
+    "clean-a-vk": {
+      "build": "rigid-final",
+      "plays": 2551,
+      "rigid": "c71ed436a07015935284a4447ae2bccd7ba90a2b117345837d2ec5e5bc5b222a",
+      "ik": 0,
+      "ik_events_excluding_stack": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "updates": {},
+      "pose": 0,
+      "pose_events": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "captures": "4fd11bcbb195923e4e561230e58ae22dd35257072a2786283cc78ec4774d0014"
+    }
+  },
+  "clean_source": "36c51c06a",
+  "pair": {
+    "records": 2551,
+    "different": 187,
+    "current_key_differences": 96,
+    "first_difference_play": 11,
+    "capture_differences": [
+      "f250/main.rigid"
+    ],
+    "object": 8911,
+    "ordinal": 47,
+    "word_index": 27,
+    "expected": "rejected"
+  }
+}
