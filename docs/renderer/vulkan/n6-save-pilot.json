@@ -1,0 +1,70 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "engine": "3879030f6",
+  "module": "94823d90f",
+  "fixtures": "d42c2df5f",
+  "result": "Rejected at the second world start",
+  "exit": 3,
+  "restored": true,
+  "presents": 986,
+  "world_generations_presented": 1,
+  "replay_frames": 584,
+  "diagnostic_frames": [
+    29,
+    87
+  ],
+  "markers": [
+    "baseline",
+    "saving",
+    "departed"
+  ],
+  "marker_dev": [
+    417,
+    659,
+    961
+  ],
+  "torch_on": [
+    0,
+    1,
+    0
+  ],
+  "movement_m": [
+    2.08508,
+    1.86534
+  ],
+  "thumbnail": {
+    "request_dev": 661,
+    "readback_dev": 661,
+    "extent": [
+      768,
+      768
+    ],
+    "bytes": 589952,
+    "method": "Pillow DDS decode, bilinear source resize, RGB code differences",
+    "source_mae": 3.68971,
+    "source_psnr_db": 32.01951,
+    "flipped_psnr_db": 12.1283,
+    "stale_dev398_psnr_db": 15.91168
+  },
+  "errors": [
+    "Reference replay refused secondary console script",
+    "Nonempty optional world capture directory rejected on second upload"
+  ],
+  "sha256": {
+    "save-a.exe": "382fe2ff9a928d15b7cb80d6e384fe4cb31353a1e5272a40f40b74c5ad072e0e",
+    "draw-flat-c.dll": "ab505f8e1259712d5e721766f2d13803e7097806ce6b7ea2e1fd7057dd0583c7",
+    "save-a-cpu.log": "4c11de00c042e82cc0d5c6ef17d7ca5a7a967cc3cf897b6bf603eda9199b14c8",
+    "save-a.log": "8deb1f83d7192a15dcdf52ecc9ef88e4d4d8d59d35c0730158d4e9833f0b979f",
+    "run-save.ps1": "23887482e07034a45f50a1c6a9d9921307edae2d7c77f4553a53a494fcffd253",
+    "fresh-a/run.json": "5d40cc9cd687dfb753af1f0fd40c2417655091903cf0d5f50087b84355810c05",
+    "fresh-a/game.log": "c4343187ae2cee7098674297952f79f1f36e291fb5c2ec3d365a495c3e40c1e0",
+    "fresh-a/vkn64slot.dds": "539a33f029ad42d83ec56840f9f281358eeeaa746a653179996bdd6b005b416a",
+    "fresh-a/vkn64slot.sav": "34e59d48aeb66206cff14f12374117201178df1b0bc935dd63a8916a31e731b3",
+    "fresh-a/world/thumbnail/d661.rgba": "95f403ef933281bd988070cc80424677630e4f003a82b63f31c9491bbbb5cf94",
+    "fresh-a/world/flat/d398/after.raw": "13ebfa74046d1d51a796a8f3f64e9ebdbb3dbfd4502f250f234a85176de9baf0",
+    "save-fixtures/n64-save.imr": "4e4a15757602392563bf4cacce696c7b3ec1b252042cff132c5980f3e9d4ed8d",
+    "save-fixtures/n64-reloaded.imr": "7e3094a0080f7b302e7293713e990047787fe9da020d4f4c1517122c8d70283c",
+    "save-fixtures/n64-load.ltx": "a9bc2cd7c5c35a332e344d6f409b9ca427a91c7c4b94c6b3fc2ea4c7cca9ebdd",
+    "fresh-a/n64-save_20261214_190005.csv.route.csv": "eb7de7d273d54dca23b107f3397270cf5f187f3641aab3ba72a0ccc5fa8699a8"
+  }
+}
