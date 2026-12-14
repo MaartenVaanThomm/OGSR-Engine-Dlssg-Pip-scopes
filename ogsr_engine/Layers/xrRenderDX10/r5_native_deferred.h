@@ -26,10 +26,12 @@
 // Per record(): bind the full viewport/scissor, bind
 // LightTargets::srvHeap() once with t0..t4 plus t6..t7 as one table of
 // two ranges (t5 stays a root SRV, so the table skips it), a
-// root CBV for b0 (constants fill all 256 bytes including the final
-// fogNear/fogFar row) and a root SRV for t5 lightWords (same 64 KiB
-// upload, zero-filled past count*64; the mapped pointers are
-// write-only, never read), a static linear-clamp s0 sampler, fresh
+// root CBV for b0 (constants fill 288 bytes including the fogNear/fogFar
+// row plus the Direct response/unscaledSun tail; the 512-byte upload is
+// zero-filled past 288) and a root SRV for t5 lightWords (same 64 KiB
+// upload, zero-filled past count*64; both uploads map write-only with an
+// explicit empty read range, never read), a static linear-clamp s0
+// sampler, fresh
 // TextureCube SRVs at heap slots 5/6 for the two required environment
 // cubemaps (non-owned; the caller keeps the WeatherPass::Upload alive;
 // never transitioned here), one single-target
@@ -43,13 +45,13 @@
 // Shaders compile once per device (strictness + O3, SM5) from
 // std::string(level_gbuffer::source) + "\n" + level_deferred::source,
 // and every entry point is D3DReflect-validated against the exact
-// frozen registers (b0 256 bytes incl. fogNear/fogFar; t5 raw light
-// words over the same 64 KiB upload; PSResolve additionally requires
-// t6/t7 TextureCubes and the s0 sampler) and single-SV_Target0
-// signatures.
+// frozen registers (b0 288 bytes incl. fogNear/fogFar plus the Direct
+// response/unscaledSun tail; t5 raw light words over the same 64 KiB
+// upload; PSResolve additionally requires t6/t7 TextureCubes and the s0
+// sampler) and single-SV_Target0 signatures.
 // FXC thins entry-local dead bindings under O3, so each entry is
-// checked for its required subset (Accum: b0 t0 t2 t5; Resolve: b0 t0
-// t1 t2 t3; Display: t4) with every reflected binding required to
+// checked for its required subset (Accum: b0 t0 t1 t2 t5; Resolve: b0 t0
+// t1 t2 t3 t6 t7 s0; Display: t4) with every reflected binding required to
 // match a frozen register exactly — no fallback, fail closed. A
 // second device is rejected until reset() (call it only while the
 // queue is idle for this instance). No D3D11 calls. No counters.
@@ -83,8 +85,10 @@ class DeferredPass
 public:
     // Per-slot-per-view upload pair, kept alive by the caller until the
     // submission that references it retires. Buffers are UPLOAD heaps
-    // (constants: 256 bytes, fully used incl. the fogNear/fogFar row;
-    // lights: 65536 bytes, count*64 used); refilled on every record(),
+    // (constants: 512 bytes, 288 used for the b0 mirror incl. the
+    // fogNear/fogFar row and the Direct response/unscaledSun tail, the
+    // rest zeroed; lights: 65536 bytes, count*64 used); refilled on every
+    // record(), mapped write-only with an explicit empty read range and
     // never mapped for reading.
     struct Upload
     {
@@ -126,15 +130,20 @@ public:
     // upload. env0/env1 are the required environment cubemaps (square
     // Texture2D x6, single mip, weather UNORM formats, edge <= 4096);
     // both are validated, bound as fresh TextureCube SRVs at heap slots
-    // 5/6, and never transitioned. Fails closed (E_INVALIDARG on bad
-    // input, E_UNEXPECTED on state/identity mismatch, device status on
-    // creation failure); never throws.
+    // 5/6, and never transitioned. direct is the view's
+    // level_lighting::Direct terms: record requires direct.active plus a
+    // passing validateDirect, then bit-copies direct.response onto the
+    // constants.response tail and direct.sun onto constants.unscaledSun.
+    // Fails closed (E_INVALIDARG on bad input, E_UNEXPECTED on
+    // state/identity mismatch, device status on creation failure); never
+    // throws.
     HRESULT record(ID3D12Device* device, ID3D12GraphicsCommandList* list,
         LightTargets& targets, ID3D12Resource* id,
         D3D12_CPU_DESCRIPTOR_HANDLE displayRtv,
         const level_lighting::Stream& stream, Upload& upload,
         float fogNear, float fogFar, ID3D12Resource* env0,
-        ID3D12Resource* env1) noexcept
+        ID3D12Resource* env1,
+        const level_lighting::Direct& direct) noexcept
     {
         try
         {
@@ -160,6 +169,8 @@ public:
             }
 
             if (!level_lighting::validate(stream) || !stream.active)
+                return E_INVALIDARG;
+            if (!direct.active || !level_lighting::validateDirect(direct))
                 return E_INVALIDARG;
             if (stream.lights.size() > 1024)
                 return E_INVALIDARG;
@@ -262,7 +273,8 @@ public:
             HRESULT hr = ensureUpload(device, upload);
             if (FAILED(hr))
                 return hr;
-            hr = fillUpload(stream, width, height, fogNear, fogFar, upload);
+            hr = fillUpload(
+                stream, width, height, fogNear, fogFar, direct, upload);
             if (FAILED(hr))
                 return hr;
 
@@ -282,16 +294,23 @@ public:
             ID3D12Resource* scene =
                 targets.texture(LightTargets::Plane::Scene);
 
-            // Enter: only the Accum pass inputs leave RT.
-            const D3D12_RESOURCE_BARRIER enter[2] = {
+            // Enter: the Accum pass inputs leave RT. The Accum shader
+            // samples the albedoGloss plane (t1) for the direct BRDF, so
+            // Albedo joins ID and Position here, ahead of the Accum draw,
+            // and stays readable through Resolve; everything returns to RT
+            // in the leave barriers below.
+            const D3D12_RESOURCE_BARRIER enter[3] = {
                 detail::transition(
                     id, D3D12_RESOURCE_STATE_RENDER_TARGET,
                     D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
                 detail::transition(
                     position, D3D12_RESOURCE_STATE_RENDER_TARGET,
                     D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
+                detail::transition(
+                    albedo, D3D12_RESOURCE_STATE_RENDER_TARGET,
+                    D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
             };
-            list->ResourceBarrier(2, enter);
+            list->ResourceBarrier(3, enter);
 
             ID3D12DescriptorHeap* heaps[1] = { srvHeap };
             list->SetDescriptorHeaps(1, heaps);
@@ -309,7 +328,8 @@ public:
             list->RSSetScissorRects(1, &scissor);
             list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
-            // Accum: reads t0 (id) + t2 (position) + t5 (lights).
+            // Accum: reads t0 (id) + t1 (albedoGloss) + t2 (position) +
+            // t5 (lights).
             list->SetPipelineState(psoAccum_.Get());
             list->SetGraphicsRootConstantBufferView(0,
                 upload.constants_->GetGPUVirtualAddress());
@@ -319,16 +339,12 @@ public:
             list->OMSetRenderTargets(1, &accumRtv, FALSE, nullptr);
             list->DrawInstanced(3, 1, 0, 0);
 
-            // Resolve inputs join SRV; Accum leaves RT after its write.
-            const D3D12_RESOURCE_BARRIER toResolve[2] = {
-                detail::transition(
-                    albedo, D3D12_RESOURCE_STATE_RENDER_TARGET,
-                    D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
-                detail::transition(
-                    accum, D3D12_RESOURCE_STATE_RENDER_TARGET,
-                    D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
-            };
-            list->ResourceBarrier(2, toResolve);
+            // Resolve inputs join SRV (Albedo is already readable from
+            // the Accum enter barriers); Accum leaves RT after its write.
+            const D3D12_RESOURCE_BARRIER toResolve = detail::transition(
+                accum, D3D12_RESOURCE_STATE_RENDER_TARGET,
+                D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+            list->ResourceBarrier(1, &toResolve);
 
             // Resolve: reads t0 t1 t2 t3 (accum), writes Scene.
             list->SetPipelineState(psoResolve_.Get());
@@ -429,7 +445,7 @@ private:
         };
 
         static constexpr FrozenBinding kFrozen[] = {
-            { "DeferredConstants", 0 /*CBUFFER*/, 0, 1, 0, 256 },
+            { "DeferredConstants", 0 /*CBUFFER*/, 0, 1, 0, 288 },
             { nullptr, 2 /*TEXTURE*/, 0, 1,
                 4 /*TEXTURE2D*/, 0 }, // t0 objectId
             { nullptr, 2 /*TEXTURE*/, 1, 1,
@@ -717,8 +733,8 @@ private:
     }
 
     // VS: no bindings, SV_VertexID in, SV_Position out. Accum needs b0
-    // t0 t2 t5; Resolve needs b0 t0 t1 t2 t3 t6 t7 s0; Display needs t4.
-    // Every entry writes exactly one SV_Target0.
+    // t0 t1 t2 t5; Resolve needs b0 t0 t1 t2 t3 t6 t7 s0; Display needs
+    // t4. Every entry writes exactly one SV_Target0.
     static HRESULT reflect(ID3DBlob* vs, ID3DBlob* psAccum, ID3DBlob* psResolve,
         ID3DBlob* psDisplay)
     {
@@ -760,7 +776,8 @@ private:
             // 7 t6, 8 t7, 9 s0.
             const Entry entries[3] = {
                 { psAccum,
-                    (1u << 0) | (1u << 1) | (1u << 3) | (1u << 6) },
+                    (1u << 0) | (1u << 1) | (1u << 2) | (1u << 3) |
+                        (1u << 6) },
                 { psResolve,
                     (1u << 0) | (1u << 1) | (1u << 2) | (1u << 3) |
                         (1u << 4) | (1u << 7) | (1u << 8) | (1u << 9) },
@@ -994,9 +1011,10 @@ private:
         }
     }
 
-    // 256-byte constants slot, 64 KiB light table. Fixed sizes: an
-    // Upload created for one device is reused for every extent.
-    static constexpr UINT64 kConstantsBytes = 256;
+    // 512-byte constants slot (288 used for the b0 mirror, the rest
+    // zeroed), 64 KiB light table. Fixed sizes: an Upload created for one
+    // device is reused for every extent.
+    static constexpr UINT64 kConstantsBytes = 512;
     static constexpr UINT64 kLightsBytes = 65536;
 
     static HRESULT ensureUpload(ID3D12Device* device, Upload& upload)
@@ -1109,13 +1127,15 @@ private:
         device->CreateShaderResourceView(env, &view, targets.srvCpu(slot));
     }
 
-    // Copies the frozen constants (256 bytes, fully populated incl.
-    // the fogNear/fogFar row) and the light rows (count*64, rest zeroed)
-    // into the upload pair. Write-only maps; the memory is never read
-    // back here.
+    // Copies the frozen constants (288 bytes: the constants() mirror
+    // plus the fogNear/fogFar row and the Direct response/unscaledSun
+    // tail, zero-filled to the 512-byte upload) and the light rows
+    // (count*64, rest zeroed) into the upload pair. Both resources map
+    // write-only with an explicit empty read range; the memory is never
+    // read back here.
     static HRESULT fillUpload(const level_lighting::Stream& stream,
         UINT width, UINT height, float fogNear, float fogFar,
-        Upload& upload)
+        const level_lighting::Direct& direct, Upload& upload)
     {
         if (!upload.constants_ || !upload.lights_ ||
             upload.device_ == nullptr)
@@ -1124,6 +1144,8 @@ private:
         }
         if (!level_lighting::validate(stream) || !stream.active)
             return E_INVALIDARG;
+        if (!direct.active || !level_lighting::validateDirect(direct))
+            return E_INVALIDARG;
         if (!std::isfinite(fogNear) || fogNear < 0.0f ||
             !std::isfinite(fogFar) || !(fogFar > fogNear))
         {
@@ -1131,21 +1153,38 @@ private:
         }
         try
         {
-            static_assert(sizeof(level_deferred::Constants) == 256,
-                "level_deferred::Constants must be 256 bytes");
+            static_assert(sizeof(level_deferred::Constants) == 288,
+                "level_deferred::Constants must be 288 bytes");
             static_assert(offsetof(level_deferred::Constants, fogNear) ==
                     240,
                 "level_deferred::Constants::fogNear must sit at offset 240");
+            static_assert(offsetof(level_deferred::Constants, response) ==
+                    256,
+                "level_deferred::Constants::response must sit at offset 256");
+            static_assert(
+                offsetof(level_deferred::Constants, unscaledSun) == 272,
+                "level_deferred::Constants::unscaledSun must sit at offset 272");
             level_deferred::Constants constants =
                 level_deferred::constants(stream, width, height);
             constants.fogNear = fogNear;
             constants.fogFar = fogFar;
             constants.padFog0 = 0.0f;
             constants.padFog1 = 0.0f;
+            static_assert(sizeof(constants.response) ==
+                    sizeof(direct.response),
+                "Direct::response must fill Constants::response exactly");
+            static_assert(sizeof(constants.unscaledSun) ==
+                    sizeof(direct.sun),
+                "Direct::sun must fill Constants::unscaledSun exactly");
+            std::memcpy(constants.response, direct.response,
+                sizeof(constants.response));
+            std::memcpy(constants.unscaledSun, direct.sun,
+                sizeof(constants.unscaledSun));
 
             void* cpu = nullptr;
+            const D3D12_RANGE readNone{ 0, 0 }; // write-only: no CPU read
             HRESULT hr =
-                upload.constants_->Map(0, nullptr, &cpu);
+                upload.constants_->Map(0, &readNone, &cpu);
             if (FAILED(hr) || cpu == nullptr)
                 return FAILED(hr) ? hr : E_FAIL;
             std::memcpy(cpu, &constants, sizeof(constants));
@@ -1156,7 +1195,7 @@ private:
             };
             upload.constants_->Unmap(0, &wroteConstants);
 
-            hr = upload.lights_->Map(0, nullptr, &cpu);
+            hr = upload.lights_->Map(0, &readNone, &cpu);
             if (FAILED(hr) || cpu == nullptr)
                 return FAILED(hr) ? hr : E_FAIL;
             std::memset(cpu, 0, static_cast<size_t>(kLightsBytes));

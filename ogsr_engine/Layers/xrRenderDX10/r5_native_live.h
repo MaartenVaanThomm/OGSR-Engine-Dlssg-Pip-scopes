@@ -88,6 +88,14 @@ public:
             return poison(E_INVALIDARG);
         if (!level_lighting::validate(view.lighting))
             return poison(E_INVALIDARG);
+        // N7 M1 deferred direct BRDF (A): every view carries a Direct
+        // packet validated even when inactive, and the deferred flag must
+        // agree with the packet's active flag. Legacy views keep an
+        // inactive zero packet.
+        if (!level_lighting::validateDirect(view.direct))
+            return poison(E_INVALIDARG);
+        if (view.deferred != view.direct.active)
+            return poison(E_INVALIDARG);
         // N7 M1 deferred (G): lit views with a valid active lighting
         // stream; rigid and skin active on both views; hands active
         // exactly on the main view; and one shared generation across
@@ -1481,7 +1489,7 @@ private:
         HRESULT hr = deferred_.record(device, list, light, target.id.Get(),
             displayRtv, view.lighting, target.upload, view.atmosphere.fogNear,
             view.atmosphere.fogFar, target.weatherUpload.environment(0),
-            target.weatherUpload.environment(1));
+            target.weatherUpload.environment(1), view.direct);
         if (FAILED(hr))
             return hr;
         // Restore the G-buffer heaps/root plus viewport/topology for the
