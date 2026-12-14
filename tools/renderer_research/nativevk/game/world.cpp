@@ -978,14 +978,8 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
     testlabel::record(cmd, frame.image, frame.view, frame.extent);
 #endif
     if (s.log)
-    {
-        if (treeFrame)
-            s.log("R5VK world recorded generation=%u extent=%ux%u draws=%u triangles=%llu slot=%u serial=%llu trees=1",
-                s.generation, frame.extent.width, frame.extent.height, count, triangles, frame.slot, frame.serial);
-        else
-            s.log("R5VK world recorded generation=%u extent=%ux%u draws=%u triangles=%llu slot=%u serial=%llu",
-                s.generation, frame.extent.width, frame.extent.height, count, triangles, frame.slot, frame.serial);
-    }
+        s.log("R5VK world recorded generation=%u extent=%ux%u draws=%u triangles=%llu slot=%u serial=%llu",
+            s.generation, frame.extent.width, frame.extent.height, count, triangles, frame.slot, frame.serial);
 }
 
 void World::submitted(const vkwsi::Frame& frame)
