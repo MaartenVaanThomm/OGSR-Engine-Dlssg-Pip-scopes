@@ -1,0 +1,78 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "implementation": [
+    "GLM 5.3 Flash (Z.ai)",
+    "Claude Sonnet 5.5 (Anthropic)"
+  ],
+  "revision": "e18d15759",
+  "scope": "N7 M1 offscreen target storage and transfers only",
+  "shaded_scene": false,
+  "adapter": "NVIDIA GeForce RTX 3090",
+  "driver_raw": 2588573696,
+  "validation_layer": "1.4.363",
+  "sync_validation": true,
+  "half_literals": 30,
+  "prior_rejections": {
+    "targets-a": "half encoder self-test",
+    "targets-b": "VUID-vkCreateImage-device-parameter",
+    "targets-c": "stale drain after unsampled frame"
+  },
+  "runs": {
+    "targets-d": {
+      "binary_sha256": "f8e67301efd8d7af3ac4f4e2d81a7d4ecbbe1ddc0dfd06f19ea38c2a75864713",
+      "log_sha256": "ce9c609043dc718bb83ea58ad4d5560c9229810fc606dd9d6986e60b8999bc37",
+      "epochs": 7,
+      "sampled": 6,
+      "validation_errors": 0,
+      "validation_warnings": 0,
+      "galaxy_loader_notices": 3
+    },
+    "targets-e": {
+      "binary_sha256": "224ad0f4aa1f85c731877033b96926d63d3a313eb0438c09b0c2fdc9957bea7d",
+      "log_sha256": "ce9c609043dc718bb83ea58ad4d5560c9229810fc606dd9d6986e60b8999bc37",
+      "epochs": 7,
+      "sampled": 6,
+      "validation_errors": 0,
+      "validation_warnings": 0,
+      "galaxy_loader_notices": 3
+    }
+  },
+  "common_sha256": {
+    "f0/main.accum.raw": "e8b351c5589dd121849785a2d3d00eac274e6ef40c62b1c408d7ffd65a0091ef",
+    "f0/main.albedo.raw": "485ee566e71567c8334566383011b775a639e47224a9357e0b17b63ab10edbd7",
+    "f0/main.position.raw": "367b75996f4eb643f305c492e5f6c8111550fcbcf248e371b96ea36a07408a0d",
+    "f0/main.scene.raw": "7ea07fefb850c60fc81fd8db47b0b77a392f39b2a477b08c3b664eb8d13ab7ce",
+    "f0/main.sky.raw": "a9081f2f4c0989e520c702adbbefb0c90f303c050db7c60a009bd459a601c152",
+    "f0/main.weather.raw": "3f1296d08dac001a491f310b5842eab12ec6f0c2ac2ca8c8cd9fcca7667741c7",
+    "f1/main.accum.raw": "6bd6c6e965e811f3dcacbecf88b5bfff8424122fc0d8a33b8a4711a2b2ac2e16",
+    "f1/main.albedo.raw": "a3e8962d91fa847d8fc6e59a07a2f81e5ecedfb435edd1e39c0ceb97b8d8da46",
+    "f1/main.position.raw": "81675817998f9180d933afa60e23d2f542d5eae4d911df64b7bc06b3c9484f25",
+    "f1/main.scene.raw": "faec717e17db3127820df478a0e2dd541e5c173188c1856c1ae12ae16f51de09",
+    "f1/main.sky.raw": "11283d18823c9411d9ee2738040d8da363fe7ddd40dadb8e5e86b7f3339775c8",
+    "f1/main.weather.raw": "6c821f4fc19559057222ede6dd4f676eb4736482fa5b6f9f29b04a9978f68b8d",
+    "f11/main.accum.raw": "f478e7c07c6bef75f2aad59d43f7b5917dfd30e03fd4c9a82b6996c8f9a58567",
+    "f11/main.albedo.raw": "52860e288b1946e790019585bbc3b6851692ee72ef5e62ae2f24576a24ca82a1",
+    "f11/main.position.raw": "910539e7374180ee26667d64b1517691e7ccffbd1bbf84ed59e6ad5cb44dc9c2",
+    "f11/main.scene.raw": "e8b351c5589dd121849785a2d3d00eac274e6ef40c62b1c408d7ffd65a0091ef",
+    "f11/main.sky.raw": "86c7d3af53231a2904e8aa88e0d755a041e93b8f70fd211a21fbdb326c957364",
+    "f11/main.weather.raw": "14a6211a1fab86446d18ac1344c4bed0b18f023aee725fac7f95f84d7b5e201e",
+    "f12/main.accum.raw": "126aeb746e66a54e8e1c957329bbae6dce148d159885a76cf18ad06409f5dfae",
+    "f12/main.albedo.raw": "4a03839402f7dceb8687611cc660f6845e840b264fa74b2384d97f32a1af02b8",
+    "f12/main.position.raw": "8496a5e7a836f68f3e869a6e4a7963c3541cf33db2295c103f129d67504a871c",
+    "f12/main.scene.raw": "773959912c0fc956cbd174e8ee5e9ece338d00b4fe829a325b85e16004ed1408",
+    "f12/main.sky.raw": "eb865af0aa4f8352ed12bc25ba486ac02e03f72dc9a0d3ecd54a6911183c129a",
+    "f12/main.weather.raw": "366448f5a0784d792eacda50140cb02cf5bf1f81ead7930fb010fa5ea0fc2364",
+    "f17/main.accum.raw": "0168b040ebd27eca0c2298bdcb26f64ba2a6c533e577ff9965bcd30b50a99b72",
+    "f17/main.albedo.raw": "509d05d7bc78946a55e802ad167eb1b3b5a75b234394d51c9b62ecd5078315b8",
+    "f17/main.position.raw": "a52dc6568bf7c14d267e05bb9b3f432429ae377d85103966b5fc2987e437b23a",
+    "f17/main.scene.raw": "88b258826fe400ad7678744d162138e8e900de78d9fa6886b77bbb5ee971a628",
+    "f17/main.sky.raw": "8a2230ae5113c54edf442fb5dd1e588674437e9399c6b3506b3afb9a270daa67",
+    "f17/main.weather.raw": "32d1c4db765633f7bdb9625f64127ed4f4a68167028c5ea9a2aff1ffcd1fa1aa",
+    "f2/main.accum.raw": "6c821f4fc19559057222ede6dd4f676eb4736482fa5b6f9f29b04a9978f68b8d",
+    "f2/main.albedo.raw": "b86f91a0466e7c622451042f1002f4857e83cdbd66b6739e15ed5c3ae2b17742",
+    "f2/main.position.raw": "b54ea23e47a1350f21cd207b175837d878de8e112885d3c0996322db1ecbf6d9",
+    "f2/main.scene.raw": "a9081f2f4c0989e520c702adbbefb0c90f303c050db7c60a009bd459a601c152",
+    "f2/main.sky.raw": "7ea07fefb850c60fc81fd8db47b0b77a392f39b2a477b08c3b664eb8d13ab7ce",
+    "f2/main.weather.raw": "88b258826fe400ad7678744d162138e8e900de78d9fa6886b77bbb5ee971a628"
+  }
+}
