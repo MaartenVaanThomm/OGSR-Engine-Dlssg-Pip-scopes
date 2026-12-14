@@ -1,18 +1,25 @@
 // Native Vulkan game module boundary. GPT-6.3 Astra (Codex), December 2026.
 // N4.1 generation-checked texture streaming by Amazon Ergo 1.0 (Bedrock US).
-// N4.2 reduced static surface bindings (ABI 5) by Amazon Ergo 1.0 (Bedrock US),
-// model ID us.amazon.ergo-1.0, provider amazon-bedrock, December 2026.
-// AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock).
+// N4.2 surface binding ABI mirror by Amazon Ergo 1.0 (Bedrock US), December 2026.
+// N4.3 instanced static-tree frames by Amazon Ergo 1.0 (Bedrock US), December 2026.
+// Author: Amazon Ergo 1.0 (model ID: us.amazon.ergo-1.0; provider: amazon-bedrock),
+// 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
 #pragma once
 #include <stdint.h>
 
-namespace level_view { struct Draw; }
+namespace level_view { struct Draw; struct TreeInstance; }
 namespace level_texture { struct Mip; }
 namespace level_surface { struct Binding; }
 
 namespace vk_game
 {
-constexpr uint32_t version = 5;
+constexpr uint32_t version = 6;
+// Surface vertex-buffer layout tag for the static-tree input: Short4
+// TEXCOORD0 at byte 24. Ordinary surfaceBegin uvOffsets entries keep their
+// existing meaning (0 unsupported, 24 or 28 Short2); a tree vertex buffer is
+// identified by this value instead. Tree draws may only use this layout and
+// non-tree draws may never use it.
+constexpr uint32_t treeLayout = 0x10018u;
 using Log = void(__cdecl*)(const char*, ...);
 using Texture = uint64_t; // 0 is invalid
 struct Vertex
@@ -33,6 +40,18 @@ struct WorldBuffers
     uint32_t vbCount;
     const IndexSource* indices;
     uint32_t ibCount;
+};
+
+// N4.3 instanced static-tree batch. ordinal names the draw in the treeFrame
+// draws array; lod is -1 for a fixed tree or the selected progressive
+// slide-window index; instances is borrowed for this call only and count must
+// be non-zero. The instance payload is exactly 16 floats per tree (64 bytes).
+struct TreeBatch
+{
+    uint32_t ordinal;
+    int32_t lod;
+    const level_view::TreeInstance* instances;
+    uint32_t count;
 };
 
 struct Api
@@ -60,13 +79,24 @@ struct Api
     bool (__cdecl* textureUpload)(uint32_t generation, uint32_t id, uint32_t width, uint32_t height,
         uint32_t format, const level_texture::Mip* mips, uint32_t mipCount, uint64_t* verifiedHash);
     bool (__cdecl* textureEnd)(uint32_t generation);
-    // N4.2 immutable reduced-surface bindings, one per level shader id
-    // including reserved shader 0, and one UV offset per normal vertex buffer
-    // (24 or 28, or 0 when that VB has no supported surface layout). Called
-    // exactly once per surface generation, after textureEnd and before any
-    // worldFrame. The DLL copies both arrays before returning.
-    bool (__cdecl* surfaceBegin)(uint32_t generation, const level_surface::Binding* bindings, uint32_t count,
+    // N4.2 reduced unlit surface bindings. bindings[0] is reserved; the
+    // remaining entries are indexed by shader/material id. uvOffsets has one
+    // entry per normal vertex buffer: 0 means unsupported, 24 or 28 select the
+    // Short2 static layouts, and vk_game::treeLayout marks the Short4 tree
+    // input. Both arrays are borrowed for this call and copied before return.
+    bool (__cdecl* surfaceBegin)(uint32_t generation,
+        const level_surface::Binding* bindings, uint32_t count,
         const uint32_t* uvOffsets, uint32_t vbCount);
+    // N4.3 instanced static-tree frame. batches names every tree draw by
+    // dense draw ordinal, sorted and exactly once. The arrays are borrowed for
+    // this call only and copied before return; instance bytes are packed into
+    // a per-frame-slot host-visible vertex buffer after the presenter fence
+    // wait. capturePlay has the same meaning as worldFrame and additionally
+    // writes main.trees when capture is active (an empty batch list still
+    // produces a zero-byte main.trees). Requires surfaceBegin for generation.
+    bool (__cdecl* treeFrame)(uint32_t generation, const float* vp,
+        const level_view::Draw* draws, uint32_t count, int32_t capturePlay,
+        const TreeBatch* batches, uint32_t batchCount);
 };
 using Query = const Api* (__cdecl*)(); // export GetVkGameApi
 // Engine-side state. Never share globals across the module boundary.

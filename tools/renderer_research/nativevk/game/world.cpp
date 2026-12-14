@@ -1,6 +1,9 @@
 // GPT-6.3 Astra (Codex). Native indexed level diagnostic. One graphics queue.
 // Test label hook (OGSR_VK_TEST_LABEL) by glm-5.3-flash (Z.ai, T3 Code sub-agent), 13 December 2026.
 // N4.2 unlit surface display by Amazon Ergo 1.0 (Bedrock US), December 2026.
+// N4.3 instanced static-tree display by Amazon Ergo 1.0 (Bedrock US), December 2026.
+// Author: Amazon Ergo 1.0 (model ID: us.amazon.ergo-1.0; provider: amazon-bedrock),
+// 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
 #include "world.h"
 #include "ui.h"
 #include "buffers.h"
@@ -29,6 +32,8 @@ constexpr VkFormat idFormat = VK_FORMAT_R32_UINT;
 constexpr VkFormat colorFormat = VK_FORMAT_R8G8B8A8_UNORM;
 constexpr VkFormat depthFormat = VK_FORMAT_D32_SFLOAT;
 constexpr uint32_t surfaceStride = 32;
+constexpr uint32_t treeInstanceStride = 64;
+constexpr uint32_t treeInstanceFloats = 16;
 constexpr uint32_t maxSurfaceBindings = 65536;
 struct Constants { float vp[16]; uint32_t visual, material; };
 struct SurfaceConstants
@@ -42,6 +47,8 @@ struct SurfaceConstants
 };
 static_assert(sizeof(Constants) == 72 && sizeof(level_view::Draw) == 40);
 static_assert(sizeof(SurfaceConstants) == 84, "N4.2 push constants are exactly 84 bytes");
+static_assert(sizeof(level_view::TreeInstance) == treeInstanceStride,
+    "tree instances are four packed float4 rows");
 static_assert(offsetof(SurfaceConstants, vp) == 0);
 static_assert(offsetof(SurfaceConstants, visual) == 64);
 static_assert(offsetof(SurfaceConstants, material) == 68);
@@ -51,7 +58,18 @@ static_assert(offsetof(SurfaceConstants, alphaRef) == 80);
 
 bool validUvOffset(uint32_t offset)
 {
-    return offset == 0 || offset == 24 || offset == 28;
+    return offset == 0 || offset == 24 || offset == 28 || offset == vk_game::treeLayout;
+}
+
+bool validStaticUvOffset(uint32_t offset)
+{
+    return offset == 24 || offset == 28;
+}
+
+void appendLe32(std::string& bytes, uint32_t value)
+{
+    for (unsigned shift = 0; shift < 32; shift += 8)
+        bytes.push_back(static_cast<char>((value >> shift) & 0xFFu));
 }
 
 bool validSurfaceBinding(const level_surface::Binding& binding, uint32_t textureCount)
@@ -144,11 +162,14 @@ struct Target
 
 struct Slot
 {
-    explicit Slot(VkDevice device) : readback(device) {}
+    explicit Slot(VkDevice device) : readback(device), instances(device) {}
     VkExtent2D extent{};
     Target targets[3];
     MappedBuffer readback;
+    MappedBuffer instances; // N4.3 per-slot packed tree instances
     std::string issued;
+    std::string trees; // N4.3 .trees receipt, valid after a tree capture
+    bool treeFrame = false;
 };
 
 struct Shader
@@ -307,28 +328,56 @@ struct SurfaceState
         }
     }
 
-    VkPipeline pipeline(VkFormat display, uint32_t uvOffset)
+    VkPipeline pipeline(VkFormat display, uint32_t layoutKey)
     {
         check(display != VK_FORMAT_UNDEFINED, "invalid surface display format");
-        check(uvOffset == 24 || uvOffset == 28, "unsupported surface vertex layout");
-        auto& handle = pipelines[{display, uvOffset}];
+        const bool tree = layoutKey == vk_game::treeLayout;
+        check(tree || validStaticUvOffset(layoutKey), "unsupported surface vertex layout");
+        auto& handle = pipelines[{display, layoutKey}];
         if (handle) return handle;
 
         Shader vertex{device}, fragment{device};
-        VkPipelineShaderStageCreateInfo stages[] = {
-            vertex.stage(VK_SHADER_STAGE_VERTEX_BIT, surface_spv::vertex),
-            fragment.stage(VK_SHADER_STAGE_FRAGMENT_BIT, surface_spv::fragment)};
-        const VkVertexInputBindingDescription binding{0, surfaceStride, VK_VERTEX_INPUT_RATE_VERTEX};
-        const VkVertexInputAttributeDescription attributes[] = {
-            {0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
-            {1, 0, VK_FORMAT_R8G8B8A8_UNORM, 12},
-            {2, 0, VK_FORMAT_R8G8B8A8_UNORM, 16},
-            {3, 0, VK_FORMAT_R8G8B8A8_UNORM, 20},
-            {4, 0, VK_FORMAT_R16G16_SINT, uvOffset}};
+        VkPipelineShaderStageCreateInfo stages[2]{};
+        if (tree)
+            stages[0] = vertex.stage(VK_SHADER_STAGE_VERTEX_BIT, surface_spv::treeVertex);
+        else
+            stages[0] = vertex.stage(VK_SHADER_STAGE_VERTEX_BIT, surface_spv::vertex);
+        stages[1] = fragment.stage(VK_SHADER_STAGE_FRAGMENT_BIT, surface_spv::fragment);
+        VkVertexInputBindingDescription vertexBindings[2]{};
+        VkVertexInputAttributeDescription attributes[7]{};
+        uint32_t bindingCount = 1;
+        uint32_t attributeCount = 5;
+        if (tree)
+        {
+            vertexBindings[0] = {0, surfaceStride, VK_VERTEX_INPUT_RATE_VERTEX};
+            vertexBindings[1] = {1, treeInstanceStride, VK_VERTEX_INPUT_RATE_INSTANCE};
+            const VkVertexInputAttributeDescription treeAttributes[] = {
+                {0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
+                {1, 0, VK_FORMAT_R8G8B8A8_UNORM, 12},
+                {2, 0, VK_FORMAT_R16G16B16A16_SINT, 24},
+                {3, 1, VK_FORMAT_R32G32B32A32_SFLOAT, 0},
+                {4, 1, VK_FORMAT_R32G32B32A32_SFLOAT, 16},
+                {5, 1, VK_FORMAT_R32G32B32A32_SFLOAT, 32},
+                {6, 1, VK_FORMAT_R32G32B32A32_SFLOAT, 48}};
+            std::memcpy(attributes, treeAttributes, sizeof(treeAttributes));
+            bindingCount = 2;
+            attributeCount = 7;
+        }
+        else
+        {
+            vertexBindings[0] = {0, surfaceStride, VK_VERTEX_INPUT_RATE_VERTEX};
+            const VkVertexInputAttributeDescription staticAttributes[] = {
+                {0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
+                {1, 0, VK_FORMAT_R8G8B8A8_UNORM, 12},
+                {2, 0, VK_FORMAT_R8G8B8A8_UNORM, 16},
+                {3, 0, VK_FORMAT_R8G8B8A8_UNORM, 20},
+                {4, 0, VK_FORMAT_R16G16_SINT, layoutKey}};
+            std::memcpy(attributes, staticAttributes, sizeof(staticAttributes));
+        }
         VkPipelineVertexInputStateCreateInfo vi{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
-        vi.vertexBindingDescriptionCount = 1;
-        vi.pVertexBindingDescriptions = &binding;
-        vi.vertexAttributeDescriptionCount = static_cast<uint32_t>(std::size(attributes));
+        vi.vertexBindingDescriptionCount = bindingCount;
+        vi.pVertexBindingDescriptions = vertexBindings;
+        vi.vertexAttributeDescriptionCount = attributeCount;
         vi.pVertexAttributeDescriptions = attributes;
         VkPipelineInputAssemblyStateCreateInfo ia{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
         ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
@@ -380,6 +429,23 @@ void writeNew(const std::filesystem::path& path, const void* data, size_t bytes)
     const auto written = std::fwrite(data, 1, bytes, file);
     check(std::fclose(file) == 0 && written == bytes, "incomplete world capture");
 }
+
+// N4.3 per-tree submission values validated before acquire. byteOffset is the
+// instance-buffer binding offset used by vkCmdBindVertexBuffers/vkCmdDrawIndexed;
+// the receipt is built from the packed buffer words at these same offsets.
+struct TreeDrawPlan
+{
+    uint32_t ordinal;
+    int32_t lod;
+    uint32_t instances;
+    uint64_t byteOffset;
+};
+struct TreePlan
+{
+    std::vector<TreeDrawPlan> draws;
+    uint64_t bytes = 0;
+    uint64_t receiptBytes = 0;
+};
 }
 
 struct World::State
@@ -464,7 +530,14 @@ struct World::State
         if (log) log("R5VK world staged generation=%u vbs=%u ibs=%u bytes=%llu", generation, src.vbCount, src.ibCount, bytes);
     }
 
-    void validateSurfaceDraw(const level_view::Draw& d, uint32_t index) const
+    uint32_t drawLayout(const level_view::Draw& d) const
+    {
+        check(surface != nullptr, "surface pipeline is not enabled");
+        check(d.vb < surface->uvOffsets.size(), "invalid surface vertex buffer");
+        return surface->uvOffsets[d.vb];
+    }
+
+    void validateSurfaceDraw(const level_view::Draw& d, uint32_t index, bool tree) const
     {
         check(surface != nullptr, "surface pipeline is not enabled");
         check(d.ordinal == index && d.visual != UINT32_MAX, "invalid world draw");
@@ -480,11 +553,73 @@ struct World::State
         const uint32_t uvOffset = surface->uvOffsets[d.vb];
         check(d.stride == surfaceStride && vb.stride == surfaceStride,
             "unsupported surface vertex layout");
-        check(uvOffset == 24 || uvOffset == 28, "unsupported surface vertex layout");
+        if (tree)
+            check(uvOffset == vk_game::treeLayout, "tree draw requires the tree vertex layout");
+        else
+            check(validStaticUvOffset(uvOffset), "unsupported surface vertex layout");
         check(d.baseVertex <= INT32_MAX && d.vertexCount && d.indexCount && d.indexCount % 3 == 0 &&
             uint64_t(d.baseVertex) + d.vertexCount <= vb.count &&
             uint64_t(d.firstIndex) + d.indexCount <= ib.count,
             "invalid surface draw range");
+    }
+
+    // N4.3 fail-closed tree-frame validation. The batch list must be a sorted
+    // bijection onto the draws whose surface layout is vk_game::treeLayout.
+    TreePlan validateTrees(const level_view::Draw* draws, uint32_t count,
+        const vk_game::TreeBatch* batches, uint32_t batchCount) const
+    {
+        check(surface != nullptr, "tree frame requires a surface");
+        check(draws || !count, "invalid tree draws");
+        check(batches || !batchCount, "invalid tree batches");
+        uint32_t treeDraws = 0;
+        for (uint64_t i = 0; i < count; ++i)
+            if (drawLayout(draws[i]) == vk_game::treeLayout)
+                ++treeDraws;
+        check(batchCount == treeDraws, "tree batch count does not match tree draws");
+
+        for (uint64_t i = 0; i < count; ++i)
+            validateSurfaceDraw(draws[i], static_cast<uint32_t>(i),
+                drawLayout(draws[i]) == vk_game::treeLayout);
+
+        TreePlan plan;
+        plan.draws.reserve(batchCount);
+        uint64_t totalInstances = 0;
+        uint64_t bytes = 0;
+        uint64_t receiptWords = 0;
+        uint32_t batchIndex = 0;
+        for (uint64_t i = 0; i < count; ++i)
+        {
+            if (drawLayout(draws[i]) != vk_game::treeLayout)
+                continue;
+            const vk_game::TreeBatch& batch = batches[batchIndex];
+            check(uint64_t(batch.ordinal) == i, "tree batch ordinal is not the draw ordinal");
+            if (batchIndex)
+                check(batches[batchIndex - 1].ordinal < batch.ordinal,
+                    "tree batches are not strictly sorted");
+            check(batch.lod >= -1, "invalid tree lod");
+            check(batch.count != 0, "empty tree batch");
+            check(batch.instances != nullptr, "invalid tree instances");
+            check(uint64_t(batch.count) * treeInstanceStride <= UINT32_MAX,
+                "tree instance buffer size overflow");
+            for (uint32_t n = 0; n < batch.count; ++n)
+                for (uint32_t f = 0; f < treeInstanceFloats; ++f)
+                    check(std::isfinite(batch.instances[n].data[f]),
+                        "non-finite tree instance");
+            totalInstances += batch.count;
+            check(totalInstances <= UINT32_MAX, "tree instance count overflow");
+            const uint64_t batchBytes = uint64_t(batch.count) * treeInstanceStride;
+            check(bytes + batchBytes >= bytes && bytes + batchBytes <= UINT32_MAX,
+                "tree instance buffer size overflow");
+            receiptWords += 3ull + uint64_t(treeInstanceFloats) * batch.count;
+            plan.draws.push_back({batch.ordinal, batch.lod, batch.count, bytes});
+            bytes += batchBytes;
+            ++batchIndex;
+        }
+        check(batchIndex == batchCount, "unconsumed tree batches");
+        check(receiptWords <= uint64_t(SIZE_MAX) / 4u, "tree receipt size overflow");
+        plan.bytes = bytes;
+        plan.receiptBytes = receiptWords * 4u;
+        return plan;
     }
 
     VkPipeline pipeline(VkFormat display, uint32_t stride)
@@ -565,7 +700,7 @@ struct World::State
         transferSlot = frame.slot;
     }
 
-    Slot& prepare(const vkwsi::Frame& frame)
+    Slot& prepare(const vkwsi::Frame& frame, bool treeFrame)
     {
         auto& slot = slots.at(frame.slot);
         if (!slot || slot->extent.width != frame.extent.width || slot->extent.height != frame.extent.height)
@@ -577,6 +712,8 @@ struct World::State
             slot->targets[2].create(device, memory, frame.extent, depthFormat);
         }
         slot->issued.clear();
+        slot->trees.clear();
+        slot->treeFrame = treeFrame;
         if (!capture.empty())
             slot->readback.ensure(memory, VkDeviceSize(frame.extent.width) * frame.extent.height * 12,
                 VK_BUFFER_USAGE_TRANSFER_DST_BIT);
@@ -643,11 +780,33 @@ void World::enableSurface(const level_surface::Binding* bindings, uint32_t bindi
 
 void World::record(const vkwsi::Frame& frame, const float* vp, const level_view::Draw* draws, uint32_t count, int32_t capturePlay)
 {
+    recordFrame(frame, vp, draws, count, capturePlay, false, nullptr, 0);
+}
+
+void World::recordTrees(const vkwsi::Frame& frame, const float* vp, const level_view::Draw* draws,
+    uint32_t count, int32_t capturePlay, const vk_game::TreeBatch* batches, uint32_t batchCount)
+{
+    recordFrame(frame, vp, draws, count, capturePlay, true, batches, batchCount);
+}
+
+void World::validateTreeFrame(const level_view::Draw* draws, uint32_t count,
+    const vk_game::TreeBatch* batches, uint32_t batchCount) const
+{
+    state_->validateTrees(draws, count, batches, batchCount);
+}
+
+void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_view::Draw* draws,
+    uint32_t count, int32_t capturePlay, bool treeFrame, const vk_game::TreeBatch* batches,
+    uint32_t batchCount)
+{
     auto& s = *state_;
     check(vp && (draws || !count), "invalid world view");
-    if (s.surface)
+    TreePlan treePlan;
+    if (treeFrame)
+        treePlan = s.validateTrees(draws, count, batches, batchCount);
+    else if (s.surface)
         for (uint32_t i = 0; i < count; ++i)
-            s.validateSurfaceDraw(draws[i], i);
+            s.validateSurfaceDraw(draws[i], i, false);
     // -2 is the fixed camera, -1 disables readback, otherwise use the replay play index.
     if (!s.captureRoot.empty() && capturePlay != -1)
     {
@@ -665,7 +824,22 @@ void World::record(const vkwsi::Frame& frame, const float* vp, const level_view:
     if (s.surface)
         std::memcpy(surfacePc.vp, pc.vp, sizeof(surfacePc.vp));
     s.transfer(frame);
-    auto& slot = s.prepare(frame);
+    auto& slot = s.prepare(frame, treeFrame);
+    // N4.3: presenter.beginFrame has already waited this slot's fence, so the
+    // per-slot instance buffer can be grown/reused and written now. The copy is
+    // the only use of borrowed tree instance pointers; nothing is retained.
+    if (treeFrame && treePlan.bytes)
+    {
+        slot.instances.ensure(s.memory, treePlan.bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        for (size_t b = 0; b < treePlan.draws.size(); ++b)
+        {
+            const auto& plan = treePlan.draws[b];
+            const auto& batch = batches[b];
+            std::memcpy(slot.instances.mapped + plan.byteOffset, batch.instances,
+                uint64_t(plan.instances) * treeInstanceStride);
+        }
+        slot.instances.flush();
+    }
     const auto cmd = frame.cmd;
     auto attachment = [](VkImageView view, VkImageLayout layout) {
         VkRenderingAttachmentInfo info{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
@@ -695,15 +869,23 @@ void World::record(const vkwsi::Frame& frame, const float* vp, const level_view:
     uint32_t stride = 0;
     uint32_t surfaceMaterial = UINT32_MAX;
     VkPipeline boundSurfacePipeline = VK_NULL_HANDLE;
+    uint32_t treeCursor = 0;
     for (uint32_t i = 0; i < count; ++i)
     {
         const auto& d = draws[i];
+        const TreeDrawPlan* treeDraw = nullptr;
         if (s.surface)
         {
             const auto& vb = s.vertices[d.vb];
             const auto& ib = s.indices[d.ib];
             const auto& binding = s.surface->bindings[d.material];
             const uint32_t uvOffset = s.surface->uvOffsets[d.vb];
+            const bool treeLayout = treeFrame && uvOffset == vk_game::treeLayout;
+            if (treeLayout)
+            {
+                check(treeCursor < treePlan.draws.size(), "missing tree draw plan");
+                treeDraw = &treePlan.draws[treeCursor];
+            }
             const VkPipeline pipeline = s.surface->pipeline(frame.format, uvOffset);
             if (pipeline != boundSurfacePipeline)
             {
@@ -718,7 +900,16 @@ void World::record(const vkwsi::Frame& frame, const float* vp, const level_view:
                     s.surface->layout, 0, 1, &set, 0, nullptr);
                 surfaceMaterial = d.material;
             }
-            vkCmdBindVertexBuffers(cmd, 0, 1, &s.geometry, &vb.offset);
+            if (treeDraw)
+            {
+                const VkBuffer vertexBuffers[]{s.geometry, slot.instances.buffer};
+                const VkDeviceSize offsets[]{vb.offset, treeDraw->byteOffset};
+                vkCmdBindVertexBuffers(cmd, 0, 2, vertexBuffers, offsets);
+            }
+            else
+            {
+                vkCmdBindVertexBuffers(cmd, 0, 1, &s.geometry, &vb.offset);
+            }
             vkCmdBindIndexBuffer(cmd, s.geometry, ib.offset, VK_INDEX_TYPE_UINT16);
             surfacePc.visual = d.visual;
             surfacePc.material = d.material;
@@ -748,8 +939,10 @@ void World::record(const vkwsi::Frame& frame, const float* vp, const level_view:
             pc.material = d.material;
             vkCmdPushConstants(cmd, s.layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(pc), &pc);
         }
-        vkCmdDrawIndexed(cmd, d.indexCount, 1, d.firstIndex, static_cast<int32_t>(d.baseVertex), 0);
-        triangles += d.indexCount / 3;
+        const uint32_t instanceCount = treeDraw ? treeDraw->instances : 1u;
+        vkCmdDrawIndexed(cmd, d.indexCount, instanceCount, d.firstIndex,
+            static_cast<int32_t>(d.baseVertex), 0);
+        triangles += uint64_t(d.indexCount / 3) * instanceCount;
         if (!s.capture.empty())
         {
             char line[160];
@@ -757,15 +950,42 @@ void World::record(const vkwsi::Frame& frame, const float* vp, const level_view:
                 d.ordinal, d.visual, d.material, d.vb, d.ib, d.stride, d.baseVertex, d.vertexCount, d.firstIndex, d.indexCount);
             check(len > 0 && size_t(len) < sizeof(line), "invalid world receipt");
             slot.issued.append(line, len);
+            if (treeDraw)
+            {
+                // Receipt from the actual packed instance-buffer words and
+                // the same ordinal/lod/count used by the indexed draw.
+                appendLe32(slot.trees, d.ordinal);
+                appendLe32(slot.trees, static_cast<uint32_t>(treeDraw->lod));
+                appendLe32(slot.trees, treeDraw->instances);
+                const uint8_t* words = slot.instances.mapped + treeDraw->byteOffset;
+                const uint64_t wordCount = uint64_t(treeDraw->instances) * treeInstanceFloats;
+                for (uint64_t w = 0; w < wordCount; ++w)
+                {
+                    uint32_t bits;
+                    std::memcpy(&bits, words + w * sizeof(bits), sizeof(bits));
+                    appendLe32(slot.trees, bits);
+                }
+            }
         }
+        if (treeDraw) ++treeCursor;
     }
+    check(!treeFrame || treeCursor == treePlan.draws.size(), "unconsumed tree draws");
+    if (treeFrame && !s.capture.empty())
+        check(slot.trees.size() == treePlan.receiptBytes, "invalid tree receipt size");
     vkCmdEndRendering(cmd);
     if (!s.capture.empty()) State::copyPlanes(frame, slot);
 #if defined(OGSR_VK_TEST_LABEL)
     testlabel::record(cmd, frame.image, frame.view, frame.extent);
 #endif
-    if (s.log) s.log("R5VK world recorded generation=%u extent=%ux%u draws=%u triangles=%llu slot=%u serial=%llu",
-        s.generation, frame.extent.width, frame.extent.height, count, triangles, frame.slot, frame.serial);
+    if (s.log)
+    {
+        if (treeFrame)
+            s.log("R5VK world recorded generation=%u extent=%ux%u draws=%u triangles=%llu slot=%u serial=%llu trees=1",
+                s.generation, frame.extent.width, frame.extent.height, count, triangles, frame.slot, frame.serial);
+        else
+            s.log("R5VK world recorded generation=%u extent=%ux%u draws=%u triangles=%llu slot=%u serial=%llu",
+                s.generation, frame.extent.width, frame.extent.height, count, triangles, frame.slot, frame.serial);
+    }
 }
 
 void World::submitted(const vkwsi::Frame& frame)
@@ -781,6 +1001,8 @@ void World::submitted(const vkwsi::Frame& frame)
     writeNew(s.capture / "main.color.raw", slot.readback.mapped + size, size);
     writeNew(s.capture / "main.depth.raw", slot.readback.mapped + size * 2, size);
     writeNew(s.capture / "main.issued", slot.issued.data(), slot.issued.size());
+    if (slot.treeFrame)
+        writeNew(s.capture / "main.trees", slot.trees.data(), slot.trees.size());
     s.capture.clear();
 }
 }

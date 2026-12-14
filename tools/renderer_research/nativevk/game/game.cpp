@@ -1,7 +1,9 @@
 // GPT-6.2 Sol (Codex), December 2026.
 // N4.1 generation-checked texture streaming by Amazon Ergo 1.0 (Bedrock US).
 // N4.2 unlit surface bindings by Amazon Ergo 1.0 (Bedrock US), December 2026.
-// N42Bias level sampler mip-bias probe by Mistral Large 4 (mistral-large-4-0).
+// N4.3 instanced static-tree frames by Amazon Ergo 1.0 (Bedrock US), December 2026.
+// Author: Amazon Ergo 1.0 (model ID: us.amazon.ergo-1.0; provider: amazon-bedrock),
+// 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
 #include "ui.h"
 #include "world.h"
 #include "textures.h"
@@ -15,7 +17,6 @@
 
 #include <cmath>
 #include <cstddef>
-#include <cstring>
 #include <exception>
 #include <memory>
 
@@ -23,9 +24,9 @@ namespace
 {
 constexpr uint32_t frameSlots = gamevk::Ui::slotCount;
 constexpr uint32_t maxSurfaceMaterials = 65536;
-static_assert(vk_game::version == 5, "N4.2 requires Vulkan game ABI 5");
-static_assert(offsetof(vk_game::Api, surfaceBegin) + sizeof(void*) == sizeof(vk_game::Api),
-    "surfaceBegin must be the final appended ABI member");
+static_assert(vk_game::version == 6, "N4.3 requires Vulkan game ABI 6");
+static_assert(offsetof(vk_game::Api, treeFrame) + sizeof(void*) == sizeof(vk_game::Api),
+    "treeFrame must be the final appended ABI member");
 
 struct Renderer
 {
@@ -79,19 +80,6 @@ struct Renderer
         level_texture::Sampler sampler;
         sampler.anisotropy = anisotropy;
         sampler.mipBias = mipBias;
-        // N42Bias: empirical hypothesis for the level sampler only — TERRAIN.md 3.1 measured
-        // 16x anisotropy with bias -0.5 -> -0.75 on this adapter. No driver bug is claimed and
-        // every other adapter keeps the requested default.
-        VkPhysicalDeviceProperties props{};
-        vkGetPhysicalDeviceProperties(context.physical, &props);
-        if (props.vendorID == 0x10deu &&
-            std::strcmp(props.deviceName, "NVIDIA GeForce RTX 3090") == 0 &&
-            props.driverVersion == 2588573696u && anisotropy == 16 && mipBias == -0.5f)
-            sampler.mipBias = mipBias - 0.25f;
-        if (log)
-            log("R5VK surface sampler vendor=%u deviceID=%u driverVersion=%u aniso=%u requested=%.3f effective=%.3f",
-                props.vendorID, props.deviceID, props.driverVersion, anisotropy,
-                static_cast<double>(mipBias), static_cast<double>(sampler.mipBias));
         auto candidate = std::make_unique<gamevk::Textures>(context.physical, context.device,
             context.queue, context.family, count, sampler);
         textures = std::move(candidate);
@@ -180,7 +168,7 @@ struct Renderer
         for (uint32_t vb = 0; vb < vbCount; ++vb)
         {
             const uint32_t offset = uvOffsets[vb];
-            if (offset != 0 && offset != 24 && offset != 28)
+            if (offset != 0 && offset != 24 && offset != 28 && offset != vk_game::treeLayout)
                 return fail("invalid surface uv offset");
         }
         for (uint32_t material = 1; material < count; ++material)
@@ -201,6 +189,56 @@ struct Renderer
         surfaceMode = true;
         if (log)
             log("R5VK surface begin generation=%u bindings=%u vbs=%u", generation, count, vbCount);
+        return true;
+    }
+
+    // Shared N3/N4.1/N4.2/N4.3 frame path. tree selects the N4.3 instanced
+    // static-tree submission; the ordinary worldFrame path is unchanged.
+    bool submitFrame(bool tree, uint32_t generation, const float* vp,
+        const level_view::Draw* draws, uint32_t count, int32_t capturePlay,
+        const vk_game::TreeBatch* batches, uint32_t batchCount)
+    {
+        if (tree)
+        {
+            if (failed || open || textureOpen || !validWorld(generation))
+                return fail("invalid tree frame generation or state");
+            if (!surfaceMode)
+                return fail("tree frame requires surface bindings");
+            if (!vp)
+                return fail("invalid tree view");
+            for (uint32_t i = 0; i < 16; ++i)
+                if (!std::isfinite(vp[i]))
+                    return fail("invalid tree camera");
+            // Validate all borrowed tree/draw data before opening a presenter
+            // frame; recordTrees repeats the same check after acquisition.
+            world->validateTreeFrame(draws, count, batches, batchCount);
+        }
+        else if (failed || open || textureOpen || !validWorld(generation))
+        {
+            return fail("invalid world frame generation or state");
+        }
+        worldFrameStarted = true;
+        vkwsi::Frame worldFrame{};
+        const auto acquired = presenter.beginFrame(worldFrame);
+        if (acquired.status != vkwsi::Status::Ok && acquired.status != vkwsi::Status::Suboptimal)
+            return fail(tree ? "tree frame could not acquire" : "world diagnostic could not acquire");
+        open = true;
+        if (tree)
+            world->recordTrees(worldFrame, vp, draws, count, capturePlay, batches, batchCount);
+        else
+            world->record(worldFrame, vp, draws, count, capturePlay);
+        const auto result = presenter.endFrame(worldFrame);
+        open = false;
+        if (result.status != vkwsi::Status::Ok && result.status != vkwsi::Status::Suboptimal)
+            return fail(tree ? "tree frame did not present" : "world diagnostic did not present");
+        world->submitted(worldFrame);
+        if (log)
+        {
+            if (tree)
+                log("R5VK tree presented generation=%u serial=%llu", generation, worldFrame.serial);
+            else
+                log("R5VK world presented generation=%u serial=%llu", generation, worldFrame.serial);
+        }
         return true;
     }
 
@@ -438,22 +476,17 @@ bool __cdecl uploadWorld(const vk_game::WorldBuffers* src) noexcept
 bool __cdecl worldFrame(uint32_t generation, const float* vp, const level_view::Draw* draws, uint32_t count, int32_t capturePlay) noexcept
 {
     return call<bool>([&](Renderer& state) {
-        if (state.failed || state.open || state.textureOpen || !state.validWorld(generation))
-            return state.fail("invalid world frame generation or state");
-        state.worldFrameStarted = true;
-        vkwsi::Frame frame{};
-        const auto acquired = state.presenter.beginFrame(frame);
-        if (acquired.status != vkwsi::Status::Ok && acquired.status != vkwsi::Status::Suboptimal)
-            return state.fail("world diagnostic could not acquire");
-        state.open = true;
-        state.world->record(frame, vp, draws, count, capturePlay);
-        const auto result = state.presenter.endFrame(frame);
-        state.open = false;
-        if (result.status != vkwsi::Status::Ok && result.status != vkwsi::Status::Suboptimal)
-            return state.fail("world diagnostic did not present");
-        state.world->submitted(frame);
-        if (state.log) state.log("R5VK world presented generation=%u serial=%llu", generation, frame.serial);
-        return true;
+        return state.submitFrame(false, generation, vp, draws, count, capturePlay, nullptr, 0);
+    });
+}
+
+// N4.3 instanced static-tree frame. All arrays are borrowed for this call only.
+bool __cdecl treeFrame(uint32_t generation, const float* vp, const level_view::Draw* draws,
+    uint32_t count, int32_t capturePlay, const vk_game::TreeBatch* batches,
+    uint32_t batchCount) noexcept
+{
+    return call<bool>([&](Renderer& state) {
+        return state.submitFrame(true, generation, vp, draws, count, capturePlay, batches, batchCount);
     });
 }
 
@@ -509,7 +542,7 @@ bool __cdecl surfaceBegin(uint32_t generation, const level_surface::Binding* bin
 
 constexpr vk_game::Api gameApi{vk_game::version, sizeof(vk_game::Api), create, resize, begin, texture, release, draw,
     end, destroy, controls, uploadWorld, worldFrame, unloadWorld, textureBegin, textureUpload, textureEnd,
-    surfaceBegin};
+    surfaceBegin, treeFrame};
 }
 
 extern "C" __declspec(dllexport) const vk_game::Api* __cdecl GetVkGameApi() noexcept
