@@ -1,0 +1,106 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-15",
+  "source": "b26d69913443c9ad541c0076fdaee62d90e3e9db",
+  "dx12": "fcef15e268de8ea5c455fe10e710f12ca6a77737",
+  "scope": "Ordinary R4 with the matching Vulkan sample schedule, main view only",
+  "n7_m1_passed": false,
+  "run_hashes": {
+    "r4-stock-b/game.log": "5b7758eba1497f40db5b96d3d5679e79e2dd6d1fbec07cd0bc0bd047d7efb686",
+    "r4-stock-b/run.json": "a2408c064eaf465d0d431797e667e7886eca0c87b1f36c504044399fed66e45f",
+    "r4-stock-b/attachments/manifest.jsonl": "8edd309577ab0026003d0b7034c12c4705804653460801f00f34592a1780eb21",
+    "gbuffer-r4-stock-b.json": "a6d09e3acc507e04988f45d230ac89fc0a072354c3902d0a87be880523d0fd76",
+    "r4-stock-b/cordon_20261215_005320.csv.route.csv": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+    "r4-torch-b/game.log": "33dd033256de013ecaaf55f0d526bb3729147b473cae4036e2acd54548f340b6",
+    "r4-torch-b/run.json": "c05cc5c30f9d0314feb68e13f53eb58d6ceb6cef3312b6981686deae391495c2",
+    "r4-torch-b/attachments/manifest.jsonl": "b93c2721b343d5919d9b2d6899959364c87a8b30ef09738aaeae277c2aac525e",
+    "gbuffer-r4-torch-b.json": "a2b93fe8f9a76bc814c0098d6fdfa33e33295d51c4fcb8bd28184693a91603ab",
+    "r4-torch-b/cordon-hands_20261215_005354.csv.route.csv": "f5d03720b1527215d4608b8a28e38a45d7cf40123f1d779779b80db789fe9ed5",
+    "r4-stock-a/run.json": "d5a8ab3151b2ed566a7a7ff3e27a9818845bd35c3783e44b2b9a5b1f65cb1c63"
+  },
+  "runs": {
+    "r4-stock-b": {
+      "exit": 0,
+      "restored": true,
+      "exe_sha256": "3912b2dbbdedde97c427eb2a4d1274ae53e6379b46562cd6a07f3ad6f4184b56",
+      "route_sha256": "6f60bd4bf6c055bf8f686ecbd99495f36e502f44eac3c54f1783c4c98b9df3e1",
+      "route_matches": [
+        "stock-full",
+        "stock-full-b"
+      ],
+      "rows": 1911,
+      "frames": [
+        80,
+        250,
+        251,
+        439,
+        440,
+        441,
+        489,
+        490,
+        710,
+        712,
+        759,
+        760,
+        800,
+        1769
+      ],
+      "main_views": 14,
+      "foreground_pixels": 48664302,
+      "files": 154,
+      "raw_set_sha256": "b3a5a2d2ff2f8ce4c5ddf9077e92c1a6ed2e8171c4b0d047cabc3f99efb4e871",
+      "gbuffer_status": "valid"
+    },
+    "r4-torch-b": {
+      "exit": 0,
+      "restored": true,
+      "exe_sha256": "3912b2dbbdedde97c427eb2a4d1274ae53e6379b46562cd6a07f3ad6f4184b56",
+      "route_sha256": "f5d03720b1527215d4608b8a28e38a45d7cf40123f1d779779b80db789fe9ed5",
+      "route_matches": [
+        "inputs-d-ref",
+        "inputs-d-vk"
+      ],
+      "rows": 2561,
+      "frames": [
+        80,
+        250,
+        251,
+        439,
+        440,
+        441,
+        489,
+        490,
+        710,
+        712,
+        759,
+        760,
+        800,
+        1769,
+        2125,
+        2500
+      ],
+      "main_views": 16,
+      "foreground_pixels": 56326725,
+      "files": 176,
+      "raw_set_sha256": "e2b2473afaa519c81faa7b740c6018b2afff027e91f1614300397cdfcd822161",
+      "gbuffer_status": "valid"
+    }
+  },
+  "stock_full_overlap": {
+    "frames": [
+      80,
+      250,
+      251,
+      800
+    ],
+    "identical_files": 44
+  },
+  "startup_control": {
+    "tag": "r4-stock-a",
+    "command_bytes": 522,
+    "capacity_including_nul": 512,
+    "stage": "invalid_parameter_handler before fresh engine log",
+    "pass_expected": false,
+    "restored": true
+  }
+}
