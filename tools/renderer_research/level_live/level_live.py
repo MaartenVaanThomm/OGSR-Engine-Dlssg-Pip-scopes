@@ -59,6 +59,26 @@ Validates:
   are exactly magenta RGB (255, 0, 255); background stays zero and id/depth
   semantics are unchanged. The report carries per sampled view per-kind
   visible pixel counts (including diagnostic). No colour tolerances.
+- --foliage (pair-only; implies --surface and therefore --require-lod and
+  --require-issue): N4 M3 foliage mode. Each log must carry exactly one
+  ordered LEVELTREE <dev> <main|pip> <batches> <instances> <hash16>
+  <zeroTriangles> row per LEVELIVE view row in the same (dev, view) order,
+  and the R4 control log must additionally carry exactly one ordered
+  LEVELTREEISSUE row per view row (none in the native log). LEVELTREEISSUE
+  must match the paired control LEVELTREE row exactly (batches, instances,
+  digest, zeroTriangles), and LEVELTREE rows must match between runs for
+  every active play key (play != UINT32_MAX); zero batches require the
+  empty digest cbf29ce484222325. In this mode every sampled view also holds
+  a <view>.trees binary receipt (concatenated little-endian uint32 words,
+  exactly the hash input: per batch ordinal, lod bit pattern (-1 =
+  0xffffffff), instance count, then 16 uint32 LE float-bit words per
+  instance; no header): the whole grammar is parsed, ordinals must be
+  strictly increasing, unique and in range, counts nonzero, payload floats
+  finite, totals and the recomputed FNV-1a64 digest must match the paired
+  LEVELTREE row, and the bytes must be identical across both runs. Explicit
+  "LEVELTREE error" / "LEVELTREEISSUE error" lines are rejected even without
+  the flag. Without --foliage the run is unchanged and any .trees file in a
+  sample directory fails as an extra entry.
 - Counts are canonical decimal uint32 and digests lowercase 16-hex FNV-1a64
   over little-endian uint32 word sequences; a zero count requires the empty
   digest cbf29ce484222325. Explicit "LEVELISSUE error" / "LEVELLOD error"
@@ -101,6 +121,9 @@ FNV_PRIME = 1099511628211
 MASK64 = 0xFFFFFFFFFFFFFFFF
 # FNV-1a64 over zero words is the offset basis itself.
 EMPTY_FNV64 = f"{FNV_OFFSET:016x}"  # cbf29ce484222325
+# .trees receipts are parsed whole; refuse absurd sizes before allocating.
+TREES_MAX_BYTES = 1 << 28  # 256 MiB, far above any legitimate tree batch dump
+LOD_ST = 0xFFFFFFFF  # lod=-1 single-tree bit pattern in the .trees grammar
 
 HEX8_RE = re.compile(r"^[0-9a-f]{8}$")
 HEX16_RE = re.compile(r"^[0-9a-f]{16}$")
@@ -229,6 +252,17 @@ class LodRow:
 
 
 @dataclass
+class TreeRow:
+    dev: int
+    view: str
+    batches: int
+    instances: int
+    digest: str
+    zero_triangles: int
+    lineno: int
+
+
+@dataclass
 class TexBeginRow:
     native: int
     shaders: int
@@ -262,11 +296,14 @@ class ParsedRun:
     require_issue: bool = False
     require_lod: bool = False
     surface: bool = False
+    foliage: bool = False
     errors: list[str] = field(default_factory=list)
     view_rows: list[ViewRow] = field(default_factory=list)
     presents: list[PresentRow] = field(default_factory=list)
     issues: list[IssueRow] = field(default_factory=list)
     lods: list[LodRow] = field(default_factory=list)
+    trees: list[TreeRow] = field(default_factory=list)
+    tree_issues: list[TreeRow] = field(default_factory=list)
     tex_begins: list[TexBeginRow] = field(default_factory=list)
     tex_readies: list[TexReadyRow] = field(default_factory=list)
     tex_unloads: list[tuple[int, int]] = field(default_factory=list)  # (names, lineno)
@@ -364,6 +401,54 @@ def parse_lod_line(msg: str, lineno: int, run: ParsedRun) -> None:
             lineno=lineno,
         )
     )
+
+
+def _parse_tree_row(parts: list[str], lineno: int) -> TreeRow | None:
+    """LEVELTREE/LEVELTREEISSUE <dev> <main|pip> <batches> <instances> <hash16>
+    <zeroTriangles>; returns None (recorded as malformed) on bad fields."""
+    if len(parts) != 7 or parts[2] not in EXPECTED_VIEWS:
+        return None
+    dev = parse_uint(parts[1])
+    batches = parse_uint(parts[3])
+    instances = parse_uint(parts[4])
+    digest = parts[5]
+    zero_triangles = parse_uint(parts[6])
+    if (
+        dev is None
+        or batches is None
+        or instances is None
+        or zero_triangles is None
+        or not HEX16_RE.match(digest)
+    ):
+        return None
+    return TreeRow(
+        dev=dev,
+        view=parts[2],
+        batches=batches,
+        instances=instances,
+        digest=digest,
+        zero_triangles=zero_triangles,
+        lineno=lineno,
+    )
+
+
+def parse_tree_line(msg: str, lineno: int, run: ParsedRun, tag: str) -> None:
+    """LEVELTREE (both logs) / LEVELTREEISSUE (R4 control only) rows.
+    An explicit "<tag> error" line is rejected always, even without --foliage;
+    structural rules apply only in foliage mode."""
+    parts = msg.split()
+    if not parts or parts[0] != tag:
+        return
+    if len(parts) >= 2 and parts[1] == "error":
+        run.errors.append(f"{tag.lower()}_error_line_{lineno}:{msg}")
+        return
+    if not run.foliage:
+        return
+    row = _parse_tree_row(parts, lineno)
+    if row is None:
+        run.errors.append(f"malformed_{tag.lower()}_line_{lineno}")
+        return
+    (run.trees if tag == "LEVELTREE" else run.tree_issues).append(row)
 
 
 def parse_tex_line(msg: str, lineno: int, run: ParsedRun) -> None:
@@ -482,6 +567,12 @@ def parse_log(log_path: Path, run: ParsedRun) -> None:
                 continue
             if msg.startswith("LEVELLOD"):
                 parse_lod_line(msg, lineno, run)
+                continue
+            if msg.startswith("LEVELTREEISSUE"):
+                parse_tree_line(msg, lineno, run, "LEVELTREEISSUE")
+                continue
+            if msg.startswith("LEVELTREE"):
+                parse_tree_line(msg, lineno, run, "LEVELTREE")
                 continue
             if msg.startswith("LEVELTEX"):
                 parse_tex_line(msg, lineno, run)
@@ -903,6 +994,58 @@ def read_raw_once(
     return data
 
 
+def parse_trees_binary(data: bytes, label: str, run: ParsedRun) -> list[tuple[int, int, list[int]]] | None:
+    """Parse the whole .trees grammar (fail closed): concatenated little-endian
+    uint32 words, exactly the LEVELTREE hash input — per batch ordinal, lod bit
+    pattern (-1 = 0xffffffff), instance count, then 16 uint32 LE float-bit words
+    per instance, no header. Ordinals must be strictly increasing, unique and in
+    range; counts nonzero; payload floats finite. Returns the batch list or None."""
+    if len(data) > TREES_MAX_BYTES:
+        run.errors.append(f"trees_oversize:{label}:{len(data)}")
+        return None
+    if len(data) % 4 != 0:
+        run.errors.append(f"trees_size_not_word_aligned:{label}:{len(data)}")
+        return None
+    words = struct.unpack(f"<{len(data) // 4}I", data)
+    batches: list[tuple[int, int, list[int]]] = []
+    i = 0
+    n = len(words)
+    while i < n:
+        if i + 3 > n:
+            run.errors.append(f"trees_truncated_batch_header:{label}:word{i}")
+            return None
+        ordinal, lod, count = words[i], words[i + 1], words[i + 2]
+        if count == 0:
+            run.errors.append(f"trees_zero_instance_count:{label}:word{i}")
+            return None
+        end = i + 3 + count * 16
+        if end > n:
+            run.errors.append(f"trees_truncated_payload:{label}:word{i}")
+            return None
+        payload = list(words[i + 3:end])
+        for w in payload:
+            if not np.isfinite(struct.unpack("<f", struct.pack("<I", w))[0]):
+                run.errors.append(f"trees_nonfinite_payload:{label}:word{i}")
+                return None
+        batches.append((ordinal, lod, payload))
+        i = end
+    total = len(batches)
+    prev = -1
+    for idx, (ordinal, _, _) in enumerate(batches):
+        if ordinal <= prev or ordinal >= total:
+            run.errors.append(
+                f"trees_ordinal_not_strictly_increasing_in_range:{label}:batch{idx}:{ordinal}"
+            )
+            return None
+        prev = ordinal
+    return batches
+
+
+def trees_digest(data: bytes) -> str:
+    """FNV-1a64 over the .trees words in file order (the LEVELTREE hash input)."""
+    return fnv1a64_words([struct.unpack(f"<{len(data) // 4}I", data)])
+
+
 def validate_sample_images(
     files: dict[str, Path],
     view: str,
@@ -1025,6 +1168,7 @@ def validate_samples(
     primary: ParsedRun,
     other: ParsedRun | None,
     surface: bool = False,
+    foliage: bool = False,
 ) -> list[dict[str, Any]]:
     p_kinds, o_kinds = surface_kind_maps(
         primary, other if other is not None else primary
@@ -1044,7 +1188,8 @@ def validate_samples(
         views: dict[str, ViewRow] = {}
         for r in rows:
             views.setdefault(r.view, r)
-        expected = frozenset(f"{view}.{ext}" for view in views for ext in SAMPLE_EXTS)
+        exts = SAMPLE_EXTS + (("trees",) if foliage else ())
+        expected = frozenset(f"{view}.{ext}" for view in views for ext in exts)
         label = f"f{play}"
         files = scan_sample_dir(Path(primary.dump_path) / f"f{play}", expected, label, primary)
         cache: dict[str, bytes | None] = {}
@@ -1086,7 +1231,7 @@ def validate_samples(
                 orow = other_rows[0] if other_rows else None
                 other_views = {r.view for r in other.view_rows if r.play == play}
                 oexpected = frozenset(
-                    f"{v}.{ext}" for v in other_views for ext in SAMPLE_EXTS
+                    f"{v}.{ext}" for v in other_views for ext in exts
                 )
                 ofiles = scan_sample_dir(
                     Path(other.dump_path) / f"f{play}", oexpected, olabel, other
@@ -1131,6 +1276,60 @@ def validate_samples(
                     )
                     if a is not None and b is not None and a != b:
                         primary.errors.append(f"pair_raw_bytes_mismatch:f{play}/{fname}")
+                if foliage:
+                    a = read_raw_once(
+                        files.get(f"{view}.trees") if files else None, None, cache, label, primary
+                    )
+                    b = read_raw_once(
+                        ofiles.get(f"{view}.trees") if ofiles else None, None, ocache, olabel, other
+                    )
+                    if a is not None and b is not None and a != b:
+                        primary.errors.append(f"pair_trees_bytes_mismatch:f{play}/{view}")
+            # Foliage mode: parse the whole .trees grammar and reconcile it with
+            # the paired LEVELTREE row (totals and exact digest).
+            if foliage and files is not None:
+                tdata = read_raw_once(files.get(f"{view}.trees"), None, cache, label, primary)
+                if tdata is not None:
+                    batches = parse_trees_binary(tdata, label, primary)
+                    if batches is not None:
+                        trow = next(
+                            (t for t in primary.trees if t.dev == row.dev and t.view == view),
+                            None,
+                        )
+                        if trow is None:
+                            primary.errors.append(
+                                f"leveltree_missing_for_sampled_view:{label}:{view}:dev{row.dev}"
+                            )
+                        else:
+                            tdigest = trees_digest(tdata)
+                            instances = sum(len(p) // 16 for _, _, p in batches)
+                            if len(batches) != trow.batches:
+                                primary.errors.append(
+                                    f"leveltree_batches_mismatch:{label}:{view}:"
+                                    f"{len(batches)}!={trow.batches}"
+                                )
+                            if instances != trow.instances:
+                                primary.errors.append(
+                                    f"leveltree_instances_mismatch:{label}:{view}:"
+                                    f"{instances}!={trow.instances}"
+                                )
+                            if tdigest != trow.digest:
+                                primary.errors.append(
+                                    f"leveltree_digest_mismatch:{label}:{view}:"
+                                    f"{tdigest}!={trow.digest}"
+                                )
+                            st = sum(1 for _, lod, _ in batches if lod == LOD_ST)
+                            ventry["trees"] = {
+                                "batches": len(batches),
+                                "instances": instances,
+                                "st_batches": st,
+                                "pm_batches": len(batches) - st,
+                                "zero_triangles": trow.zero_triangles,
+                                "digest": trow.digest,
+                                "recomputed": tdigest,
+                                "bytes": len(tdata),
+                                "sha256": hashlib.sha256(tdata).hexdigest(),
+                            }
         sample_reports.append(entry)
     return sample_reports
 
@@ -1375,6 +1574,90 @@ def issue_lod_stream_stats(
     return streams
 
 
+def validate_foliage(primary: ParsedRun, other: ParsedRun) -> list[str]:
+    """--foliage pair validation: one ordered LEVELTREE per view row in each log,
+    LEVELTREEISSUE in the R4 control only, observer edge against its own LEVELTREE,
+    and reconciliation of active rows across runs."""
+    errors: list[str] = []
+
+    def add(stream: str, code: str, detail: str, view: str = "") -> None:
+        errors.append(f"{code}:{detail}" if detail else code)
+
+    # LEVELTREEISSUE belongs to the R4 control stream only.
+    for r in primary.tree_issues:
+        add("primary", "leveltreeissue_not_allowed_in_native",
+            f"line_{r.lineno}:dev{r.dev}_{r.view}", r.view)
+
+    # Exactly one ordered LEVELTREE per LEVELIVE view row in EACH log.
+    for stream, run in (("primary", primary), ("other", other)):
+        vseq = [(r.dev, r.view) for r in run.view_rows]
+        tseq = [(r.dev, r.view) for r in run.trees]
+        _check_row_seq(stream, "leveltree", vseq, tseq, add)
+
+    # Exactly one ordered LEVELTREEISSUE per LEVELIVE view row in the control.
+    vseq_o = [(r.dev, r.view) for r in other.view_rows]
+    iseq = [(r.dev, r.view) for r in other.tree_issues]
+    _check_row_seq("other", "leveltreeissue", vseq_o, iseq, add)
+
+    # Observer edge: LEVELTREEISSUE must match the control LEVELTREE row for the
+    # same (dev, view) exactly — counts, digest and zero-triangle count.
+    for trow, irow in zip(other.trees, other.tree_issues):
+        tag = f"other:dev{trow.dev}_{trow.view}_line{irow.lineno}"
+        if (irow.batches, irow.instances, irow.digest, irow.zero_triangles) != (
+            trow.batches, trow.instances, trow.digest, trow.zero_triangles
+        ):
+            add("other", "leveltreeissue_mismatch",
+                f"{tag}:{irow.batches}/{irow.instances}/{irow.digest}/{irow.zero_triangles}"
+                f"!={trow.batches}/{trow.instances}/{trow.digest}/{trow.zero_triangles}",
+                trow.view)
+
+    # Zero batches require the empty digest.
+    for stream, run in (("primary", primary), ("other", other)):
+        for t in run.trees:
+            if t.batches == 0 and t.digest != EMPTY_FNV64:
+                add(stream, "leveltree_zero_batches_digest",
+                    f"{stream}:dev{t.dev}_{t.view}_line{t.lineno}:{t.digest}", t.view)
+
+    # Reconcile LEVELTREE rows across runs for every active play key.
+    play_of = {(r.dev, r.view): r.play for r in other.view_rows}
+    for tp, to in zip(primary.trees, other.trees):
+        play = play_of.get((to.dev, to.view), UINT32_MAX)
+        if play == UINT32_MAX:
+            continue
+        if (tp.batches, tp.instances, tp.digest, tp.zero_triangles) != (
+            to.batches, to.instances, to.digest, to.zero_triangles
+        ):
+            add("primary", "leveltree_pair_mismatch",
+                f"play{play}_{tp.view}:{tp.batches}/{tp.instances}/{tp.digest}/"
+                f"{tp.zero_triangles}!={to.batches}/{to.instances}/{to.digest}/"
+                f"{to.zero_triangles}", tp.view)
+
+    return errors
+
+
+def foliage_stream_stats(primary: ParsedRun, other: ParsedRun | None) -> dict[str, Any]:
+    """Per-stream, per-view foliage coverage: rows, batches, instances,
+    zero-triangle totals and distinct digests."""
+    streams: dict[str, Any] = {}
+    runs = [("primary", primary)] + ([("other", other)] if other is not None else [])
+    for stream, run in runs:
+        per_view: dict[str, Any] = {}
+        for view in EXPECTED_VIEWS:
+            trees = [r for r in run.trees if r.view == view]
+            issues = [r for r in run.tree_issues if r.view == view]
+            per_view[view] = {
+                "view_rows": sum(1 for r in run.view_rows if r.view == view),
+                "tree_rows": len(trees),
+                "treeissue_rows": len(issues),
+                "total_batches": sum(r.batches for r in trees),
+                "total_instances": sum(r.instances for r in trees),
+                "total_zero_triangles": sum(r.zero_triangles for r in trees),
+                "distinct_digests": sorted({r.digest for r in trees}),
+            }
+        streams[stream] = per_view
+    return streams
+
+
 def serialize_run(run: ParsedRun) -> dict[str, Any]:
     return {
         "log_path": run.log_path,
@@ -1429,6 +1712,30 @@ def serialize_run(run: ParsedRun) -> dict[str, Any]:
                 "lineno": r.lineno,
             }
             for r in run.lods
+        ],
+        "trees": [
+            {
+                "dev": r.dev,
+                "view": r.view,
+                "batches": r.batches,
+                "instances": r.instances,
+                "digest": r.digest,
+                "zero_triangles": r.zero_triangles,
+                "lineno": r.lineno,
+            }
+            for r in run.trees
+        ],
+        "tree_issues": [
+            {
+                "dev": r.dev,
+                "view": r.view,
+                "batches": r.batches,
+                "instances": r.instances,
+                "digest": r.digest,
+                "zero_triangles": r.zero_triangles,
+                "lineno": r.lineno,
+            }
+            for r in run.tree_issues
         ],
         "tex_begins": [
             {
@@ -1514,17 +1821,23 @@ def main(argv: list[str] | None = None) -> int:
                         help="Pair-only N4 M2 surface mode; implies --require-lod and "
                              "--require-issue, validates LEVELTEX/LEVELMAT rows and "
                              "surface per-pixel semantics")
+    parser.add_argument("--foliage", action="store_true",
+                        help="Pair-only N4 M3 foliage mode; implies --surface (and thus "
+                             "--require-lod/--require-issue), validates LEVELTREE rows in "
+                             "both logs, LEVELTREEISSUE in the control only, and the "
+                             "binary <view>.trees receipts in sampled views")
     parser.add_argument("--output", default=None, help="Path to write JSON report")
     args = parser.parse_args(argv)
 
     if (args.other_log is None) != (args.other_dump is None):
         print("Error: --other-log and --other-dump must be provided together", file=sys.stderr)
         return 2
-    surface = bool(args.surface)
+    foliage = bool(args.foliage)
+    surface = bool(args.surface) or foliage
     require_lod = bool(args.require_lod) or surface
     require_issue = bool(args.require_issue) or require_lod
     if require_issue and (args.other_log is None or args.other_dump is None):
-        print("Error: --require-issue/--require-lod/--surface are pair-only and "
+        print("Error: --require-issue/--require-lod/--surface/--foliage are pair-only and "
               "require --other-log and --other-dump", file=sys.stderr)
         return 2
     try:
@@ -1538,7 +1851,7 @@ def main(argv: list[str] | None = None) -> int:
 
     primary = ParsedRun(log_path=args.log, dump_path=args.dump, expect_present=True,
                         require_issue=require_issue, require_lod=require_lod,
-                        surface=surface)
+                        surface=surface, foliage=foliage)
     parse_log(Path(args.log), primary)
     validate_run(primary, frames, args.last)
 
@@ -1546,12 +1859,13 @@ def main(argv: list[str] | None = None) -> int:
     pair_errors: list[str] = []
     issue_lod_errors: list[str] = []
     surface_errors: list[str] = []
+    foliage_errors: list[str] = []
     mismatch_counts: dict[tuple[str, str], int] = {}
     if args.other_log is not None and args.other_dump is not None:
         # The R4 control log carries view rows only; any LEVELIVE present is rejected.
         other = ParsedRun(log_path=args.other_log, dump_path=args.other_dump, expect_present=False,
                           require_issue=require_issue, require_lod=require_lod,
-                          surface=surface)
+                          surface=surface, foliage=foliage)
         parse_log(Path(args.other_log), other)
         validate_run(other, frames, args.last)
         pair_errors = compare_runs(primary, other)
@@ -1560,8 +1874,10 @@ def main(argv: list[str] | None = None) -> int:
                 primary, other, require_lod, surface=surface)
         if surface:
             surface_errors = validate_surface(primary, other)
+        if foliage:
+            foliage_errors = validate_foliage(primary, other)
 
-    samples = validate_samples(frames, primary, other, surface=surface)
+    samples = validate_samples(frames, primary, other, surface=surface, foliage=foliage)
 
     all_errors = list(primary.errors)
     if other is not None:
@@ -1569,6 +1885,7 @@ def main(argv: list[str] | None = None) -> int:
     all_errors.extend(pair_errors)
     all_errors.extend(issue_lod_errors)
     all_errors.extend(surface_errors)
+    all_errors.extend(foliage_errors)
 
     report: dict[str, Any] = {
         "ok": len(all_errors) == 0,
@@ -1577,15 +1894,18 @@ def main(argv: list[str] | None = None) -> int:
         "require_issue": require_issue,
         "require_lod": require_lod,
         "surface": surface,
+        "foliage": foliage,
         "primary": serialize_run(primary),
         "samples": samples,
         "pair_errors": pair_errors,
         "surface_errors": surface_errors,
+        "foliage_errors": foliage_errors,
         "issue_lod": {
             "require_issue": require_issue,
             "require_lod": require_lod,
             "streams": issue_lod_stream_stats(primary, other, mismatch_counts),
         },
+        "foliage_streams": foliage_stream_stats(primary, other) if foliage else None,
     }
     if other is not None:
         report["other"] = serialize_run(other)
