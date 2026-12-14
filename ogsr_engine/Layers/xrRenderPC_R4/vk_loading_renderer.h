@@ -3,6 +3,7 @@
 // N5.2 in-process save reload lifecycle by Gemini 4 Hydrogen (Medium) (Antigravity), 14 December 2026.
 // N5.2 per-cycle UI cache retirement by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.1 add_Visual forwarding for the -vk_rigid CPU dynamic walk by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// N6.1 gameplay ViewBase frustum update in OnCameraUpdated by Gemini 4 Hydrogen (Medium), 14 December 2026.
 #pragma once
 #include "../../Include/vk_game_api.h"
 #include "vk_loading_services.h"
@@ -223,7 +224,11 @@ class VkLoadingRenderer final : public IRender_interface
         // A D3D command list cannot be emulated by a reference to an unrelated object.
         std::abort();
     }
-    void OnCameraUpdated(bool) override {}
+    void OnCameraUpdated(bool) override
+    {
+        // Keep the active IRender_interface gameplay frustum current for IK updates (vk_world.h updates RImplementation.ViewBase).
+        if (vk_game::live) ViewBase.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
+    }
     void CaptureMainRTTexture() override { unsupported(__FUNCTION__); }
     void DrawMainRTTexture(float, float) override { unsupported(__FUNCTION__); }
     void DrawRTTextures() override { unsupported(__FUNCTION__); }

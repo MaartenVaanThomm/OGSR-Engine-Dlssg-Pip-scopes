@@ -255,7 +255,15 @@ void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
                 for (auto& item : *items.items)
                 {
                     cmd_list.set_xform_world(item.Matrix);
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+                    // [N6.1] In -r4_rigid_control (matched()), skip CROS_impl::update_smooth
+                    // (main_pass = false) so RayTest cannot invalidate/recalculate skeletons,
+                    // while keeping hotness and ROS material/hemi updates. (Gemini 4 Hydrogen (Medium))
+                    const bool applyMainPass = (phase == CRender::PHASE_NORMAL) && !cordon_rigid::matched();
+                    RImplementation.apply_object(cmd_list, item.pObject, applyMainPass);
+#else
                     RImplementation.apply_object(cmd_list, item.pObject, phase == CRender::PHASE_NORMAL);
+#endif
                     cmd_list.apply_lmaterial();
 
                     const float lod = calcLOD(item.ssa);
