@@ -1,0 +1,88 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "checker": "6f5eaade2",
+  "sha256": {
+    "sk-verify-b-check.json": "4ae57acc6e32f29060107e893e4a6b974e81588d89003ceb9d152f92e91b8ff2",
+    "sk-verify-c-check.json": "a97c73a4ca86bb269f23f411bfba78aa3e09cebfda4791b897163c40cc641dac",
+    "sk-verify-neg-check.json": "8d29ec384fe9f61c8ec1357dc06d5e989375c0c85748df432c54415c91770880",
+    "sk-check-vulkan_research.log": "d7f40f51b245d2b19578ac9fdc839c7ce372b541357dc961266b4559066d80d9",
+    "sk-check-level_walk.log": "d8553d30524a9419502320014721c09c433c1bef89d6e80fb4c6049764c116de",
+    "sk-check-level_actor.log": "3e9da769becffa6ccb3dfa786610b20de8f8e22fd3d863270333397a4ffae888",
+    "sk-backcompat-rigid.json": "e2605b5e3b3ed70d4cb2e7c820bcfde33afb0d6dd56d78e1a6eef55254cf11db",
+    "sk-backcompat-walk.json": "8dd8b0e48c1cc307c00aae164be780037a46dd738834655e4737e38680b731c7",
+    "sk-backcompat-atmosphere.json": "2a15f25bea6f5680344d637339ec5dacb4efc28aeefddc3678a28507d1472eec",
+    "sk-rigid-control/game.log": "73a12661eba1eace7649d0e8df14c0d827fc3fc32e8219d21a244fb0b9e858ba",
+    "sk-rigid-control/run.json": "397d0d2d197c2ef36128f563af90dc9db69080881c71a3b326fc4ea68595add3",
+    "sk-rigid-control-tex.json": "ec1bb6975574eb230d540dee667661efc8c4347e47b09ba6cd9b09c5efae3b9d"
+  },
+  "skin_counts": {
+    "r4": {
+      "frames": 2551,
+      "selected": 122233,
+      "history": 121514,
+      "levelskinissue_rows": 2551,
+      "issued": 119610,
+      "issue_frames_below_selected": 2551,
+      "issue_zero_frames": 0
+    },
+    "vk": {
+      "frames": 2551,
+      "selected": 122233,
+      "history": 121514,
+      "levelskinissue_rows": 0,
+      "issued": 0,
+      "issue_frames_below_selected": 0,
+      "issue_zero_frames": 0
+    }
+  },
+  "rigid_counts": {
+    "r4": {
+      "frames": 2551,
+      "total": 209866,
+      "selected": 87633,
+      "multi": 122233,
+      "other": 0,
+      "history": 87167,
+      "levelrigidkey_rows": 2551,
+      "key_selected": 87633,
+      "levelrigidissue_rows": 2551,
+      "issued": 70259,
+      "issue_frames_below_selected": 2551,
+      "issue_zero_frames": 0
+    },
+    "vk": {
+      "frames": 2551,
+      "total": 209866,
+      "selected": 87633,
+      "multi": 122233,
+      "other": 0,
+      "history": 87167,
+      "levelrigidkey_rows": 2551,
+      "key_selected": 87633,
+      "levelrigidissue_rows": 0,
+      "issued": 0,
+      "issue_frames_below_selected": 0,
+      "issue_zero_frames": 0
+    }
+  },
+  "bind_rows": 548,
+  "totals": {
+    "skin_pixels": 18561,
+    "moving_draws": 341,
+    "palette_motion_draws": 254,
+    "visible_moving_draws": 67,
+    "visible_palette_motion_draws": 52,
+    "adjacent_history_proofs": 105
+  },
+  "sky": {
+    "checked": 774,
+    "rim_excluded": 0,
+    "max_rgb_delta": 1,
+    "sky_pixels": 734943
+  },
+  "negative": {
+    "ok": false,
+    "error": "play 251: depth bytes differ across pair"
+  }
+}
