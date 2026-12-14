@@ -1,10 +1,17 @@
 // GPT-6.2 Sol (Codex), December 2026.
 // Test label hook (OGSR_VK_TEST_LABEL) by glm-5.3-flash (Z.ai, T3 Code sub-agent), 13 December 2026.
+// Slot claim gap predicate (N5.2) by Gemini 4 Hydrogen (Medium), December 2026.
 #include "ui.h"
 
 #include "game_ui_spv.h"
 
 #include "buffers.h"
+
+#if __has_include("../../../../ogsr_engine/Include/vk_ui_slot.h")
+#include "../../../../ogsr_engine/Include/vk_ui_slot.h"
+#else
+#include "vk_ui_slot.h"
+#endif
 
 #if defined(OGSR_VK_TEST_LABEL)
 #include "test_label.h"
@@ -319,7 +326,7 @@ struct Slot
     bool claim(uint64_t nextSerial)
     {
         // Presenter chooses the slot and has waited its fence before returning this serial.
-        if (serial && (nextSerial <= *serial || nextSerial - *serial != Ui::slotCount))
+        if (!vk_ui_slot::canClaimSlot(serial, nextSerial, Ui::slotCount))
             return false;
         serial = nextSerial;
         return true;
