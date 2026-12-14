@@ -7,6 +7,7 @@
 // D3D, never reads textures and never guesses: unknown PS names, unknown
 // modes and invalid bindings fail closed with no partial writes.
 // Static gloss by GLM 5.3 Flash (Z.ai, T3 Code).
+// Static parallax v1 (N7 M1) by Muse Spark (Meta, T3 Code).
 
 #include <cmath>
 #include <cstddef>
@@ -18,6 +19,10 @@ namespace level_gloss {
 // The supported static gloss modes. The numeric values are the LEVELGBGLOSS
 // mode words, so they must never change.
 enum class Mode : uint32_t { Flat = 1, Foliage = 2, Bump = 3, Detail = 4, DetailBump = 5, Terrain = 6, TerrainFlat = 7 };
+
+// The supported static parallax classes. The numeric values are the
+// LEVELGBPOM mode words, so they must never change.
+enum class Parallax : uint32_t { None = 0, Classic = 1, Steep = 2 };
 
 // Sentinel image id for every unused slot in Binding::images.
 inline constexpr uint32_t unused = 0xffffffffu;
@@ -35,8 +40,12 @@ inline constexpr uint32_t unused = 0xffffffffu;
 // pixel stage 1 on detail Flat) and detailCorrection the second detail id
 // (pixel stage 5 on DetailBump only); flatDetailScale carries the real
 // stage-0 m_detail_scale on detail Flat. Reused images across slots stay
-// allowed.
-struct Binding { Mode mode{}; uint32_t images[4]{unused, unused, unused, unused}; float scale = 1.f; float dry = 0.f; float wet = 0.f; uint32_t foliageNormal = unused; uint32_t detailImage = unused; uint32_t detailCorrection = unused; float flatDetailScale = 0.f; };
+// allowed. parallax carries the static parallax class (see parallaxFor),
+// heightImage the resolved pixel-stage-2 height catalog image id (unused
+// unless Classic/Steep), parallaxHeight the real ps_r2_df_parallax_h on
+// Classic only (exactly 0 elsewhere) and pom the real ps_ssfx_pom xyzw on
+// Steep only (all exactly 0 elsewhere).
+struct Binding { Mode mode{}; uint32_t images[4]{unused, unused, unused, unused}; float scale = 1.f; float dry = 0.f; float wet = 0.f; uint32_t foliageNormal = unused; uint32_t detailImage = unused; uint32_t detailCorrection = unused; float flatDetailScale = 0.f; Parallax parallax = Parallax::None; uint32_t heightImage = unused; float parallaxHeight = 0.f; float pom[4]{}; };
 
 // The gloss mode of one deferred PS variant name. The exact supported set
 // is matched as the entire name including suffix, case sensitively, with no
@@ -231,6 +240,80 @@ inline bool validateDetail(const Binding& binding, std::size_t imageCount) {
 // and deffer_base_lmh_flat_d. Whole-name, case-sensitive, no partial match.
 inline bool flatDetail(std::string_view ps) {
     return ps == "deffer_base_flat_d" || ps == "deffer_base_lmh_flat_d";
+}
+
+// The static parallax class of one deferred PS variant name. Exactly the
+// seven listed names are Classic and exactly the five listed names are
+// Steep; every other name (including every Foliage/mode-2 name, every
+// terrain name and every LQ name) is None. Whole-name, case-sensitive, no
+// partial match, no family inference. classify() stays mandatory separately:
+// this helper never validates the gloss mode.
+inline Parallax parallaxFor(std::string_view ps) {
+    if (ps == "deffer_base_bump-hq" || ps == "deffer_base_lmh_bump-hq" ||
+        ps == "deffer_base_bump_d-hq" || ps == "deffer_base_lmh_bump_d-hq" ||
+        ps == "deffer_base_bump_db-hq" || ps == "deffer_base_lmh_bump_db-hq" ||
+        ps == "deffer_base_aref_bump_db-hq")
+        return Parallax::Classic;
+    if (ps == "deffer_base_steep-hq" || ps == "deffer_base_lmh_steep-hq" ||
+        ps == "deffer_base_steep_d-hq" || ps == "deffer_base_steep_db-hq" ||
+        ps == "deffer_base_lmh_steep_db-hq")
+        return Parallax::Steep;
+    return Parallax::None;
+}
+
+// Parallax validation on top of validateDetail: validate(), validateSurface()
+// and validateDetail() above are unchanged and never look at parallax,
+// heightImage, parallaxHeight or pom. None requires heightImage == unused
+// with parallaxHeight and every pom word exactly 0. Classic and Steep
+// require a Bump/Detail/DetailBump gloss mode (3/4/5) with heightImage a
+// real image id strictly below imageCount. Classic additionally requires a
+// finite parallaxHeight inside [0, 0.5] with every pom word exactly 0;
+// Steep additionally requires parallaxHeight exactly 0 with finite pom
+// words x in [1, 36], y in (0, 60] and z, w in [0, 1]. An unknown parallax
+// value is invalid.
+inline bool validateParallax(const Binding& binding, std::size_t imageCount) {
+    if (!validateDetail(binding, imageCount))
+        return false;
+    switch (binding.parallax) {
+    case Parallax::None:
+        return binding.heightImage == unused &&
+               binding.parallaxHeight == 0.f &&
+               binding.pom[0] == 0.f && binding.pom[1] == 0.f &&
+               binding.pom[2] == 0.f && binding.pom[3] == 0.f;
+    case Parallax::Classic:
+    case Parallax::Steep: {
+        if (binding.mode != Mode::Bump && binding.mode != Mode::Detail &&
+            binding.mode != Mode::DetailBump)
+            return false;
+        if (binding.heightImage == unused ||
+            static_cast<size_t>(binding.heightImage) >= imageCount)
+            return false;
+        if (binding.parallax == Parallax::Classic) {
+            if (!std::isfinite(binding.parallaxHeight) ||
+                binding.parallaxHeight < 0.f || binding.parallaxHeight > 0.5f)
+                return false;
+            return binding.pom[0] == 0.f && binding.pom[1] == 0.f &&
+                   binding.pom[2] == 0.f && binding.pom[3] == 0.f;
+        }
+        if (binding.parallaxHeight != 0.f)
+            return false;
+        if (!std::isfinite(binding.pom[0]) || binding.pom[0] < 1.f ||
+            binding.pom[0] > 36.f)
+            return false;
+        if (!std::isfinite(binding.pom[1]) || !(binding.pom[1] > 0.f) ||
+            binding.pom[1] > 60.f)
+            return false;
+        if (!std::isfinite(binding.pom[2]) || binding.pom[2] < 0.f ||
+            binding.pom[2] > 1.f)
+            return false;
+        if (!std::isfinite(binding.pom[3]) || binding.pom[3] < 0.f ||
+            binding.pom[3] > 1.f)
+            return false;
+        return true;
+    }
+    default:
+        return false;
+    }
 }
 
 } // namespace level_gloss
