@@ -1,5 +1,7 @@
 #pragma once
 
+// N7 M1 deferred GPU integration (Worker G) by Muse Spark 1.3 (T3 Code harness).
+
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -21,6 +23,7 @@
 
 #include "../../Include/level_atmosphere.h"
 #include "../../Include/level_foliage.h"
+#include "../../Include/level_lighting.h"
 #include "../../Include/level_rigid.h"
 #include "../../Include/level_view.h"
 // N6 M3 hands (A): B-owned level_hands.h, landed with the View.hands
@@ -29,8 +32,10 @@
 #include "level_diagnostic_shader.h"
 #include "r5_level_draw.h"
 #include "r5_native_arena.h"
+#include "r5_native_deferred.h"
 #include "r5_native_frames.h"
 #include "r5_native_level.h"
+#include "r5_native_light_targets.h"
 #include "r5_native_pipeline.h"
 #include "r5_native_rigid.h"
 #include "r5_native_skin.h"
@@ -80,11 +85,26 @@ public:
         // PiP views stay hands-inactive.
         if (!level_hands::validate(view))
             return poison(E_INVALIDARG);
+        if (!level_lighting::validate(view.lighting))
+            return poison(E_INVALIDARG);
+        // N7 M1 deferred (G): lit views with an active lighting stream
+        // whose generation matches the skin stream; the main view also
+        // carries rigid and skin. Unarmed views keep the old path.
+        if (view.deferred)
+        {
+            if (!view.lit || !view.lighting.active)
+                return poison(E_INVALIDARG);
+            if (view.lighting.generation != view.skin.generation)
+                return poison(E_INVALIDARG);
+            if (!view.pip && (!view.rigid.active || !view.skin.active))
+                return poison(E_INVALIDARG);
+        }
         if (!pending_.empty())
         {
             const level_view::View& first = pending_.front();
             if (first.frame != view.frame || first.play != view.play ||
-                first.pip == view.pip || !first.pip || view.pip)
+                first.pip == view.pip || !first.pip || view.pip ||
+                first.deferred != view.deferred)
             {
                 return poison(E_INVALIDARG);
             }
@@ -254,6 +274,7 @@ public:
         if (recording_ || !active_.empty() || !pending_.empty())
             return poison(E_UNEXPECTED);
         skin_.drain();
+        gbufferSkin_.drain();
         resetTargets();
         return S_OK;
     }
@@ -272,6 +293,10 @@ public:
         surface_.reset();
         rigid_.reset();
         skin_.reset();
+        gbufferSurface_.reset();
+        gbufferRigid_.reset();
+        gbufferSkin_.reset();
+        deferred_.reset();
         brokenHr_ = S_OK;
         latestValid_ = false;
         latest_ = r5::LevelLivePresent{};
@@ -324,6 +349,9 @@ public:
             }
             if (slot.outputReadback)
                 ++count;
+            // N7 M1 deferred (G): owned planes plus present readbacks.
+            count += slot.targets[0].light.targetCount();
+            count += slot.targets[1].light.targetCount();
         }
         return count;
     }
@@ -362,6 +390,12 @@ private:
         // ever filled on the main target; hands never issue in PiP.
         std::vector<SkinPass::IssuedDraw> issuedHands;
         std::uint32_t handsGeneration = 0;
+        // N7 M1 deferred (G): G-buffer planes plus the deferred upload
+        // pair, per retired slot AND view. Sized with the target, reset
+        // with it, reused only after fence retirement; never released on
+        // cancel. The upload outlives its submission by construction.
+        LightTargets light;
+        DeferredPass::Upload upload;
     };
 
     struct Slot
@@ -443,7 +477,23 @@ private:
     {
         const bool surface = level_surface::instance().ready;
         HRESULT hr = S_OK;
-        if (surface)
+        // N7 M1 deferred (G): the whole frame shares one deferred flag
+        // (mixed flags are rejected at enqueue). Deferred frames bind the
+        // independent G-buffer instance and never touch the boot or
+        // diagnostic PSOs below.
+        const bool deferred = active_.front().deferred;
+        for (const level_view::View& check : active_)
+            if (check.deferred != deferred)
+                return E_INVALIDARG;
+        if (deferred)
+        {
+            if (!surface)
+                return E_INVALIDARG;
+            hr = gbufferSurface_.prepare(device, list, true);
+            if (FAILED(hr))
+                return hr;
+        }
+        else if (surface)
         {
             hr = surface_.prepare(device, list);
             if (FAILED(hr))
@@ -624,6 +674,15 @@ private:
                         return hr;
                 }
             }
+            // N7 M1 deferred (G): G-buffer planes alias the existing ID
+            // (non-owned) and are ensured only for deferred views.
+            if (view.deferred)
+            {
+                HRESULT lightHr = target.light.ensure(device, view.width,
+                    view.height, target.id.Get(), sampled);
+                if (FAILED(lightHr))
+                    return lightHr;
+            }
             D3D12_CPU_DESCRIPTOR_HANDLE rtv = offset(
                 slot.rtvHeap->GetCPUDescriptorHandleForHeapStart(),
                 slot.rtvStride, index * 2);
@@ -764,6 +823,10 @@ private:
         FrameArena* arena, const level_view::View& view, Slot& slot,
         std::size_t targetIndex, bool surface)
     {
+        // N7 M1 deferred (G): separate G-buffer record; the old path
+        // below is untouched.
+        if (view.deferred)
+            return recordDeferredView(device, list, arena, view, slot, targetIndex);
         Target& target = slot.targets[targetIndex];
         D3D12_CPU_DESCRIPTOR_HANDLE rtv = offset(
             slot.rtvHeap->GetCPUDescriptorHandleForHeapStart(),
@@ -1057,6 +1120,303 @@ private:
         return S_OK;
     }
 
+    // N7 M1 deferred geometry + lighting (G). Sky first into the Scene
+    // plane as the single RTV (no ID, no depth), then static geometry,
+    // trees, rigid, skin and hands into the existing ID plus the Albedo
+    // and Position planes with the original DSV and the full N6
+    // viewport/scissor, then one shared DeferredPass::record into the
+    // existing color target as the display. All textures stay RT around
+    // the deferred call; capture runs on sampled views only, before the
+    // original COPY_SOURCE transitions below.
+    HRESULT recordDeferredView(ID3D12Device* device,
+        ID3D12GraphicsCommandList* list, FrameArena* arena,
+        const level_view::View& view, Slot& slot, std::size_t targetIndex)
+    {
+        Target& target = slot.targets[targetIndex];
+        if (!level_lighting::validate(view.lighting) || !view.lighting.active)
+            return E_INVALIDARG;
+        if (!view.lit)
+            return E_INVALIDARG;
+        LightTargets& light = target.light;
+        const D3D12_CPU_DESCRIPTOR_HANDLE albedoRtv =
+            light.rtv(LightTargets::Plane::Albedo);
+        const D3D12_CPU_DESCRIPTOR_HANDLE positionRtv =
+            light.rtv(LightTargets::Plane::Position);
+        const D3D12_CPU_DESCRIPTOR_HANDLE accumRtv =
+            light.rtv(LightTargets::Plane::Accum);
+        const D3D12_CPU_DESCRIPTOR_HANDLE sceneRtv =
+            light.rtv(LightTargets::Plane::Scene);
+        if (albedoRtv.ptr == 0 || positionRtv.ptr == 0 ||
+            accumRtv.ptr == 0 || sceneRtv.ptr == 0)
+        {
+            return E_UNEXPECTED;
+        }
+        D3D12_CPU_DESCRIPTOR_HANDLE rtv = offset(
+            slot.rtvHeap->GetCPUDescriptorHandleForHeapStart(),
+            slot.rtvStride, targetIndex * 2);
+        D3D12_CPU_DESCRIPTOR_HANDLE dsv = offset(
+            slot.dsvHeap->GetCPUDescriptorHandleForHeapStart(),
+            slot.dsvStride, targetIndex);
+        constexpr float zero[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+        list->ClearRenderTargetView(rtv, zero, 0, nullptr);
+        list->ClearRenderTargetView(offset(rtv, slot.rtvStride, 1), zero, 0, nullptr);
+        list->ClearRenderTargetView(albedoRtv, zero, 0, nullptr);
+        list->ClearRenderTargetView(positionRtv, zero, 0, nullptr);
+        list->ClearRenderTargetView(accumRtv, zero, 0, nullptr);
+        list->ClearRenderTargetView(sceneRtv, zero, 0, nullptr);
+        list->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
+
+        D3D12_VIEWPORT viewport{};
+        viewport.Width = static_cast<float>(view.width);
+        viewport.Height = static_cast<float>(view.height);
+        viewport.MaxDepth = 1.0f;
+        D3D12_RECT scissor{};
+        scissor.right = static_cast<LONG>(view.width);
+        scissor.bottom = static_cast<LONG>(view.height);
+        list->RSSetViewports(1, &viewport);
+        list->RSSetScissorRects(1, &scissor);
+        list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        list->OMSetRenderTargets(1, &sceneRtv, FALSE, nullptr);
+        target.issued.clear();
+        target.issuedTrees.clear();
+        target.issuedRigid.clear();
+        target.rigidGeneration = 0;
+        target.issuedSkin.clear();
+        target.skinGeneration = 0;
+        target.issuedHands.clear();
+        target.handsGeneration = 0;
+        if (view.lit)
+        {
+            const HRESULT hr = gbufferSurface_.sky(list, arena, view);
+            if (FAILED(hr))
+                return hr;
+            list->DrawInstanced(3, 1, 0, 0);
+        }
+        D3D12_CPU_DESCRIPTOR_HANDLE geometryRtvs[3] = {
+            rtv, albedoRtv, positionRtv,
+        };
+        list->OMSetRenderTargets(3, geometryRtvs, FALSE, &dsv);
+        std::vector<level_view::TreeBatch> receiptPool;
+        try
+        {
+            target.issued.reserve(view.draws.size());
+            if (view.foliage && !view.directory.empty())
+            {
+                target.issuedTrees.reserve(view.trees.size());
+                receiptPool.resize(view.trees.size());
+                for (std::size_t i = 0; i < view.trees.size(); ++i)
+                    receiptPool[i].instances.resize(
+                        view.trees[i].instances.size());
+            }
+        }
+        catch (...)
+        {
+            return E_OUTOFMEMORY;
+        }
+        std::size_t treeIndex = 0;
+        for (const level_view::Draw& draw : view.draws)
+        {
+            const level_view::TreeBatch* tree = nullptr;
+            if (treeIndex < view.trees.size())
+            {
+                const level_view::TreeBatch& next = view.trees[treeIndex];
+                if (next.ordinal < draw.ordinal)
+                    return E_UNEXPECTED;
+                if (next.ordinal == draw.ordinal)
+                {
+                    tree = &next;
+                    ++treeIndex;
+                }
+            }
+            ID3D12Resource* vertex = nullptr;
+            ID3D12Resource* indexBuffer = nullptr;
+            UINT64 vertexBytes = 0;
+            UINT64 indexBytes = 0;
+            HRESULT hr = levelLookup(false, false, draw.vb, &vertex, &vertexBytes);
+            if (FAILED(hr))
+                return hr;
+            hr = levelLookup(false, true, draw.ib, &indexBuffer, &indexBytes);
+            if (FAILED(hr))
+                return hr;
+            const UINT64 vertexEnd = static_cast<UINT64>(draw.baseVertex) + draw.vertexCount;
+            const UINT64 indexEnd = static_cast<UINT64>(draw.firstIndex) + draw.indexCount;
+            if (vertexBytes > UINT_MAX || indexBytes > UINT_MAX ||
+                vertexEnd > vertexBytes / draw.stride ||
+                indexEnd > indexBytes / sizeof(std::uint16_t))
+            {
+                return E_INVALIDARG;
+            }
+
+            hr = gbufferSurface_.bind(list, arena, view, draw, tree);
+            if (FAILED(hr))
+                return hr;
+            D3D12_VERTEX_BUFFER_VIEW vb{};
+            vb.BufferLocation = vertex->GetGPUVirtualAddress();
+            vb.SizeInBytes = static_cast<UINT>(vertexBytes);
+            vb.StrideInBytes = draw.stride;
+            D3D12_INDEX_BUFFER_VIEW ib{};
+            ib.BufferLocation = indexBuffer->GetGPUVirtualAddress();
+            ib.SizeInBytes = static_cast<UINT>(indexBytes);
+            ib.Format = DXGI_FORMAT_R16_UINT;
+            list->IASetIndexBuffer(&ib);
+            UINT instanceCount = 1;
+            UploadSlice instanceUpload{};
+            if (tree != nullptr)
+            {
+                if (tree->instances.empty() ||
+                    tree->instances.size() > std::numeric_limits<UINT>::max() ||
+                    tree->instances.size() >
+                        std::numeric_limits<UINT64>::max() /
+                            sizeof(level_view::TreeInstance))
+                {
+                    return E_INVALIDARG;
+                }
+                instanceCount = static_cast<UINT>(tree->instances.size());
+                const UINT64 instanceBytes = static_cast<UINT64>(instanceCount) *
+                    sizeof(level_view::TreeInstance);
+                if (instanceBytes > UINT_MAX)
+                    return E_INVALIDARG;
+                const std::vector<level_view::TreeInstance>* instances =
+                    &tree->instances;
+                if (view.foliage && !view.directory.empty())
+                {
+                    level_view::TreeBatch& receipt =
+                        receiptPool[treeIndex - 1];
+                    receipt.ordinal = tree->ordinal;
+                    receipt.lod = tree->lod;
+                    for (std::size_t i = 0; i < tree->instances.size(); ++i)
+                    {
+                        std::memcpy(receipt.instances[i].data,
+                            tree->instances[i].data,
+                            sizeof(level_view::TreeInstance));
+                    }
+                    target.issuedTrees.push_back(std::move(receipt));
+                    instances = &target.issuedTrees.back().instances;
+                }
+                hr = arena->upload(instanceBytes, 16, instanceUpload);
+                if (FAILED(hr))
+                    return hr;
+                for (std::size_t i = 0; i < instances->size(); ++i)
+                {
+                    std::memcpy(instanceUpload.cpu +
+                        i * sizeof(level_view::TreeInstance),
+                        (*instances)[i].data,
+                        sizeof(level_view::TreeInstance));
+                }
+                D3D12_VERTEX_BUFFER_VIEW instanceView{};
+                instanceView.BufferLocation = instanceUpload.gpu;
+                instanceView.SizeInBytes = static_cast<UINT>(instanceBytes);
+                instanceView.StrideInBytes =
+                    static_cast<UINT>(sizeof(level_view::TreeInstance));
+                D3D12_VERTEX_BUFFER_VIEW views[] = { vb, instanceView };
+                list->IASetVertexBuffers(0, 2, views);
+            }
+            else
+            {
+                list->IASetVertexBuffers(0, 1, &vb);
+            }
+            list->DrawIndexedInstanced(draw.indexCount, instanceCount,
+                draw.firstIndex, static_cast<INT>(draw.baseVertex), 0);
+            target.issued.push_back(draw);
+        }
+        if (treeIndex != view.trees.size())
+            return E_UNEXPECTED;
+
+        bool rigidDrew = false;
+        HRESULT rigidHr = gbufferRigid_.record(device, list, arena,
+            view.viewProjection, view.rigid, target.issuedRigid,
+            target.rigidGeneration, rigidDrew, view.lighting.view);
+        if (FAILED(rigidHr))
+            return rigidHr;
+        if (rigidDrew)
+        {
+            const HRESULT restoreHr = gbufferSurface_.prepare(device, list, true);
+            if (FAILED(restoreHr))
+                return restoreHr;
+        }
+
+        bool skinDrew = false;
+        HRESULT skinHr = gbufferSkin_.record(device, list, arena,
+            view.viewProjection, view.skin, target.issuedSkin,
+            target.skinGeneration, skinDrew, view.lighting.view);
+        if (FAILED(skinHr))
+            return skinHr;
+        if (skinDrew)
+        {
+            const HRESULT restoreHr = gbufferSurface_.prepare(device, list, true);
+            if (FAILED(restoreHr))
+                return restoreHr;
+        }
+
+        if (view.pip)
+        {
+            if (view.hands.active)
+                return E_INVALIDARG;
+        }
+        else if (view.hands.active)
+        {
+            if (!level_hands::validate(view))
+                return E_INVALIDARG;
+            D3D12_VIEWPORT handsViewport = viewport;
+            handsViewport.MinDepth = 0.0f;
+            handsViewport.MaxDepth = 0.02f;
+            list->RSSetViewports(1, &handsViewport);
+            bool handsDrew = false;
+            const HRESULT handsHr = gbufferSkin_.recordHands(device, list, arena,
+                view.handsProjection, view.hands, target.issuedHands,
+                target.handsGeneration, handsDrew, view.lighting.view);
+            list->RSSetViewports(1, &viewport);
+            if (FAILED(handsHr))
+                return handsHr;
+            if (handsDrew)
+            {
+                const HRESULT restoreHr = gbufferSurface_.prepare(device, list, true);
+                if (FAILED(restoreHr))
+                    return restoreHr;
+            }
+        }
+
+        const D3D12_CPU_DESCRIPTOR_HANDLE displayRtv =
+            offset(rtv, slot.rtvStride, 1);
+        HRESULT hr = deferred_.record(device, list, light, target.id.Get(),
+            displayRtv, view.lighting, target.upload, view.atmosphere.fogNear,
+            view.atmosphere.fogFar);
+        if (FAILED(hr))
+            return hr;
+        // Restore the G-buffer heaps/root plus viewport/topology for the
+        // next view (the main after a PiP): recordView rebinds its own
+        // RTVs, but the heaps and root are the deferred pass's now.
+        hr = gbufferSurface_.prepare(device, list, true);
+        if (FAILED(hr))
+            return hr;
+        list->RSSetViewports(1, &viewport);
+        list->RSSetScissorRects(1, &scissor);
+        list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        if (!view.directory.empty())
+        {
+            hr = light.capture(list);
+            if (FAILED(hr))
+                return hr;
+        }
+
+        std::vector<D3D12_RESOURCE_BARRIER> barriers;
+        try
+        {
+            barriers.push_back(transition(target.id.Get(),
+                D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE));
+            barriers.push_back(transition(target.color.Get(),
+                D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE));
+            barriers.push_back(transition(target.depth.Get(),
+                D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_COPY_SOURCE));
+        }
+        catch (...)
+        {
+            return E_OUTOFMEMORY;
+        }
+        list->ResourceBarrier(static_cast<UINT>(barriers.size()), barriers.data());
+        return S_OK;
+    }
+
     HRESULT copyAttachments(ID3D12GraphicsCommandList* list, Target& target)
     {
         if (!target.idReadback.resource || !target.colorReadback.resource ||
@@ -1114,6 +1474,11 @@ private:
         std::vector<std::string> skinReceipts;
         std::vector<std::size_t> handsFiles;
         std::vector<std::string> handsReceipts;
+        // N7 M1 deferred (G): per sampled deferred view, path and byte
+        // bases for the four tight G-buffer planes, in plane order.
+        std::vector<std::size_t> gbufferBases;
+        std::vector<std::size_t> gbufferDataBases;
+        std::vector<std::vector<std::uint8_t>> gbufferBytes;
         const std::size_t kNoPath = std::numeric_limits<std::size_t>::max();
         try
         {
@@ -1192,6 +1557,41 @@ private:
                 else
                 {
                     handsReceipts.emplace_back();
+                }
+                // N7 M1 deferred (G): four tight planes per sampled
+                // deferred view, read post-retire only, never silently
+                // omitted. Albedo is 4 B/px RGBA8; the rest 8 B/px RGBA16F.
+                const bool gbuffer = view.deferred && !view.directory.empty();
+                gbufferBases.push_back(gbuffer ? paths.size() : kNoPath);
+                gbufferDataBases.push_back(gbuffer ? gbufferBytes.size() : kNoPath);
+                if (gbuffer)
+                {
+                    paths.push_back(filePath(view.directory, name, L".albedo.raw"));
+                    paths.push_back(filePath(view.directory, name, L".position.raw"));
+                    paths.push_back(filePath(view.directory, name, L".accum.raw"));
+                    paths.push_back(filePath(view.directory, name, L".scene.raw"));
+                    static const LightTargets::Plane planes[4] = {
+                        LightTargets::Plane::Albedo, LightTargets::Plane::Position,
+                        LightTargets::Plane::Accum, LightTargets::Plane::Scene,
+                    };
+                    const Target& gtarget = slot.targets[view.pip ? 1 : 0];
+                    for (unsigned plane = 0; plane < 4; ++plane)
+                    {
+                        std::vector<std::uint8_t> bytes;
+                        const HRESULT planeHr =
+                            gtarget.light.read(planes[plane], bytes);
+                        if (FAILED(planeHr))
+                            return planeHr;
+                        const UINT64 expect = static_cast<UINT64>(view.width) *
+                            static_cast<UINT64>(view.height) *
+                            (plane == 0 ? 4ull : 8ull);
+                        if (expect == 0 ||
+                            static_cast<UINT64>(bytes.size()) != expect)
+                        {
+                            return E_UNEXPECTED;
+                        }
+                        gbufferBytes.push_back(std::move(bytes));
+                    }
                 }
             }
         }
@@ -1273,6 +1673,33 @@ private:
                 {
                     hr = writeFileContents(files[handsFiles[i]],
                         handsReceipts[i].data(), handsReceipts[i].size());
+                    if (FAILED(hr))
+                        break;
+                }
+                // N7 M1 deferred (G): the four planes follow every legacy
+                // file of the same view, so rollback still deletes in
+                // creation order.
+                if (gbufferBases[i] != kNoPath && gbufferDataBases[i] != kNoPath)
+                {
+                    const std::size_t gbase = gbufferBases[i];
+                    const std::size_t dbase = gbufferDataBases[i];
+                    hr = writeFileContents(files[gbase],
+                        gbufferBytes[dbase].data(), gbufferBytes[dbase].size());
+                    if (FAILED(hr))
+                        break;
+                    hr = writeFileContents(files[gbase + 1],
+                        gbufferBytes[dbase + 1].data(),
+                        gbufferBytes[dbase + 1].size());
+                    if (FAILED(hr))
+                        break;
+                    hr = writeFileContents(files[gbase + 2],
+                        gbufferBytes[dbase + 2].data(),
+                        gbufferBytes[dbase + 2].size());
+                    if (FAILED(hr))
+                        break;
+                    hr = writeFileContents(files[gbase + 3],
+                        gbufferBytes[dbase + 3].data(),
+                        gbufferBytes[dbase + 3].size());
                     if (FAILED(hr))
                         break;
                 }
@@ -1586,6 +2013,7 @@ private:
         resetReadback(target.idReadback);
         resetReadback(target.colorReadback);
         resetReadback(target.depthReadback);
+        target.light.reset();
         target = Target{};
     }
 
@@ -1630,6 +2058,12 @@ private:
     LevelSurface surface_;
     RigidPass rigid_;
     SkinPass skin_;
+    // N7 M1 deferred (G): independent G-buffer instances plus the shared
+    // lighting pass. Never mixed with the boot or diagnostic PSOs above.
+    LevelSurface gbufferSurface_;
+    RigidPass gbufferRigid_;
+    SkinPass gbufferSkin_;
+    DeferredPass deferred_;
     ID3D12PipelineState* pso_ = nullptr;
     unsigned recordingSlot_ = kNativeFrameSlots;
     bool recording_ = false;
