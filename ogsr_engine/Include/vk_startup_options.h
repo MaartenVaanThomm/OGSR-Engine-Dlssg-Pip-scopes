@@ -15,7 +15,12 @@
 // N6.3 -level_hands first-person hands opt-in (paired with -vk_skin, or with -r4_skin and
 // -r4_rigid_control) by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // N6.3 -level_ui / -level_ui_exit_menu / -level_ui_inventory flat UI opt-ins by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// N6.4 -vk_replay_next one-shot replay continuation opt-in by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026;
+// narrowed to Vulkan game + -vk_live + -level_ui (R4 rejected) by Claude Sonnet 5.5, 14 December 2026.
 // AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock); Gemini 4 Hydrogen (Medium); Claude Sonnet 5.5 (claude-sonnet-5-5).
+#include "vk_replay_next.h"
+
+#include <string>
 #include <string_view>
 
 namespace vk_startup
@@ -50,6 +55,7 @@ struct Options
     unsigned pose = 0;
     bool startupOnly = false;
     bool walk = false; // -vk_walk: opt-in live telemetry for no-replay in-level player control
+    std::string replayNext; // -vk_replay_next <relative .imr>: the one continuation replay; empty = off (only with flat)
 
     // The matched opaque R4 control (-r4_rigid_control) on the R4 reference path. Select() already
     // guarantees -r4_rigid and -immersion_reference; the live reference state is checked at render time.
@@ -100,6 +106,10 @@ inline Options Select(const wchar_t* const* args, int count)
     bool duplicateSim = false;
     bool hasReplay = false;
     bool duplicateReplay = false;
+    bool hasReplayNext = false;
+    bool duplicateReplayNext = false;
+    const char* replayNextProblem = nullptr;
+    std::string replayNextValue;
 
     for (int i = 0; i < count; ++i)
     {
@@ -223,6 +233,32 @@ inline Options Select(const wchar_t* const* args, int count)
                 duplicateLevelUiInventory = true;
             levelUiInventory = true;
         }
+        else if (arg == L"-vk_replay_next")
+        {
+            if (hasReplayNext)
+                duplicateReplayNext = true;
+            hasReplayNext = true;
+            // The value is consumed here so it is never read as a switch. A following "-x" is a missing value.
+            const bool hasValue = i + 1 < count;
+            std::string narrow;
+            bool ascii = hasValue;
+            if (hasValue)
+            {
+                for (const wchar_t* c = args[i + 1]; *c; ++c)
+                {
+                    if (*c >= 128)
+                        ascii = false;
+                    narrow += *c < 128 ? static_cast<char>(*c) : '?';
+                }
+            }
+            const char* problem = vk_replay_next::ValueProblem(hasValue && ascii, narrow);
+            if (hasValue && !narrow.empty() && narrow.front() != '-')
+                ++i; // consume a non-switch value even when it is rejected
+            if (problem && !replayNextProblem)
+                replayNextProblem = problem;
+            if (!problem && replayNextValue.empty())
+                replayNextValue = narrow;
+        }
         else if (arg == L"-vk_controls")
             result.controls = true;
         else if (arg == L"-vk_startup_only")
@@ -292,6 +328,7 @@ inline Options Select(const wchar_t* const* args, int count)
     result.flat = levelUi;
     result.flatExitMenu = levelUiExitMenu;
     result.flatInventory = levelUiInventory;
+    result.replayNext = replayNextValue;
 
     // Hands ride on the skin pairing (the arm leaves are skeleton parts packed by
     // the skin core). Checked first so the exact request is judged at once and a
@@ -304,7 +341,20 @@ inline Options Select(const wchar_t* const* args, int count)
     // missing exact reference replay (-immersion_reference, -immersion_sim, -immersion_replay,
     // each exactly once). The backend pairing (Vulkan or matched R4) is then judged by the
     // hands rules below. Without any -level_ui flag none of this runs and nothing changes.
-    if (duplicateLevelUi)
+    // N6.4 continuation: judged first like the flat UI request it rides on. It is a flat UI reference
+    // feature only: no duplicate, missing or unsafe value, no orphan without -level_ui, Vulkan only (-renderer_r5_vk and -vk_live; R4 is rejected even when the path matches), no mixed
+    // exit-menu / inventory route. Without -vk_replay_next none of this runs.
+    if (duplicateReplayNext)
+        result.error = "duplicate replay continuation request";
+    else if (replayNextProblem)
+        result.error = replayNextProblem;
+    else if (hasReplayNext && !levelUi)
+        result.error = "replay continuation requires -level_ui";
+    else if (hasReplayNext && !(game && result.live))
+        result.error = "replay continuation requires -renderer_r5_vk and -vk_live (not the R4 reference)";
+    else if (hasReplayNext && (levelUiExitMenu || levelUiInventory))
+        result.error = "replay continuation rejects flat UI routes";
+    else if (duplicateLevelUi)
         result.error = "duplicate flat UI request";
     else if ((levelUiExitMenu || levelUiInventory) && !levelUi)
         result.error = "flat UI route flags require -level_ui";
@@ -431,6 +481,7 @@ inline Options Select(const wchar_t* const* args, int count)
         result.flat = false;
         result.flatExitMenu = false;
         result.flatInventory = false;
+        result.replayNext.clear();
         result.walk = false;
     }
     else if (probe || probeDump)

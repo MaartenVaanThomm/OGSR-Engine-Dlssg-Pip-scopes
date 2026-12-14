@@ -1,8 +1,10 @@
 // N6.3 -level_ui_inventory input routing and evidence logging by Gemini 4 Hydrogen (Medium), December 2026.
+// N6.4 one-shot -vk_replay_next continuation handoff by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 #include "stdafx.h"
 #include "ImmersionReplay.h"
 #include "../Include/immersion_replay_script.h"
 #include "../Include/immersion_sim_clock.h"
+#include "../Include/vk_replay_next.h"
 #include "pip_bench.h"
 
 #include "Actor.h"
@@ -22,6 +24,7 @@
 #include "../xr_3da/XR_IOConsole.h"
 #include "../xr_3da/xr_ioc_cmd.h"
 #include "../xr_3da/vk_startup.h"
+#include "../xr_3da/EventAPI.h"
 
 #include <shellapi.h>
 #include <array>
@@ -142,6 +145,8 @@ struct Replay
     std::uint64_t readyTick{}; // sim only: clock tick when the level became playable
     std::uint32_t firstSimMs{}; // sim only: clock value at the first presented frame
     bool benchReplay{};  // a leading "cmd pip_bench replay" asked for the PiP bench
+    bool launchReplay{};  // armed from -immersion_replay on the command line
+    bool continuation{};  // armed by the one-shot -vk_replay_next handoff
     bool pendingFrame{};
     bool finishAfterFrame{};
     bool quitAfterFrame{};
@@ -165,6 +170,17 @@ std::uint32_t g_rawGlobal{};       // latest raw (real) dwTimeGlobal / dwTimeCon
 std::uint32_t g_rawContinual{};
 std::uint32_t g_lastGlobal{};      // values last written, to rebuild the deltas while continuing
 std::uint32_t g_lastContinual{};
+
+// N6.4 one-shot -vk_replay_next handoff (vk_replay_next.h). latched only inside the synchronous console
+// dispatch of the command-line replay's frame; consumed never resets. Process-wide like the clock.
+struct Handoff
+{
+    bool latched{};
+    bool consumed{};
+};
+Handoff g_handoff;
+bool g_inPlayDispatch = false;       // inside Console->Execute called from PlayFrame
+std::uint64_t g_replayGeneration = 0; // bumped when a replay is destroyed: a reused address is never the same run
 
 class CCC_RouteCapture final : public CCC_Integer
 {
@@ -576,14 +592,18 @@ void DriveSimClock(const Replay& run, bool ready)
         PublishReferenceSoundTime(global.valueMs);
 }
 
-void Finish()
+// keepClock (N6.4 handoff only): leave the fixed timeline running for the continuation replay.
+// Returns true when a recorded CSV was closed cleanly.
+bool Finish(bool keepClock = false)
 {
     // The bench CSV is closed here (or earlier, on the last frame) before the replay reports done.
     PipBench_ReplayAbort("replay_finished");
-    StopSimClock("replay_finished");
+    if (!keepClock)
+        StopSimClock("replay_finished");
     auto finished = std::move(replay);
+    ++g_replayGeneration;
     if (!finished || !finished->csv.is_open())
-        return;
+        return false;
 
     if (finished->actor && Actor() == finished->actor)
     {
@@ -601,16 +621,53 @@ void Finish()
     if (!finished->csv)
         Error("could not write " + Utf8(finished->outputPath));
     Log("immersion_replay: done frames=" + std::to_string(finished->frames) + " csv=" + Utf8(finished->outputPath));
+    return finished->frames > 0 && !finished->csv.fail() && !finished->csv.bad();
 }
 
-void Arm(fs::path scriptPath, fs::path outputPath = {}, bool fromCommandLine = false)
+// A handoff that did not complete in its dispatch fails closed: the old end-of-replay behaviour.
+void FailHandoff(const char* why)
+{
+    g_handoff.latched = false;
+    Error(std::string{"-vk_replay_next continuation refused: "} + why);
+    StopSimClock("continuation_refused");
+}
+
+// immersion_replay_stop: the command-line replay may hand its timeline over exactly once.
+void StopOrHandoff()
+{
+    vk_replay_next::StopState state;
+    state.enabled = !vk_startup::options.replayNext.empty() && vk_startup::options.flat &&
+        vk_startup::options.mode == vk_startup::Mode::game && vk_startup::options.live;
+    state.consumed = g_handoff.consumed;
+    state.reference = ReferenceActive();
+    state.replayArmed = static_cast<bool>(replay);
+    state.launchReplay = replay && replay->launchReplay;
+    state.continuation = replay && replay->continuation;
+    state.recording = replay && replay->csv.is_open() && replay->reference && replay->sim;
+    state.inPlayDispatch = g_inPlayDispatch && replay && replay->pendingFrame;
+    state.clockFixed = g_clock.Fixed();
+    // PlayFrame advances nextCommand before Execute, so the dispatching command is the last one iff the cursor is at the end.
+    state.finalCommand = replay && replay->nextCommand == replay->script.commands.size();
+    if (vk_replay_next::StopRefusal(state))
+    {
+        Finish();
+        return;
+    }
+    g_handoff.consumed = true;
+    if (Finish(true))
+        g_handoff.latched = true;
+    else
+        FailHandoff("first replay CSV did not finish cleanly");
+}
+
+void Arm(fs::path scriptPath, fs::path outputPath = {}, bool fromCommandLine = false, bool continuation = false)
 {
     if (replay)
     {
         Error("a replay is already armed or running");
         return;
     }
-    if (ReferenceActive() && !fromCommandLine)
+    if (ReferenceActive() && !fromCommandLine && !continuation)
     {
         // The reference clock is one timeline from the first frame to the end of the launch replay.
         Error("-immersion_reference only runs the replay given by -immersion_replay on the command line");
@@ -622,6 +679,8 @@ void Arm(fs::path scriptPath, fs::path outputPath = {}, bool fromCommandLine = f
     const fs::path appData{root};
 
     auto next = std::make_unique<Replay>();
+    next->launchReplay = fromCommandLine;
+    next->continuation = continuation;
     next->scriptPath = scriptPath.is_absolute() ? scriptPath : appData / scriptPath;
     if (!outputPath.empty())
         next->outputPath = outputPath.is_absolute() ? outputPath : appData / outputPath;
@@ -671,7 +730,8 @@ void Arm(fs::path scriptPath, fs::path outputPath = {}, bool fromCommandLine = f
         if (ReferenceActive() && !immersion_sim::IsReferenceStep(next->script.fixedDt))
         {
             Error(Utf8(next->scriptPath) + ": -immersion_reference needs fixed_dt 0.01 in the script");
-            g_reference_refused = true;
+            if (!continuation)
+                g_reference_refused = true; // a refused continuation only ends the run, it never changes the launch mode
             return;
         }
         next->reference = ReferenceActive();
@@ -869,8 +929,14 @@ void PlayFrame(Replay& run, bool firstPlayedFrame)
         case Op::Console: {
             // Console commands can stop this replay synchronously.
             const auto text = command.text;
+            const auto generation = g_replayGeneration;
+            g_inPlayDispatch = true;
             Console->Execute(text.c_str());
-            if (replay.get() != &run || !replay->pendingFrame)
+            g_inPlayDispatch = false;
+            if (g_handoff.latched)
+                FailHandoff("no continuation replay was armed"); // stop ran but immersion_replay did not
+            // A destroyed replay's address can be reused by the next one: compare the generation first.
+            if (g_replayGeneration != generation || replay.get() != &run || !replay->pendingFrame)
                 return;
             break;
         }
@@ -1002,6 +1068,38 @@ public:
             Error("usage: immersion_replay <file> [csv_out]");
             return;
         }
+        if (g_handoff.latched)
+        {
+            // Only the one declared continuation, in the dispatch that stopped the first replay.
+            vk_replay_next::ArmState state;
+            state.latched = true;
+            state.replayArmed = static_cast<bool>(replay);
+            state.inPlayDispatch = g_inPlayDispatch;
+            state.clockFixed = g_clock.Fixed();
+            state.reference = ReferenceActive();
+            state.pathExact = vk_replay_next::ExactArgument(vk_startup::options.replayNext, scriptPath);
+            state.hasOutput = !outputPath.empty();
+            state.disconnectPending = Engine.Event.Peek("KERNEL:disconnect") != FALSE;
+            state.startPending = Engine.Event.Peek("KERNEL:start") != FALSE;
+            if (const char* why = vk_replay_next::ArmRefusal(state))
+            {
+                FailHandoff(why);
+                return;
+            }
+            Arm(ConsolePath(scriptPath), {}, false, true);
+            if (!replay || !replay->continuation || !replay->reference || !replay->sim || replay->pendingFrame ||
+                replay->csv.is_open() || replay->actor || replay->level)
+            {
+                replay.reset();
+                ++g_replayGeneration;
+                FailHandoff("continuation script did not arm with the reference prerequisites");
+                return;
+            }
+            g_handoff.latched = false;
+            Log("VKREPLAY continuation dev=" + std::to_string(Device.dwFrame));
+            Console->Hide();
+            return;
+        }
         Arm(ConsolePath(scriptPath), ConsolePath(outputPath));
         if (replay)
             Console->Hide();
@@ -1022,7 +1120,7 @@ public:
         if (*args)
             Error("usage: immersion_replay_stop");
         else
-            Finish();
+            StopOrHandoff();
     }
 };
 
