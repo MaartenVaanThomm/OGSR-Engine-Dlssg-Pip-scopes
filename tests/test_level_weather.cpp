@@ -12,9 +12,11 @@
 
 // CPU-only tests for the static weather contract in level_weather.h:
 // FNV-1a64 over raw bytes, strict image validation (name, format, edge, cube, hash),
-// strict stream validation (disabled vs active, sky/dome geometry, indices, images),
-// all bounds and fail-closed rules. No D3D/device/game state, no huge allocations.
+// strict stream validation (disabled vs active, sky/dome geometry, indices, images,
+// environment cubes), all bounds and fail-closed rules. No D3D/device/game state,
+// no huge allocations.
 // Tests by Nemotron 3 Ultra (NVIDIA, T3 Code).
+// Environment cube tests by Muse Spark (Meta, T3 Code).
 
 namespace
 {
@@ -118,6 +120,10 @@ Stream MakeActiveNoCloudsStream()
     s.sky.images[0] = MakeSkyImage(Format::BC3, 4, true);
     s.sky.images[1] = MakeSkyImage(Format::BC3, 4, true);
     s.sky.wvp[0] = 1.0f; s.sky.wvp[5] = 1.0f; s.sky.wvp[10] = 1.0f; s.sky.wvp[15] = 1.0f;
+
+    // Environment: two ambient cubes on every active view, clouds or not.
+    s.environment[0] = MakeSkyImage(Format::BC3, 4, true);
+    s.environment[1] = MakeSkyImage(Format::BC3, 4, true);
 
     // Dome empty
     s.dome.vertices.clear();
@@ -307,6 +313,11 @@ TEST(LevelWeather, DisabledStreamCleanPassesDirtyFails)
     // Dirty: dome images not empty
     dirty = clean; dirty.dome.images[0] = MakeDomeImage(Format::BGRA8, 4);
     CHECK(!validate(dirty, false));
+    // Dirty: environment pointers not null
+    dirty = clean; dirty.environment[0] = MakeSkyImage(Format::BC3, 4, true);
+    CHECK(!validate(dirty, false));
+    dirty = clean; dirty.environment[1] = MakeSkyImage(Format::BC3, 4, true);
+    CHECK(!validate(dirty, false));
 }
 
 TEST(LevelWeather, ActiveNoCloudsSkyRequirements)
@@ -444,6 +455,48 @@ TEST(LevelWeather, ActiveCloudsDomeRequirements)
     s.dome.images[0] = mutableImg;
     CHECK(!validate(s, true));
     CHECK(validate(s, false)); // rehash=false accepts
+}
+
+TEST(LevelWeather, EnvironmentCubesRequiredBothCloudModes)
+{
+    // Missing environment pointer fails with or without clouds.
+    Stream s = MakeActiveNoCloudsStream();
+    s.environment[0] = nullptr;
+    CHECK(!validate(s, true));
+    s = MakeActiveNoCloudsStream();
+    s.environment[1] = nullptr;
+    CHECK(!validate(s, true));
+    s = MakeActiveCloudsStream();
+    s.environment[0] = nullptr;
+    CHECK(!validate(s, true));
+    s = MakeActiveCloudsStream();
+    s.environment[1] = nullptr;
+    CHECK(!validate(s, true));
+
+    // A 2D (non-cube) environment image fails.
+    s = MakeActiveNoCloudsStream();
+    s.environment[0] = MakeDomeImage(Format::BGRA8, 4);
+    CHECK(!validate(s, true));
+    s = MakeActiveCloudsStream();
+    s.environment[1] = MakeDomeImage(Format::RGBA8, 4);
+    CHECK(!validate(s, true));
+
+    // Corrupt environment bytes: rehash=true fails, rehash=false accepts.
+    s = MakeActiveNoCloudsStream();
+    auto badImg = MakeSkyImage(Format::BC3, 4, true);
+    auto mutableImg = std::make_shared<Image>(*badImg);
+    mutableImg->bytes[0] ^= 0xFF;
+    s.environment[0] = mutableImg;
+    CHECK(!validate(s, true));
+    CHECK(validate(s, false));
+
+    // Sharing one environment pointer is allowed, clouds or not.
+    s = MakeActiveNoCloudsStream();
+    s.environment[1] = s.environment[0];
+    CHECK(validate(s, true));
+    s = MakeActiveCloudsStream();
+    s.environment[1] = s.environment[0];
+    CHECK(validate(s, true));
 }
 
 TEST(LevelWeather, SharedImagePointersPermitted)

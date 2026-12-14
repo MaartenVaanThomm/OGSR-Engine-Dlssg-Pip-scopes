@@ -102,8 +102,9 @@
 // N7 M1 weather (D): with the deferred arm live, commit fills View::weather
 // after the lighting prepare (dxEnvironmentRender CPU packet, generation
 // from lighting, validated fail-closed) and logs sampled-only LEVELWEATHER /
-// LEVELWEATHERWVP rows after LEVELGBPOM; the G image cache resets on
-// load/unload/failure. Without the arm nothing in this file changes.
+// LEVELWEATHERWVP rows after LEVELGBPOM plus one sampled-only LEVELENV row
+// after the last WVP; the G image cache resets on load/unload/failure.
+// Without the arm nothing in this file changes.
 // weather rows by Muse Spark (Meta, T3 Code)
 
 #include <cstdint>
@@ -1095,6 +1096,30 @@ inline std::string formatWeatherLine(uint32_t dev, bool pip, const level_weather
 
 // LEVELWEATHERWVP <dev> <main|pip> <sky|clouds> <16 hex8 float words>: the
 // row-vector WVP of one weather layer, sky then clouds when active.
+// LEVELENV <dev> <pip|main> <env0hash16> <env1hash16>: the FNV-1a64 hashes
+// of the two ambient environment cubes, 16 lowercase hex words exactly as in
+// LEVELWEATHER. Sampled deferred views only, one row right after the last
+// LEVELWEATHERWVP row of the same view. No texture names or pointers.
+// N7 M1 deferred env (D) by Muse Spark (Meta, T3 Code).
+inline std::string formatEnvLine(uint32_t dev, bool pip, const level_weather::Stream& stream) {
+    char hex[17];
+    std::string line = "LEVELENV ";
+    level_live::appendU32(line, dev);
+    line.push_back(' ');
+    line += pip ? "pip" : "main";
+    for (int i = 0; i < 2; ++i) {
+        line.push_back(' ');
+        if (stream.environment[i]) {
+            std::snprintf(hex, sizeof(hex), "%016llx",
+                static_cast<unsigned long long>(stream.environment[i]->hash));
+            line += hex;
+        } else {
+            line += "0000000000000000";
+        }
+    }
+    return line;
+}
+
 inline void logWeatherWvp(uint32_t dev, bool pip, const char* layer, const float wvp[16]) {
     static_assert(sizeof(float) == sizeof(uint32_t), "weather WVP words require 32-bit float");
     char hex[9];
@@ -1512,12 +1537,14 @@ inline void commit(
         logStaticPom(view.frame, view.pip, view.staticGloss);
     // N7 M1 weather (D): the sampled-only LEVELWEATHER row follows the same
     // view's LEVELGBPOM rows, then one LEVELWEATHERWVP row per active layer
-    // (sky, then clouds when present). Grammar unchanged otherwise.
+    // (sky, then clouds when present), then the sampled-only LEVELENV row.
+    // Grammar unchanged otherwise.
     if (view.deferred && sampled) {
         Msg("%s", formatWeatherLine(view.frame, view.pip, view.weather).c_str());
         logWeatherWvp(view.frame, view.pip, "sky", view.weather.sky.wvp);
         if (view.weather.clouds)
             logWeatherWvp(view.frame, view.pip, "clouds", view.weather.dome.wvp);
+        Msg("%s", formatEnvLine(view.frame, view.pip, view.weather).c_str());
     }
 }
 

@@ -306,8 +306,10 @@ void dxEnvironmentRender::OnDeviceDestroy()
 // chain wv.mul_43(Device.mView, world); wvp.mul(Device.mProject, wv); native
 // has no jitter. Sky images come from the real active mixer sky_r_textures
 // slots via G (never the small env cubes); clouds likewise from
-// clouds_r_textures. Generation stays 0: the live-bridge caller sets it from
-// lighting and validates. Worker D (Muse Spark, Meta, T3 Code).
+// clouds_r_textures. The two ambient environment cubes come from the real
+// active mixer sky_r_textures_env slots via G by logical name, independently
+// of sky, on every active view. Generation stays 0: the live-bridge caller
+// sets it from lighting and validates. Worker D (Muse Spark, Meta, T3 Code).
 bool dxEnvironmentRender::BuildWeatherStream(CEnvironment& env, level_weather::Stream& stream, std::string& error)
 {
     stream = level_weather::Stream{};
@@ -383,6 +385,39 @@ bool dxEnvironmentRender::BuildWeatherStream(CEnvironment& env, level_weather::S
     stream.sky = std::move(sky);
     stream.active = true;
     stream.time = Device.fTimeGlobal;
+
+    // Ambient environment cubes: the small env textures the R4 combine pass
+    // binds (t_envmap_0/1 via surface_get), resolved here independently of
+    // sky by logical name only - never inferred from the sky slots and never
+    // surface_get. Present with or without clouds, hence before the
+    // no-clouds return.
+    if (mixRen.sky_r_textures_env.size() != 2)
+    {
+        error = "env_slot_count";
+        return false;
+    }
+    for (u32 i = 0; i < 2; ++i)
+    {
+        const ref_texture& slot = mixRen.sky_r_textures_env[i].second;
+        if (slot == nullptr)
+        {
+            error = "env_texture_null";
+            return false;
+        }
+        const char* name = slot->GetName();
+        if (!name || !*name)
+        {
+            error = "env_texture_name_empty";
+            return false;
+        }
+        auto image = level_weather_images::resolve(name, true);
+        if (!image)
+        {
+            error = "env_image_resolve_failed";
+            return false;
+        }
+        stream.environment[i] = std::move(image);
+    }
 
     // Cloud skip exactly like CEnvironment::RenderClouds.
     if (fis_zero(desc->clouds_color.w, EPS_L))
