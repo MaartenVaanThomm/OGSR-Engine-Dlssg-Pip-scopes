@@ -49,9 +49,9 @@ FNV_OFFSET = 0xCBF29CE484222325
 FNV_PRIME = 1099511628211
 MASK64 = (1 << 64) - 1
 
-ROLE_ARTWORK, ROLE_GLYPH, ROLE_INVERSE, ROLE_RETICLE, ROLE_MOVIE = 1, 2, 3, 4, 5
-ROLE_NAMES = {1: "Artwork", 2: "Glyph", 3: "Inverse", 4: "Reticle", 5: "Movie"}
-FONT_ROLES = (ROLE_GLYPH, ROLE_INVERSE)
+ROLE_ARTWORK, ROLE_GLYPH, ROLE_INVERSE, ROLE_RETICLE, ROLE_MOVIE, ROLE_TINTEDGLYPH = 1, 2, 3, 4, 5, 6
+ROLE_NAMES = {1: "Artwork", 2: "Glyph", 3: "Inverse", 4: "Reticle", 5: "Movie", 6: "TintedGlyph"}
+FONT_ROLES = (ROLE_GLYPH, ROLE_INVERSE, ROLE_TINTEDGLYPH)
 
 MAX_DIM = 16384
 MAX_DRAWS = 4096
@@ -175,7 +175,7 @@ def parse_receipt(data, width, height):
         if shadow not in (0, 1):
             problems.append(f"draw {ordinal}: shadow must be 0/1, got {shadow}")
         if shadow and role not in FONT_ROLES:
-            problems.append(f"draw {ordinal}: shadow only allowed for Glyph/Inverse, role {role}")
+            problems.append(f"draw {ordinal}: shadow only allowed for font roles (Glyph/Inverse/TintedGlyph), role {role}")
         if not (0 <= cl <= cr <= width and 0 <= ct <= cb <= height):
             problems.append(f"draw {ordinal}: clip [{cl},{ct},{cr},{cb}] outside [0,0,{width},{height}] half-open")
         name_hash = (nh_hi << 32) | nh_lo
@@ -198,7 +198,7 @@ def parse_receipt(data, width, height):
             if vcount == 0 or vcount % 3 != 0:
                 problems.append(f"draw {ordinal}: triangle list needs positive multiple of 3 vertices, got {vcount}")
             if role in FONT_ROLES and vcount % 6 != 0:
-                problems.append(f"draw {ordinal}: Glyph/Inverse needs multiple of 6 vertices, got {vcount}")
+                problems.append(f"draw {ordinal}: font role (Glyph/Inverse/TintedGlyph) needs multiple of 6 vertices, got {vcount}")
         if pos + vcount * 5 > len(words):
             problems.append(f"draw {ordinal}: truncated vertex data")
             break

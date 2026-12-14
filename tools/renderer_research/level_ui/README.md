@@ -47,6 +47,9 @@ The `-level_ui_dir` root holds one `d<dev>` directory per selected frame contain
 `draws.bin` is the B receipt: LE words, one record per draw with a 14-word header
 (ordinal, role, shadow, clip l t r b, name FNV64 lo hi, image width height, image hash
 lo hi, vertex count) followed by 5 bit-exact words per vertex (x, y, color, u, v).
+Roles are explicit: 1 Artwork, 2 Glyph, 3 Inverse, 4 Reticle, 5 Movie, 6 TintedGlyph
+(stock `dxFontRender` with `ps=stub_default`, i.e. texture times tint). TintedGlyph is a
+font role, never ordinary Artwork; any role outside 1..6 is rejected.
 
 ## Invocation
 
@@ -81,12 +84,14 @@ arguments, or an input that cannot be loaded). The report JSON is deterministic.
 - `frame.<dev>.receipt`: receipt parses exactly (bounds, roles, shadow rules, clip
   clamps, vertex-count rules, finite xyuv), draw count matches the row, and the
   recomputed FNV-1a over the receipt bytes equals the row's `digest16` (an empty
-  receipt digests to the FNV offset basis `cbf29ce484222325`). Content honesty:
-  artwork in game frames; every font shadow immediately followed by a matching
-  foreground (same role, logical name hash and image hash, foreground vertices >=
-  shadow) with at least one adjacent pair per frame, so swapped or displaced pairs are
-  rejected even in multi-pair frames while standalone foregrounds stay valid; movie
-  first plus artwork and text in menu frames under `--require-menu`.
+  receipt digests to the FNV offset basis `cbf29ce484222325`). Font roles are
+  Glyph/Inverse/TintedGlyph (2/3/6): each needs a multiple of 6 vertices and may carry a
+  shadow. Content honesty: artwork in game frames (role 6 does not count as Artwork);
+  every font shadow immediately followed by a matching same-role foreground (logical
+  name hash and image hash equal, foreground vertices >= shadow) with at least one
+  adjacent pair per frame, so swapped, cross-role or displaced pairs are rejected even
+  in multi-pair frames while standalone foregrounds stay valid; movie first plus
+  artwork and text in menu frames under `--require-menu`.
 - `frame.<dev>.pixels` (samples): `before` and `after` alpha 255 on every pixel (the
   after check holds even if reference and after were mutated identically), menu
   `before` opaque black, `before != after`, `after == reference` byte exact;

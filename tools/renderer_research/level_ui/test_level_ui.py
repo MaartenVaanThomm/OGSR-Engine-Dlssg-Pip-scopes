@@ -103,7 +103,8 @@ def decorate(line):
 def build_case(tmp, *, game_order=None, displaced_pair=False, before_alpha=255, after_alpha=255,
                menu_black=True, after_eq_ref=True, with_ref=True, extra_file=None,
                missing_image=False, log_lines=None, frames=FRAMES, require_menu=True,
-               drop_reticle=False, digest_override=None, menu_mode_dev101="menu"):
+               drop_reticle=False, digest_override=None, menu_mode_dev101="menu",
+               tinted_pair=False, tinted_swapped=False, tinted_cross=False, role7=False):
     """Assemble a full synthetic log + dump; returns (log_text, dump_root)."""
     img_art = make_image(8, 8, 1)
     img_font = make_image(16, 16, 2)
@@ -129,6 +130,19 @@ def build_case(tmp, *, game_order=None, displaced_pair=False, before_alpha=255, 
         gd = [draw_record(i, *r) for i, r in enumerate(recs)]
     if drop_reticle:
         gd = gd[:4]
+    if tinted_pair or tinted_swapped or tinted_cross or role7:
+        tshadow = (level_ui.ROLE_TINTEDGLYPH, 1, (4, 4, 40, 20), "hud_tint", font, tri() * 2)
+        tfore = (level_ui.ROLE_TINTEDGLYPH, 0, (4, 4, 40, 20), "hud_tint", font, tri() * 2)
+        if tinted_swapped:
+            extra = [tfore, tshadow]
+        elif tinted_cross:
+            # TintedGlyph shadow followed by a Glyph foreground: not a same-role pair.
+            extra = [tshadow, (level_ui.ROLE_GLYPH, 0, (4, 4, 40, 20), "hud_font", font, tri() * 2)]
+        else:
+            extra = [tshadow, tfore]
+        if role7:
+            extra.append((7, 0, (0, 0, W, H), "hud_bad", art, tri()))
+        gd = gd + [draw_record(len(gd) + i, *r) for i, r in enumerate(extra)]
     md = menu_draws(movie, art, font)
 
     receipt100 = build_receipt(gd)
@@ -381,6 +395,59 @@ class NegativeTests(unittest.TestCase):
         rc = level_ui.main(["--log", "x", "--dump", "y", "--frames", "101,100",
                            "--size", "64x48", "--output", "z"])
         self.assertEqual(rc, 2)
+
+
+
+class TintedGlyphRole6Tests(unittest.TestCase):
+    """Role 6 TintedGlyph is a font: same-role adjacent pair, quads and shadow checks."""
+
+    def test_role_constants(self):
+        self.assertEqual(level_ui.ROLE_TINTEDGLYPH, 6)
+        self.assertEqual(sorted(level_ui.ROLE_NAMES), [1, 2, 3, 4, 5, 6])
+        self.assertEqual(level_ui.ROLE_NAMES[6], "TintedGlyph")
+        self.assertIn(level_ui.ROLE_TINTEDGLYPH, level_ui.FONT_ROLES)
+        self.assertNotEqual(level_ui.ROLE_TINTEDGLYPH, level_ui.ROLE_ARTWORK)
+
+    def test_tinted_glyph_adjacent_pair_positive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log, dump = build_case(tmp, tinted_pair=True)
+            report = level_ui.verify(log, dump, FRAMES, W, H, True)
+            self.assertTrue(report["ok"], json.dumps(report["checks"], indent=1))
+
+    def test_tinted_glyph_swapped_pair_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log, dump = build_case(tmp, tinted_swapped=True)
+            report = level_ui.verify(log, dump, FRAMES, W, H, True)
+            self.assertFalse(report["ok"])
+            fr = next(c for c in report["checks"] if c["id"] == "frame.100.receipt")
+            self.assertFalse(fr["ok"])
+            self.assertIn("immediately followed", fr["detail"])
+
+    def test_tinted_glyph_cross_role_pair_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log, dump = build_case(tmp, tinted_cross=True)
+            report = level_ui.verify(log, dump, FRAMES, W, H, True)
+            self.assertFalse(report["ok"])
+            fr = next(c for c in report["checks"] if c["id"] == "frame.100.receipt")
+            self.assertFalse(fr["ok"])
+            self.assertIn("immediately followed", fr["detail"])
+
+    def test_role_7_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log, dump = build_case(tmp, role7=True)
+            report = level_ui.verify(log, dump, FRAMES, W, H, True)
+            self.assertFalse(report["ok"])
+            fr = next(c for c in report["checks"] if c["id"] == "frame.100.receipt")
+            self.assertFalse(fr["ok"])
+            self.assertIn("unknown role 7", fr["detail"])
+
+    def test_tinted_glyph_shadow_on_non_font_rejected(self):
+        # A TintedGlyph foreground with shadow=1 paired correctly is fine, but an
+        # Artwork shadow must still be rejected even with role 6 present.
+        draws, problems = level_ui.parse_receipt(
+            draw_record(0, level_ui.ROLE_ARTWORK, 1, (0, 0, W, H), "hud\\default",
+                        (8, 8, 0x1234), tri() * 2), W, H)
+        self.assertTrue(any("shadow only allowed" in p for p in problems), problems)
 
 
 if __name__ == "__main__":
