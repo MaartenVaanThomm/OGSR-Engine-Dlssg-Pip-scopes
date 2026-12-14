@@ -85,18 +85,20 @@ def bind_rows(text, label):
     return rows
 
 
-def check_binds(raw, text, label):
+def check_binds(raw, text, label, foliage=False):
     """Validate dense LEVELMAT bind rows against the independent surface model.
 
     Terrain scale must be exactly 144 (%.9g) on this side; nonterrain
     exactly 1; slots must be canonical dense image ids; terrain and base
-    kinds must both be covered.
+    kinds must both be covered. With foliage=True the surface model also
+    resolves the flora/def_objects_lod families as Base (N4.3 contract B);
+    the default keeps the strict N4.2 behaviour unchanged.
     """
     shader_count, entries = level_texture.parse_shader_entries(raw)
     ltx = raw / "shaders.ltx"
     require(ltx.is_file(), f"{label}: missing pinned shaders.ltx in {raw}")
     model = level_texture.build_surface_model(
-        shader_count, entries, level_texture.parse_shaders_ltx(ltx))
+        shader_count, entries, level_texture.parse_shaders_ltx(ltx), foliage=foliage)
     names = model["names"]
     rows = bind_rows(text, label)
     require(len(rows) == len(model["binds"]),
@@ -192,13 +194,19 @@ def require_visible_coverage(visible_all):
             "no visible terrain draw across samples")
 
 
-def load_capture(path, width, height):
+def load_capture(path, width, height, foliage=False):
     """Validate one N4.2 sample capture: same file set, strict issued rows,
-    bound ids, depth rules, and RGBA8 rendered color rules."""
+    bound ids, depth rules, and RGBA8 rendered color rules. With foliage=True
+    the capture must also carry the exact main.trees receipt bytes."""
+    files = set(CAPTURE_FILES) | ({"main.trees"} if foliage else set())
     run = ParsedCapture(label="main", dir_path=str(path), width=width, height=height)
     found = scan_capture_dir(path, run)
     require(found is not None, f"{path}: invalid capture dir")
-    require(found == set(CAPTURE_FILES), f"{path}: capture file set {sorted(found)}")
+    if foliage and run.errors == ["extra_dump_files:main.trees"]:
+        # The N4.2 scanner only knows the surface file set; the foliage
+        # receipt is validated by the file-set check below instead.
+        run.errors = []
+    require(found == files, f"{path}: capture file set {sorted(found)}")
     parse_issued(path / "main.issued", run)
     require(not run.errors, f"{path}: issued {run.errors[:4]}")
     expected_bytes = width * height * 4
@@ -208,6 +216,11 @@ def load_capture(path, width, height):
         require(err is None and st is not None and st.st_size == expected_bytes,
                 f"{path}: main.{kind}.raw missing or wrong size")
         raw_bytes[kind] = (path / f"main.{kind}.raw").read_bytes()
+    if foliage:
+        trees = path / "main.trees"
+        st, err = lstat_regular_file(trees)
+        require(err is None and st is not None, f"{path}: main.trees missing")
+        raw_bytes["trees"] = trees.read_bytes()
     run.raw_bytes = raw_bytes
     id_arr = np.frombuffer(raw_bytes["id"], dtype="<u4")
     fg = id_arr != 0
