@@ -260,3 +260,39 @@ In the animated vertex shaders, marking the extra view depth interpolator `preci
 ### Light lookup cost during loading
 
 Reading the same 64-byte light rows through a raw buffer reduced the compiled accumulation shader from 11,670 to 169 instruction slots and from 265 to eight temporaries. Its two standalone probe logs had identical hashes. Across 50 consecutive intervals with 70 light candidates each, the median wall time between logged frames fell from 1,118.5 to 42.5 ms. The 95th percentile fell from 1,133.85 to 52.1 ms. These observations cover a loading segment in two different builds. They do not measure gameplay frame rate or isolate GPU time.
+
+## Deferred coverage and lighting on hardware
+
+The [seven-view comparison](evidence/2026-12-14-n7-deferred-live.json) uses the **same Release x64 executable** at `0bb013751` for `di12` and `di0`. Both runs requested light inputs. Only `di12` requested deferred shading. Staging matched all 3,587 tracked source files. The 508 C++ and 888 Python tests passed. Each replay retired all 2,297 presentations, including 2,269 direct frames and 28 blank frames. Neither unwrapped nor composed an imported scene. Hybrid services remained active and the engine debug layer was off.
+
+Both routes and all 2,151 playback lighting summaries matched. The seven sampled light packets, geometry receipts, IDs and depth buffers matched byte for byte. This resolves the animated depth regression across 25,804,800 pixel positions, including two PiP views. The input-only control also matched the earlier `bb12` route, nine world marker streams and all 54 files.
+
+The [deferred check](../../tools/renderer_research/level_lighting/DEFERRED.md) found 24,481,284 foreground pixels and 12,196,722 with nonzero accumulation. Display RGB changed at 25,159,721 positions across the whole image. The largest difference from the CPU transfer was one byte value. The [material check](../../tools/renderer_research/level_lighting/MATERIALS.md) matched 4,889 draw words to 23,416,978 visible static pixels with zero incorrect codes. Rotating the draw values produced 8,458,008 incorrect pixels. Replacing them with zero failed at every static pixel.
+
+### Independent shading checks
+
+A private CPU calculation reconstructed view-space position and normal from the sampled buffers, evaluated the sun and ordered local candidates, then used the captured accumulation to check the resolve separately. It sampled every 67th foreground position, every 31st animated or rigid position and every 17th foreground highlight, deduplicating the union. Across 399,196 positions the maximum absolute errors were 0.000827 for accumulation and 0.000245 or less for scene RGB. Removing the sun changed 187,916 samples by more than 0.001. Removing local lighting changed 624 and substituting density-only fog changed all 399,196.
+
+Of 1,323,516 background pixels, 645,849 had at least one scene channel above one. The independent sky ray calculation matched the diagnostic gradient within 0.001 everywhere. Clamping before comparison failed on 644,753 pixels. This check covers the current gradient only. The HDR review still requires a highlight through bloom and transparent composition.
+
+### Hemisphere observations
+
+The CPU check used the original vertex and index buffers, submitted instance transforms, BC3 images and per-view matrices. A projected centroid is a candidate pixel. Multiple triangles of the same visual can cover it. The original visual ID and approximate depth test alone left 349 lightmap comparisons more than two codes apart.
+
+Rechecking **all 12,125 lightmap witnesses** with the nearest covering triangle of that visual, float32 depth and original primitive order on ties changed 367 triangle choices. There were 10,858 exact matches and no differences above two codes. For example, two overlapping faces at PiP play 250, pixel (2259, 586), predicted codes zero and five. They tied at D32 precision. The earlier face wrote zero under strict LESS.
+
+For vertex and tree inputs the diagnostic separately records disagreement in view depth and interpolated normal. Of 859 vertex and 14,229 tree candidates, 822 and 11,173 respectively agreed on those attributes. None of those exceeded two codes. The remaining candidates still lack confirmed triangle identity. Of 2,170 terrain candidates, six differed by more than two codes, with a maximum of four. The CPU terrain estimate uses mip-zero bilinear filtering while the runtime uses the base sampler. Those residuals remain open.
+
+### Full R4 comparison
+
+Full R4 capture `pc` and native `di12` still differ in coverage. Native alone covers 6,024,380 positions, including the larger PiP footprint. R4 alone covers 137,335. The per-view comparisons preserve both masks, view-depth proximity, material codes, normals, albedo and display differences. Accurate gloss, animated materials, sky and weather, shadows and the remaining R4 passes are still open. Same-build coverage agreement establishes a control for those changes.
+
+### Walk and interaction
+
+The [2,551-play walk](evidence/2026-12-14-n7-deferred-live.json) repeated the comparison on `dj12` and `dj0`. Each retired all 2,947 presentations, including 2,919 direct and 28 blank. Both runs passed startup and lifetime checks. All 2,801 playback lighting summaries, all 18 sampled light packets, all IDs, depth values and geometry receipts matched. Every one of the 60,480,596 visible static pixels carried the expected material code. Across 1,029,534 sampled foreground positions, no accumulation or resolve error exceeded 0.001. The input-only run also matched all 142 archived files from `lc12` and passed the earlier hands check against the opaque R4 control `lc4`.
+
+The [action](../../tools/renderer_research/level_action/README.md) and walk validators passed 34 and 13 checks respectively. The torch changed state at plays 490 and 760, 50 ticks after each press. Neither of the two near-camera candidates was present in the play 490 light sample. Counts rose by two on the following frame. At plays 710, 712 and 759 a 30 m spot and 1 m point were within two metres of the camera. Both were absent by play 760.
+
+The CPU counterfactual zeroed those two rows' colour and specular contribution, with all other inputs fixed. Sampling every 37th foreground pixel on play 710 gave 23,253 scene RGB differences above 0.001 out of 90,668 positions. Removing the point alone affected 4,145 positions, all on the arms. On play 759 removing the point alone affected none, while removing the spot affected 22,733. This links observed shading to the candidates. The packet does not encode the owning game object, and the arm projection and materials are still approximate.
+
+With both N7 switches off, `dk0` matched the archived `lo12` route, all 11 marker streams and all 142 sampled files. The log contained no N7 lighting or material markers.

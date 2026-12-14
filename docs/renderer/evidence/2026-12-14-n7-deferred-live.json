@@ -1,0 +1,1599 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "scope": "N7 M1 deferred against same-build native input control. Experimental lighting, no R4 parity claim.",
+  "build": "0bb013751",
+  "exeSHA256": "5235fbb9a5f005c4a1feb7f1bb153ec353a1f5d9c728f75b651b6ede5460f923",
+  "sourceFiles": 3587,
+  "tests": {
+    "cpp": 508,
+    "python": 888
+  },
+  "cordon": {
+    "deferred": "di12",
+    "control": "di0",
+    "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+    "rollback": {
+      "reference": "bb12",
+      "route": true,
+      "streams": 9,
+      "files": 54
+    },
+    "startupAndLifetime": "pass",
+    "lighting": {
+      "active_views": 2151,
+      "summaries_matched": 2151,
+      "word_sets_compared": 7,
+      "word_sets_matched": 7,
+      "mismatches": []
+    },
+    "coverage": {
+      "views": 7,
+      "foreground_pixels": 24481284,
+      "background_pixels": 1323516,
+      "changed_rgb_pixels": 25159721,
+      "accum_nonzero_pixels": 12196722,
+      "transfer_max_byte_diff": 1
+    },
+    "materials": {
+      "draws": 4889,
+      "static_pixels": 23416978,
+      "wrong": 0,
+      "wrong_if_zero": 23416978,
+      "wrong_if_rotated": 8458008
+    },
+    "views": [
+      {
+        "play": 80,
+        "view": "main",
+        "pixels": 3686400,
+        "foreground": 3539979,
+        "background": 146421,
+        "accum": {
+          "min": 0.0,
+          "max": 1.242188,
+          "nonzero_pixels": 1606386
+        },
+        "scene": {
+          "rgb_max": 1.306641
+        },
+        "color_changed_rgb_pixels": 3566921,
+        "transfer": {
+          "max_byte_diff": 1,
+          "bad_pixels": 0
+        }
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "pixels": 3686400,
+        "foreground": 3391309,
+        "background": 295091,
+        "accum": {
+          "min": 0.0,
+          "max": 1.474609,
+          "nonzero_pixels": 2007877
+        },
+        "scene": {
+          "rgb_max": 0.984375
+        },
+        "color_changed_rgb_pixels": 3684678,
+        "transfer": {
+          "max_byte_diff": 1,
+          "bad_pixels": 0
+        }
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "pixels": 3686400,
+        "foreground": 3540141,
+        "background": 146259,
+        "accum": {
+          "min": 0.0,
+          "max": 1.439453,
+          "nonzero_pixels": 1544556
+        },
+        "scene": {
+          "rgb_max": 1.305664
+        },
+        "color_changed_rgb_pixels": 3567208,
+        "transfer": {
+          "max_byte_diff": 1,
+          "bad_pixels": 0
+        }
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "pixels": 3686400,
+        "foreground": 3391308,
+        "background": 295092,
+        "accum": {
+          "min": 0.0,
+          "max": 1.474609,
+          "nonzero_pixels": 2007779
+        },
+        "scene": {
+          "rgb_max": 0.984375
+        },
+        "color_changed_rgb_pixels": 3684680,
+        "transfer": {
+          "max_byte_diff": 1,
+          "bad_pixels": 0
+        }
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "pixels": 3686400,
+        "foreground": 3540133,
+        "background": 146267,
+        "accum": {
+          "min": 0.0,
+          "max": 1.439453,
+          "nonzero_pixels": 1544599
+        },
+        "scene": {
+          "rgb_max": 1.305664
+        },
+        "color_changed_rgb_pixels": 3567210,
+        "transfer": {
+          "max_byte_diff": 1,
+          "bad_pixels": 0
+        }
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "pixels": 3686400,
+        "foreground": 3392014,
+        "background": 294386,
+        "accum": {
+          "min": 0.0,
+          "max": 0.834473,
+          "nonzero_pixels": 2096776
+        },
+        "scene": {
+          "rgb_max": 1.529297
+        },
+        "color_changed_rgb_pixels": 3409555,
+        "transfer": {
+          "max_byte_diff": 1,
+          "bad_pixels": 0
+        }
+      },
+      {
+        "play": 1775,
+        "view": "main",
+        "pixels": 3686400,
+        "foreground": 3686400,
+        "background": 0,
+        "accum": {
+          "min": 0.0,
+          "max": 0.79248,
+          "nonzero_pixels": 1388749
+        },
+        "scene": {
+          "rgb_max": 0.646484
+        },
+        "color_changed_rgb_pixels": 3679469,
+        "transfer": {
+          "max_byte_diff": 1,
+          "bad_pixels": 0
+        }
+      }
+    ],
+    "idDifferent": 0,
+    "depthDifferent": 0,
+    "receiptMismatches": 0
+  },
+  "cpu": {
+    "scope": "Independent private CPU recomputation on sampled native planes. Per-channel absolute error over 0.001 counted once per pixel. Sky is the diagnostic gradient.",
+    "foreground": [
+      {
+        "play": 80,
+        "view": "main",
+        "checked": 58559,
+        "localLit": 95,
+        "checks": {
+          "accum": {
+            "maxAbs": 0.00048811703192463973,
+            "overOneHalfStep": 0,
+            "overPoint001": 0
+          },
+          "scene": {
+            "maxAbs": 0.00023554186978580471,
+            "overOneHalfStep": 0,
+            "overPoint001": 0
+          },
+          "noSun": {
+            "maxAbs": 0.79296875,
+            "overOneHalfStep": 24331,
+            "overPoint001": 24239
+          },
+          "noLocal": {
+            "maxAbs": 0.425537109375,
+            "overOneHalfStep": 89,
+            "overPoint001": 69
+          },
+          "wrongFog": {
+            "maxAbs": 0.36499176763575236,
+            "overOneHalfStep": 58559,
+            "overPoint001": 58559
+          },
+          "clamp": {
+            "maxAbs": 0.0,
+            "overOneHalfStep": 0,
+            "overPoint001": 0
+          }
+        }
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "checked": 50873,
+        "localLit": 229,
+        "checks": {
+          "accum": {
+            "maxAbs": 0.0008267773962009617,
+            "overOneHalfStep": 0,
+            "overPoint001": 0
+          },
+          "scene": {
+            "maxAbs": 0.0002310694622514875,
+            "overOneHalfStep": 0,
+            "overPoint001": 0
+          },
+          "noSun": {
+            "maxAbs": 0.79296875,
+            "overOneHalfStep": 29908,
+            "overPoint001": 29785
+          },
+          "noLocal": {
+            "maxAbs": 0.5801608239186002,
+            "overOneHalfStep": 215,
+            "overPoint001": 182
+          },
+          "wrongFog": {
+            "maxAbs": 0.3636192401471178,
+            "overOneHalfStep": 50873,
+            "overPoint001": 50873
+          },
+          "clamp": {
+            "maxAbs": 0.0,
+            "overOneHalfStep": 0,
+            "overPoint001": 0
+          }
+        }
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "checked": 60382,
+        "localLit": 97,
+        "checks": {
+          "accum": {
+            "maxAbs": 0.00048771555133952926,
+            "overOneHalfStep": 0,
+            "overPoint001": 0
+          },
+          "scene": {
+            "maxAbs": 0.00023024260812520847,
+            "overOneHalfStep": 0,
+            "overPoint001": 0
+          },
+          "noSun": {
+            "maxAbs": 0.79296875,
+            "overOneHalfStep": 24107,
+            "overPoint001": 24048
+          },
+          "noLocal": {
+            "maxAbs": 0.6376953125,
+            "overOneHalfStep": 91,
+            "overPoint001": 72
+          },
+          "wrongFog": {
+            "maxAbs": 0.2867149432721178,
+            "overOneHalfStep": 60382,
+            "overPoint001": 60382
+          },
+          "clamp": {
+            "maxAbs": 0.0,
+            "overOneHalfStep": 0,
+            "overPoint001": 0
+          }
+        }
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "checked": 50868,
+        "localLit": 217,
+        "checks": {
+          "accum": {
+            "maxAbs": 0.0006034372428838086,
+            "overOneHalfStep": 0,
+            "overPoint001": 0
+          },
+          "scene": {
+            "maxAbs": 0.00024203049767429485,
+            "overOneHalfStep": 0,
+            "overPoint001": 0
+          },
+          "noSun": {
+            "maxAbs": 0.79296875,
+            "overOneHalfStep": 29898,
+            "overPoint001": 29770
+          },
+          "noLocal": {
+            "maxAbs": 0.5351773752389168,
+            "overOneHalfStep": 207,
+            "overPoint001": 169
+          },
+          "wrongFog": {
+            "maxAbs": 0.37289710807284054,
+            "overOneHalfStep": 50868,
+            "overPoint001": 50868
+          },
+          "clamp": {
+            "maxAbs": 0.0,
+            "overOneHalfStep": 0,
+            "overPoint001": 0
+          }
+        }
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "checked": 60380,
+        "localLit": 111,
+        "checks": {
+          "accum": {
+            "maxAbs": 0.00048821670723830923,
+            "overOneHalfStep": 0,
+            "overPoint001": 0
+          },
+          "scene": {
+            "maxAbs": 0.00024316624394710162,
+            "overOneHalfStep": 0,
+            "overPoint001": 0
+          },
+          "noSun": {
+            "maxAbs": 0.79296875,
+            "overOneHalfStep": 24078,
+            "overPoint001": 24010
+          },
+          "noLocal": {
+            "maxAbs": 0.64013671875,
+            "overOneHalfStep": 106,
+            "overPoint001": 83
+          },
+          "wrongFog": {
+            "maxAbs": 0.36288734244784054,
+            "overOneHalfStep": 60380,
+            "overPoint001": 60380
+          },
+          "clamp": {
+            "maxAbs": 0.0,
+            "overOneHalfStep": 0,
+            "overPoint001": 0
+          }
+        }
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "checked": 57151,
+        "localLit": 77,
+        "checks": {
+          "accum": {
+            "maxAbs": 0.00048819818815115656,
+            "overOneHalfStep": 0,
+            "overPoint001": 0
+          },
+          "scene": {
+            "maxAbs": 0.00023942752755751195,
+            "overOneHalfStep": 0,
+            "overPoint001": 0
+          },
+          "noSun": {
+            "maxAbs": 0.79296875,
+            "overOneHalfStep": 32239,
+            "overPoint001": 32157
+          },
+          "noLocal": {
+            "maxAbs": 0.21278356550112693,
+            "overOneHalfStep": 71,
+            "overPoint001": 49
+          },
+          "wrongFog": {
+            "maxAbs": 0.27871244096038617,
+            "overOneHalfStep": 57151,
+            "overPoint001": 57151
+          },
+          "clamp": {
+            "maxAbs": 0.0,
+            "overOneHalfStep": 0,
+            "overPoint001": 0
+          }
+        }
+      },
+      {
+        "play": 1775,
+        "view": "main",
+        "checked": 60983,
+        "localLit": 0,
+        "checks": {
+          "accum": {
+            "maxAbs": 0.0004882776196474259,
+            "overOneHalfStep": 0,
+            "overPoint001": 0
+          },
+          "scene": {
+            "maxAbs": 0.0002440970139904186,
+            "overOneHalfStep": 0,
+            "overPoint001": 0
+          },
+          "noSun": {
+            "maxAbs": 0.7890625,
+            "overOneHalfStep": 23917,
+            "overPoint001": 23907
+          },
+          "noLocal": {
+            "maxAbs": 0.0004882776196474259,
+            "overOneHalfStep": 0,
+            "overPoint001": 0
+          },
+          "wrongFog": {
+            "maxAbs": 0.37494302587390815,
+            "overOneHalfStep": 60983,
+            "overPoint001": 60983
+          },
+          "clamp": {
+            "maxAbs": 0.0,
+            "overOneHalfStep": 0,
+            "overPoint001": 0
+          }
+        }
+      }
+    ],
+    "sky": [
+      {
+        "play": 80,
+        "view": "main",
+        "scene": true,
+        "sky": 146421,
+        "above1": 122385,
+        "maxAbs": 0.0009766300106963666,
+        "over": 0,
+        "clamp": 122085,
+        "fogOnly": 146421,
+        "flipY": 146421
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "scene": true,
+        "sky": 295091,
+        "above1": 0,
+        "maxAbs": 0.0004882878435105154,
+        "over": 0,
+        "clamp": 0,
+        "fogOnly": 247766,
+        "flipY": 294824
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "scene": true,
+        "sky": 146259,
+        "above1": 122099,
+        "maxAbs": 0.0009765761599933587,
+        "over": 0,
+        "clamp": 121793,
+        "fogOnly": 146259,
+        "flipY": 146259
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "scene": true,
+        "sky": 295092,
+        "above1": 0,
+        "maxAbs": 0.0004883523821406222,
+        "over": 0,
+        "clamp": 0,
+        "fogOnly": 247767,
+        "flipY": 294825
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "scene": true,
+        "sky": 146267,
+        "above1": 122105,
+        "maxAbs": 0.0009766179267334252,
+        "over": 0,
+        "clamp": 121798,
+        "fogOnly": 146267,
+        "flipY": 146267
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "scene": true,
+        "sky": 294386,
+        "above1": 279260,
+        "maxAbs": 0.0009765923191178416,
+        "over": 0,
+        "clamp": 279077,
+        "fogOnly": 294386,
+        "flipY": 294386
+      },
+      {
+        "play": 1775,
+        "view": "main",
+        "scene": true,
+        "sky": 0,
+        "above1": 0,
+        "maxAbs": 0.0,
+        "over": 0,
+        "clamp": 0,
+        "fogOnly": 0,
+        "flipY": 0
+      }
+    ]
+  },
+  "hemisphere": {
+    "scope": "Centroid witnesses with matching visual and depth within 2e-6. Depth or normal disagreement classified before comparing hemisphere. Aligned means predicted Z within one half step and view normal dot above 0.9999. Lightmap second pass selects minimum float32 depth among covering triangles of that visual in original primitive order. Terrain estimate uses mip zero bilinear sampling.",
+    "bySource": {
+      "vertex": {
+        "all": {
+          "n": 859,
+          "exact": 827,
+          "overTwo": 26,
+          "maxDelta": 33
+        },
+        "differentZ": {
+          "n": 10,
+          "exact": 0,
+          "overTwo": 10,
+          "maxDelta": 19
+        },
+        "differentNormal": {
+          "n": 27,
+          "exact": 5,
+          "overTwo": 16,
+          "maxDelta": 33
+        },
+        "aligned": {
+          "n": 822,
+          "exact": 822,
+          "overTwo": 0,
+          "maxDelta": 0
+        }
+      },
+      "tree": {
+        "all": {
+          "n": 14229,
+          "exact": 11280,
+          "overTwo": 2417,
+          "maxDelta": 111
+        },
+        "differentZ": {
+          "n": 254,
+          "exact": 22,
+          "overTwo": 190,
+          "maxDelta": 111
+        },
+        "differentNormal": {
+          "n": 2802,
+          "exact": 111,
+          "overTwo": 2227,
+          "maxDelta": 85
+        },
+        "aligned": {
+          "n": 11173,
+          "exact": 11147,
+          "overTwo": 0,
+          "maxDelta": 1
+        }
+      },
+      "hemi": {
+        "all": {
+          "n": 12125,
+          "exact": 10532,
+          "overTwo": 349,
+          "maxDelta": 122
+        },
+        "differentZ": {
+          "n": 211,
+          "exact": 5,
+          "overTwo": 204,
+          "maxDelta": 122
+        },
+        "differentNormal": {
+          "n": 141,
+          "exact": 10,
+          "overTwo": 129,
+          "maxDelta": 122
+        },
+        "aligned": {
+          "n": 11773,
+          "exact": 10517,
+          "overTwo": 16,
+          "maxDelta": 61
+        }
+      },
+      "terrain": {
+        "all": {
+          "n": 2170,
+          "exact": 1986,
+          "overTwo": 6,
+          "maxDelta": 4
+        },
+        "differentZ": {
+          "n": 8,
+          "exact": 6,
+          "overTwo": 0,
+          "maxDelta": 1
+        },
+        "differentNormal": {
+          "n": 0,
+          "exact": 0,
+          "overTwo": 0,
+          "maxDelta": 0
+        },
+        "aligned": {
+          "n": 2162,
+          "exact": 1980,
+          "overTwo": 6,
+          "maxDelta": 4
+        }
+      }
+    },
+    "lightmapNearest": [
+      {
+        "play": 80,
+        "view": "main",
+        "samples": 1784,
+        "newTriangle": 52,
+        "withinOneDepthStepOfNext": 0,
+        "oldOverTwo": 50,
+        "newExact": 1588,
+        "newOverTwo": 0,
+        "maxDelta": 2
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "samples": 2402,
+        "newTriangle": 90,
+        "withinOneDepthStepOfNext": 4,
+        "oldOverTwo": 85,
+        "newExact": 2162,
+        "newOverTwo": 0,
+        "maxDelta": 2
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "samples": 1799,
+        "newTriangle": 55,
+        "withinOneDepthStepOfNext": 0,
+        "oldOverTwo": 52,
+        "newExact": 1608,
+        "newOverTwo": 0,
+        "maxDelta": 2
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "samples": 2395,
+        "newTriangle": 84,
+        "withinOneDepthStepOfNext": 4,
+        "oldOverTwo": 79,
+        "newExact": 2152,
+        "newOverTwo": 0,
+        "maxDelta": 2
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "samples": 1799,
+        "newTriangle": 55,
+        "withinOneDepthStepOfNext": 0,
+        "oldOverTwo": 52,
+        "newExact": 1606,
+        "newOverTwo": 0,
+        "maxDelta": 2
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "samples": 1734,
+        "newTriangle": 31,
+        "withinOneDepthStepOfNext": 0,
+        "oldOverTwo": 31,
+        "newExact": 1541,
+        "newOverTwo": 0,
+        "maxDelta": 2
+      },
+      {
+        "play": 1775,
+        "view": "main",
+        "samples": 212,
+        "newTriangle": 0,
+        "withinOneDepthStepOfNext": 0,
+        "oldOverTwo": 0,
+        "newExact": 201,
+        "newOverTwo": 0,
+        "maxDelta": 1
+      }
+    ]
+  },
+  "r4": {
+    "scope": "pc stencil bit 0 vs native ID. Depth proximity diagnostic max(0.05, 0.002 * view depth). Includes different PiP coverage. No acceptance threshold.",
+    "views": [
+      {
+        "play": 80,
+        "view": "main",
+        "foregroundR4": 3513681,
+        "foregroundNative": 3539979,
+        "both": 3478243,
+        "nativeOnly": 61736,
+        "r4Only": 35438,
+        "nearDepth": 1667162,
+        "bothStats": {
+          "pixels": 3478243,
+          "materialEqual": 2320540,
+          "floraR4": 1063873,
+          "floraNative": 1171086,
+          "meanNormalDot": 0.485915,
+          "meanAlbedoAbs8": 18.304047,
+          "meanDisplayVsEncodedResolveAbs": 0.075011
+        },
+        "closeStatic": {
+          "pixels": 1550153,
+          "materialEqual": 1544181,
+          "floraR4": 230169,
+          "floraNative": 227330,
+          "meanNormalDot": 0.821401,
+          "meanAlbedoAbs8": 6.876329,
+          "meanDisplayVsEncodedResolveAbs": 0.088785
+        },
+        "closeDynamic": {
+          "pixels": 117009,
+          "materialEqual": 0,
+          "floraR4": 1,
+          "floraNative": 0,
+          "meanNormalDot": 0.214439,
+          "meanAlbedoAbs8": 58.137824,
+          "meanDisplayVsEncodedResolveAbs": 0.089538
+        },
+        "bothSky": 110983,
+        "nativeSceneOverOne": 122385
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "foregroundR4": 508254,
+        "foregroundNative": 3391309,
+        "both": 508254,
+        "nativeOnly": 2883055,
+        "r4Only": 0,
+        "nearDepth": 466821,
+        "bothStats": {
+          "pixels": 508254,
+          "materialEqual": 468592,
+          "floraR4": 59428,
+          "floraNative": 34162,
+          "meanNormalDot": 0.879394,
+          "meanAlbedoAbs8": 4.39689,
+          "meanDisplayVsEncodedResolveAbs": 0.072447
+        },
+        "closeStatic": {
+          "pixels": 458896,
+          "materialEqual": 458279,
+          "floraR4": 21156,
+          "floraNative": 20740,
+          "meanNormalDot": 0.930412,
+          "meanAlbedoAbs8": 1.57985,
+          "meanDisplayVsEncodedResolveAbs": 0.076013
+        },
+        "closeDynamic": {
+          "pixels": 7925,
+          "materialEqual": 0,
+          "floraR4": 0,
+          "floraNative": 0,
+          "meanNormalDot": -0.691601,
+          "meanAlbedoAbs8": 82.905657,
+          "meanDisplayVsEncodedResolveAbs": 0.050218
+        },
+        "bothSky": 295091,
+        "nativeSceneOverOne": 0
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "foregroundR4": 3511748,
+        "foregroundNative": 3540141,
+        "both": 3476530,
+        "nativeOnly": 63611,
+        "r4Only": 35218,
+        "nearDepth": 2123008,
+        "bothStats": {
+          "pixels": 3476530,
+          "materialEqual": 2837175,
+          "floraR4": 1283731,
+          "floraNative": 1168890,
+          "meanNormalDot": 0.563494,
+          "meanAlbedoAbs8": 16.979883,
+          "meanDisplayVsEncodedResolveAbs": 0.072484
+        },
+        "closeStatic": {
+          "pixels": 1993254,
+          "materialEqual": 1983572,
+          "floraR4": 302311,
+          "floraNative": 297216,
+          "meanNormalDot": 0.819768,
+          "meanAlbedoAbs8": 9.223642,
+          "meanDisplayVsEncodedResolveAbs": 0.080698
+        },
+        "closeDynamic": {
+          "pixels": 129754,
+          "materialEqual": 0,
+          "floraR4": 1,
+          "floraNative": 0,
+          "meanNormalDot": 0.362742,
+          "meanAlbedoAbs8": 57.695547,
+          "meanDisplayVsEncodedResolveAbs": 0.077677
+        },
+        "bothSky": 111041,
+        "nativeSceneOverOne": 122099
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "foregroundR4": 508254,
+        "foregroundNative": 3391308,
+        "both": 508254,
+        "nativeOnly": 2883054,
+        "r4Only": 0,
+        "nearDepth": 466818,
+        "bothStats": {
+          "pixels": 508254,
+          "materialEqual": 468612,
+          "floraR4": 59444,
+          "floraNative": 34160,
+          "meanNormalDot": 0.879393,
+          "meanAlbedoAbs8": 4.404836,
+          "meanDisplayVsEncodedResolveAbs": 0.072428
+        },
+        "closeStatic": {
+          "pixels": 458882,
+          "materialEqual": 458267,
+          "floraR4": 21146,
+          "floraNative": 20725,
+          "meanNormalDot": 0.930404,
+          "meanAlbedoAbs8": 1.587006,
+          "meanDisplayVsEncodedResolveAbs": 0.075992
+        },
+        "closeDynamic": {
+          "pixels": 7936,
+          "materialEqual": 0,
+          "floraR4": 0,
+          "floraNative": 0,
+          "meanNormalDot": -0.691112,
+          "meanAlbedoAbs8": 83.001386,
+          "meanDisplayVsEncodedResolveAbs": 0.050269
+        },
+        "bothSky": 295092,
+        "nativeSceneOverOne": 0
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "foregroundR4": 3512365,
+        "foregroundNative": 3540133,
+        "both": 3477822,
+        "nativeOnly": 62311,
+        "r4Only": 34543,
+        "nearDepth": 2154427,
+        "bothStats": {
+          "pixels": 3477822,
+          "materialEqual": 2841541,
+          "floraR4": 1283889,
+          "floraNative": 1170178,
+          "meanNormalDot": 0.566386,
+          "meanAlbedoAbs8": 15.01372,
+          "meanDisplayVsEncodedResolveAbs": 0.072327
+        },
+        "closeStatic": {
+          "pixels": 2024254,
+          "materialEqual": 2016087,
+          "floraR4": 298766,
+          "floraNative": 295151,
+          "meanNormalDot": 0.825678,
+          "meanAlbedoAbs8": 5.887639,
+          "meanDisplayVsEncodedResolveAbs": 0.080118
+        },
+        "closeDynamic": {
+          "pixels": 130173,
+          "materialEqual": 0,
+          "floraR4": 2,
+          "floraNative": 0,
+          "meanNormalDot": 0.361294,
+          "meanAlbedoAbs8": 57.74432,
+          "meanDisplayVsEncodedResolveAbs": 0.077511
+        },
+        "bothSky": 111724,
+        "nativeSceneOverOne": 122105
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "foregroundR4": 3353537,
+        "foregroundNative": 3392014,
+        "both": 3321401,
+        "nativeOnly": 70613,
+        "r4Only": 32136,
+        "nearDepth": 1741447,
+        "bothStats": {
+          "pixels": 3321401,
+          "materialEqual": 2160758,
+          "floraR4": 876857,
+          "floraNative": 1111295,
+          "meanNormalDot": 0.442159,
+          "meanAlbedoAbs8": 20.340922,
+          "meanDisplayVsEncodedResolveAbs": 0.058936
+        },
+        "closeStatic": {
+          "pixels": 1602674,
+          "materialEqual": 1600179,
+          "floraR4": 284590,
+          "floraNative": 283701,
+          "meanNormalDot": 0.778345,
+          "meanAlbedoAbs8": 7.403182,
+          "meanDisplayVsEncodedResolveAbs": 0.064208
+        },
+        "closeDynamic": {
+          "pixels": 138773,
+          "materialEqual": 0,
+          "floraR4": 0,
+          "floraNative": 0,
+          "meanNormalDot": 0.091923,
+          "meanAlbedoAbs8": 58.534703,
+          "meanDisplayVsEncodedResolveAbs": 0.047574
+        },
+        "bothSky": 262250,
+        "nativeSceneOverOne": 279260
+      },
+      {
+        "play": 1775,
+        "view": "main",
+        "foregroundR4": 3686400,
+        "foregroundNative": 3686400,
+        "both": 3686400,
+        "nativeOnly": 0,
+        "r4Only": 0,
+        "nearDepth": 2806230,
+        "bothStats": {
+          "pixels": 3686400,
+          "materialEqual": 2678184,
+          "floraR4": 4917,
+          "floraNative": 2517,
+          "meanNormalDot": 0.850372,
+          "meanAlbedoAbs8": 33.006971,
+          "meanDisplayVsEncodedResolveAbs": 0.070871
+        },
+        "closeStatic": {
+          "pixels": 2679086,
+          "materialEqual": 2677117,
+          "floraR4": 1439,
+          "floraNative": 1382,
+          "meanNormalDot": 0.963181,
+          "meanAlbedoAbs8": 15.591341,
+          "meanDisplayVsEncodedResolveAbs": 0.074203
+        },
+        "closeDynamic": {
+          "pixels": 127144,
+          "materialEqual": 0,
+          "floraR4": 0,
+          "floraNative": 0,
+          "meanNormalDot": 0.975827,
+          "meanAlbedoAbs8": 57.051506,
+          "meanDisplayVsEncodedResolveAbs": 0.154493
+        },
+        "bothSky": 0,
+        "nativeSceneOverOne": 0
+      }
+    ]
+  },
+  "walk": {
+    "deferred": "dj12",
+    "control": "dj0",
+    "routeSHA256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+    "rollback": {
+      "reference": "lc12",
+      "route": true,
+      "streams": 11,
+      "files": 142
+    },
+    "startupAndLifetime": "pass",
+    "lighting": {
+      "active_views": 2801,
+      "summaries_matched": 2801,
+      "word_sets_compared": 18,
+      "word_sets_matched": 18,
+      "mismatches": []
+    },
+    "coverage": {
+      "views": 18,
+      "foreground_pixels": 63195924,
+      "background_pixels": 3159276,
+      "changed_rgb_pixels": 64125491,
+      "accum_nonzero_pixels": 31007596,
+      "transfer_max_byte_diff": 1
+    },
+    "materials": {
+      "draws": 14673,
+      "static_pixels": 60480596,
+      "wrong": 0,
+      "wrong_if_zero": 60480596,
+      "wrong_if_rotated": 23204566
+    },
+    "views": [
+      {
+        "play": 80,
+        "view": "main",
+        "pixels": 3686400,
+        "foreground": 3539979,
+        "background": 146421,
+        "accum": {
+          "min": 0.0,
+          "max": 1.242188,
+          "nonzero_pixels": 1606386
+        },
+        "scene": {
+          "rgb_max": 1.306641
+        },
+        "color_changed_rgb_pixels": 3566921,
+        "transfer": {
+          "max_byte_diff": 1,
+          "bad_pixels": 0
+        }
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "pixels": 3686400,
+        "foreground": 3391309,
+        "background": 295091,
+        "accum": {
+          "min": 0.0,
+          "max": 1.474609,
+          "nonzero_pixels": 2007877
+        },
+        "scene": {
+          "rgb_max": 0.984375
+        },
+        "color_changed_rgb_pixels": 3684678,
+        "transfer": {
+          "max_byte_diff": 1,
+          "bad_pixels": 0
+        }
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "pixels": 3686400,
+        "foreground": 3540141,
+        "background": 146259,
+        "accum": {
+          "min": 0.0,
+          "max": 1.439453,
+          "nonzero_pixels": 1544556
+        },
+        "scene": {
+          "rgb_max": 1.305664
+        },
+        "color_changed_rgb_pixels": 3567208,
+        "transfer": {
+          "max_byte_diff": 1,
+          "bad_pixels": 0
+        }
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "pixels": 3686400,
+        "foreground": 3391308,
+        "background": 295092,
+        "accum": {
+          "min": 0.0,
+          "max": 1.474609,
+          "nonzero_pixels": 2007779
+        },
+        "scene": {
+          "rgb_max": 0.984375
+        },
+        "color_changed_rgb_pixels": 3684680,
+        "transfer": {
+          "max_byte_diff": 1,
+          "bad_pixels": 0
+        }
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "pixels": 3686400,
+        "foreground": 3540133,
+        "background": 146267,
+        "accum": {
+          "min": 0.0,
+          "max": 1.439453,
+          "nonzero_pixels": 1544599
+        },
+        "scene": {
+          "rgb_max": 1.305664
+        },
+        "color_changed_rgb_pixels": 3567210,
+        "transfer": {
+          "max_byte_diff": 1,
+          "bad_pixels": 0
+        }
+      },
+      {
+        "play": 439,
+        "view": "main",
+        "pixels": 3686400,
+        "foreground": 3539819,
+        "background": 146581,
+        "accum": {
+          "min": 0.0,
+          "max": 1.362305,
+          "nonzero_pixels": 1606825
+        },
+        "scene": {
+          "rgb_max": 1.305664
+        },
+        "color_changed_rgb_pixels": 3567085,
+        "transfer": {
+          "max_byte_diff": 1,
+          "bad_pixels": 0
+        }
+      },
+      {
+        "play": 440,
+        "view": "main",
+        "pixels": 3686400,
+        "foreground": 3539865,
+        "background": 146535,
+        "accum": {
+          "min": 0.0,
+          "max": 1.357422,
+          "nonzero_pixels": 1606756
+        },
+        "scene": {
+          "rgb_max": 1.305664
+        },
+        "color_changed_rgb_pixels": 3567122,
+        "transfer": {
+          "max_byte_diff": 1,
+          "bad_pixels": 0
+        }
+      },
+      {
+        "play": 441,
+        "view": "main",
+        "pixels": 3686400,
+        "foreground": 3539979,
+        "background": 146421,
+        "accum": {
+          "min": 0.0,
+          "max": 1.34375,
+          "nonzero_pixels": 1606745
+        },
+        "scene": {
+          "rgb_max": 1.304688
+        },
+        "color_changed_rgb_pixels": 3567210,
+        "transfer": {
+          "max_byte_diff": 1,
+          "bad_pixels": 0
+        }
+      },
+      {
+        "play": 489,
+        "view": "main",
+        "pixels": 3686400,
+        "foreground": 3581072,
+        "background": 105328,
+        "accum": {
+          "min": 0.0,
+          "max": 1.294922,
+          "nonzero_pixels": 1605463
+        },
+        "scene": {
+          "rgb_max": 1.223633
+        },
+        "color_changed_rgb_pixels": 3610837,
+        "transfer": {
+          "max_byte_diff": 1,
+          "bad_pixels": 0
+        }
+      },
+      {
+        "play": 490,
+        "view": "main",
+        "pixels": 3686400,
+        "foreground": 3580283,
+        "background": 106117,
+        "accum": {
+          "min": 0.0,
+          "max": 1.264648,
+          "nonzero_pixels": 1608046
+        },
+        "scene": {
+          "rgb_max": 1.225586
+        },
+        "color_changed_rgb_pixels": 3609848,
+        "transfer": {
+          "max_byte_diff": 1,
+          "bad_pixels": 0
+        }
+      },
+      {
+        "play": 710,
+        "view": "main",
+        "pixels": 3686400,
+        "foreground": 3354695,
+        "background": 331705,
+        "accum": {
+          "min": 0.0,
+          "max": 1.642578,
+          "nonzero_pixels": 2268193
+        },
+        "scene": {
+          "rgb_max": 1.532227
+        },
+        "color_changed_rgb_pixels": 3386089,
+        "transfer": {
+          "max_byte_diff": 1,
+          "bad_pixels": 0
+        }
+      },
+      {
+        "play": 712,
+        "view": "main",
+        "pixels": 3686400,
+        "foreground": 3352567,
+        "background": 333833,
+        "accum": {
+          "min": 0.0,
+          "max": 1.644531,
+          "nonzero_pixels": 2267509
+        },
+        "scene": {
+          "rgb_max": 1.533203
+        },
+        "color_changed_rgb_pixels": 3383283,
+        "transfer": {
+          "max_byte_diff": 1,
+          "bad_pixels": 0
+        }
+      },
+      {
+        "play": 759,
+        "view": "main",
+        "pixels": 3686400,
+        "foreground": 3421335,
+        "background": 265065,
+        "accum": {
+          "min": 0.0,
+          "max": 1.6875,
+          "nonzero_pixels": 2281800
+        },
+        "scene": {
+          "rgb_max": 1.442383
+        },
+        "color_changed_rgb_pixels": 3449330,
+        "transfer": {
+          "max_byte_diff": 1,
+          "bad_pixels": 0
+        }
+      },
+      {
+        "play": 760,
+        "view": "main",
+        "pixels": 3686400,
+        "foreground": 3421189,
+        "background": 265211,
+        "accum": {
+          "min": 0.0,
+          "max": 0.944336,
+          "nonzero_pixels": 2089393
+        },
+        "scene": {
+          "rgb_max": 1.442383
+        },
+        "color_changed_rgb_pixels": 3450218,
+        "transfer": {
+          "max_byte_diff": 1,
+          "bad_pixels": 0
+        }
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "pixels": 3686400,
+        "foreground": 3403050,
+        "background": 283350,
+        "accum": {
+          "min": 0.0,
+          "max": 0.834961,
+          "nonzero_pixels": 2069239
+        },
+        "scene": {
+          "rgb_max": 1.517578
+        },
+        "color_changed_rgb_pixels": 3421068,
+        "transfer": {
+          "max_byte_diff": 1,
+          "bad_pixels": 0
+        }
+      },
+      {
+        "play": 1769,
+        "view": "main",
+        "pixels": 3686400,
+        "foreground": 3686400,
+        "background": 0,
+        "accum": {
+          "min": 0.0,
+          "max": 0.79248,
+          "nonzero_pixels": 1448056
+        },
+        "scene": {
+          "rgb_max": 0.619629
+        },
+        "color_changed_rgb_pixels": 3679291,
+        "transfer": {
+          "max_byte_diff": 1,
+          "bad_pixels": 0
+        }
+      },
+      {
+        "play": 2125,
+        "view": "main",
+        "pixels": 3686400,
+        "foreground": 3686400,
+        "background": 0,
+        "accum": {
+          "min": 0.0,
+          "max": 0.792969,
+          "nonzero_pixels": 195580
+        },
+        "scene": {
+          "rgb_max": 0.203857
+        },
+        "color_changed_rgb_pixels": 3686400,
+        "transfer": {
+          "max_byte_diff": 1,
+          "bad_pixels": 0
+        }
+      },
+      {
+        "play": 2500,
+        "view": "main",
+        "pixels": 3686400,
+        "foreground": 3686400,
+        "background": 0,
+        "accum": {
+          "min": 0.0,
+          "max": 0.787598,
+          "nonzero_pixels": 1642794
+        },
+        "scene": {
+          "rgb_max": 0.534668
+        },
+        "color_changed_rgb_pixels": 3677013,
+        "transfer": {
+          "max_byte_diff": 1,
+          "bad_pixels": 0
+        }
+      }
+    ],
+    "idDifferent": 0,
+    "depthDifferent": 0,
+    "receiptMismatches": 0,
+    "opaqueReference": "Input-only dj0 passed texture, walk, action and hands against archived lc4.",
+    "action": {
+      "failed": 0,
+      "passed": 34,
+      "total": 34
+    },
+    "counts": {
+      "actions": 4,
+      "presses": 2,
+      "releases": 2,
+      "samples": 2551,
+      "switches": 2,
+      "torch_errors": 0
+    },
+    "switches": [
+      {
+        "latency_frames": 50,
+        "latency_ms": 500.0,
+        "on_after": 1,
+        "on_before": 0,
+        "press_play": 440,
+        "switch_play": 490
+      },
+      {
+        "latency_frames": 50,
+        "latency_ms": 500.0,
+        "on_after": 0,
+        "on_before": 1,
+        "press_play": 710,
+        "switch_play": 760
+      }
+    ],
+    "walk": {
+      "failed": 0,
+      "passed": 13,
+      "total": 13
+    },
+    "foregroundOracle": {
+      "checked": 1029534,
+      "checks": {
+        "accum": {
+          "maxAbs": 0.0009764125481470654,
+          "overPoint001": 0
+        },
+        "scene": {
+          "maxAbs": 0.0002440970139904186,
+          "overPoint001": 0
+        },
+        "noSun": {
+          "maxAbs": 0.79296875,
+          "overPoint001": 468391
+        },
+        "noLocal": {
+          "maxAbs": 1.41015625,
+          "overPoint001": 54464
+        },
+        "wrongFog": {
+          "maxAbs": 0.39803918993306253,
+          "overPoint001": 1029534
+        },
+        "clamp": {
+          "maxAbs": 0.0,
+          "overPoint001": 0
+        }
+      }
+    },
+    "nearLights": {
+      "scope": "Every 37th foreground pixel on three active samples. Within two metres of camera, rows 0 and 71 are a 30 m spot and 1 m point. Counterfactual zero RGB and specular contribution in CPU calculation, measured with 0.001 absolute threshold. Candidate proximity and timing do not prove ownership.",
+      "views": [
+        {
+          "play": 489,
+          "withinTwoMeters": [],
+          "candidateCount": 71
+        },
+        {
+          "play": 490,
+          "withinTwoMeters": [],
+          "candidateCount": 71
+        },
+        {
+          "play": 710,
+          "withinTwoMeters": [
+            0,
+            71
+          ],
+          "candidateCount": 73,
+          "samples": 90668,
+          "maxAccumAbs": 0.0009762131010417896,
+          "maxSceneAbs": 0.00024301880478183602,
+          "removed": {
+            "0": {
+              "accumOver001": 21795,
+              "sceneOver001": 19117,
+              "handsSceneOver001": 10,
+              "maxAccumAbs": 1.35546875
+            },
+            "71": {
+              "accumOver001": 4159,
+              "sceneOver001": 4145,
+              "handsSceneOver001": 4145,
+              "maxAccumAbs": 0.7357974748697799
+            },
+            "both": {
+              "accumOver001": 25945,
+              "sceneOver001": 23253,
+              "handsSceneOver001": 4146,
+              "maxAccumAbs": 1.35546875
+            }
+          }
+        },
+        {
+          "play": 712,
+          "withinTwoMeters": [
+            0,
+            71
+          ],
+          "candidateCount": 73,
+          "samples": 90610,
+          "maxAccumAbs": 0.0009763711212942283,
+          "maxSceneAbs": 0.00024277529480326576,
+          "removed": {
+            "0": {
+              "accumOver001": 21858,
+              "sceneOver001": 19103,
+              "handsSceneOver001": 8,
+              "maxAccumAbs": 1.3583984375
+            },
+            "71": {
+              "accumOver001": 4114,
+              "sceneOver001": 4092,
+              "handsSceneOver001": 4092,
+              "maxAccumAbs": 0.7404545880293928
+            },
+            "both": {
+              "accumOver001": 25965,
+              "sceneOver001": 23188,
+              "handsSceneOver001": 4093,
+              "maxAccumAbs": 1.3583984375
+            }
+          }
+        },
+        {
+          "play": 759,
+          "withinTwoMeters": [
+            0,
+            71
+          ],
+          "candidateCount": 72,
+          "samples": 92469,
+          "maxAccumAbs": 0.0009762908129791192,
+          "maxSceneAbs": 0.0002422993060045009,
+          "removed": {
+            "0": {
+              "accumOver001": 26734,
+              "sceneOver001": 22733,
+              "handsSceneOver001": 0,
+              "maxAccumAbs": 1.41015625
+            },
+            "71": {
+              "accumOver001": 0,
+              "sceneOver001": 0,
+              "handsSceneOver001": 0,
+              "maxAccumAbs": 0.0009762908129791192
+            },
+            "both": {
+              "accumOver001": 26734,
+              "sceneOver001": 22733,
+              "handsSceneOver001": 0,
+              "maxAccumAbs": 1.41015625
+            }
+          }
+        },
+        {
+          "play": 760,
+          "withinTwoMeters": [],
+          "candidateCount": 70
+        }
+      ]
+    }
+  },
+  "unarmed": {
+    "tag": "dk0",
+    "reference": "lo12",
+    "route": true,
+    "files": 142,
+    "streams": 11,
+    "lightingOrMaterialMarkers": 0
+  }
+}
