@@ -13,6 +13,13 @@
 // An inactive stream costs zero GPU work. Immutable buffers stay alive until
 // the command list has executed; every failure poisons (fails closed) and no
 // state leaks out of the deferred context.
+// N6 M3 adds the hands pass (issueHands): the identical frozen SkinPass shader
+// and pipeline (no duplicated PSO, constant buffers or upload reads), with
+// the HUD projection (handsProjection, identical 16 floats to
+// Device.mFullTransform_hud) as vp and the separate hands ID space
+// 0xe0000000u|dense ordinal, issued immediately after the skin pass on main
+// only, under the full viewport with MinDepth=0, MaxDepth=0.02 (CRender::
+// rmNear), which the caller restores afterwards.
 
 #include <climits>
 #include <cstdint>
@@ -308,12 +315,14 @@ inline bool createPipeline(ID3D11Device* device, Pipeline& out) {
 // and its own b1 palette upload (current then previous rows, extra rows
 // zeroed); the buffers are appended to keepAlive and must outlive
 // ExecuteCommandList. The draws actually issued are appended to issuedOut
-// in order for the receipt.
-inline bool issue(
+// in order for the receipt. vp is the 16-float projection uploaded into b0
+// and idBase the MRT id space (0xc0000000u skin, 0xe0000000u hands).
+inline bool issueImpl(
     ID3D11Device* device,
     ID3D11DeviceContext* deferred,
     const level_skin::Stream& stream,
-    const float* viewProjection,
+    const float* vp,
+    uint32_t idBase,
     const Pipeline& pipe,
     ID3D11RasterizerState* rasterizer,
     ID3D11DepthStencilState* depthStencil,
@@ -398,10 +407,10 @@ inline bool issue(
             return false;
         }
         auto* constants = static_cast<level_skin::Constants*>(mapped.pData);
-        std::memcpy(constants->vp, viewProjection, sizeof(constants->vp));
+        std::memcpy(constants->vp, vp, sizeof(constants->vp));
         std::memcpy(constants->world, d.world, sizeof(constants->world));
         std::memcpy(constants->previous, d.previous, sizeof(constants->previous));
-        constants->id = 0xc0000000u | ordinal; // MRT id: dense 0-based ordinal, skin ID space
+        constants->id = idBase | ordinal; // MRT id: dense 0-based ordinal in the pass's ID space
         constants->pad[0] = 0u;
         constants->pad[1] = 0u;
         constants->pad[2] = 0u;
@@ -433,6 +442,43 @@ inline bool issue(
     }
 
     return true;
+}
+
+// N6 M2 skin pass: world projection, skin ID space.
+inline bool issue(
+    ID3D11Device* device,
+    ID3D11DeviceContext* deferred,
+    const level_skin::Stream& stream,
+    const float* viewProjection,
+    const Pipeline& pipe,
+    ID3D11RasterizerState* rasterizer,
+    ID3D11DepthStencilState* depthStencil,
+    ID3D11BlendState* blend,
+    std::vector<ComPtr<ID3D11Buffer>>& keepAlive,
+    level_skin::Stream& issuedOut) {
+    return issueImpl(
+        device, deferred, stream, viewProjection, 0xc0000000u, pipe,
+        rasterizer, depthStencil, blend, keepAlive, issuedOut);
+}
+
+// N6 M3 hands pass: identical SkinPass issue with the HUD projection as vp
+// and the separate hands ID space; the caller owns the rmNear viewport and
+// its restoration and validates the view (level_hands::validate) before
+// submission.
+inline bool issueHands(
+    ID3D11Device* device,
+    ID3D11DeviceContext* deferred,
+    const level_skin::Stream& stream,
+    const float* handsProjection,
+    const Pipeline& pipe,
+    ID3D11RasterizerState* rasterizer,
+    ID3D11DepthStencilState* depthStencil,
+    ID3D11BlendState* blend,
+    std::vector<ComPtr<ID3D11Buffer>>& keepAlive,
+    level_skin::Stream& issuedOut) {
+    return issueImpl(
+        device, deferred, stream, handsProjection, 0xe0000000u, pipe,
+        rasterizer, depthStencil, blend, keepAlive, issuedOut);
 }
 
 // <view>.skin raw receipt: little-endian words without header, exactly the
