@@ -8,7 +8,8 @@
 // us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
 // N4.4 atmosphere opt-ins by Amazon Ergo 1.0 (model ID:
 // us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
-// AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock).
+// N5.1 -vk_walk opt-in by Gemini 4 Hydrogen (Medium), December 2026.
+// AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock); Gemini 4 Hydrogen (Medium).
 #include <string_view>
 
 namespace vk_startup
@@ -34,6 +35,7 @@ struct Options
     bool shiftTransform = false;
     unsigned pose = 0;
     bool startupOnly = false;
+    bool walk = false; // -vk_walk: opt-in live telemetry for no-replay in-level player control
 };
 
 // Takes arguments after the executable name. Windows supplies the tokenization.
@@ -55,6 +57,7 @@ inline Options Select(const wchar_t* const* args, int count)
     bool duplicateFoliage = false;
     bool duplicateAtmosphere = false;
     bool nonR4Renderer = false;
+    bool hasImmersion = false;
 
     for (int i = 0; i < count; ++i)
     {
@@ -122,6 +125,10 @@ inline Options Select(const wchar_t* const* args, int count)
             result.controls = true;
         else if (arg == L"-vk_startup_only")
             result.startupOnly = true;
+        else if (arg == L"-vk_walk")
+            result.walk = true;
+        else if (arg == L"-immersion_replay" || arg == L"-immersion_sim" || arg == L"-immersion_reference")
+            hasImmersion = true;
         else if (arg == L"-start" || arg == L"-load")
             autoStart = true;
         else if (arg == L"-r4")
@@ -203,6 +210,10 @@ inline Options Select(const wchar_t* const* args, int count)
         result.error = "yard requires -renderer_r5_vk -r5_yard without game startup";
     else if (!game && (result.startupOnly || result.controls))
         result.error = "Vulkan game controls require -renderer_r5_vk";
+    else if (result.walk && !result.live)
+        result.error = "walk telemetry requires -vk_live";
+    else if (result.walk && hasImmersion)
+        result.error = "walk telemetry cannot be combined with immersion flags";
 
     if (result.error)
     {
@@ -210,6 +221,7 @@ inline Options Select(const wchar_t* const* args, int count)
         result.surface = false;
         result.foliage = false;
         result.atmosphere = false;
+        result.walk = false;
     }
     else if (probe || probeDump)
         result.mode = Mode::probe;

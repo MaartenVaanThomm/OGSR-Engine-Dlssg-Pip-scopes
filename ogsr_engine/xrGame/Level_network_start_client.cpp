@@ -140,7 +140,7 @@ bool CLevel::net_start_client6()
         if (g_hud)
             g_hud->OnConnected();
 
-        if (!psActorFlags.test(AF_KEYPRESS_ON_START))
+        if (!psActorFlags.test(AF_KEYPRESS_ON_START) || vk_game::live)
             pApp->LoadForceFinish();
         g_pGamePersistent->LoadTitle("st_client_synchronising");
         Device.PreCache(60, true, true);

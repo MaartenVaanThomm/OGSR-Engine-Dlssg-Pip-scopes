@@ -13,7 +13,8 @@
 // provider: amazon-bedrock), 14 December 2026.
 // N4.4 atmosphere pairing tests by Amazon Ergo 1.0 (model ID:
 // us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
-// AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock).
+// N5.1 walk telemetry option tests by Gemini 4 Hydrogen (Medium), December 2026.
+// AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock); Gemini 4 Hydrogen (Medium).
 
 namespace
 {
@@ -367,4 +368,24 @@ TEST(VkAtmosphere, DiagnosticRowsUseSealedSurfaceAndVisualShaderBounds)
     surface.materials[1].kind = static_cast<level_surface::Kind>(99);
     CHECK(!vk_atmosphere::collectDiagnostics(draws, 4, surface, level, rows, error));
     CHECK(error == "material_kind_out_of_bounds");
+}
+
+TEST(VkStartup, WalkTelemetryRequiresLiveAndRejectsImmersion)
+{
+    CHECK(!Select({}).walk);
+    CHECK(!Select({L"-r4", L"-start", L"server(escape)"}).walk);
+    CHECK(Select({L"-vk_walk"}).mode == Mode::invalid);
+    CHECK(Select({L"-renderer_r5_vk", L"-vk_world", L"-vk_walk", L"-start", L"server(escape)"}).mode == Mode::invalid);
+    CHECK(Select({L"-renderer_r5_vk", L"-vk_world", L"-vk_live", L"-vk_walk", L"-immersion_replay", L"x.imr", L"-start", L"server(escape)"}).mode == Mode::invalid);
+    CHECK(Select({L"-renderer_r5_vk", L"-vk_world", L"-vk_live", L"-vk_walk", L"-immersion_sim", L"-start", L"server(escape)"}).mode == Mode::invalid);
+    CHECK(Select({L"-renderer_r5_vk", L"-vk_world", L"-vk_live", L"-vk_walk", L"-immersion_reference", L"-start", L"server(escape)"}).mode == Mode::invalid);
+
+    const auto walk = Select({
+        L"-renderer_r5_vk", L"-vk_world", L"-vk_live", L"-vk_textures",
+        L"-vk_surface", L"-vk_foliage", L"-vk_atmosphere", L"-vk_walk",
+        L"-start", L"server(test/single/alife/load)", L"client(localhost)"
+    });
+    CHECK(walk.mode == Mode::game);
+    CHECK(walk.error == nullptr);
+    CHECK(walk.live && walk.walk && walk.atmosphere && walk.foliage && walk.surface && walk.textures && walk.world);
 }

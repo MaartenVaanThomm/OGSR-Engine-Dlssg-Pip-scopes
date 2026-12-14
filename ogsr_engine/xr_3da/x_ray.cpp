@@ -274,7 +274,7 @@ void FinishVkLevelLoading()
     pApp->DestroyLoadingScreen();
 
     if (vk_game::closing)
-        Msg("R5VK game loading canceled");
+        Msg(vk_game::reachedLevel ? "R5VK game closing" : "R5VK game loading canceled");
     else if (!vk_game::reachedLevel && !vk_game::failed)
     {
         Msg("! R5VK game loading exited before Render->level_Load");

@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "../xrGame/ImmersionReplay.h"
 #include "../Include/vk_game_api.h"
+#include "../Include/vk_walk_telemetry.h"
+#include "vk_startup.h"
 
 #include "x_ray.h"
 #include "render.h"
@@ -336,7 +338,11 @@ void CRenderDevice::on_idle()
                 g_bRendering = TRUE;
                 ::Render->Render();
                 if (!vk_game::failed)
+                {
                     ImmersionReplay::OnPresentedFrame();
+                    if (vk_startup::options.walk)
+                        vk_walk::OnPresentedFrame();
+                }
                 End();
             }
             else if (Begin())
@@ -484,7 +490,12 @@ void CRenderDevice::Run()
     if (vk_game::selected)
     {
         if (!vk_game::failed && !vk_game::closing)
+        {
+            // N5.1: allow normal keyboard/mouse player control when live without immersion replay flags.
+            if (vk_game::live && !ImmersionReplay::ReferenceActive() && !strstr(Core.Params, "-immersion_"))
+                pInput->clip_cursor(true);
             StartVkLevelLoading();
+        }
     }
     else
         pInput->clip_cursor(true);
@@ -620,7 +631,7 @@ void CRenderDevice::OnWM_Activate(WPARAM wParam, LPARAM lParam)
 
     const BOOL isGameActive = (!g_loading_events.empty() || (psDeviceFlags.is(rsAlwaysActive)) || bWndActive) ? TRUE : FALSE;
 
-    if (g_bLoaded && !vk_game::selected)
+    if (g_bLoaded && (!vk_game::selected || (vk_game::live && !ImmersionReplay::ReferenceActive() && !ImmersionReplay::Recording() && !strstr(Core.Params, "-immersion_"))))
         pInput->clip_cursor(fActive != WA_INACTIVE);
 
     if (isGameActive != b_is_Active)

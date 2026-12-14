@@ -8,7 +8,8 @@
 // N4.4 atmosphere snapshot, lit-view diagnostics and canonical LEVELSKY /
 // CORDONVP / CORDONGAP / CORDONGAPS rows by Amazon Ergo 1.0 (model ID:
 // us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
-// AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0; amazon-bedrock).
+// N5.1 extended capturePlay samples for longer wall script by Gemini 4 Hydrogen (Medium), December 2026.
+// AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0; amazon-bedrock); Gemini 4 Hydrogen (Medium).
 #pragma once
 #include "../../Include/level_foliage.h"
 #include "../../Include/level_live.h"
@@ -82,7 +83,8 @@ inline int capturePlay(int play)
     switch (play)
     {
     case 50: case 250: case 800: case 1600: case 1760:
-    case 1768: case 1769: case 1770: case 1775: case 1900: return play;
+    case 1768: case 1769: case 1770: case 1775: case 1900:
+    case 1972: case 2050: case 2125: case 2299: case 2500: return play;
     default: return -1;
     }
 }
