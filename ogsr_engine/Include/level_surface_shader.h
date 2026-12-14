@@ -410,18 +410,27 @@ R"(
 #ifdef LEVEL_SURFACE_DEFERRED
 // Tangent-space eye: the view-space TBN (world-to-view rotation of the
 // interpolated original basis) dotted with the direction to the eye,
-// normalized with the shared safe fallback (zero view offset yields
-// (0,1,0), hence no UV shift and no NaN). Lives here, after normalized.
+// normalized locally. A zero or degenerate vector yields float3(0,0,1),
+// hence no UV shift and no NaN; the shared normalized() fallback (0,1,0)
+// is not used here because its nonzero XY would shift the UV. Lives here,
+// after normalized.
 float3 ParallaxEye(float3 viewPos, float3 worldT, float3 worldB, float3 worldN)
 {
     precise float3 viewT = mul(worldT, (float3x3)view);
     precise float3 viewB = mul(worldB, (float3x3)view);
     precise float3 viewN = mul(worldN, (float3x3)view);
     precise float3 toEye = -viewPos;
-    return normalized(float3(
+    precise float3 eye = float3(
         orderedDot3(viewT, toEye),
         orderedDot3(viewB, toEye),
-        orderedDot3(viewN, toEye)));
+        orderedDot3(viewN, toEye));
+    precise float lengthSquared = orderedDot3(eye, eye);
+    precise float3 result = float3(0.0f, 0.0f, 1.0f);
+    [branch] if (lengthSquared > 0.000000000001f)
+    {
+        result = eye * rsqrt(lengthSquared);
+    }
+    return result;
 }
 #endif
 
