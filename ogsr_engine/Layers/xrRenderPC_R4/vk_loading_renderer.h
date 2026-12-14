@@ -5,6 +5,7 @@
 // N6.1 add_Visual forwarding for the -vk_rigid CPU dynamic walk by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // N6.1 gameplay ViewBase frustum update in OnCameraUpdated by Gemini 4 Hydrogen (Medium), 14 December 2026.
 // N6.3 -level_ui paused-menu prelude tolerance and flat UI cache cleanup by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// N6.4 console save Screenshot(SM_FOR_GAMESAVE) queue and unload check by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 #pragma once
 #include "../../Include/vk_game_api.h"
 #include "vk_loading_services.h"
@@ -96,7 +97,10 @@ class VkLoadingRenderer final : public IRender_interface
     void level_Unload() override
     {
         if (vk_game::live)
+        {
+            vk_flat::retire(); // N6.4: a save still pending here can never be satisfied
             VkRetireUiCache();
+        }
         world.unload();
         Msg("R5VK level_Unload frame=%u", Device.dwFrame);
     }
@@ -192,7 +196,19 @@ class VkLoadingRenderer final : public IRender_interface
     void AfterWorldRender() override {}
     void AfterUIRender() override {}
     void SetupDisplayBackbuffer() override {}
-    void Screenshot(ScreenshotMode, LPCSTR) override { unsupported(__FUNCTION__); }
+    // N6.4: a genuine console save reaches here from CMainMenu::OnFrame before the frame renders.
+    // Only the opt-in live + flat run accepts it; the bridge owns the name and writes the thumbnail
+    // from the next game world frame's flat readback. Every other mode and screenshot kind is
+    // unsupported exactly as before.
+    void Screenshot(ScreenshotMode mode, LPCSTR name) override
+    {
+        if (mode == SM_FOR_GAMESAVE && vk_game::live && vk_startup::options.flat)
+        {
+            if (!vk_flat::queueSave(name)) vk_game::failed = true;
+            return;
+        }
+        unsupported(__FUNCTION__);
+    }
     void ScreenshotImpl(ScreenshotMode, LPCSTR) override { unsupported(__FUNCTION__); }
     void rmNear(CBackend&) override { unsupported(__FUNCTION__); }
     void rmFar(CBackend&) override { unsupported(__FUNCTION__); }

@@ -1,4 +1,6 @@
 // N6.3 flat UI bridge definitions by Gemini 4 Hydrogen (Medium), December 2026.
+// N6.4 console save thumbnail queue and consumption, and bounded reference UI diagnostics, by
+// Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // Included ONCE at the end of r4.cpp after stdafx.h, HW and Device are visible.
 
 #include "vk_flat_bridge.h"
@@ -12,7 +14,11 @@
 #include <unordered_map>
 #include <vector>
 
+#include <DirectXTex.h>
+
 #include "../../Include/level_ui.h"
+#include "../../Include/vk_flat_diag.h"
+#include "../../Include/vk_flat_save.h"
 #include "../../Include/vk_game_api.h"
 #include "../../xr_3da/vk_startup.h"
 #include "level_ui_images.h"
@@ -44,6 +50,12 @@ struct State
     std::wstring flatRoot;
     std::wstring imagesRoot;
     std::vector<level_ui::Draw> draws;
+    // N6.4: one pending console save name (consumed once on a game world frame), the lazily
+    // created private OGSR_VK_OUTPUT\thumbnail directory, and the reference UI diagnostic tracker.
+    vk_flat_save::Queue save;
+    bool thumbReady = false;
+    std::wstring thumbRoot;
+    vk_flat_diag::Tracker diag;
 };
 
 inline State& state()
@@ -397,6 +409,215 @@ inline bool archiveSample(
     ++s.archivedCount;
     return true;
 }
+
+// N6.4: creates `path` (which must not exist) and leaves it only when every byte is written and
+// flushed. CREATE_NEW never opens, truncates or replaces an existing file. On any failure the file
+// this call created is marked for deletion through the same handle before it closes, so no partial
+// file survives a failed write. (FILE_FLAG_DELETE_ON_CLOSE cannot be cancelled afterwards, so it is
+// not used; only a hard process kill between create and close could leave a partial file.)
+inline bool createNewFileComplete(const std::wstring& path, const void* data, size_t size)
+{
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE | DELETE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE)
+        return false;
+
+    const uint8_t* ptr = static_cast<const uint8_t*>(data);
+    size_t remaining = size;
+    bool ok = true;
+    while (remaining > 0)
+    {
+        const DWORD chunk = remaining > 0x40000000u ? 0x40000000u : static_cast<DWORD>(remaining);
+        DWORD written = 0;
+        if (!WriteFile(h, ptr, chunk, &written, nullptr) || written != chunk)
+        {
+            ok = false;
+            break;
+        }
+        ptr += written;
+        remaining -= written;
+    }
+    if (ok)
+        ok = FlushFileBuffers(h) != 0;
+    if (!ok)
+    {
+        FILE_DISPOSITION_INFO remove{};
+        remove.DeleteFile = TRUE;
+        SetFileInformationByHandle(h, FileDispositionInfo, &remove, sizeof(remove));
+    }
+    CloseHandle(h);
+    return ok;
+}
+
+// OGSR_VK_OUTPUT is optional for the save thumbnail: only the private source archive needs it.
+inline bool outputConfigured()
+{
+    return GetEnvironmentVariableW(L"OGSR_VK_OUTPUT", nullptr, 0) != 0;
+}
+
+inline bool ensureThumbRoot()
+{
+    State& s = state();
+    if (s.thumbReady)
+        return true;
+    if (!ensureWorldRoot())
+        return false;
+    const std::wstring dir = s.worldRoot + L"\\thumbnail";
+    if (!CreateDirectoryW(dir.c_str(), nullptr) && GetLastError() != ERROR_ALREADY_EXISTS)
+    {
+        fail("thumbnail_dir_create_failed");
+        return false;
+    }
+    s.thumbRoot = dir;
+    s.thumbReady = true;
+    return true;
+}
+
+// N6.4: turns one flat UI frame's synchronous `after` readback (full original extent RGBA8, taken
+// after the UI draws and before any test label) into the game-save picture, exactly like
+// CRender::ScreenshotImpl(SM_FOR_GAMESAVE) in r__screenshot.cpp: DirectXTex Resize to
+// GAMESAVE_SIZE squared, Compress to BC3 (DXT5), SaveToDDSMemory, one mip. Only CPU DirectXTex
+// calls: no device, no Direct3D. The requested path is created exclusively. When OGSR_VK_OUTPUT is
+// set the exact source bytes are first archived (never read back) for private evidence.
+inline bool writeSaveThumbnail(const level_ui::Frame& frame, const std::vector<uint8_t>& after, const std::string& name)
+{
+    State& s = state();
+    size_t sourceBytes = 0;
+    if (!vk_flat_save::sourceBytes(frame.width, frame.height, sourceBytes) || after.size() != sourceBytes)
+    {
+        fail("save_source_size");
+        return false;
+    }
+
+    const int wideLength = MultiByteToWideChar(CP_ACP, MB_ERR_INVALID_CHARS, name.c_str(), -1, nullptr, 0);
+    if (wideLength <= 1)
+    {
+        fail("save_path_encoding");
+        return false;
+    }
+    std::wstring wpath(static_cast<size_t>(wideLength), L'\0');
+    if (MultiByteToWideChar(CP_ACP, MB_ERR_INVALID_CHARS, name.c_str(), -1, wpath.data(), wideLength) != wideLength)
+    {
+        fail("save_path_encoding");
+        return false;
+    }
+    wpath.resize(static_cast<size_t>(wideLength) - 1);
+
+    const uint64_t sourceHash = level_ui::hashBytes(after.data(), after.size());
+
+    if (outputConfigured())
+    {
+        if (!ensureThumbRoot())
+            return false;
+        const std::string file = vk_flat_save::archiveFile(frame.deviceFrame);
+        const std::wstring archive = s.thumbRoot + L"\\" + std::wstring(file.begin(), file.end());
+        if (!createNewFileComplete(archive, after.data(), after.size()))
+        {
+            fail("save_archive_failed");
+            return false;
+        }
+    }
+
+    std::vector<uint8_t> opaque;
+    vk_flat_save::opaqueCopy(after.data(), after.size(), opaque);
+
+    DirectX::Image source{};
+    source.width = frame.width;
+    source.height = frame.height;
+    source.format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    source.rowPitch = static_cast<size_t>(frame.width) * 4u;
+    source.slicePitch = sourceBytes;
+    source.pixels = opaque.data();
+
+    constexpr size_t kSize = GAMESAVE_SIZE;
+    DirectX::ScratchImage resized;
+    HRESULT hr = DirectX::Resize(source, kSize, kSize, DirectX::TEX_FILTER_DEFAULT, resized);
+    if (FAILED(hr) || !resized.GetImage(0, 0, 0))
+    {
+        Msg("! VKSAVE resize hr=0x%08lx", static_cast<unsigned long>(hr));
+        fail("save_resize_failed");
+        return false;
+    }
+    DirectX::ScratchImage packed;
+    hr = DirectX::Compress(*resized.GetImage(0, 0, 0), DXGI_FORMAT_BC3_UNORM, DirectX::TEX_COMPRESS_DEFAULT,
+        DirectX::TEX_THRESHOLD_DEFAULT, packed);
+    if (FAILED(hr) || !packed.GetImage(0, 0, 0))
+    {
+        Msg("! VKSAVE compress hr=0x%08lx", static_cast<unsigned long>(hr));
+        fail("save_compress_failed");
+        return false;
+    }
+    DirectX::Blob blob;
+    hr = DirectX::SaveToDDSMemory(*packed.GetImage(0, 0, 0), DirectX::DDS_FLAGS_NONE, blob);
+    if (FAILED(hr) || blob.GetBufferSize() == 0)
+    {
+        fail("save_dds_encode_failed");
+        return false;
+    }
+
+    // The encoded file must read back as exactly one 768x768 BC3 mip before it is published.
+    DirectX::TexMetadata meta{};
+    hr = DirectX::GetMetadataFromDDSMemory(
+        static_cast<const uint8_t*>(blob.GetBufferPointer()), blob.GetBufferSize(), DirectX::DDS_FLAGS_NONE, meta);
+    if (FAILED(hr) || meta.width != kSize || meta.height != kSize || meta.mipLevels != 1 || meta.arraySize != 1 ||
+        meta.depth != 1 || meta.format != DXGI_FORMAT_BC3_UNORM)
+    {
+        fail("save_dds_metadata");
+        return false;
+    }
+
+    const uint64_t ddsHash = level_ui::hashBytes(blob.GetBufferPointer(), blob.GetBufferSize());
+    if (!createNewFileComplete(wpath, blob.GetBufferPointer(), blob.GetBufferSize()))
+    {
+        fail("save_write_failed");
+        return false;
+    }
+
+    Msg("VKSAVE thumbnail dev=%u width=%u height=%u size=%u source=%016llx dds=%016llx bytes=%zu",
+        frame.deviceFrame,
+        frame.width,
+        frame.height,
+        static_cast<uint32_t>(kSize),
+        static_cast<unsigned long long>(sourceHash),
+        static_cast<unsigned long long>(ddsHash),
+        static_cast<size_t>(blob.GetBufferSize()));
+    return true;
+}
+
+// N6.4 reference diagnostics (both the R4 -level_ui path, from finishReference, and the Vulkan
+// -level_ui path, from submitNative; each needs -immersion_reference): a bounded set of per-draw
+// identities for the FIRST captured flat frame (the first game HUD, which may still have
+// registered=1 with the loading screen, typically dev 29) and for the first three changes of
+// load_screen_renderer.b_registered after it (typical save sequence [1,0,1,0]). Reads the already
+// validated frame; nothing is mutated and no existing row, count or sample changes.
+inline void logUiDiag(const level_ui::Frame& frame)
+{
+    State& s = state();
+    const bool registered = load_screen_renderer.b_registered;
+    if (!s.diag.observe(registered))
+        return;
+
+    std::vector<vk_flat_diag::Row> rows;
+    uint32_t total = 0;
+    if (!vk_flat_diag::rows(frame, vk_flat_diag::kMaxDraws, rows, total))
+    {
+        Msg("VKUIDIAG error dev=%u receipt_parse", frame.deviceFrame);
+        return;
+    }
+    Msg("VKUIDIAG dev=%u registered=%u draws=%u logged=%u",
+        frame.deviceFrame,
+        registered ? 1u : 0u,
+        total,
+        static_cast<uint32_t>(rows.size()));
+    for (const vk_flat_diag::Row& row : rows)
+    {
+        Msg("VKUIDRAW dev=%u ord=%u digest=%016llx name=%016llx image=%016llx",
+            frame.deviceFrame,
+            row.ord,
+            static_cast<unsigned long long>(row.digest),
+            static_cast<unsigned long long>(row.name),
+            static_cast<unsigned long long>(row.image));
+    }
+}
 } // namespace vk_flat_detail
 
 namespace level_ui_tap
@@ -510,6 +731,12 @@ bool submitNative(const vk_game::FlatScene* scene)
         vk_flat_detail::fail("game_missing_scene");
         return false;
     }
+    // N6.4: a console save is only satisfiable by a game world frame.
+    if (s.save.pending() && (s.menuFrame || scene == nullptr))
+    {
+        vk_flat_detail::fail("save_menu_frame");
+        return false;
+    }
     if (Device.dwFrame != s.openDev || Device.dwWidth != s.openWidth || Device.dwHeight != s.openHeight)
     {
         vk_flat_detail::fail("device_frame_changed");
@@ -530,6 +757,9 @@ bool submitNative(const vk_game::FlatScene* scene)
         return false;
     }
     const uint64_t expectedDigest = level_ui::digest(frame);
+
+    // N6.4: same bounded read-only identity rows as finishReference, once per validated frame.
+    vk_flat_detail::logUiDiag(frame);
 
     if (!vk_game::api || !vk_game::api->flatFrame)
     {
@@ -592,10 +822,21 @@ bool submitNative(const vk_game::FlatScene* scene)
     flatFrame.draws = flatDraws.empty() ? nullptr : flatDraws.data();
     flatFrame.count = static_cast<uint32_t>(flatDraws.size());
 
+    // N6.4: consume the pending console save exactly once, on this accepted game frame. The name
+    // leaves the queue before the submit so no failure path can leave it pending. The save frame
+    // uses the existing synchronous sample readback (after the UI, before any label); frame.sample
+    // keeps meaning "archived N63 selection" for the log row and the archive.
+    std::string saveName;
+    s.save.take(saveName);
+    const bool saveFrame = !saveName.empty();
+    const bool readback = frame.sample || saveFrame;
+    if (saveFrame)
+        flatFrame.sample = true;
+
     std::vector<uint8_t> before;
     std::vector<uint8_t> after;
     vk_game::FlatResult result{};
-    if (frame.sample)
+    if (readback)
     {
         const size_t pixelBytes = static_cast<size_t>(frame.width) * frame.height * 4u;
         before.resize(pixelBytes);
@@ -618,6 +859,8 @@ bool submitNative(const vk_game::FlatScene* scene)
     }
 
     if (frame.sample && !vk_flat_detail::archiveSample(frame, before, after))
+        return false;
+    if (saveFrame && !vk_flat_detail::writeSaveThumbnail(frame, after, saveName))
         return false;
 
     Msg("LEVELUI %u %s %u %u %u %016llx %u %016llx %u",
@@ -672,6 +915,10 @@ bool finishReference()
         return false;
     }
     const uint64_t expectedDigest = level_ui::digest(frame);
+
+    // N6.4: bounded read-only identity rows for the first captured frame and the first three
+    // loading-screen registration changes; every row, count and sample below is unchanged.
+    vk_flat_detail::logUiDiag(frame);
 
     if (frame.sample)
     {
@@ -741,6 +988,40 @@ bool finishReference()
     return true;
 }
 
+bool queueSave(const char* name)
+{
+    if (!vk_startup::options.flat)
+        return false;
+
+    vk_flat_detail::State& s = vk_flat_detail::state();
+    if (s.failed.load(std::memory_order_acquire))
+        return false;
+
+    switch (s.save.request(name))
+    {
+    case vk_flat_save::Request::Queued:
+        Msg("VKSAVE request dev=%u", Device.dwFrame);
+        return true;
+    case vk_flat_save::Request::Duplicate:
+        vk_flat_detail::fail("save_duplicate_pending");
+        return false;
+    default:
+        vk_flat_detail::fail("save_invalid_request");
+        return false;
+    }
+}
+
+void retire()
+{
+    if (!vk_startup::options.flat)
+        return;
+
+    // The queue is only ever drained by a game world frame, which cannot happen once the level is
+    // being unloaded; a later level must not inherit this save's name.
+    if (vk_flat_detail::state().save.pending())
+        vk_flat_detail::fail("save_pending_at_unload");
+}
+
 void shutdown()
 {
     if (!vk_startup::options.flat)
@@ -749,6 +1030,14 @@ void shutdown()
     vk_flat_detail::State& s = vk_flat_detail::state();
     if (s.shutDown.exchange(true, std::memory_order_acq_rel))
         return;
+
+    // N6.4: a save still pending at shutdown never got its world frame. Sticky run failure; only
+    // flags here because the engine is being destroyed (no quit event is useful any more).
+    if (s.save.pending() && !s.failed.exchange(true, std::memory_order_acq_rel))
+    {
+        Msg("LEVELUI error save_pending_at_shutdown");
+        vk_game::failed = true;
+    }
 
     s.open.store(false, std::memory_order_release);
     s.draws.clear();
