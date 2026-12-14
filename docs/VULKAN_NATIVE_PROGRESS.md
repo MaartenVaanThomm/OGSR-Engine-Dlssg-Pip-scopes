@@ -6,9 +6,9 @@
 
 ![Native Vulkan Cordon delivery and follow-up checks by phase](renderer/vulkan/native-progress.svg)
 
-**Next up · Phase N4** — Independent review of Cordon materials and sky
+**Next up · Phase N5** — Walkable preview, paused for compaction and owner approval
 
-[Gemini 4 Neon Medium accepted N3](renderer/vulkan/N3.md#independent-phase-review). The live actor crossed portal 39. All 1,901 ordered static diagnostic frames and ten sampled captures matched R4. [N4.1](renderer/vulkan/N4.md#verified-texture-sampling) verified texture uploads and sampling. [N4.2](renderer/vulkan/N4.md#verified-static-surfaces) matched ten unlit static captures. [N4.3](renderer/vulkan/N4.md#verified-foliage) matched all ten foliage captures. [N4.4](renderer/vulkan/N4.md#verified-atmosphere) matched the reduced R4 sky and lighting. Twenty-two material bindings remain unsupported. HUD and PiP remain open. R4 stays the default.
+[Gemini 4 Neon Medium accepted N3](renderer/vulkan/N3.md#independent-phase-review). The live actor crossed portal 39. All 1,901 ordered static diagnostic frames and ten sampled captures matched R4. [N4.1](renderer/vulkan/N4.md#verified-texture-sampling) verified texture uploads and sampling. [N4.2](renderer/vulkan/N4.md#verified-static-surfaces) matched ten unlit static captures. [N4.3](renderer/vulkan/N4.md#verified-foliage) matched all ten foliage captures. [N4.4](renderer/vulkan/N4.md#verified-atmosphere) matched the reduced R4 sky and lighting. [Gemini 4 Neon Medium accepted N4](renderer/vulkan/N4.md#independent-phase-review). Twenty-two material bindings remain unsupported. HUD and PiP remain open. R4 stays the default.
 
 [Native handoff](VULKAN_NATIVE_HANDOFF.md) · [Checkpoints](VULKAN_NATIVE_CHECKPOINT.md) · [Phase reviews](VULKAN_REAL_LEVELS_PLAN.md#milestones-and-phase-reviews) · [Acceptance criteria](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) · [Research handoff](VULKAN_HANDOFF.md) · [Escape pass inventory](renderer/vulkan/SCENE.md) · [Known gaps](renderer/vulkan/AUDIT.md)
 
@@ -60,7 +60,7 @@ Draw [real Cordon geometry](VULKAN_REAL_LEVELS_PLAN.md#3-draw-escape-from-the-li
 
 ### N4 · Materials and sky
 
-Restore [recognizable landmarks](VULKAN_REAL_LEVELS_PLAN.md#3-draw-escape-from-the-live-level-stream) from the installed game assets.
+Restore [recognizable landmarks](VULKAN_REAL_LEVELS_PLAN.md#3-draw-escape-from-the-live-level-stream) from the installed game assets. [Accepted phase review](renderer/vulkan/N4.md#independent-phase-review)
 
 - [x] Decode DDS formats, mip chains and colour spaces and verify texture sampling. [398 images and 12 GPU samples](renderer/vulkan/N4.md#verified-texture-sampling)
 - [x] Apply terrain layers, building materials and static prop textures with the correct shader permutations. [Paired static evidence](renderer/vulkan/N4.md#verified-static-surfaces)

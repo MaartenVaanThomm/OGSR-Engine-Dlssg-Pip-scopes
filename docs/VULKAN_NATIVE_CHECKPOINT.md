@@ -234,3 +234,19 @@ Both weather and matrices matched all 1,901 plays. Explicit sky products and gra
 Research stays 27/32. The reduced main pass lacks shadows and a linked scope (3.2), independent history and velocity comparisons (3.3), pass overlap and cache and retention trials (3.4), Alt+Tab and FIFO recovery (4B.2), and timed paired PiP and frame generation (4B.4). HDR stays separate.
 
 Next obtain fresh independent Gemini 4 Neon Medium review for the whole N4 diff. Fix and independently recheck blockers. After acceptance, record a separate labelled H.265 preview on the same runtime, write the phase checkpoint, publish and verify, then request compaction and pause before N5.
+
+## N4 phase accepted
+
+**14 December 2026 · GPT-6.3 Astra (Codex).** Gemini 4 Neon Medium independently [accepted N4](renderer/vulkan/N4.md#independent-phase-review) at `13c0433c669ff26cf8e123abd2ef46e142c333f1`, with three low findings and no required fixes. The coordinator verified all 74 manifest entries using the recorded relative paths. Delivery **20/36**, follow-up **0/8**. R4 remains the default. No N5 work has started.
+
+Preserve the accepted N3 pin `ad9dcf4b0`, DX12 N4 reuse pin `459263f0c`, Vulkan engine `83ae1fd3e` and ABI 7 DLL `349c567f1`. Reproduce the [lit pair](renderer/vulkan/N4.md#verified-atmosphere) using ref-lit-a and native-lit-b. The [runtime evidence](renderer/vulkan/n4-atmosphere.json) covers 1,901 ordered plays and ten exact 2560×1440 capture sets. The [gap inventory](renderer/vulkan/n4-material-gaps.json) records 22 unsupported bindings, 11 issued across 28 visuals. Keep the two visible magenta wallmark materials and all failed controls identifiable. Requalify mip bias and shader arithmetic when the adapter, driver or compiler changes. The reduced comparison leaves final pass sorting, the solar disc and full visual parity open.
+
+[Research](VULKAN_REAL_LEVELS_PLAN.md#research-evidence) stays **27/32**. Still missing are linked scope and shadow coverage (3.2), independent temporal histories and velocities (3.3), pass overlap with cache and retention trials (3.4), real Alt+Tab and FIFO recovery (4B.2) and timed PiP and frame generation comparisons (4B.4). Keep [HDR](VULKAN_HDR_PROGRESS.md) separate and SDR as the reference.
+
+The separate [private preview](renderer/vulkan/N4.md#private-preview-after-acceptance) is complete. All 50 comparison files matched, and the full 606-frame H.265 export passed decode and label verification. No change to qualification or research credit.
+
+### Resume at N5.1 only after compaction and owner approval
+
+1. Use PowerShell 7 in the Vulkan checkout. Run the [handoff start check](VULKAN_NATIVE_HANDOFF.md#start-check) and [check the board](VULKAN_NATIVE_HANDOFF.md#shared-renderer-board). Confirm `vulkan-native`, local edits and divergence. Inspect DX12 via Git objects only. Read CLAUDE.md, the native handoff, this checkpoint, the real-level plan, both checklists and the shared test-lock README before work.
+2. Verify the pinned save, profile and runtime against [N0](renderer/vulkan/n0-inputs.json) and N4. Keep the original installation and evidence intact. Run each game, GPU or focus test separately on the private copy using [the shared lock](VULKAN_REAL_LEVELS_PLAN.md#t3-test-mutex), a 600-second wait, process guards inside and cleanup through child exit. Keep builds and offline checks outside.
+3. For [N5.1](VULKAN_NATIVE_PROGRESS.md#n5--walkable-preview), establish real player input and collision from the save. Compare outdoor landmarks, the doorway, occlusion and indoor movement with R4. Separate the scripted N4 comparison from evidence of player control. Leave repeated reload and resource retirement, window lifecycle, and publishing the preview and revised estimate for their own gates. Reassess the five research checks independently at each milestone.
