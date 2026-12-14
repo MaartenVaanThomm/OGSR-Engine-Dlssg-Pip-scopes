@@ -1,5 +1,6 @@
 // N5.2 in-process save reload lifecycle by Gemini 4 Hydrogen (Medium) (Antigravity), 14 December 2026.
 // N5.3 minimized window suspension by Gemini 4 Hydrogen Medium (Antigravity), 14 December 2026.
+// N6.1 pose-timing join for rigid reference comparisons by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 #include "stdafx.h"
 #include "../xrGame/ImmersionReplay.h"
 #include "../Include/vk_game_api.h"
@@ -373,6 +374,15 @@ void CRenderDevice::on_idle()
             const auto SecondThreadTasksEndTime = std::chrono::high_resolution_clock::now();
             SecondThreadTasksElapsedTime = SecondThreadTasksEndTime - SecondThreadTasksStartTime;
         });
+
+        // N6.1 rigid reference comparison only: seqFrameMT (PHWorld and the net processor) runs on the
+        // worker in parallel with Render, so R4 and Vulkan can sample dynamic poses at different times.
+        // Join the frame awaiter once here so both backends render the post-physics pose. std::future::wait()
+        // does not consume the future: the later awaiter.valid()/wait() stays valid and returns at once.
+        // The job only touches second_tasks from inside itself, so it is complete after this join.
+        // Not taken in normal play: Render then overlaps the worker as before.
+        if ((vk_startup::options.matchedRigidControl() || (vk_startup::options.rigid && vk_startup::options.mode != vk_startup::Mode::r4)) && ImmersionReplay::ReferenceActive() && awaiter.valid())
+            awaiter.wait();
 
         Statistic->RenderTOTAL_Real.FrameStart();
         Statistic->RenderTOTAL_Real.Begin();
