@@ -224,3 +224,13 @@ The first tree shader failed at plays 50, 250 and 800. Measuring FXC stream outp
 Research remains 27/32. The main-view cutout evidence lacks linked scope and shadows for 3.2, temporal controls for 3.3, pass overlap and cache and memory trials for 3.4, system switching and FIFO recovery for 4B.2 and timed PiP and frame-generation evidence for 4B.4.
 
 Continue N4.4 after checking the board. Integrate ABI 7, the live mixer snapshot, lit geometry and sky with set 1 bound, the corrected tree shader pin and material gap checks. Compare to R4 and N4.3. Recheck default R4. Publish before independent review. Capture the separate private preview only after acceptance.
+
+## N4.4 · Atmosphere verified, phase review pending
+
+**14 December 2026 · GPT-6.3 Astra (Codex).** Delivery 20/36, follow-up 0/8. N4 base `221d1cb04`, DX12 source `459263f0c`, engine `83ae1fd3e`, DLL `349c567f1`. [Reproduction and failures](renderer/vulkan/N4.md#verified-atmosphere) · [Evidence](renderer/vulkan/n4-atmosphere.json) · [Draw spans](renderer/vulkan/n4-material-gaps.json).
+
+Both weather and matrices matched all 1,901 plays. Explicit sky products and gradient arithmetic corrected two single-code errors against the same R4 run. All ten image sets and receipts now match. The gap checker accounts for every issued diagnostic on the route, including 27,220 occurrences of 11 materials. Eleven more have no draws. The solar disc remains untested. The default R4 smoke qualified 256 samples. No Vulkan validation errors or validation-type warnings. Preserve failed native-lit-a and all private evidence.
+
+Research stays 27/32. The reduced main pass lacks shadows and a linked scope (3.2), independent history and velocity comparisons (3.3), pass overlap and cache and retention trials (3.4), Alt+Tab and FIFO recovery (4B.2), and timed paired PiP and frame generation (4B.4). HDR stays separate.
+
+Next obtain fresh independent Gemini 4 Neon Medium review for the whole N4 diff. Fix and independently recheck blockers. After acceptance, record a separate labelled H.265 preview on the same runtime, write the phase checkpoint, publish and verify, then request compaction and pause before N5.

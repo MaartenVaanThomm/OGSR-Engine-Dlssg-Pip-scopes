@@ -21,7 +21,7 @@ git show origin/dx12-native-level:docs/DX12_NATIVE_CHECKPOINT.md
 
 Check for local edits and divergence. Preserve unrelated work. Read [CLAUDE.md](../CLAUDE.md), the last [Vulkan checkpoint](VULKAN_NATIVE_CHECKPOINT.md), the [plan](VULKAN_REAL_LEVELS_PLAN.md) and the [checklist](VULKAN_NATIVE_PROGRESS.md). Refresh the actual DX12 state on first start. The snapshot in the planning checkpoint will age.
 
-Keep the accepted DX12 N3 pin `ad9dcf4b0`. Vulkan N0 and N1 passed independent review at `b2e93b6bb` and `bc3968b43`. Gemini 4 Neon Medium [accepted N2](renderer/vulkan/N2.md#independent-phase-review) at `7929e5004`. Gemini 4 Neon Medium [accepted N3](renderer/vulkan/N3.md#independent-phase-review) at `09306cd1f`. N4 is approved. Continue from the [latest checkpoint](VULKAN_NATIVE_CHECKPOINT.md#n41--texture-sampling-verified). Keep direct Qwen monthly capacity at or above 80% remaining.
+Keep the accepted DX12 N3 pin `ad9dcf4b0`. Vulkan N0 and N1 passed independent review at `b2e93b6bb` and `bc3968b43`. Gemini 4 Neon Medium [accepted N2](renderer/vulkan/N2.md#independent-phase-review) at `7929e5004`. Gemini 4 Neon Medium [accepted N3](renderer/vulkan/N3.md#independent-phase-review) at `09306cd1f`. N4 awaits independent phase review. Continue from the [latest checkpoint](VULKAN_NATIVE_CHECKPOINT.md#n44--atmosphere-verified-phase-review-pending). Keep direct Qwen monthly capacity at or above 80% remaining.
 
 ## Shared renderer board
 
