@@ -1,0 +1,155 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "base": "940b04faf",
+  "scope": "N6 M4 private pre-implementation UI observations on M3. CPU-side draw arguments only. No UI output credit.",
+  "runs": {
+    "um12": {
+      "dimensions": "2560x1440",
+      "exe_sha256": "62ecaad388c37ffcfbf6eed3cc7c60189153efbb2c682a329b3ec6ce95f7c3dc",
+      "imr_sha256": "4f485dcaad5bf42c4eb404fe183268733523bc35bb27ec9d582d13af4c7953dc",
+      "route_sha256": "c3109d91962ec1f63640553500e2aa3974826ef3fa42faec7b1f49495496193e",
+      "log_sha256": "4eb6b25de15d14118f314695fd36e2aaac124d5fe324aa7f8de8aac08aba6178",
+      "exit_code": 0,
+      "startup": "pass",
+      "session_restored": true,
+      "profile_sha256": "e8254422d22c9e4dbce57d140adab57731d4725144679f35b2c82f82ac1119fe",
+      "path": "LEVELPATH disabled=1 unwrap=0 compose=0 direct=871 blank=28",
+      "menu": [],
+      "rejected": "Console quit scheduled with menu activation. Process left before menu presentation."
+    },
+    "mm12": {
+      "dimensions": "2560x1440",
+      "exe_sha256": "27d8f09fc128bda8700c81d246e3b07becf955dead02050847c49164fa0a9385",
+      "imr_sha256": "e0f83505cd677ad5d5de4004dce32b0cd9e952d36fbb2b6644d5d80cd0f85a1f",
+      "route_sha256": "9640fe41fc2561e16e6fb147b83aa8436227da1b8a7715f0f61f4f4b43a8beb9",
+      "log_sha256": "3559812c7198fecb2a306e4e3408dac31f20b2bcc24853b5389b59ab91891f00",
+      "exit_code": 0,
+      "startup": "pass",
+      "session_restored": true,
+      "profile_sha256": "e8254422d22c9e4dbce57d140adab57731d4725144679f35b2c82f82ac1119fe",
+      "path": "LEVELPATH disabled=1 unwrap=0 compose=0 direct=371 blank=34",
+      "menu": [
+        "UI64 menu frame=400 number=1 paused=1",
+        "UI64 menu frame=401 number=2 paused=1",
+        "UI64 menu frame=402 number=3 paused=1",
+        "UI64 menu frame=403 number=4 paused=1",
+        "UI64 menu frame=404 number=5 paused=1",
+        "UI64 menu frame=405 number=6 paused=1"
+      ],
+      "300": {
+        "count": 44,
+        "roles": "lsfgggggggggsfgsfgggggggggggggggggggsfsfggsf",
+        "vertices": 859,
+        "batch_summary_sha256": "88a9c044b1ffe254217adaebbecf94676428ff9a65961a8b87d2524e96a44902",
+        "reticle_vertices": 10,
+        "first_art_clip": [
+          2250,
+          1085,
+          2538,
+          1123
+        ]
+      },
+      "400": {
+        "count": 32,
+        "roles": "vgsfsfsfsfsfsfsfsfgsfsfsfggggggg",
+        "vertices": 2376,
+        "batch_summary_sha256": "d5ea8c73056ed83b1de3141cff6f1c616490eb2bf0b2e671dece3d49beb7bf74",
+        "menu_panel_clip": [
+          617,
+          0,
+          1943,
+          1440
+        ],
+        "first_shadow_rect": [
+          1208.5,
+          673.5,
+          12.4,
+          22.9
+        ],
+        "first_glyph_rect": [
+          1206.5,
+          671.5,
+          12.4,
+          22.9
+        ],
+        "cursor_clip": [
+          0,
+          0,
+          75,
+          75
+        ]
+      }
+    },
+    "mm720": {
+      "dimensions": "1280x720",
+      "exe_sha256": "27d8f09fc128bda8700c81d246e3b07becf955dead02050847c49164fa0a9385",
+      "imr_sha256": "e0f83505cd677ad5d5de4004dce32b0cd9e952d36fbb2b6644d5d80cd0f85a1f",
+      "route_sha256": "9640fe41fc2561e16e6fb147b83aa8436227da1b8a7715f0f61f4f4b43a8beb9",
+      "log_sha256": "161e62440d9af74f44ae7271750849b93677894523e810a3838a3e1cdb264c59",
+      "exit_code": 0,
+      "startup": "pass",
+      "session_restored": true,
+      "profile_sha256": "c48fcd7f8d2c220f91e363c4cd0db3ca64705333499ab542fd9d04a3ee4c5ea5",
+      "path": "LEVELPATH disabled=1 unwrap=0 compose=0 direct=371 blank=34",
+      "menu": [
+        "UI64 menu frame=400 number=1 paused=1",
+        "UI64 menu frame=401 number=2 paused=1",
+        "UI64 menu frame=402 number=3 paused=1",
+        "UI64 menu frame=403 number=4 paused=1",
+        "UI64 menu frame=404 number=5 paused=1",
+        "UI64 menu frame=405 number=6 paused=1"
+      ],
+      "300": {
+        "count": 44,
+        "roles": "lsfgggggggggsfgsfgggggggggggggggggggsfsfggsf",
+        "vertices": 859,
+        "batch_summary_sha256": "c2403cfa48a509a9cfa4e31b0aa4446b5bbfc78f7e279aa494e286d951671f99",
+        "reticle_vertices": 10,
+        "first_art_clip": [
+          1125,
+          542,
+          1269,
+          562
+        ]
+      },
+      "400": {
+        "count": 32,
+        "roles": "vgsfsfsfsfsfsfsfsfgsfsfsfggggggg",
+        "vertices": 2376,
+        "batch_summary_sha256": "6b7424fa54b958102939c9984cf560b3b1045d316ecf791548a4a35e996a6346",
+        "menu_panel_clip": [
+          308,
+          0,
+          971,
+          720
+        ],
+        "first_shadow_rect": [
+          568.5,
+          331.5,
+          12.4,
+          22.9
+        ],
+        "first_glyph_rect": [
+          566.5,
+          329.5,
+          12.4,
+          22.9
+        ],
+        "cursor_clip": [
+          0,
+          0,
+          38,
+          38
+        ]
+      }
+    }
+  },
+  "legend": "g artwork, f glyph, s shadow, l line, v VUY movie. Vertices count expanded quad indices. Observations from private instrumentation before the M4 collector.",
+  "instrumentation": {
+    "ui64/dxUIRender.cpp": "b31e4a8aa781cec4db13cb75f09cf9c31ea75ffb6bf40a67cc5a998ac356927c",
+    "ui64/font-no-address.cpp": "39db5a6ba1bda92fe2cb963bda17c8fd6010792feb1a6529deae2f5b019eb8f5",
+    "ui64/MainMenu.cpp": "a23066d67a590a0c7b24030bf12139f040e7c2de133f8023a301bd33bea4a225",
+    "label62/probe63.cpp": "3dbee8cfbd61fe1778ded47f3d2b4f97e0ebe464beb9de4a77e5e626f1f63f78"
+  }
+}

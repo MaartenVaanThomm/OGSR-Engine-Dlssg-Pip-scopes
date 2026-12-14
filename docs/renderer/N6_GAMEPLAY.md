@@ -238,9 +238,113 @@ Repeat the paired commands with plays `80,250,251,440,441,710,712,1278,1279,1280
 
 The offline checks rejected eight changes to real image and receipt inputs, including a bad near plane, stale palette history and mixed slot lifetimes. Nine interaction changes also failed, including a premature switch, an inactive light, a mismatched item ID and missing state. The first action checker had a regular expression type error and missed timestamped rows. CLI tests now exercise the real prefix and unrelated engine messages. All 428 C++ and 676 Python tests passed.
 
-### N6 phase review evidence
+## M4 · Flat HUD, glyphs and paused menu
 
-The [composition criterion](../DX12_NATIVE_PLAN.md#n6-composition) applies at phase review. The M1 ID target and motion tint are diagnostic outputs. Neither establishes the interpretation of authored colour or UI alpha. At the HUD milestone retain a gameplay frame and a menu frame with the pre-UI scene, draw order, texture roles, blend convention, clipping and reticle treatment identified. Follow colour RGB, mask and glyph coverage separately through the shader. Verify overlay brightness remains independent of scene exposure. Deliberately reorder an overlay or apply the wrong alpha convention and show the checker rejects it. Record the revision, commands, results and independent verdict in the phase checkpoint. Keep the SDR reference and existing tolerances.
+### Measure the existing UI
+
+The [pilot manifest](evidence/2026-12-14-n6-ui-pilot.json) records the existing CPU calls before adding a native display pass. The private builds used the M3 engine, extra logging at primitive and font submission and a test label after readback. The first build attempt tried to call a nonexistent shader pointer accessor. Removing the unneeded address from the probe fixed the build. The first menu run (`n6-um12`) issued console quit in the same replay tick as activation. It ended with 899 presents, before a menu could render. Exclude it from menu evidence.
+
+In the next two runs, request the menu on play 3 and quit after the sixth active menu render. This matters because the simulation clock and replay stop advancing while the menu is paused. Use the same profile at 2560×1440 (`n6-mm12`) and change only `vid_mode` to 1280×720 (`n6-mm720`). The marker followed device frame 399. Six paused UI frames followed with no new world views. Each process retired 405 presents, including 371 direct world frames and 34 blanks, with no imported colour. These counts describe the input to composition. The pilot did not draw the overlays on D3D12.
+
+| Existing submission | 2560×1440 | 1280×720 |
+| --- | --- | --- |
+| Device 300, before playback | 1 reticle, 31 artwork, 6 shadow and 6 foreground batches | Same 44 batches in the same role order |
+| First artwork clip, LTRB | 2250, 1085, 2538, 1123 | 1125, 542, 1269, 562 |
+| Device 400, first paused menu | 1 movie, 9 artwork including cursor, 11 shadows and 11 foreground batches | Same 32 batches in the same role order |
+| Menu panel clip, LTRB | 617, 0, 1943, 1440 | 308, 0, 971, 720 |
+| First menu glyph origin | 1206.5, 671.5 | 566.5, 329.5 |
+| First menu glyph width × height, pixels | 12.4 × 22.9 | 12.4 × 22.9 |
+
+The panel scales with the viewport. The font renderer positions the same glyph at different coordinates with a two-pixel shadow offset at both sizes. A uniform half-scale image would fail this check. On device 300 the first draw has five untextured reticle lines. A shadow and foreground batch precede the first artwork. On device 400 the movie precedes the menu panel, labels and link artwork. The cursor is last. Preserve this interleaving. The CPU probe records only the first glyph rectangle or primitive endpoints and selected state per batch. A separate pixel check is needed to verify the rest of the output.
+
+### Reproduce the menu input
+
+Place these lines in a private replay file using the same fixed-clock Cordon setup. Keep the menu exit switch restricted to this diagnostic route.
+
+```text
+fixed_dt 0.01
+settle 3000
+cmd pip_bench replay
+cmd immersion_route_capture 1
+wait 30
+marker ui64_menu
+cmd main_menu on
+wait 2000
+quit
+```
+
+The sample lists use different clocks. World plays 1 and 2 correspond to device frames 398 and 399. Device 300 gives a separate HUD observation before playback. Device 400 is the first paused menu, and 405 is its sixth frame. Keep the UI sample directory separate from the M3 world directory.
+
+### Resolve the font shader at issue
+
+The first integrated private build (`n6-pa`) stopped at device 29 with `LEVELUI error ui_font_role`. Treat the run as failed even though the engine returned zero. The exit bypassed normal Windows session restoration. Under the shared test lock, compare the pre-run preferences and live values, restore only the four observed temporary changes and verify equality. The private launcher now checks for that pattern even on a zero exit. No game assets or Windows settings belong in the repository.
+
+A second private build (`n6-fp`) logged the actual pixel shader on the issued font pass, with native UI disabled. All 68 measured batches used [`stub_default`](../../Game/Resources_SoC_1.0006/gamedata/shaders/r3/stub_default.ps). There were 12 each on devices 29 and 300, and 22 each on 400 and 405. All 16 common world files and the route matched the 1440p pilot, with two loading skin differences at 284–285. The logical name `font` alone cannot distinguish this case. Multiply atlas RGB by tint and atlas alpha by tint alpha. Keep this case separate from `hud_font`, which ignores atlas RGB, and `font2`, which inverts coverage. Reusing the ordinary artwork calculation still requires a distinct font role in the receipt to validate quads and shadow placement.
+
+### Hardware controls
+
+At device 300 the first build with tinted fonts (`n6-pb`) reached native issue but the translated D3D11 reference rejected an immutable texture with zero bind flags (`0x80070057`). A standalone D3D11On12 reproducer failed at the same creation call. At `442e43264` initialize the reference's default render target directly from the pre-UI bytes. The two API paths share no scene target or upload mapping.
+
+On the RTX 3090 the private hardware test alternates opaque black and code 128 backgrounds on 97×19 surfaces. Use three retired slots over 36 frames. Include an empty frame, over eight changing movie versions per slot, line and triangle switches, scissored artwork, opposite orders of two half-opacity sprites, and glyphs with common coverage but different atlas RGB. Check the original background, complete alpha, issued order and expected sample values. The synthetic ordinary glyphs must stay equal. The tinted font must modulate RGB. An opaque reticle must retain its authored colour on either background. The overlay has no exposure input.
+
+The initial harness produced warning 820 on each clear because the target lacked a matching optimized clear value. Giving each background its own target and matching clear value removed the warnings. All six roles passed the isolated D3D12 test with zero warnings, errors or discarded messages. All 36 D3D11On12 reference results matched the D3D12 bytes and ordered digests. The strict combined debug test **failed**. The D3D12 info queue contained zero messages before the first reference and two 1328 warnings immediately after it, for buffer initial states GENERIC_READ and COPY_DEST. No message was filtered. Keep the existing translated path warning investigation open.
+
+### Independent composition checks
+
+The reference draws the same UI packet on an isolated D3D11 context over the sampled pre-UI image. The full RGBA result must match D3D12 byte for byte. Since both passes compile the same shader, also compare the recorded geometry to the earlier CPU probes and reconstruct selected pixels independently. On devices 300 and 400 compare batch order, role, count, atlas identity and extent, clips where logged, first vertex or glyph rectangle, packed colour and UV. Allow the pilot log's decimal precision for those coordinates only.
+
+For the pixel calculation, sample a five-pixel grid and two deterministic points near each triangle centre. Apply the half-pixel and clip-space W convention, viewport, scissor, barycentric UV and tint interpolation, linear clamp sampling of mip zero, role-specific arithmetic and straight-alpha composition in issue order. Round to eight bits after each draw. Exclude an edge strip of 0.1 pixel and the line bounds from the triangle calculation. The independent CPU check permits four code values per channel for subtexel and rounding differences. This allowance does not apply to the GPU comparison. Check reticle pixels separately. Reverse layer order, interpret straight RGB as premultiplied and apply an erroneous power of 2.2 to glyph coverage as separate controls.
+
+### Native display results
+
+The [display evidence](evidence/2026-12-14-n6-ui.json) covers Release x64 `442e43264`. All 3,580 checked staging files matched the revision. The path remains partial. D3D11On12 still runs services and the original UI calls. D3D12 rasterizes the submitted CPU data with its own textures and draws. No legacy colour image feeds native presentation. Only sampled frames run the additional isolated D3D11 comparison.
+
+| Observation | 2560×1440 (`n6-ma`) | 1280×720 (`n6-mb`) |
+| --- | ---: | ---: |
+| Gameplay / paused menu frames with UI | 371 / 6 | 371 / 6 |
+| Native draws in recorded order | 17,011 | 17,011 |
+| Matching D3D11 sampled RGBA images | 5 / 5 | 5 / 5 |
+| Changed gameplay pixels at device 398 | 234,035 | 64,122 |
+| New white pixels in the reticle bounds at 398 | 52 | 25 |
+| Changed menu pixels at device 400 | 3,644,011 | 911,111 |
+| Independent CPU pixel checks, including repeated frames | 326,730 | 84,757 |
+| Worst absolute channel difference in CPU calculation | 3 | 2 |
+
+Each launch retired all 405 presents. Each passed all 21 UI checks. At both sizes devices 300 and 400 matched the pilot on all 44 and 32 submitted batches respectively. The two samples during playback (398 and 399) preserved the original main image exactly before composition. The menu started on opaque black. Both sampled menu frames used the same movie hash. The six paused frames establish layout and correct sampling of a real decoded frame. Changing movie content was tested separately with synthetic data. Runs `n6-pc` and `n6-pd` used an operator label after readback and reproduced all 35 UI files and 377 ordered UI records at their respective sizes.
+
+All four short runs matched their respective pilots on the route and 16 sampled world files. The all-frame comparison against the 1440p pilot also found two differing loading skin records in `n6-ma` (284–285) and four in `n6-pc` (148–149, 284–285). The 720p runs matched all rows. Keep the 1440p loading discrepancy open. The lifecycle validator pins 2560×1440. For 720p check the actual launch size, unload, shutdown and retirement logs separately.
+
+### Reproduce the display checks
+
+Use the pinned N5 disposable install, save, TAA profile and fixed reference clock. Use fresh dump paths. Save the [menu input](#reproduce-the-menu-input) as `n6-menu.imr` with CRLF including the last line.
+
+With the same launch and restoration procedure as M3, use the following arguments. Set `<world>` to an absent directory and `<ui>` to an empty directory. The menu exit flag is specific to this probe. It quits on the sixth active render. The validator uses device frames for UI and playback frames for world dumps.
+
+```text
+-nodlssg -r5_native -immersion_sim -immersion_reference -level_live -level_live_no_import -level_live_dir <world> -level_live_frames 1,2 -level_materials -level_surface -level_foliage -level_atmosphere -level_rigid -level_skin -level_hands -level_ui -level_ui_dir <ui> -level_ui_frames 300,398,399,400,405 -level_ui_exit_menu -immersion_replay immersion_replay\n6-menu.imr -start server(test/single/alife/load) client(localhost)
+py -3.11 -B tools/renderer_research/level_ui/level_ui.py --log <log> --dump <ui> --frames 300,398,399,400,405 --size 2560x1440 --require-menu --output <report>
+```
+
+Repeat with only the profile resolution and validator size changed to 1280×720. Use the existing startup validator in live mode with `--require-path no-import` and the real exit code. Check for error records even on exit zero. Both failed probes returned zero. The revised launcher verified recovery after `n6-pb`.
+
+For the full interaction route (`n6-mc`), use M3's `cordon-hands.imr`, world plays `80,250,251,440` and UI device frames `477,647,648,837`. Omit `-level_ui_exit_menu` and `--require-menu`. All 2,919 live frames had exactly one flat display pass. The run issued 131,933 UI draws and retired 2,947 presents. All 19 checks passed. The main scene before UI matched its world dump at every sample. The reticle appeared on 477 and 837. PiP was active on 647 and 648, which had one extra artwork batch and no line reticle. The display pass consumed the main scene once. The route, ordered world, hands and interaction logs and 46 common files matched M3 (`n6-ha12`), including loading rows. PiP lens integration and scene lighting remain open.
+
+### Regression and isolation
+
+Omit the UI flags and repeat M3 at its original 16 plays in native mode (`n6-hd12`) and reduced opaque R4 (`n6-hd4`). Both passed the paired texture, wall, action and hands checks. Each matched its own M3 route, all 142 files and 27,659 ordered records (22,183 world, 2,919 hands and 2,557 interaction records). Neither emitted a UI marker. The ordinary R4, compatibility and hybrid controls (`n6-qplain`, `n6-qcompat`, `n6-qhybrid`) passed startup with no UI markers and 1,399, 1,045 and 1,045 TAA frames respectively. Module lists still include overlay DLLs. All 443 C++ tests and 708 Python tests across 12 suites passed, including the disk-backed catalogue cases.
+
+### Composition evidence for independent review
+
+At 1440p device 398 the pre-UI scene is the main RGBA8 UNORM world result with first-person geometry. Device 400 starts with an opaque black display. The first draw on 398 is a white line reticle. Font shadows precede their foregrounds among the clipped artwork. The paused menu starts with the decoded movie, then the panel, text and remaining artwork, ending with the cursor. The [display pass](NATIVE_ARCHITECTURE.md#flat-display-pass-and-backend-ownership) maps packed tint to RGBA and uses stored SDR channels. Straight alpha gives `src.rgb * src.a + dst.rgb * (1 - src.a)` and `src.a + dst.a * (1 - src.a)`. No transfer or exposure adjustment touches alpha, mask values, reticle tint or glyph coverage. Paper-white scaling belongs to the later display mapping step. The diagnostic scene remains SDR.
+
+| Wrong CPU composition | Device 398 pixels beyond four codes | Device 400 pixels beyond four codes |
+| --- | ---: | ---: |
+| Reverse draw order | 5,105 | 46,482 |
+| Treat source RGB as premultiplied | 5,652 | 6,625 |
+| Apply power 2.2 to glyph coverage | 226 | 907 |
+| Correct order and coverage | 0 / 9,824 | 0 / 148,630 |
+
+For the structural controls, make disposable copies of `n6-ma`. On device 400 swap the first shadow and foreground or swap the first two draws. Renumber ordinals and recompute the receipt and both logged digests. Both copies failed the order checks despite internal hash agreement. Flipping the same alpha bit in both output images also failed despite pixel agreement. The clean copy passed and all 12 changed copies failed. See the [validator](../../tools/renderer_research/level_ui/README.md) for the packet grammar. All raw captures stay private.
 
 ### Contributors
 
@@ -249,3 +353,7 @@ GPT-6.3 Astra (Codex) coordinated integration, interface decisions and independe
 For M2, Muse Spark 1.3 implemented the shared shader, D3D12 pass, registration tracking and R4 observer. DeepSeek V4.1 Flash implemented the producer, CPU tests, cache sizing and object lighting correction and investigated pose differences. MiMo V2.6 Pro implemented the portable mesh, validation and pose history. Mistral Large 4 implemented the D3D11 reference and offline checks. GPT-6.3 Astra (Codex) coordinated the contracts, test routes, builds, hardware probes, comparisons and evidence.
 
 For M3, Muse Spark 1.3 implemented native arm drawing, hand slot lifetimes and independent R4 observations. DeepSeek V4.1 Flash implemented ordered HUD collection. Mistral Large 4 implemented the isolated D3D11 reference, gameplay observations and paired image and pose checks. MiMo V2.6 Pro implemented the portable interface, C++ tests and action validator. GPT-6.3 Astra (Codex) designed the input fixture, integrated the components and verified the builds, depth, camera, interaction and repeat controls.
+
+For the M4 pilot, Muse Spark 1.3 instrumented flat primitives, Mistral Large 4 instrumented glyph batches and GPT-6.3 Astra (Codex) integrated the probes, designed the menu fixture and compared both display sizes.
+
+For M4, MiMo V2.6 Pro implemented the portable UI packet and CPU tests. DeepSeek V4.1 Flash captured the original UI and font batches. Muse Spark 1.3 implemented the shared shader, D3D12 display pass and presentation hooks. Mistral Large 4 implemented the D3D11 reference, DDS and movie handling, offline validation and the tinted glyph correction. GPT-6.3 Astra (Codex) coordinated integration and produced the hardware tests, independent pixel calculations, negative controls and comparisons.

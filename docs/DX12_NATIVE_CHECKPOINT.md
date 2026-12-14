@@ -4,6 +4,12 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 14 December 2026 · N6 milestone 4 · HUD, text and paused menu
+
+[Reproduction](renderer/N6_GAMEPLAY.md#reproduce-the-display-checks) · [Measurements](renderer/evidence/2026-12-14-n6-ui.json) · [Pilot](renderer/evidence/2026-12-14-n6-ui-pilot.json) · [Composition evidence](renderer/N6_GAMEPLAY.md#composition-evidence-for-independent-review). Release x64 `442e43264` drew the flat interface after the scene or clear at 2560×1440 and 1280×720. The two short runs each issued 17,011 native draws. The complete walk issued 131,933. All 14 sampled outputs matched the isolated D3D11 reference byte for byte. Original CPU submissions matched the HUD and menu probes. The independent blend calculation caught reversed order, incorrect premultiplication and gamma applied to coverage. The offline validator rejected all 12 changed copies.
+
+All 443 C++ and 708 Python tests passed. The isolated native hardware check passed. The paired test matched all 36 outputs but failed strict debug with two warning 1328 messages after translated D3D11 work. The original calls and D3D11On12 services still run. The two sizes used the same paused movie image. Loading pose variation and full R4 parity remain open. Submit all four milestones and the mandatory [N6 composition check](DX12_NATIVE_PLAN.md#n6-composition) to independent Neon Medium review before closing N6. No HDR display code or output change is included.
+
 ## 14 December 2026 · N6 milestone 3 · First-person animation and reversible input
 
 [Method and limits](renderer/N6_GAMEPLAY.md#first-person-geometry-results) · [Measurements](renderer/evidence/2026-12-14-n6-hands.json) · [Pilot](renderer/evidence/2026-12-14-n6-hands-pilot.json). Release x64 `4ccb32594` matched the reduced opaque R4 control in two paired runs, each with 142 identical sampled files. The two arm poses responded to input. The actor's torch switched on and off 50 simulation ticks after each respective press. Both hands-disabled runs reproduced all 126 earlier files. The isolated depth test reported zero faults. All 428 C++ and 676 Python tests passed.
