@@ -15,8 +15,10 @@
 // list's slot, then registers geometry and images via geometry()/image() on
 // the same active direct list that later draws, then performs only lookups
 // during the draws. The same queue guarantees first-use state for the later
-// slots, so no transitions are recorded beyond the initial COPY_DEST entry
-// states. Strong owners are kept by the cache (immutable shared_ptr,
+// slots: images keep their COPY_DEST entry state with no transitions, while
+// vertex buffers are created in COMMON (a COPY_DEST initial state is ignored
+// with debug warning 1328) and record an explicit COMMON -> COPY_DEST
+// promotion before the copy. Strong owners are kept by the cache (immutable shared_ptr,
 // identity by live pointer); nothing is evicted or overwritten while
 // resident, validateGeometry/Image(true) runs on first miss only, and every
 // new image/geometry upload is recorded exactly once. The sibling pass binds
@@ -177,11 +179,13 @@ public:
             std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> footprints;
             std::vector<UINT> rows;
             std::vector<UINT64> rowBytes;
+            std::vector<UINT64> subEnds;
             try
             {
                 footprints.resize(levels);
                 rows.resize(levels);
                 rowBytes.resize(levels);
+                subEnds.resize(levels);
             }
             catch (const std::bad_alloc&)
             {
@@ -191,8 +195,62 @@ public:
             device_->GetCopyableFootprints(&desc, 0, levels, 0,
                 footprints.data(), rows.data(), rowBytes.data(),
                 &transferBytes);
-            if (transferBytes == 0 || transferBytes > tightBytes * 4 + 1024)
+            if (transferBytes == 0 || transferBytes == UINT64_MAX)
                 return E_FAIL;
+
+            // Conservative transfer bound derived from the tight chain:
+            // per mip, the 256-aligned tight row pitch times the row
+            // count, plus one 512-byte placement pad per mip for
+            // subresource offset rounding. Every multiply and add is
+            // overflow-checked. A tightBytes multiple cannot bound this:
+            // padding dominates small BC tails (BC1 8x8..1x1 is 56 tight
+            // bytes against 1544 padded) and thin images.
+            {
+                UINT64 bound = 0;
+                UINT32 bw = source->width, bh = source->height;
+                bool boundOk = true;
+                for (UINT i = 0; i < levels; ++i)
+                {
+                    UINT32 tightRow = 0, tightRows = 0;
+                    if (!level_texture::layout(source->format, bw, bh,
+                            tightRow, tightRows) ||
+                        tightRow == 0 || tightRows == 0)
+                    {
+                        boundOk = false;
+                        break;
+                    }
+                    const UINT64 alignedPitch =
+                        (static_cast<UINT64>(tightRow) +
+                            (D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1)) &
+                        ~(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1);
+                    if (alignedPitch > UINT64_MAX / tightRows)
+                    {
+                        boundOk = false;
+                        break;
+                    }
+                    const UINT64 mipBound = alignedPitch * tightRows;
+                    if (mipBound > UINT64_MAX -
+                            (D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT - 1))
+                    {
+                        boundOk = false;
+                        break;
+                    }
+                    const UINT64 padded = mipBound +
+                        (D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT - 1);
+                    if (padded > UINT64_MAX - bound)
+                    {
+                        boundOk = false;
+                        break;
+                    }
+                    bound += padded;
+                    bw = bw > 1u ? bw >> 1 : 1u;
+                    bh = bh > 1u ? bh >> 1 : 1u;
+                }
+                if (!boundOk)
+                    return E_INVALIDARG;
+                if (transferBytes > bound)
+                    return E_FAIL;
+            }
 
             // Validate every mip (small BC mips included) against the real
             // tight layout before touching any upload memory.
@@ -219,6 +277,9 @@ public:
                     (footprints[i].Footprint.RowPitch %
                         D3D12_TEXTURE_DATA_PITCH_ALIGNMENT) != 0)
                     return E_INVALIDARG;
+                if ((footprints[i].Offset %
+                        D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT) != 0)
+                    return E_INVALIDARG;
                 if (footprints[i].Offset > transferBytes)
                     return E_INVALIDARG;
                 const UINT64 rowExtent = static_cast<UINT64>(rows[i] - 1) *
@@ -226,6 +287,15 @@ public:
                     rowBytes[i];
                 if (rowExtent > transferBytes - footprints[i].Offset)
                     return E_INVALIDARG;
+                const UINT64 subEnd =
+                    footprints[i].Offset + rowExtent;
+                for (UINT j = 0; j < i; ++j)
+                {
+                    if (footprints[i].Offset < subEnds[j] &&
+                        footprints[j].Offset < subEnd)
+                        return E_INVALIDARG; // overlapping subresources
+                }
+                subEnds[i] = subEnd;
                 const UINT64 mipBytes =
                     static_cast<UINT64>(expectedRow) * expectedRows;
                 if (mipBytes > tightBytes - tightOffset)
@@ -237,7 +307,26 @@ public:
             if (tightOffset != tightBytes)
                 return E_INVALIDARG;
 
-            // Reserve/own refs before recording any copy.
+            // Reserve all cache and staging space before recording: the
+            // post-record push_backs below then cannot allocate, so a
+            // failed call leaves no partial cache state behind.
+            try
+            {
+                reserveOne(images_, static_cast<size_t>(
+                    level_model_surface::maxImages < kHeapSize
+                        ? level_model_surface::maxImages
+                        : kHeapSize));
+                reserveOne(slot.staging_, static_cast<size_t>(
+                    level_model_surface::maxImages) +
+                    level_model_surface::maxGeometries);
+            }
+            catch (const std::bad_alloc&)
+            {
+                return E_OUTOFMEMORY;
+            }
+
+            // Stage owned strong refs before recording any copy; the
+            // post-record moves into the reserved vectors are noexcept.
             Microsoft::WRL::ComPtr<ID3D12Resource> texture;
             Microsoft::WRL::ComPtr<ID3D12Resource> staging;
             D3D12_HEAP_PROPERTIES defaultHeap{};
@@ -315,20 +404,16 @@ public:
                 heap_->GetGPUDescriptorHandleForHeapStart();
             gpuHandle.ptr += static_cast<UINT64>(heapSlot) * srvStride_;
 
-            try
-            {
-                ImageEntry entry;
-                entry.source = source.get();
-                entry.owner = source;
-                entry.resource = texture;
-                entry.gpu = gpuHandle;
-                images_.push_back(std::move(entry));
-                slot.staging_.push_back(std::move(staging));
-            }
-            catch (const std::bad_alloc&)
-            {
-                return E_OUTOFMEMORY;
-            }
+            // No-fail publish: capacity is reserved above and every move
+            // here is noexcept (shared_ptr/ComPtr ref traffic only), so
+            // recording can never strand a texture or a heap slot.
+            ImageEntry entry;
+            entry.source = source.get();
+            entry.owner = source;
+            entry.resource = texture;
+            entry.gpu = gpuHandle;
+            images_.push_back(std::move(entry));
+            slot.staging_.push_back(std::move(staging));
             totalImageBytes_ += tightBytes;
             return S_OK;
         }
@@ -366,7 +451,24 @@ public:
                     level_model_surface::maxGeometryBytes - byteSize)
                 return E_FAIL;
 
-            // Reserve/own refs before recording any copy.
+            // Reserve all cache and staging space before recording: the
+            // post-record push_backs below then cannot allocate, so a
+            // failed call leaves no partial cache state behind.
+            try
+            {
+                reserveOne(geometries_, static_cast<size_t>(
+                    level_model_surface::maxGeometries));
+                reserveOne(slot.staging_, static_cast<size_t>(
+                    level_model_surface::maxImages) +
+                    level_model_surface::maxGeometries);
+            }
+            catch (const std::bad_alloc&)
+            {
+                return E_OUTOFMEMORY;
+            }
+
+            // Stage owned strong refs before recording any copy; the
+            // post-record moves into the reserved vectors are noexcept.
             Microsoft::WRL::ComPtr<ID3D12Resource> buffer;
             Microsoft::WRL::ComPtr<ID3D12Resource> staging;
             D3D12_RESOURCE_DESC desc{};
@@ -380,9 +482,13 @@ public:
             desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
             D3D12_HEAP_PROPERTIES defaultHeap{};
             defaultHeap.Type = D3D12_HEAP_TYPE_DEFAULT;
+            // Buffers start in COMMON: the runtime ignores a COPY_DEST
+            // initial state for buffers (debug warning 1328), so the
+            // COMMON -> COPY_DEST promotion is recorded explicitly below.
+            // Textures keep their COPY_DEST initial state.
             HRESULT hr = device_->CreateCommittedResource(&defaultHeap,
                 D3D12_HEAP_FLAG_NONE, &desc,
-                D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                D3D12_RESOURCE_STATE_COMMON, nullptr,
                 IID_PPV_ARGS(&buffer));
             if (FAILED(hr))
                 return hr;
@@ -400,6 +506,10 @@ public:
                 static_cast<size_t>(byteSize));
             staging->Unmap(0, nullptr);
 
+            const D3D12_RESOURCE_BARRIER toCopy = transition(buffer.Get(),
+                D3D12_RESOURCE_STATE_COMMON,
+                D3D12_RESOURCE_STATE_COPY_DEST);
+            list->ResourceBarrier(1, &toCopy);
             list->CopyBufferRegion(buffer.Get(), 0, staging.Get(), 0,
                 byteSize);
             const D3D12_RESOURCE_BARRIER toReadable = transition(buffer.Get(),
@@ -412,20 +522,16 @@ public:
             vbv.SizeInBytes = static_cast<UINT>(byteSize);
             vbv.StrideInBytes = sizeof(level_model_surface::Vertex);
 
-            try
-            {
-                GeometryEntry entry;
-                entry.source = source.get();
-                entry.owner = source;
-                entry.resource = buffer;
-                entry.view = vbv;
-                geometries_.push_back(std::move(entry));
-                slot.staging_.push_back(std::move(staging));
-            }
-            catch (const std::bad_alloc&)
-            {
-                return E_OUTOFMEMORY;
-            }
+            // No-fail publish: capacity is reserved above and every move
+            // here is noexcept (shared_ptr/ComPtr ref traffic only), so
+            // recording can never strand a buffer.
+            GeometryEntry entry;
+            entry.source = source.get();
+            entry.owner = source;
+            entry.resource = buffer;
+            entry.view = vbv;
+            geometries_.push_back(std::move(entry));
+            slot.staging_.push_back(std::move(staging));
             totalGeometryBytes_ += byteSize;
             return S_OK;
         }
@@ -521,6 +627,24 @@ private:
             return DXGI_FORMAT_B8G8R8X8_UNORM;
         default:
             return DXGI_FORMAT_UNKNOWN;
+        }
+    }
+
+    // Geometric bounded pre-reservation: when the vector is full, grows
+    // by ~1.5x clamped to the caller's hard limit, so the post-record
+    // push_backs cannot allocate and therefore cannot fail. Throws
+    // std::bad_alloc only; callers invoke it before recording anything.
+    template <typename T>
+    static void reserveOne(std::vector<T>& vec, size_t limit)
+    {
+        if (vec.size() == vec.capacity())
+        {
+            size_t want = vec.size() + vec.size() / 2 + 1;
+            if (want <= vec.size())
+                want = vec.size() + 1; // overflow guard
+            if (want > limit)
+                want = limit;
+            vec.reserve(want);
         }
     }
 
