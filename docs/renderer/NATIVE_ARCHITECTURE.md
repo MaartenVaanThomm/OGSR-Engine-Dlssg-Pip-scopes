@@ -380,11 +380,26 @@ The repository shader sources give these checks for the live audit. Verify the a
 | Source | Interpretation to check |
 | --- | --- |
 | [Transformed vertices](../../Game/Resources_SoC_1.0006/gamedata/shaders/r3/stub_notransform_t.vs) and [crosshair lines](../../Game/Resources_SoC_1.0006/gamedata/shaders/r3/hud_crosshair.vs) | Add the half pixel once, use the display extent and swizzle the packed vertex colour. Preserve clip rectangles in display pixels. |
+| [Tinted font atlas](../../Game/Resources_SoC_1.0006/gamedata/shaders/r3/stub_default.ps) | The measured stock font uses this shader. Multiply atlas RGB and alpha by the corresponding tint components. Keep the glyph quad and shadow checks. |
 | [Ordinary glyphs](../../Game/Resources_SoC_1.0006/gamedata/shaders/r3/hud_font.ps) | RGB comes from the vertex tint. Atlas alpha times vertex alpha supplies coverage. Atlas RGB does not contribute. |
 | [Alternate glyphs](../../Game/Resources_SoC_1.0006/gamedata/shaders/r3/font2.ps) | Keep sampled RGB and invert sampled alpha. The ordinary glyph rule would lose colour. |
 | [Font blend](../../Game/Resources_SoC_1.0006/gamedata/shaders/r3/hud_font.s) and [reticle blend](../../Game/Resources_SoC_1.0006/gamedata/shaders/r3/hud_crosshair.s) | Check source alpha and inverse source alpha in draw order. Applying a colour transfer to coverage or multiplying source alpha twice changes edge pixels. |
 
 Vulkan loading UI at `d1619165b` already separates colour, font and inverse-alpha font decoding in `vk_ui_dds.h`. Share those meanings across backends. Preserve the SDR byte reference during this work. Apply any future colour transform to RGB alone and scale interface white independently of scene exposure at the display composition boundary. The source audit does not establish a rendered frame or replace the negative control.
+
+### Flat display pass and backend ownership
+
+**GPT-6.3 Astra (Codex).** With `-level_ui`, open one [portable frame](../../ogsr_engine/Include/level_ui.h) at the flat gameplay UI or the active menu. Close it at presentation so late font batches and the cursor stay in order. Device frame identity survives a paused simulation. Keep PiP, main world histories and first-person geometry upstream of this boundary. A menu can cover an opaque black clear without a world frame.
+
+| Boundary | What crosses it |
+| --- | --- |
+| [Collector](../../ogsr_engine/Layers/xrRender/level_ui_collect.h) | The actual issued order, role, shadow flag, display-pixel scissor, packed tint, XY and UV. Expand font quads using the engine index order. Resolve a late reticle binding at issue. |
+| [Image resolver](../../ogsr_engine/Layers/xrRenderPC_R4/level_ui_images.h) | Immutable CPU bytes and dimensions. Interpret DDS base-mip channels as stored UNORM values for the SDR comparison. Preserve decoder V, U and Y separately from alpha. Read neither backend's mapped uploads. |
+| [Shader](../../ogsr_engine/Include/level_ui_shader.h) | Use the role table above. Multiply artwork by tint, use untextured tint for lines and convert movie VUY to RGB with vertex alpha. Linear filtering here describes the sampler. It does not imply linear-light assets. |
+| [D3D12](../../ogsr_engine/Layers/xrRenderDX10/r5_native_ui.h) | Draw on the full display after the world copy or clear. Record the role and inverse dimensions as root constants for each draw. Reuse per-index storage only after retirement. Dynamic movie frames expire on slot reuse. |
+| [D3D11 reference](../../ogsr_engine/Layers/xrRenderPC_R4/r4_ui.h) | For selected frames, replay the same ordered CPU packet over a copy of the pre-UI pixels. Compare independently issued counts, digests and complete readbacks. Both passes share the shader and input packet. Check original submissions and blend arithmetic separately. |
+
+The SDR target uses RGBA8 UNORM. For straight source alpha `a`, compute RGB as `source * a + destination * (1 - a)` and output alpha as `a + destinationAlpha * (1 - a)`. Opaque input stays opaque. No scene exposure, temporal feedback or display transfer enters the UI packet. A future HDR compositor can map artwork RGB and vertex tint into display-linear units and set paper white here. Leave UVs, coverage, masks, the inverse-alpha operation and the video conversion inputs untouched. The present diagnostic neither allocates an FP16 UI layer nor enables HDR. See the [N6 evidence](N6_GAMEPLAY.md#m4--flat-hud-glyphs-and-paused-menu).
 
 ### Cross-backend projection check
 

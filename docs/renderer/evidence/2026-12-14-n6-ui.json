@@ -1,0 +1,1934 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "base": "940b04faf",
+  "revision": "442e43264",
+  "staging_files_compared": 3580,
+  "scope": "Opt-in native SDR overlays on the reduced Cordon scene. D3D11On12 services remain. No production parity or HDR output claim.",
+  "legend": {
+    "ma": "1440p HUD and menu",
+    "mb": "720p HUD and menu",
+    "pc": "1440p private post-readback label",
+    "pd": "720p private post-readback label",
+    "mc": "1440p full interaction route, four UI and world samples",
+    "hd12": "native with UI switch off",
+    "hd4": "reduced opaque R4, UI switch off",
+    "qplain": "ordinary R4",
+    "qcompat": "compatibility",
+    "qhybrid": "hybrid",
+    "oracle": "Independent interior pixel reconstruction. over4 counts RGB errors >4 codes. GPU reference requires exact RGBA.",
+    "sample_hashes_sha256": "SHA256 of sorted Python json.dumps path-to-SHA256 map using relative POSIX names and default separators. Private vs-*.json files keep the complete maps."
+  },
+  "tests": {
+    "cpp": 443,
+    "python": {
+      "level_live": 175,
+      "startup": 225,
+      "level_catalog": 28,
+      "level_walk": 15,
+      "level_life": 48,
+      "level_texture": 63,
+      "level_projection": 25,
+      "level_draw": 17,
+      "dynamic_inventory": 21,
+      "level_actor": 23,
+      "level_action": 36,
+      "level_ui": 32
+    }
+  },
+  "runs": {
+    "ma": {
+      "exe_sha256": "058bf724a4f4f8b8f936bf4d11ebaf9334b7372c238286d87cb81cbebaff06c4",
+      "script_sha256": "e0f83505cd677ad5d5de4004dce32b0cd9e952d36fbb2b6644d5d80cd0f85a1f",
+      "route_sha256": "9640fe41fc2561e16e6fb147b83aa8436227da1b8a7715f0f61f4f4b43a8beb9",
+      "log_sha256": "118dab0c74eb05da81114ba0ca107b351429d1133682a44e2e62d7b215e6194e",
+      "exit_code": 0,
+      "startup": "pass",
+      "session_restored": true,
+      "profile_sha256": "e8254422d22c9e4dbce57d140adab57731d4725144679f35b2c82f82ac1119fe",
+      "LEVELPATH": [
+        "LEVELPATH disabled=1 unwrap=0 compose=0 direct=371 blank=34"
+      ],
+      "R5NATIVE end": [
+        "R5NATIVE end presents=405 retired=405"
+      ],
+      "LEVELLIFE unload": [
+        "LEVELLIFE unload gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=859 completed=859 arenaBytes=2833408 arenaDesc=1 stale=0"
+      ],
+      "LEVELLIFE shutdown": [
+        "LEVELLIFE shutdown gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=861 completed=861 arenaBytes=2833408 arenaDesc=1 stale=0"
+      ],
+      "R5RESIZE": [
+        "R5RESIZE 2560 1440"
+      ],
+      "lifecycle_checker": true,
+      "all_worlds_have_one_ordered_overlay": true,
+      "ui_counts": {
+        "game": 371,
+        "menu": 6
+      },
+      "ui_issued": 17011,
+      "ui_rows_sha256": "efaaa26033b924bbc83c9e90e111abd2bfbeac6133429a9baef9855e5721c45c",
+      "sampled_rows": [
+        "LEVELUI 300 game 2560 1440 44 d1ead321dc72b774 44 d1ead321dc72b774 1",
+        "LEVELUI 398 game 2560 1440 44 78b845d97dfb9e39 44 78b845d97dfb9e39 1",
+        "LEVELUI 399 game 2560 1440 44 37e95b4a811080d7 44 37e95b4a811080d7 1",
+        "LEVELUI 400 menu 2560 1440 32 b615eeab063a8f0a 32 b615eeab063a8f0a 1",
+        "LEVELUI 405 menu 2560 1440 32 b615eeab063a8f0a 32 b615eeab063a8f0a 1"
+      ],
+      "comparison": {
+        "game_rows": 371,
+        "worlds_without_overlay": [],
+        "game_without_world": [],
+        "samples": [
+          {
+            "dev": 300,
+            "kind": "game",
+            "play": 4294967295,
+            "roles": {
+              "4": 1,
+              "6s": 6,
+              "6": 6,
+              "1": 31
+            },
+            "changed": 234035,
+            "before": "33738666fc590aed5c1df7639694328cea525296791d14b7dabde92b17af44e7",
+            "after": "e75790356e2c4afd769ddaa5e4c1524d4073854d799f27761e9429c0515a6771",
+            "draws": "221973427a2e80f7bf6e1bd118b6c2a7393c71dd4888641db15a7abb27cf7175",
+            "reticle": {
+              "new_white": 52,
+              "vertices": 10,
+              "bounds": [
+                1250,
+                696,
+                1322,
+                769
+              ]
+            }
+          },
+          {
+            "dev": 398,
+            "kind": "game",
+            "play": 1,
+            "roles": {
+              "4": 1,
+              "6s": 6,
+              "6": 6,
+              "1": 31
+            },
+            "changed": 234035,
+            "before": "d83484caf031f0ec043a91438e63bd56f35a52b92c3e655bdcdb9509abdc5efd",
+            "after": "4f2206be6c218a3c54496d3524fddb5dc11f2c2b93c90c46766f4012f537dd86",
+            "draws": "26dd329a10d4c3967f5e1ce6b4505bd1c6f620bab0eff9622d237dc9b52a3b9c",
+            "main_matches_before": true,
+            "reticle": {
+              "new_white": 52,
+              "vertices": 10,
+              "bounds": [
+                1250,
+                702,
+                1322,
+                774
+              ]
+            }
+          },
+          {
+            "dev": 399,
+            "kind": "game",
+            "play": 2,
+            "roles": {
+              "4": 1,
+              "6s": 6,
+              "6": 6,
+              "1": 31
+            },
+            "changed": 234035,
+            "before": "4407cc4566c246ab7acde9998588813bfbcb6ce314aa76b242170316858f687e",
+            "after": "ba001c8e79bfc15f567006d4af391cfda2a16754b9ccbee8877957d0ecedca8c",
+            "draws": "19b23066350ecf64c90ad837cc359450c6a595c9832eb8e52d88b98ef22f5ea1",
+            "main_matches_before": true,
+            "reticle": {
+              "new_white": 52,
+              "vertices": 10,
+              "bounds": [
+                1250,
+                702,
+                1322,
+                774
+              ]
+            }
+          },
+          {
+            "dev": 400,
+            "kind": "menu",
+            "play": null,
+            "roles": {
+              "5": 1,
+              "1": 9,
+              "6s": 11,
+              "6": 11
+            },
+            "changed": 3644011,
+            "before": "cdea412a9ed18f710d049559b136cac7464688e601467877214a7316fd55753b",
+            "after": "5ab79161ef4a25f760f1ca2127c91bfe272ce2bb628a450ba3423f0233cc89f3",
+            "draws": "9d6a6a916f2d6530756deb3b3f11461f1896fb31beeaa2f1249d111a4ef84431",
+            "movie_image": "493ccc94b5e87ddb"
+          },
+          {
+            "dev": 405,
+            "kind": "menu",
+            "play": null,
+            "roles": {
+              "5": 1,
+              "1": 9,
+              "6s": 11,
+              "6": 11
+            },
+            "changed": 3644011,
+            "before": "cdea412a9ed18f710d049559b136cac7464688e601467877214a7316fd55753b",
+            "after": "5ab79161ef4a25f760f1ca2127c91bfe272ce2bb628a450ba3423f0233cc89f3",
+            "draws": "9d6a6a916f2d6530756deb3b3f11461f1896fb31beeaa2f1249d111a4ef84431",
+            "movie_image": "493ccc94b5e87ddb"
+          }
+        ],
+        "world_files": 16,
+        "prior_world_diff": []
+      },
+      "oracle": [
+        {
+          "dev": 300,
+          "checked": 9822,
+          "max_abs_code": 3,
+          "over4": {
+            "normal": 0,
+            "wrong_premul": 5646,
+            "double_alpha_decode": 226,
+            "reversed": 5103
+          }
+        },
+        {
+          "dev": 398,
+          "checked": 9824,
+          "max_abs_code": 3,
+          "over4": {
+            "normal": 0,
+            "wrong_premul": 5652,
+            "double_alpha_decode": 226,
+            "reversed": 5105
+          }
+        },
+        {
+          "dev": 399,
+          "checked": 9824,
+          "max_abs_code": 3,
+          "over4": {
+            "normal": 0,
+            "wrong_premul": 5652,
+            "double_alpha_decode": 226,
+            "reversed": 5105
+          }
+        },
+        {
+          "dev": 400,
+          "checked": 148630,
+          "max_abs_code": 3,
+          "over4": {
+            "normal": 0,
+            "wrong_premul": 6625,
+            "double_alpha_decode": 907,
+            "reversed": 46482
+          }
+        },
+        {
+          "dev": 405,
+          "checked": 148630,
+          "max_abs_code": 3,
+          "over4": {
+            "normal": 0,
+            "wrong_premul": 6625,
+            "double_alpha_decode": 907,
+            "reversed": 46482
+          }
+        }
+      ],
+      "ui_checks": 21,
+      "pilot_vs_issue": [
+        {
+          "dev": 300,
+          "draws": 44,
+          "diff": []
+        },
+        {
+          "dev": 400,
+          "draws": 32,
+          "diff": []
+        }
+      ],
+      "mutations": {
+        "clean": {
+          "exit": 0,
+          "failed": []
+        },
+        "swap_text": {
+          "exit": 1,
+          "failed": [
+            "frame.400.receipt"
+          ]
+        },
+        "swap_movie": {
+          "exit": 1,
+          "failed": [
+            "frame.400.receipt"
+          ]
+        },
+        "wrong_scissor": {
+          "exit": 1,
+          "failed": [
+            "frame.400.receipt"
+          ]
+        },
+        "wrong_role": {
+          "exit": 1,
+          "failed": [
+            "frame.400.receipt"
+          ]
+        },
+        "shared_alpha": {
+          "exit": 1,
+          "failed": [
+            "frame.400.pixels"
+          ]
+        },
+        "changed_scene": {
+          "exit": 1,
+          "failed": [
+            "frame.400.pixels"
+          ]
+        },
+        "after_only": {
+          "exit": 1,
+          "failed": [
+            "frame.398.pixels"
+          ]
+        },
+        "atlas": {
+          "exit": 1,
+          "failed": [
+            "dump.images"
+          ]
+        },
+        "orphan_file": {
+          "exit": 1,
+          "failed": [
+            "dump.inventory"
+          ]
+        },
+        "drop_present": {
+          "exit": 1,
+          "failed": [
+            "log.gameplay_world"
+          ]
+        },
+        "drop_ref": {
+          "exit": 1,
+          "failed": [
+            "log.ref_pairing"
+          ]
+        },
+        "false_issued": {
+          "exit": 1,
+          "failed": [
+            "log.row_bounds"
+          ]
+        }
+      },
+      "ui_files_sha256": {
+        "d300/after.raw": "e75790356e2c4afd769ddaa5e4c1524d4073854d799f27761e9429c0515a6771",
+        "d300/before.raw": "33738666fc590aed5c1df7639694328cea525296791d14b7dabde92b17af44e7",
+        "d300/draws.bin": "221973427a2e80f7bf6e1bd118b6c2a7393c71dd4888641db15a7abb27cf7175",
+        "d300/reference.raw": "e75790356e2c4afd769ddaa5e4c1524d4073854d799f27761e9429c0515a6771",
+        "d398/after.raw": "4f2206be6c218a3c54496d3524fddb5dc11f2c2b93c90c46766f4012f537dd86",
+        "d398/before.raw": "d83484caf031f0ec043a91438e63bd56f35a52b92c3e655bdcdb9509abdc5efd",
+        "d398/draws.bin": "26dd329a10d4c3967f5e1ce6b4505bd1c6f620bab0eff9622d237dc9b52a3b9c",
+        "d398/reference.raw": "4f2206be6c218a3c54496d3524fddb5dc11f2c2b93c90c46766f4012f537dd86",
+        "d399/after.raw": "ba001c8e79bfc15f567006d4af391cfda2a16754b9ccbee8877957d0ecedca8c",
+        "d399/before.raw": "4407cc4566c246ab7acde9998588813bfbcb6ce314aa76b242170316858f687e",
+        "d399/draws.bin": "19b23066350ecf64c90ad837cc359450c6a595c9832eb8e52d88b98ef22f5ea1",
+        "d399/reference.raw": "ba001c8e79bfc15f567006d4af391cfda2a16754b9ccbee8877957d0ecedca8c",
+        "d400/after.raw": "5ab79161ef4a25f760f1ca2127c91bfe272ce2bb628a450ba3423f0233cc89f3",
+        "d400/before.raw": "cdea412a9ed18f710d049559b136cac7464688e601467877214a7316fd55753b",
+        "d400/draws.bin": "9d6a6a916f2d6530756deb3b3f11461f1896fb31beeaa2f1249d111a4ef84431",
+        "d400/reference.raw": "5ab79161ef4a25f760f1ca2127c91bfe272ce2bb628a450ba3423f0233cc89f3",
+        "d405/after.raw": "5ab79161ef4a25f760f1ca2127c91bfe272ce2bb628a450ba3423f0233cc89f3",
+        "d405/before.raw": "cdea412a9ed18f710d049559b136cac7464688e601467877214a7316fd55753b",
+        "d405/draws.bin": "9d6a6a916f2d6530756deb3b3f11461f1896fb31beeaa2f1249d111a4ef84431",
+        "d405/reference.raw": "5ab79161ef4a25f760f1ca2127c91bfe272ce2bb628a450ba3423f0233cc89f3",
+        "images/03e967e1bc663cb3.rgba": "51efd1805ccc8797dd8878b3779d0059c47e6bd82891512d411767fdfac579f0",
+        "images/07fb30dda7c26359.rgba": "903570091a77b0965c4bd0ad7af8e70b0f5a5344c34b4ed7502c8e96edfae6c4",
+        "images/0af666e6956789b1.rgba": "9e7d0f55005811106bd54174ecac22542c95b45b593a4dfa08931f2593fcc678",
+        "images/16a858331b567dc1.rgba": "ac0b2799ca4e068507cfe5f8616843ef9d3031cdc03d3d19a2ec0163b51cce70",
+        "images/24e9c2271f45c774.rgba": "0e73d4d6f9f5c622cb5a71c27111ebe5d79e9a0fe3dd834a45374e38b2cc66e5",
+        "images/3c9b353e5a87e3d5.rgba": "57a619a3f2ef12033e095ad75a54bc51a6d9468fe2bbcfbf1904877a6762bcf3",
+        "images/3d49097df1ff8783.rgba": "acfe4211288495bfd0e95fd1fa62bdf5f0b51e3a23e5f16528176c5354d6db41",
+        "images/493ccc94b5e87ddb.rgba": "0230556ebb0fbb099ca41cc3e1ba1c9dcf774659f1000adca5acebc93af8415f",
+        "images/6b0e4d86732cf02f.rgba": "12fb06ec49df2bbbf02eb8d92b9cb2df9395b5aae82b96c7b7b6fea08bde7509",
+        "images/722d46af0343d41c.rgba": "8029f5eb0e763d2d1b90b0a4fd45e51ec164c475d0b4361b850309067193e35d",
+        "images/7e03a8cd79629a49.rgba": "696af1a3bec946c8332f7390176ac6c14a713a1e4d7208ecad35aa9d3e5d89c6",
+        "images/9335b013387c37ad.rgba": "0addb5945ebbce430e583eda160ca562615f3a386b1a2d5b3f288bc6724bcd68",
+        "images/b018ba277685fef2.rgba": "7b4bf75859086f04d1530507d81dd7103f96920d45151d789d468a7b70411d06",
+        "images/c9f6ab707cc9b63e.rgba": "b710405224ff8d8450669d126cec0c327933fa59b1157aa90466caeccb59449a",
+        "images/dd210ba26426b830.rgba": "033f494bfeca25ebee0fd195a8baed28d2cbd697af8c5a718b92261fb323c968"
+      },
+      "vs-mm12": {
+        "base": "mm12",
+        "route_equal": true,
+        "streams": {
+          "LEVELIVE view": {
+            "rows": 371,
+            "sha256": "0c9c164ba6d6c086bdea64315d3f4fdc3580ed24c5a7de63f04e8220a44bc393",
+            "diff_devices": []
+          },
+          "LEVELLOD": {
+            "rows": 371,
+            "sha256": "73f3a8ebf0fbc63cb772f5be9a59bc0848ae50c819774d5671b622df9128736d",
+            "diff_devices": []
+          },
+          "LEVELTREE": {
+            "rows": 371,
+            "sha256": "39c05aa213ae0c0b11d4ad990eda9bb6854565186e0a393d8caa6f742ccb8602",
+            "diff_devices": []
+          },
+          "LEVELSKY": {
+            "rows": 371,
+            "sha256": "d867568a67665415806e9dabfaddca24dca8f104e2044202d33cb58d15e75dfe",
+            "diff_devices": []
+          },
+          "LEVELRIGID": {
+            "rows": 371,
+            "sha256": "cb0dff46e74b3f6fc3411bfa53ea06482adf7525d0ba6b80a7e7c89fa72980e8",
+            "diff_devices": []
+          },
+          "LEVELRIGIDKEY": {
+            "rows": 371,
+            "sha256": "1183d19d418f0326d83a0eb8bdaeccb297f6b00b2f6d951a222b7eca459144e2",
+            "diff_devices": []
+          },
+          "LEVELSKIN": {
+            "rows": 371,
+            "sha256": "0e4d142cbcb3c15df35dcf51e50520cce4d8a01866f8237b7cd913789879538e",
+            "diff_devices": [
+              "284",
+              "285"
+            ]
+          },
+          "LEVELHANDS": {
+            "rows": 371,
+            "sha256": "66dfd366cb2e5cb422e28b90a099e9caa412f5f9dcc8cf06097032cef3e43ef0",
+            "diff_devices": []
+          },
+          "LEVELTORCH": {
+            "rows": 3,
+            "sha256": "cff36822a72ed4e0ebeeffee7ffa203df74bb1f36ac141ae11643a10901d481f",
+            "diff_devices": []
+          }
+        },
+        "file_diffs": [],
+        "sample_count": 16,
+        "sample_hashes_sha256": "1cf89fc867c8801f9446437d421b2398503599dcc5614e293291f55323128be9"
+      }
+    },
+    "mb": {
+      "exe_sha256": "058bf724a4f4f8b8f936bf4d11ebaf9334b7372c238286d87cb81cbebaff06c4",
+      "script_sha256": "e0f83505cd677ad5d5de4004dce32b0cd9e952d36fbb2b6644d5d80cd0f85a1f",
+      "route_sha256": "9640fe41fc2561e16e6fb147b83aa8436227da1b8a7715f0f61f4f4b43a8beb9",
+      "log_sha256": "a3654e20310711836d55289b07b598a96eb1460e0189198dae23375f58922caa",
+      "exit_code": 0,
+      "startup": "pass",
+      "session_restored": true,
+      "profile_sha256": "c48fcd7f8d2c220f91e363c4cd0db3ca64705333499ab542fd9d04a3ee4c5ea5",
+      "LEVELPATH": [
+        "LEVELPATH disabled=1 unwrap=0 compose=0 direct=371 blank=34"
+      ],
+      "R5NATIVE end": [
+        "R5NATIVE end presents=405 retired=405"
+      ],
+      "LEVELLIFE unload": [
+        "LEVELLIFE unload gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=859 completed=859 arenaBytes=2776832 arenaDesc=1 stale=0"
+      ],
+      "LEVELLIFE shutdown": [
+        "LEVELLIFE shutdown gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=861 completed=861 arenaBytes=2776832 arenaDesc=1 stale=0"
+      ],
+      "R5RESIZE": [
+        "R5RESIZE 1280 720"
+      ],
+      "lifecycle_checker": false,
+      "all_worlds_have_one_ordered_overlay": true,
+      "ui_counts": {
+        "game": 371,
+        "menu": 6
+      },
+      "ui_issued": 17011,
+      "ui_rows_sha256": "63018583e613218611fa5fe4c53d73973addce8b717f3f2add35d5e084885885",
+      "sampled_rows": [
+        "LEVELUI 300 game 1280 720 44 6dfae7f4a0ecbf32 44 6dfae7f4a0ecbf32 1",
+        "LEVELUI 398 game 1280 720 44 f3f4440cb2e7e9b0 44 f3f4440cb2e7e9b0 1",
+        "LEVELUI 399 game 1280 720 44 34e7b4d248f2928e 44 34e7b4d248f2928e 1",
+        "LEVELUI 400 menu 1280 720 32 c2577056852e4fd8 32 c2577056852e4fd8 1",
+        "LEVELUI 405 menu 1280 720 32 c2577056852e4fd8 32 c2577056852e4fd8 1"
+      ],
+      "comparison": {
+        "game_rows": 371,
+        "worlds_without_overlay": [],
+        "game_without_world": [],
+        "samples": [
+          {
+            "dev": 300,
+            "kind": "game",
+            "play": 4294967295,
+            "roles": {
+              "4": 1,
+              "6s": 6,
+              "6": 6,
+              "1": 31
+            },
+            "changed": 64122,
+            "before": "3aab30d99a22ba7ac46dcb26e884aadcdab14be81c75ca7b17b570d01323f674",
+            "after": "74b721ac972f9d410370a064b16784cbcae7cdea256dff8d46a904147d05d0e1",
+            "draws": "6b7c5b46ce9bdc46ffd0b835d3636eb88344128e14fec5a0465d31d1476fc9f4",
+            "reticle": {
+              "new_white": 25,
+              "vertices": 10,
+              "bounds": [
+                624,
+                347,
+                662,
+                386
+              ]
+            }
+          },
+          {
+            "dev": 398,
+            "kind": "game",
+            "play": 1,
+            "roles": {
+              "4": 1,
+              "6s": 6,
+              "6": 6,
+              "1": 31
+            },
+            "changed": 64122,
+            "before": "a8fc584d75f292ed55e7dd27ad63044230809c4d4dd24ae08bb2be2b8755f7d7",
+            "after": "92dfec3d8d75bcc76e5c4fd11d243f7aae61942115f0544a185b03ae277c5ee8",
+            "draws": "c2e388983734cc367cc08fd1a97b6b4aa86daa2e7e315d1608d22a23f6565426",
+            "main_matches_before": true,
+            "reticle": {
+              "new_white": 25,
+              "vertices": 10,
+              "bounds": [
+                624,
+                350,
+                662,
+                388
+              ]
+            }
+          },
+          {
+            "dev": 399,
+            "kind": "game",
+            "play": 2,
+            "roles": {
+              "4": 1,
+              "6s": 6,
+              "6": 6,
+              "1": 31
+            },
+            "changed": 64122,
+            "before": "6890cdc93b6b414913bafe6a75bbe206fadac6ae49eb30f93b23b7d5903c7d8c",
+            "after": "92cba9fb3927d7358915b2375f25848b428ecaf1fcb7d4279617aa977422d93e",
+            "draws": "8fbc4e124a637daa8c3812fdec591ff1dc75cb7fb409f18570630e08596ead16",
+            "main_matches_before": true,
+            "reticle": {
+              "new_white": 25,
+              "vertices": 10,
+              "bounds": [
+                624,
+                350,
+                662,
+                388
+              ]
+            }
+          },
+          {
+            "dev": 400,
+            "kind": "menu",
+            "play": null,
+            "roles": {
+              "5": 1,
+              "1": 9,
+              "6s": 11,
+              "6": 11
+            },
+            "changed": 911111,
+            "before": "771fa16b358e3195e00973cb8baa582a84f3c38d9ab2218742169515211b9889",
+            "after": "8e1db5a625f25ee6d5f44249cfc73181dcbe2073f4418c5965d8c61f85cb0a3f",
+            "draws": "3f198a2af14c9cf4bd09d810edc43845a4b1f510c9d7a368e334f4eb59f09d9f",
+            "movie_image": "493ccc94b5e87ddb"
+          },
+          {
+            "dev": 405,
+            "kind": "menu",
+            "play": null,
+            "roles": {
+              "5": 1,
+              "1": 9,
+              "6s": 11,
+              "6": 11
+            },
+            "changed": 911111,
+            "before": "771fa16b358e3195e00973cb8baa582a84f3c38d9ab2218742169515211b9889",
+            "after": "8e1db5a625f25ee6d5f44249cfc73181dcbe2073f4418c5965d8c61f85cb0a3f",
+            "draws": "3f198a2af14c9cf4bd09d810edc43845a4b1f510c9d7a368e334f4eb59f09d9f",
+            "movie_image": "493ccc94b5e87ddb"
+          }
+        ],
+        "world_files": 16,
+        "prior_world_diff": []
+      },
+      "oracle": [
+        {
+          "dev": 300,
+          "checked": 2935,
+          "max_abs_code": 2,
+          "over4": {
+            "normal": 0,
+            "wrong_premul": 1573,
+            "double_alpha_decode": 188,
+            "reversed": 1621
+          }
+        },
+        {
+          "dev": 398,
+          "checked": 2932,
+          "max_abs_code": 2,
+          "over4": {
+            "normal": 0,
+            "wrong_premul": 1574,
+            "double_alpha_decode": 188,
+            "reversed": 1618
+          }
+        },
+        {
+          "dev": 399,
+          "checked": 2932,
+          "max_abs_code": 2,
+          "over4": {
+            "normal": 0,
+            "wrong_premul": 1574,
+            "double_alpha_decode": 188,
+            "reversed": 1618
+          }
+        },
+        {
+          "dev": 400,
+          "checked": 37979,
+          "max_abs_code": 2,
+          "over4": {
+            "normal": 0,
+            "wrong_premul": 2280,
+            "double_alpha_decode": 889,
+            "reversed": 12573
+          }
+        },
+        {
+          "dev": 405,
+          "checked": 37979,
+          "max_abs_code": 2,
+          "over4": {
+            "normal": 0,
+            "wrong_premul": 2280,
+            "double_alpha_decode": 889,
+            "reversed": 12573
+          }
+        }
+      ],
+      "ui_checks": 21,
+      "pilot_vs_issue": [
+        {
+          "dev": 300,
+          "draws": 44,
+          "diff": []
+        },
+        {
+          "dev": 400,
+          "draws": 32,
+          "diff": []
+        }
+      ],
+      "ui_files_sha256": {
+        "d300/after.raw": "74b721ac972f9d410370a064b16784cbcae7cdea256dff8d46a904147d05d0e1",
+        "d300/before.raw": "3aab30d99a22ba7ac46dcb26e884aadcdab14be81c75ca7b17b570d01323f674",
+        "d300/draws.bin": "6b7c5b46ce9bdc46ffd0b835d3636eb88344128e14fec5a0465d31d1476fc9f4",
+        "d300/reference.raw": "74b721ac972f9d410370a064b16784cbcae7cdea256dff8d46a904147d05d0e1",
+        "d398/after.raw": "92dfec3d8d75bcc76e5c4fd11d243f7aae61942115f0544a185b03ae277c5ee8",
+        "d398/before.raw": "a8fc584d75f292ed55e7dd27ad63044230809c4d4dd24ae08bb2be2b8755f7d7",
+        "d398/draws.bin": "c2e388983734cc367cc08fd1a97b6b4aa86daa2e7e315d1608d22a23f6565426",
+        "d398/reference.raw": "92dfec3d8d75bcc76e5c4fd11d243f7aae61942115f0544a185b03ae277c5ee8",
+        "d399/after.raw": "92cba9fb3927d7358915b2375f25848b428ecaf1fcb7d4279617aa977422d93e",
+        "d399/before.raw": "6890cdc93b6b414913bafe6a75bbe206fadac6ae49eb30f93b23b7d5903c7d8c",
+        "d399/draws.bin": "8fbc4e124a637daa8c3812fdec591ff1dc75cb7fb409f18570630e08596ead16",
+        "d399/reference.raw": "92cba9fb3927d7358915b2375f25848b428ecaf1fcb7d4279617aa977422d93e",
+        "d400/after.raw": "8e1db5a625f25ee6d5f44249cfc73181dcbe2073f4418c5965d8c61f85cb0a3f",
+        "d400/before.raw": "771fa16b358e3195e00973cb8baa582a84f3c38d9ab2218742169515211b9889",
+        "d400/draws.bin": "3f198a2af14c9cf4bd09d810edc43845a4b1f510c9d7a368e334f4eb59f09d9f",
+        "d400/reference.raw": "8e1db5a625f25ee6d5f44249cfc73181dcbe2073f4418c5965d8c61f85cb0a3f",
+        "d405/after.raw": "8e1db5a625f25ee6d5f44249cfc73181dcbe2073f4418c5965d8c61f85cb0a3f",
+        "d405/before.raw": "771fa16b358e3195e00973cb8baa582a84f3c38d9ab2218742169515211b9889",
+        "d405/draws.bin": "3f198a2af14c9cf4bd09d810edc43845a4b1f510c9d7a368e334f4eb59f09d9f",
+        "d405/reference.raw": "8e1db5a625f25ee6d5f44249cfc73181dcbe2073f4418c5965d8c61f85cb0a3f",
+        "images/03e967e1bc663cb3.rgba": "51efd1805ccc8797dd8878b3779d0059c47e6bd82891512d411767fdfac579f0",
+        "images/07fb30dda7c26359.rgba": "903570091a77b0965c4bd0ad7af8e70b0f5a5344c34b4ed7502c8e96edfae6c4",
+        "images/0af666e6956789b1.rgba": "9e7d0f55005811106bd54174ecac22542c95b45b593a4dfa08931f2593fcc678",
+        "images/16a858331b567dc1.rgba": "ac0b2799ca4e068507cfe5f8616843ef9d3031cdc03d3d19a2ec0163b51cce70",
+        "images/24e9c2271f45c774.rgba": "0e73d4d6f9f5c622cb5a71c27111ebe5d79e9a0fe3dd834a45374e38b2cc66e5",
+        "images/3c9b353e5a87e3d5.rgba": "57a619a3f2ef12033e095ad75a54bc51a6d9468fe2bbcfbf1904877a6762bcf3",
+        "images/3d49097df1ff8783.rgba": "acfe4211288495bfd0e95fd1fa62bdf5f0b51e3a23e5f16528176c5354d6db41",
+        "images/493ccc94b5e87ddb.rgba": "0230556ebb0fbb099ca41cc3e1ba1c9dcf774659f1000adca5acebc93af8415f",
+        "images/6b0e4d86732cf02f.rgba": "12fb06ec49df2bbbf02eb8d92b9cb2df9395b5aae82b96c7b7b6fea08bde7509",
+        "images/722d46af0343d41c.rgba": "8029f5eb0e763d2d1b90b0a4fd45e51ec164c475d0b4361b850309067193e35d",
+        "images/7e03a8cd79629a49.rgba": "696af1a3bec946c8332f7390176ac6c14a713a1e4d7208ecad35aa9d3e5d89c6",
+        "images/9335b013387c37ad.rgba": "0addb5945ebbce430e583eda160ca562615f3a386b1a2d5b3f288bc6724bcd68",
+        "images/b018ba277685fef2.rgba": "7b4bf75859086f04d1530507d81dd7103f96920d45151d789d468a7b70411d06",
+        "images/c9f6ab707cc9b63e.rgba": "b710405224ff8d8450669d126cec0c327933fa59b1157aa90466caeccb59449a",
+        "images/dd210ba26426b830.rgba": "033f494bfeca25ebee0fd195a8baed28d2cbd697af8c5a718b92261fb323c968"
+      },
+      "vs-mm720": {
+        "base": "mm720",
+        "route_equal": true,
+        "streams": {
+          "LEVELIVE view": {
+            "rows": 371,
+            "sha256": "3a182dfd5dd244d2487c467c808ea4575842d5f2cac67b1d7a0f35f0a3f1a9b2",
+            "diff_devices": []
+          },
+          "LEVELLOD": {
+            "rows": 371,
+            "sha256": "db83c40eff7a963ce9109beda21e67b0e310215d28655732b0e1821c2e6d85a5",
+            "diff_devices": []
+          },
+          "LEVELTREE": {
+            "rows": 371,
+            "sha256": "1c331fdf92c253485ff044079aa655e3a7e393334e2ab8bf8aaa4e2df3ac7f24",
+            "diff_devices": []
+          },
+          "LEVELSKY": {
+            "rows": 371,
+            "sha256": "d867568a67665415806e9dabfaddca24dca8f104e2044202d33cb58d15e75dfe",
+            "diff_devices": []
+          },
+          "LEVELRIGID": {
+            "rows": 371,
+            "sha256": "64cd72d268cb76d6638bd0f8ee3e2d9822004a769f22039866f8fc3b1a534b1e",
+            "diff_devices": []
+          },
+          "LEVELRIGIDKEY": {
+            "rows": 371,
+            "sha256": "5d4512d609ab600cd514690f4ed9ef18a9fa5c11be394460fc19e94abef10897",
+            "diff_devices": []
+          },
+          "LEVELSKIN": {
+            "rows": 371,
+            "sha256": "1f28a39aa349392cb586c3ee947eabd02bd0a1883c6db33afd2737f9c391827f",
+            "diff_devices": []
+          },
+          "LEVELHANDS": {
+            "rows": 371,
+            "sha256": "66dfd366cb2e5cb422e28b90a099e9caa412f5f9dcc8cf06097032cef3e43ef0",
+            "diff_devices": []
+          },
+          "LEVELTORCH": {
+            "rows": 3,
+            "sha256": "cff36822a72ed4e0ebeeffee7ffa203df74bb1f36ac141ae11643a10901d481f",
+            "diff_devices": []
+          }
+        },
+        "file_diffs": [],
+        "sample_count": 16,
+        "sample_hashes_sha256": "de6239dfa4ad0e1319302881faff2005c521ba0b57aa06c312fcce0c805b68e8"
+      }
+    },
+    "pc": {
+      "exe_sha256": "515d619bafc9decc7bdce965fad8d63e3d61a389ec07b49a138fbafed55865cc",
+      "script_sha256": "e0f83505cd677ad5d5de4004dce32b0cd9e952d36fbb2b6644d5d80cd0f85a1f",
+      "route_sha256": "9640fe41fc2561e16e6fb147b83aa8436227da1b8a7715f0f61f4f4b43a8beb9",
+      "log_sha256": "64b3c83b9390b1cebe7f682d01ef54f7469e32248bc16118d98af79e325ee27f",
+      "exit_code": 0,
+      "startup": "pass",
+      "session_restored": true,
+      "profile_sha256": "e8254422d22c9e4dbce57d140adab57731d4725144679f35b2c82f82ac1119fe",
+      "LEVELPATH": [
+        "LEVELPATH disabled=1 unwrap=0 compose=0 direct=371 blank=34"
+      ],
+      "R5NATIVE end": [
+        "R5NATIVE end presents=405 retired=405"
+      ],
+      "LEVELLIFE unload": [
+        "LEVELLIFE unload gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=859 completed=859 arenaBytes=2833408 arenaDesc=1 stale=0"
+      ],
+      "LEVELLIFE shutdown": [
+        "LEVELLIFE shutdown gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=861 completed=861 arenaBytes=2833408 arenaDesc=1 stale=0"
+      ],
+      "R5RESIZE": [
+        "R5RESIZE 2560 1440"
+      ],
+      "lifecycle_checker": true,
+      "all_worlds_have_one_ordered_overlay": true,
+      "ui_counts": {
+        "game": 371,
+        "menu": 6
+      },
+      "ui_issued": 17011,
+      "ui_rows_sha256": "efaaa26033b924bbc83c9e90e111abd2bfbeac6133429a9baef9855e5721c45c",
+      "sampled_rows": [
+        "LEVELUI 300 game 2560 1440 44 d1ead321dc72b774 44 d1ead321dc72b774 1",
+        "LEVELUI 398 game 2560 1440 44 78b845d97dfb9e39 44 78b845d97dfb9e39 1",
+        "LEVELUI 399 game 2560 1440 44 37e95b4a811080d7 44 37e95b4a811080d7 1",
+        "LEVELUI 400 menu 2560 1440 32 b615eeab063a8f0a 32 b615eeab063a8f0a 1",
+        "LEVELUI 405 menu 2560 1440 32 b615eeab063a8f0a 32 b615eeab063a8f0a 1"
+      ],
+      "comparison": {
+        "game_rows": 371,
+        "worlds_without_overlay": [],
+        "game_without_world": [],
+        "samples": [
+          {
+            "dev": 300,
+            "kind": "game",
+            "play": 4294967295,
+            "roles": {
+              "4": 1,
+              "6s": 6,
+              "6": 6,
+              "1": 31
+            },
+            "changed": 234035,
+            "before": "33738666fc590aed5c1df7639694328cea525296791d14b7dabde92b17af44e7",
+            "after": "e75790356e2c4afd769ddaa5e4c1524d4073854d799f27761e9429c0515a6771",
+            "draws": "221973427a2e80f7bf6e1bd118b6c2a7393c71dd4888641db15a7abb27cf7175",
+            "reticle": {
+              "new_white": 52,
+              "vertices": 10,
+              "bounds": [
+                1250,
+                696,
+                1322,
+                769
+              ]
+            }
+          },
+          {
+            "dev": 398,
+            "kind": "game",
+            "play": 1,
+            "roles": {
+              "4": 1,
+              "6s": 6,
+              "6": 6,
+              "1": 31
+            },
+            "changed": 234035,
+            "before": "d83484caf031f0ec043a91438e63bd56f35a52b92c3e655bdcdb9509abdc5efd",
+            "after": "4f2206be6c218a3c54496d3524fddb5dc11f2c2b93c90c46766f4012f537dd86",
+            "draws": "26dd329a10d4c3967f5e1ce6b4505bd1c6f620bab0eff9622d237dc9b52a3b9c",
+            "main_matches_before": true,
+            "reticle": {
+              "new_white": 52,
+              "vertices": 10,
+              "bounds": [
+                1250,
+                702,
+                1322,
+                774
+              ]
+            }
+          },
+          {
+            "dev": 399,
+            "kind": "game",
+            "play": 2,
+            "roles": {
+              "4": 1,
+              "6s": 6,
+              "6": 6,
+              "1": 31
+            },
+            "changed": 234035,
+            "before": "4407cc4566c246ab7acde9998588813bfbcb6ce314aa76b242170316858f687e",
+            "after": "ba001c8e79bfc15f567006d4af391cfda2a16754b9ccbee8877957d0ecedca8c",
+            "draws": "19b23066350ecf64c90ad837cc359450c6a595c9832eb8e52d88b98ef22f5ea1",
+            "main_matches_before": true,
+            "reticle": {
+              "new_white": 52,
+              "vertices": 10,
+              "bounds": [
+                1250,
+                702,
+                1322,
+                774
+              ]
+            }
+          },
+          {
+            "dev": 400,
+            "kind": "menu",
+            "play": null,
+            "roles": {
+              "5": 1,
+              "1": 9,
+              "6s": 11,
+              "6": 11
+            },
+            "changed": 3644011,
+            "before": "cdea412a9ed18f710d049559b136cac7464688e601467877214a7316fd55753b",
+            "after": "5ab79161ef4a25f760f1ca2127c91bfe272ce2bb628a450ba3423f0233cc89f3",
+            "draws": "9d6a6a916f2d6530756deb3b3f11461f1896fb31beeaa2f1249d111a4ef84431",
+            "movie_image": "493ccc94b5e87ddb"
+          },
+          {
+            "dev": 405,
+            "kind": "menu",
+            "play": null,
+            "roles": {
+              "5": 1,
+              "1": 9,
+              "6s": 11,
+              "6": 11
+            },
+            "changed": 3644011,
+            "before": "cdea412a9ed18f710d049559b136cac7464688e601467877214a7316fd55753b",
+            "after": "5ab79161ef4a25f760f1ca2127c91bfe272ce2bb628a450ba3423f0233cc89f3",
+            "draws": "9d6a6a916f2d6530756deb3b3f11461f1896fb31beeaa2f1249d111a4ef84431",
+            "movie_image": "493ccc94b5e87ddb"
+          }
+        ],
+        "world_files": 16,
+        "prior_world_diff": []
+      },
+      "oracle": [
+        {
+          "dev": 300,
+          "checked": 9822,
+          "max_abs_code": 3,
+          "over4": {
+            "normal": 0,
+            "wrong_premul": 5646,
+            "double_alpha_decode": 226,
+            "reversed": 5103
+          }
+        },
+        {
+          "dev": 398,
+          "checked": 9824,
+          "max_abs_code": 3,
+          "over4": {
+            "normal": 0,
+            "wrong_premul": 5652,
+            "double_alpha_decode": 226,
+            "reversed": 5105
+          }
+        },
+        {
+          "dev": 399,
+          "checked": 9824,
+          "max_abs_code": 3,
+          "over4": {
+            "normal": 0,
+            "wrong_premul": 5652,
+            "double_alpha_decode": 226,
+            "reversed": 5105
+          }
+        },
+        {
+          "dev": 400,
+          "checked": 148630,
+          "max_abs_code": 3,
+          "over4": {
+            "normal": 0,
+            "wrong_premul": 6625,
+            "double_alpha_decode": 907,
+            "reversed": 46482
+          }
+        },
+        {
+          "dev": 405,
+          "checked": 148630,
+          "max_abs_code": 3,
+          "over4": {
+            "normal": 0,
+            "wrong_premul": 6625,
+            "double_alpha_decode": 907,
+            "reversed": 46482
+          }
+        }
+      ],
+      "ui_checks": 21,
+      "pilot_vs_issue": [
+        {
+          "dev": 300,
+          "draws": 44,
+          "diff": []
+        },
+        {
+          "dev": 400,
+          "draws": 32,
+          "diff": []
+        }
+      ],
+      "vs-mm12": {
+        "base": "mm12",
+        "route_equal": true,
+        "streams": {
+          "LEVELIVE view": {
+            "rows": 371,
+            "sha256": "0c9c164ba6d6c086bdea64315d3f4fdc3580ed24c5a7de63f04e8220a44bc393",
+            "diff_devices": []
+          },
+          "LEVELLOD": {
+            "rows": 371,
+            "sha256": "73f3a8ebf0fbc63cb772f5be9a59bc0848ae50c819774d5671b622df9128736d",
+            "diff_devices": []
+          },
+          "LEVELTREE": {
+            "rows": 371,
+            "sha256": "39c05aa213ae0c0b11d4ad990eda9bb6854565186e0a393d8caa6f742ccb8602",
+            "diff_devices": []
+          },
+          "LEVELSKY": {
+            "rows": 371,
+            "sha256": "d867568a67665415806e9dabfaddca24dca8f104e2044202d33cb58d15e75dfe",
+            "diff_devices": []
+          },
+          "LEVELRIGID": {
+            "rows": 371,
+            "sha256": "cb0dff46e74b3f6fc3411bfa53ea06482adf7525d0ba6b80a7e7c89fa72980e8",
+            "diff_devices": []
+          },
+          "LEVELRIGIDKEY": {
+            "rows": 371,
+            "sha256": "1183d19d418f0326d83a0eb8bdaeccb297f6b00b2f6d951a222b7eca459144e2",
+            "diff_devices": []
+          },
+          "LEVELSKIN": {
+            "rows": 371,
+            "sha256": "19c721c653750cb37a9d59914dc2f0009ad5feedfd75e658f12ba4d37251cf62",
+            "diff_devices": [
+              "148",
+              "149",
+              "284",
+              "285"
+            ]
+          },
+          "LEVELHANDS": {
+            "rows": 371,
+            "sha256": "66dfd366cb2e5cb422e28b90a099e9caa412f5f9dcc8cf06097032cef3e43ef0",
+            "diff_devices": []
+          },
+          "LEVELTORCH": {
+            "rows": 3,
+            "sha256": "cff36822a72ed4e0ebeeffee7ffa203df74bb1f36ac141ae11643a10901d481f",
+            "diff_devices": []
+          }
+        },
+        "file_diffs": [],
+        "sample_count": 16,
+        "sample_hashes_sha256": "1cf89fc867c8801f9446437d421b2398503599dcc5614e293291f55323128be9"
+      },
+      "all_ui_files_identical_to": "ma"
+    },
+    "pd": {
+      "exe_sha256": "515d619bafc9decc7bdce965fad8d63e3d61a389ec07b49a138fbafed55865cc",
+      "script_sha256": "e0f83505cd677ad5d5de4004dce32b0cd9e952d36fbb2b6644d5d80cd0f85a1f",
+      "route_sha256": "9640fe41fc2561e16e6fb147b83aa8436227da1b8a7715f0f61f4f4b43a8beb9",
+      "log_sha256": "4ec24e74405eac0d2afcf0680899a646da0cbccc80f6ae5162ce1c0a5daa8cdd",
+      "exit_code": 0,
+      "startup": "pass",
+      "session_restored": true,
+      "profile_sha256": "c48fcd7f8d2c220f91e363c4cd0db3ca64705333499ab542fd9d04a3ee4c5ea5",
+      "LEVELPATH": [
+        "LEVELPATH disabled=1 unwrap=0 compose=0 direct=371 blank=34"
+      ],
+      "R5NATIVE end": [
+        "R5NATIVE end presents=405 retired=405"
+      ],
+      "LEVELLIFE unload": [
+        "LEVELLIFE unload gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=859 completed=859 arenaBytes=2776832 arenaDesc=1 stale=0"
+      ],
+      "LEVELLIFE shutdown": [
+        "LEVELLIFE shutdown gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=861 completed=861 arenaBytes=2776832 arenaDesc=1 stale=0"
+      ],
+      "R5RESIZE": [
+        "R5RESIZE 1280 720"
+      ],
+      "lifecycle_checker": false,
+      "all_worlds_have_one_ordered_overlay": true,
+      "ui_counts": {
+        "game": 371,
+        "menu": 6
+      },
+      "ui_issued": 17011,
+      "ui_rows_sha256": "63018583e613218611fa5fe4c53d73973addce8b717f3f2add35d5e084885885",
+      "sampled_rows": [
+        "LEVELUI 300 game 1280 720 44 6dfae7f4a0ecbf32 44 6dfae7f4a0ecbf32 1",
+        "LEVELUI 398 game 1280 720 44 f3f4440cb2e7e9b0 44 f3f4440cb2e7e9b0 1",
+        "LEVELUI 399 game 1280 720 44 34e7b4d248f2928e 44 34e7b4d248f2928e 1",
+        "LEVELUI 400 menu 1280 720 32 c2577056852e4fd8 32 c2577056852e4fd8 1",
+        "LEVELUI 405 menu 1280 720 32 c2577056852e4fd8 32 c2577056852e4fd8 1"
+      ],
+      "comparison": {
+        "game_rows": 371,
+        "worlds_without_overlay": [],
+        "game_without_world": [],
+        "samples": [
+          {
+            "dev": 300,
+            "kind": "game",
+            "play": 4294967295,
+            "roles": {
+              "4": 1,
+              "6s": 6,
+              "6": 6,
+              "1": 31
+            },
+            "changed": 64122,
+            "before": "3aab30d99a22ba7ac46dcb26e884aadcdab14be81c75ca7b17b570d01323f674",
+            "after": "74b721ac972f9d410370a064b16784cbcae7cdea256dff8d46a904147d05d0e1",
+            "draws": "6b7c5b46ce9bdc46ffd0b835d3636eb88344128e14fec5a0465d31d1476fc9f4",
+            "reticle": {
+              "new_white": 25,
+              "vertices": 10,
+              "bounds": [
+                624,
+                347,
+                662,
+                386
+              ]
+            }
+          },
+          {
+            "dev": 398,
+            "kind": "game",
+            "play": 1,
+            "roles": {
+              "4": 1,
+              "6s": 6,
+              "6": 6,
+              "1": 31
+            },
+            "changed": 64122,
+            "before": "a8fc584d75f292ed55e7dd27ad63044230809c4d4dd24ae08bb2be2b8755f7d7",
+            "after": "92dfec3d8d75bcc76e5c4fd11d243f7aae61942115f0544a185b03ae277c5ee8",
+            "draws": "c2e388983734cc367cc08fd1a97b6b4aa86daa2e7e315d1608d22a23f6565426",
+            "main_matches_before": true,
+            "reticle": {
+              "new_white": 25,
+              "vertices": 10,
+              "bounds": [
+                624,
+                350,
+                662,
+                388
+              ]
+            }
+          },
+          {
+            "dev": 399,
+            "kind": "game",
+            "play": 2,
+            "roles": {
+              "4": 1,
+              "6s": 6,
+              "6": 6,
+              "1": 31
+            },
+            "changed": 64122,
+            "before": "6890cdc93b6b414913bafe6a75bbe206fadac6ae49eb30f93b23b7d5903c7d8c",
+            "after": "92cba9fb3927d7358915b2375f25848b428ecaf1fcb7d4279617aa977422d93e",
+            "draws": "8fbc4e124a637daa8c3812fdec591ff1dc75cb7fb409f18570630e08596ead16",
+            "main_matches_before": true,
+            "reticle": {
+              "new_white": 25,
+              "vertices": 10,
+              "bounds": [
+                624,
+                350,
+                662,
+                388
+              ]
+            }
+          },
+          {
+            "dev": 400,
+            "kind": "menu",
+            "play": null,
+            "roles": {
+              "5": 1,
+              "1": 9,
+              "6s": 11,
+              "6": 11
+            },
+            "changed": 911111,
+            "before": "771fa16b358e3195e00973cb8baa582a84f3c38d9ab2218742169515211b9889",
+            "after": "8e1db5a625f25ee6d5f44249cfc73181dcbe2073f4418c5965d8c61f85cb0a3f",
+            "draws": "3f198a2af14c9cf4bd09d810edc43845a4b1f510c9d7a368e334f4eb59f09d9f",
+            "movie_image": "493ccc94b5e87ddb"
+          },
+          {
+            "dev": 405,
+            "kind": "menu",
+            "play": null,
+            "roles": {
+              "5": 1,
+              "1": 9,
+              "6s": 11,
+              "6": 11
+            },
+            "changed": 911111,
+            "before": "771fa16b358e3195e00973cb8baa582a84f3c38d9ab2218742169515211b9889",
+            "after": "8e1db5a625f25ee6d5f44249cfc73181dcbe2073f4418c5965d8c61f85cb0a3f",
+            "draws": "3f198a2af14c9cf4bd09d810edc43845a4b1f510c9d7a368e334f4eb59f09d9f",
+            "movie_image": "493ccc94b5e87ddb"
+          }
+        ],
+        "world_files": 16,
+        "prior_world_diff": []
+      },
+      "oracle": [
+        {
+          "dev": 300,
+          "checked": 2935,
+          "max_abs_code": 2,
+          "over4": {
+            "normal": 0,
+            "wrong_premul": 1573,
+            "double_alpha_decode": 188,
+            "reversed": 1621
+          }
+        },
+        {
+          "dev": 398,
+          "checked": 2932,
+          "max_abs_code": 2,
+          "over4": {
+            "normal": 0,
+            "wrong_premul": 1574,
+            "double_alpha_decode": 188,
+            "reversed": 1618
+          }
+        },
+        {
+          "dev": 399,
+          "checked": 2932,
+          "max_abs_code": 2,
+          "over4": {
+            "normal": 0,
+            "wrong_premul": 1574,
+            "double_alpha_decode": 188,
+            "reversed": 1618
+          }
+        },
+        {
+          "dev": 400,
+          "checked": 37979,
+          "max_abs_code": 2,
+          "over4": {
+            "normal": 0,
+            "wrong_premul": 2280,
+            "double_alpha_decode": 889,
+            "reversed": 12573
+          }
+        },
+        {
+          "dev": 405,
+          "checked": 37979,
+          "max_abs_code": 2,
+          "over4": {
+            "normal": 0,
+            "wrong_premul": 2280,
+            "double_alpha_decode": 889,
+            "reversed": 12573
+          }
+        }
+      ],
+      "ui_checks": 21,
+      "pilot_vs_issue": [
+        {
+          "dev": 300,
+          "draws": 44,
+          "diff": []
+        },
+        {
+          "dev": 400,
+          "draws": 32,
+          "diff": []
+        }
+      ],
+      "vs-mm720": {
+        "base": "mm720",
+        "route_equal": true,
+        "streams": {
+          "LEVELIVE view": {
+            "rows": 371,
+            "sha256": "3a182dfd5dd244d2487c467c808ea4575842d5f2cac67b1d7a0f35f0a3f1a9b2",
+            "diff_devices": []
+          },
+          "LEVELLOD": {
+            "rows": 371,
+            "sha256": "db83c40eff7a963ce9109beda21e67b0e310215d28655732b0e1821c2e6d85a5",
+            "diff_devices": []
+          },
+          "LEVELTREE": {
+            "rows": 371,
+            "sha256": "1c331fdf92c253485ff044079aa655e3a7e393334e2ab8bf8aaa4e2df3ac7f24",
+            "diff_devices": []
+          },
+          "LEVELSKY": {
+            "rows": 371,
+            "sha256": "d867568a67665415806e9dabfaddca24dca8f104e2044202d33cb58d15e75dfe",
+            "diff_devices": []
+          },
+          "LEVELRIGID": {
+            "rows": 371,
+            "sha256": "64cd72d268cb76d6638bd0f8ee3e2d9822004a769f22039866f8fc3b1a534b1e",
+            "diff_devices": []
+          },
+          "LEVELRIGIDKEY": {
+            "rows": 371,
+            "sha256": "5d4512d609ab600cd514690f4ed9ef18a9fa5c11be394460fc19e94abef10897",
+            "diff_devices": []
+          },
+          "LEVELSKIN": {
+            "rows": 371,
+            "sha256": "1f28a39aa349392cb586c3ee947eabd02bd0a1883c6db33afd2737f9c391827f",
+            "diff_devices": []
+          },
+          "LEVELHANDS": {
+            "rows": 371,
+            "sha256": "66dfd366cb2e5cb422e28b90a099e9caa412f5f9dcc8cf06097032cef3e43ef0",
+            "diff_devices": []
+          },
+          "LEVELTORCH": {
+            "rows": 3,
+            "sha256": "cff36822a72ed4e0ebeeffee7ffa203df74bb1f36ac141ae11643a10901d481f",
+            "diff_devices": []
+          }
+        },
+        "file_diffs": [],
+        "sample_count": 16,
+        "sample_hashes_sha256": "de6239dfa4ad0e1319302881faff2005c521ba0b57aa06c312fcce0c805b68e8"
+      },
+      "all_ui_files_identical_to": "mb"
+    },
+    "mc": {
+      "exe_sha256": "058bf724a4f4f8b8f936bf4d11ebaf9334b7372c238286d87cb81cbebaff06c4",
+      "script_sha256": "90a97de7300e906f45ee9556bdc6a660dd312432887e0eb91af8b062fc2d8466",
+      "route_sha256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+      "log_sha256": "919c982627dcc4a8ed53d3694f8f7dd6fd016f5db461929435d124d64375ea56",
+      "exit_code": 0,
+      "startup": "pass",
+      "session_restored": true,
+      "profile_sha256": "e8254422d22c9e4dbce57d140adab57731d4725144679f35b2c82f82ac1119fe",
+      "LEVELPATH": [
+        "LEVELPATH disabled=1 unwrap=0 compose=0 direct=2919 blank=28"
+      ],
+      "R5NATIVE end": [
+        "R5NATIVE end presents=2947 retired=2947"
+      ],
+      "LEVELLIFE unload": [
+        "LEVELLIFE unload gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=3401 completed=3401 arenaBytes=5009664 arenaDesc=1 stale=0"
+      ],
+      "LEVELLIFE shutdown": [
+        "LEVELLIFE shutdown gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=3403 completed=3403 arenaBytes=5009664 arenaDesc=1 stale=0"
+      ],
+      "R5RESIZE": [
+        "R5RESIZE 2560 1440"
+      ],
+      "lifecycle_checker": true,
+      "all_worlds_have_one_ordered_overlay": true,
+      "ui_counts": {
+        "game": 2919
+      },
+      "ui_issued": 131933,
+      "ui_rows_sha256": "f9823c22f0e5121ef54dff8e8cd7dc18334be67a5f9de2c7adf7bc8fbee9d4be",
+      "sampled_rows": [
+        "LEVELUI 477 game 2560 1440 44 992cd4801c205d49 44 992cd4801c205d49 1",
+        "LEVELUI 647 game 2560 1440 44 49b7e62bedec5158 44 49b7e62bedec5158 1",
+        "LEVELUI 648 game 2560 1440 44 5df0680109bb342c 44 5df0680109bb342c 1",
+        "LEVELUI 837 game 2560 1440 42 5cbfc18858286cf7 42 5cbfc18858286cf7 1"
+      ],
+      "comparison": {
+        "game_rows": 2919,
+        "worlds_without_overlay": [],
+        "game_without_world": [],
+        "samples": [
+          {
+            "dev": 477,
+            "kind": "game",
+            "play": 80,
+            "roles": {
+              "4": 1,
+              "6s": 6,
+              "6": 6,
+              "1": 31
+            },
+            "changed": 234037,
+            "before": "91e7f3aec7ce61ac2c7602a179826eecb34a40df7d3ad30679fc39a0215ef687",
+            "after": "9838bf4fa18449280653d8ae307418604df5a7fc51ec913c4ab7e0ea68ed6aa1",
+            "draws": "d66bde6be429b0d35e6fe556df65e588b573e4a5bcd56150bb8c22c3523042fb",
+            "main_matches_before": true,
+            "reticle": {
+              "new_white": 52,
+              "vertices": 10,
+              "bounds": [
+                1250,
+                691,
+                1322,
+                764
+              ]
+            }
+          },
+          {
+            "dev": 647,
+            "kind": "game",
+            "play": 250,
+            "roles": {
+              "6s": 6,
+              "6": 6,
+              "1": 32
+            },
+            "changed": 233976,
+            "before": "3542dffc82db1e15cc89320d2a5cc057f4870c115a055e856273373956a9e1b9",
+            "after": "16ceeae12c1a27fa9e141e8f4d8a3a4020bee716146f503851cc2e74bc7c5815",
+            "draws": "62e5e916debb344ca5f233fce76c80d80c8366e995e5bf9f54db08eacf36f70c",
+            "main_matches_before": true
+          },
+          {
+            "dev": 648,
+            "kind": "game",
+            "play": 251,
+            "roles": {
+              "6s": 6,
+              "6": 6,
+              "1": 32
+            },
+            "changed": 233977,
+            "before": "fb0b7b7b34e4dbf05f7ac1386a9bd7b8ae87471f3fef818636a6686492e41859",
+            "after": "f0f3d946da686e4c6d8c284dfdb6b879855d0bc752e5d3cfdf4bf84e5b432311",
+            "draws": "4fcff7480152c6c3d8762b2bc3307828019299e334d1bc19256d2858c282c8b8",
+            "main_matches_before": true
+          },
+          {
+            "dev": 837,
+            "kind": "game",
+            "play": 440,
+            "roles": {
+              "4": 1,
+              "6s": 5,
+              "6": 5,
+              "1": 31
+            },
+            "changed": 211030,
+            "before": "fc28164250517305e1c2e924c7e9d6757763ca6d8ae9ced3c801c779769cd210",
+            "after": "239982d14dd72de99528c1bb23cf0bf2b5489505f8ea270febfa5a1f3b55ce1a",
+            "draws": "fb4e44d5cca2ba3e306eb752c4b6db6f275b13c2ab8345b05cf60d4a64f2949e",
+            "main_matches_before": true,
+            "reticle": {
+              "new_white": 53,
+              "vertices": 10,
+              "bounds": [
+                1250,
+                688,
+                1322,
+                761
+              ]
+            }
+          }
+        ],
+        "world_files": 46,
+        "prior_world_diff": []
+      },
+      "oracle": [
+        {
+          "dev": 477,
+          "checked": 9824,
+          "max_abs_code": 3,
+          "over4": {
+            "normal": 0,
+            "wrong_premul": 5651,
+            "double_alpha_decode": 226,
+            "reversed": 5105
+          }
+        },
+        {
+          "dev": 647,
+          "checked": 9826,
+          "max_abs_code": 2,
+          "over4": {
+            "normal": 0,
+            "wrong_premul": 5789,
+            "double_alpha_decode": 310,
+            "reversed": 5112
+          }
+        },
+        {
+          "dev": 648,
+          "checked": 9826,
+          "max_abs_code": 3,
+          "over4": {
+            "normal": 0,
+            "wrong_premul": 5788,
+            "double_alpha_decode": 310,
+            "reversed": 5112
+          }
+        },
+        {
+          "dev": 837,
+          "checked": 8770,
+          "max_abs_code": 2,
+          "over4": {
+            "normal": 0,
+            "wrong_premul": 5543,
+            "double_alpha_decode": 160,
+            "reversed": 4888
+          }
+        }
+      ],
+      "ui_checks": 19,
+      "ui_files_sha256": {
+        "d477/after.raw": "9838bf4fa18449280653d8ae307418604df5a7fc51ec913c4ab7e0ea68ed6aa1",
+        "d477/before.raw": "91e7f3aec7ce61ac2c7602a179826eecb34a40df7d3ad30679fc39a0215ef687",
+        "d477/draws.bin": "d66bde6be429b0d35e6fe556df65e588b573e4a5bcd56150bb8c22c3523042fb",
+        "d477/reference.raw": "9838bf4fa18449280653d8ae307418604df5a7fc51ec913c4ab7e0ea68ed6aa1",
+        "d647/after.raw": "16ceeae12c1a27fa9e141e8f4d8a3a4020bee716146f503851cc2e74bc7c5815",
+        "d647/before.raw": "3542dffc82db1e15cc89320d2a5cc057f4870c115a055e856273373956a9e1b9",
+        "d647/draws.bin": "62e5e916debb344ca5f233fce76c80d80c8366e995e5bf9f54db08eacf36f70c",
+        "d647/reference.raw": "16ceeae12c1a27fa9e141e8f4d8a3a4020bee716146f503851cc2e74bc7c5815",
+        "d648/after.raw": "f0f3d946da686e4c6d8c284dfdb6b879855d0bc752e5d3cfdf4bf84e5b432311",
+        "d648/before.raw": "fb0b7b7b34e4dbf05f7ac1386a9bd7b8ae87471f3fef818636a6686492e41859",
+        "d648/draws.bin": "4fcff7480152c6c3d8762b2bc3307828019299e334d1bc19256d2858c282c8b8",
+        "d648/reference.raw": "f0f3d946da686e4c6d8c284dfdb6b879855d0bc752e5d3cfdf4bf84e5b432311",
+        "d837/after.raw": "239982d14dd72de99528c1bb23cf0bf2b5489505f8ea270febfa5a1f3b55ce1a",
+        "d837/before.raw": "fc28164250517305e1c2e924c7e9d6757763ca6d8ae9ced3c801c779769cd210",
+        "d837/draws.bin": "fb4e44d5cca2ba3e306eb752c4b6db6f275b13c2ab8345b05cf60d4a64f2949e",
+        "d837/reference.raw": "239982d14dd72de99528c1bb23cf0bf2b5489505f8ea270febfa5a1f3b55ce1a",
+        "images/03e967e1bc663cb3.rgba": "51efd1805ccc8797dd8878b3779d0059c47e6bd82891512d411767fdfac579f0",
+        "images/07fb30dda7c26359.rgba": "903570091a77b0965c4bd0ad7af8e70b0f5a5344c34b4ed7502c8e96edfae6c4",
+        "images/3c9b353e5a87e3d5.rgba": "57a619a3f2ef12033e095ad75a54bc51a6d9468fe2bbcfbf1904877a6762bcf3",
+        "images/722d46af0343d41c.rgba": "8029f5eb0e763d2d1b90b0a4fd45e51ec164c475d0b4361b850309067193e35d",
+        "images/7e03a8cd79629a49.rgba": "696af1a3bec946c8332f7390176ac6c14a713a1e4d7208ecad35aa9d3e5d89c6",
+        "images/9335b013387c37ad.rgba": "0addb5945ebbce430e583eda160ca562615f3a386b1a2d5b3f288bc6724bcd68",
+        "images/c9f6ab707cc9b63e.rgba": "b710405224ff8d8450669d126cec0c327933fa59b1157aa90466caeccb59449a",
+        "images/dd210ba26426b830.rgba": "033f494bfeca25ebee0fd195a8baed28d2cbd697af8c5a718b92261fb323c968"
+      },
+      "vs-ha12": {
+        "base": "ha12",
+        "route_equal": true,
+        "streams": {
+          "LEVELIVE view": {
+            "rows": 3169,
+            "sha256": "ff0f5123d1e78bfacd4138267760aa459f41c3b328d1e8b844cc4297de3a1719",
+            "diff_devices": []
+          },
+          "LEVELLOD": {
+            "rows": 3169,
+            "sha256": "438d85effe1685dd155b899ea38dd63cd0f90148750922e2f56e7c79a8ebc7ba",
+            "diff_devices": []
+          },
+          "LEVELTREE": {
+            "rows": 3169,
+            "sha256": "f640f221d43a2f19ffd653bdfe6d1d999ac828fdd0fd94d02fb9fa155c8c14c5",
+            "diff_devices": []
+          },
+          "LEVELSKY": {
+            "rows": 3169,
+            "sha256": "7bf11f15c8e1e590b455c46e04207644631feee0cfde2580b2262da1081540ee",
+            "diff_devices": []
+          },
+          "LEVELRIGID": {
+            "rows": 3169,
+            "sha256": "7175daebed8d6633e9579402d67371f24c68a385fff545bf281105395faee9b9",
+            "diff_devices": []
+          },
+          "LEVELRIGIDKEY": {
+            "rows": 3169,
+            "sha256": "84a8c42fc4168a71a0cdcab290e09c0fd0aa49cadffaeaab9441849f7b358aa1",
+            "diff_devices": []
+          },
+          "LEVELSKIN": {
+            "rows": 3169,
+            "sha256": "47ccfa45170c7c869e51b94897d4635e8dd1b3c17295c22b66c6c7be30682295",
+            "diff_devices": []
+          },
+          "LEVELHANDS": {
+            "rows": 2919,
+            "sha256": "a6f171df8e0c1ce8e978f402e1a176df898eb88234bd8c357dca5e7ff4cdb1c9",
+            "diff_devices": []
+          },
+          "LEVELTORCH": {
+            "rows": 2551,
+            "sha256": "9db414f724d86a9221715b7d0e084c1ad36fd9ec3b386a6b6626a66537d07c52",
+            "diff_devices": []
+          },
+          "LEVELACTION": {
+            "rows": 4,
+            "sha256": "0fdc2b969087ecfd57d079251660dfe9acb4905292e952d80099866d26f24527",
+            "diff_devices": []
+          },
+          "LEVELSWITCH": {
+            "rows": 2,
+            "sha256": "2fe94adc7b7423f9f64225d8a4ddcf2fe5a5b1a72e56567d14205833e57c571e",
+            "diff_devices": []
+          }
+        },
+        "file_diffs": [],
+        "sample_count": 46,
+        "sample_hashes_sha256": "9ccd1db532666393e7c27a93dc8b7a5d046a94c22e7985e6f21b310be3313004"
+      }
+    },
+    "hd12": {
+      "exe_sha256": "058bf724a4f4f8b8f936bf4d11ebaf9334b7372c238286d87cb81cbebaff06c4",
+      "script_sha256": "90a97de7300e906f45ee9556bdc6a660dd312432887e0eb91af8b062fc2d8466",
+      "route_sha256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+      "log_sha256": "c0f3d291d614eeac60c73af30a115c11f4697c1381a01642db49245085289cfb",
+      "exit_code": 0,
+      "startup": "pass",
+      "session_restored": true,
+      "profile_sha256": "e8254422d22c9e4dbce57d140adab57731d4725144679f35b2c82f82ac1119fe",
+      "LEVELPATH": [
+        "LEVELPATH disabled=1 unwrap=0 compose=0 direct=2919 blank=28"
+      ],
+      "R5NATIVE end": [
+        "R5NATIVE end presents=2947 retired=2947"
+      ],
+      "LEVELLIFE unload": [
+        "LEVELLIFE unload gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=3401 completed=3401 arenaBytes=5009664 arenaDesc=1 stale=0"
+      ],
+      "LEVELLIFE shutdown": [
+        "LEVELLIFE shutdown gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=3403 completed=3403 arenaBytes=5009664 arenaDesc=1 stale=0"
+      ],
+      "R5RESIZE": [
+        "R5RESIZE 2560 1440"
+      ],
+      "lifecycle_checker": true,
+      "vs-ha12": {
+        "base": "ha12",
+        "route_equal": true,
+        "streams": {
+          "LEVELIVE view": {
+            "rows": 3169,
+            "sha256": "ff0f5123d1e78bfacd4138267760aa459f41c3b328d1e8b844cc4297de3a1719",
+            "diff_devices": []
+          },
+          "LEVELLOD": {
+            "rows": 3169,
+            "sha256": "438d85effe1685dd155b899ea38dd63cd0f90148750922e2f56e7c79a8ebc7ba",
+            "diff_devices": []
+          },
+          "LEVELTREE": {
+            "rows": 3169,
+            "sha256": "f640f221d43a2f19ffd653bdfe6d1d999ac828fdd0fd94d02fb9fa155c8c14c5",
+            "diff_devices": []
+          },
+          "LEVELSKY": {
+            "rows": 3169,
+            "sha256": "7bf11f15c8e1e590b455c46e04207644631feee0cfde2580b2262da1081540ee",
+            "diff_devices": []
+          },
+          "LEVELRIGID": {
+            "rows": 3169,
+            "sha256": "7175daebed8d6633e9579402d67371f24c68a385fff545bf281105395faee9b9",
+            "diff_devices": []
+          },
+          "LEVELRIGIDKEY": {
+            "rows": 3169,
+            "sha256": "84a8c42fc4168a71a0cdcab290e09c0fd0aa49cadffaeaab9441849f7b358aa1",
+            "diff_devices": []
+          },
+          "LEVELSKIN": {
+            "rows": 3169,
+            "sha256": "47ccfa45170c7c869e51b94897d4635e8dd1b3c17295c22b66c6c7be30682295",
+            "diff_devices": []
+          },
+          "LEVELHANDS": {
+            "rows": 2919,
+            "sha256": "a6f171df8e0c1ce8e978f402e1a176df898eb88234bd8c357dca5e7ff4cdb1c9",
+            "diff_devices": []
+          },
+          "LEVELTORCH": {
+            "rows": 2551,
+            "sha256": "9db414f724d86a9221715b7d0e084c1ad36fd9ec3b386a6b6626a66537d07c52",
+            "diff_devices": []
+          },
+          "LEVELACTION": {
+            "rows": 4,
+            "sha256": "0fdc2b969087ecfd57d079251660dfe9acb4905292e952d80099866d26f24527",
+            "diff_devices": []
+          },
+          "LEVELSWITCH": {
+            "rows": 2,
+            "sha256": "2fe94adc7b7423f9f64225d8a4ddcf2fe5a5b1a72e56567d14205833e57c571e",
+            "diff_devices": []
+          }
+        },
+        "file_diffs": [],
+        "sample_count": 142,
+        "sample_hashes_sha256": "7995f22d3fac041f2c786a1bc5a0534f54bce922a11c42306b2de04f2163b17e"
+      },
+      "ui_markers": 0,
+      "walk": "pass",
+      "pair": "pass",
+      "action": "pass",
+      "paired_texture": "pass"
+    },
+    "hd4": {
+      "exe_sha256": "058bf724a4f4f8b8f936bf4d11ebaf9334b7372c238286d87cb81cbebaff06c4",
+      "script_sha256": "90a97de7300e906f45ee9556bdc6a660dd312432887e0eb91af8b062fc2d8466",
+      "route_sha256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+      "log_sha256": "29aa123a95bc6de3c5c1934adcac3d04da4f0460996a7c45f959939c4d8f37ca",
+      "exit_code": 0,
+      "startup": "pass",
+      "session_restored": true,
+      "profile_sha256": "e8254422d22c9e4dbce57d140adab57731d4725144679f35b2c82f82ac1119fe",
+      "lifecycle_checker": false,
+      "vs-ha4": {
+        "base": "ha4",
+        "route_equal": true,
+        "streams": {
+          "LEVELIVE view": {
+            "rows": 3169,
+            "sha256": "ff0f5123d1e78bfacd4138267760aa459f41c3b328d1e8b844cc4297de3a1719",
+            "diff_devices": []
+          },
+          "LEVELLOD": {
+            "rows": 3169,
+            "sha256": "438d85effe1685dd155b899ea38dd63cd0f90148750922e2f56e7c79a8ebc7ba",
+            "diff_devices": []
+          },
+          "LEVELTREE": {
+            "rows": 3169,
+            "sha256": "f640f221d43a2f19ffd653bdfe6d1d999ac828fdd0fd94d02fb9fa155c8c14c5",
+            "diff_devices": []
+          },
+          "LEVELSKY": {
+            "rows": 3169,
+            "sha256": "7bf11f15c8e1e590b455c46e04207644631feee0cfde2580b2262da1081540ee",
+            "diff_devices": []
+          },
+          "LEVELRIGID": {
+            "rows": 3169,
+            "sha256": "7175daebed8d6633e9579402d67371f24c68a385fff545bf281105395faee9b9",
+            "diff_devices": []
+          },
+          "LEVELRIGIDKEY": {
+            "rows": 3169,
+            "sha256": "84a8c42fc4168a71a0cdcab290e09c0fd0aa49cadffaeaab9441849f7b358aa1",
+            "diff_devices": []
+          },
+          "LEVELSKIN": {
+            "rows": 3169,
+            "sha256": "47ccfa45170c7c869e51b94897d4635e8dd1b3c17295c22b66c6c7be30682295",
+            "diff_devices": []
+          },
+          "LEVELHANDS": {
+            "rows": 2919,
+            "sha256": "a6f171df8e0c1ce8e978f402e1a176df898eb88234bd8c357dca5e7ff4cdb1c9",
+            "diff_devices": []
+          },
+          "LEVELTORCH": {
+            "rows": 2551,
+            "sha256": "9db414f724d86a9221715b7d0e084c1ad36fd9ec3b386a6b6626a66537d07c52",
+            "diff_devices": []
+          },
+          "LEVELACTION": {
+            "rows": 4,
+            "sha256": "0fdc2b969087ecfd57d079251660dfe9acb4905292e952d80099866d26f24527",
+            "diff_devices": []
+          },
+          "LEVELSWITCH": {
+            "rows": 2,
+            "sha256": "2fe94adc7b7423f9f64225d8a4ddcf2fe5a5b1a72e56567d14205833e57c571e",
+            "diff_devices": []
+          }
+        },
+        "file_diffs": [],
+        "sample_count": 142,
+        "sample_hashes_sha256": "7995f22d3fac041f2c786a1bc5a0534f54bce922a11c42306b2de04f2163b17e"
+      },
+      "ui_markers": 0
+    },
+    "qplain": {
+      "exe_sha256": "058bf724a4f4f8b8f936bf4d11ebaf9334b7372c238286d87cb81cbebaff06c4",
+      "script_sha256": "61ab63e3a323733279cf7aa2ac7dadee8fb14acb3e3b80c4b89bc624892d5a9a",
+      "route_sha256": null,
+      "log_sha256": "337ea1b828783a0854b9706beef6935c609c837932a01f570da720c8427efe0f",
+      "exit_code": 0,
+      "startup": "pass",
+      "session_restored": true,
+      "profile_sha256": "e8254422d22c9e4dbce57d140adab57731d4725144679f35b2c82f82ac1119fe",
+      "lifecycle_checker": false,
+      "ui_markers": 0
+    },
+    "qcompat": {
+      "exe_sha256": "058bf724a4f4f8b8f936bf4d11ebaf9334b7372c238286d87cb81cbebaff06c4",
+      "script_sha256": "61ab63e3a323733279cf7aa2ac7dadee8fb14acb3e3b80c4b89bc624892d5a9a",
+      "route_sha256": null,
+      "log_sha256": "4e68df015aa667c562ca66a70e54c25540ca943b91233b49c9d192197293e32d",
+      "exit_code": 0,
+      "startup": "pass",
+      "session_restored": true,
+      "profile_sha256": "e8254422d22c9e4dbce57d140adab57731d4725144679f35b2c82f82ac1119fe",
+      "R5RESIZE": [
+        "R5RESIZE 2560 1440"
+      ],
+      "lifecycle_checker": false,
+      "ui_markers": 0
+    },
+    "qhybrid": {
+      "exe_sha256": "058bf724a4f4f8b8f936bf4d11ebaf9334b7372c238286d87cb81cbebaff06c4",
+      "script_sha256": "61ab63e3a323733279cf7aa2ac7dadee8fb14acb3e3b80c4b89bc624892d5a9a",
+      "route_sha256": null,
+      "log_sha256": "a8c99cc9f23194d6b0ea8c93ec222400f722c7c47df026cc5f6a78e410c3ca20",
+      "exit_code": 0,
+      "startup": "pass",
+      "session_restored": true,
+      "profile_sha256": "e8254422d22c9e4dbce57d140adab57731d4725144679f35b2c82f82ac1119fe",
+      "R5NATIVE end": [
+        "R5NATIVE end presents=1073 retired=1073"
+      ],
+      "R5RESIZE": [
+        "R5RESIZE 2560 1440"
+      ],
+      "lifecycle_checker": false,
+      "ui_markers": 0
+    }
+  },
+  "pilots": {
+    "pa": {
+      "log_sha256": "057f42d1699eb44e43027e57ccaab5007b01bbc8ac00eac737a46fe1a323367f",
+      "error": "ui_font_role",
+      "exit_code": 0,
+      "session_restored": true
+    },
+    "pb": {
+      "log_sha256": "bc961263ba1f4731ea901c9415bb92ebe868466399ae5b8c95c833228803a0c8",
+      "error": "r4ui_create_upload_0x80070057",
+      "exit_code": 0,
+      "session_restored": true
+    },
+    "fp": {
+      "exe_sha256": "e29eb36bace413f60ce720eaa5f2350d4b659068ee814e3bd767c64ee005d149",
+      "script_sha256": "e0f83505cd677ad5d5de4004dce32b0cd9e952d36fbb2b6644d5d80cd0f85a1f",
+      "route_sha256": "9640fe41fc2561e16e6fb147b83aa8436227da1b8a7715f0f61f4f4b43a8beb9",
+      "log_sha256": "90dcab3d325ecfa44217c3289b8e819f70c40fd78ff129b11b4c22e5fb195795",
+      "exit_code": 0,
+      "startup": "pass",
+      "session_restored": true,
+      "profile_sha256": "e8254422d22c9e4dbce57d140adab57731d4725144679f35b2c82f82ac1119fe",
+      "LEVELPATH": [
+        "LEVELPATH disabled=1 unwrap=0 compose=0 direct=371 blank=34"
+      ],
+      "R5NATIVE end": [
+        "R5NATIVE end presents=405 retired=405"
+      ],
+      "LEVELLIFE unload": [
+        "LEVELLIFE unload gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=859 completed=859 arenaBytes=2833408 arenaDesc=1 stale=0"
+      ],
+      "LEVELLIFE shutdown": [
+        "LEVELLIFE shutdown gen=1 buffers=0 geoBytes=0 textures=0 texBytes=0 heaps=0 targets=0 fence=861 completed=861 arenaBytes=2833408 arenaDesc=1 stale=0"
+      ],
+      "R5RESIZE": [
+        "R5RESIZE 2560 1440"
+      ],
+      "lifecycle_checker": true,
+      "vs-mm12": {
+        "base": "mm12",
+        "route_equal": true,
+        "streams": {
+          "LEVELIVE view": {
+            "rows": 371,
+            "sha256": "0c9c164ba6d6c086bdea64315d3f4fdc3580ed24c5a7de63f04e8220a44bc393",
+            "diff_devices": []
+          },
+          "LEVELLOD": {
+            "rows": 371,
+            "sha256": "73f3a8ebf0fbc63cb772f5be9a59bc0848ae50c819774d5671b622df9128736d",
+            "diff_devices": []
+          },
+          "LEVELTREE": {
+            "rows": 371,
+            "sha256": "39c05aa213ae0c0b11d4ad990eda9bb6854565186e0a393d8caa6f742ccb8602",
+            "diff_devices": []
+          },
+          "LEVELSKY": {
+            "rows": 371,
+            "sha256": "d867568a67665415806e9dabfaddca24dca8f104e2044202d33cb58d15e75dfe",
+            "diff_devices": []
+          },
+          "LEVELRIGID": {
+            "rows": 371,
+            "sha256": "cb0dff46e74b3f6fc3411bfa53ea06482adf7525d0ba6b80a7e7c89fa72980e8",
+            "diff_devices": []
+          },
+          "LEVELRIGIDKEY": {
+            "rows": 371,
+            "sha256": "1183d19d418f0326d83a0eb8bdaeccb297f6b00b2f6d951a222b7eca459144e2",
+            "diff_devices": []
+          },
+          "LEVELSKIN": {
+            "rows": 371,
+            "sha256": "0e4d142cbcb3c15df35dcf51e50520cce4d8a01866f8237b7cd913789879538e",
+            "diff_devices": [
+              "284",
+              "285"
+            ]
+          },
+          "LEVELHANDS": {
+            "rows": 371,
+            "sha256": "66dfd366cb2e5cb422e28b90a099e9caa412f5f9dcc8cf06097032cef3e43ef0",
+            "diff_devices": []
+          },
+          "LEVELTORCH": {
+            "rows": 3,
+            "sha256": "cff36822a72ed4e0ebeeffee7ffa203df74bb1f36ac141ae11643a10901d481f",
+            "diff_devices": []
+          }
+        },
+        "file_diffs": [],
+        "sample_count": 16,
+        "sample_hashes_sha256": "1cf89fc867c8801f9446437d421b2398503599dcc5614e293291f55323128be9"
+      }
+    }
+  },
+  "hardware": {
+    "native": {
+      "log_sha256": "824b8f9970976cdbbe111a775cdd371fa0f29b266f04d76ef1d66e0f5a56edd0",
+      "frames": 36,
+      "faults": 0,
+      "strict_debug_pass": true
+    },
+    "paired": {
+      "log_sha256": "1068b4403e5b1841ad097785ccfbf052ad994e21842e5bdfd550a4974cc0b553",
+      "frames": 36,
+      "faults": 2,
+      "strict_debug_pass": false
+    },
+    "paired_notes": "All 36 frames exact. Two 1328 warnings during the first translated D3D11 reference. Strict debug failed."
+  },
+  "private_check_sha256": {
+    "n6-check64.py": "2c9326b7f009dde309ad47f5a6d87adb9db3f6ad026dd6e6fc5ec5a1699e1849",
+    "n6-world64.py": "c7d235ae80dc162c5e5e65dba7c68bdd9ae2993a06d29bdf02f91d72a09af440",
+    "n6-source64.py": "b04405a8b920d5c406803953c50d807ee245a73636d7450d51dc06a42590fee6",
+    "n6-oracle64.py": "e01d9f8599727de7c1b66988f73f710467effbd2ba1ba8e8393ece90e7a62048",
+    "n6-neg64.py": "13dcef35a4c682fa9e40b4ebabee551226189dbcce85abf849d77cfc0f47f446",
+    "n6-uigate.cpp": "cb02ff707ad3e323cefc7ab17bc5521ea4e06d73d89e7dd4f20cdff7b145c3b6",
+    "n6-uipair.cpp": "34c397bba823c010c2387f6f54111e7994df37bc2f3f95a41e350efd5e6f5182"
+  }
+}

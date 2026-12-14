@@ -4,7 +4,7 @@
 
 ![Native Cordon delivery and follow-up checks by phase](renderer/native-progress.svg)
 
-**Next up · Phase N6** — [Rigid objects and animated NPCs](renderer/N6_GAMEPLAY.md#matched-stock-poses) passed the reduced opaque checks. [First-person animation and reversible input](renderer/N6_GAMEPLAY.md#first-person-geometry-results) also passed. Next are native HUD, text and menu composition, including the HDR readiness check.
+**Next up · Phase N6** — [Rigid objects and animated NPCs](renderer/N6_GAMEPLAY.md#matched-stock-poses) passed the reduced opaque checks. [First-person animation and reversible input](renderer/N6_GAMEPLAY.md#first-person-geometry-results) also passed. [HUD, text and paused menus](renderer/N6_GAMEPLAY.md#native-display-results) passed at both sizes. Next is independent N6 review, including the [HDR readiness evidence](renderer/N6_GAMEPLAY.md#composition-evidence-for-independent-review).
 
 N5 passed independent Neon Medium review. N6 remains open. The full R4 workload still differs on eight sampled rigid receipts. Preserve that comparison through full scene integration.
 
@@ -79,7 +79,7 @@ Restore [moving objects and interaction](DX12_NATIVE_PLAN.md#n6) on the same rou
 - [x] Submit dynamic rigid meshes with stable object identity and motion history.
 - [x] Render animated NPCs and verify bone transforms, occlusion, spawn and despawn.
 - [x] Exercise first-person animation and an interaction with responsive input.
-- [ ] Draw the HUD, text and menus natively with correct ordering and scaling.
+- [x] Draw the HUD, text and menus natively with correct ordering and scaling.
 
 ### N7 · Lighting and effects
 
