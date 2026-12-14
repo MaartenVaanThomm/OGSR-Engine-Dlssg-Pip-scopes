@@ -63,3 +63,23 @@ Release x64 `f41a95ba3` adds a default-inactive [lighting packet](../../ogsr_eng
 The full R4 PiP view and the reduced PiP control have different coverage. At plays 250 and 251, the full 2560 × 1440 surface had 508,254 foreground stencil pixels, exactly the rectangle [896, 1658) × [388, 1055). The N6 native hands run covered that whole rectangle and more than 3.39 million pixels in total per PiP. Use the actual per-view [scissor](../../ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp) for the full comparison. Derive it from the view each time.
 
 The portable suite at `9e52d84fc` passed 476 C++ tests including 33 [lighting cases](../../tests/test_level_lighting.cpp). The 13 offline suites at `6dd7fb84c` passed 807 tests including 40 [G-buffer checks](../../tools/renderer_research/level_lighting/README.md) and 59 [paired input checks](../../tools/renderer_research/level_lighting/INPUTS.md). These test counts do not measure rendered lighting.
+
+## Candidate lights and shaded volume submissions
+
+The two [full R4 input captures](evidence/2026-12-14-n7-light-inputs.json) used a private Muse Spark 1.3 probe on `f41a95ba3`. It recorded the sorted package before [light processing](../../ogsr_engine/Layers/xrRenderPC_R4/r2_R_lights.cpp) and tapped the shaded [point](../../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_accum_point.cpp) and [spot](../../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_accum_spot.cpp) calls after each volume draw. Mask and volumetric draws are excluded. Both runs emitted the same 561 records after removing log decoration. The original image gate passed for the uninstrumented build against the first capture and for the two captures against each other. Each comparison had 61 of 78 planes byte-identical.
+
+| Across seven views | Candidates | Shaded volume calls |
+| --- | ---: | ---: |
+| Shadowed point faces | 240 | 90 |
+| Spots | 28 | 4 |
+| Unshadowed points | 47 | 47 |
+
+Each submission matched a unique candidate in its own view by source position, direction, range, type, shadow and HUD flags. Both PiP views submitted all 17 candidates. Each corresponding main view submitted 28 of 70. Keep the candidate inventory separate from actual issue order and from measured pixel contributions. A shadowed point can supply several face records.
+
+The CPU reconstruction matched all 141 view-space positions exactly. Using float32 arithmetic on the logged source values differed from the issue-site probe by one float step on two RGB channels in each of three calls, and on the attenuation coefficient in 14 calls. These differences remain recorded. Neither the repeat check nor the native packet comparison gains a tolerance from them. The sky used two 1024-square textures and two 32-square environment textures. Both cloud slots referenced the same 1024-square image. The route had no rain.
+
+## D3D12 lighting attachment checks
+
+A standalone hardware probe exercised [LightTargets](../../ogsr_engine/Layers/xrRenderDX10/r5_native_light_targets.h) at `c2ccd45be`. The first probe failed during creation of an invalid denied R32_UINT texture. The corrected probe supplied a legal D32_FLOAT depth texture with shader access denied. It also has the wrong format for the ID input, so this test cannot isolate the denial bit.
+
+The probe uploaded known RGBA8 and RGBA16F patterns, including 2.5 and 4.0, and retired each submission before reading it. Three slot indices and two view sizes ran sequentially, with resize, same-size ID replacement, failed setup, sampled and unsampled reuse, moves and reset. All 192 plane checks across 36 captures passed, including repeated reads after moves. The D3D12 debug layer reported zero warnings or errors. This verifies storage and readback. The HDR review still requires a real scene highlight through lighting, transparency, bloom input and display mapping.
