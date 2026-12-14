@@ -1,0 +1,1623 @@
+{
+  "runs": {
+    "r4": {
+      "route_sha256": "18de6d1fdac89890a81744bc5af02e87f8ca58c6314b95166f1347501843954e",
+      "log_sha256": "68f1636899c7573868459df9b6992420a83c522ae0d1ad64739a3a1ecc4def1c",
+      "records_sha256": "3bf7defece74aec1bcf87441d12a4ef7d310b301504240b8cbce23d1eaeeae3e"
+    },
+    "vk": {
+      "route_sha256": "18de6d1fdac89890a81744bc5af02e87f8ca58c6314b95166f1347501843954e",
+      "log_sha256": "ce6a9e9f25b0a5722572d5fb92c31f35e4c06f72fece9f29e1cd1ee86681fda0",
+      "records_sha256": "3bf7defece74aec1bcf87441d12a4ef7d310b301504240b8cbce23d1eaeeae3e",
+      "presents": 2948,
+      "world_presents": 2920,
+      "generations": 1,
+      "stale_rejected": false,
+      "validation_errors": 0,
+      "validation_warnings": 0
+    }
+  },
+  "play_frames": 2551,
+  "flash_frames": 10,
+  "completed_frames": 2561,
+  "exact_ordered_frames": 2551,
+  "capture_samples": 15,
+  "capture_files": 75,
+  "walk": {
+    "r4": {
+      "tool": "level_walk",
+      "ok": true,
+      "checks": [
+        {
+          "id": "flash_rows",
+          "ok": true,
+          "detail": "10 flash rows, all leading with play_frame=-1"
+        },
+        {
+          "id": "play_frames_order",
+          "ok": true,
+          "detail": "plays 0..2550 strictly in order, 2551 rows"
+        },
+        {
+          "id": "continuous_dev_no_cuts",
+          "ok": true,
+          "detail": "dev_frame increments by exactly 1 on every row, no cut events"
+        },
+        {
+          "id": "level",
+          "ok": true,
+          "detail": "all rows level=l01_escape"
+        },
+        {
+          "id": "finite_motion_rays",
+          "ok": true,
+          "detail": "all motion fields finite; rays empty (no hit) or finite"
+        },
+        {
+          "id": "route_bytes_identical",
+          "ok": true,
+          "detail": "route and other-route are byte-identical"
+        },
+        {
+          "id": "sector_transitions",
+          "ok": true,
+          "detail": "sector transitions [(1769, 15, 4), (1972, 4, 3)]"
+        },
+        {
+          "id": "landmark_displacement",
+          "ok": true,
+          "detail": "horizontal displacement play 0 -> 1342: 21.433 m > 20.0 m"
+        },
+        {
+          "id": "doorway_widths_1769",
+          "ok": true,
+          "detail": "play 1769: ray_left=0.692611814 m, ray_right=0.367385954 m"
+        },
+        {
+          "id": "push_forward_held",
+          "ok": true,
+          "detail": "seg:push at 1900, state&1 held on all plays 1900..2299"
+        },
+        {
+          "id": "push_travel_then_stop",
+          "ok": true,
+          "detail": "travel 1900->2125: 5.903 m > 5.0 m; max drift 2125..2299: 6.19 mm < 20 mm"
+        },
+        {
+          "id": "push_wall_ray",
+          "ok": true,
+          "detail": "plays 2125..2299: ray_fwd in [0.3, 0.4] m, drift 6.19 mm, projected wall z within 20 mm of -128.31"
+        },
+        {
+          "id": "retreat",
+          "ok": true,
+          "detail": "seg:retreat at 2340, state&2 on 2340..2469, 3.924 m away by play 2500 > 3.0 m"
+        }
+      ],
+      "summary": {
+        "total": 13,
+        "passed": 13,
+        "failed": 0
+      }
+    },
+    "vk": {
+      "tool": "level_walk",
+      "ok": true,
+      "checks": [
+        {
+          "id": "flash_rows",
+          "ok": true,
+          "detail": "10 flash rows, all leading with play_frame=-1"
+        },
+        {
+          "id": "play_frames_order",
+          "ok": true,
+          "detail": "plays 0..2550 strictly in order, 2551 rows"
+        },
+        {
+          "id": "continuous_dev_no_cuts",
+          "ok": true,
+          "detail": "dev_frame increments by exactly 1 on every row, no cut events"
+        },
+        {
+          "id": "level",
+          "ok": true,
+          "detail": "all rows level=l01_escape"
+        },
+        {
+          "id": "finite_motion_rays",
+          "ok": true,
+          "detail": "all motion fields finite; rays empty (no hit) or finite"
+        },
+        {
+          "id": "route_bytes_identical",
+          "ok": true,
+          "detail": "route and other-route are byte-identical"
+        },
+        {
+          "id": "sector_transitions",
+          "ok": true,
+          "detail": "sector transitions [(1769, 15, 4), (1972, 4, 3)]"
+        },
+        {
+          "id": "landmark_displacement",
+          "ok": true,
+          "detail": "horizontal displacement play 0 -> 1342: 21.433 m > 20.0 m"
+        },
+        {
+          "id": "doorway_widths_1769",
+          "ok": true,
+          "detail": "play 1769: ray_left=0.692611814 m, ray_right=0.367385954 m"
+        },
+        {
+          "id": "push_forward_held",
+          "ok": true,
+          "detail": "seg:push at 1900, state&1 held on all plays 1900..2299"
+        },
+        {
+          "id": "push_travel_then_stop",
+          "ok": true,
+          "detail": "travel 1900->2125: 5.903 m > 5.0 m; max drift 2125..2299: 6.19 mm < 20 mm"
+        },
+        {
+          "id": "push_wall_ray",
+          "ok": true,
+          "detail": "plays 2125..2299: ray_fwd in [0.3, 0.4] m, drift 6.19 mm, projected wall z within 20 mm of -128.31"
+        },
+        {
+          "id": "retreat",
+          "ok": true,
+          "detail": "seg:retreat at 2340, state&2 on 2340..2469, 3.924 m away by play 2500 > 3.0 m"
+        }
+      ],
+      "summary": {
+        "total": 13,
+        "passed": 13,
+        "failed": 0
+      }
+    },
+    "doorway_1769": {
+      "ray_left": 0.692611814,
+      "ray_right": 0.367385954
+    }
+  },
+  "bind_rows": 548,
+  "bind_kinds": {
+    "0": 22,
+    "3": 25,
+    "1": 497,
+    "2": 4
+  },
+  "leveltree_rows": 2551,
+  "levelsky_rows": 2551,
+  "cordonvp_rows": 2551,
+  "sky_oracle": {
+    "per_sample": {
+      "50": {
+        "checked": 157,
+        "rim_excluded": 0,
+        "max_rgb_delta": 1,
+        "sky_pixels": 146421
+      },
+      "250": {
+        "checked": 158,
+        "rim_excluded": 0,
+        "max_rgb_delta": 1,
+        "sky_pixels": 146259
+      },
+      "800": {
+        "checked": 300,
+        "rim_excluded": 0,
+        "max_rgb_delta": 0,
+        "sky_pixels": 294386
+      },
+      "1600": {
+        "checked": 0,
+        "rim_excluded": 0,
+        "max_rgb_delta": 0,
+        "sky_pixels": 0
+      },
+      "1760": {
+        "checked": 0,
+        "rim_excluded": 0,
+        "max_rgb_delta": 0,
+        "sky_pixels": 0
+      },
+      "1768": {
+        "checked": 0,
+        "rim_excluded": 0,
+        "max_rgb_delta": 0,
+        "sky_pixels": 0
+      },
+      "1769": {
+        "checked": 0,
+        "rim_excluded": 0,
+        "max_rgb_delta": 0,
+        "sky_pixels": 0
+      },
+      "1770": {
+        "checked": 0,
+        "rim_excluded": 0,
+        "max_rgb_delta": 0,
+        "sky_pixels": 0
+      },
+      "1775": {
+        "checked": 0,
+        "rim_excluded": 0,
+        "max_rgb_delta": 0,
+        "sky_pixels": 0
+      },
+      "1900": {
+        "checked": 0,
+        "rim_excluded": 0,
+        "max_rgb_delta": 0,
+        "sky_pixels": 0
+      },
+      "1972": {
+        "checked": 0,
+        "rim_excluded": 0,
+        "max_rgb_delta": 0,
+        "sky_pixels": 0
+      },
+      "2050": {
+        "checked": 1,
+        "rim_excluded": 0,
+        "max_rgb_delta": 0,
+        "sky_pixels": 1617
+      },
+      "2125": {
+        "checked": 0,
+        "rim_excluded": 0,
+        "max_rgb_delta": 0,
+        "sky_pixels": 0
+      },
+      "2299": {
+        "checked": 0,
+        "rim_excluded": 0,
+        "max_rgb_delta": 0,
+        "sky_pixels": 0
+      },
+      "2500": {
+        "checked": 0,
+        "rim_excluded": 0,
+        "max_rgb_delta": 0,
+        "sky_pixels": 0
+      }
+    },
+    "total": {
+      "checked": 616,
+      "rim_excluded": 0,
+      "max_rgb_delta": 1,
+      "sky_pixels": 588683
+    },
+    "distinct_environments": 15
+  },
+  "occlusion_turnover": {
+    "2064": {
+      "1900": {
+        "pixels": 2709286,
+        "issued": true
+      },
+      "1972": {
+        "pixels": 0,
+        "issued": false
+      }
+    },
+    "2060": {
+      "1972": {
+        "pixels": 600884,
+        "issued": true
+      },
+      "2125": {
+        "pixels": 0,
+        "issued": false
+      },
+      "2500": {
+        "pixels": 604534,
+        "issued": true
+      }
+    }
+  },
+  "samples": {
+    "50": {
+      "foreground_pixels": 3539979,
+      "diagnostic_pixels": 0,
+      "color": {
+        "total_pixels": 3686400,
+        "changed_pixels": 0,
+        "exact_bytes": true,
+        "max_channel_delta": 0,
+        "mean_channel_delta": 0.0
+      },
+      "drawn_material_kinds": {
+        "1": 845,
+        "0": 18,
+        "2": 49,
+        "3": 167
+      },
+      "visible_material_kinds": {
+        "1": 207,
+        "2": 31,
+        "3": 77
+      },
+      "visible_pixel_kinds": {
+        "1": 766637,
+        "2": 1541163,
+        "3": 1232179
+      },
+      "tree_visible_pixels": {
+        "ST": 815966,
+        "PM": 651850
+      },
+      "multi_instance_batches": 59,
+      "diagnostic_draws": [
+        {
+          "ordinal": 11,
+          "visual": 95,
+          "material": 68
+        },
+        {
+          "ordinal": 13,
+          "visual": 97,
+          "material": 69
+        },
+        {
+          "ordinal": 38,
+          "visual": 84,
+          "material": 38
+        },
+        {
+          "ordinal": 39,
+          "visual": 85,
+          "material": 39
+        },
+        {
+          "ordinal": 67,
+          "visual": 99,
+          "material": 69
+        },
+        {
+          "ordinal": 83,
+          "visual": 44,
+          "material": 38
+        },
+        {
+          "ordinal": 84,
+          "visual": 45,
+          "material": 39
+        },
+        {
+          "ordinal": 88,
+          "visual": 98,
+          "material": 69
+        },
+        {
+          "ordinal": 121,
+          "visual": 93,
+          "material": 66
+        },
+        {
+          "ordinal": 123,
+          "visual": 92,
+          "material": 65
+        },
+        {
+          "ordinal": 125,
+          "visual": 2409,
+          "material": 471
+        },
+        {
+          "ordinal": 444,
+          "visual": 2625,
+          "material": 38
+        },
+        {
+          "ordinal": 445,
+          "visual": 2627,
+          "material": 39
+        },
+        {
+          "ordinal": 692,
+          "visual": 2624,
+          "material": 38
+        },
+        {
+          "ordinal": 693,
+          "visual": 2626,
+          "material": 39
+        },
+        {
+          "ordinal": 708,
+          "visual": 2618,
+          "material": 471
+        },
+        {
+          "ordinal": 709,
+          "visual": 2619,
+          "material": 471
+        },
+        {
+          "ordinal": 1056,
+          "visual": 107,
+          "material": 76
+        }
+      ],
+      "diagnostic_draw_count": 18,
+      "tree_batches": 290,
+      "tree_instances": 573,
+      "tree_digest": "dbe5513e6f0dae0f",
+      "zero_triangles": 0,
+      "sha256": {
+        "main.color.raw": "ed609290e35a5de8f7b7510081521b0e888c20f171e49f41ba1dd29110bcdf52",
+        "main.depth.raw": "19a6307d064d5b65658a304a31518fa776430add53a3bee8b5e11891011df6ba",
+        "main.id.raw": "8178b7eb27cc0c23fd3402c1bc4c3a19b1e183adb036347f33b27a4b4e02c455",
+        "main.issued": "1fd8b479afff2cce9fab00944a7fc6af444e9f44719d5eca4e35f027bc5d6da0",
+        "main.trees": "e558d4a2f854e74e9fe0ab328abb9dd1b0f62b5301b023feb2097630bf734ce6"
+      }
+    },
+    "250": {
+      "foreground_pixels": 3540141,
+      "diagnostic_pixels": 0,
+      "color": {
+        "total_pixels": 3686400,
+        "changed_pixels": 0,
+        "exact_bytes": true,
+        "max_channel_delta": 0,
+        "mean_channel_delta": 0.0
+      },
+      "drawn_material_kinds": {
+        "1": 845,
+        "0": 18,
+        "2": 49,
+        "3": 167
+      },
+      "visible_material_kinds": {
+        "1": 207,
+        "3": 77,
+        "2": 32
+      },
+      "visible_pixel_kinds": {
+        "1": 766726,
+        "3": 1231995,
+        "2": 1541420
+      },
+      "tree_visible_pixels": {
+        "ST": 815656,
+        "PM": 652144
+      },
+      "multi_instance_batches": 59,
+      "diagnostic_draws": [
+        {
+          "ordinal": 11,
+          "visual": 95,
+          "material": 68
+        },
+        {
+          "ordinal": 13,
+          "visual": 97,
+          "material": 69
+        },
+        {
+          "ordinal": 38,
+          "visual": 84,
+          "material": 38
+        },
+        {
+          "ordinal": 39,
+          "visual": 85,
+          "material": 39
+        },
+        {
+          "ordinal": 67,
+          "visual": 99,
+          "material": 69
+        },
+        {
+          "ordinal": 83,
+          "visual": 44,
+          "material": 38
+        },
+        {
+          "ordinal": 84,
+          "visual": 45,
+          "material": 39
+        },
+        {
+          "ordinal": 88,
+          "visual": 98,
+          "material": 69
+        },
+        {
+          "ordinal": 121,
+          "visual": 93,
+          "material": 66
+        },
+        {
+          "ordinal": 123,
+          "visual": 92,
+          "material": 65
+        },
+        {
+          "ordinal": 125,
+          "visual": 2409,
+          "material": 471
+        },
+        {
+          "ordinal": 444,
+          "visual": 2625,
+          "material": 38
+        },
+        {
+          "ordinal": 445,
+          "visual": 2627,
+          "material": 39
+        },
+        {
+          "ordinal": 692,
+          "visual": 2624,
+          "material": 38
+        },
+        {
+          "ordinal": 693,
+          "visual": 2626,
+          "material": 39
+        },
+        {
+          "ordinal": 708,
+          "visual": 2618,
+          "material": 471
+        },
+        {
+          "ordinal": 709,
+          "visual": 2619,
+          "material": 471
+        },
+        {
+          "ordinal": 1056,
+          "visual": 107,
+          "material": 76
+        }
+      ],
+      "diagnostic_draw_count": 18,
+      "tree_batches": 290,
+      "tree_instances": 573,
+      "tree_digest": "dbe5513e6f0dae0f",
+      "zero_triangles": 0,
+      "sha256": {
+        "main.color.raw": "5d0d11940106a5a344a02ace29c4a5ad203e2cd121ce08b7ccfe5028304ce461",
+        "main.depth.raw": "ef77560d855d844e50db2579044f18c85c46873900deb3917194eed4157c5aa4",
+        "main.id.raw": "57a600700bace5d20bbf7d2a180a6f151c4089968a476e72b205b899667ee8ef",
+        "main.issued": "1fd8b479afff2cce9fab00944a7fc6af444e9f44719d5eca4e35f027bc5d6da0",
+        "main.trees": "e558d4a2f854e74e9fe0ab328abb9dd1b0f62b5301b023feb2097630bf734ce6"
+      }
+    },
+    "800": {
+      "foreground_pixels": 3392014,
+      "diagnostic_pixels": 0,
+      "color": {
+        "total_pixels": 3686400,
+        "changed_pixels": 0,
+        "exact_bytes": true,
+        "max_channel_delta": 0,
+        "mean_channel_delta": 0.0
+      },
+      "drawn_material_kinds": {
+        "1": 860,
+        "0": 18,
+        "3": 163,
+        "2": 45
+      },
+      "visible_material_kinds": {
+        "1": 190,
+        "3": 50,
+        "2": 18
+      },
+      "visible_pixel_kinds": {
+        "1": 997383,
+        "3": 1182902,
+        "2": 1211729
+      },
+      "tree_visible_pixels": {
+        "ST": 624046,
+        "PM": 694848
+      },
+      "multi_instance_batches": 67,
+      "diagnostic_draws": [
+        {
+          "ordinal": 11,
+          "visual": 95,
+          "material": 68
+        },
+        {
+          "ordinal": 13,
+          "visual": 97,
+          "material": 69
+        },
+        {
+          "ordinal": 33,
+          "visual": 84,
+          "material": 38
+        },
+        {
+          "ordinal": 34,
+          "visual": 85,
+          "material": 39
+        },
+        {
+          "ordinal": 62,
+          "visual": 99,
+          "material": 69
+        },
+        {
+          "ordinal": 78,
+          "visual": 44,
+          "material": 38
+        },
+        {
+          "ordinal": 79,
+          "visual": 45,
+          "material": 39
+        },
+        {
+          "ordinal": 83,
+          "visual": 98,
+          "material": 69
+        },
+        {
+          "ordinal": 116,
+          "visual": 93,
+          "material": 66
+        },
+        {
+          "ordinal": 118,
+          "visual": 92,
+          "material": 65
+        },
+        {
+          "ordinal": 120,
+          "visual": 2409,
+          "material": 471
+        },
+        {
+          "ordinal": 458,
+          "visual": 2625,
+          "material": 38
+        },
+        {
+          "ordinal": 459,
+          "visual": 2627,
+          "material": 39
+        },
+        {
+          "ordinal": 756,
+          "visual": 2624,
+          "material": 38
+        },
+        {
+          "ordinal": 757,
+          "visual": 2626,
+          "material": 39
+        },
+        {
+          "ordinal": 766,
+          "visual": 2619,
+          "material": 471
+        },
+        {
+          "ordinal": 1073,
+          "visual": 107,
+          "material": 76
+        },
+        {
+          "ordinal": 1082,
+          "visual": 1453,
+          "material": 171
+        }
+      ],
+      "diagnostic_draw_count": 18,
+      "tree_batches": 265,
+      "tree_instances": 547,
+      "tree_digest": "731b27e311b070d1",
+      "zero_triangles": 0,
+      "sha256": {
+        "main.color.raw": "c4521f9726ada56b0730658450b75b20cba9dd5b3316efc25905c90f2458b09f",
+        "main.depth.raw": "4e468c34ad0c2c1e8ad8acc2d51f7de83b80297cc453e7775a08930d065ae0e4",
+        "main.id.raw": "0dc1d4183453164f9af30041693cb384c343512c8ac3020b63367a93a0b5ce08",
+        "main.issued": "8f78708f9653387e8ce03978ef684ed5ae4cd4d8130ffbf3eb8855ec729b232e",
+        "main.trees": "1d44eb65027c4d1def77590c5cf6ea1493d8376bc3cc0859fe8fc78c7fb153e8"
+      }
+    },
+    "1600": {
+      "foreground_pixels": 3686400,
+      "diagnostic_pixels": 3333,
+      "color": {
+        "total_pixels": 3686400,
+        "changed_pixels": 0,
+        "exact_bytes": true,
+        "max_channel_delta": 0,
+        "mean_channel_delta": 0.0
+      },
+      "drawn_material_kinds": {
+        "1": 375,
+        "0": 7,
+        "2": 50,
+        "3": 108
+      },
+      "visible_material_kinds": {
+        "0": 2,
+        "1": 32,
+        "2": 3
+      },
+      "visible_pixel_kinds": {
+        "0": 3333,
+        "1": 3564250,
+        "2": 118817
+      },
+      "tree_visible_pixels": {},
+      "multi_instance_batches": 50,
+      "diagnostic_draws": [
+        {
+          "ordinal": 6,
+          "visual": 95,
+          "material": 68
+        },
+        {
+          "ordinal": 8,
+          "visual": 97,
+          "material": 69
+        },
+        {
+          "ordinal": 47,
+          "visual": 93,
+          "material": 66
+        },
+        {
+          "ordinal": 49,
+          "visual": 92,
+          "material": 65
+        },
+        {
+          "ordinal": 52,
+          "visual": 2409,
+          "material": 471
+        },
+        {
+          "ordinal": 76,
+          "visual": 2556,
+          "material": 38
+        },
+        {
+          "ordinal": 77,
+          "visual": 2557,
+          "material": 39
+        }
+      ],
+      "diagnostic_draw_count": 7,
+      "tree_batches": 206,
+      "tree_instances": 381,
+      "tree_digest": "afc47879d8a8024f",
+      "zero_triangles": 0,
+      "sha256": {
+        "main.color.raw": "259289db5beb6fef06d6ad2c0bf3183d21a703247b62fdbcc48004a0318d7ff9",
+        "main.depth.raw": "c8152c03b0020329bfdec0e43ae991dbb3ca77e1f21c3625a9b86c37d2b79acb",
+        "main.id.raw": "d242b39fff3bf4d13f43d19e9fadce0cf34486730d5245763b07278710bbb9ce",
+        "main.issued": "c366a2264ddfc0b79be55bc969f2c1bbbf799759fbac084c800dacdb7b18c09a",
+        "main.trees": "f3003ebcfe68c85e468778982467044e40e9f5032037c6e8c7ca65e916bf033f"
+      }
+    },
+    "1760": {
+      "foreground_pixels": 3686400,
+      "diagnostic_pixels": 32049,
+      "color": {
+        "total_pixels": 3686400,
+        "changed_pixels": 0,
+        "exact_bytes": true,
+        "max_channel_delta": 0,
+        "mean_channel_delta": 0.0
+      },
+      "drawn_material_kinds": {
+        "1": 356,
+        "0": 7,
+        "2": 49,
+        "3": 99
+      },
+      "visible_material_kinds": {
+        "0": 2,
+        "1": 28,
+        "2": 3,
+        "3": 1
+      },
+      "visible_pixel_kinds": {
+        "0": 32049,
+        "1": 3645291,
+        "2": 7189,
+        "3": 1871
+      },
+      "tree_visible_pixels": {
+        "PM": 3845
+      },
+      "multi_instance_batches": 44,
+      "diagnostic_draws": [
+        {
+          "ordinal": 6,
+          "visual": 95,
+          "material": 68
+        },
+        {
+          "ordinal": 8,
+          "visual": 97,
+          "material": 69
+        },
+        {
+          "ordinal": 47,
+          "visual": 93,
+          "material": 66
+        },
+        {
+          "ordinal": 49,
+          "visual": 92,
+          "material": 65
+        },
+        {
+          "ordinal": 52,
+          "visual": 2409,
+          "material": 471
+        },
+        {
+          "ordinal": 76,
+          "visual": 2556,
+          "material": 38
+        },
+        {
+          "ordinal": 77,
+          "visual": 2557,
+          "material": 39
+        }
+      ],
+      "diagnostic_draw_count": 7,
+      "tree_batches": 188,
+      "tree_instances": 332,
+      "tree_digest": "e7b5d24563e5d2e2",
+      "zero_triangles": 0,
+      "sha256": {
+        "main.color.raw": "7ee1a32157c9e2bcdfa72158de24797658db5c197bce88fb048305d377ac721c",
+        "main.depth.raw": "7227f4543ff256d282a49183c0a5a8d9a60a1a713b65aff1cea35b6b9322b5fb",
+        "main.id.raw": "4a29b371d395ec0c73c67f8b787334e3e0886ec21a091b9db875aefcbe19c80e",
+        "main.issued": "b3708c9b110a2dcf2f15bafc7a7e700ad1efc8ae1059dc075a368e01fc84deaa",
+        "main.trees": "7739be57ca41e9ef450b9dc215be095180dc44a48d1a8dba80355c901a2e29d3"
+      }
+    },
+    "1768": {
+      "foreground_pixels": 3686400,
+      "diagnostic_pixels": 51111,
+      "color": {
+        "total_pixels": 3686400,
+        "changed_pixels": 0,
+        "exact_bytes": true,
+        "max_channel_delta": 0,
+        "mean_channel_delta": 0.0
+      },
+      "drawn_material_kinds": {
+        "1": 352,
+        "0": 7,
+        "2": 49,
+        "3": 99
+      },
+      "visible_material_kinds": {
+        "0": 2,
+        "1": 33,
+        "2": 2,
+        "3": 1
+      },
+      "visible_pixel_kinds": {
+        "0": 51111,
+        "1": 3626119,
+        "2": 6984,
+        "3": 2186
+      },
+      "tree_visible_pixels": {
+        "PM": 4599
+      },
+      "multi_instance_batches": 43,
+      "diagnostic_draws": [
+        {
+          "ordinal": 6,
+          "visual": 95,
+          "material": 68
+        },
+        {
+          "ordinal": 8,
+          "visual": 97,
+          "material": 69
+        },
+        {
+          "ordinal": 47,
+          "visual": 93,
+          "material": 66
+        },
+        {
+          "ordinal": 49,
+          "visual": 92,
+          "material": 65
+        },
+        {
+          "ordinal": 51,
+          "visual": 2409,
+          "material": 471
+        },
+        {
+          "ordinal": 75,
+          "visual": 2556,
+          "material": 38
+        },
+        {
+          "ordinal": 76,
+          "visual": 2557,
+          "material": 39
+        }
+      ],
+      "diagnostic_draw_count": 7,
+      "tree_batches": 188,
+      "tree_instances": 327,
+      "tree_digest": "c20abde8d3f60dec",
+      "zero_triangles": 0,
+      "sha256": {
+        "main.color.raw": "f67eb68833132330c95e15c9f6849669609a6be36278784a278a4c1a0a10744a",
+        "main.depth.raw": "7ea565649fc3dd2e73d7f171548a008c1c034c52e200102c10b421256835419a",
+        "main.id.raw": "2d9ce8a1d3e67399f8d15649da932e427fb0dece167a891d442c57effb928c2e",
+        "main.issued": "2dc256ee5ecb1a06d0614f86381a30e2d89b83ab4c67f337b18395a4f0769042",
+        "main.trees": "0f712e0f2c48fe2c62652985d431cb2a83628de0fd222fb4eb4708c300a3c07b"
+      }
+    },
+    "1769": {
+      "foreground_pixels": 3686400,
+      "diagnostic_pixels": 44111,
+      "color": {
+        "total_pixels": 3686400,
+        "changed_pixels": 0,
+        "exact_bytes": true,
+        "max_channel_delta": 0,
+        "mean_channel_delta": 0.0
+      },
+      "drawn_material_kinds": {
+        "1": 65,
+        "0": 5,
+        "2": 10,
+        "3": 8
+      },
+      "visible_material_kinds": {
+        "0": 2,
+        "1": 33,
+        "2": 2,
+        "3": 1
+      },
+      "visible_pixel_kinds": {
+        "0": 44111,
+        "1": 3633061,
+        "2": 7021,
+        "3": 2207
+      },
+      "tree_visible_pixels": {
+        "PM": 4699
+      },
+      "multi_instance_batches": 14,
+      "diagnostic_draws": [
+        {
+          "ordinal": 11,
+          "visual": 95,
+          "material": 68
+        },
+        {
+          "ordinal": 13,
+          "visual": 97,
+          "material": 69
+        },
+        {
+          "ordinal": 21,
+          "visual": 92,
+          "material": 65
+        },
+        {
+          "ordinal": 23,
+          "visual": 2409,
+          "material": 471
+        },
+        {
+          "ordinal": 54,
+          "visual": 93,
+          "material": 66
+        }
+      ],
+      "diagnostic_draw_count": 5,
+      "tree_batches": 20,
+      "tree_instances": 39,
+      "tree_digest": "692400cc8e2326d7",
+      "zero_triangles": 0,
+      "sha256": {
+        "main.color.raw": "96f23e919b5245615564e2d9a5cee52b1bf421cda11c6af7d1d82dc42f235526",
+        "main.depth.raw": "0fd0953f22596578737a457c58daa551dd732d99b5582c28427f07f76b6dde56",
+        "main.id.raw": "b60d48c190081d918d9100914c6d8d8ab941eb1029bb534cf5237925a367fd60",
+        "main.issued": "9c6e6e7cc224581516696ea607d5f76d3532b91a0c930c4b668be0b82f0a2133",
+        "main.trees": "3c26fb307dca3b586c8142d0bf6527be40340dec6283cf1c2ec5db30880345ea"
+      }
+    },
+    "1770": {
+      "foreground_pixels": 3686400,
+      "diagnostic_pixels": 44778,
+      "color": {
+        "total_pixels": 3686400,
+        "changed_pixels": 0,
+        "exact_bytes": true,
+        "max_channel_delta": 0,
+        "mean_channel_delta": 0.0
+      },
+      "drawn_material_kinds": {
+        "1": 66,
+        "0": 5,
+        "2": 10,
+        "3": 9
+      },
+      "visible_material_kinds": {
+        "0": 2,
+        "1": 33,
+        "2": 2,
+        "3": 1
+      },
+      "visible_pixel_kinds": {
+        "0": 44778,
+        "1": 3632289,
+        "2": 7044,
+        "3": 2289
+      },
+      "tree_visible_pixels": {
+        "PM": 4815
+      },
+      "multi_instance_batches": 14,
+      "diagnostic_draws": [
+        {
+          "ordinal": 11,
+          "visual": 95,
+          "material": 68
+        },
+        {
+          "ordinal": 13,
+          "visual": 97,
+          "material": 69
+        },
+        {
+          "ordinal": 22,
+          "visual": 92,
+          "material": 65
+        },
+        {
+          "ordinal": 24,
+          "visual": 2409,
+          "material": 471
+        },
+        {
+          "ordinal": 56,
+          "visual": 93,
+          "material": 66
+        }
+      ],
+      "diagnostic_draw_count": 5,
+      "tree_batches": 20,
+      "tree_instances": 39,
+      "tree_digest": "fe1366788000f14d",
+      "zero_triangles": 0,
+      "sha256": {
+        "main.color.raw": "812dd8b4cae024de248be1178570e1a271fefcee87046fdc766770cdf3c77ba7",
+        "main.depth.raw": "0bf5a3c07821e070911fa6241e915776af4462a78d02b65203c0851e3f1f8795",
+        "main.id.raw": "1d05fd77d37379a70da60b21e7a8d59b2c951918937f88506a00c90936840141",
+        "main.issued": "5604487c531fae353b6b57417304c303ea3d02032c647531bf10863fcf409bfa",
+        "main.trees": "eb098d4d2ebda4e26f7c22613a3acc2651dedebf698a20466611d00c3e75fb80"
+      }
+    },
+    "1775": {
+      "foreground_pixels": 3686400,
+      "diagnostic_pixels": 58630,
+      "color": {
+        "total_pixels": 3686400,
+        "changed_pixels": 0,
+        "exact_bytes": true,
+        "max_channel_delta": 0,
+        "mean_channel_delta": 0.0
+      },
+      "drawn_material_kinds": {
+        "1": 66,
+        "0": 5,
+        "2": 10,
+        "3": 10
+      },
+      "visible_material_kinds": {
+        "0": 2,
+        "1": 28,
+        "2": 2,
+        "3": 1
+      },
+      "visible_pixel_kinds": {
+        "0": 58630,
+        "1": 3618107,
+        "2": 7146,
+        "3": 2517
+      },
+      "tree_visible_pixels": {
+        "PM": 5347
+      },
+      "multi_instance_batches": 14,
+      "diagnostic_draws": [
+        {
+          "ordinal": 11,
+          "visual": 95,
+          "material": 68
+        },
+        {
+          "ordinal": 13,
+          "visual": 97,
+          "material": 69
+        },
+        {
+          "ordinal": 22,
+          "visual": 92,
+          "material": 65
+        },
+        {
+          "ordinal": 24,
+          "visual": 2409,
+          "material": 471
+        },
+        {
+          "ordinal": 57,
+          "visual": 93,
+          "material": 66
+        }
+      ],
+      "diagnostic_draw_count": 5,
+      "tree_batches": 20,
+      "tree_instances": 39,
+      "tree_digest": "afc002285635e287",
+      "zero_triangles": 0,
+      "sha256": {
+        "main.color.raw": "53e5b4b25063b3c3096b08e7974a177c783ee491acb7b6ef9280c13de7ef8760",
+        "main.depth.raw": "3090eabeb66e81ee93a5dc10954c29039ce1c5a1b595897293d32ff2a3e3795f",
+        "main.id.raw": "59beaa227d1e1b7846a841e4370b8f93ac4078858085642f647f6ba18d7de48c",
+        "main.issued": "05fbd5aeb99c9d9ab14ffec45420d321a5c29dde4d4c9d031b825d0cad454386",
+        "main.trees": "79015175de56f48c754419bf1b5c66e3c4c0ba7e77ba6fec0108b7d4b6bb9115"
+      }
+    },
+    "1900": {
+      "foreground_pixels": 3686400,
+      "diagnostic_pixels": 160132,
+      "color": {
+        "total_pixels": 3686400,
+        "changed_pixels": 0,
+        "exact_bytes": true,
+        "max_channel_delta": 0,
+        "mean_channel_delta": 0.0
+      },
+      "drawn_material_kinds": {
+        "1": 34,
+        "0": 5,
+        "2": 13,
+        "3": 8
+      },
+      "visible_material_kinds": {
+        "0": 2,
+        "1": 13,
+        "2": 2,
+        "3": 1
+      },
+      "visible_pixel_kinds": {
+        "0": 160132,
+        "1": 3505425,
+        "2": 8911,
+        "3": 11932
+      },
+      "tree_visible_pixels": {
+        "PM": 17916
+      },
+      "multi_instance_batches": 0,
+      "diagnostic_draws": [
+        {
+          "ordinal": 3,
+          "visual": 95,
+          "material": 68
+        },
+        {
+          "ordinal": 5,
+          "visual": 97,
+          "material": 69
+        },
+        {
+          "ordinal": 14,
+          "visual": 92,
+          "material": 65
+        },
+        {
+          "ordinal": 16,
+          "visual": 2409,
+          "material": 471
+        },
+        {
+          "ordinal": 57,
+          "visual": 93,
+          "material": 66
+        }
+      ],
+      "diagnostic_draw_count": 5,
+      "tree_batches": 11,
+      "tree_instances": 11,
+      "tree_digest": "d62542797f8b806e",
+      "zero_triangles": 0,
+      "sha256": {
+        "main.color.raw": "06faa0e9bb7b02d24199be15aafbc44c8c9596e105762153991cd8a4d88fd081",
+        "main.depth.raw": "8dbe45ee23c3bb9a0f922c7b20be425a417c8bc9c1133c123009a1d63c7fba3c",
+        "main.id.raw": "17e3100dca9f175d23f392513798bd2e2aa4604b1c16a6950c18e0a2cf4ce44e",
+        "main.issued": "1a8ecd7652fd5420153b01504ea5f5e4111fdb3b5f6e32cea6bdbfa0b30d30a4",
+        "main.trees": "97dfc49e2403e987b158b7a8b8ce97fe9e42f2df647a7af772398cf951db022f"
+      }
+    },
+    "1972": {
+      "foreground_pixels": 3686400,
+      "diagnostic_pixels": 298316,
+      "color": {
+        "total_pixels": 3686400,
+        "changed_pixels": 0,
+        "exact_bytes": true,
+        "max_channel_delta": 0,
+        "mean_channel_delta": 0.0
+      },
+      "drawn_material_kinds": {
+        "0": 5,
+        "1": 65,
+        "3": 17,
+        "2": 22
+      },
+      "visible_material_kinds": {
+        "0": 2,
+        "1": 10,
+        "2": 3,
+        "3": 2
+      },
+      "visible_pixel_kinds": {
+        "0": 298316,
+        "1": 3342914,
+        "2": 14208,
+        "3": 30962
+      },
+      "tree_visible_pixels": {
+        "PM": 40481,
+        "ST": 1085
+      },
+      "multi_instance_batches": 5,
+      "diagnostic_draws": [
+        {
+          "ordinal": 0,
+          "visual": 95,
+          "material": 68
+        },
+        {
+          "ordinal": 2,
+          "visual": 97,
+          "material": 69
+        },
+        {
+          "ordinal": 11,
+          "visual": 93,
+          "material": 66
+        },
+        {
+          "ordinal": 13,
+          "visual": 92,
+          "material": 65
+        },
+        {
+          "ordinal": 15,
+          "visual": 2409,
+          "material": 471
+        }
+      ],
+      "diagnostic_draw_count": 5,
+      "tree_batches": 36,
+      "tree_instances": 41,
+      "tree_digest": "49fadeae0c0b0d04",
+      "zero_triangles": 0,
+      "sha256": {
+        "main.color.raw": "b68d0e0336dc7b972e0c9d2c2bd2ea315eb37f22559819f1327c9709d11fe184",
+        "main.depth.raw": "05cb398a0e60ea2391e47320d131e17fa90bf332c7c875a155485d1671db038f",
+        "main.id.raw": "f7b530cbc796abd2f36c73837884428a10abbb7c0027b9de657f95b675227fd8",
+        "main.issued": "59f31449dfc4386d0c1cb21eb6fd62e79a5b18042fa688334e178dc0d1471d2f",
+        "main.trees": "02ce9f622d2bc44888c537ffd84807081f8fec51d11a41fecf4f843773dfa4e6"
+      }
+    },
+    "2050": {
+      "foreground_pixels": 3684783,
+      "diagnostic_pixels": 0,
+      "color": {
+        "total_pixels": 3686400,
+        "changed_pixels": 0,
+        "exact_bytes": true,
+        "max_channel_delta": 0,
+        "mean_channel_delta": 0.0
+      },
+      "drawn_material_kinds": {
+        "1": 179,
+        "0": 5,
+        "3": 54,
+        "2": 31
+      },
+      "visible_material_kinds": {
+        "1": 12,
+        "2": 9,
+        "3": 6
+      },
+      "visible_pixel_kinds": {
+        "1": 3451019,
+        "2": 90353,
+        "3": 143411
+      },
+      "tree_visible_pixels": {
+        "ST": 85,
+        "PM": 151594
+      },
+      "multi_instance_batches": 21,
+      "diagnostic_draws": [
+        {
+          "ordinal": 7,
+          "visual": 93,
+          "material": 66
+        },
+        {
+          "ordinal": 9,
+          "visual": 92,
+          "material": 65
+        },
+        {
+          "ordinal": 11,
+          "visual": 2409,
+          "material": 471
+        },
+        {
+          "ordinal": 28,
+          "visual": 2556,
+          "material": 38
+        },
+        {
+          "ordinal": 29,
+          "visual": 2557,
+          "material": 39
+        }
+      ],
+      "diagnostic_draw_count": 5,
+      "tree_batches": 110,
+      "tree_instances": 148,
+      "tree_digest": "35466cacb999dd49",
+      "zero_triangles": 0,
+      "sha256": {
+        "main.color.raw": "647d57facb949900d7ea800ab1fe8300d87275d3cdb11b06a0e0337a96ccaf49",
+        "main.depth.raw": "4e8c257116f1c478dfdb5c72739721847752ae94d48333f762404c000c50b74b",
+        "main.id.raw": "ca28be65de7e73f918a166004919ce99867c3fd69b3cda6b4f445e018642529a",
+        "main.issued": "b4076b6bba34b03733b6e7434d57ebe685d30253acdc35348736fd78fc6c4207",
+        "main.trees": "7fa0da1e79980dab98483be66588a8d8470d2bc923991941e0fb48492c79924b"
+      }
+    },
+    "2125": {
+      "foreground_pixels": 3686400,
+      "diagnostic_pixels": 0,
+      "color": {
+        "total_pixels": 3686400,
+        "changed_pixels": 0,
+        "exact_bytes": true,
+        "max_channel_delta": 0,
+        "mean_channel_delta": 0.0
+      },
+      "drawn_material_kinds": {
+        "1": 49,
+        "2": 10,
+        "3": 14,
+        "0": 2
+      },
+      "visible_material_kinds": {
+        "1": 2
+      },
+      "visible_pixel_kinds": {
+        "1": 3686400
+      },
+      "tree_visible_pixels": {},
+      "multi_instance_batches": 3,
+      "diagnostic_draws": [
+        {
+          "ordinal": 10,
+          "visual": 93,
+          "material": 66
+        },
+        {
+          "ordinal": 12,
+          "visual": 92,
+          "material": 65
+        }
+      ],
+      "diagnostic_draw_count": 2,
+      "tree_batches": 25,
+      "tree_instances": 29,
+      "tree_digest": "b3e1ca5b797957a5",
+      "zero_triangles": 0,
+      "sha256": {
+        "main.color.raw": "4e4efd36efddb8e71677a8534914bacd3f959170ac3358d664a04fa0de7a49e0",
+        "main.depth.raw": "384770fbb3c70bd7c162cdcade26a3a7522f428bfc21ba92d415e482ec96f678",
+        "main.id.raw": "a24201ccaa6af69b537a4d7fe5e36eb2488820d1355011d8a1bcf0cbad42e30e",
+        "main.issued": "6d01bc3d0acff9d02569e598ecce5afc77a8334f4e7e54a27b6928bbd5d6edac",
+        "main.trees": "007f905fd6b912806bd232375d0cbab0cf1a4d3e11527fc147c3fc1bc780e418"
+      }
+    },
+    "2299": {
+      "foreground_pixels": 3686400,
+      "diagnostic_pixels": 0,
+      "color": {
+        "total_pixels": 3686400,
+        "changed_pixels": 0,
+        "exact_bytes": true,
+        "max_channel_delta": 0,
+        "mean_channel_delta": 0.0
+      },
+      "drawn_material_kinds": {
+        "1": 50,
+        "2": 11,
+        "3": 13,
+        "0": 2
+      },
+      "visible_material_kinds": {
+        "1": 3
+      },
+      "visible_pixel_kinds": {
+        "1": 3686400
+      },
+      "tree_visible_pixels": {},
+      "multi_instance_batches": 3,
+      "diagnostic_draws": [
+        {
+          "ordinal": 10,
+          "visual": 93,
+          "material": 66
+        },
+        {
+          "ordinal": 12,
+          "visual": 92,
+          "material": 65
+        }
+      ],
+      "diagnostic_draw_count": 2,
+      "tree_batches": 25,
+      "tree_instances": 29,
+      "tree_digest": "a5299f3ea689f1a7",
+      "zero_triangles": 0,
+      "sha256": {
+        "main.color.raw": "1be83fcba57854f6c6f34726c3e1204e6ad6d41e731fe81f7bd2882177c6d20a",
+        "main.depth.raw": "be4217ae8f42d01946e698db565787e10f39b8e823220c5664319b101b44f2a3",
+        "main.id.raw": "c5f968ca45ede5e118f5730d3beb97dd281a35d6f2284f3f8afd805fd3b367cc",
+        "main.issued": "ffb7dc64ef4b0e13adae4f9224919bb7b7e2905824ba4eddfc86187f9c9086c3",
+        "main.trees": "5a412f954847b9ca8c2428e2b170697649b7ad52a6b3d123ef1fcc28d77423a2"
+      }
+    },
+    "2500": {
+      "foreground_pixels": 3686400,
+      "diagnostic_pixels": 284755,
+      "color": {
+        "total_pixels": 3686400,
+        "changed_pixels": 0,
+        "exact_bytes": true,
+        "max_channel_delta": 0,
+        "mean_channel_delta": 0.0
+      },
+      "drawn_material_kinds": {
+        "0": 5,
+        "1": 64,
+        "3": 18,
+        "2": 24
+      },
+      "visible_material_kinds": {
+        "0": 2,
+        "1": 10,
+        "2": 3,
+        "3": 2
+      },
+      "visible_pixel_kinds": {
+        "0": 284755,
+        "1": 3354705,
+        "2": 14676,
+        "3": 32264
+      },
+      "tree_visible_pixels": {
+        "PM": 41767,
+        "ST": 1268
+      },
+      "multi_instance_batches": 7,
+      "diagnostic_draws": [
+        {
+          "ordinal": 0,
+          "visual": 95,
+          "material": 68
+        },
+        {
+          "ordinal": 2,
+          "visual": 97,
+          "material": 69
+        },
+        {
+          "ordinal": 11,
+          "visual": 93,
+          "material": 66
+        },
+        {
+          "ordinal": 13,
+          "visual": 92,
+          "material": 65
+        },
+        {
+          "ordinal": 15,
+          "visual": 2409,
+          "material": 471
+        }
+      ],
+      "diagnostic_draw_count": 5,
+      "tree_batches": 36,
+      "tree_instances": 43,
+      "tree_digest": "2d7e76674544d863",
+      "zero_triangles": 0,
+      "sha256": {
+        "main.color.raw": "49968e5f356979920251777265edc980393d6f09d9c87f02e75149895384f8af",
+        "main.depth.raw": "79dbe2cf1d33b39c478be75b7dfcd26f2d1c15739971103e48c8e9412ac4f25f",
+        "main.id.raw": "40cab04bbb463139cfccd25e221f4654e9dd1f2569e36467006688fcbefd75ba",
+        "main.issued": "03de72506e03562f0559fce3276f9aa0b39dc6699a089c7bd1a15fc6709c5696",
+        "main.trees": "3dcb2cf340a9e0beb8f8e6d18321ce25e0e4ee587e0d985454af128eddaee9c6"
+      }
+    }
+  },
+  "pm_transitions": 320,
+  "pm_transition_example": {
+    "vbId": 0,
+    "vBase": 9607,
+    "vCount": 242,
+    "ibId": 0,
+    "iBase": 124350,
+    "iCount": 4374,
+    "payload_sha256": "6a70334d7914866a1df4cd39bff1905699cc14583cf1d2974d24bcbc1c8602a8",
+    "samples": [
+      50,
+      250,
+      800,
+      1600,
+      1760,
+      1768
+    ],
+    "windows": [
+      [
+        127182,
+        600
+      ],
+      [
+        127206,
+        612
+      ],
+      [
+        127248,
+        636
+      ],
+      [
+        127257,
+        642
+      ]
+    ]
+  },
+  "visible_pixel_kinds": {
+    "1": 45276726,
+    "2": 4576661,
+    "3": 3876715,
+    "0": 977215
+  },
+  "tree_visible_pixels": {
+    "ST": 2258106,
+    "PM": 2273905
+  },
+  "multi_instance_batches": 403
+}

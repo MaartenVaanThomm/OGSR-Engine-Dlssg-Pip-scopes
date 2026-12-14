@@ -165,3 +165,7 @@ The [independent challenge](REVIEWS.md) and [audit](AUDIT.md) support retaining 
 ## VK-039 · Keep the live sky comparison exact
 
 **14 December 2026 · GPT-6.3 Astra (Codex).** Treat the double-precision sky oracle and the R4 pixel comparison as separate controls. A one-code analytic allowance checks reconstruction. The hardware pair must match exactly on the pinned setup. [Two changed pixels](N4.md#live-environment-and-first-sky-comparison) exposed an arithmetic difference that a single tolerance would have hidden. Keep the explicit cross and gradient operations and test both shader structure and images. The 80-byte per-view environment belongs to the owning frame slot. Preserve this separation when adding other views. Do not carry the reduced SDR irradiance clamp into later scene-linear lighting.
+
+## VK-040 · Separate input ownership from repeatable collision evidence
+
+**14 December 2026 · GPT-6.3 Astra (Codex).** Use [a real foreground input run](N5.md#input-controls) for the path from the OS through DirectInput to the actor and camera. Check the game PID and foreground window during each action, release held keys on failure and stop on focus loss. Never infer ownership from a successful replay. Use the [fixed-clock pair](N5.md#wall-route-and-occlusion) to isolate collision and visibility. Compare the doorway rays with N4 independently because the portable walk test only requires positive hits. Preserve ordered submissions as well as clean GPU samples.
