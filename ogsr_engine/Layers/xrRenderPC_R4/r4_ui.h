@@ -25,6 +25,9 @@
 #include <cstring>
 #include <unordered_map>
 #include <vector>
+#include <d3d11.h>
+#include <d3d11shader.h>
+#include <d3dcompiler.h>
 #include <wrl/client.h>
 
 #include "../../Include/level_ui.h"
@@ -37,6 +40,24 @@ namespace detail {
 using Microsoft::WRL::ComPtr;
 
 static_assert(sizeof(level_ui::Vertex) == 20u, "level_ui::Vertex must be the packed 20-byte TL layout");
+
+// FXC does not guarantee semantic-name casing (e.g. SV_Target), so compare
+// case-insensitively and rely on SystemValueType for system semantics.
+inline bool semanticNameEquals(const char* a, const char* b) {
+    if (!a || !b) {
+        return false;
+    }
+    while (*a && *b) {
+        char ca = *a >= 'A' && *a <= 'Z' ? static_cast<char>(*a - 'A' + 'a') : *a;
+        char cb = *b >= 'A' && *b <= 'Z' ? static_cast<char>(*b - 'A' + 'a') : *b;
+        if (ca != cb) {
+            return false;
+        }
+        ++a;
+        ++b;
+    }
+    return *a == *b;
+}
 
 struct UiConstants {
     float invSize[2];
@@ -110,12 +131,17 @@ inline bool reflectVs(ID3DBlob* vsBlob) {
         Msg("LEVELUI error r4ui_vs_input_count");
         return false;
     }
+    // Frozen IA contract: POSITION0 float2 @0, COLOR0 R8G8B8A8_UNORM @8,
+    // TEXCOORD0 float2 @12. Check semantic, register, component type and
+    // component masks, not just names.
     const char* names[3]{ "POSITION", "COLOR", "TEXCOORD" };
+    const UINT8 masks[3]{ 0x3u, 0xFu, 0x3u }; // float2, rgba8, float2
     for (UINT i = 0u; i < 3u; ++i) {
         D3D11_SIGNATURE_PARAMETER_DESC pd{};
         if (FAILED(refl->GetInputParameterDesc(i, &pd)) || !pd.SemanticName ||
-            std::strcmp(pd.SemanticName, names[i]) != 0 || pd.SemanticIndex != 0u ||
-            pd.Register != i) {
+            !semanticNameEquals(pd.SemanticName, names[i]) || pd.SemanticIndex != 0u ||
+            pd.Register != i || pd.ComponentType != D3D_REGISTER_COMPONENT_FLOAT32 ||
+            pd.Mask != masks[i] || pd.ReadWriteMask != masks[i]) {
             Msg("LEVELUI error r4ui_vs_input_%u", i);
             return false;
         }
@@ -130,15 +156,57 @@ inline bool reflectPs(ID3DBlob* psBlob) {
         Msg("LEVELUI error r4ui_ps_reflect_failed_0x%08x", static_cast<unsigned>(hr));
         return false;
     }
-    D3D11_SHADER_INPUT_BIND_DESC bind{};
-    if (FAILED(refl->GetResourceBindingDescByName("t0", &bind)) ||
-        bind.Type != D3D_SIT_TEXTURE || bind.BindPoint != 0u || bind.BindCount != 1u) {
+    // Frozen PS contract: exactly one Texture2D at slot t0 and one sampler
+    // at slot s0. "t0"/"s0" are binding registers, not guaranteed variable
+    // names, so enumerate the actually bound resources by index and require
+    // the correct type, slot and bind count.
+    D3D11_SHADER_DESC desc{};
+    if (FAILED(refl->GetDesc(&desc))) {
+        Msg("LEVELUI error r4ui_ps_reflect_desc");
+        return false;
+    }
+    bool foundTexture = false;
+    bool foundSampler = false;
+    for (UINT i = 0u; i < desc.BoundResources; ++i) {
+        D3D11_SHADER_INPUT_BIND_DESC bind{};
+        if (FAILED(refl->GetResourceBindingDesc(i, &bind))) {
+            Msg("LEVELUI error r4ui_ps_bind_desc_%u", i);
+            return false;
+        }
+        if (bind.BindPoint == 0u && bind.BindCount == 1u) {
+            if (bind.Type == D3D_SIT_CBUFFER) {
+                continue; // frozen b0; verified separately by reflectConstants
+            }
+            if (bind.Type == D3D_SIT_TEXTURE && !foundTexture) {
+                foundTexture = true;
+            } else if (bind.Type == D3D_SIT_SAMPLER && !foundSampler) {
+                foundSampler = true;
+            } else {
+                Msg("LEVELUI error r4ui_ps_bind_slot0_conflict_%u", i);
+                return false;
+            }
+        }
+    }
+    if (!foundTexture) {
         Msg("LEVELUI error r4ui_ps_texture_binding");
         return false;
     }
-    if (FAILED(refl->GetResourceBindingDescByName("s0", &bind)) ||
-        bind.Type != D3D_SIT_SAMPLER || bind.BindPoint != 0u || bind.BindCount != 1u) {
+    if (!foundSampler) {
         Msg("LEVELUI error r4ui_ps_sampler_binding");
+        return false;
+    }
+    // Frozen PS output contract: single SV_TARGET0 float4 @0.
+    if (desc.OutputParameters != 1u) {
+        Msg("LEVELUI error r4ui_ps_output_count");
+        return false;
+    }
+    D3D11_SIGNATURE_PARAMETER_DESC outPd{};
+    if (FAILED(refl->GetOutputParameterDesc(0u, &outPd)) || !outPd.SemanticName ||
+        outPd.SystemValueType != D3D_NAME_TARGET ||
+        !semanticNameEquals(outPd.SemanticName, "SV_TARGET") || outPd.SemanticIndex != 0u ||
+        outPd.Register != 0u || outPd.ComponentType != D3D_REGISTER_COMPONENT_FLOAT32 ||
+        outPd.Mask != 0xFu) {
+        Msg("LEVELUI error r4ui_ps_output_0");
         return false;
     }
     return reflectConstants(refl.Get(), "ps");
@@ -477,6 +545,17 @@ inline bool render(const level_ui::Frame& frame, const std::vector<uint8_t>& bef
     std::vector<detail::ComPtr<ID3D11Buffer>> vertexBuffers;
     vertexBuffers.reserve(frame.draws.size());
 
+    // Assemble the actually issued Frame in draw order; each Draw is appended
+    // immediately after its deferred->Draw so the hashed sequence is the real
+    // issued order, not the input frame.
+    level_ui::Frame issuedFrame{};
+    issuedFrame.deviceFrame = frame.deviceFrame;
+    issuedFrame.width = frame.width;
+    issuedFrame.height = frame.height;
+    issuedFrame.menu = frame.menu;
+    issuedFrame.sample = frame.sample;
+    issuedFrame.draws.reserve(frame.draws.size());
+
     uint32_t issued = 0u;
     for (const level_ui::Draw& draw : frame.draws) {
         if (draw.vertices.empty()) {
@@ -540,7 +619,12 @@ inline bool render(const level_ui::Frame& frame, const std::vector<uint8_t>& bef
         };
         deferred->RSSetScissorRects(1u, &clip);
         deferred->Draw(static_cast<UINT>(draw.vertices.size()), 0u);
+        issuedFrame.draws.push_back(draw);
         ++issued;
+    }
+    if (issued != frame.draws.size() || issuedFrame.draws.size() != frame.draws.size()) {
+        Msg("LEVELUI error r4ui_issued_count_mismatch");
+        return false;
     }
 
     detail::ComPtr<ID3D11CommandList> cmdList;
@@ -578,7 +662,7 @@ inline bool render(const level_ui::Frame& frame, const std::vector<uint8_t>& bef
 
     out.before = before;
     out.issued = issued;
-    out.digest = level_ui::digest(frame);
+    out.digest = level_ui::digest(issuedFrame);
     return true;
 }
 
