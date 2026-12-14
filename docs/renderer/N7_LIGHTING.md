@@ -479,3 +479,26 @@ The [offline checker](../../tools/renderer_research/level_lighting/DIRECT.md) at
 | Torch repeat `bu12` | 18 | 1,029,534 | 0 | 0.000455 |
 
 All five original views failed solely on the direct-light comparison. Of the 53,479 failing positions, 548 exceeded 0.01. All 1,008 Python tests passed across 13 suites, including 24 direct-light tests. This check covers the unshadowed accumulation at sampled positions. The scene resolve, coverage, pose history and R4 comparison have separate checks.
+
+## Animated surface inventory
+
+A private build from `2f915f84d` measured the actual pass and the retained vertex data at each accepted rigid, skinned and first-person draw. The probe reads the existing lighting state after its ordinary per-item update. It adds no update, texture load or draw. The instrumented executable SHA-256 was `964175777a7c927f6b4045246b52a92d8adabb5e074e3d620cc0d505741a7b49`. All 3,593 staged files matched the production revision after restoration.
+
+The 1440p torch capture `an12` contained 92,489 rigid, 154,552 skinned and 11,672 first-person draws, counting loading and both views. The observed counts matched all 9,257 stream summaries. Every accepted draw had a six-face lighting estimate. Values ranged from 0.00392 to 0.80944. The 118 passes used eight pixel shader variants.
+
+| Selected surface | Draws | Dry pixel texture slots in order |
+| --- | ---: | --- |
+| Flat | 100,549 | Base |
+| Flat with alpha test | 18,141 | Base |
+| Bump | 6 | Base, normal |
+| Classic parallax | 55,823 | Base, normal, height |
+| Classic parallax with detail | 50,035 | Base, normal, height, detail, detail normal, correction |
+| PN triangles with bump | 22,484 | Base, normal |
+| PN triangles with detail | 3 | Base, normal, detail, detail normal, correction |
+| First-person PN triangles | 11,672 | Base, normal |
+
+The first-person third slot holds the rain texture. Omitting that slot for dry shading leaves 248 distinct images, 2,471 mip levels and 412,229,948 tight bytes. The 34,159 draws with active hull and domain shaders require a separate check of tessellated geometry. Preserve the existing coverage comparison while testing material inputs, then measure the alpha-test and tessellation changes separately.
+
+For the first occurrence of each of 140 mesh keys, all 233,657 UV pairs were finite. The counts by influence were 114 single, 24 double and two triple. On 36 keys, 3,265 tangent pairs in total were non-finite or had a vector shorter than 0.000001. Three keys had at least one non-finite pair. The existing mesh key excludes these extra vertex channels, so the new cache must hold the original vertex block and distinguish its layout. Record repairs and retain the mesh normal where the tangent frame cannot be used.
+
+The route and all 250 sampled files matched `bt12`. The strict input comparison failed on four of 24,448 rows, all skin digests on loading frames 197–198 and 202–203. The nine targeted plays between 1089 and 1183 matched the `et12` object, child, mesh, world and palette checks on 372 rigid and 706 skinned draws. This run did not reproduce the alternate in-play pose history. The sampled file match leaves those earlier failures open.
