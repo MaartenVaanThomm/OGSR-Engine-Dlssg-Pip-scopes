@@ -330,3 +330,22 @@ The [offline gloss verifier](../../tools/renderer_research/level_lighting/GLOSS.
 The private comparison matched all 4,889 stock bindings to the R4 pass inventory and rejected a one-draw rotation at 1,282 positions. All 23,416,978 static pixels fell inside the ranges implied by the relevant channels across all source mips. This range check cannot establish the exact UV or mip. The stock and torch routes diverge before sample 800. Applying the stock pass list blindly to the torch run failed at 1,068 versus 1,104 draws. Only five torch views with byte-identical ordered draw records reused the stock pass comparison, covering 3,735 draws. All other torch bindings were checked against the available load-time variants for the shader ID.
 
 On the same 10,767,199 static pixels near R4 depth, mean absolute gloss error fell from 10.920 to 0.365 codes out of 255. Exact matches increased from 4,629,997 to 8,772,958. These diagnostics use the earlier proximity rule and do not establish matched geometry or image parity. Detail textures and terrain still differ. The baseline mean normal angle differs by 87.56° on the foliage override and 14.85° on detailed terrain. Both still use mesh normals in this build.
+
+### Foliage and dry terrain normals
+
+The [normal comparison](evidence/2026-12-14-n7-foliage-terrain.json) uses the Release snapshot `71abc0042`. All 3,589 staged source files matched `56a1e58ea` after the shader commit. All 524 C++ tests passed. The [surface shader](../../ogsr_engine/Include/level_surface_shader.h) uses the selected pass's stage-one texture for the foliage override. For detailed terrain it uses the four masked normal maps and interpolated tangent basis. The existing 704-image catalog contained the required images.
+
+Mean angle to the full R4 `pc` normals on the original stock depth-proximity set, in degrees. The last two columns replace the measured world-space normal with a control before computing the angle.
+
+| Surface | Compared pixels | Mesh only | Mapped | Swap X and Z | Straight up |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Foliage override | 1,146,245 | 87.56 | 4.39 | 29.28 | 32.54 |
+| Detailed terrain | 4,625,220 | 14.85 | 4.25 | 32.22 | 21.96 |
+
+34,405 foliage and 4,034 terrain pixels still differed by more than 30 degrees. Restricting the diagnostic to the 1,136,492 nearby foliage pixels with the expected R4 gloss byte of 51 gave 3.86 degrees mean error. This subset does not replace the broader counts or establish surface identity.
+
+A separate check decoded the native normals, reversed the camera rotation and recovered the two dry foliage texture channels from the ratios to the positive up component. All 6,043,792 stock foliage pixels fell within the BC3 channel ranges across all mips with three byte values of slack. Swapping the two recovered channels failed on 186,613 pixels. The old mesh normals failed the up or range check on 5,520,715 pixels. On the R4 side, the same test failed on 5,279 nearby pixels and zero in the gloss-matched subset.
+
+Compare `na12` and `nb12` with the preceding `gl12` and `gm12` captures. The independent pass lookup matched all 623 and 1,939 foliage normal bindings respectively. Each sampled foliage draw logs `LEVELGBLEAF` with device frame, view, ordinal and texture ID. Both pairs retained every ID, depth, packed view depth, hemisphere and material code, base RGB, gloss byte and draw receipt. Normal, accumulation and scene changes stayed within the two selected surface classes. The earlier input controls `gl0` and `gm0` reproduced the routes, light packets and geometry. Both launches retired every present. No error exceeded 0.001 at 1,428,730 sampled foreground positions in the CPU lighting comparison. All 34 interaction and 13 walk checks passed on the torch route.
+
+These checks cover dry conditions. Other static bump materials, animated surfaces, weather and the earlier full-renderer differences remain open.
