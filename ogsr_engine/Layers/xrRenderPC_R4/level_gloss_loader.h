@@ -21,9 +21,11 @@
 // bind() resolves one live SPass for an accepted real group (called by D):
 // it classifies the actual PS, resolves the required stages through the
 // load-time name map (no per-draw linear scan), re-reads stage 0 and the
-// flora weights, validates and returns the binding. It never logs and never
-// touches state: every problem fails closed with false. No pointer is ever
-// used as identity; the map is keyed by normalized texture name only.
+// flora weights, resolves the parallax words (height stage 2 plus the live
+// console values, profile-gated) and validates everything through
+// validateParallax. It never logs and never touches state: every problem
+// fails closed with false. No pointer is ever used as identity; the map is
+// keyed by normalized texture name only.
 // N7 M1 D static detail: load() runs a second scan over the same inventory
 // in the same order (same classifications, priority-0 HQ/LQ E[0]/E[1]
 // pass 0): DetailBump appends pixel stages 3 and 5 in that order, detail
@@ -34,8 +36,19 @@
 // detailCorrection; detail Flat: stage 1 -> detailImage plus the real
 // stage-0 m_detail_scale -> flatDetailScale), never appending, and gates on
 // level_gloss::validateDetail.
+// N7 M1 static parallax (D): load() runs a third scan over the same
+// inventory in the same order with the same validated classifications: only
+// passes with level_gloss::parallaxFor(ps) != None append pixel stage 2
+// (the height map), with the same dedup, stage safety and poison; every
+// other pass appends nothing and performs no extra lookup. bind() resolves
+// the height id from the actual pass through the load-time map, never
+// appending: Classic takes the real ps_r2_df_parallax_h, Steep the real
+// ps_ssfx_pom xyzw and only under the pinned profile (R2FLAG_STEEP_PARALLAX
+// active, no refine pass), and every bind is gated on
+// level_gloss::validateParallax. No D3D calls anywhere in this file.
 // Static gloss load side by Muse Spark (Meta MSL, T3 Code); static detail by
-// Muse Spark (Meta MSL, T3 Code).
+// Muse Spark (Meta MSL, T3 Code); static parallax by Muse Spark (Meta MSL,
+// T3 Code).
 
 #include <cmath>
 #include <cstdint>
@@ -325,6 +338,44 @@ inline bool load(const xr_vector<ref_shader>& shaders) {
             }
         }
     }
+    // N7 M1 static parallax third scan: same inventory, same order, same
+    // pass filter and same validated classifications. Only passes with a
+    // non-None parallax class append pixel stage 2 (the height map), with
+    // the same dedup, stage safety and poison as the scans above; every
+    // other pass appends nothing and performs no additional lookup.
+    for (uint32_t shaderId = 0; shaderId < shaders.size(); ++shaderId) {
+        const ref_shader& holder = shaders[shaderId];
+        if (!holder._get())
+            continue;
+        const Shader* shader = holder._get();
+        for (uint32_t e = 0; e < 2; ++e) {
+            const ref_selement& element = shader->E[e];
+            if (!element._get())
+                continue;
+            if (element->flags.iPriority / 2u != 0u)
+                continue;
+            if (element->passes.empty())
+                continue;
+            const ref_pass& passHolder = element->passes[0];
+            if (!passHolder._get())
+                continue;
+            const SPass* pass = passHolder._get();
+            if (!pass->ps._get() || pass->ps->cName.c_str() == nullptr)
+                continue;
+            level_gloss::Mode mode{};
+            if (!level_gloss::classify(pass->ps->cName.c_str(), mode))
+                continue;
+            if (level_gloss::parallaxFor(pass->ps->cName.c_str()) == level_gloss::Parallax::None)
+                continue;
+            uint32_t id = level_gloss::unused;
+            uint32_t failStage = 0;
+            if (!detail::appendStageImage(pass, 2, true, failStage, id)) {
+                s = State{};
+                Msg("LEVELTEX error gloss_bad_stage shader=%u stage=%u", shaderId, failStage);
+                return false;
+            }
+        }
+    }
     s.ready = true;
     return true;
 }
@@ -400,9 +451,35 @@ inline bool bind(SPass* pass, level_gloss::Binding& out) {
             return false;
         binding.flatDetailScale = base->m_detail_scale;
     }
-    if (!level_gloss::validateSurface(binding, level_texture::instance().names.size()))
-        return false;
-    if (!level_gloss::validateDetail(binding, level_texture::instance().names.size()))
+    // N7 M1 static parallax: no texture lookup on disabled paths. None keeps
+    // the default words (unused height, zero height/AO) untouched; Classic
+    // and Steep resolve the pixel-stage-2 height id through the load-time
+    // map, never appending. Classic takes the real ps_r2_df_parallax_h;
+    // Steep takes the real ps_ssfx_pom xyzw and only under the pinned
+    // profile (R2FLAG_STEEP_PARALLAX active with no refine pass): any other
+    // Steep configuration fails closed as unsupported.
+    binding.parallax = level_gloss::parallaxFor(pass->ps->cName.c_str());
+    if (binding.parallax != level_gloss::Parallax::None) {
+        uint32_t heightId = level_gloss::unused;
+        uint32_t heightStage = 0;
+        if (!detail::appendStageImage(pass, 2, false, heightStage, heightId))
+            return false;
+        binding.heightImage = heightId;
+        if (binding.parallax == level_gloss::Parallax::Classic) {
+            binding.parallaxHeight = ps_r2_df_parallax_h;
+        } else {
+            if (!ps_r2_ls_flags.test(R2FLAG_STEEP_PARALLAX) || ps_ssfx_pom_refine)
+                return false;
+            binding.pom[0] = ps_ssfx_pom.x;
+            binding.pom[1] = ps_ssfx_pom.y;
+            binding.pom[2] = ps_ssfx_pom.z;
+            binding.pom[3] = ps_ssfx_pom.w;
+        }
+    }
+    // Every bind, including Parallax::None, is gated on validateParallax,
+    // which chains validateDetail (and through it validateSurface and
+    // validate) with the parallax word contract on top.
+    if (!level_gloss::validateParallax(binding, level_texture::instance().names.size()))
         return false;
     out = binding;
     return true;

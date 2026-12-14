@@ -84,9 +84,11 @@
 // level_gloss::Binding per draw (from level_gloss_loader::bind over the
 // group's own SPass), joined to the view alongside staticMaterial and logged
 // as sampled-only LEVELGBGLOSS rows after LEVELGBMAT, followed by one
-// sampled-only LEVELGBLEAF row per Foliage draw in ascending draw order and
+// sampled-only LEVELGBLEAF row per Foliage draw in ascending draw order,
 // one sampled-only LEVELGBDETAIL row per draw with a detail image in
-// ascending draw order. Without the arm nothing in this file changes.
+// ascending draw order and one sampled-only LEVELGBPOM row per non-None
+// parallax draw in ascending draw order. Without the arm nothing in this
+// file changes.
 // Authors: Grok 4.7 (Cursor); surface additions by GLM 5.3 Flash (Z.ai);
 // foliage additions by GLM 5.3 Flash (Z.ai); atmosphere additions by
 // Qwen4 35B-A3B UD-Q6_K_XL (Modal, T3 Code); rigid-producer hooks by
@@ -95,7 +97,8 @@
 // DeepSeek V4.1 Flash 1017 (deepseek); lighting-producer hooks by
 // Qwen3.8-Max (OpenAI, T3 Code); deferred static-material producer by
 // GLM 5.3 Flash (Z.ai, T3 Code); gloss rows by Muse Spark (Meta, T3 Code);
-// detail rows by Muse Spark (Meta MSL, T3 Code)
+// detail rows by Muse Spark (Meta MSL, T3 Code);
+// parallax rows by Muse Spark (Meta MSL, T3 Code)
 
 #include <cstdint>
 #include <cstdio>
@@ -979,6 +982,42 @@ inline void logStaticDetail(uint32_t dev, bool pip, const std::vector<level_glos
     }
 }
 
+// LEVELGBPOM <dev> <pip|main> <drawOrdinal> <mode> <heightImage>
+// <parallaxHeightBits> <pomXBits> <pomYBits> <pomZBits> <pomWBits>: the
+// static parallax inputs of one gloss draw whose parallax class is not
+// None, in ascending draw-ordinal order. mode is the decimal parallax word
+// (1 Classic, 2 Steep) and heightImage the decimal height catalog id; the
+// five float words are IEEE bit patterns printed as lowercase hex8.
+inline void logStaticPom(uint32_t dev, bool pip, const std::vector<level_gloss::Binding>& bindings) {
+    static_assert(sizeof(float) == sizeof(uint32_t), "parallax float words require 32-bit float");
+    char hex[9];
+    for (size_t i = 0; i < bindings.size(); ++i) {
+        const level_gloss::Binding& b = bindings[i];
+        if (b.parallax == level_gloss::Parallax::None)
+            continue;
+        uint32_t bits[5];
+        std::memcpy(&bits[0], &b.parallaxHeight, sizeof(bits[0]));
+        for (int k = 0; k < 4; ++k)
+            std::memcpy(&bits[1 + k], &b.pom[k], sizeof(bits[1 + k]));
+        std::string line = "LEVELGBPOM ";
+        level_live::appendU32(line, dev);
+        line.push_back(' ');
+        line += pip ? "pip" : "main";
+        line.push_back(' ');
+        level_live::appendU32(line, static_cast<uint32_t>(i));
+        line.push_back(' ');
+        level_live::appendU32(line, static_cast<uint32_t>(b.parallax));
+        line.push_back(' ');
+        level_live::appendU32(line, b.heightImage);
+        for (uint32_t word : bits) {
+            std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(word));
+            line.push_back(' ');
+            line += hex;
+        }
+        Msg("%s", line.c_str());
+    }
+}
+
 inline void beginGBuffer() {
     initOnce();
     State& s = state();
@@ -1330,6 +1369,12 @@ inline void commit(
     // hex8).
     if (view.deferred && sampled)
         logStaticDetail(view.frame, view.pip, view.staticGloss);
+    // N7 M1 static parallax: one LEVELGBPOM row per draw whose parallax
+    // class is not None, in ascending draw-ordinal order, after all
+    // LEVELGBDETAIL rows of the same sampled deferred view. Unsigned
+    // decimal throughout except the five float bit words (lowercase hex8).
+    if (view.deferred && sampled)
+        logStaticPom(view.frame, view.pip, view.staticGloss);
 }
 
 inline void fillBinding(const void* key, level_live::Candidate& candidate) {
