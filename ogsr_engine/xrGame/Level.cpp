@@ -56,6 +56,7 @@
 #include "UIGameSP.h"
 #include "ui/UIPDAWnd.h"
 #include "ui/UIBtnHint.h"
+#include "../Layers/xrRenderPC_R4/level_ui_tap.h"
 
 #include "embedded_editor/embedded_editor_main.h"
 #include "..\xr_3da\xr_ioc_cmd.h"
@@ -448,6 +449,25 @@ void RenderPipBullets()
     ::Render->ui_is_rendering = prev_ui;
 }
 
+// N6.3 -level_ui on Vulkan, by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// The Vulkan path never runs seqRender, so CLevel::OnRender and the cursor client are not
+// called. This runs only the UI half of the stock OnRender (the same HUD, button hint and
+// window rect calls, in the same order) plus the seqRender cursor client that follows it,
+// between the capture begin and the single flat submit done by the world pass. No world,
+// shader or D3D call. The 3D PDA and debug draws of the stock path are not part of the
+// flat contract.
+void CLevel::OnRenderFlatUi()
+{
+    ::Render->ui_is_rendering = true;
+    level_ui_tap::game();
+    HUD().RenderUI();
+    if (g_btnHint)
+        g_btnHint->OnRender();
+    draw_wnds_rects();
+    GetUICursor()->OnRender();
+    ::Render->ui_is_rendering = false;
+}
+
 void CLevel::OnRender()
 {
     inherited::OnRender();
@@ -500,6 +520,9 @@ void CLevel::OnRender()
         Render->AfterUIRender();
     }
 
+    // N6.3 -level_ui (R4): begin the gameplay UI capture right before the real HUD draws.
+    // No-op in every other mode; Vulkan reaches the same call through OnRenderFlatUi.
+    level_ui_tap::game();
     HUD().RenderUI();
 
     if (g_btnHint)

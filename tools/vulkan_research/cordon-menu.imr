@@ -1,0 +1,10 @@
+# N6.3 paused-menu Cordon fixture by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+fixed_dt 0.01
+settle 3000
+cmd pip_bench replay
+cmd immersion_route_capture 1
+wait 30
+marker ui64_menu
+cmd main_menu on
+wait 2000
+quit

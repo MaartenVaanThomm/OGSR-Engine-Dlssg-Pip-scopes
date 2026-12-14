@@ -1,11 +1,13 @@
 // N5.2 in-process save reload lifecycle by Gemini 4 Hydrogen (Medium) (Antigravity), 14 December 2026.
 // N5.3 minimized window suspension by Gemini 4 Hydrogen Medium (Antigravity), 14 December 2026.
 // N6.1 pose-timing join for rigid reference comparisons by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// N6.3 -level_ui Vulkan flat UI frame (real HUD / paused menu draws before the single flat submit) by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 #include "stdafx.h"
 #include "../xrGame/ImmersionReplay.h"
 #include "../Include/vk_game_api.h"
 #include "../Include/vk_walk_telemetry.h"
 #include "vk_startup.h"
+#include "../Layers/xrRenderPC_R4/vk_flat_bridge.h"
 
 #include "x_ray.h"
 #include "render.h"
@@ -400,7 +402,31 @@ void CRenderDevice::on_idle()
                     // normal precache countdown and previous camera updates.
                     R_ASSERT(!g_bRendering && !vk_game::frameOpen);
                     g_bRendering = TRUE;
-                    ::Render->Render();
+                    // [N6.3] -level_ui: the Vulkan path bypasses seqRender, so the real UI draws are
+                    // invoked here, once per device frame, and only for flat runs. The capture opens
+                    // before the real HUD (game) or dialog (paused menu) draws and closes at the single
+                    // flat submit: world.frame() submits the game frame, the menu submits here. A menu
+                    // frame never reaches the world pass. Ordinary runs take the unchanged Render().
+                    bool flatMenu = false;
+                    if (vk_startup::options.flat)
+                    {
+                        flatMenu = IsMainMenuActive();
+                        if (flatMenu)
+                        {
+                            g_pGamePersistent->m_pMainMenu->RenderFlatMenu();
+                            if (!vk_flat::submitNative(nullptr))
+                                vk_game::failed = true;
+                        }
+                        else if (g_pGameLevel)
+                            g_pGameLevel->OnRenderFlatUi();
+                        else
+                        {
+                            Msg("LEVELUI error missing_level");
+                            vk_game::failed = true;
+                        }
+                    }
+                    if (!flatMenu && !vk_game::failed)
+                        ::Render->Render();
                     if (!vk_game::failed)
                     {
                         ImmersionReplay::OnPresentedFrame();

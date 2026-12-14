@@ -9,6 +9,7 @@ class CUIMessageBoxEx;
 #include "UIDialogHolder.h"
 #include "ui/UIWndCallback.h"
 #include "ui_base.h"
+#include "UICursor.h"
 
 class CMainMenu : public IMainMenu, public IInputReceiver, public pureRender, public CDialogHolder, public CUIWndCallback, public CDeviceResetNotifier
 
@@ -81,6 +82,13 @@ public:
     void OnRenderPPUI_PP();
 
     virtual void OnRender();
+    // N6.3 -level_ui on Vulkan (no seqRender): the real paused-menu draws, then the cursor client that
+    // stock runs after the menu. Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+    void RenderFlatMenu() override
+    {
+        OnRender();
+        GetUICursor()->OnRender();
+    }
     virtual void OnFrame(void);
     virtual void StartStopMenu(CUIDialogWnd* pDialog, bool bDoHideIndicators);
     virtual bool UseIndicators() { return false; }

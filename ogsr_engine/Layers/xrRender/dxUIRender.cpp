@@ -3,6 +3,8 @@
 
 #include "dxUIShader.h"
 
+#include "level_ui_collect.h"
+
 dxUIRender UIRenderImpl;
 
 void dxUIRender::CreateUIGeom()
@@ -23,6 +25,30 @@ void dxUIRender::SetShader(IUIShader& shader)
     VERIFY(&pShader);
     VERIFY(pShader->hShader);
     RCache.set_Shader(pShader->hShader);
+
+    // N6 M4 D: the backend keeps no readable shader pointer after the bind, and
+    // a batch may bind its shader after StartPrimitive (the crosshair does), so
+    // snapshot the actual pixel shader identity here. Inert when the opt-in
+    // collector is not armed; the snapshot is cleared so it can never go stale.
+    if (!level_ui_tap::collecting())
+    {
+        level_ui_collect::clear_ui_shader();
+        return;
+    }
+
+    const char* ps = nullptr;
+    Shader* boundShader = pShader->hShader._get();
+    if (boundShader)
+    {
+        ShaderElement* element = boundShader->E[0]._get();
+        if (element && !element->passes.empty())
+        {
+            SPass* pass = element->passes[0]._get();
+            if (pass && pass->ps._get())
+                ps = pass->ps._get()->cName.c_str();
+        }
+    }
+    level_ui_collect::observe_ui_shader(ps);
 }
 
 void dxUIRender::SetAlphaRef(int aref)
@@ -35,6 +61,13 @@ void dxUIRender::SetScissor(Irect* rect)
 {
     RCache.set_Scissor(rect);
     RCache.StateManager.OverrideScissoring(rect ? true : false, TRUE);
+
+    // N6 M4 D: set_Scissor applies the rectangle and forgets it, so mirror the
+    // exact clip here for the portable stream. Four integers, no allocation.
+    if (rect)
+        level_ui_collect::set_clip(true, rect->x1, rect->y1, rect->x2, rect->y2);
+    else
+        level_ui_collect::set_clip(false, 0, 0, 0, 0);
 }
 
 void dxUIRender::GetActiveTextureResolution(Fvector2& res)
@@ -65,6 +98,10 @@ void dxUIRender::PushPoint(float x, float y, float z, u32 C, float u, float v)
         ++LIT_pv;
         break;
     case pttTL:
+        // N6 M4 D: mirror the original TL arguments before the mapped write;
+        // FVF::TL::set regenerates z/w, which the portable layout leaves to the
+        // vertex shader. Inert unless an armed TL batch is being captured.
+        level_ui_collect::push_ui_vertex(x, y, C, u, v);
         TL_pv->set(x, y, C, u, v);
         ++TL_pv;
         break;
@@ -79,6 +116,15 @@ void dxUIRender::StartPrimitive(u32 iMaxVerts, ePrimitiveType primType, ePointTy
     m_iMaxVerts = iMaxVerts;
     PrimitiveType = primType;
     m_PointType = pointType;
+
+    // N6 M4 D: the single collector check of a UI batch; the default path only
+    // pays one storing call. Unsupported layouts fail loudly once when armed.
+    level_ui_collect::Topology topology = level_ui_collect::Topology::None;
+    if (primType == ptTriList)
+        topology = level_ui_collect::Topology::TriangleList;
+    else if (primType == ptLineList)
+        topology = level_ui_collect::Topology::LineList;
+    level_ui_collect::begin_ui(topology, pointType == pttTL);
 
     switch (m_PointType)
     {
@@ -141,7 +187,21 @@ void dxUIRender::FlushPrimitive()
     }
 
     if (primCount > 0)
+    {
         RCache.Render(d3dPrimType, vOffset, primCount);
+
+        // N6 M4 D: submit strictly after the real issue, in issue order, with
+        // the vertex count the primitive actually consumed. Only the bound
+        // atlas descriptor and the display extent are read; never upload memory.
+        if (level_ui_collect::ui_active())
+        {
+            CTexture* texture = RCache.get_ActiveTexture(0);
+            const u32 drawn = (PrimitiveType == ptTriList) ? primCount * 3 : primCount * 2;
+            level_ui_collect::submit_ui(Device.dwWidth, Device.dwHeight, drawn,
+                texture ? texture->GetName() : nullptr, texture ? texture->get_Width() : 0,
+                texture ? texture->get_Height() : 0);
+        }
+    }
 
     PrimitiveType = ptNone;
     m_PointType = pttNone;

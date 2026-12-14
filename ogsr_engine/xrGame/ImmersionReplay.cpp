@@ -1,3 +1,4 @@
+// N6.3 -level_ui_inventory input routing and evidence logging by Gemini 4 Hydrogen (Medium), December 2026.
 #include "stdafx.h"
 #include "ImmersionReplay.h"
 #include "../Include/immersion_replay_script.h"
@@ -5,10 +6,14 @@
 #include "pip_bench.h"
 
 #include "Actor.h"
+#include "HUDManager.h"
 #include "Inventory.h"
 #include "Level.h"
 #include "torch.h"
 #include "PHWorld.h"
+#include "UI.h"
+#include "UIGameSP.h"
+#include "ui/UIInventoryWnd.h"
 #include "Weapon.h"
 #include "xr_level_controller.h"
 #include "GamePersistent.h"
@@ -16,6 +21,7 @@
 #include "../xr_3da/CameraBase.h"
 #include "../xr_3da/XR_IOConsole.h"
 #include "../xr_3da/xr_ioc_cmd.h"
+#include "../xr_3da/vk_startup.h"
 
 #include <shellapi.h>
 #include <array>
@@ -117,6 +123,7 @@ struct Replay
     std::ofstream route;      // <csv>.route.csv, only with immersion_route_capture 1
     RouteState routePrev;
     std::vector<HeldAction> held;
+    bool inventoryHeld{};
     CLevel* level{};
     CActor* actor{};
     Clock::time_point readySince{};
@@ -239,6 +246,36 @@ bool LevelHandsRequested()
     return requested;
 }
 
+// Opt-in inventory UI interaction rows (launch flags -level_ui_inventory -level_ui -level_hands,
+// exact and case-sensitive, plus vk_startup::options.flatInventory) on top of reference replay.
+bool LevelUiInventoryRequested()
+{
+    static const bool requested = [] {
+        int count{};
+        bool hasUi = false;
+        bool hasInv = false;
+        if (auto argv = CommandLineToArgvW(GetCommandLineW(), &count))
+        {
+            for (int i = 1; i < count; ++i)
+            {
+                const std::wstring_view arg{argv[i]};
+                if (arg == L"-level_ui")
+                    hasUi = true;
+                else if (arg == L"-level_ui_inventory")
+                    hasInv = true;
+            }
+            LocalFree(argv);
+        }
+        return hasUi && hasInv;
+    }();
+    return requested;
+}
+
+bool LevelInventoryActive()
+{
+    return vk_startup::options.flatInventory && LevelUiInventoryRequested() && LevelHandsActive();
+}
+
 // The torch the actor owns in its torch slot, by slot and owner, never by name or test actor.
 CTorch* ActorTorch(CActor* actor)
 {
@@ -290,6 +327,100 @@ void LogTorchSample(const Replay& run)
     }
     Log("LEVELTORCH " + LevelNum(dev) + ' ' + LevelNum(play) + ' ' + LevelNum(actorID) + ' ' +
         LevelNum(torch->ID()) + ' ' + LevelBool(torch->torch_active()));
+}
+
+struct InventoryState
+{
+    bool valid{};
+    const char* error{};
+    CUI* ui{};
+    CUIGameSP* gameSp{};
+    bool visible{};
+    const char* receiver{"none"};
+};
+
+const char* ReceiverLabel(CUI* ui, const CUIGameSP* gameSp)
+{
+    auto* mir = ui->MainInputReceiver();
+    if (!mir)
+        return "none";
+    if (gameSp && mir == gameSp->InventoryMenu)
+        return "inventory";
+    return "other";
+}
+
+InventoryState QueryInventoryState()
+{
+    InventoryState state;
+    if (!Has_HUD())
+    {
+        state.error = "no_hud";
+        return state;
+    }
+    state.ui = HUD().GetUI();
+    if (!state.ui)
+    {
+        state.error = "no_ui";
+        return state;
+    }
+    state.gameSp = smart_cast<CUIGameSP*>(state.ui->UIGame());
+    if (!state.gameSp || !state.gameSp->InventoryMenu)
+    {
+        state.error = "no_inventory_menu";
+        return state;
+    }
+    state.visible = state.gameSp->InventoryMenu->IsShown();
+    state.receiver = ReceiverLabel(state.ui, state.gameSp);
+    state.valid = true;
+    return state;
+}
+
+// Route kINVENTORY press/release through the actual bound DIK and HUD().GetUI()->IR_OnKeyboardPress/Release,
+// never global keys, never direct toggling, and never Actor holds. Failures are logged recognizably without fatal exits.
+void RouteInventoryAction(Replay& run, bool down)
+{
+    const unsigned dev = Device.dwFrame;
+    const unsigned play = static_cast<unsigned>(run.playIndex);
+    const char* dir = down ? "down" : "up";
+    const auto before = QueryInventoryState();
+    if (!before.valid)
+    {
+        Log("LEVELINVKEY error " + LevelNum(dev) + ' ' + LevelNum(play) + ' ' + dir + ' ' + before.error);
+        return;
+    }
+    const int dik = get_action_dik(kINVENTORY);
+    if (dik <= 0)
+    {
+        Log("LEVELINVKEY error " + LevelNum(dev) + ' ' + LevelNum(play) + ' ' + dir + " unbound");
+        return;
+    }
+    const bool handled = down ? before.ui->IR_OnKeyboardPress(dik) : before.ui->IR_OnKeyboardRelease(dik);
+    const auto after = QueryInventoryState();
+    if (!after.valid)
+    {
+        Log("LEVELINVKEY error " + LevelNum(dev) + ' ' + LevelNum(play) + ' ' + dir + ' ' + after.error);
+        return;
+    }
+    Log("LEVELINVKEY " + LevelNum(dev) + ' ' + LevelNum(play) + ' ' + dir + ' ' + std::to_string(dik) + ' ' +
+        LevelBool(handled) + ' ' + LevelBool(before.visible) + ' ' + before.receiver + ' ' +
+        LevelBool(after.visible) + ' ' + after.receiver);
+}
+
+// LEVELINVENTORY <dev> <play> <visible> <receiver>, one row per non-flash route sample after live input.
+void LogInventorySample(const Replay& run)
+{
+    if (!LevelInventoryActive())
+        return;
+    const unsigned dev = Device.dwFrame;
+    const unsigned play = static_cast<unsigned>(run.playIndex);
+    const auto state = QueryInventoryState();
+    if (!state.valid)
+    {
+        Log("LEVELINVENTORY error " + LevelNum(dev) + ' ' + LevelNum(play) + ' ' + state.error);
+        return;
+    }
+    Log("LEVELINVENTORY " + LevelNum(dev) + ' ' + LevelNum(play) + ' ' +
+        LevelBool(state.visible) + ' ' + state.receiver);
 }
 
 void WriteDeviceClock(const immersion_sim::Sample& global, const immersion_sim::Sample& continual, float fTimeDelta)
@@ -650,6 +781,24 @@ void WriteField(std::ostream& out, std::string_view text)
 
 void SetAction(Replay& run, const Command& command, EGameActions id)
 {
+    if (id == kINVENTORY && LevelInventoryActive())
+    {
+        if (command.op == Op::Up)
+        {
+            if (run.inventoryHeld)
+            {
+                RouteInventoryAction(run, false);
+                run.inventoryHeld = false;
+            }
+            return;
+        }
+        if (run.inventoryHeld)
+            return;
+        RouteInventoryAction(run, true);
+        run.inventoryHeld = true;
+        return;
+    }
+
     auto found = std::find_if(run.held.begin(), run.held.end(),
         [id](const HeldAction& action) { return action.id == id; });
     if (command.op == Op::Up)
@@ -827,7 +976,10 @@ void WriteRouteSample(Replay& run, const Frame& frame, bool pip, bool zoomed, fl
 
     // After-dispatch sampling: the row reflects the live input of this frame, flash frames excluded.
     if (!flash)
+    {
         LogTorchSample(run);
+        LogInventorySample(run);
+    }
 }
 
 class CCC_Replay final : public IConsole_Command

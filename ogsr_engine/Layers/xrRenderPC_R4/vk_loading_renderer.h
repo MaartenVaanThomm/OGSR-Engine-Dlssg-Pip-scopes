@@ -4,6 +4,7 @@
 // N5.2 per-cycle UI cache retirement by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.1 add_Visual forwarding for the -vk_rigid CPU dynamic walk by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // N6.1 gameplay ViewBase frustum update in OnCameraUpdated by Gemini 4 Hydrogen (Medium), 14 December 2026.
+// N6.3 -level_ui paused-menu prelude tolerance and flat UI cache cleanup by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 #pragma once
 #include "../../Include/vk_game_api.h"
 #include "vk_loading_services.h"
@@ -71,6 +72,7 @@ class VkLoadingRenderer final : public IRender_interface
             xr_delete(RImplementation.Models);
             RImplementation.PSLibrary.OnDestroy();
         }
+        VkClearFlatUiCache(); // N6.3: drop flat collector images before the UI textures go
         VkReleaseUi();
     }
     void reset_begin() override {}
@@ -173,9 +175,18 @@ class VkLoadingRenderer final : public IRender_interface
     void models_Clear(BOOL all) override { if (vk_game::live && RImplementation.Models) RImplementation.models_Clear(all); }
     void models_savePrefetch() override {}
     void models_begin_prefetch1(bool) override {}
-    void Calculate() override { unsupported(__FUNCTION__); }
+    // [N6.3] -level_ui paused menu: the stock CMainMenu::OnRender prelude calls Calculate() and
+    // Render() before its dialog draws. With the menu active there is no world to calculate or
+    // submit (the flat menu frame is submitted separately), so both are no-ops, driven by the
+    // real menu state. In every other case they behave exactly as before.
+    void Calculate() override
+    {
+        if (vk_startup::options.flat && IsMainMenuActive()) return;
+        unsupported(__FUNCTION__);
+    }
     void Render() override
     {
+        if (vk_startup::options.flat && IsMainMenuActive()) return;
         if (!vk_game::live || !world.frame()) unsupported(__FUNCTION__);
     }
     void AfterWorldRender() override {}

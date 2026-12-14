@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "dxFontRender.h"
 
+#include "level_ui_collect.h"
+
 #include "../../xr_3da/GameFont.h"
 
 dxFontRender::dxFontRender() {}
@@ -23,6 +25,10 @@ extern ENGINE_API Fvector2 g_current_font_scale;
 void dxFontRender::RenderFragment(CGameFont& owner, u32& i, bool shadow_mode, float dX, float dY, u32 length, u32 last)
 {
     // fill vertices
+
+    // N6 M4 D: one collector check per font batch. Shadow and foreground are
+    // separate fragments and therefore separate portable draws in issue order.
+    level_ui_collect::begin_font(shadow_mode);
 
     // lock AGP memory
     u32 vOffset;
@@ -101,13 +107,20 @@ void dxFontRender::RenderFragment(CGameFont& owner, u32& i, bool shadow_mode, fl
                     const float tu = (l.x / owner.vTS.x);
                     const float tv = (l.y / owner.vTS.y);
 
+                    // N6 M4 D: mirror the exact v->set arguments before the
+                    // mapped writes; QuadIB order (0,1,2,3,2,1) is applied at
+                    // submission. Inert unless the collector is armed.
+                    level_ui_collect::push_font_vertex(X, Y2, clr2, tu, tv + owner.fTCHeight);
                     v->set(X, Y2, clr2, tu, tv + owner.fTCHeight);
                     v++;
+                    level_ui_collect::push_font_vertex(X, Y, clr, tu, tv);
                     v->set(X, Y, clr, tu, tv);
                     v++;
 
+                    level_ui_collect::push_font_vertex(X + scw, Y2, clr2, tu + fTCWidth, tv + owner.fTCHeight);
                     v->set(X + scw, Y2, clr2, tu + fTCWidth, tv + owner.fTCHeight);
                     v++;
+                    level_ui_collect::push_font_vertex(X + scw, Y, clr, tu + fTCWidth, tv);
                     v->set(X + scw, Y, clr, tu + fTCWidth, tv);
                     v++;
                 }
@@ -130,6 +143,29 @@ void dxFontRender::RenderFragment(CGameFont& owner, u32& i, bool shadow_mode, fl
     {
         RCache.set_Geometry(pGeom);
         RCache.Render(D3DPT_TRIANGLELIST, vOffset, 0, vCount, 0, vCount / 2);
+
+        // N6 M4 D: submit right after the real issue. The font role comes from
+        // the actual pixel shader of the font element, never from a shader name
+        // guess; the atlas is the active texture at issue.
+        if (level_ui_collect::font_active())
+        {
+            CTexture* texture = RCache.get_ActiveTexture(0);
+            const char* ps = nullptr;
+            Shader* shader = pShader._get();
+            if (shader)
+            {
+                ShaderElement* element = shader->E[0]._get();
+                if (element && !element->passes.empty())
+                {
+                    SPass* pass = element->passes[0]._get();
+                    if (pass && pass->ps._get())
+                        ps = pass->ps._get()->cName.c_str();
+                }
+            }
+            level_ui_collect::submit_font(Device.dwWidth, Device.dwHeight, ps,
+                texture ? texture->GetName() : nullptr, texture ? texture->get_Width() : 0,
+                texture ? texture->get_Height() : 0);
+        }
     }
 }
 

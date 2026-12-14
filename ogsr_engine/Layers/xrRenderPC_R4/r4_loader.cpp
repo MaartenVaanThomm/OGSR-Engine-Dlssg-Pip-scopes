@@ -567,9 +567,13 @@ bool registerLiveReference(CRender& renderer, const std::vector<std::string>& fa
 void cordon_live::referenceFrame()
 {
     const auto& s = scene.sample;
-    if (capturePlay(s.play) < 0) return;
+    const int capture = capturePlay(s.play);
+    if (capture < 0) return;
+    // [N6.3] -level_ui: the sampled world planes go to OGSR_VK_OUTPUT\f<device frame>, the same
+    // root and naming as the Vulkan side (the UI bridge reads main.color.raw from there).
+    const bool flat = vk_startup::options.flat;
     wchar_t root[32768];
-    const DWORD size = GetEnvironmentVariableW(L"OGSR_R4_WORLD_CAPTURE", root, static_cast<DWORD>(std::size(root)));
+    const DWORD size = GetEnvironmentVariableW(flat ? L"OGSR_VK_OUTPUT" : L"OGSR_R4_WORLD_CAPTURE", root, static_cast<DWORD>(std::size(root)));
     if (!size || size >= std::size(root) || s.invalid)
     {
         Msg("! CORDONLIVE invalid reference");
@@ -578,7 +582,7 @@ void cordon_live::referenceFrame()
     level_view::View view{};
     view.width = Device.dwWidth;
     view.height = Device.dwHeight;
-    view.directory = std::wstring(root) + L"\\f" + std::to_wstring(s.play);
+    view.directory = std::wstring(root) + L"\\f" + std::to_wstring(flat ? capture : s.play);
     std::memcpy(view.viewProjection, &s.vp._11, sizeof(view.viewProjection));
     view.draws = s.draws;
     view.foliage = scene.foliage;

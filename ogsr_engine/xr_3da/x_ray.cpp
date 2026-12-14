@@ -5,6 +5,7 @@
 //	Oles		- Oles Shishkovtsov
 //	AlexMX		- Alexander Maksimchuk
 // N5.2 in-process save reload lifecycle by Gemini 4 Hydrogen (Medium) (Antigravity), 14 December 2026.
+// N6.3 -level_ui flat UI shutdown at clean close by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 //-----------------------------------------------------------------------------
 #include "stdafx.h"
 #include "../Include/immersion_replay_script.h"
@@ -22,6 +23,7 @@
 #include "splash.h"
 #include "vk_level_probe.h"
 #include "vk_startup.h"
+#include "../Layers/xrRenderPC_R4/vk_flat_bridge.h"
 #include "../Include/vk_game_api.h"
 #include <shellapi.h>
 #include <optional>
@@ -185,6 +187,9 @@ void destroyConsole()
 }
 void destroyEngine()
 {
+    // N6.3: close the flat UI capture state once, before the renderer goes away (no-op outside -level_ui,
+    // idempotent when the engine is destroyed again).
+    vk_flat::shutdown();
     Device.Destroy();
     Engine.Destroy();
 }

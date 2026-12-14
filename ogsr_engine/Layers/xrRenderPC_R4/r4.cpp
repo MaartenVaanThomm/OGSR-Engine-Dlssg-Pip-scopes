@@ -10,6 +10,7 @@
 #include "r4_twin.h"
 #include "cordon_live.h"
 #include "cordon_rigid.h" // N6.1 (Claude Sonnet 5.5)
+#include "vk_flat_bridge.h" // N6.3 -level_ui tap finish (Claude Sonnet 5.5, 14 December 2026)
 #include "r4_casters.h"
 #include "../xrRender/fbasicvisual.h"
 #include "../../xr_3da/CustomHUD.h"
@@ -1086,8 +1087,14 @@ void CRender::End()
         // really issued rigid calls before the diagnostic frame uses the stream.
         if (cordon_rigid::control())
             cordon_rigid::commitControl();
-        cordon_live::referenceFrame();
+        // [N6.3] -level_ui: a paused-menu frame has no sampled world plane (its base is opaque black).
+        if (!vk_flat::menuOpen())
+            cordon_live::referenceFrame();
     }
+    // [N6.3] -level_ui (R4): close the UI capture opened by the real Level/MainMenu callbacks, after
+    // referenceFrame has written this frame's sampled scene planes, and render the sampled UI reference.
+    // A no-op outside -level_ui and when no capture is open; failure quits through vk_flat itself.
+    vk_flat::finishReference();
 
     // DoAsyncScreenshot();
 
@@ -1191,3 +1198,7 @@ void CRender::End()
 
     Target->reset_target_dimensions();
 }
+
+// N6.3 -level_ui flat UI bridge (R4 tap state, level_ui_tap definitions, Vulkan native submit) by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// Included once, last: it needs stdafx.h, HW and Device from this translation unit.
+#include "vk_flat_bridge.inl"

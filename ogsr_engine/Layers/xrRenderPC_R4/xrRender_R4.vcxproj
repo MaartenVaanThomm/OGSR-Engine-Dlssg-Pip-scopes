@@ -492,6 +492,9 @@
     <ClInclude Include="r4_rigid.h" />
     <ClInclude Include="r4_rigid_issue.h" />
     <ClInclude Include="r4_skin.h" />
+    <ClInclude Include="vk_flat_bridge.h" />
+    <ClInclude Include="vk_flat_bridge.inl" />
+    <ClInclude Include="vk_flat_collect.h" />
     <ClInclude Include="vk_loading_renderer.h" />
     <ClInclude Include="vk_loading_services.h" />
     <ClInclude Include="vk_ui.h" />

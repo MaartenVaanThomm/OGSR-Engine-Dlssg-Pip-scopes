@@ -14,6 +14,7 @@
 // N6.2 -vk_skin / -r4_skin / -skin_actor_route opt-ins by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // N6.3 -level_hands first-person hands opt-in (paired with -vk_skin, or with -r4_skin and
 // -r4_rigid_control) by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// N6.3 -level_ui / -level_ui_exit_menu / -level_ui_inventory flat UI opt-ins by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock); Gemini 4 Hydrogen (Medium); Claude Sonnet 5.5 (claude-sonnet-5-5).
 #include <string_view>
 
@@ -41,6 +42,9 @@ struct Options
     bool skin = false; // -vk_skin or -r4_skin; always paired with its backend's rigid
     bool skinActorRoute = false; // -skin_actor_route: supplemental actor route capture list; always with skin
     bool hands = false; // -level_hands: first-person arm stream; always paired with skin (R4: also the matched control)
+    bool flat = false; // -level_ui: flat UI frame (real HUD/menu collector); always paired with hands and an exact reference replay
+    bool flatExitMenu = false; // -level_ui_exit_menu: paused-menu route; only with flat, exclusive with flatInventory
+    bool flatInventory = false; // -level_ui_inventory: inventory route; only with flat, exclusive with flatExitMenu
     bool omitDraw = false;
     bool shiftTransform = false;
     unsigned pose = 0;
@@ -86,6 +90,16 @@ inline Options Select(const wchar_t* const* args, int count)
     bool duplicateReference = false;
     bool nonR4Renderer = false;
     bool hasImmersion = false;
+    bool levelUi = false;
+    bool duplicateLevelUi = false;
+    bool levelUiExitMenu = false;
+    bool duplicateLevelUiExitMenu = false;
+    bool levelUiInventory = false;
+    bool duplicateLevelUiInventory = false;
+    bool hasSim = false;
+    bool duplicateSim = false;
+    bool hasReplay = false;
+    bool duplicateReplay = false;
 
     for (int i = 0; i < count; ++i)
     {
@@ -191,6 +205,24 @@ inline Options Select(const wchar_t* const* args, int count)
                 duplicateHands = true;
             handsSwitch = true;
         }
+        else if (arg == L"-level_ui")
+        {
+            if (levelUi)
+                duplicateLevelUi = true;
+            levelUi = true;
+        }
+        else if (arg == L"-level_ui_exit_menu")
+        {
+            if (levelUiExitMenu)
+                duplicateLevelUiExitMenu = true;
+            levelUiExitMenu = true;
+        }
+        else if (arg == L"-level_ui_inventory")
+        {
+            if (levelUiInventory)
+                duplicateLevelUiInventory = true;
+            levelUiInventory = true;
+        }
         else if (arg == L"-vk_controls")
             result.controls = true;
         else if (arg == L"-vk_startup_only")
@@ -205,6 +237,18 @@ inline Options Select(const wchar_t* const* args, int count)
                 if (hasReference)
                     duplicateReference = true;
                 hasReference = true;
+            }
+            else if (arg == L"-immersion_sim")
+            {
+                if (hasSim)
+                    duplicateSim = true;
+                hasSim = true;
+            }
+            else
+            {
+                if (hasReplay)
+                    duplicateReplay = true;
+                hasReplay = true;
             }
         }
         else if (arg == L"-start" || arg == L"-load")
@@ -245,6 +289,9 @@ inline Options Select(const wchar_t* const* args, int count)
     result.skin = vkSkin || r4Skin;
     result.skinActorRoute = actorRoute;
     result.hands = handsSwitch;
+    result.flat = levelUi;
+    result.flatExitMenu = levelUiExitMenu;
+    result.flatInventory = levelUiInventory;
 
     // Hands ride on the skin pairing (the arm leaves are skeleton parts packed by
     // the skin core). Checked first so the exact request is judged at once and a
@@ -252,7 +299,28 @@ inline Options Select(const wchar_t* const* args, int count)
     // duplicate or orphan switch, the actor route, a mixed backend, or the R4
     // control without its matched opaque mode all fail loudly. Without
     // -level_hands none of this runs and every earlier rule below is unchanged.
-    if (handsSwitch && duplicateHands)
+    // N6.3 flat UI is judged before everything else so an exact -level_ui request is accepted
+    // or rejected whole: no duplicate, orphan mode flag, mixed route, missing hands pairing or
+    // missing exact reference replay (-immersion_reference, -immersion_sim, -immersion_replay,
+    // each exactly once). The backend pairing (Vulkan or matched R4) is then judged by the
+    // hands rules below. Without any -level_ui flag none of this runs and nothing changes.
+    if (duplicateLevelUi)
+        result.error = "duplicate flat UI request";
+    else if ((levelUiExitMenu || levelUiInventory) && !levelUi)
+        result.error = "flat UI route flags require -level_ui";
+    else if (duplicateLevelUiExitMenu || duplicateLevelUiInventory)
+        result.error = "duplicate flat UI route request";
+    else if (levelUiExitMenu && levelUiInventory)
+        result.error = "choose one flat UI route";
+    else if (levelUi && !handsSwitch)
+        result.error = "flat UI requires -level_hands";
+    else if (levelUi && (!hasReference || duplicateReference))
+        result.error = "flat UI requires exactly one -immersion_reference";
+    else if (levelUi && (!hasSim || duplicateSim))
+        result.error = "flat UI requires exactly one -immersion_sim";
+    else if (levelUi && (!hasReplay || duplicateReplay))
+        result.error = "flat UI requires exactly one -immersion_replay";
+    else if (handsSwitch && duplicateHands)
         result.error = "duplicate hands diagnostic request";
     else if (handsSwitch && !(vkSkin || r4Skin))
         result.error = "hands diagnostics require -vk_skin or -r4_skin";
@@ -360,6 +428,9 @@ inline Options Select(const wchar_t* const* args, int count)
         result.skin = false;
         result.skinActorRoute = false;
         result.hands = false;
+        result.flat = false;
+        result.flatExitMenu = false;
+        result.flatInventory = false;
         result.walk = false;
     }
     else if (probe || probeDump)

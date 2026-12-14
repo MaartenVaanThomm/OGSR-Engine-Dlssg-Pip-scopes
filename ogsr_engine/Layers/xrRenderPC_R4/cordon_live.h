@@ -11,6 +11,7 @@
 // N5.1 extended capturePlay samples for longer wall script by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.2 skin capture selection by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // N6.3 hands capture selection by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// N6.3 -level_ui flat sample routing by device frame by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0; amazon-bedrock); Gemini 4 Hydrogen (Medium); Claude Sonnet 5.5 (claude-sonnet-5-5).
 #pragma once
 #include "../../Include/level_foliage.h"
@@ -20,6 +21,7 @@
 #include "../../Include/vk_skin.h"
 #include "../../xr_3da/vk_startup.h"
 #include "../../xrGame/ImmersionReplay.h"
+#include "vk_flat_bridge.h"
 #include "../../xr_3da/IGame_Persistent.h"
 #include <string>
 #include <unordered_map>
@@ -85,6 +87,11 @@ inline thread_local Scene* collecting = nullptr;
 
 inline int capturePlay(int play)
 {
+    // [N6.3] -level_ui (both backends ask this one function): the sampled frames are DEVICE frame
+    // numbers (also before the replay's play counter starts) and the world planes are named
+    // f<device frame>. Only the exact selected frames capture; the play argument is ignored.
+    if (vk_startup::options.flat)
+        return vk_flat::selected(Device.dwFrame) ? static_cast<int>(Device.dwFrame) : -1;
     // [N6.2] -vk_skin / -r4_skin (both sides ask this one function): the wall
     // route samples the N5 plays plus 251; -skin_actor_route samples only the
     // supplemental actor plays (see vk_skin::capturePlay). Without skin the stock

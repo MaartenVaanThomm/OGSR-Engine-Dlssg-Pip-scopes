@@ -70,6 +70,9 @@ public:
 
     virtual void OnFrame(void);
     virtual void OnRender(void);
+    // N6.3 -level_ui on Vulkan (which bypasses seqRender): open the gameplay UI capture and run the
+    // real in-game UI draws only. Never called on R4 or in ordinary modes. Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+    virtual void OnRenderFlatUi() {}
 
     // Main interface
     CObject* CurrentEntity(void) const { return pCurrentEntity; }

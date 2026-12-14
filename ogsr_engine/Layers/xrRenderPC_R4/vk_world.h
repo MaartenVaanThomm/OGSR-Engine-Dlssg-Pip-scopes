@@ -10,6 +10,7 @@
 // N6.1 -vk_rigid dynamic rigid submission by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // N6.2 -vk_skin skinned submission after rigid (ABI 9 skinFrame) by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // N6.3 -level_hands first-person submission after skin (ABI 10 handsFrame) by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// N6.3 -level_ui flat game submission (ABI 11 flatFrame through vk_flat::submitNative) by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 #pragma once
 #include <limits>
 #include <vector>
@@ -34,6 +35,7 @@
 #include "cordon_rigid.h"
 #include "cordon_skin.h"
 #include "cordon_hands.h"
+#include "vk_flat_bridge.h"
 #include "../../xr_3da/x_ray.h"
 #include "../../xr_3da/IGame_Persistent.h"
 
@@ -498,6 +500,8 @@ public:
     bool frame()
     {
         if (!resident || !vk_game::api || !visibilityLoaded) return false;
+        // [N6.3] -level_ui: a paused flat menu frame never reaches the world pass.
+        if (vk_flat::menuOpen()) return false;
         auto& renderer = RImplementation;
         // Separate control run. Discard all level-side ownership, then reopen
         // the archive while the actor and collision space stay alive.
@@ -669,6 +673,30 @@ public:
                     return false;
                 batches.push_back({tree.ordinal, tree.lod, tree.instances.data(),
                     static_cast<uint32_t>(tree.instances.size())});
+            }
+            if (vk_startup::options.flat)
+            {
+                // [N6.3] -level_ui: the flat game frame replaces handsFrame. It is the exact hands
+                // pairing (Select guarantees it) and submits once, while every borrowed pointer
+                // below (view, rows, batches, atmosphere, committed hands projection) is valid.
+                if (!(lit && rigid && skin && hands)) return false;
+                vk_game::FlatScene flatScene{};
+                flatScene.generation = resident;
+                flatScene.vp = &s.vp._11;
+                flatScene.draws = s.draws.data();
+                flatScene.count = static_cast<uint32_t>(s.draws.size());
+                flatScene.capturePlay = cordon_live::capturePlay(s.play);
+                flatScene.batches = batches.data();
+                flatScene.batchCount = static_cast<uint32_t>(batches.size());
+                flatScene.atmosphere = &s.atmosphere;
+                flatScene.rigid = vk_rigid::rigidPointer(rigidDraws);
+                flatScene.rigidCount = static_cast<uint32_t>(rigidDraws.size());
+                flatScene.skin = vk_skin::skinPointer(skinDraws);
+                flatScene.skinCount = static_cast<uint32_t>(skinDraws.size());
+                flatScene.hands = vk_skin::skinPointer(handsDraws);
+                flatScene.handCount = static_cast<uint32_t>(handsDraws.size());
+                flatScene.handsProjection = cordon_hands::g.committed.projection;
+                return vk_flat::submitNative(&flatScene);
             }
             if (lit && rigid && skin && hands)
             {
