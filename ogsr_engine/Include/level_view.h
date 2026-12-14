@@ -47,6 +47,7 @@
 #include <cmath>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "level_catalog.h"
@@ -87,13 +88,13 @@ constexpr float kStaticMaterialMax = 4.f / 3.f;
 // the group's real PS resource name and the m_material of its exactly one
 // stage-0 sbase texture, and this rule returns the word apply_lmaterial would
 // feed for the draw. Unsupported shader families, missing names and words
-// that are nonfinite or outside [0, 4/3] are errors, never clamped.
-inline bool selectStaticMaterial(const char* psName, float textureMaterial, float& out, std::string& error) {
-    if (!psName || !*psName) {
+// that are nonfinite or outside [0, 4/3] are errors, never clamped. The name
+// is borrowed as a string_view: one call per static group allocates nothing.
+inline bool selectStaticMaterial(std::string_view name, float textureMaterial, float& out, std::string& error) {
+    if (name.empty()) {
         error = "static_material_ps_missing";
         return false;
     }
-    const std::string name{psName};
     if (name == kStaticMaterialArefBumpHq) {
         out = 0.15f;
     } else if (name == kStaticMaterialImplFlatD) {

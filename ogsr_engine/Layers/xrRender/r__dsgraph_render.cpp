@@ -148,6 +148,69 @@ void levelLiveConsiderTree(u32 context, const _TreeItem& tree, const bool skip_t
     level_live_bridge::considerTree(std::move(candidate));
 }
 
+// N7 M1 deferred static material of one pass-0 static group: the L_material
+// word this group's own SPass feeds CBackend::apply_lmaterial - the stage-0
+// sbase texture's m_material through the same (m_material+.5f)/4.f mapping,
+// with the two pinned exact original-shader overrides. Read-only inspection
+// of the pass resources: the real PS cName and the live texture object are
+// read, nothing is loaded, bound or uploaded, and no D3D11 call is made. The
+// pinned observation of 1364 sampled groups holds exactly one stage-0 entry
+// per group; a missing or ambiguous resource, an unsupported shader family
+// or an out-of-range word fails the view through the live bridge.
+float levelLiveStaticMaterial(SPass* pass)
+{
+    if (!pass)
+    {
+        level_live_bridge::fail("static_material_pass_missing");
+        return 0.f;
+    }
+
+    STextureList* textures = pass->T._get();
+    if (!textures)
+    {
+        level_live_bridge::fail("static_material_texture_list_missing");
+        return 0.f;
+    }
+    CTexture* sbase = nullptr;
+    bool sawStage0 = false;
+    for (const auto& entry : *textures)
+    {
+        if (entry.first != 0)
+            continue;
+        if (sawStage0)
+        {
+            level_live_bridge::fail("static_material_stage0_ambiguous");
+            return 0.f;
+        }
+        sawStage0 = true;
+        sbase = entry.second._get();
+    }
+    // A null stage-0 texture fails even when a valid duplicate follows: the
+    // duplicate above already made the list ambiguous.
+    if (!sawStage0 || !sbase)
+    {
+        level_live_bridge::fail("static_material_stage0_missing");
+        return 0.f;
+    }
+
+    const auto* ps = pass->ps._get();
+    const char* psName = ps ? ps->cName.c_str() : nullptr;
+    if (!psName || !*psName)
+    {
+        level_live_bridge::fail("static_material_ps_missing");
+        return 0.f;
+    }
+
+    float material = 0.f;
+    std::string error;
+    if (!level_view::selectStaticMaterial(psName, sbase->m_material, material, error))
+    {
+        level_live_bridge::fail(error.empty() ? "static_material_select_failed" : error.c_str());
+        return 0.f;
+    }
+    return material;
+}
+
 namespace {
 // [N6 M1] -level_rigid producer, one pass-0 dynamic item of the immediate view.
 // The candidate is classified by the actual visual type and render mode, never
@@ -504,6 +567,11 @@ void R_dsgraph_structure::r_dsgraph_render_graph_static(const u32 _priority, con
                     level_live_bridge::collecting() &&
                     _priority == 0 && iPass == 0)
                 {
+                    // Deferred static materials bracket this group's harvest
+                    // by the dense draw count: every draw appended below -
+                    // normal items, progressive windows and tree batches -
+                    // takes one material word from this group's own SPass.
+                    const size_t staticMaterialFirst = level_live_bridge::state().draws.size();
                     for (const auto& item : normal_items)
                     {
                         if (!level_live_bridge::collecting())
@@ -526,6 +594,19 @@ void R_dsgraph_structure::r_dsgraph_render_graph_static(const u32 _priority, con
                                 break;
                             levelLiveConsiderTree(context_id, tree.second, skip_tree_branches);
                         }
+                    }
+
+                    // N7 M1 deferred: one L_material word per draw this group
+                    // just accepted, only when the accepted range is nonempty
+                    // and the -level_deferred arm is live. Read-only SPass
+                    // inspection before the native bypass; a failure or a
+                    // range that stayed empty appends nothing.
+                    if (level_live_bridge::staticMaterialActive() &&
+                        level_live_bridge::state().draws.size() > staticMaterialFirst)
+                    {
+                        const float material = levelLiveStaticMaterial(it->first);
+                        if (level_live_bridge::collecting())
+                            level_live_bridge::considerStaticMaterial(staticMaterialFirst, material);
                     }
                 }
 #endif

@@ -66,13 +66,28 @@
 // (main) or LEVELSKIN (pip); sampled views also log the ordered receipt as
 // LEVELLIGHTDATA chunks, and the single sanctioned loading boot view logs
 // LEVELLIGHTBOOT instead. Without the switch nothing in this file changes.
+// N7 M1 deferred static material: with the exact -level_deferred arm live
+// (level_lighting_bridge::active() && state().deferred), every group's pass-0
+// static harvest is bracketed by the dense draw count and each NEW accepted
+// draw - normal items, progressive windows and tree batches alike - takes
+// one L_material word from the group's own SPass: the portable
+// level_view::selectStaticMaterial rule over the pass's real PS cName and
+// exactly one stage-0 sbase texture. A missing or ambiguous resource, an
+// unsupported shader family or a nonfinite word outside [0, 4/3] fails the
+// view closed. The scratch resets at view start, on every failed commit and
+// at level unload, and joins level_view::View::staticMaterial only on a real
+// deferred view once the lighting prepare is known (the sanctioned boot view
+// keeps deferred=false and discards it), sized exactly like the draws;
+// sampled deferred views log ordered LEVELGBMAT chunks after their lighting
+// rows. Without the arm nothing in this file changes.
 // Authors: Grok 4.7 (Cursor); surface additions by GLM 5.3 Flash (Z.ai);
 // foliage additions by GLM 5.3 Flash (Z.ai); atmosphere additions by
 // Qwen4 35B-A3B UD-Q6_K_XL (Modal, T3 Code); rigid-producer hooks by
 // DeepSeek V4.1 Flash (deepseek); skin-producer hooks by
 // DeepSeek V4.1 Flash 1017 (deepseek); hands-producer hooks by
 // DeepSeek V4.1 Flash 1017 (deepseek); lighting-producer hooks by
-// Qwen3.8-Max (OpenAI, T3 Code)
+// Qwen3.8-Max (OpenAI, T3 Code); deferred static-material producer by
+// GLM 5.3 Flash (Z.ai, T3 Code)
 
 #include <cstdint>
 #include <cstdio>
@@ -128,6 +143,7 @@ struct State {
     std::wstring root;
     std::vector<level_view::Draw> draws;
     std::vector<level_view::TreeBatch> trees; // foliage mode: one batch per nonempty tree draw
+    std::vector<float> staticMaterial; // deferred arm: one word per accepted draw, in draw order
     level_catalog::Fnv1a64 progressive{};
     uint32_t progressiveCount = 0;
     uint32_t zeroTriangles = 0; // foliage: zero-triangle window decisions, counted not drawn
@@ -376,6 +392,7 @@ inline void onLevelUnload() {
     State& s = state();
     s.visuals.clear();
     s.trees.clear();
+    s.staticMaterial.clear();
     // N6 M1 rigid producer: drop the rigid continuity on unload.
     level_rigid_bridge::onLevelUnload();
     // N6 M2 skin producer: drop the skin continuity and its immutable geometry.
@@ -508,6 +525,16 @@ inline void considerProgressive(const void* key, level_live::ProgressiveQuery qu
 
 inline bool foliageActive() {
     return state().foliageActive;
+}
+
+// N7 M1 deferred static materials: the exact arm the producer rides on - a
+// live collecting view while the lighting bridge is active AND the run was
+// armed with the exact -level_deferred switch. Deferred lighting is native
+// only, so R4 live_control runs never enter this producer.
+inline bool staticMaterialActive() {
+    State& s = state();
+    return s.collecting && !s.failed &&
+        level_lighting_bridge::active() && level_lighting_bridge::state().deferred;
 }
 
 // Foliage pass-0 proposal for one actual tree batch, filled by
@@ -732,6 +759,26 @@ inline void considerTree(TreeCandidate in) {
     s.trees.push_back(std::move(batch));
 }
 
+// N7 M1 deferred: one material word for each draw the just-harvested group
+// appended since first - the caller only calls this for a nonempty accepted
+// range. The value arrives validated from level_view::selectStaticMaterial;
+// the bridge re-checks the bound at this boundary and grows the scratch once
+// per accepted draw, in the exact order the draws were appended.
+inline void considerStaticMaterial(size_t first, float value) {
+    State& s = state();
+    if (!s.collecting || s.failed) return;
+    if (first > s.draws.size()) {
+        fail("static_material_ordinal_range");
+        return;
+    }
+    if (!std::isfinite(value) || value < level_view::kStaticMaterialMin || value > level_view::kStaticMaterialMax) {
+        fail("static_material_value_range");
+        return;
+    }
+    for (size_t i = first; i < s.draws.size(); ++i)
+        s.staticMaterial.push_back(value);
+}
+
 // LEVELTREE <dev> <pip|main> <batches> <instances> <hash16> <zeroTriangles>.
 // Digest fields come from the shared portable level_foliage helpers so the
 // producer, adapters and observer agree byte for byte.
@@ -784,11 +831,41 @@ inline std::string formatSkyLine(uint32_t dev, bool pip, const level_view::Atmos
     return line;
 }
 
+// LEVELGBMAT <dev> <pip|main> <firstOrdinal> <up to 16 space-separated hex8
+// lower-case float words>: the ordered static material words of one sampled
+// deferred view, chunked in dense draw-ordinal order (firstOrdinal is the
+// draw ordinal of the chunk's first word). A word is the float's IEEE bit
+// pattern printed as %08x, the same encoding the LEVELSKY and
+// LEVELLIGHTDATA rows use.
+constexpr size_t kStaticMaterialChunkWords = 16u;
+
+inline void logStaticMaterial(uint32_t dev, bool pip, const std::vector<float>& words) {
+    char hex[9];
+    for (size_t offset = 0; offset < words.size(); offset += kStaticMaterialChunkWords) {
+        std::string line = "LEVELGBMAT ";
+        level_live::appendU32(line, dev);
+        line.push_back(' ');
+        line += pip ? "pip" : "main";
+        line.push_back(' ');
+        level_live::appendU32(line, static_cast<uint32_t>(offset));
+        const size_t end = std::min(offset + kStaticMaterialChunkWords, words.size());
+        for (size_t i = offset; i < end; ++i) {
+            uint32_t bits = 0;
+            std::memcpy(&bits, &words[i], sizeof(bits));
+            std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(bits));
+            line.push_back(' ');
+            line += hex;
+        }
+        Msg("%s", line.c_str());
+    }
+}
+
 inline void beginGBuffer() {
     initOnce();
     State& s = state();
     s.draws.clear();
     s.trees.clear();
+    s.staticMaterial.clear();
     s.progressive.reset();
     s.progressiveCount = 0;
     s.zeroTriangles = 0;
@@ -863,6 +940,7 @@ inline void commit(
     if (!wasOpen || !s.enabled || s.failed) {
         s.draws.clear();
         s.trees.clear();
+        s.staticMaterial.clear();
         return;
     }
 
@@ -871,17 +949,20 @@ inline void commit(
     if (!level_catalog::instance().active) {
         s.draws.clear();
         s.trees.clear();
+        s.staticMaterial.clear();
         return;
     }
     if (!level_catalog::instance().ready) {
         s.draws.clear();
         s.trees.clear();
+        s.staticMaterial.clear();
         fail("catalog_not_ready");
         return;
     }
     if (s.generation == 0) {
         s.draws.clear();
         s.trees.clear();
+        s.staticMaterial.clear();
         fail("invalid_generation");
         return;
     }
@@ -889,6 +970,7 @@ inline void commit(
     if (!viewProjection) {
         s.draws.clear();
         s.trees.clear();
+        s.staticMaterial.clear();
         fail("missing_view_projection");
         return;
     }
@@ -1041,6 +1123,19 @@ inline void commit(
         lighting = true;
     }
 
+    // N7 M1 deferred: the static material scratch of this view joins the
+    // view only once the lighting prepare is known to have confirmed a real
+    // deferred view; the sanctioned boot view keeps deferred=false and
+    // discards the scratch. The size must match the dense draws exactly.
+    if (view.deferred) {
+        if (s.staticMaterial.size() != view.draws.size()) {
+            fail("static_material_size_mismatch");
+            return;
+        }
+        view.staticMaterial = std::move(s.staticMaterial);
+    }
+    s.staticMaterial.clear();
+
     if (s.native) {
         if (!r5::enqueueLiveView(view)) {
             fail(pip ? "backend_rejected_pip" : "backend_rejected_main");
@@ -1080,6 +1175,11 @@ inline void commit(
     // receipt chunks. No new sample file is written.
     if (lighting)
         level_lighting_bridge::logAccepted(view.frame, view.pip, view.lighting, sampled);
+    // N7 M1 deferred: the LEVELGBMAT chunks follow this view's lighting rows
+    // without interrupting the illumination sequence, and only after the
+    // enqueue/submit above succeeded; sampled deferred views only.
+    if (view.deferred && sampled)
+        logStaticMaterial(view.frame, view.pip, view.staticMaterial);
 }
 
 inline void fillBinding(const void* key, level_live::Candidate& candidate) {
