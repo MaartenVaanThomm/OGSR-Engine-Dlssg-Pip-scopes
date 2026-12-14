@@ -4,6 +4,7 @@
 // 1.0 (Bedrock US), model ID us.amazon.ergo-1.0, provider amazon-bedrock,
 // December 2026.
 // AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock).
+// Marker fix byline: Mistral Vibe (mistral-large-4-0.0), 14 December 2026.
 #include "r4.h"
 
 #include "../xrRender/ResourceManager.h"
@@ -128,8 +129,9 @@ bool captureCordonWorld(CRender& renderer, const std::vector<std::string>& famil
 }
 // N4.2 R4 control sink: the same decoded LEVELTEX images as the native path,
 // owned by the supplied r4surface factory. There is no DLL in this mode, so
-// the marker mode is native=0 and the control verified value is the decoded
-// source hash (the factory has no separate readback oracle).
+// the marker mode is native=0 and upload leaves verifiedHash=0: the LEVELTEX
+// image marker keeps '-' for the verified field and no GPU verification is
+// claimed.
 class R4SurfaceSink
 {
     uint32_t expected = 0;
@@ -152,10 +154,9 @@ public:
     {
         verifiedHash = 0;
         if (!begun || ended || !r4surface::active()) return false;
-        uint64_t bytes = 0, sourceHash = 0;
-        if (!level_texture::inspect(image, bytes, sourceHash) || !bytes || !sourceHash) return false;
+        // The shared loader already inspects the image just before upload, so
+        // no duplicate inspect here; verifiedHash stays 0 on success.
         if (!r4surface::upload(image)) return false;
-        verifiedHash = sourceHash;
         ++uploaded;
         return true;
     }

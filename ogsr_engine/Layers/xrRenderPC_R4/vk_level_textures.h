@@ -11,9 +11,14 @@
 // provider amazon-bedrock, 14 December 2026.
 // AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock).
 //
+// Marker fix byline:
+// Author: Mistral Vibe (mistral-large-4-0.0), 14 December 2026.
+//
 // N4.2 reuses this loader for the R4 control sink as well. The sink declares
 // static constexpr bool nativePath; R4 sets it false so LEVELTEX begin carries
-// native=0, and returns the source hash as the control image's verified value.
+// native=0, and upload leaves verifiedHash=0, so the image marker keeps '-'
+// for the verified field. Only the native path (readback-verified) fills it;
+// the R4 path claims no GPU verification.
 // failLoad() calls the sink's reset(); the native sink reset is a no-op and
 // the R4 sink releases the r4surface factory. No default mode changes.
 //
@@ -500,8 +505,9 @@ inline bool buildSurfaceBindings(const level_reader::Level& level, bool foliage,
 //   bool upload(const level_texture::Image&, uint64_t& verifiedHash);
 //   bool end();
 // upload() must copy the borrowed mip data before returning. nativePath=true
-// emits native=1 in the LEVELTEX begin marker; the R4 control sink emits
-// native=0 and returns the source hash as its verified value.
+// emits native=1 in the LEVELTEX begin marker and fills the verified hex from
+// verifiedHash; any other sink leaves verifiedHash=0 and the marker keeps '-'
+// (no GPU verification is claimed off the native path).
 template<class Sink>
 bool load(const level_reader::Level& level, bool surface, bool foliage, Sink& sink) {
     static_assert(std::is_same_v<decltype(Sink::nativePath), const bool>,
@@ -629,7 +635,10 @@ bool load(const level_reader::Level& level, bool surface, bool foliage, Sink& si
             FS.r_close(file);
             return failLoad("upload_failed", "name=" + name);
         }
-        level_catalog::Fnv1a64::formatHex(verifiedHash, verifiedHex, sizeof(verifiedHex));
+        // Only the native path is readback-verified; off it the sink leaves
+        // verifiedHash=0 and the marker keeps the literal '-'.
+        if constexpr (Sink::nativePath)
+            level_catalog::Fnv1a64::formatHex(verifiedHash, verifiedHex, sizeof(verifiedHex));
 
         Msg("LEVELTEX image %u %s %s %u %u %u %llu %s %s", id, name.c_str(),
             level_texture::formatName(image.format), image.width, image.height,
