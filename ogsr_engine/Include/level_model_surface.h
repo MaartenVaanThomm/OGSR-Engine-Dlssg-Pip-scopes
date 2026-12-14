@@ -6,7 +6,11 @@
 // against the full vertex replica. No D3D/DXGI/DirectXTex/engine types
 // appear here; no wet profile and no PN tessellation are implemented in
 // this slice. Hashes and geometry/image rules match level_model_assets.h.
+// One Binding also carries the deferred alpha-test threshold alphaRef: the
+// live ps_r_alphatest_threshold console global on Mode::Aref, exactly 0
+// (the alpha test disabled) on every other mode.
 // Author: Muse Spark (Meta, T3 Code)
+// Alpha-cut binding by GLM 5.3 Flash (Z.ai, T3 Code)
 
 #include <cmath>
 #include <cstddef>
@@ -41,7 +45,11 @@ enum class Mode : std::uint32_t {
 // hemisphere weights (all finite and >= 0). geometry is the full original
 // replica in load order; images holds the resolved surface images in slot
 // order (stageCount() below), null where the mode needs no stage. Shared
-// images across slots stay allowed.
+// images across slots stay allowed. alphaRef is the deferred alpha-test
+// threshold: on Mode::Aref the live ps_r_alphatest_threshold value the draw
+// was harvested with (finite inside [0, 1]); every other mode requires
+// exactly 0, the alpha test disabled. Never derived from a texture and
+// never a hardcoded profile value.
 struct Binding {
     Mode mode{};
     float material = 0.f;
@@ -51,6 +59,7 @@ struct Binding {
     float negative[3]{};
     std::shared_ptr<const Geometry> geometry;
     std::shared_ptr<const Image> images[6]{};
+    float alphaRef = 0.f;
 };
 
 // Per-view animated streams, appended as View::modelSurface: rigid body
@@ -131,7 +140,9 @@ inline std::uint32_t stageCount(Mode mode) {
 // pairing matches, material finite inside [0, 4/3], all six hemisphere
 // weights finite and >= 0, scale finite and > 0 on DetailClassic/DetailPN
 // (exactly 0 elsewhere), parallax finite inside [0, 0.5] on
-// Classic/DetailClassic (exactly 0 elsewhere), geometry present with the
+// Classic/DetailClassic (exactly 0 elsewhere), alphaRef finite inside
+// [0, 1] on Aref and exactly 0 on every other mode (the alpha test is
+// disabled there), geometry present with the
 // full replicaRows vertex count in [1, maxVertices] and a nonzero hash, and
 // exactly the first stageCount() image slots holding present images that
 // each pass validateImage(*ptr, rehash) with the rest null (sharing
@@ -165,6 +176,12 @@ inline bool validateBinding(const Binding& binding, bool hands, std::size_t repl
         if (!std::isfinite(binding.parallax) || binding.parallax < 0.f || binding.parallax > 0.5f)
             return false;
     } else if (binding.parallax != 0.f) {
+        return false;
+    }
+    if (binding.mode == Mode::Aref) {
+        if (!std::isfinite(binding.alphaRef) || binding.alphaRef < 0.f || binding.alphaRef > 1.f)
+            return false;
+    } else if (binding.alphaRef != 0.f) {
         return false;
     }
     if (!binding.geometry)
