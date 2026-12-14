@@ -17,11 +17,13 @@
 // sampled deferred views then log one LEVELMODEL row per draw in rigid, skin,
 // hands order, right after their LEVELBRDF row, followed by one
 // LEVELMODELCUT row per Mode::Aref binding with the live
-// ps_r_alphatest_threshold word. Without the deferred arm
-// (level_lighting_bridge::active() && state().deferred) nothing in this file
-// runs: the harvest call sites return before touching it.
-// Producer bridge by Muse Spark (Meta, T3 Code); alpha-cut rows by
-// GLM 5.3 Flash (Z.ai, T3 Code).
+// ps_r_alphatest_threshold word and one LEVELMODELPN row per PN
+// (BumpPN/DetailPN/HudPN) binding with the harvest lod, the derived hardware
+// tessellation factor and the 16 row-major projection words. Without the
+// deferred arm (level_lighting_bridge::active() && state().deferred) nothing
+// in this file runs: the harvest call sites return before touching it.
+// Producer bridge by Muse Spark (Meta, T3 Code); alpha-cut rows and PN rows
+// by GLM 5.3 Flash (Z.ai, T3 Code).
 
 #include <cstdint>
 #include <cstdio>
@@ -328,6 +330,51 @@ inline void logCut(uint32_t dev, bool pip, const Stream& stream) {
             if (binding.mode != level_model_surface::Mode::Aref)
                 continue;
             Msg("%s", formatCutLine(dev, pip, kinds[k], i, binding.alphaRef).c_str());
+        }
+    }
+}
+
+// LEVELMODELPN <dev> <pip|main> <rigid|skin|hands> <ordinal> <lod8>
+// <factor8> <16 projection words>: the PN tessellation words of one
+// BumpPN/DetailPN/HudPN binding. lod8 is the harvest tessLod bit pattern,
+// factor8 the level_model_surface::tessFactor(tessLod) word the live R4
+// hull/domain pass consumes and the 16 projection words the row-major
+// Device.mProject / Device.mProject_hud copy the binding was harvested with
+// (never a combined VP). One row per PN binding of one sampled deferred
+// view, dense in the original rigid then skin then hands order, each
+// ordinal that binding's own stream ordinal - the same number its
+// LEVELMODEL row carries - right after that view's LEVELMODELCUT rows.
+// Every float word is its IEEE bit pattern as lowercase hex8; no row exists
+// for any other mode.
+inline std::string formatPnLine(uint32_t dev, bool pip, const char* kind, uint32_t ordinal,
+    const level_model_surface::Binding& binding) {
+    std::string line = "LEVELMODELPN ";
+    line += std::to_string(dev);
+    line.push_back(' ');
+    line += pip ? "pip" : "main";
+    line.push_back(' ');
+    line += kind;
+    line.push_back(' ');
+    line += std::to_string(ordinal);
+    appendHex8(line, binding.tessLod);
+    appendHex8(line, level_model_surface::tessFactor(binding.tessLod));
+    for (int i = 0; i < 16; ++i)
+        appendHex8(line, binding.tessProjection[i]);
+    return line;
+}
+
+// Ordered LEVELMODELPN rows of one sampled deferred view, right after that
+// view's LEVELMODELCUT rows. No row in any other mode.
+inline void logPN(uint32_t dev, bool pip, const Stream& stream) {
+    const char* kinds[3] = {"rigid", "skin", "hands"};
+    const std::vector<level_model_surface::Binding>* lists[3] = {
+        &stream.rigid, &stream.skin, &stream.hands};
+    for (int k = 0; k < 3; ++k) {
+        for (uint32_t i = 0; i < static_cast<uint32_t>(lists[k]->size()); ++i) {
+            const level_model_surface::Binding& binding = (*lists[k])[i];
+            if (!level_model_surface::isPN(binding.mode))
+                continue;
+            Msg("%s", formatPnLine(dev, pip, kinds[k], i, binding).c_str());
         }
     }
 }

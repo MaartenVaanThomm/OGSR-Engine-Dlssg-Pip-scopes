@@ -8,13 +8,18 @@
 // pass-0 SPass, the visual's CSkeletonX and the item's live CROS_impl - into
 // one validated level_model_surface::Binding, or a model_* fail token (with
 // exactly one bounded LEVELMODELPASS diagnostic row already logged, so the
-// caller only fails the view). Read-only inspection of live resources only:
+// caller only fails the view). tessLod/tessProjection are the caller's
+// harvest-time capture for the PN modes: the actual calcLOD word of the
+// accepted draw and a row-major copy of the live projection it renders with
+// (world Device.mProject, hands Device.mProject_hud, never a combined VP);
+// both are copied only onto PN bindings, everything else keeps both zero.
+// Read-only inspection of live resources only:
 // the real PS cName, the compiled HS/DS sh words, the pixel-stage texture
 // list, the CPU vertex replicas and the hemi cube are read, nothing is
 // loaded, bound, uploaded or waited on, and no D3D11 call is made. Single
 // render thread.
-// Model harvest by Muse Spark (Meta, T3 Code); alphaRef harvest by
-// GLM 5.3 Flash (Z.ai, T3 Code).
+// Model harvest by Muse Spark (Meta, T3 Code); alphaRef harvest and PN
+// words by GLM 5.3 Flash (Z.ai, T3 Code).
 
 #include "../xrRender/ResourceManager.h"
 #include "../xrRender/SkeletonX.h"
@@ -97,10 +102,14 @@ struct SkinPin {
 
 // Builds one binding for an accepted draw. hands marks the first-person
 // pairing (Hud/HudPN only); replicaRows is the accepted draw's own full
-// replica row count (never a PM window count). Null return means success;
+// replica row count (never a PM window count). tessLod/tessProjection are
+// the caller's harvest capture described above; tessProjection must be 16
+// row-major floats whenever a PN mode can reach this call, and is read only
+// for PN modes. Null return means success;
 // any other return is the model_* token, already logged bounded.
 inline const char* buildBinding(SPass* pass, CSkeletonX* skeleton, CROS_impl* ros, bool hands,
-    uint32_t replicaRows, level_model_surface::Binding& out) {
+    uint32_t replicaRows, float tessLod, const float* tessProjection,
+    level_model_surface::Binding& out) {
     if (pass == nullptr)
         return logFail(nullptr, "model_pass_missing");
     const SPS* ps = pass->ps._get();
@@ -163,6 +172,16 @@ inline const char* buildBinding(SPass* pass, CSkeletonX* skeleton, CROS_impl* ro
     // a texture and never a hardcoded profile value.
     if (mode == level_model_surface::Mode::Aref)
         binding.alphaRef = ps_r_alphatest_threshold;
+    // PN tessellation words, exclusively on the PN modes: the harvest lod
+    // word and the row-major projection copied exactly as captured at this
+    // accepted draw. A PN draw without a projection pointer fails loudly;
+    // every other mode leaves both words zero.
+    if (level_model_surface::isPN(mode)) {
+        if (tessProjection == nullptr)
+            return logFail(psName, "model_pn_projection_missing");
+        binding.tessLod = tessLod;
+        std::memcpy(binding.tessProjection, tessProjection, sizeof(binding.tessProjection));
+    }
     if (ros == nullptr)
         return logFail(psName, "model_ros_missing");
     const float* hemi = ros->get_hemi_cube();

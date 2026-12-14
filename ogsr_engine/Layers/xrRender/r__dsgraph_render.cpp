@@ -797,6 +797,10 @@ unsigned gameplayObjectId(IRenderable* p) {
 // just-appended draw (full replica, never a PM window count). Only with the
 // deferred arm live; any missing data or invalid value fails the view loudly
 // through the live bridge with a model_* token, never a substitute.
+// harvestLod is the actual calcLOD(item.ssa) word computed for this item at
+// the same harvest boundary; PN modes copy it with a row-major Device.mProject
+// into the binding (hands use Device.mProject_hud in their own producer),
+// never a combined VP, and every other mode keeps both words zero.
 void levelModelFail(SPass* pass, const char* token)
 {
     const SPS* ps = pass ? pass->ps._get() : nullptr;
@@ -805,7 +809,8 @@ void levelModelFail(SPass* pass, const char* token)
     level_live_bridge::fail(token);
 }
 
-void levelModelConsiderDynamic(SPass* pass, const _MatrixItem& item, size_t rigidBefore, size_t skinBefore)
+void levelModelConsiderDynamic(SPass* pass, const _MatrixItem& item, size_t rigidBefore, size_t skinBefore,
+    float harvestLod)
 {
     if (!level_lighting_bridge::active() || !level_lighting_bridge::state().deferred)
         return;
@@ -840,7 +845,8 @@ void levelModelConsiderDynamic(SPass* pass, const _MatrixItem& item, size_t rigi
     {
         const level_rigid::Draw& draw = level_rigid_bridge::state().stream.draws.back();
         error = level_model_harvest::buildBinding(
-            pass, skeleton, lt, false, static_cast<u32>(draw.vb.size()), binding);
+            pass, skeleton, lt, false, static_cast<u32>(draw.vb.size()), harvestLod,
+            &Device.mProject.m[0][0], binding);
         if (error)
         {
             level_live_bridge::fail(error);
@@ -857,7 +863,8 @@ void levelModelConsiderDynamic(SPass* pass, const _MatrixItem& item, size_t rigi
         return;
     }
     error = level_model_harvest::buildBinding(
-        pass, skeleton, lt, false, static_cast<u32>(draw.geometry->vb.size()), binding);
+        pass, skeleton, lt, false, static_cast<u32>(draw.geometry->vb.size()), harvestLod,
+        &Device.mProject.m[0][0], binding);
     if (error)
     {
         level_live_bridge::fail(error);
@@ -954,11 +961,12 @@ void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
                     size_t modelRigidDraws = 0;
                     size_t modelSkinDraws = 0;
+                    float harvestLod = 0.f;
                     if (harvestPass)
                     {
-                        const float harvestLod = calcLOD(item.ssa);
-                    modelRigidDraws = level_rigid_bridge::state().stream.draws.size();
-                    modelSkinDraws = level_skin_bridge::state().stream.draws.size();
+                        harvestLod = calcLOD(item.ssa);
+                        modelRigidDraws = level_rigid_bridge::state().stream.draws.size();
+                        modelSkinDraws = level_skin_bridge::state().stream.draws.size();
                         levelRigidConsiderItem(item, harvestLod);
                         levelSkinConsiderItem(item, harvestLod);
                     }
@@ -992,7 +1000,8 @@ void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
                     // the rigid/skin producers just accepted above, after the
                     // existing update_smooth and before the native continue.
                     if (harvestPass)
-                        levelModelConsiderDynamic(it.first, item, modelRigidDraws, modelSkinDraws);
+                        levelModelConsiderDynamic(it.first, item, modelRigidDraws, modelSkinDraws,
+                            harvestLod);
                     if (nativeRigid)
                         continue;
 
@@ -1522,7 +1531,9 @@ void levelHandsCpuOnly(const R_dsgraph::mapSorted_T::value_type& item)
 // hands stream, and the CpuOnly replay just ran, so this consumes the real
 // item.second.se pass-0 SPass and item.second.pObject->renderable.pROS with
 // no extra renderable_ROS() call. Only with the deferred arm live; failures
-// are loud model_* tokens, never substitutes.
+// are loud model_* tokens, never substitutes. The PN words of the binding
+// are the actual calcLOD(item.first) word and a row-major
+// Device.mProject_hud copy, never the world projection or a combined VP.
 void levelModelConsiderHands(const R_dsgraph::mapSorted_T::value_type& item)
 {
     if (!level_lighting_bridge::active() || !level_lighting_bridge::state().deferred)
@@ -1566,7 +1577,8 @@ void levelModelConsiderHands(const R_dsgraph::mapSorted_T::value_type& item)
     }
     level_model_surface::Binding binding{};
     const char* error = level_model_harvest::buildBinding(
-        pass, skeleton, lt, true, static_cast<u32>(draw.geometry->vb.size()), binding);
+        pass, skeleton, lt, true, static_cast<u32>(draw.geometry->vb.size()),
+        calcLOD(item.first), &Device.mProject_hud.m[0][0], binding);
     if (error)
     {
         level_live_bridge::fail(error);

@@ -132,6 +132,15 @@
 // ps_r_alphatest_threshold word harvested with the binding. LEVELMODEL
 // rows and every existing marker stay byte-identical.
 // alpha-cut rows by GLM 5.3 Flash (Z.ai, T3 Code)
+// N7 M1 animated PN (D): the same sampled deferred views also log one
+// LEVELMODELPN row per PN (BumpPN/DetailPN/HudPN) binding right after their
+// LEVELMODELCUT rows - dense in the original rigid then skin then hands
+// order, the ordinal is the stream ordinal of the binding and the words are
+// the harvest lod, the level_model_surface::tessFactor(tessLod) factor and
+// the 16 row-major projection words captured with the binding (world
+// Device.mProject, hands Device.mProject_hud, never a combined VP).
+// LEVELMODEL and LEVELMODELCUT rows stay byte-identical.
+// PN rows by GLM 5.3 Flash (Z.ai, T3 Code)
 
 #include <cstdint>
 #include <cstdio>
@@ -1676,6 +1685,12 @@ inline void commit(
         // the live ps_r_alphatest_threshold word. Existing LEVELMODEL rows
         // stay byte-identical; every other mode stays row-free.
         level_model_bridge::logCut(view.frame, view.pip, view.modelSurface);
+        // N7 M1 animated PN (D): one LEVELMODELPN row per PN binding right
+        // after those LEVELMODELCUT rows, in rigid, skin, hands order with the
+        // stream ordinal of the binding, its harvest lod word, the derived
+        // hardware tessellation factor and the 16 row-major projection words.
+        // Sampled deferred views only; earlier rows stay byte-identical.
+        level_model_bridge::logPN(view.frame, view.pip, view.modelSurface);
     }
 }
 
