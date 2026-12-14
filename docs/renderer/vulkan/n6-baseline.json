@@ -1,0 +1,59 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "scope": "N6.1 pre-integration regression only. ABI 8 DLL, shared physics initializer, N5 mode, no rigid submissions.",
+  "base": "710da66d7",
+  "cpu_source": "e4fe4fd49",
+  "engine_and_dll": "25822c4daea6ca7be3a76d6d114e91d52ff3bba6",
+  "cpu": {
+    "failures_after_restoring_fixtures": 0,
+    "total": 476,
+    "initial_missing_fixture_failures": 2,
+    "rigid": 26
+  },
+  "python": {
+    "ran": 288,
+    "skipped": 1,
+    "failed": 0
+  },
+  "shaders": {
+    "unchanged_headers": 5,
+    "rigid_controls_rejected": 14,
+    "prior_controls_rejected": 44
+  },
+  "compared_with": "N5 ref-wall-b and vk-wall-b",
+  "ordered_plays": 2551,
+  "matching_files": 75,
+  "vk": {
+    "route_sha256": "18de6d1fdac89890a81744bc5af02e87f8ca58c6314b95166f1347501843954e",
+    "log_sha256": "5b4387492d26a5afff31772985b97c8b783d36e64492246df167201719617faf",
+    "records_sha256": "3bf7defece74aec1bcf87441d12a4ef7d310b301504240b8cbce23d1eaeeae3e",
+    "presents": 2947,
+    "world_presents": 2919,
+    "generations": 1,
+    "stale_rejected": false,
+    "validation_errors": 0,
+    "validation_warnings": 0
+  },
+  "default_r4_samples": 256,
+  "sha256": {
+    "portable-cpu.log": "224c4d8029a9565df26d4d09d8a2e17bd25a4f5f922c889ce54dabe14c26a1c4",
+    "portable-recheck.log": "d27234ac2275be548c89997323f1ec530a8c1d73a7dd3999ccf61b1c9c8cfb8c",
+    "abi8-python.log": "06973d301dcca934e2e8fb963fcd1766e9f7c1a31dcf1958eba191639e01c911",
+    "rigid-shader-a.log": "cdc6c471f78b1558974231985fd7e376d5a87e82f194b2e371f7b7fabd566427",
+    "abi8-lighting.log": "fa233e60082afd1c2fa38cab1bb80f3f434bc93c7536545740d16cb0a7038377",
+    "rigid-control.exe": "6d0d15ad93e56f106b06ad50e72d7815d49826b825243da6ebe8822d339d0fda",
+    "draw-rigid-a.dll": "0d82d85ac4585819ab46db684ad381706ff2a35bce8953648cd4d63fa9194439",
+    "vk-rigid-a/nativevk/yard/game_rigid_spv.h": "5d133e0b458a78b225f7d613fa350d29496b90fce17298b7901b0dd03de78f1e",
+    "run-n5.ps1": "4663bc47392d849cd3a92c36cb2fe249ba4cbac0e90436c141287673e4b2ce52",
+    "run-smoke-n5.ps1": "d78f103bcdf7a63179bf47b82ae74ab6938c03032bfb98d428234f3749a7ac6a",
+    "abi8-control/game.log": "5b4387492d26a5afff31772985b97c8b783d36e64492246df167201719617faf",
+    "abi8-control/run.json": "52e588d90e84758000c3e6d1fa6d9007e38bffd06dbff959df346d2a5d56c102",
+    "abi8-check.json": "0721510f4074c47e03517911bc9668c7c0fb9038186922304f24e0947e86f091",
+    "r4-abi8/game.log": "a323779d0591d2328dcfa33ae38e4f0a9341838c0b5785511d275116b011445b",
+    "r4-abi8/run.json": "bcbb727f38a659d3f982f2492d3f57c96826630a8dd2c28afe62b8839196c309",
+    "r4-abi8/qualified.json": "b6d08aee75b0ec02fba4a9632d655cb03b79d5712a47b08dfadf4be816b14ab9",
+    "r4-abi8/r4_static_20261214_115600.bench.csv": "2c78429a7ef07fe01ec2acdafc73e69cadecf428b02edb988baeb584f74f0564",
+    "abi8-control/cordon-wall_20261214_115409.csv.route.csv": "18de6d1fdac89890a81744bc5af02e87f8ca58c6314b95166f1347501843954e"
+  }
+}
