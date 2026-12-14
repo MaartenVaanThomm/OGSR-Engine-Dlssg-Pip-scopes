@@ -150,7 +150,7 @@ struct VSOutput
 {
     float4 position : SV_Position;
     precise float3 viewNormal : TEXCOORD0;
-    precise float viewDepth : TEXCOORD1;
+    float viewDepth : TEXCOORD1; // ordinary clip W: non-precise keeps legacy clip math
 };
 
 precise float orderedDot3(float3 lhs, float3 rhs)
