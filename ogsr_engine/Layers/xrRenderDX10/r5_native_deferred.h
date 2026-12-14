@@ -25,9 +25,10 @@
 //
 // Per record(): bind the full viewport/scissor, bind
 // LightTargets::srvHeap() once with t0..t4 as one contiguous table,
-// root CBVs for b0/b1 (constants padded to 256 bytes with the tail
-// zeroed, lights zero-filled past count*64; the mapped pointers are
-// write-only, never read), one single-target OMSetRenderTargets per
+// root CBVs for b0/b1 (constants fill all 256 bytes including the final
+// fogNear/fogFar row, lights zero-filled past count*64; the mapped
+// pointers are write-only, never read), one single-target
+// OMSetRenderTargets per
 // pass (no depth, no blend, no cull, no clears), then DrawInstanced(3,
 // 1, 0, 0) per pixel shader in order: PSAccum into the Accum plane,
 // PSResolve into the Scene plane (sky is prepopulated there; ID 0
@@ -37,7 +38,8 @@
 // Shaders compile once per device (strictness + O3, SM5) from
 // std::string(level_gbuffer::source) + "\n" + level_deferred::source,
 // and every entry point is D3DReflect-validated against the exact
-// frozen registers, cbuffer sizes and single-SV_Target0 signatures.
+// frozen registers, cbuffer sizes (b0 256 bytes incl. fogNear/fogFar)
+// and single-SV_Target0 signatures.
 // FXC thins entry-local dead bindings under O3, so each entry is
 // checked for its required subset (Accum: b0 b1 t0 t2; Resolve: b0 t0
 // t1 t2 t3; Display: t4) with every reflected binding required to
@@ -54,6 +56,7 @@
 #include <d3dcompiler.h>
 #include <wrl/client.h>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -73,8 +76,9 @@ class DeferredPass
 public:
     // Per-slot-per-view upload pair, kept alive by the caller until the
     // submission that references it retires. Buffers are UPLOAD heaps
-    // (constants: 256 bytes, 240 used; lights: 65536 bytes, count*64
-    // used); refilled on every record(), never mapped for reading.
+    // (constants: 256 bytes, fully used incl. the fogNear/fogFar row;
+    // lights: 65536 bytes, count*64 used); refilled on every record(),
+    // never mapped for reading.
     struct Upload
     {
         Upload() = default;
@@ -108,13 +112,18 @@ public:
 
     // Records Accum -> Resolve -> Display for one view. All pointers
     // and handles must be live through submission; the Upload must
-    // outlive it too. Fails closed (E_INVALIDARG on bad input,
-    // E_UNEXPECTED on state/identity mismatch, device status on
-    // creation failure); never throws.
+    // outlive it too. The caller passes view.atmosphere fog endpoints
+    // (fogNear, fogFar, in view-depth units); they are validated here
+    // against the level_atmosphere rules (finite, fogNear >= 0,
+    // fogFar > fogNear) and written onto the returned constants before
+    // upload. Fails closed (E_INVALIDARG on bad input, E_UNEXPECTED on
+    // state/identity mismatch, device status on creation failure);
+    // never throws.
     HRESULT record(ID3D12Device* device, ID3D12GraphicsCommandList* list,
         LightTargets& targets, ID3D12Resource* id,
         D3D12_CPU_DESCRIPTOR_HANDLE displayRtv,
-        const level_lighting::Stream& stream, Upload& upload) noexcept
+        const level_lighting::Stream& stream, Upload& upload,
+        float fogNear, float fogFar) noexcept
     {
         try
         {
@@ -122,6 +131,11 @@ public:
                 return E_INVALIDARG;
             if (displayRtv.ptr == 0)
                 return E_INVALIDARG;
+            if (!std::isfinite(fogNear) || fogNear < 0.0f ||
+                !std::isfinite(fogFar) || !(fogFar > fogNear))
+            {
+                return E_INVALIDARG;
+            }
 
             if (!ready_)
             {
@@ -231,7 +245,7 @@ public:
             HRESULT hr = ensureUpload(device, upload);
             if (FAILED(hr))
                 return hr;
-            hr = fillUpload(stream, width, height, upload);
+            hr = fillUpload(stream, width, height, fogNear, fogFar, upload);
             if (FAILED(hr))
                 return hr;
 
@@ -391,7 +405,7 @@ private:
         };
 
         static constexpr FrozenBinding kFrozen[] = {
-            { "DeferredConstants", 0 /*CBUFFER*/, 0, 1, 0, 240 },
+            { "DeferredConstants", 0 /*CBUFFER*/, 0, 1, 0, 256 },
             { "DeferredLights", 0 /*CBUFFER*/, 1, 1, 0, 65536 },
             { nullptr, 2 /*TEXTURE*/, 0, 1,
                 4 /*TEXTURE2D*/, 0 }, // t0 objectId
@@ -639,7 +653,7 @@ private:
                 Microsoft::WRL::ComPtr<ID3DBlob> errors;
                 const HRESULT hr = D3DCompile(source.c_str(), source.size(),
                     "r5_deferred", nullptr, nullptr, job.entry, job.target,
-                    flags, 0, code.GetAddressOf(), &errors);
+                    flags, 0, code.GetAddressOf(), errors.GetAddressOf());
                 if (FAILED(hr) || !code || code->GetBufferSize() == 0)
                     return FAILED(hr) ? hr : E_FAIL;
                 *job.out = std::move(code);
@@ -764,7 +778,8 @@ private:
             Microsoft::WRL::ComPtr<ID3DBlob> blob;
             Microsoft::WRL::ComPtr<ID3DBlob> errors;
             HRESULT hr = D3D12SerializeRootSignature(&desc,
-                D3D_ROOT_SIGNATURE_VERSION_1_0, &blob, &errors);
+                D3D_ROOT_SIGNATURE_VERSION_1_0, blob.GetAddressOf(),
+                errors.GetAddressOf());
             if (FAILED(hr) || !blob || blob->GetBufferSize() == 0)
                 return FAILED(hr) ? hr : E_FAIL;
             hr = device->CreateRootSignature(0, blob->GetBufferPointer(),
@@ -953,11 +968,13 @@ private:
         }
     }
 
-    // Copies the frozen constants (240 bytes, 16 zeroed pad bytes) and
-    // the light rows (count*64, rest zeroed) into the upload pair.
-    // Write-only maps; the memory is never read back here.
+    // Copies the frozen constants (256 bytes, fully populated incl.
+    // the fogNear/fogFar row) and the light rows (count*64, rest zeroed)
+    // into the upload pair. Write-only maps; the memory is never read
+    // back here.
     static HRESULT fillUpload(const level_lighting::Stream& stream,
-        UINT width, UINT height, Upload& upload)
+        UINT width, UINT height, float fogNear, float fogFar,
+        Upload& upload)
     {
         if (!upload.constants_ || !upload.lights_ ||
             upload.device_ == nullptr)
@@ -966,12 +983,24 @@ private:
         }
         if (!level_lighting::validate(stream) || !stream.active)
             return E_INVALIDARG;
+        if (!std::isfinite(fogNear) || fogNear < 0.0f ||
+            !std::isfinite(fogFar) || !(fogFar > fogNear))
+        {
+            return E_INVALIDARG;
+        }
         try
         {
-            static_assert(sizeof(level_deferred::Constants) == 240,
-                "level_deferred::Constants must be 240 bytes");
-            const level_deferred::Constants constants =
+            static_assert(sizeof(level_deferred::Constants) == 256,
+                "level_deferred::Constants must be 256 bytes");
+            static_assert(offsetof(level_deferred::Constants, fogNear) ==
+                    240,
+                "level_deferred::Constants::fogNear must sit at offset 240");
+            level_deferred::Constants constants =
                 level_deferred::constants(stream, width, height);
+            constants.fogNear = fogNear;
+            constants.fogFar = fogFar;
+            constants.padFog0 = 0.0f;
+            constants.padFog1 = 0.0f;
 
             void* cpu = nullptr;
             HRESULT hr =
