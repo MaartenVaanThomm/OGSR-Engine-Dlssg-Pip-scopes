@@ -54,8 +54,8 @@
 // Float3 at byte 0 with Short4 UV0 at byte 24 in a stride-32 layout,
 // standard geometry bounds, no partial write on failure. Branch (Cutout)
 // needs a valid pixel image with threshold in [0,1] and uvOffset 24; Trunk
-// and Still (Opaque) need image UINT32_MAX, alphaRef 0 and uvOffset 0 with
-// no UV read.
+// and Still (Opaque) need image UINT32_MAX, alphaRef 0 and uvOffset 0 (the
+// layout still carries the UV, those paths just never consume it).
 // Author: Muse Spark 1.3 (Meta, T3 Code)
 
 #include <cmath>
@@ -460,13 +460,12 @@ inline bool selectTree(const level_catalog::Catalog& cat, uint32_t visual, int32
     if (detail::countSemantic(vb->layout, level_geometry::Float3, level_geometry::Position, 0, found) != 1 ||
         found != 0)
         return false;
-    uint32_t uvOffset = 0;
-    if (cutout) {
-        if (detail::countSemantic(vb->layout, level_geometry::Short4, level_geometry::TexCoord, 0, found) != 1 ||
-            found != kTreeUvOffset)
-            return false;
-        uvOffset = found;
-    }
+    // Every tree layout carries the sampler source at byte 24, even though
+    // the opaque Trunk/Still paths never consume it (uvOffset stays 0).
+    if (detail::countSemantic(vb->layout, level_geometry::Short4, level_geometry::TexCoord, 0, found) != 1 ||
+        found != kTreeUvOffset)
+        return false;
+    const uint32_t uvOffset = cutout ? found : 0u;
 
     if (static_cast<uint64_t>(ref.vBase) + ref.vCount > vb->layout.vertexCount ||
         static_cast<uint64_t>(ref.iBase) + ref.iCount > ib->indexCount)
@@ -578,6 +577,10 @@ inline bool validate(const Stream& s, const level_catalog::Catalog& cat, uint32_
             if (t.kind != TreeMode::Trunk && t.kind != TreeMode::Still && t.kind != TreeMode::Branch)
                 return false;
             if (t.instances.empty())
+                return false;
+            // Bound the scan work before touching any row: a malformed huge
+            // vector must not bypass the validation work bound.
+            if (static_cast<uint64_t>(t.instances.size()) > c.treeInstances - instanceSum)
                 return false;
             for (const Instance& in : t.instances) {
                 for (float w : in.data) {
