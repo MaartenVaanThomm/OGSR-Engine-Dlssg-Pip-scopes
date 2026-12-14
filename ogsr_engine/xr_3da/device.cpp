@@ -1,4 +1,5 @@
 // N5.2 in-process save reload lifecycle by Gemini 4 Hydrogen (Medium) (Antigravity), 14 December 2026.
+// N5.3 minimized window suspension by Gemini 4 Hydrogen Medium (Antigravity), 14 December 2026.
 #include "stdafx.h"
 #include "../xrGame/ImmersionReplay.h"
 #include "../Include/vk_game_api.h"
@@ -37,6 +38,52 @@ u32 g_dwFPSlimit{};
 BOOL g_bLoaded = FALSE;
 
 bool is_editor_active{};
+
+namespace
+{
+bool g_vkLiveSuspended = false;
+
+struct VkWindowGeometry
+{
+    bool suspended = false;
+    bool iconic = false;
+    long width = 0;
+    long height = 0;
+};
+
+VkWindowGeometry QueryVkLiveWindowGeometry(HWND hwnd)
+{
+    VkWindowGeometry geom{};
+    if (!vk_game::live || !hwnd || !IsWindow(hwnd))
+        return geom;
+
+    geom.iconic = IsIconic(hwnd) != FALSE;
+    RECT client{};
+    if (GetClientRect(hwnd, &client))
+    {
+        geom.width = client.right - client.left;
+        geom.height = client.bottom - client.top;
+    }
+    geom.suspended = geom.iconic || geom.width <= 0 || geom.height <= 0;
+    return geom;
+}
+
+bool UpdateVkLiveSuspension(HWND hwnd, u32 frame)
+{
+    const VkWindowGeometry geom = QueryVkLiveWindowGeometry(hwnd);
+    if (geom.suspended != g_vkLiveSuspended)
+    {
+        g_vkLiveSuspended = geom.suspended;
+        Msg("R5VK live %s frame=%u iconic=%d client=%ldx%ld",
+            geom.suspended ? "suspended" : "resumed",
+            frame,
+            geom.iconic ? 1 : 0,
+            geom.width,
+            geom.height);
+    }
+    return geom.suspended;
+}
+}
 
 BOOL CRenderDevice::Begin()
 {
@@ -232,6 +279,9 @@ void CRenderDevice::on_idle()
         return;
     }
 
+    if (UpdateVkLiveSuspension(m_hWnd, dwFrame))
+        return;
+
     if (!g_loading_events.empty())
     {
         if (g_loading_events.front()())
@@ -333,7 +383,8 @@ void CRenderDevice::on_idle()
 
             if (vk_game::live)
             {
-                if (!vk_game::failed && !vk_game::closing && g_loading_events.empty() && vk_game::reachedLevel)
+                if (!vk_game::failed && !vk_game::closing && g_loading_events.empty() && vk_game::reachedLevel
+                    && !UpdateVkLiveSuspension(m_hWnd, dwFrame))
                 {
                     // N3 submits one static pass on the actor camera. Keep the
                     // normal precache countdown and previous camera updates.
@@ -449,6 +500,9 @@ void CRenderDevice::message_loop()
 
         if (!vk_game::selected || (msg.message != WM_QUIT && !vkLoadingDone()))
             on_idle();
+
+        if (g_vkLiveSuspended && msg.message != WM_QUIT && !vkLoadingDone())
+            MsgWaitForMultipleObjectsEx(0, nullptr, 100, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
     }
 }
 
@@ -507,9 +561,11 @@ void CRenderDevice::Run()
     Memory.mem_compact();
 
     g_bLoaded = TRUE;
+    g_vkLiveSuspended = false;
 
     message_loop();
 
+    g_vkLiveSuspended = false;
     g_bLoaded = FALSE;
     if (vk_game::selected)
         FinishVkLevelLoading();
