@@ -4,7 +4,7 @@
 
 ## Full R4 reference
 
-The [capture record](evidence/2026-12-14-n7-sun-reference.json) covers the dry Cordon route at 2560 × 1440. This is the reference side of M2. Native cascade depth, alpha-tested coverage and the M3 omission and transform controls remain open.
+The [capture record](evidence/2026-12-14-n7-sun-reference.json) covers the dry Cordon route at 2560 × 1440. This is the reference side of M2. The [first native comparison](#static-depth-comparison) covers ordinary and alpha-tested static geometry. Tree and dynamic submissions and the M3 omission and transform controls remain open.
 
 Muse Spark 1.3 added a private observer to `render_sun::accumulate_cascade` on top of `bd2070313`. After each submitted list and before context release, the immediate context copied the rendered sun depth texture and recorded the fitted culling matrix and the matrix used for drawing. An unrendered cascade produced an error. The observer never issued copies from a shadow worker. The recorded context 9 is the immediate context. The shadow list contexts at play 250 were 1 through 6.
 
@@ -97,3 +97,15 @@ At play 250, split `TREEINV tree` by view and command context. Ordinals advance 
 | Main | 2 | 499 | 417 | 1,736 |
 
 The two full R4 launches agreed on all 1,359 selected batches and their instance digests. Cross-check the 1,096 progressive windows and 263 full ranges against the catalog using the normal vertex and index buffer IDs, offsets and shader. Several visuals can share that key. The 4,167 ordered instances are covered by the per-batch FNV-1a 32-bit hash of the first 16 floats of each instance, excluding stride padding. The maximum batch size was 135. The CPU traversal matched all six batch and instance totals. Comparing the uploaded geometry and wind deformation remains separate.
+
+## Static depth comparison
+
+The [first native run](evidence/2026-12-14-n7-sun-static.json) used Release x64 `72f145836`. Muse Spark 1.3 implemented the static pass, the CPU producer, the target lifetime and the [submission checker](../../tools/renderer_research/level_lighting/STATIC_CAST.md). Add `-level_sun` once to the M1 deferred route. The switch requires active sunlight on playback views, independent PiP cascades and map edges 2048, 2048 and 1024. The pass runs after geometry and before the lighting resolve. Lighting still ignores the depth maps.
+
+The prefix produced 1,149 cascade records for 383 playback views. Sample main at plays 80, 250 and 251 and PiP at 250 and 251. All 15 transforms matched the R4 words. Native issued 9,392 static draws across those maps, including 9,158 alternate meshes, 85 regular opaque meshes and 149 regular alpha-tested meshes with UVs at byte 28. Each depth copy contains the low 24 bits in a little-endian 32-bit word. The upper byte was zero throughout.
+
+At play 250, both R4 route files identify device frame 647. The checker originally looked up the R4 block by play number and failed. At `3437063da` it requires the route CSV and keeps the play number for the native directory. It passed 25 CPU tests and both recorded references. All 3,706 submissions matched in order, preserving gaps for the 1,359 tree batches. Independently deriving the six 16-word-per-draw files from the catalog, R4 ranges, selected shader pairs, live material bindings and alpha threshold produced identical bytes. The two unbatched tree-family leaves in the far cascades remain pending.
+
+Full R4 covered 7,783,504 more texels across the 15 maps. Native covered no extra texels. Of 34,692,300 jointly covered samples, 13,076,608 matched D24 exactly, 578,315 stored a nearer native depth and 21,037,377 a farther one. The off-camera near PiP sample at (1884, 1186) matched code 13,861,866. Depth agreement alone cannot establish caster identity. Preserve this result as a baseline for adding trees and dynamic casters.
+
+Against the late traversal pilot through 251, all 262 route rows, 23 common marker families and 68 pre-existing sampled files agreed. The no-import and parallax lifetime checks passed. All 651 presents retired and unload reported zero live resources. The debug layer was disabled for this run. The locked test took 60.56 seconds. It was queued before the live label update.
