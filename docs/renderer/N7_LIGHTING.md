@@ -465,3 +465,17 @@ The torch switch was recorded at play 490. The point and shadowed counts first i
 **Repeatability remains open.** Both torch runs failed strict full-stream agreement against `wb12`. The first (`bt12`) had two differing skin digests during loading on device frames 202–203. The repeat (`bu12`) matched those rows but reproduced the earlier `eb12` variation at plays 1090–1173. The repeat matched `eb12` across all 11 route, draw and action marker streams. Between `bt12` and `bu12`, 253 of 55,157 compared rows differed. The route and all 250 sampled files were byte-identical. The sample list does not include that interval. Neither the repeated timing nor the digests establish which object changed or why. Retain the original failures and the stock input-only differences.
 
 Animated surfaces still use neutral albedo. These measurements cover the unshadowed dry profile. They leave the shadow, transparency, bloom and phase review checks open.
+
+## Direct-light regression check
+
+The [offline checker](../../tools/renderer_research/level_lighting/DIRECT.md) at `66076a8ef` reconstructs direct illumination from the logged light and response values plus the captured G-buffer. It takes every 67th foreground pixel and every 31st animated pixel in scan order, deduplicates their union, and fails if any sampled RGB channel differs from the FP16 accumulator by more than 0.001.
+
+| Capture | Views | Positions | Above 0.001 | Largest error |
+| --- | ---: | ---: | ---: | ---: |
+| Original prefix `bp12` | 5 | 281,062 | 53,479 | 0.031654 |
+| Corrected prefix `bq12` | 5 | 281,062 | 0 | 0.000243 |
+| Stock `bn12` | 7 | 399,196 | 0 | 0.000437 |
+| Torch `bt12` | 18 | 1,029,534 | 0 | 0.000455 |
+| Torch repeat `bu12` | 18 | 1,029,534 | 0 | 0.000455 |
+
+All five original views failed solely on the direct-light comparison. Of the 53,479 failing positions, 548 exceeded 0.01. All 1,008 Python tests passed across 13 suites, including 24 direct-light tests. This check covers the unshadowed accumulation at sampled positions. The scene resolve, coverage, pose history and R4 comparison have separate checks.

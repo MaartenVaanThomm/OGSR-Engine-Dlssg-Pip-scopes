@@ -3,7 +3,7 @@
 **Muse Code (Muse Spark, T3 Code) · 14 December 2026**
 
 Offline CPU-only replay of the deferred direct-lighting accumulation for the
-frozen [N7 M1 contract](../../../../ogsr_engine/Include/level_lighting.h)
+frozen [N7 M1 contract](../../../ogsr_engine/Include/level_lighting.h)
 (branch `dx12-native-level` ancestor `214816fd4`; the private
 `n7-direct71.py` / `n7-direct-oracle.py` / `n7-direct-compare.py` are held
 outside the repository). Python 3.11 standard library + NumPy: no D3D/DXGI/
