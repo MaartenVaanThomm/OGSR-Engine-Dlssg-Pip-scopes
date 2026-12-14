@@ -117,10 +117,11 @@ public:
                 }
             }
             // Sourced gloss: exactly one level_gloss::Binding per draw
-            // indexed by draw.ordinal, each passing validateSurface
-            // (gloss stages plus the foliageNormal surface contract)
-            // against the live catalog count; bind validates again per
-            // draw at bind time.
+            // indexed by draw.ordinal, each passing validateDetail
+            // (gloss stages plus the foliageNormal surface contract plus
+            // the static-detail image and scale contract) against the
+            // live catalog count; bind validates again per draw at bind
+            // time.
             if (view.staticGloss.size() != view.draws.size())
                 return poison(E_INVALIDARG);
             {
@@ -128,7 +129,7 @@ public:
                     level_texture::instance().names.size();
                 for (const auto& gloss : view.staticGloss)
                 {
-                    if (!level_gloss::validateSurface(gloss, glossImageCount))
+                    if (!level_gloss::validateDetail(gloss, glossImageCount))
                         return poison(E_INVALIDARG);
                 }
             }

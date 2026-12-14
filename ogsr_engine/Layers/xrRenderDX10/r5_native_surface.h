@@ -193,16 +193,19 @@ public:
             }
         }
 
-        // Sourced gloss textures (deferred only): one O(1) surface
+        // Sourced gloss textures (deferred only): one O(1) detail
         // validate per draw against the resolved image count (gloss stages
-        // plus the foliageNormal surface contract), then a direct catalog
-        // lookup per consumed slot only. Consumed slots are exactly the
-        // images the validated binding names (unused slots stay the
+        // plus the foliageNormal surface contract plus the static-detail
+        // image and scale contract), then a direct catalog lookup per
+        // consumed slot only. Consumed slots are exactly the images the
+        // validated binding names (unused slots stay the
         // level_gloss::unused sentinel), plus t7 on Foliage which carries
         // the genuine foliageNormal image (t7 is otherwise unused in that
-        // mode); every other unused t7..t10 table binds the valid base
-        // texture so no slot is ever left null. No catalog scan and no
-        // per-draw linear search anywhere on this path.
+        // mode), plus t9 on DetailBump and Flat-detail which carries the
+        // detailImage (stages 3 and 1) and t10 on DetailBump which carries
+        // the detailCorrection (stage 5); every other unused t7..t10 table
+        // binds the valid base texture so no slot is ever left null. No
+        // catalog scan and no per-draw linear search anywhere on this path.
         D3D12_GPU_DESCRIPTOR_HANDLE glossTables[4]{};
         std::uint32_t glossModeWord = 0u;
         float glossScale = 1.0f;
@@ -215,10 +218,15 @@ public:
                 view.staticGloss[draw.ordinal];
             const std::size_t glossImageCount =
                 level_texture::instance().names.size();
-            if (!level_gloss::validateSurface(gloss, glossImageCount))
+            if (!level_gloss::validateDetail(gloss, glossImageCount))
                 return E_INVALIDARG;
             glossModeWord = static_cast<std::uint32_t>(gloss.mode);
-            glossScale = gloss.scale;
+            // N7 M1 static detail v1: Flat carries the real stage-1
+            // m_detail_scale in flatDetailScale (0 when plain); every
+            // other mode keeps the existing stage-0 scale.
+            glossScale = gloss.mode == level_gloss::Mode::Flat
+                ? gloss.flatDetailScale
+                : gloss.scale;
             for (std::size_t i = 0; i < 4; ++i)
             {
                 std::uint32_t glossImage = gloss.images[i];
@@ -227,6 +235,17 @@ public:
                 // every gloss stage; t8..t10 stay the base texture.
                 if (i == 0 && gloss.mode == level_gloss::Mode::Foliage)
                     glossImage = gloss.foliageNormal;
+                // Static detail images: t9 samples the validated
+                // detailImage on DetailBump and on Flat-detail only, t10
+                // the validated detailCorrection on DetailBump only;
+                // terrain keeps images[0..3] on t7..t10 here.
+                if (i == 2 && (gloss.mode == level_gloss::Mode::DetailBump ||
+                    (gloss.mode == level_gloss::Mode::Flat &&
+                        gloss.detailImage != level_gloss::unused)))
+                    glossImage = gloss.detailImage;
+                else if (i == 3 &&
+                    gloss.mode == level_gloss::Mode::DetailBump)
+                    glossImage = gloss.detailCorrection;
                 if (glossImage == level_gloss::unused)
                 {
                     glossTables[i] = textures[0];
@@ -695,6 +714,30 @@ private:
             { "TEXCOORD", 4, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 48,
                 D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1 },
         };
+        // Deferred-only tree layout: the legacy 16..24 gap carries the
+        // TANGENT/BINORMAL the deferred VSTreeInput declares, so the tree
+        // TBN reaches modes 3-5. The forward tree layout above is
+        // untouched: no TBN on the legacy path.
+        static const D3D12_INPUT_ELEMENT_DESC inputTreeDeferred[] = {
+            { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "NORMAL", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 12,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "TANGENT", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 16,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "BINORMAL", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 20,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "TEXCOORD", 0, DXGI_FORMAT_R16G16B16A16_SINT, 0, 24,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "TEXCOORD", 1, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 0,
+                D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1 },
+            { "TEXCOORD", 2, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 16,
+                D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1 },
+            { "TEXCOORD", 3, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 32,
+                D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1 },
+            { "TEXCOORD", 4, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 48,
+                D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1 },
+        };
         // Deferred uvOffset24 layout carries the lightmap second coordinate
         // as TEXCOORD1 at byte 28 (base at 24, stride 32): the only layout
         // that fetches the source-1 hemi UV, with no out-of-bounds read
@@ -715,16 +758,20 @@ private:
                 D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
         };
         const bool uv24Hemi = deferred && !tree && !sky && uvOffset == 24u;
-        const D3D12_INPUT_ELEMENT_DESC* const input = tree ? inputTree :
+        const bool treeTbn = deferred && tree && !sky;
+        const D3D12_INPUT_ELEMENT_DESC* const input = tree ?
+            (treeTbn ? inputTreeDeferred : inputTree) :
             (uv24Hemi ? input24Deferred :
             (uvOffset == 24u ? input24 : input28));
-        const UINT inputCount = sky ? 0u : (tree ?
+        const UINT inputCount = sky ? 0u : (treeTbn ?
+            static_cast<UINT>(sizeof inputTreeDeferred /
+                sizeof inputTreeDeferred[0]) : (tree ?
             static_cast<UINT>(
                 sizeof inputTree / sizeof inputTree[0]) : (uv24Hemi ?
             static_cast<UINT>(sizeof input24Deferred /
                 sizeof input24Deferred[0]) :
             static_cast<UINT>(
-                sizeof input24 / sizeof input24[0])));
+                sizeof input24 / sizeof input24[0]))));
         desc.pRootSignature = root;
         desc.VS.pShaderBytecode = vs->GetBufferPointer();
         desc.VS.BytecodeLength = vs->GetBufferSize();

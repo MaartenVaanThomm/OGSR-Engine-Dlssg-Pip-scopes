@@ -140,6 +140,10 @@ struct VSTreeInput
 {
     float3 position : POSITION0;
     float4 normal : NORMAL0;
+#ifdef LEVEL_SURFACE_DEFERRED
+    float4 tangent : TANGENT0;
+    float4 binormal : BINORMAL0;
+#endif
     int4 texcoord : TEXCOORD0;
     float4 instance0 : TEXCOORD1;
     float4 instance1 : TEXCOORD2;
@@ -167,8 +171,18 @@ VSOutput VSTree(VSTreeInput input)
 #ifdef LEVEL_SURFACE_DEFERRED
     output.hemiVert = input.normal.w * input.instance3.z + input.instance3.w;
     output.hemiUv = float2(0.0f, 0.0f);
-    output.tangent = float3(0.0f, 0.0f, 0.0f);
-    output.binormal = float3(0.0f, 0.0f, 0.0f);
+    // Deferred-only tree TBN: the same 2*.bgr-1 decode and instance-row
+    // rotation as the mesh normal above; only modes 3-5 consume it.
+    precise float3 objectTangent = 2.0f * input.tangent.bgr - 1.0f;
+    precise float3 objectBinormal = 2.0f * input.binormal.bgr - 1.0f;
+    output.tangent = float3(
+        orderedDot3(input.instance0.xyz, objectTangent),
+        orderedDot3(input.instance1.xyz, objectTangent),
+        orderedDot3(input.instance2.xyz, objectTangent));
+    output.binormal = float3(
+        orderedDot3(input.instance0.xyz, objectBinormal),
+        orderedDot3(input.instance1.xyz, objectBinormal),
+        orderedDot3(input.instance2.xyz, objectBinormal));
 #endif
     return output;
 }
@@ -233,7 +247,8 @@ float SurfaceGloss(float2 texcoord)
     return 0.0f;
 }
 #endif
-
+)"
+R"(
 // Shared real-texture albedo: base sample, terrain detail blend (kind 2)
 // and cutout clip (kind 3) with the exact N4 math. Kind 0 emits the magenta
 // diagnostic in the forward path; the deferred path keeps the real base
@@ -303,7 +318,8 @@ float3 normalized(float3 value)
     }
     return result;
 }
-
+)"
+R"(
 PSOutput PSMain(VSOutput input)
 {
 #ifdef LEVEL_SURFACE_DEFERRED
@@ -314,8 +330,34 @@ PSOutput PSMain(VSOutput input)
     // level_gbuffer packer expects. PackPosition comes from the prepended
     // level_gbuffer::source, never duplicated here.
     float4 albedo = SurfaceAlbedo(input.texcoord);
+    // Static-detail samples hoisted above every data-dependent branch so
+    // implicit derivatives stay defined: t7 base bump at the unscaled mesh
+    // UV (modes 3-5 tangent-space base, gloss red unchanged), t8 detail at
+    // the scaled UV (mode 4 albedo/gloss, mode 5 normal), t9 detail image
+    // at the scaled UV (mode 5 and Flat-detail albedo), t10 correction at
+    // the scaled UV (mode 5 normal). Slots a mode does not use bind the
+    // base texture, so the extra fetches stay legal on every mode.
+    precise float2 scaledUv = input.texcoord * glossScale;
+    precise float4 baseBump = glossTexture0.Sample(smp_base, input.texcoord);
+    precise float4 scaledDetail = glossTexture1.Sample(smp_base, scaledUv);
+    precise float4 detailImage = glossTexture2.Sample(smp_base, scaledUv);
+    precise float4 detailCorrection = glossTexture3.Sample(smp_base, scaledUv);
+    // Static detail albedo: mode 4 reads t8, mode 5 and Flat-detail mode 1
+    // (glossScale carries the real detail scale there, 0 when plain) read
+    // t9; rgb only, alpha and the kind-3 cutout above stay untouched.
+    if (glossMode == 4u)
+        albedo.rgb *= 2.0f * scaledDetail.rgb;
+    else if (glossMode == 5u)
+        albedo.rgb *= 2.0f * detailImage.rgb;
+    else if (glossMode == 1u && glossScale > 0.0f)
+        albedo.rgb *= 2.0f * detailImage.rgb;
     // Static normals: Foliage (2) and Terrain (6) build the world-space
-    // vector below; other modes keep the mesh normal. Shared view rotation
+    // vector below; Bump (3), Detail (4) and DetailBump (5) build the
+    // tangent-space base from t7 at the unscaled mesh UV, Mode 5 blending
+    // the scaled detail normal d = (2*t8.abg-1)+(2*t10.rgb-1) as
+    // normalize(base.xy+d.xy, base.z*d.z), the sload NormalBlend with unit
+    // strengths. Every blend rotates by the interpolated TBN exactly like
+    // mode 6. Other modes keep the mesh normal. Shared view rotation
     // and normalize: ID/raster/clip/Z/zw/albedo/gloss/alpha exact.
     precise float3 rawNormal = input.normal;
     if (glossMode == 2u)
@@ -360,6 +402,28 @@ PSOutput PSMain(VSOutput input)
             {
                 rawNormal = terrainNormal;
             }
+        }
+    }
+    else if (glossMode == 3u || glossMode == 4u || glossMode == 5u)
+    {
+        // Bump/detail tangent-space path (t7 base at the unscaled UV, t8
+        // and t10 at the scaled UV): Mode 5 blends the detail normal over
+        // the base, modes 3-4 keep the base. A zero or degenerate blend
+        // keeps the mesh normal, exactly like the terrain path above.
+        precise float3 tangentBase = baseBump.abg * 2.0f - 1.0f;
+        if (glossMode == 5u)
+        {
+            precise float3 detailBlend =
+                (2.0f * scaledDetail.abg - 1.0f) +
+                (2.0f * detailCorrection.rgb - 1.0f);
+            tangentBase = normalize(float3(tangentBase.xy + detailBlend.xy,
+                tangentBase.z * detailBlend.z));
+        }
+        precise float3 bentNormal = input.tangent * tangentBase.x +
+            input.binormal * tangentBase.y + input.normal * tangentBase.z;
+        [branch] if (orderedDot3(bentNormal, bentNormal) > 0.000000000001f)
+        {
+            rawNormal = bentNormal;
         }
     }
     precise float3 worldNormal = normalized(rawNormal);
