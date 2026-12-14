@@ -3,6 +3,8 @@
 Mistral Large 4 (mistral-large-4-0), December 2026. CPU only. Reuses the
 N3 live helpers from check_live_cordon.py (read_run / agreement / route /
 packed draws) and the capture primitives from check_world_planes.py.
+N6 rigid capture support (load_capture rigid=) by MiMo-V2.6-Pro
+(Xiaomi, T3 Code); N4.2 surface authorship unchanged.
 
 Checks, fail closed with no silent threshold:
 - Both run folders parse through check_live_cordon.read_run (1901 ordered
@@ -64,6 +66,11 @@ WIDTH, HEIGHT = 2560, 1440
 TERRAIN_SCALE = 144.0
 MAGENTA = (255, 0, 255, 255)  # RGBA8 diagnostic kind=0
 CAPTURE_FILES = ("main.issued", "main.id.raw", "main.color.raw", "main.depth.raw")
+# N6 M1 rigid ids: the high bit marks a rigid draw id whose low 31 bits are a
+# draw ordinal into main.rigid (ogsr_engine/Include/level_rigid.h), never a
+# static visual id. Size-before-read cap for main.rigid receipts.
+RIGID_ID_FLAG = 0x80000000
+RIGID_MAX_BYTES = 1 << 28  # 256 MiB, far above any legitimate rigid dump
 BIND_RE = re.compile(
     r"(\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\S+) (\S+)")
 
@@ -194,18 +201,28 @@ def require_visible_coverage(visible_all):
             "no visible terrain draw across samples")
 
 
-def load_capture(path, width, height, foliage=False):
+def load_capture(path, width, height, foliage=False, rigid=False):
     """Validate one N4.2 sample capture: same file set, strict issued rows,
     bound ids, depth rules, and RGBA8 rendered color rules. With foliage=True
-    the capture must also carry the exact main.trees receipt bytes."""
-    files = set(CAPTURE_FILES) | ({"main.trees"} if foliage else set())
+    the capture must also carry the exact main.trees receipt bytes. With
+    rigid=True (N6 M1 extension, MiMo-V2.6-Pro) the capture must also carry
+    the exact main.rigid receipt bytes behind a size-before-read cap, and
+    high-bit (0x80000000) foreground ids are rigid draw ids validated by the
+    rigid checker against the frame's rigid draws and excluded from the static
+    receipt lookup; without rigid they fail as unbound ids. The defaults keep
+    the strict N4.2/N4.3 behaviour unchanged."""
+    extras = {name for name, on in (("main.trees", foliage), ("main.rigid", rigid)) if on}
+    files = set(CAPTURE_FILES) | extras
     run = ParsedCapture(label="main", dir_path=str(path), width=width, height=height)
     found = scan_capture_dir(path, run)
     require(found is not None, f"{path}: invalid capture dir")
-    if foliage and run.errors == ["extra_dump_files:main.trees"]:
-        # The N4.2 scanner only knows the surface file set; the foliage
-        # receipt is validated by the file-set check below instead.
-        run.errors = []
+    # The N4.2 scanner only knows the surface file set; known companion
+    # receipts are validated by the file-set check below instead.
+    run.errors = [
+        e for e in run.errors
+        if not (e.startswith("extra_dump_files:")
+                and set(e[len("extra_dump_files:"):].split(",")) <= extras)
+    ]
     require(found == files, f"{path}: capture file set {sorted(found)}")
     parse_issued(path / "main.issued", run)
     require(not run.errors, f"{path}: issued {run.errors[:4]}")
@@ -221,12 +238,23 @@ def load_capture(path, width, height, foliage=False):
         st, err = lstat_regular_file(trees)
         require(err is None and st is not None, f"{path}: main.trees missing")
         raw_bytes["trees"] = trees.read_bytes()
+    if rigid:
+        rigid_receipt = path / "main.rigid"
+        st, err = lstat_regular_file(rigid_receipt)
+        require(err is None and st is not None, f"{path}: main.rigid missing")
+        require(st.st_size <= RIGID_MAX_BYTES, f"{path}: main.rigid exceeds size cap")
+        raw_bytes["rigid"] = rigid_receipt.read_bytes()
     run.raw_bytes = raw_bytes
     id_arr = np.frombuffer(raw_bytes["id"], dtype="<u4")
     fg = id_arr != 0
     require(np.count_nonzero(fg) > 0, f"{path}: empty foreground")
     bound = {row[1] + 1 for row in run.rows}
-    require(set(np.unique(id_arr[fg]).tolist()) <= bound, f"{path}: unbound id pixels")
+    fg_ids = np.unique(id_arr[fg])
+    if rigid:
+        # High-bit ids are rigid draw ids; they resolve against main.rigid in
+        # the rigid checker and never against the static issued rows.
+        fg_ids = fg_ids[fg_ids < RIGID_ID_FLAG]
+    require(set(fg_ids.tolist()) <= bound, f"{path}: unbound id pixels")
     depth_arr = np.frombuffer(raw_bytes["depth"], dtype="<f4")
     require(np.all(np.isfinite(depth_arr)), f"{path}: nonfinite depth")
     require(np.all((depth_arr >= 0.0) & (depth_arr <= 1.0)), f"{path}: depth out of range")

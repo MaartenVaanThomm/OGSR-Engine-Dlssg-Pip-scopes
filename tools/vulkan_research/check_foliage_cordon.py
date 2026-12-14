@@ -5,6 +5,8 @@ N4.2 surface pair (check_surface_cordon.py) with the foliage receipt stream.
 Per-sample fresh tree pixel counters and multi_instance_batches reporting
 fix by Mistral Large 4 (mistral-large-4-0).
 N5 optional parameterization by Gemini 4 Hydrogen Medium.
+N6 rigid capture support (check_samples rigid=) by MiMo-V2.6-Pro
+(Xiaomi, T3 Code); N4.3 foliage authorship unchanged.
 reuses read_run / agreement / route from check_live_cordon.py, the capture
 primitives and bind checks from check_surface_cordon.py (with foliage=True),
 and the verified tree receipt model from check_tree_receipts.py plus
@@ -72,6 +74,7 @@ from check_live_cordon import (
     route,
 )
 from check_surface_cordon import (
+    RIGID_ID_FLAG,
     check_binds,
     check_color,
     color_delta,
@@ -232,7 +235,14 @@ def tree_pixel_counts(visible_ids, pixel_counts, visual_types):
     return counts
 
 
-def check_samples(raw, folders, streams, trees, kind_of_shader, atmosphere=False, samples=SAMPLES):
+def check_samples(raw, folders, streams, trees, kind_of_shader, atmosphere=False, samples=SAMPLES,
+                  rigid=False):
+    """N4.3 sampled capture checks. With rigid=True (N6 M1, MiMo-V2.6-Pro)
+    the captures additionally carry main.rigid (byte-exact across the pair
+    like every other receipt) and the id plane may mix high-bit (0x80000000)
+    rigid draw ids with the static planes; those pixels carry no static
+    material and stay out of the material/tree lookups (the rigid checker
+    validates them). The default keeps the N4.3 behaviour unchanged."""
     catalog = level_catalog.parse_level_sources(raw)
     level_catalog.check_ranges(catalog)
     valid, progressive = foliage_ranges(catalog)
@@ -251,7 +261,7 @@ def check_samples(raw, folders, streams, trees, kind_of_shader, atmosphere=False
         caps = []
         for folder, stream in zip(folders, streams):
             run, id_arr, depth_arr = load_capture(folder / "world" / f"f{i}", WIDTH, HEIGHT,
-                                                  foliage=True)
+                                                  foliage=True, rigid=rigid)
             receipt = check_view_rows(run.rows, stream[i], valid, progressive, model,
                                       run.raw_bytes["trees"], f"play {i}")
             caps.append((run, id_arr, depth_arr, receipt))
@@ -262,7 +272,7 @@ def check_samples(raw, folders, streams, trees, kind_of_shader, atmosphere=False
         issued_a = (folders[0] / "world" / f"f{i}" / "main.issued").read_bytes()
         issued_b = (folders[1] / "world" / f"f{i}" / "main.issued").read_bytes()
         require(issued_a == issued_b, f"play {i}: raw main.issued bytes differ across pair")
-        for kind in ("id", "depth", "color", "trees"):
+        for kind in ("id", "depth", "color", "trees") + (("rigid",) if rigid else ()):
             require(caps[0][0].raw_bytes[kind] == caps[1][0].raw_bytes[kind],
                     f"play {i}: {kind} bytes differ across pair")
         delta = color_delta(run_a.raw_bytes["color"], run_b.raw_bytes["color"])
@@ -280,11 +290,15 @@ def check_samples(raw, folders, streams, trees, kind_of_shader, atmosphere=False
         visual_material = {row[1]: row[2] for row in run_a.rows}
         drawn = Counter(kind_of_shader.get(row[2], -1) for row in run_a.rows)
         visible_ids, pixel_counts = np.unique(id_a[id_a != 0], return_counts=True)
-        visible = Counter(kind_of_shader.get(visual_material[int(v) - 1], -1)
-                          for v in visible_ids.tolist())
+        # With rigid=True high-bit ids are rigid draw ids without static
+        # material; only static pixels take part in these lookups.
+        static_pixels = [(int(v), int(n)) for v, n in zip(visible_ids.tolist(), pixel_counts.tolist())
+                         if not rigid or int(v) < RIGID_ID_FLAG]
+        visible = Counter(kind_of_shader.get(visual_material[v - 1], -1)
+                          for v, _ in static_pixels)
         visible_pixels = Counter()
-        for v, n in zip(visible_ids.tolist(), pixel_counts.tolist()):
-            visible_pixels[kind_of_shader.get(visual_material[int(v) - 1], -1)] += n
+        for v, n in static_pixels:
+            visible_pixels[kind_of_shader.get(visual_material[v - 1], -1)] += n
         tree_visible.update("ST" if model["visual_types"].get(v - 1) == TREE_TYPE_ST
                             else "PM"
                             for v in visible_ids.tolist()
