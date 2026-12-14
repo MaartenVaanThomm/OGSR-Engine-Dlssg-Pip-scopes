@@ -84,8 +84,9 @@
 // level_gloss::Binding per draw (from level_gloss_loader::bind over the
 // group's own SPass), joined to the view alongside staticMaterial and logged
 // as sampled-only LEVELGBGLOSS rows after LEVELGBMAT, followed by one
-// sampled-only LEVELGBLEAF row per Foliage draw in ascending draw order.
-// Without the arm nothing in this file changes.
+// sampled-only LEVELGBLEAF row per Foliage draw in ascending draw order and
+// one sampled-only LEVELGBDETAIL row per draw with a detail image in
+// ascending draw order. Without the arm nothing in this file changes.
 // Authors: Grok 4.7 (Cursor); surface additions by GLM 5.3 Flash (Z.ai);
 // foliage additions by GLM 5.3 Flash (Z.ai); atmosphere additions by
 // Qwen4 35B-A3B UD-Q6_K_XL (Modal, T3 Code); rigid-producer hooks by
@@ -93,7 +94,8 @@
 // DeepSeek V4.1 Flash 1017 (deepseek); hands-producer hooks by
 // DeepSeek V4.1 Flash 1017 (deepseek); lighting-producer hooks by
 // Qwen3.8-Max (OpenAI, T3 Code); deferred static-material producer by
-// GLM 5.3 Flash (Z.ai, T3 Code); gloss rows by Muse Spark (Meta, T3 Code)
+// GLM 5.3 Flash (Z.ai, T3 Code); gloss rows by Muse Spark (Meta, T3 Code);
+// detail rows by Muse Spark (Meta MSL, T3 Code)
 
 #include <cstdint>
 #include <cstdio>
@@ -945,6 +947,38 @@ inline void logStaticLeaf(uint32_t dev, bool pip, const std::vector<level_gloss:
     }
 }
 
+// LEVELGBDETAIL <dev> <pip|main> <drawOrdinal> <detailImage>
+// <detailCorrection> <flatDetailScaleBits>: the static detail inputs of one
+// gloss draw whose detailImage is not the unused sentinel, ascending
+// draw-ordinal order. detailImage and detailCorrection are unsigned decimal
+// (the unused sentinel prints as 4294967295); flatDetailScaleBits is the
+// float's IEEE bit pattern printed as lowercase hex8.
+inline void logStaticDetail(uint32_t dev, bool pip, const std::vector<level_gloss::Binding>& bindings) {
+    static_assert(sizeof(float) == sizeof(uint32_t), "detail float word requires 32-bit float");
+    char hex[9];
+    for (size_t i = 0; i < bindings.size(); ++i) {
+        const level_gloss::Binding& b = bindings[i];
+        if (b.detailImage == level_gloss::unused)
+            continue;
+        uint32_t bits = 0;
+        std::memcpy(&bits, &b.flatDetailScale, sizeof(bits));
+        std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(bits));
+        std::string line = "LEVELGBDETAIL ";
+        level_live::appendU32(line, dev);
+        line.push_back(' ');
+        line += pip ? "pip" : "main";
+        line.push_back(' ');
+        level_live::appendU32(line, static_cast<uint32_t>(i));
+        line.push_back(' ');
+        level_live::appendU32(line, b.detailImage);
+        line.push_back(' ');
+        level_live::appendU32(line, b.detailCorrection);
+        line.push_back(' ');
+        line += hex;
+        Msg("%s", line.c_str());
+    }
+}
+
 inline void beginGBuffer() {
     initOnce();
     State& s = state();
@@ -1289,6 +1323,13 @@ inline void commit(
     // view's staticGloss bindings, both numbers unsigned decimal.
     if (view.deferred && sampled)
         logStaticLeaf(view.frame, view.pip, view.staticGloss);
+    // N7 M1 D static detail: one LEVELGBDETAIL row per draw whose
+    // detailImage is not the unused sentinel, in ascending draw-ordinal
+    // order, after all LEVELGBLEAF rows of the same sampled deferred view.
+    // Unsigned decimal throughout except the float scale bits (lowercase
+    // hex8).
+    if (view.deferred && sampled)
+        logStaticDetail(view.frame, view.pip, view.staticGloss);
 }
 
 inline void fillBinding(const void* key, level_live::Candidate& candidate) {

@@ -24,7 +24,18 @@
 // flora weights, validates and returns the binding. It never logs and never
 // touches state: every problem fails closed with false. No pointer is ever
 // used as identity; the map is keyed by normalized texture name only.
-// Static gloss load side by Muse Spark (Meta MSL, T3 Code).
+// N7 M1 D static detail: load() runs a second scan over the same inventory
+// in the same order (same classifications, priority-0 HQ/LQ E[0]/E[1]
+// pass 0): DetailBump appends pixel stages 3 and 5 in that order, detail
+// Flat (level_gloss::flatDetail) appends pixel stage 1, all other passes
+// append nothing, with the same dedup, stage safety and poison as the first
+// scan. bind() resolves the detail ids from the actual pass through the
+// load-time map (DetailBump: stage 3 -> detailImage, stage 5 ->
+// detailCorrection; detail Flat: stage 1 -> detailImage plus the real
+// stage-0 m_detail_scale -> flatDetailScale), never appending, and gates on
+// level_gloss::validateDetail.
+// Static gloss load side by Muse Spark (Meta MSL, T3 Code); static detail by
+// Muse Spark (Meta MSL, T3 Code).
 
 #include <cmath>
 #include <cstdint>
@@ -161,6 +172,45 @@ inline ResolveError resolve(const SPass* pass, level_gloss::Mode mode, const uin
     return ResolveError::None;
 }
 
+// Looks up one pixel stage's texture name and resolves it to a catalog id:
+// with appendNew an absent name is appended, otherwise it must already be
+// mapped. Missing, duplicate or null stage, empty name and (without append)
+// unmapped name all fail with failStage set to the offending stage.
+inline bool appendStageImage(const SPass* pass, uint32_t stage, bool appendNew, uint32_t& failStage,
+    uint32_t& idOut) {
+    const CTexture* tex = nullptr;
+    if (findStage(pass, stage, tex) != StageError::None) {
+        failStage = stage;
+        return false;
+    }
+    const char* raw = tex->cName.c_str();
+    if (raw == nullptr || raw[0] == '\0') {
+        failStage = stage;
+        return false;
+    }
+    const std::string name = normalizeName(raw);
+    if (name.empty()) {
+        failStage = stage;
+        return false;
+    }
+    auto& cat = level_texture::instance();
+    State& s = state();
+    const auto found = s.nameToId.find(name);
+    if (found != s.nameToId.end()) {
+        idOut = found->second;
+        return true;
+    }
+    if (!appendNew) {
+        failStage = stage;
+        return false;
+    }
+    const uint32_t id = static_cast<uint32_t>(cat.names.size());
+    cat.names.push_back(name);
+    s.nameToId.emplace(name, id);
+    idOut = id;
+    return true;
+}
+
 } // namespace detail
 
 // Collects every recognized deferred pass0's gloss inputs into the texture
@@ -225,6 +275,56 @@ inline bool load(const xr_vector<ref_shader>& shaders) {
             }
         }
     }
+    // N7 M1 D second scan: same inventory, same order, same pass filter and
+    // same classifications. DetailBump appends pixel stages 3 and 5 in that
+    // order, detail Flat appends pixel stage 1, every other pass appends
+    // nothing. Same dedup (shared nameToId/catalog), same stage safety and
+    // same poison: the first failure clears the state and fails the load.
+    for (uint32_t shaderId = 0; shaderId < shaders.size(); ++shaderId) {
+        const ref_shader& holder = shaders[shaderId];
+        if (!holder._get())
+            continue;
+        const Shader* shader = holder._get();
+        for (uint32_t e = 0; e < 2; ++e) {
+            const ref_selement& element = shader->E[e];
+            if (!element._get())
+                continue;
+            if (element->flags.iPriority / 2u != 0u)
+                continue;
+            if (element->passes.empty())
+                continue;
+            const ref_pass& passHolder = element->passes[0];
+            if (!passHolder._get())
+                continue;
+            const SPass* pass = passHolder._get();
+            if (!pass->ps._get() || pass->ps->cName.c_str() == nullptr)
+                continue;
+            level_gloss::Mode mode{};
+            if (!level_gloss::classify(pass->ps->cName.c_str(), mode))
+                continue;
+            uint32_t extra[2]{level_gloss::unused, level_gloss::unused};
+            uint32_t extraCount = 0;
+            if (mode == level_gloss::Mode::DetailBump) {
+                extra[0] = 3;
+                extra[1] = 5;
+                extraCount = 2;
+            } else if (level_gloss::flatDetail(pass->ps->cName.c_str())) {
+                extra[0] = 1;
+                extraCount = 1;
+            } else {
+                continue;
+            }
+            for (uint32_t k = 0; k < extraCount; ++k) {
+                uint32_t id = level_gloss::unused;
+                uint32_t failStage = 0;
+                if (!detail::appendStageImage(pass, extra[k], true, failStage, id)) {
+                    s = State{};
+                    Msg("LEVELTEX error gloss_bad_stage shader=%u stage=%u", shaderId, failStage);
+                    return false;
+                }
+            }
+        }
+    }
     s.ready = true;
     return true;
 }
@@ -273,7 +373,36 @@ inline bool bind(SPass* pass, level_gloss::Binding& out) {
             return false;
         binding.foliageNormal = found->second;
     }
+    // N7 M1 D: strict live pass lookup for the detail ids, never appended.
+    // DetailBump takes stage 3 -> detailImage and stage 5 ->
+    // detailCorrection; detail Flat takes stage 1 -> detailImage plus the
+    // real stage-0 m_detail_scale -> flatDetailScale. Any lookup failure
+    // fails closed; there is no fallback to the unused sentinel.
+    if (mode == level_gloss::Mode::DetailBump) {
+        uint32_t id = level_gloss::unused;
+        uint32_t failStage = 0;
+        if (!detail::appendStageImage(pass, 3, false, failStage, id))
+            return false;
+        binding.detailImage = id;
+        if (!detail::appendStageImage(pass, 5, false, failStage, id))
+            return false;
+        binding.detailCorrection = id;
+    } else if (level_gloss::flatDetail(pass->ps->cName.c_str())) {
+        if (mode != level_gloss::Mode::Flat)
+            return false;
+        uint32_t id = level_gloss::unused;
+        uint32_t failStage = 0;
+        if (!detail::appendStageImage(pass, 1, false, failStage, id))
+            return false;
+        binding.detailImage = id;
+        const CTexture* base = nullptr;
+        if (detail::findStage(pass, 0, base) != detail::StageError::None)
+            return false;
+        binding.flatDetailScale = base->m_detail_scale;
+    }
     if (!level_gloss::validateSurface(binding, level_texture::instance().names.size()))
+        return false;
+    if (!level_gloss::validateDetail(binding, level_texture::instance().names.size()))
         return false;
     out = binding;
     return true;
