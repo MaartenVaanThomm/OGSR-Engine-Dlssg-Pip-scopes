@@ -1,0 +1,90 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "scope": "N7 M1 terrain and hemisphere builds, control bb12 runs without deferred shading at 8719b5a5c",
+  "stagedSourceEntries": 3587,
+  "engineExeSHA256": {
+    "679b8b006": "7299411383f853bf2e36b2c8a0723a233e94fe4fc9b98f0d983b2b903426d52f",
+    "c31545f55": "d4ad6651a1f8ebac71190dea8aac5f8ce69ee99acc7c694fcef202fbb0921a1d"
+  },
+  "cpp": {
+    "sources": "117890965",
+    "passed": 508,
+    "failed": 0,
+    "logSHA256": "966fb03cee4d0a6cf9a70d9681068379b5576a1d34cc1635d8832a58abefda76"
+  },
+  "python": {
+    "sources": "efbc390ec",
+    "passed": {
+      "dynamic_inventory": 21,
+      "level_action": 36,
+      "level_actor": 23,
+      "level_catalog": 28,
+      "level_draw": 17,
+      "level_life": 48,
+      "level_lighting": 180,
+      "level_live": 175,
+      "level_projection": 25,
+      "level_texture": 63,
+      "level_ui": 32,
+      "level_walk": 15,
+      "startup": 225
+    },
+    "total": 888
+  },
+  "inputOnlyControl": {
+    "base": "n7-lb12",
+    "route_equal": true,
+    "streams": {
+      "LEVELIVE view": {
+        "rows": 2519,
+        "sha256": "93954bcef48f6aa12ac5e6064fafb77209be6261851989ffd3467940efc909c4",
+        "diff_devices": []
+      },
+      "LEVELLOD": {
+        "rows": 2519,
+        "sha256": "c84fc500244ed7eeae67267dcc86475aa9ff6ef5a78d0af3bca5155026760ac9",
+        "diff_devices": []
+      },
+      "LEVELTREE": {
+        "rows": 2519,
+        "sha256": "0a73ee3bc0b6a6ad9944ebfb2347b685a79ea3db10d89bcdd44d2cf97d5303f2",
+        "diff_devices": []
+      },
+      "LEVELSKY": {
+        "rows": 2519,
+        "sha256": "3b38a29cfeb9f5188fe001f8afd47a5dfe7d049e9411b21704a508be9a228c72",
+        "diff_devices": []
+      },
+      "LEVELRIGID": {
+        "rows": 2519,
+        "sha256": "456ccbc431af7e3692a79131a68166ebc7d46a47163d18eb56abe0d5447070a7",
+        "diff_devices": []
+      },
+      "LEVELRIGIDKEY": {
+        "rows": 2519,
+        "sha256": "b4c768c47fac21f525ab4cf91b537c59e6e5cac5f23d767cea06d01b2ef64989",
+        "diff_devices": []
+      },
+      "LEVELSKIN": {
+        "rows": 2519,
+        "sha256": "69923741aa32dc01e460092464be60f51bed9004e0b07bb1c2450673c8ba5a37",
+        "diff_devices": []
+      },
+      "LEVELHANDS": {
+        "rows": 2269,
+        "sha256": "31feaf6e8e942d70e6b2c6d7e985817c2c4ae4e87c1ca9afbbd4192f0c8862bf",
+        "diff_devices": []
+      },
+      "LEVELTORCH": {
+        "rows": 1901,
+        "sha256": "c7cb4b3bb648df82dd96176a30dbf6916fdb4a1ef52ff2bf377c0b704c5ec83f",
+        "diff_devices": []
+      }
+    },
+    "file_diffs": [],
+    "filesMatched": 54,
+    "lightingSamples": 7,
+    "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+    "logSHA256": "77b6e60eae0e548e0ce5ff84fc3335fc4d11afa3c4014ec553ecc427300b932c"
+  }
+}
