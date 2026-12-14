@@ -1,0 +1,84 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "source": "56ea7028e",
+  "short_control": {
+    "plays": 371,
+    "files": 21,
+    "presents": 767,
+    "against": [
+      "sk-zoom-a-ref",
+      "sk-zoom-b-vk"
+    ],
+    "digests": {
+      "CORDONLIVE": "e198e5a6615050cc0373d18dfb3823bb647b7056356f4409cc3d9ced3ed86b6a",
+      "LEVELTREE": "e983e7df08f7350409c4eac2df9e7d44f9e2134fb7662ceaece96bdb540ed691",
+      "LEVELSKY": "aa797158f6d9b3af781d2e42e9cfe7cb280d33d2dceb39296115fc4831662119",
+      "CORDONVP": "87a4e14c57700443e8c978bc3b9ee434d57743979ff66d896a3391360da6d6c4",
+      "LEVELRIGID": "1005294fbd0ae0bbcff62d5e36695e2a044e48ada0a7599f6a17ac201ca9d227",
+      "LEVELRIGIDKEY": "e4f00f5bea133b100d3526b1cfe49f90c1958fbadd60a6f5e63331b8b2fc4410",
+      "LEVELSKIN": "c148fee2b46d35e74178e94826914e3c1e4cc9c36265cf4ef1de7726741e7c13",
+      "CORDONGAPS": "063add56a199eeea35165e94f9087eabc4896e68e4491702f7daa972775da206",
+      "CORDONGAP": "f43b3a8203f4e60c6610c576dcfcc488d802000b6ca53e2be72794e45081ce9f",
+      "f250/main.color.raw": "cac39f279c4fc4c5035e447b908cdeb3ca4cbfee5b14b583ae331a94f2809dad",
+      "f250/main.depth.raw": "b7844769fd51973a5a2e59049eb1e788fbfbe7955fd77f5dca3cce59f4261f6f",
+      "f250/main.id.raw": "5bc5cb1db3c82215d1ec51c0a977b91012b68c36ed1a4092b55c137bde97aa91",
+      "f250/main.issued": "1fd8b479afff2cce9fab00944a7fc6af444e9f44719d5eca4e35f027bc5d6da0",
+      "f250/main.rigid": "2d887a4e302553e2bebedfddb014bd5d0d018cbc317ef5c949ea7a5d7eef1bc2",
+      "f250/main.skin": "31d28398c0fe23ebfc5c554919a98e95e7868cafbce8c1583f364caed466155f",
+      "f250/main.trees": "e558d4a2f854e74e9fe0ab328abb9dd1b0f62b5301b023feb2097630bf734ce6",
+      "f251/main.color.raw": "183a5ccc8b55feb95d8d9801a937be9e36b2ad8a282d3a0e89bada03ac0c6516",
+      "f251/main.depth.raw": "872886ba5523c3ed40b825142cfc7882bcaa4d7a604179a0606eaa351bca39fb",
+      "f251/main.id.raw": "4aa2b9860857ab1b11462ce95bfcd5f760e57c1be58e4013040a254157f048fb",
+      "f251/main.issued": "1fd8b479afff2cce9fab00944a7fc6af444e9f44719d5eca4e35f027bc5d6da0",
+      "f251/main.rigid": "02b88bdb60b158181e484b18d3ed2e48183cb1882f93b388e32bb47a9df0ae90",
+      "f251/main.skin": "57103d04237f868b528db5b6d2f956789dcec98658cf00ae9f2b8b9e6bb6d956",
+      "f251/main.trees": "e558d4a2f854e74e9fe0ab328abb9dd1b0f62b5301b023feb2097630bf734ce6",
+      "f50/main.color.raw": "47154fb592d805e37e9e06f9a170f1e27fd933b309c13b978c7182bf7bf46365",
+      "f50/main.depth.raw": "f2e6e7a8977e34fcb7a821234827e72d54ca7ffe86ca4c11fa8542ba4b041847",
+      "f50/main.id.raw": "5c166265c4afca160351f8dbf3d0dc11c67a6acd4c31eeaec768d25d7051366e",
+      "f50/main.issued": "1fd8b479afff2cce9fab00944a7fc6af444e9f44719d5eca4e35f027bc5d6da0",
+      "f50/main.rigid": "c2aef6b68bc679bcf43c0c0beafd1a2427b3bc952e0cfeb6d729268f24120ec6",
+      "f50/main.skin": "a49c096b4c8f70298edd3c25793e048b3a6c73e2cd9f2f926707fce7e5738424",
+      "f50/main.trees": "e558d4a2f854e74e9fe0ab328abb9dd1b0f62b5301b023feb2097630bf734ce6",
+      "route": "8051597bbc416fc6b1dfaf7d7cde457382bbfa906c6d5cdac2baa04d0d2c80db"
+    }
+  },
+  "startup_rejections": {
+    "abi10-denied": {
+      "expected": "9/168",
+      "received": "10/176",
+      "engine": "skin-b",
+      "module": "draw-hands-preflight",
+      "exit": 3
+    },
+    "abi9-old-denied": {
+      "expected": "10/176",
+      "received": "9/168",
+      "engine": "abi10-base",
+      "module": "draw-light-b",
+      "exit": 3
+    },
+    "abi11-denied": {
+      "expected": "10/176",
+      "received": "11/192",
+      "engine": "abi10-base",
+      "module": "draw-flat-preflight",
+      "exit": 3
+    }
+  },
+  "sha256": {
+    "abi10-base.exe": "49277d95393926b1f6a6bde8a2177d4b36faf5969c120c58f61350e2e906142b",
+    "abi10-cpu.log": "7ec219867fb3d1a2ba265bd4cf4067ead97a8eba74fc6d09f6ad5de128f1a634",
+    "draw-hands-a.dll": "9ce879e60a1212d2755377a251accb1a586dcb2f17075af007c8ee8dd84f311e",
+    "draw-hands-preflight.dll": "2c4cd3310e6331c1b30ca3bab16ddefba149574003ae8b25c678ea4475fc574b",
+    "draw-flat-preflight.dll": "d14a40e726a3df72d8dd981557180cdee826be9e809f69e406cc600023c1a305",
+    "skin-zoom.imr": "48add1644f79f38c815e3436bacae7163632d77437b237ffc79f81fa60553f3a",
+    "abi10-skin-control/game.log": "c658ad3da587b3b8bfb22bc29f7bdf78ae9a57b4a0882ea929a07db359121ce7",
+    "sk-zoom-a-ref/game.log": "e5ee982a3cc2a092f4d160d7204539a38e5034a594a43e385f9f2f5255afc2b8",
+    "sk-zoom-b-vk/game.log": "dda86726e3e43f52d7abebec69d96882ec13e5eac9f664669b78f8a7664bef84",
+    "abi10-denied/game.log": "01736ebf0ac72cf287b5350321d9661985157bf4be088093f354c726febe87aa",
+    "abi9-old-denied/game.log": "a7f341555a40d869642bc2f00899bb72ab81a941126e882fe13c3f8353e7aa53",
+    "abi11-denied/game.log": "d82688c93a464e02eeb21a45158bc7ba896fd06b51b1eb445c0eb6b7350f2560"
+  }
+}
