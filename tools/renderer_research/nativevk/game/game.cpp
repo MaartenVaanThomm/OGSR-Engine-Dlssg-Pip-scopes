@@ -1,21 +1,29 @@
 // GPT-6.2 Sol (Codex), December 2026.
 // N4.1 generation-checked texture streaming by Amazon Ergo 1.0 (Bedrock US).
+// N4.2 unlit surface bindings by Amazon Ergo 1.0 (Bedrock US), December 2026.
 #include "ui.h"
 #include "world.h"
 #include "textures.h"
 #include "mip_probe.h"
 
+#include "level_surface.h"
 #include "level_texture.h"
 
 #include "vkwsi.h"
 #include "vkwsi_context.h"
 
+#include <cmath>
+#include <cstddef>
 #include <exception>
 #include <memory>
 
 namespace
 {
 constexpr uint32_t frameSlots = gamevk::Ui::slotCount;
+constexpr uint32_t maxSurfaceMaterials = 65536;
+static_assert(vk_game::version == 5, "N4.2 requires Vulkan game ABI 5");
+static_assert(offsetof(vk_game::Api, surfaceBegin) + sizeof(void*) == sizeof(vk_game::Api),
+    "surfaceBegin must be the final appended ABI member");
 
 struct Renderer
 {
@@ -29,6 +37,8 @@ struct Renderer
     uint32_t textureUploaded = 0;
     bool textureOpen = false;
     bool textureSealed = false;
+    bool surfaceMode = false;
+    bool worldFrameStarted = false;
     uint32_t lastGeneration = 0;
     vkwsi::Presenter presenter;
     vkwsi::Frame frame{};
@@ -50,6 +60,8 @@ struct Renderer
         textureUploaded = 0;
         textureOpen = false;
         textureSealed = false;
+        surfaceMode = false;
+        worldFrameStarted = false;
     }
 
     bool textureBegin(uint32_t generation, uint32_t count, uint32_t anisotropy, float mipBias)
@@ -128,6 +140,52 @@ struct Renderer
         textureOpen = false;
         if (log)
             log("R5VK textures ready generation=%u count=%u", generation, textureCount);
+        return true;
+    }
+
+    bool surfaceBegin(uint32_t generation, const level_surface::Binding* bindings,
+        uint32_t count, const uint32_t* uvOffsets, uint32_t vbCount)
+    {
+        if (failed || open)
+            return fail("invalid surface begin state");
+        if (!validWorld(generation) || generation != textureGeneration || !textures ||
+            !textureSealed || textureOpen)
+            return fail("invalid surface begin generation or sequence");
+        if (surfaceMode || worldFrameStarted)
+            return fail("surface bindings already active or world frames already issued");
+        if (!bindings)
+            return fail("invalid surface bindings");
+        if (count < 2 || count > maxSurfaceMaterials)
+            return fail("invalid surface binding count");
+        if (!uvOffsets)
+            return fail("invalid surface uv table");
+        if (vbCount == 0 || vbCount > maxSurfaceMaterials ||
+            vbCount != world->vertexBufferCount())
+            return fail("invalid surface vertex buffer count");
+        for (uint32_t vb = 0; vb < vbCount; ++vb)
+        {
+            const uint32_t offset = uvOffsets[vb];
+            if (offset != 0 && offset != 24 && offset != 28)
+                return fail("invalid surface uv offset");
+        }
+        for (uint32_t material = 1; material < count; ++material)
+        {
+            const level_surface::Binding& binding = bindings[material];
+            const uint32_t kind = static_cast<uint32_t>(binding.kind);
+            if (kind > static_cast<uint32_t>(level_surface::Kind::Cutout))
+                return fail("invalid surface material kind");
+            if (!std::isfinite(binding.scale) || binding.scale <= 0.f)
+                return fail("invalid surface material scale");
+            if (!std::isfinite(binding.alphaRef) || binding.alphaRef < 0.f || binding.alphaRef > 1.f)
+                return fail("invalid surface material alpha");
+            for (uint32_t id : binding.images)
+                if (id >= textureCount)
+                    return fail("invalid surface texture id");
+        }
+        world->enableSurface(bindings, count, uvOffsets, vbCount, *textures, textureCount);
+        surfaceMode = true;
+        if (log)
+            log("R5VK surface begin generation=%u bindings=%u vbs=%u", generation, count, vbCount);
         return true;
     }
 
@@ -367,6 +425,7 @@ bool __cdecl worldFrame(uint32_t generation, const float* vp, const level_view::
     return call<bool>([&](Renderer& state) {
         if (state.failed || state.open || state.textureOpen || !state.validWorld(generation))
             return state.fail("invalid world frame generation or state");
+        state.worldFrameStarted = true;
         vkwsi::Frame frame{};
         const auto acquired = state.presenter.beginFrame(frame);
         if (acquired.status != vkwsi::Status::Ok && acquired.status != vkwsi::Status::Suboptimal)
@@ -390,10 +449,12 @@ bool __cdecl unloadWorld(uint32_t generation) noexcept
             return state.fail("invalid world unload generation");
         if (vkDeviceWaitIdle(state.context.device) != VK_SUCCESS)
             return state.fail("world retirement failed");
-        // Retire the texture set only after the device is idle; it is scoped
-        // to this world generation.
+        // A surface World owns descriptors that reference the sealed texture set,
+        // so retire it first. With no surface, keep the N4.1 teardown order.
+        const bool hadSurface = state.surfaceMode;
+        if (hadSurface) state.world.reset();
         state.retireTextures();
-        state.world.reset();
+        if (!hadSurface) state.world.reset();
         if (state.log) state.log("R5VK world unloaded generation=%u", generation);
         return true;
     });
@@ -420,8 +481,20 @@ bool __cdecl textureEnd(uint32_t generation) noexcept
     return call<bool>([&](Renderer& state) { return state.textureEnd(generation); });
 }
 
+// N4.2 immutable surface bindings. Called once after textureEnd and before
+// the first surface worldFrame. The engine retains ownership of both input
+// arrays; World copies them before this call returns.
+bool __cdecl surfaceBegin(uint32_t generation, const level_surface::Binding* bindings,
+    uint32_t count, const uint32_t* uvOffsets, uint32_t vbCount) noexcept
+{
+    return call<bool>([&](Renderer& state) {
+        return state.surfaceBegin(generation, bindings, count, uvOffsets, vbCount);
+    });
+}
+
 constexpr vk_game::Api gameApi{vk_game::version, sizeof(vk_game::Api), create, resize, begin, texture, release, draw,
-    end, destroy, controls, uploadWorld, worldFrame, unloadWorld, textureBegin, textureUpload, textureEnd};
+    end, destroy, controls, uploadWorld, worldFrame, unloadWorld, textureBegin, textureUpload, textureEnd,
+    surfaceBegin};
 }
 
 extern "C" __declspec(dllexport) const vk_game::Api* __cdecl GetVkGameApi() noexcept

@@ -1,5 +1,8 @@
 #include "stdafx.h"
 
+// N4.2 ABI 5 surface export gate by Amazon Ergo 1.0 (Bedrock US),
+// model ID us.amazon.ergo-1.0, provider amazon-bedrock, December 2026.
+// AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock).
 #include "../Include/xrRender/DrawUtils.h"
 #include "render.h"
 #include "../Include/vk_game_api.h"
@@ -86,12 +89,13 @@ public:
             Fail("incompatible module ABI");
             return;
         }
-        // N4.1 extends the existing ABI 4 entry-point gate with the generation-
-        // checked texture stream; absent exports reject the module before use.
+        // N4.1 extends the existing ABI entry-point gate with the generation-checked
+        // texture stream; N4.2 adds the immutable surface bindings. Absent
+        // exports reject the module before use. ABI 5 is required for both.
         // Amazon Ergo 1.0 (Bedrock US), December 2026.
         if (!api->create || !api->resize || !api->begin || !api->texture || !api->release || !api->draw || !api->end
             || !api->destroy || !api->controls || !api->uploadWorld || !api->worldFrame || !api->unloadWorld
-            || !api->textureBegin || !api->textureUpload || !api->textureEnd)
+            || !api->textureBegin || !api->textureUpload || !api->textureEnd || !api->surfaceBegin)
         {
             Fail("incomplete module API");
             return;

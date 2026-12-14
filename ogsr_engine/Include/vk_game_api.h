@@ -1,14 +1,18 @@
 // Native Vulkan game module boundary. GPT-6.3 Astra (Codex), December 2026.
 // N4.1 generation-checked texture streaming by Amazon Ergo 1.0 (Bedrock US).
+// N4.2 reduced static surface bindings (ABI 5) by Amazon Ergo 1.0 (Bedrock US),
+// model ID us.amazon.ergo-1.0, provider amazon-bedrock, December 2026.
+// AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock).
 #pragma once
 #include <stdint.h>
 
 namespace level_view { struct Draw; }
 namespace level_texture { struct Mip; }
+namespace level_surface { struct Binding; }
 
 namespace vk_game
 {
-constexpr uint32_t version = 4;
+constexpr uint32_t version = 5;
 using Log = void(__cdecl*)(const char*, ...);
 using Texture = uint64_t; // 0 is invalid
 struct Vertex
@@ -56,6 +60,13 @@ struct Api
     bool (__cdecl* textureUpload)(uint32_t generation, uint32_t id, uint32_t width, uint32_t height,
         uint32_t format, const level_texture::Mip* mips, uint32_t mipCount, uint64_t* verifiedHash);
     bool (__cdecl* textureEnd)(uint32_t generation);
+    // N4.2 immutable reduced-surface bindings, one per level shader id
+    // including reserved shader 0, and one UV offset per normal vertex buffer
+    // (24 or 28, or 0 when that VB has no supported surface layout). Called
+    // exactly once per surface generation, after textureEnd and before any
+    // worldFrame. The DLL copies both arrays before returning.
+    bool (__cdecl* surfaceBegin)(uint32_t generation, const level_surface::Binding* bindings, uint32_t count,
+        const uint32_t* uvOffsets, uint32_t vbCount);
 };
 using Query = const Api* (__cdecl*)(); // export GetVkGameApi
 // Engine-side state. Never share globals across the module boundary.

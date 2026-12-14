@@ -4,6 +4,9 @@
 #include <initializer_list>
 
 // N4.1 -vk_textures selection tests by Amazon Ergo 1.0 (Bedrock US), December 2026.
+// N4.2 paired reduced surface selection tests by Amazon Ergo 1.0 (Bedrock US),
+// model ID us.amazon.ergo-1.0, provider amazon-bedrock, December 2026.
+// AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock).
 
 namespace
 {
@@ -21,6 +24,7 @@ TEST(VkStartup, LeavesDefaultAndExplicitR4OnTheExistingPath)
     CHECK(Select({L"-r4", L"-start", L"server(escape)"}).mode == Mode::r4);
     CHECK(Select({L"-renderer", L"renderer_r4"}).mode == Mode::r4);
     CHECK(Select({L"-f", L"config -renderer_r5_vk.ltx", L"-renderer_r5_vk_extra"}).mode == Mode::r4);
+    CHECK(!Select({}).surface);
 }
 
 TEST(VkStartup, ExplicitGameSelectionAllowsNormalStartup)
@@ -134,4 +138,44 @@ TEST(VkStartup, TexturesAreAnExplicitWorldOptIn)
     CHECK(Select({L"-r4", L"-start", L"server(escape)", L"-vk_textures"}).mode == Mode::invalid);
     CHECK(Select({L"-renderer_r5_vk", L"-r5_yard", L"-vk_textures"}).mode == Mode::invalid);
     CHECK(Select({L"-renderer_r5_vk", L"-vk_world", L"-vk_startup_only", L"-vk_textures"}).mode == Mode::invalid);
+}
+
+TEST(VkStartup, VulkanSurfaceNeedsTheFullLiveTexturePair)
+{
+    CHECK(!Select({L"-vk_surface"}).surface);
+    CHECK(Select({L"-vk_surface"}).mode == Mode::invalid);
+    CHECK(Select({L"-renderer_r5_vk", L"-start", L"server(escape)", L"-vk_surface"}).mode == Mode::invalid);
+    CHECK(Select({L"-renderer_r5_vk", L"-start", L"server(escape)", L"-vk_world", L"-vk_surface"}).mode == Mode::invalid);
+    CHECK(Select({L"-renderer_r5_vk", L"-start", L"server(escape)", L"-vk_world", L"-vk_textures", L"-vk_surface"}).mode == Mode::invalid);
+    CHECK(Select({L"-renderer_r5_vk", L"-start", L"server(escape)", L"-vk_world", L"-vk_live", L"-vk_surface"}).mode == Mode::invalid);
+
+    const auto surface = Select({L"-renderer_r5_vk", L"-vk_controls", L"-vk_world", L"-vk_live",
+        L"-vk_textures", L"-vk_surface", L"-load", L"save"});
+    CHECK(surface.mode == Mode::game);
+    CHECK(surface.error == nullptr);
+    CHECK(surface.surface && surface.live && surface.world && surface.textures && !surface.liveReference);
+}
+
+TEST(VkStartup, R4SurfaceNeedsLiveReferenceAndStaysOffTheDll)
+{
+    CHECK(!Select({L"-r4_surface"}).surface);
+    CHECK(Select({L"-r4_surface"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_surface", L"-start", L"server(escape)"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_surface", L"-r4_world", L"-start", L"server(escape)"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_surface", L"-r4_live_world"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_surface", L"-r4_live_world", L"-renderer_r5_vk", L"-start"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_surface", L"-r4_live_world", L"-start", L"-vk_world"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_surface", L"-r4_live_world", L"-start", L"-vk_textures"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_surface", L"-vk_surface", L"-r4_live_world", L"-start"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_surface", L"-r4_live_world", L"-start", L"-r5_native"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_surface", L"-r4_live_world", L"-start", L"-r5"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_surface", L"-r4_live_world", L"-start", L"-renderer", L"renderer_r5"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_surface", L"-r4_live_world", L"-start", L"-r4"}).mode == Mode::r4);
+    CHECK(Select({L"-r4_surface", L"-r4_live_world", L"-start", L"-renderer", L"renderer_r4"}).mode == Mode::r4);
+    CHECK(Select({L"-r4_surface", L"-r4_live_world", L"-start", L"-renderer=renderer_r4"}).mode == Mode::r4);
+
+    const auto surface = Select({L"-r4_surface", L"-r4_live_world", L"-start", L"server(escape)"});
+    CHECK(surface.mode == Mode::r4);
+    CHECK(surface.error == nullptr);
+    CHECK(surface.surface && surface.liveReference && !surface.world && !surface.textures && !surface.live);
 }

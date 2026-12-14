@@ -1,4 +1,9 @@
 #include "stdafx.h"
+
+// N4.2 R4 control surface registration and N1 catalog bridge by Amazon Ergo
+// 1.0 (Bedrock US), model ID us.amazon.ergo-1.0, provider amazon-bedrock,
+// December 2026.
+// AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock).
 #include "r4.h"
 
 #include "../xrRender/ResourceManager.h"
@@ -25,6 +30,10 @@
 #include "r4_level_diagnostic.h"
 #include "cordon_live.h"
 #include "../xrRender/FProgressive.h"
+#include "../../Include/level_reader.h"
+#include "../../Include/level_reader_catalog.h"
+#include "../../Include/vk_surface_draws.h"
+#include "vk_level_textures.h"
 
 namespace {
 // Adapter: the only place API vertex declarations become API-independent data
@@ -117,39 +126,294 @@ bool captureCordonWorld(CRender& renderer, const std::vector<std::string>& famil
         view.draws.size(), static_cast<unsigned>(ok));
     return ok;
 }
-void registerLiveReference(CRender& renderer, const std::vector<std::string>& family)
+// N4.2 R4 control sink: the same decoded LEVELTEX images as the native path,
+// owned by the supplied r4surface factory. There is no DLL in this mode, so
+// the marker mode is native=0 and the control verified value is the decoded
+// source hash (the factory has no separate readback oracle).
+class R4SurfaceSink
+{
+    uint32_t expected = 0;
+    uint32_t uploaded = 0;
+    bool begun = false;
+    bool ended = false;
+
+public:
+    static constexpr bool nativePath = false;
+
+    bool begin(uint32_t count, const level_texture::Sampler& sampler)
+    {
+        if (begun || ended || !r4surface::begin(count, sampler)) return false;
+        begun = true;
+        expected = count;
+        return true;
+    }
+
+    bool upload(const level_texture::Image& image, uint64_t& verifiedHash)
+    {
+        verifiedHash = 0;
+        if (!begun || ended || !r4surface::active()) return false;
+        uint64_t bytes = 0, sourceHash = 0;
+        if (!level_texture::inspect(image, bytes, sourceHash) || !bytes || !sourceHash) return false;
+        if (!r4surface::upload(image)) return false;
+        verifiedHash = sourceHash;
+        ++uploaded;
+        return true;
+    }
+
+    bool end()
+    {
+        if (!begun || ended || uploaded != expected || !r4surface::complete()) return false;
+        ended = true;
+        return true;
+    }
+
+    bool complete() const { return begun && ended && uploaded == expected; }
+
+    void reset()
+    {
+        r4surface::reset();
+        expected = uploaded = 0;
+        begun = ended = false;
+    }
+};
+
+bool readLevelFile(const char* name, std::vector<uint8_t>& bytes)
+{
+    IReader* reader = FS.r_open(fsgame::level, name);
+    if (!reader) return false;
+    const auto* data = static_cast<const uint8_t*>(reader->begin());
+    if (data && reader->length())
+        bytes.assign(data, data + reader->length());
+    FS.r_close(reader);
+    return !bytes.empty();
+}
+
+// N4.2 R4 control load: decode the same N1 bytes through FS, populate the
+// shared level catalog (native=0) and run the common LEVELTEX/THM surface
+// loader into the R4 control factory. No Vulkan DLL or R5 resource is used.
+bool loadR4Surface(IReader& levelStream)
+{
+    const auto* levelData = static_cast<const uint8_t*>(levelStream.begin());
+    std::vector<uint8_t> geom, geomx;
+    if (!levelData || !levelStream.length() ||
+        !readLevelFile("level.geom", geom) || !readLevelFile("level.geomx", geomx))
+    {
+        Msg("R4SURF error missing_packed_geometry");
+        return false;
+    }
+
+    level_reader::Level level;
+    std::string error;
+    if (!level_reader::decode({levelData, levelData + levelStream.length()}, geom, geomx, level, error))
+    {
+        Msg("R4SURF error decode %s", error.c_str());
+        return false;
+    }
+    if (!level_reader::verify_retained(level, error))
+    {
+        Msg("R4SURF error retained %s", error.c_str());
+        return false;
+    }
+    if (!level_reader_catalog::populate(level, false, level_catalog::instance(), error))
+    {
+        Msg("R4SURF error catalog %s", error.c_str());
+        return false;
+    }
+
+    R4SurfaceSink sink;
+    if (!vk_level_textures::load(level, true, false, sink) || !sink.complete())
+    {
+        r4surface::reset();
+        level_catalog::instance().clear();
+        Msg("R4SURF error textures");
+        return false;
+    }
+    Msg("R4SURF source geometry=%016llx materials=%016llx graph=%016llx retained=%llu warnings=%u",
+        level.geometryHash, level.materialsHash, level.graphHash, level.retainedBytes, level.warnings);
+    return true;
+}
+
+bool registerLiveReference(CRender& renderer, const std::vector<std::string>& family)
 {
     auto& scene = cordon_live::scene;
+    scene.meshes.clear();
     scene.meshes.resize(renderer.Visuals.size());
+    scene.ibCounts.clear();
+    scene.surface = vk_startup::options.surface;
+    uint32_t eligible = 0;
+    if (scene.surface)
+    {
+        scene.ibCounts.reserve(renderer.nIB.size());
+        for (auto* ib : renderer.nIB)
+        {
+            if (!ib)
+            {
+                scene.ibCounts.push_back(0);
+                continue;
+            }
+            D3D11_BUFFER_DESC desc{};
+            ib->GetDesc(&desc);
+            scene.ibCounts.push_back((desc.ByteWidth & 1u) ? 0u : desc.ByteWidth / 2u);
+        }
+    }
+
     for (u32 id = 0; id < renderer.Visuals.size(); ++id)
     {
         auto* visual = renderer.Visuals[id];
         scene.ids.emplace(visual, id);
         if (visual->Type != MT_NORMAL && visual->Type != MT_PROGRESSIVE) continue;
         const u32 material = visual->getLevelShaderId();
-        const auto& name = family.at(material);
-        if (visual->Type == MT_NORMAL && name != "default" && name != "def_shaders\\def_vertex"
-            && !name.starts_with("levels\\l01_escape_")) continue;
+        if (!scene.surface)
+        {
+            if (material >= family.size()) return false;
+            const auto& name = family[material];
+            if (visual->Type == MT_NORMAL && name != "default" && name != "def_shaders\\def_vertex"
+                && !name.starts_with("levels\\l01_escape_")) continue;
+        }
 
         const auto* mesh = smart_cast<Fvisual*>(visual);
-        R_ASSERT(mesh && mesh->lv_normal.valid);
-        const auto& ref = mesh->lv_normal;
-        auto* decl = renderer.nDC.at(ref.vbId).begin();
-        const u32 stride = FVF::ComputeVertexSize(decl, 0);
-        if (!level_view::hasPositionFloat3Stream0Offset0(levelInvLayout(decl, stride, 0))) continue;
-        auto& m = scene.meshes[id];
-        m.draw = {0, id, material, ref.vbId, ref.ibId, stride, ref.vBase, ref.vCount, ref.iBase, ref.iCount};
-        if (visual->Type == MT_PROGRESSIVE)
+        if (scene.surface)
         {
-            const auto& windows = smart_cast<FProgressive*>(visual)->normalWindows();
-            R_ASSERT(windows.count);
-            for (u32 i = 0; i < windows.count; ++i)
+            if (!mesh || !mesh->lv_normal.valid) continue;
+        }
+        else
+        {
+            R_ASSERT(mesh && mesh->lv_normal.valid);
+        }
+        const auto& ref = mesh->lv_normal;
+        if (ref.vbId >= renderer.nDC.size() || ref.ibId >= renderer.nIB.size()) return false;
+        auto* decl = renderer.nDC[ref.vbId].begin();
+        const u32 stride = FVF::ComputeVertexSize(decl, 0);
+        if (!scene.surface)
+        {
+            if (!level_view::hasPositionFloat3Stream0Offset0(levelInvLayout(decl, stride, 0))) continue;
+            auto& m = scene.meshes[id];
+            m.draw = {0, id, material, ref.vbId, ref.ibId, stride, ref.vBase, ref.vCount, ref.iBase, ref.iCount};
+            if (visual->Type == MT_PROGRESSIVE)
             {
-                const auto& w = windows.sw[i];
-                m.windows.push_back({w.offset, w.num_verts, w.num_tris});
+                const auto& windows = smart_cast<FProgressive*>(visual)->normalWindows();
+                R_ASSERT(windows.count);
+                for (u32 i = 0; i < windows.count; ++i)
+                {
+                    const auto& w = windows.sw[i];
+                    m.windows.push_back({w.offset, w.num_verts, w.num_tris});
+                }
             }
+            continue;
+        }
+
+        // N4.2 surface mode: select from the actual R4 Fvisual range and the
+        // actual D3D declaration, then cross-check through the shared catalog
+        // (which the native path populates independently from N1 bytes).
+        if (material == 0 || ref.vCount == 0) continue;
+        if (visual->Type == MT_NORMAL && (ref.iCount == 0 || (ref.iCount % 3u) != 0u)) continue;
+        const level_geometry::VertexLayout layout = levelInvLayout(decl, stride, ref.vCount);
+        const u32 layoutUv = vk_surface::canonicalUvOffset(layout);
+        if (!layoutUv) continue;
+        if (material >= family.size()) return false;
+
+        level_view::Draw draw{};
+        draw.visual = id;
+        draw.material = material;
+        draw.vb = ref.vbId;
+        draw.ib = ref.ibId;
+        draw.stride = stride;
+        draw.baseVertex = ref.vBase;
+        draw.vertexCount = ref.vCount;
+        draw.firstIndex = ref.iBase;
+        draw.indexCount = ref.iCount;
+        const level_catalog::VisualEntry* entry = level_catalog::instance().findVisual(id);
+        if (!entry || entry->type != visual->Type || entry->shaderId != material ||
+            !entry->normal.ref.valid || entry->normal.ref.vbId != ref.vbId ||
+            entry->normal.ref.ibId != ref.ibId || entry->normal.ref.vBase != ref.vBase ||
+            entry->normal.ref.vCount != ref.vCount || entry->normal.ref.iBase != ref.iBase ||
+            entry->normal.ref.iCount != ref.iCount ||
+            (visual->Type == MT_PROGRESSIVE && entry->normal.ref.lodCount != ref.lodCount))
+        {
+            Msg("! R4SURF Fvisual range mismatch visual=%u", id);
+            return false;
+        }
+        if (visual->Type == MT_PROGRESSIVE && ref.lodCount == 0) continue;
+        const level_surface::Binding* binding = nullptr;
+        u32 resolvedUv = 0;
+        if (!level_surface::resolve(draw, binding, resolvedUv) || !binding || resolvedUv != layoutUv)
+        {
+            Msg("! R4SURF resolve visual=%u material=%u vb=%u ib=%u", id, material, ref.vbId, ref.ibId);
+            return false;
+        }
+
+        auto& m = scene.meshes[id];
+        m.draw = draw;
+        ++eligible;
+        if (visual->Type == MT_NORMAL) continue;
+
+        const auto* progressive = smart_cast<FProgressive*>(visual);
+        if (!progressive) return false;
+        const auto& windows = progressive->normalWindows();
+        if (!windows.count || !windows.sw)
+        {
+            Msg("! R4SURF progressive windows missing visual=%u", id);
+            return false;
+        }
+        u32 catalogWindowCount = 0;
+        const level_catalog::SlideWindow* catalogWindows =
+            level_catalog::instance().getWindows(entry->normal, catalogWindowCount);
+        if (!catalogWindows || catalogWindowCount != windows.count)
+        {
+            Msg("! R4SURF progressive window count visual=%u r4=%u n1=%u", id, windows.count, catalogWindowCount);
+            return false;
+        }
+        m.progressive = true;
+        m.windows.reserve(windows.count);
+        for (u32 i = 0; i < windows.count; ++i)
+        {
+            const auto& w = windows.sw[i];
+            const level_catalog::SlideWindow& check = catalogWindows[i];
+            if (w.offset != check.offset || w.num_tris != check.num_tris || w.num_verts != check.num_verts)
+            {
+                Msg("! R4SURF progressive window mismatch visual=%u index=%u", id, i);
+                return false;
+            }
+            if (w.num_verts > ref.vCount)
+            {
+                Msg("! R4SURF progressive vertex window visual=%u index=%u", id, i);
+                return false;
+            }
+            if (w.num_tris != 0 && w.num_verts == 0)
+            {
+                Msg("! R4SURF progressive triangle window has no vertices visual=%u index=%u", id, i);
+                return false;
+            }
+            if (w.num_tris != 0)
+            {
+                for (const auto& existing : m.windows)
+                {
+                    if (existing.offset == w.offset && existing.triangles == w.num_tris &&
+                        existing.vertices != w.num_verts)
+                    {
+                        Msg("! R4SURF progressive window span conflict visual=%u index=%u", id, i);
+                        return false;
+                    }
+                }
+            }
+            const uint64_t relativeEnd =
+                static_cast<uint64_t>(w.offset) + static_cast<uint64_t>(w.num_tris) * 3u;
+            const uint64_t absoluteEnd = static_cast<uint64_t>(ref.iBase) + relativeEnd;
+            if (relativeEnd > ref.iCount || ref.ibId >= scene.ibCounts.size() ||
+                absoluteEnd > scene.ibCounts[ref.ibId] || absoluteEnd > UINT32_MAX)
+            {
+                Msg("! R4SURF progressive absolute IB visual=%u index=%u", id, i);
+                return false;
+            }
+            m.windows.push_back({w.offset, w.num_verts, w.num_tris});
         }
     }
+    if (scene.surface && eligible == 0)
+    {
+        Msg("! R4SURF no eligible static surfaces");
+        return false;
+    }
+    return true;
 }
 } // namespace
 
@@ -256,7 +520,26 @@ void CRender::level_Load(IReader* fs)
         LoadVisuals(chunk);
         chunk->close();
         if (vk_startup::options.liveReference)
-            registerLiveReference(*this, worldFamilies);
+        {
+            if (vk_startup::options.surface && !loadR4Surface(*fs))
+            {
+                level_catalog::instance().clear();
+                vk_level_textures::unload();
+                r4surface::reset();
+                FATAL("R4SURF surface load failed");
+                return;
+            }
+            if (!registerLiveReference(*this, worldFamilies))
+            {
+                Msg("! R4SURF live registration failed");
+                cordon_live::scene = {};
+                level_catalog::instance().clear();
+                vk_level_textures::unload();
+                r4surface::reset();
+                FATAL("R4SURF live registration failed");
+                return;
+            }
+        }
         else if (referenceWorld && !captureCordonWorld(*this, worldFamilies))
             Msg("! R4WORLD diagnostic failed");
 
@@ -384,8 +667,16 @@ void CRender::level_Unload()
     //*** Lights
     Lights.Unload();
 
+    const bool r4Surface = vk_startup::options.surface && vk_startup::options.liveReference;
+    if (r4Surface)
+        r4surface::reset();
     r4level::unload();
     if (vk_startup::options.liveReference) cordon_live::scene = {};
+    if (r4Surface)
+    {
+        level_catalog::instance().clear();
+        vk_level_textures::unload();
+    }
 
     //*** Visuals
     for (I = 0; I < Visuals.size(); I++)

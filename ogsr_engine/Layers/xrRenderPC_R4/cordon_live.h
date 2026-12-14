@@ -1,5 +1,9 @@
 // Ordered static candidates after R4 portal, frustum, HOM and SSA tests.
 // GPT-6.3 Astra (Codex). Pointers only identify nodes within one CPU graph.
+// N4.2 surface progressive guards and absolute IB range by Amazon Ergo 1.0
+// (Bedrock US), model ID us.amazon.ergo-1.0, provider amazon-bedrock,
+// December 2026.
+// AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock).
 #pragma once
 #include "../../Include/level_live.h"
 #include "../../xrGame/ImmersionReplay.h"
@@ -14,6 +18,7 @@ struct Mesh
 {
     level_view::Draw draw{};
     std::vector<Window> windows;
+    bool progressive = false; // N4.2: type 2 must never fall back to the full range
 };
 struct Sample
 {
@@ -28,8 +33,10 @@ struct Scene
 {
     std::unordered_map<const dxRender_Visual*, u32> ids;
     std::vector<Mesh> meshes;
+    std::vector<u32> ibCounts; // normal IB container sizes, surface mode only
     Sample sample;
     bool native{};
+    bool surface{};
 };
 inline Scene scene;
 // Only the job inside main_pass_static collects. Shadow and secondary contexts
@@ -87,6 +94,20 @@ inline bool observe(const dxRender_Visual* visual, float ssa)
         return collecting->native;
     }
     auto d = mesh.draw;
+    if (collecting->surface)
+    {
+        if (d.ib >= collecting->ibCounts.size() ||
+            static_cast<uint64_t>(d.firstIndex) + d.indexCount > collecting->ibCounts[d.ib])
+        {
+            s.invalid = true;
+            return collecting->native;
+        }
+    }
+    if (mesh.progressive && mesh.windows.empty())
+    {
+        s.invalid = true;
+        return collecting->native;
+    }
     if (!mesh.windows.empty())
     {
         const float lod = level_live::progressiveRenderLod(
@@ -106,7 +127,20 @@ inline bool observe(const dxRender_Visual* visual, float ssa)
             ++s.empty;
             return collecting->native;
         }
-        if (w.vertices > d.vertexCount || uint64_t(w.offset) + w.triangles * 3 > d.indexCount)
+        if (w.vertices == 0)
+        {
+            s.invalid = true;
+            return collecting->native;
+        }
+        const uint64_t relativeEnd = static_cast<uint64_t>(w.offset) + static_cast<uint64_t>(w.triangles) * 3u;
+        if (w.vertices > d.vertexCount || relativeEnd > d.indexCount)
+        {
+            s.invalid = true;
+            return collecting->native;
+        }
+        if (collecting->surface &&
+            (d.ib >= collecting->ibCounts.size() ||
+             static_cast<uint64_t>(d.firstIndex) + relativeEnd > collecting->ibCounts[d.ib]))
         {
             s.invalid = true;
             return collecting->native;

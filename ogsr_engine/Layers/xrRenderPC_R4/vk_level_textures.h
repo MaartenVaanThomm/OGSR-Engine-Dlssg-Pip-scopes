@@ -11,6 +11,12 @@
 // provider amazon-bedrock, 14 December 2026.
 // AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock).
 //
+// N4.2 reuses this loader for the R4 control sink as well. The sink declares
+// static constexpr bool nativePath; R4 sets it false so LEVELTEX begin carries
+// native=0, and returns the source hash as the control image's verified value.
+// failLoad() calls the sink's reset(); the native sink reset is a no-op and
+// the R4 sink releases the r4surface factory. No default mode changes.
+//
 // Boundary: this header consumes level_reader::Level directly (shader.raw by
 // shader id), uses the engine filesystem / CInifile / Msg and the same
 // DirectXTex DDS decoder call as CRender::texture_load, and fills the portable
@@ -31,6 +37,7 @@
 #include <cstring>
 #include <limits>
 #include <string>
+#include <type_traits>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -492,16 +499,20 @@ inline bool buildSurfaceBindings(const level_reader::Level& level, bool foliage,
 //   bool begin(uint32_t count, const level_texture::Sampler&);
 //   bool upload(const level_texture::Image&, uint64_t& verifiedHash);
 //   bool end();
-// upload() must copy the borrowed mip data before returning. native=1 in the
-// LEVELTEX markers because this adapter is the Vulkan native path.
+// upload() must copy the borrowed mip data before returning. nativePath=true
+// emits native=1 in the LEVELTEX begin marker; the R4 control sink emits
+// native=0 and returns the source hash as its verified value.
 template<class Sink>
 bool load(const level_reader::Level& level, bool surface, bool foliage, Sink& sink) {
+    static_assert(std::is_same_v<decltype(Sink::nativePath), const bool>,
+        "sink must declare static constexpr bool nativePath");
     auto& cat = level_texture::instance();
     auto& surf = level_surface::instance();
     cat = level_texture::Catalog{};
     surf = level_surface::Catalog{};
 
     const auto failLoad = [&](const char* reason, const std::string& text = std::string()) {
+        sink.reset();
         cat = level_texture::Catalog{};
         surf = level_surface::Catalog{};
         return detail::logError(reason, text);
@@ -531,7 +542,8 @@ bool load(const level_reader::Level& level, bool surface, bool foliage, Sink& si
     sampler.mipBias = ps_r__tf_Mipbias;
     cat.sampler = sampler;
 
-    Msg("LEVELTEX begin native=1 shaders=%u textures=%u aniso=%u bias=%g",
+    Msg("LEVELTEX begin native=%u shaders=%u textures=%u aniso=%u bias=%g",
+        Sink::nativePath ? 1u : 0u,
         static_cast<uint32_t>(level.shaders.size()), static_cast<uint32_t>(cat.names.size()),
         sampler.anisotropy, sampler.mipBias);
 

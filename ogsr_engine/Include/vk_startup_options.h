@@ -2,6 +2,9 @@
 
 // Startup option selection by GPT-6.2 Sol (Codex).
 // N4.1 -vk_textures opt-in by Amazon Ergo 1.0 (Bedrock US), December 2026.
+// N4.2 paired reduced static surfaces by Amazon Ergo 1.0 (Bedrock US),
+// model ID us.amazon.ergo-1.0, provider amazon-bedrock, December 2026.
+// AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock).
 #include <string_view>
 
 namespace vk_startup
@@ -20,6 +23,7 @@ struct Options
     bool reloadWorld = false;
     bool reference = false;
     bool liveReference = false;
+    bool surface = false; // -vk_surface (Vulkan DLL) or -r4_surface (R4 control, no DLL)
     bool omitDraw = false;
     bool shiftTransform = false;
     unsigned pose = 0;
@@ -36,6 +40,9 @@ inline Options Select(const wchar_t* const* args, int count)
     bool probeDump = false;
     bool otherRenderer = false;
     bool autoStart = false;
+    bool vkSurface = false;
+    bool r4Surface = false;
+    bool nonR4Renderer = false;
 
     for (int i = 0; i < count; ++i)
     {
@@ -71,19 +78,55 @@ inline Options Select(const wchar_t* const* args, int count)
             result.world = true;
         else if (arg == L"-vk_textures")
             result.textures = true;
+        else if (arg == L"-vk_surface")
+            vkSurface = true;
+        else if (arg == L"-r4_surface")
+            r4Surface = true;
         else if (arg == L"-vk_controls")
             result.controls = true;
         else if (arg == L"-vk_startup_only")
             result.startupOnly = true;
         else if (arg == L"-start" || arg == L"-load")
             autoStart = true;
-        else if (arg == L"-r1" || arg == L"-r2" || arg == L"-r3" || arg == L"-r4" || arg == L"-r5"
-            || arg == L"-r5_native" || arg == L"-r5_timeline" || arg == L"-renderer" || arg.starts_with(L"-renderer=")
-            || arg.starts_with(L"-renderer_r"))
+        else if (arg == L"-r4")
             otherRenderer = true;
+        else if (arg == L"-r1" || arg == L"-r2" || arg == L"-r3" || arg == L"-r5"
+            || arg == L"-r5_native" || arg == L"-r5_timeline")
+        {
+            otherRenderer = true;
+            nonR4Renderer = true;
+        }
+        else if (arg == L"-renderer")
+        {
+            otherRenderer = true;
+            if (i + 1 >= count || std::wstring_view(args[i + 1]) != L"renderer_r4")
+                nonR4Renderer = true;
+        }
+        else if (arg.starts_with(L"-renderer="))
+        {
+            otherRenderer = true;
+            if (arg.substr(10) != L"renderer_r4")
+                nonR4Renderer = true;
+        }
+        else if (arg.starts_with(L"-renderer_r"))
+        {
+            otherRenderer = true;
+            if (arg != L"-renderer_r4")
+                nonR4Renderer = true;
+        }
     }
 
-    if (result.liveReference && (result.reference || game || yard || probe || probeDump || !autoStart || result.pose || result.world))
+    result.surface = vkSurface || r4Surface;
+
+    if (vkSurface && r4Surface)
+        result.error = "choose one surface diagnostic backend";
+    else if (vkSurface && (!result.live || !result.world || !result.textures))
+        result.error = "Vulkan surface diagnostics require -vk_live -vk_world -vk_textures";
+    else if (r4Surface && !result.liveReference)
+        result.error = "R4 surface diagnostics require -r4_live_world";
+    else if (r4Surface && nonR4Renderer)
+        result.error = "R4 surface diagnostics require the R4 renderer";
+    else if (result.liveReference && (result.reference || game || yard || probe || probeDump || !autoStart || result.pose || result.world))
         result.error = "live R4 comparison requires its own normal level load";
     else if (result.reloadWorld && (!result.live || !result.controls))
         result.error = "world reload requires -vk_live and -vk_controls";
@@ -110,7 +153,10 @@ inline Options Select(const wchar_t* const* args, int count)
         result.error = "Vulkan game controls require -renderer_r5_vk";
 
     if (result.error)
+    {
         result.mode = Mode::invalid;
+        result.surface = false;
+    }
     else if (probe || probeDump)
         result.mode = Mode::probe;
     else if (yard)

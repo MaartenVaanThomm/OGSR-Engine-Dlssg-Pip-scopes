@@ -1,15 +1,20 @@
 // GPT-6.3 Astra (Codex). Native indexed level diagnostic. One graphics queue.
 // Test label hook (OGSR_VK_TEST_LABEL) by glm-5.3-flash (Z.ai, T3 Code sub-agent), 13 December 2026.
+// N4.2 unlit surface display by Amazon Ergo 1.0 (Bedrock US), December 2026.
 #include "world.h"
 #include "ui.h"
 #include "buffers.h"
 #include "game_world_spv.h"
+#include "game_surface_spv.h"
+#include "textures.h"
+#include "level_surface.h"
 #include "level_view.h"
 #if defined(OGSR_VK_TEST_LABEL)
 #include "test_label.h"
 #endif
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -23,8 +28,45 @@ namespace
 constexpr VkFormat idFormat = VK_FORMAT_R32_UINT;
 constexpr VkFormat colorFormat = VK_FORMAT_R8G8B8A8_UNORM;
 constexpr VkFormat depthFormat = VK_FORMAT_D32_SFLOAT;
+constexpr uint32_t surfaceStride = 32;
+constexpr uint32_t maxSurfaceBindings = 65536;
 struct Constants { float vp[16]; uint32_t visual, material; };
+struct SurfaceConstants
+{
+    float vp[16];
+    uint32_t visual;
+    uint32_t material;
+    uint32_t kind;
+    float scale;
+    float alphaRef;
+};
 static_assert(sizeof(Constants) == 72 && sizeof(level_view::Draw) == 40);
+static_assert(sizeof(SurfaceConstants) == 84, "N4.2 push constants are exactly 84 bytes");
+static_assert(offsetof(SurfaceConstants, vp) == 0);
+static_assert(offsetof(SurfaceConstants, visual) == 64);
+static_assert(offsetof(SurfaceConstants, material) == 68);
+static_assert(offsetof(SurfaceConstants, kind) == 72);
+static_assert(offsetof(SurfaceConstants, scale) == 76);
+static_assert(offsetof(SurfaceConstants, alphaRef) == 80);
+
+bool validUvOffset(uint32_t offset)
+{
+    return offset == 0 || offset == 24 || offset == 28;
+}
+
+bool validSurfaceBinding(const level_surface::Binding& binding, uint32_t textureCount)
+{
+    const uint32_t kind = static_cast<uint32_t>(binding.kind);
+    if (kind > static_cast<uint32_t>(level_surface::Kind::Cutout))
+        return false;
+    if (!std::isfinite(binding.scale) || binding.scale <= 0.f)
+        return false;
+    if (!std::isfinite(binding.alphaRef) || binding.alphaRef < 0.f || binding.alphaRef > 1.f)
+        return false;
+    for (uint32_t id : binding.images)
+        if (id >= textureCount) return false;
+    return true;
+}
 
 void check(bool valid, const char* message)
 {
@@ -129,6 +171,208 @@ struct Shader
     }
 };
 
+// N4.2 immutable material resources. Descriptor sets and their pool live for
+// one World. The caller creates this only after the level texture set is
+// sealed; no descriptor is allocated or updated while recording a frame.
+struct SurfaceState
+{
+    VkDevice device;
+    std::vector<level_surface::Binding> bindings;
+    std::vector<uint32_t> uvOffsets;
+    uint32_t textureCount;
+    VkDescriptorSetLayout setLayout{};
+    VkPipelineLayout layout{};
+    VkDescriptorPool descriptorPool{};
+    std::vector<VkDescriptorSet> sets; // index 0 is reserved
+    std::map<std::pair<VkFormat, uint32_t>, VkPipeline> pipelines;
+
+    SurfaceState(VkDevice dev, const level_surface::Binding* source, uint32_t bindingCount,
+        const uint32_t* offsets, uint32_t vbCount, const Textures& textures,
+        uint32_t textureCountValue)
+        : device(dev)
+        , bindings(source, source + bindingCount)
+        , uvOffsets(offsets, offsets + vbCount)
+        , textureCount(textureCountValue)
+    {
+        try
+        {
+            create(textures);
+        }
+        catch (...)
+        {
+            destroy();
+            throw;
+        }
+    }
+
+    ~SurfaceState()
+    {
+        destroy();
+    }
+
+    void destroy()
+    {
+        for (auto& pair : pipelines)
+            if (pair.second) vkDestroyPipeline(device, pair.second, nullptr);
+        pipelines.clear();
+        if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
+        if (descriptorPool) vkDestroyDescriptorPool(device, descriptorPool, nullptr);
+        if (setLayout) vkDestroyDescriptorSetLayout(device, setLayout, nullptr);
+        layout = VK_NULL_HANDLE;
+        descriptorPool = VK_NULL_HANDLE;
+        setLayout = VK_NULL_HANDLE;
+        sets.clear();
+    }
+
+    void create(const Textures& textures)
+    {
+        const uint32_t bindingCount = static_cast<uint32_t>(bindings.size());
+        const uint32_t vbCount = static_cast<uint32_t>(uvOffsets.size());
+        check(bindingCount >= 2 && bindingCount <= maxSurfaceBindings, "invalid surface binding count");
+        check(vbCount != 0 && vbCount <= maxSurfaceBindings, "invalid surface vertex buffer count");
+        check(textureCount != 0, "invalid surface texture count");
+        for (uint32_t offset : uvOffsets)
+            check(validUvOffset(offset), "invalid surface uv offset");
+        // Shader id zero is reserved. Copy it, but never bind it as a material.
+        for (uint32_t material = 1; material < bindingCount; ++material)
+            check(validSurfaceBinding(bindings[material], textureCount), "invalid surface material binding");
+        const VkSampler sampler = textures.sampler();
+        check(sampler != VK_NULL_HANDLE, "invalid surface texture sampler");
+        for (uint32_t material = 1; material < bindingCount; ++material)
+            for (uint32_t slot = 0; slot < 6; ++slot)
+                check(textures.view(bindings[material].images[slot]) != VK_NULL_HANDLE,
+                    "invalid surface texture id");
+
+        VkDescriptorSetLayoutBinding descriptorBindings[6]{};
+        for (uint32_t slot = 0; slot < 6; ++slot)
+        {
+            descriptorBindings[slot].binding = slot;
+            descriptorBindings[slot].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            descriptorBindings[slot].descriptorCount = 1;
+            descriptorBindings[slot].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        }
+        VkDescriptorSetLayoutCreateInfo setLayoutInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        setLayoutInfo.bindingCount = 6;
+        setLayoutInfo.pBindings = descriptorBindings;
+        require(vkCreateDescriptorSetLayout(device, &setLayoutInfo, nullptr, &setLayout),
+            "create surface descriptor set layout");
+
+        VkPushConstantRange push{};
+        push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+        push.offset = 0;
+        push.size = sizeof(SurfaceConstants);
+        VkPipelineLayoutCreateInfo layoutInfo{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        layoutInfo.setLayoutCount = 1;
+        layoutInfo.pSetLayouts = &setLayout;
+        layoutInfo.pushConstantRangeCount = 1;
+        layoutInfo.pPushConstantRanges = &push;
+        require(vkCreatePipelineLayout(device, &layoutInfo, nullptr, &layout),
+            "create surface pipeline layout");
+
+        const uint32_t materialCount = bindingCount - 1;
+        VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, materialCount * 6u};
+        VkDescriptorPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        poolInfo.maxSets = materialCount;
+        poolInfo.poolSizeCount = 1;
+        poolInfo.pPoolSizes = &poolSize;
+        require(vkCreateDescriptorPool(device, &poolInfo, nullptr, &descriptorPool),
+            "create surface descriptor pool");
+
+        std::vector<VkDescriptorSetLayout> layouts(materialCount, setLayout);
+        VkDescriptorSetAllocateInfo allocate{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        allocate.descriptorPool = descriptorPool;
+        allocate.descriptorSetCount = materialCount;
+        allocate.pSetLayouts = layouts.data();
+        sets.assign(bindingCount, VK_NULL_HANDLE);
+        require(vkAllocateDescriptorSets(device, &allocate, sets.data() + 1),
+            "allocate surface descriptor sets");
+
+        for (uint32_t material = 1; material < bindingCount; ++material)
+        {
+            VkDescriptorImageInfo images[6]{};
+            VkWriteDescriptorSet writes[6]{};
+            for (uint32_t slot = 0; slot < 6; ++slot)
+            {
+                images[slot].sampler = sampler;
+                images[slot].imageView = textures.view(bindings[material].images[slot]);
+                images[slot].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                writes[slot].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+                writes[slot].dstSet = sets[material];
+                writes[slot].dstBinding = slot;
+                writes[slot].descriptorCount = 1;
+                writes[slot].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+                writes[slot].pImageInfo = &images[slot];
+            }
+            vkUpdateDescriptorSets(device, 6, writes, 0, nullptr);
+        }
+    }
+
+    VkPipeline pipeline(VkFormat display, uint32_t uvOffset)
+    {
+        check(display != VK_FORMAT_UNDEFINED, "invalid surface display format");
+        check(uvOffset == 24 || uvOffset == 28, "unsupported surface vertex layout");
+        auto& handle = pipelines[{display, uvOffset}];
+        if (handle) return handle;
+
+        Shader vertex{device}, fragment{device};
+        VkPipelineShaderStageCreateInfo stages[] = {
+            vertex.stage(VK_SHADER_STAGE_VERTEX_BIT, surface_spv::vertex),
+            fragment.stage(VK_SHADER_STAGE_FRAGMENT_BIT, surface_spv::fragment)};
+        const VkVertexInputBindingDescription binding{0, surfaceStride, VK_VERTEX_INPUT_RATE_VERTEX};
+        const VkVertexInputAttributeDescription attributes[] = {
+            {0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
+            {1, 0, VK_FORMAT_R8G8B8A8_UNORM, 12},
+            {2, 0, VK_FORMAT_R8G8B8A8_UNORM, 16},
+            {3, 0, VK_FORMAT_R8G8B8A8_UNORM, 20},
+            {4, 0, VK_FORMAT_R16G16_SINT, uvOffset}};
+        VkPipelineVertexInputStateCreateInfo vi{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+        vi.vertexBindingDescriptionCount = 1;
+        vi.pVertexBindingDescriptions = &binding;
+        vi.vertexAttributeDescriptionCount = static_cast<uint32_t>(std::size(attributes));
+        vi.pVertexAttributeDescriptions = attributes;
+        VkPipelineInputAssemblyStateCreateInfo ia{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+        ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+        VkPipelineViewportStateCreateInfo viewport{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+        viewport.viewportCount = viewport.scissorCount = 1;
+        VkPipelineRasterizationStateCreateInfo rs{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+        rs.lineWidth = 1.0f;
+        VkPipelineMultisampleStateCreateInfo ms{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+        ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+        VkPipelineDepthStencilStateCreateInfo ds{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+        ds.depthTestEnable = ds.depthWriteEnable = VK_TRUE;
+        ds.depthCompareOp = VK_COMPARE_OP_LESS;
+        VkPipelineColorBlendAttachmentState blends[3]{};
+        for (auto& blend : blends) blend.colorWriteMask = 15;
+        VkPipelineColorBlendStateCreateInfo cb{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+        cb.attachmentCount = 3;
+        cb.pAttachments = blends;
+        const VkDynamicState states[]{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+        VkPipelineDynamicStateCreateInfo dyn{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+        dyn.dynamicStateCount = 2;
+        dyn.pDynamicStates = states;
+        const VkFormat formats[]{idFormat, colorFormat, display};
+        VkPipelineRenderingCreateInfo ri{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
+        ri.colorAttachmentCount = 3;
+        ri.pColorAttachmentFormats = formats;
+        ri.depthAttachmentFormat = depthFormat;
+        VkGraphicsPipelineCreateInfo ci{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, &ri};
+        ci.stageCount = 2;
+        ci.pStages = stages;
+        ci.pVertexInputState = &vi;
+        ci.pInputAssemblyState = &ia;
+        ci.pViewportState = &viewport;
+        ci.pRasterizationState = &rs;
+        ci.pMultisampleState = &ms;
+        ci.pDepthStencilState = &ds;
+        ci.pColorBlendState = &cb;
+        ci.pDynamicState = &dyn;
+        ci.layout = layout;
+        require(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &ci, nullptr, &handle),
+            "create surface pipeline");
+        return handle;
+    }
+};
+
 void writeNew(const std::filesystem::path& path, const void* data, size_t bytes)
 {
     FILE* file = nullptr;
@@ -145,6 +389,7 @@ struct World::State
     vk_game::Log log;
     uint32_t generation;
     VkPipelineLayout layout{};
+    std::unique_ptr<SurfaceState> surface;
     std::map<std::pair<VkFormat, uint32_t>, VkPipeline> pipelines;
     std::array<std::unique_ptr<Slot>, Ui::slotCount> slots;
     struct Range { VkDeviceSize offset; uint32_t count, stride; };
@@ -161,6 +406,7 @@ struct World::State
 
     ~State()
     {
+        surface.reset();
         for (auto& pair : pipelines)
             if (pair.second) vkDestroyPipeline(device, pair.second, nullptr);
         if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
@@ -216,6 +462,29 @@ struct World::State
         li.pPushConstantRanges = &pc;
         require(vkCreatePipelineLayout(device, &li, nullptr, &layout), "create world layout");
         if (log) log("R5VK world staged generation=%u vbs=%u ibs=%u bytes=%llu", generation, src.vbCount, src.ibCount, bytes);
+    }
+
+    void validateSurfaceDraw(const level_view::Draw& d, uint32_t index) const
+    {
+        check(surface != nullptr, "surface pipeline is not enabled");
+        check(d.ordinal == index && d.visual != UINT32_MAX, "invalid world draw");
+        check(d.material != 0 && d.material < surface->bindings.size(), "invalid surface material");
+        check(d.material < surface->sets.size() && surface->sets[d.material] != VK_NULL_HANDLE,
+            "invalid surface material descriptor");
+        check(validSurfaceBinding(surface->bindings[d.material], surface->textureCount),
+            "invalid surface material binding");
+        check(d.vb < vertices.size() && d.ib < indices.size(), "invalid surface geometry range");
+        check(d.vb < surface->uvOffsets.size(), "invalid surface vertex buffer");
+        const auto& vb = vertices[d.vb];
+        const auto& ib = indices[d.ib];
+        const uint32_t uvOffset = surface->uvOffsets[d.vb];
+        check(d.stride == surfaceStride && vb.stride == surfaceStride,
+            "unsupported surface vertex layout");
+        check(uvOffset == 24 || uvOffset == 28, "unsupported surface vertex layout");
+        check(d.baseVertex <= INT32_MAX && d.vertexCount && d.indexCount && d.indexCount % 3 == 0 &&
+            uint64_t(d.baseVertex) + d.vertexCount <= vb.count &&
+            uint64_t(d.firstIndex) + d.indexCount <= ib.count,
+            "invalid surface draw range");
     }
 
     VkPipeline pipeline(VkFormat display, uint32_t stride)
@@ -347,11 +616,38 @@ World::World(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, const
 }
 World::~World() = default;
 uint32_t World::generation() const { return state_->generation; }
+uint32_t World::vertexBufferCount() const { return static_cast<uint32_t>(state_->vertices.size()); }
+
+void World::enableSurface(const level_surface::Binding* bindings, uint32_t bindingCount,
+    const uint32_t* uvOffsets, uint32_t vbCount, const Textures& textures,
+    uint32_t textureCount)
+{
+    auto& s = *state_;
+    check(!s.surface, "surface pipeline already enabled");
+    check(bindings != nullptr, "invalid surface bindings");
+    check(bindingCount >= 2 && bindingCount <= maxSurfaceBindings, "invalid surface binding count");
+    check(uvOffsets != nullptr, "invalid surface uv table");
+    check(vbCount != 0 && vbCount <= maxSurfaceBindings && vbCount == vertexBufferCount(),
+        "invalid surface vertex buffer count");
+    check(textureCount != 0, "invalid surface texture count");
+    for (uint32_t vb = 0; vb < vbCount; ++vb)
+        check(uvOffsets[vb] == 0 || s.vertices[vb].stride == surfaceStride,
+            "unsupported surface vertex layout");
+    auto candidate = std::make_unique<SurfaceState>(s.device, bindings, bindingCount,
+        uvOffsets, vbCount, textures, textureCount);
+    s.surface = std::move(candidate);
+    if (s.log)
+        s.log("R5VK surface ready generation=%u bindings=%u vbs=%u textures=%u",
+            s.generation, bindingCount, vbCount, textureCount);
+}
 
 void World::record(const vkwsi::Frame& frame, const float* vp, const level_view::Draw* draws, uint32_t count, int32_t capturePlay)
 {
     auto& s = *state_;
     check(vp && (draws || !count), "invalid world view");
+    if (s.surface)
+        for (uint32_t i = 0; i < count; ++i)
+            s.validateSurfaceDraw(draws[i], i);
     // -2 is the fixed camera, -1 disables readback, otherwise use the replay play index.
     if (!s.captureRoot.empty() && capturePlay != -1)
     {
@@ -363,8 +659,11 @@ void World::record(const vkwsi::Frame& frame, const float* vp, const level_view:
         }
     }
     Constants pc{};
+    SurfaceConstants surfacePc{};
     std::memcpy(pc.vp, vp, sizeof(pc.vp));
     for (float v : pc.vp) check(std::isfinite(v), "invalid camera");
+    if (s.surface)
+        std::memcpy(surfacePc.vp, pc.vp, sizeof(surfacePc.vp));
     s.transfer(frame);
     auto& slot = s.prepare(frame);
     const auto cmd = frame.cmd;
@@ -394,25 +693,61 @@ void World::record(const vkwsi::Frame& frame, const float* vp, const level_view:
     vkCmdSetScissor(cmd, 0, 1, &ri.renderArea);
     uint64_t triangles = 0;
     uint32_t stride = 0;
+    uint32_t surfaceMaterial = UINT32_MAX;
+    VkPipeline boundSurfacePipeline = VK_NULL_HANDLE;
     for (uint32_t i = 0; i < count; ++i)
     {
         const auto& d = draws[i];
-        const auto& vb = s.vertices.at(d.vb);
-        const auto& ib = s.indices.at(d.ib);
-        check(d.ordinal == i && d.visual != UINT32_MAX && d.material < 0x1000000 && d.stride == vb.stride && d.stride >= 12 &&
-            d.baseVertex <= INT32_MAX && d.vertexCount && d.indexCount && d.indexCount % 3 == 0 &&
-            uint64_t(d.baseVertex) + d.vertexCount <= vb.count && uint64_t(d.firstIndex) + d.indexCount <= ib.count,
-            "invalid world draw");
-        if (stride != d.stride)
+        if (s.surface)
         {
-            stride = d.stride;
-            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s.pipeline(frame.format, stride));
+            const auto& vb = s.vertices[d.vb];
+            const auto& ib = s.indices[d.ib];
+            const auto& binding = s.surface->bindings[d.material];
+            const uint32_t uvOffset = s.surface->uvOffsets[d.vb];
+            const VkPipeline pipeline = s.surface->pipeline(frame.format, uvOffset);
+            if (pipeline != boundSurfacePipeline)
+            {
+                vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+                boundSurfacePipeline = pipeline;
+                surfaceMaterial = UINT32_MAX;
+            }
+            if (surfaceMaterial != d.material)
+            {
+                const VkDescriptorSet set = s.surface->sets[d.material];
+                vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                    s.surface->layout, 0, 1, &set, 0, nullptr);
+                surfaceMaterial = d.material;
+            }
+            vkCmdBindVertexBuffers(cmd, 0, 1, &s.geometry, &vb.offset);
+            vkCmdBindIndexBuffer(cmd, s.geometry, ib.offset, VK_INDEX_TYPE_UINT16);
+            surfacePc.visual = d.visual;
+            surfacePc.material = d.material;
+            surfacePc.kind = static_cast<uint32_t>(binding.kind);
+            surfacePc.scale = binding.scale;
+            surfacePc.alphaRef = binding.alphaRef;
+            vkCmdPushConstants(cmd, s.surface->layout,
+                VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                0, sizeof(surfacePc), &surfacePc);
         }
-        vkCmdBindVertexBuffers(cmd, 0, 1, &s.geometry, &vb.offset);
-        vkCmdBindIndexBuffer(cmd, s.geometry, ib.offset, VK_INDEX_TYPE_UINT16);
-        pc.visual = d.visual;
-        pc.material = d.material;
-        vkCmdPushConstants(cmd, s.layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(pc), &pc);
+        else
+        {
+            const auto& vb = s.vertices.at(d.vb);
+            const auto& ib = s.indices.at(d.ib);
+            check(d.ordinal == i && d.visual != UINT32_MAX && d.material < 0x1000000 && d.stride == vb.stride && d.stride >= 12 &&
+                d.baseVertex <= INT32_MAX && d.vertexCount && d.indexCount && d.indexCount % 3 == 0 &&
+                uint64_t(d.baseVertex) + d.vertexCount <= vb.count && uint64_t(d.firstIndex) + d.indexCount <= ib.count,
+                "invalid world draw");
+            if (stride != d.stride)
+            {
+                stride = d.stride;
+                vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s.pipeline(frame.format, stride));
+            }
+            vkCmdBindVertexBuffers(cmd, 0, 1, &s.geometry, &vb.offset);
+            vkCmdBindIndexBuffer(cmd, s.geometry, ib.offset, VK_INDEX_TYPE_UINT16);
+            pc.visual = d.visual;
+            pc.material = d.material;
+            vkCmdPushConstants(cmd, s.layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(pc), &pc);
+        }
         vkCmdDrawIndexed(cmd, d.indexCount, 1, d.firstIndex, static_cast<int32_t>(d.baseVertex), 0);
         triangles += d.indexCount / 3;
         if (!s.capture.empty())

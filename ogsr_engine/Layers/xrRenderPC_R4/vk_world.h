@@ -1,6 +1,14 @@
 // Native level lifetime and N3 diagnostic camera. GPT-6.3 Astra (Codex).
+// N4.2 reduced static surfaces by Amazon Ergo 1.0 (Bedrock US),
+// model ID us.amazon.ergo-1.0, provider amazon-bedrock, December 2026.
+// AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock).
 #pragma once
+#include <limits>
+#include <vector>
+
 #include "../../Include/vk_static_draws.h"
+#include "../../Include/vk_surface_draws.h"
+#include "../../Include/level_reader_catalog.h"
 #include "../../Include/level_texture.h"
 #include "../../Include/level_surface.h"
 // A supplies this header; accept either the R4 directory or Include layout.
@@ -30,6 +38,8 @@ class Sink
     bool ended = false;
 
 public:
+    static constexpr bool nativePath = true;
+
     explicit Sink(uint32_t generation_) : generation(generation_) {}
 
     bool begin(uint32_t count, const level_texture::Sampler& sampler)
@@ -67,6 +77,10 @@ public:
     }
 
     bool complete() const { return begun && ended && uploaded == expected; }
+
+    // Native textures are owned by the DLL; failure/unload cleanup goes
+    // through vk_level_textures::unload() and the generation-checked world.
+    void reset() {}
 };
 }
 
@@ -77,6 +91,8 @@ class VkLevelWorld
     level_reader::Level level;
     bool visibilityLoaded = false;
     bool reloading = false;
+    bool catalogLoaded = false;
+    bool surfaceBegun = false;
 
     // Keep the normal five level progress stages and refresh between long
     // CPU operations. The loading UI advances the engine clock used by HOM.
@@ -89,15 +105,42 @@ class VkLevelWorld
 
     // Let the existing CPU visibility graph consume N1 bounds and ordered
     // references. None of these nodes owns a shader, VB, IB or command list.
-    bool loadVisibility(IReader& stream, const vk_static::Selection& selected)
+    // In surface mode the selected list is the reduced static/progressive set;
+    // otherwise the exact N3 normal-only path is unchanged.
+    bool loadVisibility(IReader& stream, const vk_static::Selection& selected,
+                        const vk_surface::Selection* surface)
     {
         auto& renderer = RImplementation;
         auto& scene = cordon_live::scene;
         if (!renderer.Visuals.empty() || !scene.meshes.empty()) return false;
         progress("st_loading_spatial_db");
         scene.native = true;
+        scene.surface = surface != nullptr;
+        scene.ibCounts.clear();
+        scene.ibCounts.reserve(level.normalIbs.size());
+        for (const auto& ib : level.normalIbs)
+            scene.ibCounts.push_back(ib.indexCount);
         scene.meshes.resize(level.visuals.size());
-        for (const auto& d : selected.draws) scene.meshes[d.visual].draw = d;
+
+        if (surface)
+        {
+            for (const auto& entry : surface->entries)
+            {
+                if (entry.draw.visual >= scene.meshes.size()) return false;
+                auto& m = scene.meshes[entry.draw.visual];
+                m.draw = entry.draw;
+                const bool progressive = level.visuals[entry.draw.visual].type == level_reader::kTypeProgressive;
+                m.progressive = progressive;
+                if (progressive && entry.windows.empty()) return false;
+                for (const auto& w : entry.windows)
+                    m.windows.push_back({w.offset, w.vertices, w.triangles});
+            }
+        }
+        else
+        {
+            for (const auto& d : selected.draws) scene.meshes[d.visual].draw = d;
+        }
+
         for (const auto& visual : level.visuals)
         {
             dxRender_Visual* node;
@@ -125,7 +168,7 @@ class VkLevelWorld
                 const float area = 4.f * (0.5f * (r * r * asin(a / r) + a * _sqrt(r * r - a * a)));
                 static_cast<FLOD*>(node)->lod_factor = area / (M_PI * r * r);
             }
-            if (visual.type == MT_PROGRESSIVE)
+            if (!surface && visual.type == MT_PROGRESSIVE)
             {
                 const auto& g = visual.normal;
                 const auto& ref = g.ref;
@@ -216,6 +259,7 @@ public:
             return false;
         }
         progress();
+        const bool surface = vk_startup::options.surface;
         progress("st_loading_shaders");
         if (!level_reader::verify_retained(level, error) ||
             !vk_static::select(level, selected, error))
@@ -223,11 +267,31 @@ public:
             Msg("! R5VK world decode or selection failed: %s", error.c_str());
             return false;
         }
+        if (surface)
+        {
+            // The N1 decode is also the material/geometry catalog source for
+            // level_surface::resolve. The caller has just verified every
+            // retained byte, so native mode may carry verified source hashes.
+            if (!level_reader_catalog::populate(level, true, level_catalog::instance(), error))
+            {
+                Msg("! R5VK world level catalog failed: %s", error.c_str());
+                return false;
+            }
+            catalogLoaded = true;
+        }
+        const auto clearLoadedCatalog = [&]()
+        {
+            if (catalogLoaded)
+            {
+                level_catalog::instance().clear();
+                catalogLoaded = false;
+            }
+        };
         Msg("R5VK world source geometry=%016llx materials=%016llx graph=%016llx retained=%llu warnings=%u",
             level.geometryHash, level.materialsHash, level.graphHash, level.retainedBytes, level.warnings);
         Msg("R5VK world selection visuals=%zu draws=%zu terrain=%u default=%u structural=%u unsupported=%u",
             level.visuals.size(), selected.draws.size(), selected.terrain, selected.buildings, selected.structural, selected.unsupported);
-        if (!selected.terrain || !selected.buildings || selected.draws.empty())
+        if (!surface && (!selected.terrain || !selected.buildings || selected.draws.empty()))
             return false;
 
         progress("st_loading_details");
@@ -240,21 +304,93 @@ public:
         const vk_game::WorldBuffers buffers{++lastGeneration, vertices.data(), static_cast<uint32_t>(vertices.size()),
             indices.data(), static_cast<uint32_t>(indices.size())};
         if (!vk_game::api->uploadWorld(&buffers))
+        {
+            clearLoadedCatalog();
             return false;
+        }
         resident = lastGeneration;
-        if (vk_startup::options.textures)
+        if (surface)
+        {
+            vk_world_texture::Sink sink(resident);
+            if (!vk_level_textures::load(level, true, false, sink) || !sink.complete())
+            {
+                vk_level_textures::unload();
+                clearLoadedCatalog();
+                Msg("! R5VK world surface texture load failed generation=%u", resident);
+                return false;
+            }
+        }
+        else if (vk_startup::options.textures)
         {
             vk_world_texture::Sink sink(resident);
             if (!vk_level_textures::load(level, false, false, sink) || !sink.complete())
             {
                 vk_level_textures::unload();
+                clearLoadedCatalog();
                 Msg("! R5VK world texture load failed generation=%u", resident);
                 return false;
             }
         }
+        if (surface)
+        {
+            vk_surface::Selection surfaceSelection;
+            if (!vk_surface::select(level, surfaceSelection, error))
+            {
+                Msg("! R5VK world surface selection failed: %s", error.c_str());
+                vk_level_textures::unload();
+                clearLoadedCatalog();
+                return false;
+            }
+            if (surfaceSelection.entries.empty())
+            {
+                Msg("! R5VK world surface selection has no eligible draws");
+                vk_level_textures::unload();
+                clearLoadedCatalog();
+                return false;
+            }
+            std::vector<uint32_t> uvOffsets;
+            if (!vk_surface::normalUvOffsets(level, uvOffsets, error))
+            {
+                Msg("! R5VK world surface UV table failed: %s", error.c_str());
+                vk_level_textures::unload();
+                clearLoadedCatalog();
+                return false;
+            }
+            const auto& bindings = level_surface::instance().materials;
+            if (bindings.size() != level.shaders.size() || uvOffsets.size() != level.normalVbs.size() ||
+                bindings.size() > static_cast<uint64_t>((std::numeric_limits<uint32_t>::max)()) ||
+                uvOffsets.size() > static_cast<uint64_t>((std::numeric_limits<uint32_t>::max)()))
+            {
+                Msg("! R5VK world surface ABI table size mismatch");
+                vk_level_textures::unload();
+                clearLoadedCatalog();
+                return false;
+            }
+            if (surfaceBegun || !vk_game::api || !vk_game::api->surfaceBegin ||
+                !vk_game::api->surfaceBegin(resident, bindings.data(), static_cast<uint32_t>(bindings.size()),
+                    uvOffsets.data(), static_cast<uint32_t>(uvOffsets.size())))
+            {
+                Msg("! R5VK world surface ABI upload failed generation=%u", resident);
+                vk_level_textures::unload();
+                clearLoadedCatalog();
+                return false;
+            }
+            surfaceBegun = true;
+            Msg("R5VK surface generation=%u bindings=%zu uv=%zu entries=%zu terrain=%u base=%u cutout=%u diagnostic=%u structural=%u unsupported=%u",
+                resident, bindings.size(), uvOffsets.size(), surfaceSelection.entries.size(),
+                surfaceSelection.terrain, surfaceSelection.buildings, surfaceSelection.cutouts,
+                surfaceSelection.diagnostic, surfaceSelection.structural, surfaceSelection.unsupported);
+            const bool visibility = loadVisibility(stream, selected, &surfaceSelection);
+            if (!visibility)
+            {
+                vk_level_textures::unload();
+                clearLoadedCatalog();
+            }
+            return visibility;
+        }
         if (vk_game::live)
         {
-            return loadVisibility(stream, selected);
+            return loadVisibility(stream, selected, nullptr);
         }
 
         const auto& camera = cordon_camera::poses[vk_startup::options.pose];
@@ -328,10 +464,16 @@ public:
     {
         if (resident && (!vk_game::api || !vk_game::api->unloadWorld(resident)))
             vk_game::failed = true;
-        if (vk_startup::options.textures)
+        if (vk_startup::options.textures || vk_startup::options.surface)
             vk_level_textures::unload();
+        if (catalogLoaded)
+        {
+            level_catalog::instance().clear();
+            catalogLoaded = false;
+        }
         if (visibilityLoaded) unloadVisibility();
         resident = 0;
+        surfaceBegun = false;
         level = {};
     }
 };
