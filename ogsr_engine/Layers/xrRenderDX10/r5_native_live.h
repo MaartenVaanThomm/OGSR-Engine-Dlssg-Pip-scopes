@@ -2,6 +2,7 @@
 
 // N7 M1 deferred GPU integration (Worker G) by Muse Spark 1.3 (T3 Code harness).
 // N7 M1 deferred animated models (Worker L) by Muse Spark (Meta, T3 Code).
+// N7 M2 sun shadow integration (Worker L) by Muse Spark 1.3 (T3 Code harness).
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -38,6 +39,8 @@
 #include "r5_native_frames.h"
 #include "r5_native_level.h"
 #include "r5_native_light_targets.h"
+#include "r5_native_shadow_pass.h"
+#include "r5_native_shadow_targets.h"
 #include "r5_native_models.h"
 #include "r5_native_pipeline.h"
 #include "r5_native_rigid.h"
@@ -202,6 +205,29 @@ public:
             // Non-deferred views carry no animated surface bindings.
             return poison(E_INVALIDARG);
         }
+        // N7 M2 sun shadows (L): every view validates its caster stream
+        // against the live catalog; disabled streams stay empty with
+        // generation 0 and allocate/record nothing. Active needs deferred
+        // lit playback with the lighting generation and shares the sun.
+        {
+            const std::uint32_t imageCount = static_cast<std::uint32_t>(
+                level_texture::instance().names.size());
+            if (!level_shadow::validate(view.shadows,
+                    level_catalog::instance(), imageCount))
+            {
+                return poison(E_INVALIDARG);
+            }
+            if (view.shadows.active)
+            {
+                if (!view.deferred || !view.lighting.active ||
+                    view.play == UINT32_MAX)
+                {
+                    return poison(E_INVALIDARG);
+                }
+                if (view.shadows.generation != view.lighting.generation)
+                    return poison(E_INVALIDARG);
+            }
+        }
         if (!pending_.empty())
         {
             const level_view::View& first = pending_.front();
@@ -215,6 +241,15 @@ public:
             // display frame, so PiP and main share the lighting generation.
             if (first.deferred &&
                 first.lighting.generation != view.lighting.generation)
+            {
+                return poison(E_INVALIDARG);
+            }
+            // N7 M2 sun shadows (L): PiP and main never mix active flags
+            // or generations inside one frame.
+            if (first.shadows.active != view.shadows.active)
+                return poison(E_INVALIDARG);
+            if (first.shadows.active && view.shadows.active &&
+                first.shadows.generation != view.shadows.generation)
             {
                 return poison(E_INVALIDARG);
             }
@@ -417,6 +452,7 @@ public:
         gbufferRigid_.reset();
         gbufferSkin_.reset();
         deferred_.reset();
+        shadow_.reset();
         brokenHr_ = S_OK;
         latestValid_ = false;
         latest_ = r5::LevelLivePresent{};
@@ -472,6 +508,9 @@ public:
             // N7 M1 deferred (G): owned planes plus present readbacks.
             count += slot.targets[0].light.targetCount();
             count += slot.targets[1].light.targetCount();
+            // N7 M2 sun shadows (L): owned depth maps plus readbacks.
+            count += slot.targets[0].shadowTargets.targetCount();
+            count += slot.targets[1].shadowTargets.targetCount();
             // N7 M1 deferred animated models (L): per-slot staging.
             // Descriptor heaps are deliberately not counted.
             count += slot.modelUpload.count();
@@ -530,6 +569,13 @@ private:
         // Target non-movable.
         std::unique_ptr<WeatherPass> weatherPass;
         WeatherPass::Upload weatherUpload;
+        // N7 M2 sun shadows (L): one depth-target triple plus the flat
+        // 16-word-per-draw issued receipts per cascade, per retired slot
+        // AND view. Sized with the target, reset with it, reused only
+        // after fence retirement; never released on cancel. The upload
+        // outlives its submission by construction.
+        ShadowTargets shadowTargets;
+        std::vector<std::uint32_t> shadowIssued[3];
     };
 
     struct Slot
@@ -623,6 +669,18 @@ private:
         for (const level_view::View& check : active_)
             if (check.deferred != deferred)
                 return E_INVALIDARG;
+        // N7 M2 sun shadows (L): rechecked before record, never mixed
+        // across PiP and main inside one frame.
+        for (const level_view::View& check : active_)
+        {
+            if (check.shadows.active != active_.front().shadows.active)
+                return E_INVALIDARG;
+            if (check.shadows.active && check.shadows.generation !=
+                active_.front().shadows.generation)
+            {
+                return E_INVALIDARG;
+            }
+        }
         if (deferred)
         {
             if (!surface)
@@ -832,6 +890,15 @@ private:
                     view.height, target.id.Get(), sampled);
                 if (FAILED(lightHr))
                     return lightHr;
+            }
+            // N7 M2 sun shadows (L): only active streams allocate, at
+            // retired slot reuse while no fence references the contents.
+            if (view.shadows.active)
+            {
+                const HRESULT shadowHr = target.shadowTargets.ensure(device,
+                    sampled);
+                if (FAILED(shadowHr))
+                    return shadowHr;
             }
             D3D12_CPU_DESCRIPTOR_HANDLE rtv = offset(
                 slot.rtvHeap->GetCPUDescriptorHandleForHeapStart(),
@@ -1612,6 +1679,39 @@ private:
             }
         }
 
+        // N7 M2 sun shadows (L): after all geometry including models,
+        // before the lighting resolve. Revalidates the stream, draws the
+        // three cascades, then restores the G-buffer heap/root plus the
+        // full viewport/scissor/topology so the deferred pass below and
+        // the next view (main after a PiP) rebind cleanly. Inactive views
+        // record nothing.
+        {
+            const bool shadowSampled = !view.directory.empty();
+            const std::uint32_t shadowImages = static_cast<std::uint32_t>(
+                level_texture::instance().names.size());
+            if (!level_shadow::validate(view.shadows,
+                    level_catalog::instance(), shadowImages))
+            {
+                return E_INVALIDARG;
+            }
+            if (view.shadows.active)
+            {
+                const HRESULT shadowHr = shadow_.record(device, list,
+                    view.shadows, target.shadowTargets, shadowSampled,
+                    target.shadowIssued);
+                if (FAILED(shadowHr))
+                    return shadowHr;
+                const HRESULT shadowRestoreHr = gbufferSurface_.prepare(device,
+                    list, true);
+                if (FAILED(shadowRestoreHr))
+                    return shadowRestoreHr;
+                list->RSSetViewports(1, &viewport);
+                list->RSSetScissorRects(1, &scissor);
+                list->IASetPrimitiveTopology(
+                    D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            }
+        }
+
         const D3D12_CPU_DESCRIPTOR_HANDLE displayRtv =
             offset(rtv, slot.rtvStride, 1);
         HRESULT hr = deferred_.record(device, list, light, target.id.Get(),
@@ -1716,6 +1816,11 @@ private:
         std::vector<std::size_t> gbufferBases;
         std::vector<std::size_t> gbufferDataBases;
         std::vector<std::vector<std::uint8_t>> gbufferBytes;
+        // N7 M2 sun shadows (L): per sampled active view, path and byte
+        // bases for the six files (.sun<c>.raw then .sun<c>.issued).
+        std::vector<std::size_t> shadowBases;
+        std::vector<std::size_t> shadowDataBases;
+        std::vector<std::vector<std::uint8_t>> shadowBytes;
         const std::size_t kNoPath = std::numeric_limits<std::size_t>::max();
         try
         {
@@ -1854,6 +1959,47 @@ private:
                         gbufferBytes.push_back(std::move(weatherBytes));
                     }
                 }
+                // N7 M2 sun shadows (L): two files per cascade, read and
+                // size-checked post-fence before any file is created, so a
+                // bad read publishes nothing. Raw is tight extent*extent
+                // LE uint32; issued is exactly 16 LE words per static.
+                const bool shadow = view.shadows.active && !view.directory.empty();
+                shadowBases.push_back(shadow ? paths.size() : kNoPath);
+                shadowDataBases.push_back(shadow ? shadowBytes.size() : kNoPath);
+                if (shadow)
+                {
+                    static const wchar_t* shadowSuffix[6] = {
+                        L".sun0.raw", L".sun0.issued",
+                        L".sun1.raw", L".sun1.issued",
+                        L".sun2.raw", L".sun2.issued",
+                    };
+                    for (unsigned suffix = 0; suffix < 6; ++suffix)
+                        paths.push_back(filePath(view.directory, name,
+                            shadowSuffix[suffix]));
+                    const Target& starget = slot.targets[view.pip ? 1 : 0];
+                    for (unsigned cascade = 0; cascade < 3; ++cascade)
+                    {
+                        std::vector<std::uint8_t> sunBytes;
+                        const HRESULT sunHr = starget.shadowTargets.read(
+                            cascade, sunBytes);
+                        if (FAILED(sunHr))
+                            return sunHr;
+                        const UINT64 edge =
+                            static_cast<UINT64>(ShadowTargets::edge(cascade));
+                        const UINT64 sunExpect = edge * edge * 4ull;
+                        if (edge == 0 || sunExpect == 0 ||
+                            static_cast<UINT64>(sunBytes.size()) != sunExpect)
+                        {
+                            return E_UNEXPECTED;
+                        }
+                        if (starget.shadowIssued[cascade].size() !=
+                            view.shadows.cascades[cascade].statics.size() * 16)
+                        {
+                            return E_UNEXPECTED;
+                        }
+                        shadowBytes.push_back(std::move(sunBytes));
+                    }
+                }
             }
         }
         catch (...)
@@ -1973,6 +2119,30 @@ private:
                     hr = writeFileContents(files[gbase + 5],
                         gbufferBytes[dbase + 5].data(),
                         gbufferBytes[dbase + 5].size());
+                    if (FAILED(hr))
+                        break;
+                }
+                // N7 M2 sun shadows (L): six files per sampled active view
+                // in creation order, same all-or-none rollback as above.
+                if (shadowBases[i] != kNoPath && shadowDataBases[i] != kNoPath)
+                {
+                    const std::size_t sbase = shadowBases[i];
+                    const std::size_t sdata = shadowDataBases[i];
+                    for (unsigned cascade = 0; cascade < 3; ++cascade)
+                    {
+                        hr = writeFileContents(files[sbase + cascade * 2],
+                            shadowBytes[sdata + cascade].data(),
+                            shadowBytes[sdata + cascade].size());
+                        if (FAILED(hr))
+                            break;
+                        const std::vector<std::uint32_t>& words =
+                            target.shadowIssued[cascade];
+                        hr = writeFileContents(files[sbase + cascade * 2 + 1],
+                            words.data(),
+                            words.size() * sizeof(std::uint32_t));
+                        if (FAILED(hr))
+                            break;
+                    }
                     if (FAILED(hr))
                         break;
                 }
@@ -2287,6 +2457,8 @@ private:
         resetReadback(target.colorReadback);
         resetReadback(target.depthReadback);
         target.light.reset();
+        // N7 M2 sun shadows (L): idle-owned triple alongside the target.
+        target.shadowTargets.reset();
         target = Target{};
     }
 
@@ -2337,6 +2509,8 @@ private:
     RigidPass gbufferRigid_;
     SkinPass gbufferSkin_;
     DeferredPass deferred_;
+    // N7 M2 sun shadows (L): one shared depth pass for all views.
+    ShadowPass shadow_;
     // N7 M1 deferred animated models (L): one resident cache for the
     // whole frame, staged once per display frame per slot above. Pinned
     // device/generation until idle drain/reset; never released on failure.
