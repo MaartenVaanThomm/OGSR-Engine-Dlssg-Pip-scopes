@@ -102,7 +102,8 @@ namespace detail {
 
 // Chosen geometry for one draw: R4 always takes the fast (alternate) path
 // when valid on this no-HS profile, so a Cutout visual with valid alternate
-// geometry never selects (alternate carries no UVs).
+// geometry never selects; the Cutout rejection below is explicit and never
+// relies on the 12-byte alternate layout lacking UV words.
 inline const level_catalog::GeometryEntry* chooseGeom(const level_catalog::VisualEntry& entry,
                                                       bool& outAlternate) noexcept {
     if (entry.alternate.ref.valid) {
@@ -117,21 +118,31 @@ inline const level_catalog::GeometryEntry* chooseGeom(const level_catalog::Visua
 
 // Counts stream-0 method-0 elements with the given type/usage/index at any
 // offset (truncated or oversized layouts count zero, hence reject); records
-// the last offset seen. Required semantics must each appear exactly once, so
-// ambiguous duplicates (two UV0s, two positions, ...) can never select.
+// the last exact offset seen. Required semantics must each appear exactly
+// once, so ambiguous duplicates (two UV0s, two positions, ...) can never
+// select: any second element with the same usage+index rejects even when its
+// type, stream or method differs (a differently typed copy is still an
+// ambiguous sampler source). Other indices stay distinct, so a UV1 never
+// affects the UV0 count; callers only probe semantics the current path
+// consumes (opaque: position; cutout adds tangent/binormal/UV0).
 inline uint32_t countSemantic(const level_geometry::VertexLayout& layout, uint8_t type, uint8_t usage,
                               uint8_t usageIndex, uint16_t& outOffset) noexcept {
     uint32_t n = 0;
+    uint32_t total = 0;
     outOffset = 0;
     if (layout.truncated || layout.elementCount > level_geometry::maxElements)
         return 0;
     for (uint32_t i = 0; i < layout.elementCount; ++i) {
         const level_geometry::Element& e = layout.elements[i];
+        if (e.usage == usage && e.usageIndex == usageIndex)
+            ++total;
         if (e.stream == 0 && e.type == type && e.usage == usage && e.usageIndex == usageIndex && e.method == 0) {
             ++n;
             outOffset = e.offset;
         }
     }
+    if (n == 1 && total > 1)
+        return total;
     return n;
 }
 
@@ -158,6 +169,11 @@ inline bool resolveStatic(const level_catalog::Catalog& cat, uint32_t visual, in
     bool useAlternate = false;
     const level_catalog::GeometryEntry* geom = chooseGeom(*entry, useAlternate);
     if (!geom)
+        return false;
+    // Explicit fast-path rule: Cutout samples UVs the 12-byte alternate set
+    // never carries, so Cutout on alternate geometry rejects even when the
+    // alternate layout is forged to carry Cutout-like words.
+    if (useAlternate && mode == Mode::Cutout)
         return false;
     const level_geometry::GeometryRef& ref = geom->ref;
 

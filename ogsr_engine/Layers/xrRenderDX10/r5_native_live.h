@@ -217,16 +217,8 @@ public:
             {
                 return poison(E_INVALIDARG);
             }
-            if (view.shadows.active)
-            {
-                if (!view.deferred || !view.lighting.active ||
-                    view.play == UINT32_MAX)
-                {
-                    return poison(E_INVALIDARG);
-                }
-                if (view.shadows.generation != view.lighting.generation)
-                    return poison(E_INVALIDARG);
-            }
+            if (view.shadows.active && !shadowGate(view))
+                return poison(E_INVALIDARG);
         }
         if (!pending_.empty())
         {
@@ -654,6 +646,16 @@ private:
             return E_INVALIDARG;
         }
         return S_OK;
+    }
+
+    // N7 M2 sun shadows (L): one gate for every active stream. Recording an
+    // active caster set needs deferred lit playback with an active sun, a
+    // real play id, and the shadow generation tracking the lighting
+    // generation; disabled streams skip the gate and record nothing.
+    static bool shadowGate(const level_view::View& view) noexcept
+    {
+        return view.deferred && view.lighting.active && view.lighting.sunActive == 1u &&
+            view.play != UINT32_MAX && view.shadows.generation == view.lighting.generation;
     }
 
     HRESULT recordFrame(ID3D12Device* device, ID3D12GraphicsCommandList* list,
@@ -1694,6 +1696,8 @@ private:
             {
                 return E_INVALIDARG;
             }
+            if (view.shadows.active && !shadowGate(view))
+                return E_INVALIDARG;
             if (view.shadows.active)
             {
                 const HRESULT shadowHr = shadow_.record(device, list,

@@ -514,6 +514,48 @@ TEST(LevelShadow, SelectRejectsDuplicateSemantics)
         l.elementCount = 5;
         ExpectFailUntouched(cat, 0, 1.f, Mode::Cutout, kCutoutImage, kCutoutRef, kImageCount, 0);
     }
+    { // Wrong-type UV0 copy: same usage+index with a different type still rejects.
+        Catalog cat = base;
+        level_geometry::VertexLayout& l = cat.normalVBs[0].layout;
+        l.elements[4] = {0, level_geometry::Float3, level_geometry::TexCoord, 0, 0, 8};
+        l.elementCount = 5;
+        ExpectFailUntouched(cat, 0, 1.f, Mode::Cutout, kCutoutImage, kCutoutRef, kImageCount, 0);
+    }
+    { // Wrong-stream position copy: same usage+index on stream 1 still rejects.
+        Catalog cat = base;
+        level_geometry::VertexLayout& l = cat.normalVBs[0].layout;
+        l.elements[4] = {1, level_geometry::Float3, level_geometry::Position, 0, 0, 0};
+        l.elementCount = 5;
+        ExpectFailUntouched(cat, 0, 1.f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+    }
+    { // UV1 stays distinct: an extra TexCoord index 1 never affects the UV0 count.
+        Catalog cat = base;
+        level_geometry::VertexLayout& l = cat.normalVBs[0].layout;
+        l.elements[4] = {0, level_geometry::Short2, level_geometry::TexCoord, 1, 0, 8};
+        l.elementCount = 5;
+        Static out{};
+        CHECK(SelectOk(cat, 0, 1.f, Mode::Cutout, kCutoutImage, kCutoutRef, 0, out));
+        CHECK_EQ(out.uvOffset, 28u);
+    }
+}
+
+TEST(LevelShadow, SelectCutoutRejectsForgedAlternate)
+{
+    Catalog base;
+    CHECK(MakeCatalog(base));
+    // Forged alternate: stride stays 12 but the layout carries otherwise valid
+    // Cutout words (position, tangent, binormal, UV0). The explicit
+    // useAlternate && Cutout rule still rejects; Opaque keeps the fast path.
+    Catalog cat = base;
+    level_geometry::VertexLayout& l = cat.alternateVBs[0].layout;
+    l.elements[1] = {0, level_geometry::Color4x8, level_geometry::Tangent, 0, 0, 16};
+    l.elements[2] = {0, level_geometry::Color4x8, level_geometry::Binormal, 0, 0, 20};
+    l.elements[3] = {0, level_geometry::Short2, level_geometry::TexCoord, 0, 0, 28};
+    l.elementCount = 4;
+    ExpectFailUntouched(cat, 1, 1.f, Mode::Cutout, kCutoutImage, kCutoutRef, kImageCount, 0);
+    Static out{};
+    CHECK(SelectOk(cat, 1, 1.f, Mode::Opaque, kSentinelImage, 0, 0, out));
+    CHECK(out.alternate);
 }
 
 TEST(LevelShadow, ValidateDisabled)
