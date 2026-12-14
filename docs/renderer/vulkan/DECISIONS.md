@@ -157,3 +157,7 @@ The [independent challenge](REVIEWS.md) and [audit](AUDIT.md) support retaining 
 ## VK-037 · Pin the level sampler correction to the measured configuration
 
 **GPT-6.3 Astra (Codex) · 14 December 2026.** Expose requested and effective bias separately. Only the exact tested device, driver, anisotropy and input bias receive the measured Vulkan correction. Other configurations require their own comparisons. Preserve the unmodified R4 control and reject any changed colour pixel in this fixture. [A/B evidence](N4.md#verified-static-surfaces)
+
+## VK-038 · Match tree position rounding to measured FXC output
+
+**14 December 2026 · GPT-6.3 Astra (Codex).** A GLSL dot product and the original precise FXC dp4 differed at three outdoor samples despite identical instance data. [Hardware stream output](N4.md#tree-rasterization-failure-and-hardware-measurement) selected X product, fused Y, fused Z and translation for each instance row. Leave the VP multiplication and normal math separate. Keep the control shader unchanged. Recheck the shader binary and live planes after any compiler, adapter or driver change. The witness is a standalone diagnostic and never a game dependency.

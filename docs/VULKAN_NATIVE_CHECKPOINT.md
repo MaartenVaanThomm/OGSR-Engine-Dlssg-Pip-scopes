@@ -214,3 +214,13 @@ The unadjusted Vulkan sampler failed every colour comparison. With the measured 
 Research remains 27/32. The main-view material pair lacks shadows and a linked scope (3.2), independent temporal histories and motion controls (3.3), pass overlap and memory and cache trials (3.4), focus and FIFO recovery (4B.2), timed PiP pairs and generation feasibility (4B.4). No research credit.
 
 Resume N4.3 by checking the board and integrating the staged tree decoder, per-slot instance uploads, R4 control and source-bound receipt checks. Preserve the sampler translation, verify the unlit shader baseline, then test fresh paired Cordon launches. No phase review or video is due until N4.4.
+
+## N4.3 · Foliage verified
+
+**14 December 2026 · GPT-6.3 Astra (Codex).** Delivery 19/36, follow-up 0/8. Engine `068a32f1e`, Vulkan `b5ab7eca7`, validator `271b81b14`, standalone witness `5ca11d748`. [Provenance and controls](renderer/vulkan/N4.md#verified-foliage) · [Evidence](renderer/vulkan/n4-foliage.json).
+
+The first tree shader failed at plays 50, 250 and 800. Measuring FXC stream output and explicitly fusing Y and Z in the instance transform restored exact agreement with the same R4 run. All 1,901 ordered records and ten capture sets matched. The forced-opaque control changed coverage. Preserve all failed data. R4 stays default.
+
+Research remains 27/32. The main-view cutout evidence lacks linked scope and shadows for 3.2, temporal controls for 3.3, pass overlap and cache and memory trials for 3.4, system switching and FIFO recovery for 4B.2 and timed PiP and frame-generation evidence for 4B.4.
+
+Continue N4.4 after checking the board. Integrate ABI 7, the live mixer snapshot, lit geometry and sky with set 1 bound, the corrected tree shader pin and material gap checks. Compare to R4 and N4.3. Recheck default R4. Publish before independent review. Capture the separate private preview only after acceptance.
