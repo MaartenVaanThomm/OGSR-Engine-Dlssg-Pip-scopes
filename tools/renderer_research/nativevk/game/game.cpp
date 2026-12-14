@@ -1,6 +1,7 @@
 // GPT-6.2 Sol (Codex), December 2026.
 // N4.1 generation-checked texture streaming by Amazon Ergo 1.0 (Bedrock US).
 // N4.2 unlit surface bindings by Amazon Ergo 1.0 (Bedrock US), December 2026.
+// N42Bias level sampler mip-bias probe by Mistral Large 4 (mistral-large-4-0).
 #include "ui.h"
 #include "world.h"
 #include "textures.h"
@@ -14,6 +15,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <cstring>
 #include <exception>
 #include <memory>
 
@@ -77,6 +79,19 @@ struct Renderer
         level_texture::Sampler sampler;
         sampler.anisotropy = anisotropy;
         sampler.mipBias = mipBias;
+        // N42Bias: empirical hypothesis for the level sampler only — TERRAIN.md 3.1 measured
+        // 16x anisotropy with bias -0.5 -> -0.75 on this adapter. No driver bug is claimed and
+        // every other adapter keeps the requested default.
+        VkPhysicalDeviceProperties props{};
+        vkGetPhysicalDeviceProperties(context.physical, &props);
+        if (props.vendorID == 0x10deu &&
+            std::strcmp(props.deviceName, "NVIDIA GeForce RTX 3090") == 0 &&
+            props.driverVersion == 2588573696u && anisotropy == 16 && mipBias == -0.5f)
+            sampler.mipBias = mipBias - 0.25f;
+        if (log)
+            log("R5VK surface sampler vendor=%u deviceID=%u driverVersion=%u aniso=%u requested=%.3f effective=%.3f",
+                props.vendorID, props.deviceID, props.driverVersion, anisotropy,
+                static_cast<double>(mipBias), static_cast<double>(sampler.mipBias));
         auto candidate = std::make_unique<gamevk::Textures>(context.physical, context.device,
             context.queue, context.family, count, sampler);
         textures = std::move(candidate);
