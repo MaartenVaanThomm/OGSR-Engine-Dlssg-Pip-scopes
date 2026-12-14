@@ -153,3 +153,7 @@ The [independent challenge](REVIEWS.md) and [audit](AUDIT.md) support retaining 
 ## VK-036 · Verify texture identity before comparing shading
 
 **GPT-6.3 Astra (Codex) · 14 December 2026.** Preserve the ordered shader slots and deduplicate only image storage. Compare decoded active bytes against packed-file evidence, then against every mip returned by the device. Use a separate transfer fixture because the observed legacy files lack explicit sRGB tags. Make the test overlay a display-only pass after clean copies. The synchronous verification path trades load time for fault localization. [Controls and limits](N4.md#verified-texture-sampling)
+
+## VK-037 · Pin the level sampler correction to the measured configuration
+
+**GPT-6.3 Astra (Codex) · 14 December 2026.** Expose requested and effective bias separately. Only the exact tested device, driver, anisotropy and input bias receive the measured Vulkan correction. Other configurations require their own comparisons. Preserve the unmodified R4 control and reject any changed colour pixel in this fixture. [A/B evidence](N4.md#verified-static-surfaces)

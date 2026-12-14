@@ -6,9 +6,9 @@
 
 ![Native Vulkan Cordon delivery and follow-up checks by phase](renderer/vulkan/native-progress.svg)
 
-**Next up · Phase N4** — Compare textured terrain, buildings and static props with R4
+**Next up · Phase N4** — Check foliage, cutouts and LOD transitions against R4
 
-[Gemini 4 Neon Medium accepted N3](renderer/vulkan/N3.md#independent-phase-review). The live actor crossed portal 39. All 1,901 ordered static diagnostic frames and ten sampled captures matched R4. [N4.1](renderer/vulkan/N4.md#verified-texture-sampling) verified texture uploads and sampling. Surface shading, in-game HUD and PiP remain open. R4 stays the default.
+[Gemini 4 Neon Medium accepted N3](renderer/vulkan/N3.md#independent-phase-review). The live actor crossed portal 39. All 1,901 ordered static diagnostic frames and ten sampled captures matched R4. [N4.1](renderer/vulkan/N4.md#verified-texture-sampling) verified texture uploads and sampling. [N4.2](renderer/vulkan/N4.md#verified-static-surfaces) matched ten unlit static captures. Foliage, atmosphere, HUD and PiP remain open. R4 stays the default.
 
 [Native handoff](VULKAN_NATIVE_HANDOFF.md) · [Checkpoints](VULKAN_NATIVE_CHECKPOINT.md) · [Phase reviews](VULKAN_REAL_LEVELS_PLAN.md#milestones-and-phase-reviews) · [Acceptance criteria](VULKAN_REAL_LEVELS_PLAN.md#what-counts-as-success) · [Research handoff](VULKAN_HANDOFF.md) · [Escape pass inventory](renderer/vulkan/SCENE.md) · [Known gaps](renderer/vulkan/AUDIT.md)
 
@@ -63,7 +63,7 @@ Draw [real Cordon geometry](VULKAN_REAL_LEVELS_PLAN.md#3-draw-escape-from-the-li
 Restore [recognizable landmarks](VULKAN_REAL_LEVELS_PLAN.md#3-draw-escape-from-the-live-level-stream) from the installed game assets.
 
 - [x] Decode DDS formats, mip chains and colour spaces and verify texture sampling. [398 images and 12 GPU samples](renderer/vulkan/N4.md#verified-texture-sampling)
-- [ ] Apply terrain layers, building materials and static prop textures with the correct shader permutations.
+- [x] Apply terrain layers, building materials and static prop textures with the correct shader permutations. [Paired static evidence](renderer/vulkan/N4.md#verified-static-surfaces)
 - [ ] Check instanced foliage, alpha cutouts and LOD transitions against the R4 route.
 - [ ] Render the sky, fog and basic lighting. List every missing material and its affected draws.
 

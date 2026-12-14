@@ -204,3 +204,13 @@ Both real Cordon runs matched 398 DDS images and every mip. The controlled three
 Research remains 27/32. 3.2 still needs shadow and linked scope coverage. 3.3 needs consecutive moving output and independent history controls. 3.4 still lacks overlapping passes, retained memory and cache trials. 4B.2 needs system Alt+Tab and FIFO recovery. 4B.4 needs timed PiP pairs and frame-generation feasibility. None of these gates changes from texture-only evidence.
 
 Continue N4.2 with the paired unlit surface path, the five additional terrain images, strict scale 144 and all eligible static ranges. Preserve the N3 geometry path and per-generation resource checks. Check the renderer board before shared contract changes and keep the preview recording for after phase acceptance.
+
+## N4.2 · Static materials verified
+
+**14 December 2026 · GPT-6.3 Astra (Codex).** Delivery 18/36, follow-up 0/8. N4 in progress. Base `26586ba90`, selective DX12 imports from `459263f0c`, engine `ffb60e01b`, Vulkan `fc1bfb2dd`. [Controls, model credits and reproduction](renderer/vulkan/N4.md#verified-static-surfaces) · [Evidence](renderer/vulkan/n4-surfaces.json).
+
+The unadjusted Vulkan sampler failed every colour comparison. With the measured quarter-mip correction on the pinned RTX 3090 configuration, 403 images, 548 binding rows, 1,901 ordered frames and all ten capture sets matched the reduced R4 control. R4 remains the default. Keep the failed run and diagnostic magenta draws.
+
+Research remains 27/32. The main-view material pair lacks shadows and a linked scope (3.2), independent temporal histories and motion controls (3.3), pass overlap and memory and cache trials (3.4), focus and FIFO recovery (4B.2), timed PiP pairs and generation feasibility (4B.4). No research credit.
+
+Resume N4.3 by checking the board and integrating the staged tree decoder, per-slot instance uploads, R4 control and source-bound receipt checks. Preserve the sampler translation, verify the unlit shader baseline, then test fresh paired Cordon launches. No phase review or video is due until N4.4.
