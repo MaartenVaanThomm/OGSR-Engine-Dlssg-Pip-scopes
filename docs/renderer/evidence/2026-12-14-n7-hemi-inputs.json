@@ -562,5 +562,65 @@
       "flat": 44,
       "bump": 33
     }
+  },
+  "textureBudget": {
+    "reference": "mb",
+    "catalog": "403 level and N4 surface images",
+    "units": "DDS bytes excluding the 128-byte header. All mips. No allocation rounding or transfer padding.",
+    "missing": "Cordon terrain puddle mask, also reported missing by the R4 texture loader",
+    "probeSHA256": "ef2f359e673efb94a764437eebb23e857216bad366058d3263931d980dcebe2c",
+    "allPixelSlots": {
+      "names": 587,
+      "existing": 202,
+      "extra": 385,
+      "missing": 1,
+      "payload": 412243788,
+      "maxPayload": 22369648,
+      "formats": {
+        "32bpp": 9,
+        "DXT5": 338,
+        "DXT1": 30,
+        "DXT3": 7
+      }
+    },
+    "glossOnly": {
+      "names": 176,
+      "existing": 0,
+      "extra": 176,
+      "missing": 0,
+      "payload": 224799344,
+      "maxPayload": 22369648,
+      "formats": {
+        "DXT5": 165,
+        "DXT1": 3,
+        "DXT3": 4,
+        "32bpp": 4
+      }
+    },
+    "baseBump": {
+      "names": 136,
+      "existing": 0,
+      "extra": 136,
+      "missing": 0,
+      "payload": 145106320,
+      "maxPayload": 5592432,
+      "formats": {
+        "DXT5": 129,
+        "DXT1": 1,
+        "32bpp": 4,
+        "DXT3": 2
+      }
+    },
+    "terrainBump": {
+      "names": 4,
+      "existing": 0,
+      "extra": 4,
+      "missing": 0,
+      "payload": 55924160,
+      "maxPayload": 22369648,
+      "formats": {
+        "DXT5": 4
+      }
+    }
   }
 }

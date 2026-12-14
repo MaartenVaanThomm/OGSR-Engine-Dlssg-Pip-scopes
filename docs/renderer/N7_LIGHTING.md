@@ -240,3 +240,9 @@ Across all seven views, the 4,889 stage-zero texture names from full R4 `mb` mat
 | Flat | 714 | 87 | 367,310 |
 
 The flat family writes gloss code 2. The dedicated foliage shader interpolates the live dry and wet specular settings using the [environment wetness](../../ogsr_engine/Layers/xrRender/Blender_Recorder_StandartBinding.cpp). Other families need texture inputs, including the bump red channel and detail factors. A single gloss per material code would lose that distinction.
+
+### Additional texture storage
+
+The [storage estimate](evidence/2026-12-14-n7-hemi-inputs.json) counts distinct logical names in the sampled static pixel shader slots, excluding the vertex wind texture. The 403-image catalog already covers 202 of the 587 names. Of the 385 additional names, 384 resolved in the pinned archives. Together their DDS payloads occupy 412,243,788 bytes. The missing Cordon puddle mask also triggered the original [R4 missing texture path](../../ogsr_engine/Layers/xrRenderDX10/dx10Texture.cpp) in capture `mb`. Keep that discrepancy explicit when testing wet weather.
+
+Base bump red, detail alpha or detail bump red, and four terrain bump inputs together require 176 additional names in these views. All 176 resolved. They account for 224,799,344 bytes including mip chains. This estimate excludes the DDS headers, GPU allocation alignment and upload footprints. These seven views do not bound the full walk or loading.
