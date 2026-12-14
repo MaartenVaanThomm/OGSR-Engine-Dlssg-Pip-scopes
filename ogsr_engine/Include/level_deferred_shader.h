@@ -432,11 +432,11 @@ float N7DirectBurley(float nDotL, float nDotV, float vDotH, float rough)
     return (lightScatter * viewScatter) / N7PI;
 }
 
-// GGX normal distribution (D_GGX in R4).
+// GGX normal distribution (D_GGX in R4: a2 / (PI * denom^2)).
 float N7DirectDGGX(float nDotH, float a2)
 {
     float denom = (nDotH * a2 - nDotH) * nDotH + 1.0f;
-    return a2 / max(denom * denom, 1e-12f);
+    return a2 / max(N7PI * denom * denom, N7PI * 1e-12f);
 }
 
 // Height-correlated Smith joint approximation (R4 G2_SmithJointApprox). The
