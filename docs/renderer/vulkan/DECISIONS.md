@@ -169,3 +169,7 @@ The [independent challenge](REVIEWS.md) and [audit](AUDIT.md) support retaining 
 ## VK-040 · Separate input ownership from repeatable collision evidence
 
 **14 December 2026 · GPT-6.3 Astra (Codex).** Use [a real foreground input run](N5.md#input-controls) for the path from the OS through DirectInput to the actor and camera. Check the game PID and foreground window during each action, release held keys on failure and stop on focus loss. Never infer ownership from a successful replay. Use the [fixed-clock pair](N5.md#wall-route-and-occlusion) to isolate collision and visibility. Compare the doorway rays with N4 independently because the portable walk test only requires positive hits. Preserve ordered submissions as well as clean GPU samples.
+
+## VK-041 · Retire loading resources with the level
+
+**14 December 2026 · GPT-6.3 Astra (Codex).** The presenter owns frame serials and slot fences. A UI slot can be unused for several full rotations during world rendering. Check increasing serials and correct slot parity after the fence. Release cached UI handles at live unload and retire slot references and descriptors after the existing idle wait. Preserve reusable buffer capacity. [Three loads and API traces](N5.md#retirement-at-each-disconnect) showed that balanced shutdown alone missed the retained introduction illustrations.

@@ -1,0 +1,671 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "scope": "N5.2, three starts from one Cordon save, ABI 7. API dumps are separate diagnostic runs.",
+  "revisions": {
+    "reload-a": "0b43721bc",
+    "draw-lit-b": "349c567f1",
+    "draw-slots-a": "624e3a947",
+    "cache-b and draw-cache-b": "03f2c2dd1",
+    "validators": [
+      "b463132d4",
+      "e6b3abb1c",
+      "23089f4f0"
+    ]
+  },
+  "fixtures": {
+    "n5-cycle1.imr": "e7b9e2296253ba1dbcceae1995c4b95359cd218c0745b17e3d4492504c416af6",
+    "n5-cycle2.imr": "86869f300db3fe6a7ac5920a98e47a29ffa4e27d4c343557642ccb8044c17a72",
+    "n5-cycle3.imr": "7fb8cc84110bf0eb43d878fc39bf6baa1026a5e043ca668dda7e8c9d98e031e6",
+    "n5-load2.ltx": "07b51c6ed520adc537ae81b6a0bde491938b7dfdd3dc6f533573a422278139ae",
+    "n5-load3.ltx": "64dacbd8cb64082c46b1af3b9fc4ef34bc460d5083dae4627f3eaf7794a81782"
+  },
+  "runs": {
+    "reload-pilot": {
+      "build": "reload-a",
+      "module": "draw-lit-b",
+      "exit": 3,
+      "restored": true,
+      "dll": "8948832755C803CD051059023A6C7731BEA061244A825887BB42F363AACA063D"
+    },
+    "reload-slots": {
+      "build": "reload-a",
+      "module": "draw-slots-a",
+      "exit": 0,
+      "restored": true,
+      "dll": "318B4F8057E6230E44096B2BCC41483F612BEDB14D2CBE9C2DA71654C167D626",
+      "validation": {
+        "ok": true,
+        "log_sha256": "8194b3343dfe5429c45015a786eac0f0c588f9f09b3336600fe2836115ab84f4",
+        "controls": true,
+        "allowed_overlay_warnings": 3,
+        "census": {
+          "geometry": "19649977541bcc79",
+          "materials": "043d0e62b9ce34ea",
+          "graph": "8ddb6a37ecbd95ae",
+          "textures": 403,
+          "levelmat": 548
+        },
+        "serials": {
+          "world_presents": 688,
+          "ui_gaps": [
+            28,
+            28,
+            28,
+            0
+          ],
+          "cycle_1": {
+            "count": 237,
+            "first_serial": 28,
+            "last_serial": 264
+          },
+          "cycle_2": {
+            "count": 203,
+            "first_serial": 293,
+            "last_serial": 495
+          },
+          "cycle_3": {
+            "count": 248,
+            "first_serial": 524,
+            "last_serial": 771
+          }
+        },
+        "routes": {
+          "cycle_1": {
+            "rows": 84,
+            "non_flash": 77,
+            "forward_rows": 32,
+            "displacement_m": 1.7672,
+            "sector": 15
+          },
+          "cycle_2": {
+            "rows": 81,
+            "non_flash": 76,
+            "forward_rows": 34,
+            "displacement_m": 1.7672,
+            "sector": 15
+          },
+          "cycle_3": {
+            "rows": 92,
+            "non_flash": 84,
+            "forward_rows": 36,
+            "displacement_m": 1.7672,
+            "sector": 15
+          }
+        },
+        "engine": {
+          "texturedBatches": 156,
+          "texturedTriangles": 312,
+          "fontBatches": 620,
+          "fontGlyphQuads": 52194,
+          "fontTriangles": 104388,
+          "scissoredBatches": 156,
+          "drawFailures": 0
+        },
+        "ui": {
+          "uiFrames": 84,
+          "uiPresented": 84,
+          "batches": 777,
+          "vertices": 314103,
+          "clipped": 0,
+          "descriptors": 241,
+          "textureUploads": 6,
+          "textureUploadBytes": 54628356,
+          "vertexUploadBytes": 6282060,
+          "peakFrameUploadBytes": 14832480,
+          "slotUploadCapacity": 30423324,
+          "texturesCreated": 9,
+          "texturesDestroyed": 9,
+          "handlesReleased": 9,
+          "handlesAtShutdown": 0,
+          "liveTextureBytes": 0,
+          "peakTextureBytes": 58130432,
+          "slotsOutstandingHighWater": 2,
+          "fenceProtectedReuses": 82,
+          "staleRejected": 2,
+          "earlyReuseRejected": 1,
+          "controlTextureRetired": 1,
+          "captureWritten": 0
+        },
+        "game": {
+          "begun": 772,
+          "presented": 772,
+          "minimize": 0,
+          "notReady": 0,
+          "resizeExtent": 0,
+          "resizeRequested": 0,
+          "acquireOutOfDate": 0,
+          "presentOutOfDate": 0,
+          "swapchainsCreated": 1,
+          "swapchainsDestroyed": 1,
+          "validationErrors": 0,
+          "validationWarnings": 0
+        }
+      }
+    },
+    "reload-trace-a": {
+      "build": "reload-a",
+      "module": "draw-slots-a",
+      "exit": 0,
+      "restored": true,
+      "dll": "318B4F8057E6230E44096B2BCC41483F612BEDB14D2CBE9C2DA71654C167D626",
+      "trace_summary": [
+        "status=PASS",
+        "handles: pools=8/8 (leaked=0), image_views=1245/1245 (leaked=0), images=1242/1242 (leaked=0), device_wait_idle=6",
+        "gen 1: maxSets=550, combined_image_samplers=3288, ubos=2, alloc_batches=[548, 2], bound_sets=474, bind_calls=161247, referenced_views=386, referenced_images_retired=386/386, unused_level_images_retired=17, total_level_images_retired=403",
+        "gen 2: maxSets=550, combined_image_samplers=3288, ubos=2, alloc_batches=[548, 2], bound_sets=470, bind_calls=169537, referenced_views=386, referenced_images_retired=386/386, unused_level_images_retired=17, total_level_images_retired=403",
+        "gen 3: maxSets=550, combined_image_samplers=3288, ubos=2, alloc_batches=[548, 2], bound_sets=476, bind_calls=155943, referenced_views=386, referenced_images_retired=386/386, unused_level_images_retired=17, total_level_images_retired=403"
+      ],
+      "audit": {
+        "trace_sha256": "cdd8897b34362cf1abc52a36a03cc1323e7b8ef31ace481d8320ffa399c360b3",
+        "calls": {
+          "CreateSampler": 7,
+          "CreatePipelineLayout": 13,
+          "CreateImageView": 1245,
+          "CreateImage": 1242,
+          "AllocateMemory": 1316,
+          "DestroyImageView": 1245,
+          "DestroyImage": 1242,
+          "FreeMemory": 1316,
+          "CreateGraphicsPipelines": 13,
+          "CreateDescriptorPool": 8,
+          "AllocateDescriptorSets": 93,
+          "CreateBuffer": 74,
+          "DestroyBuffer": 74,
+          "CreateComputePipelines": 3,
+          "DestroyPipeline": 16,
+          "DestroyPipelineLayout": 13,
+          "DestroyDescriptorPool": 8,
+          "DestroySampler": 7,
+          "DeviceWaitIdle": 6,
+          "DestroyDevice": 1
+        },
+        "snapshots": [
+          [
+            "DeviceWaitIdle",
+            {
+              "Sampler": 2,
+              "PipelineLayout": 4,
+              "ImageView": 415,
+              "Image": 412,
+              "Pipeline": 5,
+              "DescriptorPool": 3,
+              "Buffer": 9,
+              "allocations": 421,
+              "bytes": 468591856
+            }
+          ],
+          [
+            "pool_destroy",
+            {
+              "Sampler": 2,
+              "PipelineLayout": 2,
+              "ImageView": 415,
+              "Image": 412,
+              "Pipeline": 1,
+              "DescriptorPool": 2,
+              "Buffer": 9,
+              "allocations": 421,
+              "bytes": 468591856
+            }
+          ],
+          [
+            "DeviceWaitIdle",
+            {
+              "Sampler": 2,
+              "PipelineLayout": 4,
+              "ImageView": 416,
+              "Image": 413,
+              "Pipeline": 5,
+              "DescriptorPool": 3,
+              "Buffer": 9,
+              "allocations": 422,
+              "bytes": 499054672
+            }
+          ],
+          [
+            "pool_destroy",
+            {
+              "Sampler": 2,
+              "PipelineLayout": 2,
+              "ImageView": 416,
+              "Image": 413,
+              "Pipeline": 1,
+              "DescriptorPool": 2,
+              "Buffer": 9,
+              "allocations": 422,
+              "bytes": 499054672
+            }
+          ],
+          [
+            "DeviceWaitIdle",
+            {
+              "Sampler": 2,
+              "PipelineLayout": 4,
+              "ImageView": 417,
+              "Image": 414,
+              "Pipeline": 5,
+              "DescriptorPool": 3,
+              "Buffer": 9,
+              "allocations": 423,
+              "bytes": 514783312
+            }
+          ],
+          [
+            "pool_destroy",
+            {
+              "Sampler": 2,
+              "PipelineLayout": 2,
+              "ImageView": 417,
+              "Image": 414,
+              "Pipeline": 1,
+              "DescriptorPool": 2,
+              "Buffer": 9,
+              "allocations": 423,
+              "bytes": 514783312
+            }
+          ],
+          [
+            "DeviceWaitIdle",
+            {
+              "Sampler": 1,
+              "PipelineLayout": 1,
+              "ImageView": 6,
+              "Image": 3,
+              "Pipeline": 1,
+              "DescriptorPool": 2,
+              "Buffer": 2,
+              "allocations": 5,
+              "bytes": 57096480
+            }
+          ],
+          [
+            "DeviceWaitIdle",
+            {
+              "Sampler": 1,
+              "PipelineLayout": 1,
+              "ImageView": 6,
+              "Image": 3,
+              "Pipeline": 1,
+              "DescriptorPool": 2,
+              "Buffer": 2,
+              "allocations": 5,
+              "bytes": 57096480
+            }
+          ],
+          [
+            "DeviceWaitIdle",
+            {
+              "Sampler": 0,
+              "PipelineLayout": 0,
+              "ImageView": 0,
+              "Image": 0,
+              "Pipeline": 0,
+              "DescriptorPool": 0,
+              "Buffer": 0,
+              "allocations": 0,
+              "bytes": 0
+            }
+          ],
+          [
+            "DestroyDevice",
+            {
+              "Sampler": 0,
+              "PipelineLayout": 0,
+              "ImageView": 0,
+              "Image": 0,
+              "Pipeline": 0,
+              "DescriptorPool": 0,
+              "Buffer": 0,
+              "allocations": 0,
+              "bytes": 0
+            }
+          ]
+        ]
+      }
+    },
+    "reload-cache-b": {
+      "build": "cache-b",
+      "module": "draw-cache-b",
+      "exit": 0,
+      "restored": true,
+      "dll": "B42E97407056FB4E56AC5D7047C66BD143FA301C2A4280F3782EBB301F757310",
+      "validation": {
+        "ok": true,
+        "log_sha256": "ae50d056da24e75ed09b7f862e58bf00ef38a2f5c99cbf7773e87f6ec8f713a7",
+        "controls": true,
+        "allowed_overlay_warnings": 3,
+        "census": {
+          "geometry": "19649977541bcc79",
+          "materials": "043d0e62b9ce34ea",
+          "graph": "8ddb6a37ecbd95ae",
+          "textures": 403,
+          "levelmat": 548
+        },
+        "serials": {
+          "world_presents": 589,
+          "ui_gaps": [
+            28,
+            28,
+            28,
+            0
+          ],
+          "cycle_1": {
+            "count": 187,
+            "first_serial": 28,
+            "last_serial": 214
+          },
+          "cycle_2": {
+            "count": 190,
+            "first_serial": 243,
+            "last_serial": 432
+          },
+          "cycle_3": {
+            "count": 212,
+            "first_serial": 461,
+            "last_serial": 672
+          }
+        },
+        "routes": {
+          "cycle_1": {
+            "rows": 63,
+            "non_flash": 57,
+            "forward_rows": 24,
+            "displacement_m": 1.7672,
+            "sector": 15
+          },
+          "cycle_2": {
+            "rows": 64,
+            "non_flash": 58,
+            "forward_rows": 24,
+            "displacement_m": 1.7672,
+            "sector": 15
+          },
+          "cycle_3": {
+            "rows": 65,
+            "non_flash": 59,
+            "forward_rows": 24,
+            "displacement_m": 1.7672,
+            "sector": 15
+          }
+        },
+        "engine": {
+          "texturedBatches": 156,
+          "texturedTriangles": 312,
+          "fontBatches": 620,
+          "fontGlyphQuads": 52194,
+          "fontTriangles": 104388,
+          "scissoredBatches": 156,
+          "drawFailures": 0
+        },
+        "ui": {
+          "uiFrames": 84,
+          "uiPresented": 84,
+          "batches": 777,
+          "vertices": 314103,
+          "clipped": 0,
+          "descriptors": 241,
+          "textureUploads": 10,
+          "textureUploadBytes": 75411460,
+          "vertexUploadBytes": 6282060,
+          "peakFrameUploadBytes": 14832480,
+          "slotUploadCapacity": 31179072,
+          "texturesCreated": 13,
+          "texturesDestroyed": 13,
+          "handlesReleased": 13,
+          "handlesAtShutdown": 0,
+          "liveTextureBytes": 0,
+          "peakTextureBytes": 26673152,
+          "slotsOutstandingHighWater": 2,
+          "fenceProtectedReuses": 82,
+          "staleRejected": 2,
+          "earlyReuseRejected": 1,
+          "controlTextureRetired": 1,
+          "captureWritten": 0
+        },
+        "game": {
+          "begun": 673,
+          "presented": 673,
+          "minimize": 0,
+          "notReady": 0,
+          "resizeExtent": 0,
+          "resizeRequested": 0,
+          "acquireOutOfDate": 0,
+          "presentOutOfDate": 0,
+          "swapchainsCreated": 1,
+          "swapchainsDestroyed": 1,
+          "validationErrors": 0,
+          "validationWarnings": 0
+        }
+      },
+      "ui_retirement": [
+        "poolsReset=2 slotRefsRetired=6 batchesCleared=10 imagesRetired=3 bytesRetired=26673152 liveHandles=0 liveTextureBytes=0",
+        "poolsReset=2 slotRefsRetired=6 batchesCleared=10 imagesRetired=3 bytesRetired=26673152 liveHandles=0 liveTextureBytes=0",
+        "poolsReset=2 slotRefsRetired=6 batchesCleared=10 imagesRetired=3 bytesRetired=26673152 liveHandles=0 liveTextureBytes=0"
+      ]
+    },
+    "reload-trace-b": {
+      "build": "cache-b",
+      "module": "draw-cache-b",
+      "exit": 0,
+      "restored": true,
+      "dll": "B42E97407056FB4E56AC5D7047C66BD143FA301C2A4280F3782EBB301F757310",
+      "trace_summary": [
+        "status=PASS",
+        "handles: pools=8/8 (leaked=0), image_views=1249/1249 (leaked=0), images=1246/1246 (leaked=0), device_wait_idle=6",
+        "gen 1: maxSets=550, combined_image_samplers=3288, ubos=2, alloc_batches=[548, 2], bound_sets=496, bind_calls=162101, referenced_views=386, referenced_images_retired=386/386, unused_level_images_retired=17, total_level_images_retired=403",
+        "gen 2: maxSets=550, combined_image_samplers=3288, ubos=2, alloc_batches=[548, 2], bound_sets=481, bind_calls=162298, referenced_views=386, referenced_images_retired=386/386, unused_level_images_retired=17, total_level_images_retired=403",
+        "gen 3: maxSets=550, combined_image_samplers=3288, ubos=2, alloc_batches=[548, 2], bound_sets=484, bind_calls=167716, referenced_views=386, referenced_images_retired=386/386, unused_level_images_retired=17, total_level_images_retired=403"
+      ],
+      "audit": {
+        "trace_sha256": "fa19f67cbe71b057734534dcb89ff1eeea847ce7dc61481daad1fcb3391060d4",
+        "calls": {
+          "CreateSampler": 7,
+          "CreatePipelineLayout": 13,
+          "CreateImageView": 1249,
+          "CreateImage": 1246,
+          "AllocateMemory": 1321,
+          "DestroyImageView": 1249,
+          "DestroyImage": 1246,
+          "FreeMemory": 1321,
+          "CreateGraphicsPipelines": 13,
+          "CreateDescriptorPool": 8,
+          "AllocateDescriptorSets": 93,
+          "CreateBuffer": 75,
+          "DestroyBuffer": 75,
+          "CreateComputePipelines": 3,
+          "DestroyPipeline": 16,
+          "DestroyPipelineLayout": 13,
+          "DestroyDescriptorPool": 8,
+          "DestroySampler": 7,
+          "DeviceWaitIdle": 6,
+          "DestroyDevice": 1
+        },
+        "snapshots": [
+          [
+            "DeviceWaitIdle",
+            {
+              "Sampler": 2,
+              "PipelineLayout": 4,
+              "ImageView": 415,
+              "Image": 412,
+              "Pipeline": 5,
+              "DescriptorPool": 3,
+              "Buffer": 9,
+              "allocations": 421,
+              "bytes": 468591856
+            }
+          ],
+          [
+            "pool_destroy",
+            {
+              "Sampler": 2,
+              "PipelineLayout": 2,
+              "ImageView": 412,
+              "Image": 409,
+              "Pipeline": 1,
+              "DescriptorPool": 2,
+              "Buffer": 9,
+              "allocations": 418,
+              "bytes": 441918704
+            }
+          ],
+          [
+            "DeviceWaitIdle",
+            {
+              "Sampler": 2,
+              "PipelineLayout": 4,
+              "ImageView": 415,
+              "Image": 412,
+              "Pipeline": 5,
+              "DescriptorPool": 3,
+              "Buffer": 9,
+              "allocations": 421,
+              "bytes": 484081792
+            }
+          ],
+          [
+            "pool_destroy",
+            {
+              "Sampler": 2,
+              "PipelineLayout": 2,
+              "ImageView": 412,
+              "Image": 409,
+              "Pipeline": 1,
+              "DescriptorPool": 2,
+              "Buffer": 9,
+              "allocations": 418,
+              "bytes": 457408640
+            }
+          ],
+          [
+            "DeviceWaitIdle",
+            {
+              "Sampler": 2,
+              "PipelineLayout": 4,
+              "ImageView": 415,
+              "Image": 412,
+              "Pipeline": 5,
+              "DescriptorPool": 3,
+              "Buffer": 9,
+              "allocations": 421,
+              "bytes": 484081792
+            }
+          ],
+          [
+            "pool_destroy",
+            {
+              "Sampler": 2,
+              "PipelineLayout": 2,
+              "ImageView": 412,
+              "Image": 409,
+              "Pipeline": 1,
+              "DescriptorPool": 2,
+              "Buffer": 9,
+              "allocations": 418,
+              "bytes": 457408640
+            }
+          ],
+          [
+            "DeviceWaitIdle",
+            {
+              "Sampler": 1,
+              "PipelineLayout": 1,
+              "ImageView": 3,
+              "Image": 0,
+              "Pipeline": 1,
+              "DescriptorPool": 2,
+              "Buffer": 2,
+              "allocations": 2,
+              "bytes": 31179088
+            }
+          ],
+          [
+            "DeviceWaitIdle",
+            {
+              "Sampler": 1,
+              "PipelineLayout": 1,
+              "ImageView": 3,
+              "Image": 0,
+              "Pipeline": 1,
+              "DescriptorPool": 2,
+              "Buffer": 2,
+              "allocations": 2,
+              "bytes": 31179088
+            }
+          ],
+          [
+            "DeviceWaitIdle",
+            {
+              "Sampler": 0,
+              "PipelineLayout": 0,
+              "ImageView": 0,
+              "Image": 0,
+              "Pipeline": 0,
+              "DescriptorPool": 0,
+              "Buffer": 0,
+              "allocations": 0,
+              "bytes": 0
+            }
+          ],
+          [
+            "DestroyDevice",
+            {
+              "Sampler": 0,
+              "PipelineLayout": 0,
+              "ImageView": 0,
+              "Image": 0,
+              "Pipeline": 0,
+              "DescriptorPool": 0,
+              "Buffer": 0,
+              "allocations": 0,
+              "bytes": 0
+            }
+          ]
+        ]
+      },
+      "ui_retirement": [
+        "poolsReset=2 slotRefsRetired=6 batchesCleared=10 imagesRetired=3 bytesRetired=26673152 liveHandles=0 liveTextureBytes=0",
+        "poolsReset=2 slotRefsRetired=6 batchesCleared=10 imagesRetired=3 bytesRetired=26673152 liveHandles=0 liveTextureBytes=0",
+        "poolsReset=2 slotRefsRetired=6 batchesCleared=10 imagesRetired=3 bytesRetired=26673152 liveHandles=0 liveTextureBytes=0"
+      ]
+    }
+  },
+  "sha256": {
+    "run-reload.ps1": "447deb89f25908bcb188f23f2cb33641d8d3ce50c50608a21d50796b93fc9037",
+    "reload-a.exe": "263885e4da468e704c8e2a077fd76f9a425c3f6bd50441b863703158f0217375",
+    "cache-b.exe": "66d4ccb4374a7c77b345b6a0700d004dadd2add024a2511c6c39e847b2b57366",
+    "draw-slots-a.dll": "318b4f8057e6230e44096b2bcc41483f612bedb14d2cbe9c2da71654c167d626",
+    "draw-cache-b.dll": "b42e97407056fb4e56ac5d7047c66bd143fa301c2a4280f3782ebb301f757310",
+    "slots-a-cpu.log": "133036c51a08c10222243a0cc87a6a7717a7a008d4b1f2ef9f7f2d46aa6548ce",
+    "reload-slots-proof.json": "0e2243424909967349b120d64a2b120763cda982faa540b7b3cdb18cb735d012",
+    "reload-cache-b-proof.json": "c8a988fec0cefa31d268a4946504dc6b2251a017272f6839deae588054342ef0",
+    "reload-pilot/game.log": "0f1eae75c50c0c042e67a75e52fb708edcc65be42a065267d128a94e8ee77d62",
+    "reload-pilot/run.json": "73e5779b1019a5823b6b3696d023928264354a3722598228245a526977b7f2d3",
+    "reload-pilot/n5-cycle1_20261214_101826.csv.route.csv": "f7d931b4ff71f5eed7dee0115765c2b2228db0e69632f9da5f929f9168716c15",
+    "reload-slots/game.log": "8194b3343dfe5429c45015a786eac0f0c588f9f09b3336600fe2836115ab84f4",
+    "reload-slots/run.json": "86384f26c1e04085439e9afdd44ecfa5b3320c3ab3c7908ff79c27d5bae69328",
+    "reload-slots/n5-cycle1_20261214_102242.csv.route.csv": "d4e837802ad2d31222b6d19ad36a332778a16b9017a9299a039dd94aca5ef00b",
+    "reload-slots/n5-cycle2_20261214_102315.csv.route.csv": "d7ad2cb11d4af9fbc2928ede306234817a12d58a281815191cb2b2ff85e9dc18",
+    "reload-slots/n5-cycle3_20261214_102346.csv.route.csv": "ec5e0b509d228fcc965a149176ed3bd6f95abd1adad2147becfd5a9c11e6f1a8",
+    "reload-trace-a/game.log": "7dc6e5ef8ededb4a98b5ef1a8a700ff147096a1e56939111b021048ab8de8eac",
+    "reload-trace-a/run.json": "37ffb36530a9e35c7af1aa27fbb095f36ad60e059950c445b4b8b06cdf02f91c",
+    "reload-trace-a/n5-cycle1_20261214_103453.csv.route.csv": "5e757def7a254ad5b46165df2f97d30e375c38bda3ccf796cf32ce38b642e30c",
+    "reload-trace-a/n5-cycle2_20261214_103529.csv.route.csv": "c24e9b53a10ab47d3143e8b6fc1363376347666f6dc3657171b2b17c3c03347c",
+    "reload-trace-a/n5-cycle3_20261214_103604.csv.route.csv": "bda696eeee3a04268d89b6633f861dc8e3cdc7bef03ea6d693717a4a09f39225",
+    "reload-trace-a-proof.txt": "fd86b34b482a51641af4510f2c206c2963b51488ec33d70eb19c3f579e77408c",
+    "audit-api-a.json": "ad4a4aec8a6a2abb06b08b779ff4640b217beeb8d59d4757809d692140b0b671",
+    "reload-cache-b/game.log": "ae50d056da24e75ed09b7f862e58bf00ef38a2f5c99cbf7773e87f6ec8f713a7",
+    "reload-cache-b/run.json": "de2acdea5f3f04205f2d14f52debeefbbffc5fe626451218b806ddb475e0858d",
+    "reload-cache-b/n5-cycle1_20261214_104500.csv.route.csv": "ea40725d83e6777ee76220a546460710eff642d4c2b9295efb4ef40df6af8e06",
+    "reload-cache-b/n5-cycle2_20261214_104534.csv.route.csv": "486cd8f944ab72b83265138a5db5d80fa4e6bafcd7d14ccbd12361de7dc7f69d",
+    "reload-cache-b/n5-cycle3_20261214_104605.csv.route.csv": "aed4a937feed33dac1231e230721ad4b720f742d3978fececbe0e9927b8e9e97",
+    "reload-trace-b/game.log": "7eff93d65265b4ecb090ab9b5546903d3c96fe61f23ef19bfe2a4a87e2ce3ba9",
+    "reload-trace-b/run.json": "de57d49a8e50380c572d5dccbaa63a358c3647a8cd469ebe1ecaf506b08c27ec",
+    "reload-trace-b/n5-cycle1_20261214_104824.csv.route.csv": "81e79ca81b90381d2d4becd40ea5734c8eea48f3efe96ce93831a7b65a969903",
+    "reload-trace-b/n5-cycle2_20261214_104859.csv.route.csv": "2ad962113e8f6ba3231d9e9d79c7ec0344ae0d8db537524b3e15c46bccc67b7a",
+    "reload-trace-b/n5-cycle3_20261214_104934.csv.route.csv": "50032aace43b540b98eb4e2919f6cb1d878ce0e897739470cfe0c7040daaa906",
+    "reload-trace-b-proof.txt": "bcf439a7019ed55fb618e51c39a958b0952a10951b80c791613038e81212c208",
+    "audit-api-b.json": "85b41afb93612e9663cf6d621cae19f55d6c836d2d8af153fd5c5472ae2b44f9"
+  }
+}
