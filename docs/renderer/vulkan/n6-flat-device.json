@@ -1,0 +1,48 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "source": "d6f3e8771d46978dae0eb0edadb16a1c7fa5b8bd",
+  "implementation": "Gemini 4 Hydrogen (Medium)",
+  "adapter": "NVIDIA GeForce RTX 3090",
+  "driver": 2588573696,
+  "scope": "Offscreen Vulkan SDR composition",
+  "binary_sha256": "497399f70abe1df72856065e789e1c286534ff7910030f306423669499a643fe",
+  "probe": "[guard] Verified finishAfterWait wrong-serial rejection and record reuse-before-drain protection on slot 0 (pending serial 0, probe serial 2)",
+  "shader_mutations_rejected": 19,
+  "runs": {
+    "flat-device-b": {
+      "exit": 0,
+      "frames": 58,
+      "validation_errors": 0,
+      "validation_warnings": 0,
+      "loader_naming_notices": 3,
+      "result": "PASS: all flat UI composition checks succeeded (58 frames, guard probes exercised)"
+    },
+    "flat-alpha-b": {
+      "exit": 1,
+      "frames": 10,
+      "validation_errors": 0,
+      "validation_warnings": 0,
+      "loader_naming_notices": 3,
+      "result": "FAIL: BGRA overlap A-only pixel mismatch at (12,4): got (200,59,75,255), expected (174,84,94,255) tol=1"
+    },
+    "flat-order-b": {
+      "exit": 1,
+      "frames": 10,
+      "validation_errors": 0,
+      "validation_warnings": 0,
+      "loader_naming_notices": 3,
+      "result": "FAIL: BGRA overlap A->B pixel mismatch at (26,6): got (137,73,132,255), expected (66,96,196,255) tol=2"
+    }
+  },
+  "sha256": {
+    "flat-shader.log": "106b41de15863e9974ef8f8345620b4167e614b668f0a59e04dbc5659e50c6c2",
+    "vk-hands/nativevk/yard/game_flat_spv.h": "ba2ab4345b28bbc4184899ce14d08b622a627f96f0074e40dcf523ceac67770f",
+    "flat-device-b.log": "6ec2be9c2f764a1c683cc37afde5c3a0e9bc04ffff1500d28dc8976eb23a5822",
+    "flat-device-b.log.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "flat-alpha-b.log": "4cf118e76d5d8b70963a55bc0a159816e3dfad959c1310fa20dd0a6364e17f34",
+    "flat-alpha-b.log.err": "60cf2b95bfe623f36fae01319b69268e9e8bd55e50c3d0297a4ae7ba367f91c3",
+    "flat-order-b.log": "4cf118e76d5d8b70963a55bc0a159816e3dfad959c1310fa20dd0a6364e17f34",
+    "flat-order-b.log.err": "6bb9d20fc9020f862db683e313de454b3e3e2bdcbc586b6c9f454bce665b728d"
+  }
+}
