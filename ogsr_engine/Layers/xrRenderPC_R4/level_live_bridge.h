@@ -83,8 +83,9 @@
 // N7 M1 deferred gloss: the same arm and the same accepted groups carry one
 // level_gloss::Binding per draw (from level_gloss_loader::bind over the
 // group's own SPass), joined to the view alongside staticMaterial and logged
-// as sampled-only LEVELGBGLOSS rows after LEVELGBMAT. Without the arm nothing
-// in this file changes.
+// as sampled-only LEVELGBGLOSS rows after LEVELGBMAT, followed by one
+// sampled-only LEVELGBLEAF row per Foliage draw in ascending draw order.
+// Without the arm nothing in this file changes.
 // Authors: Grok 4.7 (Cursor); surface additions by GLM 5.3 Flash (Z.ai);
 // foliage additions by GLM 5.3 Flash (Z.ai); atmosphere additions by
 // Qwen4 35B-A3B UD-Q6_K_XL (Modal, T3 Code); rigid-producer hooks by
@@ -925,6 +926,25 @@ inline void logStaticGloss(uint32_t dev, bool pip, const std::vector<level_gloss
     }
 }
 
+// LEVELGBLEAF <dev> <main|pip> <drawOrdinal> <foliageNormal>: the foliage
+// surface-normal image id of one Foliage gloss draw, both numbers unsigned
+// decimal. One row per Foliage draw only, ascending draw-ordinal order.
+inline void logStaticLeaf(uint32_t dev, bool pip, const std::vector<level_gloss::Binding>& bindings) {
+    for (size_t i = 0; i < bindings.size(); ++i) {
+        if (bindings[i].mode != level_gloss::Mode::Foliage)
+            continue;
+        std::string line = "LEVELGBLEAF ";
+        level_live::appendU32(line, dev);
+        line.push_back(' ');
+        line += pip ? "pip" : "main";
+        line.push_back(' ');
+        level_live::appendU32(line, static_cast<uint32_t>(i));
+        line.push_back(' ');
+        level_live::appendU32(line, bindings[i].foliageNormal);
+        Msg("%s", line.c_str());
+    }
+}
+
 inline void beginGBuffer() {
     initOnce();
     State& s = state();
@@ -1263,6 +1283,12 @@ inline void commit(
     // LEVELGBMAT chunks, sampled deferred views only, prior grammar unchanged.
     if (view.deferred && sampled)
         logStaticGloss(view.frame, view.pip, view.staticGloss);
+    // N7 M1 D foliage normal: one LEVELGBLEAF row per Foliage draw only, in
+    // ascending draw-ordinal order, after all LEVELGBGLOSS chunks of the same
+    // sampled deferred view. The ordinal is the dense draw index into the
+    // view's staticGloss bindings, both numbers unsigned decimal.
+    if (view.deferred && sampled)
+        logStaticLeaf(view.frame, view.pip, view.staticGloss);
 }
 
 inline void fillBinding(const void* key, level_live::Candidate& candidate) {

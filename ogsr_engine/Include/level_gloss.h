@@ -27,8 +27,12 @@ inline constexpr uint32_t unused = 0xffffffffu;
 // (stages() below), exactly the unused sentinel where the mode needs no
 // stage. scale carries the real stage-0 m_detail_scale where the mode
 // scales UVs (detail and terrain) and dry/wet the real ps_ssfx_florafixes_1
-// z/w weights on Foliage. Reused images across slots stay allowed.
-struct Binding { Mode mode{}; uint32_t images[4]{unused, unused, unused, unused}; float scale = 1.f; float dry = 0.f; float wet = 0.f; };
+// z/w weights on Foliage. foliageNormal carries the resolved catalog image
+// id of the Foliage surface-normal texture (pixel stage 1 of the same pass,
+// looked up at bind time only): a real image id below the image count on
+// Foliage, exactly the unused sentinel on every other mode. Reused images
+// across slots stay allowed.
+struct Binding { Mode mode{}; uint32_t images[4]{unused, unused, unused, unused}; float scale = 1.f; float dry = 0.f; float wet = 0.f; uint32_t foliageNormal = unused; };
 
 // The gloss mode of one deferred PS variant name. The exact supported set
 // is matched as the entire name including suffix, case sensitively, with no
@@ -160,6 +164,23 @@ inline bool validate(const Binding& binding, std::size_t imageCount) {
         if (!std::isfinite(binding.wet) || binding.wet < 0.f || binding.wet > 1.f)
             return false;
     } else if (binding.dry != 0.f || binding.wet != 0.f) {
+        return false;
+    }
+    return true;
+}
+
+// Surface validation: the gloss-only validate() above plus the foliageNormal
+// contract. validate() itself never looks at foliageNormal. On Foliage the
+// normal must be a real image id strictly below imageCount; on every other
+// mode it must be exactly the unused sentinel.
+inline bool validateSurface(const Binding& binding, std::size_t imageCount) {
+    if (!validate(binding, imageCount))
+        return false;
+    if (binding.mode == Mode::Foliage) {
+        if (binding.foliageNormal == unused ||
+            static_cast<size_t>(binding.foliageNormal) >= imageCount)
+            return false;
+    } else if (binding.foliageNormal != unused) {
         return false;
     }
     return true;

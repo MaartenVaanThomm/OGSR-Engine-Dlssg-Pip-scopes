@@ -473,3 +473,92 @@ TEST(LevelGloss, DryWetAreInclusiveUnitWeightsOnFoliageOnly)
         CHECK(!level_gloss::validate(b, count));
     }
 }
+
+TEST(LevelGloss, ValidateIgnoresFoliageNormal)
+{
+    // validate() is gloss-only: the foliageNormal field never changes its
+    // verdict on any mode.
+    Binding foliage = ValidBinding(Mode::Foliage);
+    CHECK(level_gloss::validate(foliage, MinimalImageCount(Mode::Foliage)));
+    foliage.foliageNormal = 0u;
+    CHECK(level_gloss::validate(foliage, 1));
+    foliage.foliageNormal = 12345u;
+    CHECK(level_gloss::validate(foliage, 20000));
+    foliage.foliageNormal = unused;
+    CHECK(level_gloss::validate(foliage, MinimalImageCount(Mode::Foliage)));
+
+    Binding bump = ValidBinding(Mode::Bump);
+    CHECK(level_gloss::validate(bump, MinimalImageCount(Mode::Bump)));
+    bump.foliageNormal = 0u;
+    CHECK(level_gloss::validate(bump, MinimalImageCount(Mode::Bump)));
+}
+
+TEST(LevelGloss, ValidateSurfaceDefaultsToUnset)
+{
+    // The default binding carries foliageNormal == unused.
+    const Binding b{};
+    CHECK_EQ(b.foliageNormal, unused);
+}
+
+TEST(LevelGloss, ValidateSurfaceAcceptsOneValidFoliageNormal)
+{
+    // Foliage with a real in-range normal passes, on textureless and larger
+    // image counts alike.
+    Binding b = ValidBinding(Mode::Foliage);
+    b.foliageNormal = 0u;
+    CHECK(level_gloss::validateSurface(b, 1));
+    CHECK(level_gloss::validateSurface(b, 2));
+    CHECK(level_gloss::validateSurface(b, 1000000));
+
+    // Reused normal image ids stay allowed: Foliage samples no images[] slot
+    // so any catalog id below the count is fine.
+    b.foliageNormal = 3u;
+    CHECK(level_gloss::validateSurface(b, 4));
+}
+
+TEST(LevelGloss, ValidateSurfaceRejectsBadFoliageNormals)
+{
+    // The unset sentinel is invalid on Foliage even though validate() accepts
+    // the same binding.
+    Binding b = ValidBinding(Mode::Foliage);
+    CHECK_EQ(b.foliageNormal, unused);
+    CHECK(level_gloss::validate(b, MinimalImageCount(Mode::Foliage)));
+    CHECK(!level_gloss::validateSurface(b, MinimalImageCount(Mode::Foliage)));
+    CHECK(!level_gloss::validateSurface(b, 0));
+    CHECK(!level_gloss::validateSurface(b, 1000000));
+
+    // Boundary: exactly one past the largest accepted id fails.
+    b.foliageNormal = 0u;
+    CHECK(level_gloss::validateSurface(b, 1));
+    CHECK(!level_gloss::validateSurface(b, 0));
+    b.foliageNormal = 6u;
+    CHECK(level_gloss::validateSurface(b, 7));
+    CHECK(!level_gloss::validateSurface(b, 7 - 1));
+    CHECK(!level_gloss::validateSurface(b, 6));
+
+    // A gloss-invalid Foliage binding never passes surface validation either.
+    b = ValidBinding(Mode::Foliage);
+    b.foliageNormal = 0u;
+    b.wet = 1.5f;
+    CHECK(!level_gloss::validate(b, 1));
+    CHECK(!level_gloss::validateSurface(b, 1));
+}
+
+TEST(LevelGloss, ValidateSurfacePinsUnsetNormalOffFoliage)
+{
+    // Every non-Foliage mode requires foliageNormal == unused.
+    const Mode others[] = {Mode::Flat, Mode::Bump, Mode::Detail, Mode::DetailBump,
+                           Mode::Terrain, Mode::TerrainFlat};
+    for (Mode mode : others)
+    {
+        const std::size_t count = MinimalImageCount(mode);
+        Binding b = ValidBinding(mode);
+        CHECK_EQ(b.foliageNormal, unused);
+        CHECK(level_gloss::validateSurface(b, count));
+        b.foliageNormal = 0u;
+        CHECK(!level_gloss::validateSurface(b, count == 0 ? 1 : count));
+        b = ValidBinding(mode);
+        b.foliageNormal = 5u;
+        CHECK(!level_gloss::validateSurface(b, 1000000));
+    }
+}

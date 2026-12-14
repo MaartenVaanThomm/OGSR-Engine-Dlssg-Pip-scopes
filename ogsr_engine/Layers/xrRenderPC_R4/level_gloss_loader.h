@@ -232,7 +232,12 @@ inline bool load(const xr_vector<ref_shader>& shaders) {
 // Binds one live pass of an accepted real group. Silent and side-effect
 // free; false on anything unexpected (no state, null pass, unknown PS,
 // ambiguous or missing stage including stage 0, unmapped image, failed
-// validation).
+// validation). On Foliage the surface normal is additionally resolved here at
+// bind time only: pixel stage 1 of the same pass through findStage,
+// normalizeName and the completed load's nameToId map (missing, null,
+// duplicate or unmapped fails closed, never appended); the catalog order is
+// untouched because the normal images already arrived via other passes. Every
+// mode must then pass level_gloss::validateSurface.
 inline bool bind(SPass* pass, level_gloss::Binding& out) {
     // The texture catalog must have completed the same load: a poisoned
     // decode/upload path clears the gloss map through the loader, and this
@@ -252,6 +257,23 @@ inline bool bind(SPass* pass, level_gloss::Binding& out) {
     uint32_t failStage = 0;
     level_gloss::Binding binding{};
     if (detail::resolve(pass, mode, req, false, failStage, binding) != detail::ResolveError::None)
+        return false;
+    if (mode == level_gloss::Mode::Foliage) {
+        const CTexture* normal = nullptr;
+        if (detail::findStage(pass, 1, normal) != detail::StageError::None)
+            return false;
+        const char* raw = normal->cName.c_str();
+        if (raw == nullptr || raw[0] == '\0')
+            return false;
+        const std::string name = normalizeName(raw);
+        if (name.empty())
+            return false;
+        const auto found = state().nameToId.find(name);
+        if (found == state().nameToId.end())
+            return false;
+        binding.foliageNormal = found->second;
+    }
+    if (!level_gloss::validateSurface(binding, level_texture::instance().names.size()))
         return false;
     out = binding;
     return true;
