@@ -40,6 +40,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace r5::native
@@ -70,8 +71,40 @@ public:
     LightTargets() = default;
     LightTargets(const LightTargets&) = delete;
     LightTargets& operator=(const LightTargets&) = delete;
-    LightTargets(LightTargets&&) noexcept = default;
-    LightTargets& operator=(LightTargets&&) noexcept = default;
+    // Moves transfer every owned resource and all bound state, then leave
+    // the source invalid: it rejects capture()/read() until its own next
+    // successful ensure(). The defaulted move would copy the flags while
+    // the ComPtrs empty out, leaving a source that still claims sized_/
+    // sampled_ against resources it no longer owns.
+    LightTargets(LightTargets&& other) noexcept
+    {
+        *this = std::move(other);
+    }
+    LightTargets& operator=(LightTargets&& other) noexcept
+    {
+        if (this != &other)
+        {
+            for (unsigned i = 0; i < kPlaneCount; ++i)
+            {
+                textures_[i] = std::move(other.textures_[i]);
+                readbacks_[i] = std::move(other.readbacks_[i]);
+                footprints_[i] = other.footprints_[i];
+                readbackBytes_[i] = other.readbackBytes_[i];
+            }
+            rtvHeap_ = std::move(other.rtvHeap_);
+            srvHeap_ = std::move(other.srvHeap_);
+            rtvStride_ = other.rtvStride_;
+            srvStride_ = other.srvStride_;
+            id_ = other.id_;
+            width_ = other.width_;
+            height_ = other.height_;
+            sampled_ = other.sampled_;
+            sized_ = other.sized_;
+            captured_ = other.captured_;
+            other.invalidate();
+        }
+        return *this;
+    }
     ~LightTargets() = default;
 
     // Validates the caller-owned ID texture (R32_UINT, single slice/mip/
@@ -89,7 +122,13 @@ public:
     {
         // Any new retired binding invalidates the previous capture: read()
         // stays rejected until the next sampled capture() records afresh.
+        // sampled_ is cleared here too, before any validation, so an
+        // early-return failure below (bad extent, bad ID, DENY) leaves
+        // capture()/read() rejected instead of aliasing stale planes from
+        // a previous successful sampled ensure(). Owned resources are
+        // retained: only a resize or reset() releases them.
         captured_ = false;
+        sampled_ = false;
         if (device == nullptr || id == nullptr)
             return E_INVALIDARG;
         if (width == 0 || height == 0 || width > kMaxDimension ||
@@ -205,17 +244,28 @@ public:
     // Copies each owned plane into its readback: RT -> COPY_SOURCE -> RT.
     // Requires a sampled ensure(), all planes in RENDER_TARGET, and
     // present readbacks. Records barriers and whole-resource copies only;
-    // the caller owns every other transition and the submit fence.
+    // the caller owns every other transition and the submit fence. Any
+    // failure invalidates the previous capture: read() stays rejected
+    // until the next successful capture().
     HRESULT capture(ID3D12GraphicsCommandList* list)
     {
         if (list == nullptr)
+        {
+            captured_ = false;
             return E_INVALIDARG;
+        }
         if (!sized_ || !sampled_)
+        {
+            captured_ = false;
             return E_UNEXPECTED;
+        }
         for (unsigned i = 0; i < kPlaneCount; ++i)
         {
             if (!textures_[i] || !readbacks_[i])
+            {
+                captured_ = false;
                 return E_UNEXPECTED;
+            }
         }
 
         D3D12_RESOURCE_BARRIER enter[kPlaneCount]{};
