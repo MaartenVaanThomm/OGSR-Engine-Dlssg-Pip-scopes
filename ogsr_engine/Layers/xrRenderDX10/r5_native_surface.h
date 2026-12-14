@@ -17,6 +17,7 @@
 
 #include "../../Include/level_atmosphere.h"
 #include "../../Include/level_gbuffer_shader.h"
+#include "../../Include/level_gloss.h"
 #include "../../Include/level_hemi.h"
 #include "../../Include/level_lighting.h"
 #include "../../Include/level_surface.h"
@@ -95,11 +96,22 @@ public:
         if (view.lit && !level_atmosphere::validate(view.atmosphere))
             return E_INVALIDARG;
         // Deferred geometry always needs the lighting view matrix for the
-        // 240-byte b0 (byte 176): lit plus an active stream. The full
+        // 256-byte b0 (byte 176): lit plus an active stream. The full
         // level_lighting scan already ran once per view in
         // recordDeferredView, so bind keeps only the cheap lit/active
         // flags here instead of rescanning every light per draw.
         if (deferred_ && (!view.lit || !view.lighting.active))
+        {
+            return E_INVALIDARG;
+        }
+        // Sourced gloss: one level_gloss::Binding per draw on a deferred
+        // view, none anywhere else (the unarmed legacy path stays empty).
+        if (deferred_)
+        {
+            if (view.staticGloss.size() != view.draws.size())
+                return E_INVALIDARG;
+        }
+        else if (!view.staticGloss.empty())
         {
             return E_INVALIDARG;
         }
@@ -181,6 +193,75 @@ public:
             }
         }
 
+        // Sourced gloss textures (deferred only): one O(1) validate per
+        // draw against the resolved image count, then a direct catalog
+        // lookup per consumed slot only. Consumed slots are exactly the
+        // images the validated binding names (unused slots stay the
+        // level_gloss::unused sentinel); every unused t7..t10 table binds
+        // the valid base texture so no slot is ever left null. No catalog
+        // scan and no per-draw linear search anywhere on this path.
+        D3D12_GPU_DESCRIPTOR_HANDLE glossTables[4]{};
+        std::uint32_t glossModeWord = 0u;
+        float glossScale = 1.0f;
+        float floraGloss = 0.0f;
+        if (deferred_)
+        {
+            if (draw.ordinal >= view.staticGloss.size())
+                return E_INVALIDARG;
+            const level_gloss::Binding& gloss =
+                view.staticGloss[draw.ordinal];
+            const std::size_t glossImageCount =
+                level_texture::instance().names.size();
+            if (!level_gloss::validate(gloss, glossImageCount))
+                return E_INVALIDARG;
+            glossModeWord = static_cast<std::uint32_t>(gloss.mode);
+            glossScale = gloss.scale;
+            for (std::size_t i = 0; i < 4; ++i)
+            {
+                if (gloss.images[i] == level_gloss::unused)
+                {
+                    glossTables[i] = textures[0];
+                    continue;
+                }
+                ID3D12Resource* glossResource = nullptr;
+                D3D12_SHADER_RESOURCE_VIEW_DESC glossDesc{};
+                D3D12_CPU_DESCRIPTOR_HANDLE glossCpu{};
+                hr = textureLookup(gloss.images[i], &glossResource,
+                    &glossDesc, &glossCpu, &glossTables[i]);
+                if (FAILED(hr))
+                    return hr;
+                if (glossResource == nullptr || glossCpu.ptr == 0 ||
+                    glossTables[i].ptr == 0 ||
+                    glossDesc.Format == DXGI_FORMAT_UNKNOWN ||
+                    glossDesc.ViewDimension !=
+                        D3D12_SRV_DIMENSION_TEXTURE2D)
+                {
+                    return E_UNEXPECTED;
+                }
+                const D3D12_RESOURCE_DESC glossResourceDesc =
+                    glossResource->GetDesc();
+                if (glossResourceDesc.Dimension !=
+                        D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
+                    glossResourceDesc.DepthOrArraySize != 1 ||
+                    glossResourceDesc.MipLevels == 0 ||
+                    glossResourceDesc.Format != glossDesc.Format)
+                {
+                    return E_UNEXPECTED;
+                }
+            }
+            // Foliage flora gloss is the CPU lerp of the binding dry/wet
+            // (the real ps_ssfx_florafixes_1 z/w) with the actual view
+            // wetness: no clamping, no gamma. Other modes carry 0, their
+            // dry/wet already validated exactly zero.
+            if (gloss.mode == level_gloss::Mode::Foliage)
+            {
+                if (!std::isfinite(view.lighting.wetness))
+                    return E_INVALIDARG;
+                floraGloss = gloss.dry +
+                    (gloss.wet - gloss.dry) * view.lighting.wetness;
+            }
+        }
+
         UploadSlice upload{};
         if (deferred_)
         {
@@ -211,6 +292,10 @@ public:
             constants.atmosphere = view.atmosphere;
             std::memcpy(constants.view, view.lighting.view,
                 sizeof constants.view);
+            constants.glossMode = glossModeWord;
+            constants.glossScale = glossScale;
+            constants.floraGloss = floraGloss;
+            constants.glossUnused = 0.0f;
             hr = arena->constants(&constants, sizeof constants, upload);
             if (FAILED(hr))
                 return hr;
@@ -249,6 +334,12 @@ public:
             if (hemiTable.ptr == 0)
                 return E_UNEXPECTED;
             list->SetGraphicsRootDescriptorTable(8, hemiTable);
+            for (UINT i = 0; i < 4; ++i)
+            {
+                if (glossTables[i].ptr == 0)
+                    return E_UNEXPECTED;
+                list->SetGraphicsRootDescriptorTable(9 + i, glossTables[i]);
+            }
         }
         return S_OK;
     }
@@ -404,8 +495,8 @@ private:
         if (FAILED(hr))
             return hr;
 
-        D3D12_DESCRIPTOR_RANGE srvRanges[7]{};
-        D3D12_ROOT_PARAMETER params[9]{};
+        D3D12_DESCRIPTOR_RANGE srvRanges[11]{};
+        D3D12_ROOT_PARAMETER params[13]{};
         params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
         params[0].Descriptor.ShaderRegister = 0;
         params[0].Descriptor.RegisterSpace = 0;
@@ -451,6 +542,24 @@ private:
             params[8].DescriptorTable.pDescriptorRanges = &srvRanges[6];
             params[8].ShaderVisibility =
                 D3D12_SHADER_VISIBILITY_PIXEL;
+            // Deferred-only t7..t10 gloss SRV tables at slots 9..12, one
+            // per glossTexture register, all sampled with the existing s0.
+            for (UINT i = 0; i < 4; ++i)
+            {
+                srvRanges[7 + i].RangeType =
+                    D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+                srvRanges[7 + i].NumDescriptors = 1;
+                srvRanges[7 + i].BaseShaderRegister = 7 + i;
+                srvRanges[7 + i].RegisterSpace = 0;
+                srvRanges[7 + i].OffsetInDescriptorsFromTableStart = 0;
+                params[9 + i].ParameterType =
+                    D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+                params[9 + i].DescriptorTable.NumDescriptorRanges = 1;
+                params[9 + i].DescriptorTable.pDescriptorRanges =
+                    &srvRanges[7 + i];
+                params[9 + i].ShaderVisibility =
+                    D3D12_SHADER_VISIBILITY_PIXEL;
+            }
         }
 
         // Deferred-only s1 static sampler: min/mag linear, clamp, mip 0.
@@ -470,7 +579,7 @@ private:
         hemiSampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
 
         D3D12_ROOT_SIGNATURE_DESC rootDesc{};
-        rootDesc.NumParameters = deferred ? 9u : 8u;
+        rootDesc.NumParameters = deferred ? 13u : 8u;
         rootDesc.pParameters = params;
         rootDesc.NumStaticSamplers = deferred ? 1u : 0u;
         rootDesc.pStaticSamplers = deferred ? &hemiSampler : nullptr;

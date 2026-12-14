@@ -116,8 +116,13 @@ public:
                     return poison(E_INVALIDARG);
                 }
             }
+            // Sourced gloss: exactly one level_gloss::Binding per draw
+            // indexed by draw.ordinal; the per-draw mode and image rules
+            // are validated again at bind time against the live catalog.
+            if (view.staticGloss.size() != view.draws.size())
+                return poison(E_INVALIDARG);
         }
-        else if (!view.staticMaterial.empty())
+        else if (!view.staticMaterial.empty() || !view.staticGloss.empty())
         {
             return poison(E_INVALIDARG);
         }
@@ -1166,6 +1171,8 @@ private:
         // level_hands validation).
         if (view.lighting.generation != view.rigid.generation ||
             view.lighting.generation != view.skin.generation)
+            return E_INVALIDARG;
+        if (view.staticGloss.size() != view.draws.size())
             return E_INVALIDARG;
         if (!view.rigid.active || !view.skin.active)
             return E_INVALIDARG;

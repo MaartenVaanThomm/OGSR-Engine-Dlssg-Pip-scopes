@@ -3,10 +3,21 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "level_gloss.h"
 #include "level_view.h"
 
 namespace level_surface
 {
+
+// The HLSL SurfaceGloss branches below switch on these exact LEVELGBGLOSS
+// mode words; they must track level_gloss::Mode, whose values never change.
+static_assert(static_cast<std::uint32_t>(level_gloss::Mode::Flat) == 1u);
+static_assert(static_cast<std::uint32_t>(level_gloss::Mode::Foliage) == 2u);
+static_assert(static_cast<std::uint32_t>(level_gloss::Mode::Bump) == 3u);
+static_assert(static_cast<std::uint32_t>(level_gloss::Mode::Detail) == 4u);
+static_assert(static_cast<std::uint32_t>(level_gloss::Mode::DetailBump) == 5u);
+static_assert(static_cast<std::uint32_t>(level_gloss::Mode::Terrain) == 6u);
+static_assert(static_cast<std::uint32_t>(level_gloss::Mode::TerrainFlat) == 7u);
 
 inline constexpr char source[] = R"(
 cbuffer LevelConstants : register(b0)
@@ -36,6 +47,10 @@ cbuffer LevelConstants : register(b0)
     float padAmbient;
 #ifdef LEVEL_SURFACE_DEFERRED
     row_major float4x4 view;
+    uint glossMode;
+    float glossScale;
+    float floraGloss;
+    float glossUnused;
 #endif
 };
 
@@ -47,6 +62,10 @@ Texture2D detailBTexture : register(t4);
 Texture2D detailATexture : register(t5);
 #ifdef LEVEL_SURFACE_DEFERRED
 Texture2D hemiTexture : register(t6);
+Texture2D glossTexture0 : register(t7);
+Texture2D glossTexture1 : register(t8);
+Texture2D glossTexture2 : register(t9);
+Texture2D glossTexture3 : register(t10);
 #endif
 SamplerState smp_base : register(s0);
 #ifdef LEVEL_SURFACE_DEFERRED
@@ -155,10 +174,57 @@ VSOutput VSTree(VSTreeInput input)
 // a legal zero UV through the separate UV28 compile), 2 terrain base
 // texture alpha (SurfaceAlbedo preserved .a), 3 tree per-vertex
 // normal.w * instance3.z + instance3.w interpolated by the rasterizer.
-// Gloss stays provisional (no specular map in the surface bindings):
-// gloss 0.0 is matte code 0. Material is sourced: b0 materialValue at
-// byte 88 carries View.staticMaterial[draw.ordinal].
-static const float kProvisionalGloss = 0.0f;
+// Sourced gloss (N7 M1 static gloss v1): glossMode (b0 byte 240) carries
+// View.staticGloss[draw.ordinal].mode (1 Flat, 2 Foliage, 3 Bump, 4 Detail,
+// 5 DetailBump, 6 Terrain, 7 TerrainFlat, the level_gloss::Mode words);
+// glossScale (byte 244) the binding scale, floraGloss (byte 248) the CPU
+// lerp of dry/wet with the actual view wetness on Foliage, glossUnused
+// (byte 252) always 0. Stage-1 base bump red samples the unscaled mesh UV
+// (modes 3-5); only the detail factor (modes 4-5) and all four terrain
+// reds (mode 6) use the scaled UV. Gloss only, normal and RGB stay
+// untouched: no gamma, no baked clamping other than the UNORM RTV itself.
+float SurfaceGloss(float2 texcoord)
+{
+    if (glossMode == 1u)
+        return 2.0f / 255.0f;
+    if (glossMode == 2u)
+        return floraGloss;
+    if (glossMode == 3u)
+        return glossTexture0.Sample(smp_base, texcoord).r;
+    precise float2 detailUv = texcoord * glossScale;
+    if (glossMode == 4u)
+    {
+        precise float red = glossTexture0.Sample(smp_base, texcoord).r;
+        precise float alpha = glossTexture1.Sample(smp_base, detailUv).a;
+        return red * alpha * 2.0f;
+    }
+    if (glossMode == 5u)
+    {
+        precise float red = glossTexture0.Sample(smp_base, texcoord).r;
+        precise float redBump = glossTexture1.Sample(smp_base, detailUv).r;
+        return red * redBump * 2.0f;
+    }
+    if (glossMode == 6u)
+    {
+        precise float4 reds = float4(
+            glossTexture0.Sample(smp_base, detailUv).r,
+            glossTexture1.Sample(smp_base, detailUv).r,
+            glossTexture2.Sample(smp_base, detailUv).r,
+            glossTexture3.Sample(smp_base, detailUv).r);
+        precise float4 mask = maskTexture.Sample(smp_base, texcoord);
+        precise float maskSum = mask.r + mask.g + mask.b + mask.a;
+        precise float gloss = 0.0f;
+        [branch] if (maskSum > 0.0f)
+        {
+            gloss = (reds.r * mask.r + reds.g * mask.g +
+                reds.b * mask.b + reds.a * mask.a) / maskSum;
+        }
+        return gloss;
+    }
+    if (glossMode == 7u)
+        return 0.001f;
+    return 0.0f;
+}
 #endif
 
 // Shared real-texture albedo: base sample, terrain detail blend (kind 2)
@@ -255,7 +321,7 @@ PSOutput PSMain(VSOutput input)
     }
     PSOutput output;
     output.id = visual + 1u;
-    output.albedoGloss = float4(albedo.rgb, kProvisionalGloss);
+    output.albedoGloss = float4(albedo.rgb, SurfaceGloss(input.texcoord));
     output.positionData =
         PackPosition(viewNormal, input.viewDepth, hemi, materialValue);
     return output;
@@ -383,12 +449,15 @@ static_assert(offsetof(Constants, atmosphere) == 96);
 
 // Deferred G-buffer b0 mirror (LEVEL_SURFACE_DEFERRED only): the exact 176
 // forward bytes above plus the row-major lighting view matrix at byte 176
-// (240 bytes total), bit-copied from view.lighting.view with the standard
-// headers only, except byte 88 which carries the sourced material float
-// (View.staticMaterial[draw.ordinal]) as materialValue and byte 92 which
-// carries the level_hemi source word as hemiSource. The caller requires a
-// lit view with an active validated level_lighting stream; Constants above
-// stays the forward-mode struct and is untouched.
+// plus the sourced gloss row at byte 240 (256 bytes total), bit-copied from
+// view.lighting.view with the standard headers only, except byte 88 which
+// carries the sourced material float (View.staticMaterial[draw.ordinal])
+// as materialValue and byte 92 which carries the level_hemi source word as
+// hemiSource. Bytes 240..255 carry the sourced gloss words
+// (View.staticGloss[draw.ordinal]): glossMode, glossScale, floraGloss and a
+// zero glossUnused. The caller requires a lit view with an active validated
+// level_lighting stream; Constants above stays the forward-mode struct and
+// is untouched.
 struct alignas(16) DeferredConstants
 {
     float viewProjection[16];
@@ -402,13 +471,21 @@ struct alignas(16) DeferredConstants
     std::uint32_t hemiSource;
     level_view::Atmosphere atmosphere;
     float view[16];
+    std::uint32_t glossMode;
+    float glossScale;
+    float floraGloss;
+    float glossUnused;
 };
 
-static_assert(sizeof(DeferredConstants) == 240);
+static_assert(sizeof(DeferredConstants) == 256);
 static_assert(offsetof(DeferredConstants, viewProjection) == 0);
 static_assert(offsetof(DeferredConstants, materialValue) == 88);
 static_assert(offsetof(DeferredConstants, hemiSource) == 92);
 static_assert(offsetof(DeferredConstants, atmosphere) == 96);
 static_assert(offsetof(DeferredConstants, view) == 176);
+static_assert(offsetof(DeferredConstants, glossMode) == 240);
+static_assert(offsetof(DeferredConstants, glossScale) == 244);
+static_assert(offsetof(DeferredConstants, floraGloss) == 248);
+static_assert(offsetof(DeferredConstants, glossUnused) == 252);
 
 } // namespace level_surface
