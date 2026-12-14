@@ -1,0 +1,147 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "integrated_revision": "f96460b22",
+  "scope": "N7 M1 per-draw static material calibration on the diagnostic hands path",
+  "passed_m1": false,
+  "fixture": "n71-pilot.imr",
+  "fixture_sha256": "0cab11742caf845c021c817a70042df625d5b84d75cb741ded60cf193ad2bd70",
+  "runs": {
+    "draw-b-ref": {
+      "exit": 0,
+      "restored": true,
+      "log_sha256": "3fbf04cff8e5ffb4d80bf26cd456201e91aaa5301c492c222fd37289299f8787",
+      "engine_sha256": "5a9b965ad662260628a8af71fcd06c2c56ed8fe6b2ebf27ae6406a21e33c4ce4",
+      "module_sha256": null,
+      "uploaded": 1035,
+      "static_gate": [
+        "LEVELSTATIC gate opaque=526 extra=19 unsupported=3 images=1035 catalog=1035 detail_bump=1 terrain_parallax=0 tess=1 steep=1 pom_refine=0 digest=1b40924863266989"
+      ],
+      "oracle": [
+        "LEVELSTATIC oracle checked=1052 matched=1052 mismatched=0 real_classified_vk_not=0 digest=1b40924863266989",
+        "LEVELSTATIC oracle ok=1"
+      ],
+      "errors": [
+        "LEVELSTATIC error static_select_failed"
+      ],
+      "teardown": [],
+      "excluded_r4_passes": [
+        "LEVELSTATICEXTRA family=wallmark priority=1 strict=0 wmark=1 deferred_accepted=0",
+        "LEVELSTATICEXTRA family=water priority=2 strict=0 wmark=0 deferred_accepted=0",
+        "LEVELSTATICEXTRA family=def_trans_v priority=2 strict=0 wmark=0 deferred_accepted=0",
+        "LEVELSTATICEXTRA family=def_trans priority=2 strict=1 wmark=0 deferred_accepted=0"
+      ],
+      "rejected": true,
+      "failed_view": "CORDONLIVE play=-1 dev=50 sector=15 sectors=17 traversal=11bf3f14b82f7b44 candidates=1783 visible=56f3ea3921f85830 skipped=730 progressive=307 empty=0 lod=d634374e5738e35d draws=1051 issued=7e0c81508adb9e4c invalid=1"
+    },
+    "draw-b-vk": {
+      "exit": 3,
+      "restored": true,
+      "log_sha256": "e064e5b6d42399f6af751a8efed95d49efa3a3e8292c11d5d8b7e63e60bd7f4f",
+      "engine_sha256": "5a9b965ad662260628a8af71fcd06c2c56ed8fe6b2ebf27ae6406a21e33c4ce4",
+      "module_sha256": "54dbedc16bf918fac7be2b193231d875b72a66bbda4a6ba4da20cd52d144842d",
+      "uploaded": 1035,
+      "static_gate": [
+        "LEVELSTATIC gate opaque=526 extra=19 unsupported=3 images=1035 catalog=1035 detail_bump=1 terrain_parallax=0 tess=1 steep=1 pom_refine=0 digest=1b40924863266989"
+      ],
+      "oracle": [],
+      "errors": [
+        "LEVELSTATIC error static_select_failed"
+      ],
+      "teardown": [
+        "R5VK game teardown begun=49 presented=49 minimize=0 notReady=0 resizeExtent=0 resizeRequested=0 acquireOutOfDate=0 presentOutOfDate=0 swapchainsCreated=1 swapchainsDestroyed=1 validationErrors=0 validationWarnings=0"
+      ],
+      "excluded_r4_passes": [],
+      "rejected": true,
+      "failed_view": "CORDONLIVE play=-1 dev=50 sector=15 sectors=17 traversal=11bf3f14b82f7b44 candidates=1783 visible=56f3ea3921f85830 skipped=730 progressive=307 empty=0 lod=d634374e5738e35d draws=1051 issued=7e0c81508adb9e4c invalid=1"
+    },
+    "draw-c-ref": {
+      "exit": 0,
+      "restored": true,
+      "log_sha256": "78b2fbd919bccb84e4a3aecad6a1aaeed3c49aad755a303f7efab9a98062d687",
+      "engine_sha256": "b7bbcd53d73f90b260ee028754cd94c66f24c15c5786b677020712275e9cdd5d",
+      "module_sha256": null,
+      "uploaded": 1035,
+      "static_gate": [
+        "LEVELSTATIC gate opaque=526 extra=20 unsupported=2 images=1035 catalog=1035 detail_bump=1 terrain_parallax=0 tess=1 steep=1 pom_refine=0 digest=1b40924863266989"
+      ],
+      "oracle": [
+        "LEVELSTATIC oracle checked=1052 matched=1052 mismatched=0 real_classified_vk_not=0 digest=1b40924863266989",
+        "LEVELSTATIC oracle ok=1"
+      ],
+      "errors": [],
+      "teardown": [],
+      "excluded_r4_passes": [
+        "LEVELSTATICEXTRA family=wallmark priority=1 strict=0 wmark=1 deferred_accepted=0",
+        "LEVELSTATICEXTRA family=water priority=2 strict=0 wmark=0 deferred_accepted=0",
+        "LEVELSTATICEXTRA family=def_trans_v priority=2 strict=0 wmark=0 deferred_accepted=0",
+        "LEVELSTATICEXTRA family=def_trans priority=2 strict=1 wmark=0 deferred_accepted=0",
+        "LEVELSTATICEXTRA family=glass priority=2 strict=1 wmark=0 deferred_accepted=0"
+      ],
+      "route_sha256": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165",
+      "capture_sha256": {
+        "main.color.raw": "b5667a127a16e59855838895fcd0c279cf4d70781dbbb6dfa296a3078aa4ef84",
+        "main.depth.raw": "a21f7d011693a1859750141b8a2881d2f0ee857af222212bfc594bae0208c12d",
+        "main.hands": "94603c5de96b9c3d0449b4ca3ba2e56ef203b0e4ea56ffb82f97774537e8115e",
+        "main.id.raw": "6796b8432c0f0bbde4f28fe9528b1eefa3d159871208c3a9b34dfe4f1884ba7a",
+        "main.issued": "a97c297267db021abf10696675a92926e926538c859ed64e7e887d6df80e4ad0",
+        "main.rigid": "334a73ba5dc535e6090b3c26129b134745d6026c52be5f2dd4effcec11bb7ebe",
+        "main.skin": "b227a1afb8c1f4abd4e784d97b13ceb54f1b096dd2cde78011a428f915aef1ef",
+        "main.trees": "175b9b4bf9cc8b598c6110fc28e8b9633d138882ab5e79fa4bea27082adbbee6"
+      },
+      "plays": 91,
+      "boot": "LEVELIVE view 29 4294967295 main -1 1 2560 1440 45 ba6eda5024409830 3f7a67e1 00000000 be54e6d1 00000000 00000000 3f800000 00000000 00000000 3e54e6d1 00000000 3f7a67e1 00000000 00000000 00000000 00000000 3f800000",
+      "sample": "LEVELSTATIC dev=477 play=80 hq=1019 lq=42 extra_water=3 extra_def_trans=0 extra_def_trans_v=8 extra_wallmark=7 extra_glass=0 instances=1344 hemi_v=271 hemi_l=451 hemi_t=49 hemi_tree=290 skipped=301 digest=1c54adb38a482d5d",
+      "static_rows_sha256": "44ea5db0fb9177f29d61d05b4fae7b985966a26a34af71e978593db9371f921f",
+      "gb_rows_sha256": "15d648debc27ab00197888cd255e4db3b1719fe6c4779be6f67fa5cf9cbd5e2c",
+      "texture_records_sha256": "97a30b10c750867ae471df813d092d5096fadca2364e1fa2ccd4da6e569df091"
+    },
+    "draw-c-vk": {
+      "exit": 0,
+      "restored": true,
+      "log_sha256": "440233c1a1536b9aad37a0f5552646681913a01e9279dc422f615818344e45a0",
+      "engine_sha256": "b7bbcd53d73f90b260ee028754cd94c66f24c15c5786b677020712275e9cdd5d",
+      "module_sha256": "54dbedc16bf918fac7be2b193231d875b72a66bbda4a6ba4da20cd52d144842d",
+      "uploaded": 1035,
+      "static_gate": [
+        "LEVELSTATIC gate opaque=526 extra=20 unsupported=2 images=1035 catalog=1035 detail_bump=1 terrain_parallax=0 tess=1 steep=1 pom_refine=0 digest=1b40924863266989"
+      ],
+      "oracle": [],
+      "errors": [],
+      "teardown": [
+        "R5VK game teardown begun=487 presented=487 minimize=0 notReady=0 resizeExtent=0 resizeRequested=0 acquireOutOfDate=0 presentOutOfDate=0 swapchainsCreated=1 swapchainsDestroyed=1 validationErrors=0 validationWarnings=0"
+      ],
+      "excluded_r4_passes": [],
+      "route_sha256": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165",
+      "capture_sha256": {
+        "main.color.raw": "b5667a127a16e59855838895fcd0c279cf4d70781dbbb6dfa296a3078aa4ef84",
+        "main.depth.raw": "a21f7d011693a1859750141b8a2881d2f0ee857af222212bfc594bae0208c12d",
+        "main.hands": "94603c5de96b9c3d0449b4ca3ba2e56ef203b0e4ea56ffb82f97774537e8115e",
+        "main.id.raw": "6796b8432c0f0bbde4f28fe9528b1eefa3d159871208c3a9b34dfe4f1884ba7a",
+        "main.issued": "a97c297267db021abf10696675a92926e926538c859ed64e7e887d6df80e4ad0",
+        "main.rigid": "334a73ba5dc535e6090b3c26129b134745d6026c52be5f2dd4effcec11bb7ebe",
+        "main.skin": "b227a1afb8c1f4abd4e784d97b13ceb54f1b096dd2cde78011a428f915aef1ef",
+        "main.trees": "175b9b4bf9cc8b598c6110fc28e8b9633d138882ab5e79fa4bea27082adbbee6"
+      },
+      "plays": 91,
+      "boot": "LEVELIVE view 29 4294967295 main -1 1 2560 1440 45 ba6eda5024409830 3f7a67e1 00000000 be54e6d1 00000000 00000000 3f800000 00000000 00000000 3e54e6d1 00000000 3f7a67e1 00000000 00000000 00000000 00000000 3f800000",
+      "sample": "LEVELSTATIC dev=477 play=80 hq=1019 lq=42 extra_water=3 extra_def_trans=0 extra_def_trans_v=8 extra_wallmark=7 extra_glass=0 instances=1344 hemi_v=271 hemi_l=451 hemi_t=49 hemi_tree=290 skipped=301 digest=1c54adb38a482d5d",
+      "static_rows_sha256": "44ea5db0fb9177f29d61d05b4fae7b985966a26a34af71e978593db9371f921f",
+      "gb_rows_sha256": "15d648debc27ab00197888cd255e4db3b1719fe6c4779be6f67fa5cf9cbd5e2c",
+      "texture_records_sha256": "97a30b10c750867ae471df813d092d5096fadca2364e1fa2ccd4da6e569df091"
+    }
+  },
+  "play_80": {
+    "input_draws": 1079,
+    "opaque_draws": 1061,
+    "leaf_rows": 147,
+    "detail_rows": 524,
+    "parallax_rows": 673,
+    "tree_instances": 573,
+    "ambiguous_tree_batches": 0,
+    "mixed_quality_batches": 0,
+    "quality_changes_if_unscaled_50m": 750,
+    "nearest_quality_boundary_m": 2.087,
+    "control": "static-c",
+    "changed_color_id_or_depth_pixels": 0
+  }
+}
