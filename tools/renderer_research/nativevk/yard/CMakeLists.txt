@@ -73,7 +73,26 @@ add_custom_command(OUTPUT "${flat_spv}"
     COMMAND "${Python3_EXECUTABLE}" -B compile_flat.py "${flat_spv}"
     WORKING_DIRECTORY "${game_root}"
     DEPENDS "${game_root}/compile_flat.py" "${game_root}/compile_surface.py" "${game_root}/flat.vert" "${game_root}/flat.frag" VERBATIM)
-add_library(renderer_r5_vk SHARED "${game_root}/world.cpp" "${world_spv}" yard.cpp draw.cpp "${spv}" "${game_root}/game.cpp" "${game_root}/ui.cpp" "${game_spv}" "${game_root}/flat.cpp" "${game_root}/textures.cpp" "${game_root}/mip_probe.cpp" "${mip_spv}" "${surface_spv}" "${lighting_spv}" "${rigid_spv}" "${skin_spv}" "${flat_spv}")
+# N7.1 deferred level-lighting shader build by GLM-5.3-flash (T3 Code),
+# worker N71Shaders. compile_deferred.py receives only the output header
+# path and reads the eight imported level_*_shader.h HLSL headers from the
+# engine include directory relative to its own directory (hence the
+# compile_surface.py dependency, whose utilities it reuses); the deferred
+# host linkage joins with the N7.1 integration.
+set(deferred_spv "${CMAKE_CURRENT_BINARY_DIR}/game_deferred_spv.h")
+add_custom_command(OUTPUT "${deferred_spv}"
+    COMMAND "${Python3_EXECUTABLE}" -B compile_deferred.py "${deferred_spv}"
+    WORKING_DIRECTORY "${game_root}"
+    DEPENDS "${game_root}/compile_deferred.py" "${game_root}/compile_surface.py"
+        "${engine_include}/level_gbuffer_shader.h"
+        "${engine_include}/level_deferred_shader.h"
+        "${engine_include}/level_weather_shader.h"
+        "${engine_include}/level_surface_shader.h"
+        "${engine_include}/level_model_shader.h"
+        "${engine_include}/level_rigid_shader.h"
+        "${engine_include}/level_skin_shader.h"
+        "${engine_include}/level_model_pn_shader.h" VERBATIM)
+add_library(renderer_r5_vk SHARED "${game_root}/world.cpp" "${world_spv}" yard.cpp draw.cpp "${spv}" "${game_root}/game.cpp" "${game_root}/ui.cpp" "${game_spv}" "${game_root}/flat.cpp" "${game_root}/textures.cpp" "${game_root}/mip_probe.cpp" "${mip_spv}" "${surface_spv}" "${lighting_spv}" "${rigid_spv}" "${skin_spv}" "${flat_spv}" "${deferred_spv}")
 target_include_directories(renderer_r5_vk PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${yard_root}" "${engine_include}")
 target_link_libraries(renderer_r5_vk PRIVATE vkwsi vkwsi_context)
 target_compile_features(renderer_r5_vk PRIVATE cxx_std_20)
