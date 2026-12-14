@@ -84,19 +84,26 @@ inline bool finiteVertex(const Vertex& v) {
 // FNV-1a64 over an explicit little-endian byte stream of the vertices:
 // each float contributes its 4 IEEE-754 bytes low byte first, so the hash
 // is exact on any host endianness. No allocation.
+inline void hashFloatLe(float value, std::uint64_t& state) {
+    std::uint32_t bits = 0;
+    std::memcpy(&bits, &value, sizeof(bits));
+    for (int b = 0; b < 4; ++b) {
+        state ^= static_cast<std::uint64_t>((bits >> (8 * b)) & 0xFFu);
+        state *= kFnvPrime;
+    }
+}
+
 inline std::uint64_t hashVerticesLe(const Vertex* vertices, std::size_t count) {
     std::uint64_t state = kFnvOffsetBasis;
+    static_assert(sizeof(Vertex) == 8 * sizeof(float), "Vertex must be 8 floats");
     for (std::size_t i = 0; i < count; ++i) {
-        const float* words = reinterpret_cast<const float*>(&vertices[i]);
-        static_assert(sizeof(Vertex) == 8 * sizeof(float), "Vertex must be 8 floats");
-        for (std::size_t w = 0; w < 8; ++w) {
-            std::uint32_t bits = 0;
-            std::memcpy(&bits, &words[w], sizeof(bits));
-            for (int b = 0; b < 4; ++b) {
-                state ^= static_cast<std::uint64_t>((bits >> (8 * b)) & 0xFFu);
-                state *= kFnvPrime;
-            }
-        }
+        const Vertex& v = vertices[i];
+        for (float f : v.uv)
+            hashFloatLe(f, state);
+        for (float f : v.tangent)
+            hashFloatLe(f, state);
+        for (float f : v.binormal)
+            hashFloatLe(f, state);
     }
     return state;
 }

@@ -85,36 +85,43 @@ Geometry MakeGeometry(std::size_t count, float uv0 = 0.25f) {
         g.vertices[i].tangent[0] = 1.0f;
         g.vertices[i].binormal[2] = 1.0f;
     }
-    // Hash over the exact little-endian 32-byte vertex stream.
+    // Hash over the exact little-endian 32-byte vertex stream, field by
+    // field (uv, tangent, binormal): independent of the header's own
+    // iteration, same LE byte order.
     std::vector<std::uint8_t> le;
     le.reserve(count * 32);
+    auto pushFloatLe = [&le](float f) {
+        std::uint32_t bits = 0;
+        std::memcpy(&bits, &f, sizeof(bits));
+        le.push_back(static_cast<std::uint8_t>(bits & 0xFFu));
+        le.push_back(static_cast<std::uint8_t>((bits >> 8) & 0xFFu));
+        le.push_back(static_cast<std::uint8_t>((bits >> 16) & 0xFFu));
+        le.push_back(static_cast<std::uint8_t>((bits >> 24) & 0xFFu));
+    };
     for (const Vertex& v : g.vertices) {
-        const float* words = reinterpret_cast<const float*>(&v);
-        for (int w = 0; w < 8; ++w) {
-            std::uint32_t bits = 0;
-            std::memcpy(&bits, &words[w], sizeof(bits));
-            le.push_back(static_cast<std::uint8_t>(bits & 0xFFu));
-            le.push_back(static_cast<std::uint8_t>((bits >> 8) & 0xFFu));
-            le.push_back(static_cast<std::uint8_t>((bits >> 16) & 0xFFu));
-            le.push_back(static_cast<std::uint8_t>((bits >> 24) & 0xFFu));
-        }
+        for (float f : v.uv)
+            pushFloatLe(f);
+        for (float f : v.tangent)
+            pushFloatLe(f);
+        for (float f : v.binormal)
+            pushFloatLe(f);
     }
     g.hash = RefFnv1a64(le.data(), le.size());
     return g;
 }
 
 TEST(ModelAssets, Constants) {
-    CHECK_EQ(maxImages, 512u);
-    CHECK_EQ(maxGeometries, 4096u);
-    CHECK_EQ(maxVertices, 1048576u);
-    CHECK_EQ(maxImageBytes, 128ULL << 20);
-    CHECK_EQ(maxTextureBytes, 768ULL << 20);
-    CHECK_EQ(maxGeometryBytes, 256ULL << 20);
-    CHECK(sizeof(Vertex) == 32u);
-    CHECK(offsetof(Vertex, uv) == 0u);
-    CHECK(offsetof(Vertex, tangent) == 8u);
-    CHECK(offsetof(Vertex, binormal) == 20u);
-    CHECK(static_cast<std::uint64_t>(maxVertices) * sizeof(Vertex) <= maxGeometryBytes);
+    static_assert(maxImages == 512u);
+    static_assert(maxGeometries == 4096u);
+    static_assert(maxVertices == 1048576u);
+    static_assert(maxImageBytes == (128ULL << 20));
+    static_assert(maxTextureBytes == (768ULL << 20));
+    static_assert(maxGeometryBytes == (256ULL << 20));
+    static_assert(sizeof(Vertex) == 32u);
+    static_assert(offsetof(Vertex, uv) == 0u);
+    static_assert(offsetof(Vertex, tangent) == 8u);
+    static_assert(offsetof(Vertex, binormal) == 20u);
+    static_assert(static_cast<std::uint64_t>(maxVertices) * sizeof(Vertex) <= maxGeometryBytes);
 }
 
 TEST(ModelAssets, HashBytesKnownAnswers) {
