@@ -33,6 +33,16 @@
 // sanctioned boot view keep false. Additive only: every earlier mode keeps
 // its exact previous bytes.
 // Deferred flag by GLM 5.3 Flash (Z.ai, T3 Code).
+// N7 M1 deferred static material: std::vector<float> staticMaterial{} is
+// appended at the very end of View after deferred, one L_material word per
+// accepted static or tree draw indexed by the dense draw ordinal, filled by
+// the producer only on a real deferred view (view.deferred) and left empty
+// for every other mode, so every earlier mode keeps its exact previous
+// bytes. The word of one draw mirrors CBackend::apply_lmaterial, the stage-0
+// sbase texture's m_material through the same (m_material+.5f)/4.f mapping,
+// with the two pinned exact original-shader overrides; selectStaticMaterial
+// below is the portable rule, finite values inside [0, 4/3] only.
+// Static material stream by GLM 5.3 Flash (Z.ai, T3 Code).
 
 #include <cmath>
 #include <cstdint>
@@ -60,7 +70,46 @@ struct TreeBatch { uint32_t ordinal; int32_t lod; std::vector<TreeInstance> inst
 // fog[3] fogFar sun[3] direction[3] ambient[3].
 struct Atmosphere { float sky[3]{}; float fogNear=0; float fog[3]{}; float fogFar=0; float sun[3]{}; float padSun=0; float direction[3]{}; float padDirection=0; float ambient[3]{}; float padAmbient=0; };
 static_assert(sizeof(Atmosphere) == 80, "level_view::Atmosphere must be 80 bytes");
-struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; Atmosphere atmosphere{}; bool lit=false; level_rigid::Stream rigid{}; level_skin::Stream skin{}; level_skin::Stream hands{}; float handsProjection[16]{}; level_lighting::Stream lighting{}; bool deferred=false; };
+struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; Atmosphere atmosphere{}; bool lit=false; level_rigid::Stream rigid{}; level_skin::Stream skin{}; level_skin::Stream hands{}; float handsProjection[16]{}; level_lighting::Stream lighting{}; bool deferred=false; std::vector<float> staticMaterial{}; };
+
+// Exact case-sensitive PS resource names whose original shaders override the
+// L_material word apply_lmaterial derives from the sbase texture. Every other
+// observed deffer_base_* draw keeps the texture formula; there is no fuzzy
+// family inference (an aref name never implies flora here) and no private
+// shader text. Names shorter than the prefix never match it.
+constexpr char kStaticMaterialArefBumpHq[] = "deffer_base_aref_bump-hq";
+constexpr char kStaticMaterialImplFlatD[] = "deffer_impl_flat_d";
+constexpr char kStaticMaterialPrefix[] = "deffer_base_";
+constexpr float kStaticMaterialMin = 0.f;
+constexpr float kStaticMaterialMax = 4.f / 3.f;
+
+// One deferred static material word: the level_live_bridge producer passes
+// the group's real PS resource name and the m_material of its exactly one
+// stage-0 sbase texture, and this rule returns the word apply_lmaterial would
+// feed for the draw. Unsupported shader families, missing names and words
+// that are nonfinite or outside [0, 4/3] are errors, never clamped.
+inline bool selectStaticMaterial(const char* psName, float textureMaterial, float& out, std::string& error) {
+    if (!psName || !*psName) {
+        error = "static_material_ps_missing";
+        return false;
+    }
+    const std::string name{psName};
+    if (name == kStaticMaterialArefBumpHq) {
+        out = 0.15f;
+    } else if (name == kStaticMaterialImplFlatD) {
+        out = 0.95f;
+    } else if (name.compare(0, sizeof(kStaticMaterialPrefix) - 1, kStaticMaterialPrefix) == 0) {
+        out = (textureMaterial + 0.5f) / 4.f;
+    } else {
+        error = "static_material_family_unsupported";
+        return false;
+    }
+    if (!std::isfinite(out) || out < kStaticMaterialMin || out > kStaticMaterialMax) {
+        error = "static_material_value_range";
+        return false;
+    }
+    return true;
+}
 
 constexpr uint32_t kMaxRenderWidth = 16384u;
 constexpr uint32_t kMaxRenderHeight = 16384u;
