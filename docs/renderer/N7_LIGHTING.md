@@ -83,3 +83,19 @@ The CPU reconstruction matched all 141 view-space positions exactly. Using float
 A standalone hardware probe exercised [LightTargets](../../ogsr_engine/Layers/xrRenderDX10/r5_native_light_targets.h) at `c2ccd45be`. The first probe failed during creation of an invalid denied R32_UINT texture. The corrected probe supplied a legal D32_FLOAT depth texture with shader access denied. It also has the wrong format for the ID input, so this test cannot isolate the denial bit.
 
 The probe uploaded known RGBA8 and RGBA16F patterns, including 2.5 and 4.0, and retired each submission before reading it. Three slot indices and two view sizes ran sequentially, with resize, same-size ID replacement, failed setup, sampled and unsampled reuse, moves and reset. All 192 plane checks across 36 captures passed, including repeated reads after moves. The D3D12 debug layer reported zero warnings or errors. This verifies storage and readback. The HDR review still requires a real scene highlight through lighting, transparency, bloom input and display mapping.
+
+## Material bindings on the full R4 route
+
+The [material inventory](evidence/2026-12-14-n7-materials.json) records the first normal pass at priority zero on the immediate context, plus the first pass of each opaque HUD item. A private Qwen 3.8 Max probe logged 16,256 rows across the same seven views. The original pass, batch, dynamic and image checks passed against the uninstrumented build. Of 78 attachments, 56 matched byte for byte.
+
+| Scope | Pass groups or HUD items | Texture bindings | Distinct texture names | Most bindings at once |
+| --- | ---: | ---: | ---: | ---: |
+| Static and trees | 1,364 | 7,868 | 588 | 14 |
+| Dynamic | 393 | 946 | 177 | 6 |
+| First person | 50 | 140 | 16 | 3 |
+
+Every view had a terrain group with 14 texture slots. These included the mask, four detail layers, four bump layers and water inputs. Static groups included 1,017 lightmap bindings. Tree passes used stage 257 for wind in 37 groups. A six-texture table cannot cover this inventory. Keep the actual shader stage and slot when transporting bindings.
+
+The main LOD list had six entries at 80, 250 and 251, seven at 800 and none at 1775. Both PiP lists were empty. Check [impostor rendering](../../ogsr_engine/Layers/xrRender/r__dsgraph_render_lods.cpp) separately from the listed tree instances. The HUD count includes all opaque items, beyond the two arm slots measured in N6.
+
+The first probe reported hull and domain wrappers for every group. R4 [creates null wrappers](../../ogsr_engine/Layers/xrRenderDX10/Blender_Recorder_R3.cpp) and [binds their underlying handles](../../ogsr_engine/Layers/xrRender/R_Backend.h). We excluded both wrapper counts from the inventory.
