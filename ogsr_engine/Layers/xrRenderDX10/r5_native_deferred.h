@@ -1,0 +1,1029 @@
+#pragma once
+
+// r5_native_deferred.h — N7 M1 deferred-lighting pass (Worker A).
+//
+// Author — Muse Spark 1.3 (T3 Code harness).
+//
+// Standalone header-only unit. No PCH, no engine includes — only the
+// Windows SDK, WRL and the C++ standard library, plus the real target,
+// shader and lighting headers (r5_native_light_targets.h,
+// level_deferred_shader.h, level_lighting.h, level_gbuffer_shader.h).
+// C++20, NOMINMAX, namespace r5::native. CPU-recorded D3D12 work only;
+// no waits, no CPU or GPU readbacks here, no exceptions escape.
+//
+// One DeferredPass is owned per view alongside that view's LightTargets.
+// The caller invokes record() on an active validated
+// level_lighting::Stream, independently per retired frame slot AND view.
+// The caller owns the extent (taken from the ID texture), retirement,
+// and the per-slot-per-view Upload lifetime and resizing. All resources
+// start and end in D3D12_RESOURCE_STATE_RENDER_TARGET; record()
+// transitions only the inputs each pass reads to
+// PIXEL_SHADER_RESOURCE and restores everything to RENDER_TARGET before
+// returning, so no pass binds an SRV against a live RTV of the same
+// texture. The caller restores viewport, root signature, PSO and heaps
+// after record() returns.
+//
+// Per record(): bind the full viewport/scissor, bind
+// LightTargets::srvHeap() once with t0..t4 as one contiguous table,
+// root CBVs for b0/b1 (constants padded to 256 bytes with the tail
+// zeroed, lights zero-filled past count*64; the mapped pointers are
+// write-only, never read), one single-target OMSetRenderTargets per
+// pass (no depth, no blend, no cull, no clears), then DrawInstanced(3,
+// 1, 0, 0) per pixel shader in order: PSAccum into the Accum plane,
+// PSResolve into the Scene plane (sky is prepopulated there; ID 0
+// pixels are discarded so the sky survives), PSDisplay into the
+// caller-owned RGBA8_UNORM displayRtv (a distinct resource).
+//
+// Shaders compile once per device (strictness + O3, SM5) from
+// std::string(level_gbuffer::source) + "\n" + level_deferred::source,
+// and every entry point is D3DReflect-validated against the exact
+// frozen registers, cbuffer sizes and single-SV_Target0 signatures.
+// FXC thins entry-local dead bindings under O3, so each entry is
+// checked for its required subset (Accum: b0 b1 t0 t2; Resolve: b0 t0
+// t1 t2 t3; Display: t4) with every reflected binding required to
+// match a frozen register exactly — no fallback, fail closed. A
+// second device is rejected until reset() (call it only while the
+// queue is idle for this instance). No D3D11 calls. No counters.
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+
+#include <windows.h>
+#include <d3d12.h>
+#include <d3dcompiler.h>
+#include <wrl/client.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <string>
+#include <utility>
+
+#include "../../Include/level_deferred_shader.h"
+#include "../../Include/level_gbuffer_shader.h"
+#include "../../Include/level_lighting.h"
+#include "r5_native_light_targets.h"
+
+namespace r5::native
+{
+
+class DeferredPass
+{
+public:
+    // Per-slot-per-view upload pair, kept alive by the caller until the
+    // submission that references it retires. Buffers are UPLOAD heaps
+    // (constants: 256 bytes, 240 used; lights: 65536 bytes, count*64
+    // used); refilled on every record(), never mapped for reading.
+    struct Upload
+    {
+        Upload() = default;
+        Upload(const Upload&) = delete;
+        Upload& operator=(const Upload&) = delete;
+        Upload(Upload&& other) noexcept { *this = std::move(other); }
+        Upload& operator=(Upload&& other) noexcept
+        {
+            if (this != &other)
+            {
+                constants_ = std::move(other.constants_);
+                lights_ = std::move(other.lights_);
+                device_ = other.device_;
+                other.device_ = nullptr;
+            }
+            return *this;
+        }
+        ~Upload() = default;
+
+    private:
+        friend class DeferredPass;
+        Microsoft::WRL::ComPtr<ID3D12Resource> constants_;
+        Microsoft::WRL::ComPtr<ID3D12Resource> lights_;
+        ID3D12Device* device_ = nullptr; // creating device; non-owned
+    };
+
+    DeferredPass() = default;
+    DeferredPass(const DeferredPass&) = delete;
+    DeferredPass& operator=(const DeferredPass&) = delete;
+    ~DeferredPass() = default;
+
+    // Records Accum -> Resolve -> Display for one view. All pointers
+    // and handles must be live through submission; the Upload must
+    // outlive it too. Fails closed (E_INVALIDARG on bad input,
+    // E_UNEXPECTED on state/identity mismatch, device status on
+    // creation failure); never throws.
+    HRESULT record(ID3D12Device* device, ID3D12GraphicsCommandList* list,
+        LightTargets& targets, ID3D12Resource* id,
+        D3D12_CPU_DESCRIPTOR_HANDLE displayRtv,
+        const level_lighting::Stream& stream, Upload& upload) noexcept
+    {
+        try
+        {
+            if (device == nullptr || list == nullptr || id == nullptr)
+                return E_INVALIDARG;
+            if (displayRtv.ptr == 0)
+                return E_INVALIDARG;
+
+            if (!ready_)
+            {
+                const HRESULT hr = ensure(device);
+                if (FAILED(hr))
+                    return hr;
+            }
+            else if (device_ != device)
+            {
+                return E_UNEXPECTED; // second device: reset() first
+            }
+
+            if (!level_lighting::validate(stream) || !stream.active)
+                return E_INVALIDARG;
+            if (stream.lights.size() > 1024)
+                return E_INVALIDARG;
+
+            const D3D12_RESOURCE_DESC idDesc = id->GetDesc();
+            if (idDesc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
+                idDesc.Format != DXGI_FORMAT_R32_UINT ||
+                idDesc.DepthOrArraySize != 1 || idDesc.MipLevels != 1 ||
+                idDesc.SampleDesc.Count != 1 ||
+                idDesc.SampleDesc.Quality != 0 || idDesc.Width == 0 ||
+                idDesc.Height == 0)
+            {
+                return E_INVALIDARG;
+            }
+            if (idDesc.Flags & D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE)
+                return E_INVALIDARG;
+            const UINT width = static_cast<UINT>(idDesc.Width);
+            const UINT height = idDesc.Height;
+            if (width > LightTargets::kMaxDimension ||
+                height > LightTargets::kMaxDimension)
+            {
+                return E_INVALIDARG;
+            }
+            if (static_cast<UINT64>(width) * static_cast<UINT64>(height) >
+                LightTargets::kMaxPixels)
+            {
+                return E_INVALIDARG;
+            }
+
+            // Owned planes must exist with the ID extent and RT-capable
+            // formats; the SRV heap must be shader-visible with all five
+            // contiguous slots; both write RTVs must be present and the
+            // display RTV must name a distinct resource.
+            const DXGI_FORMAT wantFormat[LightTargets::kPlaneCount] = {
+                DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT,
+                DXGI_FORMAT_R16G16B16A16_FLOAT,
+                DXGI_FORMAT_R16G16B16A16_FLOAT,
+            };
+            const LightTargets::Plane planes[LightTargets::kPlaneCount] = {
+                LightTargets::Plane::Albedo, LightTargets::Plane::Position,
+                LightTargets::Plane::Accum, LightTargets::Plane::Scene,
+            };
+            for (unsigned i = 0; i < LightTargets::kPlaneCount; ++i)
+            {
+                ID3D12Resource* plane = targets.texture(planes[i]);
+                if (plane == nullptr)
+                    return E_UNEXPECTED;
+                const D3D12_RESOURCE_DESC planeDesc = plane->GetDesc();
+                if (planeDesc.Dimension !=
+                        D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
+                    planeDesc.Width != width || planeDesc.Height != height ||
+                    planeDesc.DepthOrArraySize != 1 || planeDesc.MipLevels != 1 ||
+                    planeDesc.Format != wantFormat[i] ||
+                    planeDesc.SampleDesc.Count != 1)
+                {
+                    return E_INVALIDARG;
+                }
+                if (!(planeDesc.Flags &
+                        D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET))
+                {
+                    return E_INVALIDARG;
+                }
+            }
+            ID3D12DescriptorHeap* srvHeap = targets.srvHeap();
+            if (srvHeap == nullptr ||
+                srvHeap->GetDesc().Type !=
+                    D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV ||
+                !(srvHeap->GetDesc().Flags &
+                    D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE))
+            {
+                return E_UNEXPECTED;
+            }
+            for (unsigned i = 0; i < LightTargets::kSrvCount; ++i)
+            {
+                if (targets.srv(i).ptr == 0)
+                    return E_UNEXPECTED;
+            }
+            const D3D12_CPU_DESCRIPTOR_HANDLE accumRtv =
+                targets.rtv(LightTargets::Plane::Accum);
+            const D3D12_CPU_DESCRIPTOR_HANDLE sceneRtv =
+                targets.rtv(LightTargets::Plane::Scene);
+            if (accumRtv.ptr == 0 || sceneRtv.ptr == 0)
+                return E_UNEXPECTED;
+            if (displayRtv.ptr == accumRtv.ptr ||
+                displayRtv.ptr == sceneRtv.ptr ||
+                displayRtv.ptr ==
+                    targets.rtv(LightTargets::Plane::Albedo).ptr ||
+                displayRtv.ptr ==
+                    targets.rtv(LightTargets::Plane::Position).ptr)
+            {
+                return E_INVALIDARG;
+            }
+
+            HRESULT hr = ensureUpload(device, upload);
+            if (FAILED(hr))
+                return hr;
+            hr = fillUpload(stream, width, height, upload);
+            if (FAILED(hr))
+                return hr;
+
+            ID3D12Resource* albedo =
+                targets.texture(LightTargets::Plane::Albedo);
+            ID3D12Resource* position =
+                targets.texture(LightTargets::Plane::Position);
+            ID3D12Resource* accum =
+                targets.texture(LightTargets::Plane::Accum);
+            ID3D12Resource* scene =
+                targets.texture(LightTargets::Plane::Scene);
+
+            // Enter: only the Accum pass inputs leave RT.
+            const D3D12_RESOURCE_BARRIER enter[2] = {
+                detail::transition(
+                    id, D3D12_RESOURCE_STATE_RENDER_TARGET,
+                    D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
+                detail::transition(
+                    position, D3D12_RESOURCE_STATE_RENDER_TARGET,
+                    D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
+            };
+            list->ResourceBarrier(2, enter);
+
+            ID3D12DescriptorHeap* heaps[1] = { srvHeap };
+            list->SetDescriptorHeaps(1, heaps);
+            list->SetGraphicsRootSignature(root_.Get());
+
+            D3D12_VIEWPORT viewport{};
+            viewport.Width = static_cast<float>(width);
+            viewport.Height = static_cast<float>(height);
+            viewport.MaxDepth = 1.0f;
+            list->RSSetViewports(1, &viewport);
+            const D3D12_RECT scissor{
+                0, 0, static_cast<LONG>(width),
+                static_cast<LONG>(height),
+            };
+            list->RSSetScissorRects(1, &scissor);
+            list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+
+            // Accum: reads t0 (id) + t2 (position), writes Accum.
+            list->SetPipelineState(psoAccum_.Get());
+            list->SetGraphicsRootConstantBufferView(0,
+                upload.constants_->GetGPUVirtualAddress());
+            list->SetGraphicsRootConstantBufferView(1,
+                upload.lights_->GetGPUVirtualAddress());
+            list->SetGraphicsRootDescriptorTable(2, targets.srv(0));
+            list->OMSetRenderTargets(1, &accumRtv, FALSE, nullptr);
+            list->DrawInstanced(3, 1, 0, 0);
+
+            // Resolve inputs join SRV; Accum leaves RT after its write.
+            const D3D12_RESOURCE_BARRIER toResolve[2] = {
+                detail::transition(
+                    albedo, D3D12_RESOURCE_STATE_RENDER_TARGET,
+                    D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
+                detail::transition(
+                    accum, D3D12_RESOURCE_STATE_RENDER_TARGET,
+                    D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
+            };
+            list->ResourceBarrier(2, toResolve);
+
+            // Resolve: reads t0 t1 t2 t3 (accum), writes Scene.
+            list->SetPipelineState(psoResolve_.Get());
+            list->SetGraphicsRootConstantBufferView(0,
+                upload.constants_->GetGPUVirtualAddress());
+            list->SetGraphicsRootConstantBufferView(1,
+                upload.lights_->GetGPUVirtualAddress());
+            list->SetGraphicsRootDescriptorTable(2, targets.srv(0));
+            list->OMSetRenderTargets(1, &sceneRtv, FALSE, nullptr);
+            list->DrawInstanced(3, 1, 0, 0);
+
+            // Display reads t4 (scene) only; the just-written Scene
+            // leaves RT, everything else is already a readable input.
+            const D3D12_RESOURCE_BARRIER toDisplay = detail::transition(
+                scene, D3D12_RESOURCE_STATE_RENDER_TARGET,
+                D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+            list->ResourceBarrier(1, &toDisplay);
+
+            list->SetPipelineState(psoDisplay_.Get());
+            list->SetGraphicsRootConstantBufferView(0,
+                upload.constants_->GetGPUVirtualAddress());
+            list->SetGraphicsRootConstantBufferView(1,
+                upload.lights_->GetGPUVirtualAddress());
+            list->SetGraphicsRootDescriptorTable(2, targets.srv(0));
+            list->OMSetRenderTargets(1, &displayRtv, FALSE, nullptr);
+            list->DrawInstanced(3, 1, 0, 0);
+
+            // Leave: every resource back to RT for the caller.
+            const D3D12_RESOURCE_BARRIER leave[5] = {
+                detail::transition(
+                    id, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                    D3D12_RESOURCE_STATE_RENDER_TARGET),
+                detail::transition(
+                    albedo, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                    D3D12_RESOURCE_STATE_RENDER_TARGET),
+                detail::transition(
+                    position, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                    D3D12_RESOURCE_STATE_RENDER_TARGET),
+                detail::transition(
+                    accum, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                    D3D12_RESOURCE_STATE_RENDER_TARGET),
+                detail::transition(
+                    scene, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                    D3D12_RESOURCE_STATE_RENDER_TARGET),
+            };
+            list->ResourceBarrier(5, leave);
+            return S_OK;
+        }
+        catch (...)
+        {
+            return E_FAIL;
+        }
+    }
+
+    // Releases every compiled object and forgets the device. Call only
+    // while the queue is idle for this instance. Idempotent.
+    void reset() noexcept
+    {
+        psoAccum_.Reset();
+        psoResolve_.Reset();
+        psoDisplay_.Reset();
+        root_.Reset();
+        vs_.Reset();
+        psAccum_.Reset();
+        psResolve_.Reset();
+        psDisplay_.Reset();
+        device_ = nullptr;
+        ready_ = false;
+    }
+
+private:
+    struct detail
+    {
+        static D3D12_RESOURCE_BARRIER transition(ID3D12Resource* resource,
+            D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after)
+        {
+            D3D12_RESOURCE_BARRIER barrier{};
+            barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+            barrier.Transition.pResource = resource;
+            barrier.Transition.StateBefore = before;
+            barrier.Transition.StateAfter = after;
+            barrier.Transition.Subresource =
+                D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+            return barrier;
+        }
+
+        // One frozen shader binding: exact register, class, shape and
+        // byte size. SRV names are Worker C's; the contract pins their
+        // registers, not their spellings, so only cbuffer names match.
+        struct FrozenBinding
+        {
+            const char* name; // null: match register only
+            UINT type; // D3D_SHADER_INPUT_TYPE
+            UINT slot;
+            UINT count;
+            UINT dimension; // D3D_SRV_DIMENSION, 0 for cbuffers
+            UINT bytes; // cbuffer size, 0 for SRVs
+        };
+
+        static constexpr FrozenBinding kFrozen[] = {
+            { "DeferredConstants", 0 /*CBUFFER*/, 0, 1, 0, 240 },
+            { "DeferredLights", 0 /*CBUFFER*/, 1, 1, 0, 65536 },
+            { nullptr, 2 /*TEXTURE*/, 0, 1,
+                4 /*TEXTURE2D*/, 0 }, // t0 objectId
+            { nullptr, 2 /*TEXTURE*/, 1, 1,
+                4 /*TEXTURE2D*/, 0 }, // t1 albedoGloss
+            { nullptr, 2 /*TEXTURE*/, 2, 1,
+                4 /*TEXTURE2D*/, 0 }, // t2 positionData
+            { nullptr, 2 /*TEXTURE*/, 3, 1,
+                4 /*TEXTURE2D*/, 0 }, // t3 accumulated
+            { nullptr, 2 /*TEXTURE*/, 4, 1,
+                4 /*TEXTURE2D*/, 0 }, // t4 scene
+        };
+
+        static const FrozenBinding* find(UINT type, UINT slot) noexcept
+        {
+            for (const FrozenBinding& frozen : kFrozen)
+            {
+                if (frozen.type == type && frozen.slot == slot)
+                    return &frozen;
+            }
+            return nullptr;
+        }
+
+        // Every reflected binding must match a frozen register exactly
+        // (thinned entries simply reflect fewer of them); each required
+        // mask bit must be present. requiredMask bit i = kFrozen[i].
+        static HRESULT checkBindings(ID3D11ShaderReflection* reflection,
+            UINT requiredMask) noexcept
+        {
+            try
+            {
+                if (reflection == nullptr)
+                    return E_INVALIDARG;
+                D3D11_SHADER_DESC desc{};
+                if (FAILED(reflection->GetDesc(&desc)))
+                    return E_FAIL;
+                const UINT type = (desc.Version >> 16) & 0xFFFF;
+                if (type != 0) // pixel shader
+                    return E_INVALIDARG;
+                if ((((desc.Version >> 4) & 0xF) != 5) ||
+                    ((desc.Version & 0xF) != 0))
+                {
+                    return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                }
+                UINT seenMask = 0;
+                for (UINT i = 0; i < desc.BoundResources; ++i)
+                {
+                    D3D11_SHADER_INPUT_BIND_DESC bind{};
+                    if (FAILED(reflection->GetResourceBindingDesc(i, &bind)) ||
+                        bind.Name == nullptr)
+                    {
+                        return E_FAIL;
+                    }
+                    const FrozenBinding* frozen = find(
+                        static_cast<UINT>(bind.Type), bind.BindPoint);
+                    if (frozen == nullptr || bind.BindCount != frozen->count)
+                        return E_INVALIDARG;
+                    if (bind.Type == D3D_SIT_CBUFFER)
+                    {
+                        if (frozen->name == nullptr ||
+                            std::strcmp(bind.Name, frozen->name) != 0)
+                        {
+                            return E_INVALIDARG;
+                        }
+                        ID3D11ShaderReflectionConstantBuffer* buffer =
+                            reflection->GetConstantBufferByName(bind.Name);
+                        if (buffer == nullptr)
+                            return E_FAIL;
+                        D3D11_SHADER_BUFFER_DESC bufferDesc{};
+                        if (FAILED(buffer->GetDesc(&bufferDesc)))
+                            return E_FAIL;
+                        if (bufferDesc.Size != frozen->bytes)
+                            return E_INVALIDARG;
+                        if (bind.Dimension != 0)
+                            return E_INVALIDARG;
+                    }
+                    else if (bind.Type == D3D_SIT_TEXTURE)
+                    {
+                        if (bind.Dimension !=
+                            D3D_SRV_DIMENSION_TEXTURE2D)
+                        {
+                            return E_INVALIDARG;
+                        }
+                    }
+                    else
+                    {
+                        return E_INVALIDARG; // samplers/UAVs rejected
+                    }
+                    const auto index = static_cast<UINT>(frozen - kFrozen);
+                    if (seenMask & (1u << index))
+                        return E_FAIL; // duplicate register
+                    seenMask |= (1u << index);
+                }
+                if ((seenMask & requiredMask) != requiredMask)
+                    return E_INVALIDARG;
+                return S_OK;
+            }
+            catch (...)
+            {
+                return E_FAIL;
+            }
+        }
+
+        static bool hasSystemValue(ID3D11ShaderReflection* reflection,
+            bool input, const char* semantic, UINT semanticIndex) noexcept
+        {
+            try
+            {
+                if (reflection == nullptr || semantic == nullptr)
+                    return false;
+                D3D11_SHADER_DESC desc{};
+                if (FAILED(reflection->GetDesc(&desc)))
+                    return false;
+                const UINT count =
+                    input ? desc.InputParameters : desc.OutputParameters;
+                for (UINT i = 0; i < count; ++i)
+                {
+                    D3D11_SIGNATURE_PARAMETER_DESC param{};
+                    const HRESULT hr = input
+                        ? reflection->GetInputParameterDesc(i, &param)
+                        : reflection->GetOutputParameterDesc(i, &param);
+                    if (FAILED(hr) || param.SemanticName == nullptr)
+                        return false;
+                    if (std::strcmp(param.SemanticName, semantic) == 0 &&
+                        param.SemanticIndex == semanticIndex)
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            catch (...)
+            {
+                return false;
+            }
+        }
+
+        // Exactly one render target at slot 0.
+        static bool singleTarget0(
+            ID3D11ShaderReflection* reflection) noexcept
+        {
+            try
+            {
+                if (reflection == nullptr)
+                    return false;
+                D3D11_SHADER_DESC desc{};
+                if (FAILED(reflection->GetDesc(&desc)))
+                    return false;
+                if (desc.OutputParameters != 1)
+                    return false;
+                D3D11_SIGNATURE_PARAMETER_DESC param{};
+                if (FAILED(reflection->GetOutputParameterDesc(0, &param)) ||
+                    param.SemanticName == nullptr)
+                {
+                    return false;
+                }
+                return std::strcmp(param.SemanticName, "SV_Target") == 0 &&
+                    param.SemanticIndex == 0 && param.Register == 0;
+            }
+            catch (...)
+            {
+                return false;
+            }
+        }
+    };
+
+    HRESULT ensure(ID3D12Device* device)
+    {
+        if (device == nullptr)
+            return E_INVALIDARG;
+        if (ready_)
+            return device_ == device ? S_OK : E_UNEXPECTED;
+
+        Microsoft::WRL::ComPtr<ID3DBlob> vs;
+        Microsoft::WRL::ComPtr<ID3DBlob> psAccum;
+        Microsoft::WRL::ComPtr<ID3DBlob> psResolve;
+        Microsoft::WRL::ComPtr<ID3DBlob> psDisplay;
+        HRESULT hr = compile(vs, psAccum, psResolve, psDisplay);
+        if (FAILED(hr))
+            return hr;
+        hr = reflect(vs.Get(), psAccum.Get(), psResolve.Get(), psDisplay.Get());
+        if (FAILED(hr))
+            return hr;
+
+        Microsoft::WRL::ComPtr<ID3D12RootSignature> root;
+        hr = createRootSignature(device, root);
+        if (FAILED(hr))
+            return hr;
+
+        Microsoft::WRL::ComPtr<ID3D12PipelineState> accum;
+        Microsoft::WRL::ComPtr<ID3D12PipelineState> resolve;
+        Microsoft::WRL::ComPtr<ID3D12PipelineState> display;
+        hr = createPipelines(device, root.Get(), vs.Get(), psAccum.Get(),
+            psResolve.Get(), psDisplay.Get(), accum, resolve, display);
+        if (FAILED(hr))
+        {
+            if (device->GetDeviceRemovedReason() != S_OK)
+                return device->GetDeviceRemovedReason();
+            return hr;
+        }
+
+        vs_ = std::move(vs);
+        psAccum_ = std::move(psAccum);
+        psResolve_ = std::move(psResolve);
+        psDisplay_ = std::move(psDisplay);
+        root_ = std::move(root);
+        psoAccum_ = std::move(accum);
+        psoResolve_ = std::move(resolve);
+        psoDisplay_ = std::move(display);
+        device_ = device;
+        ready_ = true;
+        return S_OK;
+    }
+
+    // Strictness + O3 for every entry point; Worker C publishes the
+    // declarations and constants first, this unit prepends the shared
+    // G-buffer packing math.
+    static HRESULT compile(Microsoft::WRL::ComPtr<ID3DBlob>& vs,
+        Microsoft::WRL::ComPtr<ID3DBlob>& psAccum,
+        Microsoft::WRL::ComPtr<ID3DBlob>& psResolve,
+        Microsoft::WRL::ComPtr<ID3DBlob>& psDisplay)
+    {
+        try
+        {
+            const std::string source =
+                std::string(level_gbuffer::source) + "\n" +
+                level_deferred::source;
+            constexpr UINT flags = D3DCOMPILE_ENABLE_STRICTNESS |
+                D3DCOMPILE_OPTIMIZATION_LEVEL3;
+            struct Job
+            {
+                const char* entry;
+                const char* target;
+                Microsoft::WRL::ComPtr<ID3DBlob>* out;
+            };
+            Job jobs[4] = {
+                { "VSMain", "vs_5_0", &vs },
+                { "PSAccum", "ps_5_0", &psAccum },
+                { "PSResolve", "ps_5_0", &psResolve },
+                { "PSDisplay", "ps_5_0", &psDisplay },
+            };
+            for (const Job& job : jobs)
+            {
+                Microsoft::WRL::ComPtr<ID3DBlob> code;
+                Microsoft::WRL::ComPtr<ID3DBlob> errors;
+                const HRESULT hr = D3DCompile(source.c_str(), source.size(),
+                    "r5_deferred", nullptr, nullptr, job.entry, job.target,
+                    flags, 0, code.GetAddressOf(), &errors);
+                if (FAILED(hr) || !code || code->GetBufferSize() == 0)
+                    return FAILED(hr) ? hr : E_FAIL;
+                *job.out = std::move(code);
+            }
+            return S_OK;
+        }
+        catch (...)
+        {
+            return E_FAIL;
+        }
+    }
+
+    // VS: no bindings, SV_VertexID in, SV_Position out. Accum needs b0
+    // b1 t0 t2; Resolve needs b0 t0 t1 t2 t3; Display needs t4. Every
+    // entry writes exactly one SV_Target0.
+    static HRESULT reflect(ID3DBlob* vs, ID3DBlob* psAccum, ID3DBlob* psResolve,
+        ID3DBlob* psDisplay)
+    {
+        if (vs == nullptr || psAccum == nullptr || psResolve == nullptr ||
+            psDisplay == nullptr)
+        {
+            return E_INVALIDARG;
+        }
+        try
+        {
+            Microsoft::WRL::ComPtr<ID3D11ShaderReflection> vsRefl;
+            HRESULT hr = D3DReflect(vs->GetBufferPointer(),
+                vs->GetBufferSize(), IID_PPV_ARGS(&vsRefl));
+            if (FAILED(hr) || !vsRefl)
+                return FAILED(hr) ? hr : E_FAIL;
+            D3D11_SHADER_DESC vsDesc{};
+            if (FAILED(vsRefl->GetDesc(&vsDesc)))
+                return E_FAIL;
+            if (((vsDesc.Version >> 16) & 0xFFFF) != 1 || // vertex
+                (((vsDesc.Version >> 4) & 0xF) != 5) ||
+                ((vsDesc.Version & 0xF) != 0) || vsDesc.BoundResources != 0)
+            {
+                return E_INVALIDARG;
+            }
+            if (!detail::hasSystemValue(
+                    vsRefl.Get(), true, "SV_VertexID", 0) ||
+                !detail::hasSystemValue(
+                    vsRefl.Get(), false, "SV_Position", 0))
+            {
+                return E_INVALIDARG;
+            }
+
+            struct Entry
+            {
+                ID3DBlob* code;
+                UINT requiredMask;
+            };
+            // Mask bits: 0 b0, 1 b1, 2 t0, 3 t1, 4 t2, 5 t3, 6 t4.
+            const Entry entries[3] = {
+                { psAccum, (1u << 0) | (1u << 1) | (1u << 2) | (1u << 4) },
+                { psResolve,
+                    (1u << 0) | (1u << 2) | (1u << 3) | (1u << 4) |
+                        (1u << 5) },
+                { psDisplay, (1u << 6) },
+            };
+            for (const Entry& entry : entries)
+            {
+                Microsoft::WRL::ComPtr<ID3D11ShaderReflection> refl;
+                hr = D3DReflect(entry.code->GetBufferPointer(),
+                    entry.code->GetBufferSize(), IID_PPV_ARGS(&refl));
+                if (FAILED(hr) || !refl)
+                    return FAILED(hr) ? hr : E_FAIL;
+                hr = detail::checkBindings(refl.Get(), entry.requiredMask);
+                if (FAILED(hr))
+                    return hr;
+                if (!detail::hasSystemValue(
+                        refl.Get(), true, "SV_Position", 0) ||
+                    !detail::singleTarget0(refl.Get()))
+                {
+                    return E_INVALIDARG;
+                }
+            }
+            return S_OK;
+        }
+        catch (...)
+        {
+            return E_FAIL;
+        }
+    }
+
+    static HRESULT createRootSignature(ID3D12Device* device,
+        Microsoft::WRL::ComPtr<ID3D12RootSignature>& root)
+    {
+        if (device == nullptr)
+            return E_INVALIDARG;
+        try
+        {
+            D3D12_ROOT_PARAMETER params[3]{};
+            params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+            params[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+            params[0].Descriptor.ShaderRegister = 0;
+            params[0].Descriptor.RegisterSpace = 0;
+            params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+            params[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+            params[1].Descriptor.ShaderRegister = 1;
+            params[1].Descriptor.RegisterSpace = 0;
+            D3D12_DESCRIPTOR_RANGE range{};
+            range.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+            range.NumDescriptors = LightTargets::kSrvCount; // t0..t4
+            range.BaseShaderRegister = 0;
+            range.RegisterSpace = 0;
+            range.OffsetInDescriptorsFromTableStart = 0;
+            params[2].ParameterType =
+                D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+            params[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+            params[2].DescriptorTable.NumDescriptorRanges = 1;
+            params[2].DescriptorTable.pDescriptorRanges = &range;
+
+            D3D12_ROOT_SIGNATURE_DESC desc{};
+            desc.NumParameters = 3;
+            desc.pParameters = params;
+            desc.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT |
+                D3D12_ROOT_SIGNATURE_FLAG_DENY_HULL_SHADER_ROOT_ACCESS |
+                D3D12_ROOT_SIGNATURE_FLAG_DENY_DOMAIN_SHADER_ROOT_ACCESS |
+                D3D12_ROOT_SIGNATURE_FLAG_DENY_GEOMETRY_SHADER_ROOT_ACCESS;
+
+            Microsoft::WRL::ComPtr<ID3DBlob> blob;
+            Microsoft::WRL::ComPtr<ID3DBlob> errors;
+            HRESULT hr = D3D12SerializeRootSignature(&desc,
+                D3D_ROOT_SIGNATURE_VERSION_1_0, &blob, &errors);
+            if (FAILED(hr) || !blob || blob->GetBufferSize() == 0)
+                return FAILED(hr) ? hr : E_FAIL;
+            hr = device->CreateRootSignature(0, blob->GetBufferPointer(),
+                blob->GetBufferSize(), IID_PPV_ARGS(&root));
+            if (FAILED(hr) || !root)
+                return FAILED(hr) ? hr : E_FAIL;
+            return S_OK;
+        }
+        catch (...)
+        {
+            return E_FAIL;
+        }
+    }
+
+    static void fillDesc(D3D12_GRAPHICS_PIPELINE_STATE_DESC& desc,
+        ID3D12RootSignature* root, ID3DBlob* vs, ID3DBlob* ps,
+        DXGI_FORMAT rtv)
+    {
+        desc = D3D12_GRAPHICS_PIPELINE_STATE_DESC{};
+        desc.pRootSignature = root;
+        desc.VS.pShaderBytecode = vs->GetBufferPointer();
+        desc.VS.BytecodeLength = vs->GetBufferSize();
+        desc.PS.pShaderBytecode = ps->GetBufferPointer();
+        desc.PS.BytecodeLength = ps->GetBufferSize();
+        desc.BlendState.AlphaToCoverageEnable = FALSE;
+        desc.BlendState.IndependentBlendEnable = FALSE;
+        for (int i = 0; i < 8; ++i)
+        {
+            desc.BlendState.RenderTarget[i].BlendEnable = FALSE;
+            desc.BlendState.RenderTarget[i].LogicOpEnable = FALSE;
+            desc.BlendState.RenderTarget[i].SrcBlend = D3D12_BLEND_ONE;
+            desc.BlendState.RenderTarget[i].DestBlend = D3D12_BLEND_ZERO;
+            desc.BlendState.RenderTarget[i].BlendOp = D3D12_BLEND_OP_ADD;
+            desc.BlendState.RenderTarget[i].SrcBlendAlpha = D3D12_BLEND_ONE;
+            desc.BlendState.RenderTarget[i].DestBlendAlpha = D3D12_BLEND_ZERO;
+            desc.BlendState.RenderTarget[i].BlendOpAlpha = D3D12_BLEND_OP_ADD;
+            desc.BlendState.RenderTarget[i].LogicOp = D3D12_LOGIC_OP_NOOP;
+            desc.BlendState.RenderTarget[i].RenderTargetWriteMask =
+                D3D12_COLOR_WRITE_ENABLE_ALL;
+        }
+        desc.SampleMask = UINT_MAX;
+        desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+        desc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+        desc.RasterizerState.FrontCounterClockwise = FALSE;
+        desc.RasterizerState.DepthBias = 0;
+        desc.RasterizerState.DepthBiasClamp = 0.0f;
+        desc.RasterizerState.SlopeScaledDepthBias = 0.0f;
+        desc.RasterizerState.DepthClipEnable = TRUE;
+        desc.RasterizerState.MultisampleEnable = FALSE;
+        desc.RasterizerState.AntialiasedLineEnable = FALSE;
+        desc.RasterizerState.ForcedSampleCount = 0;
+        desc.RasterizerState.ConservativeRaster =
+            D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF;
+        desc.DepthStencilState.DepthEnable = FALSE;
+        desc.DepthStencilState.DepthWriteMask =
+            D3D12_DEPTH_WRITE_MASK_ALL;
+        desc.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS;
+        desc.DepthStencilState.StencilEnable = FALSE;
+        desc.DepthStencilState.StencilReadMask =
+            D3D12_DEFAULT_STENCIL_READ_MASK;
+        desc.DepthStencilState.StencilWriteMask =
+            D3D12_DEFAULT_STENCIL_WRITE_MASK;
+        desc.DepthStencilState.FrontFace.StencilFailOp =
+            D3D12_STENCIL_OP_KEEP;
+        desc.DepthStencilState.FrontFace.StencilDepthFailOp =
+            D3D12_STENCIL_OP_KEEP;
+        desc.DepthStencilState.FrontFace.StencilPassOp =
+            D3D12_STENCIL_OP_KEEP;
+        desc.DepthStencilState.FrontFace.StencilFunc =
+            D3D12_COMPARISON_FUNC_ALWAYS;
+        desc.DepthStencilState.BackFace.StencilFailOp =
+            D3D12_STENCIL_OP_KEEP;
+        desc.DepthStencilState.BackFace.StencilDepthFailOp =
+            D3D12_STENCIL_OP_KEEP;
+        desc.DepthStencilState.BackFace.StencilPassOp =
+            D3D12_STENCIL_OP_KEEP;
+        desc.DepthStencilState.BackFace.StencilFunc =
+            D3D12_COMPARISON_FUNC_ALWAYS;
+        desc.IBStripCutValue =
+            D3D12_INDEX_BUFFER_STRIP_CUT_VALUE_DISABLED;
+        desc.PrimitiveTopologyType =
+            D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+        desc.NumRenderTargets = 1;
+        desc.RTVFormats[0] = rtv;
+        desc.DSVFormat = DXGI_FORMAT_UNKNOWN;
+        desc.SampleDesc.Count = 1;
+    }
+
+    static HRESULT createPipelines(ID3D12Device* device,
+        ID3D12RootSignature* root, ID3DBlob* vs, ID3DBlob* psAccum,
+        ID3DBlob* psResolve, ID3DBlob* psDisplay,
+        Microsoft::WRL::ComPtr<ID3D12PipelineState>& accum,
+        Microsoft::WRL::ComPtr<ID3D12PipelineState>& resolve,
+        Microsoft::WRL::ComPtr<ID3D12PipelineState>& display)
+    {
+        if (device == nullptr || root == nullptr || vs == nullptr ||
+            psAccum == nullptr || psResolve == nullptr ||
+            psDisplay == nullptr)
+        {
+            return E_INVALIDARG;
+        }
+        try
+        {
+            D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
+            fillDesc(desc, root, vs, psAccum,
+                DXGI_FORMAT_R16G16B16A16_FLOAT);
+            HRESULT hr =
+                device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&accum));
+            if (FAILED(hr) || !accum)
+                return FAILED(hr) ? hr : E_FAIL;
+            fillDesc(desc, root, vs, psResolve,
+                DXGI_FORMAT_R16G16B16A16_FLOAT);
+            hr = device->CreateGraphicsPipelineState(
+                &desc, IID_PPV_ARGS(&resolve));
+            if (FAILED(hr) || !resolve)
+                return FAILED(hr) ? hr : E_FAIL;
+            fillDesc(desc, root, vs, psDisplay,
+                DXGI_FORMAT_R8G8B8A8_UNORM);
+            hr = device->CreateGraphicsPipelineState(
+                &desc, IID_PPV_ARGS(&display));
+            if (FAILED(hr) || !display)
+                return FAILED(hr) ? hr : E_FAIL;
+            return S_OK;
+        }
+        catch (...)
+        {
+            return E_FAIL;
+        }
+    }
+
+    // 256-byte constants slot, 64 KiB light table. Fixed sizes: an
+    // Upload created for one device is reused for every extent.
+    static constexpr UINT64 kConstantsBytes = 256;
+    static constexpr UINT64 kLightsBytes = 65536;
+
+    static HRESULT ensureUpload(ID3D12Device* device, Upload& upload)
+    {
+        if (device == nullptr)
+            return E_INVALIDARG;
+        try
+        {
+            if (upload.device_ == device && upload.constants_ &&
+                upload.lights_)
+            {
+                return S_OK;
+            }
+            upload.constants_.Reset();
+            upload.lights_.Reset();
+            upload.device_ = nullptr;
+
+            D3D12_HEAP_PROPERTIES heap{};
+            heap.Type = D3D12_HEAP_TYPE_UPLOAD;
+            D3D12_RESOURCE_DESC desc{};
+            desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+            desc.Height = 1;
+            desc.DepthOrArraySize = 1;
+            desc.MipLevels = 1;
+            desc.Format = DXGI_FORMAT_UNKNOWN;
+            desc.SampleDesc.Count = 1;
+            desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+
+            desc.Width = kConstantsBytes;
+            HRESULT hr = device->CreateCommittedResource(&heap,
+                D3D12_HEAP_FLAG_NONE, &desc,
+                D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+                IID_PPV_ARGS(&upload.constants_));
+            if (FAILED(hr) || !upload.constants_)
+                return FAILED(hr) ? hr : E_FAIL;
+
+            desc.Width = kLightsBytes;
+            hr = device->CreateCommittedResource(&heap,
+                D3D12_HEAP_FLAG_NONE, &desc,
+                D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+                IID_PPV_ARGS(&upload.lights_));
+            if (FAILED(hr) || !upload.lights_)
+            {
+                upload.constants_.Reset();
+                return FAILED(hr) ? hr : E_FAIL;
+            }
+            upload.device_ = device;
+            return S_OK;
+        }
+        catch (...)
+        {
+            return E_FAIL;
+        }
+    }
+
+    // Copies the frozen constants (240 bytes, 16 zeroed pad bytes) and
+    // the light rows (count*64, rest zeroed) into the upload pair.
+    // Write-only maps; the memory is never read back here.
+    static HRESULT fillUpload(const level_lighting::Stream& stream,
+        UINT width, UINT height, Upload& upload)
+    {
+        if (!upload.constants_ || !upload.lights_ ||
+            upload.device_ == nullptr)
+        {
+            return E_UNEXPECTED;
+        }
+        if (!level_lighting::validate(stream) || !stream.active)
+            return E_INVALIDARG;
+        try
+        {
+            static_assert(sizeof(level_deferred::Constants) == 240,
+                "level_deferred::Constants must be 240 bytes");
+            const level_deferred::Constants constants =
+                level_deferred::constants(stream, width, height);
+
+            void* cpu = nullptr;
+            HRESULT hr =
+                upload.constants_->Map(0, nullptr, &cpu);
+            if (FAILED(hr) || cpu == nullptr)
+                return FAILED(hr) ? hr : E_FAIL;
+            std::memcpy(cpu, &constants, sizeof(constants));
+            std::memset(static_cast<BYTE*>(cpu) + sizeof(constants), 0,
+                static_cast<size_t>(kConstantsBytes) - sizeof(constants));
+            const D3D12_RANGE wroteConstants{
+                0, static_cast<SIZE_T>(kConstantsBytes),
+            };
+            upload.constants_->Unmap(0, &wroteConstants);
+
+            hr = upload.lights_->Map(0, nullptr, &cpu);
+            if (FAILED(hr) || cpu == nullptr)
+                return FAILED(hr) ? hr : E_FAIL;
+            std::memset(cpu, 0, static_cast<size_t>(kLightsBytes));
+            const size_t rows =
+                stream.lights.size() * sizeof(level_lighting::Light);
+            if (rows > static_cast<size_t>(kLightsBytes))
+            {
+                const D3D12_RANGE wroteNone{ 0, 0 };
+                upload.lights_->Unmap(0, &wroteNone);
+                return E_INVALIDARG;
+            }
+            if (rows > 0)
+            {
+                std::memcpy(cpu, stream.lights.data(), rows);
+            }
+            const D3D12_RANGE wroteLights{
+                0, static_cast<SIZE_T>(kLightsBytes),
+            };
+            upload.lights_->Unmap(0, &wroteLights);
+            return S_OK;
+        }
+        catch (...)
+        {
+            return E_FAIL;
+        }
+    }
+
+    Microsoft::WRL::ComPtr<ID3DBlob> vs_;
+    Microsoft::WRL::ComPtr<ID3DBlob> psAccum_;
+    Microsoft::WRL::ComPtr<ID3DBlob> psResolve_;
+    Microsoft::WRL::ComPtr<ID3DBlob> psDisplay_;
+    Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> psoAccum_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> psoResolve_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> psoDisplay_;
+    ID3D12Device* device_ = nullptr; // compiling device; non-owned
+    bool ready_ = false;
+};
+
+} // namespace r5::native
