@@ -538,3 +538,22 @@ The first build of `10465d747` used a private incremental LTCG cache. It was col
 The stock run `mr12` passed the seven sampled material and direct-light checks. The fixed-set normal error was 0.006565 and scene RGB error was 0.024268. All 621 sampled model rows and 343 sampled lighting chunks matched `ms12`. The **route comparison failed**. There were 238 changed view-matrix fields across 87 route rows. The strict comparison rejected 92 lighting summaries. There were 171 different first-person records. The rigid and skinned records agreed.
 
 On the torch route `mt12`, 684 camera fields changed across 226 rows compared with `bt12`. The checker rejected 302 lighting summaries and sampled words at plays 759, 760, 800 and 2500. The material check also rejected all four samples. At 759 there were changes outside animated geometry in 3,895 accumulation pixels, 798 scene pixels and seven display pixels. At 760 object IDs changed. At 800 and 2500 first-person receipts changed. The direct calculation against the run's own inputs still passed at 1,029,534 positions, with maximum error 0.000455. This illustrates why an internally consistent result still needs a matched replay.
+
+### Full Release replay and animated coverage
+
+The regular Release x64 build of the same `10465d747` sources took 105.41 s. All 3,601 staged files matched. Executable SHA-256 was `5a7822ba0cb24be7e287afcebb115d8d6580552db11f8ba67ec6c10d1ad6e62d`. Both full routes recovered their original camera tracks and lighting inputs. On the stock route all 96 sampled files were byte-identical across link modes, even though the incremental run failed the whole-route check. This comparison does not isolate a compiler cause. Keep normal Release linking and full-route checks for qualification.
+
+The [animated surface check](../../tools/renderer_research/level_lighting/MODELS.md) at `b28915c6c` passed all seven stock views in `mf12` against `bn12`. All 621 bindings, 152 geometry declarations and 1,064,306 animated pixels were accounted for. The corrected view transform preserved depth, object IDs and receipts against the uncorrected `ms12`. The neutral, original and corrected cases used the same 658,714 eligible pixels against R4.
+
+| Animated subset | Eligible pixels | Normal error before | Normal error after | Scene error before | Scene error after |
+|---|---:|---:|---:|---:|---:|
+| Rigid | 275 | 1.184698 | 0.060984 | 0.041524 | 0.065249 |
+| Skinned | 33,178 | 1.711470 | 0.014044 | 0.027071 | 0.033296 |
+| First person | 625,261 | 0.574523 | 0.006144 | 0.028195 | 0.023771 |
+| All | 658,714 | 0.632043 | 0.006565 | 0.028144 | 0.024268 |
+
+Normals improved in each subset. First-person pixels dominate the aggregate scene improvement. Scene error increased in the two world subsets. Neutral scene error was 0.270917 overall. The earlier 59 skin differences against `ea0` remain.
+
+The torch capture `mu12` **failed** the strict comparison against `bt12` at plays 710, 712, 759, 760 and 800. Each of the five skin receipts differed on three draws belonging to object 8499. One changed its current and previous world transforms, two changed bone palettes. Every sampled object ID agreed. Hardware depth differed at seven pixels on 710 and ten on 712, all on skinned draw 45 (ID `0xc000002d`). The 328 differing gameplay skin rows cover plays 623–826 and 883–1006. Two more differed during loading against `bt12`. The observed difference remains open.
+
+Separately, all 1,888 sampled bindings matched the independent animated pilot on object, child, mesh, mode and texture hashes, with maximum six-face hemisphere error below 0.000000005. These included 700 rigid, 1,124 skinned and 64 first-person draws. Direct-light checks passed 399,196 stock and 1,029,534 torch positions with maximum absolute errors 0.000437 and 0.000455. Matching these inputs does not resolve the pose failure. All 1,055 Python tests passed at `b28915c6c`.
