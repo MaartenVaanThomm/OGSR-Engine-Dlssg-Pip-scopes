@@ -1,0 +1,747 @@
+#include "mini_test.h"
+
+#include "../ogsr_engine/Include/level_shadow.h"
+
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <vector>
+
+// CPU-only tests for the portable shadow caster contract in level_shadow.h:
+// select() over normal and alternate geometry, full and progressive ranges,
+// Cutout UV layouts at both byte offsets, every rejection leaving the output
+// untouched, and validate() over disabled/active streams, all three cascade
+// matrix fits, ordinal gaps and the tree/draw caps. No D3D/device/game state.
+// Tests by Muse Spark 1.3 (Meta, T3 Code).
+
+namespace
+{
+using level_catalog::Catalog;
+using level_shadow::Cascade;
+using level_shadow::Mode;
+using level_shadow::Static;
+using level_shadow::Stream;
+
+constexpr uint32_t kImageCount = 5;
+constexpr uint32_t kCutoutImage = 3;
+constexpr float kCutoutRef = 0.5f;
+const uint32_t kSentinelImage = UINT32_MAX;
+
+level_geometry::VertexLayout NormalLayout(uint32_t verts, uint16_t uvOffset)
+{
+    level_geometry::VertexLayout l{};
+    l.stride = 32;
+    l.vertexCount = verts;
+    l.elementCount = 4;
+    l.elements[0] = {0, level_geometry::Float3, level_geometry::Position, 0, 0, 0};
+    l.elements[1] = {0, level_geometry::Color4x8, level_geometry::Tangent, 0, 0, 16};
+    l.elements[2] = {0, level_geometry::Color4x8, level_geometry::Binormal, 0, 0, 20};
+    l.elements[3] = {0, level_geometry::Short2, level_geometry::TexCoord, 0, 0, uvOffset};
+    return l;
+}
+
+level_geometry::VertexLayout NoUvLayout(uint32_t verts)
+{
+    level_geometry::VertexLayout l = NormalLayout(verts, 28);
+    l.elementCount = 3; // position + tangent + binormal, no UV0
+    return l;
+}
+
+level_geometry::VertexLayout AlternateLayout(uint32_t verts)
+{
+    level_geometry::VertexLayout l{};
+    l.stride = 12;
+    l.vertexCount = verts;
+    l.elementCount = 1;
+    l.elements[0] = {0, level_geometry::Float3, level_geometry::Position, 0, 0, 0};
+    return l;
+}
+
+level_geometry::GeometryRef MakeRef(uint32_t vb, uint32_t ib, uint32_t lodCount)
+{
+    level_geometry::GeometryRef r{};
+    r.valid = true;
+    r.vbId = vb;
+    r.ibId = ib;
+    r.vBase = 0;
+    r.vCount = 8;
+    r.iBase = 0;
+    r.iCount = 12;
+    r.lodCount = lodCount;
+    return r;
+}
+
+// Visuals: 0 full normal (UV28), 1 full normal+alternate, 2 progressive
+// normal, 3 progressive normal+alternate, 4 full normal (UV24), 5 full normal
+// without UVs, 6 unsupported type 1.
+bool MakeCatalog(Catalog& cat)
+{
+    const std::vector<unsigned char> vb32(8 * 32, 0);
+    const std::vector<unsigned char> alt12(8 * 12, 0);
+    const std::vector<unsigned char> ib(12 * 2, 0);
+    if (!cat.begin(false) || !cat.beginShaders(2) ||
+        !cat.addShader(0, "shadow_direct_base") || !cat.addShader(1, "shadow_direct_base_aref") ||
+        !cat.beginVertexBuffers(false, 3) || !cat.beginVertexBuffers(true, 1) ||
+        !cat.addVertexBuffer(false, 0, NormalLayout(8, 28), vb32.data(),
+                             static_cast<uint32_t>(vb32.size()), false, 0) ||
+        !cat.addVertexBuffer(false, 1, NormalLayout(8, 24), vb32.data(),
+                             static_cast<uint32_t>(vb32.size()), false, 0) ||
+        !cat.addVertexBuffer(false, 2, NoUvLayout(8), vb32.data(), static_cast<uint32_t>(vb32.size()),
+                             false, 0) ||
+        !cat.addVertexBuffer(true, 0, AlternateLayout(8), alt12.data(),
+                             static_cast<uint32_t>(alt12.size()), false, 0) ||
+        !cat.beginIndexBuffers(false, 1) || !cat.beginIndexBuffers(true, 1) ||
+        !cat.addIndexBuffer(false, 0, 12, ib.data(), static_cast<uint32_t>(ib.size()), false, 0) ||
+        !cat.addIndexBuffer(true, 0, 12, ib.data(), static_cast<uint32_t>(ib.size()), false, 0) ||
+        !cat.beginGlobalSWIs(0))
+        return false;
+
+    const level_catalog::SlideWindow wins3[3] = {{0, 2, 5}, {6, 1, 6}, {9, 1, 8}};
+    const level_catalog::SlideWindow altWins2[2] = {{0, 2, 5}, {6, 2, 8}};
+
+    level_catalog::VisualEntry v{};
+    v.shaderId = 0;
+    v.type = 0;
+    v.levelIndex = 0;
+    v.normal.ref = MakeRef(0, 0, 0);
+    if (!cat.addVisual(v, nullptr, 0, nullptr, 0))
+        return false;
+    v.levelIndex = 1;
+    v.normal.ref = MakeRef(0, 0, 0);
+    v.alternate.ref = MakeRef(0, 0, 0);
+    if (!cat.addVisual(v, nullptr, 0, nullptr, 0))
+        return false;
+    v.levelIndex = 2;
+    v.type = 2;
+    v.normal.ref = MakeRef(0, 0, 3);
+    v.alternate.ref = level_geometry::GeometryRef{};
+    if (!cat.addVisual(v, wins3, 3, nullptr, 0))
+        return false;
+    v.levelIndex = 3;
+    v.normal.ref = MakeRef(0, 0, 3);
+    v.alternate.ref = MakeRef(0, 0, 2);
+    if (!cat.addVisual(v, wins3, 3, altWins2, 2))
+        return false;
+    v.levelIndex = 4;
+    v.type = 0;
+    v.shaderId = 1;
+    v.normal.ref = MakeRef(1, 0, 0);
+    v.alternate.ref = level_geometry::GeometryRef{};
+    if (!cat.addVisual(v, nullptr, 0, nullptr, 0))
+        return false;
+    v.levelIndex = 5;
+    v.shaderId = 0;
+    v.normal.ref = MakeRef(2, 0, 0);
+    if (!cat.addVisual(v, nullptr, 0, nullptr, 0))
+        return false;
+    v.levelIndex = 6;
+    v.type = 1;
+    v.normal.ref = MakeRef(0, 0, 0);
+    if (!cat.addVisual(v, nullptr, 0, nullptr, 0))
+        return false;
+    return cat.finalize();
+}
+
+Static Sentinel()
+{
+    Static s{};
+    s.ordinal = 0xDEADBEEFu;
+    s.visual = 11u;
+    s.material = 13u;
+    s.vb = 17u;
+    s.ib = 19u;
+    s.stride = 23u;
+    s.baseVertex = 29u;
+    s.vertexCount = 31u;
+    s.firstIndex = 37u;
+    s.indexCount = 41u;
+    s.lod = 12345;
+    s.alternate = true;
+    s.mode = static_cast<Mode>(7);
+    s.image = 43u;
+    s.alphaRef = 3.14f;
+    s.uvOffset = 77u;
+    return s;
+}
+
+bool SameAsSentinel(const Static& s)
+{
+    const Static ref = Sentinel();
+    return s.ordinal == ref.ordinal && s.visual == ref.visual && s.material == ref.material && s.vb == ref.vb &&
+           s.ib == ref.ib && s.stride == ref.stride && s.baseVertex == ref.baseVertex &&
+           s.vertexCount == ref.vertexCount && s.firstIndex == ref.firstIndex && s.indexCount == ref.indexCount &&
+           s.lod == ref.lod && s.alternate == ref.alternate && s.mode == ref.mode && s.image == ref.image &&
+           s.alphaRef == ref.alphaRef && s.uvOffset == ref.uvOffset;
+}
+
+void Ortho(float* t, float span)
+{
+    for (int i = 0; i < 16; ++i)
+        t[i] = 0;
+    t[0] = 2.f / span;
+    t[5] = 2.f / span;
+    t[10] = -0.002f;
+    t[12] = 1.f;
+    t[13] = -2.f;
+    t[14] = 0.5f;
+    t[15] = 1.f;
+}
+
+// Column-0/column-1 basis rotated 90 degrees about Y (x/z swap) with an
+// unequal third-column scale: row lengths differ from 2/span, so a
+// row-based check would wrongly reject it.
+void RotatedOrtho(float* t, float span, float zScale)
+{
+    for (int i = 0; i < 16; ++i)
+        t[i] = 0;
+    const float L = 2.f / span;
+    t[2] = zScale * L;
+    t[5] = L;
+    t[8] = L;
+    t[15] = 1.f;
+}
+
+bool SelectOk(const Catalog& cat, uint32_t visual, float renderLod, Mode mode, uint32_t image, float alphaRef,
+              uint32_t ordinal, Static& out)
+{
+    out = Static{};
+    return level_shadow::select(cat, visual, renderLod, mode, image, alphaRef, kImageCount, ordinal, out);
+}
+
+void ExpectFailUntouched(const Catalog& cat, uint32_t visual, float renderLod, Mode mode, uint32_t image,
+                         float alphaRef, uint32_t imageCount, uint32_t ordinal)
+{
+    Static out = Sentinel();
+    CHECK(!level_shadow::select(cat, visual, renderLod, mode, image, alphaRef, imageCount, ordinal, out));
+    CHECK(SameAsSentinel(out));
+}
+
+// Two-static happy cascade content is built with select() itself so the
+// stream tests exercise validate(), not a hand copy of the ranges.
+Stream MakeValidStream(const Catalog& cat)
+{
+    Stream s{};
+    s.active = true;
+    s.generation = 7;
+    for (uint32_t c = 0; c < 3; ++c)
+        Ortho(s.cascades[c].transform, level_shadow::kCascadeSpans[c]);
+    Static a{}, b{};
+    CHECK(SelectOk(cat, 0, 1.f, Mode::Opaque, kSentinelImage, 0, 0, a));
+    CHECK(SelectOk(cat, 1, 1.f, Mode::Opaque, kSentinelImage, 0, 2, b));
+    s.cascades[0].statics.push_back(a);
+    s.cascades[0].statics.push_back(b);
+    s.cascades[0].treeBatches = 1;
+    s.cascades[0].treeInstances = 2;
+    CHECK(SelectOk(cat, 2, 1.f, Mode::Opaque, kSentinelImage, 0, 0, a));
+    CHECK(SelectOk(cat, 5, 1.f, Mode::Opaque, kSentinelImage, 0, 1, b));
+    s.cascades[1].statics.push_back(a);
+    s.cascades[1].statics.push_back(b);
+    CHECK(SelectOk(cat, 4, 1.f, Mode::Cutout, kCutoutImage, kCutoutRef, 0, a));
+    CHECK(SelectOk(cat, 0, 1.f, Mode::Opaque, kSentinelImage, 0, 1, b));
+    s.cascades[2].statics.push_back(a);
+    s.cascades[2].statics.push_back(b);
+    return s;
+}
+
+bool ValidateOk(const Stream& s, const Catalog& cat)
+{
+    return level_shadow::validate(s, cat, kImageCount);
+}
+
+TEST(LevelShadow, SelectOpaqueNormal)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    Static out{};
+    CHECK(SelectOk(cat, 0, 1.f, Mode::Opaque, kSentinelImage, 0, 9, out));
+    CHECK_EQ(out.ordinal, 9u);
+    CHECK_EQ(out.visual, 0u);
+    CHECK_EQ(out.material, 0u);
+    CHECK_EQ(out.vb, 0u);
+    CHECK_EQ(out.ib, 0u);
+    CHECK_EQ(out.stride, 32u);
+    CHECK_EQ(out.baseVertex, 0u);
+    CHECK_EQ(out.vertexCount, 8u);
+    CHECK_EQ(out.firstIndex, 0u);
+    CHECK_EQ(out.indexCount, 12u);
+    CHECK_EQ(out.lod, -1);
+    CHECK(!out.alternate);
+    CHECK(out.mode == Mode::Opaque);
+    CHECK_EQ(out.image, kSentinelImage);
+    CHECK_EQ(out.alphaRef, 0.f);
+    CHECK_EQ(out.uvOffset, 0u);
+}
+
+TEST(LevelShadow, SelectOpaqueAlternate)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    Static out{};
+    CHECK(SelectOk(cat, 1, 0.5f, Mode::Opaque, kSentinelImage, 0, 4, out));
+    CHECK(out.alternate);
+    CHECK_EQ(out.stride, 12u);
+    CHECK_EQ(out.vertexCount, 8u);
+    CHECK_EQ(out.indexCount, 12u);
+    CHECK_EQ(out.lod, -1);
+    CHECK_EQ(out.uvOffset, 0u);
+}
+
+TEST(LevelShadow, SelectCutoutUvLayouts)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    Static uv28{};
+    CHECK(SelectOk(cat, 0, 1.f, Mode::Cutout, kCutoutImage, kCutoutRef, 0, uv28));
+    CHECK(!uv28.alternate);
+    CHECK_EQ(uv28.stride, 32u);
+    CHECK_EQ(uv28.uvOffset, 28u);
+    CHECK_EQ(uv28.image, kCutoutImage);
+    CHECK_EQ(uv28.alphaRef, kCutoutRef);
+    Static uv24{};
+    CHECK(SelectOk(cat, 4, 1.f, Mode::Cutout, kCutoutImage, kCutoutRef, 1, uv24));
+    CHECK_EQ(uv24.material, 1u);
+    CHECK_EQ(uv24.vb, 1u);
+    CHECK_EQ(uv24.uvOffset, 24u);
+}
+
+TEST(LevelShadow, SelectCutoutRejectedWhenAlternateValid)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    // R4 takes the fast geometry whenever valid; it carries no UVs.
+    ExpectFailUntouched(cat, 1, 1.f, Mode::Cutout, kCutoutImage, kCutoutRef, kImageCount, 0);
+    ExpectFailUntouched(cat, 3, 1.f, Mode::Cutout, kCutoutImage, kCutoutRef, kImageCount, 0);
+}
+
+TEST(LevelShadow, SelectCutoutNeedsUv)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    ExpectFailUntouched(cat, 5, 1.f, Mode::Cutout, kCutoutImage, kCutoutRef, kImageCount, 0);
+    Static out{};
+    CHECK(SelectOk(cat, 5, 1.f, Mode::Opaque, kSentinelImage, 0, 0, out));
+    CHECK_EQ(out.uvOffset, 0u);
+}
+
+TEST(LevelShadow, SelectProgressiveWindows)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    Static w0{};
+    CHECK(SelectOk(cat, 2, 1.f, Mode::Opaque, kSentinelImage, 0, 0, w0));
+    CHECK_EQ(w0.lod, 0);
+    CHECK_EQ(w0.firstIndex, 0u);
+    CHECK_EQ(w0.indexCount, 6u);
+    CHECK_EQ(w0.vertexCount, 5u);
+    CHECK_EQ(w0.baseVertex, 0u);
+    Static w2{};
+    CHECK(SelectOk(cat, 2, 0.01f, Mode::Opaque, kSentinelImage, 0, 1, w2));
+    CHECK_EQ(w2.lod, 2);
+    CHECK_EQ(w2.firstIndex, 9u);
+    CHECK_EQ(w2.indexCount, 3u);
+    CHECK_EQ(w2.vertexCount, 8u);
+    Static w1{};
+    CHECK(SelectOk(cat, 2, 0.505f, Mode::Opaque, kSentinelImage, 0, 2, w1));
+    CHECK_EQ(w1.lod, 1);
+    CHECK_EQ(w1.firstIndex, 6u);
+    CHECK_EQ(w1.indexCount, 3u);
+    CHECK_EQ(w1.vertexCount, 6u);
+    // Alternate progressive windows resolve against the alternate set.
+    Static alt{};
+    CHECK(SelectOk(cat, 3, 1.f, Mode::Opaque, kSentinelImage, 0, 3, alt));
+    CHECK(alt.alternate);
+    CHECK_EQ(alt.stride, 12u);
+    CHECK_EQ(alt.lod, 0);
+    CHECK_EQ(alt.firstIndex, 0u);
+    CHECK_EQ(alt.indexCount, 6u);
+    CHECK_EQ(alt.vertexCount, 5u);
+    Static alt1{};
+    CHECK(SelectOk(cat, 3, 0.5f, Mode::Opaque, kSentinelImage, 0, 4, alt1));
+    CHECK_EQ(alt1.lod, 1);
+    CHECK_EQ(alt1.firstIndex, 6u);
+    CHECK_EQ(alt1.indexCount, 6u);
+    CHECK_EQ(alt1.vertexCount, 8u);
+}
+
+TEST(LevelShadow, SelectRejectsInputs)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float inf = std::numeric_limits<float>::infinity();
+    ExpectFailUntouched(cat, 99, 1.f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+    ExpectFailUntouched(cat, 6, 1.f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+    ExpectFailUntouched(cat, 0, 0.f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+    ExpectFailUntouched(cat, 0, 0.009f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+    ExpectFailUntouched(cat, 0, 1.01f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+    ExpectFailUntouched(cat, 0, nan, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+    ExpectFailUntouched(cat, 0, inf, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+    ExpectFailUntouched(cat, 0, -inf, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+    ExpectFailUntouched(cat, 0, 1.f, static_cast<Mode>(0), kSentinelImage, 0, kImageCount, 0);
+    ExpectFailUntouched(cat, 0, 1.f, static_cast<Mode>(3), kSentinelImage, 0, kImageCount, 0);
+    ExpectFailUntouched(cat, 0, 1.f, Mode::Opaque, 0, 0, kImageCount, 0);
+    ExpectFailUntouched(cat, 0, 1.f, Mode::Opaque, kSentinelImage, 0.5f, kImageCount, 0);
+    ExpectFailUntouched(cat, 0, 1.f, Mode::Opaque, kSentinelImage, nan, kImageCount, 0);
+    ExpectFailUntouched(cat, 0, 1.f, Mode::Cutout, kImageCount, kCutoutRef, kImageCount, 0);
+    ExpectFailUntouched(cat, 0, 1.f, Mode::Cutout, kSentinelImage, kCutoutRef, kImageCount, 0);
+    ExpectFailUntouched(cat, 0, 1.f, Mode::Cutout, kCutoutImage, nan, kImageCount, 0);
+    ExpectFailUntouched(cat, 0, 1.f, Mode::Cutout, kCutoutImage, -0.1f, kImageCount, 0);
+    ExpectFailUntouched(cat, 0, 1.f, Mode::Cutout, kCutoutImage, 1.1f, kImageCount, 0);
+    // Opaque needs no image table at all.
+    Static out{};
+    CHECK(SelectOk(cat, 0, 1.f, Mode::Opaque, kSentinelImage, 0, 0, out));
+    out = Static{};
+    CHECK(level_shadow::select(cat, 0, 1.f, Mode::Opaque, kSentinelImage, 0, 0, 0, out));
+    // Unready catalog and missing shader/material state.
+    Catalog unready;
+    ExpectFailUntouched(unready, 0, 1.f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+    Catalog noShader = cat;
+    noShader.shaders.pop_back();
+    ExpectFailUntouched(noShader, 4, 1.f, Mode::Cutout, kCutoutImage, kCutoutRef, kImageCount, 0);
+    // Cutout alphaRef edges are inclusive.
+    CHECK(SelectOk(cat, 0, 1.f, Mode::Cutout, kCutoutImage, 0, 0, out));
+    CHECK(SelectOk(cat, 0, 1.f, Mode::Cutout, kImageCount - 1, 1.f, 0, out));
+}
+
+TEST(LevelShadow, SelectRejectsMalformedCatalog)
+{
+    Catalog base;
+    CHECK(MakeCatalog(base));
+    { // Invalid normal reference selects nothing.
+        Catalog cat = base;
+        cat.visuals[0].normal.ref.valid = false;
+        ExpectFailUntouched(cat, 0, 1.f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+    }
+    { // Position must sit exactly at stream 0 offset 0.
+        Catalog cat = base;
+        cat.normalVBs[0].layout.elements[0].offset = 4;
+        ExpectFailUntouched(cat, 0, 1.f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+    }
+    { // Stride must match the chosen set: 12 alternate, 32 regular.
+        Catalog cat = base;
+        cat.normalVBs[0].layout.stride = 20;
+        ExpectFailUntouched(cat, 0, 1.f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+    }
+    { // Truncated or empty layouts never select.
+        Catalog cat = base;
+        cat.normalVBs[0].layout.truncated = true;
+        ExpectFailUntouched(cat, 0, 1.f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+        cat = base;
+        cat.normalVBs[0].layout.elementCount = 0;
+        ExpectFailUntouched(cat, 0, 1.f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+    }
+    { // Full-range draws reject progressive window state.
+        Catalog cat = base;
+        cat.visuals[0].normal.windowCount = 1;
+        ExpectFailUntouched(cat, 0, 1.f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+    }
+    { // Zero vertex or index ranges never select.
+        Catalog cat = base;
+        cat.visuals[0].normal.ref.vCount = 0;
+        ExpectFailUntouched(cat, 0, 1.f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+        cat = base;
+        cat.visuals[0].normal.ref.iCount = 0;
+        ExpectFailUntouched(cat, 0, 1.f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+    }
+    { // Non-multiple-of-3 index ranges never select.
+        Catalog cat = base;
+        cat.visuals[0].normal.ref.iCount = 10;
+        ExpectFailUntouched(cat, 0, 1.f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+    }
+    { // Widened ref ranges must fit the containers without wrapping.
+        Catalog cat = base;
+        cat.visuals[0].normal.ref.iBase = UINT32_MAX - 4;
+        ExpectFailUntouched(cat, 0, 1.f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+        cat = base;
+        cat.visuals[0].normal.ref.vBase = UINT32_MAX;
+        ExpectFailUntouched(cat, 0, 1.f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+    }
+    { // Vertex/index container extents are re-checked in 64 bit.
+        Catalog cat = base;
+        cat.normalVBs[0].layout.vertexCount = 1000;
+        ExpectFailUntouched(cat, 0, 1.f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+        cat = base;
+        cat.normalIBs[0].indexCount = 9;
+        ExpectFailUntouched(cat, 0, 1.f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+    }
+    { // Whole index-buffer byte range must hold the 16-bit indices.
+        Catalog cat = base;
+        cat.normalIBs[0].byteSize = 20;
+        ExpectFailUntouched(cat, 0, 1.f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+    }
+    { // Empty, unbounded, foreign or count-mismatched windows never select.
+        Catalog cat = base;
+        const uint32_t wb = cat.visuals[2].normal.windowBegin;
+        cat.windows[wb].num_tris = 0;
+        ExpectFailUntouched(cat, 2, 1.f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+        cat = base;
+        cat.windows[cat.visuals[2].normal.windowBegin].offset = 100;
+        ExpectFailUntouched(cat, 2, 1.f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+        cat = base;
+        cat.visuals[2].normal.windowBegin = 1000;
+        ExpectFailUntouched(cat, 2, 1.f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+        cat = base;
+        cat.visuals[2].normal.ref.lodCount = 5;
+        ExpectFailUntouched(cat, 2, 1.f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+    }
+}
+
+TEST(LevelShadow, SelectRejectsDuplicateSemantics)
+{
+    Catalog base;
+    CHECK(MakeCatalog(base));
+    { // Two UV0 candidates: the sampler offset is ambiguous.
+        Catalog cat = base;
+        level_geometry::VertexLayout& l = cat.normalVBs[0].layout;
+        l.elements[4] = {0, level_geometry::Short2, level_geometry::TexCoord, 0, 0, 24};
+        l.elementCount = 5;
+        ExpectFailUntouched(cat, 0, 1.f, Mode::Cutout, kCutoutImage, kCutoutRef, kImageCount, 0);
+        // Opaque draws sample nothing, so the same layout still selects.
+        Static out{};
+        CHECK(SelectOk(cat, 0, 1.f, Mode::Opaque, kSentinelImage, 0, 0, out));
+    }
+    { // Two positions: the required semantic is no longer unique.
+        Catalog cat = base;
+        level_geometry::VertexLayout& l = cat.normalVBs[0].layout;
+        l.elements[4] = {0, level_geometry::Float3, level_geometry::Position, 0, 0, 12};
+        l.elementCount = 5;
+        ExpectFailUntouched(cat, 0, 1.f, Mode::Opaque, kSentinelImage, 0, kImageCount, 0);
+    }
+    { // Two tangents: Cutout rejects, even with a good UV0.
+        Catalog cat = base;
+        level_geometry::VertexLayout& l = cat.normalVBs[0].layout;
+        l.elements[4] = {0, level_geometry::Color4x8, level_geometry::Tangent, 0, 0, 16};
+        l.elementCount = 5;
+        ExpectFailUntouched(cat, 0, 1.f, Mode::Cutout, kCutoutImage, kCutoutRef, kImageCount, 0);
+    }
+}
+
+TEST(LevelShadow, ValidateDisabled)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    CHECK(ValidateOk(Stream{}, cat));
+    Stream gen = Stream{};
+    gen.generation = 3;
+    CHECK(!ValidateOk(gen, cat));
+    Stream withStatic = Stream{};
+    withStatic.cascades[1].statics.push_back(Static{});
+    CHECK(!ValidateOk(withStatic, cat));
+    for (uint32_t c = 0; c < 3; ++c) {
+        Stream trees = Stream{};
+        trees.cascades[c].treeBatches = 1;
+        CHECK(!ValidateOk(trees, cat));
+        Stream inst = Stream{};
+        inst.cascades[c].treeInstances = 1;
+        CHECK(!ValidateOk(inst, cat));
+        Stream dyn = Stream{};
+        dyn.cascades[c].dynamic = 1;
+        CHECK(!ValidateOk(dyn, cat));
+        Stream word = Stream{};
+        word.cascades[c].transform[7] = 1e-6f;
+        CHECK(!ValidateOk(word, cat));
+        Stream nan = Stream{};
+        nan.cascades[c].transform[0] = std::numeric_limits<float>::quiet_NaN();
+        CHECK(!ValidateOk(nan, cat));
+    }
+}
+
+TEST(LevelShadow, ValidateActiveHappy)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    CHECK(ValidateOk(MakeValidStream(cat), cat));
+}
+
+TEST(LevelShadow, ValidateMatrixFits)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float inf = std::numeric_limits<float>::infinity();
+    for (uint32_t c = 0; c < 3; ++c) {
+        // Each cascade accepts its own span and rejects the other two.
+        Stream good = MakeValidStream(cat);
+        RotatedOrtho(good.cascades[c].transform, level_shadow::kCascadeSpans[c], 2.f);
+        CHECK(ValidateOk(good, cat));
+        for (uint32_t other = 0; other < 3; ++other) {
+            if (other == c)
+                continue;
+            Stream bad = MakeValidStream(cat);
+            Ortho(bad.cascades[c].transform, level_shadow::kCascadeSpans[other]);
+            CHECK(!ValidateOk(bad, cat));
+        }
+        // Exact affine row, finiteness, column-length tolerance, degeneracy.
+        Stream w3 = MakeValidStream(cat);
+        w3.cascades[c].transform[3] = 1e-9f;
+        CHECK(!ValidateOk(w3, cat));
+        Stream w15 = MakeValidStream(cat);
+        w15.cascades[c].transform[15] = 0;
+        CHECK(!ValidateOk(w15, cat));
+        Stream wnan = MakeValidStream(cat);
+        wnan.cascades[c].transform[0] = nan;
+        CHECK(!ValidateOk(wnan, cat));
+        Stream winf = MakeValidStream(cat);
+        winf.cascades[c].transform[5] = inf;
+        CHECK(!ValidateOk(winf, cat));
+        Stream off = MakeValidStream(cat);
+        off.cascades[c].transform[0] *= 1.0001f;
+        CHECK(!ValidateOk(off, cat));
+        Stream near = MakeValidStream(cat);
+        near.cascades[c].transform[0] *= 1.000001f;
+        CHECK(ValidateOk(near, cat));
+        Stream degen = MakeValidStream(cat);
+        degen.cascades[c].transform[10] = 0;
+        CHECK(!ValidateOk(degen, cat));
+    }
+}
+
+TEST(LevelShadow, ValidateOrdinalsAndTrees)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    { // Duplicate and decreasing ordinals never validate.
+        Stream s = MakeValidStream(cat);
+        s.cascades[1].statics[1].ordinal = 0;
+        CHECK(!ValidateOk(s, cat));
+        s = MakeValidStream(cat);
+        s.cascades[1].statics[0].ordinal = 1;
+        s.cascades[1].statics[1].ordinal = 0;
+        CHECK(!ValidateOk(s, cat));
+    }
+    { // Ordinals stay below static count + tree batches; trees cover gaps.
+        Stream s = MakeValidStream(cat);
+        s.cascades[1].statics[1].ordinal = 2;
+        CHECK(!ValidateOk(s, cat));
+        s = MakeValidStream(cat);
+        s.cascades[1].statics[1].ordinal = 2;
+        s.cascades[1].treeBatches = 1;
+        s.cascades[1].treeInstances = 1;
+        CHECK(ValidateOk(s, cat));
+    }
+    { // treeInstances >= treeBatches, zero iff zero.
+        Stream s = MakeValidStream(cat);
+        s.cascades[1].treeBatches = 2;
+        s.cascades[1].treeInstances = 1;
+        CHECK(!ValidateOk(s, cat));
+        s = MakeValidStream(cat);
+        s.cascades[1].treeBatches = 1;
+        s.cascades[1].treeInstances = 0;
+        CHECK(!ValidateOk(s, cat));
+        s = MakeValidStream(cat);
+        s.cascades[1].treeInstances = 1;
+        CHECK(!ValidateOk(s, cat));
+    }
+    { // Large batch counts validate up to the tree cap.
+        Stream s = MakeValidStream(cat);
+        s.cascades[1].treeBatches = 65534;
+        s.cascades[1].treeInstances = 65534;
+        CHECK(ValidateOk(s, cat));
+        s.cascades[1].treeInstances = 1048576;
+        CHECK(ValidateOk(s, cat));
+        s.cascades[1].treeInstances = 1048577;
+        CHECK(!ValidateOk(s, cat));
+    }
+}
+
+TEST(LevelShadow, ValidateDynamicWidensCapOnly)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    Stream s = MakeValidStream(cat);
+    s.cascades[1].dynamic = 65534; // 2 + 0 + 65534 submitted: exactly at cap.
+    CHECK(ValidateOk(s, cat));
+    s.cascades[1].dynamic = 65535;
+    CHECK(!ValidateOk(s, cat));
+    // Dynamics never raise the static ordinal ceiling (2 here).
+    s = MakeValidStream(cat);
+    s.cascades[1].dynamic = 100;
+    s.cascades[1].statics[1].ordinal = 50;
+    CHECK(!ValidateOk(s, cat));
+}
+
+TEST(LevelShadow, ValidateDrawCap)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    for (uint32_t n : {65536u, 65537u}) {
+        Stream s = MakeValidStream(cat);
+        Cascade& c = s.cascades[1];
+        const Static tpl = c.statics[0];
+        c.statics.clear();
+        c.statics.reserve(n);
+        for (uint32_t i = 0; i < n; ++i) {
+            Static d = tpl;
+            d.ordinal = i;
+            c.statics.push_back(d);
+        }
+        CHECK(ValidateOk(s, cat) == (n <= 65536u));
+    }
+}
+
+TEST(LevelShadow, ValidateRederiveMismatch)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    Stream base = MakeValidStream(cat);
+    const Static& prog = base.cascades[1].statics[0];
+    const Static& cut = base.cascades[2].statics[0];
+    const Static& alt = base.cascades[0].statics[1];
+    auto mutated = [&](uint32_t cascade, uint32_t index, Static changed) {
+        Stream s = base;
+        s.cascades[cascade].statics[index] = changed;
+        return !ValidateOk(s, cat);
+    };
+    Static m = prog;
+    m.stride = 99;
+    CHECK(mutated(1, 0, m));
+    m = prog;
+    m.lod = 1;
+    CHECK(mutated(1, 0, m));
+    m = prog;
+    m.firstIndex += 1;
+    CHECK(mutated(1, 0, m));
+    m = prog;
+    m.vertexCount += 1;
+    CHECK(mutated(1, 0, m));
+    m = prog;
+    m.material = 9;
+    CHECK(mutated(1, 0, m));
+    m = prog;
+    m.mode = Mode::Cutout;
+    CHECK(mutated(1, 0, m));
+    m = cut;
+    m.uvOffset = 28; // visual 4 carries UV0 at byte 24
+    CHECK(mutated(2, 0, m));
+    m = cut;
+    m.alphaRef = 1.5f;
+    CHECK(mutated(2, 0, m));
+    m = cut;
+    m.image = kImageCount;
+    CHECK(mutated(2, 0, m));
+    m = alt;
+    m.alternate = false;
+    CHECK(mutated(0, 1, m));
+    m = alt;
+    m.ordinal = 5;
+    CHECK(mutated(0, 1, m));
+}
+
+TEST(LevelShadow, ValidateActiveBasics)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    Stream s = MakeValidStream(cat);
+    s.generation = 0;
+    CHECK(!ValidateOk(s, cat));
+    s = MakeValidStream(cat);
+    CHECK(!level_shadow::validate(s, Catalog{}, kImageCount));
+    s = MakeValidStream(cat);
+    s.cascades[1].statics.clear();
+    CHECK(!ValidateOk(s, cat));
+    // Pending dynamic count is tracked, never range-checked per draw.
+    s = MakeValidStream(cat);
+    s.cascades[1].dynamic = 999;
+    CHECK(ValidateOk(s, cat));
+}
+} // namespace
