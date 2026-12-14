@@ -390,3 +390,27 @@ The full marker streams also matched the earlier controls `gl0` and `gm0`. The t
 The [cloud pilot](evidence/2026-12-14-n7-cloud-pilot.json) starts with the R4 `pc` sky attachment and predicts the change at the cloud pass. Use the same jitter, active rectangle and sample grid as the sky pilot. Intersect the rays with the 160 triangles in the [quality 2 hemisphere](../../ogsr_engine/xr_3da/xrHemisphere.cpp), reversing the (10, 0.4, 10) scale first. Interpolate the three vertices' Y values raised individually to the 25th power. Use the route clock in seconds, two scrolling UV sets, bilinear wrapping on the decoded cloud image and source-alpha blending.
 
 The [R4 input layout](../../ogsr_engine/Layers/xrRenderDX10/dx10BufferUtils.cpp) reads the packed colour word as four consecutive UNORM bytes. The cloud vertex shader takes wind and colour in memory order, so the first component is blue. The first calculation also had the wrong sign on the heading cosine. With both corrected, the largest absolute RGB channel error across 239,632 active positions was 0.00370. No error exceeded 0.01. Conventional RGBA unpacking exceeded that threshold at 46,431 positions, swapping wind alone at 46,435, freezing time at zero at 46,953 and omitting clouds at 63,791. Both PiP samples were unchanged by clouds, so the main views provide the motion evidence. This calibrates the R4 comparison only.
+
+### Static parallax
+
+The [parallax measurements](evidence/2026-12-14-n7-parallax.json) use Release x64 `aecb7cf70` at 2560 × 1440. All 3,589 staged source files matched the revision. The offline tools at `d1364f666` include the `--parallax` lifetime profile by Nemotron 3 Ultra. That commit's author note incorrectly repeats Mistral Large 4, while its model trailer identifies the actual worker. The CPU suites passed 544 C++ and 963 Python tests.
+
+The [selected pixel shader](../../ogsr_engine/Include/level_gloss.h) determines whether to use classic offset mapping, steep parallax or neither. A third pass over the load inventory adds 243 stage-2 height images without changing the existing IDs. The 1,035 images contain 10,331 mip levels and 821,343,872 bytes. The sampled draw bindings matched the independently reconstructed pass selection, texture inventory and settings. The stock run `pa12` had 3,045 classic and 111 steep draws. The torch run `pb12` had 8,991 and 322.
+
+The [surface shader](../../ogsr_engine/Include/level_surface_shader.h) samples alpha for the classic offset with height 0.02. The unrefined steep path uses the measured settings (16, 12, 0.035, 0.4). Beyond 12 m the steep path still reads red at the final UV for occlusion and packed view depth. Both paths retain the original coverage test. A degenerate tangent-space eye vector produces zero lateral offset.
+
+**Fixed R4 comparison.** Select stock static pixels in the affected families where R4 stencil bit 0 is set and the *earlier* detail depth agrees with R4 within the greater of 5 cm and 0.2% of R4 view depth. Keep those same 4,719,642 pixels for both builds. This controls selection bias from the new depth offset. Depth proximity cannot prove surface identity.
+
+| Metric | Detail | Parallax |
+|---|---:|---:|
+| Mean normal error | 10.57° | 5.67° |
+| Normal error over 30° | 310,736 | 99,938 |
+| Mean absolute RGB error per channel, byte values | 10.12 | 5.16 |
+| Mean absolute gloss error, byte values | 0.186 | 0.180 |
+| Mean absolute packed depth error | 13.85 mm | 4.51 mm |
+
+Mean normal error on steep surfaces within 12 m fell from 12.73° to 3.64°. Beyond that distance their mean normal error remained 2.38°. Across 25 sampled views, `pa12` and `pb12` matched the detail builds on all 92,160,000 IDs and hardware depths, draw receipts, hemisphere and material codes, and all unaffected pixels. Input-only controls `ea0` and `eb0` matched the lighting packets and sampled geometry. The original `ea0` skin discrepancy persists. Both new runs matched the older baseline marker streams. All 34 action and 13 walk checks passed on the torch route. At 1,428,730 sampled foreground pixels the CPU lighting comparison had no error above 0.001. The clamp control was insensitive on those samples, so they cannot qualify highlight retention.
+
+**Depth sign.** A first check inferred the sign of the depth offset from the octahedrally decoded normal. Five stock and twenty torch pixels failed. Diagnostic runs `za12` and `zb12` replaced the static position channels with signed normal Z before octahedral encoding, sampled height, packed depth and original view depth. Only the diagnostic G-buffer is meaningful in these runs. Original and packed depths matched the respective builds exactly on all 30,100,181 affected pixels. Every offset had the correct sign against the directly measured component. Quantization of the two encoded coordinates changed the inferred sign at grazing angles. For example, at play 1775 pixel index 243377, the decoded Z was +0.001009 and direct Z was −0.000496.
+
+Check that the interval for original depth plus 0.05 m times signed normal Z times height intersects the interval for packed depth, using the adjacent half values around each observation. All intervals intersected. Negating the direct component failed at 17,778,992 pixels. This check is separate from the exact depth and sign comparisons. Neither the diagnostic nor the improvement in surface metrics establishes full R4 parity.
