@@ -1,0 +1,182 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "scope": "Release R4 build comparison at 0f745ce00, one run per executable, no causal isolation of compiler options",
+  "incremental": "hands-a-ref",
+  "full": "hands-full-b-ref",
+  "times": {
+    "hands-a-ref": {
+      "prelease_upper_s": 30.471,
+      "live_log_s": 93.695
+    },
+    "hands-full-b-ref": {
+      "prelease_upper_s": 98.819,
+      "live_log_s": 95.907
+    }
+  },
+  "streams": {
+    "CORDONLIVE": {
+      "rows": 2551,
+      "differences": 0,
+      "first_index": null
+    },
+    "LEVELTREE": {
+      "rows": 2551,
+      "differences": 0,
+      "first_index": null
+    },
+    "LEVELSKY": {
+      "rows": 2551,
+      "differences": 0,
+      "first_index": null
+    },
+    "CORDONVP": {
+      "rows": 2551,
+      "differences": 225,
+      "first_index": 133
+    },
+    "CORDONGAP": {
+      "rows": 29686,
+      "differences": 0,
+      "first_index": null
+    },
+    "CORDONGAPS": {
+      "rows": 2551,
+      "differences": 0,
+      "first_index": null
+    },
+    "LEVELRIGID": {
+      "rows": 2551,
+      "differences": 0,
+      "first_index": null
+    },
+    "LEVELRIGIDKEY": {
+      "rows": 2551,
+      "differences": 0,
+      "first_index": null
+    },
+    "LEVELSKIN": {
+      "rows": 2551,
+      "differences": 0,
+      "first_index": null
+    },
+    "LEVELHANDS": {
+      "rows": 2551,
+      "differences": 427,
+      "first_index": 133
+    },
+    "LEVELTORCH": {
+      "rows": 2551,
+      "differences": 0,
+      "first_index": null
+    },
+    "LEVELACTION": {
+      "rows": 4,
+      "differences": 0,
+      "first_index": null
+    },
+    "LEVELSWITCH": {
+      "rows": 2,
+      "differences": 0,
+      "first_index": null
+    }
+  },
+  "sha256": {
+    "hands-a.exe": "4f3a8b31c45368f610277418cef97cb619774b4a5e890420739dd27dd356c1de",
+    "hands-full.exe": "abf2699d5dc090e84f7b2ff7fc3b4a75eb8e498731e4d8f97e52994b5ef27df3",
+    "hands-a.log": "c82e8c0bffb1671a0f63dc456d0fb4e19254482f23c2562dd2251547338b17be",
+    "hands-full.log": "791d765f4e6fcc32c8fdb0b2c8b15ac01e433c62540d252554cfe7212871902b",
+    "hands-a-ref/game.log": "4b58e3a7a6001333c4b1893fc483b0e4f42f9643e43b3791cbabb67c936ced0c",
+    "hands-a-ref/run.json": "955564850d7524bf2d18b224c6d18b7c8ba91e0454a71af6f4f2c6fdbf51bb38",
+    "hands-a-ref/cordon-hands_20261214_170710.csv.route.csv": "0502ced4b7b9da7c2ca6953cc72e313256e78580afbcc4e711f38062f220143d",
+    "hands-full-b-ref/game.log": "a1e4e8d9a7c8987e0cf3626e2ce8e48ee53ca5a0af416bfcdb9f17c75d9e9ba1",
+    "hands-full-b-ref/run.json": "508bd4104065c77b21bb12f50c4b54b91ad38511f3bb5dd2cef16f7315118dd0",
+    "hands-full-b-ref/cordon-hands_20261214_180904.csv.route.csv": "f5d03720b1527215d4608b8a28e38a45d7cf40123f1d779779b80db789fe9ed5",
+    "hands-full-b-vk-checked.json": "363bd6101b1c121be33d979bd3802225b5ce5ba81da3e63cc931b32684ff612d",
+    "hands-full-b-vk-comparison.json": "9df84255a5d5839fa7ca302209b3a6196403f2d2bd720647d4dd9bfb84333cd2",
+    "hands-full-b-vk/game.log": "f0da274b90ca14f86f47e3874bcdc6f2f4f6a905876ae1006abcc3ddc5a401c1",
+    "hands-full-b-vk/run.json": "fe742210642ed88137c15d4bf7e086831c986b3233540a53f1d184cfa7f4d2e1",
+    "hands-full-b-vk/cordon-hands_20261214_181358.csv.route.csv": "f5d03720b1527215d4608b8a28e38a45d7cf40123f1d779779b80db789fe9ed5",
+    "draw-hands-b.dll": "f0d99324b12c4d9b3728d9a81e23bbdd1663e2bb65236cca9f36022a98950d36"
+  },
+  "different_route_fields": {
+    "view4": 183,
+    "view9": 128,
+    "view13": 72,
+    "view1": 95,
+    "view6": 48,
+    "view8": 23,
+    "view0": 59,
+    "view2": 9,
+    "view12": 12,
+    "view14": 7,
+    "view10": 39,
+    "view5": 9
+  },
+  "first_play": 133,
+  "different_route_rows": 226,
+  "different_captures": {
+    "main.hands": [
+      "f2500",
+      "f800"
+    ],
+    "main.color.raw": [
+      "f760",
+      "f800"
+    ],
+    "main.depth.raw": [
+      "f760",
+      "f800"
+    ],
+    "main.id.raw": [
+      "f760",
+      "f800"
+    ]
+  },
+  "same_executable_pair": {
+    "reference": "hands-full-b-ref",
+    "vulkan": "hands-full-b-vk",
+    "timings": {
+      "hands-full-b-ref": {
+        "prelease_upper_s": 98.819,
+        "live_log_s": 95.907
+      },
+      "hands-full-b-vk": {
+        "prelease_upper_s": 110.724,
+        "live_log_s": 286.374
+      }
+    },
+    "route_sha256": "f5d03720b1527215d4608b8a28e38a45d7cf40123f1d779779b80db789fe9ed5",
+    "captures": {
+      "hands-full-b-ref": "981334deed40ea5dc5dbca59a921729852a95c2b0e72782e6039bce9525c8579",
+      "hands-full-b-vk": "981334deed40ea5dc5dbca59a921729852a95c2b0e72782e6039bce9525c8579"
+    },
+    "files": 128,
+    "ordered_plays": 2551,
+    "hands": {
+      "r4": {
+        "frames": 2551,
+        "selected": 10204,
+        "history": 10204,
+        "zero_selected_frames": 0,
+        "levelhandsissue_rows": 2551,
+        "issued": 10204,
+        "distinct_projections": 2430
+      },
+      "vk": {
+        "frames": 2551,
+        "selected": 10204,
+        "history": 10204,
+        "zero_selected_frames": 0,
+        "levelhandsissue_rows": 0,
+        "issued": 0,
+        "distinct_projections": 2430
+      }
+    },
+    "action": {
+      "total": 34,
+      "passed": 34,
+      "failed": 0
+    }
+  }
+}
