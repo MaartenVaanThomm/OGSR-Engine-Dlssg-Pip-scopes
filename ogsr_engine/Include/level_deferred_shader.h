@@ -59,11 +59,19 @@
 //   channel in resolve (t1 is not bound in the accum pass).
 // - Local: R4 q-linear attenuation att = SRGBToLinear(saturate(1 - rsqr *
 //   invRange2)) with the rsqr floor (atteps) 0.1, so zero distance yields 0
-//   contribution, never NaN. Spot cone is geometry-clipped in R4, hence the
-//   hard shader cut dot(light2point, axis) >= cosHalf here (no smooth R4
-//   equivalent in the unshadowed path). OmniFace faces share one light each
-//   with overlapping cones (cone = pi/2 + 0.5), so exactly one face shades a
-//   pixel via the deterministic dominant-axis gate below.
+//   contribution, never NaN; attenuation keeps max(rsqr, 0.1). The light
+//   direction itself is normalize(-L2P) on the TRUE distance (guarded: a
+//   near-zero offset contributes nothing, never NaN), so the cone gate and
+//   both local dots below use the true direction even at close range.
+//   Measured R4 foliage rule: material within 0.05 of 0.15 shades local
+//   lights with the light-facing normal, other materials with the geometry
+//   normal; sun and resolve always use the geometry normal. Remaining R4
+//   gap: flora SSS, gloss/roughness/metalness response. Spot cone is
+//   geometry-clipped in R4, hence the hard shader cut
+//   dot(light2point, axis) >= cosHalf here (no smooth R4 equivalent in the
+//   unshadowed path). OmniFace faces share one light each with overlapping
+//   cones (cone = pi/2 + 0.5), so exactly one face shades a pixel via the
+//   deterministic dominant-axis gate below.
 // - OmniFace axis convention: the engine exports the six faces with world
 //   axes +X,-X,+Y,-Y,+Z,-Z (light.cpp cmDir table) and the stream stores
 //   each face direction in VIEW space (Device.mView.transform_dir +
@@ -280,6 +288,7 @@ float4 PSAccum(float4 svPos : SV_Position) : SV_Target0
         return 0.0f;
     }
     float3 N = DecodeNormal(posData.xy);
+    float material = DecodeSurface(posData.w).y;
     float3 P = N7ReconstructViewPos(svPos.xy, depth);
     float3 V = normalize(-P);
 
@@ -303,15 +312,19 @@ float4 PSAccum(float4 svPos : SV_Position) : SV_Target0
     {
         LightRow L = lights[i];
         float3 L2P = P - L.posInvRange2.xyz;
-        float rsqr = dot(L2P, L2P);
-        rsqr = max(rsqr, 0.1f);
+        float rsqrTrue = dot(L2P, L2P);
+        if (rsqrTrue < 1e-12f)
+        {
+            continue;
+        }
+        float rsqr = max(rsqrTrue, 0.1f);
         float att = saturate(1.0f - rsqr * L.posInvRange2.w);
         att = pow(att, 2.2f);
         if (att <= 0.0f)
         {
             continue;
         }
-        float3 toLight = -L2P * rsqrt(rsqr);
+        float3 toLight = -L2P * rsqrt(rsqrTrue);
         float gate = 1.0f;
         if (L.kind == 2)
         {
@@ -326,13 +339,14 @@ float4 PSAccum(float4 svPos : SV_Position) : SV_Target0
         {
             continue;
         }
-        float nDotL = saturate(dot(N, toLight));
+        float3 localN = (abs(material - 0.15f) <= 0.05f) ? toLight : N;
+        float nDotL = saturate(dot(localN, toLight));
         diff += att * gate * nDotL * N7Linearize(L.colorSpec.rgb);
         if (nDotL > 0.0f)
         {
             float3 H = toLight + V;
             H /= max(length(H), 1e-6f);
-            spec += att * gate * L.colorSpec.w * pow(saturate(dot(N, H)), 16.0f);
+            spec += att * gate * L.colorSpec.w * pow(saturate(dot(localN, H)), 16.0f);
         }
     }
 
