@@ -1,0 +1,904 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "milestone": "N7 M2 intermediate",
+  "scope": "Animated D24 and issued rows against full R4. Unfiltered shadows. Rejected runs retain their diagnostics.",
+  "build": "Release x64 with private presentation label. Game debug layer disabled.",
+  "labelSourceSha256": "d3f9ff81654f148f1f601b6f0ea4e4f539cce1999b3fb8763ef0f9d84916d8ec",
+  "countsOrder": [
+    "static",
+    "treeBatches",
+    "treeInstances",
+    "dynamicDraws",
+    "pendingSingletons"
+  ],
+  "reference": "2026-12-14-n7-sun-reference.json",
+  "frameTimeScope": "Private diagnostic frame_ms for play_frame > 5, grouped by pip_ran. No throughput claim.",
+  "treePrefixFrameTimes": {
+    "main": {
+      "rows": 121,
+      "medianMs": 58.3661
+    },
+    "pipAndMain": {
+      "rows": 128,
+      "medianMs": 84.3277
+    }
+  },
+  "runs": [
+    {
+      "tag": "a7a",
+      "base": "edc250d29",
+      "exeSha256": "4c6505838848da05ee9553c32580d6d635f5e66196a408a0d37120b863001165",
+      "replaySha256": "4856f1784949fb1b368e2f15eafb7d50e3203cee655f17d180b9c7d72fcc1f0d",
+      "routeSha256": "8dbaa153e3f9afaad6d4996e59ee5c887fe4e622a73fde32489453145e3e1e25",
+      "presents": 651,
+      "retired": 651,
+      "noImport": true,
+      "sessionRestored": true,
+      "lifetimeProfile": "wind",
+      "lifetimeStatus": "fail",
+      "lifetimeErrors": [
+        "targets_not_zero:unload_gen1_line20798:708",
+        "targets_not_zero:shutdown_gen1_line20835:708"
+      ],
+      "arenaPeak": 7188992,
+      "lockWaitSeconds": 131.1575545,
+      "runtimeSeconds": 126.5948987,
+      "frameTimes": {
+        "main": {
+          "rows": 121,
+          "medianMs": 215.7427
+        },
+        "pipAndMain": {
+          "rows": 128,
+          "medianMs": 364.8256
+        }
+      },
+      "labelDifferentPixels": 0,
+      "sampledDepth": {
+        "nativeOnly": 14,
+        "refOnly": 27,
+        "both": 42475777,
+        "exactDepth": 39669459,
+        "nearer": 1454249,
+        "farther": 1352069,
+        "within4": 42436991
+      },
+      "sharedAbsoluteResiduals": {
+        "both": 42475777,
+        "missing": 27,
+        "added": 14,
+        "gt0": 2806318,
+        "gt1": 233982,
+        "gt4": 38786,
+        "gt16": 4748,
+        "gt64": 1434,
+        "gt256": 1205,
+        "gt1024": 1180,
+        "gt8192": 1129,
+        "gt65536": 953
+      },
+      "play250": {
+        "totals": {
+          "r4": 510,
+          "native": 498,
+          "id": 492,
+          "ranges": 492,
+          "lod": 478,
+          "matrix": 459,
+          "matrixRange": 459,
+          "matrixRangeLod": 459,
+          "ordinal": 416,
+          "refIndices": 2629923,
+          "nativeIndices": 2624523
+        },
+        "byMap": [
+          {
+            "view": "pip",
+            "cascade": 0,
+            "r4": 16,
+            "native": 16,
+            "id": 16,
+            "ranges": 16,
+            "lod": 16,
+            "matrix": 16,
+            "matrixRange": 16,
+            "matrixRangeLod": 16,
+            "ordinal": 16,
+            "r4Only": {},
+            "nativeOnly": {}
+          },
+          {
+            "view": "pip",
+            "cascade": 1,
+            "r4": 75,
+            "native": 71,
+            "id": 71,
+            "ranges": 71,
+            "lod": 68,
+            "matrix": 64,
+            "matrixRange": 64,
+            "matrixRangeLod": 64,
+            "ordinal": 61,
+            "r4Only": {
+              "7634": 2,
+              "7646": 2
+            },
+            "nativeOnly": {}
+          },
+          {
+            "view": "pip",
+            "cascade": 2,
+            "r4": 165,
+            "native": 163,
+            "id": 161,
+            "ranges": 161,
+            "lod": 155,
+            "matrix": 150,
+            "matrixRange": 150,
+            "matrixRangeLod": 150,
+            "ordinal": 136,
+            "r4Only": {
+              "7634": 2,
+              "7646": 2
+            },
+            "nativeOnly": {
+              "7660": 2
+            }
+          },
+          {
+            "view": "main",
+            "cascade": 0,
+            "r4": 18,
+            "native": 18,
+            "id": 18,
+            "ranges": 18,
+            "lod": 18,
+            "matrix": 18,
+            "matrixRange": 18,
+            "matrixRangeLod": 18,
+            "ordinal": 18,
+            "r4Only": {},
+            "nativeOnly": {}
+          },
+          {
+            "view": "main",
+            "cascade": 1,
+            "r4": 71,
+            "native": 67,
+            "id": 67,
+            "ranges": 67,
+            "lod": 66,
+            "matrix": 61,
+            "matrixRange": 61,
+            "matrixRangeLod": 61,
+            "ordinal": 54,
+            "r4Only": {
+              "7634": 2,
+              "7646": 2
+            },
+            "nativeOnly": {}
+          },
+          {
+            "view": "main",
+            "cascade": 2,
+            "r4": 165,
+            "native": 163,
+            "id": 159,
+            "ranges": 159,
+            "lod": 155,
+            "matrix": 150,
+            "matrixRange": 150,
+            "matrixRangeLod": 150,
+            "ordinal": 131,
+            "r4Only": {
+              "7634": 2,
+              "7646": 2,
+              "7666": 2
+            },
+            "nativeOnly": {
+              "7660": 2,
+              "7635": 2
+            }
+          }
+        ]
+      },
+      "staticAndTreeChecksVsBothR4": true,
+      "models": {
+        "sampledMaps": 15,
+        "totals": {
+          "models": 1248,
+          "skinned": 715,
+          "cutout": 83,
+          "indices": 6492612,
+          "changed": 2652,
+          "filled": 202,
+          "better": 2593,
+          "worse": 59,
+          "exact": 430,
+          "within4": 1076,
+          "newNativeOnly": 3
+        },
+        "kinds": {
+          "2opaque": 368,
+          "0opaque": 465,
+          "1opaque": 332,
+          "0alpha": 68,
+          "1alpha": 15
+        },
+        "distinctMeshes": 105,
+        "distinctImages": 2,
+        "distinctOwners": 116
+      },
+      "maps": [
+        {
+          "play": 80,
+          "dev": 477,
+          "view": "main",
+          "cascade": 0,
+          "counts": [
+            239,
+            89,
+            198,
+            18,
+            0
+          ],
+          "receiptSHA256": "810fc66aa47efff939fe538b60ddd8a87d84f1f4dfd07da8104168dae93755a4",
+          "depthSHA256": "6bda4bdcafbf404c45249847d920057e131e966847d90f0697345ee668d01065",
+          "matrixExact": true,
+          "nativeOnly": 5,
+          "refOnly": 3,
+          "both": 4054033,
+          "exactDepth": 3711558,
+          "nearer": 209876,
+          "farther": 132599,
+          "within4": 4048269,
+          "treesSha256": "8ed95c5b2e444fe57dbd484d976fc688560f44c5850290ccf89b484d3a8034ca",
+          "modelsSha256": "f61014a42804b5f94328916ace3d3b77042268138afaa655bbfcd50e7cedc13c",
+          "depthChangesVsTrees": {
+            "models": 18,
+            "skinned": 9,
+            "cutout": 3,
+            "indices": 50631,
+            "changed": 0,
+            "filled": 0,
+            "better": 0,
+            "worse": 0,
+            "exact": 0,
+            "within4": 0,
+            "newNativeOnly": 0
+          }
+        },
+        {
+          "play": 80,
+          "dev": 477,
+          "view": "main",
+          "cascade": 1,
+          "counts": [
+            570,
+            206,
+            534,
+            69,
+            0
+          ],
+          "receiptSHA256": "1299e4a47aa7c260b0a1af1453b86b352bc9271b513437227e8b0209cc6b248e",
+          "depthSHA256": "dd172658e5bba3993b11092251206d2b383eb1265408f0cedbb61f3ea1b069a2",
+          "matrixExact": true,
+          "nativeOnly": 5,
+          "refOnly": 7,
+          "both": 3890764,
+          "exactDepth": 3618901,
+          "nearer": 119103,
+          "farther": 152760,
+          "within4": 3887276,
+          "treesSha256": "de598937aadc127fb5ff6641dd8850c58eeaffb93e1349563d7c2448c90ffca0",
+          "modelsSha256": "040b8ed99365d00917297eaa816bfcaab50b11ad3b1f332044ad9e43ffc620ef",
+          "depthChangesVsTrees": {
+            "models": 69,
+            "skinned": 42,
+            "cutout": 8,
+            "indices": 451836,
+            "changed": 519,
+            "filled": 104,
+            "better": 492,
+            "worse": 27,
+            "exact": 46,
+            "within4": 171,
+            "newNativeOnly": 0
+          }
+        },
+        {
+          "play": 80,
+          "dev": 477,
+          "view": "main",
+          "cascade": 2,
+          "counts": [
+            1171,
+            499,
+            1736,
+            165,
+            1
+          ],
+          "receiptSHA256": "e91f95a7d082725ba7612d7f3d7eecb59bfbc805574182caef783af644fc2db7",
+          "depthSHA256": "31189bee47c21fed2332923b56eff9fe1ad83f4421b2db436ba69d7a1edd8439",
+          "matrixExact": true,
+          "nativeOnly": 1,
+          "refOnly": 0,
+          "both": 803426,
+          "exactDepth": 748104,
+          "nearer": 26610,
+          "farther": 28712,
+          "within4": 801361,
+          "treesSha256": "4ba084bcb9574cff3400ef118713230e08a3ff25430e2fbbfc3602bba7ae9951",
+          "modelsSha256": "824a62f6b080fbf6c9e6bb52634ddcdc150f0e7aa704b09b752f7d6d2869b7d0",
+          "depthChangesVsTrees": {
+            "models": 165,
+            "skinned": 94,
+            "cutout": 12,
+            "indices": 741087,
+            "changed": 46,
+            "filled": 1,
+            "better": 42,
+            "worse": 4,
+            "exact": 27,
+            "within4": 33,
+            "newNativeOnly": 1
+          }
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "pip",
+          "cascade": 0,
+          "counts": [
+            205,
+            51,
+            123,
+            16,
+            0
+          ],
+          "receiptSHA256": "bcf5a3dd033f65ad3febb51b02ff76f34e3938665eb5ac8191cad4f4cbe245cc",
+          "depthSHA256": "0d0076746cf7ab4c26c935b8c7ccb12d1162ec82646165e69c8391cd9beb0ee3",
+          "exact": 205,
+          "withOrdinal": 205,
+          "geometry": 205,
+          "refStatic": 205,
+          "matrixExact": true,
+          "nativeOnly": 1,
+          "refOnly": 0,
+          "both": 4000035,
+          "exactDepth": 3703988,
+          "nearer": 138517,
+          "farther": 157530,
+          "within4": 3998151,
+          "treesSha256": "5d7161a39ebf6e454ae4c44354f8be4f444c9467ad280a02caed56afb0c10bf0",
+          "modelsSha256": "b1c5b370b509db30d79706937a810490d070c5ffebe6eba0ac3d062e5ecbcfef",
+          "depthChangesVsTrees": {
+            "models": 16,
+            "skinned": 11,
+            "cutout": 0,
+            "indices": 57615,
+            "changed": 0,
+            "filled": 0,
+            "better": 0,
+            "worse": 0,
+            "exact": 0,
+            "within4": 0,
+            "newNativeOnly": 0
+          }
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "pip",
+          "cascade": 1,
+          "counts": [
+            525,
+            128,
+            328,
+            71,
+            0
+          ],
+          "receiptSHA256": "37bde083bc7f8ad5cfe7dcf18032c55a16950829e3841e3d6982266fecadc9c2",
+          "depthSHA256": "f8379683da13acd50a6a09249a9770b42839a1a9c0923ab55e4ebd363f1b902e",
+          "exact": 525,
+          "withOrdinal": 525,
+          "geometry": 525,
+          "refStatic": 525,
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 1,
+          "both": 3506160,
+          "exactDepth": 3290693,
+          "nearer": 108066,
+          "farther": 107401,
+          "within4": 3499854,
+          "treesSha256": "f72fa154ad846869d08e63f701f95cb49a56e4914465b40464819e290eb5f4af",
+          "modelsSha256": "7f3c00c3046274de8f484fd8e63a32983e34dc3d02f4d717d240a72cf8c79de1",
+          "depthChangesVsTrees": {
+            "models": 71,
+            "skinned": 44,
+            "cutout": 3,
+            "indices": 494139,
+            "changed": 482,
+            "filled": 24,
+            "better": 479,
+            "worse": 3,
+            "exact": 65,
+            "within4": 189,
+            "newNativeOnly": 0
+          }
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "pip",
+          "cascade": 2,
+          "counts": [
+            1001,
+            388,
+            1253,
+            163,
+            1
+          ],
+          "receiptSHA256": "5c1a4291f6ad0cfe1e3ff370c1e52250db690286a62e1c618f828c2098d49e92",
+          "depthSHA256": "8215e8cd1f455ae4d862275b8b8a03935bea9e0bc51e12dc02b2fe7cfaf5a721",
+          "exact": 1001,
+          "withOrdinal": 1001,
+          "geometry": 1001,
+          "refStatic": 1001,
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 0,
+          "both": 606199,
+          "exactDepth": 566346,
+          "nearer": 20811,
+          "farther": 19042,
+          "within4": 604696,
+          "treesSha256": "7de25dc9585f6542a05be7f2748af70db8a905b77419be497d244a7128ab5cf5",
+          "modelsSha256": "70a02cc46cc0ec1b5762a10b3db785c994f8472e68ebb58a154b4378f6995e16",
+          "depthChangesVsTrees": {
+            "models": 163,
+            "skinned": 89,
+            "cutout": 6,
+            "indices": 830685,
+            "changed": 41,
+            "filled": 0,
+            "better": 38,
+            "worse": 3,
+            "exact": 24,
+            "within4": 28,
+            "newNativeOnly": 0
+          }
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "main",
+          "cascade": 0,
+          "counts": [
+            239,
+            89,
+            198,
+            18,
+            0
+          ],
+          "receiptSHA256": "810fc66aa47efff939fe538b60ddd8a87d84f1f4dfd07da8104168dae93755a4",
+          "depthSHA256": "b6b1a408d158a6c49ea0f1df2bcbc8285e288ab0f60cf20407dcc0cecd3f9630",
+          "exact": 239,
+          "withOrdinal": 239,
+          "geometry": 239,
+          "refStatic": 239,
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 1,
+          "both": 4056072,
+          "exactDepth": 3775967,
+          "nearer": 125486,
+          "farther": 154619,
+          "within4": 4054214,
+          "treesSha256": "8ed95c5b2e444fe57dbd484d976fc688560f44c5850290ccf89b484d3a8034ca",
+          "modelsSha256": "5c3f49d0566702eaa7cc7babc05d41d3e4788339d00162731cf1963fad16ccd1",
+          "depthChangesVsTrees": {
+            "models": 18,
+            "skinned": 9,
+            "cutout": 3,
+            "indices": 50631,
+            "changed": 0,
+            "filled": 0,
+            "better": 0,
+            "worse": 0,
+            "exact": 0,
+            "within4": 0,
+            "newNativeOnly": 0
+          }
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "main",
+          "cascade": 1,
+          "counts": [
+            565,
+            204,
+            529,
+            67,
+            0
+          ],
+          "receiptSHA256": "0fc7cf065750a92425ab390b948441c5bc004dc4ae6725cb9bdc69f4f7f2f3c6",
+          "depthSHA256": "584ae1945f036c300b9f0bfeea09f6fd66d8cef36c245528abf0fcf312673aae",
+          "exact": 565,
+          "withOrdinal": 565,
+          "geometry": 565,
+          "refStatic": 565,
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 2,
+          "both": 3891695,
+          "exactDepth": 3669762,
+          "nearer": 108467,
+          "farther": 113466,
+          "within4": 3886156,
+          "treesSha256": "39fa8653f80bec996eba2c5480e43c90bd3f8854d9d0415d21f0f996d638502c",
+          "modelsSha256": "bc5bb8b5e7f39d59faa1f9b3f5884dad394487370281486baf38824aa97d430d",
+          "depthChangesVsTrees": {
+            "models": 67,
+            "skinned": 40,
+            "cutout": 7,
+            "indices": 451152,
+            "changed": 482,
+            "filled": 24,
+            "better": 478,
+            "worse": 4,
+            "exact": 64,
+            "within4": 184,
+            "newNativeOnly": 0
+          }
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "main",
+          "cascade": 2,
+          "counts": [
+            1171,
+            499,
+            1736,
+            163,
+            1
+          ],
+          "receiptSHA256": "e91f95a7d082725ba7612d7f3d7eecb59bfbc805574182caef783af644fc2db7",
+          "depthSHA256": "e0a47b627d3e3525686f3feea5f244faa61fb3624d47cb1480621f822136ef95",
+          "exact": 1171,
+          "withOrdinal": 1171,
+          "geometry": 1171,
+          "refStatic": 1171,
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 0,
+          "both": 803571,
+          "exactDepth": 745736,
+          "nearer": 28849,
+          "farther": 28986,
+          "within4": 802160,
+          "treesSha256": "4ba084bcb9574cff3400ef118713230e08a3ff25430e2fbbfc3602bba7ae9951",
+          "modelsSha256": "41d90e1c07b24b680adc8243434b88a2019434fe9fbf1d373413784bb4c2f5c3",
+          "depthChangesVsTrees": {
+            "models": 163,
+            "skinned": 92,
+            "cutout": 11,
+            "indices": 740301,
+            "changed": 45,
+            "filled": 0,
+            "better": 39,
+            "worse": 6,
+            "exact": 24,
+            "within4": 29,
+            "newNativeOnly": 0
+          }
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "pip",
+          "cascade": 0,
+          "counts": [
+            205,
+            51,
+            123,
+            16,
+            0
+          ],
+          "receiptSHA256": "bcf5a3dd033f65ad3febb51b02ff76f34e3938665eb5ac8191cad4f4cbe245cc",
+          "depthSHA256": "6fe5dd2aed74591d4af06694aa8dfb3de14b9b98f643818949f8afcdcdfd24b9",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 4,
+          "both": 4000064,
+          "exactDepth": 3746938,
+          "nearer": 139882,
+          "farther": 113244,
+          "within4": 3999593,
+          "treesSha256": "5d7161a39ebf6e454ae4c44354f8be4f444c9467ad280a02caed56afb0c10bf0",
+          "modelsSha256": "612af421bba2da8de0be322aa3f5ba9b38ed22eed2ec1c51cb4a239ed293171f",
+          "depthChangesVsTrees": {
+            "models": 16,
+            "skinned": 11,
+            "cutout": 0,
+            "indices": 57615,
+            "changed": 0,
+            "filled": 0,
+            "better": 0,
+            "worse": 0,
+            "exact": 0,
+            "within4": 0,
+            "newNativeOnly": 0
+          }
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "pip",
+          "cascade": 1,
+          "counts": [
+            525,
+            128,
+            328,
+            71,
+            0
+          ],
+          "receiptSHA256": "37bde083bc7f8ad5cfe7dcf18032c55a16950829e3841e3d6982266fecadc9c2",
+          "depthSHA256": "2a975de0d2b4869b1cb11a9453d6019fe35a1b2c658acbcbafca5b3523fbe69b",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 1,
+          "both": 3506180,
+          "exactDepth": 3319597,
+          "nearer": 106354,
+          "farther": 80229,
+          "within4": 3504055,
+          "treesSha256": "f72fa154ad846869d08e63f701f95cb49a56e4914465b40464819e290eb5f4af",
+          "modelsSha256": "95063deedbf853aef7c1f31cf8b00098520956e2b76e45dfb6ad8d840627f5fb",
+          "depthChangesVsTrees": {
+            "models": 71,
+            "skinned": 44,
+            "cutout": 3,
+            "indices": 494139,
+            "changed": 477,
+            "filled": 24,
+            "better": 475,
+            "worse": 2,
+            "exact": 65,
+            "within4": 189,
+            "newNativeOnly": 0
+          }
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "pip",
+          "cascade": 2,
+          "counts": [
+            1001,
+            388,
+            1253,
+            163,
+            1
+          ],
+          "receiptSHA256": "5c1a4291f6ad0cfe1e3ff370c1e52250db690286a62e1c618f828c2098d49e92",
+          "depthSHA256": "8d43d77389c8388a889ffc24f67f42af15207a69a283a6b8404d7c4764c697ff",
+          "matrixExact": true,
+          "nativeOnly": 1,
+          "refOnly": 0,
+          "both": 606196,
+          "exactDepth": 566565,
+          "nearer": 18654,
+          "farther": 20977,
+          "within4": 604740,
+          "treesSha256": "7de25dc9585f6542a05be7f2748af70db8a905b77419be497d244a7128ab5cf5",
+          "modelsSha256": "4298eba8893af4ab77b44e0a9e62d2e69eed827d4c8b1adb259292c51005eb31",
+          "depthChangesVsTrees": {
+            "models": 163,
+            "skinned": 89,
+            "cutout": 6,
+            "indices": 830685,
+            "changed": 41,
+            "filled": 1,
+            "better": 38,
+            "worse": 3,
+            "exact": 24,
+            "within4": 29,
+            "newNativeOnly": 1
+          }
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "main",
+          "cascade": 0,
+          "counts": [
+            239,
+            89,
+            198,
+            18,
+            0
+          ],
+          "receiptSHA256": "810fc66aa47efff939fe538b60ddd8a87d84f1f4dfd07da8104168dae93755a4",
+          "depthSHA256": "472f4b3a1e540ed13ed6914f5954237ba75ef8b606e22a6f5fc223708d9cc354",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 7,
+          "both": 4056120,
+          "exactDepth": 3757353,
+          "nearer": 176696,
+          "farther": 122071,
+          "within4": 4055382,
+          "treesSha256": "8ed95c5b2e444fe57dbd484d976fc688560f44c5850290ccf89b484d3a8034ca",
+          "modelsSha256": "45bee045de7b8af9f43eef5e66d0e5497630684d6fec9c73d3558047868fbe71",
+          "depthChangesVsTrees": {
+            "models": 18,
+            "skinned": 9,
+            "cutout": 3,
+            "indices": 50631,
+            "changed": 0,
+            "filled": 0,
+            "better": 0,
+            "worse": 0,
+            "exact": 0,
+            "within4": 0,
+            "newNativeOnly": 0
+          }
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "main",
+          "cascade": 1,
+          "counts": [
+            565,
+            204,
+            529,
+            67,
+            0
+          ],
+          "receiptSHA256": "0fc7cf065750a92425ab390b948441c5bc004dc4ae6725cb9bdc69f4f7f2f3c6",
+          "depthSHA256": "1ed7c0bd774a5590caf0ec9c574e761cbdd08059b639c53684d59a20ae6cbfee",
+          "matrixExact": true,
+          "nativeOnly": 1,
+          "refOnly": 1,
+          "both": 3891699,
+          "exactDepth": 3703141,
+          "nearer": 96780,
+          "farther": 91778,
+          "within4": 3888877,
+          "treesSha256": "39fa8653f80bec996eba2c5480e43c90bd3f8854d9d0415d21f0f996d638502c",
+          "modelsSha256": "9cfd4375a68e9f8c41294dd26510cf42d1564f09b23899355923aa05dd733616",
+          "depthChangesVsTrees": {
+            "models": 67,
+            "skinned": 40,
+            "cutout": 7,
+            "indices": 451158,
+            "changed": 477,
+            "filled": 24,
+            "better": 473,
+            "worse": 4,
+            "exact": 66,
+            "within4": 195,
+            "newNativeOnly": 1
+          }
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "main",
+          "cascade": 2,
+          "counts": [
+            1171,
+            499,
+            1736,
+            163,
+            1
+          ],
+          "receiptSHA256": "e91f95a7d082725ba7612d7f3d7eecb59bfbc805574182caef783af644fc2db7",
+          "depthSHA256": "e60b2bc9de09f721c1896fca22c3afa8421763ea7498f8debb76031e8874ffbc",
+          "matrixExact": true,
+          "nativeOnly": 0,
+          "refOnly": 0,
+          "both": 803563,
+          "exactDepth": 744810,
+          "nearer": 30098,
+          "farther": 28655,
+          "within4": 802207,
+          "treesSha256": "4ba084bcb9574cff3400ef118713230e08a3ff25430e2fbbfc3602bba7ae9951",
+          "modelsSha256": "adac10784a3b0f1175b5805d6ead6a59cf9e77d4f4d5c9c9dd025c33b0e5be3e",
+          "depthChangesVsTrees": {
+            "models": 163,
+            "skinned": 92,
+            "cutout": 11,
+            "indices": 740307,
+            "changed": 42,
+            "filled": 0,
+            "better": 39,
+            "worse": 3,
+            "exact": 25,
+            "within4": 29,
+            "newNativeOnly": 0
+          }
+        }
+      ],
+      "cameraMarkersVsTreePrefix": {
+        "LEVELRIGID": {
+          "rows": 751,
+          "different": 0,
+          "cols": {}
+        },
+        "LEVELRIGIDKEY": {
+          "rows": 751,
+          "different": 0,
+          "cols": {}
+        },
+        "LEVELSKIN": {
+          "rows": 751,
+          "different": 2,
+          "cols": {
+            "5": 2,
+            "6": 1
+          },
+          "first": [
+            4294967295,
+            52,
+            "main",
+            ""
+          ],
+          "last": [
+            4294967295,
+            53,
+            "main",
+            ""
+          ],
+          "views": {
+            "main": 2
+          }
+        },
+        "LEVELHANDS": {
+          "rows": 623,
+          "different": 0,
+          "cols": {}
+        },
+        "LEVELLIGHT": {
+          "rows": 750,
+          "different": 0,
+          "cols": {}
+        },
+        "LEVELSUN": {
+          "rows": 1149,
+          "different": 0,
+          "cols": {}
+        }
+      },
+      "cameraFilesVsTreePrefix": [
+        {
+          "frame": "f250",
+          "common": 27,
+          "changed": [],
+          "draws": {},
+          "pixels": {}
+        },
+        {
+          "frame": "f251",
+          "common": 27,
+          "changed": [],
+          "draws": {},
+          "pixels": {}
+        },
+        {
+          "frame": "f80",
+          "common": 14,
+          "changed": [],
+          "draws": {},
+          "pixels": {}
+        }
+      ]
+    }
+  ]
+}
