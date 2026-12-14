@@ -5,6 +5,10 @@
 // The HLSL text is the single source both backends compile (entries
 // VSMain/PSMain, shader model 5.0, strictness + O3); the C++ Constants
 // mirror the b0 cbuffer byte for byte (208 bytes).
+// The deferredSource below is the separate N6 G-buffer variant (Worker K):
+// compile ONLY as level_gbuffer::source + "\n" + deferredSource (entries
+// VSDeferred/PSDeferred, same flags); never appended to source. The C++
+// DeferredConstants mirror its b0 byte for byte (256 bytes).
 
 #include <cstddef>
 #include <cstdint>
@@ -107,5 +111,164 @@ static_assert(offsetof(Constants, vp) == 0, "vp must start at 0");
 static_assert(offsetof(Constants, world) == 64, "world must start at 64");
 static_assert(offsetof(Constants, previous) == 128, "previous must start at 128");
 static_assert(offsetof(Constants, id) == 192, "id must start at 192");
+
+// N7 M1 deferred animated-model G-buffer variant (Worker C; N6 Worker K text
+// kept below for history). Compile ONLY as level_gbuffer::source + "\n" +
+// level_model_shader::source + "\n" + deferredSource (entries
+// VSDeferred/PSDeferred, shader model 5.0, strictness + O3); never appended
+// to level_rigid::source, which redeclares b0 LevelRigidConstants and the
+// entry names. Deltas vs the N6 default, all intentional: three MRTs
+// (Target0 uint id from b0, Target1 albedo/gloss, Target2 PackPosition of
+// the mapped view-space normal, the interpolated clip W adjusted by height
+// as positive view depth, and per-vertex hemi/material), no motion tint,
+// one extra b0 tail (viewRotation[3], padded float4 rows, xyz used), per-draw
+// model data in b2 LevelModelConstants (16 inline root DWORDs, VS+PS), and
+// six pixel-only model textures t0..t5 with the s0 sampler (see
+// level_model_shader::source). The caller passes view.lighting.view
+// row-major; only the rotation rows are consumed (translation never applies
+// to normals). The same rows also rotate HUD (hands) normals, while the b2
+// modelTranslation (deferredView[12..14], zero on hands) shifts viewPos.
+// Second vertex stream (slot 1, stride 32, per vertex): TEXCOORD0 float2 @0,
+// TANGENT0 float3 @8, BINORMAL0 float3 @20; the caller appends the matching
+// deferred-only IA elements. Byte-identical hardware coverage vs N6: clip,
+// id and depth assignment math are untouched; Aref keeps coverage (no clip).
+// Original N6 Worker K note: three MRTs carried neutral calibration
+// constants ONLY (base RGB 0.5, gloss 0, hemi 0.5, material 0); real
+// per-draw material data arrived with this N7 variant.
+// Author: Muse Spark 1.3 (T3 Code).
+inline constexpr char deferredSource[] = R"(
+cbuffer LevelRigidConstants : register(b0)
+{
+    row_major float4x4 vp;
+    row_major float4x4 world;
+    row_major float4x4 previous;
+    uint id;
+    uint3 pad;
+    float4 viewRotation[3];
+};
+
+struct VSInput
+{
+    float3 position : POSITION0;
+    float3 normal : NORMAL0;
+    // Deferred-only second stream (slot 1, stride 32): uv @0, tangent @8,
+    // binormal @20. The caller appends these IA elements per vertex.
+    float2 uv : TEXCOORD0;
+    float3 tangent : TANGENT0;
+    float3 binormal : BINORMAL0;
+};
+
+struct VSOutput
+{
+    float4 position : SV_Position;
+    precise float3 viewNormal : TEXCOORD0;
+    float viewDepth : TEXCOORD1; // ordinary clip W: non-precise keeps legacy clip math
+    float2 uv : TEXCOORD2;
+    float hemi : TEXCOORD3;
+    float3 viewPos : TEXCOORD4;
+    float3 viewTangent : TEXCOORD5;
+    float3 viewBinormal : TEXCOORD6;
+};
+
+precise float orderedDot3(float3 lhs, float3 rhs)
+{
+    precise float3 product = lhs * rhs;
+    precise float sumXY = product.x + product.y;
+    precise float sumXYZ = sumXY + product.z;
+    return sumXYZ;
+}
+
+precise float3 normalizedNormal(float3 value)
+{
+    precise float lengthSquared = orderedDot3(value, value);
+    precise float3 result = float3(0.0f, 0.0f, 1.0f);
+    [branch] if (lengthSquared > 0.000000000001f)
+    {
+        precise float inverseLength = rsqrt(lengthSquared);
+        result = value * inverseLength;
+    }
+    return result;
+}
+
+VSOutput VSDeferred(VSInput input)
+{
+    VSOutput output;
+    precise float4 worldPosition = mul(float4(input.position, 1.0f), world);
+    output.position = mul(worldPosition, vp);
+    precise float3 worldNormal = float3(
+        orderedDot3(input.normal, float3(world[0][0], world[1][0], world[2][0])),
+        orderedDot3(input.normal, float3(world[0][1], world[1][1], world[2][1])),
+        orderedDot3(input.normal, float3(world[0][2], world[1][2], world[2][2])));
+    output.viewNormal = float3(
+        orderedDot3(worldNormal, viewRotation[0].xyz),
+        orderedDot3(worldNormal, viewRotation[1].xyz),
+        orderedDot3(worldNormal, viewRotation[2].xyz));
+    // Tangent frame follows the normal path: world rotation, then view
+    // rotation. Ordinary math only, so clip keeps its legacy precise chain.
+    float3 worldTangent = float3(
+        dot(input.tangent, float3(world[0][0], world[1][0], world[2][0])),
+        dot(input.tangent, float3(world[0][1], world[1][1], world[2][1])),
+        dot(input.tangent, float3(world[0][2], world[1][2], world[2][2])));
+    float3 worldBinormal = float3(
+        dot(input.binormal, float3(world[0][0], world[1][0], world[2][0])),
+        dot(input.binormal, float3(world[0][1], world[1][1], world[2][1])),
+        dot(input.binormal, float3(world[0][2], world[1][2], world[2][2])));
+    output.viewTangent = float3(
+        dot(worldTangent, viewRotation[0].xyz),
+        dot(worldTangent, viewRotation[1].xyz),
+        dot(worldTangent, viewRotation[2].xyz));
+    output.viewBinormal = float3(
+        dot(worldBinormal, viewRotation[0].xyz),
+        dot(worldBinormal, viewRotation[1].xyz),
+        dot(worldBinormal, viewRotation[2].xyz));
+    output.viewPos = float3(
+        dot(worldPosition.xyz, viewRotation[0].xyz),
+        dot(worldPosition.xyz, viewRotation[1].xyz),
+        dot(worldPosition.xyz, viewRotation[2].xyz)) + modelTranslation.xyz;
+    output.hemi = ModelHemi(worldNormal, modelPositive.xyz, modelNegative.xyz);
+    output.uv = input.uv;
+    output.viewDepth = output.position.w;
+    return output;
+}
+
+struct PSOutput
+{
+    uint id : SV_Target0;
+    float4 albedoGloss : SV_Target1;
+    float4 positionData : SV_Target2;
+};
+
+PSOutput PSDeferred(VSOutput input)
+{
+    // Shared dry-calibration body lives in level_model_shader::source
+    // (ModelShadePixel); this entry only forwards the interpolants so both
+    // variants compile one body. b0 still provides the draw id.
+    PSOutput output;
+    output.id = id;
+    ModelPsResult shaded = ModelShadePixel(
+        input.uv, input.hemi, input.viewDepth, input.viewPos,
+        input.viewTangent, input.viewBinormal, input.viewNormal);
+    output.albedoGloss = shaded.albedoGloss;
+    output.positionData = shaded.positionData;
+    return output;
+}
+)";
+
+struct DeferredConstants
+{
+    float vp[16];
+    float world[16];
+    float previous[16];
+    std::uint32_t id;
+    std::uint32_t pad[3];
+    float viewRotation[3][4]{};
+};
+
+static_assert(sizeof(DeferredConstants) == 256, "level_rigid::DeferredConstants must be 256 bytes");
+static_assert(offsetof(DeferredConstants, vp) == 0, "vp must start at 0");
+static_assert(offsetof(DeferredConstants, world) == 64, "world must start at 64");
+static_assert(offsetof(DeferredConstants, previous) == 128, "previous must start at 128");
+static_assert(offsetof(DeferredConstants, id) == 192, "id must start at 192");
+static_assert(offsetof(DeferredConstants, viewRotation) == 208, "viewRotation must start at 208");
 
 } // namespace level_rigid

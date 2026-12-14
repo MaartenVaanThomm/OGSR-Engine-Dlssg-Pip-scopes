@@ -19,15 +19,76 @@
 // float handsProjection[16]{} appended at the end of View, from DX12
 // commit 4ccb32594, attributed to MiMo-V2.6-Pro (Xiaomi, T3 Code);
 // port by Flint 1.1 (openrouter/recursive/flint-v1.1:free).
+// N7 M1 portable view import from DX12 fcef15e26 by GPT-6.3 Astra (Codex).
+// N7 M1 adds the per-view lighting input stream: level_lighting::Stream
+// lighting{} appended at the end of View after handsProjection, filled by the
+// producer from the actual R4 light_Package candidates and validated/hashed
+// by level_lighting.h, so again every earlier mode keeps its exact previous
+// bytes. The original Atmosphere member stays exactly as it was.
+// Lighting stream by Qwen3.8-Max (OpenAI, T3 Code).
+// N7 M1 deferred arm: bool deferred=false appended at the very end of View
+// after lighting{}. The lighting producer sets it true exclusively on a real
+// validated lighting-enabled native view when the exact -level_deferred
+// switch is armed (on top of -level_light_inputs and the native
+// -level_live -level_live_no_import hands pairing); disabled streams and the
+// sanctioned boot view keep false. Additive only: every earlier mode keeps
+// its exact previous bytes.
+// Deferred flag by GLM 5.3 Flash (Z.ai, T3 Code).
+// N7 M1 deferred static material: std::vector<float> staticMaterial{} is
+// appended at the very end of View after deferred, one L_material word per
+// accepted static or tree draw indexed by the dense draw ordinal, filled by
+// the producer only on a real deferred view (view.deferred) and left empty
+// for every other mode, so every earlier mode keeps its exact previous
+// bytes. The word of one draw mirrors CBackend::apply_lmaterial, the stage-0
+// sbase texture's m_material through the same (m_material+.5f)/4.f mapping,
+// with the pinned exact original-shader overrides - 0.15f for
+// deffer_base_aref_bump-hq and 0.95f for the six deffer terrain variants;
+// selectStaticMaterial below is the portable rule, finite values inside
+// [0, 4/3] only.
+// Static material stream by GLM 5.3 Flash (Z.ai, T3 Code).
+// N7 M1 static gloss: std::vector<level_gloss::Binding> staticGloss{} is
+// appended at the very end of View after staticMaterial, one Binding per
+// accepted static draw indexed by the dense draw ordinal, filled by the
+// producer only on a real deferred view (view.deferred) and left empty for
+// every other mode, so every earlier mode keeps its exact previous bytes.
+// The binding carries the gloss mode classified from the exact PS variant
+// name, the resolved texture stage images and the detail/flora scalars;
+// classification and validation live in the standalone level_gloss.h.
+// Static gloss stream by GLM 5.3 Flash (Z.ai, T3 Code).
+// N7 M1 native weather slice 1: level_weather::Stream weather{} is appended
+// at the very end of View after staticGloss, filled by the producer only on a
+// real deferred view (view.deferred) and left disabled for every other mode,
+// so every earlier mode keeps its exact previous bytes. Validation lives in
+// the standalone level_weather.h.
+// Weather stream by Muse Spark (Meta, T3 Code).
+// N7 M1 deferred direct light: level_lighting::Direct direct{} is appended
+// at the very end of View after weather, filled by the producer only on a
+// real deferred view (view.deferred) and left inactive for every other mode,
+// so every earlier mode keeps its exact previous bytes. Validation lives in
+// the standalone level_lighting.h.
+// Direct stream by Muse Spark (Meta, T3 Code).
+// N7 M1 deferred-only animated surfaces: level_model_surface::Stream
+// modelSurface{} is appended at the very end of View after direct, one
+// rigid/skin/hands binding per accepted animated draw, filled by the
+// producer only on a real deferred view (view.deferred) and left empty for
+// every other mode, so every earlier mode keeps its exact previous bytes.
+// Classification and validation live in the standalone
+// level_model_surface.h.
+// Model surface stream by Muse Spark (Meta, T3 Code).
 
 #include <cmath>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "level_catalog.h"
+#include "level_gloss.h"
+#include "level_lighting.h"
+#include "level_model_surface.h"
 #include "level_rigid.h"
 #include "level_skin.h"
+#include "level_weather.h"
 
 namespace level_view {
 
@@ -45,7 +106,73 @@ struct TreeBatch { uint32_t ordinal; int32_t lod; std::vector<TreeInstance> inst
 // fog[3] fogFar sun[3] direction[3] ambient[3].
 struct Atmosphere { float sky[3]{}; float fogNear=0; float fog[3]{}; float fogFar=0; float sun[3]{}; float padSun=0; float direction[3]{}; float padDirection=0; float ambient[3]{}; float padAmbient=0; };
 static_assert(sizeof(Atmosphere) == 80, "level_view::Atmosphere must be 80 bytes");
-struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; Atmosphere atmosphere{}; bool lit=false; level_rigid::Stream rigid{}; level_skin::Stream skin{}; level_skin::Stream hands{}; float handsProjection[16]{}; };
+struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; Atmosphere atmosphere{}; bool lit=false; level_rigid::Stream rigid{}; level_skin::Stream skin{}; level_skin::Stream hands{}; float handsProjection[16]{}; level_lighting::Stream lighting{}; bool deferred=false; std::vector<float> staticMaterial{}; std::vector<level_gloss::Binding> staticGloss{}; level_weather::Stream weather{}; level_lighting::Direct direct{}; level_model_surface::Stream modelSurface{}; };
+
+// Exact case-sensitive PS resource names whose original shaders override the
+// L_material word apply_lmaterial derives from the sbase texture:
+// deffer_base_aref_bump-hq pins 0.15f and the six deffer terrain variants pin
+// 0.95f, verified from the original r3 shader sources - deffer_impl_flat.ps
+// and deffer_terrain_high_flat.ps write 0.95f into pack_gbuffer's pos.w (the
+// SM material word) and the other four include one of these two. Every other
+// observed deffer_base_* draw keeps the texture formula; there is no fuzzy
+// family inference (an aref name never implies flora here, a terrain
+// near-miss never gets the pinned word) and no private shader text. Names
+// shorter than the prefix never match it.
+constexpr char kStaticMaterialArefBumpHq[] = "deffer_base_aref_bump-hq";
+constexpr const char* kStaticMaterialTerrain[] = {
+    "deffer_impl_flat",
+    "deffer_impl_flat_d",
+    "deffer_impl_lmh_flat",
+    "deffer_impl_lmh_flat_d",
+    "deffer_terrain_high_flat",
+    "deffer_terrain_high_flat_d",
+};
+constexpr size_t kStaticMaterialTerrainCount =
+    sizeof(kStaticMaterialTerrain) / sizeof(kStaticMaterialTerrain[0]);
+constexpr char kStaticMaterialPrefix[] = "deffer_base_";
+constexpr float kStaticMaterialMin = 0.f;
+constexpr float kStaticMaterialMax = 4.f / 3.f;
+
+// The index of the exact terrain PS name in kStaticMaterialTerrain, or -1
+// when the name is not one of them: exact case-sensitive equality only, so a
+// near-miss name never selects the pinned terrain word.
+inline int staticMaterialTerrainIndex(std::string_view name) {
+    for (size_t i = 0; i < kStaticMaterialTerrainCount; ++i)
+        if (name == kStaticMaterialTerrain[i])
+            return static_cast<int>(i);
+    return -1;
+}
+
+// One deferred static material word: the level_live_bridge producer passes
+// the group's real PS resource name and the m_material of its exactly one
+// stage-0 sbase texture, and this rule returns the word apply_lmaterial would
+// feed for the draw: the texture formula for every other deffer_base_* name,
+// 0.15f for deffer_base_aref_bump-hq and 0.95f for the six terrain variants,
+// the pinned overrides ignoring textureMaterial entirely. Unsupported shader
+// families, missing names and words that are nonfinite or outside [0, 4/3]
+// are errors, never clamped and never guessed. The name is borrowed as a
+// string_view: one call per static group allocates nothing.
+inline bool selectStaticMaterial(std::string_view name, float textureMaterial, float& out, std::string& error) {
+    if (name.empty()) {
+        error = "static_material_ps_missing";
+        return false;
+    }
+    if (name == kStaticMaterialArefBumpHq) {
+        out = 0.15f;
+    } else if (staticMaterialTerrainIndex(name) >= 0) {
+        out = 0.95f;
+    } else if (name.compare(0, sizeof(kStaticMaterialPrefix) - 1, kStaticMaterialPrefix) == 0) {
+        out = (textureMaterial + 0.5f) / 4.f;
+    } else {
+        error = "static_material_family_unsupported";
+        return false;
+    }
+    if (!std::isfinite(out) || out < kStaticMaterialMin || out > kStaticMaterialMax) {
+        error = "static_material_value_range";
+        return false;
+    }
+    return true;
+}
 
 constexpr uint32_t kMaxRenderWidth = 16384u;
 constexpr uint32_t kMaxRenderHeight = 16384u;
