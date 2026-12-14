@@ -1,0 +1,289 @@
+#pragma once
+// N7 M1 worker G: CPU DDS resolver for the deferred animated surface images
+// (Include/level_model_assets.h, worker B). Included from R4 engine
+// translation units after the PCH (stdafx.h / r4.h); never before it: FS,
+// IReader and string_path come from the engine PCH like level_ui_images.h.
+// Only level_model_assets.h (portable, std + level_texture.h) and
+// DirectXTex.h are included here: never level_texture_loader.h or any bridge,
+// so this header stays acyclic from r__dsgraph_render.cpp and
+// level_live_bridge.h.
+//
+// resolve(name) looks up one logical texture name through the same engine
+// FS roots in the same order as level_texture_loader.h ($level$,
+// $game_saves$, $game_textures$) and decodes the DDS with the same
+// DirectXTex call as CRender::texture_load. No GPU, texture, WIC, upload or
+// readback work anywhere: this is CPU only, single render thread, per level.
+//
+// Names are normalized before the VFS (ASCII lowercase, '/' folded to '\',
+// one trailing ".dds" stripped) and gated by the shared portable validator
+// level_model_surface::validName, so empty, null, malformed and traversal
+// names return nullptr before any FS call. Missing files decode to nullptr
+// with no fallback and no state change.
+//
+// Decode is metadata first: the raw file is capped at 128 MiB + 148 B of DDS
+// header before any decode, then GetMetadataFromDDSMemory gates dimensions,
+// mip count, format, 2D shape and single slice before LoadFromDDSMemory
+// runs, and the tight byte sum of every mip (level_texture::layout, no extra
+// levels past 1x1) is computed before any allocation. After the load the
+// decoded metadata and every mip's width, height, rowPitch and slicePitch
+// are verified against the declared chain, the tight rows are copied with no
+// conversion, and the FNV-1a64 hash must match level_texture::inspect over
+// the same rows; validateImage(image, true) is the last gate. Only the six
+// UNORM non-sRGB formats of the portable contract are accepted
+// (BC1/BC2/BC3, R8G8B8A8, B8G8R8A8, B8G8R8X8); every other format, arrays,
+// cubes, volumes and sRGB spellings fail closed.
+//
+// State is a shared static inline cache keyed by normalized name, holding
+// immutable images until clear: at most level_model_surface::maxImages
+// entries across level_model_surface::maxTextureBytes, no eviction, lookup
+// before cap, no state change on failure. clear() drops everything at level
+// unload and on poisoned runs.
+// Author: Muse Spark (Meta, T3 Code)
+
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include <DirectXTex.h>
+
+#include "../../Include/level_model_assets.h"
+
+namespace level_model_images {
+
+constexpr std::uint32_t maxLevels = 15;
+// Largest raw DDS accepted before any decode: 128 MiB of payload plus the
+// 4 B magic, the 124 B DDS header and the 20 B DX10 extension.
+constexpr std::size_t maxRawBytes =
+    static_cast<std::size_t>(level_model_surface::maxImageBytes) + 148;
+
+struct State {
+    std::unordered_map<std::string, std::shared_ptr<const level_model_surface::Image>> cache;
+    std::uint64_t bytes = 0;
+};
+
+inline State& state() {
+    static State s;
+    return s;
+}
+
+// Same normalization as level_texture_loader.h, plus '/' folded to '\' so
+// the shared portable validator (backslash separators only) accepts VFS
+// spellings: ASCII case fold, one trailing ".dds" stripped.
+inline std::string normalizeName(const char* begin, const char* end) {
+    std::string name;
+    name.reserve(static_cast<std::size_t>(end - begin));
+    for (const char* p = begin; p != end; ++p) {
+        char c = *p;
+        if (c >= 'A' && c <= 'Z')
+            c = static_cast<char>(c - 'A' + 'a');
+        else if (c == '/')
+            c = '\\';
+        name.push_back(c);
+    }
+    if (name.size() >= 4 && name.compare(name.size() - 4, 4, ".dds") == 0)
+        name.resize(name.size() - 4);
+    return name;
+}
+
+inline std::string normalizeName(const char* text) {
+    return normalizeName(text, text + std::strlen(text));
+}
+
+// The six contract formats, typeless-free UNORM only. Any other DXGI format
+// (sRGB spellings included) maps to false and fails closed.
+inline bool mapFormat(DXGI_FORMAT format, level_texture::Format& out) {
+    using level_texture::Format;
+    switch (format) {
+    case DXGI_FORMAT_BC1_UNORM: out = Format::BC1; return true;
+    case DXGI_FORMAT_BC2_UNORM: out = Format::BC2; return true;
+    case DXGI_FORMAT_BC3_UNORM: out = Format::BC3; return true;
+    case DXGI_FORMAT_R8G8B8A8_UNORM: out = Format::RGBA8; return true;
+    case DXGI_FORMAT_B8G8R8A8_UNORM: out = Format::BGRA8; return true;
+    case DXGI_FORMAT_B8G8R8X8_UNORM: out = Format::BGRX8; return true;
+    default: return false;
+    }
+}
+
+// Decode one raw DDS file into the tight portable image. Metadata is fully
+// gated before LoadFromDDSMemory runs, and the tight allocation happens only
+// after every decoded mip checks out. No conversion.
+inline bool decodeDds(const std::uint8_t* data, std::size_t size, const std::string& key,
+    level_model_surface::Image& out) {
+    if (!data || size == 0 || size > maxRawBytes)
+        return false;
+
+    DirectX::TexMetadata meta{};
+    if (FAILED(DirectX::GetMetadataFromDDSMemory(data, size, DirectX::DDS_FLAGS_PERMISSIVE, meta)))
+        return false;
+
+    level_texture::Format format = level_texture::Format::Invalid;
+    if (!mapFormat(meta.format, format))
+        return false;
+    if (meta.dimension != DirectX::TEX_DIMENSION_TEXTURE2D || meta.arraySize != 1 || meta.depth != 1)
+        return false;
+    if (meta.width < 1 || meta.height < 1 || meta.width > level_texture::maxDimension ||
+        meta.height > level_texture::maxDimension)
+        return false;
+    if (meta.mipLevels < 1 || meta.mipLevels > maxLevels)
+        return false;
+
+    // Tight byte total of the declared chain, before any allocation; mirrors
+    // the portable validateImage rule (partial chains allowed, nothing past
+    // 1x1). Every mip's level_texture::layout must succeed.
+    std::uint64_t tight = 0;
+    {
+        std::size_t w = meta.width, h = meta.height;
+        for (std::size_t i = 0; i < meta.mipLevels; ++i) {
+            std::uint32_t rowBytes = 0, rows = 0;
+            if (!level_texture::layout(format, static_cast<std::uint32_t>(w),
+                    static_cast<std::uint32_t>(h), rowBytes, rows))
+                return false;
+            const std::uint64_t mipBytes = static_cast<std::uint64_t>(rowBytes) * rows;
+            if (mipBytes > level_model_surface::maxImageBytes - tight)
+                return false; // would exceed the exact tight max
+            tight += mipBytes;
+            if (w == 1 && h == 1) {
+                if (i + 1 < meta.mipLevels)
+                    return false; // extra levels past 1x1
+                break;
+            }
+            w = w > 1 ? w >> 1 : 1;
+            h = h > 1 ? h >> 1 : 1;
+        }
+    }
+    if (tight == 0 || tight > level_model_surface::maxImageBytes)
+        return false;
+
+    DirectX::ScratchImage scratch{};
+    if (FAILED(DirectX::LoadFromDDSMemory(data, size, DirectX::DDS_FLAGS_PERMISSIVE, nullptr, scratch)))
+        return false;
+    if (scratch.GetImageCount() != meta.mipLevels)
+        return false;
+
+    // Decoded metadata must repeat the declared chain exactly.
+    const DirectX::TexMetadata loaded = scratch.GetMetadata();
+    if (loaded.width != meta.width || loaded.height != meta.height ||
+        loaded.mipLevels != meta.mipLevels || loaded.format != meta.format ||
+        loaded.dimension != meta.dimension || loaded.arraySize != meta.arraySize ||
+        loaded.depth != meta.depth)
+        return false;
+
+    // Per-mip width, height, rowPitch and slicePitch against the chain, via
+    // the same inspect view the hash below is computed over.
+    level_texture::Image view{};
+    view.width = static_cast<std::uint32_t>(meta.width);
+    view.height = static_cast<std::uint32_t>(meta.height);
+    view.format = format;
+    view.mips.reserve(meta.mipLevels);
+    {
+        std::size_t w = meta.width, h = meta.height;
+        for (std::size_t i = 0; i < meta.mipLevels; ++i) {
+            // ScratchImage indexes (mip, item, slice): mip i of the single
+            // 2D slice is GetImage(i, 0, 0).
+            const DirectX::Image* img = scratch.GetImage(i, 0, 0);
+            if (!img || !img->pixels || img->width != w || img->height != h)
+                return false;
+            level_texture::Mip mip{};
+            mip.width = static_cast<std::uint32_t>(img->width);
+            mip.height = static_cast<std::uint32_t>(img->height);
+            mip.data = img->pixels;
+            mip.rowPitch = img->rowPitch;
+            mip.slicePitch = img->slicePitch;
+            view.mips.push_back(mip);
+            w = w > 1 ? w >> 1 : 1;
+            h = h > 1 ? h >> 1 : 1;
+        }
+    }
+
+    std::uint64_t bytes = 0, sourceHash = 0;
+    if (!level_texture::inspect(view, bytes, sourceHash))
+        return false;
+    if (bytes != tight)
+        return false;
+
+    // Tight rows, no conversion: row-by-row copy excludes any decoder pitch
+    // padding, so the stored bytes hash exactly like the inspect view.
+    out.bytes.resize(static_cast<std::size_t>(tight));
+    {
+        std::uint8_t* dst = out.bytes.data();
+        for (const level_texture::Mip& mip : view.mips) {
+            std::uint32_t rowBytes = 0, rows = 0;
+            if (!level_texture::layout(format, mip.width, mip.height, rowBytes, rows))
+                return false;
+            for (std::uint32_t r = 0; r < rows; ++r)
+                std::memcpy(dst + static_cast<std::size_t>(r) * rowBytes,
+                    mip.data + static_cast<std::size_t>(r) * mip.rowPitch, rowBytes);
+            dst += static_cast<std::size_t>(rowBytes) * rows;
+        }
+    }
+
+    out.name = key;
+    out.width = view.width;
+    out.height = view.height;
+    out.levels = static_cast<std::uint32_t>(meta.mipLevels);
+    out.format = format;
+    out.hash = level_model_surface::hashBytes(out.bytes.data(), out.bytes.size());
+    if (out.hash == 0 || out.hash != sourceHash)
+        return false;
+    return level_model_surface::validateImage(out, true);
+}
+
+// Resolve a logical model texture to a shared immutable image. Anything
+// missing, malformed, over a limit or over the cache bounds returns nullptr
+// with no state change and no substitute.
+inline std::shared_ptr<const level_model_surface::Image> resolve(const char* name) {
+    if (!name || !*name)
+        return nullptr;
+    const std::string key = normalizeName(name);
+    if (!level_model_surface::validName(key))
+        return nullptr;
+
+    State& s = state();
+    const auto cached = s.cache.find(key);
+    if (cached != s.cache.end())
+        return cached->second;
+
+    string_path path{};
+    if (!FS.exist(path, "$level$", key.c_str(), ".dds") &&
+        !FS.exist(path, "$game_saves$", key.c_str(), ".dds") &&
+        !FS.exist(path, "$game_textures$", key.c_str(), ".dds"))
+        return nullptr;
+    IReader* file = FS.r_open(path);
+    if (!file)
+        return nullptr;
+
+    // RAII: the FS reader closes on every path below, including an
+    // exception from the decode allocation or the cache insert.
+    struct ReaderGuard {
+        IReader* reader = nullptr;
+        ~ReaderGuard() {
+            if (reader)
+                FS.r_close(reader);
+        }
+    };
+    const ReaderGuard guard{file};
+
+    level_model_surface::Image image{};
+    if (!decodeDds(reinterpret_cast<const std::uint8_t*>(file->pointer()),
+            static_cast<std::size_t>(file->length()), key, image))
+        return nullptr;
+
+    if (s.cache.size() >= level_model_surface::maxImages ||
+        s.bytes + image.bytes.size() > level_model_surface::maxTextureBytes)
+        return nullptr;
+    auto shared = std::make_shared<const level_model_surface::Image>(std::move(image));
+    s.cache.emplace(key, shared);
+    // Counted only after the insert commits, so a throwing emplace leaves
+    // the budget untouched.
+    s.bytes += shared->bytes.size();
+    return shared;
+}
+
+// Called at level unload and on poisoned runs: images never cross a level.
+inline void clear() { state() = State{}; }
+
+} // namespace level_model_images
