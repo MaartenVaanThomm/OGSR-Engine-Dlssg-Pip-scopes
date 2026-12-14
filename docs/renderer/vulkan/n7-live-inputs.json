@@ -1,0 +1,1780 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "scope": "N7 M1 live input collection on N6 diagnostic shading",
+  "revision": "eda5f6a2c",
+  "passed_m1": false,
+  "pilots": {
+    "author": "GPT-6.3 Astra (Codex)",
+    "scope": "N7 M1 lighting input startup pilots, plays 0 through 90, one sample at play 80",
+    "passed_m1": false,
+    "control": "pilot-off-b-vk",
+    "exact_comparison": [
+      "CORDONLIVE",
+      "LEVELRIGID",
+      "LEVELSKIN",
+      "LEVELHANDS",
+      "LEVELTORCH",
+      "route",
+      "captures"
+    ],
+    "compared": [
+      "pilot-off-b-vk",
+      "pilot-d-ref",
+      "pilot-d-vk"
+    ],
+    "runs": {
+      "pilot-off-b-vk": {
+        "exit": 0,
+        "restored": true,
+        "lighting": false,
+        "engine": "6e24f3cfcd382d4b7502b42855844d19d2a47915fff0de48f3cc7ff308a03ebd",
+        "dll": "54dbedc16bf918fac7be2b193231d875b72a66bbda4a6ba4da20cd52d144842d",
+        "log": "dc3e879fa735014d60c5d4a5a7160d50ec836f552ec0d275c1535bb107180416",
+        "fixture": "0cab11742caf845c021c817a70042df625d5b84d75cb741ded60cf193ad2bd70",
+        "route": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165",
+        "captures": {
+          "main.color.raw": "b5667a127a16e59855838895fcd0c279cf4d70781dbbb6dfa296a3078aa4ef84",
+          "main.depth.raw": "a21f7d011693a1859750141b8a2881d2f0ee857af222212bfc594bae0208c12d",
+          "main.hands": "94603c5de96b9c3d0449b4ca3ba2e56ef203b0e4ea56ffb82f97774537e8115e",
+          "main.id.raw": "6796b8432c0f0bbde4f28fe9528b1eefa3d159871208c3a9b34dfe4f1884ba7a",
+          "main.issued": "1fd8b479afff2cce9fab00944a7fc6af444e9f44719d5eca4e35f027bc5d6da0",
+          "main.rigid": "334a73ba5dc535e6090b3c26129b134745d6026c52be5f2dd4effcec11bb7ebe",
+          "main.skin": "b227a1afb8c1f4abd4e784d97b13ceb54f1b096dd2cde78011a428f915aef1ef",
+          "main.trees": "e558d4a2f854e74e9fe0ab328abb9dd1b0f62b5301b023feb2097630bf734ce6"
+        },
+        "rows": {
+          "CORDONLIVE": 91,
+          "LEVELRIGID": 91,
+          "LEVELSKIN": 91,
+          "LEVELHANDS": 91,
+          "LEVELTORCH": 91
+        },
+        "errors": [],
+        "presents": 487,
+        "validation_errors": 0,
+        "validation_warnings": 0
+      },
+      "pilot-d-ref": {
+        "exit": 0,
+        "restored": true,
+        "lighting": true,
+        "engine": "1422089422463d37f735d6f86df6894d1a082d226a6ce2d6732651f51af8241f",
+        "dll": "",
+        "log": "37fd4e6c862485914b70b7b89216a7301cf6250a2d9284f1668a6037add8c602",
+        "fixture": "0cab11742caf845c021c817a70042df625d5b84d75cb741ded60cf193ad2bd70",
+        "route": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165",
+        "captures": {
+          "main.color.raw": "b5667a127a16e59855838895fcd0c279cf4d70781dbbb6dfa296a3078aa4ef84",
+          "main.depth.raw": "a21f7d011693a1859750141b8a2881d2f0ee857af222212bfc594bae0208c12d",
+          "main.hands": "94603c5de96b9c3d0449b4ca3ba2e56ef203b0e4ea56ffb82f97774537e8115e",
+          "main.id.raw": "6796b8432c0f0bbde4f28fe9528b1eefa3d159871208c3a9b34dfe4f1884ba7a",
+          "main.issued": "1fd8b479afff2cce9fab00944a7fc6af444e9f44719d5eca4e35f027bc5d6da0",
+          "main.rigid": "334a73ba5dc535e6090b3c26129b134745d6026c52be5f2dd4effcec11bb7ebe",
+          "main.skin": "b227a1afb8c1f4abd4e784d97b13ceb54f1b096dd2cde78011a428f915aef1ef",
+          "main.trees": "e558d4a2f854e74e9fe0ab328abb9dd1b0f62b5301b023feb2097630bf734ce6"
+        },
+        "rows": {
+          "CORDONLIVE": 91,
+          "LEVELRIGID": 91,
+          "LEVELSKIN": 91,
+          "LEVELHANDS": 91,
+          "LEVELTORCH": 91,
+          "LEVELIVE": 92,
+          "LEVELLIGHTBOOT": 1,
+          "LEVELLIGHT": 91,
+          "LEVELLIGHTDATA": 74
+        },
+        "errors": []
+      },
+      "pilot-d-vk": {
+        "exit": 0,
+        "restored": true,
+        "lighting": true,
+        "engine": "1422089422463d37f735d6f86df6894d1a082d226a6ce2d6732651f51af8241f",
+        "dll": "54dbedc16bf918fac7be2b193231d875b72a66bbda4a6ba4da20cd52d144842d",
+        "log": "9175cd49792dc2cc6c99329b863c3351dda9c4c13ca3dc8898e088a2a07ededc",
+        "fixture": "0cab11742caf845c021c817a70042df625d5b84d75cb741ded60cf193ad2bd70",
+        "route": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165",
+        "captures": {
+          "main.color.raw": "b5667a127a16e59855838895fcd0c279cf4d70781dbbb6dfa296a3078aa4ef84",
+          "main.depth.raw": "a21f7d011693a1859750141b8a2881d2f0ee857af222212bfc594bae0208c12d",
+          "main.hands": "94603c5de96b9c3d0449b4ca3ba2e56ef203b0e4ea56ffb82f97774537e8115e",
+          "main.id.raw": "6796b8432c0f0bbde4f28fe9528b1eefa3d159871208c3a9b34dfe4f1884ba7a",
+          "main.issued": "1fd8b479afff2cce9fab00944a7fc6af444e9f44719d5eca4e35f027bc5d6da0",
+          "main.rigid": "334a73ba5dc535e6090b3c26129b134745d6026c52be5f2dd4effcec11bb7ebe",
+          "main.skin": "b227a1afb8c1f4abd4e784d97b13ceb54f1b096dd2cde78011a428f915aef1ef",
+          "main.trees": "e558d4a2f854e74e9fe0ab328abb9dd1b0f62b5301b023feb2097630bf734ce6"
+        },
+        "rows": {
+          "CORDONLIVE": 91,
+          "LEVELRIGID": 91,
+          "LEVELSKIN": 91,
+          "LEVELHANDS": 91,
+          "LEVELTORCH": 91,
+          "LEVELIVE": 92,
+          "LEVELLIGHTBOOT": 1,
+          "LEVELLIGHT": 91,
+          "LEVELLIGHTDATA": 74
+        },
+        "errors": [],
+        "presents": 487,
+        "validation_errors": 0,
+        "validation_warnings": 0
+      }
+    }
+  },
+  "full_runs": {
+    "inputs-d-ref": {
+      "exit": 0,
+      "restored": true,
+      "engine": "1422089422463d37f735d6f86df6894d1a082d226a6ce2d6732651f51af8241f",
+      "dll": "",
+      "log": "801fac8cbbc530228acd1c85cc6b016b1b02dec1a96772811e120f7277ef68de",
+      "fixture": "90a97de7300e906f45ee9556bdc6a660dd312432887e0eb91af8b062fc2d8466",
+      "route": "f5d03720b1527215d4608b8a28e38a45d7cf40123f1d779779b80db789fe9ed5",
+      "rows": {
+        "CORDONLIVE": 2551,
+        "LEVELRIGID": 2551,
+        "LEVELSKIN": 2551,
+        "LEVELHANDS": 2551,
+        "LEVELTORCH": 2551,
+        "LEVELIVE": 2552,
+        "LEVELLIGHTBOOT": 1,
+        "LEVELLIGHT": 2551,
+        "LEVELLIGHTDATA": 985
+      },
+      "row_sha256": {
+        "CORDONLIVE": "a500510d236e1077a0d8c1bbcc51ca0274920f34cae052e789c79569d005b4fa",
+        "LEVELRIGID": "1f6c1948eb8e71fde1aa1f261cdcc5ea4206c545ac256b1ab9ccb7f0bdd1de10",
+        "LEVELSKIN": "b327b25360e01addf1f13f0b48244c41dffe7abdffabad9fe629a7edac62fbfa",
+        "LEVELHANDS": "045671418af9d56b15c560807b7811f859214045e093a8f92a2f8f5edb13f7a0",
+        "LEVELTORCH": "f09d38ca3c35aad6ce91a6e4131991a217117b6c5e1d7f7d537337176536e513",
+        "LEVELIVE": "d91bfd69238c1733f2e0935b2e19aedef57197eaf9355c5b7409eb5e9965ca5b",
+        "LEVELLIGHTBOOT": "ab9af057a575f1514d480d531f7561ec4c637d655a9ea126953d22b330e8ddd5",
+        "LEVELLIGHT": "f06b2dda326ba0f0fdeba69669275702560112dff6ff3828406fb926830985ee",
+        "LEVELLIGHTDATA": "27a44bcfa81e721bc203f45d86f55ca39784c56debc74a6543ad21c38a2f55e9"
+      }
+    },
+    "inputs-d-vk": {
+      "exit": 0,
+      "restored": true,
+      "engine": "1422089422463d37f735d6f86df6894d1a082d226a6ce2d6732651f51af8241f",
+      "dll": "54dbedc16bf918fac7be2b193231d875b72a66bbda4a6ba4da20cd52d144842d",
+      "log": "96f7f53c51d29663b18da8e8f84ff60f0566cd163e1b2bcf392af02730279be9",
+      "fixture": "90a97de7300e906f45ee9556bdc6a660dd312432887e0eb91af8b062fc2d8466",
+      "route": "f5d03720b1527215d4608b8a28e38a45d7cf40123f1d779779b80db789fe9ed5",
+      "rows": {
+        "CORDONLIVE": 2551,
+        "LEVELRIGID": 2551,
+        "LEVELSKIN": 2551,
+        "LEVELHANDS": 2551,
+        "LEVELTORCH": 2551,
+        "LEVELIVE": 2552,
+        "LEVELLIGHTBOOT": 1,
+        "LEVELLIGHT": 2551,
+        "LEVELLIGHTDATA": 985
+      },
+      "row_sha256": {
+        "CORDONLIVE": "a500510d236e1077a0d8c1bbcc51ca0274920f34cae052e789c79569d005b4fa",
+        "LEVELRIGID": "1f6c1948eb8e71fde1aa1f261cdcc5ea4206c545ac256b1ab9ccb7f0bdd1de10",
+        "LEVELSKIN": "b327b25360e01addf1f13f0b48244c41dffe7abdffabad9fe629a7edac62fbfa",
+        "LEVELHANDS": "045671418af9d56b15c560807b7811f859214045e093a8f92a2f8f5edb13f7a0",
+        "LEVELTORCH": "f09d38ca3c35aad6ce91a6e4131991a217117b6c5e1d7f7d537337176536e513",
+        "LEVELIVE": "d91bfd69238c1733f2e0935b2e19aedef57197eaf9355c5b7409eb5e9965ca5b",
+        "LEVELLIGHTBOOT": "ab9af057a575f1514d480d531f7561ec4c637d655a9ea126953d22b330e8ddd5",
+        "LEVELLIGHT": "f06b2dda326ba0f0fdeba69669275702560112dff6ff3828406fb926830985ee",
+        "LEVELLIGHTDATA": "27a44bcfa81e721bc203f45d86f55ca39784c56debc74a6543ad21c38a2f55e9"
+      },
+      "presents": 2947,
+      "validation_errors": 0,
+      "validation_warnings": 0
+    },
+    "hands-full-b-vk": {
+      "exit": 0,
+      "restored": true,
+      "engine": "abf2699d5dc090e84f7b2ff7fc3b4a75eb8e498731e4d8f97e52994b5ef27df3",
+      "dll": "f0d99324b12c4d9b3728d9a81e23bbdd1663e2bb65236cca9f36022a98950d36",
+      "log": "f0da274b90ca14f86f47e3874bcdc6f2f4f6a905876ae1006abcc3ddc5a401c1",
+      "fixture": "90a97de7300e906f45ee9556bdc6a660dd312432887e0eb91af8b062fc2d8466",
+      "route": "f5d03720b1527215d4608b8a28e38a45d7cf40123f1d779779b80db789fe9ed5",
+      "rows": {
+        "CORDONLIVE": 2551,
+        "LEVELRIGID": 2551,
+        "LEVELSKIN": 2551,
+        "LEVELHANDS": 2551,
+        "LEVELTORCH": 2551
+      },
+      "row_sha256": {
+        "CORDONLIVE": "a500510d236e1077a0d8c1bbcc51ca0274920f34cae052e789c79569d005b4fa",
+        "LEVELRIGID": "1f6c1948eb8e71fde1aa1f261cdcc5ea4206c545ac256b1ab9ccb7f0bdd1de10",
+        "LEVELSKIN": "b327b25360e01addf1f13f0b48244c41dffe7abdffabad9fe629a7edac62fbfa",
+        "LEVELHANDS": "045671418af9d56b15c560807b7811f859214045e093a8f92a2f8f5edb13f7a0",
+        "LEVELTORCH": "f09d38ca3c35aad6ce91a6e4131991a217117b6c5e1d7f7d537337176536e513"
+      },
+      "presents": 2947,
+      "validation_errors": 0,
+      "validation_warnings": 0
+    }
+  },
+  "matched_pair_plane_sha256": {
+    "f1769/main.color.raw": "acf223996a99a40bfdf36e4a91066dc819c42d302b68d2eb4e7f0e4fe3b55137",
+    "f1769/main.depth.raw": "b744ed0c16497ca51790faa2ce932ddd96700c0a7110e801f08ea7d61566bd26",
+    "f1769/main.hands": "ee8c49ffe6fa675112fc9b014eb33d9afb145c55f5768b3e1ea70abcd06c1a7d",
+    "f1769/main.id.raw": "a0ae1091d406834041e2f521430f54d858c85634585dc7e0bd285f4e935be6d8",
+    "f1769/main.issued": "9c6e6e7cc224581516696ea607d5f76d3532b91a0c930c4b668be0b82f0a2133",
+    "f1769/main.rigid": "13e11276c43c9d5407e373bd05e56faef3646d9e314cc1fe5ecc9117253d57e5",
+    "f1769/main.skin": "4127423e21750af5aa36beeebd6d2cc34a913e0d86438fd3e309ed7316a1989d",
+    "f1769/main.trees": "3c26fb307dca3b586c8142d0bf6527be40340dec6283cf1c2ec5db30880345ea",
+    "f2125/main.color.raw": "01cea42d3da0294dc15306be52d5133847408808c6398e6a6c518eb529d57a2b",
+    "f2125/main.depth.raw": "071f04e5e5caca8a1c92da1b0222ae9da18c750a8d99a0b2e2c0e078b16107b5",
+    "f2125/main.hands": "578df7edadf5794cb600ec96affbe67ad39d1ce77eaa440c77763ab43220774f",
+    "f2125/main.id.raw": "838e039ecd987d0b31ad6d78d069e86642c7fd3ffbf54af435a9ab41f9f035ce",
+    "f2125/main.issued": "6d01bc3d0acff9d02569e598ecce5afc77a8334f4e7e54a27b6928bbd5d6edac",
+    "f2125/main.rigid": "69ecee49e188e4ef1e164c465c666c3165922a7704af1ff553a99044b6ba74e6",
+    "f2125/main.skin": "6cbef30811ea13ce1f5297adf964b7cf3234ed3a1543059b1e95ec0b14204ad7",
+    "f2125/main.trees": "007f905fd6b912806bd232375d0cbab0cf1a4d3e11527fc147c3fc1bc780e418",
+    "f250/main.color.raw": "0f326174ad643f435624e82d2d4cb8e028700921a31aa254a897f12aef91953c",
+    "f250/main.depth.raw": "35ef5ae85430abf7b90dad9e847ef439bc183f4551d3f75068cae733a406d8ed",
+    "f250/main.hands": "46c09d85c14fdf0ecce96b7cb1e5011101d3907cb11722d32ed5010b574b3872",
+    "f250/main.id.raw": "6a619cd4ee4e49148f35df4cf83c1795932623b013c3e5f5a94b8fb1f5b21bb7",
+    "f250/main.issued": "1fd8b479afff2cce9fab00944a7fc6af444e9f44719d5eca4e35f027bc5d6da0",
+    "f250/main.rigid": "2d887a4e302553e2bebedfddb014bd5d0d018cbc317ef5c949ea7a5d7eef1bc2",
+    "f250/main.skin": "31d28398c0fe23ebfc5c554919a98e95e7868cafbce8c1583f364caed466155f",
+    "f250/main.trees": "e558d4a2f854e74e9fe0ab328abb9dd1b0f62b5301b023feb2097630bf734ce6",
+    "f2500/main.color.raw": "e1b5cf1b6196b3472d0425206279b593a740646a33fa50dbfc0ca23f08c2b930",
+    "f2500/main.depth.raw": "faedd31851e7306ab642ae0c63b94b6e695933fcf2c8d45fa3d1a2ad1a56e2e3",
+    "f2500/main.hands": "3ce662930d05d66a0688386e561c59af46319914376842353da6b0b445ac9fe6",
+    "f2500/main.id.raw": "9a24d3a8b5f526e06042d287f358043b1842b05c84e7238e7b70411b68134f36",
+    "f2500/main.issued": "03de72506e03562f0559fce3276f9aa0b39dc6699a089c7bd1a15fc6709c5696",
+    "f2500/main.rigid": "6bf833f6368c2f08db28f834bf264c2387d8ffa5acb5ab3d2ad062a1a0682d6c",
+    "f2500/main.skin": "22f79900701d66aa3dbcaa45e9080c69bc660c2ac6147351e46d074360bec984",
+    "f2500/main.trees": "3dcb2cf340a9e0beb8f8e6d18321ce25e0e4ee587e0d985454af128eddaee9c6",
+    "f251/main.color.raw": "c40a4048993df2465283777d9628ad99499879dac74b131167535c10ecd50b90",
+    "f251/main.depth.raw": "ac7b2ac76ced3acd5c3b54f61a7436aee2295e78577efe5e7375c86a150548f8",
+    "f251/main.hands": "095a56f8c3632a2cf243ec24e1a7cb4e0d40e227afb90473ade8b76169778755",
+    "f251/main.id.raw": "51b37a06df2bb8cdbc67119237439cfdd4a2768e855688674ad8e64d729f90e4",
+    "f251/main.issued": "1fd8b479afff2cce9fab00944a7fc6af444e9f44719d5eca4e35f027bc5d6da0",
+    "f251/main.rigid": "02b88bdb60b158181e484b18d3ed2e48183cb1882f93b388e32bb47a9df0ae90",
+    "f251/main.skin": "57103d04237f868b528db5b6d2f956789dcec98658cf00ae9f2b8b9e6bb6d956",
+    "f251/main.trees": "e558d4a2f854e74e9fe0ab328abb9dd1b0f62b5301b023feb2097630bf734ce6",
+    "f439/main.color.raw": "cddc8954ec2a4171d82c39ae38b09d48f4670e1594760f5236460d8833dbe2be",
+    "f439/main.depth.raw": "203afb9c21ea8c76a976a216d9fe00553a4f345b3cd511db0449397679392074",
+    "f439/main.hands": "6cc55b52a6d1eb1a7f4c1d1d190d4bb8ac4ebe3ead0a4ce4c1fbf679cd964641",
+    "f439/main.id.raw": "e1a3a83e9caeae8ace45ce7330bb8085288010a18374623cbde265018dbdfa3f",
+    "f439/main.issued": "1fd8b479afff2cce9fab00944a7fc6af444e9f44719d5eca4e35f027bc5d6da0",
+    "f439/main.rigid": "7f13133c20e68b72c148fc9cf5dba510926c91fa8a2d296a9b282e15cce801fb",
+    "f439/main.skin": "428c1b707ed1d095396a6329371cf568c1ebf0001c58ba05c99e7cfd79ca715d",
+    "f439/main.trees": "e558d4a2f854e74e9fe0ab328abb9dd1b0f62b5301b023feb2097630bf734ce6",
+    "f440/main.color.raw": "39c89b019dbab9b636e43b8d94d8c6b6ff0ef0cbfae93995fa618b3a1d6d2033",
+    "f440/main.depth.raw": "00142559f6c45e4d08abe45d873ce71d7454df4bb0a5c3e7bf1f8961c3bc23d3",
+    "f440/main.hands": "90ea45195e08482d1ba193b495e44e7743d4e46ebc219942a8ea908058b8e73c",
+    "f440/main.id.raw": "9459820055b4c8cf024268e77287f9a8289f275ada164c631051a49615a1f531",
+    "f440/main.issued": "1fd8b479afff2cce9fab00944a7fc6af444e9f44719d5eca4e35f027bc5d6da0",
+    "f440/main.rigid": "ae809f00952b340c99f1ed280a3f58a18def75a17356461754ca98346f7a70e9",
+    "f440/main.skin": "8cdbf3124e283e6b19685e0a36c5878c2b90d987d92fa827d97c44a344b19e25",
+    "f440/main.trees": "e558d4a2f854e74e9fe0ab328abb9dd1b0f62b5301b023feb2097630bf734ce6",
+    "f441/main.color.raw": "90827ba9ffe57b9c1055e0e312fd64554b1e3ce32fb7c2dec8d893bb4537ee8f",
+    "f441/main.depth.raw": "42c631acf45822c24d51d134881b0837f278b7067ae440208dbe656c6cac63ed",
+    "f441/main.hands": "34d45f19852519f400699c590f240ed4344433db722746b63dd304588f50c04b",
+    "f441/main.id.raw": "7ab3a3a5adce87798732607a237618a8ab73fe68b0cc390e0f2322390bbf6347",
+    "f441/main.issued": "1fd8b479afff2cce9fab00944a7fc6af444e9f44719d5eca4e35f027bc5d6da0",
+    "f441/main.rigid": "ae70ad963551e3cc951b2b5e45c2e560b5f679671a153c8afb7d835e07b57b94",
+    "f441/main.skin": "67c85c8322591833061da30fffc7390c316d880dc14ddfe0eb884616dd48fb01",
+    "f441/main.trees": "e558d4a2f854e74e9fe0ab328abb9dd1b0f62b5301b023feb2097630bf734ce6",
+    "f489/main.color.raw": "9eb23983969455825d74f21f65ebb20bf8c4e78430c5fcac4dc0e93b0f09949c",
+    "f489/main.depth.raw": "5948da2dfaca115f5fd11d564c704837ce986363683fb5b0e76c09f1607a5277",
+    "f489/main.hands": "3def48f9ab2c49459f87347485ff7ca67b01228b267daba3a611cfe9755cb682",
+    "f489/main.id.raw": "862595e762598c7149a11fa96bf9e7d7d435571401a40643ced3b09507812399",
+    "f489/main.issued": "e574c437a6d48c272166172ed6479223c3bb5122bf5ed170a518e8fce421c0cb",
+    "f489/main.rigid": "e5d41b60e23be7d301c9f813f8bc30a2f1557eff1dda1f910458e2ef5e8a06c2",
+    "f489/main.skin": "a108f12a4eeb17c3bec07a6131258acf67bb122957bb1c4e19a3882d3e4bf45c",
+    "f489/main.trees": "97c253b180dacfcea7e0c8c650fb7b94cc0a578610b57172b2a474d0bc557fa1",
+    "f490/main.color.raw": "582feb045a60ffb8e1d6fbdb69f3f4fb55ea5eaad13de5e218fee2c8a1cf5bab",
+    "f490/main.depth.raw": "eb75e67d61fff847a753c2272c0fcd2f155ad9103f9bb257a05b6dcd4e43840d",
+    "f490/main.hands": "e6bd266b32ab2f6f7cecdb93e1e07e2f8ed916a0991b5f83470b10aa66321057",
+    "f490/main.id.raw": "85791e9227daca76e4f1d32341bc1a31dd18cb199f36f76126987cd33c537c29",
+    "f490/main.issued": "77fe729224aa54cd204a2ea065aab310e5239efd8dcaa68c607e08ee0bb3498d",
+    "f490/main.rigid": "d18030c15037f0528cba5957df252550f06f0a33851263a2ccd1dfde4987852b",
+    "f490/main.skin": "c549301164fb42238e4b7ad4093026ffd7bc6fde2263f3eaa734e3a06c9a8e9d",
+    "f490/main.trees": "1d1558056e89c836ff0c0dc494560ed8ce3d919d6cc5997c877f9ebc8233c083",
+    "f710/main.color.raw": "4717ce5bbaf9d45749d5006a37ddff07032d1b7c6a16a934b6415b48b94c5178",
+    "f710/main.depth.raw": "96c4aeb77f25813810756d870a0e33c5d95e0e79e94f5689f7c404faed9770ed",
+    "f710/main.hands": "6cf44ff30eaee533cf37d7943d0bb2c95d3370032be20cfc8dd8c0c42cf305cd",
+    "f710/main.id.raw": "38627a5c0c68301d289de44ebcec8fc0c616860a55b90a80f399fd1cdf22f3b1",
+    "f710/main.issued": "fdab5093e6eefb65ae545da67f3994cf3eec1ec6c7e6adc20cef99b5792d9642",
+    "f710/main.rigid": "eac6d489501564c6a49bae3892d3ec8f49a3943a50df61d15e855003eceac409",
+    "f710/main.skin": "5e33909ca57f63c706c81b485997e3e880cc8fbe896d6dbb7f16c6cabd6fea03",
+    "f710/main.trees": "9102c4d5a4b6f1dee23f8e802f5a77e461a0650b56de54386f98294ce63a0f11",
+    "f712/main.color.raw": "07699a0386d569b3968fb8d97d1c5330af2312c02a2f6865f16ea911d24d8154",
+    "f712/main.depth.raw": "300739bb15935222f46fe9f4aa28d7b19f7701a25660369c55ffe26de8700f8e",
+    "f712/main.hands": "3f2145ac9d569326e7aa1e2d92b00db9ee17f333716eea5c3f0317e3ed741b99",
+    "f712/main.id.raw": "9b79a39810e93117e4df2f38718d4bd9c1e46e9b9b6f4c1cefe09af59b7e52a1",
+    "f712/main.issued": "7fc8f826eaa6526a40d1573256ff97b3d9c61fc331fd930258b55fad4bcde976",
+    "f712/main.rigid": "194ea333e8134d59fd765e07ebe96c4857cc7e756dae592330fcc8dacd349d8a",
+    "f712/main.skin": "435ca405e8dbc81c254653c3104e264abc115487f35cbaea09f3cc3fe569ebc0",
+    "f712/main.trees": "db23654e529c6113e65b17b00107959c5bff5e8b0d47ddded678e1033f4a50f8",
+    "f759/main.color.raw": "30abc47868a10c5d808387e1cc110f1587843df32dd7619253bb2bb7ec8aff96",
+    "f759/main.depth.raw": "bf87854ba2ef3df553a07661054ca5e94777a9b24e7d536376e96be889643056",
+    "f759/main.hands": "f5891c698c0bb2796e62a422ffab0909d8fd5f163fea067849f491d7dbf3cf42",
+    "f759/main.id.raw": "25b967227cafad8c306dab4f90b7306e443e142177aec86329e1d0eb71f5188e",
+    "f759/main.issued": "2e7117744f933530d6e63954f3d300cc4b71b9332b738b08c50db9a309a1f6dc",
+    "f759/main.rigid": "277a715a314c3920b98ee09b2a1512f510ce2bcc92d7509885d40d0b7987c2b4",
+    "f759/main.skin": "a06bc62a1d561685c5b4040510a219f3fea457e3eb68b15aacfd36cdb715abb9",
+    "f759/main.trees": "56390c600f27edd85c7bd22a6425d8d6707ef7fba2e860d432a9231264b655d1",
+    "f760/main.color.raw": "76e293f81003ff215707d267e4cea90eff3e2d554035cbc6e1145ecf4f69bd53",
+    "f760/main.depth.raw": "72a3e539578a66a687235adef503d5d4602fdf647743aeddf58e766a7e000a79",
+    "f760/main.hands": "a27e1968e57d4e9d3cb5c3f649bd9f97454c074aa508d19f212388d878cf1dd1",
+    "f760/main.id.raw": "0b30beaf3fa33f5552c16b94de6cc947051beb6132fbc718695a63dee55de94c",
+    "f760/main.issued": "f20d8f880da2b594eb2d511b2b3a6661aa8dee86ad384768bad8558303eb5695",
+    "f760/main.rigid": "a0869880db76769cb32875e264cbac74ed3017191ab4a8f66d82ecc8219977af",
+    "f760/main.skin": "3c3037abc488f5844ce39b5b1925e85071cd4bad26afc6fefaa9b391289e667c",
+    "f760/main.trees": "f0d0f1159b76bc75a4e36cd0127206fee55a325f6a7f18c637cae22f86f261d6",
+    "f80/main.color.raw": "b5667a127a16e59855838895fcd0c279cf4d70781dbbb6dfa296a3078aa4ef84",
+    "f80/main.depth.raw": "a21f7d011693a1859750141b8a2881d2f0ee857af222212bfc594bae0208c12d",
+    "f80/main.hands": "94603c5de96b9c3d0449b4ca3ba2e56ef203b0e4ea56ffb82f97774537e8115e",
+    "f80/main.id.raw": "6796b8432c0f0bbde4f28fe9528b1eefa3d159871208c3a9b34dfe4f1884ba7a",
+    "f80/main.issued": "1fd8b479afff2cce9fab00944a7fc6af444e9f44719d5eca4e35f027bc5d6da0",
+    "f80/main.rigid": "334a73ba5dc535e6090b3c26129b134745d6026c52be5f2dd4effcec11bb7ebe",
+    "f80/main.skin": "b227a1afb8c1f4abd4e784d97b13ceb54f1b096dd2cde78011a428f915aef1ef",
+    "f80/main.trees": "e558d4a2f854e74e9fe0ab328abb9dd1b0f62b5301b023feb2097630bf734ce6",
+    "f800/main.color.raw": "d37cd88b653631523ed972613a92727499b0c21c5ea402c9103a48408adffb62",
+    "f800/main.depth.raw": "1a043dbdbbf180115b06109c10021ed12b4e9c804f9d302d966cc941b29e2094",
+    "f800/main.hands": "e629f2f9bc08242597a83a6d3f0b5484183707dc416280282fe2bdaaf8aacddb",
+    "f800/main.id.raw": "a9f4452f000dcdd695182bbd6f9a0fefe826a93659c0bb14dc9ce71193195861",
+    "f800/main.issued": "27686470ae9b5f9c319d85bbe5870278a724fd23921949476ddbabf4a3f55d38",
+    "f800/main.rigid": "a03a7431ac2f27cac827e4ec0571e1d71f34ff05f39b25ce17b6c28fcc55363e",
+    "f800/main.skin": "d53950c401e542522100ccccdfd0f4beefebf5c20a72cda42917df9bde1bf760",
+    "f800/main.trees": "7707c984f6ebb0a6636c88d64915289c0290c064d11c6eedcb172df57e688474"
+  },
+  "row_hash_rule": "Strip decorated prefix, marker and following space. Strip outer whitespace, join values in device order with LF, include final LF. SHA-256 over UTF-8.",
+  "input_verification": {
+    "tool": "level_lighting_inputs",
+    "author": "DeepSeek V4.1 Flash (T3 Code)",
+    "contract": "N7 M1 lighting input contract v1",
+    "mode": "pair_contract_validation",
+    "parity_claimed": false,
+    "note": "Validates the logging contract and cross-run identity of the lighting input stream; it does not prove rendered shading, shadowing, submitted counts or final image parity.",
+    "status": "valid",
+    "inputs": {
+      "frames": [
+        80,
+        250,
+        251,
+        439,
+        440,
+        441,
+        489,
+        490,
+        710,
+        712,
+        759,
+        760,
+        800,
+        1769,
+        2125,
+        2500
+      ],
+      "last": 2550,
+      "sampled_plays": 16,
+      "fnv_checked": true
+    },
+    "requirements": {
+      "sampled_views": 16,
+      "views_with_lights": 13,
+      "views_with_active_sun": 16,
+      "lights_total": 921
+    },
+    "boot": {
+      "native": {
+        "dev": 29,
+        "line": 3051,
+        "play": 4294967295,
+        "view": "main",
+        "sector": -1,
+        "generation": 1
+      },
+      "control": {
+        "dev": 29,
+        "line": 3192,
+        "play": 4294967295,
+        "view": "main",
+        "sector": -1,
+        "generation": 1
+      },
+      "agreement": true
+    },
+    "pair": {
+      "active_views": 2551,
+      "summaries_matched": 2551,
+      "word_sets_compared": 16,
+      "word_sets_matched": 16,
+      "mismatches": []
+    },
+    "streams": {
+      "native": {
+        "views": 2552,
+        "active_views": 2551,
+        "edge_views": 1,
+        "main_plays": {
+          "count": 2551,
+          "first": 0,
+          "last": 2550
+        },
+        "summaries": 2551,
+        "boot": {
+          "dev": 29,
+          "line": 3051,
+          "play": 4294967295,
+          "view": "main",
+          "sector": -1,
+          "generation": 1
+        },
+        "samples": 16,
+        "lights_total": 921,
+        "max_lights": 73,
+        "distinct_digests": 16
+      },
+      "control": {
+        "views": 2552,
+        "active_views": 2551,
+        "edge_views": 1,
+        "main_plays": {
+          "count": 2551,
+          "first": 0,
+          "last": 2550
+        },
+        "summaries": 2551,
+        "boot": {
+          "dev": 29,
+          "line": 3192,
+          "play": 4294967295,
+          "view": "main",
+          "sector": -1,
+          "generation": 1
+        },
+        "samples": 16,
+        "lights_total": 921,
+        "max_lights": 73,
+        "distinct_digests": 16
+      }
+    },
+    "samples": [
+      {
+        "play": 80,
+        "view": "main",
+        "device_frame": 477,
+        "generation": 1,
+        "lights": 70,
+        "groups": {
+          "shadowed": 60,
+          "point": 10,
+          "spot": 0
+        },
+        "summary": {
+          "point": 10,
+          "spot": 0,
+          "shadowed": 60,
+          "digest": "4af104e7a4612a7f"
+        },
+        "sun_active": 1,
+        "weather": {
+          "rain": 0.0,
+          "wetness": 0.0,
+          "fog_density": 0.899999976
+        },
+        "environment": {
+          "ambient": [
+            0.039999999,
+            0.039999999,
+            0.039999999,
+            0.0
+          ],
+          "environment": [
+            2.902634144,
+            2.723267555,
+            2.703049898,
+            0.008800637
+          ],
+          "sun_color": [
+            0.900000036,
+            0.405792058,
+            0.153633654,
+            0.715200007
+          ],
+          "sun_direction": [
+            -0.242259115,
+            0.028948978,
+            0.969779551,
+            0.0
+          ],
+          "fog": [
+            0.33235997,
+            0.32259804,
+            0.367324114,
+            0.0
+          ],
+          "sun_direction_length_error": 5e-08
+        },
+        "key_ranges": {
+          "all": {
+            "min": 1.0,
+            "max": 10.0
+          },
+          "shadowed": {
+            "min": 1.0,
+            "max": 8.0
+          },
+          "point": {
+            "min": 2.0,
+            "max": 10.0
+          },
+          "spot": null
+        },
+        "words": 1178,
+        "chunks": 74,
+        "digest": "4af104e7a4612a7f",
+        "vp_max_abs_error": 3.789326e-06,
+        "vp_max_scaled_error": 0.002253,
+        "inv_range2_max_rel_error": 8.4052e-08,
+        "ok": true,
+        "pair_summary": true,
+        "pair_words": true
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "device_frame": 647,
+        "generation": 1,
+        "lights": 70,
+        "groups": {
+          "shadowed": 60,
+          "point": 10,
+          "spot": 0
+        },
+        "summary": {
+          "point": 10,
+          "spot": 0,
+          "shadowed": 60,
+          "digest": "a5ac2f12276eeceb"
+        },
+        "sun_active": 1,
+        "weather": {
+          "rain": 0.0,
+          "wetness": 0.0,
+          "fog_density": 0.900000036
+        },
+        "environment": {
+          "ambient": [
+            0.039999999,
+            0.039999999,
+            0.039999999,
+            0.0
+          ],
+          "environment": [
+            2.904277563,
+            2.725137711,
+            2.704126596,
+            0.011948785
+          ],
+          "sun_color": [
+            0.900000036,
+            0.406075418,
+            0.153860316,
+            0.715200007
+          ],
+          "sun_direction": [
+            -0.241797119,
+            0.028709922,
+            0.969902039,
+            0.0
+          ],
+          "fog": [
+            0.332202554,
+            0.322382689,
+            0.367082328,
+            0.0
+          ],
+          "sun_direction_length_error": 3.5e-08
+        },
+        "key_ranges": {
+          "all": {
+            "min": 1.0,
+            "max": 10.0
+          },
+          "shadowed": {
+            "min": 1.0,
+            "max": 8.0
+          },
+          "point": {
+            "min": 2.0,
+            "max": 10.0
+          },
+          "spot": null
+        },
+        "words": 1178,
+        "chunks": 74,
+        "digest": "a5ac2f12276eeceb",
+        "vp_max_abs_error": 8.010808e-06,
+        "vp_max_scaled_error": 0.0024,
+        "inv_range2_max_rel_error": 8.4052e-08,
+        "ok": true,
+        "pair_summary": true,
+        "pair_words": true
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "device_frame": 648,
+        "generation": 1,
+        "lights": 70,
+        "groups": {
+          "shadowed": 60,
+          "point": 10,
+          "spot": 0
+        },
+        "summary": {
+          "point": 10,
+          "spot": 0,
+          "shadowed": 60,
+          "digest": "8cec76168667faa4"
+        },
+        "sun_active": 1,
+        "weather": {
+          "rain": 0.0,
+          "wetness": 0.0,
+          "fog_density": 0.899999976
+        },
+        "environment": {
+          "ambient": [
+            0.039999999,
+            0.039999999,
+            0.039999999,
+            0.0
+          ],
+          "environment": [
+            2.904286623,
+            2.725148201,
+            2.704132795,
+            0.011966869
+          ],
+          "sun_color": [
+            0.899999976,
+            0.406077057,
+            0.153861612,
+            0.715200007
+          ],
+          "sun_direction": [
+            -0.241794392,
+            0.028708752,
+            0.969902694,
+            0.0
+          ],
+          "fog": [
+            0.33220166,
+            0.322381467,
+            0.367080957,
+            0.0
+          ],
+          "sun_direction_length_error": 2.2e-08
+        },
+        "key_ranges": {
+          "all": {
+            "min": 1.0,
+            "max": 10.0
+          },
+          "shadowed": {
+            "min": 1.0,
+            "max": 8.0
+          },
+          "point": {
+            "min": 2.0,
+            "max": 10.0
+          },
+          "spot": null
+        },
+        "words": 1178,
+        "chunks": 74,
+        "digest": "8cec76168667faa4",
+        "vp_max_abs_error": 8.004454e-06,
+        "vp_max_scaled_error": 0.002424,
+        "inv_range2_max_rel_error": 8.4052e-08,
+        "ok": true,
+        "pair_summary": true,
+        "pair_words": true
+      },
+      {
+        "play": 439,
+        "view": "main",
+        "device_frame": 836,
+        "generation": 1,
+        "lights": 70,
+        "groups": {
+          "shadowed": 60,
+          "point": 10,
+          "spot": 0
+        },
+        "summary": {
+          "point": 10,
+          "spot": 0,
+          "shadowed": 60,
+          "digest": "219bc521bb5d40d5"
+        },
+        "sun_active": 1,
+        "weather": {
+          "rain": 0.0,
+          "wetness": 0.0,
+          "fog_density": 0.899999917
+        },
+        "environment": {
+          "ambient": [
+            0.039999999,
+            0.039999999,
+            0.039999999,
+            0.0
+          ],
+          "environment": [
+            2.906104088,
+            2.727216244,
+            2.705323219,
+            0.015448496
+          ],
+          "sun_color": [
+            0.900000036,
+            0.406390369,
+            0.154112279,
+            0.715200007
+          ],
+          "sun_direction": [
+            -0.241374329,
+            0.028182272,
+            0.970022798,
+            0.0
+          ],
+          "fog": [
+            0.332027584,
+            0.322143316,
+            0.36681354,
+            0.0
+          ],
+          "sun_direction_length_error": 1.7e-08
+        },
+        "key_ranges": {
+          "all": {
+            "min": 1.0,
+            "max": 10.0
+          },
+          "shadowed": {
+            "min": 1.0,
+            "max": 8.0
+          },
+          "point": {
+            "min": 2.0,
+            "max": 10.0
+          },
+          "spot": null
+        },
+        "words": 1178,
+        "chunks": 74,
+        "digest": "219bc521bb5d40d5",
+        "vp_max_abs_error": 1.568901e-06,
+        "vp_max_scaled_error": 0.002009,
+        "inv_range2_max_rel_error": 8.4052e-08,
+        "ok": true,
+        "pair_summary": true,
+        "pair_words": true
+      },
+      {
+        "play": 440,
+        "view": "main",
+        "device_frame": 837,
+        "generation": 1,
+        "lights": 70,
+        "groups": {
+          "shadowed": 60,
+          "point": 10,
+          "spot": 0
+        },
+        "summary": {
+          "point": 10,
+          "spot": 0,
+          "shadowed": 60,
+          "digest": "d6c580b7a8dcc178"
+        },
+        "sun_active": 1,
+        "weather": {
+          "rain": 0.0,
+          "wetness": 0.0,
+          "fog_density": 0.899999976
+        },
+        "environment": {
+          "ambient": [
+            0.039999999,
+            0.039999999,
+            0.039999999,
+            0.0
+          ],
+          "environment": [
+            2.906114101,
+            2.727227688,
+            2.705329895,
+            0.015467303
+          ],
+          "sun_color": [
+            0.900000036,
+            0.406392097,
+            0.15411365,
+            0.715200007
+          ],
+          "sun_direction": [
+            -0.241363436,
+            0.028201457,
+            0.970024884,
+            0.0
+          ],
+          "fog": [
+            0.332026631,
+            0.322142005,
+            0.36681211,
+            0.0
+          ],
+          "sun_direction_length_error": 4.7e-08
+        },
+        "key_ranges": {
+          "all": {
+            "min": 1.0,
+            "max": 10.0
+          },
+          "shadowed": {
+            "min": 1.0,
+            "max": 8.0
+          },
+          "point": {
+            "min": 2.0,
+            "max": 10.0
+          },
+          "spot": null
+        },
+        "words": 1178,
+        "chunks": 74,
+        "digest": "d6c580b7a8dcc178",
+        "vp_max_abs_error": 1.442262e-06,
+        "vp_max_scaled_error": 0.001436,
+        "inv_range2_max_rel_error": 8.4052e-08,
+        "ok": true,
+        "pair_summary": true,
+        "pair_words": true
+      },
+      {
+        "play": 441,
+        "view": "main",
+        "device_frame": 838,
+        "generation": 1,
+        "lights": 70,
+        "groups": {
+          "shadowed": 60,
+          "point": 10,
+          "spot": 0
+        },
+        "summary": {
+          "point": 10,
+          "spot": 0,
+          "shadowed": 60,
+          "digest": "1caf6ec64284022e"
+        },
+        "sun_active": 1,
+        "weather": {
+          "rain": 0.0,
+          "wetness": 0.0,
+          "fog_density": 0.899999976
+        },
+        "environment": {
+          "ambient": [
+            0.039999999,
+            0.039999999,
+            0.039999999,
+            0.0
+          ],
+          "environment": [
+            2.906123161,
+            2.727238417,
+            2.705336094,
+            0.015485387
+          ],
+          "sun_color": [
+            0.900000036,
+            0.406393707,
+            0.154114947,
+            0.715200007
+          ],
+          "sun_direction": [
+            -0.241352946,
+            0.028215311,
+            0.970027149,
+            0.0
+          ],
+          "fog": [
+            0.332025737,
+            0.322140783,
+            0.366810739,
+            0.0
+          ],
+          "sun_direction_length_error": 9e-09
+        },
+        "key_ranges": {
+          "all": {
+            "min": 1.0,
+            "max": 10.0
+          },
+          "shadowed": {
+            "min": 1.0,
+            "max": 8.0
+          },
+          "point": {
+            "min": 2.0,
+            "max": 10.0
+          },
+          "spot": null
+        },
+        "words": 1178,
+        "chunks": 74,
+        "digest": "1caf6ec64284022e",
+        "vp_max_abs_error": 2.896275e-06,
+        "vp_max_scaled_error": 0.002253,
+        "inv_range2_max_rel_error": 8.4052e-08,
+        "ok": true,
+        "pair_summary": true,
+        "pair_words": true
+      },
+      {
+        "play": 489,
+        "view": "main",
+        "device_frame": 886,
+        "generation": 1,
+        "lights": 71,
+        "groups": {
+          "shadowed": 60,
+          "point": 11,
+          "spot": 0
+        },
+        "summary": {
+          "point": 11,
+          "spot": 0,
+          "shadowed": 60,
+          "digest": "66287601c69d19c1"
+        },
+        "sun_active": 1,
+        "weather": {
+          "rain": 0.0,
+          "wetness": 0.0,
+          "fog_density": 0.899999976
+        },
+        "environment": {
+          "ambient": [
+            0.039999999,
+            0.039999999,
+            0.039999999,
+            0.0
+          ],
+          "environment": [
+            2.906587601,
+            2.727766514,
+            2.705640078,
+            0.01637442
+          ],
+          "sun_color": [
+            0.900000036,
+            0.406473696,
+            0.154178962,
+            0.715200007
+          ],
+          "sun_direction": [
+            -0.182252273,
+            0.076574355,
+            0.980265558,
+            0.0
+          ],
+          "fog": [
+            0.331981272,
+            0.322079986,
+            0.366742432,
+            0.0
+          ],
+          "sun_direction_length_error": 4.3e-08
+        },
+        "key_ranges": {
+          "all": {
+            "min": 1.0,
+            "max": 10.0
+          },
+          "shadowed": {
+            "min": 1.0,
+            "max": 8.0
+          },
+          "point": {
+            "min": 1.0,
+            "max": 10.0
+          },
+          "spot": null
+        },
+        "words": 1194,
+        "chunks": 75,
+        "digest": "66287601c69d19c1",
+        "vp_max_abs_error": 2.7881e-06,
+        "vp_max_scaled_error": 0.002715,
+        "inv_range2_max_rel_error": 8.4052e-08,
+        "ok": true,
+        "pair_summary": true,
+        "pair_words": true
+      },
+      {
+        "play": 490,
+        "view": "main",
+        "device_frame": 887,
+        "generation": 1,
+        "lights": 71,
+        "groups": {
+          "shadowed": 60,
+          "point": 11,
+          "spot": 0
+        },
+        "summary": {
+          "point": 11,
+          "spot": 0,
+          "shadowed": 60,
+          "digest": "32dab2cd775cf03d"
+        },
+        "sun_active": 1,
+        "weather": {
+          "rain": 0.0,
+          "wetness": 0.0,
+          "fog_density": 0.899999917
+        },
+        "environment": {
+          "ambient": [
+            0.039999999,
+            0.039999999,
+            0.039999999,
+            0.0
+          ],
+          "environment": [
+            2.906597376,
+            2.727777481,
+            2.705646515,
+            0.016393229
+          ],
+          "sun_color": [
+            0.900000036,
+            0.406475425,
+            0.154180303,
+            0.715200007
+          ],
+          "sun_direction": [
+            -0.184142739,
+            0.075416468,
+            0.980001926,
+            0.0
+          ],
+          "fog": [
+            0.331980348,
+            0.322078705,
+            0.366741002,
+            0.0
+          ],
+          "sun_direction_length_error": 1.6e-08
+        },
+        "key_ranges": {
+          "all": {
+            "min": 1.0,
+            "max": 10.0
+          },
+          "shadowed": {
+            "min": 1.0,
+            "max": 8.0
+          },
+          "point": {
+            "min": 1.0,
+            "max": 10.0
+          },
+          "spot": null
+        },
+        "words": 1194,
+        "chunks": 75,
+        "digest": "32dab2cd775cf03d",
+        "vp_max_abs_error": 8.561867e-06,
+        "vp_max_scaled_error": 0.002448,
+        "inv_range2_max_rel_error": 8.4052e-08,
+        "ok": true,
+        "pair_summary": true,
+        "pair_words": true
+      },
+      {
+        "play": 710,
+        "view": "main",
+        "device_frame": 1107,
+        "generation": 1,
+        "lights": 73,
+        "groups": {
+          "shadowed": 61,
+          "point": 12,
+          "spot": 0
+        },
+        "summary": {
+          "point": 12,
+          "spot": 0,
+          "shadowed": 61,
+          "digest": "06706050ef76b9a9"
+        },
+        "sun_active": 1,
+        "weather": {
+          "rain": 0.0,
+          "wetness": 0.0,
+          "fog_density": 0.899999976
+        },
+        "environment": {
+          "ambient": [
+            0.039999999,
+            0.039999999,
+            0.039999999,
+            0.0
+          ],
+          "environment": [
+            2.90872407,
+            2.730197668,
+            2.707040071,
+            0.020467304
+          ],
+          "sun_color": [
+            0.900000095,
+            0.406842113,
+            0.154473647,
+            0.715200007
+          ],
+          "sun_direction": [
+            -0.400898099,
+            -0.098096296,
+            0.910855532,
+            0.0
+          ],
+          "fog": [
+            0.331776649,
+            0.321800053,
+            0.366428107,
+            0.0
+          ],
+          "sun_direction_length_error": 1.6e-08
+        },
+        "key_ranges": {
+          "all": {
+            "min": 1.0,
+            "max": 30.0
+          },
+          "shadowed": {
+            "min": 1.0,
+            "max": 30.0
+          },
+          "point": {
+            "min": 1.0,
+            "max": 10.0
+          },
+          "spot": null
+        },
+        "words": 1226,
+        "chunks": 77,
+        "digest": "06706050ef76b9a9",
+        "vp_max_abs_error": 5.523767e-06,
+        "vp_max_scaled_error": 0.002052,
+        "inv_range2_max_rel_error": 9.4558e-08,
+        "ok": true,
+        "pair_summary": true,
+        "pair_words": true
+      },
+      {
+        "play": 712,
+        "view": "main",
+        "device_frame": 1109,
+        "generation": 1,
+        "lights": 73,
+        "groups": {
+          "shadowed": 61,
+          "point": 12,
+          "spot": 0
+        },
+        "summary": {
+          "point": 12,
+          "spot": 0,
+          "shadowed": 61,
+          "digest": "3c2dae0e9264a83a"
+        },
+        "sun_active": 1,
+        "weather": {
+          "rain": 0.0,
+          "wetness": 0.0,
+          "fog_density": 0.899999976
+        },
+        "environment": {
+          "ambient": [
+            0.039999999,
+            0.039999999,
+            0.039999999,
+            0.0
+          ],
+          "environment": [
+            2.908743382,
+            2.730219603,
+            2.707052708,
+            0.020504195
+          ],
+          "sun_color": [
+            0.900000036,
+            0.406845391,
+            0.154476315,
+            0.715200007
+          ],
+          "sun_direction": [
+            -0.400566816,
+            -0.099098913,
+            0.910892785,
+            0.0
+          ],
+          "fog": [
+            0.331774801,
+            0.32179749,
+            0.366425306,
+            0.0
+          ],
+          "sun_direction_length_error": 1.7e-08
+        },
+        "key_ranges": {
+          "all": {
+            "min": 1.0,
+            "max": 30.0
+          },
+          "shadowed": {
+            "min": 1.0,
+            "max": 30.0
+          },
+          "point": {
+            "min": 1.0,
+            "max": 10.0
+          },
+          "spot": null
+        },
+        "words": 1226,
+        "chunks": 77,
+        "digest": "3c2dae0e9264a83a",
+        "vp_max_abs_error": 6.741539e-06,
+        "vp_max_scaled_error": 0.002207,
+        "inv_range2_max_rel_error": 9.4558e-08,
+        "ok": true,
+        "pair_summary": true,
+        "pair_words": true
+      },
+      {
+        "play": 759,
+        "view": "main",
+        "device_frame": 1156,
+        "generation": 1,
+        "lights": 72,
+        "groups": {
+          "shadowed": 61,
+          "point": 11,
+          "spot": 0
+        },
+        "summary": {
+          "point": 11,
+          "spot": 0,
+          "shadowed": 61,
+          "digest": "ce93b89a041187a2"
+        },
+        "sun_active": 1,
+        "weather": {
+          "rain": 0.0,
+          "wetness": 0.0,
+          "fog_density": 0.899999976
+        },
+        "environment": {
+          "ambient": [
+            0.039999999,
+            0.039999999,
+            0.039999999,
+            0.0
+          ],
+          "environment": [
+            2.909197569,
+            2.730736494,
+            2.707350254,
+            0.021374421
+          ],
+          "sun_color": [
+            0.900000036,
+            0.406923711,
+            0.154538959,
+            0.715200007
+          ],
+          "sun_direction": [
+            -0.324794352,
+            -0.04632752,
+            0.944649339,
+            0.0
+          ],
+          "fog": [
+            0.33173129,
+            0.321737975,
+            0.366358459,
+            0.0
+          ],
+          "sun_direction_length_error": 8e-09
+        },
+        "key_ranges": {
+          "all": {
+            "min": 1.0,
+            "max": 30.0
+          },
+          "shadowed": {
+            "min": 1.0,
+            "max": 30.0
+          },
+          "point": {
+            "min": 1.0,
+            "max": 10.0
+          },
+          "spot": null
+        },
+        "words": 1210,
+        "chunks": 76,
+        "digest": "ce93b89a041187a2",
+        "vp_max_abs_error": 1.118444e-05,
+        "vp_max_scaled_error": 0.00338,
+        "inv_range2_max_rel_error": 9.4558e-08,
+        "ok": true,
+        "pair_summary": true,
+        "pair_words": true
+      },
+      {
+        "play": 760,
+        "view": "main",
+        "device_frame": 1157,
+        "generation": 1,
+        "lights": 70,
+        "groups": {
+          "shadowed": 60,
+          "point": 10,
+          "spot": 0
+        },
+        "summary": {
+          "point": 10,
+          "spot": 0,
+          "shadowed": 60,
+          "digest": "62217cefd3940494"
+        },
+        "sun_active": 1,
+        "weather": {
+          "rain": 0.0,
+          "wetness": 0.0,
+          "fog_density": 0.899999976
+        },
+        "environment": {
+          "ambient": [
+            0.039999999,
+            0.039999999,
+            0.039999999,
+            0.0
+          ],
+          "environment": [
+            2.909207344,
+            2.7307477,
+            2.707356691,
+            0.021393228
+          ],
+          "sun_color": [
+            0.900000036,
+            0.40692538,
+            0.154540315,
+            0.715200007
+          ],
+          "sun_direction": [
+            -0.325265527,
+            -0.046553712,
+            0.944476008,
+            0.0
+          ],
+          "fog": [
+            0.331730336,
+            0.321736693,
+            0.366356999,
+            0.0
+          ],
+          "sun_direction_length_error": 7.9e-08
+        },
+        "key_ranges": {
+          "all": {
+            "min": 1.0,
+            "max": 10.0
+          },
+          "shadowed": {
+            "min": 1.0,
+            "max": 8.0
+          },
+          "point": {
+            "min": 2.0,
+            "max": 10.0
+          },
+          "spot": null
+        },
+        "words": 1178,
+        "chunks": 74,
+        "digest": "62217cefd3940494",
+        "vp_max_abs_error": 8.94334e-06,
+        "vp_max_scaled_error": 0.002703,
+        "inv_range2_max_rel_error": 8.4052e-08,
+        "ok": true,
+        "pair_summary": true,
+        "pair_words": true
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "device_frame": 1197,
+        "generation": 1,
+        "lights": 71,
+        "groups": {
+          "shadowed": 60,
+          "point": 11,
+          "spot": 0
+        },
+        "summary": {
+          "point": 11,
+          "spot": 0,
+          "shadowed": 60,
+          "digest": "05c3fb13be0e6c45"
+        },
+        "sun_active": 1,
+        "weather": {
+          "rain": 0.0,
+          "wetness": 0.0,
+          "fog_density": 0.900000036
+        },
+        "environment": {
+          "ambient": [
+            0.040000003,
+            0.040000003,
+            0.040000003,
+            0.0
+          ],
+          "environment": [
+            2.909594059,
+            2.731187582,
+            2.707609892,
+            0.022133971
+          ],
+          "sun_color": [
+            0.900000036,
+            0.406992078,
+            0.154593647,
+            0.715200007
+          ],
+          "sun_direction": [
+            -0.3946338,
+            -0.08821176,
+            0.914594293,
+            0.0
+          ],
+          "fog": [
+            0.331693321,
+            0.321686029,
+            0.366300106,
+            0.0
+          ],
+          "sun_direction_length_error": 6.5e-08
+        },
+        "key_ranges": {
+          "all": {
+            "min": 1.0,
+            "max": 10.0
+          },
+          "shadowed": {
+            "min": 1.0,
+            "max": 8.0
+          },
+          "point": {
+            "min": 1.0,
+            "max": 10.0
+          },
+          "spot": null
+        },
+        "words": 1194,
+        "chunks": 75,
+        "digest": "05c3fb13be0e6c45",
+        "vp_max_abs_error": 1.253542e-05,
+        "vp_max_scaled_error": 0.004007,
+        "inv_range2_max_rel_error": 8.4052e-08,
+        "ok": true,
+        "pair_summary": true,
+        "pair_words": true
+      },
+      {
+        "play": 1769,
+        "view": "main",
+        "device_frame": 2166,
+        "generation": 1,
+        "lights": 0,
+        "groups": {
+          "shadowed": 0,
+          "point": 0,
+          "spot": 0
+        },
+        "summary": {
+          "point": 0,
+          "spot": 0,
+          "shadowed": 0,
+          "digest": "5566b51ae204c9f5"
+        },
+        "sun_active": 1,
+        "weather": {
+          "rain": 0.0,
+          "wetness": 0.0,
+          "fog_density": 0.899999976
+        },
+        "environment": {
+          "ambient": [
+            0.040000003,
+            0.040000003,
+            0.040000003,
+            0.0
+          ],
+          "environment": [
+            2.918961048,
+            2.741846561,
+            2.713747025,
+            0.040078126
+          ],
+          "sun_color": [
+            0.900000095,
+            0.408607095,
+            0.155885622,
+            0.715200007
+          ],
+          "sun_direction": [
+            -0.899762511,
+            -0.239453644,
+            -0.364814103,
+            0.0
+          ],
+          "fog": [
+            0.330796093,
+            0.320458651,
+            0.364921987,
+            0.0
+          ],
+          "sun_direction_length_error": 2.3e-08
+        },
+        "key_ranges": {
+          "all": null,
+          "shadowed": null,
+          "point": null,
+          "spot": null
+        },
+        "words": 58,
+        "chunks": 4,
+        "digest": "5566b51ae204c9f5",
+        "vp_max_abs_error": 1.018558e-05,
+        "vp_max_scaled_error": 0.003841,
+        "inv_range2_max_rel_error": 0.0,
+        "ok": true,
+        "pair_summary": true,
+        "pair_words": true
+      },
+      {
+        "play": 2125,
+        "view": "main",
+        "device_frame": 2522,
+        "generation": 1,
+        "lights": 0,
+        "groups": {
+          "shadowed": 0,
+          "point": 0,
+          "spot": 0
+        },
+        "summary": {
+          "point": 0,
+          "spot": 0,
+          "shadowed": 0,
+          "digest": "ccba4973ce827f5a"
+        },
+        "sun_active": 1,
+        "weather": {
+          "rain": 0.0,
+          "wetness": 0.0,
+          "fog_density": 0.899999976
+        },
+        "environment": {
+          "ambient": [
+            0.039999999,
+            0.039999999,
+            0.039999999,
+            0.0
+          ],
+          "environment": [
+            2.922402143,
+            2.745762587,
+            2.716001511,
+            0.046671007
+          ],
+          "sun_color": [
+            0.900000036,
+            0.4092004,
+            0.156360313,
+            0.715200007
+          ],
+          "sun_direction": [
+            -0.899055302,
+            -0.236158311,
+            -0.368685246,
+            0.0
+          ],
+          "fog": [
+            0.330466449,
+            0.320007682,
+            0.364415675,
+            0.0
+          ],
+          "sun_direction_length_error": 3e-09
+        },
+        "key_ranges": {
+          "all": null,
+          "shadowed": null,
+          "point": null,
+          "spot": null
+        },
+        "words": 58,
+        "chunks": 4,
+        "digest": "ccba4973ce827f5a",
+        "vp_max_abs_error": 7.367781e-06,
+        "vp_max_scaled_error": 0.002578,
+        "inv_range2_max_rel_error": 0.0,
+        "ok": true,
+        "pair_summary": true,
+        "pair_words": true
+      },
+      {
+        "play": 2500,
+        "view": "main",
+        "device_frame": 2897,
+        "generation": 1,
+        "lights": 0,
+        "groups": {
+          "shadowed": 0,
+          "point": 0,
+          "spot": 0
+        },
+        "summary": {
+          "point": 0,
+          "spot": 0,
+          "shadowed": 0,
+          "digest": "07c6a205980ec8f0"
+        },
+        "sun_active": 1,
+        "weather": {
+          "rain": 0.0,
+          "wetness": 0.0,
+          "fog_density": 0.899999976
+        },
+        "environment": {
+          "ambient": [
+            0.039999999,
+            0.039999999,
+            0.039999999,
+            0.0
+          ],
+          "environment": [
+            2.926027298,
+            2.749887705,
+            2.718376398,
+            0.053615451
+          ],
+          "sun_color": [
+            0.900000036,
+            0.409825385,
+            0.156860307,
+            0.715200007
+          ],
+          "sun_direction": [
+            -0.899449944,
+            -0.233623475,
+            -0.369336933,
+            0.0
+          ],
+          "fog": [
+            0.330119222,
+            0.319532692,
+            0.363882333,
+            0.0
+          ],
+          "sun_direction_length_error": 5e-08
+        },
+        "key_ranges": {
+          "all": null,
+          "shadowed": null,
+          "point": null,
+          "spot": null
+        },
+        "words": 58,
+        "chunks": 4,
+        "digest": "07c6a205980ec8f0",
+        "vp_max_abs_error": 1.1215572e-05,
+        "vp_max_scaled_error": 0.004301,
+        "inv_range2_max_rel_error": 0.0,
+        "ok": true,
+        "pair_summary": true,
+        "pair_words": true
+      }
+    ],
+    "failures": [],
+    "warnings": []
+  },
+  "hands_check": {
+    "ok": true,
+    "runs": {
+      "r4": {
+        "route_sha256": "f5d03720b1527215d4608b8a28e38a45d7cf40123f1d779779b80db789fe9ed5",
+        "log_sha256": "801fac8cbbc530228acd1c85cc6b016b1b02dec1a96772811e120f7277ef68de",
+        "records_sha256": "3aa7b5014f53c08a87a29706e0b6ac5ed1fb2b77bf56b3dff46a3d267c3a9efd"
+      },
+      "vk": {
+        "route_sha256": "f5d03720b1527215d4608b8a28e38a45d7cf40123f1d779779b80db789fe9ed5",
+        "log_sha256": "96f7f53c51d29663b18da8e8f84ff60f0566cd163e1b2bcf392af02730279be9",
+        "records_sha256": "3aa7b5014f53c08a87a29706e0b6ac5ed1fb2b77bf56b3dff46a3d267c3a9efd",
+        "presents": 2947,
+        "world_presents": 2919,
+        "generations": 1,
+        "stale_rejected": false,
+        "validation_errors": 0,
+        "validation_warnings": 0
+      }
+    },
+    "visible_pixel_kinds": {
+      "1": 20576669,
+      "2": 17470171,
+      "3": 15790385,
+      "0": 190018
+    },
+    "tree_visible_pixels": {
+      "ST": 9919733,
+      "PM": 8424534
+    },
+    "multi_instance_batches": 803
+  },
+  "negative_control": {
+    "pair": [
+      "pilot-c-vk",
+      "pilot-c-ref"
+    ],
+    "status": "invalid",
+    "errors": 6,
+    "first": {
+      "code": "marker_error",
+      "target": "native:line 3050",
+      "detail": "native:line 3050: LEVELLIGHT error projection_not_perspective"
+    }
+  }
+}
