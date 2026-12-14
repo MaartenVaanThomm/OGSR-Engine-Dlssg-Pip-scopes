@@ -8,14 +8,23 @@
 // push-constant block is the unchanged 84-byte surface block (only vp is
 // read here) and the atmosphere UBO is the exact 80-byte
 // level_view::Atmosphere layout as five std140 vec4s at set 1 binding 0
-// (sky+fogNear, fog+fogFar, sun+pad, direction+pad, ambient+pad). The ray
-// reconstruction, orderedDot3, normalized and inversesqrt keep the DX12
-// ordered math, including pow(cosine, 128) and
-// smoothstep(0.99992, 0.99997, cosine) for the sun disc. Outputs match
-// surface.frag: location 0 the geometry id, always 0 for sky, locations
-// 1..2 the rendered color vec4(color, 1.0) for the color and display
-// attachments. No samplers and no discard: PSSky never clips.
+// (sky+fogNear, fog+fogFar, sun+pad, direction+pad, ambient+pad). PSSky.asm
+// (FXC 10.1 /Ges /O3) lowers cross(x, y) to two separate precise
+// multiplies of the swizzled plane vectors and one precise subtract and
+// lowers the fog gradient to four separate precise ops (mul 2*sky, sub
+// 2*sky - fog, mul gradientFactor*delta, add fog + gradientFactor*delta),
+// so the cross and the gradient are written out with the same swizzles and
+// operation order instead of cross()/mix(), whose single instructions
+// drifted one code on two of 587066 Cordon pixels. The ray reconstruction,
+// orderedDot3, normalized and inversesqrt keep the DX12 ordered math,
+// including pow(cosine, 128) and smoothstep(0.99992, 0.99997, cosine) for
+// the sun disc. Outputs match surface.frag: location 0 the geometry id,
+// always 0 for sky, locations 1..2 the rendered color vec4(color, 1.0) for
+// the color and display attachments. No samplers and no discard: PSSky
+// never clips.
 // GLM-5.3-flash (T3 Code), worker N4.4 GLSL.
+// Cross/gradient FXC-order revision by GLM-5.3-flash (T3 Code), worker
+// N4.4 Sky.
 layout(location=0) in vec2 ndc;
 layout(push_constant) uniform Constants { mat4 vp; uint visual; uint material; uint kind; float scale; float alphaRef; } pc;
 layout(set=1, binding=0, std140) uniform Atmosphere
@@ -54,12 +63,15 @@ void main()
     precise vec3 column3 = vec3(pc.vp[0][3], pc.vp[1][3], pc.vp[2][3]);
     precise vec3 x = column0 - ndc.x * column3;
     precise vec3 y = column1 - ndc.y * column3;
-    precise vec3 ray = normalized(cross(x, y));
+    precise vec3 crossA = x.yzx * y.zxy;
+    precise vec3 crossB = x.zxy * y.yzx;
+    precise vec3 ray = normalized(crossA - crossB);
     if (orderedDot3(ray, column3) < 0.0)
         ray = -ray;
     precise vec3 lightDirection = -normalized(atmosphere.directionPad.xyz);
     precise float gradientFactor = clamp(0.20 + 1.6 * ray.y, 0.0, 1.0);
-    precise vec3 gradient = mix(atmosphere.fogFogFar.xyz, 2.0 * atmosphere.skyFogNear.xyz, gradientFactor);
+    precise vec3 delta = 2.0 * atmosphere.skyFogNear.xyz - atmosphere.fogFogFar.xyz;
+    precise vec3 gradient = atmosphere.fogFogFar.xyz + gradientFactor * delta;
     precise float cosine = clamp(orderedDot3(ray, lightDirection), 0.0, 1.0);
     precise vec3 color =
         clamp(gradient + atmosphere.sunPad.xyz

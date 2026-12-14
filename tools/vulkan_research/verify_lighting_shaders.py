@@ -1,6 +1,8 @@
 """Verify the lighting shader build with real SDK tools. GLM-5.3-flash (T3 Code), worker N4.4 GLSL.
 Surface hash refreshed to the b5ab7eca7 measured instance FMA order by
 GLM-5.3-flash (T3 Code), worker N4.4 Pin.
+Sky cross/gradient FXC-order revision by GLM-5.3-flash (T3 Code), worker
+N4.4 Sky.
 
 Independent lighting-side counterpart of verify_surface_shaders.py: it runs
 compile_lighting.py (glslangValidator, spirv-val, spirv-dis reflection)
@@ -9,10 +11,14 @@ header with the built one to fail closed on a stale header, recompiles in a
 second scratch directory for determinism, pins the exact source lines the
 SPIR-V reflection cannot see (the column-major vp column extraction of
 PSSky, the VSSky NDC corners and the lit kind != 0 guard that keeps the
-diagnostic magenta unlit), then corrupts the sources in 27 ways (13 lit
-fragment, 11 sky fragment, 3 sky vertex) that must each be rejected with its
-documented reason and leave no header behind. The unchanged unlit surface
-header is verified by invoking the untouched verify_surface_shaders.py (its
+diagnostic magenta unlit), then corrupts the sources in 28 ways (13 lit
+fragment, 12 sky fragment, 3 sky vertex) that must each be rejected with its
+documented reason and leave no header behind. The sky fragment reflection
+pins the explicit PSSky.asm (FXC 10.1 /Ges /O3) unfused order: the Cross and
+FMix extended instructions are rejected, the cross must be the x.yzx *
+y.zxy and x.zxy * y.yzx swizzled multiplies minus their difference, and a
+control reverts the fog gradient to mix() to fail. The unchanged unlit
+surface header is verified by invoking the untouched verify_surface_shaders.py (its
 16 static + tree controls) on the built surface header and requiring its
 PASS line to carry the pinned SHA-256
 8481102950626585cd91f8a39475b65ccee668a55676c1d397b645751bf59ed4. Tools
@@ -69,7 +75,8 @@ CONTROLS = [
     ("skyubooffset", "sky.frag", "    vec4 fogFogFar;", "    layout(offset=48) vec4 fogFogFar;", "differ from the level_view::Atmosphere layout"),
     ("skyprecise", "sky.frag", "precise ", "", "NoContraction"),
     ("skycolumn", "sky.frag", "pc.vp[1][0]", "pc.vp[0][1]", "column extraction"),
-    ("skycross", "sky.frag", "cross(x, y)", "normalize(x - y)", "lost the Cross extended instruction"),
+    ("skycross", "sky.frag", "precise vec3 crossA = x.yzx * y.zxy;", "precise vec3 crossA = x.yzx * y.yzx;", "cross swizzles differ from the FXC"),
+    ("skymixback", "sky.frag", "precise vec3 gradient = atmosphere.fogFogFar.xyz + gradientFactor * delta;", "precise vec3 gradient = mix(atmosphere.fogFogFar.xyz, 2.0 * atmosphere.skyFogNear.xyz, gradientFactor);", "must not use the FMix extended instruction"),
     ("skyvertvarying", "sky.vert", "layout(location=0) out vec2 ndc;", "layout(location=3) out vec2 ndc;", "skyVertex outputs differ"),
     ("skyvertid", "sky.vert", "gl_VertexIndex", "1", "VertexIndex builtin"),
     ("skyvertcorner", "sky.vert", "corner = vec2(3.0, -1.0);", "corner = vec2(4.0, -1.0);", "NDC corners"),

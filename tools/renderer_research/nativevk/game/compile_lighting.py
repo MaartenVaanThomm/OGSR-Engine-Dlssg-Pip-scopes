@@ -3,6 +3,8 @@
 embedded SPIR-V header.
 
 GLM-5.3-flash (T3 Code), worker N4.4 GLSL.
+Sky cross/gradient FXC-order revision by GLM-5.3-flash (T3 Code), worker
+N4.4 Sky.
 sdk_tool, run, parse_lines, canonical, collect, located, block_struct,
 check_push_constants and the header array emitter are reused from
 compile_surface.py (GLM-5.3-flash (T3 Code), workers N4.2/N4.3 GLSL); their
@@ -42,12 +44,20 @@ ogsr_engine/Include/level_surface_shader.h at 459263f0c:
 - skyFragment mirrors PSSky: input location 0 vec2 ndc, outputs locations
   0..2 as above with the geometry id stored as constant zero (sky never
   writes visual + 1) and alpha 1 in both rendered outputs. No samplers and
-  no OpKill: PSSky never clips. The InverseSqrt, Cross, Pow and SmoothStep
-  extended instructions must survive (normalized/cross ray reconstruction,
+  no OpKill: PSSky never clips. The InverseSqrt, Pow and SmoothStep
+  extended instructions must survive (normalized ray reconstruction,
   pow(cosine, 128) and smoothstep(0.99992, 0.99997) sun disc), with the
-  disassembled 128/0.999920011/0.999970019 float constants. NoContraction
-  floor of 14 keeps the ordered math (17 measured; a probe dropping the
-  precise qualifiers of the ray/column locals measures 13 and fails).
+  disassembled 128/0.999920011/0.999970019 float constants. The Cross and
+  FMix extended instructions are rejected: PSSky.asm (FXC 10.1 /Ges /O3)
+  lowers cross(x, y) to two separate precise multiplies of the swizzled
+  plane vectors minus their difference (x.yzx * y.zxy and x.zxy * y.yzx,
+  one mul, mul, sub) and lowers the fog gradient to the separate
+  mul/sub/mul/add chain fog + gradientFactor * (2 * sky - fog), so the
+  module must carry exactly that unfused shape. NoContraction floor of 23
+  pins the measured emission of the unfused chains (the explicit chain
+  keeps the ray/column reconstruction decorated by usage, so only dropping
+  the precise qualifiers themselves loses decorations: dropping every one
+  collapses to 0 and fails).
 - Both fragments carry the unchanged 84-byte push constant block (mat4 vp
   at 0 column major/MatrixStride 16, uint visual 64, uint material 68,
   uint kind 72, float scale 76, float alphaRef 80) and exactly one extra
@@ -78,17 +88,24 @@ SKY_VERTEX_INPUTS = {}
 SKY_VERTEX_OUTPUTS = {0: "vec2"}
 SKY_FRAGMENT_INPUTS = {0: "vec2"}
 # Measured with VulkanSDK 1.4.363.0 (glslang 16.6.0): litFragment 31
-# (unlit terrain 14 + lighting chains 17), skyFragment 17 (13 after the
-# precise-loss probe of the ray/column locals), both collapse to 0 when
-# every precise qualifier is dropped.
+# (unlit terrain 14 + lighting chains 17), skyFragment 23 with the explicit
+# FXC cross and gradient chains (the pre-B build measured 17, and a probe
+# dropping the precise qualifiers of the ray/column locals now keeps 23
+# because the explicit chain propagates precision by usage), and every
+# build collapses to 0 when every precise qualifier is dropped.
 LIT_FRAGMENT_CONTRACTIONS = 22
-SKY_FRAGMENT_CONTRACTIONS = 14
+SKY_FRAGMENT_CONTRACTIONS = 23
 # level_view::Atmosphere as five std140 vec4s: sky+fogNear, fog+fogFar,
 # sun+pad, direction+pad, ambient+pad (80 bytes).
 ATMOSPHERE_MEMBERS = [("vec4", 0), ("vec4", 16), ("vec4", 32), ("vec4", 48),
                       ("vec4", 64)]
 LIT_DESCRIPTOR_PAIRS = {("0", str(b)) for b in range(6)} | {("1", "0")}
 SKY_DESCRIPTOR_PAIRS = {("1", "0")}
+# The PSSky.asm (FXC 10.1 /Ges /O3) cross swizzles: x.yzx * y.zxy and
+# x.zxy * y.yzx (mul r1, r2.zxyz, r3.yzxy / mul r2, r2.xyzx, r3.xyzx),
+# subtracted in that order (add r1, r1, -r2).
+SKY_CROSS_YZX = ("1", "2", "0")
+SKY_CROSS_ZXY = ("2", "0", "1")
 
 
 def extinst_counts(disassembly):
@@ -98,6 +115,57 @@ def extinst_counts(disassembly):
         if opcode == "ExtInst" and len(operands) >= 3:
             counts[operands[2]] = counts.get(operands[2], 0) + 1
     return counts
+
+
+def check_sky_cross(table, disassembly):
+    """The explicit PSSky.asm cross decomposition instead of the Cross
+    extended instruction: exactly two multiplies, each pairing the .yzx
+    swizzle of one ray plane vector with the .zxy swizzle of the other in
+    the FXC operand order, and one subtract of those two products."""
+    failure = ("compile_lighting: skyFragment cross swizzles differ from the FXC "
+               "x.yzx * y.zxy - x.zxy * y.yzx plane decomposition")
+    stores = {}
+    for _, opcode, operands in parse_lines(disassembly):
+        if opcode == "Store" and len(operands) == 2:
+            stores.setdefault(operands[0], []).append(operands[1])
+
+    def written_value(value):
+        load = table.get(value)
+        if not load or load[0] != "Load":
+            return value
+        written = stores.get(load[1][1], [])
+        return written[0] if len(written) == 1 else None
+
+    swizzles = {}
+    for result, opcode, operands in parse_lines(disassembly):
+        if opcode != "VectorShuffle" or len(operands) != 6 or operands[0] != "%v3float":
+            continue
+        load = table.get(operands[1])
+        if not load or load[0] != "Load":
+            continue
+        swizzles[result] = (tuple(operands[3:]), load[1][1])
+    products = []
+    for result, opcode, operands in parse_lines(disassembly):
+        if opcode != "FMul" or len(operands) != 3 or operands[0] != "%v3float":
+            continue
+        left, right = swizzles.get(operands[1]), swizzles.get(operands[2])
+        if not left or not right:
+            continue
+        if left[1] == right[1] or {left[0], right[0]} != {SKY_CROSS_YZX, SKY_CROSS_ZXY}:
+            continue
+        products.append((result, left[1], left[0], right[1], right[0]))
+    if len(products) != 2:
+        raise SystemExit(f"{failure} ({len(products)} swizzled multiplies)")
+    first, second = products
+    if (first[1], first[3]) != (second[1], second[3]) or first[2] == second[2]:
+        raise SystemExit(f"{failure} (pairings {first[2:]} and {second[2:]})")
+    differences = [(written_value(operands[1]), written_value(operands[2]))
+                   for _, opcode, operands in parse_lines(disassembly)
+                   if opcode == "FSub" and len(operands) == 3 and operands[0] == "%v3float"]
+    results = {first[0], second[0]}
+    if sum(1 for left, right in differences
+           if left in results and right in results and left != right) != 1:
+        raise SystemExit(f"{failure} (the products are not subtracted in order)")
 
 
 def is_constant(table, operand, opcode, operands):
@@ -253,13 +321,21 @@ def check_sky_fragment(disassembly):
         raise SystemExit("compile_lighting: skyFragment outputs differ from the surface contract")
     if "DemoteToHelperInvocation" in capabilities or demotes or kills:
         raise SystemExit("compile_lighting: skyFragment must not kill or demote: PSSky never clips")
+    counts = extinst_counts(disassembly)
+    for instruction in ("InverseSqrt", "Pow", "SmoothStep"):
+        if counts.get(instruction, 0) < 1:
+            raise SystemExit(f"compile_lighting: skyFragment lost the {instruction} extended instruction")
+    if counts.get("Cross", 0):
+        raise SystemExit("compile_lighting: skyFragment must not use the Cross extended "
+                         "instruction; the ray is the explicit FXC swizzle decomposition")
+    if counts.get("FMix", 0):
+        raise SystemExit("compile_lighting: skyFragment must not use the FMix extended "
+                         "instruction; the gradient is the explicit FXC "
+                         "fog + gradientFactor * (2 * sky - fog) chain")
+    check_sky_cross(table, disassembly)
     if contractions < SKY_FRAGMENT_CONTRACTIONS:
         raise SystemExit(f"compile_lighting: skyFragment math lost its NoContraction (precise) "
                          f"decorations ({contractions} < {SKY_FRAGMENT_CONTRACTIONS})")
-    counts = extinst_counts(disassembly)
-    for instruction in ("InverseSqrt", "Cross", "Pow", "SmoothStep"):
-        if counts.get(instruction, 0) < 1:
-            raise SystemExit(f"compile_lighting: skyFragment lost the {instruction} extended instruction")
     for constant in ("128", "0.999920011", "0.999970019"):
         if ("Constant", ["%float", constant]) not in table.values():
             raise SystemExit(f"compile_lighting: skyFragment lost the sun disc float constant {constant}")
@@ -310,6 +386,7 @@ def main():
         header = "\n".join((
             "// Generated from surface.frag (-DLIT=1), sky.vert and sky.frag by compile_lighting.py.",
             "// GLM-5.3-flash (T3 Code), worker N4.4 GLSL.",
+            "// Sky cross/gradient FXC-order revision by GLM-5.3-flash (T3 Code), worker N4.4 Sky.",
             "#pragma once",
             "#include <cstdint>",
             "namespace gamevk::lighting_spv {",
