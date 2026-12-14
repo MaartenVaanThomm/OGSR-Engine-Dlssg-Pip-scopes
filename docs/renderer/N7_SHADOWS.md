@@ -4,7 +4,7 @@
 
 ## Full R4 reference
 
-The [capture record](evidence/2026-12-14-n7-sun-reference.json) covers the dry Cordon route at 2560 × 1440. This is the reference side of M2. The [first native comparison](#static-depth-comparison) covers ordinary and alpha-tested static geometry. The [tree comparison](#tree-depth-comparison) adds wind and alpha-tested branches. The [animated caster diagnostics](#animated-caster-diagnostics) include a failed lifetime check. The M3 omission and transform controls remain open.
+The [capture record](evidence/2026-12-14-n7-sun-reference.json) covers the dry Cordon route at 2560 × 1440. This is the reference side of M2. The [first native comparison](#static-depth-comparison) covers ordinary and alpha-tested static geometry. The [tree comparison](#tree-depth-comparison) adds wind and alpha-tested branches. The [animated caster diagnostics](#animated-caster-diagnostics) include a failed lifetime check. The [loading experiment](#loading-traversal-and-animated-history) explains the missing crow draws. The [first full comparison](#full-animated-comparison) covers all 21 maps. See the [M2 result](#m2-result) for the corrected timing and repeat. The M3 omission and transform controls remain open.
 
 Muse Spark 1.3 added a private observer to `render_sun::accumulate_cascade` on top of `bd2070313`. After each submitted list and before context release, the immediate context copied the rendered sun depth texture and recorded the fitted culling matrix and the matrix used for drawing. An unrendered cascade produced an error. The observer never issued copies from a shadow worker. The recorded context 9 is the immediate context. The shadow list contexts at play 250 were 1 through 6.
 
@@ -159,3 +159,140 @@ All 68 sampled camera files matched the tree-only prefix. Two skin digests diffe
 Across those maps, 1,248 animated draws included 715 skinned draws and 83 cutouts. Adding them moved 2,652 depth samples nearer and none farther. Of the changed samples, 2,593 moved closer to the R4 value and 59 moved away. No near-map value changed. R4-only coverage fell from 226 to 27 and native-only coverage grew from 11 to 14. Among 42,475,777 jointly covered texels, 38,786 differed by more than four D24 codes. Matching coverage alone cannot establish matching depth.
 
 At play 250 all 498 issued dynamic records matched the late traversal pilot by view, cascade, type, owner, model and object transform. Full R4 issued 510. Comparing multisets, 492 matched through the index range, 478 also matched the LOD word, 459 also matched all 16 object-world words and 416 also matched the submission ordinal. All 18 R4-only and six native-only records were crow components. [Crow flight](../../ogsr_engine/xrGame/ai/crow/ai_crow.cpp) advances on render traversal or on a scheduled update when a crow has not recently rendered. The reference random streams alone do not guarantee identical flight paths.
+
+## Loading traversal and animated history
+
+The corrected build at `b8d14036c` combined two Muse Spark 1.3 changes. The idle drain releases the shared shadow model cache and counts it once across all slots (`9f1f6fe1e`). Immutable meshes and textures still undergo full validation on publication and first GPU registration. Three per-view checks now use `validatePublished` to validate draw ranges, metadata, bones and transforms without hashing the same assets on every draw. All 651 stock CPU tests passed.
+
+The [paired diagnostic](evidence/2026-12-14-n7-sun-models.json) used one executable for both runs. With the loading traversal off (`a7b`), all 128 sampled files and 1,149 cascade summaries matched the rejected prefix. The run retired 651 of 651 presents and the target count reached zero. Runtime fell from 126.59 to 61.22 seconds. The medians for main alone and paired views fell from 215.74 and 364.83 ms to 59.70 and 98.39 ms. These figures include the diagnostic workload.
+
+With the traversal on (`a7c`), device frame 29 retained its boot exception. On every main view from 30 through 396 the renderer fitted the sun cascades and built the CPU graphs once, restored the chain and released the contexts. All 367 walks were active. The renderer published no loading shadow packets and issued no loading shadow draws. The replay, route and executable hashes matched the off run.
+
+| Play 250 across six lists | Walk off | Walk on | Full R4 |
+| --- | ---: | ---: | ---: |
+| Animated draws | 498 | 510 | 510 |
+| Matching identity and index range | 492 | 510 | 510 |
+| Also matching LOD word | 478 | 506 | 510 |
+| Also matching world and ordinal | 416 | 500 | 510 |
+| Exact skinned camera worlds | 97 | 102 | 106 |
+
+All crow membership differences disappeared. Across the 15 sampled maps, adding the animated casters to the tree baseline moved 3,169 depths nearer and none farther. Of those changes 3,167 reduced the absolute error against R4 and two increased it. All 15 static receipts and all 15 tree receipts were unchanged.
+
+**Camera effect.** The two loading modes differed in 41 of 68 camera files and in four loading light digests. Against the repeatable R4 G-buffer at plays 250 and 251, 747 native camera depth pixels changed. Absolute D24-normalized distance decreased for 359 and increased for 388. The largest change between native runs was 0.000000716. Four packed view depths changed, three toward R4. Play 80 is excluded from that comparison because the two R4 camera captures differed. The traversal restores reference caster selection, with no general camera pixel improvement claimed.
+
+**Remaining animated differences.** At play 250 the two R4 captures agree. Each of the ten differing object transforms for owners 7561 and 7567 equals a camera draw transform for that same owner and view in its own renderer. The four differing LOD words occur within these ten draws. The same owners account for all four unmatched skinned camera worlds. This locates an input difference before shadow projection. The cause of the pose difference remains open.
+
+## Full animated comparison
+
+Muse Spark 1.3 restricted the [unbatched tree exception](../../ogsr_engine/Include/level_shadow_layout.h) at `628b8c342`. The unbatched item uses an alpha-tested tree shader on an ordinary mesh. Its stride-32 declaration has COLOR0 at byte 24 and TEXCOORD0 at byte 28. It lacks COLOR1 and COLOR2 required by the instance transform. Both R4 inventories omit the matching range at play 250. An input-layout failure before indexed submission explains this observation in the source, though neither capture recorded a layout HRESULT. Only the exact shader, catalog, geometry and layout signature can remain pending. A different unbatched tree combination rejects the view.
+
+The loading walk landed at `1e8ab6d3b`. The Release x64 build and 668 stock CPU tests used the same Git tree, `1b1646f172397f8d9e0765fd1e99d2f07cee6abe`. The commit message changed after staging. All 3,616 staged files matched the final revision. The clean executable SHA-256 was `d70eedaaccfb7189427950a4ffe1541177c218e397be42b89b18eacc22ccb98c`. The private game build added only the operator label.
+
+Run the M1 stock route with `-level_sun` in addition to the native deferred switches and keep sun sharing off. Use the same plays and view order as the [R4 reference](#full-r4-reference). The [wind profile](../../tools/renderer_research/level_life/README.md) requires 1,036 images and 821,693,396 bytes. The `a7d` run retired all 2,297 presents with no imported world, used at most 7,262,720 arena bytes and released all level targets. It emitted 6,453 cascade summaries across 2,151 playback views. All 128 common files and 1,131 summaries through play 251 matched the shorter `a7c` run. The two replay inputs diverge after that comparison window.
+
+At the seven sampled views the renderer issued 13,435 static draws, 5,092 tree batches with 15,550 instances and 1,808 animated draws. These include 1,053 skinned and 127 alpha-tested animated draws. The six pending items are reported separately. Against the tree-only run every static and tree receipt matched. Animated draws changed 4,206 texels, all nearer. Of those, 4,204 approached the reference and 4,135 reached the exact R4 code.
+
+| Full stock depth comparison | Texels |
+| --- | ---: |
+| Inspected | 66,060,288 |
+| R4 alone covered | 32 |
+| Native alone covered | 16 |
+| Shared coverage | 60,237,834 |
+| Identical on shared coverage | 56,431,213 |
+| Different by one to four codes | 3,755,435 |
+| Different by more than four codes | 51,186 |
+| Different by more than 65,536 codes | 451 |
+
+Use the [depth checker](../../tools/renderer_research/level_lighting/SUN_DEPTH.md) at `ea92c238d` with the [reference pins](evidence/2026-12-14-n7-sun-reference.json) and each R4 capture. Both comparisons returned `compared` with `depth_equal=false`. All 21 native matrices matched word for word. An independent calculation agreed on each native SHA-256, coverage, signed depth counts and maximum absolute error. Four codes is a reporting bin. The maximum shared delta was 5,860,858 codes. The R4 repeat itself was exact.
+
+For play 250 use the [static](../../tools/renderer_research/level_lighting/STATIC_CAST.md), [tree](../../tools/renderer_research/level_lighting/TREE_CAST.md) and [animated](../../tools/renderer_research/level_lighting/MODEL_CAST.md) checkers with the R4 route and inventory, plus the native log for the animated check. Both references matched 3,706 static draws, 1,359 tree batches, 4,167 instances and all 510 ordered animated identities and index ranges. The animated checker at `008b5c092` returned `invalid` for `a7d`. Four LOD words and ten object transforms differed. Its cumulative ordinal check includes those fields, so only 500 records matched through every field. The independent order check matched 510.
+
+The [animated evidence](evidence/2026-12-14-n7-sun-models.json) includes a repeat of the alternate-geometry centroid calculation against the fully populated native maps. PiP had 5, 106 and 103 predictions matching both renderers exactly in near, middle and far order. Main had 9, 67 and 105. The PiP near sample at (1884, 1186) still read 13,861,866 on both sides. The independent camera exclusion and receipt checks establish selection. Pixel ownership needs the separate M3 controls.
+
+All 1,249 Python tests passed at `ea92c238d` across 13 suites, including 493 lighting and 96 lifetime cases. Muse Spark 1.3 wrote the static, tree, animated and native D24 comparison tools. The real replay results above are separate from synthetic test success.
+
+## Selection and pose timing
+
+The [timing experiment](evidence/2026-12-14-n7-sun-models.json) separated two decisions. The shadow graph selects objects and stores object transforms. Reading a selected skeleton supplies the current animation pose. The correct time for selection can be too early to read the pose.
+
+In a private prefix through play 251 (`e7a`), the renderer waited for static geometry, particles, bones and sector updates, then moved the entire sun walk ahead of the dynamic camera pass. Compared with the late prefix (`a7c`), this restored all 510 ordered R4 animated records at play 250, including the LOD words and world matrices. All 106 skinned camera worlds matched the three captures. The only six camera files that changed were rigid and skin receipts. No sampled camera pixel changed.
+
+The draw inventory alone missed a regression. At plays 250 and 251, the pose check joined each shadow draw to a unique camera draw in the same view by owner, mesh name hash and child. Skinned draws also had to agree on influence and palette counts. The check compared every current and previous palette word or rigid transform. A pose equal to both counted as current.
+
+| Linked draws at 250 and 251 | Current in late run | Current in early run | Previous only in early run |
+| --- | ---: | ---: | ---: |
+| PiP skinned | 118 | 50 | 68 |
+| PiP rigid | 36 | 30 | 6 |
+| Main skinned | 230 | 230 | 0 |
+| Main rigid | 134 | 134 | 0 |
+
+Moving both operations early brought 70 D24 values closer to R4 and moved 899 farther away. All 899 regressions were in PiP. This ruled out using the early graph’s pose data as the baseline.
+
+### What the full replay must show
+
+The final comparison checks three things separately.
+
+* **Selection.** The R4 inventory at play 250 fixes the six ordered caster lists and their matrix and LOD words. Static and tree receipts must also stay byte-identical to the late run on every sampled map.
+* **Animation.** Across all seven sampled views in the late run, the same join found 604 skinned and 306 rigid shadow draws with a unique camera match. Compare their current pose words independently of the object transform check. Off-screen draws need no camera match.
+* **Depth.** Compare every native texel with each archived R4 capture. Report one-sided coverage, exact matches on shared coverage and the residual distribution. A depth difference remains visible in the report even if the inventories agree.
+
+## M2 result
+
+**The native renderer reproduced the ordered R4 caster inventory at play 250 and compared all 21 depth maps.** Depth still differs from R4. These shadow maps have no effect on the deferred receiver yet.
+
+At `e5b8c63ea`, Muse Spark 1.3 split [sun graph preparation](../../ogsr_engine/Layers/xrRenderPC_R4/level_shadow_bridge.h) from [pose capture](../../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp). After static traversal, the main thread waits for particles, bones and sector updates. It calculates the cascades once before dynamic camera work. On playback a local owner holds the three contexts until the camera and hands finish. The walk uses the stored object matrices and LOD inputs, then reads the current bone transforms and skin palettes. Cleanup restores the cascade chain and releases the contexts. Unarmed views acquire no contexts. Loading views release theirs immediately after calculation.
+
+The [final capture record](evidence/2026-12-14-n7-sun-models.json) identifies `a7e` as the positive run. At device frame 647 both R4 captures matched the following native submissions across PiP and main.
+
+| Play 250 | Matched |
+| --- | ---: |
+| Static draws | 3,706 |
+| Interleaved tree batches | 1,359 |
+| Ordered tree instances | 4,167 |
+| Animated draws through identity, range, LOD, matrix and ordinal | 510 |
+| Skinned camera world matrices against three captures | 106 |
+
+Of those static draws, [1,245 were outside the camera and absent from its draw list](#off-screen-caster-selection), including 1,210 alternate draws. All six lists had alternate-geometry sample points matching both depth maps exactly. These checks show that the shadow walk includes off-screen casters. Overlap still limits attribution of an individual pixel to a single draw.
+
+Across all 21 maps, static draws comprised 13,087 alternate, 129 regular opaque and 219 regular cutouts. The 5,092 tree batches included 2,375 alpha-tested branch batches with 6,416 instances. Of 1,808 animated draws, 1,053 used skinning and 127 used alpha testing. All 604 linked palettes and 306 linked rigid transforms matched the current camera pose. The six unbatched items with the proven non-submission signature stayed outside the draw count.
+
+Against `a7d`, the static and tree receipts and all 6,453 sun summaries matched. Six sampled camera receipts changed, with no change to any sampled camera pixel. Unsampled camera history still matters. For example, main selection counts differed at play 1430. The comparison with `e7a` confirmed that all 899 PiP depth regressions moved back toward R4. Relative to `a7d`, 70 texels improved and none worsened. Against the tree-only run, adding animated casters changed 4,204 texels. All improved, 4,203 matched R4 exactly and the last was within four codes.
+
+| Final D24 comparison against either R4 capture | Texels |
+| --- | ---: |
+| Inspected | 66,060,288 |
+| R4 alone covered | 32 |
+| Native alone covered | 16 |
+| Shared coverage | 60,237,834 |
+| Identical on shared coverage | 56,431,281 |
+| Different by one to four codes | 3,755,436 |
+| Different by more than four codes | 51,117 |
+| Different by more than 65,536 codes | 451 |
+
+All 21 transforms matched exactly. The largest shared difference was 5,860,858 D24 codes on the main middle cascade at play 251. Both comparisons returned `compared` with `depth_equal=false`. The stage measures depth before filtering. Keep these residuals separate from the M3 omission and wrong-transform controls.
+
+**Repeat and build checks.** The independent native repeat `a7f` matched all 180 sampled files byte for byte, including 96 camera files, 63 draw receipts and 21 D24 planes. All 6,453 sun summaries and every compared rigid, skin, hands and lighting marker matched. Each run retired all 2,297 presents, used at most 7,262,720 arena bytes, passed the no-import and wind lifetime checks, released all targets and restored the session. Both private test labels matched the independent rasterization. The documented offline commands reproduced all eight reports for `a7e` against the two R4 captures.
+
+The two hardware runs used a private labeled Release executable. The separate Release x64 qualification build omitted the overlay. The staged sources matched all 3,616 tracked inputs before and after qualification. The isolated stock C++ suite passed 668 tests. The 1,249 Python tests used the same validators as the final runs.
+
+### Reproduce the comparison
+
+Use Python 3.11 with NumPy from the repository root. Set `$nativeDump` to the live capture root containing the five play directories. Supply the corresponding native log and route, and the log, route and attachment directory for one R4 reference. Run again with the second R4 reference and a separate output directory. Both route files must cover the same recording.
+
+```powershell
+$tools = 'tools/renderer_research/level_lighting'
+$pins = 'docs/renderer/evidence/2026-12-14-n7-sun-reference.json'
+$inventory = @('--dump', $nativeDump, '--play', '250', '--reference', $r4Log, '--route', $r4Route)
+foreach ($kind in 'static', 'tree', 'model') {
+    $extra = @()
+    if ($kind -eq 'model') { $extra = @('--log', $nativeLog) }
+    py -3.11 -B "$tools/${kind}_cast.py" @inventory @extra --output "$out/$kind.json"
+    if ($LASTEXITCODE) { throw "$kind inventory failed" }
+}
+py -3.11 -B "$tools/sun_depth.py" --dump $nativeDump --log $nativeLog --route $nativeRoute `
+    --reference $r4Dump --pins $pins --output "$out/depth.json"
+if ($LASTEXITCODE) { throw 'Depth comparison failed' }
+(Get-Content "$out/depth.json" -Raw | ConvertFrom-Json).sums
+```
+
+The inventory checks use the R4 device frame mapped from play 250. They cover six ordered lists. The depth check uses the native route, validates the matrix words and compares all 21 planes. Inspect the reported counts even when the process exits successfully. Keep the two reference captures, the positive native run and their hashes together. Reuse a positive only after verifying the build, inputs, settings, route, view order and plane hashes.
