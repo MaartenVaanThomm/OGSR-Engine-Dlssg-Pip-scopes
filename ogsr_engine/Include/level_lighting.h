@@ -345,4 +345,41 @@ inline uint64_t digest(const Stream& s) {
     return state;
 }
 
+// N7 M1 deferred direct light BRDF (D). One view's deferred direct terms:
+// response is the live dynamic specular response (x,y) and flora SSS scales
+// (z,w); sun is the UNSCALED environment sun color (xyz, w = 0), never the
+// adapted light color. Additive only: the Stream/receipt contract above is
+// untouched. Direct rows by Muse Spark (Meta, T3 Code).
+struct Direct { bool active=false; float response[4]{}; float sun[4]{}; };
+
+// Strict fail-closed check. Inactive is valid exactly when all eight words
+// are numerically zero. Active requires every word finite, response x,y,w
+// in [0,1], response z in [0,10], sun xyz finite and nonnegative, sun w = 0.
+inline bool validateDirect(const Direct& d) {
+    if (!d.active) {
+        for (uint32_t i = 0; i < 4u; ++i) {
+            if (d.response[i] != 0.0f || d.sun[i] != 0.0f)
+                return false;
+        }
+        return true;
+    }
+    for (uint32_t i = 0; i < 4u; ++i) {
+        if (!std::isfinite(d.response[i]) || !std::isfinite(d.sun[i]))
+            return false;
+    }
+    if (!(d.response[0] >= 0.0f && d.response[0] <= 1.0f))
+        return false;
+    if (!(d.response[1] >= 0.0f && d.response[1] <= 1.0f))
+        return false;
+    if (!(d.response[2] >= 0.0f && d.response[2] <= 10.0f))
+        return false;
+    if (!(d.response[3] >= 0.0f && d.response[3] <= 1.0f))
+        return false;
+    if (!(d.sun[0] >= 0.0f && d.sun[1] >= 0.0f && d.sun[2] >= 0.0f))
+        return false;
+    if (!(d.sun[3] == 0.0f))
+        return false;
+    return true;
+}
+
 } // namespace level_lighting
