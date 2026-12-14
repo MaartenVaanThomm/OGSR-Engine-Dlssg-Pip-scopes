@@ -3,11 +3,11 @@
   "author": "GPT-6.3 Astra (Codex)",
   "instrumentation": "Qwen 3.8 Max",
   "scope": "Full R4 immediate normal priority 0 pass 0, plus HUD first pass where present. Counts reflect traversal before rendering.",
-  "source_sha256": "7d2b07dedcec576db44af50b5da30581ae05bd20f45cc2c99db8334a97627f57",
-  "exe_sha256": "0e45a0962d4965cdadeabbe7292e2557703263bff9e8ec3556bb1c4e067a9926",
+  "source_sha256": "db17f6c6645d95e3da10dbd09907a7820bfbb2d23d90a17b4d21a7bc051a0cb1",
+  "exe_sha256": "81eb135820f67a2bfcf8daa734b4d57a327b64755374d2765910208f172aeb72",
   "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
   "image_gate": "gate_passed",
-  "byte_exact": 56,
+  "byte_exact": 63,
   "planes": 78,
   "rows": 16256,
   "views": {
@@ -164,6 +164,8 @@
       "groups": 1364,
       "distinct_vs": 13,
       "distinct_ps": 19,
+      "hull_shader": 0,
+      "domain_shader": 0,
       "texture_bindings": 7868,
       "distinct_texture_names": 588,
       "bindings_by_stage": {
@@ -196,12 +198,15 @@
         "0,1,2": 80,
         "0": 56,
         "0,1,2,3,4": 6
-      }
+      },
+      "tessellated_items": 0
     },
     "dyn": {
       "groups": 393,
       "distinct_vs": 9,
       "distinct_ps": 5,
+      "hull_shader": 56,
+      "domain_shader": 56,
       "texture_bindings": 946,
       "distinct_texture_names": 177,
       "bindings_by_stage": {
@@ -220,12 +225,15 @@
         "0,1": 56,
         "0,1,2": 86,
         "0,1,2,3,4,5": 65
-      }
+      },
+      "tessellated_items": 56
     },
     "hud": {
       "groups": 50,
       "distinct_vs": 5,
       "distinct_ps": 4,
+      "hull_shader": 20,
+      "domain_shader": 20,
       "texture_bindings": 140,
       "distinct_texture_names": 16,
       "bindings_by_stage": {
@@ -239,9 +247,19 @@
       "stages_per_group": {
         "0,1,2": 45,
         "0": 5
-      }
+      },
+      "tessellated_items": 20
     }
   },
-  "stage_observation": "Excluded. The first instrumentation tested wrapper existence, which cannot identify an active shader.",
-  "log_semantics": "groups are pass map entries for static and dynamic geometry, individual items for HUD. Stage indices are raw R4 indices. LOD size is the observed list length, not an issue count."
+  "wrapper_pilot": {
+    "source_sha256": "7d2b07dedcec576db44af50b5da30581ae05bd20f45cc2c99db8334a97627f57",
+    "exe_sha256": "0e45a0962d4965cdadeabbe7292e2557703263bff9e8ec3556bb1c4e067a9926",
+    "image_gate": "gate_passed",
+    "byte_exact": 56,
+    "rows": 16256,
+    "stage_observation": "Excluded. The first instrumentation tested wrapper existence, which cannot identify an active shader."
+  },
+  "log_semantics": "groups are pass map entries for static and dynamic geometry, individual items for HUD. Stage indices are raw R4 indices. LOD size is the observed list length, not an issue count.",
+  "stage_observation": "Handle presence at the first pass. Both stages agreed on every group. The TESS variant tag independently agreed with both handles.",
+  "row_differences_excluding_stage_flags": {}
 }

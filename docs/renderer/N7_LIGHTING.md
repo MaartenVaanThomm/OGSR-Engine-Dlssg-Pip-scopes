@@ -98,7 +98,7 @@ Every view had a terrain group with 14 texture slots. These included the mask, f
 
 The main LOD list had six entries at 80, 250 and 251, seven at 800 and none at 1775. Both PiP lists were empty. Check [impostor rendering](../../ogsr_engine/Layers/xrRender/r__dsgraph_render_lods.cpp) separately from the listed tree instances. The HUD count includes all opaque items, beyond the two arm slots measured in N6.
 
-The first probe reported hull and domain wrappers for every group. R4 [creates null wrappers](../../ogsr_engine/Layers/xrRenderDX10/Blender_Recorder_R3.cpp) and [binds their underlying handles](../../ogsr_engine/Layers/xrRender/R_Backend.h). We excluded both wrapper counts from the inventory.
+The first probe reported hull and domain wrappers for every group. R4 [creates null wrappers](../../ogsr_engine/Layers/xrRenderDX10/Blender_Recorder_R3.cpp) and [binds their underlying handles](../../ogsr_engine/Layers/xrRender/R_Backend.h). We excluded both wrapper counts from the inventory. A second capture checked the underlying handles. Both stages were active in 56 of 393 dynamic groups and 20 of 50 HUD items, with none active in the 1,364 static groups. These groups matched the tessellation variants in the vertex shader names. All 16,256 rows agreed with the first run after excluding the two stage flags. The second capture passed the same checks against the uninstrumented build with 63 of 78 attachments byte-identical.
 
 ## FP16 position plane on D3D12
 
