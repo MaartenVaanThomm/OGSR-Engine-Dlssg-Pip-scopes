@@ -2,6 +2,7 @@
 """Synthetic CPU-only tests for models.py.
 
 Author: GLM 5.3 Flash (Z.ai, T3 Code)
+Co-author: Muse Spark 1.3 (T3 Code harness)
 
 Every fixture is generated in memory and written to a temporary directory;
 the repository holds no sample logs or dumps. Geometry hashes, visual ids,
@@ -292,7 +293,7 @@ class Fixture:
     def cut_lines(self, dev, view):
         """LEVELMODELCUT rows of one sampled view: rigid then skin Aref
         bindings in stream order with the pinned threshold word."""
-        threshold = f32bits(200.0 / 255.0)
+        threshold = f32bits(0.78431)
         lines = []
         for kind in ("rigid", "skin"):
             for entry in self.bindings:
@@ -782,7 +783,7 @@ def add_weather(fix, both_sides=True, same_bytes=True):
 
 def m_cut_row_default(fix):
     fix.lines.append(f"LEVELMODELCUT {fix.devs[1]} main rigid 0 "
-                     f"{f32bits(200.0 / 255.0):08x}")
+                     f"{f32bits(0.78431):08x}")
     fix.write_log()
 
 
@@ -809,6 +810,16 @@ def c_wrong_threshold(fix):
         if line.startswith("LEVELMODELCUT "):
             parts = line.split()
             parts[5] = f"{f32bits(0.5):08x}"
+            fix.lines[index] = " ".join(parts)
+            break
+    fix.write_log()
+
+
+def c_old_threshold(fix):
+    for index, line in enumerate(fix.lines):
+        if line.startswith("LEVELMODELCUT "):
+            parts = line.split()
+            parts[5] = f"{f32bits(200.0 / 255.0):08x}"
             fix.lines[index] = " ".join(parts)
             break
     fix.write_log()
@@ -1190,8 +1201,9 @@ class CutoutTest(unittest.TestCase):
         self.assertIn(code, fix.codes_list)
 
     def test_pinned_threshold_word(self):
-        self.assertEqual(models.CUTOUT_THRESHOLD_BITS, f32bits(200.0 / 255.0))
-        self.assertAlmostEqual(models.CUTOUT_THRESHOLD, 0.78431, places=5)
+        self.assertEqual(models.CUTOUT_THRESHOLD_BITS, f32bits(0.78431))
+        self.assertEqual(models.CUTOUT_THRESHOLD_BITS, 0x3F48C88A)
+        self.assertAlmostEqual(models.CUTOUT_THRESHOLD, 0.78431, places=7)
         self.assertEqual(models.CUTOUT_BACKGROUND_BITS, f32bits(1.0))
 
     def test_valid_cutout_pair_passes(self):
@@ -1258,6 +1270,10 @@ class CutoutTest(unittest.TestCase):
 
     def test_wrong_threshold(self):
         self.assert_invalid(self.build(seed=269, mutate=c_wrong_threshold),
+                            "cut_threshold")
+
+    def test_old_200_255_threshold_rejected(self):
+        self.assert_invalid(self.build(seed=270, mutate=c_old_threshold),
                             "cut_threshold")
 
     def test_missed_mode(self):

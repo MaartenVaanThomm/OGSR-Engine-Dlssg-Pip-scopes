@@ -2,6 +2,7 @@
 """Independent CPU verifier for the N7 M1 animated surface gate (LEVELMODEL).
 
 Author: GLM 5.3 Flash (Z.ai, T3 Code)
+Co-author: Muse Spark 1.3 (T3 Code harness)
 
 Compares one native deferred live dump (--dump) of a sampled animated-surface
 run against one matched deferred neutral live root (--control) of the same
@@ -141,9 +142,10 @@ PARALLAX_MODES = (4, 5)
 FLAT_AREF_MODES = (1, 2)
 FLAT_GLOSS_BYTE = 2
 # The cutout profile pins the alpha-test threshold word: the live
-# ps_r_alphatest_threshold the bindings were harvested with is float32
-# 200/255 = 0.78431..., logged as its IEEE bit pattern.
-CUTOUT_THRESHOLD = 200.0 / 255.0
+# ps_r_alphatest_threshold (profile-taa.ltx, 0.78431) the bindings were
+# harvested with is float32 0.78431, logged as its IEEE bit pattern
+# 3f48c88a. The nearby 200/255 word 3f48c8c9 is explicitly rejected.
+CUTOUT_THRESHOLD = float(np.float32(0.78431))
 CUTOUT_THRESHOLD_BITS = int(np.array([CUTOUT_THRESHOLD], dtype="<f4").view("<u4")[0])
 CUTOUT_BACKGROUND_BITS = 0x3F800000  # float32 bit pattern of exactly 1.0
 
@@ -550,7 +552,7 @@ def _accept_cut(tokens, where, block, frameset, rep):
     if row["threshold_bits"] != CUTOUT_THRESHOLD_BITS:
         rep.fail("cut_threshold",
                  f"{where}: threshold word {tokens[5]} is not the pinned "
-                 f"{CUTOUT_THRESHOLD_BITS:08x} (float32 200/255)", block.target())
+                 f"{CUTOUT_THRESHOLD_BITS:08x} (float32 0.78431)", block.target())
         block.broken = True
         return
     if len(block.cuts) >= GATHER_MAX:

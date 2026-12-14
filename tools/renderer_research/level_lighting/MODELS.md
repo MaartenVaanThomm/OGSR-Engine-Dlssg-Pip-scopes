@@ -1,6 +1,6 @@
 # N7 M1 animated surface calibration gate
 
-**GLM 5.3 Flash (Z.ai, T3 Code) · 14 December 2026**
+**GLM 5.3 Flash (Z.ai, T3 Code) · 14 December 2026; threshold correction by Muse Spark 1.3 (T3 Code harness)**
 
 Offline CPU-only verifier for the sampled animated surface stream
 (`LEVELMODEL`/`LEVELMODELGEOM`, plus `LEVELMODELCUT` in the cutout profile)
@@ -82,8 +82,10 @@ float32 bit pattern of the harvested alpha-test threshold. They must sit
 inside their view block after that view's `LEVELMODEL` rows (a `LEVELMODEL`
 row after a cut row, or a cut row before any model row, fails), be bound to
 the current sampled view, and appear on sampled plays only. The threshold
-word is pinned: it must be the float32 bit pattern of 200/255 = 0.78431…
-(`cut_threshold` otherwise). The cut rows of a sampled view must be exactly
+word is pinned: it must be the float32 bit pattern of 0.78431
+(`3f48c88a`, from the live `ps_r_alphatest_threshold` in `profile-taa.ltx`;
+`cut_threshold` otherwise). The nearby 200/255 word `3f48c8c9` is rejected.
+The cut rows of a sampled view must be exactly
 that view's Mode::Aref `LEVELMODEL` rows — same (kind, ordinal) pairs, dense
 in the original rigid then skin order (`cut_correspondence` otherwise), so
 every cut row is tightly bound to one recorded mode-2 source identity and no
