@@ -99,3 +99,11 @@ Every view had a terrain group with 14 texture slots. These included the mask, f
 The main LOD list had six entries at 80, 250 and 251, seven at 800 and none at 1775. Both PiP lists were empty. Check [impostor rendering](../../ogsr_engine/Layers/xrRender/r__dsgraph_render_lods.cpp) separately from the listed tree instances. The HUD count includes all opaque items, beyond the two arm slots measured in N6.
 
 The first probe reported hull and domain wrappers for every group. R4 [creates null wrappers](../../ogsr_engine/Layers/xrRenderDX10/Blender_Recorder_R3.cpp) and [binds their underlying handles](../../ogsr_engine/Layers/xrRender/R_Backend.h). We excluded both wrapper counts from the inventory.
+
+## FP16 position plane on D3D12
+
+The [packing test](evidence/2026-12-14-n7-packing.json) rendered the [shared shader](../../ogsr_engine/Include/level_gbuffer_shader.h) into a 256 × 32 RGBA16F surface. A second pixel shader loaded the surface and wrote decoded normals, depth and material data to two RGBA32F targets. The private hardware probe covered all 256 hemisphere codes crossed with all 32 material codes. It cycled through 14 directions and eight exactly representable depths from 0.125 to 1,000.
+
+The first run stopped at hemisphere code 5 because the CPU check divided directly by 254.8. The compiled shader multiplies by a rounded reciprocal. The corrected CPU check pins the two float32 multipliers to the compiled values `0x3b809a53` and `0x3d302c0b`. This changes the expected hemisphere result for 114 codes and the material result for four codes. The production shader and all limits stayed unchanged.
+
+All 8,192 stored material words, depths and reconstructed surface pairs matched bit for bit. Octahedral coordinates differed by at most one half-precision step. The largest normal round-trip error was 0.00276213 against a 0.003 limit. No D3D12 warnings or errors were reported. The 5,120 pixels above one in Z measure depth. The lighting review requires a separate scene-colour measurement.
