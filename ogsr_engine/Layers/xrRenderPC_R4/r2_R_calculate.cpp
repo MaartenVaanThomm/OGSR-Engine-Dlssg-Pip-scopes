@@ -10,6 +10,7 @@
 #include "../xrRender/PipEyecup.h" // PipLensPrevDiscs: previous frame's lens registration
 #include "../xrRenderDX10/level_live_mode.h"
 #include "level_opaque_control.h"
+#include "level_lighting_bridge.h" // N7 M1 lighting input producer: pinned sun gate
 #include "r4_attachment.h"
 
 float g_fSCREEN;
@@ -986,6 +987,13 @@ void CRender::CalculateInternal()
     r_dtex_paralax_range = ps_r2_df_parallax_range * g_fSCREEN / (1024.f * 768.f);
 
     o.distortion = o.distortion_enabled;
+
+    // N7 M1: armed -level_light_inputs views pin their own sun update here,
+    // exactly once per view and ahead of the early returns, because both the
+    // native live and the opaque control mode skip the regular UpdateSun
+    // below. The gate is dead for every unarmed run and for the full R4 path,
+    // which keeps its original call untouched.
+    level_lighting_bridge::updateSun(*this, r5::liveStaticMode(), level_opaque_control::active());
 
     if (m_bFirstFrameAfterReset)
         return;

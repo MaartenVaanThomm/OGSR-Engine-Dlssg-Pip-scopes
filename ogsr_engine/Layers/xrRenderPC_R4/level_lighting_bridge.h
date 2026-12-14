@@ -1,0 +1,746 @@
+#pragma once
+// N7 M1 lighting input producer (-level_light_inputs, exact argv switch).
+// Included from R4 translation units after stdafx.h / r4.h only: through
+// level_live_bridge.h for the commit path, directly by r2_R_calculate.cpp for
+// the pinned sun gate and by r4_R_render.cpp for the once-per-view
+// ExportLights site. Never include from a backend header.
+//
+// Scope: CPU lighting candidate collection for the same view on BOTH the N6
+// native live no-import hands path and the matched R4 opaque control hands
+// path. The exact case-sensitive -level_light_inputs switch requires a legal
+// -level_hands combination (and therefore the whole frozen -level_skin /
+// -level_rigid / live chain), an active ImmersionReplay reference at render
+// time and no duplicate switch; an invalid request fails loudly with one
+// LEVELLIGHT error row and poisons every later commit BEFORE dispatch, never
+// falling back silently. Without the switch nothing in this file runs and no
+// unarmed mode, byte, draw order or validator changes.
+//
+// Per armed view (main and PiP), CRender::Render calls beginLightView() right
+// after r_main.wait_dynamic() and before the static graph; when it returns
+// true the CRender member site runs the REAL ExportLights() exactly once for
+// that view, synchronously on the render thread. No new async worker is
+// created and no D3D11 submission or occlusion query is issued: ExportLights
+// only walks the spatial space and fills Lights.package, and by the call site
+// every calculation worker (static, dynamic, update_sectors) has been joined,
+// so the capture runs race-free in the immediate context. The regular light
+// tail (vis_prepare, occq, accumulation) stays skipped in both modes, so the
+// package is the live candidate list BEFORE any GPU occlusion; nothing here
+// claims or fabricates visibility.
+//
+// The pinned sun: both diagnostic modes skip the regular Lights.UpdateSun()
+// in CalculateInternal, so updateSun() runs it exactly once per view there,
+// ahead of the early returns, only for the armed mode actually running and
+// only while a live environment descriptor exists. The full R4 path and every
+// unarmed mode keep their original call untouched.
+//
+// level_live_bridge::commit calls prepare() after the hands stream and before
+// any dispatch. prepare() captures, per the frozen contract
+// (E:/Build/native-N0-20261213/n7-lighting.txt, v1): a real copy of the
+// sorted light_Package (stable descending range inside v_shadowed, then
+// v_point, then v_spot; all six OmniFace entries of a shadowed point light;
+// SPOT retained as Spot), the adapted sun, the actual Device.mView /
+// Device.mProject bit copies and the exact phase_combine float4 weather
+// arguments (ambclr, envclr, sunclr, sundir, fogclr) plus rain, wetness and
+// fog density, into view.lighting with generation = view.skin.generation.
+// Per light: view-space position via Device.mView.transform_tiny; direction
+// via transform_dir normalized and cosHalf = cosf(cone * 0.5f) for Spot and
+// OmniFace, both zero for Point; invRange2 = 1.f / ((.95f * range) *
+// (.95f * range)) in float32; lod = 1 for Point and get_LOD() for the others;
+// color = the actual R4 Ldynamic_color.rgb (L->color.rgb times lod, the exact
+// accum_point / accum_spot expressions) and specular = u_diffuse2s of that;
+// the original range; shadow iff the entry came from v_shadowed. Colours are
+// never clamped or transferred. The stream is validated with
+// level_lighting::validate before it joins the view; an invalid capture
+// fails the commit before dispatch.
+//
+// Boot exception (coordinator addendum, n6-ha12/ha4 dev29): the FIRST
+// accepted main view of a generation can be a loading view whose
+// Device.mProject is still exact identity while the LEVELIVE VP is a pure
+// rotation with tail [3,7,11,15] = 0,0,0,1. For exactly that case - first
+// accepted main view of the generation, play UINT32_MAX, sector -1,
+// unsampled, affine VP tail and exact identity Device.mProject - the view
+// keeps the disabled view.lighting{} and logs LEVELLIGHTBOOT <dev> main
+// instead of LEVELLIGHT. No device number is hardcoded; if the actual
+// Device.mProject is a valid perspective the regular path runs, and every
+// other view must still validate.
+//
+// Rows of an accepted view, right after its LEVELHANDS (main) or LEVELSKIN
+// (pip) row, in the frozen grammar of tools/renderer_research/level_lighting/
+// inputs.py (decimal counters, lowercase hex digests and words):
+//   LEVELLIGHT <dev> <pip|main> <point> <spot> <shadowed> <digest16>
+// where point/spot/shadowed are the disjoint group counts (unshadowed Point,
+// unshadowed Spot, all shadowed entries) summing to the receipt count, and
+// the digest is level_lighting::digest over the validated stream. For SAMPLED
+// views only, the full ordered receipt follows as
+//   LEVELLIGHTDATA <dev> <pip|main> <wordOffset> <8hex> ...
+// in contiguous 16-word chunks (only the last shorter), exactly the
+// level_lighting::receipt words in order. No new sample file is written and
+// no receipt is serialized for an unsampled view beyond the digest.
+//
+// The input mode alone never changes GPU shading; the gated graphics pass is
+// a separate later milestone.
+// Author: Qwen3.8-Max (OpenAI, T3 Code)
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <cwchar>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <shellapi.h>
+
+#include "../../Include/level_lighting.h"
+#include "../../Include/level_live.h"
+#include "../../Include/level_view.h"
+#include "../../xrGame/ImmersionReplay.h"
+#include "../../xr_3da/IGame_Persistent.h"
+#include "level_hands_bridge.h"
+
+namespace level_lighting_bridge
+{
+
+// Frozen active-stream light limit of level_lighting::validate. Checked
+// before any candidate is built so a runaway package fails, not grows.
+constexpr uint32_t kMaxLights = 1024u;
+// Receipt words are logged in contiguous chunks of 16, only the last shorter.
+constexpr size_t kChunkWords = 16u;
+
+struct State
+{
+    bool parsed = false;
+    bool enabled = false; // exact -level_light_inputs on a valid -level_hands mode
+    bool failed = false;
+    bool native = false;  // -level_live + -level_live_no_import
+    bool control = false; // -level_live_control + -level_opaque_control
+    bool viewOpen = false;      // ExportLights ran for this view, capture pending
+    bool bootView = false;      // the pending accepted view logs LEVELLIGHTBOOT
+    uint32_t viewDev = 0;
+    bool viewPip = false;
+    uint32_t viewGen = 0;              // skin generation captured for this view
+    uint32_t firstMainGenDone = 0;     // generation whose first main view was accepted
+};
+
+inline State& state()
+{
+    static State s;
+    return s;
+}
+
+// One loud LEVELLIGHT error row, then poison: every later prepare() fails, so
+// no view dispatches with a missing or invalid lighting stream.
+inline void fail(const char* token)
+{
+    State& s = state();
+    if (s.failed)
+        return;
+    s.failed = true;
+    s.viewOpen = false;
+    s.bootView = false;
+    s.viewDev = 0;
+    s.viewPip = false;
+    s.viewGen = 0;
+    Msg("LEVELLIGHT error %s", token ? token : "unknown");
+}
+
+// Exact case-sensitive switch parse on the main thread, once. The lighting
+// request is only meaningful on the already accepted -level_hands path and in
+// one of the two diagnostic modes, so anything else fails loudly instead of
+// falling back to a narrower mode.
+inline void initOnce()
+{
+    State& s = state();
+    if (s.parsed)
+        return;
+    s.parsed = true;
+
+    int argc = 0;
+    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (!argv)
+    {
+        fail("command_line_parse_failed");
+        return;
+    }
+
+    bool sawLight = false;
+    bool sawHands = false;
+    bool sawLive = false;
+    bool sawLiveControl = false;
+    bool sawOpaque = false;
+    bool sawNoImport = false;
+    bool duplicate = false;
+    // Full scan: never stop at the first duplicate, the remaining tokens still
+    // have to be seen so the whole request is judged at once.
+    for (int i = 1; i < argc; ++i)
+    {
+        if (std::wcscmp(argv[i], L"-level_light_inputs") == 0)
+        {
+            if (sawLight)
+                duplicate = true;
+            sawLight = true;
+        }
+        else if (std::wcscmp(argv[i], L"-level_hands") == 0)
+            sawHands = true;
+        else if (std::wcscmp(argv[i], L"-level_live") == 0)
+            sawLive = true;
+        else if (std::wcscmp(argv[i], L"-level_live_control") == 0)
+            sawLiveControl = true;
+        else if (std::wcscmp(argv[i], L"-level_opaque_control") == 0)
+            sawOpaque = true;
+        else if (std::wcscmp(argv[i], L"-level_live_no_import") == 0)
+            sawNoImport = true;
+    }
+    LocalFree(argv);
+
+    if (!sawLight)
+        return; // Not requested: silent, every other mode is untouched.
+    if (duplicate)
+    {
+        fail("duplicate_level_light_inputs_switch");
+        return;
+    }
+    if (!sawHands)
+    {
+        fail("level_light_requires_level_hands");
+        return;
+    }
+    if (sawLive && sawLiveControl)
+    {
+        fail("level_light_mode_conflict");
+        return;
+    }
+    // The native pairing is the no-import one; the opaque-control pairing is
+    // R4 only. Mixing them is a conflicting request, never a silent choice.
+    if (sawLive && sawOpaque)
+    {
+        fail("level_light_native_rejects_opaque_control");
+        return;
+    }
+    s.native = sawLive;
+    s.control = !sawLive && sawLiveControl && sawOpaque;
+    if (s.native && !sawNoImport)
+    {
+        fail("level_light_native_requires_no_import");
+        return;
+    }
+    if (!sawLive && sawNoImport)
+    {
+        fail("level_light_control_rejects_no_import");
+        return;
+    }
+    if (!s.native && sawLiveControl && !sawOpaque)
+    {
+        fail("level_light_requires_opaque_control");
+        return;
+    }
+    if (!s.native && !sawLiveControl)
+    {
+        fail("level_light_requires_mode");
+        return;
+    }
+    // The hands producer owns the frozen pairing checks down to the live
+    // chain; a malformed hands combination is already a loud failure there,
+    // and the lighting stream can never be prepared on top of it.
+    if (!level_hands_bridge::enabled())
+    {
+        fail("level_light_requires_valid_hands");
+        return;
+    }
+
+    s.enabled = true;
+}
+
+// Armed for the whole run: the switch was accepted, independent of a later
+// failure.
+inline bool enabled()
+{
+    if (!state().parsed)
+        initOnce();
+    return state().enabled;
+}
+
+inline bool active()
+{
+    if (!state().parsed)
+        initOnce();
+    const State& s = state();
+    return s.enabled && !s.failed;
+}
+
+inline bool failed()
+{
+    return state().failed;
+}
+
+// True from beginLightView until prepare, cancel, failure or unload: this
+// view must be prepared or its commit fails.
+inline bool requested()
+{
+    return state().viewOpen;
+}
+
+// Pinned separate sun, called from CalculateInternal ahead of its early
+// returns: both diagnostic modes skip the regular Lights.UpdateSun() there,
+// so an armed view updates the adapted sun exactly once per view. liveStatic
+// and opaqueControl are the mode gates the caller already computes; a full
+// R4 view (neither flag) never enters, keeping the original call untouched.
+// A missing environment descriptor only skips the update: a committable view
+// fails loudly on its capture instead, and a first-frame-after-reset view
+// never commits at all.
+inline void updateSun(CRender& renderer, bool liveStatic, bool opaqueControl)
+{
+    if (!state().parsed)
+        initOnce();
+    const State& s = state();
+    if (!s.enabled || s.failed)
+        return;
+    const bool modeOk = (s.native && liveStatic) || (s.control && opaqueControl);
+    if (!modeOk)
+        return;
+    if (!g_pGamePersistent)
+        return;
+    if (!g_pGamePersistent->Environment().CurrentEnv)
+        return;
+    renderer.Lights.UpdateSun();
+}
+
+// Opens one view at its render site (after r_main.wait_dynamic(), before the
+// static graph). Returns true only when the caller - a CRender member, since
+// ExportLights is protected - must run the real ExportLights() now. The
+// reference replay must be active at render time, exactly like the hands
+// producer's own draw-site check.
+inline bool beginLightView(uint32_t dev, bool pip, bool nativeSite)
+{
+    if (!state().parsed)
+        initOnce();
+    State& s = state();
+    if (!s.enabled || s.failed)
+        return false;
+    if (nativeSite != s.native)
+    {
+        fail("light_mode_mismatch");
+        return false;
+    }
+    if (s.viewOpen)
+    {
+        fail("duplicate_light_view");
+        return false;
+    }
+    if (!ImmersionReplay::ReferenceActive())
+    {
+        fail("reference_inactive");
+        return false;
+    }
+    s.viewOpen = true;
+    s.viewDev = dev;
+    s.viewPip = pip;
+    s.bootView = false;
+    s.viewGen = 0;
+    return true;
+}
+
+// Close the current view without publishing anything; a producer failure
+// already cleared the open state, see fail().
+inline void cancel()
+{
+    State& s = state();
+    s.viewOpen = false;
+    s.bootView = false;
+    s.viewDev = 0;
+    s.viewPip = false;
+    s.viewGen = 0;
+}
+
+// Level replacement: the stream shares the skin generation (level_skin_bridge
+// owns the one monotonic counter), so there is no second generation here.
+// Only the open view state and the first-main boot bookkeeping are dropped.
+inline void onLevelLoad()
+{
+    if (!enabled())
+        return;
+    State& s = state();
+    if (s.viewOpen)
+    {
+        fail("light_view_not_closed");
+        return;
+    }
+    cancel();
+    s.firstMainGenDone = 0;
+}
+
+inline void onLevelUnload()
+{
+    State& s = state();
+    cancel();
+    s.firstMainGenDone = 0;
+}
+
+// Exact identity test of the boot case's Device.mProject. Value comparison on
+// the sixteen named members: no layout assumption, no tolerance.
+inline bool isIdentityProjection(const Fmatrix& m)
+{
+    return m._11 == 1.0f && m._12 == 0.0f && m._13 == 0.0f && m._14 == 0.0f &&
+        m._21 == 0.0f && m._22 == 1.0f && m._23 == 0.0f && m._24 == 0.0f &&
+        m._31 == 0.0f && m._32 == 0.0f && m._33 == 1.0f && m._34 == 0.0f &&
+        m._41 == 0.0f && m._42 == 0.0f && m._43 == 0.0f && m._44 == 1.0f;
+}
+
+// Pure-rotation VP tail of the boot case, matching the verifier's numeric
+// check of the LEVELIVE viewProjection words [3,7,11,15].
+inline bool affineVpTail(const float vp[16])
+{
+    return vp[3] == 0.0f && vp[7] == 0.0f && vp[11] == 0.0f && vp[15] == 1.0f;
+}
+
+// Captures this view's lighting input into view.lighting, before any
+// dispatch. Fails closed: any missing precondition, unexpected package
+// content or invalid stream reports one LEVELLIGHT error token and returns
+// false, failing the commit. The single sanctioned boot case returns true
+// with the disabled stream and the LEVELLIGHTBOOT disposition.
+inline bool prepare(
+    CRender& renderer,
+    level_view::View& view,
+    uint32_t dev,
+    bool pip,
+    uint32_t play,
+    int64_t sector,
+    bool sampled)
+{
+    State& s = state();
+    if (s.failed)
+    {
+        s.viewOpen = false;
+        return false;
+    }
+    if (!s.viewOpen)
+    {
+        fail("light_export_missing");
+        return false;
+    }
+    if (dev != s.viewDev || pip != s.viewPip)
+    {
+        s.viewOpen = false;
+        fail("light_view_mismatch");
+        return false;
+    }
+    s.viewOpen = false;
+    s.bootView = false;
+    s.viewGen = 0;
+    if (!ImmersionReplay::ReferenceActive())
+    {
+        fail("reference_inactive");
+        return false;
+    }
+    // The lighting stream shares the skin level generation and is defined on
+    // top of the same view's active skin stream; the two can never be mixed.
+    if (!view.skin.active || view.skin.generation == 0)
+    {
+        fail("light_requires_skin");
+        return false;
+    }
+    const uint32_t generation = view.skin.generation;
+
+    // Boot exception (see the header): the first accepted main view of the
+    // generation, still in the loading state - play unavailable, sector
+    // unknown, unsampled, pure-rotation VP and an exact identity projection -
+    // keeps the disabled stream and logs LEVELLIGHTBOOT. Never hardcoded to a
+    // device number; a valid perspective projection takes the regular path.
+    if (!pip && s.firstMainGenDone != generation &&
+        play == level_live::kUnavailablePlay &&
+        sector == level_live::kUnknownSector &&
+        !sampled &&
+        affineVpTail(view.viewProjection) &&
+        isIdentityProjection(Device.mProject))
+    {
+        view.lighting = level_lighting::Stream{};
+        s.viewGen = generation;
+        s.bootView = true;
+        return true;
+    }
+
+    level_lighting::Stream stream{};
+    stream.active = true;
+    stream.generation = generation;
+
+    // Actual view matrices: bit copies of the row-vector matrices of THIS
+    // view; the pip pass restores the main matrices only after its commit.
+    static_assert(sizeof(Fmatrix) == sizeof(stream.view), "view matrix copy must be the full row-vector matrix");
+    std::memcpy(stream.view, &Device.mView, sizeof(stream.view));
+    std::memcpy(stream.projection, &Device.mProject, sizeof(stream.projection));
+
+    // Live weather and the exact phase_combine float4 arguments. A missing
+    // environment fails the view closed, never a fabricated default.
+    if (!g_pGamePersistent || !g_pGamePersistent->Environment().CurrentEnv)
+    {
+        fail("null_environment");
+        return false;
+    }
+    CEnvDescriptorMixer& envdesc = *g_pGamePersistent->Environment().CurrentEnv;
+    const float minamb = ps_pnv_mode == 1 ? 0.005f : 0.001f;
+    Fvector4 ambclr = {std::max(envdesc.ambient.x * 2, minamb), std::max(envdesc.ambient.y * 2, minamb), std::max(envdesc.ambient.z * 2, minamb), 0};
+    ambclr.mul(ps_r2_sun_lumscale_amb);
+
+    Fvector4 envclr;
+    if (g_pGamePersistent->Environment().USED_COP_WEATHER)
+        envclr = {envdesc.hemi_color_unmodded.x * 2 + EPS, envdesc.hemi_color_unmodded.y * 2 + EPS, envdesc.hemi_color_unmodded.z * 2 + EPS, envdesc.weight};
+    else
+        envclr = {envdesc.sky_color.x * 2 + EPS, envdesc.sky_color.y * 2 + EPS, envdesc.sky_color.z * 2 + EPS, envdesc.weight};
+    envclr.x *= 2 * ps_r2_sun_lumscale_hemi;
+    envclr.y *= 2 * ps_r2_sun_lumscale_hemi;
+    envclr.z *= 2 * ps_r2_sun_lumscale_hemi;
+
+    const Fvector4 fogclr = {envdesc.fog_color.x, envdesc.fog_color.y, envdesc.fog_color.z, 0};
+
+    stream.ambient[0] = ambclr.x;
+    stream.ambient[1] = ambclr.y;
+    stream.ambient[2] = ambclr.z;
+    stream.ambient[3] = ambclr.w;
+    stream.environment[0] = envclr.x;
+    stream.environment[1] = envclr.y;
+    stream.environment[2] = envclr.z;
+    stream.environment[3] = envclr.w; // blend weight
+    stream.fog[0] = fogclr.x;
+    stream.fog[1] = fogclr.y;
+    stream.fog[2] = fogclr.z;
+    stream.fog[3] = fogclr.w;
+    stream.rain = envdesc.rain_density;
+    stream.wetness = g_pGamePersistent->Environment().wetness_factor;
+    stream.fogDensity = envdesc.fog_density;
+
+    // Adapted sun: the exact phase_combine sun-params block over the light
+    // pinned by updateSun() for this view, plus the actual bSUN of Render().
+    light* sun = smart_cast<light*>(renderer.Lights.sun_adapted._get());
+    if (!sun)
+    {
+        fail("null_sun");
+        return false;
+    }
+    Fvector sunClr, sunDir;
+    sunClr.set(sun->color.r, sun->color.g, sun->color.b);
+    const float sunSpec = u_diffuse2s(sunClr.x, sunClr.y, sunClr.z);
+    Device.mView.transform_dir(sunDir, sun->direction);
+    sunDir.normalize();
+    stream.sunColor[0] = sunClr.x;
+    stream.sunColor[1] = sunClr.y;
+    stream.sunColor[2] = sunClr.z;
+    stream.sunColor[3] = sunSpec;
+    stream.sunDirection[0] = sunDir.x;
+    stream.sunDirection[1] = sunDir.y;
+    stream.sunDirection[2] = sunDir.z;
+    stream.sunDirection[3] = 0.0f; // view space, w = 0
+    stream.sunActive = (ps_r2_ls_flags.test(R2FLAG_SUN) && (sunSpec > EPS)) ? 1u : 0u;
+
+    // Real sorted package copy: the same light_Package copy + stable range
+    // sort the full R4 light tail runs, captured BEFORE any GPU occlusion.
+    light_Package sorted = renderer.Lights.package;
+    sorted.sort();
+    const size_t total = sorted.v_shadowed.size() + sorted.v_point.size() + sorted.v_spot.size();
+    if (total > kMaxLights)
+    {
+        fail("light_count_limit");
+        return false;
+    }
+    stream.lights.reserve(total);
+
+    // One candidate per package entry, exact R4 source formulae (accum_point
+    // for Point, accum_spot for Spot/OmniFace). Fails closed on a null entry
+    // or a type that cannot appear in its vector.
+    bool ok = true;
+    auto appendLight = [&](light* L, level_lighting::Kind kind, uint32_t shadow) {
+        if (!ok)
+            return;
+        if (!L)
+        {
+            fail("null_light");
+            ok = false;
+            return;
+        }
+        const uint32_t expected = kind == level_lighting::Kind::Point
+            ? static_cast<uint32_t>(IRender_Light::POINT)
+            : kind == level_lighting::Kind::OmniFace
+                ? static_cast<uint32_t>(IRender_Light::OMNIPART)
+                : static_cast<uint32_t>(IRender_Light::SPOT);
+        if (static_cast<uint32_t>(L->flags.type) != expected)
+        {
+            fail("light_type_mismatch");
+            ok = false;
+            return;
+        }
+
+        level_lighting::Light out{};
+        Fvector pos;
+        Device.mView.transform_tiny(pos, L->position);
+        out.position[0] = pos.x;
+        out.position[1] = pos.y;
+        out.position[2] = pos.z;
+        out.range = L->range;
+        const float att = L->range * 0.95f;
+        out.invRange2 = 1.f / (att * att);
+
+        float lod = 1.f;
+        if (kind != level_lighting::Kind::Point)
+        {
+            lod = L->get_LOD();
+            Fvector dir;
+            Device.mView.transform_dir(dir, L->direction);
+            dir.normalize();
+            out.direction[0] = dir.x;
+            out.direction[1] = dir.y;
+            out.direction[2] = dir.z;
+            out.cosHalf = cosf(L->cone * 0.5f);
+        }
+        out.lod = lod;
+
+        Fvector clr;
+        clr.set(L->color.r, L->color.g, L->color.b);
+        clr.mul(lod);
+        out.color[0] = clr.x;
+        out.color[1] = clr.y;
+        out.color[2] = clr.z;
+        out.specular = u_diffuse2s(clr.x, clr.y, clr.z);
+        out.kind = kind;
+        out.shadow = shadow;
+        stream.lights.push_back(out);
+    };
+
+    // v_shadowed first: all six OmniFace entries of a shadowed point light
+    // and every shadowed SPOT, then v_point, then v_spot - the frozen group
+    // order the stable per-group range sort already produced.
+    for (light* L : sorted.v_shadowed)
+    {
+        if (!L)
+        {
+            fail("null_light");
+            ok = false;
+            break;
+        }
+        if (L->flags.type == IRender_Light::OMNIPART)
+            appendLight(L, level_lighting::Kind::OmniFace, 1u);
+        else if (L->flags.type == IRender_Light::SPOT)
+            appendLight(L, level_lighting::Kind::Spot, 1u);
+        else
+        {
+            fail("light_unexpected_type");
+            ok = false;
+        }
+        if (!ok)
+            break;
+    }
+    if (ok)
+        for (light* L : sorted.v_point)
+        {
+            appendLight(L, level_lighting::Kind::Point, 0u);
+            if (!ok)
+                break;
+        }
+    if (ok)
+        for (light* L : sorted.v_spot)
+        {
+            appendLight(L, level_lighting::Kind::Spot, 0u);
+            if (!ok)
+                break;
+        }
+    if (!ok)
+        return false;
+
+    std::string lightError;
+    if (!level_lighting::validate(stream, lightError))
+    {
+        fail(lightError.empty() ? "light_stream_validate_failed" : lightError.c_str());
+        return false;
+    }
+
+    view.lighting = std::move(stream);
+    s.viewGen = generation;
+    return true;
+}
+
+// LEVELLIGHT <dev> <pip|main> <point> <spot> <shadowed> <digest16>: the
+// disjoint frozen group counts (shadow iff shadowed, Point and Spot among the
+// unshadowed) and the digest of the validated stream, lowercase hex.
+inline std::string formatLine(uint32_t dev, bool pip, const level_lighting::Stream& stream)
+{
+    uint32_t point = 0;
+    uint32_t spot = 0;
+    uint32_t shadowed = 0;
+    for (const level_lighting::Light& l : stream.lights)
+    {
+        if (l.shadow != 0u)
+            ++shadowed;
+        else if (l.kind == level_lighting::Kind::Point)
+            ++point;
+        else
+            ++spot;
+    }
+    std::string line = "LEVELLIGHT ";
+    level_live::appendU32(line, dev);
+    line.push_back(' ');
+    line += pip ? "pip" : "main";
+    line.push_back(' ');
+    level_live::appendU32(line, point);
+    line.push_back(' ');
+    level_live::appendU32(line, spot);
+    line.push_back(' ');
+    level_live::appendU32(line, shadowed);
+    line.push_back(' ');
+    level_live::appendDigest(line, level_lighting::digest(stream));
+    return line;
+}
+
+// The ordered receipt of a SAMPLED view only, in contiguous 16-word chunks
+// (only the last shorter), exactly the level_lighting::receipt words:
+// LEVELLIGHTDATA <dev> <pip|main> <wordOffset> <8hex> ... No sample file.
+inline void logReceipt(uint32_t dev, bool pip, const level_lighting::Stream& stream)
+{
+    const std::vector<uint32_t> words = level_lighting::receipt(stream);
+    char hex[9];
+    for (size_t offset = 0; offset < words.size(); offset += kChunkWords)
+    {
+        std::string line = "LEVELLIGHTDATA ";
+        level_live::appendU32(line, dev);
+        line.push_back(' ');
+        line += pip ? "pip" : "main";
+        line.push_back(' ');
+        level_live::appendU32(line, static_cast<uint32_t>(offset));
+        const size_t end = std::min(offset + kChunkWords, words.size());
+        for (size_t i = offset; i < end; ++i)
+        {
+            std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(words[i]));
+            line.push_back(' ');
+            line += hex;
+        }
+        Msg("%s", line.c_str());
+    }
+}
+
+// One summary row per accepted view, directly after that view's LEVELHANDS
+// (main) or LEVELSKIN (pip) row; the boot case logs LEVELLIGHTBOOT instead.
+// Sampled views then emit their receipt chunks. The first-main bookkeeping
+// advances here, only after the view was really accepted.
+inline void logAccepted(uint32_t dev, bool pip, const level_lighting::Stream& stream, bool sampled)
+{
+    State& s = state();
+    if (s.failed)
+        return;
+    if (!pip && s.viewGen != 0)
+        s.firstMainGenDone = s.viewGen;
+    const bool boot = s.bootView;
+    s.bootView = false;
+    s.viewGen = 0;
+    if (boot)
+    {
+        std::string line = "LEVELLIGHTBOOT ";
+        level_live::appendU32(line, dev);
+        line += " main";
+        Msg("%s", line.c_str());
+        return;
+    }
+    Msg("%s", formatLine(dev, pip, stream).c_str());
+    if (sampled)
+        logReceipt(dev, pip, stream);
+}
+
+} // namespace level_lighting_bridge

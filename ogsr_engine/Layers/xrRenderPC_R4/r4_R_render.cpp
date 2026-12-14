@@ -5,6 +5,7 @@
 #include "level_opaque_control.h"
 #include "level_rigid_bridge.h"
 #include "level_hands_bridge.h" // N6 M3 first-person hand producer entry
+#include "level_lighting_bridge.h" // N7 M1 lighting input producer entry
 #include "r4_rigid_issue.h" // N6 M1 independent R4 issue observer hooks
 #include "../xrRenderDX10/level_live_mode.h"
 #include <cstring>
@@ -333,6 +334,15 @@ void CRender::Render()
         r_main.calculate_dynamic();
         r_main.wait_dynamic();
 
+        // N7 M1 lighting: the armed native view exports the real light package
+        // exactly once per view, synchronously on this thread after the
+        // dynamic wait and before the static graph - no new async worker, no
+        // D3D11 submission and no occlusion query. The candidates join the
+        // view inside level_live_bridge::commit. Unarmed runs never enter the
+        // gate and keep the original no-ExportLights behavior of this mode.
+        if (level_lighting_bridge::beginLightView(Device.dwFrame, m_bRenderingPipScope, true))
+            ExportLights();
+
         {
             r4density::Scope density(Device.dwFrame, m_bRenderingPipScope, -1);
             level_live_bridge::beginGBuffer();
@@ -371,6 +381,8 @@ void CRender::Render()
             level_rigid_bridge::cancel();
         if (level_hands_bridge::requested())
             level_hands_bridge::cancel();
+        if (level_lighting_bridge::requested())
+            level_lighting_bridge::cancel();
 
         Target->EndTemporalUpscaleInput();
         Target->u_setrt(cmd_list, Device.dwWidth, Device.dwHeight, Target->get_base_rt(), nullptr, nullptr, nullptr);
@@ -460,7 +472,16 @@ void CRender::Render()
             // Opaque control settles the dynamic list BEFORE the static graph
             // (native live order); the full control waits after it instead.
             if (opaqueControl)
+            {
                 r_main.wait_dynamic();
+                // N7 M1 lighting: the armed control view exports the real
+                // light package exactly once per view, synchronously after
+                // the dynamic wait and before the static graph, exactly like
+                // the native path - no new async worker, no D3D11 submission
+                // and no occlusion query. The full control path is untouched.
+                if (level_lighting_bridge::beginLightView(Device.dwFrame, m_bRenderingPipScope, false))
+                    ExportLights();
+            }
 
             Target->phase_scene_begin(cmd_list);
             const bool twin = r4attach::twinEnabled(Device.dwFrame);
@@ -526,6 +547,8 @@ void CRender::Render()
             }
             if (level_hands_bridge::requested())
                 level_hands_bridge::cancel();
+            if (level_lighting_bridge::requested())
+                level_lighting_bridge::cancel();
             if (twin) { r4twin::seal(cmd_list.context_id); r4twin::compare(cmd_list.context_id); }
             r4attach::gbuffer(Device.dwFrame, m_bRenderingPipScope);
 

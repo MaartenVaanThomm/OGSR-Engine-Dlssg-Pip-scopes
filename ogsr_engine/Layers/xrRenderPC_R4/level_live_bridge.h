@@ -56,12 +56,23 @@
 // handsProjection, the view is validated with level_hands::validate before
 // dispatch and each accepted main view logs its LEVELHANDS row right after
 // LEVELSKIN. Without the switch nothing in this file changes.
+// N7 M1 lighting inputs: the exact -level_light_inputs switch on top of a
+// valid -level_hands combination (level_lighting_bridge.h) captures the CPU
+// lighting candidates of the same view - the real sorted light_Package copy
+// taken before GPU occlusion, the pinned adapted sun, the actual view
+// matrices and the live phase_combine weather - into level_view::View::lighting
+// with the skin generation, validated with level_lighting::validate before
+// dispatch. Each accepted view logs its LEVELLIGHT row right after LEVELHANDS
+// (main) or LEVELSKIN (pip); sampled views also log the ordered receipt as
+// LEVELLIGHTDATA chunks, and the single sanctioned loading boot view logs
+// LEVELLIGHTBOOT instead. Without the switch nothing in this file changes.
 // Authors: Grok 4.7 (Cursor); surface additions by GLM 5.3 Flash (Z.ai);
 // foliage additions by GLM 5.3 Flash (Z.ai); atmosphere additions by
 // Qwen4 35B-A3B UD-Q6_K_XL (Modal, T3 Code); rigid-producer hooks by
 // DeepSeek V4.1 Flash (deepseek); skin-producer hooks by
 // DeepSeek V4.1 Flash 1017 (deepseek); hands-producer hooks by
-// DeepSeek V4.1 Flash 1017 (deepseek)
+// DeepSeek V4.1 Flash 1017 (deepseek); lighting-producer hooks by
+// Qwen3.8-Max (OpenAI, T3 Code)
 
 #include <cstdint>
 #include <cstdio>
@@ -85,6 +96,7 @@
 #include "level_rigid_bridge.h"
 #include "level_skin_bridge.h"
 #include "level_hands_bridge.h"
+#include "level_lighting_bridge.h"
 
 extern ENGINE_API bool g_r5_native;
 extern ENGINE_API int g_current_renderer;
@@ -354,6 +366,10 @@ inline void onLevelLoad() {
     // N6 M3: the hand stream shares the skin generation; only its continuity
     // and its open view state are dropped at the boundary.
     level_hands_bridge::onLevelLoad();
+    // N7 M1: the lighting stream shares the skin generation too; only its
+    // open view state and its first-main boot bookkeeping are dropped at the
+    // same boundary.
+    level_lighting_bridge::onLevelLoad();
 }
 
 inline void onLevelUnload() {
@@ -366,6 +382,9 @@ inline void onLevelUnload() {
     level_skin_bridge::onLevelUnload();
     // N6 M3 hands producer: drop the hand continuity and its open view state.
     level_hands_bridge::onLevelUnload();
+    // N7 M1 lighting producer: drop the open view state and the first-main
+    // boot bookkeeping.
+    level_lighting_bridge::onLevelUnload();
 }
 
 inline void noteVisual(
@@ -997,6 +1016,31 @@ inline void commit(
         hands = !view.pip;
     }
 
+    // N7 M1: the lighting input stream of the same view is captured after the
+    // hands stream and before any dispatch: the real sorted light_Package
+    // copy (before GPU occlusion), the pinned adapted sun, the actual view
+    // matrices and the live weather join view.lighting with the skin
+    // generation and are validated with level_lighting::validate. The single
+    // sanctioned boot case (first accepted main view of a generation, play
+    // UINT32_MAX, sector -1, unsampled, affine VP tail and an exact identity
+    // Device.mProject) keeps view.lighting disabled and logs LEVELLIGHTBOOT
+    // instead. A request that cannot be captured, or a producer that already
+    // failed, fails this commit instead of publishing a light-free view.
+    // Without the exact -level_light_inputs switch this whole block is dead.
+    bool lighting = false;
+    if (level_lighting_bridge::enabled() || level_lighting_bridge::failed()) {
+        if (!level_lighting_bridge::prepare(renderer, view, view.frame, view.pip, play, sector, sampled)) {
+            fail("lighting_prepare_failed");
+            return;
+        }
+        if (!level_lighting::validate(view.lighting)) {
+            level_lighting_bridge::fail("lighting_view_validation_failed");
+            fail("lighting_view_validation_failed");
+            return;
+        }
+        lighting = true;
+    }
+
     if (s.native) {
         if (!r5::enqueueLiveView(view)) {
             fail(pip ? "backend_rejected_pip" : "backend_rejected_main");
@@ -1030,6 +1074,12 @@ inline void commit(
     // the accepted-view order, including preplay and zero-draw frames.
     if (hands)
         level_hands_bridge::logAccepted(view.frame, view.pip, view.hands, view.handsProjection);
+    // N7 M1: the LEVELLIGHT row (or the single boot case's LEVELLIGHTBOOT
+    // row) follows the same view's LEVELHANDS row on main and its LEVELSKIN
+    // row on pip; sampled views then emit their ordered LEVELLIGHTDATA
+    // receipt chunks. No new sample file is written.
+    if (lighting)
+        level_lighting_bridge::logAccepted(view.frame, view.pip, view.lighting, sampled);
 }
 
 inline void fillBinding(const void* key, level_live::Candidate& candidate) {
