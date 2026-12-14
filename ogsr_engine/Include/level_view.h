@@ -54,6 +54,12 @@
 // name, the resolved texture stage images and the detail/flora scalars;
 // classification and validation live in the standalone level_gloss.h.
 // Static gloss stream by GLM 5.3 Flash (Z.ai, T3 Code).
+// N7 M1 native weather slice 1: level_weather::Stream weather{} is appended
+// at the very end of View after staticGloss, filled by the producer only on a
+// real deferred view (view.deferred) and left disabled for every other mode,
+// so every earlier mode keeps its exact previous bytes. Validation lives in
+// the standalone level_weather.h.
+// Weather stream by Muse Spark (Meta, T3 Code).
 
 #include <cmath>
 #include <cstdint>
@@ -66,6 +72,7 @@
 #include "level_lighting.h"
 #include "level_rigid.h"
 #include "level_skin.h"
+#include "level_weather.h"
 
 namespace level_view {
 
@@ -83,7 +90,7 @@ struct TreeBatch { uint32_t ordinal; int32_t lod; std::vector<TreeInstance> inst
 // fog[3] fogFar sun[3] direction[3] ambient[3].
 struct Atmosphere { float sky[3]{}; float fogNear=0; float fog[3]{}; float fogFar=0; float sun[3]{}; float padSun=0; float direction[3]{}; float padDirection=0; float ambient[3]{}; float padAmbient=0; };
 static_assert(sizeof(Atmosphere) == 80, "level_view::Atmosphere must be 80 bytes");
-struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; Atmosphere atmosphere{}; bool lit=false; level_rigid::Stream rigid{}; level_skin::Stream skin{}; level_skin::Stream hands{}; float handsProjection[16]{}; level_lighting::Stream lighting{}; bool deferred=false; std::vector<float> staticMaterial{}; std::vector<level_gloss::Binding> staticGloss{}; };
+struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; Atmosphere atmosphere{}; bool lit=false; level_rigid::Stream rigid{}; level_skin::Stream skin{}; level_skin::Stream hands{}; float handsProjection[16]{}; level_lighting::Stream lighting{}; bool deferred=false; std::vector<float> staticMaterial{}; std::vector<level_gloss::Binding> staticGloss{}; level_weather::Stream weather{}; };
 
 // Exact case-sensitive PS resource names whose original shaders override the
 // L_material word apply_lmaterial derives from the sbase texture:
