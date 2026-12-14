@@ -1,0 +1,228 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "scope": "N4.3 offline payload checks only",
+  "source": "Amazon Ergo 1.0 Medium",
+  "base": "69b78e1813f81c4d68d4cc384d6058e25547f423",
+  "checked": {
+    "msvc": 14,
+    "dx12_live_tool": 106,
+    "upstream": "459263f0cbea22e2b1a22a2c46e5e92acb09a56c"
+  },
+  "maps": {
+    "escape-a": {
+      "visuals": 16513,
+      "static": 3953,
+      "progressive": 2335,
+      "digest": "b478a1baf099d6d8f1b43409786d67904c18b42ad21e28ce5e5fc1ca4d82d214",
+      "bytes": 427584
+    },
+    "agr-a": {
+      "visuals": 1238,
+      "static": 1,
+      "progressive": 4,
+      "digest": "c96d53560b65f4565de1e53f4e3ce88b40de7be4caee93379a5a045b497e72f9",
+      "bytes": 340
+    }
+  },
+  "sha256": {
+    "unit.log": "7db9ab6c25803db45d0b9d5e793efc9f35a85d942fbd047d1dd6b737de09c51e",
+    "escape-a.txt": "308e9d8814c97294f44c0a6b51fce30e8d04e0d2465c7e7dc68a7be01c0023dc",
+    "agr-a.txt": "0dbf1ec2768bd51e956fe79d4c45325f8524751009ed08038c678af45371b520",
+    "independent.json": "8a391655ccd1fc0a7f5fef58d329dbb148771f77e283e436e7774cdff3aec98c",
+    "live-tests.log": "5fbd81229905c1bc017fd398e3f3d5a5c9e0fe2db5c0d5c267c39f22a4ea93ef",
+    "scratch/tree_harness.cpp": "64779f8b9afd9abf3c0916b114f8e9e36d81e1f762db64efb6d4f953fface5e7",
+    "ogsr_engine/Include/vk_tree_instances.h": "146c1822dd8290a8c459d2870abe165362939fef36777656cac76db01a522827",
+    "tests/test_vk_tree_instances.cpp": "dfb6b49127828ed8a0f719336d6a3e593678dd7d23086016054d6fe57f2d7151"
+  },
+  "preview_archive": {
+    "pm": {
+      "pm": 4723,
+      "instances": 15739,
+      "batches": 5947,
+      "singleton_verified": 4268,
+      "multi": 1679,
+      "st": 1224,
+      "per_play": {
+        "80": {
+          "batches": 1307,
+          "instances": 3389,
+          "sorted_rows": "15093479be6ccca7130ecabdd236cddfcbf2d06d68280a61d99ba42b65986fd7"
+        },
+        "250": {
+          "batches": 1317,
+          "instances": 3399,
+          "sorted_rows": "9cedbd439ed1bbd3f0d2aefc55cc91732b918466f5ca65a501d7b15de1ab905b"
+        },
+        "251": {
+          "batches": 1317,
+          "instances": 3399,
+          "sorted_rows": "9cedbd439ed1bbd3f0d2aefc55cc91732b918466f5ca65a501d7b15de1ab905b"
+        },
+        "800": {
+          "batches": 1197,
+          "instances": 3172,
+          "sorted_rows": "6003c42d3af3002c45042661c8ab7dc261960d0654ed9d140b5c7be2024cad45"
+        },
+        "1775": {
+          "batches": 809,
+          "instances": 2380,
+          "sorted_rows": "fa591b1f1f6ee548f9ba41d0b7219ca9aa36fd1c90a3099eda2b71bc9118fc6c"
+        }
+      },
+      "sorted_rows": "3eaa45e4ddfb856f772fc3f64ca7a1b13043c106ba00451db5fd17443953b046",
+      "log": "6b8da7766c84f8676fa1908504f7afe73ed64f2a5a5eeb7c09ec292f5d87c857"
+    },
+    "pn": {
+      "pm": 4723,
+      "instances": 15739,
+      "batches": 5947,
+      "singleton_verified": 4268,
+      "multi": 1679,
+      "st": 1224,
+      "per_play": {
+        "80": {
+          "batches": 1307,
+          "instances": 3389,
+          "sorted_rows": "15093479be6ccca7130ecabdd236cddfcbf2d06d68280a61d99ba42b65986fd7"
+        },
+        "250": {
+          "batches": 1317,
+          "instances": 3399,
+          "sorted_rows": "9cedbd439ed1bbd3f0d2aefc55cc91732b918466f5ca65a501d7b15de1ab905b"
+        },
+        "251": {
+          "batches": 1317,
+          "instances": 3399,
+          "sorted_rows": "9cedbd439ed1bbd3f0d2aefc55cc91732b918466f5ca65a501d7b15de1ab905b"
+        },
+        "800": {
+          "batches": 1197,
+          "instances": 3172,
+          "sorted_rows": "6003c42d3af3002c45042661c8ab7dc261960d0654ed9d140b5c7be2024cad45"
+        },
+        "1775": {
+          "batches": 809,
+          "instances": 2380,
+          "sorted_rows": "fa591b1f1f6ee548f9ba41d0b7219ca9aa36fd1c90a3099eda2b71bc9118fc6c"
+        }
+      },
+      "sorted_rows": "3eaa45e4ddfb856f772fc3f64ca7a1b13043c106ba00451db5fd17443953b046",
+      "log": "e9ddb48bd8cbcae14875543d06fd3a3445e4586ca1bf4844d08e33af634c5b8a"
+    },
+    "pq": {
+      "pm": 4723,
+      "instances": 15739,
+      "batches": 5947,
+      "singleton_verified": 4268,
+      "multi": 1679,
+      "st": 1224,
+      "per_play": {
+        "80": {
+          "batches": 1307,
+          "instances": 3389,
+          "sorted_rows": "15093479be6ccca7130ecabdd236cddfcbf2d06d68280a61d99ba42b65986fd7"
+        },
+        "250": {
+          "batches": 1317,
+          "instances": 3399,
+          "sorted_rows": "9cedbd439ed1bbd3f0d2aefc55cc91732b918466f5ca65a501d7b15de1ab905b"
+        },
+        "251": {
+          "batches": 1317,
+          "instances": 3399,
+          "sorted_rows": "9cedbd439ed1bbd3f0d2aefc55cc91732b918466f5ca65a501d7b15de1ab905b"
+        },
+        "800": {
+          "batches": 1197,
+          "instances": 3172,
+          "sorted_rows": "6003c42d3af3002c45042661c8ab7dc261960d0654ed9d140b5c7be2024cad45"
+        },
+        "1775": {
+          "batches": 809,
+          "instances": 2380,
+          "sorted_rows": "fa591b1f1f6ee548f9ba41d0b7219ca9aa36fd1c90a3099eda2b71bc9118fc6c"
+        }
+      },
+      "sorted_rows": "3eaa45e4ddfb856f772fc3f64ca7a1b13043c106ba00451db5fd17443953b046",
+      "log": "b72668cf75eea0cb3e46089672171f5c5d37b7c63e08c6bc88ec6426f2a6d029"
+    },
+    "pr": {
+      "pm": 4723,
+      "instances": 15739,
+      "batches": 5947,
+      "singleton_verified": 4268,
+      "multi": 1679,
+      "st": 1224,
+      "per_play": {
+        "80": {
+          "batches": 1307,
+          "instances": 3389,
+          "sorted_rows": "15093479be6ccca7130ecabdd236cddfcbf2d06d68280a61d99ba42b65986fd7"
+        },
+        "250": {
+          "batches": 1317,
+          "instances": 3399,
+          "sorted_rows": "9cedbd439ed1bbd3f0d2aefc55cc91732b918466f5ca65a501d7b15de1ab905b"
+        },
+        "251": {
+          "batches": 1317,
+          "instances": 3399,
+          "sorted_rows": "9cedbd439ed1bbd3f0d2aefc55cc91732b918466f5ca65a501d7b15de1ab905b"
+        },
+        "800": {
+          "batches": 1197,
+          "instances": 3172,
+          "sorted_rows": "6003c42d3af3002c45042661c8ab7dc261960d0654ed9d140b5c7be2024cad45"
+        },
+        "1775": {
+          "batches": 809,
+          "instances": 2380,
+          "sorted_rows": "fa591b1f1f6ee548f9ba41d0b7219ca9aa36fd1c90a3099eda2b71bc9118fc6c"
+        }
+      },
+      "sorted_rows": "3eaa45e4ddfb856f772fc3f64ca7a1b13043c106ba00451db5fd17443953b046",
+      "log": "a513e55c6f1ff03253b8d4fecbf99252c5e24f4eec5426d5210fe4e408ad6f44"
+    }
+  },
+  "shader_preflight": {
+    "author": "Z.ai GLM-5.3 Flash High",
+    "compiler_sha256": "94ca8dbabb1789344b647284a2fbae042bf54e344fd5d631c2a8a2203f064145",
+    "header_sha256": "d4fbdf167768bf08b722fe7dd6afddefbc3e8e33ea87c965253d4f1143b29125",
+    "unchanged_static_words": [
+      584,
+      1220
+    ],
+    "tree_words": 1010,
+    "rejected": 16
+  },
+  "synthetic_full_view": {
+    "batches": 245,
+    "instances": 6288,
+    "digest": "9cebf82222cfb247",
+    "payload_digest": "d5a92dad1cbca3279436463a522ef23f79207a1ae889535f46a6bfccab19347c",
+    "by_type": {
+      "ST": 134,
+      "PM": 111
+    },
+    "bytes": 405372,
+    "sha256": "e58c86b50949e1c3760ecf8a884df04180d10bcf9c0a5fd4d7dc8c2ef9ade060",
+    "largest": 354,
+    "controls": [
+      "source_overconsumed:30:353:6499",
+      "transform_not_in_source_group:30:353",
+      "transform_not_in_source_group:30:353"
+    ]
+  },
+  "receipt_controls": {
+    "author": "Mistral Large 4 (mistral-large-4-0, low)",
+    "synthetic": 39,
+    "integration": 7,
+    "hashes": {
+      "tools/vulkan_research/check_tree_receipts.py": "3c83de808a2faf2e0439bc93a1d47fe79d8366e32b640ac58cff55d2786042ce",
+      "tools/vulkan_research/test_check_tree_receipts.py": "84b257c84992897d1fe6754376f22a7884e4d756a4ff44a6fc809fae00a43b07",
+      "tree-unit.log": "bb7b27b4c45bb8c1ad83da7673eda9a09a072e9e7c032181e443b3cf0ff3b0a3",
+      "tree-real.log": "c9be9aeeac8b40ae5d7398241b3004aa2190d816c4e6a668f241496a58609d16"
+    }
+  }
+}
