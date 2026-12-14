@@ -257,7 +257,9 @@ void CRender::OnFrame()
 {
     ZoneScoped;
 
-    if (Details)
+    // [N6.1] -r4_rigid_control: no detail (grass) calculation job, the matched
+    // control never renders details.
+    if (Details && !cordon_rigid::matched())
     {
         Details->StartCalculationAsync();
     }

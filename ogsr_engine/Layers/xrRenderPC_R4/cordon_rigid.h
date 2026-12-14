@@ -37,6 +37,18 @@
 // r__dsgraph_render.cpp at 06b78850d; DeepSeek V4.1 Flash, Muse Spark 1.3,
 // MiMo V2.6 Pro). Author of this adaptation: Claude Sonnet 5.5 (Anthropic,
 // claude-sonnet-5-5), 14 December 2026.
+//
+// Matched opaque control (-r4_rigid_control, N6.1 follow-up, Claude Sonnet 5.5,
+// 14 December 2026). The ordinary -r4_rigid control runs the whole R4 frame
+// (light, shadow and weather work, asynchronous bone and particle jobs, ROS and
+// light tracking, the HUD walk, the PiP lens pass). That workload visits and
+// updates objects the CPU-only Vulkan route never touches and its dynamic walk
+// runs concurrently with the static graph, so rigid poses can differ between the
+// routes (full R4 against Vulkan: 1807 LEVELRIGID rows differed, DX12 saw the
+// same and fixed it with a separate opaque control, c90b0abdc). The matched mode
+// keeps the real R4 priority 0 opaque setup, the real submission, the independent
+// issue observer and the diagnostic pass, but selects the Vulkan task set. See
+// docs/renderer/vulkan/N6-1-rigid-engine.md. Without the flag nothing here runs.
 // AI-Model: Claude Sonnet 5.5 (claude-sonnet-5-5).
 
 #include "../../Include/level_object_lifetime.h"
@@ -92,6 +104,10 @@ inline bool armed() { return vk_startup::options.rigid; }
 inline bool control() { return vk_startup::options.rigid && vk_startup::options.liveReference; }
 // -vk_rigid: the CPU-only Vulkan route.
 inline bool vulkan() { return vk_startup::options.rigid && vk_startup::options.world; }
+// -r4_rigid_control: the matched opaque R4 control. Select() guarantees that the
+// flag comes with -r4_rigid and -immersion_reference; the live reference state
+// is still checked at Render() time (checkMatchedRender) and fails closed.
+inline bool matched() { return vk_startup::options.matchedRigidControl(); }
 inline bool healthy() { return armed() && !g.failed; }
 
 inline int currentPlay() { return ImmersionReplay::Recording() ? ImmersionReplay::PlayFrameIndex() : -1; }
@@ -139,6 +155,32 @@ inline void onLevelUnload()
     g.history.clear();
     g.cache.clear();
     g.committed = Committed{};
+}
+
+// Render-time gate of the matched control, main thread only. The reference
+// replay must be active (clock, seeds and isolation of -immersion_reference);
+// otherwise the run fails closed with one LEVELIVE error line and no frame is
+// committed, so no sampled output can exist. Never falls back to the full path.
+inline bool checkMatchedRender()
+{
+    if (!matched())
+        return false;
+    if (g.failed)
+        return true;
+    if (!ImmersionReplay::ReferenceActive())
+        fail("rigid_control_requires_reference");
+    return true;
+}
+
+// Exactly one marker per control process, at the first real matched opaque view
+// that was issued while the producer is still healthy.
+inline void markMatchedView()
+{
+    static bool logged = false;
+    if (logged || g.failed)
+        return;
+    logged = true;
+    Msg("LEVELOPAQUE control=1");
 }
 
 inline bool beginFrame(uint32_t dev, int play)

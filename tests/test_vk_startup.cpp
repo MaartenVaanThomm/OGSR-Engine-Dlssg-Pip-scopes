@@ -5,6 +5,7 @@
 #include <initializer_list>
 #include <limits>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // N4.1 -vk_textures selection tests by Amazon Ergo 1.0 (Bedrock US), December 2026.
@@ -16,6 +17,7 @@
 // us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
 // N5.1 walk telemetry option tests by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.1 rigid option tests by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// N6.1 matched rigid control (-r4_rigid_control) option tests by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock); Gemini 4 Hydrogen (Medium); Claude Sonnet 5.5 (claude-sonnet-5-5).
 
 namespace
@@ -324,6 +326,73 @@ TEST(VkStartup, RigidRejectsMixedBackendsDuplicatesAndLookalikes)
     // Other renderer selections still conflict with the R4 control.
     CHECK(Select({L"-r4_rigid", L"-r4_atmosphere", L"-r4_foliage", L"-r4_surface", L"-r4_live_world", L"-start",
         L"server(escape)", L"-r3"}).mode == Mode::invalid);
+}
+
+TEST(VkStartup, MatchedRigidControlNeedsRigidAndReferenceAndStaysOptIn)
+{
+    const std::initializer_list<const wchar_t*> r4Base = {L"-r4_rigid", L"-r4_atmosphere", L"-r4_foliage", L"-r4_surface",
+        L"-r4_live_world", L"-start", L"server(escape)"};
+    const std::initializer_list<const wchar_t*> reference = {L"-immersion_sim", L"-immersion_reference",
+        L"-immersion_replay", L"cordon-wall.imr"};
+    auto with = [&](std::initializer_list<const wchar_t*> extra, bool withReference = true, bool withRigid = true) {
+        std::vector<const wchar_t*> args;
+        for (const wchar_t* arg : r4Base)
+            if (withRigid || std::wstring_view(arg) != L"-r4_rigid")
+                args.push_back(arg);
+        if (withReference)
+            args.insert(args.end(), reference.begin(), reference.end());
+        args.insert(args.end(), extra.begin(), extra.end());
+        return vk_startup::Select(args.data(), static_cast<int>(args.size()));
+    };
+
+    // Accepted: the exact pair plus the flag, wherever the flag sits.
+    const auto ok = with({L"-r4_rigid_control"});
+    CHECK(ok.mode == Mode::r4);
+    CHECK(ok.error == nullptr);
+    CHECK(ok.rigid && ok.rigidControl && ok.liveReference && ok.atmosphere && ok.matchedRigidControl());
+    CHECK(Select({L"-r4_rigid_control", L"-immersion_reference", L"-start", L"server(escape)", L"-r4_live_world",
+        L"-r4_surface", L"-r4_foliage", L"-r4_atmosphere", L"-r4_rigid"}).matchedRigidControl());
+
+    // Opt-in: without the flag the ordinary -r4_rigid control is unchanged, with or without a reference.
+    const auto plain = with({});
+    CHECK(plain.mode == Mode::r4 && plain.rigid && !plain.rigidControl && !plain.matchedRigidControl());
+    const auto plainNoReference = with({}, false);
+    CHECK(plainNoReference.mode == Mode::r4 && plainNoReference.rigid && !plainNoReference.matchedRigidControl());
+    CHECK(!Select({}).rigidControl && !Select({}).matchedRigidControl());
+
+    // Requires -r4_rigid and -immersion_reference; never falls back to the ordinary control.
+    CHECK(with({L"-r4_rigid_control"}, true, false).mode == Mode::invalid);   // no -r4_rigid
+    CHECK(with({L"-r4_rigid_control"}, false).mode == Mode::invalid);         // no -immersion_reference
+    CHECK(Select({L"-r4_rigid_control", L"-immersion_sim", L"-immersion_replay", L"x.imr", L"-r4_rigid", L"-r4_atmosphere",
+        L"-r4_foliage", L"-r4_surface", L"-r4_live_world", L"-start", L"server(escape)"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_rigid_control"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_rigid_control", L"-immersion_reference"}).mode == Mode::invalid);
+
+    // Duplicates are rejected, including a duplicate reference once the control is requested.
+    CHECK(with({L"-r4_rigid_control", L"-r4_rigid_control"}).mode == Mode::invalid);
+    CHECK(with({L"-r4_rigid_control", L"-immersion_reference"}).mode == Mode::invalid);
+    CHECK(with({L"-r4_rigid_control", L"-r4_rigid"}).mode == Mode::invalid);
+
+    // Never combined with the Vulkan rigid switch or a Vulkan game start; other renderers conflict.
+    CHECK(with({L"-r4_rigid_control", L"-vk_rigid"}).mode == Mode::invalid);
+    CHECK(Select({L"-renderer_r5_vk", L"-vk_controls", L"-vk_world", L"-vk_live", L"-vk_textures", L"-vk_surface",
+        L"-vk_foliage", L"-vk_atmosphere", L"-vk_rigid", L"-r4_rigid_control", L"-immersion_reference", L"-load",
+        L"save"}).mode == Mode::invalid);
+    CHECK(with({L"-r4_rigid_control", L"-r3"}).mode == Mode::invalid);
+
+    // The R4 atmosphere chain stays mandatory.
+    CHECK(Select({L"-r4_rigid", L"-r4_rigid_control", L"-immersion_reference", L"-r4_foliage", L"-r4_surface",
+        L"-r4_live_world", L"-start", L"server(escape)"}).mode == Mode::invalid);
+
+    // Exact, case-sensitive tokens: lookalikes neither request nor fail anything.
+    const auto lookalike = with({L"-r4_rigid_controls", L"-R4_RIGID_CONTROL", L"-vk_rigid_control", L"-r4_rigid_control2"});
+    CHECK(lookalike.mode == Mode::r4 && lookalike.rigid && !lookalike.rigidControl);
+    CHECK(with({L"-level_opaque_control"}).mode == Mode::r4);
+    CHECK(!with({L"-level_opaque_control"}).rigidControl);
+
+    // A rejected request clears every derived flag.
+    const auto bad = with({L"-r4_rigid_control", L"-r4_rigid_control"});
+    CHECK(bad.mode == Mode::invalid && !bad.rigid && !bad.rigidControl && !bad.matchedRigidControl() && bad.error != nullptr);
 }
 
 TEST(VkAtmosphere, SkyAndVpRowsUseCanonicalBitsAndOrder)

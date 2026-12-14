@@ -10,6 +10,7 @@
 // us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
 // N5.1 -vk_walk opt-in by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.1 -vk_rigid / -r4_rigid opt-ins by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// N6.1 -r4_rigid_control (matched opaque R4 control) option by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock); Gemini 4 Hydrogen (Medium).
 #include <string_view>
 
@@ -33,11 +34,16 @@ struct Options
     bool foliage = false; // -vk_foliage or -r4_foliage; always paired with its backend's surface
     bool atmosphere = false; // -vk_atmosphere or -r4_atmosphere; always paired with its backend's foliage
     bool rigid = false; // -vk_rigid or -r4_rigid; always paired with its backend's atmosphere
+    bool rigidControl = false; // -r4_rigid_control: matched opaque R4 control; always with -r4_rigid and -immersion_reference
     bool omitDraw = false;
     bool shiftTransform = false;
     unsigned pose = 0;
     bool startupOnly = false;
     bool walk = false; // -vk_walk: opt-in live telemetry for no-replay in-level player control
+
+    // The matched opaque R4 control (-r4_rigid_control) on the R4 reference path. Select() already
+    // guarantees -r4_rigid and -immersion_reference; the live reference state is checked at render time.
+    bool matchedRigidControl() const { return rigid && liveReference && rigidControl; }
 };
 
 // Takes arguments after the executable name. Windows supplies the tokenization.
@@ -61,6 +67,10 @@ inline Options Select(const wchar_t* const* args, int count)
     bool vkRigid = false;
     bool r4Rigid = false;
     bool duplicateRigid = false;
+    bool r4RigidControl = false;
+    bool duplicateRigidControl = false;
+    bool hasReference = false;
+    bool duplicateReference = false;
     bool nonR4Renderer = false;
     bool hasImmersion = false;
 
@@ -138,6 +148,12 @@ inline Options Select(const wchar_t* const* args, int count)
                 duplicateRigid = true;
             r4Rigid = true;
         }
+        else if (arg == L"-r4_rigid_control")
+        {
+            if (r4RigidControl)
+                duplicateRigidControl = true;
+            r4RigidControl = true;
+        }
         else if (arg == L"-vk_controls")
             result.controls = true;
         else if (arg == L"-vk_startup_only")
@@ -145,7 +161,15 @@ inline Options Select(const wchar_t* const* args, int count)
         else if (arg == L"-vk_walk")
             result.walk = true;
         else if (arg == L"-immersion_replay" || arg == L"-immersion_sim" || arg == L"-immersion_reference")
+        {
             hasImmersion = true;
+            if (arg == L"-immersion_reference")
+            {
+                if (hasReference)
+                    duplicateReference = true;
+                hasReference = true;
+            }
+        }
         else if (arg == L"-start" || arg == L"-load")
             autoStart = true;
         else if (arg == L"-r4")
@@ -180,8 +204,19 @@ inline Options Select(const wchar_t* const* args, int count)
     result.foliage = vkFoliage || r4Foliage;
     result.atmosphere = vkAtmosphere || r4Atmosphere;
     result.rigid = vkRigid || r4Rigid;
+    result.rigidControl = r4RigidControl;
 
-    if (vkRigid && r4Rigid)
+    if (duplicateRigidControl)
+        result.error = "duplicate matched rigid control request";
+    else if (r4RigidControl && vkRigid)
+        result.error = "matched rigid control is R4 only";
+    else if (r4RigidControl && !r4Rigid)
+        result.error = "matched rigid control requires -r4_rigid";
+    else if (r4RigidControl && !hasReference)
+        result.error = "matched rigid control requires -immersion_reference";
+    else if (r4RigidControl && duplicateReference)
+        result.error = "matched rigid control rejects a duplicate -immersion_reference";
+    else if (vkRigid && r4Rigid)
         result.error = "choose one rigid diagnostic backend";
     else if (duplicateRigid)
         result.error = "duplicate rigid diagnostic request";
@@ -248,6 +283,7 @@ inline Options Select(const wchar_t* const* args, int count)
         result.foliage = false;
         result.atmosphere = false;
         result.rigid = false;
+        result.rigidControl = false;
         result.walk = false;
     }
     else if (probe || probeDump)

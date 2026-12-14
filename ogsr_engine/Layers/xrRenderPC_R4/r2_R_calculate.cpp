@@ -9,6 +9,7 @@
 #include "../../Include/pip_dlssg_math.h" // PipLensTight / PipLensSetSteady (r_3dss_pip_opt_lens_bounds)
 #include "../xrRender/PipEyecup.h" // PipLensPrevDiscs: previous frame's lens registration
 #include "r4_attachment.h"
+#include "../../xr_3da/vk_startup.h" // N6.1 -r4_rigid_control task selection (Claude Sonnet 5.5)
 
 float g_fSCREEN;
 
@@ -644,6 +645,12 @@ static bool PipLensTraceEnabled()
 
 void CRender::RenderPipScopePass()
 {
+    // [N6.1] -r4_rigid_control: the CPU-only Vulkan route has no scope lens pass.
+    // It would visit and update dynamic objects through the lens frustum before
+    // the main view, so the matched control leaves it out.
+    if (vk_startup::options.matchedRigidControl())
+        return;
+
     extern bool Is3dssZoomed;
     extern float g_3dss_pip_fov;
     extern float g_3dss_pip_aim_k;
@@ -988,9 +995,15 @@ void CRender::CalculateInternal()
     if (m_bFirstFrameAfterReset)
         return;
 
+    // [N6.1] -r4_rigid_control: the matched control schedules only what the
+    // CPU-only Vulkan route does (a synchronous sector update inside the dynamic
+    // walk). No sun, light export, weather or shadow workers and no asynchronous
+    // bone or particle jobs: the bones are computed by the main walk itself.
+    const bool matchedControl = vk_startup::options.matchedRigidControl();
+
     // Update sun only once per frame when sharing sun shadowmaps; otherwise full native sun per pass
     const bool reuse_pip_sun = (!m_bRenderingPipScope && ps_r_3dss_pip_share_sun && m_bPipSunShadowsReady);
-    if (!reuse_pip_sun)
+    if (!reuse_pip_sun && !matchedControl)
     Lights.UpdateSun();
 
     // Clear selection
@@ -1001,12 +1014,16 @@ void CRender::CalculateInternal()
         return;
     }
 
-    if (!m_bRenderingPipScope)
+    if (!m_bRenderingPipScope && !matchedControl)
     {
     calculate_particles_async();
     calculate_bones_async();
     }
 
+    // Matched control: no sector job. The dynamic walk updates the sectors itself,
+    // after the static pass, exactly like the Vulkan walk (main_pass_dynamic_cpu).
+    if (matchedControl)
+        return;
     update_sectors_awaiter = TTAPI->submit([this] { UpdateSectors(); });
     light_waiter = TTAPI->submit([this] { ExportLights(); });
 

@@ -175,6 +175,16 @@ void CRender::main_pass_dynamic(R_dsgraph_structure& dsgraph, bool fill_lights)
     // leaves. Shadow, light and PiP walks of the same function cost nothing.
     const cordon_rigid::DynamicScope rigidScope(cordon_rigid::control() && !m_bRenderingPipScope &&
                                                 dsgraph.context_id == CHW::IMM_CTX_ID && dsgraph.phase == PHASE_NORMAL);
+    // [N6.1] -r4_rigid_control: the matched control walks exactly what the
+    // CPU-only Vulkan walk (main_pass_dynamic_cpu) walks. The ROS / light
+    // tracking updates and the HUD walk below are outside that task set.
+    const bool matchedControl = cordon_rigid::matched();
+
+    // Matched control: the sector update runs here, synchronously and before the
+    // spatial query, like the Vulkan walk. The normal path runs it as an
+    // asynchronous job started in CalculateInternal and waits for it below.
+    if (matchedControl)
+        UpdateSectors();
 
     // Calculate sector(s) and their objects
 
@@ -185,7 +195,7 @@ void CRender::main_pass_dynamic(R_dsgraph_structure& dsgraph, bool fill_lights)
     std::sort(lstRenderables.begin(), lstRenderables.end(), pred_sp_sort);
 
     // Determine visibility for dynamic part of scene
-    if (dsgraph.phase == PHASE_NORMAL && !m_bRenderingPipScope)
+    if (dsgraph.phase == PHASE_NORMAL && !m_bRenderingPipScope && !matchedControl)
     {
         // update light-vis for current entity / actor
         CObject* O = g_pGameLevel->CurrentViewEntity();
@@ -212,7 +222,8 @@ void CRender::main_pass_dynamic(R_dsgraph_structure& dsgraph, bool fill_lights)
     }
 
     // ждем обновление сектора тут же
-    update_sectors_awaiter.wait();
+    if (!matchedControl)
+        update_sectors_awaiter.wait();
 
     // Traverse frustums
     for (auto spatial : lstRenderables)
@@ -271,7 +282,7 @@ void CRender::main_pass_dynamic(R_dsgraph_structure& dsgraph, bool fill_lights)
         }
     }
 
-    if (g_pGameLevel && g_hud && !m_bRenderingPipScope)
+    if (g_pGameLevel && g_hud && !m_bRenderingPipScope && !matchedControl)
     {
         if (dsgraph.phase == PHASE_NORMAL)
         {
@@ -348,6 +359,11 @@ bool CRender::main_pass_dynamic_cpu(R_dsgraph_structure& dsgraph)
 
 void CRender::Render()
 {
+    // [N6.1] -r4_rigid_control (matched opaque control, diagnostic only): real R4
+    // priority 0 opaque setup, submission and observer, then an early return
+    // before the light tail. Reports an invalid reference once and never falls
+    // back to the full path.
+    const bool matchedControl = cordon_rigid::checkMatchedRender();
     r4draw::begin(Device.dwFrame, m_bRenderingPipScope);
     const r4pass::ViewGuard passView(m_bRenderingPipScope); // -r4_pass_inventory view tag; restored on every return
     ZoneScoped;
@@ -464,6 +480,11 @@ void CRender::Render()
             r_main.wait_static();
 
             r_main.calculate_dynamic();
+            // The matched control settles the dynamic list BEFORE any static
+            // draw, like the Vulkan route (static pass, then dynamic walk, then
+            // submission). No worker traverses while the static graph issues.
+            if (matchedControl)
+                r_main.wait_dynamic();
 
             Target->phase_scene_begin(cmd_list);
             const bool twin = r4attach::twinEnabled(Device.dwFrame);
@@ -472,13 +493,30 @@ void CRender::Render()
             dsgraph.r_dsgraph_render_graph_static(0);
             r4draw::endGraph();
 
-            r_main.wait_dynamic();
+            if (!matchedControl)
+                r_main.wait_dynamic();
 
             r4draw::graph(true);
             dsgraph.r_dsgraph_render_graph_dynamic(0);
             r4draw::endGraph();
             if (twin) { r4twin::seal(cmd_list.context_id); r4twin::compare(cmd_list.context_id); }
             r4attach::gbuffer(Device.dwFrame, m_bRenderingPipScope);
+
+            // Matched control return: everything above is the unchanged real
+            // priority 0 opaque work. Skip the light tail (light export, occlusion
+            // queries, part 1, wall marks, rain, sun, lights, combine) and restore
+            // the base target the way the other early returns of this function do.
+            // The harvest commits and the observer closes in CRender::End.
+            if (matchedControl)
+            {
+                if (!m_bRenderingPipScope)
+                    cordon_rigid::markMatchedView();
+                Target->EndTemporalUpscaleInput();
+                Target->u_setrt(cmd_list, Device.dwWidth, Device.dwHeight, Target->get_base_rt(), nullptr, nullptr, nullptr);
+                rmNormal(cmd_list);
+                r4draw::finish();
+                return;
+            }
         }
     }
 
