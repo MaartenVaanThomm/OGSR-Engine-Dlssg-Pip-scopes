@@ -1291,12 +1291,15 @@ struct SunInput {
 // N7 M2 sun rows (D): after a successful enqueue, an armed playback view
 // with an active stream logs exactly three LEVELSUN rows, cascades 0..2 in
 // order, decimal counters then the 16 raw transform words as lowercase hex.
+// A sampled view then logs one LEVELSUNWIND row after the three: the stream wind image id in
+// decimal followed by the 9 raw wind words (direction, velocity, anim xyz, setup xyzw) as lowercase hex, in that order.
 inline void logSunAccepted(
     uint32_t dev,
     uint32_t play,
     bool pip,
     const level_shadow::Stream& stream,
-    const uint32_t pending[3]) {
+    const uint32_t pending[3],
+    bool sampled) {
     for (uint32_t c = 0; c < 3u; ++c) {
         const level_shadow::Cascade& cascade = stream.cascades[c];
         std::string line = "LEVELSUN ";
@@ -1327,6 +1330,31 @@ inline void logSunAccepted(
             line += hex;
         }
         Msg("%s", line.c_str());
+    }
+    if (sampled) {
+        std::string windLine = "LEVELSUNWIND ";
+        level_live::appendU32(windLine, dev);
+        windLine.push_back(' ');
+        level_live::appendU32(windLine, play);
+        windLine.push_back(' ');
+        windLine += pip ? "pip" : "main";
+        windLine.push_back(' ');
+        level_live::appendU32(windLine, stream.wind.image);
+        const float windWords[9] = {
+            stream.wind.direction, stream.wind.velocity,
+            stream.wind.anim[0], stream.wind.anim[1], stream.wind.anim[2],
+            stream.wind.setup[0], stream.wind.setup[1], stream.wind.setup[2], stream.wind.setup[3],
+        };
+        char hex[9];
+        for (uint32_t w = 0; w < 9u; ++w) {
+            uint32_t bits = 0;
+            static_assert(sizeof(bits) == sizeof(windWords[w]), "wind row must copy one word at a time");
+            std::memcpy(&bits, &windWords[w], sizeof(bits));
+            std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(bits));
+            windLine.push_back(' ');
+            windLine += hex;
+        }
+        Msg("%s", windLine.c_str());
     }
 }
 
@@ -1699,7 +1727,7 @@ inline void commit(
     }
 
     if (sunArmed && view.shadows.active)
-        logSunAccepted(view.frame, view.play, view.pip, view.shadows, sunPending);
+        logSunAccepted(view.frame, view.play, view.pip, view.shadows, sunPending, sampled);
 
     const std::string line = level_live::formatViewLine(
         view.frame, view.play, view.pip, sector, s.generation, view.width, view.height,

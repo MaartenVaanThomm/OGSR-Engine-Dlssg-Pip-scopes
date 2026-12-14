@@ -40,15 +40,23 @@
 // inventory in the same order with the same validated classifications: only
 // passes with level_gloss::parallaxFor(ps) != None append pixel stage 2
 // (the height map), with the same dedup, stage safety and poison; every
-// other pass appends nothing and performs no extra lookup. bind() resolves
+// other pass appends nothing and performs no additional lookup. bind() resolves
 // the height id from the actual pass through the load-time map, never
 // appending: Classic takes the real ps_r2_df_parallax_h, Steep the real
 // ps_ssfx_pom xyzw and only under the pinned profile (R2FLAG_STEEP_PARALLAX
 // active, no refine pass), and every bind is gated on
 // level_gloss::validateParallax. No D3D calls anywhere in this file.
+// N7 M2 sun wind (D): load() runs a fourth scan over the same inventory in
+// the same order, but only on the exact -level_sun mode: for branch-case
+// shadow passes only (E[SE_R2_SHADOW] pass 0 whose VS is
+// shadow_direct_tree_aref) it requires exactly one vertex-stage waves
+// texture and appends its one unique new name through the shared dedup
+// core, so a sun profile grows by exactly one image at the end. Non-sun
+// profiles append nothing. The harvest reads the appended id back by name
+// for its per-batch wind agreement check.
 // Static gloss load side by Muse Spark (Meta MSL, T3 Code); static detail by
 // Muse Spark (Meta MSL, T3 Code); static parallax by Muse Spark (Meta MSL,
-// T3 Code).
+// T3 Code); sun wind by Muse Spark (Meta MSL, T3 Code).
 
 #include <cmath>
 #include <cstdint>
@@ -59,12 +67,25 @@
 #include "../../Include/level_texture.h"
 #include "../xrRender/ResourceManager.h"
 #include "../xrRender/xrRender_console.h"
+#include "level_lighting_bridge.h"
+#include "r2_types.h"
 
 namespace level_gloss_loader {
+
+// Branch-case shadow vertex shader: the only SE_R2_SHADOW VS that samples
+// the wind waves texture with alpha test. Lowercase, matching the compiled
+// pass names (CBlender_Compile lowercases every VS name).
+inline constexpr char kSunWindBranchVs[] = "shadow_direct_tree_aref";
 
 struct State {
     bool ready = false;
     std::unordered_map<std::string, uint32_t> nameToId;
+    // N7 M2 sun wind (D): catalog id of the one waves image the sun wind
+    // scan appended; meaningful only when windArmed. Cleared with the rest
+    // of the state on every load start and on any load failure, exactly
+    // like the existing map.
+    bool windArmed = false;
+    uint32_t windImage = level_gloss::unused;
 };
 
 inline State& state() {
@@ -185,6 +206,28 @@ inline ResolveError resolve(const SPass* pass, level_gloss::Mode mode, const uin
     return ResolveError::None;
 }
 
+// Resolves one normalized texture name to a catalog id: with appendNew an
+// absent name is appended at the end of the profile, otherwise it must
+// already be mapped. The shared dedup core behind every load-time append.
+inline bool appendImageName(const std::string& name, bool appendNew, uint32_t& idOut) {
+    if (name.empty())
+        return false;
+    auto& cat = level_texture::instance();
+    State& s = state();
+    const auto found = s.nameToId.find(name);
+    if (found != s.nameToId.end()) {
+        idOut = found->second;
+        return true;
+    }
+    if (!appendNew)
+        return false;
+    const uint32_t id = static_cast<uint32_t>(cat.names.size());
+    cat.names.push_back(name);
+    s.nameToId.emplace(name, id);
+    idOut = id;
+    return true;
+}
+
 // Looks up one pixel stage's texture name and resolves it to a catalog id:
 // with appendNew an absent name is appended, otherwise it must already be
 // mapped. Missing, duplicate or null stage, empty name and (without append)
@@ -206,21 +249,10 @@ inline bool appendStageImage(const SPass* pass, uint32_t stage, bool appendNew, 
         failStage = stage;
         return false;
     }
-    auto& cat = level_texture::instance();
-    State& s = state();
-    const auto found = s.nameToId.find(name);
-    if (found != s.nameToId.end()) {
-        idOut = found->second;
-        return true;
-    }
-    if (!appendNew) {
+    if (!appendImageName(name, appendNew, idOut)) {
         failStage = stage;
         return false;
     }
-    const uint32_t id = static_cast<uint32_t>(cat.names.size());
-    cat.names.push_back(name);
-    s.nameToId.emplace(name, id);
-    idOut = id;
     return true;
 }
 
@@ -375,6 +407,118 @@ inline bool load(const xr_vector<ref_shader>& shaders) {
                 return false;
             }
         }
+    }
+    // N7 M2 sun wind fourth scan (D): only on the exact -level_sun mode, so
+    // every other profile appends nothing here. Same inventory, same order:
+    // for branch-case shadow passes only (E[SE_R2_SHADOW] pass 0 whose VS is
+    // the branch wind VS), require exactly one live waves texture at the
+    // vertex stage (the SH_Texture vertex range at the CTexture::rstVertex
+    // slot, never a guessed pixel slot) and collect its normalized name.
+    // Exactly one unique name across the whole scan is required and it must
+    // be new to the catalog: it is appended once through the shared dedup
+    // helper, so a sun profile grows by exactly one image at the end with no
+    // reorder. Anything else (no branch case, missing or ambiguous vertex
+    // stage, null texture, empty name, a second distinct name, an
+    // already-known name) clears the state and fails the load with one
+    // LEVELTEX error, exactly like the scans above.
+    if (level_lighting_bridge::sun()) {
+        static_assert(SE_R2_SHADOW < 6, "sun wind scan reads the real shadow element");
+        std::string windName;
+        bool sawWind = false;
+        for (uint32_t shaderId = 0; shaderId < shaders.size(); ++shaderId) {
+            const ref_shader& holder = shaders[shaderId];
+            if (!holder._get())
+                continue;
+            const Shader* shader = holder._get();
+            const ref_selement& element = shader->E[SE_R2_SHADOW];
+            if (!element._get())
+                continue;
+            if (element->passes.empty())
+                continue;
+            const ref_pass& passHolder = element->passes[0];
+            if (!passHolder._get())
+                continue;
+            const SPass* pass = passHolder._get();
+            if (!pass->vs._get() || pass->vs->cName.c_str() == nullptr)
+                continue;
+            if (std::strcmp(pass->vs->cName.c_str(), kSunWindBranchVs) != 0)
+                continue;
+            const STextureList* list = pass->T._get();
+            if (list == nullptr) {
+                s = State{};
+                Msg("LEVELTEX error gloss_bad_wind_stage shader=%u stage=%u", shaderId,
+                    static_cast<uint32_t>(CTexture::rstVertex));
+                return false;
+            }
+            const CTexture* wave = nullptr;
+            uint32_t vertexHits = 0;
+            for (const auto& entry : *list) {
+                if (entry.first < static_cast<uint32_t>(CTexture::rstVertex) ||
+                    entry.first >= static_cast<uint32_t>(CTexture::rstGeometry))
+                    continue;
+                ++vertexHits;
+                if (vertexHits > 1 || entry.first != static_cast<uint32_t>(CTexture::rstVertex)) {
+                    s = State{};
+                    Msg("LEVELTEX error gloss_bad_wind_stage shader=%u stage=%u", shaderId, entry.first);
+                    return false;
+                }
+                const CTexture* tex = entry.second._get();
+                if (tex == nullptr) {
+                    s = State{};
+                    Msg("LEVELTEX error gloss_bad_wind_stage shader=%u stage=%u", shaderId, entry.first);
+                    return false;
+                }
+                wave = tex;
+            }
+            if (wave == nullptr) {
+                s = State{};
+                Msg("LEVELTEX error gloss_bad_wind_stage shader=%u stage=%u", shaderId,
+                    static_cast<uint32_t>(CTexture::rstVertex));
+                return false;
+            }
+            const char* raw = wave->cName.c_str();
+            if (raw == nullptr || raw[0] == '\0') {
+                s = State{};
+                Msg("LEVELTEX error gloss_bad_wind shader=%u", shaderId);
+                return false;
+            }
+            const std::string name = normalizeName(raw);
+            if (name.empty()) {
+                s = State{};
+                Msg("LEVELTEX error gloss_bad_wind shader=%u", shaderId);
+                return false;
+            }
+            if (!sawWind) {
+                windName = name;
+                sawWind = true;
+            } else if (name != windName) {
+                s = State{};
+                Msg("LEVELTEX error gloss_wind_ambiguous shader=%u", shaderId);
+                return false;
+            }
+        }
+        if (!sawWind) {
+            s = State{};
+            Msg("LEVELTEX error gloss_no_wind");
+            return false;
+        }
+        if (s.nameToId.find(windName) != s.nameToId.end()) {
+            s = State{};
+            Msg("LEVELTEX error gloss_wind_known");
+            return false;
+        }
+        // The name is new by the check above, so this appends exactly one
+        // image at the end of the profile in first-appearance order. The
+        // catalog id comes from the name map, never from a hardcoded index
+        // or asset name.
+        uint32_t windId = level_gloss::unused;
+        if (!detail::appendImageName(windName, true, windId) || windId == level_gloss::unused) {
+            s = State{};
+            Msg("LEVELTEX error gloss_bad_wind");
+            return false;
+        }
+        s.windImage = windId;
+        s.windArmed = true;
     }
     s.ready = true;
     return true;

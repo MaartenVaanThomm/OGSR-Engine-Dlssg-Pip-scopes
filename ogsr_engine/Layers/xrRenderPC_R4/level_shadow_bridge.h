@@ -29,6 +29,23 @@
 // stage-0 image through the cached gloss lookup with no loads and the live
 // ps_r_alphatest_threshold (the LEVELMAT bind threshold differs).
 //
+// Tree batches are derived per group of the selected priority-0 pass-0 map
+// in map order, each taking the next dense ordinal right after the group's
+// normal leaves: kind from the actual observed VS/PS pair (Trunk, Still,
+// Branch; anything else rejected, as are real hull/domain stages), identity
+// from the live visuals (generation, type, shader), geometry identity from
+// FTreeVisual::tree_geom, the genuine selected window from
+// FTreeVisual::treeSelection for the cascade's context rechecked through
+// selectTree (single type 7 full range, progressive type 11 selected slide
+// window), and the full 16 floats per non-null instance in batch order with
+// no stride padding, no mutation and no pointer identity receipts. Only
+// Branch reads the pixel base (cached stage-0 plus the live threshold) and
+// only Branch carries the vertex-stage wind binding, which must resolve
+// through the cached map to the loaded wind image. The stream wind is always
+// real on an armed profile: direction/velocity, wind_anim xyz and
+// ps_ssfx_wind_trees xyzw copied unchanged from the live environment, with
+// the load-time sun wind image.
+//
 // Author: Muse Spark 1.3 (Meta, T3 Code)
 
 #include <algorithm>
@@ -40,6 +57,7 @@
 #include "../../Include/level_shadow.h"
 #include "../../Include/level_texture.h"
 #include "../../xrGame/ImmersionReplay.h"
+#include "../xrRender/FTreeVisual.h"
 #include "../xrRender/r__dsgraph_structure.h"
 #include "render_phase_sun.h"
 #include "level_gloss_loader.h"
@@ -81,6 +99,31 @@ inline bool isTreeVs(const char* vsn) noexcept
 {
     return nameEq(vsn, "shadow_direct_tree_aref") || nameEq(vsn, "shadow_direct_tree") ||
         nameEq(vsn, "shadow_direct_tree_s_aref") || nameEq(vsn, "shadow_direct_tree_s");
+}
+
+// Tree batch kind from the actual observed VS/PS pair of the pass the batch
+// was selected under: Trunk (wind, opaque), Still (no wind, opaque), Branch
+// (wind plus alpha test, cutout). Any other pair is rejected, never
+// defaulted; the caller already rejected passes with a real hull or domain
+// stage before any leaf or batch is read.
+inline bool treeKind(const char* vsn, const char* psn, level_shadow::TreeMode& kind) noexcept
+{
+    if (nameEq(vsn, "shadow_direct_tree") && nameEq(psn, "shadow_direct_base"))
+    {
+        kind = level_shadow::TreeMode::Trunk;
+        return true;
+    }
+    if (nameEq(vsn, "shadow_direct_tree_s") && nameEq(psn, "shadow_direct_base"))
+    {
+        kind = level_shadow::TreeMode::Still;
+        return true;
+    }
+    if (nameEq(vsn, "shadow_direct_tree_aref") && nameEq(psn, "shadow_direct_base_aref"))
+    {
+        kind = level_shadow::TreeMode::Branch;
+        return true;
+    }
+    return false;
 }
 
 } // namespace detail
@@ -189,6 +232,40 @@ inline bool harvest(
         stream.active = true;
         stream.generation = liveGen;
         uint32_t pending[3] = {};
+
+        // The stream wind is always real on an armed profile, copied
+        // unchanged from the live environment exactly as the R4 recorder
+        // binds it (wind_direction/wind_velocity, wind_anim xyz,
+        // ps_ssfx_wind_trees xyzw). The image is the load-time sun wind
+        // append resolved through the gloss name map, never a hardcoded
+        // index or asset name. A missing environment or an unarmed gloss
+        // wind map fails closed before any cascade is read.
+        {
+            const level_gloss_loader::State& gloss = level_gloss_loader::state();
+            if (!gloss.windArmed || gloss.windImage == level_gloss::unused)
+            {
+                releaseSun();
+                level_live_bridge::fail("shadow_wind_not_loaded");
+                return false;
+            }
+            if (g_pGamePersistent == nullptr || g_pGamePersistent->Environment().CurrentEnv == nullptr)
+            {
+                releaseSun();
+                level_live_bridge::fail("shadow_null_environment");
+                return false;
+            }
+            const CEnvDescriptorMixer& env = *g_pGamePersistent->Environment().CurrentEnv;
+            stream.wind.image = gloss.windImage;
+            stream.wind.direction = env.wind_direction;
+            stream.wind.velocity = env.wind_velocity;
+            stream.wind.anim[0] = g_pGamePersistent->Environment().wind_anim.x;
+            stream.wind.anim[1] = g_pGamePersistent->Environment().wind_anim.y;
+            stream.wind.anim[2] = g_pGamePersistent->Environment().wind_anim.z;
+            stream.wind.setup[0] = ps_ssfx_wind_trees.x;
+            stream.wind.setup[1] = ps_ssfx_wind_trees.y;
+            stream.wind.setup[2] = ps_ssfx_wind_trees.z;
+            stream.wind.setup[3] = ps_ssfx_wind_trees.w;
+        }
 
         for (uint32_t c = 0; c < 3u; ++c)
         {
@@ -350,8 +427,239 @@ inline bool harvest(
                     ++ordinal;
                 }
 
+                // Tree batches of this group in map order, each taking the
+                // next dense ordinal right after the group's normal leaves.
                 for (const auto& tb : *grp.items->trees)
                 {
+                    level_shadow::TreeMode kind = level_shadow::TreeMode::Trunk;
+                    if (!detail::treeKind(vsn, psn, kind))
+                    {
+                        releaseSun();
+                        reject(vsn, psn, UINT32_MAX, "unknown_tree_pair");
+                        return false;
+                    }
+                    if (tb.second.pVisual == nullptr)
+                    {
+                        releaseSun();
+                        reject(vsn, psn, UINT32_MAX, "null_tree_visual");
+                        return false;
+                    }
+                    FTreeVisual* treeVisual = smart_cast<FTreeVisual*>(tb.second.pVisual);
+                    if (treeVisual == nullptr)
+                    {
+                        releaseSun();
+                        reject(vsn, psn, UINT32_MAX, "tree_visual_cast_failed");
+                        return false;
+                    }
+                    const auto foundTree = live.visuals.find(tb.second.pVisual);
+                    if (foundTree == live.visuals.end())
+                    {
+                        releaseSun();
+                        reject(vsn, psn, UINT32_MAX, "tree_unmapped_visual");
+                        return false;
+                    }
+                    const level_live_bridge::Binding& treeBinding = foundTree->second;
+                    if (treeBinding.generation != live.generation || live.generation == 0)
+                    {
+                        releaseSun();
+                        reject(vsn, psn, treeBinding.visual, "tree_identity_mismatch");
+                        return false;
+                    }
+                    // The actual live visual must agree with the cached
+                    // binding, not just the binding with the catalog.
+                    if (static_cast<uint32_t>(tb.second.pVisual->Type) != treeBinding.type ||
+                        tb.second.pVisual->getLevelShaderId() != treeBinding.shaderId)
+                    {
+                        releaseSun();
+                        reject(vsn, psn, treeBinding.visual, "tree_actual_meta_mismatch");
+                        return false;
+                    }
+                    const level_catalog::VisualEntry* treeEntry = cat.findVisual(treeBinding.visual);
+                    if (treeEntry == nullptr || treeEntry->levelIndex != treeBinding.visual)
+                    {
+                        releaseSun();
+                        reject(vsn, psn, treeBinding.visual, "tree_catalog_mismatch");
+                        return false;
+                    }
+                    if (treeEntry->shaderId != treeBinding.shaderId || treeEntry->type != treeBinding.type)
+                    {
+                        releaseSun();
+                        reject(vsn, psn, treeBinding.visual, "tree_meta_mismatch");
+                        return false;
+                    }
+                    if (treeEntry->type != level_shadow::kTreeTypeSingle &&
+                        treeEntry->type != level_shadow::kTreeTypeProgressive)
+                    {
+                        releaseSun();
+                        reject(vsn, psn, treeBinding.visual, "tree_type_unsupported");
+                        return false;
+                    }
+                    // Geometry identity from the actual visual, never an
+                    // Fvisual cast: tree visuals are FTreeVisual.
+                    if (!level_view::geometryRefsMatch(treeEntry->normal.ref, treeVisual->tree_geom))
+                    {
+                        releaseSun();
+                        reject(vsn, psn, treeBinding.visual, "tree_geom_mismatch");
+                        return false;
+                    }
+                    // Genuine selected window from FTreeVisual::treeSelection
+                    // for this cascade's context; selectTree below rechecks
+                    // every range against the geometry and slide windows.
+                    r4level::Selection sel{};
+                    treeVisual->treeSelection(sun.contexts_ids[c], sel);
+                    int32_t lod = -1;
+                    const level_geometry::GeometryRef& treeRef = treeEntry->normal.ref;
+                    if (!sel.valid || sel.set != level_geometry::GeomSet::normal)
+                    {
+                        releaseSun();
+                        reject(vsn, psn, treeBinding.visual, "tree_selection_invalid");
+                        return false;
+                    }
+                    if (treeEntry->type == level_shadow::kTreeTypeSingle)
+                    {
+                        if (sel.lodId != -1 || sel.lodCount != 0 || sel.windowOffset != 0 ||
+                            sel.windowVerts != 0 || sel.windowTris != 0)
+                        {
+                            releaseSun();
+                            reject(vsn, psn, treeBinding.visual, "tree_selection_invalid");
+                            return false;
+                        }
+                    }
+                    else
+                    {
+                        if (sel.lodCount != treeRef.lodCount)
+                        {
+                            releaseSun();
+                            reject(vsn, psn, treeBinding.visual, "tree_lod_count_mismatch");
+                            return false;
+                        }
+                        if (sel.lodId < 0 || static_cast<uint32_t>(sel.lodId) >= treeRef.lodCount)
+                        {
+                            releaseSun();
+                            reject(vsn, psn, treeBinding.visual, "tree_lod_out_of_range");
+                            return false;
+                        }
+                        uint32_t windowCount = 0;
+                        const level_catalog::SlideWindow* wins = cat.getWindows(treeEntry->normal, windowCount);
+                        if (wins == nullptr || windowCount != treeRef.lodCount)
+                        {
+                            releaseSun();
+                            reject(vsn, psn, treeBinding.visual, "tree_windows_missing");
+                            return false;
+                        }
+                        const level_catalog::SlideWindow& win = wins[static_cast<uint32_t>(sel.lodId)];
+                        if (sel.windowOffset != win.offset || sel.windowVerts != win.num_verts ||
+                            sel.windowTris != win.num_tris)
+                        {
+                            releaseSun();
+                            reject(vsn, psn, treeBinding.visual, "tree_window_mismatch");
+                            return false;
+                        }
+                        lod = sel.lodId;
+                    }
+                    uint32_t image = UINT32_MAX;
+                    float alphaRef = 0.f;
+                    if (kind == level_shadow::TreeMode::Branch)
+                    {
+                        // Only Branch reads the pixel base: cached stage-0
+                        // lookup (never appended here) with the live
+                        // alphatest threshold, exactly like Cutout statics.
+                        uint32_t failStage = 0;
+                        uint32_t idOut = 0;
+                        if (!level_gloss_loader::detail::appendStageImage(grp.pass, 0, false, failStage, idOut))
+                        {
+                            releaseSun();
+                            reject(vsn, psn, treeBinding.visual, "branch_stage");
+                            return false;
+                        }
+                        image = idOut;
+                        alphaRef = ps_r_alphatest_threshold;
+                        // The selected branch pass must carry the wind waves
+                        // at the actual vertex stage (CTexture::rstVertex,
+                        // never a guessed pixel slot), and it must be the
+                        // loaded wind image the stream already carries.
+                        const STextureList* textures = grp.pass->T._get();
+                        if (textures == nullptr)
+                        {
+                            releaseSun();
+                            reject(vsn, psn, treeBinding.visual, "branch_wind_missing");
+                            return false;
+                        }
+                        uint32_t vertexHits = 0;
+                        for (const auto& entry : *textures)
+                        {
+                            if (entry.first < static_cast<uint32_t>(CTexture::rstVertex) ||
+                                entry.first >= static_cast<uint32_t>(CTexture::rstGeometry))
+                                continue;
+                            ++vertexHits;
+                            if (vertexHits > 1 ||
+                                entry.first != static_cast<uint32_t>(CTexture::rstVertex) ||
+                                entry.second._get() == nullptr)
+                            {
+                                releaseSun();
+                                reject(vsn, psn, treeBinding.visual, "branch_wind_missing");
+                                return false;
+                            }
+                        }
+                        if (vertexHits != 1)
+                        {
+                            releaseSun();
+                            reject(vsn, psn, treeBinding.visual, "branch_wind_missing");
+                            return false;
+                        }
+                        uint32_t windId = level_gloss::unused;
+                        if (!level_gloss_loader::detail::appendStageImage(
+                                grp.pass, static_cast<uint32_t>(CTexture::rstVertex), false, failStage, windId) ||
+                            windId != stream.wind.image)
+                        {
+                            releaseSun();
+                            reject(vsn, psn, treeBinding.visual, "branch_wind_mismatch");
+                            return false;
+                        }
+                    }
+                    if (tb.second.data.empty())
+                    {
+                        releaseSun();
+                        reject(vsn, psn, treeBinding.visual, "empty_tree_batch");
+                        return false;
+                    }
+                    // Instance budget before any reserve or scan: the batch
+                    // must fit the remaining cascade allowance.
+                    if (static_cast<uint64_t>(tb.second.data.size()) >
+                        static_cast<uint64_t>(level_shadow::kMaxTreeInstances) - kc.treeInstances)
+                    {
+                        releaseSun();
+                        reject(vsn, psn, treeBinding.visual, "tree_instance_budget_exceeded");
+                        return false;
+                    }
+                    // Full 16 floats per non-null instance in batch order:
+                    // no stride padding, no mutation, no pointer receipts.
+                    level_shadow::Tree tree{};
+                    tree.kind = kind;
+                    tree.instances.reserve(tb.second.data.size());
+                    for (const FloraVertData* instance : tb.second.data)
+                    {
+                        if (instance == nullptr)
+                        {
+                            releaseSun();
+                            reject(vsn, psn, treeBinding.visual, "null_tree_instance");
+                            return false;
+                        }
+                        level_shadow::Instance row{};
+                        static_assert(sizeof(row.data) == 16u * sizeof(float), "tree row must be 16 floats");
+                        std::memcpy(row.data, instance->data, sizeof(row.data));
+                        tree.instances.push_back(row);
+                    }
+                    level_shadow::Static drawn{};
+                    if (!level_shadow::selectTree(cat, treeBinding.visual, lod, kind, image, alphaRef, imageCount,
+                            ordinal, drawn))
+                    {
+                        releaseSun();
+                        reject(vsn, psn, treeBinding.visual, "select_tree_failed");
+                        return false;
+                    }
+                    tree.draw = drawn;
+                    kc.trees.push_back(std::move(tree));
                     kc.treeBatches += 1u;
                     kc.treeInstances += static_cast<uint32_t>(tb.second.data.size());
                     ++ordinal;
