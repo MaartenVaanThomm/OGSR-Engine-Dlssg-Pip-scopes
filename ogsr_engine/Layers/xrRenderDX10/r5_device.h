@@ -16,6 +16,16 @@
 #include <d3d12.h>
 #include <dxgi1_4.h> // IDXGISwapChain3::GetCurrentBackBufferIndex
 
+// N6 M4 UI pass (A): portable frame/result declared by B in
+// Include/level_ui.h. Forward-declared here so this standalone header
+// stays free of C++ standard library includes; r5_device.cpp includes
+// the full header.
+namespace level_ui
+{
+struct Frame;
+struct Result;
+} // namespace level_ui
+
 namespace r5
 {
 // Maximum swapchain buffer index tracking. present() fails closed if the
@@ -107,7 +117,17 @@ HRESULT surface(unsigned width, unsigned height, ID3D11Texture2D** outTexture);
 // with its completion fence. A queued native live main instead copies its
 // offscreen RGBA8 target directly to the swapchain. Both paths present
 // only after submission.
-HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval, unsigned presentFlags);
+//
+// N6 M4 UI pass (A): the appended pair renders one native UI frame over
+// the world copy (or blank clear) on native no-import only. Both null
+// (the default) keeps every earlier mode byte-identical; a nonnull pair
+// requires native hybrid active with -level_live_no_import and a queued
+// world main or the blank path, else present() fails closed. `uiResult`
+// always receives issued/digest for a frame actually rendered, plus the
+// top-down raw RGBA8 before/after pair only when frame.sample is set.
+// The frame storage must outlive the present() call.
+HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval, unsigned presentFlags,
+    const level_ui::Frame* ui = nullptr, level_ui::Result* uiResult = nullptr);
 
 // Disables 11On12 scene import and legacy composition for native live mode.
 // Called once after successful device creation; normal live mode leaves it off.
