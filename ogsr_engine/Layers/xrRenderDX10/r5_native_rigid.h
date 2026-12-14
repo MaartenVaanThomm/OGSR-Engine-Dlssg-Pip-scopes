@@ -148,12 +148,12 @@ public:
     // base/gloss calibration (RGB 0.5, gloss 0), Target2 the
     // level_gbuffer::PackPosition of the normalized view-space normal, the
     // interpolated clip W as positive view depth, and neutral hemi 0.5 /
-    // material 0. Only the lighting-view rotation rows are consumed;
+    // material 0. Only the lighting-view rotation columns are consumed;
     // translation is never applied to normals. There are no dynamic
     // material inputs in N6, so this first instrumentation hard-codes the
     // neutral calibration (no motion tint); real per-draw material data is
     // still missing and must extend the stream, receipts and uploads
-    // together. HUD (hands) pixels reuse the same world rotation rows as
+    // together. HUD (hands) pixels reuse the same world rotation columns as
     // an approximation: full HUD reconstruction needs the hands
     // view/projection chain, which this pass does not take.
     //
@@ -367,7 +367,9 @@ private:
         if (deferredView != nullptr)
         {
             // Deferred b0: legacy words byte-identical, plus the
-            // lighting-view rotation rows (xyz; w lanes stay zero padding).
+            // lighting-view rotation columns (column k xyz; w lanes stay
+            // zero padding). Row-vector world position/direction times
+            // view dots against view columns, matching VSDeferred.
             // Translation is never uploaded: normals ignore it.
             level_rigid::DeferredConstants deferredConstants{};
             std::memcpy(deferredConstants.vp, viewProjection,
@@ -378,13 +380,13 @@ private:
                 sizeof deferredConstants.previous);
             deferredConstants.id = kIdHighBit | cursor;
             deferredConstants.viewRotation[0][0] = deferredView[0];
-            deferredConstants.viewRotation[0][1] = deferredView[1];
-            deferredConstants.viewRotation[0][2] = deferredView[2];
-            deferredConstants.viewRotation[1][0] = deferredView[4];
+            deferredConstants.viewRotation[0][1] = deferredView[4];
+            deferredConstants.viewRotation[0][2] = deferredView[8];
+            deferredConstants.viewRotation[1][0] = deferredView[1];
             deferredConstants.viewRotation[1][1] = deferredView[5];
-            deferredConstants.viewRotation[1][2] = deferredView[6];
-            deferredConstants.viewRotation[2][0] = deferredView[8];
-            deferredConstants.viewRotation[2][1] = deferredView[9];
+            deferredConstants.viewRotation[1][2] = deferredView[9];
+            deferredConstants.viewRotation[2][0] = deferredView[2];
+            deferredConstants.viewRotation[2][1] = deferredView[6];
             deferredConstants.viewRotation[2][2] = deferredView[10];
             hr = arena->constants(&deferredConstants, sizeof deferredConstants,
                 constantsUpload);
