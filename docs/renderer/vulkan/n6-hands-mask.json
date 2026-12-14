@@ -1,0 +1,122 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "reference": "hands-a-ref",
+  "without_arms": "hands-mask-ref",
+  "times": {
+    "hands-a-ref": {
+      "prelease_upper_s": 30.471,
+      "live_log_s": 93.695
+    },
+    "hands-mask-ref": {
+      "prelease_upper_s": 141.009,
+      "live_log_s": 96.87
+    }
+  },
+  "route_sha256": "0502ced4b7b9da7c2ca6953cc72e313256e78580afbcc4e711f38062f220143d",
+  "matching_streams": [
+    "CORDONLIVE",
+    "LEVELTREE",
+    "LEVELSKY",
+    "CORDONVP",
+    "CORDONGAP",
+    "CORDONGAPS",
+    "LEVELRIGID",
+    "LEVELRIGIDKEY",
+    "LEVELSKIN",
+    "LEVELHANDS",
+    "LEVELTORCH",
+    "LEVELACTION",
+    "LEVELSWITCH"
+  ],
+  "samples": {
+    "f1769": {
+      "arm_pixels": 189554,
+      "colour_changes": 189554,
+      "min_depth_advantage": 0.8877195119857788
+    },
+    "f2125": {
+      "arm_pixels": 426539,
+      "colour_changes": 426539,
+      "min_depth_advantage": 0.3680201768875122
+    },
+    "f250": {
+      "arm_pixels": 75164,
+      "colour_changes": 75164,
+      "min_depth_advantage": 0.8769027590751648
+    },
+    "f2500": {
+      "arm_pixels": 187407,
+      "colour_changes": 187407,
+      "min_depth_advantage": 0.888332724571228
+    },
+    "f251": {
+      "arm_pixels": 75164,
+      "colour_changes": 75164,
+      "min_depth_advantage": 0.8769130110740662
+    },
+    "f439": {
+      "arm_pixels": 175924,
+      "colour_changes": 175924,
+      "min_depth_advantage": 0.8847399353981018
+    },
+    "f440": {
+      "arm_pixels": 175967,
+      "colour_changes": 175967,
+      "min_depth_advantage": 0.8847297430038452
+    },
+    "f441": {
+      "arm_pixels": 175961,
+      "colour_changes": 175961,
+      "min_depth_advantage": 0.8847272992134094
+    },
+    "f489": {
+      "arm_pixels": 2773,
+      "colour_changes": 2773,
+      "min_depth_advantage": 0.966069221496582
+    },
+    "f490": {
+      "arm_pixels": 2525,
+      "colour_changes": 2525,
+      "min_depth_advantage": 0.966064453125
+    },
+    "f710": {
+      "arm_pixels": 189349,
+      "colour_changes": 189349,
+      "min_depth_advantage": 0.9106562733650208
+    },
+    "f712": {
+      "arm_pixels": 187701,
+      "colour_changes": 187701,
+      "min_depth_advantage": 0.9105108976364136
+    },
+    "f759": {
+      "arm_pixels": 0,
+      "colour_changes": 0,
+      "min_depth_advantage": null
+    },
+    "f760": {
+      "arm_pixels": 0,
+      "colour_changes": 0,
+      "min_depth_advantage": null
+    },
+    "f80": {
+      "arm_pixels": 174561,
+      "colour_changes": 174561,
+      "min_depth_advantage": 0.8856488466262817
+    },
+    "f800": {
+      "arm_pixels": 252517,
+      "colour_changes": 252517,
+      "min_depth_advantage": 0.9049156308174133
+    }
+  },
+  "sha256": {
+    "mask-a.exe": "d94a9a3bab9beae488518dea46c3364d6a2b054ea893cf2f1972a8e17b0e9d10",
+    "mask-a.log": "ea4faec51feb7b6d5b71033707bdf16d7159530e217222500732794f38beaa02",
+    "hands-a-ref/game.log": "4b58e3a7a6001333c4b1893fc483b0e4f42f9643e43b3791cbabb67c936ced0c",
+    "hands-a-ref/run.json": "955564850d7524bf2d18b224c6d18b7c8ba91e0454a71af6f4f2c6fdbf51bb38",
+    "hands-mask-ref/game.log": "afd3f60a1147928d83761f1b016766d6c55955e5a17a7652d50ad03860e61131",
+    "hands-mask-ref/run.json": "1247591a3834c98fc3f860627cc1161e3cdb9c25c2322f44b6ee651903c35300"
+  }
+}
