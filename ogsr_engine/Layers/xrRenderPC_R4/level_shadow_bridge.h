@@ -14,8 +14,8 @@
 // irrespective of camera. Groups order desc SSA then refOrder, leaves sort
 // desc SSA with the same ranges::sort comparators as r_dsgraph_render.cpp,
 // tree batches count in map order, dynamic matrix items count separately.
-// Dense submitted ordinal across regular static leaves AND tree batches
-// (dynamics and pending singletons consume none). No global last-view
+// Dense submitted ordinal across regular static leaves, tree batches and
+// dynamic model draws (pending singletons consume none). No global last-view
 // scratch: the caller-local level_live_bridge::SunInput is the only channel
 // into commit(). No D3D11 submissions, loads or readbacks, no waits, no
 // exceptions escape; reset_chain is restored as render() does and all
@@ -23,9 +23,16 @@
 // only: unarmed runs never enter.
 //
 // Per cascade the LEVELSUN row (emitted by the commit, active streams only)
-// carries the pending count: unbatched tree-shader singleton leaves, counted
-// by VS family before ordinary dispatch (observed MT_NORMAL extras), never
-// submitted, never conflated with treeBatches. Cutout always resolves its
+// carries the pending count: unbatched tree-shader singleton leaves with the
+// exact proven non-submission signature (shadow_direct_tree_aref VS +
+// shadow_direct_base_aref PS, MT_NORMAL leaf whose stride-32 declaration
+// lacks COLOR1..3, of which COLOR1..2 are certainly live in the optimized
+// VS, so per the backend source no input layout builds and the backend
+// early-outs before any indexed submission; observed as the missing issued
+// range in both captures, with no CreateInputLayout HRESULT directly
+// observed), counted before ordinary dispatch, never submitted, never
+// conflated with treeBatches. All other unbatched tree-shader variants
+// reject loudly. Cutout always resolves its
 // stage-0 image through the cached gloss lookup with no loads and the live
 // ps_r_alphatest_threshold (the LEVELMAT bind threshold differs).
 //
@@ -59,6 +66,7 @@
 #include <vector>
 
 #include "../../Include/level_shadow.h"
+#include "../../Include/level_shadow_layout.h" // N7 M2 D pending-singleton layout proof
 #include "../../Include/level_texture.h"
 #include "../../xr_3da/xr_object.h" // CObject for the model object-id helper
 #include "../../xrGame/ImmersionReplay.h"
@@ -367,6 +375,17 @@ inline bool harvest(
                     }
                     // Pending singletons first, by VS family: unbatched
                     // tree-shader leaves never dispatch as ordinary types.
+                    // Only the exact proven non-submission signature stays
+                    // pending (level_shadow_layout::isProvenPendingSingleton:
+                    // shadow_direct_tree_aref VS + shadow_direct_base_aref
+                    // PS, no hull/domain stages, MT_NORMAL leaf whose
+                    // stride-32 declaration lacks COLOR1..3 so no input
+                    // layout can satisfy the tree VS signature per the
+                    // backend source (the observed fact is the missing
+                    // issued range; no layout HRESULT was directly
+                    // observed) and the backend early-outs before any
+                    // indexed submission). Every other tree-shader variant
+                    // releases contexts and rejects.
                     if (detail::isTreeVs(vsn))
                     {
                         const auto pend = live.visuals.find(leaf.pVisual);
@@ -375,6 +394,16 @@ inline bool harvest(
                         {
                             releaseSun();
                             reject(vsn, psn, UINT32_MAX, "pending_unmapped_visual");
+                            return false;
+                        }
+                        const level_live_bridge::Binding& pb = pend->second;
+                        if (!level_shadow_layout::isProvenPendingSingleton(cat, pb.visual, pb.type, pb.shaderId,
+                                pb.generation, pb.normal, pb.alternate, live.generation,
+                                static_cast<uint32_t>(leaf.pVisual->Type), leaf.pVisual->getLevelShaderId(),
+                                true, vsn, psn, realHs, realDs))
+                        {
+                            releaseSun();
+                            reject(vsn, psn, pb.visual, "pending_unproven");
                             return false;
                         }
                         ++pending[c];
