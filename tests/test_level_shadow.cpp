@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <vector>
 
 // CPU-only tests for the portable shadow caster contract in level_shadow.h:
@@ -306,6 +307,112 @@ Tree MakeTree(const Catalog& cat, uint32_t visual, int32_t lod, TreeMode kind, u
         for (float& w : in.data)
             w = 1.5f;
     return t;
+}
+
+using ModelDraw = level_shadow_model::Draw;
+using ModelMesh = level_shadow_model::Mesh;
+
+std::shared_ptr<ModelMesh> MakeModelMesh()
+{
+    auto m = std::make_shared<ModelMesh>();
+    m->influences = 0;
+    m->maxJoint = 0;
+    m->vb.resize(4);
+    for (uint32_t i = 0; i < 4; ++i) {
+        m->vb[i].position[0] = static_cast<float>(i);
+        m->vb[i].position[1] = 1.f;
+        m->vb[i].position[2] = 2.f;
+        m->vb[i].uv[0] = 0.25f;
+        m->vb[i].uv[1] = 0.75f;
+    }
+    m->ib.assign({0, 1, 2, 0, 2, 3});
+    m->hash = level_shadow_model::meshHash(*m);
+    return m;
+}
+
+std::shared_ptr<const level_model_surface::Image> MakeModelImage()
+{
+    auto img = std::make_shared<level_model_surface::Image>();
+    img->name = "test\\model";
+    img->width = 4;
+    img->height = 4;
+    img->levels = 1;
+    img->format = level_texture::Format::RGBA8;
+    img->bytes.assign(64, 0xAB);
+    img->hash = level_model_surface::hashBytes(img->bytes.data(), img->bytes.size());
+    return img;
+}
+
+// Identity-world model draw, so the exact WVP is a copy of the cascade
+// transform. Cascade 1 of MakeValidStream holds statics at ordinals 0 and
+// 1 with no trees, so its models start at ordinal 2.
+ModelDraw MakeModelDraw(const std::shared_ptr<ModelMesh>& mesh, const float (&transform)[16],
+                        uint32_t ordinal)
+{
+    ModelDraw d{};
+    d.ordinal = ordinal;
+    d.type = 4;
+    d.object = 11;
+    d.child = 13;
+    d.model = 0xABCDULL;
+    d.lod = 0.5f;
+    d.first = 0;
+    d.count = 6;
+    d.vertices = 4;
+    for (int i = 0; i < 16; ++i) {
+        d.objectWorld[i] = (i % 5 == 0) ? 1.f : 0.f;
+        d.world[i] = d.objectWorld[i];
+        d.wvp[i] = transform[i];
+    }
+    d.mesh = mesh;
+    d.alphaRef = 0.f;
+    return d;
+}
+
+// Skinned cutout model draw with one bone and a valid alpha image.
+ModelDraw MakeModelSkinnedDraw(const float (&transform)[16], uint32_t ordinal)
+{
+    const float q = std::floor(0.3f * 255.f + 0.5f) / 255.f;
+    auto mesh = std::make_shared<ModelMesh>();
+    mesh->influences = 2;
+    mesh->maxJoint = 1;
+    mesh->vb.resize(1);
+    mesh->vb[0].position[0] = 1.f;
+    mesh->vb[0].position[1] = 2.f;
+    mesh->vb[0].position[2] = 3.f;
+    mesh->vb[0].uv[0] = 0.5f;
+    mesh->vb[0].uv[1] = 0.5f;
+    mesh->vb[0].joints[0] = 0;
+    mesh->vb[0].joints[1] = 1;
+    mesh->vb[0].weights[0] = 1.f - q;
+    mesh->vb[0].weights[1] = q;
+    mesh->ib.assign({0, 0, 0});
+    mesh->hash = level_shadow_model::meshHash(*mesh);
+    ModelDraw d{};
+    d.ordinal = ordinal;
+    d.type = 5;
+    d.object = 17;
+    d.child = 19;
+    d.model = 0xDCBAULL;
+    d.lod = 0.75f;
+    d.first = 0;
+    d.count = 3;
+    d.vertices = 1;
+    for (int i = 0; i < 16; ++i) {
+        d.objectWorld[i] = (i % 5 == 0) ? 1.f : 0.f;
+        d.world[i] = d.objectWorld[i];
+        d.wvp[i] = transform[i];
+    }
+    d.mesh = mesh;
+    level_skin::Bone b{};
+    b.rows[0] = 1.f;
+    b.rows[5] = 1.f;
+    b.rows[10] = 1.f;
+    d.palette.push_back(b);
+    d.palette.push_back(b);
+    d.alpha = MakeModelImage();
+    d.alphaRef = 0.5f;
+    return d;
 }
 
 // Two-static happy cascade content is built with select() itself so the
@@ -802,14 +909,144 @@ TEST(LevelShadow, ValidateDynamicWidensCapOnly)
     Catalog cat;
     CHECK(MakeCatalog(cat));
     Stream s = MakeValidStream(cat);
-    s.cascades[1].dynamic = 65534; // 2 + 0 + 65534 submitted: exactly at cap.
-    CHECK(ValidateOk(s, cat));
+    // A pending dynamic count with no stored models never validates, even
+    // exactly at the cap: 2 + 0 + 65534 submitted.
+    s.cascades[1].dynamic = 65534;
+    CHECK(!ValidateOk(s, cat));
     s.cascades[1].dynamic = 65535;
     CHECK(!ValidateOk(s, cat));
-    // Dynamics never raise the static ordinal ceiling (2 here).
+    // Dynamics never raise the static ordinal ceiling (2 here); missing
+    // models reject regardless of the ordinal probe.
     s = MakeValidStream(cat);
     s.cascades[1].dynamic = 100;
     s.cascades[1].statics[1].ordinal = 50;
+    CHECK(!ValidateOk(s, cat));
+}
+
+TEST(LevelShadow, ValidateModelsHappyGroup)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    Stream s = MakeValidStream(cat);
+    auto mesh = MakeModelMesh();
+    // A valid group mixes rigid opaque and skinned cutout draws.
+    s.cascades[1].models.push_back(MakeModelDraw(mesh, s.cascades[1].transform, 2));
+    s.cascades[1].models.push_back(MakeModelSkinnedDraw(s.cascades[1].transform, 3));
+    s.cascades[1].dynamic = 2;
+    CHECK(ValidateOk(s, cat));
+}
+
+TEST(LevelShadow, ValidateModelsMissingCount)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    auto mesh = MakeModelMesh();
+    Stream s = MakeValidStream(cat);
+    s.cascades[1].dynamic = 2;
+    CHECK(!ValidateOk(s, cat));
+    s.cascades[1].models.push_back(MakeModelDraw(mesh, s.cascades[1].transform, 2));
+    CHECK(!ValidateOk(s, cat));
+    s.cascades[1].models.push_back(MakeModelDraw(mesh, s.cascades[1].transform, 3));
+    CHECK(ValidateOk(s, cat));
+    s.cascades[1].models.push_back(MakeModelDraw(mesh, s.cascades[1].transform, 4));
+    CHECK(!ValidateOk(s, cat));
+}
+
+TEST(LevelShadow, ValidateModelsOrdinals)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    auto mesh = MakeModelMesh();
+    { // Duplicates reject.
+        Stream s = MakeValidStream(cat);
+        s.cascades[1].models.push_back(MakeModelDraw(mesh, s.cascades[1].transform, 2));
+        s.cascades[1].models.push_back(MakeModelDraw(mesh, s.cascades[1].transform, 2));
+        s.cascades[1].dynamic = 2;
+        CHECK(!ValidateOk(s, cat));
+    }
+    { // Gaps reject: ordinals 2 and 4 skip 3 with dynamic 2.
+        Stream s = MakeValidStream(cat);
+        s.cascades[1].models.push_back(MakeModelDraw(mesh, s.cascades[1].transform, 2));
+        s.cascades[1].models.push_back(MakeModelDraw(mesh, s.cascades[1].transform, 4));
+        s.cascades[1].dynamic = 2;
+        CHECK(!ValidateOk(s, cat));
+    }
+    { // Models start where statics stop: ordinal 1 collides with static 1.
+        Stream s = MakeValidStream(cat);
+        s.cascades[1].models.push_back(MakeModelDraw(mesh, s.cascades[1].transform, 1));
+        s.cascades[1].dynamic = 1;
+        CHECK(!ValidateOk(s, cat));
+    }
+    { // Decreasing ordinals reject.
+        Stream s = MakeValidStream(cat);
+        s.cascades[1].models.push_back(MakeModelDraw(mesh, s.cascades[1].transform, 3));
+        s.cascades[1].models.push_back(MakeModelDraw(mesh, s.cascades[1].transform, 2));
+        s.cascades[1].dynamic = 2;
+        CHECK(!ValidateOk(s, cat));
+    }
+}
+
+TEST(LevelShadow, ValidateModelsDrawRejected)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    auto mesh = MakeModelMesh();
+    { // A bad lod on the stored draw fails the cascade.
+        Stream s = MakeValidStream(cat);
+        ModelDraw d = MakeModelDraw(mesh, s.cascades[1].transform, 2);
+        d.lod = 0.05f;
+        s.cascades[1].models.push_back(d);
+        s.cascades[1].dynamic = 1;
+        CHECK(!ValidateOk(s, cat));
+    }
+    { // An unknown type on the stored draw fails the cascade.
+        Stream s = MakeValidStream(cat);
+        ModelDraw d = MakeModelDraw(mesh, s.cascades[1].transform, 2);
+        d.type = 3;
+        s.cascades[1].models.push_back(d);
+        s.cascades[1].dynamic = 1;
+        CHECK(!ValidateOk(s, cat));
+    }
+    { // A stale mesh hash on the stored draw fails the cascade.
+        auto stale = MakeModelMesh();
+        stale->vb[0].position[0] += 2.f;
+        Stream s = MakeValidStream(cat);
+        s.cascades[1].models.push_back(MakeModelDraw(stale, s.cascades[1].transform, 2));
+        s.cascades[1].dynamic = 1;
+        CHECK(!ValidateOk(s, cat));
+    }
+}
+
+TEST(LevelShadow, ValidateModelsDisabledRequiresEmpty)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    Stream s{};
+    auto mesh = MakeModelMesh();
+    float identity[16]{};
+    identity[0] = 1.f;
+    identity[5] = 1.f;
+    identity[10] = 1.f;
+    identity[15] = 1.f;
+    s.cascades[0].models.push_back(MakeModelDraw(mesh, identity, 0));
+    CHECK(!ValidateOk(s, cat));
+}
+
+TEST(LevelShadow, ValidateModelsCapExact)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    auto mesh = MakeModelMesh();
+    Stream s = MakeValidStream(cat);
+    Cascade& c = s.cascades[1];
+    // Small repeated draws up to exactly 65536 submitted validate.
+    for (uint32_t i = 0; i < 65534; ++i)
+        c.models.push_back(MakeModelDraw(mesh, c.transform, 2 + i));
+    c.dynamic = 65534;
+    CHECK(ValidateOk(s, cat));
+    // One more valid draw overflows the cap.
+    c.models.push_back(MakeModelDraw(mesh, c.transform, 65536));
+    c.dynamic = 65535;
     CHECK(!ValidateOk(s, cat));
 }
 
@@ -892,10 +1129,10 @@ TEST(LevelShadow, ValidateActiveBasics)
     s = MakeValidStream(cat);
     s.cascades[1].statics.clear();
     CHECK(!ValidateOk(s, cat));
-    // Pending dynamic count is tracked, never range-checked per draw.
+    // A pending dynamic count without stored models never validates.
     s = MakeValidStream(cat);
     s.cascades[1].dynamic = 999;
-    CHECK(ValidateOk(s, cat));
+    CHECK(!ValidateOk(s, cat));
 }
 
 TEST(LevelShadow, SelectTreeHappySingle)
