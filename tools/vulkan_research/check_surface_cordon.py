@@ -235,15 +235,22 @@ def load_capture(path, width, height, foliage=False):
     return run, id_arr, depth_arr
 
 
-def check_color(color_bytes, id_arr, rows, kind_of_shader, label):
+def check_color(color_bytes, id_arr, rows, kind_of_shader, label, atmosphere=False):
     """RGBA8 rendered color: alpha 255 on fg, transparent black on bg,
-    diagnostic kind=0 pixels exactly magenta. Returns delta-ready metrics."""
+    diagnostic kind=0 pixels exactly magenta. Returns delta-ready metrics.
+    With atmosphere=True the sky is drawn as background: id 0 pixels keep
+    depth 1 but must be opaque (alpha exactly 255) instead of transparent
+    black; the default keeps the strict N4.2 behaviour unchanged."""
     color = np.frombuffer(color_bytes, dtype=np.uint8).reshape(-1, 4)
     fg = id_arr != 0
     bad_alpha = int(np.count_nonzero(color[fg, 3] != 255))
     require(bad_alpha == 0, f"{label}: foreground alpha != 255 on {bad_alpha} pixels")
-    bg_bad = int(np.count_nonzero(np.any(color[~fg] != 0, axis=1)))
-    require(bg_bad == 0, f"{label}: background not transparent black on {bg_bad} pixels")
+    if atmosphere:
+        bg_bad = int(np.count_nonzero(color[~fg, 3] != 255))
+        require(bg_bad == 0, f"{label}: sky background alpha != 255 on {bg_bad} pixels")
+    else:
+        bg_bad = int(np.count_nonzero(np.any(color[~fg] != 0, axis=1)))
+        require(bg_bad == 0, f"{label}: background not transparent black on {bg_bad} pixels")
     diag_vis = {row[1] + 1 for row in rows if kind_of_shader.get(row[2], -1) == level_texture.KIND_DIAGNOSTIC}
     diag_mask = fg & np.isin(id_arr, list(diag_vis)) if diag_vis else np.zeros(fg.shape, bool)
     if np.any(diag_mask):
@@ -265,7 +272,7 @@ def color_delta(a, b):
                 mean_channel_delta=float(diff.mean()) if diff.size else 0.0)
 
 
-def check_samples(raw, folders, streams, kind_of_shader):
+def check_samples(raw, folders, streams, kind_of_shader, atmosphere=False):
     valid, progressive = surface_ranges(raw)
     for folder in folders:
         require({f.name for f in (folder / "world").iterdir()} == {f"f{i}" for i in SAMPLES},
@@ -284,7 +291,8 @@ def check_samples(raw, folders, streams, kind_of_shader):
         require(caps[0][2].tobytes() == caps[1][2].tobytes(), f"play {i}: depth pixel changes")
         delta = color_delta(run_a.raw_bytes["color"], run_b.raw_bytes["color"])
         require(delta["exact_bytes"], f"play {i}: color pixel changes ({delta['changed_pixels']})")
-        metrics = check_color(run_a.raw_bytes["color"], id_a, run_a.rows, kind_of_shader, f"play {i}")
+        metrics = check_color(run_a.raw_bytes["color"], id_a, run_a.rows, kind_of_shader,
+                              f"play {i}", atmosphere=atmosphere)
         visual_material = {row[1]: row[2] for row in run_a.rows}
         drawn = Counter(kind_of_shader.get(row[2], -1) for row in run_a.rows)
         visible = Counter(kind_of_shader.get(visual_material[int(v) - 1], -1)
