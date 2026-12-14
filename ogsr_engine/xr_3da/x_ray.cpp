@@ -7,6 +7,7 @@
 // N5.2 in-process save reload lifecycle by Gemini 4 Hydrogen (Medium) (Antigravity), 14 December 2026.
 // N6.3 -level_ui flat UI shutdown at clean close by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // N6.3 Vulkan quit: close the active main menu before the level is destroyed, by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// N6.3 deterministic loading illustration in the flat UI reference run, by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 //-----------------------------------------------------------------------------
 #include "stdafx.h"
 #include "../Include/immersion_replay_script.h"
@@ -24,6 +25,9 @@
 #include "splash.h"
 #include "vk_level_probe.h"
 #include "vk_startup.h"
+#include "../Include/level_logo_choice.h"
+#include "../Include/immersion_sim_clock.h"
+#include "../xrGame/ImmersionReplay.h"
 #include "../Layers/xrRenderPC_R4/vk_flat_bridge.h"
 #include "../Include/vk_game_api.h"
 #include <shellapi.h>
@@ -1026,7 +1030,14 @@ void CApplication::Level_Set(u32 L)
 
     if (count)
     {
-        const int curr = ::Random.randI(count);
+        int curr = ::Random.randI(count); // always drawn, so the RNG stream is unchanged
+        // Flat UI reference run only: the draw happens before the simulated clock starts, so replace its result
+        // with a seeded index (same rule for R4 and Vulkan).
+        if (vk_startup::options.flat && ImmersionReplay::ReferenceActive())
+        {
+            curr = level_logo::Choose(true, curr, immersion_sim::Seed, level_name, count);
+            Msg("LEVELUILOGO choices=%u index=%u", static_cast<u32>(count), static_cast<u32>(curr)); // index is 0-based
+        }
         generate_logo_path(path, level_name, curr);
     }
     else if (!validate_logo_path(path, level_name))
