@@ -43,11 +43,7 @@ Checks, fail closed with no silent threshold:
 - Aggregate visible terrain/base/cutout pixel counts by material kind and by
   tree type (ST/PM), at least one multi-instance batch, and the same PM
   source instance (mesh + exact 16-word payload bits, not ordinal alone) at
-  two different nonempty windows across two distinct samples. Each sample
-  report carries fresh per-sample tree_visible_pixels and
-  multi_instance_batches counters (never cumulative across samples); the
-  aggregate report retains the cumulative values and adds the aggregate
-  multi_instance_batches total.
+  two different nonempty windows across two distinct samples.
 
 Usage:
 
@@ -235,7 +231,7 @@ def tree_pixel_counts(visible_ids, pixel_counts, visual_types):
     return counts
 
 
-def check_samples(raw, folders, streams, trees, kind_of_shader):
+def check_samples(raw, folders, streams, trees, kind_of_shader, atmosphere=False):
     catalog = level_catalog.parse_level_sources(raw)
     level_catalog.check_ranges(catalog)
     valid, progressive = foliage_ranges(catalog)
@@ -270,7 +266,8 @@ def check_samples(raw, folders, streams, trees, kind_of_shader):
                     f"play {i}: {kind} bytes differ across pair")
         delta = color_delta(run_a.raw_bytes["color"], run_b.raw_bytes["color"])
         require(delta["exact_bytes"], f"play {i}: color pixel changes ({delta['changed_pixels']})")
-        metrics = check_color(run_a.raw_bytes["color"], id_a, run_a.rows, kind_of_shader, f"play {i}")
+        metrics = check_color(run_a.raw_bytes["color"], id_a, run_a.rows, kind_of_shader,
+                              f"play {i}", atmosphere=atmosphere)
         trow = trees[i]
         require(rec_a["batches"] == trow["batches"] and rec_a["instances"] == trow["instances"]
                 and rec_a["digest"] == trow["digest"], f"play {i}: LEVELTREE totals/digest mismatch")
@@ -343,7 +340,7 @@ class _Sink:
         self.errors = []
 
 
-def verify(raw, r4, vk):
+def verify(raw, r4, vk, atmosphere=False):
     require(len({p.resolve() for p in (r4, vk)}) == 2, "two distinct run folders required")
     (reference, report_r4, rows_r4, summary_r4) = read_run(r4, "r4")
     (stream, report_vk, rows_vk, summary_vk) = read_run(vk, "vk")
@@ -365,7 +362,8 @@ def verify(raw, r4, vk):
     binds_vk, kinds_vk = check_binds(raw, (vk / "game.log").read_text(errors="replace"), "vk", foliage=True)
     require(binds_r4 == binds_vk, "LEVELMAT bind rows differ between R4 and Vulkan")
     kind_of_shader = {row["shader"]: row["kind"] for row in binds_vk}
-    samples, pm = check_samples(raw, [r4, vk], [reference, stream], trees_vk, kind_of_shader)
+    samples, pm = check_samples(raw, [r4, vk], [reference, stream], trees_vk, kind_of_shader,
+                                atmosphere=atmosphere)
     return dict(runs={"r4": summary_r4, "vk": summary_vk},
                 play_frames=len(reference), exact_ordered_frames=len(reference),
                 bind_rows=len(binds_vk), bind_kinds=kinds_vk,
