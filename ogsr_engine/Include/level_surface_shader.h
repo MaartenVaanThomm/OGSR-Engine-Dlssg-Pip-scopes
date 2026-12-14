@@ -18,7 +18,12 @@ cbuffer LevelConstants : register(b0)
     float scale;
     float alphaRef;
     uint lit;
+#ifdef LEVEL_SURFACE_DEFERRED
+    float materialValue;
+    float pad;
+#else
     float2 pad;
+#endif
     float3 sky;
     float fogNear;
     float3 fog;
@@ -119,14 +124,15 @@ VSOutput VSTree(VSTreeInput input)
 // the lightmap s_hemi textures (not in the level catalog) and R4 object
 // hemi (o_hemi/o_sun from renderable ROS smoothing) is not in View/Draw,
 // so no sourced hemi exists in the inputs available here. Gloss has no
-// sourced channel either (no specular map in the surface bindings) and the
-// catalog carries no m_material word (R4 L_material is (mtl + .5) / 4 from
-// the texture), so gloss and material are provisional too. Hemi 1.0 is the
-// fully open hemisphere; gloss/material 0.0 are matte code 0. Revisit when
-// a sourced channel lands in View/Draw.
+// sourced channel either (no specular map in the surface bindings), so hemi
+// and gloss stay provisional: hemi 1.0 is the fully open hemisphere and
+// gloss 0.0 is matte code 0. Material is sourced, not provisional: b0
+// materialValue at byte 88 carries View.staticMaterial[draw.ordinal], one
+// float per static/tree draw validated at enqueue (finite in [0, 4/3]) and
+// fail-closed per bind. Revisit hemi/gloss when a sourced channel lands in
+// View/Draw.
 static const float kProvisionalHemi = 1.0f;
 static const float kProvisionalGloss = 0.0f;
-static const float kProvisionalMaterial = 0.0f;
 #endif
 
 // Shared real-texture albedo: base sample, terrain detail blend (kind 2)
@@ -215,7 +221,7 @@ PSOutput PSMain(VSOutput input)
     output.id = visual + 1u;
     output.albedoGloss = float4(albedo.rgb, kProvisionalGloss);
     output.positionData =
-        PackPosition(viewNormal, input.viewDepth, kProvisionalHemi, kProvisionalMaterial);
+        PackPosition(viewNormal, input.viewDepth, kProvisionalHemi, materialValue);
     return output;
 #else
     precise float4 color = SurfaceAlbedo(input.texcoord);
@@ -342,7 +348,9 @@ static_assert(offsetof(Constants, atmosphere) == 96);
 // Deferred G-buffer b0 mirror (LEVEL_SURFACE_DEFERRED only): the exact 176
 // forward bytes above plus the row-major lighting view matrix at byte 176
 // (240 bytes total), bit-copied from view.lighting.view with the standard
-// headers only. The caller requires a lit view with an active validated
+// headers only, except pad[0] at byte 88 which carries the sourced material
+// float (View.staticMaterial[draw.ordinal]) as materialValue; pad[1] stays
+// padding. The caller requires a lit view with an active validated
 // level_lighting stream; Constants above stays the forward-mode struct and
 // is untouched.
 struct alignas(16) DeferredConstants
@@ -354,13 +362,15 @@ struct alignas(16) DeferredConstants
     float scale;
     float alphaRef;
     std::uint32_t lit;
-    float pad[2];
+    float materialValue;
+    float pad;
     level_view::Atmosphere atmosphere;
     float view[16];
 };
 
 static_assert(sizeof(DeferredConstants) == 240);
 static_assert(offsetof(DeferredConstants, viewProjection) == 0);
+static_assert(offsetof(DeferredConstants, materialValue) == 88);
 static_assert(offsetof(DeferredConstants, atmosphere) == 96);
 static_assert(offsetof(DeferredConstants, view) == 176);
 

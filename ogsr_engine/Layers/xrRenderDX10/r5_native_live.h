@@ -104,6 +104,22 @@ public:
                 return poison(E_INVALIDARG);
             if (view.hands.active == view.pip)
                 return poison(E_INVALIDARG);
+            // Sourced G-buffer material: exactly one float per static/tree
+            // draw indexed by draw.ordinal, each finite in [0, 4/3].
+            if (view.staticMaterial.size() != view.draws.size())
+                return poison(E_INVALIDARG);
+            for (float materialValue : view.staticMaterial)
+            {
+                if (!std::isfinite(materialValue) || materialValue < 0.0f ||
+                    materialValue > 4.0f / 3.0f)
+                {
+                    return poison(E_INVALIDARG);
+                }
+            }
+        }
+        else if (!view.staticMaterial.empty())
+        {
+            return poison(E_INVALIDARG);
         }
         if (!pending_.empty())
         {

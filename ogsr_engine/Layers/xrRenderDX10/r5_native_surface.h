@@ -94,9 +94,11 @@ public:
         if (view.lit && !level_atmosphere::validate(view.atmosphere))
             return E_INVALIDARG;
         // Deferred geometry always needs the lighting view matrix for the
-        // 240-byte b0 (byte 176): lit plus an active validated stream.
-        if (deferred_ && (!view.lit || !view.lighting.active ||
-            !level_lighting::validate(view.lighting)))
+        // 240-byte b0 (byte 176): lit plus an active stream. The full
+        // level_lighting scan already ran once per view in
+        // recordDeferredView, so bind keeps only the cheap lit/active
+        // flags here instead of rescanning every light per draw.
+        if (deferred_ && (!view.lit || !view.lighting.active))
         {
             return E_INVALIDARG;
         }
@@ -140,11 +142,24 @@ public:
         UploadSlice upload{};
         if (deferred_)
         {
+            // Sourced material for PackPosition: one float per static/tree
+            // draw at View.staticMaterial[draw.ordinal], fail closed on an
+            // ordinal the view does not name or a value outside the
+            // enqueue-validated finite [0, 4/3] range. No allocation.
+            if (draw.ordinal >= view.staticMaterial.size())
+                return E_INVALIDARG;
+            const float materialValue = view.staticMaterial[draw.ordinal];
+            if (!std::isfinite(materialValue) || materialValue < 0.0f ||
+                materialValue > 4.0f / 3.0f)
+            {
+                return E_INVALIDARG;
+            }
             level_surface::DeferredConstants constants{};
             std::memcpy(constants.viewProjection, view.viewProjection,
                 sizeof constants.viewProjection);
             constants.visual = draw.visual;
             constants.material = draw.material;
+            constants.materialValue = materialValue;
             constants.kind = bindingKind;
             constants.scale = binding->scale;
             constants.alphaRef = binding->alphaRef;
