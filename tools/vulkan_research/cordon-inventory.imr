@@ -1,0 +1,15 @@
+# N6.3 inventory Cordon fixture by Gemini 4 Hydrogen (Medium), December 2026.
+fixed_dt 0.01
+settle 3000
+cmd pip_bench replay
+cmd immersion_route_capture 1
+wait 50
+action inventory down
+wait 20
+action inventory up
+wait 280
+action inventory down
+wait 20
+action inventory up
+wait 230
+quit
