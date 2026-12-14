@@ -172,3 +172,18 @@ With sun and point light enabled, the first foreground pixel retained 54.531 and
 **Stopped first live attempt.** At 2560×1440 during loading, the 50 consecutive main intervals beginning at device frames 105–154 with 70 candidates had a median of 1,118.5 ms between lighting log rows. This measures wall time between submissions. The operator stopped the test at frame 162 before replay, then verified restoration of the executable, configuration, prefetch list and Windows test settings. No live sample passed on this attempt.
 
 Compiling `PSAccum` with strict SM5 optimization produced 360,524 bytes, 265 temporary registers and approximately 11,670 instruction slots. The light loop used immediate indexing for all 4,096 constant vectors. Its body included 7,176 AND and 4,092 OR instructions. Keep the 1,024-light capacity and verify dynamic indexing in the generated code before repeating the walk.
+
+## Animated lamp timing
+
+A [private trace](evidence/2026-12-14-n7-lamp.json) in [CHangingLamp::UpdateCL](../../ogsr_engine/xrGame/HangingLamp.cpp) logged the animation immediately before the light colour changed. It selected a five-metre region around the two discrepant lights on device frames 430–675. Object 7613 matched the exact position and ambient scale. The full R4 replay passed the original pass, batch, dynamic and image gates. The reduced native replay matched the uninstrumented lighting inputs and all 54 sampled files. Both replay routes were byte-identical.
+
+R4 updated the lamp 153 times in the interval. Native updated it 43 times. All 43 shared updates agreed on frame, clock, animation, colour, ambient scale, position and visibility stamp. At plays 250 and 251, R4 refreshed the lamp on device frames 647 and 648. Native still held its update from device frame 642.
+
+| Path | Animation frame | RGB before scaling |
+| --- | ---: | --- |
+| Full R4 | 12 | 100, 165, 224 |
+| Reduced native | 11 | 98, 164, 222 |
+
+Reconstructing the spot colour with its LOD and the point colour with the measured ambient factor 0.2 recovered both captures exactly. Only the point was submitted by R4. This accounts for all six differing issued RGB words. The three LOD differences remain separate.
+
+The [object list](../../ogsr_engine/xr_3da/xr_object_list.cpp) updates a queue each frame. Both [render traversal and scheduled work](../../ogsr_engine/xr_3da/xr_object.cpp) can put an object back on that queue. The trace establishes the update gap without identifying which traversal caused it. Recheck as shadow and light passes return. Do not force updates or substitute sampled colours.

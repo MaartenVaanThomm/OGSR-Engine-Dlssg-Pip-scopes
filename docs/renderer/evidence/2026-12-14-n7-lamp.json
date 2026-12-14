@@ -1,0 +1,158 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "status": "Diagnostic timing comparison. The origin of the differing update schedule remains open.",
+  "source": "669738fa1",
+  "probe": "GLM 5.3 Flash, private CHangingLamp::UpdateCL trace",
+  "sourceSHA256": "b476fba138597e2d2507aef7ff1c2f9bfb4c0fb5ebdafd39c8fa028af7e3a716",
+  "exeSHA256": "3d6e76857865bf2ea8c1a4cbdf87f99c8c0f0d4296d52491ac86c620b892c837",
+  "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+  "gate": {
+    "deviceFramesInclusive": [
+      430,
+      675
+    ],
+    "radiusMetres": 5,
+    "centreWorldBits": [
+      "c36dac10",
+      "c1b6b2b4",
+      "c30473c0"
+    ],
+    "objectId": 7613
+  },
+  "fullR4": {
+    "tag": "lamp",
+    "comparison": "n7ra",
+    "frames": 1911,
+    "passBatchDynamicAndImageGates": true,
+    "orderedAndSnapshotIdentical": true,
+    "verifiedAttachments": 78
+  },
+  "reducedNative": {
+    "tag": "lm12",
+    "comparison": "lb12",
+    "samples": 7,
+    "files": 54,
+    "fileMismatches": 0,
+    "lightingInputMismatches": 0,
+    "presents": 2297,
+    "retired": 2297,
+    "unwrapped": 0
+  },
+  "measurement": {
+    "r4UpdateCount": 153,
+    "nativeUpdateCount": 43,
+    "sharedFrames": 43,
+    "nativeUpdateFrames": [
+      454,
+      501,
+      525,
+      526,
+      527,
+      528,
+      529,
+      530,
+      531,
+      532,
+      533,
+      534,
+      535,
+      536,
+      537,
+      538,
+      539,
+      540,
+      541,
+      542,
+      543,
+      544,
+      545,
+      546,
+      547,
+      548,
+      549,
+      550,
+      551,
+      552,
+      553,
+      554,
+      555,
+      558,
+      559,
+      560,
+      561,
+      562,
+      563,
+      564,
+      565,
+      595,
+      642
+    ],
+    "rows": [
+      {
+        "play": 250,
+        "dev": 647,
+        "r4": {
+          "f": "647",
+          "id": "7613",
+          "time": "4181851f",
+          "anim": "12",
+          "bgr": "00e0a564",
+          "rgb": "64a5e0",
+          "ambient": "3e4ccccd",
+          "at": "c36dac10.c1b6b2b4.c30473c0",
+          "hom": "646"
+        },
+        "native": {
+          "f": "642",
+          "id": "7613",
+          "time": "41811eb8",
+          "anim": "11",
+          "bgr": "00dea462",
+          "rgb": "62a4de",
+          "ambient": "3e4ccccd",
+          "at": "c36dac10.c1b6b2b4.c30473c0",
+          "hom": "641"
+        }
+      },
+      {
+        "play": 251,
+        "dev": 648,
+        "r4": {
+          "f": "648",
+          "id": "7613",
+          "time": "4181999a",
+          "anim": "12",
+          "bgr": "00e0a564",
+          "rgb": "64a5e0",
+          "ambient": "3e4ccccd",
+          "at": "c36dac10.c1b6b2b4.c30473c0",
+          "hom": "647"
+        },
+        "native": {
+          "f": "642",
+          "id": "7613",
+          "time": "41811eb8",
+          "anim": "11",
+          "bgr": "00dea462",
+          "rgb": "62a4de",
+          "ambient": "3e4ccccd",
+          "at": "c36dac10.c1b6b2b4.c30473c0",
+          "hom": "641"
+        }
+      }
+    ]
+  },
+  "candidateCheck": {
+    "spot": 58,
+    "point": 64,
+    "ambientScaleBits": "3e4ccccd",
+    "orderedPlays": [
+      250,
+      251
+    ],
+    "observedIssue": "point only",
+    "spotAndPointReconstructedOnBothSides": true,
+    "pointIssuedRGBWordsExplained": 6
+  }
+}
