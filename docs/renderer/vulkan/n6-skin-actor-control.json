@@ -1,0 +1,89 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "engine": "bce83157a",
+  "module": "d8f7d3874",
+  "control": "act-a-ref",
+  "candidate": "act-a-vk",
+  "equal_rows": {
+    "LEVELRIGID": 2471,
+    "LEVELRIGIDKEY": 2471,
+    "LEVELSKIN": 2471,
+    "CORDONLIVE": 2471,
+    "LEVELTREE": 2471,
+    "LEVELSKY": 2471,
+    "CORDONVP": 2471,
+    "LEVELACTOR": 1888
+  },
+  "route": "9f467fc0cc9fd477d9a5cfaa5b25ab5fdc342eb28533360bbdb53bb1a35cb667",
+  "equal_files": 110,
+  "differences": [
+    {
+      "play": 2142,
+      "xy": [
+        844,
+        532
+      ],
+      "visual": 12048,
+      "ordinal": 247,
+      "material": 505,
+      "kind": 3,
+      "lod": 0,
+      "instances": 3,
+      "r4": [
+        15,
+        16,
+        14,
+        255
+      ],
+      "vk": [
+        15,
+        16,
+        13,
+        255
+      ],
+      "r4_sha256": "996c170ab245355580c71edaf2342b2830bd409dfbe3c972dd4e3df6c5faa9f7",
+      "vk_sha256": "7e4b844230613600acb9776effc8dfa30c267859f6338a0fe033f7e773a0c575"
+    },
+    {
+      "play": 2143,
+      "xy": [
+        1434,
+        448
+      ],
+      "visual": 11604,
+      "ordinal": 246,
+      "material": 519,
+      "kind": 3,
+      "lod": -1,
+      "instances": 19,
+      "r4": [
+        47,
+        41,
+        22,
+        255
+      ],
+      "vk": [
+        46,
+        41,
+        22,
+        255
+      ],
+      "r4_sha256": "de09948372619a7e7d7816a1228b55fe483262c888b825a2c58fec5215e66a26",
+      "vk_sha256": "f1b0bcd294d0c42da4266c96dd91076f80a89b91f3bbb3d291c66c10d3f7a1df"
+    }
+  ],
+  "sha256": {
+    "act-a-check.json": "a6415ab02d12ae558be07e06f6558b6665687b4de563d2033144b588418e9f31",
+    "act-a-tex.json": "ec1bb6975574eb230d540dee667661efc8c4347e47b09ba6cd9b09c5efae3b9d",
+    "actor-control/cordon-actor.imr": "92650ab95307682df34621720b993eb1fb1786a8bca387ede8be9edba39e872b",
+    "actor-control/original.ltx": "0096802e711c95b895d369d577d8ff13a74ff07998410e4da0e18636a078e4ef",
+    "actor-control/temporary.ltx": "966a2cc0eeef43e8eff40bf02d5a635e8021c1242c4d735d4d8953604e8ea9bb",
+    "skin-b.exe": "2904be8dd4ecd6397bfe90493fdfe331ad5a0eb3ad3360bfd7e0cb49d6b400c9",
+    "draw-skin-b.dll": "88d5b8da0bd61d47a8078a4808094b8d4c7ad4a8663517e8c26e4a7a6cd6650e",
+    "act-a-ref/run.json": "d630f59f42c771fba09ff883e5e660c0922a6a570f3ea42d69b96d3d3c933946",
+    "act-a-ref/game.log": "f53777b653314be6dcf17a3f0bfa981506a6f9b0a74c828086a4ca5f50f2b070",
+    "act-a-vk/run.json": "33aacef485242babc247ae8322ad35769814926c42ec1d16c73cbfd28511c031",
+    "act-a-vk/game.log": "272b4a635624bedbdebebcd68ab1a5943771759b72ee9b2b3b625fead31ac538"
+  }
+}
