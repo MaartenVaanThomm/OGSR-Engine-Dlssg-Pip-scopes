@@ -1,4 +1,4 @@
-# Level-life telemetry validator (N5, N7 M1 gloss profile, detail profile)
+# Level-life telemetry validator (N5, N7 M1 gloss profile, detail profile, parallax profile)
 
 Author: Mistral Large 4; Muse Spark (Meta, T3 Code)
 
@@ -10,7 +10,7 @@ CPU only; no D3D/DXGI/Vulkan dependencies.
 ## Run
 
 ```powershell
-py -3 -B tools/renderer_research/level_life/level_life.py --log <game.log> --cycles 3 [--resizes 1280x720,1280x720,2560x1440,2560x1440] [--gloss | --detail] [--output report.json]
+py -3 -B tools/renderer_research/level_life/level_life.py --log <game.log> --cycles 3 [--resizes 1280x720,1280x720,2560x1440,2560x1440] [--gloss | --detail | --parallax] [--output report.json]
 py -3 -B -m unittest discover -s tools/renderer_research/level_life -p "test_*.py"
 ```
 
@@ -25,7 +25,8 @@ resize events are listed as `1280x720,1280x720,2560x1440,2560x1440`.
 | `--resizes WxH,WxH` | Optional. Comma-separated decimal `WxH` list of expected in-level `R5RESIZE` lines, one entry per line in order (e.g. `1280x720,1280x720,2560x1440,2560x1440` for two window-mode `vid_restart` events, each emitting two identical lines). Without the flag no in-level resizes are expected. The mandatory startup resize pair (below) is not part of this list. |
 | `--output PATH` | Optional. Also write the JSON report to `PATH`. |
 | `--gloss` | Optional, default off, mutually exclusive with `--detail`. Require the N7 M1 `-level_deferred` gloss cordon on every active load/resize row: `textures=704`, `texBytes=551347240` (default 403 + 301 catalogued static gloss textures, 244023348 + 307323892 bytes). No auto-detection: a gloss log validated without the flag fails, and a default log validated with it fails. All other rules (geometry, heaps, zero counts on unload/shutdown, fences, arena, sequencing) are unchanged. The JSON report records the chosen profile (`gloss`/`default`). |
-| `--detail` | Optional, default off, mutually exclusive with `--gloss`. Require the detail cordon on every active load/resize row: `textures=792`, `texBytes=601506576`. No auto-detection: a detail log validated without the flag fails, and a default (or gloss) log validated with it fails. All other rules (geometry, heaps, zero counts on unload/shutdown, fences, arena, sequencing) are unchanged. The JSON report records the chosen profile (`detail`/`default`). |
+| `--detail` | Optional, default off, mutually exclusive with `--gloss` and `--parallax`. Require the detail cordon on every active load/resize row: `textures=792`, `texBytes=601506576`. No auto-detection: a detail log validated without the flag fails, and a default (or gloss) log validated with it fails. All other rules (geometry, heaps, zero counts on unload/shutdown, fences, arena, sequencing) are unchanged. The JSON report records the chosen profile (`detail`/`default`). |
+| `--parallax` | Optional, default off, mutually exclusive with `--gloss` and `--detail`. Require the parallax cordon on every active load/resize row: `textures=1035`, `texBytes=821343872` (detail 792 + 243, 601506576 + 219837296). No auto-detection: a parallax log validated without the flag fails, and a default (or gloss/detail) log validated with it fails. All other rules (geometry, heaps, zero counts on unload/shutdown, fences, arena, sequencing) are unchanged. The JSON report records the chosen profile (`parallax`/`default`). |
 
 Exit code: `0` = pass, `1` = validation failed, `2` = bad caller input
 (missing/unreadable log, bad `--resizes`, argparse error). The JSON report
@@ -81,6 +82,9 @@ sequence:
   (buffers, `geoBytes` and `heaps` unchanged; unload/shutdown still zero).
   With `--detail` the active load/resize cordon is `textures=792`,
   `texBytes=601506576` (buffers, `geoBytes` and `heaps` unchanged;
+  unload/shutdown still zero). With `--parallax` the active load/resize
+  cordon is `textures=1035`, `texBytes=821343872` (detail 792 + 243,
+  601506576 + 219837296; buffers, `geoBytes` and `heaps` unchanged;
   unload/shutdown still zero).
 - `stale=0` for gen 1, `stale=1` for every later generation (and the gen=0
   startup row).
@@ -127,4 +131,11 @@ rows, both wrong-profile directions (plus gloss/detail cross-profile
 rejection), conflicting `--gloss --detail` flags failing CLI usage,
 `texBytes` off by one, a missing texture, a populated unload (cleanup
 failure) in detail mode, and the `--detail` CLI flag with the reported
-profile.
+profile. `ParallaxTests` covers the `--parallax` profile only: valid
+parallax single/multi-cycle logs, the parallax cordon on in-level resize
+rows, both wrong-profile directions (plus gloss/parallax and detail/parallax
+cross-profile rejection), conflicting `--parallax --gloss` and `--parallax
+--detail` flags failing CLI usage, `texBytes` off by one, a missing texture,
+mixed parallax/default cycles rejected under either profile, a populated
+unload (cleanup failure) in parallax mode, and the `--parallax` CLI flag
+with the reported profile.

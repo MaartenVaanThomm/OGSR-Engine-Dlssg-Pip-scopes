@@ -105,6 +105,12 @@ GLOSS_TEX_BYTES = CORDON_TEX_BYTES + GLOSS_ADDED_TEX_BYTES  # 551347240
 # 601506576 bytes on active load/resize.
 DETAIL_TEXTURES = 792
 DETAIL_TEX_BYTES = 601506576
+# Parallax catalog additions, applied only with --parallax: 1035 textures and
+# 821343872 bytes on active load/resize (detail 792 + 243, 601506576 + 219837296).
+PARALLAX_ADDED_TEXTURES = 243
+PARALLAX_ADDED_TEX_BYTES = 219837296
+PARALLAX_TEXTURES = DETAIL_TEXTURES + PARALLAX_ADDED_TEXTURES  # 1035
+PARALLAX_TEX_BYTES = DETAIL_TEX_BYTES + PARALLAX_ADDED_TEX_BYTES  # 821343872
 
 LIFE_FIELDS = (
     "gen", "buffers", "geoBytes", "textures", "texBytes", "heaps",
@@ -359,7 +365,7 @@ def check_lifecycle_sequence(
 
 
 def validate(run: ParsedLog, cycles: int, resizes: list[tuple[int, int]],
-             gloss: bool = False, detail: bool = False) -> dict[str, Any]:
+             gloss: bool = False, detail: bool = False, parallax: bool = False) -> dict[str, Any]:
     errors = run.errors
     report: dict[str, Any] = {
         "tool": TOOL,
@@ -367,7 +373,8 @@ def validate(run: ParsedLog, cycles: int, resizes: list[tuple[int, int]],
         "resizes": [f"{w}x{h}" for w, h in resizes],
         "gloss": gloss,
         "detail": detail,
-        "profile": "detail" if detail else ("gloss" if gloss else "default"),
+        "parallax": parallax,
+        "profile": "parallax" if parallax else ("detail" if detail else ("gloss" if gloss else "default")),
         "status": "pass",
         "errors": errors,
         "cycles_detail": [],
@@ -580,9 +587,11 @@ def validate(run: ParsedLog, cycles: int, resizes: list[tuple[int, int]],
             fail(f"later_gen_stale_not_one:{tag}")
         if row.kind in ("load", "resize") and v["gen"] != 0:
             # Explicit profile only: --gloss requires the gloss cordon,
-            # --detail the detail cordon, the default the N5 cordon.
-            # No auto-detection.
-            if detail:
+            # --detail the detail cordon, --parallax the parallax cordon,
+            # the default the N5 cordon. No auto-detection.
+            if parallax:
+                exp_textures, exp_tex_bytes = PARALLAX_TEXTURES, PARALLAX_TEX_BYTES
+            elif detail:
                 exp_textures, exp_tex_bytes = DETAIL_TEXTURES, DETAIL_TEX_BYTES
             elif gloss:
                 exp_textures, exp_tex_bytes = GLOSS_TEXTURES, GLOSS_TEX_BYTES
@@ -712,6 +721,8 @@ def main(argv=None) -> int:
                          help="require the N7 M1 -level_deferred gloss cordon on active load/resize rows (textures=704, texBytes=551347240) instead of the default N5 cordon")
     profile.add_argument("--detail", action="store_true",
                          help="require the detail cordon on active load/resize rows (textures=792, texBytes=601506576) instead of the default N5 cordon")
+    profile.add_argument("--parallax", action="store_true",
+                         help="require the parallax cordon on active load/resize rows (textures=1035, texBytes=821343872) instead of the default N5 cordon")
     parser.add_argument("--output", help="also write the JSON report to this path")
     args = parser.parse_args(argv)
 
@@ -734,7 +745,7 @@ def main(argv=None) -> int:
     lines = raw.decode("utf-8", errors="replace").splitlines()
     run = parse_log(lines)
     report = validate(run, args.cycles, resizes, gloss=args.gloss,
-                      detail=args.detail)
+                      detail=args.detail, parallax=args.parallax)
     report["log"] = str(log_path)
     data = report
     if args.output:

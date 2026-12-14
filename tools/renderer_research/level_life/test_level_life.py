@@ -668,6 +668,14 @@ def detail_life_line(line: str) -> str:
     return line
 
 
+def parallax_life_line(line: str) -> str:
+    """Map one log line with a LEVELLIFE load/resize row onto the parallax cordon."""
+    if "] LEVELLIFE load " in line or "] LEVELLIFE resize " in line:
+        line = line.replace("textures=403", "textures=1035")
+        line = line.replace("texBytes=244023348", "texBytes=821343872")
+    return line
+
+
 def valid_detail_log(cycles: int = 3, resizes=((1280, 720), (2560, 1440)),
                      arena=(4096, 64)) -> list[str]:
     """Detail-profile log: same shape as valid_log with the detail cordon on
@@ -675,6 +683,16 @@ def valid_detail_log(cycles: int = 3, resizes=((1280, 720), (2560, 1440)),
     out = []
     for m in valid_log(cycles=cycles, resizes=resizes, arena=arena):
         out.append(detail_life_line(m))
+    return out
+
+
+def valid_parallax_log(cycles: int = 3, resizes=((1280, 720), (2560, 1440)),
+                       arena=(4096, 64)) -> list[str]:
+    """Parallax-profile log: same shape as valid_log with the parallax cordon on
+    every active load/resize row. LEVELTEX marker lines are untouched."""
+    out = []
+    for m in valid_log(cycles=cycles, resizes=resizes, arena=arena):
+        out.append(parallax_life_line(m))
     return out
 
 
@@ -690,6 +708,22 @@ def run_tool_detail(lines: list[str], cycles: int, resizes: str | None,
         argv += ["--gloss"]
     if detail:
         argv += ["--detail"]
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        code = level_life.main(argv)
+    return code, json.loads(buf.getvalue())
+
+
+def run_tool_parallax(lines: list[str], cycles: int, resizes: str | None,
+                      parallax: bool) -> tuple[int, dict]:
+    with tempfile.NamedTemporaryFile("w", suffix=".log", delete=False) as f:
+        f.write("\n".join(lines) + "\n")
+        path = f.name
+    argv = ["--log", path, "--cycles", str(cycles)]
+    if resizes is not None:
+        argv += ["--resizes", resizes]
+    if parallax:
+        argv += ["--parallax"]
     buf = io.StringIO()
     with redirect_stdout(buf):
         code = level_life.main(argv)
@@ -792,6 +826,135 @@ class DetailTests(unittest.TestCase):
         self.assertEqual(report["profile"], "detail")
         code, report = run_tool_detail(valid_log(cycles=1, resizes=()),
                                        1, None)
+        self.assertEqual(code, 0, report["errors"])
+        self.assertEqual(report["profile"], "default")
+
+
+class ParallaxTests(unittest.TestCase):
+    """--parallax profile: explicit opt-in only, no auto-detection."""
+
+    def assert_parallax_fails(self, lines, cycles=3,
+                              resizes="1280x720,2560x1440", parallax=True,
+                              needle="cordon_mismatch"):
+        code, report = run_tool_parallax(lines, cycles, resizes, parallax)
+        self.assertEqual(code, 1)
+        self.assertEqual(report["status"], "fail")
+        self.assertTrue(any(needle in e for e in report["errors"]),
+                        f"missing {needle!r} in {report['errors']}")
+
+    def test_parallax_valid_single_cycle(self):
+        code, report = run_tool_parallax(valid_parallax_log(cycles=1, resizes=()),
+                                         1, None, True)
+        self.assertEqual(code, 0, report["errors"])
+        self.assertEqual(report["status"], "pass")
+        self.assertTrue(report["parallax"])
+        self.assertEqual(report["profile"], "parallax")
+
+    def test_parallax_valid_multi_cycle_with_resizes(self):
+        code, report = run_tool_parallax(valid_parallax_log(), 3,
+                                         "1280x720,2560x1440", True)
+        self.assertEqual(code, 0, report["errors"])
+        self.assertEqual(report["status"], "pass")
+        self.assertEqual(report["profile"], "parallax")
+
+    def test_parallax_valid_resize_cordon(self):
+        # An in-level resize row carries the parallax counts too.
+        lines = valid_parallax_log(cycles=2, resizes=((800, 600),))
+        code, report = run_tool_parallax(lines, 2, "800x600", True)
+        self.assertEqual(code, 0, report["errors"])
+
+    def test_parallax_log_without_flag_fails(self):
+        # Wrong profile, parallax -> default direction.
+        self.assert_parallax_fails(valid_parallax_log(), parallax=False)
+
+    def test_default_log_with_parallax_flag_fails(self):
+        # Wrong profile, default -> parallax direction.
+        self.assert_parallax_fails(valid_log(), parallax=True)
+
+    def test_parallax_gloss_cross_profiles_fail(self):
+        # A parallax log validated with --gloss fails, and a gloss log
+        # validated with --parallax fails: no auto-detection either way.
+        self.assert_parallax_fails(valid_gloss_log(), parallax=True)
+        code, report = run_tool_gloss(valid_parallax_log(cycles=1, resizes=()),
+                                      1, None, True)
+        self.assertEqual(code, 1)
+        self.assertEqual(report["status"], "fail")
+        self.assertTrue(any("cordon_mismatch" in e for e in report["errors"]),
+                        report["errors"])
+
+    def test_parallax_detail_cross_profiles_fail(self):
+        # A parallax log validated with --detail fails, and a detail log
+        # validated with --parallax fails: no auto-detection either way.
+        self.assert_parallax_fails(valid_detail_log(), parallax=True)
+        code, report = run_tool_detail(valid_parallax_log(cycles=1, resizes=()),
+                                       1, None, detail=True)
+        self.assertEqual(code, 1)
+        self.assertEqual(report["status"], "fail")
+        self.assertTrue(any("cordon_mismatch" in e for e in report["errors"]),
+                        report["errors"])
+
+    def test_conflicting_profile_flags_fail_usage(self):
+        # --parallax and --gloss are mutually exclusive: argparse exits 2.
+        with tempfile.NamedTemporaryFile("w", suffix=".log", delete=False) as f:
+            f.write("placeholder\n")
+            path = f.name
+        with self.assertRaises(SystemExit) as cm:
+            level_life.main(["--log", path, "--cycles", "1",
+                             "--parallax", "--gloss"])
+        self.assertEqual(cm.exception.code, 2)
+        # --parallax and --detail are mutually exclusive: argparse exits 2.
+        with self.assertRaises(SystemExit) as cm:
+            level_life.main(["--log", path, "--cycles", "1",
+                             "--parallax", "--detail"])
+        self.assertEqual(cm.exception.code, 2)
+
+    def test_parallax_bytes_off_by_one(self):
+        lines = [m.replace("texBytes=821343872", "texBytes=821343871")
+                 if "LEVELLIFE load gen=1" in m else m
+                 for m in valid_parallax_log(cycles=1, resizes=())]
+        self.assert_parallax_fails(lines, cycles=1, resizes=None)
+
+    def test_parallax_missing_texture(self):
+        lines = [m.replace("textures=1035", "textures=1034")
+                 if "LEVELLIFE load gen=1" in m else m
+                 for m in valid_parallax_log(cycles=1, resizes=())]
+        self.assert_parallax_fails(lines, cycles=1, resizes=None)
+
+    def test_parallax_mixed_cycles_fail(self):
+        # Gen 1 on the parallax cordon, gen 2 on the default cordon: neither
+        # explicit profile accepts the mix.
+        msgs = [m.split("] ", 2)[2] for m in valid_parallax_log(cycles=2,
+                                                                 resizes=())]
+        out = []
+        for msg in msgs:
+            if msg.startswith("LEVELLIFE load gen=2"):
+                msg = msg.replace("textures=1035", "textures=403")
+                msg = msg.replace("texBytes=821343872", "texBytes=244023348")
+            out.append(f"[13.12.26 20:17:43.010] [5088] {msg}")
+        self.assert_parallax_fails(out, cycles=2, resizes=None, parallax=True)
+        self.assert_parallax_fails(out, cycles=2, resizes=None, parallax=False)
+
+    def test_parallax_unload_must_stay_empty(self):
+        # Cleanup failure: an unload carrying parallax counts fails in parallax
+        # mode too; empty at unload/shutdown is unchanged.
+        out = []
+        for m in valid_parallax_log(cycles=1, resizes=()):
+            msg = m.split("] ", 2)[2]
+            if msg.startswith("LEVELLIFE unload gen=1"):
+                msg = ("LEVELLIFE unload gen=1 buffers=50 geoBytes=88171692 "
+                       "textures=1035 texBytes=821343872 heaps=2 targets=0 "
+                       "fence=2 completed=2 arenaBytes=4096 arenaDesc=64 stale=0")
+            out.append(f"[13.12.26 20:17:43.010] [5088] {msg}")
+        self.assert_parallax_fails(out, cycles=1, resizes=None, parallax=True,
+                                   needle="unload_not_zero")
+
+    def test_parallax_cli_flag_reports_profile(self):
+        code, report = run_tool_parallax(valid_parallax_log(cycles=1, resizes=()),
+                                         1, None, True)
+        self.assertEqual(code, 0, report["errors"])
+        self.assertEqual(report["profile"], "parallax")
+        code, report = run_tool_parallax(valid_log(cycles=1, resizes=()),
+                                         1, None, False)
         self.assertEqual(code, 0, report["errors"])
         self.assertEqual(report["profile"], "default")
 
