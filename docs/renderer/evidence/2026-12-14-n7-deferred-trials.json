@@ -1,0 +1,331 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "scope": "N7 M1. Loading interval observations and rejected trials. No performance or R4 parity claim.",
+  "intervalDefinition": "50 consecutive wall clock gaps between main LEVELLIGHT rows, starting at device frames 105 through 154 with 10 shadowed, 0 point, 60 spot candidates. da12 and dc2 are distinct engine builds, not a controlled benchmark.",
+  "lookup": {
+    "4fbbf522b": {
+      "exe": "40cda9ff269ab7e911e5f1c8958c7457836b80dcd0860189d046ea2bec0c0e1d",
+      "PSAccum": {
+        "bytecodeSHA256": "22f2e5180835ecddcd41428ae632b00c66745b72c508c97a65a0d42abc8ab086",
+        "bytes": 360524,
+        "slots": 11670,
+        "temporaries": 265,
+        "dynamicRawLoads": 0,
+        "cb1ImmediateIndex": true
+      },
+      "probeLogSHA256": "add17e4ea6168cee8a4d067d435b537d4f71440e664b74039f27d4436db849d5",
+      "intervals": {
+        "median_ms": 1118.5,
+        "p95_ms": 1133.85,
+        "lastDeviceFrame": 162
+      }
+    },
+    "679b8b006": {
+      "exe": "7299411383f853bf2e36b2c8a0723a233e94fe4fc9b98f0d983b2b903426d52f",
+      "PSAccum": {
+        "bytecodeSHA256": "42c0c73faf329337324d827217685f44258b64fa69784d083f3d42835550f350",
+        "bytes": 6476,
+        "slots": 169,
+        "temporaries": 8,
+        "dynamicRawLoads": 4,
+        "cb1ImmediateIndex": false
+      },
+      "probeLogSHA256": "add17e4ea6168cee8a4d067d435b537d4f71440e664b74039f27d4436db849d5",
+      "intervals": {
+        "median_ms": 42.5,
+        "p95_ms": 52.099999999999994,
+        "lastDeviceFrame": 2297
+      }
+    }
+  },
+  "runs": {
+    "dc2": {
+      "build": "679b8b006",
+      "control": "bb12",
+      "routeSHA256": "d193bec0b1cdcb98ac07142230388bc6f088360dda44e2c40fd76cf684509595",
+      "startup": "pass",
+      "lifetime": "pass",
+      "materials": "valid",
+      "inputs": "invalid",
+      "inputFailures": {
+        "pair_summary_mismatch": 1311,
+        "pair_words_mismatch": 2
+      },
+      "deferred": "invalid",
+      "route": {
+        "native": "dc2",
+        "control": "bb12",
+        "inputDifferences": {
+          "in_dx": 0,
+          "in_dy": 0,
+          "actions": 0,
+          "marker": 0,
+          "cam_yaw": 1312,
+          "cam_pitch": 1312
+        },
+        "routeRowDifferences": 1311,
+        "firstDifferentPlay": 590,
+        "views": [
+          {
+            "play": 1775,
+            "view": "main",
+            "receiptMismatches": [
+              "main.hands",
+              "main.issued",
+              "main.rigid",
+              "main.skin",
+              "main.trees"
+            ],
+            "deltaId": 3507546,
+            "deltaDepth": 3686398,
+            "sameIdDepth": {
+              "background": 0,
+              "static": 0,
+              "rigid": 0,
+              "skin": 0,
+              "hands": 178852
+            },
+            "maxUlpSameId": 14380
+          },
+          {
+            "play": 250,
+            "view": "main",
+            "receiptMismatches": [],
+            "deltaId": 3,
+            "deltaDepth": 58295,
+            "sameIdDepth": {
+              "background": 0,
+              "static": 0,
+              "rigid": 1123,
+              "skin": 2229,
+              "hands": 54941
+            },
+            "maxUlpSameId": 25
+          },
+          {
+            "play": 250,
+            "view": "pip",
+            "receiptMismatches": [],
+            "deltaId": 1,
+            "deltaDepth": 4537,
+            "sameIdDepth": {
+              "background": 0,
+              "static": 0,
+              "rigid": 42,
+              "skin": 4494,
+              "hands": 0
+            },
+            "maxUlpSameId": 25
+          },
+          {
+            "play": 251,
+            "view": "main",
+            "receiptMismatches": [],
+            "deltaId": 1,
+            "deltaDepth": 30352,
+            "sameIdDepth": {
+              "background": 0,
+              "static": 0,
+              "rigid": 1092,
+              "skin": 2124,
+              "hands": 27135
+            },
+            "maxUlpSameId": 24
+          },
+          {
+            "play": 251,
+            "view": "pip",
+            "receiptMismatches": [],
+            "deltaId": 0,
+            "deltaDepth": 4348,
+            "sameIdDepth": {
+              "background": 0,
+              "static": 0,
+              "rigid": 21,
+              "skin": 4327,
+              "hands": 0
+            },
+            "maxUlpSameId": 22
+          },
+          {
+            "play": 80,
+            "view": "main",
+            "receiptMismatches": [],
+            "deltaId": 0,
+            "deltaDepth": 38367,
+            "sameIdDepth": {
+              "background": 0,
+              "static": 0,
+              "rigid": 1176,
+              "skin": 2173,
+              "hands": 35018
+            },
+            "maxUlpSameId": 43
+          },
+          {
+            "play": 800,
+            "view": "main",
+            "receiptMismatches": [
+              "main.hands",
+              "main.issued",
+              "main.rigid",
+              "main.skin",
+              "main.trees"
+            ],
+            "deltaId": 3127087,
+            "deltaDepth": 3680539,
+            "sameIdDepth": {
+              "background": 0,
+              "static": 367396,
+              "rigid": 0,
+              "skin": 0,
+              "hands": 186057
+            },
+            "maxUlpSameId": 1852888
+          }
+        ]
+      }
+    },
+    "dc3": {
+      "build": "679b8b006",
+      "control": "bb12",
+      "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "startup": "pass",
+      "lifetime": "pass",
+      "materials": "valid",
+      "inputs": "valid",
+      "inputFailures": {},
+      "deferred": "invalid",
+      "route": {
+        "native": "dc3",
+        "control": "bb12",
+        "inputDifferences": {
+          "in_dx": 0,
+          "in_dy": 0,
+          "actions": 0,
+          "marker": 0,
+          "cam_yaw": 0,
+          "cam_pitch": 0
+        },
+        "routeRowDifferences": 0,
+        "firstDifferentPlay": null,
+        "views": [
+          {
+            "play": 80,
+            "view": "main",
+            "receiptMismatches": [],
+            "deltaId": 0,
+            "deltaDepth": 38367,
+            "sameIdDepth": {
+              "background": 0,
+              "static": 0,
+              "rigid": 1176,
+              "skin": 2173,
+              "hands": 35018
+            },
+            "maxUlpSameId": 43
+          },
+          {
+            "play": 250,
+            "view": "pip",
+            "receiptMismatches": [],
+            "deltaId": 1,
+            "deltaDepth": 4537,
+            "sameIdDepth": {
+              "background": 0,
+              "static": 0,
+              "rigid": 42,
+              "skin": 4494,
+              "hands": 0
+            },
+            "maxUlpSameId": 25
+          },
+          {
+            "play": 250,
+            "view": "main",
+            "receiptMismatches": [],
+            "deltaId": 3,
+            "deltaDepth": 58295,
+            "sameIdDepth": {
+              "background": 0,
+              "static": 0,
+              "rigid": 1123,
+              "skin": 2229,
+              "hands": 54941
+            },
+            "maxUlpSameId": 25
+          },
+          {
+            "play": 251,
+            "view": "pip",
+            "receiptMismatches": [],
+            "deltaId": 0,
+            "deltaDepth": 4348,
+            "sameIdDepth": {
+              "background": 0,
+              "static": 0,
+              "rigid": 21,
+              "skin": 4327,
+              "hands": 0
+            },
+            "maxUlpSameId": 22
+          },
+          {
+            "play": 251,
+            "view": "main",
+            "receiptMismatches": [],
+            "deltaId": 1,
+            "deltaDepth": 30352,
+            "sameIdDepth": {
+              "background": 0,
+              "static": 0,
+              "rigid": 1092,
+              "skin": 2124,
+              "hands": 27135
+            },
+            "maxUlpSameId": 24
+          },
+          {
+            "play": 800,
+            "view": "main",
+            "receiptMismatches": [],
+            "deltaId": 2,
+            "deltaDepth": 59665,
+            "sameIdDepth": {
+              "background": 0,
+              "static": 0,
+              "rigid": 5311,
+              "skin": 4427,
+              "hands": 49925
+            },
+            "maxUlpSameId": 29
+          },
+          {
+            "play": 1775,
+            "view": "main",
+            "receiptMismatches": [],
+            "deltaId": 0,
+            "deltaDepth": 36905,
+            "sameIdDepth": {
+              "background": 0,
+              "static": 0,
+              "rigid": 0,
+              "skin": 0,
+              "hands": 36905
+            },
+            "maxUlpSameId": 2
+          }
+        ]
+      }
+    },
+    "dh12": {
+      "build": "c31545f55",
+      "exe": "d4ad6651a1f8ebac71190dea8aac5f8ce69ee99acc7c694fcef202fbb0921a1d",
+      "boot": 29,
+      "failure": "CHW::PresentSwapChain",
+      "route": false,
+      "correction": "0bb013751"
+    }
+  },
+  "clipCorrection": "5564a3f82"
+}

@@ -246,3 +246,17 @@ The flat family writes gloss code 2. The dedicated foliage shader interpolates t
 The [storage estimate](evidence/2026-12-14-n7-hemi-inputs.json) counts distinct logical names in the sampled static pixel shader slots, excluding the vertex wind texture. The 403-image catalog already covers 202 of the 587 names. Of the 385 additional names, 384 resolved in the pinned archives. Together their DDS payloads occupy 412,243,788 bytes. The missing Cordon puddle mask also triggered the original [R4 missing texture path](../../ogsr_engine/Layers/xrRenderDX10/dx10Texture.cpp) in capture `mb`. Keep that discrepancy explicit when testing wet weather.
 
 Base bump red, detail alpha or detail bump red, and four terrain bump inputs together require 176 additional names in these views. All 176 resolved. They account for 224,799,344 bytes including mip chains. This estimate excludes the DDS headers, GPU allocation alignment and upload footprints. These seven views do not bound the full walk or loading.
+
+## First deferred replays
+
+The [rejected trials](evidence/2026-12-14-n7-deferred-trials.json) preserve the failures separately from later builds. Both runs of `679b8b006` selected `deffer_impl_flat_d` on device frame 29 and `deffer_impl_flat` on 37. Both chose material 0.95. This carried the renderer past the previous loading failure. Startup, resource retirement and the seven-view static material checks passed.
+
+* In `dc2`, the first route difference against `bb12` was play 590. Recorded mouse deltas, actions and markers matched, but camera angles diverged. The comparison rejected 1,311 lighting summaries and two sampled word sets. The cause remains open.
+* In `dc3`, the route, all 2,151 playback lighting summaries, all seven sampled light packets and the geometry receipts matched. Seven ID pixels and 232,469 depth pixels still differed. At unchanged IDs, the depth differences comprised 8,765 rigid, 19,774 skinned and 203,924 hand pixels. The largest displacement was 43 float steps. Static geometry contributed none of those differences.
+* In `dh12`, build `c31545f55` stopped at the first boot presentation. The sky pipeline paired an empty input layout with the mesh vertex shader. Commit `0bb013751` selects the sky vertex shader for both forward and deferred rendering.
+
+In the animated vertex shaders, marking the extra view depth interpolator `precise` also changed the compiled clip W calculation. FXC generated separate multiplies and adds where the original used a multiply and three multiply-adds. Commit `5564a3f82` removed the qualifier from that interpolator in the [rigid](../../ogsr_engine/Include/level_rigid_shader.h) and [skin](../../ogsr_engine/Include/level_skin_shader.h) variants. The depth and ID comparisons still require identical bytes.
+
+### Light lookup cost during loading
+
+Reading the same 64-byte light rows through a raw buffer reduced the compiled accumulation shader from 11,670 to 169 instruction slots and from 265 to eight temporaries. Its two standalone probe logs had identical hashes. Across 50 consecutive intervals with 70 light candidates each, the median wall time between logged frames fell from 1,118.5 to 42.5 ms. The 95th percentile fell from 1,133.85 to 52.1 ms. These observations cover a loading segment in two different builds. They do not measure gameplay frame rate or isolate GPU time.
