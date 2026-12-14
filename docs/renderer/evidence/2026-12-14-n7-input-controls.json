@@ -1,0 +1,594 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "scope": "CPU analysis only. These are captured inputs and predictions for diagnostic variants, not native lighting results.",
+  "poses": {
+    "native_pair": [
+      "lo12",
+      "lc12"
+    ],
+    "control_pair": [
+      "base4",
+      "lc4"
+    ],
+    "equal_counts_and_owners_across_pairs": true,
+    "measure": "Unique pixels per view with any raw word difference. ID, colour and depth counts can overlap. World and palette list current differences by owner. Any includes history.",
+    "views": [
+      {
+        "play": 80,
+        "view": "main",
+        "skin": {
+          "any": [
+            8485,
+            8499,
+            8893
+          ],
+          "world": [
+            8485,
+            8499,
+            8893
+          ],
+          "palette": [
+            8485,
+            8499,
+            8893
+          ]
+        },
+        "rigid": {
+          "any": [
+            8893
+          ],
+          "world": [
+            8893
+          ],
+          "palette": []
+        },
+        "id": 0,
+        "color": 1,
+        "depth": 42,
+        "pixels": 43
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "skin": {
+          "any": [
+            8485,
+            8499,
+            8893
+          ],
+          "world": [
+            8893
+          ],
+          "palette": [
+            8485,
+            8499,
+            8893
+          ]
+        },
+        "rigid": {
+          "any": [
+            8893
+          ],
+          "world": [
+            8893
+          ],
+          "palette": []
+        },
+        "id": 0,
+        "color": 0,
+        "depth": 4,
+        "pixels": 4
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "skin": {
+          "any": [],
+          "world": [],
+          "palette": []
+        },
+        "rigid": {
+          "any": [],
+          "world": [],
+          "palette": []
+        },
+        "id": 0,
+        "color": 0,
+        "depth": 0,
+        "pixels": 0
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "skin": {
+          "any": [
+            8485,
+            8499,
+            8893
+          ],
+          "world": [
+            8893
+          ],
+          "palette": [
+            8485,
+            8499,
+            8893
+          ]
+        },
+        "rigid": {
+          "any": [
+            8893
+          ],
+          "world": [
+            8893
+          ],
+          "palette": []
+        },
+        "id": 0,
+        "color": 0,
+        "depth": 5,
+        "pixels": 5
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "skin": {
+          "any": [],
+          "world": [],
+          "palette": []
+        },
+        "rigid": {
+          "any": [],
+          "world": [],
+          "palette": []
+        },
+        "id": 0,
+        "color": 0,
+        "depth": 0,
+        "pixels": 0
+      },
+      {
+        "play": 439,
+        "view": "main",
+        "skin": {
+          "any": [
+            8485,
+            8893
+          ],
+          "world": [
+            8485,
+            8893
+          ],
+          "palette": [
+            8485,
+            8893
+          ]
+        },
+        "rigid": {
+          "any": [
+            8893
+          ],
+          "world": [
+            8893
+          ],
+          "palette": []
+        },
+        "id": 5,
+        "color": 146,
+        "depth": 147,
+        "pixels": 164
+      },
+      {
+        "play": 440,
+        "view": "main",
+        "skin": {
+          "any": [
+            8485,
+            8893
+          ],
+          "world": [
+            8485,
+            8893
+          ],
+          "palette": [
+            8485,
+            8893
+          ]
+        },
+        "rigid": {
+          "any": [
+            8893
+          ],
+          "world": [
+            8893
+          ],
+          "palette": []
+        },
+        "id": 5,
+        "color": 143,
+        "depth": 140,
+        "pixels": 159
+      },
+      {
+        "play": 441,
+        "view": "main",
+        "skin": {
+          "any": [
+            8485,
+            8893
+          ],
+          "world": [
+            8485,
+            8893
+          ],
+          "palette": [
+            8485,
+            8893
+          ]
+        },
+        "rigid": {
+          "any": [
+            8893
+          ],
+          "world": [
+            8893
+          ],
+          "palette": []
+        },
+        "id": 9,
+        "color": 146,
+        "depth": 159,
+        "pixels": 166
+      },
+      {
+        "play": 489,
+        "view": "main",
+        "skin": {
+          "any": [
+            8485,
+            8596,
+            8893
+          ],
+          "world": [],
+          "palette": [
+            8485,
+            8596,
+            8893
+          ]
+        },
+        "rigid": {
+          "any": [],
+          "world": [],
+          "palette": []
+        },
+        "id": 0,
+        "color": 3,
+        "depth": 17,
+        "pixels": 20
+      },
+      {
+        "play": 490,
+        "view": "main",
+        "skin": {
+          "any": [
+            8485,
+            8596,
+            8893
+          ],
+          "world": [],
+          "palette": [
+            8485,
+            8596,
+            8893
+          ]
+        },
+        "rigid": {
+          "any": [],
+          "world": [],
+          "palette": []
+        },
+        "id": 0,
+        "color": 0,
+        "depth": 8,
+        "pixels": 8
+      },
+      {
+        "play": 710,
+        "view": "main",
+        "skin": {
+          "any": [
+            8485,
+            8596,
+            8893
+          ],
+          "world": [],
+          "palette": [
+            8485,
+            8596,
+            8893
+          ]
+        },
+        "rigid": {
+          "any": [],
+          "world": [],
+          "palette": []
+        },
+        "id": 0,
+        "color": 0,
+        "depth": 0,
+        "pixels": 0
+      },
+      {
+        "play": 712,
+        "view": "main",
+        "skin": {
+          "any": [
+            8485,
+            8596,
+            8893
+          ],
+          "world": [],
+          "palette": [
+            8485,
+            8596,
+            8893
+          ]
+        },
+        "rigid": {
+          "any": [],
+          "world": [],
+          "palette": []
+        },
+        "id": 0,
+        "color": 0,
+        "depth": 0,
+        "pixels": 0
+      },
+      {
+        "play": 759,
+        "view": "main",
+        "skin": {
+          "any": [
+            8485,
+            8596,
+            8893
+          ],
+          "world": [],
+          "palette": [
+            8485,
+            8596,
+            8893
+          ]
+        },
+        "rigid": {
+          "any": [],
+          "world": [],
+          "palette": []
+        },
+        "id": 0,
+        "color": 0,
+        "depth": 0,
+        "pixels": 0
+      },
+      {
+        "play": 760,
+        "view": "main",
+        "skin": {
+          "any": [
+            8485,
+            8893
+          ],
+          "world": [],
+          "palette": [
+            8485,
+            8893
+          ]
+        },
+        "rigid": {
+          "any": [],
+          "world": [],
+          "palette": []
+        },
+        "id": 0,
+        "color": 0,
+        "depth": 0,
+        "pixels": 0
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "skin": {
+          "any": [
+            8485,
+            8596,
+            8893
+          ],
+          "world": [],
+          "palette": [
+            8485,
+            8596,
+            8893
+          ]
+        },
+        "rigid": {
+          "any": [],
+          "world": [],
+          "palette": []
+        },
+        "id": 0,
+        "color": 0,
+        "depth": 0,
+        "pixels": 0
+      },
+      {
+        "play": 1769,
+        "view": "main",
+        "skin": {
+          "any": [],
+          "world": [],
+          "palette": []
+        },
+        "rigid": {
+          "any": [],
+          "world": [],
+          "palette": []
+        },
+        "id": 0,
+        "color": 0,
+        "depth": 0,
+        "pixels": 0
+      },
+      {
+        "play": 2125,
+        "view": "main",
+        "skin": {
+          "any": [],
+          "world": [],
+          "palette": []
+        },
+        "rigid": {
+          "any": [],
+          "world": [],
+          "palette": []
+        },
+        "id": 0,
+        "color": 0,
+        "depth": 0,
+        "pixels": 0
+      },
+      {
+        "play": 2500,
+        "view": "main",
+        "skin": {
+          "any": [],
+          "world": [],
+          "palette": []
+        },
+        "rigid": {
+          "any": [],
+          "world": [],
+          "palette": []
+        },
+        "id": 0,
+        "color": 0,
+        "depth": 0,
+        "pixels": 0
+      }
+    ]
+  },
+  "fog_and_orientation": {
+    "inputs": [
+      "lb12",
+      "ia"
+    ],
+    "measure": "R4 foreground distance at pixel centres from view depth, jitter and projection. Test saturating at distance times density >= 1 against reaching the far fog distance. Compare world face direction to its view-space round trip with and without transpose by signed dominant axis.",
+    "views": [
+      {
+        "density_as_inverse_metres": 2546109,
+        "beyond_fog_far": 2,
+        "before_fog_near": 3014274,
+        "play": 80,
+        "view": "main",
+        "near": 38.27993392944336,
+        "far": 445.8485107421875,
+        "density": 0.8999999761581421,
+        "total": 3513681,
+        "incorrect_full_fog_lower_bound": 2544760,
+        "omni_faces": 54,
+        "round_trip_wrong_axis_without_transpose": 36,
+        "round_trip_wrong_axis_with_transpose": 0
+      },
+      {
+        "density_as_inverse_metres": 508254,
+        "beyond_fog_far": 0,
+        "before_fog_near": 405746,
+        "play": 250,
+        "view": "pip",
+        "near": 38.29061508178711,
+        "far": 445.97320556640625,
+        "density": 0.9000000357627869,
+        "total": 508254,
+        "incorrect_full_fog_lower_bound": 508254,
+        "omni_faces": 12,
+        "round_trip_wrong_axis_without_transpose": 8,
+        "round_trip_wrong_axis_with_transpose": 0
+      },
+      {
+        "density_as_inverse_metres": 3173002,
+        "beyond_fog_far": 2,
+        "before_fog_near": 3037823,
+        "play": 250,
+        "view": "main",
+        "near": 38.29061508178711,
+        "far": 445.97320556640625,
+        "density": 0.9000000357627869,
+        "total": 3511748,
+        "incorrect_full_fog_lower_bound": 3173002,
+        "omni_faces": 54,
+        "round_trip_wrong_axis_without_transpose": 36,
+        "round_trip_wrong_axis_with_transpose": 0
+      },
+      {
+        "density_as_inverse_metres": 508254,
+        "beyond_fog_far": 0,
+        "before_fog_near": 405744,
+        "play": 251,
+        "view": "pip",
+        "near": 38.29069900512695,
+        "far": 445.973876953125,
+        "density": 0.8999999761581421,
+        "total": 508254,
+        "incorrect_full_fog_lower_bound": 508254,
+        "omni_faces": 12,
+        "round_trip_wrong_axis_without_transpose": 8,
+        "round_trip_wrong_axis_with_transpose": 0
+      },
+      {
+        "density_as_inverse_metres": 3173159,
+        "beyond_fog_far": 0,
+        "before_fog_near": 3039174,
+        "play": 251,
+        "view": "main",
+        "near": 38.29069900512695,
+        "far": 445.973876953125,
+        "density": 0.8999999761581421,
+        "total": 3512365,
+        "incorrect_full_fog_lower_bound": 3173159,
+        "omni_faces": 54,
+        "round_trip_wrong_axis_without_transpose": 36,
+        "round_trip_wrong_axis_with_transpose": 0
+      },
+      {
+        "density_as_inverse_metres": 2326639,
+        "beyond_fog_far": 0,
+        "before_fog_near": 2905801,
+        "play": 800,
+        "view": "main",
+        "near": 38.32524490356445,
+        "far": 446.37652587890625,
+        "density": 0.9000000357627869,
+        "total": 3353537,
+        "incorrect_full_fog_lower_bound": 2324608,
+        "omni_faces": 54,
+        "round_trip_wrong_axis_without_transpose": 36,
+        "round_trip_wrong_axis_with_transpose": 0
+      },
+      {
+        "density_as_inverse_metres": 2688754,
+        "beyond_fog_far": 0,
+        "before_fog_near": 3686400,
+        "play": 1775,
+        "view": "main",
+        "near": 38.38665771484375,
+        "far": 447.0915222167969,
+        "density": 0.8999999761581421,
+        "total": 3686400,
+        "incorrect_full_fog_lower_bound": 2686690,
+        "omni_faces": 0,
+        "round_trip_wrong_axis_without_transpose": 0,
+        "round_trip_wrong_axis_with_transpose": 0
+      }
+    ]
+  }
+}

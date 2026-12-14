@@ -131,3 +131,13 @@ The [coverage check](evidence/2026-12-14-n7-light-coverage.json) combined the in
 Across the seven views, 61 of 315 candidate regions contained foreground samples. All 61 had actual shaded calls. The candidate and issued masks covered exactly the same 46,319 pixels. Two foreground depths at play 80 differed between captures. Neither pixel changed during local lighting. Every one of the 16,559 pixels that changed between the two FP16 accumulator reads had matching foreground depth and lay inside the issued mask.
 
 At main plays 250 and 251, the point with the RGB discrepancy had zero foreground samples even inside its full three-metre radius. Its co-located spot had half the radius. In contrast, removing candidate 60 from the CPU mask left 1,688 and 1,667 changed pixels uncovered respectively. Removing face 11 from the corresponding PiP masks exposed 1,363 and 1,364 changes. These are geometric omission checks. They do not measure each light’s contribution or settle the RGB or LOD differences.
+
+### Pose, fog and orientation controls
+
+The [input controls](evidence/2026-12-14-n7-input-controls.json) measure two separate effects. The first is a change in real rendered poses. The second tests candidate shader calculations on captured R4 inputs.
+
+**Pose changes.** On the first-person route, the lighting switch changed 569 pixel locations across 18 views. The ID, colour and depth counts were 19, 439 and 522 with overlap. Main plays 439–441 accounted for all ID changes. Four NPCs had different current bone palettes, with IDs 8485, 8499, 8596 and 8893. Only 8893 had a different rigid transform. The sampled draw headers matched, and the per-view counts and owners agreed with the reduced R4 comparison. The first skin key change occurred during loading at device frame 34, the first rigid key change at 175. Both precede the recorded walk.
+
+**Fog distances.** On the original route, the [environment](../../ogsr_engine/xr_3da/Environment_misc.cpp) supplied fog start distances of 38.28–38.39 m and end distances of 445.85–447.09 m. Treating density 0.9 as inverse metres would fully obscure 14,924,171 of 18,594,239 foreground samples. Only four reached the measured far distance. Use the actual per-view endpoints from `LEVELSKY`. This calculation checks the linear fog interval only.
+
+**Face orientation.** Transform each of the 240 original cube-face directions into view space and back, then compare the signed dominant axis. For row vectors the inverse rotation is the transpose of the orthonormal view rotation. All 240 round trips preserved the axis. Reusing the forward rotation for the return trip changed 160 axes.
