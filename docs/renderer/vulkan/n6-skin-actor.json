@@ -1,0 +1,152 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "runs": {
+    "act-a-ref": {
+      "module": "none",
+      "actual_skin_calls": 94483
+    },
+    "act-b-vk": {
+      "module": "draw-light-b",
+      "presented": 2867
+    },
+    "act-c-ref": {
+      "module": "none",
+      "actual_skin_calls": 94483
+    },
+    "act-c-vk": {
+      "module": "draw-light-b",
+      "presented": 2867
+    }
+  },
+  "common": {
+    "rows_sha256": {
+      "LEVELRIGID": "07298ed3a4a41ffdd30da74f1957f00dc067b78f452c1e284d15619df179423b",
+      "LEVELRIGIDKEY": "81c75bb9a5286749b23dedbe37aba480541e372b17a52a5a55315fc5c3420f52",
+      "LEVELSKIN": "46ce84c6d6f674e9bf4ed7c7cb3dcbff51002696650a5ed6dc7792c07f03fc7e",
+      "CORDONLIVE": "df456fe632db2b59fc2c2dcecc8a06e11e4ba6ba8308e29b80c9bd0c26413b64",
+      "LEVELTREE": "dd6bd10bc4acaf5459d158d6dc57b992cb81b060d4867e6385cf3f3fe17c6305",
+      "LEVELSKY": "65331d4b06c29892a0e39c478824b473a9f54dae0a31e333601f27ed7fef3e6d",
+      "CORDONVP": "909d0e143876010ae0ce9031829c5db343091a1b04c46243d67a2c0b930e2d07",
+      "LEVELACTOR": "aa147f57943351064928e0970908612f92020095136b93404352af40bd7b5374"
+    },
+    "captures_sha256": "be25e9f469549c9ea8934fb36e2e82c63aa13fdb71a180c1e9d6e7d79ae326b0",
+    "skin": {
+      "selected": 94483,
+      "history": 93368
+    }
+  },
+  "engine": "bce83157a",
+  "module": "046d43d31",
+  "checker": "5b26edd0b",
+  "route_sha256": "9f467fc0cc9fd477d9a5cfaa5b25ab5fdc342eb28533360bbdb53bb1a35cb667",
+  "checks": {
+    "plays": 2471,
+    "captures": 112,
+    "registration_rows": 1888,
+    "skin_totals": {
+      "skin_pixels": 138981,
+      "moving_draws": 257,
+      "palette_motion_draws": 232,
+      "visible_moving_draws": 47,
+      "visible_palette_motion_draws": 34,
+      "adjacent_history_proofs": 213
+    },
+    "sky": {
+      "checked": 4145,
+      "rim_excluded": 0,
+      "max_rgb_delta": 1,
+      "sky_pixels": 3970411
+    },
+    "targets": {
+      "34022": {
+        "object": 34022,
+        "add_frame": 1370,
+        "remove_frame": 2540,
+        "lifetime": 1,
+        "generation": 1,
+        "first_appearance": {
+          "play": 973,
+          "dev": 1370
+        },
+        "last_appearance": {
+          "play": 2142,
+          "dev": 2539
+        },
+        "total_target_pixels": 6,
+        "total_target_palette_motion_draws": 32,
+        "total_visible_moved_multi_draws": 1,
+        "rigid_same_owner_draws": 9,
+        "visible_moving_multibone": [
+          {
+            "play": 974,
+            "dev": 1371,
+            "target_visible_moved_multi_draws": 1,
+            "target_palette_motion_pixels": 4
+          }
+        ]
+      },
+      "8417": {
+        "object": 8417,
+        "add_frame": 1386,
+        "remove_frame": 2525,
+        "lifetime": 1,
+        "generation": 1,
+        "first_appearance": {
+          "play": 1020,
+          "dev": 1417
+        },
+        "last_appearance": {
+          "play": 1950,
+          "dev": 2347
+        },
+        "total_target_pixels": 521,
+        "total_target_palette_motion_draws": 10,
+        "total_visible_moved_multi_draws": 4,
+        "rigid_same_owner_draws": 0,
+        "visible_moving_multibone": [
+          {
+            "play": 1020,
+            "dev": 1417,
+            "target_visible_moved_multi_draws": 2,
+            "target_palette_motion_pixels": 517
+          },
+          {
+            "play": 1342,
+            "dev": 1739,
+            "target_visible_moved_multi_draws": 1,
+            "target_palette_motion_pixels": 1
+          },
+          {
+            "play": 1400,
+            "dev": 1797,
+            "target_visible_moved_multi_draws": 1,
+            "target_palette_motion_pixels": 3
+          }
+        ]
+      }
+    }
+  },
+  "sha256": {
+    "draw-light-b.dll": "a9e0c3b575893beac9677a591036ecfc1d2ebf3d792df3fd4b5bb8553a6ceeaa",
+    "skin-b.exe": "2904be8dd4ecd6397bfe90493fdfe331ad5a0eb3ad3360bfd7e0cb49d6b400c9",
+    "draw-light-b-shader.log": "06fd8d41a430e3d53dd7e9765867a7dbee651857d578ab92a6d5119a2f89c144",
+    "act-lighting-recheck.log": "614dc3c6d8067a066a22af3c5a9f881ed95f8c09238130cac856ff82487793c9",
+    "precision-light/build/nativevk/yard/game_lighting_spv.h": "b5c243e526b7be4bbc8fb61b4cbcd4c127deb7b886ea23e09613d8ff8b886a5a",
+    "act-check-suite.log": "8d0447e27519b35e5ba2b504fad2ef2946d8513ab369caf6d755aa2e4875befe",
+    "act-check-units.log": "856ca6583deef209d73201744c8e68a1d04129fd02e28ad53618c9075f8168e9",
+    "act-b-check.json": "301544e39b8c8c2c52a4eabd7f9ff662597cb261fc071114549a4b143af519f6",
+    "act-c-check.json": "d4535deac82a4e75a65a3a040343e3834fcec6352c86293b127c3c3ffab5bc71",
+    "act-b-tex.json": "ec1bb6975574eb230d540dee667661efc8c4347e47b09ba6cd9b09c5efae3b9d",
+    "act-c-tex.json": "ec1bb6975574eb230d540dee667661efc8c4347e47b09ba6cd9b09c5efae3b9d",
+    "act-neg-check.json": "a6415ab02d12ae558be07e06f6558b6665687b4de563d2033144b588418e9f31",
+    "act-a-ref/run.json": "d630f59f42c771fba09ff883e5e660c0922a6a570f3ea42d69b96d3d3c933946",
+    "act-a-ref/game.log": "f53777b653314be6dcf17a3f0bfa981506a6f9b0a74c828086a4ca5f50f2b070",
+    "act-b-vk/run.json": "6e50dc4fc4404fd3f9114fc510cd6f9013e2138d43b96a4af860d3d2a5e84d8e",
+    "act-b-vk/game.log": "79a07ba9eb66f6ccf153ff8dcbf1ab876a25a655617f938a2fd3e66168526d78",
+    "act-c-ref/run.json": "e51fb38bd4b797c1c455ed83c81d99127289affe20e45fea6f0dcca49ae74e20",
+    "act-c-ref/game.log": "600f809a0fb4b485fa6cf0d7ff32d8f98694e84cf2ec7352d8919fddf0db0e72",
+    "act-c-vk/run.json": "739f1e328a8c66d9908c69603b524ef5e0a174ed646e88e2ffe14c2f5800dc05",
+    "act-c-vk/game.log": "dc1e4c3284c3e30c997375cdc03baae0d97ec92f5deff250d3af8ec44e0d35b4"
+  }
+}
