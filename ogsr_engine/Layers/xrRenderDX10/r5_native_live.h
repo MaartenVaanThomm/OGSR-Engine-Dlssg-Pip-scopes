@@ -418,6 +418,7 @@ public:
         for (Slot& slot : slots_)
             slot.modelUpload.reset();
         models_.reset();
+        shadow_.reset();
         resetTargets();
         return S_OK;
     }
@@ -504,12 +505,12 @@ public:
             // N7 M2 sun shadows (L): owned depth maps plus readbacks.
             count += slot.targets[0].shadowTargets.targetCount();
             count += slot.targets[1].shadowTargets.targetCount();
-            // N7 M2 models (L): owned shadow-model mesh/buffer count.
-            count += shadow_.modelCount();
             // N7 M1 deferred animated models (L): per-slot staging.
             // Descriptor heaps are deliberately not counted.
             count += slot.modelUpload.count();
         }
+        // N7 M2 models (L): one shared shadow-model cache, counted once.
+        count += shadow_.modelCount();
         // N7 M1 deferred animated models (L): owned geometry plus image
         // resources (not heap memory or staging).
         count += models_.count();
