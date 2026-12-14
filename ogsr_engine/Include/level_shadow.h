@@ -26,17 +26,36 @@
 //
 // select() resolves one draw from the catalog without allocating and leaves
 // its output untouched on failure. validate() fail-closes a whole stream:
-// disabled streams are valid exactly when empty with generation 0 and
-// numerically zero transforms; active streams need generation > 0, a ready
-// catalog, finite row-major orthographic transforms ([3,7,11,15] = 0,0,0,1)
-// whose column 0 (words 0/4/8) and column 1 (words 1/5/9) lengths match
-// 2/span for the 25/60/160 m cascades within 1e-5 relative with a
-// nondegenerate upper 3x3, at most 65536 submitted static + tree + dynamic
-// draws per cascade and 1048576 tree instances, treeInstances >= treeBatches
-// (zero iff zero), at least one static per cascade, strictly increasing
-// ordinals below static count + treeBatches (dynamics widen only the cap),
-// and every static exactly rederiving from its stored lod. No per-draw long
-// catalog scans and no exceptions.
+// disabled streams are valid exactly when empty with generation 0,
+// numerically zero transforms and default wind; active streams need
+// generation > 0, a ready catalog, finite wind with a valid image id, finite
+// row-major orthographic transforms ([3,7,11,15] = 0,0,0,1) whose column 0
+// (words 0/4/8) and column 1 (words 1/5/9) lengths match 2/span for the
+// 25/60/160 m cascades within 1e-5 relative with a nondegenerate upper 3x3,
+// at most 65536 submitted static + tree + dynamic draws per cascade and
+// 1048576 tree instances, treeInstances >= treeBatches (zero iff zero), at
+// least one static per cascade, strictly increasing ordinals below static
+// count + treeBatches (dynamics widen only the cap), every static exactly
+// rederiving from its stored lod, trees.size() == treeBatches with all
+// instances finite and nonempty, instance sizes summing exactly to
+// treeInstances, every tree draw exactly rederiving via selectTree, and the
+// linear merge of static/tree ordinals covering [0, statics + treeBatches)
+// exactly once in order. No per-draw long catalog scans, no allocation in
+// validation, and no exceptions.
+//
+// Trees name submitted tree depth draws: kind selects the shader family
+// (Trunk opaque wind bend, Still opaque without wind, Branch cutout with
+// wind and alpha test). Instance carries one 64-byte row of 16 floats.
+// Wind carries the stream wind table (texture image plus direction, velocity,
+// anim xyz and setup xyzw). selectTree() resolves one tree draw from the
+// catalog without allocating and leaves its output untouched on failure:
+// real regular geometry only (never alternate), single (type 7, full range,
+// lod -1) or progressive (type 11, actual selected window index), position
+// Float3 at byte 0 with Short4 UV0 at byte 24 in a stride-32 layout,
+// standard geometry bounds, no partial write on failure. Branch (Cutout)
+// needs a valid pixel image with threshold in [0,1] and uvOffset 24; Trunk
+// and Still (Opaque) need image UINT32_MAX, alphaRef 0 and uvOffset 0 with
+// no UV read.
 // Author: Muse Spark 1.3 (Meta, T3 Code)
 
 #include <cmath>
@@ -69,18 +88,41 @@ struct Static {
     uint32_t uvOffset = 0;
 };
 
+enum class TreeMode : uint32_t { Trunk = 1, Still = 2, Branch = 3 };
+
+struct Instance {
+    float data[16]{};
+};
+static_assert(sizeof(Instance) == 64, "tree instance row must be 64 bytes");
+
+struct Tree {
+    Static draw{};
+    TreeMode kind = TreeMode::Trunk;
+    std::vector<Instance> instances{};
+};
+
+struct Wind {
+    uint32_t image = UINT32_MAX;
+    float direction = 0;
+    float velocity = 0;
+    float anim[3]{};
+    float setup[4]{};
+};
+
 struct Cascade {
     float transform[16]{};
     uint32_t treeBatches = 0;
     uint32_t treeInstances = 0;
     uint32_t dynamic = 0;
     std::vector<Static> statics{};
+    std::vector<Tree> trees{};
 };
 
 struct Stream {
     bool active = false;
     uint32_t generation = 0;
     Cascade cascades[3]{};
+    Wind wind{};
 };
 
 constexpr float kCascadeSpans[3] = {25.f, 60.f, 160.f};
@@ -91,6 +133,10 @@ constexpr uint32_t kMaxDrawsPerCascade = 65536u;
 constexpr uint32_t kMaxTreeInstances = 1048576u;
 constexpr uint32_t kStaticTypeFull = 0u;
 constexpr uint32_t kStaticTypeProgressive = 2u;
+constexpr uint32_t kTreeTypeSingle = 7u;
+constexpr uint32_t kTreeTypeProgressive = 11u;
+constexpr uint32_t kTreeStride = 32u;
+constexpr uint32_t kTreeUvOffset = 24u;
 constexpr uint32_t kAlternateStride = 12u;
 constexpr uint32_t kNormalStride = 32u;
 constexpr uint32_t kTangentOffset = 16u;
@@ -338,12 +384,158 @@ inline bool select(const level_catalog::Catalog& cat, uint32_t visual, float ren
     return true;
 }
 
+// One tree draw: lod is the actual stored window index (single visuals take
+// -1, progressive visuals take the selected window). Only the regular set is
+// ever used; a valid alternate set is ignored, never taken. Branch selects
+// the Cutout path, Trunk and Still the Opaque path. On failure returns false
+// with out untouched.
+inline bool selectTree(const level_catalog::Catalog& cat, uint32_t visual, int32_t lod, TreeMode kind,
+                       uint32_t image, float alphaRef, uint32_t imageCount, uint32_t ordinal,
+                       Static& out) noexcept {
+    if (kind != TreeMode::Trunk && kind != TreeMode::Still && kind != TreeMode::Branch)
+        return false;
+    const bool cutout = (kind == TreeMode::Branch);
+    if (cutout) {
+        if (image >= imageCount || !std::isfinite(alphaRef) || alphaRef < 0.f || alphaRef > 1.f)
+            return false;
+    } else {
+        if (image != UINT32_MAX || alphaRef != 0.f)
+            return false;
+    }
+    const level_catalog::VisualEntry* entry = cat.findVisual(visual);
+    if (!entry || entry->levelIndex != visual)
+        return false;
+    if (entry->type != kTreeTypeSingle && entry->type != kTreeTypeProgressive)
+        return false;
+    const level_catalog::GeometryEntry& geom = entry->normal;
+    if (!geom.ref.valid)
+        return false;
+    const level_geometry::GeometryRef& ref = geom.ref;
+
+    uint32_t baseVertex = 0, vertexCount = 0, firstIndex = 0, indexCount = 0;
+    int32_t outLod = -1;
+    if (entry->type == kTreeTypeSingle) {
+        if (lod != -1 || ref.lodCount != 0 || geom.windowCount != 0)
+            return false;
+        baseVertex = ref.vBase;
+        vertexCount = ref.vCount;
+        firstIndex = ref.iBase;
+        indexCount = ref.iCount;
+    } else {
+        if (lod < 0 || ref.lodCount == 0 || geom.windowCount != ref.lodCount)
+            return false;
+        uint32_t windowCount = 0;
+        const level_catalog::SlideWindow* wins = cat.getWindows(geom, windowCount);
+        if (!wins || windowCount != ref.lodCount || static_cast<uint32_t>(lod) >= windowCount)
+            return false;
+        const level_catalog::SlideWindow& w = wins[lod];
+        if (w.num_tris == 0 || w.num_verts == 0)
+            return false;
+        const uint64_t windowEnd = static_cast<uint64_t>(w.offset) + 3ull * w.num_tris;
+        if (windowEnd > ref.iCount || static_cast<uint32_t>(w.num_verts) > ref.vCount)
+            return false;
+        const uint64_t first = static_cast<uint64_t>(ref.iBase) + w.offset;
+        if (first > static_cast<uint64_t>((std::numeric_limits<uint32_t>::max)()))
+            return false;
+        baseVertex = ref.vBase;
+        vertexCount = w.num_verts;
+        firstIndex = static_cast<uint32_t>(first);
+        indexCount = 3u * w.num_tris;
+        outLod = lod;
+    }
+    if (vertexCount == 0 || indexCount == 0 || (indexCount % 3u) != 0u)
+        return false;
+    if (!cat.getShader(entry->shaderId))
+        return false;
+
+    const level_catalog::VertexBufferMeta* vb = cat.getVertexBuffer(false, ref.vbId);
+    const level_catalog::IndexBufferMeta* ib = cat.getIndexBuffer(false, ref.ibId);
+    if (!vb || !ib)
+        return false;
+    if (vb->layout.stride != kTreeStride || vb->layout.vertexCount == 0)
+        return false;
+    if (static_cast<uint64_t>(vb->layout.vertexCount) * vb->layout.stride > vb->byteSize)
+        return false;
+    uint16_t found = 0;
+    if (detail::countSemantic(vb->layout, level_geometry::Float3, level_geometry::Position, 0, found) != 1 ||
+        found != 0)
+        return false;
+    uint32_t uvOffset = 0;
+    if (cutout) {
+        if (detail::countSemantic(vb->layout, level_geometry::Short4, level_geometry::TexCoord, 0, found) != 1 ||
+            found != kTreeUvOffset)
+            return false;
+        uvOffset = found;
+    }
+
+    if (static_cast<uint64_t>(ref.vBase) + ref.vCount > vb->layout.vertexCount ||
+        static_cast<uint64_t>(ref.iBase) + ref.iCount > ib->indexCount)
+        return false;
+    if (static_cast<uint64_t>(baseVertex) + vertexCount > static_cast<uint64_t>(vb->layout.vertexCount))
+        return false;
+    const uint64_t drawEnd = static_cast<uint64_t>(firstIndex) + indexCount;
+    if (static_cast<uint64_t>(ib->indexCount) * 2ull > ib->byteSize)
+        return false;
+    if (drawEnd > ib->indexCount || drawEnd * 2ull > ib->byteSize ||
+        static_cast<uint64_t>(indexCount) * 2ull > ib->byteSize)
+        return false;
+
+    Static s;
+    s.ordinal = ordinal;
+    s.visual = visual;
+    s.material = entry->shaderId;
+    s.vb = ref.vbId;
+    s.ib = ref.ibId;
+    s.stride = kTreeStride;
+    s.baseVertex = baseVertex;
+    s.vertexCount = vertexCount;
+    s.firstIndex = firstIndex;
+    s.indexCount = indexCount;
+    s.lod = outLod;
+    s.alternate = false;
+    s.mode = cutout ? Mode::Cutout : Mode::Opaque;
+    s.image = image;
+    s.alphaRef = alphaRef;
+    s.uvOffset = uvOffset;
+    out = s;
+    return true;
+}
+
+inline bool isDefaultWind(const Wind& w) noexcept {
+    if (w.image != UINT32_MAX || w.direction != 0.f || w.velocity != 0.f)
+        return false;
+    for (float a : w.anim) {
+        if (a != 0.f)
+            return false;
+    }
+    for (float v : w.setup) {
+        if (v != 0.f)
+            return false;
+    }
+    return true;
+}
+
+inline bool validWind(const Wind& w, uint32_t imageCount) noexcept {
+    if (w.image >= imageCount || !std::isfinite(w.direction) || !std::isfinite(w.velocity))
+        return false;
+    for (float a : w.anim) {
+        if (!std::isfinite(a))
+            return false;
+    }
+    for (float v : w.setup) {
+        if (!std::isfinite(v))
+            return false;
+    }
+    return true;
+}
+
 inline bool validate(const Stream& s, const level_catalog::Catalog& cat, uint32_t imageCount) noexcept {
     if (!s.active) {
-        if (s.generation != 0)
+        if (s.generation != 0 || !isDefaultWind(s.wind))
             return false;
         for (const Cascade& c : s.cascades) {
-            if (c.treeBatches != 0 || c.treeInstances != 0 || c.dynamic != 0 || !c.statics.empty())
+            if (c.treeBatches != 0 || c.treeInstances != 0 || c.dynamic != 0 || !c.statics.empty() ||
+                !c.trees.empty())
                 return false;
             for (float w : c.transform) {
                 if (w != 0.f)
@@ -352,7 +544,7 @@ inline bool validate(const Stream& s, const level_catalog::Catalog& cat, uint32_
         }
         return true;
     }
-    if (s.generation == 0 || !cat.ready)
+    if (s.generation == 0 || !cat.ready || !validWind(s.wind, imageCount))
         return false;
     for (uint32_t ci = 0; ci < 3u; ++ci) {
         const Cascade& c = s.cascades[ci];
@@ -377,6 +569,49 @@ inline bool validate(const Stream& s, const level_catalog::Catalog& cat, uint32_
                                        st.ordinal, rederived) ||
                 !detail::sameStatic(st, rederived))
                 return false;
+        }
+        if (c.trees.size() != c.treeBatches)
+            return false;
+        uint64_t instanceSum = 0;
+        int64_t prevTree = -1;
+        for (const Tree& t : c.trees) {
+            if (t.kind != TreeMode::Trunk && t.kind != TreeMode::Still && t.kind != TreeMode::Branch)
+                return false;
+            if (t.instances.empty())
+                return false;
+            for (const Instance& in : t.instances) {
+                for (float w : in.data) {
+                    if (!std::isfinite(w))
+                        return false;
+                }
+            }
+            instanceSum += static_cast<uint64_t>(t.instances.size());
+            if (instanceSum > kMaxTreeInstances)
+                return false;
+            if (static_cast<int64_t>(t.draw.ordinal) <= prevTree)
+                return false;
+            prevTree = static_cast<int64_t>(t.draw.ordinal);
+            Static rederived;
+            if (!selectTree(cat, t.draw.visual, t.draw.lod, t.kind, t.draw.image, t.draw.alphaRef, imageCount,
+                            t.draw.ordinal, rederived) ||
+                !detail::sameStatic(t.draw, rederived))
+                return false;
+        }
+        if (instanceSum != c.treeInstances)
+            return false;
+        // Linear merge with no allocation: statics and tree draws are each
+        // strictly increasing, so exactly one side must own each ordinal.
+        size_t si = 0, ti = 0;
+        const uint64_t total = static_cast<uint64_t>(c.statics.size()) + c.treeBatches;
+        for (uint64_t e = 0; e < total; ++e) {
+            const bool hasStatic = si < c.statics.size() && c.statics[si].ordinal == e;
+            const bool hasTree = ti < c.trees.size() && c.trees[ti].draw.ordinal == e;
+            if (hasStatic == hasTree)
+                return false;
+            if (hasStatic)
+                ++si;
+            else
+                ++ti;
         }
     }
     return true;
