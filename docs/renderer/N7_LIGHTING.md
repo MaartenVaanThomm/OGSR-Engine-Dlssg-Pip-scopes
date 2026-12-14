@@ -502,3 +502,15 @@ The first-person third slot holds the rain texture. Omitting that slot for dry s
 For the first occurrence of each of 140 mesh keys, all 233,657 UV pairs were finite. The counts by influence were 114 single, 24 double and two triple. On 36 keys, 3,265 tangent pairs in total were non-finite or had a vector shorter than 0.000001. Three keys had at least one non-finite pair. The existing mesh key excludes these extra vertex channels, so the new cache must hold the original vertex block and distinguish its layout. Record repairs and retain the mesh normal where the tangent frame cannot be used.
 
 The route and all 250 sampled files matched `bt12`. The strict input comparison failed on four of 24,448 rows, all skin digests on loading frames 197–198 and 202–203. The nine targeted plays between 1089 and 1183 matched the `et12` object, child, mesh, world and palette checks on 372 rigid and 706 skinned draws. This run did not reproduce the alternate in-play pose history. The sampled file match leaves those earlier failures open.
+
+## Local Release iteration
+
+On 14 December the private DX12 build replayed the GGX correction from `214816fd4` to `2f915f84d` in an isolated copy using the VS 2022 Release x64 compiler, librarian and linker commands from the build logs. Recompiling the changed translation unit took 1.44 seconds and updating the renderer library took 0.96 seconds. SHA-256 changed for the header, object and library. Both linkers then consumed the same updated inputs.
+
+| Link | Seconds | Embedded shader check |
+| --- | ---: | --- |
+| Cold incremental, original revision | 91.69 | Original formula only |
+| Warm incremental, corrected revision | 40.08 | Corrected formula only |
+| Full LTCG, corrected revision | 81.70 | Corrected formula only |
+
+The warm link recompiled six of 252,535 functions. These are individual link times. They exclude MSBuild scheduling, test queue time and game execution. Use incremental linking only for private iteration with verified source and toolchain provenance. Retain the normal Release build for qualification. Neither benchmark executable entered a capture.
