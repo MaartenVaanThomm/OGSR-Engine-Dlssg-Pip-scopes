@@ -306,5 +306,123 @@
         "visiblePixels": 262375
       }
     ]
+  },
+  "r4ReferenceProbe": {
+    "scriptSHA256": "672d0b501c3b46037a6e3beb659bb43525529769b4d0c730dd3c18b5514a00e2",
+    "description": "One interior sample per qualifying projected triangle. Duplicate screen locations possible. Sample count is independent of observed hemisphere values.",
+    "views": [
+      {
+        "play": 80,
+        "view": "main",
+        "samples": 1322,
+        "images": 8,
+        "fullWrong": 1322,
+        "swappedUVWrong": 1222,
+        "sumAbs": 4023,
+        "alphaInstead": 1182,
+        "depthWithinTwo": 506,
+        "deltaOverTwoAtCloseDepth": 0,
+        "exact": 1126,
+        "overTwo": 59,
+        "maxCodeDelta": 122
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "samples": 663,
+        "images": 7,
+        "fullWrong": 663,
+        "swappedUVWrong": 608,
+        "sumAbs": 873,
+        "alphaInstead": 594,
+        "depthWithinTwo": 264,
+        "deltaOverTwoAtCloseDepth": 0,
+        "exact": 571,
+        "overTwo": 21,
+        "maxCodeDelta": 72
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "samples": 1524,
+        "images": 8,
+        "fullWrong": 1524,
+        "swappedUVWrong": 1407,
+        "sumAbs": 1031,
+        "alphaInstead": 1346,
+        "depthWithinTwo": 451,
+        "deltaOverTwoAtCloseDepth": 0,
+        "exact": 1337,
+        "overTwo": 28,
+        "maxCodeDelta": 67
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "samples": 667,
+        "images": 7,
+        "fullWrong": 667,
+        "swappedUVWrong": 611,
+        "sumAbs": 996,
+        "alphaInstead": 598,
+        "depthWithinTwo": 267,
+        "deltaOverTwoAtCloseDepth": 0,
+        "exact": 569,
+        "overTwo": 26,
+        "maxCodeDelta": 72
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "samples": 1536,
+        "images": 8,
+        "fullWrong": 1536,
+        "swappedUVWrong": 1414,
+        "sumAbs": 1353,
+        "alphaInstead": 1367,
+        "depthWithinTwo": 475,
+        "deltaOverTwoAtCloseDepth": 0,
+        "exact": 1337,
+        "overTwo": 39,
+        "maxCodeDelta": 76
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "samples": 1263,
+        "images": 8,
+        "fullWrong": 1263,
+        "swappedUVWrong": 1195,
+        "sumAbs": 2795,
+        "alphaInstead": 1150,
+        "depthWithinTwo": 428,
+        "deltaOverTwoAtCloseDepth": 0,
+        "exact": 1073,
+        "overTwo": 37,
+        "maxCodeDelta": 122
+      },
+      {
+        "play": 1775,
+        "view": "main",
+        "samples": 176,
+        "images": 5,
+        "fullWrong": 176,
+        "swappedUVWrong": 64,
+        "sumAbs": 11,
+        "alphaInstead": 17,
+        "depthWithinTwo": 35,
+        "deltaOverTwoAtCloseDepth": 0,
+        "exact": 165,
+        "overTwo": 0,
+        "maxCodeDelta": 1
+      }
+    ],
+    "metrics": {
+      "fullWrong": "difference above two between predicted RGB mean code and 255",
+      "swappedUVWrong": "difference above two between two predictions with UV components exchanged",
+      "alphaInstead": "difference above two between recorded R4 code and alpha control",
+      "depthWithinTwo": "D24 absolute residual at most two codes",
+      "deltaOverTwoAtCloseDepth": "hemisphere residual above two codes among depthWithinTwo"
+    }
   }
 }
