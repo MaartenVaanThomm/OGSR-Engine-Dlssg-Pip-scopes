@@ -58,6 +58,12 @@ Check for competing game, GPU and capture processes inside the lock. Run synchro
 - **Each verified milestone, including the fourth in a phase.** Append a [native checkpoint](DX12_NATIVE_CHECKPOINT.md) with the tested revision, evidence, decisions, remaining gaps and next action. Update the [tracker](#updating-the-tracker), commit, push and verify the remote revision. Continue without asking for compaction.
 - **Each phase, starting with N0.** Complete the [Neon Medium review](#phase-reviews) and resolve blocking findings. Record a separate phase checkpoint with the review outcome and resume instructions. Commit, push and verify it. Summarize the checkpoint in the thread, ask the owner to compact and pause before continuing. This rule supersedes the older research compaction cadence for native work.
 
+## Phase previews
+
+Record one combined preview from the final integrated build of each phase. Cover all four milestones and keep earlier visible features enabled. Choose a route that exercises the changes together. If a separate state or route is needed, include it as a clearly identified segment in the same video. Explain what still uses diagnostic shading and which checks require separate evidence, such as lifetime or history validation.
+
+Capture the final presented image after scene, first-person geometry, effects and UI composition. Keep comparison readbacks clean and place the private test label last. Verify representative decoded frames against the final display samples, check timing, edges and label readability, and report resolution, duration and file size. Keep footage private unless the owner requests publication. Record the preview location in the handoff to the owner.
+
 ## Phase reviews
 
 N0 through N10 are **phases**. Each phase has four **milestones**, the individual [checklist items](DX12_NATIVE_PROGRESS.md#milestones). After **every phase**, starting with N0, use a freed worker slot for a fresh independent review by **Gemini 4 Neon at Medium** (`gemini-4-neon`, `thought_level=medium`). This applies to N9 and N10 if undertaken. Review the integrated phase once its four milestones have evidence. Individual milestones do not each trigger a Neon review.
