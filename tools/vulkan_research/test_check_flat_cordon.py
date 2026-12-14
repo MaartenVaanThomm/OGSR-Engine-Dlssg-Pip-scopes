@@ -2,6 +2,7 @@
 """Offline unit and mutation tests for check_flat_cordon.py.
 
 Author: Gemini 4 Hydrogen (Medium), December 2026. CPU only.
+Updated for N6.3 LEVELUILOGO tests by Gemini 4 Hydrogen (Medium).
 
 Usage:
     py -3.11 -B test_check_flat_cordon.py
@@ -129,12 +130,13 @@ def _make_pair(root: Path, size_str: str = "2560x1440", route_mode: str = "menu"
     for side_dir in (r4_dir, vk_dir):
         (side_dir / "world" / "flat" / "images").mkdir(parents=True, exist_ok=True)
 
-    r4_lines = ["Selected GPU [vendor 10de]", "R4 init ok"]
+    r4_lines = ["Selected GPU [vendor 10de]", "R4 init ok", "[14.12.26 12:00:00.500] [100] LEVELUILOGO choices=3 index=1"]
     vk_lines = [
         "[14.12.26 12:00:00.001] [100] R5VK requested=renderer_r5_vk mode=game",
         "[14.12.26 12:00:00.002] [100] R5VK game validation warning: Layer name GalaxyOverlayVkLayer does not conform to naming standard (Policy #LLP_LAYER_3)",
         "[14.12.26 12:00:00.003] [100] R5VK game validation warning: Layer name GalaxyOverlayVkLayer_VERBOSE does not conform to naming standard (Policy #LLP_LAYER_3)",
         "[14.12.26 12:00:00.004] [100] R5VK game validation warning: Layer name GalaxyOverlayVkLayer_DEBUG does not conform to naming standard (Policy #LLP_LAYER_3)",
+        "[14.12.26 12:00:00.500] [100] LEVELUILOGO choices=3 index=1",
     ]
 
     ui_loading = 3
@@ -226,6 +228,9 @@ class TestCheckFlatCordon(unittest.TestCase):
         rc, rep = self._run_cli(r4, vk, "2560x1440", "menu")
         self.assertEqual(rc, 0)
         self.assertTrue(rep["ok"])
+        self.assertEqual(rep["logo"], {"choices": 3, "index": 1})
+        self.assertEqual(rep["runs"]["r4"]["logo"], {"choices": 3, "index": 1})
+        self.assertEqual(rep["runs"]["vk"]["logo"], {"choices": 3, "index": 1})
         self.assertEqual(rep["samples"]["300"]["reticle"]["draw_count"], 1)
         self.assertEqual(rep["samples"]["400"]["role_order"][0], "Movie")
         self.assertEqual(rep["samples"]["400"]["role_order"][-1], "Artwork")
@@ -236,6 +241,7 @@ class TestCheckFlatCordon(unittest.TestCase):
         rc, rep = self._run_cli(r4, vk, "1280x720", "inventory")
         self.assertEqual(rc, 0)
         self.assertTrue(rep["ok"])
+        self.assertEqual(rep["logo"], {"choices": 3, "index": 1})
         self.assertEqual(rep["samples"]["398"]["reticle"]["draw_count"], 0)
 
     def test_equal_corruption_single_alpha_both_sides(self):
@@ -347,6 +353,91 @@ class TestCheckFlatCordon(unittest.TestCase):
         rc, rep = self._run_cli(r4, vk, "1280x720", "inventory")
         self.assertEqual(rc, 1)
         self.assertFalse(rep["ok"])
+
+    def test_logo_missing_and_duplicate_rejected(self):
+        r4, vk = _make_pair(self.tmp / "missing", "1280x720", "inventory")
+        vk_log = vk / "game.log"
+        vk_log.write_text(
+            "\n".join(l for l in vk_log.read_text(encoding="utf-8").splitlines() if "LEVELUILOGO" not in l) + "\n",
+            encoding="utf-8",
+        )
+        rc, rep = self._run_cli(r4, vk, "1280x720", "inventory")
+        self.assertEqual(rc, 1)
+        self.assertFalse(rep["ok"])
+        self.assertIsNone(rep["logo"])
+
+        r4, vk = _make_pair(self.tmp / "dup", "1280x720", "inventory")
+        r4_log = r4 / "game.log"
+        txt = r4_log.read_text(encoding="utf-8").replace(
+            "LEVELUILOGO choices=3 index=1",
+            "LEVELUILOGO choices=3 index=1\nLEVELUILOGO choices=3 index=1",
+        )
+        r4_log.write_text(txt, encoding="utf-8")
+        rc, rep = self._run_cli(r4, vk, "1280x720", "inventory")
+        self.assertEqual(rc, 1)
+        self.assertFalse(rep["ok"])
+        self.assertIsNone(rep["logo"])
+
+    def test_logo_malformed_error_and_unknown_rejected(self):
+        for tag, bad_line in (
+            ("leading_zero", "LEVELUILOGO choices=03 index=1"),
+            ("u32_overflow", "LEVELUILOGO choices=4294967296 index=0"),
+            ("extra_field", "LEVELUILOGO choices=3 index=1 extra=0"),
+            ("error_row", "LEVELUILOGO error no_candidates"),
+            ("unknown_head", "LEVELUILOGOX choices=3 index=1"),
+        ):
+            r4, vk = _make_pair(self.tmp / tag, "1280x720", "inventory")
+            vk_log = vk / "game.log"
+            vk_log.write_text(
+                vk_log.read_text(encoding="utf-8").replace("LEVELUILOGO choices=3 index=1", bad_line),
+                encoding="utf-8",
+            )
+            rc, rep = self._run_cli(r4, vk, "1280x720", "inventory")
+            self.assertEqual(rc, 1, msg=tag)
+            self.assertFalse(rep["ok"], msg=tag)
+            self.assertIsNone(rep["logo"], msg=tag)
+
+    def test_logo_zero_choices_and_oob_rejected(self):
+        for tag, bad_line in (
+            ("zero_choices", "LEVELUILOGO choices=0 index=0"),
+            ("index_eq_choices", "LEVELUILOGO choices=3 index=3"),
+        ):
+            r4, vk = _make_pair(self.tmp / tag, "1280x720", "inventory")
+            for side_dir in (r4, vk):
+                p = side_dir / "game.log"
+                p.write_text(p.read_text(encoding="utf-8").replace("LEVELUILOGO choices=3 index=1", bad_line), encoding="utf-8")
+            rc, rep = self._run_cli(r4, vk, "1280x720", "inventory")
+            self.assertEqual(rc, 1, msg=tag)
+            self.assertFalse(rep["ok"], msg=tag)
+            self.assertIsNone(rep["logo"], msg=tag)
+
+    def test_logo_late_rejected(self):
+        r4, vk = _make_pair(self.tmp, "1280x720", "inventory")
+        r4_log = r4 / "game.log"
+        lines = [l for l in r4_log.read_text(encoding="utf-8").splitlines() if "LEVELUILOGO" not in l]
+        idx = next(i for i, l in enumerate(lines) if "LEVELUITAP " in l)
+        lines.insert(idx + 1, "LEVELUILOGO choices=3 index=1")
+        r4_log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        rc, rep = self._run_cli(r4, vk, "1280x720", "inventory")
+        self.assertEqual(rc, 1)
+        self.assertFalse(rep["ok"])
+        self.assertIsNone(rep["logo"])
+
+    def test_logo_pair_mismatch_rejected(self):
+        for tag, vk_line in (
+            ("diff_index", "LEVELUILOGO choices=3 index=2"),
+            ("diff_choices", "LEVELUILOGO choices=4 index=1"),
+        ):
+            r4, vk = _make_pair(self.tmp / tag, "1280x720", "inventory")
+            vk_log = vk / "game.log"
+            vk_log.write_text(
+                vk_log.read_text(encoding="utf-8").replace("LEVELUILOGO choices=3 index=1", vk_line),
+                encoding="utf-8",
+            )
+            rc, rep = self._run_cli(r4, vk, "1280x720", "inventory")
+            self.assertEqual(rc, 1, msg=tag)
+            self.assertFalse(rep["ok"], msg=tag)
+            self.assertIsNone(rep["logo"], msg=tag)
 
 
 if __name__ == "__main__":

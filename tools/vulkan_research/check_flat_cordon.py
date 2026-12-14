@@ -2,6 +2,7 @@
 """Offline N6.3 flat UI Cordon pair verifier (R4 vs Vulkan).
 
 Author: Gemini 4 Hydrogen (Medium), December 2026. CPU only.
+Updated for N6.3 LEVELUILOGO verification by Gemini 4 Hydrogen (Medium).
 
 Reused/ported credits:
 - Stock portable receipt parser, FNV-1a64 helpers, content_problems, and bounded
@@ -78,6 +79,7 @@ LEVELUITAP_RE = re.compile(
     rf"LEVELUITAP ({UINT}) (game|menu) ({UINT}) ({UINT}) ({UINT}) ({HEX16}) ([01])"
 )
 LEVELUIREF_RE = re.compile(rf"LEVELUIREF ({UINT}) ({UINT}) ({HEX16})")
+LEVELUILOGO_RE = re.compile(rf"LEVELUILOGO choices=({UINT}) index=({UINT})")
 
 RE_FLAT_PRESENTED = re.compile(
     rf"R5VK flat presented dev=({UINT}) serial=({UINT}) menu=([01]) count=({UINT})$"
@@ -341,7 +343,7 @@ def _check_run_json(run_dir: Path, side: str, route_mode: str) -> tuple[bool, st
 # ---------------------------------------------------------------- log parsing & validation
 
 def parse_run_log(text: str, side: str):
-    """Parse LEVELUI / LEVELUITAP / LEVELUIREF and check side ownership & grammar."""
+    """Parse LEVELUI / LEVELUITAP / LEVELUIREF / LEVELUILOGO and check side ownership & grammar."""
     rows = []
     problems = []
     error_rows = []
@@ -354,7 +356,7 @@ def parse_run_log(text: str, side: str):
         if not head.startswith("LEVELUI"):
             continue
 
-        if head in ("LEVELUI", "LEVELUITAP", "LEVELUIREF") and row.startswith(f"{head} error"):
+        if head in ("LEVELUI", "LEVELUITAP", "LEVELUIREF", "LEVELUILOGO") and row.startswith(f"{head} error"):
             error_rows.append({"lineno": lineno, "head": head})
             continue
 
@@ -411,6 +413,22 @@ def parse_run_log(text: str, side: str):
                 "dev": int(m[1]),
                 "issued": int(m[2]),
                 "issued_digest": m[3],
+                "lineno": lineno,
+            })
+        elif head == "LEVELUILOGO":
+            m = LEVELUILOGO_RE.fullmatch(row)
+            if not m:
+                problems.append(f"line {lineno}: malformed LEVELUILOGO row")
+                continue
+            choices = int(m[1])
+            index = int(m[2])
+            if choices > MAX_DEV or index > MAX_DEV:
+                problems.append(f"line {lineno}: LEVELUILOGO choices/index exceeds u32")
+                continue
+            rows.append({
+                "kind": "logo",
+                "choices": choices,
+                "index": index,
                 "lineno": lineno,
             })
         else:
@@ -777,7 +795,84 @@ def verify(r4_dir: Path, vk_dir: Path, width: int, height: int, route_mode: str)
 
     r4_taps = [r for r in r4_rows if r["kind"] == "tap"]
     r4_refs = [r for r in r4_rows if r["kind"] == "uiref"]
+    r4_logos = [r for r in r4_rows if r["kind"] == "logo"]
     vk_uis = [r for r in vk_rows if r["kind"] == "ui"]
+    vk_logos = [r for r in vk_rows if r["kind"] == "logo"]
+
+    def _check_side_logo(logos: list[dict], ui_rows_side: list[dict], side: str):
+        probs = []
+        if len(logos) == 0:
+            probs.append(f"{side}: missing LEVELUILOGO marker")
+            return probs, None
+        if len(logos) > 1:
+            probs.append(f"{side}: expected 1 LEVELUILOGO marker, found {len(logos)}")
+            return probs, None
+        logo = logos[0]
+        if logo["choices"] == 0:
+            probs.append(f"{side}: LEVELUILOGO choices must be > 0")
+        elif not (0 <= logo["index"] < logo["choices"]):
+            probs.append(f"{side}: LEVELUILOGO index {logo['index']} out of bounds for choices={logo['choices']}")
+        if ui_rows_side:
+            first_ui_lineno = min(r["lineno"] for r in ui_rows_side)
+            if logo["lineno"] >= first_ui_lineno:
+                probs.append(
+                    f"{side}: LEVELUILOGO line {logo['lineno']} did not precede first UI marker (line {first_ui_lineno})"
+                )
+        if probs:
+            return probs, None
+        return probs, {"choices": logo["choices"], "index": logo["index"]}
+
+    r4_logo_probs, r4_logo = _check_side_logo(r4_logos, [r for r in r4_rows if r["kind"] != "logo"], "r4")
+    vk_logo_probs, vk_logo = _check_side_logo(vk_logos, [r for r in vk_rows if r["kind"] != "logo"], "vk")
+    if r4_grammar or r4_errors:
+        r4_logo_clean = r4_logo if not r4_logo_probs else None
+    else:
+        r4_logo_clean = r4_logo
+    if vk_grammar or vk_errors:
+        vk_logo_clean = vk_logo if not vk_logo_probs else None
+    else:
+        vk_logo_clean = vk_logo
+
+    add(
+        "log.r4.logo",
+        not r4_logo_probs,
+        _detail(
+            r4_logo_probs,
+            f"r4 LEVELUILOGO choices={r4_logo['choices']} index={r4_logo['index']}" if r4_logo else "r4 LEVELUILOGO",
+        ),
+    )
+    add(
+        "log.vk.logo",
+        not vk_logo_probs,
+        _detail(
+            vk_logo_probs,
+            f"vk LEVELUILOGO choices={vk_logo['choices']} index={vk_logo['index']}" if vk_logo else "vk LEVELUILOGO",
+        ),
+    )
+    logo_pair_probs = []
+    verified_logo = None
+    if r4_logo_clean is None or vk_logo_clean is None or r4_grammar or r4_errors or vk_grammar or vk_errors:
+        if r4_logo_clean is None or vk_logo_clean is None:
+            logo_pair_probs.append("LEVELUILOGO missing or invalid on one or both sides")
+        else:
+            logo_pair_probs.append("LEVELUI log grammar or error rows prevent verified LEVELUILOGO")
+    elif r4_logo_clean != vk_logo_clean:
+        logo_pair_probs.append(
+            f"LEVELUILOGO mismatch r4=({r4_logo_clean['choices']}, {r4_logo_clean['index']}) != "
+            f"vk=({vk_logo_clean['choices']}, {vk_logo_clean['index']})"
+        )
+    else:
+        verified_logo = r4_logo_clean
+    add(
+        "log.logo_agreement",
+        not logo_pair_probs,
+        _detail(
+            logo_pair_probs,
+            f"R4 and VK LEVELUILOGO match (choices={verified_logo['choices']}, index={verified_logo['index']})"
+            if verified_logo
+            else "LEVELUILOGO pair check",
+        ),
+    )
 
     # Device ordering and bounds
     order_problems = []
@@ -888,10 +983,10 @@ def verify(r4_dir: Path, vk_dir: Path, width: int, height: int, route_mode: str)
     except (OSError, ValueError) as exc:
         add("dump.load", False, str(exc))
         runs_info = {
-            "r4": {"ui_count": len(r4_taps), "ref_count": len(r4_refs), "log_sha256": sha256_hex(r4_log_raw), "run_json_sha256": r4_run_sha},
-            "vk": {"ui_count": len(vk_uis), **vk_stats, "log_sha256": sha256_hex(vk_log_raw), "run_json_sha256": vk_run_sha},
+            "r4": {"ui_count": len(r4_taps), "ref_count": len(r4_refs), "logo": r4_logo_clean, "log_sha256": sha256_hex(r4_log_raw), "run_json_sha256": r4_run_sha},
+            "vk": {"ui_count": len(vk_uis), "logo": vk_logo_clean, **vk_stats, "log_sha256": sha256_hex(vk_log_raw), "run_json_sha256": vk_run_sha},
         }
-        return _report(checks, runs_info, {}, route_mode, width, height, sampled_devs, r4_dir, vk_dir)
+        return _report(checks, runs_info, {}, route_mode, width, height, sampled_devs, r4_dir, vk_dir, logo=verified_logo)
 
     add(
         "dump.inventory",
@@ -1089,11 +1184,13 @@ def verify(r4_dir: Path, vk_dir: Path, width: int, height: int, route_mode: str)
         "r4": {
             "ui_count": len(r4_taps),
             "ref_count": len(r4_refs),
+            "logo": r4_logo_clean,
             "log_sha256": sha256_hex(r4_log_raw),
             "run_json_sha256": r4_run_sha,
         },
         "vk": {
             "ui_count": len(vk_uis),
+            "logo": vk_logo_clean,
             **vk_stats,
             "log_sha256": sha256_hex(vk_log_raw),
             "run_json_sha256": vk_run_sha,
@@ -1110,6 +1207,7 @@ def verify(r4_dir: Path, vk_dir: Path, width: int, height: int, route_mode: str)
         r4_dir,
         vk_dir,
         aggregate_sha256=agg_hasher.hexdigest(),
+        logo=verified_logo,
     )
 
 
@@ -1124,6 +1222,7 @@ def _report(
     r4_dir: Path,
     vk_dir: Path,
     aggregate_sha256: str = "",
+    logo: dict | None = None,
 ) -> dict:
     passed = sum(1 for c in checks if c["ok"])
     raw = {
@@ -1132,6 +1231,7 @@ def _report(
         "mode": route_mode,
         "size": [width, height],
         "expected_samples": list(sampled_devs),
+        "logo": logo,
         "assumptions": ASSUMPTIONS,
         "checks": checks,
         "summary": {"total": len(checks), "passed": passed, "failed": len(checks) - passed},

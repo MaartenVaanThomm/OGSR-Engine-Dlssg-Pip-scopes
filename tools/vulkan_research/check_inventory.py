@@ -2,6 +2,7 @@
 """Offline N6.3 inventory UI interaction and state verifier (R4 vs Vulkan).
 
 Author: Gemini 4 Hydrogen (Medium), December 2026. CPU only, Python standard library only.
+Updated for N6.3 LEVELUILOGO verification by Gemini 4 Hydrogen (Medium).
 
 Reused/ported credits:
 - Portable receipt parser and FNV-1a64 helpers ported from
@@ -48,6 +49,7 @@ MAX_LOG_BYTES = 256 * 1024 * 1024
 MAX_RUN_JSON_BYTES = 1024 * 1024
 MAX_ROUTE_BYTES = 64 * 1024 * 1024
 MAX_RECEIPT_BYTES = (MAX_DRAWS * 14 + MAX_VERTICES * 5) * 4 + 4096
+MAX_U32 = 0xFFFFFFFF
 
 EXPECTED_LEVEL = "l01_escape"
 PLAY_FIRST, PLAY_LAST = 0, 60
@@ -96,6 +98,7 @@ LEVELUITAP_RE = re.compile(
     rf"LEVELUITAP ({UINT}) (game|menu) ({UINT}) ({UINT}) ({UINT}) ({HEX16}) ([01])"
 )
 LEVELUIREF_RE = re.compile(rf"LEVELUIREF ({UINT}) ({UINT}) ({HEX16})")
+LEVELUILOGO_RE = re.compile(rf"LEVELUILOGO choices=({UINT}) index=({UINT})")
 DONE_RE = re.compile(rf"immersion_replay: done frames=({UINT}) ")
 
 REQUIRED_ROUTE_COLUMNS = ["play_frame", "flash", "marker", "script_t_ms", "dev_frame", "level"]
@@ -290,6 +293,8 @@ def _parse_log(text: str, side: str):
     ui_rows = []
     ui_errors = []
     ui_grammar = []
+    logo_rows = []
+    ui_linenos = []
     done_frames = []
 
     for lineno, line in enumerate(text.splitlines(), 1):
@@ -364,7 +369,7 @@ def _parse_log(text: str, side: str):
             continue
 
         if head.startswith("LEVELUI"):
-            if head in ("LEVELUI", "LEVELUITAP", "LEVELUIREF") and row.startswith(f"{head} error"):
+            if head in ("LEVELUI", "LEVELUITAP", "LEVELUIREF", "LEVELUILOGO") and row.startswith(f"{head} error"):
                 ui_errors.append({"lineno": lineno, "head": head})
                 continue
             if head == "LEVELUI":
@@ -375,6 +380,7 @@ def _parse_log(text: str, side: str):
                 if not m:
                     ui_grammar.append(f"line {lineno}: malformed LEVELUI row")
                     continue
+                ui_linenos.append(lineno)
                 ui_rows.append({
                     "kind": "ui",
                     "dev": int(m[1]),
@@ -396,6 +402,7 @@ def _parse_log(text: str, side: str):
                 if not m:
                     ui_grammar.append(f"line {lineno}: malformed LEVELUITAP row")
                     continue
+                ui_linenos.append(lineno)
                 ui_rows.append({
                     "kind": "tap",
                     "dev": int(m[1]),
@@ -415,6 +422,18 @@ def _parse_log(text: str, side: str):
                 if not m:
                     ui_grammar.append(f"line {lineno}: malformed LEVELUIREF row")
                     continue
+                ui_linenos.append(lineno)
+            elif head == "LEVELUILOGO":
+                m = LEVELUILOGO_RE.fullmatch(row)
+                if not m:
+                    ui_grammar.append(f"line {lineno}: malformed LEVELUILOGO row")
+                    continue
+                choices = int(m[1])
+                index = int(m[2])
+                if choices > MAX_U32 or index > MAX_U32:
+                    ui_grammar.append(f"line {lineno}: LEVELUILOGO choices/index exceeds u32")
+                    continue
+                logo_rows.append({"choices": choices, "index": index, "lineno": lineno})
             else:
                 ui_grammar.append(f"line {lineno}: unknown LEVELUI marker {head!r}")
 
@@ -427,6 +446,8 @@ def _parse_log(text: str, side: str):
         "ui_rows": ui_rows,
         "ui_errors": ui_errors,
         "ui_grammar": ui_grammar,
+        "logo_rows": logo_rows,
+        "ui_linenos": ui_linenos,
         "done_frames": done_frames,
     }
 
@@ -536,6 +557,42 @@ def _verify_side(run_dir: Path, side: str, add):
     if tuple(sampled_actual) != SAMPLED_DEVS:
         ui_probs.append(f"sampled devs {sampled_actual} != {list(SAMPLED_DEVS)}")
     add(f"ui_markers.{side}", not ui_probs, _detail(ui_probs, f"gameplay UI markers & samples {list(SAMPLED_DEVS)} verified"))
+
+    # LEVELUILOGO marker validation
+    logo_probs = []
+    logo_rows = parsed["logo_rows"]
+    verified_side_logo = None
+    if len(logo_rows) == 0:
+        logo_probs.append(f"{side}: missing LEVELUILOGO marker")
+    elif len(logo_rows) > 1:
+        logo_probs.append(f"{side}: expected 1 LEVELUILOGO marker, found {len(logo_rows)}")
+    else:
+        logo = logo_rows[0]
+        if logo["choices"] == 0:
+            logo_probs.append(f"{side}: LEVELUILOGO choices must be > 0")
+        elif not (0 <= logo["index"] < logo["choices"]):
+            logo_probs.append(f"{side}: LEVELUILOGO index {logo['index']} out of bounds for choices={logo['choices']}")
+        if parsed["ui_linenos"]:
+            first_ui = min(parsed["ui_linenos"])
+            if logo["lineno"] >= first_ui:
+                logo_probs.append(
+                    f"{side}: LEVELUILOGO line {logo['lineno']} did not precede first UI marker (line {first_ui})"
+                )
+        if not logo_probs:
+            verified_side_logo = {"choices": logo["choices"], "index": logo["index"]}
+    logo_ok = not logo_probs and not parsed["ui_grammar"] and not parsed["ui_errors"]
+    if not logo_ok and not logo_probs:
+        logo_probs.append(f"{side}: LEVELUI log grammar or error rows prevent verified LEVELUILOGO")
+    add(
+        f"logo.{side}",
+        not logo_probs,
+        _detail(
+            logo_probs,
+            f"LEVELUILOGO choices={verified_side_logo['choices']} index={verified_side_logo['index']}"
+            if verified_side_logo
+            else "LEVELUILOGO",
+        ),
+    )
 
     # Inventory marker grammar & duplicates
     inv_rows = parsed["inv_rows"]
@@ -671,6 +728,7 @@ def _verify_side(run_dir: Path, side: str, add):
         "key_rows": key_rows,
         "state_rows": state_rows,
         "ui_by_dev": ui_by_dev,
+        "logo": verified_side_logo if logo_ok else None,
         "receipts": receipts,
         "draw_counts": draw_counts,
         "draw_digests": draw_digests,
@@ -686,7 +744,32 @@ def verify(r4_dir: Path, vk_dir: Path) -> dict:
     r4 = _verify_side(r4_dir, "r4", add)
     vk = _verify_side(vk_dir, "vk", add)
 
+    verified_logo = None
     if r4 is not None and vk is not None:
+        # Paired LEVELUILOGO agreement
+        r4_logo = r4["logo"]
+        vk_logo = vk["logo"]
+        logo_pair_probs = []
+        if r4_logo is None or vk_logo is None:
+            logo_pair_probs.append("LEVELUILOGO missing or invalid on one or both sides")
+        elif r4_logo != vk_logo:
+            logo_pair_probs.append(
+                f"LEVELUILOGO mismatch r4=({r4_logo['choices']}, {r4_logo['index']}) != "
+                f"vk=({vk_logo['choices']}, {vk_logo['index']})"
+            )
+        else:
+            verified_logo = r4_logo
+        add(
+            "pair.logo",
+            not logo_pair_probs,
+            _detail(
+                logo_pair_probs,
+                f"R4 and VK LEVELUILOGO match (choices={verified_logo['choices']}, index={verified_logo['index']})"
+                if verified_logo
+                else "LEVELUILOGO pair check",
+            ),
+        )
+
         # Paired key agreement
         r4_keys = [(r["dev"], r["play"], r["dir"], r["dik"], r["handled"], r["vis_before"], r["recv_before"], r["vis_after"], r["recv_after"]) for r in r4["key_rows"]]
         vk_keys = [(r["dev"], r["play"], r["dir"], r["dik"], r["handled"], r["vis_before"], r["recv_before"], r["vis_after"], r["recv_after"]) for r in vk["key_rows"]]
@@ -729,6 +812,7 @@ def verify(r4_dir: Path, vk_dir: Path) -> dict:
         "play0_dev": PLAY0_DEV,
         "open_devs": list(OPEN_DEVS),
         "closed_devs": list(CLOSED_DEVS),
+        "logo": verified_logo,
         "checks": checks,
         "summary": {"total": len(checks), "passed": passed, "failed": len(checks) - passed},
         "samples": {
