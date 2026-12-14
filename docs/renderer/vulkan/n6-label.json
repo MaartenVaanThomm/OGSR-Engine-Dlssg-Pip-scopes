@@ -1,0 +1,94 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "scope": "Live SDR test label after readbacks",
+  "reviewed_delta": "24f451010..3335228d6",
+  "engine": "e52b570c9",
+  "test_module": "3335228d6",
+  "review": "Gemini 4 Neon Medium, ACCEPT, no mandatory fixes",
+  "tree_hash": "SHA-256 of sorted file paths relative to world, slash-separated, followed by space, lowercase SHA-256 and LF per file",
+  "runs": {
+    "menu-hud": {
+      "label": "R5 Vulkan / N6 menu-hud",
+      "client": [
+        2560,
+        1440
+      ],
+      "origin": [
+        0,
+        0
+      ],
+      "backing_xywh": [
+        8,
+        4,
+        450,
+        46
+      ],
+      "clean_match": "menu",
+      "clean_files": {
+        "count": 54,
+        "tree_sha256": "b3f7a02e4d204ace7c6b792bbb8762079c5954ea791c66927e7f7f00cc527c92"
+      },
+      "checks": {
+        "failed": 0,
+        "passed": 24,
+        "total": 24
+      },
+      "presents": 405,
+      "validation_errors": 0,
+      "validation_warnings": 0,
+      "video_sha256": "13223b5694cd04a3c0da03cf8e7036caf5c47beb17c993a7dcb01fdea765b208"
+    },
+    "menu-720": {
+      "label": "R5 Vulkan / N6 menu-720",
+      "client": [
+        1280,
+        720
+      ],
+      "origin": [
+        0,
+        0
+      ],
+      "backing_xywh": [
+        4,
+        2,
+        225,
+        23
+      ],
+      "clean_match": "menu-720-d-vk",
+      "clean_files": {
+        "count": 54,
+        "tree_sha256": "792dc1d6a9ddc9a13e3d641436c5037ab50390e2f81c66c2234f8fe58189e30f"
+      },
+      "checks": {
+        "failed": 0,
+        "passed": 24,
+        "total": 24
+      },
+      "presents": 405,
+      "validation_errors": 0,
+      "validation_warnings": 0,
+      "video_sha256": "fd93ef5fb59d583577b7590b2423affa9f7b8546041c672a57fc007796b808e5"
+    }
+  },
+  "sha256": {
+    "plain-segoe-n6-build.log": "819176451f1bd2cb03a8ce4c614b3ebd638fe85a55b15ee93ada622541f0b19d",
+    "plain-segoe-n6-configure.log": "4a5579f7e8819d417298f2b4d8b207eac03d084f5857668aa0b88e623e126ec3",
+    "plain-segoe-n6.dll": "d111b15d00d96ef95f67871e750b8f216670dc4f581d589cfc53398411b20af0",
+    "preview/menu-720-flat_cordon-check.json": "cbac52e2117ca2e62a2124988f0de68eb0f6eb29e1fc056ea5b28c695a87309e",
+    "preview/menu-720/ffmpeg.log": "7c2e04342395afbf5e9d3fc86f8c668fc74c8fc5e379da00aa2fd996e3ed72f7",
+    "preview/menu-720/game.log": "f841de26062a10334a1bc1fb7359d734202005deb743643edde2db1836803960",
+    "preview/menu-720/run.json": "edc79b9ce779503f4540401525ed7850ed9dd09a28569341ca4f4a494bcd4331",
+    "preview/menu-hud-flat_cordon-check.json": "d889f36368c36ddd3db1665e1cd2bf831ffdb22acd5fac0ea9ec207eb64ccf79",
+    "preview/menu-hud/ffmpeg.log": "0d8c9fcd969e83b480178c7976c4ac48bc8f0cc8865902f2e32e901193ddbc8c",
+    "preview/menu-hud/game.log": "925112ba9c884183e00512381452d87e464c5038c35f853905acee5981d1afe3",
+    "preview/menu-hud/run.json": "a9846eef83cce493862f53c21207961891898af1ec20d07b1be6286cdb95b6b9",
+    "preview720.ltx": "f3c6473a85c098005e4cfb2bccb20ead78a16e7cbb492574abe0d1ffa5eb8f07",
+    "run-fit-n6-720.ps1": "4c60752e0baeccb019da48db00808e2c059427a5c29412e8ec9ca0dc1600d7c0",
+    "run-fit-n6.ps1": "c6cd6d3cdecee4008f04ea8145c890181ba38933acb7a370ed9240adeaa65cda",
+    "segoe-n6-build.log": "cff36b9aab12d6cc08a0bd8d36d099934b5be474820a57b3c1d30cff32a8f2cf",
+    "segoe-n6-configure.log": "56b62c4061a10f64535702d35f0485ca8dbfc3f73cf08de1aaa88c07e9720da6",
+    "segoe-n6-cpu.log": "0ea4cc7617fab075b57833d2d751fa380553b488151c8a6babb9622486318cad",
+    "segoe-n6.dll": "d860b681c8d366e596fb4079dd52ef57fd64a79222e8b0eacf9b616a81f85f58"
+  }
+}
