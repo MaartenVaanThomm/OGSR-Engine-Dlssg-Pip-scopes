@@ -1,6 +1,7 @@
 #include "stdafx.h"
 
 // N6.1 rigid stream attach and level lifetime hooks by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// N6.2 skin stream attach by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 
 // N4.2 R4 control surface registration and N1 catalog bridge by Amazon Ergo
 // 1.0 (Bedrock US), model ID us.amazon.ergo-1.0, provider amazon-bedrock,
@@ -33,6 +34,7 @@
 #include "../xrRenderDX10/3DFluid/dx103DFluidVolume.h"
 #include "../../xr_3da/vk_startup.h"
 #include "cordon_rigid.h" // N6.1 (Claude Sonnet 5.5)
+#include "cordon_skin.h" // N6.2 (Claude Sonnet 5.5)
 #include "../../Include/cordon_camera.h"
 #include <cmath>
 #include <d3dcompiler.h>
@@ -588,6 +590,14 @@ void cordon_live::referenceFrame()
         if (!cordon_rigid::attach(view.rigid, Device.dwFrame))
         {
             Msg("! CORDONREF rigid stream unavailable play=%d dev=%u", s.play, Device.dwFrame);
+            Msg("CORDONREF play=%d draws=%zu ok=0", s.play, view.draws.size());
+            return;
+        }
+        // [N6.2] -r4_skin: the skin stream of the same device frame, with the same
+        // fail-closed rule (the rigid stream above already proved the frame).
+        if (vk_startup::options.skin && !cordon_skin::attach(view.skin, Device.dwFrame))
+        {
+            Msg("! CORDONREF skin stream unavailable play=%d dev=%u", s.play, Device.dwFrame);
             Msg("CORDONREF play=%d draws=%zu ok=0", s.play, view.draws.size());
             return;
         }

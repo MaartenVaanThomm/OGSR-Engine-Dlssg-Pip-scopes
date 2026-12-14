@@ -11,7 +11,8 @@
 // N5.1 -vk_walk opt-in by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.1 -vk_rigid / -r4_rigid opt-ins by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // N6.1 -r4_rigid_control (matched opaque R4 control) option by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
-// AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock); Gemini 4 Hydrogen (Medium).
+// N6.2 -vk_skin / -r4_skin / -skin_actor_route opt-ins by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock); Gemini 4 Hydrogen (Medium); Claude Sonnet 5.5 (claude-sonnet-5-5).
 #include <string_view>
 
 namespace vk_startup
@@ -35,6 +36,8 @@ struct Options
     bool atmosphere = false; // -vk_atmosphere or -r4_atmosphere; always paired with its backend's foliage
     bool rigid = false; // -vk_rigid or -r4_rigid; always paired with its backend's atmosphere
     bool rigidControl = false; // -r4_rigid_control: matched opaque R4 control; always with -r4_rigid and -immersion_reference
+    bool skin = false; // -vk_skin or -r4_skin; always paired with its backend's rigid
+    bool skinActorRoute = false; // -skin_actor_route: supplemental actor route capture list; always with skin
     bool omitDraw = false;
     bool shiftTransform = false;
     unsigned pose = 0;
@@ -69,6 +72,11 @@ inline Options Select(const wchar_t* const* args, int count)
     bool duplicateRigid = false;
     bool r4RigidControl = false;
     bool duplicateRigidControl = false;
+    bool vkSkin = false;
+    bool r4Skin = false;
+    bool duplicateSkin = false;
+    bool actorRoute = false;
+    bool duplicateActorRoute = false;
     bool hasReference = false;
     bool duplicateReference = false;
     bool nonR4Renderer = false;
@@ -154,6 +162,24 @@ inline Options Select(const wchar_t* const* args, int count)
                 duplicateRigidControl = true;
             r4RigidControl = true;
         }
+        else if (arg == L"-vk_skin")
+        {
+            if (vkSkin)
+                duplicateSkin = true;
+            vkSkin = true;
+        }
+        else if (arg == L"-r4_skin")
+        {
+            if (r4Skin)
+                duplicateSkin = true;
+            r4Skin = true;
+        }
+        else if (arg == L"-skin_actor_route")
+        {
+            if (actorRoute)
+                duplicateActorRoute = true;
+            actorRoute = true;
+        }
         else if (arg == L"-vk_controls")
             result.controls = true;
         else if (arg == L"-vk_startup_only")
@@ -205,8 +231,25 @@ inline Options Select(const wchar_t* const* args, int count)
     result.atmosphere = vkAtmosphere || r4Atmosphere;
     result.rigid = vkRigid || r4Rigid;
     result.rigidControl = r4RigidControl;
+    result.skin = vkSkin || r4Skin;
+    result.skinActorRoute = actorRoute;
 
-    if (duplicateRigidControl)
+    // Skin rides on its backend's rigid pairing (the multi-bone set is the
+    // rigid producer's Multi branch). Checked first so a missing prerequisite
+    // is named precisely; every rigid and control rule below stays unchanged.
+    if (duplicateSkin)
+        result.error = "duplicate skin diagnostic request";
+    else if (duplicateActorRoute)
+        result.error = "duplicate skin actor route request";
+    else if (vkSkin && r4Skin)
+        result.error = "choose one skin diagnostic backend";
+    else if (vkSkin && !vkRigid)
+        result.error = "Vulkan skin diagnostics require -vk_rigid";
+    else if (r4Skin && !r4Rigid)
+        result.error = "R4 skin diagnostics require -r4_rigid";
+    else if (actorRoute && !(vkSkin || r4Skin))
+        result.error = "skin actor route requires -vk_skin or -r4_skin";
+    else if (duplicateRigidControl)
         result.error = "duplicate matched rigid control request";
     else if (r4RigidControl && vkRigid)
         result.error = "matched rigid control is R4 only";
@@ -284,6 +327,8 @@ inline Options Select(const wchar_t* const* args, int count)
         result.atmosphere = false;
         result.rigid = false;
         result.rigidControl = false;
+        result.skin = false;
+        result.skinActorRoute = false;
         result.walk = false;
     }
     else if (probe || probeDump)

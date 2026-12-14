@@ -9,11 +9,14 @@
 // CORDONVP / CORDONGAP / CORDONGAPS rows by Amazon Ergo 1.0 (model ID:
 // us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
 // N5.1 extended capturePlay samples for longer wall script by Gemini 4 Hydrogen (Medium), December 2026.
-// AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0; amazon-bedrock); Gemini 4 Hydrogen (Medium).
+// N6.2 skin capture selection by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0; amazon-bedrock); Gemini 4 Hydrogen (Medium); Claude Sonnet 5.5 (claude-sonnet-5-5).
 #pragma once
 #include "../../Include/level_foliage.h"
 #include "../../Include/level_live.h"
 #include "../../Include/vk_atmosphere_log.h"
+#include "../../Include/vk_skin.h"
+#include "../../xr_3da/vk_startup.h"
 #include "../../xrGame/ImmersionReplay.h"
 #include "../../xr_3da/IGame_Persistent.h"
 #include <string>
@@ -80,6 +83,12 @@ inline thread_local Scene* collecting = nullptr;
 
 inline int capturePlay(int play)
 {
+    // [N6.2] -vk_skin / -r4_skin (both sides ask this one function): the wall
+    // route samples the N5 plays plus 251; -skin_actor_route samples only the
+    // supplemental actor plays (see vk_skin::capturePlay). Without skin the stock
+    // list below is the only selection, unchanged.
+    if (vk_startup::options.skin)
+        return vk_skin::capturePlay(play, vk_startup::options.skinActorRoute);
     switch (play)
     {
     case 50: case 250: case 800: case 1600: case 1760:

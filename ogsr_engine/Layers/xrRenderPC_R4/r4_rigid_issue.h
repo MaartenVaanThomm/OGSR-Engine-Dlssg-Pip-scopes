@@ -17,9 +17,22 @@
 // bound, then the 16 world floats as bits.
 // Author: Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026,
 // porting Muse Spark 1.3's DX12 interface.
+//
+// N6.2 (Claude Sonnet 5.5, porting Muse Spark 1.3's DX12 N6 M2 070a99a90
+// observer): the same brackets also observe the multi-bone skin leaves of the
+// exact -r4_skin run (identity from CSkeletonX::skinInfluences()/skinBones() and
+// rigidChild(), the actual indexed range, the actual world matrix and the
+// actual CPU palette rows that CSkeletonX::_Render has just filled for the real
+// send, captured by skinPalette() before any flush and never read back from a
+// mapped upload). Every closed view carries one IssueRow per observed skin call
+// in the order R4 really issued them; cordon_skin.h verifies that list against
+// the selected stream and hashes it as issued (LEVELSKINISSUE). Without -r4_skin
+// nothing new runs and the rigid rows stay exactly as before.
 #include <array>
 #include <cstdint>
 #include <vector>
+
+#include "../../Include/vk_skin.h"
 
 class IRenderable;
 class dxRender_Visual;
@@ -34,6 +47,7 @@ struct Observation {
     bool failed = false;
     const char* why = nullptr;
     std::vector<Row> rows;
+    std::vector<vk_skin::IssueRow> skinRows; // N6.2, only with -r4_skin
 };
 
 // View bracket on the immediate context thread. dev is Device.dwFrame, pip is
@@ -49,6 +63,12 @@ void end();
 // submitted() with no indexed() call.
 void indexed(unsigned baseV, unsigned startI, unsigned indexCount, unsigned countV, unsigned instCount, const float* world);
 void submitted();
+// N6.2: immediate-context palette capture from CSkeletonX::_Render, called once
+// per skin leaf immediately after its successful fill_array and before any
+// flush. Copies boneCount*12 floats from each array (the actual CPU rows, never
+// a mapped-upload read). Calls outside an open skin leaf are silent no-ops;
+// over-128 bone counts and mismatches fail the view, never truncate.
+void skinPalette(const float* current, const float* previous, unsigned boneCount);
 // Moves the last closed view out when it belongs to `dev`; false when no
 // observation exists for that device frame.
 bool take(std::uint32_t dev, Observation& out);

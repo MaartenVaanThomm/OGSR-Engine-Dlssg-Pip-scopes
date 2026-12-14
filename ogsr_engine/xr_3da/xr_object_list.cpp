@@ -262,8 +262,18 @@ namespace {
 // at 0. No logging and no engine calls happen while the lock is held, and the
 // gameplay registration itself (map_NETID) is untouched. Gate and port by
 // Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+//
+// N6.2: the exact -vk_skin / -r4_skin switches add the registration audit rows
+// LEVELACTOR <dev> add|remove <object> <lifetime>, ported unchanged in behaviour
+// from DX12 N6 M2 070a99a90 (Muse Spark 1.3; port by Claude Sonnet 5.5). A row is
+// written only for a real new registration or a real matching unregistration,
+// outside the lock, with the same frame the engine reports; a pointer that
+// registers again without an intervening unregister logs nothing, and an
+// exhausted id (generation 0) never logs. Spawns on the seqParallel worker
+// register through the same guarded path, so rows can come from that thread.
 std::once_flag rigidGateFlag;
 bool rigidGateOn = false;
+bool skinGateOn = false;
 std::mutex lifetimeMutex;
 
 void rigidEnsureGate()
@@ -273,8 +283,12 @@ void rigidEnsureGate()
         if (auto* argv = CommandLineToArgvW(GetCommandLineW(), &argc))
         {
             for (int i = 1; i < argc; ++i)
+            {
                 if (std::wcscmp(argv[i], L"-vk_rigid") == 0 || std::wcscmp(argv[i], L"-r4_rigid") == 0)
                     rigidGateOn = true;
+                else if (std::wcscmp(argv[i], L"-vk_skin") == 0 || std::wcscmp(argv[i], L"-r4_skin") == 0)
+                    skinGateOn = true;
+            }
             LocalFree(argv);
         }
     });
@@ -315,6 +329,8 @@ void CObjectList::net_Register(CObject* O)
 
     rigidEnsureGate();
     const u16 id = O->ID();
+    bool logAdd = false;
+    u32 addLifetime = 0;
     if (rigidGateOn)
     {
         std::lock_guard<std::mutex> lock(lifetimeMutex);
@@ -328,25 +344,47 @@ void CObjectList::net_Register(CObject* O)
                 rigidGeneration[id] = 0;
             }
             else
+            {
                 rigidGeneration[id] = next;
+                if (skinGateOn)
+                {
+                    addLifetime = next;
+                    logAdd = true;
+                }
+            }
         }
     }
 
     map_NETID[id] = O;
+
+    if (logAdd)
+        Msg("LEVELACTOR %u add %u %u", Device.dwFrame, static_cast<unsigned>(id), addLifetime);
 }
 
 void CObjectList::net_Unregister(CObject* O)
 {
-    if (O->ID() < 0xffff) // demo_spectator can have 0xffff
+    const u16 id = O->ID();
+    if (id < 0xffff) // demo_spectator can have 0xffff
     {
         rigidEnsureGate();
+        bool logRemove = false;
+        u32 removeLifetime = 0;
         if (rigidGateOn)
         {
             std::lock_guard<std::mutex> lock(lifetimeMutex);
-            if (rigidOwner[O->ID()] == O)
-                rigidOwner[O->ID()] = nullptr;
+            if (rigidOwner[id] == O)
+            {
+                removeLifetime = rigidGeneration[id];
+                rigidOwner[id] = nullptr;
+                // Only a matching owner logs, and never a zero lifetime:
+                // exhaustion sticks at 0 and an unregistered id has none.
+                if (skinGateOn && removeLifetime != 0)
+                    logRemove = true;
+            }
         }
-        map_NETID[O->ID()] = nullptr;
+        map_NETID[id] = nullptr;
+        if (logRemove)
+            Msg("LEVELACTOR %u remove %u %u", Device.dwFrame, static_cast<unsigned>(id), removeLifetime);
     }
 }
 

@@ -7,6 +7,7 @@
 // N4.4 ABI 7 litFrame export gate by Amazon Ergo 1.0 (model ID:
 // us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
 // N6.1 ABI 8 rigidFrame export gate by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// N6.2 ABI 9 skinFrame export gate by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0; amazon-bedrock); Claude Sonnet 5.5 (claude-sonnet-5-5).
 #include "../Include/xrRender/DrawUtils.h"
 #include "render.h"
@@ -99,12 +100,14 @@ public:
         // the instanced tree frame. N4.4 appends the lit atmosphere frame.
         // N6.1 appends the rigid frame (ABI 8). Like every other entry point it
         // is required at startup whether or not -vk_rigid is given: an ABI 8
-        // module without rigidFrame is rejected before use.
+        // module without rigidFrame is rejected before use. N6.2 appends the skin
+        // frame (ABI 9) under the same rule: an ABI 9 module without skinFrame is
+        // rejected at startup, with or without -vk_skin.
         // Amazon Ergo 1.0 (Bedrock US), December 2026.
         if (!api->create || !api->resize || !api->begin || !api->texture || !api->release || !api->draw || !api->end
             || !api->destroy || !api->controls || !api->uploadWorld || !api->worldFrame || !api->unloadWorld
             || !api->textureBegin || !api->textureUpload || !api->textureEnd || !api->surfaceBegin
-            || !api->treeFrame || !api->litFrame || !api->rigidFrame)
+            || !api->treeFrame || !api->litFrame || !api->rigidFrame || !api->skinFrame)
         {
             Fail("incomplete module API");
             return;

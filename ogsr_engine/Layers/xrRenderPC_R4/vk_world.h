@@ -8,6 +8,7 @@
 // AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0; amazon-bedrock).
 // N5.2 in-process save reload lifecycle by Gemini 4 Hydrogen (Medium) (Antigravity), 14 December 2026.
 // N6.1 -vk_rigid dynamic rigid submission by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// N6.2 -vk_skin skinned submission after rigid (ABI 9 skinFrame) by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 #pragma once
 #include <limits>
 #include <vector>
@@ -30,6 +31,7 @@
 #include "../xrRender/FLOD.h"
 #include "cordon_live.h"
 #include "cordon_rigid.h"
+#include "cordon_skin.h"
 #include "../../xr_3da/x_ray.h"
 #include "../../xr_3da/IGame_Persistent.h"
 
@@ -535,7 +537,11 @@ public:
         // fails the frame closed on any producer error, and hands the committed
         // canonical stream to rigidFrame as borrowed ABI 8 rows.
         std::vector<vk_game::RigidDraw> rigidDraws;
+        // [N6.2] -vk_skin: the skin half of the same view (opened and committed by
+        // the rigid scope below), submitted after the rigid draws through skinFrame.
+        std::vector<vk_game::SkinDraw> skinDraws;
         const bool rigid = vk_startup::options.rigid;
+        const bool skin = vk_startup::options.skin;
         if (rigid)
         {
             if (!lit || !vk_game::api->rigidFrame || !cordon_rigid::vulkan()) return false;
@@ -554,6 +560,26 @@ public:
                 cordon_rigid::fail("rigid_marshal_failed");
                 return false;
             }
+            if (skin)
+            {
+                // cordon_rigid::commit() closed the skin half too and logged LEVELSKIN.
+                if (!vk_game::api->skinFrame || !cordon_skin::armed() || !cordon_skin::g.committed.valid ||
+                    cordon_skin::g.committed.dev != cordon_rigid::g.committed.dev)
+                {
+                    cordon_skin::fail("skin_stream_unavailable");
+                    return false;
+                }
+                if (!vk_skin::marshal(cordon_skin::g.committed.stream, skinDraws))
+                {
+                    cordon_skin::fail("skin_marshal_failed");
+                    return false;
+                }
+            }
+        }
+        else if (skin)
+        {
+            cordon_skin::fail("skin_requires_rigid");
+            return false;
         }
         if (lit || vk_startup::options.foliage)
         {
@@ -615,6 +641,16 @@ public:
                     return false;
                 batches.push_back({tree.ordinal, tree.lod, tree.instances.data(),
                     static_cast<uint32_t>(tree.instances.size())});
+            }
+            if (lit && rigid && skin)
+            {
+                // ABI 9: skinFrame is rigidFrame plus a trailing skin list; the same
+                // non-null sentinel rule applies (active empty = sentinel, count 0).
+                return vk_game::api->skinFrame(resident, &s.vp._11, s.draws.data(),
+                    static_cast<uint32_t>(s.draws.size()), cordon_live::capturePlay(s.play),
+                    batches.data(), static_cast<uint32_t>(batches.size()), &s.atmosphere,
+                    vk_rigid::rigidPointer(rigidDraws), static_cast<uint32_t>(rigidDraws.size()),
+                    vk_skin::skinPointer(skinDraws), static_cast<uint32_t>(skinDraws.size()));
             }
             if (lit && rigid)
             {

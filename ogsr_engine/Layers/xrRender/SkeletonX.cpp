@@ -14,6 +14,10 @@
 #include <mutex>
 #include <atomic>
 
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+#include "../xrRenderPC_R4/r4_rigid_issue.h" // N6.2: independent skin palette observer (Claude Sonnet 5.5)
+#endif
+
 Fvector4 g_pip_lens_clamp_rect_rt{0.f, 0.f, -1.f, -1.f}; // H2: u1 < u0 = clamp inactive
 
 namespace
@@ -110,7 +114,8 @@ void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iO
         cmd_list.get_ConstantDirect(s_bones_array_const, c_bones_array_size, reinterpret_cast<void**>(&c_bones_array), nullptr, nullptr);
         cmd_list.get_ConstantDirect(s_bones_array_const_old, c_bones_array_size_old, reinterpret_cast<void**>(&c_bones_array_old), nullptr, nullptr);
 
-        if (!fill_array(c_bones_array, Parent, false, RMS_bonecount) || !fill_array(c_bones_array_old, Parent, true, RMS_bonecount))
+        const bool palette_ok = fill_array(c_bones_array, Parent, false, RMS_bonecount) && fill_array(c_bones_array_old, Parent, true, RMS_bonecount);
+        if (!palette_ok)
         {
             static bool logged{}; // чтоб не спамить в лог по сто раз за кадр.
             if (!logged)
@@ -120,6 +125,17 @@ void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iO
                     this->Parent->dbg_name.c_str(), RMS_bonecount);
             }
         }
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+        // [N6.2] -r4_skin: hand the actual CPU palette rows to the independent skin
+        // observer immediately after the successful fill_array, before any flush
+        // (ported from DX12 N6 M2 070a99a90, Muse Spark 1.3; Claude Sonnet 5.5).
+        // Immediate context only, so deferred shadow workers never touch observer
+        // state; the mapped upload is never read. A failed fill hands nothing over,
+        // so the observer closes the view with a palette error instead of hashing
+        // stale rows. No-op unless a skin leaf is open (control mode with -r4_skin).
+        if (palette_ok && cmd_list.context_id == CHW::IMM_CTX_ID)
+            r4rigid::skinPalette(reinterpret_cast<const float*>(c_bones_array), reinterpret_cast<const float*>(c_bones_array_old), RMS_bonecount);
+#endif
 
         // render
         cmd_list.set_Geometry(hGeom);

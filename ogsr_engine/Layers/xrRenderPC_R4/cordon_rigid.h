@@ -38,6 +38,14 @@
 // MiMo V2.6 Pro). Author of this adaptation: Claude Sonnet 5.5 (Anthropic,
 // claude-sonnet-5-5), 14 December 2026.
 //
+// N6.2 skin (Claude Sonnet 5.5, claude-sonnet-5-5, 14 December 2026): with -vk_skin /
+// -r4_skin the multi-bone class counted below is also offered, candidate by
+// candidate, to cordon_skin.h from the same Multi branch. The two producers share
+// the view: beginFrame opens both, commit() closes both (rigid first, then skin
+// with its canonical sort BEFORE level_skin::History), the LEVELSKIN row follows
+// LEVELRIGIDKEY and the R4 control also checks the skin issue rows. Without the
+// skin flags nothing in cordon_skin.h runs.
+//
 // Matched opaque control (-r4_rigid_control, N6.1 follow-up, Claude Sonnet 5.5,
 // 14 December 2026). The ordinary -r4_rigid control runs the whole R4 frame
 // (light, shadow and weather work, asynchronous bone and particle jobs, ROS and
@@ -65,6 +73,7 @@
 #include "../xrRender/SkeletonCustom.h"
 #include "../xrRender/r__dsgraph_structure.h" // calcLOD
 #include "r4_rigid_issue.h"
+#include "cordon_skin.h" // N6.2 skinned producer (Claude Sonnet 5.5)
 
 #include <cstring>
 #include <string>
@@ -122,7 +131,27 @@ inline void fail(const char* token)
     g.collector.cancel();
     g.frameOpen = false;
     g.committed = Committed{};
+    if (cordon_skin::armed())
+    {
+        // N6.2: one failed view closes both halves; the skin half stays silent
+        // here (its own failure already logged its token).
+        cordon_skin::g.collector.cancel();
+        cordon_skin::g.frameOpen = false;
+        cordon_skin::g.committed = cordon_skin::Committed{};
+    }
     Msg("LEVELIVE error %s", token ? token : "unknown");
+}
+
+// N6.2: the skin half failed on its own (a harvest or commit token, already
+// logged by cordon_skin::fail). Closes the rigid half without a second line.
+inline void failFromSkin()
+{
+    if (g.failed)
+        return;
+    g.failed = true;
+    g.collector.cancel();
+    g.frameOpen = false;
+    g.committed = Committed{};
 }
 
 // Level replacement: one monotonic generation, no wrap, no continuity across it.
@@ -144,6 +173,9 @@ inline void onLevelLoad()
     g.history.clear();
     g.cache.clear();
     g.committed = Committed{};
+    cordon_skin::onLevelLoad(); // [N6.2] no history or geometry across levels
+    if (cordon_skin::armed() && cordon_skin::g.failed)
+        failFromSkin();
 }
 
 inline void onLevelUnload()
@@ -155,6 +187,7 @@ inline void onLevelUnload()
     g.history.clear();
     g.cache.clear();
     g.committed = Committed{};
+    cordon_skin::onLevelUnload(); // [N6.2]
 }
 
 // Render-time gate of the matched control, main thread only. The reference
@@ -206,6 +239,13 @@ inline bool beginFrame(uint32_t dev, int play)
     g.frameOpen = true;
     g.framePlay = play;
     g.committed.valid = false;
+    // [N6.2] The skin half of the view opens at the same point, with the same
+    // generation, before the dynamic graph is entered.
+    if (cordon_skin::armed() && !cordon_skin::beginFrame(g.generation, dev, play))
+    {
+        failFromSkin();
+        return false;
+    }
     return true;
 }
 
@@ -269,6 +309,13 @@ inline void observe(IRenderable* root, dxRender_Visual* visual, const Fmatrix& x
     {
         candidate.kind = vk_rigid::Kind::Multi;
         g.collector.consider(candidate);
+        // [N6.2] Every multi-bone candidate of the view is also a skin draw.
+        if (cordon_skin::armed())
+        {
+            cordon_skin::observe(root, visual, skeleton, xform, ssa);
+            if (cordon_skin::g.failed)
+                failFromSkin();
+        }
         return;
     }
 
@@ -405,6 +452,18 @@ inline Commit commit()
         fail(error);
         return Commit::Failed;
     }
+    if (cordon_skin::armed())
+    {
+        // [N6.2] The skin half closes with the rigid half: canonical sort, then
+        // history, then the equality of its draw count with the rigid multi
+        // count of this view. Any skin failure fails the whole view, whether it
+        // happened in the harvest or here.
+        if (cordon_skin::g.failed || cordon_skin::finish(counters.multi) != cordon_skin::Commit::Ok)
+        {
+            failFromSkin();
+            return Commit::Failed;
+        }
+    }
     g.committed.valid = true;
     g.committed.dev = dev;
     g.committed.counters = counters;
@@ -415,6 +474,8 @@ inline Commit commit()
         const Committed& c = g.committed;
         Msg("%s", vk_rigid::rigidLine(dev, c.counters, vk_rigid::historyCount(c.stream), c.digest).c_str());
         Msg("%s", vk_rigid::keyLine(dev, c.counters.selected, vk_rigid::keyHash(c.stream)).c_str());
+        if (cordon_skin::armed())
+            cordon_skin::logRow(); // [N6.2] directly after LEVELRIGIDKEY
     }
     return Commit::Ok;
 }
@@ -450,8 +511,21 @@ inline Commit commitControl()
     if (token)
     {
         Msg("%s", vk_rigid::issueErrorLine(dev, token).c_str());
+        if (cordon_skin::armed())
+            Msg("%s", vk_skin::issueErrorLine(dev, token).c_str()); // [N6.2] DX12 reports both rows
         fail(token);
         return Commit::Failed;
+    }
+    if (cordon_skin::armed())
+    {
+        // [N6.2] The skin issue row follows the rigid issue row: every really
+        // issued multi-bone call is one selected skin draw (a verified subset,
+        // actual order kept), then one LEVELSKINISSUE row.
+        if (cordon_skin::commitIssued(dev, nullptr, observation.skinRows) != cordon_skin::Commit::Ok)
+        {
+            failFromSkin();
+            return Commit::Failed;
+        }
     }
     return Commit::Ok;
 }

@@ -51,6 +51,19 @@
 // CREATE_NEW) only when active. An inactive stream costs zero GPU work; no other
 // mode changes. Author (N6 M1 rigid pass): Mistral Large 4 (T3 Code); Vulkan
 // native port by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5).
+// N6 M2 adds the skinned diagnostic pass on the surface path (r4_skin.h):
+// when the view carries an active level_skin::Stream, its draws render
+// after the rigid pass and before the readbacks and output through the
+// shared frozen skin shader (level_skin_shader.h) on the same isolated
+// deferred context, with own immutable VB/IB per draw from the shared
+// immutable geometry, a per-draw b0 (id = 0xc0000000u|dense ordinal) and a
+// per-draw b1 palette upload (current then previous rows, extra rows
+// zeroed) in the stream order, and the view writes <view>.skin (raw
+// LE receipt words, CREATE_NEW) only when active. An inactive stream costs
+// zero GPU work; no other mode changes.
+// Vulkan native port (N6.2): r4_skin.h is the DX12 070a99a90 pass unchanged; the
+// call site below follows the Vulkan rigid pass. Author (N6 M2 skin pass): Mistral
+// Large 4 (T3 Code); port by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5).
 
 #include <climits>
 #include <cstdint>
@@ -67,6 +80,7 @@
 #include "../xrRenderDX10/level_diagnostic_shader.h"
 #include "r4_surface_textures.h"
 #include "r4_rigid.h"
+#include "r4_skin.h"
 
 namespace r4diag {
 
@@ -1411,6 +1425,34 @@ inline bool submitSurface(const level_view::View& view, CRender& renderer) {
         }
     }
 
+    // N6 M2: skin diagnostic pass, after the rigid pass and before the
+    // command list finishes (readbacks and output follow the execute). Same
+    // isolated deferred context and MRT pair/viewport/scissor/state; own
+    // immutable VB/IB per draw from the shared immutable geometry, per-draw
+    // b0 (id = 0xc0000000u|ordinal) and per-draw b1 palettes in the stream
+    // order. An inactive stream costs zero GPU work and writes no
+    // draws. The immutable buffers stay alive until the command list below
+    // has executed.
+    std::string skinReceipt;
+    std::vector<detail::ComPtr<ID3D11Buffer>> skinBuffers;
+    if (view.skin.active) {
+        skin::Pipeline skinPipe;
+        if (!skin::createPipeline(device, skinPipe)) {
+            return false;
+        }
+        level_skin::Stream issued;
+        if (!skin::issue(
+                device, deferred.Get(), view.skin, view.viewProjection, skinPipe,
+                pipe.rasterizer.Get(), pipe.depthStencil.Get(), pipe.blend.Get(),
+                skinBuffers, issued)) {
+            return false;
+        }
+        if (!skin::receiptBytes(issued, skinReceipt)) {
+            Msg("LEVELDRAW error r4skin_receipt_limit");
+            return false;
+        }
+    }
+
     detail::ComPtr<ID3D11CommandList> cmdList;
     hr = deferred->FinishCommandList(FALSE, &cmdList);
     if (FAILED(hr) || !cmdList) {
@@ -1468,6 +1510,17 @@ inline bool submitSurface(const level_view::View& view, CRender& renderer) {
         const std::wstring rigidPath =
             detail::joinPath(view.directory, (std::wstring(prefix) + L".rigid").c_str());
         if (!detail::writeNewFile(rigidPath, rigidReceipt.data(), rigidReceipt.size(), "rigid")) {
+            return false;
+        }
+    }
+
+    // N6 M2: the .skin receipt exists only for sampled active views (zero
+    // bytes when no skin draw issued) and carries exactly the issued LE
+    // receipt words above, written CREATE_NEW like every other receipt file.
+    if (view.skin.active) {
+        const std::wstring skinPath =
+            detail::joinPath(view.directory, (std::wstring(prefix) + L".skin").c_str());
+        if (!detail::writeNewFile(skinPath, skinReceipt.data(), skinReceipt.size(), "skin")) {
             return false;
         }
     }
