@@ -1,4 +1,5 @@
 // Native Vulkan loading UI. GPT-6.2 Sol (Codex), December 2026.
+// N5.2 per-cycle UI texture cache retirement by Gemini 4 Hydrogen (Medium), December 2026.
 // DDS path search adapted from GLM-5.3-flash's DX12 CPU loader (5076f741b).
 // Glyph placement and batching adapted from the engine's dxFontRender.
 #include "stdafx.h"
@@ -415,6 +416,26 @@ IUIShader* VkCreateShader() { return xr_new<VkShader>(); }
 IFontRender* VkCreateFont() { return xr_new<VkFontRender>(); }
 void VkDestroyShader(IUIShader* shader) { xr_delete(shader); }
 void VkDestroyFont(IFontRender* font) { xr_delete(font); }
+
+void VkRetireUiCache()
+{
+    ui.DestroyUIGeom();
+    const size_t entryCount = textures.size();
+    size_t handleCount = 0;
+    if (vk_game::api)
+    {
+        for (const auto& entry : textures)
+        {
+            if (entry.second.handle)
+            {
+                vk_game::api->release(entry.second.handle);
+                ++handleCount;
+            }
+        }
+    }
+    textures.clear();
+    Msg("VKUI level_retire entries=%zu handles=%zu", entryCount, handleCount);
+}
 
 void VkReleaseUi()
 {

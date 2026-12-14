@@ -1,6 +1,7 @@
 // GPT-6.2 Sol (Codex), December 2026.
 // Test label hook (OGSR_VK_TEST_LABEL) by glm-5.3-flash (Z.ai, T3 Code sub-agent), 13 December 2026.
 // Slot claim gap predicate (N5.2) by Gemini 4 Hydrogen (Medium), December 2026.
+// N5.2 bounded per-cycle UI retirement by Gemini 4 Hydrogen (Medium), December 2026.
 #include "ui.h"
 
 #include "game_ui_spv.h"
@@ -780,6 +781,50 @@ struct Ui::State
         }
     }
 
+    void retireAfterIdle()
+    {
+        if (active)
+            throw std::runtime_error("Vulkan UI retired while frame active");
+
+        const uint64_t destroyedBefore = textureStats.destroyed;
+        const uint64_t liveBytesBefore = textureStats.liveBytes;
+        size_t slotRefsRetired = 0;
+        uint32_t poolsReset = 0;
+
+        for (uint32_t i = 0; i < slots.size(); ++i)
+        {
+            Slot& slot = slots[i];
+            finishReadback(slot, i);
+            if (slot.pool)
+            {
+                require(vkResetDescriptorPool(device, slot.pool, 0), "vkResetDescriptorPool(UI slot)");
+                ++poolsReset;
+            }
+            slot.sets.clear();
+            slotRefsRetired += slot.textures.size();
+            slot.textures.clear();
+        }
+
+        const size_t batchesCleared = batches.size();
+        descriptors.clear();
+        vertices.clear();
+        batches.clear();
+        hasUserDraw = false;
+
+        const uint64_t imagesRetired = textureStats.destroyed - destroyedBefore;
+        const uint64_t bytesRetired = liveBytesBefore - textureStats.liveBytes;
+        const auto liveHandles = static_cast<size_t>(std::count_if(entries.begin(), entries.end(),
+            [](const TextureEntry& entry) { return !!entry.image; }));
+
+        if (log)
+        {
+            log("R5VK game UI level_retire poolsReset=%u slotRefsRetired=%zu batchesCleared=%zu "
+                "imagesRetired=%llu bytesRetired=%llu liveHandles=%zu liveTextureBytes=%llu",
+                poolsReset, slotRefsRetired, batchesCleared, imagesRetired, bytesRetired,
+                liveHandles, textureStats.liveBytes);
+        }
+    }
+
     bool shutdown()
     {
         uint64_t slotBytes = 0;
@@ -855,5 +900,6 @@ bool Ui::draw(vk_game::Texture handle, const vk_game::Vertex* vertices, uint32_t
     return state_->draw(handle, vertices, count, clip, true);
 }
 bool Ui::controls() { return state_->controls(); }
+void Ui::retireAfterIdle() { state_->retireAfterIdle(); }
 bool Ui::shutdown() { return state_->shutdown(); }
 }

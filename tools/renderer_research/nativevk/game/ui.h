@@ -1,4 +1,5 @@
 // GPT-6.2 Sol (Codex), December 2026.
+// N5.2 bounded per-cycle UI retirement by Gemini 4 Hydrogen (Medium), December 2026.
 #pragma once
 
 #include "vk_game_api.h"
@@ -25,6 +26,8 @@ public:
     void release(vk_game::Texture handle);
     bool draw(vk_game::Texture handle, const vk_game::Vertex* vertices, uint32_t count, const vk_game::Rect* clip);
     bool controls();
+    // Call after vkDeviceWaitIdle succeeds when retiring a live world surface.
+    void retireAfterIdle();
     // Call after the presenter has drained the device, before destroying the device.
     bool shutdown();
 

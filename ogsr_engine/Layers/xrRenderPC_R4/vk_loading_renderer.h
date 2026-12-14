@@ -1,6 +1,7 @@
 // GPU ownership lives in renderer_r5_vk.dll. This adapter implements only the loading subset.
 // GPT-6.3 Astra (Codex), December 2026.
 // N5.2 in-process save reload lifecycle by Gemini 4 Hydrogen (Medium) (Antigravity), 14 December 2026.
+// N5.2 per-cycle UI cache retirement by Gemini 4 Hydrogen (Medium), December 2026.
 #pragma once
 #include "../../Include/vk_game_api.h"
 #include "vk_loading_services.h"
@@ -90,6 +91,8 @@ class VkLoadingRenderer final : public IRender_interface
     }
     void level_Unload() override
     {
+        if (vk_game::live)
+            VkRetireUiCache();
         world.unload();
         Msg("R5VK level_Unload frame=%u", Device.dwFrame);
     }

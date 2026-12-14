@@ -8,6 +8,7 @@
 // 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
 // N4.4 author: Amazon Ergo 1.0 (model ID: us.amazon.ergo-1.0; provider: amazon-bedrock),
 // 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
+// N5.2 bounded per-cycle UI retirement by Gemini 4 Hydrogen (Medium), December 2026.
 #include "ui.h"
 #include "world.h"
 #include "textures.h"
@@ -548,6 +549,8 @@ bool __cdecl unloadWorld(uint32_t generation) noexcept
             return state.fail("invalid world unload generation");
         if (vkDeviceWaitIdle(state.context.device) != VK_SUCCESS)
             return state.fail("world retirement failed");
+        if (state.surfaceMode && state.ui)
+            state.ui->retireAfterIdle();
         // A surface World owns descriptors that reference the sealed texture set,
         // so retire it first. With no surface, keep the N4.1 teardown order.
         const bool hadSurface = state.surfaceMode;
