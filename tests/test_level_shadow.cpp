@@ -10,21 +10,29 @@
 // CPU-only tests for the portable shadow caster contract in level_shadow.h:
 // select() over normal and alternate geometry, full and progressive ranges,
 // Cutout UV layouts at both byte offsets, every rejection leaving the output
-// untouched, and validate() over disabled/active streams, all three cascade
-// matrix fits, ordinal gaps and the tree/draw caps. No D3D/device/game state.
+// untouched, selectTree() over single/progressive tree visuals with the exact
+// stride-32 Short4-UV0 layout, wind gating, and validate() over
+// disabled/active streams, all three cascade matrix fits, ordinal gaps and
+// the tree/draw caps plus tree rederivation, instance data and ordinal merge.
+// No D3D/device/game state.
 // Tests by Muse Spark 1.3 (Meta, T3 Code).
 
 namespace
 {
 using level_catalog::Catalog;
 using level_shadow::Cascade;
+using level_shadow::Instance;
 using level_shadow::Mode;
 using level_shadow::Static;
 using level_shadow::Stream;
+using level_shadow::Tree;
+using level_shadow::TreeMode;
+using level_shadow::Wind;
 
 constexpr uint32_t kImageCount = 5;
 constexpr uint32_t kCutoutImage = 3;
 constexpr float kCutoutRef = 0.5f;
+constexpr uint32_t kWindImage = 2;
 const uint32_t kSentinelImage = UINT32_MAX;
 
 level_geometry::VertexLayout NormalLayout(uint32_t verts, uint16_t uvOffset)
@@ -57,6 +65,29 @@ level_geometry::VertexLayout AlternateLayout(uint32_t verts)
     return l;
 }
 
+// Exact observed tree layout: position Float3 at byte 0, Short4 UV0 at
+// byte 24, stride 32.
+level_geometry::VertexLayout TreeLayout(uint32_t verts)
+{
+    level_geometry::VertexLayout l{};
+    l.stride = 32;
+    l.vertexCount = verts;
+    l.elementCount = 2;
+    l.elements[0] = {0, level_geometry::Float3, level_geometry::Position, 0, 0, 0};
+    l.elements[1] = {0, level_geometry::Short4, level_geometry::TexCoord, 0, 0, 24};
+    return l;
+}
+
+level_geometry::VertexLayout TreeNoUvLayout(uint32_t verts)
+{
+    level_geometry::VertexLayout l{};
+    l.stride = 32;
+    l.vertexCount = verts;
+    l.elementCount = 1;
+    l.elements[0] = {0, level_geometry::Float3, level_geometry::Position, 0, 0, 0};
+    return l;
+}
+
 level_geometry::GeometryRef MakeRef(uint32_t vb, uint32_t ib, uint32_t lodCount)
 {
     level_geometry::GeometryRef r{};
@@ -73,7 +104,7 @@ level_geometry::GeometryRef MakeRef(uint32_t vb, uint32_t ib, uint32_t lodCount)
 
 // Visuals: 0 full normal (UV28), 1 full normal+alternate, 2 progressive
 // normal, 3 progressive normal+alternate, 4 full normal (UV24), 5 full normal
-// without UVs, 6 unsupported type 1.
+// without UVs, 6 unsupported type 1, 7 single tree, 8 progressive tree.
 bool MakeCatalog(Catalog& cat)
 {
     const std::vector<unsigned char> vb32(8 * 32, 0);
@@ -81,12 +112,14 @@ bool MakeCatalog(Catalog& cat)
     const std::vector<unsigned char> ib(12 * 2, 0);
     if (!cat.begin(false) || !cat.beginShaders(2) ||
         !cat.addShader(0, "shadow_direct_base") || !cat.addShader(1, "shadow_direct_base_aref") ||
-        !cat.beginVertexBuffers(false, 3) || !cat.beginVertexBuffers(true, 1) ||
+        !cat.beginVertexBuffers(false, 4) || !cat.beginVertexBuffers(true, 1) ||
         !cat.addVertexBuffer(false, 0, NormalLayout(8, 28), vb32.data(),
                              static_cast<uint32_t>(vb32.size()), false, 0) ||
         !cat.addVertexBuffer(false, 1, NormalLayout(8, 24), vb32.data(),
                              static_cast<uint32_t>(vb32.size()), false, 0) ||
         !cat.addVertexBuffer(false, 2, NoUvLayout(8), vb32.data(), static_cast<uint32_t>(vb32.size()),
+                             false, 0) ||
+        !cat.addVertexBuffer(false, 3, TreeLayout(8), vb32.data(), static_cast<uint32_t>(vb32.size()),
                              false, 0) ||
         !cat.addVertexBuffer(true, 0, AlternateLayout(8), alt12.data(),
                              static_cast<uint32_t>(alt12.size()), false, 0) ||
@@ -98,6 +131,7 @@ bool MakeCatalog(Catalog& cat)
 
     const level_catalog::SlideWindow wins3[3] = {{0, 2, 5}, {6, 1, 6}, {9, 1, 8}};
     const level_catalog::SlideWindow altWins2[2] = {{0, 2, 5}, {6, 2, 8}};
+    const level_catalog::SlideWindow treeWins3[3] = {{0, 2, 5}, {6, 1, 6}, {9, 1, 8}};
 
     level_catalog::VisualEntry v{};
     v.shaderId = 0;
@@ -138,6 +172,20 @@ bool MakeCatalog(Catalog& cat)
     v.type = 1;
     v.normal.ref = MakeRef(0, 0, 0);
     if (!cat.addVisual(v, nullptr, 0, nullptr, 0))
+        return false;
+    v.levelIndex = 7;
+    v.type = 7;
+    v.shaderId = 0;
+    v.normal.ref = MakeRef(3, 0, 0);
+    v.alternate.ref = level_geometry::GeometryRef{};
+    if (!cat.addVisual(v, nullptr, 0, nullptr, 0))
+        return false;
+    v.levelIndex = 8;
+    v.type = 11;
+    v.shaderId = 1;
+    v.normal.ref = MakeRef(3, 0, 3);
+    v.alternate.ref = level_geometry::GeometryRef{};
+    if (!cat.addVisual(v, treeWins3, 3, nullptr, 0))
         return false;
     return cat.finalize();
 }
@@ -216,6 +264,50 @@ void ExpectFailUntouched(const Catalog& cat, uint32_t visual, float renderLod, M
     CHECK(SameAsSentinel(out));
 }
 
+bool SelectTreeOk(const Catalog& cat, uint32_t visual, int32_t lod, TreeMode kind, uint32_t image,
+                  float alphaRef, uint32_t ordinal, Static& out)
+{
+    out = Static{};
+    return level_shadow::selectTree(cat, visual, lod, kind, image, alphaRef, kImageCount, ordinal, out);
+}
+
+void ExpectTreeFailUntouched(const Catalog& cat, uint32_t visual, int32_t lod, TreeMode kind, uint32_t image,
+                             float alphaRef, uint32_t imageCount, uint32_t ordinal)
+{
+    Static out = Sentinel();
+    CHECK(!level_shadow::selectTree(cat, visual, lod, kind, image, alphaRef, imageCount, ordinal, out));
+    CHECK(SameAsSentinel(out));
+}
+
+Wind TestWind()
+{
+    Wind w{};
+    w.image = kWindImage;
+    w.direction = 1.f;
+    w.velocity = 2.f;
+    w.anim[0] = 0.1f;
+    w.anim[1] = 0.2f;
+    w.anim[2] = 0.3f;
+    w.setup[0] = 1.f;
+    w.setup[1] = 2.f;
+    w.setup[2] = 3.f;
+    w.setup[3] = 4.f;
+    return w;
+}
+
+Tree MakeTree(const Catalog& cat, uint32_t visual, int32_t lod, TreeMode kind, uint32_t image,
+              float alphaRef, uint32_t ordinal, uint32_t instances)
+{
+    Tree t{};
+    t.kind = kind;
+    CHECK(level_shadow::selectTree(cat, visual, lod, kind, image, alphaRef, kImageCount, ordinal, t.draw));
+    t.instances.resize(instances);
+    for (Instance& in : t.instances)
+        for (float& w : in.data)
+            w = 1.5f;
+    return t;
+}
+
 // Two-static happy cascade content is built with select() itself so the
 // stream tests exercise validate(), not a hand copy of the ranges.
 Stream MakeValidStream(const Catalog& cat)
@@ -223,6 +315,7 @@ Stream MakeValidStream(const Catalog& cat)
     Stream s{};
     s.active = true;
     s.generation = 7;
+    s.wind = TestWind();
     for (uint32_t c = 0; c < 3; ++c)
         Ortho(s.cascades[c].transform, level_shadow::kCascadeSpans[c]);
     Static a{}, b{};
@@ -232,6 +325,7 @@ Stream MakeValidStream(const Catalog& cat)
     s.cascades[0].statics.push_back(b);
     s.cascades[0].treeBatches = 1;
     s.cascades[0].treeInstances = 2;
+    s.cascades[0].trees.push_back(MakeTree(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, 1, 2));
     CHECK(SelectOk(cat, 2, 1.f, Mode::Opaque, kSentinelImage, 0, 0, a));
     CHECK(SelectOk(cat, 5, 1.f, Mode::Opaque, kSentinelImage, 0, 1, b));
     s.cascades[1].statics.push_back(a);
@@ -566,6 +660,18 @@ TEST(LevelShadow, ValidateDisabled)
     Stream gen = Stream{};
     gen.generation = 3;
     CHECK(!ValidateOk(gen, cat));
+    Stream windImage = Stream{};
+    windImage.wind.image = 0;
+    CHECK(!ValidateOk(windImage, cat));
+    Stream windValue = Stream{};
+    windValue.wind.direction = 1.f;
+    CHECK(!ValidateOk(windValue, cat));
+    Stream windSetup = Stream{};
+    windSetup.wind.setup[3] = -2.f;
+    CHECK(!ValidateOk(windSetup, cat));
+    Stream treesVec = Stream{};
+    treesVec.cascades[0].trees.push_back(Tree{});
+    CHECK(!ValidateOk(treesVec, cat));
     Stream withStatic = Stream{};
     withStatic.cascades[1].statics.push_back(Static{});
     CHECK(!ValidateOk(withStatic, cat));
@@ -659,6 +765,7 @@ TEST(LevelShadow, ValidateOrdinalsAndTrees)
         s.cascades[1].statics[1].ordinal = 2;
         s.cascades[1].treeBatches = 1;
         s.cascades[1].treeInstances = 1;
+        s.cascades[1].trees.push_back(MakeTree(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, 1, 1));
         CHECK(ValidateOk(s, cat));
     }
     { // treeInstances >= treeBatches, zero iff zero.
@@ -678,8 +785,12 @@ TEST(LevelShadow, ValidateOrdinalsAndTrees)
         Stream s = MakeValidStream(cat);
         s.cascades[1].treeBatches = 65534;
         s.cascades[1].treeInstances = 65534;
+        // Cascade 1 holds statics at ordinals 0 and 1, so the trees own 2..65535.
+        for (uint32_t o = 2; o < 65536; ++o)
+            s.cascades[1].trees.push_back(MakeTree(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, o, 1));
         CHECK(ValidateOk(s, cat));
         s.cascades[1].treeInstances = 1048576;
+        s.cascades[1].trees.back().instances.resize(1048576u - 65533u);
         CHECK(ValidateOk(s, cat));
         s.cascades[1].treeInstances = 1048577;
         CHECK(!ValidateOk(s, cat));
@@ -785,5 +896,262 @@ TEST(LevelShadow, ValidateActiveBasics)
     s = MakeValidStream(cat);
     s.cascades[1].dynamic = 999;
     CHECK(ValidateOk(s, cat));
+}
+
+TEST(LevelShadow, SelectTreeHappySingle)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    // 64-byte rows are enforced by static_assert in level_shadow.h.
+    Static trunk{};
+    CHECK(SelectTreeOk(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, 9, trunk));
+    CHECK_EQ(trunk.ordinal, 9u);
+    CHECK_EQ(trunk.visual, 7u);
+    CHECK_EQ(trunk.material, 0u);
+    CHECK_EQ(trunk.vb, 3u);
+    CHECK_EQ(trunk.ib, 0u);
+    CHECK_EQ(trunk.stride, 32u);
+    CHECK_EQ(trunk.baseVertex, 0u);
+    CHECK_EQ(trunk.vertexCount, 8u);
+    CHECK_EQ(trunk.firstIndex, 0u);
+    CHECK_EQ(trunk.indexCount, 12u);
+    CHECK_EQ(trunk.lod, -1);
+    CHECK(!trunk.alternate);
+    CHECK(trunk.mode == Mode::Opaque);
+    CHECK_EQ(trunk.image, kSentinelImage);
+    CHECK_EQ(trunk.alphaRef, 0.f);
+    CHECK_EQ(trunk.uvOffset, 0u);
+    Static still{};
+    CHECK(SelectTreeOk(cat, 7, -1, TreeMode::Still, kSentinelImage, 0, 10, still));
+    CHECK(still.mode == Mode::Opaque);
+    CHECK_EQ(still.uvOffset, 0u);
+    CHECK_EQ(still.stride, 32u);
+    CHECK(!still.alternate);
+    Static branch{};
+    CHECK(SelectTreeOk(cat, 7, -1, TreeMode::Branch, kCutoutImage, kCutoutRef, 11, branch));
+    CHECK(branch.mode == Mode::Cutout);
+    CHECK_EQ(branch.uvOffset, 24u);
+    CHECK_EQ(branch.image, kCutoutImage);
+    CHECK_EQ(branch.alphaRef, kCutoutRef);
+    CHECK_EQ(branch.stride, 32u);
+    CHECK(!branch.alternate);
+}
+
+TEST(LevelShadow, SelectTreeHappyProgressive)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    Static w0{};
+    CHECK(SelectTreeOk(cat, 8, 0, TreeMode::Trunk, kSentinelImage, 0, 0, w0));
+    CHECK_EQ(w0.lod, 0);
+    CHECK_EQ(w0.firstIndex, 0u);
+    CHECK_EQ(w0.indexCount, 6u);
+    CHECK_EQ(w0.vertexCount, 5u);
+    CHECK_EQ(w0.material, 1u);
+    CHECK_EQ(w0.uvOffset, 0u);
+    Static w2{};
+    CHECK(SelectTreeOk(cat, 8, 2, TreeMode::Branch, kCutoutImage, kCutoutRef, 1, w2));
+    CHECK_EQ(w2.lod, 2);
+    CHECK_EQ(w2.firstIndex, 9u);
+    CHECK_EQ(w2.indexCount, 3u);
+    CHECK_EQ(w2.vertexCount, 8u);
+    CHECK_EQ(w2.uvOffset, 24u);
+}
+
+TEST(LevelShadow, SelectTreeRejectsInputs)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    ExpectTreeFailUntouched(cat, 7, -1, static_cast<TreeMode>(0), kSentinelImage, 0, kImageCount, 0);
+    ExpectTreeFailUntouched(cat, 7, -1, static_cast<TreeMode>(4), kSentinelImage, 0, kImageCount, 0);
+    ExpectTreeFailUntouched(cat, 0, -1, TreeMode::Trunk, kSentinelImage, 0, kImageCount, 0);
+    ExpectTreeFailUntouched(cat, 2, 1, TreeMode::Trunk, kSentinelImage, 0, kImageCount, 0);
+    ExpectTreeFailUntouched(cat, 6, -1, TreeMode::Trunk, kSentinelImage, 0, kImageCount, 0);
+    ExpectTreeFailUntouched(cat, 99, -1, TreeMode::Trunk, kSentinelImage, 0, kImageCount, 0);
+    ExpectTreeFailUntouched(cat, 7, 0, TreeMode::Trunk, kSentinelImage, 0, kImageCount, 0);
+    ExpectTreeFailUntouched(cat, 7, -2, TreeMode::Trunk, kSentinelImage, 0, kImageCount, 0);
+    ExpectTreeFailUntouched(cat, 8, -1, TreeMode::Trunk, kSentinelImage, 0, kImageCount, 0);
+    ExpectTreeFailUntouched(cat, 8, 3, TreeMode::Trunk, kSentinelImage, 0, kImageCount, 0);
+    ExpectTreeFailUntouched(cat, 8, 99, TreeMode::Trunk, kSentinelImage, 0, kImageCount, 0);
+    ExpectTreeFailUntouched(cat, 7, -1, TreeMode::Branch, kImageCount, kCutoutRef, kImageCount, 0);
+    ExpectTreeFailUntouched(cat, 7, -1, TreeMode::Branch, kSentinelImage, kCutoutRef, kImageCount, 0);
+    ExpectTreeFailUntouched(cat, 7, -1, TreeMode::Branch, kCutoutImage, nan, kImageCount, 0);
+    ExpectTreeFailUntouched(cat, 7, -1, TreeMode::Branch, kCutoutImage, -0.1f, kImageCount, 0);
+    ExpectTreeFailUntouched(cat, 7, -1, TreeMode::Branch, kCutoutImage, 1.1f, kImageCount, 0);
+    ExpectTreeFailUntouched(cat, 7, -1, TreeMode::Trunk, 0, 0, kImageCount, 0);
+    ExpectTreeFailUntouched(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0.5f, kImageCount, 0);
+    ExpectTreeFailUntouched(cat, 7, -1, TreeMode::Still, kSentinelImage, nan, kImageCount, 0);
+    // Branch alphaRef edges are inclusive.
+    Static out{};
+    CHECK(SelectTreeOk(cat, 7, -1, TreeMode::Branch, kCutoutImage, 0, 0, out));
+    CHECK(SelectTreeOk(cat, 7, -1, TreeMode::Branch, kImageCount - 1, 1.f, 1, out));
+    // Unready catalog and missing shader state.
+    Catalog unready;
+    ExpectTreeFailUntouched(unready, 7, -1, TreeMode::Trunk, kSentinelImage, 0, kImageCount, 0);
+    Catalog noShader = cat;
+    noShader.shaders.pop_back();
+    ExpectTreeFailUntouched(noShader, 8, 1, TreeMode::Branch, kCutoutImage, kCutoutRef, kImageCount, 0);
+}
+
+TEST(LevelShadow, SelectTreeRejectsMalformedLayout)
+{
+    Catalog base;
+    CHECK(MakeCatalog(base));
+    { // Opaque paths need the UV words too: a missing UV0 rejects every kind.
+        Catalog cat = base;
+        cat.normalVBs[3].layout = TreeNoUvLayout(8);
+        ExpectTreeFailUntouched(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, kImageCount, 0);
+        ExpectTreeFailUntouched(cat, 7, -1, TreeMode::Still, kSentinelImage, 0, kImageCount, 0);
+        ExpectTreeFailUntouched(cat, 7, -1, TreeMode::Branch, kCutoutImage, kCutoutRef, kImageCount, 0);
+    }
+    { // UV0 at the wrong offset rejects every kind, opaque included.
+        Catalog cat = base;
+        cat.normalVBs[3].layout.elements[1].offset = 28;
+        ExpectTreeFailUntouched(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, kImageCount, 0);
+        ExpectTreeFailUntouched(cat, 7, -1, TreeMode::Still, kSentinelImage, 0, kImageCount, 0);
+        ExpectTreeFailUntouched(cat, 7, -1, TreeMode::Branch, kCutoutImage, kCutoutRef, kImageCount, 0);
+    }
+    { // Wrong UV0 element type rejects every kind, opaque included.
+        Catalog cat = base;
+        cat.normalVBs[3].layout.elements[1].type = level_geometry::Short2;
+        ExpectTreeFailUntouched(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, kImageCount, 0);
+        ExpectTreeFailUntouched(cat, 7, -1, TreeMode::Still, kSentinelImage, 0, kImageCount, 0);
+        ExpectTreeFailUntouched(cat, 7, -1, TreeMode::Branch, kCutoutImage, kCutoutRef, kImageCount, 0);
+    }
+    { // A second UV0 copy rejects even the opaque paths that never sample it.
+        Catalog cat = base;
+        level_geometry::VertexLayout& l = cat.normalVBs[3].layout;
+        l.elements[2] = {0, level_geometry::Short4, level_geometry::TexCoord, 0, 0, 8};
+        l.elementCount = 3;
+        ExpectTreeFailUntouched(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, kImageCount, 0);
+        ExpectTreeFailUntouched(cat, 7, -1, TreeMode::Branch, kCutoutImage, kCutoutRef, kImageCount, 0);
+    }
+    { // Position must sit exactly at offset 0 and the stride must stay 32.
+        Catalog cat = base;
+        cat.normalVBs[3].layout.elements[0].offset = 4;
+        ExpectTreeFailUntouched(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, kImageCount, 0);
+        cat = base;
+        cat.normalVBs[3].layout.stride = 20;
+        ExpectTreeFailUntouched(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, kImageCount, 0);
+        cat = base;
+        cat.normalVBs[3].layout.truncated = true;
+        ExpectTreeFailUntouched(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, kImageCount, 0);
+    }
+    { // A valid alternate set is ignored, never taken: still the regular draw.
+        Catalog cat = base;
+        cat.visuals[7].alternate.ref = MakeRef(0, 0, 0);
+        Static out{};
+        CHECK(SelectTreeOk(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, 0, out));
+        CHECK(!out.alternate);
+        CHECK_EQ(out.stride, 32u);
+        CHECK_EQ(out.vb, 3u);
+    }
+    { // Single visuals reject window state; progressive visuals need matching windows.
+        Catalog cat = base;
+        cat.visuals[7].normal.windowCount = 1;
+        ExpectTreeFailUntouched(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, kImageCount, 0);
+        cat = base;
+        cat.visuals[8].normal.ref.lodCount = 5;
+        ExpectTreeFailUntouched(cat, 8, 1, TreeMode::Trunk, kSentinelImage, 0, kImageCount, 0);
+        cat = base;
+        cat.windows[cat.visuals[8].normal.windowBegin].num_tris = 0;
+        ExpectTreeFailUntouched(cat, 8, 0, TreeMode::Trunk, kSentinelImage, 0, kImageCount, 0);
+    }
+}
+
+TEST(LevelShadow, ValidateWind)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float inf = std::numeric_limits<float>::infinity();
+    CHECK(ValidateOk(MakeValidStream(cat), cat));
+    Stream direction = MakeValidStream(cat);
+    direction.wind.direction = nan;
+    CHECK(!ValidateOk(direction, cat));
+    Stream velocity = MakeValidStream(cat);
+    velocity.wind.velocity = inf;
+    CHECK(!ValidateOk(velocity, cat));
+    Stream anim = MakeValidStream(cat);
+    anim.wind.anim[1] = nan;
+    CHECK(!ValidateOk(anim, cat));
+    Stream setup = MakeValidStream(cat);
+    setup.wind.setup[0] = -inf;
+    CHECK(!ValidateOk(setup, cat));
+    Stream image = MakeValidStream(cat);
+    image.wind.image = kImageCount;
+    CHECK(!ValidateOk(image, cat));
+    Stream top = MakeValidStream(cat);
+    top.wind.image = kImageCount - 1;
+    CHECK(ValidateOk(top, cat));
+}
+
+TEST(LevelShadow, ValidateTrees)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    { // Declared batches need a matching tree vector.
+        Stream s = MakeValidStream(cat);
+        s.cascades[0].trees.clear();
+        CHECK(!ValidateOk(s, cat));
+    }
+    { // Instance rows must be nonempty and finite.
+        Stream s = MakeValidStream(cat);
+        s.cascades[0].trees[0].instances.clear();
+        CHECK(!ValidateOk(s, cat));
+        s = MakeValidStream(cat);
+        s.cascades[0].trees[0].instances[1].data[7] = nan;
+        CHECK(!ValidateOk(s, cat));
+    }
+    { // An oversized vector and a wrong sum both reject.
+        Stream s = MakeValidStream(cat);
+        s.cascades[0].trees[0].instances.resize(3);
+        CHECK(!ValidateOk(s, cat));
+        s = MakeValidStream(cat);
+        s.cascades[0].treeInstances = 3;
+        CHECK(!ValidateOk(s, cat));
+    }
+    { // Every tree draw must rederive via selectTree.
+        Stream s = MakeValidStream(cat);
+        s.cascades[0].trees[0].kind = TreeMode::Branch;
+        CHECK(!ValidateOk(s, cat));
+        s = MakeValidStream(cat);
+        s.cascades[0].trees[0].kind = static_cast<TreeMode>(9);
+        CHECK(!ValidateOk(s, cat));
+        s = MakeValidStream(cat);
+        s.cascades[0].trees[0].draw.image = kImageCount;
+        CHECK(!ValidateOk(s, cat));
+        s = MakeValidStream(cat);
+        s.cascades[0].trees[0].draw.stride = 12;
+        CHECK(!ValidateOk(s, cat));
+    }
+    { // Ordinal merge: collisions, gaps and unordered trees reject.
+        Stream s = MakeValidStream(cat);
+        s.cascades[0].trees[0].draw.ordinal = 0;
+        CHECK(!ValidateOk(s, cat));
+        s = MakeValidStream(cat);
+        s.cascades[0].trees[0].draw.ordinal = 3;
+        CHECK(!ValidateOk(s, cat));
+        s = MakeValidStream(cat);
+        s.cascades[1].treeBatches = 2;
+        s.cascades[1].treeInstances = 2;
+        s.cascades[1].trees.push_back(MakeTree(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, 2, 1));
+        s.cascades[1].trees.push_back(MakeTree(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, 2, 1));
+        CHECK(!ValidateOk(s, cat));
+        s = MakeValidStream(cat);
+        s.cascades[1].treeBatches = 2;
+        s.cascades[1].treeInstances = 2;
+        s.cascades[1].trees.push_back(MakeTree(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, 3, 1));
+        s.cascades[1].trees.push_back(MakeTree(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, 2, 1));
+        CHECK(!ValidateOk(s, cat));
+        s = MakeValidStream(cat);
+        s.cascades[1].treeBatches = 2;
+        s.cascades[1].treeInstances = 2;
+        s.cascades[1].trees.push_back(MakeTree(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, 2, 1));
+        s.cascades[1].trees.push_back(MakeTree(cat, 8, 1, TreeMode::Branch, kCutoutImage, kCutoutRef, 3, 1));
+        CHECK(ValidateOk(s, cat));
+    }
 }
 } // namespace
