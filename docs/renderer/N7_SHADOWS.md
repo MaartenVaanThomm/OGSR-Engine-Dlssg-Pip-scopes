@@ -42,3 +42,29 @@ Count submissions per view and cascade, including repeated visuals. For each sta
 Of the static submissions, 1,820 were absent, 1,248 were outside and 1,245 satisfied both tests. Of those, 1,210 used alternate geometry. The same classification held on the earlier M1 capture without the shadow depth observer. Drawing the camera list alone would miss casters in every cascade.
 
 **Diagnostic sample.** For each outside and absent alternate submission, read its indexed triangles from `level.geomx` and project into the corresponding shadow viewport. For triangles with all three depths inside (0, 1) and absolute doubled area above 16 square pixels, test the pixel containing the projected centroid. Keep in-bounds centres with each barycentric weight above 0.15. Compare the interpolated depth rounded to D24 against the recorded low 24 bits. The evidence includes matches within four codes, nearer and farther observations and sample coordinates. For example, PiP near visual 2875, ordinal 30, triangle 25 predicts 13,861,867 at (1884, 1186). R4 stored 13,861,866. Overlap and raster precision limit attribution. This diagnostic helps select omission candidates. It sets no acceptance tolerance and cannot establish pixel ownership.
+
+## CPU traversal pilot
+
+Muse Spark 1.3 added a private probe to the native deferred route. After the main graph's dynamic selection and first-person work for each playback view, call `r_sun.init()` and `r_sun.calculate()`. The latter fits the cascades and joins the three shadow graph walks. Read the graphs, restore the last cascade's chain mode and release the contexts. This test stopped before any shadow draw or accumulation call.
+
+The two stock runs (`w7a`, `w7b`) matched on every one of 6,453 cascade records over 2,151 playback views, the 418 selected shader groups, all 96 sampled files and the lighting streams. Both retired 2,297 presents with zero remaining level targets. All 21 selected transforms matched full R4 bit for bit. No higher pass or priority contributed. At play 250 the six tree-batch counts matched R4. The middle and far graphs had four and two fewer dynamic items respectively in each view. Each far graph also held a single tree-shader leaf outside the instance batches.
+
+**Effect on camera draws.** Against the M1 route `pn3`, all 96 sampled files had matching names and 88 matched byte for byte. The three changed skin streams differed only in current and previous world transforms. Bone palettes matched. Owners 8417, 8499 and 8485 changed at main plays 250 and 251, and 7628 at main play 1775. IDs and final colour matched throughout. All changed raster samples had ID `0xc0000008` (owner 8499). Two depth samples and one packed-position sample differed at 250. At 251 one depth, two position and one linear-scene sample differed. Across the route, 380 rigid digests, 990 skin digests and 179 lighting summaries differed. All sampled lighting words agreed.
+
+For each of the 106 skinned camera draws at play 250, the combination of view, gameplay object and index count selected a single R4 dynamic record. Compare all 16 current world words. The M1 control matched 96 and the late walk matched 97, including the newly matching draw of owner 8417. Both full R4 references and the older capture `pc` gave the same result. This comparison covers camera transforms only.
+
+## Traversal order
+
+The [traversal record](evidence/2026-12-14-n7-sun-walk.json) includes a second private Release build. It runs the same walk once per playback view at one of two sites. The early site joins particle, bone and sector work after the static wait, before camera dynamic selection. The late site runs after the first-person work. Both used the same short route through play 251, including the two PiP samples. Both retired 651 presents and restored the four session file groups.
+
+At play 250 compare multisets within each view and cascade. The static key includes visual, type and shader. Both orders found all 3,706 R4 keys and two additional leaves, visual 81 with shader 59 in both far maps. These are ordinary items using a tree shader. Keep them separate from the instance batches pending investigation. This is a membership check. Draw order, slide windows and actual depth require issued receipts and GPU copies.
+
+| Dynamic comparison at 250 | Full R4 | Late | Early |
+| --- | ---: | ---: | ---: |
+| Rows | 510 | 498 | 498 |
+| Matched to R4 by type, owner and model | 510 | 492 | 492 |
+| Also matched all 16 world words | 510 | 459 | 459 |
+
+The 18 R4-only items belong to owners 7634, 7646 and 7666. The six native-only items belong to 7660 and 7635. The two native orders agree on all 498 identities and 488 complete transforms. The other ten transform changes leave the total matches to R4 unchanged.
+
+Keep the late site for the first static pass. It reproduced all 262 route rows and 68 sampled files through 251 from the longer late build. Across the two binaries, 30 of 295 shader group rows moved in the unsorted map iteration. The multisets agreed, including view and cascade. Moving the walk earlier changed six of those files, all rigid or skin receipts. Through 251 the two orders differed on one camera view summary, one tree summary, 74 rigid summaries, 74 rigid key summaries and 231 skin summaries. Both matched 97 of the 106 skinned camera worlds. Neither placement closes the dynamic gap. The short pair took 114.54 seconds of game time compared with 264.87 seconds for the earlier full pair with different instrumentation. This comparison guides diagnostic scheduling only.
