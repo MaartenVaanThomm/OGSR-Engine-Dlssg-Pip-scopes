@@ -1,0 +1,48 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "source_pin": "070a99a909cb2cc287c4a54637dc70d977334574",
+  "module_revision": "d6eeebbec394b81fd254daf7d666a28271323f36",
+  "source_blobs": {
+    "ogsr_engine/Include/level_skin.h": "51da00d6a5af2ebe56aa6647a6935116b3b06309",
+    "ogsr_engine/Include/level_skin_shader.h": "debc280d6706f70702f9977942624e60dd0045d5",
+    "ogsr_engine/Layers/xrRenderPC_R4/r4_skin.h": "2a66284e051dd31fcd712e02ce068c69c086bb0a",
+    "tests/test_level_skin.cpp": "856d6b4e7367cefabbf320e510725ff93e8603f3",
+    "tools/renderer_research/level_actor/README.md": "e1cea4370f8c9d8d75d99ecff9d25876c9892875",
+    "tools/renderer_research/level_actor/cordon-actor.imr": "bdcab8b6b81d81907974c7b31dc9b4ba18f2dd15",
+    "tools/renderer_research/level_actor/level_actor.py": "3f6309e5cd7eecfd95cbceaa018dd08fc1a7d65d",
+    "tools/renderer_research/level_actor/test_level_actor.py": "dd6cbc9982c17cbe85897a44252e3fc168298bf0"
+  },
+  "sha256": {
+    "skin-stock-cpu.log": "44c3934264072e7353ef1fcde3287bb4673dac15c2a81267abafb1f10b919716",
+    "draw-skin-a.dll": "9e21a4041cffbb65c13d410e0be2718c5dd92f195354dd996fe77a1579405cf3",
+    "draw-skin-a-shader.log": "afb60c9efe27f7882c0151cc7f4b517ade4475e55fb90866f7b7e7398c3d2fc1",
+    "vk-skin-a/nativevk/yard/game_skin_spv.h": "e8ba625ac9042abd1108e48fb299658aac96ba9339d5acf25b98fe374b560c1f",
+    "abi9-denied/game.log": "725763cff69fbda71d9648ce648016b434bf72ff531714448ebf6942d129269a",
+    "abi9-denied/run.json": "f23708f7a6c98c3dcb01b93b51a6ca2770ee9d32d1b7a415f1b7464568855bd3",
+    "actor-control/tests.log": "62bc435acd2551a08e504245e94398652400ef4c26944b4baed6e9157dd7f7ac",
+    "actor-control/original.ltx": "0096802e711c95b895d369d577d8ff13a74ff07998410e4da0e18636a078e4ef",
+    "actor-control/temporary.ltx": "966a2cc0eeef43e8eff40bf02d5a635e8021c1242c4d735d4d8953604e8ea9bb",
+    "actor-control/cordon-actor.imr": "92650ab95307682df34621720b993eb1fb1786a8bca387ede8be9edba39e872b",
+    "actor-control/skin.hlsl": "e776ed54b96825080e2e40cc7cbbbc3558683cf18bab7cb358364b9a5d6ad5d4",
+    "actor-control/VSMain.cso": "aefcef5ca2cfb9b5e1bf2842b386e3fa780d6a05d8da6b227a090e61cf7ac1f7",
+    "actor-control/PSMain.cso": "0e37bb75c466e6b0d4e642ef1bfb771be4241cba0915847a09f09d19bc4810a6",
+    "actor-control/VSMain.asm": "ca08f9a6a7a0880ceae428f61ee1fd5040e5cf72a60727f28918e619390c8e3d",
+    "actor-control/PSMain.asm": "51cdf4105c0e325579ef66134a98df0d16104e1b7b2b305a6afff6cd48c517e8"
+  },
+  "prior_headers_unchanged": {
+    "game_lighting_spv.h": "c44b3be94133ae979c68e79a752c4fde02e43b4501efaa9b8694650d2c964c44",
+    "game_mip_spv.h": "7db80dbcd1443f0061fcfbbad43493a2ed274fefb96d4a7e52161056f52ab390",
+    "game_rigid_spv.h": "5d133e0b458a78b225f7d613fa350d29496b90fce17298b7901b0dd03de78f1e",
+    "game_surface_spv.h": "8481102950626585cd91f8a39475b65ccee668a55676c1d397b645751bf59ed4",
+    "game_ui_spv.h": "45b4f33dbcb586ea52f0411063cf029d39336fb3f0ac3e04eac1acf14abdc11b",
+    "game_world_spv.h": "f39153ae424e2503e1d6e64c73de34f660e6d4915dbbf88c0ee374f02dd2fe57",
+    "yard_spv.h": "876b724b64c9569e775bbc7b9daff03f28840bcc809cfda1ed2850e74395aff5"
+  },
+  "abi_negative": {
+    "expected": "8/160",
+    "received": "9/168",
+    "exit": 3,
+    "restored": true
+  }
+}
