@@ -18,7 +18,9 @@
 // Artwork (1) sample * color, Glyph (2) float4(color.rgb, tex.a * color.a),
 // Inverse (3) float4(tex.rgb, 1 - tex.a) ignoring vertex colour per repo
 // font2.ps, Reticle (4) vertex color (callers bind a white dummy),
-// Movie (5) exact repo yuv2rgb.ps ignoring sampled alpha, vertex alpha.
+// Movie (5) exact repo yuv2rgb.ps ignoring sampled alpha, vertex alpha,
+// TintedGlyph (6) exactly Artwork: tex * tint, no gamma (stock stub_default
+// pixel shader used by actual font batches).
 // No exposure or transfer, no multiplying RGB by alpha in the shader.
 // Both APIs draw in order over the full display viewport: no depth, no
 // cull, scissor per draw, RGBA8 UNORM RT, RGB straight
@@ -94,6 +96,10 @@ float4 PSMain(VSOutput input) : SV_Target0
             + float3(1.59765f, -0.8125f, 0.0f) * v
             + float3(-0.86961f, 0.53076f, -1.0786f);
         return float4(rgb, input.color.a);
+    }
+    if (role == 6u)
+    {
+        return tex * input.color;
     }
     return float4(0.0f, 0.0f, 0.0f, 0.0f);
 }

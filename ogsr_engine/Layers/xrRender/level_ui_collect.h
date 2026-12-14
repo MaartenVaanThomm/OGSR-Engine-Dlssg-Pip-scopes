@@ -174,7 +174,10 @@ inline bool role_from_ui_ps(const std::string& ps, level_ui::Role& role)
 }
 
 // Role from the actual pixel shader of the font shader element: the ordinary
-// hud_font glyph rule (vertex tint, atlas alpha) and the font2 inverse rule.
+// hud_font glyph rule (vertex tint, atlas alpha), the font2 inverse rule and
+// the stock stub_default rule (tex * tint) that dxFontRender actually binds
+// for some font batches. Only an exact font-batch stub_default becomes
+// TintedGlyph; the UI path keeps stub_default as Artwork.
 inline bool role_from_font_ps(const char* ps, level_ui::Role& role)
 {
     if (!ps)
@@ -187,6 +190,11 @@ inline bool role_from_font_ps(const char* ps, level_ui::Role& role)
     if (std::strcmp(ps, "font2") == 0)
     {
         role = level_ui::Role::Inverse;
+        return true;
+    }
+    if (std::strcmp(ps, "stub_default") == 0)
+    {
+        role = level_ui::Role::TintedGlyph;
         return true;
     }
     return false;

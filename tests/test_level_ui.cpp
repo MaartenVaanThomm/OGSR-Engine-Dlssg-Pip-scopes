@@ -275,16 +275,17 @@ Frame MakeKnownFrame()
 
 TEST(LevelUi, InterfaceAggregates)
 {
-    // Fixed Role values 1..5; read through runtime storage so /W4 does not
+    // Fixed Role values 1..6; read through runtime storage so /W4 does not
     // see constant-folded conditions in the checks.
-    volatile uint32_t roles[5] = {static_cast<uint32_t>(Role::Artwork), static_cast<uint32_t>(Role::Glyph),
+    volatile uint32_t roles[6] = {static_cast<uint32_t>(Role::Artwork), static_cast<uint32_t>(Role::Glyph),
                                   static_cast<uint32_t>(Role::Inverse), static_cast<uint32_t>(Role::Reticle),
-                                  static_cast<uint32_t>(Role::Movie)};
+                                  static_cast<uint32_t>(Role::Movie), static_cast<uint32_t>(Role::TintedGlyph)};
     CHECK_EQ(roles[0], 1u);
     CHECK_EQ(roles[1], 2u);
     CHECK_EQ(roles[2], 3u);
     CHECK_EQ(roles[3], 4u);
     CHECK_EQ(roles[4], 5u);
+    CHECK_EQ(roles[5], 6u);
     volatile size_t vertexSize = sizeof(Vertex);
     CHECK_EQ(vertexSize, 20u);
 
@@ -412,8 +413,8 @@ TEST(LevelUi, RoleVertexCounts)
         CHECK_INVALID(MakeFrame({MakeDraw(role, "hud\\movie", image, 2u)}));
     }
 
-    // Glyph and Inverse: positive multiples of 6.
-    for (const Role role : {Role::Glyph, Role::Inverse})
+    // Glyph, Inverse and TintedGlyph: positive multiples of 6.
+    for (const Role role : {Role::Glyph, Role::Inverse, Role::TintedGlyph})
     {
         CHECK_VALID(MakeFrame({MakeDraw(role, "font2", image, 6u)}));
         CHECK_VALID(MakeFrame({MakeDraw(role, "font2", image, 12u)}));
@@ -422,7 +423,7 @@ TEST(LevelUi, RoleVertexCounts)
     }
 
     // Unknown stored roles are invalid.
-    for (const uint32_t raw : {0u, 6u, 0xFFFFFFFFu})
+    for (const uint32_t raw : {0u, 7u, 0xFFFFFFFFu})
     {
         Draw d = MakeDraw(Role::Artwork, "hud\\movie", image, 3u);
         d.role = static_cast<Role>(raw);
@@ -440,6 +441,9 @@ TEST(LevelUi, ShadowFontOnly)
     Draw inverse = MakeDraw(Role::Inverse, "font2", image, 6u);
     inverse.shadow = true;
     CHECK_VALID(MakeFrame({inverse}));
+    Draw tinted = MakeDraw(Role::TintedGlyph, "font2", image, 6u);
+    tinted.shadow = true;
+    CHECK_VALID(MakeFrame({tinted}));
 
     for (const Role role : {Role::Artwork, Role::Movie})
     {

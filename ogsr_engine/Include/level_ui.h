@@ -12,7 +12,7 @@
 // construction yields zero/empty members and aggregate initialization
 // stays available. The types describe one strictly opt-in diagnostic flat
 // display pass and change no earlier mode.
-//   Role    the five supported UI contributions with fixed values 1..5;
+//   Role    the six supported UI contributions with fixed values 1..6;
 //           any other stored value is invalid,
 //   Vertex  the 20-byte raw transformed-lighting args the shaders consume:
 //           float x, y; packed 0xAARRGGBB color; float u, v. z and w are
@@ -39,13 +39,13 @@
 //    or more than 262144 vertices in total,
 //  - draw: unknown role; non-finite x, y, u or v in any vertex; a clip
 //    rectangle outside 0 <= l <= r <= width, 0 <= t <= b <= height; a
-//    shadow flag on anything but the Glyph and Inverse fonts (whether a
-//    foreground follows its shadow is an offline check),
+//    shadow flag on anything but the Glyph, Inverse and TintedGlyph fonts
+//    (whether a foreground follows its shadow is an offline check),
 //  - Reticle draws: line lists with an even positive vertex count, no
 //    name and no image,
 //  - all other draws: triangle lists with a positive vertex count that is
-//    a multiple of 3 (Glyph and Inverse a multiple of 6), a nonempty
-//    normalized lowercase logical texture name of at most 255 bytes with
+//    a multiple of 3 (Glyph, Inverse and TintedGlyph a multiple of 6), a
+//    nonempty normalized lowercase logical texture name of at most 255 bytes with
 //    no embedded nul and no forward slashes (original separators are
 //    backslashes) and no ASCII uppercase, and an image,
 //  - image: extent outside 1..16384, rgba length not exactly
@@ -80,7 +80,7 @@
 
 namespace level_ui {
 
-enum class Role : uint32_t { Artwork=1, Glyph=2, Inverse=3, Reticle=4, Movie=5 };
+enum class Role : uint32_t { Artwork=1, Glyph=2, Inverse=3, Reticle=4, Movie=5, TintedGlyph=6 };
 struct Vertex { float x{},y{}; uint32_t color{}; float u{},v{}; }; // 20-byte raw TL args, packed 0xAARRGGBB. z,w set in VS
 static_assert(sizeof(Vertex) == 20, "level_ui::Vertex must be 20 bytes");
 struct Image { uint32_t width{},height{}; uint64_t hash{}; std::vector<uint8_t> rgba; }; // base mip tightly packed original stored bytes RGBA8 UNORM, no transfer or alpha alteration. movie V U Y A. hash=FNV1a64 of raw rgba bytes only.
@@ -165,7 +165,7 @@ inline bool validImage(const Image& image, bool sample) {
 // Per-draw structural rules against the frame extent.
 inline bool validDraw(const Draw& d, uint32_t width, uint32_t height) {
     const uint32_t role = static_cast<uint32_t>(d.role);
-    if (role < static_cast<uint32_t>(Role::Artwork) || role > static_cast<uint32_t>(Role::Movie))
+    if (role < static_cast<uint32_t>(Role::Artwork) || role > static_cast<uint32_t>(Role::TintedGlyph))
         return false;
     const size_t count = d.vertices.size();
     if (role == static_cast<uint32_t>(Role::Reticle)) {
@@ -178,13 +178,14 @@ inline bool validDraw(const Draw& d, uint32_t width, uint32_t height) {
         // Positive triangle list, multiple of 3; the fonts multiple of 6.
         if (count == 0u || count % 3u != 0u)
             return false;
-        if ((role == static_cast<uint32_t>(Role::Glyph) || role == static_cast<uint32_t>(Role::Inverse)) && count % 6u != 0u)
+        if ((role == static_cast<uint32_t>(Role::Glyph) || role == static_cast<uint32_t>(Role::Inverse) ||
+             role == static_cast<uint32_t>(Role::TintedGlyph)) && count % 6u != 0u)
             return false;
         if (!validName(d.name) || !d.image)
             return false;
     }
     // Shadow is a font-only flag; foreground-follows-shadow is offline.
-    if (d.shadow && d.role != Role::Glyph && d.role != Role::Inverse)
+    if (d.shadow && d.role != Role::Glyph && d.role != Role::Inverse && d.role != Role::TintedGlyph)
         return false;
     // Half-open clip already clamped to [0,width] x [0,height]; zero area allowed.
     const int32_t l = d.clip[0], t = d.clip[1], r = d.clip[2], b = d.clip[3];
