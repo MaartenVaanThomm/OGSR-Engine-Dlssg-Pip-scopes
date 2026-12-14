@@ -98,7 +98,8 @@
 // Qwen3.8-Max (OpenAI, T3 Code); deferred static-material producer by
 // GLM 5.3 Flash (Z.ai, T3 Code); gloss rows by Muse Spark (Meta, T3 Code);
 // detail rows by Muse Spark (Meta MSL, T3 Code);
-// parallax rows by Muse Spark (Meta MSL, T3 Code)
+// parallax rows by Muse Spark (Meta MSL, T3 Code);
+// direct-BRDF rows by Muse Spark (Meta, T3 Code)
 // N7 M1 weather (D): with the deferred arm live, commit fills View::weather
 // after the lighting prepare (dxEnvironmentRender CPU packet, generation
 // from lighting, validated fail-closed) and logs sampled-only LEVELWEATHER /
@@ -106,6 +107,15 @@
 // after the last WVP; the G image cache resets on load/unload/failure.
 // Without the arm nothing in this file changes.
 // weather rows by Muse Spark (Meta, T3 Code)
+// N7 M1 deferred direct light (D): with the same deferred arm live, commit
+// fills View::direct after the weather packet - response.xy from the live
+// ps_ssfx_lightsetup_1.xy, response.zw from the live ps_ssfx_florafixes_2.xy
+// and sun.xyz from the UNSCALED CurrentEnv->sun_color exactly like the
+// L_sun_color recorder binding (sun.w = 0, never the adapted light color) -
+// validated fail-closed with level_lighting::validateDirect. Each accepted
+// deferred view logs one sampled-only LEVELBRDF row after its LEVELENV row.
+// Without the arm nothing in this file changes.
+// direct rows by Muse Spark (Meta, T3 Code)
 
 #include <cstdint>
 #include <cstdio>
@@ -1120,6 +1130,32 @@ inline std::string formatEnvLine(uint32_t dev, bool pip, const level_weather::St
     return line;
 }
 
+// LEVELBRDF <dev> <pip|main> <8 lowercase hex8 words: response[4] then
+// sun[4]>. Each word is the float's IEEE bit pattern printed as %08x. One
+// row per accepted deferred view, sampled views only, logged right after
+// that view's LEVELENV row. No new marker in any other mode.
+// N7 M1 deferred direct (D) by Muse Spark (Meta, T3 Code).
+inline std::string formatBrdfLine(uint32_t dev, bool pip, const level_lighting::Direct& direct) {
+    static_assert(sizeof(float) == sizeof(uint32_t), "direct float words require 32-bit float");
+    const float* words[8] = {
+        &direct.response[0], &direct.response[1], &direct.response[2], &direct.response[3],
+        &direct.sun[0], &direct.sun[1], &direct.sun[2], &direct.sun[3],
+    };
+    std::string line = "LEVELBRDF ";
+    level_live::appendU32(line, dev);
+    line.push_back(' ');
+    line += pip ? "pip" : "main";
+    char hex[9];
+    for (const float* word : words) {
+        uint32_t bits = 0;
+        std::memcpy(&bits, word, sizeof(bits));
+        std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(bits));
+        line.push_back(' ');
+        line += hex;
+    }
+    return line;
+}
+
 inline void logWeatherWvp(uint32_t dev, bool pip, const char* layer, const float wvp[16]) {
     static_assert(sizeof(float) == sizeof(uint32_t), "weather WVP words require 32-bit float");
     char hex[9];
@@ -1447,6 +1483,37 @@ inline void commit(
         view.weather = std::move(stream);
     }
 
+    // N7 M1 deferred direct light (D): on a real deferred view only, fill
+    // view.direct from the live engine state - response.xy from
+    // ps_ssfx_lightsetup_1.xy (dynamic specular response), response.zw from
+    // ps_ssfx_florafixes_2.xy (flora SSS scales) and sun.xyz from the
+    // UNSCALED CurrentEnv->sun_color exactly like the L_sun_color recorder
+    // binding (sun.w = 0, never the adapted light color) - then validate it
+    // fail-closed. Any missing environment or invalid sample fails the view
+    // closed before dispatch. Without a deferred view nothing changes.
+    if (view.deferred) {
+        if (!g_pGamePersistent || !g_pGamePersistent->Environment().CurrentEnv) {
+            fail("direct_null_environment");
+            return;
+        }
+        const CEnvDescriptorMixer& directEnv = *g_pGamePersistent->Environment().CurrentEnv;
+        level_lighting::Direct direct{};
+        direct.active = true;
+        direct.response[0] = ps_ssfx_lightsetup_1.x;
+        direct.response[1] = ps_ssfx_lightsetup_1.y;
+        direct.response[2] = ps_ssfx_florafixes_2.x;
+        direct.response[3] = ps_ssfx_florafixes_2.y;
+        direct.sun[0] = directEnv.sun_color.x;
+        direct.sun[1] = directEnv.sun_color.y;
+        direct.sun[2] = directEnv.sun_color.z;
+        direct.sun[3] = 0.0f;
+        if (!level_lighting::validateDirect(direct)) {
+            fail("direct_validation_failed");
+            return;
+        }
+        view.direct = direct;
+    }
+
     // N7 M1 deferred: the static material scratch of this view joins the
     // view only once the lighting prepare is known to have confirmed a real
     // deferred view; the sanctioned boot view keeps deferred=false and
@@ -1545,6 +1612,7 @@ inline void commit(
         if (view.weather.clouds)
             logWeatherWvp(view.frame, view.pip, "clouds", view.weather.dome.wvp);
         Msg("%s", formatEnvLine(view.frame, view.pip, view.weather).c_str());
+        Msg("%s", formatBrdfLine(view.frame, view.pip, view.direct).c_str());
     }
 }
 

@@ -10,7 +10,8 @@
 #include <vector>
 
 // CPU-only tests for level_lighting.h: Light kinds/layout, Stream validation,
-// light ordering, attenuation/range precision, receipt (58+16*n words) and FNV-1a64 digest.
+// light ordering, attenuation/range precision, receipt (58+16*n words) and FNV-1a64 digest,
+// plus the deferred Direct struct (positive, boundary, inactive, NaN, range).
 // All recomputed independently. No engine/D3D/device/game state.
 // Original author: Nemotron 3 Ultra (free)
 // Fixes: Nemotron 3 Ultra (free)
@@ -869,4 +870,132 @@ TEST(LevelLighting, ColorAboveOnePreserved)
     L.specular = 3.14f;
     s.lights.push_back(L);
     CHECK(validate(s));
+}
+
+level_lighting::Direct BaseDirect()
+{
+    level_lighting::Direct d{};
+    d.active = true;
+    d.response[0] = 0.35f;
+    d.response[1] = 0.5f;
+    d.response[2] = 2.0f;
+    d.response[3] = 1.0f;
+    d.sun[0] = 1.0f;
+    d.sun[1] = 0.9f;
+    d.sun[2] = 0.8f;
+    d.sun[3] = 0.0f;
+    return d;
+}
+
+TEST(LevelLighting, DirectDefaults)
+{
+    level_lighting::Direct d{};
+    CHECK(!d.active);
+    for (int i = 0; i < 4; ++i)
+    {
+        CHECK_EQ(d.response[i], 0.0f);
+        CHECK_EQ(d.sun[i], 0.0f);
+    }
+    CHECK(level_lighting::validateDirect(d));
+}
+
+TEST(LevelLighting, DirectPositive)
+{
+    CHECK(level_lighting::validateDirect(BaseDirect()));
+}
+
+TEST(LevelLighting, DirectBoundary)
+{
+    level_lighting::Direct lo{};
+    lo.active = true;
+    lo.response[0] = lo.response[1] = lo.response[3] = 0.0f;
+    lo.response[2] = 0.0f;
+    lo.sun[0] = lo.sun[1] = lo.sun[2] = lo.sun[3] = 0.0f;
+    CHECK(level_lighting::validateDirect(lo));
+    level_lighting::Direct hi{};
+    hi.active = true;
+    hi.response[0] = hi.response[1] = hi.response[3] = 1.0f;
+    hi.response[2] = 10.0f;
+    hi.sun[0] = hi.sun[1] = hi.sun[2] = 5.0f;
+    hi.sun[3] = 0.0f;
+    CHECK(level_lighting::validateDirect(hi));
+}
+
+TEST(LevelLighting, DirectInactiveNonzeroInvalid)
+{
+    for (int i = 0; i < 4; ++i)
+    {
+        level_lighting::Direct d{};
+        d.response[i] = 0.5f;
+        CHECK(!level_lighting::validateDirect(d));
+        level_lighting::Direct e{};
+        e.sun[i] = 0.5f;
+        CHECK(!level_lighting::validateDirect(e));
+    }
+    level_lighting::Direct neg{};
+    neg.response[0] = -0.0f;
+    CHECK(level_lighting::validateDirect(neg));
+}
+
+TEST(LevelLighting, DirectNaNInvalid)
+{
+    {
+        level_lighting::Direct d = BaseDirect();
+        d.response[0] = RuntimeNaN();
+        CHECK(!level_lighting::validateDirect(d));
+    }
+    {
+        level_lighting::Direct d = BaseDirect();
+        d.response[2] = RuntimeNaN();
+        CHECK(!level_lighting::validateDirect(d));
+    }
+    {
+        level_lighting::Direct d = BaseDirect();
+        d.sun[1] = RuntimeNaN();
+        CHECK(!level_lighting::validateDirect(d));
+    }
+    {
+        level_lighting::Direct d{};
+        d.sun[3] = RuntimeNaN();
+        CHECK(!level_lighting::validateDirect(d));
+    }
+}
+
+TEST(LevelLighting, DirectRangeInvalid)
+{
+    {
+        level_lighting::Direct d = BaseDirect();
+        d.response[0] = 1.0001f;
+        CHECK(!level_lighting::validateDirect(d));
+    }
+    {
+        level_lighting::Direct d = BaseDirect();
+        d.response[1] = -0.1f;
+        CHECK(!level_lighting::validateDirect(d));
+    }
+    {
+        level_lighting::Direct d = BaseDirect();
+        d.response[2] = 10.0001f;
+        CHECK(!level_lighting::validateDirect(d));
+    }
+    {
+        level_lighting::Direct d = BaseDirect();
+        d.response[3] = 1.5f;
+        CHECK(!level_lighting::validateDirect(d));
+    }
+    {
+        level_lighting::Direct d = BaseDirect();
+        d.sun[0] = -1.0f;
+        CHECK(!level_lighting::validateDirect(d));
+    }
+    {
+        level_lighting::Direct d = BaseDirect();
+        d.sun[3] = 1.0f;
+        CHECK(!level_lighting::validateDirect(d));
+    }
+    {
+        level_lighting::Direct d = BaseDirect();
+        d.response[0] = RuntimeInf();
+        CHECK(!level_lighting::validateDirect(d));
+    }
 }
