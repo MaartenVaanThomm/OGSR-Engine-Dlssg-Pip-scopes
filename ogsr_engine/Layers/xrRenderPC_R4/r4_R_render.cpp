@@ -280,6 +280,56 @@ void CRender::main_pass_dynamic(R_dsgraph_structure& dsgraph, bool fill_lights)
     }
 }
 
+namespace {
+// N7 M2 sun (D) pre-playback CPU traversal for an accepted armed loading
+// view: init/calculate the real sun once on this thread (never
+// run/sync/render/flush), restore the chain exactly as the harvest does,
+// release all allocated contexts once and park o.active. Never injects
+// camera or game state. Fails closed: a missing/inactive adapted sun or an
+// exception poisons the run; the caller continues through the normal
+// commit/cancel logic without submitting.
+// by Muse Spark (Meta MSL, T3 Code)
+void prePlaybackSun(CRender& renderer, render_sun& sun)
+{
+    if (smart_cast<light*>(renderer.Lights.sun_adapted._get()) == nullptr)
+    {
+        level_live_bridge::fail("shadow_no_adapted_sun");
+        return;
+    }
+    bool haveContexts = false;
+    auto release = [&]() {
+        if (!haveContexts)
+            return;
+        haveContexts = false;
+        if (sun.need_to_render_sunshafts)
+            sun.m_sun_cascades[R__NUM_SUN_CASCADES - 1u].reset_chain =
+                sun.last_cascade_chain_mode;
+        for (uint32_t c = 0; c < R__NUM_SUN_CASCADES; ++c)
+            renderer.release_context(sun.contexts_ids[c]);
+        sun.o.active = false;
+    };
+    try
+    {
+        sun.init();
+        if (!sun.o.active || sun.sun == nullptr)
+        {
+            sun.o.active = false;
+            level_live_bridge::fail("shadow_sun_inactive");
+            return;
+        }
+        haveContexts = true;
+        sun.calculate();
+    }
+    catch (...)
+    {
+        release();
+        level_live_bridge::fail("shadow_preplay_exception");
+        return;
+    }
+    release();
+}
+} // namespace
+
 void CRender::Render()
 {
     const bool liveStatic = r5::liveStaticMode();
@@ -378,6 +428,39 @@ void CRender::Render()
             const int sunPlayIdx = ImmersionReplay::PlayFrameIndex();
             const uint32_t sunPlay =
                 sunPlayIdx < 0 ? level_live::kUnavailablePlay : static_cast<uint32_t>(sunPlayIdx);
+            // N7 M2 sun (D) pre-playback: on a loading view (playback
+            // unavailable) with the sun arm live and a real perspective
+            // projection, run the CPU-only sun cascade build once,
+            // synchronously, exactly as the harvest does minus the graph
+            // walk. Boot identity projections stay skipped and the gated
+            // playback harvest below is unchanged. Unarmed runs never enter.
+            if (sunPlay == level_live::kUnavailablePlay &&
+                level_lighting_bridge::sun() && level_lighting_bridge::active() &&
+                level_lighting_bridge::state().deferred &&
+                !level_lighting_bridge::isIdentityProjection(Device.mProject))
+            {
+                float preProj[16];
+                static_assert(sizeof(preProj) == sizeof(Device.mProject), "pre-playback sun copies the full projection");
+                std::memcpy(preProj, &Device.mProject, sizeof(preProj));
+                bool preValid = true;
+                for (uint32_t i = 0; i < 16u; ++i)
+                {
+                    if (!std::isfinite(preProj[i]))
+                    {
+                        preValid = false;
+                        break;
+                    }
+                }
+                preValid = preValid &&
+                    std::fabs(static_cast<double>(preProj[11]) - 1.0) <=
+                        level_lighting::detail::kUnitTolerance &&
+                    preProj[15] == 0.0f && preProj[0] > 0.0f && preProj[5] > 0.0f &&
+                    preProj[14] < 0.0f;
+                if (!preValid)
+                    level_live_bridge::fail("shadow_preplay_projection");
+                else
+                    prePlaybackSun(*this, r_sun);
+            }
             if (level_lighting_bridge::sunArmed(sunPlay))
             {
                 sunArg = &sunInput;
