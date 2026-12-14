@@ -1,0 +1,12 @@
+# N6.4 save/reload restored fixture by Gemini 4 Hydrogen (Medium), December 2026.
+fixed_dt 0.01
+settle 3000
+cmd immersion_route_capture 1
+wait 300
+marker restored
+wait 100
+action forward down
+wait 500
+action forward up
+wait 400
+quit

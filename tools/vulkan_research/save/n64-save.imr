@@ -1,0 +1,28 @@
+# N6.4 save/reload baseline fixture by Gemini 4 Hydrogen (Medium), December 2026.
+fixed_dt 0.01
+settle 3000
+cmd immersion_route_capture 1
+wait 200
+marker baseline
+action forward down
+wait 700
+action forward up
+wait 400
+action torch down
+wait 20
+action torch up
+wait 1300
+marker saving
+cmd save vkn64slot
+wait 800
+action torch down
+wait 20
+action torch up
+wait 1200
+action back down
+wait 600
+action back up
+wait 400
+marker departed
+wait 100
+cmd cfg_load n64-load
