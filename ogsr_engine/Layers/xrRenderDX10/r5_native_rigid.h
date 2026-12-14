@@ -32,6 +32,14 @@
 // fails with E_UNEXPECTED until reset(). See record() for the pointer
 // contract and the neutral-calibration and HUD limitations.
 //
+// N7 M1 deferred animated models (Worker K): the deferred variant now
+// shades the full model (Worker C deferredSource plus the shared model
+// fragment, entries VSDeferred/PSDeferred) and every non-empty deferred
+// record requires the resident ModelCache and exactly one
+// level_model_surface::Binding per draw. See record() and
+// r5_native_model_bind.h. The legacy two-target path is untouched.
+// Author: Muse Spark (Meta, T3 Code).
+//
 // Per issued draw (GPU issue order, dense 0-based cursor): the whole
 // local VB (vertices * 24 bytes) and IB (indices * 2 bytes) are uploaded
 // through the slot-owned frame arena, one b0 constant buffer carrying
@@ -72,6 +80,7 @@
 #include "../../Include/level_rigid.h"
 #include "../../Include/level_rigid_shader.h"
 #include "r5_native_arena.h"
+#include "r5_native_model_bind.h"
 #include "r5_native_pipeline.h"
 
 namespace r5::native
@@ -152,11 +161,20 @@ public:
     // non-empty record pins the instance mode; a later record with the
     // opposite mode fails with E_UNEXPECTED and appends nothing. Inactive
     // and empty streams never pin and accept either mode. reset() unpins.
+    //
+    // N7 M1 model arguments (appended after deferredView, both default
+    // null so legacy calls compile unchanged): a non-empty deferred
+    // record requires both a resident ModelCache and exactly one Binding
+    // per draw (null models/bindings report E_POINTER, size mismatches
+    // E_INVALIDARG); legacy records never consume them and fail closed
+    // with E_INVALIDARG when either is non-null. Empty draws stay valid
+    // with zero work and no model requirement.
     HRESULT record(ID3D12Device* device, ID3D12GraphicsCommandList* list,
         FrameArena* arena, const float viewProjection[16],
         const level_rigid::Stream& stream, std::vector<IssuedDraw>& issued,
         std::uint32_t& generation, bool& drew,
-        const float* deferredView = nullptr)
+        const float* deferredView = nullptr, ModelCache* models = nullptr,
+        const std::vector<level_model_surface::Binding>* bindings = nullptr)
     {
         issued.clear();
         generation = 0;
@@ -190,7 +208,18 @@ public:
             mode_ = deferred ? Mode::Deferred : Mode::Legacy;
         else if ((mode_ == Mode::Deferred) != deferred)
             return E_UNEXPECTED;
-        HRESULT hr = ensure(device);
+        if (deferred)
+        {
+            if (models == nullptr || bindings == nullptr)
+                return E_POINTER;
+            if (bindings->size() != stream.draws.size())
+                return E_INVALIDARG;
+        }
+        else if (models != nullptr || bindings != nullptr)
+        {
+            return E_INVALIDARG;
+        }
+        HRESULT hr = deferred ? ensureModel(device) : ensure(device);
         if (FAILED(hr))
             return hr;
         try
@@ -201,13 +230,27 @@ public:
         {
             return E_OUTOFMEMORY;
         }
-        list->SetGraphicsRootSignature(cache_->root());
-        list->SetPipelineState(pso_);
+        if (deferred)
+        {
+            list->SetGraphicsRootSignature(modelRoot_.Get());
+            list->SetPipelineState(modelPso_);
+            ModelStreamBind streamBind{};
+            hr = beginModelStream(list, kRigidModelRoot, models, streamBind);
+            if (FAILED(hr))
+                return hr;
+        }
+        else
+        {
+            list->SetGraphicsRootSignature(cache_->root());
+            list->SetPipelineState(pso_);
+        }
         std::uint32_t cursor = 0;
         for (const auto& draw : stream.draws)
         {
+            const level_model_surface::Binding* binding =
+                deferred ? &(*bindings)[cursor] : nullptr;
             hr = drawOnce(list, arena, viewProjection, draw, cursor, issued,
-                deferredView);
+                deferredView, models, binding);
             if (FAILED(hr))
                 return hr;
             ++cursor;
@@ -265,6 +308,10 @@ public:
         pso_ = nullptr;
         vs_.Reset();
         ps_.Reset();
+        modelRoot_.Reset();
+        modelVs_.Reset();
+        modelPs_.Reset();
+        modelPso_ = nullptr;
         mode_ = Mode::Unset;
     }
 
@@ -272,7 +319,8 @@ private:
     HRESULT drawOnce(ID3D12GraphicsCommandList* list, FrameArena* arena,
         const float viewProjection[16], const level_rigid::Draw& draw,
         std::uint32_t cursor, std::vector<IssuedDraw>& issued,
-        const float* deferredView)
+        const float* deferredView, ModelCache* models,
+        const level_model_surface::Binding* binding)
     {
         if (cursor >= kMaxDraws)
             return E_INVALIDARG;
@@ -294,6 +342,16 @@ private:
             return E_INVALIDARG;
         if (vertices == 0 || vertices > vbCount)
             return E_INVALIDARG;
+        ModelDrawBind modelBind{};
+        if (binding != nullptr)
+        {
+            // Deferred model draws validate the binding (per-draw, no
+            // rehash) and resolve resident handles before any upload.
+            const HRESULT modelHr = resolveModelDraw(models, *binding,
+                false, deferredView, vbCount, modelBind);
+            if (FAILED(modelHr))
+                return modelHr;
+        }
         const std::uint64_t vbBytes =
             static_cast<std::uint64_t>(vbCount) * kVertexBytes;
         const std::uint64_t ibBytes =
@@ -357,7 +415,17 @@ private:
         std::memcpy(indexUpload.cpu, draw.ib.data(),
             static_cast<std::size_t>(ibBytes));
 
-        list->SetGraphicsRootConstantBufferView(0, constantsUpload.gpu);
+        if (binding != nullptr)
+        {
+            // Model path: b0, the 16 b2 DWORDs, the six SRV tables and
+            // the slot-1 model vertex buffer alongside slot 0.
+            applyModelDraw(list, kRigidModelRoot, modelBind,
+                constantsUpload.gpu, 0);
+        }
+        else
+        {
+            list->SetGraphicsRootConstantBufferView(0, constantsUpload.gpu);
+        }
         D3D12_VERTEX_BUFFER_VIEW vbView{};
         vbView.BufferLocation = vertexUpload.gpu;
         vbView.SizeInBytes = static_cast<UINT>(vbBytes);
@@ -394,39 +462,28 @@ private:
         return S_OK;
     }
 
+    // Legacy two-target pipeline: compiles level_rigid::source alone
+    // (VSMain/PSMain, strictness + O3) through the fixed-signature
+    // PipelineCache. Deferred records never reach here; they use
+    // ensureModel() with their own root signature and PSO instead.
     HRESULT ensure(ID3D12Device* device)
     {
         if (cache_)
             return S_OK;
-        // The pinned mode selects the shader translation unit: legacy
-        // compiles level_rigid::source alone, deferred compiles
-        // level_gbuffer::source prepended to level_rigid::deferredSource.
-        // Entry names stay per-unit (VSMain/PSMain vs VSDeferred/
-        // PSDeferred); flags are strictness + O3 in both modes.
-        const bool deferred = (mode_ == Mode::Deferred);
-        const std::string deferredFull = deferred
-            ? (std::string(level_gbuffer::source) + "\n" +
-                level_rigid::deferredSource)
-            : std::string();
-        const char* srcData =
-            deferred ? deferredFull.c_str() : level_rigid::source;
-        const SIZE_T srcSize = deferred
-            ? static_cast<SIZE_T>(deferredFull.size())
-            : static_cast<SIZE_T>(sizeof(level_rigid::source) - 1);
-        const char* srcName =
-            deferred ? "level_rigid_deferred" : "level_rigid_shader.h";
-        const char* vsEntry = deferred ? "VSDeferred" : "VSMain";
-        const char* psEntry = deferred ? "PSDeferred" : "PSMain";
+        if (mode_ != Mode::Legacy)
+            return E_UNEXPECTED;
         constexpr UINT flags =
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        HRESULT hr = D3DCompile(srcData, srcSize, srcName, nullptr, nullptr,
-            vsEntry, "vs_5_0", flags, 0, &vs_, &errors);
+        HRESULT hr = D3DCompile(level_rigid::source,
+            sizeof(level_rigid::source) - 1, "level_rigid_shader.h",
+            nullptr, nullptr, "VSMain", "vs_5_0", flags, 0, &vs_, &errors);
         if (FAILED(hr) || !vs_ || vs_->GetBufferSize() == 0)
             return FAILED(hr) ? hr : E_FAIL;
         errors.Reset();
-        hr = D3DCompile(srcData, srcSize, srcName, nullptr, nullptr,
-            psEntry, "ps_5_0", flags, 0, &ps_, &errors);
+        hr = D3DCompile(level_rigid::source,
+            sizeof(level_rigid::source) - 1, "level_rigid_shader.h",
+            nullptr, nullptr, "PSMain", "ps_5_0", flags, 0, &ps_, &errors);
         if (FAILED(hr) || !ps_ || ps_->GetBufferSize() == 0)
             return FAILED(hr) ? hr : E_FAIL;
 
@@ -443,14 +500,50 @@ private:
             return hr;
         D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
         fillPipelineDesc(desc);
-        const UINT b0Bytes = deferred
-            ? static_cast<UINT>(sizeof(level_rigid::DeferredConstants))
-            : static_cast<UINT>(sizeof(level_rigid::Constants));
         const std::vector<ShaderBinding> cbuffer = {
-            { "LevelRigidConstants", D3D_SIT_CBUFFER, 0, 1, 0, b0Bytes },
+            { "LevelRigidConstants", D3D_SIT_CBUFFER, 0, 1, 0,
+                static_cast<UINT>(sizeof(level_rigid::Constants)) },
         };
         hr = cache_->get(desc, cbuffer, cbuffer, &pso_);
         return FAILED(hr) ? hr : (pso_ ? S_OK : E_FAIL);
+    }
+
+    // N7 M1 deferred-model pipeline: compiles the shared model variant
+    // (Worker C sources, VSDeferred/PSDeferred, strictness + O3, CPU
+    // reflection validated), builds the model root signature and creates
+    // the dedicated PSO with the slot-1 model input elements. Bypasses
+    // the PipelineCache, whose fixed signature cannot represent b2 or
+    // the texture/sampler tables; the legacy cache is untouched.
+    HRESULT ensureModel(ID3D12Device* device)
+    {
+        if (modelRoot_ && modelPso_)
+            return S_OK;
+        if (device == nullptr)
+            return E_POINTER;
+        if (mode_ != Mode::Deferred)
+            return E_UNEXPECTED;
+        HRESULT hr = compileModelVariant(level_rigid::deferredSource,
+            "level_rigid_deferred_model", "LevelRigidConstants",
+            static_cast<UINT>(sizeof(level_rigid::DeferredConstants)),
+            false, modelVs_, modelPs_);
+        if (FAILED(hr))
+            return hr;
+        hr = createModelRootSignature(device, kRigidModelRoot, &modelRoot_);
+        if (FAILED(hr))
+            return hr;
+        D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
+        const ModelInputLayout modelInput = rigidModelInputLayout();
+        fillModelPipelineDesc(desc, modelRoot_.Get(), modelVs_.Get(),
+            modelPs_.Get(), modelInput.elements, modelInput.count);
+        hr = device->CreateGraphicsPipelineState(
+            &desc, IID_PPV_ARGS(&modelPso_));
+        if (FAILED(hr) || !modelPso_)
+        {
+            modelRoot_.Reset();
+            const HRESULT removed = device->GetDeviceRemovedReason();
+            return FAILED(removed) ? removed : (FAILED(hr) ? hr : E_FAIL);
+        }
+        return S_OK;
     }
 
     // Same MRT/depth/rasterizer contract as the static diagnostic pass,
@@ -540,6 +633,13 @@ private:
     Microsoft::WRL::ComPtr<ID3DBlob> vs_;
     Microsoft::WRL::ComPtr<ID3DBlob> ps_;
     ID3D12PipelineState* pso_ = nullptr;
+    // N7 M1 deferred-model state: its own root signature and PSO (the
+    // fixed-signature PipelineCache cannot represent b2 or the
+    // texture/sampler tables). Released by reset(); call after GPU idle.
+    Microsoft::WRL::ComPtr<ID3D12RootSignature> modelRoot_;
+    Microsoft::WRL::ComPtr<ID3DBlob> modelVs_;
+    Microsoft::WRL::ComPtr<ID3DBlob> modelPs_;
+    ID3D12PipelineState* modelPso_ = nullptr;
 };
 
 } // namespace r5::native
