@@ -6,6 +6,7 @@ that the background is now the sky: id 0, depth 1, opaque alpha 255 on every
 pixel; diagnostic magenta is still required on kind 0. All planes (id, depth,
 color incl. sky, raw main.issued receipts, main.trees) stay strict byte-exact
 across the pair.
+N5 optional parameterization by Gemini 4 Hydrogen Medium.
 
 New N4.4 gates, fail closed with no silent threshold:
 
@@ -70,7 +71,7 @@ SKY_RE = re.compile(r"LEVELSKY ([0-9]+) main ((?:[0-9a-f]{8} ){16}[0-9a-f]{8})")
 VP_RE = re.compile(r"CORDONVP ([0-9]+) main ((?:[0-9a-f]{8} ){15}[0-9a-f]{8})")
 
 
-def _marker_rows(text, label, devs, marker, regex):
+def _marker_rows(text, label, devs, marker, regex, frame_count=1901):
     """Strictly parse one canonical ordered <marker> <dev> main <N lowercase
     hex8 words> row per CORDONLIVE record: exactly one marker per physical
     line, one row per play, in device order, view main. Prefixes before the
@@ -85,20 +86,20 @@ def _marker_rows(text, label, devs, marker, regex):
         require(match, f"{label}: malformed {marker} line at {i}")
         dev = foliage._canonical_uint32(match.group(1), label, i, "dev")
         rows.append(dict(dev=dev, words=tuple(match.group(2).split())))
-    require(len(rows) == len(devs) == 1901, f"{label}: {marker} stream length {len(rows)}")
+    require(len(rows) == len(devs) == frame_count, f"{label}: {marker} stream length {len(rows)}")
     for i, (row, dev) in enumerate(zip(rows, devs)):
         require(row["dev"] == dev, f"{label}: {marker} dev/order mismatch at {i}")
     return rows
 
 
-def sky_rows(text, label, devs):
+def sky_rows(text, label, devs, frame_count=1901):
     """LEVELSKY <dev> main <17 hex8 words> rows, one per CORDONLIVE record."""
-    return _marker_rows(text, label, devs, "LEVELSKY", SKY_RE)
+    return _marker_rows(text, label, devs, "LEVELSKY", SKY_RE, frame_count=frame_count)
 
 
-def vp_rows(text, label, devs):
+def vp_rows(text, label, devs, frame_count=1901):
     """CORDONVP <dev> main <16 hex8 words> rows, one per CORDONLIVE record."""
-    return _marker_rows(text, label, devs, "CORDONVP", VP_RE)
+    return _marker_rows(text, label, devs, "CORDONVP", VP_RE, frame_count=frame_count)
 
 
 def sky_vals(row, label, i):

@@ -4,6 +4,7 @@ Mistral Large 4 (mistral-large-4-0), December 2026. CPU only. Extends the
 N4.2 surface pair (check_surface_cordon.py) with the foliage receipt stream.
 Per-sample fresh tree pixel counters and multi_instance_batches reporting
 fix by Mistral Large 4 (mistral-large-4-0).
+N5 optional parameterization by Gemini 4 Hydrogen Medium.
 reuses read_run / agreement / route from check_live_cordon.py, the capture
 primitives and bind checks from check_surface_cordon.py (with foliage=True),
 and the verified tree receipt model from check_tree_receipts.py plus
@@ -110,7 +111,7 @@ def _canonical_uint32(token, label, i, field):
     return value
 
 
-def tree_rows(text, label, devs):
+def tree_rows(text, label, devs, frame_count=1901):
     """Strictly parse every LEVELTREE row: exactly one marker per physical
     line, one row per play, in device order, view main. Prefixes before the
     single LEVELTREE token are allowed. Rejects LEVELTREEISSUE, malformed,
@@ -130,7 +131,7 @@ def tree_rows(text, label, devs):
                          instances=_canonical_uint32(instances, label, i, "instances"),
                          digest=digest,
                          zeroTriangles=_canonical_uint32(zero, label, i, "zeroTriangles")))
-    require(len(rows) == len(devs) == 1901, f"{label}: LEVELTREE stream length {len(rows)}")
+    require(len(rows) == len(devs) == frame_count, f"{label}: LEVELTREE stream length {len(rows)}")
     for i, (row, dev) in enumerate(zip(rows, devs)):
         require(row["dev"] == dev, f"{label}: LEVELTREE dev/order mismatch at {i}")
     return rows
@@ -153,9 +154,9 @@ def check_tree_frame(i, trow, d, label):
                 f"{label}: play {i}: empty batch list digest is not the FNV offset basis")
 
 
-def check_tree_frames(trees, stream, label):
-    """Apply check_tree_frame to all 1901 plays, including nonsample rows."""
-    require(len(trees) == len(stream) == 1901, f"{label}: tree frame stream length")
+def check_tree_frames(trees, stream, label, frame_count=1901):
+    """Apply check_tree_frame to all plays, including nonsample rows."""
+    require(len(trees) == len(stream) == frame_count, f"{label}: tree frame stream length")
     for i, (trow, d) in enumerate(zip(trees, stream)):
         check_tree_frame(i, trow, d, label)
 
@@ -231,22 +232,22 @@ def tree_pixel_counts(visible_ids, pixel_counts, visual_types):
     return counts
 
 
-def check_samples(raw, folders, streams, trees, kind_of_shader, atmosphere=False):
+def check_samples(raw, folders, streams, trees, kind_of_shader, atmosphere=False, samples=SAMPLES):
     catalog = level_catalog.parse_level_sources(raw)
     level_catalog.check_ranges(catalog)
     valid, progressive = foliage_ranges(catalog)
     model = tree_receipts.tree_model(raw, catalog)
     for folder in folders:
-        require({f.name for f in (folder / "world").iterdir()} == {f"f{i}" for i in SAMPLES},
+        require({f.name for f in (folder / "world").iterdir()} == {f"f{i}" for i in samples},
                 f"{folder.name}: capture set")
-    samples = {}
+    samples_out = {}
     visible_all = Counter()
     visible_pixels_all = Counter()
     tree_visible = Counter()
     tree_visible_pixels = Counter()
     per_sample_pm = {}
     multi_instance = 0
-    for i in SAMPLES:
+    for i in samples:
         caps = []
         for folder, stream in zip(folders, streams):
             run, id_arr, depth_arr = load_capture(folder / "world" / f"f{i}", WIDTH, HEIGHT,
@@ -307,15 +308,15 @@ def check_samples(raw, folders, streams, trees, kind_of_shader, atmosphere=False
                 batches.append((key, tuple(payload[off:off + tree_receipts.INSTANCE_FLOATS]),
                                 (row[8], row[9])))
         per_sample_pm[i] = batches
-        samples[i] = dict(**metrics, color=delta,
-                          drawn_material_kinds=dict(drawn), visible_material_kinds=dict(visible),
-                          visible_pixel_kinds=dict(visible_pixels),
-                          tree_visible_pixels=dict(tree_pixels_sample),
-                          multi_instance_batches=multi_instance_batches_sample,
-                          diagnostic_draws=diagnostic_draws, diagnostic_draw_count=len(diagnostic_draws),
-                          tree_batches=rec_a["batches"], tree_instances=rec_a["instances"],
-                          tree_digest=rec_a["digest"], zero_triangles=trow["zeroTriangles"],
-                          sha256={p.name: sha(p) for p in sorted((folders[0] / "world" / f"f{i}").iterdir())})
+        samples_out[i] = dict(**metrics, color=delta,
+                              drawn_material_kinds=dict(drawn), visible_material_kinds=dict(visible),
+                              visible_pixel_kinds=dict(visible_pixels),
+                              tree_visible_pixels=dict(tree_pixels_sample),
+                              multi_instance_batches=multi_instance_batches_sample,
+                              diagnostic_draws=diagnostic_draws, diagnostic_draw_count=len(diagnostic_draws),
+                              tree_batches=rec_a["batches"], tree_instances=rec_a["instances"],
+                              tree_digest=rec_a["digest"], zero_triangles=trow["zeroTriangles"],
+                              sha256={p.name: sha(p) for p in sorted((folders[0] / "world" / f"f{i}").iterdir())})
     require_visible_coverage(visible_all)
     for kind, name in ((level_texture.KIND_BASE, "base"), (level_texture.KIND_CUTOUT, "cutout")):
         require(visible_all.get(kind, 0) > 0, f"no visible {name} draw across samples")
@@ -327,10 +328,10 @@ def check_samples(raw, folders, streams, trees, kind_of_shader, atmosphere=False
     require(multi_instance > 0, "no multi-instance tree batch across samples")
     transitions, example = pm_transitions(per_sample_pm)
     require(transitions > 0, "no PM source instance at two different windows across two samples")
-    return samples, dict(pm_transitions=transitions, pm_transition_example=example,
-                         visible_pixel_kinds=dict(visible_pixels_all),
-                         tree_visible_pixels=dict(tree_visible_pixels),
-                         multi_instance_batches=multi_instance)
+    return samples_out, dict(pm_transitions=transitions, pm_transition_example=example,
+                             visible_pixel_kinds=dict(visible_pixels_all),
+                             tree_visible_pixels=dict(tree_visible_pixels),
+                             multi_instance_batches=multi_instance)
 
 
 class _Sink:

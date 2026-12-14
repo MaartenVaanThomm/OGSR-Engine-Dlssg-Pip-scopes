@@ -1,5 +1,9 @@
-"""Verify live N3 Cordon diagnostics. GPT-6.3 Astra (Codex), December 2026."""
+"""Verify live N3 Cordon diagnostics. GPT-6.3 Astra (Codex), December 2026.
+
+N5 optional parameterization by Gemini 4 Hydrogen Medium.
+"""
 from collections import defaultdict
+import csv as csv_mod
 from pathlib import Path
 import argparse
 import hashlib
@@ -25,9 +29,11 @@ RECORD = re.compile(
 FIELDS = "play dev sector sectors traversal candidates visible skipped progressive empty lod draws issued".split()
 
 
-def records(text, rows):
+def records(text, rows, frame_count=1901, sector_fn=None):
+    if sector_fn is None:
+        sector_fn = lambda i: 15 if i < 1769 else 4
     lines = [line[line.index("CORDONLIVE "):] for line in text.splitlines() if "CORDONLIVE " in line]
-    require(len(lines) == len(rows) == 1901, "incomplete live record stream")
+    require(len(lines) == len(rows) == frame_count, "incomplete live record stream")
     out = []
     for i, (line, row) in enumerate(zip(lines, rows)):
         match = RECORD.fullmatch(line)
@@ -35,7 +41,7 @@ def records(text, rows):
         d = {k: v if k in ("traversal", "visible", "lod", "issued") else int(v)
              for k, v in zip(FIELDS, match.groups())}
         require(d["play"] == i == row["play_frame"] and d["dev"] == row["dev_frame"], f"clock at {i}")
-        require(d["sector"] == row["sector"] == (15 if i < 1769 else 4) and d["sectors"], f"sector at {i}")
+        require(d["sector"] == row["sector"] == sector_fn(i) and d["sectors"], f"sector at {i}")
         require(d["candidates"] == d["draws"] + d["skipped"] + d["empty"] and
                 0 <= d["empty"] <= d["progressive"] <= d["draws"] + d["empty"] and d["draws"],
                 f"disposition at {i}")
@@ -43,13 +49,13 @@ def records(text, rows):
     return out
 
 
-def agreement(actual, reference):
-    require(len(actual) == len(reference) == 1901, "frame count")
+def agreement(actual, reference, frame_count=1901):
+    require(len(actual) == len(reference) == frame_count, "frame count")
     for a, b in zip(actual, reference):
         require(a == b, f"play {a['play']} differs in {[k for k in FIELDS if a[k] != b[k]]}")
 
 
-def check_gpu(text, frames, reload):
+def check_gpu(text, frames, reload, frame_count=1901):
     require("R5VK live entering object creation" in text and "R5VK game exit=0" in text
             and "slots=2 validation=1" in text and "R5VK game validation layer VK_LAYER_KHRONOS_validation" in text,
             "missing live startup, validation or exit")
@@ -73,7 +79,7 @@ def check_gpu(text, frames, reload):
             len(recorded) == text.count("R5VK world recorded ") == text.count("R5VK world presented "),
             "record/present mismatch")
     total = int(teardown[0][0])
-    require(len(recorded) > 1901 and [int(r[4]) for r in recorded] == list(range(total-len(recorded), total)),
+    require(len(recorded) > frame_count and [int(r[4]) for r in recorded] == list(range(total-len(recorded), total)),
             "serial gap")
     parts = text.split("CORDONLIVE play=")[1:]
     for i, (d, part) in enumerate(zip(frames, parts)):
@@ -87,22 +93,36 @@ def check_gpu(text, frames, reload):
                 validation_errors=0, validation_warnings=0)
 
 
-def read_run(folder, role):
+def read_run(folder, role, frame_count=1901, completed_frames=None, samples=SAMPLES,
+             validate_route=True, sector_fn=None):
+    if completed_frames is None:
+        completed_frames = frame_count + 10
     text = (folder / "game.log").read_text(errors="replace")
-    require("immersion_replay: done frames=1911 " in text and "FATAL ERROR" not in text, "replay failure")
+    require(f"immersion_replay: done frames={completed_frames} " in text and "FATAL ERROR" not in text, "replay failure")
     csv, = folder.glob("*.route.csv")
-    report, rows = route.validate_run(csv, route.load_profile(ROUTE / "profiles/cordon-vulkan-n0-preview.json"),
-                                      route.load_portal(ROUTE / "portals/l01_escape_portal39.json"))
-    require(report.ok and not report.warnings, f"route errors {report.errors} {report.warnings}")
-    frames = records(text, [row for row in rows if row["play_frame"] >= 0])
+    if validate_route:
+        report, rows = route.validate_run(csv, route.load_profile(ROUTE / "profiles/cordon-vulkan-n0-preview.json"),
+                                          route.load_portal(ROUTE / "portals/l01_escape_portal39.json"))
+        require(report.ok and not report.warnings, f"route errors {report.errors} {report.warnings}")
+    else:
+        report = None
+        with csv.open(encoding="utf-8", newline="") as handle:
+            rows = [
+                {"play_frame": int(float(r["play_frame"])),
+                 "dev_frame": int(float(r["dev_frame"])),
+                 "sector": int(float(r["sector"]))}
+                for r in csv_mod.DictReader(handle)
+            ]
+    frames = records(text, [row for row in rows if row["play_frame"] >= 0],
+                     frame_count=frame_count, sector_fn=sector_fn)
     summary = dict(route_sha256=sha(csv), log_sha256=sha(folder / "game.log"),
                    records_sha256=hashlib.sha256(json.dumps(frames, sort_keys=True).encode()).hexdigest())
     if role == "r4":
         refs = re.findall(r"CORDONREF play=(\d+) draws=(\d+) ok=1", text)
-        require("R5VK world " not in text and refs == [(str(i), str(frames[i]["draws"])) for i in SAMPLES],
+        require("R5VK world " not in text and refs == [(str(i), str(frames[i]["draws"])) for i in samples],
                 "R4 reference capture")
     else:
-        summary.update(check_gpu(text, frames, role == "reload"))
+        summary.update(check_gpu(text, frames, role == "reload", frame_count=frame_count))
     return frames, report, rows, summary
 
 
@@ -134,12 +154,12 @@ def check_rows(rows, d, valid, progressive):
     require(digest == d["issued"], "issued digest")
 
 
-def check_samples(raw, folders, streams):
+def check_samples(raw, folders, streams, samples=SAMPLES):
     valid, progressive = catalog_ranges(raw)
-    seen, changes, samples = {}, defaultdict(set), {}
+    seen, changes, samples_out = {}, defaultdict(set), {}
     for folder in folders:
-        require({f.name for f in (folder / "world").iterdir()} == {f"f{i}" for i in SAMPLES}, "capture set")
-    for i in SAMPLES:
+        require({f.name for f in (folder / "world").iterdir()} == {f"f{i}" for i in samples}, "capture set")
+    for i in samples:
         ref = None
         for folder, stream in zip(folders, streams):
             path = folder / "world" / f"f{i}"
@@ -155,14 +175,14 @@ def check_samples(raw, folders, streams):
             for row in ref.rows:
                 if row[1] in progressive:
                     changes[row[1]].add(row[7:])
-            samples[i] = dict(stream[i], visible_ids=len(seen[i]), changed_pixels_per_plane=[0, 0, 0],
-                              sha256={p.name: sha(p) for p in sorted(path.iterdir())})
+            samples_out[i] = dict(stream[i], visible_ids=len(seen[i]), changed_pixels_per_plane=[0, 0, 0],
+                                  sha256={p.name: sha(p) for p in sorted(path.iterdir())})
     entered = sorted(seen[1775] - seen[1760])
     left = sorted(seen[1760] - seen[1775])
     require(entered and left, "no doorway turnover")
     variable = sorted(k for k, windows in changes.items() if len(windows) > 1)
     require(variable, "no progressive range changes")
-    return dict(samples=samples, entering_ids=entered, leaving_ids=left,
+    return dict(samples=samples_out, entering_ids=entered, leaving_ids=left,
                 changing_progressive_visuals=len(variable), example_visual=variable[0],
                 example_ranges=sorted(changes[variable[0]]))
 
