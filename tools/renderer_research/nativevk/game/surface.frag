@@ -23,6 +23,8 @@
 // Lit variant (objectNormal/viewDepth inputs, Atmosphere UBO, orderedDot3
 // and normalized helpers, the irradiance/fog block) by GLM-5.3-flash (T3
 // Code), worker N4.4 GLSL.
+// Lit fog FXC-order revision by Gemini 4 Hydrogen (Medium) (T3 Code),
+// worker N62Fog.
 layout(location=0) in vec2 uv;
 #ifdef LIT
 layout(location=1) in vec3 objectNormal;
@@ -102,7 +104,10 @@ void main()
 #ifdef LIT
     // lit != 0u && kind != 0u: the diagnostic magenta of kind == 0 is never
     // lit. Everything below mirrors the HLSL statement for statement, with
-    // saturate as clamp, lerp as mix and rsqrt as inversesqrt.
+    // saturate as clamp, rsqrt as inversesqrt and the final fog lerp written
+    // in the explicit FXC order (delta = fog - litColor; scaled = fogFactor *
+    // delta; litColor + scaled) instead of mix(), whose single FMix drifted
+    // one code on two static geometry pixels.
     if (pc.kind != 0u)
     {
         precise vec3 normal = normalized(objectNormal);
@@ -114,7 +119,9 @@ void main()
         precise float fogFactor =
             clamp((viewDepth - atmosphere.skyFogNear.w) / (atmosphere.fogFogFar.w - atmosphere.skyFogNear.w), 0.0, 1.0);
         precise vec3 litColor = color.rgb * irradiance;
-        color.rgb = mix(litColor, atmosphere.fogFogFar.xyz, fogFactor);
+        precise vec3 delta = atmosphere.fogFogFar.xyz - litColor;
+        precise vec3 scaled = fogFactor * delta;
+        color.rgb = litColor + scaled;
     }
 #endif
     visual = pc.visual + 1u;

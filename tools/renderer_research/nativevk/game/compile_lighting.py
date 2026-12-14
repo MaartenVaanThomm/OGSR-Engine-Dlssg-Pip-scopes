@@ -5,6 +5,8 @@ embedded SPIR-V header.
 GLM-5.3-flash (T3 Code), worker N4.4 GLSL.
 Sky cross/gradient FXC-order revision by GLM-5.3-flash (T3 Code), worker
 N4.4 Sky.
+Lit fog FXC-order revision by Gemini 4 Hydrogen (Medium) (T3 Code),
+worker N62Fog.
 sdk_tool, run, parse_lines, canonical, collect, located, block_struct,
 check_push_constants and the header array emitter are reused from
 compile_surface.py (GLM-5.3-flash (T3 Code), workers N4.2/N4.3 GLSL); their
@@ -32,10 +34,13 @@ ogsr_engine/Include/level_surface_shader.h at 459263f0c:
   OpKill. Inputs are locations 0..2 (vec2 uv, vec3 objectNormal,
   float viewDepth = clip W), outputs are locations 0..2 (uint visual + 1
   and two vec4 rendered color outputs with alpha 1). Set 0 bindings 0..5
-  are the same six combined image samplers as the unlit build. The
-  NoContraction floor of 22 keeps the unlit terrain math (14 decorations)
-  plus the lit irradiance/fog chains (17 more, 31 measured with glslang
-  16.6.0).
+  are the same six combined image samplers as the unlit build. The FMix
+  extended instruction is rejected: PSMain.asm (FXC 10.1 /Ges /O3) lowers
+  the fog lerp to delta = fog.xyz - litColor, scaled = fogFactor * delta,
+  result = litColor + scaled, so the module must carry that unfused shape.
+  The NoContraction floor of 34 keeps the unlit terrain math (14
+  decorations) plus the lit irradiance/fog chains (20 more, 34 measured with
+  glslang 16.6.0).
 - skyVertex mirrors VSSky: no attributes, push constants or descriptors;
   the only input is the VertexIndex builtin (gl_VertexIndex 0..2), output
   location 0 is the vec2 NDC pair plus the Position builtin, and the
@@ -87,13 +92,14 @@ FRAGMENT_OUTPUTS = {0: "uint32", 1: "vec4", 2: "vec4"}
 SKY_VERTEX_INPUTS = {}
 SKY_VERTEX_OUTPUTS = {0: "vec2"}
 SKY_FRAGMENT_INPUTS = {0: "vec2"}
-# Measured with VulkanSDK 1.4.363.0 (glslang 16.6.0): litFragment 31
-# (unlit terrain 14 + lighting chains 17), skyFragment 23 with the explicit
-# FXC cross and gradient chains (the pre-B build measured 17, and a probe
-# dropping the precise qualifiers of the ray/column locals now keeps 23
-# because the explicit chain propagates precision by usage), and every
-# build collapses to 0 when every precise qualifier is dropped.
-LIT_FRAGMENT_CONTRACTIONS = 22
+# Measured with VulkanSDK 1.4.363.0 (glslang 16.6.0): litFragment 34
+# (unlit terrain 14 + lighting and explicit FXC fog chains 20), skyFragment
+# 23 with the explicit FXC cross and gradient chains (the pre-B build
+# measured 17, and a probe dropping the precise qualifiers of the
+# ray/column locals now keeps 23 because the explicit chain propagates
+# precision by usage), and every build collapses to 0 when every precise
+# qualifier is dropped.
+LIT_FRAGMENT_CONTRACTIONS = 34
 SKY_FRAGMENT_CONTRACTIONS = 23
 # level_view::Atmosphere as five std140 vec4s: sky+fogNear, fog+fogFar,
 # sun+pad, direction+pad, ambient+pad (80 bytes).
@@ -280,8 +286,13 @@ def check_lit_fragment(disassembly):
     if contractions < LIT_FRAGMENT_CONTRACTIONS:
         raise SystemExit(f"compile_lighting: litFragment math lost its NoContraction (precise) "
                          f"decorations ({contractions} < {LIT_FRAGMENT_CONTRACTIONS})")
-    if extinst_counts(disassembly).get("InverseSqrt", 0) < 1:
+    counts = extinst_counts(disassembly)
+    if counts.get("InverseSqrt", 0) < 1:
         raise SystemExit("compile_lighting: litFragment lost the inversesqrt of normalized()")
+    if counts.get("FMix", 0):
+        raise SystemExit("compile_lighting: litFragment must not use the FMix extended "
+                         "instruction; the fog blend is the explicit FXC "
+                         "litColor + fogFactor * (fog - litColor) chain")
     composite = [operands for _, opcode, operands in parse_lines(disassembly) if opcode == "ConstantComposite"]
     magenta = [ops for ops in composite if len(ops) == 5 and ops[0] == "%v4float"
                and is_constant(table, ops[1], "Constant", ["%float", "1"])
@@ -387,6 +398,7 @@ def main():
             "// Generated from surface.frag (-DLIT=1), sky.vert and sky.frag by compile_lighting.py.",
             "// GLM-5.3-flash (T3 Code), worker N4.4 GLSL.",
             "// Sky cross/gradient FXC-order revision by GLM-5.3-flash (T3 Code), worker N4.4 Sky.",
+            "// Lit fog FXC-order revision by Gemini 4 Hydrogen (Medium) (T3 Code), worker N62Fog.",
             "#pragma once",
             "#include <cstdint>",
             "namespace gamevk::lighting_spv {",

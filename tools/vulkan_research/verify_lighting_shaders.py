@@ -3,6 +3,8 @@ Surface hash refreshed to the b5ab7eca7 measured instance FMA order by
 GLM-5.3-flash (T3 Code), worker N4.4 Pin.
 Sky cross/gradient FXC-order revision by GLM-5.3-flash (T3 Code), worker
 N4.4 Sky.
+Lit fog FXC-order revision by Gemini 4 Hydrogen (Medium) (T3 Code),
+worker N62Fog.
 
 Independent lighting-side counterpart of verify_surface_shaders.py: it runs
 compile_lighting.py (glslangValidator, spirv-val, spirv-dis reflection)
@@ -10,10 +12,12 @@ against copies of surface.frag/sky.vert/sky.frag, byte-compares the fresh
 header with the built one to fail closed on a stale header, recompiles in a
 second scratch directory for determinism, pins the exact source lines the
 SPIR-V reflection cannot see (the column-major vp column extraction of
-PSSky, the VSSky NDC corners and the lit kind != 0 guard that keeps the
-diagnostic magenta unlit), then corrupts the sources in 28 ways (13 lit
-fragment, 12 sky fragment, 3 sky vertex) that must each be rejected with its
-documented reason and leave no header behind. The sky fragment reflection
+PSSky, the VSSky NDC corners, the lit kind != 0 guard that keeps the
+diagnostic magenta unlit and the explicit lit fog order), then corrupts the
+sources in 30 ways (15 lit fragment, 12 sky fragment, 3 sky vertex) that must
+each be rejected with its documented reason and leave no header behind. The
+lit fragment reflection rejects FMix and pins the 34 NoContraction count,
+while controls revert the lit fog to mix() or wrong delta arithmetic. The sky fragment reflection
 pins the explicit PSSky.asm (FXC 10.1 /Ges /O3) unfused order: the Cross and
 FMix extended instructions are rejected, the cross must be the x.yzx *
 y.zxy and x.zxy * y.yzx swizzled multiplies minus their difference, and a
@@ -46,7 +50,10 @@ PINS = {
     "sky.vert": ("corner = vec2(-1.0, -1.0);",
                  "corner = vec2(3.0, -1.0);",
                  "corner = vec2(-1.0, 3.0);"),
-    "surface.frag": ("if (pc.kind != 0u)",),
+    "surface.frag": ("if (pc.kind != 0u)",
+                     "precise vec3 delta = atmosphere.fogFogFar.xyz - litColor;",
+                     "precise vec3 scaled = fogFactor * delta;",
+                     "color.rgb = litColor + scaled;"),
 }
 # (label, corrupted source, old text, new text, required rejection reason).
 # Pin controls (skycolumn, skyvertcorner) still compile; they are rejected
@@ -65,6 +72,8 @@ CONTROLS = [
     ("litkill", "surface.frag", "            discard;", "            ;", "lost OpKill for the cutout discard"),
     ("litmagenta", "surface.frag", "color = vec4(1.0, 0.0, 1.0, 1.0);", "color = vec4(1.0, 0.0, 0.0, 1.0);", "diagnostic magenta"),
     ("litinverse", "surface.frag", "inversesqrt(lengthSquared);", "1.0 / sqrt(lengthSquared);", "lost the inversesqrt"),
+    ("litfogmixback", "surface.frag", "precise vec3 delta = atmosphere.fogFogFar.xyz - litColor;\n        precise vec3 scaled = fogFactor * delta;\n        color.rgb = litColor + scaled;", "color.rgb = mix(litColor, atmosphere.fogFogFar.xyz, fogFactor);", "must not use the FMix extended instruction"),
+    ("litfogwrongarith", "surface.frag", "precise vec3 delta = atmosphere.fogFogFar.xyz - litColor;", "precise vec3 delta = litColor - atmosphere.fogFogFar.xyz;", "fog delta order"),
     ("skyvarying", "sky.frag", "layout(location=0) in vec2 ndc;", "layout(location=2) in vec2 ndc;", "skyFragment inputs differ"),
     ("skysampler", "sky.frag", "layout(set=1, binding=0, std140) uniform Atmosphere", "layout(set=0, binding=6) uniform sampler2D extraSampler;\nlayout(set=1, binding=0, std140) uniform Atmosphere", "must declare no samplers"),
     ("skykill", "sky.frag", "    visual = 0u;", "    if (ndc.x < -2.0)\n        discard;\n    visual = 0u;", "must not kill or demote"),
