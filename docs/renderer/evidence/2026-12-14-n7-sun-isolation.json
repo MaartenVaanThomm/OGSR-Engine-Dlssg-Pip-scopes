@@ -1,0 +1,153 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "base": "669738fa1",
+  "change": "Private build restoring Lights.UpdateSun on the native input-disabled path at the same per-view site. No candidate export or extra draws.",
+  "exe_sha256": "f2cb7d7ffdf83f36a188c92adb2969780e1853a10eac15ceca821f900141f4fc",
+  "route_sha256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+  "source_sha256": "fa02c2441fcf816d6510adc931ddc2ed8b017f1f3833dc8f8c734eb964e48b52",
+  "startup": "pass",
+  "life": "pass",
+  "retired": 2947,
+  "direct": 2919,
+  "comparisons": {
+    "lc12": {
+      "route_match": true,
+      "sample_files": 142,
+      "different": [],
+      "markers": {
+        "LEVELIVE view": {
+          "rows": 3169,
+          "differences": 0
+        },
+        "LEVELLOD": {
+          "rows": 3169,
+          "differences": 0
+        },
+        "LEVELTREE": {
+          "rows": 3169,
+          "differences": 0
+        },
+        "LEVELSKY": {
+          "rows": 3169,
+          "differences": 0
+        },
+        "LEVELRIGID": {
+          "rows": 3169,
+          "differences": 0
+        },
+        "LEVELRIGIDKEY": {
+          "rows": 3169,
+          "differences": 0
+        },
+        "LEVELSKIN": {
+          "rows": 3169,
+          "differences": 0
+        },
+        "LEVELHANDS": {
+          "rows": 2919,
+          "differences": 0
+        },
+        "LEVELTORCH": {
+          "rows": 2551,
+          "differences": 0
+        },
+        "LEVELACTION": {
+          "rows": 4,
+          "differences": 0
+        },
+        "LEVELSWITCH": {
+          "rows": 2,
+          "differences": 0
+        }
+      }
+    },
+    "lo12": {
+      "route_match": true,
+      "sample_files": 142,
+      "different": [
+        "f250/main.depth.raw",
+        "f250/main.rigid",
+        "f250/main.skin",
+        "f251/main.depth.raw",
+        "f251/main.rigid",
+        "f251/main.skin",
+        "f439/main.color.raw",
+        "f439/main.depth.raw",
+        "f439/main.id.raw",
+        "f439/main.rigid",
+        "f439/main.skin",
+        "f440/main.color.raw",
+        "f440/main.depth.raw",
+        "f440/main.id.raw",
+        "f440/main.rigid",
+        "f440/main.skin",
+        "f441/main.color.raw",
+        "f441/main.depth.raw",
+        "f441/main.id.raw",
+        "f441/main.rigid",
+        "f441/main.skin",
+        "f489/main.color.raw",
+        "f489/main.depth.raw",
+        "f489/main.skin",
+        "f490/main.depth.raw",
+        "f490/main.skin",
+        "f710/main.skin",
+        "f712/main.skin",
+        "f759/main.skin",
+        "f760/main.skin",
+        "f80/main.color.raw",
+        "f80/main.depth.raw",
+        "f80/main.rigid",
+        "f80/main.skin",
+        "f800/main.skin"
+      ],
+      "markers": {
+        "LEVELIVE view": {
+          "rows": 3169,
+          "differences": 0
+        },
+        "LEVELLOD": {
+          "rows": 3169,
+          "differences": 0
+        },
+        "LEVELTREE": {
+          "rows": 3169,
+          "differences": 0
+        },
+        "LEVELSKY": {
+          "rows": 3169,
+          "differences": 0
+        },
+        "LEVELRIGID": {
+          "rows": 3169,
+          "differences": 769
+        },
+        "LEVELRIGIDKEY": {
+          "rows": 3169,
+          "differences": 754
+        },
+        "LEVELSKIN": {
+          "rows": 3169,
+          "differences": 1768
+        },
+        "LEVELHANDS": {
+          "rows": 2919,
+          "differences": 0
+        },
+        "LEVELTORCH": {
+          "rows": 2551,
+          "differences": 0
+        },
+        "LEVELACTION": {
+          "rows": 4,
+          "differences": 0
+        },
+        "LEVELSWITCH": {
+          "rows": 2,
+          "differences": 0
+        }
+      }
+    }
+  }
+}

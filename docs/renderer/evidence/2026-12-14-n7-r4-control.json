@@ -1,0 +1,156 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "profile": "cordon-ga-reference-v3",
+  "purpose": "Full R4 control before native lighting changes",
+  "base": "9b4aa15f3",
+  "plays": [
+    80,
+    250,
+    251,
+    800,
+    1775
+  ],
+  "draw_play": 250,
+  "run": {
+    "bs": {
+      "revision": "b8377d682",
+      "exe_sha256": "d9ecf01896cbd2340ebaa97d569f8cf8ee1e5f6362c7104567d3d7c6c6aad13e",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "attachments": 78,
+      "archived": true
+    },
+    "n7ra": {
+      "revision": "442e43264",
+      "exe_sha256": "058bf724a4f4f8b8f936bf4d11ebaf9334b7372c238286d87cb81cbebaff06c4",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "attachments": 78,
+      "archived": false
+    },
+    "n7rb": {
+      "revision": "442e43264",
+      "exe_sha256": "058bf724a4f4f8b8f936bf4d11ebaf9334b7372c238286d87cb81cbebaff06c4",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "attachments": 78,
+      "archived": false
+    },
+    "n7rc": {
+      "revision": "b8377d682",
+      "exe_sha256": "d9ecf01896cbd2340ebaa97d569f8cf8ee1e5f6362c7104567d3d7c6c6aad13e",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "attachments": 78,
+      "archived": false
+    },
+    "ca": {
+      "revision": "b8377d682",
+      "exe_sha256": "d9ecf01896cbd2340ebaa97d569f8cf8ee1e5f6362c7104567d3d7c6c6aad13e",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "attachments": 78,
+      "archived": false
+    }
+  },
+  "pairs": [
+    {
+      "a": "n7ra",
+      "b": "n7rb",
+      "ordered_issue": true,
+      "snapshot": true,
+      "passes": true,
+      "batches": true,
+      "dynamic": true,
+      "image_gate": "gate_passed",
+      "byte_exact": 54,
+      "failed_metrics": 0,
+      "affected_targets": 0,
+      "failed_by_play": {}
+    },
+    {
+      "a": "n7rc",
+      "b": "ca",
+      "ordered_issue": true,
+      "snapshot": true,
+      "passes": true,
+      "batches": true,
+      "dynamic": true,
+      "image_gate": "gate_passed",
+      "byte_exact": 54,
+      "failed_metrics": 0,
+      "affected_targets": 0,
+      "failed_by_play": {}
+    },
+    {
+      "a": "n7ra",
+      "b": "n7rc",
+      "ordered_issue": true,
+      "snapshot": true,
+      "passes": true,
+      "batches": true,
+      "dynamic": false,
+      "image_gate": "gate_passed",
+      "byte_exact": 43,
+      "failed_metrics": 0,
+      "affected_targets": 0,
+      "failed_by_play": {}
+    },
+    {
+      "a": "bs",
+      "b": "n7ra",
+      "ordered_issue": true,
+      "snapshot": true,
+      "passes": true,
+      "batches": true,
+      "dynamic": false,
+      "image_gate": "gate_failed",
+      "byte_exact": 6,
+      "failed_metrics": 66,
+      "affected_targets": 26,
+      "failed_by_play": {
+        "f250": 8,
+        "f251": 14,
+        "f800": 44
+      }
+    },
+    {
+      "a": "bs",
+      "b": "n7rc",
+      "ordered_issue": true,
+      "snapshot": true,
+      "passes": true,
+      "batches": true,
+      "dynamic": false,
+      "image_gate": "gate_failed",
+      "byte_exact": 6,
+      "failed_metrics": 66,
+      "affected_targets": 26,
+      "failed_by_play": {
+        "f250": 8,
+        "f251": 14,
+        "f800": 44
+      }
+    },
+    {
+      "a": "bs",
+      "b": "ca",
+      "ordered_issue": true,
+      "snapshot": true,
+      "passes": true,
+      "batches": true,
+      "dynamic": false,
+      "image_gate": "gate_failed",
+      "byte_exact": 6,
+      "failed_metrics": 66,
+      "affected_targets": 26,
+      "failed_by_play": {
+        "f250": 8,
+        "f251": 14,
+        "f800": 44
+      }
+    }
+  ],
+  "limits": [
+    "Same executable repeats here do not establish archived parity. Preserve all original bounds.",
+    "Different ordered dynamic draws between release builds. The issue and snapshot summaries alone cannot detect this.",
+    "The archived N0 build itself differed from its earlier run for owner 8443 in both views and all six cascade lists. Translation difference 0.0014452065 m. No cause established.",
+    "No native lighting verdict."
+  ]
+}

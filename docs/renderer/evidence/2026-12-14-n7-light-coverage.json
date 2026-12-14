@@ -1,0 +1,276 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "status": "R4 geometric screen coverage only. No native shading or per-light causal claim.",
+  "source": "ia camera, issue constants, position and stencil. pc before and after local lights, position and stencil. Ordinals zero based within the sorted candidate list of each view.",
+  "views": [
+    {
+      "play": 80,
+      "view": "main",
+      "issues": 28,
+      "foreground": 3513681,
+      "same_depth": 3513679,
+      "inside_any_effective": 10136,
+      "inside_any_radius": 11782,
+      "local_changes": 3653,
+      "local_changes_same_depth": 3653,
+      "local_changes_inside_effective_same_depth": 3653,
+      "local_changes_outside_radius_same_depth": 0,
+      "candidate_sector_pixels": 10136,
+      "issued_sector_pixels": 10136,
+      "changed_outside_sectors": 0,
+      "affected_by_removing_one_issued_sector": {
+        "13": 78,
+        "16": 10,
+        "18": 74,
+        "19": 973,
+        "21": 1,
+        "22": 126,
+        "23": 638,
+        "60": 1663
+      },
+      "nonempty_sector_count": 13,
+      "mismatched_point": [],
+      "sha256": {
+        "ia_position": "355e2cd0f647e54d084216cd8bd07b4daf326bedb420635a4727b8c2fef261da",
+        "ia_depth": "04a80296aab50f16a3686fd3f7abc0857300223ffc63a2c4b1f0589cd6b07ad0",
+        "pc_prelocal": "5af20427bacf10477dd8977d22bf3b03a68d6956c215700a11a702c8b6d68bf0",
+        "pc_position": "375d8fcd7e03f1ab11fe5002cb2ac0bc862d7f52d15c26fd60baf3add693e952",
+        "pc_depth": "cb841eb2605e598e758fa75f2341e9d5b709296ba50ab539eb9064c5a21fd5c9",
+        "pc_accum": "ce941ed6db71697a9af9fba49999fa0c61766dd1be4d0685b75fdf17c02bbbcc"
+      }
+    },
+    {
+      "play": 250,
+      "view": "pip",
+      "issues": 17,
+      "foreground": 508254,
+      "same_depth": 508254,
+      "inside_any_effective": 7526,
+      "inside_any_radius": 8559,
+      "local_changes": 1791,
+      "local_changes_same_depth": 1791,
+      "local_changes_inside_effective_same_depth": 1791,
+      "local_changes_outside_radius_same_depth": 0,
+      "candidate_sector_pixels": 7526,
+      "issued_sector_pixels": 7526,
+      "changed_outside_sectors": 0,
+      "affected_by_removing_one_issued_sector": {
+        "1": 190,
+        "4": 18,
+        "6": 10,
+        "7": 202,
+        "11": 1363,
+        "14": 8
+      },
+      "nonempty_sector_count": 7,
+      "mismatched_point": [],
+      "sha256": {
+        "ia_position": "a2b19eeeeb3c1efb33ba93b502244c542f763267d3cb8b99fca3d69e84f0fcbd",
+        "ia_depth": "fa597520091fa82dc9b86f6f7e0aab89c9473f81a1020bc5c725901eddf4d381",
+        "pc_prelocal": "77c5dfb25b86f4eac4d9d3417a183eff4e2144d58f64fadb2011107fe7e3b330",
+        "pc_position": "a2b19eeeeb3c1efb33ba93b502244c542f763267d3cb8b99fca3d69e84f0fcbd",
+        "pc_depth": "fa597520091fa82dc9b86f6f7e0aab89c9473f81a1020bc5c725901eddf4d381",
+        "pc_accum": "d2fe90b274968a08f0bef5f9e122f7f64110d64bae4b36ec9162c7bf74cc703e"
+      }
+    },
+    {
+      "play": 250,
+      "view": "main",
+      "issues": 28,
+      "foreground": 3511748,
+      "same_depth": 3511748,
+      "inside_any_effective": 6270,
+      "inside_any_radius": 7381,
+      "local_changes": 3319,
+      "local_changes_same_depth": 3319,
+      "local_changes_inside_effective_same_depth": 3319,
+      "local_changes_outside_radius_same_depth": 0,
+      "candidate_sector_pixels": 6270,
+      "issued_sector_pixels": 6270,
+      "changed_outside_sectors": 0,
+      "affected_by_removing_one_issued_sector": {
+        "13": 95,
+        "18": 42,
+        "19": 898,
+        "21": 7,
+        "22": 160,
+        "23": 347,
+        "60": 1688
+      },
+      "nonempty_sector_count": 12,
+      "mismatched_point": [
+        {
+          "ordinal": 64,
+          "source": "point",
+          "range": 3.0,
+          "in_radius": 0,
+          "in_effective": 0,
+          "any_local_change_in_effective": 0
+        }
+      ],
+      "sha256": {
+        "ia_position": "55c17c74f99bdcc46c3102130ddfb56ba40ccf18a534bfe84d57806980823878",
+        "ia_depth": "154c32a90bcf3ab900ebd8fdc7927c7d287e1e0f2a94ef0ace1ae76ba12d8cc6",
+        "pc_prelocal": "47840f75378143ca81356d394a6e049d7e47af0d101f6cb6d62d04a0cb7bfb5a",
+        "pc_position": "55c17c74f99bdcc46c3102130ddfb56ba40ccf18a534bfe84d57806980823878",
+        "pc_depth": "154c32a90bcf3ab900ebd8fdc7927c7d287e1e0f2a94ef0ace1ae76ba12d8cc6",
+        "pc_accum": "15266fca2147a8dd97e5a45440af3ed4296a514c64960a8a8b2f840e35e5f128"
+      }
+    },
+    {
+      "play": 251,
+      "view": "pip",
+      "issues": 17,
+      "foreground": 508254,
+      "same_depth": 508254,
+      "inside_any_effective": 7533,
+      "inside_any_radius": 8564,
+      "local_changes": 1789,
+      "local_changes_same_depth": 1789,
+      "local_changes_inside_effective_same_depth": 1789,
+      "local_changes_outside_radius_same_depth": 0,
+      "candidate_sector_pixels": 7533,
+      "issued_sector_pixels": 7533,
+      "changed_outside_sectors": 0,
+      "affected_by_removing_one_issued_sector": {
+        "1": 190,
+        "4": 17,
+        "6": 8,
+        "7": 202,
+        "11": 1364,
+        "14": 8
+      },
+      "nonempty_sector_count": 7,
+      "mismatched_point": [],
+      "sha256": {
+        "ia_position": "1a241f49e7afba78c35251095f2891b7211c3d5d14f528832d68d941742fa889",
+        "ia_depth": "493e20d72ff4f1de4f96aca3046aa553aeb83b64e83173f61b0df6b5c7ee08f5",
+        "pc_prelocal": "554e1fe80c34c69f7e98f99fd369ba5af95a27706294311a7590f477734ea84f",
+        "pc_position": "1a241f49e7afba78c35251095f2891b7211c3d5d14f528832d68d941742fa889",
+        "pc_depth": "493e20d72ff4f1de4f96aca3046aa553aeb83b64e83173f61b0df6b5c7ee08f5",
+        "pc_accum": "8f38a4c9c95a73293e82411731e1731ebb4acac0906182eb25abe8438d059289"
+      }
+    },
+    {
+      "play": 251,
+      "view": "main",
+      "issues": 28,
+      "foreground": 3512365,
+      "same_depth": 3512365,
+      "inside_any_effective": 6150,
+      "inside_any_radius": 7289,
+      "local_changes": 3288,
+      "local_changes_same_depth": 3288,
+      "local_changes_inside_effective_same_depth": 3288,
+      "local_changes_outside_radius_same_depth": 0,
+      "candidate_sector_pixels": 6150,
+      "issued_sector_pixels": 6150,
+      "changed_outside_sectors": 0,
+      "affected_by_removing_one_issued_sector": {
+        "13": 89,
+        "18": 49,
+        "19": 899,
+        "21": 2,
+        "22": 162,
+        "23": 331,
+        "60": 1667
+      },
+      "nonempty_sector_count": 12,
+      "mismatched_point": [
+        {
+          "ordinal": 64,
+          "source": "point",
+          "range": 3.0,
+          "in_radius": 0,
+          "in_effective": 0,
+          "any_local_change_in_effective": 0
+        }
+      ],
+      "sha256": {
+        "ia_position": "8d5bcf9107fc7b7aee4a8975e5d78a55a92e0d1795bf6e60db7fc8a9ac9b9469",
+        "ia_depth": "a697b16554af11ab549e7119ab1f33fb4a7959f6c3e84d0eae23e188709ca025",
+        "pc_prelocal": "c9180049c92a05ec7a85ace8db329265894dba0aa3ca17a89285318f284ad52c",
+        "pc_position": "8d5bcf9107fc7b7aee4a8975e5d78a55a92e0d1795bf6e60db7fc8a9ac9b9469",
+        "pc_depth": "a697b16554af11ab549e7119ab1f33fb4a7959f6c3e84d0eae23e188709ca025",
+        "pc_accum": "ab388ee0f9d3ed8035efa8ac1416a906101ea14f4684c51b494a71e1eadcdd2b"
+      }
+    },
+    {
+      "play": 800,
+      "view": "main",
+      "issues": 23,
+      "foreground": 3353537,
+      "same_depth": 3353537,
+      "inside_any_effective": 8704,
+      "inside_any_radius": 10156,
+      "local_changes": 2719,
+      "local_changes_same_depth": 2719,
+      "local_changes_inside_effective_same_depth": 2719,
+      "local_changes_outside_radius_same_depth": 0,
+      "candidate_sector_pixels": 8704,
+      "issued_sector_pixels": 8704,
+      "changed_outside_sectors": 0,
+      "affected_by_removing_one_issued_sector": {
+        "13": 17,
+        "16": 12,
+        "18": 9,
+        "19": 640,
+        "23": 460,
+        "60": 1562
+      },
+      "nonempty_sector_count": 10,
+      "mismatched_point": [],
+      "sha256": {
+        "ia_position": "831b2a59d199975b0d3047663cfe51dfa0e265436a288c3f47366e5774afe37b",
+        "ia_depth": "62e0c96e81cac150baa1ae5beef3c743e2e3359349737e6ea4ceab70c66e36fd",
+        "pc_prelocal": "50f12165fe219355b5a613ce76d7273b7795cfee4eb29448d062fcdfc5ffc855",
+        "pc_position": "831b2a59d199975b0d3047663cfe51dfa0e265436a288c3f47366e5774afe37b",
+        "pc_depth": "62e0c96e81cac150baa1ae5beef3c743e2e3359349737e6ea4ceab70c66e36fd",
+        "pc_accum": "a0698be57b78a7376106759e8a405c9977eeaae4a322e5b9f9e10a5786a3bdf3"
+      }
+    },
+    {
+      "play": 1775,
+      "view": "main",
+      "issues": 0,
+      "foreground": 3686400,
+      "same_depth": 3686400,
+      "inside_any_effective": 0,
+      "inside_any_radius": 0,
+      "local_changes": 0,
+      "local_changes_same_depth": 0,
+      "local_changes_inside_effective_same_depth": 0,
+      "local_changes_outside_radius_same_depth": 0,
+      "candidate_sector_pixels": 0,
+      "issued_sector_pixels": 0,
+      "changed_outside_sectors": 0,
+      "affected_by_removing_one_issued_sector": {},
+      "nonempty_sector_count": 0,
+      "mismatched_point": [],
+      "sha256": {
+        "ia_position": "91e2f87332746089fc59cec373b7b9e108e8578d8b75a48c647f957b01477827",
+        "ia_depth": "cb14d85f1ce36585e48cae061669976ba2a97b859be79d35c4ad92c53aba8f2a",
+        "pc_prelocal": "2c3b31f896845d87d1f7e363e15f67ea90138d5702852807471dd0f86c6a879e",
+        "pc_position": "91e2f87332746089fc59cec373b7b9e108e8578d8b75a48c647f957b01477827",
+        "pc_depth": "cb14d85f1ce36585e48cae061669976ba2a97b859be79d35c4ad92c53aba8f2a",
+        "pc_accum": "2c3b31f896845d87d1f7e363e15f67ea90138d5702852807471dd0f86c6a879e"
+      }
+    }
+  ],
+  "totals": {
+    "issues": 141,
+    "foreground": 18594239,
+    "same_depth": 18594237,
+    "inside_any_effective": 46319,
+    "inside_any_radius": 53731,
+    "local_changes": 16559,
+    "local_changes_same_depth": 16559,
+    "local_changes_inside_effective_same_depth": 16559,
+    "local_changes_outside_radius_same_depth": 0,
+    "candidate_sector_pixels": 46319,
+    "issued_sector_pixels": 46319,
+    "changed_outside_sectors": 0,
+    "nonempty_sector_count": 61
+  }
+}

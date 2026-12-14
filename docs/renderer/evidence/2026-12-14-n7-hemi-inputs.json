@@ -1,0 +1,626 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "scope": "Reference channels and native static input availability. Separate masks, no paired-pixel claim.",
+  "r4": {
+    "capture": "pc",
+    "foreground": "stencil bit 0",
+    "views": [
+      {
+        "play": 1775,
+        "view": "main",
+        "pixels": 3686400,
+        "fullHemi": 0,
+        "zeroGloss": 2632569,
+        "fullHemiAndZeroGloss": 0
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "pixels": 3511748,
+        "fullHemi": 0,
+        "zeroGloss": 817266,
+        "fullHemiAndZeroGloss": 0
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "pixels": 508254,
+        "fullHemi": 0,
+        "zeroGloss": 108987,
+        "fullHemiAndZeroGloss": 0
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "pixels": 3512365,
+        "fullHemi": 0,
+        "zeroGloss": 816822,
+        "fullHemiAndZeroGloss": 0
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "pixels": 508254,
+        "fullHemi": 0,
+        "zeroGloss": 108984,
+        "fullHemiAndZeroGloss": 0
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "pixels": 3353537,
+        "fullHemi": 8,
+        "zeroGloss": 472438,
+        "fullHemiAndZeroGloss": 0
+      },
+      {
+        "play": 80,
+        "view": "main",
+        "pixels": 3513681,
+        "fullHemi": 1,
+        "zeroGloss": 423851,
+        "fullHemiAndZeroGloss": 0
+      }
+    ],
+    "hemi": {
+      "pixels": 18594239,
+      "occupiedBins": 256,
+      "zero": 2709200,
+      "full": 9,
+      "median": 85
+    },
+    "gloss": {
+      "pixels": 18594239,
+      "occupiedBins": 247,
+      "zero": 5380917,
+      "full": 0,
+      "median": 14
+    },
+    "byMaterial": [
+      {
+        "code": 2,
+        "hemi": {
+          "pixels": 79128,
+          "occupiedBins": 129,
+          "zero": 0,
+          "full": 0,
+          "median": 108
+        },
+        "gloss": {
+          "pixels": 79128,
+          "occupiedBins": 151,
+          "zero": 0,
+          "full": 0,
+          "median": 3
+        }
+      },
+      {
+        "code": 3,
+        "hemi": {
+          "pixels": 4766756,
+          "occupiedBins": 201,
+          "zero": 118,
+          "full": 8,
+          "median": 91
+        },
+        "gloss": {
+          "pixels": 4766756,
+          "occupiedBins": 2,
+          "zero": 629461,
+          "full": 0,
+          "median": 51
+        }
+      },
+      {
+        "code": 5,
+        "hemi": {
+          "pixels": 1986064,
+          "occupiedBins": 137,
+          "zero": 1425144,
+          "full": 0,
+          "median": 0
+        },
+        "gloss": {
+          "pixels": 1986064,
+          "occupiedBins": 34,
+          "zero": 1410670,
+          "full": 0,
+          "median": 0
+        }
+      },
+      {
+        "code": 6,
+        "hemi": {
+          "pixels": 31004,
+          "occupiedBins": 180,
+          "zero": 0,
+          "full": 1,
+          "median": 61
+        },
+        "gloss": {
+          "pixels": 31004,
+          "occupiedBins": 78,
+          "zero": 8,
+          "full": 0,
+          "median": 2
+        }
+      },
+      {
+        "code": 7,
+        "hemi": {
+          "pixels": 1255,
+          "occupiedBins": 121,
+          "zero": 0,
+          "full": 0,
+          "median": 120
+        },
+        "gloss": {
+          "pixels": 1255,
+          "occupiedBins": 25,
+          "zero": 0,
+          "full": 0,
+          "median": 32
+        }
+      },
+      {
+        "code": 8,
+        "hemi": {
+          "pixels": 3815936,
+          "occupiedBins": 190,
+          "zero": 1279597,
+          "full": 0,
+          "median": 31
+        },
+        "gloss": {
+          "pixels": 3815936,
+          "occupiedBins": 57,
+          "zero": 2759622,
+          "full": 0,
+          "median": 0
+        }
+      },
+      {
+        "code": 11,
+        "hemi": {
+          "pixels": 3056409,
+          "occupiedBins": 159,
+          "zero": 0,
+          "full": 0,
+          "median": 50
+        },
+        "gloss": {
+          "pixels": 3056409,
+          "occupiedBins": 247,
+          "zero": 1660,
+          "full": 0,
+          "median": 27
+        }
+      },
+      {
+        "code": 14,
+        "hemi": {
+          "pixels": 42545,
+          "occupiedBins": 103,
+          "zero": 4254,
+          "full": 0,
+          "median": 48
+        },
+        "gloss": {
+          "pixels": 42545,
+          "occupiedBins": 4,
+          "zero": 13119,
+          "full": 0,
+          "median": 1
+        }
+      },
+      {
+        "code": 20,
+        "hemi": {
+          "pixels": 72893,
+          "occupiedBins": 117,
+          "zero": 87,
+          "full": 0,
+          "median": 66
+        },
+        "gloss": {
+          "pixels": 72893,
+          "occupiedBins": 7,
+          "zero": 24975,
+          "full": 0,
+          "median": 1
+        }
+      },
+      {
+        "code": 22,
+        "hemi": {
+          "pixels": 4742246,
+          "occupiedBins": 202,
+          "zero": 0,
+          "full": 0,
+          "median": 94
+        },
+        "gloss": {
+          "pixels": 4742246,
+          "occupiedBins": 54,
+          "zero": 541402,
+          "full": 0,
+          "median": 12
+        }
+      },
+      {
+        "code": 23,
+        "hemi": {
+          "pixels": 3,
+          "occupiedBins": 2,
+          "zero": 0,
+          "full": 0,
+          "median": 66
+        },
+        "gloss": {
+          "pixels": 3,
+          "occupiedBins": 2,
+          "zero": 0,
+          "full": 0,
+          "median": 1
+        }
+      }
+    ]
+  },
+  "native": {
+    "capture": "lb12",
+    "source": "level shader records and level.geom declarations joined by material and vertex buffer to the sampled static draw receipts, visible pixels counted by visual + 1",
+    "lightmappedMaterials": 389,
+    "distinctHemiImages": 8,
+    "format": "BC3 1024x1024 one mip",
+    "layouts": [
+      {
+        "lightmapped": true,
+        "uv0Offset": 24,
+        "uv0Type": 6,
+        "uv1Offset": 28,
+        "draws": 2182,
+        "visiblePixels": 7372764
+      },
+      {
+        "lightmapped": false,
+        "uv0Offset": 24,
+        "uv0Type": 6,
+        "uv1Offset": 28,
+        "draws": 238,
+        "visiblePixels": 8645791
+      },
+      {
+        "lightmapped": false,
+        "uv0Offset": 24,
+        "uv0Type": 7,
+        "uv1Offset": null,
+        "draws": 1213,
+        "visiblePixels": 7136048
+      },
+      {
+        "lightmapped": false,
+        "uv0Offset": 28,
+        "uv0Type": 6,
+        "uv1Offset": null,
+        "draws": 1256,
+        "visiblePixels": 262375
+      }
+    ]
+  },
+  "r4ReferenceProbe": {
+    "scriptSHA256": "672d0b501c3b46037a6e3beb659bb43525529769b4d0c730dd3c18b5514a00e2",
+    "description": "One interior sample per qualifying projected triangle. Duplicate screen locations possible. Sample count is independent of observed hemisphere values.",
+    "views": [
+      {
+        "play": 80,
+        "view": "main",
+        "samples": 1322,
+        "images": 8,
+        "fullWrong": 1322,
+        "swappedUVWrong": 1222,
+        "sumAbs": 4023,
+        "alphaInstead": 1182,
+        "depthWithinTwo": 506,
+        "deltaOverTwoAtCloseDepth": 0,
+        "exact": 1126,
+        "overTwo": 59,
+        "maxCodeDelta": 122
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "samples": 663,
+        "images": 7,
+        "fullWrong": 663,
+        "swappedUVWrong": 608,
+        "sumAbs": 873,
+        "alphaInstead": 594,
+        "depthWithinTwo": 264,
+        "deltaOverTwoAtCloseDepth": 0,
+        "exact": 571,
+        "overTwo": 21,
+        "maxCodeDelta": 72
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "samples": 1524,
+        "images": 8,
+        "fullWrong": 1524,
+        "swappedUVWrong": 1407,
+        "sumAbs": 1031,
+        "alphaInstead": 1346,
+        "depthWithinTwo": 451,
+        "deltaOverTwoAtCloseDepth": 0,
+        "exact": 1337,
+        "overTwo": 28,
+        "maxCodeDelta": 67
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "samples": 667,
+        "images": 7,
+        "fullWrong": 667,
+        "swappedUVWrong": 611,
+        "sumAbs": 996,
+        "alphaInstead": 598,
+        "depthWithinTwo": 267,
+        "deltaOverTwoAtCloseDepth": 0,
+        "exact": 569,
+        "overTwo": 26,
+        "maxCodeDelta": 72
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "samples": 1536,
+        "images": 8,
+        "fullWrong": 1536,
+        "swappedUVWrong": 1414,
+        "sumAbs": 1353,
+        "alphaInstead": 1367,
+        "depthWithinTwo": 475,
+        "deltaOverTwoAtCloseDepth": 0,
+        "exact": 1337,
+        "overTwo": 39,
+        "maxCodeDelta": 76
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "samples": 1263,
+        "images": 8,
+        "fullWrong": 1263,
+        "swappedUVWrong": 1195,
+        "sumAbs": 2795,
+        "alphaInstead": 1150,
+        "depthWithinTwo": 428,
+        "deltaOverTwoAtCloseDepth": 0,
+        "exact": 1073,
+        "overTwo": 37,
+        "maxCodeDelta": 122
+      },
+      {
+        "play": 1775,
+        "view": "main",
+        "samples": 176,
+        "images": 5,
+        "fullWrong": 176,
+        "swappedUVWrong": 64,
+        "sumAbs": 11,
+        "alphaInstead": 17,
+        "depthWithinTwo": 35,
+        "deltaOverTwoAtCloseDepth": 0,
+        "exact": 165,
+        "overTwo": 0,
+        "maxCodeDelta": 1
+      }
+    ],
+    "metrics": {
+      "fullWrong": "difference above two between predicted RGB mean code and 255",
+      "swappedUVWrong": "difference above two between two predictions with UV components exchanged",
+      "alphaInstead": "difference above two between recorded R4 code and alpha control",
+      "depthWithinTwo": "D24 absolute residual at most two codes",
+      "deltaOverTwoAtCloseDepth": "hemisphere residual above two codes among depthWithinTwo"
+    }
+  },
+  "staticFamilies": {
+    "native": "bb12",
+    "reference": "mb",
+    "comparison": "Compare stage-zero R4 texture names, repeated once per group item and tree batch, against the first texture of each issued material in draw order. ASCII lowercase. Pixel counts are from native IDs. Repeated names cannot distinguish a swap.",
+    "views": [
+      {
+        "play": 80,
+        "view": "main",
+        "draws": 1061,
+        "pixels": {
+          "terrain": 1362135,
+          "detail": 203628,
+          "foliage": 1231882,
+          "detailBump": 530744,
+          "flat": 30469,
+          "bump": 870
+        }
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "draws": 276,
+        "pixels": {
+          "terrain": 1826506,
+          "detailBump": 808596,
+          "foliage": 582479,
+          "detail": 123153,
+          "flat": 42208,
+          "bump": 376
+        }
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "draws": 1061,
+        "pixels": {
+          "terrain": 1304964,
+          "detail": 203748,
+          "foliage": 1231662,
+          "detailBump": 530869,
+          "flat": 30585,
+          "bump": 882
+        }
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "draws": 276,
+        "pixels": {
+          "terrain": 1826495,
+          "detailBump": 808600,
+          "foliage": 582443,
+          "detail": 123169,
+          "flat": 42228,
+          "bump": 376
+        }
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "draws": 1061,
+        "pixels": {
+          "terrain": 1304956,
+          "detail": 203740,
+          "foliage": 1231661,
+          "detailBump": 530877,
+          "flat": 30585,
+          "bump": 882
+        }
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "draws": 1068,
+        "pixels": {
+          "detail": 135839,
+          "terrain": 1013589,
+          "foliage": 1181148,
+          "detailBump": 708281,
+          "flat": 145476,
+          "bump": 2232
+        }
+      },
+      {
+        "play": 1775,
+        "view": "main",
+        "draws": 86,
+        "pixels": {
+          "detailBump": 1647046,
+          "bump": 1793347,
+          "flat": 45759,
+          "terrain": 7146,
+          "foliage": 2517,
+          "detail": 2830
+        }
+      }
+    ],
+    "totals": {
+      "terrain": {
+        "draws": 238,
+        "pixels": 8645791,
+        "visibleDraws": 143
+      },
+      "detail": {
+        "draws": 644,
+        "pixels": 996107,
+        "visibleDraws": 261
+      },
+      "foliage": {
+        "draws": 623,
+        "pixels": 6043792,
+        "visibleDraws": 307
+      },
+      "detailBump": {
+        "draws": 2427,
+        "pixels": 5565013,
+        "visibleDraws": 708
+      },
+      "flat": {
+        "draws": 714,
+        "pixels": 367310,
+        "visibleDraws": 87
+      },
+      "bump": {
+        "draws": 243,
+        "pixels": 1798965,
+        "visibleDraws": 15
+      }
+    },
+    "distinctPixelTextures": {
+      "terrain": 14,
+      "detail": 29,
+      "foliage": 11,
+      "detailBump": 470,
+      "flat": 44,
+      "bump": 33
+    }
+  },
+  "textureBudget": {
+    "reference": "mb",
+    "catalog": "403 level and N4 surface images",
+    "units": "DDS bytes excluding the 128-byte header. All mips. No allocation rounding or transfer padding.",
+    "missing": "Cordon terrain puddle mask, also reported missing by the R4 texture loader",
+    "probeSHA256": "ef2f359e673efb94a764437eebb23e857216bad366058d3263931d980dcebe2c",
+    "allPixelSlots": {
+      "names": 587,
+      "existing": 202,
+      "extra": 385,
+      "missing": 1,
+      "payload": 412243788,
+      "maxPayload": 22369648,
+      "formats": {
+        "32bpp": 9,
+        "DXT5": 338,
+        "DXT1": 30,
+        "DXT3": 7
+      }
+    },
+    "glossOnly": {
+      "names": 176,
+      "existing": 0,
+      "extra": 176,
+      "missing": 0,
+      "payload": 224799344,
+      "maxPayload": 22369648,
+      "formats": {
+        "DXT5": 165,
+        "DXT1": 3,
+        "DXT3": 4,
+        "32bpp": 4
+      }
+    },
+    "baseBump": {
+      "names": 136,
+      "existing": 0,
+      "extra": 136,
+      "missing": 0,
+      "payload": 145106320,
+      "maxPayload": 5592432,
+      "formats": {
+        "DXT5": 129,
+        "DXT1": 1,
+        "32bpp": 4,
+        "DXT3": 2
+      }
+    },
+    "terrainBump": {
+      "names": 4,
+      "existing": 0,
+      "extra": 4,
+      "missing": 0,
+      "payload": 55924160,
+      "maxPayload": 22369648,
+      "formats": {
+        "DXT5": 4
+      }
+    }
+  }
+}

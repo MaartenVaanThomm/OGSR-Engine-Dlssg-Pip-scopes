@@ -1,0 +1,53 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "scope": "N7 M1 deferred PSAccum, strict SM5 O3, 1024 rows of 64 bytes",
+  "builds": {
+    "4fbbf522b": {
+      "exe": "40cda9ff269ab7e911e5f1c8958c7457836b80dcd0860189d046ea2bec0c0e1d",
+      "PSAccum": {
+        "bytecodeSHA256": "22f2e5180835ecddcd41428ae632b00c66745b72c508c97a65a0d42abc8ab086",
+        "bytes": 360524,
+        "slots": 11670,
+        "temporaries": 265,
+        "dynamicRawLoads": 0,
+        "cb1ImmediateIndex": true
+      },
+      "probeLogSHA256": "add17e4ea6168cee8a4d067d435b537d4f71440e664b74039f27d4436db849d5"
+    },
+    "8719b5a5c": {
+      "exe": "b8207176c7fc3014ddeeff99034099c8e34766fbf8cf93e183bc41c7b01cf1e8",
+      "PSAccum": {
+        "bytecodeSHA256": "42c0c73faf329337324d827217685f44258b64fa69784d083f3d42835550f350",
+        "bytes": 6476,
+        "slots": 169,
+        "temporaries": 8,
+        "dynamicRawLoads": 4,
+        "cb1ImmediateIndex": false
+      },
+      "probeLogSHA256": "add17e4ea6168cee8a4d067d435b537d4f71440e664b74039f27d4436db849d5"
+    }
+  },
+  "probe": {
+    "optimizedExeSHA256": "52477e7d39e1bb20635b40099eb72e3f129a2713c599ae491ab0b5cda466b7ca",
+    "adapter": "10de:2204",
+    "slotViews": 6,
+    "faults": 0,
+    "discarded": 0,
+    "comparison": "identical complete test logs for c and d",
+    "limits": "Synthetic light and sky cases only. The builds also differ in foliage and close-light math."
+  },
+  "live": {
+    "tag": "db12",
+    "logSHA256": "c91504723a69372e3328f5e9ffd224aa2d673c5e6669ae2deefee181d83fb936",
+    "exit": 0,
+    "accepted": false,
+    "error": "static_material_family_unsupported",
+    "lastWorldDeviceFrame": 36,
+    "direct": 8,
+    "blank": 2289,
+    "presents": 2297,
+    "retired": 2297,
+    "sessionRestored": true,
+    "samples": 0
+  }
+}

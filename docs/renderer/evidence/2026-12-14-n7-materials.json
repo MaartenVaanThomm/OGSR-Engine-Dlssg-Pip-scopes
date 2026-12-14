@@ -1,0 +1,265 @@
+{
+  "base": "f41a95ba3",
+  "author": "GPT-6.3 Astra (Codex)",
+  "instrumentation": "Qwen 3.8 Max",
+  "scope": "Full R4 immediate normal priority 0 pass 0, plus HUD first pass where present. Counts reflect traversal before rendering.",
+  "source_sha256": "db17f6c6645d95e3da10dbd09907a7820bfbb2d23d90a17b4d21a7bc051a0cb1",
+  "exe_sha256": "81eb135820f67a2bfcf8daa734b4d57a327b64755374d2765910208f172aeb72",
+  "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+  "image_gate": "gate_passed",
+  "byte_exact": 63,
+  "planes": 78,
+  "rows": 16256,
+  "views": {
+    "f80/main": {
+      "dyn": {
+        "groups": 85,
+        "items": 132,
+        "tree_groups": 0,
+        "tree_instances": 0,
+        "max_lod_list_size": 6
+      },
+      "hud": {
+        "groups": 10,
+        "items": 10,
+        "tree_groups": 0,
+        "tree_instances": 0,
+        "max_lod_list_size": 0
+      },
+      "static": {
+        "groups": 257,
+        "items": 771,
+        "tree_groups": 290,
+        "tree_instances": 573,
+        "max_lod_list_size": 6
+      }
+    },
+    "f250/main": {
+      "dyn": {
+        "groups": 85,
+        "items": 132,
+        "tree_groups": 0,
+        "tree_instances": 0,
+        "max_lod_list_size": 6
+      },
+      "hud": {
+        "groups": 10,
+        "items": 10,
+        "tree_groups": 0,
+        "tree_instances": 0,
+        "max_lod_list_size": 0
+      },
+      "static": {
+        "groups": 257,
+        "items": 771,
+        "tree_groups": 290,
+        "tree_instances": 573,
+        "max_lod_list_size": 6
+      }
+    },
+    "f250/pip": {
+      "dyn": {
+        "groups": 29,
+        "items": 37,
+        "tree_groups": 0,
+        "tree_instances": 0,
+        "max_lod_list_size": 0
+      },
+      "static": {
+        "groups": 142,
+        "items": 247,
+        "tree_groups": 29,
+        "tree_instances": 81,
+        "max_lod_list_size": 0
+      }
+    },
+    "f251/main": {
+      "dyn": {
+        "groups": 85,
+        "items": 132,
+        "tree_groups": 0,
+        "tree_instances": 0,
+        "max_lod_list_size": 6
+      },
+      "hud": {
+        "groups": 10,
+        "items": 10,
+        "tree_groups": 0,
+        "tree_instances": 0,
+        "max_lod_list_size": 0
+      },
+      "static": {
+        "groups": 257,
+        "items": 771,
+        "tree_groups": 290,
+        "tree_instances": 573,
+        "max_lod_list_size": 6
+      }
+    },
+    "f251/pip": {
+      "dyn": {
+        "groups": 29,
+        "items": 37,
+        "tree_groups": 0,
+        "tree_instances": 0,
+        "max_lod_list_size": 0
+      },
+      "static": {
+        "groups": 142,
+        "items": 247,
+        "tree_groups": 29,
+        "tree_instances": 81,
+        "max_lod_list_size": 0
+      }
+    },
+    "f800/main": {
+      "dyn": {
+        "groups": 74,
+        "items": 116,
+        "tree_groups": 0,
+        "tree_instances": 0,
+        "max_lod_list_size": 7
+      },
+      "hud": {
+        "groups": 10,
+        "items": 10,
+        "tree_groups": 0,
+        "tree_instances": 0,
+        "max_lod_list_size": 0
+      },
+      "static": {
+        "groups": 262,
+        "items": 803,
+        "tree_groups": 265,
+        "tree_instances": 547,
+        "max_lod_list_size": 7
+      }
+    },
+    "f1775/main": {
+      "dyn": {
+        "groups": 6,
+        "items": 15,
+        "tree_groups": 0,
+        "tree_instances": 0,
+        "max_lod_list_size": 0
+      },
+      "hud": {
+        "groups": 10,
+        "items": 10,
+        "tree_groups": 0,
+        "tree_instances": 0,
+        "max_lod_list_size": 0
+      },
+      "static": {
+        "groups": 47,
+        "items": 66,
+        "tree_groups": 20,
+        "tree_instances": 39,
+        "max_lod_list_size": 0
+      }
+    }
+  },
+  "scopes": {
+    "static": {
+      "groups": 1364,
+      "distinct_vs": 13,
+      "distinct_ps": 19,
+      "hull_shader": 0,
+      "domain_shader": 0,
+      "texture_bindings": 7868,
+      "distinct_texture_names": 588,
+      "bindings_by_stage": {
+        "0": 1364,
+        "1": 1308,
+        "2": 1170,
+        "3": 1090,
+        "4": 1001,
+        "5": 995,
+        "6": 854,
+        "7": 7,
+        "8": 7,
+        "9": 7,
+        "10": 7,
+        "11": 7,
+        "12": 7,
+        "13": 7,
+        "257": 37
+      },
+      "null_names": 0,
+      "lightmap_bindings": 1017,
+      "max_textures": 14,
+      "stages_per_group": {
+        "0,1,2,3,4,5,6,7,8,9,10,11,12,13": 7,
+        "0,1,2,3": 89,
+        "0,1,257": 37,
+        "0,1,2,3,4,5,6": 847,
+        "0,1,2,3,4,5": 141,
+        "0,1": 101,
+        "0,1,2": 80,
+        "0": 56,
+        "0,1,2,3,4": 6
+      },
+      "tessellated_items": 0
+    },
+    "dyn": {
+      "groups": 393,
+      "distinct_vs": 9,
+      "distinct_ps": 5,
+      "hull_shader": 56,
+      "domain_shader": 56,
+      "texture_bindings": 946,
+      "distinct_texture_names": 177,
+      "bindings_by_stage": {
+        "0": 393,
+        "1": 207,
+        "2": 151,
+        "3": 65,
+        "4": 65,
+        "5": 65
+      },
+      "null_names": 0,
+      "lightmap_bindings": 0,
+      "max_textures": 6,
+      "stages_per_group": {
+        "0": 186,
+        "0,1": 56,
+        "0,1,2": 86,
+        "0,1,2,3,4,5": 65
+      },
+      "tessellated_items": 56
+    },
+    "hud": {
+      "groups": 50,
+      "distinct_vs": 5,
+      "distinct_ps": 4,
+      "hull_shader": 20,
+      "domain_shader": 20,
+      "texture_bindings": 140,
+      "distinct_texture_names": 16,
+      "bindings_by_stage": {
+        "0": 50,
+        "1": 45,
+        "2": 45
+      },
+      "null_names": 0,
+      "lightmap_bindings": 0,
+      "max_textures": 3,
+      "stages_per_group": {
+        "0,1,2": 45,
+        "0": 5
+      },
+      "tessellated_items": 20
+    }
+  },
+  "wrapper_pilot": {
+    "source_sha256": "7d2b07dedcec576db44af50b5da30581ae05bd20f45cc2c99db8334a97627f57",
+    "exe_sha256": "0e45a0962d4965cdadeabbe7292e2557703263bff9e8ec3556bb1c4e067a9926",
+    "image_gate": "gate_passed",
+    "byte_exact": 56,
+    "rows": 16256,
+    "stage_observation": "Excluded. The first instrumentation tested wrapper existence, which cannot identify an active shader."
+  },
+  "log_semantics": "groups are pass map entries for static and dynamic geometry, individual items for HUD. Stage indices are raw R4 indices. LOD size is the observed list length, not an issue count.",
+  "stage_observation": "Handle presence at the first pass. Both stages agreed on every group. The TESS variant tag independently agreed with both handles.",
+  "row_differences_excluding_stage_flags": {}
+}

@@ -1,0 +1,382 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "base": "f41a95ba3",
+  "private_probe_by": "Muse Spark 1.3",
+  "observed": "Full R4 D3D11 shaded volume calls. Ordinals in submission order refer to the post-sort candidate list, starting at zero.",
+  "views": {
+    "f80/main": {
+      "device": 477,
+      "sun": 1,
+      "candidates": {
+        "omni_face": 54,
+        "spot": 6,
+        "point": 10
+      },
+      "submitted": {
+        "omni_face": 18,
+        "point": 10
+      },
+      "cpu_differences": {
+        "rgb": {
+          "issues": 1,
+          "channels": 2,
+          "max_word_delta": 1,
+          "max_abs": 2.9802322387695312e-08
+        },
+        "attenuation": {
+          "issues": 2,
+          "channels": 2,
+          "max_word_delta": 1,
+          "max_abs": 3.725290298461914e-09
+        }
+      },
+      "submitted_candidate_ordinals": [
+        8,
+        21,
+        12,
+        22,
+        13,
+        23,
+        14,
+        37,
+        16,
+        38,
+        17,
+        39,
+        18,
+        42,
+        19,
+        44,
+        20,
+        45,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69
+      ],
+      "input_sha256": "491a69af84eb49d490e15e764b5b87cbd9deaf97c73841661002e5cdfbeb5f0b"
+    },
+    "f250/pip": {
+      "device": 647,
+      "sun": 1,
+      "candidates": {
+        "omni_face": 12,
+        "spot": 2,
+        "point": 3
+      },
+      "submitted": {
+        "omni_face": 12,
+        "spot": 2,
+        "point": 3
+      },
+      "cpu_differences": {
+        "attenuation": {
+          "issues": 3,
+          "channels": 3,
+          "max_word_delta": 1,
+          "max_abs": 3.725290298461914e-09
+        }
+      },
+      "submitted_candidate_ordinals": [
+        0,
+        9,
+        1,
+        10,
+        2,
+        11,
+        3,
+        12,
+        4,
+        13,
+        5,
+        6,
+        7,
+        8,
+        14,
+        15,
+        16
+      ],
+      "input_sha256": "0de893811d0b71897b3a45c1d4577322514f83db5a09cdb9c8d4042aec9f0a0d"
+    },
+    "f250/main": {
+      "device": 647,
+      "sun": 1,
+      "candidates": {
+        "omni_face": 54,
+        "spot": 6,
+        "point": 10
+      },
+      "submitted": {
+        "omni_face": 18,
+        "point": 10
+      },
+      "cpu_differences": {
+        "rgb": {
+          "issues": 1,
+          "channels": 2,
+          "max_word_delta": 1,
+          "max_abs": 2.9802322387695312e-08
+        },
+        "attenuation": {
+          "issues": 2,
+          "channels": 2,
+          "max_word_delta": 1,
+          "max_abs": 3.725290298461914e-09
+        }
+      },
+      "submitted_candidate_ordinals": [
+        8,
+        21,
+        12,
+        22,
+        13,
+        23,
+        14,
+        38,
+        16,
+        39,
+        17,
+        42,
+        18,
+        43,
+        19,
+        44,
+        20,
+        45,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69
+      ],
+      "input_sha256": "e40e7883d6db9cf095c154857693db0dbc02a5a4a9a1e172785035be499422a8"
+    },
+    "f251/pip": {
+      "device": 648,
+      "sun": 1,
+      "candidates": {
+        "omni_face": 12,
+        "spot": 2,
+        "point": 3
+      },
+      "submitted": {
+        "omni_face": 12,
+        "spot": 2,
+        "point": 3
+      },
+      "cpu_differences": {
+        "attenuation": {
+          "issues": 3,
+          "channels": 3,
+          "max_word_delta": 1,
+          "max_abs": 3.725290298461914e-09
+        }
+      },
+      "submitted_candidate_ordinals": [
+        0,
+        9,
+        1,
+        10,
+        2,
+        11,
+        3,
+        12,
+        4,
+        13,
+        5,
+        6,
+        7,
+        8,
+        14,
+        15,
+        16
+      ],
+      "input_sha256": "4d248e8e02183d6e58eb2181c1506ae0efd91afff6307141d2e5ba4febf3cc42"
+    },
+    "f251/main": {
+      "device": 648,
+      "sun": 1,
+      "candidates": {
+        "omni_face": 54,
+        "spot": 6,
+        "point": 10
+      },
+      "submitted": {
+        "omni_face": 18,
+        "point": 10
+      },
+      "cpu_differences": {
+        "rgb": {
+          "issues": 1,
+          "channels": 2,
+          "max_word_delta": 1,
+          "max_abs": 2.9802322387695312e-08
+        },
+        "attenuation": {
+          "issues": 2,
+          "channels": 2,
+          "max_word_delta": 1,
+          "max_abs": 3.725290298461914e-09
+        }
+      },
+      "submitted_candidate_ordinals": [
+        8,
+        21,
+        12,
+        22,
+        13,
+        23,
+        14,
+        38,
+        16,
+        39,
+        17,
+        42,
+        18,
+        43,
+        19,
+        44,
+        20,
+        45,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69
+      ],
+      "input_sha256": "15d3a211e9076c9bf1eafebdc99ed40cc3c9d74142988711e1119d0c6da3cae9"
+    },
+    "f800/main": {
+      "device": 1197,
+      "sun": 1,
+      "candidates": {
+        "omni_face": 54,
+        "spot": 6,
+        "point": 11
+      },
+      "submitted": {
+        "omni_face": 12,
+        "point": 11
+      },
+      "cpu_differences": {
+        "attenuation": {
+          "issues": 2,
+          "channels": 2,
+          "max_word_delta": 1,
+          "max_abs": 3.725290298461914e-09
+        }
+      },
+      "submitted_candidate_ordinals": [
+        12,
+        23,
+        13,
+        39,
+        14,
+        42,
+        16,
+        18,
+        19,
+        20,
+        21,
+        22,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70
+      ],
+      "input_sha256": "d4571117bd63e37440fce49f0d4c289f74689204a11185c4c5e9a46b701a41c4"
+    },
+    "f1775/main": {
+      "device": 2172,
+      "sun": 1,
+      "candidates": {},
+      "submitted": {},
+      "cpu_differences": {},
+      "submitted_candidate_ordinals": [],
+      "input_sha256": "1ab347c0c5b7548fbb55f6a9a7dcde397e5297ec2963278635dcf710c9041e93"
+    }
+  },
+  "rows_equal": 561,
+  "probe_exe_sha256": "5ce657130e04cd86d2848c19202283aa22e57cc92de9bf8215fc69f2c54a4d97",
+  "probe_sources": {
+    "r4_rendertarget_accum_point.cpp": "32527412953f64df3e4405504804f03b775daebdb6578e6ccdf5a7f65fa9b505",
+    "r4_rendertarget_accum_spot.cpp": "062a1e422bd0344cca3d7f28e50f9d3562ab0be11c451275c0403830cdb99d1d",
+    "r4_rendertarget_phase_combine.cpp": "4f45b413ea70c997f24163a5ae496d0e2dac04e1e435b2cf51428bf758c6803e",
+    "r4_R_render.cpp": "3ca70313bc00c1784e4394aa2aeb09d27489db26633e73e5f5bf32f5a56af2af"
+  },
+  "captures": {
+    "ia": {
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "restored": true
+    },
+    "ib": {
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "restored": true
+    }
+  },
+  "comparisons": {
+    "re-ia": {
+      "status": "gate_passed",
+      "byte_exact": 61,
+      "planes": 78,
+      "pass_inventory": true,
+      "batch_inventory": true,
+      "dynamic_inventory": true
+    },
+    "ia-ib": {
+      "status": "gate_passed",
+      "byte_exact": 61,
+      "planes": 78,
+      "pass_inventory": true,
+      "batch_inventory": true,
+      "dynamic_inventory": true
+    }
+  },
+  "candidates": {
+    "omni_face": 240,
+    "spot": 28,
+    "point": 47
+  },
+  "submitted": {
+    "omni_face": 90,
+    "point": 47,
+    "spot": 4
+  },
+  "target_probe": {
+    "header_revision": "c2ccd45be",
+    "adapter": "10de:2204",
+    "test_source_sha256": "d35323bdb195ac9ba0b4cdd15f42593d3a03ba73113c4e2da3b5f877839c9cdc",
+    "test_exe_sha256": "4b0f193f1b6bbcadc984f4a1c3d64d23ced9b8b0db27eed2a4ef62362f6381d1",
+    "log_sha256": "8ff95b371d243e787848f94b9b7500e84b187ca12a18be796343f69905959c82",
+    "failed_attempt": "a: 0x80070057 creating invalid DENY_SHADER_RESOURCE R32_UINT fixture. Stopped before ensure.",
+    "corrected_attempt": "b: legal denied depth fixture, uploaded test patterns, no debug filters",
+    "plane_checks": 192,
+    "hardware_captures": 36,
+    "debug_faults": 0,
+    "scene_shading_measured": false
+  }
+}

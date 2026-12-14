@@ -1,0 +1,756 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "scope": "N7 M1 foliage and dry terrain G-buffer normals only. Native controls from 3bbe03ac8. No parity claim.",
+  "build": "56a1e58ea",
+  "staged": "71abc0042",
+  "exeSHA256": "d648ab92b2f1086801136a2e12c09bd80b22530afa2f7a39c4cbae82f62ecb16",
+  "sourceFiles": 3589,
+  "cppTests": 524,
+  "stock": {
+    "run": "na12",
+    "previousGloss": "gl12",
+    "previousInputOnly": "gl0",
+    "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+    "presentsRetired": 2297,
+    "lighting": {
+      "active_views": 2151,
+      "summaries_matched": 2151,
+      "word_sets_compared": 7,
+      "word_sets_matched": 7,
+      "mismatches": []
+    },
+    "geometry": {
+      "sampledPixels": 25804800,
+      "idDifferences": 0,
+      "depthDifferences": 0,
+      "receiptDifferences": 0,
+      "packedDepthOrSurfaceDifferences": 0,
+      "albedoOrGlossDifferences": 0,
+      "changedOutsideFoliageOrTerrain": 0
+    },
+    "cpuLighting": {
+      "checked": 399196,
+      "checks": {
+        "accum": {
+          "maxAbs": 0.0008267773962009617,
+          "over001": 0
+        },
+        "scene": {
+          "maxAbs": 0.0002440970139904186,
+          "over001": 0
+        },
+        "noSun": {
+          "maxAbs": 0.79296875,
+          "over001": 229776
+        },
+        "noLocal": {
+          "maxAbs": 0.64013671875,
+          "over001": 626
+        },
+        "wrongFog": {
+          "maxAbs": 0.37494302587390815,
+          "over001": 399196
+        },
+        "clamp": {
+          "maxAbs": 0.0,
+          "over001": 0
+        }
+      }
+    },
+    "leafStreamSHA256": "2fa3676bfa1c9086f24742bb43e30b27a75cf64e038b91f2f7b99df2f997ca94",
+    "distinctFoliageMaps": 3,
+    "changes": {
+      "summary": {
+        "foliageDraws": 623,
+        "draws": 4889,
+        "positions": {
+          "2": 6043792,
+          "6": 8645746
+        },
+        "accum": {
+          "2": 5459701,
+          "6": 5863131
+        },
+        "scene": {
+          "2": 6043166,
+          "6": 8625640
+        }
+      },
+      "views": [
+        {
+          "play": 80,
+          "view": "main",
+          "leaves": 147,
+          "draws": 1061,
+          "positions": {
+            "2": 1231882,
+            "6": 1362131
+          },
+          "accum": {
+            "2": 1113344,
+            "6": 792729
+          },
+          "scene": {
+            "2": 1231714,
+            "6": 1358811
+          }
+        },
+        {
+          "play": 250,
+          "view": "pip",
+          "leaves": 17,
+          "draws": 276,
+          "positions": {
+            "2": 582479,
+            "6": 1826498
+          },
+          "accum": {
+            "2": 514441,
+            "6": 1328756
+          },
+          "scene": {
+            "2": 582431,
+            "6": 1821549
+          }
+        },
+        {
+          "play": 250,
+          "view": "main",
+          "leaves": 147,
+          "draws": 1061,
+          "positions": {
+            "2": 1231662,
+            "6": 1304957
+          },
+          "accum": {
+            "2": 1113456,
+            "6": 716969
+          },
+          "scene": {
+            "2": 1231536,
+            "6": 1301536
+          }
+        },
+        {
+          "play": 251,
+          "view": "pip",
+          "leaves": 17,
+          "draws": 276,
+          "positions": {
+            "2": 582443,
+            "6": 1826484
+          },
+          "accum": {
+            "2": 514434,
+            "6": 1328821
+          },
+          "scene": {
+            "2": 582394,
+            "6": 1821625
+          }
+        },
+        {
+          "play": 251,
+          "view": "main",
+          "leaves": 147,
+          "draws": 1061,
+          "positions": {
+            "2": 1231661,
+            "6": 1304947
+          },
+          "accum": {
+            "2": 1113492,
+            "6": 716930
+          },
+          "scene": {
+            "2": 1231532,
+            "6": 1301602
+          }
+        },
+        {
+          "play": 800,
+          "view": "main",
+          "leaves": 139,
+          "draws": 1068,
+          "positions": {
+            "2": 1181148,
+            "6": 1013583
+          },
+          "accum": {
+            "2": 1089944,
+            "6": 973049
+          },
+          "scene": {
+            "2": 1181042,
+            "6": 1013372
+          }
+        },
+        {
+          "play": 1775,
+          "view": "main",
+          "leaves": 9,
+          "draws": 86,
+          "positions": {
+            "2": 2517,
+            "6": 7146
+          },
+          "accum": {
+            "2": 590,
+            "6": 5877
+          },
+          "scene": {
+            "2": 2517,
+            "6": 7145
+          }
+        }
+      ]
+    }
+  },
+  "torch": {
+    "run": "nb12",
+    "previousGloss": "gm12",
+    "previousInputOnly": "gm0",
+    "routeSHA256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+    "presentsRetired": 2947,
+    "lighting": {
+      "active_views": 2801,
+      "summaries_matched": 2801,
+      "word_sets_compared": 18,
+      "word_sets_matched": 18,
+      "mismatches": []
+    },
+    "geometry": {
+      "sampledPixels": 66355200,
+      "idDifferences": 0,
+      "depthDifferences": 0,
+      "receiptDifferences": 0,
+      "packedDepthOrSurfaceDifferences": 0,
+      "albedoOrGlossDifferences": 0,
+      "changedOutsideFoliageOrTerrain": 0
+    },
+    "cpuLighting": {
+      "checked": 1029534,
+      "checks": {
+        "accum": {
+          "maxAbs": 0.0009762230398631111,
+          "over001": 0
+        },
+        "scene": {
+          "maxAbs": 0.0002440970139904186,
+          "over001": 0
+        },
+        "noSun": {
+          "maxAbs": 0.79296875,
+          "over001": 577396
+        },
+        "noLocal": {
+          "maxAbs": 1.4104921519283107,
+          "over001": 52842
+        },
+        "wrongFog": {
+          "maxAbs": 0.39803918993306253,
+          "over001": 1029534
+        },
+        "clamp": {
+          "maxAbs": 0.0,
+          "over001": 0
+        }
+      }
+    },
+    "leafStreamSHA256": "c8d3bff78fcbb869b3050710c37cc67f902850a4d3cf9c1ef6b6d61c1fea1003",
+    "distinctFoliageMaps": 6,
+    "changes": {
+      "summary": {
+        "foliageDraws": 1939,
+        "draws": 14673,
+        "positions": {
+          "2": 16955197,
+          "6": 20809472
+        },
+        "accum": {
+          "2": 15251518,
+          "6": 14357347
+        },
+        "scene": {
+          "2": 16953707,
+          "6": 20768366
+        }
+      },
+      "views": [
+        {
+          "play": 80,
+          "view": "main",
+          "leaves": 147,
+          "draws": 1061,
+          "positions": {
+            "2": 1231882,
+            "6": 1362131
+          },
+          "accum": {
+            "2": 1113344,
+            "6": 792729
+          },
+          "scene": {
+            "2": 1231714,
+            "6": 1358811
+          }
+        },
+        {
+          "play": 250,
+          "view": "pip",
+          "leaves": 17,
+          "draws": 276,
+          "positions": {
+            "2": 582479,
+            "6": 1826498
+          },
+          "accum": {
+            "2": 514441,
+            "6": 1328756
+          },
+          "scene": {
+            "2": 582431,
+            "6": 1821549
+          }
+        },
+        {
+          "play": 250,
+          "view": "main",
+          "leaves": 147,
+          "draws": 1061,
+          "positions": {
+            "2": 1231662,
+            "6": 1304957
+          },
+          "accum": {
+            "2": 1113456,
+            "6": 716969
+          },
+          "scene": {
+            "2": 1231536,
+            "6": 1301536
+          }
+        },
+        {
+          "play": 251,
+          "view": "pip",
+          "leaves": 17,
+          "draws": 276,
+          "positions": {
+            "2": 582443,
+            "6": 1826484
+          },
+          "accum": {
+            "2": 514434,
+            "6": 1328821
+          },
+          "scene": {
+            "2": 582394,
+            "6": 1821625
+          }
+        },
+        {
+          "play": 251,
+          "view": "main",
+          "leaves": 147,
+          "draws": 1061,
+          "positions": {
+            "2": 1231661,
+            "6": 1304947
+          },
+          "accum": {
+            "2": 1113492,
+            "6": 716930
+          },
+          "scene": {
+            "2": 1231532,
+            "6": 1301602
+          }
+        },
+        {
+          "play": 439,
+          "view": "main",
+          "leaves": 147,
+          "draws": 1061,
+          "positions": {
+            "2": 1231977,
+            "6": 1360140
+          },
+          "accum": {
+            "2": 1113674,
+            "6": 791908
+          },
+          "scene": {
+            "2": 1231877,
+            "6": 1356890
+          }
+        },
+        {
+          "play": 440,
+          "view": "main",
+          "leaves": 147,
+          "draws": 1061,
+          "positions": {
+            "2": 1231781,
+            "6": 1360347
+          },
+          "accum": {
+            "2": 1113428,
+            "6": 791791
+          },
+          "scene": {
+            "2": 1231678,
+            "6": 1357161
+          }
+        },
+        {
+          "play": 441,
+          "view": "main",
+          "leaves": 147,
+          "draws": 1061,
+          "positions": {
+            "2": 1231863,
+            "6": 1360530
+          },
+          "accum": {
+            "2": 1113712,
+            "6": 791987
+          },
+          "scene": {
+            "2": 1231756,
+            "6": 1357378
+          }
+        },
+        {
+          "play": 489,
+          "view": "main",
+          "leaves": 143,
+          "draws": 1062,
+          "positions": {
+            "2": 1160345,
+            "6": 1702293
+          },
+          "accum": {
+            "2": 1045595,
+            "6": 1006699
+          },
+          "scene": {
+            "2": 1160256,
+            "6": 1698646
+          }
+        },
+        {
+          "play": 490,
+          "view": "main",
+          "leaves": 143,
+          "draws": 1063,
+          "positions": {
+            "2": 1161832,
+            "6": 1697595
+          },
+          "accum": {
+            "2": 1046997,
+            "6": 1004705
+          },
+          "scene": {
+            "2": 1161729,
+            "6": 1693866
+          }
+        },
+        {
+          "play": 710,
+          "view": "main",
+          "leaves": 143,
+          "draws": 1107,
+          "positions": {
+            "2": 1191681,
+            "6": 1041449
+          },
+          "accum": {
+            "2": 1061634,
+            "6": 889465
+          },
+          "scene": {
+            "2": 1191619,
+            "6": 1040256
+          }
+        },
+        {
+          "play": 712,
+          "view": "main",
+          "leaves": 143,
+          "draws": 1106,
+          "positions": {
+            "2": 1191602,
+            "6": 1038149
+          },
+          "accum": {
+            "2": 1061837,
+            "6": 888496
+          },
+          "scene": {
+            "2": 1191535,
+            "6": 1037003
+          }
+        },
+        {
+          "play": 759,
+          "view": "main",
+          "leaves": 137,
+          "draws": 1027,
+          "positions": {
+            "2": 1244133,
+            "6": 1314579
+          },
+          "accum": {
+            "2": 1110378,
+            "6": 1181874
+          },
+          "scene": {
+            "2": 1244010,
+            "6": 1313749
+          }
+        },
+        {
+          "play": 760,
+          "view": "main",
+          "leaves": 138,
+          "draws": 1024,
+          "positions": {
+            "2": 1242410,
+            "6": 1313113
+          },
+          "accum": {
+            "2": 1108578,
+            "6": 1175246
+          },
+          "scene": {
+            "2": 1242302,
+            "6": 1312247
+          }
+        },
+        {
+          "play": 800,
+          "view": "main",
+          "leaves": 139,
+          "draws": 1104,
+          "positions": {
+            "2": 1172975,
+            "6": 974563
+          },
+          "accum": {
+            "2": 1082525,
+            "6": 933124
+          },
+          "scene": {
+            "2": 1172868,
+            "6": 974355
+          }
+        },
+        {
+          "play": 1769,
+          "view": "main",
+          "leaves": 7,
+          "draws": 83,
+          "positions": {
+            "2": 2207,
+            "6": 7021
+          },
+          "accum": {
+            "2": 402,
+            "6": 5885
+          },
+          "scene": {
+            "2": 2207,
+            "6": 7021
+          }
+        },
+        {
+          "play": 2125,
+          "view": "main",
+          "leaves": 13,
+          "draws": 73,
+          "positions": {
+            "2": 0,
+            "6": 0
+          },
+          "accum": {
+            "2": 0,
+            "6": 0
+          },
+          "scene": {
+            "2": 0,
+            "6": 0
+          }
+        },
+        {
+          "play": 2500,
+          "view": "main",
+          "leaves": 17,
+          "draws": 106,
+          "positions": {
+            "2": 32264,
+            "6": 14676
+          },
+          "accum": {
+            "2": 23591,
+            "6": 11962
+          },
+          "scene": {
+            "2": 32263,
+            "6": 14671
+          }
+        }
+      ]
+    },
+    "interactions": {
+      "failed": 0,
+      "passed": 34,
+      "total": 34
+    },
+    "walk": {
+      "failed": 0,
+      "passed": 13,
+      "total": 13
+    }
+  },
+  "changedByMode": {
+    "2": "foliage",
+    "6": "detailed terrain"
+  },
+  "proximity": "R4 pc foreground stencil bit 0, static native ID, view depth difference <= max(0.05, 0.002 * R4 view depth). No surface identity guarantee. Error measured in degrees between decoded normals.",
+  "sourceRange": "Dry view. Recover the two channels from the world-space X/Y and Z/Y ratios. Check positive Y and min/max BC3 alpha and blue over all mips, allowing three code values for sampling and half-precision direction quantization. Swapped tests reversed channels.",
+  "anglesBefore": {
+    "deffer_base_aref_bump-hq/unchanged": {
+      "pixels": 1146245,
+      "degrees": 100366643.83366974,
+      "withinOne": 46,
+      "over30": 1127928,
+      "meanAngle": 87.56124897702475
+    },
+    "deffer_base_aref_bump-hq/swapXZ": {
+      "pixels": 1146245,
+      "degrees": 102396058.12262999,
+      "withinOne": 19,
+      "over30": 1124497,
+      "meanAngle": 89.33173808621193
+    },
+    "deffer_base_aref_bump-hq/worldUp": {
+      "pixels": 1146245,
+      "degrees": 37297820.19262198,
+      "withinOne": 558,
+      "over30": 604223,
+      "meanAngle": 32.53913447179441
+    },
+    "deffer_impl_flat_d/unchanged": {
+      "pixels": 4625220,
+      "degrees": 68663451.65263973,
+      "withinOne": 21226,
+      "over30": 340967,
+      "meanAngle": 14.845445546944736
+    },
+    "deffer_impl_flat_d/swapXZ": {
+      "pixels": 4625220,
+      "degrees": 142224750.089845,
+      "withinOne": 6535,
+      "over30": 2124750,
+      "meanAngle": 30.749834621887175
+    },
+    "deffer_impl_flat_d/worldUp": {
+      "pixels": 4625220,
+      "degrees": 101550869.75432022,
+      "withinOne": 9373,
+      "over30": 1095878,
+      "meanAngle": 21.955900422968035
+    }
+  },
+  "anglesAfter": {
+    "deffer_base_aref_bump-hq/unchanged": {
+      "pixels": 1146245,
+      "degrees": 5037118.226319411,
+      "withinOne": 396934,
+      "over30": 34405,
+      "meanAngle": 4.394451645433054
+    },
+    "deffer_base_aref_bump-hq/swapXZ": {
+      "pixels": 1146245,
+      "degrees": 33555760.328163296,
+      "withinOne": 15041,
+      "over30": 443733,
+      "meanAngle": 29.274509662561925
+    },
+    "deffer_base_aref_bump-hq/worldUp": {
+      "pixels": 1146245,
+      "degrees": 37297820.19262198,
+      "withinOne": 558,
+      "over30": 604223,
+      "meanAngle": 32.53913447179441
+    },
+    "deffer_impl_flat_d/unchanged": {
+      "pixels": 4625220,
+      "degrees": 19668282.42238922,
+      "withinOne": 1002253,
+      "over30": 4034,
+      "meanAngle": 4.2523993285485275
+    },
+    "deffer_impl_flat_d/swapXZ": {
+      "pixels": 4625220,
+      "degrees": 149014173.6614224,
+      "withinOne": 37920,
+      "over30": 2045850,
+      "meanAngle": 32.21774827174111
+    },
+    "deffer_impl_flat_d/worldUp": {
+      "pixels": 4625220,
+      "degrees": 101550869.75432022,
+      "withinOne": 9373,
+      "over30": 1095878,
+      "meanAngle": 21.955900422968035
+    }
+  },
+  "meshOnlyRange": {
+    "pixels": 6043792,
+    "nonpositive": 3037291,
+    "outside": 5520715,
+    "swapped": 5482363
+  },
+  "mappedRange": {
+    "pixels": 6043792,
+    "nonpositive": 0,
+    "outside": 0,
+    "swapped": 186613
+  },
+  "R4nearRange": {
+    "pixels": 1146245,
+    "gloss51": 1136492,
+    "nonpositive": 2719,
+    "outside": 5279,
+    "swapped": 30412
+  },
+  "subset": "Additionally require R4 gloss 51 at a near foliage pixel. Diagnostic only.",
+  "R4subsetRange": {
+    "pixels": 1136492,
+    "gloss51": 1136492,
+    "nonpositive": 0,
+    "outside": 0,
+    "swapped": 24995
+  },
+  "subsetBefore": {
+    "deffer_base_aref_bump-hq": {
+      "pixels": 1136492,
+      "degrees": 99692360.19981432,
+      "over30": 1118980,
+      "rgbError": 39872474,
+      "meanAngle": 87.71936819600518
+    }
+  },
+  "subsetAfter": {
+    "deffer_base_aref_bump-hq": {
+      "pixels": 1136492,
+      "degrees": 4388482.957244032,
+      "over30": 25968,
+      "rgbError": 39872474,
+      "meanAngle": 3.8614288153757634
+    }
+  }
+}

@@ -1,0 +1,139 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "scope": "N7 M1. Private load-time texture inventory compared with the ordered static geometry of di12 and original R4 pass bindings from mb. No texture content or rendering parity claim.",
+  "base": "0bb013751",
+  "pilot": "71abc0041",
+  "pilotSHA256": "52bc7e2b3d2e93aa79fe5d110889dae37d34f8b73b010edb7e79875658569bfe",
+  "control": "di12",
+  "files": 82,
+  "streams": 9,
+  "lighting": {
+    "active_views": 2151,
+    "summaries_matched": 2151,
+    "word_sets_compared": 7,
+    "word_sets_matched": 7,
+    "mismatches": []
+  },
+  "table": {
+    "shaders": 549,
+    "passes": 1094,
+    "elements": 1094,
+    "staticDraws": 4889,
+    "matches": {
+      "(0,)": 4113,
+      "(0, 1)": 618,
+      "(1,)": 158
+    },
+    "matched": 4889,
+    "uniqueShaderIds": 273,
+    "sampledFamilies": {
+      "deffer_impl_flat_d": 238,
+      "deffer_base_bump_d-hq": 617,
+      "deffer_base_aref_bump-hq": 623,
+      "deffer_base_lmh_bump_db-hq": 1846,
+      "deffer_base_lmh_steep_db-hq": 44,
+      "deffer_base_bump_db-hq": 527,
+      "deffer_base_lmh_flat": 152,
+      "deffer_base_steep-hq": 18,
+      "deffer_base_steep_d-hq": 16,
+      "deffer_base_flat": 389,
+      "deffer_base_aref_bump_db-hq": 10,
+      "deffer_base_lmh_flat_d": 74,
+      "deffer_base_lmh_steep-hq": 33,
+      "deffer_base_lmh_bump_d-hq": 11,
+      "deffer_base_bump-hq": 12,
+      "deffer_base_flat_d": 22,
+      "deffer_base_lmh_bump-hq": 22,
+      "deffer_base_aref_flat": 77,
+      "deffer_base_bump": 158
+    },
+    "priorityZeroPass0": {
+      "stub_default": 2,
+      "deffer_base_aref_bump_db-hq": 6,
+      "deffer_base_aref_bump": 20,
+      "deffer_base_bump_db-hq": 58,
+      "deffer_base_bump": 82,
+      "deffer_base_bump-hq": 9,
+      "deffer_base_flat_d": 4,
+      "deffer_base_flat": 54,
+      "deffer_base_steep-hq": 4,
+      "deffer_base_steep_d-hq": 2,
+      "deffer_base_bump_d-hq": 8,
+      "deffer_base_aref_bump-hq": 14,
+      "deffer_base_aref_flat": 10,
+      "simple": 26,
+      "deffer_base_lmh_bump_db-hq": 306,
+      "deffer_base_lmh_bump": 326,
+      "deffer_base_lmh_flat_d": 25,
+      "deffer_base_lmh_flat": 95,
+      "deffer_base_lmh_bump_d-hq": 1,
+      "deffer_base_lmh_steep_db-hq": 9,
+      "deffer_base_lmh_bump-hq": 6,
+      "deffer_base_lmh_steep-hq": 4,
+      "deffer_base_steep_db-hq": 1,
+      "deffer_impl_flat_d": 4,
+      "deffer_impl_flat": 4
+    },
+    "validationIssues": 0
+  },
+  "planned": {
+    "kinds": {
+      "0": 28,
+      "5": 380,
+      "3": 451,
+      "1": 188,
+      "4": 11,
+      "2": 14,
+      "6": 4,
+      "7": 4
+    },
+    "budget": {
+      "names": 704,
+      "existing": 403,
+      "extra": 301,
+      "missing": 0,
+      "payload": 307323892,
+      "maxPayload": 22369648,
+      "formats": {
+        "DXT5": 281,
+        "32bpp": 11,
+        "DXT1": 3,
+        "DXT3": 6
+      }
+    },
+    "extraMips": 3117
+  },
+  "legend": {
+    "0": "unselected shaders",
+    "1": "flat",
+    "2": "foliage constant",
+    "3": "bump red",
+    "4": "bump red and detail alpha",
+    "5": "bump red and detail bump red",
+    "6": "four terrain bumps",
+    "7": "terrain without detail"
+  },
+  "qualifications": [
+    "The 618 draws matching either element have identical VS, PS and pixel image bindings in both. The element number is ambiguous.",
+    "Slot comparison uses stage numbers below 256 and lower-case logical texture names. Priority grouping is integer division by two.",
+    "DDS size excludes 128-byte headers, driver allocation alignment and upload footprints."
+  ],
+  "bindingTest": {
+    "header": "627bfdfe6",
+    "tests": "99daa6e7a",
+    "compiler": "MSVC C++20 /W4 /WX /permissive-",
+    "staticPasses": 1080,
+    "recognized": 1052,
+    "unsupported": 28,
+    "selectors": 23,
+    "images": 301,
+    "invalidImage": "Every used slot individually replaced by out-of-range ID 704. All such bindings rejected.",
+    "unitTests": 519,
+    "failures": 0,
+    "fixtureNote": "First isolated archive omitted PiP scripts and configuration. Added fixtures from the same commit, then reran the identical binary."
+  },
+  "expectedPayload": {
+    "description": "SHA-256 of concatenated per-file SHA-256 digests in projected ID order, IDs 403 through 703. Each individual hash covers the whole DDS including header.",
+    "sha256": "bee3716f9a766db21f023086c431679797d50d54c41960b3b1cdff82cfe75b26"
+  }
+}

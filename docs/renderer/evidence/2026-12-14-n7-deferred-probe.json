@@ -1,0 +1,199 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "status": "Standalone D3D12 deferred pass only. No bloom, transparency or full-process debug claim.",
+  "source": "4fbbf522b",
+  "probe": "Muse Spark 1.3, private standalone hardware probe, revision c",
+  "hashes": {
+    "check.cpp": "4ad70d40005724ce758708be33566a26d6ba5ca4338c1460670d345c09c48c92",
+    "check.exe": "95f826189739ef9a94c9e32c63f02f0d14a4f2d2587f1a75da9bc9adb95ba6c8",
+    "probe-c.txt": "add17e4ea6168cee8a4d067d435b537d4f71440e664b74039f27d4436db849d5"
+  },
+  "adapter": "10de:2204",
+  "dimensions": [
+    [
+      97,
+      19
+    ],
+    [
+      31,
+      7
+    ]
+  ],
+  "slotsPerExtent": 3,
+  "checks": {
+    "debugFaults": 0,
+    "discarded": 0,
+    "isolatedSlotRereads": 6,
+    "badFogPairsRejectedPerSlot": 5,
+    "inputsUnchanged": [
+      "ID",
+      "position",
+      "albedo",
+      "lighting receipt"
+    ],
+    "fogInterval": [
+      40,
+      400
+    ],
+    "farDepth": 500,
+    "farFogRGB": [
+      4.594,
+      2.439,
+      1.634
+    ],
+    "farRangeEqualsSunOnly": true,
+    "backfaceRGB": [
+      0,
+      0,
+      0
+    ],
+    "skyRGBA": [
+      2.5,
+      0.5,
+      0.25,
+      1
+    ],
+    "skyDisplayRGBA": [
+      255,
+      186,
+      136,
+      255
+    ]
+  },
+  "measure": "First foreground pixel, rounded to three decimal places by the probe. Same values for all three slots of each extent. The clamp comparison uses those logged values on CPU.",
+  "modes": [
+    {
+      "mode": "base",
+      "width": 97,
+      "accumulatorRGB": [
+        54.531,
+        54.531,
+        54.531
+      ],
+      "sceneRGB": [
+        54.531,
+        54.531,
+        54.531
+      ],
+      "displayRGBA": [
+        255.0,
+        255.0,
+        255.0,
+        255.0
+      ],
+      "clampBeforeDisplayChangesScene": true,
+      "clampChangesDisplay": false
+    },
+    {
+      "mode": "base",
+      "width": 31,
+      "accumulatorRGB": [
+        55.094,
+        55.094,
+        55.094
+      ],
+      "sceneRGB": [
+        55.094,
+        55.094,
+        55.094
+      ],
+      "displayRGBA": [
+        255.0,
+        255.0,
+        255.0,
+        255.0
+      ],
+      "clampBeforeDisplayChangesScene": true,
+      "clampChangesDisplay": false
+    },
+    {
+      "mode": "sunOff",
+      "width": 97,
+      "accumulatorRGB": [
+        33.406,
+        33.406,
+        33.406
+      ],
+      "sceneRGB": [
+        33.406,
+        33.406,
+        33.406
+      ],
+      "displayRGBA": [
+        255.0,
+        255.0,
+        255.0,
+        255.0
+      ],
+      "clampBeforeDisplayChangesScene": true,
+      "clampChangesDisplay": false
+    },
+    {
+      "mode": "sunOff",
+      "width": 31,
+      "accumulatorRGB": [
+        34.0,
+        34.0,
+        34.0
+      ],
+      "sceneRGB": [
+        34.0,
+        34.0,
+        34.0
+      ],
+      "displayRGBA": [
+        255.0,
+        255.0,
+        255.0,
+        255.0
+      ],
+      "clampBeforeDisplayChangesScene": true,
+      "clampChangesDisplay": false
+    },
+    {
+      "mode": "localOff",
+      "width": 97,
+      "accumulatorRGB": [
+        21.109,
+        21.109,
+        21.109
+      ],
+      "sceneRGB": [
+        21.109,
+        21.109,
+        21.109
+      ],
+      "displayRGBA": [
+        255.0,
+        255.0,
+        255.0,
+        255.0
+      ],
+      "clampBeforeDisplayChangesScene": true,
+      "clampChangesDisplay": false
+    },
+    {
+      "mode": "localOff",
+      "width": 31,
+      "accumulatorRGB": [
+        21.109,
+        21.109,
+        21.109
+      ],
+      "sceneRGB": [
+        21.109,
+        21.109,
+        21.109
+      ],
+      "displayRGBA": [
+        255.0,
+        255.0,
+        255.0,
+        255.0
+      ],
+      "clampBeforeDisplayChangesScene": true,
+      "clampChangesDisplay": false
+    }
+  ]
+}

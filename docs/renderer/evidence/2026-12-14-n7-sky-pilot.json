@@ -1,0 +1,327 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "scope": "R4 dry-sky CPU pilot only. No native validation or acceptance threshold.",
+  "controls": "R4 ia view, projection, colours, blend and texture names. R4 pc sky after sky draw, clouds after cloud draw. Measured PiP rectangle [896,388,1658,1055).",
+  "sample": "2560 x 1440 at x,y = 4+9k. Active uses the measured scissor. Interior requires all four bilinear taps on one cube face. Seam pixels excluded. changedCloud counts every sampled RGB difference, including seams.",
+  "errors": "Ordered mean, median, 99th percentile, max and count above 0.01 for the largest absolute RGB channel error per pixel. Before correction uses no jitter or scissor and a different eligible set. Plain uses the original view ray with only the first sky cube. Swap exchanges the two inputs.",
+  "images": [
+    {
+      "role": "clouds",
+      "width": 1024,
+      "height": 1024,
+      "faces": 1,
+      "format": "BC3",
+      "mips": 1,
+      "size": 1048576,
+      "sha256": "8d0f9b47c65c50defc23751fb811eda9dd0fd870448eb64d5f2ee9f74014558f"
+    },
+    {
+      "role": "sky0",
+      "width": 1024,
+      "height": 1024,
+      "faces": 6,
+      "format": "BC3",
+      "mips": 1,
+      "size": 6291456,
+      "sha256": "cd8ff9df3d668853df9b00c8c51d9e7ec5fcc3bdc9246141c67c0a667597852b"
+    },
+    {
+      "role": "sky1",
+      "width": 1024,
+      "height": 1024,
+      "faces": 6,
+      "format": "BC1",
+      "mips": 1,
+      "size": 3145728,
+      "sha256": "06adf3162c685dbef330793d512b115eb6576af230a1cc02adaa812a5be48e5e"
+    },
+    {
+      "role": "environment0",
+      "width": 32,
+      "height": 32,
+      "faces": 6,
+      "format": "BGRA8",
+      "mips": 1,
+      "size": 24576,
+      "sha256": "7d07b3ad3c16984286dfdbed410fc87090e3c78000bfb3d7a51820789352c4d6"
+    },
+    {
+      "role": "environment1",
+      "width": 32,
+      "height": 32,
+      "faces": 6,
+      "format": "BC3",
+      "mips": 1,
+      "size": 6144,
+      "sha256": "25c251681abfcfee90331cc0849e97224cc7b30022e70045149c39573d42cb81"
+    }
+  ],
+  "views": [
+    {
+      "play": 80,
+      "view": "main",
+      "sampled": 45440,
+      "active": 45440,
+      "interior": 41826,
+      "errors": [
+        0.004361,
+        0.005195,
+        0.005251,
+        0.005353,
+        0
+      ],
+      "plain": [
+        0.25404,
+        0.20598,
+        0.775537,
+        0.827943,
+        39935
+      ],
+      "swap": [
+        0.117292,
+        0.057458,
+        0.528234,
+        0.689636,
+        41826
+      ],
+      "changedCloud": 13003,
+      "rawWeight": 0.008800636976957321,
+      "quantized": 0.007843137718737125,
+      "beforeJitterAndClip": [
+        0.004697,
+        0.005195,
+        0.008783,
+        0.029553,
+        218
+      ]
+    },
+    {
+      "play": 250,
+      "view": "pip",
+      "sampled": 45440,
+      "active": 6216,
+      "interior": 4993,
+      "errors": [
+        0.004873,
+        0.004873,
+        0.004873,
+        0.004873,
+        0
+      ],
+      "plain": [
+        0.52503,
+        0.525793,
+        0.817689,
+        0.817689,
+        4993
+      ],
+      "swap": [
+        0.05674,
+        0.05674,
+        0.05674,
+        0.05674,
+        4993
+      ],
+      "changedCloud": 0,
+      "rawWeight": 0.011948784813284874,
+      "quantized": 0.0117647061124444,
+      "beforeJitterAndClip": [
+        0.544239,
+        0.60964,
+        0.824675,
+        1.055213,
+        35428
+      ]
+    },
+    {
+      "play": 250,
+      "view": "main",
+      "sampled": 45440,
+      "active": 45440,
+      "interior": 41836,
+      "errors": [
+        0.004145,
+        0.004873,
+        0.005234,
+        0.005351,
+        0
+      ],
+      "plain": [
+        0.254277,
+        0.206139,
+        0.775559,
+        0.827943,
+        39890
+      ],
+      "swap": [
+        0.116246,
+        0.05674,
+        0.523816,
+        0.684447,
+        41836
+      ],
+      "changedCloud": 12993,
+      "rawWeight": 0.011948784813284874,
+      "quantized": 0.0117647061124444,
+      "beforeJitterAndClip": [
+        0.004836,
+        0.004873,
+        0.011902,
+        0.041413,
+        851
+      ]
+    },
+    {
+      "play": 251,
+      "view": "pip",
+      "sampled": 45440,
+      "active": 6216,
+      "interior": 4993,
+      "errors": [
+        0.004873,
+        0.004873,
+        0.004873,
+        0.004873,
+        0
+      ],
+      "plain": [
+        0.52503,
+        0.525793,
+        0.817689,
+        0.817689,
+        4993
+      ],
+      "swap": [
+        0.05674,
+        0.05674,
+        0.05674,
+        0.05674,
+        4993
+      ],
+      "changedCloud": 0,
+      "rawWeight": 0.011966869235038757,
+      "quantized": 0.0117647061124444,
+      "beforeJitterAndClip": [
+        0.544239,
+        0.60964,
+        0.824675,
+        1.055204,
+        35428
+      ]
+    },
+    {
+      "play": 251,
+      "view": "main",
+      "sampled": 45440,
+      "active": 45440,
+      "interior": 41827,
+      "errors": [
+        0.004145,
+        0.004873,
+        0.005233,
+        0.005343,
+        0
+      ],
+      "plain": [
+        0.254149,
+        0.206029,
+        0.775423,
+        0.827943,
+        39870
+      ],
+      "swap": [
+        0.116187,
+        0.05674,
+        0.524506,
+        0.684447,
+        41827
+      ],
+      "changedCloud": 12967,
+      "rawWeight": 0.011966869235038757,
+      "quantized": 0.0117647061124444,
+      "beforeJitterAndClip": [
+        0.004291,
+        0.004873,
+        0.006681,
+        0.013203,
+        25
+      ]
+    },
+    {
+      "play": 800,
+      "view": "main",
+      "sampled": 45440,
+      "active": 45440,
+      "interior": 42046,
+      "errors": [
+        0.004074,
+        0.005206,
+        0.005206,
+        0.005353,
+        0
+      ],
+      "plain": [
+        0.273949,
+        0.235458,
+        0.775231,
+        0.825069,
+        41933
+      ],
+      "swap": [
+        0.127933,
+        0.055794,
+        0.56713,
+        0.705124,
+        42046
+      ],
+      "changedCloud": 17452,
+      "rawWeight": 0.022133970633149147,
+      "quantized": 0.019607843831181526,
+      "beforeJitterAndClip": [
+        0.004595,
+        0.005206,
+        0.009931,
+        0.060052,
+        409
+      ]
+    },
+    {
+      "play": 1775,
+      "view": "main",
+      "sampled": 45440,
+      "active": 45440,
+      "interior": 42046,
+      "errors": [
+        0.004022,
+        0.0052,
+        0.0052,
+        0.005321,
+        0
+      ],
+      "plain": [
+        0.184394,
+        0.157726,
+        0.524163,
+        0.686341,
+        42015
+      ],
+      "swap": [
+        0.085245,
+        0.053474,
+        0.295983,
+        0.419618,
+        42046
+      ],
+      "changedCloud": 17414,
+      "rawWeight": 0.04018952697515488,
+      "quantized": 0.03921568766236305,
+      "beforeJitterAndClip": [
+        0.00443,
+        0.0052,
+        0.008314,
+        0.018294,
+        66
+      ]
+    }
+  ]
+}
