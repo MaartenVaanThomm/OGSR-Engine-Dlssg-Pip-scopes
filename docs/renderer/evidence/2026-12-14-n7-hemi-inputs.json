@@ -424,5 +424,143 @@
       "depthWithinTwo": "D24 absolute residual at most two codes",
       "deltaOverTwoAtCloseDepth": "hemisphere residual above two codes among depthWithinTwo"
     }
+  },
+  "staticFamilies": {
+    "native": "bb12",
+    "reference": "mb",
+    "comparison": "Compare stage-zero R4 texture names, repeated once per group item and tree batch, against the first texture of each issued material in draw order. ASCII lowercase. Pixel counts are from native IDs. Repeated names cannot distinguish a swap.",
+    "views": [
+      {
+        "play": 80,
+        "view": "main",
+        "draws": 1061,
+        "pixels": {
+          "terrain": 1362135,
+          "detail": 203628,
+          "foliage": 1231882,
+          "detailBump": 530744,
+          "flat": 30469,
+          "bump": 870
+        }
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "draws": 276,
+        "pixels": {
+          "terrain": 1826506,
+          "detailBump": 808596,
+          "foliage": 582479,
+          "detail": 123153,
+          "flat": 42208,
+          "bump": 376
+        }
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "draws": 1061,
+        "pixels": {
+          "terrain": 1304964,
+          "detail": 203748,
+          "foliage": 1231662,
+          "detailBump": 530869,
+          "flat": 30585,
+          "bump": 882
+        }
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "draws": 276,
+        "pixels": {
+          "terrain": 1826495,
+          "detailBump": 808600,
+          "foliage": 582443,
+          "detail": 123169,
+          "flat": 42228,
+          "bump": 376
+        }
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "draws": 1061,
+        "pixels": {
+          "terrain": 1304956,
+          "detail": 203740,
+          "foliage": 1231661,
+          "detailBump": 530877,
+          "flat": 30585,
+          "bump": 882
+        }
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "draws": 1068,
+        "pixels": {
+          "detail": 135839,
+          "terrain": 1013589,
+          "foliage": 1181148,
+          "detailBump": 708281,
+          "flat": 145476,
+          "bump": 2232
+        }
+      },
+      {
+        "play": 1775,
+        "view": "main",
+        "draws": 86,
+        "pixels": {
+          "detailBump": 1647046,
+          "bump": 1793347,
+          "flat": 45759,
+          "terrain": 7146,
+          "foliage": 2517,
+          "detail": 2830
+        }
+      }
+    ],
+    "totals": {
+      "terrain": {
+        "draws": 238,
+        "pixels": 8645791,
+        "visibleDraws": 143
+      },
+      "detail": {
+        "draws": 644,
+        "pixels": 996107,
+        "visibleDraws": 261
+      },
+      "foliage": {
+        "draws": 623,
+        "pixels": 6043792,
+        "visibleDraws": 307
+      },
+      "detailBump": {
+        "draws": 2427,
+        "pixels": 5565013,
+        "visibleDraws": 708
+      },
+      "flat": {
+        "draws": 714,
+        "pixels": 367310,
+        "visibleDraws": 87
+      },
+      "bump": {
+        "draws": 243,
+        "pixels": 1798965,
+        "visibleDraws": 15
+      }
+    },
+    "distinctPixelTextures": {
+      "terrain": 14,
+      "detail": 29,
+      "foliage": 11,
+      "detailBump": 470,
+      "flat": 44,
+      "bump": 33
+    }
   }
 }

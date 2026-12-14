@@ -225,3 +225,18 @@ The [input-only control and build records](evidence/2026-12-14-n7-hemi-builds.js
 * `c31545f55` selects the [hemisphere source](../../ogsr_engine/Include/level_hemi.h) for each deferred static draw. It binds the third material texture for lightmapped geometry at t6, with a linear clamp sampler at s1. Terrain takes the base texture alpha. Ordinary vertices supply normal alpha. Trees apply the per-instance hemisphere scale and bias before interpolation. Gloss remains zero in this build.
 
 Z.ai GLM 5.3 Flash implemented selection and its tests. Muse Spark 1.3 implemented the bindings, shader and [material validator](../../tools/renderer_research/level_lighting/MATERIALS.md). The coordinator reran 508 C++ tests in the isolated build tree at `117890965` and 888 Python tests across 13 suites. All passed. These checks cover source selection, receipt integrity and packed material codes on synthetic inputs. They do not establish live shading accuracy.
+
+## Static shader coverage
+
+Across all seven views, the 4,889 stage-zero texture names from full R4 `mb` matched the ordered first texture names of native `bb12` static draws. The [comparison](evidence/2026-12-14-n7-hemi-inputs.json) expands each R4 pass group once per ordinary item and tree batch. Equal names cannot distinguish a swap of two draws sharing a texture. Classify the original pixel shader at each position, then count visible pixels using native IDs. The pixel counts belong to the native control, including its full PiP viewport.
+
+| Shader family | Draws | Draws with visible pixels | Pixels |
+| --- | ---: | ---: | ---: |
+| Terrain | 238 | 143 | 8,645,791 |
+| Foliage override | 623 | 307 | 6,043,792 |
+| Detail bump | 2,427 | 708 | 5,565,013 |
+| Bump | 243 | 15 | 1,798,965 |
+| Detail colour | 644 | 261 | 996,107 |
+| Flat | 714 | 87 | 367,310 |
+
+The flat family writes gloss code 2. The dedicated foliage shader interpolates the live dry and wet specular settings using the [environment wetness](../../ogsr_engine/Layers/xrRender/Blender_Recorder_StandartBinding.cpp). Other families need texture inputs, including the bump red channel and detail factors. A single gloss per material code would lose that distinction.
