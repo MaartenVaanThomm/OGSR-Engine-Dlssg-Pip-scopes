@@ -11,6 +11,7 @@
 // N5.2 bounded per-cycle UI retirement by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.1 rigid-body draw stream ABI 8 by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.2 skinned draw stream ABI 9 by Gemini 4 Hydrogen (Medium), December 2026.
+// N6.3 first-person hands draw stream ABI 10 by Gemini 4 Hydrogen (Medium), December 2026.
 #include "ui.h"
 #include "world.h"
 #include "textures.h"
@@ -33,15 +34,17 @@ namespace
 {
 constexpr uint32_t frameSlots = gamevk::Ui::slotCount;
 constexpr uint32_t maxSurfaceMaterials = 65536;
-static_assert(vk_game::version == 9, "N6.2 requires Vulkan game ABI 9");
+static_assert(vk_game::version == 10, "N6.3 requires Vulkan game ABI 10");
 static_assert(offsetof(vk_game::Api, treeFrame) + sizeof(void*) == offsetof(vk_game::Api, litFrame),
     "litFrame must directly follow treeFrame");
 static_assert(offsetof(vk_game::Api, litFrame) + sizeof(void*) == offsetof(vk_game::Api, rigidFrame),
     "rigidFrame must directly follow litFrame");
 static_assert(offsetof(vk_game::Api, rigidFrame) + sizeof(void*) == offsetof(vk_game::Api, skinFrame),
     "skinFrame must directly follow rigidFrame");
-static_assert(offsetof(vk_game::Api, skinFrame) + sizeof(void*) == sizeof(vk_game::Api),
-    "skinFrame must be the final appended ABI member");
+static_assert(offsetof(vk_game::Api, skinFrame) + sizeof(void*) == offsetof(vk_game::Api, handsFrame),
+    "handsFrame must directly follow skinFrame");
+static_assert(offsetof(vk_game::Api, handsFrame) + sizeof(void*) == sizeof(vk_game::Api),
+    "handsFrame must be the final appended ABI member");
 
 struct Renderer
 {
@@ -220,10 +223,11 @@ struct Renderer
         return true;
     }
 
-    // Shared N3/N4.1/N4.2/N4.3/N6.1/N6.2 frame path. tree selects the N4.3 instanced
-    // static-tree submission; atmosphere != nullptr selects the N4.4 lit path;
-    // rigidMode selects N6.1 rigid-body draws on top of the lit frame;
-    // skinMode selects N6.2 skinned draws on top of the rigid frame.
+    // Shared N3/N4.1/N4.2/N4.3/N6.1/N6.2/N6.3 frame path. tree selects the N4.3
+    // instanced static-tree submission; atmosphere != nullptr selects the N4.4
+    // lit path; rigidMode selects N6.1 rigid-body draws on top of the lit
+    // frame; skinMode selects N6.2 skinned draws on top of the rigid frame;
+    // handsMode selects N6.3 first-person hands on top of the skin frame.
     bool submitFrame(bool tree, uint32_t generation, const float* vp,
         const level_view::Draw* draws, uint32_t count, int32_t capturePlay,
         const vk_game::TreeBatch* batches, uint32_t batchCount,
@@ -231,7 +235,9 @@ struct Renderer
         bool rigidMode = false, const vk_game::RigidDraw* rigid = nullptr,
         uint32_t rigidCount = 0,
         bool skinMode = false, const vk_game::SkinDraw* skin = nullptr,
-        uint32_t skinCount = 0)
+        uint32_t skinCount = 0,
+        bool handsMode = false, const vk_game::SkinDraw* hands = nullptr,
+        uint32_t handCount = 0, const float* handsProjection = nullptr)
     {
         const bool lit = atmosphere != nullptr;
         if (lit && !tree)
@@ -240,6 +246,8 @@ struct Renderer
             return fail("rigid frame requires lit framing");
         if (skinMode && !rigidMode)
             return fail("skin frame requires rigid framing");
+        if (handsMode && !skinMode)
+            return fail("hands frame requires skin framing");
         if (tree)
         {
             if (failed || open || textureOpen || !validWorld(generation))
@@ -261,10 +269,19 @@ struct Renderer
                 if (!skin)
                     return fail("skin frame requires active skin stream");
             }
+            if (handsMode)
+            {
+                if (!hands)
+                    return fail("hands frame requires active hands stream");
+                if (!handsProjection)
+                    return fail("hands frame requires valid hands projection");
+            }
             if (rigidMode)
                 world->validateRigidFrame(generation, rigid, rigidCount);
             if (skinMode)
                 world->validateSkinFrame(generation, skin, skinCount);
+            if (handsMode)
+                world->validateHandsFrame(generation, vp, hands, handCount, handsProjection);
         }
         else if (failed || open || textureOpen || !validWorld(generation))
         {
@@ -276,7 +293,9 @@ struct Renderer
         if (acquired.status != vkwsi::Status::Ok && acquired.status != vkwsi::Status::Suboptimal)
             return fail(tree ? "tree frame could not acquire" : "world diagnostic could not acquire");
         open = true;
-        if (skinMode)
+        if (handsMode)
+            world->recordHands(worldFrame, vp, draws, count, capturePlay, batches, batchCount, atmosphere, rigid, rigidCount, skin, skinCount, hands, handCount, handsProjection);
+        else if (skinMode)
             world->recordSkin(worldFrame, vp, draws, count, capturePlay, batches, batchCount, atmosphere, rigid, rigidCount, skin, skinCount);
         else if (rigidMode)
             world->recordRigid(worldFrame, vp, draws, count, capturePlay, batches, batchCount, atmosphere, rigid, rigidCount);
@@ -342,6 +361,26 @@ struct Renderer
         return submitFrame(true, generation, vp, draws, count, capturePlay,
             batches, batchCount, atmosphere, true, rigid, rigidCount,
             true, skin, skinCount);
+    }
+
+    // N6.3 handsFrame is skinFrame plus a required active first-person hands
+    // draw stream and HUD projection. Validate atmosphere, rigid, skin, hands
+    // and handsProjection before presenter acquisition.
+    bool handsFrame(uint32_t generation, const float* vp, const level_view::Draw* draws,
+        uint32_t count, int32_t capturePlay, const vk_game::TreeBatch* batches,
+        uint32_t batchCount, const level_view::Atmosphere* atmosphere,
+        const vk_game::RigidDraw* rigid, uint32_t rigidCount,
+        const vk_game::SkinDraw* skin, uint32_t skinCount,
+        const vk_game::SkinDraw* hands, uint32_t handCount,
+        const float* handsProjection)
+    {
+        if (!atmosphere)
+            return fail("invalid lit atmosphere");
+        if (!level_atmosphere::validate(*atmosphere))
+            return fail("invalid lit atmosphere");
+        return submitFrame(true, generation, vp, draws, count, capturePlay,
+            batches, batchCount, atmosphere, true, rigid, rigidCount,
+            true, skin, skinCount, true, hands, handCount, handsProjection);
     }
 
     bool create(HWND window, bool validation)
@@ -630,6 +669,22 @@ bool __cdecl skinFrame(uint32_t generation, const float* vp, const level_view::D
     });
 }
 
+// N6.3 lit static/tree + rigid-body + skinned + first-person hands frame.
+bool __cdecl handsFrame(uint32_t generation, const float* vp, const level_view::Draw* draws,
+    uint32_t count, int32_t capturePlay, const vk_game::TreeBatch* batches,
+    uint32_t batchCount, const level_view::Atmosphere* atmosphere,
+    const vk_game::RigidDraw* rigid, uint32_t rigidCount,
+    const vk_game::SkinDraw* skin, uint32_t skinCount,
+    const vk_game::SkinDraw* hands, uint32_t handCount,
+    const float* handsProjection) noexcept
+{
+    return call<bool>([&](Renderer& state) {
+        return state.handsFrame(generation, vp, draws, count, capturePlay,
+            batches, batchCount, atmosphere, rigid, rigidCount, skin, skinCount,
+            hands, handCount, handsProjection);
+    });
+}
+
 bool __cdecl unloadWorld(uint32_t generation) noexcept
 {
     return call<bool>([&](Renderer& state) {
@@ -684,7 +739,7 @@ bool __cdecl surfaceBegin(uint32_t generation, const level_surface::Binding* bin
 
 constexpr vk_game::Api gameApi{vk_game::version, sizeof(vk_game::Api), create, resize, begin, texture, release, draw,
     end, destroy, controls, uploadWorld, worldFrame, unloadWorld, textureBegin, textureUpload, textureEnd,
-    surfaceBegin, treeFrame, litFrame, rigidFrame, skinFrame};
+    surfaceBegin, treeFrame, litFrame, rigidFrame, skinFrame, handsFrame};
 }
 
 extern "C" __declspec(dllexport) const vk_game::Api* __cdecl GetVkGameApi() noexcept

@@ -9,6 +9,7 @@
 // 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
 // N6.1 rigid draw stream ABI 8 by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.2 skinned draw stream ABI 9 by Gemini 4 Hydrogen (Medium), December 2026.
+// N6.3 first-person hands draw stream ABI 10 by Gemini 4 Hydrogen (Medium), December 2026.
 #pragma once
 #include <stdint.h>
 
@@ -19,7 +20,7 @@ namespace level_skin { struct Vertex; }
 
 namespace vk_game
 {
-constexpr uint32_t version = 9;
+constexpr uint32_t version = 10;
 // Surface vertex-buffer layout tag for the static-tree input: Short4
 // TEXCOORD0 at byte 24. Ordinary surfaceBegin uvOffsets entries keep their
 // existing meaning (0 unsupported, 24 or 28 Short2); a tree vertex buffer is
@@ -165,6 +166,19 @@ struct Api
         const level_view::Atmosphere* atmosphere,
         const RigidDraw* rigid, uint32_t rigidCount,
         const SkinDraw* skin, uint32_t skinCount);
+    // N6.3 lit static/tree + rigid-body + skinned + first-person hands frame.
+    // Identical to skinFrame plus a required active hands draw stream and HUD
+    // projection: rigid, skin, hands and handsProjection must all be non-null
+    // (count == 0 is active empty with unread sentinel and writes a zero-byte
+    // main.hands on capture).
+    bool (__cdecl* handsFrame)(uint32_t generation, const float* vp,
+        const level_view::Draw* draws, uint32_t count, int32_t capturePlay,
+        const TreeBatch* batches, uint32_t batchCount,
+        const level_view::Atmosphere* atmosphere,
+        const RigidDraw* rigid, uint32_t rigidCount,
+        const SkinDraw* skin, uint32_t skinCount,
+        const SkinDraw* hands, uint32_t handCount,
+        const float* handsProjection);
 };
 using Query = const Api* (__cdecl*)(); // export GetVkGameApi
 // Engine-side state. Never share globals across the module boundary.

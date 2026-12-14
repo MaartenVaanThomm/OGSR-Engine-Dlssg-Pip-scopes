@@ -10,6 +10,7 @@
 // Sky set-1 pipeline layout fix by mistral-large-4-0 (Mistral Vibe, T3 Code sub-agent).
 // N6.1 rigid-body diagnostic pass by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.2 skinned diagnostic pass by Gemini 4 Hydrogen (Medium), December 2026.
+// N6.3 first-person hands diagnostic pass by Gemini 4 Hydrogen (Medium), December 2026.
 #include "world.h"
 #include "ui.h"
 #include "buffers.h"
@@ -19,6 +20,7 @@
 #include "game_rigid_spv.h"
 #include "game_skin_spv.h"
 #include "textures.h"
+#include "level_hands.h"
 #include "level_rigid.h"
 #include "level_skin.h"
 #include "level_surface.h"
@@ -212,7 +214,8 @@ struct Slot
     explicit Slot(VkDevice device)
         : readback(device), instances(device), atmosphere(device)
         , rigidVb(device), rigidIb(device), rigidUniforms(device)
-        , skinVb(device), skinIb(device), skinUniforms(device), skinPalettes(device) {}
+        , skinVb(device), skinIb(device), skinUniforms(device), skinPalettes(device)
+        , handsVb(device), handsIb(device), handsUniforms(device), handsPalettes(device) {}
     VkExtent2D extent{};
     Target targets[3];
     MappedBuffer readback;
@@ -229,13 +232,20 @@ struct Slot
     MappedBuffer skinIb;
     MappedBuffer skinUniforms;
     MappedBuffer skinPalettes;
+    // N6.3 per-slot growable mapped buffers for first-person hands draws.
+    MappedBuffer handsVb;
+    MappedBuffer handsIb;
+    MappedBuffer handsUniforms;
+    MappedBuffer handsPalettes;
     std::string issued;
     std::string trees; // N4.3 .trees receipt, valid after a tree capture
     std::string rigid; // N6.1 .rigid receipt, valid after an active rigid capture
     std::string skin; // N6.2 .skin receipt, valid after an active skin capture
+    std::string hands; // N6.3 .hands receipt, valid after an active hands capture
     bool treeFrame = false;
     bool rigidActive = false;
     bool skinActive = false;
+    bool handsActive = false;
 };
 
 struct Shader
@@ -624,6 +634,7 @@ struct RigidState
     VkPipelineLayout layout{};
     VkDescriptorPool descriptorPool{};
     std::array<VkDescriptorSet, Ui::slotCount> sets{};
+    std::array<VkDescriptorSet, Ui::slotCount> handsSets{};
     std::map<VkFormat, VkPipeline> pipelines;
 
     explicit RigidState(VkDevice dev) : device(dev)
@@ -653,6 +664,7 @@ struct RigidState
         descriptorPool = VK_NULL_HANDLE;
         setLayout = VK_NULL_HANDLE;
         sets.fill(VK_NULL_HANDLE);
+        handsSets.fill(VK_NULL_HANDLE);
     }
 
     void create()
@@ -777,6 +789,7 @@ struct SkinState
     VkPipelineLayout layout{};
     VkDescriptorPool descriptorPool{};
     std::array<VkDescriptorSet, Ui::slotCount> sets{};
+    std::array<VkDescriptorSet, Ui::slotCount> handsSets{};
     std::map<VkFormat, VkPipeline> pipelines;
 
     explicit SkinState(VkDevice dev) : device(dev)
@@ -806,6 +819,7 @@ struct SkinState
         descriptorPool = VK_NULL_HANDLE;
         setLayout = VK_NULL_HANDLE;
         sets.fill(VK_NULL_HANDLE);
+        handsSets.fill(VK_NULL_HANDLE);
     }
 
     void create()
@@ -831,22 +845,28 @@ struct SkinState
         require(vkCreatePipelineLayout(device, &layoutInfo, nullptr, &layout),
             "create skin pipeline layout");
 
-        const VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, Ui::slotCount * 2};
+        const VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, Ui::slotCount * 4};
         VkDescriptorPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-        poolInfo.maxSets = Ui::slotCount;
+        poolInfo.maxSets = Ui::slotCount * 2;
         poolInfo.poolSizeCount = 1;
         poolInfo.pPoolSizes = &poolSize;
         require(vkCreateDescriptorPool(device, &poolInfo, nullptr, &descriptorPool),
             "create skin descriptor pool");
 
-        std::array<VkDescriptorSetLayout, Ui::slotCount> layouts{};
+        std::array<VkDescriptorSetLayout, Ui::slotCount * 2> layouts{};
         layouts.fill(setLayout);
+        std::array<VkDescriptorSet, Ui::slotCount * 2> allocated{};
         VkDescriptorSetAllocateInfo alloc{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
         alloc.descriptorPool = descriptorPool;
-        alloc.descriptorSetCount = Ui::slotCount;
+        alloc.descriptorSetCount = Ui::slotCount * 2;
         alloc.pSetLayouts = layouts.data();
-        require(vkAllocateDescriptorSets(device, &alloc, sets.data()),
+        require(vkAllocateDescriptorSets(device, &alloc, allocated.data()),
             "allocate skin descriptor sets");
+        for (uint32_t i = 0; i < Ui::slotCount; ++i)
+        {
+            sets[i] = allocated[i];
+            handsSets[i] = allocated[Ui::slotCount + i];
+        }
     }
 
     VkPipeline pipeline(VkFormat display)
@@ -1190,8 +1210,8 @@ struct World::State
         return plan;
     }
 
-    // N6.2 fail-closed skin-stream validation before presenter acquisition.
-    SkinPlan validateSkin(uint32_t expectedGeneration, const vk_game::SkinDraw* skin,
+    // Shared N6.2/N6.3 fail-closed skin-stream validation and upload planning.
+    SkinPlan buildSkinPlan(uint32_t expectedGeneration, const vk_game::SkinDraw* skin,
         uint32_t skinCount) const
     {
         SkinPlan plan;
@@ -1316,6 +1336,34 @@ struct World::State
         return plan;
     }
 
+    // N6.2 fail-closed skin-stream validation before presenter acquisition.
+    SkinPlan validateSkin(uint32_t expectedGeneration, const vk_game::SkinDraw* skin,
+        uint32_t skinCount) const
+    {
+        return buildSkinPlan(expectedGeneration, skin, skinCount);
+    }
+
+    // N6.3 fail-closed hands-stream validation before presenter acquisition.
+    SkinPlan validateHands(uint32_t expectedGeneration, const float* vp,
+        const vk_game::SkinDraw* hands, uint32_t handCount,
+        const float* handsProjection) const
+    {
+        check(vp != nullptr, "invalid world projection for hands");
+        check(handsProjection != nullptr, "invalid hands projection");
+        SkinPlan plan = buildSkinPlan(expectedGeneration, hands, handCount);
+        level_view::View view{};
+        view.pip = false;
+        std::memcpy(view.viewProjection, vp, sizeof(view.viewProjection));
+        view.skin.active = true;
+        view.skin.generation = generation;
+        view.hands = plan.stream;
+        std::memcpy(view.handsProjection, handsProjection, sizeof(view.handsProjection));
+        std::string handsError;
+        if (!level_hands::validate(view, handsError))
+            throw std::runtime_error("hands stream validation failed: " + handsError);
+        return plan;
+    }
+
     VkPipeline pipeline(VkFormat display, uint32_t stride)
     {
         auto& handle = pipelines[{display, stride}];
@@ -1394,7 +1442,7 @@ struct World::State
         transferSlot = frame.slot;
     }
 
-    Slot& prepare(const vkwsi::Frame& frame, bool treeFrame, bool rigidActive, bool skinActive)
+    Slot& prepare(const vkwsi::Frame& frame, bool treeFrame, bool rigidActive, bool skinActive, bool handsActive)
     {
         auto& slot = slots.at(frame.slot);
         if (!slot || slot->extent.width != frame.extent.width || slot->extent.height != frame.extent.height)
@@ -1409,9 +1457,11 @@ struct World::State
         slot->trees.clear();
         slot->rigid.clear();
         slot->skin.clear();
+        slot->hands.clear();
         slot->treeFrame = treeFrame;
         slot->rigidActive = rigidActive;
         slot->skinActive = skinActive;
+        slot->handsActive = handsActive;
         if (!capture.empty())
             slot->readback.ensure(memory, VkDeviceSize(frame.extent.width) * frame.extent.height * 12,
                 VK_BUFFER_USAGE_TRANSFER_DST_BIT);
@@ -1492,28 +1542,28 @@ struct World::State
         vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
     }
 
-    // N6.2 per-slot growable mapped VB/IB and dynamic UBO buffers for skinned
-    // draws. Called only after presenter.beginFrame has waited frame.slot's fence.
-    void prepareSkin(const vkwsi::Frame& frame, Slot& slot, const float* vp,
-        const SkinPlan& plan)
+    // Shared N6.2/N6.3 per-slot growable mapped VB/IB and dynamic UBO buffers.
+    // Called only after presenter.beginFrame has waited frame.slot's fence.
+    void prepareSkinPlan(const vkwsi::Frame& frame, MappedBuffer& vb, MappedBuffer& ib,
+        MappedBuffer& uniforms, MappedBuffer& palettes, VkDescriptorSet set,
+        const float* vp, uint32_t idBase, const SkinPlan& plan)
     {
         if (!plan.active || plan.stream.draws.empty())
             return;
         if (!skinState)
             skinState = std::make_unique<SkinState>(device);
         check(frame.slot < Ui::slotCount, "invalid skin frame slot");
-        slot.skinVb.ensure(memory, plan.vbBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-        slot.skinIb.ensure(memory, plan.ibBytes, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
-        slot.skinUniforms.ensure(memory, plan.constBytes, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
-        slot.skinPalettes.ensure(memory, plan.paletteBytes, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
-        check(slot.skinVb.mapped && slot.skinIb.mapped &&
-            slot.skinUniforms.mapped && slot.skinPalettes.mapped,
+        vb.ensure(memory, plan.vbBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        ib.ensure(memory, plan.ibBytes, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+        uniforms.ensure(memory, plan.constBytes, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        palettes.ensure(memory, plan.paletteBytes, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        check(vb.mapped && ib.mapped && uniforms.mapped && palettes.mapped,
             "invalid skin buffer mapping");
         for (const auto& u : plan.uploads)
         {
-            std::memcpy(slot.skinVb.mapped + u.vbOffset, u.mesh->vb.data(),
+            std::memcpy(vb.mapped + u.vbOffset, u.mesh->vb.data(),
                 u.mesh->vb.size() * sizeof(level_skin::Vertex));
-            std::memcpy(slot.skinIb.mapped + u.ibOffset, u.mesh->ib.data(),
+            std::memcpy(ib.mapped + u.ibOffset, u.mesh->ib.data(),
                 u.mesh->ib.size() * sizeof(uint16_t));
         }
         for (size_t i = 0; i < plan.stream.draws.size(); ++i)
@@ -1523,25 +1573,24 @@ struct World::State
             std::memcpy(sc.vp, vp, sizeof(sc.vp));
             std::memcpy(sc.world, d.world, sizeof(sc.world));
             std::memcpy(sc.previous, d.previous, sizeof(sc.previous));
-            sc.id = 0xc0000000u | static_cast<uint32_t>(i);
-            std::memcpy(slot.skinUniforms.mapped + plan.constOffsets[i], &sc, sizeof(sc));
+            sc.id = idBase | static_cast<uint32_t>(i);
+            std::memcpy(uniforms.mapped + plan.constOffsets[i], &sc, sizeof(sc));
 
-            uint8_t* palDst = slot.skinPalettes.mapped + plan.paletteOffsets[i];
+            uint8_t* palDst = palettes.mapped + plan.paletteOffsets[i];
             std::memset(palDst, 0, sizeof(SkinPalettes));
             std::memcpy(palDst + offsetof(SkinPalettes, current), d.palette.data(),
                 d.palette.size() * sizeof(level_skin::Bone));
             std::memcpy(palDst + offsetof(SkinPalettes, previous), d.previousPalette.data(),
                 d.previousPalette.size() * sizeof(level_skin::Bone));
         }
-        slot.skinVb.flush();
-        slot.skinIb.flush();
-        slot.skinUniforms.flush();
-        slot.skinPalettes.flush();
+        vb.flush();
+        ib.flush();
+        uniforms.flush();
+        palettes.flush();
 
-        const VkDescriptorSet set = skinState->sets[frame.slot];
         check(set != VK_NULL_HANDLE, "invalid skin descriptor set");
-        const VkDescriptorBufferInfo constInfo{slot.skinUniforms.buffer, 0, sizeof(SkinConstants)};
-        const VkDescriptorBufferInfo paletteInfo{slot.skinPalettes.buffer, 0, sizeof(SkinPalettes)};
+        const VkDescriptorBufferInfo constInfo{uniforms.buffer, 0, sizeof(SkinConstants)};
+        const VkDescriptorBufferInfo paletteInfo{palettes.buffer, 0, sizeof(SkinPalettes)};
         VkWriteDescriptorSet writes[2]{};
         writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[0].dstSet = set;
@@ -1556,6 +1605,29 @@ struct World::State
         writes[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
         writes[1].pBufferInfo = &paletteInfo;
         vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
+    }
+
+    void prepareSkin(const vkwsi::Frame& frame, Slot& slot, const float* vp,
+        const SkinPlan& plan)
+    {
+        if (!plan.active || plan.stream.draws.empty())
+            return;
+        if (!skinState)
+            skinState = std::make_unique<SkinState>(device);
+        prepareSkinPlan(frame, slot.skinVb, slot.skinIb, slot.skinUniforms,
+            slot.skinPalettes, skinState->sets[frame.slot], vp, 0xc0000000u, plan);
+    }
+
+    void prepareHands(const vkwsi::Frame& frame, Slot& slot, const float* handsProjection,
+        const SkinPlan& plan)
+    {
+        if (!plan.active || plan.stream.draws.empty())
+            return;
+        if (!skinState)
+            skinState = std::make_unique<SkinState>(device);
+        prepareSkinPlan(frame, slot.handsVb, slot.handsIb, slot.handsUniforms,
+            slot.handsPalettes, skinState->handsSets[frame.slot], handsProjection,
+            0xe0000000u, plan);
     }
 
     static void copyPlanes(const vkwsi::Frame& frame, Slot& slot)
@@ -1650,6 +1722,17 @@ void World::recordSkin(const vkwsi::Frame& frame, const float* vp, const level_v
         true, rigid, rigidCount, true, skin, skinCount);
 }
 
+void World::recordHands(const vkwsi::Frame& frame, const float* vp, const level_view::Draw* draws,
+    uint32_t count, int32_t capturePlay, const vk_game::TreeBatch* batches, uint32_t batchCount,
+    const level_view::Atmosphere* atmosphere, const vk_game::RigidDraw* rigid, uint32_t rigidCount,
+    const vk_game::SkinDraw* skin, uint32_t skinCount,
+    const vk_game::SkinDraw* hands, uint32_t handCount,
+    const float* handsProjection)
+{
+    recordFrame(frame, vp, draws, count, capturePlay, true, batches, batchCount, true, atmosphere,
+        true, rigid, rigidCount, true, skin, skinCount, true, hands, handCount, handsProjection);
+}
+
 void World::validateTreeFrame(const level_view::Draw* draws, uint32_t count,
     const vk_game::TreeBatch* batches, uint32_t batchCount) const
 {
@@ -1668,17 +1751,27 @@ void World::validateSkinFrame(uint32_t generation, const vk_game::SkinDraw* skin
     state_->validateSkin(generation, skin, skinCount);
 }
 
+void World::validateHandsFrame(uint32_t generation, const float* vp,
+    const vk_game::SkinDraw* hands, uint32_t handCount,
+    const float* handsProjection) const
+{
+    state_->validateHands(generation, vp, hands, handCount, handsProjection);
+}
+
 void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_view::Draw* draws,
     uint32_t count, int32_t capturePlay, bool treeFrame, const vk_game::TreeBatch* batches,
     uint32_t batchCount, bool litFrame, const level_view::Atmosphere* atmosphere,
     bool rigidFrame, const vk_game::RigidDraw* rigid, uint32_t rigidCount,
-    bool skinFrame, const vk_game::SkinDraw* skin, uint32_t skinCount)
+    bool skinFrame, const vk_game::SkinDraw* skin, uint32_t skinCount,
+    bool handsFrame, const vk_game::SkinDraw* hands, uint32_t handCount,
+    const float* handsProjection)
 {
     auto& s = *state_;
     check(vp && (draws || !count), "invalid world view");
     check(!litFrame || (treeFrame && atmosphere), "invalid lit frame");
     check(!rigidFrame || litFrame, "invalid rigid frame");
     check(!skinFrame || (rigidFrame && rigid != nullptr && skin != nullptr), "invalid skin frame");
+    check(!handsFrame || (skinFrame && hands != nullptr && handsProjection != nullptr), "invalid hands frame");
     TreePlan treePlan;
     if (treeFrame)
         treePlan = s.validateTrees(draws, count, batches, batchCount);
@@ -1691,6 +1784,9 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
     SkinPlan skinPlan;
     if (skinFrame)
         skinPlan = s.validateSkin(s.generation, skin, skinCount);
+    SkinPlan handsPlan;
+    if (handsFrame)
+        handsPlan = s.validateHands(s.generation, vp, hands, handCount, handsProjection);
     // -2 is the fixed camera, -1 disables readback, otherwise use the replay play index.
     if (!s.captureRoot.empty() && capturePlay != -1)
     {
@@ -1708,13 +1804,15 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
     if (s.surface)
         std::memcpy(surfacePc.vp, pc.vp, sizeof(surfacePc.vp));
     s.transfer(frame);
-    auto& slot = s.prepare(frame, treeFrame, rigidPlan.active, skinPlan.active);
+    auto& slot = s.prepare(frame, treeFrame, rigidPlan.active, skinPlan.active, handsPlan.active);
     if (litFrame)
         s.prepareAtmosphere(frame, slot, *atmosphere);
     if (rigidPlan.active && !rigidPlan.stream.draws.empty())
         s.prepareRigid(frame, slot, pc.vp, rigidPlan);
     if (skinPlan.active && !skinPlan.stream.draws.empty())
         s.prepareSkin(frame, slot, pc.vp, skinPlan);
+    if (handsPlan.active && !handsPlan.stream.draws.empty())
+        s.prepareHands(frame, slot, handsProjection, handsPlan);
     // N4.3: presenter.beginFrame has already waited this slot's fence, so the
     // per-slot instance buffer can be grown/reused and written now. The copy is
     // the only use of borrowed tree instance pointers; nothing is retained.
@@ -1952,8 +2050,42 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
                 appendLe32(slot.skin, w);
         }
     }
+    if (handsPlan.active)
+    {
+        if (!handsPlan.stream.draws.empty())
+        {
+            const VkViewport handsVp{0.f, h, static_cast<float>(frame.extent.width), -h, 0.f, 0.02f};
+            vkCmdSetViewport(cmd, 0, 1, &handsVp);
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s.skinState->pipeline(frame.format));
+            const VkDescriptorSet handsSet = s.skinState->handsSets[frame.slot];
+            for (uint32_t i = 0; i < static_cast<uint32_t>(handsPlan.stream.draws.size()); ++i)
+            {
+                const auto& d = handsPlan.stream.draws[i];
+                const VkDeviceSize vbOffset = handsPlan.vbOffsets[i];
+                const uint32_t dynamicOffsets[2]{
+                    static_cast<uint32_t>(handsPlan.constOffsets[i]),
+                    static_cast<uint32_t>(handsPlan.paletteOffsets[i])};
+                vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                    s.skinState->layout, 0, 1, &handsSet, 2, dynamicOffsets);
+                vkCmdBindVertexBuffers(cmd, 0, 1, &slot.handsVb.buffer, &vbOffset);
+                vkCmdBindIndexBuffer(cmd, slot.handsIb.buffer, handsPlan.ibOffsets[i], VK_INDEX_TYPE_UINT16);
+                vkCmdDrawIndexed(cmd, d.count, 1, d.first, 0, 0);
+                triangles += uint64_t(d.count / 3);
+            }
+            vkCmdSetViewport(cmd, 0, 1, &vpRect);
+        }
+        if (!s.capture.empty())
+        {
+            const std::vector<uint32_t> words = level_skin::receipt(handsPlan.stream);
+            slot.hands.reserve(words.size() * 4u);
+            for (uint32_t w : words)
+                appendLe32(slot.hands, w);
+        }
+    }
     vkCmdEndRendering(cmd);
     if (!s.capture.empty()) State::copyPlanes(frame, slot);
+    // Extension point: subsequent flat gameplay UI pass renders onto frame.image/frame.view
+    // after scene copyPlanes and before testlabel::record.
 #if defined(OGSR_VK_TEST_LABEL)
     testlabel::record(cmd, frame.image, frame.view, frame.extent);
 #endif
@@ -1981,6 +2113,8 @@ void World::submitted(const vkwsi::Frame& frame)
         writeNew(s.capture / "main.rigid", slot.rigid.data(), slot.rigid.size());
     if (slot.skinActive)
         writeNew(s.capture / "main.skin", slot.skin.data(), slot.skin.size());
+    if (slot.handsActive)
+        writeNew(s.capture / "main.hands", slot.hands.data(), slot.hands.size());
     s.capture.clear();
 }
 }
