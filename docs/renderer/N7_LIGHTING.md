@@ -187,3 +187,18 @@ R4 updated the lamp 153 times in the interval. Native updated it 43 times. All 4
 Reconstructing the spot colour with its LOD and the point colour with the measured ambient factor 0.2 recovered both captures exactly. Only the point was submitted by R4. This accounts for all six differing issued RGB words. The three LOD differences remain separate.
 
 The [object list](../../ogsr_engine/xr_3da/xr_object_list.cpp) updates a queue each frame. Both [render traversal and scheduled work](../../ogsr_engine/xr_3da/xr_object.cpp) can put an object back on that queue. The trace establishes the update gap without identifying which traversal caused it. Recheck as shadow and light passes return. Do not force updates or substitute sampled colours.
+
+## Indexed light reads and static materials
+
+At `8719b5a5c`, [the accumulation shader](../../ogsr_engine/Include/level_deferred_shader.h) reads each 64-byte light through four indexed raw loads. The [D3D12 pass](../../ogsr_engine/Layers/xrRenderDX10/r5_native_deferred.h) binds the existing 64 KiB upload at t5 as a root SRV. Capacity remains 1,024 lights. The [compiler and probe records](evidence/2026-12-14-n7-light-lookup.json) use the same strict SM5 optimization settings.
+
+| Accumulation shader | Bytecode bytes | Approximate slots | Temporaries |
+| --- | ---: | ---: | ---: |
+| Constant array at b1 | 360,524 | 11,670 | 265 |
+| Raw buffer at t5 | 6,476 | 169 | 8 |
+
+The six hardware cases produced byte-identical logs before and after the change, with no debug faults or discarded messages. The second build also includes the local foliage correction at `7030eda45`. Its local light direction uses the true distance while attenuation keeps its lower bound. The probe does not cover every material or light distance.
+
+The [static traversal](../../ogsr_engine/Layers/xrRender/r__dsgraph_render.cpp) reads the stage-zero texture material and pass shader for each accepted group. Each static draw and tree batch gets one value in draw order. The [surface pass](../../ogsr_engine/Layers/xrRenderDX10/r5_native_surface.h) uploads that value at byte 88 in the deferred constant buffer. The original issue record is unchanged. Sampled views log groups of up to 16 material words in `LEVELGBMAT`. Static hemisphere and gloss remain provisional, as do the neutral colours on animated meshes.
+
+**Rejected replay db12.** Release x64 `8719b5a5c` matched all 3,586 staged source files and passed 476 C++ tests. The last world submission was device frame 36. An unsupported static pixel shader stopped collection during loading. This build did not record its name. All 2,297 presents retired, including eight direct and 2,289 blank frames. Process exit was zero. The error marker and missing samples invalidate the replay.
