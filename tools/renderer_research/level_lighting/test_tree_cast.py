@@ -350,6 +350,54 @@ class TreeGrammarTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("malformed_tree_row", codes(report))
 
+    def test_pm_lod_at_limit(self):
+        def mutate(lines):
+            out = []
+            for line in lines:
+                if line.startswith(f"TREEINV tree main {DEV} 0 1 pm"):
+                    parts = line.split()
+                    parts[15] = parts[16]
+                    out.append(" ".join(parts))
+                else:
+                    out.append(line)
+            return out
+        root = Path(tempfile.mkdtemp(prefix="tree_cast_lodlim_"))
+        ref, dump = write_world(root, mutate=mutate)
+        code, report = run_checker(ref, dump)
+        self.assertEqual(code, 1)
+        self.assertIn("malformed_tree_row", codes(report))
+
+    def test_pm_lod_above_limit(self):
+        def mutate(lines):
+            out = []
+            for line in lines:
+                if line.startswith(f"TREEINV tree main {DEV} 0 1 pm"):
+                    parts = line.split()
+                    parts[15] = str(int(parts[16]) + 1)
+                    out.append(" ".join(parts))
+                else:
+                    out.append(line)
+            return out
+        root = Path(tempfile.mkdtemp(prefix="tree_cast_lodhi_"))
+        ref, dump = write_world(root, mutate=mutate)
+        code, report = run_checker(ref, dump)
+        self.assertEqual(code, 1)
+        self.assertIn("malformed_tree_row", codes(report))
+
+    def test_garbage_frame_tokens_ignored(self):
+        def mutate(lines):
+            lines = list(lines)
+            lines.append(f"TREEINV tree pip {'9' * 5000} 0 0 st 0 0 1 2 507 "
+                         f"3 2 1 -1 0 0 0 0 1 cafebabe huge frame")
+            lines.append(f"TREEINV tree pip notaframe 0 0 st 0 0 1 2 507 3 2 "
+                         f"1 -1 0 0 0 0 1 cafebabe bad frame")
+            return lines
+        root = Path(tempfile.mkdtemp(prefix="tree_cast_badframe_"))
+        ref, dump = write_world(root, mutate=mutate)
+        code, report = run_checker(ref, dump)
+        self.assertEqual(code, 0)
+        self.assertEqual(report["status"], "valid")
+
     def test_tree_ordinal_gap(self):
         def mutate(lines):
             return [line for line in lines

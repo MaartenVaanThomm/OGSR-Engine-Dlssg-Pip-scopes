@@ -149,6 +149,9 @@ def _parse_tree_row(tokens):
     else:
         if not row["lodCount"]:
             raise ValueError("PM row has no lodCount")
+        if not 0 <= row["lod"] < row["lodCount"]:
+            raise ValueError(f"PM lod {row['lod']} outside lodCount "
+                             f"{row['lodCount']}")
         if row["swverts"] != row["countV"] or row["swtris"] != row["pc"]:
             raise ValueError("PM window size disagrees with countV/pc")
         if row["startI"] != row["ibase"] + row["swoff"]:
@@ -167,7 +170,11 @@ def _collect_trees(rep, text, device_frame):
         tokens = line[match.end():].split()
         if len(tokens) < 2 or tokens[0] not in sc.VIEWS:
             continue
-        if not tokens[1].isdigit() or int(tokens[1]) != device_frame:
+        try:
+            frame = sc._u32(tokens[1], "frame")
+        except ValueError:
+            continue
+        if frame != device_frame:
             continue
         try:
             row = _parse_tree_row(tokens)

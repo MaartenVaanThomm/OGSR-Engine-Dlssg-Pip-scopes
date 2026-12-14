@@ -51,8 +51,9 @@ lengths). Only the `instanced` rows matter here: their
 frame (only main/pip join the lists), `frame` must equal the routed device
 frame, `ctx` is the backend context id (only 0/1/2 join the six shadow
 lists), `ord` is the per-ctx call order, `kind` is `st` (lod -1, zero
-window words, `startI == ibase`) or `pm` (lod >= 0, positive window count,
-`swverts == countV`, `swtris == pc`, `startI == ibase + swoff`), `inst`
+window words, `startI == ibase`) or `pm` (`0 <= lod < lodCount`, positive
+window count, `swverts == countV`, `swtris == pc`,
+`startI == ibase + swoff`), `inst`
 is the nonzero batch size, and `digest` is the FNV-1a32 of the exact
 ordered 64-byte instance rows (`%08x`). Per context the union of ordinals
 must be exactly `0..n-1` with each view's run increasing.
