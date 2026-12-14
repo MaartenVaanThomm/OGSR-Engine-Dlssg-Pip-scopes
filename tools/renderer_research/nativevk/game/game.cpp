@@ -9,6 +9,7 @@
 // N4.4 author: Amazon Ergo 1.0 (model ID: us.amazon.ergo-1.0; provider: amazon-bedrock),
 // 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
 // N5.2 bounded per-cycle UI retirement by Gemini 4 Hydrogen (Medium), December 2026.
+// N6.1 rigid-body draw stream ABI 8 by Gemini 4 Hydrogen (Medium), December 2026.
 #include "ui.h"
 #include "world.h"
 #include "textures.h"
@@ -31,11 +32,13 @@ namespace
 {
 constexpr uint32_t frameSlots = gamevk::Ui::slotCount;
 constexpr uint32_t maxSurfaceMaterials = 65536;
-static_assert(vk_game::version == 7, "N4.4 requires Vulkan game ABI 7");
+static_assert(vk_game::version == 8, "N6.1 requires Vulkan game ABI 8");
 static_assert(offsetof(vk_game::Api, treeFrame) + sizeof(void*) == offsetof(vk_game::Api, litFrame),
     "litFrame must directly follow treeFrame");
-static_assert(offsetof(vk_game::Api, litFrame) + sizeof(void*) == sizeof(vk_game::Api),
-    "litFrame must be the final appended ABI member");
+static_assert(offsetof(vk_game::Api, litFrame) + sizeof(void*) == offsetof(vk_game::Api, rigidFrame),
+    "rigidFrame must directly follow litFrame");
+static_assert(offsetof(vk_game::Api, rigidFrame) + sizeof(void*) == sizeof(vk_game::Api),
+    "rigidFrame must be the final appended ABI member");
 
 struct Renderer
 {
@@ -214,17 +217,21 @@ struct Renderer
         return true;
     }
 
-    // Shared N3/N4.1/N4.2/N4.3 frame path. tree selects the N4.3 instanced
-    // static-tree submission; atmosphere != nullptr selects the N4.4 lit path
-    // and only litFrame supplies it. The ordinary worldFrame path is unchanged.
+    // Shared N3/N4.1/N4.2/N4.3/N6.1 frame path. tree selects the N4.3 instanced
+    // static-tree submission; atmosphere != nullptr selects the N4.4 lit path;
+    // rigidMode selects N6.1 rigid-body draws on top of the lit frame.
     bool submitFrame(bool tree, uint32_t generation, const float* vp,
         const level_view::Draw* draws, uint32_t count, int32_t capturePlay,
         const vk_game::TreeBatch* batches, uint32_t batchCount,
-        const level_view::Atmosphere* atmosphere = nullptr)
+        const level_view::Atmosphere* atmosphere = nullptr,
+        bool rigidMode = false, const vk_game::RigidDraw* rigid = nullptr,
+        uint32_t rigidCount = 0)
     {
         const bool lit = atmosphere != nullptr;
         if (lit && !tree)
             return fail("lit frame requires tree framing");
+        if (rigidMode && !lit)
+            return fail("rigid frame requires lit framing");
         if (tree)
         {
             if (failed || open || textureOpen || !validWorld(generation))
@@ -239,6 +246,8 @@ struct Renderer
             // Validate all borrowed tree/draw data before opening a presenter
             // frame; recordTrees repeats the same check after acquisition.
             world->validateTreeFrame(draws, count, batches, batchCount);
+            if (rigidMode)
+                world->validateRigidFrame(generation, rigid, rigidCount);
         }
         else if (failed || open || textureOpen || !validWorld(generation))
         {
@@ -250,7 +259,9 @@ struct Renderer
         if (acquired.status != vkwsi::Status::Ok && acquired.status != vkwsi::Status::Suboptimal)
             return fail(tree ? "tree frame could not acquire" : "world diagnostic could not acquire");
         open = true;
-        if (lit)
+        if (rigidMode)
+            world->recordRigid(worldFrame, vp, draws, count, capturePlay, batches, batchCount, atmosphere, rigid, rigidCount);
+        else if (lit)
             world->recordLit(worldFrame, vp, draws, count, capturePlay, batches, batchCount, atmosphere);
         else if (tree)
             world->recordTrees(worldFrame, vp, draws, count, capturePlay, batches, batchCount);
@@ -279,6 +290,21 @@ struct Renderer
             return fail("invalid lit atmosphere");
         return submitFrame(true, generation, vp, draws, count, capturePlay,
             batches, batchCount, atmosphere);
+    }
+
+    // N6.1 rigidFrame is litFrame plus an optional rigid-body draw stream.
+    // Validate atmosphere and all rigid data before presenter acquisition.
+    bool rigidFrame(uint32_t generation, const float* vp, const level_view::Draw* draws,
+        uint32_t count, int32_t capturePlay, const vk_game::TreeBatch* batches,
+        uint32_t batchCount, const level_view::Atmosphere* atmosphere,
+        const vk_game::RigidDraw* rigid, uint32_t rigidCount)
+    {
+        if (!atmosphere)
+            return fail("invalid lit atmosphere");
+        if (!level_atmosphere::validate(*atmosphere))
+            return fail("invalid lit atmosphere");
+        return submitFrame(true, generation, vp, draws, count, capturePlay,
+            batches, batchCount, atmosphere, true, rigid, rigidCount);
     }
 
     bool create(HWND window, bool validation)
@@ -542,6 +568,18 @@ bool __cdecl litFrame(uint32_t generation, const float* vp, const level_view::Dr
     });
 }
 
+// N6.1 lit static/tree + rigid-body frame.
+bool __cdecl rigidFrame(uint32_t generation, const float* vp, const level_view::Draw* draws,
+    uint32_t count, int32_t capturePlay, const vk_game::TreeBatch* batches,
+    uint32_t batchCount, const level_view::Atmosphere* atmosphere,
+    const vk_game::RigidDraw* rigid, uint32_t rigidCount) noexcept
+{
+    return call<bool>([&](Renderer& state) {
+        return state.rigidFrame(generation, vp, draws, count, capturePlay,
+            batches, batchCount, atmosphere, rigid, rigidCount);
+    });
+}
+
 bool __cdecl unloadWorld(uint32_t generation) noexcept
 {
     return call<bool>([&](Renderer& state) {
@@ -596,7 +634,7 @@ bool __cdecl surfaceBegin(uint32_t generation, const level_surface::Binding* bin
 
 constexpr vk_game::Api gameApi{vk_game::version, sizeof(vk_game::Api), create, resize, begin, texture, release, draw,
     end, destroy, controls, uploadWorld, worldFrame, unloadWorld, textureBegin, textureUpload, textureEnd,
-    surfaceBegin, treeFrame, litFrame};
+    surfaceBegin, treeFrame, litFrame, rigidFrame};
 }
 
 extern "C" __declspec(dllexport) const vk_game::Api* __cdecl GetVkGameApi() noexcept

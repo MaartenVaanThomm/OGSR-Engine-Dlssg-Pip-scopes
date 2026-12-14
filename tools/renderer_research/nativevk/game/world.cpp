@@ -8,13 +8,16 @@
 // N4.4 author: Amazon Ergo 1.0 (model ID: us.amazon.ergo-1.0; provider: amazon-bedrock),
 // 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
 // Sky set-1 pipeline layout fix by mistral-large-4-0 (Mistral Vibe, T3 Code sub-agent).
+// N6.1 rigid-body diagnostic pass by Gemini 4 Hydrogen (Medium), December 2026.
 #include "world.h"
 #include "ui.h"
 #include "buffers.h"
 #include "game_world_spv.h"
 #include "game_surface_spv.h"
 #include "game_lighting_spv.h"
+#include "game_rigid_spv.h"
 #include "textures.h"
+#include "level_rigid.h"
 #include "level_surface.h"
 #include "level_view.h"
 #if defined(OGSR_VK_TEST_LABEL)
@@ -50,8 +53,21 @@ struct SurfaceConstants
     float scale;
     float alphaRef;
 };
+struct RigidConstants
+{
+    float vp[16];
+    float world[16];
+    float previous[16];
+    uint32_t id;
+    uint32_t pad[3];
+};
 static_assert(sizeof(Constants) == 72 && sizeof(level_view::Draw) == 40);
 static_assert(sizeof(SurfaceConstants) == 84, "N4.2 push constants are exactly 84 bytes");
+static_assert(sizeof(RigidConstants) == 208, "N6.1 rigid constants are exactly 208 bytes");
+static_assert(offsetof(RigidConstants, vp) == 0);
+static_assert(offsetof(RigidConstants, world) == 64);
+static_assert(offsetof(RigidConstants, previous) == 128);
+static_assert(offsetof(RigidConstants, id) == 192);
 static_assert(sizeof(level_view::Atmosphere) == 80, "N4.4 atmosphere UBO is exactly 80 bytes");
 static_assert(sizeof(level_view::TreeInstance) == treeInstanceStride,
     "tree instances are four packed float4 rows");
@@ -168,7 +184,9 @@ struct Target
 
 struct Slot
 {
-    explicit Slot(VkDevice device) : readback(device), instances(device), atmosphere(device) {}
+    explicit Slot(VkDevice device)
+        : readback(device), instances(device), atmosphere(device)
+        , rigidVb(device), rigidIb(device), rigidUniforms(device) {}
     VkExtent2D extent{};
     Target targets[3];
     MappedBuffer readback;
@@ -176,9 +194,15 @@ struct Slot
     // N4.4 per-slot 80-byte level_view::Atmosphere uniform. Its descriptor
     // binding is refreshed after the presenter has waited this slot's fence.
     MappedBuffer atmosphere;
+    // N6.1 per-slot growable mapped buffers for rigid draws.
+    MappedBuffer rigidVb;
+    MappedBuffer rigidIb;
+    MappedBuffer rigidUniforms;
     std::string issued;
     std::string trees; // N4.3 .trees receipt, valid after a tree capture
+    std::string rigid; // N6.1 .rigid receipt, valid after an active rigid capture
     bool treeFrame = false;
+    bool rigidActive = false;
 };
 
 struct Shader
@@ -558,6 +582,159 @@ struct TreePlan
     uint64_t bytes = 0;
     uint64_t receiptBytes = 0;
 };
+
+// N6.1 rigid-body pipeline and per-slot dynamic uniform descriptor resources.
+struct RigidState
+{
+    VkDevice device;
+    VkDescriptorSetLayout setLayout{};
+    VkPipelineLayout layout{};
+    VkDescriptorPool descriptorPool{};
+    std::array<VkDescriptorSet, Ui::slotCount> sets{};
+    std::map<VkFormat, VkPipeline> pipelines;
+
+    explicit RigidState(VkDevice dev) : device(dev)
+    {
+        try
+        {
+            create();
+        }
+        catch (...)
+        {
+            destroy();
+            throw;
+        }
+    }
+
+    ~RigidState() { destroy(); }
+
+    void destroy()
+    {
+        for (auto& pair : pipelines)
+            if (pair.second) vkDestroyPipeline(device, pair.second, nullptr);
+        pipelines.clear();
+        if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
+        if (descriptorPool) vkDestroyDescriptorPool(device, descriptorPool, nullptr);
+        if (setLayout) vkDestroyDescriptorSetLayout(device, setLayout, nullptr);
+        layout = VK_NULL_HANDLE;
+        descriptorPool = VK_NULL_HANDLE;
+        setLayout = VK_NULL_HANDLE;
+        sets.fill(VK_NULL_HANDLE);
+    }
+
+    void create()
+    {
+        VkDescriptorSetLayoutBinding binding{};
+        binding.binding = 0;
+        binding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+        binding.descriptorCount = 1;
+        binding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+        VkDescriptorSetLayoutCreateInfo setInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        setInfo.bindingCount = 1;
+        setInfo.pBindings = &binding;
+        require(vkCreateDescriptorSetLayout(device, &setInfo, nullptr, &setLayout),
+            "create rigid descriptor set layout");
+
+        VkPipelineLayoutCreateInfo layoutInfo{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        layoutInfo.setLayoutCount = 1;
+        layoutInfo.pSetLayouts = &setLayout;
+        require(vkCreatePipelineLayout(device, &layoutInfo, nullptr, &layout),
+            "create rigid pipeline layout");
+
+        const VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, Ui::slotCount};
+        VkDescriptorPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        poolInfo.maxSets = Ui::slotCount;
+        poolInfo.poolSizeCount = 1;
+        poolInfo.pPoolSizes = &poolSize;
+        require(vkCreateDescriptorPool(device, &poolInfo, nullptr, &descriptorPool),
+            "create rigid descriptor pool");
+
+        std::array<VkDescriptorSetLayout, Ui::slotCount> layouts{};
+        layouts.fill(setLayout);
+        VkDescriptorSetAllocateInfo alloc{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        alloc.descriptorPool = descriptorPool;
+        alloc.descriptorSetCount = Ui::slotCount;
+        alloc.pSetLayouts = layouts.data();
+        require(vkAllocateDescriptorSets(device, &alloc, sets.data()),
+            "allocate rigid descriptor sets");
+    }
+
+    VkPipeline pipeline(VkFormat display)
+    {
+        check(display != VK_FORMAT_UNDEFINED, "invalid rigid display format");
+        auto& handle = pipelines[display];
+        if (handle) return handle;
+
+        Shader vertex{device}, fragment{device};
+        const VkPipelineShaderStageCreateInfo stages[]{
+            vertex.stage(VK_SHADER_STAGE_VERTEX_BIT, rigid_spv::vertex),
+            fragment.stage(VK_SHADER_STAGE_FRAGMENT_BIT, rigid_spv::fragment)};
+        const VkVertexInputBindingDescription binding{0, sizeof(level_rigid::Vertex), VK_VERTEX_INPUT_RATE_VERTEX};
+        const VkVertexInputAttributeDescription attributes[]{
+            {0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
+            {1, 0, VK_FORMAT_R32G32B32_SFLOAT, 12}};
+        VkPipelineVertexInputStateCreateInfo vi{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+        vi.vertexBindingDescriptionCount = 1;
+        vi.pVertexBindingDescriptions = &binding;
+        vi.vertexAttributeDescriptionCount = 2;
+        vi.pVertexAttributeDescriptions = attributes;
+        VkPipelineInputAssemblyStateCreateInfo ia{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+        ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+        VkPipelineViewportStateCreateInfo viewport{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+        viewport.viewportCount = viewport.scissorCount = 1;
+        VkPipelineRasterizationStateCreateInfo rs{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+        rs.polygonMode = VK_POLYGON_MODE_FILL;
+        rs.cullMode = VK_CULL_MODE_NONE;
+        rs.lineWidth = 1.0f;
+        VkPipelineMultisampleStateCreateInfo ms{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+        ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+        VkPipelineDepthStencilStateCreateInfo ds{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+        ds.depthTestEnable = VK_TRUE;
+        ds.depthWriteEnable = VK_TRUE;
+        ds.depthCompareOp = VK_COMPARE_OP_LESS;
+        VkPipelineColorBlendAttachmentState blends[3]{};
+        for (auto& blend : blends) blend.colorWriteMask = 15;
+        VkPipelineColorBlendStateCreateInfo cb{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+        cb.attachmentCount = 3;
+        cb.pAttachments = blends;
+        const VkDynamicState states[]{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+        VkPipelineDynamicStateCreateInfo dyn{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+        dyn.dynamicStateCount = 2;
+        dyn.pDynamicStates = states;
+        const VkFormat formats[]{idFormat, colorFormat, display};
+        VkPipelineRenderingCreateInfo ri{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
+        ri.colorAttachmentCount = 3;
+        ri.pColorAttachmentFormats = formats;
+        ri.depthAttachmentFormat = depthFormat;
+        VkGraphicsPipelineCreateInfo ci{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, &ri};
+        ci.stageCount = 2;
+        ci.pStages = stages;
+        ci.pVertexInputState = &vi;
+        ci.pInputAssemblyState = &ia;
+        ci.pViewportState = &viewport;
+        ci.pRasterizationState = &rs;
+        ci.pMultisampleState = &ms;
+        ci.pDepthStencilState = &ds;
+        ci.pColorBlendState = &cb;
+        ci.pDynamicState = &dyn;
+        ci.layout = layout;
+        require(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &ci, nullptr, &handle),
+            "create rigid pipeline");
+        return handle;
+    }
+};
+
+struct RigidPlan
+{
+    bool active = false;
+    level_rigid::Stream stream;
+    std::vector<VkDeviceSize> vbOffsets;
+    std::vector<VkDeviceSize> ibOffsets;
+    std::vector<VkDeviceSize> uboOffsets;
+    VkDeviceSize vbBytes = 0;
+    VkDeviceSize ibBytes = 0;
+    VkDeviceSize uboBytes = 0;
+};
 }
 
 struct World::State
@@ -568,6 +745,8 @@ struct World::State
     uint32_t generation;
     VkPipelineLayout layout{};
     std::unique_ptr<SurfaceState> surface;
+    std::unique_ptr<RigidState> rigidState;
+    VkDeviceSize minUniformOffsetAlignment = 256;
     std::map<std::pair<VkFormat, uint32_t>, VkPipeline> pipelines;
     std::array<std::unique_ptr<Slot>, Ui::slotCount> slots;
     struct Range { VkDeviceSize offset; uint32_t count, stride; };
@@ -584,6 +763,7 @@ struct World::State
 
     ~State()
     {
+        rigidState.reset();
         surface.reset();
         for (auto& pair : pipelines)
             if (pair.second) vkDestroyPipeline(device, pair.second, nullptr);
@@ -596,6 +776,9 @@ struct World::State
     {
         check(generation && src.vertices && src.indices && src.vbCount && src.ibCount, "invalid world sources");
         vkGetPhysicalDeviceMemoryProperties(physical, &memory);
+        VkPhysicalDeviceProperties props{};
+        vkGetPhysicalDeviceProperties(physical, &props);
+        minUniformOffsetAlignment = std::max<VkDeviceSize>(16, props.limits.minUniformBufferOffsetAlignment);
         wchar_t path[32768];
         const DWORD length = GetEnvironmentVariableW(L"OGSR_VK_WORLD_CAPTURE", path, static_cast<DWORD>(std::size(path)));
         check(length < std::size(path), "world capture path too long");
@@ -734,6 +917,75 @@ struct World::State
         return plan;
     }
 
+    // N6.1 fail-closed rigid-stream validation before presenter acquisition.
+    RigidPlan validateRigid(uint32_t expectedGeneration, const vk_game::RigidDraw* rigid,
+        uint32_t rigidCount) const
+    {
+        RigidPlan plan;
+        if (!rigid)
+        {
+            check(rigidCount == 0, "invalid rigid draw pointer");
+            return plan;
+        }
+        plan.active = true;
+        check(expectedGeneration == generation && generation != 0, "invalid rigid generation");
+        check(rigidCount <= level_rigid::detail::kMaxDraws, "rigid draw count exceeds limit");
+        plan.stream.active = true;
+        plan.stream.generation = generation;
+        plan.stream.draws.reserve(rigidCount);
+        for (uint32_t i = 0; i < rigidCount; ++i)
+        {
+            const vk_game::RigidDraw& src = rigid[i];
+            check(src.words[0] == i, "rigid receipt ordinal mismatch");
+            check(src.words[12] == 0u || src.words[12] == 1u, "rigid receipt history flag invalid");
+            check(src.words[13] == generation, "rigid receipt generation mismatch");
+            check(src.vertices != nullptr && src.vertexCount > 0 &&
+                src.vertexCount <= level_rigid::detail::kMaxVertices,
+                "invalid rigid vertex buffer");
+            check(src.indices != nullptr && src.indexCount > 0 &&
+                src.indexCount <= UINT32_MAX / sizeof(uint16_t),
+                "invalid rigid index buffer");
+            level_rigid::Draw d;
+            d.object = src.words[1];
+            d.lifetime = src.words[2];
+            d.model = uint64_t(src.words[3]) | (uint64_t(src.words[4]) << 32);
+            d.child = src.words[5];
+            d.bone = src.words[6];
+            d.mesh = uint64_t(src.words[7]) | (uint64_t(src.words[8]) << 32);
+            d.first = src.words[9];
+            d.count = src.words[10];
+            d.vertices = src.words[11];
+            d.history = src.words[12] != 0u;
+            std::memcpy(d.world, &src.words[14], sizeof(d.world));
+            std::memcpy(d.previous, &src.words[30], sizeof(d.previous));
+            d.vb.resize(src.vertexCount);
+            std::memcpy(d.vb.data(), src.vertices,
+                size_t(src.vertexCount) * sizeof(level_rigid::Vertex));
+            d.ib.assign(src.indices, src.indices + src.indexCount);
+            plan.stream.draws.push_back(std::move(d));
+        }
+        check(level_rigid::validate(plan.stream), "rigid stream validation failed");
+
+        const VkDeviceSize uboStride =
+            (sizeof(RigidConstants) + minUniformOffsetAlignment - 1) & ~(minUniformOffsetAlignment - 1);
+        plan.vbOffsets.reserve(plan.stream.draws.size());
+        plan.ibOffsets.reserve(plan.stream.draws.size());
+        plan.uboOffsets.reserve(plan.stream.draws.size());
+        for (const auto& d : plan.stream.draws)
+        {
+            const VkDeviceSize drawVbBytes = VkDeviceSize(d.vb.size()) * sizeof(level_rigid::Vertex);
+            const VkDeviceSize drawIbBytes = VkDeviceSize(d.ib.size()) * sizeof(uint16_t);
+            plan.vbOffsets.push_back(plan.vbBytes);
+            plan.vbBytes = (plan.vbBytes + drawVbBytes + 15) & ~VkDeviceSize(15);
+            plan.ibOffsets.push_back(plan.ibBytes);
+            plan.ibBytes = (plan.ibBytes + drawIbBytes + 3) & ~VkDeviceSize(3);
+            plan.uboOffsets.push_back(plan.uboBytes);
+            plan.uboBytes += uboStride;
+        }
+        check(plan.uboBytes <= UINT32_MAX, "rigid uniform buffer size overflow");
+        return plan;
+    }
+
     VkPipeline pipeline(VkFormat display, uint32_t stride)
     {
         auto& handle = pipelines[{display, stride}];
@@ -812,7 +1064,7 @@ struct World::State
         transferSlot = frame.slot;
     }
 
-    Slot& prepare(const vkwsi::Frame& frame, bool treeFrame)
+    Slot& prepare(const vkwsi::Frame& frame, bool treeFrame, bool rigidActive)
     {
         auto& slot = slots.at(frame.slot);
         if (!slot || slot->extent.width != frame.extent.width || slot->extent.height != frame.extent.height)
@@ -825,7 +1077,9 @@ struct World::State
         }
         slot->issued.clear();
         slot->trees.clear();
+        slot->rigid.clear();
         slot->treeFrame = treeFrame;
+        slot->rigidActive = rigidActive;
         if (!capture.empty())
             slot->readback.ensure(memory, VkDeviceSize(frame.extent.width) * frame.extent.height * 12,
                 VK_BUFFER_USAGE_TRANSFER_DST_BIT);
@@ -858,6 +1112,51 @@ struct World::State
         write.descriptorCount = 1;
         write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
         write.pBufferInfo = &buffer;
+        vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+    }
+
+    // N6.1 per-slot growable mapped VB/IB and dynamic UBO for rigid draws.
+    // Called only after presenter.beginFrame has waited frame.slot's fence.
+    void prepareRigid(const vkwsi::Frame& frame, Slot& slot, const float* vp,
+        const RigidPlan& plan)
+    {
+        if (!plan.active || plan.stream.draws.empty())
+            return;
+        if (!rigidState)
+            rigidState = std::make_unique<RigidState>(device);
+        check(frame.slot < Ui::slotCount, "invalid rigid frame slot");
+        slot.rigidVb.ensure(memory, plan.vbBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        slot.rigidIb.ensure(memory, plan.ibBytes, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+        slot.rigidUniforms.ensure(memory, plan.uboBytes, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        check(slot.rigidVb.mapped && slot.rigidIb.mapped && slot.rigidUniforms.mapped,
+            "invalid rigid buffer mapping");
+        for (size_t i = 0; i < plan.stream.draws.size(); ++i)
+        {
+            const auto& d = plan.stream.draws[i];
+            std::memcpy(slot.rigidVb.mapped + plan.vbOffsets[i], d.vb.data(),
+                d.vb.size() * sizeof(level_rigid::Vertex));
+            std::memcpy(slot.rigidIb.mapped + plan.ibOffsets[i], d.ib.data(),
+                d.ib.size() * sizeof(uint16_t));
+            RigidConstants rc{};
+            std::memcpy(rc.vp, vp, sizeof(rc.vp));
+            std::memcpy(rc.world, d.world, sizeof(rc.world));
+            std::memcpy(rc.previous, d.previous, sizeof(rc.previous));
+            rc.id = 0x80000000u | static_cast<uint32_t>(i);
+            std::memcpy(slot.rigidUniforms.mapped + plan.uboOffsets[i], &rc, sizeof(rc));
+        }
+        slot.rigidVb.flush();
+        slot.rigidIb.flush();
+        slot.rigidUniforms.flush();
+
+        const VkDescriptorSet set = rigidState->sets[frame.slot];
+        check(set != VK_NULL_HANDLE, "invalid rigid descriptor set");
+        const VkDescriptorBufferInfo bufferInfo{slot.rigidUniforms.buffer, 0, sizeof(RigidConstants)};
+        VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        write.dstSet = set;
+        write.dstBinding = 0;
+        write.descriptorCount = 1;
+        write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+        write.pBufferInfo = &bufferInfo;
         vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
     }
 
@@ -936,25 +1235,44 @@ void World::recordLit(const vkwsi::Frame& frame, const float* vp, const level_vi
     recordFrame(frame, vp, draws, count, capturePlay, true, batches, batchCount, true, atmosphere);
 }
 
+void World::recordRigid(const vkwsi::Frame& frame, const float* vp, const level_view::Draw* draws,
+    uint32_t count, int32_t capturePlay, const vk_game::TreeBatch* batches, uint32_t batchCount,
+    const level_view::Atmosphere* atmosphere, const vk_game::RigidDraw* rigid, uint32_t rigidCount)
+{
+    recordFrame(frame, vp, draws, count, capturePlay, true, batches, batchCount, true, atmosphere,
+        true, rigid, rigidCount);
+}
+
 void World::validateTreeFrame(const level_view::Draw* draws, uint32_t count,
     const vk_game::TreeBatch* batches, uint32_t batchCount) const
 {
     state_->validateTrees(draws, count, batches, batchCount);
 }
 
+void World::validateRigidFrame(uint32_t generation, const vk_game::RigidDraw* rigid,
+    uint32_t rigidCount) const
+{
+    state_->validateRigid(generation, rigid, rigidCount);
+}
+
 void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_view::Draw* draws,
     uint32_t count, int32_t capturePlay, bool treeFrame, const vk_game::TreeBatch* batches,
-    uint32_t batchCount, bool litFrame, const level_view::Atmosphere* atmosphere)
+    uint32_t batchCount, bool litFrame, const level_view::Atmosphere* atmosphere,
+    bool rigidFrame, const vk_game::RigidDraw* rigid, uint32_t rigidCount)
 {
     auto& s = *state_;
     check(vp && (draws || !count), "invalid world view");
     check(!litFrame || (treeFrame && atmosphere), "invalid lit frame");
+    check(!rigidFrame || litFrame, "invalid rigid frame");
     TreePlan treePlan;
     if (treeFrame)
         treePlan = s.validateTrees(draws, count, batches, batchCount);
     else if (s.surface)
         for (uint32_t i = 0; i < count; ++i)
             s.validateSurfaceDraw(draws[i], i, false);
+    RigidPlan rigidPlan;
+    if (rigidFrame)
+        rigidPlan = s.validateRigid(s.generation, rigid, rigidCount);
     // -2 is the fixed camera, -1 disables readback, otherwise use the replay play index.
     if (!s.captureRoot.empty() && capturePlay != -1)
     {
@@ -972,9 +1290,11 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
     if (s.surface)
         std::memcpy(surfacePc.vp, pc.vp, sizeof(surfacePc.vp));
     s.transfer(frame);
-    auto& slot = s.prepare(frame, treeFrame);
+    auto& slot = s.prepare(frame, treeFrame, rigidPlan.active);
     if (litFrame)
         s.prepareAtmosphere(frame, slot, *atmosphere);
+    if (rigidPlan.active && !rigidPlan.stream.draws.empty())
+        s.prepareRigid(frame, slot, pc.vp, rigidPlan);
     // N4.3: presenter.beginFrame has already waited this slot's fence, so the
     // per-slot instance buffer can be grown/reused and written now. The copy is
     // the only use of borrowed tree instance pointers; nothing is retained.
@@ -1156,6 +1476,33 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
     check(!treeFrame || treeCursor == treePlan.draws.size(), "unconsumed tree draws");
     if (treeFrame && !s.capture.empty())
         check(slot.trees.size() == treePlan.receiptBytes, "invalid tree receipt size");
+    if (rigidPlan.active)
+    {
+        if (!rigidPlan.stream.draws.empty())
+        {
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s.rigidState->pipeline(frame.format));
+            const VkDescriptorSet rigidSet = s.rigidState->sets[frame.slot];
+            for (uint32_t i = 0; i < static_cast<uint32_t>(rigidPlan.stream.draws.size()); ++i)
+            {
+                const auto& d = rigidPlan.stream.draws[i];
+                const VkDeviceSize vbOffset = rigidPlan.vbOffsets[i];
+                const uint32_t uboOffset = static_cast<uint32_t>(rigidPlan.uboOffsets[i]);
+                vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                    s.rigidState->layout, 0, 1, &rigidSet, 1, &uboOffset);
+                vkCmdBindVertexBuffers(cmd, 0, 1, &slot.rigidVb.buffer, &vbOffset);
+                vkCmdBindIndexBuffer(cmd, slot.rigidIb.buffer, rigidPlan.ibOffsets[i], VK_INDEX_TYPE_UINT16);
+                vkCmdDrawIndexed(cmd, d.count, 1, d.first, 0, 0);
+                triangles += uint64_t(d.count / 3);
+            }
+        }
+        if (!s.capture.empty())
+        {
+            const std::vector<uint32_t> words = level_rigid::receipt(rigidPlan.stream);
+            slot.rigid.reserve(words.size() * 4u);
+            for (uint32_t w : words)
+                appendLe32(slot.rigid, w);
+        }
+    }
     vkCmdEndRendering(cmd);
     if (!s.capture.empty()) State::copyPlanes(frame, slot);
 #if defined(OGSR_VK_TEST_LABEL)
@@ -1181,6 +1528,8 @@ void World::submitted(const vkwsi::Frame& frame)
     writeNew(s.capture / "main.issued", slot.issued.data(), slot.issued.size());
     if (slot.treeFrame)
         writeNew(s.capture / "main.trees", slot.trees.data(), slot.trees.size());
+    if (slot.rigidActive)
+        writeNew(s.capture / "main.rigid", slot.rigid.data(), slot.rigid.size());
     s.capture.clear();
 }
 }

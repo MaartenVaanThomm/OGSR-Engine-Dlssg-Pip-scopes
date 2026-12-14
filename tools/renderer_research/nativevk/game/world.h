@@ -6,6 +6,7 @@
 // 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
 // N4.4 author: Amazon Ergo 1.0 (model ID: us.amazon.ergo-1.0; provider: amazon-bedrock),
 // 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
+// N6.1 rigid-body draw stream by Gemini 4 Hydrogen (Medium), December 2026.
 #pragma once
 #include "vk_game_api.h"
 #include "vkwsi.h"
@@ -49,12 +50,25 @@ public:
     // N4.3 fail-closed CPU validation before the presenter is opened.
     void validateTreeFrame(const level_view::Draw* draws, uint32_t count,
         const vk_game::TreeBatch* batches, uint32_t batchCount) const;
+    // N6.1: rigidFrame extends litFrame with an optional rigid-body draw
+    // stream (nullptr + 0 is inactive; non-null + 0 is active empty and writes
+    // a 0-byte main.rigid on capture).
+    void recordRigid(const vkwsi::Frame& frame, const float* vp, const level_view::Draw* draws,
+        uint32_t count, int32_t capturePlay, const vk_game::TreeBatch* batches,
+        uint32_t batchCount, const level_view::Atmosphere* atmosphere,
+        const vk_game::RigidDraw* rigid, uint32_t rigidCount);
+    // N6.1 fail-closed CPU validation (including FNV-1a mesh hashes and
+    // receipt fields) before the presenter is opened.
+    void validateRigidFrame(uint32_t generation, const vk_game::RigidDraw* rigid,
+        uint32_t rigidCount) const;
     void submitted(const vkwsi::Frame& frame);
 private:
     void recordFrame(const vkwsi::Frame& frame, const float* vp,
         const level_view::Draw* draws, uint32_t count, int32_t capturePlay,
         bool treeFrame, const vk_game::TreeBatch* batches, uint32_t batchCount,
-        bool litFrame, const level_view::Atmosphere* atmosphere);
+        bool litFrame, const level_view::Atmosphere* atmosphere,
+        bool rigidActive = false, const vk_game::RigidDraw* rigid = nullptr,
+        uint32_t rigidCount = 0);
     struct State;
     std::unique_ptr<State> state_;
 };

@@ -7,6 +7,7 @@
 // 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
 // N4.4 author: Amazon Ergo 1.0 (model ID: us.amazon.ergo-1.0; provider: amazon-bedrock),
 // 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
+// N6.1 rigid draw stream ABI 8 by Gemini 4 Hydrogen (Medium), December 2026.
 #pragma once
 #include <stdint.h>
 
@@ -16,7 +17,7 @@ namespace level_surface { struct Binding; }
 
 namespace vk_game
 {
-constexpr uint32_t version = 7;
+constexpr uint32_t version = 8;
 // Surface vertex-buffer layout tag for the static-tree input: Short4
 // TEXCOORD0 at byte 24. Ordinary surfaceBegin uvOffsets entries keep their
 // existing meaning (0 unsupported, 24 or 28 Short2); a tree vertex buffer is
@@ -55,6 +56,19 @@ struct TreeBatch
     int32_t lod;
     const level_view::TreeInstance* instances;
     uint32_t count;
+};
+
+// N6.1 rigid-body draw record. words holds the 46-word level_rigid::receipt
+// for this draw; vertices points to the whole tightly packed local-space VB
+// (pos3 + normal3 float rows, vertexCount in rows); indices points to the whole
+// uint16_t IB (indexCount entries). All pointers are borrowed for the call.
+struct RigidDraw
+{
+    uint32_t words[46];
+    const float* vertices;
+    uint32_t vertexCount;
+    const uint16_t* indices;
+    uint32_t indexCount;
 };
 
 struct Api
@@ -111,6 +125,16 @@ struct Api
         const level_view::Draw* draws, uint32_t count, int32_t capturePlay,
         const TreeBatch* batches, uint32_t batchCount,
         const level_view::Atmosphere* atmosphere);
+    // N6.1 lit static/tree + rigid-body frame. Identical to litFrame plus an
+    // optional rigid draw stream: rigid == nullptr && rigidCount == 0 is
+    // inactive (no rigid draws, no main.rigid); rigid != nullptr &&
+    // rigidCount == 0 is active empty (0 rigid draws, zero-byte main.rigid on
+    // capture); rigid == nullptr && rigidCount > 0 fails closed.
+    bool (__cdecl* rigidFrame)(uint32_t generation, const float* vp,
+        const level_view::Draw* draws, uint32_t count, int32_t capturePlay,
+        const TreeBatch* batches, uint32_t batchCount,
+        const level_view::Atmosphere* atmosphere,
+        const RigidDraw* rigid, uint32_t rigidCount);
 };
 using Query = const Api* (__cdecl*)(); // export GetVkGameApi
 // Engine-side state. Never share globals across the module boundary.
