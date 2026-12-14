@@ -116,7 +116,7 @@ The [paired verifier](../../tools/renderer_research/level_lighting/INPUTS.md) co
 
 - All 2,801 playback views agreed, including 250 PiP views. The 18 sampled packets matched word for word, with 955 candidates and an active sun in all 18. The lighting logs also matched across loading after removal of timestamps and thread IDs.
 - The reduced pair passed the existing startup, hands, texture, walk and input checks. All 142 sampled files matched byte for byte. The native run retired all 2,947 presents, including 2,919 direct frames. The unarmed pair failed the lighting verifier with 6,338 missing records and no samples.
-- With collection off, the route, world markers and 142 files matched the earlier native control. Turning it on changed 35 files on each path. On the same native executable, 754 rigid key rows and 1,768 skin rows changed despite identical route bytes. [Sun visibility](../../ogsr_engine/Layers/xrRender/LightTrack.cpp) tests dynamic objects and can trigger bone updates. The contribution of that call remains unmeasured.
+- With collection off, the route, world markers and 142 files matched the earlier native control. Turning it on changed 35 files on each path. On the same native executable, 754 rigid key rows and 1,768 skin rows changed despite identical route bytes. [Sun visibility](../../ogsr_engine/Layers/xrRender/LightTrack.cpp) tests dynamic objects and can trigger bone updates. The [sun-only run](#sun-update-isolation) reproduced the changes.
 
 ### Comparison with full R4
 
@@ -141,3 +141,9 @@ The [input controls](evidence/2026-12-14-n7-input-controls.json) measure two sep
 **Fog distances.** On the original route, the [environment](../../ogsr_engine/xr_3da/Environment_misc.cpp) supplied fog start distances of 38.28–38.39 m and end distances of 445.85–447.09 m. Treating density 0.9 as inverse metres would fully obscure 14,924,171 of 18,594,239 foreground samples. Only four reached the measured far distance. Use the actual per-view endpoints from `LEVELSKY`. This calculation checks the linear fog interval only.
 
 **Face orientation.** Transform each of the 240 original cube-face directions into view space and back, then compare the signed dominant axis. For row vectors the inverse rotation is the transpose of the orthonormal view rotation. All 240 round trips preserved the axis. Reusing the forward rotation for the return trip changed 160 axes.
+
+### Sun update isolation
+
+A [private comparison](evidence/2026-12-14-n7-sun-isolation.json) restored only the [sun update](../../ogsr_engine/Layers/xrRender/Light_DB.cpp) in the native first-person run with lighting collection disabled. The Muse Spark 1.3 probe added two lines after the normal lighting hook in [CalculateInternal](../../ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp) at `669738fa1`. No candidate export or lighting receipts ran. The executable, input profile and prefetch list were restored after the replay. All 2,947 presents retired and no targets remained at unload.
+
+The route, all tracked world markers including loading and every one of the 142 sampled files matched the run with collection enabled. Against the disabled control, the probe reproduced all 35 file differences and the same 769 rigid rows, 754 rigid keys and 1,768 skin rows changed. Updating the adapted sun was sufficient to reproduce the pose changes on this route. This experiment does not isolate a particular ray or bone callback. Retain the sun update on both sides of lighting comparisons and keep the N6 rollback separate.
