@@ -296,3 +296,11 @@ The [action](../../tools/renderer_research/level_action/README.md) and walk vali
 The CPU counterfactual zeroed those two rows' colour and specular contribution, with all other inputs fixed. Sampling every 37th foreground pixel on play 710 gave 23,253 scene RGB differences above 0.001 out of 90,668 positions. Removing the point alone affected 4,145 positions, all on the arms. On play 759 removing the point alone affected none, while removing the spot affected 22,733. This links observed shading to the candidates. The packet does not encode the owning game object, and the arm projection and materials are still approximate.
 
 With both N7 switches off, `dk0` matched the archived `lo12` route, all 11 marker streams and all 142 sampled files. The log contained no N7 lighting or material markers.
+
+### Load-time texture inventory
+
+The [private load probe](evidence/2026-12-14-n7-texture-slots.json) recorded both normal shader elements immediately before [texture loading](../../ogsr_engine/Layers/xrRenderPC_R4/r4_loader.cpp). Replay `sl12` retained the route, nine world marker streams, all 2,151 playback lighting summaries, all sampled light packets and all 82 files of `di12`. The stage comparison joined each native static draw's shader ID to the original R4 pass order from `mb` on the same seven views.
+
+All 4,889 draws matched the vertex shader, pixel shader and complete set of pixel texture stage numbers and names. Of those, 4,113 matched only element zero, 158 only element one and 618 matched both. Using the first element alone would lose the 158 low-detail selections. Draw collection must use the selected pass.
+
+Across the level, 1,080 of 1,094 normal passes fell into priority group zero under the renderer's integer division by two. Of these, 1,052 used one of 23 deferred shader variants. The remaining 28 used other shaders outside the observed static G-buffer path. Registering the needed gloss maps for both elements adds 301 distinct images to the existing 403, compared with 176 additional images in the sampled subset. All 301 resolved in the pinned archives. They contribute 3,117 mip levels and 307,323,892 bytes of DDS payload before GPU alignment.
