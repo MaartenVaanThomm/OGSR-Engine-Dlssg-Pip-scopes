@@ -2,6 +2,7 @@
 """Skinned diagnostic shader build: skin.vert / skin.frag -> embedded SPIR-V header.
 
 Gemini 4 Hydrogen (Medium), December 2026.
+N62Precision alternative B vertex structural gates — Gemini 4 Hydrogen (Medium), December 2026.
 Reuses sdk_tool, run, parse_lines, canonical, collect, located, block_struct,
 check_entry and array from compile_surface.py (GLM-5.3-flash (T3 Code)).
 
@@ -36,8 +37,14 @@ UBO_MEMBERS = [
     ("uint32", 192), ("uint32", 196), ("uint32", 200), ("uint32", 204),
 ]
 PALETTE_MEMBERS = [(0, 384), (6144, 384)]
-MIN_VERTEX_CONTRACTIONS = 17
+VERTEX_CONTRACTIONS = 27
+VERTEX_MATRIX_TIMES_VECTOR = 1
+VERTEX_FMA = 0
 MIN_FRAGMENT_CONTRACTIONS = 7
+
+
+def opcode_count(disassembly, target_opcode):
+    return sum(1 for _, opcode, _ in parse_lines(disassembly) if opcode == target_opcode)
 
 
 def extinst_counts(disassembly):
@@ -164,8 +171,14 @@ def check_module(stage, disassembly):
             raise SystemExit("compile_skin: vertex inputs differ from the skin contract")
         if located(variables, decorations, table, "Output") != VERTEX_OUTPUTS:
             raise SystemExit("compile_skin: vertex outputs differ from the skin contract")
-        if contractions < MIN_VERTEX_CONTRACTIONS:
-            raise SystemExit(f"compile_skin: vertex math lost its NoContraction (precise) decorations ({contractions} < {MIN_VERTEX_CONTRACTIONS})")
+        matrix_times_vector = opcode_count(disassembly, "MatrixTimesVector")
+        if matrix_times_vector != VERTEX_MATRIX_TIMES_VECTOR:
+            raise SystemExit(f"compile_skin: vertex MatrixTimesVector count {matrix_times_vector} != {VERTEX_MATRIX_TIMES_VECTOR}")
+        fma_count = extinst_counts(disassembly).get("Fma", 0)
+        if fma_count != VERTEX_FMA:
+            raise SystemExit(f"compile_skin: vertex Fma count {fma_count} != {VERTEX_FMA}")
+        if contractions != VERTEX_CONTRACTIONS:
+            raise SystemExit(f"compile_skin: vertex NoContraction (precise) count {contractions} != {VERTEX_CONTRACTIONS}")
     else:
         check_entry(FRAGMENT_ENTRY, entries, modes)
         if located(variables, decorations, table, "Input") != FRAGMENT_INPUTS:

@@ -1,5 +1,6 @@
 """Verify the skinned shader build with real SDK tools.
 Gemini 4 Hydrogen (Medium), December 2026.
+N62Precision alternative B verification gates — Gemini 4 Hydrogen (Medium), December 2026.
 
 Runs compile_skin.py (glslangValidator, spirv-val, spirv-dis reflection)
 against copies of skin.vert and skin.frag, byte-compares the fresh header
@@ -31,6 +32,13 @@ PINS = {
         "orderedDot4(pin, palettes.current[base])",
         "orderedDot4(pin, palettes.previousPalette[base])",
         "orderedDot4(nin, palettes.current[base])",
+        "precise vec4 worldXY = worldX + worldY;",
+        "precise vec4 worldXYZ = worldXY + worldZ;",
+        "precise vec4 worldPosition = worldXYZ + ubo.world[3];",
+        "gl_Position = ubo.vp * worldPosition;",
+        "precise vec4 prevXY = prevX + prevY;",
+        "precise vec4 prevXYZ = prevXY + prevZ;",
+        "precise vec4 previousPosition = prevXYZ + ubo.previous[3];",
     ),
     "skin.frag": (
         "vec3(0.4472, 0.7155, 0.5367)",
@@ -57,6 +65,10 @@ CONTROLS = [
     ("fskill", "skin.frag", "    outId = ubo.id;", "    if (inMotion < -1.0)\n        discard;\n    outId = ubo.id;", "must not kill or demote"),
     ("fsalpha", "skin.frag", "renderColor = vec4(color, 1.0);", "renderColor = vec4(color, 0.5);", "alpha is not float 1"),
     ("fsidconst", "skin.frag", "outId = ubo.id;", "outId = 1u;", "must not be constant"),
+    ("vsworldmtv", "skin.vert", "precise vec4 worldX = skinned.x * ubo.world[0];\n    precise vec4 worldY = skinned.y * ubo.world[1];\n    precise vec4 worldZ = skinned.z * ubo.world[2];\n    precise vec4 worldXY = worldX + worldY;\n    precise vec4 worldXYZ = worldXY + worldZ;\n    precise vec4 worldPosition = worldXYZ + ubo.world[3];", "precise vec4 worldPosition = ubo.world * vec4(skinned, 1.0);", "MatrixTimesVector count"),
+    ("vsvpfma", "skin.vert", "gl_Position = ubo.vp * worldPosition;", "precise vec4 clipPosition = worldPosition.y * ubo.vp[1];\n    clipPosition = fma(vec4(worldPosition.x), ubo.vp[0], clipPosition);\n    clipPosition = fma(vec4(worldPosition.z), ubo.vp[2], clipPosition);\n    clipPosition = fma(vec4(worldPosition.w), ubo.vp[3], clipPosition);\n    gl_Position = clipPosition;", "MatrixTimesVector count"),
+    ("vsworldfma", "skin.vert", "precise vec4 worldZ = skinned.z * ubo.world[2];\n    precise vec4 worldXY = worldX + worldY;\n    precise vec4 worldXYZ = worldXY + worldZ;", "precise vec4 worldXY = worldX + worldY;\n    precise vec4 worldXYZ = fma(vec4(skinned.z), ubo.world[2], worldXY);", "Fma count"),
+    ("vsworldassoc", "skin.vert", "precise vec4 worldXYZ = worldXY + worldZ;", "precise vec4 worldXYZ = worldZ + worldXY;", "pinned line"),
 ]
 
 

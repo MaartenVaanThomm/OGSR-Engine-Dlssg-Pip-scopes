@@ -2,6 +2,8 @@
 // N6.2 skinned diagnostic vertex stage: exact mirror of VSMain in
 // ogsr_engine/Include/level_skin_shader.h (070a99a90).
 // Gemini 4 Hydrogen (Medium), December 2026.
+// N62Precision alternative B: explicit precise FXC row-by-row world and
+// previous transforms — Gemini 4 Hydrogen (Medium), December 2026.
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
 layout(location=2) in uvec4 joints;
@@ -69,9 +71,19 @@ void main()
             orderedDot4(nin, palettes.current[base + 2u]));
         skinnedNormal += weight * normRow;
     }
-    precise vec4 worldPosition = ubo.world * vec4(skinned, 1.0);
+    precise vec4 worldX = skinned.x * ubo.world[0];
+    precise vec4 worldY = skinned.y * ubo.world[1];
+    precise vec4 worldZ = skinned.z * ubo.world[2];
+    precise vec4 worldXY = worldX + worldY;
+    precise vec4 worldXYZ = worldXY + worldZ;
+    precise vec4 worldPosition = worldXYZ + ubo.world[3];
     gl_Position = ubo.vp * worldPosition;
-    precise vec4 previousPosition = ubo.previous * vec4(skinnedPrevious, 1.0);
+    precise vec4 prevX = skinnedPrevious.x * ubo.previous[0];
+    precise vec4 prevY = skinnedPrevious.y * ubo.previous[1];
+    precise vec4 prevZ = skinnedPrevious.z * ubo.previous[2];
+    precise vec4 prevXY = prevX + prevY;
+    precise vec4 prevXYZ = prevXY + prevZ;
+    precise vec4 previousPosition = prevXYZ + ubo.previous[3];
     precise vec3 delta = worldPosition.xyz - previousPosition.xyz;
     precise float motionSq = orderedDot3(delta, delta);
     precise float motionClamped = clamp(motionSq * 1024.0, 0.0, 1.0);
