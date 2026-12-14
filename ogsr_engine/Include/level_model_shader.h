@@ -16,7 +16,8 @@
 // modelMode, modelMaterial, modelScale, modelParallax, modelPositive,
 // modelNegative, modelTranslation. XYZ of modelPositive/modelNegative carry
 // the hemi data, XYZ of modelTranslation carries deferredView[12..14]
-// (zero on hands); every w is zero.
+// (zero on hands); every w is zero except modelPositive.w, which carries
+// binding.alphaRef (Aref cutout threshold, exact 0 on non-Aref modes).
 //
 // Author: Muse Spark 1.3 (T3 Code).
 
@@ -151,7 +152,14 @@ ModelPsResult ModelShadePixel(
     [branch] if (modelMode == 1u || modelMode == 2u)
     {
         // Flat/Aref: raw t0 albedo, normalized mesh normal, pinned gloss.
-        albedo = modelTex0.Sample(modelSampler, finalUv).rgb;
+        // Aref (mode 2) clips against modelPositive.w (binding.alphaRef);
+        // Flat (mode 1) never clips. Single t0 sample, no A2C.
+        float4 flatSample = modelTex0.Sample(modelSampler, finalUv);
+        [branch] if (modelMode == 2u)
+        {
+            clip(flatSample.a - modelPositive.w);
+        }
+        albedo = flatSample.rgb;
         viewN = ModelSafeNormal(viewNormal);
         gloss = 2.0f / 255.0f;
         depth = viewDepth + viewN.z * 0.025f;

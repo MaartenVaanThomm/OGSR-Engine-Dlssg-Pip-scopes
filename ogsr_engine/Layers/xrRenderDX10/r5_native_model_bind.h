@@ -129,9 +129,11 @@ static_assert(offsetof(ModelRootConstants, translation) == 48,
     "translation must start at 48");
 
 // Fills the 16 b2 DWORDs from one accepted Binding: numeric mode word,
-// material/scale/parallax as validated, hemi XYZ with zero w, and the
-// deferredView[12..14] translation with zero w (zero on hands, which
-// carry no lighting-view translation).
+// material/scale/parallax as validated, hemi XYZ with binding.alphaRef in
+// positive.w (root DWORD 7; validated finite in [0,1] on Aref, exact 0
+// elsewhere) and zero w on negative, and the deferredView[12..14]
+// translation with zero w (zero on hands, which carry no
+// lighting-view translation).
 inline void fillModelRootConstants(ModelRootConstants& out,
     const level_model_surface::Binding& binding, const float* deferredView,
     bool hands) noexcept
@@ -143,7 +145,7 @@ inline void fillModelRootConstants(ModelRootConstants& out,
     out.positive[0] = binding.positive[0];
     out.positive[1] = binding.positive[1];
     out.positive[2] = binding.positive[2];
-    out.positive[3] = 0.0f;
+    out.positive[3] = binding.alphaRef;
     out.negative[0] = binding.negative[0];
     out.negative[1] = binding.negative[1];
     out.negative[2] = binding.negative[2];
