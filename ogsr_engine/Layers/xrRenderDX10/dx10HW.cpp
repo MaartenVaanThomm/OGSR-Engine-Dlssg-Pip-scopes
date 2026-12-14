@@ -20,6 +20,8 @@
 #include <dxgi1_6.h>
 #include <d3d12.h>
 #include "r5_device.h"
+#include "../xrRenderPC_R4/level_ui_tap.h"
+#include "../xrRenderPC_R4/level_ui_bridge.h"
 #include "r5_level_draw.h"
 #include "r5_level_life_log.h"
 #include "r5_scene.h"
@@ -53,6 +55,18 @@ static bool levelLiveNoImportRequested()
 
 void fill_vid_mode_list(CHW* _hw);
 void free_vid_mode_list();
+
+// N6 M4 UI capture tap (worker H): external-linkage definitions, one copy
+// for the statically linked EXE. xrGame (Level.cpp, MainMenu.cpp) and D's
+// collector call into the bridge state below.
+namespace level_ui_tap {
+bool collecting() { return level_ui_bridge::captureOpen(); }
+void fail(const char* token) { level_ui_bridge::fail(token ? token : "unknown"); }
+void game() { level_ui_bridge::beginFrame(false); }
+void menu() { level_ui_bridge::beginFrame(true); }
+void submit(level_ui::Draw&& draw) { level_ui_bridge::submitDraw(std::move(draw)); }
+bool exitMenu() { return level_ui_bridge::exitMenuOptIn(); }
+} // namespace level_ui_tap
 
 CHW HW;
 
@@ -472,6 +486,8 @@ void CHW::DestroyDevice()
     DestroyD3D();
 
     free_vid_mode_list();
+
+    level_ui_bridge::onDeviceDestroy();
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -831,6 +847,7 @@ void CHW::PresentSwapChain(u32 syncInterval, u32 flags)
 
     if (m_dlssgBridge.IsActive())
     {
+        level_ui_bridge::bypassPresent();
         m_dlssgBridge.Present(syncInterval, flags);
         return;
     }
@@ -839,7 +856,7 @@ void CHW::PresentSwapChain(u32 syncInterval, u32 flags)
     {
         IDXGISwapChain3* chain = nullptr;
         R_CHK(m_pSwapChain->QueryInterface(IID_PPV_ARGS(&chain)));
-        const HRESULT result = r5::present(chain, syncInterval, flags);
+        const HRESULT result = level_ui_bridge::present(chain, syncInterval, flags);
         chain->Release();
         R_CHK(result);
         r5::LevelLivePresent live{};
@@ -866,9 +883,11 @@ void CHW::PresentSwapChain(u32 syncInterval, u32 flags)
             else
                 Msg("R5PRESENT first d3d12");
         }
+        level_ui_bridge::finishPresent();
         return;
     }
     R_CHK(m_pSwapChain->Present(syncInterval, flags));
+    level_ui_bridge::bypassPresent();
 }
 
 void CHW::ResizeSwapChainBuffers(u32 width, u32 height)

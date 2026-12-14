@@ -53,6 +53,7 @@
 #include "LevelDebugScript.h"
 #include "physicobject.h"
 #include "UIGameSP.h"
+#include "../Layers/xrRenderPC_R4/level_ui_tap.h"
 #include "ui/UIPDAWnd.h"
 #include "ui/UIBtnHint.h"
 
@@ -496,6 +497,9 @@ void CLevel::OnRender()
         Render->AfterUIRender();
     }
 
+    // N6 M4 level_ui: begin the gameplay UI capture. No captures before this
+    // hook, so inactive or no-world prelevel loading collects nothing.
+    level_ui_tap::game();
     HUD().RenderUI();
 
     if (g_btnHint)

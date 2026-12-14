@@ -8,18 +8,15 @@
 // The full portable frame types live in Include/level_ui.h (worker B);
 // translation units that build or consume frames include both headers.
 //
-// The five functions have external linkage and are defined once in
+// The portable frame types come straight from Include/level_ui.h (worker B,
+// stdlib-only, so this header stays includible from xrGame). The tap
+// functions have external linkage and are defined once in
 // Layers/xrRenderDX10/dx10HW.cpp, never anonymous-static per TU: the static
 // build links everything into one EXE, so Level.cpp and MainMenu.cpp call
 // the same capture state the Present hook closes.
 // Author (N6 M4 UI capture): Muse Code (muse-spark-1.3)
 
-namespace level_ui {
-// Forward declarations of the frozen portable frame types from
-// Include/level_ui.h (worker B). Kept as declarations so this header stays
-// compilable before and after B lands; submitters include both headers.
-struct Draw;
-} // namespace level_ui
+#include "../../Include/level_ui.h"
 
 namespace level_ui_tap {
 // True while a gameplay or paused-menu UI capture is open on this device
@@ -42,4 +39,8 @@ void game();
 // Begin the paused-menu UI capture. Called from CMainMenu::OnRender
 // immediately before DoRenderDialogs().
 void menu();
+// Exact-parsed -level_ui_exit_menu: true only on an armed valid mode with
+// the switch present exactly once. MainMenu.cpp tests only this value for
+// the auto-quit gate, never a substring of the raw command line.
+bool exitMenu();
 } // namespace level_ui_tap

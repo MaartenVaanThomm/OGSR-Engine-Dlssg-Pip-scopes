@@ -20,6 +20,7 @@
 #include "../xrRenderDX10/r5_level_life_log.h"
 #include "level_live_bridge.h"
 #include "level_texture_loader.h"
+#include "level_ui_images.h"
 
 #include <limits>
 #include <Utilities/FlexibleVertexFormat.h>
@@ -481,6 +482,9 @@ void CRender::level_Unload()
     }
 
     level_texture_loader::unload();
+
+    // N6 M4 level_ui: drop the shared sample-image cache (G) with the level.
+    level_ui_images::clear();
 
     //*** Visuals
     for (I = 0; I < Visuals.size(); I++)
