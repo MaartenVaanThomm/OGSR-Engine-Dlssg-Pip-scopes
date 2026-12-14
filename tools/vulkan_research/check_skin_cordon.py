@@ -117,18 +117,22 @@ both runs for NPCs 34022 and 8417. The Vulkan logs carry no LEVELIVE view
 rows; the active main views used for bracketing and sample classification
 are derived from the CORDONLIVE rows (play -> dev) instead. Per target per
 run: exactly one "LEVELACTOR <dev> add <object> <lifetime>" and one
-"LEVELACTOR <dev> remove <object> <lifetime>" in device-frame order (same
-frame allowed) with matching lifetime, no LEVELLIFE unload between them, the
-interval strictly bracketed by earlier and later active main views, no
-generation change across the sampled captures inside the interval, sampled
-captures before/inside/after the interval with before and after free of
-target draws ("pre/post absence"), every target draw carrying the actor
-lifetime and the active generation, and at least one strict interior witness
-plus visible joint motion during registration (a visible multibone target
-draw with a real numeric palette change at a capture strictly inside the
-interval). The LEVELACTOR streams agree exactly across the pair, and
-attachments/rigid draws on the same owners are reported per sample where
-present.
+"LEVELACTOR <dev> remove <object> <lifetime>" with the add line physically
+before the remove line, strictly increasing device frames (dev_a < dev_r) and
+a positive matching lifetime, no unload boundary line between them (LEVELLIFE
+unload, "LEVELTEX unload <count>" with a variable count, "R5VK world unloaded
+generation=<n>" and "R5VK level_Unload frame=<n>"), the interval strictly
+bracketed by earlier and later active main views, no generation change across
+the sampled captures inside the interval, sampled captures before/inside/after
+the interval with before and after free of target draws ("pre/post absence"),
+every target draw carrying the actor lifetime and the active generation, and
+at least one strict interior witness plus visible joint motion during
+registration (one and the same target draw multibone, carrying a real numeric
+palette change, and visible - on the same row - at a capture strictly inside
+the interval). The LEVELACTOR streams agree exactly across the pair;
+same-owner attachments/rigid draws must be absent outside registration just as
+the skin target draws and must match the registration lifetime and the
+sampled skin level generation, and are reported per sample where present.
 
 The JSON report is strict (allow_nan=False) and pathless (no filesystem
 paths in any key or value); verification failures print the same strict
@@ -207,6 +211,16 @@ SKIN_MARKER_TOKEN_RE = re.compile(r"LEVELSKIN(?:ISSUE)?")
 # level_actor prefix with 2- or 4-digit years accepted).
 TS_PREFIX_RE = re.compile(
     r"^\[\d{2}\.\d{2}\.\d{2}(?:\d{2})? \d{2}:\d{2}:\d{2}\.\d{3}\] \[\d+\] ")
+
+# Actual engine unload boundary rows besides "LEVELLIFE unload":
+# "LEVELTEX unload %u" (vk_level_textures.h, count variable),
+# "R5VK world unloaded generation=%u" (game.cpp) and
+# "R5VK level_Unload frame=%u" (vk_loading_renderer.h). A line whose message
+# starts with one of these heads must carry the exact canonical shape with a
+# canonical uint32 payload; a near-miss fails closed instead of being ignored,
+# because a missed boundary could hide a level unload between the
+# registration events.
+UNLOAD_PREFIXES = ("LEVELTEX unload", "R5VK world unloaded", "R5VK level_Unload")
 
 fnv_words = rigid.fnv_words
 
@@ -678,14 +692,21 @@ def check_skin_samples(r4, vk, skins_r4, skins_vk, samples,
 # ---------------------------------------------------------------------------
 
 def parse_actor_rows(text, label):
-    """Strictly parse the LEVELACTOR / LEVELLIFE rows of one game.log. The
-    marker counts only at the start of the message part of a line (raw line
-    start or after a genuine timestamp prefix). Any LEVELACTOR row must be
-    exactly "LEVELACTOR <dev> <add|remove> <object> <lifetime>" with
-    canonical uint32 fields - malformed rows fail. Returns (events, unloads):
-    events are (lineno, dev, op, object, lifetime) in log order and unloads
-    are the line numbers of "LEVELLIFE unload" rows (level_object_lifetime.h
-    stream, stock level_actor semantics)."""
+    """Strictly parse the LEVELACTOR / LEVELLIFE / unload boundary rows of one
+    game.log. The marker counts only at the start of the message part of a
+    line (raw line start or after a genuine timestamp prefix). Any LEVELACTOR
+    row must be exactly "LEVELACTOR <dev> <add|remove> <object> <lifetime>"
+    with canonical uint32 fields - malformed rows fail. Returns (events,
+    unloads): events are (lineno, dev, op, object, lifetime) in log order and
+    unloads are the line numbers of the actual engine unload boundary rows:
+    "LEVELLIFE unload ..." (level_object_lifetime.h stream, stock level_actor
+    semantics, variable payload), "LEVELTEX unload <count>"
+    (vk_level_textures.h, count variable), "R5VK world unloaded
+    generation=<n>" (game.cpp) and "R5VK level_Unload frame=<n>"
+    (vk_loading_renderer.h). The three fixed-shape boundary rows carry
+    canonical uint32 payloads; a line whose message starts with one of their
+    heads but does not match the exact shape fails closed (a missed boundary
+    could hide a level unload between the registration events)."""
     events = []
     unloads = []
     for lineno, raw in enumerate(text.splitlines()):
@@ -705,6 +726,29 @@ def parse_actor_rows(text, label):
             parts = msg.split()
             if len(parts) >= 2 and parts[1] == "unload":
                 unloads.append(lineno)
+        elif msg.startswith(UNLOAD_PREFIXES):
+            parts = msg.split()
+            if parts[:2] == ["LEVELTEX", "unload"]:
+                require(len(parts) == 3,
+                        f"{label}: malformed LEVELTEX unload line at {lineno}")
+                _canonical_uint32(parts[2], label, lineno,
+                                  "LEVELTEX unload count")
+            elif parts[:2] == ["R5VK", "level_Unload"]:
+                require(len(parts) == 3 and parts[2].startswith("frame="),
+                        f"{label}: malformed R5VK level_Unload line at {lineno}")
+                _canonical_uint32(parts[2][len("frame="):], label, lineno,
+                                  "R5VK level_Unload frame")
+            elif parts[:3] == ["R5VK", "world", "unloaded"]:
+                require(len(parts) == 4
+                        and parts[3].startswith("generation="),
+                        f"{label}: malformed R5VK world unloaded line "
+                        f"at {lineno}")
+                _canonical_uint32(parts[3][len("generation="):], label, lineno,
+                                  "R5VK world unloaded generation")
+            else:
+                require(False,
+                        f"{label}: malformed unload boundary line at {lineno}")
+            unloads.append(lineno)
     return events, unloads
 
 
@@ -744,8 +788,14 @@ def check_actor_target(folder, frames, samples, skins, events, unloads,
     captures and LEVELSKIN rows. The Vulkan logs carry no LEVELIVE view rows,
     so the active main views are the CORDONLIVE rows (play -> dev) and the
     view generation is the uniform generation of the sampled receipts inside
-    the interval. Stock level_actor semantics (070a99a90) with the strict
-    interior witness extended to visible joint motion during registration."""
+    the interval. Stock level_actor semantics (070a99a90): the registration is
+    proven in physical order (add line before remove line, dev_a < dev_r,
+    positive matching lifetime) with no unload boundary between the events,
+    the strict interior witness is extended to same-row visible joint motion
+    during registration (one and the same target draw multibone,
+    palette-moving and visible), and same-owner rigid attachments must be
+    absent outside registration and match the registration lifetime and the
+    sampled skin level generation."""
     tgt = [(ln, dev, op, life) for (ln, dev, op, obj, life) in events
            if obj == target]
     adds = [e for e in tgt if e[2] == "add"]
@@ -755,8 +805,13 @@ def check_actor_target(folder, frames, samples, skins, events, unloads,
             f"{len(adds)}_add_{len(removes)}_remove")
     add_line, dev_a, _, life_a = adds[0]
     remove_line, dev_r, _, life_r = removes[0]
-    require(dev_r >= dev_a,
+    require(dev_a < dev_r,
             f"actor_remove_before_add:{label}:{target}:{dev_r}<{dev_a}")
+    require(add_line < remove_line,
+            f"actor_add_line_not_before_remove:{label}:{target}:"
+            f"{add_line}>={remove_line}")
+    require(life_a > 0,
+            f"actor_nonpositive_lifetime:{label}:{target}:{life_a}")
     require(life_r == life_a,
             f"actor_lifetime_mismatch:{label}:{target}:{life_r}!={life_a}")
     require(not any(add_line < u < remove_line for u in unloads),
@@ -770,7 +825,9 @@ def check_actor_target(folder, frames, samples, skins, events, unloads,
     first_app = last_app = None
     total_pixels = 0
     total_motion_draws = 0
+    total_visible_moved_multi = 0
     rigid_same_owner_total = 0
+    rigid_gen_rows = []
     gens_inside = set()
     saw_inside_draw = False
     saw_strict_witness = False
@@ -817,9 +874,23 @@ def check_actor_target(folder, frames, samples, skins, events, unloads,
             require(r[2] == life_a,
                     f"actor_target_lifetime_mismatch:{label}:{target}:"
                     f"f{play}:draw{r[0]}:{r[2]}!={life_a}")
+        # Same-owner rigid attachments obey the same registration identity as
+        # the skin target rows: absent outside the interval, carrying the
+        # registration lifetime, and matching the sampled skin level
+        # generation (compared after the interval generation gate below).
+        if cls in ("before", "after"):
+            require(not same_owner_rigid,
+                    f"actor_rigid_draw_outside_interval:{label}:{target}:"
+                    f"f{play}:{cls}")
+        for r in same_owner_rigid:
+            require(r[2] == life_a,
+                    f"actor_rigid_lifetime_mismatch:{label}:{target}:"
+                    f"f{play}:draw{r[0]}:{r[2]}!={life_a}")
+            rigid_gen_rows.append((play, r[0], r[13]))
         pixels = 0
         motion_pixels = 0
         motion_draws = 0
+        visible_moved_multi = 0
         max_bones = max((r[12] for r in tgt_rows), default=0)
         if tgt_rows:
             tgt_ids = {SKIN_ID_FLAG | r[0] for r in tgt_rows}
@@ -835,11 +906,23 @@ def check_actor_target(folder, frames, samples, skins, events, unloads,
             motion_pixels = int(np.count_nonzero(
                 np.isin(id_arr, [SKIN_ID_FLAG | r[0] for r in motion_rows]))) \
                 if motion_rows else 0
+            # Same-row visible multibone palette motion: the witness rows are
+            # derived from boneCount > 1 AND skin_draw_moved and must carry
+            # actual id pixels OF THAT SAME ROW - an occluded moving multibone
+            # draw must never combine with a visible moving single-bone draw
+            # and a stationary visible multibone draw into one witness.
+            moved_multi_rows = [r for r in tgt_rows
+                                if r[12] > 1 and skin_draw_moved(r)]
+            visible_moved_multi = sum(
+                1 for r in moved_multi_rows
+                if int(np.count_nonzero(
+                    np.isin(id_arr, [SKIN_ID_FLAG | r[0]]))) > 0)
+            total_visible_moved_multi += visible_moved_multi
             if cls == "inside":
                 saw_inside_draw = True
                 if multi_rows and multi_pixels > 0:
                     saw_strict_witness = True
-                if any(r[12] > 1 for r in motion_rows) and motion_pixels > 0:
+                if visible_moved_multi:
                     saw_motion_witness = True
             if first_app is None:
                 first_app = dict(play=play, dev=dev)
@@ -852,6 +935,7 @@ def check_actor_target(folder, frames, samples, skins, events, unloads,
             "target_pixels": pixels,
             "target_palette_motion_draws": motion_draws,
             "target_palette_motion_pixels": motion_pixels,
+            "target_visible_moved_multi_draws": visible_moved_multi,
             "rigid_same_owner_draws": len(same_owner_rigid),
         })
     require("before" in classes, f"actor_no_sample_before:{label}:{target}")
@@ -866,6 +950,15 @@ def check_actor_target(folder, frames, samples, skins, events, unloads,
     require(len(gens_inside) <= 1,
             f"actor_generation_change_inside_interval:{label}:{target}:"
             f"{sorted(gens_inside)}")
+    # Same-owner rigid attachments match the sampled skin level generation of
+    # the interval (the single generation proven above). This runs after the
+    # generation gate so a skin generation change inside the interval is
+    # still reported as such.
+    sampled_gen = next(iter(gens_inside)) if gens_inside else None
+    for play, ordinal, rigid_gen in rigid_gen_rows:
+        require(sampled_gen is not None and rigid_gen == sampled_gen,
+                f"actor_rigid_generation_mismatch:{label}:{target}:"
+                f"f{play}:draw{ordinal}:{rigid_gen}!={sampled_gen}")
     return {
         "object": target, "add_frame": dev_a, "remove_frame": dev_r,
         "lifetime": life_a,
@@ -873,6 +966,7 @@ def check_actor_target(folder, frames, samples, skins, events, unloads,
         "first_appearance": first_app, "last_appearance": last_app,
         "total_target_pixels": total_pixels,
         "total_target_palette_motion_draws": total_motion_draws,
+        "total_visible_moved_multi_draws": total_visible_moved_multi,
         "rigid_same_owner_draws": rigid_same_owner_total,
         "samples": report_samples,
     }

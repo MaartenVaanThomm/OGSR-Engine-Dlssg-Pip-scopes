@@ -19,10 +19,12 @@ and every structural rule including 129 bones and dropped history with
 recomputed hashes, generation/mesh/lifetime changes, count/digest/key
 reconciliation, skin-vs-rigid-vs-static id distinction, opaque/solid pixel
 gates, consecutive sampled world+palette history bits, run coverage, the
-LEVELACTOR lifecycle (events, bracketing, pre/post absence, strict interior
-witness, visible joint motion during registration, same-owner rigid
-report), the actor route pair contract, and the strict pathless JSON / rc1
-CLI contract.
+LEVELACTOR lifecycle (events, strict physical and device registration order
+with positive lifetime, all four actual unload boundary forms as interval
+splits, bracketing, pre/post absence, strict interior witness, same-row
+visible multibone joint motion during registration including split-evidence
+controls, same-owner rigid absence/lifetime/sampled generation rules), the
+actor route pair contract, and the strict pathless JSON / rc1 CLI contract.
 """
 
 import contextlib
@@ -935,6 +937,18 @@ def _actor_target_pair(root, target=34022, lifetime=77, gen=1):
     return frames
 
 
+def _rigid_draw(idx, *, obj=34022, lifetime=77, model=0x1111, child=1, bone=2,
+                generation=1, world=None):
+    """One synthetic 46-word main.rigid row (level_rigid.h grammar):
+    ordinal, object, lifetime, modelLo, modelHi, child, bone, meshLo, meshHi,
+    first, count, vertices, history, generation, world[16], previous[16].
+    history=0 keeps previous bitwise identical to world."""
+    world = _matrix_bits(1.0) if world is None else list(world)
+    return (idx, obj, lifetime, model & UINT32_MAX, model >> 32, child, bone,
+            0x2222, 0x3333, 0, 3, 3, 0, generation) \
+        + tuple(world) + tuple(world)
+
+
 class TestActorRoutesAndLifecycle(unittest.TestCase):
     ROUTE_COLUMNS = [
         "route_idx", "replay_frame", "play_frame", "flash", "marker", "events",
@@ -1012,6 +1026,54 @@ class TestActorRoutesAndLifecycle(unittest.TestCase):
                     "LEVELACTOR 102 swap 34022 77\n",
                     "LEVELACTOR 102 add 34022 -1\n",
                     "LEVELACTORX 102 add 34022 77\n"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    skin.parse_actor_rows(bad, "r4")
+
+    def test_actor_rows_detect_unload_boundary_forms(self):
+        """All four actual engine unload boundary rows are detected, with
+        variable counts and behind a genuine timestamp prefix."""
+        events, unloads = skin.parse_actor_rows(
+            "LEVELACTOR 102 add 34022 77\n"
+            "LEVELLIFE unload 5\n"
+            "LEVELLIFE unload gen=1 buffers=0\n"
+            "LEVELTEX unload 403\n"
+            "LEVELTEX unload 7\n"
+            "[12.12.2026 10:00:00.000] [1] R5VK world unloaded generation=1\n"
+            "R5VK level_Unload frame=2960\n"
+            "LEVELACTOR 104 remove 34022 77\n", "r4")
+        self.assertEqual([e[1:] for e in events],
+                         [(102, "add", 34022, 77), (104, "remove", 34022, 77)])
+        self.assertEqual(unloads, [1, 2, 3, 4, 5, 6])
+
+    def test_actor_rows_ignore_non_boundary_rows(self):
+        """Other LEVELTEX / R5VK rows are neither unload boundaries nor
+        failures."""
+        events, unloads = skin.parse_actor_rows(
+            "LEVELTEX begin native=1 shaders=5 textures=5 aniso=16 bias=-0.5\n"
+            "LEVELTEX image 0 tex_0 BC1 64 64 4 1024 0123456789abcdef -\n"
+            "LEVELTEX ready 5 16 4096\n"
+            "R5VK world staged generation=2\n"
+            "R5VK frame 12 begin\n", "r4")
+        self.assertEqual(events, [])
+        self.assertEqual(unloads, [])
+
+    def test_actor_rows_reject_malformed_unload_boundaries(self):
+        """A near-miss of an unload boundary head fails closed instead of
+        being ignored: a missed boundary could hide a level unload between
+        the registration events."""
+        for bad in ("LEVELTEX unload\n",
+                    "LEVELTEX unload x\n",
+                    "LEVELTEX unload 0403\n",
+                    "LEVELTEX unload 403 5\n",
+                    "LEVELTEX unloadx 403\n",
+                    "R5VK world unloaded\n",
+                    "R5VK world unloaded generation=\n",
+                    "R5VK world unloaded generation=x\n",
+                    "R5VK world unloaded generation=01\n",
+                    "R5VK level_Unload\n",
+                    "R5VK level_Unload frame=\n",
+                    "R5VK level_Unload frame=1x\n"):
             with self.subTest(bad=bad):
                 with self.assertRaises(ValueError):
                     skin.parse_actor_rows(bad, "r4")
@@ -1206,6 +1268,272 @@ class TestActorRoutesAndLifecycle(unittest.TestCase):
                 ValueError, "actor_generation_change_inside_interval"):
             skin.check_actor_target(root / "r4", frames, (0, 1, 2, 3, 4, 5),
                                     skins, events, [], target, "r4", width=4, height=4)
+
+    def test_actor_lifecycle_unload_boundaries_between_events_reject(self):
+        """Each actual unload boundary form splits the registration interval
+        and rejects."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        for boundary in ("LEVELLIFE unload 5",
+                         "LEVELTEX unload 403",
+                         "R5VK world unloaded generation=1",
+                         "R5VK level_Unload frame=2960"):
+            with self.subTest(boundary=boundary):
+                events, unloads = skin.parse_actor_rows(
+                    "LEVELACTOR 102 add 34022 77\n"
+                    f"{boundary}\n"
+                    "LEVELACTOR 104 remove 34022 77\n", "r4")
+                self.assertEqual(unloads, [1])
+                with self.assertRaisesRegex(ValueError,
+                                            "actor_unload_between_events"):
+                    self._lifecycle(root, events=events, unloads=unloads)
+
+    def test_actor_lifecycle_unload_boundaries_outside_interval_pass(self):
+        """Unload boundaries before the add line or after the remove line do
+        not split the registration."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        events, unloads = skin.parse_actor_rows(
+            "LEVELTEX unload 403\n"
+            "LEVELACTOR 102 add 34022 77\n"
+            "LEVELACTOR 104 remove 34022 77\n"
+            "R5VK level_Unload frame=2960\n"
+            "R5VK world unloaded generation=1\n", "r4")
+        self.assertEqual(unloads, [0, 3, 4])
+        report = self._lifecycle(root, events=events, unloads=unloads)
+        self.assertEqual((report["add_frame"], report["remove_frame"]),
+                         (102, 104))
+
+    def test_actor_lifecycle_registration_order_gates(self):
+        """Registration is proven in physical order: dev_a < dev_r strictly,
+        the add line physically before the remove line (independent of device
+        order), and a positive lifetime."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        target, lifetime = 34022, 77
+
+        # dev_a < dev_r is strict: a same-frame add/remove pair is not a
+        # registration.
+        events = _actor_events((102, "add", target, lifetime),
+                               (102, "remove", target, lifetime))
+        with self.assertRaisesRegex(ValueError, "actor_remove_before_add"):
+            self._lifecycle(root, events=events)
+
+        # Split between the orderings: the remove line logged before the add
+        # line rejects even when the device frames are correctly ordered.
+        events = _actor_events((104, "remove", target, lifetime),
+                               (102, "add", target, lifetime))
+        with self.assertRaisesRegex(ValueError,
+                                    "actor_add_line_not_before_remove"):
+            self._lifecycle(root, events=events)
+
+        # The registration lifetime must be positive.
+        events = _actor_events((102, "add", target, 0),
+                               (104, "remove", target, 0))
+        with self.assertRaisesRegex(ValueError, "actor_nonpositive_lifetime"):
+            self._lifecycle(root, events=events)
+
+        # Positive: strict physical and device order with a positive lifetime
+        # verifies.
+        events = _actor_events((102, "add", target, lifetime),
+                               (104, "remove", target, lifetime))
+        report = self._lifecycle(root, events=events)
+        self.assertEqual((report["add_frame"], report["remove_frame"]),
+                         (102, 104))
+
+    def test_actor_lifecycle_rigid_attachment_identity_gates(self):
+        """Same-owner rigid attachments must be absent outside registration
+        just as the skin target rows and must match the registration
+        lifetime and the sampled skin level generation."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        target, lifetime = 34022, 77
+        frames = _actor_target_pair_frames()
+        events = _actor_events((102, "add", target, lifetime),
+                               (104, "remove", target, lifetime))
+
+        # Positive: a second matching attachment (distinct draw key) verifies.
+        skin_frames = _actor_target_pair(root)
+        skin_frames[3]["rigid"] = (
+            _rigid_draw(0, obj=target, lifetime=lifetime, generation=1),
+            _rigid_draw(1, obj=target, lifetime=lifetime, child=2,
+                        generation=1),
+        )
+        _, _, skins = _build_skin_pair_frames(root, skin_frames)
+        report = skin.check_actor_target(root / "r4", frames, (0, 1, 2, 3, 4, 5),
+                                         skins, events, [], target, "r4",
+                                         width=4, height=4)
+        self.assertEqual(report["rigid_same_owner_draws"], 2)
+        self.assertEqual(report["samples"][3]["rigid_same_owner_draws"], 2)
+
+        # An attachment outside registration fails just like a skin draw.
+        for play in (0, 5):
+            with self.subTest(play=play):
+                skin_frames = _actor_target_pair(root)
+                skin_frames[play]["rigid"] = (
+                    _rigid_draw(0, obj=target, lifetime=lifetime,
+                                generation=1),
+                )
+                _, _, skins = _build_skin_pair_frames(root, skin_frames)
+                with self.assertRaisesRegex(
+                        ValueError, "actor_rigid_draw_outside_interval"):
+                    skin.check_actor_target(root / "r4", frames,
+                                            (0, 1, 2, 3, 4, 5), skins, events,
+                                            [], target, "r4", width=4, height=4)
+
+        # The attachment must carry the registration lifetime.
+        skin_frames = _actor_target_pair(root)
+        skin_frames[3]["rigid"] = (
+            _rigid_draw(0, obj=target, lifetime=lifetime + 1, generation=1),
+        )
+        _, _, skins = _build_skin_pair_frames(root, skin_frames)
+        with self.assertRaisesRegex(ValueError,
+                                    "actor_rigid_lifetime_mismatch"):
+            skin.check_actor_target(root / "r4", frames, (0, 1, 2, 3, 4, 5),
+                                    skins, events, [], target, "r4",
+                                    width=4, height=4)
+
+        # The attachment must match the sampled skin level generation (the
+        # skin receipts sample generation 1 here).
+        skin_frames = _actor_target_pair(root)
+        skin_frames[3]["rigid"] = (
+            _rigid_draw(0, obj=target, lifetime=lifetime, generation=2),
+        )
+        _, _, skins = _build_skin_pair_frames(root, skin_frames)
+        with self.assertRaisesRegex(ValueError,
+                                    "actor_rigid_generation_mismatch"):
+            skin.check_actor_target(root / "r4", frames, (0, 1, 2, 3, 4, 5),
+                                    skins, events, [], target, "r4",
+                                    width=4, height=4)
+
+    def test_actor_lifecycle_rigid_split_from_skin_generation(self):
+        """Split-evidence control: a same-owner attachment sampled on a
+        capture with no skin rows is still checked against the skin level
+        generation sampled inside the interval - a different generation must
+        not pass."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        target, lifetime = 34022, 77
+        frames = [{"dev": 100 + i} for i in range(7)]
+        events = _actor_events((102, "add", target, lifetime),
+                               (105, "remove", target, lifetime))
+        skin_frames = _actor_target_pair(root)
+        # Registration dev 102..105: play 4 (dev 104) is strictly inside and
+        # carries only the attachment; play 6 (dev 106) is the after sample.
+        skin_frames[4]["draws"] = []
+        skin_frames[4]["ids"] = (1,)
+        skin_frames[4]["rigid"] = (
+            _rigid_draw(0, obj=target, lifetime=lifetime, generation=2),
+        )
+        skin_frames.append(dict(play=6, dev=106, draws=[], ids=(1,), rigid=()))
+        _, _, skins = _build_skin_pair_frames(root, skin_frames)
+        with self.assertRaisesRegex(ValueError,
+                                    "actor_rigid_generation_mismatch"):
+            skin.check_actor_target(root / "r4", frames, (0, 1, 2, 3, 4, 5, 6),
+                                    skins, events, [], target, "r4",
+                                    width=4, height=4)
+
+        # The same split with the attachment on the sampled skin generation
+        # verifies.
+        skin_frames[4]["rigid"] = (
+            _rigid_draw(0, obj=target, lifetime=lifetime, generation=1),
+        )
+        _, _, skins = _build_skin_pair_frames(root, skin_frames)
+        report = skin.check_actor_target(root / "r4", frames, (0, 1, 2, 3, 4, 5, 6),
+                                         skins, events, [], target, "r4",
+                                         width=4, height=4)
+        self.assertEqual(report["rigid_same_owner_draws"], 2)
+
+    def test_actor_lifecycle_same_row_visible_motion_witness(self):
+        """Visible multibone palette motion must hold on one and the same
+        target row (boneCount > 1, skin_draw_moved and actual id pixels of
+        that row)."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        target, lifetime = 34022, 77
+        frames = _actor_target_pair_frames()
+        events = _actor_events((102, "add", target, lifetime),
+                               (104, "remove", target, lifetime))
+        pal_a, pal_b = _palette_bits(2, 0.0), _palette_bits(2, 10.0)
+        pal_c = _palette_bits(2, 3.0)
+        single_a, single_b = _palette_bits(1, 5.0), _palette_bits(1, 15.0)
+
+        # Positive: the moving multibone draw is visible on its own row; an
+        # occluded moving single-bone draw neither creates nor breaks the
+        # witness.
+        skin_frames = _actor_target_pair(root)
+        skin_frames[3]["draws"] = [
+            _skin_draw(0, obj=target, lifetime=lifetime,
+                       world=_matrix_bits(3.0), previous=_matrix_bits(2.0),
+                       palette=pal_b, prev_palette=pal_a, history=1,
+                       bone_count=2, child=1),
+            _skin_draw(1, obj=target, lifetime=lifetime,
+                       world=_matrix_bits(3.5), previous=_matrix_bits(2.5),
+                       palette=single_b, prev_palette=single_a, history=1,
+                       bone_count=1, child=2),
+        ]
+        skin_frames[3]["ids"] = (skin.SKIN_ID_FLAG | 0,)
+        _, _, skins = _build_skin_pair_frames(root, skin_frames)
+        report = skin.check_actor_target(root / "r4", frames, (0, 1, 2, 3, 4, 5),
+                                         skins, events, [], target, "r4",
+                                         width=4, height=4)
+        self.assertEqual(
+            report["samples"][3]["target_visible_moved_multi_draws"], 1)
+        self.assertEqual(report["total_visible_moved_multi_draws"], 1)
+
+        # Split-evidence negative: an occluded moving multibone draw, a
+        # visible moving single-bone draw and a visible stationary multibone
+        # draw carry the witness evidence on three different rows - no single
+        # row is multibone, palette-moving and visible.
+        skin_frames = _actor_target_pair(root)
+        skin_frames[3]["draws"] = [
+            _skin_draw(0, obj=target, lifetime=lifetime,
+                       world=_matrix_bits(3.0), previous=_matrix_bits(2.0),
+                       palette=pal_b, prev_palette=pal_a, history=1,
+                       bone_count=2, child=1),
+            _skin_draw(1, obj=target, lifetime=lifetime,
+                       world=_matrix_bits(3.5), previous=_matrix_bits(2.5),
+                       palette=single_b, prev_palette=single_a, history=1,
+                       bone_count=1, child=2),
+            _skin_draw(2, obj=target, lifetime=lifetime,
+                       world=_matrix_bits(4.0), previous=_matrix_bits(3.0),
+                       palette=pal_c, prev_palette=pal_c, history=1,
+                       bone_count=2, child=3),
+        ]
+        skin_frames[3]["ids"] = (skin.SKIN_ID_FLAG | 1, skin.SKIN_ID_FLAG | 2)
+        _, _, skins = _build_skin_pair_frames(root, skin_frames)
+        with self.assertRaisesRegex(ValueError,
+                                    "actor_no_visible_joint_motion"):
+            skin.check_actor_target(root / "r4", frames, (0, 1, 2, 3, 4, 5),
+                                    skins, events, [], target, "r4",
+                                    width=4, height=4)
+
+        # An occluded moving multibone draw cannot borrow the pixels of a
+        # visible stationary multibone draw.
+        skin_frames = _actor_target_pair(root)
+        skin_frames[3]["draws"] = [
+            _skin_draw(0, obj=target, lifetime=lifetime,
+                       world=_matrix_bits(3.0), previous=_matrix_bits(2.0),
+                       palette=pal_b, prev_palette=pal_a, history=1,
+                       bone_count=2, child=1),
+            _skin_draw(1, obj=target, lifetime=lifetime,
+                       world=_matrix_bits(4.0), previous=_matrix_bits(3.0),
+                       palette=pal_c, prev_palette=pal_c, history=1,
+                       bone_count=2, child=2),
+        ]
+        skin_frames[3]["ids"] = (skin.SKIN_ID_FLAG | 1,)
+        _, _, skins = _build_skin_pair_frames(root, skin_frames)
+        with self.assertRaisesRegex(ValueError,
+                                    "actor_no_visible_joint_motion"):
+            skin.check_actor_target(root / "r4", frames, (0, 1, 2, 3, 4, 5),
+                                    skins, events, [], target, "r4",
+                                    width=4, height=4)
 
 
 def _actor_target_pair_frames(dev_first=100, plays=6):
