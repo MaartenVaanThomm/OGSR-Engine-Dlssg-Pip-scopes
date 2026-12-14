@@ -1,0 +1,121 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "reference": "inv-a-ref",
+  "vulkan": "inv-a-vk",
+  "reference_engine": "9ced5fe9d",
+  "engine": "c57294927",
+  "module": "94823d90f",
+  "accepted": false,
+  "inventory": {
+    "failed": 0,
+    "passed": 24,
+    "total": 24
+  },
+  "flat": {
+    "failed": 1,
+    "passed": 20,
+    "total": 21
+  },
+  "runs": {
+    "r4": {
+      "log_sha256": "70db3ab68c9cd245d7c53e86ef6107c78256c6f2c946bff511b837371afabced",
+      "ref_count": 5,
+      "run_json_sha256": "3e95919efc17aa22efdf85b5b6f3227ee34deac8cef585420c404f7fb56ab705",
+      "ui_count": 429
+    },
+    "vk": {
+      "begun": 457,
+      "flat_presented_count": 429,
+      "general_notices": 3,
+      "log_sha256": "ba338deb279bae0846812f4b71084e44043e74b58748b91a48d904ea291bd69f",
+      "presented": 457,
+      "run_json_sha256": "36e92d910fbc22896382371228b8af7023802ba167999959e39a3894f190440f",
+      "ui_count": 429,
+      "ui_loading_presented": 28,
+      "world_presented_count": 429,
+      "world_recorded_count": 429
+    }
+  },
+  "sample_summary": {
+    "398": {
+      "roles": {
+        "Artwork": 31,
+        "Glyph": 0,
+        "Inverse": 0,
+        "Movie": 0,
+        "Reticle": 1,
+        "TintedGlyph": 12
+      },
+      "draws": 44,
+      "changed_pixels": 234035,
+      "pair_before_diff": 0,
+      "pair_after_diff": 0
+    },
+    "405": {
+      "roles": {
+        "Artwork": 38,
+        "Glyph": 0,
+        "Inverse": 0,
+        "Movie": 0,
+        "Reticle": 0,
+        "TintedGlyph": 28
+      },
+      "draws": 66,
+      "changed_pixels": 2832062,
+      "pair_before_diff": 0,
+      "pair_after_diff": 0
+    },
+    "420": {
+      "roles": {
+        "Artwork": 38,
+        "Glyph": 0,
+        "Inverse": 0,
+        "Movie": 0,
+        "Reticle": 0,
+        "TintedGlyph": 28
+      },
+      "draws": 66,
+      "changed_pixels": 2832062,
+      "pair_before_diff": 0,
+      "pair_after_diff": 0
+    },
+    "435": {
+      "roles": {
+        "Artwork": 31,
+        "Glyph": 0,
+        "Inverse": 0,
+        "Movie": 0,
+        "Reticle": 1,
+        "TintedGlyph": 12
+      },
+      "draws": 44,
+      "changed_pixels": 234036,
+      "pair_before_diff": 0,
+      "pair_after_diff": 0
+    },
+    "450": {
+      "roles": {
+        "Artwork": 31,
+        "Glyph": 0,
+        "Inverse": 0,
+        "Movie": 0,
+        "Reticle": 1,
+        "TintedGlyph": 12
+      },
+      "draws": 44,
+      "changed_pixels": 234036,
+      "pair_before_diff": 0,
+      "pair_after_diff": 0
+    }
+  },
+  "sha256": {
+    "inv-a-vk-flat_cordon-check.json": "3f3524df61ac2ecaf8a8449fc13b5ff9d6409de06482a771f1cbc7746178225f",
+    "inv-a-vk-inventory-check.json": "37484ef25366be78d9b99d427dc923a726b8b2e1ccf28c053f2c11cb579f5819",
+    "inv-a-ref/run.json": "3e95919efc17aa22efdf85b5b6f3227ee34deac8cef585420c404f7fb56ab705",
+    "inv-a-ref/game.log": "70db3ab68c9cd245d7c53e86ef6107c78256c6f2c946bff511b837371afabced",
+    "inv-a-vk/run.json": "36e92d910fbc22896382371228b8af7023802ba167999959e39a3894f190440f",
+    "inv-a-vk/game.log": "ba338deb279bae0846812f4b71084e44043e74b58748b91a48d904ea291bd69f"
+  },
+  "mismatch": "Only the draw digests on device frames 29 through 86 differ."
+}
