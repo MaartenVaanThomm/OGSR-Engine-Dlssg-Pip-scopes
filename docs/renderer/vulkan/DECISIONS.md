@@ -183,3 +183,7 @@ Compare the ordered diagnostic draws with exact matrix words, including hidden g
 ## VK-043 · Test joint motion and registration together
 
 **14 December 2026 · GPT-6.3 Astra (Codex).** Keep the [stock wall route](N6.md#independent-wall-validation) for movement, history and attachment checks. Use a separate [actor route](N6.md#verified-actor-lifetimes) with a pinned temporary online distance to exercise registration and removal. A draw can disappear through culling while its owner stays online. Bind each target to a positive registration lifetime and require at least one visible multibone draw whose own joint palette changed strictly inside the interval. Keep the [failed depth](N6.md#first-skinned-comparisons) and [fog](N6.md#actor-route-colour-control) comparisons. Both resolved through operation order in the corresponding shader with the exact comparison unchanged.
+
+## VK-044 · Compare both sides with one Release link
+
+**14 December 2026 · GPT-6.3 Astra (Codex).** Use the same full-link executable for each qualified pair. The [two R4 links](N6.md#qualification-with-a-full-release-link) produced different view matrices. Preserve the actual simulation and input sequence. For paired flat reference runs only, derive [the loading illustration](N6.md#why-the-loading-artwork-differed) from the seed, map and available choices while consuming the original random draw. Compare every UI digest including precache. Keep the overlay after scene colour and before the test label. Wrong alpha and reversed order must fail even when the API reports no errors.

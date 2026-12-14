@@ -1,0 +1,548 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "engine": "9983013f1",
+  "module": "94823d90f",
+  "validator": "512202b30",
+  "tests": {
+    "cpu": 623,
+    "python": 459,
+    "python_skipped": 1
+  },
+  "pairs": {
+    "menu-d": {
+      "size": [
+        2560,
+        1440
+      ],
+      "mode": "menu",
+      "checks": {
+        "failed": 0,
+        "passed": 24,
+        "total": 24
+      },
+      "runs": {
+        "r4": {
+          "log_sha256": "57885d3db3bf6130da0fdc42e91e4b12069bc1520be971d2220f8ad18e87d7d1",
+          "logo": {
+            "choices": 13,
+            "index": 9
+          },
+          "ref_count": 5,
+          "run_json_sha256": "42e223d3125b9e19eb68afe298ce8d4b43d6c7d31b624e1a7507fef4f241893c",
+          "ui_count": 377
+        },
+        "vk": {
+          "begun": 405,
+          "flat_presented_count": 377,
+          "general_notices": 3,
+          "log_sha256": "b8b4878d9ca9948c296b21ecd6c965e831207fd304767cb9bf5ed523fb3d98e8",
+          "logo": {
+            "choices": 13,
+            "index": 9
+          },
+          "presented": 405,
+          "run_json_sha256": "148b230a5cb54db28d1890e6599ba262a2036052fca3ec826d14e0f510592391",
+          "ui_count": 377,
+          "ui_loading_presented": 28,
+          "world_presented_count": 371,
+          "world_recorded_count": 371
+        }
+      },
+      "sample_digest": "7e92349e40d4a4c3966b8093324daf920403040e29f276504f286d371d5b60d3",
+      "samples": {
+        "300": {
+          "roles": {
+            "Artwork": 31,
+            "Glyph": 0,
+            "Inverse": 0,
+            "Movie": 0,
+            "Reticle": 1,
+            "TintedGlyph": 12
+          },
+          "draws": 44,
+          "changed_pixels": 234035,
+          "first": "Reticle",
+          "last": "TintedGlyph"
+        },
+        "398": {
+          "roles": {
+            "Artwork": 31,
+            "Glyph": 0,
+            "Inverse": 0,
+            "Movie": 0,
+            "Reticle": 1,
+            "TintedGlyph": 12
+          },
+          "draws": 44,
+          "changed_pixels": 234035,
+          "first": "Reticle",
+          "last": "TintedGlyph"
+        },
+        "399": {
+          "roles": {
+            "Artwork": 31,
+            "Glyph": 0,
+            "Inverse": 0,
+            "Movie": 0,
+            "Reticle": 1,
+            "TintedGlyph": 12
+          },
+          "draws": 44,
+          "changed_pixels": 234035,
+          "first": "Reticle",
+          "last": "TintedGlyph"
+        },
+        "400": {
+          "roles": {
+            "Artwork": 9,
+            "Glyph": 0,
+            "Inverse": 0,
+            "Movie": 1,
+            "Reticle": 0,
+            "TintedGlyph": 22
+          },
+          "draws": 32,
+          "changed_pixels": 3644012,
+          "first": "Movie",
+          "last": "Artwork"
+        },
+        "405": {
+          "roles": {
+            "Artwork": 9,
+            "Glyph": 0,
+            "Inverse": 0,
+            "Movie": 1,
+            "Reticle": 0,
+            "TintedGlyph": 22
+          },
+          "draws": 32,
+          "changed_pixels": 3644012,
+          "first": "Movie",
+          "last": "Artwork"
+        }
+      },
+      "timings": {
+        "menu-d-ref": {
+          "prelease_upper_s": 6.797,
+          "live_log_s": 30.924
+        },
+        "menu-d-vk": {
+          "prelease_upper_s": 5.383,
+          "live_log_s": 93.971
+        }
+      }
+    },
+    "menu-720-d": {
+      "size": [
+        1280,
+        720
+      ],
+      "mode": "menu",
+      "checks": {
+        "failed": 0,
+        "passed": 24,
+        "total": 24
+      },
+      "runs": {
+        "r4": {
+          "log_sha256": "98f0d8d280ddc0c260990d4b59a908776c59bc225dd8a0e104f441699e5b586a",
+          "logo": {
+            "choices": 13,
+            "index": 9
+          },
+          "ref_count": 5,
+          "run_json_sha256": "80062d8e1b0f626024bc4ff7e026384907e151c736103cdd331028633356a1bd",
+          "ui_count": 377
+        },
+        "vk": {
+          "begun": 405,
+          "flat_presented_count": 377,
+          "general_notices": 3,
+          "log_sha256": "4673709e6dfdf88d9545eac12f99e8161d96ae9effb20e1fc1f9d0d52e872b94",
+          "logo": {
+            "choices": 13,
+            "index": 9
+          },
+          "presented": 405,
+          "run_json_sha256": "f826b4a151d33367346803dbd26236927176e0d2125aa5f2772f200c1517f803",
+          "ui_count": 377,
+          "ui_loading_presented": 28,
+          "world_presented_count": 371,
+          "world_recorded_count": 371
+        }
+      },
+      "sample_digest": "99715f8f804e6b97650a74b54b3d1af7cd775f07f4a6446bcf4f86813c4a6569",
+      "samples": {
+        "300": {
+          "roles": {
+            "Artwork": 31,
+            "Glyph": 0,
+            "Inverse": 0,
+            "Movie": 0,
+            "Reticle": 1,
+            "TintedGlyph": 12
+          },
+          "draws": 44,
+          "changed_pixels": 64122,
+          "first": "Reticle",
+          "last": "TintedGlyph"
+        },
+        "398": {
+          "roles": {
+            "Artwork": 31,
+            "Glyph": 0,
+            "Inverse": 0,
+            "Movie": 0,
+            "Reticle": 1,
+            "TintedGlyph": 12
+          },
+          "draws": 44,
+          "changed_pixels": 64122,
+          "first": "Reticle",
+          "last": "TintedGlyph"
+        },
+        "399": {
+          "roles": {
+            "Artwork": 31,
+            "Glyph": 0,
+            "Inverse": 0,
+            "Movie": 0,
+            "Reticle": 1,
+            "TintedGlyph": 12
+          },
+          "draws": 44,
+          "changed_pixels": 64122,
+          "first": "Reticle",
+          "last": "TintedGlyph"
+        },
+        "400": {
+          "roles": {
+            "Artwork": 9,
+            "Glyph": 0,
+            "Inverse": 0,
+            "Movie": 1,
+            "Reticle": 0,
+            "TintedGlyph": 22
+          },
+          "draws": 32,
+          "changed_pixels": 911113,
+          "first": "Movie",
+          "last": "Artwork"
+        },
+        "405": {
+          "roles": {
+            "Artwork": 9,
+            "Glyph": 0,
+            "Inverse": 0,
+            "Movie": 1,
+            "Reticle": 0,
+            "TintedGlyph": 22
+          },
+          "draws": 32,
+          "changed_pixels": 911113,
+          "first": "Movie",
+          "last": "Artwork"
+        }
+      },
+      "timings": {
+        "menu-720-d-ref": {
+          "prelease_upper_s": 22.246,
+          "live_log_s": 21.72
+        },
+        "menu-720-d-vk": {
+          "prelease_upper_s": 24.068,
+          "live_log_s": 77.952
+        }
+      }
+    },
+    "inv-720-d": {
+      "size": [
+        1280,
+        720
+      ],
+      "mode": "inventory",
+      "checks": {
+        "failed": 0,
+        "passed": 24,
+        "total": 24
+      },
+      "runs": {
+        "r4": {
+          "log_sha256": "ef785eaf40386ab2bd597b666bad0bb902a3d03cc96d899818e9554e54e6f31d",
+          "logo": {
+            "choices": 13,
+            "index": 9
+          },
+          "ref_count": 5,
+          "run_json_sha256": "78f23774ba1b55d2d9d407100672536c7d563809b8b80e2e7f9a29acf9d0e397",
+          "ui_count": 429
+        },
+        "vk": {
+          "begun": 457,
+          "flat_presented_count": 429,
+          "general_notices": 3,
+          "log_sha256": "a0b4452f67d50a3fe2775513b5ae5a354dd27174989bbea40bafaa1b84fc4646",
+          "logo": {
+            "choices": 13,
+            "index": 9
+          },
+          "presented": 457,
+          "run_json_sha256": "78e2b549b8c8d57fb527e2f2116278be51e93fe5bfd381bddcea74d6c42173db",
+          "ui_count": 429,
+          "ui_loading_presented": 28,
+          "world_presented_count": 429,
+          "world_recorded_count": 429
+        }
+      },
+      "sample_digest": "519baa4929ee8a2a53cc0d53847a1822658cb8dd60aac677acb4f747ef9444ef",
+      "samples": {
+        "398": {
+          "roles": {
+            "Artwork": 31,
+            "Glyph": 0,
+            "Inverse": 0,
+            "Movie": 0,
+            "Reticle": 1,
+            "TintedGlyph": 12
+          },
+          "draws": 44,
+          "changed_pixels": 64122,
+          "first": "Reticle",
+          "last": "TintedGlyph"
+        },
+        "405": {
+          "roles": {
+            "Artwork": 38,
+            "Glyph": 0,
+            "Inverse": 0,
+            "Movie": 0,
+            "Reticle": 0,
+            "TintedGlyph": 28
+          },
+          "draws": 66,
+          "changed_pixels": 708186,
+          "first": "Artwork",
+          "last": "Artwork"
+        },
+        "420": {
+          "roles": {
+            "Artwork": 38,
+            "Glyph": 0,
+            "Inverse": 0,
+            "Movie": 0,
+            "Reticle": 0,
+            "TintedGlyph": 28
+          },
+          "draws": 66,
+          "changed_pixels": 708185,
+          "first": "Artwork",
+          "last": "Artwork"
+        },
+        "435": {
+          "roles": {
+            "Artwork": 31,
+            "Glyph": 0,
+            "Inverse": 0,
+            "Movie": 0,
+            "Reticle": 1,
+            "TintedGlyph": 12
+          },
+          "draws": 44,
+          "changed_pixels": 64124,
+          "first": "Reticle",
+          "last": "TintedGlyph"
+        },
+        "450": {
+          "roles": {
+            "Artwork": 31,
+            "Glyph": 0,
+            "Inverse": 0,
+            "Movie": 0,
+            "Reticle": 1,
+            "TintedGlyph": 12
+          },
+          "draws": 44,
+          "changed_pixels": 64122,
+          "first": "Reticle",
+          "last": "TintedGlyph"
+        }
+      },
+      "timings": {
+        "inv-720-d-ref": {
+          "prelease_upper_s": 1.043,
+          "live_log_s": 27.268
+        },
+        "inv-720-d-vk": {
+          "prelease_upper_s": 0.932,
+          "live_log_s": 81.711
+        }
+      },
+      "interaction": {
+        "failed": 0,
+        "passed": 27,
+        "total": 27
+      }
+    },
+    "inv-d": {
+      "size": [
+        2560,
+        1440
+      ],
+      "mode": "inventory",
+      "checks": {
+        "failed": 0,
+        "passed": 24,
+        "total": 24
+      },
+      "runs": {
+        "r4": {
+          "log_sha256": "125dbad5afb39e2728f2fe68ea83d2731a4bba52888ee08925470eaad7b7cf44",
+          "logo": {
+            "choices": 13,
+            "index": 9
+          },
+          "ref_count": 5,
+          "run_json_sha256": "13003129c8dc4e2ed37b6667886ad3fa0d91f610b9c93771e2cd5bb2c844dc46",
+          "ui_count": 429
+        },
+        "vk": {
+          "begun": 457,
+          "flat_presented_count": 429,
+          "general_notices": 3,
+          "log_sha256": "908ed5bf6bebce85ac8365db3263e2e2bd127e74ee44a44ff8ca7bec7c610807",
+          "logo": {
+            "choices": 13,
+            "index": 9
+          },
+          "presented": 457,
+          "run_json_sha256": "66577e2c36186d23a4e65c1054a1383fc05de7939c2f593aa282a75505b45488",
+          "ui_count": 429,
+          "ui_loading_presented": 28,
+          "world_presented_count": 429,
+          "world_recorded_count": 429
+        }
+      },
+      "sample_digest": "d241fe0d8a69751d88b23dfbe7c28396feaa7be195f8fddcdfbd8f977768255f",
+      "samples": {
+        "398": {
+          "roles": {
+            "Artwork": 31,
+            "Glyph": 0,
+            "Inverse": 0,
+            "Movie": 0,
+            "Reticle": 1,
+            "TintedGlyph": 12
+          },
+          "draws": 44,
+          "changed_pixels": 234035,
+          "first": "Reticle",
+          "last": "TintedGlyph"
+        },
+        "405": {
+          "roles": {
+            "Artwork": 38,
+            "Glyph": 0,
+            "Inverse": 0,
+            "Movie": 0,
+            "Reticle": 0,
+            "TintedGlyph": 28
+          },
+          "draws": 66,
+          "changed_pixels": 2832062,
+          "first": "Artwork",
+          "last": "Artwork"
+        },
+        "420": {
+          "roles": {
+            "Artwork": 38,
+            "Glyph": 0,
+            "Inverse": 0,
+            "Movie": 0,
+            "Reticle": 0,
+            "TintedGlyph": 28
+          },
+          "draws": 66,
+          "changed_pixels": 2832062,
+          "first": "Artwork",
+          "last": "Artwork"
+        },
+        "435": {
+          "roles": {
+            "Artwork": 31,
+            "Glyph": 0,
+            "Inverse": 0,
+            "Movie": 0,
+            "Reticle": 1,
+            "TintedGlyph": 12
+          },
+          "draws": 44,
+          "changed_pixels": 234036,
+          "first": "Reticle",
+          "last": "TintedGlyph"
+        },
+        "450": {
+          "roles": {
+            "Artwork": 31,
+            "Glyph": 0,
+            "Inverse": 0,
+            "Movie": 0,
+            "Reticle": 1,
+            "TintedGlyph": 12
+          },
+          "draws": 44,
+          "changed_pixels": 234036,
+          "first": "Reticle",
+          "last": "TintedGlyph"
+        }
+      },
+      "timings": {
+        "inv-d-ref": {
+          "prelease_upper_s": 0.955,
+          "live_log_s": 25.31
+        },
+        "inv-d-vk": {
+          "prelease_upper_s": 1.008,
+          "live_log_s": 101.992
+        }
+      },
+      "interaction": {
+        "failed": 0,
+        "passed": 27,
+        "total": 27
+      }
+    }
+  },
+  "sha256": {
+    "flat-c.exe": "bc7815621635d3b8e355bbee52184a26eac109b93cb3b8a5c458206b5160f04a",
+    "flat-c.log": "2022fb34a62e3b6a4b0417325eeb9c9c61b73a85f85d805850c8917564d489f5",
+    "draw-flat-c.dll": "ab505f8e1259712d5e721766f2d13803e7097806ce6b7ea2e1fd7057dd0583c7",
+    "flat-c2-cpu.log": "f3f2a96ceae7f91d693c4698026f33166f1881a38c5bd4e2ef8ffdd6a1205b83",
+    "flat-c2-python.log": "43d935f647706226328418a68d4042b4d6aa88d2261d2838da154634eb99eaef",
+    "menu-c-vk-logo-negative.json": "7891596389fc6acd94fc2a3e7fac89c3a604a122a8fb5c5bc12bf52f95eb046b",
+    "inv-a-vk-logo-negative.json": "1570a5c7d34eb45c7b44014929b00ed9908129b4422152b7c42bba2a2aa69cb5",
+    "inv-a-vk-inventory-logo-negative.json": "94b99f03494108102f75b6a23ff7b42e242ea725be1e0cd699cd074cab74fbee",
+    "menu-d-vk-flat_cordon-check.json": "71523a3a505923332cf19772e3f4de8ea2fc7fc21fcc1f694c61676468e01ad3",
+    "menu-d-ref/game.log": "57885d3db3bf6130da0fdc42e91e4b12069bc1520be971d2220f8ad18e87d7d1",
+    "menu-d-ref/run.json": "42e223d3125b9e19eb68afe298ce8d4b43d6c7d31b624e1a7507fef4f241893c",
+    "menu-d-vk/game.log": "b8b4878d9ca9948c296b21ecd6c965e831207fd304767cb9bf5ed523fb3d98e8",
+    "menu-d-vk/run.json": "148b230a5cb54db28d1890e6599ba262a2036052fca3ec826d14e0f510592391",
+    "menu-720-d-vk-flat_cordon-check.json": "89c06c335d1a08fd90a14f0221ad0ccf51286ad0b94907de9c0386c5a7b5844d",
+    "menu-720-d-ref/game.log": "98f0d8d280ddc0c260990d4b59a908776c59bc225dd8a0e104f441699e5b586a",
+    "menu-720-d-ref/run.json": "80062d8e1b0f626024bc4ff7e026384907e151c736103cdd331028633356a1bd",
+    "menu-720-d-vk/game.log": "4673709e6dfdf88d9545eac12f99e8161d96ae9effb20e1fc1f9d0d52e872b94",
+    "menu-720-d-vk/run.json": "f826b4a151d33367346803dbd26236927176e0d2125aa5f2772f200c1517f803",
+    "inv-720-d-vk-flat_cordon-check.json": "ad060f847121c149478b436801e22656fadca1fcab47e01354a71693c7b8fd42",
+    "inv-720-d-vk-inventory-check.json": "c4faaa79e7a9b8e9e7af1dc42c4c2420dd85fb1d939a317c121cdcb0cdbbae7c",
+    "inv-720-d-ref/game.log": "ef785eaf40386ab2bd597b666bad0bb902a3d03cc96d899818e9554e54e6f31d",
+    "inv-720-d-ref/run.json": "78f23774ba1b55d2d9d407100672536c7d563809b8b80e2e7f9a29acf9d0e397",
+    "inv-720-d-vk/game.log": "a0b4452f67d50a3fe2775513b5ae5a354dd27174989bbea40bafaa1b84fc4646",
+    "inv-720-d-vk/run.json": "78e2b549b8c8d57fb527e2f2116278be51e93fe5bfd381bddcea74d6c42173db",
+    "inv-d-vk-flat_cordon-check.json": "4f84a5721065d2d936c3f02878355d166ae61cb78ed1abefe8ff1a27a33ca9f1",
+    "inv-d-vk-inventory-check.json": "255bcadc775395d5f5b4f1dace50e50d714c2890904d66bf31bddb437b5b9c74",
+    "inv-d-ref/game.log": "125dbad5afb39e2728f2fe68ea83d2731a4bba52888ee08925470eaad7b7cf44",
+    "inv-d-ref/run.json": "13003129c8dc4e2ed37b6667886ad3fa0d91f610b9c93771e2cd5bb2c844dc46",
+    "inv-d-vk/game.log": "908ed5bf6bebce85ac8365db3263e2e2bd127e74ee44a44ff8ca7bec7c610807",
+    "inv-d-vk/run.json": "66577e2c36186d23a4e65c1054a1383fc05de7939c2f593aa282a75505b45488"
+  }
+}
