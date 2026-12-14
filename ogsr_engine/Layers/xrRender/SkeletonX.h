@@ -3,6 +3,7 @@
 //////////////////////////////////////////////////////////////////////
 // N6.1 accessors/hooks by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026, ported from DX12 N6 M1 06b78850d.
 // N6.2 skin accessors and replica handle by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026, ported from DX12 N6 M2 070a99a90.
+// N7 M1 retainRigidVertices1W() ownership accessor ported from DX12 fcef15e26 by Mistral Vibe (mistral-large-4-0), 14 December 2026.
 #pragma once
 
 #include "SkeletonCustom.h"
@@ -107,6 +108,13 @@ public:
     // before it reads a single element. Never a GPU read; null when the visual
     // was not loaded in that mode.
     const vertBoned1W* rigidVertices1W(u32& rows) { rows = Vertices1W.size(); return *Vertices1W; }
+    // [N7 M1 D] -level_deferred model producer ownership: retains (copies the
+    // reference-counted handle, never the raw pointer) the same whole
+    // single-bone vertex block rigidVertices1W reports, so the immutable
+    // model geometry cache can never outlive - or alias the address of - a
+    // freed replica.
+    // Model ownership by Muse Spark (Meta, T3 Code).
+    ref_smem<vertBoned1W> retainRigidVertices1W() const { return Vertices1W; }
     const u16* rigidIndices(u32& count) { count = m_Indices.size(); return *m_Indices; }
     CKinematics* rigidParent() const { return Parent; }
 
