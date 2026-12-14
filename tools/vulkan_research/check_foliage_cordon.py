@@ -236,13 +236,16 @@ def tree_pixel_counts(visible_ids, pixel_counts, visual_types):
 
 
 def check_samples(raw, folders, streams, trees, kind_of_shader, atmosphere=False, samples=SAMPLES,
-                  rigid=False):
+                  rigid=False, skin=False):
     """N4.3 sampled capture checks. With rigid=True (N6 M1, MiMo-V2.6-Pro)
     the captures additionally carry main.rigid (byte-exact across the pair
     like every other receipt) and the id plane may mix high-bit (0x80000000)
     rigid draw ids with the static planes; those pixels carry no static
     material and stay out of the material/tree lookups (the rigid checker
-    validates them). The default keeps the N4.3 behaviour unchanged."""
+    validates them). With skin=True (N6.2, MiMo-V2.6-Pro) the captures also
+    carry main.skin and the id plane may mix skin ids (0xc0000000 | ordinal),
+    which stay out of the same lookups and the rigid decode (the skin checker
+    validates them). The defaults keep the N4.3 behaviour unchanged."""
     catalog = level_catalog.parse_level_sources(raw)
     level_catalog.check_ranges(catalog)
     valid, progressive = foliage_ranges(catalog)
@@ -261,7 +264,7 @@ def check_samples(raw, folders, streams, trees, kind_of_shader, atmosphere=False
         caps = []
         for folder, stream in zip(folders, streams):
             run, id_arr, depth_arr = load_capture(folder / "world" / f"f{i}", WIDTH, HEIGHT,
-                                                  foliage=True, rigid=rigid)
+                                                  foliage=True, rigid=rigid, skin=skin)
             receipt = check_view_rows(run.rows, stream[i], valid, progressive, model,
                                       run.raw_bytes["trees"], f"play {i}")
             caps.append((run, id_arr, depth_arr, receipt))
@@ -272,7 +275,8 @@ def check_samples(raw, folders, streams, trees, kind_of_shader, atmosphere=False
         issued_a = (folders[0] / "world" / f"f{i}" / "main.issued").read_bytes()
         issued_b = (folders[1] / "world" / f"f{i}" / "main.issued").read_bytes()
         require(issued_a == issued_b, f"play {i}: raw main.issued bytes differ across pair")
-        for kind in ("id", "depth", "color", "trees") + (("rigid",) if rigid else ()):
+        for kind in ("id", "depth", "color", "trees") + (("rigid",) if rigid else ()) \
+                + (("skin",) if skin else ()):
             require(caps[0][0].raw_bytes[kind] == caps[1][0].raw_bytes[kind],
                     f"play {i}: {kind} bytes differ across pair")
         delta = color_delta(run_a.raw_bytes["color"], run_b.raw_bytes["color"])
@@ -290,10 +294,10 @@ def check_samples(raw, folders, streams, trees, kind_of_shader, atmosphere=False
         visual_material = {row[1]: row[2] for row in run_a.rows}
         drawn = Counter(kind_of_shader.get(row[2], -1) for row in run_a.rows)
         visible_ids, pixel_counts = np.unique(id_a[id_a != 0], return_counts=True)
-        # With rigid=True high-bit ids are rigid draw ids without static
+        # With rigid/skin=True high-bit ids are dynamic draw ids without static
         # material; only static pixels take part in these lookups.
         static_pixels = [(int(v), int(n)) for v, n in zip(visible_ids.tolist(), pixel_counts.tolist())
-                         if not rigid or int(v) < RIGID_ID_FLAG]
+                         if not (rigid or skin) or int(v) < RIGID_ID_FLAG]
         visible = Counter(kind_of_shader.get(visual_material[v - 1], -1)
                           for v, _ in static_pixels)
         visible_pixels = Counter()

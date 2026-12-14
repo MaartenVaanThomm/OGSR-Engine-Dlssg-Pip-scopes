@@ -109,8 +109,16 @@ def _horiz_m(a, b):
                       float(a["actor_z"]) - float(b["actor_z"]))
 
 
-def validate(rows, route_bytes, other_bytes):
-    """Run all checks; return a report dict. Never raises on bad data, only on schema errors."""
+def validate(rows, route_bytes, other_bytes, wall=True, play_last=PLAY_LAST):
+    """Run all checks; return a report dict. Never raises on bad data, only on schema errors.
+
+    wall=False (N6.2 actor route, MiMo-V2.6-Pro) runs only the generic route
+    structure checks 1-6 (flash rows, play frames 0..play_last in order,
+    continuous dev clock with no cuts, level identity, finite canonical
+    motion/rays, byte-identical route pair) and skips the wall-push pins
+    7-13 (sector turns, landmark, doorway, push, travel, wall ray, retreat);
+    the default keeps the N5 wall behaviour unchanged.
+    """
     checks = []
 
     def add(cid, ok, detail):
@@ -127,12 +135,12 @@ def validate(rows, route_bytes, other_bytes):
         f"{len(flash_rows)} flash rows, all leading with play_frame=-1" if flash_ok
         else f"expected {FLASH_ROWS} leading flash rows with play_frame=-1, got {len(flash_rows)}")
 
-    # 2. play frames 0..2550 in order.
+    # 2. play frames 0..play_last in order.
     play_frames = [int(float(r["play_frame"])) for r in _play_rows(rows)]
-    order_ok = play_frames == list(range(PLAY_FIRST, PLAY_LAST + 1))
+    order_ok = play_frames == list(range(PLAY_FIRST, play_last + 1))
     add("play_frames_order", order_ok,
-        f"plays {PLAY_FIRST}..{PLAY_LAST} strictly in order, {len(play_frames)} rows" if order_ok
-        else f"play frames not exactly {PLAY_FIRST}..{PLAY_LAST} in order (n={len(play_frames)})")
+        f"plays {PLAY_FIRST}..{play_last} strictly in order, {len(play_frames)} rows" if order_ok
+        else f"play frames not exactly {PLAY_FIRST}..{play_last} in order (n={len(play_frames)})")
 
     # 3. continuous dev clock, no cuts.
     cuts = []
@@ -182,6 +190,18 @@ def validate(rows, route_bytes, other_bytes):
     add("route_bytes_identical", route_bytes == other_bytes,
         "route and other-route are byte-identical" if route_bytes == other_bytes
         else f"route bytes differ ({len(route_bytes)} vs {len(other_bytes)} bytes)")
+
+    if not wall:
+        # N6.2 actor route (MiMo-V2.6-Pro): the generic structure checks
+        # above are the whole contract here - the wall-push pins below do
+        # not apply to the stock cordon-actor.imr replay.
+        passed = sum(1 for c in checks if c["ok"])
+        return {
+            "tool": "level_walk",
+            "ok": passed == len(checks),
+            "checks": checks,
+            "summary": {"total": len(checks), "passed": passed, "failed": len(checks) - passed},
+        }
 
     # 7. sector transitions: 15 -> 4 at 1769 -> 3 at 1972 only.
     transitions = []

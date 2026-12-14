@@ -1,6 +1,8 @@
 """Verify live N3 Cordon diagnostics. GPT-6.3 Astra (Codex), December 2026.
 
 N5 optional parameterization by Gemini 4 Hydrogen Medium.
+N6.2 pin_sector parameterization by MiMo-V2.6-Pro (Xiaomi, T3 Code); the
+defaults keep the N3/N5 behaviour unchanged.
 """
 from collections import defaultdict
 import csv as csv_mod
@@ -29,7 +31,12 @@ RECORD = re.compile(
 FIELDS = "play dev sector sectors traversal candidates visible skipped progressive empty lod draws issued".split()
 
 
-def records(text, rows, frame_count=1901, sector_fn=None):
+def records(text, rows, frame_count=1901, sector_fn=None, pin_sector=True):
+    """Parse and cross-check the CORDONLIVE record stream against the route
+    rows. pin_sector=False (N6.2 actor route, MiMo-V2.6-Pro) drops only the
+    expected-sector pin (the actor route has no N5 sector sequence) while the
+    record/row sector agreement and every other rule stay; the default keeps
+    the N3/N5 behaviour unchanged."""
     if sector_fn is None:
         sector_fn = lambda i: 15 if i < 1769 else 4
     lines = [line[line.index("CORDONLIVE "):] for line in text.splitlines() if "CORDONLIVE " in line]
@@ -41,7 +48,8 @@ def records(text, rows, frame_count=1901, sector_fn=None):
         d = {k: v if k in ("traversal", "visible", "lod", "issued") else int(v)
              for k, v in zip(FIELDS, match.groups())}
         require(d["play"] == i == row["play_frame"] and d["dev"] == row["dev_frame"], f"clock at {i}")
-        require(d["sector"] == row["sector"] == sector_fn(i) and d["sectors"], f"sector at {i}")
+        require(d["sector"] == row["sector"] and d["sectors"]
+                and (not pin_sector or d["sector"] == sector_fn(i)), f"sector at {i}")
         require(d["candidates"] == d["draws"] + d["skipped"] + d["empty"] and
                 0 <= d["empty"] <= d["progressive"] <= d["draws"] + d["empty"] and d["draws"],
                 f"disposition at {i}")
@@ -94,7 +102,7 @@ def check_gpu(text, frames, reload, frame_count=1901):
 
 
 def read_run(folder, role, frame_count=1901, completed_frames=None, samples=SAMPLES,
-             validate_route=True, sector_fn=None):
+             validate_route=True, sector_fn=None, pin_sector=True):
     if completed_frames is None:
         completed_frames = frame_count + 10
     text = (folder / "game.log").read_text(errors="replace")
@@ -114,7 +122,7 @@ def read_run(folder, role, frame_count=1901, completed_frames=None, samples=SAMP
                 for r in csv_mod.DictReader(handle)
             ]
     frames = records(text, [row for row in rows if row["play_frame"] >= 0],
-                     frame_count=frame_count, sector_fn=sector_fn)
+                     frame_count=frame_count, sector_fn=sector_fn, pin_sector=pin_sector)
     summary = dict(route_sha256=sha(csv), log_sha256=sha(folder / "game.log"),
                    records_sha256=hashlib.sha256(json.dumps(frames, sort_keys=True).encode()).hexdigest())
     if role == "r4":

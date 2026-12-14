@@ -17,6 +17,10 @@ ogsr_engine/Include/level_rigid.h (author MiMo-V2.6-Pro), inspected from DX12
 commit 06b78850d together with
 tools/renderer_research/level_live/level_live.py (author Mistral Large 4,
 rigid mode by Mistral Large 4); the N6 rigid checker is by MiMo-V2.6-Pro.
+N6.2 additive skin= parameterization (check_run_samples,
+check_rigid_samples, check_occlusion_turnover) by MiMo-V2.6-Pro (Xiaomi,
+T3 Code) for the skin pair checker; the defaults keep the N6.1 behaviour
+unchanged.
 
 N6.1 rigid checks against the actual Vulkan engine contract
 (ogsr_engine/Include/vk_rigid.h, ogsr_engine/Include/level_rigid.h and
@@ -143,6 +147,9 @@ MAX_RIGID_DRAWS = 4096  # level_rigid.h detail::kMaxDraws
 MAX_RIGID_VERTICES = 65536  # level_rigid.h detail::kMaxVertices
 RIGID_ID_FLAG = 0x80000000  # id.raw high bit: low 31 bits are a rigid ordinal
 RIGID_ID_MASK = 0x7FFFFFFF
+# N6.2 skin ids (level_skin.h): 0xc0000000 | ordinal, a namespace above the
+# rigid flag; low 30 bits are a skin draw ordinal.
+SKIN_ID_FLAG = 0xC0000000
 # FNV-1a64 offset basis: digest/hash of an empty word sequence.
 EMPTY_FNV64 = "cbf29ce484222325"
 AFFINE_ONE = 0x3F800000  # float32 1.0 bit pattern; [3,7,11] must be +0.0
@@ -460,7 +467,7 @@ def check_history_continuity(entries):
 
 
 def check_run_samples(folder, rigids, keys, samples=SAMPLES,
-                      width=WIDTH, height=HEIGHT):
+                      width=WIDTH, height=HEIGHT, skin=False):
     """Validate one run's sampled rigid captures independently against that
     run's own LEVELRIGID/LEVELRIGIDKEY rows (the samples of each real run
     verify on their own, without any cross-run comparison). Per sample:
@@ -469,7 +476,10 @@ def check_run_samples(folder, rigids, keys, samples=SAMPLES,
     LEVELRIGIDKEY row (digest + sample receipt projection), and the high-bit
     id pixels resolve to real rigid draws of the same frame with opaque alpha
     and solid depth. Across the run: history continuity where possible and
-    nonzero real visible rigid motion coverage."""
+    nonzero real visible rigid motion coverage. With skin=True (N6.2,
+    MiMo-V2.6-Pro) skin ids (0xc0000000 | ordinal) are a separate namespace
+    and are excluded from the rigid decode (check_skin_cordon validates
+    them); the default keeps the strict N6.1 behaviour unchanged."""
     require(samples, "no rigid samples")
     require(max(samples) < len(rigids), "rigid samples beyond marker stream")
     require(len(keys) == len(rigids), "rigid key stream length")
@@ -505,7 +515,12 @@ def check_run_samples(folder, rigids, keys, samples=SAMPLES,
         id_arr = np.frombuffer(got["main.id.raw"], dtype="<u4")
         color = np.frombuffer(got["main.color.raw"], dtype=np.uint8).reshape(-1, 4)
         depth = np.frombuffer(got["main.depth.raw"], dtype="<f4")
-        rigid_mask = id_arr >= RIGID_ID_FLAG
+        if skin:
+            # Skin ids carry both high bits; take them out of the rigid
+            # namespace before the rigid ordinal decode.
+            rigid_mask = (id_arr >= RIGID_ID_FLAG) & (id_arr < SKIN_ID_FLAG)
+        else:
+            rigid_mask = id_arr >= RIGID_ID_FLAG
         ordinals = id_arr[rigid_mask] & RIGID_ID_MASK
         max_ordinal = int(ordinals.max()) if ordinals.size else -1
         require(max_ordinal < rrow["selected"],
@@ -549,12 +564,13 @@ def check_run_samples(folder, rigids, keys, samples=SAMPLES,
 
 
 def check_rigid_samples(r4, vk, rows_r4, rows_vk, samples=SAMPLES,
-                        width=WIDTH, height=HEIGHT):
+                        width=WIDTH, height=HEIGHT, skin=False):
     """Validate the sampled rigid captures of one R4 vs Vulkan pair. The six
     capture files are byte-exact across the pair (strict paired stream), and
     each run's samples are then verified independently against that run's own
     LEVELRIGID/LEVELRIGIDKEY rows (check_run_samples), so a single run
-    proves its receipt projection and pixel gates on its own."""
+    proves its receipt projection and pixel gates on its own. skin= is passed
+    through to check_run_samples (N6.2, MiMo-V2.6-Pro)."""
     require(samples, "no rigid samples")
     names = ("main.issued", "main.trees", "main.rigid",
              "main.id.raw", "main.color.raw", "main.depth.raw")
@@ -571,31 +587,34 @@ def check_rigid_samples(r4, vk, rows_r4, rows_vk, samples=SAMPLES,
             require(path_r4.read_bytes() == path_vk.read_bytes(),
                     f"{label}: {name} bytes differ across pair")
     report_r4 = check_run_samples(r4, rows_r4[0], rows_r4[1],
-                                  samples=samples, width=width, height=height)
+                                  samples=samples, width=width, height=height,
+                                  skin=skin)
     report_vk = check_run_samples(vk, rows_vk[0], rows_vk[1],
-                                  samples=samples, width=width, height=height)
+                                  samples=samples, width=width, height=height,
+                                  skin=skin)
     return dict(runs={"r4": report_r4, "vk": report_vk},
                 paired_capture_files=len(samples) * len(names))
 
 
-def _visual_occlusion_state(folder, play, visual_id):
+def _visual_occlusion_state(folder, play, visual_id, skin=False):
     """N5 occlusion probe on a rigid-aware capture load: the N6 captures also
-    carry main.rigid and mix high-bit rigid ids into the id plane."""
+    carry main.rigid (and, with skin=True, main.skin) and mix high-bit rigid
+    and skin ids into the id plane."""
     run, id_arr, _ = load_capture(folder / "world" / f"f{play}", WIDTH, HEIGHT,
-                                  foliage=True, rigid=True)
+                                  foliage=True, rigid=True, skin=skin)
     pixels = int(np.count_nonzero(id_arr == (visual_id + 1)))
     issued = any(row[1] == visual_id for row in run.rows)
     return dict(pixels=pixels, issued=issued)
 
 
-def check_occlusion_turnover(folder):
+def check_occlusion_turnover(folder, skin=False):
     """N5 occlusion visibility turnover for visuals 2064 and 2060, retained
     verbatim with the rigid-aware capture load."""
-    v2064 = {p: _visual_occlusion_state(folder, p, 2064) for p in (1900, 1972)}
+    v2064 = {p: _visual_occlusion_state(folder, p, 2064, skin=skin) for p in (1900, 1972)}
     require(v2064[1900]["pixels"] > 0 and v2064[1900]["issued"], "visual 2064 not visible at play 1900")
     require(v2064[1972]["pixels"] == 0 and not v2064[1972]["issued"], "visual 2064 not occluded at play 1972")
 
-    v2060 = {p: _visual_occlusion_state(folder, p, 2060) for p in (1972, 2125, 2500)}
+    v2060 = {p: _visual_occlusion_state(folder, p, 2060, skin=skin) for p in (1972, 2125, 2500)}
     require(v2060[1972]["pixels"] > 0 and v2060[1972]["issued"], "visual 2060 not visible at play 1972")
     require(v2060[2125]["pixels"] == 0 and not v2060[2125]["issued"], "visual 2060 not occluded at play 2125")
     require(v2060[2500]["pixels"] > 0 and v2060[2500]["issued"], "visual 2060 not visible again at play 2500")
