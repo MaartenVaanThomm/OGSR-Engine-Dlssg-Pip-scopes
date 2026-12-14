@@ -24,11 +24,15 @@
 // after record() returns.
 //
 // Per record(): bind the full viewport/scissor, bind
-// LightTargets::srvHeap() once with t0..t4 as one contiguous table, a
+// LightTargets::srvHeap() once with t0..t4 plus t6..t7 as one table of
+// two ranges (t5 stays a root SRV, so the table skips it), a
 // root CBV for b0 (constants fill all 256 bytes including the final
 // fogNear/fogFar row) and a root SRV for t5 lightWords (same 64 KiB
 // upload, zero-filled past count*64; the mapped pointers are
-// write-only, never read), one single-target
+// write-only, never read), a static linear-clamp s0 sampler, fresh
+// TextureCube SRVs at heap slots 5/6 for the two required environment
+// cubemaps (non-owned; the caller keeps the WeatherPass::Upload alive;
+// never transitioned here), one single-target
 // OMSetRenderTargets per
 // pass (no depth, no blend, no cull, no clears), then DrawInstanced(3,
 // 1, 0, 0) per pixel shader in order: PSAccum into the Accum plane,
@@ -40,7 +44,9 @@
 // std::string(level_gbuffer::source) + "\n" + level_deferred::source,
 // and every entry point is D3DReflect-validated against the exact
 // frozen registers (b0 256 bytes incl. fogNear/fogFar; t5 raw light
-// words over the same 64 KiB upload) and single-SV_Target0 signatures.
+// words over the same 64 KiB upload; PSResolve additionally requires
+// t6/t7 TextureCubes and the s0 sampler) and single-SV_Target0
+// signatures.
 // FXC thins entry-local dead bindings under O3, so each entry is
 // checked for its required subset (Accum: b0 t0 t2 t5; Resolve: b0 t0
 // t1 t2 t3; Display: t4) with every reflected binding required to
@@ -117,14 +123,18 @@ public:
     // (fogNear, fogFar, in view-depth units); they are validated here
     // against the level_atmosphere rules (finite, fogNear >= 0,
     // fogFar > fogNear) and written onto the returned constants before
-    // upload. Fails closed (E_INVALIDARG on bad input, E_UNEXPECTED on
-    // state/identity mismatch, device status on creation failure);
-    // never throws.
+    // upload. env0/env1 are the required environment cubemaps (square
+    // Texture2D x6, single mip, weather UNORM formats, edge <= 4096);
+    // both are validated, bound as fresh TextureCube SRVs at heap slots
+    // 5/6, and never transitioned. Fails closed (E_INVALIDARG on bad
+    // input, E_UNEXPECTED on state/identity mismatch, device status on
+    // creation failure); never throws.
     HRESULT record(ID3D12Device* device, ID3D12GraphicsCommandList* list,
         LightTargets& targets, ID3D12Resource* id,
         D3D12_CPU_DESCRIPTOR_HANDLE displayRtv,
         const level_lighting::Stream& stream, Upload& upload,
-        float fogNear, float fogFar) noexcept
+        float fogNear, float fogFar, ID3D12Resource* env0,
+        ID3D12Resource* env1) noexcept
     {
         try
         {
@@ -218,7 +228,8 @@ public:
                 srvHeap->GetDesc().Type !=
                     D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV ||
                 !(srvHeap->GetDesc().Flags &
-                    D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE))
+                    D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE) ||
+                srvHeap->GetDesc().NumDescriptors < LightTargets::kSrvCount)
             {
                 return E_UNEXPECTED;
             }
@@ -227,6 +238,11 @@ public:
                 if (targets.srv(i).ptr == 0)
                     return E_UNEXPECTED;
             }
+            // Both environment cubemaps are required; the caller keeps
+            // the WeatherPass::Upload textures alive through submission.
+            // They are sampled read-only here and never transitioned.
+            if (FAILED(validateEnv(env0)) || FAILED(validateEnv(env1)))
+                return E_INVALIDARG;
             const D3D12_CPU_DESCRIPTOR_HANDLE accumRtv =
                 targets.rtv(LightTargets::Plane::Accum);
             const D3D12_CPU_DESCRIPTOR_HANDLE sceneRtv =
@@ -249,6 +265,13 @@ public:
             hr = fillUpload(stream, width, height, fogNear, fogFar, upload);
             if (FAILED(hr))
                 return hr;
+
+            // Fresh environment TextureCube SRVs on every record. The
+            // resources stay non-owned (WeatherPass::Upload lifetime)
+            // and are never transitioned: they are already readable.
+            writeEnvSrv(device, targets, LightTargets::kEnvSrvStart, env0);
+            writeEnvSrv(device, targets, LightTargets::kEnvSrvStart + 1,
+                env1);
 
             ID3D12Resource* albedo =
                 targets.texture(LightTargets::Plane::Albedo);
@@ -419,6 +442,12 @@ private:
                 4 /*TEXTURE2D*/, 0 }, // t4 scene
             { nullptr, 7 /*BYTEADDRESS*/, 5, 1,
                 1 /*BUFFER*/, 0 }, // t5 lightWords (raw 64 KiB)
+            { nullptr, 2 /*TEXTURE*/, 6, 1,
+                9 /*TEXTURECUBE*/, 0 }, // t6 environment 0
+            { nullptr, 2 /*TEXTURE*/, 7, 1,
+                9 /*TEXTURECUBE*/, 0 }, // t7 environment 1
+            { nullptr, 3 /*SAMPLER*/, 0, 1,
+                0 /*UNKNOWN*/, 0 }, // s0 environment sampler
         };
 
         static const FrozenBinding* find(UINT type, UINT slot) noexcept
@@ -486,8 +515,9 @@ private:
                     }
                     else if (bind.Type == D3D_SIT_TEXTURE)
                     {
-                        if (bind.Dimension !=
-                            D3D_SRV_DIMENSION_TEXTURE2D)
+                        // t0..t4 are TEXTURE2D, t6/t7 TEXTURECUBE: each
+                        // entry is checked against its own frozen shape.
+                        if (bind.Dimension != frozen->dimension)
                         {
                             return E_INVALIDARG;
                         }
@@ -501,9 +531,18 @@ private:
                             return E_INVALIDARG;
                         }
                     }
+                    else if (bind.Type == D3D_SIT_SAMPLER)
+                    {
+                        // s0 environment sampler only: FXC reports
+                        // D3D_SRV_DIMENSION_UNKNOWN for samplers.
+                        if (bind.Dimension != D3D_SRV_DIMENSION_UNKNOWN)
+                        {
+                            return E_INVALIDARG;
+                        }
+                    }
                     else
                     {
-                        return E_INVALIDARG; // samplers/UAVs rejected
+                        return E_INVALIDARG; // UAVs rejected
                     }
                     const auto index = static_cast<UINT>(frozen - kFrozen);
                     if (seenMask & (1u << index))
@@ -678,8 +717,8 @@ private:
     }
 
     // VS: no bindings, SV_VertexID in, SV_Position out. Accum needs b0
-    // t0 t2 t5; Resolve needs b0 t0 t1 t2 t3; Display needs t4. Every
-    // entry writes exactly one SV_Target0.
+    // t0 t2 t5; Resolve needs b0 t0 t1 t2 t3 t6 t7 s0; Display needs t4.
+    // Every entry writes exactly one SV_Target0.
     static HRESULT reflect(ID3DBlob* vs, ID3DBlob* psAccum, ID3DBlob* psResolve,
         ID3DBlob* psDisplay)
     {
@@ -717,13 +756,14 @@ private:
                 ID3DBlob* code;
                 UINT requiredMask;
             };
-            // Mask bits: 0 b0, 1 t0, 2 t1, 3 t2, 4 t3, 5 t4, 6 t5.
+            // Mask bits: 0 b0, 1 t0, 2 t1, 3 t2, 4 t3, 5 t4, 6 t5,
+            // 7 t6, 8 t7, 9 s0.
             const Entry entries[3] = {
                 { psAccum,
                     (1u << 0) | (1u << 1) | (1u << 3) | (1u << 6) },
                 { psResolve,
                     (1u << 0) | (1u << 1) | (1u << 2) | (1u << 3) |
-                        (1u << 4) },
+                        (1u << 4) | (1u << 7) | (1u << 8) | (1u << 9) },
                 { psDisplay, (1u << 5) },
             };
             for (const Entry& entry : entries)
@@ -770,21 +810,50 @@ private:
             params[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
             params[1].Descriptor.ShaderRegister = 5;
             params[1].Descriptor.RegisterSpace = 0;
-            D3D12_DESCRIPTOR_RANGE range{};
-            range.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-            range.NumDescriptors = LightTargets::kSrvCount; // t0..t4
-            range.BaseShaderRegister = 0;
-            range.RegisterSpace = 0;
-            range.OffsetInDescriptorsFromTableStart = 0;
+            // Table index 2 binds two ranges: t0..t4 at heap offset 0
+            // plus t6..t7 at heap offset 5. t5 stays a root SRV (slot 1),
+            // so the table skips it; heap slots 5/6 hold the fresh
+            // environment TextureCube SRVs rewritten on every record.
+            D3D12_DESCRIPTOR_RANGE ranges[2]{};
+            ranges[0].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+            ranges[0].NumDescriptors = 5; // t0..t4
+            ranges[0].BaseShaderRegister = 0;
+            ranges[0].RegisterSpace = 0;
+            ranges[0].OffsetInDescriptorsFromTableStart = 0;
+            ranges[1].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+            ranges[1].NumDescriptors = 2; // t6..t7
+            ranges[1].BaseShaderRegister = 6;
+            ranges[1].RegisterSpace = 0;
+            ranges[1].OffsetInDescriptorsFromTableStart = 5;
             params[2].ParameterType =
                 D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
             params[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-            params[2].DescriptorTable.NumDescriptorRanges = 1;
-            params[2].DescriptorTable.pDescriptorRanges = &range;
+            params[2].DescriptorTable.NumDescriptorRanges = 2;
+            params[2].DescriptorTable.pDescriptorRanges = ranges;
+
+            // Static linear-clamp s0 for the environment cubes: every
+            // field explicit, single mip pinned (MaxLOD 0).
+            D3D12_STATIC_SAMPLER_DESC sampler{};
+            sampler.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
+            sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+            sampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+            sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+            sampler.MipLODBias = 0.0f;
+            sampler.MaxAnisotropy = 1;
+            sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;
+            sampler.BorderColor =
+                D3D12_STATIC_BORDER_COLOR_TRANSPARENT_BLACK;
+            sampler.MinLOD = 0.0f;
+            sampler.MaxLOD = 0.0f;
+            sampler.ShaderRegister = 0;
+            sampler.RegisterSpace = 0;
+            sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
 
             D3D12_ROOT_SIGNATURE_DESC desc{};
             desc.NumParameters = 3;
             desc.pParameters = params;
+            desc.NumStaticSamplers = 1;
+            desc.pStaticSamplers = &sampler;
             desc.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT |
                 D3D12_ROOT_SIGNATURE_FLAG_DENY_HULL_SHADER_ROOT_ACCESS |
                 D3D12_ROOT_SIGNATURE_FLAG_DENY_DOMAIN_SHADER_ROOT_ACCESS |
@@ -981,6 +1050,63 @@ private:
         {
             return E_FAIL;
         }
+    }
+
+    // Environment cubemaps arrive as DEFAULT-heap textures uploaded by
+    // Worker W from validated level_weather cube images, so the caps
+    // mirror that validation: square, weather image edge cap (4096),
+    // single mip, no MSAA, six faces, shader-readable, and one of the
+    // UNORM formats the weather pass samples (BC1/2/3, RGBA8, BGRA8).
+    // BC edges must stay multiples of 4, exactly like the image check.
+    // Null or mismatched resources fail closed with E_INVALIDARG.
+    static constexpr UINT kMaxEnvEdge = 4096;
+
+    static HRESULT validateEnv(ID3D12Resource* env) noexcept
+    {
+        if (env == nullptr)
+            return E_INVALIDARG;
+        const D3D12_RESOURCE_DESC desc = env->GetDesc();
+        if (desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
+            desc.Width != desc.Height || desc.Width == 0 ||
+            desc.Width > kMaxEnvEdge ||
+            desc.DepthOrArraySize != 6 || desc.MipLevels != 1 ||
+            desc.SampleDesc.Count != 1 || desc.SampleDesc.Quality != 0)
+        {
+            return E_INVALIDARG;
+        }
+        switch (desc.Format)
+        {
+        case DXGI_FORMAT_BC1_UNORM:
+        case DXGI_FORMAT_BC2_UNORM:
+        case DXGI_FORMAT_BC3_UNORM:
+            if ((desc.Width % 4u) != 0u)
+                return E_INVALIDARG;
+            break;
+        case DXGI_FORMAT_R8G8B8A8_UNORM:
+        case DXGI_FORMAT_B8G8R8A8_UNORM:
+            break;
+        default:
+            return E_INVALIDARG;
+        }
+        if (desc.Flags & D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE)
+            return E_INVALIDARG;
+        return S_OK;
+    }
+
+    // (Re)writes one environment TextureCube SRV into the LightTargets
+    // heap slot. Call only after validateEnv() accepted the resource.
+    static void writeEnvSrv(ID3D12Device* device, LightTargets& targets,
+        UINT slot, ID3D12Resource* env)
+    {
+        D3D12_SHADER_RESOURCE_VIEW_DESC view{};
+        view.Format = env->GetDesc().Format; // UNORM, set at creation
+        view.Shader4ComponentMapping =
+            D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        view.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
+        view.TextureCube.MostDetailedMip = 0;
+        view.TextureCube.MipLevels = 1;
+        view.TextureCube.ResourceMinLODClamp = 0.0f;
+        device->CreateShaderResourceView(env, &view, targets.srvCpu(slot));
     }
 
     // Copies the frozen constants (256 bytes, fully populated incl.

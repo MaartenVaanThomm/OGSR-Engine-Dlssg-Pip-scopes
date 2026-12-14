@@ -66,7 +66,11 @@ public:
     static constexpr UINT64 kMaxReadbackBytes =
         256ull * 1024ull * 1024ull + 256ull * 16384ull;
     static constexpr UINT kPlaneCount = 4;
-    static constexpr UINT kSrvCount = 5; // slot 0: ID, 1..4: planes in Plane order
+    // slot 0: ID, 1..4: planes in Plane order, 5..6: environment cubes
+    // (TextureCube SRVs, non-owned, rewritten fresh by DeferredPass::record
+    // on every record from the caller's WeatherPass::Upload textures).
+    static constexpr UINT kSrvCount = 7;
+    static constexpr UINT kEnvSrvStart = 5;
 
     LightTargets() = default;
     LightTargets(const LightTargets&) = delete;
@@ -238,6 +242,20 @@ public:
         D3D12_GPU_DESCRIPTOR_HANDLE handle =
             srvHeap_->GetGPUDescriptorHandleForHeapStart();
         handle.ptr += static_cast<ULONGLONG>(srvStride_ * index);
+        return handle;
+    }
+
+    // CPU-side twin of srv(): DeferredPass::record rewrites the slot
+    // 5/6 environment TextureCube SRVs through these handles on every
+    // record. The heap stays shader-visible; only the CPU handle is used
+    // for the write, so no extra binding state is needed here.
+    D3D12_CPU_DESCRIPTOR_HANDLE srvCpu(UINT index) const
+    {
+        if (index >= kSrvCount || !srvHeap_ || srvStride_ == 0)
+            return D3D12_CPU_DESCRIPTOR_HANDLE{};
+        D3D12_CPU_DESCRIPTOR_HANDLE handle =
+            srvHeap_->GetCPUDescriptorHandleForHeapStart();
+        handle.ptr += static_cast<SIZE_T>(srvStride_ * index);
         return handle;
     }
 
