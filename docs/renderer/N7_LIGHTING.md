@@ -107,3 +107,19 @@ The [packing test](evidence/2026-12-14-n7-packing.json) rendered the [shared sha
 The first run stopped at hemisphere code 5 because the CPU check divided directly by 254.8. The compiled shader multiplies by a rounded reciprocal. The corrected CPU check pins the two float32 multipliers to the compiled values `0x3b809a53` and `0x3d302c0b`. This changes the expected hemisphere result for 114 codes and the material result for four codes. The production shader and all limits stayed unchanged.
 
 All 8,192 stored material words, depths and reconstructed surface pairs matched bit for bit. Octahedral coordinates differed by at most one half-precision step. The largest normal round-trip error was 0.00276213 against a 0.003 limit. No D3D12 warnings or errors were reported. The 5,120 pixels above one in Z measure depth. The lighting review requires a separate scene-colour measurement.
+
+## Live lighting inputs
+
+Release x64 `669738fa1` adds [opt-in input collection](../../ogsr_engine/Layers/xrRenderPC_R4/level_lighting_bridge.h). Reproduce the [N6 first-person pair](N6_GAMEPLAY.md#m3--first-person-animation-and-reversible-input) with `-level_light_inputs` on both launches. This restores the sun update and exports local light candidates for each view. It leaves GPU visibility, accumulation and shading for separate tests. The first main view in each launch had identity projection, unavailable play and sector −1. Both logs marked it as a single unsampled bootstrap at device frame 29.
+
+The [paired verifier](../../tools/renderer_research/level_lighting/INPUTS.md) compared plays 0 through 2550 with samples at `80,250,251,439,440,441,489,490,710,712,759,760,800,1769,2125,2500`. The [measurements](evidence/2026-12-14-n7-live-inputs.json) distinguish the reduced pair (`lc12`, `lc4`), the same executable with collection off (`lo12`) and the native launch on the original N0 route (`lb12`).
+
+- All 2,801 playback views agreed, including 250 PiP views. The 18 sampled packets matched word for word, with 955 candidates and an active sun in all 18. The lighting logs also matched across loading after removal of timestamps and thread IDs.
+- The reduced pair passed the existing startup, hands, texture, walk and input checks. All 142 sampled files matched byte for byte. The native run retired all 2,947 presents, including 2,919 direct frames. The unarmed pair failed the lighting verifier with 6,338 missing records and no samples.
+- With collection off, the route, world markers and 142 files matched the earlier native control. Turning it on changed 35 files on each path. On the same native executable, 754 rigid key rows and 1,768 skin rows changed despite identical route bytes. [Sun visibility](../../ogsr_engine/Layers/xrRender/LightTrack.cpp) tests dynamic objects and can trigger bone updates. The contribution of that call remains unmeasured.
+
+### Comparison with full R4
+
+Use the original N0 route without the added torch inputs. Its route CSV matched the independent R4 capture (`ia`) byte for byte. All seven views agreed on camera and projection, ambient, environment, sun, fog, rain and wetness. All 315 candidates matched in order by type, shadow flag and range. Three main-view LOD words differed by 2.98 × 10⁻⁸, one each at plays 80, 250 and 251.
+
+For the 141 actual shaded volume calls, all position, attenuation and specular words matched. Six of 423 RGB words differed, with a maximum absolute error of 0.00156863. The differences occurred on the same point light at main plays 250 and 251. Reconstruction from the original candidate list also found a colour difference on a co-located spot that did not issue in those views. The reconstruction includes separate float32 arithmetic differences and cannot replace the issue-site observations. Keep both comparisons open with the original limits.

@@ -6,7 +6,7 @@
 
 ## 14 December 2026 · N7 reference measurements
 
-The owner approved N7. Work continues on milestone 1. The [full R4 measurements](renderer/N7_LIGHTING.md) establish the input formats, light counts and points to compare. The two final instrumented repeats passed the original image gate against each other. Both failed six temporal checks against the uninstrumented control. Archived N0 parity also remains open. Keep all original bounds. Next compare the live camera, light and weather inputs against R4 and verify the native G-buffer and lighting path. No N7 milestone has passed.
+The owner approved N7. Work continues on milestone 1. The [full R4 measurements](renderer/N7_LIGHTING.md) establish the input formats, light counts and points to compare. The two final instrumented repeats passed the original image gate against each other. Both failed six temporal checks against the uninstrumented control. Archived N0 parity also remains open. Keep all original bounds. The [reduced live input pair](renderer/N7_LIGHTING.md#live-lighting-inputs) passed at `669738fa1`. Full R4 still differs in three LOD words and six issued colour words. Check the pose changes when enabling collection, then verify the native G-buffer and lighting path. No N7 milestone has passed.
 
 ## 14 December 2026 · N6 phase review
 

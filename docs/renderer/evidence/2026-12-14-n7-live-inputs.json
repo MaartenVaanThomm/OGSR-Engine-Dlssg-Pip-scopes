@@ -1,0 +1,1054 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "revision": "669738fa1",
+  "date": "2026-12-14",
+  "status": "Input capture only. Reduced pair passed. Full R4 differences remain open.",
+  "runs": {
+    "lc12": {
+      "exe_sha256": "5209a3bbbb618eeae0012b085a83bdbd74cdc55b414f4045c4fc31b78b46e042",
+      "route_sha256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+      "startup": "pass",
+      "mode": "live",
+      "light_rows": {
+        "LEVELLIGHTBOOT": 1,
+        "LEVELLIGHT": 3168,
+        "LEVELLIGHTDATA": 1027
+      },
+      "light_log_sha256": "6ff2db508e27c4bc4f279dd71a4222acad9e0612e9c67fdb523f50900d0dde4f",
+      "lifetime": "pass",
+      "retired": 2947,
+      "direct": 2919
+    },
+    "lc4": {
+      "exe_sha256": "5209a3bbbb618eeae0012b085a83bdbd74cdc55b414f4045c4fc31b78b46e042",
+      "route_sha256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+      "startup": "pass",
+      "mode": "r4",
+      "light_rows": {
+        "LEVELLIGHTBOOT": 1,
+        "LEVELLIGHT": 3168,
+        "LEVELLIGHTDATA": 1027
+      },
+      "light_log_sha256": "6ff2db508e27c4bc4f279dd71a4222acad9e0612e9c67fdb523f50900d0dde4f"
+    },
+    "lb12": {
+      "exe_sha256": "5209a3bbbb618eeae0012b085a83bdbd74cdc55b414f4045c4fc31b78b46e042",
+      "route_sha256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "startup": "pass",
+      "mode": "live",
+      "light_rows": {
+        "LEVELLIGHTBOOT": 1,
+        "LEVELLIGHT": 2518,
+        "LEVELLIGHTDATA": 343
+      },
+      "light_log_sha256": "9d644b43d7de19705a6614a34b6d7bdded763e5333de80c328f27d1cc674aa3a",
+      "lifetime": "pass",
+      "retired": 2297,
+      "direct": 2269
+    },
+    "lo12": {
+      "exe_sha256": "5209a3bbbb618eeae0012b085a83bdbd74cdc55b414f4045c4fc31b78b46e042",
+      "route_sha256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+      "startup": "pass",
+      "mode": "live",
+      "light_rows": {},
+      "light_log_sha256": null,
+      "lifetime": "pass",
+      "retired": 2947,
+      "direct": 2919
+    }
+  },
+  "reduced_pair": {
+    "pair": {
+      "active_views": 2801,
+      "summaries_matched": 2801,
+      "word_sets_compared": 18,
+      "word_sets_matched": 18,
+      "mismatches": []
+    },
+    "requirements": {
+      "sampled_views": 18,
+      "views_with_lights": 15,
+      "views_with_active_sun": 18,
+      "lights_total": 955
+    },
+    "boot": {
+      "native": {
+        "dev": 29,
+        "line": 3256,
+        "play": 4294967295,
+        "view": "main",
+        "sector": -1,
+        "generation": 1
+      },
+      "control": {
+        "dev": 29,
+        "line": 3258,
+        "play": 4294967295,
+        "view": "main",
+        "sector": -1,
+        "generation": 1
+      },
+      "agreement": true
+    },
+    "counts": {
+      "views": 3169,
+      "active_views": 2801,
+      "edge_views": 368,
+      "main_plays": {
+        "count": 2551,
+        "first": 0,
+        "last": 2550
+      },
+      "summaries": 3168,
+      "boot": {
+        "dev": 29,
+        "line": 3256,
+        "play": 4294967295,
+        "view": "main",
+        "sector": -1,
+        "generation": 1
+      },
+      "samples": 18,
+      "lights_total": 955,
+      "max_lights": 73,
+      "distinct_digests": 18
+    },
+    "hands": true,
+    "texture": true,
+    "walk": true,
+    "action": true,
+    "sampled_files_equal": 142,
+    "light_digest_definition": "SHA-256 of all lighting log rows in order after removing the timestamp and thread prefix, LF terminated.",
+    "samples": [
+      {
+        "play": 80,
+        "view": "main",
+        "lights": 70,
+        "groups": {
+          "shadowed": 60,
+          "point": 10,
+          "spot": 0
+        },
+        "digest": "4af104e7a4612a7f",
+        "words": 1178
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "lights": 17,
+        "groups": {
+          "shadowed": 14,
+          "point": 3,
+          "spot": 0
+        },
+        "digest": "4fb0669f569b05e7",
+        "words": 330
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "lights": 70,
+        "groups": {
+          "shadowed": 60,
+          "point": 10,
+          "spot": 0
+        },
+        "digest": "a5ac2f12276eeceb",
+        "words": 1178
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "lights": 17,
+        "groups": {
+          "shadowed": 14,
+          "point": 3,
+          "spot": 0
+        },
+        "digest": "7ca80bc6db2479bd",
+        "words": 330
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "lights": 70,
+        "groups": {
+          "shadowed": 60,
+          "point": 10,
+          "spot": 0
+        },
+        "digest": "8cec76168667faa4",
+        "words": 1178
+      },
+      {
+        "play": 439,
+        "view": "main",
+        "lights": 70,
+        "groups": {
+          "shadowed": 60,
+          "point": 10,
+          "spot": 0
+        },
+        "digest": "219bc521bb5d40d5",
+        "words": 1178
+      },
+      {
+        "play": 440,
+        "view": "main",
+        "lights": 70,
+        "groups": {
+          "shadowed": 60,
+          "point": 10,
+          "spot": 0
+        },
+        "digest": "d6c580b7a8dcc178",
+        "words": 1178
+      },
+      {
+        "play": 441,
+        "view": "main",
+        "lights": 70,
+        "groups": {
+          "shadowed": 60,
+          "point": 10,
+          "spot": 0
+        },
+        "digest": "1caf6ec64284022e",
+        "words": 1178
+      },
+      {
+        "play": 489,
+        "view": "main",
+        "lights": 71,
+        "groups": {
+          "shadowed": 60,
+          "point": 11,
+          "spot": 0
+        },
+        "digest": "66287601c69d19c1",
+        "words": 1194
+      },
+      {
+        "play": 490,
+        "view": "main",
+        "lights": 71,
+        "groups": {
+          "shadowed": 60,
+          "point": 11,
+          "spot": 0
+        },
+        "digest": "32dab2cd775cf03d",
+        "words": 1194
+      },
+      {
+        "play": 710,
+        "view": "main",
+        "lights": 73,
+        "groups": {
+          "shadowed": 61,
+          "point": 12,
+          "spot": 0
+        },
+        "digest": "06706050ef76b9a9",
+        "words": 1226
+      },
+      {
+        "play": 712,
+        "view": "main",
+        "lights": 73,
+        "groups": {
+          "shadowed": 61,
+          "point": 12,
+          "spot": 0
+        },
+        "digest": "3c2dae0e9264a83a",
+        "words": 1226
+      },
+      {
+        "play": 759,
+        "view": "main",
+        "lights": 72,
+        "groups": {
+          "shadowed": 61,
+          "point": 11,
+          "spot": 0
+        },
+        "digest": "ce93b89a041187a2",
+        "words": 1210
+      },
+      {
+        "play": 760,
+        "view": "main",
+        "lights": 70,
+        "groups": {
+          "shadowed": 60,
+          "point": 10,
+          "spot": 0
+        },
+        "digest": "62217cefd3940494",
+        "words": 1178
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "lights": 71,
+        "groups": {
+          "shadowed": 60,
+          "point": 11,
+          "spot": 0
+        },
+        "digest": "05c3fb13be0e6c45",
+        "words": 1194
+      },
+      {
+        "play": 1769,
+        "view": "main",
+        "lights": 0,
+        "groups": {
+          "shadowed": 0,
+          "point": 0,
+          "spot": 0
+        },
+        "digest": "5566b51ae204c9f5",
+        "words": 58
+      },
+      {
+        "play": 2125,
+        "view": "main",
+        "lights": 0,
+        "groups": {
+          "shadowed": 0,
+          "point": 0,
+          "spot": 0
+        },
+        "digest": "ccba4973ce827f5a",
+        "words": 58
+      },
+      {
+        "play": 2500,
+        "view": "main",
+        "lights": 0,
+        "groups": {
+          "shadowed": 0,
+          "point": 0,
+          "spot": 0
+        },
+        "digest": "07c6a205980ec8f0",
+        "words": 58
+      }
+    ]
+  },
+  "negative_unarmed_pair": {
+    "light_missing": 6338,
+    "no_samples": 1
+  },
+  "world_controls": {
+    "lc12-vs-back12": {
+      "route_equal": true,
+      "sample_files": 142,
+      "files_different": 35,
+      "marker_differences": {
+        "LEVELRIGID": 769,
+        "LEVELRIGIDKEY": 754,
+        "LEVELSKIN": 1768
+      }
+    },
+    "lc4-vs-base4": {
+      "route_equal": true,
+      "sample_files": 142,
+      "files_different": 35,
+      "marker_differences": {
+        "LEVELIVE view": 1,
+        "LEVELTREE": 1,
+        "LEVELRIGID": 769,
+        "LEVELRIGIDKEY": 754,
+        "LEVELSKIN": 1768
+      }
+    },
+    "lo12-vs-back12": {
+      "route_equal": true,
+      "sample_files": 142,
+      "files_different": 0,
+      "marker_differences": {}
+    },
+    "lo12-vs-lc12": {
+      "route_equal": true,
+      "sample_files": 142,
+      "files_different": 35,
+      "marker_differences": {
+        "LEVELRIGID": 769,
+        "LEVELRIGIDKEY": 754,
+        "LEVELSKIN": 1768
+      }
+    }
+  },
+  "full_r4": {
+    "pair": [
+      "lb12",
+      "ia"
+    ],
+    "scope": "Post-sort count, kind, shadow flag and range in order. cpos, att, cclr and spec are R4 shaded call constants at the correlated candidate ordinal. all_candidate_deltas compares with CPU reconstruction from R4 source observations, including candidates without a draw.",
+    "checks": {
+      "f80/main": {
+        "ordered_shape": true,
+        "native": 70,
+        "r4": 70,
+        "sun_matches": true,
+        "checks": {
+          "viewm": {
+            "words": 16,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "projm": {
+            "words": 16,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "amb": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "env": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "sunclr": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "sundir": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "fogclr": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "rain": {
+            "words": 1,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "wet": {
+            "words": 1,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "fogden": {
+            "words": 1,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "lod": {
+            "words": 70,
+            "different": 1,
+            "max_abs": 2.9802322387695312e-08
+          },
+          "cpos": {
+            "words": 84,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "att": {
+            "words": 28,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "cclr": {
+            "words": 84,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "spec": {
+            "words": 28,
+            "different": 0,
+            "max_abs": 0.0
+          }
+        },
+        "all_candidate_deltas": {
+          "attenuation": {
+            "words": 9,
+            "numeric_differences": 9,
+            "max_abs": 3.725290298461914e-09
+          },
+          "direction": {
+            "words": 66,
+            "numeric_differences": 66,
+            "max_abs": 1.1920928955078125e-07
+          },
+          "rgb": {
+            "words": 2,
+            "numeric_differences": 2,
+            "max_abs": 2.9802322387695312e-08
+          },
+          "lod": {
+            "words": 1,
+            "numeric_differences": 1,
+            "max_abs": 2.9802322387695312e-08
+          }
+        }
+      },
+      "f250/pip": {
+        "ordered_shape": true,
+        "native": 17,
+        "r4": 17,
+        "sun_matches": true,
+        "checks": {
+          "viewm": {
+            "words": 16,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "projm": {
+            "words": 16,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "amb": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "env": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "sunclr": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "sundir": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "fogclr": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "rain": {
+            "words": 1,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "wet": {
+            "words": 1,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "fogden": {
+            "words": 1,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "lod": {
+            "words": 17,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "cpos": {
+            "words": 51,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "att": {
+            "words": 17,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "cclr": {
+            "words": 51,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "spec": {
+            "words": 17,
+            "different": 0,
+            "max_abs": 0.0
+          }
+        },
+        "all_candidate_deltas": {
+          "attenuation": {
+            "words": 3,
+            "numeric_differences": 3,
+            "max_abs": 3.725290298461914e-09
+          },
+          "direction": {
+            "words": 27,
+            "numeric_differences": 27,
+            "max_abs": 1.1920928955078125e-07
+          }
+        }
+      },
+      "f250/main": {
+        "ordered_shape": true,
+        "native": 70,
+        "r4": 70,
+        "sun_matches": true,
+        "checks": {
+          "viewm": {
+            "words": 16,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "projm": {
+            "words": 16,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "amb": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "env": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "sunclr": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "sundir": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "fogclr": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "rain": {
+            "words": 1,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "wet": {
+            "words": 1,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "fogden": {
+            "words": 1,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "lod": {
+            "words": 70,
+            "different": 1,
+            "max_abs": 2.9802322387695312e-08
+          },
+          "cpos": {
+            "words": 84,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "att": {
+            "words": 28,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "cclr": {
+            "words": 84,
+            "different": 3,
+            "max_abs": 0.001568630337715149
+          },
+          "spec": {
+            "words": 28,
+            "different": 0,
+            "max_abs": 0.0
+          }
+        },
+        "all_candidate_deltas": {
+          "attenuation": {
+            "words": 9,
+            "numeric_differences": 9,
+            "max_abs": 3.725290298461914e-09
+          },
+          "direction": {
+            "words": 120,
+            "numeric_differences": 120,
+            "max_abs": 1.1920928955078125e-07
+          },
+          "rgb": {
+            "words": 8,
+            "numeric_differences": 8,
+            "max_abs": 0.00379788875579834
+          },
+          "lod": {
+            "words": 1,
+            "numeric_differences": 1,
+            "max_abs": 2.9802322387695312e-08
+          }
+        }
+      },
+      "f251/pip": {
+        "ordered_shape": true,
+        "native": 17,
+        "r4": 17,
+        "sun_matches": true,
+        "checks": {
+          "viewm": {
+            "words": 16,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "projm": {
+            "words": 16,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "amb": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "env": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "sunclr": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "sundir": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "fogclr": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "rain": {
+            "words": 1,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "wet": {
+            "words": 1,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "fogden": {
+            "words": 1,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "lod": {
+            "words": 17,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "cpos": {
+            "words": 51,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "att": {
+            "words": 17,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "cclr": {
+            "words": 51,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "spec": {
+            "words": 17,
+            "different": 0,
+            "max_abs": 0.0
+          }
+        },
+        "all_candidate_deltas": {
+          "attenuation": {
+            "words": 3,
+            "numeric_differences": 3,
+            "max_abs": 3.725290298461914e-09
+          },
+          "direction": {
+            "words": 24,
+            "numeric_differences": 24,
+            "max_abs": 1.1920928955078125e-07
+          }
+        }
+      },
+      "f251/main": {
+        "ordered_shape": true,
+        "native": 70,
+        "r4": 70,
+        "sun_matches": true,
+        "checks": {
+          "viewm": {
+            "words": 16,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "projm": {
+            "words": 16,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "amb": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "env": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "sunclr": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "sundir": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "fogclr": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "rain": {
+            "words": 1,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "wet": {
+            "words": 1,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "fogden": {
+            "words": 1,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "lod": {
+            "words": 70,
+            "different": 1,
+            "max_abs": 2.9802322387695312e-08
+          },
+          "cpos": {
+            "words": 84,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "att": {
+            "words": 28,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "cclr": {
+            "words": 84,
+            "different": 3,
+            "max_abs": 0.001568630337715149
+          },
+          "spec": {
+            "words": 28,
+            "different": 0,
+            "max_abs": 0.0
+          }
+        },
+        "all_candidate_deltas": {
+          "attenuation": {
+            "words": 9,
+            "numeric_differences": 9,
+            "max_abs": 3.725290298461914e-09
+          },
+          "direction": {
+            "words": 114,
+            "numeric_differences": 114,
+            "max_abs": 1.1920928955078125e-07
+          },
+          "rgb": {
+            "words": 8,
+            "numeric_differences": 8,
+            "max_abs": 0.00379788875579834
+          },
+          "lod": {
+            "words": 1,
+            "numeric_differences": 1,
+            "max_abs": 2.9802322387695312e-08
+          }
+        }
+      },
+      "f800/main": {
+        "ordered_shape": true,
+        "native": 71,
+        "r4": 71,
+        "sun_matches": true,
+        "checks": {
+          "viewm": {
+            "words": 16,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "projm": {
+            "words": 16,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "amb": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "env": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "sunclr": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "sundir": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "fogclr": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "rain": {
+            "words": 1,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "wet": {
+            "words": 1,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "fogden": {
+            "words": 1,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "lod": {
+            "words": 71,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "cpos": {
+            "words": 69,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "att": {
+            "words": 23,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "cclr": {
+            "words": 69,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "spec": {
+            "words": 23,
+            "different": 0,
+            "max_abs": 0.0
+          }
+        },
+        "all_candidate_deltas": {
+          "attenuation": {
+            "words": 9,
+            "numeric_differences": 9,
+            "max_abs": 3.725290298461914e-09
+          },
+          "direction": {
+            "words": 114,
+            "numeric_differences": 114,
+            "max_abs": 1.1920928955078125e-07
+          }
+        }
+      },
+      "f1775/main": {
+        "ordered_shape": true,
+        "native": 0,
+        "r4": 0,
+        "sun_matches": true,
+        "checks": {
+          "viewm": {
+            "words": 16,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "projm": {
+            "words": 16,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "amb": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "env": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "sunclr": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "sundir": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "fogclr": {
+            "words": 4,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "rain": {
+            "words": 1,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "wet": {
+            "words": 1,
+            "different": 0,
+            "max_abs": 0.0
+          },
+          "fogden": {
+            "words": 1,
+            "different": 0,
+            "max_abs": 0.0
+          }
+        },
+        "all_candidate_deltas": {}
+      }
+    }
+  }
+}
