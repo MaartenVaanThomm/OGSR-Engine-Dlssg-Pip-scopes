@@ -120,14 +120,65 @@ inline uint32_t floatBits(float v) {
     return bits;
 }
 
-} // namespace detail
+// Unit length and orthogonality tolerance of the frozen contract v1.
+inline constexpr double kUnitTolerance = 1e-4;
+// Relative tolerance of the invRange2 producer-formula match.
+inline constexpr double kInvRange2RelTolerance = 1e-5;
 
-namespace detail {
+inline bool unitLength3(const float v[3]) {
+    const double x = v[0], y = v[1], z = v[2];
+    const double len = std::sqrt(x * x + y * y + z * z);
+    return std::fabs(len - 1.0) <= kUnitTolerance;
+}
+
+// Rows 0..2 xyz of a row-vector matrix: each unit length and pairwise
+// orthogonal within the tolerance.
+inline bool orthonormalAxes(const float m[16]) {
+    for (uint32_t i = 0; i < 3u; ++i) {
+        if (!unitLength3(&m[4u * i]))
+            return false;
+    }
+    for (uint32_t i = 0; i < 3u; ++i) {
+        for (uint32_t j = i + 1; j < 3u; ++j) {
+            const double dot =
+                static_cast<double>(m[4u * i + 0u]) * static_cast<double>(m[4u * j + 0u]) +
+                static_cast<double>(m[4u * i + 1u]) * static_cast<double>(m[4u * j + 1u]) +
+                static_cast<double>(m[4u * i + 2u]) * static_cast<double>(m[4u * j + 2u]);
+            if (std::fabs(dot) > kUnitTolerance)
+                return false;
+        }
+    }
+    return true;
+}
+
+inline bool finite4(const float v[4]) {
+    for (uint32_t i = 0; i < 4u; ++i) {
+        if (!std::isfinite(v[i]))
+            return false;
+    }
+    return true;
+}
+
+inline bool finiteLight(const Light& l) {
+    for (uint32_t i = 0; i < 3u; ++i) {
+        if (!std::isfinite(l.position[i]) || !std::isfinite(l.direction[i]) || !std::isfinite(l.color[i]))
+            return false;
+    }
+    return std::isfinite(l.invRange2) && std::isfinite(l.cosHalf) &&
+           std::isfinite(l.specular) && std::isfinite(l.range) && std::isfinite(l.lod);
+}
+
+// Frozen candidate order: v_shadowed (group 0), then v_point (group 1),
+// then v_spot (group 2). Per-light legality runs before this is consulted.
+inline uint32_t groupOf(const Light& l) {
+    if (l.shadow == 1u)
+        return 0u;
+    return l.kind == Kind::Point ? 1u : 2u;
+}
 
 // Shared strict body; error receives a short failure token when non-null and
-// stays untouched on success. The full v1 active rule set lands in the next
-// commit; until then the active path fails closed so no consumer can trust an
-// unvalidated stream, while the disabled rules are already final.
+// stays untouched on success. Fails closed on every violation; inputs are
+// never clamped, rescaled or repaired.
 inline bool validateImpl(const Stream& s, std::string* error) {
     const auto fail = [error](const char* token) {
         if (error)
@@ -141,7 +192,100 @@ inline bool validateImpl(const Stream& s, std::string* error) {
             return fail("disabled_lights_present");
         return true;
     }
-    return fail("active_rules_pending");
+    if (s.generation == 0u)
+        return fail("active_generation_zero");
+    if (s.lights.size() > kMaxLights)
+        return fail("light_count_exceeds_limit");
+    // Every scalar finite first, so the ordered range checks below never
+    // compare NaN as a number.
+    for (uint32_t i = 0; i < 16u; ++i) {
+        if (!std::isfinite(s.view[i]) || !std::isfinite(s.projection[i]))
+            return fail("non_finite_matrix");
+    }
+    if (!finite4(s.ambient) || !finite4(s.environment) || !finite4(s.sunColor) ||
+        !finite4(s.sunDirection) || !finite4(s.fog))
+        return fail("non_finite_env_scalar");
+    if (!std::isfinite(s.rain) || !std::isfinite(s.wetness) || !std::isfinite(s.fogDensity))
+        return fail("non_finite_weather_scalar");
+    for (const Light& l : s.lights) {
+        if (!finiteLight(l))
+            return fail("non_finite_light_scalar");
+    }
+    // View: exact affine tail, approximately orthonormal xyz rows.
+    if (!(s.view[3] == 0.0f && s.view[7] == 0.0f && s.view[11] == 0.0f && s.view[15] == 1.0f))
+        return fail("view_not_affine");
+    if (!orthonormalAxes(s.view))
+        return fail("view_axes_not_orthonormal");
+    // Projection: row-vector perspective.
+    if (!(std::fabs(static_cast<double>(s.projection[11]) - 1.0) <= kUnitTolerance))
+        return fail("projection_not_perspective");
+    if (!(s.projection[15] == 0.0f))
+        return fail("projection_not_perspective");
+    if (!(s.projection[0] > 0.0f) || !(s.projection[5] > 0.0f))
+        return fail("projection_not_perspective");
+    if (!(s.projection[14] < 0.0f))
+        return fail("projection_not_perspective");
+    // Sun: 0/1 flag; an active sun needs a unit view-space direction.
+    if (s.sunActive > 1u)
+        return fail("illegal_sun_active");
+    if (s.sunActive == 1u && !unitLength3(s.sunDirection))
+        return fail("sun_direction_not_unit");
+    // Lights: per-light rules, then the frozen group order with a stable
+    // nonincreasing range inside each group.
+    bool first = true;
+    uint32_t previousGroup = 0;
+    float previousRange = 0.0f;
+    for (const Light& l : s.lights) {
+        if (l.kind != Kind::Point && l.kind != Kind::Spot && l.kind != Kind::OmniFace)
+            return fail("illegal_light_kind");
+        if (l.shadow > 1u)
+            return fail("illegal_light_shadow");
+        if (!(l.color[0] >= 0.0f) || !(l.color[1] >= 0.0f) || !(l.color[2] >= 0.0f))
+            return fail("negative_light_rgb");
+        if (!(l.specular >= 0.0f))
+            return fail("negative_light_specular");
+        if (!(l.range > 0.0f))
+            return fail("non_positive_light_range");
+        if (!(l.invRange2 > 0.0f))
+            return fail("non_positive_inv_range2");
+        // Producer formula in float32: 1.f / ((.95f * range) * (.95f * range)).
+        const float scaled = 0.95f * l.range;
+        const float expected = 1.0f / (scaled * scaled);
+        if (!std::isfinite(expected) ||
+            std::fabs(static_cast<double>(l.invRange2) - static_cast<double>(expected)) >
+                kInvRange2RelTolerance * static_cast<double>(expected))
+            return fail("inv_range2_formula_mismatch");
+        if (!(l.lod >= 0.0f && l.lod <= 1.0f))
+            return fail("light_lod_out_of_range");
+        if (l.kind == Kind::Point) {
+            if (l.shadow != 0u)
+                return fail("point_light_shadowed");
+            if (!(l.lod == 1.0f))
+                return fail("point_lod_not_one");
+            if (!(l.direction[0] == 0.0f && l.direction[1] == 0.0f && l.direction[2] == 0.0f))
+                return fail("point_direction_nonzero");
+            if (!(l.cosHalf == 0.0f))
+                return fail("point_cos_half_nonzero");
+        } else {
+            if (l.kind == Kind::OmniFace && l.shadow != 1u)
+                return fail("omni_face_unshadowed");
+            if (!unitLength3(l.direction))
+                return fail("light_direction_not_unit");
+            if (!(l.cosHalf >= -1.0f && l.cosHalf <= 1.0f))
+                return fail("cos_half_out_of_range");
+        }
+        const uint32_t group = groupOf(l);
+        if (!first) {
+            if (group < previousGroup)
+                return fail("light_groups_out_of_order");
+            if (group == previousGroup && l.range > previousRange)
+                return fail("light_range_increases_in_group");
+        }
+        previousGroup = group;
+        previousRange = l.range;
+        first = false;
+    }
+    return true;
 }
 
 } // namespace detail
