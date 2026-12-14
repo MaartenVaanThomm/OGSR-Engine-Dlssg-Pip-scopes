@@ -1,0 +1,112 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "source": "567bd4c84",
+  "scope": "Restricted opaque R4 and Vulkan diagnostic controls. Rejected for ordered stream differences. No N6 milestone credit.",
+  "runs": {
+    "matched-ref-a": {
+      "exit": 0,
+      "restored": true,
+      "timed_out": false,
+      "rigid_rows": 2551,
+      "sample_files": 90,
+      "sample_set_digest": "d0956e2c6b9019a120bb67c3d8e90a597ce2707334faccd047915c2d81373c10"
+    },
+    "matched-vk-a": {
+      "exit": 0,
+      "restored": true,
+      "timed_out": false,
+      "rigid_rows": 2551,
+      "sample_files": 90,
+      "sample_set_digest": "a55d23707aa051291dcc6c28b4102bdd6316560f7e9f314c7015f3c103f6cca6"
+    }
+  },
+  "comparisons": [
+    {
+      "a": "matched-ref-a",
+      "b": "matched-vk-a",
+      "rows": {
+        "CORDONLIVE": {
+          "compared": 2551,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "LEVELTREE": {
+          "compared": 2551,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "LEVELSKY": {
+          "compared": 2551,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "CORDONVP": {
+          "compared": 2551,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "LEVELRIGID": {
+          "compared": 2551,
+          "different": 1383,
+          "first": 0,
+          "last": 1383
+        },
+        "LEVELRIGIDKEY": {
+          "compared": 2551,
+          "different": 1382,
+          "first": 0,
+          "last": 1383
+        }
+      },
+      "changed_files": {
+        "f250/main.color.raw": {
+          "pixels": 1
+        },
+        "f250/main.depth.raw": {
+          "pixels": 1
+        },
+        "f250/main.rigid": {
+          "changed_transform_objects": [
+            8485,
+            8893,
+            8911
+          ]
+        },
+        "f50/main.color.raw": {
+          "pixels": 1
+        },
+        "f50/main.depth.raw": {
+          "pixels": 1
+        },
+        "f50/main.rigid": {
+          "changed_transform_objects": [
+            8485,
+            8893
+          ]
+        },
+        "f800/main.rigid": {
+          "changed_transform_objects": [
+            7567,
+            8485,
+            8893
+          ]
+        }
+      }
+    }
+  ],
+  "sha256": {
+    "rigid-b.exe": "6530e0faff11f1b14b540014a13735738112b0b06713e0281f00b59b29e8ffba",
+    "draw-rigid-b.dll": "54e66e9819f25226563d3c98107baaa82d1383c657aeac74d2c882010c913a04",
+    "rigid-b-cpu.log": "327160e5309de8529488d6ee20839a0f5e14aea2e6df3bdd591e52307bbad882",
+    "run-n6.ps1": "b704c97ebd17331c2094e84a2a57f6d1b1c1d415abfa9218ab3024c6c86efdfd",
+    "matched-ref-a/game.log": "0d91a43a745cf028afb5394f525c90418444f784f7bf2d6819af4cbb3084f921",
+    "matched-ref-a/run.json": "b0e81f059aefebe687bf367534bba81ff1fa7be0c32ef31f06203bff731b2052",
+    "matched-vk-a/game.log": "e92984d7e9619cbc383f71c08f66accab8ac022360562b241f94b6b644d2a625",
+    "matched-vk-a/run.json": "bacd29e43f5de370cbac5dd834503a240f9b9d597f55df896eee6168b3c87e98"
+  }
+}

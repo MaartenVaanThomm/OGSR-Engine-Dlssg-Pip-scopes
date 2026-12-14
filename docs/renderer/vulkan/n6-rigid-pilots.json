@@ -1,0 +1,300 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "source": "e8ea56c34",
+  "scope": "Initial full R4 and Vulkan diagnostic controls. Rejected for ordered stream differences. No N6 milestone credit.",
+  "runs": {
+    "rigid-ref-a": {
+      "exit": 0,
+      "restored": true,
+      "timed_out": false,
+      "rigid_rows": 2551,
+      "sample_files": 90,
+      "sample_set_digest": "b4aac5d853c91c86ddcfd478d90e59443c0ecbefdc70fb5657e09a4a0b63d8ad"
+    },
+    "rigid-ref-b": {
+      "exit": 0,
+      "restored": true,
+      "timed_out": false,
+      "rigid_rows": 2551,
+      "sample_files": 90,
+      "sample_set_digest": "b4aac5d853c91c86ddcfd478d90e59443c0ecbefdc70fb5657e09a4a0b63d8ad"
+    },
+    "rigid-vk-a": {
+      "exit": null,
+      "restored": true,
+      "timed_out": true,
+      "rigid_rows": 2229,
+      "sample_files": 78,
+      "sample_set_digest": "05cb9aaab6d7033c686d47c65bb061a8d43dec46e87927f6251d1c3e03caaeda"
+    },
+    "rigid-vk-b": {
+      "exit": 0,
+      "restored": true,
+      "timed_out": false,
+      "rigid_rows": 2551,
+      "sample_files": 90,
+      "sample_set_digest": "26d048055a18b28cf90ef959d19ff653cc219741cf48119d33703dfa34a8798a"
+    },
+    "rigid-vk-c": {
+      "exit": 0,
+      "restored": true,
+      "timed_out": false,
+      "rigid_rows": 2551,
+      "sample_files": 90,
+      "sample_set_digest": "a55d23707aa051291dcc6c28b4102bdd6316560f7e9f314c7015f3c103f6cca6"
+    }
+  },
+  "comparisons": [
+    {
+      "a": "rigid-ref-a",
+      "b": "rigid-vk-b",
+      "rows": {
+        "CORDONLIVE": {
+          "compared": 2551,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "LEVELTREE": {
+          "compared": 2551,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "LEVELSKY": {
+          "compared": 2551,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "CORDONVP": {
+          "compared": 2551,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "LEVELRIGID": {
+          "compared": 2551,
+          "different": 1807,
+          "first": 0,
+          "last": 1937
+        },
+        "LEVELRIGIDKEY": {
+          "compared": 2551,
+          "different": 1394,
+          "first": 0,
+          "last": 1393
+        }
+      },
+      "changed_files": {
+        "f250/main.color.raw": {
+          "pixels": 60
+        },
+        "f250/main.depth.raw": {
+          "pixels": 61
+        },
+        "f250/main.id.raw": {
+          "pixels": 59
+        },
+        "f250/main.rigid": {
+          "changed_transform_objects": [
+            8485,
+            8893,
+            8911,
+            34022
+          ]
+        },
+        "f50/main.color.raw": {
+          "pixels": 1
+        },
+        "f50/main.depth.raw": {
+          "pixels": 2
+        },
+        "f50/main.rigid": {
+          "changed_transform_objects": [
+            8485,
+            8893
+          ]
+        },
+        "f800/main.rigid": {
+          "changed_transform_objects": [
+            7567,
+            8485,
+            8893,
+            9211,
+            33855,
+            34022
+          ]
+        }
+      }
+    },
+    {
+      "a": "rigid-ref-a",
+      "b": "rigid-ref-b",
+      "rows": {
+        "CORDONLIVE": {
+          "compared": 2551,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "LEVELTREE": {
+          "compared": 2551,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "LEVELSKY": {
+          "compared": 2551,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "CORDONVP": {
+          "compared": 2551,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "LEVELRIGID": {
+          "compared": 2551,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "LEVELRIGIDKEY": {
+          "compared": 2551,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "LEVELRIGIDISSUE": {
+          "compared": 2551,
+          "different": 0,
+          "first": null,
+          "last": null
+        }
+      },
+      "changed_files": {}
+    },
+    {
+      "a": "rigid-vk-b",
+      "b": "rigid-vk-c",
+      "rows": {
+        "CORDONLIVE": {
+          "compared": 2551,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "LEVELTREE": {
+          "compared": 2551,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "LEVELSKY": {
+          "compared": 2551,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "CORDONVP": {
+          "compared": 2551,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "LEVELRIGID": {
+          "compared": 2551,
+          "different": 417,
+          "first": 721,
+          "last": 1375
+        },
+        "LEVELRIGIDKEY": {
+          "compared": 2551,
+          "different": 414,
+          "first": 721,
+          "last": 1374
+        }
+      },
+      "changed_files": {
+        "f800/main.rigid": {
+          "changed_transform_objects": [
+            8485
+          ]
+        }
+      }
+    },
+    {
+      "a": "rigid-vk-b",
+      "b": "rigid-vk-a",
+      "rows": {
+        "CORDONLIVE": {
+          "compared": 2230,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "LEVELTREE": {
+          "compared": 2230,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "LEVELSKY": {
+          "compared": 2230,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "CORDONVP": {
+          "compared": 2230,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "LEVELRIGID": {
+          "compared": 2229,
+          "different": 439,
+          "first": 721,
+          "last": 1372
+        },
+        "LEVELRIGIDKEY": {
+          "compared": 2229,
+          "different": 435,
+          "first": 721,
+          "last": 1372
+        }
+      },
+      "changed_files": {
+        "f800/main.rigid": {
+          "changed_transform_objects": [
+            8485
+          ]
+        }
+      }
+    }
+  ],
+  "sha256": {
+    "rigid-a.exe": "09af059d4dac9d669f3715c622d71daf85e482ef2e650852c29cac303f464655",
+    "draw-rigid-b.dll": "54e66e9819f25226563d3c98107baaa82d1383c657aeac74d2c882010c913a04",
+    "rigid-a-cpu.log": "9898c3a4fb7f6c93143983a87c6aed25e1e42278664a5df87efc4a96f2be45ef",
+    "draw-rigid-b-shader.log": "cdc6c471f78b1558974231985fd7e376d5a87e82f194b2e371f7b7fabd566427",
+    "run-n6.ps1": "b704c97ebd17331c2094e84a2a57f6d1b1c1d415abfa9218ab3024c6c86efdfd",
+    "abi7-denied-b/game.log": "28bb5796263e75648eabe0c30729231d83609c721215c0f26a170e8cad2c18ad",
+    "abi7-denied-b/run.json": "b7e8053b27d1ef4171e2e26d1f74802b2304c0c95e38473880e74dae042be26b",
+    "abi7.dll": "b42e97407056fb4e56ac5d7047c66bd143fa301c2a4280f3782ebb301f757310",
+    "rigid-ref-a/game.log": "30f63783d9226da51f4b325b1b565a7f5a6bca51d25643d4daccf8d6acaff5ad",
+    "rigid-ref-a/run.json": "f12c7c02b154f204c3f6d423d20de1d2690d164e63452450352a12e8c6cbe629",
+    "rigid-ref-b/game.log": "4cd6f743b0645928d3dde428459eb1b7c3da062875ce66b0159a54b74d101f84",
+    "rigid-ref-b/run.json": "939fb19f89d2a7e5812d31b695b21c157aae9deca19d84d5c6826b9de2fd80b6",
+    "rigid-vk-a/game.log": "a33381116cf9c6a84d701a78bdba9e209640d70491f7f1b95b8bd5b8d2062e3c",
+    "rigid-vk-a/run.json": "cd5166f1a600a6716a90a1a597ea1f0102bae6f54605c5b3fa9a06e797fdde58",
+    "rigid-vk-b/game.log": "c5aed1ebe67469163c7f67ad4cd7aed172ddeefdc9105c0f1181cca966c6595b",
+    "rigid-vk-b/run.json": "f4ca456d2cfa3b375563aab6446b733ec7b21fc11de566ac53851901fe9bc5bf",
+    "rigid-vk-c/game.log": "6abc501058d5866fd8d1822f3292612e8cd98972e420ff0e23f7ca60aaaf8985",
+    "rigid-vk-c/run.json": "04b424df8737f2689b1054e099e1fec084dd04047b576153cce747ad90e5a3c4"
+  }
+}
