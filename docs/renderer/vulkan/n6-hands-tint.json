@@ -1,0 +1,263 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "reference": "hands-a-ref",
+  "vulkan": "hands-a-vk",
+  "times": {
+    "hands-a-ref": {
+      "prelease_upper_s": 30.471,
+      "live_log_s": 93.695
+    },
+    "hands-a-vk": {
+      "prelease_upper_s": 129.653,
+      "live_log_s": 294.778
+    }
+  },
+  "streams": {
+    "CORDONLIVE": {
+      "rows": 2551,
+      "sha256": "7f9ee1d1ae6ffce66c4c0c0289be91fe08e3407b8bb170e7f137c91a5a7aa554"
+    },
+    "LEVELTREE": {
+      "rows": 2551,
+      "sha256": "24b4e2c0cbcbbf07245cdc151ff8552c8e425593648cdad65d57806ecd2958df"
+    },
+    "LEVELSKY": {
+      "rows": 2551,
+      "sha256": "65b6afb32019a418a0b56d20c63bf65e9f0223c2ffb2bc3258d03015a1b88e0c"
+    },
+    "CORDONVP": {
+      "rows": 2551,
+      "sha256": "93b61bdd799d3b45b049efb1c1daa84e19ef12d7df407829c7580c490a4297f3"
+    },
+    "CORDONGAP": {
+      "rows": 29686,
+      "sha256": "bd95add64d0f8ec80b3a96d0e357b61605f1a559f4a8306def1b0658ce09fbc2"
+    },
+    "CORDONGAPS": {
+      "rows": 2551,
+      "sha256": "d5beb245582ee7b2c458128edd687da7ddfbe20f9708497078a63cfd13388902"
+    },
+    "LEVELRIGID": {
+      "rows": 2551,
+      "sha256": "6c6bc35e7d2f173428e22b9cb6866a1a3284a378d29d1d027c217e58ed54d11c"
+    },
+    "LEVELRIGIDKEY": {
+      "rows": 2551,
+      "sha256": "16494f570e19416daa2bb3ff3ed9b6f18fd6506fb74b0cbf6b3beb61975f3f8e"
+    },
+    "LEVELSKIN": {
+      "rows": 2551,
+      "sha256": "735b323f8c68751c85efc3f7acf435c3017b8cb00344ffc62cfa649527bc4d80"
+    },
+    "LEVELHANDS": {
+      "rows": 2551,
+      "sha256": "be19370c3c093c79ce2e7a12a9c820c6cb214fdc4339df13f62368a87d3f4db3"
+    },
+    "LEVELTORCH": {
+      "rows": 2551,
+      "sha256": "9db414f724d86a9221715b7d0e084c1ad36fd9ec3b386a6b6626a66537d07c52"
+    },
+    "LEVELACTION": {
+      "rows": 4,
+      "sha256": "0fdc2b969087ecfd57d079251660dfe9acb4905292e952d80099866d26f24527"
+    },
+    "LEVELSWITCH": {
+      "rows": 2,
+      "sha256": "2fe94adc7b7423f9f64225d8a4ddcf2fe5a5b1a72e56567d14205833e57c571e"
+    }
+  },
+  "route_sha256": "0502ced4b7b9da7c2ca6953cc72e313256e78580afbcc4e711f38062f220143d",
+  "capture_digest_rule": "Sorted relative POSIX name, zero byte and binary SHA-256 per file",
+  "capture_sha256": {
+    "hands-a-ref": "5e2ea14f259360a550e099d0fa66bee9dd15533df0a5e41a882fd48334e2d739",
+    "hands-a-vk": "640a084e3735c92e826c9df160a8208ca2ec24b3dcd2a6c596e89c3e46da4acf"
+  },
+  "matched_files": 118,
+  "hand_colour_deltas": {
+    "f2125": {
+      "pixels": 5,
+      "max_rgb_delta": 1,
+      "channels": [
+        0,
+        2,
+        3,
+        0
+      ],
+      "by_ordinal": {
+        "0": 3,
+        "2": 2
+      }
+    },
+    "f2500": {
+      "pixels": 2,
+      "max_rgb_delta": 1,
+      "channels": [
+        0,
+        1,
+        1,
+        0
+      ],
+      "by_ordinal": {
+        "0": 1,
+        "2": 1
+      }
+    },
+    "f251": {
+      "pixels": 1,
+      "max_rgb_delta": 1,
+      "channels": [
+        0,
+        0,
+        1,
+        0
+      ],
+      "by_ordinal": {
+        "2": 1
+      }
+    },
+    "f439": {
+      "pixels": 2,
+      "max_rgb_delta": 1,
+      "channels": [
+        0,
+        1,
+        1,
+        0
+      ],
+      "by_ordinal": {
+        "0": 1,
+        "2": 1
+      }
+    },
+    "f440": {
+      "pixels": 1,
+      "max_rgb_delta": 1,
+      "channels": [
+        0,
+        1,
+        0,
+        0
+      ],
+      "by_ordinal": {
+        "2": 1
+      }
+    },
+    "f441": {
+      "pixels": 2,
+      "max_rgb_delta": 1,
+      "channels": [
+        0,
+        2,
+        0,
+        0
+      ],
+      "by_ordinal": {
+        "0": 1,
+        "2": 1
+      }
+    },
+    "f710": {
+      "pixels": 2,
+      "max_rgb_delta": 1,
+      "channels": [
+        0,
+        0,
+        2,
+        0
+      ],
+      "by_ordinal": {
+        "0": 1,
+        "2": 1
+      }
+    },
+    "f712": {
+      "pixels": 1,
+      "max_rgb_delta": 1,
+      "channels": [
+        0,
+        1,
+        0,
+        0
+      ],
+      "by_ordinal": {
+        "0": 1
+      }
+    },
+    "f80": {
+      "pixels": 3,
+      "max_rgb_delta": 1,
+      "channels": [
+        0,
+        3,
+        0,
+        0
+      ],
+      "by_ordinal": {
+        "0": 2,
+        "2": 1
+      }
+    },
+    "f800": {
+      "pixels": 2,
+      "max_rgb_delta": 1,
+      "channels": [
+        0,
+        1,
+        1,
+        0
+      ],
+      "by_ordinal": {
+        "0": 2
+      }
+    }
+  },
+  "changed_pixels": 21,
+  "stream_digest_rule": "UTF-8 from marker name to end of row followed by LF in physical log order",
+  "engine": "0f745ce00",
+  "module": "56ea7028e",
+  "checker": "08fd22a01",
+  "control_result": {
+    "ok": false,
+    "error": "play 80: color bytes differ across pair"
+  },
+  "control_exit": 1,
+  "validation": {
+    "begun": 2947,
+    "presented": 2947,
+    "errors": 0,
+    "warnings": 0
+  },
+  "tint_candidate": {
+    "commit": "e734ca201",
+    "pinned_lines": 21,
+    "mutations_rejected": 26,
+    "vertex_unchanged": true,
+    "header_sha256": "6657fb0d9135de7a69d66cd7a8f27dec5106e91215af1036042bdc92b6e44bba"
+  },
+  "sha256": {
+    "hands-a.exe": "4f3a8b31c45368f610277418cef97cb619774b4a5e890420739dd27dd356c1de",
+    "draw-hands-a.dll": "9ce879e60a1212d2755377a251accb1a586dcb2f17075af007c8ee8dd84f311e",
+    "draw-hands-b.dll": "f0d99324b12c4d9b3728d9a81e23bbdd1663e2bb65236cca9f36022a98950d36",
+    "hands-a.log": "c82e8c0bffb1671a0f63dc456d0fb4e19254482f23c2562dd2251547338b17be",
+    "hands-a-cpu.log": "bd499d1efdeebc24b6150d6519c9bb1f3207a8422662a57521bd1c878ccce3d8",
+    "hands-recovered-python.log": "9829a1a5ecd0298aff2dd08d8bb7d0da52ad0e9fd9c3ff3aa3d711b33af129ec",
+    "hands-recovered-wall.json": "e2712ffe2c49d82155b68cd1810805b3970a5e7f79224274d4d8d3b5e228f22c",
+    "hands-recovered-actor.json": "d4535deac82a4e75a65a3a040343e3834fcec6352c86293b127c3c3ffab5bc71",
+    "hands-a-negative.json": "7ff179d362707d92c29c67c951cd002a8466289e535515fd501ab875abfa0222",
+    "hands-a-vk-textures.json": "ec1bb6975574eb230d540dee667661efc8c4347e47b09ba6cd9b09c5efae3b9d",
+    "hands-a-vk-comparison.json": "1093d6acbc14c7f91618987d5f5484b7b49385c0173346cf547b5afe584cc866",
+    "hands-precision/game_skin_spv_a.h": "f5996c8fc53a4c339d08e045d2de84f6f8b8be7fe0f565f595b3f860dd70f8a7",
+    "hands-precision/verify-b.log": "cad371bd41f44b9b0426298a5147a6960bc00861c4919830b9c7612ea2a9ce65",
+    "hands-precision/PSMain.asm": "51cdf4105c0e325579ef66134a98df0d16104e1b7b2b305a6afff6cd48c517e8",
+    "hands-precision/PSMain.cso": "0e37bb75c466e6b0d4e642ef1bfb771be4241cba0915847a09f09d19bc4810a6",
+    "hands-precision/skin.hlsl": "e776ed54b96825080e2e40cc7cbbbc3558683cf18bab7cb358364b9a5d6ad5d4",
+    "draw-hands-b.log": "1d368d615c345246c2588c7198e9227a723afef5ae51ca48725bab7dcc318aa1",
+    "hands-a-ref/run.json": "955564850d7524bf2d18b224c6d18b7c8ba91e0454a71af6f4f2c6fdbf51bb38",
+    "hands-a-ref/game.log": "4b58e3a7a6001333c4b1893fc483b0e4f42f9643e43b3791cbabb67c936ced0c",
+    "hands-a-ref/cordon-hands_20261214_170710.csv.route.csv": "0502ced4b7b9da7c2ca6953cc72e313256e78580afbcc4e711f38062f220143d",
+    "hands-a-vk/run.json": "0b2de658cb7c0b5b864c44246eda2f296d8b74aa98cd43ae7b5dcd905b35b0de",
+    "hands-a-vk/game.log": "5f195d96a5a772f89407f0694dc50fe6193577ab2372023a27cc9176d5bc8ee0",
+    "hands-a-vk/cordon-hands_20261214_171153.csv.route.csv": "0502ced4b7b9da7c2ca6953cc72e313256e78580afbcc4e711f38062f220143d"
+  }
+}
