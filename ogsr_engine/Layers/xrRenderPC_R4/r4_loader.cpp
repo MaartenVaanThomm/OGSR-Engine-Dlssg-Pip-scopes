@@ -3,7 +3,9 @@
 // N4.2 R4 control surface registration and N1 catalog bridge by Amazon Ergo
 // 1.0 (Bedrock US), model ID us.amazon.ergo-1.0, provider amazon-bedrock,
 // December 2026.
-// AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock).
+// N4.3 R4 ST/PM foliage registration by Amazon Ergo 1.0 (model ID:
+// us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
+// AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0; amazon-bedrock).
 // Marker fix byline: Mistral Vibe (mistral-large-4-0.0), 14 December 2026.
 #include "r4.h"
 
@@ -27,10 +29,13 @@
 #include "../xrRenderDX10/3DFluid/dx103DFluidVolume.h"
 #include "../../xr_3da/vk_startup.h"
 #include "../../Include/cordon_camera.h"
+#include <cmath>
 #include <d3dcompiler.h>
 #include "r4_level_diagnostic.h"
 #include "cordon_live.h"
 #include "../xrRender/FProgressive.h"
+#include "../xrRender/FTreeVisual.h"
+#include "../../Include/level_foliage.h"
 #include "../../Include/level_reader.h"
 #include "../../Include/level_reader_catalog.h"
 #include "../../Include/vk_surface_draws.h"
@@ -222,7 +227,11 @@ bool loadR4Surface(IReader& levelStream)
     }
 
     R4SurfaceSink sink;
-    if (!vk_level_textures::load(level, true, false, sink) || !sink.complete())
+    const bool foliage = vk_startup::options.foliage;
+    const bool loaded = foliage
+        ? vk_level_textures::load(level, true, true, sink)
+        : vk_level_textures::load(level, true, false, sink);
+    if (!loaded || !sink.complete())
     {
         r4surface::reset();
         level_catalog::instance().clear();
@@ -241,6 +250,7 @@ bool registerLiveReference(CRender& renderer, const std::vector<std::string>& fa
     scene.meshes.resize(renderer.Visuals.size());
     scene.ibCounts.clear();
     scene.surface = vk_startup::options.surface;
+    scene.foliage = vk_startup::options.foliage;
     uint32_t eligible = 0;
     if (scene.surface)
     {
@@ -262,7 +272,12 @@ bool registerLiveReference(CRender& renderer, const std::vector<std::string>& fa
     {
         auto* visual = renderer.Visuals[id];
         scene.ids.emplace(visual, id);
-        if (visual->Type != MT_NORMAL && visual->Type != MT_PROGRESSIVE) continue;
+        const bool treeST = visual->Type == MT_TREE_ST;
+        const bool treePM = visual->Type == MT_TREE_PM;
+        const bool tree = treeST || treePM;
+        if (visual->Type != MT_NORMAL && visual->Type != MT_PROGRESSIVE &&
+            !(scene.surface && scene.foliage && tree))
+            continue;
         const u32 material = visual->getLevelShaderId();
         if (!scene.surface)
         {
@@ -270,6 +285,121 @@ bool registerLiveReference(CRender& renderer, const std::vector<std::string>& fa
             const auto& name = family[material];
             if (visual->Type == MT_NORMAL && name != "default" && name != "def_shaders\\def_vertex"
                 && !name.starts_with("levels\\l01_escape_")) continue;
+        }
+
+        if (tree)
+        {
+            // N4.3 R4 foliage: use the actual FTreeVisual geometry and payload.
+            // Every identity, range, declaration, catalog and payload check is
+            // fail-closed; a malformed tree can never silently disappear.
+            if (!scene.surface || !scene.foliage || !material)
+                return false;
+            auto* treeVisual = smart_cast<FTreeVisual*>(visual);
+            if (!treeVisual)
+                return false;
+            const level_geometry::GeometryRef& ref = treeVisual->tree_geom;
+            if (!ref.valid || ref.vbId >= renderer.nDC.size() || ref.vbId >= renderer.nVB.size() ||
+                ref.ibId >= renderer.nIB.size() || ref.vCount == 0)
+                return false;
+            if (treeVisual->vBase != ref.vBase || treeVisual->vCount != ref.vCount ||
+                treeVisual->iBase != ref.iBase || treeVisual->iCount != ref.iCount)
+                return false;
+            if (renderer.nVB[ref.vbId] != treeVisual->p_rm_Vertices ||
+                renderer.nIB[ref.ibId] != treeVisual->p_rm_Indices)
+                return false;
+            auto* decl = renderer.nDC[ref.vbId].begin();
+            const u32 stride = static_cast<u32>(FVF::ComputeVertexSize(decl, 0));
+            if (stride != 32)
+                return false;
+            const level_geometry::VertexLayout layout = levelInvLayout(decl, stride, ref.vCount);
+            if (!vk_surface::canonicalTreeLayout(layout))
+                return false;
+            auto* vb = renderer.nVB[ref.vbId];
+            if (!vb)
+                return false;
+            D3D11_BUFFER_DESC vbDesc{};
+            vb->GetDesc(&vbDesc);
+            if ((static_cast<uint64_t>(ref.vBase) + ref.vCount) * stride > vbDesc.ByteWidth ||
+                ref.ibId >= scene.ibCounts.size() ||
+                static_cast<uint64_t>(ref.iBase) + ref.iCount > scene.ibCounts[ref.ibId])
+                return false;
+
+            const level_catalog::VisualEntry* entry = level_catalog::instance().findVisual(id);
+            if (!entry || entry->type != visual->Type || entry->shaderId != material ||
+                !entry->normal.ref.valid || entry->normal.ref.vbId != ref.vbId ||
+                entry->normal.ref.ibId != ref.ibId || entry->normal.ref.vBase != ref.vBase ||
+                entry->normal.ref.vCount != ref.vCount || entry->normal.ref.iBase != ref.iBase ||
+                entry->normal.ref.iCount != ref.iCount ||
+                entry->normal.ref.lodCount != ref.lodCount)
+                return false;
+            if (material >= family.size())
+                return false;
+
+            level_view::Draw draw{};
+            draw.visual = id;
+            draw.material = material;
+            draw.vb = ref.vbId;
+            draw.ib = ref.ibId;
+            draw.stride = stride;
+            draw.baseVertex = ref.vBase;
+            draw.vertexCount = ref.vCount;
+            draw.firstIndex = ref.iBase;
+            draw.indexCount = ref.iCount;
+            const level_surface::Binding* binding = nullptr;
+            u32 resolvedUv = 0;
+            if (!level_surface::resolve(draw, binding, resolvedUv) || !binding || resolvedUv != 24u)
+                return false;
+
+            cordon_live::Mesh registered;
+            registered.draw = draw;
+            registered.type = visual->Type;
+            registered.tree = true;
+            registered.treePm = treePM;
+            registered.progressive = treePM;
+            if (treePM)
+            {
+                if (ref.lodCount == 0)
+                    return false;
+                u32 windowCount = 0;
+                const level_catalog::SlideWindow* windows =
+                    level_catalog::instance().getWindows(entry->normal, windowCount);
+                if (!windows || windowCount == 0 || windowCount != ref.lodCount ||
+                    entry->normal.windowCount != windowCount)
+                    return false;
+                registered.windows.reserve(windowCount);
+                for (u32 w = 0; w < windowCount; ++w)
+                {
+                    const level_catalog::SlideWindow& window = windows[w];
+                    if (window.num_verts > ref.vCount)
+                        return false;
+                    if (window.num_tris != 0 && window.num_verts == 0)
+                        return false;
+                    const uint64_t relativeEnd =
+                        static_cast<uint64_t>(window.offset) + static_cast<uint64_t>(window.num_tris) * 3u;
+                    const uint64_t absoluteEnd = static_cast<uint64_t>(ref.iBase) + relativeEnd;
+                    if (relativeEnd > ref.iCount || absoluteEnd > scene.ibCounts[ref.ibId] ||
+                        absoluteEnd > UINT32_MAX)
+                        return false;
+                    registered.windows.push_back({window.offset, window.num_verts, window.num_tris});
+                }
+            }
+            else
+            {
+                if (ref.lodCount != 0 || entry->normal.windowCount != 0 ||
+                    ref.iCount == 0 || (ref.iCount % 3u) != 0u)
+                    return false;
+            }
+
+            for (u32 f = 0; f < level_foliage::kInstanceFloats; ++f)
+            {
+                const float value = treeVisual->tree_data.data[f];
+                if (!std::isfinite(value))
+                    return false;
+                registered.treeInstance.data[f] = value;
+            }
+            scene.meshes[id] = std::move(registered);
+            ++eligible;
+            continue;
         }
 
         const auto* mesh = smart_cast<Fvisual*>(visual);
@@ -435,7 +565,19 @@ void cordon_live::referenceFrame()
     view.directory = std::wstring(root) + L"\\f" + std::to_wstring(s.play);
     std::memcpy(view.viewProjection, &s.vp._11, sizeof(view.viewProjection));
     view.draws = s.draws;
-    const bool ok = CreateDirectoryW(view.directory.c_str(), nullptr) && r4diag::submit(view, RImplementation);
+    view.foliage = scene.foliage;
+    if (scene.foliage)
+        view.trees = s.trees;
+    bool valid = true;
+    if (scene.foliage)
+    {
+        std::string error;
+        valid = level_foliage::validate(view, error);
+        if (!valid)
+            Msg("! R4FOLIAGE validation failed: %s", error.c_str());
+    }
+    const bool ok = valid && CreateDirectoryW(view.directory.c_str(), nullptr) &&
+        r4diag::submit(view, RImplementation);
     Msg("CORDONREF play=%d draws=%zu ok=%u", s.play, view.draws.size(), unsigned(ok));
 }
 

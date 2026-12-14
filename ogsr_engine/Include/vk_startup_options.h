@@ -4,6 +4,8 @@
 // N4.1 -vk_textures opt-in by Amazon Ergo 1.0 (Bedrock US), December 2026.
 // N4.2 paired reduced static surfaces by Amazon Ergo 1.0 (Bedrock US),
 // model ID us.amazon.ergo-1.0, provider amazon-bedrock, December 2026.
+// N4.3 instanced foliage opt-ins by Amazon Ergo 1.0 (model ID:
+// us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
 // AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock).
 #include <string_view>
 
@@ -24,6 +26,7 @@ struct Options
     bool reference = false;
     bool liveReference = false;
     bool surface = false; // -vk_surface (Vulkan DLL) or -r4_surface (R4 control, no DLL)
+    bool foliage = false; // -vk_foliage or -r4_foliage; always paired with its backend's surface
     bool omitDraw = false;
     bool shiftTransform = false;
     unsigned pose = 0;
@@ -42,6 +45,8 @@ inline Options Select(const wchar_t* const* args, int count)
     bool autoStart = false;
     bool vkSurface = false;
     bool r4Surface = false;
+    bool vkFoliage = false;
+    bool r4Foliage = false;
     bool nonR4Renderer = false;
 
     for (int i = 0; i < count; ++i)
@@ -82,6 +87,10 @@ inline Options Select(const wchar_t* const* args, int count)
             vkSurface = true;
         else if (arg == L"-r4_surface")
             r4Surface = true;
+        else if (arg == L"-vk_foliage")
+            vkFoliage = true;
+        else if (arg == L"-r4_foliage")
+            r4Foliage = true;
         else if (arg == L"-vk_controls")
             result.controls = true;
         else if (arg == L"-vk_startup_only")
@@ -117,8 +126,15 @@ inline Options Select(const wchar_t* const* args, int count)
     }
 
     result.surface = vkSurface || r4Surface;
+    result.foliage = vkFoliage || r4Foliage;
 
-    if (vkSurface && r4Surface)
+    if (vkFoliage && r4Foliage)
+        result.error = "choose one foliage diagnostic backend";
+    else if (vkFoliage && !vkSurface)
+        result.error = "Vulkan foliage diagnostics require -vk_surface";
+    else if (r4Foliage && !r4Surface)
+        result.error = "R4 foliage diagnostics require -r4_surface";
+    else if (vkSurface && r4Surface)
         result.error = "choose one surface diagnostic backend";
     else if (vkSurface && (!result.live || !result.world || !result.textures))
         result.error = "Vulkan surface diagnostics require -vk_live -vk_world -vk_textures";
@@ -156,6 +172,7 @@ inline Options Select(const wchar_t* const* args, int count)
     {
         result.mode = Mode::invalid;
         result.surface = false;
+        result.foliage = false;
     }
     else if (probe || probeDump)
         result.mode = Mode::probe;

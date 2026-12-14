@@ -1,4 +1,8 @@
-// CPU-only tests for Vulkan N4.2 reduced static surface selection.
+// N4.2 reduced static surface selection.
+// N4.3 canonical tree layout and ST/PM selection tests by Amazon Ergo 1.0
+// (model ID: us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
+// AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0; amazon-bedrock).
+//
 // Amazon Ergo 1.0 (Bedrock US), model ID us.amazon.ergo-1.0,
 // provider amazon-bedrock, December 2026.
 // AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock).
@@ -9,6 +13,7 @@
 #include "../ogsr_engine/Include/vk_surface_draws.h"
 
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include <utility>
 #include <vector>
@@ -50,6 +55,22 @@ level_reader::VertexBuffer makeSurfaceVb(uint32_t uvOffset)
         vb.elements.push_back(elem(24, 4, 10)); // Color4x8 COLOR0 padding
         vb.elements.push_back(elem(28, 6, 5));  // Short2 TEXCOORD0 at 28
     }
+    vb.bytes.assign(static_cast<size_t>(vb.vertexCount) * vb.stride, 0x5Au);
+    return vb;
+}
+
+level_reader::VertexBuffer makeTreeVb()
+{
+    level_reader::VertexBuffer vb;
+    vb.stride = 32;
+    vb.vertexCount = 16;
+    vb.elements = {
+        elem(0, 2, 0),  // Float3 POSITION0
+        elem(12, 4, 3), // Color4x8 NORMAL0
+        elem(16, 4, 6), // Color4x8 TANGENT0
+        elem(20, 4, 7), // Color4x8 BINORMAL0
+        elem(24, 7, 5), // Short4 TEXCOORD0 at 24
+    };
     vb.bytes.assign(static_cast<size_t>(vb.vertexCount) * vb.stride, 0x5Au);
     return vb;
 }
@@ -344,6 +365,15 @@ TEST(VkSurface, CanonicalLayoutsAcceptBothCordonTailsAndRejectOthers)
     level_geometry::VertexLayout wrongOrder = uv28;
     std::swap(wrongOrder.elements[4], wrongOrder.elements[5]);
     CHECK_EQ(vk_surface::canonicalUvOffset(wrongOrder), 0u);
+
+    const level_geometry::VertexLayout treeLayout =
+        level_reader_catalog::detail::makeLayout(makeTreeVb());
+    CHECK(vk_surface::canonicalTreeLayout(treeLayout));
+    CHECK_EQ(vk_surface::canonicalUvOffset(treeLayout), 0u);
+    level_geometry::VertexLayout treeShort2 = treeLayout;
+    treeShort2.elements[4].type = level_geometry::Short2;
+    CHECK(!vk_surface::canonicalTreeLayout(treeShort2));
+    CHECK(!vk_surface::canonicalTreeLayout(tree)); // six-element static tail
 }
 
 TEST(VkSurface, RejectsCatalogWindowMismatch)
@@ -358,4 +388,93 @@ TEST(VkSurface, RejectsCatalogWindowMismatch)
     CHECK(!vk_surface::select(fixture.level, selection, error));
     CHECK(selection.entries.empty());
     CHECK(error.find("catalog window") != std::string::npos);
+}
+
+TEST(VkSurface, FoliageRegistersStAndPmWithCanonicalTreeLayout)
+{
+    CatalogScope scope;
+    Fixture fixture;
+    fixture.level.normalVbs.push_back(makeTreeVb());
+    fixture.level.visuals[4].normal.ref = geom(3, 0, 0, 16, 0, 12);
+
+    level_reader::Visual pm = visual(8, level_reader::kTypeTreePm, 1);
+    pm.normal.ref = geom(3, 0, 0, 16, 0, 12);
+    pm.normal.windows = {{0, 2, 4}, {4, 2, 4}};
+    pm.normal.swiSource = level_reader::SwiSource::Global;
+    fixture.level.visuals.push_back(pm);
+
+    CHECK(prepare(fixture));
+    level_surface::instance().foliage = true;
+
+    std::vector<uint32_t> uv;
+    std::string error;
+    CHECK(vk_surface::normalUvOffsets(fixture.level, uv, error));
+    CHECK_EQ(uv.size(), 4u);
+    CHECK_EQ(uv[3], vk_game::treeLayout);
+
+    vk_surface::Selection selection;
+    CHECK(vk_surface::select(fixture.level, selection, error));
+    CHECK(error.empty());
+    CHECK_EQ(selection.entries.size(), 6u);
+    CHECK_EQ(selection.entries[4].draw.visual, 4u);
+    CHECK_EQ(selection.entries[4].draw.ordinal, 4u);
+    CHECK_EQ(selection.entries[4].draw.stride, 32u);
+    CHECK(selection.entries[4].windows.empty());
+    CHECK_EQ(selection.entries[5].draw.visual, 8u);
+    CHECK_EQ(selection.entries[5].draw.ordinal, 5u);
+    CHECK_EQ(selection.entries[5].windows.size(), 2u);
+    CHECK_EQ(selection.entries[5].windows[1].offset, 4u);
+    CHECK_EQ(selection.entries[5].windows[1].vertices, 4u);
+    CHECK_EQ(selection.entries[5].windows[1].triangles, 2u);
+
+    const level_surface::Binding* binding = nullptr;
+    uint32_t resolvedUv = 0;
+    CHECK(level_surface::resolve(selection.entries[4].draw, binding, resolvedUv));
+    CHECK(binding != nullptr);
+    CHECK_EQ(resolvedUv, 24u);
+}
+
+TEST(VkSurface, FoliageRejectsNonCanonicalTreeLayoutInsteadOfSkipping)
+{
+    CatalogScope scope;
+    Fixture fixture;
+    level_reader::VertexBuffer tree = makeTreeVb();
+    tree.elements[4].type = 6; // Short2 tail: neither a static nor a tree layout
+    fixture.level.normalVbs.push_back(tree);
+    fixture.level.visuals[4].normal.ref = geom(3, 0, 0, 16, 0, 12);
+    CHECK(prepare(fixture));
+    level_surface::instance().foliage = true;
+
+    vk_surface::Selection selection;
+    std::string error;
+    CHECK(!vk_surface::select(fixture.level, selection, error));
+    CHECK(selection.entries.empty());
+    CHECK(error.find("canonical Short4") != std::string::npos);
+}
+
+TEST(VkSurface, FoliageRejectsPmWindowBeyondTheWidenedAbsoluteIndexRange)
+{
+    CatalogScope scope;
+    Fixture fixture;
+    fixture.level.normalVbs.push_back(makeTreeVb());
+    fixture.level.visuals[4].normal.ref = geom(3, 0, 0, 16, 0, 12);
+    level_reader::Visual pm = visual(8, level_reader::kTypeTreePm, 1);
+    pm.normal.ref = geom(3, 0, 0, 16, 0, 12);
+    pm.normal.windows = {{4, 2, 4}}; // legal in the catalog, widened below after populate
+    pm.normal.swiSource = level_reader::SwiSource::Global;
+    fixture.level.visuals.push_back(pm);
+    CHECK(prepare(fixture));
+    const level_catalog::VisualEntry* entry = level_catalog::instance().findVisual(8);
+    CHECK(entry != nullptr);
+    level_catalog::instance().windows[entry->normal.windowBegin] = {8, 2, 4};
+    fixture.level.visuals[8].normal.windows[0] = {8, 2, 4}; // iBase 0 + 8 + 6 > iCount 12
+    level_surface::instance().foliage = true;
+
+    vk_surface::Selection selection;
+    std::string error;
+    CHECK(!vk_surface::select(fixture.level, selection, error));
+    CHECK(selection.entries.empty());
+    if (error.find("absolute index range") == std::string::npos)
+        std::printf("PM range error: %s\n", error.c_str());
+    CHECK(error.find("absolute index range") != std::string::npos);
 }

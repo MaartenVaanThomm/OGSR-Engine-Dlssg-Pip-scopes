@@ -6,6 +6,8 @@
 // N4.1 -vk_textures selection tests by Amazon Ergo 1.0 (Bedrock US), December 2026.
 // N4.2 paired reduced surface selection tests by Amazon Ergo 1.0 (Bedrock US),
 // model ID us.amazon.ergo-1.0, provider amazon-bedrock, December 2026.
+// N4.3 foliage pairing tests by Amazon Ergo 1.0 (model ID: us.amazon.ergo-1.0;
+// provider: amazon-bedrock), 14 December 2026.
 // AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock).
 
 namespace
@@ -178,4 +180,31 @@ TEST(VkStartup, R4SurfaceNeedsLiveReferenceAndStaysOffTheDll)
     CHECK(surface.mode == Mode::r4);
     CHECK(surface.error == nullptr);
     CHECK(surface.surface && surface.liveReference && !surface.world && !surface.textures && !surface.live);
+    CHECK(!surface.foliage);
+}
+
+TEST(VkStartup, FoliageRequiresItsOwnSurfaceAndRejectsMixedBackends)
+{
+    CHECK(!Select({}).foliage);
+    CHECK(Select({L"-vk_foliage"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_foliage"}).mode == Mode::invalid);
+    CHECK(Select({L"-renderer_r5_vk", L"-vk_controls", L"-vk_world", L"-vk_live",
+        L"-vk_textures", L"-vk_foliage", L"-load", L"save"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_foliage", L"-r4_live_world", L"-start", L"server(escape)"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_foliage", L"-r4_surface", L"-r4_live_world", L"-start",
+        L"server(escape)", L"-vk_foliage"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_foliage", L"-r4_surface", L"-r4_live_world", L"-start",
+        L"server(escape)", L"-vk_surface"}).mode == Mode::invalid);
+
+    const auto vk = Select({L"-renderer_r5_vk", L"-vk_controls", L"-vk_world", L"-vk_live",
+        L"-vk_textures", L"-vk_surface", L"-vk_foliage", L"-load", L"save"});
+    CHECK(vk.mode == Mode::game);
+    CHECK(vk.error == nullptr);
+    CHECK(vk.surface && vk.foliage && vk.live && vk.world && vk.textures);
+
+    const auto r4 = Select({L"-r4_foliage", L"-r4_surface", L"-r4_live_world", L"-start",
+        L"server(escape)"});
+    CHECK(r4.mode == Mode::r4);
+    CHECK(r4.error == nullptr);
+    CHECK(r4.surface && r4.foliage && r4.liveReference && !r4.world && !r4.textures && !r4.live);
 }

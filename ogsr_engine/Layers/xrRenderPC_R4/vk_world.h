@@ -1,16 +1,20 @@
 // Native level lifetime and N3 diagnostic camera. GPT-6.3 Astra (Codex).
 // N4.2 reduced static surfaces by Amazon Ergo 1.0 (Bedrock US),
 // model ID us.amazon.ergo-1.0, provider amazon-bedrock, December 2026.
-// AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock).
+// N4.3 instanced foliage by Amazon Ergo 1.0 (model ID: us.amazon.ergo-1.0;
+// provider: amazon-bedrock), 14 December 2026.
+// AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0; amazon-bedrock).
 #pragma once
 #include <limits>
 #include <vector>
 
 #include "../../Include/vk_static_draws.h"
 #include "../../Include/vk_surface_draws.h"
+#include "../../Include/level_foliage.h"
 #include "../../Include/level_reader_catalog.h"
 #include "../../Include/level_texture.h"
 #include "../../Include/level_surface.h"
+#include "../../Include/vk_tree_instances.h"
 // A supplies this header; accept either the R4 directory or Include layout.
 #if __has_include("vk_level_textures.h")
 #include "vk_level_textures.h"
@@ -89,6 +93,10 @@ class VkLevelWorld
     uint32_t lastGeneration = 0;
     uint32_t resident = 0;
     level_reader::Level level;
+    // N4.3 dense per-visual tree payloads from the original packed `level`
+    // bytes. Kept outside cordon_live::scene so visibility setup/reload cannot
+    // invalidate the borrowed instances used by treeFrame.
+    std::vector<level_view::TreeInstance> treeInstances;
     bool visibilityLoaded = false;
     bool reloading = false;
     bool catalogLoaded = false;
@@ -116,6 +124,7 @@ class VkLevelWorld
         progress("st_loading_spatial_db");
         scene.native = true;
         scene.surface = surface != nullptr;
+        scene.foliage = vk_startup::options.foliage;
         scene.ibCounts.clear();
         scene.ibCounts.reserve(level.normalIbs.size());
         for (const auto& ib : level.normalIbs)
@@ -127,11 +136,23 @@ class VkLevelWorld
             for (const auto& entry : surface->entries)
             {
                 if (entry.draw.visual >= scene.meshes.size()) return false;
+                const level_reader::Visual& visual = level.visuals[entry.draw.visual];
                 auto& m = scene.meshes[entry.draw.visual];
                 m.draw = entry.draw;
-                const bool progressive = level.visuals[entry.draw.visual].type == level_reader::kTypeProgressive;
-                m.progressive = progressive;
-                if (progressive && entry.windows.empty()) return false;
+                m.type = visual.type;
+                if (visual.type == level_reader::kTypeTreeSt || visual.type == level_reader::kTypeTreePm)
+                {
+                    if (!scene.foliage || entry.draw.visual >= treeInstances.size()) return false;
+                    m.tree = true;
+                    m.treePm = visual.type == level_reader::kTypeTreePm;
+                    m.progressive = m.treePm;
+                    m.treeInstance = treeInstances[entry.draw.visual];
+                }
+                else
+                {
+                    m.progressive = visual.type == level_reader::kTypeProgressive;
+                }
+                if (m.progressive && entry.windows.empty()) return false;
                 for (const auto& w : entry.windows)
                     m.windows.push_back({w.offset, w.vertices, w.triangles});
             }
@@ -232,6 +253,7 @@ class VkLevelWorld
     {
         const auto* data = static_cast<const uint8_t*>(stream.begin());
         std::vector<uint8_t> geom, geomx;
+        treeInstances.clear();
         if (!data || !readGeometry("level.geom", geom) || !readGeometry("level.geomx", geomx))
         {
             error = "missing packed geometry";
@@ -239,7 +261,28 @@ class VkLevelWorld
         }
         // The engine has already consumed the header. Borrow the complete level
         // without moving its cursor or closing the caller's reader.
-        return level_reader::decode({data, data + stream.length()}, geom, geomx, level, error);
+        if (!level_reader::decode({data, data + stream.length()}, geom, geomx, level, error))
+        {
+            treeInstances.clear();
+            return false;
+        }
+        if (vk_startup::options.foliage)
+        {
+            std::string treeError;
+            if (!vk_trees::decode({data, data + stream.length()}, level, treeInstances, treeError))
+            {
+                error = "tree instances: " + treeError;
+                treeInstances.clear();
+                return false;
+            }
+            if (treeInstances.size() != level.visuals.size())
+            {
+                error = "tree instances: dense visual count mismatch";
+                treeInstances.clear();
+                return false;
+            }
+        }
+        return true;
     }
 
 public:
@@ -260,6 +303,12 @@ public:
         }
         progress();
         const bool surface = vk_startup::options.surface;
+        const bool foliage = vk_startup::options.foliage;
+        if (foliage && !surface)
+        {
+            Msg("! R5VK world foliage requested without surface mode");
+            return false;
+        }
         progress("st_loading_shaders");
         if (!level_reader::verify_retained(level, error) ||
             !vk_static::select(level, selected, error))
@@ -312,7 +361,10 @@ public:
         if (surface)
         {
             vk_world_texture::Sink sink(resident);
-            if (!vk_level_textures::load(level, true, false, sink) || !sink.complete())
+            const bool loaded = foliage
+                ? vk_level_textures::load(level, true, true, sink)
+                : vk_level_textures::load(level, true, false, sink);
+            if (!loaded || !sink.complete())
             {
                 vk_level_textures::unload();
                 clearLoadedCatalog();
@@ -456,7 +508,44 @@ public:
         renderer.HOM.DispatchRender();
         renderer.main_pass_static(graph);
         const auto& s = cordon_live::scene.sample;
-        return !s.invalid && vk_game::api->worldFrame(resident, &s.vp._11, s.draws.data(),
+        if (s.invalid) return false;
+        if (vk_startup::options.foliage)
+        {
+            if (!vk_game::api->treeFrame || s.trees.size() > 0xFFFFFFFFull)
+                return false;
+            // Validate the exact portable view first. The ABI batch array is a
+            // borrowed POD side table: its instance pointers refer to the
+            // sample's vectors and are only valid for this treeFrame call.
+            level_view::View view{};
+            view.pip = false;
+            view.frame = Device.dwFrame;
+            view.play = s.play < 0 ? 0u : static_cast<uint32_t>(s.play);
+            view.width = Device.dwWidth;
+            view.height = Device.dwHeight;
+            std::memcpy(view.viewProjection, &s.vp._11, sizeof(view.viewProjection));
+            view.draws = s.draws;
+            view.trees = s.trees;
+            view.foliage = true;
+            std::string error;
+            if (!level_foliage::validate(view, error))
+            {
+                Msg("! R5VK foliage validation failed: %s", error.c_str());
+                return false;
+            }
+            std::vector<vk_game::TreeBatch> batches;
+            batches.reserve(s.trees.size());
+            for (const level_view::TreeBatch& tree : s.trees)
+            {
+                if (tree.instances.empty() || tree.instances.size() > 0xFFFFFFFFull)
+                    return false;
+                batches.push_back({tree.ordinal, tree.lod, tree.instances.data(),
+                    static_cast<uint32_t>(tree.instances.size())});
+            }
+            return vk_game::api->treeFrame(resident, &s.vp._11, s.draws.data(),
+                static_cast<uint32_t>(s.draws.size()), cordon_live::capturePlay(s.play),
+                batches.data(), static_cast<uint32_t>(batches.size()));
+        }
+        return vk_game::api->worldFrame(resident, &s.vp._11, s.draws.data(),
             static_cast<uint32_t>(s.draws.size()), cordon_live::capturePlay(s.play));
     }
 
@@ -474,6 +563,7 @@ public:
         if (visibilityLoaded) unloadVisibility();
         resident = 0;
         surfaceBegun = false;
+        treeInstances.clear();
         level = {};
     }
 };
