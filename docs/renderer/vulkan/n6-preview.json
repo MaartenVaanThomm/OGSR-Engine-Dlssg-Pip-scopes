@@ -1,0 +1,133 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "scope": "Private post-review recording. The save clip failed the single-swapchain requirement. Use fresh-b and fresh-c for qualification.",
+  "engine": "e52b570c9",
+  "test_module": "3335228d6",
+  "final_sha256": "4df1bb2b4b4be1107032acad0899d60d7010f1285035cab9d547c3e6b6b94bfb",
+  "export": {
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "codec_name": "hevc",
+        "codec_tag_string": "hvc1",
+        "width": 2560,
+        "height": 1440,
+        "pix_fmt": "yuv420p",
+        "color_range": "tv",
+        "color_space": "bt709",
+        "color_transfer": "bt709",
+        "color_primaries": "bt709",
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "30/1",
+        "nb_frames": "18043"
+      }
+    ],
+    "format": {
+      "duration": "601.433333",
+      "size": "348345929"
+    }
+  },
+  "inspection": {
+    "count": 18043,
+    "min_frame_std": 17.804,
+    "min_label_std": 69.559,
+    "min_label_peak": 235,
+    "white_edges": 0
+  },
+  "chapters": 23,
+  "runs": {
+    "walk-c": {
+      "presents": 2947,
+      "swapchains": 2,
+      "errors": 0,
+      "warnings": 0,
+      "restored": true,
+      "source_frames": 7150,
+      "source_sha256": "e0cf5f7675d2e0fc1dbe2471665640fc2a8be6892472a63f1b503265054c0d77",
+      "segment_sha256": "dd5b4df7b3f86f3c94a08c3570a07df7e8bce2ebee7577fbbbf02d50b42e0c15",
+      "matrix_checks": 3,
+      "mean_luma_difference": 0.7445,
+      "max_frame_mean_luma_difference": 3.1743
+    },
+    "inventory-b": {
+      "presents": 457,
+      "swapchains": 2,
+      "errors": 0,
+      "warnings": 0,
+      "restored": true,
+      "source_frames": 2469,
+      "source_sha256": "b983d09238ce4881eaece85b862d284676ba2c26469de70d3a52585414ec8e45",
+      "segment_sha256": "81c7f31faf21b4f0d2c13232ad662d4dbe44d41672c9773a96ed42fd053b6f06",
+      "matrix_checks": 5,
+      "mean_luma_difference": 0.5398,
+      "max_frame_mean_luma_difference": 0.637
+    },
+    "menu-hud": {
+      "presents": 405,
+      "swapchains": 2,
+      "errors": 0,
+      "warnings": 0,
+      "restored": true,
+      "source_frames": 2192,
+      "source_sha256": "13223b5694cd04a3c0da03cf8e7036caf5c47beb17c993a7dcb01fdea765b208",
+      "segment_sha256": "aac7b6154acf2d1bd5df71e53a86c6144299643c071d261164576c3a4c67e5a5",
+      "matrix_checks": 5,
+      "mean_luma_difference": 0.552,
+      "max_frame_mean_luma_difference": 0.6259
+    },
+    "save": {
+      "presents": 1497,
+      "swapchains": 2,
+      "errors": 0,
+      "warnings": 0,
+      "restored": true,
+      "source_frames": 6232,
+      "source_sha256": "c414688c971fe32f54e3526a477c174ed26d260ffa2aad7ccfbf7faf759a0248",
+      "segment_sha256": "540b19446e085a02a328bcb6ecf582bcbd3a7aff8215c8b15feb557ed83ce19c",
+      "matrix_checks": 4,
+      "mean_luma_difference": 0.5982,
+      "max_frame_mean_luma_difference": 1.6198
+    }
+  },
+  "sha256": {
+    "preview/export-audit.json": "31e028a379b0dbb5070f1d1f71bd43514c5f9b62f2bc1e2a461f31699cd6f9e0",
+    "preview/chapters.ffmeta": "1b4ee36dd440d643be6b26c03babaf115797020c56b6badf1b27933e9b28d9c8",
+    "preview/runs.ffconcat": "06ae51c3b20850e4afe6994a501850d1643f289562ad1909b91c43f7c9adf1f1",
+    "preview/inventory-b-flat_cordon-check.json": "dffcc2519e5a422ee2d625b7467b34ca9beaab4f6bc500832eee5151778fbf05",
+    "preview/inventory-b-inventory-check.json": "255bcadc775395d5f5b4f1dace50e50d714c2890904d66bf31bddb437b5b9c74",
+    "preview/menu-hud-flat_cordon-check.json": "d889f36368c36ddd3db1665e1cd2bf831ffdb22acd5fac0ea9ec207eb64ccf79",
+    "preview/walk-c-controls.json": "bb6ff8dc249ff062b681e33597c97807d1903bb46e282848cb61a381ed9a782c",
+    "preview/save-recheck.json": "b27ce394f1a26a3845d0a05eb3257712c90286027b848532f0353ed2652c489c",
+    "preview/save-recording-comparison.json": "0ef60ebbf35744502afaffd85b6e0d20a0eb762bebede8091beaf114a1d188de",
+    "preview/inventory-hud/run.json": "ef4e075ff2076e7ce0ed4ad77f3694b92fa066a0ba295cbb5d6fd1b1febfb84f",
+    "preview/walk-hud/run.json": "14e1101a413a8883157941676a5488c81b56b286835b62074c402d24d28c478d",
+    "preview/walk-b/run.json": "672192d519e57456158fda485a6417d1afe97cac11e1bd6207a26360d1c84109",
+    "preview/walk-c/game.log": "dc6d0cb3b8e4e913fca52ea1799dbdad7a8b2dc6ce438e3d837579f35b8176d7",
+    "preview/walk-c/run.json": "6b909abb07fb0d5132263b6f6ff8d45a3d76e87060ea3dd026024ebd83c6d082",
+    "preview/walk-c/ffmpeg.log": "bd8b90b3f566e8c9efdb49527a6cbce19b34129086c0093225494bda5d80ee96",
+    "preview/walk-c/scene-check.json": "41c0d533c0e109c6f46dda60e0d972549bd1458321809995ef77ce7b587c6db6",
+    "preview/walk-c/segment.mp4.log": "3434ddeef9d5a4d80445cd84e1aad3be3930f6a336d517e5d893e8d8b2838bbf",
+    "preview/inventory-b/game.log": "da6157665fde051f2148d5633fe27ca04f7e6d7916916177cced2589558113e5",
+    "preview/inventory-b/run.json": "307436b479967008b15ba275b009948ac20754eb107aafc123b914d193106c02",
+    "preview/inventory-b/ffmpeg.log": "4f6c15426db0e1cd21cd92233fe676975a164a27245bd628883664c45f6f667e",
+    "preview/inventory-b/scene-check.json": "e3f9d083f42624e2222987cdc5e73abb74745a2e7b127c8400e40ecea4ac0f7d",
+    "preview/inventory-b/segment.mp4.log": "28157d515a78e068e593d69fbf2e6ac0a4e43c800efe02e429823f761b87a3c7",
+    "preview/menu-hud/game.log": "925112ba9c884183e00512381452d87e464c5038c35f853905acee5981d1afe3",
+    "preview/menu-hud/run.json": "a9846eef83cce493862f53c21207961891898af1ec20d07b1be6286cdb95b6b9",
+    "preview/menu-hud/ffmpeg.log": "0d8c9fcd969e83b480178c7976c4ac48bc8f0cc8865902f2e32e901193ddbc8c",
+    "preview/menu-hud/scene-check.json": "19c3e1ce4456d320f95271b28026dadd912a75f5b72a05767cfaf4745fb44b44",
+    "preview/menu-hud/segment.mp4.log": "7fc51a590f8b084264d3aaad1c31d103253d16afdc8e9b5a2d31551410c4d1a4",
+    "preview/save/game.log": "13f9114fdd45153a85767c0135a8ddd5012c835feaf31a73649320fb7901efcc",
+    "preview/save/run.json": "be4a41d7a62285eb97d290a0f1e2105a84524532f0316145e7b4cfa5b2e900bd",
+    "preview/save/ffmpeg.log": "666aa412a17dbab9f7bce829b0ccf37eb4e1674749041dcfd047ca53d01fa51e",
+    "preview/save/scene-check.json": "9edaf4beafae8c05d3c299958b11aa661933872ba77e936828cac8d7fbd44b4f",
+    "preview/save/segment.mp4.log": "ac9b6d44889432a615f9d7ad838fe57885adcde020be2166926da715e2b92f0d",
+    "save-b.exe": "9f0417ca828117100caed1120c4fda0cfc64ca1f120c654476178db5a984311b",
+    "segoe-n6.dll": "d860b681c8d366e596fb4079dd52ef57fd64a79222e8b0eacf9b616a81f85f58",
+    "run-full-n6.ps1": "a33d3d30f870d09354703152ce88db0101f96a3511d279ab424ed279222a846d",
+    "run-full-save-next.ps1": "bf971eacb01b58d2f408e9e76e7e41e3496f4cf4145b9650ade6637311e7bc39",
+    "run-fit-n6.ps1": "c6cd6d3cdecee4008f04ea8145c890181ba38933acb7a370ed9240adeaa65cda"
+  }
+}
