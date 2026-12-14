@@ -1,5 +1,9 @@
 """Verify the surface shader build with real SDK tools. GLM-5.3-flash (T3 Code), worker N4.2 GLSL.
 Tree controls (surface_tree.vert) by GLM-5.3-flash (T3 Code), worker N4.3 GLSL.
+The treeprecise control strips the N43Precision hypothesis position
+transform (row variables and the instancePosition sink); glslang keeps the
+row decorations while the sink stays precise, so both are required to
+collapse the transform and hit the pinned exact count.
 
 Runs compile_surface.py (glslangValidator, spirv-val, spirv-dis reflection)
 against copies of surface.vert/surface_tree.vert/surface.frag, byte-compares
@@ -71,8 +75,9 @@ def verify(built):
              "tree input contract"),
             ("treevarying", v, f, t.replace("layout(location=1) out vec3 objectNormal", "layout(location=3) out vec3 objectNormal"),
              "tree output contract"),
-            ("treeprecise", v, f, t.replace("precise vec3 instancePosition", "vec3 instancePosition"),
-             "tree vertex math lost its NoContraction"),
+            ("treeprecise", v, f, t.replace("precise float row", "float row")
+                                   .replace("precise vec3 instancePosition", "vec3 instancePosition"),
+             "NoContraction (precise) decorations, differing from the pinned"),
             ("treepush", v, f, t.replace("float alphaRef; } pc;", "float alphaRef; float extra; } pc;"),
              "treeVertex push constant members"),
             ("treematrix", v, f, t.replace("layout(push_constant)", "layout(push_constant, row_major)"),
