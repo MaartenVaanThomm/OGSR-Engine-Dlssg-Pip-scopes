@@ -59,6 +59,9 @@
 // engine worker. The gloss contract it targets is level_gloss.h by GLM 5.3
 // Flash (Z.ai, T3 Code) with static parallax by Muse Spark (Meta, T3 Code);
 // the DX12 reference loader is by Muse Spark (Meta MSL, T3 Code).
+// Extended by Gemini 4 Hydrogen (Medium) (Google Antigravity), N71StaticDraw3,
+// 14 December 2026: glass Extra disposition (S_SET + strict_sorting true +
+// blending 1 + z_write false).
 
 #include <cmath>
 #include <cstddef>
@@ -208,6 +211,12 @@ struct BlenderScript {
     uint32_t tessellation = 0; // 'tesselation' (CBlender_deffer_flat token)
     std::string detailName;  // terrain 'detail_name' (oT2_Name, may be "$null")
     std::string r2r, r2g, r2b, r2a; // terrain 'r2_r'..'r2_a'
+    bool hasStrictSorting = false; // 'strict_sorting' (S_SET glass gate)
+    bool strictSorting = false;
+    bool hasBlending = false;      // 'blending' (S_SET glass gate)
+    uint32_t blending = 0;
+    bool hasZWrite = false;        // 'z_write' (S_SET glass gate)
+    bool zWrite = false;
 };
 
 // One level chunk 2 shader table entry: "family/tex0,tex1,..." split once at
@@ -341,9 +350,25 @@ public:
             break;
         default:
             // Extra and Unsupported classes: alpha_blend (the transparent
-            // extras) is read when present, nothing else.
+            // extras) and S_SET sorting/blending/z_write (glass) are read when
+            // present, nothing else.
             if (ini_.hasKey(familyLower, "alpha_blend"))
                 s.alphaBlend = parseBool(ini_.value(familyLower, "alpha_blend"));
+            if (ini_.hasKey(familyLower, "strict_sorting")) {
+                s.hasStrictSorting = true;
+                s.strictSorting = parseBool(ini_.value(familyLower, "strict_sorting"));
+            }
+            if (ini_.hasKey(familyLower, "blending")) {
+                uint32_t b = 0;
+                if (parseU32(ini_.value(familyLower, "blending"), b)) {
+                    s.hasBlending = true;
+                    s.blending = b;
+                }
+            }
+            if (ini_.hasKey(familyLower, "z_write")) {
+                s.hasZWrite = true;
+                s.zWrite = parseBool(ini_.value(familyLower, "z_write"));
+            }
             break;
         }
         out = std::move(s);
@@ -924,9 +949,9 @@ inline Status makeBinding(const Variant& v, const LiveParams& live, size_t image
 enum class Disposition : uint8_t { Reserved, Opaque, Extra, Unsupported };
 
 // The only N6-only diagnostic families (N7.md material selection): water, the
-// two transparent families and the wallmark blend. Exact lower-case family
+// two transparent families, wallmark blend and glass. Exact lower-case family
 // names; no substring or prefix matching.
-enum class Extra : uint32_t { None, Water, Transparent, Wallmark };
+enum class Extra : uint32_t { None, Water, Transparent, Wallmark, Glass };
 
 inline Extra classifyExtra(std::string_view familyLower) {
     if (familyLower == "effects\\water")
@@ -935,17 +960,23 @@ inline Extra classifyExtra(std::string_view familyLower) {
         return Extra::Transparent;
     if (familyLower == "effects\\wallmarkblend")
         return Extra::Wallmark;
+    if (familyLower == "glass")
+        return Extra::Glass;
     return Extra::None;
 }
 
 // An extra family is accepted only when its shipped section really is what the
 // name claims: water and wallmark are screen-set blenders, the transparent
-// families are the alpha-blended aref blenders.
+// families are the alpha-blended aref blenders, and glass is S_SET with
+// strict_sorting true, blending 1 and z_write false.
 inline bool extraConsistent(Extra extra, const BlenderScript& script) {
     switch (extra) {
     case Extra::Water:
     case Extra::Wallmark: return script.className == "S_SET";
     case Extra::Transparent: return blenderClassFromName(script.className) == BlenderClass::Aref && script.alphaBlend;
+    case Extra::Glass:
+        return script.className == "S_SET" && script.hasStrictSorting && script.strictSorting &&
+               script.hasBlending && script.blending == 1u && script.hasZWrite && !script.zWrite;
     default: return false;
     }
 }

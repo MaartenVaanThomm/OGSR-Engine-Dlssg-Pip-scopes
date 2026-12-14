@@ -16,6 +16,8 @@
 // N7.1 unload() no longer unloads CLight_DB a second time after a successful unloadVisibility() (partial-load cleanup kept)
 // by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // N7.1 fail-closed static gate check on missing catalog by Gemini 4 Hydrogen (Medium), 14 December 2026.
+// N71StaticDraw scoped Vulkan r_dtex_paralax_range right after g_fSCREEN in frame() by Mistral Vibe (mistral-large-4-0), 14 December 2026.
+// N71StaticDraw2 by Gemini 4 Hydrogen (Medium) (Google Antigravity), 14 December 2026: scope r_dtex_paralax_range to staticArmed() and fail closed via failStatic.
 #pragma once
 #include <limits>
 #include <vector>
@@ -424,7 +426,7 @@ public:
         {
             vk_level_textures::unload();
             clearLoadedCatalog();
-            Msg("LEVELSTATIC error missing_catalog");
+            cordon_live::failStatic("missing_catalog");
             return false;
         }
         if (surface)
@@ -556,7 +558,13 @@ public:
         ++graph.marker;
         // Mirror CalculateInternal's native-extent SSA constants. No RCache.
         extern float g_fSCREEN, r_ssaLOD_A, r_ssaLOD_B;
+        extern float r_dtex_paralax_range, ps_r2_df_parallax_range;
         g_fSCREEN = float(Device.dwWidth * Device.dwHeight) * _sqr(90.f / Device.fFOV) * (EPS_S + ps_r__LOD);
+        // [N71StaticDraw] scoped Vulkan r_dtex_paralax_range immediately after
+        // g_fSCREEN from CalculateInternal, same formula as r2_R_calculate.cpp,
+        // so the armed static selection sees the real parallax range.
+        if (cordon_live::staticArmed())
+            r_dtex_paralax_range = ps_r2_df_parallax_range * g_fSCREEN / (1024.f * 768.f);
         r_ssaDISCARD = _sqr(ps_r__ssaDISCARD) / g_fSCREEN;
         r_ssaLOD_A = _sqr(ps_r2_ssaLOD_A / 3) / g_fSCREEN;
         r_ssaLOD_B = _sqr(ps_r2_ssaLOD_B / 3) / g_fSCREEN;
@@ -566,7 +574,12 @@ public:
         renderer.HOM.DispatchRender();
         renderer.main_pass_static(graph);
         const auto& s = cordon_live::scene.sample;
-        if (s.invalid) return false;
+        if (s.invalid)
+        {
+            if (cordon_live::staticArmed())
+                cordon_live::failStatic(s.staticError ? s.staticError : "invalid_sample");
+            return false;
+        }
         const bool lit = vk_startup::options.atmosphere;
         // [N6.1] -vk_rigid: the CPU-only dynamic walk of the same device frame.
         // The harvest sits between the static pass (CORDONLIVE) and submission,

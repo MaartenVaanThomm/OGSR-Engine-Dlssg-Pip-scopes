@@ -361,7 +361,9 @@ void R_dsgraph_structure::r_dsgraph_insert_static(dxRender_Visual* pVisual)
     if (SSA <= r_ssaDISCARD)
         return;
 
-    if (cordon_live::collecting && cordon_live::observe(pVisual, SSA))
+    // [N71StaticDraw] the real dist_sqr from CalcSSA travels into the armed
+    // static material selection; unarmed routes are unchanged.
+    if (cordon_live::collecting && cordon_live::observe(pVisual, SSA, dist_sqr))
         return;
 
     // Distortive geometry should be marked and R2 special-cases it

@@ -21,6 +21,8 @@
 // local re-implementation of the DX12 loader's bind rule over a sparse fake
 // SPass), the explicit extras, Unsupported dispositions, the catalog append
 // with rollback and bad-input controls. No D3D, device or game state.
+// Extended by Gemini 4 Hydrogen (Medium) (Google Antigravity), N71StaticDraw3,
+// 14 December 2026: glass Extra verification (valid/invalid/unknown).
 
 namespace
 {
@@ -662,6 +664,7 @@ TEST(LevelStaticMaterialResolver, ExtrasAreExactlyTheFourNamedFamilies)
     CHECK(classifyExtra("def_shaders\\def_trans") == Extra::Transparent);
     CHECK(classifyExtra("def_shaders\\def_trans_v") == Extra::Transparent);
     CHECK(classifyExtra("effects\\wallmarkblend") == Extra::Wallmark);
+    CHECK(classifyExtra("glass") == Extra::Glass);
     // The opaque families the first version wrongly excluded are NOT extras.
     for (const char* opaque : {"default", "def_shaders\\def_vertex", "def_shaders\\def_aref_noblend",
                                "def_shaders\\def_objects_lod", "flora\\leaf_wave", "flora\\trunk_wave",
@@ -669,7 +672,7 @@ TEST(LevelStaticMaterialResolver, ExtrasAreExactlyTheFourNamedFamilies)
                                "levels\\l01_escape_detritus"})
         CHECK(classifyExtra(opaque) == Extra::None);
     // Unsampled non-deferred families, near misses and substrings are not extras either.
-    for (const char* other : {"effects\\glow", "glass", "details\\lod", "effects\\water_r2", "def_shaders\\def_trans_x",
+    for (const char* other : {"effects\\glow", "details\\lod", "glass_2", "models\\xglass", "effects\\water_r2", "def_shaders\\def_trans_x",
                               "x_def_trans", "def_trans", "Effects\\Water", "", "effects\\wallmark", "flora\\"})
         CHECK(classifyExtra(other) == Extra::None);
 }
@@ -1430,11 +1433,15 @@ TEST(LevelStaticMaterialResolver, CordonFamiliesAreAllResolvedOrExplicitlyClassi
                               "def_shaders\\def_trans_v"})
             CHECK(byFamily[f] == Disposition::Extra);
         // Unsampled non-deferred families are Unsupported with a reason, never flat, never extras.
-        for (const char* f : {"effects\\glow", "glass", "details\\lod"})
+        // Note: kCordonLtx's synthetic [glass] lacks strict_sorting=true and z_write=false, so it
+        // must remain Unsupported (extra_class_mismatch).
+        for (const char* f : {"effects\\glow", "details\\lod"})
         {
             CHECK(byFamily[f] == Disposition::Unsupported);
             CHECK(reasons[f].rfind("class_unsupported", 0) == 0);
         }
+        CHECK(byFamily["glass"] == Disposition::Unsupported);
+        CHECK(reasons["glass"].rfind("extra_class_mismatch", 0) == 0);
         // Every opaque entry binds in both qualities with sane live values.
         std::string verr;
         const bool valid = r.validate(goodLive(), verr);
@@ -1802,4 +1809,84 @@ TEST(LevelStaticMaterialResolver, MixedCaseAndExtensionsAreNormalizedBeforeLooku
     for (const std::string& n : names)
         CHECK(n == detail::lowerAscii(n));
     CHECK_EQ(names.size(), size_t(3)); // B + bump + bump#
+}
+
+TEST(LevelStaticMaterialResolver, GlassExtraRequiresExactRealFlags)
+{
+    const char* validGlassLtx = R"LTX(
+[glass]
+class = S_SET
+priority = 2, 0, 3
+strict_sorting = true
+base_name = $base0
+blending = 1
+z_write = false
+)LTX";
+    {
+        FakeIni ini(validGlassLtx);
+        LtxScripts scripts(ini);
+        FakeDescription d;
+        std::vector<std::string> names{"stock_tex"};
+        Resolver r;
+        std::string error;
+        CHECK(build(r, {"", "glass/prop\\prop_lampa_none"}, scripts, d, RuleFlags{}, names, error));
+        CHECK(r.entries[1].disp == Disposition::Extra);
+        CHECK(r.entries[1].extra == Extra::Glass);
+        CHECK_EQ(r.extraCount, 1u);
+        CHECK_EQ(names.size(), size_t(1)); // stock catalog unchanged
+        Quality q = Quality::LQ;
+        CHECK(r.select(1, 1.f, 1.f, 1.f, false, q) == Status::Extra);
+    }
+
+    const char* invalidCases[] = {
+        "[glass]\nclass = S_SET\nblending = 1\nz_write = false\n",
+        "[glass]\nclass = S_SET\nstrict_sorting = false\nblending = 1\nz_write = false\n",
+        "[glass]\nclass = S_SET\nstrict_sorting = true\nblending = 0\nz_write = false\n",
+        "[glass]\nclass = S_SET\nstrict_sorting = true\nblending = 5\nz_write = false\n",
+        "[glass]\nclass = S_SET\nstrict_sorting = true\nz_write = false\n",
+        "[glass]\nclass = S_SET\nstrict_sorting = true\nblending = 1\n",
+        "[glass]\nclass = S_SET\nstrict_sorting = true\nblending = 1\nz_write = true\n",
+        "[glass]\nclass = MODEL\nstrict_sorting = true\nblending = 1\nz_write = false\n",
+    };
+    for (const char* ltx : invalidCases)
+    {
+        FakeIni ini(ltx);
+        LtxScripts scripts(ini);
+        FakeDescription d;
+        std::vector<std::string> names;
+        Resolver r;
+        std::string error;
+        CHECK(build(r, {"", "glass/prop\\prop_lampa_none"}, scripts, d, RuleFlags{}, names, error));
+        CHECK(r.entries[1].disp == Disposition::Unsupported);
+        CHECK(r.entries[1].reason.rfind("extra_class_mismatch", 0) == 0);
+        Quality q = Quality::LQ;
+        CHECK(r.select(1, 1.f, 1.f, 1.f, false, q) == Status::Unsupported);
+    }
+}
+
+TEST(LevelStaticMaterialResolver, GlassNearMissesStayUnsupported)
+{
+    const char* ltx = R"LTX(
+[glass_custom]
+class = S_SET
+strict_sorting = true
+blending = 1
+z_write = false
+[models\xglass]
+class = MODEL
+strict_sorting = true
+blending = 1
+z_write = false
+)LTX";
+    FakeIni ini(ltx);
+    LtxScripts scripts(ini);
+    FakeDescription d;
+    std::vector<std::string> names;
+    Resolver r;
+    std::string error;
+    CHECK(build(r, {"", "glass_custom/prop\\prop_lampa_none", "models\\xglass/prop\\prop_lampa_none"},
+                scripts, d, RuleFlags{}, names, error));
+    CHECK(r.entries[1].disp == Disposition::Unsupported);
+    CHECK(r.entries[2].disp == Disposition::Unsupported);
+    CHECK(names.empty());
 }

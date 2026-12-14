@@ -76,7 +76,10 @@
 // vk_lighting::sectorToSigned), the boot view logs its LEVELIVE view row directly
 // before LEVELLIGHTBOOT (and nothing else), and an unlogged accepted preplay view
 // ends the boot window. Regular play rows and the inactive route are unchanged.
-// AI-Model: Claude Sonnet 5.5 (claude-sonnet-5-5).
+// N71StaticDraw2 (Gemini 4 Hydrogen (Medium), Google Antigravity, 14 December 2026):
+// log LEVELSTATIC and sampled-only LEVELGBMAT/LEVELGBGLOSS/LEVELGBLEAF/LEVELGBDETAIL/LEVELGBPOM
+// after vk_lighting_bridge::logAccepted in commit() (no boot/preplay GB logs).
+// AI-Model: Claude Sonnet 5.5 (claude-sonnet-5-5); Gemini 4 Hydrogen (Medium).
 
 #include "../../Include/level_object_lifetime.h"
 #include "../../Include/level_rigid.h"
@@ -606,6 +609,33 @@ inline Commit commit()
             // chunks on the existing vk_hands::handsSample plays.
             fail("light_log_failed");
             return Commit::Failed;
+        }
+        if (cordon_live::staticArmed())
+        {
+            if (liveSample.invalid ||
+                liveSample.staticMaterial.size() != liveSample.draws.size() ||
+                liveSample.staticGloss.size() != liveSample.draws.size() ||
+                liveSample.staticHemi.size() != liveSample.draws.size() ||
+                liveSample.staticQuality.size() != liveSample.draws.size())
+            {
+                cordon_live::failStatic(liveSample.staticError ? liveSample.staticError : "static_stream_mismatch");
+                fail("static_stream_invalid");
+                return Commit::Failed;
+            }
+            Msg("%s", cordon_static::levelStaticLine(dev, g.framePlay, liveSample.staticStats, liveSample.skipped).c_str());
+            if (sampled)
+            {
+                std::string rows;
+                cordon_static::appendSampledGbRows(rows, dev, liveSample.staticMaterial, liveSample.staticGloss);
+                size_t pos = 0;
+                while (pos < rows.size())
+                {
+                    const size_t nl = rows.find('\n', pos);
+                    Msg("%s", rows.substr(pos, nl == std::string::npos ? nl : nl - pos).c_str());
+                    if (nl == std::string::npos) break;
+                    pos = nl + 1;
+                }
+            }
         }
     }
     else if (lightingAccepted)

@@ -17,6 +17,19 @@
 // N7.1 the sample and finish() keep the native IRender_Sector::sector_id_t width (only the legacy
 // CORDONLIVE %u field is narrowed, explicitly), so the invalid-sector sentinel survives to
 // cordon_rigid.h; by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// N71StaticDraw (Mistral Vibe, mistral-large-4-0, 14 December 2026): armed staticInputs only -
+// observe() takes the real dist_sqr from CalcSSA, selects per-draw quality via
+// vk_static_material::select, skips the explicit known extras in both controls, keeps one
+// matched ordered opaque stream with contiguous ordinals, resolves material/gloss/hemi words
+// and logs LEVELSTATIC plus the DX12 LEVELGBMAT/LEVELGBGLOSS/LEVELGBDETAIL/LEVELGBPOM rows
+// (grammars copied from the DX12 level_live_bridge.h at fcef15e26) on sampled main views.
+// N71StaticDraw2 (Gemini 4 Hydrogen (Medium), Google Antigravity, 14 December 2026): fix
+// global externs, dense quality + merged tree instance count, capacity preservation,
+// bitwise sameGloss, matched R4 !native + rimp_select_sh_static + deferred classification
+// verification, bounded per-family diagnostics, failStatic disconnect-before-quit once.
+// N71StaticDraw3 (Gemini 4 Hydrogen (Medium), Google Antigravity, 14 December 2026):
+// restore N6 structural skip before staticAdmit, ExtraFamily::Glass + R4 pass0 usability
+// check, first failure diagnostic (shaderId/visualId/status/indexCount/type, pathless).
 // AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0; amazon-bedrock); Gemini 4 Hydrogen (Medium); Mistral Vibe (mistral-large-4-0); Claude Sonnet 5.5 (claude-sonnet-5-5).
 #pragma once
 #include "../../Include/level_foliage.h"
@@ -26,12 +39,16 @@
 #include "../../Include/vk_skin.h"
 #include "../../xr_3da/vk_startup.h"
 #include "../../xrGame/ImmersionReplay.h"
+#include "../xrRender/xrRender_console.h"
 #include "vk_flat_bridge.h"
+#include "vk_static_material.h"
+#include "cordon_static.h"
 #include "../../xr_3da/IGame_Persistent.h"
 #include <string>
 #include <unordered_map>
 
 extern float ps_r__LOD_k;
+extern float r_dtex_paralax_range; // [N71StaticDraw] scoped Vulkan value set in vk_world.h frame()
 
 namespace cordon_live
 {
@@ -56,6 +73,10 @@ struct TreeGroup
     std::vector<Window> windows; // full source window table
     int32_t lod = -1;            // selected PM window, or -1 for ST
     u32 batch = 0;
+    // [N71StaticDraw] armed-only group identity: quality and the shared gloss
+    // binding must match for every merged tree instance.
+    level_static_material::Quality quality = level_static_material::Quality::HQ;
+    level_gloss::Binding gloss{};
 };
 struct Sample
 {
@@ -65,6 +86,15 @@ struct Sample
     level_catalog::Fnv1a64 lod, candidates, traversal;
     u32 count{}, progressive{}, empty{}, skipped{}, sectors{}, treeZero{};
     bool invalid{};
+    // [N71StaticDraw] armed-only accepted opaque stream bookkeeping: one
+    // material word, gloss binding, hemi binding and quality per accepted
+    // ordinal, plus the per-view stats behind the LEVELSTATIC row.
+    cordon_static::Stats staticStats{};
+    std::vector<float> staticMaterial;
+    std::vector<level_gloss::Binding> staticGloss;
+    std::vector<level_hemi::Binding> staticHemi;
+    std::vector<level_static_material::Quality> staticQuality;
+    const char* staticError = nullptr;
     int play = -1;
     IRender_Sector::sector_id_t sector = 0; // [N7 M1] real sector (native width, N7.1) for the LEVELIVE row
     Fmatrix vp{};
@@ -85,8 +115,11 @@ struct Scene
     bool surface{};
     bool foliage{};
     bool atmosphere{};
+    u8 extraDiagMask = 0; // [N71StaticDraw2] bounded per-family diagnostics once per generation
 };
 inline Scene scene;
+inline bool staticFailed = false;
+inline bool staticDiagLogged = false;
 // Only the job inside main_pass_static collects. Shadow and secondary contexts
 // on other threads must never append to a main-view record.
 inline thread_local Scene* collecting = nullptr;
@@ -178,10 +211,22 @@ inline void begin()
     trees.clear();
     auto groups = std::move(s.treeGroups);
     groups.clear();
+    auto mat = std::move(s.staticMaterial);
+    mat.clear();
+    auto gloss = std::move(s.staticGloss);
+    gloss.clear();
+    auto hemi = std::move(s.staticHemi);
+    hemi.clear();
+    auto qual = std::move(s.staticQuality);
+    qual.clear();
     s = {};
     s.draws = std::move(draws);
     s.trees = std::move(trees);
     s.treeGroups = std::move(groups);
+    s.staticMaterial = std::move(mat);
+    s.staticGloss = std::move(gloss);
+    s.staticHemi = std::move(hemi);
+    s.staticQuality = std::move(qual);
     s.play = ImmersionReplay::Recording() ? ImmersionReplay::PlayFrameIndex() : -1;
     s.vp = Device.mFullTransform;
     if (scene.atmosphere)
@@ -190,6 +235,147 @@ inline void begin()
 }
 
 inline void word(level_catalog::Fnv1a64& hash, u32 value) { hash.updateBytes(&value, sizeof(value)); }
+
+// [N71StaticDraw] the new active static path starts only with the armed
+// staticInputs switch; every unarmed route below is byte-identical.
+inline bool staticArmed() { return vk_startup::options.staticInputs; }
+
+// [N71StaticDraw2] fail closed armed only: one pathless error line, defer
+// disconnect before quit, never double-log.
+inline void failStatic(const char* token)
+{
+    scene.sample.invalid = true;
+    if (!scene.sample.staticError)
+        scene.sample.staticError = token ? token : "invalid_sample";
+    if (staticFailed)
+        return;
+    staticFailed = true;
+    Msg("LEVELSTATIC error %s", scene.sample.staticError);
+    if (Engine.Event.Peek("KERNEL:disconnect") == FALSE)
+        Engine.Event.Defer("KERNEL:disconnect");
+    if (Engine.Event.Peek("KERNEL:quit") == FALSE)
+        Engine.Event.Defer("KERNEL:quit");
+}
+
+// Live word sources read now, at observation time (generation + console).
+// Uses the actual global declarations from xrRender_console.h.
+inline level_static_material::LiveParams staticLiveParams()
+{
+    level_static_material::LiveParams live;
+    live.floraDry = ps_ssfx_florafixes_1.z;
+    live.floraWet = ps_ssfx_florafixes_1.w;
+    live.parallaxHeight = ps_r2_df_parallax_h;
+    live.pom[0] = ps_ssfx_pom.x;
+    live.pom[1] = ps_ssfx_pom.y;
+    live.pom[2] = ps_ssfx_pom.z;
+    live.pom[3] = ps_ssfx_pom.w;
+    live.steepParallaxActive = ps_r2_ls_flags.test(R2FLAG_STEEP_PARALLAX) != 0;
+    live.pomRefine = ps_ssfx_pom_refine != FALSE;
+    return live;
+}
+
+// [N71StaticDraw] armed-only per-draw admission by shader id with the real
+// dist_sqr from CalcSSA and the actual visual radius. On the matched R4 route
+// (!collecting->native) a valid shader is required and the actual
+// rimp_select_sh_static PHASE_NORMAL element is compared against E[HQ/LQ];
+// extras are verified excluded under R4 deferred classification. Never touches
+// visual->shader on Vulkan.
+inline level_static_material::Status staticAdmit(const dxRender_Visual* visual, const Mesh& mesh,
+    float dist_sqr, level_static_material::Quality& q, cordon_static::ExtraFamily& ex,
+    const char*& failToken)
+{
+    ex = cordon_static::ExtraFamily::None;
+    failToken = nullptr;
+    // getVisData() is non-const; the observed visual is never const at the call site.
+    const float radius = const_cast<dxRender_Visual*>(visual)->getVisData().sphere.R;
+    const level_static_material::Status st =
+        vk_static_material::select(mesh.draw.material, dist_sqr, radius, r_dtex_paralax_range, false, q);
+    if (st == level_static_material::Status::Extra)
+    {
+        ex = cordon_static::extraFamilyOf(vk_static_material::generation().resolver, mesh.draw.material);
+        if (ex == cordon_static::ExtraFamily::None)
+        {
+            failToken = "static_extra_unknown";
+            return level_static_material::Status::BadInput;
+        }
+    }
+    else if (st != level_static_material::Status::Ok)
+    {
+        failToken = "static_select_failed";
+        return st;
+    }
+    if (!collecting->native)
+    {
+        if (!visual->shader)
+        {
+            failToken = "static_r4_shader_missing";
+            return level_static_material::Status::BadInput;
+        }
+        ShaderElement* sh = RImplementation.rimp_select_sh_static(
+            const_cast<dxRender_Visual*>(visual), dist_sqr, CRender::PHASE_NORMAL);
+        if (st == level_static_material::Status::Ok)
+        {
+            ShaderElement* expected = visual->shader->E[static_cast<u32>(q)]._get();
+            if (!sh || sh != expected)
+            {
+                failToken = "static_r4_element_mismatch";
+                return level_static_material::Status::BadInput;
+            }
+        }
+        else
+        {
+            if (!sh || sh->passes.empty() || !sh->passes[0]._get())
+            {
+                failToken = "static_extra_pass0_missing";
+                return level_static_material::Status::BadInput;
+            }
+            const u32 priority = sh->flags.iPriority;
+            const bool strict = sh->flags.bStrictB2F != FALSE;
+            const bool wmark = sh->flags.bWmark != FALSE;
+            const bool deferredAccepted = !strict && !wmark && ((priority / 2u) == 0u);
+            const u8 bit = static_cast<u8>(1u << static_cast<u32>(ex));
+            if ((collecting->extraDiagMask & bit) == 0 || deferredAccepted)
+            {
+                collecting->extraDiagMask |= bit;
+                Msg("LEVELSTATICEXTRA family=%s priority=%u strict=%u wmark=%u deferred_accepted=%u",
+                    cordon_static::extraFamilyName(ex), priority,
+                    unsigned(strict ? 1 : 0), unsigned(wmark ? 1 : 0),
+                    unsigned(deferredAccepted ? 1 : 0));
+            }
+            if (deferredAccepted)
+            {
+                failToken = "static_extra_deferred_accepted";
+                return level_static_material::Status::BadInput;
+            }
+        }
+    }
+    return st;
+}
+
+// [N71StaticDraw] exactly one material, gloss, hemi and quality word per
+// accepted ordinal; any failure fails the view closed (armed only).
+inline bool staticRecord(Sample& s, const level_view::Draw& d, level_static_material::Quality q)
+{
+    float materialWord = 0.f;
+    level_gloss::Binding gloss{};
+    level_hemi::Binding hemi{};
+    if (vk_static_material::material(d.material, q, materialWord) != level_static_material::Status::Ok)
+        return false;
+    if (vk_static_material::binding(d.material, q, staticLiveParams(), gloss) != level_static_material::Status::Ok)
+        return false;
+    if (!level_hemi::resolve(d, hemi))
+        return false;
+    if (q == level_static_material::Quality::HQ) ++s.staticStats.hq; else ++s.staticStats.lq;
+    ++s.staticStats.instances;
+    s.staticMaterial.push_back(materialWord);
+    s.staticGloss.push_back(gloss);
+    s.staticHemi.push_back(hemi);
+    s.staticQuality.push_back(q);
+    cordon_static::digestDraw(s.staticStats, materialWord, gloss, hemi.source, hemi.image);
+    cordon_static::countHemi(s.staticStats, hemi.source);
+    return true;
+}
+
 inline void visit(u32 sector, u32 frustums)
 {
     if (!collecting) return;
@@ -199,7 +385,13 @@ inline void visit(u32 sector, u32 frustums)
     word(s.traversal, frustums);
 }
 
-inline bool sameTreeGroup(const TreeGroup& group, const Mesh& mesh, int32_t lod)
+inline bool sameGloss(const level_gloss::Binding& a, const level_gloss::Binding& b)
+{
+    return cordon_static::sameGloss(a, b);
+}
+
+inline bool sameTreeGroup(const TreeGroup& group, const Mesh& mesh, int32_t lod, level_static_material::Quality q,
+    const level_gloss::Binding& gloss)
 {
     const level_view::Draw& a = group.geometry;
     const level_view::Draw& b = mesh.draw;
@@ -207,6 +399,10 @@ inline bool sameTreeGroup(const TreeGroup& group, const Mesh& mesh, int32_t lod)
         a.material != b.material || a.vb != b.vb || a.ib != b.ib || a.stride != b.stride ||
         a.baseVertex != b.baseVertex || a.vertexCount != b.vertexCount ||
         a.firstIndex != b.firstIndex || a.indexCount != b.indexCount)
+        return false;
+    // [N71StaticDraw] armed only: quality is part of the group identity and
+    // every shared member must carry the matching gloss binding.
+    if (staticArmed() && (group.quality != q || !sameGloss(group.gloss, gloss)))
         return false;
     if (group.windows.size() != mesh.windows.size())
         return false;
@@ -224,12 +420,21 @@ inline bool sameTreeGroup(const TreeGroup& group, const Mesh& mesh, int32_t lod)
 // (type, shader, geometry/base spans, all windows and selected LOD), never on
 // the renderer's CRC alone. The first compatible candidate owns the draw and
 // batch; later instances append in encounter order and count as skipped.
-inline bool observeTree(const Mesh& mesh, float ssa, level_view::Draw d)
+inline bool observeTree(const Mesh& mesh, float ssa, level_view::Draw d, level_static_material::Quality q)
 {
     auto& s = collecting->sample;
     if (!collecting->surface || !collecting->foliage)
     {
         s.invalid = true;
+        return collecting->native;
+    }
+    // [N71StaticDraw] armed only: resolve this candidate's gloss binding once
+    // for the group identity check and the accepted batch.
+    level_gloss::Binding armedGloss{};
+    if (staticArmed() && vk_static_material::binding(d.material, q, staticLiveParams(), armedGloss) != level_static_material::Status::Ok)
+    {
+        s.invalid = true;
+        if (!s.staticError) s.staticError = "static_tree_gloss_failed";
         return collecting->native;
     }
 
@@ -291,7 +496,7 @@ inline bool observeTree(const Mesh& mesh, float ssa, level_view::Draw d)
 
     for (const TreeGroup& group : s.treeGroups)
     {
-        if (!sameTreeGroup(group, mesh, selectedLod))
+        if (!sameTreeGroup(group, mesh, selectedLod, q, armedGloss))
             continue;
         ++s.skipped;
         level_view::TreeBatch& batch = s.trees[group.batch];
@@ -301,6 +506,8 @@ inline bool observeTree(const Mesh& mesh, float ssa, level_view::Draw d)
             return collecting->native;
         }
         batch.instances.push_back(mesh.treeInstance);
+        if (staticArmed())
+            ++s.staticStats.instances;
         return collecting->native;
     }
 
@@ -310,6 +517,12 @@ inline bool observeTree(const Mesh& mesh, float ssa, level_view::Draw d)
         return collecting->native;
     }
     d.ordinal = static_cast<u32>(s.draws.size());
+    if (staticArmed() && !staticRecord(s, d, q))
+    {
+        s.invalid = true;
+        if (!s.staticError) s.staticError = "static_tree_record_failed";
+        return collecting->native;
+    }
     s.draws.push_back(d);
 
     level_view::TreeBatch batch{};
@@ -326,6 +539,8 @@ inline bool observeTree(const Mesh& mesh, float ssa, level_view::Draw d)
     group.windows = mesh.windows;
     group.lod = selectedLod;
     group.batch = batchIndex;
+    group.quality = q;      // [N71StaticDraw] armed group identity
+    group.gloss = armedGloss;
     s.treeGroups.push_back(std::move(group));
     // progressive counts issued PM batches only; merged PM candidates were
     // already accounted as skipped above.
@@ -334,7 +549,7 @@ inline bool observeTree(const Mesh& mesh, float ssa, level_view::Draw d)
     return collecting->native;
 }
 
-inline bool observe(const dxRender_Visual* visual, float ssa)
+inline bool observe(const dxRender_Visual* visual, float ssa, float dist_sqr)
 {
     auto& s = collecting->sample;
     const auto found = collecting->ids.find(visual);
@@ -346,10 +561,59 @@ inline bool observe(const dxRender_Visual* visual, float ssa)
     const auto& mesh = collecting->meshes[found->second];
     ++s.count;
     word(s.candidates, found->second);
+    // N6 structural skip before armed static selection so zero-indexCount
+    // structural visuals (e.g. MT_LOD) retain their existing skipped count.
     if (!mesh.tree && !mesh.draw.indexCount)
     {
         ++s.skipped;
         return collecting->native;
+    }
+    // [N71StaticDraw] armed-only static material gate; unarmed routes never
+    // enter this block. Extras are skipped in both controls and counted per
+    // family; unsupported/reserved/unknown fail the view closed, armed only.
+    level_static_material::Quality armedQuality = level_static_material::Quality::HQ;
+    if (staticArmed())
+    {
+        cordon_static::ExtraFamily ex{};
+        const char* failToken = nullptr;
+        const level_static_material::Status st = staticAdmit(visual, mesh, dist_sqr, armedQuality, ex, failToken);
+        if (st == level_static_material::Status::Extra)
+        {
+            switch (ex)
+            {
+            case cordon_static::ExtraFamily::Water: ++s.staticStats.extras.water; break;
+            case cordon_static::ExtraFamily::DefTrans: ++s.staticStats.extras.defTrans; break;
+            case cordon_static::ExtraFamily::DefTransV: ++s.staticStats.extras.defTransV; break;
+            case cordon_static::ExtraFamily::Wallmark: ++s.staticStats.extras.wallmark; break;
+            case cordon_static::ExtraFamily::Glass: ++s.staticStats.extras.glass; break;
+            default:
+                s.invalid = true;
+                if (!s.staticError) s.staticError = "static_extra_unknown";
+                if (!staticDiagLogged)
+                {
+                    staticDiagLogged = true;
+                    Msg("LEVELSTATIC diag shader=%u visual=%u status=%s index_count=%u type=%u",
+                        mesh.draw.material, mesh.draw.visual, level_static_material::statusName(st),
+                        mesh.draw.indexCount, mesh.type);
+                }
+                return collecting->native;
+            }
+            ++s.skipped;
+            return collecting->native;
+        }
+        if (st != level_static_material::Status::Ok)
+        {
+            s.invalid = true;
+            if (!s.staticError) s.staticError = failToken ? failToken : "static_select_failed";
+            if (!staticDiagLogged)
+            {
+                staticDiagLogged = true;
+                Msg("LEVELSTATIC diag shader=%u visual=%u status=%s index_count=%u type=%u",
+                    mesh.draw.material, mesh.draw.visual, level_static_material::statusName(st),
+                    mesh.draw.indexCount, mesh.type);
+            }
+            return collecting->native;
+        }
     }
     auto d = mesh.draw;
     if (collecting->surface)
@@ -362,7 +626,7 @@ inline bool observe(const dxRender_Visual* visual, float ssa)
         }
     }
     if (mesh.tree)
-        return observeTree(mesh, ssa, d);
+        return observeTree(mesh, ssa, d, armedQuality);
     if (mesh.progressive && mesh.windows.empty())
     {
         s.invalid = true;
@@ -410,6 +674,14 @@ inline bool observe(const dxRender_Visual* visual, float ssa)
         d.indexCount = w.triangles * 3;
     }
     d.ordinal = static_cast<u32>(s.draws.size());
+    // [N71StaticDraw] armed only: one material, gloss, hemi and quality word
+    // per accepted ordinal, before the draw enters the matched stream.
+    if (staticArmed() && !staticRecord(s, d, armedQuality))
+    {
+        s.invalid = true;
+        if (!s.staticError) s.staticError = "static_record_failed";
+        return collecting->native;
+    }
     s.draws.push_back(d);
     return collecting->native;
 }
@@ -452,11 +724,20 @@ inline void finish(IRender_Sector::sector_id_t sector)
             }
         }
     }
+    if (staticArmed())
+    {
+        if (s.invalid)
+            failStatic(s.staticError ? s.staticError : "invalid_sample");
+        else
+            cordon_static::renumber(s.draws, s.trees); // contiguous ordinals + batch ordinals before CORDONLIVE
+    }
     if (s.play < 0 && !s.invalid) return;
     // [N7.1] the legacy CORDONLIVE %u field keeps its 32-bit text, narrowed explicitly here only.
     Msg("CORDONLIVE play=%d dev=%u sector=%u sectors=%u traversal=%016llx candidates=%u visible=%016llx skipped=%u progressive=%u empty=%u lod=%016llx draws=%zu issued=%016llx invalid=%u",
         s.play, Device.dwFrame, static_cast<u32>(sector), s.sectors, s.traversal.state, s.count, s.candidates.state, s.skipped, s.progressive,
         s.empty, s.lod.state, s.draws.size(), level_live::hashDraws(s.draws.data(), s.draws.size()), unsigned(s.invalid));
+    // [N71StaticDraw2] LEVELSTATIC and sampled LEVELGB* rows are logged in
+    // cordon_rigid::commit() after vk_lighting_bridge::logAccepted (no boot/preplay GB logs).
     if (scene.foliage && s.play >= 0)
     {
         const uint32_t instances = level_foliage::count(s.trees);
