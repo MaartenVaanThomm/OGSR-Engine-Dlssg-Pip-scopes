@@ -20,7 +20,7 @@ cbuffer LevelConstants : register(b0)
     uint lit;
 #ifdef LEVEL_SURFACE_DEFERRED
     float materialValue;
-    float pad;
+    uint hemiSource;
 #else
     float2 pad;
 #endif
@@ -45,7 +45,13 @@ Texture2D detailRTexture : register(t2);
 Texture2D detailGTexture : register(t3);
 Texture2D detailBTexture : register(t4);
 Texture2D detailATexture : register(t5);
+#ifdef LEVEL_SURFACE_DEFERRED
+Texture2D hemiTexture : register(t6);
+#endif
 SamplerState smp_base : register(s0);
+#ifdef LEVEL_SURFACE_DEFERRED
+SamplerState smp_hemi : register(s1);
+#endif
 
 struct VSInput
 {
@@ -54,6 +60,9 @@ struct VSInput
     float4 tangent : TANGENT0;
     float4 binormal : BINORMAL0;
     int2 texcoord : TEXCOORD0;
+#if defined(LEVEL_SURFACE_DEFERRED) && !defined(LEVEL_SURFACE_UV28)
+    int2 hemiCoord : TEXCOORD1;
+#endif
 };
 
 struct VSOutput
@@ -64,6 +73,15 @@ struct VSOutput
     // Carry actual clip W explicitly because SV_Position does not guarantee
     // the same value through its system-semantic handling in every path.
     float viewDepth : TEXCOORD3;
+#ifdef LEVEL_SURFACE_DEFERRED
+    // Sourced hemisphere helpers: hemiVert carries the perspective-correct
+    // vertex value (static normal alpha for source 0, tree
+    // normal.w * instance3.z + instance3.w for source 3); hemiUv carries
+    // the lightmap second-coordinate UV for source 1 (0,0 when the layout
+    // has no second coordinate). Source 2 reads SurfaceAlbedo alpha.
+    float hemiVert : TEXCOORD4;
+    float2 hemiUv : TEXCOORD5;
+#endif
 };
 
 VSOutput VSMain(VSInput input)
@@ -75,6 +93,14 @@ VSOutput VSMain(VSInput input)
     precise float3 objectNormal = 2.0f * input.normal.bgr - 1.0f;
     output.normal = objectNormal;
     output.viewDepth = output.position.w;
+#ifdef LEVEL_SURFACE_DEFERRED
+    output.hemiVert = input.normal.w;
+#if defined(LEVEL_SURFACE_UV28)
+    output.hemiUv = float2(0.0f, 0.0f);
+#else
+    output.hemiUv = float2(input.hemiCoord) / 32768.0f;
+#endif
+#endif
     return output;
 }
 
@@ -114,24 +140,24 @@ VSOutput VSTree(VSTreeInput input)
         orderedDot3(input.instance1.xyz, objectNormal),
         orderedDot3(input.instance2.xyz, objectNormal));
     output.viewDepth = output.position.w;
+#ifdef LEVEL_SURFACE_DEFERRED
+    output.hemiVert = input.normal.w * input.instance3.z + input.instance3.w;
+    output.hemiUv = float2(0.0f, 0.0f);
+#endif
     return output;
 }
 
 #ifdef LEVEL_SURFACE_DEFERRED
-// First-instrumentation provisional G-buffer pack inputs. Neither the
-// 32-byte static vertex layout nor the tree vertex + 16-float instance
-// rows in this file carry a hemisphere channel: R4 static hemi comes from
-// the lightmap s_hemi textures (not in the level catalog) and R4 object
-// hemi (o_hemi/o_sun from renderable ROS smoothing) is not in View/Draw,
-// so no sourced hemi exists in the inputs available here. Gloss has no
-// sourced channel either (no specular map in the surface bindings), so hemi
-// and gloss stay provisional: hemi 1.0 is the fully open hemisphere and
-// gloss 0.0 is matte code 0. Material is sourced, not provisional: b0
-// materialValue at byte 88 carries View.staticMaterial[draw.ordinal], one
-// float per static/tree draw validated at enqueue (finite in [0, 4/3]) and
-// fail-closed per bind. Revisit hemi/gloss when a sourced channel lands in
-// View/Draw.
-static const float kProvisionalHemi = 1.0f;
+// Sourced hemisphere, provisional gloss. hemiSource (b0 byte 92) selects:
+// 0 vertex normal alpha (static input.normal.w, perspective-correct),
+// 1 mean RGB of the hemi texture (lightmap second coordinate at byte 28
+// scaled by 1/32768, uvOffset24 non-tree layout only; other layouts bind
+// a legal zero UV through the separate UV28 compile), 2 terrain base
+// texture alpha (SurfaceAlbedo preserved .a), 3 tree per-vertex
+// normal.w * instance3.z + instance3.w interpolated by the rasterizer.
+// Gloss stays provisional (no specular map in the surface bindings):
+// gloss 0.0 is matte code 0. Material is sourced: b0 materialValue at
+// byte 88 carries View.staticMaterial[draw.ordinal].
 static const float kProvisionalGloss = 0.0f;
 #endif
 
@@ -217,11 +243,21 @@ PSOutput PSMain(VSOutput input)
     float4 albedo = SurfaceAlbedo(input.texcoord);
     precise float3 worldNormal = normalized(input.normal);
     precise float3 viewNormal = normalized(mul(worldNormal, (float3x3)view));
+    float hemi = input.hemiVert;
+    if (hemiSource == 1u)
+    {
+        precise float3 hemiSample = hemiTexture.Sample(smp_hemi, input.hemiUv).rgb;
+        hemi = (hemiSample.r + hemiSample.g + hemiSample.b) * (1.0f / 3.0f);
+    }
+    else if (hemiSource == 2u)
+    {
+        hemi = albedo.a;
+    }
     PSOutput output;
     output.id = visual + 1u;
     output.albedoGloss = float4(albedo.rgb, kProvisionalGloss);
     output.positionData =
-        PackPosition(viewNormal, input.viewDepth, kProvisionalHemi, materialValue);
+        PackPosition(viewNormal, input.viewDepth, hemi, materialValue);
     return output;
 #else
     precise float4 color = SurfaceAlbedo(input.texcoord);
@@ -348,11 +384,11 @@ static_assert(offsetof(Constants, atmosphere) == 96);
 // Deferred G-buffer b0 mirror (LEVEL_SURFACE_DEFERRED only): the exact 176
 // forward bytes above plus the row-major lighting view matrix at byte 176
 // (240 bytes total), bit-copied from view.lighting.view with the standard
-// headers only, except pad[0] at byte 88 which carries the sourced material
-// float (View.staticMaterial[draw.ordinal]) as materialValue; pad[1] stays
-// padding. The caller requires a lit view with an active validated
-// level_lighting stream; Constants above stays the forward-mode struct and
-// is untouched.
+// headers only, except byte 88 which carries the sourced material float
+// (View.staticMaterial[draw.ordinal]) as materialValue and byte 92 which
+// carries the level_hemi source word as hemiSource. The caller requires a
+// lit view with an active validated level_lighting stream; Constants above
+// stays the forward-mode struct and is untouched.
 struct alignas(16) DeferredConstants
 {
     float viewProjection[16];
@@ -363,7 +399,7 @@ struct alignas(16) DeferredConstants
     float alphaRef;
     std::uint32_t lit;
     float materialValue;
-    float pad;
+    std::uint32_t hemiSource;
     level_view::Atmosphere atmosphere;
     float view[16];
 };
@@ -371,6 +407,7 @@ struct alignas(16) DeferredConstants
 static_assert(sizeof(DeferredConstants) == 240);
 static_assert(offsetof(DeferredConstants, viewProjection) == 0);
 static_assert(offsetof(DeferredConstants, materialValue) == 88);
+static_assert(offsetof(DeferredConstants, hemiSource) == 92);
 static_assert(offsetof(DeferredConstants, atmosphere) == 96);
 static_assert(offsetof(DeferredConstants, view) == 176);
 

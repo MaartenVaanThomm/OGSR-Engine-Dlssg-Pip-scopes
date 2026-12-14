@@ -17,6 +17,7 @@
 
 #include "../../Include/level_atmosphere.h"
 #include "../../Include/level_gbuffer_shader.h"
+#include "../../Include/level_hemi.h"
 #include "../../Include/level_lighting.h"
 #include "../../Include/level_surface.h"
 #include "../../Include/level_surface_shader.h"
@@ -139,6 +140,47 @@ public:
             }
         }
 
+        D3D12_GPU_DESCRIPTOR_HANDLE hemiTable{};
+        level_hemi::Binding hemi{};
+        if (deferred_)
+        {
+            // Sourced hemisphere: level_hemi::resolve selects Vertex (0),
+            // Lightmap (1), Terrain (2) or Tree (3) per draw; fail closed.
+            // The hemi image id indexes the existing textureLookup even
+            // when the selected source does not sample it.
+            if (!level_hemi::resolve(draw, hemi))
+                return E_INVALIDARG;
+            if (static_cast<std::uint32_t>(hemi.source) >
+                static_cast<std::uint32_t>(level_hemi::Source::Tree))
+            {
+                return E_INVALIDARG;
+            }
+            ID3D12Resource* hemiResource = nullptr;
+            D3D12_SHADER_RESOURCE_VIEW_DESC hemiDesc{};
+            D3D12_CPU_DESCRIPTOR_HANDLE hemiCpu{};
+            hr = textureLookup(hemi.image, &hemiResource,
+                &hemiDesc, &hemiCpu, &hemiTable);
+            if (FAILED(hr))
+                return hr;
+            if (hemiResource == nullptr || hemiCpu.ptr == 0 ||
+                hemiTable.ptr == 0 ||
+                hemiDesc.Format == DXGI_FORMAT_UNKNOWN ||
+                hemiDesc.ViewDimension != D3D12_SRV_DIMENSION_TEXTURE2D)
+            {
+                return E_UNEXPECTED;
+            }
+            const D3D12_RESOURCE_DESC hemiResourceDesc =
+                hemiResource->GetDesc();
+            if (hemiResourceDesc.Dimension !=
+                    D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
+                hemiResourceDesc.DepthOrArraySize != 1 ||
+                hemiResourceDesc.MipLevels == 0 ||
+                hemiResourceDesc.Format != hemiDesc.Format)
+            {
+                return E_UNEXPECTED;
+            }
+        }
+
         UploadSlice upload{};
         if (deferred_)
         {
@@ -160,6 +202,8 @@ public:
             constants.visual = draw.visual;
             constants.material = draw.material;
             constants.materialValue = materialValue;
+            constants.hemiSource =
+                static_cast<std::uint32_t>(hemi.source);
             constants.kind = bindingKind;
             constants.scale = binding->scale;
             constants.alphaRef = binding->alphaRef;
@@ -200,6 +244,12 @@ public:
         for (UINT i = 0; i < 6; ++i)
             list->SetGraphicsRootDescriptorTable(1 + i, textures[i]);
         list->SetGraphicsRootDescriptorTable(7, sampler);
+        if (deferred_)
+        {
+            if (hemiTable.ptr == 0)
+                return E_UNEXPECTED;
+            list->SetGraphicsRootDescriptorTable(8, hemiTable);
+        }
         return S_OK;
     }
 
@@ -260,6 +310,7 @@ public:
         psos_[3].Reset();
         root_.Reset();
         vs_.Reset();
+        vsUv28_.Reset();
         vsTree_.Reset();
         vsSky_.Reset();
         ps_.Reset();
@@ -301,6 +352,11 @@ private:
             { "LEVEL_SURFACE_DEFERRED", "1" },
             { nullptr, nullptr },
         };
+        const D3D_SHADER_MACRO deferredUv28Defines[] = {
+            { "LEVEL_SURFACE_DEFERRED", "1" },
+            { "LEVEL_SURFACE_UV28", "1" },
+            { nullptr, nullptr },
+        };
         if (deferred)
         {
             deferredText.reserve(sizeof(level_gbuffer::source) +
@@ -315,6 +371,7 @@ private:
             defines = deferredDefines;
         }
         Microsoft::WRL::ComPtr<ID3DBlob> vs;
+        Microsoft::WRL::ComPtr<ID3DBlob> vsUv28;
         Microsoft::WRL::ComPtr<ID3DBlob> vsTree;
         Microsoft::WRL::ComPtr<ID3DBlob> vsSky;
         Microsoft::WRL::ComPtr<ID3DBlob> ps;
@@ -323,6 +380,17 @@ private:
             defines, vs);
         if (FAILED(hr))
             return hr;
+        if (deferred)
+        {
+            // Separate UV28 vertex compile: same VSMain entry without the
+            // TEXCOORD1 hemi fetch at byte 28, so the 28-offset layout
+            // binds a legal zero UV with no out-of-bounds read and no
+            // extra memory fetch.
+            hr = compileEntry(text, bytes, "VSMain", "vs_5_0",
+                deferredUv28Defines, vsUv28);
+            if (FAILED(hr))
+                return hr;
+        }
         hr = compileEntry(text, bytes, "VSTree", "vs_5_0", defines, vsTree);
         if (FAILED(hr))
             return hr;
@@ -336,8 +404,8 @@ private:
         if (FAILED(hr))
             return hr;
 
-        D3D12_DESCRIPTOR_RANGE srvRanges[6]{};
-        D3D12_ROOT_PARAMETER params[8]{};
+        D3D12_DESCRIPTOR_RANGE srvRanges[7]{};
+        D3D12_ROOT_PARAMETER params[9]{};
         params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
         params[0].Descriptor.ShaderRegister = 0;
         params[0].Descriptor.RegisterSpace = 0;
@@ -367,11 +435,45 @@ private:
         params[7].DescriptorTable.NumDescriptorRanges = 1;
         params[7].DescriptorTable.pDescriptorRanges = &samplerRange;
         params[7].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+        if (deferred)
+        {
+            // Deferred-only t6 hemi SRV table at preserved slot 8; slots
+            // 0-7 keep their existing b0/t0-t5/s0 meanings and the
+            // forward signature stays 8 parameters.
+            srvRanges[6].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+            srvRanges[6].NumDescriptors = 1;
+            srvRanges[6].BaseShaderRegister = 6;
+            srvRanges[6].RegisterSpace = 0;
+            srvRanges[6].OffsetInDescriptorsFromTableStart = 0;
+            params[8].ParameterType =
+                D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+            params[8].DescriptorTable.NumDescriptorRanges = 1;
+            params[8].DescriptorTable.pDescriptorRanges = &srvRanges[6];
+            params[8].ShaderVisibility =
+                D3D12_SHADER_VISIBILITY_PIXEL;
+        }
+
+        // Deferred-only s1 static sampler: min/mag linear, clamp, mip 0.
+        D3D12_STATIC_SAMPLER_DESC hemiSampler{};
+        hemiSampler.Filter = D3D12_FILTER_MIN_MAG_LINEAR_MIP_POINT;
+        hemiSampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+        hemiSampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+        hemiSampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+        hemiSampler.MipLODBias = 0.0f;
+        hemiSampler.MaxAnisotropy = 1;
+        hemiSampler.ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;
+        hemiSampler.BorderColor = D3D12_STATIC_BORDER_COLOR_OPAQUE_BLACK;
+        hemiSampler.MinLOD = 0.0f;
+        hemiSampler.MaxLOD = 0.0f;
+        hemiSampler.ShaderRegister = 1;
+        hemiSampler.RegisterSpace = 0;
+        hemiSampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
 
         D3D12_ROOT_SIGNATURE_DESC rootDesc{};
-        rootDesc.NumParameters = static_cast<UINT>(
-            sizeof params / sizeof params[0]);
+        rootDesc.NumParameters = deferred ? 9u : 8u;
         rootDesc.pParameters = params;
+        rootDesc.NumStaticSamplers = deferred ? 1u : 0u;
+        rootDesc.pStaticSamplers = deferred ? &hemiSampler : nullptr;
         rootDesc.Flags =
             D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT |
             D3D12_ROOT_SIGNATURE_FLAG_DENY_HULL_SHADER_ROOT_ACCESS |
@@ -395,8 +497,12 @@ private:
         {
             D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
             const bool sky = i == 3;
-            fillPipelineDesc(desc, root.Get(),
-                sky ? vsSky.Get() : (i == 2 ? vsTree.Get() : vs.Get()),
+            ID3DBlob* vsBlob = vs.Get();
+            if (!sky && i == 1 && deferred)
+                vsBlob = vsUv28.Get();
+            else if (!sky && i == 2)
+                vsBlob = vsTree.Get();
+            fillPipelineDesc(desc, root.Get(), vsBlob,
                 sky ? psSky.Get() : ps.Get(), i == 0 ? 24u : 28u,
                 i == 2, sky, deferred);
             hr = device->CreateGraphicsPipelineState(
@@ -406,6 +512,7 @@ private:
         }
 
         vs_ = std::move(vs);
+        vsUv28_ = std::move(vsUv28);
         vsTree_ = std::move(vsTree);
         vsSky_ = std::move(vsSky);
         ps_ = std::move(ps);
@@ -465,17 +572,43 @@ private:
             { "TEXCOORD", 4, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 48,
                 D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1 },
         };
-        const D3D12_INPUT_ELEMENT_DESC* const input =
-            tree ? inputTree : (uvOffset == 24u ? input24 : input28);
+        // Deferred uvOffset24 layout carries the lightmap second coordinate
+        // as TEXCOORD1 at byte 28 (base at 24, stride 32): the only layout
+        // that fetches the source-1 hemi UV, with no out-of-bounds read
+        // and no extra fetch beyond the vertex stride. All other layouts
+        // bind a legal zero UV through the separate UV28/tree compiles.
+        static const D3D12_INPUT_ELEMENT_DESC input24Deferred[] = {
+            { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "NORMAL", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 12,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "TANGENT", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 16,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "BINORMAL", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 20,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "TEXCOORD", 0, DXGI_FORMAT_R16G16_SINT, 0, 24,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "TEXCOORD", 1, DXGI_FORMAT_R16G16_SINT, 0, 28,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+        };
+        const bool uv24Hemi = deferred && !tree && !sky && uvOffset == 24u;
+        const D3D12_INPUT_ELEMENT_DESC* const input = tree ? inputTree :
+            (uv24Hemi ? input24Deferred :
+            (uvOffset == 24u ? input24 : input28));
+        const UINT inputCount = sky ? 0u : (tree ?
+            static_cast<UINT>(
+                sizeof inputTree / sizeof inputTree[0]) : (uv24Hemi ?
+            static_cast<UINT>(sizeof input24Deferred /
+                sizeof input24Deferred[0]) :
+            static_cast<UINT>(
+                sizeof input24 / sizeof input24[0])));
         desc.pRootSignature = root;
         desc.VS.pShaderBytecode = vs->GetBufferPointer();
         desc.VS.BytecodeLength = vs->GetBufferSize();
         desc.PS.pShaderBytecode = ps->GetBufferPointer();
         desc.PS.BytecodeLength = ps->GetBufferSize();
         desc.InputLayout.pInputElementDescs = sky ? nullptr : input;
-        desc.InputLayout.NumElements = sky ? 0 : static_cast<UINT>(tree ?
-            sizeof inputTree / sizeof inputTree[0] :
-            sizeof input24 / sizeof input24[0]);
+        desc.InputLayout.NumElements = inputCount;
         desc.BlendState.IndependentBlendEnable = FALSE;
         for (auto& target : desc.BlendState.RenderTarget)
         {
@@ -547,6 +680,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> psos_[4];
     Microsoft::WRL::ComPtr<ID3DBlob> vs_;
+    Microsoft::WRL::ComPtr<ID3DBlob> vsUv28_;
     Microsoft::WRL::ComPtr<ID3DBlob> vsTree_;
     Microsoft::WRL::ComPtr<ID3DBlob> vsSky_;
     Microsoft::WRL::ComPtr<ID3DBlob> ps_;
