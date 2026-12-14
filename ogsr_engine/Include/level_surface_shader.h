@@ -29,6 +29,9 @@ cbuffer LevelConstants : register(b0)
     float padDirection;
     float3 ambient;
     float padAmbient;
+#ifdef LEVEL_SURFACE_DEFERRED
+    row_major float4x4 view;
+#endif
 };
 
 Texture2D baseTexture : register(t0);
@@ -109,37 +112,44 @@ VSOutput VSTree(VSTreeInput input)
     return output;
 }
 
-struct PSOutput
-{
-    uint id : SV_Target0;
-    precise float4 color : SV_Target1;
-};
+#ifdef LEVEL_SURFACE_DEFERRED
+// First-instrumentation provisional G-buffer pack inputs. Neither the
+// 32-byte static vertex layout nor the tree vertex + 16-float instance
+// rows in this file carry a hemisphere channel: R4 static hemi comes from
+// the lightmap s_hemi textures (not in the level catalog) and R4 object
+// hemi (o_hemi/o_sun from renderable ROS smoothing) is not in View/Draw,
+// so no sourced hemi exists in the inputs available here. Gloss has no
+// sourced channel either (no specular map in the surface bindings) and the
+// catalog carries no m_material word (R4 L_material is (mtl + .5) / 4 from
+// the texture), so gloss and material are provisional too. Hemi 1.0 is the
+// fully open hemisphere; gloss/material 0.0 are matte code 0. Revisit when
+// a sourced channel lands in View/Draw.
+static const float kProvisionalHemi = 1.0f;
+static const float kProvisionalGloss = 0.0f;
+static const float kProvisionalMaterial = 0.0f;
+#endif
 
-float3 normalized(float3 value)
+// Shared real-texture albedo: base sample, terrain detail blend (kind 2)
+// and cutout clip (kind 3) with the exact N4 math. Kind 0 emits the magenta
+// diagnostic in the forward path; the deferred path keeps the real base
+// sample instead so no diagnostic tint is baked into the G-buffer albedo.
+float4 SurfaceAlbedo(float2 texcoord)
 {
-    precise float lengthSquared = orderedDot3(value, value);
-    precise float3 result = float3(0.0f, 1.0f, 0.0f);
-    [branch] if (lengthSquared > 0.000000000001f)
-    {
-        precise float inverseLength = rsqrt(lengthSquared);
-        result = value * inverseLength;
-    }
-    return result;
-}
-
-PSOutput PSMain(VSOutput input)
-{
-    float4 base = baseTexture.Sample(smp_base, input.texcoord);
+    float4 base = baseTexture.Sample(smp_base, texcoord);
     precise float4 color = base;
     if (kind == 0u)
     {
+#ifdef LEVEL_SURFACE_DEFERRED
+        color = base;
+#else
         color = float4(1.0f, 0.0f, 1.0f, 1.0f);
+#endif
     }
     else if (kind == 2u)
     {
-        float4 weights = maskTexture.Sample(smp_base, input.texcoord);
+        float4 weights = maskTexture.Sample(smp_base, texcoord);
         precise float weight = weights.r + weights.g + weights.b + weights.a;
-        precise float2 detailUv = input.texcoord * scale;
+        precise float2 detailUv = texcoord * scale;
         float4 detailR = detailRTexture.Sample(smp_base, detailUv);
         float4 detailG = detailGTexture.Sample(smp_base, detailUv);
         float4 detailB = detailBTexture.Sample(smp_base, detailUv);
@@ -159,6 +169,56 @@ PSOutput PSMain(VSOutput input)
     {
         clip(base.a - alphaRef);
     }
+    return color;
+}
+
+#ifdef LEVEL_SURFACE_DEFERRED
+struct PSOutput
+{
+    uint id : SV_Target0;
+    float4 albedoGloss : SV_Target1;
+    float4 positionData : SV_Target2;
+};
+#else
+struct PSOutput
+{
+    uint id : SV_Target0;
+    precise float4 color : SV_Target1;
+};
+#endif
+
+float3 normalized(float3 value)
+{
+    precise float lengthSquared = orderedDot3(value, value);
+    precise float3 result = float3(0.0f, 1.0f, 0.0f);
+    [branch] if (lengthSquared > 0.000000000001f)
+    {
+        precise float inverseLength = rsqrt(lengthSquared);
+        result = value * inverseLength;
+    }
+    return result;
+}
+
+PSOutput PSMain(VSOutput input)
+{
+#ifdef LEVEL_SURFACE_DEFERRED
+    // Geometry G-buffer writer: no baked N4 lighting and no diagnostic
+    // tint. Static draws are already world-space (positions go straight
+    // into vp, tree normals are rotated by the instance world rows), so
+    // the row-vector view rotation yields the view-space normal the
+    // level_gbuffer packer expects. PackPosition comes from the prepended
+    // level_gbuffer::source, never duplicated here.
+    float4 albedo = SurfaceAlbedo(input.texcoord);
+    precise float3 worldNormal = normalized(input.normal);
+    precise float3 viewNormal = normalized(mul(worldNormal, (float3x3)view));
+    PSOutput output;
+    output.id = visual + 1u;
+    output.albedoGloss = float4(albedo.rgb, kProvisionalGloss);
+    output.positionData =
+        PackPosition(viewNormal, input.viewDepth, kProvisionalHemi, kProvisionalMaterial);
+    return output;
+#else
+    precise float4 color = SurfaceAlbedo(input.texcoord);
 
     if (lit != 0u && kind != 0u)
     {
@@ -178,6 +238,7 @@ PSOutput PSMain(VSOutput input)
     output.id = visual + 1u;
     output.color = float4(color.rgb, 1.0f);
     return output;
+#endif
 }
 
 struct VSSkyOutput
@@ -202,7 +263,21 @@ VSSkyOutput VSSky(uint vertexId : SV_VertexID)
     return output;
 }
 
-PSOutput PSSky(VSSkyOutput input)
+#ifdef LEVEL_SURFACE_DEFERRED
+// Deferred sky target: scene colour only, no ID. Distinct from the legacy
+// id + colour sky PSO.
+struct PSSkyOutput
+{
+    float4 scene : SV_Target0;
+};
+#endif
+
+#ifdef LEVEL_SURFACE_DEFERRED
+PSSkyOutput
+#else
+PSOutput
+#endif
+PSSky(VSSkyOutput input)
 {
     precise float3 column0 =
         float3(vp[0][0], vp[1][0], vp[2][0]);
@@ -223,15 +298,25 @@ PSOutput PSSky(VSSkyOutput input)
     precise float3 gradient = lerp(fog, 2.0f * sky, gradientFactor);
     precise float cosine =
         saturate(orderedDot3(ray, lightDirection));
-    precise float3 color =
-        saturate(gradient + sun *
+    precise float3 color = gradient + sun *
         (0.25f * pow(cosine, 128.0f) +
-        smoothstep(0.99992f, 0.99997f, cosine)));
+        smoothstep(0.99992f, 0.99997f, cosine));
+
+#ifdef LEVEL_SURFACE_DEFERRED
+    // Provisional sky: the previous N4 gradient model only, kept in
+    // scene-linear without the final saturation so values above 1 survive
+    // into the Scene plane. No R4 cubemap/raymarch parity is claimed here.
+    PSSkyOutput output;
+    output.scene = float4(color, 1.0f);
+    return output;
+#else
+    color = saturate(color);
 
     PSOutput output;
     output.id = 0u;
     output.color = float4(color, 1.0f);
     return output;
+#endif
 }
 )";
 
@@ -253,5 +338,30 @@ static_assert(offsetof(Constants, viewProjection) == 0);
 static_assert(offsetof(Constants, alphaRef) == 80);
 static_assert(offsetof(Constants, lit) == 84);
 static_assert(offsetof(Constants, atmosphere) == 96);
+
+// Deferred G-buffer b0 mirror (LEVEL_SURFACE_DEFERRED only): the exact 176
+// forward bytes above plus the row-major lighting view matrix at byte 176
+// (240 bytes total), bit-copied from view.lighting.view with the standard
+// headers only. The caller requires a lit view with an active validated
+// level_lighting stream; Constants above stays the forward-mode struct and
+// is untouched.
+struct alignas(16) DeferredConstants
+{
+    float viewProjection[16];
+    std::uint32_t visual;
+    std::uint32_t material;
+    std::uint32_t kind;
+    float scale;
+    float alphaRef;
+    std::uint32_t lit;
+    float pad[2];
+    level_view::Atmosphere atmosphere;
+    float view[16];
+};
+
+static_assert(sizeof(DeferredConstants) == 240);
+static_assert(offsetof(DeferredConstants, viewProjection) == 0);
+static_assert(offsetof(DeferredConstants, atmosphere) == 96);
+static_assert(offsetof(DeferredConstants, view) == 176);
 
 } // namespace level_surface

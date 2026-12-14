@@ -12,9 +12,12 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <string>
 #include <utility>
 
 #include "../../Include/level_atmosphere.h"
+#include "../../Include/level_gbuffer_shader.h"
+#include "../../Include/level_lighting.h"
 #include "../../Include/level_surface.h"
 #include "../../Include/level_surface_shader.h"
 #include "../../Include/level_view.h"
@@ -27,11 +30,18 @@ namespace r5::native
 class LevelSurface
 {
 public:
-    HRESULT prepare(ID3D12Device* device, ID3D12GraphicsCommandList* list)
+    // Deferred G-buffer mode (pinned per instance): a separate LevelSurface
+    // instance prepares with deferred=true and keeps it for life. Changing
+    // the mode on an initialized object fails until reset(); bind/sky keep
+    // their exact signatures and branch on the pinned mode inside.
+    HRESULT prepare(ID3D12Device* device, ID3D12GraphicsCommandList* list,
+        bool deferred = false)
     {
         if (device == nullptr || list == nullptr)
             return E_POINTER;
-        const HRESULT hr = ensurePipelines(device);
+        if (initialized_ && deferred != deferred_)
+            return E_UNEXPECTED;
+        const HRESULT hr = ensurePipelines(device, deferred);
         if (FAILED(hr))
             return hr;
 
@@ -83,6 +93,13 @@ public:
         }
         if (view.lit && !level_atmosphere::validate(view.atmosphere))
             return E_INVALIDARG;
+        // Deferred geometry always needs the lighting view matrix for the
+        // 240-byte b0 (byte 176): lit plus an active validated stream.
+        if (deferred_ && (!view.lit || !view.lighting.active ||
+            !level_lighting::validate(view.lighting)))
+        {
+            return E_INVALIDARG;
+        }
 
         D3D12_GPU_DESCRIPTOR_HANDLE sampler{};
         ID3D12DescriptorHeap* srvHeap = nullptr;
@@ -120,23 +137,44 @@ public:
             }
         }
 
-        level_surface::Constants constants{};
-        std::memcpy(constants.viewProjection, view.viewProjection,
-            sizeof constants.viewProjection);
-        constants.visual = draw.visual;
-        constants.material = draw.material;
-        constants.kind = bindingKind;
-        constants.scale = binding->scale;
-        constants.alphaRef = binding->alphaRef;
-        if (view.lit)
+        UploadSlice upload{};
+        if (deferred_)
         {
+            level_surface::DeferredConstants constants{};
+            std::memcpy(constants.viewProjection, view.viewProjection,
+                sizeof constants.viewProjection);
+            constants.visual = draw.visual;
+            constants.material = draw.material;
+            constants.kind = bindingKind;
+            constants.scale = binding->scale;
+            constants.alphaRef = binding->alphaRef;
             constants.lit = 1;
             constants.atmosphere = view.atmosphere;
+            std::memcpy(constants.view, view.lighting.view,
+                sizeof constants.view);
+            hr = arena->constants(&constants, sizeof constants, upload);
+            if (FAILED(hr))
+                return hr;
         }
-        UploadSlice upload{};
-        hr = arena->constants(&constants, sizeof constants, upload);
-        if (FAILED(hr))
-            return hr;
+        else
+        {
+            level_surface::Constants constants{};
+            std::memcpy(constants.viewProjection, view.viewProjection,
+                sizeof constants.viewProjection);
+            constants.visual = draw.visual;
+            constants.material = draw.material;
+            constants.kind = bindingKind;
+            constants.scale = binding->scale;
+            constants.alphaRef = binding->alphaRef;
+            if (view.lit)
+            {
+                constants.lit = 1;
+                constants.atmosphere = view.atmosphere;
+            }
+            hr = arena->constants(&constants, sizeof constants, upload);
+            if (FAILED(hr))
+                return hr;
+        }
 
         ID3D12PipelineState* const pso = tree != nullptr ? psos_[2].Get() :
             (uvOffset == 24u ? psos_[0].Get() : psos_[1].Get());
@@ -157,17 +195,40 @@ public:
             return E_POINTER;
         if (!view.lit || !level_atmosphere::validate(view.atmosphere))
             return E_INVALIDARG;
+        // Deferred sky keeps the same 240-byte b0 as geometry, so it needs
+        // the same active validated lighting view even though the sky math
+        // itself only reads the live atmosphere.
+        if (deferred_ && (!view.lighting.active ||
+            !level_lighting::validate(view.lighting)))
+        {
+            return E_INVALIDARG;
+        }
         if (!psos_[3] || !root_)
             return E_UNEXPECTED;
 
-        level_surface::Constants constants{};
-        std::memcpy(constants.viewProjection, view.viewProjection,
-            sizeof constants.viewProjection);
-        constants.lit = 1;
-        constants.atmosphere = view.atmosphere;
         UploadSlice upload{};
-        const HRESULT hr = arena->constants(
-            &constants, sizeof constants, upload);
+        HRESULT hr = S_OK;
+        if (deferred_)
+        {
+            level_surface::DeferredConstants constants{};
+            std::memcpy(constants.viewProjection, view.viewProjection,
+                sizeof constants.viewProjection);
+            constants.lit = 1;
+            constants.atmosphere = view.atmosphere;
+            std::memcpy(constants.view, view.lighting.view,
+                sizeof constants.view);
+            hr = arena->constants(&constants, sizeof constants, upload);
+        }
+        else
+        {
+            level_surface::Constants constants{};
+            std::memcpy(constants.viewProjection, view.viewProjection,
+                sizeof constants.viewProjection);
+            constants.lit = 1;
+            constants.atmosphere = view.atmosphere;
+            hr = arena->constants(
+                &constants, sizeof constants, upload);
+        }
         if (FAILED(hr))
             return hr;
 
@@ -188,52 +249,77 @@ public:
         vsSky_.Reset();
         ps_.Reset();
         psSky_.Reset();
+        deferred_ = false;
         initialized_ = false;
     }
 
 private:
-    HRESULT ensurePipelines(ID3D12Device* device)
+    static HRESULT compileEntry(const char* text, SIZE_T bytes,
+        const char* entry, const char* target,
+        const D3D_SHADER_MACRO* defines,
+        Microsoft::WRL::ComPtr<ID3DBlob>& out)
+    {
+        constexpr UINT flags =
+            D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
+        Microsoft::WRL::ComPtr<ID3DBlob> errors;
+        const HRESULT hr = D3DCompile(text, bytes,
+            "level_surface_shader.h", defines, nullptr, entry, target,
+            flags, 0, &out, &errors);
+        if (FAILED(hr) || !out || out->GetBufferSize() == 0)
+            return FAILED(hr) ? hr : E_FAIL;
+        return S_OK;
+    }
+
+    HRESULT ensurePipelines(ID3D12Device* device, bool deferred)
     {
         if (initialized_)
             return S_OK;
 
-        constexpr UINT flags =
-            D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
+        // Deferred compiles prepend the shared level_gbuffer packing math
+        // and select the new variants with LEVEL_SURFACE_DEFERRED; the
+        // forward compile is the untouched N6 source.
+        std::string deferredText;
+        const char* text = level_surface::source;
+        SIZE_T bytes = sizeof(level_surface::source) - 1;
+        const D3D_SHADER_MACRO* defines = nullptr;
+        const D3D_SHADER_MACRO deferredDefines[] = {
+            { "LEVEL_SURFACE_DEFERRED", "1" },
+            { nullptr, nullptr },
+        };
+        if (deferred)
+        {
+            deferredText.reserve(sizeof(level_gbuffer::source) +
+                sizeof(level_surface::source));
+            deferredText.append(level_gbuffer::source,
+                sizeof(level_gbuffer::source) - 1);
+            deferredText.push_back('\n');
+            deferredText.append(level_surface::source,
+                sizeof(level_surface::source) - 1);
+            text = deferredText.data();
+            bytes = deferredText.size();
+            defines = deferredDefines;
+        }
         Microsoft::WRL::ComPtr<ID3DBlob> vs;
         Microsoft::WRL::ComPtr<ID3DBlob> vsTree;
         Microsoft::WRL::ComPtr<ID3DBlob> vsSky;
         Microsoft::WRL::ComPtr<ID3DBlob> ps;
         Microsoft::WRL::ComPtr<ID3DBlob> psSky;
-        Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        HRESULT hr = D3DCompile(level_surface::source,
-            sizeof(level_surface::source) - 1, "level_surface_shader.h",
-            nullptr, nullptr, "VSMain", "vs_5_0", flags, 0, &vs, &errors);
-        if (FAILED(hr) || !vs || vs->GetBufferSize() == 0)
-            return FAILED(hr) ? hr : E_FAIL;
-        errors.Reset();
-        hr = D3DCompile(level_surface::source,
-            sizeof(level_surface::source) - 1, "level_surface_shader.h",
-            nullptr, nullptr, "VSTree", "vs_5_0", flags, 0, &vsTree, &errors);
-        if (FAILED(hr) || !vsTree || vsTree->GetBufferSize() == 0)
-            return FAILED(hr) ? hr : E_FAIL;
-        errors.Reset();
-        hr = D3DCompile(level_surface::source,
-            sizeof(level_surface::source) - 1, "level_surface_shader.h",
-            nullptr, nullptr, "VSSky", "vs_5_0", flags, 0, &vsSky, &errors);
-        if (FAILED(hr) || !vsSky || vsSky->GetBufferSize() == 0)
-            return FAILED(hr) ? hr : E_FAIL;
-        errors.Reset();
-        hr = D3DCompile(level_surface::source,
-            sizeof(level_surface::source) - 1, "level_surface_shader.h",
-            nullptr, nullptr, "PSMain", "ps_5_0", flags, 0, &ps, &errors);
-        if (FAILED(hr) || !ps || ps->GetBufferSize() == 0)
-            return FAILED(hr) ? hr : E_FAIL;
-        errors.Reset();
-        hr = D3DCompile(level_surface::source,
-            sizeof(level_surface::source) - 1, "level_surface_shader.h",
-            nullptr, nullptr, "PSSky", "ps_5_0", flags, 0, &psSky, &errors);
-        if (FAILED(hr) || !psSky || psSky->GetBufferSize() == 0)
-            return FAILED(hr) ? hr : E_FAIL;
+        HRESULT hr = compileEntry(text, bytes, "VSMain", "vs_5_0",
+            defines, vs);
+        if (FAILED(hr))
+            return hr;
+        hr = compileEntry(text, bytes, "VSTree", "vs_5_0", defines, vsTree);
+        if (FAILED(hr))
+            return hr;
+        hr = compileEntry(text, bytes, "VSSky", "vs_5_0", defines, vsSky);
+        if (FAILED(hr))
+            return hr;
+        hr = compileEntry(text, bytes, "PSMain", "ps_5_0", defines, ps);
+        if (FAILED(hr))
+            return hr;
+        hr = compileEntry(text, bytes, "PSSky", "ps_5_0", defines, psSky);
+        if (FAILED(hr))
+            return hr;
 
         D3D12_DESCRIPTOR_RANGE srvRanges[6]{};
         D3D12_ROOT_PARAMETER params[8]{};
@@ -277,7 +363,7 @@ private:
             D3D12_ROOT_SIGNATURE_FLAG_DENY_DOMAIN_SHADER_ROOT_ACCESS |
             D3D12_ROOT_SIGNATURE_FLAG_DENY_GEOMETRY_SHADER_ROOT_ACCESS;
         Microsoft::WRL::ComPtr<ID3DBlob> rootBlob;
-        errors.Reset();
+        Microsoft::WRL::ComPtr<ID3DBlob> errors;
         hr = D3D12SerializeRootSignature(
             &rootDesc, D3D_ROOT_SIGNATURE_VERSION_1, &rootBlob, &errors);
         if (FAILED(hr) || !rootBlob || rootBlob->GetBufferSize() == 0)
@@ -297,7 +383,7 @@ private:
             fillPipelineDesc(desc, root.Get(),
                 sky ? vsSky.Get() : (i == 2 ? vsTree.Get() : vs.Get()),
                 sky ? psSky.Get() : ps.Get(), i == 0 ? 24u : 28u,
-                i == 2, sky);
+                i == 2, sky, deferred);
             hr = device->CreateGraphicsPipelineState(
                 &desc, IID_PPV_ARGS(&psos[i]));
             if (FAILED(hr) || !psos[i])
@@ -314,6 +400,7 @@ private:
         psos_[1] = std::move(psos[1]);
         psos_[2] = std::move(psos[2]);
         psos_[3] = std::move(psos[3]);
+        deferred_ = deferred;
         initialized_ = true;
         return S_OK;
     }
@@ -321,7 +408,7 @@ private:
     static void fillPipelineDesc(
         D3D12_GRAPHICS_PIPELINE_STATE_DESC& desc,
         ID3D12RootSignature* root, ID3DBlob* vs, ID3DBlob* ps,
-        UINT uvOffset, bool tree, bool sky)
+        UINT uvOffset, bool tree, bool sky, bool deferred)
     {
         static const D3D12_INPUT_ELEMENT_DESC input24[] = {
             { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,
@@ -410,10 +497,34 @@ private:
         desc.IBStripCutValue = D3D12_INDEX_BUFFER_STRIP_CUT_VALUE_DISABLED;
         desc.PrimitiveTopologyType =
             D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
-        desc.NumRenderTargets = 2;
-        desc.RTVFormats[0] = DXGI_FORMAT_R32_UINT;
-        desc.RTVFormats[1] = DXGI_FORMAT_R8G8B8A8_UNORM;
-        desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
+        if (deferred)
+        {
+            if (sky)
+            {
+                // Deferred sky: the Scene plane only (RGBA16F, no ID),
+                // depth off; the caller binds that single RT.
+                desc.NumRenderTargets = 1;
+                desc.RTVFormats[0] = DXGI_FORMAT_R16G16B16A16_FLOAT;
+                desc.DSVFormat = DXGI_FORMAT_UNKNOWN;
+            }
+            else
+            {
+                // Deferred geometry MRT: visual+1 ID, encoded base RGB +
+                // gloss A, packed normal/depth/hemi/material.
+                desc.NumRenderTargets = 3;
+                desc.RTVFormats[0] = DXGI_FORMAT_R32_UINT;
+                desc.RTVFormats[1] = DXGI_FORMAT_R8G8B8A8_UNORM;
+                desc.RTVFormats[2] = DXGI_FORMAT_R16G16B16A16_FLOAT;
+                desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
+            }
+        }
+        else
+        {
+            desc.NumRenderTargets = 2;
+            desc.RTVFormats[0] = DXGI_FORMAT_R32_UINT;
+            desc.RTVFormats[1] = DXGI_FORMAT_R8G8B8A8_UNORM;
+            desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
+        }
         desc.SampleDesc.Count = 1;
         desc.SampleDesc.Quality = 0;
     }
@@ -425,6 +536,7 @@ private:
     Microsoft::WRL::ComPtr<ID3DBlob> vsSky_;
     Microsoft::WRL::ComPtr<ID3DBlob> ps_;
     Microsoft::WRL::ComPtr<ID3DBlob> psSky_;
+    bool deferred_ = false;
     bool initialized_ = false;
 };
 
