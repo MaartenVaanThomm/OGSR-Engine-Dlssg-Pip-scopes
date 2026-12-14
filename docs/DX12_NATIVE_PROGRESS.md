@@ -4,7 +4,7 @@
 
 ![Native Cordon delivery and follow-up checks by phase](renderer/native-progress.svg)
 
-**In progress · Phase N7** — [G-buffer and lighting comparisons](DX12_NATIVE_PLAN.md#n7) against the pinned R4 workload. Keep N6 as the rollback control. Track the full R4 differences as shadow and lighting passes return. Verify that [linear highlights survive until display mapping](DX12_NATIVE_PLAN.md#n7-lighting).
+**Next up · Phase N7** — [Deferred lighting](DX12_NATIVE_CHECKPOINT.md#14-december-2026--n7-milestone-1) passed on dry Cordon. Next, compare all three sun cascades for main and PiP, including casters outside the camera view. The [lighting readiness check](DX12_NATIVE_PLAN.md#n7-lighting) remains open through transparency and bloom.
 
 [N6 passed independent Neon Medium review](DX12_NATIVE_CHECKPOINT.md#14-december-2026--n6-phase-review), including [HDR composition readiness](renderer/N6_GAMEPLAY.md#composition-evidence-for-independent-review). The reduced scene supports animated actors, first-person motion, input, HUD, text and paused menus. Full shading, PiP lens composition and removal of D3D11On12 remain open.
 
@@ -83,9 +83,9 @@ Restore [moving objects and interaction](DX12_NATIVE_PLAN.md#n6) on the same rou
 
 ### N7 · Lighting and effects
 
-Compare against the [full R4 captures](renderer/N7_LIGHTING.md). Restore [world passes](DX12_NATIVE_PLAN.md#n7) and verify shadows independently of camera visibility. [Required HDR readiness check](DX12_NATIVE_PLAN.md#n7-lighting).
+At `bd2070313`, 25 sampled views passed [lighting and G-buffer checks](renderer/evidence/2026-12-14-n7-animated.json) on the stock and torch routes. [Full R4 differences](renderer/N7_LIGHTING.md#final-dry-lighting-comparison) remain in coverage, materials and scene colour. The [rollback repeat](renderer/N7_LIGHTING.md#hardware-patch-controls-and-rollback) passed after unsampled pose differences on the first run. Verify shadows independently of camera visibility. [Required HDR readiness check](DX12_NATIVE_PLAN.md#n7-lighting).
 
-- [ ] Validate G-buffer outputs, lighting resolve, local lights, sky and weather.
+- [x] Validate G-buffer outputs, lighting resolve, local lights, sky and weather.
 - [ ] Compare every sun cascade including off-screen, alternate and alpha-tested casters.
 - [ ] Detect omitted casters and incorrect shadow transforms in the depth comparisons.
 - [ ] Verify decals, particles and sorted transparency. Reconcile remaining profile gaps.

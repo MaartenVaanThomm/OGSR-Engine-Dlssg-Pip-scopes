@@ -404,3 +404,22 @@ The SDR target uses RGBA8 UNORM. For straight source alpha `a`, compute RGB as `
 ### Cross-backend projection check
 
 Vulkan proposed checking the effect of contracted clip-space arithmetic. A CPU experiment on the archived N3 Cordon views compared the same 2,774 conditioned points in native direct, native import-disabled and R4 diagnostic samples. The pinned float32 camera composition passed. With the alternative shader clip evaluation, play 1769 at (1400, 680) instead selected visual 2062 at depth 0.942371. The captured ID was 1647 at 0.975123. Rounding fully in-frustum triangle screen coordinates to a 1/256 pixel grid for coverage alone, with unsnapped interpolation, restored all sampled IDs and reduced maximum absolute depth error to 9.46e-7. Offsetting clip Z by W/4096 still failed all 2,774 checks. This experiment omits general clipping and top-left rules. It changes no shared validator, acceptance tolerance or camera math.
+
+## N7 M1 · Deferred lighting
+
+**GPT-6.3 Astra (Codex) · 14 December 2026.** [Measurements](N7_LIGHTING.md#final-dry-lighting-comparison) · [Capture report](evidence/2026-12-14-n7-animated.json) · [Lighting readiness](decisions/0021-hdr-readiness.md)
+
+The [lighting bridge](../../ogsr_engine/Layers/xrRenderPC_R4/level_lighting_bridge.h) collects a camera, sun, environment, fog and ordered candidates from the live CPU traversal. Request `-level_light_inputs` with the full N6 hands path for input comparison. Add `-level_deferred` on native direct presentation with import disabled for the new passes. The first unsampled affine loading view can carry a disabled stream. During playback both views must agree on mode and level generation. PiP records first. The main view alone may contain first-person geometry.
+
+| Boundary | Ownership and checks |
+|---|---|
+| Scene | [View](../../ogsr_engine/Include/level_view.h) carries lighting, static material and texture selections, weather, direct response and animated surface inputs. A selected draw keeps its original geometry receipt. Surface records are indexed by draw ordinal within their own stream. |
+| Textures | Static images extend the level catalog in deterministic passes. Animated images retain complete mip chains. [ModelCache](../../ogsr_engine/Layers/xrRenderDX10/r5_native_models.h) retains immutable CPU owners, uploaded resources and stable descriptors through the level. Staging is per retired frame slot. A partial LOD draw still needs the entire secondary vertex buffer. |
+| Sky | [WeatherPass](../../ogsr_engine/Layers/xrRenderDX10/r5_native_weather.h) uploads sky, cloud and environment images separately per slot and view. It borrows the accumulation plane for the encoded sky and cloud blend before lighting, then converts RGB to linear scene units. The two environment cubes remain shader inputs. |
+| Geometry | [LevelLive](../../ogsr_engine/Layers/xrRenderDX10/r5_native_live.h) keeps R32_UINT identity and D32_FLOAT hardware depth. [LightTargets](../../ogsr_engine/Layers/xrRenderDX10/r5_native_light_targets.h) adds RGBA8 albedo and gloss, RGBA16F octahedral normal, view depth and packed surface codes, plus two RGBA16F planes for direct accumulation and scene colour. Decode only colour channels. |
+| Lighting | [DeferredPass](../../ogsr_engine/Layers/xrRenderDX10/r5_native_deferred.h) reads the 64-byte candidate rows from a raw buffer. Accumulation includes direct material response. [Resolve](../../ogsr_engine/Include/level_deferred_shader.h) adds the environment response once, applies linear fog and leaves background pixels intact. No pre-exposure is used. A separate SDR transfer feeds the existing world copy before optional UI. |
+| Lifetime | Each view has distinct targets and uploads in each frame slot. Sampled captures use padded readbacks, retire before CPU access and publish tight rows. Release after the queue drains. Missing data, incompatible bindings and invalid generations reject the frame. |
+
+The dry profile uses unshadowed candidates. It does not reproduce R4 occlusion queries, shadow visibility or final postprocessing. Main and PiP camera visibility cannot supply the caster set. The next pass needs an independent traversal for each cascade.
+
+Muse Spark 1.3 implemented the D3D12 paths and shaders. Qwen 3.8 Max and GLM 5.3 Flash contributed scene data and contracts. DeepSeek V4.1 Flash, Qwen 3.8 Flash, Muse Spark 1.3, GLM 5.3 Flash and Nemotron 3 Ultra contributed observations, validators or tests. Exact contributions are recorded in the implementation commits.
