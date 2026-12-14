@@ -231,7 +231,16 @@ void CTexture::apply_theora(CBackend& cmd_list, u32 dwStage)
         // R_CHK(T2D->LockRect(0,&R,&rect,0));
 
         R_CHK(HW.get_context(cmd_list.context_id)->Map(T2D, 0, D3D_MAP_WRITE_DISCARD, 0, &mapData));
-        R_ASSERT(mapData.RowPitch == int(_w * 4));
+        // Write-only map: the actual pitch may exceed the tight row size, only a
+        // pitch smaller than one row is unsafe. This guard must hold in release
+        // builds (VERIFY alone disappears there), so check explicitly and Unmap
+        // before failing.
+        const size_t rowBytes = size_t(_w) * 4;
+        if (size_t(mapData.RowPitch) < rowBytes)
+        {
+            HW.get_context(cmd_list.context_id)->Unmap(T2D, 0);
+            FATAL("LEVELUI error movie_pitch name=%s", cName.c_str());
+        }
         bool movieSnapshotFailed = false;
         if (level_ui_tap::collecting())
         {
@@ -252,7 +261,14 @@ void CTexture::apply_theora(CBackend& cmd_list, u32 dwStage)
                 HW.get_context(cmd_list.context_id)->Unmap(T2D, 0);
                 FATAL("LEVELUI error movie_stage name=%s", cName.c_str());
             }
-            const size_t rowBytes = size_t(_w) * 4;
+            // Count guard before the copy: the staged atlas must carry exactly
+            // _h rows of rowBytes, otherwise the pitch-correct copy would read
+            // past the staging buffer.
+            if (vuya.size() != rowBytes * size_t(_h))
+            {
+                HW.get_context(cmd_list.context_id)->Unmap(T2D, 0);
+                FATAL("LEVELUI error movie_count name=%s", cName.c_str());
+            }
             for (u32 y = 0; y < _h; ++y)
                 CopyMemory(static_cast<BYTE*>(mapData.pData) + size_t(y) * mapData.RowPitch,
                     vuya.data() + y * rowBytes, rowBytes);

@@ -75,7 +75,7 @@ inline std::string normalizeName(const std::string& name) {
 inline bool decodeDdsBaseMip(const uint8_t* data, size_t size, level_ui::Image& out) {
     // Reject invalid size metadata BEFORE any load/decompress allocation.
     DirectX::TexMetadata meta{};
-    HRESULT hr = DirectX::GetMetadataFromDDSMemory(data, size, DirectX::DDS_FLAGS_PERMISSIVE, &meta);
+    HRESULT hr = DirectX::GetMetadataFromDDSMemory(data, size, DirectX::DDS_FLAGS_PERMISSIVE, meta);
     if (FAILED(hr))
         return false;
     if (meta.dimension != DirectX::TEX_DIMENSION_TEXTURE2D || meta.arraySize != 1 || meta.depth != 1 ||
